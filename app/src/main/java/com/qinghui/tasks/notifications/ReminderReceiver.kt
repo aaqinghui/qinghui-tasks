@@ -11,6 +11,11 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.qinghui.tasks.MainActivity
+import com.qinghui.tasks.data.TaskDatabase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -50,11 +55,24 @@ class ReminderReceiver : BroadcastReceiver() {
         val taskId = intent.getStringExtra(EXTRA_TASK_ID).orEmpty()
         val slot = intent.getIntExtra(EXTRA_REMINDER_SLOT, 0)
         NotificationManagerCompat.from(context).notify(NotificationScheduler.notificationId(taskId, slot), notification)
+        val occurrenceDate = intent.getStringExtra(EXTRA_OCCURRENCE_DATE).orEmpty()
+        if (occurrenceDate.isNotBlank()) {
+            val pending = goAsync()
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                try {
+                    val task = TaskDatabase(context).byId(taskId)
+                    if (task != null) NotificationScheduler.scheduleNextRepeatSlot(context, task, slot, occurrenceDate)
+                } finally {
+                    pending.finish()
+                }
+            }
+        }
     }
 
     companion object {
         const val EXTRA_TASK_ID = "task_id"
         const val EXTRA_TITLE = "task_title"
         const val EXTRA_REMINDER_SLOT = "reminder_slot"
+        const val EXTRA_OCCURRENCE_DATE = "occurrence_date"
     }
 }

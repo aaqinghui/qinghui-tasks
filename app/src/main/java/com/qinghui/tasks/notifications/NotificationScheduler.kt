@@ -7,8 +7,11 @@ import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationManagerCompat
 import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.data.repeatOccurrences
+import com.qinghui.tasks.data.supportsRepeatExpansion
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
@@ -20,30 +23,44 @@ object NotificationScheduler {
 
     fun schedule(context: Context, task: Task) {
         cancelAlarms(context, task.id)
-        if (task.completed || task.dueDate.isBlank()) return
-        val times = buildList {
-            if (task.dueTime.isNotBlank()) add(task.dueTime)
-            addAll(parseReminderTimes(task.reminderTimesJson))
-        }.distinct().take(MAX_ALARMS_PER_TASK)
-        if (times.isEmpty()) return
-        val date = runCatching { java.time.LocalDate.parse(task.dueDate) }.getOrNull() ?: return
+        if (task.completed || task.deleted || task.dueDate.isBlank()) return
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        times.forEachIndexed { index, timeValue ->
-            val triggerAt = runCatching {
-                val time = LocalTime.parse(timeValue, DateTimeFormatter.ofPattern("H:mm"))
-                LocalDateTime.of(date, time).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-            }.getOrNull() ?: return@forEachIndexed
-            if (triggerAt <= System.currentTimeMillis()) return@forEachIndexed
-            val pending = pendingIntent(context, task.id, task.title, index)
-            try {
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()) {
-                    alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
-                } else {
-                    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+        if (task.supportsRepeatExpansion()) {
+            val today = LocalDate.now()
+            val occurrences = task.repeatOccurrences(today, today.plusDays(366))
+            val slotCount = occurrences.maxOfOrNull { reminderTimes(it).size }?.coerceAtMost(MAX_ALARMS_PER_TASK) ?: 0
+            repeat(slotCount) { slot ->
+                for (occurrence in occurrences) {
+                    if (occurrence.completed) continue
+                    val time = reminderTimes(occurrence).getOrNull(slot) ?: continue
+                    val triggerAt = triggerAt(occurrence.dueDate, time) ?: continue
+                    if (triggerAt <= System.currentTimeMillis()) continue
+                    val originalDate = occurrence.repeatInstanceDate ?: occurrence.dueDate
+                    scheduleAlarm(context, alarmManager, task, slot, originalDate, triggerAt)
+                    break
                 }
-            } catch (_: SecurityException) {
-                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
             }
+        } else {
+            reminderTimes(task).forEachIndexed { slot, time ->
+                val triggerAt = triggerAt(task.dueDate, time) ?: return@forEachIndexed
+                if (triggerAt > System.currentTimeMillis()) scheduleAlarm(context, alarmManager, task, slot, "", triggerAt)
+            }
+        }
+    }
+
+    internal fun scheduleNextRepeatSlot(context: Context, task: Task, slot: Int, afterOriginalDate: String) {
+        if (!task.supportsRepeatExpansion() || task.completed || task.deleted) return
+        val start = runCatching { LocalDate.parse(afterOriginalDate).plusDays(1) }.getOrNull() ?: return
+        val occurrences = task.repeatOccurrences(start, start.plusDays(366))
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        for (occurrence in occurrences) {
+            if (occurrence.completed) continue
+            val time = reminderTimes(occurrence).getOrNull(slot) ?: continue
+            val triggerAt = triggerAt(occurrence.dueDate, time) ?: continue
+            if (triggerAt <= System.currentTimeMillis()) continue
+            val originalDate = occurrence.repeatInstanceDate ?: occurrence.dueDate
+            scheduleAlarm(context, alarmManager, task, slot, originalDate, triggerAt)
+            return
         }
     }
 
@@ -57,12 +74,43 @@ object NotificationScheduler {
     private fun cancelAlarms(context: Context, taskId: String) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         alarmManager.cancel(legacyPendingIntent(context, taskId))
-        repeat(MAX_ALARMS_PER_TASK) { slot -> alarmManager.cancel(pendingIntent(context, taskId, "", slot)) }
+        repeat(MAX_ALARMS_PER_TASK) { slot -> alarmManager.cancel(pendingIntent(context, taskId, "", slot, "")) }
     }
 
     internal fun channelId(): String = CHANNEL_ID
     internal fun notificationId(taskId: String, slot: Int): Int =
         if (slot == 0) taskId.hashCode() else "$taskId#$slot".hashCode()
+
+    private fun reminderTimes(task: Task): List<String> = buildList {
+        if (task.dueTime.isNotBlank()) add(task.dueTime)
+        addAll(parseReminderTimes(task.reminderTimesJson))
+    }.distinct().take(MAX_ALARMS_PER_TASK)
+
+    private fun triggerAt(date: String, time: String): Long? = runCatching {
+        val localDate = LocalDate.parse(date)
+        val localTime = LocalTime.parse(time, DateTimeFormatter.ofPattern("H:mm"))
+        LocalDateTime.of(localDate, localTime).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    }.getOrNull()
+
+    private fun scheduleAlarm(
+        context: Context,
+        alarmManager: AlarmManager,
+        task: Task,
+        slot: Int,
+        occurrenceDate: String,
+        triggerAt: Long,
+    ) {
+        val pending = pendingIntent(context, task.id, task.title, slot, occurrenceDate)
+        try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()) {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+            } else {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+            }
+        } catch (_: SecurityException) {
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+        }
+    }
 
     private fun parseReminderTimes(raw: String): List<String> = runCatching {
         val array = JSONArray(raw)
@@ -76,13 +124,14 @@ object NotificationScheduler {
         }
     }.getOrDefault(emptyList())
 
-    private fun legacyPendingIntent(context: Context, id: String): PendingIntent = pendingIntent(context, id, "", null)
+    private fun legacyPendingIntent(context: Context, id: String): PendingIntent = pendingIntent(context, id, "", null, "")
 
-    private fun pendingIntent(context: Context, id: String, title: String, slot: Int?): PendingIntent {
+    private fun pendingIntent(context: Context, id: String, title: String, slot: Int?, occurrenceDate: String): PendingIntent {
         val intent = Intent(context, ReminderReceiver::class.java).apply {
             putExtra(ReminderReceiver.EXTRA_TASK_ID, id)
             putExtra(ReminderReceiver.EXTRA_TITLE, title)
             putExtra(ReminderReceiver.EXTRA_REMINDER_SLOT, slot ?: 0)
+            putExtra(ReminderReceiver.EXTRA_OCCURRENCE_DATE, occurrenceDate)
         }
         val requestCode = if (slot == null) id.hashCode() else "$id#$slot".hashCode()
         return PendingIntent.getBroadcast(

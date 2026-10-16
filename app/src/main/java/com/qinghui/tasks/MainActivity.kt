@@ -66,6 +66,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -92,6 +94,8 @@ import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskPriority
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.TaskRepository
+import com.qinghui.tasks.data.repeatOccurrences
+import com.qinghui.tasks.data.supportsRepeatExpansion
 import com.qinghui.tasks.notifications.NotificationScheduler
 import com.qinghui.tasks.sync.SiyuanSettingsStore
 import com.qinghui.tasks.sync.SiyuanSyncClient
@@ -195,7 +199,7 @@ private fun QinghuiApp() {
     }
 
     fun ensureReminderAccess(task: Task) {
-        if (task.dueTime.isBlank() && reminderTimeLabels(task.reminderTimesJson).isEmpty()) return
+        if (!task.hasReminderTimeConfiguration) return
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             NotificationScheduler.schedule(context, task)
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -213,7 +217,17 @@ private fun QinghuiApp() {
 
     val visibleTasks = remember(tasks, tab, query, selectedCategory, selectedProjectId) {
         val today = Task.today()
-        tasks.asSequence()
+        val todayDate = LocalDate.parse(today)
+        val candidates = when (tab) {
+            TaskTab.Today -> tasks.flatMap { task ->
+                if (task.supportsRepeatExpansion()) task.repeatOccurrences(todayDate.minusDays(30), todayDate) else listOf(task)
+            }
+            TaskTab.Upcoming -> tasks.flatMap { task ->
+                if (task.supportsRepeatExpansion()) task.repeatOccurrences(todayDate.plusDays(1), todayDate.plusDays(60)) else listOf(task)
+            }
+            else -> tasks
+        }
+        candidates.asSequence()
             .filter { task ->
                 when (tab) {
                     TaskTab.Inbox -> task.projectId == "inbox"
@@ -226,6 +240,7 @@ private fun QinghuiApp() {
             }
             .filter { query.isBlank() || it.title.contains(query, true) || it.note.contains(query, true) }
             .toList()
+            .sortedWith(compareBy<Task> { it.completed }.thenBy { it.dueDate }.thenBy { it.dueTime })
     }
     val doneCount = tasks.count { it.completed }
     val pageTitle = when {
@@ -338,13 +353,22 @@ private fun QinghuiApp() {
                                 categories = categories,
                                 onToggle = {
                                     scope.launch {
-                                    val updated = task.withCompletion(!task.completed)
-                                    repository.save(updated)
-                                    if (updated.completed) NotificationScheduler.cancel(context, task.id) else ensureReminderAccess(updated)
-                                    refresh()
+                                        val series = task.repeatSeriesId?.let { seriesId -> tasks.firstOrNull { it.id == seriesId } }
+                                        if (series != null && task.repeatInstanceDate != null) {
+                                            val updated = series.withRepeatInstanceCompletion(task.repeatInstanceDate, !task.completed)
+                                            repository.save(updated)
+                                            ensureReminderAccess(updated)
+                                        } else {
+                                            val updated = task.withCompletion(!task.completed)
+                                            repository.save(updated)
+                                            if (updated.completed) NotificationScheduler.cancel(context, task.id) else ensureReminderAccess(updated)
+                                        }
+                                        refresh()
                                     }
                                 },
-                                onEdit = { openEditor(task) },
+                                onEdit = {
+                                    openEditor(task.repeatSeriesId?.let { seriesId -> tasks.firstOrNull { it.id == seriesId } } ?: task)
+                                },
                             )
                         }
                         if (completed.isNotEmpty()) {
@@ -355,13 +379,22 @@ private fun QinghuiApp() {
                                     categories = categories,
                                     onToggle = {
                                         scope.launch {
-                                        val updated = task.withCompletion(false)
-                                        repository.save(updated)
-                                        ensureReminderAccess(updated)
-                                        refresh()
+                                            val series = task.repeatSeriesId?.let { seriesId -> tasks.firstOrNull { it.id == seriesId } }
+                                            if (series != null && task.repeatInstanceDate != null) {
+                                                val updated = series.withRepeatInstanceCompletion(task.repeatInstanceDate, false)
+                                                repository.save(updated)
+                                                ensureReminderAccess(updated)
+                                            } else {
+                                                val updated = task.withCompletion(false)
+                                                repository.save(updated)
+                                                ensureReminderAccess(updated)
+                                            }
+                                            refresh()
                                         }
                                     },
-                                    onEdit = { openEditor(task) },
+                                    onEdit = {
+                                        openEditor(task.repeatSeriesId?.let { seriesId -> tasks.firstOrNull { it.id == seriesId } } ?: task)
+                                    },
                                 )
                             }
                         }
@@ -378,23 +411,26 @@ private fun QinghuiApp() {
             projects = projects,
             defaultProjectId = if (tab == TaskTab.Lists && selectedProjectId != "全部") selectedProjectId else "inbox",
             onDismiss = { showEditor = false; editingTask = null },
-            onSave = { title, note, date, time, reminderTimesJson, priority, category, projectId ->
+            onSave = { title, note, date, time, reminderTimesJson, repeatJson, priority, category, projectId ->
                 val existing = editingTask
                 val hasReminder = time.isNotBlank() || reminderTimeLabels(reminderTimesJson).isNotEmpty()
-                val taskDate = if (date.isBlank() && (tab == TaskTab.Today || hasReminder)) Task.today() else date
+                val hasRepeat = runCatching { JSONObject(repeatJson).optBoolean("enabled", false) }.getOrDefault(false)
+                val taskDate = if (date.isBlank() && (tab == TaskTab.Today || hasReminder || hasRepeat)) Task.today() else date
                 val task = existing?.copy(
                     title = title.trim(),
                     note = note.trim(),
                     dueDate = taskDate,
                     dueTime = time,
                     reminderTimesJson = reminderTimesJson,
+                    repeatJson = repeatJson,
                     priority = priority,
                     categoryId = category,
                     projectId = projectId,
                     updatedAt = System.currentTimeMillis(),
                     dirty = true,
                 ) ?: Task(
-                    title = title.trim(), note = note.trim(), dueDate = taskDate, dueTime = time, reminderTimesJson = reminderTimesJson,
+                    title = title.trim(), note = note.trim(), dueDate = taskDate, dueTime = time,
+                    reminderTimesJson = reminderTimesJson, repeatJson = repeatJson,
                     priority = priority, categoryId = category, projectId = projectId,
                 )
                 scope.launch {
@@ -589,7 +625,7 @@ private fun TaskRow(task: Task, categories: List<TaskCategory>, onToggle: () -> 
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (task.note.isNotBlank() || task.dueDate.isNotBlank() || task.priority != TaskPriority.NONE || task.reminderTimesJson.isNotBlank()) {
+                if (task.note.isNotBlank() || task.dueDate.isNotBlank() || task.priority != TaskPriority.NONE || task.reminderTimesJson.isNotBlank() || task.isRepeating) {
                     Spacer(Modifier.height(5.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (task.dueDate.isNotBlank()) {
@@ -601,6 +637,7 @@ private fun TaskRow(task: Task, categories: List<TaskCategory>, onToggle: () -> 
                         }
                         val extraReminderTimes = reminderTimeLabels(task.reminderTimesJson)
                         if (extraReminderTimes.isNotEmpty()) Text("⏰ ${extraReminderTimes.size + if (task.dueTime.isNotBlank()) 1 else 0}次", color = Muted, fontSize = 11.sp)
+                        if (task.isRepeating) Text("↻ ${repeatRuleLabel(task.repeatJson)}", color = Blue, fontSize = 11.sp)
                         if (task.note.isNotBlank()) Text(task.note, color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -646,7 +683,7 @@ private fun TaskEditorDialog(
     projects: List<TaskProject>,
     defaultProjectId: String,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, String, String, TaskPriority, String, String) -> Unit,
+    onSave: (String, String, String, String, String, String, TaskPriority, String, String) -> Unit,
     onDelete: (Task) -> Unit,
 ) {
     val context = LocalContext.current
@@ -655,10 +692,12 @@ private fun TaskEditorDialog(
     var date by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.dueDate.orEmpty()) }
     var time by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.dueTime.orEmpty()) }
     var reminderTimesJson by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.reminderTimesJson.orEmpty()) }
+    var repeatJson by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.repeatJson.orEmpty()) }
     var priority by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.priority ?: TaskPriority.NONE) }
     var category by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.categoryId ?: "life") }
     var projectId by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.projectId ?: defaultProjectId) }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
+    var repeatMenuExpanded by remember { mutableStateOf(false) }
     val categoryChoices = if (categories.any { it.id == category }) categories else {
         listOf(TaskCategory(category, category, "#27AE60")) + categories
     }
@@ -666,6 +705,7 @@ private fun TaskEditorDialog(
         listOf(TaskProject(projectId, projectId, "#5479D4")) + projects
     }
     val extraReminderTimes = remember(reminderTimesJson) { reminderTimeLabels(reminderTimesJson) }
+    val currentRepeatLabel = repeatRuleLabel(repeatJson)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -732,6 +772,29 @@ private fun TaskEditorDialog(
                         }
                     }
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("重复", color = Muted, fontSize = 12.sp)
+                    Box {
+                        TextButton(onClick = { repeatMenuExpanded = true }) { Text(currentRepeatLabel, color = Blue, fontSize = 12.sp) }
+                        DropdownMenu(expanded = repeatMenuExpanded, onDismissRequest = { repeatMenuExpanded = false }) {
+                            listOf(
+                                "" to "不重复",
+                                "daily" to "每天",
+                                "weekly" to "每周",
+                                "monthly" to "每月",
+                                "yearly" to "每年",
+                            ).forEach { (type, label) ->
+                                DropdownMenuItem(
+                                    text = { Text(label) },
+                                    onClick = {
+                                        repeatJson = simpleRepeatConfig(type, date, repeatJson)
+                                        repeatMenuExpanded = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(categoryChoices, key = { it.id }) { item ->
                         TextButton(onClick = { category = item.id }) {
@@ -743,7 +806,7 @@ private fun TaskEditorDialog(
         },
         confirmButton = {
             Button(onClick = {
-                if (title.isNotBlank()) onSave(title, note, date, time, reminderTimesJson, priority, category, projectId)
+                if (title.isNotBlank()) onSave(title, note, date, time, reminderTimesJson, repeatJson, priority, category, projectId)
             }, enabled = title.isNotBlank()) {
                 Text(if (initialTask == null) "添加" else "保存")
             }
@@ -888,6 +951,43 @@ private fun reminderTimeLabels(raw: String): List<String> = runCatching {
         }
     }
 }.getOrDefault(emptyList())
+
+private fun repeatRuleLabel(raw: String): String {
+    if (raw.isBlank()) return "不重复"
+    val config = runCatching { JSONObject(raw) }.getOrNull() ?: return "自定义规则"
+    if (!config.optBoolean("enabled", false)) return "不重复"
+    val interval = config.optInt("interval", 1).coerceAtLeast(1)
+    return when (config.optString("type")) {
+        "daily" -> if (interval == 1) "每天" else "每 $interval 天"
+        "weekly" -> if (interval == 1) "每周" else "每 $interval 周"
+        "monthly" -> if (interval == 1) "每月" else "每 $interval 月"
+        "yearly" -> if (interval == 1) "每年" else "每 $interval 年"
+        else -> "其他重复规则"
+    }
+}
+
+private fun simpleRepeatConfig(type: String, date: String, previousJson: String): String {
+    if (type.isBlank()) return ""
+    val baseDate = runCatching { LocalDate.parse(date) }.getOrElse { LocalDate.now() }
+    val config = runCatching { JSONObject(previousJson) }.getOrElse { JSONObject() }
+        .put("enabled", true)
+        .put("type", type)
+        .put("interval", 1)
+        .put("endType", "never")
+    listOf(
+        "weekDays", "monthDays", "months", "monthlyRepeatMode", "monthlyWeekRules",
+        "monthlyWeekOrder", "monthlyWeekday", "endDate", "endCount", "ebbinghausPattern", "lunarDay", "lunarMonth",
+    ).forEach { key -> config.remove(key) }
+    when (type) {
+        "weekly" -> config.put("weekDays", JSONArray().put(baseDate.dayOfWeek.value % 7))
+        "monthly" -> config.put("monthDays", JSONArray().put(baseDate.dayOfMonth))
+        "yearly" -> {
+            config.put("months", JSONArray().put(baseDate.monthValue))
+            config.put("monthDays", JSONArray().put(baseDate.dayOfMonth))
+        }
+    }
+    return config.toString()
+}
 
 private fun appendReminderTime(raw: String, time: String): String {
     val array = runCatching { JSONArray(raw) }.getOrElse { JSONArray() }

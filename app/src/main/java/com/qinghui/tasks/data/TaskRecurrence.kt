@@ -1,0 +1,159 @@
+package com.qinghui.tasks.data
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+
+private val supportedRepeatTypes = setOf("daily", "weekly", "monthly", "yearly", "custom", "ebbinghaus")
+
+fun Task.supportsRepeatExpansion(): Boolean {
+    val repeat = runCatching { JSONObject(repeatJson) }.getOrNull() ?: return false
+    return repeat.optBoolean("enabled", false) && repeat.optString("type") in supportedRepeatTypes && dueDate.isNotBlank()
+}
+
+fun Task.repeatOccurrences(startDate: LocalDate, endDate: LocalDate, maxInstances: Int = 500): List<Task> {
+    val config = runCatching { JSONObject(repeatJson) }.getOrNull() ?: return emptyList()
+    if (!config.optBoolean("enabled", false) || config.optString("type") !in supportedRepeatTypes) return emptyList()
+    val baseDate = runCatching { LocalDate.parse(dueDate) }.getOrNull() ?: return emptyList()
+    if (baseDate > endDate) return emptyList()
+
+    val endType = config.optString("endType", "never")
+    val repeatEndDate = if (endType == "date") runCatching { LocalDate.parse(config.optString("endDate")) }.getOrNull() else null
+    val endCount = if (endType == "count") config.optInt("endCount", 0) else 0
+    val interval = config.optInt("interval", 1).coerceAtLeast(1)
+    val excludeDates = config.stringArray("excludeDates").toSet()
+    val instances = config.optJSONObject("instances") ?: JSONObject()
+    val results = mutableListOf<Task>()
+    var generatedCount = 0
+    var cursor = baseDate
+    var scannedDays = 0
+
+    while (!cursor.isAfter(endDate) && scannedDays < 3660 && results.size < maxInstances) {
+        if (repeatEndDate != null && cursor.isAfter(repeatEndDate)) break
+        val originalDate = cursor.toString()
+        if (originalDate !in excludeDates && matchesRepeatDate(cursor, baseDate, config, interval)) {
+            val state = instances.optJSONObject(originalDate) ?: JSONObject()
+            val deleted = state.optBoolean("deleted", false) || (state.has("date") && state.isNull("date"))
+            if (!deleted) {
+                generatedCount++
+                if (endCount <= 0 || generatedCount <= endCount) {
+                    val occurrenceDate = state.stringOverride("date", originalDate)
+                    val resolvedDate = runCatching { LocalDate.parse(occurrenceDate) }.getOrNull()
+                    if (resolvedDate != null && !resolvedDate.isBefore(startDate) && !resolvedDate.isAfter(endDate)) {
+                        results += copyAsOccurrence(originalDate, resolvedDate.toString(), state)
+                    }
+                }
+                if (endCount > 0 && generatedCount >= endCount) break
+            }
+        }
+        cursor = cursor.plusDays(1)
+        scannedDays++
+    }
+    return results
+}
+
+private fun Task.copyAsOccurrence(originalDate: String, occurrenceDate: String, state: JSONObject): Task = copy(
+    id = "$id::$originalDate",
+    title = state.stringOverride("title", title),
+    note = state.stringOverride("note", note),
+    dueDate = occurrenceDate,
+    dueTime = state.stringOverride("time", dueTime),
+    reminderTimesJson = state.optJSONArray("reminderTimes")?.toString() ?: reminderTimesJson,
+    priority = if (state.has("priority")) TaskPriority.fromWire(state.optString("priority")) else priority,
+    categoryId = state.stringOverride("categoryId", categoryId),
+    projectId = state.stringOverride("projectId", projectId),
+    completed = state.optBoolean("completed", false),
+    repeatSeriesId = this.id,
+    repeatInstanceDate = originalDate,
+)
+
+private fun matchesRepeatDate(date: LocalDate, base: LocalDate, config: JSONObject, interval: Int): Boolean {
+    val days = ChronoUnit.DAYS.between(base, date).toInt()
+    if (days < 0) return false
+    val weekday = date.dayOfWeek.value % 7 // SiYuan uses Sunday=0.
+    val weekDays = config.intArray("weekDays")
+    val monthDays = config.intArray("monthDays")
+    val months = config.intArray("months")
+
+    return when (config.optString("type")) {
+        "daily" -> days % interval == 0
+        "weekly" -> {
+            val weeks = days / 7
+            val selectedDays = weekDays.ifEmpty { listOf(base.dayOfWeek.value % 7) }
+            weeks % interval == 0 && weekday in selectedDays
+        }
+        "monthly" -> {
+            val monthsDiff = (date.year - base.year) * 12 + date.monthValue - base.monthValue
+            if (monthsDiff < 0 || monthsDiff % interval != 0) false
+            else {
+                if (config.optString("monthlyRepeatMode") == "weekday") {
+                    matchesMonthlyWeekdayRule(date, config)
+                } else if (monthDays.isNotEmpty()) {
+                    monthDays.map { it.coerceIn(1, date.lengthOfMonth()) }.contains(date.dayOfMonth)
+                } else date.dayOfMonth == base.dayOfMonth
+            }
+        }
+        "yearly" -> {
+            if (months.isNotEmpty() && monthDays.isNotEmpty()) {
+                date.year >= base.year && date.monthValue in months && date.dayOfMonth in monthDays
+            } else {
+                val years = date.year - base.year
+                years >= 0 && years % interval == 0 && date.monthValue == base.monthValue && date.dayOfMonth == base.dayOfMonth
+            }
+        }
+        "custom" -> {
+            (weekDays.isEmpty() || weekday in weekDays) &&
+                (monthDays.isEmpty() || date.dayOfMonth in monthDays) &&
+                (months.isEmpty() || date.monthValue in months)
+        }
+        "ebbinghaus" -> {
+            val pattern = config.intArray("ebbinghausPattern").ifEmpty { listOf(1, 2, 4, 7, 15) }
+            days == 0 || days in pattern || (days > (pattern.maxOrNull() ?: 15) && (days - (pattern.maxOrNull() ?: 15)) % 15 == 0)
+        }
+        else -> false
+    }
+}
+
+private fun matchesMonthlyWeekdayRule(date: LocalDate, config: JSONObject): Boolean {
+    val rules = mutableListOf<Pair<Int, Int>>()
+    val storedRules = config.optJSONArray("monthlyWeekRules")
+    if (storedRules != null) {
+        for (index in 0 until storedRules.length()) {
+            val rule = storedRules.optJSONObject(index) ?: continue
+            rules += rule.optInt("order") to rule.optInt("weekday")
+        }
+    }
+    if (rules.isEmpty() && config.has("monthlyWeekOrder") && config.has("monthlyWeekday")) {
+        rules += config.optInt("monthlyWeekOrder") to config.optInt("monthlyWeekday")
+    }
+    return rules.any { (order, weekday) ->
+        monthlyWeekdayDate(date.year, date.monthValue, order, weekday) == date.dayOfMonth
+    }
+}
+
+private fun monthlyWeekdayDate(year: Int, month: Int, order: Int, weekday: Int): Int? {
+    if (weekday !in 0..6 || (order != -1 && order !in 1..5)) return null
+    val first = LocalDate.of(year, month, 1)
+    val lastDay = first.lengthOfMonth()
+    return if (order == -1) {
+        val last = LocalDate.of(year, month, lastDay)
+        lastDay - ((last.dayOfWeek.value % 7 - weekday + 7) % 7)
+    } else {
+        val offset = (weekday - first.dayOfWeek.value % 7 + 7) % 7
+        (1 + offset + (order - 1) * 7).takeIf { it <= lastDay }
+    }
+}
+
+private fun JSONObject.stringOverride(key: String, fallback: String): String =
+    if (!has(key)) fallback else if (isNull(key)) "" else optString(key, fallback)
+
+private fun JSONObject.stringArray(key: String): List<String> {
+    val array = optJSONArray(key) ?: return emptyList()
+    return (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf { it.isNotBlank() && it != "null" } }
+}
+
+private fun JSONObject.intArray(key: String): List<Int> {
+    val array: JSONArray = optJSONArray(key) ?: return emptyList()
+    return (0 until array.length()).map { array.optInt(it) }
+}

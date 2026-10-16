@@ -20,6 +20,7 @@ data class Task(
     val dueDate: String = "",
     val dueTime: String = "",
     val reminderTimesJson: String = "",
+    val repeatJson: String = "",
     val priority: TaskPriority = TaskPriority.NONE,
     val categoryId: String = "life",
     val projectId: String = "inbox",
@@ -32,14 +33,41 @@ data class Task(
     val conflictRemoteDeleted: Boolean = false,
     val remoteJson: String = "",
     val baselineJson: String = "",
+    val repeatSeriesId: String? = null,
+    val repeatInstanceDate: String? = null,
 ) {
     val hasSyncConflict: Boolean get() = conflictRemoteDeleted || conflictRemoteJson.isNotBlank()
+    val isRepeating: Boolean get() = runCatching { JSONObject(repeatJson).optBoolean("enabled", false) }.getOrDefault(false)
+    val hasReminderTimeConfiguration: Boolean
+        get() {
+            if (dueTime.isNotBlank() || reminderTimesJson.hasReminderTime()) return true
+            val instances = runCatching { JSONObject(repeatJson).optJSONObject("instances") }.getOrNull() ?: return false
+            val keys = instances.keys()
+            while (keys.hasNext()) {
+                val state = instances.optJSONObject(keys.next()) ?: continue
+                if (state.optString("time", "").isNotBlank()) return true
+                if ((state.optJSONArray("reminderTimes")?.length() ?: 0) > 0) return true
+            }
+            return false
+        }
 
     fun withCompletion(value: Boolean): Task = copy(
         completed = value,
         updatedAt = System.currentTimeMillis(),
         dirty = true,
     )
+
+    fun withRepeatInstanceCompletion(date: String, value: Boolean): Task {
+        val repeat = runCatching { JSONObject(repeatJson) }.getOrElse { JSONObject() }
+        val instances = repeat.optJSONObject("instances") ?: JSONObject()
+        val state = instances.optJSONObject(date) ?: JSONObject()
+        state.put("completed", value)
+        if (value) state.put("completedTime", java.time.Instant.now().toString()) else state.remove("completedTime")
+        state.put("modifiedAt", LocalDate.now().toString())
+        instances.put(date, state)
+        repeat.put("instances", instances)
+        return copy(repeatJson = repeat.toString(), updatedAt = System.currentTimeMillis(), dirty = true)
+    }
 
     fun asSiYuanJson(): JSONObject {
         val json = runCatching { JSONObject(remoteJson) }.getOrElse { JSONObject() }
@@ -56,6 +84,8 @@ data class Task(
         val reminderTimes = runCatching { JSONArray(reminderTimesJson) }.getOrNull()
         if (reminderTimes != null && reminderTimes.length() > 0) json.put("reminderTimes", reminderTimes)
         else json.remove("reminderTimes")
+        val repeat = runCatching { JSONObject(repeatJson) }.getOrNull()
+        if (repeat != null) json.put("repeat", repeat) else json.remove("repeat")
         if (completed && !json.has("completedTime")) {
             json.put("completedTime", java.time.Instant.ofEpochMilli(updatedAt).toString())
         }
@@ -73,6 +103,7 @@ data class Task(
                 dueDate = dateValue,
                 dueTime = json.optString("time", ""),
                 reminderTimesJson = json.optJSONArray("reminderTimes")?.toString().orEmpty(),
+                repeatJson = json.optJSONObject("repeat")?.toString().orEmpty(),
                 priority = TaskPriority.fromWire(json.optString("priority", "none")),
                 categoryId = json.optString("categoryId", "life").ifBlank { "life" },
                 projectId = json.optString("projectId", "inbox").ifBlank { "inbox" },
@@ -93,3 +124,14 @@ data class Task(
         fun today(): String = LocalDate.now().toString()
     }
 }
+
+private fun String.hasReminderTime(): Boolean = runCatching {
+    val reminders = JSONArray(this)
+    (0 until reminders.length()).any { index ->
+        when (val item = reminders.opt(index)) {
+            is String -> item.isNotBlank()
+            is JSONObject -> item.optString("time", "").isNotBlank()
+            else -> false
+        }
+    }
+}.getOrDefault(false)

@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONObject
 
-class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.db", null, 4) {
+class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.db", null, 5) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TABLE tasks (
@@ -17,6 +17,7 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
                 due_date TEXT NOT NULL DEFAULT '',
                 due_time TEXT NOT NULL DEFAULT '',
                 reminder_times_json TEXT NOT NULL DEFAULT '',
+                repeat_json TEXT NOT NULL DEFAULT '',
                 priority TEXT NOT NULL DEFAULT 'none',
                 category_id TEXT NOT NULL DEFAULT 'life',
                 project_id TEXT NOT NULL DEFAULT 'inbox',
@@ -66,12 +67,32 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
                 )
             }
         }
+        if (oldVersion < 5) {
+            db.execSQL("ALTER TABLE tasks ADD COLUMN repeat_json TEXT NOT NULL DEFAULT ''")
+            val repeatUpdates = buildList {
+                db.rawQuery("SELECT id, remote_json, baseline_json FROM tasks", null).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val remoteJson = cursor.getString(1).orEmpty()
+                        val baselineJson = cursor.getString(2).orEmpty()
+                        val remote = runCatching { JSONObject(remoteJson) }
+                            .getOrElse { runCatching { JSONObject(baselineJson) }.getOrDefault(JSONObject()) }
+                        val repeat = remote.optJSONObject("repeat")
+                        if (repeat != null) add(cursor.getString(0) to repeat.toString())
+                    }
+                }
+            }
+            repeatUpdates.forEach { (id, repeat) ->
+                db.execSQL("UPDATE tasks SET repeat_json = ? WHERE id = ?", arrayOf(repeat, id))
+            }
+        }
     }
 
     fun all(includeDeleted: Boolean = false): List<Task> = readableDatabase.rawQuery(
         "SELECT * FROM tasks ${if (includeDeleted) "" else "WHERE deleted = 0"} ORDER BY completed ASC, CASE WHEN due_date = '' THEN 1 ELSE 0 END, due_date ASC, due_time ASC, created_at DESC",
         null,
     ).use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.toTask()) } }
+
+    fun byId(id: String): Task? = findById(readableDatabase, id)
 
     fun save(task: Task) {
         writableDatabase.insertWithOnConflict("tasks", null, task.toValues(), SQLiteDatabase.CONFLICT_REPLACE)
@@ -122,6 +143,7 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
         put("due_date", dueDate)
         put("due_time", dueTime)
         put("reminder_times_json", reminderTimesJson)
+        put("repeat_json", repeatJson)
         put("priority", priority.wireValue)
         put("category_id", categoryId)
         put("project_id", projectId)
@@ -143,6 +165,7 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
         dueDate = getString(getColumnIndexOrThrow("due_date")),
         dueTime = getString(getColumnIndexOrThrow("due_time")),
         reminderTimesJson = getString(getColumnIndexOrThrow("reminder_times_json")),
+        repeatJson = getString(getColumnIndexOrThrow("repeat_json")),
         priority = TaskPriority.fromWire(getString(getColumnIndexOrThrow("priority"))),
         categoryId = getString(getColumnIndexOrThrow("category_id")),
         projectId = getString(getColumnIndexOrThrow("project_id")),
