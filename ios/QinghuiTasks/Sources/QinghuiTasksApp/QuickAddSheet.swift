@@ -22,7 +22,6 @@ struct QuickAddSheet: View {
                         let value = title.trimmingCharacters(in: .whitespacesAndNewlines)
                         guard !value.isEmpty else { return }
                         onMore(value)
-                        dismiss()
                     }
                     .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     Spacer()

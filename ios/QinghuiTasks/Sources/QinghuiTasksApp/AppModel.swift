@@ -58,6 +58,7 @@ final class TaskListModel {
             projects = backup.projects
             folders = backup.projectFolders
             statuses = backup.kanbanStatuses
+            tasks.forEach(scheduleNotifications)
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -65,7 +66,20 @@ final class TaskListModel {
 
     func visibleTasks(for tab: TaskTab, date: Date = .now, projectId: String = "全部", categoryId: String = "全部", tagId: String = "全部", search: String = "") -> [QinghuiTask] {
         let day = Self.dateString(date)
-        return tasks.filter { task in
+        let calendar = Calendar.current
+        let candidates: [QinghuiTask]
+        if search.isEmpty && tab == .today {
+            let start = calendar.date(byAdding: .day, value: -30, to: calendar.startOfDay(for: date)) ?? date
+            let end = calendar.startOfDay(for: date)
+            candidates = tasks.flatMap { task in task.supportsRepeatExpansion ? task.repeatOccurrences(from: start, through: end) : [task] }
+        } else if search.isEmpty && tab == .upcoming {
+            let start = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: .now)) ?? .now
+            let end = calendar.date(byAdding: .day, value: 60, to: start) ?? start
+            candidates = tasks.flatMap { task in task.supportsRepeatExpansion ? task.repeatOccurrences(from: start, through: end) : [task] }
+        } else {
+            candidates = tasks
+        }
+        return candidates.filter { task in
             let matchesTab: Bool
             switch tab {
             case .inbox:
@@ -103,6 +117,12 @@ final class TaskListModel {
     }
 
     func save(_ task: QinghuiTask) {
+        if let seriesId = task.repeatSeriesId,
+           let instanceDate = task.repeatInstanceDate,
+           let series = tasks.first(where: { $0.id == seriesId }) {
+            persist(series.withRepeatInstanceEdits(instanceDate, occurrence: task))
+            return
+        }
         var updated = task
         updated.title = task.title.trimmingCharacters(in: .whitespacesAndNewlines)
         updated.updatedAt = Int64(Date().timeIntervalSince1970 * 1000)
@@ -176,6 +196,12 @@ final class TaskListModel {
     }
 
     func toggle(_ task: QinghuiTask) {
+        if let seriesId = task.repeatSeriesId,
+           let instanceDate = task.repeatInstanceDate,
+           let series = tasks.first(where: { $0.id == seriesId }) {
+            persist(series.withRepeatInstanceCompletion(instanceDate, completed: !task.completed))
+            return
+        }
         var updated = task
         updated.completed.toggle()
         updated.updatedAt = Int64(Date().timeIntervalSince1970 * 1000)
@@ -184,6 +210,12 @@ final class TaskListModel {
     }
 
     func delete(_ task: QinghuiTask) {
+        if let seriesId = task.repeatSeriesId,
+           let instanceDate = task.repeatInstanceDate,
+           let series = tasks.first(where: { $0.id == seriesId }) {
+            persist(series.withRepeatInstanceSkipped(instanceDate))
+            return
+        }
         var updated = task
         updated.deleted = true
         updated.dirty = true
@@ -214,6 +246,15 @@ final class TaskListModel {
         return formatter.string(from: date)
     }
 
+    static func parseDate(_ value: String) -> Date? {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone.current
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.date(from: value)
+    }
+
     private func persist(_ task: QinghuiTask) {
         do {
             try store?.save(task)
@@ -238,31 +279,47 @@ final class TaskListModel {
             projects = backup?.projects ?? [.inbox]
             folders = backup?.projectFolders ?? []
             statuses = backup?.kanbanStatuses ?? TaskKanbanStatus.defaults
+            tasks.forEach(scheduleNotifications)
         } catch { errorMessage = error.localizedDescription }
     }
 
     private func scheduleNotifications(_ task: QinghuiTask) {
-        let center = UNUserNotificationCenter.current()
-        let identifiers = (0..<32).map { "qinghui.\(task.id).\($0)" }
-        center.removePendingNotificationRequests(withIdentifiers: identifiers)
-        guard !task.completed, !task.deleted, !task.dueDate.isEmpty else { return }
-        var reminderTimes = QinghuiTask.decodeStringArray(task.reminderTimesJson)
-        if !task.dueTime.isEmpty { reminderTimes.insert(task.dueTime, at: 0) }
-        guard !reminderTimes.isEmpty else { return }
-        center.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
-        for (index, time) in Array(Set(reminderTimes)).prefix(32).enumerated() {
-            let formatter = DateFormatter()
-            formatter.locale = Locale(identifier: "en_US_POSIX")
-            formatter.timeZone = .current
-            formatter.dateFormat = "yyyy-MM-dd H:mm"
-            guard let fireDate = formatter.date(from: "\(task.dueDate) \(time)"), fireDate > .now else { continue }
-            let components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: fireDate)
-            let content = UNMutableNotificationContent()
-            content.title = task.title
-            content.body = task.note.isEmpty ? "清辉清单提醒" : task.note
-            content.sound = .default
-            let request = UNNotificationRequest(identifier: "qinghui.\(task.id).\(index)", content: content, trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false))
-            center.add(request)
+        let prefix = "qinghui.\(task.id)."
+        UNUserNotificationCenter.current().getPendingNotificationRequests { pending in
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: pending.filter { $0.identifier.hasPrefix(prefix) }.map(\.identifier))
+            guard !task.completed, !task.deleted else { return }
+            let today = Calendar.current.startOfDay(for: .now)
+            let horizon = Calendar.current.date(byAdding: .day, value: 45, to: today) ?? today
+            let occurrences = task.supportsRepeatExpansion ? task.repeatOccurrences(from: today, through: horizon, maximum: 100) : [task]
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+            var scheduled = 0
+            for occurrence in occurrences where !occurrence.completed && !occurrence.deleted {
+                let day = occurrence.dueDate.isEmpty ? occurrence.endDate : occurrence.dueDate
+                guard !day.isEmpty else { continue }
+                var reminderTimes = QinghuiTask.decodeAnyArray(occurrence.reminderTimesJson).compactMap { value -> String? in
+                    if let string = value as? String { return string }
+                    return (value as? [String: Any])?["time"] as? String
+                }
+                let scheduledTime = occurrence.dueTime.isEmpty ? occurrence.endTime : occurrence.dueTime
+                if !scheduledTime.isEmpty { reminderTimes.insert(scheduledTime, at: 0) }
+                for (slot, time) in Array(Set(reminderTimes)).enumerated() {
+                    guard scheduled < 32 else { return }
+                    let formatter = DateFormatter()
+                    formatter.locale = Locale(identifier: "en_US_POSIX")
+                    formatter.timeZone = .current
+                    formatter.dateFormat = "yyyy-MM-dd H:mm"
+                    guard let fireDate = formatter.date(from: "\(day) \(time)"), fireDate > .now else { continue }
+                    let components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: fireDate)
+                    let content = UNMutableNotificationContent()
+                    content.title = occurrence.title
+                    content.body = occurrence.note.isEmpty ? "清辉清单提醒" : occurrence.note
+                    content.sound = .default
+                    let originalDate = occurrence.repeatInstanceDate ?? "once"
+                    let request = UNNotificationRequest(identifier: "\(prefix)\(originalDate).\(slot)", content: content, trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false))
+                    UNUserNotificationCenter.current().add(request)
+                    scheduled += 1
+                }
+            }
         }
     }
 

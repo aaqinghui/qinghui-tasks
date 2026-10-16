@@ -1,6 +1,11 @@
 import SwiftUI
 import QinghuiTasksCore
 
+private enum ContentSheet: String, Identifiable {
+    case quickAdd, editor, settings, newProject, newCategory
+    var id: String { rawValue }
+}
+
 struct ContentView: View {
     @Environment(TaskListModel.self) private var model
     @State private var tab: TaskTab = .today
@@ -9,12 +14,8 @@ struct ContentView: View {
     @State private var selectedCategoryId = "全部"
     @State private var selectedTagId = "全部"
     @State private var searchText = ""
-    @State private var quickAddPresented = false
-    @State private var newProjectPresented = false
-    @State private var newCategoryPresented = false
+    @State private var activeSheet: ContentSheet?
     @State private var editorTask: QinghuiTask?
-    @State private var editorPresented = false
-    @State private var settingsPresented = false
 
     var body: some View {
         TabView(selection: $tab) {
@@ -40,47 +41,46 @@ struct ContentView: View {
         } message: {
             Text(model.errorMessage ?? "")
         }
-        .sheet(isPresented: $quickAddPresented) {
-            QuickAddSheet(
-                destination: quickAddDestination,
-                onQuickAdd: { title in
-                    model.quickAdd(title: title, tab: tab, date: selectedDate, projectId: selectedProjectId)
-                    quickAddPresented = false
-                },
-                onMore: { title in
-                    editorTask = QinghuiTask(
-                        title: title,
-                        dueDate: tab == .today ? TaskListModel.dateString(selectedDate) : "",
-                        projectId: tab == .lists && selectedProjectId != "全部" ? selectedProjectId : "inbox"
-                    )
-                    quickAddPresented = false
-                    editorPresented = true
-                }
-            )
+        .sheet(item: $activeSheet, onDismiss: { editorTask = nil }) { sheet in
+            switch sheet {
+            case .quickAdd:
+                QuickAddSheet(
+                    destination: quickAddDestination,
+                    onQuickAdd: { title in
+                        model.quickAdd(title: title, tab: tab, date: selectedDate, projectId: selectedProjectId)
+                        activeSheet = nil
+                    },
+                    onMore: { title in
+                        editorTask = QinghuiTask(
+                            title: title,
+                            dueDate: tab == .today ? TaskListModel.dateString(selectedDate) : "",
+                            projectId: tab == .lists && selectedProjectId != "全部" ? selectedProjectId : "inbox"
+                        )
+                        activeSheet = .editor
+                    }
+                )
 #if os(iOS)
-            .presentationDetents([.height(260)])
-            .presentationDragIndicator(.visible)
+                .presentationDetents([.height(260)])
+                .presentationDragIndicator(.visible)
 #endif
-        }
-        .sheet(isPresented: $editorPresented, onDismiss: { editorTask = nil }) {
-            if let editorTask {
+            case .editor:
+                if let editorTask {
                 TaskEditorView(
                     task: editorTask,
-                    isExisting: model.tasks.contains(where: { $0.id == editorTask.id }),
+                    isExisting: model.tasks.contains(where: { $0.id == editorTask.id }) || editorTask.repeatSeriesId != nil,
                     categories: model.categories,
                     projects: model.projects.filter { !$0.archived },
-                    onSave: { model.save($0); editorPresented = false },
-                    onDelete: { model.delete($0); editorPresented = false }
+                    onProjectUpdate: { model.saveProject($0) },
+                    onSave: { model.save($0); activeSheet = nil },
+                    onDelete: { model.delete($0); activeSheet = nil }
                 )
             }
-        }
-        .sheet(isPresented: $settingsPresented) {
+            case .settings:
             SettingsView(model: model)
 #if os(iOS)
                 .presentationDetents([.large])
 #endif
-        }
-        .sheet(isPresented: $newProjectPresented) {
+            case .newProject:
             NewProjectSheet(folders: model.folders) { name, folderId in
                 let project = TaskProject(
                     id: "project_mobile_\(Int(Date().timeIntervalSince1970 * 1000))_\(UUID().uuidString.prefix(8).lowercased())",
@@ -92,8 +92,7 @@ struct ContentView: View {
                 model.saveProject(project)
                 selectedProjectId = project.id
             }
-        }
-        .sheet(isPresented: $newCategoryPresented) {
+            case .newCategory:
             NewCategorySheet { name, color in
                 let category = TaskCategory(
                     id: "category_mobile_\(Int(Date().timeIntervalSince1970 * 1000))_\(UUID().uuidString.prefix(8).lowercased())",
@@ -104,6 +103,7 @@ struct ContentView: View {
                 model.saveCategory(category)
                 selectedCategoryId = category.id
             }
+        }
         }
     }
 
@@ -161,10 +161,10 @@ struct ContentView: View {
             .searchable(text: $searchText, prompt: "搜索任务")
             .toolbar {
                 ToolbarItem(placement: .automatic) {
-                    Button { settingsPresented = true } label: { Image(systemName: "gearshape") }
+                    Button { activeSheet = .settings } label: { Image(systemName: "gearshape") }
                 }
                 ToolbarItem(placement: .automatic) {
-                    Button { quickAddPresented = true } label: { Image(systemName: "plus.circle.fill").font(.title2) }
+                    Button { activeSheet = .quickAdd } label: { Image(systemName: "plus.circle.fill").font(.title2) }
                         .accessibilityLabel("快速添加任务")
                 }
             }
@@ -181,7 +181,7 @@ struct ContentView: View {
                     }
                 }
                 .pickerStyle(.menu)
-                Button { newProjectPresented = true } label: { Image(systemName: "plus.circle.fill") }
+                Button { activeSheet = .newProject } label: { Image(systemName: "plus.circle.fill") }
                     .accessibilityLabel("新建清单")
             }
             HStack {
@@ -190,7 +190,7 @@ struct ContentView: View {
                     ForEach(model.categories) { category in Text(category.name).tag(category.id) }
                 }
                 .pickerStyle(.menu)
-                Button { newCategoryPresented = true } label: { Image(systemName: "plus.circle.fill") }
+                Button { activeSheet = .newCategory } label: { Image(systemName: "plus.circle.fill") }
                     .accessibilityLabel("新建分类")
             }
             Picker("标签", selection: $selectedTagId) {
@@ -212,7 +212,7 @@ struct ContentView: View {
                     .foregroundStyle(task.completed ? .green : .secondary)
             }
             .buttonStyle(.plain)
-            Button { editorTask = task; editorPresented = true } label: {
+            Button { editorTask = task; activeSheet = .editor } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(task.title)
                         .strikethrough(task.completed)

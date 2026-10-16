@@ -5,26 +5,31 @@ struct TaskEditorView: View {
     let categories: [TaskCategory]
     let projects: [TaskProject]
     let isExisting: Bool
+    let onProjectUpdate: (TaskProject) -> Void
     let onSave: (QinghuiTask) -> Void
     let onDelete: (QinghuiTask) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var draft: QinghuiTask
     @State private var checklistInput = ""
+    @State private var tagInput = ""
     @State private var reminderTime = Date.now
     @State private var hasReminder = false
-    @State private var repeatsDaily = false
+    @State private var repeatType = ""
     @State private var showDeleteConfirmation = false
+    private var isRepeatOccurrence: Bool { draft.repeatSeriesId != nil && draft.repeatInstanceDate != nil }
 
-    init(task: QinghuiTask, isExisting: Bool, categories: [TaskCategory], projects: [TaskProject], onSave: @escaping (QinghuiTask) -> Void, onDelete: @escaping (QinghuiTask) -> Void) {
+    init(task: QinghuiTask, isExisting: Bool, categories: [TaskCategory], projects: [TaskProject], onProjectUpdate: @escaping (TaskProject) -> Void, onSave: @escaping (QinghuiTask) -> Void, onDelete: @escaping (QinghuiTask) -> Void) {
         self.categories = categories
         self.projects = projects
         self.isExisting = isExisting
+        self.onProjectUpdate = onProjectUpdate
         self.onSave = onSave
         self.onDelete = onDelete
         _draft = State(initialValue: task)
         _hasReminder = State(initialValue: !task.reminderTimesJson.isEmpty)
-        _repeatsDaily = State(initialValue: (try? JSONSerialization.jsonObject(with: Data(task.repeatJson.utf8)) as? [String: Any])?["enabled"] as? Bool ?? false)
+        let repeatConfig = QinghuiTask.decodeObject(task.repeatJson)
+        _repeatType = State(initialValue: (repeatConfig["enabled"] as? Bool == true) ? (repeatConfig["type"] as? String ?? "daily") : "")
     }
 
     var body: some View {
@@ -58,7 +63,14 @@ struct TaskEditorView: View {
                     if hasReminder {
                         DatePicker("提醒时间", selection: $reminderTime, displayedComponents: .hourAndMinute)
                     }
-                    Toggle("每天重复", isOn: $repeatsDaily)
+                    Picker("重复", selection: $repeatType) {
+                        Text("不重复").tag("")
+                        Text("每天").tag("daily")
+                        Text("每周").tag("weekly")
+                        Text("每月").tag("monthly")
+                        Text("每年").tag("yearly")
+                    }
+                    .disabled(isRepeatOccurrence)
                 }
 
                 Section("清单与分类") {
@@ -76,6 +88,23 @@ struct TaskEditorView: View {
                                 else { draft.tagIds.removeAll { $0 == tag.id } }
                             }
                         ))
+                    }
+                    HStack {
+                        TextField("新建项目标签", text: $tagInput)
+                        Button {
+                            let value = tagInput.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard !value.isEmpty, let project = projects.first(where: { $0.id == draft.projectId }) else { return }
+                            let tag = project.tags.first(where: { $0.name.localizedCaseInsensitiveCompare(value) == .orderedSame }) ?? ProjectTag(name: value)
+                            if !project.tags.contains(where: { $0.id == tag.id }) {
+                                var updated = project
+                                updated.tags.append(tag)
+                                updated.modifiedAt = Int64(Date().timeIntervalSince1970 * 1000)
+                                onProjectUpdate(updated)
+                            }
+                            draft.tagIds = (draft.tagIds + [tag.id]).uniqued()
+                            tagInput = ""
+                        } label: { Image(systemName: "plus.circle.fill") }
+                        .disabled(tagInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }
 
@@ -105,11 +134,11 @@ struct TaskEditorView: View {
 
                 if isExisting {
                     Section {
-                        Button("删除任务", role: .destructive) { showDeleteConfirmation = true }
+                        Button(isRepeatOccurrence ? "跳过本次" : "删除任务", role: .destructive) { showDeleteConfirmation = true }
                     }
                 }
             }
-            .navigationTitle(draft.title.isEmpty ? "新建任务" : "编辑任务")
+            .navigationTitle(isRepeatOccurrence ? "编辑本次重复任务" : (draft.title.isEmpty ? "新建任务" : "编辑任务"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -121,8 +150,8 @@ struct TaskEditorView: View {
                     .disabled(draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
-            .confirmationDialog("删除这个任务？", isPresented: $showDeleteConfirmation, titleVisibility: .visible) {
-                Button("删除任务", role: .destructive) { onDelete(draft); dismiss() }
+            .confirmationDialog(isRepeatOccurrence ? "跳过本次任务？" : "删除这个任务？", isPresented: $showDeleteConfirmation, titleVisibility: .visible) {
+                Button(isRepeatOccurrence ? "跳过本次" : "删除任务", role: .destructive) { onDelete(draft); dismiss() }
             }
         }
     }
@@ -135,6 +164,9 @@ struct TaskEditorView: View {
     }
 
     private func updateSerializedFields() {
+        if (hasReminder || !repeatType.isEmpty) && draft.dueDate.isEmpty {
+            draft.dueDate = TaskListModel.dateString(.now)
+        }
         let checklist = draft.checklistItems.map { ["id": $0.id, "title": $0.title, "completed": $0.completed] as [String: Any] }
         if let data = try? JSONSerialization.data(withJSONObject: checklist) { draft.checklistItemsJson = String(decoding: data, as: UTF8.self) }
         draft.tagIdsJson = QinghuiTask.encodeJSON(draft.tagIds)
@@ -142,8 +174,8 @@ struct TaskEditorView: View {
             let formatter = DateFormatter(); formatter.locale = Locale(identifier: "en_US_POSIX"); formatter.dateFormat = "HH:mm"
             draft.reminderTimesJson = QinghuiTask.encodeJSON([formatter.string(from: reminderTime)])
         } else { draft.reminderTimesJson = "" }
-        if repeatsDaily {
-            let repeatObject: [String: Any] = ["enabled": true, "type": "daily", "interval": 1, "endType": "never"]
+        if !repeatType.isEmpty {
+            let repeatObject: [String: Any] = ["enabled": true, "type": repeatType, "interval": 1, "endType": "never"]
             if let data = try? JSONSerialization.data(withJSONObject: repeatObject) { draft.repeatJson = String(decoding: data, as: UTF8.self) }
         } else { draft.repeatJson = "" }
     }

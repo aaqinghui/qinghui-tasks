@@ -39,6 +39,8 @@ public struct QinghuiTask: Codable, Equatable, Identifiable, Sendable {
     public var conflictRemoteDeleted: Bool
     public var remoteJson: String
     public var baselineJson: String
+    public var repeatSeriesId: String?
+    public var repeatInstanceDate: String?
 
     public init(
         id: String = QinghuiTask.newID(),
@@ -66,7 +68,9 @@ public struct QinghuiTask: Codable, Equatable, Identifiable, Sendable {
         conflictRemoteJson: String = "",
         conflictRemoteDeleted: Bool = false,
         remoteJson: String = "",
-        baselineJson: String = ""
+        baselineJson: String = "",
+        repeatSeriesId: String? = nil,
+        repeatInstanceDate: String? = nil
     ) {
         self.id = id
         self.title = title
@@ -94,6 +98,8 @@ public struct QinghuiTask: Codable, Equatable, Identifiable, Sendable {
         self.conflictRemoteDeleted = conflictRemoteDeleted
         self.remoteJson = remoteJson
         self.baselineJson = baselineJson
+        self.repeatSeriesId = repeatSeriesId
+        self.repeatInstanceDate = repeatInstanceDate
     }
 
     public var checklistItems: [ChecklistItem] {
@@ -137,9 +143,9 @@ public struct QinghuiTask: Codable, Equatable, Identifiable, Sendable {
         }
         let remote = Self.decodeObject(object["remoteJson"] as? String ?? "")
         let baseline = Self.decodeObject(object["baselineJson"] as? String ?? "")
-        func legacyArray(_ key: String) -> String {
-            if let direct = object[key] as? String { return direct }
-            if let array = remote[key] ?? baseline[key], JSONSerialization.isValidJSONObject(array),
+        func legacyArray(_ backupKey: String, siYuanKey: String) -> String {
+            if let direct = object[backupKey] as? String { return direct }
+            if let array = remote[siYuanKey] ?? baseline[siYuanKey], JSONSerialization.isValidJSONObject(array),
                let data = try? JSONSerialization.data(withJSONObject: array) { return String(decoding: data, as: UTF8.self) }
             return ""
         }
@@ -147,8 +153,8 @@ public struct QinghuiTask: Codable, Equatable, Identifiable, Sendable {
             id: id,
             title: title,
             note: object["note"] as? String ?? "",
-            checklistItemsJson: legacyArray("checklistItemsJson"),
-            tagIdsJson: legacyArray("tagIdsJson"),
+            checklistItemsJson: legacyArray("checklistItemsJson", siYuanKey: "checklistItems"),
+            tagIdsJson: legacyArray("tagIdsJson", siYuanKey: "tagIds"),
             dueDate: object["dueDate"] as? String ?? "",
             dueTime: object["dueTime"] as? String ?? "",
             endDate: object["endDate"] as? String ?? remote["endDate"] as? String ?? baseline["endDate"] as? String ?? "",

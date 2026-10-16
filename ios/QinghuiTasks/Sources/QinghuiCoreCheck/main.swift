@@ -25,6 +25,36 @@ struct QinghuiCoreCheck {
         precondition(decoded.tasks.first?.tagIds == ["work-tag"])
         precondition(decoded.projects.last?.modifiedAt == 42)
 
+        let repeatTask = QinghuiTask(
+            id: "repeat-ios-test",
+            title: "每日任务",
+            dueDate: "2026-10-17",
+            repeatJson: "{\"enabled\":true,\"type\":\"daily\",\"interval\":1,\"endType\":\"never\"}"
+        )
+        let dateFormatter = DateFormatter()
+        dateFormatter.locale = Locale(identifier: "en_US_POSIX")
+        dateFormatter.dateFormat = "yyyy-MM-dd"
+        let repeatStart = dateFormatter.date(from: "2026-10-17")!
+        let repeatEnd = Calendar.current.date(byAdding: .day, value: 2, to: repeatStart)!
+        let occurrences = repeatTask.repeatOccurrences(from: repeatStart, through: repeatEnd)
+        precondition(occurrences.count == 3)
+        let completedSeries = repeatTask.withRepeatInstanceCompletion("2026-10-18", completed: true)
+        precondition(completedSeries.repeatOccurrences(from: repeatStart, through: repeatEnd).first { $0.repeatInstanceDate == "2026-10-18" }?.completed == true)
+        let skippedSeries = repeatTask.withRepeatInstanceSkipped("2026-10-18")
+        precondition(skippedSeries.repeatOccurrences(from: repeatStart, through: repeatEnd).count == 2)
+
+        var legacyTask = task.backupObject()
+        legacyTask.removeValue(forKey: "checklistItemsJson")
+        legacyTask.removeValue(forKey: "tagIdsJson")
+        let siYuanSnapshot: [String: Any] = [
+            "checklistItems": [["id": "step", "title": "检查", "completed": true]],
+            "tagIds": ["work-tag"],
+        ]
+        legacyTask["remoteJson"] = String(decoding: try JSONSerialization.data(withJSONObject: siYuanSnapshot), as: UTF8.self)
+        let legacyDecoded = try QinghuiTask(backupObject: legacyTask)
+        precondition(legacyDecoded.checklistItems.first?.title == "检查")
+        precondition(legacyDecoded.tagIds == ["work-tag"])
+
         let dbURL = FileManager.default.temporaryDirectory.appendingPathComponent("qinghui-ios-core-check-\(UUID().uuidString).db")
         defer {
             try? FileManager.default.removeItem(at: dbURL)
