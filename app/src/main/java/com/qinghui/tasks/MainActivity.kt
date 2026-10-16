@@ -304,7 +304,7 @@ private fun QinghuiApp() {
         val today = Task.today()
         val todayDate = LocalDate.parse(selectedDate)
         val actualTodayDate = LocalDate.parse(today)
-        val candidates = when (tab) {
+        val candidates = if (query.isNotBlank()) tasks else when (tab) {
             TaskTab.Today -> tasks.flatMap { task ->
                 if (task.supportsRepeatExpansion()) task.repeatOccurrences(todayDate.minusDays(30), todayDate) else listOf(task)
             }
@@ -316,7 +316,7 @@ private fun QinghuiApp() {
         val taskById = tasks.associateBy { it.id }
         candidates.asSequence()
             .filter { task ->
-                when (tab) {
+                if (query.isNotBlank()) true else when (tab) {
                     TaskTab.Inbox -> task.projectId == "inbox"
                     TaskTab.Today -> task.dueDate.isNotBlank() && task.dueDate <= selectedDate
                     TaskTab.Upcoming -> task.dueDate > today
@@ -338,6 +338,7 @@ private fun QinghuiApp() {
             )
     }
     val pageTitle = when {
+        query.isNotBlank() -> "搜索"
         tab == TaskTab.Today -> if (selectedDate == Task.today()) "今天" else "日程"
         tab == TaskTab.Lists && selectedProjectId != "全部" -> projects.firstOrNull { it.id == selectedProjectId }?.name ?: "清单"
         else -> tab.title
@@ -362,7 +363,7 @@ private fun QinghuiApp() {
                         Icon(Icons.Filled.Settings, contentDescription = "设置", tint = Ink)
                     }
                 }
-                if (tab == TaskTab.Today) {
+                if (tab == TaskTab.Today && query.isBlank()) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(start = 23.dp, end = 22.dp, bottom = 15.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -427,20 +428,20 @@ private fun QinghuiApp() {
         },
     ) { innerPadding ->
         Column(Modifier.fillMaxSize().padding(innerPadding)) {
-            if (tab == TaskTab.Lists) {
+            if (tab == TaskTab.Lists && query.isBlank()) {
                 ProjectFilters(selectedProjectId, projects) { selectedProjectId = it }
                 CategoryFilters(selectedCategory, categories) { selectedCategory = it }
             }
             AnimatedContent(targetState = tab, label = "task-list") { currentTab ->
                 if (visibleTasks.isEmpty()) {
                     EmptyState(
-                        title = when (currentTab) {
+                        title = if (query.isNotBlank()) "没有找到匹配任务" else when (currentTab) {
                             TaskTab.Today -> if (selectedDate == Task.today()) "今天还没有安排" else "这一天还没有安排"
                             TaskTab.Upcoming -> "未来没有待办"
                             TaskTab.Inbox -> "收件箱空空的"
                             TaskTab.Lists -> "这份清单还没有任务"
                         },
-                        subtitle = "点右下角的 +，快速记下一件事",
+                        subtitle = if (query.isNotBlank()) "换个关键词再试试" else "点右下角的 +，快速记下一件事",
                     )
                 } else {
                     LazyColumn(
