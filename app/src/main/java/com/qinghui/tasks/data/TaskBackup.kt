@@ -115,6 +115,7 @@ object TaskBackup {
         .put("id", id)
         .put("title", title)
         .put("note", note)
+        .put("checklistItemsJson", checklistItemsJson)
         .put("dueDate", dueDate)
         .put("dueTime", dueTime)
         .put("endDate", endDate)
@@ -153,6 +154,8 @@ object TaskBackup {
             id = id,
             title = title,
             note = optString("note", ""),
+            checklistItemsJson = if (has("checklistItemsJson")) optString("checklistItemsJson", "").takeUnless { it == "null" }.orEmpty()
+                else remote.optJSONArray("checklistItems")?.toString() ?: baseline.optJSONArray("checklistItems")?.toString().orEmpty(),
             dueDate = optString("dueDate", ""),
             dueTime = optString("dueTime", ""),
             endDate = if (has("endDate")) optString("endDate", "").takeUnless { it == "null" }.orEmpty() else legacyString("endDate"),

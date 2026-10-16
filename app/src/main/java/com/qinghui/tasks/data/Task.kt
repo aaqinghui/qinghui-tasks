@@ -17,6 +17,7 @@ data class Task(
     val id: String = newTaskId(),
     val title: String,
     val note: String = "",
+    val checklistItemsJson: String = "",
     val dueDate: String = "",
     val dueTime: String = "",
     val endDate: String = "",
@@ -46,6 +47,7 @@ data class Task(
     val reminderDate: String
         get() = if (dueTime.isBlank() && endTime.isNotBlank()) endDate.ifBlank { scheduleDate } else scheduleDate
     val hasSyncConflict: Boolean get() = conflictRemoteDeleted || conflictRemoteJson.isNotBlank()
+    val checklistItems: List<TaskChecklistItem> get() = TaskChecklistItems.decode(checklistItemsJson)
     val isAbandoned: Boolean get() = kanbanStatus == "abandoned"
     val isRepeating: Boolean get() = runCatching { JSONObject(repeatJson).optBoolean("enabled", false) }.getOrDefault(false)
     val hasReminderTimeConfiguration: Boolean
@@ -101,6 +103,7 @@ data class Task(
         if (occurrence.endTime.isBlank()) state.put("endTime", JSONObject.NULL) else state.put("endTime", occurrence.endTime)
         if (occurrence.url.isBlank()) state.put("url", JSONObject.NULL) else state.put("url", occurrence.url.trim())
         state.put("reminderTimes", runCatching { JSONArray(occurrence.reminderTimesJson) }.getOrElse { JSONArray() })
+        state.put("checklistItems", runCatching { JSONArray(occurrence.checklistItemsJson) }.getOrElse { JSONArray() })
         state.put("priority", occurrence.priority.wireValue)
         if (occurrence.kanbanStatus.isBlank()) state.put("kanbanStatus", JSONObject.NULL) else state.put("kanbanStatus", occurrence.kanbanStatus)
         state.put("categoryId", occurrence.categoryId)
@@ -131,6 +134,9 @@ data class Task(
         val reminderTimes = runCatching { JSONArray(reminderTimesJson) }.getOrNull()
         if (reminderTimes != null && reminderTimes.length() > 0) json.put("reminderTimes", reminderTimes)
         else json.remove("reminderTimes")
+        val checklistItems = runCatching { JSONArray(checklistItemsJson) }.getOrNull()
+        if (checklistItems != null && checklistItems.length() > 0) json.put("checklistItems", checklistItems)
+        else json.remove("checklistItems")
         val repeat = runCatching { JSONObject(repeatJson) }.getOrNull()
         if (repeat != null) json.put("repeat", repeat) else json.remove("repeat")
         if (completed && !json.has("completedTime")) {
@@ -147,6 +153,7 @@ data class Task(
                 id = json.optString("id", id).ifBlank { id },
                 title = json.optString("title", "").ifBlank { "未命名任务" },
                 note = json.optString("note", ""),
+                checklistItemsJson = json.optJSONArray("checklistItems")?.toString().orEmpty(),
                 dueDate = dateValue,
                 dueTime = json.optString("time", ""),
                 endDate = json.optString("endDate", "").takeUnless { it == "null" }.orEmpty(),

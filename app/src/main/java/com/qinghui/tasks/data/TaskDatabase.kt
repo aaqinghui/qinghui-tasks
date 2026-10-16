@@ -7,13 +7,14 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONObject
 
-class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.db", null, 8) {
+class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.db", null, 9) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TABLE tasks (
                 id TEXT PRIMARY KEY NOT NULL,
                 title TEXT NOT NULL,
                 note TEXT NOT NULL DEFAULT '',
+                checklist_items_json TEXT NOT NULL DEFAULT '',
                 due_date TEXT NOT NULL DEFAULT '',
                 due_time TEXT NOT NULL DEFAULT '',
                 end_date TEXT NOT NULL DEFAULT '',
@@ -158,6 +159,22 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
                 db.execSQL("UPDATE tasks SET kanban_status = ? WHERE id = ?", arrayOf(status, id))
             }
         }
+        if (oldVersion < 9) {
+            db.execSQL("ALTER TABLE tasks ADD COLUMN checklist_items_json TEXT NOT NULL DEFAULT ''")
+            val checklistUpdates = buildList {
+                db.rawQuery("SELECT id, remote_json, baseline_json FROM tasks", null).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val remote = runCatching { JSONObject(cursor.getString(1).orEmpty()) }.getOrElse { JSONObject() }
+                        val baseline = runCatching { JSONObject(cursor.getString(2).orEmpty()) }.getOrElse { JSONObject() }
+                        val items = remote.optJSONArray("checklistItems") ?: baseline.optJSONArray("checklistItems")
+                        if (items != null && items.length() > 0) add(cursor.getString(0) to items.toString())
+                    }
+                }
+            }
+            checklistUpdates.forEach { (id, items) ->
+                db.execSQL("UPDATE tasks SET checklist_items_json = ? WHERE id = ?", arrayOf(items, id))
+            }
+        }
     }
 
     fun all(includeDeleted: Boolean = false): List<Task> = readableDatabase.rawQuery(
@@ -230,6 +247,7 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
         put("id", id)
         put("title", title)
         put("note", note)
+        put("checklist_items_json", checklistItemsJson)
         put("due_date", dueDate)
         put("due_time", dueTime)
         put("end_date", endDate)
@@ -257,6 +275,7 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
         id = getString(getColumnIndexOrThrow("id")),
         title = getString(getColumnIndexOrThrow("title")),
         note = getString(getColumnIndexOrThrow("note")),
+        checklistItemsJson = getString(getColumnIndexOrThrow("checklist_items_json")),
         dueDate = getString(getColumnIndexOrThrow("due_date")),
         dueTime = getString(getColumnIndexOrThrow("due_time")),
         endDate = getString(getColumnIndexOrThrow("end_date")),

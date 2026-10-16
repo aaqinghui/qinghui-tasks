@@ -56,6 +56,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -98,6 +99,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.data.TaskChecklistItems
 import com.qinghui.tasks.data.TaskBackup
 import com.qinghui.tasks.data.TaskBackupPayload
 import com.qinghui.tasks.data.TaskCategory
@@ -513,7 +515,11 @@ private fun QinghuiApp() {
                     }
                 }
             }
-            .filter { query.isBlank() || it.title.contains(query, true) || it.note.contains(query, true) || it.url.contains(query, true) || kanbanStatusLabel(it.kanbanStatus, kanbanStatuses, it.projectId).contains(query, true) }
+            .filter {
+                query.isBlank() || it.title.contains(query, true) || it.note.contains(query, true) || it.url.contains(query, true) ||
+                    it.checklistItems.any { checklistItem -> checklistItem.title.contains(query, true) } ||
+                    kanbanStatusLabel(it.kanbanStatus, kanbanStatuses, it.projectId).contains(query, true)
+            }
             .toList()
             .sortedWith(
                 compareBy<Task> { it.completed }
@@ -753,7 +759,7 @@ private fun QinghuiApp() {
             defaultProjectId = if (tab == TaskTab.Lists && selectedProjectId != "全部") selectedProjectId else "inbox",
             defaultDueDate = selectedDate,
             onDismiss = { showEditor = false; editingTask = null },
-            onSave = { title, note, date, time, reminderTimesJson, repeatJson, priority, category, projectId, parentId, endDate, endTime, url, kanbanStatus ->
+            onSave = { title, note, date, time, reminderTimesJson, repeatJson, priority, category, projectId, parentId, endDate, endTime, url, kanbanStatus, checklistItemsJson ->
                 val existing = editingTask
                 val hasReminder = time.isNotBlank() || endTime.isNotBlank() || reminderTimeLabels(reminderTimesJson).isNotEmpty()
                 val hasRepeat = runCatching { JSONObject(repeatJson).optBoolean("enabled", false) }.getOrDefault(false)
@@ -762,6 +768,7 @@ private fun QinghuiApp() {
                 val editedTask = existing?.copy(
                     title = title.trim(),
                     note = note.trim(),
+                    checklistItemsJson = checklistItemsJson,
                     dueDate = taskDate,
                     dueTime = time,
                     endDate = endDate,
@@ -777,7 +784,7 @@ private fun QinghuiApp() {
                     updatedAt = System.currentTimeMillis(),
                     dirty = true,
                 ) ?: Task(
-                    title = title.trim(), note = note.trim(), dueDate = taskDate, dueTime = time,
+                    title = title.trim(), note = note.trim(), checklistItemsJson = checklistItemsJson, dueDate = taskDate, dueTime = time,
                     endDate = endDate, endTime = endTime, url = url.trim(), kanbanStatus = kanbanStatus,
                     reminderTimesJson = reminderTimesJson, repeatJson = repeatJson,
                     priority = priority, categoryId = category, projectId = projectId,
@@ -1158,6 +1165,7 @@ private fun TaskRow(
     onSkipInstance: (() -> Unit)?,
 ) {
     val context = LocalContext.current
+    val checklistItems = remember(task.checklistItemsJson) { task.checklistItems }
     var actionsExpanded by remember(task.id) { mutableStateOf(false) }
     Card(
         modifier = Modifier.fillMaxWidth().padding(start = if (task.parentId.isNullOrBlank()) 0.dp else 20.dp, top = 4.dp, bottom = 4.dp),
@@ -1194,7 +1202,7 @@ private fun TaskRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (task.note.isNotBlank() || task.scheduleDate.isNotBlank() || task.endDate.isNotBlank() || task.priority != TaskPriority.NONE || task.reminderTimesJson.isNotBlank() || task.isRepeating || task.url.isNotBlank() || task.kanbanStatus.isNotBlank()) {
+                if (task.note.isNotBlank() || task.scheduleDate.isNotBlank() || task.endDate.isNotBlank() || task.priority != TaskPriority.NONE || task.reminderTimesJson.isNotBlank() || task.isRepeating || task.url.isNotBlank() || task.kanbanStatus.isNotBlank() || checklistItems.isNotEmpty()) {
                     Spacer(Modifier.height(5.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (task.scheduleDate.isNotBlank()) {
@@ -1220,6 +1228,10 @@ private fun TaskRow(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                    }
+                    if (checklistItems.isNotEmpty()) {
+                        val completedCount = checklistItems.count { it.completed }
+                        Text("☑ $completedCount/${checklistItems.size} 项", color = Muted, fontSize = 11.sp)
                     }
                 }
             }
@@ -1300,12 +1312,14 @@ private fun TaskEditorDialog(
     defaultProjectId: String,
     defaultDueDate: String,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, String, String, String, TaskPriority, String, String, String, String, String, String, String) -> Unit,
+    onSave: (String, String, String, String, String, String, TaskPriority, String, String, String, String, String, String, String, String) -> Unit,
     onDelete: (Task) -> Unit,
 ) {
     val context = LocalContext.current
     var title by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.title.orEmpty()) }
     var note by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.note.orEmpty()) }
+    var checklistItemsJson by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.checklistItemsJson.orEmpty()) }
+    var checklistInput by rememberSaveable(initialTask?.id) { mutableStateOf("") }
     var date by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.dueDate.orEmpty()) }
     var time by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.dueTime.orEmpty()) }
     var endDate by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.endDate.orEmpty()) }
@@ -1329,6 +1343,10 @@ private fun TaskEditorDialog(
     var repeatEndMenuExpanded by remember { mutableStateOf(false) }
     var parentMenuExpanded by remember { mutableStateOf(false) }
     var kanbanStatusMenuExpanded by remember { mutableStateOf(false) }
+    val checklistItems = remember(checklistItemsJson) { TaskChecklistItems.decode(checklistItemsJson) }
+    fun updateChecklist(items: List<com.qinghui.tasks.data.TaskChecklistItem>) {
+        checklistItemsJson = TaskChecklistItems.encode(items)
+    }
     val categoryChoices = if (categories.any { it.id == category }) categories else {
         listOf(TaskCategory(category, category, "#27AE60")) + categories
     }
@@ -1391,6 +1409,60 @@ private fun TaskEditorDialog(
                 }
                 OutlinedTextField(title, { title = it }, label = { Text("任务名称") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(note, { note = it }, label = { Text("备注（可选）") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 3)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("检查清单", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.width(8.dp))
+                        if (checklistItems.isNotEmpty()) {
+                            Text("${checklistItems.count { it.completed }}/${checklistItems.size}", color = Muted, fontSize = 11.sp)
+                        }
+                    }
+                    checklistItems.forEach { item ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = item.completed,
+                                onCheckedChange = { checked ->
+                                    updateChecklist(checklistItems.map { if (it.id == item.id) it.copy(completed = checked) else it })
+                                },
+                                modifier = Modifier.size(42.dp),
+                            )
+                            Text(
+                                item.title,
+                                modifier = Modifier.weight(1f),
+                                color = if (item.completed) Muted else Ink,
+                                fontSize = 13.sp,
+                                textDecoration = if (item.completed) TextDecoration.LineThrough else TextDecoration.None,
+                            )
+                            IconButton(
+                                onClick = { updateChecklist(checklistItems.filterNot { it.id == item.id }) },
+                                modifier = Modifier.size(36.dp),
+                            ) {
+                                Icon(Icons.Filled.Close, contentDescription = "删除检查项", tint = Muted, modifier = Modifier.size(17.dp))
+                            }
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(
+                            value = checklistInput,
+                            onValueChange = { checklistInput = it },
+                            label = { Text("添加一项") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(
+                            onClick = {
+                                val value = checklistInput.trim()
+                                if (value.isNotBlank()) {
+                                    updateChecklist(checklistItems + com.qinghui.tasks.data.TaskChecklistItem(title = value))
+                                    checklistInput = ""
+                                }
+                            },
+                            enabled = checklistInput.isNotBlank(),
+                        ) {
+                            Icon(Icons.Filled.Add, contentDescription = "添加检查项", tint = if (checklistInput.isNotBlank()) Blue else Muted)
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = url,
                     onValueChange = { url = it },
@@ -1678,7 +1750,7 @@ private fun TaskEditorDialog(
         },
         confirmButton = {
             Button(onClick = {
-                if (title.isNotBlank()) onSave(title, note, date, time, reminderTimesJson, repeatJson, priority, category, projectId, parentId, endDate, endTime, url, kanbanStatus)
+                if (title.isNotBlank()) onSave(title, note, date, time, reminderTimesJson, repeatJson, priority, category, projectId, parentId, endDate, endTime, url, kanbanStatus, checklistItemsJson)
             }, enabled = title.isNotBlank() && validRepeatEnd && validDateRange) {
                 Text(if (initialTask == null) "添加" else if (isSingleOccurrence) "保存本次" else "保存")
             }
