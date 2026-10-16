@@ -220,6 +220,8 @@ private fun QinghuiApp() {
     var repeatEditChoice by remember { mutableStateOf<Task?>(null) }
     var showSettings by remember { mutableStateOf(false) }
     var showS3Settings by remember { mutableStateOf(false) }
+    var showNewProject by remember { mutableStateOf(false) }
+    var showNewCategory by remember { mutableStateOf(false) }
     var showConflicts by remember { mutableStateOf(false) }
     var pendingBackup by remember { mutableStateOf<TaskBackupPayload?>(null) }
     var searchOpen by remember { mutableStateOf(false) }
@@ -635,8 +637,14 @@ private fun QinghuiApp() {
                     projects = projects,
                     onFolderSelect = { selectedFolderId = it; selectedProjectId = "全部" },
                     onProjectSelect = { selectedProjectId = it },
+                    onCreateProject = { showNewProject = true },
                 )
-                CategoryFilters(selectedCategory, categories) { selectedCategory = it }
+                CategoryFilters(
+                    selectedCategory,
+                    categories,
+                    onSelect = { selectedCategory = it },
+                    onCreate = { showNewCategory = true },
+                )
                 TagFilters(selectedTagId, projects) { selectedTagId = it }
             }
             AnimatedContent(targetState = tab, label = "task-list") { currentTab ->
@@ -927,6 +935,52 @@ private fun QinghuiApp() {
         )
     }
 
+    if (showNewProject) {
+        NewProjectDialog(
+            folders = projectFolders,
+            initialFolderId = selectedFolderId.takeUnless { it == "全部" || it == "未分组" }.orEmpty(),
+            onDismiss = { showNewProject = false },
+            onCreate = { name, folderId ->
+                val project = TaskProject(
+                    id = "project_mobile_${System.currentTimeMillis()}_${java.util.UUID.randomUUID().toString().take(8)}",
+                    name = name,
+                    color = "#5479D4",
+                    sort = (projects.filterNot { it.id == "inbox" }.maxOfOrNull { it.sort } ?: 0) + 10,
+                    folderId = folderId,
+                )
+                val updatedProjects = projects + project
+                projects = updatedProjects
+                projectStore.save(updatedProjects)
+                selectedProjectId = project.id
+                selectedFolderId = folderId.ifBlank { "全部" }
+                requestSync(manual = false)
+                showNewProject = false
+                Toast.makeText(context, "已创建清单：${project.name}", Toast.LENGTH_SHORT).show()
+            },
+        )
+    }
+
+    if (showNewCategory) {
+        NewCategoryDialog(
+            onDismiss = { showNewCategory = false },
+            onCreate = { name, color, icon ->
+                val category = TaskCategory(
+                    id = "category_mobile_${System.currentTimeMillis()}_${java.util.UUID.randomUUID().toString().take(8)}",
+                    name = name,
+                    color = color,
+                    icon = icon,
+                )
+                val updatedCategories = categories + category
+                categories = updatedCategories
+                categoryStore.save(updatedCategories)
+                selectedCategory = category.id
+                requestSync(manual = false)
+                showNewCategory = false
+                Toast.makeText(context, "已创建分类：${category.name}", Toast.LENGTH_SHORT).show()
+            },
+        )
+    }
+
     pendingBackup?.let { backup ->
         AlertDialog(
             onDismissRequest = { pendingBackup = null },
@@ -1014,6 +1068,7 @@ private fun ProjectFilters(
     projects: List<TaskProject>,
     onFolderSelect: (String) -> Unit,
     onProjectSelect: (String) -> Unit,
+    onCreateProject: () -> Unit,
 ) {
     val visibleProjects = remember(projects, folders, selectedFolderId) {
         when (selectedFolderId) {
@@ -1046,6 +1101,7 @@ private fun ProjectFilters(
             items(visibleProjects, key = { it.id }) { project ->
                 ProjectChip(project, selectedProjectId == project.id) { onProjectSelect(project.id) }
             }
+            item { CategoryChip("+ 新建清单", false, onCreateProject) }
         }
     }
 }
@@ -1133,7 +1189,12 @@ private fun ProjectChip(project: TaskProject, active: Boolean, onClick: () -> Un
 }
 
 @Composable
-private fun CategoryFilters(selected: String, categories: List<TaskCategory>, onSelect: (String) -> Unit) {
+private fun CategoryFilters(
+    selected: String,
+    categories: List<TaskCategory>,
+    onSelect: (String) -> Unit,
+    onCreate: () -> Unit,
+) {
     LazyRow(
         modifier = Modifier.fillMaxWidth().background(Color.White),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 9.dp),
@@ -1143,6 +1204,7 @@ private fun CategoryFilters(selected: String, categories: List<TaskCategory>, on
         items(categories, key = { it.id }) { category ->
             CategoryChip(category.name, selected == category.id) { onSelect(category.id) }
         }
+        item { CategoryChip("+ 新建分类", false, onCreate) }
     }
 }
 
@@ -1160,6 +1222,86 @@ private fun TagFilters(selected: String, projects: List<TaskProject>, onSelect: 
             CategoryChip("#${tag.name}", selected == tag.id) { onSelect(tag.id) }
         }
     }
+}
+
+@Composable
+private fun NewProjectDialog(
+    folders: List<ProjectFolder>,
+    initialFolderId: String,
+    onDismiss: () -> Unit,
+    onCreate: (String, String) -> Unit,
+) {
+    var name by rememberSaveable { mutableStateOf("") }
+    var folderId by rememberSaveable { mutableStateOf(initialFolderId) }
+    val folderOptions = folderFilterOptions(folders)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("新建清单", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(60) },
+                    label = { Text("清单名称") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text("所属文件夹", color = Muted, fontSize = 12.sp)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    item { CategoryChip("未分组", folderId.isBlank()) { folderId = "" } }
+                    items(folderOptions, key = { "new-project-folder-${it.first}" }) { (id, label) ->
+                        CategoryChip(label.trim(), folderId == id) { folderId = id }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = name.isNotBlank(), onClick = { onCreate(name.trim(), folderId) }) { Text("创建") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
+}
+
+@Composable
+private fun NewCategoryDialog(
+    onDismiss: () -> Unit,
+    onCreate: (String, String, String) -> Unit,
+) {
+    var name by rememberSaveable { mutableStateOf("") }
+    var color by rememberSaveable { mutableStateOf("#27AE60") }
+    val colors = listOf("#E26D68", "#E3A645", "#5479D4", "#61B69E", "#8A6FD1", "#27AE60")
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("新建分类", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(40) },
+                    label = { Text("分类名称") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text("颜色", color = Muted, fontSize = 12.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    colors.forEach { option ->
+                        val tint = runCatching { Color(android.graphics.Color.parseColor(option)) }.getOrDefault(Green)
+                        Box(
+                            Modifier.size(if (color == option) 30.dp else 24.dp)
+                                .clip(CircleShape)
+                                .background(tint)
+                                .border(if (color == option) 2.dp else 0.dp, if (color == option) Ink else Color.Transparent, CircleShape)
+                                .clickable { color = option },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = name.isNotBlank(), onClick = { onCreate(name.trim(), color, "🏷️") }) { Text("创建") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
 }
 
 @Composable
