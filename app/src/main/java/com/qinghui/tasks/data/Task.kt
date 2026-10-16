@@ -24,6 +24,7 @@ data class Task(
     val priority: TaskPriority = TaskPriority.NONE,
     val categoryId: String = "life",
     val projectId: String = "inbox",
+    val parentId: String? = null,
     val completed: Boolean = false,
     val createdAt: String = java.time.Instant.now().toString(),
     val updatedAt: Long = System.currentTimeMillis(),
@@ -79,6 +80,7 @@ data class Task(
         json.put("priority", priority.wireValue)
         json.put("categoryId", categoryId)
         json.put("projectId", projectId.ifBlank { "inbox" })
+        if (parentId.isNullOrBlank()) json.remove("parentId") else json.put("parentId", parentId)
         if (note.isBlank()) json.remove("note") else json.put("note", note)
         if (dueTime.isBlank()) json.remove("time") else json.put("time", dueTime)
         val reminderTimes = runCatching { JSONArray(reminderTimesJson) }.getOrNull()
@@ -107,6 +109,9 @@ data class Task(
                 priority = TaskPriority.fromWire(json.optString("priority", "none")),
                 categoryId = json.optString("categoryId", "life").ifBlank { "life" },
                 projectId = json.optString("projectId", "inbox").ifBlank { "inbox" },
+                parentId = if (json.has("parentId") && !json.isNull("parentId")) {
+                    json.optString("parentId").takeIf { it.isNotBlank() && it != "null" }
+                } else null,
                 completed = json.optBoolean("completed", false),
                 createdAt = json.optString("createdAt", java.time.Instant.now().toString()),
                 updatedAt = 0L,

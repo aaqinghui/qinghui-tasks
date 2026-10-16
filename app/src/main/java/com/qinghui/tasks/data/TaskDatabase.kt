@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONObject
 
-class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.db", null, 5) {
+class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.db", null, 6) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TABLE tasks (
@@ -21,6 +21,7 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
                 priority TEXT NOT NULL DEFAULT 'none',
                 category_id TEXT NOT NULL DEFAULT 'life',
                 project_id TEXT NOT NULL DEFAULT 'inbox',
+                parent_id TEXT,
                 completed INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL,
                 updated_at INTEGER NOT NULL,
@@ -85,6 +86,24 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
                 db.execSQL("UPDATE tasks SET repeat_json = ? WHERE id = ?", arrayOf(repeat, id))
             }
         }
+        if (oldVersion < 6) {
+            db.execSQL("ALTER TABLE tasks ADD COLUMN parent_id TEXT")
+            val parentUpdates = buildList {
+                db.rawQuery("SELECT id, remote_json, baseline_json FROM tasks", null).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val remoteJson = cursor.getString(1).orEmpty()
+                        val baselineJson = cursor.getString(2).orEmpty()
+                        val remote = runCatching { JSONObject(remoteJson) }
+                            .getOrElse { runCatching { JSONObject(baselineJson) }.getOrDefault(JSONObject()) }
+                        val parentId = remote.optString("parentId").takeIf { it.isNotBlank() && it != "null" }
+                        if (parentId != null) add(cursor.getString(0) to parentId)
+                    }
+                }
+            }
+            parentUpdates.forEach { (id, parentId) ->
+                db.execSQL("UPDATE tasks SET parent_id = ? WHERE id = ?", arrayOf(parentId, id))
+            }
+        }
     }
 
     fun all(includeDeleted: Boolean = false): List<Task> = readableDatabase.rawQuery(
@@ -147,6 +166,7 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
         put("priority", priority.wireValue)
         put("category_id", categoryId)
         put("project_id", projectId)
+        put("parent_id", parentId)
         put("completed", if (completed) 1 else 0)
         put("created_at", createdAt)
         put("updated_at", updatedAt)
@@ -169,6 +189,7 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
         priority = TaskPriority.fromWire(getString(getColumnIndexOrThrow("priority"))),
         categoryId = getString(getColumnIndexOrThrow("category_id")),
         projectId = getString(getColumnIndexOrThrow("project_id")),
+        parentId = getString(getColumnIndexOrThrow("parent_id")),
         completed = getInt(getColumnIndexOrThrow("completed")) != 0,
         createdAt = getString(getColumnIndexOrThrow("created_at")),
         updatedAt = getLong(getColumnIndexOrThrow("updated_at")),

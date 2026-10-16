@@ -230,6 +230,7 @@ private fun QinghuiApp() {
             }
             else -> tasks
         }
+        val taskById = tasks.associateBy { it.id }
         candidates.asSequence()
             .filter { task ->
                 when (tab) {
@@ -243,7 +244,15 @@ private fun QinghuiApp() {
             }
             .filter { query.isBlank() || it.title.contains(query, true) || it.note.contains(query, true) }
             .toList()
-            .sortedWith(compareBy<Task> { it.completed }.thenBy { it.dueDate }.thenBy { it.dueTime })
+            .sortedWith(
+                compareBy<Task> { it.completed }
+                    .thenBy { task -> task.parentId?.let { taskById[it]?.dueDate }?.takeIf(String::isNotBlank) ?: task.dueDate }
+                    .thenBy { task -> task.parentId?.let { taskById[it]?.dueTime } ?: task.dueTime }
+                    .thenBy { task -> task.parentId ?: task.id }
+                    .thenBy { if (it.parentId.isNullOrBlank()) 0 else 1 }
+                    .thenBy { it.dueDate }
+                    .thenBy { it.dueTime },
+            )
     }
     val pageTitle = when {
         tab == TaskTab.Today -> if (selectedDate == Task.today()) "今天" else "日程"
@@ -424,10 +433,11 @@ private fun QinghuiApp() {
             initialTask = editingTask,
             categories = categories,
             projects = projects,
+            taskOptions = tasks,
             defaultProjectId = if (tab == TaskTab.Lists && selectedProjectId != "全部") selectedProjectId else "inbox",
             defaultDueDate = selectedDate,
             onDismiss = { showEditor = false; editingTask = null },
-            onSave = { title, note, date, time, reminderTimesJson, repeatJson, priority, category, projectId ->
+            onSave = { title, note, date, time, reminderTimesJson, repeatJson, priority, category, projectId, parentId ->
                 val existing = editingTask
                 val hasReminder = time.isNotBlank() || reminderTimeLabels(reminderTimesJson).isNotEmpty()
                 val hasRepeat = runCatching { JSONObject(repeatJson).optBoolean("enabled", false) }.getOrDefault(false)
@@ -443,12 +453,14 @@ private fun QinghuiApp() {
                     priority = priority,
                     categoryId = category,
                     projectId = projectId,
+                    parentId = parentId.takeIf { it.isNotBlank() },
                     updatedAt = System.currentTimeMillis(),
                     dirty = true,
                 ) ?: Task(
                     title = title.trim(), note = note.trim(), dueDate = taskDate, dueTime = time,
                     reminderTimesJson = reminderTimesJson, repeatJson = repeatJson,
                     priority = priority, categoryId = category, projectId = projectId,
+                    parentId = parentId.takeIf { it.isNotBlank() },
                 )
                 scope.launch {
                     NotificationScheduler.cancel(context, task.id)
@@ -640,7 +652,7 @@ private fun SectionHeading(title: String, count: Int, color: Color) {
 @Composable
 private fun TaskRow(task: Task, categories: List<TaskCategory>, referenceDate: String, onToggle: () -> Unit, onEdit: () -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = if (task.parentId.isNullOrBlank()) 0.dp else 20.dp, top = 4.dp, bottom = 4.dp),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
@@ -658,6 +670,10 @@ private fun TaskRow(task: Task, categories: List<TaskCategory>, referenceDate: S
                 contentAlignment = Alignment.Center,
             ) {
                 if (task.completed) Icon(Icons.Filled.Check, contentDescription = "取消完成", tint = Color.White, modifier = Modifier.size(16.dp))
+            }
+            if (!task.parentId.isNullOrBlank()) {
+                Spacer(Modifier.width(6.dp))
+                Text("↳", color = Muted, fontSize = 15.sp)
             }
             Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f)) {
@@ -726,10 +742,11 @@ private fun TaskEditorDialog(
     initialTask: Task?,
     categories: List<TaskCategory>,
     projects: List<TaskProject>,
+    taskOptions: List<Task>,
     defaultProjectId: String,
     defaultDueDate: String,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, String, String, String, TaskPriority, String, String) -> Unit,
+    onSave: (String, String, String, String, String, String, TaskPriority, String, String, String) -> Unit,
     onDelete: (Task) -> Unit,
 ) {
     val context = LocalContext.current
@@ -745,18 +762,24 @@ private fun TaskEditorDialog(
     var repeatEndCountText by rememberSaveable(initialTask?.id) {
         mutableStateOf(runCatching { JSONObject(initialTask?.repeatJson.orEmpty()).optInt("endCount", 1) }.getOrDefault(1).toString())
     }
+    var parentId by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.parentId.orEmpty()) }
     var priority by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.priority ?: TaskPriority.NONE) }
     var category by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.categoryId ?: "life") }
     var projectId by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.projectId ?: defaultProjectId) }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
     var repeatMenuExpanded by remember { mutableStateOf(false) }
     var repeatEndMenuExpanded by remember { mutableStateOf(false) }
+    var parentMenuExpanded by remember { mutableStateOf(false) }
     val categoryChoices = if (categories.any { it.id == category }) categories else {
         listOf(TaskCategory(category, category, "#27AE60")) + categories
     }
     val projectChoices = if (projects.any { it.id == projectId }) projects else {
         listOf(TaskProject(projectId, projectId, "#5479D4")) + projects
     }
+    val parentChoices = taskOptions.filter {
+        !it.deleted && it.parentId.isNullOrBlank() && it.id != initialTask?.id && it.repeatSeriesId == null
+    }.distinctBy { it.id }
+    val parentLabel = parentChoices.firstOrNull { it.id == parentId }?.title ?: if (parentId.isBlank()) "无" else "上级任务不可用"
     val extraReminderTimes = remember(reminderTimesJson) { reminderTimeLabels(reminderTimesJson) }
     val currentRepeatLabel = repeatRuleLabel(repeatJson)
     val repeatConfig = remember(repeatJson) { runCatching { JSONObject(repeatJson) }.getOrElse { JSONObject() } }
@@ -794,6 +817,28 @@ private fun TaskEditorDialog(
             ) {
                 OutlinedTextField(title, { title = it }, label = { Text("任务名称") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(note, { note = it }, label = { Text("备注（可选）") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 3)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("上级任务", color = Muted, fontSize = 12.sp)
+                    Box {
+                        TextButton(onClick = { parentMenuExpanded = true }) { Text(parentLabel, color = Blue, fontSize = 12.sp, maxLines = 1) }
+                        DropdownMenu(
+                            expanded = parentMenuExpanded,
+                            onDismissRequest = { parentMenuExpanded = false },
+                            modifier = Modifier.heightIn(max = 360.dp),
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("无上级任务") },
+                                onClick = { parentId = ""; parentMenuExpanded = false },
+                            )
+                            parentChoices.forEach { candidate ->
+                                DropdownMenuItem(
+                                    text = { Text(candidate.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    onClick = { parentId = candidate.id; parentMenuExpanded = false },
+                                )
+                            }
+                        }
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("清单", color = Muted, fontSize = 12.sp)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
@@ -1007,7 +1052,7 @@ private fun TaskEditorDialog(
         },
         confirmButton = {
             Button(onClick = {
-                if (title.isNotBlank()) onSave(title, note, date, time, reminderTimesJson, repeatJson, priority, category, projectId)
+                if (title.isNotBlank()) onSave(title, note, date, time, reminderTimesJson, repeatJson, priority, category, projectId, parentId)
             }, enabled = title.isNotBlank() && validRepeatEnd) {
                 Text(if (initialTask == null) "添加" else "保存")
             }
