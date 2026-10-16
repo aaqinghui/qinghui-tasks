@@ -61,6 +61,9 @@ private fun Task.copyAsOccurrence(originalDate: String, occurrenceDate: String, 
     note = state.stringOverride("note", note),
     dueDate = occurrenceDate,
     dueTime = state.stringOverride("time", dueTime),
+    endDate = state.stringOverride("endDate", defaultOccurrenceEndDate(occurrenceDate)),
+    endTime = state.stringOverride("endTime", endTime),
+    url = state.stringOverride("url", url),
     reminderTimesJson = state.optJSONArray("reminderTimes")?.toString() ?: reminderTimesJson,
     priority = if (state.has("priority")) TaskPriority.fromWire(state.optString("priority")) else priority,
     categoryId = state.stringOverride("categoryId", categoryId),
@@ -69,6 +72,15 @@ private fun Task.copyAsOccurrence(originalDate: String, occurrenceDate: String, 
     repeatSeriesId = this.id,
     repeatInstanceDate = originalDate,
 )
+
+private fun Task.defaultOccurrenceEndDate(occurrenceDate: String): String {
+    if (endDate.isBlank()) return ""
+    val duration = runCatching { ChronoUnit.DAYS.between(LocalDate.parse(dueDate), LocalDate.parse(endDate)) }
+        .getOrNull()
+        ?.coerceAtLeast(0)
+        ?: return endDate
+    return runCatching { LocalDate.parse(occurrenceDate).plusDays(duration).toString() }.getOrDefault(endDate)
+}
 
 private fun matchesRepeatDate(date: LocalDate, base: LocalDate, config: JSONObject, interval: Int): Boolean {
     val days = ChronoUnit.DAYS.between(base, date).toInt()

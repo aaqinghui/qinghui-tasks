@@ -23,7 +23,7 @@ object NotificationScheduler {
 
     fun schedule(context: Context, task: Task) {
         cancelAlarms(context, task.id)
-        if (task.completed || task.deleted || task.dueDate.isBlank()) return
+        if (task.completed || task.deleted || task.scheduleDate.isBlank()) return
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         if (task.supportsRepeatExpansion()) {
             val today = LocalDate.now()
@@ -33,7 +33,7 @@ object NotificationScheduler {
                 for (occurrence in occurrences) {
                     if (occurrence.completed) continue
                     val time = reminderTimes(occurrence).getOrNull(slot) ?: continue
-                    val triggerAt = triggerAt(occurrence.dueDate, time) ?: continue
+                    val triggerAt = triggerAt(occurrence.reminderDate, time) ?: continue
                     if (triggerAt <= System.currentTimeMillis()) continue
                     val originalDate = occurrence.repeatInstanceDate ?: occurrence.dueDate
                     scheduleAlarm(context, alarmManager, task, slot, originalDate, triggerAt)
@@ -42,7 +42,7 @@ object NotificationScheduler {
             }
         } else {
             reminderTimes(task).forEachIndexed { slot, time ->
-                val triggerAt = triggerAt(task.dueDate, time) ?: return@forEachIndexed
+                val triggerAt = triggerAt(task.reminderDate, time) ?: return@forEachIndexed
                 if (triggerAt > System.currentTimeMillis()) scheduleAlarm(context, alarmManager, task, slot, "", triggerAt)
             }
         }
@@ -56,7 +56,7 @@ object NotificationScheduler {
         for (occurrence in occurrences) {
             if (occurrence.completed) continue
             val time = reminderTimes(occurrence).getOrNull(slot) ?: continue
-            val triggerAt = triggerAt(occurrence.dueDate, time) ?: continue
+            val triggerAt = triggerAt(occurrence.reminderDate, time) ?: continue
             if (triggerAt <= System.currentTimeMillis()) continue
             val originalDate = occurrence.repeatInstanceDate ?: occurrence.dueDate
             scheduleAlarm(context, alarmManager, task, slot, originalDate, triggerAt)
@@ -100,7 +100,7 @@ object NotificationScheduler {
         if (slot == 0) taskId.hashCode() else "$taskId#$slot".hashCode()
 
     private fun reminderTimes(task: Task): List<String> = buildList {
-        if (task.dueTime.isNotBlank()) add(task.dueTime)
+        if (task.scheduleTime.isNotBlank()) add(task.scheduleTime)
         addAll(parseReminderTimes(task.reminderTimesJson))
     }.distinct().take(MAX_ALARMS_PER_TASK)
 

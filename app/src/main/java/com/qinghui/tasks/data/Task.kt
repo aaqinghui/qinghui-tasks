@@ -19,6 +19,9 @@ data class Task(
     val note: String = "",
     val dueDate: String = "",
     val dueTime: String = "",
+    val endDate: String = "",
+    val endTime: String = "",
+    val url: String = "",
     val reminderTimesJson: String = "",
     val repeatJson: String = "",
     val priority: TaskPriority = TaskPriority.NONE,
@@ -37,11 +40,15 @@ data class Task(
     val repeatSeriesId: String? = null,
     val repeatInstanceDate: String? = null,
 ) {
+    val scheduleDate: String get() = dueDate.ifBlank { endDate }
+    val scheduleTime: String get() = dueTime.ifBlank { endTime }
+    val reminderDate: String
+        get() = if (dueTime.isBlank() && endTime.isNotBlank()) endDate.ifBlank { scheduleDate } else scheduleDate
     val hasSyncConflict: Boolean get() = conflictRemoteDeleted || conflictRemoteJson.isNotBlank()
     val isRepeating: Boolean get() = runCatching { JSONObject(repeatJson).optBoolean("enabled", false) }.getOrDefault(false)
     val hasReminderTimeConfiguration: Boolean
         get() {
-            if (dueTime.isNotBlank() || reminderTimesJson.hasReminderTime()) return true
+            if (dueTime.isNotBlank() || endTime.isNotBlank() || reminderTimesJson.hasReminderTime()) return true
             val instances = runCatching { JSONObject(repeatJson).optJSONObject("instances") }.getOrNull() ?: return false
             val keys = instances.keys()
             while (keys.hasNext()) {
@@ -88,6 +95,9 @@ data class Task(
         state.put("note", occurrence.note)
         if (occurrence.dueDate.isNotBlank()) state.put("date", occurrence.dueDate)
         if (occurrence.dueTime.isBlank()) state.put("time", JSONObject.NULL) else state.put("time", occurrence.dueTime)
+        if (occurrence.endDate.isBlank()) state.put("endDate", JSONObject.NULL) else state.put("endDate", occurrence.endDate)
+        if (occurrence.endTime.isBlank()) state.put("endTime", JSONObject.NULL) else state.put("endTime", occurrence.endTime)
+        if (occurrence.url.isBlank()) state.put("url", JSONObject.NULL) else state.put("url", occurrence.url.trim())
         state.put("reminderTimes", runCatching { JSONArray(occurrence.reminderTimesJson) }.getOrElse { JSONArray() })
         state.put("priority", occurrence.priority.wireValue)
         state.put("categoryId", occurrence.categoryId)
@@ -111,6 +121,9 @@ data class Task(
         if (parentId.isNullOrBlank()) json.remove("parentId") else json.put("parentId", parentId)
         if (note.isBlank()) json.remove("note") else json.put("note", note)
         if (dueTime.isBlank()) json.remove("time") else json.put("time", dueTime)
+        if (endDate.isBlank()) json.remove("endDate") else json.put("endDate", endDate)
+        if (endTime.isBlank()) json.remove("endTime") else json.put("endTime", endTime)
+        if (url.isBlank()) json.remove("url") else json.put("url", url.trim())
         val reminderTimes = runCatching { JSONArray(reminderTimesJson) }.getOrNull()
         if (reminderTimes != null && reminderTimes.length() > 0) json.put("reminderTimes", reminderTimes)
         else json.remove("reminderTimes")
@@ -132,6 +145,9 @@ data class Task(
                 note = json.optString("note", ""),
                 dueDate = dateValue,
                 dueTime = json.optString("time", ""),
+                endDate = json.optString("endDate", "").takeUnless { it == "null" }.orEmpty(),
+                endTime = json.optString("endTime", "").takeUnless { it == "null" }.orEmpty(),
+                url = json.optString("url", "").takeUnless { it == "null" }.orEmpty(),
                 reminderTimesJson = json.optJSONArray("reminderTimes")?.toString().orEmpty(),
                 repeatJson = json.optJSONObject("repeat")?.toString().orEmpty(),
                 priority = TaskPriority.fromWire(json.optString("priority", "none")),

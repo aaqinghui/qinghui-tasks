@@ -93,6 +93,9 @@ object TaskBackup {
         .put("note", note)
         .put("dueDate", dueDate)
         .put("dueTime", dueTime)
+        .put("endDate", endDate)
+        .put("endTime", endTime)
+        .put("url", url)
         .put("reminderTimesJson", reminderTimesJson)
         .put("repeatJson", repeatJson)
         .put("priority", priority.wireValue)
@@ -114,12 +117,22 @@ object TaskBackup {
         val title = optString("title", "")
         require(id.isNotBlank()) { "备份中有任务缺少 ID" }
         require(title.isNotBlank()) { "任务 $id 缺少标题" }
+        val remote = runCatching { JSONObject(optString("remoteJson", "")) }.getOrElse { JSONObject() }
+        val baseline = runCatching { JSONObject(optString("baselineJson", "")) }.getOrElse { JSONObject() }
+        fun legacyString(key: String): String = when {
+            remote.has(key) -> remote.optString(key, "").takeUnless { it == "null" }.orEmpty()
+            baseline.has(key) -> baseline.optString(key, "").takeUnless { it == "null" }.orEmpty()
+            else -> ""
+        }
         return Task(
             id = id,
             title = title,
             note = optString("note", ""),
             dueDate = optString("dueDate", ""),
             dueTime = optString("dueTime", ""),
+            endDate = if (has("endDate")) optString("endDate", "").takeUnless { it == "null" }.orEmpty() else legacyString("endDate"),
+            endTime = if (has("endTime")) optString("endTime", "").takeUnless { it == "null" }.orEmpty() else legacyString("endTime"),
+            url = if (has("url")) optString("url", "").takeUnless { it == "null" }.orEmpty() else legacyString("url"),
             reminderTimesJson = optString("reminderTimesJson", ""),
             repeatJson = optString("repeatJson", ""),
             priority = TaskPriority.fromWire(optString("priority", "none")),

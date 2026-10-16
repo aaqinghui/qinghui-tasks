@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONObject
 
-class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.db", null, 6) {
+class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.db", null, 7) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TABLE tasks (
@@ -16,6 +16,9 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
                 note TEXT NOT NULL DEFAULT '',
                 due_date TEXT NOT NULL DEFAULT '',
                 due_time TEXT NOT NULL DEFAULT '',
+                end_date TEXT NOT NULL DEFAULT '',
+                end_time TEXT NOT NULL DEFAULT '',
+                url TEXT NOT NULL DEFAULT '',
                 reminder_times_json TEXT NOT NULL DEFAULT '',
                 repeat_json TEXT NOT NULL DEFAULT '',
                 priority TEXT NOT NULL DEFAULT 'none',
@@ -104,10 +107,40 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
                 db.execSQL("UPDATE tasks SET parent_id = ? WHERE id = ?", arrayOf(parentId, id))
             }
         }
+        if (oldVersion < 7) {
+            db.execSQL("ALTER TABLE tasks ADD COLUMN end_date TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE tasks ADD COLUMN end_time TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE tasks ADD COLUMN url TEXT NOT NULL DEFAULT ''")
+            val scheduleUpdates = buildList {
+                db.rawQuery("SELECT id, remote_json, baseline_json FROM tasks", null).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val remote = runCatching { JSONObject(cursor.getString(1).orEmpty()) }.getOrElse { JSONObject() }
+                        val baseline = runCatching { JSONObject(cursor.getString(2).orEmpty()) }.getOrElse { JSONObject() }
+                        fun stringField(key: String): String = when {
+                            remote.has(key) -> remote.optString(key, "").takeUnless { it == "null" }.orEmpty()
+                            baseline.has(key) -> baseline.optString(key, "").takeUnless { it == "null" }.orEmpty()
+                            else -> ""
+                        }
+                        val endDate = stringField("endDate")
+                        val endTime = stringField("endTime")
+                        val url = stringField("url")
+                        if (endDate.isNotBlank() || endTime.isNotBlank() || url.isNotBlank()) {
+                            add(arrayOf(cursor.getString(0), endDate, endTime, url))
+                        }
+                    }
+                }
+            }
+            scheduleUpdates.forEach { values ->
+                db.execSQL(
+                    "UPDATE tasks SET end_date = ?, end_time = ?, url = ? WHERE id = ?",
+                    arrayOf(values[1], values[2], values[3], values[0]),
+                )
+            }
+        }
     }
 
     fun all(includeDeleted: Boolean = false): List<Task> = readableDatabase.rawQuery(
-        "SELECT * FROM tasks ${if (includeDeleted) "" else "WHERE deleted = 0"} ORDER BY completed ASC, CASE WHEN due_date = '' THEN 1 ELSE 0 END, due_date ASC, due_time ASC, created_at DESC",
+        "SELECT * FROM tasks ${if (includeDeleted) "" else "WHERE deleted = 0"} ORDER BY completed ASC, CASE WHEN due_date = '' AND end_date = '' THEN 1 ELSE 0 END, CASE WHEN due_date = '' THEN end_date ELSE due_date END ASC, CASE WHEN due_time = '' THEN end_time ELSE due_time END ASC, created_at DESC",
         null,
     ).use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.toTask()) } }
 
@@ -178,6 +211,9 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
         put("note", note)
         put("due_date", dueDate)
         put("due_time", dueTime)
+        put("end_date", endDate)
+        put("end_time", endTime)
+        put("url", url)
         put("reminder_times_json", reminderTimesJson)
         put("repeat_json", repeatJson)
         put("priority", priority.wireValue)
@@ -201,6 +237,9 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
         note = getString(getColumnIndexOrThrow("note")),
         dueDate = getString(getColumnIndexOrThrow("due_date")),
         dueTime = getString(getColumnIndexOrThrow("due_time")),
+        endDate = getString(getColumnIndexOrThrow("end_date")),
+        endTime = getString(getColumnIndexOrThrow("end_time")),
+        url = getString(getColumnIndexOrThrow("url")),
         reminderTimesJson = getString(getColumnIndexOrThrow("reminder_times_json")),
         repeatJson = getString(getColumnIndexOrThrow("repeat_json")),
         priority = TaskPriority.fromWire(getString(getColumnIndexOrThrow("priority"))),

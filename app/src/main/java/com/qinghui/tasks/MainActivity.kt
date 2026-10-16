@@ -437,23 +437,23 @@ private fun QinghuiApp() {
             .filter { task ->
                 if (query.isNotBlank()) true else when (tab) {
                     TaskTab.Inbox -> task.projectId == "inbox"
-                    TaskTab.Today -> task.dueDate.isNotBlank() && task.dueDate <= selectedDate
-                    TaskTab.Upcoming -> task.dueDate > today
+                    TaskTab.Today -> task.scheduleDate.isNotBlank() && task.scheduleDate <= selectedDate
+                    TaskTab.Upcoming -> task.scheduleDate > today || (task.endDate > today && task.scheduleDate <= today)
                     TaskTab.Lists ->
                         (selectedProjectId == "全部" || task.projectId == selectedProjectId) &&
                             (selectedCategory == "全部" || task.categoryId == selectedCategory)
                 }
             }
-            .filter { query.isBlank() || it.title.contains(query, true) || it.note.contains(query, true) }
+            .filter { query.isBlank() || it.title.contains(query, true) || it.note.contains(query, true) || it.url.contains(query, true) }
             .toList()
             .sortedWith(
                 compareBy<Task> { it.completed }
-                    .thenBy { task -> task.parentId?.let { taskById[it]?.dueDate }?.takeIf(String::isNotBlank) ?: task.dueDate }
-                    .thenBy { task -> task.parentId?.let { taskById[it]?.dueTime } ?: task.dueTime }
+                    .thenBy { task -> task.parentId?.let { taskById[it]?.scheduleDate }?.takeIf(String::isNotBlank) ?: task.scheduleDate }
+                    .thenBy { task -> task.parentId?.let { taskById[it]?.scheduleTime } ?: task.scheduleTime }
                     .thenBy { task -> task.parentId ?: task.id }
                     .thenBy { if (it.parentId.isNullOrBlank()) 0 else 1 }
-                    .thenBy { it.dueDate }
-                    .thenBy { it.dueTime },
+                    .thenBy { it.scheduleDate }
+                    .thenBy { it.scheduleTime },
             )
     }
     val pageTitle = when {
@@ -569,8 +569,8 @@ private fun QinghuiApp() {
                     ) {
                         val active = visibleTasks.filter { !it.completed }
                         val completed = visibleTasks.filter { it.completed }
-                        if (currentTab == TaskTab.Today && active.any { it.dueDate.isNotBlank() && it.dueDate < selectedDate }) {
-                            item { SectionHeading("已逾期", active.count { it.dueDate.isNotBlank() && it.dueDate < selectedDate }, HighRed) }
+                        if (currentTab == TaskTab.Today && active.any { it.scheduleDate.isNotBlank() && it.endDate.ifBlank { it.scheduleDate } < selectedDate }) {
+                            item { SectionHeading("已逾期", active.count { it.scheduleDate.isNotBlank() && it.endDate.ifBlank { it.scheduleDate } < selectedDate }, HighRed) }
                         }
                         items(active, key = { it.id }) { task ->
                             TaskRow(
@@ -674,9 +674,9 @@ private fun QinghuiApp() {
             defaultProjectId = if (tab == TaskTab.Lists && selectedProjectId != "全部") selectedProjectId else "inbox",
             defaultDueDate = selectedDate,
             onDismiss = { showEditor = false; editingTask = null },
-            onSave = { title, note, date, time, reminderTimesJson, repeatJson, priority, category, projectId, parentId ->
+            onSave = { title, note, date, time, reminderTimesJson, repeatJson, priority, category, projectId, parentId, endDate, endTime, url ->
                 val existing = editingTask
-                val hasReminder = time.isNotBlank() || reminderTimeLabels(reminderTimesJson).isNotEmpty()
+                val hasReminder = time.isNotBlank() || endTime.isNotBlank() || reminderTimeLabels(reminderTimesJson).isNotEmpty()
                 val hasRepeat = runCatching { JSONObject(repeatJson).optBoolean("enabled", false) }.getOrDefault(false)
                 val taskDate = if (date.isBlank() && tab == TaskTab.Today) selectedDate
                     else if (date.isBlank() && (hasReminder || hasRepeat)) Task.today() else date
@@ -685,6 +685,9 @@ private fun QinghuiApp() {
                     note = note.trim(),
                     dueDate = taskDate,
                     dueTime = time,
+                    endDate = endDate,
+                    endTime = endTime,
+                    url = url.trim(),
                     reminderTimesJson = reminderTimesJson,
                     repeatJson = repeatJson,
                     priority = priority,
@@ -695,6 +698,7 @@ private fun QinghuiApp() {
                     dirty = true,
                 ) ?: Task(
                     title = title.trim(), note = note.trim(), dueDate = taskDate, dueTime = time,
+                    endDate = endDate, endTime = endTime, url = url.trim(),
                     reminderTimesJson = reminderTimesJson, repeatJson = repeatJson,
                     priority = priority, categoryId = category, projectId = projectId,
                     parentId = parentId.takeIf { it.isNotBlank() },
@@ -962,6 +966,7 @@ private fun TaskRow(
     onEdit: () -> Unit,
     onSkipInstance: (() -> Unit)?,
 ) {
+    val context = LocalContext.current
     var actionsExpanded by remember(task.id) { mutableStateOf(false) }
     Card(
         modifier = Modifier.fillMaxWidth().padding(start = if (task.parentId.isNullOrBlank()) 0.dp else 20.dp, top = 4.dp, bottom = 4.dp),
@@ -998,20 +1003,31 @@ private fun TaskRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (task.note.isNotBlank() || task.dueDate.isNotBlank() || task.priority != TaskPriority.NONE || task.reminderTimesJson.isNotBlank() || task.isRepeating) {
+                if (task.note.isNotBlank() || task.scheduleDate.isNotBlank() || task.endDate.isNotBlank() || task.priority != TaskPriority.NONE || task.reminderTimesJson.isNotBlank() || task.isRepeating || task.url.isNotBlank()) {
                     Spacer(Modifier.height(5.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (task.dueDate.isNotBlank()) {
-                            Text(dueText(task, referenceDate), color = if (task.dueDate < referenceDate && !task.completed) HighRed else Muted, fontSize = 11.sp)
+                        if (task.scheduleDate.isNotBlank()) {
+                            val deadline = task.endDate.ifBlank { task.scheduleDate }
+                            Text(taskScheduleLabel(task, referenceDate), color = if (deadline < referenceDate && !task.completed) HighRed else Muted, fontSize = 11.sp)
                         }
                         if (task.priority != TaskPriority.NONE) {
                             val color = when (task.priority) { TaskPriority.HIGH -> HighRed; TaskPriority.MEDIUM -> Color(0xFFE3A645); TaskPriority.LOW -> Blue; else -> Muted }
                             Text("◆ ${task.priority.label}", color = color, fontSize = 11.sp)
                         }
                         val extraReminderTimes = reminderTimeLabels(task.reminderTimesJson)
-                        if (extraReminderTimes.isNotEmpty()) Text("⏰ ${extraReminderTimes.size + if (task.dueTime.isNotBlank()) 1 else 0}次", color = Muted, fontSize = 11.sp)
+                        if (extraReminderTimes.isNotEmpty()) Text("⏰ ${extraReminderTimes.size + if (task.scheduleTime.isNotBlank()) 1 else 0}次", color = Muted, fontSize = 11.sp)
                         if (task.isRepeating) Text("↻ ${repeatRuleLabel(task.repeatJson)}", color = Blue, fontSize = 11.sp)
                         if (task.note.isNotBlank()) Text(task.note, color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (task.url.isNotBlank()) {
+                        Text(
+                            task.url,
+                            modifier = Modifier.fillMaxWidth().clickable { openTaskUrl(context, task.url) },
+                            color = Blue,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }
@@ -1091,7 +1107,7 @@ private fun TaskEditorDialog(
     defaultProjectId: String,
     defaultDueDate: String,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, String, String, String, TaskPriority, String, String, String) -> Unit,
+    onSave: (String, String, String, String, String, String, TaskPriority, String, String, String, String, String, String) -> Unit,
     onDelete: (Task) -> Unit,
 ) {
     val context = LocalContext.current
@@ -1099,6 +1115,9 @@ private fun TaskEditorDialog(
     var note by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.note.orEmpty()) }
     var date by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.dueDate.orEmpty()) }
     var time by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.dueTime.orEmpty()) }
+    var endDate by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.endDate.orEmpty()) }
+    var endTime by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.endTime.orEmpty()) }
+    var url by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.url.orEmpty()) }
     var reminderTimesJson by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.reminderTimesJson.orEmpty()) }
     var repeatJson by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.repeatJson.orEmpty()) }
     var repeatIntervalText by rememberSaveable(initialTask?.id) {
@@ -1153,6 +1172,7 @@ private fun TaskEditorDialog(
             else -> true
         }
     val validRepeatEnd = if (isSingleOccurrence) date.isNotBlank() else validRepeatConfig
+    val validDateRange = date.isBlank() || endDate.isBlank() || runCatching { LocalDate.parse(endDate) >= LocalDate.parse(date) }.getOrDefault(false)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1176,6 +1196,15 @@ private fun TaskEditorDialog(
                 }
                 OutlinedTextField(title, { title = it }, label = { Text("任务名称") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(note, { note = it }, label = { Text("备注（可选）") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 3)
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    label = { Text("网页链接（可选）") },
+                    placeholder = { Text("https://example.com") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 if (!isSingleOccurrence) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("上级任务", color = Muted, fontSize = 12.sp)
@@ -1231,6 +1260,29 @@ private fun TaskEditorDialog(
                         TextButton(onClick = { date = ""; time = ""; reminderTimesJson = "" }) { Text("清除") }
                     }
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = {
+                        val fallbackDate = endDate.ifBlank { date.ifBlank { defaultDueDate } }
+                        val initial = runCatching { LocalDate.parse(fallbackDate) }.getOrElse { LocalDate.now() }
+                        DatePickerDialog(context, { _, year, month, day -> endDate = "%04d-%02d-%02d".format(year, month + 1, day) }, initial.year, initial.monthValue - 1, initial.dayOfMonth).show()
+                    }) {
+                        Icon(Icons.Filled.CalendarMonth, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(if (endDate.isBlank()) "设结束日期" else "至 $endDate")
+                    }
+                    TextButton(onClick = {
+                        val pieces = endTime.split(":")
+                        val hour = pieces.getOrNull(0)?.toIntOrNull() ?: 17
+                        val minute = pieces.getOrNull(1)?.toIntOrNull() ?: 0
+                        TimePickerDialog(context, { _, h, m -> endTime = "%02d:%02d".format(h, m) }, hour, minute, true).show()
+                    }) {
+                        Text(if (endTime.isBlank()) "结束时间" else endTime)
+                    }
+                    if (endDate.isNotBlank() || endTime.isNotBlank()) {
+                        TextButton(onClick = { endDate = ""; endTime = "" }) { Text("清除") }
+                    }
+                }
+                if (!validDateRange) Text("结束日期不能早于开始日期。", color = HighRed, fontSize = 11.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("额外提醒", color = Muted, fontSize = 12.sp)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
@@ -1415,8 +1467,8 @@ private fun TaskEditorDialog(
         },
         confirmButton = {
             Button(onClick = {
-                if (title.isNotBlank()) onSave(title, note, date, time, reminderTimesJson, repeatJson, priority, category, projectId, parentId)
-            }, enabled = title.isNotBlank() && validRepeatEnd) {
+                if (title.isNotBlank()) onSave(title, note, date, time, reminderTimesJson, repeatJson, priority, category, projectId, parentId, endDate, endTime, url)
+            }, enabled = title.isNotBlank() && validRepeatEnd && validDateRange) {
                 Text(if (initialTask == null) "添加" else if (isSingleOccurrence) "保存本次" else "保存")
             }
         },
@@ -1606,6 +1658,31 @@ private fun dueText(task: Task, referenceDate: String): String {
         else -> date.format(DateTimeFormatter.ofPattern("M月d日"))
     }
     return if (task.dueTime.isBlank()) label else "$label ${task.dueTime}"
+}
+
+private fun taskScheduleLabel(task: Task, referenceDate: String): String {
+    if (task.dueDate.isBlank()) {
+        return if (task.endDate.isBlank()) "" else dueText(task.copy(dueDate = task.endDate, dueTime = task.endTime), referenceDate)
+    }
+    val start = dueText(task, referenceDate)
+    if (task.endDate.isBlank() || task.endDate == task.dueDate) {
+        return if (task.endTime.isBlank() || task.endTime == task.dueTime) start else "$start–${task.endTime}"
+    }
+    val end = dueText(task.copy(dueDate = task.endDate, dueTime = task.endTime), referenceDate)
+    return "$start – $end"
+}
+
+private fun openTaskUrl(context: android.content.Context, rawUrl: String) {
+    val value = rawUrl.trim()
+    if (value.isBlank()) return
+    val normalized = if (Regex("^https?://", RegexOption.IGNORE_CASE).containsMatchIn(value)) value else "https://$value"
+    val uri = runCatching { Uri.parse(normalized) }.getOrNull()
+    if (uri == null || uri.scheme !in setOf("http", "https") || uri.host.isNullOrBlank()) {
+        Toast.makeText(context, "请输入有效的网页链接", Toast.LENGTH_SHORT).show()
+        return
+    }
+    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+        .onFailure { Toast.makeText(context, "没有可打开此链接的应用", Toast.LENGTH_SHORT).show() }
 }
 
 private fun reminderTimeLabels(raw: String): List<String> = runCatching {
