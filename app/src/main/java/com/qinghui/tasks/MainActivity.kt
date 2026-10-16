@@ -111,6 +111,8 @@ import com.qinghui.tasks.data.supportsRepeatExpansion
 import com.qinghui.tasks.notifications.NotificationScheduler
 import com.qinghui.tasks.sync.SiyuanSettingsStore
 import com.qinghui.tasks.sync.SiyuanSyncClient
+import com.qinghui.tasks.sync.S3SettingsStore
+import com.qinghui.tasks.sync.S3SyncClient
 import com.qinghui.tasks.sync.TaskCategoryStore
 import com.qinghui.tasks.sync.TaskKanbanStatusStore
 import com.qinghui.tasks.sync.TaskProjectStore
@@ -194,6 +196,7 @@ private fun QinghuiApp() {
     val activity = context as? MainActivity
     val repository = remember { TaskRepository(context) }
     val settings = remember { SiyuanSettingsStore(context) }
+    val s3Settings = remember { S3SettingsStore(context) }
     val categoryStore = remember { TaskCategoryStore(context) }
     val projectStore = remember { TaskProjectStore(context) }
     val projectFolderStore = remember { ProjectFolderStore(context) }
@@ -212,6 +215,7 @@ private fun QinghuiApp() {
     var editorSession by remember { mutableStateOf(0) }
     var repeatEditChoice by remember { mutableStateOf<Task?>(null) }
     var showSettings by remember { mutableStateOf(false) }
+    var showS3Settings by remember { mutableStateOf(false) }
     var showConflicts by remember { mutableStateOf(false) }
     var pendingBackup by remember { mutableStateOf<TaskBackupPayload?>(null) }
     var searchOpen by remember { mutableStateOf(false) }
@@ -233,8 +237,10 @@ private fun QinghuiApp() {
 
     fun requestSync(manual: Boolean) {
         if (!manual && !settings.autoSyncEnabled()) return
-        if (settings.baseUrl().isBlank() || settings.token().isBlank()) {
-            if (manual) Toast.makeText(context, "请先填写思源服务器地址和 API Token", Toast.LENGTH_LONG).show()
+        val siyuanConfigured = settings.baseUrl().isNotBlank() && settings.token().isNotBlank()
+        val s3Configured = s3Settings.isConfigured()
+        if (!siyuanConfigured && !s3Configured) {
+            if (manual) Toast.makeText(context, "请先配置思源或 S3 同步", Toast.LENGTH_LONG).show()
             return
         }
         if (syncing) {
@@ -243,33 +249,50 @@ private fun QinghuiApp() {
             return
         }
         syncing = true
-        syncingMessage = "正在同步思源任务…"
+        syncingMessage = "正在同步任务…"
         scope.launch {
+            val summaries = mutableListOf<String>()
+            val failures = mutableListOf<String>()
             try {
-                val result = SiyuanSyncClient(context).sync()
-                val refreshed = repository.all()
+                if (siyuanConfigured) {
+                    syncingMessage = "正在同步思源任务…"
+                    try {
+                        val result = SiyuanSyncClient(context).sync()
+                        result.categories?.let { categoryStore.save(it) }
+                        result.projects?.let { projectStore.save(it) }
+                        result.projectFolders?.let { projectFolderStore.save(it) }
+                        result.kanbanStatuses?.let { kanbanStatusStore.save(it) }
+                        summaries += "思源拉取 ${result.pulled}、推送 ${result.pushed}、删除 ${result.deleted}、冲突 ${result.conflicts}"
+                    } catch (error: Exception) {
+                        failures += "思源：${error.message ?: "请检查网络和设置"}"
+                    }
+                }
+                if (s3Configured) {
+                    syncingMessage = "正在同步 S3 备份…"
+                    try {
+                        val result = S3SyncClient(context).sync()
+                        summaries += "S3 拉取 ${result.pulled}、推送 ${result.pushed}"
+                    } catch (error: Exception) {
+                        failures += "S3：${error.message ?: "请检查网络和设置"}"
+                    }
+                }
+                val allSyncedRows = repository.all(includeDeleted = true)
+                allSyncedRows.filter { it.deleted }.forEach { NotificationScheduler.cancel(context, it.id) }
+                val refreshed = allSyncedRows.filterNot { it.deleted }
                 tasks = refreshed
-                conflictTasks = repository.all(includeDeleted = true).filter { it.hasSyncConflict }
-                result.categories?.let { syncedCategories ->
-                    categories = syncedCategories
-                    categoryStore.save(syncedCategories)
-                }
-                result.projects?.let { syncedProjects ->
-                    projects = syncedProjects
-                    projectStore.save(syncedProjects)
-                }
-                result.projectFolders?.let { syncedFolders ->
-                    projectFolders = syncedFolders
-                    projectFolderStore.save(syncedFolders)
-                }
-                result.kanbanStatuses?.let { syncedStatuses ->
-                    kanbanStatuses = syncedStatuses
-                    kanbanStatusStore.save(syncedStatuses)
-                }
+                conflictTasks = allSyncedRows.filter { it.hasSyncConflict }
+                categories = categoryStore.all()
+                projects = projectStore.all()
+                projectFolders = projectFolderStore.all()
+                kanbanStatuses = kanbanStatusStore.all()
                 refreshed.forEach { NotificationScheduler.schedule(context, it) }
                 lastSyncAt = System.currentTimeMillis()
                 settings.recordSyncCompleted(lastSyncAt)
-                syncStatus = "同步完成：拉取 ${result.pulled}，推送 ${result.pushed}，删除 ${result.deleted}，冲突 ${result.conflicts}"
+                syncStatus = if (failures.isEmpty()) {
+                    "同步完成：${summaries.joinToString("；")}"
+                } else {
+                    "同步失败：${failures.joinToString("；")}" + if (summaries.isNotEmpty()) "；已完成：${summaries.joinToString("；")}" else ""
+                }
                 settings.recordSyncStatus(syncStatus)
                 if (manual) Toast.makeText(context, syncStatus, Toast.LENGTH_LONG).show()
             } catch (error: Exception) {
@@ -284,6 +307,23 @@ private fun QinghuiApp() {
                     syncQueuedManual = false
                     requestSync(queuedManual)
                 }
+            }
+        }
+    }
+
+    fun requestS3ConnectionTest() {
+        if (syncing) return
+        syncing = true
+        syncingMessage = "正在测试 S3 连接…"
+        scope.launch {
+            try {
+                syncStatus = S3SyncClient(context).testConnection()
+            } catch (error: Exception) {
+                syncStatus = "S3 连接失败：${error.message ?: "请检查网络和设置"}"
+            } finally {
+                settings.recordSyncStatus(syncStatus)
+                syncing = false
+                syncingMessage = "正在同步任务…"
             }
         }
     }
@@ -773,8 +813,12 @@ private fun QinghuiApp() {
                         "已跳过本次重复任务"
                     } else {
                         NotificationScheduler.cancel(context, taskToDelete.id)
-                        repository.delete(taskToDelete)
-                        if (taskToDelete.baselineJson.isBlank()) "任务已删除" else "已标记删除，下次同步时会从思源移除"
+                        repository.delete(taskToDelete, preserveTombstone = s3Settings.isConfigured())
+                        when {
+                            taskToDelete.baselineJson.isNotBlank() -> "已标记删除，下次同步时会从云端清单移除"
+                            s3Settings.isConfigured() -> "已删除，将在下次 S3 同步时清除云端副本"
+                            else -> "任务已删除"
+                        }
                     }
                     refresh()
                     requestSync(manual = false)
@@ -797,6 +841,10 @@ private fun QinghuiApp() {
             syncingMessage = syncingMessage,
             conflictCount = conflictTasks.size,
             onDismiss = { showSettings = false },
+            onOpenS3 = {
+                showSettings = false
+                showS3Settings = true
+            },
             onOpenConflicts = {
                 showSettings = false
                 scope.launch {
@@ -824,6 +872,33 @@ private fun QinghuiApp() {
                 showSettings = false
                 runCatching { importBackupLauncher.launch(arrayOf(TaskBackup.MIME_TYPE, "text/plain", "*/*")) }
                     .onFailure { error -> Toast.makeText(context, "系统没有可用的文件选择器：${error.message ?: "请安装文件管理器"}", Toast.LENGTH_LONG).show() }
+            },
+        )
+    }
+
+    if (showS3Settings) {
+        S3SettingsDialog(
+            initialEndpoint = s3Settings.endpoint(),
+            initialBucket = s3Settings.bucket(),
+            initialObjectKey = s3Settings.objectKey(),
+            initialRegion = s3Settings.region(),
+            initialAccessKeyId = s3Settings.accessKeyId(),
+            secretAlreadySaved = s3Settings.hasSecret(),
+            syncing = syncing,
+            syncingMessage = syncingMessage,
+            syncStatus = syncStatus,
+            onDismiss = { showS3Settings = false },
+            onSave = { endpoint, bucket, objectKey, region, accessKeyId, secret ->
+                runCatching { s3Settings.save(endpoint, bucket, objectKey, region, accessKeyId, secret) }
+                    .onSuccess { Toast.makeText(context, "S3 连接信息已保存", Toast.LENGTH_SHORT).show() }
+                    .onFailure { error -> Toast.makeText(context, error.message ?: "S3 设置无效", Toast.LENGTH_LONG).show() }
+                    .isSuccess
+            },
+            onTestConnection = { requestS3ConnectionTest() },
+            onSync = { showS3Settings = false; requestSync(manual = true) },
+            onClear = {
+                s3Settings.clear()
+                Toast.makeText(context, "S3 连接信息已清除", Toast.LENGTH_SHORT).show()
             },
         )
     }
@@ -1627,7 +1702,7 @@ private fun TaskEditorDialog(
             text = {
                 Text(
                     if (isSingleOccurrence) "这只会跳过当前日期的一次重复任务，其他日期不受影响。"
-                    else "删除后会从本机列表移除；已同步的任务会在下次同步时从思源清单移除。",
+                    else "删除后会从本机列表移除；已同步的任务会在下次同步时从云端清单移除。",
                 )
             },
             confirmButton = {
@@ -1699,6 +1774,7 @@ private fun SiyuanSettingsDialog(
     syncingMessage: String,
     conflictCount: Int,
     onDismiss: () -> Unit,
+    onOpenS3: () -> Unit,
     onOpenConflicts: () -> Unit,
     onSave: (String, String) -> Unit,
     onAutoSyncChanged: (Boolean) -> Unit,
@@ -1729,6 +1805,7 @@ private fun SiyuanSettingsDialog(
                     visualTransformation = PasswordVisualTransformation(),
                 )
                 Text("建议使用 HTTPS；Token 使用 Android Keystore 加密保存。", color = Muted, fontSize = 11.sp)
+                TextButton(onClick = onOpenS3, modifier = Modifier.align(Alignment.Start)) { Text("配置 S3 兼容存储同步") }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(Modifier.weight(1f)) {
                         Text("自动同步", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
@@ -1777,6 +1854,95 @@ private fun SiyuanSettingsDialog(
         },
         dismissButton = {
             TextButton(onClick = { onSave(url, token) }) { Text("保存") }
+        },
+    )
+}
+
+@Composable
+private fun S3SettingsDialog(
+    initialEndpoint: String,
+    initialBucket: String,
+    initialObjectKey: String,
+    initialRegion: String,
+    initialAccessKeyId: String,
+    secretAlreadySaved: Boolean,
+    syncing: Boolean,
+    syncingMessage: String,
+    syncStatus: String,
+    onDismiss: () -> Unit,
+    onSave: (String, String, String, String, String, String) -> Boolean,
+    onTestConnection: () -> Unit,
+    onSync: () -> Unit,
+    onClear: () -> Unit,
+) {
+    var endpoint by rememberSaveable { mutableStateOf(initialEndpoint) }
+    var bucket by rememberSaveable { mutableStateOf(initialBucket) }
+    var objectKey by rememberSaveable { mutableStateOf(initialObjectKey) }
+    var region by rememberSaveable { mutableStateOf(initialRegion) }
+    var accessKeyId by rememberSaveable { mutableStateOf(initialAccessKeyId) }
+    var secret by rememberSaveable { mutableStateOf("") }
+    var savedSecretAvailable by rememberSaveable { mutableStateOf(secretAlreadySaved) }
+    fun save(): Boolean {
+        val saved = onSave(endpoint, bucket, objectKey, region, accessKeyId, secret)
+        if (saved && secret.isNotBlank()) savedSecretAvailable = true
+        return saved
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("S3 兼容存储", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 570.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("将任务、分类、项目、看板状态与文件夹保存为一个 JSON 对象。兼容 AWS S3、MinIO 等支持 SigV4 条件写入的服务。", color = Muted, fontSize = 12.sp)
+                OutlinedTextField(endpoint, { endpoint = it }, label = { Text("Endpoint") }, placeholder = { Text("https://s3.example.com") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(bucket, { bucket = it }, label = { Text("Bucket") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(objectKey, { objectKey = it }, label = { Text("对象路径") }, placeholder = { Text("qinghui/tasks.json") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(region, { region = it }, label = { Text("Region") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(accessKeyId, { accessKeyId = it }, label = { Text("Access Key ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    secret,
+                    { secret = it },
+                    label = { Text(if (savedSecretAvailable) "Secret Access Key（留空保留已保存值）" else "Secret Access Key") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    visualTransformation = PasswordVisualTransformation(),
+                )
+                Text("密钥使用 Android Keystore 加密保存。自动同步开关在思源同步设置中；HTTP 仅建议用于本地 MinIO。", color = Muted, fontSize = 11.sp)
+                if (syncing) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Text(syncingMessage, color = Blue, fontSize = 12.sp)
+                    }
+                } else if (syncStatus.isNotBlank()) {
+                    Text(syncStatus, color = if (syncStatus.startsWith("同步失败") || syncStatus.startsWith("S3 连接失败")) HighRed else Muted, fontSize = 11.sp)
+                }
+            }
+        },
+        confirmButton = {
+            Row {
+                TextButton(enabled = !syncing, onClick = { if (save()) onTestConnection() }) { Text("测试连接") }
+                TextButton(enabled = !syncing, onClick = { if (save()) onSync() }) { Text(if (syncing) "同步中…" else "保存并同步") }
+                TextButton(onClick = onDismiss) { Text("关闭") }
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(
+                    onClick = {
+                        onClear()
+                        endpoint = ""
+                        bucket = ""
+                        objectKey = "qinghui/tasks.json"
+                        region = "us-east-1"
+                        accessKeyId = ""
+                        secret = ""
+                        savedSecretAvailable = false
+                    },
+                ) { Text("清除配置") }
+                TextButton(onClick = { save() }) { Text("保存") }
+            }
         },
     )
 }

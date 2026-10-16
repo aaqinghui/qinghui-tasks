@@ -13,6 +13,8 @@ class ProjectFolderStore(context: Context) {
         parse(JSONArray(saved))
     }.getOrDefault(emptyList())
 
+    fun hasSaved(): Boolean = preferences.contains(KEY_FOLDERS)
+
     fun save(folders: List<ProjectFolder>) {
         val encoded = JSONArray().apply { folders.forEach { put(it.toJson()) } }
         preferences.edit().putString(KEY_FOLDERS, encoded.toString()).apply()

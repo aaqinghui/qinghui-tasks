@@ -13,6 +13,8 @@ class TaskCategoryStore(context: Context) {
         parse(JSONArray(saved)).ifEmpty { TaskCategory.defaultCategories }
     }.getOrDefault(TaskCategory.defaultCategories)
 
+    fun hasSaved(): Boolean = preferences.contains(KEY_CATEGORIES)
+
     fun save(categories: List<TaskCategory>) {
         val encoded = JSONArray().apply {
             categories.forEach { category ->

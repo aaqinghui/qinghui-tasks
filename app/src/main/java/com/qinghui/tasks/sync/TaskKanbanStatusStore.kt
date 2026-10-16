@@ -13,6 +13,8 @@ class TaskKanbanStatusStore(context: Context) {
         parse(JSONArray(saved)).ifEmpty { TaskKanbanStatus.defaultStatuses }
     }.getOrDefault(TaskKanbanStatus.defaultStatuses)
 
+    fun hasSaved(): Boolean = preferences.contains(KEY_STATUSES)
+
     fun save(statuses: List<TaskKanbanStatus>) {
         val encoded = JSONArray().apply { statuses.forEach { status -> put(status.toJson()) } }
         preferences.edit().putString(KEY_STATUSES, encoded.toString()).apply()

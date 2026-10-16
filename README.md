@@ -11,9 +11,10 @@
 - 任务保存在本机 SQLite 中；支持一个任务设置多个提醒时刻，Android 系统通知按每个时刻单独调度。
 - 提醒通知可直接打开对应任务，提供快捷完成和延后 10 分钟；完成重复实例会同步写入对应实例状态。
 - 在「思源同步」中填入思源服务器地址和 API Token，可双向同步插件的 `reminder.json`，并读取 `project.json`、`project_folders.json`、`categories.json`、`reminder-settings.json` 显示桌面项目层级、分类和全局/项目自定义看板状态；任务看板状态可在手机端设置。
+- 可选配置 S3 兼容对象存储（AWS S3、MinIO 等），将任务和全部清单元数据同步到单个 JSON 对象。使用 SigV4、ETag `If-Match` 与首次创建 `If-None-Match: *` 防止并发覆盖；并发冲突会提示重试，不会静默覆盖。
 - 可先只读测试思源连接，再开启自动同步；自动同步会在应用启动和手机任务变更时运行，也可手动同步并查看最近结果与失败原因。
 - 写回前会保存最多 5 份本机远端快照；发现桌面与手机同时修改同一任务时保留两端版本，可在同步设置中选择保留手机版或采用思源版。
-- API Token 使用 Android Keystore 加密保存。服务器建议配置 HTTPS。
+- 思源 API Token 和 S3 Secret Access Key 使用 Android Keystore 加密保存。远程服务器建议配置 HTTPS；本地 MinIO 可使用 HTTP。
 - 可通过系统文件选择器导出或合并导入本地 JSON 备份；备份包含任务、分类、项目、文件夹、看板状态和思源同步状态，不保存服务器地址或 Token。导入只补入本机不存在的 ID。
 
 ## 构建
@@ -28,4 +29,5 @@
 
 - 本机任务保存在应用私有目录的 SQLite 数据库中。
 - 思源连接设置用于访问 `siyuan-plugin-task-note-management` 的任务、项目、文件夹、分类和看板配置 JSON；同步保留 `repeat`、`reminderTimes` 等任务字段，任务文件使用 `/api/file/getFile` 与 `/api/file/putFile`。
+- S3 同步在「思源同步 → 配置 S3 兼容存储同步」中设置 Endpoint、Bucket、对象路径、Region 和密钥。任务冲突以更新时间较新的一端为准；更新时间相同但内容不同时停止同步并提示，避免覆盖。同步使用单对象 JSON，适合个人设备间同步，不是多用户协作数据库。
 - 原始滴答清单 APK 仅供本机静态分析，不属于应用资源或 Git 提交内容。

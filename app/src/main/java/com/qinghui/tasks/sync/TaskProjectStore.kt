@@ -13,6 +13,8 @@ class TaskProjectStore(context: Context) {
         parse(JSONArray(saved)).ifEmpty { TaskProject.defaultProjects }
     }.getOrDefault(TaskProject.defaultProjects)
 
+    fun hasSaved(): Boolean = preferences.contains(KEY_PROJECTS)
+
     fun save(projects: List<TaskProject>) {
         val encoded = JSONArray().apply {
             projects.forEach { project ->
