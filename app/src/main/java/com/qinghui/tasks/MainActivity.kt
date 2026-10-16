@@ -117,6 +117,8 @@ import com.qinghui.tasks.sync.SiyuanSettingsStore
 import com.qinghui.tasks.sync.SiyuanSyncClient
 import com.qinghui.tasks.sync.S3SettingsStore
 import com.qinghui.tasks.sync.S3SyncClient
+import com.qinghui.tasks.sync.SyncWorkScheduler
+import com.qinghui.tasks.sync.SyncCoordinator
 import com.qinghui.tasks.sync.TaskCategoryStore
 import com.qinghui.tasks.sync.TaskKanbanStatusStore
 import com.qinghui.tasks.sync.TaskProjectStore
@@ -188,6 +190,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val ACTION_TASKS_CHANGED = "com.qinghui.tasks.action.TASKS_CHANGED"
+        const val ACTION_REMOTE_SYNC_COMPLETED = "com.qinghui.tasks.action.REMOTE_SYNC_COMPLETED"
         const val EXTRA_OPEN_TASK_ID = "open_task_id"
         const val EXTRA_OPEN_INSTANCE_DATE = "open_instance_date"
     }
@@ -261,47 +264,49 @@ private fun QinghuiApp() {
             val summaries = mutableListOf<String>()
             val failures = mutableListOf<String>()
             try {
-                if (siyuanConfigured) {
-                    syncingMessage = "正在同步思源任务…"
-                    try {
-                        val result = SiyuanSyncClient(context).sync()
-                        result.categories?.let { categoryStore.save(it) }
-                        result.projects?.let { projectStore.save(it) }
-                        result.projectFolders?.let { projectFolderStore.save(it) }
-                        result.kanbanStatuses?.let { kanbanStatusStore.save(it) }
-                        summaries += "思源拉取 ${result.pulled}、推送 ${result.pushed}、删除 ${result.deleted}、冲突 ${result.conflicts}"
-                    } catch (error: Exception) {
-                        failures += "思源：${error.message ?: "请检查网络和设置"}"
+                SyncCoordinator.withLock {
+                    if (siyuanConfigured) {
+                        syncingMessage = "正在同步思源任务…"
+                        try {
+                            val result = SiyuanSyncClient(context).sync()
+                            result.categories?.let { categoryStore.save(it) }
+                            result.projects?.let { projectStore.save(it) }
+                            result.projectFolders?.let { projectFolderStore.save(it) }
+                            result.kanbanStatuses?.let { kanbanStatusStore.save(it) }
+                            summaries += "思源拉取 ${result.pulled}、推送 ${result.pushed}、删除 ${result.deleted}、冲突 ${result.conflicts}"
+                        } catch (error: Exception) {
+                            failures += "思源：${error.message ?: "请检查网络和设置"}"
+                        }
                     }
-                }
-                if (s3Configured) {
-                    syncingMessage = "正在同步 S3 备份…"
-                    try {
-                        val result = S3SyncClient(context).sync()
-                        summaries += "S3 拉取 ${result.pulled}、推送 ${result.pushed}"
-                    } catch (error: Exception) {
-                        failures += "S3：${error.message ?: "请检查网络和设置"}"
+                    if (s3Configured) {
+                        syncingMessage = "正在同步 S3 备份…"
+                        try {
+                            val result = S3SyncClient(context).sync()
+                            summaries += "S3 拉取 ${result.pulled}、推送 ${result.pushed}"
+                        } catch (error: Exception) {
+                            failures += "S3：${error.message ?: "请检查网络和设置"}"
+                        }
                     }
+                    val allSyncedRows = repository.all(includeDeleted = true)
+                    allSyncedRows.filter { it.deleted }.forEach { NotificationScheduler.cancel(context, it.id) }
+                    val refreshed = allSyncedRows.filterNot { it.deleted }
+                    tasks = refreshed
+                    conflictTasks = allSyncedRows.filter { it.hasSyncConflict }
+                    categories = categoryStore.all()
+                    projects = projectStore.all()
+                    projectFolders = projectFolderStore.all()
+                    kanbanStatuses = kanbanStatusStore.all()
+                    refreshed.forEach { NotificationScheduler.schedule(context, it) }
+                    lastSyncAt = System.currentTimeMillis()
+                    settings.recordSyncCompleted(lastSyncAt)
+                    syncStatus = if (failures.isEmpty()) {
+                        "同步完成：${summaries.joinToString("；")}"
+                    } else {
+                        "同步失败：${failures.joinToString("；")}" + if (summaries.isNotEmpty()) "；已完成：${summaries.joinToString("；")}" else ""
+                    }
+                    settings.recordSyncStatus(syncStatus)
+                    if (manual) Toast.makeText(context, syncStatus, Toast.LENGTH_LONG).show()
                 }
-                val allSyncedRows = repository.all(includeDeleted = true)
-                allSyncedRows.filter { it.deleted }.forEach { NotificationScheduler.cancel(context, it.id) }
-                val refreshed = allSyncedRows.filterNot { it.deleted }
-                tasks = refreshed
-                conflictTasks = allSyncedRows.filter { it.hasSyncConflict }
-                categories = categoryStore.all()
-                projects = projectStore.all()
-                projectFolders = projectFolderStore.all()
-                kanbanStatuses = kanbanStatusStore.all()
-                refreshed.forEach { NotificationScheduler.schedule(context, it) }
-                lastSyncAt = System.currentTimeMillis()
-                settings.recordSyncCompleted(lastSyncAt)
-                syncStatus = if (failures.isEmpty()) {
-                    "同步完成：${summaries.joinToString("；")}"
-                } else {
-                    "同步失败：${failures.joinToString("；")}" + if (summaries.isNotEmpty()) "；已完成：${summaries.joinToString("；")}" else ""
-                }
-                settings.recordSyncStatus(syncStatus)
-                if (manual) Toast.makeText(context, syncStatus, Toast.LENGTH_LONG).show()
             } catch (error: Exception) {
                 syncStatus = "同步失败：${error.message ?: "请检查网络和思源设置"}"
                 settings.recordSyncStatus(syncStatus)
@@ -361,6 +366,7 @@ private fun QinghuiApp() {
 
     LaunchedEffect(Unit) {
         refresh()
+        SyncWorkScheduler.refresh(context)
         requestSync(manual = false)
     }
     DisposableEffect(context) {
@@ -368,14 +374,26 @@ private fun QinghuiApp() {
             override fun onReceive(receiverContext: android.content.Context?, intent: Intent?) {
                 scope.launch {
                     refresh()
-                    requestSync(manual = false)
+                    if (intent?.action == MainActivity.ACTION_REMOTE_SYNC_COMPLETED) {
+                        categories = categoryStore.all()
+                        projects = projectStore.all()
+                        projectFolders = projectFolderStore.all()
+                        kanbanStatuses = kanbanStatusStore.all()
+                        lastSyncAt = settings.lastSyncAt()
+                        syncStatus = settings.lastSyncStatus()
+                    } else {
+                        requestSync(manual = false)
+                    }
                 }
             }
+        }
+        val syncActions = IntentFilter(MainActivity.ACTION_TASKS_CHANGED).apply {
+            addAction(MainActivity.ACTION_REMOTE_SYNC_COMPLETED)
         }
         ContextCompat.registerReceiver(
             context,
             receiver,
-            IntentFilter(MainActivity.ACTION_TASKS_CHANGED),
+            syncActions,
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         onDispose { runCatching { context.unregisterReceiver(receiver) } }
@@ -886,10 +904,12 @@ private fun QinghuiApp() {
             },
             onSave = { url, token ->
                 settings.save(url, token)
+                SyncWorkScheduler.refresh(context)
                 Toast.makeText(context, "思源连接信息已保存", Toast.LENGTH_SHORT).show()
             },
             onAutoSyncChanged = { enabled ->
                 settings.setAutoSyncEnabled(enabled)
+                SyncWorkScheduler.refresh(context)
                 if (enabled) requestSync(manual = false)
             },
             onTestConnection = { url, token -> requestConnectionTest(url, token) },
@@ -922,7 +942,10 @@ private fun QinghuiApp() {
             onDismiss = { showS3Settings = false },
             onSave = { endpoint, bucket, objectKey, region, accessKeyId, secret ->
                 runCatching { s3Settings.save(endpoint, bucket, objectKey, region, accessKeyId, secret) }
-                    .onSuccess { Toast.makeText(context, "S3 连接信息已保存", Toast.LENGTH_SHORT).show() }
+                    .onSuccess {
+                        SyncWorkScheduler.refresh(context)
+                        Toast.makeText(context, "S3 连接信息已保存", Toast.LENGTH_SHORT).show()
+                    }
                     .onFailure { error -> Toast.makeText(context, error.message ?: "S3 设置无效", Toast.LENGTH_LONG).show() }
                     .isSuccess
             },
@@ -930,6 +953,7 @@ private fun QinghuiApp() {
             onSync = { showS3Settings = false; requestSync(manual = true) },
             onClear = {
                 s3Settings.clear()
+                SyncWorkScheduler.refresh(context)
                 Toast.makeText(context, "S3 连接信息已清除", Toast.LENGTH_SHORT).show()
             },
         )
