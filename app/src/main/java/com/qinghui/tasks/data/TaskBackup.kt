@@ -1,0 +1,164 @@
+package com.qinghui.tasks.data
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.time.Instant
+
+data class TaskBackupPayload(
+    val exportedAt: String,
+    val tasks: List<Task>,
+    val categories: List<TaskCategory>,
+    val projects: List<TaskProject>,
+)
+
+object TaskBackup {
+    const val MIME_TYPE = "application/json"
+    const val MAX_BYTES = 25 * 1024 * 1024
+    private const val FORMAT = "qinghui.tasks.backup"
+    private const val VERSION = 1
+    private const val MAX_TASKS = 100_000
+    private const val MAX_COLLECTION_ITEMS = 1_000
+
+    fun encode(
+        tasks: List<Task>,
+        categories: List<TaskCategory>,
+        projects: List<TaskProject>,
+    ): ByteArray {
+        val root = JSONObject()
+            .put("format", FORMAT)
+            .put("version", VERSION)
+            .put("exportedAt", Instant.now().toString())
+            .put("tasks", JSONArray().apply { tasks.forEach { put(it.toBackupJson()) } })
+            .put("categories", JSONArray().apply { categories.forEach { put(it.toBackupJson()) } })
+            .put("projects", JSONArray().apply { projects.forEach { put(it.toBackupJson()) } })
+        return root.toString(2).toByteArray(Charsets.UTF_8)
+    }
+
+    fun readLimited(input: InputStream): ByteArray {
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        var total = 0
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            require(total <= MAX_BYTES) { "备份文件超过 25 MB，已停止读取" }
+            output.write(buffer, 0, count)
+        }
+        return output.toByteArray()
+    }
+
+    fun decode(bytes: ByteArray): TaskBackupPayload {
+        require(bytes.isNotEmpty()) { "备份文件为空" }
+        require(bytes.size <= MAX_BYTES) { "备份文件超过 25 MB" }
+        val root = JSONObject(bytes.toString(Charsets.UTF_8))
+        require(root.optString("format") == FORMAT) { "这不是清辉清单备份文件" }
+        require(root.optInt("version", -1) == VERSION) { "暂不支持此备份版本" }
+        val tasksArray = root.optJSONArray("tasks") ?: error("备份缺少任务数据")
+        val categoriesArray = root.optJSONArray("categories") ?: error("备份缺少分类数据")
+        val projectsArray = root.optJSONArray("projects") ?: error("备份缺少项目数据")
+        require(tasksArray.length() <= MAX_TASKS) { "任务数量超出支持范围" }
+        require(categoriesArray.length() <= MAX_COLLECTION_ITEMS) { "分类数量超出支持范围" }
+        require(projectsArray.length() <= MAX_COLLECTION_ITEMS) { "项目数量超出支持范围" }
+
+        val tasks = buildList {
+            for (index in 0 until tasksArray.length()) {
+                val raw = tasksArray.optJSONObject(index) ?: error("第 ${index + 1} 条任务数据格式错误")
+                add(raw.toTask())
+            }
+        }
+        require(tasks.map { it.id }.distinct().size == tasks.size) { "备份中存在重复的任务 ID" }
+        val categories = buildList {
+            for (index in 0 until categoriesArray.length()) {
+                val raw = categoriesArray.optJSONObject(index) ?: error("第 ${index + 1} 个分类数据格式错误")
+                add(raw.toCategory())
+            }
+        }
+        require(categories.map { it.id }.distinct().size == categories.size) { "备份中存在重复的分类 ID" }
+        val projects = buildList {
+            for (index in 0 until projectsArray.length()) {
+                val raw = projectsArray.optJSONObject(index) ?: error("第 ${index + 1} 个项目数据格式错误")
+                add(raw.toProject())
+            }
+        }
+        require(projects.map { it.id }.distinct().size == projects.size) { "备份中存在重复的项目 ID" }
+        return TaskBackupPayload(root.optString("exportedAt"), tasks, categories, projects)
+    }
+
+    private fun Task.toBackupJson() = JSONObject()
+        .put("id", id)
+        .put("title", title)
+        .put("note", note)
+        .put("dueDate", dueDate)
+        .put("dueTime", dueTime)
+        .put("reminderTimesJson", reminderTimesJson)
+        .put("repeatJson", repeatJson)
+        .put("priority", priority.wireValue)
+        .put("categoryId", categoryId)
+        .put("projectId", projectId)
+        .put("parentId", parentId ?: JSONObject.NULL)
+        .put("completed", completed)
+        .put("createdAt", createdAt)
+        .put("updatedAt", updatedAt)
+        .put("dirty", dirty)
+        .put("deleted", deleted)
+        .put("conflictRemoteJson", conflictRemoteJson)
+        .put("conflictRemoteDeleted", conflictRemoteDeleted)
+        .put("remoteJson", remoteJson)
+        .put("baselineJson", baselineJson)
+
+    private fun JSONObject.toTask(): Task {
+        val id = optString("id", "")
+        val title = optString("title", "")
+        require(id.isNotBlank()) { "备份中有任务缺少 ID" }
+        require(title.isNotBlank()) { "任务 $id 缺少标题" }
+        return Task(
+            id = id,
+            title = title,
+            note = optString("note", ""),
+            dueDate = optString("dueDate", ""),
+            dueTime = optString("dueTime", ""),
+            reminderTimesJson = optString("reminderTimesJson", ""),
+            repeatJson = optString("repeatJson", ""),
+            priority = TaskPriority.fromWire(optString("priority", "none")),
+            categoryId = optString("categoryId", "life"),
+            projectId = optString("projectId", "inbox"),
+            parentId = if (isNull("parentId")) null else optString("parentId").takeIf { it.isNotBlank() },
+            completed = optBoolean("completed", false),
+            createdAt = optString("createdAt", "").ifBlank { error("任务 $id 缺少创建时间") },
+            updatedAt = optLong("updatedAt", 0L),
+            dirty = optBoolean("dirty", true),
+            deleted = optBoolean("deleted", false),
+            conflictRemoteJson = optString("conflictRemoteJson", ""),
+            conflictRemoteDeleted = optBoolean("conflictRemoteDeleted", false),
+            remoteJson = optString("remoteJson", ""),
+            baselineJson = optString("baselineJson", ""),
+        )
+    }
+
+    private fun TaskCategory.toBackupJson() = JSONObject()
+        .put("id", id)
+        .put("name", name)
+        .put("color", color)
+        .put("icon", icon)
+
+    private fun JSONObject.toCategory(): TaskCategory {
+        val id = optString("id", "")
+        require(id.isNotBlank()) { "备份中有分类缺少 ID" }
+        return TaskCategory(id, optString("name", id), optString("color", "#27AE60"), optString("icon", ""))
+    }
+
+    private fun TaskProject.toBackupJson() = JSONObject()
+        .put("id", id)
+        .put("name", name)
+        .put("color", color)
+        .put("sort", sort)
+
+    private fun JSONObject.toProject(): TaskProject {
+        val id = optString("id", "")
+        require(id.isNotBlank()) { "备份中有项目缺少 ID" }
+        return TaskProject(id, optString("name", id), optString("color", "#5479D4"), optInt("sort", 0))
+    }
+}

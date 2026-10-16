@@ -128,6 +128,23 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
         }
     }
 
+    fun insertMissing(tasks: List<Task>): Int {
+        val db = writableDatabase
+        var inserted = 0
+        db.beginTransaction()
+        try {
+            tasks.forEach { task ->
+                if (db.insertWithOnConflict("tasks", null, task.toValues(), SQLiteDatabase.CONFLICT_IGNORE) != -1L) {
+                    inserted++
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return inserted
+    }
+
     fun applySyncResult(rows: List<Task>, observedLocal: List<Task>, deleteIds: Set<String>) {
         val observedById = observedLocal.associateBy { it.id }
         writableDatabase.beginTransaction()

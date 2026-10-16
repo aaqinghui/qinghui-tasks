@@ -98,6 +98,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.data.TaskBackup
+import com.qinghui.tasks.data.TaskBackupPayload
 import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskPriority
 import com.qinghui.tasks.data.TaskProject
@@ -110,6 +112,8 @@ import com.qinghui.tasks.sync.SiyuanSyncClient
 import com.qinghui.tasks.sync.TaskCategoryStore
 import com.qinghui.tasks.sync.TaskProjectStore
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
@@ -201,6 +205,7 @@ private fun QinghuiApp() {
     var repeatEditChoice by remember { mutableStateOf<Task?>(null) }
     var showSettings by remember { mutableStateOf(false) }
     var showConflicts by remember { mutableStateOf(false) }
+    var pendingBackup by remember { mutableStateOf<TaskBackupPayload?>(null) }
     var searchOpen by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf("全部") }
@@ -333,6 +338,49 @@ private fun QinghuiApp() {
             scope.launch {
                 repository.all().forEach { NotificationScheduler.schedule(context, it) }
                 requestExactAlarmAccess()
+            }
+        }
+    }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(TaskBackup.MIME_TYPE),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        val bytes = TaskBackup.encode(
+                            repository.all(includeDeleted = true),
+                            categoryStore.all(),
+                            projectStore.all(),
+                        )
+                        val output = context.contentResolver.openOutputStream(uri, "w")
+                            ?: error("无法写入所选文件")
+                        output.use { it.write(bytes) }
+                        bytes.size
+                    }
+                }.onSuccess { size ->
+                    Toast.makeText(context, "备份已导出（${size / 1024} KB）", Toast.LENGTH_LONG).show()
+                }.onFailure { error ->
+                    Toast.makeText(context, "导出失败：${error.message ?: "无法写入文件"}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                runCatching {
+                    val bytes = withContext(Dispatchers.IO) {
+                        val input = context.contentResolver.openInputStream(uri) ?: error("无法读取所选文件")
+                        input.use(TaskBackup::readLimited)
+                    }
+                    withContext(Dispatchers.IO) { TaskBackup.decode(bytes) }
+                }.onSuccess { pendingBackup = it }
+                    .onFailure { error ->
+                        Toast.makeText(context, "无法导入：${error.message ?: "备份文件无效"}", Toast.LENGTH_LONG).show()
+                    }
             }
         }
     }
@@ -722,6 +770,63 @@ private fun QinghuiApp() {
             },
             onTestConnection = { url, token -> requestConnectionTest(url, token) },
             onSync = { requestSync(manual = true) },
+            onExportBackup = {
+                showSettings = false
+                val filename = "清辉清单备份-${java.time.LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmm"))}.json"
+                runCatching { exportBackupLauncher.launch(filename) }
+                    .onFailure { error -> Toast.makeText(context, "系统没有可用的文件保存器：${error.message ?: "请安装文件管理器"}", Toast.LENGTH_LONG).show() }
+            },
+            onImportBackup = {
+                showSettings = false
+                runCatching { importBackupLauncher.launch(arrayOf(TaskBackup.MIME_TYPE, "text/plain", "*/*")) }
+                    .onFailure { error -> Toast.makeText(context, "系统没有可用的文件选择器：${error.message ?: "请安装文件管理器"}", Toast.LENGTH_LONG).show() }
+            },
+        )
+    }
+
+    pendingBackup?.let { backup ->
+        AlertDialog(
+            onDismissRequest = { pendingBackup = null },
+            title = { Text("合并本地备份", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("文件导出时间：${backup.exportedAt.ifBlank { "未知" }}", color = Muted, fontSize = 12.sp)
+                    Text("包含任务 ${backup.tasks.size} 条、分类 ${backup.categories.size} 个、项目 ${backup.projects.size} 个。")
+                    Text("只补入本机不存在的 ID；已有任务、分类和项目保持原样。任务的重复实例状态、删除标记、思源同步基线与冲突信息会随备份恢复。", color = Muted, fontSize = 12.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingBackup = null
+                    scope.launch {
+                        runCatching {
+                            val existingIds = repository.all(includeDeleted = true).mapTo(mutableSetOf()) { it.id }
+                            val newTasks = backup.tasks.filter { it.id !in existingIds }
+                            val importedTasks = repository.insertMissing(backup.tasks)
+                            val existingCategoryIds = categories.mapTo(mutableSetOf()) { it.id }
+                            val newCategories = backup.categories.filter { it.id !in existingCategoryIds }
+                            val mergedCategories = categories + newCategories
+                            categoryStore.save(mergedCategories)
+                            categories = mergedCategories
+                            val existingProjectIds = projects.mapTo(mutableSetOf()) { it.id }
+                            val newProjects = backup.projects.filter { it.id !in existingProjectIds }
+                            val mergedProjects = projects + newProjects
+                            projectStore.save(mergedProjects)
+                            projects = mergedProjects
+                            refresh()
+                            newTasks.filter { !it.deleted }.forEach { NotificationScheduler.schedule(context, it) }
+                            newTasks.firstOrNull { !it.deleted && it.hasReminderTimeConfiguration }?.let(::ensureReminderAccess)
+                            requestSync(manual = false)
+                            "已补入 $importedTasks 条任务、${newCategories.size} 个分类和 ${newProjects.size} 个项目；跳过 ${backup.tasks.size - importedTasks} 条已存在任务。"
+                        }.onSuccess { message ->
+                            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                        }.onFailure { error ->
+                            Toast.makeText(context, "恢复失败：${error.message ?: "写入本机数据失败"}", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }) { Text("合并恢复") }
+            },
+            dismissButton = { TextButton(onClick = { pendingBackup = null }) { Text("取消") } },
         )
     }
 
@@ -1411,6 +1516,8 @@ private fun SiyuanSettingsDialog(
     onAutoSyncChanged: (Boolean) -> Unit,
     onTestConnection: (String, String) -> Unit,
     onSync: () -> Unit,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit,
 ) {
     var url by rememberSaveable { mutableStateOf(initialUrl) }
     var token by rememberSaveable { mutableStateOf("") }
@@ -1458,6 +1565,13 @@ private fun SiyuanSettingsDialog(
                     Text("上次同步：${DateTimeFormatter.ofPattern("M月d日 HH:mm", Locale.CHINA).format(java.time.Instant.ofEpochMilli(lastSyncAt).atZone(java.time.ZoneId.systemDefault()))}", color = Muted, fontSize = 11.sp)
                 } else {
                     Text("尚未同步", color = Muted, fontSize = 11.sp)
+                }
+                HorizontalDivider()
+                Text("本地 JSON 备份", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("备份任务、分类、项目及思源同步状态，不包含服务器地址和 Token。恢复时只添加本机没有的数据。", color = Muted, fontSize = 11.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = onExportBackup) { Text("导出备份") }
+                    TextButton(onClick = onImportBackup) { Text("导入备份") }
                 }
                 if (conflictCount > 0) {
                     TextButton(onClick = onOpenConflicts) { Text("处理同步冲突（$conflictCount）") }

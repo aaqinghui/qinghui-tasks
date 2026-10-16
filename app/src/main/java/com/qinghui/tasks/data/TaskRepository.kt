@@ -14,6 +14,8 @@ class TaskRepository(context: Context) {
 
     suspend fun saveAll(tasks: List<Task>) = withContext(Dispatchers.IO) { database.saveAll(tasks) }
 
+    suspend fun insertMissing(tasks: List<Task>): Int = withContext(Dispatchers.IO) { database.insertMissing(tasks) }
+
     suspend fun delete(task: Task) = withContext(Dispatchers.IO) {
         if (task.baselineJson.isBlank()) database.delete(task.id)
         else database.save(task.copy(deleted = true, dirty = true, updatedAt = System.currentTimeMillis()))
