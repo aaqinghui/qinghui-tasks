@@ -130,8 +130,14 @@ private enum class TaskTab(val title: String) {
 }
 
 class MainActivity : ComponentActivity() {
+    var pendingTaskId by mutableStateOf<String?>(null)
+        private set
+    var pendingOccurrenceDate by mutableStateOf("")
+        private set
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        updatePendingTask(intent)
         setContent {
             MaterialTheme(
                 colorScheme = lightColorScheme(
@@ -150,8 +156,26 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        updatePendingTask(intent)
+    }
+
+    fun clearPendingTaskOpen() {
+        pendingTaskId = null
+        pendingOccurrenceDate = ""
+    }
+
+    private fun updatePendingTask(intent: Intent?) {
+        pendingTaskId = intent?.getStringExtra(EXTRA_OPEN_TASK_ID)
+        pendingOccurrenceDate = intent?.getStringExtra(EXTRA_OPEN_INSTANCE_DATE).orEmpty()
+    }
+
     companion object {
         const val ACTION_TASKS_CHANGED = "com.qinghui.tasks.action.TASKS_CHANGED"
+        const val EXTRA_OPEN_TASK_ID = "open_task_id"
+        const val EXTRA_OPEN_INSTANCE_DATE = "open_instance_date"
     }
 }
 
@@ -159,6 +183,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun QinghuiApp() {
     val context = LocalContext.current
+    val activity = context as? MainActivity
     val repository = remember { TaskRepository(context) }
     val settings = remember { SiyuanSettingsStore(context) }
     val categoryStore = remember { TaskCategoryStore(context) }
@@ -298,6 +323,18 @@ private fun QinghuiApp() {
         editingTask = task
         editorSession++
         showEditor = true
+    }
+
+    LaunchedEffect(activity?.pendingTaskId, activity?.pendingOccurrenceDate) {
+        val taskId = activity?.pendingTaskId ?: return@LaunchedEffect
+        val task = repository.all().firstOrNull { it.id == taskId }
+        if (task != null) {
+            activity.pendingOccurrenceDate.takeIf { it.isNotBlank() }?.let { date ->
+                selectedDate = runCatching { LocalDate.parse(date) }.getOrNull()?.toString() ?: selectedDate
+            }
+            openEditor(task)
+        }
+        activity.clearPendingTaskOpen()
     }
 
     val visibleTasks = remember(tasks, tab, query, selectedCategory, selectedProjectId, selectedDate) {

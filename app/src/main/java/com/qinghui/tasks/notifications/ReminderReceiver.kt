@@ -51,11 +51,13 @@ class ReminderReceiver : BroadcastReceiver() {
         ) return
 
         val openApp = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(MainActivity.EXTRA_OPEN_TASK_ID, taskId)
+            putExtra(MainActivity.EXTRA_OPEN_INSTANCE_DATE, occurrenceDate)
         }
         val contentIntent = android.app.PendingIntent.getActivity(
             context,
-            0,
+            "$taskId#$slot#$occurrenceDate#open".hashCode(),
             openApp,
             android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
         )
