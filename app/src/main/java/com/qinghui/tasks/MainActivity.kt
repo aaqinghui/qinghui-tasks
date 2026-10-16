@@ -1,0 +1,583 @@
+package com.qinghui.tasks
+
+import android.Manifest
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.EventNote
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Inbox
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Today
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.data.TaskPriority
+import com.qinghui.tasks.data.TaskRepository
+import com.qinghui.tasks.notifications.NotificationScheduler
+import com.qinghui.tasks.sync.SiyuanSettingsStore
+import com.qinghui.tasks.sync.SiyuanSyncClient
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Calendar
+import java.util.Locale
+
+private val Ink = Color(0xFF1D2941)
+private val Blue = Color(0xFF5479D4)
+private val Canvas = Color(0xFFF4F6FA)
+private val Muted = Color(0xFF8A93A5)
+private val Line = Color(0xFFE8EBF1)
+private val Green = Color(0xFF61B69E)
+private val HighRed = Color(0xFFE26D68)
+
+private enum class TaskTab(val title: String) {
+    Inbox("收件箱"), Today("今天"), Upcoming("未来"), Lists("清单")
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            MaterialTheme(
+                colorScheme = lightColorScheme(
+                    primary = Blue,
+                    onPrimary = Color.White,
+                    background = Canvas,
+                    onBackground = Ink,
+                    surface = Color.White,
+                    onSurface = Ink,
+                    surfaceVariant = Color(0xFFEEF1F7),
+                    onSurfaceVariant = Muted,
+                ),
+            ) {
+                QinghuiApp()
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QinghuiApp() {
+    val context = LocalContext.current
+    val repository = remember { TaskRepository(context) }
+    val settings = remember { SiyuanSettingsStore(context) }
+    val scope = rememberCoroutineScope()
+    var tasks by remember { mutableStateOf<List<Task>>(emptyList()) }
+    var tab by rememberSaveable { mutableStateOf(TaskTab.Today) }
+    var showEditor by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    var searchOpen by remember { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var selectedCategory by rememberSaveable { mutableStateOf("全部") }
+
+    suspend fun refresh() {
+        tasks = repository.all()
+    }
+    LaunchedEffect(Unit) { refresh() }
+
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val alarmSettings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        scope.launch {
+            repository.all().forEach { NotificationScheduler.schedule(context, it) }
+        }
+    }
+
+    fun ensureReminderAccess(task: Task) {
+        if (task.dueTime.isBlank()) return
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        NotificationScheduler.schedule(context, task)
+        val alarmManager = context.getSystemService(android.content.Context.ALARM_SERVICE) as android.app.AlarmManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
+            val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                data = Uri.parse("package:${context.packageName}")
+            }
+            runCatching { alarmSettings.launch(intent) }
+        }
+    }
+
+    val visibleTasks = remember(tasks, tab, query, selectedCategory) {
+        val today = Task.today()
+        tasks.asSequence()
+            .filter { task ->
+                when (tab) {
+                    TaskTab.Inbox -> task.projectId == "inbox" || task.dueDate.isBlank()
+                    TaskTab.Today -> task.dueDate.isNotBlank() && task.dueDate <= today
+                    TaskTab.Upcoming -> task.dueDate > today
+                    TaskTab.Lists -> selectedCategory == "全部" || task.categoryId == selectedCategory
+                }
+            }
+            .filter { query.isBlank() || it.title.contains(query, true) || it.note.contains(query, true) }
+            .toList()
+    }
+    val doneCount = tasks.count { it.completed }
+
+    Scaffold(
+        containerColor = Canvas,
+        topBar = {
+            Column(Modifier.fillMaxWidth().background(Color.White)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 12.dp, top = 14.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("清辉清单", color = Blue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+                        Text(if (tab == TaskTab.Today) "今天" else tab.title, color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                    }
+                    IconButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) query = "" }) {
+                        Icon(if (searchOpen) Icons.Filled.Close else Icons.Filled.Search, contentDescription = "搜索", tint = Ink)
+                    }
+                    IconButton(onClick = { showSettings = true }) {
+                        Icon(Icons.Filled.Settings, contentDescription = "设置", tint = Ink)
+                    }
+                }
+                if (tab == TaskTab.Today) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(start = 23.dp, end = 22.dp, bottom = 15.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(todayDisplay(), color = Muted, fontSize = 13.sp)
+                        Text("${visibleTasks.count { !it.completed }} 项待完成", color = Muted, fontSize = 12.sp)
+                    }
+                }
+                if (searchOpen) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
+                        placeholder = { Text("搜索任务") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                    )
+                }
+                HorizontalDivider(color = Line, thickness = 1.dp)
+            }
+        },
+        bottomBar = {
+            NavigationBar(containerColor = Color.White, tonalElevation = 0.dp) {
+                TaskTab.entries.forEach { item ->
+                    val icon = when (item) {
+                        TaskTab.Inbox -> Icons.Filled.Inbox
+                        TaskTab.Today -> Icons.Filled.Today
+                        TaskTab.Upcoming -> Icons.AutoMirrored.Filled.EventNote
+                        TaskTab.Lists -> Icons.Filled.Tune
+                    }
+                    NavigationBarItem(
+                        selected = tab == item,
+                        onClick = { tab = item },
+                        icon = { Icon(icon, contentDescription = null) },
+                        label = { Text(item.title, fontSize = 11.sp) },
+                        alwaysShowLabel = true,
+                    )
+                }
+            }
+        },
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = { showEditor = true },
+                containerColor = Blue,
+                contentColor = Color.White,
+                shape = CircleShape,
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = "添加任务")
+            }
+        },
+    ) { innerPadding ->
+        Column(Modifier.fillMaxSize().padding(innerPadding)) {
+            if (tab == TaskTab.Lists) {
+                CategoryFilters(selectedCategory) { selectedCategory = it }
+            }
+            AnimatedContent(targetState = tab, label = "task-list") { currentTab ->
+                if (visibleTasks.isEmpty()) {
+                    EmptyState(
+                        title = when (currentTab) {
+                            TaskTab.Today -> "今天还没有安排"
+                            TaskTab.Upcoming -> "未来没有待办"
+                            TaskTab.Inbox -> "收件箱空空的"
+                            TaskTab.Lists -> "这份清单还没有任务"
+                        },
+                        subtitle = "点右下角的 +，快速记下一件事",
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
+                    ) {
+                        val active = visibleTasks.filter { !it.completed }
+                        val completed = visibleTasks.filter { it.completed }
+                        if (currentTab == TaskTab.Today && active.any { it.dueDate.isNotBlank() && it.dueDate < Task.today() }) {
+                            item { SectionHeading("已逾期", active.count { it.dueDate.isNotBlank() && it.dueDate < Task.today() }, HighRed) }
+                        }
+                        items(active, key = { it.id }) { task ->
+                            TaskRow(task) {
+                                scope.launch {
+                                    val updated = task.withCompletion(!task.completed)
+                                    repository.save(updated)
+                                    if (updated.completed) NotificationScheduler.cancel(context, task.id) else ensureReminderAccess(updated)
+                                    refresh()
+                                }
+                            }
+                        }
+                        if (completed.isNotEmpty()) {
+                            item { SectionHeading("已完成", completed.size, Green) }
+                            items(completed, key = { "done-${it.id}" }) { task ->
+                                TaskRow(task) {
+                                    scope.launch {
+                                        val updated = task.withCompletion(false)
+                                        repository.save(updated)
+                                        ensureReminderAccess(updated)
+                                        refresh()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showEditor) {
+        TaskEditorDialog(
+            onDismiss = { showEditor = false },
+            onSave = { title, note, date, time, priority, category ->
+                val task = Task(
+                    title = title.trim(), note = note.trim(), dueDate = date, dueTime = time,
+                    priority = priority, categoryId = category,
+                )
+                scope.launch {
+                    repository.save(task)
+                    ensureReminderAccess(task)
+                    refresh()
+                    showEditor = false
+                }
+            },
+        )
+    }
+
+    if (showSettings) {
+        SiyuanSettingsDialog(
+            initialUrl = settings.baseUrl(),
+            tokenAlreadySaved = settings.token().isNotBlank(),
+            onDismiss = { showSettings = false },
+            onSave = { url, token ->
+                settings.save(url, token)
+                Toast.makeText(context, "思源连接信息已保存", Toast.LENGTH_SHORT).show()
+            },
+            onSync = {
+                scope.launch {
+                    runCatching { SiyuanSyncClient(context).sync() }
+                        .onSuccess { result ->
+                            val refreshed = repository.all()
+                            tasks = refreshed
+                            refreshed.forEach { NotificationScheduler.schedule(context, it) }
+                            val message = "同步完成：拉取 ${result.pulled}，推送 ${result.pushed}，冲突 ${result.conflicts}"
+                            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                        }
+                        .onFailure { error -> Toast.makeText(context, error.message ?: "同步失败", Toast.LENGTH_LONG).show() }
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun CategoryFilters(selected: String, onSelect: (String) -> Unit) {
+    val categories = listOf("全部", "工作", "学习", "生活")
+    Row(
+        Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 16.dp, vertical = 9.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        categories.forEach { category ->
+            val id = when (category) { "工作" -> "work"; "学习" -> "study"; "生活" -> "life"; else -> "全部" }
+            val active = selected == category || selected == id
+            Surface(
+                modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { onSelect(if (category == "全部") "全部" else id) },
+                color = if (active) Color(0xFFE8EEFC) else Canvas,
+                shape = RoundedCornerShape(16.dp),
+            ) {
+                Text(category, modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp), color = if (active) Blue else Muted, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionHeading(title: String, count: Int, color: Color) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 7.dp, top = 20.dp, bottom = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(7.dp).clip(CircleShape).background(color))
+        Spacer(Modifier.width(8.dp))
+        Text(title, color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.width(6.dp))
+        Text(count.toString(), color = Muted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun TaskRow(task: Task, onToggle: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = BorderStroke(1.dp, Line.copy(alpha = 0.7f)),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier.size(23.dp).clip(CircleShape)
+                    .background(if (task.completed) Green else Color.Transparent)
+                    .border(1.5.dp, if (task.completed) Green else Color(0xFFCED5E2), CircleShape)
+                    .clickable(onClick = onToggle),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (task.completed) Icon(Icons.Filled.Check, contentDescription = "取消完成", tint = Color.White, modifier = Modifier.size(16.dp))
+            }
+            Spacer(Modifier.width(13.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    task.title,
+                    color = if (task.completed) Muted else Ink,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    textDecoration = if (task.completed) TextDecoration.LineThrough else TextDecoration.None,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (task.note.isNotBlank() || task.dueDate.isNotBlank() || task.priority != TaskPriority.NONE) {
+                    Spacer(Modifier.height(5.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (task.dueDate.isNotBlank()) {
+                            Text(dueText(task), color = if (task.dueDate < Task.today() && !task.completed) HighRed else Muted, fontSize = 11.sp)
+                        }
+                        if (task.priority != TaskPriority.NONE) {
+                            val color = when (task.priority) { TaskPriority.HIGH -> HighRed; TaskPriority.MEDIUM -> Color(0xFFE3A645); TaskPriority.LOW -> Blue; else -> Muted }
+                            Text("◆ ${task.priority.label}", color = color, fontSize = 11.sp)
+                        }
+                        if (task.note.isNotBlank()) Text(task.note, color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            CategoryDot(task.categoryId)
+        }
+    }
+}
+
+@Composable
+private fun CategoryDot(category: String) {
+    val color = when (category) { "work" -> HighRed; "study" -> Blue; else -> Green }
+    Box(Modifier.size(8.dp).clip(CircleShape).background(color.copy(alpha = 0.82f)))
+}
+
+@Composable
+private fun EmptyState(title: String, subtitle: String) {
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 30.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(Modifier.size(66.dp).clip(CircleShape).background(Color(0xFFE6ECF8)), contentAlignment = Alignment.Center) {
+            Icon(Icons.Filled.Check, contentDescription = null, tint = Blue, modifier = Modifier.size(28.dp))
+        }
+        Spacer(Modifier.height(18.dp))
+        Text(title, color = Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(7.dp))
+        Text(subtitle, color = Muted, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun TaskEditorDialog(
+    onDismiss: () -> Unit,
+    onSave: (String, String, String, String, TaskPriority, String) -> Unit,
+) {
+    val context = LocalContext.current
+    var title by rememberSaveable { mutableStateOf("") }
+    var note by rememberSaveable { mutableStateOf("") }
+    var date by rememberSaveable { mutableStateOf("") }
+    var time by rememberSaveable { mutableStateOf("") }
+    var priority by rememberSaveable { mutableStateOf(TaskPriority.NONE) }
+    var category by rememberSaveable { mutableStateOf("life") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("新建任务", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(title, { title = it }, label = { Text("任务名称") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(note, { note = it }, label = { Text("备注（可选）") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 3)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = {
+                        val today = runCatching { LocalDate.parse(date) }.getOrElse { LocalDate.now() }
+                        DatePickerDialog(context, { _, year, month, day -> date = "%04d-%02d-%02d".format(year, month + 1, day) }, today.year, today.monthValue - 1, today.dayOfMonth).show()
+                    }) {
+                        Icon(Icons.Filled.CalendarMonth, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(if (date.isBlank()) "设日期" else date)
+                    }
+                    TextButton(onClick = {
+                        val pieces = time.split(":")
+                        val hour = pieces.getOrNull(0)?.toIntOrNull() ?: 9
+                        val minute = pieces.getOrNull(1)?.toIntOrNull() ?: 0
+                        TimePickerDialog(context, { _, h, m -> time = "%02d:%02d".format(h, m) }, hour, minute, true).show()
+                    }) {
+                        Text(if (time.isBlank()) "设提醒" else time)
+                    }
+                    if (date.isNotBlank() || time.isNotBlank()) TextButton(onClick = { date = ""; time = "" }) { Text("清除") }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("优先级", color = Muted, fontSize = 12.sp)
+                    TaskPriority.entries.forEach { item ->
+                        TextButton(onClick = { priority = item }) {
+                            Text(item.label, color = if (priority == item) Blue else Muted, fontSize = 12.sp, fontWeight = if (priority == item) FontWeight.Bold else FontWeight.Normal)
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("work" to "工作", "study" to "学习", "life" to "生活").forEach { (id, label) ->
+                        TextButton(onClick = { category = id }) {
+                            Text(label, color = if (category == id) Blue else Muted, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { if (title.isNotBlank()) onSave(title, note, date, time, priority, category) }, enabled = title.isNotBlank()) { Text("添加") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
+}
+
+@Composable
+private fun SiyuanSettingsDialog(
+    initialUrl: String,
+    tokenAlreadySaved: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (String, String) -> Unit,
+    onSync: () -> Unit,
+) {
+    var url by rememberSaveable { mutableStateOf(initialUrl) }
+    var token by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("思源同步", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("连接思源服务器，读写任务管理插件的 reminder.json。首次同步会把远端任务拉到本机。", color = Muted, fontSize = 12.sp)
+                OutlinedTextField(url, { url = it }, label = { Text("思源服务器地址") }, placeholder = { Text("https://notes.example.com") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    token,
+                    { token = it },
+                    label = { Text("API Token${if (tokenAlreadySaved) "（留空保留已保存值）" else ""}") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text("建议使用 HTTPS；Token 使用 Android Keystore 加密保存。", color = Muted, fontSize = 11.sp)
+            }
+        },
+        confirmButton = {
+            Row {
+                TextButton(onClick = { onSave(url, token); onSync() }) { Text("保存并同步") }
+                TextButton(onClick = onDismiss) { Text("关闭") }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { onSave(url, token) }) { Text("保存") }
+        },
+    )
+}
+
+private fun todayDisplay(): String = runCatching {
+    LocalDate.now().format(DateTimeFormatter.ofPattern("M月d日 EEEE", Locale.CHINA))
+}.getOrDefault("")
+
+private fun dueText(task: Task): String {
+    val date = runCatching { LocalDate.parse(task.dueDate) }.getOrNull() ?: return task.dueDate
+    val label = when (date) {
+        LocalDate.now() -> "今天"
+        LocalDate.now().plusDays(1) -> "明天"
+        else -> date.format(DateTimeFormatter.ofPattern("M月d日"))
+    }
+    return if (task.dueTime.isBlank()) label else "$label ${task.dueTime}"
+}

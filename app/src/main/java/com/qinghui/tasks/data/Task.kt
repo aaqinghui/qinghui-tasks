@@ -46,7 +46,9 @@ data class Task(
         json.put("projectId", projectId.ifBlank { "inbox" })
         if (note.isBlank()) json.remove("note") else json.put("note", note)
         if (dueTime.isBlank()) json.remove("time") else json.put("time", dueTime)
-        if (completed && !json.has("completedTime")) json.put("completedTime", java.time.Instant.now().toString())
+        if (completed && !json.has("completedTime")) {
+            json.put("completedTime", java.time.Instant.ofEpochMilli(updatedAt).toString())
+        }
         if (!completed) json.remove("completedTime")
         return json
     }

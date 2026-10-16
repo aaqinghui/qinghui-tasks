@@ -44,7 +44,31 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
     fun saveAll(tasks: List<Task>) {
         writableDatabase.beginTransaction()
         try {
+            writableDatabase.delete("tasks", null, null)
             tasks.forEach { writableDatabase.insertWithOnConflict("tasks", null, it.toValues(), SQLiteDatabase.CONFLICT_REPLACE) }
+            writableDatabase.setTransactionSuccessful()
+        } finally {
+            writableDatabase.endTransaction()
+        }
+    }
+
+    fun applySyncResult(rows: List<Task>, observedLocal: List<Task>, deleteIds: Set<String>) {
+        val observedById = observedLocal.associateBy { it.id }
+        writableDatabase.beginTransaction()
+        try {
+            rows.forEach { row ->
+                val observed = observedById[row.id]
+                val current = findById(writableDatabase, row.id)
+                // Keep edits made on this device while the network sync was in flight.
+                if ((observed == null && current != null) || (observed != null && current != observed)) return@forEach
+                writableDatabase.insertWithOnConflict("tasks", null, row.toValues(), SQLiteDatabase.CONFLICT_REPLACE)
+            }
+            deleteIds.forEach { id ->
+                val observed = observedById[id] ?: return@forEach
+                if (findById(writableDatabase, id) == observed) {
+                    writableDatabase.delete("tasks", "id = ?", arrayOf(id))
+                }
+            }
             writableDatabase.setTransactionSuccessful()
         } finally {
             writableDatabase.endTransaction()
@@ -88,4 +112,8 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
         remoteJson = getString(getColumnIndexOrThrow("remote_json")),
         baselineJson = getString(getColumnIndexOrThrow("baseline_json")),
     )
+
+    private fun findById(db: SQLiteDatabase, id: String): Task? = db.query(
+        "tasks", null, "id = ?", arrayOf(id), null, null, null,
+    ).use { cursor -> if (cursor.moveToFirst()) cursor.toTask() else null }
 }

@@ -1,0 +1,271 @@
+package com.qinghui.tasks.sync
+
+import android.content.Context
+import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.data.TaskDatabase
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.UUID
+
+data class SyncResult(val pulled: Int, val pushed: Int, val conflicts: Int)
+
+class SiyuanSyncClient(context: Context) {
+    private val appContext = context.applicationContext
+    private val database = TaskDatabase(appContext)
+    private val settings = SiyuanSettingsStore(appContext)
+    private val dataPath = "/data/storage/petal/siyuan-plugin-task-note-management/reminder.json"
+
+    suspend fun sync(): SyncResult = withContext(Dispatchers.IO) {
+        val base = normalizeBaseUrl(settings.baseUrl())
+        val token = settings.token()
+        require(base.startsWith("http://") || base.startsWith("https://")) { "请输入有效的 SiYuan 地址" }
+        require(token.isNotBlank()) { "请填写 SiYuan API Token" }
+
+        val snapshot = getRemote(base, token)
+        val remote = snapshot.data
+        val local = database.all()
+        require(!snapshot.missing || local.none { it.baselineJson.isNotBlank() }) {
+            "SiYuan 的 reminder.json 不存在，但本地有已同步任务；为保护数据，本次同步已停止"
+        }
+        val localById = local.associateBy { it.id }
+        var merged = JSONObject(remote.toString())
+        val finalRows = mutableMapOf<String, Task>()
+        val toPush = mutableListOf<Task>()
+        val deleteIds = mutableSetOf<String>()
+        var pulled = 0
+        var conflicts = 0
+
+        // Import new or clean remote rows first. Dirty local rows are checked against their last
+        // synced snapshot so a desktop edit is never silently replaced by a phone edit.
+        val remoteIds = remote.keys().asSequence().toSet()
+        remoteIds.forEach { id ->
+            val remoteJson = remote.optJSONObject(id) ?: return@forEach
+            val remoteTask = Task.fromSiYuan(id, remoteJson)
+            val localTask = localById[id]
+            if (localTask == null) {
+                finalRows[id] = remoteTask
+                pulled++
+            } else if (!localTask.dirty) {
+                if (canonical(remoteJson) != canonical(localTask.baselineJson)) pulled++
+                finalRows[id] = remoteTask
+            } else {
+                if (localTask.baselineJson.isBlank()) {
+                    finalRows[id] = localTask
+                    conflicts++
+                    return@forEach
+                }
+                val remoteChanged = localTask.baselineJson.isNotBlank() &&
+                    canonical(remoteJson) != canonical(localTask.baselineJson)
+                if (remoteChanged) {
+                    finalRows[id] = localTask
+                    conflicts++
+                } else {
+                    finalRows[id] = localTask
+                    toPush += localTask
+                }
+            }
+        }
+
+        local.filter { it.id !in remoteIds }.forEach { task ->
+            if (task.dirty && task.baselineJson.isBlank()) {
+                finalRows[task.id] = task
+                toPush += task
+            } else if (task.dirty) {
+                // The desktop copy disappeared while this device had edits. Keep the local row
+                // and report the conflict; do not recreate it automatically.
+                finalRows[task.id] = task
+                conflicts++
+            } else {
+                deleteIds += task.id
+            }
+            // Clean rows missing on the server are treated as desktop deletions.
+        }
+
+        if (toPush.isNotEmpty()) {
+            val latest = getRemote(base, token)
+            require(!latest.missing || snapshot.missing) {
+                "SiYuan 的 reminder.json 在同步时消失；已停止写入以保护数据"
+            }
+            val safeToPush = toPush.filter { task ->
+                val original = remote.optJSONObject(task.id)
+                val current = latest.data.optJSONObject(task.id)
+                val unchanged = when {
+                    original == null -> current == null
+                    current == null -> false
+                    else -> canonical(original) == canonical(current)
+                }
+                if (unchanged) true else {
+                    finalRows[task.id] = task
+                    conflicts++
+                    false
+                }
+            }
+
+            // Rebase on the freshest file so tasks added during this sync are kept.
+            merged = JSONObject(latest.data.toString())
+            latest.data.keys().asSequence().forEach { id ->
+                val raw = latest.data.optJSONObject(id) ?: return@forEach
+                val priorLocal = localById[id]
+                val originalRemote = remote.optJSONObject(id)
+                if (priorLocal == null || !priorLocal.dirty) {
+                    if (originalRemote == null || canonical(raw) != canonical(originalRemote)) pulled++
+                    finalRows[id] = Task.fromSiYuan(id, raw)
+                }
+            }
+            finalRows.keys.toList().forEach { id ->
+                val priorLocal = localById[id]
+                if (priorLocal != null && !priorLocal.dirty && !latest.data.has(id)) finalRows.remove(id)
+            }
+            deleteIds.clear()
+            local.filter { !it.dirty && !latest.data.has(it.id) }.forEach { deleteIds += it.id }
+
+            toPush.clear()
+            toPush.addAll(safeToPush)
+            safeToPush.forEach { task -> merged.put(task.id, task.asSiYuanJson()) }
+            if (safeToPush.isNotEmpty()) {
+                if (!latest.missing) backupSnapshot(latest.data)
+                putRemote(base, token, merged)
+            }
+        }
+
+        val cleanRows = finalRows.values.map { task ->
+            if (toPush.any { it.id == task.id }) {
+                val json = task.asSiYuanJson()
+                task.copy(
+                    dirty = false,
+                    remoteJson = json.toString(),
+                    baselineJson = json.toString(),
+                    updatedAt = System.currentTimeMillis(),
+                )
+            } else if (task.dirty) task
+            else {
+                val json = merged.optJSONObject(task.id) ?: remote.optJSONObject(task.id) ?: task.asSiYuanJson()
+                task.copy(
+                    dirty = false,
+                    remoteJson = json.toString(),
+                    baselineJson = json.toString(),
+                )
+            }
+        }
+        database.applySyncResult(cleanRows, local, deleteIds)
+        SyncResult(pulled, toPush.size, conflicts)
+    }
+
+    private fun normalizeBaseUrl(raw: String): String {
+        var value = raw.trim().trimEnd('/')
+        if (value.isBlank()) return value
+        if (!value.startsWith("http://") && !value.startsWith("https://")) value = "https://$value"
+        // Android Emulator's loopback alias lets a host SiYuan server be reached from the AVD.
+        val localAddress = Regex("^(https?://)(localhost|127\\.0\\.0\\.1)(:\\d+)?$").matchEntire(value)
+        if (localAddress != null) {
+            value = "${localAddress.groupValues[1]}10.0.2.2${localAddress.groupValues[3]}"
+        }
+        return value
+    }
+
+    private data class RemoteSnapshot(val data: JSONObject, val missing: Boolean)
+
+    private fun getRemote(base: String, token: String): RemoteSnapshot {
+        val connection = request(base, token, "/api/file/getFile", "application/json")
+        connection.requestMethod = "POST"
+        connection.doOutput = true
+        connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        connection.outputStream.use {
+            it.write(JSONObject().put("path", dataPath).toString().toByteArray(Charsets.UTF_8))
+        }
+        val status = connection.responseCode
+        val bytes = (if (status >= 400 || status == 202) connection.errorStream else connection.inputStream)
+            ?.use { it.readBytes() } ?: ByteArray(0)
+        connection.disconnect()
+        val body = bytes.toString(Charsets.UTF_8)
+        if (status == 202 || status == 404) {
+            val error = runCatching { JSONObject(body) }.getOrNull()
+            if (error?.optInt("code") == 404) return RemoteSnapshot(JSONObject(), missing = true)
+        }
+        if (status != 200) error("SiYuan 读取失败：HTTP $status")
+        require(body.isNotBlank()) { "SiYuan 返回了空文件，已停止同步以保护本地数据" }
+        val parsed = JSONObject(body)
+        if (parsed.has("code") && parsed.has("msg") && parsed.has("data")) {
+            error("SiYuan 内核读取失败：${parsed.optInt("code")}")
+        }
+        return RemoteSnapshot(parsed, missing = false)
+    }
+
+    private fun putRemote(base: String, token: String, json: JSONObject) {
+        val boundary = "----Qinghui${UUID.randomUUID().toString().replace("-", "")}"
+        val connection = request(base, token, "/api/file/putFile", "multipart/form-data; boundary=$boundary")
+        connection.requestMethod = "POST"
+        connection.doOutput = true
+        connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+        connection.outputStream.bufferedWriter(Charsets.UTF_8).use { writer ->
+            fun field(name: String, value: String) {
+                writer.append("--$boundary\r\n")
+                writer.append("Content-Disposition: form-data; name=\"$name\"\r\n\r\n")
+                writer.append(value).append("\r\n")
+            }
+            field("path", dataPath)
+            field("isDir", "false")
+            field("app", "siyuan-plugin-task-note-management")
+            writer.append("--$boundary\r\n")
+            writer.append("Content-Disposition: form-data; name=\"file\"; filename=\"reminder.json\"\r\n")
+            writer.append("Content-Type: application/json; charset=utf-8\r\n\r\n")
+            writer.append(json.toString()).append("\r\n")
+            writer.append("--$boundary--\r\n")
+        }
+        val status = connection.responseCode
+        val body = (if (status >= 400) connection.errorStream else connection.inputStream)
+            ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+        connection.disconnect()
+        if (status !in 200..299) error("SiYuan 写入失败：HTTP $status")
+        val response = runCatching { JSONObject(body) }.getOrNull()
+        if (response != null && response.optInt("code", 0) != 0) {
+            error("SiYuan 未确认保存成功：${response.optInt("code")}")
+        }
+    }
+
+    private fun request(base: String, token: String, path: String, contentType: String): HttpURLConnection {
+        val connection = (URL(base + path).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 10_000
+            readTimeout = 15_000
+            setRequestProperty("Authorization", "Token $token")
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Content-Type", contentType)
+        }
+        return connection
+    }
+
+    private fun canonical(json: JSONObject): String = json.keys().asSequence().toList().sorted().joinToString(",", "{", "}") { key ->
+        val value = json.opt(key)
+        val normalized = when (value) {
+            is JSONObject -> canonical(value)
+            is JSONArray -> canonical(value)
+            is String -> JSONObject.quote(value)
+            else -> value?.toString() ?: "null"
+        }
+        "\"$key\":$normalized"
+    }
+
+    private fun canonical(array: JSONArray): String = (0 until array.length()).joinToString(",", "[", "]") { index ->
+        when (val value = array.opt(index)) {
+            is JSONObject -> canonical(value)
+            is JSONArray -> canonical(value)
+            is String -> JSONObject.quote(value)
+            else -> value.toString()
+        }
+    }
+
+    private fun canonical(raw: String): String = runCatching { canonical(JSONObject(raw)) }.getOrDefault(raw)
+
+    private fun backupSnapshot(remote: JSONObject) {
+        val directory = File(appContext.filesDir, "siyuan-backups").apply { mkdirs() }
+        val timestamp = java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
+            .withZone(java.time.ZoneId.systemDefault()).format(java.time.Instant.now())
+        File(directory, "reminder-$timestamp.json").writeText(remote.toString(2), Charsets.UTF_8)
+        directory.listFiles()?.sortedByDescending { it.lastModified() }?.drop(5)?.forEach { it.delete() }
+    }
+}
