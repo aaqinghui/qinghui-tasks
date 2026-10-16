@@ -3,7 +3,9 @@ package com.qinghui.tasks
 import android.Manifest
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
+import android.content.BroadcastReceiver
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -71,6 +73,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -143,6 +146,10 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    companion object {
+        const val ACTION_TASKS_CHANGED = "com.qinghui.tasks.action.TASKS_CHANGED"
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -175,6 +182,20 @@ private fun QinghuiApp() {
         conflictTasks = repository.all(includeDeleted = true).filter { it.hasSyncConflict }
     }
     LaunchedEffect(Unit) { refresh() }
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(receiverContext: android.content.Context?, intent: Intent?) {
+                scope.launch { refresh() }
+            }
+        }
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            IntentFilter(MainActivity.ACTION_TASKS_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
+    }
 
     val alarmSettings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         scope.launch {

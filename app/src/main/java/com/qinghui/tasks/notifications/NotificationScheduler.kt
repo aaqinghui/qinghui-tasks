@@ -71,10 +71,28 @@ object NotificationScheduler {
         }
     }
 
+    internal fun scheduleSnooze(context: Context, taskId: String, title: String, slot: Int, occurrenceDate: String) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val pending = snoozePendingIntent(context, taskId, title, slot, occurrenceDate)
+        val triggerAt = System.currentTimeMillis() + 10 * 60 * 1000L
+        try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()) {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+            } else {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+            }
+        } catch (_: SecurityException) {
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+        }
+    }
+
     private fun cancelAlarms(context: Context, taskId: String) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         alarmManager.cancel(legacyPendingIntent(context, taskId))
-        repeat(MAX_ALARMS_PER_TASK) { slot -> alarmManager.cancel(pendingIntent(context, taskId, "", slot, "")) }
+        repeat(MAX_ALARMS_PER_TASK) { slot ->
+            alarmManager.cancel(pendingIntent(context, taskId, "", slot, ""))
+            alarmManager.cancel(snoozePendingIntent(context, taskId, "", slot, ""))
+        }
     }
 
     internal fun channelId(): String = CHANNEL_ID
@@ -137,6 +155,22 @@ object NotificationScheduler {
         return PendingIntent.getBroadcast(
             context,
             requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun snoozePendingIntent(context: Context, id: String, title: String, slot: Int, occurrenceDate: String): PendingIntent {
+        val intent = Intent(context, ReminderReceiver::class.java).apply {
+            action = ReminderReceiver.ACTION_SNOOZE_TRIGGER
+            putExtra(ReminderReceiver.EXTRA_TASK_ID, id)
+            putExtra(ReminderReceiver.EXTRA_TITLE, title)
+            putExtra(ReminderReceiver.EXTRA_REMINDER_SLOT, slot)
+            putExtra(ReminderReceiver.EXTRA_OCCURRENCE_DATE, occurrenceDate)
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            "$id#snooze#$slot".hashCode(),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )

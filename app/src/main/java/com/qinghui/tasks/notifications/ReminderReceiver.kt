@@ -12,6 +12,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.qinghui.tasks.MainActivity
 import com.qinghui.tasks.data.TaskDatabase
+import com.qinghui.tasks.data.supportsRepeatExpansion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -19,6 +20,22 @@ import kotlinx.coroutines.launch
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        val taskId = intent.getStringExtra(EXTRA_TASK_ID).orEmpty()
+        val title = intent.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank { "任务提醒" }
+        val slot = intent.getIntExtra(EXTRA_REMINDER_SLOT, 0)
+        val occurrenceDate = intent.getStringExtra(EXTRA_OCCURRENCE_DATE).orEmpty()
+        when (intent.action) {
+            ACTION_COMPLETE -> {
+                completeTask(context, taskId, occurrenceDate)
+                return
+            }
+            ACTION_SNOOZE -> {
+                NotificationScheduler.scheduleSnooze(context, taskId, title, slot, occurrenceDate)
+                NotificationManagerCompat.from(context).cancel(NotificationScheduler.notificationId(taskId, slot))
+                return
+            }
+        }
+
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
@@ -33,7 +50,6 @@ class ReminderReceiver : BroadcastReceiver() {
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
 
-        val title = intent.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank { "任务提醒" }
         val openApp = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -43,20 +59,25 @@ class ReminderReceiver : BroadcastReceiver() {
             openApp,
             android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
         )
+        val completeIntent = actionPendingIntent(context, ACTION_COMPLETE, taskId, title, slot, occurrenceDate)
+        val snoozeIntent = actionPendingIntent(context, ACTION_SNOOZE, taskId, title, slot, occurrenceDate)
         val notification = NotificationCompat.Builder(context, NotificationScheduler.channelId())
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentTitle("清辉清单")
             .setContentText(title)
             .setStyle(NotificationCompat.BigTextStyle().bigText(title))
             .setContentIntent(contentIntent)
+            .addAction(
+                NotificationCompat.Action.Builder(android.R.drawable.checkbox_on_background, "完成", completeIntent).build(),
+            )
+            .addAction(
+                NotificationCompat.Action.Builder(android.R.drawable.ic_popup_reminder, "稍后 10 分钟", snoozeIntent).build(),
+            )
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
-        val taskId = intent.getStringExtra(EXTRA_TASK_ID).orEmpty()
-        val slot = intent.getIntExtra(EXTRA_REMINDER_SLOT, 0)
         NotificationManagerCompat.from(context).notify(NotificationScheduler.notificationId(taskId, slot), notification)
-        val occurrenceDate = intent.getStringExtra(EXTRA_OCCURRENCE_DATE).orEmpty()
-        if (occurrenceDate.isNotBlank()) {
+        if (occurrenceDate.isNotBlank() && intent.action != ACTION_SNOOZE_TRIGGER) {
             val pending = goAsync()
             CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                 try {
@@ -69,7 +90,56 @@ class ReminderReceiver : BroadcastReceiver() {
         }
     }
 
+    private fun completeTask(context: Context, taskId: String, occurrenceDate: String) {
+        if (taskId.isBlank()) return
+        val pending = goAsync()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                TaskDatabase(context).use { database ->
+                    val task = database.byId(taskId) ?: return@use
+                    val updated = if (occurrenceDate.isNotBlank() && task.supportsRepeatExpansion()) {
+                        task.withRepeatInstanceCompletion(occurrenceDate, true)
+                    } else {
+                        task.withCompletion(true)
+                    }
+                    database.save(updated)
+                    NotificationScheduler.cancel(context, taskId)
+                    if (!updated.completed) NotificationScheduler.schedule(context, updated)
+                }
+                context.sendBroadcast(Intent(MainActivity.ACTION_TASKS_CHANGED).setPackage(context.packageName))
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    private fun actionPendingIntent(
+        context: Context,
+        action: String,
+        taskId: String,
+        title: String,
+        slot: Int,
+        occurrenceDate: String,
+    ): android.app.PendingIntent {
+        val intent = Intent(context, ReminderReceiver::class.java).apply {
+            this.action = action
+            putExtra(EXTRA_TASK_ID, taskId)
+            putExtra(EXTRA_TITLE, title)
+            putExtra(EXTRA_REMINDER_SLOT, slot)
+            putExtra(EXTRA_OCCURRENCE_DATE, occurrenceDate)
+        }
+        return android.app.PendingIntent.getBroadcast(
+            context,
+            "$taskId#$slot#$occurrenceDate#$action".hashCode(),
+            intent,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
     companion object {
+        const val ACTION_COMPLETE = "com.qinghui.tasks.action.COMPLETE"
+        const val ACTION_SNOOZE = "com.qinghui.tasks.action.SNOOZE"
+        const val ACTION_SNOOZE_TRIGGER = "com.qinghui.tasks.action.SNOOZE_TRIGGER"
         const val EXTRA_TASK_ID = "task_id"
         const val EXTRA_TITLE = "task_title"
         const val EXTRA_REMINDER_SLOT = "reminder_slot"
