@@ -2,6 +2,7 @@ package com.qinghui.tasks.sync
 
 import android.content.Context
 import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -12,13 +13,20 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
 
-data class SyncResult(val pulled: Int, val pushed: Int, val deleted: Int, val conflicts: Int)
+data class SyncResult(
+    val pulled: Int,
+    val pushed: Int,
+    val deleted: Int,
+    val conflicts: Int,
+    val categories: List<TaskCategory>?,
+)
 
 class SiyuanSyncClient(context: Context) {
     private val appContext = context.applicationContext
     private val database = TaskDatabase(appContext)
     private val settings = SiyuanSettingsStore(appContext)
     private val dataPath = "/data/storage/petal/siyuan-plugin-task-note-management/reminder.json"
+    private val categoriesPath = "/data/storage/petal/siyuan-plugin-task-note-management/categories.json"
 
     suspend fun sync(): SyncResult = withContext(Dispatchers.IO) {
         val base = normalizeBaseUrl(settings.baseUrl())
@@ -178,7 +186,7 @@ class SiyuanSyncClient(context: Context) {
             }
         }
         database.applySyncResult(cleanRows, local, deleteIds)
-        SyncResult(pulled, toPush.size, deleteIds.size, conflicts)
+        SyncResult(pulled, toPush.size, deleteIds.size, conflicts, getCategories(base, token))
     }
 
     private fun normalizeBaseUrl(raw: String): String {
@@ -194,14 +202,46 @@ class SiyuanSyncClient(context: Context) {
     }
 
     private data class RemoteSnapshot(val data: JSONObject, val missing: Boolean)
+    private data class FileSnapshot(val content: String, val missing: Boolean)
 
     private fun getRemote(base: String, token: String): RemoteSnapshot {
+        val file = getFile(base, token, dataPath)
+        if (file.missing) return RemoteSnapshot(JSONObject(), missing = true)
+        val parsed = JSONObject(file.content)
+        if (parsed.has("code") && parsed.has("msg") && parsed.has("data")) {
+            error("SiYuan 内核读取失败：${parsed.optInt("code")}")
+        }
+        return RemoteSnapshot(parsed, missing = false)
+    }
+
+    private fun getCategories(base: String, token: String): List<TaskCategory>? {
+        return try {
+            val file = getFile(base, token, categoriesPath)
+            if (file.missing) return TaskCategory.defaultCategories
+            val array = JSONArray(file.content)
+            buildList {
+                for (index in 0 until array.length()) {
+                    val raw = array.optJSONObject(index) ?: continue
+                    val id = raw.optString("id", "").takeUnless { it == "null" }.orEmpty()
+                    if (id.isBlank()) continue
+                    val name = raw.optString("name", id).takeUnless { it == "null" }.orEmpty().ifBlank { id }
+                    val color = raw.optString("color", "#27AE60").takeUnless { it == "null" }.orEmpty().ifBlank { "#27AE60" }
+                    val icon = raw.optString("icon", "").takeUnless { it == "null" }.orEmpty()
+                    add(TaskCategory(id, name, color, icon))
+                }
+            }.ifEmpty { TaskCategory.defaultCategories }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun getFile(base: String, token: String, path: String): FileSnapshot {
         val connection = request(base, token, "/api/file/getFile", "application/json")
         connection.requestMethod = "POST"
         connection.doOutput = true
         connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
         connection.outputStream.use {
-            it.write(JSONObject().put("path", dataPath).toString().toByteArray(Charsets.UTF_8))
+            it.write(JSONObject().put("path", path).toString().toByteArray(Charsets.UTF_8))
         }
         val status = connection.responseCode
         val bytes = (if (status >= 400 || status == 202) connection.errorStream else connection.inputStream)
@@ -210,15 +250,11 @@ class SiyuanSyncClient(context: Context) {
         val body = bytes.toString(Charsets.UTF_8)
         if (status == 202 || status == 404) {
             val error = runCatching { JSONObject(body) }.getOrNull()
-            if (error?.optInt("code") == 404) return RemoteSnapshot(JSONObject(), missing = true)
+            if (error?.optInt("code") == 404) return FileSnapshot("", missing = true)
         }
         if (status != 200) error("SiYuan 读取失败：HTTP $status")
         require(body.isNotBlank()) { "SiYuan 返回了空文件，已停止同步以保护本地数据" }
-        val parsed = JSONObject(body)
-        if (parsed.has("code") && parsed.has("msg") && parsed.has("data")) {
-            error("SiYuan 内核读取失败：${parsed.optInt("code")}")
-        }
-        return RemoteSnapshot(parsed, missing = false)
+        return FileSnapshot(body, missing = false)
     }
 
     private fun putRemote(base: String, token: String, json: JSONObject) {

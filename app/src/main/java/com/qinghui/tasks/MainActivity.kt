@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -83,11 +84,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskPriority
 import com.qinghui.tasks.data.TaskRepository
 import com.qinghui.tasks.notifications.NotificationScheduler
 import com.qinghui.tasks.sync.SiyuanSettingsStore
 import com.qinghui.tasks.sync.SiyuanSyncClient
+import com.qinghui.tasks.sync.TaskCategoryStore
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -134,8 +137,10 @@ private fun QinghuiApp() {
     val context = LocalContext.current
     val repository = remember { TaskRepository(context) }
     val settings = remember { SiyuanSettingsStore(context) }
+    val categoryStore = remember { TaskCategoryStore(context) }
     val scope = rememberCoroutineScope()
     var tasks by remember { mutableStateOf<List<Task>>(emptyList()) }
+    var categories by remember { mutableStateOf(categoryStore.all()) }
     var tab by rememberSaveable { mutableStateOf(TaskTab.Today) }
     var showEditor by remember { mutableStateOf(false) }
     var editingTask by remember { mutableStateOf<Task?>(null) }
@@ -282,7 +287,7 @@ private fun QinghuiApp() {
     ) { innerPadding ->
         Column(Modifier.fillMaxSize().padding(innerPadding)) {
             if (tab == TaskTab.Lists) {
-                CategoryFilters(selectedCategory) { selectedCategory = it }
+                CategoryFilters(selectedCategory, categories) { selectedCategory = it }
             }
             AnimatedContent(targetState = tab, label = "task-list") { currentTab ->
                 if (visibleTasks.isEmpty()) {
@@ -308,6 +313,7 @@ private fun QinghuiApp() {
                         items(active, key = { it.id }) { task ->
                             TaskRow(
                                 task = task,
+                                categories = categories,
                                 onToggle = {
                                     scope.launch {
                                     val updated = task.withCompletion(!task.completed)
@@ -324,6 +330,7 @@ private fun QinghuiApp() {
                             items(completed, key = { "done-${it.id}" }) { task ->
                                 TaskRow(
                                     task = task,
+                                    categories = categories,
                                     onToggle = {
                                         scope.launch {
                                         val updated = task.withCompletion(false)
@@ -345,6 +352,7 @@ private fun QinghuiApp() {
     if (showEditor) key(editorSession) {
         TaskEditorDialog(
             initialTask = editingTask,
+            categories = categories,
             onDismiss = { showEditor = false; editingTask = null },
             onSave = { title, note, date, time, priority, category ->
                 val existing = editingTask
@@ -400,6 +408,10 @@ private fun QinghuiApp() {
                         .onSuccess { result ->
                             val refreshed = repository.all()
                             tasks = refreshed
+                            result.categories?.let { syncedCategories ->
+                                categories = syncedCategories
+                                categoryStore.save(syncedCategories)
+                            }
                             refreshed.forEach { NotificationScheduler.schedule(context, it) }
                             val message = "同步完成：拉取 ${result.pulled}，推送 ${result.pushed}，删除 ${result.deleted}，冲突 ${result.conflicts}"
                             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
@@ -412,23 +424,27 @@ private fun QinghuiApp() {
 }
 
 @Composable
-private fun CategoryFilters(selected: String, onSelect: (String) -> Unit) {
-    val categories = listOf("全部", "工作", "学习", "生活")
-    Row(
-        Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 16.dp, vertical = 9.dp),
+private fun CategoryFilters(selected: String, categories: List<TaskCategory>, onSelect: (String) -> Unit) {
+    LazyRow(
+        modifier = Modifier.fillMaxWidth().background(Color.White),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        categories.forEach { category ->
-            val id = when (category) { "工作" -> "work"; "学习" -> "study"; "生活" -> "life"; else -> "全部" }
-            val active = selected == category || selected == id
-            Surface(
-                modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { onSelect(if (category == "全部") "全部" else id) },
-                color = if (active) Color(0xFFE8EEFC) else Canvas,
-                shape = RoundedCornerShape(16.dp),
-            ) {
-                Text(category, modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp), color = if (active) Blue else Muted, fontSize = 12.sp)
-            }
+        item { CategoryChip("全部", selected == "全部") { onSelect("全部") } }
+        items(categories, key = { it.id }) { category ->
+            CategoryChip(category.name, selected == category.id) { onSelect(category.id) }
         }
+    }
+}
+
+@Composable
+private fun CategoryChip(label: String, active: Boolean, onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick),
+        color = if (active) Color(0xFFE8EEFC) else Canvas,
+        shape = RoundedCornerShape(16.dp),
+    ) {
+        Text(label, modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp), color = if (active) Blue else Muted, fontSize = 12.sp, maxLines = 1)
     }
 }
 
@@ -447,7 +463,7 @@ private fun SectionHeading(title: String, count: Int, color: Color) {
 }
 
 @Composable
-private fun TaskRow(task: Task, onToggle: () -> Unit, onEdit: () -> Unit) {
+private fun TaskRow(task: Task, categories: List<TaskCategory>, onToggle: () -> Unit, onEdit: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         shape = RoundedCornerShape(16.dp),
@@ -494,16 +510,21 @@ private fun TaskRow(task: Task, onToggle: () -> Unit, onEdit: () -> Unit) {
                 }
             }
             Spacer(Modifier.width(8.dp))
-            CategoryDot(task.categoryId)
+            CategoryDot(task.categoryId, categories)
         }
     }
 }
 
 @Composable
-private fun CategoryDot(category: String) {
-    val color = when (category) { "work" -> HighRed; "study" -> Blue; else -> Green }
+private fun CategoryDot(categoryId: String, categories: List<TaskCategory>) {
+    val color = categoryColor(categoryId, categories)
     Box(Modifier.size(8.dp).clip(CircleShape).background(color.copy(alpha = 0.82f)))
 }
+
+private fun categoryColor(categoryId: String, categories: List<TaskCategory>): Color =
+    categories.firstOrNull { it.id == categoryId }?.let { category ->
+        runCatching { Color(android.graphics.Color.parseColor(category.color)) }.getOrNull()
+    } ?: Green
 
 @Composable
 private fun EmptyState(title: String, subtitle: String) {
@@ -525,6 +546,7 @@ private fun EmptyState(title: String, subtitle: String) {
 @Composable
 private fun TaskEditorDialog(
     initialTask: Task?,
+    categories: List<TaskCategory>,
     onDismiss: () -> Unit,
     onSave: (String, String, String, String, TaskPriority, String) -> Unit,
     onDelete: (Task) -> Unit,
@@ -537,6 +559,9 @@ private fun TaskEditorDialog(
     var priority by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.priority ?: TaskPriority.NONE) }
     var category by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.categoryId ?: "life") }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
+    val categoryChoices = if (categories.any { it.id == category }) categories else {
+        listOf(TaskCategory(category, category, "#27AE60")) + categories
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -572,10 +597,10 @@ private fun TaskEditorDialog(
                         }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("work" to "工作", "study" to "学习", "life" to "生活").forEach { (id, label) ->
-                        TextButton(onClick = { category = id }) {
-                            Text(label, color = if (category == id) Blue else Muted, fontSize = 12.sp)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(categoryChoices, key = { it.id }) { item ->
+                        TextButton(onClick = { category = item.id }) {
+                            Text(item.name, color = if (category == item.id) Blue else Muted, fontSize = 12.sp, maxLines = 1)
                         }
                     }
                 }
@@ -624,7 +649,7 @@ private fun SiyuanSettingsDialog(
         title = { Text("思源同步", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("连接思源服务器，读写任务管理插件的 reminder.json。首次同步会把远端任务拉到本机。", color = Muted, fontSize = 12.sp)
+                Text("连接思源服务器，同步任务 reminder.json 和分类 categories.json。首次同步会把远端任务拉到本机。", color = Muted, fontSize = 12.sp)
                 OutlinedTextField(url, { url = it }, label = { Text("思源服务器地址") }, placeholder = { Text("https://notes.example.com") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(
                     token,
