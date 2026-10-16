@@ -6,7 +6,7 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
-class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.db", null, 1) {
+class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.db", null, 2) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TABLE tasks (
@@ -22,6 +22,7 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
                 created_at TEXT NOT NULL,
                 updated_at INTEGER NOT NULL,
                 dirty INTEGER NOT NULL DEFAULT 1,
+                deleted INTEGER NOT NULL DEFAULT 0,
                 remote_json TEXT NOT NULL DEFAULT '',
                 baseline_json TEXT NOT NULL DEFAULT ''
             )""".trimIndent()
@@ -30,10 +31,14 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
         db.execSQL("CREATE INDEX tasks_dirty_idx ON tasks(dirty)")
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE tasks ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0")
+        }
+    }
 
-    fun all(): List<Task> = readableDatabase.rawQuery(
-        "SELECT * FROM tasks ORDER BY completed ASC, CASE WHEN due_date = '' THEN 1 ELSE 0 END, due_date ASC, due_time ASC, created_at DESC",
+    fun all(includeDeleted: Boolean = false): List<Task> = readableDatabase.rawQuery(
+        "SELECT * FROM tasks ${if (includeDeleted) "" else "WHERE deleted = 0"} ORDER BY completed ASC, CASE WHEN due_date = '' THEN 1 ELSE 0 END, due_date ASC, due_time ASC, created_at DESC",
         null,
     ).use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.toTask()) } }
 
@@ -92,6 +97,7 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
         put("created_at", createdAt)
         put("updated_at", updatedAt)
         put("dirty", if (dirty) 1 else 0)
+        put("deleted", if (deleted) 1 else 0)
         put("remote_json", remoteJson)
         put("baseline_json", baselineJson)
     }
@@ -109,6 +115,7 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
         createdAt = getString(getColumnIndexOrThrow("created_at")),
         updatedAt = getLong(getColumnIndexOrThrow("updated_at")),
         dirty = getInt(getColumnIndexOrThrow("dirty")) != 0,
+        deleted = getInt(getColumnIndexOrThrow("deleted")) != 0,
         remoteJson = getString(getColumnIndexOrThrow("remote_json")),
         baselineJson = getString(getColumnIndexOrThrow("baseline_json")),
     )

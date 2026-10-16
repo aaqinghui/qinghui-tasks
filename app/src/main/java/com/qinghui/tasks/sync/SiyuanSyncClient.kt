@@ -12,7 +12,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
 
-data class SyncResult(val pulled: Int, val pushed: Int, val conflicts: Int)
+data class SyncResult(val pulled: Int, val pushed: Int, val deleted: Int, val conflicts: Int)
 
 class SiyuanSyncClient(context: Context) {
     private val appContext = context.applicationContext
@@ -28,7 +28,7 @@ class SiyuanSyncClient(context: Context) {
 
         val snapshot = getRemote(base, token)
         val remote = snapshot.data
-        val local = database.all()
+        val local = database.all(includeDeleted = true)
         require(!snapshot.missing || local.none { it.baselineJson.isNotBlank() }) {
             "SiYuan 的 reminder.json 不存在，但本地有已同步任务；为保护数据，本次同步已停止"
         }
@@ -36,6 +36,7 @@ class SiyuanSyncClient(context: Context) {
         var merged = JSONObject(remote.toString())
         val finalRows = mutableMapOf<String, Task>()
         val toPush = mutableListOf<Task>()
+        val toDeleteRemote = mutableListOf<Task>()
         val deleteIds = mutableSetOf<String>()
         var pulled = 0
         var conflicts = 0
@@ -50,6 +51,13 @@ class SiyuanSyncClient(context: Context) {
             if (localTask == null) {
                 finalRows[id] = remoteTask
                 pulled++
+            } else if (localTask.deleted) {
+                if (localTask.baselineJson.isBlank() || canonical(remoteJson) != canonical(localTask.baselineJson)) {
+                    finalRows[id] = localTask.copy(deleted = false)
+                    conflicts++
+                } else {
+                    toDeleteRemote += localTask
+                }
             } else if (!localTask.dirty) {
                 if (canonical(remoteJson) != canonical(localTask.baselineJson)) pulled++
                 finalRows[id] = remoteTask
@@ -72,7 +80,10 @@ class SiyuanSyncClient(context: Context) {
         }
 
         local.filter { it.id !in remoteIds }.forEach { task ->
-            if (task.dirty && task.baselineJson.isBlank()) {
+            if (task.deleted) {
+                // The remote copy is already gone, so a local tombstone can be discarded safely.
+                deleteIds += task.id
+            } else if (task.dirty && task.baselineJson.isBlank()) {
                 finalRows[task.id] = task
                 toPush += task
             } else if (task.dirty) {
@@ -86,7 +97,7 @@ class SiyuanSyncClient(context: Context) {
             // Clean rows missing on the server are treated as desktop deletions.
         }
 
-        if (toPush.isNotEmpty()) {
+        if (toPush.isNotEmpty() || toDeleteRemote.isNotEmpty()) {
             val latest = getRemote(base, token)
             require(!latest.missing || snapshot.missing) {
                 "SiYuan 的 reminder.json 在同步时消失；已停止写入以保护数据"
@@ -105,6 +116,16 @@ class SiyuanSyncClient(context: Context) {
                     false
                 }
             }
+            val safeToDelete = toDeleteRemote.filter { task ->
+                val original = remote.optJSONObject(task.id)
+                val current = latest.data.optJSONObject(task.id)
+                val unchanged = current == null || (original != null && canonical(original) == canonical(current))
+                if (unchanged) true else {
+                    finalRows[task.id] = task.copy(deleted = false)
+                    conflicts++
+                    false
+                }
+            }
 
             // Rebase on the freshest file so tasks added during this sync are kept.
             merged = JSONObject(latest.data.toString())
@@ -112,7 +133,7 @@ class SiyuanSyncClient(context: Context) {
                 val raw = latest.data.optJSONObject(id) ?: return@forEach
                 val priorLocal = localById[id]
                 val originalRemote = remote.optJSONObject(id)
-                if (priorLocal == null || !priorLocal.dirty) {
+                if (priorLocal == null || (!priorLocal.dirty && !priorLocal.deleted)) {
                     if (originalRemote == null || canonical(raw) != canonical(originalRemote)) pulled++
                     finalRows[id] = Task.fromSiYuan(id, raw)
                 }
@@ -122,12 +143,16 @@ class SiyuanSyncClient(context: Context) {
                 if (priorLocal != null && !priorLocal.dirty && !latest.data.has(id)) finalRows.remove(id)
             }
             deleteIds.clear()
-            local.filter { !it.dirty && !latest.data.has(it.id) }.forEach { deleteIds += it.id }
+            local.filter { !latest.data.has(it.id) && (!it.dirty || it.deleted) }.forEach { deleteIds += it.id }
 
             toPush.clear()
             toPush.addAll(safeToPush)
             safeToPush.forEach { task -> merged.put(task.id, task.asSiYuanJson()) }
-            if (safeToPush.isNotEmpty()) {
+            safeToDelete.forEach { task ->
+                merged.remove(task.id)
+                deleteIds += task.id
+            }
+            if (safeToPush.isNotEmpty() || safeToDelete.isNotEmpty()) {
                 if (!latest.missing) backupSnapshot(latest.data)
                 putRemote(base, token, merged)
             }
@@ -153,7 +178,7 @@ class SiyuanSyncClient(context: Context) {
             }
         }
         database.applySyncResult(cleanRows, local, deleteIds)
-        SyncResult(pulled, toPush.size, conflicts)
+        SyncResult(pulled, toPush.size, deleteIds.size, conflicts)
     }
 
     private fun normalizeBaseUrl(raw: String): String {

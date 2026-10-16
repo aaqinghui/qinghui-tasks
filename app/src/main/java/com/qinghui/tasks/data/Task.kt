@@ -25,6 +25,7 @@ data class Task(
     val createdAt: String = java.time.Instant.now().toString(),
     val updatedAt: Long = System.currentTimeMillis(),
     val dirty: Boolean = true,
+    val deleted: Boolean = false,
     val remoteJson: String = "",
     val baselineJson: String = "",
 ) {

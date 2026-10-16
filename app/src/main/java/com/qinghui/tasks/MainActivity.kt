@@ -371,6 +371,17 @@ private fun QinghuiApp() {
                     editingTask = null
                 }
             },
+            onDelete = { taskToDelete ->
+                scope.launch {
+                    NotificationScheduler.cancel(context, taskToDelete.id)
+                    repository.delete(taskToDelete)
+                    refresh()
+                    showEditor = false
+                    editingTask = null
+                    val message = if (taskToDelete.baselineJson.isBlank()) "任务已删除" else "已标记删除，下次同步时会从思源移除"
+                    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                }
+            },
         )
     }
 
@@ -390,7 +401,7 @@ private fun QinghuiApp() {
                             val refreshed = repository.all()
                             tasks = refreshed
                             refreshed.forEach { NotificationScheduler.schedule(context, it) }
-                            val message = "同步完成：拉取 ${result.pulled}，推送 ${result.pushed}，冲突 ${result.conflicts}"
+                            val message = "同步完成：拉取 ${result.pulled}，推送 ${result.pushed}，删除 ${result.deleted}，冲突 ${result.conflicts}"
                             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                         }
                         .onFailure { error -> Toast.makeText(context, error.message ?: "同步失败", Toast.LENGTH_LONG).show() }
@@ -516,6 +527,7 @@ private fun TaskEditorDialog(
     initialTask: Task?,
     onDismiss: () -> Unit,
     onSave: (String, String, String, String, TaskPriority, String) -> Unit,
+    onDelete: (Task) -> Unit,
 ) {
     val context = LocalContext.current
     var title by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.title.orEmpty()) }
@@ -524,6 +536,7 @@ private fun TaskEditorDialog(
     var time by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.dueTime.orEmpty()) }
     var priority by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.priority ?: TaskPriority.NONE) }
     var category by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.categoryId ?: "life") }
+    var showDeleteConfirmation by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -573,8 +586,27 @@ private fun TaskEditorDialog(
                 Text(if (initialTask == null) "添加" else "保存")
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        dismissButton = {
+            Row {
+                if (initialTask != null) TextButton(onClick = { showDeleteConfirmation = true }) { Text("删除", color = HighRed) }
+                TextButton(onClick = onDismiss) { Text("取消") }
+            }
+        },
     )
+
+    if (showDeleteConfirmation && initialTask != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirmation = false },
+            title = { Text("删除任务？") },
+            text = { Text("删除后会从本机列表移除；已同步的任务会在下次同步时从思源清单移除。") },
+            confirmButton = {
+                TextButton(onClick = { showDeleteConfirmation = false; onDelete(initialTask) }) {
+                    Text("删除", color = HighRed)
+                }
+            },
+            dismissButton = { TextButton(onClick = { showDeleteConfirmation = false }) { Text("取消") } },
+        )
+    }
 }
 
 @Composable
