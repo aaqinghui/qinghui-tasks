@@ -315,8 +315,9 @@ private fun QinghuiApp() {
         TaskEditorDialog(
             onDismiss = { showEditor = false },
             onSave = { title, note, date, time, priority, category ->
+                val taskDate = if (date.isBlank() && tab == TaskTab.Today) Task.today() else date
                 val task = Task(
-                    title = title.trim(), note = note.trim(), dueDate = date, dueTime = time,
+                    title = title.trim(), note = note.trim(), dueDate = taskDate, dueTime = time,
                     priority = priority, categoryId = category,
                 )
                 scope.launch {
