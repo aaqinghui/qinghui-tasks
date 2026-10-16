@@ -217,8 +217,11 @@ private fun QinghuiApp() {
     var conflictTasks by remember { mutableStateOf<List<Task>>(emptyList()) }
     var tab by rememberSaveable { mutableStateOf(TaskTab.Today) }
     var selectedDate by rememberSaveable { mutableStateOf(Task.today()) }
+    var showQuickAdd by remember { mutableStateOf(false) }
+    var quickAddTitle by rememberSaveable { mutableStateOf("") }
     var showEditor by remember { mutableStateOf(false) }
     var editingTask by remember { mutableStateOf<Task?>(null) }
+    var editorInitialTitle by remember { mutableStateOf("") }
     var editorSession by remember { mutableStateOf(0) }
     var repeatEditChoice by remember { mutableStateOf<Task?>(null) }
     var showSettings by remember { mutableStateOf(false) }
@@ -482,6 +485,7 @@ private fun QinghuiApp() {
 
     fun openEditor(task: Task?) {
         editingTask = task
+        editorInitialTitle = task?.title.orEmpty()
         editorSession++
         showEditor = true
     }
@@ -637,7 +641,7 @@ private fun QinghuiApp() {
         },
         floatingActionButton = {
             FloatingActionButton(
-                onClick = { openEditor(null) },
+                onClick = { quickAddTitle = ""; showQuickAdd = true },
                 containerColor = Blue,
                 contentColor = Color.White,
                 shape = CircleShape,
@@ -783,9 +787,46 @@ private fun QinghuiApp() {
         )
     }
 
+    if (showQuickAdd) {
+        QuickAddDialog(
+            title = quickAddTitle,
+            subtitle = buildString {
+                val destination = if (tab == TaskTab.Lists && selectedProjectId != "全部") {
+                    projects.firstOrNull { it.id == selectedProjectId }?.name ?: "当前清单"
+                } else "收件箱"
+                append(destination)
+                if (tab == TaskTab.Today) append(" · ${todayDisplay(selectedDate)}")
+            },
+            onTitleChange = { quickAddTitle = it },
+            onDismiss = { showQuickAdd = false },
+            onQuickAdd = { title ->
+                val task = Task(
+                    title = title.trim(),
+                    dueDate = if (tab == TaskTab.Today) selectedDate else "",
+                    projectId = if (tab == TaskTab.Lists && selectedProjectId != "全部") selectedProjectId else "inbox",
+                )
+                scope.launch {
+                    repository.save(task)
+                    refresh()
+                    requestSync(manual = false)
+                    showQuickAdd = false
+                    Toast.makeText(context, "已添加任务", Toast.LENGTH_SHORT).show()
+                }
+            },
+            onMore = { title ->
+                showQuickAdd = false
+                editingTask = null
+                editorInitialTitle = title.trim()
+                editorSession++
+                showEditor = true
+            },
+        )
+    }
+
     if (showEditor) key(editorSession) {
         TaskEditorDialog(
             initialTask = editingTask,
+            initialTitle = editorInitialTitle,
             categories = categories,
             kanbanStatuses = kanbanStatuses,
             projects = projects,
@@ -1490,6 +1531,41 @@ private fun EmptyState(title: String, subtitle: String) {
 }
 
 @Composable
+private fun QuickAddDialog(
+    title: String,
+    subtitle: String,
+    onTitleChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onQuickAdd: (String) -> Unit,
+    onMore: (String) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("快速添加", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { onTitleChange(it.take(200)) },
+                    label = { Text("任务名称") },
+                    placeholder = { Text("记下一件要做的事") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text("添加到 $subtitle", color = Muted, fontSize = 11.sp)
+            }
+        },
+        confirmButton = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(enabled = title.isNotBlank(), onClick = { onMore(title) }) { Text("详细设置") }
+                Button(enabled = title.isNotBlank(), onClick = { onQuickAdd(title) }) { Text("添加") }
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
+}
+
+@Composable
 private fun RepeatEditChoiceDialog(
     onDismiss: () -> Unit,
     onEditOccurrence: () -> Unit,
@@ -1512,6 +1588,7 @@ private fun RepeatEditChoiceDialog(
 @Composable
 private fun TaskEditorDialog(
     initialTask: Task?,
+    initialTitle: String,
     categories: List<TaskCategory>,
     kanbanStatuses: List<TaskKanbanStatus>,
     projects: List<TaskProject>,
@@ -1524,7 +1601,7 @@ private fun TaskEditorDialog(
     onDelete: (Task) -> Unit,
 ) {
     val context = LocalContext.current
-    var title by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.title.orEmpty()) }
+    var title by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.title ?: initialTitle) }
     var note by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.note.orEmpty()) }
     var checklistItemsJson by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.checklistItemsJson.orEmpty()) }
     var checklistInput by rememberSaveable(initialTask?.id) { mutableStateOf("") }
