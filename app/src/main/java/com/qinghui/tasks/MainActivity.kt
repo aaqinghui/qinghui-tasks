@@ -103,6 +103,8 @@ import com.qinghui.tasks.data.TaskChecklistItems
 import com.qinghui.tasks.data.TaskBackup
 import com.qinghui.tasks.data.TaskBackupPayload
 import com.qinghui.tasks.data.TaskCategory
+import com.qinghui.tasks.data.ProjectTag
+import com.qinghui.tasks.data.TaskTagIds
 import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskPriority
 import com.qinghui.tasks.data.TaskProject
@@ -223,6 +225,7 @@ private fun QinghuiApp() {
     var searchOpen by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf("全部") }
+    var selectedTagId by rememberSaveable { mutableStateOf("全部") }
     var selectedProjectId by rememberSaveable { mutableStateOf("全部") }
     var selectedFolderId by rememberSaveable { mutableStateOf("全部") }
     var syncing by remember { mutableStateOf(false) }
@@ -480,7 +483,7 @@ private fun QinghuiApp() {
         activity.clearPendingTaskOpen()
     }
 
-    val visibleTasks = remember(tasks, tab, query, selectedCategory, selectedProjectId, selectedFolderId, selectedDate, projects, projectFolders, kanbanStatuses) {
+    val visibleTasks = remember(tasks, tab, query, selectedCategory, selectedTagId, selectedProjectId, selectedFolderId, selectedDate, projects, projectFolders, kanbanStatuses) {
         val today = Task.today()
         val todayDate = LocalDate.parse(selectedDate)
         val actualTodayDate = LocalDate.parse(today)
@@ -511,13 +514,15 @@ private fun QinghuiApp() {
                         }
                         folderMatches &&
                             (selectedProjectId == "全部" || task.projectId == selectedProjectId) &&
-                            (selectedCategory == "全部" || task.categoryId == selectedCategory)
+                            (selectedCategory == "全部" || task.categoryId == selectedCategory) &&
+                            (selectedTagId == "全部" || selectedTagId in task.tagIds)
                     }
                 }
             }
             .filter {
                 query.isBlank() || it.title.contains(query, true) || it.note.contains(query, true) || it.url.contains(query, true) ||
                     it.checklistItems.any { checklistItem -> checklistItem.title.contains(query, true) } ||
+                    it.tagIds.any { tagId -> projectById[it.projectId]?.tags?.firstOrNull { tag -> tag.id == tagId }?.name?.contains(query, true) == true } ||
                     kanbanStatusLabel(it.kanbanStatus, kanbanStatuses, it.projectId).contains(query, true)
             }
             .toList()
@@ -632,6 +637,7 @@ private fun QinghuiApp() {
                     onProjectSelect = { selectedProjectId = it },
                 )
                 CategoryFilters(selectedCategory, categories) { selectedCategory = it }
+                TagFilters(selectedTagId, projects) { selectedTagId = it }
             }
             AnimatedContent(targetState = tab, label = "task-list") { currentTab ->
                 if (visibleTasks.isEmpty()) {
@@ -658,6 +664,7 @@ private fun QinghuiApp() {
                             TaskRow(
                                 task = task,
                                 categories = categories,
+                                projects = projects,
                                 kanbanStatuses = kanbanStatuses,
                                 referenceDate = if (currentTab == TaskTab.Today) selectedDate else Task.today(),
                                 onToggle = {
@@ -703,6 +710,7 @@ private fun QinghuiApp() {
                                 TaskRow(
                                     task = task,
                                     categories = categories,
+                                    projects = projects,
                                     kanbanStatuses = kanbanStatuses,
                                     referenceDate = if (currentTab == TaskTab.Today) selectedDate else Task.today(),
                                     onToggle = {
@@ -759,7 +767,15 @@ private fun QinghuiApp() {
             defaultProjectId = if (tab == TaskTab.Lists && selectedProjectId != "全部") selectedProjectId else "inbox",
             defaultDueDate = selectedDate,
             onDismiss = { showEditor = false; editingTask = null },
-            onSave = { title, note, date, time, reminderTimesJson, repeatJson, priority, category, projectId, parentId, endDate, endTime, url, kanbanStatus, checklistItemsJson ->
+            onProjectTagsChanged = { changedProjectId, tags ->
+                val updatedProjects = projects.map { project ->
+                    if (project.id == changedProjectId) project.copy(tags = tags) else project
+                }
+                projects = updatedProjects
+                projectStore.save(updatedProjects)
+                requestSync(manual = false)
+            },
+            onSave = { title, note, date, time, reminderTimesJson, repeatJson, priority, category, projectId, parentId, endDate, endTime, url, kanbanStatus, checklistItemsJson, tagIdsJson ->
                 val existing = editingTask
                 val hasReminder = time.isNotBlank() || endTime.isNotBlank() || reminderTimeLabels(reminderTimesJson).isNotEmpty()
                 val hasRepeat = runCatching { JSONObject(repeatJson).optBoolean("enabled", false) }.getOrDefault(false)
@@ -769,6 +785,7 @@ private fun QinghuiApp() {
                     title = title.trim(),
                     note = note.trim(),
                     checklistItemsJson = checklistItemsJson,
+                    tagIdsJson = tagIdsJson,
                     dueDate = taskDate,
                     dueTime = time,
                     endDate = endDate,
@@ -784,7 +801,7 @@ private fun QinghuiApp() {
                     updatedAt = System.currentTimeMillis(),
                     dirty = true,
                 ) ?: Task(
-                    title = title.trim(), note = note.trim(), checklistItemsJson = checklistItemsJson, dueDate = taskDate, dueTime = time,
+                    title = title.trim(), note = note.trim(), checklistItemsJson = checklistItemsJson, tagIdsJson = tagIdsJson, dueDate = taskDate, dueTime = time,
                     endDate = endDate, endTime = endTime, url = url.trim(), kanbanStatus = kanbanStatus,
                     reminderTimesJson = reminderTimesJson, repeatJson = repeatJson,
                     priority = priority, categoryId = category, projectId = projectId,
@@ -1130,6 +1147,22 @@ private fun CategoryFilters(selected: String, categories: List<TaskCategory>, on
 }
 
 @Composable
+private fun TagFilters(selected: String, projects: List<TaskProject>, onSelect: (String) -> Unit) {
+    val tags = projects.flatMap { it.tags }.distinctBy { it.id }.sortedBy { it.name.lowercase(Locale.ROOT) }
+    if (tags.isEmpty()) return
+    LazyRow(
+        modifier = Modifier.fillMaxWidth().background(Color.White),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item { CategoryChip("全部标签", selected == "全部") { onSelect("全部") } }
+        items(tags, key = { "tag-${it.id}" }) { tag ->
+            CategoryChip("#${tag.name}", selected == tag.id) { onSelect(tag.id) }
+        }
+    }
+}
+
+@Composable
 private fun CategoryChip(label: String, active: Boolean, onClick: () -> Unit) {
     Surface(
         modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick),
@@ -1158,6 +1191,7 @@ private fun SectionHeading(title: String, count: Int, color: Color) {
 private fun TaskRow(
     task: Task,
     categories: List<TaskCategory>,
+    projects: List<TaskProject>,
     kanbanStatuses: List<TaskKanbanStatus>,
     referenceDate: String,
     onToggle: () -> Unit,
@@ -1166,6 +1200,10 @@ private fun TaskRow(
 ) {
     val context = LocalContext.current
     val checklistItems = remember(task.checklistItemsJson) { task.checklistItems }
+    val taskTags = remember(task.projectId, task.tagIdsJson, projects) {
+        val projectTags = projects.firstOrNull { it.id == task.projectId }?.tags.orEmpty().associateBy { it.id }
+        task.tagIds.map { projectTags[it]?.name ?: it }
+    }
     var actionsExpanded by remember(task.id) { mutableStateOf(false) }
     Card(
         modifier = Modifier.fillMaxWidth().padding(start = if (task.parentId.isNullOrBlank()) 0.dp else 20.dp, top = 4.dp, bottom = 4.dp),
@@ -1202,7 +1240,7 @@ private fun TaskRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (task.note.isNotBlank() || task.scheduleDate.isNotBlank() || task.endDate.isNotBlank() || task.priority != TaskPriority.NONE || task.reminderTimesJson.isNotBlank() || task.isRepeating || task.url.isNotBlank() || task.kanbanStatus.isNotBlank() || checklistItems.isNotEmpty()) {
+                if (task.note.isNotBlank() || task.scheduleDate.isNotBlank() || task.endDate.isNotBlank() || task.priority != TaskPriority.NONE || task.reminderTimesJson.isNotBlank() || task.isRepeating || task.url.isNotBlank() || task.kanbanStatus.isNotBlank() || checklistItems.isNotEmpty() || taskTags.isNotEmpty()) {
                     Spacer(Modifier.height(5.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (task.scheduleDate.isNotBlank()) {
@@ -1232,6 +1270,9 @@ private fun TaskRow(
                     if (checklistItems.isNotEmpty()) {
                         val completedCount = checklistItems.count { it.completed }
                         Text("☑ $completedCount/${checklistItems.size} 项", color = Muted, fontSize = 11.sp)
+                    }
+                    if (taskTags.isNotEmpty()) {
+                        Text(taskTags.joinToString("  ") { "#$it" }, color = Blue, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -1312,7 +1353,8 @@ private fun TaskEditorDialog(
     defaultProjectId: String,
     defaultDueDate: String,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, String, String, String, TaskPriority, String, String, String, String, String, String, String, String) -> Unit,
+    onProjectTagsChanged: (String, List<ProjectTag>) -> Unit,
+    onSave: (String, String, String, String, String, String, TaskPriority, String, String, String, String, String, String, String, String, String) -> Unit,
     onDelete: (Task) -> Unit,
 ) {
     val context = LocalContext.current
@@ -1320,6 +1362,8 @@ private fun TaskEditorDialog(
     var note by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.note.orEmpty()) }
     var checklistItemsJson by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.checklistItemsJson.orEmpty()) }
     var checklistInput by rememberSaveable(initialTask?.id) { mutableStateOf("") }
+    var tagIdsJson by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.tagIdsJson.orEmpty()) }
+    var tagInput by rememberSaveable(initialTask?.id) { mutableStateOf("") }
     var date by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.dueDate.orEmpty()) }
     var time by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.dueTime.orEmpty()) }
     var endDate by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.endDate.orEmpty()) }
@@ -1344,8 +1388,12 @@ private fun TaskEditorDialog(
     var parentMenuExpanded by remember { mutableStateOf(false) }
     var kanbanStatusMenuExpanded by remember { mutableStateOf(false) }
     val checklistItems = remember(checklistItemsJson) { TaskChecklistItems.decode(checklistItemsJson) }
+    val tagIds = remember(tagIdsJson) { TaskTagIds.decode(tagIdsJson) }
     fun updateChecklist(items: List<com.qinghui.tasks.data.TaskChecklistItem>) {
         checklistItemsJson = TaskChecklistItems.encode(items)
+    }
+    fun updateTagIds(ids: List<String>) {
+        tagIdsJson = TaskTagIds.encode(ids)
     }
     val categoryChoices = if (categories.any { it.id == category }) categories else {
         listOf(TaskCategory(category, category, "#27AE60")) + categories
@@ -1500,9 +1548,52 @@ private fun TaskEditorDialog(
                     Text("清单", color = Muted, fontSize = 12.sp)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
                         items(projectChoices, key = { it.id }) { item ->
-                            TextButton(onClick = { projectId = item.id }) {
+                            TextButton(onClick = {
+                                projectId = item.id
+                                val availableIds = item.tags.mapTo(mutableSetOf()) { it.id }
+                                updateTagIds(tagIds.filter { it in availableIds })
+                            }) {
                                 Text(item.name, color = if (projectId == item.id) Blue else Muted, fontSize = 12.sp, maxLines = 1)
                             }
+                        }
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("标签", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    if (projectChoices.firstOrNull { it.id == projectId }?.tags.orEmpty().isNotEmpty()) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(projectChoices.first { it.id == projectId }.tags, key = { it.id }) { tag ->
+                                CategoryChip("#${tag.name}", tag.id in tagIds) {
+                                    updateTagIds(if (tag.id in tagIds) tagIds - tag.id else tagIds + tag.id)
+                                }
+                            }
+                        }
+                    } else {
+                        Text("当前清单还没有标签，可以在下方新建。", color = Muted, fontSize = 11.sp)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(
+                            value = tagInput,
+                            onValueChange = { tagInput = it.take(40) },
+                            label = { Text("新建标签") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(
+                            onClick = {
+                                val name = tagInput.trim()
+                                if (name.isNotBlank()) {
+                                    val projectTags = projectChoices.firstOrNull { it.id == projectId }?.tags.orEmpty()
+                                    val existingTag = projectTags.firstOrNull { it.name.equals(name, ignoreCase = true) }
+                                    val tag = existingTag ?: ProjectTag(name = name)
+                                    if (existingTag == null) onProjectTagsChanged(projectId, projectTags + tag)
+                                    updateTagIds((tagIds + tag.id).distinct())
+                                    tagInput = ""
+                                }
+                            },
+                            enabled = tagInput.isNotBlank(),
+                        ) {
+                            Icon(Icons.Filled.Add, contentDescription = "新建标签", tint = if (tagInput.isNotBlank()) Blue else Muted)
                         }
                     }
                 }
@@ -1750,7 +1841,7 @@ private fun TaskEditorDialog(
         },
         confirmButton = {
             Button(onClick = {
-                if (title.isNotBlank()) onSave(title, note, date, time, reminderTimesJson, repeatJson, priority, category, projectId, parentId, endDate, endTime, url, kanbanStatus, checklistItemsJson)
+                if (title.isNotBlank()) onSave(title, note, date, time, reminderTimesJson, repeatJson, priority, category, projectId, parentId, endDate, endTime, url, kanbanStatus, checklistItemsJson, tagIdsJson)
             }, enabled = title.isNotBlank() && validRepeatEnd && validDateRange) {
                 Text(if (initialTask == null) "添加" else if (isSingleOccurrence) "保存本次" else "保存")
             }

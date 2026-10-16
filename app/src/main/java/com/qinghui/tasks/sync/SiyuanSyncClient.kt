@@ -7,6 +7,8 @@ import com.qinghui.tasks.data.TaskDatabase
 import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.ProjectFolder
+import com.qinghui.tasks.data.parseProjectTags
+import com.qinghui.tasks.data.toJsonArray
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -40,6 +42,7 @@ class SiyuanSyncClient(context: Context) {
     private val appContext = context.applicationContext
     private val database = TaskDatabase(appContext)
     private val settings = SiyuanSettingsStore(appContext)
+    private val projectStore = TaskProjectStore(appContext)
     private val dataPath = "/data/storage/petal/siyuan-plugin-task-note-management/reminder.json"
     private val categoriesPath = "/data/storage/petal/siyuan-plugin-task-note-management/categories.json"
     private val projectsPath = "/data/storage/petal/siyuan-plugin-task-note-management/project.json"
@@ -52,6 +55,7 @@ class SiyuanSyncClient(context: Context) {
         require(base.startsWith("http://") || base.startsWith("https://")) { "请输入有效的 SiYuan 地址" }
         require(token.isNotBlank()) { "请填写 SiYuan API Token" }
 
+        syncProjectTags(base, token)
         val snapshot = getRemote(base, token)
         val remote = snapshot.data
         val local = database.all(includeDeleted = true)
@@ -327,7 +331,16 @@ class SiyuanSyncClient(context: Context) {
                         .takeUnless { it == "null" }.orEmpty().ifBlank { id }
                     val color = raw.optString("color", "#5479D4")
                         .takeUnless { it == "null" }.orEmpty().ifBlank { "#5479D4" }
-                    add(TaskProject(id, name, color, raw.optInt("sort", 0), raw.optString("folderId", "").takeUnless { it == "null" }.orEmpty()))
+                    add(
+                        TaskProject(
+                            id = id,
+                            name = name,
+                            color = color,
+                            sort = raw.optInt("sort", 0),
+                            folderId = raw.optString("folderId", "").takeUnless { it == "null" }.orEmpty(),
+                            tags = parseProjectTags(raw.optJSONArray("tags")),
+                        ),
+                    )
                 }
             }.ensureInbox().sortedWith(
                 compareBy<TaskProject> { if (it.id == "inbox") Int.MIN_VALUE else it.sort }.thenBy { it.name },
@@ -335,6 +348,36 @@ class SiyuanSyncClient(context: Context) {
         } catch (_: Exception) {
             null
         }
+    }
+
+    private fun syncProjectTags(base: String, token: String) {
+        val localProjects = projectStore.all().associateBy { it.id }
+        val snapshot = getFile(base, token, projectsPath)
+        if (snapshot.missing) return
+        val projectData = JSONObject(snapshot.content)
+        if (projectData.has("code") && projectData.has("msg") && projectData.has("data")) {
+            error("SiYuan 内核读取项目标签失败：${projectData.optInt("code")}")
+        }
+        var changed = false
+        projectData.keys().forEach { projectId ->
+            val projectJson = projectData.optJSONObject(projectId) ?: return@forEach
+            val localTags = localProjects[projectId]?.tags.orEmpty()
+            val rawTags = projectJson.optJSONArray("tags")
+            val remoteTags = parseProjectTags(rawTags)
+            val mergedTags = (remoteTags + localTags).distinctBy { it.id }
+            val needsLegacyNormalization = rawTags != null && (0 until rawTags.length()).any { index ->
+                when (val tag = rawTags.opt(index)) {
+                    is String -> true
+                    is JSONObject -> tag.optString("id", "").isBlank()
+                    else -> false
+                }
+            }
+            if (mergedTags != remoteTags || needsLegacyNormalization) {
+                projectJson.put("tags", mergedTags.toJsonArray())
+                changed = true
+            }
+        }
+        if (changed) putProjectData(base, token, projectData)
     }
 
     private fun getKanbanStatuses(base: String, token: String): List<TaskKanbanStatus>? {
@@ -433,6 +476,14 @@ class SiyuanSyncClient(context: Context) {
     }
 
     private fun putRemote(base: String, token: String, json: JSONObject) {
+        putJsonFile(base, token, dataPath, "reminder.json", json)
+    }
+
+    private fun putProjectData(base: String, token: String, json: JSONObject) {
+        putJsonFile(base, token, projectsPath, "project.json", json)
+    }
+
+    private fun putJsonFile(base: String, token: String, path: String, filename: String, json: JSONObject) {
         val boundary = "----Qinghui${UUID.randomUUID().toString().replace("-", "")}"
         val connection = request(base, token, "/api/file/putFile", "multipart/form-data; boundary=$boundary")
         connection.requestMethod = "POST"
@@ -444,11 +495,11 @@ class SiyuanSyncClient(context: Context) {
                 writer.append("Content-Disposition: form-data; name=\"$name\"\r\n\r\n")
                 writer.append(value).append("\r\n")
             }
-            field("path", dataPath)
+            field("path", path)
             field("isDir", "false")
             field("app", "siyuan-plugin-task-note-management")
             writer.append("--$boundary\r\n")
-            writer.append("Content-Disposition: form-data; name=\"file\"; filename=\"reminder.json\"\r\n")
+            writer.append("Content-Disposition: form-data; name=\"file\"; filename=\"$filename\"\r\n")
             writer.append("Content-Type: application/json; charset=utf-8\r\n\r\n")
             writer.append(json.toString()).append("\r\n")
             writer.append("--$boundary--\r\n")

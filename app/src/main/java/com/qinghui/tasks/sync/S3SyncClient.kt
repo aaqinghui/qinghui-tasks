@@ -60,7 +60,7 @@ class S3SyncClient(context: Context) {
 
             val mergedTasks = mergeTasks(localTasks, remote?.tasks.orEmpty())
             val mergedCategories = mergeById(localCategories, remote?.categories.orEmpty(), { it.id }, categoryStore.hasSaved())
-            val mergedProjects = mergeById(localProjects, remote?.projects.orEmpty(), { it.id }, projectStore.hasSaved())
+            val mergedProjects = mergeProjects(localProjects, remote?.projects.orEmpty(), projectStore.hasSaved())
             val mergedStatuses = mergeById(localStatuses, remote?.kanbanStatuses.orEmpty(), { it.projectId to it.id }, kanbanStatusStore.hasSaved())
                 .sortedWith(compareBy<TaskKanbanStatus> { it.projectId }.thenBy { it.sort }.thenBy { it.id })
             val mergedFolders = mergeById(localFolders, remote?.projectFolders.orEmpty(), { it.id }, projectFolderStore.hasSaved())
@@ -120,6 +120,15 @@ class S3SyncClient(context: Context) {
     private fun sameTaskContent(first: Task, second: Task): Boolean =
         first.copy(dirty = false, conflictRemoteJson = "", conflictRemoteDeleted = false, remoteJson = "", baselineJson = "") ==
             second.copy(dirty = false, conflictRemoteJson = "", conflictRemoteDeleted = false, remoteJson = "", baselineJson = "")
+
+    private fun mergeProjects(local: List<TaskProject>, remote: List<TaskProject>, localAuthoritative: Boolean): List<TaskProject> {
+        val localById = local.associateBy { it.id }
+        val remoteById = remote.associateBy { it.id }
+        return mergeById(local, remote, { it.id }, localAuthoritative).map { project ->
+            val tags = (localById[project.id]?.tags.orEmpty() + remoteById[project.id]?.tags.orEmpty()).distinctBy { it.id }
+            project.copy(tags = tags)
+        }
+    }
 
     private fun <T, K> mergeById(local: List<T>, remote: List<T>, key: (T) -> K, localAuthoritative: Boolean): List<T> {
         val localByKey = local.associateBy(key)

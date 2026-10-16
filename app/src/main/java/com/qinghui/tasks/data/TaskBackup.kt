@@ -116,6 +116,7 @@ object TaskBackup {
         .put("title", title)
         .put("note", note)
         .put("checklistItemsJson", checklistItemsJson)
+        .put("tagIdsJson", tagIdsJson)
         .put("dueDate", dueDate)
         .put("dueTime", dueTime)
         .put("endDate", endDate)
@@ -156,6 +157,8 @@ object TaskBackup {
             note = optString("note", ""),
             checklistItemsJson = if (has("checklistItemsJson")) optString("checklistItemsJson", "").takeUnless { it == "null" }.orEmpty()
                 else remote.optJSONArray("checklistItems")?.toString() ?: baseline.optJSONArray("checklistItems")?.toString().orEmpty(),
+            tagIdsJson = if (has("tagIdsJson")) optString("tagIdsJson", "").takeUnless { it == "null" }.orEmpty()
+                else remote.optJSONArray("tagIds")?.toString() ?: baseline.optJSONArray("tagIds")?.toString().orEmpty(),
             dueDate = optString("dueDate", ""),
             dueTime = optString("dueTime", ""),
             endDate = if (has("endDate")) optString("endDate", "").takeUnless { it == "null" }.orEmpty() else legacyString("endDate"),
@@ -198,6 +201,7 @@ object TaskBackup {
         .put("color", color)
         .put("sort", sort)
         .put("folderId", folderId)
+        .put("tags", tags.toJsonArray())
 
     private fun JSONObject.toProject(): TaskProject {
         val id = optString("id", "")
@@ -208,6 +212,7 @@ object TaskBackup {
             color = optString("color", "#5479D4"),
             sort = optInt("sort", 0),
             folderId = optString("folderId", "").takeUnless { it == "null" }.orEmpty(),
+            tags = parseProjectTags(optJSONArray("tags")),
         )
     }
 

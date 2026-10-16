@@ -2,6 +2,8 @@ package com.qinghui.tasks.sync
 
 import android.content.Context
 import com.qinghui.tasks.data.TaskProject
+import com.qinghui.tasks.data.parseProjectTags
+import com.qinghui.tasks.data.toJsonArray
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -24,7 +26,8 @@ class TaskProjectStore(context: Context) {
                         .put("name", project.name)
                         .put("color", project.color)
                         .put("sort", project.sort)
-                        .put("folderId", project.folderId),
+                        .put("folderId", project.folderId)
+                        .put("tags", project.tags.toJsonArray()),
                 )
             }
         }
@@ -38,7 +41,16 @@ class TaskProjectStore(context: Context) {
             if (id.isBlank()) continue
             val name = raw.optString("name", id).takeUnless { it == "null" }.orEmpty().ifBlank { id }
             val color = raw.optString("color", "#5479D4").takeUnless { it == "null" }.orEmpty().ifBlank { "#5479D4" }
-            add(TaskProject(id, name, color, raw.optInt("sort", 0), raw.optString("folderId", "").takeUnless { it == "null" }.orEmpty()))
+            add(
+                TaskProject(
+                    id = id,
+                    name = name,
+                    color = color,
+                    sort = raw.optInt("sort", 0),
+                    folderId = raw.optString("folderId", "").takeUnless { it == "null" }.orEmpty(),
+                    tags = parseProjectTags(raw.optJSONArray("tags")),
+                ),
+            )
         }
     }.ensureInbox()
 
