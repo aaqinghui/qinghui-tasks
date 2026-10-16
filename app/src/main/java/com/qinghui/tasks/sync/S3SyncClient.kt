@@ -58,8 +58,13 @@ class S3SyncClient(context: Context) {
             val localFolders = projectFolderStore.all()
             val remote = snapshot.payload
 
-            val mergedTasks = mergeTasks(localTasks, remote?.tasks.orEmpty())
-            val mergedCategories = mergeById(localCategories, remote?.categories.orEmpty(), { it.id }, categoryStore.hasSaved())
+            val mergedCategories = mergeCategories(localCategories, remote?.categories.orEmpty(), categoryStore.hasSaved())
+            val deletedCategoryIds = mergedCategories.filter { it.deletedAt != null }.mapTo(mutableSetOf()) { it.id }
+            val mergedTasks = mergeTasks(localTasks, remote?.tasks.orEmpty()).map { task ->
+                if (!task.deleted && task.categoryId in deletedCategoryIds) {
+                    task.copy(categoryId = "life", updatedAt = System.currentTimeMillis(), dirty = true)
+                } else task
+            }
             val mergedProjects = mergeProjects(localProjects, remote?.projects.orEmpty(), projectStore.hasSaved())
             val mergedStatuses = mergeById(localStatuses, remote?.kanbanStatuses.orEmpty(), { it.projectId to it.id }, kanbanStatusStore.hasSaved())
                 .sortedWith(compareBy<TaskKanbanStatus> { it.projectId }.thenBy { it.sort }.thenBy { it.id })
@@ -125,8 +130,37 @@ class S3SyncClient(context: Context) {
         val localById = local.associateBy { it.id }
         val remoteById = remote.associateBy { it.id }
         return mergeById(local, remote, { it.id }, localAuthoritative).map { project ->
+            val localProject = localById[project.id]
+            val remoteProject = remoteById[project.id]
+            val chosen = when {
+                localProject == null -> remoteProject ?: project
+                remoteProject == null -> localProject
+                localProject.modifiedAt > remoteProject.modifiedAt -> localProject
+                remoteProject.modifiedAt > localProject.modifiedAt -> remoteProject
+                localAuthoritative -> localProject
+                else -> remoteProject
+            }
             val tags = (localById[project.id]?.tags.orEmpty() + remoteById[project.id]?.tags.orEmpty()).distinctBy { it.id }
-            project.copy(tags = tags)
+            chosen.copy(tags = tags)
+        }
+    }
+
+    private fun mergeCategories(local: List<TaskCategory>, remote: List<TaskCategory>, localAuthoritative: Boolean): List<TaskCategory> {
+        val localById = local.associateBy { it.id }
+        val remoteById = remote.associateBy { it.id }
+        return (localById.keys + remoteById.keys).mapNotNull { id ->
+            val localCategory = localById[id]
+            val remoteCategory = remoteById[id]
+            when {
+                localCategory == null -> remoteCategory
+                remoteCategory == null -> localCategory
+                localCategory.updatedAt > remoteCategory.updatedAt -> localCategory
+                remoteCategory.updatedAt > localCategory.updatedAt -> remoteCategory
+                localCategory.deletedAt != null -> localCategory
+                remoteCategory.deletedAt != null -> remoteCategory
+                localAuthoritative -> localCategory
+                else -> remoteCategory
+            }
         }
     }
 

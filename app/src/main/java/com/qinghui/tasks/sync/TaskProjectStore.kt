@@ -27,7 +27,9 @@ class TaskProjectStore(context: Context) {
                         .put("color", project.color)
                         .put("sort", project.sort)
                         .put("folderId", project.folderId)
-                        .put("tags", project.tags.toJsonArray()),
+                        .put("tags", project.tags.toJsonArray())
+                        .put("modifiedAt", project.modifiedAt)
+                        .put("archived", project.archived),
                 )
             }
         }
@@ -49,6 +51,8 @@ class TaskProjectStore(context: Context) {
                     sort = raw.optInt("sort", 0),
                     folderId = raw.optString("folderId", "").takeUnless { it == "null" }.orEmpty(),
                     tags = parseProjectTags(raw.optJSONArray("tags")),
+                    modifiedAt = raw.optLong("modifiedAt", 0L),
+                    archived = raw.optBoolean("archived", false),
                 ),
             )
         }

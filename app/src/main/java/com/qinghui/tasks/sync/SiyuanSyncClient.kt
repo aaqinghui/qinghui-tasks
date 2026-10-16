@@ -49,6 +49,7 @@ class SiyuanSyncClient(context: Context) {
     private val projectsPath = "/data/storage/petal/siyuan-plugin-task-note-management/project.json"
     private val projectFoldersPath = "/data/storage/petal/siyuan-plugin-task-note-management/project_folders.json"
     private val settingsPath = "/data/storage/petal/siyuan-plugin-task-note-management/reminder-settings.json"
+    private val categoryTombstonesKey = "_qinghuiCategoryTombstones"
 
     suspend fun sync(): SyncResult = withContext(Dispatchers.IO) {
         val base = normalizeBaseUrl(settings.baseUrl())
@@ -56,7 +57,10 @@ class SiyuanSyncClient(context: Context) {
         require(base.startsWith("http://") || base.startsWith("https://")) { "请输入有效的 SiYuan 地址" }
         require(token.isNotBlank()) { "请填写 SiYuan API Token" }
 
-        syncCategories(base, token)
+        val mergedCategories = syncCategories(base, token)
+        categoryStore.save(mergedCategories)
+        val deletedCategoryIds = mergedCategories.filter { it.deletedAt != null }.mapTo(mutableSetOf()) { it.id }
+        reassignDeletedCategoryTasks(mergedCategories)
         syncProjectMetadata(base, token)
         val snapshot = getRemote(base, token)
         val remote = snapshot.data
@@ -78,10 +82,14 @@ class SiyuanSyncClient(context: Context) {
         val remoteIds = remote.keys().asSequence().toSet()
         remoteIds.forEach { id ->
             val remoteJson = remote.optJSONObject(id) ?: return@forEach
-            val remoteTask = Task.fromSiYuan(id, remoteJson)
+            val importedTask = Task.fromSiYuan(id, remoteJson)
+            val remoteTask = if (!importedTask.deleted && importedTask.categoryId in deletedCategoryIds) {
+                importedTask.copy(categoryId = "life", updatedAt = System.currentTimeMillis(), dirty = true)
+            } else importedTask
             val localTask = localById[id]
             if (localTask == null) {
                 finalRows[id] = remoteTask
+                if (remoteTask.dirty) toPush += remoteTask
                 pulled++
             } else if (localTask.deleted) {
                 if (localTask.baselineJson.isBlank() || canonical(remoteJson) != canonical(localTask.baselineJson)) {
@@ -241,7 +249,7 @@ class SiyuanSyncClient(context: Context) {
             toPush.size,
             deleteIds.size,
             conflicts,
-            getCategories(base, token),
+            mergedCategories,
             getProjects(base, token),
             getKanbanStatuses(base, token),
             getProjectFolders(base, token),
@@ -307,7 +315,7 @@ class SiyuanSyncClient(context: Context) {
                     val name = raw.optString("name", id).takeUnless { it == "null" }.orEmpty().ifBlank { id }
                     val color = raw.optString("color", "#27AE60").takeUnless { it == "null" }.orEmpty().ifBlank { "#27AE60" }
                     val icon = raw.optString("icon", "").takeUnless { it == "null" }.orEmpty()
-                    add(TaskCategory(id, name, color, icon))
+                    add(TaskCategory(id, name, color, icon, raw.optLong("updatedAt", 0L)))
                 }
             }.ifEmpty { TaskCategory.defaultCategories }
         } catch (_: Exception) {
@@ -328,11 +336,11 @@ class SiyuanSyncClient(context: Context) {
                     if (id.startsWith("_")) return@forEach
                     val raw = data.optJSONObject(id) ?: return@forEach
                     if (raw.optBoolean("isSubscription", false)) return@forEach
-                    if (raw.optBoolean("archived", false) || raw.optString("status", "active") == "archived") return@forEach
                     val name = raw.optString("title", raw.optString("name", id))
                         .takeUnless { it == "null" }.orEmpty().ifBlank { id }
                     val color = raw.optString("color", "#5479D4")
                         .takeUnless { it == "null" }.orEmpty().ifBlank { "#5479D4" }
+                    val archived = raw.optBoolean("archived", false) || raw.optString("status", "active") == "archived"
                     add(
                         TaskProject(
                             id = id,
@@ -341,6 +349,8 @@ class SiyuanSyncClient(context: Context) {
                             sort = raw.optInt("sort", 0),
                             folderId = raw.optString("folderId", "").takeUnless { it == "null" }.orEmpty(),
                             tags = parseProjectTags(raw.optJSONArray("tags")),
+                            modifiedAt = parseProjectModifiedAt(raw),
+                            archived = archived,
                         ),
                     )
                 }
@@ -352,7 +362,7 @@ class SiyuanSyncClient(context: Context) {
         }
     }
 
-    private fun syncCategories(base: String, token: String) {
+    private fun syncCategories(base: String, token: String): List<TaskCategory> {
         val snapshot = getFile(base, token, categoriesPath)
         val remoteCategories = if (snapshot.missing) emptyList() else runCatching {
             val parsed = JSONArray(snapshot.content)
@@ -367,22 +377,101 @@ class SiyuanSyncClient(context: Context) {
                             name = raw.optString("name", id).ifBlank { id },
                             color = raw.optString("color", "#27AE60").ifBlank { "#27AE60" },
                             icon = raw.optString("icon", ""),
+                            updatedAt = raw.optLong("updatedAt", 0L),
                         ),
                     )
                 }
             }
         }.getOrElse { error("SiYuan 分类配置格式无效：${it.message ?: "JSON 错误"}") }
+
+        val projectSnapshot = getFile(base, token, projectsPath)
+        val projectData = if (projectSnapshot.missing) JSONObject() else JSONObject(projectSnapshot.content)
+        if (projectData.has("code") && projectData.has("msg") && projectData.has("data")) {
+            error("SiYuan 内核读取分类删除记录失败：${projectData.optInt("code")}")
+        }
+        val remoteTombstones = parseCategoryTombstones(projectData.optJSONArray(categoryTombstonesKey))
         val localCategories = categoryStore.all()
         val mergedById = linkedMapOf<String, TaskCategory>()
-        remoteCategories.forEach { mergedById[it.id] = it }
-        localCategories.forEach { mergedById.putIfAbsent(it.id, it) }
+        fun mergeCategory(candidate: TaskCategory) {
+            val existing = mergedById[candidate.id]
+            if (existing == null || candidate.updatedAt > existing.updatedAt ||
+                (candidate.updatedAt == existing.updatedAt && candidate.deletedAt != null && existing.deletedAt == null)
+            ) {
+                mergedById[candidate.id] = candidate
+            }
+        }
+        remoteCategories.forEach(::mergeCategory)
+        remoteTombstones.forEach(::mergeCategory)
+        val remoteCategoryIds = remoteCategories.mapTo(mutableSetOf()) { it.id }
+        localCategories.forEach { category ->
+            val existsRemotely = category.id in remoteCategoryIds
+            if (existsRemotely || snapshot.missing || category.id.startsWith("category_mobile_") || category.deletedAt != null) {
+                mergeCategory(category)
+            }
+        }
         val merged = mergedById.values.toList()
-        if (snapshot.missing || merged != remoteCategories) {
+        val activeCategories = merged.filter { it.deletedAt == null }
+        val remoteActiveCategories = remoteCategories.filter { it.deletedAt == null }
+        if (snapshot.missing || activeCategories != remoteActiveCategories) {
             putJsonFile(base, token, categoriesPath, "categories.json", JSONArray().apply {
-                merged.forEach { category ->
-                    put(JSONObject().put("id", category.id).put("name", category.name).put("color", category.color).put("icon", category.icon))
+                activeCategories.forEach { category ->
+                    put(
+                        JSONObject()
+                            .put("id", category.id)
+                            .put("name", category.name)
+                            .put("color", category.color)
+                            .put("icon", category.icon)
+                            .put("updatedAt", category.updatedAt),
+                    )
                 }
             }.toString())
+        }
+        val tombstones = merged.filter { it.deletedAt != null }
+        if (tombstones != remoteTombstones || (projectSnapshot.missing && tombstones.isNotEmpty())) {
+            if (tombstones.isEmpty()) projectData.remove(categoryTombstonesKey)
+            else projectData.put(categoryTombstonesKey, JSONArray().apply {
+                tombstones.forEach { category ->
+                    put(
+                        JSONObject()
+                            .put("id", category.id)
+                            .put("name", category.name)
+                            .put("color", category.color)
+                            .put("icon", category.icon)
+                            .put("updatedAt", category.updatedAt)
+                            .put("deletedAt", category.deletedAt),
+                    )
+                }
+            })
+            if (projectData.length() > 0) putProjectData(base, token, projectData)
+        }
+        return merged
+    }
+
+    private fun parseCategoryTombstones(array: JSONArray?): List<TaskCategory> = buildList {
+        if (array == null) return@buildList
+        for (index in 0 until array.length()) {
+            val raw = array.optJSONObject(index) ?: continue
+            val id = raw.optString("id", "").trim()
+            val deletedAt = raw.optLong("deletedAt", 0L)
+            if (id.isBlank() || deletedAt <= 0L) continue
+            add(
+                TaskCategory(
+                    id = id,
+                    name = raw.optString("name", id).ifBlank { id },
+                    color = raw.optString("color", "#27AE60").ifBlank { "#27AE60" },
+                    icon = raw.optString("icon", ""),
+                    updatedAt = raw.optLong("updatedAt", deletedAt),
+                    deletedAt = deletedAt,
+                ),
+            )
+        }
+    }
+
+    private fun reassignDeletedCategoryTasks(categories: List<TaskCategory>) {
+        val deletedIds = categories.filter { it.deletedAt != null }.mapTo(mutableSetOf()) { it.id }
+        if (deletedIds.isEmpty()) return
+        database.all(includeDeleted = true).filter { !it.deleted && it.categoryId in deletedIds }.forEach { task ->
+            database.save(task.copy(categoryId = "life", updatedAt = System.currentTimeMillis(), dirty = true))
         }
     }
 
@@ -396,18 +485,21 @@ class SiyuanSyncClient(context: Context) {
         var changed = false
         localProjects.values.forEach { project ->
             if (!projectData.has(project.id) && project.id.startsWith("project_mobile_")) {
-                val now = java.time.Instant.now().toString()
+                val modifiedAt = project.modifiedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
+                val now = java.time.Instant.ofEpochMilli(modifiedAt).toString()
                 projectData.put(
                     project.id,
                     JSONObject()
                         .put("id", project.id)
                         .put("title", project.name)
                         .put("name", project.name)
-                        .put("status", "active")
+                        .put("status", if (project.archived) "archived" else "active")
                         .put("color", project.color)
                         .put("priority", "none")
                         .put("createdTime", now)
                         .put("updatedTime", now)
+                        .put("modifiedAt", modifiedAt)
+                        .put("archived", project.archived)
                         .put("sort", project.sort)
                         .put("folderId", project.folderId)
                         .put("tags", project.tags.toJsonArray()),
@@ -417,7 +509,21 @@ class SiyuanSyncClient(context: Context) {
         }
         projectData.keys().forEach { projectId ->
             val projectJson = projectData.optJSONObject(projectId) ?: return@forEach
-            val localTags = localProjects[projectId]?.tags.orEmpty()
+            val localProject = localProjects[projectId]
+            if (localProject != null && localProject.modifiedAt > parseProjectModifiedAt(projectJson)) {
+                val modifiedAt = localProject.modifiedAt
+                projectJson.put("title", localProject.name)
+                    .put("name", localProject.name)
+                    .put("color", localProject.color)
+                    .put("sort", localProject.sort)
+                    .put("folderId", localProject.folderId)
+                    .put("archived", localProject.archived)
+                    .put("status", if (localProject.archived) "archived" else "active")
+                    .put("updatedTime", java.time.Instant.ofEpochMilli(modifiedAt).toString())
+                    .put("modifiedAt", modifiedAt)
+                changed = true
+            }
+            val localTags = localProject?.tags.orEmpty()
             val rawTags = projectJson.optJSONArray("tags")
             val remoteTags = parseProjectTags(rawTags)
             val mergedTags = (remoteTags + localTags).distinctBy { it.id }
@@ -435,6 +541,11 @@ class SiyuanSyncClient(context: Context) {
         }
         if (snapshot.missing && projectData.length() == 0) return
         if (changed) putProjectData(base, token, projectData)
+    }
+
+    private fun parseProjectModifiedAt(project: JSONObject): Long {
+        project.optLong("modifiedAt", project.optLong("updatedAt", 0L)).takeIf { it > 0L }?.let { return it }
+        return runCatching { java.time.Instant.parse(project.optString("updatedTime", "")).toEpochMilli() }.getOrDefault(0L)
     }
 
     private fun getKanbanStatuses(base: String, token: String): List<TaskKanbanStatus>? {

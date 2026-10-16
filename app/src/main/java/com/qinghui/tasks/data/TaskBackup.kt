@@ -188,11 +188,20 @@ object TaskBackup {
         .put("name", name)
         .put("color", color)
         .put("icon", icon)
+        .put("updatedAt", updatedAt)
+        .put("deletedAt", deletedAt ?: JSONObject.NULL)
 
     private fun JSONObject.toCategory(): TaskCategory {
         val id = optString("id", "")
         require(id.isNotBlank()) { "备份中有分类缺少 ID" }
-        return TaskCategory(id, optString("name", id), optString("color", "#27AE60"), optString("icon", ""))
+        return TaskCategory(
+            id = id,
+            name = optString("name", id),
+            color = optString("color", "#27AE60"),
+            icon = optString("icon", ""),
+            updatedAt = optLong("updatedAt", 0L),
+            deletedAt = if (isNull("deletedAt")) null else optLong("deletedAt").takeIf { it > 0L },
+        )
     }
 
     private fun TaskProject.toBackupJson() = JSONObject()
@@ -202,6 +211,8 @@ object TaskBackup {
         .put("sort", sort)
         .put("folderId", folderId)
         .put("tags", tags.toJsonArray())
+        .put("modifiedAt", modifiedAt)
+        .put("archived", archived)
 
     private fun JSONObject.toProject(): TaskProject {
         val id = optString("id", "")
@@ -213,6 +224,8 @@ object TaskBackup {
             sort = optInt("sort", 0),
             folderId = optString("folderId", "").takeUnless { it == "null" }.orEmpty(),
             tags = parseProjectTags(optJSONArray("tags")),
+            modifiedAt = optLong("modifiedAt", 0L),
+            archived = optBoolean("archived", false),
         )
     }
 

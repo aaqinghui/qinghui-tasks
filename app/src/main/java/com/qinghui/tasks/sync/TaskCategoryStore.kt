@@ -13,6 +13,8 @@ class TaskCategoryStore(context: Context) {
         parse(JSONArray(saved)).ifEmpty { TaskCategory.defaultCategories }
     }.getOrDefault(TaskCategory.defaultCategories)
 
+    fun active(): List<TaskCategory> = all().filter { it.deletedAt == null }
+
     fun hasSaved(): Boolean = preferences.contains(KEY_CATEGORIES)
 
     fun save(categories: List<TaskCategory>) {
@@ -23,7 +25,9 @@ class TaskCategoryStore(context: Context) {
                         .put("id", category.id)
                         .put("name", category.name)
                         .put("color", category.color)
-                        .put("icon", category.icon),
+                        .put("icon", category.icon)
+                        .put("updatedAt", category.updatedAt)
+                        .put("deletedAt", category.deletedAt ?: JSONObject.NULL),
                 )
             }
         }
@@ -38,7 +42,16 @@ class TaskCategoryStore(context: Context) {
             val name = raw.optString("name", id).takeUnless { it == "null" }.orEmpty().ifBlank { id }
             val color = raw.optString("color", "#27AE60").takeUnless { it == "null" }.orEmpty().ifBlank { "#27AE60" }
             val icon = raw.optString("icon", "").takeUnless { it == "null" }.orEmpty()
-            add(TaskCategory(id, name, color, icon))
+            add(
+                TaskCategory(
+                    id,
+                    name,
+                    color,
+                    icon,
+                    raw.optLong("updatedAt", 0L),
+                    if (raw.isNull("deletedAt")) null else raw.optLong("deletedAt").takeIf { it > 0L },
+                ),
+            )
         }
     }
 
