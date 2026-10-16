@@ -46,7 +46,7 @@ data class Task(
             val keys = instances.keys()
             while (keys.hasNext()) {
                 val state = instances.optJSONObject(keys.next()) ?: continue
-                if (state.optString("time", "").isNotBlank()) return true
+                if (state.has("time") && !state.isNull("time") && state.optString("time").isNotBlank()) return true
                 if ((state.optJSONArray("reminderTimes")?.length() ?: 0) > 0) return true
             }
             return false
@@ -77,6 +77,24 @@ data class Task(
         if (date !in existing) excluded.put(date)
         repeat.put("excludeDates", excluded)
         repeat.optJSONObject("instances")?.remove(date)
+        return copy(repeatJson = repeat.toString(), updatedAt = System.currentTimeMillis(), dirty = true)
+    }
+
+    fun withRepeatInstanceEdits(date: String, occurrence: Task): Task {
+        val repeat = runCatching { JSONObject(repeatJson) }.getOrElse { JSONObject() }
+        val instances = repeat.optJSONObject("instances") ?: JSONObject()
+        val state = instances.optJSONObject(date) ?: JSONObject()
+        state.put("title", occurrence.title.trim())
+        state.put("note", occurrence.note)
+        if (occurrence.dueDate.isNotBlank()) state.put("date", occurrence.dueDate)
+        if (occurrence.dueTime.isBlank()) state.put("time", JSONObject.NULL) else state.put("time", occurrence.dueTime)
+        state.put("reminderTimes", runCatching { JSONArray(occurrence.reminderTimesJson) }.getOrElse { JSONArray() })
+        state.put("priority", occurrence.priority.wireValue)
+        state.put("categoryId", occurrence.categoryId)
+        state.put("projectId", occurrence.projectId)
+        state.put("modifiedAt", LocalDate.now().toString())
+        instances.put(date, state)
+        repeat.put("instances", instances)
         return copy(repeatJson = repeat.toString(), updatedAt = System.currentTimeMillis(), dirty = true)
     }
 
