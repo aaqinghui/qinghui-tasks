@@ -65,6 +65,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -137,6 +138,8 @@ private fun QinghuiApp() {
     var tasks by remember { mutableStateOf<List<Task>>(emptyList()) }
     var tab by rememberSaveable { mutableStateOf(TaskTab.Today) }
     var showEditor by remember { mutableStateOf(false) }
+    var editingTask by remember { mutableStateOf<Task?>(null) }
+    var editorSession by remember { mutableStateOf(0) }
     var showSettings by remember { mutableStateOf(false) }
     var searchOpen by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -167,6 +170,12 @@ private fun QinghuiApp() {
             }
             runCatching { alarmSettings.launch(intent) }
         }
+    }
+
+    fun openEditor(task: Task?) {
+        editingTask = task
+        editorSession++
+        showEditor = true
     }
 
     val visibleTasks = remember(tasks, tab, query, selectedCategory) {
@@ -248,7 +257,7 @@ private fun QinghuiApp() {
         },
         floatingActionButton = {
             FloatingActionButton(
-                onClick = { showEditor = true },
+                onClick = { openEditor(null) },
                 containerColor = Blue,
                 contentColor = Color.White,
                 shape = CircleShape,
@@ -283,26 +292,34 @@ private fun QinghuiApp() {
                             item { SectionHeading("已逾期", active.count { it.dueDate.isNotBlank() && it.dueDate < Task.today() }, HighRed) }
                         }
                         items(active, key = { it.id }) { task ->
-                            TaskRow(task) {
-                                scope.launch {
+                            TaskRow(
+                                task = task,
+                                onToggle = {
+                                    scope.launch {
                                     val updated = task.withCompletion(!task.completed)
                                     repository.save(updated)
                                     if (updated.completed) NotificationScheduler.cancel(context, task.id) else ensureReminderAccess(updated)
                                     refresh()
-                                }
-                            }
+                                    }
+                                },
+                                onEdit = { openEditor(task) },
+                            )
                         }
                         if (completed.isNotEmpty()) {
                             item { SectionHeading("已完成", completed.size, Green) }
                             items(completed, key = { "done-${it.id}" }) { task ->
-                                TaskRow(task) {
-                                    scope.launch {
+                                TaskRow(
+                                    task = task,
+                                    onToggle = {
+                                        scope.launch {
                                         val updated = task.withCompletion(false)
                                         repository.save(updated)
                                         ensureReminderAccess(updated)
                                         refresh()
-                                    }
-                                }
+                                        }
+                                    },
+                                    onEdit = { openEditor(task) },
+                                )
                             }
                         }
                     }
@@ -311,20 +328,33 @@ private fun QinghuiApp() {
         }
     }
 
-    if (showEditor) {
+    if (showEditor) key(editorSession) {
         TaskEditorDialog(
-            onDismiss = { showEditor = false },
+            initialTask = editingTask,
+            onDismiss = { showEditor = false; editingTask = null },
             onSave = { title, note, date, time, priority, category ->
-                val taskDate = if (date.isBlank() && tab == TaskTab.Today) Task.today() else date
-                val task = Task(
+                val existing = editingTask
+                val taskDate = if (existing == null && date.isBlank() && tab == TaskTab.Today) Task.today() else date
+                val task = existing?.copy(
+                    title = title.trim(),
+                    note = note.trim(),
+                    dueDate = taskDate,
+                    dueTime = time,
+                    priority = priority,
+                    categoryId = category,
+                    updatedAt = System.currentTimeMillis(),
+                    dirty = true,
+                ) ?: Task(
                     title = title.trim(), note = note.trim(), dueDate = taskDate, dueTime = time,
                     priority = priority, categoryId = category,
                 )
                 scope.launch {
+                    NotificationScheduler.cancel(context, task.id)
                     repository.save(task)
-                    ensureReminderAccess(task)
+                    if (!task.completed) ensureReminderAccess(task)
                     refresh()
                     showEditor = false
+                    editingTask = null
                 }
             },
         )
@@ -392,7 +422,7 @@ private fun SectionHeading(title: String, count: Int, color: Color) {
 }
 
 @Composable
-private fun TaskRow(task: Task, onToggle: () -> Unit) {
+private fun TaskRow(task: Task, onToggle: () -> Unit, onEdit: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         shape = RoundedCornerShape(16.dp),
@@ -401,7 +431,7 @@ private fun TaskRow(task: Task, onToggle: () -> Unit) {
         border = BorderStroke(1.dp, Line.copy(alpha = 0.7f)),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = 14.dp, vertical = 14.dp),
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onEdit).padding(horizontal = 14.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -469,20 +499,21 @@ private fun EmptyState(title: String, subtitle: String) {
 
 @Composable
 private fun TaskEditorDialog(
+    initialTask: Task?,
     onDismiss: () -> Unit,
     onSave: (String, String, String, String, TaskPriority, String) -> Unit,
 ) {
     val context = LocalContext.current
-    var title by rememberSaveable { mutableStateOf("") }
-    var note by rememberSaveable { mutableStateOf("") }
-    var date by rememberSaveable { mutableStateOf("") }
-    var time by rememberSaveable { mutableStateOf("") }
-    var priority by rememberSaveable { mutableStateOf(TaskPriority.NONE) }
-    var category by rememberSaveable { mutableStateOf("life") }
+    var title by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.title.orEmpty()) }
+    var note by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.note.orEmpty()) }
+    var date by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.dueDate.orEmpty()) }
+    var time by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.dueTime.orEmpty()) }
+    var priority by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.priority ?: TaskPriority.NONE) }
+    var category by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.categoryId ?: "life") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("新建任务", fontWeight = FontWeight.Bold) },
+        title = { Text(if (initialTask == null) "新建任务" else "编辑任务", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(title, { title = it }, label = { Text("任务名称") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -524,7 +555,9 @@ private fun TaskEditorDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { if (title.isNotBlank()) onSave(title, note, date, time, priority, category) }, enabled = title.isNotBlank()) { Text("添加") }
+            Button(onClick = { if (title.isNotBlank()) onSave(title, note, date, time, priority, category) }, enabled = title.isNotBlank()) {
+                Text(if (initialTask == null) "添加" else "保存")
+            }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )
