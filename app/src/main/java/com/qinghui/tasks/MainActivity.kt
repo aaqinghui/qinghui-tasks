@@ -150,19 +150,13 @@ private fun QinghuiApp() {
     }
     LaunchedEffect(Unit) { refresh() }
 
-    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val alarmSettings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         scope.launch {
             repository.all().forEach { NotificationScheduler.schedule(context, it) }
         }
     }
 
-    fun ensureReminderAccess(task: Task) {
-        if (task.dueTime.isBlank()) return
-        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-        NotificationScheduler.schedule(context, task)
+    fun requestExactAlarmAccess() {
         val alarmManager = context.getSystemService(android.content.Context.ALARM_SERVICE) as android.app.AlarmManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
             val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
@@ -170,6 +164,26 @@ private fun QinghuiApp() {
             }
             runCatching { alarmSettings.launch(intent) }
         }
+    }
+
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            scope.launch {
+                repository.all().forEach { NotificationScheduler.schedule(context, it) }
+                requestExactAlarmAccess()
+            }
+        }
+    }
+
+    fun ensureReminderAccess(task: Task) {
+        if (task.dueTime.isBlank()) return
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            NotificationScheduler.schedule(context, task)
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+        NotificationScheduler.schedule(context, task)
+        requestExactAlarmAccess()
     }
 
     fun openEditor(task: Task?) {
