@@ -1,0 +1,121 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 60;
+	objects = {
+
+/* Begin PBXBuildFile section */
+	C10000000000000000000001 /* QinghuiTasksCore in Frameworks */ = {isa = PBXBuildFile; productRef = E10000000000000000000001 /* QinghuiTasksCore */; };
+	C10000000000000000000002 /* QinghuiTasksApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000001 /* QinghuiTasksApp.swift */; };
+	C10000000000000000000003 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000002 /* AppModel.swift */; };
+	C10000000000000000000004 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000003 /* ContentView.swift */; };
+	C10000000000000000000005 /* QuickAddSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000004 /* QuickAddSheet.swift */; };
+	C10000000000000000000006 /* TaskEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000005 /* TaskEditorView.swift */; };
+	C10000000000000000000007 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000006 /* SettingsView.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+	B10000000000000000000001 /* QinghuiTasksApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QinghuiTasksApp.swift; sourceTree = "<group>"; };
+	B10000000000000000000002 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+	B10000000000000000000003 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+	B10000000000000000000004 /* QuickAddSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickAddSheet.swift; sourceTree = "<group>"; };
+	B10000000000000000000005 /* TaskEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskEditorView.swift; sourceTree = "<group>"; };
+	B10000000000000000000006 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+	B10000000000000000000007 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = QinghuiTasks/Config/Info.plist; sourceTree = "<group>"; };
+	F10000000000000000000001 /* QinghuiTasks.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = QinghuiTasks.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+	D10000000000000000000001 /* Frameworks */ = {
+		isa = PBXFrameworksBuildPhase;
+		buildActionMask = 2147483647;
+		files = (C10000000000000000000001 /* QinghuiTasksCore in Frameworks */,);
+		runOnlyForDeploymentPostprocessing = 0;
+	};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+	A10000000000000000000001 = {
+		isa = PBXGroup;
+		children = (A10000000000000000000002 /* QinghuiTasksApp */, A10000000000000000000003 /* Products */, B10000000000000000000007 /* Info.plist */,);
+		sourceTree = "<group>";
+	};
+	A10000000000000000000002 /* QinghuiTasksApp */ = {
+		isa = PBXGroup;
+		children = (B10000000000000000000001 /* QinghuiTasksApp.swift */, B10000000000000000000002 /* AppModel.swift */, B10000000000000000000003 /* ContentView.swift */, B10000000000000000000004 /* QuickAddSheet.swift */, B10000000000000000000005 /* TaskEditorView.swift */, B10000000000000000000006 /* SettingsView.swift */,);
+		path = QinghuiTasks/Sources/QinghuiTasksApp;
+		sourceTree = "<group>";
+	};
+	A10000000000000000000003 /* Products */ = {isa = PBXGroup; children = (F10000000000000000000001 /* QinghuiTasks.app */,); name = Products; sourceTree = "<group>"; };
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+	D10000000000000000000002 /* QinghuiTasks */ = {
+		isa = PBXNativeTarget;
+		buildConfigurationList = E10000000000000000000002 /* Build configuration list for PBXNativeTarget "QinghuiTasks" */;
+		buildPhases = (D10000000000000000000003 /* Sources */, D10000000000000000000001 /* Frameworks */, D10000000000000000000004 /* Resources */,);
+		buildRules = ();
+		dependencies = ();
+		name = QinghuiTasks;
+		packageProductDependencies = (E10000000000000000000001 /* QinghuiTasksCore */,);
+		productName = QinghuiTasks;
+		productReference = F10000000000000000000001 /* QinghuiTasks.app */;
+		productType = "com.apple.product-type.application";
+	};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+	D10000000000000000000005 /* Project object */ = {
+		isa = PBXProject;
+		attributes = {BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 1600; LastUpgradeCheck = 1600; TargetAttributes = {D10000000000000000000002 = {CreatedOnToolsVersion = 16.0; }; }; };
+		buildConfigurationList = E10000000000000000000003 /* Build configuration list for PBXProject "QinghuiTasks" */;
+		compatibilityVersion = "Xcode 15.0";
+		developmentRegion = zh-Hans;
+		hasScannedForEncodings = 0;
+		knownRegions = (en, Base, zh-Hans,);
+		mainGroup = A10000000000000000000001;
+		packageReferences = (E10000000000000000000004 /* Local Swift Package reference QinghuiTasksCore */,);
+		productRefGroup = A10000000000000000000003 /* Products */;
+		projectDirPath = "";
+		projectRoot = "";
+		targets = (D10000000000000000000002 /* QinghuiTasks */,);
+	};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+	D10000000000000000000004 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+	D10000000000000000000003 /* Sources */ = {
+		isa = PBXSourcesBuildPhase;
+		buildActionMask = 2147483647;
+		files = (C10000000000000000000002 /* QinghuiTasksApp.swift in Sources */, C10000000000000000000003 /* AppModel.swift in Sources */, C10000000000000000000004 /* ContentView.swift in Sources */, C10000000000000000000005 /* QuickAddSheet.swift in Sources */, C10000000000000000000006 /* TaskEditorView.swift in Sources */, C10000000000000000000007 /* SettingsView.swift in Sources */,);
+		runOnlyForDeploymentPostprocessing = 0;
+	};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+	E10000000000000000000005 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; INFOPLIST_FILE = QinghuiTasks/Config/Info.plist; IPHONEOS_DEPLOYMENT_TARGET = 17.0; MARKETING_VERSION = 0.1.0; PRODUCT_BUNDLE_IDENTIFIER = com.qinghui.tasks.ios; PRODUCT_NAME = "$(TARGET_NAME)"; SDKROOT = iphoneos; SWIFT_VERSION = 6.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Debug; };
+	E10000000000000000000006 /* Release */ = {isa = XCBuildConfiguration; buildSettings = {ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; INFOPLIST_FILE = QinghuiTasks/Config/Info.plist; IPHONEOS_DEPLOYMENT_TARGET = 17.0; MARKETING_VERSION = 0.1.0; PRODUCT_BUNDLE_IDENTIFIER = com.qinghui.tasks.ios; PRODUCT_NAME = "$(TARGET_NAME)"; SDKROOT = iphoneos; SWIFT_VERSION = 6.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Release; };
+	E10000000000000000000007 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {SWIFT_VERSION = 6.0; }; name = Debug; };
+	E10000000000000000000008 /* Release */ = {isa = XCBuildConfiguration; buildSettings = {SWIFT_VERSION = 6.0; }; name = Release; };
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+	E10000000000000000000002 /* Build configuration list for PBXNativeTarget "QinghuiTasks" */ = {isa = XCConfigurationList; buildConfigurations = (E10000000000000000000005 /* Debug */, E10000000000000000000006 /* Release */,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+	E10000000000000000000003 /* Build configuration list for PBXProject "QinghuiTasks" */ = {isa = XCConfigurationList; buildConfigurations = (E10000000000000000000007 /* Debug */, E10000000000000000000008 /* Release */,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+	E10000000000000000000004 /* Local Swift Package reference QinghuiTasksCore */ = {isa = XCLocalSwiftPackageReference; relativePath = QinghuiTasks; };
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+	E10000000000000000000001 /* QinghuiTasksCore */ = {isa = XCSwiftPackageProductDependency; package = E10000000000000000000004 /* Local Swift Package reference QinghuiTasksCore */; productName = QinghuiTasksCore; };
+/* End XCSwiftPackageProductDependency section */
+
+	};
+	rootObject = D10000000000000000000005 /* Project object */;
+}

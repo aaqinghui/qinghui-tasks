@@ -28,6 +28,10 @@
 
 调试 APK 输出到 `app/build/outputs/apk/debug/app-debug.apk`。工程使用本机 Android SDK 的 `local.properties`，该文件不会提交到 Git。
 
+## iOS
+
+SwiftUI 客户端工程位于 `ios/QinghuiTasks.xcodeproj`；数据核心与 Android 共用备份 JSON 和思源/S3 协议。开发说明见 `ios/README.md`。
+
 ## 数据与同步
 
 - 本机任务保存在应用私有目录的 SQLite 数据库中。

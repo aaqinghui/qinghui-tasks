@@ -5,3 +5,4 @@ local.properties
 *.iml
 .idea/
 滴答清单.apk
+.build/
