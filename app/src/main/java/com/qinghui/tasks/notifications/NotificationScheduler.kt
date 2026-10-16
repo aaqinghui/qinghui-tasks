@@ -23,7 +23,7 @@ object NotificationScheduler {
 
     fun schedule(context: Context, task: Task) {
         cancelAlarms(context, task.id)
-        if (task.completed || task.deleted || task.scheduleDate.isBlank()) return
+        if (task.completed || task.deleted || task.isAbandoned || task.scheduleDate.isBlank()) return
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         if (task.supportsRepeatExpansion()) {
             val today = LocalDate.now()
@@ -49,7 +49,7 @@ object NotificationScheduler {
     }
 
     internal fun scheduleNextRepeatSlot(context: Context, task: Task, slot: Int, afterOriginalDate: String) {
-        if (!task.supportsRepeatExpansion() || task.completed || task.deleted) return
+        if (!task.supportsRepeatExpansion() || task.completed || task.deleted || task.isAbandoned) return
         val start = runCatching { LocalDate.parse(afterOriginalDate).plusDays(1) }.getOrNull() ?: return
         val occurrences = task.repeatOccurrences(start, start.plusDays(366))
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager

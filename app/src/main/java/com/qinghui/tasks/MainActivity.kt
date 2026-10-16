@@ -437,14 +437,14 @@ private fun QinghuiApp() {
             .filter { task ->
                 if (query.isNotBlank()) true else when (tab) {
                     TaskTab.Inbox -> task.projectId == "inbox"
-                    TaskTab.Today -> task.scheduleDate.isNotBlank() && task.scheduleDate <= selectedDate
-                    TaskTab.Upcoming -> task.scheduleDate > today || (task.endDate > today && task.scheduleDate <= today)
+                    TaskTab.Today -> !task.isAbandoned && task.scheduleDate.isNotBlank() && task.scheduleDate <= selectedDate
+                    TaskTab.Upcoming -> !task.isAbandoned && (task.scheduleDate > today || (task.endDate > today && task.scheduleDate <= today))
                     TaskTab.Lists ->
                         (selectedProjectId == "全部" || task.projectId == selectedProjectId) &&
                             (selectedCategory == "全部" || task.categoryId == selectedCategory)
                 }
             }
-            .filter { query.isBlank() || it.title.contains(query, true) || it.note.contains(query, true) || it.url.contains(query, true) }
+            .filter { query.isBlank() || it.title.contains(query, true) || it.note.contains(query, true) || it.url.contains(query, true) || kanbanStatusLabel(it.kanbanStatus).contains(query, true) }
             .toList()
             .sortedWith(
                 compareBy<Task> { it.completed }
@@ -674,7 +674,7 @@ private fun QinghuiApp() {
             defaultProjectId = if (tab == TaskTab.Lists && selectedProjectId != "全部") selectedProjectId else "inbox",
             defaultDueDate = selectedDate,
             onDismiss = { showEditor = false; editingTask = null },
-            onSave = { title, note, date, time, reminderTimesJson, repeatJson, priority, category, projectId, parentId, endDate, endTime, url ->
+            onSave = { title, note, date, time, reminderTimesJson, repeatJson, priority, category, projectId, parentId, endDate, endTime, url, kanbanStatus ->
                 val existing = editingTask
                 val hasReminder = time.isNotBlank() || endTime.isNotBlank() || reminderTimeLabels(reminderTimesJson).isNotEmpty()
                 val hasRepeat = runCatching { JSONObject(repeatJson).optBoolean("enabled", false) }.getOrDefault(false)
@@ -691,6 +691,7 @@ private fun QinghuiApp() {
                     reminderTimesJson = reminderTimesJson,
                     repeatJson = repeatJson,
                     priority = priority,
+                    kanbanStatus = kanbanStatus,
                     categoryId = category,
                     projectId = projectId,
                     parentId = parentId.takeIf { it.isNotBlank() },
@@ -698,7 +699,7 @@ private fun QinghuiApp() {
                     dirty = true,
                 ) ?: Task(
                     title = title.trim(), note = note.trim(), dueDate = taskDate, dueTime = time,
-                    endDate = endDate, endTime = endTime, url = url.trim(),
+                    endDate = endDate, endTime = endTime, url = url.trim(), kanbanStatus = kanbanStatus,
                     reminderTimesJson = reminderTimesJson, repeatJson = repeatJson,
                     priority = priority, categoryId = category, projectId = projectId,
                     parentId = parentId.takeIf { it.isNotBlank() },
@@ -1003,7 +1004,7 @@ private fun TaskRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (task.note.isNotBlank() || task.scheduleDate.isNotBlank() || task.endDate.isNotBlank() || task.priority != TaskPriority.NONE || task.reminderTimesJson.isNotBlank() || task.isRepeating || task.url.isNotBlank()) {
+                if (task.note.isNotBlank() || task.scheduleDate.isNotBlank() || task.endDate.isNotBlank() || task.priority != TaskPriority.NONE || task.reminderTimesJson.isNotBlank() || task.isRepeating || task.url.isNotBlank() || task.kanbanStatus.isNotBlank()) {
                     Spacer(Modifier.height(5.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (task.scheduleDate.isNotBlank()) {
@@ -1017,6 +1018,7 @@ private fun TaskRow(
                         val extraReminderTimes = reminderTimeLabels(task.reminderTimesJson)
                         if (extraReminderTimes.isNotEmpty()) Text("⏰ ${extraReminderTimes.size + if (task.scheduleTime.isNotBlank()) 1 else 0}次", color = Muted, fontSize = 11.sp)
                         if (task.isRepeating) Text("↻ ${repeatRuleLabel(task.repeatJson)}", color = Blue, fontSize = 11.sp)
+                        if (task.kanbanStatus.isNotBlank()) Text("· ${kanbanStatusLabel(task.kanbanStatus)}", color = if (task.isAbandoned) Muted else Blue, fontSize = 11.sp)
                         if (task.note.isNotBlank()) Text(task.note, color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     if (task.url.isNotBlank()) {
@@ -1107,7 +1109,7 @@ private fun TaskEditorDialog(
     defaultProjectId: String,
     defaultDueDate: String,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, String, String, String, TaskPriority, String, String, String, String, String, String) -> Unit,
+    onSave: (String, String, String, String, String, String, TaskPriority, String, String, String, String, String, String, String) -> Unit,
     onDelete: (Task) -> Unit,
 ) {
     val context = LocalContext.current
@@ -1129,11 +1131,13 @@ private fun TaskEditorDialog(
     var parentId by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.parentId.orEmpty()) }
     var priority by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.priority ?: TaskPriority.NONE) }
     var category by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.categoryId ?: "life") }
+    var kanbanStatus by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.kanbanStatus.orEmpty()) }
     var projectId by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.projectId ?: defaultProjectId) }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
     var repeatMenuExpanded by remember { mutableStateOf(false) }
     var repeatEndMenuExpanded by remember { mutableStateOf(false) }
     var parentMenuExpanded by remember { mutableStateOf(false) }
+    var kanbanStatusMenuExpanded by remember { mutableStateOf(false) }
     val categoryChoices = if (categories.any { it.id == category }) categories else {
         listOf(TaskCategory(category, category, "#27AE60")) + categories
     }
@@ -1310,6 +1314,22 @@ private fun TaskEditorDialog(
                         }
                     }
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("思源看板", color = Muted, fontSize = 12.sp)
+                    Box {
+                        TextButton(onClick = { kanbanStatusMenuExpanded = true }) {
+                            Text(kanbanStatusLabel(kanbanStatus), color = if (kanbanStatus.isBlank()) Muted else Blue, fontSize = 12.sp)
+                        }
+                        DropdownMenu(expanded = kanbanStatusMenuExpanded, onDismissRequest = { kanbanStatusMenuExpanded = false }) {
+                            kanbanStatusChoices(kanbanStatus).forEach { (value, label) ->
+                                DropdownMenuItem(
+                                    text = { Text(label) },
+                                    onClick = { kanbanStatus = value; kanbanStatusMenuExpanded = false },
+                                )
+                            }
+                        }
+                    }
+                }
                 if (!isSingleOccurrence) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("重复", color = Muted, fontSize = 12.sp)
@@ -1467,7 +1487,7 @@ private fun TaskEditorDialog(
         },
         confirmButton = {
             Button(onClick = {
-                if (title.isNotBlank()) onSave(title, note, date, time, reminderTimesJson, repeatJson, priority, category, projectId, parentId, endDate, endTime, url)
+                if (title.isNotBlank()) onSave(title, note, date, time, reminderTimesJson, repeatJson, priority, category, projectId, parentId, endDate, endTime, url, kanbanStatus)
             }, enabled = title.isNotBlank() && validRepeatEnd && validDateRange) {
                 Text(if (initialTask == null) "添加" else if (isSingleOccurrence) "保存本次" else "保存")
             }
@@ -1670,6 +1690,27 @@ private fun taskScheduleLabel(task: Task, referenceDate: String): String {
     }
     val end = dueText(task.copy(dueDate = task.endDate, dueTime = task.endTime), referenceDate)
     return "$start – $end"
+}
+
+private fun kanbanStatusLabel(status: String): String = when (status) {
+    "" -> "默认（进行中）"
+    "doing" -> "进行中"
+    "short_term" -> "短期"
+    "long_term" -> "长期"
+    "completed" -> "看板已完成"
+    "abandoned" -> "放弃"
+    else -> status
+}
+
+private fun kanbanStatusChoices(current: String): List<Pair<String, String>> {
+    val builtIns = listOf(
+        "" to "默认（进行中）",
+        "doing" to "进行中",
+        "short_term" to "短期",
+        "long_term" to "长期",
+        "abandoned" to "放弃",
+    )
+    return if (current.isBlank() || builtIns.any { it.first == current }) builtIns else builtIns + (current to current)
 }
 
 private fun openTaskUrl(context: android.content.Context, rawUrl: String) {

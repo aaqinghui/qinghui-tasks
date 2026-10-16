@@ -25,6 +25,7 @@ data class Task(
     val reminderTimesJson: String = "",
     val repeatJson: String = "",
     val priority: TaskPriority = TaskPriority.NONE,
+    val kanbanStatus: String = "",
     val categoryId: String = "life",
     val projectId: String = "inbox",
     val parentId: String? = null,
@@ -45,6 +46,7 @@ data class Task(
     val reminderDate: String
         get() = if (dueTime.isBlank() && endTime.isNotBlank()) endDate.ifBlank { scheduleDate } else scheduleDate
     val hasSyncConflict: Boolean get() = conflictRemoteDeleted || conflictRemoteJson.isNotBlank()
+    val isAbandoned: Boolean get() = kanbanStatus == "abandoned"
     val isRepeating: Boolean get() = runCatching { JSONObject(repeatJson).optBoolean("enabled", false) }.getOrDefault(false)
     val hasReminderTimeConfiguration: Boolean
         get() {
@@ -100,6 +102,7 @@ data class Task(
         if (occurrence.url.isBlank()) state.put("url", JSONObject.NULL) else state.put("url", occurrence.url.trim())
         state.put("reminderTimes", runCatching { JSONArray(occurrence.reminderTimesJson) }.getOrElse { JSONArray() })
         state.put("priority", occurrence.priority.wireValue)
+        if (occurrence.kanbanStatus.isBlank()) state.put("kanbanStatus", JSONObject.NULL) else state.put("kanbanStatus", occurrence.kanbanStatus)
         state.put("categoryId", occurrence.categoryId)
         state.put("projectId", occurrence.projectId)
         state.put("modifiedAt", LocalDate.now().toString())
@@ -116,6 +119,7 @@ data class Task(
         json.put("completed", completed)
         json.put("createdAt", createdAt)
         json.put("priority", priority.wireValue)
+        if (kanbanStatus.isBlank()) json.remove("kanbanStatus") else json.put("kanbanStatus", kanbanStatus)
         json.put("categoryId", categoryId)
         json.put("projectId", projectId.ifBlank { "inbox" })
         if (parentId.isNullOrBlank()) json.remove("parentId") else json.put("parentId", parentId)
@@ -151,6 +155,7 @@ data class Task(
                 reminderTimesJson = json.optJSONArray("reminderTimes")?.toString().orEmpty(),
                 repeatJson = json.optJSONObject("repeat")?.toString().orEmpty(),
                 priority = TaskPriority.fromWire(json.optString("priority", "none")),
+                kanbanStatus = json.optString("kanbanStatus", "").takeUnless { it == "null" }.orEmpty(),
                 categoryId = json.optString("categoryId", "life").ifBlank { "life" },
                 projectId = json.optString("projectId", "inbox").ifBlank { "inbox" },
                 parentId = if (json.has("parentId") && !json.isNull("parentId")) {

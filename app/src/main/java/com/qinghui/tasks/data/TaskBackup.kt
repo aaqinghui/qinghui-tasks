@@ -99,6 +99,7 @@ object TaskBackup {
         .put("reminderTimesJson", reminderTimesJson)
         .put("repeatJson", repeatJson)
         .put("priority", priority.wireValue)
+        .put("kanbanStatus", kanbanStatus)
         .put("categoryId", categoryId)
         .put("projectId", projectId)
         .put("parentId", parentId ?: JSONObject.NULL)
@@ -136,6 +137,7 @@ object TaskBackup {
             reminderTimesJson = optString("reminderTimesJson", ""),
             repeatJson = optString("repeatJson", ""),
             priority = TaskPriority.fromWire(optString("priority", "none")),
+            kanbanStatus = if (has("kanbanStatus")) optString("kanbanStatus", "").takeUnless { it == "null" }.orEmpty() else legacyString("kanbanStatus"),
             categoryId = optString("categoryId", "life"),
             projectId = optString("projectId", "inbox"),
             parentId = if (isNull("parentId")) null else optString("parentId").takeIf { it.isNotBlank() },

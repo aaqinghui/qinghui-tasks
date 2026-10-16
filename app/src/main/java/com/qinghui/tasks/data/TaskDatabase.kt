@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONObject
 
-class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.db", null, 7) {
+class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.db", null, 8) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TABLE tasks (
@@ -22,6 +22,7 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
                 reminder_times_json TEXT NOT NULL DEFAULT '',
                 repeat_json TEXT NOT NULL DEFAULT '',
                 priority TEXT NOT NULL DEFAULT 'none',
+                kanban_status TEXT NOT NULL DEFAULT '',
                 category_id TEXT NOT NULL DEFAULT 'life',
                 project_id TEXT NOT NULL DEFAULT 'inbox',
                 parent_id TEXT,
@@ -137,6 +138,26 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
                 )
             }
         }
+        if (oldVersion < 8) {
+            db.execSQL("ALTER TABLE tasks ADD COLUMN kanban_status TEXT NOT NULL DEFAULT ''")
+            val statusUpdates = buildList {
+                db.rawQuery("SELECT id, remote_json, baseline_json FROM tasks", null).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val remote = runCatching { JSONObject(cursor.getString(1).orEmpty()) }.getOrElse { JSONObject() }
+                        val baseline = runCatching { JSONObject(cursor.getString(2).orEmpty()) }.getOrElse { JSONObject() }
+                        val status = when {
+                            remote.has("kanbanStatus") -> remote.optString("kanbanStatus", "").takeUnless { it == "null" }.orEmpty()
+                            baseline.has("kanbanStatus") -> baseline.optString("kanbanStatus", "").takeUnless { it == "null" }.orEmpty()
+                            else -> ""
+                        }
+                        if (status.isNotBlank()) add(cursor.getString(0) to status)
+                    }
+                }
+            }
+            statusUpdates.forEach { (id, status) ->
+                db.execSQL("UPDATE tasks SET kanban_status = ? WHERE id = ?", arrayOf(status, id))
+            }
+        }
     }
 
     fun all(includeDeleted: Boolean = false): List<Task> = readableDatabase.rawQuery(
@@ -217,6 +238,7 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
         put("reminder_times_json", reminderTimesJson)
         put("repeat_json", repeatJson)
         put("priority", priority.wireValue)
+        put("kanban_status", kanbanStatus)
         put("category_id", categoryId)
         put("project_id", projectId)
         put("parent_id", parentId)
@@ -243,6 +265,7 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
         reminderTimesJson = getString(getColumnIndexOrThrow("reminder_times_json")),
         repeatJson = getString(getColumnIndexOrThrow("repeat_json")),
         priority = TaskPriority.fromWire(getString(getColumnIndexOrThrow("priority"))),
+        kanbanStatus = getString(getColumnIndexOrThrow("kanban_status")),
         categoryId = getString(getColumnIndexOrThrow("category_id")),
         projectId = getString(getColumnIndexOrThrow("project_id")),
         parentId = getString(getColumnIndexOrThrow("parent_id")),
