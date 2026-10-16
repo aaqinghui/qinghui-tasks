@@ -26,12 +26,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -94,6 +98,7 @@ import com.qinghui.tasks.sync.SiyuanSyncClient
 import com.qinghui.tasks.sync.TaskCategoryStore
 import com.qinghui.tasks.sync.TaskProjectStore
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Calendar
@@ -145,11 +150,13 @@ private fun QinghuiApp() {
     var tasks by remember { mutableStateOf<List<Task>>(emptyList()) }
     var categories by remember { mutableStateOf(categoryStore.all()) }
     var projects by remember { mutableStateOf(projectStore.all()) }
+    var conflictTasks by remember { mutableStateOf<List<Task>>(emptyList()) }
     var tab by rememberSaveable { mutableStateOf(TaskTab.Today) }
     var showEditor by remember { mutableStateOf(false) }
     var editingTask by remember { mutableStateOf<Task?>(null) }
     var editorSession by remember { mutableStateOf(0) }
     var showSettings by remember { mutableStateOf(false) }
+    var showConflicts by remember { mutableStateOf(false) }
     var searchOpen by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf("全部") }
@@ -157,6 +164,7 @@ private fun QinghuiApp() {
 
     suspend fun refresh() {
         tasks = repository.all()
+        conflictTasks = repository.all(includeDeleted = true).filter { it.hasSyncConflict }
     }
     LaunchedEffect(Unit) { refresh() }
 
@@ -413,7 +421,15 @@ private fun QinghuiApp() {
         SiyuanSettingsDialog(
             initialUrl = settings.baseUrl(),
             tokenAlreadySaved = settings.token().isNotBlank(),
+            conflictCount = conflictTasks.size,
             onDismiss = { showSettings = false },
+            onOpenConflicts = {
+                showSettings = false
+                scope.launch {
+                    conflictTasks = repository.all(includeDeleted = true).filter { it.hasSyncConflict }
+                    showConflicts = true
+                }
+            },
             onSave = { url, token ->
                 settings.save(url, token)
                 Toast.makeText(context, "思源连接信息已保存", Toast.LENGTH_SHORT).show()
@@ -424,6 +440,7 @@ private fun QinghuiApp() {
                         .onSuccess { result ->
                             val refreshed = repository.all()
                             tasks = refreshed
+                            conflictTasks = repository.all(includeDeleted = true).filter { it.hasSyncConflict }
                             result.categories?.let { syncedCategories ->
                                 categories = syncedCategories
                                 categoryStore.save(syncedCategories)
@@ -437,6 +454,27 @@ private fun QinghuiApp() {
                             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                         }
                         .onFailure { error -> Toast.makeText(context, error.message ?: "同步失败", Toast.LENGTH_LONG).show() }
+                }
+            },
+        )
+    }
+
+    if (showConflicts) {
+        SyncConflictDialog(
+            tasks = conflictTasks,
+            onDismiss = { showConflicts = false },
+            onResolve = { conflictedTask, useSiyuanVersion ->
+                scope.launch {
+                    runCatching { repository.resolveConflict(conflictedTask, useSiyuanVersion) }
+                        .onSuccess {
+                            NotificationScheduler.cancel(context, conflictedTask.id)
+                            refresh()
+                            repository.all().forEach { NotificationScheduler.schedule(context, it) }
+                            if (conflictTasks.isEmpty()) showConflicts = false
+                            val choice = if (useSiyuanVersion) "已采用思源版本" else "已保留手机版本，下一次同步会写回"
+                            Toast.makeText(context, choice, Toast.LENGTH_LONG).show()
+                        }
+                        .onFailure { error -> Toast.makeText(context, error.message ?: "解决冲突失败", Toast.LENGTH_LONG).show() }
                 }
             },
         )
@@ -704,10 +742,60 @@ private fun TaskEditorDialog(
 }
 
 @Composable
+private fun SyncConflictDialog(
+    tasks: List<Task>,
+    onDismiss: () -> Unit,
+    onResolve: (Task, Boolean) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("同步冲突（${tasks.size}）") },
+        text = {
+            if (tasks.isEmpty()) {
+                Text("没有待处理冲突。", color = Muted)
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    tasks.forEach { task ->
+                        val remoteTitle = if (task.conflictRemoteDeleted) {
+                            "思源已删除这项任务"
+                        } else {
+                            runCatching { JSONObject(task.conflictRemoteJson).optString("title", "思源版本") }
+                                .getOrDefault("思源版本")
+                        }
+                        Column(
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Canvas).padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(task.title, color = Ink, fontWeight = FontWeight.SemiBold)
+                            Text(if (task.deleted) "手机：准备删除" else "手机：${task.title}", color = Muted, fontSize = 12.sp)
+                            Text("思源：$remoteTitle", color = Muted, fontSize = 12.sp)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                TextButton(onClick = { onResolve(task, false) }) {
+                                    Text(if (task.deleted) "保留手机删除" else "保留手机版")
+                                }
+                                TextButton(onClick = { onResolve(task, true) }) {
+                                    Text(if (task.conflictRemoteDeleted) "采用思源删除" else "采用思源版")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("完成") } },
+    )
+}
+
+@Composable
 private fun SiyuanSettingsDialog(
     initialUrl: String,
     tokenAlreadySaved: Boolean,
+    conflictCount: Int,
     onDismiss: () -> Unit,
+    onOpenConflicts: () -> Unit,
     onSave: (String, String) -> Unit,
     onSync: () -> Unit,
 ) {
@@ -728,6 +816,9 @@ private fun SiyuanSettingsDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text("建议使用 HTTPS；Token 使用 Android Keystore 加密保存。", color = Muted, fontSize = 11.sp)
+                if (conflictCount > 0) {
+                    TextButton(onClick = onOpenConflicts) { Text("处理同步冲突（$conflictCount）") }
+                }
             }
         },
         confirmButton = {

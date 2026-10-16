@@ -26,9 +26,13 @@ data class Task(
     val updatedAt: Long = System.currentTimeMillis(),
     val dirty: Boolean = true,
     val deleted: Boolean = false,
+    val conflictRemoteJson: String = "",
+    val conflictRemoteDeleted: Boolean = false,
     val remoteJson: String = "",
     val baselineJson: String = "",
 ) {
+    val hasSyncConflict: Boolean get() = conflictRemoteDeleted || conflictRemoteJson.isNotBlank()
+
     fun withCompletion(value: Boolean): Task = copy(
         completed = value,
         updatedAt = System.currentTimeMillis(),

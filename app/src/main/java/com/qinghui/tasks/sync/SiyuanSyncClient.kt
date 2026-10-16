@@ -64,7 +64,10 @@ class SiyuanSyncClient(context: Context) {
                 pulled++
             } else if (localTask.deleted) {
                 if (localTask.baselineJson.isBlank() || canonical(remoteJson) != canonical(localTask.baselineJson)) {
-                    finalRows[id] = localTask.copy(deleted = false)
+                    finalRows[id] = localTask.copy(
+                        conflictRemoteJson = remoteJson.toString(),
+                        conflictRemoteDeleted = false,
+                    )
                     conflicts++
                 } else {
                     toDeleteRemote += localTask
@@ -74,14 +77,20 @@ class SiyuanSyncClient(context: Context) {
                 finalRows[id] = remoteTask
             } else {
                 if (localTask.baselineJson.isBlank()) {
-                    finalRows[id] = localTask
+                    finalRows[id] = localTask.copy(
+                        conflictRemoteJson = remoteJson.toString(),
+                        conflictRemoteDeleted = false,
+                    )
                     conflicts++
                     return@forEach
                 }
                 val remoteChanged = localTask.baselineJson.isNotBlank() &&
                     canonical(remoteJson) != canonical(localTask.baselineJson)
                 if (remoteChanged) {
-                    finalRows[id] = localTask
+                    finalRows[id] = localTask.copy(
+                        conflictRemoteJson = remoteJson.toString(),
+                        conflictRemoteDeleted = false,
+                    )
                     conflicts++
                 } else {
                     finalRows[id] = localTask
@@ -100,7 +109,10 @@ class SiyuanSyncClient(context: Context) {
             } else if (task.dirty) {
                 // The desktop copy disappeared while this device had edits. Keep the local row
                 // and report the conflict; do not recreate it automatically.
-                finalRows[task.id] = task
+                finalRows[task.id] = task.copy(
+                    conflictRemoteJson = "",
+                    conflictRemoteDeleted = true,
+                )
                 conflicts++
             } else {
                 deleteIds += task.id
@@ -122,7 +134,11 @@ class SiyuanSyncClient(context: Context) {
                     else -> canonical(original) == canonical(current)
                 }
                 if (unchanged) true else {
-                    finalRows[task.id] = task
+                    finalRows[task.id] = if (current == null) {
+                        task.copy(conflictRemoteJson = "", conflictRemoteDeleted = true)
+                    } else {
+                        task.copy(conflictRemoteJson = current.toString(), conflictRemoteDeleted = false)
+                    }
                     conflicts++
                     false
                 }
@@ -132,7 +148,10 @@ class SiyuanSyncClient(context: Context) {
                 val current = latest.data.optJSONObject(task.id)
                 val unchanged = current == null || (original != null && canonical(original) == canonical(current))
                 if (unchanged) true else {
-                    finalRows[task.id] = task.copy(deleted = false)
+                    finalRows[task.id] = task.copy(
+                        conflictRemoteJson = current?.toString().orEmpty(),
+                        conflictRemoteDeleted = false,
+                    )
                     conflicts++
                     false
                 }
@@ -147,6 +166,11 @@ class SiyuanSyncClient(context: Context) {
                 if (priorLocal == null || (!priorLocal.dirty && !priorLocal.deleted)) {
                     if (originalRemote == null || canonical(raw) != canonical(originalRemote)) pulled++
                     finalRows[id] = Task.fromSiYuan(id, raw)
+                } else if (priorLocal.dirty &&
+                    (priorLocal.baselineJson.isBlank() || canonical(raw) != canonical(priorLocal.baselineJson))
+                ) {
+                    val staged = finalRows[id] ?: priorLocal
+                    finalRows[id] = staged.copy(conflictRemoteJson = raw.toString(), conflictRemoteDeleted = false)
                 }
             }
             finalRows.keys.toList().forEach { id ->
@@ -177,6 +201,8 @@ class SiyuanSyncClient(context: Context) {
                     remoteJson = json.toString(),
                     baselineJson = json.toString(),
                     updatedAt = System.currentTimeMillis(),
+                    conflictRemoteJson = "",
+                    conflictRemoteDeleted = false,
                 )
             } else if (task.dirty) task
             else {
