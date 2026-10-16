@@ -70,6 +70,16 @@ data class Task(
         return copy(repeatJson = repeat.toString(), updatedAt = System.currentTimeMillis(), dirty = true)
     }
 
+    fun withRepeatInstanceSkipped(date: String): Task {
+        val repeat = runCatching { JSONObject(repeatJson) }.getOrElse { JSONObject() }
+        val excluded = repeat.optJSONArray("excludeDates") ?: JSONArray()
+        val existing = (0 until excluded.length()).map { excluded.optString(it) }
+        if (date !in existing) excluded.put(date)
+        repeat.put("excludeDates", excluded)
+        repeat.optJSONObject("instances")?.remove(date)
+        return copy(repeatJson = repeat.toString(), updatedAt = System.currentTimeMillis(), dirty = true)
+    }
+
     fun asSiYuanJson(): JSONObject {
         val json = runCatching { JSONObject(remoteJson) }.getOrElse { JSONObject() }
         json.put("id", id)

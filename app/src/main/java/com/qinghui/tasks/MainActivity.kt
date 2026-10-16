@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Inbox
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Today
@@ -392,6 +393,21 @@ private fun QinghuiApp() {
                                 onEdit = {
                                     openEditor(task.repeatSeriesId?.let { seriesId -> tasks.firstOrNull { it.id == seriesId } } ?: task)
                                 },
+                                onSkipInstance = task.repeatInstanceDate?.let { instanceDate ->
+                                    {
+                                        scope.launch {
+                                            val series = task.repeatSeriesId?.let { seriesId -> tasks.firstOrNull { it.id == seriesId } }
+                                            if (series != null) {
+                                                val updated = series.withRepeatInstanceSkipped(instanceDate)
+                                                NotificationScheduler.cancel(context, series.id)
+                                                repository.save(updated)
+                                                if (updated.hasReminderTimeConfiguration) ensureReminderAccess(updated)
+                                                refresh()
+                                                Toast.makeText(context, "已跳过本次重复任务", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    }
+                                },
                             )
                         }
                         if (completed.isNotEmpty()) {
@@ -419,6 +435,7 @@ private fun QinghuiApp() {
                                     onEdit = {
                                         openEditor(task.repeatSeriesId?.let { seriesId -> tasks.firstOrNull { it.id == seriesId } } ?: task)
                                     },
+                                    onSkipInstance = null,
                                 )
                             }
                         }
@@ -650,7 +667,15 @@ private fun SectionHeading(title: String, count: Int, color: Color) {
 }
 
 @Composable
-private fun TaskRow(task: Task, categories: List<TaskCategory>, referenceDate: String, onToggle: () -> Unit, onEdit: () -> Unit) {
+private fun TaskRow(
+    task: Task,
+    categories: List<TaskCategory>,
+    referenceDate: String,
+    onToggle: () -> Unit,
+    onEdit: () -> Unit,
+    onSkipInstance: (() -> Unit)?,
+) {
+    var actionsExpanded by remember(task.id) { mutableStateOf(false) }
     Card(
         modifier = Modifier.fillMaxWidth().padding(start = if (task.parentId.isNullOrBlank()) 0.dp else 20.dp, top = 4.dp, bottom = 4.dp),
         shape = RoundedCornerShape(16.dp),
@@ -705,6 +730,19 @@ private fun TaskRow(task: Task, categories: List<TaskCategory>, referenceDate: S
             }
             Spacer(Modifier.width(8.dp))
             CategoryDot(task.categoryId, categories)
+            if (onSkipInstance != null) {
+                Box {
+                    IconButton(onClick = { actionsExpanded = true }, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "重复任务操作", tint = Muted, modifier = Modifier.size(19.dp))
+                    }
+                    DropdownMenu(expanded = actionsExpanded, onDismissRequest = { actionsExpanded = false }) {
+                        DropdownMenuItem(
+                            text = { Text("跳过本次") },
+                            onClick = { actionsExpanded = false; onSkipInstance() },
+                        )
+                    }
+                }
+            }
         }
     }
 }
