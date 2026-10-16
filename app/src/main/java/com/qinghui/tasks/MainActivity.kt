@@ -208,7 +208,7 @@ private fun QinghuiApp() {
     var syncQueued by remember { mutableStateOf(false) }
     var syncQueuedManual by remember { mutableStateOf(false) }
     var lastSyncAt by remember { mutableStateOf(settings.lastSyncAt()) }
-    var syncStatus by rememberSaveable { mutableStateOf("") }
+    var syncStatus by rememberSaveable { mutableStateOf(settings.lastSyncStatus()) }
 
     suspend fun refresh() {
         tasks = repository.all()
@@ -245,9 +245,11 @@ private fun QinghuiApp() {
                 lastSyncAt = System.currentTimeMillis()
                 settings.recordSyncCompleted(lastSyncAt)
                 syncStatus = "同步完成：拉取 ${result.pulled}，推送 ${result.pushed}，删除 ${result.deleted}，冲突 ${result.conflicts}"
+                settings.recordSyncStatus(syncStatus)
                 if (manual) Toast.makeText(context, syncStatus, Toast.LENGTH_LONG).show()
             } catch (error: Exception) {
                 syncStatus = "同步失败：${error.message ?: "请检查网络和思源设置"}"
+                settings.recordSyncStatus(syncStatus)
                 if (manual) Toast.makeText(context, syncStatus, Toast.LENGTH_LONG).show()
             } finally {
                 syncing = false

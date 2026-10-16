@@ -23,8 +23,14 @@ class SiyuanSettingsStore(context: Context) {
 
     fun lastSyncAt(): Long = preferences.getLong("last_sync_at", 0L)
 
+    fun lastSyncStatus(): String = preferences.getString("last_sync_status", "") ?: ""
+
     fun recordSyncCompleted(at: Long) {
         preferences.edit().putLong("last_sync_at", at).apply()
+    }
+
+    fun recordSyncStatus(status: String) {
+        preferences.edit().putString("last_sync_status", status).apply()
     }
 
     fun save(baseUrl: String, token: String) {
