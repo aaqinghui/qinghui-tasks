@@ -1,0 +1,48 @@
+package com.qinghui.tasks.sync
+
+import android.content.Context
+import com.qinghui.tasks.data.TaskProject
+import org.json.JSONArray
+import org.json.JSONObject
+
+class TaskProjectStore(context: Context) {
+    private val preferences = context.applicationContext.getSharedPreferences("task_projects", Context.MODE_PRIVATE)
+
+    fun all(): List<TaskProject> = runCatching {
+        val saved = preferences.getString(KEY_PROJECTS, null) ?: return TaskProject.defaultProjects
+        parse(JSONArray(saved)).ifEmpty { TaskProject.defaultProjects }
+    }.getOrDefault(TaskProject.defaultProjects)
+
+    fun save(projects: List<TaskProject>) {
+        val encoded = JSONArray().apply {
+            projects.forEach { project ->
+                put(
+                    JSONObject()
+                        .put("id", project.id)
+                        .put("name", project.name)
+                        .put("color", project.color)
+                        .put("sort", project.sort),
+                )
+            }
+        }
+        preferences.edit().putString(KEY_PROJECTS, encoded.toString()).apply()
+    }
+
+    private fun parse(array: JSONArray): List<TaskProject> = buildList {
+        for (index in 0 until array.length()) {
+            val raw = array.optJSONObject(index) ?: continue
+            val id = raw.optString("id", "").takeUnless { it == "null" }.orEmpty()
+            if (id.isBlank()) continue
+            val name = raw.optString("name", id).takeUnless { it == "null" }.orEmpty().ifBlank { id }
+            val color = raw.optString("color", "#5479D4").takeUnless { it == "null" }.orEmpty().ifBlank { "#5479D4" }
+            add(TaskProject(id, name, color, raw.optInt("sort", 0)))
+        }
+    }.ensureInbox()
+
+    private fun List<TaskProject>.ensureInbox(): List<TaskProject> =
+        if (any { it.id == "inbox" }) this else this + TaskProject.defaultProjects
+
+    private companion object {
+        const val KEY_PROJECTS = "projects_json"
+    }
+}

@@ -4,6 +4,7 @@ import android.content.Context
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskDatabase
+import com.qinghui.tasks.data.TaskProject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -19,6 +20,7 @@ data class SyncResult(
     val deleted: Int,
     val conflicts: Int,
     val categories: List<TaskCategory>?,
+    val projects: List<TaskProject>?,
 )
 
 class SiyuanSyncClient(context: Context) {
@@ -27,6 +29,7 @@ class SiyuanSyncClient(context: Context) {
     private val settings = SiyuanSettingsStore(appContext)
     private val dataPath = "/data/storage/petal/siyuan-plugin-task-note-management/reminder.json"
     private val categoriesPath = "/data/storage/petal/siyuan-plugin-task-note-management/categories.json"
+    private val projectsPath = "/data/storage/petal/siyuan-plugin-task-note-management/project.json"
 
     suspend fun sync(): SyncResult = withContext(Dispatchers.IO) {
         val base = normalizeBaseUrl(settings.baseUrl())
@@ -186,7 +189,7 @@ class SiyuanSyncClient(context: Context) {
             }
         }
         database.applySyncResult(cleanRows, local, deleteIds)
-        SyncResult(pulled, toPush.size, deleteIds.size, conflicts, getCategories(base, token))
+        SyncResult(pulled, toPush.size, deleteIds.size, conflicts, getCategories(base, token), getProjects(base, token))
     }
 
     private fun normalizeBaseUrl(raw: String): String {
@@ -234,6 +237,34 @@ class SiyuanSyncClient(context: Context) {
             null
         }
     }
+
+    private fun getProjects(base: String, token: String): List<TaskProject>? {
+        return try {
+            val file = getFile(base, token, projectsPath)
+            if (file.missing) return TaskProject.defaultProjects
+            val data = JSONObject(file.content)
+            buildList {
+                data.keys().forEach { id ->
+                    if (id.startsWith("_")) return@forEach
+                    val raw = data.optJSONObject(id) ?: return@forEach
+                    if (raw.optBoolean("isSubscription", false)) return@forEach
+                    if (raw.optBoolean("archived", false) || raw.optString("status", "active") == "archived") return@forEach
+                    val name = raw.optString("title", raw.optString("name", id))
+                        .takeUnless { it == "null" }.orEmpty().ifBlank { id }
+                    val color = raw.optString("color", "#5479D4")
+                        .takeUnless { it == "null" }.orEmpty().ifBlank { "#5479D4" }
+                    add(TaskProject(id, name, color, raw.optInt("sort", 0)))
+                }
+            }.ensureInbox().sortedWith(
+                compareBy<TaskProject> { if (it.id == "inbox") Int.MIN_VALUE else it.sort }.thenBy { it.name },
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun List<TaskProject>.ensureInbox(): List<TaskProject> =
+        if (any { it.id == "inbox" }) this else this + TaskProject.defaultProjects
 
     private fun getFile(base: String, token: String, path: String): FileSnapshot {
         val connection = request(base, token, "/api/file/getFile", "application/json")

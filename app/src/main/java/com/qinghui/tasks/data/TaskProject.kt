@@ -1,0 +1,12 @@
+package com.qinghui.tasks.data
+
+data class TaskProject(
+    val id: String,
+    val name: String,
+    val color: String,
+    val sort: Int = 0,
+) {
+    companion object {
+        val defaultProjects = listOf(TaskProject("inbox", "收件箱", "#5479D4", Int.MIN_VALUE))
+    }
+}

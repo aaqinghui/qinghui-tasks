@@ -86,11 +86,13 @@ import androidx.core.content.ContextCompat
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskPriority
+import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.TaskRepository
 import com.qinghui.tasks.notifications.NotificationScheduler
 import com.qinghui.tasks.sync.SiyuanSettingsStore
 import com.qinghui.tasks.sync.SiyuanSyncClient
 import com.qinghui.tasks.sync.TaskCategoryStore
+import com.qinghui.tasks.sync.TaskProjectStore
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -138,9 +140,11 @@ private fun QinghuiApp() {
     val repository = remember { TaskRepository(context) }
     val settings = remember { SiyuanSettingsStore(context) }
     val categoryStore = remember { TaskCategoryStore(context) }
+    val projectStore = remember { TaskProjectStore(context) }
     val scope = rememberCoroutineScope()
     var tasks by remember { mutableStateOf<List<Task>>(emptyList()) }
     var categories by remember { mutableStateOf(categoryStore.all()) }
+    var projects by remember { mutableStateOf(projectStore.all()) }
     var tab by rememberSaveable { mutableStateOf(TaskTab.Today) }
     var showEditor by remember { mutableStateOf(false) }
     var editingTask by remember { mutableStateOf<Task?>(null) }
@@ -149,6 +153,7 @@ private fun QinghuiApp() {
     var searchOpen by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf("全部") }
+    var selectedProjectId by rememberSaveable { mutableStateOf("全部") }
 
     suspend fun refresh() {
         tasks = repository.all()
@@ -197,21 +202,28 @@ private fun QinghuiApp() {
         showEditor = true
     }
 
-    val visibleTasks = remember(tasks, tab, query, selectedCategory) {
+    val visibleTasks = remember(tasks, tab, query, selectedCategory, selectedProjectId) {
         val today = Task.today()
         tasks.asSequence()
             .filter { task ->
                 when (tab) {
-                    TaskTab.Inbox -> task.projectId == "inbox" || task.dueDate.isBlank()
+                    TaskTab.Inbox -> task.projectId == "inbox"
                     TaskTab.Today -> task.dueDate.isNotBlank() && task.dueDate <= today
                     TaskTab.Upcoming -> task.dueDate > today
-                    TaskTab.Lists -> selectedCategory == "全部" || task.categoryId == selectedCategory
+                    TaskTab.Lists ->
+                        (selectedProjectId == "全部" || task.projectId == selectedProjectId) &&
+                            (selectedCategory == "全部" || task.categoryId == selectedCategory)
                 }
             }
             .filter { query.isBlank() || it.title.contains(query, true) || it.note.contains(query, true) }
             .toList()
     }
     val doneCount = tasks.count { it.completed }
+    val pageTitle = when {
+        tab == TaskTab.Today -> "今天"
+        tab == TaskTab.Lists && selectedProjectId != "全部" -> projects.firstOrNull { it.id == selectedProjectId }?.name ?: "清单"
+        else -> tab.title
+    }
 
     Scaffold(
         containerColor = Canvas,
@@ -223,7 +235,7 @@ private fun QinghuiApp() {
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text("清辉清单", color = Blue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
-                        Text(if (tab == TaskTab.Today) "今天" else tab.title, color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                        Text(pageTitle, color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                     }
                     IconButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) query = "" }) {
                         Icon(if (searchOpen) Icons.Filled.Close else Icons.Filled.Search, contentDescription = "搜索", tint = Ink)
@@ -287,6 +299,7 @@ private fun QinghuiApp() {
     ) { innerPadding ->
         Column(Modifier.fillMaxSize().padding(innerPadding)) {
             if (tab == TaskTab.Lists) {
+                ProjectFilters(selectedProjectId, projects) { selectedProjectId = it }
                 CategoryFilters(selectedCategory, categories) { selectedCategory = it }
             }
             AnimatedContent(targetState = tab, label = "task-list") { currentTab ->
@@ -353,8 +366,10 @@ private fun QinghuiApp() {
         TaskEditorDialog(
             initialTask = editingTask,
             categories = categories,
+            projects = projects,
+            defaultProjectId = if (tab == TaskTab.Lists && selectedProjectId != "全部") selectedProjectId else "inbox",
             onDismiss = { showEditor = false; editingTask = null },
-            onSave = { title, note, date, time, priority, category ->
+            onSave = { title, note, date, time, priority, category, projectId ->
                 val existing = editingTask
                 val taskDate = if (existing == null && date.isBlank() && tab == TaskTab.Today) Task.today() else date
                 val task = existing?.copy(
@@ -364,11 +379,12 @@ private fun QinghuiApp() {
                     dueTime = time,
                     priority = priority,
                     categoryId = category,
+                    projectId = projectId,
                     updatedAt = System.currentTimeMillis(),
                     dirty = true,
                 ) ?: Task(
                     title = title.trim(), note = note.trim(), dueDate = taskDate, dueTime = time,
-                    priority = priority, categoryId = category,
+                    priority = priority, categoryId = category, projectId = projectId,
                 )
                 scope.launch {
                     NotificationScheduler.cancel(context, task.id)
@@ -412,6 +428,10 @@ private fun QinghuiApp() {
                                 categories = syncedCategories
                                 categoryStore.save(syncedCategories)
                             }
+                            result.projects?.let { syncedProjects ->
+                                projects = syncedProjects
+                                projectStore.save(syncedProjects)
+                            }
                             refreshed.forEach { NotificationScheduler.schedule(context, it) }
                             val message = "同步完成：拉取 ${result.pulled}，推送 ${result.pushed}，删除 ${result.deleted}，冲突 ${result.conflicts}"
                             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
@@ -424,13 +444,46 @@ private fun QinghuiApp() {
 }
 
 @Composable
+private fun ProjectFilters(selected: String, projects: List<TaskProject>, onSelect: (String) -> Unit) {
+    LazyRow(
+        modifier = Modifier.fillMaxWidth().background(Color.White),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item { CategoryChip("全部清单", selected == "全部") { onSelect("全部") } }
+        items(projects, key = { it.id }) { project ->
+            ProjectChip(project, selected == project.id) { onSelect(project.id) }
+        }
+    }
+}
+
+@Composable
+private fun ProjectChip(project: TaskProject, active: Boolean, onClick: () -> Unit) {
+    val tint = runCatching { Color(android.graphics.Color.parseColor(project.color)) }.getOrDefault(Blue)
+    Surface(
+        modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick),
+        color = if (active) tint.copy(alpha = 0.14f) else Canvas,
+        shape = RoundedCornerShape(16.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(Modifier.size(7.dp).clip(CircleShape).background(tint))
+            Text(project.name, color = if (active) Ink else Muted, fontSize = 12.sp, maxLines = 1)
+        }
+    }
+}
+
+@Composable
 private fun CategoryFilters(selected: String, categories: List<TaskCategory>, onSelect: (String) -> Unit) {
     LazyRow(
         modifier = Modifier.fillMaxWidth().background(Color.White),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        item { CategoryChip("全部", selected == "全部") { onSelect("全部") } }
+        item { CategoryChip("全部分类", selected == "全部") { onSelect("全部") } }
         items(categories, key = { it.id }) { category ->
             CategoryChip(category.name, selected == category.id) { onSelect(category.id) }
         }
@@ -547,8 +600,10 @@ private fun EmptyState(title: String, subtitle: String) {
 private fun TaskEditorDialog(
     initialTask: Task?,
     categories: List<TaskCategory>,
+    projects: List<TaskProject>,
+    defaultProjectId: String,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, String, TaskPriority, String) -> Unit,
+    onSave: (String, String, String, String, TaskPriority, String, String) -> Unit,
     onDelete: (Task) -> Unit,
 ) {
     val context = LocalContext.current
@@ -558,9 +613,13 @@ private fun TaskEditorDialog(
     var time by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.dueTime.orEmpty()) }
     var priority by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.priority ?: TaskPriority.NONE) }
     var category by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.categoryId ?: "life") }
+    var projectId by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.projectId ?: defaultProjectId) }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
     val categoryChoices = if (categories.any { it.id == category }) categories else {
         listOf(TaskCategory(category, category, "#27AE60")) + categories
+    }
+    val projectChoices = if (projects.any { it.id == projectId }) projects else {
+        listOf(TaskProject(projectId, projectId, "#5479D4")) + projects
     }
 
     AlertDialog(
@@ -570,6 +629,16 @@ private fun TaskEditorDialog(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(title, { title = it }, label = { Text("任务名称") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(note, { note = it }, label = { Text("备注（可选）") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 3)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("清单", color = Muted, fontSize = 12.sp)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
+                        items(projectChoices, key = { it.id }) { item ->
+                            TextButton(onClick = { projectId = item.id }) {
+                                Text(item.name, color = if (projectId == item.id) Blue else Muted, fontSize = 12.sp, maxLines = 1)
+                            }
+                        }
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = {
                         val today = runCatching { LocalDate.parse(date) }.getOrElse { LocalDate.now() }
@@ -607,7 +676,7 @@ private fun TaskEditorDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { if (title.isNotBlank()) onSave(title, note, date, time, priority, category) }, enabled = title.isNotBlank()) {
+            Button(onClick = { if (title.isNotBlank()) onSave(title, note, date, time, priority, category, projectId) }, enabled = title.isNotBlank()) {
                 Text(if (initialTask == null) "添加" else "保存")
             }
         },
@@ -649,7 +718,7 @@ private fun SiyuanSettingsDialog(
         title = { Text("思源同步", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("连接思源服务器，同步任务 reminder.json 和分类 categories.json。首次同步会把远端任务拉到本机。", color = Muted, fontSize = 12.sp)
+                Text("连接思源服务器，同步任务 reminder.json、项目 project.json 和分类 categories.json。首次同步会把远端任务拉到本机。", color = Muted, fontSize = 12.sp)
                 OutlinedTextField(url, { url = it }, label = { Text("思源服务器地址") }, placeholder = { Text("https://notes.example.com") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(
                     token,
