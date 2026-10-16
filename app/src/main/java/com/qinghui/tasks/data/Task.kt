@@ -1,0 +1,82 @@
+package com.qinghui.tasks.data
+
+import org.json.JSONObject
+import java.time.LocalDate
+import java.util.UUID
+
+enum class TaskPriority(val wireValue: String, val label: String) {
+    NONE("none", "无"), LOW("low", "低"), MEDIUM("medium", "中"), HIGH("high", "高");
+
+    companion object {
+        fun fromWire(value: String?): TaskPriority = entries.firstOrNull { it.wireValue == value } ?: NONE
+    }
+}
+
+data class Task(
+    val id: String = newTaskId(),
+    val title: String,
+    val note: String = "",
+    val dueDate: String = "",
+    val dueTime: String = "",
+    val priority: TaskPriority = TaskPriority.NONE,
+    val categoryId: String = "life",
+    val projectId: String = "inbox",
+    val completed: Boolean = false,
+    val createdAt: String = java.time.Instant.now().toString(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val dirty: Boolean = true,
+    val remoteJson: String = "",
+    val baselineJson: String = "",
+) {
+    fun withCompletion(value: Boolean): Task = copy(
+        completed = value,
+        updatedAt = System.currentTimeMillis(),
+        dirty = true,
+    )
+
+    fun asSiYuanJson(): JSONObject {
+        val json = runCatching { JSONObject(remoteJson) }.getOrElse { JSONObject() }
+        json.put("id", id)
+        json.put("title", title.trim())
+        json.put("date", dueDate)
+        json.put("completed", completed)
+        json.put("createdAt", createdAt)
+        json.put("priority", priority.wireValue)
+        json.put("categoryId", categoryId)
+        json.put("projectId", projectId.ifBlank { "inbox" })
+        if (note.isBlank()) json.remove("note") else json.put("note", note)
+        if (dueTime.isBlank()) json.remove("time") else json.put("time", dueTime)
+        if (completed && !json.has("completedTime")) json.put("completedTime", java.time.Instant.now().toString())
+        if (!completed) json.remove("completedTime")
+        return json
+    }
+
+    companion object {
+        fun fromSiYuan(id: String, json: JSONObject): Task {
+            val dateValue = json.optString("date", "")
+            return Task(
+                id = json.optString("id", id).ifBlank { id },
+                title = json.optString("title", "").ifBlank { "未命名任务" },
+                note = json.optString("note", ""),
+                dueDate = dateValue,
+                dueTime = json.optString("time", ""),
+                priority = TaskPriority.fromWire(json.optString("priority", "none")),
+                categoryId = json.optString("categoryId", "life").ifBlank { "life" },
+                projectId = json.optString("projectId", "inbox").ifBlank { "inbox" },
+                completed = json.optBoolean("completed", false),
+                createdAt = json.optString("createdAt", java.time.Instant.now().toString()),
+                updatedAt = 0L,
+                dirty = false,
+                remoteJson = json.toString(),
+                baselineJson = json.toString(),
+            )
+        }
+
+        fun newTaskId(): String {
+            val suffix = UUID.randomUUID().toString().replace("-", "").take(7)
+            return "reminder_${System.currentTimeMillis()}_$suffix"
+        }
+
+        fun today(): String = LocalDate.now().toString()
+    }
+}
