@@ -12,6 +12,7 @@ data class TaskBackupPayload(
     val categories: List<TaskCategory>,
     val projects: List<TaskProject>,
     val kanbanStatuses: List<TaskKanbanStatus>,
+    val projectFolders: List<ProjectFolder>,
 )
 
 object TaskBackup {
@@ -27,6 +28,7 @@ object TaskBackup {
         categories: List<TaskCategory>,
         projects: List<TaskProject>,
         kanbanStatuses: List<TaskKanbanStatus>,
+        projectFolders: List<ProjectFolder>,
     ): ByteArray {
         val root = JSONObject()
             .put("format", FORMAT)
@@ -36,6 +38,7 @@ object TaskBackup {
             .put("categories", JSONArray().apply { categories.forEach { put(it.toBackupJson()) } })
             .put("projects", JSONArray().apply { projects.forEach { put(it.toBackupJson()) } })
             .put("kanbanStatuses", JSONArray().apply { kanbanStatuses.forEach { put(it.toBackupJson()) } })
+            .put("projectFolders", JSONArray().apply { projectFolders.forEach { put(it.toBackupJson()) } })
         return root.toString(2).toByteArray(Charsets.UTF_8)
     }
 
@@ -96,7 +99,16 @@ object TaskBackup {
             }
         }.ifEmpty { TaskKanbanStatus.defaultStatuses }
         require(kanbanStatuses.map { it.projectId to it.id }.distinct().size == kanbanStatuses.size) { "备份中存在重复的看板状态 ID" }
-        return TaskBackupPayload(root.optString("exportedAt"), tasks, categories, projects, kanbanStatuses)
+        val foldersArray = root.optJSONArray("projectFolders")
+        val projectFolders = if (foldersArray == null) emptyList() else buildList {
+            require(foldersArray.length() <= MAX_COLLECTION_ITEMS) { "文件夹数量超出支持范围" }
+            for (index in 0 until foldersArray.length()) {
+                val raw = foldersArray.optJSONObject(index) ?: error("第 ${index + 1} 个文件夹格式错误")
+                add(raw.toProjectFolder())
+            }
+        }
+        require(projectFolders.map { it.id }.distinct().size == projectFolders.size) { "备份中存在重复的文件夹 ID" }
+        return TaskBackupPayload(root.optString("exportedAt"), tasks, categories, projects, kanbanStatuses, projectFolders)
     }
 
     private fun Task.toBackupJson() = JSONObject()
@@ -182,11 +194,18 @@ object TaskBackup {
         .put("name", name)
         .put("color", color)
         .put("sort", sort)
+        .put("folderId", folderId)
 
     private fun JSONObject.toProject(): TaskProject {
         val id = optString("id", "")
         require(id.isNotBlank()) { "备份中有项目缺少 ID" }
-        return TaskProject(id, optString("name", id), optString("color", "#5479D4"), optInt("sort", 0))
+        return TaskProject(
+            id = id,
+            name = optString("name", id),
+            color = optString("color", "#5479D4"),
+            sort = optInt("sort", 0),
+            folderId = optString("folderId", "").takeUnless { it == "null" }.orEmpty(),
+        )
     }
 
     private fun TaskKanbanStatus.toBackupJson() = JSONObject()
@@ -197,6 +216,14 @@ object TaskBackup {
         .put("isFixed", isFixed)
         .put("sort", sort)
         .put("projectId", projectId)
+
+    private fun ProjectFolder.toBackupJson() = JSONObject()
+        .put("id", id)
+        .put("name", name)
+        .put("sort", sort)
+        .put("parentId", parentId)
+        .put("icon", icon)
+        .put("collapsed", collapsed)
 
     private fun JSONObject.toKanbanStatus(): TaskKanbanStatus {
         val id = optString("id", "").takeUnless { it == "null" }.orEmpty()
@@ -209,6 +236,19 @@ object TaskBackup {
             isFixed = optBoolean("isFixed", false),
             sort = optInt("sort", 0),
             projectId = optString("projectId", "").takeUnless { it == "null" }.orEmpty(),
+        )
+    }
+
+    private fun JSONObject.toProjectFolder(): ProjectFolder {
+        val id = optString("id", "").takeUnless { it == "null" }.orEmpty()
+        require(id.isNotBlank()) { "备份中有文件夹缺少 ID" }
+        return ProjectFolder(
+            id = id,
+            name = optString("name", id).takeUnless { it == "null" }.orEmpty().ifBlank { id },
+            sort = optInt("sort", 0),
+            parentId = optString("parentId", "").takeUnless { it == "null" }.orEmpty(),
+            icon = optString("icon", "📂").takeUnless { it == "null" }.orEmpty().ifBlank { "📂" },
+            collapsed = optBoolean("collapsed", false),
         )
     }
 }

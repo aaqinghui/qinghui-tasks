@@ -5,6 +5,7 @@ data class TaskProject(
     val name: String,
     val color: String,
     val sort: Int = 0,
+    val folderId: String = "",
 ) {
     companion object {
         val defaultProjects = listOf(TaskProject("inbox", "收件箱", "#5479D4", Int.MIN_VALUE))

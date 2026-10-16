@@ -6,6 +6,7 @@ import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskDatabase
 import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskProject
+import com.qinghui.tasks.data.ProjectFolder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -23,6 +24,7 @@ data class SyncResult(
     val categories: List<TaskCategory>?,
     val projects: List<TaskProject>?,
     val kanbanStatuses: List<TaskKanbanStatus>?,
+    val projectFolders: List<ProjectFolder>?,
 )
 
 data class SyncConnectionTestResult(
@@ -30,6 +32,7 @@ data class SyncConnectionTestResult(
     val projectCount: Int,
     val categoryCount: Int,
     val kanbanStatusCount: Int,
+    val projectFolderCount: Int,
     val reminderFileMissing: Boolean,
 )
 
@@ -40,6 +43,7 @@ class SiyuanSyncClient(context: Context) {
     private val dataPath = "/data/storage/petal/siyuan-plugin-task-note-management/reminder.json"
     private val categoriesPath = "/data/storage/petal/siyuan-plugin-task-note-management/categories.json"
     private val projectsPath = "/data/storage/petal/siyuan-plugin-task-note-management/project.json"
+    private val projectFoldersPath = "/data/storage/petal/siyuan-plugin-task-note-management/project_folders.json"
     private val settingsPath = "/data/storage/petal/siyuan-plugin-task-note-management/reminder-settings.json"
 
     suspend fun sync(): SyncResult = withContext(Dispatchers.IO) {
@@ -226,7 +230,16 @@ class SiyuanSyncClient(context: Context) {
             }
         }
         database.applySyncResult(cleanRows, local, deleteIds)
-        SyncResult(pulled, toPush.size, deleteIds.size, conflicts, getCategories(base, token), getProjects(base, token), getKanbanStatuses(base, token))
+        SyncResult(
+            pulled,
+            toPush.size,
+            deleteIds.size,
+            conflicts,
+            getCategories(base, token),
+            getProjects(base, token),
+            getKanbanStatuses(base, token),
+            getProjectFolders(base, token),
+        )
     }
 
     suspend fun testConnection(baseUrl: String, apiToken: String): SyncConnectionTestResult = withContext(Dispatchers.IO) {
@@ -239,11 +252,13 @@ class SiyuanSyncClient(context: Context) {
         val categories = getCategories(base, token) ?: error("无法读取 categories.json")
         val projects = getProjects(base, token) ?: error("无法读取 project.json")
         val kanbanStatuses = getKanbanStatuses(base, token) ?: error("无法读取 statuses.json")
+        val projectFolders = getProjectFolders(base, token) ?: error("无法读取 project_folders.json")
         SyncConnectionTestResult(
             taskCount = remote.data.length(),
             projectCount = projects.size,
             categoryCount = categories.size,
             kanbanStatusCount = kanbanStatuses.size,
+            projectFolderCount = projectFolders.size,
             reminderFileMissing = remote.missing,
         )
     }
@@ -312,7 +327,7 @@ class SiyuanSyncClient(context: Context) {
                         .takeUnless { it == "null" }.orEmpty().ifBlank { id }
                     val color = raw.optString("color", "#5479D4")
                         .takeUnless { it == "null" }.orEmpty().ifBlank { "#5479D4" }
-                    add(TaskProject(id, name, color, raw.optInt("sort", 0)))
+                    add(TaskProject(id, name, color, raw.optInt("sort", 0), raw.optString("folderId", "").takeUnless { it == "null" }.orEmpty()))
                 }
             }.ensureInbox().sortedWith(
                 compareBy<TaskProject> { if (it.id == "inbox") Int.MIN_VALUE else it.sort }.thenBy { it.name },
@@ -360,6 +375,33 @@ class SiyuanSyncClient(context: Context) {
             (globalStatuses + projectStatuses)
                 .distinctBy { it.projectId to it.id }
                 .sortedWith(compareBy<TaskKanbanStatus> { it.projectId }.thenBy { it.sort }.thenBy { it.id })
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun getProjectFolders(base: String, token: String): List<ProjectFolder>? {
+        return try {
+            val file = getFile(base, token, projectFoldersPath)
+            if (file.missing) return emptyList()
+            val array = JSONArray(file.content)
+            buildList {
+                for (index in 0 until array.length()) {
+                    val raw = array.optJSONObject(index) ?: continue
+                    val id = raw.optString("id", "").takeUnless { it == "null" }.orEmpty()
+                    if (id.isBlank()) continue
+                    add(
+                        ProjectFolder(
+                            id = id,
+                            name = raw.optString("name", id).takeUnless { it == "null" }.orEmpty().ifBlank { id },
+                            sort = raw.optInt("sort", 0),
+                            parentId = raw.optString("parentId", "").takeUnless { it == "null" }.orEmpty(),
+                            icon = raw.optString("icon", "📂").takeUnless { it == "null" }.orEmpty().ifBlank { "📂" },
+                            collapsed = raw.optBoolean("collapsed", false),
+                        ),
+                    )
+                }
+            }.distinctBy { it.id }.sortedWith(compareBy<ProjectFolder> { it.sort }.thenBy { it.name })
         } catch (_: Exception) {
             null
         }

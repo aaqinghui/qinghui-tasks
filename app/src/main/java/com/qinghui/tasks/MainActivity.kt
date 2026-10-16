@@ -104,6 +104,7 @@ import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskPriority
 import com.qinghui.tasks.data.TaskProject
+import com.qinghui.tasks.data.ProjectFolder
 import com.qinghui.tasks.data.TaskRepository
 import com.qinghui.tasks.data.repeatOccurrences
 import com.qinghui.tasks.data.supportsRepeatExpansion
@@ -113,6 +114,7 @@ import com.qinghui.tasks.sync.SiyuanSyncClient
 import com.qinghui.tasks.sync.TaskCategoryStore
 import com.qinghui.tasks.sync.TaskKanbanStatusStore
 import com.qinghui.tasks.sync.TaskProjectStore
+import com.qinghui.tasks.sync.ProjectFolderStore
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -194,11 +196,13 @@ private fun QinghuiApp() {
     val settings = remember { SiyuanSettingsStore(context) }
     val categoryStore = remember { TaskCategoryStore(context) }
     val projectStore = remember { TaskProjectStore(context) }
+    val projectFolderStore = remember { ProjectFolderStore(context) }
     val kanbanStatusStore = remember { TaskKanbanStatusStore(context) }
     val scope = rememberCoroutineScope()
     var tasks by remember { mutableStateOf<List<Task>>(emptyList()) }
     var categories by remember { mutableStateOf(categoryStore.all()) }
     var projects by remember { mutableStateOf(projectStore.all()) }
+    var projectFolders by remember { mutableStateOf(projectFolderStore.all()) }
     var kanbanStatuses by remember { mutableStateOf(kanbanStatusStore.all()) }
     var conflictTasks by remember { mutableStateOf<List<Task>>(emptyList()) }
     var tab by rememberSaveable { mutableStateOf(TaskTab.Today) }
@@ -214,6 +218,7 @@ private fun QinghuiApp() {
     var query by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf("全部") }
     var selectedProjectId by rememberSaveable { mutableStateOf("全部") }
+    var selectedFolderId by rememberSaveable { mutableStateOf("全部") }
     var syncing by remember { mutableStateOf(false) }
     var syncingMessage by remember { mutableStateOf("正在同步思源任务…") }
     var syncQueued by remember { mutableStateOf(false) }
@@ -253,6 +258,10 @@ private fun QinghuiApp() {
                     projects = syncedProjects
                     projectStore.save(syncedProjects)
                 }
+                result.projectFolders?.let { syncedFolders ->
+                    projectFolders = syncedFolders
+                    projectFolderStore.save(syncedFolders)
+                }
                 result.kanbanStatuses?.let { syncedStatuses ->
                     kanbanStatuses = syncedStatuses
                     kanbanStatusStore.save(syncedStatuses)
@@ -288,9 +297,9 @@ private fun QinghuiApp() {
             try {
                 val result = SiyuanSyncClient(context).testConnection(url, effectiveToken)
                 syncStatus = if (result.reminderFileMissing) {
-                    "连接成功：reminder.json 尚不存在；项目 ${result.projectCount}，分类 ${result.categoryCount}，看板状态 ${result.kanbanStatusCount}"
+                    "连接成功：reminder.json 尚不存在；项目 ${result.projectCount}，分类 ${result.categoryCount}，看板状态 ${result.kanbanStatusCount}，文件夹 ${result.projectFolderCount}"
                 } else {
-                    "连接成功：任务 ${result.taskCount}，项目 ${result.projectCount}，分类 ${result.categoryCount}，看板状态 ${result.kanbanStatusCount}"
+                    "连接成功：任务 ${result.taskCount}，项目 ${result.projectCount}，分类 ${result.categoryCount}，看板状态 ${result.kanbanStatusCount}，文件夹 ${result.projectFolderCount}"
                 }
                 settings.recordSyncStatus(syncStatus)
             } catch (error: Exception) {
@@ -362,6 +371,7 @@ private fun QinghuiApp() {
                             categoryStore.all(),
                             projectStore.all(),
                             kanbanStatusStore.all(),
+                            projectFolderStore.all(),
                         )
                         val output = context.contentResolver.openOutputStream(uri, "w")
                             ?: error("无法写入所选文件")
@@ -428,7 +438,7 @@ private fun QinghuiApp() {
         activity.clearPendingTaskOpen()
     }
 
-    val visibleTasks = remember(tasks, tab, query, selectedCategory, selectedProjectId, selectedDate) {
+    val visibleTasks = remember(tasks, tab, query, selectedCategory, selectedProjectId, selectedFolderId, selectedDate, projects, projectFolders, kanbanStatuses) {
         val today = Task.today()
         val todayDate = LocalDate.parse(selectedDate)
         val actualTodayDate = LocalDate.parse(today)
@@ -442,15 +452,25 @@ private fun QinghuiApp() {
             else -> tasks
         }
         val taskById = tasks.associateBy { it.id }
+        val projectById = projects.associateBy { it.id }
+        val folderIds = projectFolderIds(selectedFolderId, projectFolders)
         candidates.asSequence()
             .filter { task ->
                 if (query.isNotBlank()) true else when (tab) {
                     TaskTab.Inbox -> task.projectId == "inbox"
                     TaskTab.Today -> !task.isAbandoned && task.scheduleDate.isNotBlank() && task.scheduleDate <= selectedDate
                     TaskTab.Upcoming -> !task.isAbandoned && (task.scheduleDate > today || (task.endDate > today && task.scheduleDate <= today))
-                    TaskTab.Lists ->
-                        (selectedProjectId == "全部" || task.projectId == selectedProjectId) &&
+                    TaskTab.Lists -> {
+                        val taskFolderId = projectById[task.projectId]?.folderId.orEmpty()
+                        val folderMatches = when (selectedFolderId) {
+                            "全部" -> true
+                            "未分组" -> taskFolderId.isBlank()
+                            else -> taskFolderId in folderIds
+                        }
+                        folderMatches &&
+                            (selectedProjectId == "全部" || task.projectId == selectedProjectId) &&
                             (selectedCategory == "全部" || task.categoryId == selectedCategory)
+                    }
                 }
             }
             .filter { query.isBlank() || it.title.contains(query, true) || it.note.contains(query, true) || it.url.contains(query, true) || kanbanStatusLabel(it.kanbanStatus, kanbanStatuses, it.projectId).contains(query, true) }
@@ -557,7 +577,14 @@ private fun QinghuiApp() {
     ) { innerPadding ->
         Column(Modifier.fillMaxSize().padding(innerPadding)) {
             if (tab == TaskTab.Lists && query.isBlank()) {
-                ProjectFilters(selectedProjectId, projects) { selectedProjectId = it }
+                ProjectFilters(
+                    selectedFolderId = selectedFolderId,
+                    folders = projectFolders,
+                    selectedProjectId = selectedProjectId,
+                    projects = projects,
+                    onFolderSelect = { selectedFolderId = it; selectedProjectId = "全部" },
+                    onProjectSelect = { selectedProjectId = it },
+                )
                 CategoryFilters(selectedCategory, categories) { selectedCategory = it }
             }
             AnimatedContent(targetState = tab, label = "task-list") { currentTab ->
@@ -808,8 +835,8 @@ private fun QinghuiApp() {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("文件导出时间：${backup.exportedAt.ifBlank { "未知" }}", color = Muted, fontSize = 12.sp)
-                    Text("包含任务 ${backup.tasks.size} 条、分类 ${backup.categories.size} 个、项目 ${backup.projects.size} 个、看板状态 ${backup.kanbanStatuses.size} 个。")
-                    Text("只补入本机不存在的 ID；已有任务、分类、项目和看板状态保持原样。任务的重复实例状态、删除标记、思源同步基线与冲突信息会随备份恢复。", color = Muted, fontSize = 12.sp)
+                    Text("包含任务 ${backup.tasks.size} 条、分类 ${backup.categories.size} 个、项目 ${backup.projects.size} 个、看板状态 ${backup.kanbanStatuses.size} 个、文件夹 ${backup.projectFolders.size} 个。")
+                    Text("只补入本机不存在的 ID；已有任务、分类、项目、看板状态和文件夹保持原样。任务的重复实例状态、删除标记、思源同步基线与冲突信息会随备份恢复。", color = Muted, fontSize = 12.sp)
                 }
             },
             confirmButton = {
@@ -835,11 +862,16 @@ private fun QinghuiApp() {
                             val mergedStatuses = (kanbanStatuses + newStatuses).sortedWith(compareBy<TaskKanbanStatus> { it.sort }.thenBy { it.id })
                             kanbanStatusStore.save(mergedStatuses)
                             kanbanStatuses = mergedStatuses
+                            val existingFolderIds = projectFolders.mapTo(mutableSetOf()) { it.id }
+                            val newFolders = backup.projectFolders.filter { it.id !in existingFolderIds }
+                            val mergedFolders = projectFolders + newFolders
+                            projectFolderStore.save(mergedFolders)
+                            projectFolders = mergedFolders
                             refresh()
                             newTasks.filter { !it.deleted }.forEach { NotificationScheduler.schedule(context, it) }
                             newTasks.firstOrNull { !it.deleted && it.hasReminderTimeConfiguration }?.let(::ensureReminderAccess)
                             requestSync(manual = false)
-                            "已补入 $importedTasks 条任务、${newCategories.size} 个分类、${newProjects.size} 个项目和 ${newStatuses.size} 个看板状态；跳过 ${backup.tasks.size - importedTasks} 条已存在任务。"
+                            "已补入 $importedTasks 条任务、${newCategories.size} 个分类、${newProjects.size} 个项目、${newStatuses.size} 个看板状态和 ${newFolders.size} 个文件夹；跳过 ${backup.tasks.size - importedTasks} 条已存在任务。"
                         }.onSuccess { message ->
                             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                         }.onFailure { error ->
@@ -876,17 +908,82 @@ private fun QinghuiApp() {
 }
 
 @Composable
-private fun ProjectFilters(selected: String, projects: List<TaskProject>, onSelect: (String) -> Unit) {
-    LazyRow(
-        modifier = Modifier.fillMaxWidth().background(Color.White),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        item { CategoryChip("全部清单", selected == "全部") { onSelect("全部") } }
-        items(projects, key = { it.id }) { project ->
-            ProjectChip(project, selected == project.id) { onSelect(project.id) }
+private fun ProjectFilters(
+    selectedFolderId: String,
+    folders: List<ProjectFolder>,
+    selectedProjectId: String,
+    projects: List<TaskProject>,
+    onFolderSelect: (String) -> Unit,
+    onProjectSelect: (String) -> Unit,
+) {
+    val visibleProjects = remember(projects, folders, selectedFolderId) {
+        when (selectedFolderId) {
+            "全部" -> projects
+            "未分组" -> projects.filter { it.folderId.isBlank() }
+            else -> {
+                val includedFolders = projectFolderIds(selectedFolderId, folders)
+                projects.filter { it.folderId in includedFolders }
+            }
         }
     }
+    Column(Modifier.fillMaxWidth().background(Color.White)) {
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item { CategoryChip("全部文件夹", selectedFolderId == "全部") { onFolderSelect("全部") } }
+            item { CategoryChip("未分组", selectedFolderId == "未分组") { onFolderSelect("未分组") } }
+            items(folderFilterOptions(folders), key = { it.first }) { (id, label) ->
+                CategoryChip(label, selectedFolderId == id) { onFolderSelect(id) }
+            }
+        }
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item { CategoryChip("全部清单", selectedProjectId == "全部") { onProjectSelect("全部") } }
+            items(visibleProjects, key = { it.id }) { project ->
+                ProjectChip(project, selectedProjectId == project.id) { onProjectSelect(project.id) }
+            }
+        }
+    }
+}
+
+private fun projectFolderIds(selectedFolderId: String, folders: List<ProjectFolder>): Set<String> {
+    val included = mutableSetOf(selectedFolderId)
+    var changed = true
+    while (changed) {
+        val before = included.size
+        folders.filter { it.parentId in included }.forEach { included += it.id }
+        changed = included.size != before
+    }
+    return included
+}
+
+private fun folderFilterOptions(folders: List<ProjectFolder>): List<Pair<String, String>> {
+    val childrenByParent = folders.groupBy { it.parentId }
+    val result = mutableListOf<Pair<String, String>>()
+    val visited = mutableSetOf<String>()
+    fun visit(parentId: String, depth: Int) {
+        childrenByParent[parentId].orEmpty()
+            .sortedWith(compareBy<ProjectFolder> { it.sort }.thenBy { it.name })
+            .forEach { folder ->
+                if (!visited.add(folder.id)) return@forEach
+                result += folder.id to ("　".repeat(depth) + "${folder.icon} ${folder.name}")
+                visit(folder.id, depth + 1)
+            }
+    }
+    visit("", 0)
+    folders.sortedWith(compareBy<ProjectFolder> { it.sort }.thenBy { it.name }).forEach { folder ->
+        if (folder.id !in visited) {
+            visited += folder.id
+            result += folder.id to "${folder.icon} ${folder.name}"
+            visit(folder.id, 1)
+        }
+    }
+    return result
 }
 
 @Composable
@@ -1621,7 +1718,7 @@ private fun SiyuanSettingsDialog(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text("连接思源服务器，同步任务 reminder.json、项目 project.json 和分类 categories.json。首次同步会把远端任务拉到本机。", color = Muted, fontSize = 12.sp)
+                Text("连接思源服务器，同步任务 reminder.json、项目 project.json、项目文件夹和分类 categories.json。首次同步会把远端任务拉到本机。", color = Muted, fontSize = 12.sp)
                 OutlinedTextField(url, { url = it }, label = { Text("思源服务器地址") }, placeholder = { Text("https://notes.example.com") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(
                     token,

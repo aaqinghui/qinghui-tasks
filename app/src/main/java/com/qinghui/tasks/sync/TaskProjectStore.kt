@@ -21,7 +21,8 @@ class TaskProjectStore(context: Context) {
                         .put("id", project.id)
                         .put("name", project.name)
                         .put("color", project.color)
-                        .put("sort", project.sort),
+                        .put("sort", project.sort)
+                        .put("folderId", project.folderId),
                 )
             }
         }
@@ -35,7 +36,7 @@ class TaskProjectStore(context: Context) {
             if (id.isBlank()) continue
             val name = raw.optString("name", id).takeUnless { it == "null" }.orEmpty().ifBlank { id }
             val color = raw.optString("color", "#5479D4").takeUnless { it == "null" }.orEmpty().ifBlank { "#5479D4" }
-            add(TaskProject(id, name, color, raw.optInt("sort", 0)))
+            add(TaskProject(id, name, color, raw.optInt("sort", 0), raw.optString("folderId", "").takeUnless { it == "null" }.orEmpty()))
         }
     }.ensureInbox()
 
