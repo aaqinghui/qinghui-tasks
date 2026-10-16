@@ -206,6 +206,7 @@ private fun QinghuiApp() {
     var selectedCategory by rememberSaveable { mutableStateOf("全部") }
     var selectedProjectId by rememberSaveable { mutableStateOf("全部") }
     var syncing by remember { mutableStateOf(false) }
+    var syncingMessage by remember { mutableStateOf("正在同步思源任务…") }
     var syncQueued by remember { mutableStateOf(false) }
     var syncQueuedManual by remember { mutableStateOf(false) }
     var lastSyncAt by remember { mutableStateOf(settings.lastSyncAt()) }
@@ -228,6 +229,7 @@ private fun QinghuiApp() {
             return
         }
         syncing = true
+        syncingMessage = "正在同步思源任务…"
         scope.launch {
             try {
                 val result = SiyuanSyncClient(context).sync()
@@ -260,6 +262,30 @@ private fun QinghuiApp() {
                     syncQueuedManual = false
                     requestSync(queuedManual)
                 }
+            }
+        }
+    }
+
+    fun requestConnectionTest(url: String, token: String) {
+        if (syncing) return
+        syncing = true
+        syncingMessage = "正在测试思源连接…"
+        val effectiveToken = token.ifBlank { settings.token() }
+        scope.launch {
+            try {
+                val result = SiyuanSyncClient(context).testConnection(url, effectiveToken)
+                syncStatus = if (result.reminderFileMissing) {
+                    "连接成功：reminder.json 尚不存在；项目 ${result.projectCount}，分类 ${result.categoryCount}"
+                } else {
+                    "连接成功：任务 ${result.taskCount}，项目 ${result.projectCount}，分类 ${result.categoryCount}"
+                }
+                settings.recordSyncStatus(syncStatus)
+            } catch (error: Exception) {
+                syncStatus = "连接失败：${error.message ?: "请检查网络和思源设置"}"
+                settings.recordSyncStatus(syncStatus)
+            } finally {
+                syncing = false
+                syncingMessage = "正在同步思源任务…"
             }
         }
     }
@@ -676,6 +702,7 @@ private fun QinghuiApp() {
             lastSyncAt = lastSyncAt,
             syncStatus = syncStatus,
             syncing = syncing,
+            syncingMessage = syncingMessage,
             conflictCount = conflictTasks.size,
             onDismiss = { showSettings = false },
             onOpenConflicts = {
@@ -693,6 +720,7 @@ private fun QinghuiApp() {
                 settings.setAutoSyncEnabled(enabled)
                 if (enabled) requestSync(manual = false)
             },
+            onTestConnection = { url, token -> requestConnectionTest(url, token) },
             onSync = { requestSync(manual = true) },
         )
     }
@@ -1375,11 +1403,13 @@ private fun SiyuanSettingsDialog(
     lastSyncAt: Long,
     syncStatus: String,
     syncing: Boolean,
+    syncingMessage: String,
     conflictCount: Int,
     onDismiss: () -> Unit,
     onOpenConflicts: () -> Unit,
     onSave: (String, String) -> Unit,
     onAutoSyncChanged: (Boolean) -> Unit,
+    onTestConnection: (String, String) -> Unit,
     onSync: () -> Unit,
 ) {
     var url by rememberSaveable { mutableStateOf(initialUrl) }
@@ -1420,7 +1450,7 @@ private fun SiyuanSettingsDialog(
                 if (syncing) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                        Text("正在同步思源任务…", color = Blue, fontSize = 12.sp)
+                        Text(syncingMessage, color = Blue, fontSize = 12.sp)
                     }
                 } else if (syncStatus.isNotBlank()) {
                     Text(syncStatus, color = if (syncStatus.startsWith("同步失败")) HighRed else Muted, fontSize = 11.sp)
@@ -1436,6 +1466,7 @@ private fun SiyuanSettingsDialog(
         },
         confirmButton = {
             Row {
+                TextButton(enabled = !syncing, onClick = { onTestConnection(url, token) }) { Text("测试连接") }
                 TextButton(enabled = !syncing, onClick = { onSave(url, token); onSync() }) {
                     Text(if (syncing) "同步中…" else "保存并同步")
                 }

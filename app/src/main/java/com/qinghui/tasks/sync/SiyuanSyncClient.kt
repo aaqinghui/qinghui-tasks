@@ -23,6 +23,13 @@ data class SyncResult(
     val projects: List<TaskProject>?,
 )
 
+data class SyncConnectionTestResult(
+    val taskCount: Int,
+    val projectCount: Int,
+    val categoryCount: Int,
+    val reminderFileMissing: Boolean,
+)
+
 class SiyuanSyncClient(context: Context) {
     private val appContext = context.applicationContext
     private val database = TaskDatabase(appContext)
@@ -216,6 +223,23 @@ class SiyuanSyncClient(context: Context) {
         }
         database.applySyncResult(cleanRows, local, deleteIds)
         SyncResult(pulled, toPush.size, deleteIds.size, conflicts, getCategories(base, token), getProjects(base, token))
+    }
+
+    suspend fun testConnection(baseUrl: String, apiToken: String): SyncConnectionTestResult = withContext(Dispatchers.IO) {
+        val base = normalizeBaseUrl(baseUrl)
+        val token = apiToken.trim()
+        require(base.startsWith("http://") || base.startsWith("https://")) { "请输入有效的 SiYuan 地址" }
+        require(token.isNotBlank()) { "请填写 SiYuan API Token" }
+
+        val remote = getRemote(base, token)
+        val categories = getCategories(base, token) ?: error("无法读取 categories.json")
+        val projects = getProjects(base, token) ?: error("无法读取 project.json")
+        SyncConnectionTestResult(
+            taskCount = remote.data.length(),
+            projectCount = projects.size,
+            categoryCount = categories.size,
+            reminderFileMissing = remote.missing,
+        )
     }
 
     private fun normalizeBaseUrl(raw: String): String {
