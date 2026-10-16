@@ -11,6 +11,7 @@ data class TaskBackupPayload(
     val tasks: List<Task>,
     val categories: List<TaskCategory>,
     val projects: List<TaskProject>,
+    val kanbanStatuses: List<TaskKanbanStatus>,
 )
 
 object TaskBackup {
@@ -25,6 +26,7 @@ object TaskBackup {
         tasks: List<Task>,
         categories: List<TaskCategory>,
         projects: List<TaskProject>,
+        kanbanStatuses: List<TaskKanbanStatus>,
     ): ByteArray {
         val root = JSONObject()
             .put("format", FORMAT)
@@ -33,6 +35,7 @@ object TaskBackup {
             .put("tasks", JSONArray().apply { tasks.forEach { put(it.toBackupJson()) } })
             .put("categories", JSONArray().apply { categories.forEach { put(it.toBackupJson()) } })
             .put("projects", JSONArray().apply { projects.forEach { put(it.toBackupJson()) } })
+            .put("kanbanStatuses", JSONArray().apply { kanbanStatuses.forEach { put(it.toBackupJson()) } })
         return root.toString(2).toByteArray(Charsets.UTF_8)
     }
 
@@ -84,7 +87,16 @@ object TaskBackup {
             }
         }
         require(projects.map { it.id }.distinct().size == projects.size) { "备份中存在重复的项目 ID" }
-        return TaskBackupPayload(root.optString("exportedAt"), tasks, categories, projects)
+        val statusesArray = root.optJSONArray("kanbanStatuses")
+        val kanbanStatuses = if (statusesArray == null) TaskKanbanStatus.defaultStatuses else buildList {
+            require(statusesArray.length() <= MAX_COLLECTION_ITEMS) { "看板状态数量超出支持范围" }
+            for (index in 0 until statusesArray.length()) {
+                val raw = statusesArray.optJSONObject(index) ?: error("第 ${index + 1} 个看板状态格式错误")
+                add(raw.toKanbanStatus())
+            }
+        }.ifEmpty { TaskKanbanStatus.defaultStatuses }
+        require(kanbanStatuses.map { it.projectId to it.id }.distinct().size == kanbanStatuses.size) { "备份中存在重复的看板状态 ID" }
+        return TaskBackupPayload(root.optString("exportedAt"), tasks, categories, projects, kanbanStatuses)
     }
 
     private fun Task.toBackupJson() = JSONObject()
@@ -175,5 +187,28 @@ object TaskBackup {
         val id = optString("id", "")
         require(id.isNotBlank()) { "备份中有项目缺少 ID" }
         return TaskProject(id, optString("name", id), optString("color", "#5479D4"), optInt("sort", 0))
+    }
+
+    private fun TaskKanbanStatus.toBackupJson() = JSONObject()
+        .put("id", id)
+        .put("name", name)
+        .put("color", color)
+        .put("icon", icon)
+        .put("isFixed", isFixed)
+        .put("sort", sort)
+        .put("projectId", projectId)
+
+    private fun JSONObject.toKanbanStatus(): TaskKanbanStatus {
+        val id = optString("id", "").takeUnless { it == "null" }.orEmpty()
+        require(id.isNotBlank()) { "备份中有看板状态缺少 ID" }
+        return TaskKanbanStatus(
+            id = id,
+            name = optString("name", id).takeUnless { it == "null" }.orEmpty().ifBlank { id },
+            color = optString("color", "#5479D4").takeUnless { it == "null" }.orEmpty().ifBlank { "#5479D4" },
+            icon = optString("icon", "").takeUnless { it == "null" }.orEmpty(),
+            isFixed = optBoolean("isFixed", false),
+            sort = optInt("sort", 0),
+            projectId = optString("projectId", "").takeUnless { it == "null" }.orEmpty(),
+        )
     }
 }

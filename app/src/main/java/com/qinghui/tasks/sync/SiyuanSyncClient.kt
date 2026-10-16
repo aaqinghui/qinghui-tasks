@@ -4,6 +4,7 @@ import android.content.Context
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskDatabase
+import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskProject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -21,12 +22,14 @@ data class SyncResult(
     val conflicts: Int,
     val categories: List<TaskCategory>?,
     val projects: List<TaskProject>?,
+    val kanbanStatuses: List<TaskKanbanStatus>?,
 )
 
 data class SyncConnectionTestResult(
     val taskCount: Int,
     val projectCount: Int,
     val categoryCount: Int,
+    val kanbanStatusCount: Int,
     val reminderFileMissing: Boolean,
 )
 
@@ -37,6 +40,7 @@ class SiyuanSyncClient(context: Context) {
     private val dataPath = "/data/storage/petal/siyuan-plugin-task-note-management/reminder.json"
     private val categoriesPath = "/data/storage/petal/siyuan-plugin-task-note-management/categories.json"
     private val projectsPath = "/data/storage/petal/siyuan-plugin-task-note-management/project.json"
+    private val settingsPath = "/data/storage/petal/siyuan-plugin-task-note-management/reminder-settings.json"
 
     suspend fun sync(): SyncResult = withContext(Dispatchers.IO) {
         val base = normalizeBaseUrl(settings.baseUrl())
@@ -222,7 +226,7 @@ class SiyuanSyncClient(context: Context) {
             }
         }
         database.applySyncResult(cleanRows, local, deleteIds)
-        SyncResult(pulled, toPush.size, deleteIds.size, conflicts, getCategories(base, token), getProjects(base, token))
+        SyncResult(pulled, toPush.size, deleteIds.size, conflicts, getCategories(base, token), getProjects(base, token), getKanbanStatuses(base, token))
     }
 
     suspend fun testConnection(baseUrl: String, apiToken: String): SyncConnectionTestResult = withContext(Dispatchers.IO) {
@@ -234,10 +238,12 @@ class SiyuanSyncClient(context: Context) {
         val remote = getRemote(base, token)
         val categories = getCategories(base, token) ?: error("无法读取 categories.json")
         val projects = getProjects(base, token) ?: error("无法读取 project.json")
+        val kanbanStatuses = getKanbanStatuses(base, token) ?: error("无法读取 statuses.json")
         SyncConnectionTestResult(
             taskCount = remote.data.length(),
             projectCount = projects.size,
             categoryCount = categories.size,
+            kanbanStatusCount = kanbanStatuses.size,
             reminderFileMissing = remote.missing,
         )
     }
@@ -311,6 +317,49 @@ class SiyuanSyncClient(context: Context) {
             }.ensureInbox().sortedWith(
                 compareBy<TaskProject> { if (it.id == "inbox") Int.MIN_VALUE else it.sort }.thenBy { it.name },
             )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun getKanbanStatuses(base: String, token: String): List<TaskKanbanStatus>? {
+        return try {
+            fun parseStatuses(array: JSONArray?, projectId: String = ""): List<TaskKanbanStatus> = buildList {
+                if (array == null) return@buildList
+                for (index in 0 until array.length()) {
+                    val raw = array.optJSONObject(index) ?: continue
+                    val id = raw.optString("id", "").takeUnless { it == "null" }.orEmpty()
+                    if (id.isBlank()) continue
+                    val name = raw.optString("name", id).takeUnless { it == "null" }.orEmpty().ifBlank { id }
+                    val color = raw.optString("color", "#5479D4").takeUnless { it == "null" }.orEmpty().ifBlank { "#5479D4" }
+                    val icon = raw.optString("icon", "").takeUnless { it == "null" }.orEmpty()
+                    add(TaskKanbanStatus(id, name, color, icon, raw.optBoolean("isFixed", false), raw.optInt("sort", index * 10), projectId))
+                }
+            }
+
+            val settingsFile = getFile(base, token, settingsPath)
+            val settings = if (settingsFile.missing) JSONObject() else JSONObject(settingsFile.content)
+            if (settings.has("code") && settings.has("msg") && settings.has("data")) {
+                error("SiYuan 内核读取失败：${settings.optInt("code")}")
+            }
+            val globalStatuses = parseStatuses(settings.optJSONArray("globalKanbanStatuses"))
+                .ifEmpty { TaskKanbanStatus.defaultStatuses }
+            val projectsFile = getFile(base, token, projectsPath)
+            val projectStatuses = if (projectsFile.missing) emptyList() else {
+                val projectData = JSONObject(projectsFile.content)
+                if (projectData.has("code") && projectData.has("msg") && projectData.has("data")) {
+                    error("SiYuan 内核读取失败：${projectData.optInt("code")}")
+                }
+                buildList {
+                    projectData.keys().forEach { projectId ->
+                        val project = projectData.optJSONObject(projectId) ?: return@forEach
+                        addAll(parseStatuses(project.optJSONArray("kanbanStatuses"), projectId))
+                    }
+                }
+            }
+            (globalStatuses + projectStatuses)
+                .distinctBy { it.projectId to it.id }
+                .sortedWith(compareBy<TaskKanbanStatus> { it.projectId }.thenBy { it.sort }.thenBy { it.id })
         } catch (_: Exception) {
             null
         }

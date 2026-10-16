@@ -101,6 +101,7 @@ import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskBackup
 import com.qinghui.tasks.data.TaskBackupPayload
 import com.qinghui.tasks.data.TaskCategory
+import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskPriority
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.TaskRepository
@@ -110,6 +111,7 @@ import com.qinghui.tasks.notifications.NotificationScheduler
 import com.qinghui.tasks.sync.SiyuanSettingsStore
 import com.qinghui.tasks.sync.SiyuanSyncClient
 import com.qinghui.tasks.sync.TaskCategoryStore
+import com.qinghui.tasks.sync.TaskKanbanStatusStore
 import com.qinghui.tasks.sync.TaskProjectStore
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
@@ -192,10 +194,12 @@ private fun QinghuiApp() {
     val settings = remember { SiyuanSettingsStore(context) }
     val categoryStore = remember { TaskCategoryStore(context) }
     val projectStore = remember { TaskProjectStore(context) }
+    val kanbanStatusStore = remember { TaskKanbanStatusStore(context) }
     val scope = rememberCoroutineScope()
     var tasks by remember { mutableStateOf<List<Task>>(emptyList()) }
     var categories by remember { mutableStateOf(categoryStore.all()) }
     var projects by remember { mutableStateOf(projectStore.all()) }
+    var kanbanStatuses by remember { mutableStateOf(kanbanStatusStore.all()) }
     var conflictTasks by remember { mutableStateOf<List<Task>>(emptyList()) }
     var tab by rememberSaveable { mutableStateOf(TaskTab.Today) }
     var selectedDate by rememberSaveable { mutableStateOf(Task.today()) }
@@ -249,6 +253,10 @@ private fun QinghuiApp() {
                     projects = syncedProjects
                     projectStore.save(syncedProjects)
                 }
+                result.kanbanStatuses?.let { syncedStatuses ->
+                    kanbanStatuses = syncedStatuses
+                    kanbanStatusStore.save(syncedStatuses)
+                }
                 refreshed.forEach { NotificationScheduler.schedule(context, it) }
                 lastSyncAt = System.currentTimeMillis()
                 settings.recordSyncCompleted(lastSyncAt)
@@ -280,9 +288,9 @@ private fun QinghuiApp() {
             try {
                 val result = SiyuanSyncClient(context).testConnection(url, effectiveToken)
                 syncStatus = if (result.reminderFileMissing) {
-                    "连接成功：reminder.json 尚不存在；项目 ${result.projectCount}，分类 ${result.categoryCount}"
+                    "连接成功：reminder.json 尚不存在；项目 ${result.projectCount}，分类 ${result.categoryCount}，看板状态 ${result.kanbanStatusCount}"
                 } else {
-                    "连接成功：任务 ${result.taskCount}，项目 ${result.projectCount}，分类 ${result.categoryCount}"
+                    "连接成功：任务 ${result.taskCount}，项目 ${result.projectCount}，分类 ${result.categoryCount}，看板状态 ${result.kanbanStatusCount}"
                 }
                 settings.recordSyncStatus(syncStatus)
             } catch (error: Exception) {
@@ -353,6 +361,7 @@ private fun QinghuiApp() {
                             repository.all(includeDeleted = true),
                             categoryStore.all(),
                             projectStore.all(),
+                            kanbanStatusStore.all(),
                         )
                         val output = context.contentResolver.openOutputStream(uri, "w")
                             ?: error("无法写入所选文件")
@@ -444,7 +453,7 @@ private fun QinghuiApp() {
                             (selectedCategory == "全部" || task.categoryId == selectedCategory)
                 }
             }
-            .filter { query.isBlank() || it.title.contains(query, true) || it.note.contains(query, true) || it.url.contains(query, true) || kanbanStatusLabel(it.kanbanStatus).contains(query, true) }
+            .filter { query.isBlank() || it.title.contains(query, true) || it.note.contains(query, true) || it.url.contains(query, true) || kanbanStatusLabel(it.kanbanStatus, kanbanStatuses, it.projectId).contains(query, true) }
             .toList()
             .sortedWith(
                 compareBy<Task> { it.completed }
@@ -576,6 +585,7 @@ private fun QinghuiApp() {
                             TaskRow(
                                 task = task,
                                 categories = categories,
+                                kanbanStatuses = kanbanStatuses,
                                 referenceDate = if (currentTab == TaskTab.Today) selectedDate else Task.today(),
                                 onToggle = {
                                     scope.launch {
@@ -620,6 +630,7 @@ private fun QinghuiApp() {
                                 TaskRow(
                                     task = task,
                                     categories = categories,
+                                    kanbanStatuses = kanbanStatuses,
                                     referenceDate = if (currentTab == TaskTab.Today) selectedDate else Task.today(),
                                     onToggle = {
                                         scope.launch {
@@ -669,6 +680,7 @@ private fun QinghuiApp() {
         TaskEditorDialog(
             initialTask = editingTask,
             categories = categories,
+            kanbanStatuses = kanbanStatuses,
             projects = projects,
             taskOptions = tasks,
             defaultProjectId = if (tab == TaskTab.Lists && selectedProjectId != "全部") selectedProjectId else "inbox",
@@ -796,8 +808,8 @@ private fun QinghuiApp() {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("文件导出时间：${backup.exportedAt.ifBlank { "未知" }}", color = Muted, fontSize = 12.sp)
-                    Text("包含任务 ${backup.tasks.size} 条、分类 ${backup.categories.size} 个、项目 ${backup.projects.size} 个。")
-                    Text("只补入本机不存在的 ID；已有任务、分类和项目保持原样。任务的重复实例状态、删除标记、思源同步基线与冲突信息会随备份恢复。", color = Muted, fontSize = 12.sp)
+                    Text("包含任务 ${backup.tasks.size} 条、分类 ${backup.categories.size} 个、项目 ${backup.projects.size} 个、看板状态 ${backup.kanbanStatuses.size} 个。")
+                    Text("只补入本机不存在的 ID；已有任务、分类、项目和看板状态保持原样。任务的重复实例状态、删除标记、思源同步基线与冲突信息会随备份恢复。", color = Muted, fontSize = 12.sp)
                 }
             },
             confirmButton = {
@@ -818,11 +830,16 @@ private fun QinghuiApp() {
                             val mergedProjects = projects + newProjects
                             projectStore.save(mergedProjects)
                             projects = mergedProjects
+                            val existingStatusIds = kanbanStatuses.mapTo(mutableSetOf()) { it.projectId to it.id }
+                            val newStatuses = backup.kanbanStatuses.filter { (it.projectId to it.id) !in existingStatusIds }
+                            val mergedStatuses = (kanbanStatuses + newStatuses).sortedWith(compareBy<TaskKanbanStatus> { it.sort }.thenBy { it.id })
+                            kanbanStatusStore.save(mergedStatuses)
+                            kanbanStatuses = mergedStatuses
                             refresh()
                             newTasks.filter { !it.deleted }.forEach { NotificationScheduler.schedule(context, it) }
                             newTasks.firstOrNull { !it.deleted && it.hasReminderTimeConfiguration }?.let(::ensureReminderAccess)
                             requestSync(manual = false)
-                            "已补入 $importedTasks 条任务、${newCategories.size} 个分类和 ${newProjects.size} 个项目；跳过 ${backup.tasks.size - importedTasks} 条已存在任务。"
+                            "已补入 $importedTasks 条任务、${newCategories.size} 个分类、${newProjects.size} 个项目和 ${newStatuses.size} 个看板状态；跳过 ${backup.tasks.size - importedTasks} 条已存在任务。"
                         }.onSuccess { message ->
                             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                         }.onFailure { error ->
@@ -962,6 +979,7 @@ private fun SectionHeading(title: String, count: Int, color: Color) {
 private fun TaskRow(
     task: Task,
     categories: List<TaskCategory>,
+    kanbanStatuses: List<TaskKanbanStatus>,
     referenceDate: String,
     onToggle: () -> Unit,
     onEdit: () -> Unit,
@@ -1018,7 +1036,7 @@ private fun TaskRow(
                         val extraReminderTimes = reminderTimeLabels(task.reminderTimesJson)
                         if (extraReminderTimes.isNotEmpty()) Text("⏰ ${extraReminderTimes.size + if (task.scheduleTime.isNotBlank()) 1 else 0}次", color = Muted, fontSize = 11.sp)
                         if (task.isRepeating) Text("↻ ${repeatRuleLabel(task.repeatJson)}", color = Blue, fontSize = 11.sp)
-                        if (task.kanbanStatus.isNotBlank()) Text("· ${kanbanStatusLabel(task.kanbanStatus)}", color = if (task.isAbandoned) Muted else Blue, fontSize = 11.sp)
+                        if (task.kanbanStatus.isNotBlank()) Text("· ${kanbanStatusLabel(task.kanbanStatus, kanbanStatuses, task.projectId)}", color = kanbanStatusColor(task.kanbanStatus, kanbanStatuses, task.projectId), fontSize = 11.sp)
                         if (task.note.isNotBlank()) Text(task.note, color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     if (task.url.isNotBlank()) {
@@ -1104,6 +1122,7 @@ private fun RepeatEditChoiceDialog(
 private fun TaskEditorDialog(
     initialTask: Task?,
     categories: List<TaskCategory>,
+    kanbanStatuses: List<TaskKanbanStatus>,
     projects: List<TaskProject>,
     taskOptions: List<Task>,
     defaultProjectId: String,
@@ -1318,10 +1337,10 @@ private fun TaskEditorDialog(
                     Text("思源看板", color = Muted, fontSize = 12.sp)
                     Box {
                         TextButton(onClick = { kanbanStatusMenuExpanded = true }) {
-                            Text(kanbanStatusLabel(kanbanStatus), color = if (kanbanStatus.isBlank()) Muted else Blue, fontSize = 12.sp)
+                            Text(kanbanStatusLabel(kanbanStatus, kanbanStatuses, projectId), color = if (kanbanStatus.isBlank()) Muted else kanbanStatusColor(kanbanStatus, kanbanStatuses, projectId), fontSize = 12.sp)
                         }
                         DropdownMenu(expanded = kanbanStatusMenuExpanded, onDismissRequest = { kanbanStatusMenuExpanded = false }) {
-                            kanbanStatusChoices(kanbanStatus).forEach { (value, label) ->
+                            kanbanStatusChoices(kanbanStatus, kanbanStatuses, projectId).forEach { (value, label) ->
                                 DropdownMenuItem(
                                     text = { Text(label) },
                                     onClick = { kanbanStatus = value; kanbanStatusMenuExpanded = false },
@@ -1692,25 +1711,42 @@ private fun taskScheduleLabel(task: Task, referenceDate: String): String {
     return "$start – $end"
 }
 
-private fun kanbanStatusLabel(status: String): String = when (status) {
-    "" -> "默认（进行中）"
-    "doing" -> "进行中"
-    "short_term" -> "短期"
-    "long_term" -> "长期"
-    "completed" -> "看板已完成"
-    "abandoned" -> "放弃"
-    else -> status
+private fun statusesForProject(statuses: List<TaskKanbanStatus>, projectId: String): List<TaskKanbanStatus> {
+    val applicable = statuses.filter { it.projectId.isBlank() || it.projectId == projectId }
+    if (applicable.isEmpty()) return TaskKanbanStatus.defaultStatuses
+    val byId = linkedMapOf<String, TaskKanbanStatus>()
+    applicable.filter { it.projectId.isBlank() }.forEach { byId[it.id] = it }
+    applicable.filter { it.projectId == projectId && it.projectId.isNotBlank() }.forEach { byId[it.id] = it }
+    return byId.values.sortedWith(compareBy<TaskKanbanStatus> { it.sort }.thenBy { it.id })
 }
 
-private fun kanbanStatusChoices(current: String): List<Pair<String, String>> {
-    val builtIns = listOf(
-        "" to "默认（进行中）",
-        "doing" to "进行中",
-        "short_term" to "短期",
-        "long_term" to "长期",
-        "abandoned" to "放弃",
-    )
-    return if (current.isBlank() || builtIns.any { it.first == current }) builtIns else builtIns + (current to current)
+private fun kanbanStatusLabel(status: String, statuses: List<TaskKanbanStatus>, projectId: String): String {
+    val applicable = statusesForProject(statuses, projectId)
+    if (status.isBlank()) return "默认（${applicable.firstOrNull { it.id == "doing" }?.name ?: "进行中"}）"
+    return applicable.firstOrNull { it.id == status }?.name ?: when (status) {
+        "doing" -> "进行中"
+        "short_term" -> "短期"
+        "long_term" -> "长期"
+        "completed" -> "看板已完成"
+        "abandoned" -> "放弃"
+        else -> status
+    }
+}
+
+private fun kanbanStatusColor(status: String, statuses: List<TaskKanbanStatus>, projectId: String): Color {
+    val id = status.ifBlank { "doing" }
+    val raw = statusesForProject(statuses, projectId).firstOrNull { it.id == id }?.color ?: if (id == "abandoned") "#7F8C8D" else "#5479D4"
+    return runCatching { Color(android.graphics.Color.parseColor(raw)) }.getOrDefault(Blue)
+}
+
+private fun kanbanStatusChoices(current: String, statuses: List<TaskKanbanStatus>, projectId: String): List<Pair<String, String>> {
+    val applicable = statusesForProject(statuses, projectId)
+    val defaultLabel = "默认（${applicable.firstOrNull { it.id == "doing" }?.name ?: "进行中"}）"
+    val choices = listOf("" to defaultLabel) + applicable
+        .filter { it.id != "completed" }
+        .sortedWith(compareBy<TaskKanbanStatus> { it.sort }.thenBy { it.id })
+        .map { it.id to it.name }
+    return if (current.isBlank() || choices.any { it.first == current }) choices else choices + (current to kanbanStatusLabel(current, statuses, projectId))
 }
 
 private fun openTaskUrl(context: android.content.Context, rawUrl: String) {
