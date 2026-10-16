@@ -5,8 +5,9 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import org.json.JSONObject
 
-class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.db", null, 3) {
+class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.db", null, 4) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TABLE tasks (
@@ -15,6 +16,7 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
                 note TEXT NOT NULL DEFAULT '',
                 due_date TEXT NOT NULL DEFAULT '',
                 due_time TEXT NOT NULL DEFAULT '',
+                reminder_times_json TEXT NOT NULL DEFAULT '',
                 priority TEXT NOT NULL DEFAULT 'none',
                 category_id TEXT NOT NULL DEFAULT 'life',
                 project_id TEXT NOT NULL DEFAULT 'inbox',
@@ -40,6 +42,29 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
         if (oldVersion < 3) {
             db.execSQL("ALTER TABLE tasks ADD COLUMN conflict_remote_json TEXT NOT NULL DEFAULT ''")
             db.execSQL("ALTER TABLE tasks ADD COLUMN conflict_remote_deleted INTEGER NOT NULL DEFAULT 0")
+        }
+        if (oldVersion < 4) {
+            db.execSQL("ALTER TABLE tasks ADD COLUMN reminder_times_json TEXT NOT NULL DEFAULT ''")
+            val reminderUpdates = buildList {
+                db.rawQuery("SELECT id, remote_json, baseline_json FROM tasks", null).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val remoteJson = cursor.getString(1).orEmpty()
+                        val baselineJson = cursor.getString(2).orEmpty()
+                        val remote = runCatching { JSONObject(remoteJson) }
+                            .getOrElse { runCatching { JSONObject(baselineJson) }.getOrDefault(JSONObject()) }
+                        val reminders = remote.optJSONArray("reminderTimes")
+                        if (reminders != null && reminders.length() > 0) {
+                            add(cursor.getString(0) to reminders.toString())
+                        }
+                    }
+                }
+            }
+            reminderUpdates.forEach { (id, reminders) ->
+                db.execSQL(
+                    "UPDATE tasks SET reminder_times_json = ? WHERE id = ?",
+                    arrayOf(reminders, id),
+                )
+            }
         }
     }
 
@@ -96,6 +121,7 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
         put("note", note)
         put("due_date", dueDate)
         put("due_time", dueTime)
+        put("reminder_times_json", reminderTimesJson)
         put("priority", priority.wireValue)
         put("category_id", categoryId)
         put("project_id", projectId)
@@ -116,6 +142,7 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
         note = getString(getColumnIndexOrThrow("note")),
         dueDate = getString(getColumnIndexOrThrow("due_date")),
         dueTime = getString(getColumnIndexOrThrow("due_time")),
+        reminderTimesJson = getString(getColumnIndexOrThrow("reminder_times_json")),
         priority = TaskPriority.fromWire(getString(getColumnIndexOrThrow("priority"))),
         categoryId = getString(getColumnIndexOrThrow("category_id")),
         projectId = getString(getColumnIndexOrThrow("project_id")),

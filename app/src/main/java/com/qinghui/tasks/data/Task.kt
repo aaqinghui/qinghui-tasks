@@ -1,6 +1,7 @@
 package com.qinghui.tasks.data
 
 import org.json.JSONObject
+import org.json.JSONArray
 import java.time.LocalDate
 import java.util.UUID
 
@@ -18,6 +19,7 @@ data class Task(
     val note: String = "",
     val dueDate: String = "",
     val dueTime: String = "",
+    val reminderTimesJson: String = "",
     val priority: TaskPriority = TaskPriority.NONE,
     val categoryId: String = "life",
     val projectId: String = "inbox",
@@ -51,6 +53,9 @@ data class Task(
         json.put("projectId", projectId.ifBlank { "inbox" })
         if (note.isBlank()) json.remove("note") else json.put("note", note)
         if (dueTime.isBlank()) json.remove("time") else json.put("time", dueTime)
+        val reminderTimes = runCatching { JSONArray(reminderTimesJson) }.getOrNull()
+        if (reminderTimes != null && reminderTimes.length() > 0) json.put("reminderTimes", reminderTimes)
+        else json.remove("reminderTimes")
         if (completed && !json.has("completedTime")) {
             json.put("completedTime", java.time.Instant.ofEpochMilli(updatedAt).toString())
         }
@@ -67,6 +72,7 @@ data class Task(
                 note = json.optString("note", ""),
                 dueDate = dateValue,
                 dueTime = json.optString("time", ""),
+                reminderTimesJson = json.optJSONArray("reminderTimes")?.toString().orEmpty(),
                 priority = TaskPriority.fromWire(json.optString("priority", "none")),
                 categoryId = json.optString("categoryId", "life").ifBlank { "life" },
                 projectId = json.optString("projectId", "inbox").ifBlank { "inbox" },

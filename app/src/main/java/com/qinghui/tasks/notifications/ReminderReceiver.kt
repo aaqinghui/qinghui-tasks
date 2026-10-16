@@ -47,11 +47,14 @@ class ReminderReceiver : BroadcastReceiver() {
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
-        NotificationManagerCompat.from(context).notify(intent.getStringExtra(EXTRA_TASK_ID).hashCode(), notification)
+        val taskId = intent.getStringExtra(EXTRA_TASK_ID).orEmpty()
+        val slot = intent.getIntExtra(EXTRA_REMINDER_SLOT, 0)
+        NotificationManagerCompat.from(context).notify(NotificationScheduler.notificationId(taskId, slot), notification)
     }
 
     companion object {
         const val EXTRA_TASK_ID = "task_id"
         const val EXTRA_TITLE = "task_title"
+        const val EXTRA_REMINDER_SLOT = "reminder_slot"
     }
 }

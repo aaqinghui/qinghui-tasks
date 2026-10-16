@@ -98,6 +98,7 @@ import com.qinghui.tasks.sync.SiyuanSyncClient
 import com.qinghui.tasks.sync.TaskCategoryStore
 import com.qinghui.tasks.sync.TaskProjectStore
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -194,7 +195,7 @@ private fun QinghuiApp() {
     }
 
     fun ensureReminderAccess(task: Task) {
-        if (task.dueTime.isBlank()) return
+        if (task.dueTime.isBlank() && reminderTimeLabels(task.reminderTimesJson).isEmpty()) return
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             NotificationScheduler.schedule(context, task)
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -377,21 +378,23 @@ private fun QinghuiApp() {
             projects = projects,
             defaultProjectId = if (tab == TaskTab.Lists && selectedProjectId != "全部") selectedProjectId else "inbox",
             onDismiss = { showEditor = false; editingTask = null },
-            onSave = { title, note, date, time, priority, category, projectId ->
+            onSave = { title, note, date, time, reminderTimesJson, priority, category, projectId ->
                 val existing = editingTask
-                val taskDate = if (existing == null && date.isBlank() && tab == TaskTab.Today) Task.today() else date
+                val hasReminder = time.isNotBlank() || reminderTimeLabels(reminderTimesJson).isNotEmpty()
+                val taskDate = if (date.isBlank() && (tab == TaskTab.Today || hasReminder)) Task.today() else date
                 val task = existing?.copy(
                     title = title.trim(),
                     note = note.trim(),
                     dueDate = taskDate,
                     dueTime = time,
+                    reminderTimesJson = reminderTimesJson,
                     priority = priority,
                     categoryId = category,
                     projectId = projectId,
                     updatedAt = System.currentTimeMillis(),
                     dirty = true,
                 ) ?: Task(
-                    title = title.trim(), note = note.trim(), dueDate = taskDate, dueTime = time,
+                    title = title.trim(), note = note.trim(), dueDate = taskDate, dueTime = time, reminderTimesJson = reminderTimesJson,
                     priority = priority, categoryId = category, projectId = projectId,
                 )
                 scope.launch {
@@ -586,7 +589,7 @@ private fun TaskRow(task: Task, categories: List<TaskCategory>, onToggle: () -> 
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (task.note.isNotBlank() || task.dueDate.isNotBlank() || task.priority != TaskPriority.NONE) {
+                if (task.note.isNotBlank() || task.dueDate.isNotBlank() || task.priority != TaskPriority.NONE || task.reminderTimesJson.isNotBlank()) {
                     Spacer(Modifier.height(5.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (task.dueDate.isNotBlank()) {
@@ -596,6 +599,8 @@ private fun TaskRow(task: Task, categories: List<TaskCategory>, onToggle: () -> 
                             val color = when (task.priority) { TaskPriority.HIGH -> HighRed; TaskPriority.MEDIUM -> Color(0xFFE3A645); TaskPriority.LOW -> Blue; else -> Muted }
                             Text("◆ ${task.priority.label}", color = color, fontSize = 11.sp)
                         }
+                        val extraReminderTimes = reminderTimeLabels(task.reminderTimesJson)
+                        if (extraReminderTimes.isNotEmpty()) Text("⏰ ${extraReminderTimes.size + if (task.dueTime.isNotBlank()) 1 else 0}次", color = Muted, fontSize = 11.sp)
                         if (task.note.isNotBlank()) Text(task.note, color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -641,7 +646,7 @@ private fun TaskEditorDialog(
     projects: List<TaskProject>,
     defaultProjectId: String,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, String, TaskPriority, String, String) -> Unit,
+    onSave: (String, String, String, String, String, TaskPriority, String, String) -> Unit,
     onDelete: (Task) -> Unit,
 ) {
     val context = LocalContext.current
@@ -649,6 +654,7 @@ private fun TaskEditorDialog(
     var note by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.note.orEmpty()) }
     var date by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.dueDate.orEmpty()) }
     var time by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.dueTime.orEmpty()) }
+    var reminderTimesJson by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.reminderTimesJson.orEmpty()) }
     var priority by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.priority ?: TaskPriority.NONE) }
     var category by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.categoryId ?: "life") }
     var projectId by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.projectId ?: defaultProjectId) }
@@ -659,6 +665,7 @@ private fun TaskEditorDialog(
     val projectChoices = if (projects.any { it.id == projectId }) projects else {
         listOf(TaskProject(projectId, projectId, "#5479D4")) + projects
     }
+    val extraReminderTimes = remember(reminderTimesJson) { reminderTimeLabels(reminderTimesJson) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -694,7 +701,28 @@ private fun TaskEditorDialog(
                     }) {
                         Text(if (time.isBlank()) "设提醒" else time)
                     }
-                    if (date.isNotBlank() || time.isNotBlank()) TextButton(onClick = { date = ""; time = "" }) { Text("清除") }
+                    if (date.isNotBlank() || time.isNotBlank() || reminderTimesJson.isNotBlank()) {
+                        TextButton(onClick = { date = ""; time = ""; reminderTimesJson = "" }) { Text("清除") }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("额外提醒", color = Muted, fontSize = 12.sp)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
+                        items(extraReminderTimes.indices.toList(), key = { it }) { index ->
+                            TextButton(onClick = { reminderTimesJson = removeReminderTimeAt(reminderTimesJson, index) }) {
+                                Text("${extraReminderTimes[index]} ×", color = Blue, fontSize = 11.sp, maxLines = 1)
+                            }
+                        }
+                    }
+                    TextButton(onClick = {
+                        val pieces = time.split(":")
+                        val hour = pieces.getOrNull(0)?.toIntOrNull() ?: 9
+                        val minute = pieces.getOrNull(1)?.toIntOrNull() ?: 0
+                        TimePickerDialog(context, { _, h, m ->
+                            val reminderTime = "%02d:%02d".format(h, m)
+                            reminderTimesJson = appendReminderTime(reminderTimesJson, reminderTime)
+                        }, hour, minute, true).show()
+                    }) { Text("添加") }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("优先级", color = Muted, fontSize = 12.sp)
@@ -714,7 +742,9 @@ private fun TaskEditorDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { if (title.isNotBlank()) onSave(title, note, date, time, priority, category, projectId) }, enabled = title.isNotBlank()) {
+            Button(onClick = {
+                if (title.isNotBlank()) onSave(title, note, date, time, reminderTimesJson, priority, category, projectId)
+            }, enabled = title.isNotBlank()) {
                 Text(if (initialTask == null) "添加" else "保存")
             }
         },
@@ -845,4 +875,33 @@ private fun dueText(task: Task): String {
         else -> date.format(DateTimeFormatter.ofPattern("M月d日"))
     }
     return if (task.dueTime.isBlank()) label else "$label ${task.dueTime}"
+}
+
+private fun reminderTimeLabels(raw: String): List<String> = runCatching {
+    val array = JSONArray(raw)
+    buildList {
+        for (index in 0 until array.length()) {
+            when (val item = array.opt(index)) {
+                is String -> if (item.isNotBlank()) add(item)
+                is JSONObject -> item.optString("time", "").takeIf { it.isNotBlank() }?.let(::add)
+            }
+        }
+    }
+}.getOrDefault(emptyList())
+
+private fun appendReminderTime(raw: String, time: String): String {
+    val array = runCatching { JSONArray(raw) }.getOrElse { JSONArray() }
+    if (reminderTimeLabels(raw).contains(time)) return raw
+    array.put(time)
+    return array.toString()
+}
+
+private fun removeReminderTimeAt(raw: String, removeIndex: Int): String {
+    val source = runCatching { JSONArray(raw) }.getOrElse { return "" }
+    if (removeIndex !in 0 until source.length()) return raw
+    val remaining = JSONArray()
+    for (index in 0 until source.length()) {
+        if (index != removeIndex) remaining.put(source.opt(index))
+    }
+    return if (remaining.length() == 0) "" else remaining.toString()
 }

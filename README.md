@@ -6,7 +6,7 @@
 
 - 收件箱、今天、未来和思源项目清单视图；支持按项目与分类筛选，并新建、编辑任务、备注、优先级、到期日期/时间及完成状态。
 - 支持删除任务；已同步任务会先在本机记录删除标记，成功同步后再从思源移除，避免任务重新出现。
-- 任务保存在本机 SQLite 中；设置日期和时间的任务可安排系统通知。
+- 任务保存在本机 SQLite 中；支持一个任务设置多个提醒时刻，Android 系统通知按每个时刻单独调度。
 - 在「思源同步」中填入思源服务器地址和 API Token，可双向同步插件的 `reminder.json`，并读取 `project.json`、`categories.json` 显示桌面项目与自定义分类。
 - 写回前会保存最多 5 份本机远端快照；发现桌面与手机同时修改同一任务时保留两端版本，可在同步设置中选择保留手机版或采用思源版。
 - API Token 使用 Android Keystore 加密保存。服务器建议配置 HTTPS。
@@ -22,5 +22,5 @@
 ## 数据与同步
 
 - 本机任务保存在应用私有目录的 SQLite 数据库中。
-- 思源连接设置用于访问 `siyuan-plugin-task-note-management` 的 `reminder.json`、`project.json` 和 `categories.json`；任务同步使用 `/api/file/getFile` 与 `/api/file/putFile`。
+- 思源连接设置用于访问 `siyuan-plugin-task-note-management` 的 `reminder.json`、`project.json` 和 `categories.json`；同步保留 `reminderTimes`，任务文件使用 `/api/file/getFile` 与 `/api/file/putFile`。
 - 原始滴答清单 APK 仅供本机静态分析，不属于应用资源或 Git 提交内容。
