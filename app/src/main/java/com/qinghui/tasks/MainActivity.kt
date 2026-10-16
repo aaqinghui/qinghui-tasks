@@ -65,8 +65,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenu
@@ -89,6 +91,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -176,16 +179,74 @@ private fun QinghuiApp() {
     var query by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf("全部") }
     var selectedProjectId by rememberSaveable { mutableStateOf("全部") }
+    var syncing by remember { mutableStateOf(false) }
+    var syncQueued by remember { mutableStateOf(false) }
+    var syncQueuedManual by remember { mutableStateOf(false) }
+    var lastSyncAt by remember { mutableStateOf(settings.lastSyncAt()) }
+    var syncStatus by rememberSaveable { mutableStateOf("") }
 
     suspend fun refresh() {
         tasks = repository.all()
         conflictTasks = repository.all(includeDeleted = true).filter { it.hasSyncConflict }
     }
-    LaunchedEffect(Unit) { refresh() }
+
+    fun requestSync(manual: Boolean) {
+        if (!manual && !settings.autoSyncEnabled()) return
+        if (settings.baseUrl().isBlank() || settings.token().isBlank()) {
+            if (manual) Toast.makeText(context, "请先填写思源服务器地址和 API Token", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (syncing) {
+            syncQueued = true
+            syncQueuedManual = syncQueuedManual || manual
+            return
+        }
+        syncing = true
+        scope.launch {
+            try {
+                val result = SiyuanSyncClient(context).sync()
+                val refreshed = repository.all()
+                tasks = refreshed
+                conflictTasks = repository.all(includeDeleted = true).filter { it.hasSyncConflict }
+                result.categories?.let { syncedCategories ->
+                    categories = syncedCategories
+                    categoryStore.save(syncedCategories)
+                }
+                result.projects?.let { syncedProjects ->
+                    projects = syncedProjects
+                    projectStore.save(syncedProjects)
+                }
+                refreshed.forEach { NotificationScheduler.schedule(context, it) }
+                lastSyncAt = System.currentTimeMillis()
+                settings.recordSyncCompleted(lastSyncAt)
+                syncStatus = "同步完成：拉取 ${result.pulled}，推送 ${result.pushed}，删除 ${result.deleted}，冲突 ${result.conflicts}"
+                if (manual) Toast.makeText(context, syncStatus, Toast.LENGTH_LONG).show()
+            } catch (error: Exception) {
+                syncStatus = "同步失败：${error.message ?: "请检查网络和思源设置"}"
+                if (manual) Toast.makeText(context, syncStatus, Toast.LENGTH_LONG).show()
+            } finally {
+                syncing = false
+                if (syncQueued) {
+                    val queuedManual = syncQueuedManual
+                    syncQueued = false
+                    syncQueuedManual = false
+                    requestSync(queuedManual)
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        refresh()
+        requestSync(manual = false)
+    }
     DisposableEffect(context) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(receiverContext: android.content.Context?, intent: Intent?) {
-                scope.launch { refresh() }
+                scope.launch {
+                    refresh()
+                    requestSync(manual = false)
+                }
             }
         }
         ContextCompat.registerReceiver(
@@ -409,6 +470,7 @@ private fun QinghuiApp() {
                                             if (updated.completed) NotificationScheduler.cancel(context, task.id) else ensureReminderAccess(updated)
                                         }
                                         refresh()
+                                        requestSync(manual = false)
                                     }
                                 },
                                 onEdit = {
@@ -424,6 +486,7 @@ private fun QinghuiApp() {
                                                 repository.save(updated)
                                                 if (updated.hasReminderTimeConfiguration) ensureReminderAccess(updated)
                                                 refresh()
+                                                requestSync(manual = false)
                                                 Toast.makeText(context, "已跳过本次重复任务", Toast.LENGTH_SHORT).show()
                                             }
                                         }
@@ -451,6 +514,7 @@ private fun QinghuiApp() {
                                                 ensureReminderAccess(updated)
                                             }
                                             refresh()
+                                            requestSync(manual = false)
                                         }
                                     },
                                     onEdit = {
@@ -505,6 +569,7 @@ private fun QinghuiApp() {
                     repository.save(task)
                     if (!task.completed) ensureReminderAccess(task)
                     refresh()
+                    requestSync(manual = false)
                     showEditor = false
                     editingTask = null
                 }
@@ -514,6 +579,7 @@ private fun QinghuiApp() {
                     NotificationScheduler.cancel(context, taskToDelete.id)
                     repository.delete(taskToDelete)
                     refresh()
+                    requestSync(manual = false)
                     showEditor = false
                     editingTask = null
                     val message = if (taskToDelete.baselineJson.isBlank()) "任务已删除" else "已标记删除，下次同步时会从思源移除"
@@ -527,6 +593,10 @@ private fun QinghuiApp() {
         SiyuanSettingsDialog(
             initialUrl = settings.baseUrl(),
             tokenAlreadySaved = settings.token().isNotBlank(),
+            initialAutoSync = settings.autoSyncEnabled(),
+            lastSyncAt = lastSyncAt,
+            syncStatus = syncStatus,
+            syncing = syncing,
             conflictCount = conflictTasks.size,
             onDismiss = { showSettings = false },
             onOpenConflicts = {
@@ -540,28 +610,11 @@ private fun QinghuiApp() {
                 settings.save(url, token)
                 Toast.makeText(context, "思源连接信息已保存", Toast.LENGTH_SHORT).show()
             },
-            onSync = {
-                scope.launch {
-                    runCatching { SiyuanSyncClient(context).sync() }
-                        .onSuccess { result ->
-                            val refreshed = repository.all()
-                            tasks = refreshed
-                            conflictTasks = repository.all(includeDeleted = true).filter { it.hasSyncConflict }
-                            result.categories?.let { syncedCategories ->
-                                categories = syncedCategories
-                                categoryStore.save(syncedCategories)
-                            }
-                            result.projects?.let { syncedProjects ->
-                                projects = syncedProjects
-                                projectStore.save(syncedProjects)
-                            }
-                            refreshed.forEach { NotificationScheduler.schedule(context, it) }
-                            val message = "同步完成：拉取 ${result.pulled}，推送 ${result.pushed}，删除 ${result.deleted}，冲突 ${result.conflicts}"
-                            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-                        }
-                        .onFailure { error -> Toast.makeText(context, error.message ?: "同步失败", Toast.LENGTH_LONG).show() }
-                }
+            onAutoSyncChanged = { enabled ->
+                settings.setAutoSyncEnabled(enabled)
+                if (enabled) requestSync(manual = false)
             },
+            onSync = { requestSync(manual = true) },
         )
     }
 
@@ -576,6 +629,7 @@ private fun QinghuiApp() {
                             NotificationScheduler.cancel(context, conflictedTask.id)
                             refresh()
                             repository.all().forEach { NotificationScheduler.schedule(context, it) }
+                            requestSync(manual = false)
                             if (conflictTasks.isEmpty()) showConflicts = false
                             val choice = if (useSiyuanVersion) "已采用思源版本" else "已保留手机版本，下一次同步会写回"
                             Toast.makeText(context, choice, Toast.LENGTH_LONG).show()
@@ -1191,19 +1245,28 @@ private fun SyncConflictDialog(
 private fun SiyuanSettingsDialog(
     initialUrl: String,
     tokenAlreadySaved: Boolean,
+    initialAutoSync: Boolean,
+    lastSyncAt: Long,
+    syncStatus: String,
+    syncing: Boolean,
     conflictCount: Int,
     onDismiss: () -> Unit,
     onOpenConflicts: () -> Unit,
     onSave: (String, String) -> Unit,
+    onAutoSyncChanged: (Boolean) -> Unit,
     onSync: () -> Unit,
 ) {
     var url by rememberSaveable { mutableStateOf(initialUrl) }
     var token by rememberSaveable { mutableStateOf("") }
+    var autoSync by rememberSaveable { mutableStateOf(initialAutoSync) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("思源同步", fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Text("连接思源服务器，同步任务 reminder.json、项目 project.json 和分类 categories.json。首次同步会把远端任务拉到本机。", color = Muted, fontSize = 12.sp)
                 OutlinedTextField(url, { url = it }, label = { Text("思源服务器地址") }, placeholder = { Text("https://notes.example.com") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(
@@ -1212,8 +1275,34 @@ private fun SiyuanSettingsDialog(
                     label = { Text("API Token${if (tokenAlreadySaved) "（留空保留已保存值）" else ""}") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
+                    visualTransformation = PasswordVisualTransformation(),
                 )
                 Text("建议使用 HTTPS；Token 使用 Android Keystore 加密保存。", color = Muted, fontSize = 11.sp)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("自动同步", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Text("应用启动和本机任务变更时同步", color = Muted, fontSize = 11.sp)
+                    }
+                    Switch(
+                        checked = autoSync,
+                        onCheckedChange = {
+                            autoSync = it
+                            onAutoSyncChanged(it)
+                        },
+                    )
+                }
+                if (syncing) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Text("正在同步思源任务…", color = Blue, fontSize = 12.sp)
+                    }
+                } else if (syncStatus.isNotBlank()) {
+                    Text(syncStatus, color = if (syncStatus.startsWith("同步失败")) HighRed else Muted, fontSize = 11.sp)
+                } else if (lastSyncAt > 0L) {
+                    Text("上次同步：${DateTimeFormatter.ofPattern("M月d日 HH:mm", Locale.CHINA).format(java.time.Instant.ofEpochMilli(lastSyncAt).atZone(java.time.ZoneId.systemDefault()))}", color = Muted, fontSize = 11.sp)
+                } else {
+                    Text("尚未同步", color = Muted, fontSize = 11.sp)
+                }
                 if (conflictCount > 0) {
                     TextButton(onClick = onOpenConflicts) { Text("处理同步冲突（$conflictCount）") }
                 }
@@ -1221,7 +1310,9 @@ private fun SiyuanSettingsDialog(
         },
         confirmButton = {
             Row {
-                TextButton(onClick = { onSave(url, token); onSync() }) { Text("保存并同步") }
+                TextButton(enabled = !syncing, onClick = { onSave(url, token); onSync() }) {
+                    Text(if (syncing) "同步中…" else "保存并同步")
+                }
                 TextButton(onClick = onDismiss) { Text("关闭") }
             }
         },

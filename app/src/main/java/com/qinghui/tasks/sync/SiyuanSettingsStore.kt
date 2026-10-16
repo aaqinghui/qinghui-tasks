@@ -15,6 +15,18 @@ class SiyuanSettingsStore(context: Context) {
 
     fun baseUrl(): String = preferences.getString("base_url", "") ?: ""
 
+    fun autoSyncEnabled(): Boolean = preferences.getBoolean("auto_sync", true)
+
+    fun setAutoSyncEnabled(enabled: Boolean) {
+        preferences.edit().putBoolean("auto_sync", enabled).apply()
+    }
+
+    fun lastSyncAt(): Long = preferences.getLong("last_sync_at", 0L)
+
+    fun recordSyncCompleted(at: Long) {
+        preferences.edit().putLong("last_sync_at", at).apply()
+    }
+
     fun save(baseUrl: String, token: String) {
         preferences.edit().putString("base_url", baseUrl.trim().trimEnd('/')).apply()
         if (token.isNotBlank()) preferences.edit().putString("token", encrypt(token.trim())).apply()
