@@ -293,6 +293,9 @@ class SiyuanSyncClient(context: Context) {
             val file = getFile(base, token, projectsPath)
             if (file.missing) return TaskProject.defaultProjects
             val data = JSONObject(file.content)
+            if (data.has("code") && data.has("msg") && data.has("data")) {
+                error("SiYuan 内核读取失败：${data.optInt("code")}")
+            }
             buildList {
                 data.keys().forEach { id ->
                     if (id.startsWith("_")) return@forEach
