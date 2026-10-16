@@ -26,10 +26,12 @@ fun Task.repeatOccurrences(startDate: LocalDate, endDate: LocalDate, maxInstance
     val instances = config.optJSONObject("instances") ?: JSONObject()
     val results = mutableListOf<Task>()
     var generatedCount = 0
-    var cursor = baseDate
+    val scansFromSeriesStart = endCount > 0
+    var cursor = if (scansFromSeriesStart || !baseDate.isBefore(startDate)) baseDate else startDate
     var scannedDays = 0
+    val maxScannedDays = if (scansFromSeriesStart) 100_000 else 3_660
 
-    while (!cursor.isAfter(endDate) && scannedDays < 3660 && results.size < maxInstances) {
+    while (!cursor.isAfter(endDate) && scannedDays < maxScannedDays && results.size < maxInstances) {
         if (repeatEndDate != null && cursor.isAfter(repeatEndDate)) break
         val originalDate = cursor.toString()
         if (originalDate !in excludeDates && matchesRepeatDate(cursor, baseDate, config, interval)) {
