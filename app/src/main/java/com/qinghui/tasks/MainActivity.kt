@@ -1970,15 +1970,15 @@ private fun TaskNavigationDrawer(
             TextButton(onClick = onCreateCategory) { Text("＋", fontSize = 14.sp) }
         }
         LazyRow(
-            modifier = Modifier.fillMaxWidth().height(78.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier.fillMaxWidth().height(72.dp),
+            horizontalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             items(categories, key = { "drawer-category-${it.id}" }) { category ->
                 DrawerCategoryShortcut(category, selectedCategory == category.id) { onSelectCategory(category.id) }
             }
             item {
                 Surface(
-                    modifier = Modifier.width(75.dp).fillMaxHeight().clip(RoundedCornerShape(10.dp))
+                    modifier = Modifier.width(64.dp).fillMaxHeight().clip(RoundedCornerShape(10.dp))
                         .clickable { onNavigate(TaskTab.Lists) },
                     color = if (selectedTab == TaskTab.Lists && selectedProjectId == "全部") Blue.copy(alpha = 0.11f) else Canvas,
                     shape = RoundedCornerShape(10.dp),
@@ -2022,14 +2022,14 @@ private fun TaskNavigationDrawer(
 private fun DrawerCategoryShortcut(category: TaskCategory, selected: Boolean, onClick: () -> Unit) {
     val color = runCatching { Color(android.graphics.Color.parseColor(category.color)) }.getOrDefault(Blue)
     Surface(
-        modifier = Modifier.width(75.dp).fillMaxHeight().clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick),
+        modifier = Modifier.width(64.dp).fillMaxHeight().clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick),
         color = if (selected) color.copy(alpha = 0.13f) else Canvas,
         shape = RoundedCornerShape(10.dp),
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Text(category.icon.ifBlank { "•" }, color = color, fontSize = 18.sp, maxLines = 1)
+            Text(category.icon.ifBlank { "•" }, color = color, fontSize = 27.sp, maxLines = 1)
             Spacer(Modifier.height(4.dp))
-            Text(category.name, color = Ink, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(category.name, color = Ink, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
