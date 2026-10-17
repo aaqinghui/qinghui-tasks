@@ -345,6 +345,7 @@ private fun QinghuiApp() {
     var tab by rememberSaveable { mutableStateOf(TaskTab.Inbox) }
     var selectedDate by rememberSaveable { mutableStateOf(Task.today()) }
     var calendarViewMode by rememberSaveable { mutableStateOf(CalendarViewMode.Month) }
+    var calendarWeekGrid by rememberSaveable { mutableStateOf(true) }
     var calendarModeMenuExpanded by remember { mutableStateOf(false) }
     var taskMenuExpanded by remember { mutableStateOf(false) }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -826,6 +827,16 @@ private fun QinghuiApp() {
                                         onClick = { calendarViewMode = mode; calendarModeMenuExpanded = false },
                                     )
                                 }
+                                if (calendarViewMode == CalendarViewMode.Week) {
+                                    HorizontalDivider()
+                                    DropdownMenuItem(
+                                        text = { Text(if (calendarWeekGrid) "切换到周列表" else "切换到周网格") },
+                                        onClick = {
+                                            calendarWeekGrid = !calendarWeekGrid
+                                            calendarModeMenuExpanded = false
+                                        },
+                                    )
+                                }
                                 HorizontalDivider()
                                 DropdownMenuItem(
                                     text = { Text("设置与同步") },
@@ -981,7 +992,11 @@ private fun QinghuiApp() {
                             }
                         },
                     )
-                } else if (currentTab == TaskTab.Calendar && calendarViewMode in setOf(CalendarViewMode.Day, CalendarViewMode.ThreeDay, CalendarViewMode.Week)) {
+                } else if (
+                    currentTab == TaskTab.Calendar &&
+                        (calendarViewMode in setOf(CalendarViewMode.Day, CalendarViewMode.ThreeDay) ||
+                            (calendarViewMode == CalendarViewMode.Week && calendarWeekGrid))
+                ) {
                     CalendarTimeline(
                         startDate = calendarRange.first,
                         dayCount = when (calendarViewMode) {
@@ -1034,8 +1049,10 @@ private fun QinghuiApp() {
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
                     ) {
+                        val calendarAgendaMode = currentTab == TaskTab.Calendar &&
+                            (calendarViewMode == CalendarViewMode.List || (calendarViewMode == CalendarViewMode.Week && !calendarWeekGrid))
                         val active = visibleTasks.filter { !it.completed }.let { tasks ->
-                            if (currentTab == TaskTab.Calendar && calendarViewMode == CalendarViewMode.List) {
+                            if (calendarAgendaMode) {
                                 tasks.sortedWith(
                                     compareBy<Task> { calendarAgendaDate(it, calendarRange.first) ?: LocalDate.MAX }
                                         .thenBy { it.scheduleTime }
@@ -1104,7 +1121,7 @@ private fun QinghuiApp() {
                             }
                         }
                         itemsIndexed(active, key = { _, task -> task.id }) { index, task ->
-                            if (currentTab == TaskTab.Calendar && calendarViewMode == CalendarViewMode.List) {
+                            if (calendarAgendaMode) {
                                 val agendaDate = calendarAgendaDate(task, calendarRange.first)?.toString().orEmpty()
                                 val previousDate = active.getOrNull(index - 1)?.let {
                                     calendarAgendaDate(it, calendarRange.first)?.toString().orEmpty()
