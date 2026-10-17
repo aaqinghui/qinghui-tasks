@@ -2758,10 +2758,14 @@ private fun TaskRow(
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Medium,
                     textDecoration = if (task.completed) TextDecoration.LineThrough else TextDecoration.None,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (task.note.isNotBlank() || task.scheduleDate.isNotBlank() || task.endDate.isNotBlank() || task.priority != TaskPriority.NONE || task.reminderTimesJson.isNotBlank() || task.isRepeating || task.url.isNotBlank() || task.kanbanStatus.isNotBlank() || checklistItems.isNotEmpty() || taskTags.isNotEmpty()) {
+                if (task.note.isNotBlank()) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(task.note, color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (task.scheduleDate.isNotBlank() || task.endDate.isNotBlank() || task.priority != TaskPriority.NONE || task.reminderTimesJson.isNotBlank() || task.isRepeating || task.url.isNotBlank() || task.kanbanStatus.isNotBlank() || checklistItems.isNotEmpty() || taskTags.isNotEmpty()) {
                     Spacer(Modifier.height(3.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -2802,7 +2806,6 @@ private fun TaskRow(
                             val moreTags = taskTags.size - 1
                             Text("#$firstTag${if (moreTags > 0) " +$moreTags" else ""}", color = Blue, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        if (task.note.isNotBlank()) Text("≡", color = Muted, fontSize = 12.sp, maxLines = 1)
                         if (task.url.isNotBlank()) {
                             Text("↗", modifier = Modifier.clickable { openTaskUrl(context, task.url) }, color = Blue, fontSize = 12.sp, maxLines = 1)
                         }
