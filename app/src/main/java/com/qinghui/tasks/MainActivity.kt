@@ -733,6 +733,7 @@ private fun QinghuiApp() {
         drawerContent = {
             ModalDrawerSheet(modifier = Modifier.width(352.dp), drawerContainerColor = Color.White) {
                 TaskNavigationDrawer(
+                    tasks = tasks,
                     categories = categories,
                     projects = projects,
                     selectedCategory = selectedCategory,
@@ -1934,6 +1935,7 @@ private fun CalendarTaskChip(task: Task, columnWidth: androidx.compose.ui.unit.D
 
 @Composable
 private fun TaskNavigationDrawer(
+    tasks: List<Task>,
     categories: List<TaskCategory>,
     projects: List<TaskProject>,
     selectedCategory: String,
@@ -1948,6 +1950,14 @@ private fun TaskNavigationDrawer(
     onManageCategories: () -> Unit,
     onSettings: () -> Unit,
 ) {
+    val today = Task.today()
+    val activeTasks = tasks.filter { !it.completed && !it.isAbandoned }
+    val inboxCount = activeTasks.count { it.projectId == "inbox" }
+    val todayCount = activeTasks.count { it.scheduleDate.isNotBlank() && it.scheduleDate <= today }
+    val upcomingCount = activeTasks.count {
+        it.scheduleDate > today || (it.endDate > today && it.scheduleDate <= today)
+    }
+    val allTasksCount = activeTasks.size
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).background(Color.White)
             .padding(horizontal = 17.dp, vertical = 13.dp),
@@ -1992,16 +2002,25 @@ private fun TaskNavigationDrawer(
         }
         HorizontalDivider(Modifier.padding(vertical = 6.dp), color = Line)
         Text("快捷入口", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(start = 11.dp, top = 2.dp))
-        DrawerRouteItem("收集箱", Icons.Filled.Inbox, selectedTab == TaskTab.Inbox, onClick = { onSelectProject("inbox") })
-        DrawerRouteItem("今天", Icons.Filled.Today, selectedTab == TaskTab.Today, onClick = { onNavigate(TaskTab.Today) })
-        DrawerRouteItem("未来 7 天", Icons.AutoMirrored.Filled.EventNote, selectedTab == TaskTab.Upcoming, onClick = { onNavigate(TaskTab.Upcoming) })
+        DrawerRouteItem("收集箱", Icons.Filled.Inbox, selectedTab == TaskTab.Inbox, onClick = { onSelectProject("inbox") }, count = inboxCount)
+        DrawerRouteItem("今天", Icons.Filled.Today, selectedTab == TaskTab.Today, onClick = { onNavigate(TaskTab.Today) }, count = todayCount)
+        DrawerRouteItem(
+            "所有任务",
+            Icons.Filled.Tune,
+            selectedTab == TaskTab.Lists && selectedProjectId == "全部",
+            onClick = { onNavigate(TaskTab.Lists) },
+            count = allTasksCount,
+        )
+        DrawerRouteItem("未来 7 天", Icons.AutoMirrored.Filled.EventNote, selectedTab == TaskTab.Upcoming, onClick = { onNavigate(TaskTab.Upcoming) }, count = upcomingCount)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("我的清单", color = Muted, fontSize = 11.sp, modifier = Modifier.weight(1f).padding(start = 11.dp))
             TextButton(onClick = onManageProjects) { Text("管理", fontSize = 12.sp) }
             TextButton(onClick = onCreateProject) { Text("＋", fontSize = 14.sp) }
         }
         projects.filter { it.id != "inbox" && !it.archived }.forEach { project ->
-            DrawerProjectItem(project, selectedProjectId == project.id) { onSelectProject(project.id) }
+            DrawerProjectItem(project, selectedProjectId == project.id, activeTasks.count { it.projectId == project.id }) {
+                onSelectProject(project.id)
+            }
         }
         HorizontalDivider(Modifier.padding(vertical = 6.dp), color = Line)
         DrawerRouteItem("设置与同步", Icons.Filled.Settings, false, onClick = onSettings)
@@ -2043,7 +2062,13 @@ private fun TickTickBottomItem(
 }
 
 @Composable
-private fun DrawerRouteItem(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
+private fun DrawerRouteItem(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    count: Int? = null,
+) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (selected) Blue.copy(alpha = 0.11f) else Color.Transparent)
             .clickable(onClick = onClick).padding(horizontal = 13.dp, vertical = 11.dp),
@@ -2051,12 +2076,13 @@ private fun DrawerRouteItem(label: String, icon: ImageVector, selected: Boolean,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Icon(icon, contentDescription = null, tint = if (selected) Blue else Muted, modifier = Modifier.size(20.dp))
-        Text(label, color = if (selected) Blue else Ink, fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+        Text(label, modifier = Modifier.weight(1f), color = if (selected) Blue else Ink, fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+        if (count != null && count > 0) Text(count.toString(), color = Muted, fontSize = 12.sp)
     }
 }
 
 @Composable
-private fun DrawerProjectItem(project: TaskProject, selected: Boolean, onClick: () -> Unit) {
+private fun DrawerProjectItem(project: TaskProject, selected: Boolean, count: Int, onClick: () -> Unit) {
     val color = runCatching { Color(android.graphics.Color.parseColor(project.color)) }.getOrDefault(Blue)
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (selected) color.copy(alpha = 0.10f) else Color.Transparent)
@@ -2065,7 +2091,8 @@ private fun DrawerProjectItem(project: TaskProject, selected: Boolean, onClick: 
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Box(Modifier.size(9.dp).clip(CircleShape).background(color))
-        Text(project.name, color = if (selected) color else Ink, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(project.name, modifier = Modifier.weight(1f), color = if (selected) color else Ink, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (count > 0) Text(count.toString(), color = Muted, fontSize = 12.sp)
     }
 }
 
