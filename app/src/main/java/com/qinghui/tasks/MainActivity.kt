@@ -44,8 +44,10 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.EventNote
+import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
@@ -53,10 +55,13 @@ import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Today
@@ -100,9 +105,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
@@ -163,6 +170,17 @@ private enum class TaskTab(val title: String) {
 private enum class CalendarViewMode(val title: String) {
     List("列表"), Year("年"), Month("月"), Week("周"), ThreeDay("3日"), Day("日")
 }
+
+private data class QuickAddDraft(
+    val title: String,
+    val note: String,
+    val dueDate: String,
+    val reminderTime: String,
+    val projectId: String,
+    val categoryId: String,
+    val priority: TaskPriority,
+    val tagIdsJson: String,
+)
 
 private val taskTabs = setOf(TaskTab.Inbox, TaskTab.Today, TaskTab.Upcoming, TaskTab.Lists)
 
@@ -337,6 +355,10 @@ private fun QinghuiApp() {
     var editorDefaultDueDate by remember { mutableStateOf("") }
     var editorDefaultDueTime by remember { mutableStateOf("") }
     var editorDefaultReminderTimesJson by remember { mutableStateOf("") }
+    var editorDefaultProjectId by remember { mutableStateOf("") }
+    var editorDefaultCategoryId by remember { mutableStateOf("") }
+    var editorDefaultTagIdsJson by remember { mutableStateOf("") }
+    var editorDefaultPriority by remember { mutableStateOf(TaskPriority.NONE) }
     var editorSession by remember { mutableStateOf(0) }
     var repeatEditChoice by remember { mutableStateOf<Task?>(null) }
     var showSettings by remember { mutableStateOf(false) }
@@ -608,6 +630,11 @@ private fun QinghuiApp() {
         editorInitialNote = task?.note.orEmpty()
         editorDefaultDueDate = task?.dueDate.orEmpty()
         editorDefaultDueTime = task?.dueTime.orEmpty()
+        editorDefaultReminderTimesJson = ""
+        editorDefaultProjectId = ""
+        editorDefaultCategoryId = ""
+        editorDefaultTagIdsJson = ""
+        editorDefaultPriority = TaskPriority.NONE
         editorSession++
         showEditor = true
     }
@@ -930,6 +957,11 @@ private fun QinghuiApp() {
                             editorInitialNote = ""
                             editorDefaultDueDate = date
                             editorDefaultDueTime = time
+                            editorDefaultReminderTimesJson = ""
+                            editorDefaultProjectId = ""
+                            editorDefaultCategoryId = ""
+                            editorDefaultTagIdsJson = ""
+                            editorDefaultPriority = TaskPriority.NONE
                             editorSession++
                             showEditor = true
                         },
@@ -1089,25 +1121,23 @@ private fun QinghuiApp() {
         QuickAddDialog(
             title = quickAddTitle,
             defaultDate = selectedDate.takeIf { tab == TaskTab.Today || tab == TaskTab.Calendar }.orEmpty(),
-            subtitle = buildString {
-                val destination = if (tab == TaskTab.Lists && selectedProjectId != "全部") {
-                    projects.firstOrNull { it.id == selectedProjectId }?.let(::projectDisplayName) ?: "当前清单"
-                } else "收集箱"
-                append(destination)
-                if (tab == TaskTab.Today || tab == TaskTab.Calendar) append(" · ${todayDisplay(selectedDate)}")
-                if (tab == TaskTab.Inbox && selectedCategory != "全部") append(" · ${categories.firstOrNull { it.id == selectedCategory }?.name.orEmpty()}")
-            },
+            projects = projects.filterNot { it.archived },
+            categories = categories,
+            defaultProjectId = if (tab == TaskTab.Lists && selectedProjectId != "全部") selectedProjectId else "inbox",
+            defaultCategoryId = selectedCategory.takeIf { tab == TaskTab.Inbox && it != "全部" } ?: "life",
+            defaultTagIdsJson = TaskTagIds.encode(selectedTagId.takeIf { tab == TaskTab.Inbox && it != "全部" }?.let(::listOf).orEmpty()),
             onTitleChange = { quickAddTitle = it },
             onDismiss = { showQuickAdd = false },
-            onQuickAdd = { title, note, date, reminderTime ->
+            onQuickAdd = { draft ->
                 val task = Task(
-                    title = title.trim(),
-                    note = note.trim(),
-                    dueDate = date,
-                    reminderTimesJson = reminderTime.takeIf { it.isNotBlank() }?.let { JSONArray().put(it).toString() }.orEmpty(),
-                    categoryId = selectedCategory.takeIf { tab == TaskTab.Inbox && it != "全部" } ?: "life",
-                    tagIdsJson = TaskTagIds.encode(selectedTagId.takeIf { tab == TaskTab.Inbox && it != "全部" }?.let(::listOf).orEmpty()),
-                    projectId = if (tab == TaskTab.Lists && selectedProjectId != "全部") selectedProjectId else "inbox",
+                    title = draft.title,
+                    note = draft.note,
+                    dueDate = draft.dueDate,
+                    reminderTimesJson = draft.reminderTime.takeIf { it.isNotBlank() }?.let { JSONArray().put(it).toString() }.orEmpty(),
+                    categoryId = draft.categoryId,
+                    tagIdsJson = draft.tagIdsJson,
+                    priority = draft.priority,
+                    projectId = draft.projectId,
                 )
                 scope.launch {
                     repository.save(task)
@@ -1118,14 +1148,18 @@ private fun QinghuiApp() {
                     Toast.makeText(context, "已添加任务", Toast.LENGTH_SHORT).show()
                 }
             },
-            onMore = { title, note, date, reminderTime ->
+            onMore = { draft ->
                 showQuickAdd = false
                 editingTask = null
-                editorInitialTitle = title.trim()
-                editorInitialNote = note.trim()
-                editorDefaultDueDate = date.ifBlank { if (reminderTime.isNotBlank()) Task.today() else "" }
+                editorInitialTitle = draft.title
+                editorInitialNote = draft.note
+                editorDefaultDueDate = draft.dueDate
                 editorDefaultDueTime = ""
-                editorDefaultReminderTimesJson = reminderTime.takeIf { it.isNotBlank() }?.let { JSONArray().put(it).toString() }.orEmpty()
+                editorDefaultReminderTimesJson = draft.reminderTime.takeIf { it.isNotBlank() }?.let { JSONArray().put(it).toString() }.orEmpty()
+                editorDefaultProjectId = draft.projectId
+                editorDefaultCategoryId = draft.categoryId
+                editorDefaultTagIdsJson = draft.tagIdsJson.ifBlank { "[]" }
+                editorDefaultPriority = draft.priority
                 editorSession++
                 showEditor = true
             },
@@ -1141,13 +1175,25 @@ private fun QinghuiApp() {
             kanbanStatuses = kanbanStatuses,
             projects = projects,
             taskOptions = tasks,
-            defaultProjectId = if (tab == TaskTab.Lists && selectedProjectId != "全部") selectedProjectId else "inbox",
-            defaultCategoryId = selectedCategory.takeIf { tab == TaskTab.Inbox && it != "全部" } ?: "life",
-            defaultTagIdsJson = TaskTagIds.encode(selectedTagId.takeIf { tab == TaskTab.Inbox && it != "全部" }?.let(::listOf).orEmpty()),
+            defaultProjectId = editorDefaultProjectId.ifBlank { if (tab == TaskTab.Lists && selectedProjectId != "全部") selectedProjectId else "inbox" },
+            defaultCategoryId = editorDefaultCategoryId.ifBlank { selectedCategory.takeIf { tab == TaskTab.Inbox && it != "全部" } ?: "life" },
+            defaultTagIdsJson = editorDefaultTagIdsJson.ifBlank { TaskTagIds.encode(selectedTagId.takeIf { tab == TaskTab.Inbox && it != "全部" }?.let(::listOf).orEmpty()) },
+            defaultPriority = editorDefaultPriority,
             defaultDueDate = editorDefaultDueDate.ifBlank { selectedDate.takeIf { tab == TaskTab.Today || tab == TaskTab.Calendar }.orEmpty() },
             defaultDueTime = editorDefaultDueTime,
             defaultReminderTimesJson = editorDefaultReminderTimesJson,
-            onDismiss = { showEditor = false; editingTask = null; editorInitialNote = ""; editorDefaultDueDate = ""; editorDefaultDueTime = ""; editorDefaultReminderTimesJson = "" },
+            onDismiss = {
+                showEditor = false
+                editingTask = null
+                editorInitialNote = ""
+                editorDefaultDueDate = ""
+                editorDefaultDueTime = ""
+                editorDefaultReminderTimesJson = ""
+                editorDefaultProjectId = ""
+                editorDefaultCategoryId = ""
+                editorDefaultTagIdsJson = ""
+                editorDefaultPriority = TaskPriority.NONE
+            },
             onProjectTagsChanged = { changedProjectId, tags ->
                 val updatedProjects = projects.map { project ->
                     if (project.id == changedProjectId) project.copy(tags = tags) else project
@@ -1208,6 +1254,10 @@ private fun QinghuiApp() {
                         editorDefaultDueDate = ""
                         editorDefaultDueTime = ""
                         editorDefaultReminderTimesJson = ""
+                        editorDefaultProjectId = ""
+                        editorDefaultCategoryId = ""
+                        editorDefaultTagIdsJson = ""
+                        editorDefaultPriority = TaskPriority.NONE
                     }
                 }
             },
@@ -1238,6 +1288,10 @@ private fun QinghuiApp() {
                     editorDefaultDueDate = ""
                     editorDefaultDueTime = ""
                     editorDefaultReminderTimesJson = ""
+                    editorDefaultProjectId = ""
+                    editorDefaultCategoryId = ""
+                    editorDefaultTagIdsJson = ""
+                    editorDefaultPriority = TaskPriority.NONE
                     Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                 }
             },
@@ -2519,17 +2573,49 @@ private fun EmptyState(title: String, subtitle: String, icon: ImageVector) {
 private fun QuickAddDialog(
     title: String,
     defaultDate: String,
-    subtitle: String,
+    projects: List<TaskProject>,
+    categories: List<TaskCategory>,
+    defaultProjectId: String,
+    defaultCategoryId: String,
+    defaultTagIdsJson: String,
     onTitleChange: (String) -> Unit,
     onDismiss: () -> Unit,
-    onQuickAdd: (String, String, String, String) -> Unit,
-    onMore: (String, String, String, String) -> Unit,
+    onQuickAdd: (QuickAddDraft) -> Unit,
+    onMore: (QuickAddDraft) -> Unit,
 ) {
     val context = LocalContext.current
     var note by rememberSaveable { mutableStateOf("") }
     var selectedDate by rememberSaveable(defaultDate) { mutableStateOf(defaultDate) }
     var selectedReminderTime by rememberSaveable(defaultDate) { mutableStateOf("") }
+    var projectId by rememberSaveable(defaultProjectId) { mutableStateOf(defaultProjectId) }
+    var categoryId by rememberSaveable(defaultCategoryId) { mutableStateOf(defaultCategoryId) }
+    var priority by rememberSaveable(defaultProjectId) { mutableStateOf(TaskPriority.NONE) }
+    var tagIdsJson by rememberSaveable(defaultProjectId, defaultTagIdsJson) { mutableStateOf(defaultTagIdsJson) }
     var showDatePicker by remember { mutableStateOf(false) }
+    var projectMenuExpanded by remember { mutableStateOf(false) }
+    var categoryMenuExpanded by remember { mutableStateOf(false) }
+    var priorityMenuExpanded by remember { mutableStateOf(false) }
+    var tagMenuExpanded by remember { mutableStateOf(false) }
+    val tagIds = remember(tagIdsJson) { TaskTagIds.decode(tagIdsJson) }
+    val selectedProject = projects.firstOrNull { it.id == projectId } ?: TaskProject.defaultProjects.first()
+    val tagOptions = if (projectId == "inbox") {
+        projects.flatMap { it.tags }.distinctBy { it.id }.sortedBy { it.name.lowercase(Locale.ROOT) }
+    } else {
+        selectedProject.tags
+    }
+    val selectedCategory = categories.firstOrNull { it.id == categoryId }
+    val draft = {
+        QuickAddDraft(
+            title = title.trim(),
+            note = note.trim(),
+            dueDate = selectedDate.ifBlank { if (selectedReminderTime.isNotBlank()) Task.today() else "" },
+            reminderTime = selectedReminderTime,
+            projectId = projectId,
+            categoryId = categoryId,
+            priority = priority,
+            tagIdsJson = TaskTagIds.encode(tagIds),
+        )
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -2540,62 +2626,149 @@ private fun QuickAddDialog(
             contentAlignment = Alignment.BottomCenter,
         ) {
             Surface(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp).imePadding()
+                modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).imePadding()
                     .clickable(onClick = {}),
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
                 color = Color.White,
                 shadowElevation = 10.dp,
             ) {
                 Column(
-                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 17.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(9.dp),
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("新建任务", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                            Text("添加到 $subtitle", color = Muted, fontSize = 11.sp)
-                        }
-                        IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
-                            Icon(Icons.Filled.Close, contentDescription = "关闭", tint = Muted, modifier = Modifier.size(18.dp))
-                        }
-                    }
-                    OutlinedTextField(
+                    BasicTextField(
                         value = title,
                         onValueChange = { onTitleChange(it.take(200)) },
-                        placeholder = { Text("准备做什么？") },
+                        textStyle = TextStyle(color = Ink, fontSize = 16.sp, lineHeight = 22.sp),
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(13.dp),
+                        cursorBrush = SolidColor(Blue),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp),
+                        decorationBox = { innerTextField ->
+                            Box(Modifier.fillMaxWidth()) {
+                                if (title.isBlank()) Text("准备做什么？", color = Muted, fontSize = 16.sp)
+                                innerTextField()
+                            }
+                        },
                     )
-                    OutlinedTextField(
+                    BasicTextField(
                         value = note,
                         onValueChange = { note = it.take(1000) },
-                        placeholder = { Text("描述") },
-                        modifier = Modifier.fillMaxWidth(),
+                        textStyle = TextStyle(color = Ink, fontSize = 14.sp, lineHeight = 20.sp),
+                        cursorBrush = SolidColor(Blue),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp),
                         minLines = 2,
                         maxLines = 3,
-                        shape = RoundedCornerShape(13.dp),
+                        decorationBox = { innerTextField ->
+                            Box(Modifier.fillMaxWidth().heightIn(min = 42.dp)) {
+                                if (note.isBlank()) Text("描述", color = Muted, fontSize = 14.sp)
+                                innerTextField()
+                            }
+                        },
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-                        QuickAddActionChip("日期", selectedDate.isNotBlank()) { showDatePicker = true }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         QuickAddActionChip(
-                            if (selectedReminderTime.isBlank()) "提醒" else "提醒 $selectedReminderTime",
-                            selectedReminderTime.isNotBlank(),
-                        ) {
-                            val hour = selectedReminderTime.substringBefore(':').toIntOrNull() ?: 9
-                            val minute = selectedReminderTime.substringAfter(':', "0").toIntOrNull() ?: 0
-                            TimePickerDialog(context, { _, selectedHour, selectedMinute ->
-                                selectedReminderTime = "%02d:%02d".format(selectedHour, selectedMinute)
-                            }, hour, minute, true).show()
+                            if (selectedDate.isBlank()) "日期" else todayDisplay(selectedDate),
+                            selectedDate.isNotBlank(),
+                            Icons.Filled.CalendarMonth,
+                        ) { showDatePicker = true }
+                        Box {
+                            QuickAddActionChip(
+                                if (priority == TaskPriority.NONE) "优先级" else "${priority.label}优先级",
+                                priority != TaskPriority.NONE,
+                                Icons.Filled.Flag,
+                            ) { priorityMenuExpanded = true }
+                            DropdownMenu(expanded = priorityMenuExpanded, onDismissRequest = { priorityMenuExpanded = false }) {
+                                TaskPriority.entries.forEach { option ->
+                                    DropdownMenuItem(
+                                        text = { Text(if (option == TaskPriority.NONE) "无优先级" else "${option.label}优先级") },
+                                        onClick = { priority = option; priorityMenuExpanded = false },
+                                    )
+                                }
+                            }
                         }
-                        QuickAddActionChip("更多", false) { onMore(title, note, selectedDate, selectedReminderTime) }
-                    }
-                    if (selectedDate.isNotBlank()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(calendarPageTitle(selectedDate, CalendarViewMode.Day), color = Blue, fontSize = 12.sp)
-                            Spacer(Modifier.width(8.dp))
-                            TextButton(onClick = { selectedDate = "" }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
-                                Text("清除日期", fontSize = 11.sp)
+                        Box {
+                            QuickAddActionChip(
+                                if (tagIds.isEmpty()) "标签" else "标签 ${tagIds.size}",
+                                tagIds.isNotEmpty(),
+                                Icons.AutoMirrored.Filled.Label,
+                            ) { tagMenuExpanded = true }
+                            DropdownMenu(
+                                expanded = tagMenuExpanded,
+                                onDismissRequest = { tagMenuExpanded = false },
+                                modifier = Modifier.heightIn(max = 360.dp),
+                            ) {
+                                if (tagOptions.isEmpty()) {
+                                    DropdownMenuItem(text = { Text("此清单还没有标签") }, onClick = { tagMenuExpanded = false })
+                                } else {
+                                    tagOptions.forEach { tag ->
+                                        DropdownMenuItem(
+                                            text = { Text(if (tag.id in tagIds) "✓ #${tag.name}" else "#${tag.name}") },
+                                            onClick = {
+                                                tagIdsJson = TaskTagIds.encode(if (tag.id in tagIds) tagIds - tag.id else tagIds + tag.id)
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Box {
+                            QuickAddActionChip(
+                                selectedCategory?.name ?: "分类",
+                                categoryId.isNotBlank(),
+                                Icons.Filled.Tune,
+                            ) { categoryMenuExpanded = true }
+                            DropdownMenu(
+                                expanded = categoryMenuExpanded,
+                                onDismissRequest = { categoryMenuExpanded = false },
+                                modifier = Modifier.heightIn(max = 360.dp),
+                            ) {
+                                categories.forEach { category ->
+                                    DropdownMenuItem(
+                                        text = { Text(category.name) },
+                                        onClick = { categoryId = category.id; categoryMenuExpanded = false },
+                                    )
+                                }
+                            }
+                        }
+                        Box {
+                            QuickAddActionChip(projectDisplayName(selectedProject), projectId != "inbox", Icons.Filled.FolderOpen) {
+                                projectMenuExpanded = true
+                            }
+                            DropdownMenu(
+                                expanded = projectMenuExpanded,
+                                onDismissRequest = { projectMenuExpanded = false },
+                                modifier = Modifier.heightIn(max = 360.dp),
+                            ) {
+                                projects.forEach { project ->
+                                    DropdownMenuItem(
+                                        text = { Text(projectDisplayName(project)) },
+                                        onClick = {
+                                            projectId = project.id
+                                            val availableTagIds = if (project.id == "inbox") {
+                                                projects.flatMap { it.tags }.mapTo(mutableSetOf()) { it.id }
+                                            } else project.tags.mapTo(mutableSetOf()) { it.id }
+                                            tagIdsJson = TaskTagIds.encode(tagIds.filter { it in availableTagIds })
+                                            projectMenuExpanded = false
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                        Box {
+                            QuickAddActionChip(
+                                if (selectedReminderTime.isBlank()) "提醒" else selectedReminderTime,
+                                selectedReminderTime.isNotBlank(),
+                                Icons.Filled.Notifications,
+                            ) {
+                                val hour = selectedReminderTime.substringBefore(':').toIntOrNull() ?: 9
+                                val minute = selectedReminderTime.substringAfter(':', "0").toIntOrNull() ?: 0
+                                TimePickerDialog(context, { _, selectedHour, selectedMinute ->
+                                    selectedReminderTime = "%02d:%02d".format(selectedHour, selectedMinute)
+                                }, hour, minute, true).show()
                             }
                         }
                     }
@@ -2614,13 +2787,10 @@ private fun QuickAddDialog(
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(enabled = title.isNotBlank(), onClick = { onMore(title, note, selectedDate, selectedReminderTime) }) { Text("详细设置") }
+                        TextButton(enabled = title.isNotBlank(), onClick = { onMore(draft()) }) { Text("详细设置") }
                         Button(
                             enabled = title.isNotBlank(),
-                            onClick = {
-                                val dueDate = selectedDate.ifBlank { if (selectedReminderTime.isNotBlank()) Task.today() else "" }
-                                onQuickAdd(title, note, dueDate, selectedReminderTime)
-                            },
+                            onClick = { onQuickAdd(draft()) },
                         ) { Text("添加任务") }
                     }
                 }
@@ -2632,19 +2802,26 @@ private fun QuickAddDialog(
             selectedDate = selectedDate,
             onDismiss = { showDatePicker = false },
             onSelect = { selectedDate = it; showDatePicker = false },
-            onChooseRange = { showDatePicker = false; onMore(title, note, selectedDate, selectedReminderTime) },
+            onChooseRange = { showDatePicker = false; onMore(draft()) },
         )
     }
 }
 
 @Composable
-private fun QuickAddActionChip(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun QuickAddActionChip(label: String, selected: Boolean, icon: ImageVector? = null, onClick: () -> Unit) {
     Surface(
         modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick),
         color = if (selected) Blue.copy(alpha = 0.11f) else Canvas,
         shape = RoundedCornerShape(16.dp),
     ) {
-        Text(label, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp), color = if (selected) Blue else Muted, fontSize = 11.sp)
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (icon != null) Icon(icon, contentDescription = null, tint = if (selected) Blue else Muted, modifier = Modifier.size(16.dp))
+            Text(label, color = if (selected) Blue else Muted, fontSize = 11.sp, maxLines = 1)
+        }
     }
 }
 
@@ -2767,6 +2944,7 @@ private fun TaskEditorDialog(
     defaultProjectId: String,
     defaultCategoryId: String,
     defaultTagIdsJson: String,
+    defaultPriority: TaskPriority,
     defaultDueDate: String,
     defaultDueTime: String,
     defaultReminderTimesJson: String,
@@ -2798,7 +2976,7 @@ private fun TaskEditorDialog(
         mutableStateOf(runCatching { JSONObject(initialTask?.repeatJson.orEmpty()).optInt("endCount", 1) }.getOrDefault(1).toString())
     }
     var parentId by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.parentId.orEmpty()) }
-    var priority by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.priority ?: TaskPriority.NONE) }
+    var priority by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.priority ?: defaultPriority) }
     var category by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.categoryId ?: defaultCategoryId) }
     var kanbanStatus by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.kanbanStatus.orEmpty()) }
     var projectId by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.projectId ?: defaultProjectId) }
