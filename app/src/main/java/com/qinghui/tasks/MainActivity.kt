@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -106,6 +107,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskChecklistItems
@@ -279,6 +282,7 @@ private fun QinghuiApp() {
     var showEditor by remember { mutableStateOf(false) }
     var editingTask by remember { mutableStateOf<Task?>(null) }
     var editorInitialTitle by remember { mutableStateOf("") }
+    var editorDefaultDueDate by remember { mutableStateOf("") }
     var editorSession by remember { mutableStateOf(0) }
     var repeatEditChoice by remember { mutableStateOf<Task?>(null) }
     var showSettings by remember { mutableStateOf(false) }
@@ -547,6 +551,7 @@ private fun QinghuiApp() {
     fun openEditor(task: Task?) {
         editingTask = task
         editorInitialTitle = task?.title.orEmpty()
+        editorDefaultDueDate = task?.dueDate.orEmpty()
         editorSession++
         showEditor = true
     }
@@ -1000,6 +1005,7 @@ private fun QinghuiApp() {
     if (showQuickAdd) {
         QuickAddDialog(
             title = quickAddTitle,
+            defaultDate = selectedDate.takeIf { tab == TaskTab.Today || tab == TaskTab.Calendar }.orEmpty(),
             subtitle = buildString {
                 val destination = if (tab == TaskTab.Lists && selectedProjectId != "全部") {
                     projects.firstOrNull { it.id == selectedProjectId }?.name ?: "当前清单"
@@ -1010,10 +1016,11 @@ private fun QinghuiApp() {
             },
             onTitleChange = { quickAddTitle = it },
             onDismiss = { showQuickAdd = false },
-            onQuickAdd = { title ->
+            onQuickAdd = { title, note, date ->
                 val task = Task(
                     title = title.trim(),
-                    dueDate = if (tab == TaskTab.Today || tab == TaskTab.Calendar) selectedDate else "",
+                    note = note.trim(),
+                    dueDate = date,
                     categoryId = selectedCategory.takeIf { tab == TaskTab.Inbox && it != "全部" } ?: "life",
                     tagIdsJson = TaskTagIds.encode(selectedTagId.takeIf { tab == TaskTab.Inbox && it != "全部" }?.let(::listOf).orEmpty()),
                     projectId = if (tab == TaskTab.Lists && selectedProjectId != "全部") selectedProjectId else "inbox",
@@ -1026,10 +1033,18 @@ private fun QinghuiApp() {
                     Toast.makeText(context, "已添加任务", Toast.LENGTH_SHORT).show()
                 }
             },
-            onMore = { title ->
+            onMore = { title, note, date ->
                 showQuickAdd = false
-                editingTask = null
+                editingTask = Task(
+                    title = title.trim(),
+                    note = note.trim(),
+                    dueDate = date,
+                    categoryId = selectedCategory.takeIf { tab == TaskTab.Inbox && it != "全部" } ?: "life",
+                    tagIdsJson = TaskTagIds.encode(selectedTagId.takeIf { tab == TaskTab.Inbox && it != "全部" }?.let(::listOf).orEmpty()),
+                    projectId = if (tab == TaskTab.Lists && selectedProjectId != "全部") selectedProjectId else "inbox",
+                )
                 editorInitialTitle = title.trim()
+                editorDefaultDueDate = date
                 editorSession++
                 showEditor = true
             },
@@ -1045,8 +1060,8 @@ private fun QinghuiApp() {
             projects = projects,
             taskOptions = tasks,
             defaultProjectId = if (tab == TaskTab.Lists && selectedProjectId != "全部") selectedProjectId else "inbox",
-            defaultDueDate = selectedDate.takeIf { tab == TaskTab.Today || tab == TaskTab.Calendar }.orEmpty(),
-            onDismiss = { showEditor = false; editingTask = null },
+            defaultDueDate = editorDefaultDueDate.ifBlank { selectedDate.takeIf { tab == TaskTab.Today || tab == TaskTab.Calendar }.orEmpty() },
+            onDismiss = { showEditor = false; editingTask = null; editorDefaultDueDate = "" },
             onProjectTagsChanged = { changedProjectId, tags ->
                 val updatedProjects = projects.map { project ->
                     if (project.id == changedProjectId) project.copy(tags = tags) else project
@@ -1102,6 +1117,7 @@ private fun QinghuiApp() {
                         requestSync(manual = false)
                         showEditor = false
                         editingTask = null
+                        editorDefaultDueDate = ""
                     }
                 }
             },
@@ -1128,6 +1144,7 @@ private fun QinghuiApp() {
                     requestSync(manual = false)
                     showEditor = false
                     editingTask = null
+                    editorDefaultDueDate = ""
                     Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                 }
             },
@@ -2367,36 +2384,102 @@ private fun EmptyState(title: String, subtitle: String) {
 @Composable
 private fun QuickAddDialog(
     title: String,
+    defaultDate: String,
     subtitle: String,
     onTitleChange: (String) -> Unit,
     onDismiss: () -> Unit,
-    onQuickAdd: (String) -> Unit,
-    onMore: (String) -> Unit,
+    onQuickAdd: (String, String, String) -> Unit,
+    onMore: (String, String, String) -> Unit,
 ) {
-    AlertDialog(
+    val context = LocalContext.current
+    var note by rememberSaveable { mutableStateOf("") }
+    var selectedDate by rememberSaveable(defaultDate) { mutableStateOf(defaultDate) }
+
+    fun pickDate() {
+        val initial = runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() }
+        DatePickerDialog(context, { _, year, month, day ->
+            selectedDate = "%04d-%02d-%02d".format(year, month + 1, day)
+        }, initial.year, initial.monthValue - 1, initial.dayOfMonth).show()
+    }
+
+    Dialog(
         onDismissRequest = onDismiss,
-        title = { Text("快速添加", fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { onTitleChange(it.take(200)) },
-                    label = { Text("任务名称") },
-                    placeholder = { Text("记下一件要做的事") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text("添加到 $subtitle", color = Muted, fontSize = 11.sp)
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            Modifier.fillMaxSize().background(Color(0x55000000)).clickable(onClick = onDismiss),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp).imePadding()
+                    .clickable(onClick = {}),
+                shape = RoundedCornerShape(22.dp),
+                color = Color.White,
+                shadowElevation = 10.dp,
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 17.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(9.dp),
+                ) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("新建任务", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                            Text("添加到 $subtitle", color = Muted, fontSize = 11.sp)
+                        }
+                        IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Filled.Close, contentDescription = "关闭", tint = Muted, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { onTitleChange(it.take(200)) },
+                        placeholder = { Text("准备做什么？") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(13.dp),
+                    )
+                    OutlinedTextField(
+                        value = note,
+                        onValueChange = { note = it.take(1000) },
+                        placeholder = { Text("描述") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2,
+                        maxLines = 3,
+                        shape = RoundedCornerShape(13.dp),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                        QuickAddActionChip("日期", selectedDate.isNotBlank()) { pickDate() }
+                        QuickAddActionChip("提醒", false) { onMore(title, note, selectedDate) }
+                        QuickAddActionChip("更多", false) { onMore(title, note, selectedDate) }
+                    }
+                    if (selectedDate.isNotBlank()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(calendarPageTitle(selectedDate, CalendarViewMode.Day), color = Blue, fontSize = 12.sp)
+                            Spacer(Modifier.width(8.dp))
+                            TextButton(onClick = { selectedDate = "" }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
+                                Text("清除日期", fontSize = 11.sp)
+                            }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(enabled = title.isNotBlank(), onClick = { onMore(title, note, selectedDate) }) { Text("详细设置") }
+                        Button(enabled = title.isNotBlank(), onClick = { onQuickAdd(title, note, selectedDate) }) { Text("添加任务") }
+                    }
+                }
             }
-        },
-        confirmButton = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(enabled = title.isNotBlank(), onClick = { onMore(title) }) { Text("详细设置") }
-                Button(enabled = title.isNotBlank(), onClick = { onQuickAdd(title) }) { Text("添加") }
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
-    )
+        }
+    }
+}
+
+@Composable
+private fun QuickAddActionChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick),
+        color = if (selected) Blue.copy(alpha = 0.11f) else Canvas,
+        shape = RoundedCornerShape(16.dp),
+    ) {
+        Text(label, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp), color = if (selected) Blue else Muted, fontSize = 11.sp)
+    }
 }
 
 @Composable
