@@ -328,6 +328,8 @@ class MainActivity : ComponentActivity() {
 private fun QinghuiApp() {
     val context = LocalContext.current
     val activity = context as? MainActivity
+    val uiStateStore = remember { TaskUiStateStore(context) }
+    val initialUiState = remember { uiStateStore.load() }
     val repository = remember { TaskRepository(context) }
     val settings = remember { SiyuanSettingsStore(context) }
     val s3Settings = remember { S3SettingsStore(context) }
@@ -342,10 +344,12 @@ private fun QinghuiApp() {
     var projectFolders by remember { mutableStateOf(projectFolderStore.all()) }
     var kanbanStatuses by remember { mutableStateOf(kanbanStatusStore.all()) }
     var conflictTasks by remember { mutableStateOf<List<Task>>(emptyList()) }
-    var tab by rememberSaveable { mutableStateOf(TaskTab.Inbox) }
-    var selectedDate by rememberSaveable { mutableStateOf(Task.today()) }
-    var calendarViewMode by rememberSaveable { mutableStateOf(CalendarViewMode.Month) }
-    var calendarWeekGrid by rememberSaveable { mutableStateOf(true) }
+    var tab by rememberSaveable { mutableStateOf(TaskTab.entries.firstOrNull { it.name == initialUiState.tab } ?: TaskTab.Inbox) }
+    var selectedDate by rememberSaveable { mutableStateOf(initialUiState.selectedDate) }
+    var calendarViewMode by rememberSaveable {
+        mutableStateOf(CalendarViewMode.entries.firstOrNull { it.name == initialUiState.calendarViewMode } ?: CalendarViewMode.Month)
+    }
+    var calendarWeekGrid by rememberSaveable { mutableStateOf(initialUiState.calendarWeekGrid) }
     var calendarModeMenuExpanded by remember { mutableStateOf(false) }
     var taskMenuExpanded by remember { mutableStateOf(false) }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -376,16 +380,50 @@ private fun QinghuiApp() {
     var pendingBackup by remember { mutableStateOf<TaskBackupPayload?>(null) }
     var searchOpen by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
-    var selectedCategory by rememberSaveable { mutableStateOf("全部") }
-    var selectedTagId by rememberSaveable { mutableStateOf("全部") }
-    var selectedProjectId by rememberSaveable { mutableStateOf("全部") }
-    var selectedFolderId by rememberSaveable { mutableStateOf("全部") }
+    var selectedCategory by rememberSaveable { mutableStateOf(initialUiState.selectedCategory) }
+    var selectedTagId by rememberSaveable { mutableStateOf(initialUiState.selectedTagId) }
+    var selectedProjectId by rememberSaveable { mutableStateOf(initialUiState.selectedProjectId) }
+    var selectedFolderId by rememberSaveable { mutableStateOf(initialUiState.selectedFolderId) }
     var syncing by remember { mutableStateOf(false) }
     var syncingMessage by remember { mutableStateOf("正在同步思源任务…") }
     var syncQueued by remember { mutableStateOf(false) }
     var syncQueuedManual by remember { mutableStateOf(false) }
     var lastSyncAt by remember { mutableStateOf(settings.lastSyncAt()) }
     var syncStatus by rememberSaveable { mutableStateOf(settings.lastSyncStatus()) }
+
+    LaunchedEffect(tab, selectedDate, calendarViewMode, calendarWeekGrid, selectedCategory, selectedTagId, selectedProjectId, selectedFolderId) {
+        uiStateStore.save(
+            TaskUiState(
+                tab = tab.name,
+                selectedDate = selectedDate,
+                calendarViewMode = calendarViewMode.name,
+                calendarWeekGrid = calendarWeekGrid,
+                selectedCategory = selectedCategory,
+                selectedTagId = selectedTagId,
+                selectedProjectId = selectedProjectId,
+                selectedFolderId = selectedFolderId,
+            ),
+        )
+    }
+
+    LaunchedEffect(tab, categories, projects, projectFolders, selectedCategory, selectedTagId, selectedProjectId, selectedFolderId) {
+        if (selectedCategory != "全部" && categories.none { it.id == selectedCategory }) selectedCategory = "全部"
+        if (selectedProjectId != "全部" && projects.none { it.id == selectedProjectId }) selectedProjectId = "全部"
+        if (selectedFolderId !in setOf("全部", "未分组") && projectFolders.none { it.id == selectedFolderId }) {
+            selectedFolderId = "全部"
+        }
+        val availableTagProjects = when {
+            tab == TaskTab.Inbox -> projects.filter { it.id == "inbox" }
+            tab == TaskTab.Lists && selectedProjectId == "全部" -> projects
+            tab == TaskTab.Lists -> projects.filter { it.id == selectedProjectId }
+            else -> null
+        }
+        if (selectedTagId != "全部" && availableTagProjects != null &&
+            availableTagProjects.none { project -> project.tags.any { it.id == selectedTagId } }
+        ) {
+            selectedTagId = "全部"
+        }
+    }
 
     suspend fun refresh() {
         tasks = repository.all()
