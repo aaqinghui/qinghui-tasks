@@ -868,7 +868,7 @@ private fun QinghuiApp() {
                         onCreate = { showNewCategory = true },
                         onManage = { showCategoryManager = true },
                     )
-                    TagFilters(selectedTagId, projects) { selectedTagId = it }
+                    TagFilters(selectedTagId, projects.filter { it.id == "inbox" }) { selectedTagId = it }
                 }
                 if (tab == TaskTab.Calendar && query.isBlank()) {
                     when (calendarViewMode) {
@@ -939,7 +939,10 @@ private fun QinghuiApp() {
                     onCreate = { showNewCategory = true },
                     onManage = { showCategoryManager = true },
                 )
-                TagFilters(selectedTagId, projects) { selectedTagId = it }
+                TagFilters(
+                    selectedTagId,
+                    if (selectedProjectId == "全部") projects else projects.filter { it.id == selectedProjectId },
+                ) { selectedTagId = it }
             }
             AnimatedContent(targetState = tab, label = "task-list") { currentTab ->
                 if (currentTab == TaskTab.Matrix) {
@@ -1131,6 +1134,14 @@ private fun QinghuiApp() {
             defaultTagIdsJson = TaskTagIds.encode(selectedTagId.takeIf { tab == TaskTab.Inbox && it != "全部" }?.let(::listOf).orEmpty()),
             onTitleChange = { quickAddTitle = it },
             onDismiss = { showQuickAdd = false },
+            onProjectTagsChanged = { changedProjectId, tags ->
+                val updatedProjects = projects.map { project ->
+                    if (project.id == changedProjectId) project.copy(tags = tags) else project
+                }
+                projects = updatedProjects
+                projectStore.save(updatedProjects)
+                requestSync(manual = false)
+            },
             onQuickAdd = { draft ->
                 val task = Task(
                     title = draft.title,
@@ -2601,6 +2612,7 @@ private fun QuickAddDialog(
     defaultTagIdsJson: String,
     onTitleChange: (String) -> Unit,
     onDismiss: () -> Unit,
+    onProjectTagsChanged: (String, List<ProjectTag>) -> Unit,
     onQuickAdd: (QuickAddDraft) -> Unit,
     onMore: (QuickAddDraft) -> Unit,
 ) {
@@ -2617,13 +2629,11 @@ private fun QuickAddDialog(
     var categoryMenuExpanded by remember { mutableStateOf(false) }
     var priorityMenuExpanded by remember { mutableStateOf(false) }
     var tagMenuExpanded by remember { mutableStateOf(false) }
+    var showNewTagDialog by remember { mutableStateOf(false) }
+    var newTagName by rememberSaveable(defaultProjectId) { mutableStateOf("") }
     val tagIds = remember(tagIdsJson) { TaskTagIds.decode(tagIdsJson) }
     val selectedProject = projects.firstOrNull { it.id == projectId } ?: TaskProject.defaultProjects.first()
-    val tagOptions = if (projectId == "inbox") {
-        projects.flatMap { it.tags }.distinctBy { it.id }.sortedBy { it.name.lowercase(Locale.ROOT) }
-    } else {
-        selectedProject.tags
-    }
+    val tagOptions = selectedProject.tags.sortedBy { it.name.lowercase(Locale.ROOT) }
     val selectedCategory = categories.firstOrNull { it.id == categoryId }
     val draft = {
         QuickAddDraft(
@@ -2723,7 +2733,10 @@ private fun QuickAddDialog(
                                 modifier = Modifier.heightIn(max = 360.dp),
                             ) {
                                 if (tagOptions.isEmpty()) {
-                                    DropdownMenuItem(text = { Text("此清单还没有标签") }, onClick = { tagMenuExpanded = false })
+                                    DropdownMenuItem(
+                                        text = { Text("此清单还没有标签") },
+                                        onClick = { tagMenuExpanded = false; showNewTagDialog = true },
+                                    )
                                 } else {
                                     tagOptions.forEach { tag ->
                                         DropdownMenuItem(
@@ -2733,6 +2746,10 @@ private fun QuickAddDialog(
                                             },
                                         )
                                     }
+                                    DropdownMenuItem(
+                                        text = { Text("＋ 新建标签") },
+                                        onClick = { tagMenuExpanded = false; showNewTagDialog = true },
+                                    )
                                 }
                             }
                         }
@@ -2769,9 +2786,7 @@ private fun QuickAddDialog(
                                         text = { Text(projectDisplayName(project)) },
                                         onClick = {
                                             projectId = project.id
-                                            val availableTagIds = if (project.id == "inbox") {
-                                                projects.flatMap { it.tags }.mapTo(mutableSetOf()) { it.id }
-                                            } else project.tags.mapTo(mutableSetOf()) { it.id }
+                                            val availableTagIds = project.tags.mapTo(mutableSetOf()) { it.id }
                                             tagIdsJson = TaskTagIds.encode(tagIds.filter { it in availableTagIds })
                                             projectMenuExpanded = false
                                         },
@@ -2824,6 +2839,36 @@ private fun QuickAddDialog(
             onDismiss = { showDatePicker = false },
             onSelect = { selectedDate = it; showDatePicker = false },
             onChooseRange = { showDatePicker = false; onMore(draft()) },
+        )
+    }
+    if (showNewTagDialog) {
+        AlertDialog(
+            onDismissRequest = { showNewTagDialog = false; newTagName = "" },
+            title = { Text("新建标签") },
+            text = {
+                OutlinedTextField(
+                    value = newTagName,
+                    onValueChange = { newTagName = it.take(40) },
+                    label = { Text("标签名称") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = newTagName.isNotBlank(),
+                    onClick = {
+                        val projectTags = projects.firstOrNull { it.id == projectId }?.tags.orEmpty()
+                        val name = newTagName.trim()
+                        val tag = projectTags.firstOrNull { it.name.equals(name, ignoreCase = true) }
+                            ?: ProjectTag(name = name).also { onProjectTagsChanged(projectId, projectTags + it) }
+                        tagIdsJson = TaskTagIds.encode((tagIds + tag.id).distinct())
+                        newTagName = ""
+                        showNewTagDialog = false
+                    },
+                ) { Text("创建并选中") }
+            },
+            dismissButton = { TextButton(onClick = { showNewTagDialog = false; newTagName = "" }) { Text("取消") } },
         )
     }
 }
