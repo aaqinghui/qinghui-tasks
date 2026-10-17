@@ -69,8 +69,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
@@ -654,7 +652,7 @@ private fun QinghuiApp() {
         drawerState = drawerState,
         gesturesEnabled = tab in taskTabs,
         drawerContent = {
-            ModalDrawerSheet(modifier = Modifier.width(320.dp), drawerContainerColor = Color.White) {
+            ModalDrawerSheet(modifier = Modifier.width(352.dp), drawerContainerColor = Color.White) {
                 TaskNavigationDrawer(
                     categories = categories,
                     projects = projects,
@@ -814,28 +812,19 @@ private fun QinghuiApp() {
             }
         },
         bottomBar = {
-            NavigationBar(containerColor = Color.White, tonalElevation = 0.dp) {
-                NavigationBarItem(
-                    selected = tab in taskTabs,
-                    onClick = { if (tab !in taskTabs) tab = TaskTab.Inbox },
-                    icon = { Icon(Icons.Filled.Inbox, contentDescription = null) },
-                    label = { Text("任务", fontSize = 11.sp) },
-                    alwaysShowLabel = true,
-                )
-                NavigationBarItem(
-                    selected = tab == TaskTab.Matrix,
-                    onClick = { tab = TaskTab.Matrix },
-                    icon = { Icon(Icons.Filled.Tune, contentDescription = null) },
-                    label = { Text("矩阵", fontSize = 11.sp) },
-                    alwaysShowLabel = true,
-                )
-                NavigationBarItem(
-                    selected = tab == TaskTab.Calendar,
-                    onClick = { tab = TaskTab.Calendar },
-                    icon = { Icon(Icons.Filled.CalendarMonth, contentDescription = null) },
-                    label = { Text("日历", fontSize = 11.sp) },
-                    alwaysShowLabel = true,
-                )
+            Row(
+                Modifier.fillMaxWidth().height(58.dp).background(Color.White),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TickTickBottomItem("任务", Icons.Filled.Inbox, tab in taskTabs, Modifier.weight(1f)) {
+                    if (tab !in taskTabs) tab = TaskTab.Inbox
+                }
+                TickTickBottomItem("矩阵", Icons.Filled.Tune, tab == TaskTab.Matrix, Modifier.weight(1f)) {
+                    tab = TaskTab.Matrix
+                }
+                TickTickBottomItem("日历", Icons.Filled.CalendarMonth, tab == TaskTab.Calendar, Modifier.weight(1f)) {
+                    tab = TaskTab.Calendar
+                }
             }
         },
         floatingActionButton = {
@@ -1830,37 +1819,38 @@ private fun TaskNavigationDrawer(
                 Text("任务与日程", color = Muted, fontSize = 12.sp)
             }
         }
-        Text("快捷入口", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(start = 11.dp, top = 4.dp))
-        DrawerRouteItem("收集箱", Icons.Filled.Inbox, selectedTab == TaskTab.Inbox, onClick = { onSelectProject("inbox") })
-        DrawerRouteItem("今天", Icons.Filled.Today, selectedTab == TaskTab.Today, onClick = { onNavigate(TaskTab.Today) })
-        DrawerRouteItem("未来 7 天", Icons.AutoMirrored.Filled.EventNote, selectedTab == TaskTab.Upcoming, onClick = { onNavigate(TaskTab.Upcoming) })
-        DrawerRouteItem("所有任务", Icons.Filled.Tune, selectedTab == TaskTab.Lists && selectedProjectId == "全部", onClick = { onNavigate(TaskTab.Lists) })
-        HorizontalDivider(Modifier.padding(vertical = 6.dp), color = Line)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("分类", color = Muted, fontSize = 11.sp, modifier = Modifier.weight(1f).padding(start = 11.dp))
             TextButton(onClick = onManageCategories) { Text("管理", fontSize = 12.sp) }
             TextButton(onClick = onCreateCategory) { Text("＋", fontSize = 14.sp) }
         }
-        categories.chunked(2).forEach { rowCategories ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                rowCategories.forEach { category ->
-                    val color = runCatching { Color(android.graphics.Color.parseColor(category.color)) }.getOrDefault(Blue)
-                    Surface(
-                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(13.dp))
-                            .clickable { onSelectCategory(category.id) },
-                        color = if (selectedCategory == category.id) color.copy(alpha = 0.13f) else Canvas,
-                        shape = RoundedCornerShape(13.dp),
-                    ) {
-                        Column(Modifier.padding(horizontal = 11.dp, vertical = 10.dp)) {
-                            Text(category.icon.ifBlank { "•" }, color = color, fontSize = 17.sp)
-                            Text(category.name, color = Ink, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
+        LazyRow(
+            modifier = Modifier.fillMaxWidth().height(78.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            items(categories, key = { "drawer-category-${it.id}" }) { category ->
+                DrawerCategoryShortcut(category, selectedCategory == category.id) { onSelectCategory(category.id) }
+            }
+            item {
+                Surface(
+                    modifier = Modifier.width(75.dp).fillMaxHeight().clip(RoundedCornerShape(10.dp))
+                        .clickable { onNavigate(TaskTab.Lists) },
+                    color = if (selectedTab == TaskTab.Lists && selectedProjectId == "全部") Blue.copy(alpha = 0.11f) else Canvas,
+                    shape = RoundedCornerShape(10.dp),
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        Icon(Icons.Filled.Tune, contentDescription = null, tint = Blue, modifier = Modifier.size(21.dp))
+                        Spacer(Modifier.height(4.dp))
+                        Text("所有任务", color = Ink, fontSize = 10.sp, maxLines = 1)
                     }
                 }
-                if (rowCategories.size == 1) Spacer(Modifier.weight(1f))
             }
         }
         HorizontalDivider(Modifier.padding(vertical = 6.dp), color = Line)
+        Text("快捷入口", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(start = 11.dp, top = 2.dp))
+        DrawerRouteItem("收集箱", Icons.Filled.Inbox, selectedTab == TaskTab.Inbox, onClick = { onSelectProject("inbox") })
+        DrawerRouteItem("今天", Icons.Filled.Today, selectedTab == TaskTab.Today, onClick = { onNavigate(TaskTab.Today) })
+        DrawerRouteItem("未来 7 天", Icons.AutoMirrored.Filled.EventNote, selectedTab == TaskTab.Upcoming, onClick = { onNavigate(TaskTab.Upcoming) })
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("我的清单", color = Muted, fontSize = 11.sp, modifier = Modifier.weight(1f).padding(start = 11.dp))
             TextButton(onClick = onManageProjects) { Text("管理", fontSize = 12.sp) }
@@ -1871,6 +1861,40 @@ private fun TaskNavigationDrawer(
         }
         HorizontalDivider(Modifier.padding(vertical = 6.dp), color = Line)
         DrawerRouteItem("设置与同步", Icons.Filled.Settings, false, onClick = onSettings)
+    }
+}
+
+@Composable
+private fun DrawerCategoryShortcut(category: TaskCategory, selected: Boolean, onClick: () -> Unit) {
+    val color = runCatching { Color(android.graphics.Color.parseColor(category.color)) }.getOrDefault(Blue)
+    Surface(
+        modifier = Modifier.width(75.dp).fillMaxHeight().clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick),
+        color = if (selected) color.copy(alpha = 0.13f) else Canvas,
+        shape = RoundedCornerShape(10.dp),
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Text(category.icon.ifBlank { "•" }, color = color, fontSize = 18.sp, maxLines = 1)
+            Spacer(Modifier.height(4.dp))
+            Text(category.name, color = Ink, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun TickTickBottomItem(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier.fillMaxHeight().clickable(onClick = onClick).padding(top = 4.dp, bottom = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
+    ) {
+        Icon(icon, contentDescription = null, tint = if (selected) Blue else Muted, modifier = Modifier.size(27.dp))
+        Text(label, color = if (selected) Blue else Muted, fontSize = 10.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
     }
 }
 
