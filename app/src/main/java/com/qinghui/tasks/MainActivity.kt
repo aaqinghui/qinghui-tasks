@@ -229,9 +229,10 @@ private fun calendarTaskSpanDays(task: Task): Long {
     return ChronoUnit.DAYS.between(start, calendarTaskEnd(task, start)).coerceAtLeast(0)
 }
 
-private fun calendarExpansionStart(tasks: List<Task>, start: LocalDate): LocalDate {
-    val maximumSpan = tasks.maxOfOrNull(::calendarTaskSpanDays)?.coerceAtMost(3650) ?: 0
-    return start.minusDays(maximumSpan)
+private fun calendarRepeatOccurrences(task: Task, start: LocalDate, end: LocalDate): List<Task> {
+    val expansionStart = start.minusDays(calendarTaskSpanDays(task).coerceAtMost(3650))
+    val expansionLimit = ChronoUnit.DAYS.between(expansionStart, end).plus(1).coerceIn(1, 5000).toInt()
+    return task.repeatOccurrences(expansionStart, end, maxInstances = expansionLimit)
 }
 
 private fun calendarTaskCoversDate(task: Task, date: LocalDate): Boolean {
@@ -632,7 +633,6 @@ private fun QinghuiApp() {
         val today = Task.today()
         val todayDate = LocalDate.parse(selectedDate)
         val actualTodayDate = LocalDate.parse(today)
-        val calendarRepeatStart = calendarExpansionStart(tasks, calendarRange.first)
         val candidates = if (query.isNotBlank()) tasks else when (tab) {
             TaskTab.Today -> tasks.flatMap { task ->
                 if (task.supportsRepeatExpansion()) task.repeatOccurrences(todayDate.minusDays(30), todayDate) else listOf(task)
@@ -641,7 +641,7 @@ private fun QinghuiApp() {
                 if (task.supportsRepeatExpansion()) task.repeatOccurrences(actualTodayDate.plusDays(1), actualTodayDate.plusDays(60)) else listOf(task)
             }
             TaskTab.Calendar -> tasks.flatMap { task ->
-                if (task.supportsRepeatExpansion()) task.repeatOccurrences(calendarRepeatStart, calendarRange.second) else listOf(task)
+                if (task.supportsRepeatExpansion()) calendarRepeatOccurrences(task, calendarRange.first, calendarRange.second) else listOf(task)
             }
             else -> tasks
         }
@@ -1664,9 +1664,8 @@ private fun CalendarMonthGrid(selectedDate: String, tasks: List<Task>, onSelect:
     val dates = (0 until cellCount).map { first.minusDays(offset.toLong()).plusDays(it.toLong()) }
     val expandedTasks = remember(first, tasks) {
         val last = first.plusDays((first.lengthOfMonth() - 1).toLong())
-        val expansionStart = calendarExpansionStart(tasks, first)
         tasks.flatMap { task ->
-            if (task.supportsRepeatExpansion()) task.repeatOccurrences(expansionStart, last) else listOf(task)
+            if (task.supportsRepeatExpansion()) calendarRepeatOccurrences(task, first, last) else listOf(task)
         }
     }
     val weekdays = listOf("一", "二", "三", "四", "五", "六", "日")
@@ -1712,8 +1711,7 @@ private fun CalendarYearGrid(selectedDate: String, tasks: List<Task>, onSelectMo
     val expandedTasks = remember(selected.year, tasks) {
         val first = LocalDate.of(selected.year, 1, 1)
         val last = LocalDate.of(selected.year, 12, 31)
-        val expansionStart = calendarExpansionStart(tasks, first)
-        tasks.flatMap { task -> if (task.supportsRepeatExpansion()) task.repeatOccurrences(expansionStart, last) else listOf(task) }
+        tasks.flatMap { task -> if (task.supportsRepeatExpansion()) calendarRepeatOccurrences(task, first, last) else listOf(task) }
     }
     Column(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 13.dp, vertical = 7.dp)) {
         (1..12).chunked(3).forEach { rowMonths ->
@@ -1753,8 +1751,7 @@ private fun CalendarDateStrip(selectedDate: String, mode: CalendarViewMode, task
     }
     val rangeEnd = start.plusDays((count - 1).toLong())
     val expandedTasks = remember(start, count, tasks) {
-        val expansionStart = calendarExpansionStart(tasks, start)
-        tasks.flatMap { task -> if (task.supportsRepeatExpansion()) task.repeatOccurrences(expansionStart, rangeEnd) else listOf(task) }
+        tasks.flatMap { task -> if (task.supportsRepeatExpansion()) calendarRepeatOccurrences(task, start, rangeEnd) else listOf(task) }
     }
     val weekdays = listOf("一", "二", "三", "四", "五", "六", "日")
     Row(
