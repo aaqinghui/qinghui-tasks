@@ -3384,15 +3384,14 @@ private fun TaskEditorDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Box(
-            Modifier.fillMaxSize().background(Color(0x55000000)).clickable(onClick = onDismiss),
-            contentAlignment = Alignment.BottomCenter,
+            Modifier.fillMaxSize().background(Color.White),
+            contentAlignment = Alignment.Center,
         ) {
             Surface(
-                modifier = Modifier.fillMaxWidth().fillMaxHeight(0.94f).padding(top = 16.dp).imePadding()
-                    .clickable(onClick = {}),
-                shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+                modifier = Modifier.fillMaxSize().imePadding(),
+                shape = RoundedCornerShape(0.dp),
                 color = Color.White,
-                shadowElevation = 10.dp,
+                shadowElevation = 0.dp,
             ) {
                 Column(Modifier.fillMaxSize()) {
                     Row(
@@ -3422,6 +3421,27 @@ private fun TaskEditorDialog(
                     ) {
                 if (isSingleOccurrence) {
                     Text("只修改这一次，系列的其他日期保持不变。", color = Muted, fontSize = 12.sp)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = {
+                        val initial = runCatching { LocalDate.parse(date) }.getOrElse { runCatching { LocalDate.parse(defaultDueDate) }.getOrElse { LocalDate.now() } }
+                        DatePickerDialog(context, { _, year, month, day -> date = "%04d-%02d-%02d".format(year, month + 1, day) }, initial.year, initial.monthValue - 1, initial.dayOfMonth).show()
+                    }) {
+                        Icon(Icons.Filled.CalendarMonth, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(if (date.isBlank()) "设日期" else date)
+                    }
+                    TextButton(onClick = {
+                        val pieces = time.split(":")
+                        val hour = pieces.getOrNull(0)?.toIntOrNull() ?: 9
+                        val minute = pieces.getOrNull(1)?.toIntOrNull() ?: 0
+                        TimePickerDialog(context, { _, h, m -> time = "%02d:%02d".format(h, m) }, hour, minute, true).show()
+                    }) {
+                        Text(if (time.isBlank()) "设提醒" else time)
+                    }
+                    if (!isSingleOccurrence && (date.isNotBlank() || time.isNotBlank() || reminderTimesJson.isNotBlank())) {
+                        TextButton(onClick = { date = ""; time = ""; reminderTimesJson = "" }) { Text("清除") }
+                    }
                 }
                 BasicTextField(
                     value = title,
@@ -3591,27 +3611,6 @@ private fun TaskEditorDialog(
                         ) {
                             Icon(Icons.Filled.Add, contentDescription = "新建标签", tint = if (tagInput.isNotBlank()) Blue else Muted)
                         }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = {
-                        val initial = runCatching { LocalDate.parse(date) }.getOrElse { runCatching { LocalDate.parse(defaultDueDate) }.getOrElse { LocalDate.now() } }
-                        DatePickerDialog(context, { _, year, month, day -> date = "%04d-%02d-%02d".format(year, month + 1, day) }, initial.year, initial.monthValue - 1, initial.dayOfMonth).show()
-                    }) {
-                        Icon(Icons.Filled.CalendarMonth, null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text(if (date.isBlank()) "设日期" else date)
-                    }
-                    TextButton(onClick = {
-                        val pieces = time.split(":")
-                        val hour = pieces.getOrNull(0)?.toIntOrNull() ?: 9
-                        val minute = pieces.getOrNull(1)?.toIntOrNull() ?: 0
-                        TimePickerDialog(context, { _, h, m -> time = "%02d:%02d".format(h, m) }, hour, minute, true).show()
-                    }) {
-                        Text(if (time.isBlank()) "设提醒" else time)
-                    }
-                    if (!isSingleOccurrence && (date.isNotBlank() || time.isNotBlank() || reminderTimesJson.isNotBlank())) {
-                        TextButton(onClick = { date = ""; time = ""; reminderTimesJson = "" }) { Text("清除") }
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
