@@ -765,9 +765,7 @@ private fun QinghuiApp() {
                         scope.launch { drawerState.close() }
                     },
                     onCreateProject = { showNewProject = true; scope.launch { drawerState.close() } },
-                    onCreateCategory = { showNewCategory = true; scope.launch { drawerState.close() } },
                     onManageProjects = { showProjectManager = true; scope.launch { drawerState.close() } },
-                    onManageCategories = { showCategoryManager = true; scope.launch { drawerState.close() } },
                     onSettings = { showSettings = true; scope.launch { drawerState.close() } },
                 )
             }
@@ -1936,9 +1934,7 @@ private fun TaskNavigationDrawer(
     onSelectCategory: (String) -> Unit,
     onSelectProject: (String) -> Unit,
     onCreateProject: () -> Unit,
-    onCreateCategory: () -> Unit,
     onManageProjects: () -> Unit,
-    onManageCategories: () -> Unit,
     onSettings: () -> Unit,
 ) {
     val today = Task.today()
@@ -1949,72 +1945,79 @@ private fun TaskNavigationDrawer(
         it.scheduleDate > today || (it.endDate > today && it.scheduleDate <= today)
     }
     val allTasksCount = activeTasks.size
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).background(Color.White)
-            .padding(horizontal = 17.dp, vertical = 13.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp),
-    ) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(42.dp).clip(CircleShape).background(Blue), contentAlignment = Alignment.Center) {
-                Text("清", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            }
-            Spacer(Modifier.width(12.dp))
-            Column {
-                Text("清辉清单", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Text("任务与日程", color = Muted, fontSize = 12.sp)
-            }
-        }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("分类", color = Muted, fontSize = 11.sp, modifier = Modifier.weight(1f).padding(start = 11.dp))
-            TextButton(onClick = onManageCategories) { Text("管理", fontSize = 12.sp) }
-            TextButton(onClick = onCreateCategory) { Text("＋", fontSize = 14.sp) }
-        }
-        LazyRow(
-            modifier = Modifier.fillMaxWidth().height(72.dp),
-            horizontalArrangement = Arrangement.spacedBy(0.dp),
+    Column(Modifier.fillMaxSize().background(Color.White)) {
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 17.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            items(categories, key = { "drawer-category-${it.id}" }) { category ->
-                DrawerCategoryShortcut(category, selectedCategory == category.id) { onSelectCategory(category.id) }
+            Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(42.dp).clip(CircleShape).background(Blue), contentAlignment = Alignment.Center) {
+                    Text("清", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("清辉清单", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text("任务与日程", color = Muted, fontSize = 12.sp)
+                }
+                IconButton(onClick = onSettings, modifier = Modifier.size(42.dp)) {
+                    Icon(Icons.Filled.Settings, contentDescription = "设置与同步", tint = Muted, modifier = Modifier.size(21.dp))
+                }
             }
-            item {
-                Surface(
-                    modifier = Modifier.width(64.dp).fillMaxHeight().clip(RoundedCornerShape(10.dp))
-                        .clickable { onNavigate(TaskTab.Lists) },
-                    color = if (selectedTab == TaskTab.Lists && selectedProjectId == "全部") Blue.copy(alpha = 0.11f) else Canvas,
-                    shape = RoundedCornerShape(10.dp),
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        Icon(Icons.Filled.Tune, contentDescription = null, tint = Blue, modifier = Modifier.size(21.dp))
-                        Spacer(Modifier.height(4.dp))
-                        Text("所有任务", color = Ink, fontSize = 10.sp, maxLines = 1)
+            LazyRow(
+                modifier = Modifier.fillMaxWidth().height(72.dp),
+                horizontalArrangement = Arrangement.spacedBy(0.dp),
+            ) {
+                items(categories, key = { "drawer-category-${it.id}" }) { category ->
+                    DrawerCategoryShortcut(category, selectedCategory == category.id) { onSelectCategory(category.id) }
+                }
+                item {
+                    Surface(
+                        modifier = Modifier.width(64.dp).fillMaxHeight().clip(RoundedCornerShape(10.dp))
+                            .clickable { onNavigate(TaskTab.Lists) },
+                        color = if (selectedTab == TaskTab.Lists && selectedProjectId == "全部") Blue.copy(alpha = 0.11f) else Canvas,
+                        shape = RoundedCornerShape(10.dp),
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                            Icon(Icons.Filled.Tune, contentDescription = null, tint = Blue, modifier = Modifier.size(21.dp))
+                            Spacer(Modifier.height(4.dp))
+                            Text("所有任务", color = Ink, fontSize = 10.sp, maxLines = 1)
+                        }
                     }
                 }
             }
-        }
-        HorizontalDivider(Modifier.padding(vertical = 6.dp), color = Line)
-        Text("快捷入口", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(start = 11.dp, top = 2.dp))
-        DrawerRouteItem("收集箱", Icons.Filled.Inbox, selectedTab == TaskTab.Inbox, onClick = { onSelectProject("inbox") }, count = inboxCount)
-        DrawerRouteItem("今天", Icons.Filled.Today, selectedTab == TaskTab.Today, onClick = { onNavigate(TaskTab.Today) }, count = todayCount)
-        DrawerRouteItem(
-            "所有任务",
-            Icons.Filled.Tune,
-            selectedTab == TaskTab.Lists && selectedProjectId == "全部",
-            onClick = { onNavigate(TaskTab.Lists) },
-            count = allTasksCount,
-        )
-        DrawerRouteItem("未来 7 天", Icons.AutoMirrored.Filled.EventNote, selectedTab == TaskTab.Upcoming, onClick = { onNavigate(TaskTab.Upcoming) }, count = upcomingCount)
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("我的清单", color = Muted, fontSize = 11.sp, modifier = Modifier.weight(1f).padding(start = 11.dp))
-            TextButton(onClick = onManageProjects) { Text("管理", fontSize = 12.sp) }
-            TextButton(onClick = onCreateProject) { Text("＋", fontSize = 14.sp) }
-        }
-        projects.filter { it.id != "inbox" && !it.archived }.forEach { project ->
-            DrawerProjectItem(project, selectedProjectId == project.id, activeTasks.count { it.projectId == project.id }) {
-                onSelectProject(project.id)
+            HorizontalDivider(Modifier.padding(vertical = 6.dp), color = Line)
+            DrawerRouteItem("收集箱", Icons.Filled.Inbox, selectedTab == TaskTab.Inbox, onClick = { onSelectProject("inbox") }, count = inboxCount)
+            DrawerRouteItem("今天", Icons.Filled.Today, selectedTab == TaskTab.Today, onClick = { onNavigate(TaskTab.Today) }, count = todayCount)
+            DrawerRouteItem(
+                "所有任务",
+                Icons.Filled.Tune,
+                selectedTab == TaskTab.Lists && selectedProjectId == "全部",
+                onClick = { onNavigate(TaskTab.Lists) },
+                count = allTasksCount,
+            )
+            DrawerRouteItem("未来 7 天", Icons.AutoMirrored.Filled.EventNote, selectedTab == TaskTab.Upcoming, onClick = { onNavigate(TaskTab.Upcoming) }, count = upcomingCount)
+            HorizontalDivider(Modifier.padding(vertical = 6.dp), color = Line)
+            Text("我的清单", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(start = 11.dp, top = 2.dp))
+            projects.filter { it.id != "inbox" && !it.archived }.forEach { project ->
+                DrawerProjectItem(project, selectedProjectId == project.id, activeTasks.count { it.projectId == project.id }) {
+                    onSelectProject(project.id)
+                }
             }
         }
-        HorizontalDivider(Modifier.padding(vertical = 6.dp), color = Line)
-        DrawerRouteItem("设置与同步", Icons.Filled.Settings, false, onClick = onSettings)
+        HorizontalDivider(color = Line)
+        Row(
+            Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(onClick = onCreateProject, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(7.dp))
+                Text("添加")
+            }
+            IconButton(onClick = onManageProjects) {
+                Icon(Icons.Filled.Tune, contentDescription = "管理清单", tint = Muted)
+            }
+        }
     }
 }
 
