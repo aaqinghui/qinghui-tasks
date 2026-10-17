@@ -969,7 +969,19 @@ private fun QinghuiApp() {
             }
             AnimatedContent(targetState = tab, label = "task-list") { currentTab ->
                 if (currentTab == TaskTab.Matrix) {
-                    MatrixBoard(visibleTasks) { requestTaskEdit(it) }
+                    MatrixBoard(
+                        tasks = visibleTasks,
+                        onTaskClick = { requestTaskEdit(it) },
+                        onTaskToggle = { task ->
+                            scope.launch {
+                                val updated = task.withCompletion(true)
+                                NotificationScheduler.cancel(context, task.id)
+                                repository.save(updated)
+                                refresh()
+                                requestSync(manual = false)
+                            }
+                        },
+                    )
                 } else if (currentTab == TaskTab.Calendar && calendarViewMode in setOf(CalendarViewMode.Day, CalendarViewMode.ThreeDay, CalendarViewMode.Week)) {
                     CalendarTimeline(
                         startDate = calendarRange.first,
@@ -2129,14 +2141,18 @@ private fun DrawerProjectItem(project: TaskProject, selected: Boolean, count: In
 }
 
 @Composable
-private fun MatrixBoard(tasks: List<Task>, onTaskClick: (Task) -> Unit) {
+private fun MatrixBoard(
+    tasks: List<Task>,
+    onTaskClick: (Task) -> Unit,
+    onTaskToggle: (Task) -> Unit,
+) {
     val today = LocalDate.now()
     val cutoff = today.plusDays(3).toString()
     val quadrants = listOf(
-        MatrixSection("紧急且重要", "立即处理", HighRed, tasks.filter { it.priority == TaskPriority.HIGH && it.scheduleDate.isNotBlank() && it.scheduleDate <= cutoff }),
-        MatrixSection("重要不紧急", "安排计划", Blue, tasks.filter { it.priority == TaskPriority.HIGH && (it.scheduleDate.isBlank() || it.scheduleDate > cutoff) }),
-        MatrixSection("紧急不重要", "尽快处理", Color(0xFFE3A645), tasks.filter { it.priority != TaskPriority.HIGH && it.scheduleDate.isNotBlank() && it.scheduleDate <= cutoff }),
-        MatrixSection("不紧急不重要", "有空再做", Green, tasks.filter { it.priority != TaskPriority.HIGH && (it.scheduleDate.isBlank() || it.scheduleDate > cutoff) }),
+        MatrixSection("重要且紧急", HighRed, tasks.filter { it.priority == TaskPriority.HIGH && it.scheduleDate.isNotBlank() && it.scheduleDate <= cutoff }),
+        MatrixSection("重要不紧急", Blue, tasks.filter { it.priority == TaskPriority.HIGH && (it.scheduleDate.isBlank() || it.scheduleDate > cutoff) }),
+        MatrixSection("不重要但紧急", Color(0xFFE3A645), tasks.filter { it.priority != TaskPriority.HIGH && it.scheduleDate.isNotBlank() && it.scheduleDate <= cutoff }),
+        MatrixSection("不重要不紧急", Green, tasks.filter { it.priority != TaskPriority.HIGH && (it.scheduleDate.isBlank() || it.scheduleDate > cutoff) }),
     )
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         quadrants.chunked(2).forEach { row ->
@@ -2148,20 +2164,28 @@ private fun MatrixBoard(tasks: List<Task>, onTaskClick: (Task) -> Unit) {
                         colors = CardDefaults.cardColors(containerColor = Color.White),
                         border = BorderStroke(1.dp, section.color.copy(alpha = 0.28f)),
                     ) {
-                        Column(Modifier.fillMaxSize().padding(11.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text(section.title, color = section.color, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                            Text(section.subtitle, color = Muted, fontSize = 10.sp)
-                            HorizontalDivider(color = section.color.copy(alpha = 0.18f), modifier = Modifier.padding(vertical = 2.dp))
-                            if (section.tasks.isEmpty()) Text("暂无任务", color = Muted, fontSize = 11.sp)
-                            section.tasks.take(5).forEach { task ->
-                                Text(
-                                    "• ${task.title}",
-                                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).clickable { onTaskClick(task) }.padding(vertical = 3.dp),
-                                    color = Ink,
-                                    fontSize = 11.sp,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                        Column(Modifier.fillMaxSize()) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(section.title, modifier = Modifier.weight(1f), color = section.color, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                Text(section.tasks.size.toString(), color = Muted, fontSize = 11.sp)
+                            }
+                            HorizontalDivider(color = section.color.copy(alpha = 0.18f))
+                            if (section.tasks.isEmpty()) {
+                                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                                    Text("暂无任务", color = Muted, fontSize = 11.sp)
+                                }
+                            } else {
+                                LazyColumn(
+                                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 2.dp),
+                                ) {
+                                    items(section.tasks, key = { it.id }) { task ->
+                                        MatrixTaskRow(task, section.color, onTaskClick, onTaskToggle)
+                                    }
+                                }
                             }
                         }
                     }
@@ -2171,7 +2195,46 @@ private fun MatrixBoard(tasks: List<Task>, onTaskClick: (Task) -> Unit) {
     }
 }
 
-private data class MatrixSection(val title: String, val subtitle: String, val color: Color, val tasks: List<Task>)
+@Composable
+private fun MatrixTaskRow(
+    task: Task,
+    color: Color,
+    onTaskClick: (Task) -> Unit,
+    onTaskToggle: (Task) -> Unit,
+) {
+    Column {
+        Row(
+            Modifier.fillMaxWidth().clickable { onTaskClick(task) }.padding(horizontal = 7.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(
+                checked = task.completed,
+                onCheckedChange = { onTaskToggle(task) },
+                modifier = Modifier.size(34.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    task.title,
+                    color = if (task.completed) Muted else Ink,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    textDecoration = if (task.completed) TextDecoration.LineThrough else TextDecoration.None,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val metadata = buildList {
+                    if (task.scheduleDate.isNotBlank()) add(taskScheduleLabel(task, Task.today()))
+                    if (task.priority != TaskPriority.NONE) add(task.priority.label)
+                }.joinToString(" · ")
+                if (metadata.isNotBlank()) Text(metadata, color = color, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        HorizontalDivider(Modifier.padding(start = 43.dp), color = Line.copy(alpha = 0.78f), thickness = 0.7.dp)
+    }
+}
+
+private data class MatrixSection(val title: String, val color: Color, val tasks: List<Task>)
 
 @Composable
 private fun ProjectChip(project: TaskProject, active: Boolean, onClick: () -> Unit) {
