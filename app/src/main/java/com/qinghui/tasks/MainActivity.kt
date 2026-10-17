@@ -926,8 +926,17 @@ private fun QinghuiApp() {
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
                     ) {
-                        val active = visibleTasks.filter { !it.completed }
+                        val active = visibleTasks.filter { !it.completed }.let { tasks ->
+                            if (currentTab == TaskTab.Calendar && calendarViewMode == CalendarViewMode.List) {
+                                tasks.sortedWith(
+                                    compareBy<Task> { it.scheduleDate }
+                                        .thenBy { it.scheduleTime }
+                                        .thenBy { if (it.parentId.isNullOrBlank()) 0 else 1 },
+                                )
+                            } else tasks
+                        }
                         val completed = visibleTasks.filter { it.completed }
+                        val activeDateCounts = active.groupingBy { it.scheduleDate }.eachCount()
                         if (currentTab == TaskTab.Today && active.any { it.scheduleDate.isNotBlank() && it.endDate.ifBlank { it.scheduleDate } < selectedDate }) {
                             item { SectionHeading("已逾期", active.count { it.scheduleDate.isNotBlank() && it.endDate.ifBlank { it.scheduleDate } < selectedDate }, HighRed) }
                         }
@@ -935,7 +944,7 @@ private fun QinghuiApp() {
                             if (currentTab == TaskTab.Calendar && calendarViewMode == CalendarViewMode.List) {
                                 val previousDate = active.getOrNull(index - 1)?.scheduleDate
                                 if (task.scheduleDate != previousDate) {
-                                    SectionHeading(calendarAgendaDateLabel(task.scheduleDate), active.count { it.scheduleDate == task.scheduleDate }, Blue)
+                                    SectionHeading(calendarAgendaDateLabel(task.scheduleDate), activeDateCounts[task.scheduleDate] ?: 0, Blue)
                                 }
                             }
                             TaskRow(
