@@ -277,6 +277,8 @@ class MainActivity : ComponentActivity() {
         private set
     var pendingOccurrenceDate by mutableStateOf("")
         private set
+    var pendingQuickAdd by mutableStateOf(false)
+        private set
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -310,9 +312,14 @@ class MainActivity : ComponentActivity() {
         pendingOccurrenceDate = ""
     }
 
+    fun clearPendingQuickAdd() {
+        pendingQuickAdd = false
+    }
+
     private fun updatePendingTask(intent: Intent?) {
         pendingTaskId = intent?.getStringExtra(EXTRA_OPEN_TASK_ID)
         pendingOccurrenceDate = intent?.getStringExtra(EXTRA_OPEN_INSTANCE_DATE).orEmpty()
+        pendingQuickAdd = intent?.getBooleanExtra(EXTRA_OPEN_QUICK_ADD, false) == true
     }
 
     companion object {
@@ -320,6 +327,7 @@ class MainActivity : ComponentActivity() {
         const val ACTION_REMOTE_SYNC_COMPLETED = "com.qinghui.tasks.action.REMOTE_SYNC_COMPLETED"
         const val EXTRA_OPEN_TASK_ID = "open_task_id"
         const val EXTRA_OPEN_INSTANCE_DATE = "open_instance_date"
+        const val EXTRA_OPEN_QUICK_ADD = "open_quick_add"
     }
 }
 
@@ -390,6 +398,14 @@ private fun QinghuiApp() {
     var syncQueuedManual by remember { mutableStateOf(false) }
     var lastSyncAt by remember { mutableStateOf(settings.lastSyncAt()) }
     var syncStatus by rememberSaveable { mutableStateOf(settings.lastSyncStatus()) }
+
+    LaunchedEffect(activity?.pendingQuickAdd) {
+        if (activity?.pendingQuickAdd == true) {
+            quickAddTitle = ""
+            showQuickAdd = true
+            activity.clearPendingQuickAdd()
+        }
+    }
 
     LaunchedEffect(tab, selectedDate, calendarViewMode, calendarWeekGrid, selectedCategory, selectedTagId, selectedProjectId, selectedFolderId) {
         uiStateStore.save(

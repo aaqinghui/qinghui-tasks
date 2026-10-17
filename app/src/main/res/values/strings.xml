@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">清辉清单</string>
+    <string name="quick_add_widget_description">在桌面快速打开任务录入</string>
 </resources>
