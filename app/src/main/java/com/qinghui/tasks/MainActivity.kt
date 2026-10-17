@@ -385,7 +385,7 @@ private fun QinghuiApp() {
     var projectFolders by remember { mutableStateOf(projectFolderStore.all()) }
     var kanbanStatuses by remember { mutableStateOf(kanbanStatusStore.all()) }
     var conflictTasks by remember { mutableStateOf<List<Task>>(emptyList()) }
-    var tab by rememberSaveable { mutableStateOf(TaskTab.entries.firstOrNull { it.name == initialUiState.tab } ?: TaskTab.Inbox) }
+    var tab by rememberSaveable { mutableStateOf(TaskTab.entries.firstOrNull { it.name == initialUiState.tab } ?: TaskTab.Today) }
     var selectedDate by rememberSaveable { mutableStateOf(initialUiState.selectedDate) }
     var calendarViewMode by rememberSaveable {
         mutableStateOf(CalendarViewMode.entries.firstOrNull { it.name == initialUiState.calendarViewMode } ?: CalendarViewMode.Month)

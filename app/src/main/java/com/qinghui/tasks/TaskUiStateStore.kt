@@ -20,7 +20,7 @@ internal class TaskUiStateStore(context: Context) {
     private val preferences = context.applicationContext.getSharedPreferences("task_ui_state", Context.MODE_PRIVATE)
 
     fun load(): TaskUiState = TaskUiState(
-        tab = preferences.getString(KEY_TAB, "Inbox").orEmpty(),
+        tab = preferences.getString(KEY_TAB, "Today").orEmpty(),
         selectedDate = preferences.getString(KEY_DATE, Task.today()).orEmpty()
             .takeIf { runCatching { LocalDate.parse(it) }.isSuccess } ?: Task.today(),
         calendarViewMode = preferences.getString(KEY_CALENDAR_MODE, "Month").orEmpty(),
