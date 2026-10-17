@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -45,8 +46,11 @@ import androidx.compose.material.icons.automirrored.filled.EventNote
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Inbox
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -74,6 +78,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -89,6 +97,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -142,7 +151,52 @@ private val Green = Color(0xFF61B69E)
 private val HighRed = Color(0xFFE26D68)
 
 private enum class TaskTab(val title: String) {
-    Inbox("收件箱"), Today("今天"), Upcoming("未来"), Lists("清单")
+    Inbox("收件箱"), Today("今天"), Upcoming("未来"), Lists("清单"), Matrix("矩阵"), Calendar("日历")
+}
+
+private enum class CalendarViewMode(val title: String) {
+    List("列表"), Year("年"), Month("月"), Week("周"), ThreeDay("3日"), Day("日")
+}
+
+private val taskTabs = setOf(TaskTab.Inbox, TaskTab.Today, TaskTab.Upcoming, TaskTab.Lists)
+
+private fun calendarVisibleRange(selectedDate: String, mode: CalendarViewMode): Pair<LocalDate, LocalDate> {
+    val selected = runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() }
+    return when (mode) {
+        CalendarViewMode.List -> selected to selected.plusDays(6)
+        CalendarViewMode.Year, CalendarViewMode.Month, CalendarViewMode.Day -> selected to selected
+        CalendarViewMode.ThreeDay -> selected to selected.plusDays(2)
+        CalendarViewMode.Week -> {
+            val start = selected.minusDays((selected.dayOfWeek.value - 1).toLong())
+            start to start.plusDays(6)
+        }
+    }
+}
+
+private fun calendarStep(selectedDate: String, mode: CalendarViewMode, direction: Long): String {
+    val selected = runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() }
+    return when (mode) {
+        CalendarViewMode.Year -> selected.plusYears(direction).toString()
+        CalendarViewMode.Month -> selected.plusMonths(direction).toString()
+        CalendarViewMode.Week -> selected.plusWeeks(direction).toString()
+        CalendarViewMode.ThreeDay -> selected.plusDays(direction * 3).toString()
+        CalendarViewMode.List, CalendarViewMode.Day -> selected.plusDays(direction).toString()
+    }
+}
+
+private fun calendarPageTitle(selectedDate: String, mode: CalendarViewMode): String {
+    val selected = runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() }
+    return when (mode) {
+        CalendarViewMode.Month -> selected.format(DateTimeFormatter.ofPattern("yyyy年M月", Locale.CHINA))
+        CalendarViewMode.Year -> "${selected.year}年"
+        CalendarViewMode.Week -> {
+            val start = selected.minusDays((selected.dayOfWeek.value - 1).toLong())
+            "${start.format(DateTimeFormatter.ofPattern("M月d日", Locale.CHINA))} – ${start.plusDays(6).format(DateTimeFormatter.ofPattern("M月d日", Locale.CHINA))}"
+        }
+        CalendarViewMode.ThreeDay -> "${selected.format(DateTimeFormatter.ofPattern("M月d日", Locale.CHINA))} · 三日"
+        CalendarViewMode.Day -> selected.format(DateTimeFormatter.ofPattern("M月d日 EEEE", Locale.CHINA))
+        CalendarViewMode.List -> "${selected.format(DateTimeFormatter.ofPattern("M月d日", Locale.CHINA))} 起"
+    }
 }
 
 class MainActivity : ComponentActivity() {
@@ -215,8 +269,11 @@ private fun QinghuiApp() {
     var projectFolders by remember { mutableStateOf(projectFolderStore.all()) }
     var kanbanStatuses by remember { mutableStateOf(kanbanStatusStore.all()) }
     var conflictTasks by remember { mutableStateOf<List<Task>>(emptyList()) }
-    var tab by rememberSaveable { mutableStateOf(TaskTab.Today) }
+    var tab by rememberSaveable { mutableStateOf(TaskTab.Inbox) }
     var selectedDate by rememberSaveable { mutableStateOf(Task.today()) }
+    var calendarViewMode by rememberSaveable { mutableStateOf(CalendarViewMode.Month) }
+    var calendarModeMenuExpanded by remember { mutableStateOf(false) }
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     var showQuickAdd by remember { mutableStateOf(false) }
     var quickAddTitle by rememberSaveable { mutableStateOf("") }
     var showEditor by remember { mutableStateOf(false) }
@@ -511,7 +568,8 @@ private fun QinghuiApp() {
         activity.clearPendingTaskOpen()
     }
 
-    val visibleTasks = remember(tasks, tab, query, selectedCategory, selectedTagId, selectedProjectId, selectedFolderId, selectedDate, projects, projectFolders, kanbanStatuses) {
+    val calendarRange = remember(selectedDate, calendarViewMode) { calendarVisibleRange(selectedDate, calendarViewMode) }
+    val visibleTasks = remember(tasks, tab, query, selectedCategory, selectedTagId, selectedProjectId, selectedFolderId, selectedDate, calendarViewMode, projects, projectFolders, kanbanStatuses) {
         val today = Task.today()
         val todayDate = LocalDate.parse(selectedDate)
         val actualTodayDate = LocalDate.parse(today)
@@ -522,6 +580,9 @@ private fun QinghuiApp() {
             TaskTab.Upcoming -> tasks.flatMap { task ->
                 if (task.supportsRepeatExpansion()) task.repeatOccurrences(actualTodayDate.plusDays(1), actualTodayDate.plusDays(60)) else listOf(task)
             }
+            TaskTab.Calendar -> tasks.flatMap { task ->
+                if (task.supportsRepeatExpansion()) task.repeatOccurrences(calendarRange.first, calendarRange.second) else listOf(task)
+            }
             else -> tasks
         }
         val taskById = tasks.associateBy { it.id }
@@ -530,9 +591,14 @@ private fun QinghuiApp() {
         candidates.asSequence()
             .filter { task ->
                 if (query.isNotBlank()) true else when (tab) {
-                    TaskTab.Inbox -> task.projectId == "inbox"
+                    TaskTab.Inbox -> task.projectId == "inbox" &&
+                        (selectedCategory == "全部" || task.categoryId == selectedCategory) &&
+                        (selectedTagId == "全部" || selectedTagId in task.tagIds)
                     TaskTab.Today -> !task.isAbandoned && task.scheduleDate.isNotBlank() && task.scheduleDate <= selectedDate
                     TaskTab.Upcoming -> !task.isAbandoned && (task.scheduleDate > today || (task.endDate > today && task.scheduleDate <= today))
+                    TaskTab.Calendar -> !task.isAbandoned && task.scheduleDate.isNotBlank() &&
+                        task.scheduleDate >= calendarRange.first.toString() && task.scheduleDate <= calendarRange.second.toString()
+                    TaskTab.Matrix -> !task.completed && !task.isAbandoned
                     TaskTab.Lists -> {
                         val taskFolderId = projectById[task.projectId]?.folderId.orEmpty()
                         val projectActive = selectedProjectId != "全部" || projectById[task.projectId]?.archived != true
@@ -569,31 +635,124 @@ private fun QinghuiApp() {
         query.isNotBlank() -> "搜索"
         tab == TaskTab.Today -> if (selectedDate == Task.today()) "今天" else "日程"
         tab == TaskTab.Lists && selectedProjectId != "全部" -> projects.firstOrNull { it.id == selectedProjectId }?.name ?: "清单"
+        tab == TaskTab.Calendar -> calendarPageTitle(selectedDate, calendarViewMode)
+        tab == TaskTab.Matrix -> "艾森豪威尔矩阵"
         else -> tab.title
     }
 
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        gesturesEnabled = tab in taskTabs,
+        drawerContent = {
+            ModalDrawerSheet(modifier = Modifier.width(320.dp), drawerContainerColor = Color.White) {
+                TaskNavigationDrawer(
+                    categories = categories,
+                    projects = projects,
+                    selectedCategory = selectedCategory,
+                    selectedProjectId = selectedProjectId,
+                    selectedTab = tab,
+                    onNavigate = { destination ->
+                        if (destination == TaskTab.Lists) {
+                            selectedProjectId = "全部"
+                            selectedFolderId = "全部"
+                            selectedCategory = "全部"
+                            selectedTagId = "全部"
+                        }
+                        tab = destination
+                        scope.launch { drawerState.close() }
+                    },
+                    onSelectCategory = { categoryId ->
+                        selectedCategory = categoryId
+                        selectedTagId = "全部"
+                        selectedProjectId = "全部"
+                        tab = TaskTab.Inbox
+                        scope.launch { drawerState.close() }
+                    },
+                    onSelectProject = { projectId ->
+                        selectedProjectId = projectId
+                        selectedFolderId = "全部"
+                        selectedCategory = "全部"
+                        selectedTagId = "全部"
+                        tab = if (projectId == "inbox") TaskTab.Inbox else TaskTab.Lists
+                        scope.launch { drawerState.close() }
+                    },
+                    onCreateProject = { showNewProject = true; scope.launch { drawerState.close() } },
+                    onCreateCategory = { showNewCategory = true; scope.launch { drawerState.close() } },
+                    onManageProjects = { showProjectManager = true; scope.launch { drawerState.close() } },
+                    onManageCategories = { showCategoryManager = true; scope.launch { drawerState.close() } },
+                    onSettings = { showSettings = true; scope.launch { drawerState.close() } },
+                )
+            }
+        },
+    ) {
     Scaffold(
         containerColor = Canvas,
         topBar = {
             Column(Modifier.fillMaxWidth().background(Color.White)) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 12.dp, top = 14.dp, bottom = 10.dp),
+                    modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    if (tab in taskTabs) {
+                        IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                            Icon(Icons.Filled.Menu, contentDescription = "打开清单导航", tint = Ink)
+                        }
+                    } else if (tab == TaskTab.Calendar) {
+                        IconButton(onClick = { selectedDate = calendarStep(selectedDate, calendarViewMode, -1) }) {
+                            Icon(Icons.Filled.ChevronLeft, contentDescription = "上一个时间段", tint = Ink)
+                        }
+                    }
                     Column(Modifier.weight(1f)) {
-                        Text("清辉清单", color = Blue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
-                        Text(pageTitle, color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                        Text(pageTitle, color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (tab in taskTabs) {
+                            Text("清辉清单", color = Muted, fontSize = 12.sp)
+                        } else if (tab == TaskTab.Calendar) {
+                            Text("${visibleTasks.count { !it.completed }} 项待完成", color = Muted, fontSize = 12.sp)
+                        }
                     }
-                    IconButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) query = "" }) {
-                        Icon(if (searchOpen) Icons.Filled.Close else Icons.Filled.Search, contentDescription = "搜索", tint = Ink)
-                    }
-                    IconButton(onClick = { showSettings = true }) {
-                        Icon(Icons.Filled.Settings, contentDescription = "设置", tint = Ink)
+                    if (tab == TaskTab.Calendar) {
+                        IconButton(onClick = { selectedDate = calendarStep(selectedDate, calendarViewMode, 1) }) {
+                            Icon(Icons.Filled.ChevronRight, contentDescription = "下一个时间段", tint = Ink)
+                        }
+                        TextButton(onClick = { selectedDate = Task.today() }) { Text("今天", color = Blue) }
+                        IconButton(onClick = {
+                            val initial = runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() }
+                            DatePickerDialog(context, { _, year, month, day ->
+                                selectedDate = "%04d-%02d-%02d".format(year, month + 1, day)
+                            }, initial.year, initial.monthValue - 1, initial.dayOfMonth).show()
+                        }) {
+                            Icon(Icons.Filled.CalendarMonth, contentDescription = "选择日期", tint = Ink)
+                        }
+                        Box {
+                            IconButton(onClick = { calendarModeMenuExpanded = true }) {
+                                Icon(Icons.Filled.MoreVert, contentDescription = "日历视图", tint = Ink)
+                            }
+                            DropdownMenu(expanded = calendarModeMenuExpanded, onDismissRequest = { calendarModeMenuExpanded = false }) {
+                                CalendarViewMode.entries.forEach { mode ->
+                                    DropdownMenuItem(
+                                        text = { Text("${mode.title}视图") },
+                                        onClick = { calendarViewMode = mode; calendarModeMenuExpanded = false },
+                                    )
+                                }
+                                HorizontalDivider()
+                                DropdownMenuItem(
+                                    text = { Text("设置与同步") },
+                                    onClick = { calendarModeMenuExpanded = false; showSettings = true },
+                                )
+                            }
+                        }
+                    } else {
+                        IconButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) query = "" }) {
+                            Icon(if (searchOpen) Icons.Filled.Close else Icons.Filled.Search, contentDescription = "搜索", tint = Ink)
+                        }
+                        IconButton(onClick = { showSettings = true }) {
+                            Icon(Icons.Filled.Settings, contentDescription = "设置", tint = Ink)
+                        }
                     }
                 }
                 if (tab == TaskTab.Today && query.isBlank()) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(start = 23.dp, end = 22.dp, bottom = 15.dp),
+                        modifier = Modifier.fillMaxWidth().padding(start = 23.dp, end = 22.dp, bottom = 11.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -612,6 +771,27 @@ private fun QinghuiApp() {
                     }
                     TodayDateStrip(selectedDate) { selectedDate = it }
                 }
+                if (tab == TaskTab.Inbox && query.isBlank()) {
+                    CategoryFilters(
+                        selectedCategory,
+                        categories,
+                        onSelect = { selectedCategory = it },
+                        onCreate = { showNewCategory = true },
+                        onManage = { showCategoryManager = true },
+                    )
+                    TagFilters(selectedTagId, projects) { selectedTagId = it }
+                }
+                if (tab == TaskTab.Calendar && query.isBlank()) {
+                    CalendarModeSelector(calendarViewMode) { calendarViewMode = it }
+                    when (calendarViewMode) {
+                        CalendarViewMode.Month -> CalendarMonthGrid(selectedDate, tasks) { selectedDate = it }
+                        CalendarViewMode.Year -> CalendarYearGrid(selectedDate, tasks) { date ->
+                            selectedDate = date
+                            calendarViewMode = CalendarViewMode.Month
+                        }
+                        else -> CalendarDateStrip(selectedDate, calendarViewMode, tasks) { selectedDate = it }
+                    }
+                }
                 if (searchOpen) {
                     OutlinedTextField(
                         value = query,
@@ -627,21 +807,27 @@ private fun QinghuiApp() {
         },
         bottomBar = {
             NavigationBar(containerColor = Color.White, tonalElevation = 0.dp) {
-                TaskTab.entries.forEach { item ->
-                    val icon = when (item) {
-                        TaskTab.Inbox -> Icons.Filled.Inbox
-                        TaskTab.Today -> Icons.Filled.Today
-                        TaskTab.Upcoming -> Icons.AutoMirrored.Filled.EventNote
-                        TaskTab.Lists -> Icons.Filled.Tune
-                    }
-                    NavigationBarItem(
-                        selected = tab == item,
-                        onClick = { tab = item },
-                        icon = { Icon(icon, contentDescription = null) },
-                        label = { Text(item.title, fontSize = 11.sp) },
-                        alwaysShowLabel = true,
-                    )
-                }
+                NavigationBarItem(
+                    selected = tab in taskTabs,
+                    onClick = { if (tab !in taskTabs) tab = TaskTab.Inbox },
+                    icon = { Icon(Icons.Filled.Inbox, contentDescription = null) },
+                    label = { Text("任务", fontSize = 11.sp) },
+                    alwaysShowLabel = true,
+                )
+                NavigationBarItem(
+                    selected = tab == TaskTab.Matrix,
+                    onClick = { tab = TaskTab.Matrix },
+                    icon = { Icon(Icons.Filled.Tune, contentDescription = null) },
+                    label = { Text("矩阵", fontSize = 11.sp) },
+                    alwaysShowLabel = true,
+                )
+                NavigationBarItem(
+                    selected = tab == TaskTab.Calendar,
+                    onClick = { tab = TaskTab.Calendar },
+                    icon = { Icon(Icons.Filled.CalendarMonth, contentDescription = null) },
+                    label = { Text("日历", fontSize = 11.sp) },
+                    alwaysShowLabel = true,
+                )
             }
         },
         floatingActionButton = {
@@ -677,13 +863,29 @@ private fun QinghuiApp() {
                 TagFilters(selectedTagId, projects) { selectedTagId = it }
             }
             AnimatedContent(targetState = tab, label = "task-list") { currentTab ->
-                if (visibleTasks.isEmpty()) {
+                if (currentTab == TaskTab.Matrix) {
+                    MatrixBoard(visibleTasks) { requestTaskEdit(it) }
+                } else if (currentTab == TaskTab.Calendar && calendarViewMode in setOf(CalendarViewMode.Day, CalendarViewMode.ThreeDay, CalendarViewMode.Week)) {
+                    CalendarTimeline(
+                        startDate = calendarRange.first,
+                        dayCount = when (calendarViewMode) {
+                            CalendarViewMode.Day -> 1
+                            CalendarViewMode.ThreeDay -> 3
+                            else -> 7
+                        },
+                        tasks = visibleTasks,
+                        onTaskClick = { requestTaskEdit(it) },
+                        onAddSlot = { date, time -> openEditor(Task(title = "", dueDate = date, dueTime = time, projectId = "inbox")) },
+                    )
+                } else if (visibleTasks.isEmpty()) {
                     EmptyState(
                         title = if (query.isNotBlank()) "没有找到匹配任务" else when (currentTab) {
                             TaskTab.Today -> if (selectedDate == Task.today()) "今天还没有安排" else "这一天还没有安排"
                             TaskTab.Upcoming -> "未来没有待办"
                             TaskTab.Inbox -> "收件箱空空的"
                             TaskTab.Lists -> "这份清单还没有任务"
+                            TaskTab.Calendar -> if (calendarViewMode == CalendarViewMode.Day || calendarViewMode == CalendarViewMode.Month) "这一天没有安排" else "这段时间没有安排"
+                            TaskTab.Matrix -> "还没有可整理的任务"
                         },
                         subtitle = if (query.isNotBlank()) "换个关键词再试试" else "点右下角的 +，快速记下一件事",
                     )
@@ -703,7 +905,7 @@ private fun QinghuiApp() {
                                 categories = categories,
                                 projects = projects,
                                 kanbanStatuses = kanbanStatuses,
-                                referenceDate = if (currentTab == TaskTab.Today) selectedDate else Task.today(),
+                                referenceDate = if (currentTab == TaskTab.Today || currentTab == TaskTab.Calendar) selectedDate else Task.today(),
                                 onToggle = {
                                     scope.launch {
                                         val series = task.repeatSeriesId?.let { seriesId -> tasks.firstOrNull { it.id == seriesId } }
@@ -749,7 +951,7 @@ private fun QinghuiApp() {
                                     categories = categories,
                                     projects = projects,
                                     kanbanStatuses = kanbanStatuses,
-                                    referenceDate = if (currentTab == TaskTab.Today) selectedDate else Task.today(),
+                                    referenceDate = if (currentTab == TaskTab.Today || currentTab == TaskTab.Calendar) selectedDate else Task.today(),
                                     onToggle = {
                                         scope.launch {
                                             val series = task.repeatSeriesId?.let { seriesId -> tasks.firstOrNull { it.id == seriesId } }
@@ -778,6 +980,7 @@ private fun QinghuiApp() {
             }
         }
     }
+    }
 
     repeatEditChoice?.let { occurrence ->
         RepeatEditChoiceDialog(
@@ -802,14 +1005,17 @@ private fun QinghuiApp() {
                     projects.firstOrNull { it.id == selectedProjectId }?.name ?: "当前清单"
                 } else "收件箱"
                 append(destination)
-                if (tab == TaskTab.Today) append(" · ${todayDisplay(selectedDate)}")
+                if (tab == TaskTab.Today || tab == TaskTab.Calendar) append(" · ${todayDisplay(selectedDate)}")
+                if (tab == TaskTab.Inbox && selectedCategory != "全部") append(" · ${categories.firstOrNull { it.id == selectedCategory }?.name.orEmpty()}")
             },
             onTitleChange = { quickAddTitle = it },
             onDismiss = { showQuickAdd = false },
             onQuickAdd = { title ->
                 val task = Task(
                     title = title.trim(),
-                    dueDate = if (tab == TaskTab.Today) selectedDate else "",
+                    dueDate = if (tab == TaskTab.Today || tab == TaskTab.Calendar) selectedDate else "",
+                    categoryId = selectedCategory.takeIf { tab == TaskTab.Inbox && it != "全部" } ?: "life",
+                    tagIdsJson = TaskTagIds.encode(selectedTagId.takeIf { tab == TaskTab.Inbox && it != "全部" }?.let(::listOf).orEmpty()),
                     projectId = if (tab == TaskTab.Lists && selectedProjectId != "全部") selectedProjectId else "inbox",
                 )
                 scope.launch {
@@ -839,7 +1045,7 @@ private fun QinghuiApp() {
             projects = projects,
             taskOptions = tasks,
             defaultProjectId = if (tab == TaskTab.Lists && selectedProjectId != "全部") selectedProjectId else "inbox",
-            defaultDueDate = selectedDate,
+            defaultDueDate = selectedDate.takeIf { tab == TaskTab.Today || tab == TaskTab.Calendar }.orEmpty(),
             onDismiss = { showEditor = false; editingTask = null },
             onProjectTagsChanged = { changedProjectId, tags ->
                 val updatedProjects = projects.map { project ->
@@ -853,7 +1059,7 @@ private fun QinghuiApp() {
                 val existing = editingTask
                 val hasReminder = time.isNotBlank() || endTime.isNotBlank() || reminderTimeLabels(reminderTimesJson).isNotEmpty()
                 val hasRepeat = runCatching { JSONObject(repeatJson).optBoolean("enabled", false) }.getOrDefault(false)
-                val taskDate = if (date.isBlank() && tab == TaskTab.Today) selectedDate
+                val taskDate = if (date.isBlank() && (tab == TaskTab.Today || tab == TaskTab.Calendar)) selectedDate
                     else if (date.isBlank() && (hasReminder || hasRepeat)) Task.today() else date
                 val editedTask = existing?.copy(
                     title = title.trim(),
@@ -1331,6 +1537,372 @@ private fun TodayDateStrip(selectedDate: String, onSelect: (String) -> Unit) {
         }
     }
 }
+
+@Composable
+private fun CalendarModeSelector(selected: CalendarViewMode, onSelect: (CalendarViewMode) -> Unit) {
+    LazyRow(
+        modifier = Modifier.fillMaxWidth().background(Color.White),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 13.dp, vertical = 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        items(CalendarViewMode.entries, key = { it.name }) { mode ->
+            CategoryChip(mode.title, selected == mode) { onSelect(mode) }
+        }
+    }
+}
+
+@Composable
+private fun CalendarMonthGrid(selectedDate: String, tasks: List<Task>, onSelect: (String) -> Unit) {
+    val selected = runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() }
+    val first = selected.withDayOfMonth(1)
+    val offset = first.dayOfWeek.value - 1
+    val cellCount = ((offset + first.lengthOfMonth() + 6) / 7) * 7
+    val dates = (0 until cellCount).map { first.minusDays(offset.toLong()).plusDays(it.toLong()) }
+    val expandedTasks = remember(first, tasks) {
+        val last = first.plusDays((first.lengthOfMonth() - 1).toLong())
+        tasks.flatMap { task ->
+            if (task.supportsRepeatExpansion()) task.repeatOccurrences(first, last) else listOf(task)
+        }
+    }
+    val weekdays = listOf("一", "二", "三", "四", "五", "六", "日")
+    Column(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 13.dp, vertical = 3.dp)) {
+        Row(Modifier.fillMaxWidth()) {
+            weekdays.forEach { day ->
+                Text(day, modifier = Modifier.weight(1f), color = Muted, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
+        }
+        dates.chunked(7).forEach { week ->
+            Row(Modifier.fillMaxWidth()) {
+                week.forEach { date ->
+                    val currentMonth = date.month == first.month
+                    val active = date == selected
+                    val hasTasks = expandedTasks.any { it.scheduleDate == date.toString() && !it.isAbandoned }
+                    Column(
+                        modifier = Modifier.weight(1f).height(38.dp).clickable { onSelect(date.toString()) },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Box(
+                            Modifier.size(27.dp).clip(CircleShape).background(if (active) Blue else Color.Transparent),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                date.dayOfMonth.toString(),
+                                color = when { active -> Color.White; currentMonth -> Ink; else -> Muted.copy(alpha = 0.55f) },
+                                fontSize = 12.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                            )
+                        }
+                        Box(Modifier.padding(top = 1.dp).size(3.dp).clip(CircleShape).background(if (hasTasks) Blue else Color.Transparent))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalendarYearGrid(selectedDate: String, tasks: List<Task>, onSelectMonth: (String) -> Unit) {
+    val selected = runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() }
+    val expandedTasks = remember(selected.year, tasks) {
+        val first = LocalDate.of(selected.year, 1, 1)
+        val last = LocalDate.of(selected.year, 12, 31)
+        tasks.flatMap { task -> if (task.supportsRepeatExpansion()) task.repeatOccurrences(first, last) else listOf(task) }
+    }
+    Column(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 13.dp, vertical = 7.dp)) {
+        (1..12).chunked(3).forEach { rowMonths ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                rowMonths.forEach { month ->
+                    val monthStart = LocalDate.of(selected.year, month, 1)
+                    val monthPrefix = "%04d-%02d".format(selected.year, month)
+                    val count = expandedTasks.count { it.scheduleDate.startsWith(monthPrefix) && !it.completed && !it.isAbandoned }
+                    Surface(
+                        modifier = Modifier.weight(1f).padding(vertical = 3.dp).clip(RoundedCornerShape(11.dp))
+                            .clickable { onSelectMonth(monthStart.toString()) },
+                        color = if (month == selected.monthValue) Blue.copy(alpha = 0.10f) else Canvas,
+                        shape = RoundedCornerShape(11.dp),
+                    ) {
+                        Column(Modifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("${month}月", color = if (month == selected.monthValue) Blue else Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text("$count 项", color = Muted, fontSize = 10.sp)
+                        }
+                    }
+                }
+                repeat(3 - rowMonths.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalendarDateStrip(selectedDate: String, mode: CalendarViewMode, tasks: List<Task>, onSelect: (String) -> Unit) {
+    val selected = runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() }
+    val start = if (mode == CalendarViewMode.Week) selected.minusDays((selected.dayOfWeek.value - 1).toLong()) else selected
+    val count = when (mode) {
+        CalendarViewMode.Day -> 1
+        CalendarViewMode.ThreeDay -> 3
+        else -> 7
+    }
+    val rangeEnd = start.plusDays((count - 1).toLong())
+    val expandedTasks = remember(start, count, tasks) {
+        tasks.flatMap { task -> if (task.supportsRepeatExpansion()) task.repeatOccurrences(start, rangeEnd) else listOf(task) }
+    }
+    val weekdays = listOf("一", "二", "三", "四", "五", "六", "日")
+    Row(
+        modifier = Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 12.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        (0 until count).forEach { offset ->
+            val date = start.plusDays(offset.toLong())
+            val active = date == selected
+            val hasTasks = expandedTasks.any { it.scheduleDate == date.toString() && !it.isAbandoned }
+            Column(
+                modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                    .background(if (active) Blue else Color.Transparent)
+                    .clickable { onSelect(date.toString()) }
+                    .padding(vertical = 5.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+            ) {
+                Text(weekdays[date.dayOfWeek.value - 1], color = if (active) Color.White.copy(alpha = 0.8f) else Muted, fontSize = 10.sp)
+                Text(date.dayOfMonth.toString(), color = if (active) Color.White else Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Box(Modifier.size(3.dp).clip(CircleShape).background(if (hasTasks) if (active) Color.White else Blue else Color.Transparent))
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalendarTimeline(
+    startDate: LocalDate,
+    dayCount: Int,
+    tasks: List<Task>,
+    onTaskClick: (Task) -> Unit,
+    onAddSlot: (String, String) -> Unit,
+) {
+    val dates = (0 until dayCount).map { startDate.plusDays(it.toLong()) }
+    val columnWidth = when (dayCount) {
+        1 -> 350.dp
+        3 -> 120.dp
+        else -> 84.dp
+    }
+    Column(Modifier.fillMaxSize().background(Color.White).verticalScroll(rememberScrollState())) {
+        Row(Modifier.fillMaxWidth()) {
+            Column(Modifier.width(48.dp)) {
+                Spacer(Modifier.height(34.dp))
+                Box(Modifier.fillMaxWidth().height(76.dp), contentAlignment = Alignment.Center) {
+                    Text("全天", color = Muted, fontSize = 10.sp)
+                }
+                (7..22).forEach { hour ->
+                    Box(Modifier.fillMaxWidth().height(54.dp).padding(top = 2.dp), contentAlignment = Alignment.TopCenter) {
+                        Text("%02d:00".format(hour), color = Muted, fontSize = 9.sp)
+                    }
+                }
+            }
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
+                dates.forEach { date ->
+                    val dateText = date.toString()
+                    val dateTasks = tasks.filter { it.scheduleDate == dateText && !it.isAbandoned }
+                    Column(Modifier.width(columnWidth)) {
+                        Column(Modifier.fillMaxWidth().height(34.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("${date.monthValue}/${date.dayOfMonth}", color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        Column(
+                            Modifier.fillMaxWidth().height(76.dp).border(BorderStroke(0.5.dp, Line)).padding(horizontal = 3.dp, vertical = 2.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            dateTasks.filter { it.scheduleTime.isBlank() }.take(2).forEach { task ->
+                                CalendarTaskChip(task, columnWidth, onTaskClick)
+                            }
+                            val hiddenAllDayCount = (dateTasks.count { it.scheduleTime.isBlank() } - 2).coerceAtLeast(0)
+                            if (hiddenAllDayCount > 0) Text("+$hiddenAllDayCount", color = Muted, fontSize = 9.sp)
+                        }
+                        (7..22).forEach { hour ->
+                            val hourTasks = dateTasks.filter { task ->
+                                task.scheduleTime.substringBefore(':').toIntOrNull() == hour
+                            }
+                            Box(
+                                Modifier.fillMaxWidth().height(54.dp).border(BorderStroke(0.5.dp, Line))
+                                    .clickable { onAddSlot(dateText, "%02d:00".format(hour)) },
+                                contentAlignment = Alignment.TopStart,
+                            ) {
+                                Column(Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    hourTasks.take(2).forEach { task -> CalendarTaskChip(task, columnWidth, onTaskClick) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalendarTaskChip(task: Task, columnWidth: androidx.compose.ui.unit.Dp, onClick: (Task) -> Unit) {
+    val color = when (task.priority) {
+        TaskPriority.HIGH -> HighRed
+        TaskPriority.MEDIUM -> Color(0xFFE3A645)
+        TaskPriority.LOW -> Blue
+        TaskPriority.NONE -> Green
+    }
+    Text(
+        task.title,
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp)).background(color.copy(alpha = 0.13f))
+            .clickable { onClick(task) }.padding(horizontal = 4.dp, vertical = 3.dp),
+        color = Ink,
+        fontSize = if (columnWidth < 100.dp) 9.sp else 11.sp,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+private fun TaskNavigationDrawer(
+    categories: List<TaskCategory>,
+    projects: List<TaskProject>,
+    selectedCategory: String,
+    selectedProjectId: String,
+    selectedTab: TaskTab,
+    onNavigate: (TaskTab) -> Unit,
+    onSelectCategory: (String) -> Unit,
+    onSelectProject: (String) -> Unit,
+    onCreateProject: () -> Unit,
+    onCreateCategory: () -> Unit,
+    onManageProjects: () -> Unit,
+    onManageCategories: () -> Unit,
+    onSettings: () -> Unit,
+) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).background(Color.White)
+            .padding(horizontal = 17.dp, vertical = 13.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(42.dp).clip(CircleShape).background(Blue), contentAlignment = Alignment.Center) {
+                Text("清", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text("清辉清单", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text("任务与日程", color = Muted, fontSize = 12.sp)
+            }
+        }
+        Text("快捷入口", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(start = 11.dp, top = 4.dp))
+        DrawerRouteItem("收件箱", Icons.Filled.Inbox, selectedTab == TaskTab.Inbox, onClick = { onSelectProject("inbox") })
+        DrawerRouteItem("今天", Icons.Filled.Today, selectedTab == TaskTab.Today, onClick = { onNavigate(TaskTab.Today) })
+        DrawerRouteItem("未来 7 天", Icons.AutoMirrored.Filled.EventNote, selectedTab == TaskTab.Upcoming, onClick = { onNavigate(TaskTab.Upcoming) })
+        DrawerRouteItem("所有任务", Icons.Filled.Tune, selectedTab == TaskTab.Lists && selectedProjectId == "全部", onClick = { onNavigate(TaskTab.Lists) })
+        HorizontalDivider(Modifier.padding(vertical = 6.dp), color = Line)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("分类", color = Muted, fontSize = 11.sp, modifier = Modifier.weight(1f).padding(start = 11.dp))
+            TextButton(onClick = onManageCategories) { Text("管理", fontSize = 12.sp) }
+            TextButton(onClick = onCreateCategory) { Text("＋", fontSize = 14.sp) }
+        }
+        categories.chunked(2).forEach { rowCategories ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                rowCategories.forEach { category ->
+                    val color = runCatching { Color(android.graphics.Color.parseColor(category.color)) }.getOrDefault(Blue)
+                    Surface(
+                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(13.dp))
+                            .clickable { onSelectCategory(category.id) },
+                        color = if (selectedCategory == category.id) color.copy(alpha = 0.13f) else Canvas,
+                        shape = RoundedCornerShape(13.dp),
+                    ) {
+                        Column(Modifier.padding(horizontal = 11.dp, vertical = 10.dp)) {
+                            Text(category.icon.ifBlank { "•" }, color = color, fontSize = 17.sp)
+                            Text(category.name, color = Ink, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                if (rowCategories.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+        HorizontalDivider(Modifier.padding(vertical = 6.dp), color = Line)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("我的清单", color = Muted, fontSize = 11.sp, modifier = Modifier.weight(1f).padding(start = 11.dp))
+            TextButton(onClick = onManageProjects) { Text("管理", fontSize = 12.sp) }
+            TextButton(onClick = onCreateProject) { Text("＋", fontSize = 14.sp) }
+        }
+        projects.filter { it.id != "inbox" && !it.archived }.forEach { project ->
+            DrawerProjectItem(project, selectedProjectId == project.id) { onSelectProject(project.id) }
+        }
+        HorizontalDivider(Modifier.padding(vertical = 6.dp), color = Line)
+        DrawerRouteItem("设置与同步", Icons.Filled.Settings, false, onClick = onSettings)
+    }
+}
+
+@Composable
+private fun DrawerRouteItem(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (selected) Blue.copy(alpha = 0.11f) else Color.Transparent)
+            .clickable(onClick = onClick).padding(horizontal = 13.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = if (selected) Blue else Muted, modifier = Modifier.size(20.dp))
+        Text(label, color = if (selected) Blue else Ink, fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+    }
+}
+
+@Composable
+private fun DrawerProjectItem(project: TaskProject, selected: Boolean, onClick: () -> Unit) {
+    val color = runCatching { Color(android.graphics.Color.parseColor(project.color)) }.getOrDefault(Blue)
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (selected) color.copy(alpha = 0.10f) else Color.Transparent)
+            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(Modifier.size(9.dp).clip(CircleShape).background(color))
+        Text(project.name, color = if (selected) color else Ink, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun MatrixBoard(tasks: List<Task>, onTaskClick: (Task) -> Unit) {
+    val today = LocalDate.now()
+    val cutoff = today.plusDays(3).toString()
+    val quadrants = listOf(
+        MatrixSection("紧急且重要", "立即处理", HighRed, tasks.filter { it.priority == TaskPriority.HIGH && it.scheduleDate.isNotBlank() && it.scheduleDate <= cutoff }),
+        MatrixSection("重要不紧急", "安排计划", Blue, tasks.filter { it.priority == TaskPriority.HIGH && (it.scheduleDate.isBlank() || it.scheduleDate > cutoff) }),
+        MatrixSection("紧急不重要", "尽快处理", Color(0xFFE3A645), tasks.filter { it.priority != TaskPriority.HIGH && it.scheduleDate.isNotBlank() && it.scheduleDate <= cutoff }),
+        MatrixSection("不紧急不重要", "有空再做", Green, tasks.filter { it.priority != TaskPriority.HIGH && (it.scheduleDate.isBlank() || it.scheduleDate > cutoff) }),
+    )
+    Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        quadrants.chunked(2).forEach { row ->
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                row.forEach { section ->
+                    Card(
+                        modifier = Modifier.weight(1f).fillMaxSize(),
+                        shape = RoundedCornerShape(15.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = BorderStroke(1.dp, section.color.copy(alpha = 0.28f)),
+                    ) {
+                        Column(Modifier.fillMaxSize().padding(11.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text(section.title, color = section.color, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(section.subtitle, color = Muted, fontSize = 10.sp)
+                            HorizontalDivider(color = section.color.copy(alpha = 0.18f), modifier = Modifier.padding(vertical = 2.dp))
+                            if (section.tasks.isEmpty()) Text("暂无任务", color = Muted, fontSize = 11.sp)
+                            section.tasks.take(5).forEach { task ->
+                                Text(
+                                    "• ${task.title}",
+                                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).clickable { onTaskClick(task) }.padding(vertical = 3.dp),
+                                    color = Ink,
+                                    fontSize = 11.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private data class MatrixSection(val title: String, val subtitle: String, val color: Color, val tasks: List<Task>)
 
 @Composable
 private fun ProjectChip(project: TaskProject, active: Boolean, onClick: () -> Unit) {
