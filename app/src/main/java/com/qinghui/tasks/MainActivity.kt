@@ -2323,7 +2323,7 @@ private fun TaskRow(
     var actionsExpanded by remember(task.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(start = if (task.parentId.isNullOrBlank()) 0.dp else 20.dp)) {
         Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(onClick = onEdit).padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(onClick = onEdit).padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -2344,7 +2344,7 @@ private fun TaskRow(
                 Text(
                     task.title,
                     color = if (task.completed) Muted else Ink,
-                    fontSize = 15.sp,
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.Medium,
                     textDecoration = if (task.completed) TextDecoration.LineThrough else TextDecoration.None,
                     maxLines = 2,
