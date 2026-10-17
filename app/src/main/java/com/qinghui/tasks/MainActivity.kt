@@ -48,10 +48,12 @@ import androidx.compose.material.icons.automirrored.filled.EventNote
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Inbox
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
@@ -816,10 +818,10 @@ private fun QinghuiApp() {
                 Modifier.fillMaxWidth().height(58.dp).background(Color.White),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TickTickBottomItem("任务", Icons.Filled.Inbox, tab in taskTabs, Modifier.weight(1f)) {
+                TickTickBottomItem("任务", Icons.Filled.Checklist, tab in taskTabs, Modifier.weight(1f)) {
                     if (tab !in taskTabs) tab = TaskTab.Inbox
                 }
-                TickTickBottomItem("矩阵", Icons.Filled.Tune, tab == TaskTab.Matrix, Modifier.weight(1f)) {
+                TickTickBottomItem("矩阵", Icons.Filled.GridView, tab == TaskTab.Matrix, Modifier.weight(1f)) {
                     tab = TaskTab.Matrix
                 }
                 TickTickBottomItem("日历", Icons.Filled.CalendarMonth, tab == TaskTab.Calendar, Modifier.weight(1f)) {
