@@ -336,6 +336,7 @@ private fun QinghuiApp() {
     var editorInitialNote by remember { mutableStateOf("") }
     var editorDefaultDueDate by remember { mutableStateOf("") }
     var editorDefaultDueTime by remember { mutableStateOf("") }
+    var editorDefaultReminderTimesJson by remember { mutableStateOf("") }
     var editorSession by remember { mutableStateOf(0) }
     var repeatEditChoice by remember { mutableStateOf<Task?>(null) }
     var showSettings by remember { mutableStateOf(false) }
@@ -1098,30 +1099,33 @@ private fun QinghuiApp() {
             },
             onTitleChange = { quickAddTitle = it },
             onDismiss = { showQuickAdd = false },
-            onQuickAdd = { title, note, date ->
+            onQuickAdd = { title, note, date, reminderTime ->
                 val task = Task(
                     title = title.trim(),
                     note = note.trim(),
                     dueDate = date,
+                    reminderTimesJson = reminderTime.takeIf { it.isNotBlank() }?.let { JSONArray().put(it).toString() }.orEmpty(),
                     categoryId = selectedCategory.takeIf { tab == TaskTab.Inbox && it != "全部" } ?: "life",
                     tagIdsJson = TaskTagIds.encode(selectedTagId.takeIf { tab == TaskTab.Inbox && it != "全部" }?.let(::listOf).orEmpty()),
                     projectId = if (tab == TaskTab.Lists && selectedProjectId != "全部") selectedProjectId else "inbox",
                 )
                 scope.launch {
                     repository.save(task)
+                    if (task.hasReminderTimeConfiguration) ensureReminderAccess(task)
                     refresh()
                     requestSync(manual = false)
                     showQuickAdd = false
                     Toast.makeText(context, "已添加任务", Toast.LENGTH_SHORT).show()
                 }
             },
-            onMore = { title, note, date ->
+            onMore = { title, note, date, reminderTime ->
                 showQuickAdd = false
                 editingTask = null
                 editorInitialTitle = title.trim()
                 editorInitialNote = note.trim()
-                editorDefaultDueDate = date
+                editorDefaultDueDate = date.ifBlank { if (reminderTime.isNotBlank()) Task.today() else "" }
                 editorDefaultDueTime = ""
+                editorDefaultReminderTimesJson = reminderTime.takeIf { it.isNotBlank() }?.let { JSONArray().put(it).toString() }.orEmpty()
                 editorSession++
                 showEditor = true
             },
@@ -1142,7 +1146,8 @@ private fun QinghuiApp() {
             defaultTagIdsJson = TaskTagIds.encode(selectedTagId.takeIf { tab == TaskTab.Inbox && it != "全部" }?.let(::listOf).orEmpty()),
             defaultDueDate = editorDefaultDueDate.ifBlank { selectedDate.takeIf { tab == TaskTab.Today || tab == TaskTab.Calendar }.orEmpty() },
             defaultDueTime = editorDefaultDueTime,
-            onDismiss = { showEditor = false; editingTask = null; editorInitialNote = ""; editorDefaultDueDate = ""; editorDefaultDueTime = "" },
+            defaultReminderTimesJson = editorDefaultReminderTimesJson,
+            onDismiss = { showEditor = false; editingTask = null; editorInitialNote = ""; editorDefaultDueDate = ""; editorDefaultDueTime = ""; editorDefaultReminderTimesJson = "" },
             onProjectTagsChanged = { changedProjectId, tags ->
                 val updatedProjects = projects.map { project ->
                     if (project.id == changedProjectId) project.copy(tags = tags) else project
@@ -1202,6 +1207,7 @@ private fun QinghuiApp() {
                         editorInitialNote = ""
                         editorDefaultDueDate = ""
                         editorDefaultDueTime = ""
+                        editorDefaultReminderTimesJson = ""
                     }
                 }
             },
@@ -1231,7 +1237,7 @@ private fun QinghuiApp() {
                     editorInitialNote = ""
                     editorDefaultDueDate = ""
                     editorDefaultDueTime = ""
-                    editorDefaultDueDate = ""
+                    editorDefaultReminderTimesJson = ""
                     Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                 }
             },
@@ -2516,11 +2522,13 @@ private fun QuickAddDialog(
     subtitle: String,
     onTitleChange: (String) -> Unit,
     onDismiss: () -> Unit,
-    onQuickAdd: (String, String, String) -> Unit,
-    onMore: (String, String, String) -> Unit,
+    onQuickAdd: (String, String, String, String) -> Unit,
+    onMore: (String, String, String, String) -> Unit,
 ) {
+    val context = LocalContext.current
     var note by rememberSaveable { mutableStateOf("") }
     var selectedDate by rememberSaveable(defaultDate) { mutableStateOf(defaultDate) }
+    var selectedReminderTime by rememberSaveable(defaultDate) { mutableStateOf("") }
     var showDatePicker by remember { mutableStateOf(false) }
 
     Dialog(
@@ -2570,8 +2578,17 @@ private fun QuickAddDialog(
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
                         QuickAddActionChip("日期", selectedDate.isNotBlank()) { showDatePicker = true }
-                        QuickAddActionChip("提醒", false) { onMore(title, note, selectedDate) }
-                        QuickAddActionChip("更多", false) { onMore(title, note, selectedDate) }
+                        QuickAddActionChip(
+                            if (selectedReminderTime.isBlank()) "提醒" else "提醒 $selectedReminderTime",
+                            selectedReminderTime.isNotBlank(),
+                        ) {
+                            val hour = selectedReminderTime.substringBefore(':').toIntOrNull() ?: 9
+                            val minute = selectedReminderTime.substringAfter(':', "0").toIntOrNull() ?: 0
+                            TimePickerDialog(context, { _, selectedHour, selectedMinute ->
+                                selectedReminderTime = "%02d:%02d".format(selectedHour, selectedMinute)
+                            }, hour, minute, true).show()
+                        }
+                        QuickAddActionChip("更多", false) { onMore(title, note, selectedDate, selectedReminderTime) }
                     }
                     if (selectedDate.isNotBlank()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2582,9 +2599,29 @@ private fun QuickAddDialog(
                             }
                         }
                     }
+                    if (selectedReminderTime.isNotBlank()) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "提醒于 ${selectedDate.ifBlank { Task.today() }} $selectedReminderTime",
+                                modifier = Modifier.weight(1f),
+                                color = Blue,
+                                fontSize = 12.sp,
+                            )
+                            TextButton(
+                                onClick = { selectedReminderTime = "" },
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                            ) { Text("清除提醒", fontSize = 11.sp) }
+                        }
+                    }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(enabled = title.isNotBlank(), onClick = { onMore(title, note, selectedDate) }) { Text("详细设置") }
-                        Button(enabled = title.isNotBlank(), onClick = { onQuickAdd(title, note, selectedDate) }) { Text("添加任务") }
+                        TextButton(enabled = title.isNotBlank(), onClick = { onMore(title, note, selectedDate, selectedReminderTime) }) { Text("详细设置") }
+                        Button(
+                            enabled = title.isNotBlank(),
+                            onClick = {
+                                val dueDate = selectedDate.ifBlank { if (selectedReminderTime.isNotBlank()) Task.today() else "" }
+                                onQuickAdd(title, note, dueDate, selectedReminderTime)
+                            },
+                        ) { Text("添加任务") }
                     }
                 }
             }
@@ -2595,7 +2632,7 @@ private fun QuickAddDialog(
             selectedDate = selectedDate,
             onDismiss = { showDatePicker = false },
             onSelect = { selectedDate = it; showDatePicker = false },
-            onChooseRange = { showDatePicker = false; onMore(title, note, selectedDate) },
+            onChooseRange = { showDatePicker = false; onMore(title, note, selectedDate, selectedReminderTime) },
         )
     }
 }
@@ -2732,6 +2769,7 @@ private fun TaskEditorDialog(
     defaultTagIdsJson: String,
     defaultDueDate: String,
     defaultDueTime: String,
+    defaultReminderTimesJson: String,
     onDismiss: () -> Unit,
     onProjectTagsChanged: (String, List<ProjectTag>) -> Unit,
     onSave: (String, String, String, String, String, String, TaskPriority, String, String, String, String, String, String, String, String, String) -> Unit,
@@ -2749,7 +2787,9 @@ private fun TaskEditorDialog(
     var endDate by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.endDate.orEmpty()) }
     var endTime by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.endTime.orEmpty()) }
     var url by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.url.orEmpty()) }
-    var reminderTimesJson by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.reminderTimesJson.orEmpty()) }
+    var reminderTimesJson by rememberSaveable(initialTask?.id) {
+        mutableStateOf(initialTask?.reminderTimesJson ?: defaultReminderTimesJson)
+    }
     var repeatJson by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.repeatJson.orEmpty()) }
     var repeatIntervalText by rememberSaveable(initialTask?.id) {
         mutableStateOf(runCatching { JSONObject(initialTask?.repeatJson.orEmpty()).optInt("interval", 1) }.getOrDefault(1).toString())
