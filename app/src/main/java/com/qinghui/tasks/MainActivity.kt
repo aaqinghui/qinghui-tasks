@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -282,6 +283,7 @@ private fun QinghuiApp() {
     var showEditor by remember { mutableStateOf(false) }
     var editingTask by remember { mutableStateOf<Task?>(null) }
     var editorInitialTitle by remember { mutableStateOf("") }
+    var editorInitialNote by remember { mutableStateOf("") }
     var editorDefaultDueDate by remember { mutableStateOf("") }
     var editorSession by remember { mutableStateOf(0) }
     var repeatEditChoice by remember { mutableStateOf<Task?>(null) }
@@ -551,6 +553,7 @@ private fun QinghuiApp() {
     fun openEditor(task: Task?) {
         editingTask = task
         editorInitialTitle = task?.title.orEmpty()
+        editorInitialNote = task?.note.orEmpty()
         editorDefaultDueDate = task?.dueDate.orEmpty()
         editorSession++
         showEditor = true
@@ -1044,15 +1047,9 @@ private fun QinghuiApp() {
             },
             onMore = { title, note, date ->
                 showQuickAdd = false
-                editingTask = Task(
-                    title = title.trim(),
-                    note = note.trim(),
-                    dueDate = date,
-                    categoryId = selectedCategory.takeIf { tab == TaskTab.Inbox && it != "全部" } ?: "life",
-                    tagIdsJson = TaskTagIds.encode(selectedTagId.takeIf { tab == TaskTab.Inbox && it != "全部" }?.let(::listOf).orEmpty()),
-                    projectId = if (tab == TaskTab.Lists && selectedProjectId != "全部") selectedProjectId else "inbox",
-                )
+                editingTask = null
                 editorInitialTitle = title.trim()
+                editorInitialNote = note.trim()
                 editorDefaultDueDate = date
                 editorSession++
                 showEditor = true
@@ -1064,13 +1061,14 @@ private fun QinghuiApp() {
         TaskEditorDialog(
             initialTask = editingTask,
             initialTitle = editorInitialTitle,
+            initialNote = editorInitialNote,
             categories = categories,
             kanbanStatuses = kanbanStatuses,
             projects = projects,
             taskOptions = tasks,
             defaultProjectId = if (tab == TaskTab.Lists && selectedProjectId != "全部") selectedProjectId else "inbox",
             defaultDueDate = editorDefaultDueDate.ifBlank { selectedDate.takeIf { tab == TaskTab.Today || tab == TaskTab.Calendar }.orEmpty() },
-            onDismiss = { showEditor = false; editingTask = null; editorDefaultDueDate = "" },
+            onDismiss = { showEditor = false; editingTask = null; editorInitialNote = ""; editorDefaultDueDate = "" },
             onProjectTagsChanged = { changedProjectId, tags ->
                 val updatedProjects = projects.map { project ->
                     if (project.id == changedProjectId) project.copy(tags = tags) else project
@@ -1126,6 +1124,7 @@ private fun QinghuiApp() {
                         requestSync(manual = false)
                         showEditor = false
                         editingTask = null
+                        editorInitialNote = ""
                         editorDefaultDueDate = ""
                     }
                 }
@@ -1153,6 +1152,7 @@ private fun QinghuiApp() {
                     requestSync(manual = false)
                     showEditor = false
                     editingTask = null
+                    editorInitialNote = ""
                     editorDefaultDueDate = ""
                     Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                 }
@@ -2510,6 +2510,7 @@ private fun RepeatEditChoiceDialog(
 private fun TaskEditorDialog(
     initialTask: Task?,
     initialTitle: String,
+    initialNote: String,
     categories: List<TaskCategory>,
     kanbanStatuses: List<TaskKanbanStatus>,
     projects: List<TaskProject>,
@@ -2523,7 +2524,7 @@ private fun TaskEditorDialog(
 ) {
     val context = LocalContext.current
     var title by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.title ?: initialTitle) }
-    var note by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.note.orEmpty()) }
+    var note by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.note ?: initialNote) }
     var checklistItemsJson by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.checklistItemsJson.orEmpty()) }
     var checklistInput by rememberSaveable(initialTask?.id) { mutableStateOf("") }
     var tagIdsJson by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.tagIdsJson.orEmpty()) }
@@ -2600,23 +2601,47 @@ private fun TaskEditorDialog(
     val validRepeatEnd = if (isSingleOccurrence) date.isNotBlank() else validRepeatConfig
     val validDateRange = date.isBlank() || endDate.isBlank() || runCatching { LocalDate.parse(endDate) >= LocalDate.parse(date) }.getOrDefault(false)
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        title = {
-            Text(
-                when {
-                    initialTask == null -> "新建任务"
-                    isSingleOccurrence -> "编辑本次重复任务"
-                    else -> "编辑任务"
-                },
-                fontWeight = FontWeight.Bold,
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            Modifier.fillMaxSize().background(Color(0x55000000)).clickable(onClick = onDismiss),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().fillMaxHeight(0.94f).padding(top = 16.dp).imePadding()
+                    .clickable(onClick = {}),
+                shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+                color = Color.White,
+                shadowElevation = 10.dp,
             ) {
+                Column(Modifier.fillMaxSize()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            when {
+                                initialTask == null -> "新建任务"
+                                isSingleOccurrence -> "编辑本次重复任务"
+                                else -> "编辑任务"
+                            },
+                            modifier = Modifier.weight(1f),
+                            color = Ink,
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        IconButton(onClick = onDismiss) {
+                            Icon(Icons.Filled.Close, contentDescription = "关闭编辑", tint = Muted)
+                        }
+                    }
+                    HorizontalDivider(color = Line)
+                    Column(
+                        modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
                 if (isSingleOccurrence) {
                     Text("只修改这一次，系列的其他日期保持不变。", color = Muted, fontSize = 12.sp)
                 }
@@ -3003,25 +3028,33 @@ private fun TaskEditorDialog(
                     }
                 }
             }
-        },
-        confirmButton = {
-            Button(onClick = {
-                if (title.isNotBlank()) onSave(title, note, date, time, reminderTimesJson, repeatJson, priority, category, projectId, parentId, endDate, endTime, url, kanbanStatus, checklistItemsJson, tagIdsJson)
-            }, enabled = title.isNotBlank() && validRepeatEnd && validDateRange) {
-                Text(if (initialTask == null) "添加" else if (isSingleOccurrence) "保存本次" else "保存")
-            }
-        },
-        dismissButton = {
-            Row {
-                if (initialTask != null) {
-                    TextButton(onClick = { showDeleteConfirmation = true }) {
-                        Text(if (isSingleOccurrence) "跳过本次" else "删除", color = HighRed)
+                    HorizontalDivider(color = Line)
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (initialTask != null) {
+                                TextButton(onClick = { showDeleteConfirmation = true }) {
+                                    Text(if (isSingleOccurrence) "跳过本次" else "删除", color = HighRed)
+                                }
+                            }
+                            TextButton(onClick = onDismiss) { Text("取消") }
+                        }
+                        Button(
+                            onClick = {
+                                if (title.isNotBlank()) onSave(title, note, date, time, reminderTimesJson, repeatJson, priority, category, projectId, parentId, endDate, endTime, url, kanbanStatus, checklistItemsJson, tagIdsJson)
+                            },
+                            enabled = title.isNotBlank() && validRepeatEnd && validDateRange,
+                        ) {
+                            Text(if (initialTask == null) "添加" else if (isSingleOccurrence) "保存本次" else "保存")
+                        }
                     }
                 }
-                TextButton(onClick = onDismiss) { Text("取消") }
             }
-        },
-    )
+        }
+    }
 
     if (showDeleteConfirmation && initialTask != null) {
         AlertDialog(
