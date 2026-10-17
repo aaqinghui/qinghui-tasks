@@ -144,6 +144,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Calendar
 import java.util.Locale
 
@@ -213,6 +214,40 @@ private fun calendarAgendaDateLabel(date: String): String {
         else -> parsed.format(DateTimeFormatter.ofPattern("M月d日 EEEE", Locale.CHINA))
     }
 }
+
+private fun calendarTaskStart(task: Task): LocalDate? =
+    runCatching { LocalDate.parse(task.scheduleDate) }.getOrNull()
+
+private fun calendarTaskEnd(task: Task, start: LocalDate): LocalDate =
+    runCatching { LocalDate.parse(task.endDate.ifBlank { task.scheduleDate }) }
+        .getOrNull()
+        ?.takeIf { !it.isBefore(start) }
+        ?: start
+
+private fun calendarTaskSpanDays(task: Task): Long {
+    val start = calendarTaskStart(task) ?: return 0
+    return ChronoUnit.DAYS.between(start, calendarTaskEnd(task, start)).coerceAtLeast(0)
+}
+
+private fun calendarExpansionStart(tasks: List<Task>, start: LocalDate): LocalDate {
+    val maximumSpan = tasks.maxOfOrNull(::calendarTaskSpanDays)?.coerceAtMost(3650) ?: 0
+    return start.minusDays(maximumSpan)
+}
+
+private fun calendarTaskCoversDate(task: Task, date: LocalDate): Boolean {
+    val start = calendarTaskStart(task) ?: return false
+    val end = calendarTaskEnd(task, start)
+    return !date.isBefore(start) && !date.isAfter(end)
+}
+
+private fun calendarTaskOverlaps(task: Task, start: LocalDate, end: LocalDate): Boolean {
+    val taskStart = calendarTaskStart(task) ?: return false
+    val taskEnd = calendarTaskEnd(task, taskStart)
+    return !taskStart.isAfter(end) && !taskEnd.isBefore(start)
+}
+
+private fun calendarAgendaDate(task: Task, rangeStart: LocalDate): LocalDate? =
+    calendarTaskStart(task)?.let { if (it.isBefore(rangeStart)) rangeStart else it }
 
 private fun projectDisplayName(project: TaskProject): String =
     if (project.id == "inbox") "收集箱" else project.name
@@ -597,6 +632,7 @@ private fun QinghuiApp() {
         val today = Task.today()
         val todayDate = LocalDate.parse(selectedDate)
         val actualTodayDate = LocalDate.parse(today)
+        val calendarRepeatStart = calendarExpansionStart(tasks, calendarRange.first)
         val candidates = if (query.isNotBlank()) tasks else when (tab) {
             TaskTab.Today -> tasks.flatMap { task ->
                 if (task.supportsRepeatExpansion()) task.repeatOccurrences(todayDate.minusDays(30), todayDate) else listOf(task)
@@ -605,7 +641,7 @@ private fun QinghuiApp() {
                 if (task.supportsRepeatExpansion()) task.repeatOccurrences(actualTodayDate.plusDays(1), actualTodayDate.plusDays(60)) else listOf(task)
             }
             TaskTab.Calendar -> tasks.flatMap { task ->
-                if (task.supportsRepeatExpansion()) task.repeatOccurrences(calendarRange.first, calendarRange.second) else listOf(task)
+                if (task.supportsRepeatExpansion()) task.repeatOccurrences(calendarRepeatStart, calendarRange.second) else listOf(task)
             }
             else -> tasks
         }
@@ -620,8 +656,7 @@ private fun QinghuiApp() {
                         (selectedTagId == "全部" || selectedTagId in task.tagIds)
                     TaskTab.Today -> !task.isAbandoned && task.scheduleDate.isNotBlank() && task.scheduleDate <= selectedDate
                     TaskTab.Upcoming -> !task.isAbandoned && (task.scheduleDate > today || (task.endDate > today && task.scheduleDate <= today))
-                    TaskTab.Calendar -> !task.isAbandoned && task.scheduleDate.isNotBlank() &&
-                        task.scheduleDate >= calendarRange.first.toString() && task.scheduleDate <= calendarRange.second.toString()
+                    TaskTab.Calendar -> !task.isAbandoned && calendarTaskOverlaps(task, calendarRange.first, calendarRange.second)
                     TaskTab.Matrix -> !task.completed && !task.isAbandoned
                     TaskTab.Lists -> {
                         val taskFolderId = projectById[task.projectId]?.folderId.orEmpty()
@@ -929,22 +964,27 @@ private fun QinghuiApp() {
                         val active = visibleTasks.filter { !it.completed }.let { tasks ->
                             if (currentTab == TaskTab.Calendar && calendarViewMode == CalendarViewMode.List) {
                                 tasks.sortedWith(
-                                    compareBy<Task> { it.scheduleDate }
+                                    compareBy<Task> { calendarAgendaDate(it, calendarRange.first) ?: LocalDate.MAX }
                                         .thenBy { it.scheduleTime }
                                         .thenBy { if (it.parentId.isNullOrBlank()) 0 else 1 },
                                 )
                             } else tasks
                         }
                         val completed = visibleTasks.filter { it.completed }
-                        val activeDateCounts = active.groupingBy { it.scheduleDate }.eachCount()
+                        val activeDateCounts = active.groupingBy {
+                            calendarAgendaDate(it, calendarRange.first)?.toString().orEmpty()
+                        }.eachCount()
                         if (currentTab == TaskTab.Today && active.any { it.scheduleDate.isNotBlank() && it.endDate.ifBlank { it.scheduleDate } < selectedDate }) {
                             item { SectionHeading("已逾期", active.count { it.scheduleDate.isNotBlank() && it.endDate.ifBlank { it.scheduleDate } < selectedDate }, HighRed) }
                         }
                         itemsIndexed(active, key = { _, task -> task.id }) { index, task ->
                             if (currentTab == TaskTab.Calendar && calendarViewMode == CalendarViewMode.List) {
-                                val previousDate = active.getOrNull(index - 1)?.scheduleDate
-                                if (task.scheduleDate != previousDate) {
-                                    SectionHeading(calendarAgendaDateLabel(task.scheduleDate), activeDateCounts[task.scheduleDate] ?: 0, Blue)
+                                val agendaDate = calendarAgendaDate(task, calendarRange.first)?.toString().orEmpty()
+                                val previousDate = active.getOrNull(index - 1)?.let {
+                                    calendarAgendaDate(it, calendarRange.first)?.toString().orEmpty()
+                                }
+                                if (agendaDate != previousDate) {
+                                    SectionHeading(calendarAgendaDateLabel(agendaDate), activeDateCounts[agendaDate] ?: 0, Blue)
                                 }
                             }
                             TaskRow(
@@ -1624,8 +1664,9 @@ private fun CalendarMonthGrid(selectedDate: String, tasks: List<Task>, onSelect:
     val dates = (0 until cellCount).map { first.minusDays(offset.toLong()).plusDays(it.toLong()) }
     val expandedTasks = remember(first, tasks) {
         val last = first.plusDays((first.lengthOfMonth() - 1).toLong())
+        val expansionStart = calendarExpansionStart(tasks, first)
         tasks.flatMap { task ->
-            if (task.supportsRepeatExpansion()) task.repeatOccurrences(first, last) else listOf(task)
+            if (task.supportsRepeatExpansion()) task.repeatOccurrences(expansionStart, last) else listOf(task)
         }
     }
     val weekdays = listOf("一", "二", "三", "四", "五", "六", "日")
@@ -1640,7 +1681,7 @@ private fun CalendarMonthGrid(selectedDate: String, tasks: List<Task>, onSelect:
                 week.forEach { date ->
                     val currentMonth = date.month == first.month
                     val active = date == selected
-                    val hasTasks = expandedTasks.any { it.scheduleDate == date.toString() && !it.isAbandoned }
+                    val hasTasks = expandedTasks.any { !it.isAbandoned && calendarTaskCoversDate(it, date) }
                     Column(
                         modifier = Modifier.weight(1f).height(38.dp).clickable { onSelect(date.toString()) },
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1671,15 +1712,18 @@ private fun CalendarYearGrid(selectedDate: String, tasks: List<Task>, onSelectMo
     val expandedTasks = remember(selected.year, tasks) {
         val first = LocalDate.of(selected.year, 1, 1)
         val last = LocalDate.of(selected.year, 12, 31)
-        tasks.flatMap { task -> if (task.supportsRepeatExpansion()) task.repeatOccurrences(first, last) else listOf(task) }
+        val expansionStart = calendarExpansionStart(tasks, first)
+        tasks.flatMap { task -> if (task.supportsRepeatExpansion()) task.repeatOccurrences(expansionStart, last) else listOf(task) }
     }
     Column(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 13.dp, vertical = 7.dp)) {
         (1..12).chunked(3).forEach { rowMonths ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 rowMonths.forEach { month ->
                     val monthStart = LocalDate.of(selected.year, month, 1)
-                    val monthPrefix = "%04d-%02d".format(selected.year, month)
-                    val count = expandedTasks.count { it.scheduleDate.startsWith(monthPrefix) && !it.completed && !it.isAbandoned }
+                    val monthEnd = monthStart.plusMonths(1).minusDays(1)
+                    val count = expandedTasks.count {
+                        !it.completed && !it.isAbandoned && calendarTaskOverlaps(it, monthStart, monthEnd)
+                    }
                     Surface(
                         modifier = Modifier.weight(1f).padding(vertical = 3.dp).clip(RoundedCornerShape(11.dp))
                             .clickable { onSelectMonth(monthStart.toString()) },
@@ -1709,7 +1753,8 @@ private fun CalendarDateStrip(selectedDate: String, mode: CalendarViewMode, task
     }
     val rangeEnd = start.plusDays((count - 1).toLong())
     val expandedTasks = remember(start, count, tasks) {
-        tasks.flatMap { task -> if (task.supportsRepeatExpansion()) task.repeatOccurrences(start, rangeEnd) else listOf(task) }
+        val expansionStart = calendarExpansionStart(tasks, start)
+        tasks.flatMap { task -> if (task.supportsRepeatExpansion()) task.repeatOccurrences(expansionStart, rangeEnd) else listOf(task) }
     }
     val weekdays = listOf("一", "二", "三", "四", "五", "六", "日")
     Row(
@@ -1719,7 +1764,7 @@ private fun CalendarDateStrip(selectedDate: String, mode: CalendarViewMode, task
         (0 until count).forEach { offset ->
             val date = start.plusDays(offset.toLong())
             val active = date == selected
-            val hasTasks = expandedTasks.any { it.scheduleDate == date.toString() && !it.isAbandoned }
+            val hasTasks = expandedTasks.any { !it.isAbandoned && calendarTaskCoversDate(it, date) }
             Column(
                 modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
                     .background(if (active) Blue else Color.Transparent)
@@ -1768,7 +1813,9 @@ private fun CalendarTimeline(
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
                 dates.forEach { date ->
                     val dateText = date.toString()
-                    val dateTasks = tasks.filter { it.scheduleDate == dateText && !it.isAbandoned }
+                    val dateTasks = tasks.filter { !it.isAbandoned && calendarTaskCoversDate(it, date) }.map { task ->
+                        if (task.scheduleDate == dateText) task else task.copy(dueTime = "", endTime = "")
+                    }
                     Column(Modifier.width(columnWidth)) {
                         Column(Modifier.fillMaxWidth().height(34.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("${date.monthValue}/${date.dayOfMonth}", color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
