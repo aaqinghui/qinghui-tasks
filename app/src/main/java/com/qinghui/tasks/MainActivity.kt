@@ -2758,42 +2758,54 @@ private fun TaskRow(
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Medium,
                     textDecoration = if (task.completed) TextDecoration.LineThrough else TextDecoration.None,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (task.note.isNotBlank() || task.scheduleDate.isNotBlank() || task.endDate.isNotBlank() || task.priority != TaskPriority.NONE || task.reminderTimesJson.isNotBlank() || task.isRepeating || task.url.isNotBlank() || task.kanbanStatus.isNotBlank() || checklistItems.isNotEmpty() || taskTags.isNotEmpty()) {
-                    Spacer(Modifier.height(5.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Spacer(Modifier.height(3.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
                         if (task.scheduleDate.isNotBlank()) {
                             val deadline = task.endDate.ifBlank { task.scheduleDate }
-                            Text(taskScheduleLabel(task, referenceDate), color = if (deadline < referenceDate && !task.completed) HighRed else Muted, fontSize = 11.sp)
+                            Text(
+                                taskScheduleLabel(task, referenceDate),
+                                color = if (deadline < referenceDate && !task.completed) HighRed else Muted,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                            )
                         }
                         if (task.priority != TaskPriority.NONE) {
                             val color = when (task.priority) { TaskPriority.HIGH -> HighRed; TaskPriority.MEDIUM -> Color(0xFFE3A645); TaskPriority.LOW -> Blue; else -> Muted }
-                            Text("◆ ${task.priority.label}", color = color, fontSize = 11.sp)
+                            Text("◆ ${task.priority.label}", color = color, fontSize = 11.sp, maxLines = 1)
                         }
                         val extraReminderTimes = reminderTimeLabels(task.reminderTimesJson)
-                        if (extraReminderTimes.isNotEmpty()) Text("⏰ ${extraReminderTimes.size + if (task.scheduleTime.isNotBlank()) 1 else 0}次", color = Muted, fontSize = 11.sp)
-                        if (task.isRepeating) Text("↻ ${repeatRuleLabel(task.repeatJson)}", color = Blue, fontSize = 11.sp)
-                        if (task.kanbanStatus.isNotBlank()) Text("· ${kanbanStatusLabel(task.kanbanStatus, kanbanStatuses, task.projectId)}", color = kanbanStatusColor(task.kanbanStatus, kanbanStatuses, task.projectId), fontSize = 11.sp)
-                        if (task.note.isNotBlank()) Text(task.note, color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    if (task.url.isNotBlank()) {
-                        Text(
-                            task.url,
-                            modifier = Modifier.fillMaxWidth().clickable { openTaskUrl(context, task.url) },
-                            color = Blue,
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (checklistItems.isNotEmpty()) {
-                        val completedCount = checklistItems.count { it.completed }
-                        Text("☑ $completedCount/${checklistItems.size} 项", color = Muted, fontSize = 11.sp)
-                    }
-                    if (taskTags.isNotEmpty()) {
-                        Text(taskTags.joinToString("  ") { "#$it" }, color = Blue, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (extraReminderTimes.isNotEmpty() || task.scheduleTime.isNotBlank()) {
+                            Text("⏰", color = Muted, fontSize = 11.sp, maxLines = 1)
+                        }
+                        if (task.isRepeating) Text("↻", color = Blue, fontSize = 11.sp, maxLines = 1)
+                        if (task.kanbanStatus.isNotBlank()) {
+                            Text(
+                                kanbanStatusLabel(task.kanbanStatus, kanbanStatuses, task.projectId),
+                                color = kanbanStatusColor(task.kanbanStatus, kanbanStatuses, task.projectId),
+                                fontSize = 10.sp,
+                                maxLines = 1,
+                            )
+                        }
+                        if (checklistItems.isNotEmpty()) {
+                            val completedCount = checklistItems.count { it.completed }
+                            Text("☑ $completedCount/${checklistItems.size}", color = Muted, fontSize = 10.sp, maxLines = 1)
+                        }
+                        taskTags.firstOrNull()?.let { firstTag ->
+                            val moreTags = taskTags.size - 1
+                            Text("#$firstTag${if (moreTags > 0) " +$moreTags" else ""}", color = Blue, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (task.note.isNotBlank()) Text("≡", color = Muted, fontSize = 12.sp, maxLines = 1)
+                        if (task.url.isNotBlank()) {
+                            Text("↗", modifier = Modifier.clickable { openTaskUrl(context, task.url) }, color = Blue, fontSize = 12.sp, maxLines = 1)
+                        }
                     }
                 }
             }
