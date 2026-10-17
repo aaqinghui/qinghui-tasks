@@ -939,6 +939,14 @@ private fun QinghuiApp() {
                                         text = { Text("排序方式") },
                                         onClick = { taskMenuExpanded = false; showSortOptions = true },
                                     )
+                                    DropdownMenuItem(
+                                        text = { Text("新建分类") },
+                                        onClick = { taskMenuExpanded = false; showNewCategory = true },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("管理分类") },
+                                        onClick = { taskMenuExpanded = false; showCategoryManager = true },
+                                    )
                                 }
                                 DropdownMenuItem(
                                     text = { Text(if (searchOpen) "关闭搜索" else "搜索任务") },
@@ -988,8 +996,6 @@ private fun QinghuiApp() {
                         selectedCategory,
                         categories,
                         onSelect = { selectedCategory = it },
-                        onCreate = { showNewCategory = true },
-                        onManage = { showCategoryManager = true },
                     )
                     TagFilters(selectedTagId, projects.filter { it.id == "inbox" }) { selectedTagId = it }
                 }
@@ -1059,8 +1065,6 @@ private fun QinghuiApp() {
                     selectedCategory,
                     categories,
                     onSelect = { selectedCategory = it },
-                    onCreate = { showNewCategory = true },
-                    onManage = { showCategoryManager = true },
                 )
                 TagFilters(
                     selectedTagId,
@@ -2414,8 +2418,6 @@ private fun CategoryFilters(
     selected: String,
     categories: List<TaskCategory>,
     onSelect: (String) -> Unit,
-    onCreate: () -> Unit,
-    onManage: () -> Unit,
 ) {
     LazyRow(
         modifier = Modifier.fillMaxWidth().background(Color.White),
@@ -2426,8 +2428,6 @@ private fun CategoryFilters(
         items(categories, key = { it.id }) { category ->
             CategoryChip(category.name, selected == category.id) { onSelect(category.id) }
         }
-        item { CategoryChip("+ 新建分类", false, onCreate) }
-        item { CategoryChip("管理分类", false, onManage) }
     }
 }
 
