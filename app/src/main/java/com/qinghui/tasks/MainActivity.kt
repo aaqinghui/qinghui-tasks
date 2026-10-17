@@ -346,6 +346,7 @@ private fun QinghuiApp() {
     var selectedDate by rememberSaveable { mutableStateOf(Task.today()) }
     var calendarViewMode by rememberSaveable { mutableStateOf(CalendarViewMode.Month) }
     var calendarModeMenuExpanded by remember { mutableStateOf(false) }
+    var taskMenuExpanded by remember { mutableStateOf(false) }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     var showQuickAdd by remember { mutableStateOf(false) }
     var quickAddTitle by rememberSaveable { mutableStateOf("") }
@@ -765,6 +766,7 @@ private fun QinghuiApp() {
                         tab = if (projectId == "inbox") TaskTab.Inbox else TaskTab.Lists
                         scope.launch { drawerState.close() }
                     },
+                    onSearch = { searchOpen = true; scope.launch { drawerState.close() } },
                     onCreateProject = { showNewProject = true; scope.launch { drawerState.close() } },
                     onManageProjects = { showProjectManager = true; scope.launch { drawerState.close() } },
                     onSettings = { showSettings = true; scope.launch { drawerState.close() } },
@@ -828,6 +830,26 @@ private fun QinghuiApp() {
                                 DropdownMenuItem(
                                     text = { Text("设置与同步") },
                                     onClick = { calendarModeMenuExpanded = false; showSettings = true },
+                                )
+                            }
+                        }
+                    } else if (tab in taskTabs) {
+                        Box {
+                            IconButton(onClick = { taskMenuExpanded = true }) {
+                                Icon(Icons.Filled.MoreVert, contentDescription = "更多操作", tint = Ink)
+                            }
+                            DropdownMenu(expanded = taskMenuExpanded, onDismissRequest = { taskMenuExpanded = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(if (searchOpen) "关闭搜索" else "搜索任务") },
+                                    onClick = {
+                                        searchOpen = !searchOpen
+                                        if (!searchOpen) query = ""
+                                        taskMenuExpanded = false
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("设置与同步") },
+                                    onClick = { taskMenuExpanded = false; showSettings = true },
                                 )
                             }
                         }
@@ -1945,6 +1967,7 @@ private fun TaskNavigationDrawer(
     onNavigate: (TaskTab) -> Unit,
     onSelectCategory: (String) -> Unit,
     onSelectProject: (String) -> Unit,
+    onSearch: () -> Unit,
     onCreateProject: () -> Unit,
     onManageProjects: () -> Unit,
     onSettings: () -> Unit,
@@ -1970,6 +1993,9 @@ private fun TaskNavigationDrawer(
                 Column(Modifier.weight(1f)) {
                     Text("清辉清单", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     Text("任务与日程", color = Muted, fontSize = 12.sp)
+                }
+                IconButton(onClick = onSearch, modifier = Modifier.size(42.dp)) {
+                    Icon(Icons.Filled.Search, contentDescription = "搜索", tint = Muted, modifier = Modifier.size(21.dp))
                 }
                 IconButton(onClick = onSettings, modifier = Modifier.size(42.dp)) {
                     Icon(Icons.Filled.Settings, contentDescription = "设置与同步", tint = Muted, modifier = Modifier.size(21.dp))
