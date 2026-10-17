@@ -1067,6 +1067,8 @@ private fun QinghuiApp() {
             projects = projects,
             taskOptions = tasks,
             defaultProjectId = if (tab == TaskTab.Lists && selectedProjectId != "全部") selectedProjectId else "inbox",
+            defaultCategoryId = selectedCategory.takeIf { tab == TaskTab.Inbox && it != "全部" } ?: "life",
+            defaultTagIdsJson = TaskTagIds.encode(selectedTagId.takeIf { tab == TaskTab.Inbox && it != "全部" }?.let(::listOf).orEmpty()),
             defaultDueDate = editorDefaultDueDate.ifBlank { selectedDate.takeIf { tab == TaskTab.Today || tab == TaskTab.Calendar }.orEmpty() },
             defaultDueTime = editorDefaultDueTime,
             onDismiss = { showEditor = false; editingTask = null; editorInitialNote = ""; editorDefaultDueDate = ""; editorDefaultDueTime = "" },
@@ -2644,6 +2646,8 @@ private fun TaskEditorDialog(
     projects: List<TaskProject>,
     taskOptions: List<Task>,
     defaultProjectId: String,
+    defaultCategoryId: String,
+    defaultTagIdsJson: String,
     defaultDueDate: String,
     defaultDueTime: String,
     onDismiss: () -> Unit,
@@ -2656,7 +2660,7 @@ private fun TaskEditorDialog(
     var note by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.note ?: initialNote) }
     var checklistItemsJson by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.checklistItemsJson.orEmpty()) }
     var checklistInput by rememberSaveable(initialTask?.id) { mutableStateOf("") }
-    var tagIdsJson by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.tagIdsJson.orEmpty()) }
+    var tagIdsJson by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.tagIdsJson ?: defaultTagIdsJson) }
     var tagInput by rememberSaveable(initialTask?.id) { mutableStateOf("") }
     var date by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.dueDate ?: defaultDueDate) }
     var time by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.dueTime ?: defaultDueTime) }
@@ -2673,7 +2677,7 @@ private fun TaskEditorDialog(
     }
     var parentId by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.parentId.orEmpty()) }
     var priority by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.priority ?: TaskPriority.NONE) }
-    var category by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.categoryId ?: "life") }
+    var category by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.categoryId ?: defaultCategoryId) }
     var kanbanStatus by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.kanbanStatus.orEmpty()) }
     var projectId by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.projectId ?: defaultProjectId) }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
