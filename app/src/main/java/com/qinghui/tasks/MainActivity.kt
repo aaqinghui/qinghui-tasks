@@ -1714,6 +1714,8 @@ private fun CalendarTimeline(
     onAddSlot: (String, String) -> Unit,
 ) {
     val dates = (0 until dayCount).map { startDate.plusDays(it.toLong()) }
+    var showFullDay by rememberSaveable(startDate.toString(), dayCount) { mutableStateOf(false) }
+    val hours = if (showFullDay) 0..23 else 7..20
     val columnWidth = when (dayCount) {
         1 -> 350.dp
         3 -> 120.dp
@@ -1726,7 +1728,7 @@ private fun CalendarTimeline(
                 Box(Modifier.fillMaxWidth().height(76.dp), contentAlignment = Alignment.Center) {
                     Text("全天", color = Muted, fontSize = 10.sp)
                 }
-                (7..22).forEach { hour ->
+                hours.forEach { hour ->
                     Box(Modifier.fillMaxWidth().height(54.dp).padding(top = 2.dp), contentAlignment = Alignment.TopCenter) {
                         Text("%02d:00".format(hour), color = Muted, fontSize = 9.sp)
                     }
@@ -1750,7 +1752,7 @@ private fun CalendarTimeline(
                             val hiddenAllDayCount = (dateTasks.count { it.scheduleTime.isBlank() } - 2).coerceAtLeast(0)
                             if (hiddenAllDayCount > 0) Text("+$hiddenAllDayCount", color = Muted, fontSize = 9.sp)
                         }
-                        (7..22).forEach { hour ->
+                        hours.forEach { hour ->
                             val hourTasks = dateTasks.filter { task ->
                                 task.scheduleTime.substringBefore(':').toIntOrNull() == hour
                             }
@@ -1766,6 +1768,11 @@ private fun CalendarTimeline(
                         }
                     }
                 }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(end = 8.dp, bottom = 6.dp), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = { showFullDay = !showFullDay }) {
+                Text(if (showFullDay) "收起夜间时段" else "显示全天时段", fontSize = 11.sp)
             }
         }
     }
