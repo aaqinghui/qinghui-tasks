@@ -154,7 +154,7 @@ private val Green = Color(0xFF61B69E)
 private val HighRed = Color(0xFFE26D68)
 
 private enum class TaskTab(val title: String) {
-    Inbox("收件箱"), Today("今天"), Upcoming("未来"), Lists("清单"), Matrix("矩阵"), Calendar("日历")
+    Inbox("收集箱"), Today("今天"), Upcoming("未来"), Lists("清单"), Matrix("矩阵"), Calendar("日历")
 }
 
 private enum class CalendarViewMode(val title: String) {
@@ -709,9 +709,7 @@ private fun QinghuiApp() {
                     }
                     Column(Modifier.weight(1f)) {
                         Text(pageTitle, color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (tab in taskTabs) {
-                            Text("清辉清单", color = Muted, fontSize = 12.sp)
-                        } else if (tab == TaskTab.Calendar) {
+                        if (tab == TaskTab.Calendar) {
                             Text("${visibleTasks.count { !it.completed }} 项待完成", color = Muted, fontSize = 12.sp)
                         }
                     }
@@ -887,12 +885,23 @@ private fun QinghuiApp() {
                         title = if (query.isNotBlank()) "没有找到匹配任务" else when (currentTab) {
                             TaskTab.Today -> if (selectedDate == Task.today()) "今天还没有安排" else "这一天还没有安排"
                             TaskTab.Upcoming -> "未来没有待办"
-                            TaskTab.Inbox -> "收件箱空空的"
+                            TaskTab.Inbox -> "没有任务"
                             TaskTab.Lists -> "这份清单还没有任务"
                             TaskTab.Calendar -> if (calendarViewMode == CalendarViewMode.Day || calendarViewMode == CalendarViewMode.Month) "这一天没有安排" else "这段时间没有安排"
                             TaskTab.Matrix -> "还没有可整理的任务"
                         },
-                        subtitle = if (query.isNotBlank()) "换个关键词再试试" else "点右下角的 +，快速记下一件事",
+                        icon = when (currentTab) {
+                            TaskTab.Inbox -> Icons.Filled.Inbox
+                            TaskTab.Today -> Icons.Filled.Today
+                            TaskTab.Upcoming -> Icons.AutoMirrored.Filled.EventNote
+                            TaskTab.Calendar -> Icons.Filled.CalendarMonth
+                            TaskTab.Lists, TaskTab.Matrix -> Icons.Filled.Tune
+                        },
+                        subtitle = when {
+                            query.isNotBlank() -> "换个关键词再试试"
+                            currentTab == TaskTab.Inbox -> "在这里记录任务和想法"
+                            else -> "点右下角的 +，快速记下一件事"
+                        },
                     )
                 } else {
                     LazyColumn(
@@ -1009,7 +1018,7 @@ private fun QinghuiApp() {
             subtitle = buildString {
                 val destination = if (tab == TaskTab.Lists && selectedProjectId != "全部") {
                     projects.firstOrNull { it.id == selectedProjectId }?.name ?: "当前清单"
-                } else "收件箱"
+                } else "收集箱"
                 append(destination)
                 if (tab == TaskTab.Today || tab == TaskTab.Calendar) append(" · ${todayDisplay(selectedDate)}")
                 if (tab == TaskTab.Inbox && selectedCategory != "全部") append(" · ${categories.firstOrNull { it.id == selectedCategory }?.name.orEmpty()}")
@@ -1806,7 +1815,7 @@ private fun TaskNavigationDrawer(
             }
         }
         Text("快捷入口", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(start = 11.dp, top = 4.dp))
-        DrawerRouteItem("收件箱", Icons.Filled.Inbox, selectedTab == TaskTab.Inbox, onClick = { onSelectProject("inbox") })
+        DrawerRouteItem("收集箱", Icons.Filled.Inbox, selectedTab == TaskTab.Inbox, onClick = { onSelectProject("inbox") })
         DrawerRouteItem("今天", Icons.Filled.Today, selectedTab == TaskTab.Today, onClick = { onNavigate(TaskTab.Today) })
         DrawerRouteItem("未来 7 天", Icons.AutoMirrored.Filled.EventNote, selectedTab == TaskTab.Upcoming, onClick = { onNavigate(TaskTab.Upcoming) })
         DrawerRouteItem("所有任务", Icons.Filled.Tune, selectedTab == TaskTab.Lists && selectedProjectId == "全部", onClick = { onNavigate(TaskTab.Lists) })
@@ -2263,15 +2272,9 @@ private fun TaskRow(
         task.tagIds.map { projectTags[it]?.name ?: it }
     }
     var actionsExpanded by remember(task.id) { mutableStateOf(false) }
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(start = if (task.parentId.isNullOrBlank()) 0.dp else 20.dp, top = 4.dp, bottom = 4.dp),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        border = BorderStroke(1.dp, Line.copy(alpha = 0.7f)),
-    ) {
+    Column(Modifier.fillMaxWidth().padding(start = if (task.parentId.isNullOrBlank()) 0.dp else 20.dp)) {
         Row(
-            modifier = Modifier.fillMaxWidth().clickable(onClick = onEdit).padding(horizontal = 14.dp, vertical = 14.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(onClick = onEdit).padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -2350,6 +2353,7 @@ private fun TaskRow(
                 }
             }
         }
+        HorizontalDivider(modifier = Modifier.padding(start = 50.dp), color = Line.copy(alpha = 0.78f), thickness = 0.8.dp)
     }
 }
 
@@ -2365,14 +2369,14 @@ private fun categoryColor(categoryId: String, categories: List<TaskCategory>): C
     } ?: Green
 
 @Composable
-private fun EmptyState(title: String, subtitle: String) {
+private fun EmptyState(title: String, subtitle: String, icon: ImageVector) {
     Column(
         Modifier.fillMaxSize().padding(horizontal = 30.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Box(Modifier.size(66.dp).clip(CircleShape).background(Color(0xFFE6ECF8)), contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.Check, contentDescription = null, tint = Blue, modifier = Modifier.size(28.dp))
+            Icon(icon, contentDescription = null, tint = Blue, modifier = Modifier.size(28.dp))
         }
         Spacer(Modifier.height(18.dp))
         Text(title, color = Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
