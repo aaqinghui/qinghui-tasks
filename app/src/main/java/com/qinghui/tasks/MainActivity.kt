@@ -104,6 +104,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -2631,6 +2632,7 @@ private fun QuickAddDialog(
     var tagMenuExpanded by remember { mutableStateOf(false) }
     var showNewTagDialog by remember { mutableStateOf(false) }
     var newTagName by rememberSaveable(defaultProjectId) { mutableStateOf("") }
+    val quickAddActionsScroll = rememberScrollState()
     val tagIds = remember(tagIdsJson) { TaskTagIds.decode(tagIdsJson) }
     val selectedProject = projects.firstOrNull { it.id == projectId } ?: TaskProject.defaultProjects.first()
     val tagOptions = selectedProject.tags.sortedBy { it.name.lowercase(Locale.ROOT) }
@@ -2696,11 +2698,12 @@ private fun QuickAddDialog(
                             }
                         },
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    Box(Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(quickAddActionsScroll),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                         QuickAddActionChip(
                             if (selectedDate.isBlank()) "日期" else todayDisplay(selectedDate),
                             selectedDate.isNotBlank(),
@@ -2794,18 +2797,25 @@ private fun QuickAddDialog(
                                 }
                             }
                         }
-                        Box {
-                            QuickAddActionChip(
-                                if (selectedReminderTime.isBlank()) "提醒" else selectedReminderTime,
-                                selectedReminderTime.isNotBlank(),
-                                Icons.Filled.Notifications,
-                            ) {
-                                val hour = selectedReminderTime.substringBefore(':').toIntOrNull() ?: 9
-                                val minute = selectedReminderTime.substringAfter(':', "0").toIntOrNull() ?: 0
-                                TimePickerDialog(context, { _, selectedHour, selectedMinute ->
-                                    selectedReminderTime = "%02d:%02d".format(selectedHour, selectedMinute)
-                                }, hour, minute, true).show()
+                            Box {
+                                QuickAddActionChip(
+                                    if (selectedReminderTime.isBlank()) "提醒" else selectedReminderTime,
+                                    selectedReminderTime.isNotBlank(),
+                                    Icons.Filled.Notifications,
+                                ) {
+                                    val hour = selectedReminderTime.substringBefore(':').toIntOrNull() ?: 9
+                                    val minute = selectedReminderTime.substringAfter(':', "0").toIntOrNull() ?: 0
+                                    TimePickerDialog(context, { _, selectedHour, selectedMinute ->
+                                        selectedReminderTime = "%02d:%02d".format(selectedHour, selectedMinute)
+                                    }, hour, minute, true).show()
+                                }
                             }
+                        }
+                        if (quickAddActionsScroll.maxValue > 0 && quickAddActionsScroll.value < quickAddActionsScroll.maxValue) {
+                            Box(
+                                Modifier.align(Alignment.CenterEnd).width(16.dp).fillMaxHeight()
+                                    .background(Brush.horizontalGradient(listOf(Color.Transparent, Color.White))),
+                            )
                         }
                     }
                     if (selectedReminderTime.isNotBlank()) {
