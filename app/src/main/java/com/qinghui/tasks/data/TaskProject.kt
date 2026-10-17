@@ -11,6 +11,6 @@ data class TaskProject(
     val archived: Boolean = false,
 ) {
     companion object {
-        val defaultProjects = listOf(TaskProject("inbox", "收件箱", "#4772FA", Int.MIN_VALUE))
+        val defaultProjects = listOf(TaskProject("inbox", "收集箱", "#4772FA", Int.MIN_VALUE))
     }
 }

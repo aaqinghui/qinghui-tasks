@@ -203,6 +203,9 @@ private fun calendarPageTitle(selectedDate: String, mode: CalendarViewMode): Str
     }
 }
 
+private fun projectDisplayName(project: TaskProject): String =
+    if (project.id == "inbox") "收集箱" else project.name
+
 class MainActivity : ComponentActivity() {
     var pendingTaskId by mutableStateOf<String?>(null)
         private set
@@ -644,7 +647,7 @@ private fun QinghuiApp() {
     val pageTitle = when {
         query.isNotBlank() -> "搜索"
         tab == TaskTab.Today -> if (selectedDate == Task.today()) "今天" else "日程"
-        tab == TaskTab.Lists && selectedProjectId != "全部" -> projects.firstOrNull { it.id == selectedProjectId }?.name ?: "清单"
+        tab == TaskTab.Lists && selectedProjectId != "全部" -> projects.firstOrNull { it.id == selectedProjectId }?.let(::projectDisplayName) ?: "清单"
         tab == TaskTab.Calendar -> calendarPageTitle(selectedDate, calendarViewMode)
         tab == TaskTab.Matrix -> "艾森豪威尔矩阵"
         else -> tab.title
@@ -1021,7 +1024,7 @@ private fun QinghuiApp() {
             defaultDate = selectedDate.takeIf { tab == TaskTab.Today || tab == TaskTab.Calendar }.orEmpty(),
             subtitle = buildString {
                 val destination = if (tab == TaskTab.Lists && selectedProjectId != "全部") {
-                    projects.firstOrNull { it.id == selectedProjectId }?.name ?: "当前清单"
+                    projects.firstOrNull { it.id == selectedProjectId }?.let(::projectDisplayName) ?: "当前清单"
                 } else "收集箱"
                 append(destination)
                 if (tab == TaskTab.Today || tab == TaskTab.Calendar) append(" · ${todayDisplay(selectedDate)}")
@@ -1995,7 +1998,7 @@ private fun ProjectChip(project: TaskProject, active: Boolean, onClick: () -> Un
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Box(Modifier.size(7.dp).clip(CircleShape).background(tint))
-            Text(project.name, color = if (active) Ink else Muted, fontSize = 12.sp, maxLines = 1)
+            Text(projectDisplayName(project), color = if (active) Ink else Muted, fontSize = 12.sp, maxLines = 1)
         }
     }
 }
@@ -2137,7 +2140,7 @@ private fun ProjectManagementDialog(
                 projects.sortedWith(compareBy<TaskProject> { it.archived }.thenBy { it.sort }.thenBy { it.name }).forEach { project ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Column(Modifier.weight(1f)) {
-                            Text(project.name, color = Ink, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(projectDisplayName(project), color = Ink, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (project.archived) Text("已归档", color = Muted, fontSize = 10.sp)
                         }
                         TextButton(onClick = { onEdit(project) }) { Text("编辑") }
