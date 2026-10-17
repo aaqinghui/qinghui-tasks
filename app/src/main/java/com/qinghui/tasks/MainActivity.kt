@@ -285,6 +285,7 @@ private fun QinghuiApp() {
     var editorInitialTitle by remember { mutableStateOf("") }
     var editorInitialNote by remember { mutableStateOf("") }
     var editorDefaultDueDate by remember { mutableStateOf("") }
+    var editorDefaultDueTime by remember { mutableStateOf("") }
     var editorSession by remember { mutableStateOf(0) }
     var repeatEditChoice by remember { mutableStateOf<Task?>(null) }
     var showSettings by remember { mutableStateOf(false) }
@@ -555,6 +556,7 @@ private fun QinghuiApp() {
         editorInitialTitle = task?.title.orEmpty()
         editorInitialNote = task?.note.orEmpty()
         editorDefaultDueDate = task?.dueDate.orEmpty()
+        editorDefaultDueTime = task?.dueTime.orEmpty()
         editorSession++
         showEditor = true
     }
@@ -881,7 +883,15 @@ private fun QinghuiApp() {
                         },
                         tasks = visibleTasks,
                         onTaskClick = { requestTaskEdit(it) },
-                        onAddSlot = { date, time -> openEditor(Task(title = "", dueDate = date, dueTime = time, projectId = "inbox")) },
+                        onAddSlot = { date, time ->
+                            editingTask = null
+                            editorInitialTitle = ""
+                            editorInitialNote = ""
+                            editorDefaultDueDate = date
+                            editorDefaultDueTime = time
+                            editorSession++
+                            showEditor = true
+                        },
                     )
                 } else if (visibleTasks.isEmpty()) {
                     EmptyState(
@@ -1051,6 +1061,7 @@ private fun QinghuiApp() {
                 editorInitialTitle = title.trim()
                 editorInitialNote = note.trim()
                 editorDefaultDueDate = date
+                editorDefaultDueTime = ""
                 editorSession++
                 showEditor = true
             },
@@ -1068,7 +1079,8 @@ private fun QinghuiApp() {
             taskOptions = tasks,
             defaultProjectId = if (tab == TaskTab.Lists && selectedProjectId != "全部") selectedProjectId else "inbox",
             defaultDueDate = editorDefaultDueDate.ifBlank { selectedDate.takeIf { tab == TaskTab.Today || tab == TaskTab.Calendar }.orEmpty() },
-            onDismiss = { showEditor = false; editingTask = null; editorInitialNote = ""; editorDefaultDueDate = "" },
+            defaultDueTime = editorDefaultDueTime,
+            onDismiss = { showEditor = false; editingTask = null; editorInitialNote = ""; editorDefaultDueDate = ""; editorDefaultDueTime = "" },
             onProjectTagsChanged = { changedProjectId, tags ->
                 val updatedProjects = projects.map { project ->
                     if (project.id == changedProjectId) project.copy(tags = tags) else project
@@ -1081,8 +1093,9 @@ private fun QinghuiApp() {
                 val existing = editingTask
                 val hasReminder = time.isNotBlank() || endTime.isNotBlank() || reminderTimeLabels(reminderTimesJson).isNotEmpty()
                 val hasRepeat = runCatching { JSONObject(repeatJson).optBoolean("enabled", false) }.getOrDefault(false)
-                val taskDate = if (date.isBlank() && (tab == TaskTab.Today || tab == TaskTab.Calendar)) selectedDate
-                    else if (date.isBlank() && (hasReminder || hasRepeat)) Task.today() else date
+                val taskDate = if (date.isNotBlank()) date else if (hasReminder || hasRepeat) {
+                    editorDefaultDueDate.ifBlank { Task.today() }
+                } else ""
                 val editedTask = existing?.copy(
                     title = title.trim(),
                     note = note.trim(),
@@ -1126,6 +1139,7 @@ private fun QinghuiApp() {
                         editingTask = null
                         editorInitialNote = ""
                         editorDefaultDueDate = ""
+                        editorDefaultDueTime = ""
                     }
                 }
             },
@@ -1153,6 +1167,8 @@ private fun QinghuiApp() {
                     showEditor = false
                     editingTask = null
                     editorInitialNote = ""
+                    editorDefaultDueDate = ""
+                    editorDefaultDueTime = ""
                     editorDefaultDueDate = ""
                     Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                 }
@@ -2517,6 +2533,7 @@ private fun TaskEditorDialog(
     taskOptions: List<Task>,
     defaultProjectId: String,
     defaultDueDate: String,
+    defaultDueTime: String,
     onDismiss: () -> Unit,
     onProjectTagsChanged: (String, List<ProjectTag>) -> Unit,
     onSave: (String, String, String, String, String, String, TaskPriority, String, String, String, String, String, String, String, String, String) -> Unit,
@@ -2529,8 +2546,8 @@ private fun TaskEditorDialog(
     var checklistInput by rememberSaveable(initialTask?.id) { mutableStateOf("") }
     var tagIdsJson by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.tagIdsJson.orEmpty()) }
     var tagInput by rememberSaveable(initialTask?.id) { mutableStateOf("") }
-    var date by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.dueDate.orEmpty()) }
-    var time by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.dueTime.orEmpty()) }
+    var date by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.dueDate ?: defaultDueDate) }
+    var time by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.dueTime ?: defaultDueTime) }
     var endDate by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.endDate.orEmpty()) }
     var endTime by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.endTime.orEmpty()) }
     var url by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.url.orEmpty()) }
