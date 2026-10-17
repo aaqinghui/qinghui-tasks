@@ -145,7 +145,7 @@ import java.util.Calendar
 import java.util.Locale
 
 private val Ink = Color(0xFF1D2941)
-private val Blue = Color(0xFF5479D4)
+private val Blue = Color(0xFF4772FA)
 private val Canvas = Color(0xFFF4F6FA)
 private val Muted = Color(0xFF8A93A5)
 private val Line = Color(0xFFE8EBF1)
