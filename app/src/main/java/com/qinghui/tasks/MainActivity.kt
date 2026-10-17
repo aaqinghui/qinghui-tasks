@@ -279,6 +279,8 @@ class MainActivity : ComponentActivity() {
         private set
     var pendingQuickAdd by mutableStateOf(false)
         private set
+    var pendingQuickAddTitle by mutableStateOf("")
+        private set
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -314,12 +316,19 @@ class MainActivity : ComponentActivity() {
 
     fun clearPendingQuickAdd() {
         pendingQuickAdd = false
+        pendingQuickAddTitle = ""
     }
 
     private fun updatePendingTask(intent: Intent?) {
         pendingTaskId = intent?.getStringExtra(EXTRA_OPEN_TASK_ID)
         pendingOccurrenceDate = intent?.getStringExtra(EXTRA_OPEN_INSTANCE_DATE).orEmpty()
-        pendingQuickAdd = intent?.getBooleanExtra(EXTRA_OPEN_QUICK_ADD, false) == true
+        val sharedText = when (intent?.action) {
+            Intent.ACTION_SEND -> intent.getCharSequenceExtra(Intent.EXTRA_TEXT)
+            Intent.ACTION_PROCESS_TEXT -> intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)
+            else -> null
+        }?.toString()?.trim()?.take(300).orEmpty()
+        pendingQuickAddTitle = sharedText
+        pendingQuickAdd = intent?.getBooleanExtra(EXTRA_OPEN_QUICK_ADD, false) == true || sharedText.isNotBlank()
     }
 
     companion object {
@@ -399,9 +408,9 @@ private fun QinghuiApp() {
     var lastSyncAt by remember { mutableStateOf(settings.lastSyncAt()) }
     var syncStatus by rememberSaveable { mutableStateOf(settings.lastSyncStatus()) }
 
-    LaunchedEffect(activity?.pendingQuickAdd) {
+    LaunchedEffect(activity?.pendingQuickAdd, activity?.pendingQuickAddTitle) {
         if (activity?.pendingQuickAdd == true) {
-            quickAddTitle = ""
+            quickAddTitle = activity.pendingQuickAddTitle
             showQuickAdd = true
             activity.clearPendingQuickAdd()
         }
