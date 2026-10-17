@@ -3096,8 +3096,36 @@ private fun TaskEditorDialog(
                 if (isSingleOccurrence) {
                     Text("只修改这一次，系列的其他日期保持不变。", color = Muted, fontSize = 12.sp)
                 }
-                OutlinedTextField(title, { title = it }, label = { Text("任务名称") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(note, { note = it }, label = { Text("备注（可选）") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 3)
+                BasicTextField(
+                    value = title,
+                    onValueChange = { title = it.take(200) },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                    textStyle = TextStyle(color = Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, lineHeight = 24.sp),
+                    cursorBrush = SolidColor(Blue),
+                    minLines = 1,
+                    maxLines = 4,
+                    decorationBox = { innerTextField ->
+                        Box(Modifier.fillMaxWidth()) {
+                            if (title.isBlank()) Text("准备做什么？", color = Muted, fontSize = 18.sp)
+                            innerTextField()
+                        }
+                    },
+                )
+                BasicTextField(
+                    value = note,
+                    onValueChange = { note = it.take(1000) },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                    textStyle = TextStyle(color = Ink, fontSize = 14.sp, lineHeight = 20.sp),
+                    cursorBrush = SolidColor(Blue),
+                    minLines = 2,
+                    maxLines = 5,
+                    decorationBox = { innerTextField ->
+                        Box(Modifier.fillMaxWidth().heightIn(min = 42.dp)) {
+                            if (note.isBlank()) Text("描述（可选）", color = Muted, fontSize = 14.sp)
+                            innerTextField()
+                        }
+                    },
+                )
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("检查清单", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
