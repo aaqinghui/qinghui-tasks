@@ -881,7 +881,6 @@ private fun QinghuiApp() {
                         )
                         Text("${visibleTasks.count { !it.completed }} 项待完成", color = Muted, fontSize = 12.sp)
                     }
-                    TodayDateStrip(selectedDate) { selectedDate = it }
                 }
                 if (tab == TaskTab.Inbox && query.isBlank()) {
                     CategoryFilters(
@@ -1048,8 +1047,61 @@ private fun QinghuiApp() {
                         val activeDateCounts = active.groupingBy {
                             calendarAgendaDate(it, calendarRange.first)?.toString().orEmpty()
                         }.eachCount()
-                        if (currentTab == TaskTab.Today && active.any { it.scheduleDate.isNotBlank() && it.endDate.ifBlank { it.scheduleDate } < selectedDate }) {
-                            item { SectionHeading("已逾期", active.count { it.scheduleDate.isNotBlank() && it.endDate.ifBlank { it.scheduleDate } < selectedDate }, HighRed) }
+                        val overdueTasks = active.filter {
+                            it.scheduleDate.isNotBlank() && it.endDate.ifBlank { it.scheduleDate } < selectedDate
+                        }
+                        if (currentTab == TaskTab.Today && overdueTasks.isNotEmpty()) {
+                            item {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(start = 7.dp, top = 20.dp, bottom = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Box(Modifier.size(7.dp).clip(CircleShape).background(HighRed))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("已过期", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(overdueTasks.size.toString(), color = Muted, fontSize = 12.sp)
+                                    Spacer(Modifier.weight(1f))
+                                    TextButton(
+                                        onClick = {
+                                            scope.launch {
+                                                val targetDate = LocalDate.parse(selectedDate)
+                                                val updates = linkedMapOf<String, Task>()
+                                                overdueTasks.forEach { overdueTask ->
+                                                    val startDate = calendarTaskStart(overdueTask) ?: return@forEach
+                                                    val dayShift = ChronoUnit.DAYS.between(startDate, targetDate)
+                                                    val shiftedEndDate = if (overdueTask.endDate.isBlank()) "" else {
+                                                        val endDate = runCatching { LocalDate.parse(overdueTask.endDate) }.getOrElse { startDate }
+                                                        endDate.plusDays(dayShift).toString()
+                                                    }
+                                                    val movedOccurrence = overdueTask.copy(
+                                                        dueDate = targetDate.toString(),
+                                                        endDate = shiftedEndDate,
+                                                        updatedAt = System.currentTimeMillis(),
+                                                        dirty = true,
+                                                    )
+                                                    val seriesId = overdueTask.repeatSeriesId
+                                                    val instanceDate = overdueTask.repeatInstanceDate
+                                                    if (seriesId != null && instanceDate != null) {
+                                                        val series = updates[seriesId] ?: tasks.firstOrNull { it.id == seriesId } ?: return@forEach
+                                                        updates[seriesId] = series.withRepeatInstanceEdits(instanceDate, movedOccurrence)
+                                                    } else {
+                                                        updates[overdueTask.id] = movedOccurrence
+                                                    }
+                                                }
+                                                updates.values.forEach { updatedTask ->
+                                                    NotificationScheduler.cancel(context, updatedTask.id)
+                                                    repository.save(updatedTask)
+                                                    if (updatedTask.hasReminderTimeConfiguration) ensureReminderAccess(updatedTask)
+                                                }
+                                                refresh()
+                                                requestSync(manual = false)
+                                            }
+                                        },
+                                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                    ) { Text("顺延", color = Blue, fontSize = 12.sp) }
+                                }
+                            }
                         }
                         itemsIndexed(active, key = { _, task -> task.id }) { index, task ->
                             if (currentTab == TaskTab.Calendar && calendarViewMode == CalendarViewMode.List) {
@@ -1721,34 +1773,6 @@ private fun folderFilterOptions(folders: List<ProjectFolder>): List<Pair<String,
         }
     }
     return result
-}
-
-@Composable
-private fun TodayDateStrip(selectedDate: String, onSelect: (String) -> Unit) {
-    val selected = runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() }
-    val weekStart = selected.minusDays((selected.dayOfWeek.value - 1).toLong())
-    val weekdays = listOf("一", "二", "三", "四", "五", "六", "日")
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        (0L..6L).forEach { offset ->
-            val date = weekStart.plusDays(offset)
-            val dateText = date.toString()
-            val active = dateText == selectedDate
-            Column(
-                modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
-                    .background(if (active) Blue else Color(0xFFF4F6FA))
-                    .clickable { onSelect(dateText) }
-                    .padding(vertical = 7.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(weekdays[offset.toInt()], color = if (active) Color.White.copy(alpha = 0.85f) else Muted, fontSize = 10.sp)
-                Text(date.dayOfMonth.toString(), color = if (active) Color.White else Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
-    }
 }
 
 @Composable
