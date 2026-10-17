@@ -40,6 +40,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -200,6 +201,16 @@ private fun calendarPageTitle(selectedDate: String, mode: CalendarViewMode): Str
         CalendarViewMode.ThreeDay -> "${selected.format(DateTimeFormatter.ofPattern("M月d日", Locale.CHINA))} · 三日"
         CalendarViewMode.Day -> selected.format(DateTimeFormatter.ofPattern("M月d日 EEEE", Locale.CHINA))
         CalendarViewMode.List -> "${selected.format(DateTimeFormatter.ofPattern("M月d日", Locale.CHINA))} 起"
+    }
+}
+
+private fun calendarAgendaDateLabel(date: String): String {
+    val parsed = runCatching { LocalDate.parse(date) }.getOrNull() ?: return "未安排日期"
+    val today = LocalDate.now()
+    return when (parsed) {
+        today -> "今天"
+        today.plusDays(1) -> "明天"
+        else -> parsed.format(DateTimeFormatter.ofPattern("M月d日 EEEE", Locale.CHINA))
     }
 }
 
@@ -920,7 +931,13 @@ private fun QinghuiApp() {
                         if (currentTab == TaskTab.Today && active.any { it.scheduleDate.isNotBlank() && it.endDate.ifBlank { it.scheduleDate } < selectedDate }) {
                             item { SectionHeading("已逾期", active.count { it.scheduleDate.isNotBlank() && it.endDate.ifBlank { it.scheduleDate } < selectedDate }, HighRed) }
                         }
-                        items(active, key = { it.id }) { task ->
+                        itemsIndexed(active, key = { _, task -> task.id }) { index, task ->
+                            if (currentTab == TaskTab.Calendar && calendarViewMode == CalendarViewMode.List) {
+                                val previousDate = active.getOrNull(index - 1)?.scheduleDate
+                                if (task.scheduleDate != previousDate) {
+                                    SectionHeading(calendarAgendaDateLabel(task.scheduleDate), active.count { it.scheduleDate == task.scheduleDate }, Blue)
+                                }
+                            }
                             TaskRow(
                                 task = task,
                                 categories = categories,
