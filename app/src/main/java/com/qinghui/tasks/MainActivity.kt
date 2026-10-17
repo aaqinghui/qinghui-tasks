@@ -2435,16 +2435,9 @@ private fun QuickAddDialog(
     onQuickAdd: (String, String, String) -> Unit,
     onMore: (String, String, String) -> Unit,
 ) {
-    val context = LocalContext.current
     var note by rememberSaveable { mutableStateOf("") }
     var selectedDate by rememberSaveable(defaultDate) { mutableStateOf(defaultDate) }
-
-    fun pickDate() {
-        val initial = runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() }
-        DatePickerDialog(context, { _, year, month, day ->
-            selectedDate = "%04d-%02d-%02d".format(year, month + 1, day)
-        }, initial.year, initial.monthValue - 1, initial.dayOfMonth).show()
-    }
+    var showDatePicker by remember { mutableStateOf(false) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -2492,7 +2485,7 @@ private fun QuickAddDialog(
                         shape = RoundedCornerShape(13.dp),
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-                        QuickAddActionChip("日期", selectedDate.isNotBlank()) { pickDate() }
+                        QuickAddActionChip("日期", selectedDate.isNotBlank()) { showDatePicker = true }
                         QuickAddActionChip("提醒", false) { onMore(title, note, selectedDate) }
                         QuickAddActionChip("更多", false) { onMore(title, note, selectedDate) }
                     }
@@ -2513,6 +2506,14 @@ private fun QuickAddDialog(
             }
         }
     }
+    if (showDatePicker) {
+        QuickDatePickerSheet(
+            selectedDate = selectedDate,
+            onDismiss = { showDatePicker = false },
+            onSelect = { selectedDate = it; showDatePicker = false },
+            onChooseRange = { showDatePicker = false; onMore(title, note, selectedDate) },
+        )
+    }
 }
 
 @Composable
@@ -2523,6 +2524,93 @@ private fun QuickAddActionChip(label: String, selected: Boolean, onClick: () -> 
         shape = RoundedCornerShape(16.dp),
     ) {
         Text(label, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp), color = if (selected) Blue else Muted, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun QuickDatePickerSheet(
+    selectedDate: String,
+    onDismiss: () -> Unit,
+    onSelect: (String) -> Unit,
+    onChooseRange: () -> Unit,
+) {
+    val initialDate = selectedDate.ifBlank { Task.today() }
+    var visibleMonth by rememberSaveable(selectedDate) { mutableStateOf(initialDate) }
+    var pickedDate by rememberSaveable(selectedDate) { mutableStateOf(initialDate) }
+    val monthDate = runCatching { LocalDate.parse(visibleMonth) }.getOrElse { LocalDate.now() }
+    val today = LocalDate.now()
+    val nextMonday = today.plusDays(((8 - today.dayOfWeek.value) % 7).let { if (it == 0) 7 else it }.toLong())
+    val presets = listOf("今天" to today, "明天" to today.plusDays(1), "下周一" to nextMonday)
+
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(
+            Modifier.fillMaxSize().background(Color(0x55000000)).clickable(onClick = onDismiss),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp).heightIn(max = 640.dp)
+                    .clickable(onClick = {}),
+                shape = RoundedCornerShape(22.dp),
+                color = Color.White,
+                shadowElevation = 10.dp,
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("选择日期", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        IconButton(onClick = onDismiss) {
+                            Icon(Icons.Filled.Close, contentDescription = "关闭日期选择", tint = Muted)
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        CategoryChip("日期", true) { }
+                        CategoryChip("时间段", false, onChooseRange)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        presets.forEach { (label, date) ->
+                            CategoryChip(label, pickedDate == date.toString()) {
+                                pickedDate = date.toString()
+                                visibleMonth = date.toString()
+                            }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = {
+                            val previousMonth = monthDate.minusMonths(1).toString()
+                            visibleMonth = previousMonth
+                            pickedDate = previousMonth
+                        }) {
+                            Icon(Icons.Filled.ChevronLeft, contentDescription = "上个月", tint = Ink)
+                        }
+                        Text(
+                            monthDate.format(DateTimeFormatter.ofPattern("yyyy年M月", Locale.CHINA)),
+                            modifier = Modifier.weight(1f),
+                            color = Ink,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                        IconButton(onClick = {
+                            val nextMonth = monthDate.plusMonths(1).toString()
+                            visibleMonth = nextMonth
+                            pickedDate = nextMonth
+                        }) {
+                            Icon(Icons.Filled.ChevronRight, contentDescription = "下个月", tint = Ink)
+                        }
+                    }
+                    CalendarMonthGrid(visibleMonth, emptyList()) { date ->
+                        pickedDate = date
+                        visibleMonth = date
+                    }
+                    Row(Modifier.fillMaxWidth().padding(top = 3.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { onSelect("") }) { Text("不设日期") }
+                        Button(onClick = { onSelect(pickedDate) }, enabled = pickedDate.isNotBlank()) { Text("完成") }
+                    }
+                }
+            }
+        }
     }
 }
 
