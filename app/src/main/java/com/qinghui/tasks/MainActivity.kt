@@ -2847,13 +2847,14 @@ private fun EmptyState(title: String, subtitle: String, icon: ImageVector) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Box(Modifier.size(66.dp).clip(CircleShape).background(Color(0xFFE6ECF8)), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = Blue, modifier = Modifier.size(28.dp))
+        Box(Modifier.size(200.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(146.dp).clip(CircleShape).background(Color(0xFFE6ECF8)))
+            Icon(icon, contentDescription = null, tint = Blue, modifier = Modifier.size(76.dp))
         }
-        Spacer(Modifier.height(18.dp))
-        Text(title, color = Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(7.dp))
-        Text(subtitle, color = Muted, fontSize = 13.sp)
+        Spacer(Modifier.height(4.dp))
+        Text(title, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, lineHeight = 20.sp)
+        Spacer(Modifier.height(6.dp))
+        Text(subtitle, modifier = Modifier.padding(horizontal = 20.dp), color = Muted, fontSize = 13.sp, lineHeight = 18.sp)
     }
 }
 
