@@ -153,6 +153,7 @@ import org.json.JSONObject
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
+import java.text.Collator
 import java.util.Calendar
 import java.util.Locale
 
@@ -170,6 +171,10 @@ private enum class TaskTab(val title: String) {
 
 private enum class CalendarViewMode(val title: String) {
     List("列表"), Year("年"), Month("月"), Week("周"), ThreeDay("3日"), Day("日")
+}
+
+private enum class TaskSortMode(val title: String) {
+    Date("日期"), Priority("优先级"), Created("创建时间"), Title("标题")
 }
 
 private data class QuickAddDraft(
@@ -272,6 +277,25 @@ private fun calendarAgendaDate(task: Task, rangeStart: LocalDate): LocalDate? =
 private fun projectDisplayName(project: TaskProject): String =
     if (project.id == "inbox") "收集箱" else project.name
 
+private fun taskListComparator(mode: TaskSortMode, taskById: Map<String, Task>): Comparator<Task> {
+    fun root(task: Task): Task = task.parentId?.let { taskById[it] } ?: task
+
+    val dateOrder = compareBy<Task> { root(it).scheduleDate }
+        .thenBy { root(it).scheduleTime }
+    val selectedOrder = when (mode) {
+        TaskSortMode.Date -> dateOrder
+        TaskSortMode.Priority -> compareByDescending<Task> { root(it).priority.ordinal }.thenComparing(dateOrder)
+        TaskSortMode.Created -> compareByDescending<Task> { root(it).createdAt }.thenComparing(dateOrder)
+        TaskSortMode.Title -> compareBy<Task, String>(Collator.getInstance(Locale.CHINA)) { root(it).title }.thenComparing(dateOrder)
+    }
+    return compareBy<Task> { it.completed }
+        .thenComparing(selectedOrder)
+        .thenBy { root(it).id }
+        .thenBy { if (it.parentId.isNullOrBlank()) 0 else 1 }
+        .thenBy { it.scheduleDate }
+        .thenBy { it.scheduleTime }
+}
+
 class MainActivity : ComponentActivity() {
     var pendingTaskId by mutableStateOf<String?>(null)
         private set
@@ -367,8 +391,12 @@ private fun QinghuiApp() {
         mutableStateOf(CalendarViewMode.entries.firstOrNull { it.name == initialUiState.calendarViewMode } ?: CalendarViewMode.Month)
     }
     var calendarWeekGrid by rememberSaveable { mutableStateOf(initialUiState.calendarWeekGrid) }
+    var taskSortMode by rememberSaveable {
+        mutableStateOf(TaskSortMode.entries.firstOrNull { it.name == initialUiState.taskSortMode } ?: TaskSortMode.Date)
+    }
     var calendarModeMenuExpanded by remember { mutableStateOf(false) }
     var taskMenuExpanded by remember { mutableStateOf(false) }
+    var showSortOptions by remember { mutableStateOf(false) }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     var showQuickAdd by remember { mutableStateOf(false) }
     var quickAddTitle by rememberSaveable { mutableStateOf("") }
@@ -416,13 +444,14 @@ private fun QinghuiApp() {
         }
     }
 
-    LaunchedEffect(tab, selectedDate, calendarViewMode, calendarWeekGrid, selectedCategory, selectedTagId, selectedProjectId, selectedFolderId) {
+    LaunchedEffect(tab, selectedDate, calendarViewMode, calendarWeekGrid, taskSortMode, selectedCategory, selectedTagId, selectedProjectId, selectedFolderId) {
         uiStateStore.save(
             TaskUiState(
                 tab = tab.name,
                 selectedDate = selectedDate,
                 calendarViewMode = calendarViewMode.name,
                 calendarWeekGrid = calendarWeekGrid,
+                taskSortMode = taskSortMode.name,
                 selectedCategory = selectedCategory,
                 selectedTagId = selectedTagId,
                 selectedProjectId = selectedProjectId,
@@ -723,7 +752,7 @@ private fun QinghuiApp() {
     }
 
     val calendarRange = remember(selectedDate, calendarViewMode) { calendarVisibleRange(selectedDate, calendarViewMode) }
-    val visibleTasks = remember(tasks, tab, query, selectedCategory, selectedTagId, selectedProjectId, selectedFolderId, selectedDate, calendarViewMode, projects, projectFolders, kanbanStatuses) {
+    val visibleTasks = remember(tasks, tab, query, selectedCategory, selectedTagId, selectedProjectId, selectedFolderId, selectedDate, calendarViewMode, taskSortMode, projects, projectFolders, kanbanStatuses) {
         val today = Task.today()
         val todayDate = LocalDate.parse(selectedDate)
         val actualTodayDate = LocalDate.parse(today)
@@ -774,15 +803,7 @@ private fun QinghuiApp() {
                     kanbanStatusLabel(it.kanbanStatus, kanbanStatuses, it.projectId).contains(query, true)
             }
             .toList()
-            .sortedWith(
-                compareBy<Task> { it.completed }
-                    .thenBy { task -> task.parentId?.let { taskById[it]?.scheduleDate }?.takeIf(String::isNotBlank) ?: task.scheduleDate }
-                    .thenBy { task -> task.parentId?.let { taskById[it]?.scheduleTime } ?: task.scheduleTime }
-                    .thenBy { task -> task.parentId ?: task.id }
-                    .thenBy { if (it.parentId.isNullOrBlank()) 0 else 1 }
-                    .thenBy { it.scheduleDate }
-                    .thenBy { it.scheduleTime },
-            )
+            .sortedWith(taskListComparator(if (tab in setOf(TaskTab.Inbox, TaskTab.Lists)) taskSortMode else TaskSortMode.Date, taskById))
     }
     val pageTitle = when {
         query.isNotBlank() -> "搜索"
@@ -913,6 +934,12 @@ private fun QinghuiApp() {
                                 Icon(Icons.Filled.MoreVert, contentDescription = "更多操作", tint = Ink)
                             }
                             DropdownMenu(expanded = taskMenuExpanded, onDismissRequest = { taskMenuExpanded = false }) {
+                                if (tab == TaskTab.Inbox || tab == TaskTab.Lists) {
+                                    DropdownMenuItem(
+                                        text = { Text("排序方式") },
+                                        onClick = { taskMenuExpanded = false; showSortOptions = true },
+                                    )
+                                }
                                 DropdownMenuItem(
                                     text = { Text(if (searchOpen) "关闭搜索" else "搜索任务") },
                                     onClick = {
@@ -1272,6 +1299,29 @@ private fun QinghuiApp() {
                 }
             }
         }
+    }
+
+    if (showSortOptions) {
+        AlertDialog(
+            onDismissRequest = { showSortOptions = false },
+            title = { Text("排序方式", fontWeight = FontWeight.Bold) },
+            text = {
+                Column {
+                    TaskSortMode.entries.forEach { mode ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                .clickable { taskSortMode = mode; showSortOptions = false }
+                                .padding(horizontal = 10.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(mode.title, color = Ink, modifier = Modifier.weight(1f), fontSize = 14.sp)
+                            if (taskSortMode == mode) Icon(Icons.Filled.Check, contentDescription = "当前排序方式", tint = Blue, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showSortOptions = false }) { Text("完成") } },
+        )
     }
     }
 

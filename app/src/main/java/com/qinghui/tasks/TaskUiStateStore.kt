@@ -9,6 +9,7 @@ internal data class TaskUiState(
     val selectedDate: String,
     val calendarViewMode: String,
     val calendarWeekGrid: Boolean,
+    val taskSortMode: String,
     val selectedCategory: String,
     val selectedTagId: String,
     val selectedProjectId: String,
@@ -24,6 +25,7 @@ internal class TaskUiStateStore(context: Context) {
             .takeIf { runCatching { LocalDate.parse(it) }.isSuccess } ?: Task.today(),
         calendarViewMode = preferences.getString(KEY_CALENDAR_MODE, "Month").orEmpty(),
         calendarWeekGrid = preferences.getBoolean(KEY_CALENDAR_WEEK_GRID, true),
+        taskSortMode = preferences.getString(KEY_TASK_SORT_MODE, "Date").orEmpty(),
         selectedCategory = preferences.getString(KEY_CATEGORY, "全部").orEmpty(),
         selectedTagId = preferences.getString(KEY_TAG, "全部").orEmpty(),
         selectedProjectId = preferences.getString(KEY_PROJECT, "全部").orEmpty(),
@@ -36,6 +38,7 @@ internal class TaskUiStateStore(context: Context) {
             .putString(KEY_DATE, state.selectedDate)
             .putString(KEY_CALENDAR_MODE, state.calendarViewMode)
             .putBoolean(KEY_CALENDAR_WEEK_GRID, state.calendarWeekGrid)
+            .putString(KEY_TASK_SORT_MODE, state.taskSortMode)
             .putString(KEY_CATEGORY, state.selectedCategory)
             .putString(KEY_TAG, state.selectedTagId)
             .putString(KEY_PROJECT, state.selectedProjectId)
@@ -48,6 +51,7 @@ internal class TaskUiStateStore(context: Context) {
         const val KEY_DATE = "date"
         const val KEY_CALENDAR_MODE = "calendar_mode"
         const val KEY_CALENDAR_WEEK_GRID = "calendar_week_grid"
+        const val KEY_TASK_SORT_MODE = "task_sort_mode"
         const val KEY_CATEGORY = "category"
         const val KEY_TAG = "tag"
         const val KEY_PROJECT = "project"
