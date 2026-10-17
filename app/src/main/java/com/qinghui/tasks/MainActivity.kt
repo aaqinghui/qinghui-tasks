@@ -2830,12 +2830,15 @@ private fun QuickAddDialog(
     val selectedProject = projects.firstOrNull { it.id == projectId } ?: TaskProject.defaultProjects.first()
     val tagOptions = selectedProject.tags.sortedBy { it.name.lowercase(Locale.ROOT) }
     val selectedCategory = categories.firstOrNull { it.id == categoryId }
+    val parsedTitle = remember(title) { QuickAddTextParser.parse(title) }
     val draft = {
         QuickAddDraft(
-            title = title.trim(),
+            title = parsedTitle.title,
             note = note.trim(),
-            dueDate = selectedDate.ifBlank { if (selectedReminderTime.isNotBlank()) Task.today() else "" },
-            reminderTime = selectedReminderTime,
+            dueDate = parsedTitle.dueDate ?: selectedDate.ifBlank {
+                if (parsedTitle.reminderTime.orEmpty().ifBlank { selectedReminderTime }.isNotBlank()) Task.today() else ""
+            },
+            reminderTime = parsedTitle.reminderTime ?: selectedReminderTime,
             projectId = projectId,
             categoryId = categoryId,
             priority = priority,
@@ -2876,6 +2879,16 @@ private fun QuickAddDialog(
                             }
                         },
                     )
+                    if (parsedTitle.dueDate != null || parsedTitle.reminderTime != null) {
+                        val parsedDate = parsedTitle.dueDate ?: selectedDate.ifBlank { Task.today() }
+                        val parsedReminder = parsedTitle.reminderTime ?: selectedReminderTime
+                        Text(
+                            "识别为 ${todayDisplay(parsedDate)}${parsedReminder.takeIf { it.isNotBlank() }?.let { " · $it 提醒" }.orEmpty()}",
+                            modifier = Modifier.padding(start = 8.dp),
+                            color = Blue,
+                            fontSize = 11.sp,
+                        )
+                    }
                     BasicTextField(
                         value = note,
                         onValueChange = { note = it.take(1000) },
@@ -3026,9 +3039,9 @@ private fun QuickAddDialog(
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(enabled = title.isNotBlank(), onClick = { onMore(draft()) }) { Text("详细设置") }
+                        TextButton(enabled = parsedTitle.title.isNotBlank(), onClick = { onMore(draft()) }) { Text("详细设置") }
                         Button(
-                            enabled = title.isNotBlank(),
+                            enabled = parsedTitle.title.isNotBlank(),
                             onClick = { onQuickAdd(draft()) },
                         ) { Text("添加任务") }
                     }
