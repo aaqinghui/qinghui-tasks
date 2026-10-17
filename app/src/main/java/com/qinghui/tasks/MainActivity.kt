@@ -807,16 +807,21 @@ private fun QinghuiApp() {
                                 selectedDate = "%04d-%02d-%02d".format(year, month + 1, day)
                             }, initial.year, initial.monthValue - 1, initial.dayOfMonth).show()
                         }) {
-                            Icon(Icons.Filled.CalendarMonth, contentDescription = "选择日期", tint = Ink)
+                            Icon(Icons.Filled.Today, contentDescription = "选择日期", tint = Ink)
                         }
                         Box {
                             IconButton(onClick = { calendarModeMenuExpanded = true }) {
-                                Icon(Icons.Filled.MoreVert, contentDescription = "日历视图", tint = Ink)
+                                Icon(Icons.Filled.CalendarMonth, contentDescription = "日历视图", tint = Ink)
                             }
                             DropdownMenu(expanded = calendarModeMenuExpanded, onDismissRequest = { calendarModeMenuExpanded = false }) {
                                 CalendarViewMode.entries.forEach { mode ->
                                     DropdownMenuItem(
-                                        text = { Text("${mode.title}视图") },
+                                        text = {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text("${mode.title}视图", modifier = Modifier.weight(1f))
+                                                if (calendarViewMode == mode) Icon(Icons.Filled.Check, contentDescription = null, tint = Blue, modifier = Modifier.size(17.dp))
+                                            }
+                                        },
                                         onClick = { calendarViewMode = mode; calendarModeMenuExpanded = false },
                                     )
                                 }
@@ -868,7 +873,6 @@ private fun QinghuiApp() {
                     TagFilters(selectedTagId, projects) { selectedTagId = it }
                 }
                 if (tab == TaskTab.Calendar && query.isBlank()) {
-                    CalendarModeSelector(calendarViewMode) { calendarViewMode = it }
                     when (calendarViewMode) {
                         CalendarViewMode.Month -> CalendarMonthGrid(selectedDate, tasks) { selectedDate = it }
                         CalendarViewMode.Year -> CalendarYearGrid(selectedDate, tasks) { date ->
@@ -1699,19 +1703,6 @@ private fun TodayDateStrip(selectedDate: String, onSelect: (String) -> Unit) {
                 Text(weekdays[offset.toInt()], color = if (active) Color.White.copy(alpha = 0.85f) else Muted, fontSize = 10.sp)
                 Text(date.dayOfMonth.toString(), color = if (active) Color.White else Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
-        }
-    }
-}
-
-@Composable
-private fun CalendarModeSelector(selected: CalendarViewMode, onSelect: (CalendarViewMode) -> Unit) {
-    LazyRow(
-        modifier = Modifier.fillMaxWidth().background(Color.White),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 13.dp, vertical = 3.dp),
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        items(CalendarViewMode.entries, key = { it.name }) { mode ->
-            CategoryChip(mode.title, selected == mode) { onSelect(mode) }
         }
     }
 }
