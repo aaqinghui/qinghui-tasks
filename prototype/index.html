@@ -996,6 +996,421 @@
     }
     .all-day-label { margin-bottom: 5px; color: var(--muted); font-size: 9px; font-weight: 750; letter-spacing: .1em; }
 
+    /* Mobile schedule calendar: month bars, expanded day card, week and day grids. */
+    .schedule-calendar { padding: 1px 0 12px; }
+    .schedule-month {
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      background: white;
+      box-shadow: 0 8px 28px rgba(38, 54, 91, .05);
+    }
+    .schedule-weekdays {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      padding: 9px 4px 7px;
+      background: linear-gradient(180deg, #fbfcff, #f7f9fd);
+      border-bottom: 1px solid var(--line);
+    }
+    .schedule-weekdays span {
+      color: var(--muted);
+      font-size: 9px;
+      font-weight: 750;
+      text-align: center;
+    }
+    .schedule-month-week {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      min-height: 94px;
+      border-top: 1px solid rgba(232, 235, 242, .86);
+    }
+    .schedule-month-week:first-of-type { border-top: 0; }
+    .schedule-day-cell {
+      min-width: 0;
+      min-height: 94px;
+      padding: 4px 3px 5px;
+      border-right: 1px solid rgba(232, 235, 242, .72);
+      background: white;
+      overflow: hidden;
+      cursor: pointer;
+      transition: background .16s var(--ease);
+    }
+    .schedule-day-cell:last-child { border-right: 0; }
+    .schedule-day-cell:hover { background: #fbfcff; }
+    .schedule-day-cell.other-month { background: #fbfcfe; }
+    .schedule-day-cell.other-month .schedule-date-number { color: #c1c7d2; }
+    .schedule-day-cell.is-selected { background: #f7f9ff; }
+    .schedule-date-head {
+      height: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+    .schedule-date-number {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-size: 11px;
+      font-weight: 650;
+      color: var(--ink);
+      flex: 0 0 auto;
+    }
+    .schedule-day-cell.is-today .schedule-date-number {
+      color: var(--blue);
+      box-shadow: inset 0 0 0 1.5px var(--blue);
+      background: white;
+    }
+    .schedule-day-cell.is-selected .schedule-date-number {
+      color: white;
+      background: var(--blue);
+      box-shadow: none;
+    }
+    .schedule-more-count {
+      position: absolute;
+      right: -1px;
+      bottom: -1px;
+      padding: 1px 3px;
+      border-radius: 5px;
+      background: #eff2f7;
+      color: var(--muted);
+      font-size: 7px;
+      font-weight: 750;
+      line-height: 1.15;
+    }
+    .schedule-event-bars {
+      display: grid;
+      gap: 2px;
+      margin-top: 2px;
+    }
+    .schedule-event-bar {
+      min-width: 0;
+      height: 14px;
+      padding: 0 2px 0 4px;
+      border: 0;
+      border-left: 2.5px solid var(--ec, var(--blue));
+      border-radius: 3px;
+      display: block;
+      overflow: hidden;
+      color: var(--ink-soft);
+      background: color-mix(in srgb, var(--ec, var(--blue)) 12%, white);
+      font-size: 8px;
+      font-weight: 600;
+      line-height: 14px;
+      text-align: left;
+      white-space: nowrap;
+      text-overflow: clip;
+      cursor: pointer;
+    }
+    .schedule-event-bar.completed { opacity: .45; text-decoration: line-through; }
+    .schedule-inline-card {
+      margin: 0 10px 10px;
+      padding: 8px 11px;
+      border: 1px solid rgba(71, 114, 250, .13);
+      border-radius: 14px;
+      background: linear-gradient(150deg, #f4f7ff, #fbfcff);
+      animation: rise-in .22s var(--ease) both;
+    }
+    .schedule-inline-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 1px 5px;
+      color: var(--blue);
+      font-size: 10px;
+      font-weight: 750;
+    }
+    .schedule-inline-title .spacer { flex: 1; }
+    .schedule-inline-title span:last-child { color: var(--muted); font-weight: 600; }
+    .schedule-inline-task {
+      min-height: 39px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      border-top: 1px solid rgba(220, 226, 238, .78);
+      cursor: pointer;
+    }
+    .schedule-inline-task.is-completed { opacity: .52; }
+    .schedule-inline-task .check {
+      width: 19px;
+      height: 19px;
+      flex-basis: 19px;
+      margin-top: 0;
+    }
+    .schedule-inline-copy { flex: 1; min-width: 0; }
+    .schedule-inline-copy strong {
+      display: block;
+      overflow: hidden;
+      color: var(--ink-soft);
+      font-size: 12px;
+      font-weight: 650;
+      line-height: 1.35;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .schedule-inline-copy span {
+      display: block;
+      margin-top: 1px;
+      color: var(--muted);
+      font-size: 9px;
+    }
+    .schedule-inline-empty {
+      padding: 17px 4px 14px;
+      color: var(--muted);
+      font-size: 11px;
+      text-align: center;
+    }
+
+    .schedule-strip {
+      display: grid;
+      grid-template-columns: 39px repeat(7, minmax(0, 1fr));
+      background: white;
+      border-bottom: 1px solid var(--line);
+    }
+    .schedule-strip-day {
+      min-width: 0;
+      padding: 7px 0 8px;
+      border: 0;
+      border-left: 1px solid rgba(232, 235, 242, .66);
+      background: transparent;
+      display: grid;
+      place-items: center;
+      gap: 2px;
+      cursor: pointer;
+    }
+    .schedule-strip-day .wd {
+      color: var(--muted);
+      font-size: 8px;
+      font-weight: 700;
+    }
+    .schedule-strip-day .num {
+      width: 25px;
+      height: 25px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      color: var(--ink-soft);
+      font-size: 11px;
+      font-weight: 750;
+    }
+    .schedule-strip-day.is-today .num { background: var(--blue); color: white; }
+    .schedule-strip-day.is-focus:not(.is-today) .num {
+      color: var(--blue);
+      background: var(--blue-soft);
+    }
+    .schedule-week-board,
+    .schedule-day-board {
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: white;
+      box-shadow: 0 8px 26px rgba(38, 54, 91, .04);
+    }
+    .schedule-week-board .schedule-strip {
+      border-radius: 18px 18px 0 0;
+      background: linear-gradient(180deg, #fbfcff, white);
+    }
+    .schedule-all-day {
+      display: grid;
+      grid-template-columns: 39px repeat(7, minmax(0, 1fr));
+      min-height: 28px;
+      max-height: 70px;
+      overflow: hidden;
+      border-bottom: 1px solid var(--line);
+      background: #fcfdff;
+    }
+    .schedule-all-day-label {
+      padding-top: 5px;
+      color: var(--muted);
+      font-size: 8px;
+      text-align: center;
+    }
+    .schedule-all-day-cell {
+      min-width: 0;
+      padding: 3px 2px;
+      border-left: 1px solid rgba(232, 235, 242, .66);
+      display: grid;
+      align-content: start;
+      gap: 2px;
+    }
+    .schedule-all-day-chip {
+      min-width: 0;
+      padding: 2px 3px;
+      border: 0;
+      border-radius: 4px;
+      overflow: hidden;
+      background: color-mix(in srgb, var(--ec) 16%, white);
+      color: var(--ink-soft);
+      font-size: 7.5px;
+      font-weight: 650;
+      line-height: 1.25;
+      text-align: left;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .schedule-all-day-chip.completed { opacity: .45; text-decoration: line-through; }
+    .schedule-week-scroll,
+    .schedule-day-scroll {
+      max-height: 510px;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      scrollbar-width: none;
+      background: white;
+    }
+    .schedule-week-scroll::-webkit-scrollbar,
+    .schedule-day-scroll::-webkit-scrollbar { display: none; }
+    .schedule-week-grid {
+      display: grid;
+      grid-template-columns: 39px repeat(7, minmax(0, 1fr));
+      position: relative;
+      height: 816px;
+    }
+    .schedule-hour-gutter,
+    .schedule-day-hour-gutter {
+      position: relative;
+      min-width: 0;
+    }
+    .schedule-hour-mark {
+      position: absolute;
+      right: 5px;
+      transform: translateY(-50%);
+      color: #aeb5c2;
+      font-size: 8px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .schedule-time-column {
+      position: relative;
+      min-width: 0;
+      border-left: 1px solid rgba(232, 235, 242, .68);
+    }
+    .schedule-hour-line {
+      position: absolute;
+      right: 0;
+      left: 0;
+      height: 1px;
+      background: rgba(232, 235, 242, .72);
+      pointer-events: none;
+    }
+    .schedule-time-event {
+      position: absolute;
+      z-index: 2;
+      min-width: 0;
+      overflow: hidden;
+      padding: 3px 3px 3px 4px;
+      border: 0;
+      border-left: 2px solid var(--ec);
+      border-radius: 4px;
+      background: color-mix(in srgb, var(--ec) 22%, white);
+      color: var(--ink-soft);
+      text-align: left;
+      cursor: pointer;
+    }
+    .schedule-time-event.completed { opacity: .46; }
+    .schedule-time-event strong {
+      display: block;
+      overflow: hidden;
+      font-size: 8px;
+      font-weight: 700;
+      line-height: 1.2;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .schedule-time-event span {
+      display: block;
+      margin-top: 1px;
+      overflow: hidden;
+      color: color-mix(in srgb, var(--ec) 76%, var(--ink));
+      font-size: 7px;
+      line-height: 1.1;
+      white-space: nowrap;
+    }
+    .schedule-now-line {
+      position: absolute;
+      z-index: 4;
+      right: 0;
+      left: 0;
+      height: 1.5px;
+      background: var(--red);
+      pointer-events: none;
+    }
+    .schedule-now-line::before {
+      content: "";
+      position: absolute;
+      top: -2.5px;
+      left: -3px;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--red);
+    }
+    .schedule-day-board {
+      margin-top: 0;
+    }
+    .schedule-day-all-day {
+      display: flex;
+      gap: 8px;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--line);
+      background: #fcfdff;
+    }
+    .schedule-day-all-day-label {
+      flex: 0 0 34px;
+      padding-top: 4px;
+      color: var(--muted);
+      font-size: 9px;
+    }
+    .schedule-day-all-day-list {
+      flex: 1;
+      min-width: 0;
+      display: grid;
+      gap: 4px;
+    }
+    .schedule-day-all-day-chip {
+      min-width: 0;
+      padding: 5px 8px;
+      border: 0;
+      border-radius: 7px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      background: color-mix(in srgb, var(--ec) 16%, white);
+      color: var(--ink-soft);
+      font-size: 10px;
+      font-weight: 600;
+      text-align: left;
+      cursor: pointer;
+    }
+    .schedule-day-all-day-chip .check { width: 16px; height: 16px; flex-basis: 16px; margin-top: 0; }
+    .schedule-day-all-day-chip.completed { opacity: .48; }
+    .schedule-day-grid {
+      display: grid;
+      grid-template-columns: 47px minmax(0, 1fr);
+      position: relative;
+      height: 816px;
+    }
+    .schedule-day-lane {
+      position: relative;
+      min-width: 0;
+      border-left: 1px solid var(--line);
+    }
+    .schedule-day-event {
+      padding: 5px 6px 4px;
+      font-size: 10px;
+    }
+    .schedule-day-event strong { font-size: 10px; }
+    .schedule-day-event span { font-size: 8px; }
+    .schedule-calendar-hint {
+      margin: 7px 5px 0;
+      color: var(--muted);
+      font-size: 9px;
+      line-height: 1.5;
+      text-align: center;
+    }
+
     .matrix-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; padding-top: 8px; }
     .matrix-cell {
       min-height: 336px;
@@ -1201,13 +1616,13 @@
     ];
     const WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"];
     const CALENDAR_MODES = [
-      { id: "list", name: "列表" },
-      { id: "year", name: "年" },
       { id: "month", name: "月" },
       { id: "week", name: "周" },
-      { id: "three", name: "3日" },
       { id: "day", name: "日" }
     ];
+    const CALENDAR_START_HOUR = 6;
+    const CALENDAR_END_HOUR = 23;
+    const CALENDAR_HOUR_HEIGHT = 48;
 
     const pad = (value) => String(value).padStart(2, "0");
     const localISO = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
@@ -1369,6 +1784,7 @@
       selectedTag: "全部",
       selectedProjectId: "",
       calendarMode: "month",
+      calendarExpandedDate: "",
       drawerOpen: false,
       sheet: null,
       quick: null,
@@ -1666,15 +2082,12 @@
     }
 
     function calendarTitle() {
-      if (app.calendarMode === "year") return `${parseISO(app.selectedDate).getFullYear()}年`;
       if (app.calendarMode === "month") return monthTitle(app.selectedDate);
       if (app.calendarMode === "week") {
         const start = weekStart(app.selectedDate);
         return `${fullDate(start).replace(/ 周.*/, "")} – ${fullDate(localISO(addDays(parseISO(start), 6))).replace(/ 周.*/, "")}`;
       }
-      if (app.calendarMode === "three") return `${fullDate(app.selectedDate)} · 三日`;
-      if (app.calendarMode === "day") return fullDate(app.selectedDate);
-      return `${fullDate(app.selectedDate)}起`;
+      return fullDate(app.selectedDate);
     }
 
     function calendarSubtitle() {
@@ -1686,16 +2099,6 @@
       if (app.calendarMode === "week") {
         const start = weekStart(app.selectedDate);
         return { start, end: localISO(addDays(parseISO(start), 6)) };
-      }
-      if (app.calendarMode === "three") {
-        return { start: app.selectedDate, end: localISO(addDays(parseISO(app.selectedDate), 2)) };
-      }
-      if (app.calendarMode === "list") {
-        return { start: app.selectedDate, end: localISO(addDays(parseISO(app.selectedDate), 13)) };
-      }
-      if (app.calendarMode === "year") {
-        const year = parseISO(app.selectedDate).getFullYear();
-        return { start: `${year}-01-01`, end: `${year}-12-31` };
       }
       return { start: app.selectedDate, end: app.selectedDate };
     }
@@ -1719,117 +2122,346 @@
         </div>`;
     }
 
-    function renderMonthCard(iso) {
+    function tasksForCalendarDate(iso) {
+      return sortTasks(app.tasks.filter((task) => {
+        if (!task.date || task.status === "abandoned") return false;
+        if (task.repeat) {
+          if (iso < task.date) return false;
+          const distance = dayDiff(iso, task.date);
+          if (task.repeat === "daily") return true;
+          if (task.repeat === "weekly") return distance % 7 === 0;
+          if (task.repeat === "monthly") {
+            const from = parseISO(task.date);
+            const to = parseISO(iso);
+            return from.getDate() === to.getDate();
+          }
+          if (task.repeat === "yearly") {
+            const from = parseISO(task.date);
+            const to = parseISO(iso);
+            return from.getMonth() === to.getMonth() && from.getDate() === to.getDate();
+          }
+        }
+        const end = task.endDate || task.date;
+        return task.date <= iso && end >= iso;
+      }));
+    }
+
+    function calendarColor(task) {
+      if (task.priority === "high") return "#e56868";
+      if (task.priority === "medium") return "#d99a3e";
+      if (task.priority === "low") return "#4772fa";
+      return project(task.projectId).color;
+    }
+
+    function parseTimeMinutes(value) {
+      if (!value) return null;
+      const match = String(value).match(/^(\d{1,2}):(\d{2})$/);
+      if (!match) return null;
+      const hour = Number(match[1]);
+      const minute = Number(match[2]);
+      if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+      return hour * 60 + minute;
+    }
+
+    function isAllDayOn(task, iso) {
+      if (!task.time) return true;
+      if (task.endDate && task.endDate !== task.date) {
+        if (iso > task.date && iso < task.endDate) return true;
+        if (iso === task.endDate && !task.endTime) return true;
+      }
+      return false;
+    }
+
+    function timeRangeForDay(task, iso) {
+      if (isAllDayOn(task, iso)) return null;
+      let start = parseTimeMinutes(task.time);
+      if (start == null) return null;
+      let end = parseTimeMinutes(task.endTime) ?? start + 60;
+      if (task.endDate && task.endDate !== iso) {
+        if (iso === task.date) end = 24 * 60;
+        if (iso === task.endDate) {
+          start = 0;
+          end = parseTimeMinutes(task.endTime) ?? 60;
+        }
+      }
+      if (end <= start) end = start + 60;
+      const floor = CALENDAR_START_HOUR * 60;
+      const ceiling = CALENDAR_END_HOUR * 60;
+      start = Math.max(floor, Math.min(ceiling - 15, start));
+      end = Math.max(start + 15, Math.min(ceiling, end));
+      return { start, end };
+    }
+
+    function layoutTimedTasks(tasks, iso) {
+      const allDay = tasks.filter((task) => isAllDayOn(task, iso));
+      const timed = tasks
+        .map((task) => ({ task, range: timeRangeForDay(task, iso) }))
+        .filter((item) => item.range)
+        .sort((a, b) => a.range.start - b.range.start || a.range.end - b.range.end);
+      const blocks = [];
+      let cluster = [];
+      let clusterEnd = -1;
+      const flush = () => {
+        if (!cluster.length) return;
+        const ends = [];
+        const assigned = [];
+        cluster.forEach((item) => {
+          let column = ends.findIndex((end) => end <= item.range.start);
+          if (column < 0) {
+            column = ends.length;
+            ends.push(item.range.end);
+          } else {
+            ends[column] = item.range.end;
+          }
+          assigned.push({ ...item, column });
+        });
+        const count = Math.max(1, ends.length);
+        const width = 100 / count;
+        assigned.forEach((item) => {
+          blocks.push({
+            ...item,
+            top: ((item.range.start - CALENDAR_START_HOUR * 60) / 60) * CALENDAR_HOUR_HEIGHT,
+            height: Math.max(22, ((item.range.end - item.range.start) / 60) * CALENDAR_HOUR_HEIGHT),
+            leftPct: item.column * width,
+            widthPct: width
+          });
+        });
+        cluster = [];
+        clusterEnd = -1;
+      };
+      timed.forEach((item) => {
+        if (!cluster.length) {
+          cluster = [item];
+          clusterEnd = item.range.end;
+        } else if (item.range.start < clusterEnd) {
+          cluster.push(item);
+          clusterEnd = Math.max(clusterEnd, item.range.end);
+        } else {
+          flush();
+          cluster = [item];
+          clusterEnd = item.range.end;
+        }
+      });
+      flush();
+      return { allDay, blocks };
+    }
+
+    function timeRangeLabel(task) {
+      return task.time ? `${task.time}${task.endTime ? `–${task.endTime}` : ""}` : "全天";
+    }
+
+    function nowLineTop() {
+      const now = new Date();
+      const minutes = now.getHours() * 60 + now.getMinutes();
+      if (minutes < CALENDAR_START_HOUR * 60 || minutes > CALENDAR_END_HOUR * 60) return null;
+      return ((minutes - CALENDAR_START_HOUR * 60) / 60) * CALENDAR_HOUR_HEIGHT;
+    }
+
+    function renderTimeEventBlock(item, extraClass = "") {
+      const task = item.task;
+      return `
+        <button class="schedule-time-event ${extraClass} ${task.completed ? "completed" : ""}"
+          style="top:${item.top}px;height:${item.height}px;left:calc(${item.leftPct}% + 1px);width:calc(${item.widthPct}% - 2px);--ec:${calendarColor(task)}"
+          data-action="open-task" data-id="${task.id}">
+          <strong>${escapeHtml(task.title)}</strong>
+          <span>${escapeHtml(timeRangeLabel(task))}</span>
+        </button>`;
+    }
+
+    function renderMonthEventBar(task) {
+      return `
+        <button class="schedule-event-bar ${task.completed ? "completed" : ""}"
+          style="--ec:${calendarColor(task)}"
+          data-action="open-task" data-id="${task.id}"
+          title="${escapeHtml(`${timeRangeLabel(task)} ${task.title}`)}">${escapeHtml(task.title)}</button>`;
+    }
+
+    function renderExpandedCalendarDay(iso) {
+      const tasks = tasksForCalendarDate(iso);
+      const activeCount = tasks.filter((task) => !task.completed).length;
+      return `
+        <div class="schedule-inline-card">
+          <div class="schedule-inline-title">
+            ${icon("calendar", "xs")}
+            <span>${escapeHtml(fullDate(iso))}</span>
+            <span class="spacer"></span>
+            <span>${activeCount} 项待完成</span>
+            <button class="text-btn" data-action="quick-add-at" data-date="${iso}">＋ 添加</button>
+          </div>
+          ${tasks.length ? tasks.map((task) => `
+            <div class="schedule-inline-task ${task.completed ? "is-completed" : ""}" data-action="open-task" data-id="${task.id}">
+              <button class="check ${task.completed ? "checked" : ""}" data-action="toggle-task" data-id="${task.id}">
+                ${task.completed ? icon("check", "xs") : ""}
+              </button>
+              <div class="schedule-inline-copy">
+                <strong>${escapeHtml(task.title)}</strong>
+                <span>${escapeHtml(timeRangeLabel(task))} · ${escapeHtml(project(task.projectId).name)}</span>
+              </div>
+              ${icon("chevron-right", "xs")}
+            </div>`).join("") : `<div class="schedule-inline-empty">这一天还没有安排，点“添加”记下一件事。</div>`}
+        </div>`;
+    }
+
+    function renderMonthCalendar(iso) {
       const selected = parseISO(iso);
       const first = new Date(selected.getFullYear(), selected.getMonth(), 1, 12);
       const startOffset = (first.getDay() + 6) % 7;
+      const daysInMonth = new Date(selected.getFullYear(), selected.getMonth() + 1, 0, 12).getDate();
+      const weekCount = Math.max(4, Math.min(6, Math.ceil((startOffset + daysInMonth) / 7)));
       const gridStart = addDays(first, -startOffset);
-      const cells = Array.from({ length: 42 }, (_, index) => addDays(gridStart, index));
+      const weeks = Array.from({ length: weekCount }, (_, weekIndex) =>
+        Array.from({ length: 7 }, (_, dayIndex) => addDays(gridStart, weekIndex * 7 + dayIndex))
+      );
       return `
-        <div class="calendar-card rise-in">
-          <div class="week-labels">${WEEKDAYS.map((day) => `<span>${day}</span>`).join("")}</div>
-          <div class="month-grid">
-            ${cells.map((date) => {
+        <div class="schedule-calendar rise-in">
+          <div class="schedule-month">
+            <div class="schedule-weekdays">${WEEKDAYS.map((day) => `<span>${day}</span>`).join("")}</div>
+            ${weeks.map((week) => {
+              const expanded = week.some((date) => localISO(date) === app.calendarExpandedDate);
+              return `
+                <div class="schedule-month-week">
+                  ${week.map((date) => {
               const dateISO = localISO(date);
-              const count = app.tasks.filter((task) => !task.completed && task.date === dateISO).length;
+                    const events = tasksForCalendarDate(dateISO);
+                    const visible = events.slice(0, 3);
+                    const hidden = Math.max(0, events.length - visible.length);
               return `
-                <button class="month-day ${date.getMonth() !== selected.getMonth() ? "dim" : ""} ${dateISO === localISO(new Date()) ? "today" : ""} ${dateISO === app.selectedDate ? "selected" : ""}" data-action="set-date" data-date="${dateISO}">
-                  <span>${date.getDate()}</span>
-                  ${count ? `<span class="event-dot"></span>` : `<span style="height:4px"></span>`}
-                </button>`;
+                      <div class="schedule-day-cell ${date.getMonth() !== selected.getMonth() ? "other-month" : ""} ${dateISO === localISO(new Date()) ? "is-today" : ""} ${dateISO === app.selectedDate ? "is-selected" : ""}"
+                        data-action="calendar-select-date" data-date="${dateISO}">
+                        <div class="schedule-date-head">
+                          <span class="schedule-date-number">${date.getDate()}</span>
+                          ${hidden ? `<span class="schedule-more-count">+${hidden}</span>` : ""}
+                        </div>
+                        <div class="schedule-event-bars">
+                          ${visible.map(renderMonthEventBar).join("")}
+                        </div>
+                      </div>`;
+                  }).join("")}
+                </div>
+                ${expanded ? renderExpandedCalendarDay(app.calendarExpandedDate) : ""}`;
             }).join("")}
           </div>
+          <div class="schedule-calendar-hint">日期格内直接显示当天日程；点日期展开当天任务。</div>
         </div>`;
     }
 
-    function renderYearCard() {
-      const year = parseISO(app.selectedDate).getFullYear();
+    function renderScheduleStrip(days) {
       return `
-        <div class="calendar-card rise-in">
-          <div class="year-grid">
-            ${Array.from({ length: 12 }, (_, monthIndex) => {
-              const first = `${year}-${pad(monthIndex + 1)}-01`;
-              const last = localISO(new Date(year, monthIndex + 1, 0, 12));
-              const count = app.tasks.filter((task) => task.date >= first && task.date <= last && !task.completed).length;
-              const active = parseISO(app.selectedDate).getMonth() === monthIndex;
-              return `<button class="year-month ${active ? "active" : ""}" data-action="calendar-month" data-date="${first}"><strong>${monthIndex + 1}月</strong><span>${count ? `${count} 项任务` : "暂无安排"}</span></button>`;
-            }).join("")}
-          </div>
+        <div class="schedule-strip">
+          <div></div>
+          ${days.map((iso) => `
+            <button class="schedule-strip-day ${iso === localISO(new Date()) ? "is-today" : ""} ${iso === app.selectedDate ? "is-focus" : ""}"
+              data-action="calendar-week-focus" data-date="${iso}">
+              <span class="wd">${iso === localISO(new Date()) ? "今" : `周${weekdayName(iso)}`}</span>
+              <span class="num">${parseISO(iso).getDate()}</span>
+            </button>`).join("")}
         </div>`;
     }
 
-    function renderAgendaForRange(start, end) {
-      const rangeTasks = app.tasks.filter((task) => task.date >= start && task.date <= end);
-      const dates = [];
-      let cursor = parseISO(start);
-      while (localISO(cursor) <= end) {
-        dates.push(localISO(cursor));
-        cursor = addDays(cursor, 1);
-      }
-      const groups = dates.map((iso) => renderAgendaGroup(iso, rangeTasks.filter((task) => task.date === iso))).join("");
-      return `<div class="agenda">${groups || renderEmpty("这段时间没有安排", "可以试试切换视图，或者添加一个新的任务。", "calendar")}</div>`;
+    function renderHourLines() {
+      return Array.from({ length: CALENDAR_END_HOUR - CALENDAR_START_HOUR + 1 }, (_, index) =>
+        `<div class="schedule-hour-line" style="top:${index * CALENDAR_HOUR_HEIGHT}px"></div>`
+      ).join("");
     }
 
-    function renderDayTimeline() {
-      const tasks = app.tasks.filter((task) => task.date === app.selectedDate);
-      const timed = tasks.filter((task) => task.time);
-      const allDay = tasks.filter((task) => !task.time);
+    function renderHourMarks() {
+      const marks = CALENDAR_END_HOUR - CALENDAR_START_HOUR + 1;
+      return Array.from({ length: marks }, (_, index) => {
+        const hour = CALENDAR_START_HOUR + index;
+        const top = index === 0
+          ? 6
+          : index === marks - 1
+            ? index * CALENDAR_HOUR_HEIGHT - 14
+            : index * CALENDAR_HOUR_HEIGHT;
+        const transform = index === 0 || index === marks - 1 ? "transform:none;" : "";
+        return `<span class="schedule-hour-mark" style="top:${top}px;${transform}">${pad(hour)}:00</span>`;
+      }).join("");
+    }
+
+    function renderWeekAllDayCell(iso, allDay) {
+      const visible = allDay.slice(0, 3);
       return `
-        <div class="agenda rise-in">
-          ${allDay.length ? `<div class="all-day"><div class="all-day-label">全天 / 未定时间</div><div class="task-list">${allDay.map(renderTaskRow).join("")}</div></div>` : ""}
-          <div class="timeline">
-            ${Array.from({ length: 18 }, (_, index) => {
-              const hour = index + 6;
-              const hourText = `${pad(hour)}:00`;
-              const slotTasks = timed.filter((task) => Number(task.time.slice(0, 2)) === hour);
-              return `
-                <div class="timeline-row">
-                  <div class="timeline-hour">${hourText}</div>
-                  <div class="timeline-slot">
-                    ${slotTasks.map((task) => `<div class="timeline-task" style="--tc:${project(task.projectId).color}" data-action="open-task" data-id="${task.id}">${escapeHtml(task.time)} · ${escapeHtml(task.title)}</div>`).join("")}
-                  </div>
-                </div>`;
-            }).join("")}
+        <div class="schedule-all-day-cell">
+          ${visible.map((task) => `
+            <button class="schedule-all-day-chip ${task.completed ? "completed" : ""}" style="--ec:${calendarColor(task)}" data-action="open-task" data-id="${task.id}">
+              ${escapeHtml(task.title)}
+            </button>`).join("")}
+          ${allDay.length > visible.length ? `<span class="schedule-more-count" style="position:static;justify-self:start">+${allDay.length - visible.length}</span>` : ""}
+        </div>`;
+    }
+
+    function renderWeekCalendar() {
+      const start = weekStart(app.selectedDate);
+      const days = Array.from({ length: 7 }, (_, index) => localISO(addDays(parseISO(start), index)));
+      const layouts = days.map((iso) => layoutTimedTasks(tasksForCalendarDate(iso), iso));
+      const nowTop = nowLineTop();
+      return `
+        <div class="schedule-calendar rise-in">
+          <div class="schedule-week-board">
+            ${renderScheduleStrip(days)}
+            <div class="schedule-all-day">
+              <div class="schedule-all-day-label">全天</div>
+              ${days.map((iso, index) => renderWeekAllDayCell(iso, layouts[index].allDay)).join("")}
+            </div>
+            <div class="schedule-week-scroll">
+              <div class="schedule-week-grid">
+                <div class="schedule-hour-gutter">${renderHourMarks()}</div>
+                ${days.map((iso, index) => `
+                  <div class="schedule-time-column" data-action="quick-add-at" data-date="${iso}">
+                    ${renderHourLines()}
+                    ${layouts[index].blocks.map((block) => renderTimeEventBlock(block)).join("")}
+                    ${iso === localISO(new Date()) && nowTop != null ? `<div class="schedule-now-line" style="top:${nowTop}px"></div>` : ""}
+                  </div>`).join("")}
+              </div>
+            </div>
           </div>
+          <div class="schedule-calendar-hint">上下滑动时间轴；点任务块进入详情，点日期切到日视图。</div>
+        </div>`;
+    }
+
+    function renderDayAllDayChip(task) {
+      return `
+        <div class="schedule-day-all-day-chip ${task.completed ? "completed" : ""}" style="--ec:${calendarColor(task)}" data-action="open-task" data-id="${task.id}">
+          <button class="check ${task.completed ? "checked" : ""}" data-action="toggle-task" data-id="${task.id}">
+            ${task.completed ? icon("check", "xs") : ""}
+          </button>
+          <span>${escapeHtml(task.title)}</span>
+        </div>`;
+    }
+
+    function renderDayCalendar() {
+      const iso = app.selectedDate;
+      const layout = layoutTimedTasks(tasksForCalendarDate(iso), iso);
+      const nowTop = nowLineTop();
+      return `
+        <div class="schedule-calendar rise-in">
+          <div class="schedule-day-board">
+            ${layout.allDay.length ? `
+              <div class="schedule-day-all-day">
+                <div class="schedule-day-all-day-label">全天</div>
+                <div class="schedule-day-all-day-list">${layout.allDay.map(renderDayAllDayChip).join("")}</div>
+              </div>` : ""}
+            <div class="schedule-day-scroll">
+              <div class="schedule-day-grid">
+                <div class="schedule-day-hour-gutter">${renderHourMarks()}</div>
+                <div class="schedule-day-lane" data-action="quick-add-at" data-date="${iso}">
+                  ${renderHourLines()}
+                  ${layout.blocks.map((block) => renderTimeEventBlock(block, "schedule-day-event")).join("")}
+                  ${iso === localISO(new Date()) && nowTop != null ? `<div class="schedule-now-line" style="top:${nowTop}px"></div>` : ""}
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="schedule-calendar-hint">日视图展示真实时间段。点任务块进入详情，点空白日期区域快速添加。</div>
         </div>`;
     }
 
     function renderCalendarView() {
-      const selected = app.selectedDate;
       let content = "";
-      if (app.calendarMode === "month") {
-        content = renderMonthCard(selected) + renderAgendaForRange(selected, selected);
-      } else if (app.calendarMode === "year") {
-        const range = calendarRange();
-        const yearTasks = app.tasks.filter((task) => task.date >= range.start && task.date <= range.end && !task.completed);
-        content = renderYearCard() + `<div class="agenda-date" style="margin-top:15px"><span>${parseISO(selected).getFullYear()} 年</span><span class="spacer"></span><span>${yearTasks.length} 项任务</span></div>`;
-      } else if (app.calendarMode === "week") {
-        const range = calendarRange();
-        const start = range.start;
-        content = `
-          ${renderDateRailForRange(start, 7)}
-          <div class="agenda">${renderAgendaForRange(start, range.end)}</div>`;
-      } else if (app.calendarMode === "three") {
-        content = `<div class="agenda">${renderAgendaForRange(selected, localISO(addDays(parseISO(selected), 2)))}</div>`;
-      } else if (app.calendarMode === "day") {
-        content = renderDayTimeline();
-      } else {
-        content = `<div class="agenda">${renderAgendaForRange(selected, localISO(addDays(parseISO(selected), 13)))}</div>`;
-      }
+      if (app.calendarMode === "week") content = renderWeekCalendar();
+      else if (app.calendarMode === "day") content = renderDayCalendar();
+      else content = renderMonthCalendar(app.selectedDate);
       return `${renderTopbar()}<div class="view-body tight">${renderCalendarModeBar()}${content}</div>`;
-    }
-
-    function renderDateRailForRange(start, count) {
-      return `<div class="date-rail rise-in">${Array.from({ length: count }, (_, index) => {
-        const date = addDays(parseISO(start), index);
-        const iso = localISO(date);
-        const taskCount = app.tasks.filter((task) => task.date === iso).length;
-        return `<button class="date-pill ${iso === app.selectedDate ? "active" : ""} ${taskCount ? "has-tasks" : ""}" data-action="set-date" data-date="${iso}">
-          <span class="weekday">${iso === localISO(new Date()) ? "今" : `周${weekdayName(iso)}`}</span>
-          <span class="day">${date.getDate()}</span>
-          <span class="count"></span>
-        </button>`;
-      }).join("")}</div>`;
     }
 
     function renderMatrixView() {
@@ -2430,12 +3062,11 @@
     function shiftCalendar(direction) {
       const amount = Number(direction);
       let date = parseISO(app.selectedDate);
-      if (app.calendarMode === "year") date.setFullYear(date.getFullYear() + amount);
-      else if (app.calendarMode === "month") date.setMonth(date.getMonth() + amount);
+      if (app.calendarMode === "month") date.setMonth(date.getMonth() + amount);
       else if (app.calendarMode === "week") date = addDays(date, amount * 7);
-      else if (app.calendarMode === "three") date = addDays(date, amount * 3);
       else date = addDays(date, amount);
       app.selectedDate = localISO(date);
+      app.calendarExpandedDate = "";
       renderMain();
     }
 
@@ -2509,6 +3140,7 @@
       } else if (action === "set-view") {
         app.view = actionElement.dataset.view;
         if (app.view === "tasks" && app.taskScope === "project" && !app.selectedProjectId) app.taskScope = "today";
+        if (app.view !== "calendar") app.calendarExpandedDate = "";
         renderMain();
       } else if (action === "set-date") {
         app.selectedDate = actionElement.dataset.date;
@@ -2533,6 +3165,13 @@
         openEditor(actionElement.dataset.id);
       } else if (action === "quick-add") {
         app.quick = defaultQuickDraft();
+        app.quickMenu = "";
+        app.sheet = "quick";
+        renderQuickSheet();
+      } else if (action === "quick-add-at") {
+        event.stopPropagation();
+        app.selectedDate = actionElement.dataset.date;
+        app.quick = { ...defaultQuickDraft(), date: actionElement.dataset.date };
         app.quickMenu = "";
         app.sheet = "quick";
         renderQuickSheet();
@@ -2610,13 +3249,21 @@
         shiftCalendar(actionElement.dataset.direction);
       } else if (action === "calendar-today") {
         app.selectedDate = localISO(new Date());
+        app.calendarExpandedDate = "";
         renderMain();
       } else if (action === "calendar-mode") {
         app.calendarMode = actionElement.dataset.mode;
+        app.calendarExpandedDate = "";
         renderMain();
-      } else if (action === "calendar-month") {
+      } else if (action === "calendar-select-date") {
+        const date = actionElement.dataset.date;
+        app.calendarExpandedDate = app.calendarExpandedDate === date ? "" : date;
+        app.selectedDate = date;
+        renderMain();
+      } else if (action === "calendar-week-focus") {
         app.selectedDate = actionElement.dataset.date;
-        app.calendarMode = "month";
+        app.calendarMode = "day";
+        app.calendarExpandedDate = "";
         renderMain();
       } else if (action === "move-overdue") {
         moveOverdue();
