@@ -1548,6 +1548,78 @@
     .settings-line { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: 11px; color: var(--muted); }
     .settings-line .spacer { flex: 1; }
     .status-dot { width: 7px; height: 7px; border-radius: 99px; background: var(--green); box-shadow: 0 0 0 4px var(--green-soft); }
+    .tab-order-help { margin: -2px 0 10px; color: var(--muted); font-size: 10px; line-height: 1.45; }
+    .tab-order-preview {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 5px;
+      padding: 6px;
+      margin-bottom: 9px;
+      border-radius: 12px;
+      background: var(--paper);
+    }
+    .tab-order-preview span {
+      min-width: 0;
+      padding: 6px 2px;
+      border-radius: 8px;
+      background: white;
+      color: var(--muted);
+      display: grid;
+      place-items: center;
+      gap: 2px;
+      font-size: 9px;
+      font-weight: 650;
+    }
+    .tab-order-preview .icon { width: 15px; height: 15px; }
+    .tab-order-row {
+      min-height: 49px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 7px 0;
+      border-top: 1px solid var(--line);
+    }
+    .tab-order-row:first-of-type { border-top: 0; }
+    .tab-order-icon {
+      flex: 0 0 34px;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      color: var(--blue);
+      background: var(--blue-soft);
+    }
+    .tab-order-copy { flex: 1; min-width: 0; }
+    .tab-order-copy strong { display: block; color: var(--ink); font-size: 12px; }
+    .tab-order-copy span { display: block; margin-top: 2px; color: var(--muted); font-size: 9px; }
+    .tab-order-action {
+      width: 31px;
+      height: 31px;
+      padding: 0;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: white;
+      color: var(--ink-soft);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+    }
+    .tab-order-action:active { transform: scale(.93); }
+    .tab-order-action:disabled { opacity: .25; cursor: default; transform: none; }
+    .tab-order-reset {
+      width: 100%;
+      height: 34px;
+      margin-top: 8px;
+      border: 1px dashed var(--line-strong);
+      border-radius: 10px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: 650;
+      cursor: pointer;
+    }
+    .tab-order-reset:disabled { opacity: .4; cursor: default; }
 
     .toast {
       position: absolute;
@@ -1701,6 +1773,20 @@
     const CALENDAR_START_HOUR = 6;
     const CALENDAR_END_HOUR = 23;
     const CALENDAR_HOUR_HEIGHT = 48;
+    const TAB_DEFINITIONS = [
+      { id: "tasks", label: "任务", iconName: "checklist", description: "任务与日期列表" },
+      { id: "matrix", label: "矩阵", iconName: "grid", description: "重要与紧急四象限" },
+      { id: "calendar", label: "日历", iconName: "calendar", description: "月、周与日日程" }
+    ];
+    const DEFAULT_TAB_ORDER = TAB_DEFINITIONS.map((tab) => tab.id);
+
+    function normalizeTabOrder(order) {
+      const requested = Array.isArray(order) ? order.filter((id) => DEFAULT_TAB_ORDER.includes(id)) : [];
+      return [
+        ...new Set(requested),
+        ...DEFAULT_TAB_ORDER.filter((id) => !requested.includes(id))
+      ];
+    }
 
     const pad = (value) => String(value).padStart(2, "0");
     const localISO = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
@@ -1884,7 +1970,12 @@
         }
       } catch (_) {}
       const today = localISO(new Date());
-      return { tasks: seedTasks(), syncAt: new Date().toISOString(), demoAnchor: today };
+      return {
+        tasks: seedTasks(),
+        syncAt: new Date().toISOString(),
+        demoAnchor: today,
+        tabOrder: DEFAULT_TAB_ORDER
+      };
     }
 
     const savedState = loadState();
@@ -1892,6 +1983,7 @@
       tasks: savedState.tasks,
       syncAt: savedState.syncAt || new Date().toISOString(),
       demoAnchor: savedState.demoAnchor || localISO(new Date()),
+      tabOrder: normalizeTabOrder(savedState.tabOrder),
       view: "tasks",
       taskScope: "today",
       selectedDate: localISO(new Date()),
@@ -1925,7 +2017,8 @@
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
         tasks: app.tasks,
         syncAt: app.syncAt,
-        demoAnchor: app.demoAnchor
+        demoAnchor: app.demoAnchor,
+        tabOrder: app.tabOrder
       }));
     }
 
@@ -2704,6 +2797,17 @@
     }
 
     function renderNav() {
+      const orderKey = app.tabOrder.join(",");
+      if (bottomNav.dataset.order !== orderKey) {
+        bottomNav.innerHTML = app.tabOrder.map((id) => {
+          const tab = TAB_DEFINITIONS.find((item) => item.id === id);
+          return `
+            <button class="nav-item" data-action="set-view" data-view="${tab.id}" aria-label="${tab.label}">
+              ${icon(tab.iconName)}<span>${tab.label}</span>
+            </button>`;
+        }).join("");
+        bottomNav.dataset.order = orderKey;
+      }
       bottomNav.querySelectorAll(".nav-item").forEach((button) => {
         button.classList.toggle("active", button.dataset.view === app.view);
       });
@@ -3231,6 +3335,36 @@
       renderPage();
     }
 
+    function renderTabOrderContent() {
+      const tabs = app.tabOrder
+        .map((id) => TAB_DEFINITIONS.find((tab) => tab.id === id))
+        .filter(Boolean);
+      return `
+        <div class="tab-order-preview">
+          ${tabs.map((tab) => `<span>${icon(tab.iconName, "xs")}${tab.label}</span>`).join("")}
+        </div>
+        ${tabs.map((tab, index) => `
+          <div class="tab-order-row">
+            <span class="tab-order-icon">${icon(tab.iconName, "sm")}</span>
+            <div class="tab-order-copy">
+              <strong>${tab.label}</strong>
+              <span>${tab.description}</span>
+            </div>
+            <button class="tab-order-action" data-action="move-tab" data-id="${tab.id}" data-direction="-1"
+              ${index === 0 ? "disabled" : ""} aria-label="${tab.label}左移" title="左移">${icon("chevron-left", "sm")}</button>
+            <button class="tab-order-action" data-action="move-tab" data-id="${tab.id}" data-direction="1"
+              ${index === tabs.length - 1 ? "disabled" : ""} aria-label="${tab.label}右移" title="右移">${icon("chevron-right", "sm")}</button>
+          </div>`).join("")}
+        <button class="tab-order-reset" data-action="reset-tab-order"
+          ${app.tabOrder.join(",") === DEFAULT_TAB_ORDER.join(",") ? "disabled" : ""}>恢复默认顺序</button>`;
+    }
+
+    function refreshTabOrderSettings() {
+      renderNav();
+      const content = document.getElementById("tabOrderContent");
+      if (content) content.innerHTML = renderTabOrderContent();
+    }
+
     function renderSettings() {
       const lastSync = new Date(app.syncAt);
       const time = `${pad(lastSync.getHours())}:${pad(lastSync.getMinutes())}`;
@@ -3252,6 +3386,11 @@
               <div class="settings-line"><span class="status-dot"></span><span>S3 兼容存储</span><span class="spacer"></span><strong style="color:var(--green)">已配置</strong></div>
               <div class="settings-line"><span>最近同步</span><span class="spacer"></span><span>今天 ${time}</span></div>
               <button class="secondary-btn" style="width:100%;margin-top:7px" data-action="simulate-sync">${icon("sync", "xs")} 立即同步</button>
+            </div>
+            <div class="settings-card">
+              <h4>底部导航</h4>
+              <p class="tab-order-help">调整“任务、矩阵、日历”的位置，返回后立即按新顺序显示。</p>
+              <div id="tabOrderContent">${renderTabOrderContent()}</div>
             </div>
             <div class="settings-card">
               <h4>原型数据</h4>
@@ -3353,8 +3492,7 @@
         app.view = actionElement.dataset.view;
         if (app.view === "tasks" && app.taskScope === "project" && !app.selectedProjectId) app.taskScope = "today";
         if (app.view !== "calendar") app.calendarExpandedDate = "";
-        const order = ["tasks", "matrix", "calendar"];
-        const direction = order.indexOf(app.view) < order.indexOf(previousView) ? -1 : 1;
+        const direction = app.tabOrder.indexOf(app.view) < app.tabOrder.indexOf(previousView) ? -1 : 1;
         transitionMain("slide", direction, { scrollTop: 0 });
       } else if (action === "set-date") {
         const previousDate = app.selectedDate;
@@ -3491,6 +3629,24 @@
         app.calendarMode = "day";
         app.calendarExpandedDate = "";
         transitionMain("zoom", 1, { scrollTop: 0 });
+      } else if (action === "move-tab") {
+        const tabId = actionElement.dataset.id;
+        const direction = Number(actionElement.dataset.direction);
+        const currentIndex = app.tabOrder.indexOf(tabId);
+        const targetIndex = currentIndex + direction;
+        if (currentIndex >= 0 && targetIndex >= 0 && targetIndex < app.tabOrder.length) {
+          const nextOrder = app.tabOrder.slice();
+          [nextOrder[currentIndex], nextOrder[targetIndex]] = [nextOrder[targetIndex], nextOrder[currentIndex]];
+          app.tabOrder = nextOrder;
+          persist();
+          refreshTabOrderSettings();
+          showToast("底部导航顺序已更新");
+        }
+      } else if (action === "reset-tab-order") {
+        app.tabOrder = DEFAULT_TAB_ORDER.slice();
+        persist();
+        refreshTabOrderSettings();
+        showToast("已恢复默认顺序");
       } else if (action === "move-overdue") {
         moveOverdue();
       } else if (action === "add-project") {
