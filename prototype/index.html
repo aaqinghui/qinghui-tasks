@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Cache-Control" content="no-store">
   <meta name="theme-color" content="#f5f7fb">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%234772fa'/%3E%3Cpath d='M19 23h26M19 32h19M19 41h26' stroke='white' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
   <title>清辉清单 · 移动端交互原型</title>
@@ -95,16 +96,42 @@
     .screen {
       view-transition-name: app-screen;
       height: 100%;
-      overflow: hidden auto;
-      overscroll-behavior: contain;
+      overflow: hidden;
       scrollbar-width: none;
-      padding-bottom: calc(78px + env(safe-area-inset-bottom));
       background:
         linear-gradient(180deg, rgba(255,255,255,.94) 0, rgba(245,247,251,0) 16rem),
         var(--paper);
     }
     .screen::-webkit-scrollbar { display: none; }
-    .screen.no-nav { padding-bottom: 0; }
+    .view-pager {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      position: relative;
+    }
+    .view-track {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      will-change: transform;
+      backface-visibility: hidden;
+      transition: transform .46s cubic-bezier(.22, .78, .2, 1);
+    }
+    .view-track.no-transition { transition: none; }
+    .view-panel {
+      flex: 0 0 100%;
+      width: 100%;
+      height: 100%;
+      overflow: hidden auto;
+      overscroll-behavior: contain;
+      scrollbar-width: none;
+      padding-bottom: calc(78px + env(safe-area-inset-bottom));
+      background: var(--paper);
+      backface-visibility: hidden;
+      transform: translateZ(0);
+    }
+    .view-panel::-webkit-scrollbar { display: none; }
+    .view-panel[aria-hidden="true"] { pointer-events: none; }
 
     ::view-transition-group(app-screen) {
       animation-duration: .34s;
@@ -499,6 +526,8 @@
       background: rgba(255,255,255,.92);
       border-top: 1px solid rgba(228, 232, 241, .9);
       backdrop-filter: blur(20px) saturate(1.25);
+      backface-visibility: hidden;
+      transform: translateZ(0);
     }
     .nav-item {
       border: 0;
@@ -2725,6 +2754,7 @@
     }
 
     let activeViewTransition = null;
+    const viewScrollPositions = { tasks: 0, matrix: 0, calendar: 0 };
     const TRANSITION_CLASSES = ["vt-slide-forward", "vt-slide-back", "vt-fade", "vt-zoom"];
 
     function transitionMain(kind = "fade", direction = 1, options = {}) {
@@ -2781,19 +2811,83 @@
       return modes.indexOf(nextMode) < modes.indexOf(previousMode) ? -1 : 1;
     }
 
+    function renderViewContent(view) {
+      if (view === "calendar") return renderCalendarView();
+      if (view === "matrix") return renderMatrixView();
+      return renderTasksView();
+    }
+
+    function updateViewPanelAccessibility() {
+      screen.querySelectorAll(".view-panel").forEach((panel) => {
+        const active = panel.dataset.view === app.view;
+        panel.setAttribute("aria-hidden", active ? "false" : "true");
+        panel.toggleAttribute("inert", !active);
+      });
+    }
+
     function renderMain(options = {}) {
-      const previousScrollTop = screen.scrollTop;
-      if (app.view === "calendar") screen.innerHTML = renderCalendarView();
-      else if (app.view === "matrix") screen.innerHTML = renderMatrixView();
-      else screen.innerHTML = renderTasksView();
+      const currentPanel = screen.querySelector(`.view-panel[data-view="${app.view}"]`);
+      if (currentPanel) viewScrollPositions[app.view] = currentPanel.scrollTop;
+      const activeIndex = Math.max(0, app.tabOrder.indexOf(app.view));
+      const panelMarkup = app.tabOrder.map((view) => `
+        <section class="view-panel" data-view="${view}"
+          aria-hidden="${view === app.view ? "false" : "true"}"
+          ${view === app.view ? "" : "inert"}>
+          ${renderViewContent(view)}
+        </section>`).join("");
+      screen.innerHTML = `
+        <div class="view-pager">
+          <div class="view-track" id="viewTrack" style="transform:translate3d(-${activeIndex * 100}%,0,0)">
+            ${panelMarkup}
+          </div>
+        </div>`;
       screen.classList.toggle("suppress-entry-animation", Boolean(options.suppressEntryAnimations));
-      screen.classList.remove("no-nav");
-      screen.scrollTop = Object.prototype.hasOwnProperty.call(options, "scrollTop")
+      const nextScrollTop = Object.prototype.hasOwnProperty.call(options, "scrollTop")
         ? options.scrollTop
-        : previousScrollTop;
+        : (viewScrollPositions[app.view] || 0);
+      viewScrollPositions[app.view] = nextScrollTop;
+      const activePanel = screen.querySelector(`.view-panel[data-view="${app.view}"]`);
+      if (activePanel) activePanel.scrollTop = nextScrollTop;
+      updateViewPanelAccessibility();
       renderNav();
       renderDrawer();
       fab.style.display = "grid";
+    }
+
+    function switchMainView(nextView, options = {}) {
+      if (nextView === app.view) {
+        renderMain(options);
+        return;
+      }
+      const track = document.getElementById("viewTrack");
+      const currentPanel = screen.querySelector(`.view-panel[data-view="${app.view}"]`);
+      if (currentPanel) viewScrollPositions[app.view] = currentPanel.scrollTop;
+      const previousView = app.view;
+      app.view = nextView;
+      if (!track) {
+        renderMain({ scrollTop: 0 });
+        return;
+      }
+
+      const targetPanel = screen.querySelector(`.view-panel[data-view="${nextView}"]`);
+      const restoredScrollTop = Object.prototype.hasOwnProperty.call(options, "scrollTop")
+        ? options.scrollTop
+        : (viewScrollPositions[nextView] || 0);
+      if (targetPanel) {
+        targetPanel.innerHTML = renderViewContent(nextView);
+      }
+      updateViewPanelAccessibility();
+      renderNav();
+      const targetIndex = app.tabOrder.indexOf(nextView);
+      const previousIndex = app.tabOrder.indexOf(previousView);
+      track.style.transform = `translate3d(-${Math.max(0, targetIndex) * 100}%,0,0)`;
+      track.dataset.direction = targetIndex >= previousIndex ? "forward" : "back";
+      if (targetPanel) {
+        requestAnimationFrame(() => {
+          targetPanel.scrollTop = restoredScrollTop;
+          viewScrollPositions[nextView] = targetPanel.scrollTop;
+        });
+      }
     }
 
     function renderNav() {
@@ -3360,7 +3454,7 @@
     }
 
     function refreshTabOrderSettings() {
-      renderNav();
+      renderMain();
       const content = document.getElementById("tabOrderContent");
       if (content) content.innerHTML = renderTabOrderContent();
     }
@@ -3465,35 +3559,30 @@
         app.drawerOpen = false;
         renderDrawer();
       } else if (action === "navigate-task") {
-        app.view = "tasks";
         app.taskScope = actionElement.dataset.scope;
         app.selectedProjectId = "";
         app.selectedCategory = "全部";
         app.selectedTag = "全部";
         app.drawerOpen = false;
-        transitionMain("fade", 1, { scrollTop: 0 });
+        switchMainView("tasks", { scrollTop: 0 });
       } else if (action === "navigate-category") {
-        app.view = "tasks";
         app.taskScope = "category";
         app.selectedCategory = actionElement.dataset.category;
         app.selectedTag = "全部";
         app.drawerOpen = false;
-        transitionMain("fade", 1, { scrollTop: 0 });
+        switchMainView("tasks", { scrollTop: 0 });
       } else if (action === "navigate-project") {
-        app.view = "tasks";
         app.taskScope = "project";
         app.selectedProjectId = actionElement.dataset.project;
         app.selectedCategory = "全部";
         app.selectedTag = "全部";
         app.drawerOpen = false;
-        transitionMain("fade", 1, { scrollTop: 0 });
+        switchMainView("tasks", { scrollTop: 0 });
       } else if (action === "set-view") {
-        const previousView = app.view;
-        app.view = actionElement.dataset.view;
-        if (app.view === "tasks" && app.taskScope === "project" && !app.selectedProjectId) app.taskScope = "today";
-        if (app.view !== "calendar") app.calendarExpandedDate = "";
-        const direction = app.tabOrder.indexOf(app.view) < app.tabOrder.indexOf(previousView) ? -1 : 1;
-        transitionMain("slide", direction, { scrollTop: 0 });
+        const nextView = actionElement.dataset.view;
+        if (nextView === "tasks" && app.taskScope === "project" && !app.selectedProjectId) app.taskScope = "today";
+        if (nextView !== "calendar") app.calendarExpandedDate = "";
+        switchMainView(nextView);
       } else if (action === "set-date") {
         const previousDate = app.selectedDate;
         app.selectedDate = actionElement.dataset.date;
