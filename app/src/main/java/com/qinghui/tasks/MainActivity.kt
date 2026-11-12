@@ -2896,6 +2896,11 @@ private fun QuickAddDialog(
     var categoryId by rememberSaveable(defaultCategoryId) { mutableStateOf(defaultCategoryId) }
     var priority by rememberSaveable(defaultProjectId) { mutableStateOf(TaskPriority.NONE) }
     var tagIdsJson by rememberSaveable(defaultProjectId, defaultTagIdsJson) { mutableStateOf(defaultTagIdsJson) }
+    var suppressParsedDate by rememberSaveable { mutableStateOf(false) }
+    var suppressParsedReminder by rememberSaveable { mutableStateOf(false) }
+    var suppressParsedPriority by rememberSaveable { mutableStateOf(false) }
+    var suppressParsedProject by rememberSaveable { mutableStateOf(false) }
+    var suppressParsedTags by rememberSaveable { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
     var projectMenuExpanded by remember { mutableStateOf(false) }
     var categoryMenuExpanded by remember { mutableStateOf(false) }
@@ -2904,23 +2909,64 @@ private fun QuickAddDialog(
     var showNewTagDialog by remember { mutableStateOf(false) }
     var newTagName by rememberSaveable(defaultProjectId) { mutableStateOf("") }
     val quickAddActionsScroll = rememberScrollState()
-    val tagIds = remember(tagIdsJson) { TaskTagIds.decode(tagIdsJson) }
-    val selectedProject = projects.firstOrNull { it.id == projectId } ?: TaskProject.defaultProjects.first()
+    val parsedTitle = remember(title) { QuickAddTextParser.parse(title) }
+    val manualProject = projects.firstOrNull { it.id == projectId } ?: TaskProject.defaultProjects.first()
+    val parsedProject = parsedTitle.projectName
+        .takeUnless { suppressParsedProject }
+        ?.let { name ->
+            projects.firstOrNull {
+                projectDisplayName(it).equals(name, ignoreCase = true) ||
+                    it.name.equals(name, ignoreCase = true)
+            }
+        }
+    val selectedProject = parsedProject ?: manualProject
+    val parsedPriority = parsedTitle.priority.takeUnless { suppressParsedPriority }
+    val effectivePriority = parsedPriority ?: priority
+    val parsedDueDate = parsedTitle.dueDate.takeUnless { suppressParsedDate }
+    val parsedReminderTime = parsedTitle.reminderTime.takeUnless { suppressParsedReminder }
+    val effectiveDueDate = parsedDueDate ?: selectedDate
+    val effectiveReminderTime = parsedReminderTime ?: selectedReminderTime
+    val manualTagIds = remember(tagIdsJson) { TaskTagIds.decode(tagIdsJson) }
+    val availableTagIds = selectedProject.tags.mapTo(hashSetOf()) { it.id }
+    val parsedTagNames = parsedTitle.tagNames.takeUnless { suppressParsedTags }.orEmpty()
+    val parsedTags = parsedTagNames.mapNotNull { name ->
+        selectedProject.tags.firstOrNull { it.name.equals(name, ignoreCase = true) }
+    }
+    val parsedTagIds = parsedTags.mapTo(hashSetOf()) { it.id }
+    val tagIds = (manualTagIds.filter { it in availableTagIds } + parsedTagIds).distinct()
+    val unresolvedTagNames = parsedTagNames.filter { name ->
+        selectedProject.tags.none { it.name.equals(name, ignoreCase = true) }
+    }
     val tagOptions = selectedProject.tags.sortedBy { it.name.lowercase(Locale.ROOT) }
     val selectedCategory = categories.firstOrNull { it.id == categoryId }
-    val parsedTitle = remember(title) { QuickAddTextParser.parse(title) }
-    val draft = {
-        QuickAddDraft(
+    fun buildDraft(createParsedTags: Boolean): QuickAddDraft {
+        val existingTags = selectedProject.tags.toMutableList()
+        val finalTagIds = tagIds.toMutableList()
+        val newTags = mutableListOf<ProjectTag>()
+        if (createParsedTags) {
+            parsedTagNames.forEach { name ->
+                val existing = existingTags.firstOrNull { it.name.equals(name, ignoreCase = true) }
+                val tag = existing ?: ProjectTag(name = name).also {
+                    existingTags += it
+                    newTags += it
+                }
+                if (tag.id !in finalTagIds) finalTagIds += tag.id
+            }
+            if (newTags.isNotEmpty()) {
+                onProjectTagsChanged(selectedProject.id, existingTags)
+            }
+        }
+        return QuickAddDraft(
             title = parsedTitle.title,
             note = note.trim(),
-            dueDate = parsedTitle.dueDate ?: selectedDate.ifBlank {
-                if (parsedTitle.reminderTime.orEmpty().ifBlank { selectedReminderTime }.isNotBlank()) Task.today() else ""
+            dueDate = effectiveDueDate.ifBlank {
+                if (effectiveReminderTime.isNotBlank()) Task.today() else ""
             },
-            reminderTime = parsedTitle.reminderTime ?: selectedReminderTime,
-            projectId = projectId,
+            reminderTime = effectiveReminderTime,
+            projectId = selectedProject.id,
             categoryId = categoryId,
-            priority = priority,
-            tagIdsJson = TaskTagIds.encode(tagIds),
+            priority = effectivePriority,
+            tagIdsJson = TaskTagIds.encode(finalTagIds),
         )
     }
 
@@ -2957,11 +3003,20 @@ private fun QuickAddDialog(
                             }
                         },
                     )
-                    if (parsedTitle.dueDate != null || parsedTitle.reminderTime != null) {
-                        val parsedDate = parsedTitle.dueDate ?: selectedDate.ifBlank { Task.today() }
-                        val parsedReminder = parsedTitle.reminderTime ?: selectedReminderTime
+                    val recognition = buildList {
+                        parsedDueDate?.let { add(todayDisplay(it)) }
+                        parsedReminderTime?.let { add("$it 提醒") }
+                        parsedPriority?.let { add("${it.label}优先级") }
+                        parsedTitle.projectName?.takeUnless { suppressParsedProject }?.let { name ->
+                            add(if (parsedProject == null) "@$name 未找到" else "@${parsedProject.name}")
+                        }
+                        parsedTagNames.forEach { name ->
+                            add(if (name in unresolvedTagNames) "#$name 新标签" else "#$name")
+                        }
+                    }
+                    if (recognition.isNotEmpty()) {
                         Text(
-                            "识别为 ${todayDisplay(parsedDate)}${parsedReminder.takeIf { it.isNotBlank() }?.let { " · $it 提醒" }.orEmpty()}",
+                            "识别为 ${recognition.joinToString(" · ")}",
                             modifier = Modifier.padding(start = 8.dp),
                             color = Blue,
                             fontSize = 11.sp,
@@ -2989,21 +3044,25 @@ private fun QuickAddDialog(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                         QuickAddActionChip(
-                            if (selectedDate.isBlank()) "日期" else todayDisplay(selectedDate),
-                            selectedDate.isNotBlank(),
+                            if (effectiveDueDate.isBlank()) "日期" else todayDisplay(effectiveDueDate),
+                            effectiveDueDate.isNotBlank(),
                             Icons.Filled.CalendarMonth,
                         ) { showDatePicker = true }
                         Box {
                             QuickAddActionChip(
-                                if (priority == TaskPriority.NONE) "优先级" else "${priority.label}优先级",
-                                priority != TaskPriority.NONE,
+                                if (effectivePriority == TaskPriority.NONE) "优先级" else "${effectivePriority.label}优先级",
+                                effectivePriority != TaskPriority.NONE,
                                 Icons.Filled.Flag,
                             ) { priorityMenuExpanded = true }
                             DropdownMenu(expanded = priorityMenuExpanded, onDismissRequest = { priorityMenuExpanded = false }) {
                                 TaskPriority.entries.forEach { option ->
                                     DropdownMenuItem(
                                         text = { Text(if (option == TaskPriority.NONE) "无优先级" else "${option.label}优先级") },
-                                        onClick = { priority = option; priorityMenuExpanded = false },
+                                        onClick = {
+                                            priority = option
+                                            suppressParsedPriority = true
+                                            priorityMenuExpanded = false
+                                        },
                                     )
                                 }
                             }
@@ -3029,7 +3088,10 @@ private fun QuickAddDialog(
                                         DropdownMenuItem(
                                             text = { Text(if (tag.id in tagIds) "✓ #${tag.name}" else "#${tag.name}") },
                                             onClick = {
-                                                tagIdsJson = TaskTagIds.encode(if (tag.id in tagIds) tagIds - tag.id else tagIds + tag.id)
+                                                suppressParsedTags = true
+                                                tagIdsJson = TaskTagIds.encode(
+                                                    if (tag.id in tagIds) tagIds - tag.id else tagIds + tag.id,
+                                                )
                                             },
                                         )
                                     }
@@ -3075,6 +3137,7 @@ private fun QuickAddDialog(
                                             projectId = project.id
                                             val availableTagIds = project.tags.mapTo(mutableSetOf()) { it.id }
                                             tagIdsJson = TaskTagIds.encode(tagIds.filter { it in availableTagIds })
+                                            suppressParsedProject = true
                                             projectMenuExpanded = false
                                         },
                                     )
@@ -3083,14 +3146,15 @@ private fun QuickAddDialog(
                         }
                             Box {
                                 QuickAddActionChip(
-                                    if (selectedReminderTime.isBlank()) "提醒" else selectedReminderTime,
-                                    selectedReminderTime.isNotBlank(),
+                                    if (effectiveReminderTime.isBlank()) "提醒" else effectiveReminderTime,
+                                    effectiveReminderTime.isNotBlank(),
                                     Icons.Filled.Notifications,
                                 ) {
-                                    val hour = selectedReminderTime.substringBefore(':').toIntOrNull() ?: 9
-                                    val minute = selectedReminderTime.substringAfter(':', "0").toIntOrNull() ?: 0
+                                    val hour = effectiveReminderTime.substringBefore(':').toIntOrNull() ?: 9
+                                    val minute = effectiveReminderTime.substringAfter(':', "0").toIntOrNull() ?: 0
                                     TimePickerDialog(context, { _, selectedHour, selectedMinute ->
                                         selectedReminderTime = "%02d:%02d".format(selectedHour, selectedMinute)
+                                        suppressParsedReminder = true
                                     }, hour, minute, true).show()
                                 }
                             }
@@ -3102,25 +3166,31 @@ private fun QuickAddDialog(
                             )
                         }
                     }
-                    if (selectedReminderTime.isNotBlank()) {
+                    if (effectiveReminderTime.isNotBlank()) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                "提醒于 ${selectedDate.ifBlank { Task.today() }} $selectedReminderTime",
+                                "提醒于 ${effectiveDueDate.ifBlank { Task.today() }} $effectiveReminderTime",
                                 modifier = Modifier.weight(1f),
                                 color = Blue,
                                 fontSize = 12.sp,
                             )
                             TextButton(
-                                onClick = { selectedReminderTime = "" },
+                                onClick = {
+                                    selectedReminderTime = ""
+                                    suppressParsedReminder = true
+                                },
                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp),
                             ) { Text("清除提醒", fontSize = 11.sp) }
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(enabled = parsedTitle.title.isNotBlank(), onClick = { onMore(draft()) }) { Text("详细设置") }
+                        TextButton(
+                            enabled = parsedTitle.title.isNotBlank(),
+                            onClick = { onMore(buildDraft(createParsedTags = true)) },
+                        ) { Text("详细设置") }
                         Button(
                             enabled = parsedTitle.title.isNotBlank(),
-                            onClick = { onQuickAdd(draft()) },
+                            onClick = { onQuickAdd(buildDraft(createParsedTags = true)) },
                         ) { Text("添加任务") }
                     }
                 }
@@ -3129,10 +3199,17 @@ private fun QuickAddDialog(
     }
     if (showDatePicker) {
         QuickDatePickerSheet(
-            selectedDate = selectedDate,
+            selectedDate = effectiveDueDate,
             onDismiss = { showDatePicker = false },
-            onSelect = { selectedDate = it; showDatePicker = false },
-            onChooseRange = { showDatePicker = false; onMore(draft()) },
+            onSelect = {
+                selectedDate = it
+                suppressParsedDate = true
+                showDatePicker = false
+            },
+            onChooseRange = {
+                showDatePicker = false
+                onMore(buildDraft(createParsedTags = true))
+            },
         )
     }
     if (showNewTagDialog) {
@@ -3152,10 +3229,13 @@ private fun QuickAddDialog(
                 TextButton(
                     enabled = newTagName.isNotBlank(),
                     onClick = {
-                        val projectTags = projects.firstOrNull { it.id == projectId }?.tags.orEmpty()
+                        suppressParsedTags = true
+                        val projectTags = selectedProject.tags
                         val name = newTagName.trim()
                         val tag = projectTags.firstOrNull { it.name.equals(name, ignoreCase = true) }
-                            ?: ProjectTag(name = name).also { onProjectTagsChanged(projectId, projectTags + it) }
+                            ?: ProjectTag(name = name).also {
+                                onProjectTagsChanged(selectedProject.id, projectTags + it)
+                            }
                         tagIdsJson = TaskTagIds.encode((tagIds + tag.id).distinct())
                         newTagName = ""
                         showNewTagDialog = false
