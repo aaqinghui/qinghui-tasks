@@ -1,0 +1,143 @@
+# 清辉清单 Agent 开发指南
+
+本文件是仓库级执行约定。开始任何开发前，先读本文件、`README.md` 和
+`docs/ROADMAP.md`；涉及数据或接口时同时读 `docs/DATA_MODEL.md` 和
+`docs/API.md`。
+
+## 1. 产品目标
+
+清辉清单是本地优先、可自托管的个人任务与日程应用。Android 是主线，
+思源笔记/S3 是现有同步路线；后续 HTTP 后端、Agent CLI 和其他客户端必须
+围绕同一套领域语义工作。
+
+衡量完成度时，优先级如下：
+
+1. 数据不丢失，同步结果可解释、可恢复。
+2. 核心任务流能在真实设备上完成：收集、安排、提醒、完成、查找、改期。
+3. 页面结构、信息密度和操作路径接近滴答清单，但品牌、图标和实现必须独立。
+4. 启动和常规交互保持流畅，不用网络请求阻塞本地操作。
+5. 每次里程碑都有自动化检查、设备验收证据和中文 Git 提交。
+
+“Gradle 构建通过”不等于功能完成；至少还要完成对应测试和真实交互验收。
+
+## 2. 当前架构
+
+- `app/`：Kotlin + Jetpack Compose Android 客户端，`minSdk 26`，`targetSdk 36`。
+- `app/src/main/java/com/qinghui/tasks/data/`：任务领域模型、SQLite、备份、重复规则。
+- `app/src/main/java/com/qinghui/tasks/sync/`：思源、S3、WorkManager 同步。
+- `app/src/main/java/com/qinghui/tasks/notifications/`：提醒调度与通知动作。
+- `prototype/`：用于快速验证交互的 HTML 原型，不是生产数据源。
+- `ios/`：SwiftUI 客户端与跨端同步核心；未完成前不得声称 iOS 可交付。
+- `docs/`：产品、设计、架构、数据模型、接口和路线图。
+
+已知技术债：`MainActivity.kt` 过大，元数据仍部分存放在
+`SharedPreferences`，Android 自动化测试覆盖不足。新增功能不得继续扩大
+`MainActivity.kt`；优先把纯逻辑和新页面抽到独立文件。
+
+## 3. 开发环境
+
+```bash
+./gradlew :app:assembleDebug
+./gradlew :app:testDebugUnitTest
+./gradlew :app:lintDebug
+java -version
+adb devices -l
+```
+
+Android 设计验收默认使用 `emulator-5556`，绝不要操作 `emulator-5554`。
+需要看真实视觉时优先使用有系统 UI 的 `qinghui_visual_api36` AVD；ATD
+镜像可能只能提供控件树，截图可能为黑帧。
+
+安装并启动：
+
+```bash
+adb -s emulator-5556 install -r app/build/outputs/apk/debug/app-debug.apk
+adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.MainActivity
+```
+
+APK 输出：`app/build/outputs/apk/debug/app-debug.apk`。
+
+## 4. 代码规范
+
+### Kotlin / Compose
+
+- 纯领域逻辑写在不依赖 Android 的文件中，输入输出显式，便于 JVM 单测。
+- UI 不直接执行网络和磁盘 I/O；数据库/网络操作走 repository 或 use case。
+- Compose 可组合函数按页面/组件拆分，单个文件建议不超过 800 行。
+- 新状态优先使用不可变 data class；一次性事件不要伪装成长期 UI 状态。
+- 日期用 `LocalDate`/`LocalTime` 解析，传输用 ISO-8601；时间戳统一使用
+  epoch milliseconds 或 UTC ISO-8601，不混用本地时间语义。
+- 用户可见字符串使用中文；日志、注释和代码标识优先使用英文。
+- 注释只解释不显然的约束、协议或兼容逻辑，不为简单赋值写注释。
+- 所有外部输入（备份、HTTP、JSON、自然语言）都必须有边界和错误处理。
+- 不把 token、密码、Cookie、`.env` 或真实用户数据写入源码、测试夹具或 Git。
+- 视觉改动必须考虑状态栏、导航栏、输入法和横屏/窄屏安全区。
+
+### 数据
+
+- SQLite 列名使用 `snake_case`，JSON 使用 `camelCase`。
+- 新增 SQLite 版本必须提供可重复、可回滚验证的 `onUpgrade` 迁移。
+- 删除默认软删或写 tombstone；同步成功后再做不可逆清理。
+- 任务写入与必要的检查项、提醒、同步 outbox 应在同一事务边界内。
+- 所有写请求带 `updatedAt`、`version`、`updatedBy`；冲突不能静默覆盖。
+- 元数据（项目、分类、文件夹、标签）最终以 SQLite 为本地事实源；
+  迁移期间可以保留读取回退，但不能形成两套长期真相。
+
+### 同步与 API
+
+- 本地优先。远端故障时核心 CRUD 和通知仍可用。
+- 同步使用 revision/cursor 和幂等 `mutationId`，禁止无版本整包覆盖。
+- API 错误返回稳定 `code`，客户端展示可操作的中文消息。
+- 所有网络超时、重试和授权失效必须有明确行为；不得无限重试。
+- 传输 DTO 与 UI model 分离；服务端字段变化不能让旧客户端崩溃。
+
+### 视觉与交互
+
+- 设计基准是滴答清单的真实信息架构和密度，不复制其商标、图标或专有素材。
+- 主操作必须单手可达；底栏常驻；页面切换不能整页闪断。
+- 使用统一视觉 token，颜色、圆角、字号和间距不得在组件里散落魔法值。
+- 支持 200% 字体缩放、TalkBack 可读的 content description、合理触控面积。
+- 动效服务于层级和方向，默认 180–380ms；尊重系统减少动态效果设置。
+
+## 5. 测试门禁
+
+每次提交至少满足：
+
+- `./gradlew :app:testDebugUnitTest` 通过；新增纯逻辑必须有对应测试。
+- `./gradlew :app:assembleDebug` 通过。
+- 影响 UI 时：`./gradlew :app:lintDebug` 无 error，并在 `emulator-5556`
+  执行新增路径和至少一条回归路径。
+- 影响同步时：覆盖成功、网络失败、冲突、重复重试和幂等。
+- 影响数据迁移时：覆盖全新安装和从上一版本升级。
+
+无法自动化的验收项，提交信息或交付说明中必须写明手工步骤、设备号和结果。
+
+## 6. Git 工作流
+
+- 每个可独立验收的功能或修复单独提交，不把多个无关里程碑混在一起。
+- 标题格式：`类型：中文摘要`，例如 `功能：完善安全区与底部导航`。
+- 类型使用 `功能`、`修复`、`界面`、`测试`、`文档`、`重构`、`构建`。
+- 正文简短说明用户价值、关键实现和验证方式。
+- 提交前查看 `git diff --check` 和 `git status --short`。
+- 只暂存本次自己的文件；工作区可能有用户未提交改动，禁止 `git add -A`。
+- 不修改或提交 `.env`、APK 原文件、构建产物和本地 SDK 配置。
+- 不 amend、不 reset 用户已有提交；不覆盖用户未提交的 `prototype/index.html`。
+
+示例：
+
+```text
+功能：完善 Android 安全区与底部导航
+
+顶部和底栏避让系统状态栏、导航栏与手势区域；补充 Compose 回归测试。
+```
+
+## 7. Definition of Done
+
+一个功能只有同时满足以下条件才算完成：
+
+- 用户路径可用，空态、加载、错误和恢复路径都有处理。
+- 数据模型和迁移明确，旧数据不丢失。
+- 单元测试或可重复的手工验证覆盖关键边界。
+- Debug APK 构建成功并安装到 `emulator-5556` 实际走查。
+- 文档更新，Git 提交为中文且工作区没有混入用户改动。
+- 对尚未验证的部分明确说明，不把计划或推断写成已完成。

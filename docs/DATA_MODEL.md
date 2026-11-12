@@ -1,0 +1,262 @@
+# 清辉清单数据模型
+
+本文定义客户端与服务端共享的领域语义。Android 当前使用 SQLite；
+未来服务器推荐 MySQL 8.0+ 或 PostgreSQL 15+。字段命名规则：
+数据库 `snake_case`，JSON/API `camelCase`。
+
+## 1. 核心标识与时间
+
+- `id`：字符串，推荐 UUIDv7/ULID；保留现有 `reminder_*` 兼容。
+- `workspace_id`：个人工作区；V1 默认一个 workspace。
+- `device_id`：安装级稳定标识，不上传硬件指纹。
+- `version`：单实体乐观锁版本，从 1 递增。
+- `revision`：workspace 级单调递增同步序号。
+- `created_at`、`updated_at`、`deleted_at`：UTC。
+- 业务日期：`DATE`；墙上时间：`TIME`；时区：IANA 字符串。
+
+## 2. 关系概览
+
+```text
+workspace
+  ├─ project_folder (self parent)
+  │    └─ project
+  │         ├─ kanban_column
+  │         └─ tag
+  ├─ category
+  └─ task (self parent)
+       ├─ checklist_item
+       ├─ reminder
+       ├─ task_tag
+       ├─ recurrence_rule
+       └─ occurrence_override
+
+workspace -> sync_change (oplog)
+user -> device, personal_access_token
+```
+
+## 3. 任务字段
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `id` | string | 任务稳定 ID |
+| `workspace_id` | string | 工作区 |
+| `parent_id` | string? | 父任务，禁止跨工作区 |
+| `project_id` | string | 默认 `inbox` |
+| `category_id` | string? | 分类 |
+| `kanban_column_id` | string? | 看板列 |
+| `title` | string | 1–500 字符 |
+| `note` | text | 备注 |
+| `url` | string? | 网页链接 |
+| `priority` | enum | `none/low/medium/high` |
+| `status` | enum | `open/completed/cancelled` |
+| `due_date` | date? | 开始/计划日期 |
+| `due_time` | time? | 开始/提醒墙上时间 |
+| `end_date` | date? | 结束日期 |
+| `end_time` | time? | 结束时间 |
+| `timezone` | string | IANA 时区，默认设备创建时区 |
+| `all_day` | bool | 无具体时间 |
+| `completed_at` | timestamp? | 完成时刻 |
+| `sort_order` | bigint | 手动排序 |
+| `version` | bigint | 乐观锁 |
+| `updated_by` | string | device/user id |
+| `created_at` / `updated_at` / `deleted_at` | timestamp | UTC |
+
+兼容映射：
+
+| Android/思源字段 | 服务端字段 |
+| --- | --- |
+| `date` | `due_date` |
+| `time` | `due_time` |
+| `kanbanStatus` | `kanban_column_id` |
+| `completed` | `status == completed` |
+| `repeat` | `recurrence_rule` |
+| `sort` | `sort_order` |
+
+## 4. 元数据
+
+### project
+
+`id`, `workspace_id`, `folder_id`, `name`, `color`, `icon`, `sort_order`,
+`archived`, `version`, 时间戳。
+
+约束：`inbox` 不可删除；项目删除后任务迁移到 inbox，不删任务。
+
+### project_folder
+
+`id`, `workspace_id`, `parent_id`, `name`, `icon`, `sort_order`,
+`collapsed`, `version`, 时间戳。禁止文件夹循环引用。
+
+### category
+
+`id`, `workspace_id`, `name`, `color`, `icon`, `sort_order`, `version`,
+时间戳。删除分类前将引用任务迁移到默认分类。
+
+### tag
+
+`id`, `workspace_id`, `project_id`, `name`, `color`, `version`, 时间戳。
+同一项目内名称不区分大小写唯一。
+
+### kanban_column
+
+`id`, `workspace_id`, `project_id`, `name`, `color`, `icon`, `is_fixed`,
+`sort_order`, `version`, 时间戳。项目内 `(project_id,id)` 唯一。
+
+## 5. 子实体
+
+### checklist_item
+
+`id`, `task_id`, `title`, `completed`, `sort_order`, `created_at`,
+`updated_at`。写入任务时作为聚合根的一部分校验。
+
+### reminder
+
+`id`, `task_id`, `occurrence_date`, `trigger_time`, `timezone`, `note`,
+`delivered_at`, `created_at`, `updated_at`。
+普通任务 `occurrence_date` 为空；重复实例使用原始实例日。
+
+### recurrence_rule
+
+`id`, `task_id`, `type` (`daily/weekly/monthly/yearly/custom/ebbinghaus`),
+`interval`, `week_days_json`, `month_days_json`, `months_json`,
+`end_type`, `end_date`, `end_count`, `timezone`, `config_json`。
+保留 `config_json` 兼容思源未归一化字段，但通用规则使用显式列。
+
+### occurrence_override
+
+`id`, `task_id`, `occurrence_date`, `title`, `note`, `date`, `time`,
+`end_date`, `end_time`, `reminder_times_json`, `completed`, `skipped`,
+`version`, `updated_at`。一个任务一个实例日唯一。
+
+## 6. 同步与鉴权
+
+### sync_change
+
+append-only oplog：
+
+`revision`, `workspace_id`, `entity_type`, `entity_id`, `operation`,
+`payload_json`, `entity_version`, `actor_id`, `device_id`, `created_at`。
+`revision` 在 workspace 内唯一且单调递增。
+
+### mutation_receipt
+
+`mutation_id`, `workspace_id`, `device_id`, `revision`, `created_at`。
+用于幂等重试，至少保留 90 天。
+
+### personal_access_token
+
+`id`, `user_id`, `name`, `token_hash`, `scopes_json`, `last_used_at`,
+`expires_at`, `revoked_at`, `created_at`。只存 Argon2/bcrypt hash，绝不存明文。
+
+## 7. MySQL 8 参考 DDL
+
+完整可执行文件将在后端里程碑维护在 `server/migrations/`。核心表如下：
+
+```sql
+CREATE TABLE workspaces (
+  id CHAR(26) PRIMARY KEY,
+  name VARCHAR(120) NOT NULL,
+  revision BIGINT NOT NULL DEFAULT 0,
+  created_at DATETIME(3) NOT NULL,
+  updated_at DATETIME(3) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE tasks (
+  id VARCHAR(64) PRIMARY KEY,
+  workspace_id CHAR(26) NOT NULL,
+  parent_id VARCHAR(64) NULL,
+  project_id VARCHAR(64) NOT NULL,
+  category_id VARCHAR(64) NULL,
+  kanban_column_id VARCHAR(64) NULL,
+  title VARCHAR(500) NOT NULL,
+  note MEDIUMTEXT NOT NULL,
+  url TEXT NULL,
+  priority ENUM('none','low','medium','high') NOT NULL DEFAULT 'none',
+  status ENUM('open','completed','cancelled') NOT NULL DEFAULT 'open',
+  due_date DATE NULL,
+  due_time TIME NULL,
+  end_date DATE NULL,
+  end_time TIME NULL,
+  timezone VARCHAR(64) NOT NULL DEFAULT 'Asia/Shanghai',
+  all_day BOOLEAN NOT NULL DEFAULT TRUE,
+  sort_order BIGINT NOT NULL DEFAULT 0,
+  completed_at DATETIME(3) NULL,
+  version BIGINT NOT NULL DEFAULT 1,
+  updated_by VARCHAR(64) NOT NULL,
+  created_at DATETIME(3) NOT NULL,
+  updated_at DATETIME(3) NOT NULL,
+  deleted_at DATETIME(3) NULL,
+  KEY idx_tasks_workspace_due (workspace_id, deleted_at, due_date, due_time),
+  KEY idx_tasks_project (workspace_id, project_id, deleted_at),
+  KEY idx_tasks_parent (workspace_id, parent_id),
+  CONSTRAINT fk_tasks_workspace FOREIGN KEY (workspace_id) REFERENCES workspaces(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE checklist_items (
+  id VARCHAR(64) PRIMARY KEY,
+  task_id VARCHAR(64) NOT NULL,
+  title VARCHAR(500) NOT NULL,
+  completed BOOLEAN NOT NULL DEFAULT FALSE,
+  sort_order BIGINT NOT NULL DEFAULT 0,
+  created_at DATETIME(3) NOT NULL,
+  updated_at DATETIME(3) NOT NULL,
+  KEY idx_checklist_task (task_id, sort_order),
+  CONSTRAINT fk_checklist_task FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE reminders (
+  id VARCHAR(64) PRIMARY KEY,
+  task_id VARCHAR(64) NOT NULL,
+  occurrence_date DATE NULL,
+  trigger_time TIME NOT NULL,
+  timezone VARCHAR(64) NOT NULL,
+  note VARCHAR(500) NOT NULL DEFAULT '',
+  delivered_at DATETIME(3) NULL,
+  created_at DATETIME(3) NOT NULL,
+  updated_at DATETIME(3) NOT NULL,
+  KEY idx_reminders_task (task_id, occurrence_date),
+  CONSTRAINT fk_reminders_task FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE sync_changes (
+  revision BIGINT NOT NULL,
+  workspace_id CHAR(26) NOT NULL,
+  entity_type VARCHAR(32) NOT NULL,
+  entity_id VARCHAR(64) NOT NULL,
+  operation ENUM('upsert','delete') NOT NULL,
+  payload_json JSON NOT NULL,
+  entity_version BIGINT NOT NULL,
+  actor_id VARCHAR(64) NOT NULL,
+  device_id VARCHAR(64) NOT NULL,
+  created_at DATETIME(3) NOT NULL,
+  PRIMARY KEY (workspace_id, revision),
+  KEY idx_sync_changes_entity (workspace_id, entity_type, entity_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+```
+
+## 8. 数据约束与不变量
+
+- `title` 去除首尾空白后不得为空。
+- `endDate >= dueDate`；同一天时 `endTime >= dueTime`（若有）。
+- `parentId` 不得等于自身，父子链不得成环。
+- `projectId=inbox` 始终存在且不可归档/删除。
+- 删除项目/文件夹/分类不级联删除任务。
+- 重复系列任务和实例 override 属于同一 workspace。
+- `deletedAt` 非空实体不可作为父级。
+- 所有 JSON 写入需限制大小，防止同步/备份内存放大攻击。
+
+## 9. Android 本地迁移方向
+
+SQLite 后续版本新增：
+
+- `projects`, `project_folders`, `categories`, `tags`, `kanban_columns`
+- `checklist_items`（先从 JSON 双写迁移，再读结构化表）
+- `reminders`
+- `pending_ops`, `sync_state`, `applied_mutations`
+
+迁移顺序：
+
+1. 建新表并从 `SharedPreferences`/JSON 回填。
+2. 启动时校验实体数量和关键字段。
+3. 切换读写新表，旧数据保留一个版本用于回滚读取。
+4. 备份/S3/思源协议继续输出兼容 JSON。
+5. 至少一个版本稳定后才移除旧存储读取路径。

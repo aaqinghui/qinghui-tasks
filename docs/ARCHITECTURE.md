@@ -1,0 +1,122 @@
+# 清辉清单架构
+
+## 1. 设计原则
+
+- 本地 SQLite 是客户端事实源，网络同步是异步增强。
+- 领域模型不依赖 Compose、S3 SDK 或具体 HTTP 框架。
+- 传输 DTO、数据库行和 UI model 分离，允许各自演进。
+- 所有跨设备写入采用 revision/version + tombstone；不以整文件覆盖为主路径。
+- 现有思源/S3 协议保持兼容，新 HTTP 协议独立版本化。
+
+## 2. 当前 Android 分层
+
+```text
+MainActivity / Compose UI
+        |
+        v
+TaskRepository + Metadata stores
+        |
+        +---- SQLite TaskDatabase
+        +---- SharedPreferences metadata (temporary debt)
+        +---- Keystore credential stores
+        |
+        v
+SyncCoordinator
+        |
+        +---- SiyuanSyncClient (plugin JSON)
+        +---- S3SyncClient (object JSON)
+        +---- WorkManager background sync
+
+NotificationScheduler -> AlarmManager -> ReminderReceiver
+```
+
+### 现有优点
+
+- 核心字段已覆盖任务、检查项、标签、重复、冲突和 tombstone。
+- 思源与 S3 同步已有远端快照、条件写入和失败状态。
+- Android Keystore 已用于 token/secret。
+- 备份格式包含跨端所需的大部分领域数据。
+
+### 当前需要偿还的债
+
+- `MainActivity.kt` 同时承担状态、页面、业务和对话框，难以单测。
+- 项目/分类/文件夹/标签/看板列在 `SharedPreferences`，无法和任务原子写入。
+- `TaskDatabase.saveAll()` 会清表重写，不适合在线增量同步。
+- 重复规则和自然语言解析覆盖有限，缺少系统边界测试。
+- 没有 HTTP backend、OpenAPI、Agent CLI 和 API token 生命周期。
+
+## 3. 目标模块
+
+```text
+app/
+  ui/
+    shell/        # Scaffold、导航、安全区、主题
+    tasks/        # 今天/收集箱/清单/编辑器
+    calendar/     # 月/周/日和时间轴
+    matrix/       # 四象限
+    settings/     # 同步、备份、外观
+  domain/
+    model/        # Task、Project、Category、Reminder...
+    command/      # CreateTask、CompleteTask、MoveTask...
+    query/        # TodayQuery、CalendarQuery、SearchQuery
+  data/
+    local/        # SQLite/Room、DAO、迁移
+    remote/       # Siyuan、S3、HTTP transports
+    sync/         # outbox、merge、revision
+  platform/       # 通知、文件、凭据、小组件
+
+server/
+  app/            # HTTP API
+  migrations/     # 关系型数据库迁移
+  tests/
+
+tools/qinghui-cli/  # Agent/人工命令行
+```
+
+## 4. 核心写路径
+
+1. Command handler 校验输入。
+2. 在单个本地事务中写 entity、子实体和 `pending_ops`。
+3. 立刻更新 UI 查询，不等待网络。
+4. 同步 worker 按顺序推送 mutation；成功后删除 outbox 项。
+5. 收到服务端新 revision 后增量拉取，按 LWW + tombstone 合并。
+6. 冲突无法自动解决时保留两端版本，交给用户选择。
+
+## 5. 同步协议
+
+### 现有
+
+- 思源：插件 JSON，兼容 `reminder.json`、项目/分类/文件夹/状态文件。
+- S3：单对象 JSON + ETag 条件写。
+
+### 新增 HTTP
+
+- 鉴权：`Authorization: Bearer <personal-access-token>`。
+- 标识：`X-Device-Id`，每个待推送 mutation 有 `mutationId`。
+- 拉取：`POST /v1/sync/pull`，从服务端 revision 拉增量。
+- 推送：`POST /v1/sync/push`，携带 `baseRevision` 和有序 mutations。
+- 冲突：409 返回服务端实体；客户端合并后换新 baseRevision 重推。
+- 软删：`deletedAt` tombstone 至少保留 30 天。
+
+具体字段见 `docs/DATA_MODEL.md` 和 `docs/API.md`。
+
+## 6. 时间语义
+
+- `date`/`endDate` 是用户本地日期，不在时区转换中漂移。
+- `time`/`endTime` 是用户本地墙上时间；任务同时保存 IANA `timezone`。
+- `createdAt`/`updatedAt`/`completedAt` 是 UTC 时刻，API 使用 ISO-8601。
+- 全天任务不因进入另一个时区而提前/延后一天。
+- 提醒调度在设备当前时区计算，跨时区旅行时重新调度未来提醒。
+
+## 7. 可观测性
+
+- 同步状态记录：上次尝试、上次成功、pending 数、错误 code、服务端 revision。
+- 不记录 token、完整备注、URL query、密码或用户隐私内容。
+- 调试日志必须能通过 build variant 关闭。
+
+## 8. 部署建议
+
+- 单用户：Docker Compose + API + MySQL/PostgreSQL + 反向代理 TLS。
+- API 无状态，数据库持久化；每日备份并按保留策略归档。
+- 客户端只信任 HTTPS（开发环境可显式允许局域网 HTTP）。
+- 服务器时间同步 NTP；数据库统一 UTC。
