@@ -1,0 +1,78 @@
+# 清辉清单交付说明
+
+## 1. 本次交付
+
+- Android 调试 APK：`app/build/outputs/apk/debug/app-debug.apk`
+- 主工程说明：`README.md`
+- Agent 开发规范：`AGENTS.md`
+- 服务器：`server/`，FastAPI + MySQL/SQLite
+- Agent CLI：`tools/qinghui-cli/`
+- Codex Skill：`.agents/skills/qinghui-tasks/`
+- 数据模型与 API：`docs/DATA_MODEL.md`、`docs/API.md`
+
+## 2. 首次使用
+
+1. 安装 APK：`adb install -r app/build/outputs/apk/debug/app-debug.apk`
+2. 打开侧栏 →「设置与同步」→「清辉服务器」。
+3. 填入服务器地址和 `QINGHUI_API_TOKEN`，点击「测试连接」后保存。
+4. 允许通知和精确闹钟，按需添加「清辉今日」桌面小组件。
+5. CLI 配置：
+
+```bash
+export QINGHUI_API_URL="https://tasks.example.com"
+export QINGHUI_API_TOKEN="qh_pat_..."
+export QINGHUI_TIMEZONE="Asia/Shanghai"
+```
+
+自然语言新增：
+
+```bash
+qinghui add "明天下午三点交周报 #工作 !高 提前30分钟" \
+  --idempotency-key codex-20261113-001
+```
+
+服务器部署：
+
+```bash
+cd server
+cp .env.example .env
+# 修改密码和 token
+docker compose up -d --build
+curl http://127.0.0.1:8080/health
+```
+
+## 3. 验证结果
+
+| 验收项 | 结果 |
+| --- | --- |
+| Android Debug 构建 | 通过 |
+| Kotlin JVM 测试 | 9 个快速录入测试通过 |
+| Android lint | 通过，无 error |
+| 服务器测试 | 11 个通过 |
+| CLI 自然语言写入 | 创建、幂等重试、查询通过 |
+| CLI → Android 同步 | `emulator-5556` 回到前台后自动拉取成功 |
+| Android → 服务器同步 | 本地任务、完成状态、标签推送成功 |
+| 日历视图 | 列表、年、月、周、3日、日六种模式逐项切换通过 |
+| 日历筛选 | 分类、清单、标签筛选通过；月份/选中态动画接入 |
+| 通知 | 到期投递、高重要性频道、完成动作与后台同步通过 |
+| 桌面小组件 | AppWidgetHost 真实渲染任务、快捷新增、勾选完成通过 |
+| MySQL DDL | SQLAlchemy MySQL dialect 编译通过 |
+| Docker Compose | 配置解析通过 |
+
+## 4. 仍需部署环境确认
+
+- 本机没有连接真实公网服务器；HTTPS 反向代理、域名和防火墙需要在用户服务器上配置。
+- MySQL DDL 和 Compose 配置已验证，但本次运行验证使用 SQLite；生产首次启动应检查 MySQL 日志与备份策略。
+- 微信/Harmony Agent 本体未在本机接入；已提供通用 HTTP API、CLI、Skill 和幂等策略。
+- 通知需要系统授权精确闹钟；部分厂商系统还需要允许自启动/后台运行。
+- 小组件已通过真实 AppWidgetHost 验证，不同桌面启动器的尺寸和预览样式可能略有差异。
+- APK 是 debug 签名；上架或长期分发前应配置正式 release 签名。
+- iOS/鸿蒙客户端未在本机完成模拟器验收，不作为本次 Android 交付的阻塞项。
+
+## 5. 数据与安全
+
+- 服务器是主同步链路时，思源/S3 不会自动同时覆盖主数据。
+- API Token 在 Android 使用 Keystore 加密，在 CLI 从环境变量读取。
+- 服务端当前从 `QINGHUI_API_TOKEN` 环境变量验证个人 token；不要把 `server/.env` 提交到 Git。
+- 生产环境必须使用 HTTPS，数据库只在内网暴露，并定期备份 MySQL volume。
+- 任务写入使用版本号和 mutation 幂等；冲突保留远端快照，交给用户选择。
