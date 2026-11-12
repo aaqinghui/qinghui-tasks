@@ -161,6 +161,44 @@ class QinghuiApiTest(unittest.TestCase):
         self.assertEqual(["inbox"], [project["id"] for project in body["projects"]])
         self.assertEqual({"work", "study", "life"}, {item["id"] for item in body["categories"]})
 
+    def test_create_task_idempotency_key(self) -> None:
+        headers = {**self.headers, "Idempotency-Key": "create-0001"}
+        payload = {"title": "只创建一次", "dueDate": "2026-11-16"}
+        first = self.client.post("/v1/tasks", headers=headers, json=payload)
+        second = self.client.post("/v1/tasks", headers=headers, json=payload)
+        self.assertEqual(201, first.status_code, first.text)
+        self.assertEqual(201, second.status_code, second.text)
+        self.assertEqual(first.json()["task"]["id"], second.json()["task"]["id"])
+        tasks = self.client.get("/v1/tasks", headers=self.headers).json()["tasks"]
+        self.assertEqual(1, len(tasks))
+
+    def test_agent_idempotency_key(self) -> None:
+        payload = {
+            "text": "明天下午3点开会",
+            "timezone": "Asia/Shanghai",
+            "idempotencyKey": "agent-0001",
+        }
+        first = self.client.post("/v1/agent/commands", headers=self.headers, json=payload)
+        second = self.client.post("/v1/agent/commands", headers=self.headers, json=payload)
+        self.assertEqual(200, first.status_code, first.text)
+        self.assertEqual(200, second.status_code, second.text)
+        self.assertEqual(first.json()["task"]["id"], second.json()["task"]["id"])
+        tasks = self.client.get("/v1/tasks", headers=self.headers).json()["tasks"]
+        self.assertEqual(1, len(tasks))
+
+    def test_client_tag_id_is_preserved(self) -> None:
+        task = self.create_task(
+            tagNames=[],
+            tags=[{"id": "tag_local_1", "name": "公司", "color": "#4772FA"}],
+        )
+        self.assertEqual(["tag_local_1"], task["tagIds"])
+        metadata = self.client.get("/v1/metadata", headers=self.headers).json()
+        tags = metadata["projects"][0]["tags"]
+        self.assertIn(
+            {"id": "tag_local_1", "name": "公司", "color": "#4772FA"},
+            tags,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
