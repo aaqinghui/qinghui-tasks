@@ -25,10 +25,15 @@
 - `app/`：Kotlin + Jetpack Compose Android 客户端，`minSdk 26`，`targetSdk 36`。
 - `app/src/main/java/com/qinghui/tasks/data/`：任务领域模型、SQLite、备份、重复规则。
 - `app/src/main/java/com/qinghui/tasks/sync/`：思源、S3、WorkManager 同步。
+- `server/`：FastAPI + SQLAlchemy 个人服务器，支持任务 CRUD、revision 同步与 Agent 写入。
+- `tools/qinghui-cli/`：零第三方依赖的 `qinghui` 命令行。
+- `.agents/skills/qinghui-tasks/`：Agent 创建/查询日程的仓库内 Skill 源。
 - `app/src/main/java/com/qinghui/tasks/notifications/`：提醒调度与通知动作。
 - `prototype/`：用于快速验证交互的 HTML 原型，不是生产数据源。
 - `ios/`：SwiftUI 客户端与跨端同步核心；未完成前不得声称 iOS 可交付。
 - `docs/`：产品、设计、架构、数据模型、接口和路线图。
+
+当前主链路：配置清辉服务器后优先使用 HTTP 同步；思源与 S3 为兼容/备份路线。
 
 已知技术债：`MainActivity.kt` 过大，元数据仍部分存放在
 `SharedPreferences`，Android 自动化测试覆盖不足。新增功能不得继续扩大
@@ -40,6 +45,7 @@
 ./gradlew :app:assembleDebug
 ./gradlew :app:testDebugUnitTest
 ./gradlew :app:lintDebug
+PYTHONPATH=server python3 -m unittest discover -s server/tests -v
 java -version
 adb devices -l
 ```

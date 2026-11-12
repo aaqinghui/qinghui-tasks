@@ -1,16 +1,18 @@
 # 清辉清单
 
-清辉清单是一个以 Android 原生体验为先的个人任务管理器。首版采用 Kotlin、Jetpack Compose 和 SQLite，导航和任务列表参考 TickTick 的常见使用流程，视觉、组件和资源由本项目独立实现。
+清辉清单是一个以 Android 原生体验为先、面向个人服务器的任务与日程应用。Android 使用 Kotlin、Jetpack Compose 和 SQLite；Python/FastAPI 后端负责多端与 Agent 写入；思源与 S3 保留为兼容同步/备份路线。页面结构参考成熟待办产品的常见流程，视觉、组件和资源均由本项目独立实现。
 
 ## 首版能力
 
 - 收件箱、今天、未来和项目清单视图；支持跨视图搜索，今天页可选择日期并把逾期任务顺延到所选日期。侧栏显示收集箱、今天、全部任务和清单的未完成数量，并提供分类快捷卡片。可按项目文件夹、项目、分类与标签筛选；在手机端新建、重命名、移动和归档项目清单，归档保留任务并可恢复。分类支持新建、重命名和调色。任务支持父子关系，并同步思源 `parentId`。
 - 收集箱与清单支持按日期、优先级、创建时间或标题排序，并记住上次选择。
 - 底部主导航包含任务、矩阵和日历。矩阵按紧急度与重要性分成四个独立滚动象限，支持行内完成任务。日历提供列表、年、月、周、3日和日视图；周视图可切换网格与按日期列表。日历会显示跨日期任务，时间网格空档可直接带入日期与时间创建任务。
+- 日历和矩阵可多选分类来源，并按清单、标签继续筛选；筛选状态会保留。月份翻页、主 Tab、日期选中态带有方向一致的过渡动画。
 - 新安装首次打开默认进入“今天”，后续重新启动会恢复上次使用的页面。
 - 浮动添加按钮提供无边框快速录入，可直接选择清单、分类、标签、优先级、日期和提醒；切换到完整编辑时保留这些属性。在今天视图自动使用当前日期，在项目视图自动加入当前清单。
-- 快速录入可识别常用中文日期和时间（如“明天”“下周一”“10月20日”“下午3点”），并填入日期和提醒。
+- 快速录入可识别常用中文日期和时间（如“明天”“今晚8点”“下周一”“月底”“10月20日”“下午3点”“14:30”），支持 `#标签`、`@清单`、`!高/!p1` 和“提前30分钟”。
 - 提供桌面「清辉快速添加」小组件，点击后直接打开快速录入面板。
+- 提供「清辉今日」桌面小组件，直接显示今天/逾期与近期安排，可打开任务、快速新增或在桌面勾选完成。
 - 长按应用图标可选择「新任务」快捷入口，直接打开快速录入面板。
 - 支持从其他应用分享文字或使用“处理文字”发送到清辉，直接预填快速录入标题。
 - 重新打开应用时恢复上次主页面、日期、日历模式与清单/分类/标签筛选；已删除或同步消失的筛选项会自动回到“全部”。
@@ -21,6 +23,10 @@
 - 支持删除任务；已同步任务会先在本机记录删除标记，成功同步后再从思源移除，避免任务重新出现。
 - 任务保存在本机 SQLite 中；支持一个任务设置多个提醒时刻，Android 系统通知按每个时刻单独调度。
 - 提醒通知可直接打开对应任务，提供快捷完成和延后 10 分钟；完成重复实例会同步写入对应实例状态。
+- 通知使用高重要性提醒频道，支持精确闹钟、重启/时区/时间变化/应用升级后重新调度；通知“完成”会立即更新本地并触发后台同步。
+- 在「同步与备份」中可配置自己的清辉服务器。Android 冷启动、回到前台、任务变化、通知/小组件操作后和联网后台任务都会同步；Token 使用 Android Keystore 加密保存。
+- `server/` 提供可部署的 FastAPI + MySQL/SQLite 后端，包含版本冲突、增量 revision、mutation 幂等和自然语言 Agent 接口。
+- `tools/qinghui-cli/` 提供 `qinghui` CLI；`.agents/skills/qinghui-tasks` 提供 Codex Skill，让 Agent 可以创建、查询、完成和移动日程。
 - 在「思源同步」中填入思源服务器地址和 API Token，可双向同步插件的 `reminder.json`，并读取 `project.json`、`project_folders.json`、`categories.json`、`reminder-settings.json` 显示桌面项目层级、分类和全局/项目自定义看板状态；任务看板状态可在手机端设置。
 - 可选配置 S3 兼容对象存储（AWS S3、MinIO 等），将任务和全部清单元数据同步到单个 JSON 对象。使用 SigV4、ETag `If-Match` 与首次创建 `If-None-Match: *` 防止并发覆盖；并发冲突会提示重试，不会静默覆盖。
 - 可先只读测试思源连接，再开启自动同步；自动同步会在应用启动、手机任务变更时运行，并在有网络时每 15 分钟尝试后台同步，也可手动同步并查看最近结果与失败原因。关闭自动同步会取消后台任务。
@@ -31,10 +37,26 @@
 ## 构建
 
 ```bash
-./gradlew assembleDebug
+./gradlew :app:assembleDebug
+./gradlew :app:testDebugUnitTest
+./gradlew :app:lintDebug
 ```
 
 调试 APK 输出到 `app/build/outputs/apk/debug/app-debug.apk`。工程使用本机 Android SDK 的 `local.properties`，该文件不会提交到 Git。
+
+## 服务器与 Agent
+
+```bash
+cd server
+cp .env.example .env
+# 修改 MYSQL_PASSWORD、MYSQL_ROOT_PASSWORD 和 QINGHUI_API_TOKEN
+docker compose up -d --build
+curl http://127.0.0.1:8080/health
+```
+
+Android 在「设置与同步 → 清辉服务器」填入地址和 API Token。API、数据模型与部署说明见 [server/README.md](server/README.md)、[docs/API.md](docs/API.md) 和 [docs/DATA_MODEL.md](docs/DATA_MODEL.md)。
+
+CLI 安装与示例见 [tools/qinghui-cli/README.md](tools/qinghui-cli/README.md)。Agent 使用约定见 [.agents/skills/qinghui-tasks/SKILL.md](.agents/skills/qinghui-tasks/SKILL.md)。
 
 ## iOS
 
@@ -43,10 +65,12 @@ SwiftUI 客户端工程位于 `ios/QinghuiTasks.xcodeproj`；数据核心与 And
 ## 数据与同步
 
 - 本机任务保存在应用私有目录的 SQLite 数据库中。
+- 配置清辉服务器后，服务器是主同步链路；Android 以本地 SQLite 继续离线工作，联网后通过 revision 增量拉取并推送脏数据。
+- 服务器模式记录 `serverVersion`、`serverRevision` 和远端冲突快照；版本冲突保留两端，不静默覆盖。
 - 思源连接设置用于访问 `siyuan-plugin-task-note-management` 的任务、项目、文件夹、分类和看板配置 JSON；同步保留 `repeat`、`reminderTimes` 等任务字段，任务文件使用 `/api/file/getFile` 与 `/api/file/putFile`。
 - 检查清单以 `checklistItems` 数组写入思源任务 JSON，并包含在本地 JSON 备份和 S3 对象中；SQLite v9 会从已有思源同步快照迁移此字段。
 - 任务标签以 `tagIds` 写入思源任务 JSON，项目标签元数据写入 `project.json.tags`，并随本地备份和 S3 对象同步；SQLite v10 会从已有思源同步快照迁移标签。
 - 手机新建项目追加到思源 `project.json`；项目重命名、移动文件夹、归档/恢复会按 `updatedTime` 合并写回，归档不会删除任务。分类名称和颜色会写入 `categories.json` 并按 `updatedAt` 合并。
 - 分类只允许在没有本机任务引用时删除；删除标记会随 S3 和思源同步，其他设备收到后会把仍引用该分类的任务转到“生活”，避免悬空分类。
-- S3 同步在「思源同步 → 配置 S3 兼容存储同步」中设置 Endpoint、Bucket、对象路径、Region 和密钥。任务冲突以更新时间较新的一端为准；更新时间相同但内容不同时停止同步并提示，避免覆盖。同步使用单对象 JSON，适合个人设备间同步，不是多用户协作数据库。
+- S3 同步在「同步与备份 → 配置 S3 兼容存储同步」中设置 Endpoint、Bucket、对象路径、Region 和密钥，现作为可选备份，不与服务器模式同时自动覆盖主数据。
 - 原始滴答清单 APK 仅供本机静态分析，不属于应用资源或 Git 提交内容。
