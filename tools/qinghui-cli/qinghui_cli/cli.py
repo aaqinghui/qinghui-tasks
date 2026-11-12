@@ -137,6 +137,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_parser.add_argument("--time", dest="due_time")
     add_parser.add_argument("--priority", choices=["none", "low", "medium", "high"])
     add_parser.add_argument("--project", default="inbox")
+    add_parser.add_argument("--category", default=None, help="分类 ID，例如 work/study/life")
     add_parser.add_argument("--tag", action="append", default=[])
     add_parser.add_argument("--reminder", action="append", default=[])
     add_parser.add_argument("--note", default="")
@@ -209,6 +210,7 @@ def run_command(api: Api, args: argparse.Namespace) -> Any:
                 args.tag,
                 args.reminder,
                 args.note,
+                args.category,
             ]
         ):
             return api.request(
@@ -231,6 +233,7 @@ def run_command(api: Api, args: argparse.Namespace) -> Any:
             "dueDate": args.due_date,
             "dueTime": args.due_time,
             "priority": args.priority or "none",
+            "categoryId": args.category,
             "tagNames": args.tag,
             "reminderTimes": args.reminder,
         }

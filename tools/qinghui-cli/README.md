@@ -36,6 +36,7 @@ export QINGHUI_TIMEZONE="Asia/Shanghai"
 ```bash
 qinghui whoami
 qinghui add "明天下午三点交周报 #工作 !高 提前30分钟"
+qinghui add --title "公司项目评审" --date 2026-11-20 --time 14:00 --category work
 qinghui list
 qinghui list --from 2026-11-13 --to 2026-11-20
 qinghui done a1b2c3d4
