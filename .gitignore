@@ -3,7 +3,8 @@ build/
 app/build/
 local.properties
 .env
-data/
+/data/
+/server/data/
 __pycache__/
 *.py[cod]
 server/.venv/

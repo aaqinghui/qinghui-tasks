@@ -17,6 +17,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -142,6 +149,8 @@ import com.qinghui.tasks.sync.SiyuanSettingsStore
 import com.qinghui.tasks.sync.SiyuanSyncClient
 import com.qinghui.tasks.sync.S3SettingsStore
 import com.qinghui.tasks.sync.S3SyncClient
+import com.qinghui.tasks.sync.HttpSettingsStore
+import com.qinghui.tasks.sync.HttpSyncClient
 import com.qinghui.tasks.sync.SyncWorkScheduler
 import com.qinghui.tasks.sync.SyncCoordinator
 import com.qinghui.tasks.sync.TaskCategoryStore
@@ -308,6 +317,8 @@ class MainActivity : ComponentActivity() {
         private set
     var pendingQuickAddTitle by mutableStateOf("")
         private set
+    var resumeVersion by mutableStateOf(0)
+        private set
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -335,6 +346,11 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         updatePendingTask(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumeVersion++
     }
 
     fun clearPendingTaskOpen() {
@@ -378,6 +394,7 @@ private fun QinghuiApp() {
     val repository = remember { TaskRepository(context) }
     val settings = remember { SiyuanSettingsStore(context) }
     val s3Settings = remember { S3SettingsStore(context) }
+    val httpSettings = remember { HttpSettingsStore(context) }
     val categoryStore = remember { TaskCategoryStore(context) }
     val projectStore = remember { TaskProjectStore(context) }
     val projectFolderStore = remember { ProjectFolderStore(context) }
@@ -419,6 +436,7 @@ private fun QinghuiApp() {
     var repeatEditChoice by remember { mutableStateOf<Task?>(null) }
     var showSettings by remember { mutableStateOf(false) }
     var showS3Settings by remember { mutableStateOf(false) }
+    var showHttpSettings by remember { mutableStateOf(false) }
     var showNewProject by remember { mutableStateOf(false) }
     var showNewCategory by remember { mutableStateOf(false) }
     var showProjectManager by remember { mutableStateOf(false) }
@@ -433,12 +451,23 @@ private fun QinghuiApp() {
     var selectedTagId by rememberSaveable { mutableStateOf(initialUiState.selectedTagId) }
     var selectedProjectId by rememberSaveable { mutableStateOf(initialUiState.selectedProjectId) }
     var selectedFolderId by rememberSaveable { mutableStateOf(initialUiState.selectedFolderId) }
+    var calendarCategoryFilter by rememberSaveable { mutableStateOf(initialUiState.calendarCategoryFilter) }
+    var calendarProjectId by rememberSaveable { mutableStateOf(initialUiState.calendarProjectId) }
+    var calendarTagId by rememberSaveable { mutableStateOf(initialUiState.calendarTagId) }
     var syncing by remember { mutableStateOf(false) }
     var syncingMessage by remember { mutableStateOf("正在同步思源任务…") }
     var syncQueued by remember { mutableStateOf(false) }
     var syncQueuedManual by remember { mutableStateOf(false) }
-    var lastSyncAt by remember { mutableStateOf(settings.lastSyncAt()) }
-    var syncStatus by rememberSaveable { mutableStateOf(settings.lastSyncStatus()) }
+    var lastSyncAt by remember {
+        mutableStateOf(
+            if (httpSettings.isConfigured()) httpSettings.lastSyncAt() else settings.lastSyncAt(),
+        )
+    }
+    var syncStatus by rememberSaveable {
+        mutableStateOf(
+            if (httpSettings.isConfigured()) httpSettings.lastSyncStatus() else settings.lastSyncStatus(),
+        )
+    }
 
     LaunchedEffect(activity?.pendingQuickAdd, activity?.pendingQuickAddTitle) {
         if (activity?.pendingQuickAdd == true) {
@@ -448,7 +477,20 @@ private fun QinghuiApp() {
         }
     }
 
-    LaunchedEffect(tab, selectedDate, calendarViewMode, calendarWeekGrid, taskSortMode, selectedCategory, selectedTagId, selectedProjectId, selectedFolderId) {
+    LaunchedEffect(
+        tab,
+        selectedDate,
+        calendarViewMode,
+        calendarWeekGrid,
+        taskSortMode,
+        selectedCategory,
+        selectedTagId,
+        selectedProjectId,
+        selectedFolderId,
+        calendarCategoryFilter,
+        calendarProjectId,
+        calendarTagId,
+    ) {
         uiStateStore.save(
             TaskUiState(
                 tab = tab.name,
@@ -460,6 +502,9 @@ private fun QinghuiApp() {
                 selectedTagId = selectedTagId,
                 selectedProjectId = selectedProjectId,
                 selectedFolderId = selectedFolderId,
+                calendarCategoryFilter = calendarCategoryFilter,
+                calendarProjectId = calendarProjectId,
+                calendarTagId = calendarTagId,
             ),
         )
     }
@@ -483,17 +528,37 @@ private fun QinghuiApp() {
         }
     }
 
+    val calendarCategoryIds = remember(calendarCategoryFilter) {
+        calendarCategoryFilter.split(',').map(String::trim).filter(String::isNotBlank).toSet()
+    }
+    LaunchedEffect(categories, projects, calendarCategoryFilter, calendarProjectId, calendarTagId) {
+        val validCategoryIds = categories.mapTo(hashSetOf()) { it.id }
+        val normalizedCategories = calendarCategoryIds.filter { it in validCategoryIds }
+        if (normalizedCategories.size != calendarCategoryIds.size) {
+            calendarCategoryFilter = normalizedCategories.joinToString(",")
+        }
+        if (calendarProjectId != "全部" && projects.none { it.id == calendarProjectId }) {
+            calendarProjectId = "全部"
+        }
+        val tagProjects = if (calendarProjectId == "全部") projects else projects.filter { it.id == calendarProjectId }
+        if (calendarTagId != "全部" && tagProjects.none { project -> project.tags.any { it.id == calendarTagId } }) {
+            calendarTagId = "全部"
+        }
+    }
+
     suspend fun refresh() {
         tasks = repository.all()
-        conflictTasks = repository.all(includeDeleted = true).filter { it.hasSyncConflict }
+        conflictTasks = repository.all(includeDeleted = true).filter { it.hasAnySyncConflict }
     }
 
     fun requestSync(manual: Boolean) {
-        if (!manual && !settings.autoSyncEnabled()) return
+        val httpConfigured = httpSettings.isConfigured()
         val siyuanConfigured = settings.baseUrl().isNotBlank() && settings.token().isNotBlank()
         val s3Configured = s3Settings.isConfigured()
-        if (!siyuanConfigured && !s3Configured) {
-            if (manual) Toast.makeText(context, "请先配置思源或 S3 同步", Toast.LENGTH_LONG).show()
+        if (!manual && httpConfigured && !httpSettings.autoSyncEnabled()) return
+        if (!manual && !httpConfigured && !settings.autoSyncEnabled()) return
+        if (!httpConfigured && !siyuanConfigured && !s3Configured) {
+            if (manual) Toast.makeText(context, "请先配置清辉服务器同步", Toast.LENGTH_LONG).show()
             return
         }
         if (syncing) {
@@ -508,51 +573,65 @@ private fun QinghuiApp() {
             val failures = mutableListOf<String>()
             try {
                 SyncCoordinator.withLock {
-                    if (siyuanConfigured) {
-                        syncingMessage = "正在同步思源任务…"
+                    if (httpConfigured) {
+                        syncingMessage = "正在同步清辉服务器…"
                         try {
-                            val result = SiyuanSyncClient(context).sync()
-                            result.categories?.let { categoryStore.save(it) }
-                            result.projects?.let { projectStore.save(it) }
-                            result.projectFolders?.let { projectFolderStore.save(it) }
-                            result.kanbanStatuses?.let { kanbanStatusStore.save(it) }
-                            summaries += "思源拉取 ${result.pulled}、推送 ${result.pushed}、删除 ${result.deleted}、冲突 ${result.conflicts}"
+                            val result = HttpSyncClient(context).sync()
+                            summaries += "服务器拉取 ${result.pulled}、推送 ${result.pushed}、重复 ${result.duplicates}、冲突 ${result.conflicts}"
                         } catch (error: Exception) {
-                            failures += "思源：${error.message ?: "请检查网络和设置"}"
+                            failures += "服务器：${error.message ?: "请检查网络和设置"}"
                         }
-                    }
-                    if (s3Configured) {
-                        syncingMessage = "正在同步 S3 备份…"
-                        try {
-                            val result = S3SyncClient(context).sync()
-                            summaries += "S3 拉取 ${result.pulled}、推送 ${result.pushed}"
-                        } catch (error: Exception) {
-                            failures += "S3：${error.message ?: "请检查网络和设置"}"
+                    } else {
+                        if (siyuanConfigured) {
+                            syncingMessage = "正在同步思源任务…"
+                            try {
+                                val result = SiyuanSyncClient(context).sync()
+                                result.categories?.let { categoryStore.save(it) }
+                                result.projects?.let { projectStore.save(it) }
+                                result.projectFolders?.let { projectFolderStore.save(it) }
+                                result.kanbanStatuses?.let { kanbanStatusStore.save(it) }
+                                summaries += "思源拉取 ${result.pulled}、推送 ${result.pushed}、删除 ${result.deleted}、冲突 ${result.conflicts}"
+                            } catch (error: Exception) {
+                                failures += "思源：${error.message ?: "请检查网络和设置"}"
+                            }
+                        }
+                        if (s3Configured) {
+                            syncingMessage = "正在同步 S3 备份…"
+                            try {
+                                val result = S3SyncClient(context).sync()
+                                summaries += "S3 拉取 ${result.pulled}、推送 ${result.pushed}"
+                            } catch (error: Exception) {
+                                failures += "S3：${error.message ?: "请检查网络和设置"}"
+                            }
                         }
                     }
                     val allSyncedRows = repository.all(includeDeleted = true)
                     allSyncedRows.filter { it.deleted }.forEach { NotificationScheduler.cancel(context, it.id) }
                     val refreshed = allSyncedRows.filterNot { it.deleted }
                     tasks = refreshed
-                    conflictTasks = allSyncedRows.filter { it.hasSyncConflict }
+                    conflictTasks = allSyncedRows.filter { it.hasAnySyncConflict }
                     categories = categoryStore.active()
                     projects = projectStore.all()
                     projectFolders = projectFolderStore.all()
                     kanbanStatuses = kanbanStatusStore.all()
                     refreshed.forEach { NotificationScheduler.schedule(context, it) }
                     lastSyncAt = System.currentTimeMillis()
-                    settings.recordSyncCompleted(lastSyncAt)
                     syncStatus = if (failures.isEmpty()) {
                         "同步完成：${summaries.joinToString("；")}"
                     } else {
                         "同步失败：${failures.joinToString("；")}" + if (summaries.isNotEmpty()) "；已完成：${summaries.joinToString("；")}" else ""
                     }
-                    settings.recordSyncStatus(syncStatus)
+                    if (httpConfigured) {
+                        httpSettings.recordSyncStatus(syncStatus, lastSyncAt)
+                    } else {
+                        settings.recordSyncCompleted(lastSyncAt)
+                        settings.recordSyncStatus(syncStatus)
+                    }
                     if (manual) Toast.makeText(context, syncStatus, Toast.LENGTH_LONG).show()
                 }
             } catch (error: Exception) {
-                syncStatus = "同步失败：${error.message ?: "请检查网络和思源设置"}"
-                settings.recordSyncStatus(syncStatus)
+                syncStatus = "同步失败：${error.message ?: "请检查网络和同步设置"}"
+                if (httpConfigured) httpSettings.recordSyncStatus(syncStatus) else settings.recordSyncStatus(syncStatus)
                 if (manual) Toast.makeText(context, syncStatus, Toast.LENGTH_LONG).show()
             } finally {
                 syncing = false
@@ -563,6 +642,13 @@ private fun QinghuiApp() {
                     requestSync(queuedManual)
                 }
             }
+        }
+    }
+
+    LaunchedEffect(activity?.resumeVersion) {
+        if ((activity?.resumeVersion ?: 0) > 1) {
+            refresh()
+            requestSync(manual = false)
         }
     }
 
@@ -607,6 +693,25 @@ private fun QinghuiApp() {
         }
     }
 
+    fun requestHttpConnectionTest(url: String, token: String) {
+        if (syncing) return
+        syncing = true
+        syncingMessage = "正在测试清辉服务器…"
+        scope.launch {
+            try {
+                val info = withContext(Dispatchers.IO) {
+                    HttpSyncClient(context).testConnection(url, token)
+                }
+                syncStatus = "连接成功：${info.workspaceName}，服务器 revision ${info.revision}"
+            } catch (error: Exception) {
+                syncStatus = "服务器连接失败：${error.message ?: "请检查地址、Token 和网络"}"
+            } finally {
+                syncing = false
+                syncingMessage = "正在同步任务…"
+            }
+        }
+    }
+
     LaunchedEffect(Unit) {
         refresh()
         SyncWorkScheduler.refresh(context)
@@ -622,8 +727,8 @@ private fun QinghuiApp() {
                         projects = projectStore.all()
                         projectFolders = projectFolderStore.all()
                         kanbanStatuses = kanbanStatusStore.all()
-                        lastSyncAt = settings.lastSyncAt()
-                        syncStatus = settings.lastSyncStatus()
+                        lastSyncAt = if (httpSettings.isConfigured()) httpSettings.lastSyncAt() else settings.lastSyncAt()
+                        syncStatus = if (httpSettings.isConfigured()) httpSettings.lastSyncStatus() else settings.lastSyncStatus()
                     } else {
                         requestSync(manual = false)
                     }
@@ -756,7 +861,32 @@ private fun QinghuiApp() {
     }
 
     val calendarRange = remember(selectedDate, calendarViewMode) { calendarVisibleRange(selectedDate, calendarViewMode) }
-    val visibleTasks = remember(tasks, tab, query, selectedCategory, selectedTagId, selectedProjectId, selectedFolderId, selectedDate, calendarViewMode, taskSortMode, projects, projectFolders, kanbanStatuses) {
+    val calendarScopedTasks = remember(tasks, calendarCategoryIds, calendarProjectId, calendarTagId) {
+        tasks.filter { task ->
+            (calendarCategoryIds.isEmpty() || task.categoryId in calendarCategoryIds) &&
+                (calendarProjectId == "全部" || task.projectId == calendarProjectId) &&
+                (calendarTagId == "全部" || calendarTagId in task.tagIds)
+        }
+    }
+    val visibleTasks = remember(
+        tasks,
+        tab,
+        query,
+        selectedCategory,
+        selectedTagId,
+        selectedProjectId,
+        selectedFolderId,
+        selectedDate,
+        calendarViewMode,
+        taskSortMode,
+        projects,
+        projectFolders,
+        kanbanStatuses,
+        categories,
+        calendarCategoryIds,
+        calendarProjectId,
+        calendarTagId,
+    ) {
         val today = Task.today()
         val todayDate = LocalDate.parse(selectedDate)
         val actualTodayDate = LocalDate.parse(today)
@@ -783,8 +913,19 @@ private fun QinghuiApp() {
                         (selectedTagId == "全部" || selectedTagId in task.tagIds)
                     TaskTab.Today -> !task.isAbandoned && task.scheduleDate.isNotBlank() && task.scheduleDate <= selectedDate
                     TaskTab.Upcoming -> !task.isAbandoned && (task.scheduleDate > today || (task.endDate > today && task.scheduleDate <= today))
-                    TaskTab.Calendar -> !task.isAbandoned && calendarTaskOverlaps(task, calendarRange.first, calendarRange.second)
-                    TaskTab.Matrix -> !task.completed && !task.isAbandoned
+                    TaskTab.Calendar -> {
+                        val categoryMatches = calendarCategoryIds.isEmpty() || task.categoryId in calendarCategoryIds
+                        val projectMatches = calendarProjectId == "全部" || task.projectId == calendarProjectId
+                        val tagMatches = calendarTagId == "全部" || calendarTagId in task.tagIds
+                        !task.isAbandoned && categoryMatches && projectMatches && tagMatches &&
+                            calendarTaskOverlaps(task, calendarRange.first, calendarRange.second)
+                    }
+                    TaskTab.Matrix -> {
+                        val categoryMatches = calendarCategoryIds.isEmpty() || task.categoryId in calendarCategoryIds
+                        val projectMatches = calendarProjectId == "全部" || task.projectId == calendarProjectId
+                        val tagMatches = calendarTagId == "全部" || calendarTagId in task.tagIds
+                        !task.completed && !task.isAbandoned && categoryMatches && projectMatches && tagMatches
+                    }
                     TaskTab.Lists -> {
                         val taskFolderId = projectById[task.projectId]?.folderId.orEmpty()
                         val projectActive = selectedProjectId != "全部" || projectById[task.projectId]?.archived != true
@@ -1010,13 +1151,61 @@ private fun QinghuiApp() {
                     TagFilters(selectedTagId, projects.filter { it.id == "inbox" }) { selectedTagId = it }
                 }
                 if (tab == TaskTab.Calendar && query.isBlank()) {
+                    CalendarFilterStrip(
+                        categories = categories,
+                        projects = projects,
+                        selectedCategoryIds = calendarCategoryIds,
+                        selectedProjectId = calendarProjectId,
+                        selectedTagId = calendarTagId,
+                        onToggleCategory = { categoryId ->
+                            val next = if (categoryId in calendarCategoryIds) {
+                                calendarCategoryIds - categoryId
+                            } else {
+                                calendarCategoryIds + categoryId
+                            }
+                            calendarCategoryFilter = if (next.size == categories.size) "" else next.joinToString(",")
+                        },
+                        onClearCategories = { calendarCategoryFilter = "" },
+                        onSelectProject = { calendarProjectId = it },
+                        onSelectTag = { calendarTagId = it },
+                    )
                     when (calendarViewMode) {
-                        CalendarViewMode.Month -> CalendarMonthGrid(selectedDate, tasks) { selectedDate = it }
-                        CalendarViewMode.Year -> CalendarYearGrid(selectedDate, tasks) { date ->
-                            selectedDate = date
-                            calendarViewMode = CalendarViewMode.Month
+                        CalendarViewMode.Month -> AnimatedContent(
+                            targetState = selectedDate.take(7),
+                            transitionSpec = {
+                                val direction = if (targetState >= initialState) 1 else -1
+                                (
+                                    slideInHorizontally(tween(280)) { width -> width * direction / 5 } +
+                                        fadeIn(tween(160))
+                                    ) togetherWith (
+                                    slideOutHorizontally(tween(220)) { width -> -width * direction / 6 } +
+                                        fadeOut(tween(100))
+                                    )
+                            },
+                            label = "calendar-month",
+                        ) { monthKey ->
+                            CalendarMonthGrid(selectedDate, monthKey, calendarScopedTasks) { selectedDate = it }
                         }
-                        else -> CalendarDateStrip(selectedDate, calendarViewMode, tasks) { selectedDate = it }
+                        CalendarViewMode.Year -> AnimatedContent(
+                            targetState = selectedDate.take(4),
+                            transitionSpec = {
+                                val direction = if (targetState >= initialState) 1 else -1
+                                (
+                                    slideInHorizontally(tween(280)) { width -> width * direction / 5 } +
+                                        fadeIn(tween(160))
+                                    ) togetherWith (
+                                    slideOutHorizontally(tween(220)) { width -> -width * direction / 6 } +
+                                        fadeOut(tween(100))
+                                    )
+                            },
+                            label = "calendar-year",
+                        ) { yearKey ->
+                            CalendarYearGrid(selectedDate, yearKey, calendarScopedTasks) { date ->
+                                selectedDate = date
+                                calendarViewMode = CalendarViewMode.Month
+                            }
+                        }
+                        else -> CalendarDateStrip(selectedDate, calendarViewMode, calendarScopedTasks) { selectedDate = it }
                     }
                 }
                 if (searchOpen) {
@@ -1083,7 +1272,44 @@ private fun QinghuiApp() {
                     if (selectedProjectId == "全部") projects else projects.filter { it.id == selectedProjectId },
                 ) { selectedTagId = it }
             }
-            AnimatedContent(targetState = tab, label = "task-list") { currentTab ->
+            if (tab == TaskTab.Matrix && query.isBlank()) {
+                CalendarFilterStrip(
+                    categories = categories,
+                    projects = projects,
+                    selectedCategoryIds = calendarCategoryIds,
+                    selectedProjectId = calendarProjectId,
+                    selectedTagId = calendarTagId,
+                    onToggleCategory = { categoryId ->
+                        val next = if (categoryId in calendarCategoryIds) {
+                            calendarCategoryIds - categoryId
+                        } else {
+                            calendarCategoryIds + categoryId
+                        }
+                        calendarCategoryFilter = if (next.size == categories.size) "" else next.joinToString(",")
+                    },
+                    onClearCategories = { calendarCategoryFilter = "" },
+                    onSelectProject = { calendarProjectId = it },
+                    onSelectTag = { calendarTagId = it },
+                )
+            }
+            AnimatedContent(
+                targetState = tab,
+                transitionSpec = {
+                    if (initialState in taskTabs && targetState in taskTabs) {
+                        fadeIn(tween(150)) togetherWith fadeOut(tween(90))
+                    } else {
+                        val direction = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                        (
+                            slideInHorizontally(tween(300)) { width -> width * direction / 5 } +
+                                fadeIn(tween(190))
+                            ) togetherWith (
+                            slideOutHorizontally(tween(240)) { width -> -width * direction / 6 } +
+                                fadeOut(tween(120))
+                            )
+                    }
+                },
+                label = "main-tabs",
+            ) { currentTab ->
                 if (currentTab == TaskTab.Matrix) {
                     MatrixBoard(
                         tasks = visibleTasks,
@@ -1550,12 +1776,18 @@ private fun QinghuiApp() {
             initialUrl = settings.baseUrl(),
             tokenAlreadySaved = settings.token().isNotBlank(),
             initialAutoSync = settings.autoSyncEnabled(),
+            httpConfigured = httpSettings.isConfigured(),
+            httpAutoSync = httpSettings.autoSyncEnabled(),
             lastSyncAt = lastSyncAt,
             syncStatus = syncStatus,
             syncing = syncing,
             syncingMessage = syncingMessage,
             conflictCount = conflictTasks.size,
             onDismiss = { showSettings = false },
+            onOpenHttp = {
+                showSettings = false
+                showHttpSettings = true
+            },
             onOpenS3 = {
                 showSettings = false
                 showS3Settings = true
@@ -1563,7 +1795,7 @@ private fun QinghuiApp() {
             onOpenConflicts = {
                 showSettings = false
                 scope.launch {
-                    conflictTasks = repository.all(includeDeleted = true).filter { it.hasSyncConflict }
+                    conflictTasks = repository.all(includeDeleted = true).filter { it.hasAnySyncConflict }
                     showConflicts = true
                 }
             },
@@ -1574,6 +1806,11 @@ private fun QinghuiApp() {
             },
             onAutoSyncChanged = { enabled ->
                 settings.setAutoSyncEnabled(enabled)
+                SyncWorkScheduler.refresh(context)
+                if (enabled) requestSync(manual = false)
+            },
+            onHttpAutoSyncChanged = { enabled ->
+                httpSettings.setAutoSyncEnabled(enabled)
                 SyncWorkScheduler.refresh(context)
                 if (enabled) requestSync(manual = false)
             },
@@ -1589,6 +1826,31 @@ private fun QinghuiApp() {
                 showSettings = false
                 runCatching { importBackupLauncher.launch(arrayOf(TaskBackup.MIME_TYPE, "text/plain", "*/*")) }
                     .onFailure { error -> Toast.makeText(context, "系统没有可用的文件选择器：${error.message ?: "请安装文件管理器"}", Toast.LENGTH_LONG).show() }
+            },
+        )
+    }
+
+    if (showHttpSettings) {
+        HttpSettingsDialog(
+            initialUrl = httpSettings.baseUrl(),
+            tokenAlreadySaved = httpSettings.token().isNotBlank(),
+            initialAutoSync = httpSettings.autoSyncEnabled(),
+            syncStatus = syncStatus,
+            syncing = syncing,
+            syncingMessage = syncingMessage,
+            onDismiss = { showHttpSettings = false },
+            onTest = { url, token -> requestHttpConnectionTest(url, token) },
+            onSave = { url, token, autoSync ->
+                runCatching {
+                    httpSettings.save(url, token)
+                    httpSettings.setAutoSyncEnabled(autoSync)
+                    SyncWorkScheduler.refresh(context)
+                    showHttpSettings = false
+                    Toast.makeText(context, "清辉服务器配置已保存", Toast.LENGTH_SHORT).show()
+                    requestSync(manual = true)
+                }.onFailure { error ->
+                    Toast.makeText(context, error.message ?: "保存服务器配置失败", Toast.LENGTH_LONG).show()
+                }
             },
         )
     }
@@ -1820,14 +2082,46 @@ private fun QinghuiApp() {
             onDismiss = { showConflicts = false },
             onResolve = { conflictedTask, useSiyuanVersion ->
                 scope.launch {
-                    runCatching { repository.resolveConflict(conflictedTask, useSiyuanVersion) }
+                    runCatching {
+                        if (conflictedTask.hasHttpSyncConflict) {
+                            if (useSiyuanVersion) {
+                                if (conflictedTask.httpConflictRemoteDeleted) {
+                                    repository.delete(conflictedTask)
+                                } else {
+                                    val remote = HttpSyncClient(context).decodeRemoteTask(
+                                        conflictedTask.httpConflictRemoteJson,
+                                        conflictedTask.serverRevision,
+                                    )
+                                    repository.save(remote)
+                                }
+                            } else {
+                                val remote = runCatching {
+                                    HttpSyncClient(context).decodeRemoteTask(
+                                        conflictedTask.httpConflictRemoteJson,
+                                        conflictedTask.serverRevision,
+                                    )
+                                }.getOrNull()
+                                repository.save(
+                                    conflictedTask.copy(
+                                        serverVersion = remote?.serverVersion ?: conflictedTask.serverVersion,
+                                        dirty = true,
+                                        deleted = false,
+                                        httpConflictRemoteJson = "",
+                                        httpConflictRemoteDeleted = false,
+                                    ),
+                                )
+                            }
+                        } else {
+                            repository.resolveConflict(conflictedTask, useSiyuanVersion)
+                        }
+                    }
                         .onSuccess {
                             NotificationScheduler.cancel(context, conflictedTask.id)
                             refresh()
                             repository.all().forEach { NotificationScheduler.schedule(context, it) }
                             requestSync(manual = false)
                             if (conflictTasks.isEmpty()) showConflicts = false
-                            val choice = if (useSiyuanVersion) "已采用思源版本" else "已保留手机版本，下一次同步会写回"
+                            val choice = if (useSiyuanVersion) "已采用远端版本" else "已保留手机版本，下一次同步会写回"
                             Toast.makeText(context, choice, Toast.LENGTH_LONG).show()
                         }
                         .onFailure { error -> Toast.makeText(context, error.message ?: "解决冲突失败", Toast.LENGTH_LONG).show() }
@@ -1922,9 +2216,130 @@ private fun folderFilterOptions(folders: List<ProjectFolder>): List<Pair<String,
 }
 
 @Composable
-private fun CalendarMonthGrid(selectedDate: String, tasks: List<Task>, onSelect: (String) -> Unit) {
+private fun CalendarFilterStrip(
+    categories: List<TaskCategory>,
+    projects: List<TaskProject>,
+    selectedCategoryIds: Set<String>,
+    selectedProjectId: String,
+    selectedTagId: String,
+    onToggleCategory: (String) -> Unit,
+    onClearCategories: () -> Unit,
+    onSelectProject: (String) -> Unit,
+    onSelectTag: (String) -> Unit,
+) {
+    var projectMenuExpanded by remember { mutableStateOf(false) }
+    var tagMenuExpanded by remember { mutableStateOf(false) }
+    val tagProjects = remember(projects, selectedProjectId) {
+        if (selectedProjectId == "全部") projects else projects.filter { it.id == selectedProjectId }
+    }
+    val tagOptions = remember(tagProjects) {
+        tagProjects.flatMap { it.tags }.distinctBy { it.id }.sortedBy { it.name.lowercase(Locale.ROOT) }
+    }
+    val selectedProject = projects.firstOrNull { it.id == selectedProjectId }
+    val selectedTag = tagOptions.firstOrNull { it.id == selectedTagId }
+    LazyRow(
+        modifier = Modifier.fillMaxWidth().background(Color.White),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 13.dp, vertical = 5.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        item {
+            CategoryChip("全部来源", selectedCategoryIds.isEmpty(), onClearCategories)
+        }
+        items(categories, key = { it.id }) { category ->
+            CategoryChip(category.name, category.id in selectedCategoryIds) {
+                onToggleCategory(category.id)
+            }
+        }
+        item {
+            Box {
+                CategoryChip(
+                    selectedProject?.let(::projectDisplayName) ?: "全部清单",
+                    selectedProjectId != "全部",
+                ) { projectMenuExpanded = true }
+                DropdownMenu(
+                    expanded = projectMenuExpanded,
+                    onDismissRequest = { projectMenuExpanded = false },
+                    modifier = Modifier.heightIn(max = 360.dp),
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("全部清单") },
+                        onClick = {
+                            onSelectProject("全部")
+                            projectMenuExpanded = false
+                        },
+                    )
+                    projects.filterNot { it.archived }.forEach { project ->
+                        DropdownMenuItem(
+                            text = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(projectDisplayName(project), modifier = Modifier.weight(1f))
+                                    if (selectedProjectId == project.id) {
+                                        Icon(Icons.Filled.Check, contentDescription = null, tint = Blue, modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            },
+                            onClick = {
+                                onSelectProject(project.id)
+                                projectMenuExpanded = false
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        if (tagOptions.isNotEmpty()) {
+            item {
+                Box {
+                    CategoryChip(
+                        selectedTag?.let { "#${it.name}" } ?: "全部标签",
+                        selectedTagId != "全部",
+                    ) { tagMenuExpanded = true }
+                    DropdownMenu(
+                        expanded = tagMenuExpanded,
+                        onDismissRequest = { tagMenuExpanded = false },
+                        modifier = Modifier.heightIn(max = 360.dp),
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("全部标签") },
+                            onClick = {
+                                onSelectTag("全部")
+                                tagMenuExpanded = false
+                            },
+                        )
+                        tagOptions.forEach { tag ->
+                            DropdownMenuItem(
+                                text = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text("#${tag.name}", modifier = Modifier.weight(1f))
+                                        if (selectedTagId == tag.id) {
+                                            Icon(Icons.Filled.Check, contentDescription = null, tint = Blue, modifier = Modifier.size(16.dp))
+                                        }
+                                    }
+                                },
+                                onClick = {
+                                    onSelectTag(tag.id)
+                                    tagMenuExpanded = false
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalendarMonthGrid(
+    selectedDate: String,
+    displayedMonth: String,
+    tasks: List<Task>,
+    onSelect: (String) -> Unit,
+) {
     val selected = runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() }
-    val first = selected.withDayOfMonth(1)
+    val first = runCatching {
+        java.time.YearMonth.parse(displayedMonth).atDay(1)
+    }.getOrElse { selected.withDayOfMonth(1) }
     val offset = first.dayOfWeek.value - 1
     val cellCount = ((offset + first.lengthOfMonth() + 6) / 7) * 7
     val dates = (0 until cellCount).map { first.minusDays(offset.toLong()).plusDays(it.toLong()) }
@@ -1947,13 +2362,23 @@ private fun CalendarMonthGrid(selectedDate: String, tasks: List<Task>, onSelect:
                     val currentMonth = date.month == first.month
                     val active = date == selected
                     val hasTasks = expandedTasks.any { !it.isAbandoned && calendarTaskCoversDate(it, date) }
+                    val activeBackground by animateColorAsState(
+                        targetValue = if (active) Blue else Color.Transparent,
+                        animationSpec = tween(180),
+                        label = "calendar-day-${date}",
+                    )
+                    val dotColor by animateColorAsState(
+                        targetValue = if (hasTasks) Blue else Color.Transparent,
+                        animationSpec = tween(180),
+                        label = "calendar-dot-${date}",
+                    )
                     Column(
                         modifier = Modifier.weight(1f).height(38.dp).clickable { onSelect(date.toString()) },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
                         Box(
-                            Modifier.size(27.dp).clip(CircleShape).background(if (active) Blue else Color.Transparent),
+                            Modifier.size(27.dp).clip(CircleShape).background(activeBackground),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -1963,7 +2388,7 @@ private fun CalendarMonthGrid(selectedDate: String, tasks: List<Task>, onSelect:
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
                             )
                         }
-                        Box(Modifier.padding(top = 1.dp).size(3.dp).clip(CircleShape).background(if (hasTasks) Blue else Color.Transparent))
+                        Box(Modifier.padding(top = 1.dp).size(3.dp).clip(CircleShape).background(dotColor))
                     }
                 }
             }
@@ -1972,18 +2397,24 @@ private fun CalendarMonthGrid(selectedDate: String, tasks: List<Task>, onSelect:
 }
 
 @Composable
-private fun CalendarYearGrid(selectedDate: String, tasks: List<Task>, onSelectMonth: (String) -> Unit) {
+private fun CalendarYearGrid(
+    selectedDate: String,
+    displayedYear: String,
+    tasks: List<Task>,
+    onSelectMonth: (String) -> Unit,
+) {
     val selected = runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() }
-    val expandedTasks = remember(selected.year, tasks) {
-        val first = LocalDate.of(selected.year, 1, 1)
-        val last = LocalDate.of(selected.year, 12, 31)
+    val year = displayedYear.toIntOrNull() ?: selected.year
+    val expandedTasks = remember(year, tasks) {
+        val first = LocalDate.of(year, 1, 1)
+        val last = LocalDate.of(year, 12, 31)
         tasks.flatMap { task -> if (task.supportsRepeatExpansion()) calendarRepeatOccurrences(task, first, last) else listOf(task) }
     }
     Column(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 13.dp, vertical = 7.dp)) {
         (1..12).chunked(3).forEach { rowMonths ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 rowMonths.forEach { month ->
-                    val monthStart = LocalDate.of(selected.year, month, 1)
+                    val monthStart = LocalDate.of(year, month, 1)
                     val monthEnd = monthStart.plusMonths(1).minusDays(1)
                     val count = expandedTasks.count {
                         !it.completed && !it.isAbandoned && calendarTaskOverlaps(it, monthStart, monthEnd)
@@ -1991,11 +2422,11 @@ private fun CalendarYearGrid(selectedDate: String, tasks: List<Task>, onSelectMo
                     Surface(
                         modifier = Modifier.weight(1f).padding(vertical = 3.dp).clip(RoundedCornerShape(11.dp))
                             .clickable { onSelectMonth(monthStart.toString()) },
-                        color = if (month == selected.monthValue) Blue.copy(alpha = 0.10f) else Canvas,
+                        color = if (year == selected.year && month == selected.monthValue) Blue.copy(alpha = 0.10f) else Canvas,
                         shape = RoundedCornerShape(11.dp),
                     ) {
                         Column(Modifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("${month}月", color = if (month == selected.monthValue) Blue else Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text("${month}月", color = if (year == selected.year && month == selected.monthValue) Blue else Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                             Text("$count 项", color = Muted, fontSize = 10.sp)
                         }
                     }
@@ -2028,9 +2459,23 @@ private fun CalendarDateStrip(selectedDate: String, mode: CalendarViewMode, task
             val date = start.plusDays(offset.toLong())
             val active = date == selected
             val hasTasks = expandedTasks.any { !it.isAbandoned && calendarTaskCoversDate(it, date) }
+            val background by animateColorAsState(
+                targetValue = if (active) Blue else Color.Transparent,
+                animationSpec = tween(180),
+                label = "calendar-strip-${date}",
+            )
+            val dot by animateColorAsState(
+                targetValue = when {
+                    !hasTasks -> Color.Transparent
+                    active -> Color.White
+                    else -> Blue
+                },
+                animationSpec = tween(180),
+                label = "calendar-strip-dot-${date}",
+            )
             Column(
                 modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                    .background(if (active) Blue else Color.Transparent)
+                    .background(background)
                     .clickable { onSelect(date.toString()) }
                     .padding(vertical = 5.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -2038,7 +2483,7 @@ private fun CalendarDateStrip(selectedDate: String, mode: CalendarViewMode, task
             ) {
                 Text(weekdays[date.dayOfWeek.value - 1], color = if (active) Color.White.copy(alpha = 0.8f) else Muted, fontSize = 10.sp)
                 Text(date.dayOfMonth.toString(), color = if (active) Color.White else Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Box(Modifier.size(3.dp).clip(CircleShape).background(if (hasTasks) if (active) Color.White else Blue else Color.Transparent))
+                Box(Modifier.size(3.dp).clip(CircleShape).background(dot))
             }
         }
     }
@@ -3338,7 +3783,7 @@ private fun QuickDatePickerSheet(
                             Icon(Icons.Filled.ChevronRight, contentDescription = "下个月", tint = Ink)
                         }
                     }
-                    CalendarMonthGrid(visibleMonth, emptyList()) { date ->
+                    CalendarMonthGrid(visibleMonth, visibleMonth.take(7), emptyList()) { date ->
                         pickedDate = date
                         visibleMonth = date
                     }
@@ -3994,11 +4439,15 @@ private fun SyncConflictDialog(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     tasks.forEach { task ->
-                        val remoteTitle = if (task.conflictRemoteDeleted) {
-                            "思源已删除这项任务"
+                        val isHttpConflict = task.hasHttpSyncConflict
+                        val remoteDeleted = if (isHttpConflict) task.httpConflictRemoteDeleted else task.conflictRemoteDeleted
+                        val remoteJson = if (isHttpConflict) task.httpConflictRemoteJson else task.conflictRemoteJson
+                        val remoteLabel = if (isHttpConflict) "服务器" else "思源"
+                        val remoteTitle = if (remoteDeleted) {
+                            "$remoteLabel 已删除这项任务"
                         } else {
-                            runCatching { JSONObject(task.conflictRemoteJson).optString("title", "思源版本") }
-                                .getOrDefault("思源版本")
+                            runCatching { JSONObject(remoteJson).optString("title", "$remoteLabel 版本") }
+                                .getOrDefault("$remoteLabel 版本")
                         }
                         Column(
                             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Canvas).padding(12.dp),
@@ -4006,13 +4455,13 @@ private fun SyncConflictDialog(
                         ) {
                             Text(task.title, color = Ink, fontWeight = FontWeight.SemiBold)
                             Text(if (task.deleted) "手机：准备删除" else "手机：${task.title}", color = Muted, fontSize = 12.sp)
-                            Text("思源：$remoteTitle", color = Muted, fontSize = 12.sp)
+                            Text("$remoteLabel：$remoteTitle", color = Muted, fontSize = 12.sp)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                 TextButton(onClick = { onResolve(task, false) }) {
                                     Text(if (task.deleted) "保留手机删除" else "保留手机版")
                                 }
                                 TextButton(onClick = { onResolve(task, true) }) {
-                                    Text(if (task.conflictRemoteDeleted) "采用思源删除" else "采用思源版")
+                                    Text(if (remoteDeleted) "采用远端删除" else "采用远端版")
                                 }
                             }
                         }
@@ -4025,20 +4474,108 @@ private fun SyncConflictDialog(
 }
 
 @Composable
+private fun HttpSettingsDialog(
+    initialUrl: String,
+    tokenAlreadySaved: Boolean,
+    initialAutoSync: Boolean,
+    syncStatus: String,
+    syncing: Boolean,
+    syncingMessage: String,
+    onDismiss: () -> Unit,
+    onTest: (String, String) -> Unit,
+    onSave: (String, String, Boolean) -> Unit,
+) {
+    var url by rememberSaveable { mutableStateOf(initialUrl) }
+    var token by rememberSaveable { mutableStateOf("") }
+    var autoSync by rememberSaveable { mutableStateOf(initialAutoSync) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("清辉服务器", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 500.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    "Android、CLI、微信/Harmony Agent 通过同一个 API 写入任务。服务器是主同步链路，S3 仅保留为可选举措。",
+                    color = Muted,
+                    fontSize = 12.sp,
+                )
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    label = { Text("服务器地址") },
+                    placeholder = { Text("https://tasks.example.com") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = token,
+                    onValueChange = { token = it },
+                    label = { Text("API Token${if (tokenAlreadySaved) "（留空保留已保存值）" else ""}") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    visualTransformation = PasswordVisualTransformation(),
+                )
+                Text("Token 使用 Android Keystore 加密保存。生产环境请使用 HTTPS。", color = Muted, fontSize = 11.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("自动同步", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Text("启动、任务变更和后台联网时同步", color = Muted, fontSize = 11.sp)
+                    }
+                    Switch(checked = autoSync, onCheckedChange = { autoSync = it })
+                }
+                if (syncing) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Text(syncingMessage, color = Blue, fontSize = 12.sp)
+                    }
+                } else if (syncStatus.isNotBlank()) {
+                    Text(
+                        syncStatus,
+                        color = if (syncStatus.startsWith("服务器连接失败") || syncStatus.startsWith("同步失败")) HighRed else Muted,
+                        fontSize = 11.sp,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !syncing,
+                onClick = { onTest(url, token) },
+            ) { Text("测试连接") }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onDismiss) { Text("取消") }
+                Button(
+                    enabled = url.isNotBlank() && (token.isNotBlank() || tokenAlreadySaved) && !syncing,
+                    onClick = { onSave(url, token, autoSync) },
+                ) { Text("保存并同步") }
+            }
+        },
+    )
+}
+
+@Composable
 private fun SiyuanSettingsDialog(
     initialUrl: String,
     tokenAlreadySaved: Boolean,
     initialAutoSync: Boolean,
+    httpConfigured: Boolean,
+    httpAutoSync: Boolean,
     lastSyncAt: Long,
     syncStatus: String,
     syncing: Boolean,
     syncingMessage: String,
     conflictCount: Int,
     onDismiss: () -> Unit,
+    onOpenHttp: () -> Unit,
     onOpenS3: () -> Unit,
     onOpenConflicts: () -> Unit,
     onSave: (String, String) -> Unit,
     onAutoSyncChanged: (Boolean) -> Unit,
+    onHttpAutoSyncChanged: (Boolean) -> Unit,
     onTestConnection: (String, String) -> Unit,
     onSync: () -> Unit,
     onExportBackup: () -> Unit,
@@ -4049,13 +4586,34 @@ private fun SiyuanSettingsDialog(
     var autoSync by rememberSaveable { mutableStateOf(initialAutoSync) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("思源同步", fontWeight = FontWeight.Bold) },
+        title = { Text("同步与备份", fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text("连接思源服务器，同步任务 reminder.json、项目 project.json、项目文件夹和分类 categories.json。首次同步会把远端任务拉到本机。", color = Muted, fontSize = 12.sp)
+                Text("清辉服务器", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (httpConfigured) "已作为主同步链路；Android、CLI 和 Agent 共用任务数据。" else "推荐配置自己的服务器，供 Android、CLI 和微信/Harmony Agent 共用。",
+                    color = Muted,
+                    fontSize = 12.sp,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(if (httpConfigured) "服务器已配置" else "尚未配置服务器", color = if (httpConfigured) Green else HighRed, fontSize = 13.sp)
+                        Text("服务器模式会替代思源/S3 作为主同步。", color = Muted, fontSize = 11.sp)
+                    }
+                    TextButton(onClick = onOpenHttp) { Text(if (httpConfigured) "管理" else "配置") }
+                }
+                if (httpConfigured) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("启动与任务变更时自动同步", modifier = Modifier.weight(1f), color = Ink, fontSize = 12.sp)
+                        Switch(checked = httpAutoSync, onCheckedChange = onHttpAutoSyncChanged)
+                    }
+                }
+                HorizontalDivider()
+                Text("思源兼容同步（可选）", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("连接思源服务器，同步 reminder.json、项目、项目文件夹和分类。配置清辉服务器后，该链路不会自动覆盖主数据。", color = Muted, fontSize = 12.sp)
                 OutlinedTextField(url, { url = it }, label = { Text("思源服务器地址") }, placeholder = { Text("https://notes.example.com") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(
                     token,

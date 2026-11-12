@@ -138,6 +138,11 @@ object TaskBackup {
         .put("conflictRemoteDeleted", conflictRemoteDeleted)
         .put("remoteJson", remoteJson)
         .put("baselineJson", baselineJson)
+        .put("serverVersion", serverVersion)
+        .put("serverRevision", serverRevision)
+        .put("httpRemoteJson", httpRemoteJson)
+        .put("httpConflictRemoteJson", httpConflictRemoteJson)
+        .put("httpConflictRemoteDeleted", httpConflictRemoteDeleted)
 
     private fun JSONObject.toTask(): Task {
         val id = optString("id", "")
@@ -180,6 +185,11 @@ object TaskBackup {
             conflictRemoteDeleted = optBoolean("conflictRemoteDeleted", false),
             remoteJson = optString("remoteJson", ""),
             baselineJson = optString("baselineJson", ""),
+            serverVersion = optLong("serverVersion", 0L),
+            serverRevision = optLong("serverRevision", 0L),
+            httpRemoteJson = optString("httpRemoteJson", ""),
+            httpConflictRemoteJson = optString("httpConflictRemoteJson", ""),
+            httpConflictRemoteDeleted = optBoolean("httpConflictRemoteDeleted", false),
         )
     }
 

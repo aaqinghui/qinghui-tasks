@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONObject
 
-class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.db", null, 10) {
+class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.db", null, 11) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TABLE tasks (
@@ -36,7 +36,12 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
                 conflict_remote_json TEXT NOT NULL DEFAULT '',
                 conflict_remote_deleted INTEGER NOT NULL DEFAULT 0,
                 remote_json TEXT NOT NULL DEFAULT '',
-                baseline_json TEXT NOT NULL DEFAULT ''
+                baseline_json TEXT NOT NULL DEFAULT '',
+                server_version INTEGER NOT NULL DEFAULT 0,
+                server_revision INTEGER NOT NULL DEFAULT 0,
+                http_remote_json TEXT NOT NULL DEFAULT '',
+                http_conflict_remote_json TEXT NOT NULL DEFAULT '',
+                http_conflict_remote_deleted INTEGER NOT NULL DEFAULT 0
             )""".trimIndent()
         )
         db.execSQL("CREATE INDEX tasks_due_date_idx ON tasks(due_date, due_time)")
@@ -192,6 +197,13 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
                 db.execSQL("UPDATE tasks SET tag_ids_json = ? WHERE id = ?", arrayOf(tags, id))
             }
         }
+        if (oldVersion < 11) {
+            db.execSQL("ALTER TABLE tasks ADD COLUMN server_version INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE tasks ADD COLUMN server_revision INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE tasks ADD COLUMN http_remote_json TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE tasks ADD COLUMN http_conflict_remote_json TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE tasks ADD COLUMN http_conflict_remote_deleted INTEGER NOT NULL DEFAULT 0")
+        }
     }
 
     fun all(includeDeleted: Boolean = false): List<Task> = readableDatabase.rawQuery(
@@ -287,6 +299,11 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
         put("conflict_remote_deleted", if (conflictRemoteDeleted) 1 else 0)
         put("remote_json", remoteJson)
         put("baseline_json", baselineJson)
+        put("server_version", serverVersion)
+        put("server_revision", serverRevision)
+        put("http_remote_json", httpRemoteJson)
+        put("http_conflict_remote_json", httpConflictRemoteJson)
+        put("http_conflict_remote_deleted", if (httpConflictRemoteDeleted) 1 else 0)
     }
 
     private fun Cursor.toTask() = Task(
@@ -316,6 +333,11 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
         conflictRemoteDeleted = getInt(getColumnIndexOrThrow("conflict_remote_deleted")) != 0,
         remoteJson = getString(getColumnIndexOrThrow("remote_json")),
         baselineJson = getString(getColumnIndexOrThrow("baseline_json")),
+        serverVersion = getLong(getColumnIndexOrThrow("server_version")),
+        serverRevision = getLong(getColumnIndexOrThrow("server_revision")),
+        httpRemoteJson = getString(getColumnIndexOrThrow("http_remote_json")),
+        httpConflictRemoteJson = getString(getColumnIndexOrThrow("http_conflict_remote_json")),
+        httpConflictRemoteDeleted = getInt(getColumnIndexOrThrow("http_conflict_remote_deleted")) != 0,
     )
 
     private fun findById(db: SQLiteDatabase, id: String): Task? = db.query(

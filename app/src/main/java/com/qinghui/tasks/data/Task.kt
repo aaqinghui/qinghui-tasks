@@ -40,6 +40,11 @@ data class Task(
     val conflictRemoteDeleted: Boolean = false,
     val remoteJson: String = "",
     val baselineJson: String = "",
+    val serverVersion: Long = 0L,
+    val serverRevision: Long = 0L,
+    val httpRemoteJson: String = "",
+    val httpConflictRemoteJson: String = "",
+    val httpConflictRemoteDeleted: Boolean = false,
     val repeatSeriesId: String? = null,
     val repeatInstanceDate: String? = null,
 ) {
@@ -48,6 +53,8 @@ data class Task(
     val reminderDate: String
         get() = if (dueTime.isBlank() && endTime.isNotBlank()) endDate.ifBlank { scheduleDate } else scheduleDate
     val hasSyncConflict: Boolean get() = conflictRemoteDeleted || conflictRemoteJson.isNotBlank()
+    val hasHttpSyncConflict: Boolean get() = httpConflictRemoteDeleted || httpConflictRemoteJson.isNotBlank()
+    val hasAnySyncConflict: Boolean get() = hasSyncConflict || hasHttpSyncConflict
     val checklistItems: List<TaskChecklistItem> get() = TaskChecklistItems.decode(checklistItemsJson)
     val tagIds: List<String> get() = TaskTagIds.decode(tagIdsJson)
     val isAbandoned: Boolean get() = kanbanStatus == "abandoned"

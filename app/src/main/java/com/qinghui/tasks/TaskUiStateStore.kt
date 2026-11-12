@@ -14,6 +14,9 @@ internal data class TaskUiState(
     val selectedTagId: String,
     val selectedProjectId: String,
     val selectedFolderId: String,
+    val calendarCategoryFilter: String,
+    val calendarProjectId: String,
+    val calendarTagId: String,
 )
 
 internal class TaskUiStateStore(context: Context) {
@@ -30,6 +33,9 @@ internal class TaskUiStateStore(context: Context) {
         selectedTagId = preferences.getString(KEY_TAG, "全部").orEmpty(),
         selectedProjectId = preferences.getString(KEY_PROJECT, "全部").orEmpty(),
         selectedFolderId = preferences.getString(KEY_FOLDER, "全部").orEmpty(),
+        calendarCategoryFilter = preferences.getString(KEY_CALENDAR_CATEGORIES, "").orEmpty(),
+        calendarProjectId = preferences.getString(KEY_CALENDAR_PROJECT, "全部").orEmpty(),
+        calendarTagId = preferences.getString(KEY_CALENDAR_TAG, "全部").orEmpty(),
     )
 
     fun save(state: TaskUiState) {
@@ -43,6 +49,9 @@ internal class TaskUiStateStore(context: Context) {
             .putString(KEY_TAG, state.selectedTagId)
             .putString(KEY_PROJECT, state.selectedProjectId)
             .putString(KEY_FOLDER, state.selectedFolderId)
+            .putString(KEY_CALENDAR_CATEGORIES, state.calendarCategoryFilter)
+            .putString(KEY_CALENDAR_PROJECT, state.calendarProjectId)
+            .putString(KEY_CALENDAR_TAG, state.calendarTagId)
             .apply()
     }
 
@@ -56,5 +65,8 @@ internal class TaskUiStateStore(context: Context) {
         const val KEY_TAG = "tag"
         const val KEY_PROJECT = "project"
         const val KEY_FOLDER = "folder"
+        const val KEY_CALENDAR_CATEGORIES = "calendar_categories"
+        const val KEY_CALENDAR_PROJECT = "calendar_project"
+        const val KEY_CALENDAR_TAG = "calendar_tag"
     }
 }
