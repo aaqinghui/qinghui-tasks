@@ -3,6 +3,7 @@
 ## 1. 本次交付
 
 - Android 调试 APK：`app/build/outputs/apk/debug/app-debug.apk`
+- APK SHA-256：`9ab6694fcdd3816851b9a43c2699ca1e949631d2ca01bd3662fa08db380580a7`
 - 主工程说明：`README.md`
 - Agent 开发规范：`AGENTS.md`
 - 服务器：`server/`，FastAPI + MySQL/SQLite
@@ -56,6 +57,7 @@ curl http://127.0.0.1:8080/health
 | 日历筛选 | 分类、清单、标签筛选通过；月份/选中态动画接入 |
 | 通知 | 到期投递、高重要性频道、完成动作与后台同步通过 |
 | 桌面小组件 | AppWidgetHost 真实渲染任务、快捷新增、勾选完成通过 |
+| 交互重构 | 滑动 Tab、圆形日期按压、统一任务/矩阵/日历/编辑器视觉通过 |
 | MySQL DDL | SQLAlchemy MySQL dialect 编译通过 |
 | Docker Compose | 配置解析通过 |
 
