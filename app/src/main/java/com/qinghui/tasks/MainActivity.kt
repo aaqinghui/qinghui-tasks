@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -32,8 +33,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
@@ -308,6 +311,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         updatePendingTask(intent)
         setContent {
             MaterialTheme(
@@ -818,7 +822,13 @@ private fun QinghuiApp() {
         drawerState = drawerState,
         gesturesEnabled = tab in taskTabs,
         drawerContent = {
-            ModalDrawerSheet(modifier = Modifier.width(352.dp), drawerContainerColor = Color.White) {
+            ModalDrawerSheet(
+                modifier = Modifier
+                    .width(352.dp)
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
+                drawerContainerColor = Color.White,
+            ) {
                 TaskNavigationDrawer(
                     tasks = tasks,
                     categories = categories,
@@ -862,7 +872,7 @@ private fun QinghuiApp() {
     Scaffold(
         containerColor = Canvas,
         topBar = {
-            Column(Modifier.fillMaxWidth().background(Color.White)) {
+            Column(Modifier.fillMaxWidth().background(Color.White).statusBarsPadding()) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1023,18 +1033,20 @@ private fun QinghuiApp() {
             }
         },
         bottomBar = {
-            Row(
-                Modifier.fillMaxWidth().height(58.dp).background(Color.White),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TickTickBottomItem("任务", Icons.Filled.Checklist, tab in taskTabs, Modifier.weight(1f)) {
-                    if (tab !in taskTabs) tab = TaskTab.Inbox
-                }
-                TickTickBottomItem("矩阵", Icons.Filled.GridView, tab == TaskTab.Matrix, Modifier.weight(1f)) {
-                    tab = TaskTab.Matrix
-                }
-                TickTickBottomItem("日历", Icons.Filled.CalendarMonth, tab == TaskTab.Calendar, Modifier.weight(1f)) {
-                    tab = TaskTab.Calendar
+            Column(Modifier.fillMaxWidth().background(Color.White).navigationBarsPadding()) {
+                Row(
+                    Modifier.fillMaxWidth().height(58.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TickTickBottomItem("任务", Icons.Filled.Checklist, tab in taskTabs, Modifier.weight(1f)) {
+                        if (tab !in taskTabs) tab = TaskTab.Inbox
+                    }
+                    TickTickBottomItem("矩阵", Icons.Filled.GridView, tab == TaskTab.Matrix, Modifier.weight(1f)) {
+                        tab = TaskTab.Matrix
+                    }
+                    TickTickBottomItem("日历", Icons.Filled.CalendarMonth, tab == TaskTab.Calendar, Modifier.weight(1f)) {
+                        tab = TaskTab.Calendar
+                    }
                 }
             }
         },
