@@ -3,6 +3,7 @@
 清辉清单是一个以 Android 原生体验为先、面向个人服务器的任务与日程应用。Android 使用 Kotlin、Jetpack Compose 和 SQLite；Python/FastAPI 后端负责多端与 Agent 写入；思源与 S3 保留为兼容同步/备份路线。页面结构参考成熟待办产品的常见流程，视觉、组件和资源均由本项目独立实现。
 
 本次可交付内容、验收结果和部署前注意事项见 [docs/DELIVERY.md](docs/DELIVERY.md)。
+交互与视觉重构的设计依据、组件规范和验收记录见 [docs/INTERACTION_REDESIGN.md](docs/INTERACTION_REDESIGN.md)。
 
 ## 首版能力
 
