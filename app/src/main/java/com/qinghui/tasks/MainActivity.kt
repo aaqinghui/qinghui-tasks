@@ -128,8 +128,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -2813,7 +2815,7 @@ private fun CalendarDateStrip(selectedDate: String, mode: CalendarViewMode, task
     val weekdays = listOf("一", "二", "三", "四", "五", "六", "日")
     Row(
         modifier = Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 12.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         (0 until count).forEach { offset ->
             val date = start.plusDays(offset.toLong())
@@ -2834,10 +2836,12 @@ private fun CalendarDateStrip(selectedDate: String, mode: CalendarViewMode, task
                 label = "calendar-strip-dot-${date}",
             )
             Column(
-                modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                modifier = (if (count == 1) Modifier.width(74.dp) else Modifier.weight(1f))
+                    .height(52.dp)
+                    .clip(RoundedCornerShape(16.dp))
                     .background(background)
                     .clickable { onSelect(date.toString()) }
-                    .padding(vertical = 5.dp),
+                    .padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
@@ -2846,6 +2850,7 @@ private fun CalendarDateStrip(selectedDate: String, mode: CalendarViewMode, task
                 Box(Modifier.size(3.dp).clip(CircleShape).background(dot))
             }
         }
+        if (count == 1) Spacer(Modifier.weight(1f))
     }
 }
 
@@ -2866,16 +2871,19 @@ private fun CalendarTimeline(
         3 -> 120.dp
         else -> 84.dp
     }
-    Column(modifier.fillMaxSize().background(Color.White).verticalScroll(rememberScrollState())) {
+    Column(modifier.fillMaxSize().background(Surface).verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth()) {
-            Column(Modifier.width(48.dp)) {
-                Spacer(Modifier.height(34.dp))
+            Column(Modifier.width(54.dp)) {
+                if (dayCount > 1) Spacer(Modifier.height(32.dp))
                 Box(Modifier.fillMaxWidth().height(76.dp), contentAlignment = Alignment.Center) {
-                    Text("全天", color = Muted, fontSize = 10.sp)
+                    Text("全天", color = Muted, style = MaterialTheme.typography.labelSmall)
                 }
                 hours.forEach { hour ->
-                    Box(Modifier.fillMaxWidth().height(54.dp).padding(top = 2.dp), contentAlignment = Alignment.TopCenter) {
-                        Text("%02d:00".format(hour), color = Muted, fontSize = 9.sp)
+                    Box(
+                        Modifier.fillMaxWidth().height(54.dp).padding(top = 4.dp, end = 7.dp),
+                        contentAlignment = Alignment.TopEnd,
+                    ) {
+                        Text("%02d:00".format(hour), color = Muted, style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
@@ -2886,11 +2894,23 @@ private fun CalendarTimeline(
                         if (task.scheduleDate == dateText) task else task.copy(dueTime = "", endTime = "")
                     }
                     Column(Modifier.width(columnWidth)) {
-                        Column(Modifier.fillMaxWidth().height(34.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("${date.monthValue}/${date.dayOfMonth}", color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        if (dayCount > 1) {
+                            Column(Modifier.fillMaxWidth().height(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    "${date.monthValue}/${date.dayOfMonth}",
+                                    color = Ink,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
                         }
                         Column(
-                            Modifier.fillMaxWidth().height(76.dp).border(BorderStroke(0.5.dp, Line)).padding(horizontal = 3.dp, vertical = 2.dp),
+                            Modifier.fillMaxWidth().height(76.dp)
+                                .drawBehind {
+                                    drawLine(Line, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
+                                    if (dayCount > 1) drawLine(Line, Offset(size.width, 0f), Offset(size.width, size.height), 1.dp.toPx())
+                                }
+                                .padding(horizontal = 4.dp, vertical = 3.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             dateTasks.filter { it.scheduleTime.isBlank() }.take(2).forEach { task ->
@@ -2904,11 +2924,18 @@ private fun CalendarTimeline(
                                 task.scheduleTime.substringBefore(':').toIntOrNull() == hour
                             }
                             Box(
-                                Modifier.fillMaxWidth().height(54.dp).border(BorderStroke(0.5.dp, Line))
-                                    .clickable { onAddSlot(dateText, "%02d:00".format(hour)) },
+                                Modifier.fillMaxWidth().height(54.dp)
+                                    .drawBehind {
+                                        drawLine(Line, Offset(0f, 0f), Offset(size.width, 0f), 0.8.dp.toPx())
+                                        if (dayCount > 1) drawLine(Line, Offset(size.width, 0f), Offset(size.width, size.height), 0.8.dp.toPx())
+                                    }
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                    ) { onAddSlot(dateText, "%02d:00".format(hour)) },
                                 contentAlignment = Alignment.TopStart,
                             ) {
-                                Column(Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     hourTasks.take(2).forEach { task -> CalendarTaskChip(task, columnWidth, onTaskClick) }
                                 }
                             }
@@ -2935,10 +2962,11 @@ private fun CalendarTaskChip(task: Task, columnWidth: androidx.compose.ui.unit.D
     }
     Text(
         task.title,
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp)).background(color.copy(alpha = 0.13f))
-            .clickable { onClick(task) }.padding(horizontal = 4.dp, vertical = 3.dp),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(7.dp)).background(color.copy(alpha = 0.14f))
+            .clickable { onClick(task) }.padding(horizontal = 5.dp, vertical = 4.dp),
         color = Ink,
         fontSize = if (columnWidth < 100.dp) 9.sp else 11.sp,
+        lineHeight = 13.sp,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
     )
