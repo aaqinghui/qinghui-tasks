@@ -3,6 +3,10 @@ build/
 app/build/
 local.properties
 .env
+data/
+__pycache__/
+*.py[cod]
+server/.venv/
 *.iml
 .idea/
 滴答清单.apk

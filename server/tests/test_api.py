@@ -1,0 +1,166 @@
+from __future__ import annotations
+
+import unittest
+
+from fastapi.testclient import TestClient
+
+from app.main import create_app
+
+
+class QinghuiApiTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.app = create_app(database_url="sqlite:///:memory:", api_token="secret")
+        self.client_context = TestClient(self.app)
+        self.client = self.client_context.__enter__()
+        self.headers = {
+            "Authorization": "Bearer secret",
+            "X-Device-Id": "test-device",
+        }
+
+    def tearDown(self) -> None:
+        self.client_context.__exit__(None, None, None)
+
+    def create_task(self, **overrides) -> dict:
+        payload = {
+            "title": "交周报",
+            "projectId": "inbox",
+            "dueDate": "2026-11-14",
+            "dueTime": "15:00",
+            "reminderTimes": ["14:30"],
+            "priority": "high",
+            "tagNames": ["工作"],
+        }
+        payload.update(overrides)
+        response = self.client.post("/v1/tasks", headers=self.headers, json=payload)
+        self.assertEqual(201, response.status_code, response.text)
+        return response.json()["task"]
+
+    def test_health_and_authentication(self) -> None:
+        self.assertEqual({"status": "ok"}, self.client.get("/health").json())
+        unauthorized = self.client.get("/v1/me")
+        self.assertEqual(401, unauthorized.status_code)
+        self.assertEqual("UNAUTHORIZED", unauthorized.json()["error"]["code"])
+        me = self.client.get("/v1/me", headers=self.headers)
+        self.assertEqual(200, me.status_code)
+        self.assertEqual("ws_default", me.json()["workspaceId"])
+
+    def test_create_list_and_complete_task(self) -> None:
+        task = self.create_task()
+        self.assertEqual("交周报", task["title"])
+        self.assertEqual("15:00", task["dueTime"])
+        self.assertEqual(["14:30"], task["reminderTimes"])
+        self.assertEqual(["工作"], task["tagNames"])
+        self.assertEqual("high", task["priority"])
+
+        listed = self.client.get("/v1/tasks", headers=self.headers)
+        self.assertEqual(200, listed.status_code)
+        self.assertEqual(1, len(listed.json()["tasks"]))
+
+        completed = self.client.post(
+            f"/v1/tasks/{task['id']}/complete",
+            headers=self.headers,
+            json={"completed": True, "version": task["version"]},
+        )
+        self.assertEqual(200, completed.status_code, completed.text)
+        self.assertTrue(completed.json()["task"]["completed"])
+        self.assertEqual("completed", completed.json()["task"]["status"])
+        self.assertIsNotNone(completed.json()["task"]["completedAt"])
+
+    def test_stale_version_returns_conflict(self) -> None:
+        task = self.create_task()
+        first = self.client.patch(
+            f"/v1/tasks/{task['id']}",
+            headers=self.headers,
+            json={"title": "更新后的周报", "version": task["version"]},
+        )
+        self.assertEqual(200, first.status_code, first.text)
+        stale = self.client.patch(
+            f"/v1/tasks/{task['id']}",
+            headers=self.headers,
+            json={"title": "过期覆盖", "version": task["version"]},
+        )
+        self.assertEqual(409, stale.status_code)
+        self.assertEqual("CONFLICT", stale.json()["error"]["code"])
+
+    def test_tag_is_reused_within_project(self) -> None:
+        first = self.create_task(title="任务一")
+        second = self.create_task(title="任务二")
+        self.assertEqual(first["tagIds"], second["tagIds"])
+
+    def test_sync_push_is_idempotent(self) -> None:
+        task = self.create_task()
+        mutation = {
+            "mutationId": "mutation-0001",
+            "entityType": "task",
+            "entityId": task["id"],
+            "op": "upsert",
+            "baseVersion": task["version"],
+            "entity": {**task, "title": "同步更新"},
+        }
+        first = self.client.post(
+            "/v1/sync/push",
+            headers=self.headers,
+            json={"baseRevision": 1, "deviceId": "test-device", "mutations": [mutation]},
+        )
+        self.assertEqual(200, first.status_code, first.text)
+        self.assertEqual(["mutation-0001"], first.json()["accepted"])
+        revision = first.json()["revision"]
+
+        retry = self.client.post(
+            "/v1/sync/push",
+            headers=self.headers,
+            json={"baseRevision": 1, "deviceId": "test-device", "mutations": [mutation]},
+        )
+        self.assertEqual(200, retry.status_code, retry.text)
+        self.assertEqual(["mutation-0001"], retry.json()["duplicates"])
+        self.assertEqual(revision, retry.json()["revision"])
+        tasks = self.client.get("/v1/tasks", headers=self.headers).json()["tasks"]
+        self.assertEqual("同步更新", tasks[0]["title"])
+
+    def test_pull_returns_full_changes(self) -> None:
+        task = self.create_task()
+        pulled = self.client.post(
+            "/v1/sync/pull",
+            headers=self.headers,
+            json={"sinceRevision": 0, "deviceId": "test-device"},
+        )
+        self.assertEqual(200, pulled.status_code, pulled.text)
+        body = pulled.json()
+        self.assertEqual(1, body["revision"])
+        self.assertEqual(1, len(body["changes"]))
+        self.assertEqual(task["id"], body["changes"][0]["entityId"])
+        empty = self.client.post(
+            "/v1/sync/pull",
+            headers=self.headers,
+            json={"sinceRevision": body["revision"], "deviceId": "test-device"},
+        )
+        self.assertEqual([], empty.json()["changes"])
+
+    def test_agent_quick_add(self) -> None:
+        response = self.client.post(
+            "/v1/agent/commands",
+            headers=self.headers,
+            json={
+                "text": "明天下午3点开会 #工作 !高 提前30分钟",
+                "timezone": "Asia/Shanghai",
+            },
+        )
+        self.assertEqual(200, response.status_code, response.text)
+        body = response.json()
+        self.assertEqual("create_task", body["command"])
+        self.assertEqual("开会", body["task"]["title"])
+        self.assertEqual("15:00", body["task"]["dueTime"])
+        self.assertEqual(["14:30"], body["task"]["reminderTimes"])
+        self.assertEqual("high", body["task"]["priority"])
+        self.assertEqual(["工作"], body["task"]["tagNames"])
+
+    def test_metadata_contains_seeded_defaults(self) -> None:
+        response = self.client.get("/v1/metadata", headers=self.headers)
+        self.assertEqual(200, response.status_code, response.text)
+        body = response.json()
+        self.assertEqual(["inbox"], [project["id"] for project in body["projects"]])
+        self.assertEqual({"work", "study", "life"}, {item["id"] for item in body["categories"]})
+
+
+if __name__ == "__main__":
+    unittest.main()
