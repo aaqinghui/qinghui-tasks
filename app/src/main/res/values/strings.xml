@@ -1,6 +1,8 @@
 <resources>
     <string name="app_name">清辉清单</string>
     <string name="quick_add_widget_description">在桌面快速打开任务录入</string>
+    <string name="today_tasks_widget_description">在桌面查看今天与逾期的清辉清单待办</string>
+    <string name="today_tasks_widget_label">清辉今日</string>
     <string name="shortcut_quick_add_short">新任务</string>
     <string name="shortcut_quick_add_long">快速添加任务</string>
 </resources>

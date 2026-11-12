@@ -7,7 +7,7 @@ import com.qinghui.tasks.data.TaskDatabase
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        if (intent.action !in RESCHEDULE_ACTIONS) return
         val pending = goAsync()
         Thread {
             try {
@@ -18,5 +18,14 @@ class BootReceiver : BroadcastReceiver() {
                 pending.finish()
             }
         }.start()
+    }
+
+    private companion object {
+        val RESCHEDULE_ACTIONS = setOf(
+            Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED,
+            Intent.ACTION_MY_PACKAGE_REPLACED,
+        )
     }
 }

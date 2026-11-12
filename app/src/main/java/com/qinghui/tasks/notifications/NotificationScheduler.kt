@@ -1,5 +1,7 @@
 package com.qinghui.tasks.notifications
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
@@ -18,10 +20,11 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 object NotificationScheduler {
-    private const val CHANNEL_ID = "qinghui_task_reminders"
+    private const val CHANNEL_ID = "qinghui_task_reminders_v2"
     private const val MAX_ALARMS_PER_TASK = 32
 
     fun schedule(context: Context, task: Task) {
+        ensureChannel(context)
         cancelAlarms(context, task.id)
         if (task.completed || task.deleted || task.isAbandoned || task.scheduleDate.isBlank()) return
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -69,6 +72,24 @@ object NotificationScheduler {
         repeat(MAX_ALARMS_PER_TASK) { slot ->
             NotificationManagerCompat.from(context).cancel(notificationId(taskId, slot))
         }
+    }
+
+    fun ensureChannel(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            "任务提醒",
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = "清辉清单的到期任务、重复任务和稍后提醒"
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0, 220, 120, 220)
+            enableLights(true)
+            lightColor = 0xFF4772FA.toInt()
+            setShowBadge(true)
+        }
+        manager.createNotificationChannel(channel)
     }
 
     internal fun scheduleSnooze(context: Context, taskId: String, title: String, slot: Int, occurrenceDate: String) {

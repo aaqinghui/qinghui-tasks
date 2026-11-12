@@ -1,7 +1,6 @@
 package com.qinghui.tasks.notifications
 
 import android.Manifest
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -13,6 +12,7 @@ import androidx.core.app.NotificationManagerCompat
 import com.qinghui.tasks.MainActivity
 import com.qinghui.tasks.data.TaskDatabase
 import com.qinghui.tasks.data.supportsRepeatExpansion
+import com.qinghui.tasks.sync.SyncWorkScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -36,16 +36,7 @@ class ReminderReceiver : BroadcastReceiver() {
             }
         }
 
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            manager.createNotificationChannel(
-                NotificationChannel(
-                    NotificationScheduler.channelId(),
-                    "任务提醒",
-                    NotificationManager.IMPORTANCE_HIGH,
-                ).apply { description = "清辉清单的到期任务提醒" },
-            )
-        }
+        NotificationScheduler.ensureChannel(context)
         if (Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
@@ -77,6 +68,12 @@ class ReminderReceiver : BroadcastReceiver() {
             )
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setGroup("qinghui_task_reminders")
+            .setColor(0xFF4772FA.toInt())
+            .setShowWhen(true)
+            .setOnlyAlertOnce(false)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .build()
         NotificationManagerCompat.from(context).notify(NotificationScheduler.notificationId(taskId, slot), notification)
         if (occurrenceDate.isNotBlank() && intent.action != ACTION_SNOOZE_TRIGGER) {
@@ -109,6 +106,7 @@ class ReminderReceiver : BroadcastReceiver() {
                     if (!updated.completed) NotificationScheduler.schedule(context, updated)
                 }
                 context.sendBroadcast(Intent(MainActivity.ACTION_TASKS_CHANGED).setPackage(context.packageName))
+                SyncWorkScheduler.requestImmediateSync(context)
             } finally {
                 pending.finish()
             }
