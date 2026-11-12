@@ -2,8 +2,8 @@
 
 ## 1. 本次交付
 
-- Android 调试 APK：`app/build/outputs/apk/debug/app-debug.apk`
-- APK SHA-256：`9ab6694fcdd3816851b9a43c2699ca1e949631d2ca01bd3662fa08db380580a7`
+- Android 调试 APK（0.2.0）：`app/build/outputs/apk/debug/app-debug.apk`
+- APK SHA-256：`7f04c2d13780256c1f9cdeb1614e85b9dea26b6ecad85e2a2107822a18cc5064`
 - 主工程说明：`README.md`
 - Agent 开发规范：`AGENTS.md`
 - 服务器：`server/`，FastAPI + MySQL/SQLite
