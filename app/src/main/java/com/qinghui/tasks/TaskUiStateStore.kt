@@ -6,6 +6,7 @@ import java.time.LocalDate
 
 internal data class TaskUiState(
     val tab: String,
+    val section: String,
     val selectedDate: String,
     val calendarViewMode: String,
     val calendarWeekGrid: Boolean,
@@ -22,25 +23,42 @@ internal data class TaskUiState(
 internal class TaskUiStateStore(context: Context) {
     private val preferences = context.applicationContext.getSharedPreferences("task_ui_state", Context.MODE_PRIVATE)
 
-    fun load(): TaskUiState = TaskUiState(
-        tab = preferences.getString(KEY_TAB, "Today").orEmpty(),
-        selectedDate = preferences.getString(KEY_DATE, Task.today()).orEmpty()
-            .takeIf { runCatching { LocalDate.parse(it) }.isSuccess } ?: Task.today(),
-        calendarViewMode = preferences.getString(KEY_CALENDAR_MODE, "Month").orEmpty(),
-        calendarWeekGrid = preferences.getBoolean(KEY_CALENDAR_WEEK_GRID, true),
-        taskSortMode = preferences.getString(KEY_TASK_SORT_MODE, "Date").orEmpty(),
-        selectedCategory = preferences.getString(KEY_CATEGORY, "全部").orEmpty(),
-        selectedTagId = preferences.getString(KEY_TAG, "全部").orEmpty(),
-        selectedProjectId = preferences.getString(KEY_PROJECT, "全部").orEmpty(),
-        selectedFolderId = preferences.getString(KEY_FOLDER, "全部").orEmpty(),
-        calendarCategoryFilter = preferences.getString(KEY_CALENDAR_CATEGORIES, "").orEmpty(),
-        calendarProjectId = preferences.getString(KEY_CALENDAR_PROJECT, "全部").orEmpty(),
-        calendarTagId = preferences.getString(KEY_CALENDAR_TAG, "全部").orEmpty(),
-    )
+    fun load(): TaskUiState {
+        val legacyTab = preferences.getString(KEY_TAB, "Today").orEmpty()
+        val lastTaskTab = preferences.getString(KEY_LAST_TASK_TAB, "").orEmpty()
+        val taskTab = sequenceOf(legacyTab, lastTaskTab)
+            .firstOrNull { it in taskTabNames }
+            ?: "Today"
+        val section = preferences.getString(KEY_MAIN_SECTION, "").orEmpty()
+            .takeIf { it in mainSectionNames }
+            ?: when (legacyTab) {
+                "Matrix" -> "Matrix"
+                "Calendar" -> "Calendar"
+                else -> "Tasks"
+            }
+        return TaskUiState(
+            tab = taskTab,
+            section = section,
+            selectedDate = preferences.getString(KEY_DATE, Task.today()).orEmpty()
+                .takeIf { runCatching { LocalDate.parse(it) }.isSuccess } ?: Task.today(),
+            calendarViewMode = preferences.getString(KEY_CALENDAR_MODE, "Month").orEmpty(),
+            calendarWeekGrid = preferences.getBoolean(KEY_CALENDAR_WEEK_GRID, true),
+            taskSortMode = preferences.getString(KEY_TASK_SORT_MODE, "Date").orEmpty(),
+            selectedCategory = preferences.getString(KEY_CATEGORY, "全部").orEmpty(),
+            selectedTagId = preferences.getString(KEY_TAG, "全部").orEmpty(),
+            selectedProjectId = preferences.getString(KEY_PROJECT, "全部").orEmpty(),
+            selectedFolderId = preferences.getString(KEY_FOLDER, "全部").orEmpty(),
+            calendarCategoryFilter = preferences.getString(KEY_CALENDAR_CATEGORIES, "").orEmpty(),
+            calendarProjectId = preferences.getString(KEY_CALENDAR_PROJECT, "全部").orEmpty(),
+            calendarTagId = preferences.getString(KEY_CALENDAR_TAG, "全部").orEmpty(),
+        )
+    }
 
     fun save(state: TaskUiState) {
         preferences.edit()
             .putString(KEY_TAB, state.tab)
+            .putString(KEY_MAIN_SECTION, state.section)
+            .remove(KEY_LAST_TASK_TAB)
             .putString(KEY_DATE, state.selectedDate)
             .putString(KEY_CALENDAR_MODE, state.calendarViewMode)
             .putBoolean(KEY_CALENDAR_WEEK_GRID, state.calendarWeekGrid)
@@ -57,6 +75,8 @@ internal class TaskUiStateStore(context: Context) {
 
     private companion object {
         const val KEY_TAB = "tab"
+        const val KEY_LAST_TASK_TAB = "last_task_tab"
+        const val KEY_MAIN_SECTION = "main_section"
         const val KEY_DATE = "date"
         const val KEY_CALENDAR_MODE = "calendar_mode"
         const val KEY_CALENDAR_WEEK_GRID = "calendar_week_grid"
@@ -68,5 +88,8 @@ internal class TaskUiStateStore(context: Context) {
         const val KEY_CALENDAR_CATEGORIES = "calendar_categories"
         const val KEY_CALENDAR_PROJECT = "calendar_project"
         const val KEY_CALENDAR_TAG = "calendar_tag"
+
+        val taskTabNames = setOf("Inbox", "Today", "Upcoming", "Lists")
+        val mainSectionNames = setOf("Tasks", "Matrix", "Calendar")
     }
 }

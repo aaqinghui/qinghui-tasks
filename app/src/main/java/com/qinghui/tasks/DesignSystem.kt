@@ -59,6 +59,11 @@ private val QinghuiColorScheme = lightColorScheme(
     onSurface = Ink,
     surfaceVariant = Color(0xFFF1F4FA),
     onSurfaceVariant = MutedStrong,
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFFBFCFE),
+    surfaceContainer = Color(0xFFF8F9FC),
+    surfaceContainerHigh = Color.White,
+    surfaceContainerHighest = Color(0xFFF1F4F9),
     outline = Line,
     outlineVariant = Color(0xFFF0F2F7),
     error = HighRed,
@@ -140,8 +145,8 @@ private val QinghuiTypography = Typography(
     labelSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,
-        fontSize = 10.sp,
-        lineHeight = 14.sp,
+        fontSize = 11.sp,
+        lineHeight = 15.sp,
     ),
 )
 
