@@ -2,8 +2,8 @@
 
 ## 1. 本次交付
 
-- Android 调试 APK（0.2.0）：`app/build/outputs/apk/debug/app-debug.apk`
-- APK SHA-256：`7f04c2d13780256c1f9cdeb1614e85b9dea26b6ecad85e2a2107822a18cc5064`
+- Android 调试 APK（0.3.0）：`app/build/outputs/apk/debug/app-debug.apk`
+- APK SHA-256：`1115ea862f78f858decb1e9073dc4a07fcea560f8d0cde100b6ac98c64f0e420`
 - 主工程说明：`README.md`
 - Agent 开发规范：`AGENTS.md`
 - 服务器：`server/`，FastAPI + MySQL/SQLite
@@ -57,7 +57,14 @@ curl http://127.0.0.1:8080/health
 | 日历筛选 | 分类、清单、标签筛选通过；月份/选中态动画接入 |
 | 通知 | 到期投递、高重要性频道、完成动作与后台同步通过 |
 | 桌面小组件 | AppWidgetHost 真实渲染任务、快捷新增、勾选完成通过 |
-| 交互重构 | 滑动 Tab、圆形日期按压、统一任务/矩阵/日历/编辑器视觉通过 |
+| 主 Tab 交互 | 底栏点击即时切换；快速切换后立即返回不会退出桌面 |
+| 页面状态 | 任务/矩阵/日历滚动位置、搜索前后位置、日历筛选在切换后恢复 |
+| 返回层级 | 搜索、抽屉、快速录入、任务编辑、设置子页、管理编辑逐层返回通过 |
+| 手势边界 | 月份网格、日期条、三日/周/日时间轴横滑；主页面不抢手势 |
+| 触控反馈 | 圆形日期、完成按钮、筛选 chip 使用自定义按压/触觉，无方形 ripple |
+| 撤销 | 完成任务后 Snackbar 可撤销，恢复任务与提醒状态 |
+| 大字体 | 2× 系统字体下任务日期条、月历日期格、日历顶栏不再被裁切 |
+| 性能 | 31 条任务连续 5 轮主 Tab 切换：janky frames 5.4%，50th 17ms |
 | MySQL DDL | SQLAlchemy MySQL dialect 编译通过 |
 | Docker Compose | 配置解析通过 |
 
