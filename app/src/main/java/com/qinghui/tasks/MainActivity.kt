@@ -32,6 +32,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -128,6 +129,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -194,10 +196,12 @@ import com.qinghui.tasks.sync.TaskProjectStore
 import com.qinghui.tasks.sync.ProjectFolderStore
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.text.Collator
@@ -1440,6 +1444,7 @@ private fun QinghuiApp() {
                         key(query.isNotBlank()) {
                             MatrixBoard(
                                 tasks = currentTasks,
+                                contentKey = "$query|$calendarCategoryFilter|$calendarProjectId|$calendarTagId",
                                 onTaskClick = { requestTaskEdit(it) },
                                 onTaskToggle = ::toggleTaskCompletion,
                                 modifier = Modifier.weight(1f),
@@ -1862,13 +1867,11 @@ private fun QinghuiApp() {
             onTestConnection = { url, token -> requestConnectionTest(url, token) },
             onSync = { requestSync(manual = true) },
             onExportBackup = {
-                showSettings = false
                 val filename = "清辉清单备份-${java.time.LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmm"))}.json"
                 runCatching { exportBackupLauncher.launch(filename) }
                     .onFailure { error -> Toast.makeText(context, "系统没有可用的文件保存器：${error.message ?: "请安装文件管理器"}", Toast.LENGTH_LONG).show() }
             },
             onImportBackup = {
-                showSettings = false
                 runCatching { importBackupLauncher.launch(arrayOf(TaskBackup.MIME_TYPE, "text/plain", "*/*")) }
                     .onFailure { error -> Toast.makeText(context, "系统没有可用的文件选择器：${error.message ?: "请安装文件管理器"}", Toast.LENGTH_LONG).show() }
             },
@@ -2632,6 +2635,7 @@ private fun TodayDateRail(
     onSelectDate: (String) -> Unit,
 ) {
     val today = LocalDate.now()
+    val haptic = LocalHapticFeedback.current
     val selected = runCatching { LocalDate.parse(selectedDate) }.getOrElse { today }
     val start = remember(today, selected) { minOf(today.minusDays(180), selected.minusDays(14)) }
     val end = remember(today, selected) { maxOf(today.plusDays(365), selected.plusDays(14)) }
@@ -2682,10 +2686,15 @@ private fun TodayDateRail(
                     .clip(RoundedCornerShape(16.dp))
                     .background(background)
                     .pressScale(interactionSource, pressedScale = 0.94f)
-                    .clickable(
+                    .selectable(
+                        selected = active,
                         interactionSource = interactionSource,
                         indication = null,
-                    ) { onSelectDate(iso) }
+                        role = Role.Button,
+                    ) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSelectDate(iso)
+                    }
                     .padding(vertical = 5.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
@@ -2766,6 +2775,13 @@ private fun TaskPageContent(
         it.scheduleDate.isNotBlank() && it.endDate.ifBlank { it.scheduleDate } < selectedDate
     }
     val listState = rememberLazyListState()
+    var previousQuery by rememberSaveable { mutableStateOf(query) }
+    LaunchedEffect(query) {
+        if (query != previousQuery) {
+            if (query.isNotBlank()) listState.scrollToItem(0)
+            previousQuery = query
+        }
+    }
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxWidth(),
@@ -2868,6 +2884,14 @@ private fun CalendarPageContent(
             (calendarViewMode == CalendarViewMode.Week && calendarWeekGrid)
         )
     val agendaListState = rememberLazyListState()
+    val agendaContentKey = "$selectedProjectId|$selectedTagId|${selectedCategoryIds.sorted()}|$calendarRange|$query"
+    var previousAgendaContentKey by rememberSaveable { mutableStateOf(agendaContentKey) }
+    LaunchedEffect(agendaContentKey) {
+        if (agendaContentKey != previousAgendaContentKey) {
+            agendaListState.scrollToItem(0)
+            previousAgendaContentKey = agendaContentKey
+        }
+    }
     Column(modifier.fillMaxSize()) {
         if (query.isBlank()) {
             CalendarFilterStrip(
@@ -3365,9 +3389,11 @@ private fun CalendarDayCell(
         modifier = modifier
             .heightIn(min = 54.dp)
             .pressScale(interactionSource, pressedScale = 0.9f)
-            .clickable(
+            .selectable(
+                selected = selected,
                 interactionSource = interactionSource,
                 indication = null,
+                role = Role.Button,
             ) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onSelect(date.toString())
@@ -3526,9 +3552,11 @@ private fun CalendarDateStrip(
                     .clip(RoundedCornerShape(16.dp))
                     .background(background)
                     .pressScale(interactionSource, pressedScale = 0.94f)
-                    .clickable(
+                    .selectable(
+                        selected = active,
                         interactionSource = interactionSource,
                         indication = null,
+                        role = Role.Button,
                     ) {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onSelect(date.toString())
@@ -3555,6 +3583,13 @@ private fun CalendarTimeline(
     modifier: Modifier = Modifier,
 ) {
     val dates = (0 until dayCount).map { startDate.plusDays(it.toLong()) }
+    val today = LocalDate.now()
+    val now by produceState(initialValue = LocalTime.now()) {
+        while (true) {
+            delay(30_000)
+            value = LocalTime.now()
+        }
+    }
     var showFullDay by rememberSaveable(startDate.toString(), dayCount) { mutableStateOf(false) }
     val hours = if (showFullDay) 0..23 else 7..20
     val columnWidth = when (dayCount) {
@@ -3564,7 +3599,26 @@ private fun CalendarTimeline(
     }
     val fitColumns = dayCount <= 3
     val horizontalScrollState = rememberScrollState()
-    Column(modifier.fillMaxSize().background(Surface).verticalScroll(rememberScrollState())) {
+    val verticalScrollState = rememberScrollState()
+    val showNowIndicator = today in dates && now.hour in hours
+    val currentTimeOffset = if (showNowIndicator) {
+        (if (dayCount > 1) 32.dp else 0.dp) +
+            76.dp +
+            ((now.hour - hours.first) * 54).dp +
+            (now.minute / 60f * 54f).dp
+    } else {
+        0.dp
+    }
+    val density = LocalDensity.current
+    LaunchedEffect(startDate, dayCount, showNowIndicator) {
+        if (showNowIndicator) {
+            val targetOffset = with(density) {
+                (currentTimeOffset - 120.dp).coerceAtLeast(0.dp).roundToPx()
+            }
+            verticalScrollState.scrollTo(targetOffset)
+        }
+    }
+    Column(modifier.fillMaxSize().background(Surface).verticalScroll(verticalScrollState)) {
         Row(Modifier.fillMaxWidth()) {
             Column(Modifier.width(54.dp)) {
                 if (dayCount > 1) Spacer(Modifier.height(32.dp))
@@ -3583,6 +3637,16 @@ private fun CalendarTimeline(
             Row(
                 Modifier.weight(1f).then(
                     if (fitColumns) Modifier else Modifier.horizontalScroll(horizontalScrollState),
+                ).then(
+                    if (showNowIndicator) {
+                        Modifier.drawBehind {
+                            val y = currentTimeOffset.toPx()
+                            drawLine(HighRed, Offset(0f, y), Offset(size.width, y), 1.2.dp.toPx())
+                            drawCircle(HighRed, radius = 3.5.dp.toPx(), center = Offset(3.5.dp.toPx(), y))
+                        }
+                    } else {
+                        Modifier
+                    },
                 ),
             ) {
                 dates.forEach { date ->
@@ -3595,7 +3659,7 @@ private fun CalendarTimeline(
                             Column(Modifier.fillMaxWidth().height(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(
                                     "${date.monthValue}/${date.dayOfMonth}",
-                                    color = Ink,
+                                    color = if (date == today) HighRed else Ink,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
                                 )
@@ -3837,12 +3901,26 @@ private fun DrawerProjectItem(project: TaskProject, selected: Boolean, count: In
 @Composable
 private fun MatrixBoard(
     tasks: List<Task>,
+    contentKey: String,
     onTaskClick: (Task) -> Unit,
     onTaskToggle: (Task) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val today = LocalDate.now()
     val cutoff = today.plusDays(3).toString()
+    val quadrantListStates = listOf(
+        rememberLazyListState(),
+        rememberLazyListState(),
+        rememberLazyListState(),
+        rememberLazyListState(),
+    )
+    var previousContentKey by rememberSaveable { mutableStateOf(contentKey) }
+    LaunchedEffect(contentKey) {
+        if (contentKey != previousContentKey) {
+            quadrantListStates.forEach { it.scrollToItem(0) }
+            previousContentKey = contentKey
+        }
+    }
     val quadrants = listOf(
         MatrixSection(
             "重要且紧急",
@@ -3874,11 +3952,11 @@ private fun MatrixBoard(
         ),
     )
     Column(modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        quadrants.chunked(2).forEach { row ->
+        quadrants.chunked(2).forEachIndexed { rowIndex, row ->
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                row.forEach { section ->
+                row.forEachIndexed { columnIndex, section ->
                     key(section.title) {
-                        val quadrantListState = rememberLazyListState()
+                        val quadrantListState = quadrantListStates[rowIndex * 2 + columnIndex]
                         Card(
                             modifier = Modifier.weight(1f).fillMaxSize(),
                             shape = RoundedCornerShape(20.dp),
