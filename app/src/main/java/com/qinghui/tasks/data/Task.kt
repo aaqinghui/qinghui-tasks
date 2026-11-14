@@ -48,6 +48,28 @@ data class Task(
     val repeatSeriesId: String? = null,
     val repeatInstanceDate: String? = null,
 ) {
+    private val decodedChecklistItems by lazy(LazyThreadSafetyMode.NONE) {
+        TaskChecklistItems.decode(checklistItemsJson)
+    }
+    private val decodedTagIds by lazy(LazyThreadSafetyMode.NONE) {
+        TaskTagIds.decode(tagIdsJson)
+    }
+    private val decodedRepeatConfig by lazy(LazyThreadSafetyMode.NONE) {
+        runCatching { JSONObject(repeatJson) }.getOrNull()
+    }
+    private val reminderConfiguration by lazy(LazyThreadSafetyMode.NONE) {
+        if (dueTime.isNotBlank() || endTime.isNotBlank() || reminderTimesJson.hasReminderTime()) {
+            return@lazy true
+        }
+        val instances = decodedRepeatConfig?.optJSONObject("instances") ?: return@lazy false
+        val keys = instances.keys()
+        while (keys.hasNext()) {
+            val state = instances.optJSONObject(keys.next()) ?: continue
+            if (state.has("time") && !state.isNull("time") && state.optString("time").isNotBlank()) return@lazy true
+            if ((state.optJSONArray("reminderTimes")?.length() ?: 0) > 0) return@lazy true
+        }
+        false
+    }
     val scheduleDate: String get() = dueDate.ifBlank { endDate }
     val scheduleTime: String get() = dueTime.ifBlank { endTime }
     val reminderDate: String
@@ -55,22 +77,11 @@ data class Task(
     val hasSyncConflict: Boolean get() = conflictRemoteDeleted || conflictRemoteJson.isNotBlank()
     val hasHttpSyncConflict: Boolean get() = httpConflictRemoteDeleted || httpConflictRemoteJson.isNotBlank()
     val hasAnySyncConflict: Boolean get() = hasSyncConflict || hasHttpSyncConflict
-    val checklistItems: List<TaskChecklistItem> get() = TaskChecklistItems.decode(checklistItemsJson)
-    val tagIds: List<String> get() = TaskTagIds.decode(tagIdsJson)
+    val checklistItems: List<TaskChecklistItem> get() = decodedChecklistItems
+    val tagIds: List<String> get() = decodedTagIds
     val isAbandoned: Boolean get() = kanbanStatus == "abandoned"
-    val isRepeating: Boolean get() = runCatching { JSONObject(repeatJson).optBoolean("enabled", false) }.getOrDefault(false)
-    val hasReminderTimeConfiguration: Boolean
-        get() {
-            if (dueTime.isNotBlank() || endTime.isNotBlank() || reminderTimesJson.hasReminderTime()) return true
-            val instances = runCatching { JSONObject(repeatJson).optJSONObject("instances") }.getOrNull() ?: return false
-            val keys = instances.keys()
-            while (keys.hasNext()) {
-                val state = instances.optJSONObject(keys.next()) ?: continue
-                if (state.has("time") && !state.isNull("time") && state.optString("time").isNotBlank()) return true
-                if ((state.optJSONArray("reminderTimes")?.length() ?: 0) > 0) return true
-            }
-            return false
-        }
+    val isRepeating: Boolean get() = decodedRepeatConfig?.optBoolean("enabled", false) == true
+    val hasReminderTimeConfiguration: Boolean get() = reminderConfiguration
 
     fun withCompletion(value: Boolean): Task = copy(
         completed = value,

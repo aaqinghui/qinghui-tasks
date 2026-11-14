@@ -1,75 +1,306 @@
 package com.qinghui.tasks
 
+import android.os.Build
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarItemColors
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
-internal val Ink = Color(0xFF182033)
-internal val Blue = Color(0xFF4D6EF5)
-internal val BluePressed = Color(0xFF3D5DDC)
-internal val BlueSoft = Color(0xFFEDF1FF)
-internal val Canvas = Color(0xFFF6F7FB)
-internal val Surface = Color(0xFFFFFFFF)
-internal val Muted = Color(0xFF8B93A7)
-internal val MutedStrong = Color(0xFF6F778A)
-internal val Line = Color(0xFFE8EBF2)
-internal val Green = Color(0xFF4FAF91)
-internal val GreenSoft = Color(0xFFEAF7F2)
-internal val HighRed = Color(0xFFE26966)
-internal val RedSoft = Color(0xFFFFF1F0)
-internal val Amber = Color(0xFFE0A23E)
-internal val AmberSoft = Color(0xFFFFF7E8)
-internal val Violet = Color(0xFF7B6DD8)
-internal val VioletSoft = Color(0xFFF1EFFF)
+@Immutable
+internal data class QinghuiColors(
+    val ink: Color,
+    val blue: Color,
+    val bluePressed: Color,
+    val blueSoft: Color,
+    val canvas: Color,
+    val surface: Color,
+    val muted: Color,
+    val mutedStrong: Color,
+    val line: Color,
+    val green: Color,
+    val greenSoft: Color,
+    val highRed: Color,
+    val redSoft: Color,
+    val amber: Color,
+    val amberSoft: Color,
+    val violet: Color,
+    val violetSoft: Color,
+)
 
-private val QinghuiColorScheme = lightColorScheme(
-    primary = Blue,
+private data class PaletteSeed(
+    val primary: Color,
+    val pressed: Color,
+    val softLight: Color,
+    val softDark: Color,
+)
+
+private fun paletteSeed(palette: ThemePalette): PaletteSeed = when (palette) {
+    ThemePalette.Qinghui -> PaletteSeed(
+        primary = Color(0xFF4D6EF5),
+        pressed = Color(0xFF3D5DDC),
+        softLight = Color(0xFFEDF1FF),
+        softDark = Color(0xFF232C4C),
+    )
+    ThemePalette.Ocean -> PaletteSeed(
+        primary = Color(0xFF0F7C83),
+        pressed = Color(0xFF08656B),
+        softLight = Color(0xFFE1F4F3),
+        softDark = Color(0xFF163434),
+    )
+    ThemePalette.Amber -> PaletteSeed(
+        primary = Color(0xFFB86A18),
+        pressed = Color(0xFF96530E),
+        softLight = Color(0xFFFFF1DF),
+        softDark = Color(0xFF3A2B1B),
+    )
+    ThemePalette.Rose -> PaletteSeed(
+        primary = Color(0xFFC65567),
+        pressed = Color(0xFFA64050),
+        softLight = Color(0xFFFFECEF),
+        softDark = Color(0xFF3C2228),
+    )
+}
+
+private fun semanticColors(palette: ThemePalette, dark: Boolean): QinghuiColors {
+    val seed = paletteSeed(palette)
+    return if (dark) {
+        QinghuiColors(
+            ink = Color(0xFFE7EBF5),
+            blue = seed.primary.copy(alpha = 0.92f),
+            bluePressed = seed.pressed,
+            blueSoft = seed.softDark,
+            canvas = Color(0xFF0E1118),
+            surface = Color(0xFF171B24),
+            muted = Color(0xFF929CB1),
+            mutedStrong = Color(0xFFBCC5D5),
+            line = Color(0xFF2A3040),
+            green = Color(0xFF66C7AB),
+            greenSoft = Color(0xFF17362E),
+            highRed = Color(0xFFFF8F8C),
+            redSoft = Color(0xFF3B2022),
+            amber = Color(0xFFF0B65A),
+            amberSoft = Color(0xFF3B2E1A),
+            violet = Color(0xFFA99AF0),
+            violetSoft = Color(0xFF2D2943),
+        )
+    } else {
+        QinghuiColors(
+            ink = Color(0xFF182033),
+            blue = seed.primary,
+            bluePressed = seed.pressed,
+            blueSoft = seed.softLight,
+            canvas = Color(0xFFF6F7FB),
+            surface = Color.White,
+            muted = Color(0xFF8B93A7),
+            mutedStrong = Color(0xFF6F778A),
+            line = Color(0xFFE8EBF2),
+            green = Color(0xFF4FAF91),
+            greenSoft = Color(0xFFEAF7F2),
+            highRed = Color(0xFFE26966),
+            redSoft = Color(0xFFFFF1F0),
+            amber = Color(0xFFE0A23E),
+            amberSoft = Color(0xFFFFF7E8),
+            violet = Color(0xFF7B6DD8),
+            violetSoft = Color(0xFFF1EFFF),
+        )
+    }
+}
+
+private val LocalQinghuiColors = staticCompositionLocalOf {
+    semanticColors(ThemePalette.Qinghui, dark = false)
+}
+
+internal val Ink: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalQinghuiColors.current.ink
+
+internal val Blue: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalQinghuiColors.current.blue
+
+internal val BluePressed: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalQinghuiColors.current.bluePressed
+
+internal val BlueSoft: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalQinghuiColors.current.blueSoft
+
+internal val Canvas: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalQinghuiColors.current.canvas
+
+internal val Surface: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalQinghuiColors.current.surface
+
+internal val Muted: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalQinghuiColors.current.muted
+
+internal val MutedStrong: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalQinghuiColors.current.mutedStrong
+
+internal val Line: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalQinghuiColors.current.line
+
+internal val Green: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalQinghuiColors.current.green
+
+internal val GreenSoft: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalQinghuiColors.current.greenSoft
+
+internal val HighRed: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalQinghuiColors.current.highRed
+
+internal val RedSoft: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalQinghuiColors.current.redSoft
+
+internal val Amber: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalQinghuiColors.current.amber
+
+internal val AmberSoft: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalQinghuiColors.current.amberSoft
+
+internal val Violet: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalQinghuiColors.current.violet
+
+internal val VioletSoft: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalQinghuiColors.current.violetSoft
+
+internal object QinghuiSpacing {
+    val xxs = 4.dp
+    val xs = 8.dp
+    val sm = 12.dp
+    val md = 16.dp
+    val lg = 20.dp
+    val xl = 24.dp
+    val xxl = 32.dp
+}
+
+internal object QinghuiMotion {
+    const val Press = 100
+    const val Quick = 140
+    const val Standard = 180
+    const val Emphasized = 260
+    const val Sheet = 280
+}
+
+private fun lightScheme(colors: QinghuiColors) = lightColorScheme(
+    primary = colors.blue,
     onPrimary = Color.White,
-    primaryContainer = BlueSoft,
-    onPrimaryContainer = BluePressed,
-    secondary = Green,
+    primaryContainer = colors.blueSoft,
+    onPrimaryContainer = colors.bluePressed,
+    secondary = colors.green,
     onSecondary = Color.White,
-    secondaryContainer = GreenSoft,
+    secondaryContainer = colors.greenSoft,
     onSecondaryContainer = Color(0xFF236B58),
-    tertiary = Amber,
+    tertiary = colors.amber,
     onTertiary = Color.White,
-    tertiaryContainer = AmberSoft,
+    tertiaryContainer = colors.amberSoft,
     onTertiaryContainer = Color(0xFF745018),
-    background = Canvas,
-    onBackground = Ink,
-    surface = Surface,
-    onSurface = Ink,
+    background = colors.canvas,
+    onBackground = colors.ink,
+    surface = colors.surface,
+    onSurface = colors.ink,
     surfaceVariant = Color(0xFFF1F4FA),
-    onSurfaceVariant = MutedStrong,
+    onSurfaceVariant = colors.mutedStrong,
     surfaceContainerLowest = Color.White,
     surfaceContainerLow = Color(0xFFFBFCFE),
     surfaceContainer = Color(0xFFF8F9FC),
     surfaceContainerHigh = Color.White,
     surfaceContainerHighest = Color(0xFFF1F4F9),
-    outline = Line,
+    outline = colors.line,
     outlineVariant = Color(0xFFF0F2F7),
-    error = HighRed,
+    error = colors.highRed,
     onError = Color.White,
-    errorContainer = RedSoft,
+    errorContainer = colors.redSoft,
     onErrorContainer = Color(0xFF8C302E),
+)
+
+private fun darkScheme(colors: QinghuiColors) = darkColorScheme(
+    primary = colors.blue,
+    onPrimary = Color(0xFF0B132B),
+    primaryContainer = colors.blueSoft,
+    onPrimaryContainer = Color(0xFFDDE3FF),
+    secondary = colors.green,
+    onSecondary = Color(0xFF07251D),
+    secondaryContainer = colors.greenSoft,
+    onSecondaryContainer = Color(0xFFC5F6E7),
+    tertiary = colors.amber,
+    onTertiary = Color(0xFF2A1B05),
+    tertiaryContainer = colors.amberSoft,
+    onTertiaryContainer = Color(0xFFFFE2AF),
+    background = colors.canvas,
+    onBackground = colors.ink,
+    surface = colors.surface,
+    onSurface = colors.ink,
+    surfaceVariant = Color(0xFF252A36),
+    onSurfaceVariant = colors.mutedStrong,
+    surfaceContainerLowest = Color(0xFF0B0E14),
+    surfaceContainerLow = Color(0xFF131720),
+    surfaceContainer = Color(0xFF171B24),
+    surfaceContainerHigh = Color(0xFF1C212C),
+    surfaceContainerHighest = Color(0xFF232936),
+    outline = colors.line,
+    outlineVariant = Color(0xFF343B4D),
+    error = colors.highRed,
+    onError = Color(0xFF3B0908),
+    errorContainer = colors.redSoft,
+    onErrorContainer = Color(0xFFFFDAD8),
 )
 
 private val QinghuiTypography = Typography(
@@ -159,22 +390,44 @@ private val QinghuiShapes = Shapes(
 )
 
 @Composable
-internal fun QinghuiTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = QinghuiColorScheme,
-        typography = QinghuiTypography,
-        shapes = QinghuiShapes,
-        content = content,
-    )
+internal fun QinghuiTheme(
+    themeMode: ThemeMode,
+    palette: ThemePalette,
+    dynamicColor: Boolean,
+    content: @Composable () -> Unit,
+) {
+    val systemDark = isSystemInDarkTheme()
+    val dark = when (themeMode) {
+        ThemeMode.System -> systemDark
+        ThemeMode.Light -> false
+        ThemeMode.Dark -> true
+    }
+    val context = LocalContext.current
+    val supportDynamicColor = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val materialScheme = when {
+        supportDynamicColor && dark -> dynamicDarkColorScheme(context)
+        supportDynamicColor -> dynamicLightColorScheme(context)
+        dark -> darkScheme(semanticColors(palette, dark = true))
+        else -> lightScheme(semanticColors(palette, dark = false))
+    }
+    val semantic = semanticColors(palette, dark)
+    CompositionLocalProvider(LocalQinghuiColors provides semantic) {
+        MaterialTheme(
+            colorScheme = materialScheme,
+            typography = QinghuiTypography,
+            shapes = QinghuiShapes,
+            content = content,
+        )
+    }
 }
 
 @Composable
 internal fun navigationItemColors(): NavigationBarItemColors = NavigationBarItemDefaults.colors(
-    selectedIconColor = Blue,
-    selectedTextColor = Blue,
-    indicatorColor = BlueSoft,
-    unselectedIconColor = Muted,
-    unselectedTextColor = Muted,
+    selectedIconColor = MaterialTheme.colorScheme.primary,
+    selectedTextColor = MaterialTheme.colorScheme.primary,
+    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
 )
 
 @Composable

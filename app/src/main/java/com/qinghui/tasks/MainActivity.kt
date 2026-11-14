@@ -23,6 +23,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -41,6 +42,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -149,6 +151,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -173,10 +176,12 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskChecklistItems
 import com.qinghui.tasks.data.TaskBackup
@@ -229,6 +234,18 @@ private enum class MainSection(val title: String, val page: Int) {
     Tasks("任务", 0),
     Matrix("矩阵", 1),
     Calendar("日历", 2),
+}
+
+private fun MainTabId.toMainSection(): MainSection = when (this) {
+    MainTabId.Tasks -> MainSection.Tasks
+    MainTabId.Matrix -> MainSection.Matrix
+    MainTabId.Calendar -> MainSection.Calendar
+}
+
+private fun MainSection.toMainTabId(): MainTabId = when (this) {
+    MainSection.Tasks -> MainTabId.Tasks
+    MainSection.Matrix -> MainTabId.Matrix
+    MainSection.Calendar -> MainTabId.Calendar
 }
 
 private enum class CalendarViewMode(val title: String) {
@@ -424,9 +441,20 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         updatePendingTask(intent)
+        val appPreferences = AppPreferences(applicationContext)
         setContent {
-            QinghuiTheme {
-                QinghuiApp()
+            val appSettings by appPreferences.settings.collectAsStateWithLifecycle(
+                initialValue = AppSettings(),
+            )
+            QinghuiTheme(
+                themeMode = appSettings.themeMode,
+                palette = appSettings.themePalette,
+                dynamicColor = appSettings.dynamicColor,
+            ) {
+                QinghuiApp(
+                    appPreferences = appPreferences,
+                    appSettings = appSettings,
+                )
             }
         }
     }
@@ -475,7 +503,10 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun QinghuiApp() {
+private fun QinghuiApp(
+    appPreferences: AppPreferences,
+    appSettings: AppSettings,
+) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val activity = context as? MainActivity
@@ -506,6 +537,14 @@ private fun QinghuiApp() {
         mutableStateOf(
             MainSection.entries.firstOrNull { it.name == initialUiState.section } ?: MainSection.Tasks,
         )
+    }
+    val visibleMainSections = remember(appSettings.mainTabs) {
+        appSettings.mainTabs.map(MainTabId::toMainSection)
+    }
+    LaunchedEffect(visibleMainSections) {
+        if (mainSection !in visibleMainSections) {
+            mainSection = visibleMainSections.firstOrNull() ?: MainSection.Tasks
+        }
     }
     var selectedDate by rememberSaveable { mutableStateOf(initialUiState.selectedDate) }
     var calendarViewMode by rememberSaveable {
@@ -543,6 +582,8 @@ private fun QinghuiApp() {
     var editorSession by remember { mutableStateOf(0) }
     var repeatEditChoice by remember { mutableStateOf<Task?>(null) }
     var showSettings by remember { mutableStateOf(false) }
+    var showSettingsPage by rememberSaveable { mutableStateOf(false) }
+    var showCompletedTasks by rememberSaveable { mutableStateOf(false) }
     var showS3Settings by remember { mutableStateOf(false) }
     var showHttpSettings by remember { mutableStateOf(false) }
     var settingsChildActive by remember { mutableStateOf(false) }
@@ -580,6 +621,7 @@ private fun QinghuiApp() {
         )
     }
 
+    Box(Modifier.fillMaxSize()) {
     LaunchedEffect(activity?.pendingQuickAdd, activity?.pendingQuickAddTitle) {
         if (activity?.pendingQuickAdd == true) {
             quickAddTitle = activity.pendingQuickAddTitle
@@ -1239,20 +1281,22 @@ private fun QinghuiApp() {
     }
 
     val drawerVisible = drawerState.currentValue != DrawerValue.Closed
-    val hasNestedNavigation = searchOpen ||
+    val hasNestedNavigation = showCompletedTasks ||
+        showSettingsPage ||
+        searchOpen ||
         drawerVisible ||
         mainSection != MainSection.Tasks ||
         taskTab != TaskTab.Today
     BackHandler(enabled = hasNestedNavigation) {
         when {
+            showCompletedTasks -> showCompletedTasks = false
+            showSettingsPage -> showSettingsPage = false
             searchOpen -> closeSearch()
             drawerVisible -> scope.launch { drawerState.close() }
             mainSection != MainSection.Tasks -> mainSection = MainSection.Tasks
             taskTab != TaskTab.Today -> taskTab = TaskTab.Today
         }
     }
-    val visibleMainPage = mainSection.page
-
     ModalNavigationDrawer(
         drawerState = drawerState,
         gesturesEnabled = !searchOpen,
@@ -1262,7 +1306,7 @@ private fun QinghuiApp() {
                     .width(328.dp)
                     .statusBarsPadding()
                     .navigationBarsPadding(),
-                drawerContainerColor = Color.White,
+                drawerContainerColor = Surface,
             ) {
                 TaskNavigationDrawer(
                     tasks = tasks,
@@ -1299,7 +1343,10 @@ private fun QinghuiApp() {
                     onSearch = { searchOpen = true; scope.launch { drawerState.close() } },
                     onCreateProject = { showNewProject = true; scope.launch { drawerState.close() } },
                     onManageProjects = { showProjectManager = true; scope.launch { drawerState.close() } },
-                    onSettings = { showSettings = true; scope.launch { drawerState.close() } },
+                    onSettings = {
+                        showSettingsPage = true
+                        scope.launch { drawerState.close() }
+                    },
                 )
             }
         },
@@ -1309,40 +1356,33 @@ private fun QinghuiApp() {
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            NavigationBar(
-                containerColor = Surface,
-                tonalElevation = 0.dp,
-            ) {
-                NavigationBarItem(
-                    selected = visibleMainPage == 0,
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        navigateToSection(MainSection.Tasks)
-                    },
-                    icon = { Icon(Icons.Outlined.Checklist, contentDescription = null) },
-                    label = { Text("任务") },
-                    colors = navigationItemColors(),
-                )
-                NavigationBarItem(
-                    selected = visibleMainPage == 1,
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        navigateToSection(MainSection.Matrix)
-                    },
-                    icon = { Icon(Icons.Outlined.GridView, contentDescription = null) },
-                    label = { Text("矩阵") },
-                    colors = navigationItemColors(),
-                )
-                NavigationBarItem(
-                    selected = visibleMainPage == 2,
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        navigateToSection(MainSection.Calendar)
-                    },
-                    icon = { Icon(Icons.Outlined.CalendarMonth, contentDescription = null) },
-                    label = { Text("日历") },
-                    colors = navigationItemColors(),
-                )
+            if (visibleMainSections.size > 1) {
+                NavigationBar(
+                    containerColor = Surface,
+                    tonalElevation = 0.dp,
+                ) {
+                    visibleMainSections.forEach { section ->
+                        NavigationBarItem(
+                            selected = mainSection == section,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                navigateToSection(section)
+                            },
+                            icon = {
+                                Icon(
+                                    when (section) {
+                                        MainSection.Tasks -> Icons.Outlined.Checklist
+                                        MainSection.Matrix -> Icons.Outlined.GridView
+                                        MainSection.Calendar -> Icons.Outlined.CalendarMonth
+                                    },
+                                    contentDescription = null,
+                                )
+                            },
+                            label = { Text(section.title) },
+                            colors = navigationItemColors(),
+                        )
+                    }
+                }
             }
         },
         floatingActionButton = {
@@ -1362,13 +1402,27 @@ private fun QinghuiApp() {
     ) { innerPadding ->
         Column(Modifier.fillMaxSize().padding(innerPadding)) {
             val pageStateHolder = rememberSaveableStateHolder()
-            pageStateHolder.SaveableStateProvider(mainSection.name) {
-                val currentTasks = when (mainSection) {
+            AnimatedContent(
+                targetState = mainSection,
+                modifier = Modifier.fillMaxSize(),
+                transitionSpec = {
+                    (
+                        fadeIn(tween(180)) +
+                            slideInHorizontally(tween(180)) { width -> width / 20 }
+                        ) togetherWith (
+                        fadeOut(tween(100)) +
+                            slideOutHorizontally(tween(100)) { width -> -width / 24 }
+                        )
+                },
+                label = "main-section",
+            ) { activeSection ->
+            pageStateHolder.SaveableStateProvider(activeSection.name) {
+                val currentTasks = when (activeSection) {
                     MainSection.Tasks -> taskPageTasks
                     MainSection.Matrix -> matrixPageTasks
                     MainSection.Calendar -> calendarPageTasks
                 }
-                when (mainSection) {
+                when (activeSection) {
                     MainSection.Tasks -> {
                     Column(Modifier.fillMaxSize()) {
                         TaskPageHeader(
@@ -1443,6 +1497,7 @@ private fun QinghuiApp() {
                                 projects = projects,
                                 kanbanStatuses = kanbanStatuses,
                                 query = query,
+                                completedMode = appSettings.completedTasksMode,
                                 onTaskToggle = ::toggleTaskCompletion,
                                 onTaskEdit = ::requestTaskEdit,
                                 onSkipOccurrence = ::skipRepeatOccurrence,
@@ -1537,6 +1592,7 @@ private fun QinghuiApp() {
                             selectedProjectId = calendarProjectId,
                             selectedTagId = calendarTagId,
                             query = query,
+                            completedMode = appSettings.completedTasksMode,
                             onDateSelect = { selectedDate = it },
                             onYearMonthSelect = {
                                 selectedDate = it
@@ -1563,6 +1619,7 @@ private fun QinghuiApp() {
                     }
                     }
                 }
+            }
             }
         }
     }
@@ -2256,6 +2313,45 @@ private fun QinghuiApp() {
             },
         )
     }
+    AnimatedVisibility(
+        visible = showSettingsPage,
+        modifier = Modifier.fillMaxSize(),
+        enter = fadeIn(tween(160)) + slideInHorizontally(tween(220)) { it / 12 },
+        exit = fadeOut(tween(100)) + slideOutHorizontally(tween(150)) { -it / 14 },
+    ) {
+        AppSettingsScreen(
+            settings = appSettings,
+            onBack = { showSettingsPage = false },
+            onThemeModeChanged = { scope.launch { appPreferences.setThemeMode(it) } },
+            onPaletteChanged = { scope.launch { appPreferences.setThemePalette(it) } },
+            onDynamicColorChanged = { scope.launch { appPreferences.setDynamicColor(it) } },
+            onMainTabsChanged = { scope.launch { appPreferences.setMainTabs(it) } },
+            onCompletedModeChanged = { scope.launch { appPreferences.setCompletedTasksMode(it) } },
+            onOpenCompletedTasks = {
+                showSettingsPage = false
+                showCompletedTasks = true
+            },
+            onOpenSync = { showSettings = true },
+        )
+    }
+    AnimatedVisibility(
+        visible = showCompletedTasks,
+        modifier = Modifier.fillMaxSize(),
+        enter = fadeIn(tween(160)) + slideInHorizontally(tween(220)) { it / 12 },
+        exit = fadeOut(tween(100)) + slideOutHorizontally(tween(150)) { -it / 14 },
+    ) {
+        CompletedTasksArchiveScreen(
+            tasks = tasks.filter { it.completed }.sortedByDescending { it.updatedAt },
+            categories = categories,
+            projects = projects,
+            kanbanStatuses = kanbanStatuses,
+            onBack = { showCompletedTasks = false },
+            onToggle = ::toggleTaskCompletion,
+            onEdit = ::requestTaskEdit,
+            onSkipOccurrence = ::skipRepeatOccurrence,
+        )
+    }
+    }
 }
 
 @Composable
@@ -2346,7 +2442,7 @@ private fun TaskPageHeader(
                     modifier = Modifier
                         .heightIn(min = 36.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFFF4F6FA))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
                         .pressScale(dateInteraction, pressedScale = 0.97f)
                         .clickable(
                             interactionSource = dateInteraction,
@@ -2755,7 +2851,7 @@ private fun TodayDateRail(
             val count = taskCountsByDate[iso] ?: 0
             val interactionSource = remember(iso) { MutableInteractionSource() }
             val background by animateColorAsState(
-                targetValue = if (active) Blue else Color(0xFFF4F6FA),
+                targetValue = if (active) Blue else MaterialTheme.colorScheme.surfaceVariant,
                 animationSpec = tween(140),
                 label = "today-date-rail",
             )
@@ -2812,6 +2908,7 @@ private fun TaskPageContent(
     projects: List<TaskProject>,
     kanbanStatuses: List<TaskKanbanStatus>,
     query: String,
+    completedMode: CompletedTasksMode,
     onTaskToggle: (Task) -> Unit,
     onTaskEdit: (Task) -> Unit,
     onSkipOccurrence: (Task) -> Unit,
@@ -2853,6 +2950,12 @@ private fun TaskPageContent(
         it.scheduleDate.isNotBlank() && it.endDate.ifBlank { it.scheduleDate } < selectedDate
     }
     val listState = rememberLazyListState()
+    var completedExpanded by rememberSaveable(currentTab, selectedDate) {
+        mutableStateOf(completedMode == CompletedTasksMode.Show)
+    }
+    LaunchedEffect(completedMode) {
+        completedExpanded = completedMode == CompletedTasksMode.Show
+    }
     var previousQuery by rememberSaveable { mutableStateOf(query) }
     LaunchedEffect(query) {
         if (query != previousQuery) {
@@ -2909,20 +3012,29 @@ private fun TaskPageContent(
                 modifier = Modifier.animateItem(),
             )
         }
-        if (completed.isNotEmpty()) {
-            item { SectionHeading("已完成", completed.size, Green) }
-            items(completed, key = { it.id }) { task ->
-                TaskRow(
-                    task = task,
-                    categories = categories,
-                    projects = projects,
-                    kanbanStatuses = kanbanStatuses,
-                    referenceDate = if (currentTab == TaskTab.Today) selectedDate else Task.today(),
-                    onToggle = { onTaskToggle(task) },
-                    onEdit = { onTaskEdit(task) },
-                    onSkipInstance = null,
-                    modifier = Modifier.animateItem(),
+        if (completed.isNotEmpty() && completedMode != CompletedTasksMode.Hide) {
+            item {
+                CompletedSectionHeader(
+                    count = completed.size,
+                    expanded = completedExpanded,
+                    collapsible = completedMode == CompletedTasksMode.Collapse,
+                    onToggle = { completedExpanded = !completedExpanded },
                 )
+            }
+            if (completedExpanded || completedMode == CompletedTasksMode.Show) {
+                items(completed, key = { it.id }) { task ->
+                    TaskRow(
+                        task = task,
+                        categories = categories,
+                        projects = projects,
+                        kanbanStatuses = kanbanStatuses,
+                        referenceDate = if (currentTab == TaskTab.Today) selectedDate else Task.today(),
+                        onToggle = { onTaskToggle(task) },
+                        onEdit = { onTaskEdit(task) },
+                        onSkipInstance = null,
+                        modifier = Modifier.animateItem(),
+                    )
+                }
             }
         }
     }
@@ -2944,6 +3056,7 @@ private fun CalendarPageContent(
     selectedProjectId: String,
     selectedTagId: String,
     query: String,
+    completedMode: CompletedTasksMode,
     onDateSelect: (String) -> Unit,
     onYearMonthSelect: (String) -> Unit,
     onToggleCategory: (String) -> Unit,
@@ -2966,6 +3079,12 @@ private fun CalendarPageContent(
             (calendarViewMode == CalendarViewMode.Week && calendarWeekGrid)
         )
     val agendaListState = rememberLazyListState()
+    var completedExpanded by rememberSaveable(calendarViewMode, selectedDate) {
+        mutableStateOf(completedMode == CompletedTasksMode.Show)
+    }
+    LaunchedEffect(completedMode) {
+        completedExpanded = completedMode == CompletedTasksMode.Show
+    }
     val agendaContentKey = "$selectedProjectId|$selectedTagId|${selectedCategoryIds.sorted()}|$calendarRange|$query"
     var previousAgendaContentKey by rememberSaveable { mutableStateOf(agendaContentKey) }
     LaunchedEffect(agendaContentKey) {
@@ -2995,6 +3114,7 @@ private fun CalendarPageContent(
                     projects = projects,
                     kanbanStatuses = kanbanStatuses,
                     monthStyle = calendarMonthStyle,
+                    completedMode = completedMode,
                     modifier = if (scheduleMonthMode) Modifier.weight(1f) else Modifier,
                     onSelect = onDateSelect,
                     onTaskToggle = onTaskToggle,
@@ -3125,20 +3245,29 @@ private fun CalendarPageContent(
                             modifier = Modifier.animateItem(),
                         )
                     }
-                    if (completed.isNotEmpty()) {
-                        item { SectionHeading("已完成", completed.size, Green) }
-                        items(completed, key = { it.id }) { task ->
-                            TaskRow(
-                                task = task,
-                                categories = categories,
-                                projects = projects,
-                                kanbanStatuses = kanbanStatuses,
-                                referenceDate = selectedDate,
-                                onToggle = { onTaskToggle(task) },
-                                onEdit = { onTaskEdit(task) },
-                                onSkipInstance = null,
-                                modifier = Modifier.animateItem(),
+                    if (completed.isNotEmpty() && completedMode != CompletedTasksMode.Hide) {
+                        item {
+                            CompletedSectionHeader(
+                                count = completed.size,
+                                expanded = completedExpanded,
+                                collapsible = completedMode == CompletedTasksMode.Collapse,
+                                onToggle = { completedExpanded = !completedExpanded },
                             )
+                        }
+                        if (completedExpanded || completedMode == CompletedTasksMode.Show) {
+                            items(completed, key = { it.id }) { task ->
+                                TaskRow(
+                                    task = task,
+                                    categories = categories,
+                                    projects = projects,
+                                    kanbanStatuses = kanbanStatuses,
+                                    referenceDate = selectedDate,
+                                    onToggle = { onTaskToggle(task) },
+                                    onEdit = { onTaskEdit(task) },
+                                    onSkipInstance = null,
+                                    modifier = Modifier.animateItem(),
+                                )
+                            }
                         }
                     }
                 }
@@ -3170,7 +3299,7 @@ private fun ProjectFilters(
             }
         }
     }
-    Column(Modifier.fillMaxWidth().background(Color.White)) {
+    Column(Modifier.fillMaxWidth().background(Surface)) {
         LazyRow(
             modifier = Modifier.fillMaxWidth(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 6.dp),
@@ -3255,7 +3384,7 @@ private fun CalendarFilterStrip(
     val selectedProject = projects.firstOrNull { it.id == selectedProjectId }
     val selectedTag = tagOptions.firstOrNull { it.id == selectedTagId }
     LazyRow(
-        modifier = Modifier.fillMaxWidth().background(Color.White),
+        modifier = Modifier.fillMaxWidth().background(Surface),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 13.dp, vertical = 5.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
@@ -3354,6 +3483,7 @@ private fun CalendarMonthPager(
     projects: List<TaskProject>,
     kanbanStatuses: List<TaskKanbanStatus>,
     monthStyle: CalendarMonthStyle,
+    completedMode: CompletedTasksMode,
     modifier: Modifier = Modifier,
     onSelect: (String) -> Unit,
     onTaskToggle: (Task) -> Unit,
@@ -3402,21 +3532,25 @@ private fun CalendarMonthPager(
         if (monthStyle == CalendarMonthStyle.Compact) expandedDate = null
     }
 
-    HorizontalPager(
-        state = pagerState,
+    BoxWithConstraints(
         modifier = if (monthStyle == CalendarMonthStyle.Schedule) {
             modifier.fillMaxWidth()
         } else {
             modifier.fillMaxWidth().height(gridHeight)
         },
-        beyondViewportPageCount = 1,
-        userScrollEnabled = expandedDate == null,
-        flingBehavior = PagerDefaults.flingBehavior(
+    ) {
+        val pageHeight = if (monthStyle == CalendarMonthStyle.Schedule) maxHeight else gridHeight
+        HorizontalPager(
             state = pagerState,
-            pagerSnapDistance = PagerSnapDistance.atMost(1),
-        ),
-        key = { page -> page },
-    ) { page ->
+            modifier = Modifier.fillMaxSize(),
+            beyondViewportPageCount = 1,
+            userScrollEnabled = expandedDate == null,
+            flingBehavior = PagerDefaults.flingBehavior(
+                state = pagerState,
+                pagerSnapDistance = PagerSnapDistance.atMost(1),
+            ),
+            key = { page -> page },
+        ) { page ->
         val month = baseMonth.plusMonths((page - centerPage).toLong())
         CalendarMonthGrid(
             selectedDate = selectedDate,
@@ -3424,6 +3558,7 @@ private fun CalendarMonthPager(
             tasks = tasks,
             categories = categories,
             fillAvailableHeight = true,
+            pageHeight = pageHeight,
             showEventTitles = monthStyle == CalendarMonthStyle.Schedule && expandedDate == null,
             expandedDate = expandedDate,
             dayPanel = if (monthStyle == CalendarMonthStyle.Schedule) {
@@ -3434,6 +3569,7 @@ private fun CalendarMonthPager(
                         categories = categories,
                         projects = projects,
                         kanbanStatuses = kanbanStatuses,
+                        completedMode = completedMode,
                         onClose = { expandedDate = null },
                         onTaskToggle = onTaskToggle,
                         onTaskEdit = onTaskEdit,
@@ -3454,6 +3590,7 @@ private fun CalendarMonthPager(
             },
         )
     }
+    }
 }
 
 @Composable
@@ -3464,6 +3601,7 @@ private fun CalendarMonthGrid(
     categories: List<TaskCategory> = emptyList(),
     onSwipeMonth: ((Int) -> Unit)? = null,
     fillAvailableHeight: Boolean = false,
+    pageHeight: androidx.compose.ui.unit.Dp? = null,
     showEventTitles: Boolean = false,
     expandedDate: String? = null,
     dayPanel: (@Composable (LocalDate, List<Task>) -> Unit)? = null,
@@ -3493,6 +3631,30 @@ private fun CalendarMonthGrid(
         weeks.indexOfFirst { week -> week.any { it.toString() == target } }
     } ?: -1
     val expandedLayout = expandedDate != null && expandedRowIndex >= 0
+    var lastExpandedRow by remember { mutableStateOf(-1) }
+    var lastExpandedDate by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(expandedDate, expandedRowIndex) {
+        if (expandedRowIndex >= 0) {
+            lastExpandedRow = expandedRowIndex
+            lastExpandedDate = expandedDate
+        }
+    }
+    val activeExpandedRow = if (expandedRowIndex >= 0) expandedRowIndex else lastExpandedRow
+    val expansionFraction by animateFloatAsState(
+        targetValue = if (expandedLayout) 1f else 0f,
+        animationSpec = tween(260),
+        label = "month-day-expand",
+    )
+    val pageHeightValue = pageHeight
+    val defaultRowHeight = pageHeightValue?.let { (it - 28.dp) / weeks.size }
+    val visibleExpandedRows = when {
+        activeExpandedRow < 0 -> 0
+        activeExpandedRow + 1 < weeks.size -> 2
+        else -> 1
+    }
+    val panelTargetHeight = pageHeightValue?.let {
+        (it - 28.dp - 76.dp * visibleExpandedRows).coerceAtLeast(0.dp)
+    } ?: 0.dp
     val maxEventTitles = when {
         !showEventTitles -> 2
         LocalDensity.current.fontScale >= 1.5f -> 1
@@ -3524,12 +3686,18 @@ private fun CalendarMonthGrid(
     }
     Column(
         Modifier.fillMaxWidth()
-            .then(if (fillAvailableHeight) Modifier.fillMaxHeight() else Modifier)
-            .background(Color.White)
+            .then(
+                when {
+                    pageHeightValue != null -> Modifier.height(pageHeightValue)
+                    fillAvailableHeight -> Modifier.fillMaxHeight()
+                    else -> Modifier
+                },
+            )
+            .background(Surface)
             .padding(horizontal = if (showEventTitles) 4.dp else 13.dp, vertical = 3.dp)
             .then(swipeModifier),
     ) {
-        Row(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().then(if (pageHeightValue != null) Modifier.height(28.dp) else Modifier)) {
             weekdays.forEach { day ->
                 Text(
                     day,
@@ -3541,13 +3709,23 @@ private fun CalendarMonthGrid(
             }
         }
         weeks.forEachIndexed { weekIndex, week ->
-            val rowVisible = !expandedLayout ||
-                weekIndex == expandedRowIndex ||
-                weekIndex == expandedRowIndex + 1
+            val rowHeight = if (defaultRowHeight != null && activeExpandedRow >= 0) {
+                val expandedTarget = if (
+                    weekIndex == activeExpandedRow ||
+                    weekIndex == activeExpandedRow + 1
+                ) {
+                    76.dp
+                } else {
+                    0.dp
+                }
+                lerp(defaultRowHeight, expandedTarget, expansionFraction)
+            } else {
+                defaultRowHeight
+            }
             Row(
                 Modifier.fillMaxWidth().then(
                     when {
-                        expandedLayout -> Modifier.height(if (rowVisible) 76.dp else 0.dp)
+                        rowHeight != null -> Modifier.height(rowHeight)
                         fillAvailableHeight -> Modifier.weight(1f)
                         else -> Modifier
                     },
@@ -3566,16 +3744,25 @@ private fun CalendarMonthGrid(
                         modifier = Modifier.weight(1f).then(
                             if (fillAvailableHeight) Modifier.fillMaxHeight() else Modifier,
                         ),
-                        showEventTitles = showEventTitles && !expandedLayout,
+                        showEventTitles = showEventTitles && expansionFraction < 0.12f,
                         maxEventTitles = maxEventTitles,
                         onSelect = onSelect,
                     )
                 }
             }
-            if (expandedLayout && weekIndex == expandedRowIndex && dayPanel != null) {
-                val expandedLocalDate = expandedDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: first
+            if (
+                activeExpandedRow >= 0 &&
+                weekIndex == activeExpandedRow &&
+                dayPanel != null &&
+                expansionFraction > 0.01f
+            ) {
+                val visibleDate = expandedDate ?: lastExpandedDate
+                val expandedLocalDate = visibleDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: first
                 Box(
-                    Modifier.fillMaxWidth().weight(1f).padding(horizontal = 2.dp, vertical = 5.dp),
+                    Modifier.fillMaxWidth()
+                        .height(panelTargetHeight * expansionFraction)
+                        .alpha(expansionFraction)
+                        .padding(horizontal = 2.dp, vertical = 5.dp),
                 ) {
                     dayPanel(expandedLocalDate, tasksByDate[expandedLocalDate].orEmpty())
                 }
@@ -3747,6 +3934,7 @@ private fun MonthDayTaskPanel(
     categories: List<TaskCategory>,
     projects: List<TaskProject>,
     kanbanStatuses: List<TaskKanbanStatus>,
+    completedMode: CompletedTasksMode,
     onClose: () -> Unit,
     onTaskToggle: (Task) -> Unit,
     onTaskEdit: (Task) -> Unit,
@@ -3754,6 +3942,12 @@ private fun MonthDayTaskPanel(
 ) {
     val active = remember(tasks) { tasks.filterNot { it.completed } }
     val completed = remember(tasks) { tasks.filter { it.completed } }
+    var completedExpanded by rememberSaveable(date, completedMode) {
+        mutableStateOf(completedMode == CompletedTasksMode.Show)
+    }
+    LaunchedEffect(completedMode) {
+        completedExpanded = completedMode == CompletedTasksMode.Show
+    }
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = Canvas,
@@ -3808,19 +4002,29 @@ private fun MonthDayTaskPanel(
                             onSkipInstance = task.repeatInstanceDate?.let { { onSkipOccurrence(task) } },
                         )
                     }
-                    if (completed.isNotEmpty()) {
-                        item { SectionHeading("已完成", completed.size, Green) }
-                        items(completed, key = { it.id }) { task ->
-                            TaskRow(
-                                task = task,
-                                categories = categories,
-                                projects = projects,
-                                kanbanStatuses = kanbanStatuses,
-                                referenceDate = date.toString(),
-                                onToggle = { onTaskToggle(task) },
-                                onEdit = { onTaskEdit(task) },
-                                onSkipInstance = null,
+                    if (completed.isNotEmpty() && completedMode != CompletedTasksMode.Hide) {
+                        val collapsed = completedMode == CompletedTasksMode.Collapse
+                        item {
+                            CompletedSectionHeader(
+                                count = completed.size,
+                                expanded = completedExpanded,
+                                collapsible = collapsed,
+                                onToggle = { completedExpanded = !completedExpanded },
                             )
+                        }
+                        if (completedExpanded || completedMode == CompletedTasksMode.Show) {
+                            items(completed, key = { it.id }) { task ->
+                                TaskRow(
+                                    task = task,
+                                    categories = categories,
+                                    projects = projects,
+                                    kanbanStatuses = kanbanStatuses,
+                                    referenceDate = date.toString(),
+                                    onToggle = { onTaskToggle(task) },
+                                    onEdit = { onTaskEdit(task) },
+                                    onSkipInstance = null,
+                                )
+                            }
                         }
                     }
                 }
@@ -3843,7 +4047,7 @@ private fun CalendarYearGrid(
         val last = LocalDate.of(year, 12, 31)
         tasks.flatMap { task -> if (task.supportsRepeatExpansion()) calendarRepeatOccurrences(task, first, last) else listOf(task) }
     }
-    Column(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 13.dp, vertical = 7.dp)) {
+    Column(Modifier.fillMaxWidth().background(Surface).padding(horizontal = 13.dp, vertical = 7.dp)) {
         (1..12).chunked(3).forEach { rowMonths ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 rowMonths.forEach { month ->
@@ -3893,7 +4097,7 @@ private fun CalendarDateStrip(
     val swipeThreshold = with(LocalDensity.current) { 46.dp.toPx() }
     val haptic = LocalHapticFeedback.current
     Row(
-        modifier = Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 12.dp, vertical = 4.dp)
+        modifier = Modifier.fillMaxWidth().background(Surface).padding(horizontal = 12.dp, vertical = 4.dp)
             .pointerInput(selectedDate, mode) {
                 var dragTotal = 0f
                 detectHorizontalDragGestures(
@@ -3986,6 +4190,8 @@ private fun CalendarTimeline(
     val horizontalScrollState = rememberScrollState()
     val verticalScrollState = rememberScrollState()
     val showNowIndicator = today in dates && now.hour in hours
+    val timelineRed = HighRed
+    val timelineLine = Line
     val currentTimeOffset = if (showNowIndicator) {
         (if (dayCount > 1) 32.dp else 0.dp) +
             76.dp +
@@ -4026,8 +4232,8 @@ private fun CalendarTimeline(
                     if (showNowIndicator) {
                         Modifier.drawBehind {
                             val y = currentTimeOffset.toPx()
-                            drawLine(HighRed, Offset(0f, y), Offset(size.width, y), 1.2.dp.toPx())
-                            drawCircle(HighRed, radius = 3.5.dp.toPx(), center = Offset(3.5.dp.toPx(), y))
+                            drawLine(timelineRed, Offset(0f, y), Offset(size.width, y), 1.2.dp.toPx())
+                            drawCircle(timelineRed, radius = 3.5.dp.toPx(), center = Offset(3.5.dp.toPx(), y))
                         }
                     } else {
                         Modifier
@@ -4053,8 +4259,8 @@ private fun CalendarTimeline(
                         Column(
                             Modifier.fillMaxWidth().height(76.dp)
                                 .drawBehind {
-                                    drawLine(Line, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
-                                    if (dayCount > 1) drawLine(Line, Offset(size.width, 0f), Offset(size.width, size.height), 1.dp.toPx())
+                                    drawLine(timelineLine, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
+                                    if (dayCount > 1) drawLine(timelineLine, Offset(size.width, 0f), Offset(size.width, size.height), 1.dp.toPx())
                                 }
                                 .padding(horizontal = 4.dp, vertical = 3.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -4072,8 +4278,8 @@ private fun CalendarTimeline(
                             Box(
                                 Modifier.fillMaxWidth().height(54.dp)
                                     .drawBehind {
-                                        drawLine(Line, Offset(0f, 0f), Offset(size.width, 0f), 0.8.dp.toPx())
-                                        if (dayCount > 1) drawLine(Line, Offset(size.width, 0f), Offset(size.width, size.height), 0.8.dp.toPx())
+                                        drawLine(timelineLine, Offset(0f, 0f), Offset(size.width, 0f), 0.8.dp.toPx())
+                                        if (dayCount > 1) drawLine(timelineLine, Offset(size.width, 0f), Offset(size.width, size.height), 0.8.dp.toPx())
                                     }
                                     .clickable(
                                         interactionSource = remember { MutableInteractionSource() },
@@ -4102,7 +4308,7 @@ private fun CalendarTimeline(
 private fun CalendarTaskChip(task: Task, columnWidth: androidx.compose.ui.unit.Dp, onClick: (Task) -> Unit) {
     val color = when (task.priority) {
         TaskPriority.HIGH -> HighRed
-        TaskPriority.MEDIUM -> Color(0xFFE3A645)
+        TaskPriority.MEDIUM -> Amber
         TaskPriority.LOW -> Blue
         TaskPriority.NONE -> Green
     }
@@ -4177,7 +4383,7 @@ private fun TaskNavigationDrawer(
                     Surface(
                         modifier = Modifier.width(68.dp).fillMaxHeight().clip(RoundedCornerShape(14.dp))
                             .clickable { onNavigate(TaskTab.Lists) },
-                        color = if (selectedTab == TaskTab.Lists && selectedProjectId == "全部") BlueSoft else Color(0xFFF4F6FA),
+                        color = if (selectedTab == TaskTab.Lists && selectedProjectId == "全部") BlueSoft else MaterialTheme.colorScheme.surfaceVariant,
                         shape = RoundedCornerShape(14.dp),
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -4237,7 +4443,7 @@ private fun DrawerCategoryShortcut(category: TaskCategory, selected: Boolean, on
     val color = runCatching { Color(android.graphics.Color.parseColor(category.color)) }.getOrDefault(Blue)
     Surface(
         modifier = Modifier.width(68.dp).fillMaxHeight().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick),
-        color = if (selected) color.copy(alpha = 0.13f) else Color(0xFFF4F6FA),
+        color = if (selected) color.copy(alpha = 0.13f) else MaterialTheme.colorScheme.surfaceVariant,
         shape = RoundedCornerShape(14.dp),
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -4364,7 +4570,7 @@ private fun MatrixBoard(
                                         Text(section.subtitle, color = section.color, style = MaterialTheme.typography.labelSmall)
                                     }
                                     Surface(
-                                        color = Color.White.copy(alpha = 0.72f),
+                                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
                                         shape = RoundedCornerShape(10.dp),
                                     ) {
                                         Text(
@@ -4511,7 +4717,7 @@ private fun CategoryFilters(
     onSelect: (String) -> Unit,
 ) {
     LazyRow(
-        modifier = Modifier.fillMaxWidth().background(Color.White),
+        modifier = Modifier.fillMaxWidth().background(Surface),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -4527,7 +4733,7 @@ private fun TagFilters(selected: String, projects: List<TaskProject>, onSelect: 
     val tags = projects.flatMap { it.tags }.distinctBy { it.id }.sortedBy { it.name.lowercase(Locale.ROOT) }
     if (tags.isEmpty()) return
     LazyRow(
-        modifier = Modifier.fillMaxWidth().background(Color.White),
+        modifier = Modifier.fillMaxWidth().background(Surface),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -4797,7 +5003,7 @@ private fun CategoryChip(label: String, active: Boolean, enabled: Boolean = true
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             },
-        color = if (active) BlueSoft else Color(0xFFF2F4F9),
+        color = if (active) BlueSoft else MaterialTheme.colorScheme.surfaceVariant,
         shape = RoundedCornerShape(20.dp),
     ) {
         Box(Modifier.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
@@ -4826,7 +5032,43 @@ private fun SectionHeading(title: String, count: Int, color: Color) {
 }
 
 @Composable
-private fun TaskRow(
+private fun CompletedSectionHeader(
+    count: Int,
+    expanded: Boolean,
+    collapsible: Boolean,
+    onToggle: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = collapsible, onClick = onToggle)
+            .padding(start = 7.dp, top = 20.dp, bottom = 7.dp, end = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(7.dp).clip(CircleShape).background(Green))
+        Spacer(Modifier.width(8.dp))
+        Text("已完成", color = Ink, style = MaterialTheme.typography.titleSmall)
+        Spacer(Modifier.width(6.dp))
+        Text(count.toString(), color = Muted, style = MaterialTheme.typography.labelMedium)
+        Spacer(Modifier.weight(1f))
+        if (collapsible) {
+            Text(
+                if (expanded) "收起" else "展开",
+                color = Muted,
+                style = MaterialTheme.typography.labelMedium,
+            )
+            Icon(
+                if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                contentDescription = if (expanded) "收起已完成任务" else "展开已完成任务",
+                tint = Muted,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun TaskRow(
     task: Task,
     categories: List<TaskCategory>,
     projects: List<TaskProject>,
@@ -4917,7 +5159,7 @@ private fun TaskRow(
                             )
                         }
                         if (task.priority != TaskPriority.NONE) {
-                            val color = when (task.priority) { TaskPriority.HIGH -> HighRed; TaskPriority.MEDIUM -> Color(0xFFE3A645); TaskPriority.LOW -> Blue; else -> Muted }
+                            val color = when (task.priority) { TaskPriority.HIGH -> HighRed; TaskPriority.MEDIUM -> Amber; TaskPriority.LOW -> Blue; else -> Muted }
                             Text("◆ ${task.priority.label}", color = color, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                         }
                         val extraReminderTimes = reminderTimeLabels(task.reminderTimesJson)
@@ -4996,7 +5238,7 @@ private fun TaskCheckCircle(
         Box(
             modifier = Modifier.size(innerSize).clip(CircleShape)
                 .background(if (checked) tint else Color.Transparent)
-                .border(1.5.dp, if (checked) tint else Color(0xFFCCD3E1), CircleShape),
+                .border(1.5.dp, if (checked) tint else MaterialTheme.colorScheme.outlineVariant, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             if (checked) {
@@ -5017,6 +5259,7 @@ private fun CategoryDot(categoryId: String, categories: List<TaskCategory>) {
     Box(Modifier.size(8.dp).clip(CircleShape).background(color.copy(alpha = 0.82f)))
 }
 
+@Composable
 private fun categoryColor(categoryId: String, categories: List<TaskCategory>): Color =
     categories.firstOrNull { it.id == categoryId }?.let { category ->
         runCatching { Color(android.graphics.Color.parseColor(category.color)) }.getOrNull()
@@ -5037,7 +5280,7 @@ private fun EmptyState(
         Box(Modifier.size(124.dp), contentAlignment = Alignment.Center) {
             Box(
                 Modifier.size(104.dp).clip(CircleShape)
-                    .background(Brush.radialGradient(listOf(BlueSoft, Color(0xFFF6F8FF)))),
+                    .background(Brush.radialGradient(listOf(BlueSoft, MaterialTheme.colorScheme.surfaceVariant))),
             )
             Box(
                 Modifier.size(44.dp).align(Alignment.Center).clip(CircleShape).background(Color.White.copy(alpha = 0.92f)),
@@ -5465,7 +5708,7 @@ private fun QuickAddActionChip(label: String, selected: Boolean, icon: ImageVect
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             },
-        color = if (selected) BlueSoft else Color(0xFFF2F4F9),
+        color = if (selected) BlueSoft else MaterialTheme.colorScheme.surfaceVariant,
         shape = RoundedCornerShape(20.dp),
     ) {
         Row(
@@ -5728,13 +5971,13 @@ private fun TaskEditorDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Box(
-            Modifier.fillMaxSize().background(Color.White),
+            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface),
             contentAlignment = Alignment.Center,
         ) {
             Surface(
                 modifier = Modifier.fillMaxSize().imePadding(),
                 shape = RoundedCornerShape(0.dp),
-                color = Color.White,
+                color = MaterialTheme.colorScheme.surface,
                 shadowElevation = 0.dp,
             ) {
                 Column(Modifier.fillMaxSize()) {
@@ -5755,7 +5998,7 @@ private fun TaskEditorDialog(
                         IconButton(
                             onClick = onDismiss,
                             enabled = !saving,
-                            modifier = Modifier.size(40.dp).clip(CircleShape).background(Color(0xFFF2F4F9)),
+                            modifier = Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
                         ) {
                             Icon(Icons.Filled.Close, contentDescription = "关闭编辑", tint = MutedStrong, modifier = Modifier.size(20.dp))
                         }
@@ -5911,7 +6154,7 @@ private fun TaskEditorDialog(
                 Surface(
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
                         .clickable { showAdvanced = !showAdvanced },
-                    color = Color(0xFFF5F7FB),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
                     shape = RoundedCornerShape(16.dp),
                 ) {
                     Row(
@@ -6763,6 +7006,7 @@ private fun kanbanStatusLabel(status: String, statuses: List<TaskKanbanStatus>, 
     }
 }
 
+@Composable
 private fun kanbanStatusColor(status: String, statuses: List<TaskKanbanStatus>, projectId: String): Color {
     val id = status.ifBlank { "doing" }
     val raw = statusesForProject(statuses, projectId).firstOrNull { it.id == id }?.color ?: if (id == "abandoned") "#7F8C8D" else "#5479D4"
