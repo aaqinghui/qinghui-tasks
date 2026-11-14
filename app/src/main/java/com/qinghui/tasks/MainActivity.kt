@@ -18,9 +18,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -64,6 +67,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -81,6 +86,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Inbox
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
@@ -135,6 +142,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -197,11 +205,13 @@ import com.qinghui.tasks.sync.ProjectFolderStore
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.text.Collator
@@ -257,11 +267,17 @@ private fun calendarStep(selectedDate: String, mode: CalendarViewMode, direction
     val selected = runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() }
     return when (mode) {
         CalendarViewMode.Year -> selected.plusYears(direction).toString()
-        CalendarViewMode.Month -> selected.plusMonths(direction).toString()
+        CalendarViewMode.Month -> shiftMonthPreservingDay(selectedDate, direction.toInt())
         CalendarViewMode.Week -> selected.plusWeeks(direction).toString()
         CalendarViewMode.ThreeDay -> selected.plusDays(direction * 3).toString()
         CalendarViewMode.List, CalendarViewMode.Day -> selected.plusDays(direction).toString()
     }
+}
+
+internal fun shiftMonthPreservingDay(selectedDate: String, monthOffset: Int): String {
+    val selected = runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() }
+    val month = YearMonth.from(selected).plusMonths(monthOffset.toLong())
+    return month.atDay(selected.dayOfMonth.coerceAtMost(month.lengthOfMonth())).toString()
 }
 
 private fun calendarPageTitle(selectedDate: String, mode: CalendarViewMode): String {
@@ -1213,7 +1229,7 @@ private fun QinghuiApp() {
 
     ModalNavigationDrawer(
         drawerState = drawerState,
-        gesturesEnabled = mainSection == MainSection.Tasks && !searchOpen,
+        gesturesEnabled = !searchOpen,
         drawerContent = {
             ModalDrawerSheet(
                 modifier = Modifier
@@ -1360,7 +1376,6 @@ private fun QinghuiApp() {
                             onShowSort = { showSortOptions = true },
                             onNewCategory = { showNewCategory = true },
                             onManageCategories = { showCategoryManager = true },
-                            onSettings = { showSettings = true },
                             onSelectCategory = { selectedCategory = it },
                             onSelectTag = { selectedTagId = it },
                         )
@@ -1424,11 +1439,11 @@ private fun QinghuiApp() {
                             selectedTagId = calendarTagId,
                             query = query,
                             searchOpen = searchOpen,
+                            onOpenDrawer = { scope.launch { drawerState.open() } },
                             onToggleSearch = {
                                 if (searchOpen) closeSearch() else searchOpen = true
                             },
                             onQueryChange = { query = it },
-                            onSettings = { showSettings = true },
                             onToggleCategory = { categoryId ->
                                 val next = if (categoryId in calendarCategoryIds) {
                                     calendarCategoryIds - categoryId
@@ -1472,7 +1487,7 @@ private fun QinghuiApp() {
                             },
                             onSelectMode = { calendarViewMode = it },
                             onToggleWeekGrid = { calendarWeekGrid = !calendarWeekGrid },
-                            onSettings = { showSettings = true },
+                            onOpenDrawer = { scope.launch { drawerState.open() } },
                             onToggleSearch = {
                                 if (searchOpen) closeSearch() else searchOpen = true
                             },
@@ -2235,7 +2250,6 @@ private fun TaskPageHeader(
     onShowSort: () -> Unit,
     onNewCategory: () -> Unit,
     onManageCategories: () -> Unit,
-    onSettings: () -> Unit,
     onSelectCategory: (String) -> Unit,
     onSelectTag: (String) -> Unit,
 ) {
@@ -2287,10 +2301,6 @@ private fun TaskPageHeader(
                     DropdownMenuItem(
                         text = { Text(if (searchOpen) "关闭搜索" else "搜索任务") },
                         onClick = { menuExpanded = false; onToggleSearch() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("设置与同步") },
-                        onClick = { menuExpanded = false; onSettings() },
                     )
                 }
             }
@@ -2365,9 +2375,9 @@ private fun MatrixPageHeader(
     selectedTagId: String,
     query: String,
     searchOpen: Boolean,
+    onOpenDrawer: () -> Unit,
     onToggleSearch: () -> Unit,
     onQueryChange: (String) -> Unit,
-    onSettings: () -> Unit,
     onToggleCategory: (String) -> Unit,
     onClearCategories: () -> Unit,
     onSelectProject: (String) -> Unit,
@@ -2375,9 +2385,12 @@ private fun MatrixPageHeader(
 ) {
     Column(Modifier.fillMaxWidth().background(Surface).statusBarsPadding()) {
         Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 20.dp, end = 8.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 4.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            IconButton(onClick = onOpenDrawer) {
+                Icon(Icons.Filled.Menu, contentDescription = "打开清单导航", tint = Ink)
+            }
             Column(Modifier.weight(1f)) {
                 Text("矩阵", color = Ink, style = MaterialTheme.typography.headlineSmall)
                 Text(
@@ -2388,9 +2401,6 @@ private fun MatrixPageHeader(
             }
             IconButton(onClick = onToggleSearch) {
                 Icon(if (searchOpen) Icons.Filled.Close else Icons.Filled.Search, contentDescription = "搜索", tint = Ink)
-            }
-            IconButton(onClick = onSettings) {
-                Icon(Icons.Filled.Settings, contentDescription = "设置", tint = Ink)
             }
         }
         if (searchOpen) {
@@ -2427,7 +2437,7 @@ private fun CalendarPageHeader(
     onPickDate: () -> Unit,
     onSelectMode: (CalendarViewMode) -> Unit,
     onToggleWeekGrid: () -> Unit,
-    onSettings: () -> Unit,
+    onOpenDrawer: () -> Unit,
     onToggleSearch: () -> Unit,
     onQueryChange: (String) -> Unit,
 ) {
@@ -2448,6 +2458,9 @@ private fun CalendarPageHeader(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                IconButton(onClick = onOpenDrawer) {
+                    Icon(Icons.Filled.Menu, contentDescription = "打开清单导航", tint = Ink)
+                }
                 IconButton(onClick = onPrevious) {
                     Icon(Icons.Filled.ChevronLeft, contentDescription = "上一个时间段", tint = Ink)
                 }
@@ -2476,16 +2489,15 @@ private fun CalendarPageHeader(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                TextButton(onClick = onToday) { Text("今天", color = Blue) }
                 CalendarOverflowButton(
                     calendarViewMode = calendarViewMode,
                     calendarWeekGrid = calendarWeekGrid,
                     searchOpen = searchOpen,
+                    onToday = onToday,
                     onPickDate = onPickDate,
                     onToggleSearch = onToggleSearch,
                     onSelectMode = onSelectMode,
                     onToggleWeekGrid = onToggleWeekGrid,
-                    onSettings = onSettings,
                 )
             }
         } else {
@@ -2493,6 +2505,9 @@ private fun CalendarPageHeader(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                IconButton(onClick = onOpenDrawer) {
+                    Icon(Icons.Filled.Menu, contentDescription = "打开清单导航", tint = Ink)
+                }
                 IconButton(onClick = onPrevious) {
                     Icon(Icons.Filled.ChevronLeft, contentDescription = "上一个时间段", tint = Ink)
                 }
@@ -2513,16 +2528,15 @@ private fun CalendarPageHeader(
                 IconButton(onClick = onNext) {
                     Icon(Icons.Filled.ChevronRight, contentDescription = "下一个时间段", tint = Ink)
                 }
-                TextButton(onClick = onToday) { Text("今天", color = Blue) }
                 CalendarOverflowButton(
                     calendarViewMode = calendarViewMode,
                     calendarWeekGrid = calendarWeekGrid,
                     searchOpen = searchOpen,
+                    onToday = onToday,
                     onPickDate = onPickDate,
                     onToggleSearch = onToggleSearch,
                     onSelectMode = onSelectMode,
                     onToggleWeekGrid = onToggleWeekGrid,
-                    onSettings = onSettings,
                 )
             }
         }
@@ -2538,11 +2552,11 @@ private fun CalendarOverflowButton(
     calendarViewMode: CalendarViewMode,
     calendarWeekGrid: Boolean,
     searchOpen: Boolean,
+    onToday: () -> Unit,
     onPickDate: () -> Unit,
     onToggleSearch: () -> Unit,
     onSelectMode: (CalendarViewMode) -> Unit,
     onToggleWeekGrid: () -> Unit,
-    onSettings: () -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     Box {
@@ -2550,6 +2564,10 @@ private fun CalendarOverflowButton(
             Icon(Icons.Filled.MoreVert, contentDescription = "日历视图与更多", tint = Ink)
         }
         DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+            DropdownMenuItem(
+                text = { Text("回到今天") },
+                onClick = { menuExpanded = false; onToday() },
+            )
             DropdownMenuItem(
                 text = { Text("选择日期") },
                 onClick = { menuExpanded = false; onPickDate() },
@@ -2579,11 +2597,6 @@ private fun CalendarOverflowButton(
                     onClick = { menuExpanded = false; onToggleWeekGrid() },
                 )
             }
-            HorizontalDivider()
-            DropdownMenuItem(
-                text = { Text("设置与同步") },
-                onClick = { menuExpanded = false; onSettings() },
-            )
         }
     }
 }
@@ -2906,31 +2919,12 @@ private fun CalendarPageContent(
                 onSelectTag = onSelectTag,
             )
             when (calendarViewMode) {
-                CalendarViewMode.Month -> AnimatedContent(
-                    targetState = selectedDate.take(7),
-                    transitionSpec = {
-                        val direction = if (targetState >= initialState) 1 else -1
-                        (
-                            slideInHorizontally(tween(240)) { width -> width * direction / 5 } +
-                                fadeIn(tween(140))
-                            ) togetherWith (
-                            slideOutHorizontally(tween(200)) { width -> -width * direction / 6 } +
-                                fadeOut(tween(90))
-                            )
-                    },
-                    label = "calendar-month",
-                ) { monthKey ->
-                    CalendarMonthGrid(
-                        selectedDate = selectedDate,
-                        displayedMonth = monthKey,
-                        tasks = calendarScopedTasks,
-                        categories = categories,
-                        onSwipeMonth = { direction ->
-                            onDateSelect(calendarStep(selectedDate, CalendarViewMode.Month, direction.toLong()))
-                        },
-                        onSelect = onDateSelect,
-                    )
-                }
+                CalendarViewMode.Month -> CalendarMonthPager(
+                    selectedDate = selectedDate,
+                    tasks = calendarScopedTasks,
+                    categories = categories,
+                    onSelect = onDateSelect,
+                )
                 CalendarViewMode.Year -> AnimatedContent(
                     targetState = selectedDate.take(4),
                     transitionSpec = {
@@ -3275,12 +3269,76 @@ private fun CalendarFilterStrip(
 }
 
 @Composable
+private fun CalendarMonthPager(
+    selectedDate: String,
+    tasks: List<Task>,
+    categories: List<TaskCategory>,
+    onSelect: (String) -> Unit,
+) {
+    val selected = runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() }
+    val baseMonthText by rememberSaveable { mutableStateOf(YearMonth.from(selected).toString()) }
+    val baseMonth = runCatching { YearMonth.parse(baseMonthText) }.getOrDefault(YearMonth.from(selected))
+    val centerPage = 2400
+    val pageCount = 4801
+    val pagerState = rememberPagerState(initialPage = centerPage, pageCount = { pageCount })
+    val selectedMonth = YearMonth.from(selected)
+    val targetOffset = ChronoUnit.MONTHS.between(baseMonth, selectedMonth).toInt()
+    val targetPage = (centerPage + targetOffset).coerceIn(0, pageCount - 1)
+    val currentSelectedDate by rememberUpdatedState(selectedDate)
+    val haptic = LocalHapticFeedback.current
+    val fontScale = LocalDensity.current.fontScale
+    val gridHeight = if (fontScale >= 1.5f) 440.dp else 430.dp
+
+    LaunchedEffect(targetPage) {
+        if (!pagerState.isScrollInProgress && pagerState.settledPage != targetPage) {
+            if (abs(pagerState.settledPage - targetPage) <= 2) {
+                pagerState.animateScrollToPage(targetPage, animationSpec = tween(240))
+            } else {
+                pagerState.scrollToPage(targetPage)
+            }
+        }
+    }
+    LaunchedEffect(pagerState, baseMonth) {
+        snapshotFlow { pagerState.settledPage }
+            .distinctUntilChanged()
+            .collect { page ->
+                val month = baseMonth.plusMonths((page - centerPage).toLong())
+                val current = runCatching { LocalDate.parse(currentSelectedDate) }.getOrElse { LocalDate.now() }
+                if (YearMonth.from(current) != month) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSelect(shiftMonthPreservingDay(currentSelectedDate, (page - centerPage).toInt()))
+                }
+            }
+    }
+
+    HorizontalPager(
+        state = pagerState,
+        modifier = Modifier.fillMaxWidth().height(gridHeight),
+        beyondViewportPageCount = 1,
+        key = { page -> page },
+    ) { page ->
+        val month = baseMonth.plusMonths((page - centerPage).toLong())
+        CalendarMonthGrid(
+            selectedDate = selectedDate,
+            displayedMonth = month.toString(),
+            tasks = tasks,
+            categories = categories,
+            fillAvailableHeight = true,
+            showEventTitles = true,
+            onSelect = onSelect,
+        )
+    }
+}
+
+@Composable
 private fun CalendarMonthGrid(
     selectedDate: String,
     displayedMonth: String,
     tasks: List<Task>,
     categories: List<TaskCategory> = emptyList(),
     onSwipeMonth: ((Int) -> Unit)? = null,
+    fillAvailableHeight: Boolean = false,
+    showEventTitles: Boolean = false,
     onSelect: (String) -> Unit,
 ) {
     val selected = runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() }
@@ -3302,12 +3360,20 @@ private fun CalendarMonthGrid(
         }
     }
     val weekdays = listOf("一", "二", "三", "四", "五", "六", "日")
+    val weeks = dates.chunked(7)
+    val maxEventTitles = when {
+        !showEventTitles -> 2
+        LocalDensity.current.fontScale >= 1.5f -> 1
+        weeks.size >= 6 -> 2
+        else -> 3
+    }
     val swipeThreshold = with(LocalDensity.current) { 52.dp.toPx() }
     val haptic = LocalHapticFeedback.current
     val currentOnSwipeMonth by rememberUpdatedState(onSwipeMonth)
-    Column(
-        Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 13.dp, vertical = 3.dp)
-            .pointerInput(displayedMonth) {
+    val swipeModifier = if (currentOnSwipeMonth == null) {
+        Modifier
+    } else {
+        Modifier.pointerInput(displayedMonth) {
                 var dragTotal = 0f
                 detectHorizontalDragGestures(
                     onDragStart = { dragTotal = 0f },
@@ -3322,7 +3388,14 @@ private fun CalendarMonthGrid(
                         }
                     },
                 )
-            },
+            }
+    }
+    Column(
+        Modifier.fillMaxWidth()
+            .then(if (fillAvailableHeight) Modifier.fillMaxHeight() else Modifier)
+            .background(Color.White)
+            .padding(horizontal = if (showEventTitles) 4.dp else 13.dp, vertical = 3.dp)
+            .then(swipeModifier),
     ) {
         Row(Modifier.fillMaxWidth()) {
             weekdays.forEach { day ->
@@ -3335,8 +3408,12 @@ private fun CalendarMonthGrid(
                 )
             }
         }
-        dates.chunked(7).forEach { week ->
-            Row(Modifier.fillMaxWidth()) {
+        weeks.forEach { week ->
+            Row(
+                Modifier.fillMaxWidth().then(
+                    if (fillAvailableHeight) Modifier.weight(1f) else Modifier,
+                ),
+            ) {
                 week.forEach { date ->
                     val currentMonth = date.month == first.month
                     val active = date == selected
@@ -3347,7 +3424,11 @@ private fun CalendarMonthGrid(
                         today = date == LocalDate.now(),
                         tasks = tasksByDate[date].orEmpty(),
                         categories = categories,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).then(
+                            if (fillAvailableHeight) Modifier.fillMaxHeight() else Modifier,
+                        ),
+                        showEventTitles = showEventTitles,
+                        maxEventTitles = maxEventTitles,
                         onSelect = onSelect,
                     )
                 }
@@ -3365,12 +3446,26 @@ private fun CalendarDayCell(
     tasks: List<Task>,
     categories: List<TaskCategory>,
     modifier: Modifier = Modifier,
+    showEventTitles: Boolean = false,
+    maxEventTitles: Int = 2,
     onSelect: (String) -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val haptic = LocalHapticFeedback.current
     val largeFont = LocalDensity.current.fontScale >= 1.5f
-    val dateCircleSize = if (largeFont) 40.dp else 30.dp
+    val dateCircleSize = when {
+        showEventTitles && largeFont -> 32.dp
+        showEventTitles -> 26.dp
+        largeFont -> 40.dp
+        else -> 30.dp
+    }
+    val orderedTasks = remember(tasks) {
+        tasks.sortedWith(
+            compareBy<Task> { it.completed }
+                .thenBy { it.scheduleTime.ifBlank { "00:00" } }
+                .thenBy { it.title },
+        )
+    }
     val dateBackground by animateColorAsState(
         targetValue = if (selected) Blue else Color.Transparent,
         animationSpec = spring(dampingRatio = 0.82f, stiffness = 620f),
@@ -3388,6 +3483,10 @@ private fun CalendarDayCell(
     Box(
         modifier = modifier
             .heightIn(min = 54.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(
+                if (showEventTitles && selected) BlueSoft.copy(alpha = 0.56f) else Color.Transparent,
+            )
             .pressScale(interactionSource, pressedScale = 0.9f)
             .selectable(
                 selected = selected,
@@ -3397,12 +3496,16 @@ private fun CalendarDayCell(
             ) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onSelect(date.toString())
-            },
-        contentAlignment = Alignment.Center,
+            }
+            .padding(horizontal = 1.dp, vertical = if (showEventTitles) 2.dp else 0.dp),
+        contentAlignment = if (showEventTitles) Alignment.TopCenter else Alignment.Center,
     ) {
         Column(
+            modifier = Modifier.fillMaxWidth().then(
+                if (showEventTitles) Modifier.fillMaxHeight() else Modifier,
+            ),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+            verticalArrangement = if (showEventTitles) Arrangement.Top else Arrangement.Center,
         ) {
             Box(
                 modifier = Modifier
@@ -3421,23 +3524,72 @@ private fun CalendarDayCell(
                 Text(
                     date.dayOfMonth.toString(),
                     color = dateColor,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = if (showEventTitles) {
+                        MaterialTheme.typography.labelMedium
+                    } else {
+                        MaterialTheme.typography.labelLarge
+                    },
                     fontWeight = if (selected || today) FontWeight.SemiBold else FontWeight.Normal,
                 )
             }
-            Spacer(Modifier.height(4.dp))
-            Column(
-                modifier = Modifier.height(8.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                tasks.take(2).forEach { task ->
-                    val tint = categoryColor(task.categoryId, categories).copy(
-                        alpha = if (selected) 0.92f else 0.82f,
-                    )
-                    Box(
-                        Modifier.width(15.dp).height(2.dp).clip(RoundedCornerShape(2.dp)).background(tint),
-                    )
+            if (showEventTitles) {
+                if (currentMonth && orderedTasks.isNotEmpty()) {
+                    Spacer(Modifier.height(2.dp))
+                    val eventBarHeight = if (largeFont) 26.dp else 14.dp
+                    Column(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(if (largeFont) 2.dp else 1.dp),
+                    ) {
+                        orderedTasks.take(maxEventTitles).forEach { task ->
+                            val tint = categoryColor(task.categoryId, categories)
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .height(eventBarHeight)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(tint.copy(alpha = if (selected) 0.18f else 0.13f)),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(Modifier.width(2.dp).fillMaxHeight().background(tint))
+                                Text(
+                                    task.title,
+                                    modifier = Modifier.weight(1f).padding(horizontal = 2.dp),
+                                    color = if (task.completed) Muted else Ink,
+                                    fontSize = 10.sp,
+                                    lineHeight = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    textDecoration = if (task.completed) TextDecoration.LineThrough else TextDecoration.None,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        val hiddenCount = (orderedTasks.size - maxEventTitles).coerceAtLeast(0)
+                        if (hiddenCount > 0 && !largeFont) {
+                            Text(
+                                "+$hiddenCount",
+                                modifier = Modifier.align(Alignment.End).padding(end = 2.dp),
+                                color = Muted,
+                                fontSize = if (largeFont) 11.sp else 9.sp,
+                                lineHeight = 11.sp,
+                            )
+                        }
+                    }
+                }
+            } else {
+                Spacer(Modifier.height(4.dp))
+                Column(
+                    modifier = Modifier.height(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    tasks.take(2).forEach { task ->
+                        val tint = categoryColor(task.categoryId, categories).copy(
+                            alpha = if (selected) 0.92f else 0.82f,
+                        )
+                        Box(
+                            Modifier.width(15.dp).height(2.dp).clip(RoundedCornerShape(2.dp)).background(tint),
+                        )
+                    }
                 }
             }
         }
@@ -5223,6 +5375,7 @@ private fun RepeatEditChoiceDialog(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TaskEditorDialog(
     initialTask: Task?,
@@ -5277,6 +5430,9 @@ private fun TaskEditorDialog(
     var repeatEndMenuExpanded by remember { mutableStateOf(false) }
     var parentMenuExpanded by remember { mutableStateOf(false) }
     var kanbanStatusMenuExpanded by remember { mutableStateOf(false) }
+    var projectMenuExpanded by remember { mutableStateOf(false) }
+    var categoryMenuExpanded by remember { mutableStateOf(false) }
+    var showAdvanced by rememberSaveable(initialTask?.id) { mutableStateOf(false) }
     val titleFocusRequester = remember { FocusRequester() }
     LaunchedEffect(initialTask?.id) {
         if (initialTask == null) titleFocusRequester.requestFocus()
@@ -5296,6 +5452,10 @@ private fun TaskEditorDialog(
     val projectChoices = if (activeProjects.any { it.id == projectId }) activeProjects else {
         listOf(TaskProject(projectId, projectId, "#5479D4")) + activeProjects
     }
+    val selectedProjectLabel = projectChoices.firstOrNull { it.id == projectId }
+        ?.let(::projectDisplayName)
+        ?: "收集箱"
+    val selectedCategoryLabel = categoryChoices.firstOrNull { it.id == category }?.name ?: "生活"
     val parentChoices = taskOptions.filter {
         !it.deleted && it.parentId.isNullOrBlank() && it.id != initialTask?.id && it.repeatSeriesId == null
     }.distinctBy { it.id }
@@ -5383,7 +5543,12 @@ private fun TaskEditorDialog(
                         )
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    maxItemsInEachRow = 3,
+                ) {
                     QuickAddActionChip(
                         label = if (date.isBlank()) "设日期" else date,
                         selected = date.isNotBlank(),
@@ -5393,7 +5558,7 @@ private fun TaskEditorDialog(
                         DatePickerDialog(context, { _, year, month, day -> date = "%04d-%02d-%02d".format(year, month + 1, day) }, initial.year, initial.monthValue - 1, initial.dayOfMonth).show()
                     }
                     QuickAddActionChip(
-                        label = if (time.isBlank()) "设提醒" else time,
+                        label = if (time.isBlank()) "设时间" else time,
                         selected = time.isNotBlank(),
                         icon = Icons.Filled.Notifications,
                     ) {
@@ -5402,8 +5567,17 @@ private fun TaskEditorDialog(
                         val minute = pieces.getOrNull(1)?.toIntOrNull() ?: 0
                         TimePickerDialog(context, { _, h, m -> time = "%02d:%02d".format(h, m) }, hour, minute, true).show()
                     }
-                    if (!isSingleOccurrence && (date.isNotBlank() || time.isNotBlank() || reminderTimesJson.isNotBlank())) {
-                        TextButton(onClick = { date = ""; time = ""; reminderTimesJson = "" }) { Text("清除") }
+                    QuickAddActionChip(
+                        label = if (extraReminderTimes.isEmpty()) "提醒" else "提醒 ${extraReminderTimes.size}",
+                        selected = extraReminderTimes.isNotEmpty(),
+                        icon = Icons.Filled.Notifications,
+                    ) {
+                        val pieces = time.split(":")
+                        val hour = pieces.getOrNull(0)?.toIntOrNull() ?: 9
+                        val minute = pieces.getOrNull(1)?.toIntOrNull() ?: 0
+                        TimePickerDialog(context, { _, h, m ->
+                            reminderTimesJson = appendReminderTime(reminderTimesJson, "%02d:%02d".format(h, m))
+                        }, hour, minute, true).show()
                     }
                 }
                 BasicTextField(
@@ -5437,6 +5611,106 @@ private fun TaskEditorDialog(
                         }
                     },
                 )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    maxItemsInEachRow = 2,
+                ) {
+                    Box {
+                        QuickAddActionChip(
+                            label = selectedProjectLabel,
+                            selected = projectId != "inbox",
+                            icon = Icons.Filled.FolderOpen,
+                        ) { projectMenuExpanded = true }
+                        DropdownMenu(
+                            expanded = projectMenuExpanded,
+                            onDismissRequest = { projectMenuExpanded = false },
+                            modifier = Modifier.heightIn(max = 360.dp),
+                        ) {
+                            projectChoices.forEach { item ->
+                                DropdownMenuItem(
+                                    text = { Text(projectDisplayName(item)) },
+                                    onClick = {
+                                        projectId = item.id
+                                        val availableIds = item.tags.mapTo(mutableSetOf()) { it.id }
+                                        updateTagIds(tagIds.filter { it in availableIds })
+                                        projectMenuExpanded = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    Box {
+                        QuickAddActionChip(
+                            label = selectedCategoryLabel,
+                            selected = category != "life",
+                            icon = Icons.Filled.Tune,
+                        ) { categoryMenuExpanded = true }
+                        DropdownMenu(
+                            expanded = categoryMenuExpanded,
+                            onDismissRequest = { categoryMenuExpanded = false },
+                            modifier = Modifier.heightIn(max = 360.dp),
+                        ) {
+                            categoryChoices.forEach { item ->
+                                DropdownMenuItem(
+                                    text = { Text(item.name) },
+                                    onClick = {
+                                        category = item.id
+                                        categoryMenuExpanded = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+                val advancedSummary = buildList {
+                    if (checklistItems.isNotEmpty()) add("检查清单 ${checklistItems.size}")
+                    if (url.isNotBlank()) add("网页链接")
+                    if (tagIds.isNotEmpty()) add("标签 ${tagIds.size}")
+                    if (priority != TaskPriority.NONE) add("${priority.label}优先级")
+                    if (kanbanStatus.isNotBlank()) add("看板")
+                    if (repeatEnabled) add("重复")
+                    if (endDate.isNotBlank() || endTime.isNotBlank()) add("结束时间")
+                    if (extraReminderTimes.isNotEmpty()) add("额外提醒 ${extraReminderTimes.size}")
+                    if (parentId.isNotBlank()) add("上级任务")
+                }.joinToString(" · ").ifBlank { "检查清单、链接、标签、重复、看板等" }
+                Surface(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                        .clickable { showAdvanced = !showAdvanced },
+                    color = Color(0xFFF5F7FB),
+                    shape = RoundedCornerShape(16.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Filled.Tune, contentDescription = null, tint = MutedStrong, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(9.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("更多设置", color = Ink, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                advancedSummary,
+                                color = Muted,
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Icon(
+                            if (showAdvanced) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                            contentDescription = if (showAdvanced) "收起更多设置" else "展开更多设置",
+                            tint = Muted,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+                AnimatedVisibility(
+                    visible = showAdvanced,
+                    enter = fadeIn(tween(120)) + expandVertically(tween(180)),
+                    exit = fadeOut(tween(100)) + shrinkVertically(tween(160)),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("检查清单", color = Ink, style = MaterialTheme.typography.titleSmall)
@@ -5522,20 +5796,6 @@ private fun TaskEditorDialog(
                                         onClick = { parentId = candidate.id; parentMenuExpanded = false },
                                     )
                                 }
-                            }
-                        }
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("清单", color = Muted, fontSize = 12.sp)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
-                        items(projectChoices, key = { it.id }) { item ->
-                            TextButton(onClick = {
-                                projectId = item.id
-                                val availableIds = item.tags.mapTo(mutableSetOf()) { it.id }
-                                updateTagIds(tagIds.filter { it in availableIds })
-                            }) {
-                                Text(item.name, color = if (projectId == item.id) Blue else Muted, fontSize = 12.sp, maxLines = 1)
                             }
                         }
                     }
@@ -5796,11 +6056,16 @@ private fun TaskEditorDialog(
                     }
                     }
                 }
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(categoryChoices, key = { it.id }) { item ->
-                        TextButton(onClick = { category = item.id }) {
-                            Text(item.name, color = if (category == item.id) Blue else Muted, fontSize = 12.sp, maxLines = 1)
-                        }
+                    if (time.isNotBlank() || reminderTimesJson.isNotBlank() || (!isSingleOccurrence && date.isNotBlank())) {
+                        TextButton(
+                            onClick = {
+                                time = ""
+                                reminderTimesJson = ""
+                                if (!isSingleOccurrence) date = ""
+                            },
+                            modifier = Modifier.align(Alignment.Start),
+                        ) { Text("清除日期与提醒", color = HighRed) }
+                    }
                     }
                 }
             }
