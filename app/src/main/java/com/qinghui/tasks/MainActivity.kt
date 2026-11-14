@@ -83,6 +83,7 @@ import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
@@ -449,6 +450,7 @@ class MainActivity : ComponentActivity() {
             QinghuiTheme(
                 themeMode = appSettings.themeMode,
                 palette = appSettings.themePalette,
+                textSize = appSettings.textSize,
                 dynamicColor = appSettings.dynamicColor,
             ) {
                 QinghuiApp(
@@ -541,6 +543,7 @@ private fun QinghuiApp(
     val visibleMainSections = remember(appSettings.mainTabs) {
         appSettings.mainTabs.map(MainTabId::toMainSection)
     }
+    val rootMainSection = visibleMainSections.firstOrNull() ?: MainSection.Tasks
     LaunchedEffect(visibleMainSections) {
         if (mainSection !in visibleMainSections) {
             mainSection = visibleMainSections.firstOrNull() ?: MainSection.Tasks
@@ -584,6 +587,7 @@ private fun QinghuiApp(
     var showSettings by remember { mutableStateOf(false) }
     var showSettingsPage by rememberSaveable { mutableStateOf(false) }
     var showCompletedTasks by rememberSaveable { mutableStateOf(false) }
+    var showAboutDialog by rememberSaveable { mutableStateOf(false) }
     var showS3Settings by remember { mutableStateOf(false) }
     var showHttpSettings by remember { mutableStateOf(false) }
     var settingsChildActive by remember { mutableStateOf(false) }
@@ -1019,9 +1023,16 @@ private fun QinghuiApp(
     }
 
     val calendarRange = remember(selectedDate, calendarViewMode) { calendarVisibleRange(selectedDate, calendarViewMode) }
-    val calendarScopedTasks = remember(tasks, calendarCategoryIds, calendarProjectId, calendarTagId) {
+    val calendarScopedTasks = remember(
+        tasks,
+        calendarCategoryIds,
+        calendarProjectId,
+        calendarTagId,
+        appSettings.completedTasksMode,
+    ) {
         tasks.filter { task ->
-            (calendarCategoryIds.isEmpty() || task.categoryId in calendarCategoryIds) &&
+            (appSettings.completedTasksMode != CompletedTasksMode.Hide || !task.completed) &&
+                (calendarCategoryIds.isEmpty() || task.categoryId in calendarCategoryIds) &&
                 (calendarProjectId == "全部" || task.projectId == calendarProjectId) &&
                 (calendarTagId == "全部" || calendarTagId in task.tagIds)
         }
@@ -1136,8 +1147,11 @@ private fun QinghuiApp(
         calendarCategoryIds,
         calendarProjectId,
         calendarTagId,
+        appSettings.completedTasksMode,
     ) {
-        computeVisibleTasks(TaskTab.Calendar)
+        computeVisibleTasks(TaskTab.Calendar).filter {
+            appSettings.completedTasksMode != CompletedTasksMode.Hide || !it.completed
+        }
     }
     fun toggleTaskCompletion(task: Task) {
         if (task.id in pendingTaskActionIds) return
@@ -1281,25 +1295,28 @@ private fun QinghuiApp(
     }
 
     val drawerVisible = drawerState.currentValue != DrawerValue.Closed
+    val canResetTaskTab = mainSection == MainSection.Tasks &&
+        mainSection == rootMainSection &&
+        taskTab != TaskTab.Today
     val hasNestedNavigation = showCompletedTasks ||
         showSettingsPage ||
         searchOpen ||
         drawerVisible ||
-        mainSection != MainSection.Tasks ||
-        taskTab != TaskTab.Today
+        mainSection != rootMainSection ||
+        canResetTaskTab
     BackHandler(enabled = hasNestedNavigation) {
         when {
             showCompletedTasks -> showCompletedTasks = false
             showSettingsPage -> showSettingsPage = false
             searchOpen -> closeSearch()
             drawerVisible -> scope.launch { drawerState.close() }
-            mainSection != MainSection.Tasks -> mainSection = MainSection.Tasks
-            taskTab != TaskTab.Today -> taskTab = TaskTab.Today
+            mainSection != rootMainSection -> mainSection = rootMainSection
+            canResetTaskTab -> taskTab = TaskTab.Today
         }
     }
     ModalNavigationDrawer(
         drawerState = drawerState,
-        gesturesEnabled = !searchOpen,
+        gesturesEnabled = !searchOpen && !showSettingsPage && !showCompletedTasks,
         drawerContent = {
             ModalDrawerSheet(
                 modifier = Modifier
@@ -1343,6 +1360,10 @@ private fun QinghuiApp(
                     onSearch = { searchOpen = true; scope.launch { drawerState.close() } },
                     onCreateProject = { showNewProject = true; scope.launch { drawerState.close() } },
                     onManageProjects = { showProjectManager = true; scope.launch { drawerState.close() } },
+                    onShowCompleted = {
+                        showCompletedTasks = true
+                        scope.launch { drawerState.close() }
+                    },
                     onSettings = {
                         showSettingsPage = true
                         scope.launch { drawerState.close() }
@@ -2323,15 +2344,47 @@ private fun QinghuiApp(
             settings = appSettings,
             onBack = { showSettingsPage = false },
             onThemeModeChanged = { scope.launch { appPreferences.setThemeMode(it) } },
-            onPaletteChanged = { scope.launch { appPreferences.setThemePalette(it) } },
+            onPaletteChanged = {
+                scope.launch {
+                    appPreferences.setThemePalette(it)
+                    if (appSettings.dynamicColor) appPreferences.setDynamicColor(false)
+                }
+            },
+            onTextSizeChanged = { scope.launch { appPreferences.setTextSize(it) } },
             onDynamicColorChanged = { scope.launch { appPreferences.setDynamicColor(it) } },
             onMainTabsChanged = { scope.launch { appPreferences.setMainTabs(it) } },
             onCompletedModeChanged = { scope.launch { appPreferences.setCompletedTasksMode(it) } },
             onOpenCompletedTasks = {
-                showSettingsPage = false
                 showCompletedTasks = true
             },
             onOpenSync = { showSettings = true },
+            onOpenAbout = { showAboutDialog = true },
+        )
+    }
+    if (showAboutDialog) {
+        AlertDialog(
+            onDismissRequest = { showAboutDialog = false },
+            title = { Text("关于清辉清单", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("版本 0.5.0", color = Ink, style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "本地优先的个人任务与日程应用。任务默认保存在本机 SQLite，可在设置中连接自己的清辉服务器、思源或 S3 备份。",
+                        color = Muted,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        "数据与凭据不会写入源码或调试日志；服务器 Token 和对象存储密钥使用 Android Keystore 加密保存。",
+                        color = Muted,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAboutDialog = false }) {
+                    Text("知道了")
+                }
+            },
         )
     }
     AnimatedVisibility(
@@ -2915,10 +2968,13 @@ private fun TaskPageContent(
     onMoveOverdue: (List<Task>, String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (currentTasks.isEmpty()) {
+    val hasVisibleActiveTask = currentTasks.any { !it.completed }
+    if (currentTasks.isEmpty() || (completedMode == CompletedTasksMode.Hide && !hasVisibleActiveTask)) {
         EmptyState(
             title = if (query.isNotBlank()) {
                 "没有找到匹配任务"
+            } else if (currentTasks.isNotEmpty()) {
+                "待办都完成了"
             } else {
                 when (currentTab) {
                     TaskTab.Today -> if (selectedDate == Task.today()) "今天还没有安排" else "这一天还没有安排"
@@ -2930,6 +2986,7 @@ private fun TaskPageContent(
             },
             subtitle = when {
                 query.isNotBlank() -> "换个关键词再试试"
+                currentTasks.isNotEmpty() -> "已完成任务已收纳，可从侧栏进入归档查看"
                 currentTab == TaskTab.Inbox -> "先记下来，稍后再整理到合适的清单"
                 else -> "轻触右下角的 +，记下一件要做的事"
             },
@@ -3559,7 +3616,7 @@ private fun CalendarMonthPager(
             categories = categories,
             fillAvailableHeight = true,
             pageHeight = pageHeight,
-            showEventTitles = monthStyle == CalendarMonthStyle.Schedule && expandedDate == null,
+            showEventTitles = monthStyle == CalendarMonthStyle.Schedule,
             expandedDate = expandedDate,
             dayPanel = if (monthStyle == CalendarMonthStyle.Schedule) {
                 { date, dayTasks ->
@@ -3646,13 +3703,14 @@ private fun CalendarMonthGrid(
         label = "month-day-expand",
     )
     val pageHeightValue = pageHeight
-    val defaultRowHeight = pageHeightValue?.let { (it - 28.dp) / weeks.size }
+    val contentHeight = pageHeightValue?.let { (it - 6.dp).coerceAtLeast(0.dp) }
+    val defaultRowHeight = contentHeight?.let { (it - 28.dp) / weeks.size }
     val visibleExpandedRows = when {
         activeExpandedRow < 0 -> 0
         activeExpandedRow + 1 < weeks.size -> 2
         else -> 1
     }
-    val panelTargetHeight = pageHeightValue?.let {
+    val panelTargetHeight = contentHeight?.let {
         (it - 28.dp - 76.dp * visibleExpandedRows).coerceAtLeast(0.dp)
     } ?: 0.dp
     val maxEventTitles = when {
@@ -4338,6 +4396,7 @@ private fun TaskNavigationDrawer(
     onSearch: () -> Unit,
     onCreateProject: () -> Unit,
     onManageProjects: () -> Unit,
+    onShowCompleted: () -> Unit,
     onSettings: () -> Unit,
 ) {
     val today = Task.today()
@@ -4405,6 +4464,13 @@ private fun TaskNavigationDrawer(
                 count = allTasksCount,
             )
             DrawerRouteItem("未来 7 天", Icons.AutoMirrored.Filled.EventNote, selectedTab == TaskTab.Upcoming, onClick = { onNavigate(TaskTab.Upcoming) }, count = upcomingCount)
+            DrawerRouteItem(
+                "已完成",
+                Icons.Filled.CheckCircle,
+                selected = false,
+                onClick = onShowCompleted,
+                count = tasks.count { it.completed },
+            )
             HorizontalDivider(Modifier.padding(vertical = 6.dp), color = Line)
             Text("我的清单", color = Muted, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(start = 11.dp, top = 2.dp))
             projects.filter { it.id != "inbox" && !it.archived }.forEach { project ->
@@ -5283,7 +5349,8 @@ private fun EmptyState(
                     .background(Brush.radialGradient(listOf(BlueSoft, MaterialTheme.colorScheme.surfaceVariant))),
             )
             Box(
-                Modifier.size(44.dp).align(Alignment.Center).clip(CircleShape).background(Color.White.copy(alpha = 0.92f)),
+                Modifier.size(44.dp).align(Alignment.Center).clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)),
             )
             Icon(icon, contentDescription = null, tint = Blue, modifier = Modifier.size(44.dp))
             Box(

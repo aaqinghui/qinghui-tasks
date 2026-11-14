@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,6 +27,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Info
@@ -55,21 +58,24 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun AppSettingsScreen(
     settings: AppSettings,
     onBack: () -> Unit,
     onThemeModeChanged: (ThemeMode) -> Unit,
     onPaletteChanged: (ThemePalette) -> Unit,
+    onTextSizeChanged: (AppTextSize) -> Unit,
     onDynamicColorChanged: (Boolean) -> Unit,
     onMainTabsChanged: (List<MainTabId>) -> Unit,
     onCompletedModeChanged: (CompletedTasksMode) -> Unit,
     onOpenCompletedTasks: () -> Unit,
     onOpenSync: () -> Unit,
+    onOpenAbout: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
     Scaffold(
@@ -117,7 +123,10 @@ internal fun AppSettingsScreen(
                             }
                         }
                         Spacer(Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
                             ThemeMode.entries.forEach { mode ->
                                 FilterChip(
                                     selected = settings.themeMode == mode,
@@ -132,13 +141,37 @@ internal fun AppSettingsScreen(
                             }
                         }
                         HorizontalDivider(Modifier.padding(vertical = 14.dp))
+                        Text("字体大小", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "应用内字号会与 Android 系统字体缩放叠加",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            AppTextSize.entries.forEach { textSize ->
+                                FilterChip(
+                                    selected = settings.textSize == textSize,
+                                    onClick = { onTextSizeChanged(textSize) },
+                                    label = { Text(textSize.title) },
+                                )
+                            }
+                        }
+                        HorizontalDivider(Modifier.padding(vertical = 14.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             SettingsIcon(Icons.Filled.Palette)
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Text("品牌配色", style = MaterialTheme.typography.titleSmall)
                                 Text(
-                                    "主色会应用到导航、按钮和选中状态",
+                                    if (settings.dynamicColor) {
+                                        "动态取色已开启；选择品牌配色会关闭动态取色"
+                                    } else {
+                                        "主色会应用到导航、按钮和选中状态"
+                                    },
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     style = MaterialTheme.typography.bodySmall,
                                 )
@@ -292,7 +325,7 @@ internal fun AppSettingsScreen(
                             icon = Icons.Filled.Info,
                             title = "关于清辉清单",
                             description = "版本 0.5.0 · 本地优先的个人任务与日程",
-                            onClick = {},
+                            onClick = onOpenAbout,
                         )
                     }
                 }
@@ -366,6 +399,7 @@ private fun PaletteChoice(
             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 11.sp,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -456,7 +490,7 @@ private fun SettingsActionRow(
             )
         }
         Icon(
-            Icons.Filled.ArrowDownward,
+            Icons.Filled.ChevronRight,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(16.dp),

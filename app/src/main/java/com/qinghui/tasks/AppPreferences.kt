@@ -24,6 +24,12 @@ internal enum class ThemePalette(val title: String) {
     Rose("暮云红"),
 }
 
+internal enum class AppTextSize(val title: String, val scale: Float) {
+    Compact("紧凑", 0.92f),
+    Standard("标准", 1f),
+    Large("大号", 1.12f),
+}
+
 internal enum class MainTabId(val title: String) {
     Tasks("任务"),
     Matrix("矩阵"),
@@ -39,10 +45,22 @@ internal enum class CompletedTasksMode(val title: String, val description: Strin
 internal data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.System,
     val themePalette: ThemePalette = ThemePalette.Qinghui,
+    val textSize: AppTextSize = AppTextSize.Standard,
     val dynamicColor: Boolean = false,
     val mainTabs: List<MainTabId> = MainTabId.entries,
     val completedTasksMode: CompletedTasksMode = CompletedTasksMode.Collapse,
 )
+
+internal fun normalizeMainTabs(tabs: List<MainTabId>): List<MainTabId> =
+    tabs.distinct().ifEmpty { listOf(MainTabId.Tasks) }
+
+internal fun decodeMainTabs(raw: String?): List<MainTabId> {
+    val tabs = raw.orEmpty()
+        .split(',')
+        .mapNotNull { value -> MainTabId.entries.firstOrNull { it.name == value.trim() } }
+        .distinct()
+    return tabs.ifEmpty { MainTabId.entries }
+}
 
 private val Context.appSettingsDataStore by preferencesDataStore(name = "app_settings")
 
@@ -61,6 +79,9 @@ internal class AppPreferences(context: Context) {
                 themePalette = ThemePalette.entries.firstOrNull {
                     it.name == preferences[Keys.THEME_PALETTE]
                 } ?: ThemePalette.Qinghui,
+                textSize = AppTextSize.entries.firstOrNull {
+                    it.name == preferences[Keys.TEXT_SIZE]
+                } ?: AppTextSize.Standard,
                 dynamicColor = preferences[Keys.DYNAMIC_COLOR] ?: false,
                 mainTabs = decodeMainTabs(preferences[Keys.MAIN_TABS]),
                 completedTasksMode = CompletedTasksMode.entries.firstOrNull {
@@ -77,12 +98,16 @@ internal class AppPreferences(context: Context) {
         store.edit { it[Keys.THEME_PALETTE] = palette.name }
     }
 
+    suspend fun setTextSize(textSize: AppTextSize) {
+        store.edit { it[Keys.TEXT_SIZE] = textSize.name }
+    }
+
     suspend fun setDynamicColor(enabled: Boolean) {
         store.edit { it[Keys.DYNAMIC_COLOR] = enabled }
     }
 
     suspend fun setMainTabs(tabs: List<MainTabId>) {
-        val normalized = tabs.distinct().ifEmpty { listOf(MainTabId.Tasks) }
+        val normalized = normalizeMainTabs(tabs)
         store.edit { it[Keys.MAIN_TABS] = normalized.joinToString(",") { tab -> tab.name } }
     }
 
@@ -90,17 +115,10 @@ internal class AppPreferences(context: Context) {
         store.edit { it[Keys.COMPLETED_MODE] = mode.name }
     }
 
-    private fun decodeMainTabs(raw: String?): List<MainTabId> {
-        val tabs = raw.orEmpty()
-            .split(',')
-            .mapNotNull { value -> MainTabId.entries.firstOrNull { it.name == value.trim() } }
-            .distinct()
-        return tabs.ifEmpty { MainTabId.entries }
-    }
-
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val THEME_PALETTE = stringPreferencesKey("theme_palette")
+        val TEXT_SIZE = stringPreferencesKey("text_size")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val MAIN_TABS = stringPreferencesKey("main_tabs")
         val COMPLETED_MODE = stringPreferencesKey("completed_tasks_mode")

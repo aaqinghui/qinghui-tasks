@@ -1,5 +1,6 @@
 package com.qinghui.tasks
 
+import android.app.Activity
 import android.os.Build
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -20,17 +21,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 
 @Immutable
 internal data class QinghuiColors(
@@ -131,6 +138,26 @@ private fun semanticColors(palette: ThemePalette, dark: Boolean): QinghuiColors 
         )
     }
 }
+
+private fun QinghuiColors.withMaterialAccents(
+    materialScheme: androidx.compose.material3.ColorScheme,
+): QinghuiColors = copy(
+    ink = materialScheme.onBackground,
+    blue = materialScheme.primary,
+    bluePressed = materialScheme.onPrimaryContainer,
+    blueSoft = materialScheme.primaryContainer,
+    canvas = materialScheme.background,
+    surface = materialScheme.surface,
+    muted = materialScheme.onSurfaceVariant.copy(alpha = 0.72f),
+    mutedStrong = materialScheme.onSurfaceVariant,
+    line = materialScheme.outlineVariant,
+    green = materialScheme.secondary,
+    greenSoft = materialScheme.secondaryContainer,
+    highRed = materialScheme.error,
+    redSoft = materialScheme.errorContainer,
+    amber = materialScheme.tertiary,
+    amberSoft = materialScheme.tertiaryContainer,
+)
 
 private val LocalQinghuiColors = staticCompositionLocalOf {
     semanticColors(ThemePalette.Qinghui, dark = false)
@@ -393,6 +420,7 @@ private val QinghuiShapes = Shapes(
 internal fun QinghuiTheme(
     themeMode: ThemeMode,
     palette: ThemePalette,
+    textSize: AppTextSize,
     dynamicColor: Boolean,
     content: @Composable () -> Unit,
 ) {
@@ -402,7 +430,24 @@ internal fun QinghuiTheme(
         ThemeMode.Light -> false
         ThemeMode.Dark -> true
     }
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
+            }
+        }
+    }
     val context = LocalContext.current
+    val density = LocalDensity.current
+    val scaledDensity = remember(density, textSize) {
+        Density(
+            density = density.density,
+            fontScale = density.fontScale * textSize.scale,
+        )
+    }
     val supportDynamicColor = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val materialScheme = when {
         supportDynamicColor && dark -> dynamicDarkColorScheme(context)
@@ -410,8 +455,13 @@ internal fun QinghuiTheme(
         dark -> darkScheme(semanticColors(palette, dark = true))
         else -> lightScheme(semanticColors(palette, dark = false))
     }
-    val semantic = semanticColors(palette, dark)
-    CompositionLocalProvider(LocalQinghuiColors provides semantic) {
+    val semantic = semanticColors(palette, dark).let { colors ->
+        if (supportDynamicColor) colors.withMaterialAccents(materialScheme) else colors
+    }
+    CompositionLocalProvider(
+        LocalQinghuiColors provides semantic,
+        LocalDensity provides scaledDensity,
+    ) {
         MaterialTheme(
             colorScheme = materialScheme,
             typography = QinghuiTypography,
