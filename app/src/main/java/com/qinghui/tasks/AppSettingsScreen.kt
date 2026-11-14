@@ -132,6 +132,7 @@ internal fun AppSettingsScreen(
                                     selected = settings.themeMode == mode,
                                     onClick = { onThemeModeChanged(mode) },
                                     label = { Text(mode.title) },
+                                    colors = settingsFilterChipColors(),
                                     leadingIcon = if (settings.themeMode == mode) {
                                         { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
                                     } else {
@@ -157,6 +158,7 @@ internal fun AppSettingsScreen(
                                     selected = settings.textSize == textSize,
                                     onClick = { onTextSizeChanged(textSize) },
                                     label = { Text(textSize.title) },
+                                    colors = settingsFilterChipColors(),
                                 )
                             }
                         }
@@ -343,6 +345,13 @@ private fun SettingsSectionTitle(title: String) {
         style = MaterialTheme.typography.labelLarge,
     )
 }
+
+@Composable
+private fun settingsFilterChipColors() = FilterChipDefaults.filterChipColors(
+    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+    selectedLabelColor = MaterialTheme.colorScheme.primary,
+    selectedLeadingIconColor = MaterialTheme.colorScheme.primary,
+)
 
 @Composable
 private fun SettingsSurface(content: @Composable () -> Unit) {

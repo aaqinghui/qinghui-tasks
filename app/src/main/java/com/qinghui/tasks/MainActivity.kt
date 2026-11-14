@@ -56,6 +56,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -559,6 +560,7 @@ private fun QinghuiApp(
                 ?: CalendarMonthStyle.Schedule,
         )
     }
+    var calendarDayExpanded by rememberSaveable { mutableStateOf(false) }
     var calendarWeekGrid by rememberSaveable { mutableStateOf(initialUiState.calendarWeekGrid) }
     var taskSortMode by rememberSaveable {
         mutableStateOf(TaskSortMode.entries.firstOrNull { it.name == initialUiState.taskSortMode } ?: TaskSortMode.Date)
@@ -1332,6 +1334,7 @@ private fun QinghuiApp(
                     selectedCategory = selectedCategory,
                     selectedProjectId = selectedProjectId,
                     selectedTab = taskTab,
+                    taskRoutesActive = mainSection == MainSection.Tasks,
                     onNavigate = { destination ->
                         if (destination == TaskTab.Lists) {
                             selectedProjectId = "全部"
@@ -1374,7 +1377,11 @@ private fun QinghuiApp(
     ) {
     Scaffold(
         containerColor = Canvas,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        contentWindowInsets = if (visibleMainSections.size <= 1) {
+            WindowInsets.navigationBars
+        } else {
+            WindowInsets(0, 0, 0, 0)
+        },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             if (visibleMainSections.size > 1) {
@@ -1407,17 +1414,19 @@ private fun QinghuiApp(
             }
         },
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = {
-                    quickAddTitle = ""
-                    quickAddSaving = false
-                    showQuickAdd = true
-                },
-                containerColor = Blue,
-                contentColor = Color.White,
-                shape = CircleShape,
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = "添加任务")
+            if (!calendarDayExpanded) {
+                FloatingActionButton(
+                    onClick = {
+                        quickAddTitle = ""
+                        quickAddSaving = false
+                        showQuickAdd = true
+                    },
+                    containerColor = Blue,
+                    contentColor = Color.White,
+                    shape = CircleShape,
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = "添加任务")
+                }
             }
         },
     ) { innerPadding ->
@@ -1634,7 +1643,8 @@ private fun QinghuiApp(
                             onTaskEdit = ::requestTaskEdit,
                             onSkipOccurrence = ::skipRepeatOccurrence,
                             onAddSlot = ::openNewTaskAt,
-                                modifier = Modifier.weight(1f),
+                            onMonthDayExpansionChanged = { calendarDayExpanded = it },
+                            modifier = Modifier.weight(1f),
                             )
                         }
                     }
@@ -3124,6 +3134,7 @@ private fun CalendarPageContent(
     onTaskEdit: (Task) -> Unit,
     onSkipOccurrence: (Task) -> Unit,
     onAddSlot: (String, String) -> Unit,
+    onMonthDayExpansionChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptic = LocalHapticFeedback.current
@@ -3173,6 +3184,8 @@ private fun CalendarPageContent(
                     monthStyle = calendarMonthStyle,
                     completedMode = completedMode,
                     modifier = if (scheduleMonthMode) Modifier.weight(1f) else Modifier,
+                    onAddTask = onAddSlot,
+                    onExpansionChanged = onMonthDayExpansionChanged,
                     onSelect = onDateSelect,
                     onTaskToggle = onTaskToggle,
                     onTaskEdit = onTaskEdit,
@@ -3542,6 +3555,8 @@ private fun CalendarMonthPager(
     monthStyle: CalendarMonthStyle,
     completedMode: CompletedTasksMode,
     modifier: Modifier = Modifier,
+    onAddTask: (String, String) -> Unit,
+    onExpansionChanged: (Boolean) -> Unit,
     onSelect: (String) -> Unit,
     onTaskToggle: (Task) -> Unit,
     onTaskEdit: (Task) -> Unit,
@@ -3561,6 +3576,15 @@ private fun CalendarMonthPager(
     val fontScale = LocalDensity.current.fontScale
     val gridHeight = if (fontScale >= 1.5f) 440.dp else 430.dp
     var expandedDate by rememberSaveable(baseMonthText) { mutableStateOf<String?>(null) }
+    LaunchedEffect(expandedDate) {
+        onExpansionChanged(expandedDate != null)
+    }
+    BackHandler(enabled = expandedDate != null) {
+        expandedDate = null
+    }
+    DisposableEffect(Unit) {
+        onDispose { onExpansionChanged(false) }
+    }
 
     LaunchedEffect(targetPage) {
         expandedDate = null
@@ -3617,6 +3641,7 @@ private fun CalendarMonthPager(
             fillAvailableHeight = true,
             pageHeight = pageHeight,
             showEventTitles = monthStyle == CalendarMonthStyle.Schedule,
+            hideCompleted = completedMode == CompletedTasksMode.Hide,
             expandedDate = expandedDate,
             dayPanel = if (monthStyle == CalendarMonthStyle.Schedule) {
                 { date, dayTasks ->
@@ -3627,6 +3652,7 @@ private fun CalendarMonthPager(
                         projects = projects,
                         kanbanStatuses = kanbanStatuses,
                         completedMode = completedMode,
+                        onAdd = { onAddTask(date.toString(), "") },
                         onClose = { expandedDate = null },
                         onTaskToggle = onTaskToggle,
                         onTaskEdit = onTaskEdit,
@@ -3660,6 +3686,7 @@ private fun CalendarMonthGrid(
     fillAvailableHeight: Boolean = false,
     pageHeight: androidx.compose.ui.unit.Dp? = null,
     showEventTitles: Boolean = false,
+    hideCompleted: Boolean = false,
     expandedDate: String? = null,
     dayPanel: (@Composable (LocalDate, List<Task>) -> Unit)? = null,
     onSelect: (String) -> Unit,
@@ -3671,11 +3698,11 @@ private fun CalendarMonthGrid(
     val offset = first.dayOfWeek.value - 1
     val cellCount = ((offset + first.lengthOfMonth() + 6) / 7) * 7
     val dates = (0 until cellCount).map { first.minusDays(offset.toLong()).plusDays(it.toLong()) }
-    val expandedTasks = remember(first, tasks) {
+    val expandedTasks = remember(first, tasks, hideCompleted) {
         val last = first.plusDays((first.lengthOfMonth() - 1).toLong())
         tasks.flatMap { task ->
             if (task.supportsRepeatExpansion()) calendarRepeatOccurrences(task, first, last) else listOf(task)
-        }
+        }.filter { !hideCompleted || !it.completed }
     }
     val tasksByDate = remember(expandedTasks, dates) {
         dates.associateWith { date ->
@@ -3993,6 +4020,7 @@ private fun MonthDayTaskPanel(
     projects: List<TaskProject>,
     kanbanStatuses: List<TaskKanbanStatus>,
     completedMode: CompletedTasksMode,
+    onAdd: () -> Unit,
     onClose: () -> Unit,
     onTaskToggle: (Task) -> Unit,
     onTaskEdit: (Task) -> Unit,
@@ -4028,6 +4056,9 @@ private fun MonthDayTaskPanel(
                         color = Muted,
                         style = MaterialTheme.typography.labelMedium,
                     )
+                }
+                IconButton(onClick = onAdd, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Filled.Add, contentDescription = "在当天添加任务", tint = Blue, modifier = Modifier.size(20.dp))
                 }
                 IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) {
                     Icon(Icons.Filled.Close, contentDescription = "收起当天日程", tint = Muted, modifier = Modifier.size(18.dp))
@@ -4390,6 +4421,7 @@ private fun TaskNavigationDrawer(
     selectedCategory: String,
     selectedProjectId: String,
     selectedTab: TaskTab,
+    taskRoutesActive: Boolean,
     onNavigate: (TaskTab) -> Unit,
     onSelectCategory: (String) -> Unit,
     onSelectProject: (String) -> Unit,
@@ -4407,6 +4439,9 @@ private fun TaskNavigationDrawer(
         it.scheduleDate > today || (it.endDate > today && it.scheduleDate <= today)
     }
     val allTasksCount = activeTasks.size
+    val largeFont = LocalDensity.current.fontScale >= 1.5f
+    val shortcutWidth = if (largeFont) 104.dp else 68.dp
+    val shortcutHeight = if (largeFont) 92.dp else 72.dp
     Column(Modifier.fillMaxSize().background(Surface)) {
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 17.dp, vertical = 8.dp),
@@ -4428,42 +4463,57 @@ private fun TaskNavigationDrawer(
                     Icon(Icons.Filled.Search, contentDescription = "搜索", tint = Muted, modifier = Modifier.size(21.dp))
                 }
                 IconButton(onClick = onSettings, modifier = Modifier.size(42.dp)) {
-                    Icon(Icons.Filled.Settings, contentDescription = "设置与同步", tint = Muted, modifier = Modifier.size(21.dp))
+                    Icon(Icons.Filled.Settings, contentDescription = "设置", tint = Muted, modifier = Modifier.size(21.dp))
                 }
             }
             LazyRow(
-                modifier = Modifier.fillMaxWidth().height(72.dp),
+                modifier = Modifier.fillMaxWidth().height(shortcutHeight),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(categories, key = { "drawer-category-${it.id}" }) { category ->
-                    DrawerCategoryShortcut(category, selectedCategory == category.id) { onSelectCategory(category.id) }
+                    DrawerCategoryShortcut(
+                        category = category,
+                        selected = taskRoutesActive && selectedCategory == category.id,
+                        width = shortcutWidth,
+                        onClick = { onSelectCategory(category.id) },
+                    )
                 }
                 item {
                     Surface(
-                        modifier = Modifier.width(68.dp).fillMaxHeight().clip(RoundedCornerShape(14.dp))
+                        modifier = Modifier.width(shortcutWidth).fillMaxHeight().clip(RoundedCornerShape(14.dp))
                             .clickable { onNavigate(TaskTab.Lists) },
-                        color = if (selectedTab == TaskTab.Lists && selectedProjectId == "全部") BlueSoft else MaterialTheme.colorScheme.surfaceVariant,
+                        color = if (taskRoutesActive && selectedTab == TaskTab.Lists && selectedProjectId == "全部") {
+                            BlueSoft
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant
+                        },
                         shape = RoundedCornerShape(14.dp),
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                             Icon(Icons.Filled.Tune, contentDescription = null, tint = Blue, modifier = Modifier.size(21.dp))
                             Spacer(Modifier.height(4.dp))
-                            Text("所有任务", color = Ink, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                            Text(
+                                "所有任务",
+                                color = Ink,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 2,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            )
                         }
                     }
                 }
             }
             HorizontalDivider(Modifier.padding(vertical = 6.dp), color = Line)
-            DrawerRouteItem("收集箱", Icons.Filled.Inbox, selectedTab == TaskTab.Inbox, onClick = { onSelectProject("inbox") }, count = inboxCount)
-            DrawerRouteItem("今天", Icons.Filled.Today, selectedTab == TaskTab.Today, onClick = { onNavigate(TaskTab.Today) }, count = todayCount)
+            DrawerRouteItem("收集箱", Icons.Filled.Inbox, taskRoutesActive && selectedTab == TaskTab.Inbox, onClick = { onSelectProject("inbox") }, count = inboxCount)
+            DrawerRouteItem("今天", Icons.Filled.Today, taskRoutesActive && selectedTab == TaskTab.Today, onClick = { onNavigate(TaskTab.Today) }, count = todayCount)
             DrawerRouteItem(
                 "所有任务",
                 Icons.Filled.Tune,
-                selectedTab == TaskTab.Lists && selectedProjectId == "全部",
+                taskRoutesActive && selectedTab == TaskTab.Lists && selectedProjectId == "全部",
                 onClick = { onNavigate(TaskTab.Lists) },
                 count = allTasksCount,
             )
-            DrawerRouteItem("未来 7 天", Icons.AutoMirrored.Filled.EventNote, selectedTab == TaskTab.Upcoming, onClick = { onNavigate(TaskTab.Upcoming) }, count = upcomingCount)
+            DrawerRouteItem("未来 7 天", Icons.AutoMirrored.Filled.EventNote, taskRoutesActive && selectedTab == TaskTab.Upcoming, onClick = { onNavigate(TaskTab.Upcoming) }, count = upcomingCount)
             DrawerRouteItem(
                 "已完成",
                 Icons.Filled.CheckCircle,
@@ -4474,7 +4524,7 @@ private fun TaskNavigationDrawer(
             HorizontalDivider(Modifier.padding(vertical = 6.dp), color = Line)
             Text("我的清单", color = Muted, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(start = 11.dp, top = 2.dp))
             projects.filter { it.id != "inbox" && !it.archived }.forEach { project ->
-                DrawerProjectItem(project, selectedProjectId == project.id, activeTasks.count { it.projectId == project.id }) {
+                DrawerProjectItem(project, taskRoutesActive && selectedProjectId == project.id, activeTasks.count { it.projectId == project.id }) {
                     onSelectProject(project.id)
                 }
             }
@@ -4505,17 +4555,29 @@ private fun TaskNavigationDrawer(
 }
 
 @Composable
-private fun DrawerCategoryShortcut(category: TaskCategory, selected: Boolean, onClick: () -> Unit) {
+private fun DrawerCategoryShortcut(
+    category: TaskCategory,
+    selected: Boolean,
+    width: androidx.compose.ui.unit.Dp,
+    onClick: () -> Unit,
+) {
     val color = runCatching { Color(android.graphics.Color.parseColor(category.color)) }.getOrDefault(Blue)
     Surface(
-        modifier = Modifier.width(68.dp).fillMaxHeight().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick),
+        modifier = Modifier.width(width).fillMaxHeight().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick),
         color = if (selected) color.copy(alpha = 0.13f) else MaterialTheme.colorScheme.surfaceVariant,
         shape = RoundedCornerShape(14.dp),
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Text(category.icon.ifBlank { "•" }, color = color, fontSize = 24.sp, maxLines = 1)
             Spacer(Modifier.height(4.dp))
-            Text(category.name, color = if (selected) color else Ink, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                category.name,
+                color = if (selected) color else Ink,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
         }
     }
 }
