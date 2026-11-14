@@ -80,4 +80,3 @@ internal fun calendarTaskOverlaps(task: Task, start: LocalDate, end: LocalDate):
     val taskEnd = calendarTaskEnd(task, taskStart)
     return !taskStart.isAfter(end) && !taskEnd.isBefore(start)
 }
-

@@ -127,4 +127,3 @@ internal fun MonthDayTaskPanel(
         }
     }
 }
-

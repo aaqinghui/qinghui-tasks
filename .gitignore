@@ -2,6 +2,7 @@
 .kotlin/
 build/
 app/build/
+tools/android-device-tests/build/
 local.properties
 .env
 /data/

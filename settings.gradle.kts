@@ -22,3 +22,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "QinghuiTasks"
 include(":app")
+include(":device-tests")
+project(":device-tests").projectDir = file("tools/android-device-tests")
