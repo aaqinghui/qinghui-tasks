@@ -10,6 +10,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.qinghui.tasks.MainActivity
+import com.qinghui.tasks.R
 import com.qinghui.tasks.data.TaskDatabase
 import com.qinghui.tasks.data.supportsRepeatExpansion
 import com.qinghui.tasks.sync.SyncWorkScheduler
@@ -55,10 +56,9 @@ class ReminderReceiver : BroadcastReceiver() {
         val completeIntent = actionPendingIntent(context, ACTION_COMPLETE, taskId, title, slot, occurrenceDate)
         val snoozeIntent = actionPendingIntent(context, ACTION_SNOOZE, taskId, title, slot, occurrenceDate)
         val notification = NotificationCompat.Builder(context, NotificationScheduler.channelId())
-            .setSmallIcon(android.R.drawable.ic_popup_reminder)
-            .setContentTitle("清辉清单")
-            .setContentText(title)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(title))
+            .setSmallIcon(R.drawable.ic_notification_qinghui)
+            .setContentTitle(title)
+            .setContentText("任务提醒")
             .setContentIntent(contentIntent)
             .addAction(
                 NotificationCompat.Action.Builder(android.R.drawable.checkbox_on_background, "完成", completeIntent).build(),
