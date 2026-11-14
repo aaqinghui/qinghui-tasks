@@ -2,8 +2,8 @@
 
 ## 1. 本次交付
 
-- Android 调试 APK（0.4.0）：`app/build/outputs/apk/debug/app-debug.apk`
-- APK SHA-256：`d60de984aa05fa52e74102662a3cbb5ce71b89ec8ce6d7fe7cbea533d7cf107f`
+- Android 调试 APK（0.4.1）：`app/build/outputs/apk/debug/app-debug.apk`
+- APK SHA-256：`6022928466dde2e3d36b9728af4468f8b9d81c82e920593df7c6d6164c23d2e7`
 - 主工程说明：`README.md`
 - Agent 开发规范：`AGENTS.md`
 - 服务器：`server/`，FastAPI + MySQL/SQLite
@@ -47,15 +47,16 @@ curl http://127.0.0.1:8080/health
 | 验收项 | 结果 |
 | --- | --- |
 | Android Debug 构建 | 通过 |
-| Kotlin JVM 测试 | 12 个测试通过（9 个快速录入 + 3 个月份边界） |
+| Kotlin JVM 测试 | 13 个测试通过（9 个快速录入 + 4 个月份分页/边界） |
 | Android lint | 通过，无 error |
 | 服务器测试 | 11 个通过 |
 | CLI 自然语言写入 | 创建、幂等重试、查询通过 |
 | CLI → Android 同步 | `emulator-5556` 回到前台后自动拉取成功 |
 | Android → 服务器同步 | 本地任务、完成状态、标签推送成功 |
 | 日历视图 | 列表、年、月、周、3日、日六种模式逐项切换通过 |
-| 月视图日程 | 日期格直接显示任务标题、分类色条、完成态和 `+N` |
-| 月份手势 | 真实 DOWN/MOVE 记录确认相邻月份跟手进入；拖动停住不跳月，松手按阈值吸附 |
+| 月视图共存 | 简约圆点月历与完整日程月历可在溢出菜单切换并记忆 |
+| 日程月历 | 默认占满内容区，日期格直接显示标题、分类色条、完成态和 `+N`；点击后月历内部展开当天任务卡 |
+| 月份手势 | DOWN/MOVE 确认真实跟手；连续快速滑动严格为 11→12→1→2→3 月，每次只跨一个月 |
 | 日历筛选 | 分类、清单、标签筛选通过；月份/选中态动画接入 |
 | 通知 | 到期投递、高重要性频道、完成动作与后台同步通过 |
 | 桌面小组件 | AppWidgetHost 真实渲染任务、快捷新增、勾选完成通过 |
