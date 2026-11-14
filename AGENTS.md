@@ -24,6 +24,9 @@
 
 - `app/`：Kotlin + Jetpack Compose Android 客户端，`minSdk 26`，`targetSdk 36`。
 - `app/src/main/java/com/qinghui/tasks/data/`：任务领域模型、SQLite、备份、重复规则。
+- `AppPreferences.kt`：主题、字号、动态取色、底栏顺序和已完成策略的 DataStore。
+- `DesignSystem.kt`：颜色、语义 token、字体、形状、动效和系统栏外观。
+- `AppSettingsScreen.kt` / `CompletedTasksArchiveScreen.kt`：全屏设置与已完成归档。
 - `app/src/main/java/com/qinghui/tasks/sync/`：思源、S3、WorkManager 同步。
 - `server/`：FastAPI + SQLAlchemy 个人服务器，支持任务 CRUD、revision 同步与 Agent 写入。
 - `tools/qinghui-cli/`：零第三方依赖的 `qinghui` 命令行。
@@ -35,9 +38,10 @@
 
 当前主链路：配置清辉服务器后优先使用 HTTP 同步；思源与 S3 为兼容/备份路线。
 
-已知技术债：`MainActivity.kt` 过大，元数据仍部分存放在
-`SharedPreferences`，Android 自动化测试覆盖不足。新增功能不得继续扩大
-`MainActivity.kt`；优先把纯逻辑和新页面抽到独立文件。
+已知技术债：`MainActivity.kt` 仍承载抽屉、主页面和同步弹窗，体积过大；
+元数据仍部分存放在 `SharedPreferences`，Android UI 自动化测试覆盖不足。
+新增功能不得继续扩大 `MainActivity.kt`；优先把纯逻辑和新页面抽到独立文件，
+下一批优先抽取同步设置弹窗、抽屉和月历分页。
 
 ## 3. 开发环境
 
@@ -100,16 +104,23 @@ APK 输出：`app/build/outputs/apk/debug/app-debug.apk`。
 ### 视觉与交互
 
 - 设计基准是滴答清单的真实信息架构和密度，不复制其商标、图标或专有素材。
-- 主操作必须单手可达；底栏常驻；页面切换不能整页闪断。
+- 主操作必须单手可达；多页面时底栏常驻，单页面设置下隐藏底栏；页面切换不能闪断。
 - 主 Tab 只响应底栏点击并即时切换；横向手势留给日期条、月历和时间轴。
 - 月视图必须同时保留简约圆点模式和完整日程标题模式，两者可切换并记忆。
 - 日程月历默认占满可用区域，点击日期后在月历内部展开任务卡，不预留固定空白区。
 - 每月分页必须跟手、可中断，单次滑动最多跨一个月，禁止累积跳月。
 - 任务编辑默认只显示标题、描述、日期提醒、清单和分类；高级字段统一折叠。
-- 设置与同步只在侧边栏保留一个入口，矩阵和日历顶栏不得重复放置。
+- 设置只在侧边栏保留一个入口；同步与备份属于设置子页，矩阵和日历顶栏不得重复放置。
 - 返回层级固定为“弹层 → 编辑/二级页 → 搜索/抽屉 → 主分区 → 任务子页 → 桌面”。
 - 跨主分区返回必须恢复滚动位置；完成等破坏性操作必须提供 Snackbar 撤销。
 - 使用统一视觉 token，颜色、圆角、字号和间距不得在组件里散落魔法值。
+- 外观偏好只通过 `AppPreferences` 写入；颜色同时更新 MaterialTheme 与
+  `LocalQinghuiColors`，字号必须同时缩放显式 `sp` 和 Material Typography。
+- 底栏顺序由 DataStore 驱动；隐藏页面不等于删除路由，返回根页必须使用
+  `visibleMainSections.first()` 而不是硬编码任务页。
+- 设置、已完成页和搜索打开时禁用抽屉手势，二级页返回必须恢复父设置页。
+- 单 Tab 隐藏底栏时必须显式处理 `WindowInsets.navigationBars`，FAB 不得遮挡
+  月历展开卡或最后一个可点击行。
 - 支持 200% 字体缩放、TalkBack 可读的 content description、合理触控面积。
 - 动效服务于层级和方向，默认 180–380ms；尊重系统减少动态效果设置。
 

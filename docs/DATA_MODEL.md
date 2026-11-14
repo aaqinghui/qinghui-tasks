@@ -244,7 +244,25 @@ CREATE TABLE sync_changes (
 - `deletedAt` 非空实体不可作为父级。
 - 所有 JSON 写入需限制大小，防止同步/备份内存放大攻击。
 
-## 9. Android 本地迁移方向
+## 9. Android 本机界面偏好
+
+界面偏好属于设备本地状态，不写入任务、不参与服务器/思源/S3 同步，也不得
+覆盖其他设备的显示选择。Android 使用 Preferences DataStore
+`app_settings` 保存：
+
+| 字段 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `theme_mode` | enum | `System` | `System/Light/Dark` |
+| `theme_palette` | enum | `Qinghui` | 品牌种子色 |
+| `text_size` | enum | `Standard` | `Compact/Standard/Large` |
+| `dynamic_color` | bool | `false` | Android 12+ 系统动态色 |
+| `main_tabs` | CSV enum | 全部页面 | 底栏显示顺序，至少一个 |
+| `completed_tasks_mode` | enum | `Collapse` | `Show/Collapse/Hide` |
+
+损坏或未知枚举必须回退到默认值，不得导致应用无法启动。`main_tabs` 中的
+未知、空白和重复项会被忽略；全部无效时回退到全部页面。
+
+## 10. Android 本地迁移方向
 
 SQLite 后续版本新增：
 

@@ -12,6 +12,8 @@
 
 ```text
 MainActivity / Compose UI
+        +---- DesignSystem / AppSettingsScreen / CompletedTasksArchiveScreen
+        +---- AppPreferences (Preferences DataStore)
         |
         v
 TaskRepository + Metadata stores
@@ -34,16 +36,19 @@ NotificationScheduler -> AlarmManager -> ReminderReceiver
 
 - 核心字段已覆盖任务、检查项、标签、重复、冲突和 tombstone。
 - 思源与 S3 同步已有远端快照、条件写入和失败状态。
+- FastAPI 后端、revision 同步、CLI 和 Agent Skill 已落地。
+- 外观、字号、底栏和已完成策略已通过 DataStore 持久化，主题与正文一起重组。
 - Android Keystore 已用于 token/secret。
 - 备份格式包含跨端所需的大部分领域数据。
 
 ### 当前需要偿还的债
 
 - `MainActivity.kt` 同时承担状态、页面、业务和对话框，难以单测。
+- 同步设置、抽屉和月历分页仍在 `MainActivity.kt`，需要继续拆分。
 - 项目/分类/文件夹/标签/看板列在 `SharedPreferences`，无法和任务原子写入。
 - `TaskDatabase.saveAll()` 会清表重写，不适合在线增量同步。
 - 重复规则和自然语言解析覆盖有限，缺少系统边界测试。
-- 没有 HTTP backend、OpenAPI、Agent CLI 和 API token 生命周期。
+- Android UI 自动化测试仍不足；关键交互主要依赖 emulator-5556 手工验收。
 
 ## 3. 目标模块
 
