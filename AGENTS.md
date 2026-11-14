@@ -27,9 +27,13 @@
 - `AppPreferences.kt`：主题、字号、动态取色、底栏顺序和已完成策略的 DataStore。
 - `DesignSystem.kt`：颜色、语义 token、字体、形状、动效和系统栏外观。
 - `AppSettingsScreen.kt` / `CompletedTasksArchiveScreen.kt`：全屏设置与已完成归档。
+- `CalendarMonthView.kt` / `CalendarProjection.kt`：月历网格、异步月份投影和展开布局。
+- `RetainedPageHost.kt`：保留主分区组合，只放置和绘制当前页面。
+- `MatrixBoard.kt` / `QuickAddDialog.kt`：矩阵卡片和贴合 IME 的快速录入面板。
 - `app/src/main/java/com/qinghui/tasks/sync/`：思源、S3、WorkManager 同步。
 - `server/`：FastAPI + SQLAlchemy 个人服务器，支持任务 CRUD、revision 同步与 Agent 写入。
 - `tools/qinghui-cli/`：零第三方依赖的 `qinghui` 命令行。
+- `tools/android-device-tests/`：独立设备验收 APK，可黑盒测试 R8 优化包。
 - `.agents/skills/qinghui-tasks/`：Agent 创建/查询日程的仓库内 Skill 源。
 - `app/src/main/java/com/qinghui/tasks/notifications/`：提醒调度与通知动作。
 - `prototype/`：用于快速验证交互的 HTML 原型，不是生产数据源。
@@ -49,6 +53,8 @@
 ./gradlew :app:assembleDebug
 ./gradlew :app:testDebugUnitTest
 ./gradlew :app:lintDebug
+./gradlew :app:assembleRelease
+./gradlew :device-tests:assembleDebug
 PYTHONPATH=server python3 -m unittest discover -s server/tests -v
 java -version
 adb devices -l
@@ -66,6 +72,8 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.MainActivity
 ```
 
 APK 输出：`app/build/outputs/apk/debug/app-debug.apk`。
+优化包输出：`app/build/outputs/apk/release/app-release.apk`。
+设备验收 APK：`tools/android-device-tests/build/outputs/apk/debug/device-tests-debug.apk`。
 
 ## 4. 代码规范
 
@@ -134,6 +142,22 @@ APK 输出：`app/build/outputs/apk/debug/app-debug.apk`。
 - `./gradlew :app:assembleDebug` 通过。
 - 影响 UI 时：`./gradlew :app:lintDebug` 无 error，并在 `emulator-5556`
   执行新增路径和至少一条回归路径。
+- 主分区/月历/矩阵/录入改动：运行 `InteractionRegressionTest`，再安装
+  release 与独立 device-tests，运行 `DevicePerformanceTest`。
+
+```bash
+adb -s emulator-5556 install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb -s emulator-5556 shell am instrument -w \
+  -e class com.qinghui.tasks.InteractionRegressionTest \
+  com.qinghui.tasks.test/androidx.test.runner.AndroidJUnitRunner
+
+adb -s emulator-5556 install -r app/build/outputs/apk/release/app-release.apk
+adb -s emulator-5556 install -r -t \
+  tools/android-device-tests/build/outputs/apk/debug/device-tests-debug.apk
+adb -s emulator-5556 shell am instrument -w \
+  -e class com.qinghui.tasks.DevicePerformanceTest \
+  com.qinghui.tasks.devicetests/androidx.test.runner.AndroidJUnitRunner
+```
 - 影响同步时：覆盖成功、网络失败、冲突、重复重试和幂等。
 - 影响数据迁移时：覆盖全新安装和从上一版本升级。
 

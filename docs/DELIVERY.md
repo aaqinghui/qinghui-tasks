@@ -2,8 +2,10 @@
 
 ## 1. 本次交付
 
-- Android 调试 APK（0.5.0）：`app/build/outputs/apk/debug/app-debug.apk`
-- APK SHA-256：`d8275e8af076a5c9bd54639dbfd2eade3288ef6387617a8d98d6b9af6e69b2af`
+- 推荐安装包（R8 优化，0.5.1）：`app/build/outputs/apk/release/app-release.apk`
+- Release SHA-256：`cc41fdc9b3755e470bab707d62c5ef39c7e6bfe45d8286dd7644e5a16a9501b1`
+- 调试 APK：`app/build/outputs/apk/debug/app-debug.apk`
+- Debug SHA-256：`e6fd453a6ecaa170ee0d6fff8c14b695aab7431d8026b13690f4b8cfd5ade495`
 - 主工程说明：`README.md`
 - Agent 开发规范：`AGENTS.md`
 - 服务器：`server/`，FastAPI + MySQL/SQLite
@@ -13,7 +15,7 @@
 
 ## 2. 首次使用
 
-1. 安装 APK：`adb install -r app/build/outputs/apk/debug/app-debug.apk`
+1. 安装 APK：`adb install -r app/build/outputs/apk/release/app-release.apk`
 2. 打开侧栏 →「设置」→「同步与备份」→「清辉服务器」。
 3. 填入服务器地址和 `QINGHUI_API_TOKEN`，点击「测试连接」后保存。
 4. 允许通知和精确闹钟，按需添加「清辉今日」桌面小组件。
@@ -46,8 +48,10 @@ curl http://127.0.0.1:8080/health
 
 | 验收项 | 结果 |
 | --- | --- |
-| Android Debug 构建 | 通过 |
-| Kotlin JVM 测试 | 17 个通过（9 个快速录入、4 个月份分页、4 个设置偏好） |
+| Android Debug / R8 Release 构建 | 通过 |
+| Kotlin JVM 测试 | 22 个通过（9 个快速录入、4 个月份分页、4 个设置偏好、5 个日历投影） |
+| Compose UI 设备测试 | 5 个通过（矩阵无完成入口、录入贴合键盘、页面保留、展开固定测量、快速翻月） |
+| 优化包黑盒设备测试 | 2 个通过（500 任务切换/展开帧数据、标题/描述焦点均为 0px 键盘缝隙） |
 | Android lint | 通过，无 error |
 | 服务器测试 | 11 个通过 |
 | CLI 自然语言写入 | 创建、幂等重试、查询通过 |
@@ -61,7 +65,7 @@ curl http://127.0.0.1:8080/health
 | 日历筛选 | 分类、清单、标签筛选通过；月份/选中态动画接入 |
 | 通知 | 到期投递、高重要性频道、完成动作与后台同步通过 |
 | 桌面小组件 | AppWidgetHost 真实渲染任务、快捷新增、勾选完成通过 |
-| 主 Tab 交互 | 底栏点击即时切换；快速切换后立即返回不会退出桌面 |
+| 主 Tab 交互 | 已访问页面保留组合；未选择页不放置/绘制/点击，15 次快速切换无重建 |
 | 页面状态 | 任务/矩阵/日历滚动位置、搜索前后位置、日历筛选在切换后恢复 |
 | 返回层级 | 搜索、抽屉、快速录入、任务编辑、设置子页、管理编辑逐层返回通过 |
 | 手势边界 | 月份网格、日期条、三日/周/日时间轴横滑；主页面不抢手势 |
@@ -75,7 +79,10 @@ curl http://127.0.0.1:8080/health
 | 已完成策略 | 展开/折叠/隐藏通过；隐藏后归档页仍可见，重复实例完成态在月历中同样过滤 |
 | 通知品牌 | 实战闹钟投递、任务名标题、单色通知图标、完成/稍后 10 分钟动作通过 |
 | 任务编辑 | 高频字段默认可见；检查清单、链接、标签、优先级、看板、重复等折叠 |
-| 性能 | 31 条任务连续 5 轮主 Tab 切换：janky frames 0.44%，50th 17ms，90th 20ms |
+| 性能 | 500 条任务：Tab 点击到辅助内容中位 239ms、最大 278ms；窗口帧 P95 20.2ms |
+| 展开性能 | 月历反复展开/收起：帧耗时 P50 17.2ms、P95 18.1ms、最大 21.7ms |
+| 矩阵 | 左对齐白卡、整卡打开详情、无任何完成控件或完成回调 |
+| 录入键盘 | 标题、描述和多行描述之间切换时，面板底边与 IME 均为 0px |
 | MySQL DDL | SQLAlchemy MySQL dialect 编译通过 |
 | Docker Compose | 配置解析通过 |
 
@@ -86,7 +93,7 @@ curl http://127.0.0.1:8080/health
 - 微信/Harmony Agent 本体未在本机接入；已提供通用 HTTP API、CLI、Skill 和幂等策略。
 - 通知需要系统授权精确闹钟；部分厂商系统还需要允许自启动/后台运行。
 - 小组件已通过真实 AppWidgetHost 验证，不同桌面启动器的尺寸和预览样式可能略有差异。
-- APK 是 debug 签名；上架或长期分发前应配置正式 release 签名。
+- Release 已启用 R8 和资源收缩，但目前仍使用本地 debug 签名；长期分发前应配置正式签名。
 - iOS/鸿蒙客户端未在本机完成模拟器验收，不作为本次 Android 交付的阻塞项。
 
 ## 5. 数据与安全

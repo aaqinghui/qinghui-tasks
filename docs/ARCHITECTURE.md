@@ -14,6 +14,7 @@
 MainActivity / Compose UI
         +---- DesignSystem / AppSettingsScreen / CompletedTasksArchiveScreen
         +---- AppPreferences (Preferences DataStore)
+        +---- RetainedPageHost / CalendarMonthView / MatrixBoard / QuickAddDialog
         |
         v
 TaskRepository + Metadata stores
@@ -49,6 +50,7 @@ NotificationScheduler -> AlarmManager -> ReminderReceiver
 - `TaskDatabase.saveAll()` 会清表重写，不适合在线增量同步。
 - 重复规则和自然语言解析覆盖有限，缺少系统边界测试。
 - Android UI 自动化测试仍不足；关键交互主要依赖 emulator-5556 手工验收。
+- 优化包启用 R8；验收使用独立 device-tests APK，避免目标包为测试关闭压缩。
 
 ## 3. 目标模块
 
@@ -75,7 +77,8 @@ server/
   migrations/     # 关系型数据库迁移
   tests/
 
-tools/qinghui-cli/  # Agent/人工命令行
+tools/qinghui-cli/         # Agent/人工命令行
+tools/android-device-tests/ # R8 优化包独立黑盒验收
 ```
 
 ## 4. 核心写路径
