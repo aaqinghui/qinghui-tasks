@@ -68,6 +68,8 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.PagerSnapDistance
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -233,6 +235,11 @@ private enum class CalendarViewMode(val title: String) {
     List("列表"), Year("年"), Month("月"), Week("周"), ThreeDay("3日"), Day("日")
 }
 
+private enum class CalendarMonthStyle(val title: String) {
+    Compact("简约"),
+    Schedule("日程"),
+}
+
 private enum class TaskSortMode(val title: String) {
     Date("日期"), Priority("优先级"), Created("创建时间"), Title("标题")
 }
@@ -278,6 +285,17 @@ internal fun shiftMonthPreservingDay(selectedDate: String, monthOffset: Int): St
     val selected = runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() }
     val month = YearMonth.from(selected).plusMonths(monthOffset.toLong())
     return month.atDay(selected.dayOfMonth.coerceAtMost(month.lengthOfMonth())).toString()
+}
+
+internal fun dateForCalendarMonthPage(
+    baseMonth: YearMonth,
+    page: Int,
+    centerPage: Int,
+    selectedDate: String,
+): String {
+    val targetMonth = baseMonth.plusMonths((page - centerPage).toLong())
+    val selected = runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() }
+    return targetMonth.atDay(selected.dayOfMonth.coerceAtMost(targetMonth.lengthOfMonth())).toString()
 }
 
 private fun calendarPageTitle(selectedDate: String, mode: CalendarViewMode): String {
@@ -493,6 +511,12 @@ private fun QinghuiApp() {
     var calendarViewMode by rememberSaveable {
         mutableStateOf(CalendarViewMode.entries.firstOrNull { it.name == initialUiState.calendarViewMode } ?: CalendarViewMode.Month)
     }
+    var calendarMonthStyle by rememberSaveable {
+        mutableStateOf(
+            CalendarMonthStyle.entries.firstOrNull { it.name == initialUiState.calendarMonthStyle }
+                ?: CalendarMonthStyle.Schedule,
+        )
+    }
     var calendarWeekGrid by rememberSaveable { mutableStateOf(initialUiState.calendarWeekGrid) }
     var taskSortMode by rememberSaveable {
         mutableStateOf(TaskSortMode.entries.firstOrNull { it.name == initialUiState.taskSortMode } ?: TaskSortMode.Date)
@@ -569,6 +593,7 @@ private fun QinghuiApp() {
         mainSection,
         selectedDate,
         calendarViewMode,
+        calendarMonthStyle,
         calendarWeekGrid,
         taskSortMode,
         selectedCategory,
@@ -585,6 +610,7 @@ private fun QinghuiApp() {
                 section = mainSection.name,
                 selectedDate = selectedDate,
                 calendarViewMode = calendarViewMode.name,
+                calendarMonthStyle = calendarMonthStyle.name,
                 calendarWeekGrid = calendarWeekGrid,
                 taskSortMode = taskSortMode.name,
                 selectedCategory = selectedCategory,
@@ -1472,6 +1498,7 @@ private fun QinghuiApp() {
                         CalendarPageHeader(
                             selectedDate = selectedDate,
                             calendarViewMode = calendarViewMode,
+                            calendarMonthStyle = calendarMonthStyle,
                             calendarWeekGrid = calendarWeekGrid,
                             pendingCount = currentTasks.count { !it.completed },
                             query = query,
@@ -1486,6 +1513,7 @@ private fun QinghuiApp() {
                                 }, initial.year, initial.monthValue - 1, initial.dayOfMonth).show()
                             },
                             onSelectMode = { calendarViewMode = it },
+                            onSelectMonthStyle = { calendarMonthStyle = it },
                             onToggleWeekGrid = { calendarWeekGrid = !calendarWeekGrid },
                             onOpenDrawer = { scope.launch { drawerState.open() } },
                             onToggleSearch = {
@@ -1498,6 +1526,7 @@ private fun QinghuiApp() {
                             currentTasks = currentTasks,
                             calendarScopedTasks = calendarScopedTasks,
                             calendarViewMode = calendarViewMode,
+                            calendarMonthStyle = calendarMonthStyle,
                             calendarWeekGrid = calendarWeekGrid,
                             calendarRange = calendarRange,
                             selectedDate = selectedDate,
@@ -2427,6 +2456,7 @@ private fun MatrixPageHeader(
 private fun CalendarPageHeader(
     selectedDate: String,
     calendarViewMode: CalendarViewMode,
+    calendarMonthStyle: CalendarMonthStyle,
     calendarWeekGrid: Boolean,
     pendingCount: Int,
     query: String,
@@ -2436,6 +2466,7 @@ private fun CalendarPageHeader(
     onToday: () -> Unit,
     onPickDate: () -> Unit,
     onSelectMode: (CalendarViewMode) -> Unit,
+    onSelectMonthStyle: (CalendarMonthStyle) -> Unit,
     onToggleWeekGrid: () -> Unit,
     onOpenDrawer: () -> Unit,
     onToggleSearch: () -> Unit,
@@ -2491,12 +2522,14 @@ private fun CalendarPageHeader(
                 )
                 CalendarOverflowButton(
                     calendarViewMode = calendarViewMode,
+                    calendarMonthStyle = calendarMonthStyle,
                     calendarWeekGrid = calendarWeekGrid,
                     searchOpen = searchOpen,
                     onToday = onToday,
                     onPickDate = onPickDate,
                     onToggleSearch = onToggleSearch,
                     onSelectMode = onSelectMode,
+                    onSelectMonthStyle = onSelectMonthStyle,
                     onToggleWeekGrid = onToggleWeekGrid,
                 )
             }
@@ -2530,12 +2563,14 @@ private fun CalendarPageHeader(
                 }
                 CalendarOverflowButton(
                     calendarViewMode = calendarViewMode,
+                    calendarMonthStyle = calendarMonthStyle,
                     calendarWeekGrid = calendarWeekGrid,
                     searchOpen = searchOpen,
                     onToday = onToday,
                     onPickDate = onPickDate,
                     onToggleSearch = onToggleSearch,
                     onSelectMode = onSelectMode,
+                    onSelectMonthStyle = onSelectMonthStyle,
                     onToggleWeekGrid = onToggleWeekGrid,
                 )
             }
@@ -2550,12 +2585,14 @@ private fun CalendarPageHeader(
 @Composable
 private fun CalendarOverflowButton(
     calendarViewMode: CalendarViewMode,
+    calendarMonthStyle: CalendarMonthStyle,
     calendarWeekGrid: Boolean,
     searchOpen: Boolean,
     onToday: () -> Unit,
     onPickDate: () -> Unit,
     onToggleSearch: () -> Unit,
     onSelectMode: (CalendarViewMode) -> Unit,
+    onSelectMonthStyle: (CalendarMonthStyle) -> Unit,
     onToggleWeekGrid: () -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -2589,6 +2626,34 @@ private fun CalendarOverflowButton(
                     },
                     onClick = { menuExpanded = false; onSelectMode(mode) },
                 )
+            }
+            if (calendarViewMode == CalendarViewMode.Month) {
+                HorizontalDivider()
+                Text(
+                    "月历显示",
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    color = Muted,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+                CalendarMonthStyle.entries.forEach { style ->
+                    DropdownMenuItem(
+                        text = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    if (style == CalendarMonthStyle.Compact) "简约月历" else "日程月历",
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (calendarMonthStyle == style) {
+                                    Icon(Icons.Filled.Check, contentDescription = null, tint = Blue, modifier = Modifier.size(17.dp))
+                                }
+                            }
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onSelectMonthStyle(style)
+                        },
+                    )
+                }
             }
             if (calendarViewMode == CalendarViewMode.Week) {
                 HorizontalDivider()
@@ -2868,6 +2933,7 @@ private fun CalendarPageContent(
     currentTasks: List<Task>,
     calendarScopedTasks: List<Task>,
     calendarViewMode: CalendarViewMode,
+    calendarMonthStyle: CalendarMonthStyle,
     calendarWeekGrid: Boolean,
     calendarRange: Pair<LocalDate, LocalDate>,
     selectedDate: String,
@@ -2892,6 +2958,9 @@ private fun CalendarPageContent(
 ) {
     val haptic = LocalHapticFeedback.current
     val daySwipeThreshold = with(LocalDensity.current) { 48.dp.toPx() }
+    val scheduleMonthMode = query.isBlank() &&
+        calendarViewMode == CalendarViewMode.Month &&
+        calendarMonthStyle == CalendarMonthStyle.Schedule
     val timelineMode = query.isBlank() && (
         calendarViewMode in setOf(CalendarViewMode.Day, CalendarViewMode.ThreeDay) ||
             (calendarViewMode == CalendarViewMode.Week && calendarWeekGrid)
@@ -2923,7 +2992,14 @@ private fun CalendarPageContent(
                     selectedDate = selectedDate,
                     tasks = calendarScopedTasks,
                     categories = categories,
+                    projects = projects,
+                    kanbanStatuses = kanbanStatuses,
+                    monthStyle = calendarMonthStyle,
+                    modifier = if (scheduleMonthMode) Modifier.weight(1f) else Modifier,
                     onSelect = onDateSelect,
+                    onTaskToggle = onTaskToggle,
+                    onTaskEdit = onTaskEdit,
+                    onSkipOccurrence = onSkipOccurrence,
                 )
                 CalendarViewMode.Year -> AnimatedContent(
                     targetState = selectedDate.take(4),
@@ -2955,7 +3031,8 @@ private fun CalendarPageContent(
             HorizontalDivider(color = Line.copy(alpha = 0.7f))
         }
 
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        if (!scheduleMonthMode) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
             if (timelineMode) {
                 CalendarTimeline(
                     startDate = calendarRange.first,
@@ -3065,6 +3142,7 @@ private fun CalendarPageContent(
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -3273,7 +3351,14 @@ private fun CalendarMonthPager(
     selectedDate: String,
     tasks: List<Task>,
     categories: List<TaskCategory>,
+    projects: List<TaskProject>,
+    kanbanStatuses: List<TaskKanbanStatus>,
+    monthStyle: CalendarMonthStyle,
+    modifier: Modifier = Modifier,
     onSelect: (String) -> Unit,
+    onTaskToggle: (Task) -> Unit,
+    onTaskEdit: (Task) -> Unit,
+    onSkipOccurrence: (Task) -> Unit,
 ) {
     val selected = runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() }
     val baseMonthText by rememberSaveable { mutableStateOf(YearMonth.from(selected).toString()) }
@@ -3288,8 +3373,10 @@ private fun CalendarMonthPager(
     val haptic = LocalHapticFeedback.current
     val fontScale = LocalDensity.current.fontScale
     val gridHeight = if (fontScale >= 1.5f) 440.dp else 430.dp
+    var expandedDate by rememberSaveable(baseMonthText) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(targetPage) {
+        expandedDate = null
         if (!pagerState.isScrollInProgress && pagerState.settledPage != targetPage) {
             if (abs(pagerState.settledPage - targetPage) <= 2) {
                 pagerState.animateScrollToPage(targetPage, animationSpec = tween(240))
@@ -3306,15 +3393,28 @@ private fun CalendarMonthPager(
                 val current = runCatching { LocalDate.parse(currentSelectedDate) }.getOrElse { LocalDate.now() }
                 if (YearMonth.from(current) != month) {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onSelect(shiftMonthPreservingDay(currentSelectedDate, (page - centerPage).toInt()))
+                    expandedDate = null
+                    onSelect(dateForCalendarMonthPage(baseMonth, page, centerPage, currentSelectedDate))
                 }
             }
+    }
+    LaunchedEffect(monthStyle) {
+        if (monthStyle == CalendarMonthStyle.Compact) expandedDate = null
     }
 
     HorizontalPager(
         state = pagerState,
-        modifier = Modifier.fillMaxWidth().height(gridHeight),
+        modifier = if (monthStyle == CalendarMonthStyle.Schedule) {
+            modifier.fillMaxWidth()
+        } else {
+            modifier.fillMaxWidth().height(gridHeight)
+        },
         beyondViewportPageCount = 1,
+        userScrollEnabled = expandedDate == null,
+        flingBehavior = PagerDefaults.flingBehavior(
+            state = pagerState,
+            pagerSnapDistance = PagerSnapDistance.atMost(1),
+        ),
         key = { page -> page },
     ) { page ->
         val month = baseMonth.plusMonths((page - centerPage).toLong())
@@ -3324,8 +3424,34 @@ private fun CalendarMonthPager(
             tasks = tasks,
             categories = categories,
             fillAvailableHeight = true,
-            showEventTitles = true,
-            onSelect = onSelect,
+            showEventTitles = monthStyle == CalendarMonthStyle.Schedule && expandedDate == null,
+            expandedDate = expandedDate,
+            dayPanel = if (monthStyle == CalendarMonthStyle.Schedule) {
+                { date, dayTasks ->
+                    MonthDayTaskPanel(
+                        date = date,
+                        tasks = dayTasks,
+                        categories = categories,
+                        projects = projects,
+                        kanbanStatuses = kanbanStatuses,
+                        onClose = { expandedDate = null },
+                        onTaskToggle = onTaskToggle,
+                        onTaskEdit = onTaskEdit,
+                        onSkipOccurrence = onSkipOccurrence,
+                    )
+                }
+            } else {
+                null
+            },
+            onSelect = { dateString ->
+                val targetDate = runCatching { LocalDate.parse(dateString) }.getOrNull()
+                if (monthStyle == CalendarMonthStyle.Schedule && targetDate != null && YearMonth.from(targetDate) == month) {
+                    expandedDate = if (expandedDate == dateString) null else dateString
+                } else if (monthStyle == CalendarMonthStyle.Schedule) {
+                    expandedDate = null
+                }
+                onSelect(dateString)
+            },
         )
     }
 }
@@ -3339,6 +3465,8 @@ private fun CalendarMonthGrid(
     onSwipeMonth: ((Int) -> Unit)? = null,
     fillAvailableHeight: Boolean = false,
     showEventTitles: Boolean = false,
+    expandedDate: String? = null,
+    dayPanel: (@Composable (LocalDate, List<Task>) -> Unit)? = null,
     onSelect: (String) -> Unit,
 ) {
     val selected = runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() }
@@ -3361,11 +3489,15 @@ private fun CalendarMonthGrid(
     }
     val weekdays = listOf("一", "二", "三", "四", "五", "六", "日")
     val weeks = dates.chunked(7)
+    val expandedRowIndex = expandedDate?.let { target ->
+        weeks.indexOfFirst { week -> week.any { it.toString() == target } }
+    } ?: -1
+    val expandedLayout = expandedDate != null && expandedRowIndex >= 0
     val maxEventTitles = when {
         !showEventTitles -> 2
         LocalDensity.current.fontScale >= 1.5f -> 1
-        weeks.size >= 6 -> 2
-        else -> 3
+        weeks.size >= 6 -> 3
+        else -> 4
     }
     val swipeThreshold = with(LocalDensity.current) { 52.dp.toPx() }
     val haptic = LocalHapticFeedback.current
@@ -3408,10 +3540,17 @@ private fun CalendarMonthGrid(
                 )
             }
         }
-        weeks.forEach { week ->
+        weeks.forEachIndexed { weekIndex, week ->
+            val rowVisible = !expandedLayout ||
+                weekIndex == expandedRowIndex ||
+                weekIndex == expandedRowIndex + 1
             Row(
                 Modifier.fillMaxWidth().then(
-                    if (fillAvailableHeight) Modifier.weight(1f) else Modifier,
+                    when {
+                        expandedLayout -> Modifier.height(if (rowVisible) 76.dp else 0.dp)
+                        fillAvailableHeight -> Modifier.weight(1f)
+                        else -> Modifier
+                    },
                 ),
             ) {
                 week.forEach { date ->
@@ -3427,10 +3566,18 @@ private fun CalendarMonthGrid(
                         modifier = Modifier.weight(1f).then(
                             if (fillAvailableHeight) Modifier.fillMaxHeight() else Modifier,
                         ),
-                        showEventTitles = showEventTitles,
+                        showEventTitles = showEventTitles && !expandedLayout,
                         maxEventTitles = maxEventTitles,
                         onSelect = onSelect,
                     )
+                }
+            }
+            if (expandedLayout && weekIndex == expandedRowIndex && dayPanel != null) {
+                val expandedLocalDate = expandedDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: first
+                Box(
+                    Modifier.fillMaxWidth().weight(1f).padding(horizontal = 2.dp, vertical = 5.dp),
+                ) {
+                    dayPanel(expandedLocalDate, tasksByDate[expandedLocalDate].orEmpty())
                 }
             }
         }
@@ -3484,9 +3631,6 @@ private fun CalendarDayCell(
         modifier = modifier
             .heightIn(min = 54.dp)
             .clip(RoundedCornerShape(9.dp))
-            .background(
-                if (showEventTitles && selected) BlueSoft.copy(alpha = 0.56f) else Color.Transparent,
-            )
             .pressScale(interactionSource, pressedScale = 0.9f)
             .selectable(
                 selected = selected,
@@ -3589,6 +3733,95 @@ private fun CalendarDayCell(
                         Box(
                             Modifier.width(15.dp).height(2.dp).clip(RoundedCornerShape(2.dp)).background(tint),
                         )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MonthDayTaskPanel(
+    date: LocalDate,
+    tasks: List<Task>,
+    categories: List<TaskCategory>,
+    projects: List<TaskProject>,
+    kanbanStatuses: List<TaskKanbanStatus>,
+    onClose: () -> Unit,
+    onTaskToggle: (Task) -> Unit,
+    onTaskEdit: (Task) -> Unit,
+    onSkipOccurrence: (Task) -> Unit,
+) {
+    val active = remember(tasks) { tasks.filterNot { it.completed } }
+    val completed = remember(tasks) { tasks.filter { it.completed } }
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = Canvas,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(0.8.dp, Line),
+    ) {
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        calendarAgendaDateLabel(date.toString()),
+                        color = Ink,
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        "${active.size} 项待完成",
+                        color = Muted,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+                IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Filled.Close, contentDescription = "收起当天日程", tint = Muted, modifier = Modifier.size(18.dp))
+                }
+            }
+            HorizontalDivider(color = Line)
+            if (tasks.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("当天没有安排", color = Muted, style = MaterialTheme.typography.bodyMedium)
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        start = 8.dp,
+                        end = 8.dp,
+                        top = 4.dp,
+                        bottom = 8.dp,
+                    ),
+                ) {
+                    items(active, key = { it.id }) { task ->
+                        TaskRow(
+                            task = task,
+                            categories = categories,
+                            projects = projects,
+                            kanbanStatuses = kanbanStatuses,
+                            referenceDate = date.toString(),
+                            onToggle = { onTaskToggle(task) },
+                            onEdit = { onTaskEdit(task) },
+                            onSkipInstance = task.repeatInstanceDate?.let { { onSkipOccurrence(task) } },
+                        )
+                    }
+                    if (completed.isNotEmpty()) {
+                        item { SectionHeading("已完成", completed.size, Green) }
+                        items(completed, key = { it.id }) { task ->
+                            TaskRow(
+                                task = task,
+                                categories = categories,
+                                projects = projects,
+                                kanbanStatuses = kanbanStatuses,
+                                referenceDate = date.toString(),
+                                onToggle = { onTaskToggle(task) },
+                                onEdit = { onTaskEdit(task) },
+                                onSkipInstance = null,
+                            )
+                        }
                     }
                 }
             }

@@ -2,6 +2,7 @@ package com.qinghui.tasks
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.time.YearMonth
 
 class CalendarMonthPagerTest {
     @Test
@@ -20,5 +21,20 @@ class CalendarMonthPagerTest {
     fun supportsCrossingYearBoundaries() {
         assertEquals("2027-01-15", shiftMonthPreservingDay("2026-12-15", 1))
         assertEquals("2025-12-15", shiftMonthPreservingDay("2026-01-15", -1))
+    }
+
+    @Test
+    fun consecutivePagerPagesAdvanceExactlyOneMonthEach() {
+        val base = YearMonth.of(2026, 11)
+        var selected = "2026-11-14"
+
+        selected = dateForCalendarMonthPage(base, 2401, 2400, selected)
+        assertEquals("2026-12-14", selected)
+
+        selected = dateForCalendarMonthPage(base, 2402, 2400, selected)
+        assertEquals("2027-01-14", selected)
+
+        selected = dateForCalendarMonthPage(base, 2403, 2400, selected)
+        assertEquals("2027-02-14", selected)
     }
 }

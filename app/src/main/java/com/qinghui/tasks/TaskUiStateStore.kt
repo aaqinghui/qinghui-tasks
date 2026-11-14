@@ -9,6 +9,7 @@ internal data class TaskUiState(
     val section: String,
     val selectedDate: String,
     val calendarViewMode: String,
+    val calendarMonthStyle: String,
     val calendarWeekGrid: Boolean,
     val taskSortMode: String,
     val selectedCategory: String,
@@ -42,6 +43,7 @@ internal class TaskUiStateStore(context: Context) {
             selectedDate = preferences.getString(KEY_DATE, Task.today()).orEmpty()
                 .takeIf { runCatching { LocalDate.parse(it) }.isSuccess } ?: Task.today(),
             calendarViewMode = preferences.getString(KEY_CALENDAR_MODE, "Month").orEmpty(),
+            calendarMonthStyle = preferences.getString(KEY_CALENDAR_MONTH_STYLE, "Schedule").orEmpty(),
             calendarWeekGrid = preferences.getBoolean(KEY_CALENDAR_WEEK_GRID, true),
             taskSortMode = preferences.getString(KEY_TASK_SORT_MODE, "Date").orEmpty(),
             selectedCategory = preferences.getString(KEY_CATEGORY, "全部").orEmpty(),
@@ -61,6 +63,7 @@ internal class TaskUiStateStore(context: Context) {
             .remove(KEY_LAST_TASK_TAB)
             .putString(KEY_DATE, state.selectedDate)
             .putString(KEY_CALENDAR_MODE, state.calendarViewMode)
+            .putString(KEY_CALENDAR_MONTH_STYLE, state.calendarMonthStyle)
             .putBoolean(KEY_CALENDAR_WEEK_GRID, state.calendarWeekGrid)
             .putString(KEY_TASK_SORT_MODE, state.taskSortMode)
             .putString(KEY_CATEGORY, state.selectedCategory)
@@ -79,6 +82,7 @@ internal class TaskUiStateStore(context: Context) {
         const val KEY_MAIN_SECTION = "main_section"
         const val KEY_DATE = "date"
         const val KEY_CALENDAR_MODE = "calendar_mode"
+        const val KEY_CALENDAR_MONTH_STYLE = "calendar_month_style"
         const val KEY_CALENDAR_WEEK_GRID = "calendar_week_grid"
         const val KEY_TASK_SORT_MODE = "task_sort_mode"
         const val KEY_CATEGORY = "category"
