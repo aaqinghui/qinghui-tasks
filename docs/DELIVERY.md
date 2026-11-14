@@ -2,8 +2,8 @@
 
 ## 1. 本次交付
 
-- Android 调试 APK（0.3.0）：`app/build/outputs/apk/debug/app-debug.apk`
-- APK SHA-256：`a7ad30f0aa60cce9307f96f2886548923a27a3151686888a89620bb95f749104`
+- Android 调试 APK（0.4.0）：`app/build/outputs/apk/debug/app-debug.apk`
+- APK SHA-256：`d60de984aa05fa52e74102662a3cbb5ce71b89ec8ce6d7fe7cbea533d7cf107f`
 - 主工程说明：`README.md`
 - Agent 开发规范：`AGENTS.md`
 - 服务器：`server/`，FastAPI + MySQL/SQLite
@@ -47,13 +47,15 @@ curl http://127.0.0.1:8080/health
 | 验收项 | 结果 |
 | --- | --- |
 | Android Debug 构建 | 通过 |
-| Kotlin JVM 测试 | 9 个快速录入测试通过 |
+| Kotlin JVM 测试 | 12 个测试通过（9 个快速录入 + 3 个月份边界） |
 | Android lint | 通过，无 error |
 | 服务器测试 | 11 个通过 |
 | CLI 自然语言写入 | 创建、幂等重试、查询通过 |
 | CLI → Android 同步 | `emulator-5556` 回到前台后自动拉取成功 |
 | Android → 服务器同步 | 本地任务、完成状态、标签推送成功 |
 | 日历视图 | 列表、年、月、周、3日、日六种模式逐项切换通过 |
+| 月视图日程 | 日期格直接显示任务标题、分类色条、完成态和 `+N` |
+| 月份手势 | 真实 DOWN/MOVE 记录确认相邻月份跟手进入；拖动停住不跳月，松手按阈值吸附 |
 | 日历筛选 | 分类、清单、标签筛选通过；月份/选中态动画接入 |
 | 通知 | 到期投递、高重要性频道、完成动作与后台同步通过 |
 | 桌面小组件 | AppWidgetHost 真实渲染任务、快捷新增、勾选完成通过 |
@@ -64,6 +66,8 @@ curl http://127.0.0.1:8080/health
 | 触控反馈 | 圆形日期、完成按钮、筛选 chip 使用自定义按压/触觉，无方形 ripple |
 | 撤销 | 完成任务后 Snackbar 可撤销，恢复任务与提醒状态 |
 | 大字体 | 2× 系统字体下任务日期条、月历日期格、日历顶栏不再被裁切 |
+| 导航入口 | 设置与同步仅保留侧边栏入口；任务、矩阵、日历均可打开侧边栏 |
+| 任务编辑 | 高频字段默认可见；检查清单、链接、标签、优先级、看板、重复等折叠 |
 | 性能 | 31 条任务连续 5 轮主 Tab 切换：janky frames 5.4%，50th 17ms |
 | MySQL DDL | SQLAlchemy MySQL dialect 编译通过 |
 | Docker Compose | 配置解析通过 |
