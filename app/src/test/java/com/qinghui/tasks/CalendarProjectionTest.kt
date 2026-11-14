@@ -1,0 +1,67 @@
+package com.qinghui.tasks
+
+import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.data.supportsRepeatExpansion
+import org.junit.Assert.*
+import org.junit.Test
+import java.time.LocalDate
+import java.time.YearMonth
+
+class CalendarProjectionTest {
+    private val month = YearMonth.of(2026, 11)
+
+    @Test
+    fun sixWeekMonthIncludesLeadingAndTrailingDates() {
+        val dates = monthGridDates(month)
+        assertEquals(42, dates.size)
+        assertEquals(LocalDate.of(2026, 10, 26), dates.first())
+        assertEquals(LocalDate.of(2026, 12, 6), dates.last())
+        val fourWeeks = monthGridDates(YearMonth.of(2027, 2))
+        assertEquals(28, fourWeeks.size)
+        assertEquals(LocalDate.of(2027, 2, 1), fourWeeks.first())
+        assertEquals(LocalDate.of(2027, 2, 28), fourWeeks.last())
+    }
+
+    @Test
+    fun crossMonthSpansAreIndexedOnlyInsideTheVisibleGrid() {
+        val task = Task(id = "span", title = "跨月安排", dueDate = "2026-10-25", endDate = "2026-11-02")
+        val result = projectMonthTasks(month, listOf(task), false)
+        assertEquals(8, result.values.count { it.isNotEmpty() })
+        assertEquals(listOf(task), result[LocalDate.of(2026, 10, 26)])
+        assertTrue(result[LocalDate.of(2026, 11, 3)].orEmpty().isEmpty())
+        assertFalse(result.containsKey(LocalDate.of(2026, 10, 25)))
+    }
+
+    @Test
+    fun hidingCompletedFiltersIndividualRepeatInstances() {
+        val task = Task(
+            id = "repeat", title = "每天复盘", dueDate = "2026-11-01",
+            repeatJson = """{"enabled":true,"type":"daily","instances":{"2026-11-14":{"completed":true}}}""",
+        )
+        val hidden = projectMonthTasks(month, listOf(task), true)
+        assertTrue(hidden[LocalDate.of(2026, 11, 14)].orEmpty().isEmpty())
+        assertEquals(1, hidden[LocalDate.of(2026, 11, 15)]?.size)
+        assertEquals("repeat::2026-11-15", hidden[LocalDate.of(2026, 11, 15)]?.single()?.id)
+        val shown = projectMonthTasks(month, listOf(task), false)
+        assertTrue(shown[LocalDate.of(2026, 11, 14)]?.single()?.completed == true)
+    }
+
+    @Test
+    fun invalidDeletedAndAbandonedTasksDoNotEnterCalendar() {
+        val task = Task(title = "有效任务", dueDate = "2026-11-14")
+        val result = projectMonthTasks(month, listOf(
+            task, task.copy(id = "deleted", deleted = true),
+            task.copy(id = "abandoned", kanbanStatus = "abandoned"),
+            task.copy(id = "invalid", dueDate = "not-a-date"),
+        ), false)
+        assertEquals(listOf(task), result[LocalDate.of(2026, 11, 14)])
+    }
+
+    @Test
+    fun changingRepeatJsonInACopyCannotReuseTheOldCache() {
+        val task = Task(title = "重复", dueDate = "2026-11-14", repeatJson = """{"enabled":true,"type":"daily"}""")
+        assertTrue(task.supportsRepeatExpansion())
+        assertFalse(task.copy(repeatJson = "").supportsRepeatExpansion())
+        assertTrue(task.supportsRepeatExpansion())
+    }
+}

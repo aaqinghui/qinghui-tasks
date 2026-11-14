@@ -8,12 +8,12 @@ import java.time.temporal.ChronoUnit
 private val supportedRepeatTypes = setOf("daily", "weekly", "monthly", "yearly", "custom", "ebbinghaus")
 
 fun Task.supportsRepeatExpansion(): Boolean {
-    val repeat = runCatching { JSONObject(repeatJson) }.getOrNull() ?: return false
+    val repeat = repeatConfiguration ?: return false
     return repeat.optBoolean("enabled", false) && repeat.optString("type") in supportedRepeatTypes && dueDate.isNotBlank()
 }
 
 fun Task.repeatOccurrences(startDate: LocalDate, endDate: LocalDate, maxInstances: Int = 500): List<Task> {
-    val config = runCatching { JSONObject(repeatJson) }.getOrNull() ?: return emptyList()
+    val config = repeatConfiguration ?: return emptyList()
     if (!config.optBoolean("enabled", false) || config.optString("type") !in supportedRepeatTypes) return emptyList()
     val baseDate = runCatching { LocalDate.parse(dueDate) }.getOrNull() ?: return emptyList()
     if (baseDate > endDate) return emptyList()

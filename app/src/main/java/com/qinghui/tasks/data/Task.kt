@@ -48,16 +48,17 @@ data class Task(
     val repeatSeriesId: String? = null,
     val repeatInstanceDate: String? = null,
 ) {
-    private val decodedChecklistItems by lazy(LazyThreadSafetyMode.NONE) {
+    private val decodedChecklistItems by lazy(LazyThreadSafetyMode.PUBLICATION) {
         TaskChecklistItems.decode(checklistItemsJson)
     }
-    private val decodedTagIds by lazy(LazyThreadSafetyMode.NONE) {
+    private val decodedTagIds by lazy(LazyThreadSafetyMode.PUBLICATION) {
         TaskTagIds.decode(tagIdsJson)
     }
-    private val decodedRepeatConfig by lazy(LazyThreadSafetyMode.NONE) {
-        runCatching { JSONObject(repeatJson) }.getOrNull()
+    private val decodedRepeatConfig by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        if (repeatJson.isBlank()) null else runCatching { JSONObject(repeatJson) }.getOrNull()
     }
-    private val reminderConfiguration by lazy(LazyThreadSafetyMode.NONE) {
+    internal val repeatConfiguration: JSONObject? get() = decodedRepeatConfig
+    private val reminderConfiguration by lazy(LazyThreadSafetyMode.PUBLICATION) {
         if (dueTime.isNotBlank() || endTime.isNotBlank() || reminderTimesJson.hasReminderTime()) {
             return@lazy true
         }

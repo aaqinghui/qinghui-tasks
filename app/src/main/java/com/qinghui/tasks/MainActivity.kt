@@ -23,14 +23,11 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,7 +39,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -70,17 +66,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerDefaults
-import androidx.compose.foundation.pager.PagerSnapDistance
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.EventNote
-import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
@@ -89,7 +80,6 @@ import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -107,8 +97,6 @@ import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -134,7 +122,6 @@ import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -145,10 +132,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -163,6 +147,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -170,7 +155,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -178,7 +162,6 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -214,7 +197,6 @@ import com.qinghui.tasks.sync.ProjectFolderStore
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -254,7 +236,7 @@ private enum class CalendarViewMode(val title: String) {
     List("列表"), Year("年"), Month("月"), Week("周"), ThreeDay("3日"), Day("日")
 }
 
-private enum class CalendarMonthStyle(val title: String) {
+internal enum class CalendarMonthStyle(val title: String) {
     Compact("简约"),
     Schedule("日程"),
 }
@@ -337,7 +319,7 @@ private fun calendarCompactPageTitle(selectedDate: String, mode: CalendarViewMod
     }
 }
 
-private fun calendarAgendaDateLabel(date: String): String {
+internal fun calendarAgendaDateLabel(date: String): String {
     val parsed = runCatching { LocalDate.parse(date) }.getOrNull() ?: return "未安排日期"
     val today = LocalDate.now()
     return when (parsed) {
@@ -345,38 +327,6 @@ private fun calendarAgendaDateLabel(date: String): String {
         today.plusDays(1) -> "明天"
         else -> parsed.format(DateTimeFormatter.ofPattern("M月d日 EEEE", Locale.CHINA))
     }
-}
-
-private fun calendarTaskStart(task: Task): LocalDate? =
-    runCatching { LocalDate.parse(task.scheduleDate) }.getOrNull()
-
-private fun calendarTaskEnd(task: Task, start: LocalDate): LocalDate =
-    runCatching { LocalDate.parse(task.endDate.ifBlank { task.scheduleDate }) }
-        .getOrNull()
-        ?.takeIf { !it.isBefore(start) }
-        ?: start
-
-private fun calendarTaskSpanDays(task: Task): Long {
-    val start = calendarTaskStart(task) ?: return 0
-    return ChronoUnit.DAYS.between(start, calendarTaskEnd(task, start)).coerceAtLeast(0)
-}
-
-private fun calendarRepeatOccurrences(task: Task, start: LocalDate, end: LocalDate): List<Task> {
-    val expansionStart = start.minusDays(calendarTaskSpanDays(task).coerceAtMost(3650))
-    val expansionLimit = ChronoUnit.DAYS.between(expansionStart, end).plus(1).coerceIn(1, 5000).toInt()
-    return task.repeatOccurrences(expansionStart, end, maxInstances = expansionLimit)
-}
-
-private fun calendarTaskCoversDate(task: Task, date: LocalDate): Boolean {
-    val start = calendarTaskStart(task) ?: return false
-    val end = calendarTaskEnd(task, start)
-    return !date.isBefore(start) && !date.isAfter(end)
-}
-
-private fun calendarTaskOverlaps(task: Task, start: LocalDate, end: LocalDate): Boolean {
-    val taskStart = calendarTaskStart(task) ?: return false
-    val taskEnd = calendarTaskEnd(task, taskStart)
-    return !taskStart.isAfter(end) && !taskEnd.isBefore(start)
 }
 
 private fun calendarAgendaDate(task: Task, rangeStart: LocalDate): LocalDate? =
@@ -1380,6 +1330,7 @@ private fun QinghuiApp(
                 ) {
                     visibleMainSections.forEach { section ->
                         NavigationBarItem(
+                            modifier = Modifier.testTag("nav-${section.name}"),
                             selected = mainSection == section,
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1403,7 +1354,7 @@ private fun QinghuiApp(
             }
         },
         floatingActionButton = {
-            if (!calendarDayExpanded) {
+            if (mainSection != MainSection.Calendar || !calendarDayExpanded) {
                 FloatingActionButton(
                     onClick = {
                         quickAddTitle = ""
@@ -1420,22 +1371,14 @@ private fun QinghuiApp(
         },
     ) { innerPadding ->
         Column(Modifier.fillMaxSize().padding(innerPadding)) {
-            val pageStateHolder = rememberSaveableStateHolder()
-            AnimatedContent(
-                targetState = mainSection,
+            RetainedPageHost(
+                selected = mainSection,
+                pages = MainSection.entries,
+                preloadPages = visibleMainSections,
+                pageKey = { it.name },
                 modifier = Modifier.fillMaxSize(),
-                transitionSpec = {
-                    (
-                        fadeIn(tween(180)) +
-                            slideInHorizontally(tween(180)) { width -> width / 20 }
-                        ) togetherWith (
-                        fadeOut(tween(100)) +
-                            slideOutHorizontally(tween(100)) { width -> -width / 24 }
-                        )
-                },
-                label = "main-section",
+                interactionsEnabled = !showSettingsPage && !showCompletedTasks && !searchOpen && !drawerVisible,
             ) { activeSection ->
-            pageStateHolder.SaveableStateProvider(activeSection.name) {
                 val currentTasks = when (activeSection) {
                     MainSection.Tasks -> taskPageTasks
                     MainSection.Matrix -> matrixPageTasks
@@ -1459,7 +1402,7 @@ private fun QinghuiApp(
                             selectedCategory = selectedCategory,
                             selectedTagId = selectedTagId,
                             query = query,
-                            searchOpen = searchOpen,
+                            searchOpen = searchOpen && activeSection == mainSection,
                             onOpenDrawer = { scope.launch { drawerState.open() } },
                             onSelectDate = { selectedDate = it },
                             onPickDate = {
@@ -1538,7 +1481,7 @@ private fun QinghuiApp(
                             selectedProjectId = calendarProjectId,
                             selectedTagId = calendarTagId,
                             query = query,
-                            searchOpen = searchOpen,
+                            searchOpen = searchOpen && activeSection == mainSection,
                             onOpenDrawer = { scope.launch { drawerState.open() } },
                             onToggleSearch = {
                                 if (searchOpen) closeSearch() else searchOpen = true
@@ -1575,7 +1518,7 @@ private fun QinghuiApp(
                             calendarWeekGrid = calendarWeekGrid,
                             pendingCount = currentTasks.count { !it.completed },
                             query = query,
-                            searchOpen = searchOpen,
+                            searchOpen = searchOpen && activeSection == mainSection,
                             onPrevious = { selectedDate = calendarStep(selectedDate, calendarViewMode, -1) },
                             onNext = { selectedDate = calendarStep(selectedDate, calendarViewMode, 1) },
                             onToday = { selectedDate = Task.today() },
@@ -1638,7 +1581,6 @@ private fun QinghuiApp(
                     }
                     }
                 }
-            }
             }
         }
     }
@@ -2365,7 +2307,7 @@ private fun QinghuiApp(
             title = { Text("关于清辉清单", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("版本 0.5.0", color = Ink, style = MaterialTheme.typography.titleSmall)
+                    Text("版本 0.5.1", color = Ink, style = MaterialTheme.typography.titleSmall)
                     Text(
                         "本地优先的个人任务与日程应用。任务默认保存在本机 SQLite，可在设置中连接自己的清辉服务器、思源或 S3 备份。",
                         color = Muted,
@@ -3534,583 +3476,6 @@ private fun CalendarFilterStrip(
 }
 
 @Composable
-private fun CalendarMonthPager(
-    selectedDate: String,
-    tasks: List<Task>,
-    categories: List<TaskCategory>,
-    projects: List<TaskProject>,
-    kanbanStatuses: List<TaskKanbanStatus>,
-    monthStyle: CalendarMonthStyle,
-    completedMode: CompletedTasksMode,
-    modifier: Modifier = Modifier,
-    onAddTask: (String, String) -> Unit,
-    onExpansionChanged: (Boolean) -> Unit,
-    onSelect: (String) -> Unit,
-    onTaskToggle: (Task) -> Unit,
-    onTaskEdit: (Task) -> Unit,
-    onSkipOccurrence: (Task) -> Unit,
-) {
-    val selected = runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() }
-    val baseMonthText by rememberSaveable { mutableStateOf(YearMonth.from(selected).toString()) }
-    val baseMonth = runCatching { YearMonth.parse(baseMonthText) }.getOrDefault(YearMonth.from(selected))
-    val centerPage = 2400
-    val pageCount = 4801
-    val pagerState = rememberPagerState(initialPage = centerPage, pageCount = { pageCount })
-    val selectedMonth = YearMonth.from(selected)
-    val targetOffset = ChronoUnit.MONTHS.between(baseMonth, selectedMonth).toInt()
-    val targetPage = (centerPage + targetOffset).coerceIn(0, pageCount - 1)
-    val currentSelectedDate by rememberUpdatedState(selectedDate)
-    val haptic = LocalHapticFeedback.current
-    val fontScale = LocalDensity.current.fontScale
-    val gridHeight = if (fontScale >= 1.5f) 440.dp else 430.dp
-    var expandedDate by rememberSaveable(baseMonthText) { mutableStateOf<String?>(null) }
-    LaunchedEffect(expandedDate) {
-        onExpansionChanged(expandedDate != null)
-    }
-    BackHandler(enabled = expandedDate != null) {
-        expandedDate = null
-    }
-    DisposableEffect(Unit) {
-        onDispose { onExpansionChanged(false) }
-    }
-
-    LaunchedEffect(targetPage) {
-        expandedDate = null
-        if (!pagerState.isScrollInProgress && pagerState.settledPage != targetPage) {
-            if (abs(pagerState.settledPage - targetPage) <= 2) {
-                pagerState.animateScrollToPage(targetPage, animationSpec = tween(240))
-            } else {
-                pagerState.scrollToPage(targetPage)
-            }
-        }
-    }
-    LaunchedEffect(pagerState, baseMonth) {
-        snapshotFlow { pagerState.settledPage }
-            .distinctUntilChanged()
-            .collect { page ->
-                val month = baseMonth.plusMonths((page - centerPage).toLong())
-                val current = runCatching { LocalDate.parse(currentSelectedDate) }.getOrElse { LocalDate.now() }
-                if (YearMonth.from(current) != month) {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    expandedDate = null
-                    onSelect(dateForCalendarMonthPage(baseMonth, page, centerPage, currentSelectedDate))
-                }
-            }
-    }
-    LaunchedEffect(monthStyle) {
-        if (monthStyle == CalendarMonthStyle.Compact) expandedDate = null
-    }
-
-    BoxWithConstraints(
-        modifier = if (monthStyle == CalendarMonthStyle.Schedule) {
-            modifier.fillMaxWidth()
-        } else {
-            modifier.fillMaxWidth().height(gridHeight)
-        },
-    ) {
-        val pageHeight = if (monthStyle == CalendarMonthStyle.Schedule) maxHeight else gridHeight
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxSize(),
-            beyondViewportPageCount = 1,
-            userScrollEnabled = expandedDate == null,
-            flingBehavior = PagerDefaults.flingBehavior(
-                state = pagerState,
-                pagerSnapDistance = PagerSnapDistance.atMost(1),
-            ),
-            key = { page -> page },
-        ) { page ->
-        val month = baseMonth.plusMonths((page - centerPage).toLong())
-        CalendarMonthGrid(
-            selectedDate = selectedDate,
-            displayedMonth = month.toString(),
-            tasks = tasks,
-            categories = categories,
-            fillAvailableHeight = true,
-            pageHeight = pageHeight,
-            showEventTitles = monthStyle == CalendarMonthStyle.Schedule,
-            hideCompleted = completedMode == CompletedTasksMode.Hide,
-            expandedDate = expandedDate,
-            dayPanel = if (monthStyle == CalendarMonthStyle.Schedule) {
-                { date, dayTasks ->
-                    MonthDayTaskPanel(
-                        date = date,
-                        tasks = dayTasks,
-                        categories = categories,
-                        projects = projects,
-                        kanbanStatuses = kanbanStatuses,
-                        completedMode = completedMode,
-                        onAdd = { onAddTask(date.toString(), "") },
-                        onClose = { expandedDate = null },
-                        onTaskToggle = onTaskToggle,
-                        onTaskEdit = onTaskEdit,
-                        onSkipOccurrence = onSkipOccurrence,
-                    )
-                }
-            } else {
-                null
-            },
-            onSelect = { dateString ->
-                val targetDate = runCatching { LocalDate.parse(dateString) }.getOrNull()
-                if (monthStyle == CalendarMonthStyle.Schedule && targetDate != null && YearMonth.from(targetDate) == month) {
-                    expandedDate = if (expandedDate == dateString) null else dateString
-                } else if (monthStyle == CalendarMonthStyle.Schedule) {
-                    expandedDate = null
-                }
-                onSelect(dateString)
-            },
-        )
-    }
-    }
-}
-
-@Composable
-private fun CalendarMonthGrid(
-    selectedDate: String,
-    displayedMonth: String,
-    tasks: List<Task>,
-    categories: List<TaskCategory> = emptyList(),
-    onSwipeMonth: ((Int) -> Unit)? = null,
-    fillAvailableHeight: Boolean = false,
-    pageHeight: androidx.compose.ui.unit.Dp? = null,
-    showEventTitles: Boolean = false,
-    hideCompleted: Boolean = false,
-    expandedDate: String? = null,
-    dayPanel: (@Composable (LocalDate, List<Task>) -> Unit)? = null,
-    onSelect: (String) -> Unit,
-) {
-    val selected = runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() }
-    val first = runCatching {
-        java.time.YearMonth.parse(displayedMonth).atDay(1)
-    }.getOrElse { selected.withDayOfMonth(1) }
-    val offset = first.dayOfWeek.value - 1
-    val cellCount = ((offset + first.lengthOfMonth() + 6) / 7) * 7
-    val dates = (0 until cellCount).map { first.minusDays(offset.toLong()).plusDays(it.toLong()) }
-    val expandedTasks = remember(first, tasks, hideCompleted) {
-        val last = first.plusDays((first.lengthOfMonth() - 1).toLong())
-        tasks.flatMap { task ->
-            if (task.supportsRepeatExpansion()) calendarRepeatOccurrences(task, first, last) else listOf(task)
-        }.filter { !hideCompleted || !it.completed }
-    }
-    val tasksByDate = remember(expandedTasks, dates) {
-        dates.associateWith { date ->
-            expandedTasks.filter { !it.isAbandoned && calendarTaskCoversDate(it, date) }
-        }
-    }
-    val weekdays = listOf("一", "二", "三", "四", "五", "六", "日")
-    val weeks = dates.chunked(7)
-    val expandedRowIndex = expandedDate?.let { target ->
-        weeks.indexOfFirst { week -> week.any { it.toString() == target } }
-    } ?: -1
-    val expandedLayout = expandedDate != null && expandedRowIndex >= 0
-    var lastExpandedRow by remember { mutableStateOf(-1) }
-    var lastExpandedDate by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(expandedDate, expandedRowIndex) {
-        if (expandedRowIndex >= 0) {
-            lastExpandedRow = expandedRowIndex
-            lastExpandedDate = expandedDate
-        }
-    }
-    val activeExpandedRow = if (expandedRowIndex >= 0) expandedRowIndex else lastExpandedRow
-    val expansionFraction by animateFloatAsState(
-        targetValue = if (expandedLayout) 1f else 0f,
-        animationSpec = tween(260),
-        label = "month-day-expand",
-    )
-    val pageHeightValue = pageHeight
-    val contentHeight = pageHeightValue?.let { (it - 6.dp).coerceAtLeast(0.dp) }
-    val defaultRowHeight = contentHeight?.let { (it - 28.dp) / weeks.size }
-    val visibleExpandedRows = when {
-        activeExpandedRow < 0 -> 0
-        activeExpandedRow + 1 < weeks.size -> 2
-        else -> 1
-    }
-    val panelTargetHeight = contentHeight?.let {
-        (it - 28.dp - 76.dp * visibleExpandedRows).coerceAtLeast(0.dp)
-    } ?: 0.dp
-    val maxEventTitles = when {
-        !showEventTitles -> 2
-        LocalDensity.current.fontScale >= 1.5f -> 1
-        weeks.size >= 6 -> 3
-        else -> 4
-    }
-    val swipeThreshold = with(LocalDensity.current) { 52.dp.toPx() }
-    val haptic = LocalHapticFeedback.current
-    val currentOnSwipeMonth by rememberUpdatedState(onSwipeMonth)
-    val swipeModifier = if (currentOnSwipeMonth == null) {
-        Modifier
-    } else {
-        Modifier.pointerInput(displayedMonth) {
-                var dragTotal = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = { dragTotal = 0f },
-                    onHorizontalDrag = { change, amount ->
-                        dragTotal += amount
-                        change.consume()
-                    },
-                    onDragEnd = {
-                        if (abs(dragTotal) >= swipeThreshold) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            currentOnSwipeMonth?.invoke(if (dragTotal < 0f) 1 else -1)
-                        }
-                    },
-                )
-            }
-    }
-    Column(
-        Modifier.fillMaxWidth()
-            .then(
-                when {
-                    pageHeightValue != null -> Modifier.height(pageHeightValue)
-                    fillAvailableHeight -> Modifier.fillMaxHeight()
-                    else -> Modifier
-                },
-            )
-            .background(Surface)
-            .padding(horizontal = if (showEventTitles) 4.dp else 13.dp, vertical = 3.dp)
-            .then(swipeModifier),
-    ) {
-        Row(Modifier.fillMaxWidth().then(if (pageHeightValue != null) Modifier.height(28.dp) else Modifier)) {
-            weekdays.forEach { day ->
-                Text(
-                    day,
-                    modifier = Modifier.weight(1f).padding(vertical = 4.dp),
-                    color = Muted,
-                    style = MaterialTheme.typography.labelSmall,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
-            }
-        }
-        weeks.forEachIndexed { weekIndex, week ->
-            val rowHeight = if (defaultRowHeight != null && activeExpandedRow >= 0) {
-                val expandedTarget = if (
-                    weekIndex == activeExpandedRow ||
-                    weekIndex == activeExpandedRow + 1
-                ) {
-                    76.dp
-                } else {
-                    0.dp
-                }
-                lerp(defaultRowHeight, expandedTarget, expansionFraction)
-            } else {
-                defaultRowHeight
-            }
-            Row(
-                Modifier.fillMaxWidth().then(
-                    when {
-                        rowHeight != null -> Modifier.height(rowHeight)
-                        fillAvailableHeight -> Modifier.weight(1f)
-                        else -> Modifier
-                    },
-                ),
-            ) {
-                week.forEach { date ->
-                    val currentMonth = date.month == first.month
-                    val active = date == selected
-                    CalendarDayCell(
-                        date = date,
-                        selected = active,
-                        currentMonth = currentMonth,
-                        today = date == LocalDate.now(),
-                        tasks = tasksByDate[date].orEmpty(),
-                        categories = categories,
-                        modifier = Modifier.weight(1f).then(
-                            if (fillAvailableHeight) Modifier.fillMaxHeight() else Modifier,
-                        ),
-                        showEventTitles = showEventTitles && expansionFraction < 0.12f,
-                        maxEventTitles = maxEventTitles,
-                        onSelect = onSelect,
-                    )
-                }
-            }
-            if (
-                activeExpandedRow >= 0 &&
-                weekIndex == activeExpandedRow &&
-                dayPanel != null &&
-                expansionFraction > 0.01f
-            ) {
-                val visibleDate = expandedDate ?: lastExpandedDate
-                val expandedLocalDate = visibleDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: first
-                Box(
-                    Modifier.fillMaxWidth()
-                        .height(panelTargetHeight * expansionFraction)
-                        .alpha(expansionFraction)
-                        .padding(horizontal = 2.dp, vertical = 5.dp),
-                ) {
-                    dayPanel(expandedLocalDate, tasksByDate[expandedLocalDate].orEmpty())
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CalendarDayCell(
-    date: LocalDate,
-    selected: Boolean,
-    currentMonth: Boolean,
-    today: Boolean,
-    tasks: List<Task>,
-    categories: List<TaskCategory>,
-    modifier: Modifier = Modifier,
-    showEventTitles: Boolean = false,
-    maxEventTitles: Int = 2,
-    onSelect: (String) -> Unit,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val haptic = LocalHapticFeedback.current
-    val largeFont = LocalDensity.current.fontScale >= 1.5f
-    val dateCircleSize = when {
-        showEventTitles && largeFont -> 32.dp
-        showEventTitles -> 26.dp
-        largeFont -> 40.dp
-        else -> 30.dp
-    }
-    val orderedTasks = remember(tasks) {
-        tasks.sortedWith(
-            compareBy<Task> { it.completed }
-                .thenBy { it.scheduleTime.ifBlank { "00:00" } }
-                .thenBy { it.title },
-        )
-    }
-    val dateBackground by animateColorAsState(
-        targetValue = if (selected) Blue else Color.Transparent,
-        animationSpec = spring(dampingRatio = 0.82f, stiffness = 620f),
-        label = "calendar-day-bg",
-    )
-    val dateColor by animateColorAsState(
-        targetValue = when {
-            selected -> Color.White
-            currentMonth -> Ink
-            else -> Muted.copy(alpha = 0.48f)
-        },
-        animationSpec = tween(160),
-        label = "calendar-day-color",
-    )
-    Box(
-        modifier = modifier
-            .heightIn(min = 54.dp)
-            .clip(RoundedCornerShape(9.dp))
-            .pressScale(interactionSource, pressedScale = 0.9f)
-            .selectable(
-                selected = selected,
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Button,
-            ) {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onSelect(date.toString())
-            }
-            .padding(horizontal = 1.dp, vertical = if (showEventTitles) 2.dp else 0.dp),
-        contentAlignment = if (showEventTitles) Alignment.TopCenter else Alignment.Center,
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().then(
-                if (showEventTitles) Modifier.fillMaxHeight() else Modifier,
-            ),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = if (showEventTitles) Arrangement.Top else Arrangement.Center,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(dateCircleSize)
-                    .clip(CircleShape)
-                    .background(dateBackground)
-                    .then(
-                        if (today && !selected) {
-                            Modifier.border(1.25.dp, Blue.copy(alpha = 0.55f), CircleShape)
-                        } else {
-                            Modifier
-                        },
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    date.dayOfMonth.toString(),
-                    color = dateColor,
-                    style = if (showEventTitles) {
-                        MaterialTheme.typography.labelMedium
-                    } else {
-                        MaterialTheme.typography.labelLarge
-                    },
-                    fontWeight = if (selected || today) FontWeight.SemiBold else FontWeight.Normal,
-                )
-            }
-            if (showEventTitles) {
-                if (currentMonth && orderedTasks.isNotEmpty()) {
-                    Spacer(Modifier.height(2.dp))
-                    val eventBarHeight = if (largeFont) 26.dp else 14.dp
-                    Column(
-                        modifier = Modifier.fillMaxWidth().weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(if (largeFont) 2.dp else 1.dp),
-                    ) {
-                        orderedTasks.take(maxEventTitles).forEach { task ->
-                            val tint = categoryColor(task.categoryId, categories)
-                            Row(
-                                modifier = Modifier.fillMaxWidth()
-                                    .height(eventBarHeight)
-                                    .clip(RoundedCornerShape(3.dp))
-                                    .background(tint.copy(alpha = if (selected) 0.18f else 0.13f)),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Box(Modifier.width(2.dp).fillMaxHeight().background(tint))
-                                Text(
-                                    task.title,
-                                    modifier = Modifier.weight(1f).padding(horizontal = 2.dp),
-                                    color = if (task.completed) Muted else Ink,
-                                    fontSize = 10.sp,
-                                    lineHeight = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    textDecoration = if (task.completed) TextDecoration.LineThrough else TextDecoration.None,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                        val hiddenCount = (orderedTasks.size - maxEventTitles).coerceAtLeast(0)
-                        if (hiddenCount > 0 && !largeFont) {
-                            Text(
-                                "+$hiddenCount",
-                                modifier = Modifier.align(Alignment.End).padding(end = 2.dp),
-                                color = Muted,
-                                fontSize = if (largeFont) 11.sp else 9.sp,
-                                lineHeight = 11.sp,
-                            )
-                        }
-                    }
-                }
-            } else {
-                Spacer(Modifier.height(4.dp))
-                Column(
-                    modifier = Modifier.height(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    tasks.take(2).forEach { task ->
-                        val tint = categoryColor(task.categoryId, categories).copy(
-                            alpha = if (selected) 0.92f else 0.82f,
-                        )
-                        Box(
-                            Modifier.width(15.dp).height(2.dp).clip(RoundedCornerShape(2.dp)).background(tint),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MonthDayTaskPanel(
-    date: LocalDate,
-    tasks: List<Task>,
-    categories: List<TaskCategory>,
-    projects: List<TaskProject>,
-    kanbanStatuses: List<TaskKanbanStatus>,
-    completedMode: CompletedTasksMode,
-    onAdd: () -> Unit,
-    onClose: () -> Unit,
-    onTaskToggle: (Task) -> Unit,
-    onTaskEdit: (Task) -> Unit,
-    onSkipOccurrence: (Task) -> Unit,
-) {
-    val active = remember(tasks) { tasks.filterNot { it.completed } }
-    val completed = remember(tasks) { tasks.filter { it.completed } }
-    var completedExpanded by rememberSaveable(date, completedMode) {
-        mutableStateOf(completedMode == CompletedTasksMode.Show)
-    }
-    LaunchedEffect(completedMode) {
-        completedExpanded = completedMode == CompletedTasksMode.Show
-    }
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = Canvas,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(0.8.dp, Line),
-    ) {
-        Column(Modifier.fillMaxSize()) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        calendarAgendaDateLabel(date.toString()),
-                        color = Ink,
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    Text(
-                        "${active.size} 项待完成",
-                        color = Muted,
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
-                IconButton(onClick = onAdd, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Filled.Add, contentDescription = "在当天添加任务", tint = Blue, modifier = Modifier.size(20.dp))
-                }
-                IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Filled.Close, contentDescription = "收起当天日程", tint = Muted, modifier = Modifier.size(18.dp))
-                }
-            }
-            HorizontalDivider(color = Line)
-            if (tasks.isEmpty()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("当天没有安排", color = Muted, style = MaterialTheme.typography.bodyMedium)
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                        start = 8.dp,
-                        end = 8.dp,
-                        top = 4.dp,
-                        bottom = 8.dp,
-                    ),
-                ) {
-                    items(active, key = { it.id }) { task ->
-                        TaskRow(
-                            task = task,
-                            categories = categories,
-                            projects = projects,
-                            kanbanStatuses = kanbanStatuses,
-                            referenceDate = date.toString(),
-                            onToggle = { onTaskToggle(task) },
-                            onEdit = { onTaskEdit(task) },
-                            onSkipInstance = task.repeatInstanceDate?.let { { onSkipOccurrence(task) } },
-                        )
-                    }
-                    if (completed.isNotEmpty() && completedMode != CompletedTasksMode.Hide) {
-                        val collapsed = completedMode == CompletedTasksMode.Collapse
-                        item {
-                            CompletedSectionHeader(
-                                count = completed.size,
-                                expanded = completedExpanded,
-                                collapsible = collapsed,
-                                onToggle = { completedExpanded = !completedExpanded },
-                            )
-                        }
-                        if (completedExpanded || completedMode == CompletedTasksMode.Show) {
-                            items(completed, key = { it.id }) { task ->
-                                TaskRow(
-                                    task = task,
-                                    categories = categories,
-                                    projects = projects,
-                                    kanbanStatuses = kanbanStatuses,
-                                    referenceDate = date.toString(),
-                                    onToggle = { onTaskToggle(task) },
-                                    onEdit = { onTaskEdit(task) },
-                                    onSkipInstance = null,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun CalendarYearGrid(
     selectedDate: String,
     displayedYear: String,
@@ -4957,7 +4322,7 @@ private fun SectionHeading(title: String, count: Int, color: Color) {
 }
 
 @Composable
-private fun CompletedSectionHeader(
+internal fun CompletedSectionHeader(
     count: Int,
     expanded: Boolean,
     collapsible: Boolean,
@@ -5316,7 +4681,7 @@ internal fun QuickDatePickerSheet(
                             Icon(Icons.Filled.ChevronRight, contentDescription = "下个月", tint = Ink)
                         }
                     }
-                    CalendarMonthGrid(
+                    DatePickerMonthGrid(
                         selectedDate = visibleMonth,
                         displayedMonth = visibleMonth.take(7),
                         tasks = emptyList(),

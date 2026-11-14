@@ -100,6 +100,121 @@ class InteractionRegressionTest {
         assertAttached("quick-add-title")
     }
 
+    @Test
+    fun tabsKeepTheirCompositionsAndOnlyCurrentPageHandlesBack() {
+        val pages = listOf("tasks", "matrix", "calendar")
+        val mounts = mutableMapOf<String, Int>()
+        var disposed = 0
+        var current by mutableStateOf("tasks")
+        var returnedFrom = ""
+        compose.setContent {
+            TestTheme {
+                RetainedPageHost(current, pages, { it }, Modifier.fillMaxSize()) { page ->
+                    DisposableEffect(page) {
+                        mounts[page] = (mounts[page] ?: 0) + 1
+                        onDispose { disposed++ }
+                    }
+                    androidx.activity.compose.BackHandler(enabled = LocalMainPageActive.current) {
+                        returnedFrom = page
+                    }
+                    Text(page, Modifier.testTag("content-$page"))
+                }
+            }
+        }
+        compose.waitUntil(5_000) { mounts.size == 3 }
+        repeat(12) { index ->
+            val selected = pages[index % pages.size]
+            compose.runOnIdle { current = selected }
+            compose.onNodeWithTag("content-$selected").assertIsDisplayed()
+            compose.runOnIdle {
+                compose.activity.onBackPressedDispatcher.onBackPressed()
+                assertEquals(selected, returnedFrom)
+            }
+        }
+        compose.runOnIdle {
+            assertEquals(mapOf("tasks" to 1, "matrix" to 1, "calendar" to 1), mounts)
+            assertEquals(0, disposed)
+        }
+    }
+
+    @Test
+    fun monthExpansionDoesNotRemeasureTaskPanelEveryFrame() {
+        var expanded by mutableStateOf<String?>(null)
+        var panelMeasures = 0
+        compose.setContent {
+            TestTheme {
+                AnimatedMonthPage(
+                    month = YearMonth.of(2026, 11), selectedDate = "2026-11-14",
+                    tasksByDate = emptyMap(), categories = emptyList(), schedule = true,
+                    expandedDate = expanded, anchorDate = "2026-11-14",
+                    onDateSelect = { expanded = if (expanded == it) null else it },
+                    dayPanel = {
+                        Box(Modifier.fillMaxSize().layout { measurable, constraints ->
+                            panelMeasures++
+                            val placeable = measurable.measure(constraints)
+                            layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                        }.testTag("test-day-panel")) { Text("当天任务") }
+                    },
+                )
+            }
+        }
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("month-day-2026-11-14").assertIsSelected()
+        compose.onNodeWithTag("month-day-2026-11-14").performClick()
+        compose.mainClock.advanceTimeBy(64)
+        compose.waitForIdle()
+        val initialMeasures = panelMeasures
+        assertTrue(initialMeasures > 0)
+        compose.mainClock.advanceTimeBy(160)
+        compose.waitForIdle()
+        assertEquals("The panel must keep fixed measurement constraints during expansion", initialMeasures, panelMeasures)
+        compose.runOnIdle { expanded = null }
+        compose.mainClock.advanceTimeBy(80)
+        compose.runOnIdle { expanded = "2026-11-14" }
+        compose.mainClock.advanceTimeBy(320)
+        compose.waitForIdle()
+        compose.onNodeWithTag("test-day-panel").assertIsDisplayed()
+        assertTrue("Reversing may remeasure once per user action, not once per animation frame", panelMeasures <= initialMeasures + 2)
+    }
+
+    @Test
+    fun fastMonthSwipesAdvanceExactlyOneMonthEach() {
+        var selected by mutableStateOf("2026-11-14")
+        val tasks = List(500) { index ->
+            Task(id = "month-swipe-$index", title = "翻月任务 $index", dueDate = "2026-11-14")
+        }
+        compose.setContent {
+            TestTheme {
+                Box(Modifier.fillMaxSize()) {
+                    CalendarMonthPager(
+                        selectedDate = selected,
+                        tasks = tasks,
+                        categories = emptyList(),
+                        projects = emptyList(),
+                        kanbanStatuses = emptyList(),
+                        monthStyle = CalendarMonthStyle.Schedule,
+                        completedMode = CompletedTasksMode.Collapse,
+                        onAddTask = { _, _ -> },
+                        onExpansionChanged = {},
+                        onSelect = { selected = it },
+                        onTaskToggle = {},
+                        onTaskEdit = {},
+                        onSkipOccurrence = {},
+                    )
+                }
+            }
+        }
+        var expected = YearMonth.of(2026, 11)
+        repeat(6) { index ->
+            val direction = if (index < 3) 1 else -1
+            compose.onNodeWithTag("calendar-month-pager").performTouchInput {
+                if (direction > 0) swipeLeft(durationMillis = 120) else swipeRight(durationMillis = 120)
+            }
+            expected = expected.plusMonths(direction.toLong())
+            compose.waitUntil(3_000) { YearMonth.parse(selected.take(7)) == expected }
+            assertEquals(expected, YearMonth.parse(selected.take(7)))
+        }
+    }
 }
 
 @Composable
