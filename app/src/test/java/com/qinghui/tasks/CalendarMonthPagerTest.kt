@@ -37,4 +37,26 @@ class CalendarMonthPagerTest {
         selected = dateForCalendarMonthPage(base, 2403, 2400, selected)
         assertEquals("2027-02-14", selected)
     }
+
+    @Test
+    fun sixWeekMonthShowsFiveCompactRowsWhenSpaceAllows() {
+        assertEquals(
+            5,
+            monthCellVisibleTaskCount(
+                availableHeightPx = 56f,
+                barHeightPx = 10f,
+                gapPx = 0.75f,
+                maximum = 5,
+            ),
+        )
+        assertEquals(
+            4,
+            monthCellVisibleTaskCount(
+                availableHeightPx = 50f,
+                barHeightPx = 10f,
+                gapPx = 0.75f,
+                maximum = 5,
+            ),
+        )
+    }
 }

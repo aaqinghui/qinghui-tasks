@@ -205,7 +205,7 @@ internal fun AnimatedMonthPage(
     val anchorRow = dates.indexOf(anchor).let { if (it < 0) -1 else it / 7 }
     val progress = animateFloatAsState(if (date != null && schedule) 1f else 0f, tween(QinghuiMotion.Emphasized), label = "month-expansion")
     val density = LocalDensity.current
-    val headingHeight = if (density.fontScale >= 1.5f) 46.dp else 36.dp
+    val headingHeight = if (density.fontScale >= 1.5f) 44.dp else 32.dp
     val today = LocalDate.now()
     val lineColor = Line.copy(alpha = 0.65f)
     Layout(
@@ -235,6 +235,7 @@ internal fun AnimatedMonthPage(
                             schedule = schedule,
                             expansion = progress,
                             headingHeight = headingHeight,
+                            maxVisibleTasks = if (density.fontScale >= 1.5f) 3 else if (weeks.size >= 6) 5 else 6,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                             onSelect = onDateSelect,
                         )
@@ -306,6 +307,7 @@ private fun MonthDateCell(
     schedule: Boolean,
     expansion: State<Float>,
     headingHeight: Dp,
+    maxVisibleTasks: Int = 3,
     modifier: Modifier,
     onSelect: (String) -> Unit,
 ) {
@@ -338,18 +340,34 @@ private fun MonthDateCell(
                     fontWeight = if (selected || today) FontWeight.SemiBold else FontWeight.Normal)
             }
         }
-        MonthEventMarks(tasks, categories, schedule && inMonth, expansion, Modifier.fillMaxWidth().weight(1f))
+        MonthEventMarks(
+            tasks = tasks,
+            categories = categories,
+            schedule = schedule && inMonth,
+            expansion = expansion,
+            headingHeight = headingHeight,
+            maxVisibleTasks = maxVisibleTasks,
+            modifier = Modifier.fillMaxWidth().weight(1f),
+        )
     }
 }
 
 @Composable
 private fun MonthEventMarks(
-    tasks: List<Task>, categories: List<TaskCategory>, schedule: Boolean, expansion: State<Float>, modifier: Modifier,
+    tasks: List<Task>,
+    categories: List<TaskCategory>,
+    schedule: Boolean,
+    expansion: State<Float>,
+    headingHeight: Dp,
+    maxVisibleTasks: Int,
+    modifier: Modifier,
 ) {
     val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
     val ink = Ink
     val muted = MutedStrong
     val fallback = Green
+    val largeFont = density.fontScale >= 1.5f
     val colors = remember(tasks, categories, fallback) {
         val categoryColors = categories.associate { category ->
             category.id to runCatching { Color(android.graphics.Color.parseColor(category.color)) }.getOrDefault(fallback)
@@ -357,24 +375,32 @@ private fun MonthEventMarks(
         tasks.map { categoryColors[it.categoryId] ?: fallback }
     }
     Box(modifier.drawWithCache {
-        val gap = 2.dp.toPx()
-        val left = 3.dp.toPx()
+        val gap = 0.75.dp.toPx()
+        val left = 1.dp.toPx()
         val barWidth = (size.width - 2 * left).coerceAtLeast(1f)
-        val barHeight = maxOf(16.dp.toPx(), 12.sp.toPx() + 3.dp.toPx())
-        val count = ((size.height - 12.dp.toPx()) / (barHeight + gap)).toInt().coerceIn(0, 6)
+        val barHeight = if (largeFont) 20.dp.toPx() else 10.dp.toPx()
+        val count = monthCellVisibleTaskCount(
+            availableHeightPx = size.height,
+            barHeightPx = barHeight,
+            gapPx = gap,
+            maximum = maxVisibleTasks,
+        )
         val rendered = tasks.take(count).map { task ->
             textMeasurer.measure(
                 task.title,
                 TextStyle(
-                    color = if (task.completed) muted else ink, fontSize = 10.sp, lineHeight = 12.sp,
+                    color = if (task.completed) muted else ink,
+                    fontSize = 8.sp,
+                    lineHeight = 9.sp,
+                    letterSpacing = (-0.1).sp,
                     textDecoration = if (task.completed) TextDecoration.LineThrough else TextDecoration.None,
                 ),
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                constraints = Constraints(maxWidth = (barWidth - 6.dp.toPx()).toInt().coerceAtLeast(1)),
+                maxLines = 1, overflow = TextOverflow.Clip,
+                constraints = Constraints(maxWidth = (barWidth - 4.dp.toPx()).toInt().coerceAtLeast(1)),
             )
         }
         val more = (tasks.size - count).coerceAtLeast(0).takeIf { it > 0 }?.let {
-            textMeasurer.measure("+$it", TextStyle(color = muted, fontSize = 9.sp))
+            textMeasurer.measure("+$it", TextStyle(color = muted, fontSize = 8.sp))
         }
         onDrawBehind {
             val fraction = if (schedule) expansion.value else 1f
@@ -395,15 +421,49 @@ private fun MonthEventMarks(
                     drawRoundRect(tint.copy(alpha = mix(0.13f, 1f, fraction) * opacity), Offset(x, y), Size(width, height), CornerRadius(3.dp.toPx()))
                     if (fraction < 1f && index < rendered.size) {
                         drawRoundRect(tint.copy(alpha = (1f - fraction) * opacity), Offset(x, y), Size(2.dp.toPx(), height), CornerRadius(1.dp.toPx()))
-                        drawText(rendered[index], topLeft = Offset(x + 4.dp.toPx(), y + (height - rendered[index].size.height) / 2), alpha = (1f - fraction) * opacity)
+                        clipRect(
+                            left = x + 3.dp.toPx(),
+                            top = y,
+                            right = x + width,
+                            bottom = y + height,
+                        ) {
+                            drawText(
+                                rendered[index],
+                                topLeft = Offset(x + 3.dp.toPx(), y + (height - rendered[index].size.height) / 2),
+                                alpha = (1f - fraction) * opacity,
+                            )
+                        }
                     }
                 }
-                if (schedule && more != null && fraction < 1f) {
-                    drawText(more, topLeft = Offset((size.width - more.size.width - left).coerceAtLeast(0f), count * (barHeight + gap)), alpha = 1f - fraction)
-                }
+            }
+            if (schedule && more != null && fraction < 1f) {
+                val chipPadding = 2.5.dp.toPx()
+                val chipHeight = more.size.height + chipPadding * 2
+                val chipX = (size.width - more.size.width - chipPadding * 2 - 0.5.dp.toPx()).coerceAtLeast(0f)
+                val chipY = -chipHeight - 0.5.dp.toPx()
+                drawRoundRect(
+                    color = muted.copy(alpha = 0.13f),
+                    topLeft = Offset(chipX, chipY),
+                    size = Size(more.size.width + chipPadding * 2, chipHeight),
+                    cornerRadius = CornerRadius(4.dp.toPx()),
+                )
+                drawText(more, topLeft = Offset(chipX + chipPadding, chipY + chipPadding), alpha = 1f - fraction)
             }
         }
     })
+}
+
+internal fun monthCellVisibleTaskCount(
+    availableHeightPx: Float,
+    barHeightPx: Float,
+    gapPx: Float,
+    maximum: Int,
+): Int {
+    if (availableHeightPx <= 0f || barHeightPx <= 0f || maximum <= 0) return 0
+    val rowHeight = barHeightPx + gapPx.coerceAtLeast(0f)
+    return ((availableHeightPx + gapPx.coerceAtLeast(0f)) / rowHeight)
+        .toInt()
+        .coerceIn(0, maximum)
 }
 
 private fun mix(start: Float, end: Float, fraction: Float): Float = start + (end - start) * fraction
@@ -442,9 +502,18 @@ internal fun DatePickerMonthGrid(
             Row(Modifier.height(if (LocalDensity.current.fontScale >= 1.5f) 60.dp else 48.dp)) {
                 week.forEach { date ->
                     MonthDateCell(
-                        date, date.toString() == selectedDate, date == LocalDate.now(), YearMonth.from(date) == month,
-                        tasks.filter { calendarTaskCoversDate(it, date) }, emptyList(), false, still, 36.dp,
-                        Modifier.weight(1f).fillMaxHeight(), onSelect,
+                        date = date,
+                        selected = date.toString() == selectedDate,
+                        today = date == LocalDate.now(),
+                        inMonth = YearMonth.from(date) == month,
+                        tasks = tasks.filter { calendarTaskCoversDate(it, date) },
+                        categories = emptyList(),
+                        schedule = false,
+                        expansion = still,
+                        headingHeight = 36.dp,
+                        maxVisibleTasks = 3,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        onSelect = onSelect,
                     )
                 }
             }
