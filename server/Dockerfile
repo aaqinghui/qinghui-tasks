@@ -1,15 +1,23 @@
-FROM python:3.11-slim
+FROM golang:1.24-alpine AS build
 
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY cmd ./cmd
+COPY internal ./internal
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/qinghui ./cmd/qinghui
+
+FROM alpine:3.22
+
+RUN apk add --no-cache ca-certificates tzdata \
+    && adduser -D -u 10001 qinghui
 
 WORKDIR /app
+COPY --from=build /out/qinghui /usr/local/bin/qinghui
+RUN mkdir -p /app/data && chown -R qinghui:qinghui /app
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-
-COPY app ./app
-
+USER qinghui
 EXPOSE 8080
 
-CMD ["uvicorn", "app.main:create_app", "--host", "0.0.0.0", "--port", "8080", "--factory"]
+ENTRYPOINT ["qinghui"]

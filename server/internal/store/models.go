@@ -1,0 +1,286 @@
+package store
+
+import (
+	"database/sql/driver"
+	"fmt"
+	"time"
+
+	"gorm.io/datatypes"
+)
+
+type DateString string
+
+func (d DateString) Value() (driver.Value, error) {
+	if d == "" {
+		return nil, nil
+	}
+	return string(d), nil
+}
+
+func (d *DateString) Scan(value any) error {
+	switch v := value.(type) {
+	case nil:
+		*d = ""
+	case string:
+		*d = DateString(v)
+	case []byte:
+		*d = DateString(string(v))
+	case time.Time:
+		*d = DateString(v.Format("2006-01-02"))
+	default:
+		return fmt.Errorf("unsupported date value %T", value)
+	}
+	return nil
+}
+
+type ClockString string
+
+func (c ClockString) Value() (driver.Value, error) {
+	if c == "" {
+		return nil, nil
+	}
+	return string(c), nil
+}
+
+func (c *ClockString) Scan(value any) error {
+	switch v := value.(type) {
+	case nil:
+		*c = ""
+	case string:
+		*c = ClockString(v)
+	case []byte:
+		*c = ClockString(string(v))
+	case time.Time:
+		*c = ClockString(v.Format("15:04"))
+	default:
+		return fmt.Errorf("unsupported clock value %T", value)
+	}
+	return nil
+}
+
+type Workspace struct {
+	ID        string    `gorm:"primaryKey;size:64"`
+	Name      string    `gorm:"size:120;not null"`
+	Revision  int64     `gorm:"not null;default:0"`
+	CreatedAt time.Time `gorm:"not null"`
+	UpdatedAt time.Time `gorm:"not null"`
+}
+
+type ProjectFolder struct {
+	ID          string     `gorm:"primaryKey;size:64"`
+	WorkspaceID string     `gorm:"size:64;not null;index"`
+	ParentID    *string    `gorm:"size:64"`
+	Name        string     `gorm:"size:120;not null"`
+	Icon        string     `gorm:"size:16;not null;default:''"`
+	SortOrder   int        `gorm:"not null;default:0"`
+	Collapsed   bool       `gorm:"not null;default:false"`
+	Version     int64      `gorm:"not null;default:1"`
+	CreatedAt   time.Time  `gorm:"not null"`
+	UpdatedAt   time.Time  `gorm:"not null"`
+	DeletedAt   *time.Time `gorm:"index"`
+}
+
+type Project struct {
+	ID          string     `gorm:"primaryKey;size:64"`
+	WorkspaceID string     `gorm:"size:64;not null;index"`
+	FolderID    *string    `gorm:"size:64"`
+	Name        string     `gorm:"size:120;not null"`
+	Color       string     `gorm:"size:16;not null;default:'#4772FA'"`
+	Icon        string     `gorm:"size:16;not null;default:''"`
+	SortOrder   int        `gorm:"not null;default:0"`
+	Archived    bool       `gorm:"not null;default:false"`
+	Version     int64      `gorm:"not null;default:1"`
+	CreatedAt   time.Time  `gorm:"not null"`
+	UpdatedAt   time.Time  `gorm:"not null"`
+	DeletedAt   *time.Time `gorm:"index"`
+}
+
+type Category struct {
+	ID          string     `gorm:"primaryKey;size:64"`
+	WorkspaceID string     `gorm:"size:64;not null;index"`
+	Name        string     `gorm:"size:120;not null"`
+	Color       string     `gorm:"size:16;not null"`
+	Icon        string     `gorm:"size:16;not null;default:''"`
+	SortOrder   int        `gorm:"not null;default:0"`
+	Version     int64      `gorm:"not null;default:1"`
+	CreatedAt   time.Time  `gorm:"not null"`
+	UpdatedAt   time.Time  `gorm:"not null"`
+	DeletedAt   *time.Time `gorm:"index"`
+}
+
+type SavedFilter struct {
+	ID           string         `gorm:"primaryKey;size:64"`
+	WorkspaceID  string         `gorm:"size:64;not null;index"`
+	Name         string         `gorm:"size:120;not null"`
+	CriteriaJSON datatypes.JSON `gorm:"type:json;not null"`
+	Version      int64          `gorm:"not null;default:1"`
+	CreatedAt    time.Time      `gorm:"not null"`
+	UpdatedAt    time.Time      `gorm:"not null"`
+	DeletedAt    *time.Time     `gorm:"index"`
+}
+
+type KanbanColumn struct {
+	ID          string     `gorm:"primaryKey;size:64"`
+	WorkspaceID string     `gorm:"size:64;not null;index"`
+	ProjectID   string     `gorm:"size:64;not null;index"`
+	Name        string     `gorm:"size:120;not null"`
+	Color       string     `gorm:"size:16;not null"`
+	Icon        string     `gorm:"size:16;not null;default:''"`
+	IsFixed     bool       `gorm:"column:is_fixed;not null;default:false"`
+	SortOrder   int        `gorm:"not null;default:0"`
+	Version     int64      `gorm:"not null;default:1"`
+	CreatedAt   time.Time  `gorm:"not null"`
+	UpdatedAt   time.Time  `gorm:"not null"`
+	DeletedAt   *time.Time `gorm:"index"`
+}
+
+func (KanbanColumn) TableName() string { return "kanban_columns" }
+
+type Tag struct {
+	ID          string     `gorm:"primaryKey;size:64"`
+	WorkspaceID string     `gorm:"size:64;not null;index"`
+	ProjectID   string     `gorm:"size:64;not null;index"`
+	Name        string     `gorm:"size:120;not null"`
+	Color       string     `gorm:"size:16;not null;default:'#4772FA'"`
+	Version     int64      `gorm:"not null;default:1"`
+	CreatedAt   time.Time  `gorm:"not null"`
+	UpdatedAt   time.Time  `gorm:"not null"`
+	DeletedAt   *time.Time `gorm:"index"`
+}
+
+type Task struct {
+	ID             string         `gorm:"primaryKey;size:64"`
+	WorkspaceID    string         `gorm:"size:64;not null;index"`
+	ParentID       *string        `gorm:"size:64;index"`
+	ProjectID      string         `gorm:"size:64;not null;index"`
+	CategoryID     *string        `gorm:"size:64"`
+	KanbanColumnID *string        `gorm:"size:64"`
+	Title          string         `gorm:"size:500;not null"`
+	Note           string         `gorm:"type:text;not null;default:''"`
+	URL            *string        `gorm:"type:text"`
+	Priority       string         `gorm:"size:16;not null;default:'none'"`
+	Pinned         bool           `gorm:"not null;default:false"`
+	Status         string         `gorm:"size:16;not null;default:'open'"`
+	DueDate        *DateString    `gorm:"type:date"`
+	DueTime        *ClockString   `gorm:"type:time"`
+	EndDate        *DateString    `gorm:"type:date"`
+	EndTime        *ClockString   `gorm:"type:time"`
+	Timezone       string         `gorm:"size:64;not null;default:'Asia/Shanghai'"`
+	AllDay         bool           `gorm:"not null"`
+	SortOrder      int            `gorm:"not null;default:0"`
+	RepeatJSON     datatypes.JSON `gorm:"type:json"`
+	CompletedAt    *time.Time
+	CreatedAt      time.Time       `gorm:"not null"`
+	UpdatedAt      time.Time       `gorm:"not null"`
+	DeletedAt      *time.Time      `gorm:"index"`
+	Version        int64           `gorm:"not null;default:1"`
+	UpdatedBy      string          `gorm:"size:64;not null;default:'server'"`
+	ChecklistItems []ChecklistItem `gorm:"foreignKey:TaskID;constraint:OnDelete:CASCADE"`
+	Reminders      []Reminder      `gorm:"foreignKey:TaskID;constraint:OnDelete:CASCADE"`
+	Tags           []Tag           `gorm:"many2many:task_tags;"`
+}
+
+type ChecklistItem struct {
+	ID        string    `gorm:"primaryKey;size:64"`
+	TaskID    string    `gorm:"size:64;not null;index"`
+	Title     string    `gorm:"size:500;not null"`
+	Completed bool      `gorm:"not null;default:false"`
+	SortOrder int       `gorm:"not null;default:0"`
+	CreatedAt time.Time `gorm:"not null"`
+	UpdatedAt time.Time `gorm:"not null"`
+}
+
+type Reminder struct {
+	ID             string      `gorm:"primaryKey;size:64"`
+	TaskID         string      `gorm:"size:64;not null;index"`
+	OccurrenceDate *DateString `gorm:"type:date"`
+	TriggerTime    ClockString `gorm:"type:time;not null"`
+	Timezone       string      `gorm:"size:64;not null"`
+	Note           string      `gorm:"size:500;not null;default:''"`
+	SortOrder      int         `gorm:"not null;default:0"`
+	DeliveredAt    *time.Time
+	CreatedAt      time.Time `gorm:"not null"`
+	UpdatedAt      time.Time `gorm:"not null"`
+}
+
+type SyncChange struct {
+	Revision      int64          `gorm:"primaryKey;autoIncrement:false"`
+	WorkspaceID   string         `gorm:"primaryKey;size:64"`
+	EntityType    string         `gorm:"size:32;not null"`
+	EntityID      string         `gorm:"size:64;not null;index"`
+	Operation     string         `gorm:"size:16;not null"`
+	PayloadJSON   datatypes.JSON `gorm:"type:json;not null"`
+	EntityVersion int64          `gorm:"not null"`
+	ActorID       string         `gorm:"size:64;not null"`
+	DeviceID      string         `gorm:"size:64;not null"`
+	CreatedAt     time.Time      `gorm:"not null"`
+}
+
+type MutationReceipt struct {
+	MutationID  string    `gorm:"primaryKey;size:128"`
+	WorkspaceID string    `gorm:"size:64;not null;index"`
+	DeviceID    string    `gorm:"size:64;not null"`
+	Revision    int64     `gorm:"not null"`
+	CreatedAt   time.Time `gorm:"not null"`
+}
+
+type SchemaMigration struct {
+	Version   int    `gorm:"primaryKey;autoIncrement:false"`
+	AppliedAt string `gorm:"size:64;not null"`
+}
+
+type ExternalSubscription struct {
+	ID           string `gorm:"primaryKey;size:64"`
+	WorkspaceID  string `gorm:"size:64;not null;index"`
+	Kind         string `gorm:"size:16;not null;index"`
+	Name         string `gorm:"size:120;not null"`
+	URLEncrypted string `gorm:"column:url_encrypted;type:text;not null"`
+	Username     string `gorm:"size:255;not null;default:''"`
+	SecretEnc    string `gorm:"type:text;not null;default:''"`
+	Color        string `gorm:"size:16;not null;default:'#5479D4'"`
+	Enabled      bool   `gorm:"not null"`
+	Status       string `gorm:"size:24;not null;default:'pending'"`
+	LastError    string `gorm:"type:text;not null;default:''"`
+	LastSyncedAt *time.Time
+	CreatedAt    time.Time          `gorm:"not null"`
+	UpdatedAt    time.Time          `gorm:"not null"`
+	Calendars    []ExternalCalendar `gorm:"foreignKey:SubscriptionID;constraint:OnDelete:CASCADE"`
+}
+
+type ExternalCalendar struct {
+	ID             string    `gorm:"primaryKey;size:96"`
+	WorkspaceID    string    `gorm:"size:64;not null;index"`
+	SubscriptionID string    `gorm:"size:64;not null;index"`
+	RemoteID       string    `gorm:"size:512;not null"`
+	Name           string    `gorm:"size:200;not null"`
+	Description    string    `gorm:"type:text;not null;default:''"`
+	Color          string    `gorm:"size:16;not null;default:'#5479D4'"`
+	Enabled        bool      `gorm:"not null"`
+	ReadOnly       bool      `gorm:"not null"`
+	CreatedAt      time.Time `gorm:"not null"`
+	UpdatedAt      time.Time `gorm:"not null"`
+}
+
+type ExternalEvent struct {
+	ID           string         `gorm:"primaryKey;size:160"`
+	WorkspaceID  string         `gorm:"size:64;not null;index"`
+	CalendarID   string         `gorm:"size:96;not null;index"`
+	UID          string         `gorm:"size:512;not null;index"`
+	RecurrenceID string         `gorm:"size:64;not null;default:'';index"`
+	ETag         string         `gorm:"size:255;not null;default:''"`
+	Summary      string         `gorm:"size:1000;not null;default:''"`
+	Description  string         `gorm:"type:text;not null;default:''"`
+	Location     string         `gorm:"type:text;not null;default:''"`
+	StartAt      time.Time      `gorm:"not null;index"`
+	EndAt        time.Time      `gorm:"not null"`
+	AllDay       bool           `gorm:"not null;default:false"`
+	Timezone     string         `gorm:"size:64;not null;default:'UTC'"`
+	RRules       datatypes.JSON `gorm:"type:json"`
+	RDates       datatypes.JSON `gorm:"type:json"`
+	ExDates      datatypes.JSON `gorm:"type:json"`
+	Status       string         `gorm:"size:32;not null;default:'confirmed'"`
+	URL          string         `gorm:"type:text;not null;default:''"`
+	SourceName   string         `gorm:"size:200;not null;default:''"`
+	CreatedAt    time.Time      `gorm:"not null"`
+	UpdatedAt    time.Time      `gorm:"not null"`
+}
