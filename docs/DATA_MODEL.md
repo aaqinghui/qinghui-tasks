@@ -132,6 +132,8 @@ Android 当前将同一规则与实例覆盖保存在 `tasks.repeat_json`，并�
 服务端 `repeat`。数据库只保存系列模板，日/周/月/日历视图在查询区间内动态
 投影实例；不得为未来 200 周预先创建数百条 `tasks` 行。单次完成、跳过和编辑
 分别写入 `instances` 与 `excludeDates`。
+当前服务端实际使用 `tasks.repeat_json` 存储这组 JSON；上文的规范化
+`recurrence_rule` / `occurrence_override` 表是后续演进目标，不是现成可用表。
 
 ### occurrence_override
 
@@ -161,7 +163,10 @@ append-only oplog：
 
 ## 7. MySQL 8 参考 DDL
 
-完整可执行文件将在后端里程碑维护在 `server/migrations/`。核心表如下：
+当前服务端启动时由 SQLAlchemy `create_all` 建新表，并由
+`schema_migrations` 记录版本；已实现的第一条迁移是 `pinned` 字段。
+完整可执行的 MySQL 迁移文件和下列目标表仍将在后端里程碑维护在
+`server/migrations/`。核心表如下：
 
 ```sql
 CREATE TABLE workspaces (

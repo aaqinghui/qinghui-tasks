@@ -17,10 +17,10 @@ description: "Create, inspect, complete, or move Qinghui Tasks schedules through
 command -v qinghui
 ```
 
-如果没有安装，使用仓库内版本：
+如果没有安装，在清辉清单仓库根目录使用仓库内版本：
 
 ```bash
-PYTHONPATH=<user-home>/code/清辉清单/tools/qinghui-cli python3 -m qinghui_cli --help
+PYTHONPATH="$PWD/tools/qinghui-cli" python3 -m qinghui_cli --help
 ```
 
 下面示例用 `qinghui` 表示实际命令。配置来自环境变量，不要把 token 打印或写入回答：
@@ -39,7 +39,12 @@ export QINGHUI_TIMEZONE="Asia/Shanghai"
 
 ```bash
 INTENT='明天下午三点交周报 #工作 !高'
-KEY="codex-$(printf '%s' "$INTENT" | shasum -a 256 | cut -c1-16)"
+if command -v sha256sum >/dev/null 2>&1; then
+  HASH="$(printf '%s' "$INTENT" | sha256sum)"
+else
+  HASH="$(printf '%s' "$INTENT" | shasum -a 256)"
+fi
+KEY="codex-$(printf '%s' "$HASH" | cut -c1-16)"
 qinghui --json add "$INTENT" --idempotency-key "$KEY"
 ```
 

@@ -47,7 +47,7 @@ NotificationScheduler -> AlarmManager -> ReminderReceiver
 - `MainActivity.kt` 同时承担状态、页面、业务和对话框，难以单测。
 - 同步设置、抽屉和月历分页仍在 `MainActivity.kt`，需要继续拆分。
 - 项目/分类/文件夹/标签/看板列在 `SharedPreferences`，无法和任务原子写入。
-- `TaskDatabase.saveAll()` 会清表重写，不适合在线增量同步。
+- `TaskDatabase.upsertAll()` 只做增量 upsert；删除标签等批量更新不会清空其它任务。
 - 重复规则和自然语言解析覆盖有限，缺少系统边界测试。
 - Android UI 自动化测试仍不足；关键交互主要依赖 emulator-5556 手工验收。
 - 优化包启用 R8；验收使用独立 device-tests APK，避免目标包为测试关闭压缩。

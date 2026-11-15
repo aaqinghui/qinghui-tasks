@@ -4,7 +4,7 @@ Base URL：`https://<host>/v1`
 Content-Type：`application/json`  
 鉴权：`Authorization: Bearer <token>`  
 设备：`X-Device-Id: <stable-device-id>`  
-Schema：`X-Schema-Version: 1`
+Schema：`X-Schema-Version: 1` 为保留请求头；当前客户端尚未强制发送。
 
 V1 是单用户/个人工作区 API，但数据模型保留 `workspaceId`，为后续共享清单留扩展点。
 
@@ -22,43 +22,23 @@ V1 是单用户/个人工作区 API，但数据模型保留 `workspaceId`，为�
 
 稳定错误码：
 
-`VALIDATION`、`UNAUTHORIZED`、`FORBIDDEN`、`NOT_FOUND`、`CONFLICT`、
-`REVISION_MISMATCH`、`RATE_LIMITED`、`INTERNAL`。
+当前实现会返回 `VALIDATION`、`UNAUTHORIZED`、`NOT_FOUND`、`CONFLICT`、
+`INVARIANT`、`INTERNAL`；`FORBIDDEN`、`REVISION_MISMATCH`、`RATE_LIMITED`
+和请求级 `requestId` 是后续扩展字段，当前不能假设已经存在。
 
 HTTP 状态：400/401/403/404/409/429/500。客户端不得根据 `message` 做逻辑判断。
 
 ## 2. 认证
 
-### POST `/auth/token`
+当前仓库中的 FastAPI 服务使用单个服务端环境变量 Token：
 
-用于生成个人 token（密码只用于首次登录，不用于每次 CLI 调用）。
-
-```json
-{
-  "username": "liuyahui",
-  "password": "***",
-  "tokenName": "codex-cli",
-  "scopes": ["tasks:read", "tasks:write", "sync"]
-}
+```bash
+QINGHUI_API_TOKEN=...
 ```
 
-```json
-{
-  "token": "qh_pat_...",
-  "tokenId": "pat_...",
-  "expiresAt": "2027-01-01T00:00:00Z"
-}
-```
-
-生产环境必须 TLS；密码/token 不写日志。
-
-### GET `/me`
-
-返回用户、workspace、设备列表和 scopes。
-
-### DELETE `/auth/token/{tokenId}`
-
-吊销 token。
+请求带 `Authorization: Bearer <token>`；`GET /v1/me` 返回当前 workspace、
+revision 和 scope。当前还没有 `/auth/token`、多用户设备列表或 token 吊销接口，
+这些是后续个人 token 数据模型落地后的能力。生产环境仍必须使用 TLS；token 不写日志。
 
 ## 3. CRUD
 
@@ -66,12 +46,12 @@ HTTP 状态：400/401/403/404/409/429/500。客户端不得根据 `message` 做�
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/tasks` | `projectId`, `from`, `to`, `completed`, `q`, `limit`, `cursor` |
+| GET | `/tasks` | `projectId`, `categoryId`, `from`, `to`, `completed`, `q`, `limit` |
 | GET | `/tasks/{id}` | 单任务详情 |
 | POST | `/tasks` | 新建 |
-| PATCH | `/tasks/{id}` | 部分更新，必须带 `If-Match` 或 `version` |
-| POST | `/tasks/{id}/complete` | `{ "completed": true }` |
-| POST | `/tasks/{id}/move` | `{ "projectId": "..." }` |
+| PATCH | `/tasks/{id}` | 部分更新，必须带 `version` |
+| POST | `/tasks/{id}/complete` | 必须带 `version`，更新完成状态 |
+| POST | `/tasks/{id}/move` | 必须带 `version`，更新清单 |
 | DELETE | `/tasks/{id}` | 软删，保留 tombstone |
 
 创建请求示例：
@@ -100,22 +80,18 @@ HTTP 状态：400/401/403/404/409/429/500。客户端不得根据 `message` 做�
 
 | 方法 | 路径 |
 | --- | --- |
-| GET/POST | `/projects` |
-| GET/PATCH/DELETE | `/projects/{id}` |
-| GET/POST | `/folders` |
-| GET/PATCH/DELETE | `/folders/{id}` |
-| GET/POST | `/categories` |
-| GET/PATCH/DELETE | `/categories/{id}` |
-| GET/POST | `/projects/{id}/tags` |
-| GET/PATCH/DELETE | `/projects/{id}/tags/{tagId}` |
-| GET/PUT | `/projects/{id}/kanban-columns` |
-| POST | `/v1/filters/sync`（按 `updatedAt`/`version` 合并命名筛选器，返回 tombstone 状态） |
+| GET | `/metadata` | 读取项目、分类、文件夹、看板列和筛选器 |
+| POST | `/filters/sync` | 按 `updatedAt`/`version` 合并命名筛选器，返回 tombstone 状态 |
+
+项目、文件夹、分类、标签和看板列的独立 CRUD 接口仍是后续扩展点；当前由
+`/metadata` 读取，项目/标签在创建任务时按 `projectId/tagIds/tagNames` 自动补齐。
 
 ### 查询
 
-`GET /tasks?from=2026-11-01&to=2026-11-30&includeCompleted=true`
-返回 `occurrences`，重复任务按查询区间展开；每个 occurrence 带
-`taskId`、`occurrenceDate`、`isRepeated`。
+`GET /tasks?from=2026-11-01&to=2026-11-30&completed=false`
+返回原始任务列表 `{ "tasks": [...] }`。服务端当前不生成 occurrence；
+Android 客户端在本地根据 `repeat` 规则做日期投影。需要跨端 occurrence 的
+查询接口仍是后续扩展。
 
 ## 4. 增量同步
 
@@ -144,8 +120,9 @@ HTTP 状态：400/401/403/404/409/429/500。客户端不得根据 `message` 做�
 }
 ```
 
-`sinceRevision=0` 返回全量快照或分页快照；响应大小有上限，`hasMore=true`
-时客户端带 `nextCursor` 继续拉取。
+`sinceRevision=0` 返回当前可用的变更页；响应大小有上限，`hasMore=true`
+时客户端使用最新 revision 继续拉取。`nextCursor` 字段保留，但当前不是必需的
+第二套游标协议。
 
 ### POST `/sync/push`
 
@@ -192,9 +169,13 @@ HTTP 状态：400/401/403/404/409/429/500。客户端不得根据 `message` 做�
 规则：
 
 - 同一 `mutationId` 重试返回第一次结果，不重复写入。
-- `baseVersion` 不等于服务端 `version` 时冲突。
+- `baseVersion` 不等于服务端实体 `version` 时返回冲突。
 - 服务端在单事务中写实体、oplog、mutation receipt 和 workspace revision。
 - 删除写 tombstone，`entity.version` 递增。
+
+当前 `/sync/push` 仍以单次请求的实体版本校验为主，`conflicts` 数组的逐条
+冲突回传是下一步待完善的协议能力；客户端收到 409 时应保留本地 dirty 状态，
+不要直接丢弃本地修改。
 
 ## 5. Agent 命令
 
@@ -238,8 +219,8 @@ HTTP 状态：400/401/403/404/409/429/500。客户端不得根据 `message` 做�
 ## 6. 运维端点
 
 - `GET /health`：仅返回 `{ "status": "ok" }`，不泄露版本/数据库信息。
-- `GET /version`：需鉴权，返回 schema 和 server build。
-- `GET /openapi.json`：只在开发环境公开；生产可按需关闭。
+- `GET /v1/me`：需鉴权，返回 workspace 与 revision。
+- `GET /openapi.json`：FastAPI 默认生成；生产环境应由反向代理限制访问。
 
 ## 7. 兼容策略
 

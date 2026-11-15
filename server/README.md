@@ -1,7 +1,7 @@
 # 清辉清单服务器
 
-单用户、个人工作区的清辉清单后端。Android 客户端、Web 管理端和 Agent CLI
-共用这一套 REST/sync API。默认部署使用 FastAPI + MySQL 8.4，测试使用
+单用户、个人工作区的清辉清单后端。Android 客户端和 Agent CLI 共用这一套
+REST/sync API；Web 管理端仍是后续能力。默认部署使用 FastAPI + MySQL 8.4，测试使用
 内存 SQLite。
 
 ## 能力
@@ -10,7 +10,7 @@
 - 任务 CRUD、完成、移动、软删除、检查项、提醒、标签、重复规则。
 - `/v1/sync/pull`、`/v1/sync/push` 增量同步；mutation 幂等。
 - `/v1/agent/commands` 接收自然语言，供 CLI 和 Agent 使用。
-- 项目、分类、文件夹、看板列的只读元数据与默认种子。
+- 项目、分类、文件夹、看板列的只读元数据与默认种子；独立 CRUD 仍是后续接口。
 - Healthcheck 和 Docker Compose 部署说明。
 
 ## 本地启动
@@ -63,4 +63,5 @@ curl -H "Authorization: Bearer $TOKEN" \
 - 定期备份 MySQL volume，并在另一台机器演练恢复。
 - 当前 API 是单用户模型；`workspaceId` 已保留，多用户/共享清单需后续迁移。
 - 当前首次启动由 SQLAlchemy 建表。修改既有表结构前必须新增版本化迁移，
-  不要依赖 `create_all` 自动改表。
+  不要依赖 `create_all` 自动改表；当前启动会创建 `schema_migrations` 并执行
+  `pinned` 的首条迁移。
