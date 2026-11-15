@@ -533,6 +533,7 @@ private fun QinghuiApp(
     var repeatEditChoice by remember { mutableStateOf<Task?>(null) }
     var showSettings by remember { mutableStateOf(false) }
     var showSettingsPage by rememberSaveable { mutableStateOf(false) }
+    var showManagement by remember { mutableStateOf(false) }
     var showCompletedTasks by rememberSaveable { mutableStateOf(false) }
     var showAboutDialog by rememberSaveable { mutableStateOf(false) }
     var showS3Settings by remember { mutableStateOf(false) }
@@ -540,8 +541,6 @@ private fun QinghuiApp(
     var settingsChildActive by remember { mutableStateOf(false) }
     var showNewProject by remember { mutableStateOf(false) }
     var showNewCategory by remember { mutableStateOf(false) }
-    var showProjectManager by remember { mutableStateOf(false) }
-    var showCategoryManager by remember { mutableStateOf(false) }
     var editingProject by remember { mutableStateOf<TaskProject?>(null) }
     var editingCategory by remember { mutableStateOf<TaskCategory?>(null) }
     var showConflicts by remember { mutableStateOf(false) }
@@ -967,6 +966,71 @@ private fun QinghuiApp(
         else openEditor(task)
     }
 
+    fun toggleProjectArchive(project: TaskProject) {
+        val updated = project.copy(archived = !project.archived, modifiedAt = System.currentTimeMillis())
+        projects = projects.map { if (it.id == project.id) updated else it }
+        projectStore.save(projects)
+        if (updated.archived && selectedProjectId == project.id) selectedProjectId = "全部"
+        requestSync(manual = false)
+        Toast.makeText(context, if (updated.archived) "清单已归档，任务仍保留" else "清单已恢复", Toast.LENGTH_SHORT).show()
+    }
+
+    fun deleteCategory(category: TaskCategory) {
+        if (tasks.any { !it.deleted && it.categoryId == category.id }) {
+            Toast.makeText(context, "请先将使用该分类的任务改到其他分类", Toast.LENGTH_LONG).show()
+            return
+        }
+        val now = System.currentTimeMillis()
+        val allCategories = categoryStore.all().map {
+            if (it.id == category.id) it.copy(updatedAt = now, deletedAt = now) else it
+        }
+        categoryStore.save(allCategories)
+        categories = categoryStore.active()
+        if (selectedCategory == category.id) selectedCategory = "全部"
+        requestSync(manual = false)
+        Toast.makeText(context, "分类已移除", Toast.LENGTH_SHORT).show()
+    }
+
+    fun addTag(projectId: String, name: String) {
+        val project = projects.firstOrNull { it.id == projectId } ?: return
+        if (project.tags.any { it.name.equals(name, ignoreCase = true) }) return
+        val tag = ProjectTag(name = name)
+        projects = projects.map {
+            if (it.id == projectId) it.copy(tags = it.tags + tag) else it
+        }
+        projectStore.save(projects)
+        requestSync(manual = false)
+    }
+
+    fun renameTag(projectId: String, tagId: String, name: String) {
+        projects = projects.map { project ->
+            if (project.id != projectId) project
+            else project.copy(tags = project.tags.map { if (it.id == tagId) it.copy(name = name) else it })
+        }
+        projectStore.save(projects)
+        requestSync(manual = false)
+    }
+
+    fun deleteTag(projectId: String, tagId: String) {
+        projects = projects.map { project ->
+            if (project.id != projectId) project
+            else project.copy(tags = project.tags.filterNot { it.id == tagId })
+        }
+        projectStore.save(projects)
+        scope.launch {
+            val changed = tasks.filter { tagId in it.tagIds }.map {
+                it.copy(
+                    tagIdsJson = TaskTagIds.encode(it.tagIds - tagId),
+                    updatedAt = System.currentTimeMillis(),
+                    dirty = true,
+                )
+            }
+            if (changed.isNotEmpty()) repository.saveAll(changed)
+            refresh()
+            requestSync(manual = false)
+        }
+    }
+
     LaunchedEffect(activity?.pendingTaskId, activity?.pendingOccurrenceDate) {
         val taskId = activity?.pendingTaskId ?: return@LaunchedEffect
         val task = repository.all().firstOrNull { it.id == taskId }
@@ -1291,6 +1355,7 @@ private fun QinghuiApp(
         taskTab != TaskTab.Today
     val hasNestedNavigation = showCompletedTasks ||
         showSettingsPage ||
+        showManagement ||
         searchOpen ||
         drawerVisible ||
         mainSection != rootMainSection ||
@@ -1299,6 +1364,7 @@ private fun QinghuiApp(
         when {
             showCompletedTasks -> showCompletedTasks = false
             showSettingsPage -> showSettingsPage = false
+            showManagement -> showManagement = false
             searchOpen -> closeSearch()
             drawerVisible -> scope.launch { drawerState.close() }
             mainSection != rootMainSection -> mainSection = rootMainSection
@@ -1307,7 +1373,7 @@ private fun QinghuiApp(
     }
     ModalNavigationDrawer(
         drawerState = drawerState,
-        gesturesEnabled = !searchOpen && !showSettingsPage && !showCompletedTasks,
+        gesturesEnabled = !searchOpen && !showSettingsPage && !showCompletedTasks && !showManagement,
         drawerContent = {
             ModalDrawerSheet(
                 modifier = Modifier
@@ -1361,10 +1427,10 @@ private fun QinghuiApp(
                         scope.launch { drawerState.close() }
                     },
                     onSearch = { searchOpen = true; scope.launch { drawerState.close() } },
-                    onCreateProject = { showNewProject = true; scope.launch { drawerState.close() } },
-                    onCreateFilter = { showNewFilter = true; scope.launch { drawerState.close() } },
-                    onManageProjects = { showProjectManager = true; scope.launch { drawerState.close() } },
-                    onManageFilters = { showFilterManager = true; scope.launch { drawerState.close() } },
+                    onManage = {
+                        showManagement = true
+                        scope.launch { drawerState.close() }
+                    },
                     onSelectFilter = { filter ->
                         activeFilterId = filter.id
                         selectedProjectId = filter.criteria.projectId
@@ -1452,7 +1518,7 @@ private fun QinghuiApp(
                 preloadPages = visibleMainSections,
                 pageKey = { it.name },
                 modifier = Modifier.fillMaxSize(),
-                interactionsEnabled = !showSettingsPage && !showCompletedTasks && !searchOpen && !drawerVisible,
+                interactionsEnabled = !showSettingsPage && !showCompletedTasks && !showManagement && !searchOpen && !drawerVisible,
             ) { activeSection ->
                 val currentTasks = when (activeSection) {
                     MainSection.Tasks -> taskPageTasks
@@ -1485,10 +1551,6 @@ private fun QinghuiApp(
                             },
                             onQueryChange = { query = it },
                             onShowSort = { showSortOptions = true },
-                            onNewProject = { showNewProject = true },
-                            onManageProjects = { showProjectManager = true },
-                            onNewCategory = { showNewCategory = true },
-                            onManageCategories = { showCategoryManager = true },
                         )
                         key(
                             taskTab,
@@ -2231,29 +2293,10 @@ private fun QinghuiApp(
         )
     }
 
-    if (showProjectManager) {
-        ProjectManagementDialog(
-            projects = projects,
-            onDismiss = { showProjectManager = false },
-            onEdit = { project ->
-                showProjectManager = false
-                editingProject = project
-            },
-            onArchiveToggle = { project ->
-                val updated = project.copy(archived = !project.archived, modifiedAt = System.currentTimeMillis())
-                projects = projects.map { if (it.id == project.id) updated else it }
-                projectStore.save(projects)
-                if (updated.archived && selectedProjectId == project.id) selectedProjectId = "全部"
-                requestSync(manual = false)
-                Toast.makeText(context, if (updated.archived) "清单已归档，任务仍保留" else "清单已恢复", Toast.LENGTH_SHORT).show()
-            },
-        )
-    }
-
     editingProject?.let { project ->
         EditProjectDialog(
             project = project,
-            onDismiss = { editingProject = null; showProjectManager = true },
+            onDismiss = { editingProject = null },
             onSave = { name, color ->
                 val updated = project.copy(
                     name = name,
@@ -2264,36 +2307,8 @@ private fun QinghuiApp(
                 projects = projects.map { if (it.id == project.id) updated else it }
                 projectStore.save(projects)
                 editingProject = null
-                showProjectManager = true
                 requestSync(manual = false)
                 Toast.makeText(context, "清单已更新", Toast.LENGTH_SHORT).show()
-            },
-        )
-    }
-
-    if (showCategoryManager) {
-        CategoryManagementDialog(
-            categories = categories,
-            tasks = tasks,
-            onDismiss = { showCategoryManager = false },
-            onEdit = { category ->
-                showCategoryManager = false
-                editingCategory = category
-            },
-            onDelete = { category ->
-                if (tasks.any { !it.deleted && it.categoryId == category.id }) {
-                    Toast.makeText(context, "请先将使用该分类的任务改到其他分类", Toast.LENGTH_LONG).show()
-                } else {
-                    val now = System.currentTimeMillis()
-                    val allCategories = categoryStore.all().map {
-                        if (it.id == category.id) it.copy(updatedAt = now, deletedAt = now) else it
-                    }
-                    categoryStore.save(allCategories)
-                    categories = categoryStore.active()
-                    if (selectedCategory == category.id) selectedCategory = "全部"
-                    requestSync(manual = false)
-                    Toast.makeText(context, "分类已移除", Toast.LENGTH_SHORT).show()
-                }
             },
         )
     }
@@ -2301,14 +2316,13 @@ private fun QinghuiApp(
     editingCategory?.let { category ->
         EditCategoryDialog(
             category = category,
-            onDismiss = { editingCategory = null; showCategoryManager = true },
+            onDismiss = { editingCategory = null },
             onSave = { name, color, icon ->
                 val updated = category.copy(name = name, color = color, icon = icon, updatedAt = System.currentTimeMillis())
                 val allCategories = categoryStore.all().map { if (it.id == category.id) updated else it }
                 categoryStore.save(allCategories)
                 categories = categoryStore.active()
                 editingCategory = null
-                showCategoryManager = true
                 requestSync(manual = false)
                 Toast.makeText(context, "分类已更新", Toast.LENGTH_SHORT).show()
             },
@@ -2483,7 +2497,7 @@ private fun QinghuiApp(
             title = { Text("关于清辉清单", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("版本 0.6.0", color = Ink, style = MaterialTheme.typography.titleSmall)
+                    Text("版本 0.7.0", color = Ink, style = MaterialTheme.typography.titleSmall)
                     Text(
                         "本地优先的个人任务与日程应用。任务默认保存在本机 SQLite，可在设置中连接自己的清辉服务器、思源或 S3 备份。",
                         color = Muted,
@@ -2501,6 +2515,35 @@ private fun QinghuiApp(
                     Text("知道了")
                 }
             },
+        )
+    }
+    AnimatedVisibility(
+        visible = showManagement,
+        modifier = Modifier.fillMaxSize(),
+        enter = fadeIn(tween(160)) + slideInHorizontally(tween(220)) { it / 12 },
+        exit = fadeOut(tween(100)) + slideOutHorizontally(tween(150)) { -it / 14 },
+    ) {
+        WorkspaceManagementScreen(
+            projects = projects,
+            categories = categories,
+            filters = savedFilters,
+            tasks = tasks,
+            onBack = { showManagement = false },
+            onCreateProject = { showNewProject = true },
+            onEditProject = { editingProject = it },
+            onArchiveProject = ::toggleProjectArchive,
+            onCreateFilter = { showNewFilter = true },
+            onDeleteFilter = { filter ->
+                taskFilterStore.delete(filter)
+                savedFilters = taskFilterStore.all()
+                if (activeFilterId == filter.id) activeFilterId = ""
+            },
+            onCreateCategory = { showNewCategory = true },
+            onEditCategory = { editingCategory = it },
+            onDeleteCategory = ::deleteCategory,
+            onAddTag = ::addTag,
+            onRenameTag = ::renameTag,
+            onDeleteTag = ::deleteTag,
         )
     }
     AnimatedVisibility(
@@ -2537,10 +2580,6 @@ private fun TaskPageHeader(
     onToggleSearch: () -> Unit,
     onQueryChange: (String) -> Unit,
     onShowSort: () -> Unit,
-    onNewProject: () -> Unit,
-    onManageProjects: () -> Unit,
-    onNewCategory: () -> Unit,
-    onManageCategories: () -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().background(Surface).statusBarsPadding()) {
@@ -2576,22 +2615,6 @@ private fun TaskPageHeader(
                         DropdownMenuItem(
                             text = { Text("排序方式") },
                             onClick = { menuExpanded = false; onShowSort() },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("新建清单") },
-                            onClick = { menuExpanded = false; onNewProject() },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("管理清单") },
-                            onClick = { menuExpanded = false; onManageProjects() },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("新建分类") },
-                            onClick = { menuExpanded = false; onNewCategory() },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("管理分类") },
-                            onClick = { menuExpanded = false; onManageCategories() },
                         )
                         HorizontalDivider()
                     }
@@ -3840,15 +3863,11 @@ private fun TaskNavigationDrawer(
     onSelectCategory: (String) -> Unit,
     onSelectProject: (String) -> Unit,
     onSearch: () -> Unit,
-    onCreateProject: () -> Unit,
-    onCreateFilter: () -> Unit,
-    onManageProjects: () -> Unit,
-    onManageFilters: () -> Unit,
+    onManage: () -> Unit,
     onSelectFilter: (SavedTaskFilter) -> Unit,
     onShowCompleted: () -> Unit,
     onSettings: () -> Unit,
 ) {
-    var addMenuExpanded by remember { mutableStateOf(false) }
     val today = Task.today()
     val todayDate = remember(today) { LocalDate.parse(today) }
     val activeTasks = tasks.filter { !it.completed && !it.isAbandoned }
@@ -3979,30 +3998,10 @@ private fun TaskNavigationDrawer(
             Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 12.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.weight(1f)) {
-                TextButton(onClick = { addMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(7.dp))
-                    Text("添加")
-                }
-                DropdownMenu(expanded = addMenuExpanded, onDismissRequest = { addMenuExpanded = false }) {
-                    DropdownMenuItem(
-                        text = { Text("新建清单") },
-                        onClick = { addMenuExpanded = false; onCreateProject() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("新建筛选器") },
-                        onClick = { addMenuExpanded = false; onCreateFilter() },
-                    )
-                }
-            }
-            IconButton(onClick = onManageProjects) {
-                Icon(Icons.Filled.Tune, contentDescription = "管理清单", tint = Muted)
-            }
-            if (savedFilters.isNotEmpty()) {
-                IconButton(onClick = onManageFilters) {
-                    Icon(Icons.Filled.FilterAlt, contentDescription = "管理筛选器", tint = Muted)
-                }
+            TextButton(onClick = onManage, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(7.dp))
+                Text("管理")
             }
         }
     }
