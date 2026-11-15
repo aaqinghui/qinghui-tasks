@@ -4,7 +4,7 @@
 
 本次可交付内容、验收结果和部署前注意事项见 [docs/DELIVERY.md](docs/DELIVERY.md)。
 交互与视觉重构的设计依据、组件规范和验收记录见 [docs/INTERACTION_REDESIGN.md](docs/INTERACTION_REDESIGN.md)。
-所有新页面和新功能的性能准入、基线、红线与设备测试要求见 [docs/PERFORMANCE.md](docs/PERFORMANCE.md)。
+性能红线、Tier A/B/C 风险分级和按需设备测试要求见 [docs/PERFORMANCE.md](docs/PERFORMANCE.md)。
 
 ## 首版能力
 
