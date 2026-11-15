@@ -2,10 +2,10 @@
 
 ## 1. 本次交付
 
-- 推荐安装包（R8 优化，0.8.0）：`app/build/outputs/apk/release/app-release.apk`
-- Release SHA-256：`565fe4a1c5c711af4efb056c1a946ac274958778c1fba0cc6e68014abac18afb`
+- 推荐安装包（R8 优化，0.8.1）：`app/build/outputs/apk/release/app-release.apk`
+- Release SHA-256：`d6e422b4bdd5212723367ad0896eb2fb5dd1735368e5f99ca3ca75b9a19005f6`
 - 调试 APK：`app/build/outputs/apk/debug/app-debug.apk`
-- Debug SHA-256：`9df86974c85fdf79b6c453666c35247920ef3e6b4fa53fdadedfbd830be7765c`
+- Debug SHA-256：`82f18ab1ccbe4e42803c6ddc4d768492e5bf6d68a3ce4af256fb047605d70f97`
 - 主工程说明：`README.md`
 - Agent 开发规范：`AGENTS.md`
 - 性能红线与压测手册：`docs/PERFORMANCE.md`
@@ -50,7 +50,7 @@ curl http://127.0.0.1:8080/health
 | 验收项 | 结果 |
 | --- | --- |
 | Android Debug / R8 Release 构建 | 通过 |
-| Kotlin JVM 测试 | 49 个通过（含每日/每周/每月投影、单次跳过/完成、置顶排序与备份序列化） |
+| Kotlin JVM 测试 | 51 个通过（含每日/每周/每月投影、单次跳过/完成、置顶排序、主题中性色与备份序列化） |
 | Compose UI 设备测试 | 8 个通过（新增长按快捷操作、重复设置入口、编辑器内联待办回归） |
 | 优化包黑盒设备测试 | 2 个通过（500 任务切换/展开帧数据、标题/描述焦点均为 0px 键盘缝隙） |
 | Android lint | 通过，无 error |
@@ -77,6 +77,7 @@ curl http://127.0.0.1:8080/health
 | 导航入口 | 设置仅保留侧边栏入口；任务、矩阵、日历均可打开侧边栏 |
 | 动态底栏 | 页面显示、隐藏、排序与单 Tab 模式通过；单 Tab 根页返回正确，系统导航栏不遮挡内容 |
 | 主题 | 浅色、深色、跟随系统、四套品牌色和 Android 12+ 动态取色通过；品牌色选择会关闭动态取色 |
+| 主题一致性 | 未选中筛选 chip、日期/时间胶囊、输入容器和面板中性底色跟随四套品牌色；`emulator-5556` 检查海松青、琥珀橙与深色模式 |
 | 已完成策略 | 展开/折叠/隐藏通过；隐藏后归档页仍可见，重复实例完成态在月历中同样过滤 |
 | 通知品牌 | 实战闹钟投递、任务名标题、单色通知图标、完成/稍后 10 分钟动作通过 |
 | 任务编辑 | 日期、时间、重复和底部标签/待办入口默认可见；检查清单、链接、标签、优先级和看板等高级字段折叠 |
