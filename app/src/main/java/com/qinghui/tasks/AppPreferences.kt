@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -49,7 +50,17 @@ internal data class AppSettings(
     val dynamicColor: Boolean = false,
     val mainTabs: List<MainTabId> = MainTabId.entries,
     val completedTasksMode: CompletedTasksMode = CompletedTasksMode.Collapse,
-)
+    val calendarMaxTasksPerDay: Int = 5,
+    val calendarTitleChars: Int = 8,
+    val calendarTaskTextSize: CalendarTaskTextSize = CalendarTaskTextSize.Standard,
+) {
+    val calendarDisplay: CalendarDisplaySettings
+        get() = CalendarDisplaySettings(
+            maxTasksPerDay = normalizeCalendarTaskLimit(calendarMaxTasksPerDay),
+            maxTitleChars = normalizeCalendarTitleChars(calendarTitleChars),
+            taskTextSize = calendarTaskTextSize,
+        )
+}
 
 internal fun normalizeMainTabs(tabs: List<MainTabId>): List<MainTabId> =
     tabs.distinct().ifEmpty { listOf(MainTabId.Tasks) }
@@ -87,6 +98,15 @@ internal class AppPreferences(context: Context) {
                 completedTasksMode = CompletedTasksMode.entries.firstOrNull {
                     it.name == preferences[Keys.COMPLETED_MODE]
                 } ?: CompletedTasksMode.Collapse,
+                calendarMaxTasksPerDay = normalizeCalendarTaskLimit(
+                    preferences[Keys.CALENDAR_MAX_TASKS_PER_DAY] ?: 5,
+                ),
+                calendarTitleChars = normalizeCalendarTitleChars(
+                    preferences[Keys.CALENDAR_TITLE_CHARS] ?: 8,
+                ),
+                calendarTaskTextSize = CalendarTaskTextSize.entries.firstOrNull {
+                    it.name == preferences[Keys.CALENDAR_TASK_TEXT_SIZE]
+                } ?: CalendarTaskTextSize.Standard,
             )
         }
 
@@ -115,6 +135,18 @@ internal class AppPreferences(context: Context) {
         store.edit { it[Keys.COMPLETED_MODE] = mode.name }
     }
 
+    suspend fun setCalendarMaxTasksPerDay(value: Int) {
+        store.edit { it[Keys.CALENDAR_MAX_TASKS_PER_DAY] = normalizeCalendarTaskLimit(value) }
+    }
+
+    suspend fun setCalendarTitleChars(value: Int) {
+        store.edit { it[Keys.CALENDAR_TITLE_CHARS] = normalizeCalendarTitleChars(value) }
+    }
+
+    suspend fun setCalendarTaskTextSize(value: CalendarTaskTextSize) {
+        store.edit { it[Keys.CALENDAR_TASK_TEXT_SIZE] = value.name }
+    }
+
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val THEME_PALETTE = stringPreferencesKey("theme_palette")
@@ -122,5 +154,8 @@ internal class AppPreferences(context: Context) {
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val MAIN_TABS = stringPreferencesKey("main_tabs")
         val COMPLETED_MODE = stringPreferencesKey("completed_tasks_mode")
+        val CALENDAR_MAX_TASKS_PER_DAY = intPreferencesKey("calendar_max_tasks_per_day")
+        val CALENDAR_TITLE_CHARS = intPreferencesKey("calendar_title_chars")
+        val CALENDAR_TASK_TEXT_SIZE = stringPreferencesKey("calendar_task_text_size")
     }
 }

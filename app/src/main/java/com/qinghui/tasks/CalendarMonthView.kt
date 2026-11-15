@@ -61,6 +61,7 @@ internal fun CalendarMonthPager(
     projects: List<TaskProject>,
     kanbanStatuses: List<TaskKanbanStatus>,
     monthStyle: CalendarMonthStyle,
+    calendarDisplay: CalendarDisplaySettings = CalendarDisplaySettings(),
     completedMode: CompletedTasksMode,
     modifier: Modifier = Modifier,
     onAddTask: (String, String) -> Unit,
@@ -138,6 +139,7 @@ internal fun CalendarMonthPager(
                 tasksByDate = dayTasks,
                 categories = categories,
                 schedule = monthStyle == CalendarMonthStyle.Schedule,
+                display = calendarDisplay,
                 expandedDate = expandedDate?.takeIf { YearMonth.from(LocalDate.parse(it)) == month },
                 anchorDate = anchorDate,
                 onDateSelect = { date ->
@@ -191,6 +193,7 @@ internal fun AnimatedMonthPage(
     tasksByDate: Map<LocalDate, List<Task>>,
     categories: List<TaskCategory>,
     schedule: Boolean,
+    display: CalendarDisplaySettings = CalendarDisplaySettings(),
     expandedDate: String?,
     anchorDate: String?,
     onDateSelect: (String) -> Unit,
@@ -233,9 +236,9 @@ internal fun AnimatedMonthPage(
                             tasks = tasksByDate[day].orEmpty(),
                             categories = categories,
                             schedule = schedule,
+                            display = display,
                             expansion = progress,
                             headingHeight = headingHeight,
-                            maxVisibleTasks = if (density.fontScale >= 1.5f) 3 else if (weeks.size >= 6) 5 else 6,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                             onSelect = onDateSelect,
                         )
@@ -305,9 +308,9 @@ private fun MonthDateCell(
     tasks: List<Task>,
     categories: List<TaskCategory>,
     schedule: Boolean,
+    display: CalendarDisplaySettings,
     expansion: State<Float>,
     headingHeight: Dp,
-    maxVisibleTasks: Int = 3,
     modifier: Modifier,
     onSelect: (String) -> Unit,
 ) {
@@ -344,9 +347,9 @@ private fun MonthDateCell(
             tasks = tasks,
             categories = categories,
             schedule = schedule && inMonth,
+            display = display,
             expansion = expansion,
             headingHeight = headingHeight,
-            maxVisibleTasks = maxVisibleTasks,
             modifier = Modifier.fillMaxWidth().weight(1f),
         )
     }
@@ -357,9 +360,9 @@ private fun MonthEventMarks(
     tasks: List<Task>,
     categories: List<TaskCategory>,
     schedule: Boolean,
+    display: CalendarDisplaySettings,
     expansion: State<Float>,
     headingHeight: Dp,
-    maxVisibleTasks: Int,
     modifier: Modifier,
 ) {
     val textMeasurer = rememberTextMeasurer()
@@ -367,7 +370,6 @@ private fun MonthEventMarks(
     val ink = Ink
     val muted = MutedStrong
     val fallback = Green
-    val largeFont = density.fontScale >= 1.5f
     val colors = remember(tasks, categories, fallback) {
         val categoryColors = categories.associate { category ->
             category.id to runCatching { Color(android.graphics.Color.parseColor(category.color)) }.getOrDefault(fallback)
@@ -378,29 +380,30 @@ private fun MonthEventMarks(
         val gap = 0.75.dp.toPx()
         val left = 1.dp.toPx()
         val barWidth = (size.width - 2 * left).coerceAtLeast(1f)
-        val barHeight = if (largeFont) 20.dp.toPx() else 10.dp.toPx()
+        val textSize = display.taskTextSize.sp.sp
+        val barHeight = with(density) { textSize.toPx() } + 3.dp.toPx()
         val count = monthCellVisibleTaskCount(
             availableHeightPx = size.height,
             barHeightPx = barHeight,
             gapPx = gap,
-            maximum = maxVisibleTasks,
+            maximum = display.maxTasksPerDay,
         )
         val rendered = tasks.take(count).map { task ->
             textMeasurer.measure(
-                task.title,
+                calendarTaskDisplayTitle(task.title, display.maxTitleChars),
                 TextStyle(
                     color = if (task.completed) muted else ink,
-                    fontSize = 8.sp,
-                    lineHeight = 9.sp,
+                    fontSize = textSize,
+                    lineHeight = (display.taskTextSize.sp + 1.5f).sp,
                     letterSpacing = (-0.1).sp,
                     textDecoration = if (task.completed) TextDecoration.LineThrough else TextDecoration.None,
                 ),
-                maxLines = 1, overflow = TextOverflow.Clip,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
                 constraints = Constraints(maxWidth = (barWidth - 4.dp.toPx()).toInt().coerceAtLeast(1)),
             )
         }
         val more = (tasks.size - count).coerceAtLeast(0).takeIf { it > 0 }?.let {
-            textMeasurer.measure("+$it", TextStyle(color = muted, fontSize = 8.sp))
+            textMeasurer.measure("+$it", TextStyle(color = muted, fontSize = textSize))
         }
         onDrawBehind {
             val fraction = if (schedule) expansion.value else 1f
@@ -509,9 +512,9 @@ internal fun DatePickerMonthGrid(
                         tasks = tasks.filter { calendarTaskCoversDate(it, date) },
                         categories = emptyList(),
                         schedule = false,
+                        display = CalendarDisplaySettings(maxTasksPerDay = 3),
                         expansion = still,
                         headingHeight = 36.dp,
-                        maxVisibleTasks = 3,
                         modifier = Modifier.weight(1f).fillMaxHeight(),
                         onSelect = onSelect,
                     )

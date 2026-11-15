@@ -1540,6 +1540,7 @@ private fun QinghuiApp(
                             calendarViewMode = calendarViewMode,
                             calendarMonthStyle = calendarMonthStyle,
                             calendarWeekGrid = calendarWeekGrid,
+                            calendarDisplay = appSettings.calendarDisplay,
                             calendarRange = calendarRange,
                             selectedDate = selectedDate,
                             categories = categories,
@@ -2292,6 +2293,9 @@ private fun QinghuiApp(
             onDynamicColorChanged = { scope.launch { appPreferences.setDynamicColor(it) } },
             onMainTabsChanged = { scope.launch { appPreferences.setMainTabs(it) } },
             onCompletedModeChanged = { scope.launch { appPreferences.setCompletedTasksMode(it) } },
+            onCalendarMaxTasksChanged = { scope.launch { appPreferences.setCalendarMaxTasksPerDay(it) } },
+            onCalendarTitleCharsChanged = { scope.launch { appPreferences.setCalendarTitleChars(it) } },
+            onCalendarTaskTextSizeChanged = { scope.launch { appPreferences.setCalendarTaskTextSize(it) } },
             onOpenCompletedTasks = {
                 showCompletedTasks = true
             },
@@ -2963,6 +2967,7 @@ private fun CalendarPageContent(
     calendarViewMode: CalendarViewMode,
     calendarMonthStyle: CalendarMonthStyle,
     calendarWeekGrid: Boolean,
+    calendarDisplay: CalendarDisplaySettings,
     calendarRange: Pair<LocalDate, LocalDate>,
     selectedDate: String,
     categories: List<TaskCategory>,
@@ -3031,6 +3036,7 @@ private fun CalendarPageContent(
                     projects = projects,
                     kanbanStatuses = kanbanStatuses,
                     monthStyle = calendarMonthStyle,
+                    calendarDisplay = calendarDisplay,
                     completedMode = completedMode,
                     modifier = if (scheduleMonthMode) Modifier.weight(1f) else Modifier,
                     onAddTask = onAddSlot,

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CloudSync
@@ -73,6 +74,9 @@ internal fun AppSettingsScreen(
     onDynamicColorChanged: (Boolean) -> Unit,
     onMainTabsChanged: (List<MainTabId>) -> Unit,
     onCompletedModeChanged: (CompletedTasksMode) -> Unit,
+    onCalendarMaxTasksChanged: (Int) -> Unit,
+    onCalendarTitleCharsChanged: (Int) -> Unit,
+    onCalendarTaskTextSizeChanged: (CalendarTaskTextSize) -> Unit,
     onOpenCompletedTasks: () -> Unit,
     onOpenSync: () -> Unit,
     onOpenAbout: () -> Unit,
@@ -202,6 +206,83 @@ internal fun AppSettingsScreen(
                             enabled = Build.VERSION.SDK_INT >= 31,
                             onCheckedChange = onDynamicColorChanged,
                         )
+                    }
+                }
+            }
+
+            item {
+                SettingsSectionTitle("日历显示")
+                SettingsSurface {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            SettingsIcon(Icons.Filled.CalendarMonth)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("月视图任务", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    "控制每个日期格显示的任务数量、标题长度和字号",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Text("每天最多任务", style = MaterialTheme.typography.titleSmall)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            calendarTaskLimitRange.forEach { value ->
+                                FilterChip(
+                                    selected = settings.calendarDisplay.maxTasksPerDay == value,
+                                    onClick = { onCalendarMaxTasksChanged(value) },
+                                    label = { Text("$value 项") },
+                                    colors = settingsFilterChipColors(),
+                                )
+                            }
+                        }
+                        HorizontalDivider(Modifier.padding(vertical = 14.dp))
+                        Text("标题最多字数", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "超出后显示省略号，完整标题仍会保存在任务里",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            listOf(4, 6, 8, 10, 12, 16).forEach { value ->
+                                FilterChip(
+                                    selected = settings.calendarDisplay.maxTitleChars == value,
+                                    onClick = { onCalendarTitleCharsChanged(value) },
+                                    label = { Text("$value 字") },
+                                    colors = settingsFilterChipColors(),
+                                )
+                            }
+                        }
+                        HorizontalDivider(Modifier.padding(vertical = 14.dp))
+                        Text("月视图任务字号", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "只影响月历任务条，字号会与系统字体缩放叠加",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            CalendarTaskTextSize.entries.forEach { size ->
+                                FilterChip(
+                                    selected = settings.calendarDisplay.taskTextSize == size,
+                                    onClick = { onCalendarTaskTextSizeChanged(size) },
+                                    label = { Text(size.title) },
+                                    colors = settingsFilterChipColors(),
+                                )
+                            }
+                        }
                     }
                 }
             }
