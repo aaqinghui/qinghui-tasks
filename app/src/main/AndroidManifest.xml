@@ -36,11 +36,6 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
-        <activity
-            android:name=".WidgetQuickAddActivity"
-            android:exported="false"
-            android:noHistory="true"
-            android:excludeFromRecents="true" />
         <service
             android:name=".TodayTasksWidgetService"
             android:exported="false"

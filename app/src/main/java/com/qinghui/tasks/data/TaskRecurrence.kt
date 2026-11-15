@@ -16,7 +16,6 @@ fun Task.repeatOccurrences(startDate: LocalDate, endDate: LocalDate, maxInstance
     val config = repeatConfiguration ?: return emptyList()
     if (!config.optBoolean("enabled", false) || config.optString("type") !in supportedRepeatTypes) return emptyList()
     val baseDate = runCatching { LocalDate.parse(dueDate) }.getOrNull() ?: return emptyList()
-    if (baseDate > endDate) return emptyList()
 
     val endType = config.optString("endType", "never")
     val repeatEndDate = if (endType == "date") runCatching { LocalDate.parse(config.optString("endDate")) }.getOrNull() else null
@@ -30,10 +29,12 @@ fun Task.repeatOccurrences(startDate: LocalDate, endDate: LocalDate, maxInstance
     var cursor = if (scansFromSeriesStart || !baseDate.isBefore(startDate)) baseDate else startDate
     var scannedDays = 0
     val maxScannedDays = if (scansFromSeriesStart) 100_000 else 3_660
+    val scannedOriginalDates = mutableSetOf<String>()
 
     while (!cursor.isAfter(endDate) && scannedDays < maxScannedDays && results.size < maxInstances) {
         if (repeatEndDate != null && cursor.isAfter(repeatEndDate)) break
         val originalDate = cursor.toString()
+        scannedOriginalDates += originalDate
         if (originalDate !in excludeDates && matchesRepeatDate(cursor, baseDate, config, interval)) {
             val state = instances.optJSONObject(originalDate) ?: JSONObject()
             val deleted = state.optBoolean("deleted", false) || (state.has("date") && state.isNull("date"))
@@ -52,7 +53,84 @@ fun Task.repeatOccurrences(startDate: LocalDate, endDate: LocalDate, maxInstance
         cursor = cursor.plusDays(1)
         scannedDays++
     }
+
+    // An edited instance can move into the queried range from an original date outside it.
+    // Scan the sparse overrides separately so month/day projections do not lose those instances.
+    val instanceOriginalDates = instances.keys().asSequence().toList()
+    for (originalDate in instanceOriginalDates) {
+        if (results.size >= maxInstances) break
+        if (originalDate in scannedOriginalDates) continue
+        val original = runCatching { LocalDate.parse(originalDate) }.getOrNull() ?: continue
+        if (original.isBefore(baseDate) || (repeatEndDate != null && original.isAfter(repeatEndDate))) continue
+        if (originalDate in excludeDates || !matchesRepeatDate(original, baseDate, config, interval)) continue
+        val state = instances.optJSONObject(originalDate) ?: continue
+        val deleted = state.optBoolean("deleted", false) || (state.has("date") && state.isNull("date"))
+        if (deleted) continue
+        if (endCount > 0 && !isWithinRepeatCount(original, baseDate, config, interval, excludeDates, instances, endCount)) continue
+        val occurrenceDate = state.stringOverride("date", originalDate)
+        val resolvedDate = runCatching { LocalDate.parse(occurrenceDate) }.getOrNull() ?: continue
+        if (!resolvedDate.isBefore(startDate) && !resolvedDate.isAfter(endDate)) {
+            results += copyAsOccurrence(originalDate, resolvedDate.toString(), state)
+        }
+    }
     return results
+}
+
+fun Task.repeatOccurrence(originalDate: LocalDate): Task? {
+    val config = repeatConfiguration ?: return null
+    if (!config.optBoolean("enabled", false) || config.optString("type") !in supportedRepeatTypes) return null
+    val baseDate = runCatching { LocalDate.parse(dueDate) }.getOrNull() ?: return null
+    if (originalDate.isBefore(baseDate)) return null
+
+    val endType = config.optString("endType", "never")
+    if (endType == "date") {
+        val repeatEndDate = runCatching { LocalDate.parse(config.optString("endDate")) }.getOrNull() ?: return null
+        if (originalDate.isAfter(repeatEndDate)) return null
+    }
+    val interval = config.optInt("interval", 1).coerceAtLeast(1)
+    val originalDateString = originalDate.toString()
+    val excludeDates = config.stringArray("excludeDates").toSet()
+    if (originalDateString in excludeDates || !matchesRepeatDate(originalDate, baseDate, config, interval)) return null
+    val instances = config.optJSONObject("instances") ?: JSONObject()
+    val state = instances.optJSONObject(originalDateString) ?: JSONObject()
+    val deleted = state.optBoolean("deleted", false) || (state.has("date") && state.isNull("date"))
+    if (deleted) return null
+    val endCount = if (endType == "count") config.optInt("endCount", 0) else 0
+    if (endCount > 0 && !isWithinRepeatCount(originalDate, baseDate, config, interval, excludeDates, instances, endCount)) {
+        return null
+    }
+    val occurrenceDate = state.stringOverride("date", originalDateString)
+    val resolvedDate = runCatching { LocalDate.parse(occurrenceDate) }.getOrNull() ?: return null
+    return copyAsOccurrence(originalDateString, resolvedDate.toString(), state)
+}
+
+private fun isWithinRepeatCount(
+    targetDate: LocalDate,
+    baseDate: LocalDate,
+    config: JSONObject,
+    interval: Int,
+    excludeDates: Set<String>,
+    instances: JSONObject,
+    endCount: Int,
+): Boolean {
+    var cursor = baseDate
+    var generatedCount = 0
+    var scannedDays = 0
+    while (!cursor.isAfter(targetDate) && scannedDays < 100_000) {
+        val date = cursor.toString()
+        if (date !in excludeDates && matchesRepeatDate(cursor, baseDate, config, interval)) {
+            val state = instances.optJSONObject(date) ?: JSONObject()
+            val deleted = state.optBoolean("deleted", false) || (state.has("date") && state.isNull("date"))
+            if (!deleted) {
+                generatedCount++
+                if (cursor == targetDate) return generatedCount <= endCount
+                if (generatedCount >= endCount) return false
+            }
+        }
+        cursor = cursor.plusDays(1)
+        scannedDays++
+    }
+    return false
 }
 
 private fun Task.copyAsOccurrence(originalDate: String, occurrenceDate: String, state: JSONObject): Task = copy(
@@ -112,10 +190,13 @@ private fun matchesRepeatDate(date: LocalDate, base: LocalDate, config: JSONObje
             }
         }
         "yearly" -> {
+            val years = date.year - base.year
             if (months.isNotEmpty() && monthDays.isNotEmpty()) {
-                date.year >= base.year && date.monthValue in months && date.dayOfMonth in monthDays
+                years >= 0 &&
+                    years % interval == 0 &&
+                    date.monthValue in months &&
+                    date.dayOfMonth in monthDays
             } else {
-                val years = date.year - base.year
                 years >= 0 && years % interval == 0 && date.monthValue == base.monthValue && date.dayOfMonth == base.dayOfMonth
             }
         }

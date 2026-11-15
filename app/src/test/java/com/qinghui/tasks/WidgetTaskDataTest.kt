@@ -46,4 +46,20 @@ class WidgetTaskDataTest {
 
         assertTrue(snapshot.tasks.isEmpty())
     }
+
+    @Test
+    fun repeatedSeriesShowsTodayAndCurrentOverdueOccurrence() {
+        val daily = Task(
+            id = "daily",
+            title = "每日阅读",
+            dueDate = "2026-11-10",
+            repeatJson = """{"enabled":true,"type":"daily","interval":1}""",
+        )
+
+        val snapshot = widgetTaskSnapshot(listOf(daily), today)
+
+        assertFalse(snapshot.isUpcoming)
+        assertTrue(snapshot.tasks.any { it.id == "daily::2026-11-14" })
+        assertTrue(snapshot.tasks.any { it.id == "daily::2026-11-15" })
+    }
 }

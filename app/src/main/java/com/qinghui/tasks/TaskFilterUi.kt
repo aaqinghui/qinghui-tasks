@@ -270,37 +270,6 @@ private fun FilterSection(title: String, content: @Composable () -> Unit) {
     }
 }
 
-@Composable
-internal fun TaskFilterManagerDialog(
-    filters: List<SavedTaskFilter>,
-    onDismiss: () -> Unit,
-    onDelete: (SavedTaskFilter) -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("管理筛选器", fontWeight = FontWeight.Bold) },
-        text = {
-            if (filters.isEmpty()) {
-                Text("还没有保存的筛选器。先点筛选按钮，设置条件后保存。", color = Muted)
-            } else {
-                Column(
-                    modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    filters.forEach { filter ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(filter.name, modifier = Modifier.weight(1f), color = Ink)
-                            TextButton(onClick = { onDelete(filter) }) { Text("删除", color = HighRed) }
-                        }
-                        HorizontalDivider(color = Line)
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("完成") } },
-    )
-}
-
 internal fun TaskFilterCriteria.summary(
     projects: List<TaskProject>,
     categories: List<TaskCategory>,

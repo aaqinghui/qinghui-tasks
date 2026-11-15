@@ -16,8 +16,8 @@ class TaskRepository(context: Context) {
         TaskEvents.notifyChanged(appContext)
     }
 
-    suspend fun saveAll(tasks: List<Task>) = withContext(Dispatchers.IO) {
-        database.saveAll(tasks)
+    suspend fun upsertAll(tasks: List<Task>) = withContext(Dispatchers.IO) {
+        database.upsertAll(tasks)
         TaskEvents.notifyChanged(appContext)
     }
 
@@ -32,7 +32,7 @@ class TaskRepository(context: Context) {
         }
 
     suspend fun delete(task: Task, preserveTombstone: Boolean = false) = withContext(Dispatchers.IO) {
-        if (task.baselineJson.isBlank() && !preserveTombstone) database.delete(task.id)
+        if (!preserveTombstone && !task.hasRemoteCopy) database.delete(task.id)
         else database.save(task.copy(deleted = true, dirty = true, updatedAt = System.currentTimeMillis()))
         TaskEvents.notifyChanged(appContext)
     }

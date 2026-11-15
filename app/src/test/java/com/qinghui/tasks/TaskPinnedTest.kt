@@ -72,4 +72,17 @@ class TaskPinnedTest {
         assertFalse(task.withPinned(false).pinned)
         assertTrue(task.withPinned(false).dirty)
     }
+
+    @Test
+    fun `remote copy detection protects HTTP tasks from hard deletion`() {
+        val httpTask = Task(
+            id = "http-task",
+            title = "服务器任务",
+            httpRemoteJson = """{"id":"http-task"}""",
+            serverVersion = 4,
+        )
+
+        assertTrue(httpTask.hasRemoteCopy)
+        assertFalse(Task(id = "local-only", title = "本地任务").hasRemoteCopy)
+    }
 }

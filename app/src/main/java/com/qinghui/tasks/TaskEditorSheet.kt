@@ -29,7 +29,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
@@ -70,6 +69,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -170,6 +170,7 @@ internal fun TaskEditorSheet(
     }
     var showAdvanced by rememberSaveable(initialTask?.id) { mutableStateOf(false) }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
+    var showDiscardConfirmation by remember { mutableStateOf(false) }
     var showTagPicker by remember { mutableStateOf(false) }
     var categoryMenuExpanded by remember { mutableStateOf(false) }
     var parentMenuExpanded by remember { mutableStateOf(false) }
@@ -211,6 +212,7 @@ internal fun TaskEditorSheet(
     val parentLabel = parentChoices.firstOrNull { it.id == parentId }?.title
         ?: if (parentId.isBlank()) "无" else "上级任务不可用"
     val isSingleOccurrence = initialTask?.repeatSeriesId != null && initialTask.repeatInstanceDate != null
+    val isRepeatSeries = initialTask?.isRepeating == true && initialTask.repeatInstanceDate == null
     val currentRepeatLabel = repeatRuleLabel(repeatJson)
     val repeatConfig = remember(repeatJson) {
         runCatching { JSONObject(repeatJson) }.getOrElse { JSONObject() }
@@ -230,6 +232,30 @@ internal fun TaskEditorSheet(
         runCatching { LocalDate.parse(endDate) >= LocalDate.parse(date) }.getOrDefault(false)
     val editorDateLabel = editorDateLabel(date)
     val timeLabel = if (time.isBlank()) "设时间" else time
+    fun draftSignature(): String = listOf(
+        title,
+        note,
+        checklistItems.joinToString("|") { "${it.id}:${it.title}:${it.completed}" },
+        tagIdsJson,
+        date,
+        time,
+        endDate,
+        endTime,
+        url,
+        reminderTimesJson,
+        repeatJson,
+        parentId,
+        priority.name,
+        category,
+        kanbanStatus,
+        projectId,
+        completed.toString(),
+    ).joinToString("\u0001")
+    val originalSignature = remember(initialTask?.id) { draftSignature() }
+    fun requestDismiss() {
+        if (saving) return
+        if (draftSignature() != originalSignature) showDiscardConfirmation = true else onDismiss()
+    }
 
     fun save() {
         if (title.isBlank() || saving || !validRepeatEnd || !validDateRange) return
@@ -259,7 +285,9 @@ internal fun TaskEditorSheet(
     }
 
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            if (showAdvanced) showAdvanced = false else requestDismiss()
+        },
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Box(
@@ -298,7 +326,7 @@ internal fun TaskEditorSheet(
                             priority = priority,
                             titleReady = title.isNotBlank(),
                             saving = saving,
-                            onClose = onDismiss,
+                            onClose = ::requestDismiss,
                             onProjectSelected = { item ->
                                 projectId = item.id
                                 val availableIds = item.tags.mapTo(mutableSetOf()) { it.id }
@@ -443,7 +471,8 @@ internal fun TaskEditorSheet(
                                 value = title,
                                 onValueChange = { title = it.take(200) },
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
-                                    .focusRequester(titleFocusRequester),
+                                    .focusRequester(titleFocusRequester)
+                                    .testTag("editor-title"),
                                 textStyle = MaterialTheme.typography.titleLarge.copy(color = Ink),
                                 cursorBrush = SolidColor(Blue),
                                 minLines = 1,
@@ -566,11 +595,22 @@ internal fun TaskEditorSheet(
     if (showDeleteConfirmation && initialTask != null) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirmation = false },
-            title = { Text(if (isSingleOccurrence) "跳过本次？" else "删除任务？") },
+            title = {
+                Text(
+                    when {
+                        isSingleOccurrence -> "跳过本次？"
+                        isRepeatSeries -> "删除重复系列？"
+                        else -> "删除任务？"
+                    },
+                )
+            },
             text = {
                 Text(
-                    if (isSingleOccurrence) "这只会跳过当前日期的一次重复任务，其他日期不受影响。"
-                    else "删除后会从本机列表移除；已同步的任务会在下次同步时从云端清单移除。",
+                    when {
+                        isSingleOccurrence -> "这只会跳过当前日期的一次重复任务，其他日期不受影响。"
+                        isRepeatSeries -> "这会删除整个重复系列，其他日期也不会再出现。"
+                        else -> "删除后会从本机列表移除；已同步的任务会在下次同步时从云端清单移除。"
+                    },
                 )
             },
             confirmButton = {
@@ -580,6 +620,22 @@ internal fun TaskEditorSheet(
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteConfirmation = false }) { Text("取消") }
+            },
+        )
+    }
+    if (showDiscardConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showDiscardConfirmation = false },
+            title = { Text("放弃未保存的修改？") },
+            text = { Text("当前编辑内容还没有保存，关闭后会丢失。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDiscardConfirmation = false
+                    onDismiss()
+                }) { Text("放弃修改", color = HighRed) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscardConfirmation = false }) { Text("继续编辑") }
             },
         )
     }
@@ -767,7 +823,7 @@ private fun DateTimePill(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick),
+        modifier = modifier.height(48.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick),
         color = if (selected) BlueSoft.copy(alpha = 0.7f) else MaterialTheme.colorScheme.surfaceVariant,
         shape = RoundedCornerShape(12.dp),
     ) {
@@ -859,12 +915,6 @@ private fun EditorToolbar(
             icon = Icons.Filled.Checklist,
             label = if (checklistCount > 0) "待办 $checklistCount" else "待办",
             onClick = onChecklistClick,
-        )
-        ToolbarAction(
-            icon = Icons.Filled.AttachFile,
-            label = "附件",
-            enabled = false,
-            onClick = {},
         )
     }
 }

@@ -7,7 +7,10 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONObject
 
-class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.db", null, 12) {
+class TaskDatabase(
+    context: Context,
+    databaseName: String = "qinghui_tasks.db",
+) : SQLiteOpenHelper(context, databaseName, null, 12) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TABLE tasks (
@@ -221,10 +224,9 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
         writableDatabase.insertWithOnConflict("tasks", null, task.toValues(), SQLiteDatabase.CONFLICT_REPLACE)
     }
 
-    fun saveAll(tasks: List<Task>) {
+    fun upsertAll(tasks: List<Task>) {
         writableDatabase.beginTransaction()
         try {
-            writableDatabase.delete("tasks", null, null)
             tasks.forEach { writableDatabase.insertWithOnConflict("tasks", null, it.toValues(), SQLiteDatabase.CONFLICT_REPLACE) }
             writableDatabase.setTransactionSuccessful()
         } finally {

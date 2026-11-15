@@ -1,6 +1,8 @@
 package com.qinghui.tasks
 
 import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.data.repeatOccurrences
+import com.qinghui.tasks.data.supportsRepeatExpansion
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -11,15 +13,23 @@ internal data class WidgetTaskSnapshot(
 )
 
 internal fun widgetTaskSnapshot(allTasks: List<Task>, today: LocalDate): WidgetTaskSnapshot {
-    val active = allTasks.filter {
-        !it.completed && !it.deleted && !it.isAbandoned && it.scheduleDate.isNotBlank()
-    }
-    val todayTasks = active.filter {
-        runCatching { LocalDate.parse(it.scheduleDate) <= today }.getOrDefault(false)
-    }.sortedWith(widgetTaskOrder())
-    val upcoming = active.filter {
-        runCatching { LocalDate.parse(it.scheduleDate) > today }.getOrDefault(false)
-    }.sortedWith(widgetTaskOrder())
+    val todayTasks = (todayTaskOccurrences(allTasks, today) + overdueTaskOccurrences(allTasks, today.toString()))
+        .filter {
+            !it.completed && !it.deleted && !it.isAbandoned && it.scheduleDate.isNotBlank()
+        }
+        .distinctBy { it.id }
+        .sortedWith(widgetTaskOrder())
+    val upcomingEnd = today.plusDays(7)
+    val upcoming = allTasks.flatMap { task ->
+        if (task.supportsRepeatExpansion()) {
+            task.repeatOccurrences(today.plusDays(1), upcomingEnd)
+        } else {
+            listOf(task)
+        }
+    }.filter {
+        !it.completed && !it.deleted && !it.isAbandoned && it.scheduleDate.isNotBlank() &&
+            runCatching { LocalDate.parse(it.scheduleDate) > today }.getOrDefault(false)
+    }.distinctBy { it.id }.sortedWith(widgetTaskOrder())
     return widgetTaskSnapshotForParts(todayTasks, upcoming)
 }
 

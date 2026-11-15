@@ -195,6 +195,62 @@ class InteractionRegressionTest {
     }
 
     @Test
+    fun taskEditorWarnsBeforeDiscardingUnsavedChanges() {
+        var dismissed = 0
+        compose.setContent {
+            TestTheme {
+                TaskEditorSheet(
+                    initialTask = Task(id = "discard-test", title = "原任务", dueDate = "2026-11-16"),
+                    saving = false,
+                    initialTitle = "",
+                    initialNote = "",
+                    categories = emptyList(),
+                    kanbanStatuses = emptyList(),
+                    projects = TaskProject.defaultProjects,
+                    taskOptions = emptyList(),
+                    defaultProjectId = "inbox",
+                    defaultCategoryId = "life",
+                    defaultTagIdsJson = "",
+                    defaultPriority = TaskPriority.NONE,
+                    defaultDueDate = "",
+                    defaultDueTime = "",
+                    defaultReminderTimesJson = "",
+                    onDismiss = { dismissed++ },
+                    onProjectTagsChanged = { _, _ -> },
+                    onSave = {},
+                    onDelete = {},
+                )
+            }
+        }
+        compose.onNodeWithTag("editor-title").performTextReplacement("修改后的任务")
+        compose.onNodeWithContentDescription("关闭编辑").performClick()
+        compose.onNodeWithText("放弃未保存的修改？").assertIsDisplayed()
+        compose.onNodeWithText("继续编辑").performClick()
+        compose.runOnIdle { assertEquals(0, dismissed) }
+    }
+
+    @Test
+    fun databaseUpsertDoesNotDeleteUnrelatedTasks() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val databaseName = "qinghui-upsert-test.db"
+        context.deleteDatabase(databaseName)
+        val database = com.qinghui.tasks.data.TaskDatabase(context, databaseName)
+        try {
+            val first = Task(id = "upsert-a", title = "保留任务", createdAt = "2026-11-16T00:00:00Z")
+            val second = Task(id = "upsert-b", title = "修改任务", createdAt = "2026-11-16T00:00:00Z")
+            database.save(first)
+            database.save(second)
+            database.upsertAll(listOf(second.copy(title = "已修改")))
+            val rows = database.all()
+            assertEquals(setOf("upsert-a", "upsert-b"), rows.map { it.id }.toSet())
+            assertEquals("已修改", rows.first { it.id == "upsert-b" }.title)
+        } finally {
+            database.close()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
     fun tabsKeepTheirCompositionsAndOnlyCurrentPageHandlesBack() {
         val pages = listOf("tasks", "matrix", "calendar")
         val mounts = mutableMapOf<String, Int>()

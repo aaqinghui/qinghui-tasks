@@ -25,12 +25,34 @@ def build_session_factory(engine: Engine) -> sessionmaker[Session]:
 
 
 def ensure_schema(engine: Engine) -> None:
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "CREATE TABLE IF NOT EXISTS schema_migrations ("
+                "version INTEGER PRIMARY KEY, "
+                "applied_at VARCHAR(64) NOT NULL"
+                ")"
+            )
+        )
+        applied = {
+            row[0]
+            for row in connection.execute(text("SELECT version FROM schema_migrations")).all()
+        }
+
     inspector = inspect(engine)
     if "tasks" not in inspector.get_table_names():
         return
     columns = {column["name"] for column in inspector.get_columns("tasks")}
-    if "pinned" not in columns:
+    if 1 not in applied:
         with engine.begin() as connection:
+            if "pinned" not in columns:
+                connection.execute(
+                    text("ALTER TABLE tasks ADD COLUMN pinned BOOLEAN NOT NULL DEFAULT 0")
+                )
             connection.execute(
-                text("ALTER TABLE tasks ADD COLUMN pinned BOOLEAN NOT NULL DEFAULT 0")
+                text(
+                    "INSERT INTO schema_migrations (version, applied_at) "
+                    "VALUES (1, :applied_at)"
+                ),
+                {"applied_at": "2026-11-16T00:00:00Z"},
             )

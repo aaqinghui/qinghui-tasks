@@ -12,6 +12,7 @@ import android.widget.RemoteViews
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskDatabase
 import com.qinghui.tasks.data.TaskEvents
+import com.qinghui.tasks.data.supportsRepeatExpansion
 import com.qinghui.tasks.notifications.NotificationScheduler
 import com.qinghui.tasks.sync.SyncWorkScheduler
 import java.time.LocalDate
@@ -36,25 +37,38 @@ class TodayTasksWidgetProvider : AppWidgetProvider() {
             ACTION_WIDGET_ITEM -> {
                 val taskId = intent.getStringExtra(EXTRA_TASK_ID).orEmpty()
                 when (intent.getStringExtra(EXTRA_ITEM_ACTION)) {
-                    ITEM_ACTION_TOGGLE -> toggleTask(context, taskId)
-                    else -> openTask(context, taskId)
+                    ITEM_ACTION_TOGGLE -> toggleTask(
+                        context,
+                        taskId,
+                        intent.getStringExtra(EXTRA_OCCURRENCE_DATE).orEmpty(),
+                    )
+                    else -> openTask(
+                        context,
+                        taskId,
+                        intent.getStringExtra(EXTRA_OCCURRENCE_DATE).orEmpty(),
+                    )
                 }
             }
-            ACTION_TOGGLE_TASK -> toggleTask(context, intent.getStringExtra(EXTRA_TASK_ID).orEmpty())
+            ACTION_TOGGLE_TASK -> toggleTask(
+                context,
+                intent.getStringExtra(EXTRA_TASK_ID).orEmpty(),
+                intent.getStringExtra(EXTRA_OCCURRENCE_DATE).orEmpty(),
+            )
             TaskEvents.ACTION_TASKS_CHANGED, ACTION_REFRESH -> refreshAsync(context)
         }
     }
 
-    private fun openTask(context: Context, taskId: String) {
+    private fun openTask(context: Context, taskId: String, occurrenceDate: String) {
         if (taskId.isBlank()) return
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(MainActivity.EXTRA_OPEN_TASK_ID, taskId)
+            putExtra(MainActivity.EXTRA_OPEN_INSTANCE_DATE, occurrenceDate)
         }
         context.startActivity(intent)
     }
 
-    private fun toggleTask(context: Context, taskId: String) {
+    private fun toggleTask(context: Context, taskId: String, occurrenceDate: String) {
         if (taskId.isBlank()) return
         val pending = goAsync()
         Thread {
@@ -62,9 +76,16 @@ class TodayTasksWidgetProvider : AppWidgetProvider() {
                 TaskDatabase(context).use { database ->
                     val task = database.byId(taskId) ?: return@use
                     if (task.completed) return@use
-                    val updated = task.withCompletion(true)
+                    val updated = if (occurrenceDate.isNotBlank() && task.supportsRepeatExpansion()) {
+                        task.withRepeatInstanceCompletion(occurrenceDate, true)
+                    } else {
+                        task.withCompletion(true)
+                    }
                     database.save(updated)
                     NotificationScheduler.cancel(context, task.id)
+                    if (updated.supportsRepeatExpansion()) {
+                        NotificationScheduler.schedule(context, updated)
+                    }
                 }
                 TaskEvents.notifyChanged(context)
                 SyncWorkScheduler.requestImmediateSync(context)
@@ -154,6 +175,7 @@ class TodayTasksWidgetProvider : AppWidgetProvider() {
         const val ACTION_REFRESH = "com.qinghui.tasks.action.WIDGET_REFRESH"
         const val ACTION_WIDGET_ITEM = "com.qinghui.tasks.action.WIDGET_ITEM"
         const val EXTRA_TASK_ID = "widget_task_id"
+        const val EXTRA_OCCURRENCE_DATE = "widget_occurrence_date"
         const val EXTRA_ITEM_ACTION = "widget_item_action"
         const val ITEM_ACTION_OPEN = "open"
         const val ITEM_ACTION_TOGGLE = "toggle"

@@ -305,6 +305,35 @@ def resolve_tags(
     return sorted(result.values(), key=lambda tag: tag.name.lower())
 
 
+def validate_parent(
+    session: Session,
+    workspace_id: str,
+    task_id: str,
+    parent_id: str | None,
+) -> str | None:
+    if not parent_id:
+        return None
+    if parent_id == task_id:
+        fail("INVARIANT", "A task cannot be its own parent")
+    current_id = parent_id
+    visited: set[str] = set()
+    while current_id:
+        if current_id in visited or current_id == task_id:
+            fail("INVARIANT", "Task parent relationship contains a cycle")
+        visited.add(current_id)
+        parent = session.scalar(
+            select(Task).where(
+                Task.workspace_id == workspace_id,
+                Task.id == current_id,
+                Task.deleted_at.is_(None),
+            )
+        )
+        if parent is None:
+            fail("INVARIANT", "Parent task not found")
+        current_id = parent.parent_id
+    return parent_id
+
+
 def replace_checklist(session: Session, task: Task, items: list[Any], now: datetime) -> None:
     for item in list(task.checklist_items):
         session.delete(item)
@@ -459,7 +488,7 @@ def create_task(
     task = Task(
         id=task_id,
         workspace_id=workspace.id,
-        parent_id=payload.parentId,
+        parent_id=validate_parent(session, workspace.id, task_id, payload.parentId),
         project_id=project_id,
         category_id=payload.categoryId,
         kanban_column_id=payload.kanbanColumnId,
@@ -515,7 +544,9 @@ def update_task(
 ) -> Task:
     patch = payload.model_dump(exclude_unset=True)
     version = patch.pop("version", None)
-    if version is not None and version != task.version:
+    if version is None:
+        fail("VALIDATION", "version is required for task updates")
+    if version != task.version:
         fail("CONFLICT", "Task version is stale", status.HTTP_409_CONFLICT)
     now = utcnow()
     if "title" in patch:
@@ -528,10 +559,9 @@ def update_task(
     if "url" in patch:
         task.url = payload.url or None
     if "parentId" in patch:
-        if payload.parentId == task.id:
-            fail("INVARIANT", "A task cannot be its own parent")
-        task.parent_id = payload.parentId or None
+        task.parent_id = validate_parent(session, workspace.id, task.id, payload.parentId)
     if "projectId" in patch:
+        previous_project_id = task.project_id
         task.project_id = resolve_project(
             session,
             workspace.id,
@@ -539,6 +569,8 @@ def update_task(
             payload.projectName,
             now,
         )
+        if task.project_id != previous_project_id and "kanbanColumnId" not in patch:
+            task.kanban_column_id = None
     if "categoryId" in patch:
         task.category_id = payload.categoryId or None
     if "kanbanColumnId" in patch:

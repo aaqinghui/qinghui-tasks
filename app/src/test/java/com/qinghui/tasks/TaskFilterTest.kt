@@ -7,6 +7,7 @@ import com.qinghui.tasks.data.TaskPriority
 import com.qinghui.tasks.data.SavedTaskFilter
 import com.qinghui.tasks.data.TaskBackup
 import com.qinghui.tasks.data.mergeSavedFilters
+import com.qinghui.tasks.data.occurrencesFor
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
@@ -51,6 +52,30 @@ class TaskFilterTest {
         assertTrue(TaskFilterCriteria(dateScope = TaskFilterDateScope.Next7Days).matches(future, today))
         assertTrue(TaskFilterCriteria(dateScope = TaskFilterDateScope.NoDate).matches(undated, today))
         assertFalse(TaskFilterCriteria(dateScope = TaskFilterDateScope.Today).matches(overdue, today))
+    }
+
+    @Test
+    fun dateScopesRespectMultiDayCoverageAndEndDate() {
+        val spanning = work.copy(dueDate = "2026-11-14", endDate = "2026-11-16")
+
+        assertTrue(TaskFilterCriteria(dateScope = TaskFilterDateScope.Today).matches(spanning, today))
+        assertFalse(TaskFilterCriteria(dateScope = TaskFilterDateScope.Overdue).matches(spanning, today))
+    }
+
+    @Test
+    fun savedFilterDateScopesExpandRepeatOccurrences() {
+        val daily = Task(
+            id = "daily-filter",
+            title = "每日任务",
+            dueDate = "2026-11-10",
+            repeatJson = """{"enabled":true,"type":"daily","interval":1}""",
+            categoryId = "work",
+        )
+        val criteria = TaskFilterCriteria(categoryId = "work", dateScope = TaskFilterDateScope.Today)
+        val occurrences = criteria.occurrencesFor(daily, today)
+
+        assertTrue(occurrences.any { it.repeatInstanceDate == "2026-11-15" })
+        assertTrue(occurrences.any { criteria.matches(it, today) })
     }
 
     @Test

@@ -31,6 +31,7 @@ public struct QinghuiTask: Codable, Equatable, Identifiable, Sendable {
     public var projectId: String
     public var parentId: String?
     public var completed: Bool
+    public var pinned: Bool
     public var createdAt: String
     public var updatedAt: Int64
     public var dirty: Bool
@@ -61,6 +62,7 @@ public struct QinghuiTask: Codable, Equatable, Identifiable, Sendable {
         projectId: String = "inbox",
         parentId: String? = nil,
         completed: Bool = false,
+        pinned: Bool = false,
         createdAt: String = ISO8601DateFormatter().string(from: Date()),
         updatedAt: Int64 = Int64(Date().timeIntervalSince1970 * 1000),
         dirty: Bool = true,
@@ -90,6 +92,7 @@ public struct QinghuiTask: Codable, Equatable, Identifiable, Sendable {
         self.projectId = projectId
         self.parentId = parentId
         self.completed = completed
+        self.pinned = pinned
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.dirty = dirty
@@ -129,7 +132,7 @@ public struct QinghuiTask: Codable, Equatable, Identifiable, Sendable {
             "url": url, "reminderTimesJson": reminderTimesJson, "repeatJson": repeatJson,
             "priority": priority, "kanbanStatus": kanbanStatus,
             "categoryId": categoryId, "projectId": projectId, "parentId": parentId as Any? ?? NSNull(),
-            "completed": completed, "createdAt": createdAt, "updatedAt": updatedAt,
+            "completed": completed, "pinned": pinned, "createdAt": createdAt, "updatedAt": updatedAt,
             "dirty": dirty, "deleted": deleted,
             "conflictRemoteJson": conflictRemoteJson, "conflictRemoteDeleted": conflictRemoteDeleted,
             "remoteJson": remoteJson, "baselineJson": baselineJson,
@@ -168,6 +171,7 @@ public struct QinghuiTask: Codable, Equatable, Identifiable, Sendable {
             projectId: object["projectId"] as? String ?? "inbox",
             parentId: object["parentId"] as? String,
             completed: object["completed"] as? Bool ?? false,
+            pinned: object["pinned"] as? Bool ?? false,
             createdAt: object["createdAt"] as? String ?? ISO8601DateFormatter().string(from: Date()),
             updatedAt: (object["updatedAt"] as? NSNumber)?.int64Value ?? 0,
             dirty: object["dirty"] as? Bool ?? true,
@@ -185,6 +189,7 @@ public struct QinghuiTask: Codable, Equatable, Identifiable, Sendable {
         object["title"] = title.trimmingCharacters(in: .whitespacesAndNewlines)
         object["date"] = dueDate
         object["completed"] = completed
+        if pinned { object["pinned"] = true } else { object.removeValue(forKey: "pinned") }
         object["createdAt"] = createdAt
         object["priority"] = priority
         object["categoryId"] = categoryId
@@ -237,6 +242,7 @@ public struct QinghuiTask: Codable, Equatable, Identifiable, Sendable {
             projectId: object["projectId"] as? String ?? "inbox",
             parentId: object["parentId"] as? String,
             completed: object["completed"] as? Bool ?? false,
+            pinned: object["pinned"] as? Bool ?? false,
             createdAt: object["createdAt"] as? String ?? ISO8601DateFormatter().string(from: Date()),
             updatedAt: 0,
             dirty: false,
@@ -362,12 +368,14 @@ public struct QinghuiBackup: Sendable {
     public var projects: [TaskProject]
     public var kanbanStatuses: [TaskKanbanStatus]
     public var projectFolders: [ProjectFolder]
+    public var taskFiltersJson: String
 
-    public init(exportedAt: String = ISO8601DateFormatter().string(from: Date()), tasks: [QinghuiTask], categories: [TaskCategory], projects: [TaskProject], kanbanStatuses: [TaskKanbanStatus] = TaskKanbanStatus.defaults, projectFolders: [ProjectFolder] = []) {
-        self.exportedAt = exportedAt; self.tasks = tasks; self.categories = categories; self.projects = projects; self.kanbanStatuses = kanbanStatuses; self.projectFolders = projectFolders
+    public init(exportedAt: String = ISO8601DateFormatter().string(from: Date()), tasks: [QinghuiTask], categories: [TaskCategory], projects: [TaskProject], kanbanStatuses: [TaskKanbanStatus] = TaskKanbanStatus.defaults, projectFolders: [ProjectFolder] = [], taskFiltersJson: String = "") {
+        self.exportedAt = exportedAt; self.tasks = tasks; self.categories = categories; self.projects = projects; self.kanbanStatuses = kanbanStatuses; self.projectFolders = projectFolders; self.taskFiltersJson = taskFiltersJson
     }
 
     public func encoded() throws -> Data {
+        let taskFilters = (try? JSONSerialization.jsonObject(with: Data(taskFiltersJson.utf8))) as? [Any] ?? []
         let root: [String: Any] = [
             "format": "qinghui.tasks.backup", "version": 1, "exportedAt": exportedAt,
             "tasks": tasks.map { $0.backupObject() },
@@ -375,6 +383,7 @@ public struct QinghuiBackup: Sendable {
             "projects": projects.map { ["id": $0.id, "name": $0.name, "color": $0.color, "sort": $0.sort, "folderId": $0.folderId, "tags": $0.tags.map { ["id": $0.id, "name": $0.name, "color": $0.color] as [String: Any] }, "modifiedAt": $0.modifiedAt, "archived": $0.archived] as [String: Any] },
             "kanbanStatuses": kanbanStatuses.map { ["id": $0.id, "name": $0.name, "color": $0.color, "icon": $0.icon, "isFixed": $0.isFixed, "sort": $0.sort, "projectId": $0.projectId] as [String: Any] },
             "projectFolders": projectFolders.map { ["id": $0.id, "name": $0.name, "sort": $0.sort, "parentId": $0.parentId, "icon": $0.icon, "collapsed": $0.collapsed] as [String: Any] },
+            "taskFilters": taskFilters,
         ]
         return try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys])
     }
@@ -405,7 +414,14 @@ public struct QinghuiBackup: Sendable {
             guard let id = raw["id"] as? String else { return nil }
             return ProjectFolder(id: id, name: raw["name"] as? String ?? id, sort: raw["sort"] as? Int ?? 0, parentId: raw["parentId"] as? String ?? "", icon: raw["icon"] as? String ?? "📂", collapsed: raw["collapsed"] as? Bool ?? false)
         }
-        return QinghuiBackup(exportedAt: root["exportedAt"] as? String ?? "", tasks: tasks, categories: categories, projects: projects, kanbanStatuses: statuses.isEmpty ? TaskKanbanStatus.defaults : statuses, projectFolders: folders)
+        let taskFiltersJson: String = {
+            guard let filters = root["taskFilters"],
+                  let data = try? JSONSerialization.data(withJSONObject: filters, options: [.sortedKeys]) else {
+                return ""
+            }
+            return String(decoding: data, as: UTF8.self)
+        }()
+        return QinghuiBackup(exportedAt: root["exportedAt"] as? String ?? "", tasks: tasks, categories: categories, projects: projects, kanbanStatuses: statuses.isEmpty ? TaskKanbanStatus.defaults : statuses, projectFolders: folders, taskFiltersJson: taskFiltersJson)
     }
 }
 

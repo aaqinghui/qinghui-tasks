@@ -85,7 +85,7 @@ internal fun TaskQuickActionsSheet(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            if (task.repeatInstanceDate != null) "重复任务 · 长按快捷操作" else "任务快捷操作",
+                            if (task.repeatInstanceDate != null || task.isRepeating) "重复任务 · 长按快捷操作" else "任务快捷操作",
                             color = Muted,
                             style = MaterialTheme.typography.labelMedium,
                         )
@@ -114,7 +114,7 @@ internal fun TaskQuickActionsSheet(
                     }
                     TaskQuickActionRow(
                         icon = Icons.Filled.DeleteOutline,
-                        label = if (task.repeatInstanceDate != null) "删除重复系列" else "删除任务",
+                        label = if (task.repeatInstanceDate != null || task.isRepeating) "删除重复系列" else "删除任务",
                         tint = HighRed,
                         onClick = onDelete,
                     )

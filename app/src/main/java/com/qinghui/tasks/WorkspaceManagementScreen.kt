@@ -76,6 +76,7 @@ internal fun WorkspaceManagementScreen(
     onEditProject: (TaskProject) -> Unit,
     onArchiveProject: (TaskProject) -> Unit,
     onCreateFilter: () -> Unit,
+    onEditFilter: (SavedTaskFilter) -> Unit,
     onDeleteFilter: (SavedTaskFilter) -> Unit,
     onCreateCategory: () -> Unit,
     onEditCategory: (TaskCategory) -> Unit,
@@ -145,6 +146,7 @@ internal fun WorkspaceManagementScreen(
                 projects = projects,
                 categories = categories,
                 tagOptions = tagOptions,
+                onEdit = onEditFilter,
                 onDelete = { pendingFilterDelete = it },
             )
             ManagementSection.Categories -> ManagementCategorySection(
@@ -306,6 +308,7 @@ private fun ManagementFilterSection(
     projects: List<TaskProject>,
     categories: List<TaskCategory>,
     tagOptions: List<Pair<String, String>>,
+    onEdit: (SavedTaskFilter) -> Unit,
     onDelete: (SavedTaskFilter) -> Unit,
 ) {
     LazyColumn(
@@ -321,6 +324,9 @@ private fun ManagementFilterSection(
                 color = Blue,
                 icon = Icons.Filled.FilterAlt,
             ) {
+                IconButton(onClick = { onEdit(filter) }) {
+                    Icon(Icons.Filled.Edit, contentDescription = "编辑筛选器", tint = Muted)
+                }
                 IconButton(onClick = { onDelete(filter) }) {
                     Icon(Icons.Filled.DeleteOutline, contentDescription = "删除筛选器", tint = HighRed)
                 }

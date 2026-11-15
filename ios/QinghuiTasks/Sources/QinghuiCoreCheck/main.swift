@@ -11,19 +11,32 @@ struct QinghuiCoreCheck {
             tagIdsJson: "[\"work-tag\"]",
             dueDate: "2026-10-17",
             priority: "high",
-            projectId: "project_mobile_test"
+            projectId: "project_mobile_test",
+            pinned: true
         )
         let backup = QinghuiBackup(
             tasks: [task],
             categories: TaskCategory.defaults,
             projects: [.inbox, TaskProject(id: "project_mobile_test", name: "测试项目", modifiedAt: 42)],
-            kanbanStatuses: TaskKanbanStatus.defaults
+            kanbanStatuses: TaskKanbanStatus.defaults,
+            taskFiltersJson: "[{\"id\":\"filter-ios\",\"name\":\"工作\",\"criteria\":{}}]"
         )
         let decoded = try QinghuiBackup.decode(backup.encoded())
         precondition(decoded.tasks.first?.id == task.id)
         precondition(decoded.tasks.first?.checklistItems.first?.title == "检查")
         precondition(decoded.tasks.first?.tagIds == ["work-tag"])
+        precondition(decoded.tasks.first?.pinned == true)
+        precondition(decoded.taskFiltersJson.contains("filter-ios"))
         precondition(decoded.projects.last?.modifiedAt == 42)
+        let remoteBackup = QinghuiBackup(
+            tasks: [],
+            categories: TaskCategory.defaults,
+            projects: [.inbox],
+            taskFiltersJson: "[{\"id\":\"filter-remote\",\"name\":\"远程\",\"version\":1,\"updatedAt\":1}]"
+        )
+        let mergedFilters = try SyncMerger.merge(local: backup, remote: remoteBackup).taskFiltersJson
+        precondition(mergedFilters.contains("filter-ios"))
+        precondition(mergedFilters.contains("filter-remote"))
 
         let repeatTask = QinghuiTask(
             id: "repeat-ios-test",
@@ -42,6 +55,13 @@ struct QinghuiCoreCheck {
         precondition(completedSeries.repeatOccurrences(from: repeatStart, through: repeatEnd).first { $0.repeatInstanceDate == "2026-10-18" }?.completed == true)
         let skippedSeries = repeatTask.withRepeatInstanceSkipped("2026-10-18")
         precondition(skippedSeries.repeatOccurrences(from: repeatStart, through: repeatEnd).count == 2)
+        var movedOccurrence = repeatTask
+        movedOccurrence.title = "调整后的实例"
+        movedOccurrence.dueDate = "2026-10-20"
+        let movedSeries = repeatTask.withRepeatInstanceEdits("2026-10-17", occurrence: movedOccurrence)
+        let movedDate = dateFormatter.date(from: "2026-10-20")!
+        let moved = movedSeries.repeatOccurrences(from: movedDate, through: movedDate)
+        precondition(moved.contains { $0.repeatInstanceDate == "2026-10-17" && $0.dueDate == "2026-10-20" && $0.title == "调整后的实例" })
 
         var legacyTask = task.backupObject()
         legacyTask.removeValue(forKey: "checklistItemsJson")

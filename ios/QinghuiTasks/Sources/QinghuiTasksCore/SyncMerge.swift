@@ -40,7 +40,14 @@ public enum SyncMerger {
             .sorted { ($0.projectId, $0.sort, $0.id) < ($1.projectId, $1.sort, $1.id) }
         let folders = mergeByID(local.projectFolders, remote?.projectFolders ?? [], id: \.id) { local, _ in local }
             .sorted { ($0.parentId, $0.sort, $0.name) < ($1.parentId, $1.sort, $1.name) }
-        return QinghuiBackup(tasks: tasks, categories: categories, projects: projects, kanbanStatuses: statuses, projectFolders: folders)
+        return QinghuiBackup(
+            tasks: tasks,
+            categories: categories,
+            projects: projects,
+            kanbanStatuses: statuses,
+            projectFolders: folders,
+            taskFiltersJson: mergeTaskFiltersJson(local.taskFiltersJson, remote?.taskFiltersJson ?? "")
+        )
     }
 
     public static func sameContent(_ first: QinghuiBackup, _ second: QinghuiBackup) -> Bool {
@@ -48,7 +55,8 @@ public enum SyncMerger {
         first.categories.sorted { $0.id < $1.id } == second.categories.sorted { $0.id < $1.id } &&
         first.projects.map(normalizedProject).sorted { $0.id < $1.id } == second.projects.map(normalizedProject).sorted { $0.id < $1.id } &&
         first.kanbanStatuses.sorted { ($0.projectId, $0.id) < ($1.projectId, $1.id) } == second.kanbanStatuses.sorted { ($0.projectId, $0.id) < ($1.projectId, $1.id) } &&
-        first.projectFolders.sorted { $0.id < $1.id } == second.projectFolders.sorted { $0.id < $1.id }
+        first.projectFolders.sorted { $0.id < $1.id } == second.projectFolders.sorted { $0.id < $1.id } &&
+        first.taskFiltersJson == second.taskFiltersJson
     }
 
     private static func equivalentTask(_ first: QinghuiTask, _ second: QinghuiTask) -> Bool {
@@ -83,6 +91,47 @@ public enum SyncMerger {
               let value = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]),
               let normalized = try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys, .fragmentsAllowed]) else { return raw }
         return String(decoding: normalized, as: UTF8.self)
+    }
+
+    private static func mergeTaskFiltersJson(_ local: String, _ remote: String) -> String {
+        let decode: (String) -> [[String: Any]]? = { raw in
+            guard !raw.isEmpty,
+                  let data = raw.data(using: .utf8),
+                  let values = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+                return raw.isEmpty ? [] : nil
+            }
+            return values
+        }
+        guard let localFilters = decode(local), let remoteFilters = decode(remote) else {
+            return local.isEmpty ? remote : local
+        }
+        var merged: [String: [String: Any]] = [:]
+        for filter in remoteFilters + localFilters {
+            guard let id = filter["id"] as? String, !id.isEmpty else { continue }
+            guard let existing = merged[id] else {
+                merged[id] = filter
+                continue
+            }
+            let existingUpdated = (existing["updatedAt"] as? NSNumber)?.int64Value ?? 0
+            let candidateUpdated = (filter["updatedAt"] as? NSNumber)?.int64Value ?? 0
+            let existingVersion = (existing["version"] as? NSNumber)?.int64Value ?? 0
+            let candidateVersion = (filter["version"] as? NSNumber)?.int64Value ?? 0
+            if candidateUpdated > existingUpdated ||
+                (candidateUpdated == existingUpdated && candidateVersion > existingVersion) {
+                merged[id] = filter
+            }
+        }
+        let values = merged.values.sorted {
+            let leftName = ($0["name"] as? String ?? "").lowercased()
+            let rightName = ($1["name"] as? String ?? "").lowercased()
+            if leftName != rightName { return leftName < rightName }
+            return ($0["id"] as? String ?? "") < ($1["id"] as? String ?? "")
+        }
+        guard !values.isEmpty,
+              let data = try? JSONSerialization.data(withJSONObject: values, options: [.sortedKeys]) else {
+            return ""
+        }
+        return String(decoding: data, as: UTF8.self)
     }
 
     private static func mergeByID<T, ID: Hashable>(_ local: [T], _ remote: [T], id: (T) -> ID, resolve: (T, T) -> T) -> [T] {

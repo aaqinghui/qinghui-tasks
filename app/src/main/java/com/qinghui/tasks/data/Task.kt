@@ -79,6 +79,11 @@ data class Task(
     val hasSyncConflict: Boolean get() = conflictRemoteDeleted || conflictRemoteJson.isNotBlank()
     val hasHttpSyncConflict: Boolean get() = httpConflictRemoteDeleted || httpConflictRemoteJson.isNotBlank()
     val hasAnySyncConflict: Boolean get() = hasSyncConflict || hasHttpSyncConflict
+    val hasRemoteCopy: Boolean
+        get() = baselineJson.isNotBlank() ||
+            remoteJson.isNotBlank() ||
+            httpRemoteJson.isNotBlank() ||
+            serverVersion > 0L
     val checklistItems: List<TaskChecklistItem> get() = decodedChecklistItems
     val tagIds: List<String> get() = decodedTagIds
     val isAbandoned: Boolean get() = kanbanStatus == "abandoned"

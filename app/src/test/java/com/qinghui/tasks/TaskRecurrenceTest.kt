@@ -1,6 +1,7 @@
 package com.qinghui.tasks
 
 import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.data.repeatOccurrence
 import com.qinghui.tasks.data.repeatOccurrences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -68,5 +69,57 @@ class TaskRecurrenceTest {
         assertEquals(listOf("2026-11-15", "2026-11-16", "2026-11-18"), occurrences.map { it.repeatInstanceDate })
         assertFalse(occurrences.first { it.repeatInstanceDate == "2026-11-15" }.completed)
         assertTrue(occurrences.first { it.repeatInstanceDate == "2026-11-16" }.completed)
+    }
+
+    @Test
+    fun `yearly interval honors the configured number of years`() {
+        val task = Task(
+            id = "yearly",
+            title = "年度复盘",
+            dueDate = "2026-01-02",
+            repeatJson = """{"enabled":true,"type":"yearly","interval":2,"months":[1],"monthDays":[2],"endType":"never"}""",
+        )
+
+        val occurrences = task.repeatOccurrences(
+            LocalDate.parse("2026-01-01"),
+            LocalDate.parse("2032-12-31"),
+        )
+
+        assertEquals(
+            listOf("2026-01-02", "2028-01-02", "2030-01-02", "2032-01-02"),
+            occurrences.map { it.repeatInstanceDate },
+        )
+    }
+
+    @Test
+    fun `an edited instance moved from outside the range is still projected`() {
+        val task = Task(
+            id = "moved",
+            title = "调整到今天的实例",
+            dueDate = "2026-11-01",
+            repeatJson = """
+                {"enabled":true,"type":"daily","interval":1,
+                 "instances":{"2026-11-01":{"date":"2026-11-20","title":"已调整"}}}
+            """.trimIndent(),
+        )
+
+        val moved = task.repeatOccurrences(
+            LocalDate.parse("2026-11-20"),
+            LocalDate.parse("2026-11-20"),
+        )
+        val originalSlot = task.repeatOccurrences(
+            LocalDate.parse("2026-11-01"),
+            LocalDate.parse("2026-11-01"),
+        )
+
+        val edited = moved.single { it.repeatInstanceDate == "2026-11-01" }
+        assertEquals("2026-11-20", edited.scheduleDate)
+        assertEquals("已调整", edited.title)
+        assertTrue(moved.any { it.repeatInstanceDate == "2026-11-20" })
+        assertTrue(originalSlot.isEmpty())
+        assertEquals(
+            edited,
+            task.repeatOccurrence(LocalDate.parse("2026-11-01")),
+        )
     }
 }

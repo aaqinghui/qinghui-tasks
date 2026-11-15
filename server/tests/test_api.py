@@ -88,9 +88,36 @@ class QinghuiApiTest(unittest.TestCase):
         ensure_schema(engine)
         columns = {column["name"] for column in inspect(engine).get_columns("tasks")}
         self.assertIn("pinned", columns)
+        self.assertIn("schema_migrations", inspect(engine).get_table_names())
+
+    def test_parent_must_exist_and_cannot_create_a_cycle(self) -> None:
+        missing = self.client.post(
+            "/v1/tasks",
+            headers=self.headers,
+            json={"title": "孤儿子任务", "parentId": "missing-parent"},
+        )
+        self.assertEqual(400, missing.status_code)
+        self.assertEqual("INVARIANT", missing.json()["error"]["code"])
+
+        parent = self.create_task(title="父任务")
+        child = self.create_task(title="子任务", parentId=parent["id"])
+        cycle = self.client.patch(
+            f"/v1/tasks/{parent['id']}",
+            headers=self.headers,
+            json={"parentId": child["id"], "version": parent["version"]},
+        )
+        self.assertEqual(400, cycle.status_code)
+        self.assertEqual("INVARIANT", cycle.json()["error"]["code"])
 
     def test_stale_version_returns_conflict(self) -> None:
         task = self.create_task()
+        missing_version = self.client.patch(
+            f"/v1/tasks/{task['id']}",
+            headers=self.headers,
+            json={"title": "没有版本"},
+        )
+        self.assertEqual(400, missing_version.status_code)
+        self.assertEqual("VALIDATION", missing_version.json()["error"]["code"])
         first = self.client.patch(
             f"/v1/tasks/{task['id']}",
             headers=self.headers,

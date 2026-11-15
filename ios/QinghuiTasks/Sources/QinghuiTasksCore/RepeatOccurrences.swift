@@ -30,10 +30,12 @@ public extension QinghuiTask {
             let isExcluded = excluded.contains(originalDate) || (state["deleted"] as? Bool == true) || (state["date"] is NSNull)
             if !isExcluded && matches(cursor, base: baseDate, type: type, interval: interval, rule: rule) {
                 occurrenceCount += 1
-                if endCount == 0 || occurrenceCount <= endCount, cursor >= start {
+                if endCount == 0 || occurrenceCount <= endCount {
                     let dueDate = Self.overrideString(state, key: "date", fallback: originalDate)
                     guard !dueDate.isEmpty else { cursor = calendar.date(byAdding: .day, value: 1, to: cursor) ?? finalDay.addingTimeInterval(86_400); continue }
-                    results.append(makeOccurrence(originalDate: originalDate, dueDate: dueDate, state: state))
+                    if let resolvedDate = Self.parseDate(dueDate), resolvedDate >= start, resolvedDate <= end {
+                        results.append(makeOccurrence(originalDate: originalDate, dueDate: dueDate, state: state))
+                    }
                 }
                 if endCount > 0 && occurrenceCount >= endCount { break }
             }
@@ -123,6 +125,7 @@ public extension QinghuiTask {
             projectId: string("projectId", projectId),
             parentId: parentId,
             completed: state["completed"] as? Bool ?? false,
+            pinned: pinned,
             createdAt: createdAt,
             updatedAt: (state["updatedAt"] as? NSNumber)?.int64Value ?? 0,
             dirty: false,

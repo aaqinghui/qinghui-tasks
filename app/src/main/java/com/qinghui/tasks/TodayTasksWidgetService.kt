@@ -33,6 +33,7 @@ class TodayTasksWidgetService : RemoteViewsService() {
                 context.packageName,
                 R.layout.widget_today_task_item,
             )
+            val seriesId = task.repeatSeriesId ?: task.id
             return RemoteViews(context.packageName, R.layout.widget_today_task_item).apply {
                 setTextViewText(R.id.today_widget_item_title, task.title)
                 setTextViewText(R.id.today_widget_item_meta, widgetTaskMeta(task, today))
@@ -42,14 +43,16 @@ class TodayTasksWidgetService : RemoteViewsService() {
                     Intent().putExtra(
                         TodayTasksWidgetProvider.EXTRA_ITEM_ACTION,
                         TodayTasksWidgetProvider.ITEM_ACTION_OPEN,
-                    ).putExtra(TodayTasksWidgetProvider.EXTRA_TASK_ID, task.id),
+                    ).putExtra(TodayTasksWidgetProvider.EXTRA_TASK_ID, seriesId)
+                        .putExtra(TodayTasksWidgetProvider.EXTRA_OCCURRENCE_DATE, task.repeatInstanceDate.orEmpty()),
                 )
                 setOnClickFillInIntent(
                     R.id.today_widget_item_check,
                     Intent().putExtra(
                         TodayTasksWidgetProvider.EXTRA_ITEM_ACTION,
                         TodayTasksWidgetProvider.ITEM_ACTION_TOGGLE,
-                    ).putExtra(TodayTasksWidgetProvider.EXTRA_TASK_ID, task.id),
+                    ).putExtra(TodayTasksWidgetProvider.EXTRA_TASK_ID, seriesId)
+                        .putExtra(TodayTasksWidgetProvider.EXTRA_OCCURRENCE_DATE, task.repeatInstanceDate.orEmpty()),
                 )
             }
         }

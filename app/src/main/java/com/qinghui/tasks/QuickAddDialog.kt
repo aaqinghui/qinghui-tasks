@@ -448,7 +448,7 @@ internal fun QuickAddActionChip(label: String, selected: Boolean, icon: ImageVec
     val haptic = LocalHapticFeedback.current
     Surface(
         modifier = Modifier
-            .heightIn(min = 40.dp)
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(20.dp))
             .pressScale(interactionSource, pressedScale = 0.96f)
             .clickable(

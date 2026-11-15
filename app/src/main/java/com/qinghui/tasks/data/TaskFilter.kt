@@ -2,6 +2,9 @@ package com.qinghui.tasks.data
 
 import org.json.JSONObject
 import com.qinghui.tasks.calendarTaskOverlaps
+import com.qinghui.tasks.calendarTaskCoversDate
+import com.qinghui.tasks.calendarTaskEnd
+import com.qinghui.tasks.calendarTaskStart
 import java.time.LocalDate
 import java.util.UUID
 
@@ -34,13 +37,24 @@ data class TaskFilterCriteria(
 
 fun TaskFilterDateScope.matches(task: Task, today: LocalDate): Boolean = when (this) {
     TaskFilterDateScope.All -> true
-    TaskFilterDateScope.Today -> task.scheduleDate == today.toString()
+    TaskFilterDateScope.Today -> calendarTaskCoversDate(task, today)
     TaskFilterDateScope.Overdue -> {
-        val date = runCatching { LocalDate.parse(task.scheduleDate) }.getOrNull()
-        date != null && date.isBefore(today)
+        val start = calendarTaskStart(task) ?: return false
+        calendarTaskEnd(task, start).isBefore(today)
     }
     TaskFilterDateScope.Next7Days -> calendarTaskOverlaps(task, today, today.plusDays(6))
     TaskFilterDateScope.NoDate -> task.scheduleDate.isBlank()
+}
+
+fun TaskFilterCriteria.occurrencesFor(task: Task, today: LocalDate): List<Task> {
+    if (!task.supportsRepeatExpansion()) return listOf(task)
+    val range = when (dateScope) {
+        TaskFilterDateScope.All, TaskFilterDateScope.NoDate -> return listOf(task)
+        TaskFilterDateScope.Today -> today to today
+        TaskFilterDateScope.Overdue -> today.minusDays(400) to today.minusDays(1)
+        TaskFilterDateScope.Next7Days -> today to today.plusDays(6)
+    }
+    return task.repeatOccurrences(range.first, range.second, maxInstances = 500)
 }
 
 data class SavedTaskFilter(
