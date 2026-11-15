@@ -460,6 +460,7 @@ private fun QinghuiApp(
     val categoryStore = remember { TaskCategoryStore(context) }
     val projectStore = remember { TaskProjectStore(context) }
     val projectFolderStore = remember { ProjectFolderStore(context) }
+    val taskFilterStore = remember { TaskFilterStore(context) }
     val kanbanStatusStore = remember { TaskKanbanStatusStore(context) }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -469,6 +470,7 @@ private fun QinghuiApp(
     var categories by remember { mutableStateOf(categoryStore.active()) }
     var projects by remember { mutableStateOf(projectStore.all()) }
     var projectFolders by remember { mutableStateOf(projectFolderStore.all()) }
+    var savedFilters by remember { mutableStateOf(taskFilterStore.all()) }
     var kanbanStatuses by remember { mutableStateOf(kanbanStatusStore.all()) }
     var conflictTasks by remember { mutableStateOf<List<Task>>(emptyList()) }
     var taskTab by rememberSaveable {
@@ -545,6 +547,12 @@ private fun QinghuiApp(
     var selectedTagId by rememberSaveable { mutableStateOf(initialUiState.selectedTagId) }
     var selectedProjectId by rememberSaveable { mutableStateOf(initialUiState.selectedProjectId) }
     var selectedFolderId by rememberSaveable { mutableStateOf(initialUiState.selectedFolderId) }
+    var selectedPriority by rememberSaveable { mutableStateOf("全部") }
+    var selectedDateScope by rememberSaveable { mutableStateOf(TaskFilterDateScope.All) }
+    var includeCompletedFilter by rememberSaveable { mutableStateOf(false) }
+    var activeFilterId by rememberSaveable { mutableStateOf("") }
+    var showTaskFilter by remember { mutableStateOf(false) }
+    var showFilterManager by remember { mutableStateOf(false) }
     var calendarCategoryFilter by rememberSaveable { mutableStateOf(initialUiState.calendarCategoryFilter) }
     var calendarProjectId by rememberSaveable { mutableStateOf(initialUiState.calendarProjectId) }
     var calendarTagId by rememberSaveable { mutableStateOf(initialUiState.calendarTagId) }
@@ -1024,6 +1032,13 @@ private fun QinghuiApp(
                     }
                 }
             }
+            .filter { task ->
+                targetTab !in setOf(TaskTab.Inbox, TaskTab.Lists) ||
+                    (
+                        (selectedPriority == "全部" || task.priority.wireValue == selectedPriority) &&
+                            selectedDateScope.matches(task, actualTodayDate)
+                        )
+            }
             .filter {
                 query.isBlank() || it.title.contains(query, true) || it.note.contains(query, true) || it.url.contains(query, true) ||
                     it.checklistItems.any { checklistItem -> checklistItem.title.contains(query, true) } ||
@@ -1038,6 +1053,21 @@ private fun QinghuiApp(
                 ),
             )
     }
+    val taskFilterTags = remember(projects) {
+        projects.flatMap { it.tags }
+            .distinctBy { it.id }
+            .sortedBy { it.name.lowercase(Locale.ROOT) }
+            .map { it.id to it.name }
+    }
+    val activeSavedFilter = savedFilters.firstOrNull { it.id == activeFilterId }
+    val currentFilterCriteria = TaskFilterCriteria(
+        projectId = selectedProjectId,
+        categoryId = selectedCategory,
+        tagId = selectedTagId,
+        priority = selectedPriority,
+        dateScope = selectedDateScope,
+        includeCompleted = includeCompletedFilter,
+    )
     val taskPageTasks = remember(
         tasks,
         taskTab,
@@ -1045,6 +1075,10 @@ private fun QinghuiApp(
         selectedCategory,
         selectedTagId,
         selectedProjectId,
+        selectedPriority,
+        selectedDateScope,
+        includeCompletedFilter,
+        activeSavedFilter,
         selectedFolderId,
         selectedDate,
         calendarViewMode,
@@ -1054,7 +1088,17 @@ private fun QinghuiApp(
         kanbanStatuses,
         categories,
     ) {
-        computeVisibleTasks(taskTab)
+        if (activeSavedFilter != null) {
+            tasks.filter { activeSavedFilter.criteria.matches(it, LocalDate.now()) }
+                .sortedWith(
+                    taskListComparator(
+                        if (activeSavedFilter.criteria.projectId == "全部") TaskSortMode.Date else taskSortMode,
+                        tasks.associateBy { it.id },
+                    ),
+                )
+        } else {
+            computeVisibleTasks(taskTab)
+        }
     }
     val actualToday = Task.today()
     val todayOverdueTasks = remember(tasks, actualToday) {
@@ -1226,6 +1270,7 @@ private fun QinghuiApp(
 
     fun navigateToTaskTab(destination: TaskTab) {
         if (searchOpen) closeSearch()
+        activeFilterId = ""
         if (destination == TaskTab.Today) selectedDate = Task.today()
         taskTab = destination
         mainSection = MainSection.Tasks
@@ -1388,45 +1433,51 @@ private fun QinghuiApp(
                             title = if (query.isNotBlank()) {
                                 "搜索"
                             } else {
-                                taskPageTitle(taskTab, selectedProjectId, projects)
+                                activeSavedFilter?.name
+                                    ?: taskPageTitle(taskTab, selectedProjectId, projects)
                             },
                             pendingCount = currentTasks.count { !it.completed } +
                                 if (taskTab == TaskTab.Today) todayOverdueTasks.size else 0,
-                            categories = categories,
-                            projects = projects,
-                            selectedCategory = selectedCategory,
-                            selectedTagId = selectedTagId,
+                            filterSummary = (activeSavedFilter?.criteria ?: currentFilterCriteria)
+                                .summary(projects, categories, taskFilterTags),
+                            filterActive = activeSavedFilter != null ||
+                                currentFilterCriteria != TaskFilterCriteria(),
+                            savedFilters = savedFilters,
+                            activeFilterId = activeFilterId,
                             query = query,
                             searchOpen = searchOpen && activeSection == mainSection,
                             onOpenDrawer = { scope.launch { drawerState.open() } },
+                            onOpenFilter = { showTaskFilter = true },
+                            onSelectSavedFilter = { filter ->
+                                if (activeFilterId == filter.id) {
+                                    activeFilterId = ""
+                                    selectedProjectId = "全部"
+                                    selectedCategory = "全部"
+                                    selectedTagId = "全部"
+                                    selectedPriority = "全部"
+                                    selectedDateScope = TaskFilterDateScope.All
+                                    includeCompletedFilter = false
+                                } else {
+                                    activeFilterId = filter.id
+                                    selectedProjectId = filter.criteria.projectId
+                                    selectedCategory = filter.criteria.categoryId
+                                    selectedTagId = filter.criteria.tagId
+                                    selectedPriority = filter.criteria.priority
+                                    selectedDateScope = filter.criteria.dateScope
+                                    includeCompletedFilter = filter.criteria.includeCompleted
+                                }
+                            },
+                            onManageFilters = { showFilterManager = true },
                             onToggleSearch = {
                                 if (searchOpen) closeSearch() else searchOpen = true
                             },
                             onQueryChange = { query = it },
                             onShowSort = { showSortOptions = true },
+                            onNewProject = { showNewProject = true },
+                            onManageProjects = { showProjectManager = true },
                             onNewCategory = { showNewCategory = true },
                             onManageCategories = { showCategoryManager = true },
-                            onSelectCategory = { selectedCategory = it },
-                            onSelectTag = { selectedTagId = it },
                         )
-                        if (taskTab == TaskTab.Lists && query.isBlank()) {
-                            ProjectFilters(
-                                selectedProjectId = selectedProjectId,
-                                projects = projects,
-                                onProjectSelect = { selectedProjectId = it },
-                                onCreateProject = { showNewProject = true },
-                                onManageProjects = { showProjectManager = true },
-                            )
-                            CategoryFilters(
-                                selectedCategory,
-                                categories,
-                                onSelect = { selectedCategory = it },
-                            )
-                            TagFilters(
-                                selectedTagId,
-                                if (selectedProjectId == "全部") projects else projects.filter { it.id == selectedProjectId },
-                            ) { selectedTagId = it }
-                        }
                         key(
                             taskTab,
                             selectedProjectId,
@@ -1446,6 +1497,8 @@ private fun QinghuiApp(
                                 kanbanStatuses = kanbanStatuses,
                                 query = query,
                                 completedMode = appSettings.completedTasksMode,
+                                sectionTitleOverride = activeSavedFilter?.name,
+                                filterActive = activeSavedFilter != null,
                                 onTaskToggle = ::toggleTaskCompletion,
                                 onTaskEdit = ::requestTaskEdit,
                                 onSkipOccurrence = ::skipRepeatOccurrence,
@@ -1880,6 +1933,76 @@ private fun QinghuiApp(
                     } finally {
                         editorSaving = false
                     }
+                }
+            },
+        )
+    }
+
+    if (showTaskFilter) {
+        TaskFilterSheet(
+            criteria = currentFilterCriteria,
+            activeFilter = activeSavedFilter,
+            projects = projects,
+            categories = categories,
+            tagOptions = taskFilterTags,
+            onDismiss = { showTaskFilter = false },
+            onApply = { criteria ->
+                activeFilterId = ""
+                selectedProjectId = criteria.projectId
+                selectedCategory = criteria.categoryId
+                selectedTagId = criteria.tagId
+                selectedPriority = criteria.priority
+                selectedDateScope = criteria.dateScope
+                includeCompletedFilter = criteria.includeCompleted
+                showTaskFilter = false
+            },
+            onSave = { name, criteria ->
+                val filter = SavedTaskFilter(name = name, criteria = criteria)
+                val updated = savedFilters + filter
+                savedFilters = updated
+                taskFilterStore.save(updated)
+                activeFilterId = filter.id
+                selectedProjectId = criteria.projectId
+                selectedCategory = criteria.categoryId
+                selectedTagId = criteria.tagId
+                selectedPriority = criteria.priority
+                selectedDateScope = criteria.dateScope
+                includeCompletedFilter = criteria.includeCompleted
+                showTaskFilter = false
+            },
+            onDelete = activeSavedFilter?.let {
+                {
+                    val updated = savedFilters.filterNot { filter -> filter.id == it.id }
+                    savedFilters = updated
+                    taskFilterStore.save(updated)
+                    activeFilterId = ""
+                    selectedProjectId = "全部"
+                    selectedCategory = "全部"
+                    selectedTagId = "全部"
+                    selectedPriority = "全部"
+                    selectedDateScope = TaskFilterDateScope.All
+                    includeCompletedFilter = false
+                    showTaskFilter = false
+                }
+            },
+        )
+    }
+    if (showFilterManager) {
+        TaskFilterManagerDialog(
+            filters = savedFilters,
+            onDismiss = { showFilterManager = false },
+            onDelete = { filter ->
+                val updated = savedFilters.filterNot { it.id == filter.id }
+                savedFilters = updated
+                taskFilterStore.save(updated)
+                if (activeFilterId == filter.id) {
+                    activeFilterId = ""
+                    selectedProjectId = "全部"
+                    selectedCategory = "全部"
+                    selectedTagId = "全部"
+                    selectedPriority = "全部"
+                    selectedDateScope = TaskFilterDateScope.All
+                    includeCompletedFilter = false
                 }
             },
         )
@@ -2357,20 +2480,23 @@ private fun TaskPageHeader(
     currentTab: TaskTab,
     title: String,
     pendingCount: Int,
-    categories: List<TaskCategory>,
-    projects: List<TaskProject>,
-    selectedCategory: String,
-    selectedTagId: String,
+    filterSummary: String,
+    filterActive: Boolean,
+    savedFilters: List<SavedTaskFilter>,
+    activeFilterId: String,
     query: String,
     searchOpen: Boolean,
     onOpenDrawer: () -> Unit,
+    onOpenFilter: () -> Unit,
+    onSelectSavedFilter: (SavedTaskFilter) -> Unit,
+    onManageFilters: () -> Unit,
     onToggleSearch: () -> Unit,
     onQueryChange: (String) -> Unit,
     onShowSort: () -> Unit,
+    onNewProject: () -> Unit,
+    onManageProjects: () -> Unit,
     onNewCategory: () -> Unit,
     onManageCategories: () -> Unit,
-    onSelectCategory: (String) -> Unit,
-    onSelectTag: (String) -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().background(Surface).statusBarsPadding()) {
@@ -2408,6 +2534,14 @@ private fun TaskPageHeader(
                             onClick = { menuExpanded = false; onShowSort() },
                         )
                         DropdownMenuItem(
+                            text = { Text("新建清单") },
+                            onClick = { menuExpanded = false; onNewProject() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("管理清单") },
+                            onClick = { menuExpanded = false; onManageProjects() },
+                        )
+                        DropdownMenuItem(
                             text = { Text("新建分类") },
                             onClick = { menuExpanded = false; onNewCategory() },
                         )
@@ -2442,9 +2576,16 @@ private fun TaskPageHeader(
                 )
             }
         }
-        if (currentTab == TaskTab.Inbox && query.isBlank()) {
-            CategoryFilters(selectedCategory, categories, onSelect = onSelectCategory)
-            TagFilters(selectedTagId, projects.filter { it.id == "inbox" }, onSelect = onSelectTag)
+        if ((currentTab == TaskTab.Inbox || currentTab == TaskTab.Lists) && query.isBlank()) {
+            TaskFilterRail(
+                summary = filterSummary,
+                filterActive = filterActive,
+                activeFilterId = activeFilterId,
+                filters = savedFilters,
+                onOpenFilter = onOpenFilter,
+                onSelectFilter = onSelectSavedFilter,
+                onManageFilters = onManageFilters,
+            )
         }
         if (searchOpen) {
             HeaderSearchField(query = query, onQueryChange = onQueryChange)
@@ -2778,6 +2919,8 @@ private fun TaskPageContent(
     kanbanStatuses: List<TaskKanbanStatus>,
     query: String,
     completedMode: CompletedTasksMode,
+    sectionTitleOverride: String? = null,
+    filterActive: Boolean = false,
     onTaskToggle: (Task) -> Unit,
     onTaskEdit: (Task) -> Unit,
     onSkipOccurrence: (Task) -> Unit,
@@ -2800,6 +2943,8 @@ private fun TaskPageContent(
         EmptyState(
             title = if (query.isNotBlank()) {
                 "没有找到匹配任务"
+            } else if (filterActive) {
+                "没有符合筛选器的任务"
             } else if (currentTasks.isNotEmpty()) {
                 "待办都完成了"
             } else {
@@ -2813,6 +2958,7 @@ private fun TaskPageContent(
             },
             subtitle = when {
                 query.isNotBlank() -> "换个关键词再试试"
+                filterActive -> "调整筛选条件后再试"
                 currentTasks.isNotEmpty() -> "已完成任务已收纳，可从侧栏进入归档查看"
                 currentTab == TaskTab.Inbox -> "先记下来，稍后再整理到合适的清单"
                 else -> "轻触右下角的 +，记下一件要做的事"
@@ -2830,6 +2976,8 @@ private fun TaskPageContent(
 
     val sectionTitle = if (query.isNotBlank()) {
         "搜索结果"
+    } else if (!sectionTitleOverride.isNullOrBlank()) {
+        sectionTitleOverride
     } else {
         when (currentTab) {
             TaskTab.Today -> "今天"
