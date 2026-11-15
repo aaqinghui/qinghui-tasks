@@ -984,7 +984,11 @@ private fun QinghuiApp(
         val actualTodayDate = LocalDate.parse(today)
         val candidates = when (targetTab) {
             TaskTab.Today -> tasks.flatMap { task ->
-                if (task.supportsRepeatExpansion()) task.repeatOccurrences(todayDate.minusDays(30), todayDate) else listOf(task)
+                if (task.supportsRepeatExpansion()) {
+                    taskOccurrencesCoveringDate(task, todayDate)
+                } else {
+                    listOf(task)
+                }
             }
             TaskTab.Upcoming -> tasks.flatMap { task ->
                 if (task.supportsRepeatExpansion()) task.repeatOccurrences(actualTodayDate.plusDays(1), actualTodayDate.plusDays(60)) else listOf(task)
@@ -1003,7 +1007,9 @@ private fun QinghuiApp(
                     TaskTab.Inbox -> task.projectId == "inbox" &&
                         (selectedCategory == "全部" || task.categoryId == selectedCategory) &&
                         (selectedTagId == "全部" || selectedTagId in task.tagIds)
-                    TaskTab.Today -> !task.isAbandoned && task.scheduleDate.isNotBlank() && task.scheduleDate <= selectedDate
+                    TaskTab.Today -> !task.isAbandoned &&
+                        task.scheduleDate.isNotBlank() &&
+                        calendarTaskCoversDate(task, LocalDate.parse(selectedDate))
                     TaskTab.Upcoming -> !task.isAbandoned && (task.scheduleDate > today || (task.endDate > today && task.scheduleDate <= today))
                     TaskTab.Calendar -> {
                         val categoryMatches = calendarCategoryIds.isEmpty() || task.categoryId in calendarCategoryIds
@@ -1064,6 +1070,10 @@ private fun QinghuiApp(
         categories,
     ) {
         computeVisibleTasks(taskTab)
+    }
+    val actualToday = Task.today()
+    val todayOverdueTasks = remember(tasks, actualToday) {
+        overdueTaskOccurrences(tasks, actualToday)
     }
     val matrixPageTasks = remember(
         tasks,
@@ -1231,6 +1241,7 @@ private fun QinghuiApp(
 
     fun navigateToTaskTab(destination: TaskTab) {
         if (searchOpen) closeSearch()
+        if (destination == TaskTab.Today) selectedDate = Task.today()
         taskTab = destination
         mainSection = MainSection.Tasks
     }
@@ -1395,7 +1406,8 @@ private fun QinghuiApp(
                                 taskPageTitle(taskTab, selectedDate, selectedProjectId, projects)
                             },
                             selectedDate = selectedDate,
-                            pendingCount = currentTasks.count { !it.completed },
+                            pendingCount = currentTasks.count { !it.completed } +
+                                if (taskTab == TaskTab.Today && selectedDate == actualToday) todayOverdueTasks.size else 0,
                             allTasks = tasks,
                             categories = categories,
                             projects = projects,
@@ -1454,6 +1466,7 @@ private fun QinghuiApp(
                             TaskPageContent(
                                 currentTab = taskTab,
                                 currentTasks = currentTasks,
+                                overdueTasks = if (taskTab == TaskTab.Today) todayOverdueTasks else emptyList(),
                                 selectedDate = selectedDate,
                                 categories = categories,
                                 projects = projects,
@@ -2844,7 +2857,11 @@ private fun TodayDateRail(
             val count = taskCountsByDate[iso] ?: 0
             val interactionSource = remember(iso) { MutableInteractionSource() }
             val background by animateColorAsState(
-                targetValue = if (active) Blue else MaterialTheme.colorScheme.surfaceVariant,
+                targetValue = when {
+                    active -> Blue
+                    isToday -> BlueSoft
+                    else -> MaterialTheme.colorScheme.surfaceVariant
+                },
                 animationSpec = tween(140),
                 label = "today-date-rail",
             )
@@ -2868,12 +2885,16 @@ private fun TodayDateRail(
             ) {
                 Text(
                     listOf("一", "二", "三", "四", "五", "六", "日")[date.dayOfWeek.value - 1],
-                    color = if (active) Color.White.copy(alpha = 0.78f) else Muted,
+                    color = when {
+                        active -> Color.White.copy(alpha = 0.82f)
+                        isToday -> Blue
+                        else -> Muted
+                    },
                     style = MaterialTheme.typography.labelSmall,
                 )
                 Text(
                     date.dayOfMonth.toString(),
-                    color = if (active) Color.White else Ink,
+                    color = if (active) Color.White else if (isToday) Blue else Ink,
                     style = MaterialTheme.typography.titleSmall,
                 )
                 Box(
@@ -2882,7 +2903,7 @@ private fun TodayDateRail(
                             when {
                                 count > 0 && active -> Color.White
                                 count > 0 -> Blue
-                                isToday -> Blue.copy(alpha = 0.35f)
+                                isToday -> Blue.copy(alpha = 0.55f)
                                 else -> Color.Transparent
                             },
                         ),
@@ -2896,6 +2917,7 @@ private fun TodayDateRail(
 private fun TaskPageContent(
     currentTab: TaskTab,
     currentTasks: List<Task>,
+    overdueTasks: List<Task>,
     selectedDate: String,
     categories: List<TaskCategory>,
     projects: List<TaskProject>,
@@ -2908,8 +2930,20 @@ private fun TaskPageContent(
     onMoveOverdue: (List<Task>, String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val actualToday = Task.today()
+    val active = currentTasks.filterNot { it.completed }
+    val completed = currentTasks.filter { it.completed }
+    val overdue = if (
+        currentTab == TaskTab.Today &&
+        selectedDate == actualToday &&
+        query.isBlank()
+    ) {
+        overdueTasks
+    } else {
+        emptyList()
+    }
     val hasVisibleActiveTask = currentTasks.any { !it.completed }
-    if (currentTasks.isEmpty() || (completedMode == CompletedTasksMode.Hide && !hasVisibleActiveTask)) {
+    if ((currentTasks.isEmpty() && overdue.isEmpty()) || (completedMode == CompletedTasksMode.Hide && !hasVisibleActiveTask && overdue.isEmpty())) {
         EmptyState(
             title = if (query.isNotBlank()) {
                 "没有找到匹配任务"
@@ -2941,10 +2975,16 @@ private fun TaskPageContent(
         return
     }
 
-    val active = currentTasks.filterNot { it.completed }
-    val completed = currentTasks.filter { it.completed }
-    val overdue = active.filter {
-        it.scheduleDate.isNotBlank() && it.endDate.ifBlank { it.scheduleDate } < selectedDate
+    val sectionTitle = if (query.isNotBlank()) {
+        "搜索结果"
+    } else {
+        when (currentTab) {
+            TaskTab.Today -> if (selectedDate == actualToday) "今天" else todayDisplay(selectedDate)
+            TaskTab.Inbox -> "收集箱"
+            TaskTab.Upcoming -> "未来 7 天"
+            TaskTab.Lists -> "任务"
+            else -> "任务"
+        }
     }
     val listState = rememberLazyListState()
     var completedExpanded by rememberSaveable(currentTab, selectedDate) {
@@ -2972,65 +3012,100 @@ private fun TaskPageContent(
     ) {
         if (currentTab == TaskTab.Today && overdue.isNotEmpty()) {
             item {
-                Surface(
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
-                    color = RedSoft,
-                    shape = RoundedCornerShape(14.dp),
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(Modifier.size(7.dp).clip(CircleShape).background(HighRed))
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            "${overdue.size} 项已逾期",
-                            modifier = Modifier.weight(1f),
-                            color = Ink,
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                        TextButton(onClick = { onMoveOverdue(overdue, selectedDate) }) {
-                            Text("顺延到今天")
-                        }
-                    }
-                }
-            }
-        }
-        itemsIndexed(active, key = { _, task -> task.id }) { _, task ->
-            TaskRow(
-                task = task,
-                categories = categories,
-                projects = projects,
-                kanbanStatuses = kanbanStatuses,
-                referenceDate = if (currentTab == TaskTab.Today) selectedDate else Task.today(),
-                onToggle = { onTaskToggle(task) },
-                onEdit = { onTaskEdit(task) },
-                onSkipInstance = task.repeatInstanceDate?.let { { onSkipOccurrence(task) } },
-                modifier = Modifier.animateItem(),
-            )
-        }
-        if (completed.isNotEmpty() && completedMode != CompletedTasksMode.Hide) {
-            item {
-                CompletedSectionHeader(
-                    count = completed.size,
-                    expanded = completedExpanded,
-                    collapsible = completedMode == CompletedTasksMode.Collapse,
-                    onToggle = { completedExpanded = !completedExpanded },
+                Spacer(Modifier.height(6.dp))
+                TaskSectionHeader(
+                    title = "已过期",
+                    count = overdue.size,
+                    accentColor = HighRed,
+                    actionLabel = "顺延",
+                    onAction = { onMoveOverdue(overdue, actualToday) },
                 )
             }
-            if (completedExpanded || completedMode == CompletedTasksMode.Show) {
-                items(completed, key = { it.id }) { task ->
+            itemsIndexed(overdue, key = { _, task -> "overdue-${task.id}" }) { index, task ->
+                TaskSectionRow(
+                    isLast = index == overdue.lastIndex,
+                    modifier = Modifier.animateItem(),
+                ) {
                     TaskRow(
                         task = task,
                         categories = categories,
                         projects = projects,
                         kanbanStatuses = kanbanStatuses,
-                        referenceDate = if (currentTab == TaskTab.Today) selectedDate else Task.today(),
+                        referenceDate = actualToday,
                         onToggle = { onTaskToggle(task) },
                         onEdit = { onTaskEdit(task) },
-                        onSkipInstance = null,
-                        modifier = Modifier.animateItem(),
+                        onSkipInstance = task.repeatInstanceDate?.let { { onSkipOccurrence(task) } },
+                        showDivider = index != overdue.lastIndex,
                     )
+                }
+            }
+            item { Spacer(Modifier.height(12.dp)) }
+        }
+        item {
+            TaskSectionHeader(
+                title = sectionTitle,
+                count = active.size,
+                accentColor = Blue,
+                hasRowsBelow = active.isNotEmpty(),
+            )
+        }
+        if (active.isEmpty()) {
+            item {
+                TaskSectionEmptyRow(
+                    text = if (currentTab == TaskTab.Today) "这一天没有安排" else "当前没有待办任务",
+                )
+            }
+        }
+        itemsIndexed(active, key = { _, task -> task.id }) { index, task ->
+            TaskSectionRow(
+                isLast = index == active.lastIndex,
+                modifier = Modifier.animateItem(),
+            ) {
+                TaskRow(
+                    task = task,
+                    categories = categories,
+                    projects = projects,
+                    kanbanStatuses = kanbanStatuses,
+                    referenceDate = actualToday,
+                    onToggle = { onTaskToggle(task) },
+                    onEdit = { onTaskEdit(task) },
+                    onSkipInstance = task.repeatInstanceDate?.let { { onSkipOccurrence(task) } },
+                    showDivider = index != active.lastIndex,
+                )
+            }
+        }
+        if (completed.isNotEmpty() && completedMode != CompletedTasksMode.Hide) {
+            item { Spacer(Modifier.height(12.dp)) }
+            val completedCollapsible = completedMode == CompletedTasksMode.Collapse
+            val showCompleted = completedExpanded || completedMode == CompletedTasksMode.Show
+            item {
+                TaskSectionHeader(
+                    title = "已完成",
+                    count = completed.size,
+                    accentColor = Green,
+                    expanded = if (completedCollapsible) completedExpanded else null,
+                    onToggle = if (completedCollapsible) ({ completedExpanded = !completedExpanded }) else null,
+                    hasRowsBelow = showCompleted,
+                )
+            }
+            if (showCompleted) {
+                itemsIndexed(completed, key = { _, task -> task.id }) { index, task ->
+                    TaskSectionRow(
+                        isLast = index == completed.lastIndex,
+                        modifier = Modifier.animateItem(),
+                    ) {
+                        TaskRow(
+                            task = task,
+                            categories = categories,
+                            projects = projects,
+                            kanbanStatuses = kanbanStatuses,
+                            referenceDate = actualToday,
+                            onToggle = { onTaskToggle(task) },
+                            onEdit = { onTaskEdit(task) },
+                            onSkipInstance = null,
+                            showDivider = index != completed.lastIndex,
+                        )
+                    }
                 }
             }
         }
@@ -4368,6 +4443,7 @@ internal fun TaskRow(
     onEdit: () -> Unit,
     onSkipInstance: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    showDivider: Boolean = true,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -4397,16 +4473,18 @@ internal fun TaskRow(
                         onEdit()
                     },
                 )
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.Top,
         ) {
-            TaskCheckCircle(
-                checked = task.completed,
-                tint = Green,
-                onToggle = onToggle,
-                outerSize = 40.dp,
-                innerSize = 24.dp,
-            )
+            Box(Modifier.padding(top = 1.dp)) {
+                TaskCheckCircle(
+                    checked = task.completed,
+                    tint = Green,
+                    onToggle = onToggle,
+                    outerSize = 40.dp,
+                    innerSize = 21.dp,
+                )
+            }
             if (!task.parentId.isNullOrBlank()) {
                 Spacer(Modifier.width(2.dp))
                 Text("↳", color = Muted, fontSize = 15.sp)
@@ -4480,9 +4558,11 @@ internal fun TaskRow(
                 }
             }
             Spacer(Modifier.width(8.dp))
-            CategoryDot(task.categoryId, categories)
+            Box(Modifier.padding(top = 6.dp)) {
+                TaskCategoryBadge(task.categoryId, categories)
+            }
             if (onSkipInstance != null) {
-                Box {
+                Box(Modifier.padding(top = 1.dp)) {
                     IconButton(onClick = { actionsExpanded = true }, modifier = Modifier.size(34.dp)) {
                         Icon(Icons.Filled.MoreVert, contentDescription = "重复任务操作", tint = Muted, modifier = Modifier.size(19.dp))
                     }
@@ -4495,7 +4575,13 @@ internal fun TaskRow(
                 }
             }
         }
-        HorizontalDivider(modifier = Modifier.padding(start = 50.dp), color = Line.copy(alpha = 0.78f), thickness = 0.8.dp)
+        if (showDivider) {
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 52.dp, end = 12.dp),
+                color = Line.copy(alpha = 0.58f),
+                thickness = 0.7.dp,
+            )
+        }
     }
 }
 
@@ -4541,12 +4627,6 @@ private fun TaskCheckCircle(
             }
         }
     }
-}
-
-@Composable
-private fun CategoryDot(categoryId: String, categories: List<TaskCategory>) {
-    val color = categoryColor(categoryId, categories)
-    Box(Modifier.size(8.dp).clip(CircleShape).background(color.copy(alpha = 0.82f)))
 }
 
 @Composable
