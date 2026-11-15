@@ -26,6 +26,25 @@ import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskPriority
 import java.time.LocalDate
 
+internal enum class MatrixQuadrant {
+    ImportantUrgent,
+    ImportantNotUrgent,
+    NotImportantUrgent,
+    NotImportantNotUrgent,
+}
+
+internal fun matrixQuadrant(task: Task, referenceDate: LocalDate): MatrixQuadrant {
+    val important = task.priority == TaskPriority.HIGH || task.priority == TaskPriority.MEDIUM
+    val due = runCatching { LocalDate.parse(task.scheduleDate) }.getOrNull()
+    val urgent = due != null && !due.isAfter(referenceDate.plusDays(3))
+    return when {
+        important && urgent -> MatrixQuadrant.ImportantUrgent
+        important -> MatrixQuadrant.ImportantNotUrgent
+        urgent -> MatrixQuadrant.NotImportantUrgent
+        else -> MatrixQuadrant.NotImportantNotUrgent
+    }
+}
+
 @Composable
 internal fun MatrixBoard(
     tasks: List<Task>,
@@ -33,19 +52,11 @@ internal fun MatrixBoard(
     onTaskClick: (Task) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cutoff = LocalDate.now().plusDays(3).toString()
-    val groups = remember(tasks, cutoff) {
+    val today = LocalDate.now()
+    val groups = remember(tasks, today) {
         val buckets = List(4) { mutableListOf<Task>() }
         tasks.forEach { task ->
-            val important = task.priority == TaskPriority.HIGH
-            val urgent = task.scheduleDate.isNotBlank() && task.scheduleDate <= cutoff
-            val index = when {
-                important && urgent -> 0
-                important -> 1
-                urgent -> 2
-                else -> 3
-            }
-            buckets[index] += task
+            buckets[matrixQuadrant(task, today).ordinal] += task
         }
         buckets
     }

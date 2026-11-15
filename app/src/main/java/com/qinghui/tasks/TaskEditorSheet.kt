@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -255,7 +256,6 @@ internal fun TaskEditorSheet(
     val validRepeatEnd = if (isSingleOccurrence) date.isNotBlank() else validRepeatConfig
     val validDateRange = date.isBlank() || endDate.isBlank() ||
         runCatching { LocalDate.parse(endDate) >= LocalDate.parse(date) }.getOrDefault(false)
-    val reminderCount = reminderTimeLabels(reminderTimesJson).size
     val editorDateLabel = editorDateLabel(date)
     val timeLabel = if (time.isBlank()) "设时间" else time
 
@@ -501,7 +501,6 @@ internal fun TaskEditorSheet(
                                 time = time,
                                 dateLabel = editorDateLabel,
                                 timeLabel = timeLabel,
-                                reminderCount = reminderCount,
                                 onCompletedChange = { completed = it },
                                 onPickDate = {
                                     val initial = runCatching { LocalDate.parse(date) }
@@ -517,6 +516,7 @@ internal fun TaskEditorSheet(
                                     ).show()
                                 },
                                 onPickTime = {
+                                    if (date.isBlank()) date = Task.today()
                                     val pieces = time.split(":")
                                     val hour = pieces.getOrNull(0)?.toIntOrNull() ?: 9
                                     val minute = pieces.getOrNull(1)?.toIntOrNull() ?: 0
@@ -801,7 +801,6 @@ private fun DateAndCompletionRow(
     time: String,
     dateLabel: String,
     timeLabel: String,
-    reminderCount: Int,
     onCompletedChange: (Boolean) -> Unit,
     onPickDate: () -> Unit,
     onPickTime: () -> Unit,
@@ -815,40 +814,60 @@ private fun DateAndCompletionRow(
             onCheckedChange = onCompletedChange,
             enabled = canToggleCompletion,
         )
-        Column(Modifier.weight(1f)) {
-            Text(
-                dateLabel,
-                modifier = Modifier.clickable(onClick = onPickDate),
-                color = if (date.isBlank()) Muted else if (completed) Muted else Blue,
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            if (date.isNotBlank() || time.isNotBlank() || reminderCount > 0) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (date.isNotBlank()) {
-                        Text(
-                            timeLabel,
-                            modifier = Modifier.clickable(onClick = onPickTime),
-                            color = MutedStrong,
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    }
-                    if (reminderCount > 0) {
-                        Text(
-                            "提醒 $reminderCount",
-                            color = Muted,
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    }
-                }
-            }
-        }
-        Icon(
-            Icons.Filled.CalendarMonth,
-            contentDescription = null,
-            tint = Muted,
-            modifier = Modifier.size(20.dp),
+        Spacer(Modifier.width(4.dp))
+        DateTimePill(
+            icon = Icons.Filled.CalendarMonth,
+            label = dateLabel,
+            selected = date.isNotBlank(),
+            muted = completed,
+            onClick = onPickDate,
+            modifier = Modifier.weight(1f),
         )
         Spacer(Modifier.width(8.dp))
+        DateTimePill(
+            icon = Icons.Filled.AccessTime,
+            label = timeLabel,
+            selected = time.isNotBlank(),
+            muted = completed,
+            onClick = onPickTime,
+            modifier = Modifier.width(108.dp),
+        )
+    }
+}
+
+@Composable
+private fun DateTimePill(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    selected: Boolean,
+    muted: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick),
+        color = if (selected) BlueSoft.copy(alpha = 0.7f) else MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(12.dp),
+    ) {
+        Row(
+            Modifier.fillMaxSize().padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = if (muted) Muted else if (selected) Blue else MutedStrong,
+                modifier = Modifier.size(17.dp),
+            )
+            Text(
+                label,
+                color = if (muted) Muted else if (selected) BluePressed else MutedStrong,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 

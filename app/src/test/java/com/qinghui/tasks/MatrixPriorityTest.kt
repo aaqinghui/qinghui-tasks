@@ -1,0 +1,62 @@
+package com.qinghui.tasks
+
+import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.data.TaskPriority
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import java.time.LocalDate
+
+class MatrixPriorityTest {
+    private val today = LocalDate.of(2026, 11, 15)
+
+    private fun task(priority: TaskPriority, dueDate: String = ""): Task =
+        Task(id = priority.name + dueDate, title = "矩阵任务", priority = priority, dueDate = dueDate)
+
+    @Test
+    fun highAndMediumPrioritiesAreImportant() {
+        assertEquals(
+            MatrixQuadrant.ImportantUrgent,
+            matrixQuadrant(task(TaskPriority.HIGH, "2026-11-16"), today),
+        )
+        assertEquals(
+            MatrixQuadrant.ImportantNotUrgent,
+            matrixQuadrant(task(TaskPriority.HIGH, "2026-11-30"), today),
+        )
+        assertEquals(
+            MatrixQuadrant.ImportantUrgent,
+            matrixQuadrant(task(TaskPriority.MEDIUM, "2026-11-15"), today),
+        )
+        assertEquals(
+            MatrixQuadrant.ImportantNotUrgent,
+            matrixQuadrant(task(TaskPriority.MEDIUM), today),
+        )
+    }
+
+    @Test
+    fun lowAndNoPriorityAreNotImportant() {
+        assertEquals(
+            MatrixQuadrant.NotImportantUrgent,
+            matrixQuadrant(task(TaskPriority.LOW, "2026-11-14"), today),
+        )
+        assertEquals(
+            MatrixQuadrant.NotImportantNotUrgent,
+            matrixQuadrant(task(TaskPriority.NONE, "2026-11-30"), today),
+        )
+        assertEquals(
+            MatrixQuadrant.NotImportantNotUrgent,
+            matrixQuadrant(task(TaskPriority.NONE), today),
+        )
+    }
+
+    @Test
+    fun threeDayWindowControlsUrgency() {
+        assertEquals(
+            MatrixQuadrant.NotImportantUrgent,
+            matrixQuadrant(task(TaskPriority.LOW, "2026-11-18"), today),
+        )
+        assertEquals(
+            MatrixQuadrant.NotImportantNotUrgent,
+            matrixQuadrant(task(TaskPriority.LOW, "2026-11-19"), today),
+        )
+    }
+}

@@ -2495,9 +2495,11 @@ private fun MatrixPageHeader(
             Column(Modifier.weight(1f)) {
                 Text("矩阵", color = Ink, style = MaterialTheme.typography.headlineSmall)
                 Text(
-                    "${tasks.size} 项待整理 · 按重要与紧急安排",
+                    "${tasks.size} 项待整理 · 高/中优先级重要 · 3 天内到期紧急",
                     color = Muted,
                     style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             IconButton(onClick = onToggleSearch) {
