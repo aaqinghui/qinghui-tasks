@@ -781,9 +781,9 @@ private fun QinghuiApp(
             try {
                 val result = SiyuanSyncClient(context).testConnection(url, effectiveToken)
                 syncStatus = if (result.reminderFileMissing) {
-                    "连接成功：reminder.json 尚不存在；项目 ${result.projectCount}，分类 ${result.categoryCount}，看板状态 ${result.kanbanStatusCount}，文件夹 ${result.projectFolderCount}"
+                    "连接成功：reminder.json 尚不存在；清单 ${result.projectCount}，分类 ${result.categoryCount}，看板状态 ${result.kanbanStatusCount}"
                 } else {
-                    "连接成功：任务 ${result.taskCount}，项目 ${result.projectCount}，分类 ${result.categoryCount}，看板状态 ${result.kanbanStatusCount}，文件夹 ${result.projectFolderCount}"
+                    "连接成功：任务 ${result.taskCount}，清单 ${result.projectCount}，分类 ${result.categoryCount}，看板状态 ${result.kanbanStatusCount}"
                 }
                 settings.recordSyncStatus(syncStatus)
             } catch (error: Exception) {
@@ -992,7 +992,6 @@ private fun QinghuiApp(
         }
         val taskById = tasks.associateBy { it.id }
         val projectById = projects.associateBy { it.id }
-        val folderIds = projectFolderIds(selectedFolderId, projectFolders)
         return candidates.asSequence()
             .filter { task ->
                 when (targetTab) {
@@ -1017,14 +1016,8 @@ private fun QinghuiApp(
                         !task.completed && !task.isAbandoned && categoryMatches && projectMatches && tagMatches
                     }
                     TaskTab.Lists -> {
-                        val taskFolderId = projectById[task.projectId]?.folderId.orEmpty()
                         val projectActive = selectedProjectId != "全部" || projectById[task.projectId]?.archived != true
-                        val folderMatches = when (selectedFolderId) {
-                            "全部" -> true
-                            "未分组" -> taskFolderId.isBlank()
-                            else -> taskFolderId in folderIds
-                        }
-                        projectActive && folderMatches &&
+                        projectActive &&
                             (selectedProjectId == "全部" || task.projectId == selectedProjectId) &&
                             (selectedCategory == "全部" || task.categoryId == selectedCategory) &&
                             (selectedTagId == "全部" || selectedTagId in task.tagIds)
@@ -1418,11 +1411,8 @@ private fun QinghuiApp(
                         )
                         if (taskTab == TaskTab.Lists && query.isBlank()) {
                             ProjectFilters(
-                                selectedFolderId = selectedFolderId,
-                                folders = projectFolders,
                                 selectedProjectId = selectedProjectId,
                                 projects = projects,
-                                onFolderSelect = { selectedFolderId = it; selectedProjectId = "全部" },
                                 onProjectSelect = { selectedProjectId = it },
                                 onCreateProject = { showNewProject = true },
                                 onManageProjects = { showProjectManager = true },
@@ -2036,23 +2026,21 @@ private fun QinghuiApp(
 
     if (showNewProject) {
         NewProjectDialog(
-            folders = projectFolders,
-            initialFolderId = selectedFolderId.takeUnless { it == "全部" || it == "未分组" }.orEmpty(),
             onDismiss = { showNewProject = false },
-            onCreate = { name, folderId ->
+            onCreate = { name ->
                 val project = TaskProject(
                     id = "project_mobile_${System.currentTimeMillis()}_${java.util.UUID.randomUUID().toString().take(8)}",
                     name = name,
                     color = "#5479D4",
                     sort = (projects.filterNot { it.id == "inbox" }.maxOfOrNull { it.sort } ?: 0) + 10,
-                    folderId = folderId,
+                    folderId = "",
                     modifiedAt = System.currentTimeMillis(),
                 )
                 val updatedProjects = projects + project
                 projects = updatedProjects
                 projectStore.save(updatedProjects)
                 selectedProjectId = project.id
-                selectedFolderId = folderId.ifBlank { "全部" }
+                selectedFolderId = "全部"
                 requestSync(manual = false)
                 showNewProject = false
                 Toast.makeText(context, "已创建清单：${project.name}", Toast.LENGTH_SHORT).show()
@@ -2104,13 +2092,12 @@ private fun QinghuiApp(
     editingProject?.let { project ->
         EditProjectDialog(
             project = project,
-            folders = projectFolders,
             onDismiss = { editingProject = null; showProjectManager = true },
-            onSave = { name, color, folderId ->
+            onSave = { name, color ->
                 val updated = project.copy(
                     name = name,
                     color = color,
-                    folderId = folderId,
+                    folderId = project.folderId,
                     modifiedAt = System.currentTimeMillis(),
                 )
                 projects = projects.map { if (it.id == project.id) updated else it }
@@ -2174,8 +2161,8 @@ private fun QinghuiApp(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("文件导出时间：${backup.exportedAt.ifBlank { "未知" }}", color = Muted, fontSize = 12.sp)
-                    Text("包含任务 ${backup.tasks.size} 条、分类 ${backup.categories.size} 个、项目 ${backup.projects.size} 个、看板状态 ${backup.kanbanStatuses.size} 个、文件夹 ${backup.projectFolders.size} 个。")
-                    Text("只补入本机不存在的 ID；已有任务、分类、项目、看板状态和文件夹保持原样。任务的重复实例状态、删除标记、思源同步基线与冲突信息会随备份恢复。", color = Muted, fontSize = 12.sp)
+                    Text("包含任务 ${backup.tasks.size} 条、分类 ${backup.categories.size} 个、清单 ${backup.projects.size} 个、看板状态 ${backup.kanbanStatuses.size} 个。")
+                    Text("只补入本机不存在的 ID；已有任务、分类、清单和看板状态保持原样。任务的重复实例状态、删除标记、思源同步基线与冲突信息会随备份恢复。", color = Muted, fontSize = 12.sp)
                 }
             },
             confirmButton = {
@@ -2211,7 +2198,7 @@ private fun QinghuiApp(
                             newTasks.filter { !it.deleted }.forEach { NotificationScheduler.schedule(context, it) }
                             newTasks.firstOrNull { !it.deleted && it.hasReminderTimeConfiguration }?.let(::ensureReminderAccess)
                             requestSync(manual = false)
-                            "已补入 $importedTasks 条任务、${newCategories.size} 个分类、${newProjects.size} 个项目、${newStatuses.size} 个看板状态和 ${newFolders.size} 个文件夹；跳过 ${backup.tasks.size - importedTasks} 条已存在任务。"
+                            "已补入 $importedTasks 条任务、${newCategories.size} 个分类、${newProjects.size} 个清单和 ${newStatuses.size} 个看板状态；跳过 ${backup.tasks.size - importedTasks} 条已存在任务。"
                         }.onSuccess { message ->
                             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                         }.onFailure { error ->
@@ -3222,38 +3209,14 @@ private fun CalendarPageContent(
 
 @Composable
 private fun ProjectFilters(
-    selectedFolderId: String,
-    folders: List<ProjectFolder>,
     selectedProjectId: String,
     projects: List<TaskProject>,
-    onFolderSelect: (String) -> Unit,
     onProjectSelect: (String) -> Unit,
     onCreateProject: () -> Unit,
     onManageProjects: () -> Unit,
 ) {
-    val visibleProjects = remember(projects, folders, selectedFolderId) {
-        val activeProjects = projects.filterNot { it.archived }
-        when (selectedFolderId) {
-            "全部" -> activeProjects
-            "未分组" -> activeProjects.filter { it.folderId.isBlank() }
-            else -> {
-                val includedFolders = projectFolderIds(selectedFolderId, folders)
-                activeProjects.filter { it.folderId in includedFolders }
-            }
-        }
-    }
+    val visibleProjects = remember(projects) { projects.filterNot { it.archived } }
     Column(Modifier.fillMaxWidth().background(Surface)) {
-        LazyRow(
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            item { CategoryChip("全部文件夹", selectedFolderId == "全部") { onFolderSelect("全部") } }
-            item { CategoryChip("未分组", selectedFolderId == "未分组") { onFolderSelect("未分组") } }
-            items(folderFilterOptions(folders), key = { it.first }) { (id, label) ->
-                CategoryChip(label, selectedFolderId == id) { onFolderSelect(id) }
-            }
-        }
         LazyRow(
             modifier = Modifier.fillMaxWidth(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 6.dp),
@@ -3267,41 +3230,6 @@ private fun ProjectFilters(
             item { CategoryChip("管理清单", false) { onManageProjects() } }
         }
     }
-}
-
-private fun projectFolderIds(selectedFolderId: String, folders: List<ProjectFolder>): Set<String> {
-    val included = mutableSetOf(selectedFolderId)
-    var changed = true
-    while (changed) {
-        val before = included.size
-        folders.filter { it.parentId in included }.forEach { included += it.id }
-        changed = included.size != before
-    }
-    return included
-}
-
-private fun folderFilterOptions(folders: List<ProjectFolder>): List<Pair<String, String>> {
-    val childrenByParent = folders.groupBy { it.parentId }
-    val result = mutableListOf<Pair<String, String>>()
-    val visited = mutableSetOf<String>()
-    fun visit(parentId: String, depth: Int) {
-        childrenByParent[parentId].orEmpty()
-            .sortedWith(compareBy<ProjectFolder> { it.sort }.thenBy { it.name })
-            .forEach { folder ->
-                if (!visited.add(folder.id)) return@forEach
-                result += folder.id to ("　".repeat(depth) + "${folder.icon} ${folder.name}")
-                visit(folder.id, depth + 1)
-            }
-    }
-    visit("", 0)
-    folders.sortedWith(compareBy<ProjectFolder> { it.sort }.thenBy { it.name }).forEach { folder ->
-        if (folder.id !in visited) {
-            visited += folder.id
-            result += folder.id to "${folder.icon} ${folder.name}"
-            visit(folder.id, 1)
-        }
-    }
-    return result
 }
 
 @Composable
@@ -3979,14 +3907,10 @@ private fun TagFilters(selected: String, projects: List<TaskProject>, onSelect: 
 
 @Composable
 private fun NewProjectDialog(
-    folders: List<ProjectFolder>,
-    initialFolderId: String,
     onDismiss: () -> Unit,
-    onCreate: (String, String) -> Unit,
+    onCreate: (String) -> Unit,
 ) {
     var name by rememberSaveable { mutableStateOf("") }
-    var folderId by rememberSaveable { mutableStateOf(initialFolderId) }
-    val folderOptions = folderFilterOptions(folders)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("新建清单", fontWeight = FontWeight.Bold) },
@@ -3999,17 +3923,10 @@ private fun NewProjectDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Text("所属文件夹", color = Muted, fontSize = 12.sp)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    item { CategoryChip("未分组", folderId.isBlank()) { folderId = "" } }
-                    items(folderOptions, key = { "new-project-folder-${it.first}" }) { (id, label) ->
-                        CategoryChip(label.trim(), folderId == id) { folderId = id }
-                    }
-                }
             }
         },
         confirmButton = {
-            TextButton(enabled = name.isNotBlank(), onClick = { onCreate(name.trim(), folderId) }) { Text("创建") }
+            TextButton(enabled = name.isNotBlank(), onClick = { onCreate(name.trim()) }) { Text("创建") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )
@@ -4095,13 +4012,11 @@ private fun ProjectManagementDialog(
 @Composable
 private fun EditProjectDialog(
     project: TaskProject,
-    folders: List<ProjectFolder>,
     onDismiss: () -> Unit,
-    onSave: (String, String, String) -> Unit,
+    onSave: (String, String) -> Unit,
 ) {
     var name by rememberSaveable(project.id) { mutableStateOf(project.name) }
     var color by rememberSaveable(project.id) { mutableStateOf(project.color) }
-    var folderId by rememberSaveable(project.id) { mutableStateOf(project.folderId) }
     val colors = listOf("#5479D4", "#61B69E", "#E26D68", "#E3A645", "#8A6FD1", "#3A9C8E")
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -4121,17 +4036,10 @@ private fun EditProjectDialog(
                         )
                     }
                 }
-                Text("所属文件夹", color = Muted, fontSize = 12.sp)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    item { CategoryChip("未分组", folderId.isBlank()) { folderId = "" } }
-                    items(folderFilterOptions(folders), key = { "edit-folder-${it.first}" }) { (id, label) ->
-                        CategoryChip(label.trim(), folderId == id) { folderId = id }
-                    }
-                }
             }
         },
         confirmButton = {
-            TextButton(enabled = name.isNotBlank(), onClick = { onSave(name.trim(), color, folderId) }) { Text("保存") }
+            TextButton(enabled = name.isNotBlank(), onClick = { onSave(name.trim(), color) }) { Text("保存") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )
@@ -5613,7 +5521,7 @@ private fun SiyuanSettingsDialog(
                 }
                 HorizontalDivider()
                 Text("思源兼容同步（可选）", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text("连接思源服务器，同步 reminder.json、项目、项目文件夹和分类。配置清辉服务器后，该链路不会自动覆盖主数据。", color = Muted, fontSize = 12.sp)
+                Text("连接思源服务器，同步 reminder.json、清单和分类。配置清辉服务器后，该链路不会自动覆盖主数据。", color = Muted, fontSize = 12.sp)
                 OutlinedTextField(url, { url = it }, label = { Text("思源服务器地址") }, placeholder = { Text("https://notes.example.com") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(
                     token,
@@ -5719,7 +5627,7 @@ private fun S3SettingsDialog(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 570.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("将任务、分类、项目、看板状态与文件夹保存为一个 JSON 对象。兼容 AWS S3、MinIO 等支持 SigV4 条件写入的服务。", color = Muted, fontSize = 12.sp)
+                Text("将任务、分类、清单和看板状态保存为一个 JSON 对象。兼容 AWS S3、MinIO 等支持 SigV4 条件写入的服务。", color = Muted, fontSize = 12.sp)
                 OutlinedTextField(endpoint, { endpoint = it }, label = { Text("Endpoint") }, placeholder = { Text("https://s3.example.com") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(bucket, { bucket = it }, label = { Text("Bucket") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(objectKey, { objectKey = it }, label = { Text("对象路径") }, placeholder = { Text("qinghui/tasks.json") }, singleLine = true, modifier = Modifier.fillMaxWidth())
