@@ -1,0 +1,49 @@
+package com.qinghui.tasks
+
+import com.qinghui.tasks.data.Task
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+
+class WidgetTaskDataTest {
+    private val today = LocalDate.of(2026, 11, 15)
+
+    @Test
+    fun widgetKeepsAllTodayAndOverdueTasksForScrollableList() {
+        val overdue = Task(id = "overdue", title = "逾期", dueDate = "2026-11-14")
+        val todayTasks = List(10) { index ->
+            Task(id = "today-$index", title = "今天 $index", dueDate = "2026-11-15")
+        }
+        val snapshot = widgetTaskSnapshot(listOf(overdue) + todayTasks, today)
+
+        assertFalse(snapshot.isUpcoming)
+        assertEquals(11, snapshot.tasks.size)
+        assertEquals("overdue", snapshot.tasks.first().id)
+    }
+
+    @Test
+    fun widgetFallsBackToUpcomingWhenTodayIsEmpty() {
+        val snapshot = widgetTaskSnapshot(
+            listOf(Task(id = "future", title = "明天", dueDate = "2026-11-16")),
+            today,
+        )
+
+        assertTrue(snapshot.isUpcoming)
+        assertEquals(listOf("future"), snapshot.tasks.map { it.id })
+    }
+
+    @Test
+    fun completedAndUndatedTasksDoNotEnterTheWidget() {
+        val snapshot = widgetTaskSnapshot(
+            listOf(
+                Task(id = "done", title = "完成", dueDate = "2026-11-15", completed = true),
+                Task(id = "undated", title = "无日期"),
+            ),
+            today,
+        )
+
+        assertTrue(snapshot.tasks.isEmpty())
+    }
+}
