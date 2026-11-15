@@ -191,7 +191,7 @@ adb -s emulator-5556 shell am instrument -w \
 
 版本号写在 `app/build.gradle.kts` 的 `defaultConfig`：
 
-- 当前基线：`versionName = "0.5.1"`，`versionCode = 7`。
+- 当前基线：`versionName = "0.6.0"`，`versionCode = 8`。
 - `versionCode` 是发布计数器：每次对外分发 APK 至少递增 1；只改 `versionName` 不改
   `versionCode` 视为无效发布。内部调试构建可以不升，但不得作为对外更新包发送。
 - `versionName` 使用 `主版本.次版本.修订版本`，按兼容性而不是按提交数量递增。
