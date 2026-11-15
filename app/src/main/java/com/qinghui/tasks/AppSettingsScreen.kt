@@ -79,6 +79,7 @@ internal fun AppSettingsScreen(
     onCalendarTaskTextSizeChanged: (CalendarTaskTextSize) -> Unit,
     onOpenCompletedTasks: () -> Unit,
     onOpenSync: () -> Unit,
+    onOpenExternalCalendars: () -> Unit,
     onOpenAbout: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
@@ -405,9 +406,16 @@ internal fun AppSettingsScreen(
                         )
                         HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                         SettingsActionRow(
+                            icon = Icons.Filled.CalendarMonth,
+                            title = "外部日历订阅",
+                            description = "通过 ICS / WebCal 或 CalDAV 订阅只读日程",
+                            onClick = onOpenExternalCalendars,
+                        )
+                        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                        SettingsActionRow(
                             icon = Icons.Filled.Info,
                             title = "关于清辉清单",
-                            description = "版本 0.9.0 · 本地优先的个人任务与日程",
+                            description = "版本 0.10.0 · 本地优先的个人任务与日程",
                             onClick = onOpenAbout,
                         )
                     }

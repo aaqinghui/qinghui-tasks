@@ -1,0 +1,221 @@
+package com.qinghui.tasks.sync
+
+import android.content.Context
+import com.qinghui.tasks.data.ExternalCalendarInfo
+import com.qinghui.tasks.data.ExternalCalendarStore
+import com.qinghui.tasks.data.ExternalCalendarSubscription
+import com.qinghui.tasks.data.ExternalEventOccurrence
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URI
+import java.net.URLEncoder
+import java.time.LocalDate
+
+data class ExternalCalendarSyncResult(
+    val subscriptions: Int,
+    val events: Int,
+)
+
+class ExternalCalendarSyncClient(context: Context) {
+    private val appContext = context.applicationContext
+    private val settings = HttpSettingsStore(appContext)
+    private val store = ExternalCalendarStore(appContext)
+
+    suspend fun syncAll(): ExternalCalendarSyncResult = withContext(Dispatchers.IO) {
+        val config = settings.config() ?: return@withContext ExternalCalendarSyncResult(0, 0)
+        try {
+            val subscriptions = fetchSubscriptions(config)
+            store.replaceSubscriptions(subscriptions)
+            store.pruneEventsExcept(subscriptions.filter { it.enabled }.mapTo(hashSetOf()) { it.id })
+            val today = LocalDate.now()
+            val from = today.minusYears(1)
+            val to = today.plusYears(1)
+            val events = fetchEvents(config, from, to)
+            store.replaceEventsInRange(events, from.toString(), to.toString())
+            ExternalCalendarSyncResult(subscriptions.size, events.size)
+        } finally {
+            store.close()
+        }
+    }
+
+    suspend fun syncWindow(from: LocalDate, to: LocalDate): ExternalCalendarSyncResult = withContext(Dispatchers.IO) {
+        val config = settings.config() ?: return@withContext ExternalCalendarSyncResult(0, 0)
+        try {
+            val events = fetchEvents(config, from, to)
+            store.replaceEventsInRange(events, from.toString(), to.toString())
+            ExternalCalendarSyncResult(store.subscriptions().size, events.size)
+        } finally {
+            store.close()
+        }
+    }
+
+    suspend fun createSubscription(
+        kind: String,
+        name: String,
+        url: String,
+        username: String,
+        password: String,
+    ): ExternalCalendarSubscription = withContext(Dispatchers.IO) {
+        val config = settings.config() ?: error("请先配置清辉服务器")
+        try {
+            val response = request(
+                config,
+                "POST",
+                "/v1/external-calendars",
+                JSONObject()
+                    .put("kind", kind)
+                    .put("name", name.trim())
+                    .put("url", url.trim())
+                    .put("username", username.trim())
+                    .put("password", password)
+                    .put("color", "#5479D4")
+                    .put("enabled", true),
+            )
+            parseSubscription(response.optJSONObject("subscription") ?: JSONObject())
+        } finally {
+            store.close()
+        }
+    }
+
+    suspend fun deleteSubscription(id: String) = withContext(Dispatchers.IO) {
+        val config = settings.config() ?: error("请先配置清辉服务器")
+        try {
+            request(config, "DELETE", "/v1/external-calendars/$id")
+        } finally {
+            store.close()
+        }
+    }
+
+    suspend fun refreshSubscription(id: String) = withContext(Dispatchers.IO) {
+        val config = settings.config() ?: error("请先配置清辉服务器")
+        try {
+            request(config, "POST", "/v1/external-calendars/$id/refresh")
+        } finally {
+            store.close()
+        }
+    }
+
+    private fun fetchSubscriptions(config: HttpConnectionConfig): List<ExternalCalendarSubscription> {
+        val root = request(config, "GET", "/v1/external-calendars")
+        val array = root.optJSONArray("subscriptions") ?: JSONArray()
+        return buildList {
+            for (index in 0 until array.length()) {
+                array.optJSONObject(index)?.let { add(parseSubscription(it)) }
+            }
+        }
+    }
+
+    private fun fetchEvents(
+        config: HttpConnectionConfig,
+        from: LocalDate,
+        to: LocalDate,
+    ): List<ExternalEventOccurrence> {
+        val query = "?from=${encode(from.toString())}&to=${encode(to.toString())}"
+        val root = request(config, "GET", "/v1/external-events$query")
+        val array = root.optJSONArray("events") ?: JSONArray()
+        return buildList {
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index) ?: continue
+                val id = item.optString("id")
+                val startDate = item.optString("startDate")
+                if (id.isBlank() || startDate.isBlank()) continue
+                add(
+                    ExternalEventOccurrence(
+                        id = id,
+                        subscriptionId = item.optString("subscriptionId"),
+                        calendarId = item.optString("calendarId"),
+                        calendarName = item.optString("calendarName"),
+                        calendarColor = item.optString("calendarColor", "#5479D4"),
+                        uid = item.optString("uid"),
+                        recurrenceId = item.optString("recurrenceId"),
+                        title = item.optString("title", "未命名日程"),
+                        description = item.optString("description"),
+                        location = item.optString("location"),
+                        startDate = startDate,
+                        endDate = item.optString("endDate", startDate),
+                        startTime = item.optString("startTime"),
+                        endTime = item.optString("endTime"),
+                        allDay = item.optBoolean("allDay", false),
+                        timezone = item.optString("timezone", "Asia/Shanghai"),
+                        status = item.optString("status", "confirmed"),
+                        url = item.optString("url"),
+                        sourceName = item.optString("sourceName"),
+                        recurring = item.optBoolean("recurring", false),
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun parseSubscription(item: JSONObject): ExternalCalendarSubscription {
+        val calendars = buildList {
+            val array = item.optJSONArray("calendars") ?: JSONArray()
+            for (index in 0 until array.length()) {
+                val raw = array.optJSONObject(index) ?: continue
+                add(
+                    ExternalCalendarInfo(
+                        id = raw.optString("id"),
+                        name = raw.optString("name", "未命名日历"),
+                        description = raw.optString("description"),
+                        color = raw.optString("color", "#5479D4"),
+                        enabled = raw.optBoolean("enabled", true),
+                        readOnly = raw.optBoolean("readOnly", true),
+                    ),
+                )
+            }
+        }
+        return ExternalCalendarSubscription(
+            id = item.optString("id"),
+            kind = item.optString("kind"),
+            name = item.optString("name", "外部日历"),
+            url = item.optString("url"),
+            username = item.optString("username"),
+            color = item.optString("color", "#5479D4"),
+            enabled = item.optBoolean("enabled", true),
+            status = item.optString("status", "pending"),
+            lastError = item.optString("lastError"),
+            lastSyncedAt = item.optString("lastSyncedAt"),
+            calendars = calendars,
+        )
+    }
+
+    private fun request(
+        config: HttpConnectionConfig,
+        method: String,
+        path: String,
+        body: JSONObject? = null,
+    ): JSONObject {
+        val connection = URI(config.baseUrl + path).toURL().openConnection() as HttpURLConnection
+        return try {
+            connection.requestMethod = method
+            connection.connectTimeout = 20_000
+            connection.readTimeout = 60_000
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("Authorization", "Bearer ${config.token}")
+            connection.setRequestProperty("X-Device-Id", config.deviceId)
+            if (body != null) {
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (status !in 200..299) {
+                val message = runCatching {
+                    JSONObject(text).optJSONObject("error")?.optString("message")
+                }.getOrNull().orEmpty()
+                throw IOException(message.ifBlank { "服务器返回 HTTP $status" })
+            }
+            if (text.isBlank()) JSONObject() else JSONObject(text)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun encode(value: String): String = URLEncoder.encode(value, Charsets.UTF_8.name())
+}

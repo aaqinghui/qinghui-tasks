@@ -35,6 +35,14 @@ class BackgroundSyncWorker(
                 } catch (error: Exception) {
                     failures += "服务器：${error.message ?: "同步失败"}"
                 }
+                try {
+                    val result = ExternalCalendarSyncClient(applicationContext).syncAll()
+                    summaries += "外部日历 ${result.subscriptions} 个订阅、${result.events} 条日程"
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    failures += "外部日历：${error.message ?: "同步失败"}"
+                }
             } else {
                 if (siyuanConfigured) {
                     try {

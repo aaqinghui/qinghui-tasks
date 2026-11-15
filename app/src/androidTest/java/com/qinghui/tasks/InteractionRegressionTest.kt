@@ -251,6 +251,110 @@ class InteractionRegressionTest {
     }
 
     @Test
+    fun externalCalendarCacheKeepsSubscriptionAndOccurrence() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val databaseName = "qinghui-external-calendar-test.db"
+        context.deleteDatabase(databaseName)
+        val store = com.qinghui.tasks.data.ExternalCalendarStore(context, databaseName)
+        try {
+            val subscription = com.qinghui.tasks.data.ExternalCalendarSubscription(
+                id = "sub-test",
+                kind = "ics",
+                name = "订阅测试",
+                url = "https://example.com/calendar.ics",
+                username = "",
+                color = "#336699",
+                enabled = true,
+                status = "ok",
+                lastError = "",
+                lastSyncedAt = "2026-11-16T00:00:00Z",
+                calendars = emptyList(),
+            )
+            val event = com.qinghui.tasks.data.ExternalEventOccurrence(
+                id = "occurrence-test",
+                subscriptionId = subscription.id,
+                calendarId = "calendar-test",
+                calendarName = "订阅测试",
+                calendarColor = subscription.color,
+                uid = "uid-test",
+                recurrenceId = "",
+                title = "外部日程",
+                description = "",
+                location = "",
+                startDate = "2026-11-16",
+                endDate = "2026-11-16",
+                startTime = "09:00",
+                endTime = "10:00",
+                allDay = false,
+                timezone = "Asia/Shanghai",
+                status = "confirmed",
+                url = "",
+                sourceName = subscription.name,
+                recurring = false,
+            )
+            store.replaceSubscriptions(listOf(subscription))
+            store.replaceEvents(listOf(event))
+
+            assertEquals(listOf(subscription.id), store.subscriptions().map { it.id })
+            assertEquals(
+                listOf(event.id),
+                store.events("2026-11-01", "2026-11-30").map { it.id },
+            )
+            store.pruneEventsExcept(emptySet())
+            assertTrue(store.events("2026-11-01", "2026-11-30").isEmpty())
+        } finally {
+            store.close()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
+    fun externalCalendarScreenShowsReadOnlyCalendarsAndOpensAddDialog() {
+        val subscription = com.qinghui.tasks.data.ExternalCalendarSubscription(
+            id = "sub-ui",
+            kind = "caldav",
+            name = "项目日历",
+            url = "https://dav.example.com",
+            username = "owner",
+            color = "#5479D4",
+            enabled = true,
+            status = "ok",
+            lastError = "",
+            lastSyncedAt = "2026-11-16T00:00:00Z",
+            calendars = listOf(
+                com.qinghui.tasks.data.ExternalCalendarInfo(
+                    id = "calendar-ui",
+                    name = "团队日程",
+                    description = "",
+                    color = "#5479D4",
+                    enabled = true,
+                    readOnly = true,
+                ),
+            ),
+        )
+        compose.setContent {
+            TestTheme {
+                ExternalCalendarScreen(
+                    subscriptions = listOf(subscription),
+                    serverConfigured = true,
+                    syncing = false,
+                    onBack = {},
+                    onAdd = {},
+                    onDelete = {},
+                    onRefresh = {},
+                )
+            }
+        }
+        compose.onNodeWithText("项目日历").assertIsDisplayed()
+        compose.onNodeWithText("团队日程").assertIsDisplayed()
+        compose.onNodeWithText("只读").assertIsDisplayed()
+        compose.onNodeWithContentDescription("添加订阅").performClick()
+        compose.onNodeWithText("添加外部日历").assertIsDisplayed()
+        compose.onNodeWithText("ICS / WebCal").assertIsDisplayed()
+        compose.onAllNodesWithText("CalDAV").onFirst().assertIsDisplayed()
+    }
+
+    @Test
     fun tabsKeepTheirCompositionsAndOnlyCurrentPageHandlesBack() {
         val pages = listOf("tasks", "matrix", "calendar")
         val mounts = mutableMapOf<String, Int>()

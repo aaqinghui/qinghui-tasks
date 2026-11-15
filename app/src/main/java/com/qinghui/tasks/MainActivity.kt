@@ -189,6 +189,12 @@ import com.qinghui.tasks.data.TaskPriority
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.ProjectFolder
 import com.qinghui.tasks.data.TaskRepository
+import com.qinghui.tasks.data.ExternalCalendarStore
+import com.qinghui.tasks.data.ExternalCalendarSubscription
+import com.qinghui.tasks.data.ExternalEventOccurrence
+import com.qinghui.tasks.data.EXTERNAL_CALENDAR_ID_PREFIX
+import com.qinghui.tasks.data.asCalendarTask
+import com.qinghui.tasks.data.isExternalCalendarTask
 import com.qinghui.tasks.data.repeatOccurrences
 import com.qinghui.tasks.data.repeatOccurrence
 import com.qinghui.tasks.data.supportsRepeatExpansion
@@ -199,6 +205,7 @@ import com.qinghui.tasks.sync.S3SettingsStore
 import com.qinghui.tasks.sync.S3SyncClient
 import com.qinghui.tasks.sync.HttpSettingsStore
 import com.qinghui.tasks.sync.HttpSyncClient
+import com.qinghui.tasks.sync.ExternalCalendarSyncClient
 import com.qinghui.tasks.sync.SyncWorkScheduler
 import com.qinghui.tasks.sync.SyncCoordinator
 import com.qinghui.tasks.sync.TaskCategoryStore
@@ -471,6 +478,7 @@ private fun QinghuiApp(
     val settings = remember { SiyuanSettingsStore(context) }
     val s3Settings = remember { S3SettingsStore(context) }
     val httpSettings = remember { HttpSettingsStore(context) }
+    val externalCalendarStore = remember { ExternalCalendarStore(context) }
     val categoryStore = remember { TaskCategoryStore(context) }
     val projectStore = remember { TaskProjectStore(context) }
     val projectFolderStore = remember { ProjectFolderStore(context) }
@@ -487,6 +495,10 @@ private fun QinghuiApp(
     var savedFilters by remember { mutableStateOf(taskFilterStore.all()) }
     var kanbanStatuses by remember { mutableStateOf(kanbanStatusStore.all()) }
     var conflictTasks by remember { mutableStateOf<List<Task>>(emptyList()) }
+    var externalSubscriptions by remember { mutableStateOf<List<ExternalCalendarSubscription>>(emptyList()) }
+    var externalEvents by remember { mutableStateOf<List<ExternalEventOccurrence>>(emptyList()) }
+    var selectedExternalEvent by remember { mutableStateOf<ExternalEventOccurrence?>(null) }
+    var externalCalendarSyncing by remember { mutableStateOf(false) }
     var taskTab by rememberSaveable {
         mutableStateOf(TaskTab.entries.firstOrNull { it.name == initialUiState.tab }?.takeIf { it in taskTabs } ?: TaskTab.Today)
     }
@@ -550,6 +562,7 @@ private fun QinghuiApp(
     var showAboutDialog by rememberSaveable { mutableStateOf(false) }
     var showS3Settings by remember { mutableStateOf(false) }
     var showHttpSettings by remember { mutableStateOf(false) }
+    var showExternalCalendars by rememberSaveable { mutableStateOf(false) }
     var settingsChildActive by remember { mutableStateOf(false) }
     var showNewProject by remember { mutableStateOf(false) }
     var showNewCategory by remember { mutableStateOf(false) }
@@ -677,6 +690,12 @@ private fun QinghuiApp(
         val rows = repository.all(includeDeleted = true)
         tasks = rows.filterNot { it.deleted }
         conflictTasks = rows.filter { it.hasAnySyncConflict }
+        externalSubscriptions = externalCalendarStore.subscriptions()
+        val today = LocalDate.now()
+        externalEvents = externalCalendarStore.events(
+            today.minusYears(2).toString(),
+            today.plusYears(5).toString(),
+        )
     }
 
     fun requestSync(manual: Boolean) {
@@ -708,6 +727,12 @@ private fun QinghuiApp(
                             summaries += "服务器拉取 ${result.pulled}、推送 ${result.pushed}、重复 ${result.duplicates}、冲突 ${result.conflicts}"
                         } catch (error: Exception) {
                             failures += "服务器：${error.message ?: "请检查网络和设置"}"
+                        }
+                        try {
+                            val result = ExternalCalendarSyncClient(context).syncAll()
+                            summaries += "外部日历 ${result.subscriptions} 个订阅、${result.events} 条日程"
+                        } catch (error: Exception) {
+                            failures += "外部日历：${error.message ?: "同步失败"}"
                         }
                     } else {
                         if (siyuanConfigured) {
@@ -743,6 +768,12 @@ private fun QinghuiApp(
                     projectFolders = projectFolderStore.all()
                     kanbanStatuses = kanbanStatusStore.all()
                     savedFilters = taskFilterStore.all()
+                    externalSubscriptions = externalCalendarStore.subscriptions()
+                    val today = LocalDate.now()
+                    externalEvents = externalCalendarStore.events(
+                        today.minusYears(2).toString(),
+                        today.plusYears(5).toString(),
+                    )
                     refreshed.forEach { NotificationScheduler.schedule(context, it) }
                     lastSyncAt = System.currentTimeMillis()
                     syncStatus = if (failures.isEmpty()) {
@@ -974,8 +1005,22 @@ private fun QinghuiApp(
     }
 
     fun requestTaskEdit(task: Task) {
+        if (isExternalCalendarTask(task)) {
+            selectedExternalEvent = externalEvents.firstOrNull {
+                task.id == EXTERNAL_CALENDAR_ID_PREFIX + it.id
+            }
+            return
+        }
         if (task.repeatSeriesId != null && task.repeatInstanceDate != null) repeatEditChoice = task
         else openEditor(task)
+    }
+
+    fun requestTaskQuickActions(task: Task) {
+        if (isExternalCalendarTask(task)) {
+            requestTaskEdit(task)
+        } else {
+            quickActionTask = task
+        }
     }
 
     fun toggleTaskPinned(task: Task) {
@@ -1087,19 +1132,42 @@ private fun QinghuiApp(
     }
 
     val calendarRange = remember(selectedDate, calendarViewMode) { calendarVisibleRange(selectedDate, calendarViewMode) }
+    LaunchedEffect(mainSection, calendarRange.first, calendarRange.second) {
+        if (mainSection != MainSection.Calendar || !httpSettings.isConfigured()) return@LaunchedEffect
+        delay(450)
+        runCatching {
+            withContext(Dispatchers.IO) {
+                ExternalCalendarSyncClient(context).syncWindow(
+                    calendarRange.first.minusMonths(1),
+                    calendarRange.second.plusMonths(1),
+                )
+            }
+            val today = LocalDate.now()
+            externalEvents = externalCalendarStore.events(
+                today.minusYears(2).toString(),
+                today.plusYears(5).toString(),
+            )
+        }
+    }
+    val externalCalendarTasks = remember(externalEvents) {
+        externalEvents.map(ExternalEventOccurrence::asCalendarTask)
+    }
     val calendarScopedTasks = remember(
         tasks,
+        externalCalendarTasks,
         calendarCategoryIds,
         calendarProjectId,
         calendarTagId,
         appSettings.completedTasksMode,
     ) {
         tasks.filter { task ->
-            (appSettings.completedTasksMode != CompletedTasksMode.Hide || !task.completed) &&
+            isExternalCalendarTask(task) || (
+                (appSettings.completedTasksMode != CompletedTasksMode.Hide || !task.completed) &&
                 (calendarCategoryIds.isEmpty() || task.categoryId in calendarCategoryIds) &&
                 (calendarProjectId == "全部" || task.projectId == calendarProjectId) &&
                 (calendarTagId == "全部" || calendarTagId in task.tagIds)
-        }
+                )
+        } + externalCalendarTasks
     }
     fun computeVisibleTasks(targetTab: TaskTab): List<Task> {
         val today = Task.today()
@@ -1112,7 +1180,7 @@ private fun QinghuiApp(
             }
             TaskTab.Calendar -> tasks.flatMap { task ->
                 if (task.supportsRepeatExpansion()) calendarRepeatOccurrences(task, calendarRange.first, calendarRange.second) else listOf(task)
-            }
+            } + externalCalendarTasks
             else -> tasks
         }
         val taskById = tasks.associateBy { it.id }
@@ -1129,9 +1197,12 @@ private fun QinghuiApp(
                     TaskTab.Upcoming -> !task.isAbandoned &&
                         calendarTaskOverlaps(task, actualTodayDate.plusDays(1), upcomingEnd)
                     TaskTab.Calendar -> {
-                        val categoryMatches = calendarCategoryIds.isEmpty() || task.categoryId in calendarCategoryIds
-                        val projectMatches = calendarProjectId == "全部" || task.projectId == calendarProjectId
-                        val tagMatches = calendarTagId == "全部" || calendarTagId in task.tagIds
+                        val categoryMatches = isExternalCalendarTask(task) ||
+                            calendarCategoryIds.isEmpty() || task.categoryId in calendarCategoryIds
+                        val projectMatches = isExternalCalendarTask(task) ||
+                            calendarProjectId == "全部" || task.projectId == calendarProjectId
+                        val tagMatches = isExternalCalendarTask(task) ||
+                            calendarTagId == "全部" || calendarTagId in task.tagIds
                         !task.isAbandoned && categoryMatches && projectMatches && tagMatches &&
                             calendarTaskOverlaps(task, calendarRange.first, calendarRange.second)
                     }
@@ -1275,6 +1346,7 @@ private fun QinghuiApp(
     }
     val calendarPageTasks = remember(
         tasks,
+        externalCalendarTasks,
         query,
         selectedDate,
         calendarViewMode,
@@ -1291,6 +1363,10 @@ private fun QinghuiApp(
         }
     }
     fun toggleTaskCompletion(task: Task) {
+        if (isExternalCalendarTask(task)) {
+            requestTaskEdit(task)
+            return
+        }
         if (task.id in pendingTaskActionIds) return
         pendingTaskActionIds = pendingTaskActionIds + task.id
         val willComplete = !task.completed
@@ -1712,7 +1788,7 @@ private fun QinghuiApp(
                                 filterActive = activeSavedFilter != null,
                                 onTaskToggle = ::toggleTaskCompletion,
                                 onTaskEdit = ::requestTaskEdit,
-                                onTaskQuickActions = { quickActionTask = it },
+                                onTaskQuickActions = ::requestTaskQuickActions,
                                 onSkipOccurrence = ::skipRepeatOccurrence,
                                 onMoveOverdue = { overdueTasks, targetDate ->
                                     moveOverdueTasks(overdueTasks, LocalDate.parse(targetDate))
@@ -1824,7 +1900,7 @@ private fun QinghuiApp(
                             onSelectTag = { calendarTagId = it },
                             onTaskToggle = ::toggleTaskCompletion,
                             onTaskEdit = ::requestTaskEdit,
-                            onTaskQuickActions = { quickActionTask = it },
+                            onTaskQuickActions = ::requestTaskQuickActions,
                             onSkipOccurrence = ::skipRepeatOccurrence,
                             onAddSlot = ::openNewTaskAt,
                             onMonthDayExpansionChanged = { calendarDayExpanded = it },
@@ -2654,7 +2730,93 @@ private fun QinghuiApp(
                 showCompletedTasks = true
             },
             onOpenSync = { showSettings = true },
+            onOpenExternalCalendars = { showExternalCalendars = true },
             onOpenAbout = { showAboutDialog = true },
+        )
+    }
+    AnimatedVisibility(
+        visible = showExternalCalendars,
+        modifier = Modifier.fillMaxSize(),
+        enter = fadeIn(tween(160)) + slideInHorizontally(tween(220)) { it / 12 },
+        exit = fadeOut(tween(100)) + slideOutHorizontally(tween(150)) { -it / 14 },
+    ) {
+        ExternalCalendarScreen(
+            subscriptions = externalSubscriptions,
+            serverConfigured = httpSettings.isConfigured(),
+            syncing = externalCalendarSyncing,
+            onBack = { showExternalCalendars = false },
+            onAdd = { draft ->
+                if (!externalCalendarSyncing) {
+                    externalCalendarSyncing = true
+                    scope.launch {
+                        try {
+                            val client = ExternalCalendarSyncClient(context)
+                            withContext(Dispatchers.IO) {
+                                client.createSubscription(
+                                    kind = draft.kind,
+                                    name = draft.name,
+                                    url = draft.url,
+                                    username = draft.username,
+                                    password = draft.password,
+                                )
+                                client.syncAll()
+                            }
+                            refresh()
+                            Toast.makeText(context, "外部日历已添加", Toast.LENGTH_SHORT).show()
+                        } catch (error: Exception) {
+                            Toast.makeText(context, "添加失败：${error.message ?: "请检查地址和凭据"}", Toast.LENGTH_LONG).show()
+                        } finally {
+                            externalCalendarSyncing = false
+                        }
+                    }
+                }
+            },
+            onDelete = { subscription ->
+                if (!externalCalendarSyncing) {
+                    externalCalendarSyncing = true
+                    scope.launch {
+                        try {
+                            val client = ExternalCalendarSyncClient(context)
+                            withContext(Dispatchers.IO) {
+                                client.deleteSubscription(subscription.id)
+                                client.syncAll()
+                            }
+                            refresh()
+                            Toast.makeText(context, "已删除外部日历订阅", Toast.LENGTH_SHORT).show()
+                        } catch (error: Exception) {
+                            Toast.makeText(context, "删除失败：${error.message ?: "请稍后重试"}", Toast.LENGTH_LONG).show()
+                        } finally {
+                            externalCalendarSyncing = false
+                        }
+                    }
+                }
+            },
+            onRefresh = { subscription ->
+                if (!externalCalendarSyncing) {
+                    externalCalendarSyncing = true
+                    scope.launch {
+                        try {
+                            val client = ExternalCalendarSyncClient(context)
+                            withContext(Dispatchers.IO) {
+                                client.refreshSubscription(subscription.id)
+                                client.syncAll()
+                            }
+                            refresh()
+                            Toast.makeText(context, "外部日历已刷新", Toast.LENGTH_SHORT).show()
+                        } catch (error: Exception) {
+                            Toast.makeText(context, "刷新失败：${error.message ?: "请稍后重试"}", Toast.LENGTH_LONG).show()
+                        } finally {
+                            externalCalendarSyncing = false
+                        }
+                    }
+                }
+            },
+        )
+    }
+    selectedExternalEvent?.let { event ->
+        ExternalEventDetailDialog(
+            event = event,
+            onDismiss = { selectedExternalEvent = null },
         )
     }
     if (showAboutDialog) {
@@ -2663,7 +2825,7 @@ private fun QinghuiApp(
             title = { Text("关于清辉清单", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("版本 0.9.0", color = Ink, style = MaterialTheme.typography.titleSmall)
+                    Text("版本 0.10.0", color = Ink, style = MaterialTheme.typography.titleSmall)
                     Text(
                         "本地优先的个人任务与日程应用。任务默认保存在本机 SQLite，可在设置中连接自己的清辉服务器、思源或 S3 备份。",
                         color = Muted,
@@ -2730,7 +2892,7 @@ private fun QinghuiApp(
             onBack = { showCompletedTasks = false },
             onToggle = ::toggleTaskCompletion,
             onEdit = ::requestTaskEdit,
-            onTaskQuickActions = { quickActionTask = it },
+            onTaskQuickActions = ::requestTaskQuickActions,
             onSkipOccurrence = ::skipRepeatOccurrence,
         )
     }
@@ -3999,7 +4161,7 @@ private fun CalendarTimeline(
 
 @Composable
 private fun CalendarTaskChip(task: Task, columnWidth: androidx.compose.ui.unit.Dp, onClick: (Task) -> Unit) {
-    val color = when (task.priority) {
+    val color = if (isExternalCalendarTask(task)) Blue else when (task.priority) {
         TaskPriority.HIGH -> HighRed
         TaskPriority.MEDIUM -> Amber
         TaskPriority.LOW -> Blue
@@ -4472,6 +4634,7 @@ internal fun TaskRow(
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val externalEvent = isExternalCalendarTask(task)
     val checklistItems = remember(task.checklistItemsJson) { task.checklistItems }
     val taskTags = remember(task.projectId, task.tagIdsJson, projects) {
         val projectTags = projects.firstOrNull { it.id == task.projectId }?.tags.orEmpty().associateBy { it.id }
@@ -4509,13 +4672,28 @@ internal fun TaskRow(
             verticalAlignment = Alignment.Top,
         ) {
             Box(Modifier.padding(top = 1.dp)) {
-                TaskCheckCircle(
-                    checked = task.completed,
-                    tint = Green,
-                    onToggle = onToggle,
-                    outerSize = 40.dp,
-                    innerSize = 21.dp,
-                )
+                if (externalEvent) {
+                    Box(
+                        Modifier.size(40.dp).clip(CircleShape)
+                            .background(BlueSoft),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Filled.CalendarMonth,
+                            contentDescription = "外部日程",
+                            tint = Blue,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                } else {
+                    TaskCheckCircle(
+                        checked = task.completed,
+                        tint = Green,
+                        onToggle = onToggle,
+                        outerSize = 40.dp,
+                        innerSize = 21.dp,
+                    )
+                }
             }
             if (!task.parentId.isNullOrBlank()) {
                 Spacer(Modifier.width(2.dp))
@@ -4561,7 +4739,7 @@ internal fun TaskRow(
                             val deadline = task.endDate.ifBlank { task.scheduleDate }
                             Text(
                                 taskScheduleLabel(task, referenceDate),
-                                color = if (deadline < referenceDate && !task.completed) HighRed else Muted,
+                                color = if (!externalEvent && deadline < referenceDate && !task.completed) HighRed else Muted,
                                 style = MaterialTheme.typography.labelSmall,
                                 maxLines = 1,
                             )
@@ -4598,8 +4776,10 @@ internal fun TaskRow(
                 }
             }
             Spacer(Modifier.width(8.dp))
-            Box(Modifier.padding(top = 6.dp)) {
-                TaskCategoryBadge(task.categoryId, categories)
+            if (!externalEvent) {
+                Box(Modifier.padding(top = 6.dp)) {
+                    TaskCategoryBadge(task.categoryId, categories)
+                }
             }
             if (onSkipInstance != null) {
                 Box(Modifier.padding(top = 1.dp)) {
