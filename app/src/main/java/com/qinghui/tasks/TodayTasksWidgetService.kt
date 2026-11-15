@@ -1,7 +1,5 @@
 package com.qinghui.tasks
 
-import android.app.PendingIntent
-import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
@@ -11,14 +9,10 @@ import java.time.LocalDate
 
 class TodayTasksWidgetService : RemoteViewsService() {
     override fun onGetViewFactory(intent: Intent): RemoteViewsFactory {
-        val appWidgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0)
-        return Factory(applicationContext, appWidgetId)
+        return Factory(applicationContext)
     }
 
-    private class Factory(
-        private val context: Context,
-        private val appWidgetId: Int,
-    ) : RemoteViewsFactory {
+    private class Factory(private val context: Context) : RemoteViewsFactory {
         private var today = LocalDate.now()
         private var snapshot = WidgetTaskSnapshot(emptyList(), false)
 
@@ -43,8 +37,20 @@ class TodayTasksWidgetService : RemoteViewsService() {
                 setTextViewText(R.id.today_widget_item_title, task.title)
                 setTextViewText(R.id.today_widget_item_meta, widgetTaskMeta(task, today))
                 setTextViewText(R.id.today_widget_item_check, "○")
-                setOnClickPendingIntent(R.id.today_widget_item_root, openTaskPending(task))
-                setOnClickPendingIntent(R.id.today_widget_item_check, toggleTaskPending(task))
+                setOnClickFillInIntent(
+                    R.id.today_widget_item_root,
+                    Intent().putExtra(
+                        TodayTasksWidgetProvider.EXTRA_ITEM_ACTION,
+                        TodayTasksWidgetProvider.ITEM_ACTION_OPEN,
+                    ).putExtra(TodayTasksWidgetProvider.EXTRA_TASK_ID, task.id),
+                )
+                setOnClickFillInIntent(
+                    R.id.today_widget_item_check,
+                    Intent().putExtra(
+                        TodayTasksWidgetProvider.EXTRA_ITEM_ACTION,
+                        TodayTasksWidgetProvider.ITEM_ACTION_TOGGLE,
+                    ).putExtra(TodayTasksWidgetProvider.EXTRA_TASK_ID, task.id),
+                )
             }
         }
 
@@ -57,30 +63,5 @@ class TodayTasksWidgetService : RemoteViewsService() {
 
         override fun hasStableIds(): Boolean = true
 
-        private fun openTaskPending(task: com.qinghui.tasks.data.Task): PendingIntent {
-            val intent = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                putExtra(MainActivity.EXTRA_OPEN_TASK_ID, task.id)
-            }
-            return PendingIntent.getActivity(
-                context,
-                appWidgetId * 100_000 + (task.id.hashCode() and 0xffff) * 4,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-        }
-
-        private fun toggleTaskPending(task: com.qinghui.tasks.data.Task): PendingIntent {
-            val intent = Intent(context, TodayTasksWidgetProvider::class.java).apply {
-                action = TodayTasksWidgetProvider.ACTION_TOGGLE_TASK
-                putExtra(TodayTasksWidgetProvider.EXTRA_TASK_ID, task.id)
-            }
-            return PendingIntent.getBroadcast(
-                context,
-                appWidgetId * 100_000 + (task.id.hashCode() and 0xffff) * 4 + 1,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-        }
     }
 }

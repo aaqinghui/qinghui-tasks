@@ -39,10 +39,8 @@
         <activity
             android:name=".WidgetQuickAddActivity"
             android:exported="false"
-            android:excludeFromRecents="true"
-            android:launchMode="singleTop"
-            android:theme="@style/Theme.QinghuiTasks.QuickCapture"
-            android:windowSoftInputMode="adjustResize" />
+            android:noHistory="true"
+            android:excludeFromRecents="true" />
         <service
             android:name=".TodayTasksWidgetService"
             android:exported="false"
@@ -65,6 +63,7 @@
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.qinghui.tasks.action.TASKS_CHANGED" />
+                <action android:name="com.qinghui.tasks.action.WIDGET_ITEM" />
                 <action android:name="com.qinghui.tasks.action.WIDGET_TOGGLE_TASK" />
                 <action android:name="com.qinghui.tasks.action.WIDGET_REFRESH" />
             </intent-filter>

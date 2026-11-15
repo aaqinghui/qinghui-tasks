@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.widget.RemoteViews
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskDatabase
@@ -32,9 +33,25 @@ class TodayTasksWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         when (intent.action) {
+            ACTION_WIDGET_ITEM -> {
+                val taskId = intent.getStringExtra(EXTRA_TASK_ID).orEmpty()
+                when (intent.getStringExtra(EXTRA_ITEM_ACTION)) {
+                    ITEM_ACTION_TOGGLE -> toggleTask(context, taskId)
+                    else -> openTask(context, taskId)
+                }
+            }
             ACTION_TOGGLE_TASK -> toggleTask(context, intent.getStringExtra(EXTRA_TASK_ID).orEmpty())
             TaskEvents.ACTION_TASKS_CHANGED, ACTION_REFRESH -> refreshAsync(context)
         }
+    }
+
+    private fun openTask(context: Context, taskId: String) {
+        if (taskId.isBlank()) return
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(MainActivity.EXTRA_OPEN_TASK_ID, taskId)
+        }
+        context.startActivity(intent)
     }
 
     private fun toggleTask(context: Context, taskId: String) {
@@ -84,8 +101,9 @@ class TodayTasksWidgetProvider : AppWidgetProvider() {
         val openToday = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
-        val openQuickAdd = Intent(context, WidgetQuickAddActivity::class.java).apply {
+        val openQuickAdd = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(MainActivity.EXTRA_OPEN_QUICK_ADD, true)
         }
         val openTodayPending = PendingIntent.getActivity(
             context,
@@ -113,6 +131,14 @@ class TodayTasksWidgetProvider : AppWidgetProvider() {
         views.setOnClickPendingIntent(R.id.today_widget_add, openQuickAddPending)
         views.setOnClickPendingIntent(R.id.today_widget_footer, openTodayPending)
         views.setEmptyView(R.id.today_widget_list, R.id.today_widget_empty)
+        val itemTemplate = PendingIntent.getBroadcast(
+            context,
+            appWidgetId * 100 + 7,
+            Intent(context, TodayTasksWidgetProvider::class.java).setAction(ACTION_WIDGET_ITEM),
+            PendingIntent.FLAG_UPDATE_CURRENT or
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0,
+        )
+        views.setPendingIntentTemplate(R.id.today_widget_list, itemTemplate)
         val adapterIntent = Intent(context, TodayTasksWidgetService::class.java).apply {
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
             data = Uri.parse(toUri(Intent.URI_INTENT_SCHEME))
@@ -126,7 +152,10 @@ class TodayTasksWidgetProvider : AppWidgetProvider() {
     companion object {
         const val ACTION_TOGGLE_TASK = "com.qinghui.tasks.action.WIDGET_TOGGLE_TASK"
         const val ACTION_REFRESH = "com.qinghui.tasks.action.WIDGET_REFRESH"
+        const val ACTION_WIDGET_ITEM = "com.qinghui.tasks.action.WIDGET_ITEM"
         const val EXTRA_TASK_ID = "widget_task_id"
-
+        const val EXTRA_ITEM_ACTION = "widget_item_action"
+        const val ITEM_ACTION_OPEN = "open"
+        const val ITEM_ACTION_TOGGLE = "toggle"
     }
 }
