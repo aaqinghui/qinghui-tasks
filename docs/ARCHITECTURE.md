@@ -28,6 +28,7 @@ SyncCoordinator
         |
         +---- SiyuanSyncClient (plugin JSON)
         +---- S3SyncClient (object JSON)
+        +---- ExternalCalendarSyncClient (server subscription feed)
         +---- WorkManager background sync
 
 NotificationScheduler -> AlarmManager -> ReminderReceiver
@@ -37,7 +38,7 @@ NotificationScheduler -> AlarmManager -> ReminderReceiver
 
 - 核心字段已覆盖任务、检查项、标签、重复、冲突和 tombstone。
 - 思源与 S3 同步已有远端快照、条件写入和失败状态。
-- FastAPI 后端、revision 同步、CLI 和 Agent Skill 已落地。
+- Go 后端、revision 同步、CLI 和 Agent Skill 已落地。
 - 外观、字号、底栏和已完成策略已通过 DataStore 持久化，主题与正文一起重组。
 - Android Keystore 已用于 token/secret。
 - 备份格式包含跨端所需的大部分领域数据。
@@ -73,9 +74,10 @@ app/
   platform/       # 通知、文件、凭据、小组件
 
 server/
-  app/            # HTTP API
-  migrations/     # 关系型数据库迁移
-  tests/
+  cmd/qinghui/      # Go 服务入口
+  internal/httpapi/ # HTTP 路由、任务/同步/外部日历 API
+  internal/store/   # GORM 模型、SQLite/MySQL 连接与迁移
+  internal/external/# ICS、CalDAV、RRULE 展开
 
 tools/qinghui-cli/         # Agent/人工命令行
 tools/android-device-tests/ # R8 优化包独立黑盒验收
@@ -96,6 +98,7 @@ tools/android-device-tests/ # R8 优化包独立黑盒验收
 
 - 思源：插件 JSON，兼容 `reminder.json`、项目/分类/文件夹/状态文件。
 - S3：单对象 JSON + ETag 条件写。
+- 外部日历：服务器持有 ICS/CalDAV 凭据；客户端只拉取标准化、只读的展开日程。
 
 ### 新增 HTTP
 

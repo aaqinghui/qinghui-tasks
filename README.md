@@ -1,6 +1,6 @@
 # 清辉清单
 
-清辉清单是一个以 Android 原生体验为先、面向个人服务器的任务与日程应用。Android 使用 Kotlin、Jetpack Compose 和 SQLite；Python/FastAPI 后端负责多端与 Agent 写入；思源与 S3 保留为兼容同步/备份路线。页面结构参考成熟待办产品的常见流程，视觉、组件和资源均由本项目独立实现。
+清辉清单是一个以 Android 原生体验为先、面向个人服务器的任务与日程应用。Android 使用 Kotlin、Jetpack Compose 和 SQLite；Go 后端负责多端同步、外部日历连接器与 Agent 写入；思源与 S3 保留为兼容同步/备份路线。页面结构参考成熟待办产品的常见流程，视觉、组件和资源均由本项目独立实现。
 
 本次可交付内容、验收结果和部署前注意事项见 [docs/DELIVERY.md](docs/DELIVERY.md)。
 交互与视觉重构的设计依据、组件规范和验收记录见 [docs/INTERACTION_REDESIGN.md](docs/INTERACTION_REDESIGN.md)。
@@ -34,7 +34,8 @@
 - 提醒通知使用清辉通知图标，标题直接显示任务名，并提供“完成”和“延后 10 分钟”动作；完成重复实例会同步写入对应实例状态。
 - 通知使用高重要性提醒频道，支持精确闹钟、重启/时区/时间变化/应用升级后重新调度；通知“完成”会立即更新本地并触发后台同步。
 - 在「同步与备份」中可配置自己的清辉服务器。Android 冷启动、回到前台、任务变化、通知/小组件操作后和联网后台任务都会同步；Token 使用 Android Keystore 加密保存。
-- `server/` 提供可部署的 FastAPI + MySQL/SQLite 后端，包含版本冲突、增量 revision、mutation 幂等和自然语言 Agent 接口。
+- 外部日历订阅支持公开 ICS / WebCal 和通用 CalDAV。服务器负责抓取、加密保存凭据、展开重复日程并把只读结果同步到客户端；外部日程只出现在日历视图，不进入任务统计、逾期或完成状态。
+- `server/` 提供可部署的 Go + MySQL/SQLite 后端，包含版本冲突、增量 revision、mutation 幂等、自然语言 Agent 接口和外部日历连接器。
 - `tools/qinghui-cli/` 提供 `qinghui` CLI；`.agents/skills/qinghui-tasks` 提供 Codex Skill，让 Agent 可以创建、查询、完成和移动日程。
 - 在「思源同步」中填入思源服务器地址和 API Token，可双向同步插件的 `reminder.json`，并读取 `project.json`、`project_folders.json`、`categories.json`、`reminder-settings.json` 显示桌面项目层级、分类和全局/项目自定义看板状态；任务看板状态可在手机端设置。
 - 可选配置 S3 兼容对象存储（AWS S3、MinIO 等），将任务和全部清单元数据同步到单个 JSON 对象。使用 SigV4、ETag `If-Match` 与首次创建 `If-None-Match: *` 防止并发覆盖；并发冲突会提示重试，不会静默覆盖。
@@ -64,7 +65,7 @@
 ```bash
 cd server
 cp .env.example .env
-# 修改 MYSQL_PASSWORD、MYSQL_ROOT_PASSWORD 和 QINGHUI_API_TOKEN
+# 修改 MYSQL_PASSWORD、MYSQL_ROOT_PASSWORD、QINGHUI_API_TOKEN 和 QINGHUI_SECRET_KEY
 docker compose up -d --build
 curl http://127.0.0.1:8080/health
 ```
@@ -82,6 +83,8 @@ SwiftUI 客户端工程位于 `ios/QinghuiTasks.xcodeproj`；数据核心与 And
 - 本机任务保存在应用私有目录的 SQLite 数据库中。
 - 配置清辉服务器后，服务器是主同步链路；Android 以本地 SQLite 继续离线工作，联网后通过 revision 增量拉取并推送脏数据。
 - 服务器模式记录 `serverVersion`、`serverRevision` 和远端冲突快照；版本冲突保留两端，不静默覆盖。
+- 外部日历账户和订阅保存在服务器；订阅 URL 与 CalDAV/ICS 密码使用 AES-GCM 加密，客户端只收到日历元数据和展开后的只读日程。
+- 外部日程缓存保存在独立的 `qinghui_external_calendars.db`，不会混入任务表；切换任务的数据源不会删除或改写订阅缓存。
 - 思源连接设置用于访问 `siyuan-plugin-task-note-management` 的任务、项目、文件夹、分类和看板配置 JSON；同步保留 `repeat`、`reminderTimes` 等任务字段，任务文件使用 `/api/file/getFile` 与 `/api/file/putFile`。
 - 检查清单以 `checklistItems` 数组写入思源任务 JSON，并包含在本地 JSON 备份和 S3 对象中；SQLite v9 会从已有思源同步快照迁移此字段。
 - 任务标签以 `tagIds` 写入思源任务 JSON，项目标签元数据写入 `project.json.tags`，并随本地备份和 S3 对象同步；SQLite v10 会从已有思源同步快照迁移标签。

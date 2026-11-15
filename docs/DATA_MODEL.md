@@ -1,7 +1,7 @@
 # 清辉清单数据模型
 
-本文定义客户端与服务端共享的领域语义。Android 当前使用 SQLite；
-未来服务器推荐 MySQL 8.0+ 或 PostgreSQL 15+。字段命名规则：
+本文定义客户端与服务端共享的领域语义。Android 当前使用 SQLite；服务器使用
+Go + GORM，生产推荐 MySQL 8.0+，开发可使用 SQLite。字段命名规则：
 数据库 `snake_case`，JSON/API `camelCase`。
 
 ## 1. 核心标识与时间
@@ -141,6 +141,23 @@ Android 当前将同一规则与实例覆盖保存在 `tasks.repeat_json`，并�
 `end_date`, `end_time`, `reminder_times_json`, `completed`, `skipped`,
 `version`, `updated_at`。一个任务一个实例日唯一。
 
+### external_subscriptions / external_calendars
+
+外部日历是独立于任务的只读领域，不与 `task` 共用表：
+
+| 表 | 关键字段 |
+| --- | --- |
+| `external_subscriptions` | `id`, `workspace_id`, `kind` (`ics/caldav`), `name`, `url`, `username`, `secret_enc`, `color`, `enabled`, `status`, `last_error`, `last_synced_at` |
+| `external_calendars` | `id`, `subscription_id`, `remote_id`, `name`, `description`, `color`, `enabled`, `read_only` |
+| `external_events` | `id`, `calendar_id`, `uid`, `recurrence_id`, `etag`, `summary`, `description`, `location`, `start_at`, `end_at`, `all_day`, `timezone`, `rrules`, `rdates`, `exdates`, `status`, `url` |
+
+`external_events` 只保存系列主记录和 `RECURRENCE-ID` 例外，不保存未来数百周的实例行。
+查询 `/external-events?from&to` 时按窗口展开。客户端在独立 SQLite 数据库
+`qinghui_external_calendars.db` 缓存订阅和最近窗口的展开结果，不把事件写入任务表。
+
+CalDAV/ICS 的订阅 URL 和凭据只加密保存在服务器，使用 `QINGHUI_SECRET_KEY`
+派生的 AES-GCM 密钥；客户端永远不接收已保存密码。
+
 ## 6. 同步与鉴权
 
 ### sync_change
@@ -163,8 +180,8 @@ append-only oplog：
 
 ## 7. MySQL 8 参考 DDL
 
-当前服务端启动时由 SQLAlchemy `create_all` 建新表，并由
-`schema_migrations` 记录版本；已实现的第一条迁移是 `pinned` 字段。
+当前 Go 服务启动时由 GORM `AutoMigrate` 建新表，并由
+`schema_migrations` 记录版本；已实现迁移包含 `pinned` 和外部日历表。
 完整可执行的 MySQL 迁移文件和下列目标表仍将在后端里程碑维护在
 `server/migrations/`。核心表如下：
 

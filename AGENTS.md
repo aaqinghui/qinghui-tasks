@@ -27,11 +27,12 @@
 - `AppPreferences.kt`：主题、字号、动态取色、底栏顺序和已完成策略的 DataStore。
 - `DesignSystem.kt`：颜色、语义 token、字体、形状、动效和系统栏外观。
 - `AppSettingsScreen.kt` / `CompletedTasksArchiveScreen.kt`：全屏设置与已完成归档。
+- `ExternalCalendarScreen.kt` / `ExternalCalendarSyncClient.kt`：外部日历订阅、只读详情与独立缓存。
 - `CalendarMonthView.kt` / `CalendarProjection.kt`：月历网格、异步月份投影和展开布局。
 - `RetainedPageHost.kt`：保留主分区组合，只放置和绘制当前页面。
 - `MatrixBoard.kt` / `QuickAddDialog.kt`：矩阵卡片和贴合 IME 的快速录入面板。
-- `app/src/main/java/com/qinghui/tasks/sync/`：思源、S3、WorkManager 同步。
-- `server/`：FastAPI + SQLAlchemy 个人服务器，支持任务 CRUD、revision 同步与 Agent 写入。
+- `app/src/main/java/com/qinghui/tasks/sync/`：思源、S3、外部日历和 WorkManager 同步。
+- `server/`：Go + GORM 个人服务器，支持任务 CRUD、revision 同步、Agent 写入与 ICS/CalDAV 外部日历连接器。
 - `tools/qinghui-cli/`：零第三方依赖的 `qinghui` 命令行。
 - `tools/android-device-tests/`：独立设备验收 APK，可黑盒测试 R8 优化包。
 - `.agents/skills/qinghui-tasks/`：Agent 创建/查询日程的仓库内 Skill 源。
@@ -56,10 +57,13 @@
 ./gradlew :app:lintDebug
 ./gradlew :app:assembleRelease
 ./gradlew :device-tests:assembleDebug
-PYTHONPATH=server python3 -m unittest discover -s server/tests -v
+(cd server && go test ./... && go vet ./...)
 java -version
 adb devices -l
 ```
+
+外部日历必须保持独立领域：服务器保存订阅与加密凭据，客户端只能读取标准化日程；
+不得把外部事件写入任务表、matrix/today 统计或任务同步 oplog。RRULE 只在查询窗口展开。
 
 Android 设计验收默认使用 `emulator-5556`，绝不要操作 `emulator-5554`。
 需要看真实视觉时优先使用有系统 UI 的 `qinghui_visual_api36` AVD；ATD
@@ -202,7 +206,7 @@ adb -s emulator-5556 shell am instrument -w \
 
 版本号写在 `app/build.gradle.kts` 的 `defaultConfig`：
 
-- 当前基线：`versionName = "0.9.0"`，`versionCode = 14`。
+- 当前基线：`versionName = "0.10.0"`，`versionCode = 15`。
 - `versionCode` 是发布计数器：每次对外分发 APK 至少递增 1；只改 `versionName` 不改
   `versionCode` 视为无效发布。内部调试构建可以不升，但不得作为对外更新包发送。
 - `versionName` 使用 `主版本.次版本.修订版本`，按兼容性而不是按提交数量递增。

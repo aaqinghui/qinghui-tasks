@@ -23,14 +23,14 @@ V1 是单用户/个人工作区 API，但数据模型保留 `workspaceId`，为�
 稳定错误码：
 
 当前实现会返回 `VALIDATION`、`UNAUTHORIZED`、`NOT_FOUND`、`CONFLICT`、
-`INVARIANT`、`INTERNAL`；`FORBIDDEN`、`REVISION_MISMATCH`、`RATE_LIMITED`
+`INVARIANT`、`UPSTREAM`、`INTERNAL`；`FORBIDDEN`、`REVISION_MISMATCH`、`RATE_LIMITED`
 和请求级 `requestId` 是后续扩展字段，当前不能假设已经存在。
 
 HTTP 状态：400/401/403/404/409/429/500。客户端不得根据 `message` 做逻辑判断。
 
 ## 2. 认证
 
-当前仓库中的 FastAPI 服务使用单个服务端环境变量 Token：
+当前仓库中的 Go 服务使用单个服务端环境变量 Token：
 
 ```bash
 QINGHUI_API_TOKEN=...
@@ -220,9 +220,86 @@ Android 客户端在本地根据 `repeat` 规则做日期投影。需要跨端 o
 
 - `GET /health`：仅返回 `{ "status": "ok" }`，不泄露版本/数据库信息。
 - `GET /v1/me`：需鉴权，返回 workspace 与 revision。
-- `GET /openapi.json`：FastAPI 默认生成；生产环境应由反向代理限制访问。
 
-## 7. 兼容策略
+## 7. 外部日历订阅
+
+外部日历由服务器连接，客户端不直接访问 CalDAV/ICS，也不在本地解析 RRULE。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/external-calendars` | 列出订阅与日历 |
+| POST | `/external-calendars` | 新增 ICS/WebCal 或 CalDAV 订阅 |
+| PATCH | `/external-calendars/{id}` | 修改名称、地址、凭据、颜色或启用状态 |
+| DELETE | `/external-calendars/{id}` | 删除订阅与缓存 |
+| POST | `/external-calendars/{id}/refresh` | 立即刷新 |
+| PATCH | `/external-calendars/{id}/calendars/{calendarID}` | 修改子日历名称、颜色或可见性 |
+| GET | `/external-events?from=YYYY-MM-DD&to=YYYY-MM-DD` | 返回窗口内展开后的只读日程 |
+
+新增 ICS：
+
+```json
+{
+  "kind": "ics",
+  "name": "项目日历",
+  "url": "https://example.com/calendar.ics",
+  "username": "",
+  "password": "",
+  "color": "#5479D4",
+  "enabled": true
+}
+```
+
+新增 CalDAV：
+
+```json
+{
+  "kind": "caldav",
+  "name": "日历账户",
+  "url": "https://dav.example.com",
+  "username": "owner",
+  "password": "app-specific-password",
+  "color": "#5479D4",
+  "enabled": true
+}
+```
+
+响应中的密码永不为空值返回。服务器使用 `QINGHUI_SECRET_KEY` 派生 AES-GCM 密钥加密
+订阅 URL 和凭据；URL 只在已鉴权响应中解密，日志不记录凭据和日程正文。
+
+查询窗口最多 3660 天，返回字段：
+
+```json
+{
+  "events": [
+    {
+      "id": "evt_...@20261116T010000Z",
+      "subscriptionId": "sub_...",
+      "calendarId": "cal_...",
+      "calendarName": "项目日历",
+      "calendarColor": "#5479D4",
+      "uid": "meeting-1",
+      "title": "评审",
+      "description": "",
+      "location": "会议室 A",
+      "startDate": "2026-11-16",
+      "endDate": "2026-11-16",
+      "startTime": "09:00",
+      "endTime": "10:00",
+      "allDay": false,
+      "timezone": "Asia/Shanghai",
+      "status": "confirmed",
+      "sourceName": "项目日历",
+      "recurring": true
+    }
+  ],
+  "from": "2026-11-01",
+  "to": "2026-11-30"
+}
+```
+
+外部日程是只读数据，不属于任务实体，不能通过任务更新、完成或删除接口修改。
+
+## 8. 兼容策略
 
 - URL 主版本升级才允许破坏性变更；新增字段向后兼容。
 - 客户端忽略未知字段，未知枚举值降级为默认并记录一次警告。

@@ -1,67 +1,91 @@
 # 清辉清单服务器
 
-单用户、个人工作区的清辉清单后端。Android 客户端和 Agent CLI 共用这一套
-REST/sync API；Web 管理端仍是后续能力。默认部署使用 FastAPI + MySQL 8.4，测试使用
-内存 SQLite。
+单用户、个人工作区的 Go 后端。Android 客户端、CLI 和 Agent 共用同一套
+REST/sync API。默认部署使用 Go + MySQL 8.4，开发和测试可使用 SQLite。
 
 ## 能力
 
-- Bearer token 鉴权；token 只从服务端环境变量读取，不写入仓库。
-- 任务 CRUD、完成、移动、软删除、检查项、提醒、标签、重复规则。
-- `/v1/sync/pull`、`/v1/sync/push` 增量同步；mutation 幂等。
-- `/v1/agent/commands` 接收自然语言，供 CLI 和 Agent 使用。
-- 项目、分类、文件夹、看板列的只读元数据与默认种子；独立 CRUD 仍是后续接口。
-- Healthcheck 和 Docker Compose 部署说明。
+- Bearer Token 鉴权、任务 CRUD、完成、移动、软删除、检查项、提醒、标签和重复规则。
+- `/v1/sync/pull`、`/v1/sync/push` 增量同步与 mutation 幂等。
+- `/v1/agent/commands` 自然语言快速录入。
+- 项目、分类、文件夹、看板列和筛选器元数据。
+- ICS / WebCal 与通用 CalDAV 外部日历订阅。
+- 外部日程只读存储、RRULE/RDATE/EXDATE/例外日程按查询窗口动态展开。
+- MySQL/SQLite 自动建表与 `schema_migrations` 版本记录。
 
-## 本地启动
+## 环境变量
+
+| 变量 | 说明 |
+| --- | --- |
+| `QINGHUI_API_TOKEN` | 必填，至少使用 32 字节随机值 |
+| `QINGHUI_SECRET_KEY` | 外部日历凭据加密密钥；未设置时回退到 API Token |
+| `QINGHUI_DATABASE_URL` | `mysql://user:pass@host/db` 或 `sqlite:///./data/qinghui.db` |
+| `QINGHUI_WORKSPACE_ID` | 默认 `ws_default` |
+| `QINGHUI_TIMEZONE` | 默认 `Asia/Shanghai` |
+| `QINGHUI_EXTERNAL_SYNC_SECONDS` | 外部日历后台刷新间隔，默认 900 秒 |
+| `QINGHUI_EXTERNAL_SYNC_ON_BOOT` | 启动时是否立即刷新外部日历 |
+
+`.env` 由程序在 `server/` 目录启动时读取；Docker Compose 通过 `env_file` 注入。
+
+## Docker 启动
 
 ```bash
 cd server
 cp .env.example .env
-# 修改 .env 中两个密码和 QINGHUI_API_TOKEN
+# 修改两个数据库密码、API Token 和 SECRET_KEY
 docker compose up -d --build
 curl http://127.0.0.1:8080/health
 ```
 
-不要把 `server/.env` 提交到 Git。
-
-不通过 Docker 的 SQLite 开发模式：
+## 本地 SQLite
 
 ```bash
 cd server
 export QINGHUI_DATABASE_URL="sqlite:///./data/qinghui.db"
 export QINGHUI_API_TOKEN="dev-only-long-random-token"
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-PYTHONPATH=. .venv/bin/uvicorn app.main:create_app --factory --reload
+export QINGHUI_SECRET_KEY="dev-only-secret-key"
+go run ./cmd/qinghui
 ```
 
-## 测试
+## 测试与检查
 
 ```bash
-PYTHONPATH=server python3 -m unittest discover -s server/tests -v
+cd server
+go test ./...
+go vet ./...
 ```
 
-测试覆盖鉴权、任务 CRUD、版本冲突、标签复用、同步幂等、pull 和 Agent 快速录入。
+测试覆盖鉴权、任务生命周期、父子循环、版本冲突、同步幂等、筛选器、自然语言录入，
+以及 ICS 订阅、重复日程改期和全天日程展开。
 
-## API
+## 外部日历
 
-完整契约见 [`docs/API.md`](../docs/API.md)。最小调用：
+新增订阅：
 
 ```bash
-TOKEN="你的 QINGHUI_API_TOKEN"
-curl -H "Authorization: Bearer $TOKEN" \
+curl -X POST \
+  -H "Authorization: Bearer $QINGHUI_API_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"title":"交周报","dueDate":"2026-11-14","dueTime":"15:00"}' \
-  http://127.0.0.1:8080/v1/tasks
+  -d '{"kind":"ics","name":"项目日历","url":"https://example.com/feed.ics"}' \
+  http://127.0.0.1:8080/v1/external-calendars
+```
+
+CalDAV 使用同一入口，`kind` 改为 `caldav`，并提供 `url`、`username`、`password`。
+服务器加密保存订阅 URL 和应用专用密码；密码不返回给客户端，URL 只在已鉴权响应中解密。
+
+查询某个时间窗口内的展开日程：
+
+```bash
+curl -H "Authorization: Bearer $QINGHUI_API_TOKEN" \
+  "http://127.0.0.1:8080/v1/external-events?from=2026-11-01&to=2026-11-30"
 ```
 
 ## 安全与运维
 
 - 生产环境必须放在 HTTPS 反向代理之后，只暴露 API，不直接暴露 MySQL。
-- `QINGHUI_API_TOKEN` 应至少 32 字节随机值，例如 `openssl rand -hex 32`。
+- API Token 和 `QINGHUI_SECRET_KEY` 使用不同的随机值。
 - 定期备份 MySQL volume，并在另一台机器演练恢复。
-- 当前 API 是单用户模型；`workspaceId` 已保留，多用户/共享清单需后续迁移。
-- 当前首次启动由 SQLAlchemy 建表。修改既有表结构前必须新增版本化迁移，
-  不要依赖 `create_all` 自动改表；当前启动会创建 `schema_migrations` 并执行
-  `pinned` 的首条迁移。
+- 从旧 Python 服务迁移前先完整备份数据库；Go 服务会补齐 `schema_migrations` 和
+  外部日历表，但不会自动回滚旧服务写入的数据。
+- 外部日历可能包含私人日程。服务器日志不记录原始 URL、用户名、密码或日程正文。
+- CalDAV/ICS 请求限制响应体大小、连接时间和总超时，并支持 HTTP 基本认证。

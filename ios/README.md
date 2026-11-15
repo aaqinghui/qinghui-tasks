@@ -2,6 +2,7 @@
 
 原生 SwiftUI 客户端，和 Android 共用 `qinghui.tasks.backup` JSON 格式、任务字段、SQLite 本地存储以及思源/S3 同步协议。
 备份往返会保留任务的 `pinned` 置顶字段和 `taskFilters` 命名筛选器原始 JSON，避免 Android/iOS 交叉导入时丢数据。
+外部日历订阅当前由 Go 服务器与 Android 客户端实现；iOS 可复用同一 `/v1/external-events` 只读接口，但本阶段不做 UI 验收。
 
 ## 工程
 
