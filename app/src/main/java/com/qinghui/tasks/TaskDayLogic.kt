@@ -23,6 +23,9 @@ internal fun selectedDayTaskOccurrences(tasks: List<Task>, selectedDate: String)
     return tasks.flatMap { taskOccurrencesCoveringDate(it, date) }
 }
 
+internal fun todayTaskOccurrences(tasks: List<Task>, today: LocalDate): List<Task> =
+    tasks.flatMap { taskOccurrencesCoveringDate(it, today) }
+
 internal fun overdueTaskOccurrences(tasks: List<Task>, today: String): List<Task> {
     val todayDate = runCatching { LocalDate.parse(today) }.getOrElse { LocalDate.now() }
     val rangeEnd = todayDate.minusDays(1)

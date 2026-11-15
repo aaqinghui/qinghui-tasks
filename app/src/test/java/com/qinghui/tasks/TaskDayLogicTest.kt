@@ -4,6 +4,7 @@ import com.qinghui.tasks.data.Task
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
 
 class TaskDayLogicTest {
     @Test
@@ -41,6 +42,19 @@ class TaskDayLogicTest {
         assertEquals(1, occurrences.size)
         assertEquals("daily::2026-11-15", occurrences.single().id)
         assertEquals("2026-11-15", occurrences.single().scheduleDate)
+    }
+
+    @Test
+    fun todayListAlwaysUsesActualTodayInsteadOfBrowsingDate() {
+        val past = Task(id = "past", title = "12号任务", dueDate = "2026-11-12")
+        val today = Task(id = "today", title = "15号任务", dueDate = "2026-11-15")
+        val future = Task(id = "future", title = "17号任务", dueDate = "2026-11-17")
+        val tasks = listOf(past, today, future)
+
+        assertEquals(
+            listOf(today),
+            todayTaskOccurrences(tasks, LocalDate.of(2026, 11, 15)),
+        )
     }
 
     @Test

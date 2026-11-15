@@ -337,11 +337,10 @@ internal fun projectDisplayName(project: TaskProject): String =
 
 private fun taskPageTitle(
     tab: TaskTab,
-    selectedDate: String,
     selectedProjectId: String,
     projects: List<TaskProject>,
 ): String = when {
-    tab == TaskTab.Today -> if (selectedDate == Task.today()) "今天" else "日程"
+    tab == TaskTab.Today -> "今天"
     tab == TaskTab.Lists && selectedProjectId != "全部" ->
         projects.firstOrNull { it.id == selectedProjectId }?.let(::projectDisplayName) ?: "清单"
     else -> tab.title
@@ -980,16 +979,9 @@ private fun QinghuiApp(
     }
     fun computeVisibleTasks(targetTab: TaskTab): List<Task> {
         val today = Task.today()
-        val todayDate = LocalDate.parse(selectedDate)
         val actualTodayDate = LocalDate.parse(today)
         val candidates = when (targetTab) {
-            TaskTab.Today -> tasks.flatMap { task ->
-                if (task.supportsRepeatExpansion()) {
-                    taskOccurrencesCoveringDate(task, todayDate)
-                } else {
-                    listOf(task)
-                }
-            }
+            TaskTab.Today -> todayTaskOccurrences(tasks, actualTodayDate)
             TaskTab.Upcoming -> tasks.flatMap { task ->
                 if (task.supportsRepeatExpansion()) task.repeatOccurrences(actualTodayDate.plusDays(1), actualTodayDate.plusDays(60)) else listOf(task)
             }
@@ -1009,7 +1001,7 @@ private fun QinghuiApp(
                         (selectedTagId == "全部" || selectedTagId in task.tagIds)
                     TaskTab.Today -> !task.isAbandoned &&
                         task.scheduleDate.isNotBlank() &&
-                        calendarTaskCoversDate(task, LocalDate.parse(selectedDate))
+                        calendarTaskCoversDate(task, actualTodayDate)
                     TaskTab.Upcoming -> !task.isAbandoned && (task.scheduleDate > today || (task.endDate > today && task.scheduleDate <= today))
                     TaskTab.Calendar -> {
                         val categoryMatches = calendarCategoryIds.isEmpty() || task.categoryId in calendarCategoryIds
@@ -1403,12 +1395,10 @@ private fun QinghuiApp(
                             title = if (query.isNotBlank()) {
                                 "搜索"
                             } else {
-                                taskPageTitle(taskTab, selectedDate, selectedProjectId, projects)
+                                taskPageTitle(taskTab, selectedProjectId, projects)
                             },
-                            selectedDate = selectedDate,
                             pendingCount = currentTasks.count { !it.completed } +
-                                if (taskTab == TaskTab.Today && selectedDate == actualToday) todayOverdueTasks.size else 0,
-                            allTasks = tasks,
+                                if (taskTab == TaskTab.Today) todayOverdueTasks.size else 0,
                             categories = categories,
                             projects = projects,
                             selectedCategory = selectedCategory,
@@ -1416,13 +1406,6 @@ private fun QinghuiApp(
                             query = query,
                             searchOpen = searchOpen && activeSection == mainSection,
                             onOpenDrawer = { scope.launch { drawerState.open() } },
-                            onSelectDate = { selectedDate = it },
-                            onPickDate = {
-                                val initial = runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() }
-                                DatePickerDialog(context, { _, year, month, day ->
-                                    selectedDate = "%04d-%02d-%02d".format(year, month + 1, day)
-                                }, initial.year, initial.monthValue - 1, initial.dayOfMonth).show()
-                            },
                             onToggleSearch = {
                                 if (searchOpen) closeSearch() else searchOpen = true
                             },
@@ -1640,10 +1623,11 @@ private fun QinghuiApp(
         QuickAddDialog(
             title = quickAddTitle,
             saving = quickAddSaving,
-            defaultDate = selectedDate.takeIf {
-                mainSection == MainSection.Calendar ||
-                    (mainSection == MainSection.Tasks && taskTab == TaskTab.Today)
-            }.orEmpty(),
+            defaultDate = when {
+                mainSection == MainSection.Calendar -> selectedDate
+                mainSection == MainSection.Tasks && taskTab == TaskTab.Today -> Task.today()
+                else -> ""
+            },
             projects = projects.filterNot { it.archived },
             categories = categories,
             defaultProjectId = if (
@@ -1753,10 +1737,11 @@ private fun QinghuiApp(
             },
             defaultPriority = editorDefaultPriority,
             defaultDueDate = editorDefaultDueDate.ifBlank {
-                selectedDate.takeIf {
-                    mainSection == MainSection.Calendar ||
-                        (mainSection == MainSection.Tasks && taskTab == TaskTab.Today)
-                }.orEmpty()
+                when {
+                    mainSection == MainSection.Calendar -> selectedDate
+                    mainSection == MainSection.Tasks && taskTab == TaskTab.Today -> Task.today()
+                    else -> ""
+                }
             },
             defaultDueTime = editorDefaultDueTime,
             defaultReminderTimesJson = editorDefaultReminderTimesJson,
@@ -2364,9 +2349,7 @@ private fun QinghuiApp(
 private fun TaskPageHeader(
     currentTab: TaskTab,
     title: String,
-    selectedDate: String,
     pendingCount: Int,
-    allTasks: List<Task>,
     categories: List<TaskCategory>,
     projects: List<TaskProject>,
     selectedCategory: String,
@@ -2374,8 +2357,6 @@ private fun TaskPageHeader(
     query: String,
     searchOpen: Boolean,
     onOpenDrawer: () -> Unit,
-    onSelectDate: (String) -> Unit,
-    onPickDate: () -> Unit,
     onToggleSearch: () -> Unit,
     onQueryChange: (String) -> Unit,
     onShowSort: () -> Unit,
@@ -2442,48 +2423,17 @@ private fun TaskPageHeader(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val dateInteraction = remember { MutableInteractionSource() }
-                val haptic = LocalHapticFeedback.current
-                Row(
-                    modifier = Modifier
-                        .heightIn(min = 36.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .pressScale(dateInteraction, pressedScale = 0.97f)
-                        .clickable(
-                            interactionSource = dateInteraction,
-                            indication = null,
-                        ) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onPickDate()
-                        }
-                        .padding(start = 10.dp, end = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    Text(
-                        todayDisplay(selectedDate),
-                        color = MutedStrong,
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                    Icon(
-                        Icons.Filled.ChevronRight,
-                        contentDescription = null,
-                        tint = Muted,
-                        modifier = Modifier.size(15.dp),
-                    )
-                }
+                Text(
+                    todayDisplay(Task.today()),
+                    color = MutedStrong,
+                    style = MaterialTheme.typography.labelLarge,
+                )
                 Text(
                     "$pendingCount 项待完成",
                     color = Muted,
                     style = MaterialTheme.typography.labelMedium,
                 )
             }
-            TodayDateRail(
-                selectedDate = selectedDate,
-                tasks = allTasks,
-                onSelectDate = onSelectDate,
-            )
         }
         if (currentTab == TaskTab.Inbox && query.isBlank()) {
             CategoryFilters(selectedCategory, categories, onSelect = onSelectCategory)
@@ -2809,111 +2759,6 @@ private fun HeaderSearchField(
 }
 
 @Composable
-private fun TodayDateRail(
-    selectedDate: String,
-    tasks: List<Task>,
-    onSelectDate: (String) -> Unit,
-) {
-    val today = LocalDate.now()
-    val haptic = LocalHapticFeedback.current
-    val selected = runCatching { LocalDate.parse(selectedDate) }.getOrElse { today }
-    val start = remember(today, selected) { minOf(today.minusDays(180), selected.minusDays(14)) }
-    val end = remember(today, selected) { maxOf(today.plusDays(365), selected.plusDays(14)) }
-    val dates = remember(start, end) {
-        buildList {
-            var cursor = start
-            while (!cursor.isAfter(end)) {
-                add(cursor)
-                cursor = cursor.plusDays(1)
-            }
-        }
-    }
-    val taskCountsByDate = remember(tasks) {
-        tasks.asSequence()
-            .filter { !it.completed && it.scheduleDate.isNotBlank() }
-            .groupingBy { it.scheduleDate }
-            .eachCount()
-    }
-    val selectedIndex = ChronoUnit.DAYS.between(start, selected).toInt().coerceAtLeast(0)
-    val listState = rememberLazyListState(
-        initialFirstVisibleItemIndex = (selectedIndex - 2).coerceAtLeast(0),
-    )
-    LaunchedEffect(selectedDate) {
-        val selectedIsVisible = listState.layoutInfo.visibleItemsInfo.any { it.index == selectedIndex }
-        if (!selectedIsVisible) {
-            listState.scrollToItem((selectedIndex - 2).coerceAtLeast(0))
-        }
-    }
-    LazyRow(
-        state = listState,
-        modifier = Modifier.fillMaxWidth(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        items(dates, key = { it.toString() }) { date ->
-            val iso = date.toString()
-            val active = date == selected
-            val isToday = date == today
-            val count = taskCountsByDate[iso] ?: 0
-            val interactionSource = remember(iso) { MutableInteractionSource() }
-            val background by animateColorAsState(
-                targetValue = when {
-                    active -> Blue
-                    isToday -> BlueSoft
-                    else -> MaterialTheme.colorScheme.surfaceVariant
-                },
-                animationSpec = tween(140),
-                label = "today-date-rail",
-            )
-            Column(
-                modifier = Modifier.width(44.dp).heightIn(min = 58.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(background)
-                    .pressScale(interactionSource, pressedScale = 0.94f)
-                    .selectable(
-                        selected = active,
-                        interactionSource = interactionSource,
-                        indication = null,
-                        role = Role.Button,
-                    ) {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onSelectDate(iso)
-                    }
-                    .padding(vertical = 5.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text(
-                    listOf("一", "二", "三", "四", "五", "六", "日")[date.dayOfWeek.value - 1],
-                    color = when {
-                        active -> Color.White.copy(alpha = 0.82f)
-                        isToday -> Blue
-                        else -> Muted
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                )
-                Text(
-                    date.dayOfMonth.toString(),
-                    color = if (active) Color.White else if (isToday) Blue else Ink,
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                Box(
-                    Modifier.padding(top = 2.dp).size(3.dp).clip(CircleShape)
-                        .background(
-                            when {
-                                count > 0 && active -> Color.White
-                                count > 0 -> Blue
-                                isToday -> Blue.copy(alpha = 0.55f)
-                                else -> Color.Transparent
-                            },
-                        ),
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun TaskPageContent(
     currentTab: TaskTab,
     currentTasks: List<Task>,
@@ -2935,7 +2780,6 @@ private fun TaskPageContent(
     val completed = currentTasks.filter { it.completed }
     val overdue = if (
         currentTab == TaskTab.Today &&
-        selectedDate == actualToday &&
         query.isBlank()
     ) {
         overdueTasks
@@ -2951,7 +2795,7 @@ private fun TaskPageContent(
                 "待办都完成了"
             } else {
                 when (currentTab) {
-                    TaskTab.Today -> if (selectedDate == Task.today()) "今天还没有安排" else "这一天还没有安排"
+                    TaskTab.Today -> "今天还没有安排"
                     TaskTab.Upcoming -> "未来没有待办"
                     TaskTab.Inbox -> "收集箱是空的"
                     TaskTab.Lists -> "这份清单还没有任务"
@@ -2979,7 +2823,7 @@ private fun TaskPageContent(
         "搜索结果"
     } else {
         when (currentTab) {
-            TaskTab.Today -> if (selectedDate == actualToday) "今天" else todayDisplay(selectedDate)
+            TaskTab.Today -> "今天"
             TaskTab.Inbox -> "收集箱"
             TaskTab.Upcoming -> "未来 7 天"
             TaskTab.Lists -> "任务"
