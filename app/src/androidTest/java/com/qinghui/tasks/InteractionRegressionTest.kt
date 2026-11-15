@@ -101,6 +101,37 @@ class InteractionRegressionTest {
     }
 
     @Test
+    fun taskEditorAddsChecklistInlineBelowDescription() {
+        compose.setContent {
+            TestTheme {
+                TaskEditorSheet(
+                    initialTask = Task(id = "editor-test", title = "编辑测试", note = "描述"),
+                    saving = false,
+                    initialTitle = "",
+                    initialNote = "",
+                    categories = emptyList(),
+                    kanbanStatuses = emptyList(),
+                    projects = TaskProject.defaultProjects,
+                    taskOptions = emptyList(),
+                    defaultProjectId = "inbox",
+                    defaultCategoryId = "life",
+                    defaultTagIdsJson = "",
+                    defaultPriority = TaskPriority.NONE,
+                    defaultDueDate = "",
+                    defaultDueTime = "",
+                    defaultReminderTimesJson = "",
+                    onDismiss = {},
+                    onProjectTagsChanged = { _, _ -> },
+                    onSave = {},
+                    onDelete = {},
+                )
+            }
+        }
+        compose.onNodeWithContentDescription("待办").performClick()
+        compose.onNodeWithText("待办事项").assertIsDisplayed()
+    }
+
+    @Test
     fun tabsKeepTheirCompositionsAndOnlyCurrentPageHandlesBack() {
         val pages = listOf("tasks", "matrix", "calendar")
         val mounts = mutableMapOf<String, Int>()

@@ -1708,7 +1708,7 @@ private fun QinghuiApp(
     }
 
     if (showEditor) key(editorSession) {
-        TaskEditorDialog(
+        TaskEditorSheet(
             initialTask = editingTask,
             saving = editorSaving,
             initialTitle = editorInitialTitle,
@@ -1747,7 +1747,7 @@ private fun QinghuiApp(
             defaultDueTime = editorDefaultDueTime,
             defaultReminderTimesJson = editorDefaultReminderTimesJson,
             onDismiss = {
-                if (editorSaving) return@TaskEditorDialog
+                if (editorSaving) return@TaskEditorSheet
                 showEditor = false
                 editingTask = null
                 editorInitialNote = ""
@@ -1767,44 +1767,60 @@ private fun QinghuiApp(
                 projectStore.save(updatedProjects)
                 requestSync(manual = false)
             },
-            onSave = { title, note, date, time, reminderTimesJson, repeatJson, priority, category, projectId, parentId, endDate, endTime, url, kanbanStatus, checklistItemsJson, tagIdsJson ->
-                if (editorSaving) return@TaskEditorDialog
+            onSave = { draft ->
+                if (editorSaving) return@TaskEditorSheet
                 val existing = editingTask
-                val hasReminder = time.isNotBlank() || endTime.isNotBlank() || reminderTimeLabels(reminderTimesJson).isNotEmpty()
-                val hasRepeat = runCatching { JSONObject(repeatJson).optBoolean("enabled", false) }.getOrDefault(false)
-                val taskDate = if (date.isNotBlank()) date else if (hasReminder || hasRepeat) {
+                val hasReminder = draft.time.isNotBlank() || draft.endTime.isNotBlank() ||
+                    reminderTimeLabels(draft.reminderTimesJson).isNotEmpty()
+                val hasRepeat = runCatching {
+                    JSONObject(draft.repeatJson).optBoolean("enabled", false)
+                }.getOrDefault(false)
+                val taskDate = if (draft.date.isNotBlank()) draft.date else if (hasReminder || hasRepeat) {
                     editorDefaultDueDate.ifBlank { Task.today() }
                 } else ""
                 val editedTask = existing?.copy(
-                    title = title.trim(),
-                    note = note.trim(),
-                    checklistItemsJson = checklistItemsJson,
-                    tagIdsJson = tagIdsJson,
+                    title = draft.title.trim(),
+                    note = draft.note.trim(),
+                    checklistItemsJson = draft.checklistItemsJson,
+                    tagIdsJson = draft.tagIdsJson,
                     dueDate = taskDate,
-                    dueTime = time,
-                    endDate = endDate,
-                    endTime = endTime,
-                    url = url.trim(),
-                    reminderTimesJson = reminderTimesJson,
-                    repeatJson = repeatJson,
-                    priority = priority,
-                    kanbanStatus = kanbanStatus,
-                    categoryId = category,
-                    projectId = projectId,
-                    parentId = parentId.takeIf { it.isNotBlank() },
+                    dueTime = draft.time,
+                    endDate = draft.endDate,
+                    endTime = draft.endTime,
+                    url = draft.url.trim(),
+                    reminderTimesJson = draft.reminderTimesJson,
+                    repeatJson = draft.repeatJson,
+                    priority = draft.priority,
+                    kanbanStatus = draft.kanbanStatus,
+                    categoryId = draft.categoryId,
+                    projectId = draft.projectId,
+                    parentId = draft.parentId.takeIf { it.isNotBlank() },
+                    completed = draft.completed,
                     updatedAt = System.currentTimeMillis(),
                     dirty = true,
                 ) ?: Task(
-                    title = title.trim(), note = note.trim(), checklistItemsJson = checklistItemsJson, tagIdsJson = tagIdsJson, dueDate = taskDate, dueTime = time,
-                    endDate = endDate, endTime = endTime, url = url.trim(), kanbanStatus = kanbanStatus,
-                    reminderTimesJson = reminderTimesJson, repeatJson = repeatJson,
-                    priority = priority, categoryId = category, projectId = projectId,
-                    parentId = parentId.takeIf { it.isNotBlank() },
+                    title = draft.title.trim(), note = draft.note.trim(),
+                    checklistItemsJson = draft.checklistItemsJson, tagIdsJson = draft.tagIdsJson,
+                    dueDate = taskDate, dueTime = draft.time,
+                    endDate = draft.endDate, endTime = draft.endTime, url = draft.url.trim(),
+                    kanbanStatus = draft.kanbanStatus,
+                    reminderTimesJson = draft.reminderTimesJson, repeatJson = draft.repeatJson,
+                    priority = draft.priority, categoryId = draft.categoryId, projectId = draft.projectId,
+                    parentId = draft.parentId.takeIf { it.isNotBlank() },
+                    completed = draft.completed,
                 )
-                val savedTask = if (existing?.repeatSeriesId != null && existing.repeatInstanceDate != null) {
+                var savedTask = if (existing?.repeatSeriesId != null && existing.repeatInstanceDate != null) {
                     val series = tasks.firstOrNull { it.id == existing.repeatSeriesId }
                     series?.withRepeatInstanceEdits(existing.repeatInstanceDate, editedTask)
                 } else editedTask
+                if (savedTask != null && existing?.repeatInstanceDate != null &&
+                    draft.completed != existing.completed
+                ) {
+                    savedTask = savedTask.withRepeatInstanceCompletion(
+                        existing.repeatInstanceDate,
+                        draft.completed,
+                    )
+                }
                 if (savedTask == null) {
                     Toast.makeText(context, "找不到重复任务系列，请重新打开任务", Toast.LENGTH_LONG).show()
                 } else {
@@ -1835,7 +1851,7 @@ private fun QinghuiApp(
                 }
             },
             onDelete = { taskToDelete ->
-                if (editorSaving) return@TaskEditorDialog
+                if (editorSaving) return@TaskEditorSheet
                 editorSaving = true
                 scope.launch {
                     try {
@@ -4202,7 +4218,7 @@ private fun EditCategoryDialog(
 }
 
 @Composable
-private fun CategoryChip(label: String, active: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun CategoryChip(label: String, active: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
     val interactionSource = remember { MutableInteractionSource() }
     val haptic = LocalHapticFeedback.current
     Surface(
@@ -5796,7 +5812,7 @@ private fun statusesForProject(statuses: List<TaskKanbanStatus>, projectId: Stri
     return byId.values.sortedWith(compareBy<TaskKanbanStatus> { it.sort }.thenBy { it.id })
 }
 
-private fun kanbanStatusLabel(status: String, statuses: List<TaskKanbanStatus>, projectId: String): String {
+internal fun kanbanStatusLabel(status: String, statuses: List<TaskKanbanStatus>, projectId: String): String {
     val applicable = statusesForProject(statuses, projectId)
     if (status.isBlank()) return "默认（${applicable.firstOrNull { it.id == "doing" }?.name ?: "进行中"}）"
     return applicable.firstOrNull { it.id == status }?.name ?: when (status) {
@@ -5810,13 +5826,13 @@ private fun kanbanStatusLabel(status: String, statuses: List<TaskKanbanStatus>, 
 }
 
 @Composable
-private fun kanbanStatusColor(status: String, statuses: List<TaskKanbanStatus>, projectId: String): Color {
+internal fun kanbanStatusColor(status: String, statuses: List<TaskKanbanStatus>, projectId: String): Color {
     val id = status.ifBlank { "doing" }
     val raw = statusesForProject(statuses, projectId).firstOrNull { it.id == id }?.color ?: if (id == "abandoned") "#7F8C8D" else "#5479D4"
     return runCatching { Color(android.graphics.Color.parseColor(raw)) }.getOrDefault(Blue)
 }
 
-private fun kanbanStatusChoices(current: String, statuses: List<TaskKanbanStatus>, projectId: String): List<Pair<String, String>> {
+internal fun kanbanStatusChoices(current: String, statuses: List<TaskKanbanStatus>, projectId: String): List<Pair<String, String>> {
     val applicable = statusesForProject(statuses, projectId)
     val defaultLabel = "默认（${applicable.firstOrNull { it.id == "doing" }?.name ?: "进行中"}）"
     val choices = listOf("" to defaultLabel) + applicable
@@ -5839,7 +5855,7 @@ private fun openTaskUrl(context: android.content.Context, rawUrl: String) {
         .onFailure { Toast.makeText(context, "没有可打开此链接的应用", Toast.LENGTH_SHORT).show() }
 }
 
-private fun reminderTimeLabels(raw: String): List<String> = runCatching {
+internal fun reminderTimeLabels(raw: String): List<String> = runCatching {
     val array = JSONArray(raw)
     buildList {
         for (index in 0 until array.length()) {
@@ -5851,7 +5867,7 @@ private fun reminderTimeLabels(raw: String): List<String> = runCatching {
     }
 }.getOrDefault(emptyList())
 
-private fun repeatRuleLabel(raw: String): String {
+internal fun repeatRuleLabel(raw: String): String {
     if (raw.isBlank()) return "不重复"
     val config = runCatching { JSONObject(raw) }.getOrNull() ?: return "自定义规则"
     if (!config.optBoolean("enabled", false)) return "不重复"
@@ -5888,7 +5904,7 @@ private fun repeatRuleLabel(raw: String): String {
     return rule + ending
 }
 
-private fun simpleRepeatConfig(type: String, date: String, previousJson: String): String {
+internal fun simpleRepeatConfig(type: String, date: String, previousJson: String): String {
     if (type.isBlank()) return ""
     val baseDate = runCatching { LocalDate.parse(date) }.getOrElse { LocalDate.now() }
     val config = runCatching { JSONObject(previousJson) }.getOrElse { JSONObject() }
@@ -5911,14 +5927,14 @@ private fun simpleRepeatConfig(type: String, date: String, previousJson: String)
     return config.toString()
 }
 
-private fun appendReminderTime(raw: String, time: String): String {
+internal fun appendReminderTime(raw: String, time: String): String {
     val array = runCatching { JSONArray(raw) }.getOrElse { JSONArray() }
     if (reminderTimeLabels(raw).contains(time)) return raw
     array.put(time)
     return array.toString()
 }
 
-private fun removeReminderTimeAt(raw: String, removeIndex: Int): String {
+internal fun removeReminderTimeAt(raw: String, removeIndex: Int): String {
     val source = runCatching { JSONArray(raw) }.getOrElse { return "" }
     if (removeIndex !in 0 until source.length()) return raw
     val remaining = JSONArray()
