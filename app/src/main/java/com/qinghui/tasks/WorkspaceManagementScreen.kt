@@ -87,6 +87,10 @@ internal fun WorkspaceManagementScreen(
     var section by rememberSaveable { mutableStateOf(ManagementSection.Lists) }
     var editingTag by remember { mutableStateOf<Pair<TaskProject, ProjectTag>?>(null) }
     var addingTagProject by remember { mutableStateOf<TaskProject?>(null) }
+    var pendingArchive by remember { mutableStateOf<TaskProject?>(null) }
+    var pendingFilterDelete by remember { mutableStateOf<SavedTaskFilter?>(null) }
+    var pendingCategoryDelete by remember { mutableStateOf<TaskCategory?>(null) }
+    var pendingTagDelete by remember { mutableStateOf<Triple<TaskProject, ProjectTag, Int>?>(null) }
     val tagOptions = remember(projects) {
         projects.flatMap { it.tags }.map { it.id to it.name }
     }
@@ -129,15 +133,33 @@ internal fun WorkspaceManagementScreen(
         }
         HorizontalDivider(color = Line)
         when (section) {
-            ManagementSection.Lists -> ManagementListSection(projects, onEditProject, onArchiveProject)
-            ManagementSection.Filters -> ManagementFilterSection(filters, projects, categories, tagOptions, onDeleteFilter)
-            ManagementSection.Categories -> ManagementCategorySection(categories, onEditCategory, onDeleteCategory)
+            ManagementSection.Lists -> ManagementListSection(
+                projects = projects,
+                onEdit = onEditProject,
+                onArchiveToggle = { project ->
+                    if (project.archived) onArchiveProject(project) else pendingArchive = project
+                },
+            )
+            ManagementSection.Filters -> ManagementFilterSection(
+                filters = filters,
+                projects = projects,
+                categories = categories,
+                tagOptions = tagOptions,
+                onDelete = { pendingFilterDelete = it },
+            )
+            ManagementSection.Categories -> ManagementCategorySection(
+                categories = categories,
+                onEdit = onEditCategory,
+                onDelete = { pendingCategoryDelete = it },
+            )
             ManagementSection.Tags -> ManagementTagSection(
                 projects = projects,
                 tasks = tasks,
                 onAdd = { addingTagProject = it },
                 onRename = { project, tag -> editingTag = project to tag },
-                onDelete = { project, tag -> onDeleteTag(project.id, tag.id) },
+                onDelete = { project, tag ->
+                    pendingTagDelete = Triple(project, tag, tasks.count { !it.deleted && tag.id in it.tagIds })
+                },
             )
         }
     }
@@ -165,6 +187,82 @@ internal fun WorkspaceManagementScreen(
                 onRenameTag(project.id, tag.id, name)
                 editingTag = null
             },
+        )
+    }
+
+    pendingArchive?.let { project ->
+        AlertDialog(
+            onDismissRequest = { pendingArchive = null },
+            title = { Text("归档清单？") },
+            text = { Text("“${projectDisplayName(project)}”会从侧栏隐藏，任务仍会保留，之后可以恢复。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    onArchiveProject(project)
+                    pendingArchive = null
+                }) { Text("归档", color = HighRed) }
+            },
+            dismissButton = { TextButton(onClick = { pendingArchive = null }) { Text("取消") } },
+        )
+    }
+    pendingFilterDelete?.let { filter ->
+        AlertDialog(
+            onDismissRequest = { pendingFilterDelete = null },
+            title = { Text("删除筛选器？") },
+            text = { Text("将删除“${filter.name}”，并把删除同步到其他设备。任务不会被删除。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDeleteFilter(filter)
+                    pendingFilterDelete = null
+                }) { Text("删除", color = HighRed) }
+            },
+            dismissButton = { TextButton(onClick = { pendingFilterDelete = null }) { Text("取消") } },
+        )
+    }
+    pendingCategoryDelete?.let { category ->
+        val usage = tasks.count { !it.deleted && it.categoryId == category.id }
+        AlertDialog(
+            onDismissRequest = { pendingCategoryDelete = null },
+            title = { Text("删除分类？") },
+            text = {
+                Text(
+                    if (usage > 0) {
+                        "还有 $usage 个任务使用“${category.name}”，请先把它们改到其他分类。"
+                    } else {
+                        "将删除“${category.name}”，并同步到其他设备。"
+                    },
+                )
+            },
+            confirmButton = {
+                if (usage == 0) {
+                    TextButton(onClick = {
+                        onDeleteCategory(category)
+                        pendingCategoryDelete = null
+                    }) { Text("删除", color = HighRed) }
+                } else {
+                    TextButton(onClick = { pendingCategoryDelete = null }) { Text("知道了") }
+                }
+            },
+            dismissButton = if (usage == 0) {
+                { TextButton(onClick = { pendingCategoryDelete = null }) { Text("取消") } }
+            } else null,
+        )
+    }
+    pendingTagDelete?.let { (project, tag, count) ->
+        AlertDialog(
+            onDismissRequest = { pendingTagDelete = null },
+            title = { Text("删除标签？") },
+            text = {
+                Text(
+                    "将从 $count 个任务上移除 #${tag.name}，任务本身不会被删除。",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDeleteTag(project.id, tag.id)
+                    pendingTagDelete = null
+                }) { Text("删除", color = HighRed) }
+            },
+            dismissButton = { TextButton(onClick = { pendingTagDelete = null }) { Text("取消") } },
         )
     }
 }

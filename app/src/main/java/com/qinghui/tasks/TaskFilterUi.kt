@@ -113,6 +113,7 @@ internal fun TaskFilterSheet(
     var dateScope by rememberSaveable(criteria) { mutableStateOf(criteria.dateScope) }
     var includeCompleted by rememberSaveable(criteria) { mutableStateOf(criteria.includeCompleted) }
     var name by rememberSaveable(criteria, activeFilter?.id) { mutableStateOf(activeFilter?.name.orEmpty()) }
+    var confirmDelete by remember { mutableStateOf(false) }
     fun currentCriteria() = TaskFilterCriteria(
         projectId = projectId,
         categoryId = categoryId,
@@ -146,7 +147,7 @@ internal fun TaskFilterSheet(
                     ) {
                         Text("筛选任务", modifier = Modifier.weight(1f), color = Ink, style = MaterialTheme.typography.titleLarge)
                         if (onDelete != null) {
-                            IconButton(onClick = onDelete) {
+                            IconButton(onClick = { confirmDelete = true }) {
                                 Icon(Icons.Filled.DeleteOutline, contentDescription = "删除筛选器", tint = HighRed)
                             }
                         }
@@ -238,6 +239,20 @@ internal fun TaskFilterSheet(
                 }
             }
         }
+    }
+    if (confirmDelete && onDelete != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("删除筛选器？") },
+            text = { Text("将删除“${activeFilter?.name.orEmpty()}”，并把删除同步到其他设备。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    onDelete()
+                }) { Text("删除", color = HighRed) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } },
+        )
     }
 }
 

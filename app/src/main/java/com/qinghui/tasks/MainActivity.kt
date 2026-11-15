@@ -1364,7 +1364,10 @@ private fun QinghuiApp(
         when {
             showCompletedTasks -> showCompletedTasks = false
             showSettingsPage -> showSettingsPage = false
-            showManagement -> showManagement = false
+            showManagement -> {
+                showManagement = false
+                scope.launch { drawerState.open() }
+            }
             searchOpen -> closeSearch()
             drawerVisible -> scope.launch { drawerState.close() }
             mainSection != rootMainSection -> mainSection = rootMainSection
@@ -2501,7 +2504,7 @@ private fun QinghuiApp(
             title = { Text("关于清辉清单", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("版本 0.7.1", color = Ink, style = MaterialTheme.typography.titleSmall)
+                    Text("版本 0.7.2", color = Ink, style = MaterialTheme.typography.titleSmall)
                     Text(
                         "本地优先的个人任务与日程应用。任务默认保存在本机 SQLite，可在设置中连接自己的清辉服务器、思源或 S3 备份。",
                         color = Muted,
@@ -2532,7 +2535,10 @@ private fun QinghuiApp(
             categories = categories,
             filters = savedFilters,
             tasks = tasks,
-            onBack = { showManagement = false },
+            onBack = {
+                showManagement = false
+                scope.launch { drawerState.open() }
+            },
             onCreateProject = { showNewProject = true },
             onEditProject = { editingProject = it },
             onArchiveProject = ::toggleProjectArchive,
@@ -5847,6 +5853,7 @@ private fun S3SettingsDialog(
     var accessKeyId by rememberSaveable { mutableStateOf(initialAccessKeyId) }
     var secret by rememberSaveable { mutableStateOf("") }
     var savedSecretAvailable by rememberSaveable { mutableStateOf(secretAlreadySaved) }
+    var confirmClear by remember { mutableStateOf(false) }
     fun save(): Boolean {
         val saved = onSave(endpoint, bucket, objectKey, region, accessKeyId, secret)
         if (saved && secret.isNotBlank()) savedSecretAvailable = true
@@ -5889,16 +5896,7 @@ private fun S3SettingsDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     TextButton(
-                        onClick = {
-                            onClear()
-                            endpoint = ""
-                            bucket = ""
-                            objectKey = "qinghui/tasks.json"
-                            region = "us-east-1"
-                            accessKeyId = ""
-                            secret = ""
-                            savedSecretAvailable = false
-                        },
+                        onClick = { confirmClear = true },
                     ) { Text("清除配置", color = HighRed) }
                     TextButton(
                         enabled = !syncing,
@@ -5917,6 +5915,27 @@ private fun S3SettingsDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
     )
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("清除 S3 配置？") },
+            text = { Text("将删除本机保存的 Endpoint、Bucket、Access Key 和加密密钥。已上传的云端对象不会被删除。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    onClear()
+                    endpoint = ""
+                    bucket = ""
+                    objectKey = "qinghui/tasks.json"
+                    region = "us-east-1"
+                    accessKeyId = ""
+                    secret = ""
+                    savedSecretAvailable = false
+                    confirmClear = false
+                }) { Text("清除", color = HighRed) }
+            },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("取消") } },
+        )
+    }
 }
 
 internal fun todayDisplay(date: String): String = runCatching {
