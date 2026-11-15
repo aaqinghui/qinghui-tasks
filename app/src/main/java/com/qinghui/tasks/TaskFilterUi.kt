@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -62,19 +60,15 @@ import com.qinghui.tasks.data.TaskProject
 internal fun TaskFilterRail(
     summary: String,
     filterActive: Boolean,
-    activeFilterId: String,
-    filters: List<SavedTaskFilter>,
     onOpenFilter: () -> Unit,
-    onSelectFilter: (SavedTaskFilter) -> Unit,
-    onManageFilters: () -> Unit,
 ) {
-    LazyRow(
+    Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 3.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        item {
+        Spacer(Modifier.width(12.dp))
+        Box {
             FilterChip(
                 selected = filterActive,
                 onClick = onOpenFilter,
@@ -84,30 +78,14 @@ internal fun TaskFilterRail(
                 },
             )
         }
-        item {
-            Text(
-                summary,
-                color = MutedStrong,
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 142.dp),
-            )
-        }
-        items(filters, key = { it.id }) { filter ->
-            FilterChip(
-                selected = activeFilterId == filter.id,
-                onClick = { onSelectFilter(filter) },
-                label = { Text(filter.name, maxLines = 1) },
-            )
-        }
-        if (filters.isNotEmpty()) {
-            item {
-                TextButton(onClick = onManageFilters, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)) {
-                    Text("管理", style = MaterialTheme.typography.labelMedium)
-                }
-            }
-        }
+        Text(
+            summary,
+            color = MutedStrong,
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(end = 12.dp),
+        )
     }
 }
 
@@ -119,6 +97,7 @@ internal fun TaskFilterSheet(
     projects: List<TaskProject>,
     categories: List<TaskCategory>,
     tagOptions: List<Pair<String, String>>,
+    showSave: Boolean,
     onDismiss: () -> Unit,
     onApply: (TaskFilterCriteria) -> Unit,
     onSave: (String, TaskFilterCriteria) -> Unit,
@@ -177,14 +156,16 @@ internal fun TaskFilterSheet(
                         Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        OutlinedTextField(
-                            value = name,
-                            onValueChange = { name = it.take(40) },
-                            label = { Text("筛选器名称（保存时使用）") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                        if (showSave) {
+                            OutlinedTextField(
+                                value = name,
+                                onValueChange = { name = it.take(40) },
+                                label = { Text("筛选器名称") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                         FilterSection("清单") {
                             CategoryChip("全部", projectId == "全部") { projectId = "全部" }
                             projects.filterNot { it.archived }.forEach { project ->
@@ -240,11 +221,16 @@ internal fun TaskFilterSheet(
                             includeCompleted = false
                         }) { Text("重置") }
                         Spacer(Modifier.weight(1f))
-                        TextButton(
-                            enabled = name.isNotBlank(),
-                            onClick = { onSave(name.trim(), currentCriteria()) },
-                        ) { Text("保存筛选器") }
-                        Button(onClick = { onApply(currentCriteria()) }) { Text("应用") }
+                        if (showSave) {
+                            TextButton(onClick = onDismiss) { Text("取消") }
+                            Button(
+                                enabled = name.isNotBlank(),
+                                onClick = { onSave(name.trim(), currentCriteria()) },
+                            ) { Text("保存筛选器") }
+                        } else {
+                            TextButton(onClick = onDismiss) { Text("取消") }
+                            Button(onClick = { onApply(currentCriteria()) }) { Text("应用") }
+                        }
                     }
                 }
             }
