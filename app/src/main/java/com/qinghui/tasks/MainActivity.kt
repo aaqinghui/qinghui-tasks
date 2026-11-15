@@ -169,10 +169,14 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.data.SavedTaskFilter
 import com.qinghui.tasks.data.TaskChecklistItems
 import com.qinghui.tasks.data.TaskBackup
 import com.qinghui.tasks.data.TaskBackupPayload
 import com.qinghui.tasks.data.TaskCategory
+import com.qinghui.tasks.data.TaskFilterCriteria
+import com.qinghui.tasks.data.TaskFilterDateScope
+import com.qinghui.tasks.data.matches
 import com.qinghui.tasks.data.ProjectTag
 import com.qinghui.tasks.data.TaskTagIds
 import com.qinghui.tasks.data.TaskKanbanStatus
@@ -727,6 +731,7 @@ private fun QinghuiApp(
                     projects = projectStore.all()
                     projectFolders = projectFolderStore.all()
                     kanbanStatuses = kanbanStatusStore.all()
+                    savedFilters = taskFilterStore.all()
                     refreshed.forEach { NotificationScheduler.schedule(context, it) }
                     lastSyncAt = System.currentTimeMillis()
                     syncStatus = if (failures.isEmpty()) {
@@ -840,6 +845,7 @@ private fun QinghuiApp(
                         projects = projectStore.all()
                         projectFolders = projectFolderStore.all()
                         kanbanStatuses = kanbanStatusStore.all()
+                        savedFilters = taskFilterStore.all()
                         lastSyncAt = if (httpSettings.isConfigured()) httpSettings.lastSyncAt() else settings.lastSyncAt()
                         syncStatus = if (httpSettings.isConfigured()) httpSettings.lastSyncStatus() else settings.lastSyncStatus()
                     }
@@ -896,6 +902,7 @@ private fun QinghuiApp(
                             projectStore.all(),
                             kanbanStatusStore.all(),
                             projectFolderStore.all(),
+                            taskFilterStore.all(includeDeleted = true),
                         )
                         val output = context.contentResolver.openOutputStream(uri, "w")
                             ?: error("无法写入所选文件")
@@ -1964,9 +1971,8 @@ private fun QinghuiApp(
             },
             onSave = { name, criteria ->
                 val filter = SavedTaskFilter(name = name, criteria = criteria)
-                val updated = savedFilters + filter
-                savedFilters = updated
-                taskFilterStore.save(updated)
+                taskFilterStore.upsert(filter)
+                savedFilters = taskFilterStore.all()
                 activeFilterId = filter.id
                 selectedProjectId = criteria.projectId
                 selectedCategory = criteria.categoryId
@@ -1978,9 +1984,8 @@ private fun QinghuiApp(
             },
             onDelete = activeSavedFilter?.let {
                 {
-                    val updated = savedFilters.filterNot { filter -> filter.id == it.id }
-                    savedFilters = updated
-                    taskFilterStore.save(updated)
+                    taskFilterStore.delete(it)
+                    savedFilters = taskFilterStore.all()
                     activeFilterId = ""
                     selectedProjectId = "全部"
                     selectedCategory = "全部"
@@ -2005,9 +2010,8 @@ private fun QinghuiApp(
             onApply = { },
             onSave = { name, criteria ->
                 val filter = SavedTaskFilter(name = name, criteria = criteria)
-                val updated = savedFilters + filter
-                savedFilters = updated
-                taskFilterStore.save(updated)
+                taskFilterStore.upsert(filter)
+                savedFilters = taskFilterStore.all()
                 activeFilterId = filter.id
                 selectedProjectId = criteria.projectId
                 selectedCategory = criteria.categoryId
@@ -2027,9 +2031,8 @@ private fun QinghuiApp(
             filters = savedFilters,
             onDismiss = { showFilterManager = false },
             onDelete = { filter ->
-                val updated = savedFilters.filterNot { it.id == filter.id }
-                savedFilters = updated
-                taskFilterStore.save(updated)
+                taskFilterStore.delete(filter)
+                savedFilters = taskFilterStore.all()
                 if (activeFilterId == filter.id) {
                     activeFilterId = ""
                     selectedProjectId = "全部"
@@ -2319,7 +2322,7 @@ private fun QinghuiApp(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("文件导出时间：${backup.exportedAt.ifBlank { "未知" }}", color = Muted, fontSize = 12.sp)
-                    Text("包含任务 ${backup.tasks.size} 条、分类 ${backup.categories.size} 个、清单 ${backup.projects.size} 个、看板状态 ${backup.kanbanStatuses.size} 个。")
+                    Text("包含任务 ${backup.tasks.size} 条、分类 ${backup.categories.size} 个、清单 ${backup.projects.size} 个、看板状态 ${backup.kanbanStatuses.size} 个、筛选器 ${backup.taskFilters.size} 个。")
                     Text("只补入本机不存在的 ID；已有任务、分类、清单和看板状态保持原样。任务的重复实例状态、删除标记、思源同步基线与冲突信息会随备份恢复。", color = Muted, fontSize = 12.sp)
                 }
             },
@@ -2352,11 +2355,21 @@ private fun QinghuiApp(
                             val mergedFolders = projectFolders + newFolders
                             projectFolderStore.save(mergedFolders)
                             projectFolders = mergedFolders
+                            val storedFilters = taskFilterStore.all(includeDeleted = true)
+                            val newFilters = backup.taskFilters.filter { filter ->
+                                storedFilters.none { it.id == filter.id }
+                            }
+                            val mergedFilters = com.qinghui.tasks.data.mergeSavedFilters(
+                                storedFilters,
+                                backup.taskFilters,
+                            )
+                            taskFilterStore.save(mergedFilters)
+                            savedFilters = mergedFilters.filter { !it.deleted }
                             refresh()
                             newTasks.filter { !it.deleted }.forEach { NotificationScheduler.schedule(context, it) }
                             newTasks.firstOrNull { !it.deleted && it.hasReminderTimeConfiguration }?.let(::ensureReminderAccess)
                             requestSync(manual = false)
-                            "已补入 $importedTasks 条任务、${newCategories.size} 个分类、${newProjects.size} 个清单和 ${newStatuses.size} 个看板状态；跳过 ${backup.tasks.size - importedTasks} 条已存在任务。"
+                            "已补入 $importedTasks 条任务、${newCategories.size} 个分类、${newProjects.size} 个清单、${newStatuses.size} 个看板状态和 ${newFilters.size} 个筛选器；跳过 ${backup.tasks.size - importedTasks} 条已存在任务。"
                         }.onSuccess { message ->
                             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                         }.onFailure { error ->

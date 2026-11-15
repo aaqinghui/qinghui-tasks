@@ -136,6 +136,46 @@ class QinghuiApiTest(unittest.TestCase):
         )
         self.assertEqual([], empty.json()["changes"])
 
+    def test_saved_filters_sync_through_metadata(self) -> None:
+        first = self.client.post(
+            "/v1/filters/sync",
+            headers=self.headers,
+            json={
+                "filters": [
+                    {
+                        "id": "filter_demo",
+                        "name": "工作高优先级",
+                        "criteria": {"categoryId": "work", "priority": "high"},
+                        "updatedAt": 1_700_000_000_000,
+                        "version": 1,
+                        "deleted": False,
+                    }
+                ]
+            },
+        )
+        self.assertEqual(200, first.status_code, first.text)
+        metadata = self.client.get("/v1/metadata", headers=self.headers).json()
+        self.assertEqual("工作高优先级", metadata["filters"][0]["name"])
+
+        deleted = self.client.post(
+            "/v1/filters/sync",
+            headers=self.headers,
+            json={
+                "filters": [
+                    {
+                        "id": "filter_demo",
+                        "name": "工作高优先级",
+                        "criteria": {"categoryId": "work", "priority": "high"},
+                        "updatedAt": 1_700_000_001_000,
+                        "version": 2,
+                        "deleted": True,
+                    }
+                ]
+            },
+        )
+        self.assertEqual(200, deleted.status_code, deleted.text)
+        self.assertEqual([], self.client.get("/v1/metadata", headers=self.headers).json()["filters"])
+
     def test_agent_quick_add(self) -> None:
         response = self.client.post(
             "/v1/agent/commands",

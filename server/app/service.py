@@ -16,6 +16,7 @@ from .models import (
     Project,
     ProjectFolder,
     Reminder,
+    SavedFilter,
     SyncChange,
     Tag,
     Task,
@@ -788,12 +789,28 @@ def metadata_to_dict(session: Session, workspace: Workspace) -> dict[str, Any]:
             .order_by(KanbanColumn.sort_order, KanbanColumn.name)
         )
     ]
+    filters = [
+        {
+            "id": item.id,
+            "name": item.name,
+            "criteria": item.criteria_json,
+            "updatedAt": int(item.updated_at.timestamp() * 1000),
+            "version": item.version,
+            "deleted": False,
+        }
+        for item in session.scalars(
+            select(SavedFilter)
+            .where(SavedFilter.workspace_id == workspace.id, SavedFilter.deleted_at.is_(None))
+            .order_by(SavedFilter.name, SavedFilter.id)
+        )
+    ]
     return {
         "revision": workspace.revision,
         "projects": project_items,
         "categories": categories,
         "folders": folders,
         "kanbanStatuses": statuses,
+        "filters": filters,
     }
 
 

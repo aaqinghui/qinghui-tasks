@@ -108,6 +108,7 @@ HTTP 状态：400/401/403/404/409/429/500。客户端不得根据 `message` 做�
 | GET/POST | `/projects/{id}/tags` |
 | GET/PATCH/DELETE | `/projects/{id}/tags/{tagId}` |
 | GET/PUT | `/projects/{id}/kanban-columns` |
+| POST | `/v1/filters/sync`（按 `updatedAt`/`version` 合并命名筛选器，返回 tombstone 状态） |
 
 ### 查询
 

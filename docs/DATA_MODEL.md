@@ -23,6 +23,7 @@ workspace
   │         ├─ kanban_column
   │         └─ tag
   ├─ category
+  ├─ saved_filter
   └─ task (self parent)
        ├─ checklist_item
        ├─ reminder
@@ -90,6 +91,11 @@ user -> device, personal_access_token
 
 `id`, `workspace_id`, `name`, `color`, `icon`, `sort_order`, `version`,
 时间戳。删除分类前将引用任务迁移到默认分类。
+
+### saved_filter
+
+`id`, `workspace_id`, `name`, `criteria_json`, `version`, 时间戳。筛选器是命名查询条件，
+不是任务容器；删除使用 tombstone，客户端按 `updatedAt` 和 `version` 合并。
 
 ### tag
 

@@ -1,9 +1,15 @@
 package com.qinghui.tasks
 
 import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.data.TaskFilterCriteria
+import com.qinghui.tasks.data.TaskFilterDateScope
 import com.qinghui.tasks.data.TaskPriority
+import com.qinghui.tasks.data.SavedTaskFilter
+import com.qinghui.tasks.data.TaskBackup
+import com.qinghui.tasks.data.mergeSavedFilters
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.LocalDate
 
@@ -53,5 +59,37 @@ class TaskFilterTest {
 
         assertFalse(TaskFilterCriteria().matches(completed, today))
         assertTrue(TaskFilterCriteria(includeCompleted = true).matches(completed, today))
+    }
+
+    @Test
+    fun mergeKeepsTheNewestFilterVersionIncludingTombstone() {
+        val old = SavedTaskFilter(id = "filter", name = "旧名字", updatedAt = 100, version = 1)
+        val new = old.copy(name = "新名字", updatedAt = 200, version = 2)
+        val deleted = new.copy(updatedAt = 300, version = 3, deleted = true)
+
+        assertEquals(listOf(new), mergeSavedFilters(listOf(old), listOf(new)))
+        assertEquals(listOf(deleted), mergeSavedFilters(listOf(new), listOf(deleted)))
+    }
+
+    @Test
+    fun filtersRoundTripThroughBackupPayload() {
+        val filter = SavedTaskFilter(
+            id = "filter-backup",
+            name = "本周工作",
+            criteria = TaskFilterCriteria(categoryId = "work", dateScope = TaskFilterDateScope.Next7Days),
+            updatedAt = 1234,
+            version = 3,
+        )
+        val bytes = TaskBackup.encode(
+            tasks = emptyList(),
+            categories = emptyList(),
+            projects = emptyList(),
+            kanbanStatuses = emptyList(),
+            projectFolders = emptyList(),
+            taskFilters = listOf(filter),
+        )
+        val decoded = TaskBackup.decode(bytes)
+
+        assertEquals(listOf(filter), decoded.taskFilters)
     }
 }

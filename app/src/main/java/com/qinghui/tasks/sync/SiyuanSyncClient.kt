@@ -1,11 +1,15 @@
 package com.qinghui.tasks.sync
 
 import android.content.Context
+import com.qinghui.tasks.TaskFilterStore
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskDatabase
 import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskProject
+import com.qinghui.tasks.data.mergeSavedFilters
+import com.qinghui.tasks.data.parseSavedTaskFilter
+import com.qinghui.tasks.data.toFilterJson
 import com.qinghui.tasks.data.ProjectFolder
 import com.qinghui.tasks.data.parseProjectTags
 import com.qinghui.tasks.data.toJsonArray
@@ -44,12 +48,14 @@ class SiyuanSyncClient(context: Context) {
     private val settings = SiyuanSettingsStore(appContext)
     private val projectStore = TaskProjectStore(appContext)
     private val categoryStore = TaskCategoryStore(appContext)
+    private val filterStore = TaskFilterStore(appContext)
     private val dataPath = "/data/storage/petal/siyuan-plugin-task-note-management/reminder.json"
     private val categoriesPath = "/data/storage/petal/siyuan-plugin-task-note-management/categories.json"
     private val projectsPath = "/data/storage/petal/siyuan-plugin-task-note-management/project.json"
     private val projectFoldersPath = "/data/storage/petal/siyuan-plugin-task-note-management/project_folders.json"
     private val settingsPath = "/data/storage/petal/siyuan-plugin-task-note-management/reminder-settings.json"
     private val categoryTombstonesKey = "_qinghuiCategoryTombstones"
+    private val savedFiltersKey = "_qinghuiSavedFilters"
 
     suspend fun sync(): SyncResult = withContext(Dispatchers.IO) {
         val base = normalizeBaseUrl(settings.baseUrl())
@@ -507,6 +513,22 @@ class SiyuanSyncClient(context: Context) {
                 changed = true
             }
         }
+        val localFilters = filterStore.all(includeDeleted = true)
+        val remoteFilters = buildList {
+            val array = projectData.optJSONArray(savedFiltersKey) ?: JSONArray()
+            for (index in 0 until array.length()) {
+                val raw = array.optJSONObject(index) ?: continue
+                parseSavedTaskFilter(raw)?.let(::add)
+            }
+        }
+        val mergedFilters = mergeSavedFilters(localFilters, remoteFilters)
+        if (mergedFilters != remoteFilters) {
+            projectData.put(savedFiltersKey, JSONArray().apply {
+                mergedFilters.forEach { put(it.toFilterJson()) }
+            })
+            changed = true
+        }
+        filterStore.save(mergedFilters)
         projectData.keys().forEach { projectId ->
             val projectJson = projectData.optJSONObject(projectId) ?: return@forEach
             val localProject = localProjects[projectId]

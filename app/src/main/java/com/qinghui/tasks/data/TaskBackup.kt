@@ -13,6 +13,7 @@ data class TaskBackupPayload(
     val projects: List<TaskProject>,
     val kanbanStatuses: List<TaskKanbanStatus>,
     val projectFolders: List<ProjectFolder>,
+    val taskFilters: List<SavedTaskFilter> = emptyList(),
 )
 
 object TaskBackup {
@@ -29,6 +30,7 @@ object TaskBackup {
         projects: List<TaskProject>,
         kanbanStatuses: List<TaskKanbanStatus>,
         projectFolders: List<ProjectFolder>,
+        taskFilters: List<SavedTaskFilter> = emptyList(),
     ): ByteArray {
         val root = JSONObject()
             .put("format", FORMAT)
@@ -39,6 +41,7 @@ object TaskBackup {
             .put("projects", JSONArray().apply { projects.forEach { put(it.toBackupJson()) } })
             .put("kanbanStatuses", JSONArray().apply { kanbanStatuses.forEach { put(it.toBackupJson()) } })
             .put("projectFolders", JSONArray().apply { projectFolders.forEach { put(it.toBackupJson()) } })
+            .put("taskFilters", JSONArray().apply { taskFilters.forEach { put(it.toFilterJson()) } })
         return root.toString(2).toByteArray(Charsets.UTF_8)
     }
 
@@ -108,7 +111,26 @@ object TaskBackup {
             }
         }
         require(projectFolders.map { it.id }.distinct().size == projectFolders.size) { "备份中存在重复的文件夹 ID" }
-        return TaskBackupPayload(root.optString("exportedAt"), tasks, categories, projects, kanbanStatuses, projectFolders)
+        val filtersArray = root.optJSONArray("taskFilters")
+        val taskFilters = if (filtersArray == null) emptyList() else buildList {
+            require(filtersArray.length() <= MAX_COLLECTION_ITEMS) { "筛选器数量超出支持范围" }
+            for (index in 0 until filtersArray.length()) {
+                val raw = filtersArray.optJSONObject(index) ?: error("第 ${index + 1} 个筛选器格式错误")
+                parseSavedTaskFilter(raw)
+                    ?.let(::add)
+                    ?: error("第 ${index + 1} 个筛选器格式错误")
+            }
+        }
+        require(taskFilters.map { it.id }.distinct().size == taskFilters.size) { "备份中存在重复的筛选器 ID" }
+        return TaskBackupPayload(
+            root.optString("exportedAt"),
+            tasks,
+            categories,
+            projects,
+            kanbanStatuses,
+            projectFolders,
+            taskFilters,
+        )
     }
 
     private fun Task.toBackupJson() = JSONObject()

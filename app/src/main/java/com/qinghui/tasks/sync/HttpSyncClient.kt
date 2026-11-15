@@ -1,6 +1,7 @@
 package com.qinghui.tasks.sync
 
 import android.content.Context
+import com.qinghui.tasks.TaskFilterStore
 import com.qinghui.tasks.data.ProjectFolder
 import com.qinghui.tasks.data.ProjectTag
 import com.qinghui.tasks.data.Task
@@ -13,6 +14,9 @@ import com.qinghui.tasks.data.TaskPriority
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.TaskRepository
 import com.qinghui.tasks.data.TaskTagIds
+import com.qinghui.tasks.data.mergeSavedFilters
+import com.qinghui.tasks.data.parseSavedTaskFilter
+import com.qinghui.tasks.data.toFilterJson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -44,6 +48,7 @@ class HttpSyncClient(context: Context) {
     private val projectStore = TaskProjectStore(appContext)
     private val folderStore = ProjectFolderStore(appContext)
     private val statusStore = TaskKanbanStatusStore(appContext)
+    private val filterStore = TaskFilterStore(appContext)
 
     suspend fun sync(): HttpSyncResult = withContext(Dispatchers.IO) {
         try {
@@ -126,6 +131,7 @@ class HttpSyncClient(context: Context) {
                 settings.recordRevision(revision)
             }
 
+            syncFilters(config)
             applyMetadata(request(config, "GET", "/v1/metadata"))
             HttpSyncResult(pulled, pushed, duplicates, conflicts, revision)
         } finally {
@@ -210,6 +216,28 @@ class HttpSyncClient(context: Context) {
         mergeProjects(root.optJSONArray("projects") ?: JSONArray())
         mergeFolders(root.optJSONArray("folders") ?: JSONArray())
         mergeStatuses(root.optJSONArray("kanbanStatuses") ?: JSONArray())
+        mergeFilters(root.optJSONArray("filters") ?: JSONArray())
+    }
+
+    private fun syncFilters(config: HttpConnectionConfig) {
+        val local = filterStore.all(includeDeleted = true)
+        val requestBody = JSONObject().put(
+            "filters",
+            JSONArray().apply { local.forEach { put(it.toFilterJson()) } },
+        )
+        val response = request(config, "POST", "/v1/filters/sync", requestBody)
+        mergeFilters(response.optJSONArray("filters") ?: JSONArray())
+    }
+
+    private fun mergeFilters(array: JSONArray) {
+        val remote = buildList {
+            for (index in 0 until array.length()) {
+                val raw = array.optJSONObject(index) ?: continue
+                parseSavedTaskFilter(raw)?.let(::add)
+            }
+        }
+        val merged = mergeSavedFilters(filterStore.all(includeDeleted = true), remote)
+        filterStore.save(merged)
     }
 
     private fun mergeCategories(array: JSONArray) {

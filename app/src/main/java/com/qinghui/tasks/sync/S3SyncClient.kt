@@ -1,6 +1,7 @@
 package com.qinghui.tasks.sync
 
 import android.content.Context
+import com.qinghui.tasks.TaskFilterStore
 import com.qinghui.tasks.data.ProjectFolder
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskBackup
@@ -9,6 +10,7 @@ import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskDatabase
 import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskProject
+import com.qinghui.tasks.data.mergeSavedFilters
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
@@ -39,6 +41,7 @@ class S3SyncClient(context: Context) {
     private val projectStore = TaskProjectStore(appContext)
     private val kanbanStatusStore = TaskKanbanStatusStore(appContext)
     private val projectFolderStore = ProjectFolderStore(appContext)
+    private val filterStore = TaskFilterStore(appContext)
 
     suspend fun testConnection(): String = withContext(Dispatchers.IO) {
         val config = settings.config() ?: error("请先填写完整的 S3 连接信息")
@@ -56,6 +59,7 @@ class S3SyncClient(context: Context) {
             val localProjects = projectStore.all()
             val localStatuses = kanbanStatusStore.all()
             val localFolders = projectFolderStore.all()
+            val localFilters = filterStore.all(includeDeleted = true)
             val remote = snapshot.payload
 
             val mergedCategories = mergeCategories(localCategories, remote?.categories.orEmpty(), categoryStore.hasSaved())
@@ -70,16 +74,25 @@ class S3SyncClient(context: Context) {
                 .sortedWith(compareBy<TaskKanbanStatus> { it.projectId }.thenBy { it.sort }.thenBy { it.id })
             val mergedFolders = mergeById(localFolders, remote?.projectFolders.orEmpty(), { it.id }, projectFolderStore.hasSaved())
                 .sortedWith(compareBy<ProjectFolder> { it.parentId }.thenBy { it.sort }.thenBy { it.name })
+            val mergedFilters = mergeSavedFilters(localFilters, remote?.taskFilters.orEmpty())
 
             val unchanged = remote != null &&
                 sameById(mergedTasks, remote.tasks, { it.id }) &&
                 sameById(mergedCategories, remote.categories, { it.id }) &&
                 sameById(mergedProjects, remote.projects, { it.id }) &&
                 sameById(mergedStatuses, remote.kanbanStatuses, { it.projectId to it.id }) &&
-                sameById(mergedFolders, remote.projectFolders, { it.id })
+                sameById(mergedFolders, remote.projectFolders, { it.id }) &&
+                sameById(mergedFilters, remote.taskFilters, { it.id })
 
             if (!unchanged) {
-                val bytes = TaskBackup.encode(mergedTasks, mergedCategories, mergedProjects, mergedStatuses, mergedFolders)
+                val bytes = TaskBackup.encode(
+                    mergedTasks,
+                    mergedCategories,
+                    mergedProjects,
+                    mergedStatuses,
+                    mergedFolders,
+                    mergedFilters,
+                )
                 try {
                     putObject(config, bytes, snapshot.etag)
                 } catch (_: S3PreconditionFailed) {
@@ -96,6 +109,7 @@ class S3SyncClient(context: Context) {
             projectStore.save(mergedProjects)
             kanbanStatusStore.save(mergedStatuses)
             projectFolderStore.save(mergedFolders)
+            filterStore.save(mergedFilters)
             val remoteIds = remote?.tasks?.mapTo(mutableSetOf()) { it.id }.orEmpty()
             val pulled = rowsForDatabase.count { it.id !in existingLocalIds && !it.deleted }
             val pushed = mergedTasks.count { it.id !in remoteIds || remote?.tasks?.firstOrNull { remoteTask -> remoteTask.id == it.id }?.let { remoteTask -> it.updatedAt > remoteTask.updatedAt } == true }

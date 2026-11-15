@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 import hashlib
 from typing import Iterator
 
@@ -12,10 +13,11 @@ from sqlalchemy.orm import Session
 
 from .config import Settings
 from .database import build_engine, build_session_factory
-from .models import Base, Project, SyncChange, Task, Workspace
+from .models import Base, Project, SavedFilter, SyncChange, Task, Workspace
 from .schemas import (
     AgentCommandRequest,
     CompleteRequest,
+    FilterSyncRequest,
     MoveRequest,
     SyncPullRequest,
     SyncPushRequest,
@@ -125,6 +127,71 @@ def create_app(
     def metadata(request: Request, session: Session = Depends(get_db)) -> dict:
         workspace = workspace_for(request, session)
         return metadata_to_dict(session, workspace)
+
+    @app.post("/v1/filters/sync", dependencies=[Depends(require_token)])
+    def sync_filters(
+        payload: FilterSyncRequest,
+        request: Request,
+        session: Session = Depends(get_db),
+    ) -> dict:
+        workspace = workspace_for(request, session)
+        rows = list(
+            session.scalars(
+                select(SavedFilter).where(SavedFilter.workspace_id == workspace.id)
+            )
+        )
+        by_id = {row.id: row for row in rows}
+        changed = False
+        for item in payload.filters:
+            incoming = (
+                datetime.fromtimestamp(item.updatedAt / 1000, tz=timezone.utc)
+                if item.updatedAt > 0
+                else utcnow()
+            )
+            row = by_id.get(item.id)
+            if row is None:
+                row = SavedFilter(
+                    id=item.id,
+                    workspace_id=workspace.id,
+                    name=item.name,
+                    criteria_json=item.criteria,
+                    version=max(1, item.version),
+                    created_at=incoming,
+                    updated_at=incoming,
+                    deleted_at=incoming if item.deleted else None,
+                )
+                session.add(row)
+                by_id[row.id] = row
+                changed = True
+            else:
+                existing_updated = row.updated_at
+                if existing_updated.tzinfo is None:
+                    existing_updated = existing_updated.replace(tzinfo=timezone.utc)
+                if incoming >= existing_updated:
+                    row.name = item.name
+                    row.criteria_json = item.criteria
+                    row.version = max(row.version + 1, item.version)
+                    row.updated_at = incoming
+                    row.deleted_at = incoming if item.deleted else None
+                    changed = True
+        if changed:
+            workspace.revision += 1
+            workspace.updated_at = utcnow()
+        session.commit()
+        return {
+            "revision": workspace.revision,
+            "filters": [
+                {
+                    "id": row.id,
+                    "name": row.name,
+                    "criteria": row.criteria_json,
+                    "updatedAt": int(row.updated_at.timestamp() * 1000),
+                    "version": row.version,
+                    "deleted": row.deleted_at is not None,
+                }
+                for row in sorted(by_id.values(), key=lambda item: (item.name, item.id))
+            ],
+        }
 
     @app.get("/v1/tasks", dependencies=[Depends(require_token)])
     def tasks(

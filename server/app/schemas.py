@@ -90,6 +90,19 @@ class MoveRequest(Model):
     version: int | None = None
 
 
+class SavedFilterInput(Model):
+    id: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=120)
+    criteria: dict[str, Any] = Field(default_factory=dict)
+    updatedAt: int = 0
+    version: int = 1
+    deleted: bool = False
+
+
+class FilterSyncRequest(Model):
+    filters: list[SavedFilterInput] = Field(default_factory=list)
+
+
 class SyncMutation(Model):
     mutationId: str = Field(min_length=8, max_length=128)
     entityType: Literal["task"] = "task"
