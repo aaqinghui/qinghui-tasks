@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.qinghui.tasks.data.ProjectTag
 import com.qinghui.tasks.data.SavedTaskFilter
 import com.qinghui.tasks.data.Task
@@ -337,7 +338,7 @@ private fun ManagementFilterSection(
 }
 
 @Composable
-private fun ManagementCategorySection(
+internal fun ManagementCategorySection(
     categories: List<TaskCategory>,
     onEdit: (TaskCategory) -> Unit,
     onDelete: (TaskCategory) -> Unit,
@@ -354,6 +355,7 @@ private fun ManagementCategorySection(
                 subtitle = "跨清单的领域标记",
                 color = runCatching { Color(android.graphics.Color.parseColor(category.color)) }.getOrDefault(Blue),
                 icon = Icons.Filled.Sell,
+                emoji = category.icon,
             ) {
                 IconButton(onClick = { onEdit(category) }) {
                     Icon(Icons.Filled.Edit, contentDescription = "编辑分类", tint = Muted)
@@ -422,6 +424,7 @@ private fun ManagementRow(
     subtitle: String,
     color: Color,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
+    emoji: String? = null,
     actions: @Composable () -> Unit,
 ) {
     Surface(
@@ -434,7 +437,11 @@ private fun ManagementRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(34.dp).clip(CircleShape).background(color.copy(alpha = 0.13f)), contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
+                if (!emoji.isNullOrBlank()) {
+                    Text(emoji, fontSize = 19.sp, maxLines = 1)
+                } else {
+                    Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
+                }
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {

@@ -374,6 +374,25 @@ class InteractionRegressionTest {
     }
 
     @Test
+    fun managementCategoryUsesSelectedIconInsteadOfTagFallback() {
+        compose.setContent {
+            TestTheme {
+                ManagementCategorySection(
+                    categories = listOf(
+                        TaskCategory(id = "work", name = "工作", color = "#E74C3C", icon = "🎯"),
+                        TaskCategory(id = "study", name = "学习", color = "#3498DB", icon = "📖"),
+                    ),
+                    onEdit = {},
+                    onDelete = {},
+                )
+            }
+        }
+        compose.onNodeWithText("工作").assertIsDisplayed()
+        compose.onNodeWithText("🎯").assertIsDisplayed()
+        compose.onNodeWithText("📖").assertIsDisplayed()
+    }
+
+    @Test
     fun tabsKeepTheirCompositionsAndOnlyCurrentPageHandlesBack() {
         val pages = listOf("tasks", "matrix", "calendar")
         val mounts = mutableMapOf<String, Int>()
