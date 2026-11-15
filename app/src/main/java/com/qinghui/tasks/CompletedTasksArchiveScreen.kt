@@ -39,6 +39,7 @@ internal fun CompletedTasksArchiveScreen(
     onBack: () -> Unit,
     onToggle: (Task) -> Unit,
     onEdit: (Task) -> Unit,
+    onTaskQuickActions: (Task) -> Unit,
     onSkipOccurrence: (Task) -> Unit,
 ) {
     BackHandler(onBack = onBack)
@@ -95,6 +96,7 @@ internal fun CompletedTasksArchiveScreen(
                         onToggle = { onToggle(task) },
                         onEdit = { onEdit(task) },
                         onSkipInstance = task.repeatInstanceDate?.let { { onSkipOccurrence(task) } },
+                        onQuickActions = { onTaskQuickActions(task) },
                         modifier = Modifier.animateItem(),
                     )
                 }

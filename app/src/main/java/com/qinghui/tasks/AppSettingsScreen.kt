@@ -407,7 +407,7 @@ internal fun AppSettingsScreen(
                         SettingsActionRow(
                             icon = Icons.Filled.Info,
                             title = "关于清辉清单",
-                            description = "版本 0.5.1 · 本地优先的个人任务与日程",
+                            description = "版本 0.8.0 · 本地优先的个人任务与日程",
                             onClick = onOpenAbout,
                         )
                     }

@@ -3,7 +3,9 @@ from __future__ import annotations
 import unittest
 
 from fastapi.testclient import TestClient
+from sqlalchemy import inspect, text
 
+from app.database import build_engine, ensure_schema
 from app.main import create_app
 
 
@@ -51,6 +53,7 @@ class QinghuiApiTest(unittest.TestCase):
         self.assertEqual(["14:30"], task["reminderTimes"])
         self.assertEqual(["工作"], task["tagNames"])
         self.assertEqual("high", task["priority"])
+        self.assertFalse(task["pinned"])
 
         listed = self.client.get("/v1/tasks", headers=self.headers)
         self.assertEqual(200, listed.status_code)
@@ -65,6 +68,26 @@ class QinghuiApiTest(unittest.TestCase):
         self.assertTrue(completed.json()["task"]["completed"])
         self.assertEqual("completed", completed.json()["task"]["status"])
         self.assertIsNotNone(completed.json()["task"]["completedAt"])
+
+    def test_pinned_round_trip_and_update(self) -> None:
+        task = self.create_task(pinned=True)
+        self.assertTrue(task["pinned"])
+
+        updated = self.client.patch(
+            f"/v1/tasks/{task['id']}",
+            headers=self.headers,
+            json={"pinned": False, "version": task["version"]},
+        )
+        self.assertEqual(200, updated.status_code, updated.text)
+        self.assertFalse(updated.json()["task"]["pinned"])
+
+    def test_existing_tasks_table_gets_pinned_column(self) -> None:
+        engine = build_engine("sqlite:///:memory:")
+        with engine.begin() as connection:
+            connection.execute(text("CREATE TABLE tasks (id VARCHAR(64) PRIMARY KEY)"))
+        ensure_schema(engine)
+        columns = {column["name"] for column in inspect(engine).get_columns("tasks")}
+        self.assertIn("pinned", columns)
 
     def test_stale_version_returns_conflict(self) -> None:
         task = self.create_task()

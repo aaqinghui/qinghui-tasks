@@ -31,6 +31,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.selection.selectable
@@ -89,6 +91,8 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Today
@@ -246,7 +250,7 @@ internal enum class CalendarMonthStyle(val title: String) {
     Schedule("日程"),
 }
 
-private enum class TaskSortMode(val title: String) {
+internal enum class TaskSortMode(val title: String) {
     Date("日期"), Priority("优先级"), Created("创建时间"), Title("标题")
 }
 
@@ -351,8 +355,10 @@ private fun taskPageTitle(
     else -> tab.title
 }
 
-private fun taskListComparator(mode: TaskSortMode, taskById: Map<String, Task>): Comparator<Task> {
+internal fun taskListComparator(mode: TaskSortMode, taskById: Map<String, Task>): Comparator<Task> {
     fun root(task: Task): Task = task.parentId?.let { taskById[it] } ?: task
+    fun isPinned(task: Task): Boolean =
+        task.pinned || task.repeatSeriesId?.let { taskById[it]?.pinned } == true
 
     val dateOrder = compareBy<Task> { root(it).scheduleDate }
         .thenBy { root(it).scheduleTime }
@@ -363,6 +369,7 @@ private fun taskListComparator(mode: TaskSortMode, taskById: Map<String, Task>):
         TaskSortMode.Title -> compareBy<Task, String>(Collator.getInstance(Locale.CHINA)) { root(it).title }.thenComparing(dateOrder)
     }
     return compareBy<Task> { it.completed }
+        .then(compareByDescending<Task> { isPinned(it) })
         .thenComparing(selectedOrder)
         .thenBy { root(it).id }
         .thenBy { if (it.parentId.isNullOrBlank()) 0 else 1 }
@@ -531,6 +538,9 @@ private fun QinghuiApp(
     var editorDefaultPriority by remember { mutableStateOf(TaskPriority.NONE) }
     var editorSession by remember { mutableStateOf(0) }
     var repeatEditChoice by remember { mutableStateOf<Task?>(null) }
+    var quickActionTask by remember { mutableStateOf<Task?>(null) }
+    var taskDeleteCandidate by remember { mutableStateOf<Task?>(null) }
+    var deleteWholeSeries by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showSettingsPage by rememberSaveable { mutableStateOf(false) }
     var showManagement by remember { mutableStateOf(false) }
@@ -966,6 +976,29 @@ private fun QinghuiApp(
         else openEditor(task)
     }
 
+    fun toggleTaskPinned(task: Task) {
+        val target = task.repeatSeriesId?.let { seriesId -> tasks.firstOrNull { it.id == seriesId } } ?: task
+        if (target.id in pendingTaskActionIds) return
+        pendingTaskActionIds = pendingTaskActionIds + target.id
+        scope.launch {
+            try {
+                val updated = target.withPinned(!target.pinned)
+                repository.save(updated)
+                refresh()
+                requestSync(manual = false)
+                Toast.makeText(
+                    context,
+                    if (updated.pinned) "已置顶「${updated.title}」" else "已取消置顶",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            } catch (error: Exception) {
+                Toast.makeText(context, "置顶失败：${error.message ?: "请稍后重试"}", Toast.LENGTH_LONG).show()
+            } finally {
+                pendingTaskActionIds = pendingTaskActionIds - target.id
+            }
+        }
+    }
+
     fun toggleProjectArchive(project: TaskProject) {
         val updated = project.copy(archived = !project.archived, modifiedAt = System.currentTimeMillis())
         projects = projects.map { if (it.id == project.id) updated else it }
@@ -1265,6 +1298,52 @@ private fun QinghuiApp(
                 Toast.makeText(context, "跳过失败：${error.message ?: "请稍后重试"}", Toast.LENGTH_LONG).show()
             } finally {
                 pendingTaskActionIds = pendingTaskActionIds - task.id
+            }
+        }
+    }
+
+    fun deleteTaskNow(taskToDelete: Task, deleteSeries: Boolean, closeEditor: Boolean) {
+        if (taskToDelete.id in pendingTaskActionIds) return
+        pendingTaskActionIds = pendingTaskActionIds + taskToDelete.id
+        scope.launch {
+            try {
+                val series = taskToDelete.repeatSeriesId?.let { seriesId -> tasks.firstOrNull { it.id == seriesId } }
+                val instanceDate = taskToDelete.repeatInstanceDate
+                val target = if (deleteSeries && series != null) series else taskToDelete
+                val message = if (series != null && instanceDate != null && !deleteSeries) {
+                    val updated = series.withRepeatInstanceSkipped(instanceDate)
+                    NotificationScheduler.cancel(context, series.id)
+                    repository.save(updated)
+                    if (updated.hasReminderTimeConfiguration) ensureReminderAccess(updated)
+                    "已跳过本次重复任务"
+                } else {
+                    NotificationScheduler.cancel(context, target.id)
+                    repository.delete(target, preserveTombstone = s3Settings.isConfigured())
+                    when {
+                        target.baselineJson.isNotBlank() -> "已标记删除，下次同步时会从云端清单移除"
+                        s3Settings.isConfigured() -> "已删除，将在下次 S3 同步时清除云端副本"
+                        else -> "任务已删除"
+                    }
+                }
+                if (closeEditor && editingTask?.id == taskToDelete.id) {
+                    showEditor = false
+                    editingTask = null
+                    editorInitialNote = ""
+                    editorDefaultDueDate = ""
+                    editorDefaultDueTime = ""
+                    editorDefaultReminderTimesJson = ""
+                    editorDefaultProjectId = ""
+                    editorDefaultCategoryId = ""
+                    editorDefaultTagIdsJson = ""
+                    editorDefaultPriority = TaskPriority.NONE
+                }
+                refresh()
+                requestSync(manual = false)
+                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+            } catch (error: Exception) {
+                Toast.makeText(context, "删除失败：${error.message ?: "请稍后重试"}", Toast.LENGTH_LONG).show()
+            } finally {
+                pendingTaskActionIds = pendingTaskActionIds - taskToDelete.id
             }
         }
     }
@@ -1582,6 +1661,7 @@ private fun QinghuiApp(
                                 filterActive = activeSavedFilter != null,
                                 onTaskToggle = ::toggleTaskCompletion,
                                 onTaskEdit = ::requestTaskEdit,
+                                onTaskQuickActions = { quickActionTask = it },
                                 onSkipOccurrence = ::skipRepeatOccurrence,
                                 onMoveOverdue = { overdueTasks, targetDate ->
                                     moveOverdueTasks(overdueTasks, LocalDate.parse(targetDate))
@@ -1693,6 +1773,7 @@ private fun QinghuiApp(
                             onSelectTag = { calendarTagId = it },
                             onTaskToggle = ::toggleTaskCompletion,
                             onTaskEdit = ::requestTaskEdit,
+                            onTaskQuickActions = { quickActionTask = it },
                             onSkipOccurrence = ::skipRepeatOccurrence,
                             onAddSlot = ::openNewTaskAt,
                             onMonthDayExpansionChanged = { calendarDayExpanded = it },
@@ -1727,6 +1808,61 @@ private fun QinghuiApp(
             confirmButton = { TextButton(onClick = { showSortOptions = false }) { Text("完成") } },
         )
     }
+    }
+
+    quickActionTask?.let { task ->
+        TaskQuickActionsSheet(
+            task = task,
+            onDismiss = { quickActionTask = null },
+            onTogglePinned = {
+                quickActionTask = null
+                toggleTaskPinned(task)
+            },
+            onEdit = {
+                quickActionTask = null
+                requestTaskEdit(task)
+            },
+            onSkipInstance = task.repeatInstanceDate?.let {
+                {
+                    quickActionTask = null
+                    skipRepeatOccurrence(task)
+                }
+            },
+            onDelete = {
+                quickActionTask = null
+                deleteWholeSeries = task.repeatInstanceDate != null
+                taskDeleteCandidate = task
+            },
+        )
+    }
+
+    taskDeleteCandidate?.let { task ->
+        AlertDialog(
+            onDismissRequest = { taskDeleteCandidate = null },
+            title = { Text(if (deleteWholeSeries) "删除重复系列？" else "删除任务？") },
+            text = {
+                Text(
+                    if (deleteWholeSeries) {
+                        "这会删除「${task.title}」的整个重复系列，其他日期也不会再出现。"
+                    } else {
+                        "删除后会从本机列表移除；已同步的任务会在下次同步时从云端清单移除。"
+                    },
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val confirmTask = task
+                    val confirmSeries = deleteWholeSeries
+                    taskDeleteCandidate = null
+                    deleteTaskNow(confirmTask, confirmSeries, closeEditor = false)
+                }) {
+                    Text("删除", color = HighRed)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { taskDeleteCandidate = null }) { Text("取消") }
+            },
+        )
     }
 
     repeatEditChoice?.let { occurrence ->
@@ -1976,45 +2112,7 @@ private fun QinghuiApp(
             },
             onDelete = { taskToDelete ->
                 if (editorSaving) return@TaskEditorSheet
-                editorSaving = true
-                scope.launch {
-                    try {
-                        val series = taskToDelete.repeatSeriesId?.let { seriesId -> tasks.firstOrNull { it.id == seriesId } }
-                        val instanceDate = taskToDelete.repeatInstanceDate
-                        val message = if (series != null && instanceDate != null) {
-                            val updated = series.withRepeatInstanceSkipped(instanceDate)
-                            NotificationScheduler.cancel(context, series.id)
-                            repository.save(updated)
-                            if (updated.hasReminderTimeConfiguration) ensureReminderAccess(updated)
-                            "已跳过本次重复任务"
-                        } else {
-                            NotificationScheduler.cancel(context, taskToDelete.id)
-                            repository.delete(taskToDelete, preserveTombstone = s3Settings.isConfigured())
-                            when {
-                                taskToDelete.baselineJson.isNotBlank() -> "已标记删除，下次同步时会从云端清单移除"
-                                s3Settings.isConfigured() -> "已删除，将在下次 S3 同步时清除云端副本"
-                                else -> "任务已删除"
-                            }
-                        }
-                        refresh()
-                        requestSync(manual = false)
-                        showEditor = false
-                        editingTask = null
-                        editorInitialNote = ""
-                        editorDefaultDueDate = ""
-                        editorDefaultDueTime = ""
-                        editorDefaultReminderTimesJson = ""
-                        editorDefaultProjectId = ""
-                        editorDefaultCategoryId = ""
-                        editorDefaultTagIdsJson = ""
-                        editorDefaultPriority = TaskPriority.NONE
-                        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-                    } catch (error: Exception) {
-                        Toast.makeText(context, "删除失败：${error.message ?: "请稍后重试"}", Toast.LENGTH_LONG).show()
-                    } finally {
-                        editorSaving = false
-                    }
-                }
+                deleteTaskNow(taskToDelete, deleteSeries = false, closeEditor = true)
             },
         )
     }
@@ -2504,7 +2602,7 @@ private fun QinghuiApp(
             title = { Text("关于清辉清单", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("版本 0.7.2", color = Ink, style = MaterialTheme.typography.titleSmall)
+                    Text("版本 0.8.0", color = Ink, style = MaterialTheme.typography.titleSmall)
                     Text(
                         "本地优先的个人任务与日程应用。任务默认保存在本机 SQLite，可在设置中连接自己的清辉服务器、思源或 S3 备份。",
                         color = Muted,
@@ -2570,6 +2668,7 @@ private fun QinghuiApp(
             onBack = { showCompletedTasks = false },
             onToggle = ::toggleTaskCompletion,
             onEdit = ::requestTaskEdit,
+            onTaskQuickActions = { quickActionTask = it },
             onSkipOccurrence = ::skipRepeatOccurrence,
         )
     }
@@ -2996,6 +3095,7 @@ private fun TaskPageContent(
     filterActive: Boolean = false,
     onTaskToggle: (Task) -> Unit,
     onTaskEdit: (Task) -> Unit,
+    onTaskQuickActions: (Task) -> Unit,
     onSkipOccurrence: (Task) -> Unit,
     onMoveOverdue: (List<Task>, String) -> Unit,
     modifier: Modifier = Modifier,
@@ -3109,6 +3209,7 @@ private fun TaskPageContent(
                         onToggle = { onTaskToggle(task) },
                         onEdit = { onTaskEdit(task) },
                         onSkipInstance = task.repeatInstanceDate?.let { { onSkipOccurrence(task) } },
+                        onQuickActions = { onTaskQuickActions(task) },
                         showDivider = index != overdue.lastIndex,
                     )
                 }
@@ -3144,6 +3245,7 @@ private fun TaskPageContent(
                     onToggle = { onTaskToggle(task) },
                     onEdit = { onTaskEdit(task) },
                     onSkipInstance = task.repeatInstanceDate?.let { { onSkipOccurrence(task) } },
+                    onQuickActions = { onTaskQuickActions(task) },
                     showDivider = index != active.lastIndex,
                 )
             }
@@ -3177,6 +3279,7 @@ private fun TaskPageContent(
                             onToggle = { onTaskToggle(task) },
                             onEdit = { onTaskEdit(task) },
                             onSkipInstance = null,
+                            onQuickActions = { onTaskQuickActions(task) },
                             showDivider = index != completed.lastIndex,
                         )
                     }
@@ -3212,6 +3315,7 @@ private fun CalendarPageContent(
     onSelectTag: (String) -> Unit,
     onTaskToggle: (Task) -> Unit,
     onTaskEdit: (Task) -> Unit,
+    onTaskQuickActions: (Task) -> Unit,
     onSkipOccurrence: (Task) -> Unit,
     onAddSlot: (String, String) -> Unit,
     onMonthDayExpansionChanged: (Boolean) -> Unit,
@@ -3270,6 +3374,7 @@ private fun CalendarPageContent(
                     onSelect = onDateSelect,
                     onTaskToggle = onTaskToggle,
                     onTaskEdit = onTaskEdit,
+                    onTaskQuickActions = onTaskQuickActions,
                     onSkipOccurrence = onSkipOccurrence,
                 )
                 CalendarViewMode.Year -> AnimatedContent(
@@ -3353,7 +3458,8 @@ private fun CalendarPageContent(
                     (calendarViewMode == CalendarViewMode.Week && !calendarWeekGrid) ||
                     query.isNotBlank()
                 val active = currentTasks.filterNot { it.completed }.sortedWith(
-                    compareBy<Task> { calendarAgendaDate(it, calendarRange.first) ?: LocalDate.MAX }
+                    compareByDescending<Task> { it.pinned }
+                        .thenBy { calendarAgendaDate(it, calendarRange.first) ?: LocalDate.MAX }
                         .thenBy { it.scheduleTime }
                         .thenBy { if (it.parentId.isNullOrBlank()) 0 else 1 },
                 )
@@ -3393,6 +3499,7 @@ private fun CalendarPageContent(
                             onToggle = { onTaskToggle(task) },
                             onEdit = { onTaskEdit(task) },
                             onSkipInstance = task.repeatInstanceDate?.let { { onSkipOccurrence(task) } },
+                            onQuickActions = { onTaskQuickActions(task) },
                             modifier = Modifier.animateItem(),
                         )
                     }
@@ -3416,6 +3523,7 @@ private fun CalendarPageContent(
                                     onToggle = { onTaskToggle(task) },
                                     onEdit = { onTaskEdit(task) },
                                     onSkipInstance = null,
+                                    onQuickActions = { onTaskQuickActions(task) },
                                     modifier = Modifier.animateItem(),
                                 )
                             }
@@ -4447,6 +4555,7 @@ internal fun CompletedSectionHeader(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun TaskRow(
     task: Task,
@@ -4457,6 +4566,7 @@ internal fun TaskRow(
     onToggle: () -> Unit,
     onEdit: () -> Unit,
     onSkipInstance: (() -> Unit)?,
+    onQuickActions: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     showDivider: Boolean = true,
 ) {
@@ -4480,12 +4590,18 @@ internal fun TaskRow(
             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(rowBackground)
-                .clickable(
+                .combinedClickable(
                     interactionSource = rowInteraction,
                     indication = null,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onEdit()
+                    },
+                    onLongClick = onQuickActions?.let {
+                        {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            it()
+                        }
                     },
                 )
                 .padding(horizontal = 12.dp, vertical = 12.dp),
@@ -4525,13 +4641,21 @@ internal fun TaskRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (task.scheduleDate.isNotBlank() || task.endDate.isNotBlank() || task.priority != TaskPriority.NONE || task.reminderTimesJson.isNotBlank() || task.isRepeating || task.url.isNotBlank() || task.kanbanStatus.isNotBlank() || checklistItems.isNotEmpty() || taskTags.isNotEmpty()) {
+                if (task.pinned || task.scheduleDate.isNotBlank() || task.endDate.isNotBlank() || task.priority != TaskPriority.NONE || task.reminderTimesJson.isNotBlank() || task.isRepeating || task.url.isNotBlank() || task.kanbanStatus.isNotBlank() || checklistItems.isNotEmpty() || taskTags.isNotEmpty()) {
                     Spacer(Modifier.height(3.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
+                        if (task.pinned) {
+                            Icon(
+                                Icons.Filled.PushPin,
+                                contentDescription = "已置顶",
+                                tint = Blue,
+                                modifier = Modifier.size(12.dp),
+                            )
+                        }
                         if (task.scheduleDate.isNotBlank()) {
                             val deadline = task.endDate.ifBlank { task.scheduleDate }
                             Text(
@@ -4858,20 +4982,13 @@ private fun TaskEditorDialog(
         mutableStateOf(initialTask?.reminderTimesJson ?: defaultReminderTimesJson)
     }
     var repeatJson by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.repeatJson.orEmpty()) }
-    var repeatIntervalText by rememberSaveable(initialTask?.id) {
-        mutableStateOf(runCatching { JSONObject(initialTask?.repeatJson.orEmpty()).optInt("interval", 1) }.getOrDefault(1).toString())
-    }
-    var repeatEndCountText by rememberSaveable(initialTask?.id) {
-        mutableStateOf(runCatching { JSONObject(initialTask?.repeatJson.orEmpty()).optInt("endCount", 1) }.getOrDefault(1).toString())
-    }
     var parentId by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.parentId.orEmpty()) }
     var priority by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.priority ?: defaultPriority) }
     var category by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.categoryId ?: defaultCategoryId) }
     var kanbanStatus by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.kanbanStatus.orEmpty()) }
     var projectId by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.projectId ?: defaultProjectId) }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
-    var repeatMenuExpanded by remember { mutableStateOf(false) }
-    var repeatEndMenuExpanded by remember { mutableStateOf(false) }
+    var showRepeatSettings by remember { mutableStateOf(false) }
     var parentMenuExpanded by remember { mutableStateOf(false) }
     var kanbanStatusMenuExpanded by remember { mutableStateOf(false) }
     var projectMenuExpanded by remember { mutableStateOf(false) }
@@ -4909,28 +5026,15 @@ private fun TaskEditorDialog(
     val currentRepeatLabel = repeatRuleLabel(repeatJson)
     val repeatConfig = remember(repeatJson) { runCatching { JSONObject(repeatJson) }.getOrElse { JSONObject() } }
     val repeatEnabled = repeatConfig.optBoolean("enabled", false)
-    val repeatType = repeatConfig.optString("type", "")
-    val repeatEndType = repeatConfig.optString("endType", "never")
-    val repeatEndDate = repeatConfig.optString("endDate", "")
-    val repeatEndCount = repeatConfig.optInt("endCount", 0)
-    val selectedWeekDays = remember(repeatJson, date) {
-        repeatConfig.optJSONArray("weekDays")?.let { array -> (0 until array.length()).map { array.optInt(it) } }
-            .orEmpty()
-            .ifEmpty {
-                if (repeatType == "weekly") {
-                    val baseDate = runCatching { LocalDate.parse(date) }.getOrElse { LocalDate.now() }
-                    listOf(baseDate.dayOfWeek.value % 7)
-                } else emptyList()
-            }
-    }
-    val validRepeatConfig = !repeatEnabled ||
-        (repeatIntervalText.toIntOrNull()?.let { it in 1..99 } == true) && when (repeatEndType) {
-            "date" -> runCatching {
-                LocalDate.parse(repeatEndDate) >= (runCatching { LocalDate.parse(date) }.getOrElse { LocalDate.now() })
-            }.getOrDefault(false)
-            "count" -> repeatEndCountText.toIntOrNull()?.let { it in 1..9999 } == true
+    val validRepeatConfig = !repeatEnabled || runCatching {
+        val interval = repeatConfig.optInt("interval", 1)
+        interval in 1..99 && when (repeatConfig.optString("endType", "never")) {
+            "date" -> LocalDate.parse(repeatConfig.optString("endDate")) >=
+                LocalDate.parse(date.ifBlank { Task.today() })
+            "count" -> repeatConfig.optInt("endCount", 0) in 1..9999
             else -> true
         }
+    }.getOrDefault(false)
     val validRepeatEnd = if (isSingleOccurrence) date.isNotBlank() else validRepeatConfig
     val validDateRange = date.isBlank() || endDate.isBlank() || runCatching { LocalDate.parse(endDate) >= LocalDate.parse(date) }.getOrDefault(false)
 
@@ -5023,6 +5127,15 @@ private fun TaskEditorDialog(
                             reminderTimesJson = appendReminderTime(reminderTimesJson, "%02d:%02d".format(h, m))
                         }, hour, minute, true).show()
                     }
+                    if (!isSingleOccurrence) {
+                        QuickAddActionChip(
+                            label = currentRepeatLabel,
+                            selected = repeatEnabled,
+                            icon = Icons.Filled.Repeat,
+                        ) {
+                            showRepeatSettings = true
+                        }
+                    }
                 }
                 BasicTextField(
                     value = title,
@@ -5114,11 +5227,10 @@ private fun TaskEditorDialog(
                     if (tagIds.isNotEmpty()) add("标签 ${tagIds.size}")
                     if (priority != TaskPriority.NONE) add("${priority.label}优先级")
                     if (kanbanStatus.isNotBlank()) add("看板")
-                    if (repeatEnabled) add("重复")
                     if (endDate.isNotBlank() || endTime.isNotBlank()) add("结束时间")
                     if (extraReminderTimes.isNotEmpty()) add("额外提醒 ${extraReminderTimes.size}")
                     if (parentId.isNotBlank()) add("上级任务")
-                }.joinToString(" · ").ifBlank { "检查清单、链接、标签、重复、看板等" }
+                }.joinToString(" · ").ifBlank { "检查清单、链接、标签、看板等" }
                 Surface(
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
                         .clickable { showAdvanced = !showAdvanced },
@@ -5352,154 +5464,6 @@ private fun TaskEditorDialog(
                         }
                     }
                 }
-                if (!isSingleOccurrence) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("重复", color = Muted, fontSize = 12.sp)
-                        Box {
-                            TextButton(onClick = { repeatMenuExpanded = true }) { Text(currentRepeatLabel, color = Blue, fontSize = 12.sp) }
-                            DropdownMenu(expanded = repeatMenuExpanded, onDismissRequest = { repeatMenuExpanded = false }) {
-                                listOf(
-                                    "" to "不重复",
-                                    "daily" to "每天",
-                                    "weekly" to "每周",
-                                    "monthly" to "每月",
-                                    "yearly" to "每年",
-                                ).forEach { (type, label) ->
-                                    DropdownMenuItem(
-                                        text = { Text(label) },
-                                        onClick = {
-                                            repeatJson = simpleRepeatConfig(type, date.ifBlank { defaultDueDate }, repeatJson)
-                                            repeatIntervalText = "1"
-                                            repeatMenuExpanded = false
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    if (repeatEnabled) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("间隔", color = Muted, fontSize = 12.sp)
-                        OutlinedTextField(
-                            value = repeatIntervalText,
-                            onValueChange = { input ->
-                                val digits = input.filter(Char::isDigit).take(2)
-                                repeatIntervalText = digits
-                                digits.toIntOrNull()?.takeIf { it > 0 }?.let { interval ->
-                                    repeatJson = repeatConfig.put("interval", interval.coerceAtMost(99)).toString()
-                                }
-                            },
-                            modifier = Modifier.width(76.dp),
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        )
-                        Text(
-                            when (repeatType) {
-                                "daily" -> "天"
-                                "weekly" -> "周"
-                                "monthly" -> "月"
-                                "yearly" -> "年"
-                                else -> "次"
-                            },
-                            color = Muted,
-                            fontSize = 12.sp,
-                        )
-                    }
-                    if (repeatType == "weekly") {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("星期", color = Muted, fontSize = 12.sp)
-                            Spacer(Modifier.width(6.dp))
-                            listOf("日", "一", "二", "三", "四", "五", "六").forEachIndexed { day, label ->
-                                TextButton(
-                                    onClick = {
-                                        val days = selectedWeekDays.toMutableSet()
-                                        if (day in days) {
-                                            if (days.size > 1) days.remove(day)
-                                        } else days.add(day)
-                                        val next = JSONArray().apply { days.sorted().forEach(::put) }
-                                        repeatJson = repeatConfig.put("weekDays", next).toString()
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                ) {
-                                    Text(label, color = if (day in selectedWeekDays) Blue else Muted, fontWeight = if (day in selectedWeekDays) FontWeight.Bold else FontWeight.Normal)
-                                }
-                            }
-                        }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("结束", color = Muted, fontSize = 12.sp)
-                        Box {
-                            TextButton(onClick = { repeatEndMenuExpanded = true }) {
-                                Text(
-                                    when (repeatEndType) {
-                                        "date" -> "指定日期"
-                                        "count" -> "重复次数"
-                                        else -> "永不结束"
-                                    },
-                                    color = Blue,
-                                    fontSize = 12.sp,
-                                )
-                                DropdownMenu(expanded = repeatEndMenuExpanded, onDismissRequest = { repeatEndMenuExpanded = false }) {
-                                    listOf("never" to "永不结束", "date" to "指定日期", "count" to "重复次数").forEach { (value, label) ->
-                                        DropdownMenuItem(
-                                            text = { Text(label) },
-                                            onClick = {
-                                                val next = JSONObject(repeatConfig.toString()).put("endType", value)
-                                                when (value) {
-                                                    "date" -> {
-                                                        next.put("endDate", repeatEndDate.ifBlank { date.ifBlank { Task.today() } })
-                                                        next.remove("endCount")
-                                                    }
-                                                    "count" -> {
-                                                        repeatEndCountText = repeatEndCount.takeIf { it > 0 }?.toString() ?: "1"
-                                                        next.put("endCount", repeatEndCountText.toIntOrNull() ?: 1)
-                                                        next.remove("endDate")
-                                                    }
-                                                    else -> {
-                                                        next.remove("endDate")
-                                                        next.remove("endCount")
-                                                    }
-                                                }
-                                                repeatJson = next.toString()
-                                                repeatEndMenuExpanded = false
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        when (repeatEndType) {
-                            "date" -> TextButton(onClick = {
-                                val initialDate = runCatching { LocalDate.parse(repeatEndDate) }.getOrElse { LocalDate.now() }
-                                DatePickerDialog(context, { _, year, month, day ->
-                                    repeatJson = repeatConfig.put("endDate", "%04d-%02d-%02d".format(year, month + 1, day)).toString()
-                                }, initialDate.year, initialDate.monthValue - 1, initialDate.dayOfMonth).show()
-                            }) { Text(repeatEndDate.ifBlank { "选择日期" }, color = if (validRepeatEnd) Blue else HighRed, fontSize = 12.sp) }
-                            "count" -> {
-                                OutlinedTextField(
-                                    value = repeatEndCountText,
-                                    onValueChange = { input ->
-                                        val digits = input.filter(Char::isDigit).take(4)
-                                        repeatEndCountText = digits
-                                        digits.toIntOrNull()?.takeIf { it > 0 }?.let { count ->
-                                            repeatJson = repeatConfig.put("endCount", count.coerceAtMost(9999)).toString()
-                                        }
-                                    },
-                                    modifier = Modifier.width(76.dp),
-                                    singleLine = true,
-                                    shape = RoundedCornerShape(12.dp),
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                )
-                                Text("次", color = Muted, fontSize = 12.sp)
-                            }
-                        }
-                    }
-                    if (!validRepeatEnd) {
-                        Text("请检查重复间隔和结束条件。", color = HighRed, fontSize = 11.sp)
-                    }
-                    }
-                }
                     if (time.isNotBlank() || reminderTimesJson.isNotBlank() || (!isSingleOccurrence && date.isNotBlank())) {
                         TextButton(
                             onClick = {
@@ -5549,6 +5513,18 @@ private fun TaskEditorDialog(
                 }
             }
         }
+    }
+
+    if (showRepeatSettings) {
+        RepeatSettingsSheet(
+            currentJson = repeatJson,
+            baseDate = date.ifBlank { defaultDueDate.ifBlank { Task.today() } },
+            onDismiss = { showRepeatSettings = false },
+            onApply = {
+                repeatJson = it
+                showRepeatSettings = false
+            },
+        )
     }
 
     if (showDeleteConfirmation && initialTask != null) {

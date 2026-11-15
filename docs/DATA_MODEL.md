@@ -49,6 +49,7 @@ user -> device, personal_access_token
 | `note` | text | 备注 |
 | `url` | string? | 网页链接 |
 | `priority` | enum | `none/low/medium/high` |
+| `pinned` | bool | 是否置顶；默认 `false`，重复实例继承系列值 |
 | `status` | enum | `open/completed/cancelled` |
 | `due_date` | date? | 开始/计划日期 |
 | `due_time` | time? | 开始/提醒墙上时间 |
@@ -127,6 +128,11 @@ user -> device, personal_access_token
 `end_type`, `end_date`, `end_count`, `timezone`, `config_json`。
 保留 `config_json` 兼容思源未归一化字段，但通用规则使用显式列。
 
+Android 当前将同一规则与实例覆盖保存在 `tasks.repeat_json`，并原样映射到
+服务端 `repeat`。数据库只保存系列模板，日/周/月/日历视图在查询区间内动态
+投影实例；不得为未来 200 周预先创建数百条 `tasks` 行。单次完成、跳过和编辑
+分别写入 `instances` 与 `excludeDates`。
+
 ### occurrence_override
 
 `id`, `task_id`, `occurrence_date`, `title`, `note`, `date`, `time`,
@@ -177,6 +183,7 @@ CREATE TABLE tasks (
   note MEDIUMTEXT NOT NULL,
   url TEXT NULL,
   priority ENUM('none','low','medium','high') NOT NULL DEFAULT 'none',
+  pinned BOOLEAN NOT NULL DEFAULT FALSE,
   status ENUM('open','completed','cancelled') NOT NULL DEFAULT 'open',
   due_date DATE NULL,
   due_time TIME NULL,

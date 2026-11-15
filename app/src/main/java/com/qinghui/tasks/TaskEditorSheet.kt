@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -85,7 +86,6 @@ import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskPriority
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.TaskTagIds
-import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -152,20 +152,6 @@ internal fun TaskEditorSheet(
         mutableStateOf(initialTask?.reminderTimesJson ?: defaultReminderTimesJson)
     }
     var repeatJson by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.repeatJson.orEmpty()) }
-    var repeatIntervalText by rememberSaveable(initialTask?.id) {
-        mutableStateOf(
-            runCatching { JSONObject(initialTask?.repeatJson.orEmpty()).optInt("interval", 1) }
-                .getOrDefault(1)
-                .toString(),
-        )
-    }
-    var repeatEndCountText by rememberSaveable(initialTask?.id) {
-        mutableStateOf(
-            runCatching { JSONObject(initialTask?.repeatJson.orEmpty()).optInt("endCount", 1) }
-                .getOrDefault(1)
-                .toString(),
-        )
-    }
     var parentId by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.parentId.orEmpty()) }
     var priority by rememberSaveable(initialTask?.id) {
         mutableStateOf(initialTask?.priority ?: defaultPriority)
@@ -188,8 +174,7 @@ internal fun TaskEditorSheet(
     var categoryMenuExpanded by remember { mutableStateOf(false) }
     var parentMenuExpanded by remember { mutableStateOf(false) }
     var kanbanMenuExpanded by remember { mutableStateOf(false) }
-    var repeatMenuExpanded by remember { mutableStateOf(false) }
-    var repeatEndMenuExpanded by remember { mutableStateOf(false) }
+    var showRepeatSettings by remember { mutableStateOf(false) }
     var pendingChecklistFocusId by remember { mutableStateOf<String?>(null) }
 
     val titleFocusRequester = remember { FocusRequester() }
@@ -231,28 +216,15 @@ internal fun TaskEditorSheet(
         runCatching { JSONObject(repeatJson) }.getOrElse { JSONObject() }
     }
     val repeatEnabled = repeatConfig.optBoolean("enabled", false)
-    val repeatType = repeatConfig.optString("type", "")
-    val repeatEndType = repeatConfig.optString("endType", "never")
-    val repeatEndDate = repeatConfig.optString("endDate", "")
-    val repeatEndCount = repeatConfig.optInt("endCount", 0)
-    val selectedWeekDays = remember(repeatJson, date) {
-        repeatConfig.optJSONArray("weekDays")?.let { array -> (0 until array.length()).map { array.optInt(it) } }
-            .orEmpty()
-            .ifEmpty {
-                if (repeatType == "weekly") {
-                    val baseDate = runCatching { LocalDate.parse(date) }.getOrElse { LocalDate.now() }
-                    listOf(baseDate.dayOfWeek.value % 7)
-                } else emptyList()
-            }
-    }
-    val validRepeatConfig = !repeatEnabled ||
-        (repeatIntervalText.toIntOrNull()?.let { it in 1..99 } == true) && when (repeatEndType) {
-            "date" -> runCatching {
-                LocalDate.parse(repeatEndDate) >= runCatching { LocalDate.parse(date) }.getOrElse { LocalDate.now() }
-            }.getOrDefault(false)
-            "count" -> repeatEndCountText.toIntOrNull()?.let { it in 1..9999 } == true
+    val validRepeatConfig = !repeatEnabled || runCatching {
+        val interval = repeatConfig.optInt("interval", 1)
+        interval in 1..99 && when (repeatConfig.optString("endType", "never")) {
+            "date" -> LocalDate.parse(repeatConfig.optString("endDate")) >=
+                LocalDate.parse(date.ifBlank { Task.today() })
+            "count" -> repeatConfig.optInt("endCount", 0) in 1..9999
             else -> true
         }
+    }.getOrDefault(false)
     val validRepeatEnd = if (isSingleOccurrence) date.isNotBlank() else validRepeatConfig
     val validDateRange = date.isBlank() || endDate.isBlank() ||
         runCatching { LocalDate.parse(endDate) >= LocalDate.parse(date) }.getOrDefault(false)
@@ -353,17 +325,6 @@ internal fun TaskEditorSheet(
                             kanbanStatus = kanbanStatus,
                             kanbanStatuses = kanbanStatuses,
                             projectId = projectId,
-                            repeatEnabled = repeatEnabled,
-                            repeatType = repeatType,
-                            currentRepeatLabel = currentRepeatLabel,
-                            repeatMenuExpanded = repeatMenuExpanded,
-                            repeatEndMenuExpanded = repeatEndMenuExpanded,
-                            repeatEndType = repeatEndType,
-                            repeatEndDate = repeatEndDate,
-                            repeatIntervalText = repeatIntervalText,
-                            repeatEndCountText = repeatEndCountText,
-                            selectedWeekDays = selectedWeekDays,
-                            validRepeatEnd = validRepeatEnd,
                             endDate = endDate,
                             endTime = endTime,
                             validDateRange = validDateRange,
@@ -374,71 +335,6 @@ internal fun TaskEditorSheet(
                             onSelectParent = { parentId = it; parentMenuExpanded = false },
                             onKanbanMenuChange = { kanbanMenuExpanded = it },
                             onSelectKanban = { kanbanStatus = it; kanbanMenuExpanded = false },
-                            onRepeatMenuChange = { repeatMenuExpanded = it },
-                            onSelectRepeatType = { type ->
-                                repeatJson = simpleRepeatConfig(type, date.ifBlank { defaultDueDate }, repeatJson)
-                                repeatIntervalText = "1"
-                                repeatMenuExpanded = false
-                            },
-                            onRepeatIntervalChange = { input ->
-                                val digits = input.filter(Char::isDigit).take(2)
-                                repeatIntervalText = digits
-                                digits.toIntOrNull()?.takeIf { it > 0 }?.let { interval ->
-                                    repeatJson = repeatConfig.put("interval", interval.coerceAtMost(99)).toString()
-                                }
-                            },
-                            onToggleWeekDay = { day ->
-                                val days = selectedWeekDays.toMutableSet()
-                                if (day in days) {
-                                    if (days.size > 1) days.remove(day)
-                                } else days.add(day)
-                                val next = JSONArray().apply { days.sorted().forEach(::put) }
-                                repeatJson = repeatConfig.put("weekDays", next).toString()
-                            },
-                            onRepeatEndMenuChange = { repeatEndMenuExpanded = it },
-                            onSelectRepeatEnd = { value ->
-                                val next = JSONObject(repeatConfig.toString()).put("endType", value)
-                                when (value) {
-                                    "date" -> {
-                                        next.put("endDate", repeatEndDate.ifBlank { date.ifBlank { Task.today() } })
-                                        next.remove("endCount")
-                                    }
-                                    "count" -> {
-                                        repeatEndCountText = repeatEndCount.takeIf { it > 0 }?.toString() ?: "1"
-                                        next.put("endCount", repeatEndCountText.toIntOrNull() ?: 1)
-                                        next.remove("endDate")
-                                    }
-                                    else -> {
-                                        next.remove("endDate")
-                                        next.remove("endCount")
-                                    }
-                                }
-                                repeatJson = next.toString()
-                                repeatEndMenuExpanded = false
-                            },
-                            onRepeatEndCountChange = { input ->
-                                val digits = input.filter(Char::isDigit).take(4)
-                                repeatEndCountText = digits
-                                digits.toIntOrNull()?.takeIf { it > 0 }?.let { count ->
-                                    repeatJson = repeatConfig.put("endCount", count.coerceAtMost(9999)).toString()
-                                }
-                            },
-                            onPickRepeatEndDate = {
-                                val initialDate = runCatching { LocalDate.parse(repeatEndDate) }
-                                    .getOrElse { LocalDate.now() }
-                                DatePickerDialog(
-                                    context,
-                                    { _, year, month, day ->
-                                        repeatJson = repeatConfig.put(
-                                            "endDate",
-                                            "%04d-%02d-%02d".format(year, month + 1, day),
-                                        ).toString()
-                                    },
-                                    initialDate.year,
-                                    initialDate.monthValue - 1,
-                                    initialDate.dayOfMonth,
-                                ).show()
-                            },
                             onPickEndDate = {
                                 val fallbackDate = endDate.ifBlank { date.ifBlank { defaultDueDate } }
                                 val initial = runCatching { LocalDate.parse(fallbackDate) }.getOrElse { LocalDate.now() }
@@ -529,6 +425,20 @@ internal fun TaskEditorSheet(
                                     ).show()
                                 },
                             )
+                            if (!isSingleOccurrence) {
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    QuickAddActionChip(
+                                        label = currentRepeatLabel,
+                                        selected = repeatEnabled,
+                                        icon = Icons.Filled.Repeat,
+                                        onClick = { showRepeatSettings = true },
+                                    )
+                                }
+                            }
                             BasicTextField(
                                 value = title,
                                 onValueChange = { title = it.take(200) },
@@ -622,6 +532,18 @@ internal fun TaskEditorSheet(
                 }
             }
         }
+    }
+
+    if (showRepeatSettings) {
+        RepeatSettingsSheet(
+            currentJson = repeatJson,
+            baseDate = date.ifBlank { defaultDueDate.ifBlank { Task.today() } },
+            onDismiss = { showRepeatSettings = false },
+            onApply = {
+                repeatJson = it
+                showRepeatSettings = false
+            },
+        )
     }
 
     if (showTagPicker) {
@@ -985,17 +907,6 @@ private fun AdvancedEditorContent(
     kanbanStatus: String,
     kanbanStatuses: List<TaskKanbanStatus>,
     projectId: String,
-    repeatEnabled: Boolean,
-    repeatType: String,
-    currentRepeatLabel: String,
-    repeatMenuExpanded: Boolean,
-    repeatEndMenuExpanded: Boolean,
-    repeatEndType: String,
-    repeatEndDate: String,
-    repeatIntervalText: String,
-    repeatEndCountText: String,
-    selectedWeekDays: List<Int>,
-    validRepeatEnd: Boolean,
     endDate: String,
     endTime: String,
     validDateRange: Boolean,
@@ -1006,14 +917,6 @@ private fun AdvancedEditorContent(
     onSelectParent: (String) -> Unit,
     onKanbanMenuChange: (Boolean) -> Unit,
     onSelectKanban: (String) -> Unit,
-    onRepeatMenuChange: (Boolean) -> Unit,
-    onSelectRepeatType: (String) -> Unit,
-    onRepeatIntervalChange: (String) -> Unit,
-    onToggleWeekDay: (Int) -> Unit,
-    onRepeatEndMenuChange: (Boolean) -> Unit,
-    onSelectRepeatEnd: (String) -> Unit,
-    onRepeatEndCountChange: (String) -> Unit,
-    onPickRepeatEndDate: () -> Unit,
     onPickEndDate: () -> Unit,
     onPickEndTime: () -> Unit,
     onClearEnd: () -> Unit,
@@ -1060,117 +963,6 @@ private fun AdvancedEditorContent(
                         text = { Text(candidate.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         onClick = { onSelectParent(candidate.id) },
                     )
-                }
-            }
-        }
-        if (!isSingleOccurrence) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("重复", color = MutedStrong, style = MaterialTheme.typography.bodyMedium)
-                Spacer(Modifier.width(12.dp))
-                Box {
-                    TextButton(onClick = { onRepeatMenuChange(true) }) {
-                        Text(currentRepeatLabel, color = Blue)
-                    }
-                    DropdownMenu(
-                        expanded = repeatMenuExpanded,
-                        onDismissRequest = { onRepeatMenuChange(false) },
-                    ) {
-                        listOf(
-                            "" to "不重复",
-                            "daily" to "每天",
-                            "weekly" to "每周",
-                            "monthly" to "每月",
-                            "yearly" to "每年",
-                        ).forEach { (type, label) ->
-                            DropdownMenuItem(
-                                text = { Text(label) },
-                                onClick = { onSelectRepeatType(type) },
-                            )
-                        }
-                    }
-                }
-            }
-            if (repeatEnabled) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("间隔", color = MutedStrong, style = MaterialTheme.typography.bodyMedium)
-                    OutlinedTextField(
-                        value = repeatIntervalText,
-                        onValueChange = onRepeatIntervalChange,
-                        modifier = Modifier.width(76.dp),
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                    )
-                    Text(
-                        when (repeatType) {
-                            "daily" -> "天"
-                            "weekly" -> "周"
-                            "monthly" -> "月"
-                            "yearly" -> "年"
-                            else -> "次"
-                        },
-                        color = MutedStrong,
-                    )
-                }
-                if (repeatType == "weekly") {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("星期", color = MutedStrong, style = MaterialTheme.typography.bodyMedium)
-                        Spacer(Modifier.width(6.dp))
-                        listOf("日", "一", "二", "三", "四", "五", "六").forEachIndexed { day, label ->
-                            TextButton(onClick = { onToggleWeekDay(day) }, modifier = Modifier.weight(1f)) {
-                                Text(
-                                    label,
-                                    color = if (day in selectedWeekDays) Blue else Muted,
-                                    fontWeight = if (day in selectedWeekDays) FontWeight.Bold else FontWeight.Normal,
-                                )
-                            }
-                        }
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("结束", color = MutedStrong, style = MaterialTheme.typography.bodyMedium)
-                    Spacer(Modifier.width(8.dp))
-                    Box {
-                        TextButton(onClick = { onRepeatEndMenuChange(true) }) {
-                            Text(
-                                when (repeatEndType) {
-                                    "date" -> "指定日期"
-                                    "count" -> "重复次数"
-                                    else -> "永不结束"
-                                },
-                                color = Blue,
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = repeatEndMenuExpanded,
-                            onDismissRequest = { onRepeatEndMenuChange(false) },
-                        ) {
-                            listOf("never" to "永不结束", "date" to "指定日期", "count" to "重复次数")
-                                .forEach { (value, label) ->
-                                    DropdownMenuItem(
-                                        text = { Text(label) },
-                                        onClick = { onSelectRepeatEnd(value) },
-                                    )
-                                }
-                        }
-                    }
-                    when (repeatEndType) {
-                        "date" -> TextButton(onClick = onPickRepeatEndDate) {
-                            Text(repeatEndDate.ifBlank { "选择日期" }, color = if (validRepeatEnd) Blue else HighRed)
-                        }
-                        "count" -> {
-                            OutlinedTextField(
-                                value = repeatEndCountText,
-                                onValueChange = onRepeatEndCountChange,
-                                modifier = Modifier.width(76.dp),
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                            )
-                            Text("次", color = MutedStrong)
-                        }
-                    }
-                }
-                if (!validRepeatEnd) {
-                    Text("请检查重复间隔和结束条件。", color = HighRed, fontSize = 11.sp)
                 }
             }
         }

@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONObject
 
-class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.db", null, 11) {
+class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.db", null, 12) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TABLE tasks (
@@ -29,6 +29,7 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
                 project_id TEXT NOT NULL DEFAULT 'inbox',
                 parent_id TEXT,
                 completed INTEGER NOT NULL DEFAULT 0,
+                pinned INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL,
                 updated_at INTEGER NOT NULL,
                 dirty INTEGER NOT NULL DEFAULT 1,
@@ -204,10 +205,13 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
             db.execSQL("ALTER TABLE tasks ADD COLUMN http_conflict_remote_json TEXT NOT NULL DEFAULT ''")
             db.execSQL("ALTER TABLE tasks ADD COLUMN http_conflict_remote_deleted INTEGER NOT NULL DEFAULT 0")
         }
+        if (oldVersion < 12) {
+            db.execSQL("ALTER TABLE tasks ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
+        }
     }
 
     fun all(includeDeleted: Boolean = false): List<Task> = readableDatabase.rawQuery(
-        "SELECT * FROM tasks ${if (includeDeleted) "" else "WHERE deleted = 0"} ORDER BY completed ASC, CASE WHEN due_date = '' AND end_date = '' THEN 1 ELSE 0 END, CASE WHEN due_date = '' THEN end_date ELSE due_date END ASC, CASE WHEN due_time = '' THEN end_time ELSE due_time END ASC, created_at DESC",
+        "SELECT * FROM tasks ${if (includeDeleted) "" else "WHERE deleted = 0"} ORDER BY completed ASC, pinned DESC, CASE WHEN due_date = '' AND end_date = '' THEN 1 ELSE 0 END, CASE WHEN due_date = '' THEN end_date ELSE due_date END ASC, CASE WHEN due_time = '' THEN end_time ELSE due_time END ASC, created_at DESC",
         null,
     ).use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.toTask()) } }
 
@@ -291,6 +295,7 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
         put("project_id", projectId)
         put("parent_id", parentId)
         put("completed", if (completed) 1 else 0)
+        put("pinned", if (pinned) 1 else 0)
         put("created_at", createdAt)
         put("updated_at", updatedAt)
         put("dirty", if (dirty) 1 else 0)
@@ -325,6 +330,7 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "qinghui_tasks.
         projectId = getString(getColumnIndexOrThrow("project_id")),
         parentId = getString(getColumnIndexOrThrow("parent_id")),
         completed = getInt(getColumnIndexOrThrow("completed")) != 0,
+        pinned = getInt(getColumnIndexOrThrow("pinned")) != 0,
         createdAt = getString(getColumnIndexOrThrow("created_at")),
         updatedAt = getLong(getColumnIndexOrThrow("updated_at")),
         dirty = getInt(getColumnIndexOrThrow("dirty")) != 0,

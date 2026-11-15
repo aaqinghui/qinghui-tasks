@@ -132,6 +132,69 @@ class InteractionRegressionTest {
     }
 
     @Test
+    fun taskRowLongPressOpensQuickActionsWithoutEditing() {
+        val task = Task(id = "quick-action-test", title = "长按任务", dueDate = Task.today())
+        var quickActions = 0
+        var edits = 0
+        compose.setContent {
+            TestTheme {
+                TaskRow(
+                    task = task,
+                    categories = emptyList(),
+                    projects = TaskProject.defaultProjects,
+                    kanbanStatuses = emptyList(),
+                    referenceDate = Task.today(),
+                    onToggle = {},
+                    onEdit = { edits++ },
+                    onSkipInstance = null,
+                    onQuickActions = { quickActions++ },
+                )
+            }
+        }
+        compose.onNodeWithText("长按任务").performTouchInput { longClick() }
+        compose.runOnIdle {
+            assertEquals(1, quickActions)
+            assertEquals(0, edits)
+        }
+        compose.onNodeWithText("长按任务").performClick()
+        compose.runOnIdle { assertEquals(1, edits) }
+    }
+
+    @Test
+    fun repeatSettingsAreReachableFromPrimaryEditor() {
+        compose.setContent {
+            TestTheme {
+                TaskEditorSheet(
+                    initialTask = Task(id = "repeat-editor-test", title = "重复编辑", dueDate = "2026-11-14"),
+                    saving = false,
+                    initialTitle = "",
+                    initialNote = "",
+                    categories = emptyList(),
+                    kanbanStatuses = emptyList(),
+                    projects = TaskProject.defaultProjects,
+                    taskOptions = emptyList(),
+                    defaultProjectId = "inbox",
+                    defaultCategoryId = "life",
+                    defaultTagIdsJson = "",
+                    defaultPriority = TaskPriority.NONE,
+                    defaultDueDate = "",
+                    defaultDueTime = "",
+                    defaultReminderTimesJson = "",
+                    onDismiss = {},
+                    onProjectTagsChanged = { _, _ -> },
+                    onSave = {},
+                    onDelete = {},
+                )
+            }
+        }
+        compose.onNodeWithText("不重复").performClick()
+        compose.onNodeWithText("按日期动态生成，不会提前创建未来任务").assertIsDisplayed()
+        compose.onNodeWithText("每周").performClick()
+        compose.onNodeWithText("重复间隔").assertIsDisplayed()
+        compose.onNodeWithText("星期").assertIsDisplayed()
+    }
+
+    @Test
     fun tabsKeepTheirCompositionsAndOnlyCurrentPageHandlesBack() {
         val pages = listOf("tasks", "matrix", "calendar")
         val mounts = mutableMapOf<String, Int>()
@@ -230,6 +293,7 @@ class InteractionRegressionTest {
                         onSelect = { selected = it },
                         onTaskToggle = {},
                         onTaskEdit = {},
+                        onTaskQuickActions = {},
                         onSkipOccurrence = {},
                     )
                 }

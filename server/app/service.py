@@ -366,6 +366,7 @@ def task_to_dict(task: Task) -> dict[str, Any]:
         "note": task.note,
         "url": task.url,
         "priority": task.priority,
+        "pinned": task.pinned,
         "status": task.status,
         "completed": task.status == "completed",
         "dueDate": task.due_date.isoformat() if task.due_date else None,
@@ -466,6 +467,7 @@ def create_task(
         note=payload.note,
         url=payload.url or None,
         priority=payload.priority,
+        pinned=payload.pinned,
         status=task_status,
         due_date=parse_date(payload.dueDate),
         due_time=due_time,
@@ -543,6 +545,8 @@ def update_task(
         task.kanban_column_id = payload.kanbanColumnId or None
     if "priority" in patch:
         task.priority = payload.priority or "none"
+    if "pinned" in patch and payload.pinned is not None:
+        task.pinned = payload.pinned
     if "dueDate" in patch:
         task.due_date = parse_date(payload.dueDate)
     if "dueTime" in patch:

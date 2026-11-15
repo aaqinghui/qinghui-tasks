@@ -33,6 +33,7 @@ class TaskCreate(Model):
     note: str = ""
     url: str | None = None
     priority: Literal["none", "low", "medium", "high"] = "none"
+    pinned: bool = False
     completed: bool = False
     status: Literal["open", "completed", "cancelled"] | None = None
     dueDate: str | None = None
@@ -62,6 +63,7 @@ class TaskPatch(Model):
     note: str | None = None
     url: str | None = None
     priority: Literal["none", "low", "medium", "high"] | None = None
+    pinned: bool | None = None
     completed: bool | None = None
     status: Literal["open", "completed", "cancelled"] | None = None
     dueDate: str | None = None

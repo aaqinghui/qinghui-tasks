@@ -69,6 +69,7 @@ internal fun CalendarMonthPager(
     onSelect: (String) -> Unit,
     onTaskToggle: (Task) -> Unit,
     onTaskEdit: (Task) -> Unit,
+    onTaskQuickActions: (Task) -> Unit,
     onSkipOccurrence: (Task) -> Unit,
 ) {
     val selected = remember(selectedDate) { runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() } }
@@ -165,6 +166,7 @@ internal fun CalendarMonthPager(
                         onClose = { expandedDate = null },
                         onTaskToggle = onTaskToggle,
                         onTaskEdit = onTaskEdit,
+                        onTaskQuickActions = onTaskQuickActions,
                         onSkipOccurrence = onSkipOccurrence,
                     )
                 },

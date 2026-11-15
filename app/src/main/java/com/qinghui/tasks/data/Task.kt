@@ -32,6 +32,7 @@ data class Task(
     val projectId: String = "inbox",
     val parentId: String? = null,
     val completed: Boolean = false,
+    val pinned: Boolean = false,
     val createdAt: String = java.time.Instant.now().toString(),
     val updatedAt: Long = System.currentTimeMillis(),
     val dirty: Boolean = true,
@@ -90,6 +91,12 @@ data class Task(
         dirty = true,
     )
 
+    fun withPinned(value: Boolean): Task = copy(
+        pinned = value,
+        updatedAt = System.currentTimeMillis(),
+        dirty = true,
+    )
+
     fun withRepeatInstanceCompletion(date: String, value: Boolean): Task {
         val repeat = runCatching { JSONObject(repeatJson) }.getOrElse { JSONObject() }
         val instances = repeat.optJSONObject("instances") ?: JSONObject()
@@ -142,6 +149,7 @@ data class Task(
         json.put("title", title.trim())
         json.put("date", dueDate)
         json.put("completed", completed)
+        if (pinned) json.put("pinned", true) else json.remove("pinned")
         json.put("createdAt", createdAt)
         json.put("priority", priority.wireValue)
         if (kanbanStatus.isBlank()) json.remove("kanbanStatus") else json.put("kanbanStatus", kanbanStatus)
@@ -195,6 +203,7 @@ data class Task(
                     json.optString("parentId").takeIf { it.isNotBlank() && it != "null" }
                 } else null,
                 completed = json.optBoolean("completed", false),
+                pinned = json.optBoolean("pinned", false),
                 createdAt = json.optString("createdAt", java.time.Instant.now().toString()),
                 updatedAt = 0L,
                 dirty = false,

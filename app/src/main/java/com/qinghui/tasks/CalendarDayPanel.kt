@@ -30,6 +30,7 @@ internal fun MonthDayTaskPanel(
     onClose: () -> Unit,
     onTaskToggle: (Task) -> Unit,
     onTaskEdit: (Task) -> Unit,
+    onTaskQuickActions: (Task) -> Unit,
     onSkipOccurrence: (Task) -> Unit,
 ) {
     val active = remember(tasks) { tasks.filterNot { it.completed } }
@@ -95,6 +96,7 @@ internal fun MonthDayTaskPanel(
                             onToggle = { onTaskToggle(task) },
                             onEdit = { onTaskEdit(task) },
                             onSkipInstance = task.repeatInstanceDate?.let { { onSkipOccurrence(task) } },
+                            onQuickActions = { onTaskQuickActions(task) },
                         )
                     }
                     if (completed.isNotEmpty() && completedMode != CompletedTasksMode.Hide) {
@@ -118,6 +120,7 @@ internal fun MonthDayTaskPanel(
                                     onToggle = { onTaskToggle(task) },
                                     onEdit = { onTaskEdit(task) },
                                     onSkipInstance = null,
+                                    onQuickActions = { onTaskQuickActions(task) },
                                 )
                             }
                         }

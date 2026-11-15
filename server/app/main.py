@@ -12,7 +12,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from .config import Settings
-from .database import build_engine, build_session_factory
+from .database import build_engine, build_session_factory, ensure_schema
 from .models import Base, Project, SavedFilter, SyncChange, Task, Workspace
 from .schemas import (
     AgentCommandRequest,
@@ -62,6 +62,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         Base.metadata.create_all(engine)
+        ensure_schema(engine)
         with session_factory() as session:
             seed_defaults(session, settings.workspace_id)
         yield

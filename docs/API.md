@@ -83,6 +83,7 @@ HTTP 状态：400/401/403/404/409/429/500。客户端不得根据 `message` 做�
   "projectId": "work",
   "categoryId": "office",
   "priority": "high",
+  "pinned": true,
   "dueDate": "2026-11-14",
   "dueTime": "15:00",
   "timezone": "Asia/Shanghai",
@@ -227,6 +228,7 @@ HTTP 状态：400/401/403/404/409/429/500。客户端不得根据 `message` 做�
   "dueDate": "2026-11-14",
   "dueTime": "15:00",
   "priority": "high",
+  "pinned": true,
   "projectId": "work",
   "tagIds": ["weekly"],
   "idempotencyKey": "codex-run-..."

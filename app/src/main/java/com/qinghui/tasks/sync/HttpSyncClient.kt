@@ -393,6 +393,7 @@ class HttpSyncClient(context: Context) {
             else -> "open"
         })
         put("completed", completed)
+        put("pinned", pinned)
         put("dueDate", dueDate.takeIf(String::isNotBlank) ?: JSONObject.NULL)
         put("dueTime", dueTime.takeIf(String::isNotBlank) ?: JSONObject.NULL)
         put("endDate", endDate.takeIf(String::isNotBlank) ?: JSONObject.NULL)
@@ -500,6 +501,7 @@ class HttpSyncClient(context: Context) {
             projectId = json.optString("projectId", "inbox").ifBlank { "inbox" },
             parentId = json.optString("parentId", "").takeUnless { it == "null" || it.isBlank() },
             completed = completed,
+            pinned = json.optBoolean("pinned", false),
             createdAt = json.optString("createdAt", Instant.now().toString()),
             updatedAt = updatedAt,
             dirty = false,
