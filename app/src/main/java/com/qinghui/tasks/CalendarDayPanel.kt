@@ -42,7 +42,7 @@ internal fun MonthDayTaskPanel(
     }
     Surface(
         modifier = Modifier.fillMaxSize().testTag("month-day-panel"),
-        color = Canvas,
+        color = themeTintedSurface(0.58f),
         shape = RoundedCornerShape(16.dp),
         border = BorderStroke(0.8.dp, Line),
     ) {

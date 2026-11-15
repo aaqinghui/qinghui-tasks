@@ -297,8 +297,8 @@ internal fun TaskEditorSheet(
             Surface(
                 modifier = Modifier.fillMaxWidth().fillMaxHeight(0.95f).imePadding(),
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 3.dp,
+                color = themeTintedSurface(0.5f),
+                tonalElevation = 0.dp,
             ) {
                 Column(Modifier.fillMaxSize()) {
                     Box(

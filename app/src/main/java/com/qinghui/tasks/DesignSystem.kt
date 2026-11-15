@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -247,6 +248,10 @@ internal val VioletSoft: Color
     @Composable
     @ReadOnlyComposable
     get() = LocalQinghuiColors.current.violetSoft
+
+@Composable
+internal fun themeTintedSurface(strength: Float = 0.55f): Color =
+    lerp(Surface, BlueSoft, strength.coerceIn(0f, 1f))
 
 internal object QinghuiSpacing {
     val xxs = 4.dp
