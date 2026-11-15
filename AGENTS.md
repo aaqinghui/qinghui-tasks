@@ -134,6 +134,17 @@ APK 输出：`app/build/outputs/apk/debug/app-debug.apk`。
   月历展开卡或最后一个可点击行。
 - 支持 200% 字体缩放、TalkBack 可读的 content description、合理触控面积。
 - 动效服务于层级和方向，默认 180–380ms；尊重系统减少动态效果设置。
+- 全局使用 edge-to-edge 状态栏：状态栏保持透明，但状态栏区域必须由当前页面的顶部
+  Surface 背景填充，标题、返回键、页签和操作按钮统一通过 `statusBarsPadding()` 避让，
+  不得让内容压到系统时间/电量图标下面，也不得在状态栏区域露出底层页面。
+- 侧边栏的 `ModalDrawerSheet` 必须让背景铺到状态栏，`windowInsets` 置零后在内部内容
+  使用一次 `statusBarsPadding()`；不要把 `statusBarsPadding()` 加在抽屉 Sheet 外层，
+  否则会出现顶部断色或双层留白。
+- 设置页、已完成页等 Scaffold 页面使用 `TopAppBar` 自带的状态栏 inset；全屏管理页和
+  自定义顶部栏必须自己绘制状态栏底色并避让。任务编辑、快速录入和底部面板同样要检查
+  状态栏/导航栏 inset，不允许内容与系统图标重叠。
+- 每个新增全屏页面都要在浅色、深色主题以及侧栏打开、管理页、设置页和编辑弹层下检查
+  状态栏：底色连续、图标对比正确、无黑边、无重复留白、内容不压系统图标。
 - 任何主分区、月历、矩阵、快速录入、大列表或 inset 改动，必须遵守
   `docs/PERFORMANCE.md` 的红线；不能用 Debug 包、构建成功或单个 jank 百分比代替验收。
 - 新页面/新功能先按 `docs/PERFORMANCE.md` 判定 Tier A/B/C。Tier A 跑完整性能套件，
