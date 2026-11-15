@@ -25,5 +25,5 @@ internal fun normalizeCalendarTitleChars(value: Int): Int =
 internal fun calendarTaskDisplayTitle(title: String, maxChars: Int): String {
     val normalized = title.trim()
     val limit = normalizeCalendarTitleChars(maxChars)
-    return if (normalized.length <= limit) normalized else normalized.take(limit).trimEnd() + "…"
+    return if (normalized.length <= limit) normalized else normalized.take(limit).trimEnd()
 }

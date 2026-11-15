@@ -244,7 +244,7 @@ internal fun AppSettingsScreen(
                         HorizontalDivider(Modifier.padding(vertical = 14.dp))
                         Text("标题最多字数", style = MaterialTheme.typography.titleSmall)
                         Text(
-                            "超出后显示省略号，完整标题仍会保存在任务里",
+                            "超出后直接截断，完整标题仍会保存在任务里",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall,
                         )

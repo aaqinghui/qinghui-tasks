@@ -20,8 +20,8 @@ class CalendarDisplayTest {
 
     @Test
     fun longCalendarTitleUsesSingleEllipsis() {
-        assertEquals("完成周报并同…", calendarTaskDisplayTitle("完成周报并同步项目进度", 6))
+        assertEquals("完成周报并同", calendarTaskDisplayTitle("完成周报并同步项目进度", 6))
         assertEquals("短标题", calendarTaskDisplayTitle("短标题", 6))
-        assertEquals("完成周报…", calendarTaskDisplayTitle("完成周报同步", 4))
+        assertEquals("完成周报", calendarTaskDisplayTitle("完成周报同步", 4))
     }
 }

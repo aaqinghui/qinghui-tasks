@@ -398,7 +398,7 @@ private fun MonthEventMarks(
                     letterSpacing = (-0.1).sp,
                     textDecoration = if (task.completed) TextDecoration.LineThrough else TextDecoration.None,
                 ),
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                maxLines = 1, overflow = TextOverflow.Clip,
                 constraints = Constraints(maxWidth = (barWidth - 4.dp.toPx()).toInt().coerceAtLeast(1)),
             )
         }
