@@ -2825,7 +2825,7 @@ private fun QinghuiApp(
             title = { Text("关于清辉清单", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("版本 0.10.0", color = Ink, style = MaterialTheme.typography.titleSmall)
+                    Text("版本 0.11.0", color = Ink, style = MaterialTheme.typography.titleSmall)
                     Text(
                         "本地优先的个人任务与日程应用。任务默认保存在本机 SQLite，可在设置中连接自己的清辉服务器、思源或 S3 备份。",
                         color = Muted,
@@ -4431,12 +4431,16 @@ private fun NewCategoryDialog(
 ) {
     var name by rememberSaveable { mutableStateOf("") }
     var color by rememberSaveable { mutableStateOf("#27AE60") }
+    var icon by rememberSaveable { mutableStateOf("🏷️") }
     val colors = listOf("#E26D68", "#E3A645", "#5479D4", "#61B69E", "#8A6FD1", "#27AE60")
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("新建分类", fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it.take(40) },
@@ -4457,10 +4461,15 @@ private fun NewCategoryDialog(
                         )
                     }
                 }
+                Text("图标", color = Muted, fontSize = 12.sp)
+                CategoryIconPicker(
+                    selectedIcon = icon,
+                    onSelect = { icon = it },
+                )
             }
         },
         confirmButton = {
-            TextButton(enabled = name.isNotBlank(), onClick = { onCreate(name.trim(), color, "🏷️") }) { Text("创建") }
+            TextButton(enabled = name.isNotBlank(), onClick = { onCreate(name.trim(), color, icon) }) { Text("创建") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )
@@ -4510,12 +4519,16 @@ private fun EditCategoryDialog(
 ) {
     var name by rememberSaveable(category.id) { mutableStateOf(category.name) }
     var color by rememberSaveable(category.id) { mutableStateOf(category.color) }
+    var icon by rememberSaveable(category.id) { mutableStateOf(category.icon) }
     val colors = listOf("#E26D68", "#E3A645", "#5479D4", "#61B69E", "#8A6FD1", "#27AE60")
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("编辑分类", fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 OutlinedTextField(name, { name = it.take(40) }, label = { Text("分类名称") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Text("颜色", color = Muted, fontSize = 12.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -4529,9 +4542,14 @@ private fun EditCategoryDialog(
                         )
                     }
                 }
+                Text("图标", color = Muted, fontSize = 12.sp)
+                CategoryIconPicker(
+                    selectedIcon = icon,
+                    onSelect = { icon = it },
+                )
             }
         },
-        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onSave(name.trim(), color, category.icon) }) { Text("保存") } },
+        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onSave(name.trim(), color, icon) }) { Text("保存") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )
 }

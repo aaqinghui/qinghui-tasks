@@ -2,11 +2,11 @@
 
 ## 1. 本次交付
 
-- 推荐安装包（R8 优化，0.10.0 / versionCode 15）：`app/build/outputs/apk/release/app-release.apk`
-- Release 大小：`2,127,808` 字节（约 2.0 MiB）
-- Release SHA-256：`5152018b357fdee72e80d042da3d7da1f502e270db10aeaf6848d59d0206baa6`
+- 推荐安装包（R8 优化，0.11.0 / versionCode 16）：`app/build/outputs/apk/release/app-release.apk`
+- Release 大小：`2,144,192` 字节（约 2.0 MiB）
+- Release SHA-256：`fe6e2ca95de1fcff1dd0627173905e66612c939def52a68dc170b5e09d8b535d`
 - 调试 APK：`app/build/outputs/apk/debug/app-debug.apk`
-- Debug SHA-256：`ea657e658bf4e02e8a6a0090b69f6dba36da955737ef402ec0355cbbb6beaa94`
+- Debug SHA-256：`500a950af7bf9563215a39a2149475a4dcfd37b10fa3e5f1f06fa9abe4ad48f7`
 - 服务器：`server/`，Go 1.24 + GORM，生产 MySQL 8.4 / 开发 SQLite
 - 外部日历：ICS / WebCal 与通用 CalDAV 连接器
 - 主工程说明：`README.md`
@@ -17,6 +17,7 @@
 ## 2. 本次功能
 
 - 设置页新增“外部日历订阅”，支持 ICS / WebCal 地址和通用 CalDAV。
+- 分类新增与编辑支持内置图标面板，按工作、学习、生活、健康、财务等分组提供 56 个 Unicode emoji 图标，也可清除图标。
 - 订阅由 Go 服务器统一抓取，客户端不上传本地日历权限，也不保存 CalDAV 密码。
 - 服务器用 AES-GCM 加密凭据；客户端只接收日历元数据和展开后的只读日程。
 - RRULE、RDATE、EXDATE、跨日日程和 `RECURRENCE-ID` 例外按查询窗口动态展开，不预建未来数百周记录。
@@ -30,14 +31,14 @@
 | 验收项 | 结果 |
 | --- | --- |
 | Android Debug / R8 Release 构建 | 通过 |
-| Kotlin JVM 测试 | 58 个通过 |
-| Compose UI 设备测试 | 12 个通过 |
+| Kotlin JVM 测试 | 59 个通过 |
+| Compose UI 设备测试 | 13 个通过 |
 | Go 测试 | 9 个通过 |
 | Go race detector / vet | `go test -race ./...`、`go vet ./...` 通过 |
 | Go Linux 交叉编译 | `CGO_ENABLED=0 GOOS=linux GOARCH=amd64` 构建通过 |
 | Android lint | 0 error，79 warning，3 hint |
 | iOS 核心检查 | `swift build` 与 `QinghuiCoreCheck` 通过 |
-| Release 设备安装 | `emulator-5556` 实际版本 `0.10.0 (15)` |
+| Release 设备安装 | `emulator-5556` 实际版本 `0.11.0 (16)` |
 | ICS 端到端 | App 配置 Go 服务后添加订阅，月历显示 5 个 RRULE 实例，日期面板与只读详情正常 |
 | 只读隔离 | 外部日程不能完成、编辑或进入 Today/矩阵；任务接口与外部日程表分离 |
 | Docker Compose | `docker compose config` 解析通过 |
@@ -47,7 +48,8 @@
 
 ### 3.1 500 条任务 Release 性能
 
-设备为 `emulator-5556`（`qinghui_visual_api36`）。0.10.0 最终包结果：
+设备为 `emulator-5556`（`qinghui_visual_api36`）。本次只增加分类图标对话框，未改热路径；
+沿用 0.10.0 的 Release 基线：
 
 | 指标 | 结果 |
 | --- | --- |

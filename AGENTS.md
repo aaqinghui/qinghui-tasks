@@ -28,6 +28,7 @@
 - `DesignSystem.kt`：颜色、语义 token、字体、形状、动效和系统栏外观。
 - `AppSettingsScreen.kt` / `CompletedTasksArchiveScreen.kt`：全屏设置与已完成归档。
 - `ExternalCalendarScreen.kt` / `ExternalCalendarSyncClient.kt`：外部日历订阅、只读详情与独立缓存。
+- `CategoryIconPicker.kt`：分类图标的内置 emoji 目录与选择面板；图标值必须保持跨端可序列化。
 - `CalendarMonthView.kt` / `CalendarProjection.kt`：月历网格、异步月份投影和展开布局。
 - `RetainedPageHost.kt`：保留主分区组合，只放置和绘制当前页面。
 - `MatrixBoard.kt` / `QuickAddDialog.kt`：矩阵卡片和贴合 IME 的快速录入面板。
@@ -206,7 +207,7 @@ adb -s emulator-5556 shell am instrument -w \
 
 版本号写在 `app/build.gradle.kts` 的 `defaultConfig`：
 
-- 当前基线：`versionName = "0.10.0"`，`versionCode = 15`。
+- 当前基线：`versionName = "0.11.0"`，`versionCode = 16`。
 - `versionCode` 是发布计数器：每次对外分发 APK 至少递增 1；只改 `versionName` 不改
   `versionCode` 视为无效发布。内部调试构建可以不升，但不得作为对外更新包发送。
 - `versionName` 使用 `主版本.次版本.修订版本`，按兼容性而不是按提交数量递增。

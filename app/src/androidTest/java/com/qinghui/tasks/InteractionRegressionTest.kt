@@ -355,6 +355,25 @@ class InteractionRegressionTest {
     }
 
     @Test
+    fun categoryIconPickerProvidesBuiltInIconsAndClearsSelection() {
+        var selected by mutableStateOf("🏷️")
+        compose.setContent {
+            TestTheme {
+                CategoryIconPicker(
+                    selectedIcon = selected,
+                    onSelect = { selected = it },
+                )
+            }
+        }
+        compose.onNodeWithContentDescription("选择图标 书籍").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals("书籍", CategoryIconCatalog.nameFor(selected)) }
+        compose.onNodeWithContentDescription("选择图标 目标").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals("目标", CategoryIconCatalog.nameFor(selected)) }
+        compose.onNodeWithContentDescription("不使用分类图标").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals("", selected) }
+    }
+
+    @Test
     fun tabsKeepTheirCompositionsAndOnlyCurrentPageHandlesBack() {
         val pages = listOf("tasks", "matrix", "calendar")
         val mounts = mutableMapOf<String, Int>()
