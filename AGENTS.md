@@ -1,8 +1,8 @@
 # 清辉清单 Agent 开发指南
 
-本文件是仓库级执行约定。开始任何开发前，先读本文件、`README.md` 和
-`docs/ROADMAP.md`；涉及数据或接口时同时读 `docs/DATA_MODEL.md` 和
-`docs/API.md`。
+本文件是仓库级执行约定。开始任何开发前，先读本文件、`README.md`、
+`docs/ROADMAP.md` 和 `docs/PERFORMANCE.md`；涉及数据或接口时同时读
+`docs/DATA_MODEL.md` 和 `docs/API.md`。
 
 ## 1. 产品目标
 
@@ -39,6 +39,7 @@
 - `prototype/`：用于快速验证交互的 HTML 原型，不是生产数据源。
 - `ios/`：SwiftUI 客户端与跨端同步核心；未完成前不得声称 iOS 可交付。
 - `docs/`：产品、设计、架构、数据模型、接口和路线图。
+- `docs/PERFORMANCE.md`：主分区、月历、矩阵、录入和大列表的性能红线与验收命令。
 
 当前主链路：配置清辉服务器后优先使用 HTTP 同步；思源与 S3 为兼容/备份路线。
 
@@ -133,6 +134,10 @@ APK 输出：`app/build/outputs/apk/debug/app-debug.apk`。
   月历展开卡或最后一个可点击行。
 - 支持 200% 字体缩放、TalkBack 可读的 content description、合理触控面积。
 - 动效服务于层级和方向，默认 180–380ms；尊重系统减少动态效果设置。
+- 任何主分区、月历、矩阵、快速录入、大列表或 inset 改动，必须遵守
+  `docs/PERFORMANCE.md` 的红线；不能用 Debug 包、构建成功或单个 jank 百分比代替验收。
+- 新增页面、面板、视图或交互默认也必须执行性能准入：先定义压力数据量，再为
+  首屏、点击、滑动、滚动、动画和返回增加可重复测试；没有测试不得标记完成。
 
 ## 5. 测试门禁
 
@@ -192,3 +197,7 @@ adb -s emulator-5556 shell am instrument -w \
 - Debug APK 构建成功并安装到 `emulator-5556` 实际走查。
 - 文档更新，Git 提交为中文且工作区没有混入用户改动。
 - 对尚未验证的部分明确说明，不把计划或推断写成已完成。
+- 性能相关改动还必须写明 Release 设备基线、压力任务量、窗口帧 P95 和点击延迟；
+  未达到 `docs/PERFORMANCE.md` 门禁的改动不得标为完成。
+- 新页面或新功能必须在 Compose/设备测试中增加至少一条关键路径，并在提交说明
+  写明数据规模、测试设备、结果和残余风险；不能只用“看起来流畅”作为验收。

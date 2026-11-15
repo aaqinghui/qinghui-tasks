@@ -8,6 +8,7 @@
 - Debug SHA-256：`e6fd453a6ecaa170ee0d6fff8c14b695aab7431d8026b13690f4b8cfd5ade495`
 - 主工程说明：`README.md`
 - Agent 开发规范：`AGENTS.md`
+- 性能红线与压测手册：`docs/PERFORMANCE.md`
 - 服务器：`server/`，FastAPI + MySQL/SQLite
 - Agent CLI：`tools/qinghui-cli/`
 - Codex Skill：`.agents/skills/qinghui-tasks/`
