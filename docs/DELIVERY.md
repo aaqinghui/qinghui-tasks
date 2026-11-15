@@ -2,10 +2,10 @@
 
 ## 1. 本次交付
 
-- 推荐安装包（R8 优化，0.7.0）：`app/build/outputs/apk/release/app-release.apk`
-- Release SHA-256：`9fc53272ee275b6454e25d707e4f2690cef73af83a5c8751503823096c8f6d7e`
+- 推荐安装包（R8 优化，0.7.1）：`app/build/outputs/apk/release/app-release.apk`
+- Release SHA-256：`dabc89ced9ddde881cc04582affeea6f4220171435c4e895fc423ba21718722c`
 - 调试 APK：`app/build/outputs/apk/debug/app-debug.apk`
-- Debug SHA-256：`4c65aa5890a6ec7e7eb083fdf1c4f89cf1e6d7331483a9136ee538d6f1dc1b68`
+- Debug SHA-256：`022f079f09a5eaef82428d9f3be87af3f23e15b95f9997e716081b2125116e81`
 - 主工程说明：`README.md`
 - Agent 开发规范：`AGENTS.md`
 - 性能红线与压测手册：`docs/PERFORMANCE.md`
