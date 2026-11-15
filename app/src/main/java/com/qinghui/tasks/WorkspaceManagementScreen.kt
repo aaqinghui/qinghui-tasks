@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -92,7 +93,7 @@ internal fun WorkspaceManagementScreen(
 
     Column(Modifier.fillMaxSize().background(Canvas)) {
         Row(
-            Modifier.fillMaxWidth().background(Surface).padding(horizontal = 4.dp, vertical = 4.dp),
+            Modifier.fillMaxWidth().background(Surface).statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) {

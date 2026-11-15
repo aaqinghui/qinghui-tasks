@@ -1378,11 +1378,14 @@ private fun QinghuiApp(
             ModalDrawerSheet(
                 modifier = Modifier
                     .width(328.dp)
-                    .statusBarsPadding()
-                    .navigationBarsPadding(),
+                    .fillMaxHeight(),
+                windowInsets = WindowInsets(0, 0, 0, 0),
                 drawerContainerColor = Surface,
             ) {
-                TaskNavigationDrawer(
+                Column(
+                    Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
+                ) {
+                    TaskNavigationDrawer(
                     tasks = tasks,
                     categories = categories,
                     projects = projects,
@@ -1451,7 +1454,8 @@ private fun QinghuiApp(
                         showSettingsPage = true
                         scope.launch { drawerState.close() }
                     },
-                )
+                    )
+                }
             }
         },
     ) {
