@@ -229,7 +229,7 @@ internal fun QhIconButton(
         contentAlignment = Alignment.Center,
     ) {
         CompositionLocalProvider(
-            LocalContentColor provides if (enabled) MaterialTheme.colorScheme.onSurface
+            LocalContentColor provides if (enabled) Ink
             else Muted.copy(alpha = 0.45f),
         ) {
             content()

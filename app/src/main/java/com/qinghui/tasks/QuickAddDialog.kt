@@ -478,7 +478,7 @@ internal fun QuickAddActionChip(label: String, selected: Boolean, icon: ImageVec
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             },
-        color = if (selected) BlueSoft else MaterialTheme.colorScheme.surfaceVariant,
+        color = if (selected) BlueSoft else themeTintedSurface(0.36f),
         shape = RoundedCornerShape(20.dp),
     ) {
         Row(

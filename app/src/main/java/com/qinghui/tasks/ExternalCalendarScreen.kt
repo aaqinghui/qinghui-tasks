@@ -77,7 +77,7 @@ internal fun ExternalCalendarScreen(
     var showAdd by rememberSaveable { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<ExternalCalendarSubscription?>(null) }
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Canvas,
         topBar = {
             QhTopAppBar(
                 title = { Text("外部日历订阅", fontWeight = FontWeight.Bold) },
@@ -116,19 +116,19 @@ internal fun ExternalCalendarScreen(
         ) {
             item {
                 Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer,
+                    color = BlueSoft,
                     shape = RoundedCornerShape(18.dp),
                 ) {
                     Column(Modifier.fillMaxWidth().padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.CloudSync, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Filled.CloudSync, contentDescription = null, tint = Blue)
                             Spacer(Modifier.width(10.dp))
                             Text("订阅由清辉服务器抓取", fontWeight = FontWeight.SemiBold)
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(
                             "支持公开的 ICS / WebCal 地址和通用 CalDAV。外部日程只读显示在日历中，不会混入任务、逾期或完成统计。",
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            color = Ink,
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
@@ -137,13 +137,13 @@ internal fun ExternalCalendarScreen(
             if (!serverConfigured) {
                 item {
                     Surface(
-                        color = MaterialTheme.colorScheme.errorContainer,
+                        color = RedSoft,
                         shape = RoundedCornerShape(16.dp),
                     ) {
                         Text(
                             "请先在“同步与备份”中配置清辉服务器。外部日历凭据和拉取任务都由服务器统一处理。",
                             modifier = Modifier.padding(16.dp),
-                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            color = Ink,
                         )
                     }
                 }
@@ -183,7 +183,7 @@ internal fun ExternalCalendarScreen(
                 TextButton(onClick = {
                     pendingDelete = null
                     onDelete(subscription)
-                }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+                }) { Text("删除", color = HighRed) }
             },
             dismissButton = {
                 TextButton(onClick = { pendingDelete = null }) { Text("取消") }
@@ -205,7 +205,7 @@ internal fun ExternalEventDetailDialog(
                 Text(event.title.ifBlank { "未命名日程" }, fontWeight = FontWeight.SemiBold)
                 Text(
                     "外部日历 · 只读",
-                    color = MaterialTheme.colorScheme.primary,
+                    color = Blue,
                     style = MaterialTheme.typography.labelMedium,
                 )
             }
@@ -230,19 +230,19 @@ internal fun ExternalEventDetailDialog(
                     fontWeight = FontWeight.Medium,
                 )
                 if (event.location.isNotBlank()) {
-                    Text(event.location, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(event.location, color = MutedStrong)
                 }
                 if (event.description.isNotBlank()) {
                     Text(event.description, style = MaterialTheme.typography.bodyMedium)
                 }
                 Text(
                     "来源：${event.sourceName.ifBlank { event.calendarName }}",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MutedStrong,
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Text(
                     "外部日程不能在此完成、编辑或设置提醒；如需处理，可复制标题后新建任务。",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MutedStrong,
                     style = MaterialTheme.typography.labelSmall,
                 )
             }
@@ -270,14 +270,14 @@ private fun ExternalCalendarCard(
     onDelete: () -> Unit,
 ) {
     Surface(
-        color = MaterialTheme.colorScheme.surface,
+        color = com.qinghui.tasks.Surface,
         shape = RoundedCornerShape(18.dp),
     ) {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier.size(38.dp).clip(RoundedCornerShape(12.dp))
-                        .background(runCatching { Color(android.graphics.Color.parseColor(subscription.color)) }.getOrDefault(MaterialTheme.colorScheme.primary)),
+                        .background(runCatching { Color(android.graphics.Color.parseColor(subscription.color)) }.getOrDefault(Blue)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Filled.CalendarMonth, contentDescription = null, tint = Color.White, modifier = Modifier.size(21.dp))
@@ -290,7 +290,7 @@ private fun ExternalCalendarCard(
                             "caldav" -> "CalDAV"
                             else -> "ICS / WebCal"
                         },
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MutedStrong,
                         fontSize = 12.sp,
                     )
                 }
@@ -301,7 +301,7 @@ private fun ExternalCalendarCard(
                     Icon(
                         Icons.Filled.DeleteOutline,
                         contentDescription = "删除订阅",
-                        tint = MaterialTheme.colorScheme.error,
+                        tint = HighRed,
                     )
                 }
             }
@@ -309,7 +309,7 @@ private fun ExternalCalendarCard(
                 Spacer(Modifier.height(10.dp))
                 Text(
                     subscription.lastError.ifBlank { "同步失败，请检查地址和凭据" },
-                    color = MaterialTheme.colorScheme.error,
+                    color = HighRed,
                     style = MaterialTheme.typography.bodySmall,
                 )
             } else if (subscription.calendars.isNotEmpty()) {
@@ -321,7 +321,7 @@ private fun ExternalCalendarCard(
                     ) {
                         Box(
                             Modifier.size(8.dp).clip(CircleShape)
-                                .background(runCatching { Color(android.graphics.Color.parseColor(calendar.color)) }.getOrDefault(MaterialTheme.colorScheme.primary)),
+                                .background(runCatching { Color(android.graphics.Color.parseColor(calendar.color)) }.getOrDefault(Blue)),
                         )
                         Spacer(Modifier.width(9.dp))
                         Text(
@@ -333,7 +333,7 @@ private fun ExternalCalendarCard(
                         )
                         Text(
                             if (calendar.enabled) "只读" else "已隐藏",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = MutedStrong,
                             style = MaterialTheme.typography.labelSmall,
                         )
                     }
@@ -346,7 +346,7 @@ private fun ExternalCalendarCard(
 @Composable
 private fun EmptyExternalCalendars() {
     Surface(
-        color = MaterialTheme.colorScheme.surface,
+        color = com.qinghui.tasks.Surface,
         shape = RoundedCornerShape(18.dp),
     ) {
         Column(
@@ -356,7 +356,7 @@ private fun EmptyExternalCalendars() {
             Icon(
                 Icons.Filled.CalendarMonth,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = Blue,
                 modifier = Modifier.size(42.dp),
             )
             Spacer(Modifier.height(12.dp))
@@ -364,7 +364,7 @@ private fun EmptyExternalCalendars() {
             Spacer(Modifier.height(4.dp))
             Text(
                 "添加公开 ICS 链接，或连接支持 CalDAV 的日历账户。",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MutedStrong,
                 style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -436,7 +436,7 @@ private fun AddExternalCalendarDialog(
                 )
                 Text(
                     "凭据只提交给清辉服务器并加密保存，不会写进任务数据库或日志。",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MutedStrong,
                     style = MaterialTheme.typography.labelSmall,
                 )
             }

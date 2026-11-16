@@ -44,7 +44,7 @@ internal fun CompletedTasksArchiveScreen(
     BackHandler(onBack = onBack)
     Scaffold(
         modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Canvas,
         topBar = {
             QhTopAppBar(
                 title = { Text("已完成", fontWeight = FontWeight.Bold) },
@@ -62,11 +62,11 @@ internal fun CompletedTasksArchiveScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("还没有已完成任务", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
+                    Text("还没有已完成任务", color = Ink, style = MaterialTheme.typography.titleMedium)
                     Text(
                         "完成任务后会自动收纳到这里",
                         modifier = Modifier.padding(top = 6.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MutedStrong,
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }

@@ -4270,11 +4270,11 @@ private fun EmptyState(
         Box(Modifier.size(124.dp), contentAlignment = Alignment.Center) {
             Box(
                 Modifier.size(104.dp).clip(CircleShape)
-                    .background(Brush.radialGradient(listOf(BlueSoft, MaterialTheme.colorScheme.surfaceVariant))),
+                    .background(Brush.radialGradient(listOf(BlueSoft, themeTintedSurface(0.36f)))),
             )
             Box(
                 Modifier.size(44.dp).align(Alignment.Center).clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)),
+                    .background(com.qinghui.tasks.Surface.copy(alpha = 0.92f)),
             )
             Icon(icon, contentDescription = null, tint = Blue, modifier = Modifier.size(44.dp))
             Box(

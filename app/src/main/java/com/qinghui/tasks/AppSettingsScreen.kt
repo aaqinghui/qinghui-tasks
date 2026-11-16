@@ -68,7 +68,7 @@ internal fun AppSettingsScreen(
     val context = LocalContext.current
     BackHandler(onBack = onBack)
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Canvas,
         topBar = {
             QhTopAppBar(
                 title = {
@@ -103,7 +103,7 @@ internal fun AppSettingsScreen(
                                 Text("主题模式", style = MaterialTheme.typography.titleSmall)
                                 Text(
                                     "跟随系统时会自动切换浅色和深色",
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = MutedStrong,
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             }
@@ -130,7 +130,7 @@ internal fun AppSettingsScreen(
                         Text("字体大小", style = MaterialTheme.typography.titleSmall)
                         Text(
                             "应用内字号会与 Android 系统字体缩放叠加",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = MutedStrong,
                             style = MaterialTheme.typography.bodySmall,
                         )
                         Spacer(Modifier.height(8.dp))
@@ -158,7 +158,7 @@ internal fun AppSettingsScreen(
                                     } else {
                                         "主色会应用到导航、按钮和选中状态"
                                     },
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = MutedStrong,
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             }
@@ -201,7 +201,7 @@ internal fun AppSettingsScreen(
                                 Text("月视图任务", style = MaterialTheme.typography.titleSmall)
                                 Text(
                                     "控制每个日期格显示的任务数量、标题长度和字号",
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = MutedStrong,
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             }
@@ -224,7 +224,7 @@ internal fun AppSettingsScreen(
                         Text("标题最多字数", style = MaterialTheme.typography.titleSmall)
                         Text(
                             "超出后直接截断，完整标题仍会保存在任务里",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = MutedStrong,
                             style = MaterialTheme.typography.bodySmall,
                         )
                         Spacer(Modifier.height(8.dp))
@@ -244,7 +244,7 @@ internal fun AppSettingsScreen(
                         Text("月视图任务字号", style = MaterialTheme.typography.titleSmall)
                         Text(
                             "只影响月历任务条，字号会与系统字体缩放叠加",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = MutedStrong,
                             style = MaterialTheme.typography.bodySmall,
                         )
                         Spacer(Modifier.height(8.dp))
@@ -275,7 +275,7 @@ internal fun AppSettingsScreen(
                                 Text("底栏页面", style = MaterialTheme.typography.titleSmall)
                                 Text(
                                     "至少保留一个页面，可调整显示顺序",
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = MutedStrong,
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             }
@@ -304,7 +304,7 @@ internal fun AppSettingsScreen(
                             HorizontalDivider(Modifier.padding(vertical = 8.dp))
                             Text(
                                 "可添加页面",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = MutedStrong,
                                 style = MaterialTheme.typography.labelMedium,
                             )
                             hiddenTabs.forEach { tab ->
@@ -317,12 +317,12 @@ internal fun AppSettingsScreen(
                                         .padding(horizontal = 8.dp, vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Icon(Icons.Filled.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Icon(Icons.Filled.Add, contentDescription = null, tint = Blue)
                                     Spacer(Modifier.width(10.dp))
                                     Text(tab.title, modifier = Modifier.weight(1f))
                                     Text(
                                         "添加",
-                                        color = MaterialTheme.colorScheme.primary,
+                                        color = Blue,
                                         style = MaterialTheme.typography.labelLarge,
                                     )
                                 }
@@ -353,7 +353,7 @@ internal fun AppSettingsScreen(
                                     Text(mode.title, style = MaterialTheme.typography.titleSmall)
                                     Text(
                                         mode.description,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = MutedStrong,
                                         style = MaterialTheme.typography.bodySmall,
                                     )
                                 }
@@ -406,7 +406,7 @@ private fun SettingsSectionTitle(title: String) {
     Text(
         title,
         modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 7.dp),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = MutedStrong,
         style = MaterialTheme.typography.labelLarge,
     )
 }
@@ -415,7 +415,7 @@ private fun SettingsSectionTitle(title: String) {
 private fun SettingsSurface(content: @Composable () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface,
+        color = com.qinghui.tasks.Surface,
         shape = RoundedCornerShape(18.dp),
         tonalElevation = 0.dp,
         content = content,
@@ -426,10 +426,10 @@ private fun SettingsSurface(content: @Composable () -> Unit) {
 private fun SettingsIcon(icon: ImageVector) {
     Box(
         Modifier.size(34.dp).clip(RoundedCornerShape(11.dp))
-            .background(MaterialTheme.colorScheme.primaryContainer),
+            .background(BlueSoft),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
+        Icon(icon, contentDescription = null, tint = Blue, modifier = Modifier.size(19.dp))
     }
 }
 
@@ -463,7 +463,7 @@ private fun PaletteChoice(
         Spacer(Modifier.height(4.dp))
         Text(
             palette.title,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (selected) Blue else MutedStrong,
             fontSize = 11.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -487,7 +487,7 @@ private fun SettingsSwitchRow(
             Text(title, style = MaterialTheme.typography.titleSmall)
             Text(
                 description,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MutedStrong,
                 style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -515,10 +515,10 @@ private fun MainTabSettingRow(
     ) {
         Box(
             Modifier.size(28.dp).clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
+                .background(BlueSoft),
             contentAlignment = Alignment.Center,
         ) {
-            Text("${index + 1}", color = MaterialTheme.colorScheme.primary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text("${index + 1}", color = Blue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.width(10.dp))
         Text(tab.title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
@@ -552,14 +552,14 @@ private fun SettingsActionRow(
             Text(title, style = MaterialTheme.typography.titleSmall)
             Text(
                 description,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MutedStrong,
                 style = MaterialTheme.typography.bodySmall,
             )
         }
         Icon(
             Icons.Filled.ChevronRight,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = MutedStrong,
             modifier = Modifier.size(16.dp),
         )
     }

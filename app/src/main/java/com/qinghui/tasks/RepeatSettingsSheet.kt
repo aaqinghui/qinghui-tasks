@@ -399,7 +399,7 @@ internal fun RepeatSettingsSheet(
                         }
                         if (enabled) {
                             Surface(
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                                color = themeTintedSurface(0.36f),
                                 shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
                             ) {
                                 Text(
