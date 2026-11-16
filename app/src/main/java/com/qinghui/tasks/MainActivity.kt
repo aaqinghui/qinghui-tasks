@@ -78,6 +78,7 @@ import com.qinghui.tasks.design.QhCalendarAgenda
 import com.qinghui.tasks.design.QhCalendarDateStrip
 import com.qinghui.tasks.design.QhCalendarFilterStrip
 import com.qinghui.tasks.design.QhCalendarMonthPager
+import com.qinghui.tasks.design.QhCalendarYearView
 import com.qinghui.tasks.design.QhEmptyState
 import com.qinghui.tasks.design.QhPageHeader
 import com.qinghui.tasks.design.QhTaskRow
@@ -3732,6 +3733,7 @@ private fun CalendarPageContent(
                 )
                 CalendarViewMode.Year -> AnimatedContent(
                     targetState = selectedDate.take(4),
+                    modifier = Modifier.weight(1f),
                     transitionSpec = {
                         val direction = if (targetState >= initialState) 1 else -1
                         (
@@ -3744,7 +3746,13 @@ private fun CalendarPageContent(
                     },
                     label = "calendar-year",
                 ) { yearKey ->
-                    CalendarYearGrid(selectedDate, yearKey, calendarScopedTasks, onYearMonthSelect)
+                    QhCalendarYearView(
+                        selectedDate = selectedDate,
+                        displayedYear = yearKey,
+                        tasks = calendarScopedTasks,
+                        onSelectMonth = onYearMonthSelect,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
                 CalendarViewMode.Day -> Unit
                 else -> if (!timelineMode) {
@@ -3762,7 +3770,7 @@ private fun CalendarPageContent(
             HorizontalDivider(color = Line.copy(alpha = 0.7f))
         }
 
-        if (!scheduleMonthMode) {
+        if (!scheduleMonthMode && calendarViewMode != CalendarViewMode.Year) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
             if (timelineMode) {
                 QhCalendarAgenda(
@@ -3865,61 +3873,6 @@ private fun CalendarPageContent(
                     }
                 }
             }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CalendarYearGrid(
-    selectedDate: String,
-    displayedYear: String,
-    tasks: List<Task>,
-    onSelectMonth: (String) -> Unit,
-) {
-    val selected = runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() }
-    val year = displayedYear.toIntOrNull() ?: selected.year
-    val monthCounts = remember(year, tasks) {
-        val first = LocalDate.of(year, 1, 1)
-        val last = LocalDate.of(year, 12, 31)
-        val counts = IntArray(13)
-        tasks.flatMap { task ->
-            if (task.supportsRepeatExpansion()) calendarRepeatOccurrences(task, first, last) else listOf(task)
-        }.forEach { task ->
-            if (task.completed || task.isAbandoned) return@forEach
-            val start = calendarTaskStart(task) ?: return@forEach
-            val end = calendarTaskEnd(task, start)
-            if (end.year < year || start.year > year) return@forEach
-            val from = maxOf(YearMonth.from(start), YearMonth.of(year, 1))
-            val to = minOf(YearMonth.from(end), YearMonth.of(year, 12))
-            var month = from
-            while (month <= to) {
-                counts[month.monthValue]++
-                month = month.plusMonths(1)
-            }
-        }
-        counts
-    }
-    Column(Modifier.fillMaxWidth().background(Surface).padding(horizontal = 13.dp, vertical = 7.dp)) {
-        (1..12).chunked(3).forEach { rowMonths ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                rowMonths.forEach { month ->
-                    val monthStart = LocalDate.of(year, month, 1)
-                    val monthEnd = monthStart.plusMonths(1).minusDays(1)
-                    val count = monthCounts[month]
-                    Surface(
-                        modifier = Modifier.weight(1f).padding(vertical = 3.dp).clip(RoundedCornerShape(11.dp))
-                            .clickable { onSelectMonth(monthStart.toString()) },
-                        color = if (year == selected.year && month == selected.monthValue) Blue.copy(alpha = 0.10f) else Canvas,
-                        shape = RoundedCornerShape(11.dp),
-                    ) {
-                        Column(Modifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("${month}月", color = if (year == selected.year && month == selected.monthValue) Blue else Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            Text("$count 项", color = Muted, fontSize = 11.sp)
-                        }
-                    }
-                }
-                repeat(3 - rowMonths.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
