@@ -72,6 +72,8 @@ curl -X POST \
 
 CalDAV 使用同一入口，`kind` 改为 `caldav`，并提供 `url`、`username`、`password`。
 服务器加密保存订阅 URL 和应用专用密码；密码不返回给客户端，URL 只在已鉴权响应中解密。
+连接器先通过 `calendar-query` 枚举对象，再用 `calendar-multiget` 分批读取 ICS，
+可兼容飞书 CalDAV 不支持在 query 中返回 `calendar-data`、以及 ETag 格式不规范的实现。
 
 查询某个时间窗口内的展开日程：
 

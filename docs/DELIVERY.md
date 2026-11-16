@@ -34,7 +34,7 @@
 | Android Debug / R8 Release 构建 | 通过 |
 | Kotlin JVM 测试 | 59 个通过 |
 | Compose UI 设备测试 | 14 个通过 |
-| Go 测试 | 10 个通过 |
+| Go 测试 | 11 个通过 |
 | Go race detector / vet | `go test -race ./...`、`go vet ./...` 通过 |
 | Go Linux 交叉编译 | `CGO_ENABLED=0 GOOS=linux GOARCH=amd64` 构建通过 |
 | Android lint | 0 error，79 warning，3 hint |
@@ -47,7 +47,7 @@
 | MySQL 实例运行 | 通过：MySQL 8.4.3，`utf8mb4_0900_ai_ci`，Go 服务自动创建 17 张项目表 |
 | Android ↔ MySQL 同步 | 通过：服务器创建任务 → App 拉取显示 → App 完成 → 服务器确认 `completed=true`、`version=2` |
 | 全路由 API smoke | 通过：health、鉴权、metadata、任务 CRUD/patch/move/complete/delete、sync pull/push、filters、agent、外部日历新增/编辑/刷新/子日历修改/事件查询/删除 |
-| CalDAV 实例联调 | 未执行：没有可用 CalDAV 测试账户；使用 `emersion/go-webdav` 客户端实现 |
+| CalDAV 实例联调 | 通过：飞书 CalDAV 发现 1 个日历、3 条日程；App 月历显示 3 个有日程日期 |
 
 ### 3.1 500 条任务 Release 性能
 

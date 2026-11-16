@@ -1,14 +1,15 @@
 package external
 
 import (
-	"bytes"
 	"context"
+	"encoding/xml"
 	"fmt"
+	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
-	ical "github.com/emersion/go-ical"
 	"github.com/emersion/go-webdav"
 	"github.com/emersion/go-webdav/caldav"
 )
@@ -38,18 +39,13 @@ func FetchCalDAV(ctx context.Context, endpoint, username, password, fallbackColo
 	}
 	result := make([]FetchedCalendar, 0, len(calendars))
 	for _, calendar := range calendars {
-		objects, queryErr := client.QueryCalendar(ctx, calendar.Path, &caldav.CalendarQuery{
-			CompRequest: caldav.CalendarCompRequest{
-				Name:     "VCALENDAR",
-				AllComps: true,
-			},
-			CompFilter: caldav.CompFilter{
-				Name:  "VCALENDAR",
-				Comps: []caldav.CompFilter{{Name: "VEVENT"}},
-			},
-		})
+		paths, queryErr := listCalendarObjectPaths(ctx, httpClient, endpoint, username, password, calendar.Path)
 		if queryErr != nil {
 			return nil, fmt.Errorf("query calendar %s: %w", calendar.Name, queryErr)
+		}
+		objectData, fetchErr := fetchCalendarObjects(ctx, httpClient, endpoint, username, password, calendar.Path, paths)
+		if fetchErr != nil {
+			return nil, fmt.Errorf("fetch calendar %s: %w", calendar.Name, fetchErr)
 		}
 		name := strings.TrimSpace(calendar.Name)
 		if name == "" {
@@ -60,15 +56,8 @@ func FetchCalDAV(ctx context.Context, endpoint, username, password, fallbackColo
 			Color: fallbackColor, ReadOnly: true,
 		}
 		var events []EventRecord
-		for _, object := range objects {
-			if object.Data == nil {
-				continue
-			}
-			var encoded bytes.Buffer
-			if err := ical.NewEncoder(&encoded).Encode(object.Data); err != nil {
-				continue
-			}
-			_, parsedEvents, err := ParseCalendar(encoded.Bytes(), name, fallbackColor, timezone, object.ETag)
+		for _, data := range objectData {
+			_, parsedEvents, err := ParseCalendar(data, name, fallbackColor, timezone, "")
 			if err != nil {
 				continue
 			}
@@ -80,6 +69,135 @@ func FetchCalDAV(ctx context.Context, endpoint, username, password, fallbackColo
 		result = append(result, FetchedCalendar{Source: source, Events: events})
 	}
 	return result, nil
+}
+
+type caldavMultiStatus struct {
+	Responses []struct {
+		Href     string `xml:"href"`
+		Propstat []struct {
+			Prop struct {
+				CalendarData string `xml:"calendar-data"`
+			} `xml:"prop"`
+		} `xml:"propstat"`
+	} `xml:"response"`
+}
+
+func listCalendarObjectPaths(
+	ctx context.Context,
+	httpClient *http.Client,
+	endpoint, username, password, calendarPath string,
+) ([]string, error) {
+	body := `<?xml version="1.0" encoding="utf-8"?>
+<C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">
+  <D:prop><D:getcontenttype/></D:prop>
+  <C:filter>
+    <C:comp-filter name="VCALENDAR">
+      <C:comp-filter name="VEVENT"/>
+    </C:comp-filter>
+  </C:filter>
+</C:calendar-query>`
+	data, err := caldavReport(ctx, httpClient, endpoint, username, password, calendarPath, body)
+	if err != nil {
+		return nil, err
+	}
+	var status caldavMultiStatus
+	if err := xml.Unmarshal(data, &status); err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	var paths []string
+	for _, response := range status.Responses {
+		href := strings.TrimSpace(response.Href)
+		if href == "" || seen[href] {
+			continue
+		}
+		seen[href] = true
+		paths = append(paths, href)
+	}
+	return paths, nil
+}
+
+func fetchCalendarObjects(
+	ctx context.Context,
+	httpClient *http.Client,
+	endpoint, username, password, calendarPath string,
+	hrefs []string,
+) ([][]byte, error) {
+	const batchSize = 50
+	var result [][]byte
+	for start := 0; start < len(hrefs); start += batchSize {
+		end := start + batchSize
+		if end > len(hrefs) {
+			end = len(hrefs)
+		}
+		var escaped strings.Builder
+		for _, href := range hrefs[start:end] {
+			escaped.WriteString("<D:href>")
+			_ = xml.EscapeText(&escaped, []byte(href))
+			escaped.WriteString("</D:href>")
+		}
+		body := `<?xml version="1.0" encoding="utf-8"?>
+<C:calendar-multiget xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">
+  <D:prop><C:calendar-data/></D:prop>` + escaped.String() + `</C:calendar-multiget>`
+		data, err := caldavReport(ctx, httpClient, endpoint, username, password, calendarPath, body)
+		if err != nil {
+			return nil, err
+		}
+		var status caldavMultiStatus
+		if err := xml.Unmarshal(data, &status); err != nil {
+			return nil, err
+		}
+		for _, response := range status.Responses {
+			for _, propstat := range response.Propstat {
+				if strings.TrimSpace(propstat.Prop.CalendarData) != "" {
+					result = append(result, []byte(propstat.Prop.CalendarData))
+					break
+				}
+			}
+		}
+	}
+	return result, nil
+}
+
+func caldavReport(
+	ctx context.Context,
+	httpClient *http.Client,
+	endpoint, username, password, calendarPath, body string,
+) ([]byte, error) {
+	base, err := url.Parse(endpoint)
+	if err != nil {
+		return nil, err
+	}
+	target, err := url.Parse(calendarPath)
+	if err != nil {
+		return nil, err
+	}
+	request, err := http.NewRequestWithContext(
+		ctx,
+		"REPORT",
+		base.ResolveReference(target).String(),
+		strings.NewReader(body),
+	)
+	if err != nil {
+		return nil, err
+	}
+	request.SetBasicAuth(username, password)
+	request.Header.Set("Depth", "1")
+	request.Header.Set("Content-Type", "application/xml; charset=utf-8")
+	request.Header.Set("Accept", "application/xml, text/xml")
+	response, err := httpClient.Do(request)
+	if err != nil {
+		return nil, err
+	}
+	defer response.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(response.Body, 16<<20))
+	if err != nil {
+		return nil, err
+	}
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		return nil, fmt.Errorf("CalDAV REPORT returned HTTP %d", response.StatusCode)
+	}
+	return data, nil
 }
 
 func mustLocation(name string) *time.Location {
