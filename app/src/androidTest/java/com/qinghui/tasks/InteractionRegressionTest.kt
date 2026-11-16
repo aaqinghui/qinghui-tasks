@@ -22,8 +22,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskCategory
+import com.qinghui.tasks.data.TaskChecklistItems
 import com.qinghui.tasks.data.TaskPriority
 import com.qinghui.tasks.data.TaskProject
+import com.qinghui.tasks.data.TaskTagIds
 import com.qinghui.tasks.design.QhBottomBar
 import com.qinghui.tasks.design.QhBottomBarItem
 import com.qinghui.tasks.design.QhButton
@@ -281,6 +283,41 @@ class InteractionRegressionTest {
     }
 
     @Test
+    fun parityFixtureMapsSharedTasksAndRelativeDates() {
+        val fixture = QhParityFixture.load(
+            InstrumentationRegistry.getInstrumentation().targetContext,
+            LocalDate.of(2026, 11, 17),
+        )
+
+        assertEquals(1, fixture.version)
+        assertEquals(10, fixture.tasks.size)
+        assertEquals(4, fixture.tasksForScreen("today").size)
+        assertEquals(2, fixture.tasksForScreen("inbox").size)
+        assertEquals(1, fixture.tasksForScreen("editor").size)
+        assertEquals(5, fixture.tasksForScreen("calendar").size)
+        assertEquals(4, fixture.tasksForScreen("matrix").size)
+
+        val overdue = fixture.tasks.first { it.id == "golden_overdue" }
+        assertEquals("2026-11-16", overdue.dueDate)
+        assertEquals("finance", overdue.categoryId)
+        assertEquals(TaskPriority.HIGH, overdue.priority)
+        assertEquals(listOf("tag_week"), TaskTagIds.decode(overdue.tagIdsJson))
+
+        val today = fixture.tasks.first { it.id == "golden_today" }
+        assertEquals("18:00", today.dueTime)
+        assertEquals("project_release", today.projectId)
+        assertEquals("work", today.categoryId)
+        assertEquals(2, TaskTagIds.decode(today.tagIdsJson).size)
+        assertEquals(3, TaskChecklistItems.decode(today.checklistItemsJson).size)
+        assertEquals("https://example.com/qh", today.url)
+
+        val repeat = fixture.tasks.first { it.id == "golden_repeat" }
+        assertTrue(repeat.repeatJson.contains("\"type\":\"weekly\""))
+        val undated = fixture.tasks.first { it.id == "golden_matrix_normal" }
+        assertEquals("", undated.dueDate)
+    }
+
+    @Test
     fun matrixQuadrantsKeepIndependentScrollPositions() {
         val leftTasks = (0 until 14).map {
             Task(id = "left-$it", title = "左任务 $it", dueDate = Task.today())
@@ -495,6 +532,43 @@ class InteractionRegressionTest {
         compose.onNodeWithText("更多设置 · 本次").assertIsDisplayed()
         compose.onNodeWithText("跳过本次").performClick()
         compose.onNodeWithText("这只会跳过当前日期的一次重复任务，其他日期不受影响。").assertIsDisplayed()
+    }
+
+    @Test
+    fun qhTaskEditorDeleteRequiresConfirmation() {
+        val task = Task(id = "editor-delete", title = "待删除任务", dueDate = Task.today())
+        var deleted: Task? = null
+        compose.setContent {
+            TestTheme {
+                QhTaskEditor(
+                    initialTask = task,
+                    saving = false,
+                    initialTitle = "",
+                    initialNote = "",
+                    categories = emptyList(),
+                    kanbanStatuses = emptyList(),
+                    projects = TaskProject.defaultProjects,
+                    taskOptions = emptyList(),
+                    defaultProjectId = "inbox",
+                    defaultCategoryId = "life",
+                    defaultTagIdsJson = "",
+                    defaultPriority = TaskPriority.NONE,
+                    defaultDueDate = "",
+                    defaultDueTime = "",
+                    defaultReminderTimesJson = "",
+                    onDismiss = {},
+                    onProjectTagsChanged = { _, _ -> },
+                    onSave = {},
+                    onDelete = { deleted = it },
+                )
+            }
+        }
+
+        compose.onNodeWithContentDescription("更多设置").performClick()
+        compose.onNodeWithText("删除任务").performClick()
+        compose.onNodeWithText("删除任务？").assertIsDisplayed()
+        compose.onNodeWithText("删除").performClick()
+        compose.runOnIdle { assertEquals(task, deleted) }
     }
 
     @Test
