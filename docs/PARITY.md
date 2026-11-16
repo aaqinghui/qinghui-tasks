@@ -9,10 +9,10 @@
 
 | 领域 | Android | HarmonyOS | 当前差距 / 下一步 |
 | --- | --- | --- | --- |
-| 应用壳、导航、安全区 | DONE | DOING | Stage 工程、自定义底栏、抽屉和返回栈 |
-| Qh 基础组件与 Gallery | DOING | DOING | 先做双端 Gallery，静态截图对齐后再进业务页 |
-| 任务核心与本地数据 | DONE | TODO | RelationalStore、今天/收集箱/清单、编辑器 |
-| 快速录入与自然语言 | DONE | TODO | 复用解析规则和固定测试向量 |
+| 应用壳、导航、安全区 | DONE | DOING | 自定义底栏、抽屉、返回栈和设置入口 |
+| Qh 基础组件与 Gallery | DONE | DONE | 双端 Gallery 已构建、安装、截图并通过结构复核 |
+| 任务核心与本地数据 | DONE | DOING | RelationalStore、今天/收集箱/清单、编辑器和快速录入 |
+| 快速录入与自然语言 | DONE | DOING | 先做基础字段录入，再接中文日期解析 |
 | 日历六视图 | DONE | TODO | 月历/周/三日/日/年/列表，重复投影 |
 | 矩阵 | DONE | TODO | 四象限独立滚动和任务卡 |
 | 提醒、通知与桌面卡片 | DONE | TODO | reminderAgentManager / Form Kit |
@@ -33,14 +33,15 @@
 
 ### M1 Qh Gallery
 
-- [ ] Android debug-only Gallery 可启动并截图。
-- [ ] Harmony Stage 工程可构建、安装并截图。
-- [ ] 基础控件、导航控件、反馈控件和三个业务组件状态对齐。
-- [ ] 浅色/深色截图和第一轮差异报告完成。
+- [x] Android debug-only Gallery 可启动并截图。
+- [x] Harmony Stage 工程可构建、签名、安装并截图。
+- [x] 基础控件、导航控件、反馈控件和三个业务组件状态对齐。
+- [x] 浅色/深色截图和第一轮差异报告完成。
 
 ### M2 应用壳与任务核心
 
-- [ ] 双端自定义底栏、抽屉、顶栏、安全区和返回层级一致。
+- [x] Android 页面级金标、QhDrawer、QhPageHeader、QhIcon 入口。
+- [ ] HarmonyOS 自定义底栏、抽屉、顶栏、安全区和返回层级。
 - [ ] HarmonyOS RelationalStore 任务闭环。
 - [ ] 今天、收集箱、清单和任务编辑器的第一条真实用户路径。
 

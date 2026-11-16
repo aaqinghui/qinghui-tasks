@@ -1,0 +1,339 @@
+{
+  "version": 1,
+  "canvas": 24,
+  "strokeWidth": 2,
+  "strokeLineCap": "round",
+  "strokeLineJoin": "round",
+  "source": {
+    "name": "Material Symbols Rounded 400",
+    "package": "@material-symbols/svg-400",
+    "version": "0.49.0",
+    "license": "Apache-2.0",
+    "licenseFile": "LICENSE-APACHE-2.0"
+  },
+  "icons": [
+    {
+      "semanticName": "menu",
+      "file": "svg/menu.svg",
+      "materialNames": ["menu"],
+      "usage": ["主导航抽屉"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "search",
+      "file": "svg/search.svg",
+      "materialNames": ["search"],
+      "usage": ["任务、日历和设置搜索"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "more_vertical",
+      "file": "svg/more_vertical.svg",
+      "materialNames": ["more_vert"],
+      "usage": ["任务快捷操作和页头更多"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "arrow_back",
+      "file": "svg/arrow_back.svg",
+      "materialNames": ["arrow_back"],
+      "usage": ["返回和二级页"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "close",
+      "file": "svg/close.svg",
+      "materialNames": ["close"],
+      "usage": ["关闭弹层、清空搜索"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "add",
+      "file": "svg/add.svg",
+      "materialNames": ["add"],
+      "usage": ["新建任务、标签和订阅"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "check",
+      "file": "svg/check.svg",
+      "materialNames": ["check"],
+      "usage": ["完成、选中和排序标记"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "calendar",
+      "file": "svg/calendar.svg",
+      "materialNames": ["calendar_month"],
+      "usage": ["日历分区、日期和外部日历"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "inbox",
+      "file": "svg/inbox.svg",
+      "materialNames": ["inbox"],
+      "usage": ["收集箱"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "list",
+      "file": "svg/list.svg",
+      "materialNames": ["list", "checklist"],
+      "usage": ["任务列表主分区"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "checklist",
+      "file": "svg/checklist.svg",
+      "materialNames": ["checklist"],
+      "usage": ["检查清单"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "tag",
+      "file": "svg/tag.svg",
+      "materialNames": ["label", "sell"],
+      "usage": ["标签和分类入口"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "settings",
+      "file": "svg/settings.svg",
+      "materialNames": ["settings"],
+      "usage": ["设置入口"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "filter",
+      "file": "svg/filter.svg",
+      "materialNames": ["filter_alt"],
+      "usage": ["筛选"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "sort",
+      "file": "svg/sort.svg",
+      "materialNames": ["sort"],
+      "usage": ["排序"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "repeat",
+      "file": "svg/repeat.svg",
+      "materialNames": ["repeat"],
+      "usage": ["重复规则"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "reminder",
+      "file": "svg/reminder.svg",
+      "materialNames": ["notifications"],
+      "usage": ["提醒时间和通知"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "pin",
+      "file": "svg/pin.svg",
+      "materialNames": ["push_pin"],
+      "usage": ["置顶任务"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "link",
+      "file": "svg/link.svg",
+      "materialNames": ["link"],
+      "usage": ["任务网页链接"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "matrix",
+      "file": "svg/matrix.svg",
+      "materialNames": ["grid_view"],
+      "usage": ["矩阵主分区"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "arrow_up",
+      "file": "svg/arrow_up.svg",
+      "materialNames": ["arrow_upward"],
+      "usage": ["上移和展开方向"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "arrow_down",
+      "file": "svg/arrow_down.svg",
+      "materialNames": ["arrow_downward"],
+      "usage": ["下移和收起方向"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "event_note",
+      "file": "svg/event_note.svg",
+      "materialNames": ["event_note"],
+      "usage": ["未来 7 天"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "time",
+      "file": "svg/time.svg",
+      "materialNames": ["access_time"],
+      "usage": ["时间和提醒设置"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "completed",
+      "file": "svg/completed.svg",
+      "materialNames": ["check_circle"],
+      "usage": ["已完成和保存状态"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "chevron_left",
+      "file": "svg/chevron_left.svg",
+      "materialNames": ["chevron_left"],
+      "usage": ["上月、上一时间段"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "chevron_right",
+      "file": "svg/chevron_right.svg",
+      "materialNames": ["chevron_right"],
+      "usage": ["下月、下一时间段"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "cloud_sync",
+      "file": "svg/cloud_sync.svg",
+      "materialNames": ["cloud_sync"],
+      "usage": ["服务器和外部日历同步"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "dark_mode",
+      "file": "svg/dark_mode.svg",
+      "materialNames": ["dark_mode"],
+      "usage": ["深色主题"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "delete",
+      "file": "svg/delete.svg",
+      "materialNames": ["delete_outline"],
+      "usage": ["删除操作"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "edit",
+      "file": "svg/edit.svg",
+      "materialNames": ["edit"],
+      "usage": ["编辑和重命名"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "flag",
+      "file": "svg/flag.svg",
+      "materialNames": ["flag"],
+      "usage": ["优先级"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "folder_open",
+      "file": "svg/folder_open.svg",
+      "materialNames": ["folder_open"],
+      "usage": ["清单和项目"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "info",
+      "file": "svg/info.svg",
+      "materialNames": ["info"],
+      "usage": ["关于与说明"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "chevron_down",
+      "file": "svg/chevron_down.svg",
+      "materialNames": ["keyboard_arrow_down"],
+      "usage": ["展开菜单"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "chevron_up",
+      "file": "svg/chevron_up.svg",
+      "materialNames": ["keyboard_arrow_up"],
+      "usage": ["收起菜单"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "light_mode",
+      "file": "svg/light_mode.svg",
+      "materialNames": ["light_mode"],
+      "usage": ["浅色主题"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "palette",
+      "file": "svg/palette.svg",
+      "materialNames": ["palette"],
+      "usage": ["品牌配色"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "refresh",
+      "file": "svg/refresh.svg",
+      "materialNames": ["refresh"],
+      "usage": ["刷新外部日历"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "remove",
+      "file": "svg/remove.svg",
+      "materialNames": ["remove"],
+      "usage": ["减号、半选和移除"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "settings_suggest",
+      "file": "svg/settings_suggest.svg",
+      "materialNames": ["settings_suggest"],
+      "usage": ["推荐设置"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "skip_next",
+      "file": "svg/skip_next.svg",
+      "materialNames": ["skip_next"],
+      "usage": ["跳过重复实例"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "system_update",
+      "file": "svg/system_update.svg",
+      "materialNames": ["system_update"],
+      "usage": ["系统更新和版本"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "task_alt",
+      "file": "svg/task_alt.svg",
+      "materialNames": ["task_alt"],
+      "usage": ["任务完成状态"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "today",
+      "file": "svg/today.svg",
+      "materialNames": ["today"],
+      "usage": ["今天入口"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "tune",
+      "file": "svg/tune.svg",
+      "materialNames": ["tune"],
+      "usage": ["高级设置和微调"],
+      "status": "svg"
+    }
+  ],
+  "temporaryMaterialIcons": []
+}
