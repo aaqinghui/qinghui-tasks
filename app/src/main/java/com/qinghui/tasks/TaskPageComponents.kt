@@ -20,6 +20,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qinghui.tasks.data.TaskCategory
+import com.qinghui.tasks.design.QhSectionHeader
 
 @Composable
 internal fun TaskSectionHeader(
@@ -33,53 +34,17 @@ internal fun TaskSectionHeader(
     onToggle: (() -> Unit)? = null,
     hasRowsBelow: Boolean = true,
 ) {
-    val shape = RoundedCornerShape(
-        topStart = 18.dp,
-        topEnd = 18.dp,
-        bottomStart = if (hasRowsBelow) 0.dp else 18.dp,
-        bottomEnd = if (hasRowsBelow) 0.dp else 18.dp,
+    QhSectionHeader(
+        title = title,
+        count = count,
+        accentColor = accentColor,
+        modifier = modifier,
+        actionLabel = actionLabel,
+        onAction = onAction,
+        expanded = expanded,
+        onToggle = onToggle,
+        hasRowsBelow = hasRowsBelow,
     )
-    Surface(
-        modifier = modifier.fillMaxWidth().then(
-            if (onToggle != null) Modifier.clickable(onClick = onToggle) else Modifier,
-        ),
-        color = Surface,
-        shape = shape,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 13.dp, bottom = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(7.dp).clip(CircleShape).background(accentColor))
-            Spacer(Modifier.width(8.dp))
-            Text(
-                title,
-                color = Ink,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.width(7.dp))
-            Text(count.toString(), color = Muted, style = MaterialTheme.typography.labelLarge)
-            Spacer(Modifier.weight(1f))
-            if (actionLabel != null && onAction != null) {
-                TextButton(
-                    onClick = onAction,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                ) {
-                    Text(actionLabel, style = MaterialTheme.typography.labelLarge)
-                }
-            }
-            if (expanded != null && onToggle != null) {
-                Text(
-                    if (expanded) "收起" else "展开",
-                    color = Muted,
-                    style = MaterialTheme.typography.labelMedium,
-                )
-            }
-        }
-    }
 }
 
 @Composable

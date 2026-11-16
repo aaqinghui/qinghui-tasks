@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.qinghui.tasks.data.*
+import com.qinghui.tasks.design.QhTaskRow
 import java.time.LocalDate
 
 @Composable
@@ -92,7 +93,7 @@ internal fun MonthDayTaskPanel(
                     ),
                 ) {
                     items(active, key = { it.id }) { task ->
-                        TaskRow(
+                        QhTaskRow(
                             task = task,
                             categories = categories,
                             projects = projects,
@@ -116,7 +117,7 @@ internal fun MonthDayTaskPanel(
                         }
                         if (completedExpanded || completedMode == CompletedTasksMode.Show) {
                             items(completed, key = { it.id }) { task ->
-                                TaskRow(
+                                QhTaskRow(
                                     task = task,
                                     categories = categories,
                                     projects = projects,

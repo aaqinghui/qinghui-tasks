@@ -34,6 +34,7 @@ import com.qinghui.tasks.design.QhOutlinedTextField
 import com.qinghui.tasks.design.QhRadioButton
 import com.qinghui.tasks.design.QhSwitch
 import com.qinghui.tasks.design.QhTaskCheckbox
+import com.qinghui.tasks.design.QhTaskRow
 import com.qinghui.tasks.design.QhTimePickerDialog
 import org.junit.Assert.*
 import org.junit.Rule
@@ -152,7 +153,7 @@ class InteractionRegressionTest {
         var edits = 0
         compose.setContent {
             TestTheme {
-                TaskRow(
+                QhTaskRow(
                     task = task,
                     categories = emptyList(),
                     projects = TaskProject.defaultProjects,
@@ -172,6 +173,64 @@ class InteractionRegressionTest {
         }
         compose.onNodeWithText("长按任务").performClick()
         compose.runOnIdle { assertEquals(1, edits) }
+    }
+
+    @Test
+    fun qhTaskRowKeepsCompletionAndRepeatSkipActions() {
+        val task = Task(
+            id = "repeat-row-test",
+            title = "重复任务行",
+            dueDate = Task.today(),
+            repeatInstanceDate = Task.today(),
+        )
+        var toggles = 0
+        var skips = 0
+        compose.setContent {
+            TestTheme {
+                QhTaskRow(
+                    task = task,
+                    categories = emptyList(),
+                    projects = TaskProject.defaultProjects,
+                    kanbanStatuses = emptyList(),
+                    referenceDate = Task.today(),
+                    onToggle = { toggles++ },
+                    onEdit = {},
+                    onSkipInstance = { skips++ },
+                )
+            }
+        }
+        compose.onNodeWithContentDescription("完成：重复任务行").performClick()
+        compose.runOnIdle { assertEquals(1, toggles) }
+        compose.onNodeWithContentDescription("重复任务操作").performClick()
+        compose.onNodeWithText("跳过本次").performClick()
+        compose.runOnIdle { assertEquals(1, skips) }
+    }
+
+    @Test
+    fun qhTaskRowKeepsExternalCalendarReadOnlyPresentation() {
+        val task = Task(
+            id = "external::gallery-event",
+            title = "外部日程",
+            dueDate = Task.today(),
+            categoryId = "external",
+            projectId = "external",
+        )
+        compose.setContent {
+            TestTheme {
+                QhTaskRow(
+                    task = task,
+                    categories = emptyList(),
+                    projects = TaskProject.defaultProjects,
+                    kanbanStatuses = emptyList(),
+                    referenceDate = Task.today(),
+                    onToggle = {},
+                    onEdit = {},
+                    onSkipInstance = null,
+                )
+            }
+        }
+        compose.onNodeWithContentDescription("外部日程").assertIsDisplayed()
+        compose.onAllNodes(isToggleable()).assertCountEquals(0)
     }
 
     @Test

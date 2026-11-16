@@ -27,6 +27,7 @@ import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskProject
+import com.qinghui.tasks.design.QhTaskRow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -83,7 +84,7 @@ internal fun CompletedTasksArchiveScreen(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 items(tasks, key = { it.id }) { task ->
-                    TaskRow(
+                    QhTaskRow(
                         task = task,
                         categories = categories,
                         projects = projects,

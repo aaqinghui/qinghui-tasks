@@ -103,6 +103,7 @@ import androidx.compose.material.icons.outlined.GridView
 import com.qinghui.tasks.design.QhAlertDialog as AlertDialog
 import com.qinghui.tasks.design.QhButton as Button
 import com.qinghui.tasks.design.QhCheckbox as Checkbox
+import com.qinghui.tasks.design.QhTaskRow
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.qinghui.tasks.design.QhFloatingActionButton as FloatingActionButton
 import com.qinghui.tasks.design.QhHorizontalDivider as HorizontalDivider
@@ -3580,7 +3581,7 @@ private fun TaskPageContent(
                     isLast = index == overdue.lastIndex,
                     modifier = Modifier.animateItem(),
                 ) {
-                    TaskRow(
+                    QhTaskRow(
                         task = task,
                         categories = categories,
                         projects = projects,
@@ -3616,7 +3617,7 @@ private fun TaskPageContent(
                 isLast = index == active.lastIndex,
                 modifier = Modifier.animateItem(),
             ) {
-                TaskRow(
+                QhTaskRow(
                     task = task,
                     categories = categories,
                     projects = projects,
@@ -3650,7 +3651,7 @@ private fun TaskPageContent(
                         isLast = index == completed.lastIndex,
                         modifier = Modifier.animateItem(),
                     ) {
-                        TaskRow(
+                        QhTaskRow(
                             task = task,
                             categories = categories,
                             projects = projects,
@@ -3870,7 +3871,7 @@ private fun CalendarPageContent(
                                 SectionHeading(calendarAgendaDateLabel(agendaDate), counts[agendaDate] ?: 0, Blue)
                             }
                         }
-                        TaskRow(
+                        QhTaskRow(
                             task = task,
                             categories = categories,
                             projects = projects,
@@ -3894,7 +3895,7 @@ private fun CalendarPageContent(
                         }
                         if (completedExpanded || completedMode == CompletedTasksMode.Show) {
                             items(completed, key = { it.id }) { task ->
-                                TaskRow(
+                                QhTaskRow(
                                     task = task,
                                     categories = categories,
                                     projects = projects,
@@ -4760,193 +4761,6 @@ internal fun CompletedSectionHeader(
                 contentDescription = if (expanded) "收起已完成任务" else "展开已完成任务",
                 tint = Muted,
                 modifier = Modifier.size(18.dp),
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-internal fun TaskRow(
-    task: Task,
-    categories: List<TaskCategory>,
-    projects: List<TaskProject>,
-    kanbanStatuses: List<TaskKanbanStatus>,
-    referenceDate: String,
-    onToggle: () -> Unit,
-    onEdit: () -> Unit,
-    onSkipInstance: (() -> Unit)?,
-    onQuickActions: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
-    showDivider: Boolean = true,
-) {
-    val context = LocalContext.current
-    val haptic = LocalHapticFeedback.current
-    val externalEvent = isExternalCalendarTask(task)
-    val checklistItems = remember(task.checklistItemsJson) { task.checklistItems }
-    val taskTags = remember(task.projectId, task.tagIdsJson, projects) {
-        val projectTags = projects.firstOrNull { it.id == task.projectId }?.tags.orEmpty().associateBy { it.id }
-        task.tagIds.map { projectTags[it]?.name ?: it }
-    }
-    var actionsExpanded by remember(task.id) { mutableStateOf(false) }
-    val rowInteraction = remember { MutableInteractionSource() }
-    val rowPressed by rowInteraction.collectIsPressedAsState()
-    val rowBackground by animateColorAsState(
-        targetValue = if (rowPressed) BlueSoft.copy(alpha = 0.72f) else Color.Transparent,
-        animationSpec = tween(120),
-        label = "task-row-press",
-    )
-    Column(modifier.fillMaxWidth().padding(start = if (task.parentId.isNullOrBlank()) 0.dp else 20.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(rowBackground)
-                .combinedClickable(
-                    interactionSource = rowInteraction,
-                    indication = null,
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onEdit()
-                    },
-                    onLongClickLabel = "任务快捷操作",
-                    onLongClick = onQuickActions?.let {
-                        {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            it()
-                        }
-                    },
-                )
-                .padding(horizontal = 12.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.Top,
-        ) {
-            Box(Modifier.padding(top = 1.dp)) {
-                if (externalEvent) {
-                    Box(
-                        Modifier.size(40.dp).clip(CircleShape)
-                            .background(BlueSoft),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Filled.CalendarMonth,
-                            contentDescription = "外部日程",
-                            tint = Blue,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                } else {
-                    QhTaskCheckbox(
-                        checked = task.completed,
-                        tint = Green,
-                        onCheckedChange = { onToggle() },
-                        contentDescription = if (task.completed) "取消完成：${task.title}" else "完成：${task.title}",
-                    )
-                }
-            }
-            if (!task.parentId.isNullOrBlank()) {
-                Spacer(Modifier.width(2.dp))
-                Text("↳", color = Muted, fontSize = 15.sp)
-            }
-            Spacer(Modifier.width(5.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    task.title,
-                    color = if (task.completed) Muted else Ink,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                    textDecoration = if (task.completed) TextDecoration.LineThrough else TextDecoration.None,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (task.note.isNotBlank()) {
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        task.note,
-                        color = Muted,
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (task.pinned || task.scheduleDate.isNotBlank() || task.endDate.isNotBlank() || task.priority != TaskPriority.NONE || task.reminderTimesJson.isNotBlank() || task.isRepeating || task.url.isNotBlank() || task.kanbanStatus.isNotBlank() || checklistItems.isNotEmpty() || taskTags.isNotEmpty()) {
-                    Spacer(Modifier.height(3.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    ) {
-                        if (task.pinned) {
-                            Icon(
-                                Icons.Filled.PushPin,
-                                contentDescription = "已置顶",
-                                tint = Blue,
-                                modifier = Modifier.size(12.dp),
-                            )
-                        }
-                        if (task.scheduleDate.isNotBlank()) {
-                            val deadline = task.endDate.ifBlank { task.scheduleDate }
-                            Text(
-                                taskScheduleLabel(task, referenceDate),
-                                color = if (!externalEvent && deadline < referenceDate && !task.completed) HighRed else Muted,
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 1,
-                            )
-                        }
-                        if (task.priority != TaskPriority.NONE) {
-                            val color = when (task.priority) { TaskPriority.HIGH -> HighRed; TaskPriority.MEDIUM -> Amber; TaskPriority.LOW -> Blue; else -> Muted }
-                            Text("◆ ${task.priority.label}", color = color, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                        }
-                        val extraReminderTimes = reminderTimeLabels(task.reminderTimesJson)
-                        if (extraReminderTimes.isNotEmpty() || task.scheduleTime.isNotBlank()) {
-                            Text("◷", color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                        }
-                        if (task.isRepeating) Text("↻", color = Blue, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                        if (task.kanbanStatus.isNotBlank()) {
-                            Text(
-                                kanbanStatusLabel(task.kanbanStatus, kanbanStatuses, task.projectId),
-                                color = kanbanStatusColor(task.kanbanStatus, kanbanStatuses, task.projectId),
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 1,
-                            )
-                        }
-                        if (checklistItems.isNotEmpty()) {
-                            val completedCount = checklistItems.count { it.completed }
-                            Text("☑ $completedCount/${checklistItems.size}", color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                        }
-                        taskTags.firstOrNull()?.let { firstTag ->
-                            val moreTags = taskTags.size - 1
-                            Text("#$firstTag${if (moreTags > 0) " +$moreTags" else ""}", color = Blue, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        if (task.url.isNotBlank()) {
-                            Text("↗", modifier = Modifier.clip(CircleShape).clickable { openTaskUrl(context, task.url) }.padding(4.dp), color = Blue, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.width(8.dp))
-            if (!externalEvent) {
-                Box(Modifier.padding(top = 6.dp)) {
-                    TaskCategoryBadge(task.categoryId, categories)
-                }
-            }
-            if (onSkipInstance != null) {
-                Box(Modifier.padding(top = 1.dp)) {
-                    IconButton(onClick = { actionsExpanded = true }, modifier = Modifier.size(34.dp)) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "重复任务操作", tint = Muted, modifier = Modifier.size(19.dp))
-                    }
-                    DropdownMenu(expanded = actionsExpanded, onDismissRequest = { actionsExpanded = false }) {
-                        DropdownMenuItem(
-                            text = { Text("跳过本次") },
-                            onClick = { actionsExpanded = false; onSkipInstance() },
-                        )
-                    }
-                }
-            }
-        }
-        if (showDivider) {
-            HorizontalDivider(
-                modifier = Modifier.padding(start = 52.dp, end = 12.dp),
-                color = Line.copy(alpha = 0.58f),
-                thickness = 0.7.dp,
             )
         }
     }
