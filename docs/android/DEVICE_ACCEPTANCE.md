@@ -146,7 +146,7 @@
 - 任务、矩阵、日历页面的具体编排仍在 `MainActivity.kt`（5055 行）；共享页头外壳
   已是 `QhPageHeader`。
 - 第一批页面 `MaterialTheme.colorScheme.*` 品牌取色为 0。
-- `QhTaskEditor` 已拆为主状态 731 行、顶部栏、高级面板和选择器四个文件；
+- `QhTaskEditor` 已拆为主状态 729 行、顶部栏、高级面板和选择器四个文件；
   外部 props、回调和 `QhTaskEditorResult` 未改变。
 - 并排图已生成，但 Harmony 输入不是 390×844 逻辑视口，尚未完成真正同视口金标
   和同手势录屏。

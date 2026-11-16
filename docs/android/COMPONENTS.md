@@ -154,7 +154,7 @@ HarmonyOS 对齐时不要求复制 Compose 结构，但必须保留：当前时�
   `HighRed`、`RedSoft` 等语义 token。
 - `MainActivity.kt` 已从 5324 行降至 5055 行，仍承载任务/矩阵/日历页面的具体编排、
   日历筛选和投影、同步弹层；新增功能继续禁止堆入该文件。
-- `QhTaskEditor.kt` 已拆为状态编排主文件 731 行、顶部栏、高级面板和选择器四个文件；
+- `QhTaskEditor.kt` 已拆为状态编排主文件 729 行、顶部栏、高级面板和选择器四个文件；
   外部 props、回调和 `QhTaskEditorResult` 未改变。
 - `QhGoldenSeedActivity` 只从 debug fixture asset 读取任务；共享 fixture 为 `v1`，
   副本与 `design/parity/fixtures.json` 字节一致。

@@ -278,7 +278,7 @@ Android 证据版本：
    `AccessTime/Repeat/Checklist` SVG 语义图标。
 5. Android 页面 seed 已迁到共享 `fixtures.json v1`，`QhGoldenSeedActivity`
    不再手写任务；debug asset 与共享文件字节一致。
-6. `QhTaskEditor.kt` 已从约 1176 行拆为 731 行主状态文件、顶部栏、高级面板和
+6. `QhTaskEditor.kt` 已从约 1176 行拆为 729 行主状态文件、顶部栏、高级面板和
    pickers 四个文件；外部 props、回调和保存结果不变。
 
 Android 静态审计仍为 0：页面层 Material 视觉组件、原生日期/时间选择器、
