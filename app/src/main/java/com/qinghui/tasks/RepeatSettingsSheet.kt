@@ -1,6 +1,5 @@
 package com.qinghui.tasks
 
-import android.app.DatePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -27,17 +26,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
+import com.qinghui.tasks.design.QhButton as Button
+import com.qinghui.tasks.design.QhDatePickerDialog
+import com.qinghui.tasks.design.QhDropdownMenu as DropdownMenu
+import com.qinghui.tasks.design.QhDropdownMenuItem as DropdownMenuItem
+import com.qinghui.tasks.design.QhHorizontalDivider as HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.qinghui.tasks.design.QhIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import com.qinghui.tasks.design.QhOutlinedTextField as OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.qinghui.tasks.design.QhTextButton as TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,7 +47,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -66,7 +65,6 @@ internal fun RepeatSettingsSheet(
     onDismiss: () -> Unit,
     onApply: (String) -> Unit,
 ) {
-    val context = LocalContext.current
     val base = remember(baseDate) {
         runCatching { LocalDate.parse(baseDate) }.getOrElse { LocalDate.now() }
     }
@@ -87,6 +85,7 @@ internal fun RepeatSettingsSheet(
                 .toString(),
         )
     }
+    var showEndDatePicker by remember { mutableStateOf(false) }
     var monthDayMenuExpanded by remember { mutableStateOf(false) }
     val config = remember(draftJson) {
         runCatching { JSONObject(draftJson) }.getOrElse { JSONObject() }
@@ -366,22 +365,7 @@ internal fun RepeatSettingsSheet(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     TextButton(onClick = {
-                                        val initial = runCatching { LocalDate.parse(endDate) }
-                                            .getOrElse { base }
-                                        DatePickerDialog(
-                                            context,
-                                            { _, year, month, day ->
-                                                update {
-                                                    it.put(
-                                                        "endDate",
-                                                        "%04d-%02d-%02d".format(year, month + 1, day),
-                                                    )
-                                                }
-                                            },
-                                            initial.year,
-                                            initial.monthValue - 1,
-                                            initial.dayOfMonth,
-                                        ).show()
+                                        showEndDatePicker = true
                                     }) {
                                         Text(
                                             endDate.ifBlank { "选择结束日期" },
@@ -461,5 +445,17 @@ internal fun RepeatSettingsSheet(
                 }
             }
         }
+    }
+    if (showEndDatePicker) {
+        val initial = runCatching { LocalDate.parse(endDate) }.getOrElse { base }
+        QhDatePickerDialog(
+            initialDate = initial,
+            onSelect = { selected ->
+                update { it.put("endDate", selected.toString()) }
+                showEndDatePicker = false
+            },
+            onDismiss = { showEndDatePicker = false },
+            title = "重复结束日期",
+        )
     }
 }

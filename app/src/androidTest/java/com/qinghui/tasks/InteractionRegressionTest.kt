@@ -29,13 +29,19 @@ import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.design.QhBottomBar
 import com.qinghui.tasks.design.QhBottomBarItem
 import com.qinghui.tasks.design.QhChip
+import com.qinghui.tasks.design.QhDatePickerDialog
+import com.qinghui.tasks.design.QhOutlinedTextField
+import com.qinghui.tasks.design.QhRadioButton
+import com.qinghui.tasks.design.QhSwitch
 import com.qinghui.tasks.design.QhTaskCheckbox
+import com.qinghui.tasks.design.QhTimePickerDialog
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.math.abs
 import java.time.YearMonth
+import java.time.LocalDate
 
 @RunWith(AndroidJUnit4::class)
 class InteractionRegressionTest {
@@ -611,6 +617,77 @@ class InteractionRegressionTest {
         chip.performClick()
         compose.runOnIdle { assertTrue(selected) }
         compose.onNodeWithText("工作").assertIsSelected()
+    }
+
+    @Test
+    fun qhDatePickerReturnsInitialSelection() {
+        val initial = LocalDate.of(2026, 11, 17)
+        var selected: LocalDate? = null
+        compose.setContent {
+            TestTheme {
+                QhDatePickerDialog(
+                    initialDate = initial,
+                    onSelect = { selected = it },
+                    onDismiss = {},
+                )
+            }
+        }
+        compose.onNodeWithText("完成").performClick()
+        compose.runOnIdle { assertEquals(initial, selected) }
+    }
+
+    @Test
+    fun qhTimePickerReturnsInitialTime() {
+        var selected: Pair<Int, Int>? = null
+        compose.setContent {
+            TestTheme {
+                QhTimePickerDialog(
+                    initialHour = 9,
+                    initialMinute = 30,
+                    onSelect = { hour, minute -> selected = hour to minute },
+                    onDismiss = {},
+                )
+            }
+        }
+        compose.onNodeWithText("完成").performClick()
+        compose.runOnIdle { assertEquals(9 to 30, selected) }
+    }
+
+    @Test
+    fun qhSwitchAndRadioExposeSelectionState() {
+        var switchOn by mutableStateOf(false)
+        var radioOn by mutableStateOf(false)
+        compose.setContent {
+            TestTheme {
+                androidx.compose.foundation.layout.Column {
+                    QhSwitch(checked = switchOn, onCheckedChange = { switchOn = it })
+                    QhRadioButton(selected = radioOn, onClick = { radioOn = true })
+                }
+            }
+        }
+        compose.onNode(isToggleable()).assertIsOff().performClick()
+        compose.runOnIdle { assertTrue(switchOn) }
+        compose.onNode(isToggleable()).assertIsOn()
+        compose.onNode(isSelectable()).assertIsNotSelected().performClick()
+        compose.runOnIdle { assertTrue(radioOn) }
+        compose.onNode(isSelectable()).assertIsSelected()
+    }
+
+    @Test
+    fun qhOutlinedTextFieldAcceptsInput() {
+        var value by mutableStateOf("")
+        compose.setContent {
+            TestTheme {
+                QhOutlinedTextField(
+                    value = value,
+                    onValueChange = { value = it },
+                    label = { Text("名称") },
+                    singleLine = true,
+                )
+            }
+        }
+        compose.onNode(hasSetTextAction()).performTextInput("清辉")
+        compose.runOnIdle { assertEquals("清辉", value) }
     }
 }
 

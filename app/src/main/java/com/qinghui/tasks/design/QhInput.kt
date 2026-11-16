@@ -1,0 +1,87 @@
+package com.qinghui.tasks.design
+
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import com.qinghui.tasks.Blue
+import com.qinghui.tasks.HighRed
+import com.qinghui.tasks.Ink
+import com.qinghui.tasks.Line
+import com.qinghui.tasks.Muted
+import com.qinghui.tasks.MutedStrong
+import com.qinghui.tasks.RedSoft
+import com.qinghui.tasks.Surface
+
+@Composable
+internal fun QhOutlinedTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    readOnly: Boolean = false,
+    label: (@Composable () -> Unit)? = null,
+    placeholder: (@Composable () -> Unit)? = null,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    trailingIcon: (@Composable () -> Unit)? = null,
+    supportingText: (@Composable () -> Unit)? = null,
+    isError: Boolean = false,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    singleLine: Boolean = false,
+    minLines: Int = 1,
+    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
+    shape: Shape = RoundedCornerShape(QhRadius.input),
+) {
+    androidx.compose.material3.OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        enabled = enabled,
+        readOnly = readOnly,
+        textStyle = MaterialTheme.typography.bodyLarge,
+        label = label,
+        placeholder = placeholder,
+        leadingIcon = leadingIcon,
+        trailingIcon = trailingIcon,
+        supportingText = supportingText,
+        isError = isError,
+        visualTransformation = visualTransformation,
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
+        singleLine = singleLine,
+        minLines = minLines,
+        maxLines = maxLines,
+        shape = shape,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = Ink,
+            unfocusedTextColor = Ink,
+            disabledTextColor = Muted,
+            focusedContainerColor = Surface,
+            unfocusedContainerColor = Surface,
+            disabledContainerColor = Surface.copy(alpha = 0.72f),
+            cursorColor = Blue,
+            focusedBorderColor = Blue,
+            unfocusedBorderColor = Line.copy(alpha = 0.9f),
+            disabledBorderColor = Line.copy(alpha = 0.55f),
+            errorBorderColor = HighRed,
+            focusedLabelColor = Blue,
+            unfocusedLabelColor = MutedStrong,
+            disabledLabelColor = Muted,
+            errorLabelColor = HighRed,
+            focusedLeadingIconColor = MutedStrong,
+            unfocusedLeadingIconColor = MutedStrong,
+            focusedTrailingIconColor = MutedStrong,
+            unfocusedTrailingIconColor = MutedStrong,
+            errorSupportingTextColor = HighRed,
+            errorContainerColor = RedSoft,
+        ),
+    )
+}

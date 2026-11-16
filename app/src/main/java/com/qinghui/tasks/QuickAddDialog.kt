@@ -1,6 +1,5 @@
 package com.qinghui.tasks
 
-import android.app.TimePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -12,7 +11,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import com.qinghui.tasks.design.QhAlertDialog as AlertDialog
+import com.qinghui.tasks.design.QhButton as Button
+import com.qinghui.tasks.design.QhDropdownMenu as DropdownMenu
+import com.qinghui.tasks.design.QhDropdownMenuItem as DropdownMenuItem
+import com.qinghui.tasks.design.QhOutlinedTextField as OutlinedTextField
+import com.qinghui.tasks.design.QhTextButton as TextButton
+import com.qinghui.tasks.design.QhTimePickerDialog
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -24,7 +33,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
@@ -64,7 +72,6 @@ internal fun QuickAddDialog(
     onQuickAdd: (QuickAddDraft) -> Unit,
     onMore: (QuickAddDraft) -> Unit,
 ) {
-    val context = LocalContext.current
     var note by rememberSaveable { mutableStateOf("") }
     var selectedDate by rememberSaveable(defaultDate) { mutableStateOf(defaultDate) }
     var selectedReminderTime by rememberSaveable(defaultDate) { mutableStateOf("") }
@@ -78,6 +85,7 @@ internal fun QuickAddDialog(
     var suppressParsedProject by rememberSaveable { mutableStateOf(false) }
     var suppressParsedTags by rememberSaveable { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
+    var showReminderTimePicker by remember { mutableStateOf(false) }
     var projectMenuExpanded by remember { mutableStateOf(false) }
     var categoryMenuExpanded by remember { mutableStateOf(false) }
     var priorityMenuExpanded by remember { mutableStateOf(false) }
@@ -351,12 +359,7 @@ internal fun QuickAddDialog(
                                     effectiveReminderTime.isNotBlank(),
                                     Icons.Filled.Notifications,
                                 ) {
-                                    val hour = effectiveReminderTime.substringBefore(':').toIntOrNull() ?: 9
-                                    val minute = effectiveReminderTime.substringAfter(':', "0").toIntOrNull() ?: 0
-                                    TimePickerDialog(context, { _, selectedHour, selectedMinute ->
-                                        selectedReminderTime = "%02d:%02d".format(selectedHour, selectedMinute)
-                                        suppressParsedReminder = true
-                                    }, hour, minute, true).show()
+                                    showReminderTimePicker = true
                                 }
                             }
                     }
@@ -405,6 +408,21 @@ internal fun QuickAddDialog(
                 showDatePicker = false
                 onMore(buildDraft(createParsedTags = true))
             },
+        )
+    }
+    if (showReminderTimePicker) {
+        val hour = effectiveReminderTime.substringBefore(':').toIntOrNull() ?: 9
+        val minute = effectiveReminderTime.substringAfter(':', "0").toIntOrNull() ?: 0
+        QhTimePickerDialog(
+            initialHour = hour,
+            initialMinute = minute,
+            onSelect = { selectedHour, selectedMinute ->
+                selectedReminderTime = "%02d:%02d".format(selectedHour, selectedMinute)
+                suppressParsedReminder = true
+                showReminderTimePicker = false
+            },
+            onDismiss = { showReminderTimePicker = false },
+            title = "提醒时间",
         )
     }
     if (showNewTagDialog) {

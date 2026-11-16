@@ -1,7 +1,5 @@
 package com.qinghui.tasks
 
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -41,19 +39,21 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Sell
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
+import com.qinghui.tasks.design.QhAlertDialog as AlertDialog
+import com.qinghui.tasks.design.QhCheckbox as Checkbox
+import com.qinghui.tasks.design.QhDatePickerDialog
+import com.qinghui.tasks.design.QhDropdownMenu as DropdownMenu
+import com.qinghui.tasks.design.QhDropdownMenuItem as DropdownMenuItem
+import com.qinghui.tasks.design.QhFilterChip as FilterChip
+import com.qinghui.tasks.design.QhHorizontalDivider as HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.qinghui.tasks.design.QhIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import com.qinghui.tasks.design.QhOutlinedTextField as OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.qinghui.tasks.design.QhTextButton as TextButton
+import com.qinghui.tasks.design.QhTimePickerDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,7 +68,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -134,7 +133,6 @@ internal fun TaskEditorSheet(
     onSave: (TaskEditorResult) -> Unit,
     onDelete: (Task) -> Unit,
 ) {
-    val context = LocalContext.current
     var title by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.title ?: initialTitle) }
     var note by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.note ?: initialNote) }
     var checklistItems by remember(initialTask?.id) {
@@ -177,6 +175,11 @@ internal fun TaskEditorSheet(
     var kanbanMenuExpanded by remember { mutableStateOf(false) }
     var showRepeatSettings by remember { mutableStateOf(false) }
     var pendingChecklistFocusId by remember { mutableStateOf<String?>(null) }
+    var showStartDatePicker by remember { mutableStateOf(false) }
+    var showStartTimePicker by remember { mutableStateOf(false) }
+    var showEndDatePicker by remember { mutableStateOf(false) }
+    var showEndTimePicker by remember { mutableStateOf(false) }
+    var showReminderTimePicker by remember { mutableStateOf(false) }
 
     val titleFocusRequester = remember { FocusRequester() }
     LaunchedEffect(initialTask?.id) {
@@ -364,50 +367,17 @@ internal fun TaskEditorSheet(
                             onKanbanMenuChange = { kanbanMenuExpanded = it },
                             onSelectKanban = { kanbanStatus = it; kanbanMenuExpanded = false },
                             onPickEndDate = {
-                                val fallbackDate = endDate.ifBlank { date.ifBlank { defaultDueDate } }
-                                val initial = runCatching { LocalDate.parse(fallbackDate) }.getOrElse { LocalDate.now() }
-                                DatePickerDialog(
-                                    context,
-                                    { _, year, month, day ->
-                                        endDate = "%04d-%02d-%02d".format(year, month + 1, day)
-                                    },
-                                    initial.year,
-                                    initial.monthValue - 1,
-                                    initial.dayOfMonth,
-                                ).show()
+                                showEndDatePicker = true
                             },
                             onPickEndTime = {
-                                val pieces = endTime.split(":")
-                                val hour = pieces.getOrNull(0)?.toIntOrNull() ?: 17
-                                val minute = pieces.getOrNull(1)?.toIntOrNull() ?: 0
-                                TimePickerDialog(
-                                    context,
-                                    { _, h, m -> endTime = "%02d:%02d".format(h, m) },
-                                    hour,
-                                    minute,
-                                    true,
-                                ).show()
+                                showEndTimePicker = true
                             },
                             onClearEnd = { endDate = ""; endTime = "" },
                             onRemoveReminder = { index ->
                                 reminderTimesJson = removeReminderTimeAt(reminderTimesJson, index)
                             },
                             onAddReminder = {
-                                val pieces = time.split(":")
-                                val hour = pieces.getOrNull(0)?.toIntOrNull() ?: 9
-                                val minute = pieces.getOrNull(1)?.toIntOrNull() ?: 0
-                                TimePickerDialog(
-                                    context,
-                                    { _, h, m ->
-                                        reminderTimesJson = appendReminderTime(
-                                            reminderTimesJson,
-                                            "%02d:%02d".format(h, m),
-                                        )
-                                    },
-                                    hour,
-                                    minute,
-                                    true,
-                                ).show()
+                                showReminderTimePicker = true
                             },
                             url = url,
                             onUrlChange = { url = it.take(2000) },
@@ -427,30 +397,11 @@ internal fun TaskEditorSheet(
                                 timeLabel = timeLabel,
                                 onCompletedChange = { completed = it },
                                 onPickDate = {
-                                    val initial = runCatching { LocalDate.parse(date) }
-                                        .getOrElse { runCatching { LocalDate.parse(defaultDueDate) }.getOrElse { LocalDate.now() } }
-                                    DatePickerDialog(
-                                        context,
-                                        { _, year, month, day ->
-                                            date = "%04d-%02d-%02d".format(year, month + 1, day)
-                                        },
-                                        initial.year,
-                                        initial.monthValue - 1,
-                                        initial.dayOfMonth,
-                                    ).show()
+                                    showStartDatePicker = true
                                 },
                                 onPickTime = {
                                     if (date.isBlank()) date = Task.today()
-                                    val pieces = time.split(":")
-                                    val hour = pieces.getOrNull(0)?.toIntOrNull() ?: 9
-                                    val minute = pieces.getOrNull(1)?.toIntOrNull() ?: 0
-                                    TimePickerDialog(
-                                        context,
-                                        { _, h, m -> time = "%02d:%02d".format(h, m) },
-                                        hour,
-                                        minute,
-                                        true,
-                                    ).show()
+                                    showStartTimePicker = true
                                 },
                             )
                             if (!isSingleOccurrence) {
@@ -590,6 +541,83 @@ internal fun TaskEditorSheet(
                 if (existing == null) onProjectTagsChanged(project.id, project.tags + tag)
                 updateTagIds((tagIds + tag.id).distinct())
             },
+        )
+    }
+    if (showStartDatePicker) {
+        val initial = runCatching { LocalDate.parse(date) }
+            .getOrElse { runCatching { LocalDate.parse(defaultDueDate) }.getOrElse { LocalDate.now() } }
+        QhDatePickerDialog(
+            initialDate = initial,
+            onSelect = {
+                date = it.toString()
+                showStartDatePicker = false
+            },
+            onDismiss = { showStartDatePicker = false },
+            title = "选择日期",
+            allowClear = date.isNotBlank(),
+            onClear = {
+                date = ""
+                time = ""
+            },
+        )
+    }
+    if (showStartTimePicker) {
+        val pieces = time.split(":")
+        QhTimePickerDialog(
+            initialHour = pieces.getOrNull(0)?.toIntOrNull() ?: 9,
+            initialMinute = pieces.getOrNull(1)?.toIntOrNull() ?: 0,
+            onSelect = { hour, minute ->
+                time = "%02d:%02d".format(hour, minute)
+                showStartTimePicker = false
+            },
+            onDismiss = { showStartTimePicker = false },
+        )
+    }
+    if (showEndDatePicker) {
+        val fallbackDate = endDate.ifBlank { date.ifBlank { defaultDueDate } }
+        val initial = runCatching { LocalDate.parse(fallbackDate) }.getOrElse { LocalDate.now() }
+        QhDatePickerDialog(
+            initialDate = initial,
+            onSelect = {
+                endDate = it.toString()
+                showEndDatePicker = false
+            },
+            onDismiss = { showEndDatePicker = false },
+            title = "选择结束日期",
+            allowClear = endDate.isNotBlank(),
+            onClear = {
+                endDate = ""
+                endTime = ""
+            },
+        )
+    }
+    if (showEndTimePicker) {
+        val pieces = endTime.split(":")
+        QhTimePickerDialog(
+            initialHour = pieces.getOrNull(0)?.toIntOrNull() ?: 17,
+            initialMinute = pieces.getOrNull(1)?.toIntOrNull() ?: 0,
+            onSelect = { hour, minute ->
+                endTime = "%02d:%02d".format(hour, minute)
+                showEndTimePicker = false
+            },
+            onDismiss = { showEndTimePicker = false },
+            title = "选择结束时间",
+        )
+    }
+    if (showReminderTimePicker) {
+        val pieces = time.split(":")
+        QhTimePickerDialog(
+            initialHour = pieces.getOrNull(0)?.toIntOrNull() ?: 9,
+            initialMinute = pieces.getOrNull(1)?.toIntOrNull() ?: 0,
+            onSelect = { hour, minute ->
+                reminderTimesJson = appendReminderTime(
+                    reminderTimesJson,
+                    "%02d:%02d".format(hour, minute),
+                )
+                showReminderTimePicker = false
+            },
+            onDismiss = { showReminderTimePicker = false },
+            title = "提醒时间",
         )
     }
     if (showDeleteConfirmation && initialTask != null) {

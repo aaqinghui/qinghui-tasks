@@ -100,9 +100,10 @@ docs/
 
 ### 图标
 
-- 仓库维护一套自有 SVG 图标源，统一 24×24 网格、线宽和圆角；
+- 仓库维护一套统一 SVG 图标源，统一 24×24 网格、线宽和圆角；
 - Android 导出 vector drawable，iOS 导出 asset catalog，HarmonyOS 导出 media 资源；
-- 产品 UI 不使用 SF Symbols、Material Icons 或 SymbolGlyph 作为品牌图标；
+- Android 当前 Material 图标作为临时源；接入 iOS/HarmonyOS 前导出为同一套 SVG，
+  不在产品 UI 改用 SF Symbols 或 SymbolGlyph；
 - 系统权限弹窗等不可控界面除外。
 
 ### 字体
@@ -128,7 +129,7 @@ docs/
 - 自有层：`QinghuiDesignSystem.swift` + `Qh*` View；
 - 不再用默认 `List`、`TabView`、`NavigationStack` 的视觉皮肤承载主界面，
   只保留导航和可访问性能力；
-- SF Symbols 不在产品界面使用，改用自有 SVG。
+- SF Symbols 不在产品界面使用，改用同一套导出 SVG。
 
 ### HarmonyOS
 
@@ -221,13 +222,17 @@ rg -n 'Color\(0x|\.blue\b|Color\.Blue|RoundedCornerShape\([0-9]' \
 
 ## 11. 当前进度
 
-2026-11-17，Android 第一批基础组件已落地：
+2026-11-17，Android 品牌组件层已完成第一轮全量落地：
 
 - `design/tokens.json` 与 `QinghuiTokens.kt` 打通间距、圆角、控件尺寸和动效；
-- `QhBottomBar` 替换 Material 底栏；
-- `QhChip` 接管分类、标签、筛选和日期 chip；
-- `QhTaskCheckbox` 接管任务完成框；
-- 新增底栏选中、checkbox 状态和 chip 选中三类设备测试。
+- 底栏、chip、任务完成框、按钮、文字按钮、图标按钮、输入框、开关、复选、单选、
+  下拉菜单、弹窗、进度条、分隔线、顶栏、FAB、Snackbar、日期选择器和时间选择器
+  均已接入 `Qh*` 组件；
+- 主底栏、分类/筛选/日期 chip、任务完成框、设置页、快速录入、任务编辑器、重复设置、
+  同步设置、外部日历和管理页已迁移；
+- 原生 `DatePickerDialog`/`TimePickerDialog` 已从可达界面移除，改为自有日期/时间选择器；
+- 设备测试扩展到 22 项，覆盖底栏、chip、checkbox、switch、radio、输入框和日期/时间选择器。
 
-iOS 和 HarmonyOS 尚未开始按该契约迁移；iOS 仍处于系统默认样式阶段，是下一批
-视觉统一的主要工作量。
+iOS 和 HarmonyOS 尚未开始按该契约迁移；iOS 仍处于系统默认样式阶段，是下一阶段
+视觉统一的主要工作量。产品图标仍使用 Android Material 图标源，接入 iOS/HarmonyOS
+前必须导出为同一套 SVG 资源，不能改用 SF Symbols 或 SymbolGlyph。

@@ -11,8 +11,9 @@
 3. Android 的 `dp`、iOS 的 `pt`、HarmonyOS 的 `vp` 都映射逻辑尺寸；
    Android 的 `sp`、HarmonyOS 的 `fp` 映射字体尺寸。
 4. 动态取色默认关闭。开启后属于平台个性化，不作为三端一致性验收基准。
-5. 图标使用仓库自有 SVG 源文件，三端导出同一套图标；产品界面不用
-   Material Icons、SF Symbols 或 HarmonyOS SymbolGlyph 作为品牌图标。
+5. 图标必须来自同一套仓库 SVG 导出；Android 当前 Material 图标只作为临时源，
+   接入 iOS/HarmonyOS 前导出为同一套资源，不在产品界面改用 SF Symbols 或
+   HarmonyOS SymbolGlyph。
 6. 高频日期/时间选择器优先自绘统一滚轮；系统权限、分享、文件选择等
    平台级 UI 保持原生，不属于品牌界面一致性范围。
 

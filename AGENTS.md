@@ -158,7 +158,8 @@ HarmonyOS SDK 26.0.0 Release（API 26），新代码使用状态管理 V2。
 - 品牌可见的按钮、任务行、顶栏、底栏、弹层、复选框、chip 和月历格必须使用项目自有 `Qh*` 组件；
   平台组件只能作为滚动、输入、手势、无障碍和导航能力的底层实现。
 - 动态取色默认关闭；开启时视为平台个性化，不作为三端一致性验收基准。
-- 产品图标使用仓库自有 SVG，不使用 SF Symbols、Material Icons 或 HarmonyOS SymbolGlyph；
+- 产品图标必须来自同一套仓库 SVG 导出；Android 当前 Material 图标只作为临时源，
+  接入 iOS/HarmonyOS 前导出为同一套资源，禁止改用 SF Symbols 或 SymbolGlyph；
   系统权限弹窗、分享面板、文件选择器和输入法键盘保持原生。
 - Android、iOS、HarmonyOS 的同一 UI 里程碑必须按同一组测试数据和逻辑尺寸保存视觉金标；
   未完成三端比对前不得声称界面已一致。
@@ -239,7 +240,7 @@ adb -s emulator-5556 shell am instrument -w \
 
 版本号写在 `app/build.gradle.kts` 的 `defaultConfig`：
 
-- 当前基线：`versionName = "1.1.0"`，`versionCode = 19`。
+- 当前基线：`versionName = "1.2.0"`，`versionCode = 20`。
 - `versionCode` 是发布计数器：每次对外分发 APK 至少递增 1；只改 `versionName` 不改
   `versionCode` 视为无效发布。内部调试构建可以不升，但不得作为对外更新包发送。
 - `versionName` 使用 `主版本.次版本.修订版本`，按兼容性而不是按提交数量递增。

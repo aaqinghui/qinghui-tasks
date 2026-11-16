@@ -100,29 +100,29 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.GridView
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
+import com.qinghui.tasks.design.QhAlertDialog as AlertDialog
+import com.qinghui.tasks.design.QhButton as Button
+import com.qinghui.tasks.design.QhCheckbox as Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
+import com.qinghui.tasks.design.QhFloatingActionButton as FloatingActionButton
+import com.qinghui.tasks.design.QhHorizontalDivider as HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.qinghui.tasks.design.QhIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.CircularProgressIndicator
+import com.qinghui.tasks.design.QhOutlinedTextField as OutlinedTextField
+import com.qinghui.tasks.design.QhCircularProgressIndicator as CircularProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import com.qinghui.tasks.design.QhSwitch as Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
+import com.qinghui.tasks.design.QhTextButton as TextButton
+import com.qinghui.tasks.design.QhDropdownMenu as DropdownMenu
+import com.qinghui.tasks.design.QhDropdownMenuItem as DropdownMenuItem
+import com.qinghui.tasks.design.QhFilterChip as FilterChip
+import com.qinghui.tasks.design.QhSnackbarHost
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
@@ -201,6 +201,7 @@ import com.qinghui.tasks.data.supportsRepeatExpansion
 import com.qinghui.tasks.design.QhBottomBar
 import com.qinghui.tasks.design.QhBottomBarItem
 import com.qinghui.tasks.design.QhChip
+import com.qinghui.tasks.design.QhDatePickerDialog
 import com.qinghui.tasks.design.QhTaskCheckbox
 import com.qinghui.tasks.notifications.NotificationScheduler
 import com.qinghui.tasks.sync.SiyuanSettingsStore
@@ -526,6 +527,7 @@ private fun QinghuiApp(
         }
     }
     var selectedDate by rememberSaveable { mutableStateOf(initialUiState.selectedDate) }
+    var showCalendarDatePicker by remember { mutableStateOf(false) }
     var calendarViewMode by rememberSaveable {
         mutableStateOf(CalendarViewMode.entries.firstOrNull { it.name == initialUiState.calendarViewMode } ?: CalendarViewMode.Month)
     }
@@ -1754,6 +1756,8 @@ private fun QinghuiApp(
                     .fillMaxHeight(),
                 windowInsets = WindowInsets(0, 0, 0, 0),
                 drawerContainerColor = Surface,
+                drawerContentColor = Ink,
+                drawerShape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
             ) {
                 Column(
                     Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
@@ -1839,7 +1843,7 @@ private fun QinghuiApp(
         } else {
             WindowInsets(0, 0, 0, 0)
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { QhSnackbarHost(snackbarHostState) },
         bottomBar = {
             if (visibleMainSections.size > 1) {
                 QhBottomBar(
@@ -2003,10 +2007,7 @@ private fun QinghuiApp(
                             onNext = { selectedDate = calendarStep(selectedDate, calendarViewMode, 1) },
                             onToday = { selectedDate = Task.today() },
                             onPickDate = {
-                                val initial = runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() }
-                                DatePickerDialog(context, { _, year, month, day ->
-                                    selectedDate = "%04d-%02d-%02d".format(year, month + 1, day)
-                                }, initial.year, initial.monthValue - 1, initial.dayOfMonth).show()
+                                showCalendarDatePicker = true
                             },
                             onSelectMode = { calendarViewMode = it },
                             onSelectMonthStyle = { calendarMonthStyle = it },
@@ -2086,6 +2087,18 @@ private fun QinghuiApp(
                 }
             },
             confirmButton = { TextButton(onClick = { showSortOptions = false }) { Text("完成") } },
+        )
+    }
+    if (showCalendarDatePicker) {
+        val initial = runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() }
+        QhDatePickerDialog(
+            initialDate = initial,
+            onSelect = {
+                selectedDate = it.toString()
+                showCalendarDatePicker = false
+            },
+            onDismiss = { showCalendarDatePicker = false },
+            title = "选择日期",
         )
     }
     }
@@ -2968,7 +2981,7 @@ private fun QinghuiApp(
             title = { Text("关于清辉清单", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("版本 1.0.0", color = Ink, style = MaterialTheme.typography.titleSmall)
+                    Text("版本 ${appVersionLabel(context)}", color = Ink, style = MaterialTheme.typography.titleSmall)
                     Text(
                         "本地优先的多用户任务与日程应用。任务默认保存在本机 SQLite，可在设置中登录自己的清辉服务器，或配置思源、S3 备份。",
                         color = Muted,

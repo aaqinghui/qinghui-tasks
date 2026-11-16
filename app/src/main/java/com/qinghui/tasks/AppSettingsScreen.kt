@@ -39,25 +39,24 @@ import androidx.compose.material.icons.filled.SettingsSuggest
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
+import com.qinghui.tasks.design.QhFilterChip as FilterChip
+import com.qinghui.tasks.design.QhHorizontalDivider as HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.qinghui.tasks.design.QhIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
+import com.qinghui.tasks.design.QhRadioButton as RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import com.qinghui.tasks.design.QhSwitch as Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import com.qinghui.tasks.design.QhTopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -82,11 +81,12 @@ internal fun AppSettingsScreen(
     onOpenExternalCalendars: () -> Unit,
     onOpenAbout: () -> Unit,
 ) {
+    val context = LocalContext.current
     BackHandler(onBack = onBack)
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
+            QhTopAppBar(
                 title = {
                     Text("设置", fontWeight = FontWeight.Bold)
                 },
@@ -95,9 +95,6 @@ internal fun AppSettingsScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                ),
             )
         },
     ) { innerPadding ->
@@ -137,7 +134,6 @@ internal fun AppSettingsScreen(
                                     selected = settings.themeMode == mode,
                                     onClick = { onThemeModeChanged(mode) },
                                     label = { Text(mode.title) },
-                                    colors = settingsFilterChipColors(),
                                     leadingIcon = if (settings.themeMode == mode) {
                                         { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
                                     } else {
@@ -163,7 +159,6 @@ internal fun AppSettingsScreen(
                                     selected = settings.textSize == textSize,
                                     onClick = { onTextSizeChanged(textSize) },
                                     label = { Text(textSize.title) },
-                                    colors = settingsFilterChipColors(),
                                 )
                             }
                         }
@@ -238,7 +233,6 @@ internal fun AppSettingsScreen(
                                     selected = settings.calendarDisplay.maxTasksPerDay == value,
                                     onClick = { onCalendarMaxTasksChanged(value) },
                                     label = { Text("$value 项") },
-                                    colors = settingsFilterChipColors(),
                                 )
                             }
                         }
@@ -259,7 +253,6 @@ internal fun AppSettingsScreen(
                                     selected = settings.calendarDisplay.maxTitleChars == value,
                                     onClick = { onCalendarTitleCharsChanged(value) },
                                     label = { Text("$value 字") },
-                                    colors = settingsFilterChipColors(),
                                 )
                             }
                         }
@@ -280,7 +273,6 @@ internal fun AppSettingsScreen(
                                     selected = settings.calendarDisplay.taskTextSize == size,
                                     onClick = { onCalendarTaskTextSizeChanged(size) },
                                     label = { Text(size.title) },
-                                    colors = settingsFilterChipColors(),
                                 )
                             }
                         }
@@ -415,7 +407,7 @@ internal fun AppSettingsScreen(
                         SettingsActionRow(
                             icon = Icons.Filled.Info,
                             title = "关于清辉清单",
-                            description = "版本 1.0.0 · 多用户任务与日程",
+                            description = "版本 ${appVersionName(context)} · 多用户任务与日程",
                             onClick = onOpenAbout,
                         )
                     }
@@ -434,13 +426,6 @@ private fun SettingsSectionTitle(title: String) {
         style = MaterialTheme.typography.labelLarge,
     )
 }
-
-@Composable
-private fun settingsFilterChipColors() = FilterChipDefaults.filterChipColors(
-    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-    selectedLabelColor = MaterialTheme.colorScheme.primary,
-    selectedLeadingIconColor = MaterialTheme.colorScheme.primary,
-)
 
 @Composable
 private fun SettingsSurface(content: @Composable () -> Unit) {

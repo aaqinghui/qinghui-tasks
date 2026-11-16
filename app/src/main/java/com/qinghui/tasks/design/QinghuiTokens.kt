@@ -20,6 +20,8 @@ internal object QhRadius {
     val lg = 16.dp
     val xl = 22.dp
     val chip = 20.dp
+    val input = 14.dp
+    val button = 14.dp
     val pill = 28.dp
 }
 

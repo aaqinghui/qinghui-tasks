@@ -61,13 +61,17 @@ internal fun QhChip(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(QhSpacing.xxs),
         ) {
-            leading?.invoke()
-            Text(
-                label,
-                color = if (selected) Blue else MutedStrong,
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-            )
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.material3.LocalContentColor provides if (selected) Blue else MutedStrong,
+            ) {
+                leading?.invoke()
+                Text(
+                    label,
+                    color = if (selected) Blue else MutedStrong,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
