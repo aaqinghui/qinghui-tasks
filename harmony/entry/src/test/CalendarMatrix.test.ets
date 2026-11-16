@@ -1,0 +1,101 @@
+import { describe, expect, it } from '@ohos/hypium';
+import { Task, TaskPriority } from '../main/ets/data/TaskModels';
+import {
+  buildCalendarMonth,
+  buildMatrixBoard,
+  buildMonthGridDates,
+  matrixQuadrant,
+  shiftSelectedDateMonth,
+  shiftMonth
+} from '../main/ets/data/CalendarMatrixLogic';
+import { buildRepeatConfig } from '../main/ets/data/RepeatProjection';
+
+function task(
+  id: string,
+  title: string,
+  date: string,
+  priority: string = TaskPriority.none,
+  categoryId: string = 'life'
+): Task {
+  const item = new Task(id, title, '', 'inbox', categoryId, date, '', priority);
+  item.updatedAt = 1000;
+  return item;
+}
+
+export default function calendarMatrixTest() {
+  describe('CalendarMatrix', () => {
+    it('buildsMondayFirstMonthGrid', 0, () => {
+      const dates = buildMonthGridDates('2026-11');
+      expect(dates.length).assertEqual(42);
+      expect(dates[0]).assertEqual('2026-10-26');
+      expect(dates[41]).assertEqual('2026-12-06');
+      expect(shiftMonth('2026-01', -1)).assertEqual('2025-12');
+      expect(shiftMonth('2026-12', 1)).assertEqual('2027-01');
+      expect(shiftSelectedDateMonth('2026-01-31', 1)).assertEqual('2026-02-28');
+      expect(shiftSelectedDateMonth('2026-03-31', 1)).assertEqual('2026-04-30');
+    });
+
+    it('projectsRepeatedTasksAcrossMonthGrid', 0, () => {
+      const series = task('repeat', '每两周周一', '2026-11-02', TaskPriority.high);
+      series.repeatJson = buildRepeatConfig(
+        'weekly',
+        '2026-11-02',
+        2,
+        [1],
+        1,
+        'never',
+        '',
+        1
+      );
+      const october = buildCalendarMonth([series], '2026-10', '2026-10-26', '2026-11-17');
+      const november = buildCalendarMonth([series], '2026-11', '2026-11-17', '2026-11-17');
+      const december = buildCalendarMonth([series], '2026-12', '2026-12-01', '2026-11-17');
+      expect(october.totalTasks).assertEqual(0);
+      expect(november.totalTasks).assertEqual(3);
+      expect(december.totalTasks).assertEqual(2);
+      const cell = november.weeks[0].cells[6];
+      expect(cell.date).assertEqual('2026-11-01');
+      const selected = buildCalendarMonth(
+        [series],
+        '2026-11',
+        '2026-11-16',
+        '2026-11-17'
+      );
+      expect(selected.selectedTasks.length).assertEqual(1);
+      expect(selected.selectedTasks[0].title).assertEqual('每两周周一');
+    });
+
+    it('classifiesMatrixQuadrants', 0, () => {
+      const urgentImportant = task('one', '高优先级今天', '2026-11-17', TaskPriority.high);
+      const plannedImportant = task('two', '中优先级下周', '2026-11-25', TaskPriority.medium);
+      const urgentOnly = task('three', '低优先级明天', '2026-11-18', TaskPriority.low);
+      const later = task('four', '无优先级下月', '2026-12-20', TaskPriority.none);
+      expect(matrixQuadrant(urgentImportant, '2026-11-17')).assertEqual('importantUrgent');
+      expect(matrixQuadrant(plannedImportant, '2026-11-17')).assertEqual('importantNotUrgent');
+      expect(matrixQuadrant(urgentOnly, '2026-11-17')).assertEqual('notImportantUrgent');
+      expect(matrixQuadrant(later, '2026-11-17')).assertEqual('notImportantNotUrgent');
+    });
+
+    it('filtersCompletedAndCategoryFromMatrix', 0, () => {
+      const work = task('work', '工作任务', '2026-11-17', TaskPriority.high, 'work');
+      const life = task('life', '生活任务', '2026-11-18', TaskPriority.low, 'life');
+      const done = task('done', '已完成', '2026-11-17', TaskPriority.high, 'work');
+      done.completed = true;
+      const all = buildMatrixBoard([work, life, done], '2026-11-17');
+      const workOnly = buildMatrixBoard([work, life, done], '2026-11-17', 'work');
+      expect(all.totalTasks).assertEqual(2);
+      expect(workOnly.totalTasks).assertEqual(1);
+      expect(workOnly.groups[0].tasks[0].id).assertEqual('work');
+    });
+
+    it('groupsUnscheduledAndLowPriorityTasks', 0, () => {
+      const urgentOne = task('urgent-one', '临时一', '2026-11-17');
+      const urgentTwo = task('urgent-two', '临时二', '2026-11-17');
+      const unscheduled = task('unscheduled', '稍后处理', '');
+      const board = buildMatrixBoard([urgentOne, urgentTwo, unscheduled], '2026-11-17');
+      expect(board.groups[2].tasks.length).assertEqual(2);
+      expect(board.groups[3].tasks.length).assertEqual(1);
+      expect(board.totalTasks).assertEqual(3);
+    });
+  });
+}

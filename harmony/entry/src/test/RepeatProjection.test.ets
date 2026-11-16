@@ -134,5 +134,51 @@ export default function repeatProjectionTest() {
         '2026-01-30,2026-02-01,2026-02-03,2026-02-05'
       );
     });
+
+    it('projectsEverySecondYearAndKeepsLeapDay', 0, () => {
+      const series = repeatingTask(
+        'yearly-interval',
+        '双年检查',
+        '2024-02-29',
+        buildRepeatConfig('yearly', '2024-02-29', 2, [], 29, 'never', '', 1)
+      );
+      expect(dates(repeatOccurrences(series, '2025-01-01', '2029-12-31'))).assertEqual(
+        '2028-02-29'
+      );
+    });
+
+    it('preservesInstanceOverridesWhenEditingRule', 0, () => {
+      const series = repeatingTask(
+        'preserve',
+        '保留单次状态',
+        '2026-11-02',
+        buildRepeatConfig('weekly', '2026-11-02', 1, [1], 1, 'never', '', 1)
+      );
+      const edited = withRepeatInstanceEdits(
+        series,
+        '2026-11-09',
+        repeatingTask('occurrence', '单次标题', '2026-11-09', ''),
+        2000
+      );
+      const changedRule = buildRepeatConfig(
+        'weekly',
+        '2026-11-02',
+        1,
+        [1],
+        1,
+        'count',
+        '',
+        5,
+        true,
+        edited.repeatJson
+      );
+      const projected = repeatOccurrences(
+        repeatingTask('preserve', '保留单次状态', '2026-11-02', changedRule),
+        '2026-11-01',
+        '2026-11-30'
+      );
+      expect(projected[1].title).assertEqual('单次标题');
+      expect(projected.length).assertEqual(5);
+    });
   });
 }

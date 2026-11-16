@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import importlib.util
+import json
 import time
 from datetime import date, timedelta
 from pathlib import Path
@@ -12,9 +13,10 @@ SPEC = importlib.util.spec_from_file_location(
 )
 verify = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(verify)
+FIXTURES = verify.REPO_DIR / "design/parity/fixtures.json"
 
 
-def create_task(title, note, target_date=None, high_priority=False, complete=False):
+def create_task(title, note, target_date=None, priority="none", complete=False):
     verify.click_new_task()
     verify.wait_for_label("快速录入")
 
@@ -43,12 +45,13 @@ def create_task(title, note, target_date=None, high_priority=False, complete=Fal
         verify.click_label(str(target_date.day))
         verify.click_label("完成")
 
-    if high_priority:
+    if priority != "none":
+        label = {"low": "低", "medium": "中", "high": "高"}[priority]
         for _ in range(5):
-            if verify.find_label("高") is not None:
+            if verify.find_label(label) is not None:
                 break
             verify.scroll_up(times=1)
-        verify.click_label("高")
+        verify.click_label(label)
 
     verify.click_label("保存任务")
     verify.wait_for_label(title)
@@ -65,27 +68,33 @@ def create_task(title, note, target_date=None, high_priority=False, complete=Fal
 
 
 def main():
+    fixture = json.loads(FIXTURES.read_text(encoding="utf-8"))
+    tasks = {task["id"]: task for task in fixture["tasks"]}
     today = date.today()
     yesterday = today - timedelta(days=1)
+    overdue = tasks["golden_overdue"]
+    current = tasks["golden_today"]
+    completed = tasks["golden_completed"]
     create_task(
-        "提交上季度报销",
-        "把发票和审批记录补齐。",
+        overdue["title"],
+        overdue["note"],
         yesterday,
-        high_priority=True,
+        priority=overdue["priority"],
     )
     create_task(
-        "整理本周项目计划",
-        "把本周要交付的页面和接口列清楚。",
-        high_priority=True,
+        current["title"],
+        current["note"],
+        priority=current["priority"],
     )
     create_task(
-        "预约牙科复诊",
-        "已完成",
+        completed["title"],
+        completed["note"],
+        priority=completed["priority"],
         complete=True,
     )
 
     verify.restart()
-    verify.wait_for_label("整理本周项目计划")
+    verify.wait_for_label(current["title"])
     verify.capture("today-three-sections")
     verify.click_label("展开")
     verify.capture("today-three-sections-expanded")

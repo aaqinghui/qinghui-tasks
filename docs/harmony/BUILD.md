@@ -2,8 +2,7 @@
 
 ## 1. 环境
 
-工程使用纯 ASCII 工作树路径。Hvigor 6.26.9 会拒绝包含中文的工程路径，
-这是工具链限制，不应通过复制到临时目录来规避。
+工程必须位于纯 ASCII 路径。Hvigor 6.26.9 会拒绝中文工程路径。
 
 ```bash
 export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
@@ -13,48 +12,55 @@ export PATH="$HOME/install/command-line-tools/bin:$DEVECO_SDK_HOME/default/openh
 hdc list targets
 ```
 
-目标模拟器默认按 `127.0.0.1:5555` 使用，不能操作 Android 的 `emulator-5554`。
+普通开发机默认 `127.0.0.1:5555`。M3 视觉验收使用独立实例：
 
-## 2. build-profile 与签名关系
+- AVD：`qinghui_parity_390`
+- HDC：`127.0.0.1:15556`
+- 屏幕：`1170 × 2532 @ 480dpi`
+- 逻辑视口：`390 × 844vp`
 
-`harmony/build-profile.json5` 保持 `signingConfigs: []`，因此：
+不要操作 Android 的 `emulator-5554`。
 
-- `hvigorw assembleHap` 只生成 `entry-default-unsigned.hap`；
-- Hvigor 会提示 `No signingConfigs profile is configured`，这是预期行为；
-- 私钥路径、证书密码、本机 UDID 不写入 `build-profile.json5`，也不提交 Git。
+## 2. 签名
 
-正式工作树使用 `scripts/build-sign-install.sh` 在构建后独立签名：
+`harmony/build-profile.json5` 保持 `signingConfigs: []`，因此普通
+`hvigorw assembleHap` 只生成 unsigned HAP。签名由
+`scripts/build-sign-install.sh` 完成：
 
-1. 读取 SDK 自带的 OpenHarmony 调试证书模板；
-2. 写入当前模拟器 UDID，生成 debug Profile；
-3. 用 `hap-sign-tool.jar sign-profile` 签名 Profile；
-4. 用 `hap-sign-tool.jar sign-app` 签名 HAP；
-5. 用 `verify-app` 验签；
-6. 通过 `hdc install -r` 安装并启动 `EntryAbility`。
+1. 读取 SDK 的 OpenHarmony 调试证书模板；
+2. 写入当前 HDC 目标 UDID；
+3. 签名 profile；
+4. 签名 HAP；
+5. 验签；
+6. 安装并启动 `EntryAbility`。
 
-签名中间文件写入 `harmony/build/debug-signing/`，该目录被 `.gitignore` 忽略。
-不要提交 `.p12`、`.cer`、`.p7b`、明文密码或模拟器数据。
-
-当前脚本使用 OpenHarmony SDK 通用调试证书，只适用于本地模拟器/调试环境。
-真机或对外分发必须替换为 AppGallery Connect 的真实应用证书和 Profile，
-并把签名材料保存在 CI Secret 或本机安全存储中。
+中间文件写入 `harmony/build/debug-signing/`，不会进入 Git。
+真机或对外分发必须使用 AppGallery Connect 证书和 Profile。
 
 ## 3. 构建安装
 
-推荐直接执行：
+普通调试机：
 
 ```bash
 cd harmony
+export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
+export DEVECO_SDK_HOME="$HOME/install/command-line-tools/sdk"
 ./scripts/build-sign-install.sh
 ```
 
-等价的手工步骤：
+M3 parity 实例：
 
 ```bash
+cd harmony
 export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
 export DEVECO_SDK_HOME="$HOME/install/command-line-tools/sdk"
-export PATH="$JAVA_HOME/bin:$DEVECO_SDK_HOME/default/openharmony/toolchains:$PATH"
+export QH_HDC_TARGET=127.0.0.1:15556
+./scripts/build-sign-install.sh
+```
 
+手工构建：
+
+```bash
 cd harmony
 hvigorw --mode module \
   -p product=default \
@@ -63,25 +69,18 @@ hvigorw --mode module \
   assembleHap --no-daemon
 ```
 
-签名和安装命令由脚本封装；手工复现时必须使用当前模拟器 UDID 重新生成
-debug Profile，不能复用其他设备或用户的 Profile。
-
 启动：
 
 ```bash
-hdc -t 127.0.0.1:5555 install -r \
-  harmony/build/debug-signing/entry-default-signed.hap
-hdc -t 127.0.0.1:5555 shell aa start \
+hdc -t 127.0.0.1:15556 shell aa start \
   -a EntryAbility -b com.qinghui.tasks
 ```
 
 日志：
 
 ```bash
-hdc -t 127.0.0.1:5555 shell hilog -x -T Qinghui
+hdc -t 127.0.0.1:15556 shell hilog -x -T Qinghui
 ```
-
-预期日志包含 `EntryAbility created` 和 `Task shell loaded`。
 
 ## 4. 静态检查
 
@@ -89,19 +88,19 @@ hdc -t 127.0.0.1:5555 shell hilog -x -T Qinghui
 cd harmony
 node scripts/check-gallery.mjs
 bash -n scripts/build-sign-install.sh
-python3 -m py_compile scripts/verify-task-flow.py scripts/seed-task-evidence.py
+python3 -m py_compile \
+  scripts/verify-task-flow.py \
+  scripts/seed-task-evidence.py \
+  scripts/seed-parity-fixture.py
 ```
 
-检查项：
+检查：
 
-- `GalleryData.ets` 包含共享固定文案；
-- 主题文件包含共享语义颜色；
-- 主题文件以外的 ETS 没有裸颜色；
-- 签名脚本本身没有 shell 语法错误。
+- Gallery 固定文案和颜色 token 未漂移；
+- 签名脚本语法有效；
+- 设备脚本和 fixture seeder Python 语法有效。
 
 ## 5. 单元测试
-
-`@ohos/hypium` 固定为 `1.0.30`：
 
 ```bash
 cd harmony
@@ -109,32 +108,62 @@ ohpm install
 hvigorw test --mode module -p product=default -p module=entry@default --no-daemon
 ```
 
-测试源码在 `entry/src/test/`，覆盖日期格式、标题校验、优先级排序、今天三段、
-清单过滤、完成版本递增和软删除。
+当前 22 个 Hypium 用例：
 
-## 6. 设备闭环
+- 任务日期、标题、排序、视图和软删除 7 个；
+- 重复日/周/月/年、结束、跳过、override 10 个；
+- 月网格、跨月投影、矩阵归属与分类 5 个。
 
-先构建并安装签名 HAP，再运行：
+## 6. 统一 fixture
 
-```bash
-cd harmony
-python3 scripts/verify-task-flow.py
-```
-
-脚本会卸载应用以清除测试数据，再重新安装和启动。它会验证空态、新增、编辑、
-完成撤销、软删除和重启持久化。
-
-三状态截图可单独生成：
+业务测试数据源：`design/parity/fixtures.json`。
 
 ```bash
-python3 scripts/seed-task-evidence.py
+cd ..
+export QH_HDC_TARGET=127.0.0.1:15556
+python3 harmony/scripts/seed-parity-fixture.py today
+python3 harmony/scripts/seed-parity-fixture.py calendar
+python3 harmony/scripts/seed-parity-fixture.py matrix
 ```
 
-截图写入 `docs/harmony/evidence/tasks/`。
+seeder 会强制停止应用、按页面 `screens` 子集重置本地数据库并重启应用。
+不要为截图手写业务任务。
 
-## 7. 已知限制
+## 7. 设备闭环
 
-- 手势导航条区域由系统窗口绘制，应用无法保证深色模式下该区域颜色；
-- Debug HAP 使用 OpenHarmony 通用证书，不能作为正式发布包；
-- 当前没有本地 `hvigorw` wrapper，使用 Command Line Tools 提供的全局 `hvigorw`；
-- HAP 和签名产物均不进入 Git，只提交构建脚本、源码和验收截图。
+任务闭环：
+
+```bash
+export QH_HDC_TARGET=127.0.0.1:15556
+python3 harmony/scripts/verify-task-flow.py
+```
+
+历史任务截图：
+
+```bash
+python3 harmony/scripts/seed-task-evidence.py
+```
+
+M3 日历矩阵证据：
+
+```bash
+hdc -t 127.0.0.1:15556 shell snapshot_display \
+  -f /data/local/tmp/calendar-light.jpeg
+hdc -t 127.0.0.1:15556 file recv \
+  /data/local/tmp/calendar-light.jpeg /tmp/calendar-light.jpeg
+sips -s format png /tmp/calendar-light.jpeg \
+  --out docs/harmony/evidence/calendar-matrix/calendar-light.png
+sips --resampleWidth 390 \
+  docs/harmony/evidence/calendar-matrix/calendar-light.png \
+  --out docs/harmony/evidence/calendar-matrix/calendar-light-390.png
+```
+
+原图为 `1170×2532`，归一化图必须为 `390×844`。如果得到 `390×659`，
+说明使用了旧的 `1320×2232 @ 480dpi` 实例，不能作为 M3 parity 证据。
+
+## 8. 已知限制
+
+- 手势导航条由系统绘制，颜色只检查连续性；
+- Debug HAP 不能作为正式发布包；
+- 当前使用 Command Line Tools 的全局 `hvigorw`，没有仓库 wrapper；
+- HAP、签名中间文件和真实用户数据不进入 Git。

@@ -118,7 +118,15 @@ def click_label(label, timeout=5.0):
 
 
 def click_new_task():
+    accessible = find_label("新建任务")
+    if accessible is not None:
+        click_node(accessible)
+        return
     tree = dump_layout()
+    root_attrs = app_tree(tree).get("attributes", {})
+    root_bounds = root_attrs.get("bounds", "[0,0][1170,2532]")
+    values = root_bounds.replace("[", "").replace("]", ",").split(",")
+    _, _, screen_width, screen_height = map(int, values[:4])
     candidates = []
     for node in all_nodes(app_tree(tree)):
         attrs = node.get("attributes", {})
@@ -127,7 +135,13 @@ def click_new_task():
         bounds = attrs.get("bounds", "[0,0][0,0]")
         values = bounds.replace("[", "").replace("]", ",").split(",")
         left, top, right, bottom = map(int, values[:4])
-        if left > 1000 and top > 1200 and bottom < 1950:
+        width = right - left
+        height = bottom - top
+        if (left > screen_width * 0.7 and
+                top > screen_height * 0.65 and
+                bottom < screen_height * 0.92 and
+                120 <= width <= 190 and
+                120 <= height <= 190):
             candidates.append((right + bottom, node))
     if not candidates:
         raise AssertionError("new-task action not found")
