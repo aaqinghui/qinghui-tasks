@@ -44,6 +44,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.*
 import com.qinghui.tasks.data.*
+import com.qinghui.tasks.design.QhCalendarMonthGrid
+import com.qinghui.tasks.design.QhCalendarWeekRow
+import com.qinghui.tasks.design.QhCalendarWeekdayHeader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
@@ -211,41 +214,24 @@ internal fun AnimatedMonthPage(
     val progress = animateFloatAsState(if (date != null && schedule) 1f else 0f, tween(QinghuiMotion.Emphasized), label = "month-expansion")
     val density = LocalDensity.current
     val headingHeight = if (density.fontScale >= 1.5f) 44.dp else 32.dp
-    val today = LocalDate.now()
-    val lineColor = Line.copy(alpha = 0.65f)
     Layout(
         modifier = Modifier.fillMaxSize().background(Surface).clipToBounds().testTag("month-grid"),
         content = {
-            Row(Modifier.fillMaxWidth()) {
-                listOf("一", "二", "三", "四", "五", "六", "日").forEach { label ->
-                    Box(Modifier.weight(1f).height(28.dp), contentAlignment = Alignment.Center) {
-                        Text(label, color = MutedStrong, style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-            }
+            QhCalendarWeekdayHeader()
             weeks.forEach { week ->
-                Row(
-                    Modifier.fillMaxWidth().drawWithCache {
-                        onDrawBehind { drawLine(lineColor, Offset.Zero, Offset(size.width, 0f), 0.5.dp.toPx()) }
-                    },
-                ) {
-                    week.forEach { day ->
-                        MonthDateCell(
-                            date = day,
-                            selected = day.toString() == selectedDate,
-                            today = day == today,
-                            inMonth = YearMonth.from(day) == month,
-                            tasks = tasksByDate[day].orEmpty(),
-                            categories = categories,
-                            schedule = schedule,
-                            display = display,
-                            expansion = progress,
-                            headingHeight = headingHeight,
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                            onSelect = onDateSelect,
-                        )
-                    }
-                }
+                QhCalendarWeekRow(
+                    month = month,
+                    week = week,
+                    selectedDate = selectedDate,
+                    tasksByDate = tasksByDate,
+                    categories = categories,
+                    schedule = schedule,
+                    display = display,
+                    expansion = progress,
+                    headingHeight = headingHeight,
+                    onDateSelect = onDateSelect,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
             Box(Modifier.fillMaxSize()) { panelDate?.let { date -> key(date) { dayPanel(date) } } }
         },
@@ -301,163 +287,6 @@ private class HeightClip(private val height: Float) : Shape {
         Outline.Rectangle(Rect(0f, 0f, size.width, height.coerceIn(0f, size.height)))
 }
 
-@Composable
-private fun MonthDateCell(
-    date: LocalDate,
-    selected: Boolean,
-    today: Boolean,
-    inMonth: Boolean,
-    tasks: List<Task>,
-    categories: List<TaskCategory>,
-    schedule: Boolean,
-    display: CalendarDisplaySettings,
-    expansion: State<Float>,
-    headingHeight: Dp,
-    modifier: Modifier,
-    onSelect: (String) -> Unit,
-) {
-    val primary = Blue
-    val isSelected = selected
-    val foreground = if (selected) Color.White else if (inMonth) Ink else Muted.copy(alpha = 0.55f)
-    Column(
-        modifier.testTag("month-day-$date").semantics(mergeDescendants = true) {
-            this.selected = isSelected
-            contentDescription = "$date，${tasks.size}项日程" + tasks.take(6).joinToString(prefix = "，") { it.title }
-        }.clickable(
-            interactionSource = remember { MutableInteractionSource() },
-            indication = null,
-            role = Role.Button,
-            onClick = { onSelect(date.toString()) },
-        ),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(Modifier.fillMaxWidth().height(headingHeight), contentAlignment = Alignment.Center) {
-            Box(
-                Modifier.size(if (headingHeight > 40.dp) 40.dp else 30.dp).drawWithCache {
-                    onDrawBehind {
-                        if (selected) drawCircle(primary)
-                        else if (today) drawCircle(primary, style = androidx.compose.ui.graphics.drawscope.Stroke(1.25.dp.toPx()))
-                    }
-                },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(date.dayOfMonth.toString(), color = foreground, style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (selected || today) FontWeight.SemiBold else FontWeight.Normal)
-            }
-        }
-        MonthEventMarks(
-            tasks = tasks,
-            categories = categories,
-            schedule = schedule && inMonth,
-            display = display,
-            expansion = expansion,
-            headingHeight = headingHeight,
-            modifier = Modifier.fillMaxWidth().weight(1f),
-        )
-    }
-}
-
-@Composable
-private fun MonthEventMarks(
-    tasks: List<Task>,
-    categories: List<TaskCategory>,
-    schedule: Boolean,
-    display: CalendarDisplaySettings,
-    expansion: State<Float>,
-    headingHeight: Dp,
-    modifier: Modifier,
-) {
-    val textMeasurer = rememberTextMeasurer()
-    val density = LocalDensity.current
-    val ink = Ink
-    val muted = MutedStrong
-    val fallback = Green
-    val colors = remember(tasks, categories, fallback) {
-        val categoryColors = categories.associate { category ->
-            category.id to runCatching { Color(android.graphics.Color.parseColor(category.color)) }.getOrDefault(fallback)
-        }
-        tasks.map { categoryColors[it.categoryId] ?: fallback }
-    }
-    Box(modifier.drawWithCache {
-        val gap = 0.75.dp.toPx()
-        val left = 1.dp.toPx()
-        val barWidth = (size.width - 2 * left).coerceAtLeast(1f)
-        val textSize = display.taskTextSize.sp.sp
-        val barHeight = with(density) { textSize.toPx() } + 3.dp.toPx()
-        val count = monthCellVisibleTaskCount(
-            availableHeightPx = size.height,
-            barHeightPx = barHeight,
-            gapPx = gap,
-            maximum = display.maxTasksPerDay,
-        )
-        val rendered = tasks.take(count).map { task ->
-            textMeasurer.measure(
-                calendarTaskDisplayTitle(task.title, display.maxTitleChars),
-                TextStyle(
-                    color = if (task.completed) muted else ink,
-                    fontSize = textSize,
-                    lineHeight = (display.taskTextSize.sp + 1.5f).sp,
-                    letterSpacing = (-0.1).sp,
-                    textDecoration = if (task.completed) TextDecoration.LineThrough else TextDecoration.None,
-                ),
-                maxLines = 1, overflow = TextOverflow.Clip,
-                constraints = Constraints(maxWidth = (barWidth - 4.dp.toPx()).toInt().coerceAtLeast(1)),
-            )
-        }
-        val more = (tasks.size - count).coerceAtLeast(0).takeIf { it > 0 }?.let {
-            textMeasurer.measure("+$it", TextStyle(color = muted, fontSize = textSize))
-        }
-        onDrawBehind {
-            val fraction = if (schedule) expansion.value else 1f
-            clipRect {
-                repeat(if (schedule) maxOf(rendered.size, minOf(3, tasks.size)) else minOf(3, tasks.size)) { index ->
-                    val tint = colors[index]
-                    val dot = 5.dp.toPx()
-                    val dotX = size.width / 2 + (index - (minOf(3, tasks.size) - 1) / 2f) * 9.dp.toPx() - dot / 2
-                    val x = mix(left, dotX, fraction)
-                    val y = mix(index * (barHeight + gap), 5.dp.toPx(), fraction)
-                    val width = mix(barWidth, dot, fraction)
-                    val height = mix(barHeight, dot, fraction)
-                    val opacity = when {
-                        index >= rendered.size && schedule -> fraction
-                        index < 3 -> 1f
-                        else -> 1f - fraction
-                    }
-                    drawRoundRect(tint.copy(alpha = mix(0.13f, 1f, fraction) * opacity), Offset(x, y), Size(width, height), CornerRadius(3.dp.toPx()))
-                    if (fraction < 1f && index < rendered.size) {
-                        drawRoundRect(tint.copy(alpha = (1f - fraction) * opacity), Offset(x, y), Size(2.dp.toPx(), height), CornerRadius(1.dp.toPx()))
-                        clipRect(
-                            left = x + 3.dp.toPx(),
-                            top = y,
-                            right = x + width,
-                            bottom = y + height,
-                        ) {
-                            drawText(
-                                rendered[index],
-                                topLeft = Offset(x + 3.dp.toPx(), y + (height - rendered[index].size.height) / 2),
-                                alpha = (1f - fraction) * opacity,
-                            )
-                        }
-                    }
-                }
-            }
-            if (schedule && more != null && fraction < 1f) {
-                val chipPadding = 2.5.dp.toPx()
-                val chipHeight = more.size.height + chipPadding * 2
-                val chipX = (size.width - more.size.width - chipPadding * 2 - 0.5.dp.toPx()).coerceAtLeast(0f)
-                val chipY = -chipHeight - 0.5.dp.toPx()
-                drawRoundRect(
-                    color = muted.copy(alpha = 0.13f),
-                    topLeft = Offset(chipX, chipY),
-                    size = Size(more.size.width + chipPadding * 2, chipHeight),
-                    cornerRadius = CornerRadius(4.dp.toPx()),
-                )
-                drawText(more, topLeft = Offset(chipX + chipPadding, chipY + chipPadding), alpha = 1f - fraction)
-            }
-        }
-    })
-}
-
 internal fun monthCellVisibleTaskCount(
     availableHeightPx: Float,
     barHeightPx: Float,
@@ -483,6 +312,9 @@ internal fun DatePickerMonthGrid(
 ) {
     val month = remember(displayedMonth) { YearMonth.parse(displayedMonth.take(7)) }
     val dates = remember(month) { monthGridDates(month) }
+    val tasksByDate = remember(tasks, dates) {
+        dates.associateWith { date -> tasks.filter { calendarTaskCoversDate(it, date) } }
+    }
     val still = remember { mutableFloatStateOf(0f) }
     val threshold = with(LocalDensity.current) { 52.dp.toPx() }
     val currentSwipe by rememberUpdatedState(onSwipeMonth)
@@ -496,32 +328,18 @@ internal fun DatePickerMonthGrid(
             )
         },
     ) {
-        Row {
-            listOf("一", "二", "三", "四", "五", "六", "日").forEach { label ->
-                Box(Modifier.weight(1f).height(28.dp), contentAlignment = Alignment.Center) {
-                    Text(label, style = MaterialTheme.typography.labelSmall, color = MutedStrong)
-                }
-            }
-        }
-        dates.chunked(7).forEach { week ->
-            Row(Modifier.height(if (LocalDensity.current.fontScale >= 1.5f) 60.dp else 48.dp)) {
-                week.forEach { date ->
-                    MonthDateCell(
-                        date = date,
-                        selected = date.toString() == selectedDate,
-                        today = date == LocalDate.now(),
-                        inMonth = YearMonth.from(date) == month,
-                        tasks = tasks.filter { calendarTaskCoversDate(it, date) },
-                        categories = emptyList(),
-                        schedule = false,
-                        display = CalendarDisplaySettings(maxTasksPerDay = 3),
-                        expansion = still,
-                        headingHeight = 36.dp,
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                        onSelect = onSelect,
-                    )
-                }
-            }
-        }
+        QhCalendarMonthGrid(
+            month = month,
+            selectedDate = selectedDate,
+            tasksByDate = tasksByDate,
+            categories = emptyList(),
+            schedule = false,
+            display = CalendarDisplaySettings(maxTasksPerDay = 3),
+            expansion = still,
+            headingHeight = 36.dp,
+            rowHeight = if (LocalDensity.current.fontScale >= 1.5f) 60.dp else 48.dp,
+            onDateSelect = onSelect,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
