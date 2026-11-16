@@ -217,10 +217,20 @@ internal fun QhTaskRow(
                         }
                         val extraReminderTimes = reminderTimeLabels(task.reminderTimesJson)
                         if (extraReminderTimes.isNotEmpty() || task.scheduleTime.isNotBlank()) {
-                            Text("◷", color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                            QhIcon(
+                                QhIcons.Filled.AccessTime,
+                                contentDescription = "已设置时间",
+                                tint = Muted,
+                                modifier = Modifier.size(12.dp),
+                            )
                         }
                         if (task.isRepeating) {
-                            Text("↻", color = Blue, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                            QhIcon(
+                                QhIcons.Filled.Repeat,
+                                contentDescription = "重复任务",
+                                tint = Blue,
+                                modifier = Modifier.size(12.dp),
+                            )
                         }
                         if (task.kanbanStatus.isNotBlank()) {
                             Text(
@@ -232,12 +242,23 @@ internal fun QhTaskRow(
                         }
                         if (checklistItems.isNotEmpty()) {
                             val completedCount = checklistItems.count { it.completed }
-                            Text(
-                                "☑ $completedCount/${checklistItems.size}",
-                                color = Muted,
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 1,
-                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                QhIcon(
+                                    QhIcons.Filled.Checklist,
+                                    contentDescription = "检查项",
+                                    tint = Muted,
+                                    modifier = Modifier.size(12.dp),
+                                )
+                                Text(
+                                    "$completedCount/${checklistItems.size}",
+                                    color = Muted,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                         taskTags.firstOrNull()?.let { firstTag ->
                             val moreTags = taskTags.size - 1

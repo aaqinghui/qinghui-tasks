@@ -77,6 +77,7 @@ import com.qinghui.tasks.design.QhCheckbox as Checkbox
 import com.qinghui.tasks.design.QhDrawer
 import com.qinghui.tasks.design.QhCalendarAgenda
 import com.qinghui.tasks.design.QhCalendarDateStrip
+import com.qinghui.tasks.design.QhEmptyState
 import com.qinghui.tasks.design.QhPageHeader
 import com.qinghui.tasks.design.QhTaskRow
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -121,7 +122,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
@@ -3475,7 +3475,7 @@ private fun TaskPageContent(
                 "待办都完成了"
             } else {
                 when (currentTab) {
-                    TaskTab.Today -> "今天还没有安排"
+                    TaskTab.Today -> "今天没有安排"
                     TaskTab.Upcoming -> "未来没有待办"
                     TaskTab.Inbox -> "收集箱是空的"
                     TaskTab.Lists -> "这份清单还没有任务"
@@ -3486,6 +3486,7 @@ private fun TaskPageContent(
                 query.isNotBlank() -> "换个关键词再试试"
                 filterActive -> "调整筛选条件后再试"
                 currentTasks.isNotEmpty() -> "已完成任务已收纳，可从侧栏进入归档查看"
+                currentTab == TaskTab.Today -> "先记下一件事，稍后再整理。"
                 currentTab == TaskTab.Inbox -> "先记下来，稍后再整理到合适的清单"
                 else -> "轻触右下角的 +，记下一件要做的事"
             },
@@ -4262,37 +4263,12 @@ private fun EmptyState(
     icon: ImageVector,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier.fillMaxSize().padding(start = 36.dp, end = 36.dp, bottom = 96.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Box(Modifier.size(124.dp), contentAlignment = Alignment.Center) {
-            Box(
-                Modifier.size(104.dp).clip(CircleShape)
-                    .background(Brush.radialGradient(listOf(BlueSoft, themeTintedSurface(0.36f)))),
-            )
-            Box(
-                Modifier.size(44.dp).align(Alignment.Center).clip(CircleShape)
-                    .background(com.qinghui.tasks.Surface.copy(alpha = 0.92f)),
-            )
-            Icon(icon, contentDescription = null, tint = Blue, modifier = Modifier.size(44.dp))
-            Box(
-                Modifier.size(10.dp).align(Alignment.TopEnd).offset(x = (-18).dp, y = 18.dp)
-                    .clip(CircleShape).background(Blue.copy(alpha = 0.18f)),
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        Text(title, color = Ink, style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(5.dp))
-        Text(
-            subtitle,
-            modifier = Modifier.padding(horizontal = 16.dp),
-            color = Muted,
-            style = MaterialTheme.typography.bodyMedium,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        )
-    }
+    QhEmptyState(
+        title = title,
+        body = subtitle,
+        icon = icon,
+        modifier = modifier.padding(bottom = 96.dp),
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
