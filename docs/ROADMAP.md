@@ -76,7 +76,7 @@
 
 ## P4：鸿蒙端
 
-- [DOING] 三端共享设计令牌和 `Qh*` 组件契约已定义，见 `design/tokens.json` 与 `docs/CROSS_PLATFORM_UI.md`；Android/iOS 迁移待做。
+- [DOING] 三端共享设计令牌和 `Qh*` 组件契约已定义；Android 已落地 `QhBottomBar`、`QhChip`、`QhTaskCheckbox`，iOS 迁移待做。
 - [DONE] 调研 DevEco/SDK 版本、ArkTS/ArkUI、Navigation、状态管理 V2、HTTP、RelationalStore、提醒、后台任务、Form Kit、测试与签名。
 - [TODO] DevEco Studio 环境、SDK 26、调试签名和模拟器/真机。
 - [TODO] `harmony/` Stage 工程骨架、Navigation + 三个主 Tab、主题与安全区。

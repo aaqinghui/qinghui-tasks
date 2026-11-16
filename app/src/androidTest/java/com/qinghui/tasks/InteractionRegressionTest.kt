@@ -6,6 +6,10 @@ import android.view.accessibility.AccessibilityWindowInfo
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -22,6 +26,10 @@ import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskPriority
 import com.qinghui.tasks.data.TaskProject
+import com.qinghui.tasks.design.QhBottomBar
+import com.qinghui.tasks.design.QhBottomBarItem
+import com.qinghui.tasks.design.QhChip
+import com.qinghui.tasks.design.QhTaskCheckbox
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -536,6 +544,73 @@ class InteractionRegressionTest {
             compose.waitUntil(3_000) { YearMonth.parse(selected.take(7)) == expected }
             assertEquals(expected, YearMonth.parse(selected.take(7)))
         }
+    }
+
+    @Test
+    fun qhBottomBarSelectsAndEmitsNavigation() {
+        var selected by mutableStateOf("tasks")
+        var changes = 0
+        compose.setContent {
+            TestTheme {
+                QhBottomBar(
+                    items = listOf(
+                        QhBottomBarItem("tasks", "任务", Icons.Filled.Checklist, "qh-nav-tasks"),
+                        QhBottomBarItem("matrix", "矩阵", Icons.Filled.GridView, "qh-nav-matrix"),
+                        QhBottomBarItem("calendar", "日历", Icons.Filled.CalendarMonth, "qh-nav-calendar"),
+                    ),
+                    selected = selected,
+                    onSelect = {
+                        selected = it
+                        changes++
+                    },
+                )
+            }
+        }
+        compose.onNodeWithTag("qh-nav-tasks").assertIsSelected()
+        compose.onNodeWithTag("qh-nav-calendar").performClick()
+        compose.runOnIdle {
+            assertEquals("calendar", selected)
+            assertEquals(1, changes)
+        }
+        compose.onNodeWithTag("qh-nav-calendar").assertIsSelected()
+    }
+
+    @Test
+    fun qhTaskCheckboxExposesCheckboxStateAndToggles() {
+        var checked by mutableStateOf(false)
+        compose.setContent {
+            TestTheme {
+                QhTaskCheckbox(
+                    checked = checked,
+                    onCheckedChange = { checked = it },
+                    contentDescription = "测试任务完成状态",
+                )
+            }
+        }
+        val checkbox = compose.onNodeWithContentDescription("测试任务完成状态")
+        checkbox.assertIsOff()
+        checkbox.performClick()
+        compose.runOnIdle { assertTrue(checked) }
+        compose.onNodeWithContentDescription("测试任务完成状态").assertIsOn()
+    }
+
+    @Test
+    fun qhChipExposesSelectedState() {
+        var selected by mutableStateOf(false)
+        compose.setContent {
+            TestTheme {
+                QhChip(
+                    label = "工作",
+                    selected = selected,
+                    onClick = { selected = !selected },
+                )
+            }
+        }
+        val chip = compose.onNodeWithText("工作")
+        chip.assertIsNotSelected()
+        chip.performClick()
+        compose.runOnIdle { assertTrue(selected) }
+        compose.onNodeWithText("工作").assertIsSelected()
     }
 }
 

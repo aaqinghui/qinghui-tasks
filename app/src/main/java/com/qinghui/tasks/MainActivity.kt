@@ -37,7 +37,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
@@ -127,8 +126,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -201,6 +198,10 @@ import com.qinghui.tasks.data.isExternalCalendarTask
 import com.qinghui.tasks.data.repeatOccurrences
 import com.qinghui.tasks.data.repeatOccurrence
 import com.qinghui.tasks.data.supportsRepeatExpansion
+import com.qinghui.tasks.design.QhBottomBar
+import com.qinghui.tasks.design.QhBottomBarItem
+import com.qinghui.tasks.design.QhChip
+import com.qinghui.tasks.design.QhTaskCheckbox
 import com.qinghui.tasks.notifications.NotificationScheduler
 import com.qinghui.tasks.sync.SiyuanSettingsStore
 import com.qinghui.tasks.sync.SiyuanSyncClient
@@ -1841,33 +1842,22 @@ private fun QinghuiApp(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             if (visibleMainSections.size > 1) {
-                NavigationBar(
-                    containerColor = Surface,
-                    tonalElevation = 0.dp,
-                ) {
-                    visibleMainSections.forEach { section ->
-                        NavigationBarItem(
-                            modifier = Modifier.testTag("nav-${section.name}"),
-                            selected = mainSection == section,
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                navigateToSection(section)
+                QhBottomBar(
+                    items = visibleMainSections.map { section ->
+                        QhBottomBarItem(
+                            value = section,
+                            label = section.title,
+                            icon = when (section) {
+                                MainSection.Tasks -> Icons.Outlined.Checklist
+                                MainSection.Matrix -> Icons.Outlined.GridView
+                                MainSection.Calendar -> Icons.Outlined.CalendarMonth
                             },
-                            icon = {
-                                Icon(
-                                    when (section) {
-                                        MainSection.Tasks -> Icons.Outlined.Checklist
-                                        MainSection.Matrix -> Icons.Outlined.GridView
-                                        MainSection.Calendar -> Icons.Outlined.CalendarMonth
-                                    },
-                                    contentDescription = null,
-                                )
-                            },
-                            label = { Text(section.title) },
-                            colors = navigationItemColors(),
+                            testTag = "nav-${section.name}",
                         )
-                    }
-                }
+                    },
+                    selected = mainSection,
+                    onSelect = ::navigateToSection,
+                )
             }
         },
         floatingActionButton = {
@@ -4709,33 +4699,7 @@ private fun EditCategoryDialog(
 
 @Composable
 internal fun CategoryChip(label: String, active: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val haptic = LocalHapticFeedback.current
-    Surface(
-        modifier = Modifier
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .pressScale(interactionSource, pressedScale = 0.96f, enabled = enabled)
-            .clickable(
-                enabled = enabled,
-                interactionSource = interactionSource,
-                indication = null,
-            ) {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onClick()
-            },
-        color = if (active) BlueSoft else MaterialTheme.colorScheme.surfaceVariant,
-        shape = RoundedCornerShape(20.dp),
-    ) {
-        Box(Modifier.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-            Text(
-                label,
-                color = if (active) Blue else MutedStrong,
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-            )
-        }
-    }
+    QhChip(label = label, selected = active, onClick = onClick, enabled = enabled)
 }
 
 @Composable
@@ -4857,12 +4821,11 @@ internal fun TaskRow(
                         )
                     }
                 } else {
-                    TaskCheckCircle(
+                    QhTaskCheckbox(
                         checked = task.completed,
                         tint = Green,
-                        onToggle = onToggle,
-                        outerSize = 40.dp,
-                        innerSize = 21.dp,
+                        onCheckedChange = { onToggle() },
+                        contentDescription = if (task.completed) "取消完成：${task.title}" else "完成：${task.title}",
                     )
                 }
             }
@@ -4972,50 +4935,6 @@ internal fun TaskRow(
                 color = Line.copy(alpha = 0.58f),
                 thickness = 0.7.dp,
             )
-        }
-    }
-}
-
-@Composable
-private fun TaskCheckCircle(
-    checked: Boolean,
-    tint: Color,
-    onToggle: () -> Unit,
-    outerSize: androidx.compose.ui.unit.Dp,
-    innerSize: androidx.compose.ui.unit.Dp,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val haptic = LocalHapticFeedback.current
-    Box(
-        modifier = Modifier
-            .size(outerSize)
-            .pressScale(interactionSource, pressedScale = 0.82f)
-            .clip(CircleShape)
-            .toggleable(
-                value = checked,
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Checkbox,
-            ) {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onToggle()
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier.size(innerSize).clip(CircleShape)
-                .background(if (checked) tint else Color.Transparent)
-                .border(1.5.dp, if (checked) tint else MaterialTheme.colorScheme.outlineVariant, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (checked) {
-                Icon(
-                    Icons.Filled.Check,
-                    contentDescription = "取消完成",
-                    tint = Color.White,
-                    modifier = Modifier.size(innerSize * 0.64f),
-                )
-            }
         }
     }
 }

@@ -10,8 +10,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.NavigationBarItemColors
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -40,6 +38,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import com.qinghui.tasks.design.QhMotion
+import com.qinghui.tasks.design.QhRadius
+import com.qinghui.tasks.design.QhSpacing
 
 @Immutable
 internal data class QinghuiColors(
@@ -255,21 +256,21 @@ internal fun themeTintedSurface(strength: Float = 0.55f): Color =
     lerp(Surface, BlueSoft, strength.coerceIn(0f, 1f))
 
 internal object QinghuiSpacing {
-    val xxs = 4.dp
-    val xs = 8.dp
-    val sm = 12.dp
-    val md = 16.dp
-    val lg = 20.dp
-    val xl = 24.dp
-    val xxl = 32.dp
+    val xxs = QhSpacing.xxs
+    val xs = QhSpacing.xs
+    val sm = QhSpacing.sm
+    val md = QhSpacing.md
+    val lg = QhSpacing.lg
+    val xl = QhSpacing.xl
+    val xxl = QhSpacing.xxl
 }
 
 internal object QinghuiMotion {
-    const val Press = 100
-    const val Quick = 140
-    const val Standard = 180
-    const val Emphasized = 260
-    const val Sheet = 280
+    const val Press = QhMotion.Press
+    const val Quick = QhMotion.Quick
+    const val Standard = QhMotion.Standard
+    const val Emphasized = QhMotion.Emphasized
+    const val Sheet = QhMotion.Sheet
 }
 
 private fun lightScheme(colors: QinghuiColors) = lightColorScheme(
@@ -429,11 +430,11 @@ private val QinghuiTypography = Typography(
 )
 
 private val QinghuiShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
-    extraLarge = RoundedCornerShape(28.dp),
+    extraSmall = RoundedCornerShape(QhRadius.sm),
+    small = RoundedCornerShape(QhRadius.md),
+    medium = RoundedCornerShape(QhRadius.lg),
+    large = RoundedCornerShape(QhRadius.xl),
+    extraLarge = RoundedCornerShape(QhRadius.pill),
 )
 
 @Composable
@@ -490,15 +491,6 @@ internal fun QinghuiTheme(
         )
     }
 }
-
-@Composable
-internal fun navigationItemColors(): NavigationBarItemColors = NavigationBarItemDefaults.colors(
-    selectedIconColor = MaterialTheme.colorScheme.primary,
-    selectedTextColor = MaterialTheme.colorScheme.primary,
-    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-)
 
 @Composable
 internal fun Modifier.pressScale(

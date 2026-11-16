@@ -218,3 +218,16 @@ rg -n 'Color\(0x|\.blue\b|Color\.Blue|RoundedCornerShape\([0-9]' \
 - 使用 WebView 承载任务列表和编辑器；
 - 把系统状态栏、键盘、权限弹窗的外观当作品牌 UI 验收项；
 - 在未完成三端视觉金标前声称“界面已一致”。
+
+## 11. 当前进度
+
+2026-11-17，Android 第一批基础组件已落地：
+
+- `design/tokens.json` 与 `QinghuiTokens.kt` 打通间距、圆角、控件尺寸和动效；
+- `QhBottomBar` 替换 Material 底栏；
+- `QhChip` 接管分类、标签、筛选和日期 chip；
+- `QhTaskCheckbox` 接管任务完成框；
+- 新增底栏选中、checkbox 状态和 chip 选中三类设备测试。
+
+iOS 和 HarmonyOS 尚未开始按该契约迁移；iOS 仍处于系统默认样式阶段，是下一批
+视觉统一的主要工作量。
