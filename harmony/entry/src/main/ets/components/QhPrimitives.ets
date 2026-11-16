@@ -131,6 +131,7 @@ export struct QhTextButton {
 @ComponentV2
 export struct QhIconButton {
   @Param icon: string = 'plus';
+  @Param label: string = '';
   @Param dark: boolean = false;
   @Param isEnabled: boolean = true;
   @Event onTap: () => void = () => {};
@@ -169,6 +170,7 @@ export struct QhIconButton {
         this.onTap();
       }
     })
+    .accessibilityText(this.label.length > 0 ? this.label : this.icon)
   }
 }
 

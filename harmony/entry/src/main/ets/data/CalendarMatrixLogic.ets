@@ -1,0 +1,334 @@
+import { Task, TaskPriority } from './TaskModels';
+import {
+  addDaysIso,
+  daysBetweenIso,
+  daysInMonth,
+  isValidIsoDate,
+  repeatOccurrences,
+  supportsRepeatExpansion
+} from './RepeatProjection';
+
+export class CalendarCellData {
+  date: string;
+  dayOfMonth: number;
+  inMonth: boolean;
+  isToday: boolean;
+  isSelected: boolean;
+  tasks: Task[] = [];
+  visibleTasks: Task[] = [];
+  overflowCount: number = 0;
+
+  constructor(date: string, dayOfMonth: number, inMonth: boolean, isToday: boolean, isSelected: boolean) {
+    this.date = date;
+    this.dayOfMonth = dayOfMonth;
+    this.inMonth = inMonth;
+    this.isToday = isToday;
+    this.isSelected = isSelected;
+  }
+}
+
+export class CalendarWeekData {
+  cells: CalendarCellData[] = [];
+
+  constructor(cells: CalendarCellData[]) {
+    this.cells = cells;
+  }
+}
+
+export class CalendarMonthData {
+  month: string = '';
+  title: string = '';
+  subtitle: string = '';
+  weeks: CalendarWeekData[] = [];
+  selectedTasks: Task[] = [];
+  totalTasks: number = 0;
+}
+
+export class MatrixGroupData {
+  id: string;
+  title: string;
+  subtitle: string;
+  tasks: Task[] = [];
+
+  constructor(id: string, title: string, subtitle: string, tasks: Task[]) {
+    this.id = id;
+    this.title = title;
+    this.subtitle = subtitle;
+    this.tasks = tasks;
+  }
+}
+
+export class MatrixBoardData {
+  groups: MatrixGroupData[] = [];
+  totalTasks: number = 0;
+}
+
+function pad2(value: number): string {
+  return value < 10 ? `0${value}` : `${value}`;
+}
+
+function parseMonth(month: string): number[] | undefined {
+  if (!/^\d{4}-\d{2}$/.test(month)) {
+    return undefined;
+  }
+  const year = Number(month.substring(0, 4));
+  const monthNumber = Number(month.substring(5, 7));
+  if (year < 1 || monthNumber < 1 || monthNumber > 12) {
+    return undefined;
+  }
+  return [year, monthNumber];
+}
+
+export function monthFromIso(isoDate: string): string {
+  return isValidIsoDate(isoDate) ? isoDate.substring(0, 7) : '';
+}
+
+export function shiftMonth(month: string, delta: number): string {
+  const parts = parseMonth(month);
+  if (parts === undefined) {
+    return month;
+  }
+  const monthIndex = parts[0] * 12 + parts[1] - 1 + delta;
+  const year = Math.floor(monthIndex / 12);
+  const monthNumber = monthIndex - year * 12 + 1;
+  return `${year}-${pad2(monthNumber)}`;
+}
+
+export function monthLabel(month: string): string {
+  const parts = parseMonth(month);
+  return parts === undefined ? month : `${parts[0]}年${parts[1]}月`;
+}
+
+export function shiftSelectedDateMonth(isoDate: string, delta: number): string {
+  if (!isValidIsoDate(isoDate)) {
+    return isoDate;
+  }
+  const parts = isoDate.split('-');
+  const year = Number(parts[0]);
+  const month = Number(parts[1]);
+  const day = Number(parts[2]);
+  const targetMonth = shiftMonth(`${year}-${pad2(month)}`, delta);
+  const targetParts = parseMonth(targetMonth);
+  if (targetParts === undefined) {
+    return isoDate;
+  }
+  const targetDay = Math.min(day, daysInMonth(targetParts[0], targetParts[1]));
+  return `${targetMonth}-${pad2(targetDay)}`;
+}
+
+export function weekdayMondayFirst(isoDate: string): number {
+  const date = new Date(`${isoDate}T12:00:00Z`);
+  const sundayFirst = date.getDay();
+  return (sundayFirst + 6) % 7;
+}
+
+export function buildMonthGridDates(month: string): string[] {
+  const parts = parseMonth(month);
+  if (parts === undefined) {
+    return [];
+  }
+  const firstDate = `${month}-01`;
+  const offset = weekdayMondayFirst(firstDate);
+  const monthLength = daysInMonth(parts[0], parts[1]);
+  const cellCount = Math.ceil((offset + monthLength) / 7) * 7;
+  const dates: string[] = [];
+  for (let index = 0; index < cellCount; index += 1) {
+    dates.push(addDaysIso(firstDate, index - offset));
+  }
+  return dates;
+}
+
+function taskStart(task: Task): string {
+  return isValidIsoDate(task.scheduleDate) ? task.scheduleDate : '';
+}
+
+function taskEnd(task: Task, startDate: string): string {
+  return isValidIsoDate(task.endDate) && task.endDate >= startDate ? task.endDate : startDate;
+}
+
+function taskSpanDays(task: Task): number {
+  const startDate = taskStart(task);
+  if (startDate.length === 0) {
+    return 0;
+  }
+  return Math.max(0, daysBetweenIso(startDate, taskEnd(task, startDate)));
+}
+
+function calendarOccurrences(task: Task, startDate: string, endDate: string): Task[] {
+  if (!supportsRepeatExpansion(task)) {
+    return [task];
+  }
+  const expansionStart = addDaysIso(startDate, -Math.min(taskSpanDays(task), 3650));
+  const maxInstances = Math.max(1, Math.min(2000, daysBetweenIso(expansionStart, endDate) + 1));
+  return repeatOccurrences(task, expansionStart, endDate, maxInstances);
+}
+
+function compareCalendarTasks(left: Task, right: Task): number {
+  if (left.completed !== right.completed) {
+    return left.completed ? 1 : -1;
+  }
+  const leftTime = left.scheduleTime.length === 0 ? '00:00' : left.scheduleTime;
+  const rightTime = right.scheduleTime.length === 0 ? '00:00' : right.scheduleTime;
+  if (leftTime !== rightTime) {
+    return leftTime < rightTime ? -1 : 1;
+  }
+  return left.title.localeCompare(right.title);
+}
+
+export function buildCalendarMonth(
+  tasks: Task[],
+  month: string,
+  selectedDate: string,
+  today: string,
+  hideCompleted: boolean = false
+): CalendarMonthData {
+  const result = new CalendarMonthData();
+  result.month = month;
+  result.title = monthLabel(month);
+  const dates = buildMonthGridDates(month);
+  if (dates.length === 0) {
+    return result;
+  }
+  const byDate: Record<string, Task[]> = {};
+  dates.forEach((date: string) => {
+    byDate[date] = [];
+  });
+  const windowStart = dates[0];
+  const windowEnd = dates[dates.length - 1];
+
+  tasks.forEach((task: Task) => {
+    if (task.deleted) {
+      return;
+    }
+    const occurrences = calendarOccurrences(task, windowStart, windowEnd);
+    occurrences.forEach((occurrence: Task) => {
+      if (occurrence.deleted || (hideCompleted && occurrence.completed)) {
+        return;
+      }
+      const first = taskStart(occurrence);
+      if (first.length === 0) {
+        return;
+      }
+      const last = taskEnd(occurrence, first);
+      const visibleFirst = first < windowStart ? windowStart : first;
+      const visibleLast = last > windowEnd ? windowEnd : last;
+      let cursor = visibleFirst;
+      while (cursor <= visibleLast) {
+        if (byDate[cursor] !== undefined) {
+          byDate[cursor].push(occurrence);
+        }
+        cursor = addDaysIso(cursor, 1);
+      }
+    });
+  });
+
+  Object.keys(byDate).forEach((date: string) => {
+    byDate[date].sort(compareCalendarTasks);
+  });
+  const weeks: CalendarWeekData[] = [];
+  for (let index = 0; index < dates.length; index += 7) {
+    const cells: CalendarCellData[] = [];
+    for (let cellIndex = index; cellIndex < index + 7; cellIndex += 1) {
+      const date = dates[cellIndex];
+      const parts = date.split('-');
+      const cell = new CalendarCellData(
+        date,
+        Number(parts[2]),
+        date.substring(0, 7) === month,
+        date === today,
+        date === selectedDate
+      );
+      cell.tasks = byDate[date];
+      cell.visibleTasks = cell.tasks.slice(0, 2);
+      cell.overflowCount = Math.max(0, cell.tasks.length - cell.visibleTasks.length);
+      cells.push(cell);
+      if (date === selectedDate) {
+        result.selectedTasks = cell.tasks.slice();
+      }
+      if (date.substring(0, 7) === month) {
+        result.totalTasks += cell.tasks.length;
+      }
+    }
+    weeks.push(new CalendarWeekData(cells));
+  }
+  result.weeks = weeks;
+  result.subtitle = result.totalTasks === 0 ? '本月暂无任务' : `本月 ${result.totalTasks} 项日程`;
+  return result;
+}
+
+export function matrixQuadrant(task: Task, today: string): string {
+  const important = task.priority === TaskPriority.high || task.priority === TaskPriority.medium;
+  const urgent = isValidIsoDate(task.scheduleDate) && task.scheduleDate <= addDaysIso(today, 3);
+  if (important && urgent) {
+    return 'importantUrgent';
+  }
+  if (important) {
+    return 'importantNotUrgent';
+  }
+  if (urgent) {
+    return 'notImportantUrgent';
+  }
+  return 'notImportantNotUrgent';
+}
+
+function compareMatrixTasks(left: Task, right: Task): number {
+  const leftDate = left.scheduleDate.length === 0 ? '9999-99-99' : left.scheduleDate;
+  const rightDate = right.scheduleDate.length === 0 ? '9999-99-99' : right.scheduleDate;
+  if (leftDate !== rightDate) {
+    return leftDate < rightDate ? -1 : 1;
+  }
+  const priorityDelta = TaskPriority.rank(right.priority) - TaskPriority.rank(left.priority);
+  if (priorityDelta !== 0) {
+    return priorityDelta;
+  }
+  return right.updatedAt - left.updatedAt;
+}
+
+export function buildMatrixBoard(
+  tasks: Task[],
+  today: string,
+  categoryId: string = 'all'
+): MatrixBoardData {
+  const buckets: Task[][] = [[], [], [], []];
+  tasks.forEach((task: Task) => {
+    if (task.deleted || task.completed ||
+      (categoryId !== 'all' && task.categoryId !== categoryId)) {
+      return;
+    }
+    const quadrant = matrixQuadrant(task, today);
+    if (quadrant === 'importantUrgent') {
+      buckets[0].push(task);
+    } else if (quadrant === 'importantNotUrgent') {
+      buckets[1].push(task);
+    } else if (quadrant === 'notImportantUrgent') {
+      buckets[2].push(task);
+    } else {
+      buckets[3].push(task);
+    }
+  });
+  buckets.forEach((bucket: Task[]) => {
+    bucket.sort(compareMatrixTasks);
+  });
+  const result = new MatrixBoardData();
+  result.groups = [
+    new MatrixGroupData('importantUrgent', '重要且紧急', '立即处理', buckets[0]),
+    new MatrixGroupData('importantNotUrgent', '重要不紧急', '安排时间', buckets[1]),
+    new MatrixGroupData('notImportantUrgent', '不重要但紧急', '尽快清理', buckets[2]),
+    new MatrixGroupData('notImportantNotUrgent', '不重要不紧急', '稍后再看', buckets[3])
+  ];
+  result.totalTasks = buckets[0].length + buckets[1].length + buckets[2].length + buckets[3].length;
+  return result;
+}
+
+export function taskDateSummary(task: Task, today: string): string {
+  if (task.scheduleDate.length === 0) {
+    return '未安排日期';
+  }
+  if (task.scheduleDate === today) {
+    return '今天到期';
+  }
+  if (task.scheduleDate < today) {
+    return `已逾期 ${task.scheduleDate}`;
+  }
+  return task.scheduleDate;
+}

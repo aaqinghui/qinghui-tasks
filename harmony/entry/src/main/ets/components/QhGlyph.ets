@@ -129,7 +129,7 @@ export struct QhGlyph {
           Row().width(this.glyphSize * 0.1).height(this.glyphSize * 0.1)
             .borderRadius(this.glyphSize).backgroundColor(this.color)
         }
-      } else if (this.kind === 'back') {
+      } else if (this.kind === 'back' || this.kind === 'left') {
         Row()
           .width(this.glyphSize * 0.34)
           .height(2)
@@ -150,6 +150,27 @@ export struct QhGlyph {
           .borderRadius(1)
           .backgroundColor(this.color)
           .offset({ x: this.glyphSize * 0.06 })
+      } else if (this.kind === 'right') {
+        Row()
+          .width(this.glyphSize * 0.34)
+          .height(2)
+          .borderRadius(1)
+          .backgroundColor(this.color)
+          .rotate({ angle: 45 })
+          .offset({ x: this.glyphSize * 0.04, y: -this.glyphSize * 0.11 })
+        Row()
+          .width(this.glyphSize * 0.34)
+          .height(2)
+          .borderRadius(1)
+          .backgroundColor(this.color)
+          .rotate({ angle: -45 })
+          .offset({ x: this.glyphSize * 0.04, y: this.glyphSize * 0.11 })
+        Row()
+          .width(this.glyphSize * 0.54)
+          .height(2)
+          .borderRadius(1)
+          .backgroundColor(this.color)
+          .offset({ x: -this.glyphSize * 0.06 })
       } else if (this.kind === 'chevron') {
         Row()
           .width(this.glyphSize * 0.35)

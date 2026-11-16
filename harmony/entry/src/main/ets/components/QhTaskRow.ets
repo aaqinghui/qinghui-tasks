@@ -10,8 +10,10 @@ export struct QhTaskRow {
   @Param today: string = '';
   @Param dark: boolean = false;
   @Param showDivider: boolean = true;
+  @Param repeatActionLabel: string = '';
   @Event onToggle: () => void = () => {};
   @Event onTap: () => void = () => {};
+  @Event onRepeatAction: () => void = () => {};
   @Local pressed: boolean = false;
 
   private categoryColor(): string {
@@ -118,6 +120,26 @@ export struct QhTaskRow {
                 .fontSize(QhType.labelMediumSize)
                 .fontColor(qhColors(this.dark).primary)
                 .maxLines(1)
+            }
+            if (this.task.repeatInstanceDate.length > 0 || this.task.repeatJson.length > 0) {
+              Text('重复')
+                .fontSize(QhType.labelMediumSize)
+                .fontColor(qhColors(this.dark).mutedStrong)
+                .maxLines(1)
+            }
+            if (this.repeatActionLabel.length > 0) {
+              Blank()
+              Text(this.repeatActionLabel)
+                .height(36)
+                .padding({ left: QhSpacing.xxs, right: QhSpacing.xxs })
+                .fontSize(QhType.labelMediumSize)
+                .fontWeight(QhWeights.semibold)
+                .fontColor(qhColors(this.dark).primary)
+                .textAlign(TextAlign.Center)
+                .onClick(() => {
+                  this.onRepeatAction();
+                })
+                .accessibilityText(this.repeatActionLabel)
             }
           }
           .width('100%')

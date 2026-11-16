@@ -7,6 +7,7 @@ import { QhEmptyState } from '../components/QhBusiness';
 import { QhSnackbar } from '../components/QhFeedback';
 import { TaskDrawer } from '../components/TaskDrawer';
 import { TaskActionSheet } from '../components/TaskActionSheet';
+import { CalendarMonthView } from '../components/CalendarMonthView';
 import { TaskListView } from '../components/TaskListView';
 import { TaskQuickAddSheet } from '../components/TaskQuickAddSheet';
 import { GallerySnackbar } from '../data/GalleryData';
@@ -26,6 +27,11 @@ import {
   TaskViewData
 } from '../data/TaskModels';
 import { TaskRepository } from '../data/TaskRepository';
+import { shiftMonth, shiftSelectedDateMonth } from '../data/CalendarMatrixLogic';
+import {
+  withRepeatInstanceCompleted,
+  withRepeatInstanceSkipped
+} from '../data/RepeatProjection';
 import { SettingsPlaceholderPage } from './SettingsPlaceholderPage';
 import { TaskEditorPage } from './TaskEditorPage';
 import { TaskSearchPage } from './TaskSearchPage';
@@ -57,7 +63,11 @@ struct Index {
   @Local drawerOpen: boolean = false;
   @Local moreSheetOpen: boolean = false;
   @Local quickAddOpen: boolean = false;
+  @Local quickAddInitialDate: string = todayIso();
   @Local completedExpanded: boolean = false;
+  @Local calendarMonth: string = todayIso().substring(0, 7);
+  @Local calendarSelectedDate: string = todayIso();
+  @Local calendarExpandedDate: string = '';
   @Local snackbarVisible: boolean = false;
   @Local snackbarMessage: string = '';
   @Local snackbarAction: string = '';
@@ -72,6 +82,10 @@ struct Index {
   onBackPress(): boolean {
     if (this.quickAddOpen) {
       this.quickAddOpen = false;
+      return true;
+    }
+    if (this.bottomSelected === 2 && this.calendarExpandedDate.length > 0) {
+      this.calendarExpandedDate = '';
       return true;
     }
     if (this.drawerOpen) {
@@ -159,13 +173,41 @@ struct Index {
 
   private async toggleTask(task: Task): Promise<void> {
     try {
-      const updated = await TaskRepository.shared().setTaskCompleted(task.id, !task.completed);
+      let updated: Task | undefined = undefined;
+      if (task.repeatInstanceDate.length > 0 && task.repeatSeriesId.length > 0) {
+        const series = await TaskRepository.shared().getTask(task.repeatSeriesId);
+        if (series === undefined) {
+          throw new Error('Repeat series is unavailable');
+        }
+        const next = withRepeatInstanceCompleted(series, task.repeatInstanceDate, !task.completed);
+        updated = await TaskRepository.shared().saveTask(next, false);
+      } else {
+        updated = await TaskRepository.shared().setTaskCompleted(task.id, !task.completed);
+      }
       await this.reload();
       if (updated !== undefined && updated.completed && !task.completed) {
         this.showSnackbar(GallerySnackbar.message, GallerySnackbar.action, updated.id);
       }
     } catch (error) {
       this.showSnackbar('任务状态更新失败，请重试。', '', '');
+    }
+  }
+
+  private async skipRepeatOccurrence(task: Task): Promise<void> {
+    if (task.repeatSeriesId.length === 0 || task.repeatInstanceDate.length === 0) {
+      return;
+    }
+    try {
+      const series = await TaskRepository.shared().getTask(task.repeatSeriesId);
+      if (series === undefined) {
+        throw new Error('Repeat series is unavailable');
+      }
+      const updated = withRepeatInstanceSkipped(series, task.repeatInstanceDate);
+      await TaskRepository.shared().saveTask(updated, false);
+      await this.reload();
+      this.showSnackbar('已跳过本次重复任务', '', '');
+    } catch (error) {
+      this.showSnackbar('跳过本次失败，请重试。', '', '');
     }
   }
 
@@ -215,6 +257,33 @@ struct Index {
     }, true);
   }
 
+  private openQuickAdd(date: string): void {
+    this.quickAddInitialDate = date;
+    this.quickAddOpen = true;
+  }
+
+  private selectCalendarDate(date: string): void {
+    this.calendarSelectedDate = date;
+    this.calendarMonth = date.substring(0, 7);
+    if (this.calendarExpandedDate === date) {
+      this.calendarExpandedDate = '';
+    } else {
+      this.calendarExpandedDate = date;
+    }
+  }
+
+  private shiftCalendarMonth(delta: number): void {
+    this.calendarMonth = shiftMonth(this.calendarMonth, delta);
+    this.calendarSelectedDate = shiftSelectedDateMonth(this.calendarSelectedDate, delta);
+    this.calendarExpandedDate = '';
+  }
+
+  private jumpCalendarToday(): void {
+    this.calendarSelectedDate = todayIso();
+    this.calendarMonth = this.calendarSelectedDate.substring(0, 7);
+    this.calendarExpandedDate = '';
+  }
+
   private openSettings(): void {
     this.drawerOpen = false;
     this.pathStack.pushPathByName('settings', '', true);
@@ -254,8 +323,11 @@ struct Index {
   }
 
   private taskSubtitle(): string {
-    if (this.bottomSelected !== 0) {
-      return '页面骨架 · 后续接入';
+    if (this.bottomSelected === 1) {
+      return '高/中优先级重要 · 3 天内到期紧急';
+    }
+    if (this.bottomSelected === 2) {
+      return formatLongDate(this.calendarSelectedDate);
     }
     if (this.selectedView.type === TaskView.today) {
       return formatLongDate(todayIso());
@@ -338,13 +410,47 @@ struct Index {
         QhFloatingActionButton({
           dark: this.dark,
           onTap: () => {
-            this.quickAddOpen = true;
+            this.openQuickAdd(todayIso());
           }
         })
           .margin({ right: QhSpacing.md, bottom: QhSpacing.md })
       }
       .width('100%')
       .height('100%')
+    } else if (this.bottomSelected === 2) {
+      CalendarMonthView({
+        tasks: this.tasks,
+        categories: this.categories,
+        month: this.calendarMonth,
+        selectedDate: this.calendarSelectedDate,
+        expandedDate: this.calendarExpandedDate,
+        today: todayIso(),
+        dark: this.dark,
+        onShiftMonth: (delta: number) => {
+          this.shiftCalendarMonth(delta);
+        },
+        onSelectDate: (date: string) => {
+          this.selectCalendarDate(date);
+        },
+        onToday: () => {
+          this.jumpCalendarToday();
+        },
+        onCloseExpanded: () => {
+          this.calendarExpandedDate = '';
+        },
+        onAddTask: (date: string) => {
+          this.openQuickAdd(date);
+        },
+        onEditTask: (task: Task) => {
+          this.openEditor(task);
+        },
+        onToggleTask: (task: Task) => {
+          this.toggleTask(task);
+        },
+        onSkipTask: (task: Task) => {
+          this.skipRepeatOccurrence(task);
+        }
+      })
     } else {
       Column({ space: QhSpacing.md }) {
         QhEmptyState({
@@ -438,7 +544,7 @@ struct Index {
         TaskQuickAddSheet({
           projects: this.projects,
           categories: this.categories,
-          initialDate: todayIso(),
+          initialDate: this.quickAddInitialDate,
           defaultProjectId: this.quickAddProjectId(),
           dark: this.dark,
           onClose: () => {
