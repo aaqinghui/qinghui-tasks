@@ -106,7 +106,8 @@ Gallery 截图位于 `evidence/gallery-light.png`、`gallery-dark.png` 和
 
 已知欠账：
 
-- 45 个唯一 Material 图标仍通过 `QhIcon` 包装；还未全部换成仓库 SVG。
+- 22 个高频图标已来自 `design/icons/svg/`；24 个低中频仍由 `QhIcons.kt`
+  内部临时映射 Material Icons。
 - 任务、矩阵、日历页面的具体槽位仍位于 `MainActivity.kt`，共享外壳已抽成
   `QhPageHeader`。
 - 第一批页面仍有 `MaterialTheme.colorScheme.*` 取色点，后续迁到语义 token。

@@ -49,6 +49,7 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 | `QhDrawer` | `QhDrawer.kt` | 品牌区、分类快捷卡、路线、筛选器、清单和底部管理入口 |
 | `QhPageHeader` | `QhPageHeader.kt` | 状态栏底色、顶部栏外壳和底部分隔线；页面只填槽位 |
 | `QhIcon` | `QhIcon.kt` | 统一默认 24dp、可覆盖尺寸、`LocalContentColor` tint 和 contentDescription |
+| `QhIcons` | `QhIcons.kt` | 22 个统一 SVG 高频图标，加 24 个内部临时 Material 映射 |
 | `QhDialog` | `QhDialogs.kt` | `QhAlertDialog`，info/confirm/danger 内容由槽位组合 |
 | `QhSheet` | `QhFeedback.kt` | 顶部 28dp 圆角、拖拽条、sheet 阴影 |
 | `QhSnackbar` | `QhFeedback.kt` | message、action、深色反色容器 |
@@ -92,8 +93,9 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 - 页面层未封装的 Material3 视觉组件：`0`。
 - 页面层直接导入 Material3 `Icon`：`0`，统一经 `QhIcon` / `QhIconButton`。
 - 原生日期/时间选择器欠账：`0`。旧 `TaskEditorDialog` 已删除。
-- Material 图标：`45` 个唯一图标仍直接使用。主要分布在任务行、设置、同步、
-  管理页、快速录入和任务编辑器；页面通过 `QhIcon` 封装，后续统一替换为仓库 SVG。
+- 页面层直接 Material Icons 导入：`0`。
+- 统一 SVG 高频图标：`22`，源文件在 `design/icons/svg/`。
+- QhIcon 内部临时 Material 映射：`24`，只在 `QhIcons.kt` 中出现。
 - `MainActivity.kt` 仍承载任务、矩阵、日历页面的具体页头槽位、日历投影和同步弹层；
   新增功能继续禁止堆入该文件。
 - `QhCalendarMonthGrid`、`QhCalendarAgenda`、`QhMatrixQuadrant`、`QhTaskEditor`
@@ -113,13 +115,17 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 tools/qh_usage_audit.sh
 ```
 
-脚本输出文件、行号、唯一图标清单、Gallery 数据一致性、debug Activity 注册和
-第一批页面 Qh 别名接入数量。默认只审计、不阻塞；未来清零后可用
+脚本分别输出页面层直接 Material Icons 导入、QhIcon 内部临时 Material 映射、
+SVG 文件数量、Gallery 数据一致性、debug Activity 注册和第一批页面 Qh 别名
+接入数量。默认只审计、不阻塞；未来清零后可用
 `tools/qh_usage_audit.sh --strict` 作为静态门禁。
+
+完整图标清单、用途和平台导出方式见 `docs/android/ICONS.md`。
 
 ## 6. 下一批计划
 
-1. 从仓库统一 SVG 导出 Android 图标，按使用频率替换 45 个 Material 图标。
+1. 继续替换 24 个内部临时 Material 映射，优先时间、已完成、删除、编辑、
+   优先级、清单、主题和刷新。
 2. 抽取 `QhMatrixQuadrant`、`QhCalendarMonthGrid`、`QhCalendarAgenda` 和
    `QhTaskEditor`，把组件清单扩展到完整页面骨架。
 3. 把第一批页面的 `MaterialTheme.colorScheme.*` 统一迁到语义 token。

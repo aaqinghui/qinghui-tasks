@@ -19,14 +19,24 @@
 ./gradlew :app:assembleDebugAndroidTest
 ```
 
-- JVM 单测：64 个，0 失败。
+- JVM 单测：66 个，0 失败。
 - Lint：0 error，87 warning。
-- Compose 交互回归：24 个，45.966 秒，全部通过。
+- Compose 交互回归：25 个，47.842 秒，全部通过。
 - `tools/qh_usage_audit.sh`：
   - 页面层 Material3 视觉组件：0；
   - 页面层直接 Material3 `Icon`：0；
+  - 页面层直接 Material Icons 导入：0；
   - 原生日期/时间选择器：0；
-  - 45 个唯一 Material 图标仍经 `QhIcon` 内部使用。
+  - 统一 SVG 高频图标：22；
+  - QhIcon 内部临时 Material 映射：24。
+
+图标预览与浅色/深色 Gallery：
+
+![统一图标总览](evidence/icons/qh-icons-overview.png)
+
+![Gallery 图标浅色](evidence/icons/gallery-light.png)
+
+![Gallery 图标深色](evidence/icons/gallery-dark.png)
 
 本轮按要求未运行 500 条 Release 性能门禁。
 
@@ -41,6 +51,8 @@
 - `QhTextButton`、`QhChip` 在深色首选色不足 4.5:1 时回退到 `Ink`；
   `QhSnackbar` message/action 对比度约 `13.61:1 / 11.46:1`。
 - Gallery 数据与 `design/parity/gallery-data.json` 字节一致，任务行备注不再重复日期。
+- `QhIconButton` 的 48dp 触控区由 `InteractionRegressionTest` 覆盖；深浅色
+  Gallery、任务页、矩阵、日历和设置均完成 tint 走查。
 
 截图：
 
@@ -82,6 +94,9 @@
 - `docs/android/evidence/pages/settings-dark.png`
 - `docs/android/evidence/pages/today-font200.png`
 - `docs/android/evidence/pages/quick-add-font200.png`
+- `docs/android/evidence/icons/qh-icons-overview.png`
+- `docs/android/evidence/icons/gallery-light.png`
+- `docs/android/evidence/icons/gallery-dark.png`
 
 ## 4. 设备交互走查
 
@@ -106,7 +121,8 @@
 
 ## 6. 残余风险
 
-- 45 个 Material 图标仍是内部源，尚未统一导出仓库 SVG。
+- 24 个低中频图标仍由 `QhIcons.kt` 内部临时映射 Material Icons；22 个高频
+  图标已经使用 `design/icons/svg/`。
 - 任务、矩阵、日历页面的具体槽位仍在 `MainActivity.kt`；共享页头外壳已是
   `QhPageHeader`。
 - 第一批页面仍有 `MaterialTheme.colorScheme.*` 取色点。
