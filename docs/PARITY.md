@@ -14,8 +14,8 @@
 | Qh 基础组件与 Gallery | DONE | DONE | 双端 Gallery 已构建、安装、截图并通过结构复核 |
 | 任务核心与本地数据 | DONE | DONE | RelationalStore、今天/收集箱/清单、编辑器和快速录入已闭环 |
 | 快速录入与自然语言 | DONE | DOING | 先做基础字段录入，再接中文日期解析 |
-| 日历六视图 | DONE | DOING | 月历/矩阵第一版；周/三日/日/年/列表后续补齐 |
-| 矩阵 | DONE | DOING | 四象限独立滚动和任务卡 |
+| 日历六视图 | DONE | DOING | 月视图、当天展开和重复投影已完成；周/三日/日/年/列表待补 |
+| 矩阵 | DONE | DONE | 四象限独立滚动、分类筛选和任务卡已完成 |
 | 提醒、通知与桌面卡片 | DONE | TODO | reminderAgentManager / Form Kit |
 | 多用户账号与 HTTP 同步 | DONE | TODO | 会话、revision pull/push、冲突 |
 | 思源/S3 兼容同步 | DONE | TODO | 鸿蒙首版可后置，先以 HTTP 为主链路 |
@@ -48,9 +48,16 @@
 
 ### M3 日历、矩阵与重复投影
 
-- [ ] HarmonyOS 重复规则动态投影。
-- [ ] HarmonyOS 日历月视图和当天任务展开。
-- [ ] HarmonyOS 四象限矩阵。
+- [x] HarmonyOS 重复规则动态投影。
+- [x] HarmonyOS 日历月视图和当天任务展开。
+- [x] HarmonyOS 四象限矩阵。
+
+### M4 页面一致性修复
+
+- [x] 快速录入自然语言解析和可编辑 chip。
+- [x] 任务编辑器底部 Sheet、完整字段和未保存确认。
+- [x] 今天区段卡、页头字号、分类 badge 和编辑器控件语言。
+- [ ] 共享 SVG 图标替换和空态语义图标。
 
 ## 规则
 
