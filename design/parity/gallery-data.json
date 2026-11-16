@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "buttons": {
+    "primary": "保存任务",
+    "secondary": "稍后提醒",
+    "danger": "删除任务",
+    "text": "取消",
+    "loading": "保存中"
+  },
+  "chips": {
+    "filter": "全部",
+    "category": "工作",
+    "tag": "#本周",
+    "priority": "高优先级"
+  },
+  "fields": {
+    "title": "整理本周项目计划",
+    "placeholder": "准备做什么？",
+    "note": "把本周要交付的页面和接口列清楚。",
+    "error": "标题不能为空"
+  },
+  "tasks": [
+    {
+      "title": "整理本周项目计划",
+      "note": "今天 18:00 · 工作",
+      "state": "normal"
+    },
+    {
+      "title": "补充鸿蒙组件验收",
+      "note": "今天 · #本周",
+      "state": "selected"
+    },
+    {
+      "title": "提交上季度报销",
+      "note": "昨天 · 已逾期",
+      "state": "overdue"
+    },
+    {
+      "title": "预约牙科复诊",
+      "note": "已完成",
+      "state": "completed"
+    }
+  ],
+  "empty": {
+    "title": "今天没有安排",
+    "body": "先记下一件事，稍后再整理。"
+  },
+  "section": {
+    "title": "已完成",
+    "count": 3
+  },
+  "dialog": {
+    "title": "删除这个任务？",
+    "body": "删除后仍会在同步记录中保留恢复所需的标记。",
+    "confirm": "删除",
+    "cancel": "取消"
+  },
+  "snackbar": {
+    "message": "任务已完成",
+    "action": "撤销"
+  }
+}

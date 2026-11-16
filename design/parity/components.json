@@ -1,0 +1,138 @@
+{
+  "version": 1,
+  "referenceViewport": {
+    "width": 390,
+    "height": 844
+  },
+  "components": [
+    {
+      "name": "QhButton",
+      "variants": ["primary", "secondary", "danger"],
+      "states": ["default", "pressed", "disabled", "loading"],
+      "minHeight": 48,
+      "radius": 14
+    },
+    {
+      "name": "QhTextButton",
+      "variants": ["default", "danger"],
+      "states": ["default", "pressed", "disabled"],
+      "minHeight": 48,
+      "radius": 14
+    },
+    {
+      "name": "QhIconButton",
+      "variants": ["default"],
+      "states": ["default", "pressed", "disabled"],
+      "minTouch": 48
+    },
+    {
+      "name": "QhFloatingActionButton",
+      "variants": ["primary"],
+      "states": ["default", "pressed", "disabled"],
+      "size": 56
+    },
+    {
+      "name": "QhChip",
+      "variants": ["filter", "category", "priority"],
+      "states": ["default", "selected", "pressed", "disabled"],
+      "minHeight": 36,
+      "radius": 20
+    },
+    {
+      "name": "QhTaskCheckbox",
+      "variants": ["task"],
+      "states": ["unchecked", "checked", "indeterminate", "disabled"],
+      "touchSize": 40,
+      "innerSize": 21
+    },
+    {
+      "name": "QhCheckbox",
+      "variants": ["default"],
+      "states": ["unchecked", "checked", "indeterminate", "disabled"],
+      "minTouch": 48
+    },
+    {
+      "name": "QhSwitch",
+      "variants": ["default"],
+      "states": ["off", "on", "pressed", "disabled"]
+    },
+    {
+      "name": "QhRadioButton",
+      "variants": ["default"],
+      "states": ["unchecked", "checked", "pressed", "disabled"],
+      "minTouch": 48
+    },
+    {
+      "name": "QhTextField",
+      "variants": ["singleLine", "multiLine"],
+      "states": ["default", "focused", "error", "disabled"],
+      "minHeight": 52,
+      "radius": 14
+    },
+    {
+      "name": "QhTopAppBar",
+      "variants": ["root", "detail", "search"],
+      "states": ["default", "scrolled"],
+      "height": 56
+    },
+    {
+      "name": "QhBottomBar",
+      "variants": ["2items", "3items", "4items", "5items"],
+      "states": ["default", "selected", "pressed"],
+      "height": 64
+    },
+    {
+      "name": "QhDialog",
+      "variants": ["info", "confirm", "danger"],
+      "states": ["open", "confirm", "disabled"],
+      "radius": 22
+    },
+    {
+      "name": "QhSheet",
+      "variants": ["quickAdd", "filter", "actions"],
+      "states": ["opening", "open", "closing"],
+      "radius": 22
+    },
+    {
+      "name": "QhSnackbar",
+      "variants": ["info", "success", "error", "action"],
+      "states": ["hidden", "visible", "actionPressed"]
+    },
+    {
+      "name": "QhProgress",
+      "variants": ["linear", "circular"],
+      "states": ["determinate", "indeterminate"]
+    },
+    {
+      "name": "QhDivider",
+      "variants": ["full", "inset"],
+      "states": ["default"]
+    },
+    {
+      "name": "QhTaskRow",
+      "variants": ["normal", "external", "child"],
+      "states": ["normal", "pressed", "overdue", "completed", "selected"],
+      "minHeight": 56
+    },
+    {
+      "name": "QhSectionHeader",
+      "variants": ["normal", "completed"],
+      "states": ["collapsed", "expanded", "pressed"]
+    },
+    {
+      "name": "QhEmptyState",
+      "variants": ["empty", "search", "error"],
+      "states": ["default"]
+    },
+    {
+      "name": "QhDatePickerDialog",
+      "variants": ["date"],
+      "states": ["open", "selected", "disabled"]
+    },
+    {
+      "name": "QhTimePickerDialog",
+      "variants": ["time"],
+      "states": ["open", "selected", "disabled"]
+    }
+  ]
+}
