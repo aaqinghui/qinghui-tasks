@@ -6,6 +6,7 @@
 更新时间：2026-11-17。
 
 细化到行为和验收口径的清单见 `docs/parity/FEATURES.md`。
+并排审计行动项见 `docs/parity/ACTION_ITEMS.md`。
 
 | 领域 | Android | HarmonyOS | 当前差距 / 下一步 |
 | --- | --- | --- | --- |
