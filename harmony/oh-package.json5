@@ -1,0 +1,8 @@
+{
+  "modelVersion": "6.0.0",
+  "name": "qinghui-tasks-harmony",
+  "version": "0.1.0",
+  "description": "清辉清单 HarmonyOS 客户端",
+  "dependencies": {},
+  "devDependencies": {}
+}
