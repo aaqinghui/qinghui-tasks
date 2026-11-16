@@ -4,7 +4,7 @@ import { Task, TaskCategory, TaskProject, TaskTag, TaskView, TaskViewData } from
 import { buildTaskViewData, cloneTask, withCompleted, withDeleted } from './TaskLogic';
 
 const DATABASE_NAME: string = 'qinghui_tasks.db';
-const DATABASE_VERSION: number = 1;
+const DATABASE_VERSION: number = 2;
 const DEFAULT_PROJECT_ID: string = 'inbox';
 const DEFAULT_CATEGORY_ID: string = 'life';
 
@@ -18,6 +18,8 @@ const TASK_COLUMNS: string[] = [
   'schedule_date',
   'schedule_time',
   'end_date',
+  'end_time',
+  'url',
   'priority',
   'completed',
   'pinned',
@@ -65,8 +67,11 @@ export class TaskRepository {
       name: DATABASE_NAME,
       securityLevel: relationalStore.SecurityLevel.S2
     });
-    if (store.version < DATABASE_VERSION) {
+    if (store.version === 0) {
       await this.createSchema(store);
+      store.version = DATABASE_VERSION;
+    } else if (store.version < DATABASE_VERSION) {
+      await this.upgradeSchema(store);
       store.version = DATABASE_VERSION;
     }
     this.store = store;
@@ -109,6 +114,8 @@ export class TaskRepository {
         schedule_date TEXT NOT NULL DEFAULT '',
         schedule_time TEXT NOT NULL DEFAULT '',
         end_date TEXT NOT NULL DEFAULT '',
+        end_time TEXT NOT NULL DEFAULT '',
+        url TEXT NOT NULL DEFAULT '',
         priority TEXT NOT NULL DEFAULT 'none',
         completed INTEGER NOT NULL DEFAULT 0,
         pinned INTEGER NOT NULL DEFAULT 0,
@@ -141,6 +148,13 @@ export class TaskRepository {
     );
   }
 
+  private async upgradeSchema(store: relationalStore.RdbStore): Promise<void> {
+    if (store.version < 2) {
+      await store.executeSql("ALTER TABLE tasks ADD COLUMN end_time TEXT NOT NULL DEFAULT ''");
+      await store.executeSql("ALTER TABLE tasks ADD COLUMN url TEXT NOT NULL DEFAULT ''");
+    }
+  }
+
   private requireStore(): relationalStore.RdbStore {
     if (this.store === undefined) {
       throw new Error('TaskRepository is not initialized');
@@ -159,6 +173,8 @@ export class TaskRepository {
       schedule_date: task.scheduleDate,
       schedule_time: task.scheduleTime,
       end_date: task.endDate,
+      end_time: task.endTime,
+      url: task.url,
       priority: task.priority,
       completed: task.completed ? 1 : 0,
       pinned: task.pinned ? 1 : 0,
@@ -193,6 +209,8 @@ export class TaskRepository {
       task.tagIds = [];
     }
     task.endDate = result.getString(result.getColumnIndex('end_date'));
+    task.endTime = result.getString(result.getColumnIndex('end_time'));
+    task.url = result.getString(result.getColumnIndex('url'));
     task.completed = result.getLong(result.getColumnIndex('completed')) === 1;
     task.pinned = result.getLong(result.getColumnIndex('pinned')) === 1;
     task.parentId = result.getString(result.getColumnIndex('parent_id'));

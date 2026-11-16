@@ -13,6 +13,7 @@ interface RepeatInstanceState {
   time?: string | null;
   endDate?: string | null;
   endTime?: string | null;
+  url?: string | null;
   priority?: string;
   categoryId?: string;
   projectId?: string;
@@ -249,6 +250,30 @@ function stringArray(values: string[] | undefined): string[] {
     : [];
 }
 
+function parseReminderArray(raw: string): string[] {
+  if (raw.length === 0) {
+    return [];
+  }
+  try {
+    const values = JSON.parse(raw) as string[];
+    return Array.isArray(values) ? values : [];
+  } catch (error) {
+    return [];
+  }
+}
+
+function parseChecklistArray(raw: string): Object[] {
+  if (raw.length === 0) {
+    return [];
+  }
+  try {
+    const values = JSON.parse(raw) as Object[];
+    return Array.isArray(values) ? values : [];
+  } catch (error) {
+    return [];
+  }
+}
+
 function instanceDeleted(state: RepeatInstanceState | undefined): boolean {
   if (state === undefined) {
     return false;
@@ -420,6 +445,8 @@ function copyAsOccurrence(
   occurrence.scheduleDate = occurrenceDate;
   occurrence.scheduleTime = overrideString(state.time, task.scheduleTime);
   occurrence.endDate = overrideString(state.endDate, occurrenceEndDate(task, occurrenceDate));
+  occurrence.endTime = overrideString(state.endTime, task.endTime);
+  occurrence.url = overrideString(state.url, task.url);
   occurrence.priority = overrideString(state.priority, task.priority);
   occurrence.categoryId = overrideString(state.categoryId, task.categoryId);
   occurrence.projectId = overrideString(state.projectId, task.projectId);
@@ -428,6 +455,12 @@ function copyAsOccurrence(
   occurrence.repeatInstanceDate = originalDate;
   if (Array.isArray(state.tagIds)) {
     occurrence.tagIds = state.tagIds.slice();
+  }
+  if (Array.isArray(state.reminderTimes)) {
+    occurrence.remindersJson = JSON.stringify(state.reminderTimes);
+  }
+  if (Array.isArray(state.checklistItems)) {
+    occurrence.checklistJson = JSON.stringify(state.checklistItems);
   }
   return occurrence;
 }
@@ -672,12 +705,16 @@ export function withRepeatInstanceEdits(
   current.date = occurrence.scheduleDate.length > 0 ? occurrence.scheduleDate : originalDate;
   current.time = occurrence.scheduleTime.length > 0 ? occurrence.scheduleTime : null;
   current.endDate = occurrence.endDate.length > 0 ? occurrence.endDate : null;
+  current.endTime = occurrence.endTime.length > 0 ? occurrence.endTime : null;
+  current.url = occurrence.url.length > 0 ? occurrence.url : null;
   current.priority = occurrence.priority;
   current.categoryId = occurrence.categoryId;
   current.projectId = occurrence.projectId;
   current.completed = occurrence.completed;
   current.completedTime = occurrence.completed ? new Date(now).toISOString() : undefined;
   current.tagIds = occurrence.tagIds.slice();
+  current.reminderTimes = parseReminderArray(occurrence.remindersJson);
+  current.checklistItems = parseChecklistArray(occurrence.checklistJson);
   current.modifiedAt = new Date(now).toISOString();
   instances[originalDate] = current;
   config.instances = instances;

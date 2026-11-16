@@ -4,7 +4,7 @@ import { KeyboardAvoidMode, window } from '@kit.ArkUI';
 import { QhBottomBar, QhTopBar } from '../components/QhNavigation';
 import { QhButton, QhFloatingActionButton } from '../components/QhPrimitives';
 import { QhEmptyState } from '../components/QhBusiness';
-import { QhSnackbar } from '../components/QhFeedback';
+import { QhDialog, QhSnackbar } from '../components/QhFeedback';
 import { TaskDrawer } from '../components/TaskDrawer';
 import { TaskActionSheet } from '../components/TaskActionSheet';
 import { CalendarMonthView } from '../components/CalendarMonthView';
@@ -72,6 +72,10 @@ struct Index {
   @Local moreSheetOpen: boolean = false;
   @Local quickAddOpen: boolean = false;
   @Local quickAddInitialDate: string = todayIso();
+  @Local editorOpen: boolean = false;
+  @Local editorTaskId: string = '';
+  @Local editorDirty: boolean = false;
+  @Local editorDiscardOpen: boolean = false;
   @Local completedExpanded: boolean = false;
   @Local calendarMonth: string = todayIso().substring(0, 7);
   @Local calendarSelectedDate: string = todayIso();
@@ -90,6 +94,18 @@ struct Index {
   }
 
   onBackPress(): boolean {
+    if (this.editorDiscardOpen) {
+      this.editorDiscardOpen = false;
+      return true;
+    }
+    if (this.editorOpen) {
+      if (this.editorDirty) {
+        this.editorDiscardOpen = true;
+      } else {
+        this.closeEditor();
+      }
+      return true;
+    }
     if (this.quickAddOpen) {
       this.quickAddOpen = false;
       return true;
@@ -291,10 +307,19 @@ struct Index {
   }
 
   private openEditor(task: Task): void {
-    this.pathStack.pushPathByName('taskEditor', task.id, (info: PopInfo) => {
-      console.info('QH task editor popped with result');
-      this.reload();
-    }, true);
+    this.openEditorById(task.id);
+  }
+
+  private openEditorById(taskId: string): void {
+    this.editorTaskId = taskId;
+    this.editorDirty = false;
+    this.editorOpen = true;
+  }
+
+  private closeEditor(): void {
+    this.editorOpen = false;
+    this.editorDirty = false;
+    this.editorDiscardOpen = false;
   }
 
   private openQuickAdd(date: string): void {
@@ -336,9 +361,8 @@ struct Index {
   }
 
   private openSearchedTask(taskId: string): void {
-    this.pathStack.pushPathByName('taskEditor', taskId, (info: PopInfo) => {
-      this.reload();
-    }, true);
+    this.pathStack.pop();
+    this.openEditorById(taskId);
   }
 
   private async saveQuickTask(task: Task): Promise<void> {
@@ -642,6 +666,7 @@ struct Index {
         TaskQuickAddSheet({
           projects: this.projects,
           categories: this.categories,
+          tags: this.tags,
           initialDate: this.quickAddInitialDate,
           defaultProjectId: this.quickAddProjectId(),
           dark: this.dark,
@@ -652,6 +677,53 @@ struct Index {
             this.saveQuickTask(task);
           }
         })
+      }
+      if (this.editorOpen) {
+        TaskEditorPage({
+          taskId: this.editorTaskId,
+          dark: this.dark,
+          onClose: () => {
+            this.closeEditor();
+          },
+          onSaved: (task: Task) => {
+            this.closeEditor();
+            this.reload();
+          },
+          onDeleted: () => {
+            this.closeEditor();
+            this.reload();
+          },
+          onDirtyChange: (dirty: boolean) => {
+            this.editorDirty = dirty;
+          }
+        })
+      }
+      if (this.editorDiscardOpen) {
+        Stack({ alignContent: Alignment.Center }) {
+          Column()
+            .width('100%')
+            .height('100%')
+            .backgroundColor(qhColors(this.dark).scrim)
+            .onClick(() => {
+              this.editorDiscardOpen = false;
+            })
+          QhDialog({
+            dark: this.dark,
+            title: '放弃未保存的修改？',
+            body: '当前编辑内容还没有保存，关闭后会丢失。',
+            confirmLabel: '放弃修改',
+            cancelLabel: '继续编辑',
+            onCancel: () => {
+              this.editorDiscardOpen = false;
+            },
+            onConfirm: () => {
+              this.editorDiscardOpen = false;
+              this.closeEditor();
+            }
+          })
+        }
+        .width('100%')
+        .height('100%')
       }
       if (this.snackbarVisible) {
         Column() {
@@ -685,24 +757,7 @@ struct Index {
 
   @Builder
   pageMap(name: string, param: Object) {
-    if (name === 'taskEditor') {
-      NavDestination() {
-        TaskEditorPage({
-          taskId: param.toString(),
-          dark: this.dark,
-          onClose: () => {
-            this.pathStack.pop();
-          },
-          onSaved: (task: Task) => {
-            this.pathStack.pop('changed', true);
-          },
-          onDeleted: () => {
-            this.pathStack.pop('changed', true);
-          }
-        })
-      }
-      .hideTitleBar(true)
-    } else if (name === 'settings') {
+    if (name === 'settings') {
       NavDestination() {
         SettingsPlaceholderPage({
           dark: this.dark,
@@ -716,7 +771,7 @@ struct Index {
         })
       }
       .hideTitleBar(true)
-      } else if (name === 'search') {
+    } else if (name === 'search') {
         NavDestination() {
           TaskSearchPage({
             dark: this.dark,
@@ -729,7 +784,7 @@ struct Index {
             }
           })
         }
-        .hideTitleBar(true)
+      .hideTitleBar(true)
     }
   }
 

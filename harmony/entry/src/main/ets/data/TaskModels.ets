@@ -41,6 +41,8 @@ export class Task {
   scheduleDate: string = '';
   scheduleTime: string = '';
   endDate: string = '';
+  endTime: string = '';
+  url: string = '';
   priority: string = TaskPriority.none;
   completed: boolean = false;
   pinned: boolean = false;
