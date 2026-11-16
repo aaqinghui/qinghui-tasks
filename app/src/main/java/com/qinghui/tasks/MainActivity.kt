@@ -75,6 +75,8 @@ import com.qinghui.tasks.design.QhAlertDialog as AlertDialog
 import com.qinghui.tasks.design.QhButton as Button
 import com.qinghui.tasks.design.QhCheckbox as Checkbox
 import com.qinghui.tasks.design.QhDrawer
+import com.qinghui.tasks.design.QhCalendarAgenda
+import com.qinghui.tasks.design.QhCalendarDateStrip
 import com.qinghui.tasks.design.QhPageHeader
 import com.qinghui.tasks.design.QhTaskRow
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -230,7 +232,7 @@ private fun MainSection.toMainTabId(): MainTabId = when (this) {
     MainSection.Calendar -> MainTabId.Calendar
 }
 
-private enum class CalendarViewMode(val title: String) {
+internal enum class CalendarViewMode(val title: String) {
     List("列表"), Year("年"), Month("月"), Week("周"), ThreeDay("3日"), Day("日")
 }
 
@@ -3672,8 +3674,6 @@ private fun CalendarPageContent(
     onMonthDayExpansionChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val haptic = LocalHapticFeedback.current
-    val daySwipeThreshold = with(LocalDensity.current) { 48.dp.toPx() }
     val scheduleMonthMode = query.isBlank() &&
         calendarViewMode == CalendarViewMode.Month &&
         calendarMonthStyle == CalendarMonthStyle.Schedule
@@ -3745,15 +3745,17 @@ private fun CalendarPageContent(
                     CalendarYearGrid(selectedDate, yearKey, calendarScopedTasks, onYearMonthSelect)
                 }
                 CalendarViewMode.Day -> Unit
-                else -> CalendarDateStrip(
-                    selectedDate = selectedDate,
-                    mode = calendarViewMode,
-                    tasks = calendarScopedTasks,
-                    onSwipeRange = { direction ->
-                        onDateSelect(calendarStep(selectedDate, calendarViewMode, direction.toLong()))
-                    },
-                    onSelect = onDateSelect,
-                )
+                else -> if (!timelineMode) {
+                    QhCalendarDateStrip(
+                        selectedDate = selectedDate,
+                        mode = calendarViewMode,
+                        tasks = calendarScopedTasks,
+                        onSwipeRange = { direction ->
+                            onDateSelect(calendarStep(selectedDate, calendarViewMode, direction.toLong()))
+                        },
+                        onSelect = onDateSelect,
+                    )
+                }
             }
             HorizontalDivider(color = Line.copy(alpha = 0.7f))
         }
@@ -3761,38 +3763,17 @@ private fun CalendarPageContent(
         if (!scheduleMonthMode) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
             if (timelineMode) {
-                CalendarTimeline(
-                    startDate = calendarRange.first,
-                    dayCount = when (calendarViewMode) {
-                        CalendarViewMode.Day -> 1
-                        CalendarViewMode.ThreeDay -> 3
-                        else -> 7
-                    },
+                QhCalendarAgenda(
+                    selectedDate = selectedDate,
+                    mode = calendarViewMode,
                     tasks = currentTasks,
+                    onSelectDate = onDateSelect,
+                    onSwipeRange = { direction ->
+                        onDateSelect(calendarStep(selectedDate, calendarViewMode, direction.toLong()))
+                    },
                     onTaskClick = onTaskEdit,
                     onAddSlot = onAddSlot,
-                    modifier = Modifier.fillMaxSize().then(
-                        if (calendarViewMode == CalendarViewMode.Day) {
-                            Modifier.pointerInput(selectedDate) {
-                                var dragTotal = 0f
-                                detectHorizontalDragGestures(
-                                    onDragStart = { dragTotal = 0f },
-                                    onHorizontalDrag = { change, amount ->
-                                        dragTotal += amount
-                                        change.consume()
-                                    },
-                                    onDragEnd = {
-                                        if (abs(dragTotal) >= daySwipeThreshold) {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            onDateSelect(calendarStep(selectedDate, CalendarViewMode.Day, if (dragTotal < 0f) 1 else -1))
-                                        }
-                                    },
-                                )
-                            }
-                        } else {
-                            Modifier
-                        },
-                    ),
+                    modifier = Modifier.fillMaxSize(),
                 )
             } else if (currentTasks.isEmpty()) {
                 EmptyState(
@@ -4054,256 +4035,6 @@ private fun CalendarYearGrid(
             }
         }
     }
-}
-
-@Composable
-private fun CalendarDateStrip(
-    selectedDate: String,
-    mode: CalendarViewMode,
-    tasks: List<Task>,
-    onSwipeRange: (Int) -> Unit,
-    onSelect: (String) -> Unit,
-) {
-    val selected = runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() }
-    val start = if (mode == CalendarViewMode.Week) selected.minusDays((selected.dayOfWeek.value - 1).toLong()) else selected
-    val count = when (mode) {
-        CalendarViewMode.Day -> 1
-        CalendarViewMode.ThreeDay -> 3
-        else -> 7
-    }
-    val rangeEnd = start.plusDays((count - 1).toLong())
-    val expandedTasks = remember(start, count, tasks) {
-        tasks.flatMap { task -> if (task.supportsRepeatExpansion()) calendarRepeatOccurrences(task, start, rangeEnd) else listOf(task) }
-    }
-    val weekdays = listOf("一", "二", "三", "四", "五", "六", "日")
-    val swipeThreshold = with(LocalDensity.current) { 46.dp.toPx() }
-    val haptic = LocalHapticFeedback.current
-    Row(
-        modifier = Modifier.fillMaxWidth().background(Surface).padding(horizontal = 12.dp, vertical = 4.dp)
-            .pointerInput(selectedDate, mode) {
-                var dragTotal = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = { dragTotal = 0f },
-                    onHorizontalDrag = { change, amount ->
-                        dragTotal += amount
-                        change.consume()
-                    },
-                    onDragEnd = {
-                        if (abs(dragTotal) >= swipeThreshold) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSwipeRange(if (dragTotal < 0f) 1 else -1)
-                        }
-                    },
-                )
-            },
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        (0 until count).forEach { offset ->
-            val date = start.plusDays(offset.toLong())
-            val active = date == selected
-            val hasTasks = expandedTasks.any { !it.isAbandoned && calendarTaskCoversDate(it, date) }
-            val background by animateColorAsState(
-                targetValue = if (active) Blue else Color.Transparent,
-                animationSpec = tween(180),
-                label = "calendar-strip-${date}",
-            )
-            val dot by animateColorAsState(
-                targetValue = when {
-                    !hasTasks -> Color.Transparent
-                    active -> Color.White
-                    else -> Blue
-                },
-                animationSpec = tween(180),
-                label = "calendar-strip-dot-${date}",
-            )
-            val interactionSource = remember(date) { MutableInteractionSource() }
-            Column(
-                modifier = Modifier.weight(1f)
-                    .heightIn(min = 52.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(background)
-                    .pressScale(interactionSource, pressedScale = 0.94f)
-                    .selectable(
-                        selected = active,
-                        interactionSource = interactionSource,
-                        indication = null,
-                        role = Role.Button,
-                    ) {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onSelect(date.toString())
-                    }
-                    .padding(vertical = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(1.dp),
-            ) {
-                Text(weekdays[date.dayOfWeek.value - 1], color = if (active) Color.White.copy(alpha = 0.8f) else Muted, fontSize = 11.sp)
-                Text(date.dayOfMonth.toString(), color = if (active) Color.White else Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Box(Modifier.size(3.dp).clip(CircleShape).background(dot))
-            }
-        }
-    }
-}
-
-@Composable
-private fun CalendarTimeline(
-    startDate: LocalDate,
-    dayCount: Int,
-    tasks: List<Task>,
-    onTaskClick: (Task) -> Unit,
-    onAddSlot: (String, String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val dates = (0 until dayCount).map { startDate.plusDays(it.toLong()) }
-    val today = LocalDate.now()
-    val now by produceState(initialValue = LocalTime.now()) {
-        while (true) {
-            delay(30_000)
-            value = LocalTime.now()
-        }
-    }
-    var showFullDay by rememberSaveable(startDate.toString(), dayCount) { mutableStateOf(false) }
-    val hours = if (showFullDay) 0..23 else 7..20
-    val columnWidth = when (dayCount) {
-        1 -> 350.dp
-        3 -> 120.dp
-        else -> 84.dp
-    }
-    val fitColumns = dayCount <= 3
-    val horizontalScrollState = rememberScrollState()
-    val verticalScrollState = rememberScrollState()
-    val showNowIndicator = today in dates && now.hour in hours
-    val timelineRed = HighRed
-    val timelineLine = Line
-    val currentTimeOffset = if (showNowIndicator) {
-        (if (dayCount > 1) 32.dp else 0.dp) +
-            76.dp +
-            ((now.hour - hours.first) * 54).dp +
-            (now.minute / 60f * 54f).dp
-    } else {
-        0.dp
-    }
-    val density = LocalDensity.current
-    LaunchedEffect(startDate, dayCount, showNowIndicator) {
-        if (showNowIndicator) {
-            val targetOffset = with(density) {
-                (currentTimeOffset - 120.dp).coerceAtLeast(0.dp).roundToPx()
-            }
-            verticalScrollState.scrollTo(targetOffset)
-        }
-    }
-    Column(modifier.fillMaxSize().background(Surface).verticalScroll(verticalScrollState)) {
-        Row(Modifier.fillMaxWidth()) {
-            Column(Modifier.width(54.dp)) {
-                if (dayCount > 1) Spacer(Modifier.height(32.dp))
-                Box(Modifier.fillMaxWidth().height(76.dp), contentAlignment = Alignment.Center) {
-                    Text("全天", color = Muted, style = MaterialTheme.typography.labelSmall)
-                }
-                hours.forEach { hour ->
-                    Box(
-                        Modifier.fillMaxWidth().height(54.dp).padding(top = 4.dp, end = 7.dp),
-                        contentAlignment = Alignment.TopEnd,
-                    ) {
-                        Text("%02d:00".format(hour), color = Muted, style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-            }
-            Row(
-                Modifier.weight(1f).then(
-                    if (fitColumns) Modifier else Modifier.horizontalScroll(horizontalScrollState),
-                ).then(
-                    if (showNowIndicator) {
-                        Modifier.drawBehind {
-                            val y = currentTimeOffset.toPx()
-                            drawLine(timelineRed, Offset(0f, y), Offset(size.width, y), 1.2.dp.toPx())
-                            drawCircle(timelineRed, radius = 3.5.dp.toPx(), center = Offset(3.5.dp.toPx(), y))
-                        }
-                    } else {
-                        Modifier
-                    },
-                ),
-            ) {
-                dates.forEach { date ->
-                    val dateText = date.toString()
-                    val dateTasks = tasks.filter { !it.isAbandoned && calendarTaskCoversDate(it, date) }.map { task ->
-                        if (task.scheduleDate == dateText) task else task.copy(dueTime = "", endTime = "")
-                    }
-                    Column(if (fitColumns) Modifier.weight(1f) else Modifier.width(columnWidth)) {
-                        if (dayCount > 1) {
-                            Column(Modifier.fillMaxWidth().height(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    "${date.monthValue}/${date.dayOfMonth}",
-                                    color = if (date == today) HighRed else Ink,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                        }
-                        Column(
-                            Modifier.fillMaxWidth().height(76.dp)
-                                .drawBehind {
-                                    drawLine(timelineLine, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
-                                    if (dayCount > 1) drawLine(timelineLine, Offset(size.width, 0f), Offset(size.width, size.height), 1.dp.toPx())
-                                }
-                                .padding(horizontal = 4.dp, vertical = 3.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            dateTasks.filter { it.scheduleTime.isBlank() }.take(2).forEach { task ->
-                                CalendarTaskChip(task, columnWidth, onTaskClick)
-                            }
-                            val hiddenAllDayCount = (dateTasks.count { it.scheduleTime.isBlank() } - 2).coerceAtLeast(0)
-                            if (hiddenAllDayCount > 0) Text("+$hiddenAllDayCount", color = Muted, fontSize = 11.sp)
-                        }
-                        hours.forEach { hour ->
-                            val hourTasks = dateTasks.filter { task ->
-                                task.scheduleTime.substringBefore(':').toIntOrNull() == hour
-                            }
-                            Box(
-                                Modifier.fillMaxWidth().height(54.dp)
-                                    .drawBehind {
-                                        drawLine(timelineLine, Offset(0f, 0f), Offset(size.width, 0f), 0.8.dp.toPx())
-                                        if (dayCount > 1) drawLine(timelineLine, Offset(size.width, 0f), Offset(size.width, size.height), 0.8.dp.toPx())
-                                    }
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null,
-                                    ) { onAddSlot(dateText, "%02d:00".format(hour)) },
-                                contentAlignment = Alignment.TopStart,
-                            ) {
-                                Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    hourTasks.take(2).forEach { task -> CalendarTaskChip(task, columnWidth, onTaskClick) }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        Row(Modifier.fillMaxWidth().padding(end = 8.dp, bottom = 6.dp), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = { showFullDay = !showFullDay }) {
-                Text(if (showFullDay) "收起夜间时段" else "显示全天时段", fontSize = 11.sp)
-            }
-        }
-    }
-}
-
-@Composable
-private fun CalendarTaskChip(task: Task, columnWidth: androidx.compose.ui.unit.Dp, onClick: (Task) -> Unit) {
-    val color = if (isExternalCalendarTask(task)) Blue else when (task.priority) {
-        TaskPriority.HIGH -> HighRed
-        TaskPriority.MEDIUM -> Amber
-        TaskPriority.LOW -> Blue
-        TaskPriority.NONE -> Green
-    }
-    Text(
-        task.title,
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(7.dp)).background(color.copy(alpha = 0.14f))
-            .clickable { onClick(task) }.padding(horizontal = 5.dp, vertical = 4.dp),
-        color = Ink,
-        fontSize = 11.sp,
-        lineHeight = 13.sp,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
 }
 
 @Composable
