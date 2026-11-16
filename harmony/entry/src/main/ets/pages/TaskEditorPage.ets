@@ -8,6 +8,11 @@ import {
   qhColors
 } from '../theme/QinghuiTheme';
 import { canSaveTask, cloneTask, todayIso } from '../data/TaskLogic';
+import {
+  buildEditorSignature,
+  editorDateLabel,
+  normalizeIdList
+} from '../data/TaskEditorLogic';
 import { Task, TaskCategory, TaskPriority, TaskProject, TaskTag } from '../data/TaskModels';
 import { TaskRepository } from '../data/TaskRepository';
 import {
@@ -99,7 +104,7 @@ export struct TaskEditorPage {
   }
 
   private signature(): string {
-    return [
+    return buildEditorSignature([
       this.title,
       this.note,
       this.projectId,
@@ -118,7 +123,7 @@ export struct TaskEditorPage {
         `${item.id}:${item.title}:${item.completed ? '1' : '0'}`).join('|'),
       this.reminderTimes.join('|'),
       this.tagIds.join('|')
-    ].join('\u0001');
+    ]);
   }
 
   private notifyDirty(): void {
@@ -149,7 +154,7 @@ export struct TaskEditorPage {
     this.url = task.url;
     this.checklistItems = decodeChecklistItems(task.checklistJson);
     this.reminderTimes = decodeReminderTimes(task.remindersJson);
-    this.tagIds = task.tagIds.slice();
+    this.tagIds = normalizeIdList(task.tagIds);
     this.repeatJson = task.repeatJson;
     this.baselineSignature = this.signature();
     this.lastDirty = false;
@@ -388,14 +393,7 @@ export struct TaskEditorPage {
   }
 
   private dateLabel(): string {
-    if (this.scheduleDate.length === 0) {
-      return '设日期';
-    }
-    if (this.scheduleDate === todayIso()) {
-      return '今天';
-    }
-    const parts = this.scheduleDate.split('-');
-    return `${Number(parts[1])}月${Number(parts[2])}日`;
+    return editorDateLabel(this.scheduleDate, todayIso());
   }
 
   private addChecklistItem(): void {

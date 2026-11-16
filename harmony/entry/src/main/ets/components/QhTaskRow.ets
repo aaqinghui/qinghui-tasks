@@ -43,6 +43,15 @@ export struct QhTaskRow {
     return '生活';
   }
 
+  private categoryBackground(): string {
+    for (let index = 0; index < this.categories.length; index += 1) {
+      if (this.categories[index].id === this.task.categoryId) {
+        return this.categories[index].color + '18';
+      }
+    }
+    return qhColors(this.dark).primarySoft;
+  }
+
   private firstTagName(): string {
     for (let index = 0; index < this.task.tagIds.length; index += 1) {
       const tagId = this.task.tagIds[index];
@@ -157,7 +166,7 @@ export struct QhTaskRow {
         }
         .constraintSize({ maxWidth: 94 })
         .padding({ left: 6, right: 6, top: 3, bottom: 3 })
-        .border({ width: 1, color: this.categoryColor() })
+        .backgroundColor(this.categoryBackground())
         .borderRadius(8)
         .margin({ top: 6 })
       }

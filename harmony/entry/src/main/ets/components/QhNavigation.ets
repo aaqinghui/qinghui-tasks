@@ -51,14 +51,16 @@ export struct QhTopBar {
         }
         Column({ space: 1 }) {
           Text(this.title)
-            .fontSize(QhType.titleLargeSize)
+            .fontSize(QhType.headlineSize)
+            .lineHeight(QhType.headlineLine)
             .fontWeight(QhWeights.semibold)
             .fontColor(qhColors(this.dark).ink)
             .maxLines(1)
           if (this.subtitle.length > 0) {
             Text(this.subtitle)
-              .fontSize(QhType.labelMediumSize)
-              .fontColor(qhColors(this.dark).muted)
+              .fontSize(QhType.labelLargeSize)
+              .lineHeight(QhType.labelLargeLine)
+              .fontColor(qhColors(this.dark).mutedStrong)
               .maxLines(1)
           }
         }

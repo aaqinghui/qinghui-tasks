@@ -2,15 +2,18 @@
 
 ## 1. 当前范围
 
-`harmony/` 使用 ArkTS、ArkUI、Stage 模型和状态管理 V2，当前 M3 已实现：
+`harmony/` 使用 ArkTS、ArkUI、Stage 模型和状态管理 V2，当前 M4a 已实现：
 
 - `RelationalStore` 任务、清单、分类和标签；
 - 今天、收集箱、项目三种任务视图；
 - 快速录入、任务编辑、完成撤销和软删除；
+- 中文日期/时间、标签、清单、优先级和提前提醒的快速录入解析；
+- 带遮罩、28 圆角和拖拽条的任务编辑底部 Sheet；
+- 检查项、标签、多提醒、结束时间、父任务、看板、链接和重复实例范围；
+- 未保存修改确认；
 - 日/周/月/年重复规则动态投影、结束日期/次数、实例改期、完成与跳过；
 - 七列日历月视图、月内任务展开和跟手单月翻页；
 - 重要/紧急四象限矩阵、分类筛选和象限独立滚动；
-- `Navigation` + `NavPathStack` 的设置、搜索和编辑器页面；
 - 任务、矩阵、日历三页常驻切换，保留筛选、月份、展开和滚动状态；
 - 跟随系统、浅色、深色三档本地外观偏好。
 
@@ -22,11 +25,13 @@
 | --- | --- |
 | `entry/src/main/ets/entryability/` | Stage `UIAbility` 生命周期和页面装载 |
 | `entry/src/main/ets/pages/Index.ets` | 应用壳、三主区、抽屉、路由和快速录入 |
-| `entry/src/main/ets/pages/TaskEditorPage.ets` | 系列任务和单次实例编辑 |
+| `entry/src/main/ets/pages/TaskEditorPage.ets` | 底部 Sheet、系列任务和单次实例编辑 |
 | `entry/src/main/ets/pages/TaskSearchPage.ets` | 本地任务搜索 |
 | `entry/src/main/ets/pages/SettingsPlaceholderPage.ets` | 外观设置入口 |
 | `entry/src/main/ets/data/TaskModels.ets` | 任务、项目、分类、标签和派生实例字段 |
 | `entry/src/main/ets/data/TaskLogic.ets` | 任务视图、排序、完成和软删除纯逻辑 |
+| `entry/src/main/ets/data/QuickAddParser.ets` | 快速录入自然语言解析 |
+| `entry/src/main/ets/data/TaskJson.ets` | 检查项和提醒 JSON 编解码 |
 | `entry/src/main/ets/data/RepeatProjection.ets` | 重复规则解析、窗口投影和实例覆盖 |
 | `entry/src/main/ets/data/CalendarMatrixLogic.ets` | 月网格、任务投影和矩阵分组 |
 | `entry/src/main/ets/data/TaskRepository.ets` | `RelationalStore` 读写 |
@@ -35,7 +40,7 @@
 | `entry/src/main/ets/theme/` | 共享设计 token 的鸿蒙语义映射 |
 | `entry/src/test/` | Hypium 纯逻辑测试 |
 | `scripts/` | 构建签名、fixture seeder、任务闭环和截图脚本 |
-| `docs/harmony/evidence/` | Gallery、任务和日历矩阵验收截图 |
+| `docs/harmony/evidence/` | Gallery、任务、日历矩阵和 parity 修复截图 |
 
 ## 3. 页面栈与状态
 
@@ -44,69 +49,75 @@
 - 底部自定义栏切换任务、矩阵、日历；
 - 三个主区同时挂载在 `Stack` 中，只用 `Visibility` 和
   `accessibilityLevel('no-hide-descendants')` 控制可见性；
-- 这样任务筛选、日历月份/展开日期、矩阵分类和各自滚动位置不会因为切 Tab 丢失；
-- 任务编辑器、搜索和设置通过 `NavPathStack` 压栈；
-- 编辑器保存或删除后 `pop(result)`，根页重新查询并刷新全部主区；
-- 页面级返回顺序为快速录入 / 日历展开 / 抽屉 → 路由栈 → 主分区 → 系统桌面。
+- 任务筛选、日历月份/展开日期、矩阵分类和各自滚动位置不会因为切 Tab 丢失；
+- 任务编辑器是覆盖主壳的底部 Sheet，不压入 `NavPathStack`；
+- 搜索和设置仍通过 `NavPathStack` 压栈；
+- 编辑器保存或删除后关闭 Sheet，根页重新查询并刷新全部主区；
+- 页面级返回顺序为快速录入 / 编辑器脏检查 / 日历展开 / 抽屉 → 路由栈 →
+  主分区 → 系统桌面。
 
-## 4. 重复任务
+## 4. 快速录入
 
-`RepeatProjection.ets` 是纯函数层，不依赖 UI 或数据库：
+`QuickAddParser.ets` 是不依赖 UI 和数据库的纯函数：
 
-- 支持 `daily`、`weekly`、`monthly`、`yearly`，并识别旧数据的 `custom`；
-- 支持 `interval`、`weekDays`、`monthDays`、`months`、结束日期和结束次数；
-- 月 31 日在短月份按当月最后一天投影；
-- 年重复的 2 月 29 日只在闰年出现；
-- 只在查询窗口内生成 occurrence，不预生成未来任务；
-- `excludeDates` 跳过单次，`instances` 覆盖标题、日期、时间、优先级、分类和完成；
-- 单次改期后即使原日期在窗口外，也能从 sparse override 扫回目标窗口；
-- 派生 `repeatSeriesId` / `repeatInstanceDate` 仅存在于内存，不写数据库。
+- 日期：今天、明天、后天、今晚、下周/周末、月底、下月日期和具体月日；
+- 时间：上午/下午/晚上、中文时刻、`HH:mm`；
+- 属性：`#标签`、`@清单`、`!高/中/低`、`!p1/p2/p3`；
+- 提醒：“提前 30 分钟 / 2 小时”，输出到期时间前的提醒时刻；
+- 标题返回净文本，描述保持独立输入。
 
-编辑器中的“重复”面板使用同一套 `buildRepeatConfig`，保存系列时保留已有
-`instances` 和 `excludeDates`。单次实例编辑打开合成 ID，保存时只回写系列 JSON，
-不会生成独立模板。
+`TaskQuickAddSheet` 用有效值 chip 回显日期、时间、提醒、优先级、清单和标签。
+每个 chip 可单独编辑或清除。清除只建立本页抑制状态，不改写原始标题；保存时写
+净标题、日期、时间、单条提醒、清单、标签和优先级。
 
-## 5. 日历
+## 5. 任务编辑 Sheet
 
-`CalendarMatrixLogic.ets` 负责：
+`TaskEditorPage` 使用 95% 高的底部 Sheet：
 
-- 周一开头的 7 列月网格；
-- 每月按需展开普通任务和重复任务；
-- 跨日期任务写入覆盖的每个日期格；
-- 每格最多显示两条标题，超出显示 `+N`；
-- 分类圆点、选中/今天/非本月状态由纯数据描述。
+- 背景任务页仍可见并被遮罩；
+- 顶部 28 圆角、38×4 拖拽条；
+- 顶部图标工具位和底部保存按钮始终可达；
+- 日期/时间使用 48 高 pill，完成状态使用圆形 checkbox；
+- 主区包含标题、描述、检查项、标签和多提醒；
+- 高级折叠区包含结束日期/时间、父任务、看板、链接和重复规则；
+- 重复实例可选择“仅本次 / 整个系列”；
+- 关闭按钮和系统返回都会先处理未保存修改。
 
-`QhCalendarMonthGrid` 只在日期格内渲染，并负责：
+编辑器 dirty 状态按字段签名计算并上报根页。系统返回在根页拦截，避免 Sheet 被
+无提示关闭。输入区位于可滚动区域，键盘弹出时 Sheet 随窗口缩放，底部保存栏贴在
+IME 上方。
 
-- 点日期在月历卡片内部展开当天任务；
-- 复用 `QhTaskRow` 完成/编辑任务；
-- 重复实例提供“跳过”独立动作；
-- 横向 `PanGesture` 跟手位移，超过阈值只翻一个月；
-- 取消手势回弹，不连续累计跳月。
+## 6. 重复任务
 
-`monthData()` 每次由当前任务和月份重建，因此编辑器保存后月历立即更新。
+`RepeatProjection.ets` 支持：
 
-## 6. 矩阵
+- `daily`、`weekly`、`monthly`、`yearly` 和旧数据 `custom`；
+- `interval`、`weekDays`、`monthDays`、`months`、结束日期和结束次数；
+- 短月份月末、闰日、跨月和跨年；
+- 查询窗口内动态投影，不预生成未来任务；
+- `excludeDates` 跳过单次，`instances` 覆盖标题、日期、时间、结束时间、链接、
+  提醒、检查项、标签、优先级、分类和完成；
+- 派生 `repeatSeriesId` / `repeatInstanceDate` 仅存在于内存。
 
-象限规则与 Android 一致：
+## 7. 日历
 
-- 重要：`priority` 为高或中；
-- 紧急：有日期且日期不晚于今天 + 3 天，已逾期也属于紧急；
-- 未安排日期的任务不是紧急，但可以是重要。
+`CalendarMatrixLogic.ets` 负责周一开头的 7 列月网格、动态重复展开、跨日期覆盖、
+每格标题与 `+N`。`QhCalendarMonthGrid` 负责日期选择、月内任务展开、完成/编辑/
+跳过，以及跟手单月翻页。手势结束后最多切一个月，取消后回弹。
 
-`MatrixView` 只消费 `buildMatrixBoard` 的分组结果。四个 `MatrixQuadrantView`
-是独立 V2 子组件，各自持有 `Scroll` 和按压态：
+## 8. 矩阵
 
-- 象限独立滚动；
-- 任务卡左对齐、左侧 3vp 色条、整卡进入编辑器；
-- 不渲染完成框或滑动完成；
-- 分类筛选支持“全部”和 fixture 中的工作、学习、生活、财务。
+象限规则：
 
-## 7. 数据层
+- 重要：高/中优先级；
+- 紧急：有日期且不晚于今天 + 3 天，已逾期也属于紧急。
 
-数据库文件为 `qinghui_tasks.db`，`securityLevel = S2`，schema 版本为 `1`。
+四个 `MatrixQuadrantView` 是独立 V2 子组件，各自持有 `Scroll`。卡片左对齐、
+左侧色条、整卡进入编辑器，不提供完成框或滑动完成。
 
-表：
+## 9. 数据层
+
+数据库文件为 `qinghui_tasks.db`，`securityLevel = S2`，schema 版本为 `2`。
 
 - `tasks`；
 - `projects`；
@@ -114,48 +125,45 @@
 - `tags`。
 
 索引覆盖 `deleted`、`schedule_date`、`project_id` 和
-`project_id + deleted`。所有写入更新 `updated_at`、`version`、`dirty`；
+`project_id + deleted`。写入更新 `updated_at`、`version`、`dirty`；
 删除写 `deleted = 1`。
 
-当前 Harmony 标签表以标签 ID 为主键，fixture 中同一共享标签出现在多个项目时，
-本轮只保存首次出现的元数据；任务 `tagIds` 本身完整保留。这是 M3 之后的元数据
-模型收口项，不影响日历、矩阵或重复投影。
+v1→v2 使用兼容迁移增加 `end_time` 和 `url`，默认空字符串，与 Android 已有字段
+对应；检查项、提醒、标签和重复规则继续使用既有 JSON 字段。
 
-## 8. 外观和视觉
+当前标签表以标签 ID 为主键，fixture 中同一共享标签出现在多个项目时，本轮只保存
+首次出现的元数据；任务 `tagIds` 完整保留。未知标签暂不自动创建元数据。
 
-- `AppPreferences` 使用 Preferences 保存 `system / light / dark`；
-- 页面和组件只从 `QinghuiTheme` 读取语义颜色、字号、间距、圆角和动效；
-- 深浅主题切换同时更新页面、路由弹层和系统状态栏/导航栏颜色；
-- 日历 FAB 下方预留空白带，不遮挡最后一个日期格；
-- 矩阵每个象限滚动内容预留底部空间，FAB 不覆盖可点击任务卡。
+## 10. 视觉同步
 
-## 9. 验收基线与证据
+- 今天区段头和任务体共享一张连续 Surface，区段间距 12；
+- 页头标题 21/27，副标题 13/18 且使用 `mutedStrong`；
+- 任务分类 badge 使用分类色浅 tint 填充、无描边；
+- 日历 FAB 和矩阵 FAB 均保留底部空白，不遮挡可点击内容；
+- `AppPreferences` 保存跟随系统/浅色/深色；
+- 200% 字体下日期/时间 pill 用自适应字号，保存按钮始终可见。
 
-统一业务 fixture：
+## 11. 验收
 
-```text
-design/parity/fixtures.json
-```
+统一 fixture：`design/parity/fixtures.json`。
 
-`scripts/seed-parity-fixture.py` 读取 fixture，按 `today / calendar / matrix`
-子集重置应用数据库；不手写业务测试任务。
-
-截屏实例：
+`scripts/seed-parity-fixture.py` 按 `today / quickAdd / editor / calendar /
+matrix` 页面子集重建任务。截图实例为：
 
 - 物理分辨率：`1170 × 2532`；
 - density：`480`，即 `3.0 px/vp`；
 - 逻辑视口：`390 × 844 vp`；
-- 原始图保存为 `1170 × 2532`；
-- `-390.png` 归一化后仍为 `390 × 844`，不是把高屏压扁。
+- 原始图：`1170 × 2532`；
+- 归一化图：`390 × 844`。
 
-当前 Hypium 共 22 个用例，覆盖任务逻辑、重复投影和日历/矩阵纯逻辑。
-详细验收结果见 `CALENDAR_MATRIX.md`。
+Hypium 共 43 个用例，覆盖任务、重复、日历矩阵、快速录入解析、JSON 编解码和
+编辑器签名/日期 pill。
+详细结果见 `PARITY_FIX.md`、`TASKS.md`、`CALENDAR_MATRIX.md`。
 
-## 10. 已知限制
+## 12. 已知限制
 
-- 周、三日、日、年、列表日历视图尚未实现；
-- 快速录入自然语言解析尚未实现；
-- 编辑器仍是页面容器而不是 parity 要求的 Sheet；
-- 编辑字段、区段卡、页头字号、分类 badge 语言和共享 SVG 图标仍属下一波 parity 修复；
-- 矩阵 fixture 每象限只有一张卡，独立滚动通过辅助交互验证，不体现在金标截图；
+- 提醒只保存 `remindersJson`，本波不调度系统通知；
+- 快速录入遇到未知标签只保留在标题 chip，不自动创建标签元数据；
+- Gallery shell、共享 SVG 图标和 Glyph 线宽待下一波；
+- 周/三日/日/年/列表日历视图尚未实现；
 - 通知、账号、HTTP 同步、冲突处理和 Form Kit 尚未接入。

@@ -28,7 +28,7 @@ export struct TaskListView {
     actionLabel: string,
     onAction: () => void
   ) {
-    Column({ space: QhSpacing.xs }) {
+    Column() {
       QhSectionHeader({
         title: title,
         count: count,
@@ -59,18 +59,18 @@ export struct TaskListView {
           }, (task: Task) => `${task.id}-${task.version}-${task.updatedAt}`)
         }
         .width('100%')
-        .clip(true)
-        .backgroundColor(qhColors(this.dark).surface)
-        .border({ width: 1, color: qhColors(this.dark).line })
-        .borderRadius(QhRadius.lg)
       }
     }
     .width('100%')
+    .clip(true)
+    .backgroundColor(qhColors(this.dark).surface)
+    .border({ width: 1, color: qhColors(this.dark).line })
+    .borderRadius(QhRadius.lg)
   }
 
   build() {
     Scroll() {
-      Column({ space: QhSpacing.lg }) {
+      Column({ space: QhSpacing.sm }) {
         if (this.data.isEmpty()) {
           Column({ space: QhSpacing.md }) {
             QhEmptyState({
@@ -108,7 +108,7 @@ export struct TaskListView {
             )
           }
           if (this.data.completed.length > 0) {
-            Column({ space: QhSpacing.xs }) {
+            Column() {
               QhSectionHeader({
                 title: '已完成',
                 count: this.data.completed.length,
@@ -140,13 +140,13 @@ export struct TaskListView {
                   }, (task: Task) => `${task.id}-${task.version}-${task.updatedAt}`)
                 }
                 .width('100%')
-                .clip(true)
-                .backgroundColor(qhColors(this.dark).surface)
-                .border({ width: 1, color: qhColors(this.dark).line })
-                .borderRadius(QhRadius.lg)
               }
             }
             .width('100%')
+            .clip(true)
+            .backgroundColor(qhColors(this.dark).surface)
+            .border({ width: 1, color: qhColors(this.dark).line })
+            .borderRadius(QhRadius.lg)
           }
         }
         Row().height(96)
@@ -155,8 +155,8 @@ export struct TaskListView {
       .constraintSize({ minHeight: '100%' })
       .justifyContent(this.data.isEmpty() ? FlexAlign.Center : FlexAlign.Start)
       .padding({
-        left: QhSpacing.md,
-        right: QhSpacing.md,
+        left: 14,
+        right: 14,
         top: QhSpacing.md,
         bottom: QhSpacing.md
       })

@@ -108,11 +108,14 @@ ohpm install
 hvigorw test --mode module -p product=default -p module=entry@default --no-daemon
 ```
 
-当前 22 个 Hypium 用例：
+当前 43 个 Hypium 用例：
 
 - 任务日期、标题、排序、视图和软删除 7 个；
 - 重复日/周/月/年、结束、跳过、override 10 个；
 - 月网格、跨月投影、矩阵归属与分类 5 个。
+- 快速录入 15 个；
+- 检查项/提醒 JSON 3 个。
+- 编辑器签名、日期 pill 和标签去重 3 个。
 
 ## 6. 统一 fixture
 
@@ -122,6 +125,8 @@ hvigorw test --mode module -p product=default -p module=entry@default --no-daemo
 cd ..
 export QH_HDC_TARGET=127.0.0.1:15556
 python3 harmony/scripts/seed-parity-fixture.py today
+python3 harmony/scripts/seed-parity-fixture.py quickAdd
+python3 harmony/scripts/seed-parity-fixture.py editor
 python3 harmony/scripts/seed-parity-fixture.py calendar
 python3 harmony/scripts/seed-parity-fixture.py matrix
 ```
@@ -160,6 +165,9 @@ sips --resampleWidth 390 \
 
 原图为 `1170×2532`，归一化图必须为 `390×844`。如果得到 `390×659`，
 说明使用了旧的 `1320×2232 @ 480dpi` 实例，不能作为 M3 parity 证据。
+
+M4a 快速录入、编辑器 Sheet、高级字段和今天区段卡证据在
+`docs/harmony/evidence/parity-fix/`，同样保存原图和 `-390.png`。
 
 ## 8. 已知限制
 

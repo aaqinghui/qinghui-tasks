@@ -17,6 +17,8 @@
 | `scheduleDate` | `string` | `YYYY-MM-DD` |
 | `scheduleTime` | `string` | `HH:mm` |
 | `endDate` | `string` | 结束日期 |
+| `endTime` | `string` | 结束时间 |
+| `url` | `string` | 链接 |
 | `priority` | `string` | `none / low / medium / high` |
 | `completed` | `boolean` | 完成状态 |
 | `pinned` | `boolean` | 置顶 |
@@ -32,11 +34,20 @@
 | `repeatSeriesId` | `string` | 派生字段，不持久化 |
 | `repeatInstanceDate` | `string` | 派生字段，不持久化 |
 
+数据库 schema 为 `2`。v1→v2 只增加 `end_time` 和 `url` 两个默认空字符串列，
+对应 Android 已有字段；其余字段继续使用既有 JSON。
+
 ### 元数据
 
 - `TaskProject`：`id`、`name`、`archived`、`updatedAt`；
 - `TaskCategory`：`id`、`name`、`color`、`icon`、`updatedAt`；
 - `TaskTag`：`id`、`projectId`、`name`。
+
+检查项与提醒 JSON：
+
+- `checklistJson`：`[{id,title,completed}]`
+- `remindersJson`：`["09:30","18:00"]`
+- `tagIds` 直接保存标签 ID 数组
 
 ## 2. 重复 JSON
 
@@ -86,7 +97,44 @@
 - 删除系列：`deleted=1` 软删除；
 - 读取默认过滤 `deleted=1`。
 
-## 4. 视图与投影
+## 4. 快速录入
+
+`data/QuickAddParser.ets` 是纯函数，输出 `ParsedQuickAdd`：
+
+- `title`：移除日期、时间、属性 token 后的净标题；
+- `dueDate`、`time`、`reminderTime`、`advanceMinutes`；
+- `priority`、`tagNames`、`projectName`。
+
+支持：
+
+- 今天、明天、后天、今晚、周末、下周几、月底、下月日期、具体年月日；
+- 中文时间、`14:30`、半小时/分钟/小时提前提醒；
+- `#标签`、`@清单`、`!高 / !中 / !低 / !p1 / !p2 / !p3`。
+
+快速录入 sheet 保存时：
+
+- `Task.title` 使用净标题；
+- `scheduleDate`、`scheduleTime` 使用有效时间 chip；
+- `remindersJson` 保存提醒时刻；
+- `projectId`、`tagIds`、`priority` 使用解析或手动覆盖结果；
+- 描述保持独立输入。
+
+chip 清除只抑制当前解析值，不改写用户原始输入。清除日期后该任务日期为空。
+
+## 5. 编辑器字段
+
+任务编辑器是 95% 高底部 Sheet，保存以下字段：
+
+- 标题、描述、日期、时间、完成状态；
+- 清单、分类、优先级；
+- 检查项、标签、多提醒；
+- 结束日期、结束时间、父任务、看板、链接、重复规则；
+- 重复实例范围：仅本次或整个系列；
+- 删除/跳过和未保存修改确认。
+
+提醒只保存 JSON，不调度系统通知。`url` 与 `endTime` 通过 schema v2 保存。
+
+## 6. 视图与投影
 
 ### 今天
 
@@ -116,7 +164,7 @@
 2. 矩阵按日期、优先级、更新时间；
 3. 任务列表按日期/时间、优先级、更新时间。
 
-## 5. 页面路径
+## 7. 页面路径
 
 | 入口 | 行为 |
 | --- | --- |
@@ -124,17 +172,17 @@
 | 底栏矩阵 | 四象限、分类筛选、独立象限滚动 |
 | 底栏日历 | 月视图、前后月、日期展开 |
 | 日历日期 | 月历内部展开当天任务 |
-| 日历任务 | 普通任务进入编辑器；重复实例进入“仅本次”编辑器 |
-| 矩阵任务卡 | 进入任务编辑器，无完成动作 |
+| 日历任务 | 打开底部编辑器 Sheet；重复实例可选仅本次或系列 |
+| 矩阵任务卡 | 打开底部编辑器 Sheet，无完成动作 |
 | 抽屉收集箱/今天/项目 | 切换任务查询 |
 | 顶栏搜索 | 本地标题/备注搜索 |
-| 顶栏更多/设置 | 路由到搜索或设置 |
+| 顶栏更多/设置 | 搜索/设置，搜索可转到任务编辑器 Sheet |
 | 设置 → 外观 | 跟随系统/浅色/深色 |
 
-编辑器和设置返回时使用 `NavPathStack.pop(result)`，根页立即重查并刷新
-任务、日历和矩阵。
+编辑器是主壳 Overlay，不进入路由栈。保存/删除关闭后根页重查；系统返回先检查
+dirty 状态。搜索和设置仍使用 `NavPathStack`。
 
-## 6. Fixture 与截图
+## 8. Fixture 与截图
 
 业务页面测试数据只来自：
 
@@ -147,6 +195,8 @@ seeder 按页面子集重置数据：
 ```bash
 export QH_HDC_TARGET=127.0.0.1:15556
 python3 harmony/scripts/seed-parity-fixture.py today
+python3 harmony/scripts/seed-parity-fixture.py quickAdd
+python3 harmony/scripts/seed-parity-fixture.py editor
 python3 harmony/scripts/seed-parity-fixture.py calendar
 python3 harmony/scripts/seed-parity-fixture.py matrix
 ```
@@ -154,7 +204,7 @@ python3 harmony/scripts/seed-parity-fixture.py matrix
 截图实例为 `1170×2532 / 480dpi / 390×844vp`。原始图和 390 宽图的高度都是
 844，不再使用 390×659 的压扁图。
 
-## 7. 自动检查
+## 9. 自动检查
 
 ```bash
 cd harmony
@@ -166,11 +216,13 @@ hvigorw test --mode module -p product=default -p module=entry@default --no-daemo
 
 - ArkTS type check 通过；
 - HAP 构建通过；
-- Hypium 22 个用例通过；
+- Hypium 43 个用例通过；
+- 快速录入覆盖 15 条固定向量和边界；
+- 检查项/提醒 JSON 覆盖往返、非法 JSON 和多提醒增删；
 - 重复投影覆盖每两周、月 31 日、闰日、结束日期/次数、跨月、跳过、
   单次改期/完成和实例覆盖保留。
 
-## 8. 设备闭环
+## 10. 设备闭环
 
 统一 fixture 结果：
 
@@ -181,16 +233,23 @@ hvigorw test --mode module -p product=default -p module=entry@default --no-daemo
 - 日历任务打开编辑器并保存后，展开面板立即保持最新数据；
 - 跳过 12 月 1 日重复实例后，本月从 5 项变为 4 项；
 - 任务/矩阵/日历切换后，矩阵“工作”筛选、日历月份和展开日期都保留。
+- 输入“明天18:00整理本周项目计划 #本周 !高”后 chips 回显明天、18:00、
+  高优先级、`#本周`，净标题为“整理本周项目计划”。
+- 清除日期 chip 后保存，数据库 `schedule_date` 为空。
+- 编辑器 Sheet 背景可见，结束时间、父任务、看板、链接、检查项、标签和提醒
+  保存后重新打开仍在。
+- 修改未保存时系统返回弹出“放弃未保存的修改？”；放弃后数据库保持原值。
+- 键盘弹出时底部保存栏贴在 IME 上方。
+- 200% 字体下日期/时间 pill 和保存入口可见，不截断主操作。
 
 补充交互验证：建立多个临时任务后，左下象限可独立滚动且左上象限不动；
 切 Tab 再返回时滚动位置保留。该辅助数据不进入 fixture 截图。
 
-## 9. 已知差异
+## 11. 已知差异
 
-- 快速录入尚未解析自然语言；
-- 编辑器容器和字段密度仍待 parity P0 修复；
+- 快速录入未知标签暂不自动创建标签元数据；
 - 项目、标签管理仍是默认/fixture 数据；
-- 编辑页没有未保存离开确认；
-- 提醒和检查项 UI 尚未接入；
+- 提醒只保存，不调度系统通知；
+- Gallery shell、共享 SVG 图标和 Glyph 线宽留待下一波；
 - 日历仅完成月视图，列表/日/三日/周/年待后续；
 - 图标仍使用仓库当前临时矢量实现，共享 SVG 导出在下一波统一。

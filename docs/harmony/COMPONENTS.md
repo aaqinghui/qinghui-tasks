@@ -20,19 +20,19 @@
 | 选择 | `QhSwitch` | on、off |
 | 选择 | `QhRadioButton` | selected |
 | 输入 | `QhTextField` | 单行、多行、错误、禁用 |
-| 导航 | `QhTopBar` | 菜单/返回、标题、副标题、搜索、更多 |
+| 导航 | `QhTopBar` | 21/27 标题、13/18 mutedStrong 副标题 |
 | 导航 | `QhBottomBar` | 任务、矩阵、日历 |
 | 导航 | `QhSegmented` | 列表/日/月底层分段 |
 | 反馈 | `QhDialog` / `QhSnackbar` | 确认、撤销和错误提示 |
 | 反馈 | `QhBottomSheet` | 快速录入、重复设置 |
-| 业务 | `QhTaskRow` | normal、overdue、completed、重复实例跳过 |
+| 业务 | `QhTaskRow` | normal、overdue、completed、tint 分类 badge、重复实例跳过 |
 | 业务 | `QhSectionHeader` | expanded、collapsed、顺延动作 |
 | 业务 | `QhEmptyState` | 空态标题、正文和操作 |
 | 日期 | `QhDatePickerDialog` / `QhTimePickerDialog` | 日期时间选择 |
 | 应用壳 | `TaskDrawer` | 今天、收集箱、项目、设置 |
-| 任务 | `TaskListView` | 逾期、今天、已完成三段 |
-| 任务 | `TaskQuickAddSheet` | 标题、描述、清单、分类、日期、时间、优先级 |
-| 任务 | `TaskEditorPage` | 系列/单次实例编辑、重复设置、软删除/跳过 |
+| 任务 | `TaskListView` | 3 个连续区段 Surface、12 间距、今天/已完成 |
+| 任务 | `TaskQuickAddSheet` | 自然语言解析、可编辑/清除 chips、净标题 |
+| 任务 | `TaskEditorPage` | 95% 底部 Sheet、主区/高级字段、dirty 确认 |
 | 任务 | `RepeatSettingsSheet` | 日/周/月/年、间隔、星期、月日、结束 |
 | 日历 | `QhCalendarMonthGrid` | 7 列、今天/选中/非本月、圆点、标题条、`+N` |
 | 日历 | `CalendarMonthView` | 月份标题、前后月、今天、日期展开、FAB |
@@ -64,6 +64,30 @@
 4. 重复实例可选“跳过”动作。
 
 日历展开面板复用同一行；矩阵不复用完成框，而是独立整卡点击卡片。
+
+分类 badge 使用分类色约 10% tint 填充，无描边。今天区段的 header 和任务体
+放在同一张 Surface 内，区段间距离为 12vp。
+
+### TaskQuickAddSheet
+
+- 标题输入即解析；描述独立；
+- 日期、时间、提醒、优先级、清单和标签以有效值 chip 展示；
+- chip 可打开对应选择器，也可用 48 触控的关闭按钮单独清除；
+- 清除 chip 不改原文，只抑制保存值；
+- 展示净标题，保存按钮按净标题是否为空禁用；
+- 手动 chip 覆盖解析值，项目/分类/优先级通过 ChoiceSheet 编辑；
+- 标签可多选，保存时写入 `tagIds`。
+
+### TaskEditorPage
+
+- 遮罩 + 95% 底部 Sheet，顶部 28 圆角、38×4 拖拽条；
+- 顶部图标工具位：关闭、清单、优先级、保存、高级；
+- 日期/时间 pill 48 高，自适应字号；完成状态为圆形 checkbox；
+- 主区：标题、描述、检查项、多提醒、标签；
+- 高级折叠：结束日期/时间、父任务、看板、链接、重复；
+- 重复实例顶部可选“仅本次 / 整个系列”；
+- 底部固定取消/保存，键盘弹出时贴 IME；
+- 背景点击、顶部关闭和系统返回都走 dirty 确认。
 
 ### RepeatSettingsSheet
 
@@ -109,6 +133,19 @@
 | `repeat-cross-month.png` | fixture 周重复在 12 月跨月投影 |
 
 每个文件都有 `-390.png` 版本。
+
+### M4a parity fix 截图
+
+目录：`docs/harmony/evidence/parity-fix/`：
+
+| 文件 | 覆盖 |
+| --- | --- |
+| `quick-add-parsed.png` | 日期/时间/优先级/标签 chips 和净标题 |
+| `editor-sheet-top.png` | 遮罩、拖拽条、顶部工具位、日期时间 pill |
+| `editor-advanced.png` | 结束字段、父任务、看板、链接、重复 |
+| `today-sections.png` | 连续区段 Surface、页头字号、tint 分类 badge |
+
+原图 `1170×2532`，`-390.png` 为 `390×844`。
 
 ## 5. 历史组件截图
 
