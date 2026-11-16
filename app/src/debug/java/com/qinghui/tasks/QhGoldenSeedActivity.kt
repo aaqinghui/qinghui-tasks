@@ -59,6 +59,7 @@ class QhGoldenSeedActivity : Activity() {
         val fixtureScreen = when (scenario) {
             "empty" -> null
             "agenda" -> "calendar"
+            "year" -> "calendar"
             else -> scenario
         }
         val screenTasks = fixtureScreen?.let(fixture::tasksForScreen).orEmpty()
@@ -68,6 +69,7 @@ class QhGoldenSeedActivity : Activity() {
 
         val calendar = scenario == "calendar"
         val agenda = scenario == "agenda"
+        val year = scenario == "year"
         val matrix = scenario == "matrix"
         val inbox = scenario == "inbox"
         val inboxSeedTask = if (inbox) {
@@ -81,11 +83,16 @@ class QhGoldenSeedActivity : Activity() {
                 section = when {
                     calendar -> "Calendar"
                     agenda -> "Calendar"
+                    year -> "Calendar"
                     matrix -> "Matrix"
                     else -> "Tasks"
                 },
                 selectedDate = date,
-                calendarViewMode = if (agenda) "ThreeDay" else "Month",
+                calendarViewMode = when {
+                    year -> "Year"
+                    agenda -> "ThreeDay"
+                    else -> "Month"
+                },
                 calendarMonthStyle = "Schedule",
                 calendarWeekGrid = true,
                 taskSortMode = "Date",

@@ -190,6 +190,10 @@ for file in \
   "$APP_SRC/design/QhPageHeader.kt" \
   "$APP_SRC/design/QhIcon.kt" \
   "$APP_SRC/design/QhCalendarAgenda.kt" \
+  "$APP_SRC/design/QhCalendarFilterStrip.kt" \
+  "$APP_SRC/design/QhCalendarMonthPager.kt" \
+  "$APP_SRC/design/QhCalendarMonthPage.kt" \
+  "$APP_SRC/design/QhCalendarYearView.kt" \
   "$APP_SRC/QhTaskEditor.kt" \
   "$APP_SRC/QhTaskEditorTopBar.kt" \
   "$APP_SRC/QhTaskEditorAdvanced.kt" \

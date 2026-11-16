@@ -21,7 +21,7 @@
 
 - JVM 单测：66 个，0 失败。
 - Lint：0 error，87 warning。
-- Compose 交互回归：32 个，59.245 秒，全部通过。
+- Compose 交互回归：34 个，58.640 秒，全部通过。
 - `tools/qh_usage_audit.sh`：
   - 页面层 Material3 视觉组件：0；
   - 页面层直接 Material3 `Icon`：0；
@@ -77,6 +77,9 @@
 - 任务编辑器：标题、描述、检查清单、日期、每周重复入口。
 - 任务编辑器高级：分类、上级任务、结束时间、提醒、看板、链接、删除。
 - 日历：日程月历展开当天任务。
+- 日历筛选：横向分类、全部来源、清单和标签菜单。
+- 月份 Pager：跟手翻月、单次最多一月、可中断。
+- 年视图：12 个月缩略点阵、任务计数和月份点击。
 - 三日时间轴：当前时间线、自动定位、任务条和日期条。
 - 矩阵：四个象限均有任务卡。
 - 设置：主题、字号、品牌配色；第二张覆盖底栏顺序。
@@ -95,6 +98,8 @@
 - `docs/android/evidence/pages/task-editor-advanced.png`
 - `docs/android/evidence/pages/calendar-expanded-light.png`
 - `docs/android/evidence/pages/calendar-expanded-dark.png`
+- `docs/android/evidence/pages/calendar-year-light.png`
+- `docs/android/evidence/pages/calendar-year-dark.png`
 - `docs/android/evidence/pages/agenda-light.png`
 - `docs/android/evidence/pages/agenda-dark.png`
 - `docs/android/evidence/pages/matrix-light.png`
@@ -105,6 +110,7 @@
 - `docs/android/evidence/pages/matrix-font200.png`
 - `docs/android/evidence/pages/calendar-month-font200.png`
 - `docs/android/evidence/pages/calendar-expanded-font200.png`
+- `docs/android/evidence/pages/calendar-year-font200.png`
 - `docs/android/evidence/pages/quick-add-font200.png`
 - `docs/android/evidence/pages/agenda-font200.png`
 - `docs/android/evidence/pages/task-editor-font200.png`
@@ -124,6 +130,12 @@
 - 任务编辑：点击任务打开编辑器，控件树包含“保存任务”“更多设置”和任务标题；
   点保存后编辑器关闭；高级区点“删除任务”会提示“删除重复系列？”并说明影响全部日期。
 - 日历：横向滑动前进一个月后返回；点击当天日期展开任务面板，系统返回收起面板。
+- 日历筛选：取消“工作”后，Work 分类任务消失、逾期/生活/学习任务保留；切到任务页
+  再返回日历，取消状态仍保留。
+- 月份导航：点击“下一个时间段”从 `2026年11月` 进入 `2026年12月`；交互回归验证
+  快速连续滑动仍每次只前进一个月。
+- 年视图：进入 2026 年后点击 12 月，页面切到 `2026年12月`，选中日仍为
+  `2026-12-17`，没有回落到月初。
 - 矩阵：滚动左上象限时右上象限保持位置；点击象限任务卡打开编辑器。
 - 设置：侧栏打开设置，返回后回到今天页。
 - 首次保存带提醒任务时系统依次展示通知和精确闹钟授权页；这是 Android 系统权限
@@ -134,6 +146,7 @@
 - 今天页任务标题、备注和元信息改为可换行布局，不再出现单行省略号。
 - 矩阵任务卡在 200% 字体下扩展行数，长标题和元信息不显示省略号。
 - 月历月标题、展开面板标题和任务标题不显示省略号；日期格布局仍可滚动。
+- 年视图在 200% 字体下切换为两列，月份标题不截断，12 月网格可独立滚动。
 - 快速录入标题在大字体下允许多行，sheet 最大高度提高，日期/提醒 chip、
   “详细设置”和“添加任务”仍可达。
 - 设置、底栏和筛选 chip 保持可点击面积。
@@ -143,8 +156,10 @@
 ## 6. 残余风险
 
 - 46 个图标已经全部使用 `design/icons/svg/`；QhIcon 内部临时 Material 映射为 0。
-- 任务、矩阵、日历页面的具体编排仍在 `MainActivity.kt`（5055 行）；共享页头外壳
+- 任务、矩阵、日历页面的具体编排仍在 `MainActivity.kt`（4871 行）；共享页头外壳
   已是 `QhPageHeader`。
+- 日历筛选条、月份 Pager、月页展开布局和年视图已独立；页头菜单和选中日任务列表
+  仍由页面层编排。
 - 第一批页面 `MaterialTheme.colorScheme.*` 品牌取色为 0。
 - `QhTaskEditor` 已拆为主状态 729 行、顶部栏、高级面板和选择器四个文件；
   外部 props、回调和 `QhTaskEditorResult` 未改变。

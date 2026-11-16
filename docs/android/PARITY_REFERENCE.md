@@ -45,6 +45,8 @@ adb -s emulator-5556 shell am start -W \
 adb -s emulator-5556 shell am start -W \
   -n com.qinghui.tasks/.QhGoldenSeedActivity --es scenario calendar
 adb -s emulator-5556 shell am start -W \
+  -n com.qinghui.tasks/.QhGoldenSeedActivity --es scenario year
+adb -s emulator-5556 shell am start -W \
   -n com.qinghui.tasks/.QhGoldenSeedActivity --es scenario matrix
 adb -s emulator-5556 shell am start -W \
   -n com.qinghui.tasks/.QhGoldenSeedActivity --es scenario empty
@@ -86,6 +88,7 @@ adb -s emulator-5556 shell am start -W \
 | 任务编辑器顶部 | 浅色 | `task-editor-top.png` | 打开 `每周复盘项目进度`，显示标题、描述、清单、日期和重复入口 |
 | 任务编辑器高级 | 浅色 | `task-editor-advanced.png` | 任务编辑器点“更多设置” |
 | 日历 | 浅色/深色 | `calendar-expanded-light.png`、`calendar-expanded-dark.png` | 月视图点击 17 日，展开当天任务 |
+| 年视图 | 浅色/深色 | `calendar-year-light.png`、`calendar-year-dark.png` | 固定数据 `year` 场景，显示 12 个月任务点与计数 |
 | 三日时间轴 | 浅色/深色 | `agenda-light.png`、`agenda-dark.png` | 固定数据进入 17–19 日三日视图 |
 | 矩阵 | 浅色 | `matrix-light.png` | 底栏切到矩阵 |
 | 设置 | 浅色/深色 | `settings-light.png`、`settings-dark.png` | 抽屉 → 设置 |
@@ -95,6 +98,7 @@ adb -s emulator-5556 shell am start -W \
 | 200% 矩阵 | 深色 | `matrix-font200.png` | 系统 `font_scale=2.0` 后打开矩阵 |
 | 200% 月历 | 深色 | `calendar-month-font200.png` | 系统 `font_scale=2.0` 后打开未展开月历 |
 | 200% 月历展开 | 深色 | `calendar-expanded-font200.png` | 放大字体后点击 17 日展开 |
+| 200% 年视图 | 深色 | `calendar-year-font200.png` | 系统 `font_scale=2.0` 后进入年视图，内部滚动 |
 | 200% 快速录入 | 深色 | `quick-add-font200.png` | 系统 `font_scale=2.0` 后打开快速录入 |
 | 200% 时间轴 | 深色 | `agenda-font200.png` | 系统 `font_scale=2.0` 后进入三日视图 |
 | 200% 编辑器 | 深色 | `task-editor-font200.png` | 系统 `font_scale=2.0` 后打开重复任务编辑器 |
@@ -121,6 +125,11 @@ Android / Harmony 并排图、差异热图和图标覆盖位于 `evidence/parity
   `+N` 和日期点击回调；月份分页和展开布局仍由页面层控制。
 - `QhCalendarAgenda`：可选日期条 + 时间轴；左侧小时刻度、全天区、当前时间线和
   自动滚动；任务点击、空档日期/时间回传；日期条和单日时间轴拖动单次最多翻一页。
+- `QhCalendarFilterStrip`：横向来源、清单和标签筛选；页面保存选中状态。
+- `QhCalendarMonthPager`：跟手翻月、单次最多一月、可中断，月页同步外部选中日期。
+- `QhCalendarMonthPage`：组合现有日期格/任务条并保留展开动画，不持有 Pager 状态。
+- `QhCalendarYearView`：12 个月缩略点阵、月任务计数、浅深色和月份点击；
+  点击后保留原选中日，超出月长时收敛到月末。
 - `QhTaskEditor`：主顶部栏为返回、清单、优先级、保存、更多；主内容为完成、
   日期/时间、重复、标题、描述、检查项、标签；高级区为分类、上级任务、结束时间、
   提醒、看板、链接和删除。组件只接收固定 props 和回调，不依赖主页面私有状态。
@@ -160,7 +169,7 @@ Android / Harmony 并排图、差异热图和图标覆盖位于 `evidence/parity
   `QhPageHeader`，时间轴和编辑器已独立。
 - 第一批页面 `MaterialTheme.colorScheme.*` 品牌取色为 0，静态审计已清零。
 - `QhTaskEditor.kt` 仍超过单文件 800 行建议，下一批拆顶部栏和高级表单。
-- 日历筛选条、月份 Pager、年视图和展开定位仍在 `MainActivity.kt`。
+- 日历页头溢出菜单和选中日任务列表仍由 `MainActivity.kt` 编排。
 - 并排图已生成，但 Harmony 输入是 1320×2232 重采样到 390×659，
   尚未完成真正 390×844 逻辑视口的同状态金标和同手势录屏。
 - 本轮按负责人要求未运行 500 条 Release 性能门禁。

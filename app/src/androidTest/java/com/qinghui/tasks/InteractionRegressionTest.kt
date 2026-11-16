@@ -30,6 +30,10 @@ import com.qinghui.tasks.design.QhBottomBar
 import com.qinghui.tasks.design.QhBottomBarItem
 import com.qinghui.tasks.design.QhButton
 import com.qinghui.tasks.design.QhCalendarAgenda
+import com.qinghui.tasks.design.QhCalendarFilterStrip
+import com.qinghui.tasks.design.QhCalendarMonthPage
+import com.qinghui.tasks.design.QhCalendarMonthPager
+import com.qinghui.tasks.design.QhCalendarYearView
 import com.qinghui.tasks.design.QhChip
 import com.qinghui.tasks.design.QhDatePickerDialog
 import com.qinghui.tasks.design.QhIcon
@@ -806,7 +810,7 @@ class InteractionRegressionTest {
         var panelMeasures = 0
         compose.setContent {
             TestTheme {
-                AnimatedMonthPage(
+                QhCalendarMonthPage(
                     month = YearMonth.of(2026, 11), selectedDate = "2026-11-14",
                     tasksByDate = emptyMap(), categories = emptyList(), schedule = true,
                     expandedDate = expanded, anchorDate = "2026-11-14",
@@ -849,7 +853,7 @@ class InteractionRegressionTest {
         compose.setContent {
             TestTheme {
                 Box(Modifier.fillMaxSize()) {
-                    CalendarMonthPager(
+                    QhCalendarMonthPager(
                         selectedDate = selected,
                         tasks = tasks,
                         categories = emptyList(),
@@ -878,6 +882,86 @@ class InteractionRegressionTest {
             compose.waitUntil(3_000) { YearMonth.parse(selected.take(7)) == expected }
             assertEquals(expected, YearMonth.parse(selected.take(7)))
         }
+    }
+
+    @Test
+    fun calendarFilterStripTogglesSourcesAndMenus() {
+        var selectedCategories by mutableStateOf(emptySet<String>())
+        var selectedProject by mutableStateOf("全部")
+        var selectedTag by mutableStateOf("全部")
+        val projects = listOf(
+            TaskProject(
+                id = "inbox",
+                name = "收集箱",
+                color = "#4D6EF5",
+                tags = listOf(com.qinghui.tasks.data.ProjectTag("tag_week", "本周")),
+            ),
+            TaskProject(
+                id = "release",
+                name = "产品发布",
+                color = "#E26966",
+                tags = listOf(com.qinghui.tasks.data.ProjectTag("tag_design", "设计")),
+            ),
+        )
+        compose.setContent {
+            TestTheme {
+                QhCalendarFilterStrip(
+                    categories = listOf(
+                        TaskCategory("work", "工作", "#E26966"),
+                        TaskCategory("study", "学习", "#4D6EF5"),
+                    ),
+                    projects = projects,
+                    selectedCategoryIds = selectedCategories,
+                    selectedProjectId = selectedProject,
+                    selectedTagId = selectedTag,
+                    onToggleCategory = { id ->
+                        selectedCategories = if (id in selectedCategories) {
+                            selectedCategories - id
+                        } else {
+                            selectedCategories + id
+                        }
+                    },
+                    onClearCategories = { selectedCategories = emptySet() },
+                    onSelectProject = { selectedProject = it },
+                    onSelectTag = { selectedTag = it },
+                )
+            }
+        }
+
+        compose.onNodeWithText("全部来源").assertIsSelected()
+        compose.onNodeWithTag("calendar-filter-category-work").performClick()
+        compose.runOnIdle { assertEquals(setOf("work"), selectedCategories) }
+        compose.onNodeWithTag("calendar-filter-project").performClick()
+        compose.onNodeWithText("产品发布").performClick()
+        compose.runOnIdle { assertEquals("release", selectedProject) }
+        compose.onNodeWithTag("calendar-filter-tag").performClick()
+        compose.onNodeWithText("#设计").performClick()
+        compose.runOnIdle { assertEquals("tag_design", selectedTag) }
+    }
+
+    @Test
+    fun calendarYearViewPreservesSelectedDayWhenOpeningMonth() {
+        var openedMonth = ""
+        compose.setContent {
+            TestTheme {
+                Box(Modifier.fillMaxSize()) {
+                    QhCalendarYearView(
+                        selectedDate = "2026-11-17",
+                        displayedYear = "2026",
+                        tasks = listOf(Task(id = "year-task", title = "年视图任务", dueDate = "2026-11-17")),
+                        onSelectMonth = { openedMonth = it },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithTag("calendar-year-view").assertIsDisplayed()
+        compose.onNodeWithTag("calendar-year-month-1").assertIsDisplayed()
+        compose.onNodeWithTag("calendar-year-month-11").performClick()
+        compose.runOnIdle { assertEquals("2026-11-17", openedMonth) }
+        compose.onNodeWithTag("calendar-year-month-12").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals("2026-12-17", openedMonth) }
     }
 
     @Test

@@ -166,6 +166,9 @@ tap_node desc-prefix "$today"
 sleep 2
 capture calendar-expanded-light.png
 
+seed year
+capture calendar-year-light.png
+
 seed matrix
 capture matrix-light.png
 
@@ -198,6 +201,9 @@ tap_node desc-prefix "$today"
 sleep 2
 capture calendar-expanded-dark.png
 
+seed year
+capture calendar-year-dark.png
+
 seed today
 open_settings
 capture settings-dark.png
@@ -215,6 +221,9 @@ today="$("${ADB[@]}" shell date +%F | tr -d '\r')"
 tap_node desc-prefix "$today"
 sleep 2
 capture calendar-expanded-font200.png
+
+seed year
+capture calendar-year-font200.png
 
 seed today
 open_quick_add
