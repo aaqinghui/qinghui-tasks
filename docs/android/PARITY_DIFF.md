@@ -30,11 +30,25 @@
 `QhEmptyState` 页面绕过、按钮字号/加载宽度和任务行 Unicode 图标三处问题。
 Harmony 工作树未修改。
 
+Android 证据版本：
+
+- 基线提交：`aa15178a083b7be6be22c39f95528b2f2b4997aa`（已合并 `main`
+  `968a49b` 的共享 fixture）。
+- 共享 fixture：`design/parity/fixtures.json v1`，
+  SHA-256 `93a98969ba2a0bfc92227ec0fd756978e7d6f05560431f6057b6a6cda2291613`。
+- debug 副本与共享文件字节一致；`QhGoldenSeedActivity` 通过
+  `QhParityFixture` 读取 `app/src/debug/assets/qh_parity_fixtures.json`，
+  不再包含手写任务。
+- 本轮页面金标和并排图已按 fixture v1 重新生成。
+
 审计时的 Harmony 只读快照：
 
-- 快照 HEAD：`2a7a000ff3016c079defcf6a4c4bdebb458e465d`。
+- 快照 HEAD：`491f6e44aa2aa6c075fe78480eb4954719588853`。
 - 工作树仍有未提交改动，且审计期间继续变化；因此页面结论以指定截图为输入，
  源码只用于解释差异，不把未截图的新实现算作已对齐。
+- 指定的今天、快速录入、编辑器和空态截图时间戳仍在 `04:47–04:54`，
+  早于 `design/parity/fixtures.json` 的 `06:02` 冻结时间；当前工作树虽有
+  未提交的 `seed-parity-fixture.py`，但指定截图不是它生成的新版。
 - 指定 `task-editor-390.png` 时间戳为 `04:49:15`，当前
   `TaskEditorPage.ets` 为 `05:37:47`，后者 SHA-256 为
   `ba13b4a42c299ed802931837a41f1c9ac96bac008adb1e01caa38e2f4e8f0e37`。
@@ -60,21 +74,22 @@ Harmony 工作树未修改。
   density 和逻辑尺寸。
 - 是否属于允许差异：否。该项不解，P1 中的字号和间距只能做结构判断，不能做像素结论。
 
-### P0-2 固定测试数据和快照版本未冻结
+### P0-2 Harmony 指定截图尚未接入共享 fixture
 
 - 证据：Android 今天为 `3 项待完成`（1 条逾期、2 条今天），Harmony 为
-  `2 项待完成`（1 条逾期、1 条今天）。Android 夹具在
-  `QhGoldenSeedActivity.kt:87` 生成 `补充鸿蒙组件验收` 等任务；Harmony
-  `seed-task-evidence.py:67` 只创建 1 条今天任务。
+  `2 项待完成`（1 条逾期、1 条今天）。Android 已由
+  `QhParityFixture.kt` 读取共享 `fixtures.json v1`；指定 Harmony 证据仍由
+  旧版 `seed-task-evidence.py:67` 生成，只创建 1 条今天任务。
 - 任务编辑器同样错配：Android 是“产品发布 / 学习 / 中 / 20:00 / 检查项”，
   Harmony 截图是“收集箱 / 生活 / 高”，且无时间。对比图里的文案和 badge
   差异不能归因于组件。
 - 快照也未覆盖当前源码：Harmony `task-editor-390.png` 时间戳为 04:49，
   `TaskEditorPage.ets` 为 05:37；当前源码已增加重复入口，但截图没有。
 - Android 期望：两端共用同一份版本化 fixture JSON，并记录源提交、截图表和生成时间。
-- Harmony 现状：使用独立人工脚本创建任务，且截图落后于当前工作树。
-- 修正建议：建立 `design/parity/fixtures.json`（或等价共享测试数据），两端 seed
-  工具读取同一文件；截图前固定提交/构建哈希，并拒绝比源码旧的证据。
+- Harmony 现状：指定截图使用旧手写 seed；当前工作树的 `seed-parity-fixture.py`
+  尚未提交、也尚未生成新截图，不能算作 fixture 已对齐。
+- 修正建议：Harmony 提交 fixture seed，按 `screens.today` 等集合重建数据库并重截；
+  截图前固定提交/构建哈希，拒绝比 fixture 或源码旧的证据。
 - 是否属于允许差异：否。该项会使所有业务页面的信息层级和计数比对失效。
 
 ### P0-3 快速录入缺少自然语言解析与可编辑 chip 回显
@@ -108,7 +123,7 @@ Harmony 工作树未修改。
 
 ### P0-5 任务编辑器字段和危险操作覆盖不足
 
-- 证据：Android `QhTaskEditor.kt:329` 的高级区包含分类、父任务、结束日期/时间、
+- 证据：Android `QhTaskEditorAdvanced.kt:157` 的高级区包含分类、父任务、结束日期/时间、
   多提醒、看板、链接和删除；主区还有检查项、标签工具和重复入口。
   Harmony `TaskEditorPage.ets:249` 当前只有完成、日期、时间、标题、描述、清单、
   分类、优先级、重复和删除，没有检查项、标签、提醒、链接、父任务、
@@ -165,7 +180,8 @@ Harmony 工作树未修改。
 ### P1-4 编辑器主操作、日期状态和完成状态的控件语言不同
 
 - 证据：Android 顶部用清单图标 + 红旗 + 保存勾选，日期/时间使用 48dp
-  pill，完成用圆形 checkbox（`QhTaskEditor.kt:304`、`QhTaskEditor.kt:800`）。
+  pill，完成用圆形 checkbox（`QhTaskEditorTopBar.kt:37`、
+  `QhTaskEditor.kt:375`）。
   Harmony 顶部把清单/优先级/保存做成文字按钮，日期时间是无底色文字按钮，
   完成改为“完成 + Switch”（`TaskEditorPage.ets:195`、`TaskEditorPage.ets:253`）。
 - Android 期望：主操作保持图标型工具位，日期/时间用 48 高 pill，完成是 checkbox；
@@ -260,14 +276,18 @@ Harmony 工作树未修改。
    覆盖进度，宽度保持不变，并补交互回归。
 4. `QhTaskRow` 曾用 `◷/↻/☑` Unicode 充当产品图标；已改为 QhIcon 的
    `AccessTime/Repeat/Checklist` SVG 语义图标。
+5. Android 页面 seed 已迁到共享 `fixtures.json v1`，`QhGoldenSeedActivity`
+   不再手写任务；debug asset 与共享文件字节一致。
+6. `QhTaskEditor.kt` 已从约 1176 行拆为 731 行主状态文件、顶部栏、高级面板和
+   pickers 四个文件；外部 props、回调和保存结果不变。
 
 Android 静态审计仍为 0：页面层 Material 视觉组件、原生日期/时间选择器、
 页面层 Material Icon 导入、QhIcon 临时 Material 映射、页面层
-`MaterialTheme.colorScheme` 取色。
+`MaterialTheme.colorScheme` 取色；fixture 副本一致性通过。
 
 ## 5. 建议顺序
 
-1. 先修 Harmony 截图：390 逻辑视口、冻结 fixture、提交变化后重截。
+1. 先修 Harmony 截图：接入已冻结的 fixture v1、使用 390 逻辑视口后重截。
 2. 再修 P0 业务差异：快速录入解析、编辑器 Sheet 容器和字段闭环。
 3. 然后处理 P1：区段卡、页头字号、分类 badge、编辑器控件语言、Gallery shell。
 4. 最后用共享 SVG 覆盖 46 个语义；图标未通过源文件审计前，不把视觉差异归为字体问题。

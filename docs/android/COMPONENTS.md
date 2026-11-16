@@ -7,6 +7,7 @@
 - 颜色、间距、圆角、控件尺寸和动效：`design/tokens.json`。
 - 三端组件顺序、变体与状态：`design/parity/components.json`。
 - Gallery 固定测试文案：`design/parity/gallery-data.json`。
+- 页面金标共享任务、项目、分类和标签：`design/parity/fixtures.json`。
 - 体验一致性裁决：`docs/adr/0001-native-qh-component-parity.md`。
 - Android 实现：`app/src/main/java/com/qinghui/tasks/design/`。
 
@@ -60,7 +61,10 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 | `QhMatrixQuadrant` | `QhMatrixQuadrant.kt` | 四象限卡片、独立滚动、左对齐任务卡和整卡详情入口 |
 | `QhCalendarMonthGrid` | `QhCalendarMonthGrid.kt` | 7 列日期格、分类圆点、任务标题条、`+N`、日期点击和展开回调 |
 | `QhCalendarAgenda` | `QhCalendarAgenda.kt` | 日/3 日/周时间轴、日期条、当前时间线和自动滚动、跨日任务、空档创建、单次翻页 |
-| `QhTaskEditor` | `QhTaskEditor.kt` | 新建/编辑、字段区、检查项、标签、重复入口、高级折叠、删除/未保存/重复范围确认 |
+| `QhTaskEditor` | `QhTaskEditor.kt` | 主状态、脏检查、保存/删除/重复范围、主字段和工具区编排 |
+| `QhTaskEditorTopBar` | `QhTaskEditorTopBar.kt` | 返回、清单、优先级、保存、更多，以及高级页顶部栏 |
+| `QhTaskEditorAdvanced` | `QhTaskEditorAdvanced.kt` | 分类、父任务、结束时间、提醒、看板、链接、删除、标签和检查项编辑 |
+| `QhTaskEditorPickers` | `QhTaskEditorPickers.kt` | 开始/结束日期、时间和提醒时间选择器组合 |
 | `QhEmptyState` | `QhFeedback.kt` | 72 圆底、28 图标、titleMedium/bodyMedium；今天通用页不再自绘空态 |
 | `QhDatePickerDialog` | `QhPickers.kt` | 月历、今天、选中、清除 |
 | `QhTimePickerDialog` | `QhPickers.kt` | 时/分滚轮、选中、完成 |
@@ -72,6 +76,9 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 
 - `QuickAddDialog.kt`
 - `QhTaskEditor.kt`
+- `QhTaskEditorTopBar.kt`
+- `QhTaskEditorAdvanced.kt`
+- `QhTaskEditorPickers.kt`
 - `TaskFilterUi.kt`
 - `RepeatSettingsSheet.kt`
 - `AppSettingsScreen.kt`
@@ -147,8 +154,10 @@ HarmonyOS 对齐时不要求复制 Compose 结构，但必须保留：当前时�
   `HighRed`、`RedSoft` 等语义 token。
 - `MainActivity.kt` 已从 5324 行降至 5055 行，仍承载任务/矩阵/日历页面的具体编排、
   日历筛选和投影、同步弹层；新增功能继续禁止堆入该文件。
-- `QhTaskEditor.kt` 已独立但约 1176 行，超过单文件 800 行建议；下一步应拆出
-  顶部栏、高级表单和选择器，不改变外部回调契约。
+- `QhTaskEditor.kt` 已拆为状态编排主文件 731 行、顶部栏、高级面板和选择器四个文件；
+  外部 props、回调和 `QhTaskEditorResult` 未改变。
+- `QhGoldenSeedActivity` 只从 debug fixture asset 读取任务；共享 fixture 为 `v1`，
+  副本与 `design/parity/fixtures.json` 字节一致。
 - 日历页面的筛选条、月份 Pager、年视图和展开定位仍在 `MainActivity.kt`，
   时间轴与日期条已独立。
 - Gallery 与页面金标已使用真实 390×844 逻辑视口；与 HarmonyOS 同状态并排金标
@@ -172,11 +181,9 @@ SVG 文件数量、Gallery 数据一致性、debug Activity 注册和第一批�
 
 ## 6. 下一批计划
 
-1. 拆分 `QhTaskEditor.kt` 的顶部栏、高级表单、重复/日期选择器，把单文件控制在
-   800 行以内。
-2. 继续把日历筛选条、月份分页和年视图从 `MainActivity.kt` 抽成页面级组件。
-3. 与 HarmonyOS 使用同一组 390×844 页面金标、200% 字体和手势脚本做并排验收。
-4. 按 `tools/qh_usage_audit.sh --strict` 保持五项静态欠账为 0。
+1. 继续把日历筛选条、月份分页和年视图从 `MainActivity.kt` 抽成页面级组件。
+2. 与 HarmonyOS 使用同一组 390×844 页面金标、200% 字体和手势脚本做并排验收。
+3. 按 `tools/qh_usage_audit.sh --strict` 保持五项静态欠账和 fixture 一致性为 0 欠账。
 
 ## 7. 双端差异审计
 

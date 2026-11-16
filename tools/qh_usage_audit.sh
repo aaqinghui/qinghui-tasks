@@ -25,6 +25,9 @@ TARGET_FILES=(
   MainActivity.kt
   QuickAddDialog.kt
   QhTaskEditor.kt
+  QhTaskEditorTopBar.kt
+  QhTaskEditorAdvanced.kt
+  QhTaskEditorPickers.kt
   TaskFilterUi.kt
   RepeatSettingsSheet.kt
   AppSettingsScreen.kt
@@ -187,7 +190,10 @@ for file in \
   "$APP_SRC/design/QhPageHeader.kt" \
   "$APP_SRC/design/QhIcon.kt" \
   "$APP_SRC/design/QhCalendarAgenda.kt" \
-  "$APP_SRC/QhTaskEditor.kt"; do
+  "$APP_SRC/QhTaskEditor.kt" \
+  "$APP_SRC/QhTaskEditorTopBar.kt" \
+  "$APP_SRC/QhTaskEditorAdvanced.kt" \
+  "$APP_SRC/QhTaskEditorPickers.kt"; do
   if [[ -f "$file" ]]; then
     echo "PASS：${file#"$APP_SRC"/}"
   else
@@ -215,6 +221,24 @@ if [[ -f design/parity/gallery-data.json && -f app/src/debug/assets/qh_gallery_d
   fi
 else
   echo "MISSING：共享数据或 debug Gallery 数据不存在。"
+fi
+
+print_section "双端页面 fixture"
+FIXTURE_VALID=0
+if [[ -f design/parity/fixtures.json && -f app/src/debug/assets/qh_parity_fixtures.json ]]; then
+  if cmp -s design/parity/fixtures.json app/src/debug/assets/qh_parity_fixtures.json; then
+    FIXTURE_VALID=1
+    FIXTURE_VERSION="$(python3 - <<'PY'
+import json
+print(json.load(open("design/parity/fixtures.json"))["version"])
+PY
+)"
+    printf 'PASS：fixture v%s；debug asset 与 design/parity/fixtures.json 字节一致。\n' "$FIXTURE_VERSION"
+  else
+    echo "FAIL：debug fixture 与 design/parity/fixtures.json 不一致。"
+  fi
+else
+  echo "MISSING：共享 fixture 或 debug fixture asset 不存在。"
 fi
 
 if [[ -f app/src/debug/java/com/qinghui/tasks/QhGalleryActivity.kt ]]; then
@@ -256,7 +280,12 @@ printf '统一 SVG 图标：%s\n' "$SVG_SOURCE_COUNT"
 printf '页面层直接 Material3 Icon 导入：%s\n' "$(count_lines "$DIRECT_ICON_DEBT")"
 printf '页面层 MaterialTheme.colorScheme 取色：%s\n' "$MATERIAL_COLOR_COUNT"
 
-if [[ "$STRICT" -eq 1 && $((VISUAL_COUNT + PLATFORM_COUNT + PAGE_MATERIAL_ICON_COUNT + TEMP_MATERIAL_COUNT + MATERIAL_COLOR_COUNT)) -gt 0 ]]; then
-  exit 1
+if [[ "$STRICT" -eq 1 ]]; then
+  if [[ $((VISUAL_COUNT + PLATFORM_COUNT + PAGE_MATERIAL_ICON_COUNT + TEMP_MATERIAL_COUNT + MATERIAL_COLOR_COUNT)) -gt 0 ]]; then
+    exit 1
+  fi
+  if [[ "$FIXTURE_VALID" -ne 1 ]]; then
+    exit 1
+  fi
 fi
 exit 0

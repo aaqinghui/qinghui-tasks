@@ -21,7 +21,7 @@
 
 - JVM 单测：66 个，0 失败。
 - Lint：0 error，87 warning。
-- Compose 交互回归：30 个，51.707 秒，全部通过。
+- Compose 交互回归：32 个，59.245 秒，全部通过。
 - `tools/qh_usage_audit.sh`：
   - 页面层 Material3 视觉组件：0；
   - 页面层直接 Material3 `Icon`：0；
@@ -66,6 +66,8 @@
 ## 3. 页面金标
 
 固定任务、导航步骤和全部截图索引见 `docs/android/PARITY_REFERENCE.md`。
+页面金标任务来自 `design/parity/fixtures.json v1`；debug asset 与共享文件字节一致，
+`QhGoldenSeedActivity` 不再包含手写任务清单。
 
 覆盖：
 
@@ -144,7 +146,8 @@
 - 任务、矩阵、日历页面的具体编排仍在 `MainActivity.kt`（5055 行）；共享页头外壳
   已是 `QhPageHeader`。
 - 第一批页面 `MaterialTheme.colorScheme.*` 品牌取色为 0。
-- `QhTaskEditor.kt` 仍超过单文件 800 行建议，需要继续拆分顶部栏和高级表单。
+- `QhTaskEditor` 已拆为主状态 731 行、顶部栏、高级面板和选择器四个文件；
+  外部 props、回调和 `QhTaskEditorResult` 未改变。
 - 并排图已生成，但 Harmony 输入不是 390×844 逻辑视口，尚未完成真正同视口金标
   和同手势录屏。
 - 本轮未重新跑 Release 性能门禁，沿用上一轮模拟器基线仅作参考。

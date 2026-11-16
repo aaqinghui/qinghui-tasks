@@ -19,10 +19,36 @@
 tools/qh_page_goldens.sh
 ```
 
-脚本会清空 debug 包本地数据，通过 `QhGoldenSeedActivity` 写入固定测试任务，
-再启动正常业务页面。release 包不包含测试数据入口。
+脚本会清空 debug 包本地数据，通过 `QhGoldenSeedActivity` 读取共享 fixture
+并写入当前场景任务，再启动正常业务页面。release 包不包含测试数据入口。
 
 ## 2. 固定测试数据
+
+唯一来源：`design/parity/fixtures.json`，当前版本 `v1`。
+
+- `dateStrategy = relative`，`baseDate = today`；`dueOffsetDays` 以 seed 当天为锚点。
+- `null` 日期映射为空字符串，`0` 为今天，负数表示逾期。
+- `screens` 决定每个场景写入哪些任务；`agenda` 复用 `calendar` 集合。
+- 项目、分类、标签、优先级、完成态、检查项、重复规则和链接均直接映射。
+- debug 副本：`app/src/debug/assets/qh_parity_fixtures.json`，与共享文件字节一致。
+- release 源集不包含 fixture、`QhParityFixture` 或 `QhGoldenSeedActivity`。
+
+可直接 seed 指定场景：
+
+```bash
+adb -s emulator-5556 shell am start -W \
+  -n com.qinghui.tasks/.QhGoldenSeedActivity --es scenario today
+adb -s emulator-5556 shell am start -W \
+  -n com.qinghui.tasks/.QhGoldenSeedActivity --es scenario inbox
+adb -s emulator-5556 shell am start -W \
+  -n com.qinghui.tasks/.QhGoldenSeedActivity --es scenario editor
+adb -s emulator-5556 shell am start -W \
+  -n com.qinghui.tasks/.QhGoldenSeedActivity --es scenario calendar
+adb -s emulator-5556 shell am start -W \
+  -n com.qinghui.tasks/.QhGoldenSeedActivity --es scenario matrix
+adb -s emulator-5556 shell am start -W \
+  -n com.qinghui.tasks/.QhGoldenSeedActivity --es scenario empty
+```
 
 分类：
 
@@ -38,7 +64,8 @@ tools/qh_page_goldens.sh
 - 收集箱：`#本周`、`#复盘`。
 - 产品发布：`#本周`、`#设计`、`#复盘`。
 
-任务锚点：`2026-11-17`。
+本轮截图锚点：`2026-11-17`。fixture 使用相对日期；换日重新生成时只变日期，
+任务 ID、顺序和字段语义不变。
 
 - 逾期：`提交上季度报销`。
 - 今天：`补充鸿蒙组件验收`、`整理本周项目计划`。

@@ -10,6 +10,11 @@ UI_XML="/tmp/qh-page-ui.xml"
 
 mkdir -p "$OUT"
 
+if ! cmp -s design/parity/fixtures.json app/src/debug/assets/qh_parity_fixtures.json; then
+  printf 'debug parity fixture is stale; copy design/parity/fixtures.json first\n' >&2
+  exit 1
+fi
+
 restore_device() {
   "${ADB[@]}" shell settings put system font_scale 1.0 >/dev/null 2>&1 || true
   "${ADB[@]}" shell cmd uimode night no >/dev/null 2>&1 || true
