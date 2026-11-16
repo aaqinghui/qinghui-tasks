@@ -1,0 +1,114 @@
+# Android 页面级参考端
+
+更新时间：2026-11-17
+
+本文件记录 HarmonyOS 对照 Android 时使用的固定数据、导航步骤、截图和已知差异。
+它不替代共享契约；组件顺序仍以 `design/parity/components.json` 为准。
+
+## 1. 参考视口
+
+- 逻辑视口：`390 × 844dp`。
+- 物理截图：`1170 × 2532px`，`density 480`。
+- 截图包含系统状态栏和系统导航栏。
+- 生成脚本临时设置 `wm size 1170x2532` 和 `wm density 480`，结束后恢复
+  `emulator-5556` 原显示。
+
+重复生成：
+
+```bash
+tools/qh_page_goldens.sh
+```
+
+脚本会清空 debug 包本地数据，通过 `QhGoldenSeedActivity` 写入固定测试任务，
+再启动正常业务页面。release 包不包含测试数据入口。
+
+## 2. 固定测试数据
+
+分类：
+
+| id | 名称 | 图标 | 用途 |
+| --- | --- | --- | --- |
+| `work` | 工作 | 🎯 | 今天、收集箱、矩阵、日历 |
+| `study` | 学习 | 📖 | 今天、日历 |
+| `life` | 生活 | ☘️ | 已完成、矩阵 |
+| `finance` | 财务 | 💰 | 逾期 |
+
+清单与标签：
+
+- 收集箱：`#本周`、`#复盘`。
+- 产品发布：`#本周`、`#设计`、`#复盘`。
+
+任务锚点：`2026-11-17`。
+
+- 逾期：`提交上季度报销`。
+- 今天：`补充鸿蒙组件验收`、`整理本周项目计划`。
+- 已完成：`预约牙科复诊`。
+- 收集箱：`归档本周会议记录`，筛选条件为 `工作 · #本周`。
+- 重复编辑：`每周复盘项目进度`，含日期、时间、检查清单和每周规则。
+- 矩阵：`上线前回归检查`、`规划下季度路线`、`回复合作方邮件`、
+  `整理阅读清单`，四个象限均有卡片。
+
+## 3. 页面与导航
+
+| 页面 | 主题 | 截图 | 导航步骤 |
+| --- | --- | --- | --- |
+| 今天 | 浅色/深色 | `evidence/pages/today-light.png`、`today-dark.png` | 启动固定数据后默认今天 |
+| 收集箱 | 浅色 | `inbox-light.png` | 固定数据直接进入收集箱，保留 `工作 · #本周` 筛选 |
+| 快速录入 | 浅色/深色 | `quick-add-light.png`、`quick-add-dark.png` | FAB 或分享文本打开；标题、描述、日期与提醒 chip |
+| 任务编辑器 | 浅色 | `task-editor-light.png` | 打开 `每周复盘项目进度` |
+| 日历 | 浅色/深色 | `calendar-expanded-light.png`、`calendar-expanded-dark.png` | 月视图点击 17 日，展开当天任务 |
+| 矩阵 | 浅色 | `matrix-light.png` | 底栏切到矩阵 |
+| 设置 | 浅色/深色 | `settings-light.png`、`settings-dark.png` | 抽屉 → 设置 |
+| 设置底栏顺序 | 浅色 | `settings-light-bottom.png` | 设置页向下滚动到主导航 |
+| 200% 今天 | 深色 | `today-font200.png` | 系统 `font_scale=2.0` 后重开今天页 |
+| 200% 快速录入 | 深色 | `quick-add-font200.png` | 系统 `font_scale=2.0` 后打开快速录入 |
+
+Gallery 截图位于 `evidence/gallery-light.png`、`gallery-dark.png` 和
+`gallery-states.png`，同样使用 390×844 逻辑视口。
+
+## 4. Qh 结构基线
+
+- `QhDrawer` 负责侧栏品牌区、分类快捷卡、路线、筛选器、清单和管理入口。
+- `QhPageHeader` 负责任务、矩阵、日历页头的状态栏底色、顶部栏外壳和底部分隔线。
+- `QhIcon` 统一图标尺寸、tint 和 contentDescription；页面层直接导入 Material3
+  `Icon` 的数量为 0。
+- `QhTaskRow`：左侧完成框或外部日程图标，中间标题/备注/元信息，右侧分类 badge，
+  没有尾部 chevron，最小高度 56dp。
+- `QhSectionHeader`：圆点、标题、灰色计数；不使用 check 图标或 count pill。
+
+## 5. 对比度
+
+`QhButton` secondary 在浅色和深色都固定使用 `BlueSoft` 背景 + `Ink` 文字：
+
+| 主题 | 背景 | 文字 | 对比度 |
+| --- | --- | --- | --- |
+| 浅色 | `#EDF1FF` | `#182033` | 约 `14.4:1` |
+| 深色 | `#232C4C` | `#E7EBF5` | 约 `11.46:1` |
+
+`QhTextButton` 和 `QhChip` 在首选品牌色低于 4.5:1 时回退到当前主题的 `Ink`；
+`QhSnackbar` 深色 message/action 对比度约 `13.61:1` / `11.46:1`。单元测试
+`QhContrastTest` 覆盖这些普通字号组合。
+
+## 6. 200% 字体
+
+- 今天页标题、备注和元信息允许换行；任务行不再用单行横向挤压截断文本。
+- 快速录入标题在大字体下从单行切换为最多 4 行，并提高 sheet 最大高度，
+  保存动作仍可滚动到达。
+- 底栏、设置选项和筛选 chip 保持可点击面积。
+
+## 7. 允许差异与已知欠账
+
+允许差异：
+
+- 状态栏时间、电量、信号和系统导航键。
+- 字体栅格化、系统字体回退和输入法候选栏。
+- 系统权限弹窗、分享面板和文件选择器。
+
+已知欠账：
+
+- 45 个唯一 Material 图标仍通过 `QhIcon` 包装；还未全部换成仓库 SVG。
+- 任务、矩阵、日历页面的具体槽位仍位于 `MainActivity.kt`，共享外壳已抽成
+  `QhPageHeader`。
+- 第一批页面仍有 `MaterialTheme.colorScheme.*` 取色点，后续迁到语义 token。
+- 尚未与 HarmonyOS 做同状态 390 宽并排金标和同手势录屏。
+- 本轮按负责人要求未运行 500 条 Release 性能门禁。

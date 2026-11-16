@@ -18,6 +18,7 @@ fi
 VISUAL_PATTERN='androidx\.compose\.material3\.(Button|TextButton|OutlinedButton|IconButton|FloatingActionButton|OutlinedTextField|TextField|AlertDialog|DropdownMenu|DropdownMenuItem|Checkbox|Switch|RadioButton|FilterChip|AssistChip|InputChip|DatePickerDialog|TimePickerDialog|TopAppBar|CenterAlignedTopAppBar|NavigationBar|NavigationBarItem|TabRow|Tab)([[:space:]]|$)'
 PLATFORM_DIALOG_PATTERN='android\.app\.(DatePickerDialog|TimePickerDialog)'
 ICON_PATTERN='Icons\.(AutoMirrored\.)?(Filled|Outlined)\.[A-Za-z0-9_]+'
+DIRECT_ICON_IMPORT_PATTERN='^import androidx\.compose\.material3\.Icon$'
 TARGET_FILES=(
   MainActivity.kt
   QuickAddDialog.kt
@@ -47,10 +48,17 @@ collect_icons() {
   rg -n -o "$ICON_PATTERN" "$APP_SRC" --glob '*.kt' || true
 }
 
+collect_direct_icon_imports() {
+  rg -n "$DIRECT_ICON_IMPORT_PATTERN" "$APP_SRC" \
+    --glob '*.kt' \
+    --glob '!**/design/**' || true
+}
+
 VISUAL_DEBT="$(collect_visual)"
 PLATFORM_DIALOG_DEBT="$(collect_platform_dialogs)"
 ICON_DEBT="$(collect_icons)"
 ICON_UNIQUE="$(printf '%s\n' "$ICON_DEBT" | sed -n 's/.*Icons\.//p' | sort -u)"
+DIRECT_ICON_DEBT="$(collect_direct_icon_imports)"
 
 count_lines() {
   if [[ -z "$1" ]]; then
@@ -87,6 +95,25 @@ else
   printf '%s\n' "$ICON_UNIQUE"
 fi
 
+print_section "页面层 Icon 入口"
+if [[ -z "$DIRECT_ICON_DEBT" ]]; then
+  echo "PASS：页面层没有直接导入 Material3 Icon，统一经 QhIcon/QhIconButton。"
+else
+  printf '%s\n' "$DIRECT_ICON_DEBT"
+fi
+
+print_section "页面级 Qh 结构"
+for file in \
+  "$APP_SRC/design/QhDrawer.kt" \
+  "$APP_SRC/design/QhPageHeader.kt" \
+  "$APP_SRC/design/QhIcon.kt"; do
+  if [[ -f "$file" ]]; then
+    echo "PASS：${file#"$APP_SRC"/}"
+  else
+    echo "MISSING：${file#"$APP_SRC"/}"
+  fi
+done
+
 print_section "第一批页面 Qh 别名接入"
 for file in "${TARGET_FILES[@]}"; do
   path="$APP_SRC/$file"
@@ -115,6 +142,12 @@ else
   echo "MISSING：QhGalleryActivity debug 源集不存在。"
 fi
 
+if [[ -f app/src/debug/java/com/qinghui/tasks/QhGoldenSeedActivity.kt ]]; then
+  echo "PASS：QhGoldenSeedActivity 页面金标测试数据入口存在。"
+else
+  echo "MISSING：QhGoldenSeedActivity 页面金标测试数据入口不存在。"
+fi
+
 if rg -q 'android:name="\.QhGalleryActivity"' app/src/debug/AndroidManifest.xml 2>/dev/null; then
   echo "PASS：QhGalleryActivity 只在 debug Manifest 注册。"
 else
@@ -135,6 +168,7 @@ print_section "汇总"
 printf 'Material 视觉组件欠账：%s\n' "$VISUAL_COUNT"
 printf '原生日期/时间选择器欠账：%s\n' "$PLATFORM_COUNT"
 printf 'Material 图标欠账：%s 个唯一图标\n' "$ICON_COUNT"
+printf '页面层直接 Material3 Icon 导入：%s\n' "$(count_lines "$DIRECT_ICON_DEBT")"
 
 if [[ "$STRICT" -eq 1 && $((VISUAL_COUNT + PLATFORM_COUNT)) -gt 0 ]]; then
   exit 1

@@ -11,8 +11,8 @@
 - Android 实现：`app/src/main/java/com/qinghui/tasks/design/`。
 
 页面层可以使用 Compose 布局、滚动、输入、手势、无障碍和导航原语，以及
-`Scaffold`、`Surface`、`Text`、`Icon`；品牌按钮、选择、输入、弹层、任务行
-和反馈必须来自 `Qh*`。
+`Scaffold`、`Surface`、`Text`；品牌按钮、选择、输入、弹层、任务行、图标和
+反馈必须来自 `Qh*`。
 
 ## 2. Debug-only Gallery
 
@@ -34,7 +34,7 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 
 | 组件 | Android 实现 | 已覆盖状态 / 说明 |
 | --- | --- | --- |
-| `QhButton` | `QhButtons.kt` | primary、secondary、danger、loading、pressed、disabled |
+| `QhButton` | `QhButtons.kt` | primary、secondary（BlueSoft + Ink）、danger、loading、pressed、disabled |
 | `QhTextButton` | `QhButtons.kt` | default、danger、pressed、disabled |
 | `QhIconButton` | `QhButtons.kt` | default、pressed、disabled，48dp 触控区 |
 | `QhFloatingActionButton` | `QhButtons.kt` | default、pressed、disabled，56dp |
@@ -46,6 +46,9 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 | `QhTextField` | `QhInput.kt` | 单行、多行、focus、error、disabled |
 | `QhTopAppBar` | `QhTopAppBar.kt` | root、detail、search 槽位，可控制状态栏 inset |
 | `QhBottomBar` | `QhBottomBar.kt` | 2–5 项、选中、按压，可控制导航栏 inset |
+| `QhDrawer` | `QhDrawer.kt` | 品牌区、分类快捷卡、路线、筛选器、清单和底部管理入口 |
+| `QhPageHeader` | `QhPageHeader.kt` | 状态栏底色、顶部栏外壳和底部分隔线；页面只填槽位 |
+| `QhIcon` | `QhIcon.kt` | 统一默认 24dp、可覆盖尺寸、`LocalContentColor` tint 和 contentDescription |
 | `QhDialog` | `QhDialogs.kt` | `QhAlertDialog`，info/confirm/danger 内容由槽位组合 |
 | `QhSheet` | `QhFeedback.kt` | 顶部 28dp 圆角、拖拽条、sheet 阴影 |
 | `QhSnackbar` | `QhFeedback.kt` | message、action、深色反色容器 |
@@ -59,8 +62,8 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 
 ## 4. 第一批页面收口
 
-以下页面不再直接导入 Material3 默认按钮、输入框、弹窗、菜单、选择控件或浮钮；
-审计结果为 0：
+以下页面不再直接导入 Material3 默认按钮、输入框、弹窗、菜单、选择控件或浮钮，
+也不再直接导入 Material3 `Icon`；审计结果均为 0：
 
 - `QuickAddDialog.kt`
 - `TaskEditorSheet.kt`
@@ -72,27 +75,34 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 - `MainActivity.kt` 的任务、矩阵、日历页头/抽屉及状态弹层
 
 `QhTaskRow` 已从 `MainActivity.kt` 抽出，任务页、月历当天任务面板、日历日程区、
-搜索结果和已完成归档统一调用同一组件。页面仍保留 `Scaffold`、`Surface`、
-`Text`、`Icon` 等布局/语义原语，这是允许边界。
+搜索结果和已完成归档统一调用同一组件。`QhDrawer` 已接管侧栏品牌皮肤，
+`QhPageHeader` 已接管任务、矩阵、日历页头的状态栏底色和外层结构。页面仍保留
+`Scaffold`、`Surface`、`Text` 等布局/语义原语，这是允许边界。
+
+`QhTaskRow` 与 `QhSectionHeader` 是 Android 和 HarmonyOS 的共同基线：
+
+- 任务行右侧是分类 badge，没有尾部 chevron，最小高度 56dp。
+- 区段头为圆点、标题和灰色计数，不使用 check 图标或 count pill。
+- 200% 字体下任务标题、备注和元信息允许换行，不靠横向挤压截断。
 
 ## 5. 仍需偿还
 
 使用 `tools/qh_usage_audit.sh` 重复检查，当前结果：
 
 - 页面层未封装的 Material3 视觉组件：`0`。
-- `MainActivity.kt` 仍导入 `android.app.DatePickerDialog` /
-  `android.app.TimePickerDialog`，只存在于已无调用的旧 `TaskEditorDialog`；
-  下一批删除该死代码或迁到 `QhDatePickerDialog` / `QhTimePickerDialog`。
+- 页面层直接导入 Material3 `Icon`：`0`，统一经 `QhIcon` / `QhIconButton`。
+- 原生日期/时间选择器欠账：`0`。旧 `TaskEditorDialog` 已删除。
 - Material 图标：`45` 个唯一图标仍直接使用。主要分布在任务行、设置、同步、
-  管理页、快速录入和任务编辑器；本轮按任务要求保留，不做一次性全换。
-- `MainActivity.kt` 仍承载页头、抽屉、日历投影和旧同步弹层；新增功能继续禁止
-  堆入该文件。
-- `QhDrawer`、`QhCalendarMonthGrid`、`QhCalendarAgenda`、`QhMatrixQuadrant`、
-  `QhTaskEditor` 尚未形成独立组件 API；目前由页面级布局和 `Qh*` 基础件组合。
+  管理页、快速录入和任务编辑器；页面通过 `QhIcon` 封装，后续统一替换为仓库 SVG。
+- `MainActivity.kt` 仍承载任务、矩阵、日历页面的具体页头槽位、日历投影和同步弹层；
+  新增功能继续禁止堆入该文件。
+- `QhCalendarMonthGrid`、`QhCalendarAgenda`、`QhMatrixQuadrant`、`QhTaskEditor`
+  尚未形成独立组件 API；目前由页面级布局和 `Qh*` 基础件组合。
 - 第一批页面仍有 `MaterialTheme.colorScheme.*` 取色点。它们继承
   `QinghuiTheme`，不是 Material 默认组件皮肤，但下一批应统一换成
   `Ink`、`Muted`、`Blue`、`BlueSoft`、`Canvas` 等语义 token。
-- 浅色/深色截图已保存；390 宽归一化图和双端金标比对仍未完成。
+- Gallery 与页面金标已使用真实 390×844 逻辑视口；与 HarmonyOS 同状态并排金标
+  仍未完成。
 
 设备命令、截图、自动化结果和性能观察见
 `docs/android/DEVICE_ACCEPTANCE.md`。
@@ -109,10 +119,8 @@ tools/qh_usage_audit.sh
 
 ## 6. 下一批计划
 
-1. 删除 `MainActivity.kt` 中无调用的旧 `TaskEditorDialog`，清除原生日期/时间
-   选择器欠账。
-2. 从仓库统一 SVG 导出 Android 图标，按使用频率替换 45 个 Material 图标。
-3. 抽取 `QhDrawer`、`QhPageHeader`、`QhMatrixQuadrant`、`QhCalendarMonthGrid`
-   和 `QhTaskEditor`，把组件清单扩展到页面级骨架。
-4. 把第一批页面的 `MaterialTheme.colorScheme.*` 统一迁到语义 token。
-5. 生成 390 宽归一化截图，与 HarmonyOS 使用同一组 Gallery 数据和手势脚本验收。
+1. 从仓库统一 SVG 导出 Android 图标，按使用频率替换 45 个 Material 图标。
+2. 抽取 `QhMatrixQuadrant`、`QhCalendarMonthGrid`、`QhCalendarAgenda` 和
+   `QhTaskEditor`，把组件清单扩展到完整页面骨架。
+3. 把第一批页面的 `MaterialTheme.colorScheme.*` 统一迁到语义 token。
+4. 与 HarmonyOS 使用同一组 390×844 页面金标和手势脚本做并排验收。

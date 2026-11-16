@@ -1,12 +1,14 @@
-# Android Qh Gallery 设备验收
+# Android Qh Gallery 与页面金标验收
 
 日期：2026-11-17
 
-设备：`emulator-5556`（`sdk_phone64_arm64`，1080×2400）
+设备：`emulator-5556`（`sdk_phone64_arm64`，物理 1080×2400 / density 420）。
 
-测试数据：仅使用固定组件文案和本地测试任务 `QhTaskRow test`，没有真实用户数据。
+参考视口：临时设为 1170×2532 / density 480，即 390×844 逻辑尺寸；截图完成后
+已恢复物理显示。测试数据来自 debug-only `QhGoldenSeedActivity`，不写入 release，
+不含真实用户数据。
 
-## 构建与自动化
+## 1. 构建与自动化
 
 以下命令全部通过：
 
@@ -15,31 +17,30 @@
 ./gradlew :app:assembleDebug
 ./gradlew :app:lintDebug
 ./gradlew :app:assembleDebugAndroidTest
-./gradlew :app:assembleRelease :device-tests:assembleDebug
 ```
 
-- JVM 单测：59 个，0 失败。
+- JVM 单测：64 个，0 失败。
 - Lint：0 error，87 warning。
-- Compose 交互回归：24 个，42.942 秒，全部通过。
-- Release 黑盒性能回归：2 个，11.243 秒，全部通过。
-- `tools/qh_usage_audit.sh`：页面层 Material3 视觉组件 0；45 个唯一 Material
-  图标；2 个原生日期/时间选择器导入（旧 `TaskEditorDialog` 死代码）。
+- Compose 交互回归：24 个，45.966 秒，全部通过。
+- `tools/qh_usage_audit.sh`：
+  - 页面层 Material3 视觉组件：0；
+  - 页面层直接 Material3 `Icon`：0；
+  - 原生日期/时间选择器：0；
+  - 45 个唯一 Material 图标仍经 `QhIcon` 内部使用。
 
-## Gallery 走查
+本轮按要求未运行 500 条 Release 性能门禁。
 
-安装和启动：
+## 2. Gallery
 
-```bash
-adb -s emulator-5556 install -r app/build/outputs/apk/debug/app-debug.apk
-adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
-```
+390×844 逻辑视口下重新生成：
 
-结果：
-
-- 浅色冷启动 `TotalTime=1029ms`，状态 `ok`。
-- 系统深色模式冷启动 `TotalTime=1367ms`，状态 `ok`。
-- 页面内“浅色/深色”切换可用；截图包含状态栏与系统导航栏。
-- Gallery 顺序与 `design/parity/components.json` 对应，数据与共享 JSON 字节一致。
+- 浅色冷启动、深色冷启动均成功，状态栏与系统导航栏完整。
+- `QhButton` secondary 固定为 `BlueSoft + Ink`：
+  - 浅色 `#EDF1FF / #182033`，约 `14.4:1`；
+  - 深色 `#232C4C / #E7EBF5`，约 `11.46:1`。
+- `QhTextButton`、`QhChip` 在深色首选色不足 4.5:1 时回退到 `Ink`；
+  `QhSnackbar` message/action 对比度约 `13.61:1 / 11.46:1`。
+- Gallery 数据与 `design/parity/gallery-data.json` 字节一致，任务行备注不再重复日期。
 
 截图：
 
@@ -47,46 +48,67 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 
 ![Gallery 深色](evidence/gallery-dark.png)
 
-![QhTaskRow 与反馈组件状态](evidence/gallery-states.png)
+![Gallery 任务行与反馈状态](evidence/gallery-states.png)
 
-## 核心业务回归
+## 3. 页面金标
 
-```bash
-adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.MainActivity
-```
+固定任务、导航步骤和全部截图索引见 `docs/android/PARITY_REFERENCE.md`。
 
-结果：
+覆盖：
 
-- 任务页冷启动 `TotalTime=1347ms`，状态 `ok`。
-- 点击 FAB 打开快速录入，输入固定任务后用“添加任务”保存成功，页面显示
-  `1 项待完成`。
-- 点击任务行打开编辑器，控件树包含“保存任务”“更多设置”和标题
-  `QhTaskRow test`。
-- 系统返回关闭编辑器并回到任务页，任务行仍显示完成框和“生活”分类。
-- `QhTaskRow` 交互测试覆盖完成回调、长按快捷操作、重复实例“跳过本次”菜单
-  和外部日程只读展示。
+- 今天：逾期、今天、已完成分区。
+- 收集箱：`工作 · #本周` 分类和标签筛选。
+- 快速录入：标题、描述、日期、18:00 提醒。
+- 任务编辑器：标题、描述、检查清单、日期、每周重复入口。
+- 日历：日程月历展开当天任务。
+- 矩阵：四个象限均有任务卡。
+- 设置：主题、字号、品牌配色；第二张覆盖底栏顺序。
+- 深色补：今天、快速录入、日历、设置。
+- 200% 字体：今天和快速录入。
 
-截图：
+截图位置：
 
-![任务页 QhTaskRow 回归](evidence/task-page-light.png)
+- `docs/android/evidence/pages/today-light.png`
+- `docs/android/evidence/pages/today-dark.png`
+- `docs/android/evidence/pages/inbox-light.png`
+- `docs/android/evidence/pages/quick-add-light.png`
+- `docs/android/evidence/pages/quick-add-dark.png`
+- `docs/android/evidence/pages/task-editor-light.png`
+- `docs/android/evidence/pages/calendar-expanded-light.png`
+- `docs/android/evidence/pages/calendar-expanded-dark.png`
+- `docs/android/evidence/pages/matrix-light.png`
+- `docs/android/evidence/pages/settings-light.png`
+- `docs/android/evidence/pages/settings-light-bottom.png`
+- `docs/android/evidence/pages/settings-dark.png`
+- `docs/android/evidence/pages/today-font200.png`
+- `docs/android/evidence/pages/quick-add-font200.png`
 
-## 性能观察
+## 4. 设备交互走查
 
-500 条任务 Release 黑盒结果：
+在 390×844 参考视口完成：
 
-| 指标 | 结果 |
-| --- | --- |
-| 15 次 Tab 点击到辅助内容可读 | 中位 `216.09ms`，最大 `259.95ms` |
-| Tab 窗口帧 P50 / P95 / 最大 | `38.60 / 67.64 / 83.64ms` |
-| 月历展开窗口帧 P50 / P95 / 最大 | `28.24 / 61.94 / 64.25ms` |
-| 快速录入 IME 间隙 | `0px` |
+- 快速录入：分享文本 `今天18:00核对发布清单 提前30分钟`，保存后任务
+  `核对发布清单` 出现在今天页，计数从 3 增至 4。
+- 任务编辑：点击任务打开编辑器，控件树包含“保存任务”“更多设置”和任务标题；
+  返回后回到任务页。
+- 日历：点击当天日期，展开当天任务面板；系统返回关闭面板。
+- 矩阵：点击“上线前回归检查”打开任务编辑器。
+- 设置：侧栏打开设置，返回后回到今天页。
+- 首次保存带提醒任务时系统依次展示通知和精确闹钟授权页；这是 Android 系统权限
+  流程，不属于品牌页面。
 
-点击延迟满足 `<300ms`，但当前 `emulator-5556` / SwiftShader 环境的帧 P95 仍高于
-`docs/PERFORMANCE.md` 的 `<=25ms` 门禁。该结果与既有模拟器基线一致，不能作为
-实体机流畅度通过证据；本轮没有降低门禁或把帧数据写成通过。
+## 5. 200% 字体
 
-## 残余验收
+- 今天页任务标题、备注和元信息改为可换行布局，不再出现单行省略号。
+- 快速录入标题在大字体下允许多行，sheet 最大高度提高，日期/提醒 chip、
+  “详细设置”和“添加任务”仍可达。
+- 设置、底栏和筛选 chip 保持可点击面积。
 
-- 截图尚未缩放到 390 宽，也未与 HarmonyOS 同状态截图并排比对。
-- 深色业务页和 200% 字号尚未保存截图。
-- Gallery 的日期/时间选择器需要交互打开，主截图只展示入口与禁用态。
+## 6. 残余风险
+
+- 45 个 Material 图标仍是内部源，尚未统一导出仓库 SVG。
+- 任务、矩阵、日历页面的具体槽位仍在 `MainActivity.kt`；共享页头外壳已是
+  `QhPageHeader`。
+- 第一批页面仍有 `MaterialTheme.colorScheme.*` 取色点。
+- 未与 HarmonyOS 做同状态 390 宽并排金标和同手势录屏。
+- 本轮未重新跑 Release 性能门禁，沿用上一轮模拟器基线仅作参考。
