@@ -26,6 +26,7 @@ import com.qinghui.tasks.data.TaskPriority
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.design.QhBottomBar
 import com.qinghui.tasks.design.QhBottomBarItem
+import com.qinghui.tasks.design.QhButton
 import com.qinghui.tasks.design.QhCalendarAgenda
 import com.qinghui.tasks.design.QhChip
 import com.qinghui.tasks.design.QhDatePickerDialog
@@ -253,6 +254,30 @@ class InteractionRegressionTest {
         compose.onNodeWithContentDescription("菜单")
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun qhButtonLoadingKeepsContentWidth() {
+        compose.setContent {
+            TestTheme {
+                androidx.compose.foundation.layout.Column {
+                    QhButton(onClick = {}, modifier = Modifier.testTag("button-normal")) {
+                        Text("保存任务")
+                    }
+                    QhButton(
+                        onClick = {},
+                        modifier = Modifier.testTag("button-loading"),
+                        loading = true,
+                    ) {
+                        Text("保存任务")
+                    }
+                }
+            }
+        }
+
+        val normal = compose.onNodeWithTag("button-normal").fetchSemanticsNode().size.width
+        val loading = compose.onNodeWithTag("button-loading").fetchSemanticsNode().size.width
+        assertEquals(normal, loading)
     }
 
     @Test

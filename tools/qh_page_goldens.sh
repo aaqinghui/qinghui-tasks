@@ -135,6 +135,9 @@ sleep 1
 seed today
 capture today-light.png
 
+seed empty
+capture today-empty.png
+
 seed inbox
 capture inbox-light.png
 

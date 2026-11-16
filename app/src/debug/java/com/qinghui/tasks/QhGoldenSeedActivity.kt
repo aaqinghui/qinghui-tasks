@@ -51,7 +51,9 @@ class QhGoldenSeedActivity : Activity() {
                 ),
             ),
         )
-        TaskDatabase(context).use { it.upsertAll(goldenTasks(date, today)) }
+        if (scenario != "empty") {
+            TaskDatabase(context).use { it.upsertAll(goldenTasks(date, today)) }
+        }
         val calendar = scenario == "calendar"
         val agenda = scenario == "agenda"
         val matrix = scenario == "matrix"
