@@ -25,6 +25,7 @@
 
 - [x] HarmonyOS Command Line Tools 26.0.0、SDK API 26、`hdc` 和模拟器可用。
 - [x] 模拟器截图链路 `snapshot_display` 验证通过。
+- [x] 鸿蒙工作树迁到纯 ASCII 路径，规避 Hvigor 中文路径拒绝。
 - [x] 共享 ADR、组件清单、Gallery 数据和截图协议落库。
 - [ ] Android 页面层 Qh 收口清单和静态门禁。
 
