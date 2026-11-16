@@ -1,0 +1,220 @@
+# 清辉清单三端界面一致性方案
+
+目标：Android、iOS、HarmonyOS 在页面结构、视觉层级、颜色、间距、圆角、
+控件状态和交互反馈上保持一致，同时保留各平台的返回手势、输入法、无障碍、
+通知和系统权限能力。
+
+## 1. 结论
+
+**不采用“所有端都使用系统默认组件”的方案，也不建议现在整体迁移到跨端 UI 框架。**
+
+推荐方案：
+
+> **一套共享设计令牌 + 一套组件契约 + 三端原生实现的自有组件库。**
+
+平台 API 只作为底层能力，例如滚动、文本输入、手势、无障碍、导航栈、通知和
+输入法；品牌可见的按钮、任务行、顶栏、底栏、弹窗、日历格、复选框、筛选
+chip 和编辑面板全部由项目组件实现。
+
+“一致”指布局、间距、颜色、字体层级、状态和交互反馈一致，不要求像素完全相同。
+不同平台的中文字体抗锯齿、系统状态栏和键盘外观必然有差异；要求像素级一致
+需要统一字体并接受更高的包体和维护成本。
+
+## 2. 方案比较
+
+| 方案 | 一致性 | 原生体验 | 改造成本 | 结论 |
+| --- | --- | --- | --- | --- |
+| 三端直接用系统默认组件 | 低 | 高 | 低 | 不可接受，当前 iOS 已出现明显差异 |
+| 共享设计系统 + 三端原生实现 | 高 | 高 | 中 | **推荐** |
+| Flutter/React Native/KMP 统一 UI | 最高 | 中 | 极高 | 现有 Android/iOS 需重写，HarmonyOS 生态风险高 |
+| WebView 承载主界面 | 高 | 低 | 高 | 不采用，手势、性能、无障碍和卡片能力差 |
+
+不建议为了“UI 一样”把已经可用的 Android Compose 和 iOS SwiftUI 全部推倒。
+HarmonyOS 是新建端，正好从共享设计系统开始，不复制平台默认皮肤。
+
+## 3. 当前差距
+
+- Android：已有 `DesignSystem.kt` 的颜色/字号/形状 token，但仍有 Material 默认
+  按钮、输入框、列表和弹层样式，需要逐步包成 `Qh*` 组件。
+- iOS：当前大量使用 `TabView`、`List`、`ContentUnavailableView`、系统
+  `DatePicker` 和 SF Symbols，属于系统默认风格，和 Android 清辉视觉差异明显。
+- HarmonyOS：尚未开工，应按共享 token 和组件契约从零实现 ArkUI 组件。
+
+因此三端一致性的第一步不是鸿蒙，而是把 Android 的现有设计语言抽成跨端契约，
+然后重做 iOS 的高频页面，最后让鸿蒙按同一契约实现。
+
+## 4. 目录和单一事实源
+
+```text
+design/
+  tokens.json          # 颜色、字号、间距、圆角、控件尺寸、动效、断点
+  README.md            # token 使用和生成规则
+docs/
+  DESIGN.md            # 页面和交互规范
+  CROSS_PLATFORM_UI.md # 本文件：跨端组件与验收
+```
+
+页面和组件不得自行定义品牌色、圆角、阴影或动画时长。新增视觉值先进入
+`design/tokens.json`，再同步到三端。
+
+## 5. 组件契约
+
+以下组件必须由项目自有实现，三端名称、槽位、尺寸和状态保持一致：
+
+### 基础组件
+
+| 组件 | 关键状态 | 说明 |
+| --- | --- | --- |
+| `QhButton` | default/pressed/disabled/loading | 主按钮、次按钮、文字按钮、危险按钮 |
+| `QhIconButton` | default/pressed/disabled | 最小触控区 48 |
+| `QhCheckbox` | unchecked/checked/indeterminate/disabled | 圆形任务完成框，禁止矩形 ripple |
+| `QhSwitch` | on/off/disabled | 设置页使用 |
+| `QhChip` | default/selected/pressed | 筛选、分类、优先级 |
+| `QhTextField` | default/focused/error/disabled | 自绘容器，内部使用平台文本输入 |
+| `QhSheet` | opening/open/closing | 底部快速录入和筛选面板 |
+| `QhDialog` | open/confirm/danger | 删除、切换账号、冲突处理 |
+| `QhToast` / `QhSnackbar` | info/success/error/action | 完成撤销和同步反馈 |
+
+### 业务组件
+
+| 组件 | 关键状态 | 说明 |
+| --- | --- | --- |
+| `QhTaskRow` | normal/overdue/completed/selected | 左侧完成框、标题、副标题、右侧属性 |
+| `QhSectionHeader` | normal/collapsible | 逾期、今天、已完成 |
+| `QhTopBar` | root/detail/search | 标题、返回、搜索、更多 |
+| `QhBottomBar` | 2–5 items | 自定义底栏，不使用系统默认 Tab 皮肤 |
+| `QhDrawer` | closed/open | 侧栏、分类卡、管理入口 |
+| `QhCalendarMonthGrid` | normal/selected/today/overflow | 7 列日期格和任务条 |
+| `QhCalendarAgenda` | day/week/3-day | 时间轴和空白时段新建 |
+| `QhMatrixQuadrant` | high/medium/low/none | 四象限独立滚动 |
+| `QhTaskEditor` | create/edit/dirty/saving | 清单、优先级、日期、标签、待办 |
+| `QhEmptyState` | empty/search-empty/error | 图标、标题、说明、主操作 |
+
+### 平台原生但仍需品牌化的部分
+
+- 系统权限弹窗、分享面板、文件选择器、输入法键盘保持原生；
+- 系统返回手势、状态栏/导航栏安全区、触觉反馈按平台实现；
+- 通知和桌面卡片使用各平台能力，但颜色、字体层级和图标遵循 token。
+
+## 6. 图标和字体
+
+### 图标
+
+- 仓库维护一套自有 SVG 图标源，统一 24×24 网格、线宽和圆角；
+- Android 导出 vector drawable，iOS 导出 asset catalog，HarmonyOS 导出 media 资源；
+- 产品 UI 不使用 SF Symbols、Material Icons 或 SymbolGlyph 作为品牌图标；
+- 系统权限弹窗等不可控界面除外。
+
+### 字体
+
+如果要求高一致性，三端应打包同一套 OFL/开源中文字体并做字形子集。
+如果暂不打包统一字体，至少固定字号、行高、字重和截断规则，并在视觉验收中
+把字体差异标记为已知偏差。禁止一端使用系统圆体、另一端使用衬线体。
+
+## 7. 平台映射
+
+### Android
+
+- 底层：Compose 基础组件、`BasicTextField`、`Canvas`、`LazyColumn`、手势和
+  WindowInsets；
+- 自有层：`ui/components/Qh*.kt`，只读取 `DesignSystem.kt` 生成的 token；
+- Material3 只作为主题宿主和少量无障碍语义，不作为视觉默认来源；
+- 禁止在页面直接使用 `Color(0x...)`、Material 默认按钮和默认 TopAppBar。
+
+### iOS
+
+- 底层：SwiftUI 的 `Text`、`ScrollView`、`LazyVStack`、`Canvas`、`Shapes`、
+  `TextField` 和手势；
+- 自有层：`QinghuiDesignSystem.swift` + `Qh*` View；
+- 不再用默认 `List`、`TabView`、`NavigationStack` 的视觉皮肤承载主界面，
+  只保留导航和可访问性能力；
+- SF Symbols 不在产品界面使用，改用自有 SVG。
+
+### HarmonyOS
+
+- 底层：ArkUI 基础组件、`Navigation`/`NavPathStack`、`Tabs`、`Grid`、
+  `List`、`Swiper`、`TextInput`；
+- 自有层：`QinghuiTheme.ets` + `Qh*` 组件；
+- `Tabs` 只负责页面组织，Tab 条使用自定义组件；
+- 不使用系统默认按钮、列表和弹窗皮肤作为品牌界面；
+- 详细技术栈见 `docs/HARMONYOS.md`。
+
+## 8. 验收机制
+
+### 8.1 Token 门禁
+
+- `tokens.json` 是唯一源文件；
+- 生成或同步各端 token 后，CI 检查生成文件是否过期；
+- 静态检查禁止页面层出现裸颜色、裸圆角、裸动画时长。
+
+建议检查：
+
+```bash
+rg -n 'Color\(0x|\.blue\b|Color\.Blue|RoundedCornerShape\([0-9]' \
+  app/src/main/java ios/QinghuiTasks/Sources harmony/entry/src/main/ets
+```
+
+豁免文件只允许是各端 token/theme 文件。
+
+### 8.2 视觉金标
+
+固定同一组测试数据和逻辑尺寸（建议 390×844），三端各保存：
+
+1. 今天空态；
+2. 收集箱列表；
+3. 快速录入；
+4. 任务编辑器；
+5. 日程月历展开；
+6. 周时间轴；
+7. 四象限；
+8. 设置页。
+
+颜色、间距、圆角和控件高度必须一致；文字抗锯齿和系统字体允许容差。
+每次 UI 里程碑更新金标截图，不用真实用户数据。
+
+### 8.3 交互验收
+
+- 返回栈、键盘避让、滚动位置、筛选状态的语义一致；
+- 最小触控 48；
+- 200% 字体下主要标题和按钮不截断；
+- 颜色不是唯一状态表达；
+- TalkBack/VoiceOver/鸿蒙无障碍描述一致。
+
+## 9. 迁移顺序
+
+### 阶段 A：契约
+
+- 冻结 `design/tokens.json`；
+- 定义 `Qh*` 组件清单、状态和尺寸；
+- 建立裸样式检查。
+
+### 阶段 B：三端基础组件
+
+- Android 抽出 `QhButton`、`QhCheckbox`、`QhTextField`、`QhChip`、`QhSheet`；
+- iOS 建立同名 SwiftUI 组件；
+- HarmonyOS 建立同名 ArkUI 组件；
+- 三端先做静态组件预览页比对。
+
+### 阶段 C：高频页面
+
+- 今天、收集箱、快速录入、任务编辑器、设置；
+- 完成 Android/iOS 视觉统一后，再把同一组件契约用于鸿蒙。
+
+### 阶段 D：日历和矩阵
+
+- 月历、周视图、四象限；
+- 重复任务投影和日期切换性能测试。
+
+### 阶段 E：平台能力
+
+- 通知、后台同步、桌面卡片、系统权限；
+- 只要求品牌视觉一致，不要求系统弹窗和键盘外观一致。
+
+## 10. 禁止事项
+
+- 页面直接使用各平台默认品牌色或默认组件皮肤；
+- 三端各自维护一套无法对应的颜色/圆角常量；
+- 为了统一 UI 把整个应用迁移到未验证的跨端框架；
+- 使用 WebView 承载任务列表和编辑器；
+- 把系统状态栏、键盘、权限弹窗的外观当作品牌 UI 验收项；
+- 在未完成三端视觉金标前声称“界面已一致”。

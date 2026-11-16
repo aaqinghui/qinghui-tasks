@@ -37,11 +37,11 @@ Kotlin/Compose 或 SwiftUI 源码。可以复用的是协议、领域规则和�
 
 ## 3. 工程结构
 
-建议在仓库新增独立目录 `harmonyos/`，使用一个 `entry` HAP 起步；等同步、卡片和
+建议在仓库新增独立目录 `harmony/`，使用一个 `entry` HAP 起步；等同步、卡片和
 后台任务稳定后再拆 HSP 模块。
 
 ```text
-harmonyos/
+harmony/
   AppScope/
     app.json5                 # bundleName、版本号、图标
   entry/
@@ -99,9 +99,9 @@ https://developer.huawei.com/consumer/cn/doc/harmonyos-guides-V5/ide-project-str
 官方导航文档：
 https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/arkts-navigation-architecture
 
-### 可直接使用的 ArkUI 组件
+### 可作为底层的 ArkUI 组件
 
-任务编辑器、列表和日历需要的组件都包含在 ArkUI 内置组件中：
+任务编辑器、列表和日历需要的底层能力都包含在 ArkUI 内置组件中：
 
 - 容器/布局：`Column`、`Row`、`Stack`、`Flex`、`Scroll`、`List`、`ListItem`、
   `Grid`、`GridItem`、`Swiper`、`Tabs`；
@@ -112,6 +112,10 @@ https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/arkts-navigation-a
 
 组件总表可从官方组件参考进入：
 https://developer.huawei.com/consumer/cn/doc/harmonyos-references-V2/ts-components-summary-0000001478181369-V2/
+
+但品牌界面不能直接使用这些组件的默认皮肤。鸿蒙端必须按
+`docs/CROSS_PLATFORM_UI.md` 实现项目自有 `Qh*` 组件，ArkUI 组件只负责布局、
+输入、滚动、手势和无障碍；具体尺寸、颜色、圆角和状态读取 `design/tokens.json`。
 
 ### 月历实现策略
 

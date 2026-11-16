@@ -3,7 +3,8 @@
 本文件是仓库级执行约定。开始任何开发前，先读本文件、`README.md`、
 `docs/ROADMAP.md` 和 `docs/PERFORMANCE.md`；涉及数据或接口时同时读
 `docs/DATA_MODEL.md`、`docs/API.md` 和 `docs/USER_SYSTEM.md`；涉及鸿蒙端时
-先读 `docs/HARMONYOS.md`。
+先读 `docs/HARMONYOS.md` 和 `docs/HARMONYOS_SETUP.md`；涉及任何界面改动时先读
+`docs/CROSS_PLATFORM_UI.md` 和 `design/tokens.json`。
 
 ## 1. 产品目标
 
@@ -41,7 +42,7 @@
 - `app/src/main/java/com/qinghui/tasks/notifications/`：提醒调度与通知动作。
 - `prototype/`：用于快速验证交互的 HTML 原型，不是生产数据源。
 - `ios/`：SwiftUI 客户端与跨端同步核心；未完成前不得声称 iOS 可交付。
-- `harmonyos/`：规划中的 HarmonyOS NEXT 客户端；技术栈和组件约束见 `docs/HARMONYOS.md`，环境未就绪前不创建空壳工程。
+- `harmony/`：规划中的 HarmonyOS NEXT 客户端；技术栈和组件约束见 `docs/HARMONYOS.md`，环境未就绪前不创建空壳工程。
 - `docs/`：产品、设计、架构、数据模型、接口和路线图。
 - `docs/PERFORMANCE.md`：主分区、月历、矩阵、录入和大列表的性能红线与验收命令。
 
@@ -99,7 +100,7 @@ HarmonyOS SDK 26.0.0 Release（API 26），新代码使用状态管理 V2。
 - 提醒用 `reminderAgentManager`，后台同步用 `WorkSchedulerExtensionAbility`，
   桌面卡片用 Form Kit；不要假设它们与 Android 的 AlarmManager/WorkManager 等价。
 - 首版不引入重型 UI 框架；第三方包必须锁定版本并检查 API 兼容性。
-- 环境就绪后先在 `harmonyos/` 生成可运行骨架，再按任务闭环、同步、日历、卡片的顺序推进。
+- 环境就绪后先在 `harmony/` 生成可运行骨架，再按任务闭环、同步、日历、卡片的顺序推进。
 - 没有通过 `hvigorw`/DevEco 构建和真机/模拟器验收前，不得把鸿蒙端标记为可交付。
 
 ## 4. 代码规范
@@ -153,6 +154,14 @@ HarmonyOS SDK 26.0.0 Release（API 26），新代码使用状态管理 V2。
 - 返回层级固定为“弹层 → 编辑/二级页 → 搜索/抽屉 → 主分区 → 任务子页 → 桌面”。
 - 跨主分区返回必须恢复滚动位置；完成等破坏性操作必须提供 Snackbar 撤销。
 - 使用统一视觉 token，颜色、圆角、字号和间距不得在组件里散落魔法值。
+- `design/tokens.json` 是三端设计令牌唯一源文件；页面层禁止写裸颜色、裸圆角或裸动效时长。
+- 品牌可见的按钮、任务行、顶栏、底栏、弹层、复选框、chip 和月历格必须使用项目自有 `Qh*` 组件；
+  平台组件只能作为滚动、输入、手势、无障碍和导航能力的底层实现。
+- 动态取色默认关闭；开启时视为平台个性化，不作为三端一致性验收基准。
+- 产品图标使用仓库自有 SVG，不使用 SF Symbols、Material Icons 或 HarmonyOS SymbolGlyph；
+  系统权限弹窗、分享面板、文件选择器和输入法键盘保持原生。
+- Android、iOS、HarmonyOS 的同一 UI 里程碑必须按同一组测试数据和逻辑尺寸保存视觉金标；
+  未完成三端比对前不得声称界面已一致。
 - 外观偏好只通过 `AppPreferences` 写入；颜色同时更新 MaterialTheme 与
   `LocalQinghuiColors`，字号必须同时缩放显式 `sp` 和 Material Typography。
 - 底栏顺序由 DataStore 驱动；隐藏页面不等于删除路由，返回根页必须使用

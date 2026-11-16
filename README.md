@@ -6,6 +6,8 @@
 交互与视觉重构的设计依据、组件规范和验收记录见 [docs/INTERACTION_REDESIGN.md](docs/INTERACTION_REDESIGN.md)。
 性能红线、Tier A/B/C 风险分级和按需设备测试要求见 [docs/PERFORMANCE.md](docs/PERFORMANCE.md)。
 HarmonyOS NEXT 客户端的技术栈、组件、接口和分阶段实施建议见 [docs/HARMONYOS.md](docs/HARMONYOS.md)。
+Android、iOS、HarmonyOS 的共享设计令牌与自有组件契约见
+[docs/CROSS_PLATFORM_UI.md](docs/CROSS_PLATFORM_UI.md) 和 [design/tokens.json](design/tokens.json)。
 
 ## 首版能力
 

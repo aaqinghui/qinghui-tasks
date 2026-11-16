@@ -8,10 +8,15 @@
 不复制滴答清单的商标、插画、图标或专有页面素材。可参考其信息层级和
 移动端密度，但所有图标、组件、配色实现应属于本项目。
 
+本规范适用于 Android、iOS 和 HarmonyOS。三端共享 `design/tokens.json`
+和 `docs/CROSS_PLATFORM_UI.md` 的组件契约；`DesignSystem.kt` 只是 Android
+当前实现，不是完整的三端契约。平台默认组件不能直接作为品牌界面。
+
 ## 2. 设计 Token
 
-`DesignSystem.kt` 是颜色、字体、形状和按压动效的唯一入口。组件不得再散落
-新的品牌色、圆角或动画时长。
+`design/tokens.json` 是颜色、字体、形状、控件尺寸和按压动效的唯一源文件。
+各端生成或同步自己的 token 文件；组件不得再散落新的品牌色、圆角或动画时长。
+新增或修改视觉值先改源文件，再同步 Android、iOS 和 HarmonyOS。
 
 ### 2.1 语义颜色
 
