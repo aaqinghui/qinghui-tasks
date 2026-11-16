@@ -34,7 +34,7 @@
 | Android Debug / R8 Release 构建 | 通过 |
 | Kotlin JVM 测试 | 59 个通过 |
 | Compose UI 设备测试 | 14 个通过 |
-| Go 测试 | 9 个通过 |
+| Go 测试 | 10 个通过 |
 | Go race detector / vet | `go test -race ./...`、`go vet ./...` 通过 |
 | Go Linux 交叉编译 | `CGO_ENABLED=0 GOOS=linux GOARCH=amd64` 构建通过 |
 | Android lint | 0 error，79 warning，3 hint |
@@ -45,6 +45,7 @@
 | Docker Compose | `docker compose config` 解析通过 |
 | Docker 镜像构建 | 未执行：本机 Docker/OrbStack daemon 未启动 |
 | MySQL 实例运行 | 通过：MySQL 8.4.3，`utf8mb4_0900_ai_ci`，Go 服务自动创建 17 张项目表 |
+| Android ↔ MySQL 同步 | 通过：服务器创建任务 → App 拉取显示 → App 完成 → 服务器确认 `completed=true`、`version=2` |
 | CalDAV 实例联调 | 未执行：没有可用 CalDAV 测试账户；使用 `emersion/go-webdav` 客户端实现 |
 
 ### 3.1 500 条任务 Release 性能
