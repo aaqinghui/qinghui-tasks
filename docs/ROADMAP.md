@@ -71,7 +71,18 @@
 - [DONE] 快速录入标题/描述/多行输入均与 IME 保持 0px 缝隙。
 - [DOING] 月历日期投影缓存与固定尺寸展开布局已完成；500 条任务性能门禁仍需在实体机重建基线。
 - [DONE] R8 优化包、独立黑盒设备验收 APK 与窗口帧基线。
-- [TODO] iOS 模拟器和鸿蒙端构建验证；未验证前保持非交付状态。
+- [DOING] 鸿蒙端官方技术栈调研完成，见 `docs/HARMONYOS.md`；环境、工程和设备验收尚未开始。
+- [TODO] iOS 模拟器构建验证；未验证前保持非交付状态。
+
+## P4：鸿蒙端
+
+- [DONE] 调研 DevEco/SDK 版本、ArkTS/ArkUI、Navigation、状态管理 V2、HTTP、RelationalStore、提醒、后台任务、Form Kit、测试与签名。
+- [TODO] DevEco Studio 环境、SDK 26、调试签名和模拟器/真机。
+- [TODO] `harmonyos/` Stage 工程骨架、Navigation + 三个主 Tab、主题与安全区。
+- [TODO] RelationalStore 本地任务闭环、任务编辑器和代理提醒。
+- [TODO] 登录/注册、Asset Store 会话、HTTP revision pull/push 和多用户隔离。
+- [TODO] 月历/矩阵、重复任务动态投影、Form Kit 今日任务卡片。
+- [TODO] Hypium/UiTest、真机通知/后台/卡片验收和发布签名。
 
 ## 已知风险
 

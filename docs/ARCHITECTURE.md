@@ -134,3 +134,32 @@ tools/android-device-tests/ # R8 优化包独立黑盒验收
 - API 无状态，数据库持久化；每日备份并按保留策略归档。
 - 客户端只信任 HTTPS（开发环境可显式允许局域网 HTTP）。
 - 服务器时间同步 NTP；数据库统一 UTC。
+
+## 9. HarmonyOS 客户端目标
+
+鸿蒙端是独立 ArkTS/ArkUI 客户端，不复用 Kotlin/SwiftUI 源码，但复用 HTTP API、数据模型、
+备份 JSON 和重复任务语义。目标分层：
+
+```text
+Navigation / Tabs / Grid / List（ArkUI）
+        |
+        v
+UI state（状态管理 V2）
+        |
+        v
+TaskRepository + MetadataStore
+        |
+        +---- RelationalStore（任务、检查项、提醒、outbox）
+        +---- Preferences（主题、字号、自动同步）
+        +---- Asset Store / HUKS（会话令牌）
+        |
+        v
+SyncCoordinator
+        |
+        +---- NetworkKit http（账号、任务、revision pull/push）
+        +---- reminderAgentManager（代理提醒）
+        +---- WorkSchedulerExtensionAbility（延迟同步）
+        +---- Form Kit（桌面卡片）
+```
+
+详细技术选型、SDK 版本、组件和风险见 `docs/HARMONYOS.md`。
