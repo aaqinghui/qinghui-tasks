@@ -1,32 +1,45 @@
-# 清辉清单鸿蒙端开发环境
+# 清辉清单鸿蒙端 CLI 开发环境
 
-本文记录 HarmonyOS 原生客户端的开发环境基线。目标是使用 ArkTS + ArkUI 开发
-Stage 模型应用，为后续通知、小组件、本地数据库和清辉服务器同步提供原生能力。
+本文记录 HarmonyOS 原生客户端的开发环境基线。代码编写、构建、安装、日志和自动化
+全部使用命令行完成，不要求安装 DevEco Studio IDE。
 
-## 1. 当前结论
+## 1. 技术路线
 
 - 技术路线：HarmonyOS 原生应用，使用 ArkTS、ArkUI 和 Stage 模型。
-- 推荐工具链：DevEco Studio 26.0.0 Release，HarmonyOS SDK API 26.0.0 Release。
-- 不建议主开发使用 26.0.1 Beta1；它只用于提前验证 26.0.1 新特性。
-- 不建议首版采用 Flutter 或第三方 OpenHarmony 适配层。通知、小组件、后台任务、
-  签名和真机调试都需要原生 HarmonyOS 能力。
-- 清辉 Go 服务端不需要为本阶段改动。客户端完成空工程后，再按 `/v1` 接入登录和同步。
+- 构建工具：HarmonyOS Command Line Tools、SDK、Hvigor、ohpm、hdc、Emulator。
+- 运行验证：HarmonyOS 本地模拟器或 `hdc` 连接的真机。
+- 代码编辑：Codex / AI Agent 直接修改工程文件和配置。
+- “API 9 或 API 12”属于旧教程口径；新建工程使用当前稳定 SDK，
+  再单独设置合理的最低兼容版本。
+- 不采用 Flutter 或第三方 OpenHarmony 适配层。通知、小组件、后台任务、签名和
+  真机调试都需要原生 HarmonyOS 能力。
 
-2026-11-17 的官方版本配套如下：
+这与当前 Android 工程的结构相同：
 
-| 组件 | 推荐版本 |
+| Android CLI | HarmonyOS CLI |
 | --- | --- |
-| DevEco Studio | 26.0.0 Release（当前补丁 26.0.0.865，以下载中心为准） |
+| Android Command Line Tools | HarmonyOS Command Line Tools |
+| Gradle wrapper | `hvigorw` |
+| Gradle 依赖管理 | `ohpm` |
+| `adb` | `hdc` |
+| Android Emulator | HarmonyOS Emulator |
+| APK / AAB | HAP / APP |
+
+2026-11-17 的参考版本：
+
+| 组件 | 版本 |
+| --- | --- |
+| HarmonyOS Command Line Tools | 26.0.0 Release（当前官方配套页为 26.0.0.821） |
 | HarmonyOS SDK | 26.0.0 Release SDK |
-| HarmonyOS Emulator | 26.0.0.402 |
-| Hvigor | 6.26.9 |
+| HarmonyOS Emulator | 26.0.0.400 |
+| Hvigor | 6.26.4 |
 | ohpm | 26.0.0.630 |
-| Node.js | 24.14.1，随 DevEco Studio / Command Line Tools 提供 |
+| Node.js | 24.14.1，随 Command Line Tools 提供 |
 | JDK | 21 |
 | 开发语言 | ArkTS |
 
-不要单独全局安装一套 `ohpm`、`hvigor` 或 Node.js 去覆盖 DevEco Studio 自带工具。
-IDE 内构建应优先使用 IDE 的终端和其内置工具链。
+版本号只作基线。最终以华为下载中心和工具自身输出的版本为准；
+不要混用不同 API 版本的 SDK、Hvigor 和工程配置。
 
 ## 2. 当前 Mac 检查结果
 
@@ -34,57 +47,61 @@ IDE 内构建应优先使用 IDE 的终端和其内置工具链。
 
 | 项目 | 当前状态 | 结论 |
 | --- | --- | --- |
-| macOS 与芯片 | macOS 26.5，Apple M4，arm64 | 满足当前 DevEco Studio 要求 |
-| 内存 | 16 GB | 满足官方推荐配置 |
-| 可用磁盘 | 约 6.4 GB | 不满足安装要求 |
+| macOS 与芯片 | macOS 26.5，Apple M4，arm64 | 支持当前 HarmonyOS 工具链 |
+| 内存 | 16 GB | 足够运行 CLI、构建和单个模拟器 |
+| 可用磁盘 | 约 6.4 GB | 可先安装 CLI，模拟器容量需要安装后实测 |
 | JDK 21 | 已安装：`/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home` | 可用，但默认 shell 仍是 JDK 17 |
-| Node.js | 系统默认 22.22.2 | 不影响 IDE；IDE 自带 Node.js 24.14.1 |
-| DevEco Studio | 未安装 | 待安装 |
-| HarmonyOS SDK / 模拟器 | 未安装 | 待配置 |
-| `ohpm` / `hvigorw` / `hdc` | 当前不在 PATH | 安装 IDE 后使用内置工具 |
-| 仓库鸿蒙工程 | 不存在 | 下一步创建 `harmony/` 工程 |
+| Node.js | 系统默认 22.22.2 | 不用于构建；使用工具链自带 Node.js |
+| DevEco Studio | 未安装 | 不需要 |
+| HarmonyOS Command Line Tools / SDK / 模拟器 | 未安装 | 待安装 |
+| `ohpm` / `hvigorw` / `hdc` / `Emulator` | 当前不在 PATH | 安装后加入 PATH |
+| 仓库鸿蒙工程 | 不存在 | 工具可用后创建 `harmony/` |
 
-### 磁盘是当前阻塞项
+### 磁盘口径
 
-华为官方页面给出的 DevEco Studio 运行要求是硬盘 100 GB 及以上。当前系统盘只剩约
-6.4 GB，不能直接安装 IDE、SDK、模拟器镜像和构建缓存。
+官方系统要求页写的“100 GB 及以上”是完整 IDE、多个 SDK、模拟器、缓存和长期升级的
+宽松容量建议，不是 CLI 安装包的硬性大小。
 
-安装前至少应先释放 30–50 GB；官方推荐预留 100 GB。以下目录只是本次检查发现的占用项，
-不能在未确认内容时直接删除：
+只使用 Command Line Tools 并使用真机时，磁盘需求会明显降低。加入本地模拟器后，
+还需要镜像文件和模拟器可写数据，实际大小取决于所选系统版本。当前 6.4 GB 可以先下载
+工具并实测；如果模拟器安装空间不足，再清理缓存或改用真机。
 
-| 目录 | 当前占用 | 说明 |
+不能在没有确认内容时直接删除以下目录：
+
+| 目录 | 本次检查占用 | 说明 |
 | --- | ---: | --- |
-| `~/.gradle` | 11 GB | Android 依赖和构建缓存，可重建，但下次构建会重新下载 |
-| `~/.android` | 9.7 GB | 可能包含 AVD 镜像；删除前确认是否还需要 Android 模拟器 |
-| `~/Library/Caches` | 8.3 GB | 多个应用缓存，需要逐项确认 |
+| `~/.gradle` | 约 11 GB | Android 构建缓存，可重建，但下次构建会重新下载 |
+| `~/.android` | 约 9.7 GB | 可能包含现有 Android AVD |
+| `~/Library/Caches` | 约 8.3 GB | 多个应用缓存，需要逐项确认 |
 
-如果本机空间长期不足，应优先把 Android AVD、下载缓存或鸿蒙 SDK/模拟器规划到外置
-SSD，而不是反复清理系统盘。
+## 3. 安装命令行工具
 
-## 3. 安装步骤
-
-### 3.1 下载 DevEco Studio
+### 3.1 下载
 
 1. 登录华为开发者联盟账号。
-2. 打开 [DevEco Studio 产品页](https://developer.huawei.com/consumer/cn/deveco-studio/)。
-3. 下载 macOS ARM64 版本，不要下载 x86 版本。
-4. 将 `DevEco-Studio.app` 放入 `/Applications`。
-5. 首次启动时允许其安装必要的系统组件，并在
-   `DevEco Studio > About DevEco Studio` 中确认版本为 26.0.0 Release。
+2. 打开 [DevEco Studio 下载页](https://developer.huawei.com/consumer/cn/deveco-studio/)。
+3. 在下载列表中选择 `Command Line Tools`，不要下载完整 DevEco Studio。
+4. 选择 macOS ARM64 / Apple Silicon 版本。
+5. 下载完成后记录压缩包 SHA-256，并核对文件大小。
 
-### 3.2 安装 SDK
+Command Line Tools 不需要 IDE，包含 HarmonyOS SDK、Hvigor、ohpm、hdc、Node.js
+和命令行模拟器组件。
 
-首次启动后打开 SDK Manager：
+### 3.2 解压
 
-1. 安装 HarmonyOS 26.0.0 Release SDK。
-2. 安装 ArkTS、ArkUI、预览器和构建工具组件。
-3. 接受许可协议，等待 SDK 校验完成。
-4. 在 `Help > About HarmonyOS SDK` 确认 SDK 与 IDE 是配套版本。
-5. 不要在第一个工程里同时混用 API 22、API 24 和 API 26 构建插件。
+建议把工具放在仓库外，例如：
 
-### 3.3 配置 JDK 21
+```text
+~/Library/Huawei/command-line-tools/
+~/Library/Huawei/Sdk/
+```
 
-DevEco Studio 可以使用内置 JDK。使用命令行或独立 Command Line Tools 时推荐 JDK 21：
+不要把 SDK、模拟器镜像或账号证书放进代码仓库。解压路径确定后，再根据实际目录设置
+`DEVECO_SDK_HOME` 和 PATH，不要照搬旧教程中的 Windows 路径。
+
+### 3.3 JDK 21
+
+命令行构建使用 JDK 21：
 
 ```bash
 export JAVA_HOME="/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home"
@@ -92,26 +109,43 @@ export PATH="$JAVA_HOME/bin:$PATH"
 java -version
 ```
 
-预期主版本为 21。不要为了鸿蒙工程覆盖 Android 工程固定的 JDK 17；应在项目级脚本、
-IDE Terminal 配置或 CI 环境中设置 `JAVA_HOME`。
+预期主版本为 21。不要把 JDK 21 强制设为所有项目默认值，Android 工程仍使用其固定
+JDK 17。可以在鸿蒙项目的本地脚本、IDE Terminal 或 CI 环境中设置。
 
-### 3.4 创建第一个工程
+### 3.4 定位工具
 
-在仓库中新建独立目录 `harmony/`，建议使用以下模板：
+解压后先确认实际可执行文件位置：
 
-| 配置项 | 选择 |
-| --- | --- |
-| Template | Application / Empty Ability |
-| Language | ArkTS |
-| Model | Stage |
-| Compile SDK | HarmonyOS 26.0.0 |
-| Device | Phone |
-| Bundle name | 先确认 AGC 可用后使用 `com.qinghui.tasks` |
+```bash
+find "$HOME/Library/Huawei" -type f \
+  \( -name ohpm -o -name hvigorw -o -name hdc -o -name Emulator \) \
+  -print
+```
 
-第一阶段的 `compatibleSdkVersion` 保持 DevEco Studio 模板默认值。确认目标手机的系统
-API 后再调整；不要直接把最低兼容版本设为 26.0.0，否则旧设备无法安装。
+确认后把包含工具的目录加入 PATH，并把 SDK 根目录设为：
 
-生成后的核心目录应为：
+```bash
+export DEVECO_SDK_HOME="$HOME/Library/Huawei/Sdk"
+```
+
+具体目录以当前 Command Line Tools 文档和包内结构为准。不要把未确认的旧版路径写入
+仓库脚本。
+
+### 3.5 验证
+
+```bash
+ohpm --version
+hvigorw --version
+hdc version
+Emulator -list-avds
+```
+
+四条命令都能执行后，CLI 环境才视为安装完成。
+
+## 4. 创建工程
+
+在仓库顶层新建 `harmony/`，使用官方 Empty Ability 模板或仓库内保存的最小模板。
+AI 可以直接创建和维护以下结构：
 
 ```text
 harmony/
@@ -130,54 +164,72 @@ harmony/
 └── hvigorw
 ```
 
-不要在仓库根目录生成新的 HarmonyOS 工程，也不要覆盖现有 Android、iOS、Go 服务端
-和 `prototype/`。
+第一阶段配置：
 
-### 3.5 创建模拟器
+| 配置项 | 选择 |
+| --- | --- |
+| Language | ArkTS |
+| Model | Stage |
+| Compile SDK | HarmonyOS 26.0.0 |
+| Device | Phone |
+| Bundle name | 先确认 AGC 可用后使用 `com.qinghui.tasks` |
 
-1. 打开 `Tools > Device Manager`。
-2. 安装一个 Phone 系统镜像。
-3. 创建一个本地模拟器并启动。
-4. 在 Device Manager 中确认设备在线。
-5. 运行 `Empty Ability`，确认可以在模拟器中看到 Hello World。
+`compatibleSdkVersion` 保持模板默认值。确认目标手机的系统 API 后再调整；
+不要直接把最低兼容版本设为 26.0.0，否则旧设备无法安装。
 
-### 3.6 真机调试
+工程建立后，AI 可以直接修改 ETS、资源、模块配置和构建脚本，不需要打开 IDE。
 
-1. 在手机设置中连续点击版本号开启开发者模式。
-2. 打开 USB 调试和“仅充电时允许调试”等必要开关。
-3. USB 连接 Mac，并在手机上允许调试授权。
-4. 在 DevEco Studio 中选择真机运行。
-5. 使用 `hdc list targets` 确认设备可见。
+## 5. 模拟器
 
-如果 `hdc` 不在 PATH，先使用 DevEco Studio 内置终端；安装完成后再从 SDK 的
-`toolchains` 目录定位，不要把当前未知路径硬编码到脚本。
+模拟器通过 Command Line Tools 自带的 `Emulator` 管理，不需要 DevEco Studio。
 
-### 3.7 签名
-
-调试构建使用 DevEco Studio 的自动签名：
-
-1. 登录华为开发者账号。
-2. 打开 `File > Project Structure > Signing Configs`。
-3. 启用自动生成签名。
-4. 连接真机，确认 Debug HAP 可以安装。
-
-正式发布需要 AppGallery Connect 中的应用、证书和 Profile。不要在仓库提交
-`.p12`、`.cer`、`.p7b`、密码或真实设备标识。
-
-## 4. 构建与验证
-
-IDE 内验证顺序：
-
-1. `Build > Clean Project`
-2. `Build > Build Hap(s)/APP(s)`
-3. 模拟器安装运行
-4. 真机安装运行
-5. 检查 Debug HAP 产物和签名
-
-使用项目自带 wrapper 的命令行构建可以写成：
+先查看可用镜像和设备：
 
 ```bash
-cd harmony
+Emulator -list-avds
+```
+
+安装一个手机模拟器镜像时，使用官方帮助确认当前可用参数：
+
+```bash
+Emulator --help
+```
+
+官方命令行模拟器文档给出的通用流程是：
+
+```bash
+Emulator -install \
+  -deviceType phone \
+  -osVersion "<工具支持的 HarmonyOS 版本>" \
+  -imageRoot "$DEVECO_SDK_HOME" \
+  -force
+
+Emulator @<EmulatorName>
+hdc list targets
+```
+
+不要把示例中的系统版本写死到脚本。不同 SDK 包支持的镜像版本不同，应以
+`Emulator --help`、`-list-avds` 或官方 CLI 文档为准。
+
+当前只规划一个 Phone 模拟器。不要预下载多个 API、平板、折叠屏和穿戴镜像。
+
+## 6. 签名
+
+模拟器和真机安装都需要已签名的 HAP。没有 IDE 时使用 AppGallery Connect 的
+证书和 Profile，与工程 `build-profile.json5` 的 signingConfig 绑定。
+
+要求：
+
+- 调试签名和发布签名分开。
+- `.p12`、`.cer`、`.p7b`、密码和真实设备标识不提交 Git。
+- 签名文件放在仓库外，使用本机安全存储或 CI Secret。
+- 模拟器调试优先使用本地调试签名；对外发布再使用正式 Profile。
+
+## 7. 构建与安装
+
+在 `harmony/` 目录执行：
+
+```bash
 ./hvigorw clean --no-daemon
 ./hvigorw --mode module \
   -p product=default \
@@ -186,20 +238,41 @@ cd harmony
   assembleHap --no-daemon
 ```
 
-实际任务名和参数以当前工程生成的 `hvigorw --help` 及官方 Command Line Tools 文档为准。
+构建完成后，用 `hdc` 安装和启动：
+
+```bash
+hdc install -r <path-to-signed.hap>
+hdc shell aa start -a EntryAbility -b com.qinghui.tasks
+```
+
+检查应用是否安装：
+
+```bash
+hdc shell bm dump -n com.qinghui.tasks
+```
+
+查看日志：
+
+```bash
+hdc shell hilog
+```
+
+UI 走查可以通过 `hdc` 截图、UI 自动化测试和真机操作完成，不依赖 IDE Previewer。
+具体任务名和参数以工程生成的 `hvigorw --help` 及官方 Command Line Tools 文档为准。
 HarmonyOS 产物是 HAP/APP，不是 Android APK。
 
-环境验收必须同时满足：
+## 8. 验收标准
 
-- `About DevEco Studio` 显示 26.0.0 Release 或明确的后续稳定版。
-- `About HarmonyOS SDK` 显示 API 26.0.0 Release。
-- 命令行终端中的 JDK 为 21。
-- `hdc list targets` 能看到模拟器或真机。
+- `ohpm --version`、`hvigorw --version`、`hdc version` 都能执行。
+- `Emulator -list-avds` 能看到一个 Phone 模拟器。
+- `hdc list targets` 能看到模拟器。
 - 空工程能完成 Debug HAP 构建。
-- 模拟器和至少一台目标真机能启动同一个 HAP。
+- HAP 能在模拟器安装并启动。
+- `hdc shell bm dump -n com.qinghui.tasks` 能找到应用。
+- `hdc shell hilog` 能看到应用日志。
 - 工程不包含签名私钥、账号 Token 或本机 SDK 绝对路径。
 
-## 5. 后续客户端分层
+## 9. 后续客户端分层
 
 环境打通后，清辉鸿蒙端按以下顺序开发：
 
@@ -217,9 +290,10 @@ HarmonyOS 产物是 HAP/APP，不是 Android APK。
 - 所有业务请求绑定当前会话的 workspace，不能恢复单用户全局 Token。
 - 外部日历继续作为只读独立领域，不进入任务、矩阵或逾期统计。
 
-## 6. 官方资料
+## 10. 官方资料
 
-- [DevEco Studio 产品与系统要求](https://developer.huawei.com/consumer/cn/deveco-studio/)
+- [DevEco Studio 与 Command Line Tools 下载](https://developer.huawei.com/consumer/cn/deveco-studio/)
 - [HarmonyOS 开发套件版本清单](https://developer.huawei.com/consumer/cn/doc/harmonyos-releases/overview-allversion/)
-- [DevEco Studio 26.0.0 组件配套关系](https://developer.huawei.com/consumer/cn/doc/harmonyos-releases/deveco-studio-new-features-2600/)
-- [命令行构建与 JDK 要求](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/ide-command-line-building-app/)
+- [Command Line Tools 获取与配置](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-commandline-get-V14/)
+- [命令行构建应用](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/ide-command-line-building-app/)
+- [命令行模拟器](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-emulator-commandline)
