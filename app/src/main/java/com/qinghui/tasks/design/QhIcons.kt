@@ -1,30 +1,5 @@
 package com.qinghui.tasks.design
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.EventNote
-import androidx.compose.material.icons.filled.AccessTime
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.CloudSync
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.SettingsSuggest
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material.icons.filled.TaskAlt
-import androidx.compose.material.icons.filled.Today
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -33,64 +8,61 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
 
-/**
- * Semantic icon entry point. High-frequency icons come from design/icons/svg;
- * remaining Material mappings are temporary and tracked by qh_usage_audit.sh.
- */
+/** Semantic icon entry point backed only by design/icons/svg path data. */
 internal object QhIcons {
     object AutoMirrored {
         object Filled {
             val ArrowBack: ImageVector = QhArrowBack
-            val EventNote: ImageVector = Icons.AutoMirrored.Filled.EventNote
+            val EventNote: ImageVector = QhEventNote
             val Label: ImageVector = QhTag
         }
     }
 
     object Filled {
-        val AccessTime: ImageVector = Icons.Filled.AccessTime
+        val AccessTime: ImageVector = QhTime
         val Add: ImageVector = QhAdd
         val ArrowDownward: ImageVector = QhArrowDown
         val ArrowUpward: ImageVector = QhArrowUp
         val CalendarMonth: ImageVector = QhCalendar
         val Check: ImageVector = QhCheck
-        val CheckCircle: ImageVector = Icons.Filled.CheckCircle
+        val CheckCircle: ImageVector = QhCompleted
         val Checklist: ImageVector = QhChecklist
-        val ChevronLeft: ImageVector = Icons.Filled.ChevronLeft
-        val ChevronRight: ImageVector = Icons.Filled.ChevronRight
+        val ChevronLeft: ImageVector = QhChevronLeft
+        val ChevronRight: ImageVector = QhChevronRight
         val Close: ImageVector = QhClose
-        val CloudSync: ImageVector = Icons.Filled.CloudSync
-        val DarkMode: ImageVector = Icons.Filled.DarkMode
-        val DeleteOutline: ImageVector = Icons.Filled.DeleteOutline
-        val Edit: ImageVector = Icons.Filled.Edit
+        val CloudSync: ImageVector = QhCloudSync
+        val DarkMode: ImageVector = QhDarkMode
+        val DeleteOutline: ImageVector = QhDelete
+        val Edit: ImageVector = QhEdit
         val FilterAlt: ImageVector = QhFilter
-        val Flag: ImageVector = Icons.Filled.Flag
-        val FolderOpen: ImageVector = Icons.Filled.FolderOpen
+        val Flag: ImageVector = QhFlag
+        val FolderOpen: ImageVector = QhFolderOpen
         val GridView: ImageVector = QhMatrix
         val Inbox: ImageVector = QhInbox
-        val Info: ImageVector = Icons.Filled.Info
-        val KeyboardArrowDown: ImageVector = Icons.Filled.KeyboardArrowDown
-        val KeyboardArrowUp: ImageVector = Icons.Filled.KeyboardArrowUp
-        val LightMode: ImageVector = Icons.Filled.LightMode
+        val Info: ImageVector = QhInfo
+        val KeyboardArrowDown: ImageVector = QhChevronDown
+        val KeyboardArrowUp: ImageVector = QhChevronUp
+        val LightMode: ImageVector = QhLightMode
         val Link: ImageVector = QhLink
         val List: ImageVector = QhList
         val Menu: ImageVector = QhMenu
         val MoreVert: ImageVector = QhMoreVertical
         val Notifications: ImageVector = QhReminder
-        val Palette: ImageVector = Icons.Filled.Palette
+        val Palette: ImageVector = QhPalette
         val PushPin: ImageVector = QhPin
-        val Refresh: ImageVector = Icons.Filled.Refresh
-        val Remove: ImageVector = Icons.Filled.Remove
+        val Refresh: ImageVector = QhRefresh
+        val Remove: ImageVector = QhRemove
         val Repeat: ImageVector = QhRepeat
         val Search: ImageVector = QhSearch
         val Sell: ImageVector = QhTag
         val Settings: ImageVector = QhSettings
-        val SettingsSuggest: ImageVector = Icons.Filled.SettingsSuggest
-        val SkipNext: ImageVector = Icons.Filled.SkipNext
+        val SettingsSuggest: ImageVector = QhSettingsSuggest
+        val SkipNext: ImageVector = QhSkipNext
         val Sort: ImageVector = QhSort
-        val SystemUpdate: ImageVector = Icons.Filled.SystemUpdate
-        val TaskAlt: ImageVector = Icons.Filled.TaskAlt
-        val Today: ImageVector = Icons.Filled.Today
-        val Tune: ImageVector = Icons.Filled.Tune
+        val SystemUpdate: ImageVector = QhSystemUpdate
+        val TaskAlt: ImageVector = QhTaskAlt
+        val Today: ImageVector = QhToday
+        val Tune: ImageVector = QhTune
     }
 
     object Outlined {
@@ -153,3 +125,54 @@ private val QhLink = qhStrokeIcon(
 private val QhMatrix = qhStrokeIcon("matrix", "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z")
 private val QhArrowUp = qhStrokeIcon("arrow_up", "M12 20V4M6 10l6-6 6 6")
 private val QhArrowDown = qhStrokeIcon("arrow_down", "M12 4v16M18 14l-6 6-6-6")
+private val QhEventNote = qhStrokeIcon(
+    "event_note",
+    "M5 4h14v16H5zM8 2.5v3M16 2.5v3M8 9h8M8 13h8M8 17h5",
+)
+private val QhTime = qhStrokeIcon("time", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7v5l3 2")
+private val QhCompleted = qhStrokeIcon(
+    "completed",
+    "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M8 12.5l2.5 2.5L16 9.5",
+)
+private val QhChevronLeft = qhStrokeIcon("chevron_left", "M15 5l-7 7 7 7")
+private val QhChevronRight = qhStrokeIcon("chevron_right", "M9 5l7 7-7 7")
+private val QhCloudSync = qhStrokeIcon(
+    "cloud_sync",
+    "M7 18h10a4 4 0 0 0 .7-7.94A6 6 0 0 0 6.2 9.5 4.5 4.5 0 0 0 7 18zM9 13h6M11 11l-2 2 2 2M13 15l2-2-2-2",
+)
+private val QhDarkMode = qhStrokeIcon("dark_mode", "M20 14.5A8 8 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z")
+private val QhDelete = qhStrokeIcon(
+    "delete",
+    "M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6",
+)
+private val QhEdit = qhStrokeIcon("edit", "M4 20l4.5-1L20 7.5 16.5 4 5 15.5 4 20zM14.5 6l3.5 3.5")
+private val QhFlag = qhStrokeIcon("flag", "M5 21V4M5 4h12l-2 4 2 4H5")
+private val QhFolderOpen = qhStrokeIcon("folder_open", "M3 6h7l2 2h9v11H3zM3 9h18")
+private val QhInfo = qhStrokeIcon("info", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5M12 8v.01")
+private val QhChevronDown = qhStrokeIcon("chevron_down", "M5 9l7 7 7-7")
+private val QhChevronUp = qhStrokeIcon("chevron_up", "M5 15l7-7 7 7")
+private val QhLightMode = qhStrokeIcon(
+    "light_mode",
+    "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4",
+)
+private val QhPalette = qhStrokeIcon(
+    "palette",
+    "M12 3a9 9 0 1 0 0 18h1.5a2.5 2.5 0 0 0 0-5H13a2 2 0 0 1 0-4h3.5A4.5 4.5 0 0 0 21 7.5 9 9 0 0 0 12 3zM7.5 9.5v.01M9.5 6.5v.01M14 6.5v.01",
+)
+private val QhRefresh = qhStrokeIcon("refresh", "M20 11a8 8 0 1 0-2.3 6.7M20 4v7h-7")
+private val QhRemove = qhStrokeIcon("remove", "M5 12h14")
+private val QhSettingsSuggest = qhStrokeIcon(
+    "settings_suggest",
+    "M9.5 4h4l.5 1.8 1.4.6 1.5-.8 2 3.4-1.3 1.1v1.4l1.3 1.1-2 3.4-1.5-.8-1.4.6-.5 1.8h-4l-.5-1.8-1.4-.6-1.5.8-2-3.4 1.3-1.1V11l-1.3-1.1 2-3.4 1.5.8 1.4-.6.5-1.8zM11.5 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM20 2.5l.5 1.3L21.8 4.5l-1.3.5L20 6.3l-.5-1.3-1.3-.5 1.3-.5.5-1.5z",
+)
+private val QhSkipNext = qhStrokeIcon("skip_next", "M5 5l8 7-8 7V5zM17 5v14")
+private val QhSystemUpdate = qhStrokeIcon("system_update", "M12 3v12M8 11l4 4 4-4M4 17v3h16v-3")
+private val QhTaskAlt = qhStrokeIcon("task_alt", "M21 11.1V12a9 9 0 1 1-5.3-8.2M7 12l3 3 10-10")
+private val QhToday = qhStrokeIcon(
+    "today",
+    "M4 6.5h16v14H4zM8 3.5v5M16 3.5v5M4 10.5h16M12 14a2 2 0 1 0 0 4 2 2 0 0 0 0-4",
+)
+private val QhTune = qhStrokeIcon(
+    "tune",
+    "M4 6h5M11 6h9M4 12h9M17 12h3M4 18h3M11 18h9M9 3v6M15 9v6M7 15v6",
+)

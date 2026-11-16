@@ -38,7 +38,7 @@ document = f"""<!doctype html>
   .dark {{ background: #0E1118; color: #E7EBF5; }}
   h1 {{ margin: 0 0 6px; font-size: 24px; }}
   p {{ margin: 0 0 24px; color: #8B93A7; font-size: 14px; }}
-  .grid {{ display: grid; grid-template-columns: repeat(6, 1fr); gap: 18px; }}
+  .grid {{ display: grid; grid-template-columns: repeat(8, 1fr); gap: 16px; }}
   figure {{ margin: 0; min-height: 96px; display: flex; flex-direction: column; align-items: center; justify-content: center;
             border-radius: 16px; background: rgba(255,255,255,.72); border: 1px solid rgba(139,147,167,.18); }}
   .dark figure {{ background: #171B24; border-color: #2A3040; }}
@@ -53,7 +53,7 @@ document = f"""<!doctype html>
 </section>
 <section class="dark">
   <h1>清辉图标源 · 深色</h1>
-  <p>同一路径和 currentColor tint；22 个高频语义图标。</p>
+  <p>同一路径和 currentColor tint；46 个统一语义图标。</p>
   <div class="grid">{body}</div>
 </section>
 </html>"""
@@ -66,7 +66,7 @@ if [[ ! -x "$CHROME" ]]; then
   exit 2
 fi
 "$CHROME" --headless --disable-gpu --hide-scrollbars \
-  --window-size=1280,1100 \
+  --window-size=1500,1750 \
   --screenshot="$PNG" \
   "file://$HTML" >/tmp/qh-icons-chrome.log 2>&1
 

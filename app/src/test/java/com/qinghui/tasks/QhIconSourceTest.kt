@@ -2,7 +2,6 @@ package com.qinghui.tasks
 
 import com.qinghui.tasks.design.QhIcons
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 class QhIconSourceTest {
@@ -21,8 +20,10 @@ class QhIconSourceTest {
     }
 
     @Test
-    fun temporaryMaterialMappingIsNotReportedAsUnifiedSvg() {
-        assertNotEquals("tune", QhIcons.Filled.Tune.name)
-        assertNotEquals("time", QhIcons.Filled.AccessTime.name)
+    fun formerTemporaryIconsUseUnifiedSvgNames() {
+        assertEquals("tune", QhIcons.Filled.Tune.name)
+        assertEquals("time", QhIcons.Filled.AccessTime.name)
+        assertEquals("settings_suggest", QhIcons.Filled.SettingsSuggest.name)
+        assertEquals("task_alt", QhIcons.Filled.TaskAlt.name)
     }
 }

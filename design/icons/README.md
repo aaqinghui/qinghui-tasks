@@ -51,6 +51,7 @@ design/icons/
 
 ## 审核状态
 
-- 已导出 22 个高频 SVG。
-- 其余 24 个语义图标仍由 `QhIcons.kt` 内部临时映射 Material Icons；
-  `tools/qh_usage_audit.sh` 会把两类欠账分开统计。
+- 已导出 46 个语义 SVG，覆盖高频与低中频图标。
+- `QhIcons.kt` 内部临时 Material 映射为 0。
+- `tools/qh_usage_audit.sh` 继续分别统计页面层直接 Material Icons 导入和
+  QhIcon 内部临时映射，防止后续回退。

@@ -236,10 +236,10 @@ printf 'Material 视觉组件欠账：%s\n' "$VISUAL_COUNT"
 printf '原生日期/时间选择器欠账：%s\n' "$PLATFORM_COUNT"
 printf '页面层直接 Material Icons 导入：%s\n' "$PAGE_MATERIAL_ICON_COUNT"
 printf 'QhIcon 内部临时 Material 映射：%s\n' "$TEMP_MATERIAL_COUNT"
-printf '统一 SVG 高频图标：%s\n' "$SVG_SOURCE_COUNT"
+printf '统一 SVG 图标：%s\n' "$SVG_SOURCE_COUNT"
 printf '页面层直接 Material3 Icon 导入：%s\n' "$(count_lines "$DIRECT_ICON_DEBT")"
 
-if [[ "$STRICT" -eq 1 && $((VISUAL_COUNT + PLATFORM_COUNT + PAGE_MATERIAL_ICON_COUNT)) -gt 0 ]]; then
+if [[ "$STRICT" -eq 1 && $((VISUAL_COUNT + PLATFORM_COUNT + PAGE_MATERIAL_ICON_COUNT + TEMP_MATERIAL_COUNT)) -gt 0 ]]; then
   exit 1
 fi
 exit 0
