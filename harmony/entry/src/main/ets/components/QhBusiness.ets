@@ -5,7 +5,7 @@ import { QhGlyph } from './QhGlyph';
 import { QhTaskCheckbox } from './QhPrimitives';
 
 @ComponentV2
-export struct QhTaskRow {
+export struct QhGalleryTaskRow {
   @Param task: GalleryTask = new GalleryTask('', '', GalleryTaskState.Normal, '', '', '', '', '', '');
   @Param dark: boolean = false;
   @Param selected: boolean = false;
@@ -158,8 +158,11 @@ export struct QhSectionHeader {
   @Param count: number = GallerySection.count;
   @Param accentTone: string = 'green';
   @Param expanded: boolean = true;
+  @Param collapsible: boolean = true;
+  @Param actionLabel: string = '';
   @Param dark: boolean = false;
   @Event onToggle: () => void = () => {};
+  @Event onAction: () => void = () => {};
   @Local pressed: boolean = false;
 
   build() {
@@ -179,11 +182,26 @@ export struct QhSectionHeader {
         .fontSize(QhType.labelLargeSize)
         .fontColor(qhColors(this.dark).muted)
       Blank()
-      Text(this.expanded ? '收起' : '展开')
-        .fontSize(QhType.labelMediumSize)
-        .fontColor(qhColors(this.dark).muted)
-      QhGlyph({ kind: 'chevron', color: qhColors(this.dark).muted, glyphSize: 18 })
-        .rotate({ angle: this.expanded ? 90 : 0 })
+      if (this.actionLabel.length > 0) {
+        Text(this.actionLabel)
+          .height(40)
+          .padding({ left: QhSpacing.xs, right: QhSpacing.xs })
+          .fontSize(QhType.labelLargeSize)
+          .fontWeight(QhWeights.semibold)
+          .fontColor(qhColors(this.dark).primary)
+          .textAlign(TextAlign.Center)
+          .onClick(() => {
+            this.onAction();
+          })
+          .accessibilityText(this.actionLabel)
+      }
+      if (this.collapsible) {
+        Text(this.expanded ? '收起' : '展开')
+          .fontSize(QhType.labelMediumSize)
+          .fontColor(qhColors(this.dark).muted)
+        QhGlyph({ kind: 'chevron', color: qhColors(this.dark).muted, glyphSize: 18 })
+          .rotate({ angle: this.expanded ? 90 : 0 })
+      }
     }
     .width('100%')
     .height(40)
@@ -210,6 +228,7 @@ export struct QhEmptyState {
   @Param dark: boolean = false;
   @Param title: string = GalleryEmpty.title;
   @Param body: string = GalleryEmpty.body;
+  @Param emptyHeight: number = 190;
 
   build() {
     Column({ space: QhSpacing.sm }) {
@@ -233,7 +252,7 @@ export struct QhEmptyState {
         .textAlign(TextAlign.Center)
     }
     .width('100%')
-    .height(190)
+    .height(this.emptyHeight)
     .padding({ left: QhSpacing.xxl, right: QhSpacing.xxl })
     .justifyContent(FlexAlign.Center)
     .alignItems(HorizontalAlign.Center)

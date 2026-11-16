@@ -7,13 +7,18 @@ import { QhIconButton } from './QhPrimitives';
 export struct QhTopBar {
   @Param title: string = '';
   @Param subtitle: string = '';
+  @Param metaLabel: string = '';
   @Param dark: boolean = false;
   @Param showBack: boolean = false;
+  @Param showMenu: boolean = false;
   @Param showSearch: boolean = true;
   @Param showMore: boolean = true;
+  @Param showAdd: boolean = false;
   @Event onBack: () => void = () => {};
+  @Event onMenu: () => void = () => {};
   @Event onSearch: () => void = () => {};
   @Event onMore: () => void = () => {};
+  @Event onAdd: () => void = () => {};
 
   build() {
     Column() {
@@ -24,6 +29,14 @@ export struct QhTopBar {
             dark: this.dark,
             onTap: () => {
               this.onBack();
+            }
+          })
+        } else if (this.showMenu) {
+          QhIconButton({
+            icon: 'menu',
+            dark: this.dark,
+            onTap: () => {
+              this.onMenu();
             }
           })
         } else {
@@ -51,6 +64,13 @@ export struct QhTopBar {
         }
         .layoutWeight(1)
         .alignItems(HorizontalAlign.Start)
+        if (this.metaLabel.length > 0) {
+          Text(this.metaLabel)
+            .fontSize(QhType.labelLargeSize)
+            .fontWeight(QhWeights.medium)
+            .fontColor(qhColors(this.dark).mutedStrong)
+            .maxLines(1)
+        }
         if (this.showSearch) {
           QhIconButton({
             icon: 'search',
@@ -66,6 +86,15 @@ export struct QhTopBar {
             dark: this.dark,
             onTap: () => {
               this.onMore();
+            }
+          })
+        }
+        if (this.showAdd) {
+          QhIconButton({
+            icon: 'plus',
+            dark: this.dark,
+            onTap: () => {
+              this.onAdd();
             }
           })
         }

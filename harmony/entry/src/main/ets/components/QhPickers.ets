@@ -4,12 +4,27 @@ import { QhButton, QhIconButton, QhTextButton } from './QhPrimitives';
 @ComponentV2
 export struct QhDatePickerDialog {
   @Param dark: boolean = false;
+  @Param initialDate: string = '2026-11-17';
   @Event onDismiss: () => void = () => {};
   @Event onSelect: (date: string) => void = (date: string) => {};
   @Local year: number = 2026;
   @Local month: number = 11;
   @Local selectedDay: number = 17;
   private weekLabels: string[] = ['一', '二', '三', '四', '五', '六', '日'];
+
+  aboutToAppear(): void {
+    const parts = this.initialDate.split('-');
+    if (parts.length === 3) {
+      const year = Number(parts[0]);
+      const month = Number(parts[1]);
+      const day = Number(parts[2]);
+      if (year > 2000 && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+        this.year = year;
+        this.month = month;
+        this.selectedDay = day;
+      }
+    }
+  }
 
   private calendarCells(): string[] {
     const firstWeekday = new Date(this.year, this.month - 1, 1).getDay();
@@ -188,6 +203,7 @@ export struct QhDatePickerDialog {
 @ComponentV2
 export struct QhTimePickerDialog {
   @Param dark: boolean = false;
+  @Param initialTime: string = '18:30';
   @Event onDismiss: () => void = () => {};
   @Event onSelect: (time: string) => void = (time: string) => {};
   @Local hourIndex: number = 18;
@@ -213,6 +229,20 @@ export struct QhTimePickerDialog {
     const hour = this.hourIndex < 10 ? `0${this.hourIndex}` : `${this.hourIndex}`;
     const minute = this.minuteIndex < 10 ? `0${this.minuteIndex}` : `${this.minuteIndex}`;
     return `${hour}:${minute}`;
+  }
+
+  aboutToAppear(): void {
+    const parts = this.initialTime.split(':');
+    if (parts.length === 2) {
+      const hour = Number(parts[0]);
+      const minute = Number(parts[1]);
+      if (hour >= 0 && hour <= 23) {
+        this.hourIndex = hour;
+      }
+      if (minute >= 0 && minute <= 59) {
+        this.minuteIndex = minute;
+      }
+    }
   }
 
   private updateHour(index: number | number[]): void {

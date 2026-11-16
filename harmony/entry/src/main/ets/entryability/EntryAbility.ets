@@ -16,10 +16,10 @@ export default class EntryAbility extends UIAbility {
   onWindowStageCreate(windowStage: window.WindowStage): void {
     windowStage.loadContent('pages/Index', (err) => {
       if (err.code) {
-        hilog.error(DOMAIN, 'Qinghui', 'Failed to load Gallery: %{public}s', JSON.stringify(err));
+        hilog.error(DOMAIN, 'Qinghui', 'Failed to load task shell: %{public}s', JSON.stringify(err));
         return;
       }
-      hilog.info(DOMAIN, 'Qinghui', 'Qh Gallery loaded');
+      hilog.info(DOMAIN, 'Qinghui', 'Task shell loaded');
     });
   }
 

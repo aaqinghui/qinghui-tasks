@@ -1,0 +1,82 @@
+import { QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
+import { QhGlyph } from './QhGlyph';
+import { QhIconButton } from './QhPrimitives';
+
+@ComponentV2
+export struct ChoiceSheet {
+  @Param title: string = '';
+  @Param options: string[] = [];
+  @Param selectedIndex: number = -1;
+  @Param dark: boolean = false;
+  @Event onSelect: (index: number) => void = (index: number) => {};
+  @Event onClose: () => void = () => {};
+
+  build() {
+    Stack({ alignContent: Alignment.Bottom }) {
+      Column()
+        .width('100%')
+        .height('100%')
+        .backgroundColor(qhColors(this.dark).scrim)
+        .onClick(() => {
+          this.onClose();
+        })
+      Column({ space: QhSpacing.xs }) {
+        Row() {
+          Row()
+            .width(38)
+            .height(4)
+            .borderRadius(2)
+            .backgroundColor(qhColors(this.dark).line)
+          Blank()
+          QhIconButton({
+            icon: 'close',
+            dark: this.dark,
+            onTap: () => {
+              this.onClose();
+            }
+          })
+        }
+        .width('100%')
+        .height(48)
+        .alignItems(VerticalAlign.Center)
+        Text(this.title)
+          .width('100%')
+          .fontSize(QhType.titleLargeSize)
+          .fontWeight(QhWeights.semibold)
+          .fontColor(qhColors(this.dark).ink)
+        ForEach(this.options, (option: string, index: number) => {
+          Row({ space: QhSpacing.xs }) {
+            Text(option)
+              .layoutWeight(1)
+              .fontSize(QhType.bodyLargeSize)
+              .fontColor(qhColors(this.dark).ink)
+            if (index === this.selectedIndex) {
+              QhGlyph({ kind: 'check', color: qhColors(this.dark).primary, glyphSize: 18 })
+            }
+          }
+          .width('100%')
+          .height(52)
+          .padding({ left: QhSpacing.md, right: QhSpacing.md })
+          .borderRadius(QhRadius.md)
+          .backgroundColor(index === this.selectedIndex ? qhColors(this.dark).primarySoft : qhColors(this.dark).transparent)
+          .onClick(() => {
+            this.onSelect(index);
+          })
+          .accessibilityText(option)
+        }, (option: string, index: number) => `${index}-${option}`)
+        Row().height(QhSpacing.sm)
+      }
+      .width('100%')
+      .padding({
+        left: QhSpacing.lg,
+        right: QhSpacing.lg,
+        top: QhSpacing.xs,
+        bottom: QhSpacing.sm
+      })
+      .backgroundColor(qhColors(this.dark).surface)
+      .borderRadius({ topLeft: QhRadius.xl, topRight: QhRadius.xl })
+    }
+    .width('100%')
+    .height('100%')
+  }
+}

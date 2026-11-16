@@ -1,81 +1,97 @@
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { window } from '@kit.ArkUI';
+import { KeyboardAvoidMode, window } from '@kit.ArkUI';
+import { QhBottomBar, QhTopBar } from '../components/QhNavigation';
+import { QhButton, QhFloatingActionButton } from '../components/QhPrimitives';
+import { QhEmptyState } from '../components/QhBusiness';
+import { QhSnackbar } from '../components/QhFeedback';
+import { TaskDrawer } from '../components/TaskDrawer';
+import { TaskActionSheet } from '../components/TaskActionSheet';
+import { TaskListView } from '../components/TaskListView';
+import { TaskQuickAddSheet } from '../components/TaskQuickAddSheet';
+import { GallerySnackbar } from '../data/GalleryData';
 import {
-  GalleryButtons,
-  GalleryChips,
-  GalleryFields,
-  GallerySnackbar,
-  GalleryTask,
-  GALLERY_TASKS
-} from '../data/GalleryData';
-import { QhBottomBar, QhSegmented, QhTopBar } from '../components/QhNavigation';
-import { QhBottomSheet, QhDialog, QhSnackbar } from '../components/QhFeedback';
-import { QhDatePickerDialog, QhTimePickerDialog } from '../components/QhPickers';
+  buildTaskViewData,
+  countActiveTasks,
+  countTodayTasks,
+  formatLongDate,
+  todayIso
+} from '../data/TaskLogic';
 import {
-  QhButton,
-  QhCheckbox,
-  QhChip,
-  QhDivider,
-  QhFloatingActionButton,
-  QhIconButton,
-  QhProgress,
-  QhRadioButton,
-  QhSwitch,
-  QhTaskCheckbox,
-  QhTextButton,
-  QhTextField
-} from '../components/QhPrimitives';
-import { QhEmptyState, QhSectionHeader, QhTaskRow } from '../components/QhBusiness';
-import { QhGalleryHero, QhGallerySectionHeading } from '../components/GalleryChrome';
+  Task,
+  TaskCategory,
+  TaskProject,
+  TaskTag,
+  TaskView,
+  TaskViewData
+} from '../data/TaskModels';
+import { TaskRepository } from '../data/TaskRepository';
+import { SettingsPlaceholderPage } from './SettingsPlaceholderPage';
+import { TaskEditorPage } from './TaskEditorPage';
+import { TaskSearchPage } from './TaskSearchPage';
 import {
-  QhBorder,
+  QhColors,
   QhControl,
-  QhRadius,
   QhSpacing,
   QhType,
-  QhWeights,
-  QhColors,
   qhColors
 } from '../theme/QinghuiTheme';
 
 @Entry
 @ComponentV2
 struct Index {
-  private scroller: Scroller = new Scroller();
+  private pathStack: NavPathStack = new NavPathStack();
   @Local dark: boolean = false;
+  @Local loading: boolean = true;
+  @Local initError: string = '';
+  @Local tasks: Task[] = [];
+  @Local projects: TaskProject[] = [];
+  @Local categories: TaskCategory[] = [];
+  @Local tags: TaskTag[] = [];
+  @Local selectedView: TaskView = TaskView.todayView();
+  @Local viewData: TaskViewData = new TaskViewData();
+  @Local listRevision: number = 0;
+  @Local inboxCount: number = 0;
+  @Local todayCount: number = 0;
   @Local bottomSelected: number = 0;
-  @Local segmentSelected: number = 0;
-  @Local filterSelected: boolean = true;
-  @Local categorySelected: boolean = false;
-  @Local tagSelected: boolean = true;
-  @Local taskChecked: boolean = true;
-  @Local plainChecked: boolean = false;
-  @Local switchOn: boolean = true;
-  @Local radioSelected: boolean = true;
-  @Local fieldTitle: string = GalleryFields.title;
-  @Local fieldNote: string = GalleryFields.note;
-  @Local errorField: string = '';
-  @Local showDialog: boolean = false;
-  @Local showSheet: boolean = false;
-  @Local showSnackbar: boolean = false;
-  @Local showDatePicker: boolean = false;
-  @Local showTimePicker: boolean = false;
-  @Local sectionExpanded: boolean = true;
-  @Local sectionCollapsedExpanded: boolean = false;
+  @Local drawerOpen: boolean = false;
+  @Local moreSheetOpen: boolean = false;
+  @Local quickAddOpen: boolean = false;
+  @Local completedExpanded: boolean = false;
+  @Local snackbarVisible: boolean = false;
+  @Local snackbarMessage: string = '';
+  @Local snackbarAction: string = '';
+  @Local undoTaskId: string = '';
 
   aboutToAppear(): void {
-    this.applySystemBars(false);
+    this.getUIContext().setKeyboardAvoidMode(KeyboardAvoidMode.RESIZE_WITH_CARET);
+    this.applySystemBars();
+    this.initialize();
   }
 
-  private applySystemBars(dark: boolean): void {
-    const colors: QhColors = qhColors(dark);
+  onBackPress(): boolean {
+    if (this.quickAddOpen) {
+      this.quickAddOpen = false;
+      return true;
+    }
+    if (this.drawerOpen) {
+      this.drawerOpen = false;
+      return true;
+    }
+    if (this.pathStack.size() > 0) {
+      this.pathStack.pop();
+      return true;
+    }
+    return false;
+  }
+
+  private applySystemBars(): void {
+    const colors: QhColors = qhColors(this.dark);
     const hostContext = this.getUIContext().getHostContext();
     if (hostContext === undefined) {
       return;
     }
-    const context = hostContext as common.UIAbilityContext;
-    window.getLastWindow(context).then((windowClass: window.Window) => {
+    window.getLastWindow(hostContext as common.UIAbilityContext).then((windowClass: window.Window) => {
       windowClass.setWindowSystemBarProperties({
         statusBarColor: colors.surface,
         statusBarContentColor: colors.ink,
@@ -84,689 +100,369 @@ struct Index {
         enableStatusBarAnimation: true,
         enableNavigationBarAnimation: true
       }).catch((error: BusinessError) => {
-        console.error(`Qh Gallery system bar update failed: ${error.message}`);
+        console.error(`Task shell system bar update failed: ${error.message}`);
       });
     }).catch((error: BusinessError) => {
-      console.error(`Qh Gallery window lookup failed: ${error.message}`);
+      console.error(`Task shell window lookup failed: ${error.message}`);
     });
   }
 
-  private setDark(dark: boolean): void {
-    if (this.dark === dark) {
+  private async initialize(): Promise<void> {
+    this.loading = true;
+    this.initError = '';
+    try {
+      const hostContext = this.getUIContext().getHostContext();
+      if (hostContext === undefined) {
+        throw new Error('UIAbilityContext is unavailable');
+      }
+      await TaskRepository.shared().initialize(hostContext as common.UIAbilityContext);
+      await this.reload();
+    } catch (error) {
+      this.initError = '本地数据初始化失败，请重试。';
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  private async reload(): Promise<void> {
+    const repository = TaskRepository.shared();
+    const today = todayIso();
+    this.tasks = await repository.getAllTasks();
+    this.projects = await repository.getProjects();
+    this.categories = await repository.getCategories();
+    this.tags = await repository.getTags();
+    this.viewData = await repository.getTaskView(this.selectedView, today);
+    this.inboxCount = countActiveTasks(
+      this.tasks.filter((task: Task) => task.projectId === 'inbox')
+    );
+    this.todayCount = countTodayTasks(this.tasks, today);
+    this.listRevision += 1;
+    console.info(
+      `QH task reload: ${this.selectedView.title} active=${this.viewData.activeCount()} ` +
+      `tasks=${this.tasks.length} first=${this.tasks.length > 0 ? this.tasks[0].title : ''}`
+    );
+  }
+
+  private async selectView(view: TaskView): Promise<void> {
+    this.selectedView = view;
+    this.bottomSelected = 0;
+    this.drawerOpen = false;
+    this.loading = true;
+    try {
+      await this.reload();
+    } catch (error) {
+      this.initError = '任务加载失败，请重试。';
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  private async toggleTask(task: Task): Promise<void> {
+    try {
+      const updated = await TaskRepository.shared().setTaskCompleted(task.id, !task.completed);
+      await this.reload();
+      if (updated !== undefined && updated.completed && !task.completed) {
+        this.showSnackbar(GallerySnackbar.message, GallerySnackbar.action, updated.id);
+      }
+    } catch (error) {
+      this.showSnackbar('任务状态更新失败，请重试。', '', '');
+    }
+  }
+
+  private async undoCompletion(): Promise<void> {
+    if (this.undoTaskId.length === 0) {
       return;
     }
-    this.dark = dark;
-    this.applySystemBars(dark);
+    try {
+      await TaskRepository.shared().setTaskCompleted(this.undoTaskId, false);
+      this.snackbarVisible = false;
+      this.undoTaskId = '';
+      await this.reload();
+    } catch (error) {
+      this.showSnackbar('撤销失败，请重试。', '', '');
+    }
   }
 
-  private revealSnackbar(): void {
-    this.showSnackbar = true;
+  private async postponeOverdue(): Promise<void> {
+    if (this.viewData.overdue.length === 0) {
+      return;
+    }
+    let postponed = 0;
+    try {
+      for (let index = 0; index < this.viewData.overdue.length; index += 1) {
+        if (await TaskRepository.shared().postponeTask(this.viewData.overdue[index].id, todayIso())) {
+          postponed += 1;
+        }
+      }
+      await this.reload();
+      this.showSnackbar(`已顺延 ${postponed} 个任务`, '', '');
+    } catch (error) {
+      this.showSnackbar('顺延失败，请重试。', '', '');
+    }
+  }
+
+  private showSnackbar(message: string, action: string, undoTaskId: string): void {
+    this.snackbarMessage = message;
+    this.snackbarAction = action;
+    this.undoTaskId = undoTaskId;
+    this.snackbarVisible = true;
+  }
+
+  private openEditor(task: Task): void {
+    this.pathStack.pushPathByName('taskEditor', task.id, (info: PopInfo) => {
+      console.info('QH task editor popped with result');
+      this.reload();
+    }, true);
+  }
+
+  private openSettings(): void {
+    this.drawerOpen = false;
+    this.pathStack.pushPathByName('settings', '', true);
+  }
+
+  private openSearch(): void {
+    this.moreSheetOpen = false;
+    this.drawerOpen = false;
+    this.pathStack.pushPathByName('search', '', true);
+  }
+
+  private openSearchedTask(taskId: string): void {
+    this.pathStack.pushPathByName('taskEditor', taskId, (info: PopInfo) => {
+      this.reload();
+    }, true);
+  }
+
+  private async saveQuickTask(task: Task): Promise<void> {
+    try {
+      await TaskRepository.shared().saveTask(task, true);
+      this.quickAddOpen = false;
+      await this.reload();
+    } catch (error) {
+      this.quickAddOpen = false;
+      this.showSnackbar('任务保存失败，请重试。', '', '');
+    }
+  }
+
+  private taskTitle(): string {
+    if (this.bottomSelected === 1) {
+      return '矩阵';
+    }
+    if (this.bottomSelected === 2) {
+      return '日历';
+    }
+    return this.selectedView.title;
+  }
+
+  private taskSubtitle(): string {
+    if (this.bottomSelected !== 0) {
+      return '页面骨架 · 后续接入';
+    }
+    if (this.selectedView.type === TaskView.today) {
+      return formatLongDate(todayIso());
+    }
+    if (this.selectedView.type === TaskView.inbox) {
+      return '未分项目任务';
+    }
+    return `${this.selectedView.title}清单`;
+  }
+
+  private taskMetaLabel(): string {
+    if (this.bottomSelected !== 0 || this.loading) {
+      return '';
+    }
+    return `${this.viewData.activeCount()} 项待完成`;
+  }
+
+  private quickAddProjectId(): string {
+    return this.selectedView.type === TaskView.project ? this.selectedView.projectId : 'inbox';
   }
 
   @Builder
-  buttonsSection() {
-    Column({ space: QhSpacing.sm }) {
-      QhGallerySectionHeading({
-        number: '01',
-        title: '基础按钮',
-        note: 'QhButton · QhTextButton · QhIconButton · QhFAB',
-        dark: this.dark
-      })
+  bodyContent() {
+    if (this.loading) {
       Column({ space: QhSpacing.sm }) {
-        Row({ space: QhSpacing.xs }) {
-          QhButton({
-            label: GalleryButtons.primary,
-            tone: 'primary',
-            dark: this.dark,
-            onTap: () => {
-              this.revealSnackbar();
-            }
-          })
-          QhButton({
-            label: GalleryButtons.secondary,
-            tone: 'secondary',
-            dark: this.dark,
-            onTap: () => {
-              this.revealSnackbar();
-            }
-          })
-        }
-        .width('100%')
-        Row({ space: QhSpacing.xs }) {
-          QhButton({
-            label: GalleryButtons.danger,
-            tone: 'danger',
-            dark: this.dark,
-            onTap: () => {
-              this.showDialog = true;
-            }
-          })
-          QhTextButton({
-            label: GalleryButtons.text,
-            dark: this.dark,
-            onTap: () => {}
-          })
-          Blank()
-        }
-        .width('100%')
-        Row({ space: QhSpacing.sm }) {
-          QhIconButton({
-            icon: 'plus',
-            dark: this.dark,
-            onTap: () => {
-              this.showSheet = true;
-            }
-          })
-          QhIconButton({
-            icon: 'search',
-            dark: this.dark,
-            isEnabled: false,
-            onTap: () => {}
-          })
-          QhFloatingActionButton({
-            dark: this.dark,
-            onTap: () => {
-              this.showSheet = true;
-            }
-          })
-          Blank()
-        }
-        .width('100%')
-        Row({ space: QhSpacing.xs }) {
-          QhButton({
-            label: GalleryButtons.loading,
-            tone: 'primary',
-            dark: this.dark,
-            loading: true,
-            onTap: () => {}
-          })
-          QhButton({
-            label: GalleryButtons.text,
-            tone: 'secondary',
-            dark: this.dark,
-            isEnabled: false,
-            onTap: () => {}
-          })
-          Blank()
-        }
-        .width('100%')
+        Text('正在准备本地任务…')
+          .fontSize(QhType.bodyMediumSize)
+          .fontColor(qhColors(this.dark).muted)
       }
       .width('100%')
-      .padding(QhSpacing.md)
-      .backgroundColor(qhColors(this.dark).surface)
-      .border({ width: QhBorder.hairline, color: qhColors(this.dark).line })
-      .borderRadius(QhRadius.lg)
-    }
-    .width('100%')
-    .alignItems(HorizontalAlign.Start)
-  }
-
-  @Builder
-  selectionAndInputSection() {
-    Column({ space: QhSpacing.sm }) {
-      QhGallerySectionHeading({
-        number: '02',
-        title: '选择与输入',
-        note: 'QhChip · 完成框 · QhTextField',
-        dark: this.dark
-      })
+      .height('100%')
+      .justifyContent(FlexAlign.Center)
+    } else if (this.initError.length > 0) {
       Column({ space: QhSpacing.md }) {
-        Flex({ wrap: FlexWrap.Wrap, direction: FlexDirection.Row }) {
-          QhChip({
-            label: GalleryChips.filter,
-            selected: this.filterSelected,
-            dark: this.dark,
-            onTap: () => {
-              this.filterSelected = !this.filterSelected;
-            }
-          })
-            .margin({ right: QhSpacing.xs, bottom: QhSpacing.xs })
-          QhChip({
-            label: GalleryChips.category,
-            selected: this.categorySelected,
-            dark: this.dark,
-            onTap: () => {
-              this.categorySelected = !this.categorySelected;
-            }
-          })
-            .margin({ right: QhSpacing.xs, bottom: QhSpacing.xs })
-          QhChip({
-            label: GalleryChips.tag,
-            selected: this.tagSelected,
-            dark: this.dark,
-            onTap: () => {
-              this.tagSelected = !this.tagSelected;
-            }
-          })
-            .margin({ right: QhSpacing.xs, bottom: QhSpacing.xs })
-          QhChip({
-            label: GalleryChips.priority,
-            selected: false,
-            dark: this.dark,
-            isEnabled: false,
-            onTap: () => {}
-          })
-            .margin({ right: QhSpacing.xs, bottom: QhSpacing.xs })
-        }
-        .width('100%')
-        Column() {
-          Row({ space: QhSpacing.xs }) {
-            QhTaskCheckbox({
-              checked: false,
-              dark: this.dark,
-              onCheckedChange: (checked: boolean) => {}
-            })
-            Text(GalleryChips.filter)
-              .fontSize(QhType.bodyMediumSize)
-              .fontColor(qhColors(this.dark).ink)
-            Blank()
-            QhTaskCheckbox({
-              checked: this.taskChecked,
-              primary: true,
-              dark: this.dark,
-              onCheckedChange: (checked: boolean) => {
-                this.taskChecked = checked;
-              }
-            })
-            Text(GalleryChips.category)
-              .fontSize(QhType.bodyMediumSize)
-              .fontColor(qhColors(this.dark).ink)
-          }
-          .width('100%')
-          .height(QhControl.minTouch)
-          .alignItems(VerticalAlign.Center)
-          QhDivider({ dark: this.dark, inset: QhSpacing.xs })
-          Row({ space: QhSpacing.xs }) {
-            QhCheckbox({
-              checked: this.plainChecked,
-              dark: this.dark,
-              onCheckedChange: (checked: boolean) => {
-                this.plainChecked = checked;
-              }
-            })
-            Text(GalleryChips.tag)
-              .fontSize(QhType.bodyMediumSize)
-              .fontColor(qhColors(this.dark).ink)
-            Blank()
-            QhSwitch({
-              checked: this.switchOn,
-              dark: this.dark,
-              onCheckedChange: (checked: boolean) => {
-                this.switchOn = checked;
-              }
-            })
-          }
-          .width('100%')
-          .height(QhControl.minTouch)
-          .alignItems(VerticalAlign.Center)
-          QhDivider({ dark: this.dark, inset: QhSpacing.xs })
-          Row({ space: QhSpacing.xs }) {
-            QhRadioButton({
-              selected: this.radioSelected,
-              dark: this.dark,
-              onTap: () => {
-                this.radioSelected = true;
-              }
-            })
-            Text(GalleryChips.priority)
-              .fontSize(QhType.bodyMediumSize)
-              .fontColor(qhColors(this.dark).ink)
-            Blank()
-            QhTaskCheckbox({
-              indeterminate: true,
-              dark: this.dark,
-              isEnabled: false,
-              onCheckedChange: (checked: boolean) => {}
-            })
-          }
-          .width('100%')
-          .height(QhControl.minTouch)
-          .alignItems(VerticalAlign.Center)
-        }
-        .width('100%')
-        QhTextField({
-          value: this.fieldTitle,
-          label: '标题',
-          placeholder: GalleryFields.placeholder,
+        QhEmptyState({
           dark: this.dark,
-          onValueChange: (value: string) => {
-            this.fieldTitle = value;
-          }
+          title: '任务暂时无法读取',
+          body: this.initError,
+          emptyHeight: 200
         })
-        QhTextField({
-          value: this.fieldNote,
-          placeholder: GalleryFields.placeholder,
+        QhButton({
+          label: '重试',
+          tone: 'primary',
           dark: this.dark,
-          multiline: true,
-          onValueChange: (value: string) => {
-            this.fieldNote = value;
+          onTap: () => {
+            this.initialize();
           }
-        })
-        QhTextField({
-          value: this.errorField,
-          label: '标题',
-          placeholder: GalleryFields.placeholder,
-          helper: GalleryFields.error,
-          dark: this.dark,
-          isError: true,
-          onValueChange: (value: string) => {
-            this.errorField = value;
-          }
-        })
-        QhTextField({
-          value: GalleryFields.note,
-          label: '描述',
-          placeholder: GalleryFields.placeholder,
-          dark: this.dark,
-          isEnabled: false,
-          onValueChange: (value: string) => {}
         })
       }
       .width('100%')
-      .padding(QhSpacing.md)
-      .backgroundColor(qhColors(this.dark).surface)
-      .border({ width: QhBorder.hairline, color: qhColors(this.dark).line })
-      .borderRadius(QhRadius.lg)
-    }
-    .width('100%')
-    .alignItems(HorizontalAlign.Start)
-  }
-
-  @Builder
-  navigationSection() {
-    Column({ space: QhSpacing.sm }) {
-      QhGallerySectionHeading({
-        number: '03',
-        title: '导航',
-        note: 'QhTopBar · QhSegmented · QhBottomBar',
-        dark: this.dark
-      })
-      Column({ space: QhSpacing.md }) {
-        Column() {
-          QhTopBar({
-            title: '任务',
-            subtitle: '今天',
+      .height('100%')
+      .justifyContent(FlexAlign.Center)
+    } else if (this.bottomSelected === 0) {
+      Stack({ alignContent: Alignment.BottomEnd }) {
+        ForEach([this.listRevision], (revision: number) => {
+          TaskListView({
+            data: this.viewData,
+            categories: this.categories,
+            tags: this.tags,
+            today: todayIso(),
             dark: this.dark,
-            showBack: true,
-            showSearch: true,
-            showMore: true,
-            onBack: () => {},
-            onSearch: () => {
-              this.revealSnackbar();
+            currentSectionTitle: this.selectedView.type === TaskView.today
+              ? '今天'
+              : (this.selectedView.type === TaskView.inbox ? '收集箱' : '待办'),
+            completedExpanded: this.completedExpanded,
+            onToggleTask: (task: Task) => {
+              this.toggleTask(task);
             },
-            onMore: () => {
-              this.showSheet = true;
+            onEditTask: (task: Task) => {
+              this.openEditor(task);
+            },
+            onToggleCompleted: () => {
+              this.completedExpanded = !this.completedExpanded;
+            },
+            onPostponeOverdue: () => {
+              this.postponeOverdue();
             }
           })
-        }
-        .width('100%')
-        .clip(true)
-        .borderRadius(QhRadius.md)
-        QhSegmented({
-          labels: ['列表', '日', '月'],
-          selected: this.segmentSelected,
+        }, (revision: number) => revision.toString())
+        QhFloatingActionButton({
           dark: this.dark,
-          onSelect: (index: number) => {
-            this.segmentSelected = index;
+          onTap: () => {
+            this.quickAddOpen = true;
           }
         })
-        Column() {
-          QhBottomBar({
-            selected: this.bottomSelected,
-            dark: this.dark,
-            onSelect: (index: number) => {
-              this.bottomSelected = index;
-            }
-          })
-        }
-        .width('100%')
-        .clip(true)
-        .borderRadius(QhRadius.md)
+          .margin({ right: QhSpacing.md, bottom: QhSpacing.md })
       }
       .width('100%')
-      .padding(QhSpacing.md)
-      .backgroundColor(qhColors(this.dark).surface)
-      .border({ width: QhBorder.hairline, color: qhColors(this.dark).line })
-      .borderRadius(QhRadius.lg)
-    }
-    .width('100%')
-    .alignItems(HorizontalAlign.Start)
-  }
-
-  @Builder
-  feedbackSection() {
-    Column({ space: QhSpacing.sm }) {
-      QhGallerySectionHeading({
-        number: '04',
-        title: '反馈',
-        note: 'QhDialog · QhSheet · QhSnackbar · QhProgress',
-        dark: this.dark
-      })
+      .height('100%')
+    } else {
       Column({ space: QhSpacing.md }) {
-        Row({ space: QhSpacing.md }) {
-          Column({ space: QhSpacing.xs }) {
-            QhProgress({ value: 72, dark: this.dark })
-            QhDivider({ dark: this.dark })
-          }
-          .layoutWeight(1)
-          QhProgress({ value: 68, dark: this.dark, circular: true })
-        }
-        .width('100%')
-        Row({ space: QhSpacing.xs }) {
-          QhButton({
-            label: '弹窗',
-            tone: 'secondary',
-            dark: this.dark,
-            onTap: () => {
-              this.showDialog = true;
-            }
-          })
-          QhButton({
-            label: '底部面板',
-            tone: 'secondary',
-            dark: this.dark,
-            onTap: () => {
-              this.showSheet = true;
-            }
-          })
-          Blank()
-        }
-        .width('100%')
-        QhSnackbar({
-          message: GallerySnackbar.message,
-          action: GallerySnackbar.action,
+        QhEmptyState({
           dark: this.dark,
-          onAction: () => {
-            this.revealSnackbar();
-          }
+          title: this.bottomSelected === 1 ? '矩阵视图准备中' : '日历视图准备中',
+          body: '当前里程碑先完成任务本地闭环，下一波接入矩阵与日历。',
+          emptyHeight: 230
         })
       }
       .width('100%')
-      .padding(QhSpacing.md)
-      .backgroundColor(qhColors(this.dark).surface)
-      .border({ width: QhBorder.hairline, color: qhColors(this.dark).line })
-      .borderRadius(QhRadius.lg)
+      .height('100%')
+      .padding(QhSpacing.xl)
+      .justifyContent(FlexAlign.Center)
     }
-    .width('100%')
-    .alignItems(HorizontalAlign.Start)
   }
 
   @Builder
-  businessSection() {
-    Column({ space: QhSpacing.sm }) {
-      QhGallerySectionHeading({
-        number: '05',
-        title: '业务组件',
-        note: 'QhTaskRow · QhSectionHeader · QhEmptyState',
-        dark: this.dark
-      })
-      Column({ space: QhSpacing.md }) {
-        QhSectionHeader({
-          dark: this.dark,
-          expanded: this.sectionExpanded,
-          onToggle: () => {
-            this.sectionExpanded = !this.sectionExpanded;
-          }
-        })
-        QhSectionHeader({
-          dark: this.dark,
-          expanded: this.sectionCollapsedExpanded,
-          onToggle: () => {
-            this.sectionCollapsedExpanded = !this.sectionCollapsedExpanded;
-          }
-        })
-        Column() {
-          ForEach(GALLERY_TASKS, (task: GalleryTask, index: number) => {
-            QhTaskRow({
-              task: task,
-              dark: this.dark,
-              showDivider: index < GALLERY_TASKS.length - 1,
-              onToggle: () => {
-                this.revealSnackbar();
-              },
-              onTap: () => {
-                this.revealSnackbar();
-              }
-            })
-          }, (task: GalleryTask, index: number) => `${index}-${task.title}`)
-        }
-        .width('100%')
-        .clip(true)
-        .backgroundColor(qhColors(this.dark).surface)
-        .border({ width: QhBorder.hairline, color: qhColors(this.dark).line })
-        .borderRadius(QhRadius.lg)
-        Column() {
-          QhEmptyState({ dark: this.dark })
-        }
-        .width('100%')
-        .backgroundColor(qhColors(this.dark).surface)
-        .borderRadius(QhRadius.lg)
-      }
-      .width('100%')
-      .padding(QhSpacing.md)
-      .backgroundColor(qhColors(this.dark).canvas)
-      .border({ width: QhBorder.hairline, color: qhColors(this.dark).line })
-      .borderRadius(QhRadius.lg)
-    }
-    .width('100%')
-    .alignItems(HorizontalAlign.Start)
-  }
-
-  @Builder
-  pickerSection() {
-    Column({ space: QhSpacing.sm }) {
-      QhGallerySectionHeading({
-        number: '06',
-        title: '日期与时间',
-        note: 'QhDatePickerDialog · QhTimePickerDialog',
-        dark: this.dark
-      })
-      Column({ space: QhSpacing.md }) {
-        Row({ space: QhSpacing.xs }) {
-          QhButton({
-            label: '打开日期选择器',
-            tone: 'secondary',
-            dark: this.dark,
-            onTap: () => {
-              this.showDatePicker = true;
-            }
-          })
-          QhButton({
-            label: '不可用日期',
-            tone: 'secondary',
-            dark: this.dark,
-            isEnabled: false,
-            onTap: () => {}
-          })
-        }
-        .width('100%')
-        Row({ space: QhSpacing.xs }) {
-          QhButton({
-            label: '打开时间选择器',
-            tone: 'secondary',
-            dark: this.dark,
-            onTap: () => {
-              this.showTimePicker = true;
-            }
-          })
-          QhButton({
-            label: '不可用时间',
-            tone: 'secondary',
-            dark: this.dark,
-            isEnabled: false,
-            onTap: () => {}
-          })
-        }
-        .width('100%')
-      }
-      .width('100%')
-      .padding(QhSpacing.md)
-      .backgroundColor(qhColors(this.dark).surface)
-      .border({ width: QhBorder.hairline, color: qhColors(this.dark).line })
-      .borderRadius(QhRadius.lg)
-    }
-    .width('100%')
-    .alignItems(HorizontalAlign.Start)
-  }
-
-  @Builder
-  dialogOverlay() {
-    Stack({ alignContent: Alignment.Center }) {
-      Column()
-        .width('100%')
-        .height('100%')
-        .backgroundColor(qhColors(this.dark).scrim)
-        .onClick(() => {
-          this.showDialog = false;
-        })
-      QhDialog({
-        dark: this.dark,
-        onCancel: () => {
-          this.showDialog = false;
-        },
-        onConfirm: () => {
-          this.showDialog = false;
-          this.revealSnackbar();
-        }
-      })
-    }
-    .width('100%')
-    .height('100%')
-  }
-
-  @Builder
-  datePickerOverlay() {
-    Stack({ alignContent: Alignment.Center }) {
-      Column()
-        .width('100%')
-        .height('100%')
-        .backgroundColor(qhColors(this.dark).scrim)
-        .onClick(() => {
-          this.showDatePicker = false;
-        })
-      QhDatePickerDialog({
-        dark: this.dark,
-        onDismiss: () => {
-          this.showDatePicker = false;
-        },
-        onSelect: (date: string) => {
-          this.showDatePicker = false;
-        }
-      })
-    }
-    .width('100%')
-    .height('100%')
-  }
-
-  @Builder
-  timePickerOverlay() {
-    Stack({ alignContent: Alignment.Center }) {
-      Column()
-        .width('100%')
-        .height('100%')
-        .backgroundColor(qhColors(this.dark).scrim)
-        .onClick(() => {
-          this.showTimePicker = false;
-        })
-      QhTimePickerDialog({
-        dark: this.dark,
-        onDismiss: () => {
-          this.showTimePicker = false;
-        },
-        onSelect: (time: string) => {
-          this.showTimePicker = false;
-        }
-      })
-    }
-    .width('100%')
-    .height('100%')
-  }
-
-  @Builder
-  sheetOverlay() {
-    Column() {
-      Column()
-        .width('100%')
-        .layoutWeight(1)
-        .backgroundColor(qhColors(this.dark).scrim)
-        .onClick(() => {
-          this.showSheet = false;
-        })
-      QhBottomSheet({
-        dark: this.dark,
-        onClose: () => {
-          this.showSheet = false;
-        }
-      })
-    }
-    .width('100%')
-    .height('100%')
-  }
-
-  build() {
+  mainShell() {
     Stack({ alignContent: Alignment.Center }) {
       Column() {
         QhTopBar({
-          title: 'Qh Gallery',
-          subtitle: '组件验收 · 固定文案',
+          title: this.taskTitle(),
+          subtitle: this.taskSubtitle(),
+          metaLabel: this.taskMetaLabel(),
           dark: this.dark,
-          showSearch: true,
-          showMore: true,
+          showMenu: true,
+          showSearch: this.bottomSelected === 0,
+          showMore: this.bottomSelected === 0,
+          showAdd: false,
+          onMenu: () => {
+            this.drawerOpen = true;
+          },
           onSearch: () => {
-            this.revealSnackbar();
+            this.openSearch();
           },
           onMore: () => {
-            this.showSheet = true;
+            this.moreSheetOpen = true;
           }
         })
-        Scroll(this.scroller) {
-          Column({ space: QhSpacing.xl }) {
-            QhGalleryHero({
-              dark: this.dark,
-              onThemeChange: (dark: boolean) => {
-                this.setDark(dark);
-              }
-            })
-            this.buttonsSection()
-            this.selectionAndInputSection()
-            this.navigationSection()
-            this.feedbackSection()
-            this.businessSection()
-            this.pickerSection()
-            Row().height(QhSpacing.xl)
-          }
-          .width('100%')
-          .padding({
-            left: QhSpacing.md,
-            right: QhSpacing.md,
-            top: QhSpacing.md,
-            bottom: QhSpacing.sm
-          })
+        Column() {
+          this.bodyContent()
         }
         .layoutWeight(1)
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
+        .width('100%')
         QhBottomBar({
           selected: this.bottomSelected,
           dark: this.dark,
           onSelect: (index: number) => {
             this.bottomSelected = index;
+            this.drawerOpen = false;
           }
         })
       }
       .width('100%')
       .height('100%')
       .backgroundColor(qhColors(this.dark).canvas)
-      if (this.showSnackbar) {
+      if (this.drawerOpen) {
+        TaskDrawer({
+          projects: this.projects,
+          selectedView: this.selectedView,
+          inboxCount: this.inboxCount,
+          todayCount: this.todayCount,
+          dark: this.dark,
+          onClose: () => {
+            this.drawerOpen = false;
+          },
+          onSelectView: (view: TaskView) => {
+            this.selectView(view);
+          },
+          onOpenSettings: () => {
+            this.openSettings();
+          }
+        })
+      }
+      if (this.moreSheetOpen) {
+        TaskActionSheet({
+          dark: this.dark,
+          onClose: () => {
+            this.moreSheetOpen = false;
+          },
+          onSearch: () => {
+            this.openSearch();
+          },
+          onSettings: () => {
+            this.moreSheetOpen = false;
+            this.openSettings();
+          }
+        })
+      }
+      if (this.quickAddOpen) {
+        TaskQuickAddSheet({
+          projects: this.projects,
+          categories: this.categories,
+          initialDate: todayIso(),
+          defaultProjectId: this.quickAddProjectId(),
+          dark: this.dark,
+          onClose: () => {
+            this.quickAddOpen = false;
+          },
+          onSave: (task: Task) => {
+            this.saveQuickTask(task);
+          }
+        })
+      }
+      if (this.snackbarVisible) {
         Column() {
           Blank()
           Column() {
             QhSnackbar({
-              message: GallerySnackbar.message,
-              action: GallerySnackbar.action,
               dark: this.dark,
+              message: this.snackbarMessage,
+              action: this.snackbarAction,
               onAction: () => {
-                this.showSnackbar = false;
+                if (this.snackbarAction === GallerySnackbar.action) {
+                  this.undoCompletion();
+                } else {
+                  this.snackbarVisible = false;
+                }
               }
             })
           }
@@ -777,21 +473,67 @@ struct Index {
         .height('100%')
         .hitTestBehavior(HitTestMode.Transparent)
       }
-      if (this.showDialog) {
-        this.dialogOverlay()
-      }
-      if (this.showSheet) {
-        this.sheetOverlay()
-      }
-      if (this.showDatePicker) {
-        this.datePickerOverlay()
-      }
-      if (this.showTimePicker) {
-        this.timePickerOverlay()
-      }
     }
     .width('100%')
     .height('100%')
     .backgroundColor(qhColors(this.dark).canvas)
+  }
+
+  @Builder
+  pageMap(name: string, param: Object) {
+    if (name === 'taskEditor') {
+      NavDestination() {
+        TaskEditorPage({
+          taskId: param.toString(),
+          dark: this.dark,
+          onClose: () => {
+            this.pathStack.pop();
+          },
+          onSaved: (task: Task) => {
+            this.pathStack.pop('changed', true);
+          },
+          onDeleted: () => {
+            this.pathStack.pop('changed', true);
+          }
+        })
+      }
+      .hideTitleBar(true)
+    } else if (name === 'settings') {
+      NavDestination() {
+        SettingsPlaceholderPage({
+          dark: this.dark,
+          onClose: () => {
+            this.pathStack.pop();
+          }
+        })
+      }
+      .hideTitleBar(true)
+      } else if (name === 'search') {
+        NavDestination() {
+          TaskSearchPage({
+            dark: this.dark,
+            today: todayIso(),
+            onClose: () => {
+              this.pathStack.pop();
+            },
+            onOpenTask: (taskId: string) => {
+              this.openSearchedTask(taskId);
+            }
+          })
+        }
+        .hideTitleBar(true)
+    }
+  }
+
+  build() {
+    Navigation(this.pathStack) {
+      this.mainShell()
+    }
+    .width('100%')
+    .height('100%')
+    .hideTitleBar(true)
+    .hideToolBar(true)
+    .mode(NavigationMode.Stack)
+    .navDestination(this.pageMap)
   }
 }

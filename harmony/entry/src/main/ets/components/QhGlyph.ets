@@ -178,6 +178,16 @@ export struct QhGlyph {
           .borderRadius(1)
           .backgroundColor(this.color)
           .rotate({ angle: -45 })
+      } else if (this.kind === 'menu') {
+        Column({ space: this.glyphSize * 0.16 }) {
+          Row().width(this.glyphSize * 0.68).height(2)
+            .borderRadius(1).backgroundColor(this.color)
+          Row().width(this.glyphSize * 0.68).height(2)
+            .borderRadius(1).backgroundColor(this.color)
+          Row().width(this.glyphSize * 0.48).height(2)
+            .borderRadius(1).backgroundColor(this.color)
+        }
+        .alignItems(HorizontalAlign.Start)
       }
     }
     .width(this.glyphSize)
