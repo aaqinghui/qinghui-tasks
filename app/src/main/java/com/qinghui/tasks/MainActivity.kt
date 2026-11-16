@@ -77,6 +77,7 @@ import com.qinghui.tasks.design.QhDrawer
 import com.qinghui.tasks.design.QhCalendarAgenda
 import com.qinghui.tasks.design.QhCalendarDateStrip
 import com.qinghui.tasks.design.QhCalendarFilterStrip
+import com.qinghui.tasks.design.QhCalendarMonthPager
 import com.qinghui.tasks.design.QhEmptyState
 import com.qinghui.tasks.design.QhPageHeader
 import com.qinghui.tasks.design.QhTaskRow
@@ -3711,7 +3712,7 @@ private fun CalendarPageContent(
                 onSelectTag = onSelectTag,
             )
             when (calendarViewMode) {
-                CalendarViewMode.Month -> CalendarMonthPager(
+                CalendarViewMode.Month -> QhCalendarMonthPager(
                     selectedDate = selectedDate,
                     tasks = calendarScopedTasks,
                     categories = categories,
