@@ -3,6 +3,7 @@ import repeatProjectionTest from './RepeatProjection.test';
 import calendarMatrixTest from './CalendarMatrix.test';
 import quickAddParserTest from './QuickAddParser.test';
 import taskJsonTest from './TaskJson.test';
+import taskEditorLogicTest from './TaskEditorLogic.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -10,4 +11,5 @@ export default function testsuite() {
   calendarMatrixTest();
   quickAddParserTest();
   taskJsonTest();
+  taskEditorLogicTest();
 }

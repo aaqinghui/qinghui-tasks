@@ -48,9 +48,10 @@ def create_task(title, note, target_date=None, priority="none", complete=False):
     if priority != "none":
         label = {"low": "低", "medium": "中", "high": "高"}[priority]
         for _ in range(5):
-            if verify.find_label(label) is not None:
+            if verify.find_label("优先级") is not None:
                 break
             verify.scroll_up(times=1)
+        verify.click_label("优先级")
         verify.click_label(label)
 
     verify.click_label("保存任务")

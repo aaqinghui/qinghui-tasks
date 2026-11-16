@@ -216,7 +216,7 @@ def main():
         raise AssertionError("quick-add title input not found")
     input_node = title_input.get("attributes", {})
     x, y = bounds_center(input_node["bounds"])
-    input_at(x, y, "整理本周项目计划")
+    input_at(x, y, "整理本周项目计划 !高")
     note_input = find_text_input(hint="把本周要交付的页面和接口列清楚。")
     if note_input is None:
         raise AssertionError("quick-add note input not found")
@@ -226,20 +226,6 @@ def main():
     capture("quick-add-ime")
     hide_keyboard()
 
-    for _ in range(4):
-        if find_label("高") is not None:
-            break
-        scroll_up(times=1)
-    wait_for_label("高")
-
-    date_button = find_label("选择日期")
-    if date_button is None:
-        date_button = find_label(date.today().isoformat())
-    if date_button is not None:
-        click_node(date_button)
-        wait_for_label("完成")
-        click_label("完成")
-    click_label("高")
     click_label("保存任务")
 
     wait_for_label("整理本周项目计划")
@@ -247,7 +233,7 @@ def main():
     capture("today-task")
 
     click_label("整理本周项目计划")
-    wait_for_label("保存")
+    wait_for_label("保存任务")
     capture("task-editor")
     title_input = find_text_input(text="整理本周项目计划")
     if title_input is None:
@@ -257,7 +243,7 @@ def main():
     values = bounds.replace("[", "").replace("]", ",").split(",")
     input_at(int(values[2]) - 40, (int(values[1]) + int(values[3])) // 2, "（验收）")
     hide_keyboard()
-    click_label("保存")
+    click_label("保存任务")
     wait_for_label("整理本周项目计划（验收）")
 
     task_title = find_label("整理本周项目计划（验收）")
@@ -280,7 +266,7 @@ def main():
     wait_for_label("整理本周项目计划（验收）")
 
     click_label("整理本周项目计划（验收）")
-    wait_for_label("保存")
+    wait_for_label("保存任务")
     for _ in range(4):
         if find_label("删除任务") is not None:
             break
