@@ -57,6 +57,22 @@
 | `ohpm` / `hvigorw` / `hdc` / `Emulator` | 当前不在 PATH | 安装后加入 PATH |
 | 仓库鸿蒙工程 | 不存在 | 工具可用后创建 `harmony/` |
 
+### 2.1 路径限制
+
+Hvigor 6.26.9 的工程路径检查只接受 ASCII 字母、数字、短横线、下划线、点、
+英文括号、空格和 `@`。工作树或工程目录包含中文时，`hvigorw assembleHap`
+会在工程检查阶段直接失败：
+
+```text
+00306003 Specification Limit Violation
+Invalid project path
+```
+
+这是工具链限制，不是工程配置错误。创建鸿蒙工程前先把工作树放在纯 ASCII
+路径下，例如 `/Users/name/code/qinghui-harmony`；不要在中文目录中创建
+`harmony/` 后再尝试绕过检查。Android 工作树不受此限制，但不要为了统一路径
+移动正在使用的 Android worktree，除非同时更新所有任务和文档。
+
 ### 磁盘口径
 
 官方系统要求页写的“100 GB 及以上”是完整 IDE、多个 SDK、模拟器、缓存和长期升级的

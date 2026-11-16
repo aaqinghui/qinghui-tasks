@@ -94,6 +94,9 @@ APK 输出：`app/build/outputs/apk/debug/app-debug.apk`。
 `docs/HARMONYOS.md`。当前推荐基线是 DevEco Studio 26.0.0 Release、
 HarmonyOS SDK 26.0.0 Release（API 26），新代码使用状态管理 V2。
 
+- Hvigor 6.26.9 会拒绝包含中文的工程路径；鸿蒙工作树和 `harmony/` 工程必须
+  放在只含 ASCII 字母、数字、短横线、下划线、点和空格的路径下。不要在中文字符
+  目录里初始化或构建 Stage 工程。
 - 页面导航用 `Navigation`/`NavPathStack`，主 Tab 用 `Tabs`，复杂月历用 `Grid` 自绘。
 - 网络用 `@kit.NetworkKit` 的 `http`，认证/同步协议必须与 `docs/API.md` 一致。
 - 本地数据用 `RelationalStore`；轻量设置用 `Preferences`；会话令牌用 Asset Store/HUKS。
