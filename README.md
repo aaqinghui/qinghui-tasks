@@ -81,6 +81,11 @@ CLI 安装与示例见 [tools/qinghui-cli/README.md](tools/qinghui-cli/README.md
 
 SwiftUI 客户端工程位于 `ios/QinghuiTasks.xcodeproj`；数据核心与 Android 共用备份 JSON 和思源/S3 协议。开发说明见 `ios/README.md`。
 
+## HarmonyOS
+
+鸿蒙端尚未创建工程。推荐工具链、当前 Mac 检查结果和从零搭建步骤见
+[docs/HARMONYOS_SETUP.md](docs/HARMONYOS_SETUP.md)。
+
 ## 数据与同步
 
 - 本机任务保存在应用私有目录的 SQLite 数据库中。
