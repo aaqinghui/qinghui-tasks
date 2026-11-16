@@ -165,128 +165,175 @@
       "materialNames": ["arrow_downward"],
       "usage": ["下移和收起方向"],
       "status": "svg"
-    }
-  ],
-  "temporaryMaterialIcons": [
+    },
     {
       "semanticName": "event_note",
+      "file": "svg/event_note.svg",
       "materialNames": ["event_note"],
-      "usage": ["未来 7 天"]
+      "usage": ["未来 7 天"],
+      "status": "svg"
     },
     {
       "semanticName": "time",
+      "file": "svg/time.svg",
       "materialNames": ["access_time"],
-      "usage": ["时间和提醒设置"]
+      "usage": ["时间和提醒设置"],
+      "status": "svg"
     },
     {
       "semanticName": "completed",
+      "file": "svg/completed.svg",
       "materialNames": ["check_circle"],
-      "usage": ["已完成和保存状态"]
+      "usage": ["已完成和保存状态"],
+      "status": "svg"
     },
     {
       "semanticName": "chevron_left",
+      "file": "svg/chevron_left.svg",
       "materialNames": ["chevron_left"],
-      "usage": ["上月、上一时间段"]
+      "usage": ["上月、上一时间段"],
+      "status": "svg"
     },
     {
       "semanticName": "chevron_right",
+      "file": "svg/chevron_right.svg",
       "materialNames": ["chevron_right"],
-      "usage": ["下月、下一时间段"]
+      "usage": ["下月、下一时间段"],
+      "status": "svg"
     },
     {
       "semanticName": "cloud_sync",
+      "file": "svg/cloud_sync.svg",
       "materialNames": ["cloud_sync"],
-      "usage": ["服务器和外部日历同步"]
+      "usage": ["服务器和外部日历同步"],
+      "status": "svg"
     },
     {
       "semanticName": "dark_mode",
+      "file": "svg/dark_mode.svg",
       "materialNames": ["dark_mode"],
-      "usage": ["深色主题"]
+      "usage": ["深色主题"],
+      "status": "svg"
     },
     {
       "semanticName": "delete",
+      "file": "svg/delete.svg",
       "materialNames": ["delete_outline"],
-      "usage": ["删除操作"]
+      "usage": ["删除操作"],
+      "status": "svg"
     },
     {
       "semanticName": "edit",
+      "file": "svg/edit.svg",
       "materialNames": ["edit"],
-      "usage": ["编辑和重命名"]
+      "usage": ["编辑和重命名"],
+      "status": "svg"
     },
     {
       "semanticName": "flag",
+      "file": "svg/flag.svg",
       "materialNames": ["flag"],
-      "usage": ["优先级"]
+      "usage": ["优先级"],
+      "status": "svg"
     },
     {
       "semanticName": "folder_open",
+      "file": "svg/folder_open.svg",
       "materialNames": ["folder_open"],
-      "usage": ["清单和项目"]
+      "usage": ["清单和项目"],
+      "status": "svg"
     },
     {
       "semanticName": "info",
+      "file": "svg/info.svg",
       "materialNames": ["info"],
-      "usage": ["关于与说明"]
+      "usage": ["关于与说明"],
+      "status": "svg"
     },
     {
       "semanticName": "chevron_down",
+      "file": "svg/chevron_down.svg",
       "materialNames": ["keyboard_arrow_down"],
-      "usage": ["展开菜单"]
+      "usage": ["展开菜单"],
+      "status": "svg"
     },
     {
       "semanticName": "chevron_up",
+      "file": "svg/chevron_up.svg",
       "materialNames": ["keyboard_arrow_up"],
-      "usage": ["收起菜单"]
+      "usage": ["收起菜单"],
+      "status": "svg"
     },
     {
       "semanticName": "light_mode",
+      "file": "svg/light_mode.svg",
       "materialNames": ["light_mode"],
-      "usage": ["浅色主题"]
+      "usage": ["浅色主题"],
+      "status": "svg"
     },
     {
       "semanticName": "palette",
+      "file": "svg/palette.svg",
       "materialNames": ["palette"],
-      "usage": ["品牌配色"]
+      "usage": ["品牌配色"],
+      "status": "svg"
     },
     {
       "semanticName": "refresh",
+      "file": "svg/refresh.svg",
       "materialNames": ["refresh"],
-      "usage": ["刷新外部日历"]
+      "usage": ["刷新外部日历"],
+      "status": "svg"
     },
     {
       "semanticName": "remove",
+      "file": "svg/remove.svg",
       "materialNames": ["remove"],
-      "usage": ["减号、半选和移除"]
+      "usage": ["减号、半选和移除"],
+      "status": "svg"
     },
     {
       "semanticName": "settings_suggest",
+      "file": "svg/settings_suggest.svg",
       "materialNames": ["settings_suggest"],
-      "usage": ["推荐设置"]
+      "usage": ["推荐设置"],
+      "status": "svg"
     },
     {
       "semanticName": "skip_next",
+      "file": "svg/skip_next.svg",
       "materialNames": ["skip_next"],
-      "usage": ["跳过重复实例"]
+      "usage": ["跳过重复实例"],
+      "status": "svg"
     },
     {
       "semanticName": "system_update",
+      "file": "svg/system_update.svg",
       "materialNames": ["system_update"],
-      "usage": ["系统更新和版本"]
+      "usage": ["系统更新和版本"],
+      "status": "svg"
     },
     {
       "semanticName": "task_alt",
+      "file": "svg/task_alt.svg",
       "materialNames": ["task_alt"],
-      "usage": ["任务完成状态"]
+      "usage": ["任务完成状态"],
+      "status": "svg"
     },
     {
       "semanticName": "today",
+      "file": "svg/today.svg",
       "materialNames": ["today"],
-      "usage": ["今天入口"]
+      "usage": ["今天入口"],
+      "status": "svg"
     },
     {
       "semanticName": "tune",
+      "file": "svg/tune.svg",
       "materialNames": ["tune"],
-      "usage": ["高级设置和微调"]
+      "usage": ["高级设置和微调"],
+      "status": "svg"
     }
-  ]
+  ],
+  "temporaryMaterialIcons": []
 }
