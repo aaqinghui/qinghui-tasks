@@ -2,11 +2,11 @@
 
 ## 1. 本次交付
 
-- 推荐安装包（R8 优化，1.0.0 / versionCode 18）：`app/build/outputs/apk/release/app-release.apk`
-- Release 大小：`2,160,572` 字节（约 2.1 MiB）
-- Release SHA-256：`bf7946df74c5df88db960f002453ce1babd95beff30c3674718ac9cfc922dbad`
+- 推荐安装包（R8 优化，1.1.0 / versionCode 19）：`app/build/outputs/apk/release/app-release.apk`
+- Release 大小：`2,144,188` 字节（约 2.0 MiB）
+- Release SHA-256：`0e939e25a47bd81490665adc05f9a9b84b07d5b083e9ca6974eda06130646262`
 - 调试 APK：`app/build/outputs/apk/debug/app-debug.apk`
-- Debug SHA-256：`e2d26e32cf42b7cd9dc4208389786866f6d961df2575994601e80426960bbfff`
+- Debug SHA-256：`4481748cd019f254647d3cb0e6ccf7a9407cfb48197038e86d7ef0a83bc4c98f`
 - 服务器：`server/`，Go 1.24 + GORM，生产 MySQL 8.4 / 开发 SQLite
 - 外部日历：ICS / WebCal 与通用 CalDAV 连接器
 - 主工程说明：`README.md`
@@ -17,14 +17,12 @@
 
 ## 2. 本次功能
 
-- 新增用户系统：邮箱注册、登录、退出、修改密码 API；Android 设置页提供登录/注册、账号卡片、切换账号和退出登录。
-- 密码使用 bcrypt cost 12；会话令牌为 32 字节随机值，数据库只保存 SHA-256 哈希，默认 30 天有效并可撤销。
-- 首个注册账号接管既有默认工作区；后续账号自动创建独立工作区。项目、分类、文件夹和看板列改为 `(workspace_id, id)` 复合主键。
-- 所有任务、元数据、同步、Agent 和外部日历接口按会话工作区隔离；跨工作区访问返回 404。
-- 登录失败按邮箱和来源 IP 限流；修改密码撤销该用户全部会话；`QINGHUI_ALLOW_REGISTRATION` 可关闭自助注册。
-- Android 切换账号前强制同步，成功后清空本机任务、外部日历缓存、元数据、界面状态和旧账号本地通知；同步失败拒绝切换。
-- CLI 新增 `qinghui login/register/logout`，会话写入权限为 `600` 的配置文件；Agent Skill 同步更新。
-- 保留 0.11.x 的 Go 后端、MySQL 同步、外部日历、分类图标和原有任务功能。
+- 建立三端共享设计令牌 `design/tokens.json`，Android `QinghuiTokens.kt` 已接管间距、圆角、控件尺寸和动效常量。
+- 新增 Android 自有组件 `QhBottomBar`、`QhChip`、`QhTaskCheckbox`；主底栏、分类/筛选/日期 chip 和任务完成框已迁移。
+- 底栏不再使用 Material `NavigationBar` 默认皮肤；选中指示器、图标、文字和触觉反馈由项目组件统一控制。
+- 任务完成框不再依赖 Material `Checkbox`/默认 ripple；统一圆形触控、状态语义和按压反馈。
+- 新增 3 项设备测试，覆盖底栏切换、checkbox 状态和 chip 选中语义。
+- 保留 1.0.0 的用户系统、Go 多用户后端、MySQL 同步、外部日历和原有任务功能；iOS/鸿蒙尚未按该契约迁移。
 
 ## 3. 验证结果
 
@@ -32,12 +30,12 @@
 | --- | --- |
 | Android Debug / R8 Release 构建 | 通过 |
 | Kotlin JVM 测试 | 59 个通过 |
-| Compose UI 设备测试 | 15 个通过（含登录/注册表单） |
+| Compose UI 设备测试 | 18 个通过（含登录/注册表单与 Qh 组件） |
 | Go 测试 | 14 个通过（含旧库复合主键迁移） |
 | Go race detector / vet | `go test -race ./...`、`go vet ./...` 通过 |
 | Go Linux 交叉编译 | `CGO_ENABLED=0 GOOS=linux GOARCH=amd64` 构建通过 |
 | Android lint | 0 error，84 warning，3 hint |
-| Release 设备安装 | `emulator-5556` 实际版本 `1.0.0 (18)`，冷启动正常 |
+| Release 设备安装 | `emulator-5556` 实际版本 `1.1.0 (19)`，冷启动正常 |
 | 多用户隔离 | 通过：用户 A/B 不同工作区；B 访问 A 的任务 404；B 的收集箱和今天为空 |
 | 注册与登录策略 | 通过：首个账号接管 `ws_default`；重复邮箱冲突；错误密码 401；邮箱大小写不敏感；关闭注册返回 403 |
 | 会话生命周期 | 通过：退出撤销当前会话；修改密码后旧会话和旧密码失效，新密码可登录 |
@@ -69,7 +67,8 @@ Tab P95 `61.69ms`，展开 P95 `44.84ms`。当前 `emulator-5556` / SwiftShader
 - `QINGHUI_SECRET_KEY` 必须是独立随机值，用于外部日历凭据加密；不再有全局 `QINGHUI_API_TOKEN`。
 - 首次部署后立即注册自己的账号；不开放新用户时设置 `QINGHUI_ALLOW_REGISTRATION=false`。
 - 当前没有邮箱验证、找回密码、2FA、设备会话列表、邀请和多人工作区 UI。
-- 修改密码接口已实现，但 Android 1.0.0 设置页尚未提供修改密码入口。
+- 修改密码接口已实现，但当前 Android 设置页尚未提供修改密码入口。
+- iOS 仍大量使用系统默认 `TabView`、`List`、`DatePicker` 和 SF Symbols；三端一致性迁移仍在进行。
 - 外部日历服务端日志不记录订阅 URL 查询参数、用户名、密码或日程正文。
 - 从 0.11.x 升级会先把四个元数据表的单列主键迁移为 `(workspace_id, id)`，再启动服务；升级前仍应先备份数据库。
 - 从旧 Python 服务迁移前必须先备份 MySQL；Go 服务会补齐 `schema_migrations` 和外部日历表，不自动回滚旧库。
