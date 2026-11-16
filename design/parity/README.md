@@ -3,6 +3,9 @@
 本目录是 Android、HarmonyOS、iOS 的页面与组件一致性验收协议。它不是新的
 设计源文件；颜色、尺寸、字体和动效仍以 `design/tokens.json` 为准。
 
+组件可见结构以 `ANATOMY.md` 为准；`components.json` 只负责组件清单、变体和
+状态，不替代结构规范。
+
 ## 参考视口
 
 - 设计基准宽度：`390` 逻辑单位。
