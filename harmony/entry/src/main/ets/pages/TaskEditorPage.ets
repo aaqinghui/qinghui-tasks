@@ -2,9 +2,16 @@ import { QhControl, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../
 import { canSaveTask, cloneTask, todayIso } from '../data/TaskLogic';
 import { Task, TaskCategory, TaskPriority, TaskProject } from '../data/TaskModels';
 import { TaskRepository } from '../data/TaskRepository';
+import {
+  repeatOccurrence,
+  repeatRuleLabel,
+  withRepeatInstanceEdits,
+  withRepeatInstanceSkipped
+} from '../data/RepeatProjection';
 import { ChoiceSheet } from '../components/ChoiceSheet';
 import { QhDialog } from '../components/QhFeedback';
 import { QhDatePickerDialog, QhTimePickerDialog } from '../components/QhPickers';
+import { RepeatSettingsSheet } from '../components/RepeatSettingsSheet';
 import {
   QhButton,
   QhChip,
@@ -32,6 +39,10 @@ export struct TaskEditorPage {
   @Local scheduleTime: string = '';
   @Local priority: string = TaskPriority.none;
   @Local completed: boolean = false;
+  @Local repeatJson: string = '';
+  @Local repeatSeries: Task = new Task('', '');
+  @Local isRepeatOccurrence: boolean = false;
+  @Local repeatInstanceDate: string = '';
   @Local projects: TaskProject[] = [];
   @Local categories: TaskCategory[] = [];
   @Local showDatePicker: boolean = false;
@@ -40,6 +51,7 @@ export struct TaskEditorPage {
   @Local showMoreSheet: boolean = false;
   @Local showProjectPicker: boolean = false;
   @Local showPriorityPicker: boolean = false;
+  @Local showRepeatSheet: boolean = false;
   @Local saveError: string = '';
 
   aboutToAppear(): void {
@@ -49,7 +61,22 @@ export struct TaskEditorPage {
   private async load(): Promise<void> {
     try {
       const repository = TaskRepository.shared();
-      const task = await repository.getTask(this.taskId);
+      const separator = this.taskId.indexOf('::');
+      let task: Task | undefined = undefined;
+      if (separator > 0) {
+        this.isRepeatOccurrence = true;
+        const seriesId = this.taskId.substring(0, separator);
+        this.repeatInstanceDate = this.taskId.substring(separator + 2);
+        const series = await repository.getTask(seriesId);
+        if (series === undefined) {
+          this.loadFailed = true;
+          return;
+        }
+        this.repeatSeries = series;
+        task = repeatOccurrence(this.repeatSeries, this.repeatInstanceDate);
+      } else {
+        task = await repository.getTask(this.taskId);
+      }
       this.projects = await repository.getProjects();
       this.categories = await repository.getCategories();
       if (task === undefined) {
@@ -65,6 +92,7 @@ export struct TaskEditorPage {
       this.scheduleTime = task.scheduleTime;
       this.priority = task.priority;
       this.completed = task.completed;
+      this.repeatJson = this.isRepeatOccurrence ? this.repeatSeries.repeatJson : task.repeatJson;
       this.loaded = true;
     } catch (error) {
       this.loadFailed = true;
@@ -86,7 +114,19 @@ export struct TaskEditorPage {
       updated.scheduleTime = this.scheduleTime;
       updated.priority = this.priority;
       updated.completed = this.completed;
-      const saved = await TaskRepository.shared().saveTask(updated, false);
+      let saved: Task;
+      if (this.isRepeatOccurrence) {
+        updated.repeatJson = this.repeatSeries.repeatJson;
+        const series = withRepeatInstanceEdits(
+          this.repeatSeries,
+          this.repeatInstanceDate,
+          updated
+        );
+        saved = await TaskRepository.shared().saveTask(series, false);
+      } else {
+        updated.repeatJson = this.repeatJson;
+        saved = await TaskRepository.shared().saveTask(updated, false);
+      }
       this.onSaved(saved);
     } catch (error) {
       this.saveError = '保存失败，请重试。';
@@ -94,7 +134,12 @@ export struct TaskEditorPage {
   }
 
   private async deleteTask(): Promise<void> {
-    await TaskRepository.shared().softDeleteTask(this.taskId);
+    if (this.isRepeatOccurrence) {
+      const series = withRepeatInstanceSkipped(this.repeatSeries, this.repeatInstanceDate);
+      await TaskRepository.shared().saveTask(series, false);
+    } else {
+      await TaskRepository.shared().softDeleteTask(this.taskId);
+    }
     this.onDeleted();
   }
 
@@ -235,6 +280,22 @@ export struct TaskEditorPage {
         .width('100%')
         .height(QhControl.minTouch)
         .alignItems(VerticalAlign.Center)
+        if (this.isRepeatOccurrence) {
+          Row() {
+            Text('重复任务 · 本次修改不会改变整个系列')
+              .fontSize(QhType.bodySmallSize)
+              .fontColor(qhColors(this.dark).mutedStrong)
+          }
+          .width('100%')
+          .padding({
+            left: QhSpacing.sm,
+            right: QhSpacing.sm,
+            top: QhSpacing.xs,
+            bottom: QhSpacing.xs
+          })
+          .backgroundColor(qhColors(this.dark).primarySoft)
+          .borderRadius(QhRadius.sm)
+        }
         QhTextField({
           value: this.title,
           placeholder: '任务标题',
@@ -325,9 +386,24 @@ export struct TaskEditorPage {
           })
         }
         .width('100%')
+        this.optionLabel('重复')
+        Row({ space: QhSpacing.xs }) {
+          QhTextButton({
+            label: this.isRepeatOccurrence
+              ? `${repeatRuleLabel(this.repeatJson)} · 系列规则`
+              : repeatRuleLabel(this.repeatJson),
+            dark: this.dark,
+            isEnabled: !this.isRepeatOccurrence,
+            onTap: () => {
+              this.showRepeatSheet = true;
+            }
+          })
+          Blank()
+        }
+        .width('100%')
         Row() {
           QhTextButton({
-            label: '删除任务',
+            label: this.isRepeatOccurrence ? '跳过本次' : '删除任务',
             tone: 'danger',
             dark: this.dark,
             onTap: () => {
@@ -389,7 +465,7 @@ export struct TaskEditorPage {
           .fontColor(qhColors(this.dark).ink)
         Row() {
           QhTextButton({
-            label: '删除任务',
+            label: this.isRepeatOccurrence ? '跳过本次' : '删除任务',
             tone: 'danger',
             dark: this.dark,
             onTap: () => {
@@ -505,9 +581,11 @@ export struct TaskEditorPage {
             })
           QhDialog({
             dark: this.dark,
-            title: '删除这个任务？',
-            body: '删除后会立即从任务页移除，并保留软删除标记。',
-            confirmLabel: '删除',
+            title: this.isRepeatOccurrence ? '跳过这一次？' : '删除这个任务？',
+            body: this.isRepeatOccurrence
+              ? '只会跳过当前日期，其他日期的重复任务保持不变。'
+              : '删除后会立即从任务页移除，并保留软删除标记。',
+            confirmLabel: this.isRepeatOccurrence ? '跳过' : '删除',
             cancelLabel: '取消',
             onCancel: () => {
               this.showDeleteDialog = false;
@@ -568,6 +646,20 @@ export struct TaskEditorPage {
         }
         .width('100%')
         .height('100%')
+      }
+      if (this.showRepeatSheet) {
+        RepeatSettingsSheet({
+          baseDate: this.scheduleDate.length > 0 ? this.scheduleDate : todayIso(),
+          initialJson: this.repeatJson,
+          dark: this.dark,
+          onClose: () => {
+            this.showRepeatSheet = false;
+          },
+          onSave: (repeatJson: string) => {
+            this.repeatJson = repeatJson;
+            this.showRepeatSheet = false;
+          }
+        })
       }
     }
     .width('100%')

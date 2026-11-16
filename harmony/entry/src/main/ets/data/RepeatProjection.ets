@@ -184,9 +184,11 @@ export function buildRepeatConfig(
   monthDay: number,
   endType: string,
   endDate: string,
-  endCount: number
+  endCount: number,
+  preserveInstances: boolean = false,
+  previousJson: string = ''
 ): string {
-  const config = baseRepeatConfig('');
+  const config = baseRepeatConfig(previousJson);
   config.enabled = type.length > 0;
   config.type = type;
   config.interval = Math.max(1, Math.floor(interval));
@@ -196,8 +198,10 @@ export function buildRepeatConfig(
   config.endType = endType;
   config.endDate = endType === 'date' ? endDate : '';
   config.endCount = endType === 'count' ? Math.max(1, Math.floor(endCount)) : 1;
-  config.excludeDates = [];
-  config.instances = emptyInstances();
+  if (!preserveInstances) {
+    config.excludeDates = [];
+    config.instances = emptyInstances();
+  }
   if (type === 'weekly' && config.weekDays.length === 0) {
     config.weekDays = [weekdayIso(baseDate)];
   }

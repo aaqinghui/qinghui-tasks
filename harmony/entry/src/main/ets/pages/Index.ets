@@ -1,4 +1,4 @@
-import { common } from '@kit.AbilityKit';
+import { common, ConfigurationConstant } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { KeyboardAvoidMode, window } from '@kit.ArkUI';
 import { QhBottomBar, QhTopBar } from '../components/QhNavigation';
@@ -8,9 +8,11 @@ import { QhSnackbar } from '../components/QhFeedback';
 import { TaskDrawer } from '../components/TaskDrawer';
 import { TaskActionSheet } from '../components/TaskActionSheet';
 import { CalendarMonthView } from '../components/CalendarMonthView';
+import { MatrixView } from '../components/MatrixView';
 import { TaskListView } from '../components/TaskListView';
 import { TaskQuickAddSheet } from '../components/TaskQuickAddSheet';
 import { GallerySnackbar } from '../data/GalleryData';
+import { AppPreferences, ThemeMode } from '../data/AppPreferences';
 import {
   buildTaskViewData,
   countActiveTasks,
@@ -27,7 +29,12 @@ import {
   TaskViewData
 } from '../data/TaskModels';
 import { TaskRepository } from '../data/TaskRepository';
-import { shiftMonth, shiftSelectedDateMonth } from '../data/CalendarMatrixLogic';
+import {
+  buildCalendarMonth,
+  buildMatrixBoard,
+  shiftMonth,
+  shiftSelectedDateMonth
+} from '../data/CalendarMatrixLogic';
 import {
   withRepeatInstanceCompleted,
   withRepeatInstanceSkipped
@@ -48,6 +55,7 @@ import {
 struct Index {
   private pathStack: NavPathStack = new NavPathStack();
   @Local dark: boolean = false;
+  @Local themeMode: string = ThemeMode.system;
   @Local loading: boolean = true;
   @Local initError: string = '';
   @Local tasks: Task[] = [];
@@ -68,6 +76,7 @@ struct Index {
   @Local calendarMonth: string = todayIso().substring(0, 7);
   @Local calendarSelectedDate: string = todayIso();
   @Local calendarExpandedDate: string = '';
+  @Local matrixCategoryId: string = 'all';
   @Local snackbarVisible: boolean = false;
   @Local snackbarMessage: string = '';
   @Local snackbarAction: string = '';
@@ -75,6 +84,7 @@ struct Index {
 
   aboutToAppear(): void {
     this.getUIContext().setKeyboardAvoidMode(KeyboardAvoidMode.RESIZE_WITH_CARET);
+    this.dark = this.resolveDark(this.themeMode);
     this.applySystemBars();
     this.initialize();
   }
@@ -121,6 +131,32 @@ struct Index {
     });
   }
 
+  private resolveDark(mode: string): boolean {
+    if (mode === ThemeMode.dark) {
+      return true;
+    }
+    if (mode === ThemeMode.light) {
+      return false;
+    }
+    const hostContext = this.getUIContext().getHostContext();
+    if (hostContext === undefined) {
+      return false;
+    }
+    const abilityContext = hostContext as common.UIAbilityContext;
+    return abilityContext.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
+  }
+
+  private async changeThemeMode(mode: string): Promise<void> {
+    this.themeMode = mode;
+    this.dark = this.resolveDark(mode);
+    this.applySystemBars();
+    try {
+      await AppPreferences.shared().setThemeMode(mode);
+    } catch (error) {
+      console.error('QH theme preference save failed');
+    }
+  }
+
   private async initialize(): Promise<void> {
     this.loading = true;
     this.initError = '';
@@ -130,6 +166,10 @@ struct Index {
         throw new Error('UIAbilityContext is unavailable');
       }
       await TaskRepository.shared().initialize(hostContext as common.UIAbilityContext);
+      await AppPreferences.shared().initialize(hostContext as common.UIAbilityContext);
+      this.themeMode = await AppPreferences.shared().getThemeMode();
+      this.dark = this.resolveDark(this.themeMode);
+      this.applySystemBars();
       await this.reload();
     } catch (error) {
       this.initError = '本地数据初始化失败，请重试。';
@@ -339,8 +379,19 @@ struct Index {
   }
 
   private taskMetaLabel(): string {
-    if (this.bottomSelected !== 0 || this.loading) {
+    if (this.loading) {
       return '';
+    }
+    if (this.bottomSelected === 1) {
+      return `${buildMatrixBoard(this.tasks, todayIso(), this.matrixCategoryId).totalTasks} 项待整理`;
+    }
+    if (this.bottomSelected === 2) {
+      return `${buildCalendarMonth(
+        this.tasks,
+        this.calendarMonth,
+        this.calendarSelectedDate,
+        todayIso()
+      ).selectedTasks.length} 项日程`;
     }
     return `${this.viewData.activeCount()} 项待完成`;
   }
@@ -350,37 +401,8 @@ struct Index {
   }
 
   @Builder
-  bodyContent() {
-    if (this.loading) {
-      Column({ space: QhSpacing.sm }) {
-        Text('正在准备本地任务…')
-          .fontSize(QhType.bodyMediumSize)
-          .fontColor(qhColors(this.dark).muted)
-      }
-      .width('100%')
-      .height('100%')
-      .justifyContent(FlexAlign.Center)
-    } else if (this.initError.length > 0) {
-      Column({ space: QhSpacing.md }) {
-        QhEmptyState({
-          dark: this.dark,
-          title: '任务暂时无法读取',
-          body: this.initError,
-          emptyHeight: 200
-        })
-        QhButton({
-          label: '重试',
-          tone: 'primary',
-          dark: this.dark,
-          onTap: () => {
-            this.initialize();
-          }
-        })
-      }
-      .width('100%')
-      .height('100%')
-      .justifyContent(FlexAlign.Center)
-    } else if (this.bottomSelected === 0) {
+  taskPage() {
+    Column() {
       Stack({ alignContent: Alignment.BottomEnd }) {
         ForEach([this.listRevision], (revision: number) => {
           TaskListView({
@@ -417,7 +439,34 @@ struct Index {
       }
       .width('100%')
       .height('100%')
-    } else if (this.bottomSelected === 2) {
+    }
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder
+  matrixPage() {
+    MatrixView({
+      tasks: this.tasks,
+      categories: this.categories,
+      today: todayIso(),
+      dark: this.dark,
+      selectedCategoryId: this.matrixCategoryId,
+      onSelectCategory: (categoryId: string) => {
+        this.matrixCategoryId = categoryId;
+      },
+      onEditTask: (task: Task) => {
+        this.openEditor(task);
+      },
+      onAddTask: () => {
+        this.openQuickAdd(todayIso());
+      }
+    })
+  }
+
+  @Builder
+  calendarPage() {
+    Column() {
       CalendarMonthView({
         tasks: this.tasks,
         categories: this.categories,
@@ -451,19 +500,68 @@ struct Index {
           this.skipRepeatOccurrence(task);
         }
       })
-    } else {
+    }
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder
+  bodyContent() {
+    if (this.loading) {
+      Column({ space: QhSpacing.sm }) {
+        Text('正在准备本地任务…')
+          .fontSize(QhType.bodyMediumSize)
+          .fontColor(qhColors(this.dark).muted)
+      }
+      .width('100%')
+      .height('100%')
+      .justifyContent(FlexAlign.Center)
+    } else if (this.initError.length > 0) {
       Column({ space: QhSpacing.md }) {
         QhEmptyState({
           dark: this.dark,
-          title: this.bottomSelected === 1 ? '矩阵视图准备中' : '日历视图准备中',
-          body: '当前里程碑先完成任务本地闭环，下一波接入矩阵与日历。',
-          emptyHeight: 230
+          title: '任务暂时无法读取',
+          body: this.initError,
+          emptyHeight: 200
+        })
+        QhButton({
+          label: '重试',
+          tone: 'primary',
+          dark: this.dark,
+          onTap: () => {
+            this.initialize();
+          }
         })
       }
       .width('100%')
       .height('100%')
-      .padding(QhSpacing.xl)
       .justifyContent(FlexAlign.Center)
+    } else {
+      Stack() {
+        Column() {
+          this.taskPage()
+        }
+        .width('100%')
+        .height('100%')
+        .visibility(this.bottomSelected === 0 ? Visibility.Visible : Visibility.None)
+        .accessibilityLevel(this.bottomSelected === 0 ? 'auto' : 'no-hide-descendants')
+        Column() {
+          this.matrixPage()
+        }
+        .width('100%')
+        .height('100%')
+        .visibility(this.bottomSelected === 1 ? Visibility.Visible : Visibility.None)
+        .accessibilityLevel(this.bottomSelected === 1 ? 'auto' : 'no-hide-descendants')
+        Column() {
+          this.calendarPage()
+        }
+        .width('100%')
+        .height('100%')
+        .visibility(this.bottomSelected === 2 ? Visibility.Visible : Visibility.None)
+        .accessibilityLevel(this.bottomSelected === 2 ? 'auto' : 'no-hide-descendants')
+      }
+      .width('100%')
+      .height('100%')
     }
   }
 
@@ -608,8 +706,12 @@ struct Index {
       NavDestination() {
         SettingsPlaceholderPage({
           dark: this.dark,
+          themeMode: this.themeMode,
           onClose: () => {
             this.pathStack.pop();
+          },
+          onThemeModeChange: (mode: string) => {
+            this.changeThemeMode(mode);
           }
         })
       }

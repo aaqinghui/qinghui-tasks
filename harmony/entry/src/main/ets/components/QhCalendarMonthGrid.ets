@@ -286,6 +286,9 @@ export struct QhCalendarMonthGrid {
       this.weekdayHeader()
       Column() {
         this.monthWeeks()
+        if (this.expandedDate.length === 0) {
+          Row().height(56)
+        }
       }
       .width('100%')
       .layoutWeight(1)
