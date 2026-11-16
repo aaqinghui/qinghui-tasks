@@ -1,4 +1,4 @@
-# 清辉清单 HarmonyOS Gallery 组件
+# 清辉清单 HarmonyOS 组件
 
 ## 1. 验收基线
 
@@ -34,6 +34,14 @@
 | 业务 | `QhEmptyState` | 空态图标、标题、正文 |
 | 日期时间 | `QhDatePickerDialog` | 月历、月份切换、选中/今天、完成/取消 |
 | 日期时间 | `QhTimePickerDialog` | 小时/分钟滚轮、选中高亮、完成/取消 |
+| 应用壳 | `QhTopBar` | 菜单、日期副标题、未完成计数、搜索、更多 |
+| 应用壳 | `TaskDrawer` | 收集箱、今天、项目、设置和数量 |
+| 任务 | `TaskListView` | 已过期、今天、已完成三段和空态 |
+| 任务 | `QhTaskRow` | 完成框、标题、非空备注、日期/优先级、分类 badge |
+| 任务 | `TaskQuickAddSheet` | 标题、描述、清单、分类、日期、时间、优先级 |
+| 任务 | `ChoiceSheet` | 清单和优先级选择 |
+| 任务 | `TaskEditorPage` | 顶部保存、日期/完成状态、正文编辑和软删除 |
+| 任务 | `TaskSearchPage` | 本地标题/备注搜索 |
 
 ## 3. 关键结构
 
@@ -50,15 +58,17 @@
 
 1. 40 触控区、21 内圆的完成框；
 2. 标题、备注和低优先级元信息；
-3. 右侧分类 badge（emoji + 分类名）；
+3. 右侧分类 badge（emoji + 分类名）。
 
-不显示尾部 chevron。备注始终使用 `Muted`；逾期只把日期/优先级元信息标为
-`HighRed`。最小高度为 56，水平/垂直内边距为 12。
+非空备注在标题下方显示一行，始终使用 `Muted`；日期/优先级作为低优先级元信息，
+逾期只把日期/优先级标为 `HighRed`。不显示尾部 chevron。最小高度为 56，
+水平/垂直内边距为 12。
 
 ### QhSectionHeader
 
 7 直径强调色圆点、`titleMedium` 标题、`Muted` 计数、可选“展开/收起”文字
-和 18 图标。不使用 check 图标或 count pill。
+和 18 图标。已过期区支持“顺延”操作；已完成区默认折叠并显示“展开”。
+不使用 check 图标或 count pill。
 
 ### QhEmptyState
 
@@ -90,3 +100,18 @@
 截图使用 `hdc shell snapshot_display` 获取，包含系统状态栏、页面内容区和底部
 系统区域，不裁剪系统 UI。手势导航条底色与系统状态栏不属于应用品牌组件，
 保留平台差异。
+
+## 5. 任务闭环截图
+
+任务截图保存在 `docs/harmony/evidence/tasks/`，同样提供 390 宽归一化图：
+
+| 文件 | 覆盖 |
+| --- | --- |
+| `today-empty.png` | 今天空态和 0 项待完成 |
+| `today-task.png` | 今天有任务、备注和日期元信息 |
+| `quick-add.png` | 快速录入完整表单 |
+| `quick-add-ime.png` | IME 弹出，Sheet 底边贴键盘 |
+| `task-editor.png` | 编辑器顶部清单/优先级/保存/更多 |
+| `completion-snackbar.png` | 完成、已完成折叠区、撤销 Snackbar |
+| `today-three-sections.png` | 已过期/今天/已完成三段的默认折叠状态 |
+| `today-three-sections-expanded.png` | 展开已完成后的三种任务状态 |

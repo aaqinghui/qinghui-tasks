@@ -2,99 +2,128 @@
 
 ## 1. 当前范围
 
-`harmony/` 是 HarmonyOS NEXT 的 Stage 模型工程，使用 ArkTS、ArkUI 和状态管理 V2。
-当前里程碑只交付可构建、可签名、可安装的工程骨架和 `Qh Gallery` 组件验收页，
-不包含任务数据库、账号、网络同步、提醒或 Form Kit。
+`harmony/` 使用 ArkTS、ArkUI、Stage 模型和状态管理 V2，提供已落地的任务本地闭环：
 
-工程使用 API 26、Stage 模型和单入口 `EntryAbility`。HAP 的包名是
-`com.qinghui.tasks`，页面入口是 `entry/src/main/ets/pages/Index.ets`。
+- `RelationalStore` 任务、清单、分类和标签数据；
+- 今天、收集箱、项目三种任务视图；
+- 快速录入、任务编辑器、完成撤销和软删除；
+- `Navigation` + `NavPathStack` 的编辑器、搜索和设置页面；
+- 自定义抽屉、顶栏、底栏、日期/时间选择器和 Snackbar。
+
+账号、HTTP 同步、通知、Form Kit、月历和矩阵页面尚未实现。矩阵和日历当前只提供
+可切换的页面骨架。
 
 ## 2. 目录
 
 | 路径 | 职责 |
 | --- | --- |
 | `entry/src/main/ets/entryability/` | Stage `UIAbility` 生命周期和页面装载 |
-| `entry/src/main/ets/pages/` | Gallery 页面、弹层编排和主题切换 |
-| `entry/src/main/ets/components/` | 可复用 `Qh*` ArkUI 组件 |
-| `entry/src/main/ets/theme/` | `design/tokens.json` 的鸿蒙语义映射 |
-| `entry/src/main/ets/data/` | Gallery 固定测试数据 |
-| `entry/src/main/resources/` | 模块资源、图标和页面清单 |
-| `scripts/` | 固定文案/Token 静态检查和本地构建签名脚本 |
-| `docs/harmony/` | 鸿蒙架构、构建、组件和截图证据 |
+| `entry/src/main/ets/pages/Index.ets` | 应用壳、任务页、抽屉和底部 Tab |
+| `entry/src/main/ets/pages/TaskEditorPage.ets` | 任务编辑与软删除 |
+| `entry/src/main/ets/pages/TaskSearchPage.ets` | 本地任务搜索 |
+| `entry/src/main/ets/pages/SettingsPlaceholderPage.ets` | 设置入口占位页 |
+| `entry/src/main/ets/data/` | 任务模型、纯逻辑和 RelationalStore 仓储 |
+| `entry/src/main/ets/components/` | 可复用 `Qh*` 和任务页组件 |
+| `entry/src/main/ets/theme/` | 共享设计 token 的鸿蒙语义映射 |
+| `entry/src/test/` | Hypium 纯逻辑测试 |
+| `scripts/` | 构建签名、静态检查、任务闭环和截图脚本 |
+| `docs/harmony/evidence/` | Gallery 与任务闭环验收截图 |
 
-## 3. UI 组合
+## 3. 页面栈与返回顺序
 
-`Index.ets` 只负责页面骨架、交互状态和弹层顺序：
+根页面是 `Navigation(this.pathStack)`，内层保留主应用壳：
 
-1. 固定 `QhTopBar`。
-2. 可滚动 Gallery 分区：基础按钮、选择与输入、导航、反馈、业务组件、日期与时间。
-3. 固定 `QhBottomBar`。
-4. 独立 `Stack` 弹层：Dialog、Sheet、DatePicker、TimePicker 和 Snackbar。
+- 底部自定义栏切换任务、矩阵、日历；
+- 任务页内再通过抽屉切换今天、收集箱和项目；
+- 任务编辑器、搜索和设置通过 `NavPathStack` 压栈；
+- 编辑器保存或删除后使用 `pop(result)`，根页在 `onPop` 回调里重新读取本地数据；
+- 页面级 `onBackPress` 顺序为快速录入 / 抽屉 → 路由栈 → 系统返回。
 
-页面分区标题和顶部说明分别拆到 `GalleryChrome.ets`，避免主页面继续膨胀。
-`QhButton`、`QhTextField`、`QhTaskRow` 等可复用组件不依赖页面状态，只通过
-`@Param` 接收输入，通过 `@Event` 回传操作。
+主 Tab 不重建顶部和底部外壳。矩阵、日历目前复用同一外壳，只替换内容骨架和标题。
 
-状态管理使用 V2：
+## 4. 状态管理
 
-- `@Local` 保存当前页面交互状态；
-- `@Param` 接收主题和固定数据；
-- `@Event` 发送点击、选择、关闭等一次性动作；
-- 不在 `build()` 中访问数据库、网络或文件。
+新组件全部使用状态管理 V2：
 
-## 4. 主题和系统栏
+- `@Local` 保存页面内可变状态；
+- `@Param` 接收主题、列表和固定数据；
+- `@Event` 回传编辑、完成、顺延和关闭事件；
+- 不把一次性事件伪装成长期 UI 状态。
 
-`QinghuiTheme.ets` 从 `design/tokens.json` 映射语义颜色、字号、间距、圆角、控件
-尺寸和动效时长。页面和组件不得写裸颜色、裸圆角或裸动效时长；
-`scripts/check-gallery.mjs` 会扫描主题文件以外的 ETS 源文件。
+任务列表由 `TaskRepository` 重新查询后写入新的 `TaskViewData`。列表通过递增
+`listRevision` 重新挂载 `TaskListView`，避免同 ID 任务编辑后 `ForEach` 复用旧行；
+编辑器保存后标题和列表立即刷新。
 
-浅色和深色只通过语义 token 切换。Gallery 切换主题时同时调用
-`setWindowSystemBarProperties()` 更新状态栏底色和图标对比色。当前窗口内容默认
-位于系统状态栏下方，页面顶部 `QhTopBar` 不重复消费状态栏 inset。
+## 5. RelationalStore 数据层
 
-模拟器使用手势导航时，最底部的手势条区域由系统窗口管理，`navigationBarColor`
-不一定覆盖该区域；这属于 `design/parity/README.md` 允许的平台差异，不作为
-应用页面缺失 inset 处理。
+数据库文件为 `qinghui_tasks.db`，`securityLevel = S2`，当前 schema 版本为 `1`。
 
-## 5. 固定验收数据
+表：
 
-`GalleryData.ets` 镜像共享文件 `design/parity/gallery-data.json` 的可见文案。
-任务行额外映射日期、标签、优先级和分类 badge，但标题、备注、空态、弹窗和
-Snackbar 文案仍来自共享固定数据。
+- `tasks`：任务主体、日期/时间、优先级、完成、置顶、父子关系、序列化标签/清单/
+  提醒/重复字段、`version`、`updated_at`、`dirty`、`deleted`；
+- `projects`：清单和归档状态；
+- `categories`：分类名称、颜色和图标；
+- `tags`：所属清单和标签名。
 
-`scripts/check-gallery.mjs` 在存在 `main` 引用时读取
-`main:design/parity/gallery-data.json`，避免 Harmony 分支尚未合并共享文档时
-误报；独立检出没有 `main` 时回退到当前工作树。脚本同时检查 32 个浅色、深色和
-清辉品牌语义颜色是否已进入主题层。
+索引覆盖 `deleted`、`schedule_date`、`project_id` 和 `project_id + deleted`。
+首次创建只插入默认收集箱 `inbox` 与生活分类 `life`，使用 `INSERT OR IGNORE`，
+不会覆盖已有数据。后续 schema 升级继续使用 `RdbStore.version`。
 
-## 6. 弹层和交互
+所有任务写入都会更新 `updated_at`、`version`、`dirty`。删除采用
+`deleted = 1` 软删除；普通列表查询始终过滤软删除记录。
 
-所有品牌弹层都使用页面内 `Stack` 和项目自有组件，不调用系统默认
-`AlertDialog`、`Toast` 或皮肤：
+## 6. 任务视图
 
-- Dialog：遮罩、22 圆角、标题/正文/操作区。
-- Sheet：底部对齐、顶部 22 圆角、拖拽条和关闭按钮。
-- Snackbar：反色容器，位于固定底栏上方。
-- DatePicker：月历网格、月份切换、选中/今天状态。
-- TimePicker：小时和分钟滚轮、选中高亮条。
+`TaskLogic.ets` 负责不依赖 Android 的纯逻辑：
 
-DatePicker 和 TimePicker 只用于 Gallery 验收，尚未接入任务编辑或提醒链路。
+- 本地 ISO 日期和中文日期标题；
+- 今天、收集箱、项目过滤；
+- 优先级、时间和更新时间的稳定排序；
+- 完成和软删除的版本递增；
+- 今天页三项数据和未完成计数。
 
-## 7. 性能等级
+今天页数据分为：
 
-Gallery 是静态组件验收页，按 `docs/PERFORMANCE.md` 属于 Tier C：
+1. `已过期`：未完成且日期早于今天；
+2. `今天`：未完成且日期等于今天；
+3. `已完成`：今天完成的记录，默认折叠。
 
-- 固定 4 条任务数据，没有数据库、网络或长列表；
-- 不运行 Android 的 500 条任务基准；
-- 验收重点是构建、安装、启动、主题切换、滚动和弹层交互；
-- 后续进入真实任务列表、月历或矩阵后，必须重新按 Tier A/B 评估。
+`已过期` 区段提供“顺延”，把当前逾期任务改为今天并清空时间。
 
-## 8. 后续边界
+## 7. 应用壳、安全区和主题
 
-下一阶段接入真实业务前需要补充：
+页面窗口内容位于系统状态栏下方。任务外壳、抽屉、编辑器和搜索页统一使用
+Surface 顶栏；抽屉打开时状态栏背景与抽屉 Surface 一致，视觉上连续。
+底部栏位于系统手势区上方，不覆盖系统导航条。
 
-- `Navigation`/`NavPathStack` 和多主分区路由；
-- `RelationalStore` 任务模型、迁移和 repository；
-- HTTP 会话、revision 同步、冲突和账号切换；
-- 通知代理提醒、后台任务和 Form Kit；
-- Hypium/UI 自动化和 200% 字体、无障碍验收。
+快速录入使用 `KeyboardAvoidMode.RESIZE_WITH_CARET`。外层面板贴住窗口底部，
+IME 打开后由窗口整体缩放，Sheet 底边与键盘之间无空白。
+
+颜色、字号、间距、圆角、控件尺寸和动效继续来自 `design/tokens.json`，
+页面和组件不得写裸颜色；数据层的分类颜色按数据字段保存。
+
+## 8. 测试与证据
+
+纯逻辑使用 `entry/src/test/LocalUnit.test.ets` + Hypium，共 7 个用例：
+
+- 日期格式；
+- 标题校验；
+- 优先级排序；
+- 今天三段；
+- 收集箱/项目过滤；
+- 完成版本递增；
+- 软删除过滤。
+
+RelationalStore 和真实交互使用
+`scripts/verify-task-flow.py` 黑盒设备脚本。脚本会卸载应用、清空测试数据后重新安装，
+覆盖新增、编辑、完成/撤销、软删除、重启持久化和 IME 贴底。
+
+## 9. 已知限制
+
+- 还没有账号、HTTP 同步、冲突处理和本地 outbox；
+- 还没有通知代理提醒、后台同步和 Form Kit；
+- 矩阵和日历只有页面骨架；
+- 没有自然语言日期解析和复杂筛选器；
+- 手势导航条区域由系统绘制，颜色不作为应用验收项；
+- 搜索只覆盖当前本地任务标题和备注。

@@ -4,5 +4,7 @@
   "version": "0.1.0",
   "description": "清辉清单 HarmonyOS 客户端",
   "dependencies": {},
-  "devDependencies": {}
+  "devDependencies": {
+    "@ohos/hypium": "1.0.30"
+  }
 }

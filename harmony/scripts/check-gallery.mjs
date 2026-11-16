@@ -71,7 +71,8 @@ const walk = (dir) => {
     }
   }
 };
-walk(etsDir);
+walk(path.join(etsDir, 'components'));
+walk(path.join(etsDir, 'pages'));
 
 for (const file of sourceFiles) {
   if (file === themeFile) {
