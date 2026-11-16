@@ -65,6 +65,9 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 | `QhCalendarMonthPager` | `QhCalendarMonthPager.kt` | 跟手翻月、单次最多一月、可中断、扩展状态和返回恢复；与月份标题/前后按钮同步 |
 | `QhCalendarMonthPage` | `QhCalendarMonthPage.kt` | 复用日期格/任务条的月页展开动画，不包含筛选或 Pager 状态 |
 | `QhCalendarYearView` | `QhCalendarYearView.kt` | 12 个月缩略日期点、月计数、月份点击和选中日保留 |
+| `QhCalendarPageHeader` | `QhCalendarPageHeader.kt` | 抽屉、月份标题/副标题、前后月、搜索槽位和溢出菜单 |
+| `QhCalendarOverflowMenu` | `QhCalendarOverflowMenu.kt` | 视图模式、月历样式、周网格和菜单动作，带选中/禁用态 |
+| `QhCalendarSelectedDayTasks` | `QhCalendarSelectedDayTasks.kt` | 选中日标题、计数、添加/关闭、活动/已完成任务、空态和重复实例菜单 |
 | `QhTaskEditor` | `QhTaskEditor.kt` | 主状态、脏检查、保存/删除/重复范围、主字段和工具区编排 |
 | `QhTaskEditorTopBar` | `QhTaskEditorTopBar.kt` | 返回、清单、优先级、保存、更多，以及高级页顶部栏 |
 | `QhTaskEditorAdvanced` | `QhTaskEditorAdvanced.kt` | 分类、父任务、结束时间、提醒、看板、链接、删除、标签和检查项编辑 |
@@ -101,7 +104,9 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 `QhCalendarTaskMarks`。
 月份 Pager、月页展开布局、筛选条和年视图已分别收口到
 `QhCalendarMonthPager`、`QhCalendarMonthPage`、`QhCalendarFilterStrip` 和
-`QhCalendarYearView`；页面只保留选中日期、筛选状态、数据投影和回调。
+`QhCalendarYearView`；页头由 `QhCalendarPageHeader` / `QhCalendarOverflowMenu`
+统一，选中日展开卡由 `QhCalendarSelectedDayTasks` 负责。页面只保留选中日期、
+筛选状态、数据投影和回调。
 
 ### 页面级组件契约
 
@@ -159,14 +164,14 @@ HarmonyOS 对齐时不要求复制 Compose 结构，但必须保留：当前时�
 - 页面层 `MaterialTheme.colorScheme.*` 品牌取色：`0`。第一批页面已改用
   `Ink`、`Muted`、`MutedStrong`、`Blue`、`BlueSoft`、`Canvas`、
   `HighRed`、`RedSoft` 等语义 token。
-- `MainActivity.kt` 已从 5324 行降至 4871 行，仍承载任务/矩阵/日历页面的具体编排、
+- `MainActivity.kt` 已从 5324 行降至 4632 行，仍承载任务/矩阵/日历页面的具体编排、
   日历投影和同步弹层；新增功能继续禁止堆入该文件。
 - `QhTaskEditor.kt` 已拆为状态编排主文件 729 行、顶部栏、高级面板和选择器四个文件；
   外部 props、回调和 `QhTaskEditorResult` 未改变。
 - `QhGoldenSeedActivity` 只从 debug fixture asset 读取任务；共享 fixture 为 `v1`，
   副本与 `design/parity/fixtures.json` 字节一致。
-- 日历筛选条、月份 Pager、月页展开布局和年视图已独立；页头菜单与选中日任务列表
-  仍由页面层编排。
+- 日历筛选条、月份 Pager、月页展开布局、年视图、页头菜单和选中日任务列表均已独立；
+  `MainActivity.kt` 只保留页面编排、数据投影和回调。
 - Gallery 与页面金标已使用真实 390×844 逻辑视口；与 HarmonyOS 同状态并排金标
   仍未完成。
 
@@ -188,7 +193,7 @@ SVG 文件数量、Gallery 数据一致性、debug Activity 注册和第一批�
 
 ## 6. 下一批计划
 
-1. 继续抽取日历页头溢出菜单和选中日任务列表编排，缩小 `MainActivity.kt`。
+1. 继续拆分同步设置弹窗和剩余日历数据投影，缩小 `MainActivity.kt`。
 2. 与 HarmonyOS 使用同一组 390×844 页面金标、200% 字体和手势脚本做并排验收。
 3. 按 `tools/qh_usage_audit.sh --strict` 保持五项静态欠账和 fixture 一致性为 0 欠账。
 

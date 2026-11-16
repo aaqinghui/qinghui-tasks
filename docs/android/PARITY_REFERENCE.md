@@ -130,6 +130,12 @@ Android / Harmony 并排图、差异热图和图标覆盖位于 `evidence/parity
 - `QhCalendarMonthPage`：组合现有日期格/任务条并保留展开动画，不持有 Pager 状态。
 - `QhCalendarYearView`：12 个月缩略点阵、月任务计数、浅深色和月份点击；
   点击后保留原选中日，超出月长时收敛到月末。
+- `QhCalendarPageHeader`：抽屉、标题/副标题、前后月和搜索槽位，浅深色与
+  200% 字体保持原有两层布局。
+- `QhCalendarOverflowMenu`：视图模式、月历样式、周网格和日期动作；选中态由
+  check 图标表达，不新增业务选项。
+- `QhCalendarSelectedDayTasks`：选中日标题/计数、添加/关闭、活动任务、已完成
+  分组和空态，内部统一使用 `QhTaskRow`。
 - `QhTaskEditor`：主顶部栏为返回、清单、优先级、保存、更多；主内容为完成、
   日期/时间、重复、标题、描述、检查项、标签；高级区为分类、上级任务、结束时间、
   提醒、看板、链接和删除。组件只接收固定 props 和回调，不依赖主页面私有状态。
@@ -168,8 +174,9 @@ Android / Harmony 并排图、差异热图和图标覆盖位于 `evidence/parity
 - 任务、矩阵、日历页面的具体编排仍位于 `MainActivity.kt`；共享外壳已抽成
   `QhPageHeader`，时间轴和编辑器已独立。
 - 第一批页面 `MaterialTheme.colorScheme.*` 品牌取色为 0，静态审计已清零。
-- `QhTaskEditor.kt` 仍超过单文件 800 行建议，下一批拆顶部栏和高级表单。
-- 日历页头溢出菜单和选中日任务列表仍由 `MainActivity.kt` 编排。
+- `QhTaskEditor` 已拆为主状态 729 行及 TopBar/Advanced/Pickers 子组件。
+- 日历页头、溢出菜单和选中日任务列表已独立；`MainActivity.kt` 只保留页面编排、
+  数据投影和回调。
 - 并排图已生成，但 Harmony 输入是 1320×2232 重采样到 390×659，
   尚未完成真正 390×844 逻辑视口的同状态金标和同手势录屏。
 - 本轮按负责人要求未运行 500 条 Release 性能门禁。

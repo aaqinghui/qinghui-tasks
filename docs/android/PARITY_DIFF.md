@@ -142,7 +142,7 @@ Android 证据版本：
 
 - 证据：Android 将 `QhSectionHeader` 与任务行拼成一张连续卡，顶部 18dp 圆角、
   行尾 18dp 收口，区段间距 12dp，列表左右 14dp
-  （`MainActivity.kt:3531`、`TaskPageComponents.kt:51`）。Harmony 的
+  （`MainActivity.kt:3294`、`TaskPageComponents.kt:51`）。Harmony 的
   `TaskListView.taskSection` 让 40vp header 单独成卡，任务体再单独成 16vp 圆角卡，
   header 与任务体间距 8vp、区段间距 20vp、列表左右 16vp
   （`TaskListView.ets:31`）。
@@ -155,8 +155,8 @@ Android 证据版本：
 ### P1-2 页头标题和副标题字号不一致
 
 - 证据：Android 今天标题使用 `headlineSmall`，实际 token 为 21sp/27sp，
-  副标题使用 `labelLarge` 13sp + `MutedStrong`（`MainActivity.kt:3058`、
-  `MainActivity.kt:3099`）。Harmony `QhTopBar` 标题使用
+  副标题使用 `labelLarge` 13sp + `MutedStrong`（`MainActivity.kt:3035`、
+  `MainActivity.kt:3075`）。Harmony `QhTopBar` 标题使用
   `titleLargeSize` 19vp、副标题 `labelMediumSize` 11vp + `muted`
   （`QhNavigation.ets:52`）。
 - Android 期望：页面主标题 21、副标题 13，形成明确的两级信息层级。

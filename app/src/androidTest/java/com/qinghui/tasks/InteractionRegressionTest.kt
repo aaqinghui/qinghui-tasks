@@ -33,6 +33,8 @@ import com.qinghui.tasks.design.QhCalendarAgenda
 import com.qinghui.tasks.design.QhCalendarFilterStrip
 import com.qinghui.tasks.design.QhCalendarMonthPage
 import com.qinghui.tasks.design.QhCalendarMonthPager
+import com.qinghui.tasks.design.QhCalendarPageHeader
+import com.qinghui.tasks.design.QhCalendarSelectedDayTasks
 import com.qinghui.tasks.design.QhCalendarYearView
 import com.qinghui.tasks.design.QhChip
 import com.qinghui.tasks.design.QhDatePickerDialog
@@ -962,6 +964,96 @@ class InteractionRegressionTest {
         compose.runOnIdle { assertEquals("2026-11-17", openedMonth) }
         compose.onNodeWithTag("calendar-year-month-12").performScrollTo().performClick()
         compose.runOnIdle { assertEquals("2026-12-17", openedMonth) }
+    }
+
+    @Test
+    fun calendarPageHeaderNavigatesAndChangesModeFromOverflow() {
+        var previous = 0
+        var next = 0
+        var selectedMode: CalendarViewMode? = null
+        compose.setContent {
+            TestTheme {
+                QhCalendarPageHeader(
+                    selectedDate = "2026-11-17",
+                    calendarViewMode = CalendarViewMode.Month,
+                    calendarMonthStyle = CalendarMonthStyle.Schedule,
+                    calendarWeekGrid = true,
+                    pendingCount = 3,
+                    searchOpen = false,
+                    onPrevious = { previous++ },
+                    onNext = { next++ },
+                    onToday = {},
+                    onPickDate = {},
+                    onSelectMode = { selectedMode = it },
+                    onSelectMonthStyle = {},
+                    onToggleWeekGrid = {},
+                    onOpenDrawer = {},
+                    onToggleSearch = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("2026年11月").assertIsDisplayed()
+        compose.onNodeWithContentDescription("上一个时间段").performClick()
+        compose.onNodeWithContentDescription("下一个时间段").performClick()
+        compose.runOnIdle {
+            assertEquals(1, previous)
+            assertEquals(1, next)
+        }
+        compose.onNodeWithTag("calendar-overflow-menu").performClick()
+        compose.onNodeWithText("3日视图").performClick()
+        compose.runOnIdle { assertEquals(CalendarViewMode.ThreeDay, selectedMode) }
+    }
+
+    @Test
+    fun selectedDayTasksKeepEmptyAddEditCloseAndRepeatActions() {
+        var tasks by mutableStateOf<List<Task>>(emptyList())
+        var added = 0
+        var closed = 0
+        var edits = 0
+        var skipped = 0
+        val date = LocalDate.now()
+        compose.setContent {
+            TestTheme {
+                QhCalendarSelectedDayTasks(
+                    date = date,
+                    tasks = tasks,
+                    categories = emptyList(),
+                    projects = TaskProject.defaultProjects,
+                    kanbanStatuses = emptyList(),
+                    completedMode = CompletedTasksMode.Collapse,
+                    onAdd = { added++ },
+                    onClose = { closed++ },
+                    onTaskToggle = {},
+                    onTaskEdit = { edits++ },
+                    onTaskQuickActions = {},
+                    onSkipOccurrence = { skipped++ },
+                )
+            }
+        }
+
+        compose.onNodeWithText("当天没有安排").assertIsDisplayed()
+        compose.runOnIdle {
+            tasks = listOf(
+                Task(
+                    id = "selected-day-task",
+                    title = "选中日任务",
+                    dueDate = date.toString(),
+                    repeatInstanceDate = date.toString(),
+                ),
+            )
+        }
+        compose.onNodeWithText("选中日任务").performClick()
+        compose.onNodeWithContentDescription("在当天添加任务").performClick()
+        compose.onNodeWithContentDescription("收起当天日程").performClick()
+        compose.onNodeWithContentDescription("重复任务操作").performClick()
+        compose.onNodeWithText("跳过本次").performClick()
+        compose.runOnIdle {
+            assertEquals(1, edits)
+            assertEquals(1, added)
+            assertEquals(1, closed)
+            assertEquals(1, skipped)
+        }
     }
 
     @Test

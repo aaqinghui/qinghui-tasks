@@ -17,11 +17,14 @@
 ./gradlew :app:assembleDebug
 ./gradlew :app:lintDebug
 ./gradlew :app:assembleDebugAndroidTest
+./gradlew :app:assembleRelease
+./gradlew :device-tests:assembleDebug
 ```
 
 - JVM 单测：66 个，0 失败。
 - Lint：0 error，87 warning。
-- Compose 交互回归：34 个，58.640 秒，全部通过。
+- Compose 交互回归：36 个，70.484 秒，全部通过。
+- 独立 `DevicePerformanceTest`：2/2，11.701 秒，通过（基础 R8 交互，不是 500 条门禁）。
 - `tools/qh_usage_audit.sh`：
   - 页面层 Material3 视觉组件：0；
   - 页面层直接 Material3 `Icon`：0；
@@ -80,6 +83,8 @@
 - 日历筛选：横向分类、全部来源、清单和标签菜单。
 - 月份 Pager：跟手翻月、单次最多一月、可中断。
 - 年视图：12 个月缩略点阵、任务计数和月份点击。
+- 页头与溢出菜单：标题、前后月、视图模式、月历样式和周网格动作。
+- 选中日任务卡：添加、关闭、任务编辑、完成、重复实例菜单和空态。
 - 三日时间轴：当前时间线、自动定位、任务条和日期条。
 - 矩阵：四个象限均有任务卡。
 - 设置：主题、字号、品牌配色；第二张覆盖底栏顺序。
@@ -136,6 +141,8 @@
   快速连续滑动仍每次只前进一个月。
 - 年视图：进入 2026 年后点击 12 月，页面切到 `2026年12月`，选中日仍为
   `2026-12-17`，没有回落到月初。
+- R8 Release：安装 `app-release.apk` 后冷启动成功（`LaunchState: COLD`，
+  `TotalTime` 约 917ms），实际走查任务、矩阵、日历和抽屉设置页。
 - 矩阵：滚动左上象限时右上象限保持位置；点击象限任务卡打开编辑器。
 - 设置：侧栏打开设置，返回后回到今天页。
 - 首次保存带提醒任务时系统依次展示通知和精确闹钟授权页；这是 Android 系统权限
@@ -156,10 +163,10 @@
 ## 6. 残余风险
 
 - 46 个图标已经全部使用 `design/icons/svg/`；QhIcon 内部临时 Material 映射为 0。
-- 任务、矩阵、日历页面的具体编排仍在 `MainActivity.kt`（4871 行）；共享页头外壳
+- 任务、矩阵、日历页面的具体编排仍在 `MainActivity.kt`（4632 行）；共享页头外壳
   已是 `QhPageHeader`。
-- 日历筛选条、月份 Pager、月页展开布局和年视图已独立；页头菜单和选中日任务列表
-  仍由页面层编排。
+- 日历筛选条、月份 Pager、月页展开布局、年视图、页头菜单和选中日任务列表均已独立；
+  `MainActivity.kt` 只保留页面编排、数据投影和回调。
 - 第一批页面 `MaterialTheme.colorScheme.*` 品牌取色为 0。
 - `QhTaskEditor` 已拆为主状态 729 行、顶部栏、高级面板和选择器四个文件；
   外部 props、回调和 `QhTaskEditorResult` 未改变。
@@ -180,3 +187,14 @@ Android 自检修复：
 - `QhTaskRow` 的时间、重复和检查项改用 `QhIcon`，移除 `◷/↻/☑` Unicode 图标。
 
 Harmony 工作树在本轮只读，未修改其未提交改动。
+
+## 8. R8 与交付检查
+
+- Release APK：`app/build/outputs/apk/release/app-release.apk`。
+- 实际 versionName：`1.2.0`；versionCode：`20`；本轮未修改版本号。
+- 文件大小：`2,144,452` bytes（约 2.0 MiB）。
+- SHA-256：
+  `46481293af66c143bb85634c0bb6adff9cb95dcd2dea3c92610cb3e577cb226c`。
+- `emulator-5556` 安装 release 后冷启动、任务、矩阵、日历、设置均正常。
+- 独立设备测试 APK 安装后 `DevicePerformanceTest` 2/2 通过，仅验证 R8 包可启动
+  和基础交互；500 条完整性能门禁仍按用户要求挂起。

@@ -193,6 +193,9 @@ for file in \
   "$APP_SRC/design/QhCalendarFilterStrip.kt" \
   "$APP_SRC/design/QhCalendarMonthPager.kt" \
   "$APP_SRC/design/QhCalendarMonthPage.kt" \
+  "$APP_SRC/design/QhCalendarPageHeader.kt" \
+  "$APP_SRC/design/QhCalendarOverflowMenu.kt" \
+  "$APP_SRC/design/QhCalendarSelectedDayTasks.kt" \
   "$APP_SRC/design/QhCalendarYearView.kt" \
   "$APP_SRC/QhTaskEditor.kt" \
   "$APP_SRC/QhTaskEditorTopBar.kt" \
