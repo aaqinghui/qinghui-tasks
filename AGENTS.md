@@ -2,11 +2,11 @@
 
 本文件是仓库级执行约定。开始任何开发前，先读本文件、`README.md`、
 `docs/ROADMAP.md` 和 `docs/PERFORMANCE.md`；涉及数据或接口时同时读
-`docs/DATA_MODEL.md` 和 `docs/API.md`。
+`docs/DATA_MODEL.md`、`docs/API.md` 和 `docs/USER_SYSTEM.md`。
 
 ## 1. 产品目标
 
-清辉清单是本地优先、可自托管的个人任务与日程应用。Android 是主线，
+清辉清单是本地优先、可自托管、支持多用户工作区隔离的任务与日程应用。Android 是主线，
 思源笔记/S3 是现有同步路线；后续 HTTP 后端、Agent CLI 和其他客户端必须
 围绕同一套领域语义工作。
 
@@ -33,7 +33,7 @@
 - `RetainedPageHost.kt`：保留主分区组合，只放置和绘制当前页面。
 - `MatrixBoard.kt` / `QuickAddDialog.kt`：矩阵卡片和贴合 IME 的快速录入面板。
 - `app/src/main/java/com/qinghui/tasks/sync/`：思源、S3、外部日历和 WorkManager 同步。
-- `server/`：Go + GORM 个人服务器，支持任务 CRUD、revision 同步、Agent 写入与 ICS/CalDAV 外部日历连接器。
+- `server/`：Go + GORM 多用户服务器，支持邮箱注册/登录、会话鉴权、工作区隔离、任务 CRUD、revision 同步、Agent 写入与 ICS/CalDAV 外部日历连接器。
 - `tools/qinghui-cli/`：零第三方依赖的 `qinghui` 命令行。
 - `tools/android-device-tests/`：独立设备验收 APK，可黑盒测试 R8 优化包。
 - `.agents/skills/qinghui-tasks/`：Agent 创建/查询日程的仓库内 Skill 源。
@@ -44,6 +44,10 @@
 - `docs/PERFORMANCE.md`：主分区、月历、矩阵、录入和大列表的性能红线与验收命令。
 
 当前主链路：配置清辉服务器后优先使用 HTTP 同步；思源与 S3 为兼容/备份路线。
+
+账号与工作区约定：会话令牌只通过注册/登录返回，服务端只存 SHA-256 哈希；所有业务
+查询必须绑定会话中的 `workspace_id`。新增表或接口时不得回到全局单用户 Token，
+也不得让跨工作区访问返回可区分资源存在性的状态码。详见 `docs/USER_SYSTEM.md`。
 
 已知技术债：`MainActivity.kt` 仍承载抽屉、主页面和同步弹窗，体积过大；
 元数据仍部分存放在 `SharedPreferences`，Android UI 自动化测试覆盖不足。
@@ -113,6 +117,8 @@ APK 输出：`app/build/outputs/apk/debug/app-debug.apk`。
 - 同步使用 revision/cursor 和幂等 `mutationId`，禁止无版本整包覆盖。
 - API 错误返回稳定 `code`，客户端展示可操作的中文消息。
 - 所有网络超时、重试和授权失效必须有明确行为；不得无限重试。
+- 401 表示会话过期或被撤销；客户端应清除本机会话，并在切换账号时先同步再清理本地数据。
+- 新增业务接口必须使用会话鉴权，禁止读取固定 `QINGHUI_WORKSPACE_ID` 作为当前用户。
 - 传输 DTO 与 UI model 分离；服务端字段变化不能让旧客户端崩溃。
 
 ### 视觉与交互
@@ -207,7 +213,7 @@ adb -s emulator-5556 shell am instrument -w \
 
 版本号写在 `app/build.gradle.kts` 的 `defaultConfig`：
 
-- 当前基线：`versionName = "0.11.1"`，`versionCode = 17`。
+- 当前基线：`versionName = "1.0.0"`，`versionCode = 18`。
 - `versionCode` 是发布计数器：每次对外分发 APK 至少递增 1；只改 `versionName` 不改
   `versionCode` 视为无效发布。内部调试构建可以不升，但不得作为对外更新包发送。
 - `versionName` 使用 `主版本.次版本.修订版本`，按兼容性而不是按提交数量递增。

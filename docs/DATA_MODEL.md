@@ -7,7 +7,10 @@ Go + GORM，生产推荐 MySQL 8.0+，开发可使用 SQLite。字段命名规�
 ## 1. 核心标识与时间
 
 - `id`：字符串，推荐 UUIDv7/ULID；保留现有 `reminder_*` 兼容。
-- `workspace_id`：个人工作区；V1 默认一个 workspace。
+- `user`：账号主体，邮箱唯一，密码只保存 bcrypt 哈希。
+- `workspace_id`：数据隔离边界；每个用户当前拥有一个自动创建的个人工作区。
+- `workspace_member`：用户与工作区成员关系，为后续邀请和多工作区预留。
+- `auth_session`：设备登录会话；数据库只保存令牌 SHA-256 哈希。
 - `device_id`：安装级稳定标识，不上传硬件指纹。
 - `version`：单实体乐观锁版本，从 1 递增。
 - `revision`：workspace 级单调递增同步序号。
@@ -18,6 +21,7 @@ Go + GORM，生产推荐 MySQL 8.0+，开发可使用 SQLite。字段命名规�
 
 ```text
 workspace
+  ├─ workspace_member -> user
   ├─ project_folder (self parent)
   │    └─ project
   │         ├─ kanban_column
@@ -31,9 +35,13 @@ workspace
        ├─ recurrence_rule
        └─ occurrence_override
 
+user -> auth_session
 workspace -> sync_change (oplog)
-user -> device, personal_access_token
 ```
+
+项目、分类、文件夹和看板列使用 `(workspace_id, id)` 复合主键，因此不同用户可以同时
+拥有 `inbox`、`work`、`study`、`life` 等默认 ID。任务、标签、筛选器和同步日志使用
+全局唯一 ID，并始终按 `workspace_id` 过滤。
 
 ## 3. 任务字段
 
@@ -173,30 +181,101 @@ append-only oplog：
 `mutation_id`, `workspace_id`, `device_id`, `revision`, `created_at`。
 用于幂等重试，至少保留 90 天。
 
-### personal_access_token
+### users
 
-`id`, `user_id`, `name`, `token_hash`, `scopes_json`, `last_used_at`,
-`expires_at`, `revoked_at`, `created_at`。只存 Argon2/bcrypt hash，绝不存明文。
+`id`, `email`, `display_name`, `password_hash`, `status`, `last_login_at`,
+`created_at`, `updated_at`。邮箱统一小写并建立唯一索引；`password_hash` 使用
+bcrypt cost 12；`status` 为 `active` 或未来的禁用状态。
+
+### workspace_members
+
+`workspace_id`, `user_id`, `role`, `created_at`, `updated_at`，主键
+`(workspace_id, user_id)`。当前角色为 `owner`；邀请、只读成员和多人协作是后续能力。
+
+### auth_sessions
+
+`id`, `user_id`, `workspace_id`, `token_hash`, `device_id`, `device_name`,
+`expires_at`, `last_used_at`, `revoked_at`, `created_at`。原始令牌只在登录/注册响应
+中返回一次；数据库只保存 SHA-256 哈希。退出登录撤销当前会话，修改密码撤销该用户
+全部会话。过期和撤销会话不会参与鉴权。
 
 ## 7. MySQL 8 参考 DDL
 
 当前 Go 服务启动时由 GORM `AutoMigrate` 建新表，并由
-`schema_migrations` 记录版本；已实现迁移包含 `pinned` 和外部日历表。
-完整可执行的 MySQL 迁移文件和下列目标表仍将在后端里程碑维护在
-`server/migrations/`。核心表如下：
+`schema_migrations` 记录版本；已实现迁移包含 `pinned`、外部日历表，以及
+`project_folders` / `projects` / `categories` / `kanban_columns` 从单列
+`id` 主键到 `(workspace_id, id)` 复合主键的自动重构与数据复制。
+完整可执行的 MySQL 迁移文件仍将在后端里程碑维护在 `server/migrations/`。
+核心表如下：
 
 ```sql
 CREATE TABLE workspaces (
-  id CHAR(26) PRIMARY KEY,
+  id VARCHAR(64) PRIMARY KEY,
+  owner_user_id VARCHAR(64) NULL,
   name VARCHAR(120) NOT NULL,
   revision BIGINT NOT NULL DEFAULT 0,
   created_at DATETIME(3) NOT NULL,
   updated_at DATETIME(3) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+CREATE TABLE users (
+  id VARCHAR(64) PRIMARY KEY,
+  email VARCHAR(320) NOT NULL,
+  display_name VARCHAR(120) NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  status VARCHAR(16) NOT NULL DEFAULT 'active',
+  last_login_at DATETIME(3) NULL,
+  created_at DATETIME(3) NOT NULL,
+  updated_at DATETIME(3) NOT NULL,
+  UNIQUE KEY uk_users_email (email),
+  KEY idx_users_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE workspace_members (
+  workspace_id VARCHAR(64) NOT NULL,
+  user_id VARCHAR(64) NOT NULL,
+  role VARCHAR(16) NOT NULL DEFAULT 'owner',
+  created_at DATETIME(3) NOT NULL,
+  updated_at DATETIME(3) NOT NULL,
+  PRIMARY KEY (workspace_id, user_id),
+  KEY idx_workspace_members_user (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE auth_sessions (
+  id VARCHAR(64) PRIMARY KEY,
+  user_id VARCHAR(64) NOT NULL,
+  workspace_id VARCHAR(64) NOT NULL,
+  token_hash CHAR(64) NOT NULL,
+  device_id VARCHAR(128) NOT NULL DEFAULT '',
+  device_name VARCHAR(120) NOT NULL DEFAULT '',
+  expires_at DATETIME(3) NOT NULL,
+  last_used_at DATETIME(3) NULL,
+  revoked_at DATETIME(3) NULL,
+  created_at DATETIME(3) NOT NULL,
+  UNIQUE KEY uk_auth_sessions_token (token_hash),
+  KEY idx_auth_sessions_user (user_id),
+  KEY idx_auth_sessions_expiry (expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE projects (
+  id VARCHAR(64) NOT NULL,
+  workspace_id VARCHAR(64) NOT NULL,
+  folder_id VARCHAR(64) NULL,
+  name VARCHAR(120) NOT NULL,
+  color VARCHAR(16) NOT NULL DEFAULT '#4772FA',
+  icon VARCHAR(16) NOT NULL DEFAULT '',
+  sort_order BIGINT NOT NULL DEFAULT 0,
+  archived BOOLEAN NOT NULL DEFAULT FALSE,
+  version BIGINT NOT NULL DEFAULT 1,
+  created_at DATETIME(3) NOT NULL,
+  updated_at DATETIME(3) NOT NULL,
+  deleted_at DATETIME(3) NULL,
+  PRIMARY KEY (workspace_id, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
 CREATE TABLE tasks (
   id VARCHAR(64) PRIMARY KEY,
-  workspace_id CHAR(26) NOT NULL,
+  workspace_id VARCHAR(64) NOT NULL,
   parent_id VARCHAR(64) NULL,
   project_id VARCHAR(64) NOT NULL,
   category_id VARCHAR(64) NULL,
@@ -254,7 +333,7 @@ CREATE TABLE reminders (
 
 CREATE TABLE sync_changes (
   revision BIGINT NOT NULL,
-  workspace_id CHAR(26) NOT NULL,
+  workspace_id VARCHAR(64) NOT NULL,
   entity_type VARCHAR(32) NOT NULL,
   entity_id VARCHAR(64) NOT NULL,
   operation ENUM('upsert','delete') NOT NULL,

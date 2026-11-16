@@ -2,30 +2,29 @@
 
 ## 1. 本次交付
 
-- 推荐安装包（R8 优化，0.11.1 / versionCode 17）：`app/build/outputs/apk/release/app-release.apk`
-- Release 大小：`2,144,192` 字节（约 2.0 MiB）
-- Release SHA-256：`aa047e9bf25bd673e5f7ff8d01a2d7054cb5205f7307b3d485c024abeea5fae6`
+- 推荐安装包（R8 优化，1.0.0 / versionCode 18）：`app/build/outputs/apk/release/app-release.apk`
+- Release 大小：`2,160,572` 字节（约 2.1 MiB）
+- Release SHA-256：`bf7946df74c5df88db960f002453ce1babd95beff30c3674718ac9cfc922dbad`
 - 调试 APK：`app/build/outputs/apk/debug/app-debug.apk`
-- Debug SHA-256：`7f63e4264d4347f2dca0b836aa142eea70fa2eda8b6bcbd3a6d250213f6ada52`
+- Debug SHA-256：`e2d26e32cf42b7cd9dc4208389786866f6d961df2575994601e80426960bbfff`
 - 服务器：`server/`，Go 1.24 + GORM，生产 MySQL 8.4 / 开发 SQLite
 - 外部日历：ICS / WebCal 与通用 CalDAV 连接器
 - 主工程说明：`README.md`
 - Agent 开发规范：`AGENTS.md`
+- 用户系统设计：`docs/USER_SYSTEM.md`
 - 性能红线：`docs/PERFORMANCE.md`
 - 数据模型与 API：`docs/DATA_MODEL.md`、`docs/API.md`
 
 ## 2. 本次功能
 
-- 设置页新增“外部日历订阅”，支持 ICS / WebCal 地址和通用 CalDAV。
-- 分类新增与编辑支持内置图标面板，按工作、学习、生活、健康、财务等分组提供 56 个 Unicode emoji 图标，也可清除图标。
-- 管理分类页改为显示分类自己的图标；只有分类未设置图标时才回退到默认标签图标。
-- 订阅由 Go 服务器统一抓取，客户端不上传本地日历权限，也不保存 CalDAV 密码。
-- 服务器用 AES-GCM 加密凭据；客户端只接收日历元数据和展开后的只读日程。
-- RRULE、RDATE、EXDATE、跨日日程和 `RECURRENCE-ID` 例外按查询窗口动态展开，不预建未来数百周记录。
-- 外部日程使用独立数据库 `qinghui_external_calendars.db`，不进入任务表、任务同步 oplog、Today 或矩阵统计。
-- 日历月视图、日期展开面板和日程列表显示外部日程；使用日历图标区分，点击只打开只读详情。
-- 当前缓存窗口为最近一年、未来一年；切换到更远月份时按可视范围继续拉取。
-- Python/FastAPI 服务端已删除，任务 CRUD、revision 同步、筛选器、Agent 快速录入、Docker 和 MySQL/SQLite 支持已迁移到 Go。
+- 新增用户系统：邮箱注册、登录、退出、修改密码 API；Android 设置页提供登录/注册、账号卡片、切换账号和退出登录。
+- 密码使用 bcrypt cost 12；会话令牌为 32 字节随机值，数据库只保存 SHA-256 哈希，默认 30 天有效并可撤销。
+- 首个注册账号接管既有默认工作区；后续账号自动创建独立工作区。项目、分类、文件夹和看板列改为 `(workspace_id, id)` 复合主键。
+- 所有任务、元数据、同步、Agent 和外部日历接口按会话工作区隔离；跨工作区访问返回 404。
+- 登录失败按邮箱和来源 IP 限流；修改密码撤销该用户全部会话；`QINGHUI_ALLOW_REGISTRATION` 可关闭自助注册。
+- Android 切换账号前强制同步，成功后清空本机任务、外部日历缓存、元数据、界面状态和旧账号本地通知；同步失败拒绝切换。
+- CLI 新增 `qinghui login/register/logout`，会话写入权限为 `600` 的配置文件；Agent Skill 同步更新。
+- 保留 0.11.x 的 Go 后端、MySQL 同步、外部日历、分类图标和原有任务功能。
 
 ## 3. 验证结果
 
@@ -33,26 +32,24 @@
 | --- | --- |
 | Android Debug / R8 Release 构建 | 通过 |
 | Kotlin JVM 测试 | 59 个通过 |
-| Compose UI 设备测试 | 14 个通过 |
-| Go 测试 | 11 个通过 |
+| Compose UI 设备测试 | 15 个通过（含登录/注册表单） |
+| Go 测试 | 14 个通过（含旧库复合主键迁移） |
 | Go race detector / vet | `go test -race ./...`、`go vet ./...` 通过 |
 | Go Linux 交叉编译 | `CGO_ENABLED=0 GOOS=linux GOARCH=amd64` 构建通过 |
-| Android lint | 0 error，79 warning，3 hint |
-| iOS 核心检查 | `swift build` 与 `QinghuiCoreCheck` 通过 |
-| Release 设备安装 | `emulator-5556` 实际版本 `0.11.1 (17)` |
-| ICS 端到端 | App 配置 Go 服务后添加订阅，月历显示 5 个 RRULE 实例，日期面板与只读详情正常 |
-| 只读隔离 | 外部日程不能完成、编辑或进入 Today/矩阵；任务接口与外部日程表分离 |
-| Docker Compose | `docker compose config` 解析通过 |
-| Docker 镜像构建 | 未执行：本机 Docker/OrbStack daemon 未启动 |
-| MySQL 实例运行 | 通过：MySQL 8.4.3，`utf8mb4_0900_ai_ci`，Go 服务自动创建 17 张项目表 |
-| Android ↔ MySQL 同步 | 通过：服务器创建任务 → App 拉取显示 → App 完成 → 服务器确认 `completed=true`、`version=2` |
-| 全路由 API smoke | 通过：health、鉴权、metadata、任务 CRUD/patch/move/complete/delete、sync pull/push、filters、agent、外部日历新增/编辑/刷新/子日历修改/事件查询/删除 |
-| CalDAV 实例联调 | 通过：飞书 CalDAV 发现 1 个日历、3 条日程；App 月历显示 3 个有日程日期 |
+| Android lint | 0 error，84 warning，3 hint |
+| Release 设备安装 | `emulator-5556` 实际版本 `1.0.0 (18)`，冷启动正常 |
+| 多用户隔离 | 通过：用户 A/B 不同工作区；B 访问 A 的任务 404；B 的收集箱和今天为空 |
+| 注册与登录策略 | 通过：首个账号接管 `ws_default`；重复邮箱冲突；错误密码 401；邮箱大小写不敏感；关闭注册返回 403 |
+| 会话生命周期 | 通过：退出撤销当前会话；修改密码后旧会话和旧密码失效，新密码可登录 |
+| 登录限流 | 通过：同一邮箱连续 8 次失败后第 9 次返回 429 |
+| CLI | 通过：`login → whoami → list → logout` 连接真实 MySQL 服务 |
+| Android ↔ MySQL 同步 | 通过：登录后拉取元数据与任务，账号卡片显示正确工作区和同步结果 |
+| 测试数据清理 | 通过：最终数据库 `users=0 sessions=0 tasks=0`，默认工作区未认领 |
 
 ### 3.1 500 条任务 Release 性能
 
-设备为 `emulator-5556`（`qinghui_visual_api36`）。本次只增加分类图标对话框，未改热路径；
-沿用 0.10.0 的 Release 基线：
+设备为 `emulator-5556`（`qinghui_visual_api36`）。本轮改动集中在账号、同步入口和设置页，
+未改任务列表热路径；未重新采集性能基线，沿用 0.10.0 数据：
 
 | 指标 | 结果 |
 | --- | --- |
@@ -69,8 +66,12 @@ Tab P95 `61.69ms`，展开 P95 `44.84ms`。当前 `emulator-5556` / SwiftShader
 ## 4. 部署与限制
 
 - 生产环境必须使用 HTTPS 反向代理，数据库不要暴露公网。
-- `QINGHUI_API_TOKEN` 与 `QINGHUI_SECRET_KEY` 使用不同的随机值；后者用于外部日历凭据加密。
+- `QINGHUI_SECRET_KEY` 必须是独立随机值，用于外部日历凭据加密；不再有全局 `QINGHUI_API_TOKEN`。
+- 首次部署后立即注册自己的账号；不开放新用户时设置 `QINGHUI_ALLOW_REGISTRATION=false`。
+- 当前没有邮箱验证、找回密码、2FA、设备会话列表、邀请和多人工作区 UI。
+- 修改密码接口已实现，但 Android 1.0.0 设置页尚未提供修改密码入口。
 - 外部日历服务端日志不记录订阅 URL 查询参数、用户名、密码或日程正文。
+- 从 0.11.x 升级会先把四个元数据表的单列主键迁移为 `(workspace_id, id)`，再启动服务；升级前仍应先备份数据库。
 - 从旧 Python 服务迁移前必须先备份 MySQL；Go 服务会补齐 `schema_migrations` 和外部日历表，不自动回滚旧库。
 - 当前外部日历是只读；不支持从清辉清单 RSVP、修改或删除远端日程。
 - `MainActivity.kt` 仍偏大，且仍保留不可达的旧编辑器函数，是后续架构债。
@@ -82,5 +83,5 @@ Tab P95 `61.69ms`，展开 P95 `44.84ms`。当前 `emulator-5556` / SwiftShader
 - 任务继续以 Android SQLite 为本地事实源；配置清辉服务器后 revision 同步为主链路。
 - 外部订阅与日程保存在 Go 服务端和独立 Android 缓存库，不写入任务表。
 - CalDAV/ICS 订阅 URL 与凭据在服务端加密保存；客户端请求中只在新增或修改订阅时提交一次密码。
-- API Token 在 Android 使用 Keystore 加密保存。
+- 登录会话令牌在 Android 使用 Keystore 加密保存；密码不落盘。
 - 删除订阅会删除服务端缓存的子日历、日程和本机外部日历缓存，不修改远端日历。

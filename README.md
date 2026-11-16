@@ -1,6 +1,6 @@
 # 清辉清单
 
-清辉清单是一个以 Android 原生体验为先、面向个人服务器的任务与日程应用。Android 使用 Kotlin、Jetpack Compose 和 SQLite；Go 后端负责多端同步、外部日历连接器与 Agent 写入；思源与 S3 保留为兼容同步/备份路线。页面结构参考成熟待办产品的常见流程，视觉、组件和资源均由本项目独立实现。
+清辉清单是一个以 Android 原生体验为先、支持多用户的私有任务与日程应用。Android 使用 Kotlin、Jetpack Compose 和 SQLite；Go 后端负责账号、工作区隔离、多端同步、外部日历连接器与 Agent 写入；思源与 S3 保留为兼容同步/备份路线。页面结构参考成熟待办产品的常见流程，视觉、组件和资源均由本项目独立实现。
 
 本次可交付内容、验收结果和部署前注意事项见 [docs/DELIVERY.md](docs/DELIVERY.md)。
 交互与视觉重构的设计依据、组件规范和验收记录见 [docs/INTERACTION_REDESIGN.md](docs/INTERACTION_REDESIGN.md)。
@@ -34,7 +34,8 @@
 - 任务保存在本机 SQLite 中；支持一个任务设置多个提醒时刻，Android 系统通知按每个时刻单独调度。
 - 提醒通知使用清辉通知图标，标题直接显示任务名，并提供“完成”和“延后 10 分钟”动作；完成重复实例会同步写入对应实例状态。
 - 通知使用高重要性提醒频道，支持精确闹钟、重启/时区/时间变化/应用升级后重新调度；通知“完成”会立即更新本地并触发后台同步。
-- 在「同步与备份」中可配置自己的清辉服务器。Android 冷启动、回到前台、任务变化、通知/小组件操作后和联网后台任务都会同步；Token 使用 Android Keystore 加密保存。
+- 清辉服务器支持邮箱注册、登录、退出和自动创建个人工作区。不同账号的数据按工作区隔离；Android 切换账号前会先完成同步，并清理本机任务、通知和外部日历缓存。登录会话使用 Android Keystore 加密保存。
+- 在「同步与备份」中登录自己的清辉服务器。Android 冷启动、回到前台、任务变化、通知/小组件操作后和联网后台任务都会同步。
 - 外部日历订阅支持公开 ICS / WebCal 和通用 CalDAV。服务器负责抓取、加密保存凭据、展开重复日程并把只读结果同步到客户端；外部日程只出现在日历视图，不进入任务统计、逾期或完成状态。
 - `server/` 提供可部署的 Go + MySQL/SQLite 后端，包含版本冲突、增量 revision、mutation 幂等、自然语言 Agent 接口和外部日历连接器。
 - `tools/qinghui-cli/` 提供 `qinghui` CLI；`.agents/skills/qinghui-tasks` 提供 Codex Skill，让 Agent 可以创建、查询、完成和移动日程。
@@ -66,12 +67,12 @@
 ```bash
 cd server
 cp .env.example .env
-# 修改 MYSQL_PASSWORD、MYSQL_ROOT_PASSWORD、QINGHUI_API_TOKEN 和 QINGHUI_SECRET_KEY
+# 修改 MYSQL_PASSWORD、MYSQL_ROOT_PASSWORD 和 QINGHUI_SECRET_KEY
 docker compose up -d --build
 curl http://127.0.0.1:8080/health
 ```
 
-Android 在「侧栏 → 设置 → 同步与备份 → 清辉服务器」填入地址和 API Token。API、数据模型与部署说明见 [server/README.md](server/README.md)、[docs/API.md](docs/API.md) 和 [docs/DATA_MODEL.md](docs/DATA_MODEL.md)。
+Android 在「侧栏 → 设置 → 同步与备份 → 清辉服务器」填入服务器地址，登录或注册账号。首个账号接管现有默认工作区，后续账号自动创建独立工作区。用户系统设计见 [docs/USER_SYSTEM.md](docs/USER_SYSTEM.md)；API、数据模型与部署说明见 [server/README.md](server/README.md)、[docs/API.md](docs/API.md) 和 [docs/DATA_MODEL.md](docs/DATA_MODEL.md)。
 
 CLI 安装与示例见 [tools/qinghui-cli/README.md](tools/qinghui-cli/README.md)。Agent 使用约定见 [.agents/skills/qinghui-tasks/SKILL.md](.agents/skills/qinghui-tasks/SKILL.md)。
 

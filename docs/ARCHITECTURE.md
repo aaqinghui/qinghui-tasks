@@ -102,7 +102,9 @@ tools/android-device-tests/ # R8 优化包独立黑盒验收
 
 ### 新增 HTTP
 
-- 鉴权：`Authorization: Bearer <personal-access-token>`。
+- 鉴权：邮箱注册/登录换取可撤销会话，`Authorization: Bearer <session-token>`。
+- 隔离：会话绑定用户和工作区；所有业务查询必须带当前 `workspace_id`。
+- 账号：bcrypt 密码哈希；数据库只保存会话令牌的 SHA-256 哈希。
 - 标识：`X-Device-Id`，每个待推送 mutation 有 `mutationId`。
 - 拉取：`POST /v1/sync/pull`，从服务端 revision 拉增量。
 - 推送：`POST /v1/sync/push`，携带 `baseRevision` 和有序 mutations。
@@ -127,7 +129,8 @@ tools/android-device-tests/ # R8 优化包独立黑盒验收
 
 ## 8. 部署建议
 
-- 单用户：Docker Compose + API + MySQL/PostgreSQL + 反向代理 TLS。
+- 多用户：Docker Compose + API + MySQL 8 + 反向代理 TLS；每个账号一个独立工作区。
+- 首个注册账号接管默认工作区；生产环境完成初始化后建议关闭自助注册或增加代理层限流。
 - API 无状态，数据库持久化；每日备份并按保留策略归档。
 - 客户端只信任 HTTPS（开发环境可显式允许局域网 HTTP）。
 - 服务器时间同步 NTP；数据库统一 UTC。

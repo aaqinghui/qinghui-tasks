@@ -1,12 +1,14 @@
 # 清辉清单 HTTP API 设计
 
-Base URL：`https://<host>/v1`  
-Content-Type：`application/json`  
-鉴权：`Authorization: Bearer <token>`  
-设备：`X-Device-Id: <stable-device-id>`  
-Schema：`X-Schema-Version: 1` 为保留请求头；当前客户端尚未强制发送。
+- Base URL：`https://<host>/v1`
+- Content-Type：`application/json`
+- 鉴权：`Authorization: Bearer <session-token>`
+- 设备：`X-Device-Id: <stable-device-id>`
+- Schema：`X-Schema-Version: 1` 为保留请求头；当前客户端尚未强制发送。
 
-V1 是单用户/个人工作区 API，但数据模型保留 `workspaceId`，为后续共享清单留扩展点。
+V1 是多用户 API。每个账号拥有独立工作区；除注册、登录和健康检查外，所有接口都必须
+携带登录会话，并且只能读写会话所属工作区的数据。工作区成员表为后续共享清单和邀请
+能力预留，当前每个用户只有一个自动创建的个人工作区。
 
 ## 1. 错误格式
 
@@ -22,25 +24,107 @@ V1 是单用户/个人工作区 API，但数据模型保留 `workspaceId`，为�
 
 稳定错误码：
 
-当前实现会返回 `VALIDATION`、`UNAUTHORIZED`、`NOT_FOUND`、`CONFLICT`、
-`INVARIANT`、`UPSTREAM`、`INTERNAL`；`FORBIDDEN`、`REVISION_MISMATCH`、`RATE_LIMITED`
-和请求级 `requestId` 是后续扩展字段，当前不能假设已经存在。
+当前实现会返回 `VALIDATION`、`UNAUTHORIZED`、`REGISTRATION_CLOSED`、`EMAIL_EXISTS`、
+`ACCOUNT_DISABLED`、`RATE_LIMITED`、`NOT_FOUND`、`CONFLICT`、`INVARIANT`、`UPSTREAM`
+和 `INTERNAL`。`requestId` 尚未实现。
 
 HTTP 状态：400/401/403/404/409/429/500。客户端不得根据 `message` 做逻辑判断。
 
 ## 2. 认证
 
-当前仓库中的 Go 服务使用单个服务端环境变量 Token：
+### 注册
 
-```bash
-QINGHUI_API_TOKEN=...
+`POST /auth/register`
+
+```json
+{
+  "email": "owner@example.com",
+  "password": "at-least-8-characters",
+  "displayName": "Owner",
+  "deviceName": "Pixel 9"
+}
 ```
 
-请求带 `Authorization: Bearer <token>`；`GET /v1/me` 返回当前 workspace、
-revision 和 scope。当前还没有 `/auth/token`、多用户设备列表或 token 吊销接口，
-这些是后续个人 token 数据模型落地后的能力。生产环境仍必须使用 TLS；token 不写日志。
+首个注册用户接管现有默认工作区；之后注册的用户各自获得独立工作区。服务器配置
+`QINGHUI_ALLOW_REGISTRATION=false` 时，已有用户后不再允许自助注册。
+
+### 登录
+
+`POST /auth/login`
+
+```json
+{
+  "email": "owner@example.com",
+  "password": "at-least-8-characters",
+  "deviceName": "Pixel 9"
+}
+```
+
+注册和登录都返回：
+
+```json
+{
+  "token": "随机会话令牌，仅此一次返回",
+  "expiresAt": "2026-12-16T15:42:49Z",
+  "user": {
+    "id": "user_...",
+    "email": "owner@example.com",
+    "displayName": "Owner"
+  },
+  "workspace": {
+    "id": "ws_default",
+    "name": "Owner 的清辉清单",
+    "revision": 0
+  }
+}
+```
+
+服务器只保存令牌的 SHA-256 哈希。默认会话有效期为 30 天，可用
+`QINGHUI_SESSION_DAYS` 调整。密码使用 bcrypt cost 12 保存。
+
+### 会话
+
+除公开接口外，请求带：
+
+```bash
+Authorization: Bearer <session-token>
+```
+
+缺少、过期或已撤销的会话返回 401 `UNAUTHORIZED` 和 `WWW-Authenticate: Bearer`。
+客户端收到 401 后应清除本机会话；Android 会在下一次启动或刷新时清理旧账号本地数据。
+
+`GET /me` 返回当前用户、工作区、revision、scope 和会话到期时间：
+
+```json
+{
+  "userId": "user_...",
+  "email": "owner@example.com",
+  "displayName": "Owner",
+  "workspaceId": "ws_default",
+  "workspaceName": "Owner 的清辉清单",
+  "revision": 0,
+  "scopes": ["tasks:read", "tasks:write", "sync", "calendars:read"],
+  "session": {
+    "id": "session_...",
+    "expiresAt": "2026-12-16T15:42:49Z"
+  }
+}
+```
+
+### 退出和修改密码
+
+- `POST /auth/logout`：撤销当前会话，返回 204。
+- `POST /auth/change-password`：请求体为
+  `{"currentPassword":"...","newPassword":"..."}`，成功后撤销该用户的全部会话，
+  返回 204；客户端必须重新登录。
+
+登录失败按“邮箱 + 来源 IP”限流：5 分钟内最多 8 次失败，超过返回 429
+`RATE_LIMITED`。生产环境仍必须使用 TLS、反向代理限流，并保证日志不记录密码和令牌。
 
 ## 3. CRUD
+
+下面所有路径都相对于 `/v1`，并自动绑定当前会话的工作区。跨工作区访问按不存在处理，
+返回 404，避免泄露其他账号的资源是否存在。
 
 ### 任务
 
@@ -219,7 +303,7 @@ Android 客户端在本地根据 `repeat` 规则做日期投影。需要跨端 o
 ## 6. 运维端点
 
 - `GET /health`：仅返回 `{ "status": "ok" }`，不泄露版本/数据库信息。
-- `GET /v1/me`：需鉴权，返回 workspace 与 revision。
+- `GET /v1/me`：需鉴权，返回用户、工作区、revision 和会话到期时间。
 
 ## 7. 外部日历订阅
 
