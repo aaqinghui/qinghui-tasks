@@ -10,20 +10,17 @@ import (
 
 type Config struct {
 	DatabaseURL        string
-	APIToken           string
 	WorkspaceID        string
 	Timezone           *time.Location
 	TimezoneName       string
 	SecretMaterial     string
+	AllowRegistration  bool
+	SessionDays        int
 	ExternalSyncEvery  time.Duration
 	ExternalSyncOnBoot bool
 }
 
 func Load() (Config, error) {
-	token := strings.TrimSpace(os.Getenv("QINGHUI_API_TOKEN"))
-	if token == "" {
-		return Config{}, errors.New("QINGHUI_API_TOKEN must be set")
-	}
 	tzName := envOr("QINGHUI_TIMEZONE", "Asia/Shanghai")
 	tz, err := time.LoadLocation(tzName)
 	if err != nil {
@@ -37,18 +34,32 @@ func Load() (Config, error) {
 	}
 	secret := strings.TrimSpace(os.Getenv("QINGHUI_SECRET_KEY"))
 	if secret == "" {
-		secret = token
+		return Config{}, errors.New("QINGHUI_SECRET_KEY must be set")
 	}
+	sessionDays := envInt("QINGHUI_SESSION_DAYS", 30, 1, 365)
 	return Config{
 		DatabaseURL:        envOr("QINGHUI_DATABASE_URL", "sqlite:///./data/qinghui.db"),
-		APIToken:           token,
 		WorkspaceID:        envOr("QINGHUI_WORKSPACE_ID", "ws_default"),
 		Timezone:           tz,
 		TimezoneName:       tzName,
 		SecretMaterial:     secret,
+		AllowRegistration:  envBool("QINGHUI_ALLOW_REGISTRATION", false),
+		SessionDays:        sessionDays,
 		ExternalSyncEvery:  time.Duration(seconds) * time.Second,
 		ExternalSyncOnBoot: envBool("QINGHUI_EXTERNAL_SYNC_ON_BOOT", true),
 	}, nil
+}
+
+func envInt(key string, fallback, minimum, maximum int) int {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return fallback
+	}
+	value, err := strconv.Atoi(raw)
+	if err != nil || value < minimum || value > maximum {
+		return fallback
+	}
+	return value
 }
 
 func envOr(key, fallback string) string {

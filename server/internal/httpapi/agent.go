@@ -30,7 +30,7 @@ func (s *Server) agentCommand(w http.ResponseWriter, r *http.Request) {
 		writeValidationOrInvariant(w, err)
 		return
 	}
-	workspace, err := s.workspace(s.DB)
+	workspace, err := requestWorkspace(r)
 	if err != nil {
 		internalError(w, err)
 		return

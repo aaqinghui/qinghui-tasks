@@ -84,18 +84,186 @@ func mysqlDSN(raw string) (string, error) {
 }
 
 func Migrate(db *gorm.DB) error {
+	if err := migrateCompositePrimaryKeys(db); err != nil {
+		return err
+	}
 	if err := db.AutoMigrate(
-		&Workspace{}, &ProjectFolder{}, &Project{}, &Category{}, &SavedFilter{},
+		&User{}, &Workspace{}, &WorkspaceMember{}, &AuthSession{},
+		&ProjectFolder{}, &Project{}, &Category{}, &SavedFilter{},
 		&KanbanColumn{}, &Tag{}, &Task{}, &ChecklistItem{}, &Reminder{},
 		&SyncChange{}, &MutationReceipt{}, &SchemaMigration{},
 		&ExternalSubscription{}, &ExternalCalendar{}, &ExternalEvent{},
 	); err != nil {
 		return err
 	}
-	migration := SchemaMigration{Version: 2, AppliedAt: "2026-11-16T00:00:00Z"}
-	if err := db.FirstOrCreate(&migration, SchemaMigration{Version: 2}).Error; err != nil {
+	migration := SchemaMigration{Version: 4, AppliedAt: "2026-11-16T00:00:00Z"}
+	if err := db.FirstOrCreate(&migration, SchemaMigration{Version: 4}).Error; err != nil {
 		return err
 	}
 	log.Printf("database schema ready")
 	return nil
+}
+
+func migrateCompositePrimaryKeys(db *gorm.DB) error {
+	migrations := []struct {
+		table string
+		model any
+	}{
+		{"project_folders", &ProjectFolder{}},
+		{"projects", &Project{}},
+		{"categories", &Category{}},
+		{"kanban_columns", &KanbanColumn{}},
+	}
+	for _, migration := range migrations {
+		if !db.Migrator().HasTable(migration.model) {
+			continue
+		}
+		columns, err := db.Migrator().ColumnTypes(migration.model)
+		if err != nil {
+			return err
+		}
+		var primaryKeys []string
+		for _, column := range columns {
+			if isPrimary, ok := column.PrimaryKey(); ok && isPrimary {
+				primaryKeys = append(primaryKeys, column.Name())
+			}
+		}
+		if len(primaryKeys) != 1 || primaryKeys[0] != "id" {
+			continue
+		}
+		tempTable := migration.table + "__composite_migration"
+		if db.Migrator().HasTable(tempTable) {
+			return fmt.Errorf("temporary migration table %s already exists", tempTable)
+		}
+		log.Printf("migrating %s to a workspace-scoped composite primary key", migration.table)
+		if err := db.Exec("ALTER TABLE " + quoteIdentifier(migration.table) + " RENAME TO " + quoteIdentifier(tempTable)).Error; err != nil {
+			return err
+		}
+		if err := dropSecondaryIndexes(db, tempTable); err != nil {
+			rollbackCompositeMigration(db, migration.table, tempTable)
+			return err
+		}
+		if err := db.Migrator().CreateTable(migration.model); err != nil {
+			rollbackCompositeMigration(db, migration.table, tempTable)
+			return err
+		}
+		if err := copyTableColumns(db, migration.table, tempTable); err != nil {
+			rollbackCompositeMigration(db, migration.table, tempTable)
+			return err
+		}
+		if err := db.Exec("DROP TABLE " + quoteIdentifier(tempTable)).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func copyTableColumns(db *gorm.DB, target, source string) error {
+	sourceColumns, err := tableColumns(db, source)
+	if err != nil {
+		return err
+	}
+	targetColumns, err := tableColumns(db, target)
+	if err != nil {
+		return err
+	}
+	targetSet := make(map[string]struct{}, len(targetColumns))
+	for _, column := range targetColumns {
+		targetSet[column] = struct{}{}
+	}
+	common := make([]string, 0, len(sourceColumns))
+	for _, column := range sourceColumns {
+		if _, ok := targetSet[column]; ok {
+			common = append(common, column)
+		}
+	}
+	if len(common) == 0 {
+		return fmt.Errorf("no common columns between %s and %s", source, target)
+	}
+	quoted := make([]string, len(common))
+	for index, column := range common {
+		quoted[index] = quoteIdentifier(column)
+	}
+	columnList := strings.Join(quoted, ", ")
+	return db.Exec(
+		"INSERT INTO "+quoteIdentifier(target)+" ("+columnList+") SELECT "+columnList+" FROM "+quoteIdentifier(source),
+	).Error
+}
+
+func tableColumns(db *gorm.DB, table string) ([]string, error) {
+	rows, err := db.Raw("SELECT * FROM " + quoteIdentifier(table) + " LIMIT 0").Rows()
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return rows.Columns()
+}
+
+func rollbackCompositeMigration(db *gorm.DB, table, tempTable string) {
+	_ = db.Exec("DROP TABLE " + quoteIdentifier(table)).Error
+	if err := db.Exec("ALTER TABLE " + quoteIdentifier(tempTable) + " RENAME TO " + quoteIdentifier(table)).Error; err != nil {
+		log.Printf("failed to restore %s from %s: %v", table, tempTable, err)
+	}
+}
+
+func dropSecondaryIndexes(db *gorm.DB, table string) error {
+	var names []string
+	switch db.Dialector.Name() {
+	case "sqlite":
+		rows, err := db.Raw(
+			"SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = ? AND sql IS NOT NULL",
+			table,
+		).Rows()
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var name string
+			if err := rows.Scan(&name); err != nil {
+				rows.Close()
+				return err
+			}
+			names = append(names, name)
+		}
+		if err := rows.Close(); err != nil {
+			return err
+		}
+		for _, name := range names {
+			if err := db.Exec("DROP INDEX " + quoteIdentifier(name)).Error; err != nil {
+				return err
+			}
+		}
+	case "mysql":
+		rows, err := db.Raw(
+			"SELECT DISTINCT INDEX_NAME FROM information_schema.STATISTICS "+
+				"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME <> 'PRIMARY'",
+			table,
+		).Rows()
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var name string
+			if err := rows.Scan(&name); err != nil {
+				rows.Close()
+				return err
+			}
+			names = append(names, name)
+		}
+		if err := rows.Close(); err != nil {
+			return err
+		}
+		for _, name := range names {
+			if err := db.Exec(
+				"ALTER TABLE " + quoteIdentifier(table) + " DROP INDEX " + quoteIdentifier(name),
+			).Error; err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func quoteIdentifier(identifier string) string {
+	return "`" + strings.ReplaceAll(identifier, "`", "``") + "`"
 }

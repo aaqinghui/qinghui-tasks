@@ -13,7 +13,7 @@ import (
 )
 
 func (s *Server) metadata(w http.ResponseWriter, r *http.Request) {
-	workspace, err := s.workspace(s.DB)
+	workspace, err := requestWorkspace(r)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -123,7 +123,7 @@ func (s *Server) syncFilters(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &payload) {
 		return
 	}
-	workspace, err := s.workspace(s.DB)
+	workspace, err := requestWorkspace(r)
 	if err != nil {
 		internalError(w, err)
 		return

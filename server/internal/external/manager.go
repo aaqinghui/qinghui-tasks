@@ -32,6 +32,19 @@ func (m *Manager) SyncAll(ctx context.Context, workspaceID string) {
 	}
 }
 
+func (m *Manager) SyncAllWorkspaces(ctx context.Context) {
+	var workspaceIDs []string
+	if err := m.DB.Model(&store.ExternalSubscription{}).
+		Where("enabled = ?", true).
+		Distinct("workspace_id").
+		Pluck("workspace_id", &workspaceIDs).Error; err != nil {
+		return
+	}
+	for _, workspaceID := range workspaceIDs {
+		m.SyncAll(ctx, workspaceID)
+	}
+}
+
 func (m *Manager) SyncSubscription(ctx context.Context, workspaceID, subscriptionID string) error {
 	var subscription store.ExternalSubscription
 	if err := m.DB.Where("workspace_id = ? AND id = ?", workspaceID, subscriptionID).First(&subscription).Error; err != nil {

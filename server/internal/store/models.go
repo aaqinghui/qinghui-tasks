@@ -68,16 +68,49 @@ func normalizeClock(value string) string {
 }
 
 type Workspace struct {
-	ID        string    `gorm:"primaryKey;size:64"`
-	Name      string    `gorm:"size:120;not null"`
-	Revision  int64     `gorm:"not null;default:0"`
-	CreatedAt time.Time `gorm:"not null"`
-	UpdatedAt time.Time `gorm:"not null"`
+	ID          string    `gorm:"primaryKey;size:64"`
+	OwnerUserID *string   `gorm:"size:64;index"`
+	Name        string    `gorm:"size:120;not null"`
+	Revision    int64     `gorm:"not null;default:0"`
+	CreatedAt   time.Time `gorm:"not null"`
+	UpdatedAt   time.Time `gorm:"not null"`
+}
+
+type User struct {
+	ID           string `gorm:"primaryKey;size:64"`
+	Email        string `gorm:"size:320;not null;uniqueIndex"`
+	DisplayName  string `gorm:"size:120;not null"`
+	PasswordHash string `gorm:"size:255;not null"`
+	Status       string `gorm:"size:16;not null;default:'active';index"`
+	LastLoginAt  *time.Time
+	CreatedAt    time.Time `gorm:"not null"`
+	UpdatedAt    time.Time `gorm:"not null"`
+}
+
+type WorkspaceMember struct {
+	WorkspaceID string    `gorm:"primaryKey;size:64"`
+	UserID      string    `gorm:"primaryKey;size:64;index"`
+	Role        string    `gorm:"size:16;not null;default:'owner'"`
+	CreatedAt   time.Time `gorm:"not null"`
+	UpdatedAt   time.Time `gorm:"not null"`
+}
+
+type AuthSession struct {
+	ID          string    `gorm:"primaryKey;size:64"`
+	UserID      string    `gorm:"size:64;not null;index"`
+	WorkspaceID string    `gorm:"size:64;not null;index"`
+	TokenHash   string    `gorm:"size:64;not null;uniqueIndex"`
+	DeviceID    string    `gorm:"size:128;not null;default:''"`
+	DeviceName  string    `gorm:"size:120;not null;default:''"`
+	ExpiresAt   time.Time `gorm:"not null;index"`
+	LastUsedAt  *time.Time
+	RevokedAt   *time.Time `gorm:"index"`
+	CreatedAt   time.Time  `gorm:"not null"`
 }
 
 type ProjectFolder struct {
 	ID          string     `gorm:"primaryKey;size:64"`
-	WorkspaceID string     `gorm:"size:64;not null;index"`
+	WorkspaceID string     `gorm:"primaryKey;size:64;not null;index"`
 	ParentID    *string    `gorm:"size:64"`
 	Name        string     `gorm:"size:120;not null"`
 	Icon        string     `gorm:"size:16;not null;default:''"`
@@ -91,7 +124,7 @@ type ProjectFolder struct {
 
 type Project struct {
 	ID          string     `gorm:"primaryKey;size:64"`
-	WorkspaceID string     `gorm:"size:64;not null;index"`
+	WorkspaceID string     `gorm:"primaryKey;size:64;not null;index"`
 	FolderID    *string    `gorm:"size:64"`
 	Name        string     `gorm:"size:120;not null"`
 	Color       string     `gorm:"size:16;not null;default:'#4772FA'"`
@@ -106,7 +139,7 @@ type Project struct {
 
 type Category struct {
 	ID          string     `gorm:"primaryKey;size:64"`
-	WorkspaceID string     `gorm:"size:64;not null;index"`
+	WorkspaceID string     `gorm:"primaryKey;size:64;not null;index"`
 	Name        string     `gorm:"size:120;not null"`
 	Color       string     `gorm:"size:16;not null"`
 	Icon        string     `gorm:"size:16;not null;default:''"`
@@ -130,7 +163,7 @@ type SavedFilter struct {
 
 type KanbanColumn struct {
 	ID          string     `gorm:"primaryKey;size:64"`
-	WorkspaceID string     `gorm:"size:64;not null;index"`
+	WorkspaceID string     `gorm:"primaryKey;size:64;not null;index"`
 	ProjectID   string     `gorm:"size:64;not null;index"`
 	Name        string     `gorm:"size:120;not null"`
 	Color       string     `gorm:"size:16;not null"`

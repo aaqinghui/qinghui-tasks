@@ -15,16 +15,8 @@ import (
 	"github.com/qinghui/tasks-server/internal/external"
 	"github.com/qinghui/tasks-server/internal/secure"
 	"github.com/qinghui/tasks-server/internal/store"
+	"golang.org/x/crypto/bcrypt"
 )
-
-type testAPI struct {
-	server *httptest.Server
-	db     *storeDB
-}
-
-type storeDB = storeTestDB
-
-type storeTestDB struct{}
 
 func newTestAPI(t *testing.T) (*httptest.Server, func()) {
 	t.Helper()
@@ -37,12 +29,44 @@ func newTestAPI(t *testing.T) (*httptest.Server, func()) {
 		t.Fatal(err)
 	}
 	cfg := config.Config{
-		DatabaseURL: "sqlite://" + path, APIToken: "secret", WorkspaceID: "ws_default",
+		DatabaseURL: "sqlite://" + path, WorkspaceID: "ws_default",
 		Timezone: mustLocation("Asia/Shanghai"), TimezoneName: "Asia/Shanghai",
-		SecretMaterial: "test-secret", ExternalSyncEvery: time.Hour, ExternalSyncOnBoot: false,
+		SecretMaterial: "test-secret", AllowRegistration: true, SessionDays: 30,
+		ExternalSyncEvery: time.Hour, ExternalSyncOnBoot: false,
 	}
 	manager := &external.Manager{DB: db, Box: secure.New(cfg.SecretMaterial), Timezone: cfg.TimezoneName}
 	if err := EnsureWorkspace(db, cfg, manager); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	passwordHash, err := bcrypt.GenerateFromPassword([]byte("secret123"), 12)
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := store.User{
+		ID: "user_test", Email: "test@example.com", DisplayName: "Test User",
+		PasswordHash: string(passwordHash), Status: "active", CreatedAt: now, UpdatedAt: now,
+	}
+	if err := db.Create(&user).Error; err != nil {
+		t.Fatal(err)
+	}
+	owner := user.ID
+	if err := db.Model(&store.Workspace{}).Where("id = ?", cfg.WorkspaceID).
+		Updates(map[string]any{"owner_user_id": owner}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&store.WorkspaceMember{
+		WorkspaceID: cfg.WorkspaceID, UserID: user.ID, Role: "owner",
+		CreatedAt: now, UpdatedAt: now,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&store.AuthSession{
+		ID: "session_test", UserID: user.ID, WorkspaceID: cfg.WorkspaceID,
+		TokenHash: hashSessionToken("secret"), DeviceID: "test-device",
+		DeviceName: "Test", ExpiresAt: now.Add(30 * 24 * time.Hour),
+		LastUsedAt: &now, CreatedAt: now,
+	}).Error; err != nil {
 		t.Fatal(err)
 	}
 	server := httptest.NewServer(New(db, cfg, manager))
@@ -70,7 +94,11 @@ func requestJSON(t *testing.T, client *http.Client, method, url string, body any
 	if err != nil {
 		t.Fatal(err)
 	}
-	request.Header.Set("Authorization", "Bearer secret")
+	if _, explicit := headers["Authorization"]; !explicit {
+		request.Header.Set("Authorization", "Bearer secret")
+	} else if headers["Authorization"] != "" {
+		request.Header.Set("Authorization", headers["Authorization"])
+	}
 	request.Header.Set("X-Device-Id", "test-device")
 	request.Header.Set("Content-Type", "application/json")
 	for key, value := range headers {
@@ -103,6 +131,12 @@ func TestHealthAuthenticationAndTaskLifecycle(t *testing.T) {
 	if response.StatusCode != http.StatusOK {
 		t.Fatalf("health status = %d", response.StatusCode)
 	}
+	status, _, _ := requestJSON(t, client, http.MethodGet, server.URL+"/v1/me", nil, map[string]string{
+		"Authorization": "",
+	})
+	if status != http.StatusUnauthorized {
+		t.Fatalf("unauthorized me status = %d", status)
+	}
 	status, body, raw := requestJSON(t, client, http.MethodGet, server.URL+"/v1/me", nil, nil)
 	if status != http.StatusOK || body["workspaceId"] != "ws_default" {
 		t.Fatalf("me = %d %s", status, raw)
@@ -131,6 +165,180 @@ func TestHealthAuthenticationAndTaskLifecycle(t *testing.T) {
 	}
 	if body["task"].(map[string]any)["status"] != "completed" {
 		t.Fatalf("completed task = %#v", body["task"])
+	}
+}
+
+func TestRegistrationLoginAndWorkspaceIsolation(t *testing.T) {
+	server, cleanup := newTestAPI(t)
+	defer cleanup()
+	client := server.Client()
+
+	status, registered, raw := requestJSON(t, client, http.MethodPost, server.URL+"/v1/auth/register", map[string]any{
+		"email": "alice@example.com", "password": "alice-pass-123", "displayName": "Alice",
+		"deviceName": "Alice phone",
+	}, map[string]string{"Authorization": ""})
+	if status != http.StatusCreated {
+		t.Fatalf("register = %d %s", status, raw)
+	}
+	aliceToken := registered["token"].(string)
+	aliceWorkspace := registered["workspace"].(map[string]any)["id"].(string)
+	if aliceWorkspace == "ws_default" {
+		t.Fatal("second user must receive a separate workspace")
+	}
+	aliceHeaders := map[string]string{"Authorization": "Bearer " + aliceToken}
+
+	status, me, raw := requestJSON(t, client, http.MethodGet, server.URL+"/v1/me", nil, aliceHeaders)
+	if status != http.StatusOK || me["email"] != "alice@example.com" || me["workspaceId"] != aliceWorkspace {
+		t.Fatalf("alice me = %d %s", status, raw)
+	}
+
+	status, created, raw := requestJSON(t, client, http.MethodPost, server.URL+"/v1/tasks", map[string]any{
+		"title": "Alice 私有任务", "projectId": "inbox",
+	}, aliceHeaders)
+	if status != http.StatusCreated {
+		t.Fatalf("alice create = %d %s", status, raw)
+	}
+	aliceTaskID := created["task"].(map[string]any)["id"].(string)
+
+	status, defaultTasks, raw := requestJSON(t, client, http.MethodGet, server.URL+"/v1/tasks", nil, nil)
+	if status != http.StatusOK {
+		t.Fatalf("default tasks = %d %s", status, raw)
+	}
+	for _, item := range defaultTasks["tasks"].([]any) {
+		if item.(map[string]any)["id"] == aliceTaskID {
+			t.Fatal("default user can see another user's task")
+		}
+	}
+
+	status, loggedIn, raw := requestJSON(t, client, http.MethodPost, server.URL+"/v1/auth/login", map[string]any{
+		"email": "ALICE@example.com", "password": "alice-pass-123", "deviceName": "Alice tablet",
+	}, map[string]string{"Authorization": ""})
+	if status != http.StatusOK {
+		t.Fatalf("login = %d %s", status, raw)
+	}
+	loginToken := loggedIn["token"].(string)
+	if loginToken == aliceToken {
+		t.Fatal("login must create a new session token")
+	}
+
+	status, _, raw = requestJSON(t, client, http.MethodPost, server.URL+"/v1/auth/logout", nil, aliceHeaders)
+	if status != http.StatusNoContent {
+		t.Fatalf("logout = %d %s", status, raw)
+	}
+	status, _, _ = requestJSON(t, client, http.MethodGet, server.URL+"/v1/me", nil, aliceHeaders)
+	if status != http.StatusUnauthorized {
+		t.Fatalf("revoked session status = %d", status)
+	}
+	status, _, raw = requestJSON(t, client, http.MethodGet, server.URL+"/v1/me", nil, map[string]string{
+		"Authorization": "Bearer " + loginToken,
+	})
+	if status != http.StatusOK {
+		t.Fatalf("other session should remain valid: %d %s", status, raw)
+	}
+
+	status, _, raw = requestJSON(t, client, http.MethodPost, server.URL+"/v1/auth/change-password", map[string]any{
+		"currentPassword": "alice-pass-123",
+		"newPassword":     "alice-pass-456",
+	}, map[string]string{"Authorization": "Bearer " + loginToken})
+	if status != http.StatusNoContent {
+		t.Fatalf("change password = %d %s", status, raw)
+	}
+	status, _, _ = requestJSON(t, client, http.MethodGet, server.URL+"/v1/me", nil, map[string]string{
+		"Authorization": "Bearer " + loginToken,
+	})
+	if status != http.StatusUnauthorized {
+		t.Fatalf("change password must revoke all sessions, got %d", status)
+	}
+	status, _, _ = requestJSON(t, client, http.MethodPost, server.URL+"/v1/auth/login", map[string]any{
+		"email": "alice@example.com", "password": "alice-pass-123",
+	}, map[string]string{"Authorization": ""})
+	if status != http.StatusUnauthorized {
+		t.Fatalf("old password should fail, got %d", status)
+	}
+	status, _, raw = requestJSON(t, client, http.MethodPost, server.URL+"/v1/auth/login", map[string]any{
+		"email": "alice@example.com", "password": "alice-pass-456",
+	}, map[string]string{"Authorization": ""})
+	if status != http.StatusOK {
+		t.Fatalf("new password login = %d %s", status, raw)
+	}
+
+	for attempt := 1; attempt <= 8; attempt++ {
+		status, _, _ = requestJSON(t, client, http.MethodPost, server.URL+"/v1/auth/login", map[string]any{
+			"email": "nobody@example.com", "password": "wrong-password",
+		}, map[string]string{"Authorization": ""})
+		if status != http.StatusUnauthorized {
+			t.Fatalf("failed login %d = %d", attempt, status)
+		}
+	}
+	status, _, _ = requestJSON(t, client, http.MethodPost, server.URL+"/v1/auth/login", map[string]any{
+		"email": "nobody@example.com", "password": "wrong-password",
+	}, map[string]string{"Authorization": ""})
+	if status != http.StatusTooManyRequests {
+		t.Fatalf("rate limited login = %d", status)
+	}
+}
+
+func TestFirstRegistrationClaimsDefaultWorkspaceAndRegistrationPolicy(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "qinghui.db")
+	database, err := store.Open("sqlite://" + path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		sqlDB, _ := database.DB()
+		if sqlDB != nil {
+			_ = sqlDB.Close()
+		}
+	}()
+	if err := store.Migrate(database); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Config{
+		DatabaseURL: "sqlite://" + path, WorkspaceID: "ws_default",
+		Timezone: mustLocation("Asia/Shanghai"), TimezoneName: "Asia/Shanghai",
+		SecretMaterial: "test-secret", AllowRegistration: true, SessionDays: 30,
+		ExternalSyncEvery: time.Hour, ExternalSyncOnBoot: false,
+	}
+	manager := &external.Manager{DB: database, Box: secure.New(cfg.SecretMaterial), Timezone: cfg.TimezoneName}
+	if err := EnsureWorkspace(database, cfg, manager); err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(New(database, cfg, manager))
+	defer server.Close()
+	client := server.Client()
+
+	status, registered, raw := requestJSON(t, client, http.MethodPost, server.URL+"/v1/auth/register", map[string]any{
+		"email": "first@example.com", "password": "first-pass-123", "displayName": "First",
+	}, map[string]string{"Authorization": ""})
+	if status != http.StatusCreated {
+		t.Fatalf("first register = %d %s", status, raw)
+	}
+	if workspace := registered["workspace"].(map[string]any)["id"]; workspace != "ws_default" {
+		t.Fatalf("first registration workspace = %v", workspace)
+	}
+	userID := registered["user"].(map[string]any)["id"].(string)
+	var workspace store.Workspace
+	if err := database.Where("id = ?", "ws_default").First(&workspace).Error; err != nil {
+		t.Fatal(err)
+	}
+	if workspace.OwnerUserID == nil || *workspace.OwnerUserID != userID {
+		t.Fatalf("workspace owner = %v, want %s", workspace.OwnerUserID, userID)
+	}
+	var members int64
+	database.Model(&store.WorkspaceMember{}).Where("workspace_id = ?", "ws_default").Count(&members)
+	if members != 1 {
+		t.Fatalf("workspace members = %d", members)
+	}
+
+	closedCfg := cfg
+	closedCfg.AllowRegistration = false
+	closedServer := httptest.NewServer(New(database, closedCfg, manager))
+	defer closedServer.Close()
+	status, _, raw = requestJSON(t, closedServer.Client(), http.MethodPost, closedServer.URL+"/v1/auth/register", map[string]any{
+		"email": "closed@example.com", "password": "closed-pass-123", "displayName": "Closed",
+	}, map[string]string{"Authorization": ""})
+	if status != http.StatusForbidden || !strings.Contains(raw, "REGISTRATION_CLOSED") {
+		t.Fatalf("closed registration = %d %s", status, raw)
 	}
 }
 

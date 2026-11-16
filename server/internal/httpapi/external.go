@@ -14,7 +14,7 @@ import (
 )
 
 func (s *Server) listExternalSubscriptions(w http.ResponseWriter, r *http.Request) {
-	workspace, err := s.workspace(s.DB)
+	workspace, err := requestWorkspace(r)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -36,7 +36,7 @@ func (s *Server) createExternalSubscription(w http.ResponseWriter, r *http.Reque
 	if !decodeJSON(w, r, &payload) {
 		return
 	}
-	workspace, err := s.workspace(s.DB)
+	workspace, err := requestWorkspace(r)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -102,7 +102,7 @@ func (s *Server) patchExternalSubscription(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	id, _ := requiredID(r, "id")
-	workspace, err := s.workspace(s.DB)
+	workspace, err := requestWorkspace(r)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -177,7 +177,7 @@ func (s *Server) patchExternalSubscription(w http.ResponseWriter, r *http.Reques
 
 func (s *Server) deleteExternalSubscription(w http.ResponseWriter, r *http.Request) {
 	id, _ := requiredID(r, "id")
-	workspace, err := s.workspace(s.DB)
+	workspace, err := requestWorkspace(r)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -214,7 +214,7 @@ func (s *Server) deleteExternalSubscription(w http.ResponseWriter, r *http.Reque
 
 func (s *Server) refreshExternalSubscription(w http.ResponseWriter, r *http.Request) {
 	id, _ := requiredID(r, "id")
-	workspace, err := s.workspace(s.DB)
+	workspace, err := requestWorkspace(r)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -238,7 +238,7 @@ func (s *Server) patchExternalCalendar(w http.ResponseWriter, r *http.Request) {
 	}
 	subscriptionID, _ := requiredID(r, "id")
 	calendarID, _ := requiredID(r, "calendarID")
-	workspace, err := s.workspace(s.DB)
+	workspace, err := requestWorkspace(r)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -273,7 +273,7 @@ func (s *Server) patchExternalCalendar(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) listExternalEvents(w http.ResponseWriter, r *http.Request) {
-	workspace, err := s.workspace(s.DB)
+	workspace, err := requestWorkspace(r)
 	if err != nil {
 		internalError(w, err)
 		return

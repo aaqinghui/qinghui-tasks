@@ -477,7 +477,7 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &payload) {
 		return
 	}
-	workspace, err := s.workspace(s.DB)
+	workspace, err := requestWorkspace(r)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -513,7 +513,7 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {
-	workspace, err := s.workspace(s.DB)
+	workspace, err := requestWorkspace(r)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -577,7 +577,7 @@ func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) taskDetail(w http.ResponseWriter, r *http.Request) {
-	workspace, err := s.workspace(s.DB)
+	workspace, err := requestWorkspace(r)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -619,7 +619,7 @@ func (s *Server) patchTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, _ := requiredID(r, "id")
-	workspace, err := s.workspace(s.DB)
+	workspace, err := requestWorkspace(r)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -879,7 +879,7 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, _ := requiredID(r, "id")
-	workspace, err := s.workspace(s.DB)
+	workspace, err := requestWorkspace(r)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -930,7 +930,7 @@ func (s *Server) moveTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, _ := requiredID(r, "id")
-	workspace, err := s.workspace(s.DB)
+	workspace, err := requestWorkspace(r)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -963,7 +963,7 @@ func (s *Server) moveTask(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) deleteTask(w http.ResponseWriter, r *http.Request) {
 	id, _ := requiredID(r, "id")
-	workspace, err := s.workspace(s.DB)
+	workspace, err := requestWorkspace(r)
 	if err != nil {
 		internalError(w, err)
 		return

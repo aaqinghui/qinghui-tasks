@@ -128,6 +128,24 @@ type agentRequest struct {
 	IdempotencyKey string `json:"idempotencyKey"`
 }
 
+type registerRequest struct {
+	Email       string `json:"email"`
+	Password    string `json:"password"`
+	DisplayName string `json:"displayName"`
+	DeviceName  string `json:"deviceName"`
+}
+
+type loginRequest struct {
+	Email      string `json:"email"`
+	Password   string `json:"password"`
+	DeviceName string `json:"deviceName"`
+}
+
+type changePasswordRequest struct {
+	CurrentPassword string `json:"currentPassword"`
+	NewPassword     string `json:"newPassword"`
+}
+
 type externalCreateRequest struct {
 	Kind     string `json:"kind"`
 	Name     string `json:"name"`
