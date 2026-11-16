@@ -9,12 +9,12 @@
 
 | 领域 | Android | HarmonyOS | 当前差距 / 下一步 |
 | --- | --- | --- | --- |
-| 应用壳、导航、安全区 | DONE | DOING | 自定义底栏、抽屉、返回栈和设置入口 |
+| 应用壳、导航、安全区 | DONE | DONE | 自定义底栏、抽屉、顶栏、返回栈和设置入口 |
 | Qh 基础组件与 Gallery | DONE | DONE | 双端 Gallery 已构建、安装、截图并通过结构复核 |
-| 任务核心与本地数据 | DONE | DOING | RelationalStore、今天/收集箱/清单、编辑器和快速录入 |
+| 任务核心与本地数据 | DONE | DONE | RelationalStore、今天/收集箱/清单、编辑器和快速录入已闭环 |
 | 快速录入与自然语言 | DONE | DOING | 先做基础字段录入，再接中文日期解析 |
-| 日历六视图 | DONE | TODO | 月历/周/三日/日/年/列表，重复投影 |
-| 矩阵 | DONE | TODO | 四象限独立滚动和任务卡 |
+| 日历六视图 | DONE | DOING | 月历/矩阵第一版；周/三日/日/年/列表后续补齐 |
+| 矩阵 | DONE | DOING | 四象限独立滚动和任务卡 |
 | 提醒、通知与桌面卡片 | DONE | TODO | reminderAgentManager / Form Kit |
 | 多用户账号与 HTTP 同步 | DONE | TODO | 会话、revision pull/push、冲突 |
 | 思源/S3 兼容同步 | DONE | TODO | 鸿蒙首版可后置，先以 HTTP 为主链路 |
@@ -41,9 +41,15 @@
 ### M2 应用壳与任务核心
 
 - [x] Android 页面级金标、QhDrawer、QhPageHeader、QhIcon 入口。
-- [ ] HarmonyOS 自定义底栏、抽屉、顶栏、安全区和返回层级。
-- [ ] HarmonyOS RelationalStore 任务闭环。
-- [ ] 今天、收集箱、清单和任务编辑器的第一条真实用户路径。
+- [x] HarmonyOS 自定义底栏、抽屉、顶栏、安全区和返回层级。
+- [x] HarmonyOS RelationalStore 任务闭环。
+- [x] 今天、收集箱、清单和任务编辑器的第一条真实用户路径。
+
+### M3 日历、矩阵与重复投影
+
+- [ ] HarmonyOS 重复规则动态投影。
+- [ ] HarmonyOS 日历月视图和当天任务展开。
+- [ ] HarmonyOS 四象限矩阵。
 
 ## 规则
 

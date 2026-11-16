@@ -29,6 +29,9 @@
 每个组件必须展示默认、按压、选中和禁用中适用的状态。Gallery 使用
 `gallery-data.json` 的固定文案，不使用真实用户数据。
 
+业务页面和跨端截图使用 `fixtures.json` 的同一组相对日期任务、清单、分类和
+标签。各端 seed 工具必须读取该文件，不得各自手写一套测试任务。
+
 ## 截图协议
 
 - 浅色和深色主题各一组。
@@ -37,6 +40,15 @@
 - 证据放在各平台自己的 `docs/<platform>/evidence/`，共享金标确认后再复制到
   `design/parity/golden/`。
 - 截图必须包含完整页面，不裁剪状态栏和底栏。
+
+并排比对可使用仓库脚本：
+
+```bash
+python3 tools/parity_compare.py android.png harmony.png out.png --diff
+```
+
+脚本把两张图归一化到 390 宽，输出并排图和像素差异热图；差异图只用于定位，
+不替代布局、交互和允许差异清单的人工判断。
 
 ## 录屏协议
 
