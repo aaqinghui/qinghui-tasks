@@ -5,6 +5,8 @@
 
 更新时间：2026-11-17。
 
+细化到行为和验收口径的清单见 `docs/parity/FEATURES.md`。
+
 | 领域 | Android | HarmonyOS | 当前差距 / 下一步 |
 | --- | --- | --- | --- |
 | 应用壳、导航、安全区 | DONE | DOING | Stage 工程、自定义底栏、抽屉和返回栈 |
@@ -25,6 +27,7 @@
 
 - [x] HarmonyOS Command Line Tools 26.0.0、SDK API 26、`hdc` 和模拟器可用。
 - [x] 模拟器截图链路 `snapshot_display` 验证通过。
+- [x] 鸿蒙工作树迁到纯 ASCII 路径，规避 Hvigor 中文路径拒绝。
 - [x] 共享 ADR、组件清单、Gallery 数据和截图协议落库。
 - [ ] Android 页面层 Qh 收口清单和静态门禁。
 
