@@ -125,7 +125,7 @@ class InteractionRegressionTest {
     fun taskEditorAddsChecklistInlineBelowDescription() {
         compose.setContent {
             TestTheme {
-                TaskEditorSheet(
+                QhTaskEditor(
                     initialTask = Task(id = "editor-test", title = "编辑测试", note = "描述"),
                     saving = false,
                     initialTitle = "",
@@ -292,7 +292,7 @@ class InteractionRegressionTest {
     fun repeatSettingsAreReachableFromPrimaryEditor() {
         compose.setContent {
             TestTheme {
-                TaskEditorSheet(
+                QhTaskEditor(
                     initialTask = Task(id = "repeat-editor-test", title = "重复编辑", dueDate = "2026-11-14"),
                     saving = false,
                     initialTitle = "",
@@ -327,7 +327,7 @@ class InteractionRegressionTest {
         var dismissed = 0
         compose.setContent {
             TestTheme {
-                TaskEditorSheet(
+                QhTaskEditor(
                     initialTask = Task(id = "discard-test", title = "原任务", dueDate = "2026-11-16"),
                     saving = false,
                     initialTitle = "",
@@ -351,7 +351,7 @@ class InteractionRegressionTest {
             }
         }
         compose.onNodeWithTag("editor-title").performTextReplacement("修改后的任务")
-        compose.onNodeWithContentDescription("关闭编辑").performClick()
+        compose.onNodeWithContentDescription("返回编辑").performClick()
         compose.onNodeWithText("放弃未保存的修改？").assertIsDisplayed()
         compose.onNodeWithText("继续编辑").performClick()
         compose.runOnIdle { assertEquals(0, dismissed) }

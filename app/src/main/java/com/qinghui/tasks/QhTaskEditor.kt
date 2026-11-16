@@ -75,7 +75,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-internal data class TaskEditorResult(
+internal data class QhTaskEditorResult(
     val title: String,
     val note: String,
     val date: String,
@@ -97,7 +97,7 @@ internal data class TaskEditorResult(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun TaskEditorSheet(
+internal fun QhTaskEditor(
     initialTask: Task?,
     saving: Boolean,
     initialTitle: String,
@@ -115,7 +115,7 @@ internal fun TaskEditorSheet(
     defaultReminderTimesJson: String,
     onDismiss: () -> Unit,
     onProjectTagsChanged: (String, List<ProjectTag>) -> Unit,
-    onSave: (TaskEditorResult) -> Unit,
+    onSave: (QhTaskEditorResult) -> Unit,
     onDelete: (Task) -> Unit,
 ) {
     var title by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.title ?: initialTitle) }
@@ -248,7 +248,7 @@ internal fun TaskEditorSheet(
     fun save() {
         if (title.isBlank() || saving || !validRepeatEnd || !validDateRange) return
         onSave(
-            TaskEditorResult(
+            QhTaskEditorResult(
                 title = title,
                 note = note,
                 date = date,
@@ -690,7 +690,7 @@ private fun EditorHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onClose, enabled = !saving) {
-            Icon(Icons.Filled.Close, contentDescription = "关闭编辑", tint = MutedStrong)
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回编辑", tint = MutedStrong)
         }
         Box(Modifier.weight(1f)) {
             Surface(
@@ -836,12 +836,12 @@ private fun DateTimePill(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier.height(48.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick),
-        color = if (selected) BlueSoft.copy(alpha = 0.7f) else MaterialTheme.colorScheme.surfaceVariant,
+        modifier = modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick),
+        color = if (selected) BlueSoft.copy(alpha = 0.7f) else themeTintedSurface(0.36f),
         shape = RoundedCornerShape(12.dp),
     ) {
         Row(
-            Modifier.fillMaxSize().padding(horizontal = 10.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -855,8 +855,7 @@ private fun DateTimePill(
                 label,
                 color = if (muted) Muted else if (selected) BluePressed else MutedStrong,
                 style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                maxLines = 2,
             )
         }
     }

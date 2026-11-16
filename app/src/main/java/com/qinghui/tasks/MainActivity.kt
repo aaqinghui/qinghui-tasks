@@ -2237,7 +2237,7 @@ private fun QinghuiApp(
     }
 
     if (showEditor) key(editorSession) {
-        TaskEditorSheet(
+        QhTaskEditor(
             initialTask = editingTask,
             saving = editorSaving,
             initialTitle = editorInitialTitle,
@@ -2276,7 +2276,7 @@ private fun QinghuiApp(
             defaultDueTime = editorDefaultDueTime,
             defaultReminderTimesJson = editorDefaultReminderTimesJson,
             onDismiss = {
-                if (editorSaving) return@TaskEditorSheet
+                if (editorSaving) return@QhTaskEditor
                 showEditor = false
                 editingTask = null
                 editorInitialNote = ""
@@ -2297,7 +2297,7 @@ private fun QinghuiApp(
                 requestSync(manual = false)
             },
             onSave = { draft ->
-                if (editorSaving) return@TaskEditorSheet
+                if (editorSaving) return@QhTaskEditor
                 val existing = editingTask
                 val hasReminder = draft.time.isNotBlank() || draft.endTime.isNotBlank() ||
                     reminderTimeLabels(draft.reminderTimesJson).isNotEmpty()
@@ -2380,7 +2380,7 @@ private fun QinghuiApp(
                 }
             },
             onDelete = { taskToDelete ->
-                if (editorSaving) return@TaskEditorSheet
+                if (editorSaving) return@QhTaskEditor
                 deleteTaskNow(taskToDelete, deleteSeries = false, closeEditor = true)
             },
         )
