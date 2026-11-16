@@ -6,10 +6,8 @@ import android.view.accessibility.AccessibilityWindowInfo
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Checklist
-import androidx.compose.material.icons.filled.GridView
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -33,6 +31,9 @@ import com.qinghui.tasks.design.QhDatePickerDialog
 import com.qinghui.tasks.design.QhIcon
 import com.qinghui.tasks.design.QhIconButton
 import com.qinghui.tasks.design.QhIcons
+import com.qinghui.tasks.design.QhMatrixQuadrant
+import com.qinghui.tasks.design.QhMatrixSection
+import com.qinghui.tasks.design.QhIcons as Icons
 import com.qinghui.tasks.design.QhOutlinedTextField
 import com.qinghui.tasks.design.QhRadioButton
 import com.qinghui.tasks.design.QhSwitch
@@ -47,6 +48,7 @@ import kotlin.math.abs
 import java.time.YearMonth
 import java.time.LocalDate
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
 
 @RunWith(AndroidJUnit4::class)
 class InteractionRegressionTest {
@@ -250,6 +252,40 @@ class InteractionRegressionTest {
         compose.onNodeWithContentDescription("菜单")
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun matrixQuadrantsKeepIndependentScrollPositions() {
+        val leftTasks = (0 until 14).map {
+            Task(id = "left-$it", title = "左任务 $it", dueDate = Task.today())
+        }
+        val rightTasks = (0 until 14).map {
+            Task(id = "right-$it", title = "右任务 $it", dueDate = Task.today())
+        }
+        compose.setContent {
+            TestTheme {
+                Row(Modifier.fillMaxSize().height(520.dp)) {
+                    QhMatrixQuadrant(
+                        section = QhMatrixSection("左象限", "独立滚动", Color.Red, Color(0xFFFFF1F0)),
+                        tasks = leftTasks,
+                        contentKey = "left",
+                        onTaskClick = {},
+                        modifier = Modifier.weight(1f),
+                    )
+                    QhMatrixQuadrant(
+                        section = QhMatrixSection("右象限", "保持位置", Color.Blue, Color(0xFFEDF1FF)),
+                        tasks = rightTasks,
+                        contentKey = "right",
+                        onTaskClick = {},
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithTag("matrix-quadrant-左象限").performScrollToIndex(10)
+        compose.onNodeWithText("左任务 10").assertIsDisplayed()
+        compose.onNodeWithText("右任务 0").assertIsDisplayed()
     }
 
     @Test

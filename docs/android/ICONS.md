@@ -15,7 +15,7 @@ Material Symbols Rounded 400（Apache-2.0）只作为临时来源和语义参考
 
 ## 2. 已导出 SVG
 
-共 22 个高频语义图标：
+共 46 个语义图标：
 
 | 语义名 | 文件 | 用途 | 替代 Material |
 | --- | --- | --- | --- |
@@ -41,43 +41,37 @@ Material Symbols Rounded 400（Apache-2.0）只作为临时来源和语义参考
 | `matrix` | `svg/matrix.svg` | 矩阵 | `grid_view` |
 | `arrow_up` | `svg/arrow_up.svg` | 上移、展开 | `arrow_upward` |
 | `arrow_down` | `svg/arrow_down.svg` | 下移、收起 | `arrow_downward` |
+| `event_note` | `svg/event_note.svg` | 未来 7 天 | `event_note` |
+| `time` | `svg/time.svg` | 时间和提醒 | `access_time` |
+| `completed` | `svg/completed.svg` | 已完成 | `check_circle` |
+| `chevron_left` | `svg/chevron_left.svg` | 上一时间段 | `chevron_left` |
+| `chevron_right` | `svg/chevron_right.svg` | 下一时间段 | `chevron_right` |
+| `cloud_sync` | `svg/cloud_sync.svg` | 同步 | `cloud_sync` |
+| `dark_mode` | `svg/dark_mode.svg` | 深色主题 | `dark_mode` |
+| `delete` | `svg/delete.svg` | 删除 | `delete_outline` |
+| `edit` | `svg/edit.svg` | 编辑 | `edit` |
+| `flag` | `svg/flag.svg` | 优先级 | `flag` |
+| `folder_open` | `svg/folder_open.svg` | 清单 | `folder_open` |
+| `info` | `svg/info.svg` | 关于 | `info` |
+| `chevron_down` | `svg/chevron_down.svg` | 展开 | `keyboard_arrow_down` |
+| `chevron_up` | `svg/chevron_up.svg` | 收起 | `keyboard_arrow_up` |
+| `light_mode` | `svg/light_mode.svg` | 浅色主题 | `light_mode` |
+| `palette` | `svg/palette.svg` | 品牌配色 | `palette` |
+| `refresh` | `svg/refresh.svg` | 刷新 | `refresh` |
+| `remove` | `svg/remove.svg` | 减号、半选 | `remove` |
+| `settings_suggest` | `svg/settings_suggest.svg` | 推荐设置 | `settings_suggest` |
+| `skip_next` | `svg/skip_next.svg` | 跳过本次 | `skip_next` |
+| `system_update` | `svg/system_update.svg` | 版本信息 | `system_update` |
+| `task_alt` | `svg/task_alt.svg` | 任务完成 | `task_alt` |
+| `today` | `svg/today.svg` | 今天 | `today` |
+| `tune` | `svg/tune.svg` | 高级设置 | `tune` |
 
 预览：`docs/android/evidence/icons/qh-icons-overview.png`。
 
 ## 3. 临时 Material 映射
 
-以下 24 个语义仍只存在于 `QhIcons.kt` 内部，页面和 Qh 组件不能直接导入
-Material Icons：
-
-| 语义名 | Material | 用途 |
-| --- | --- | --- |
-| `event_note` | `EventNote` | 未来 7 天 |
-| `time` | `AccessTime` | 时间和提醒 |
-| `completed` | `CheckCircle` | 已完成 |
-| `chevron_left` | `ChevronLeft` | 上一时间段 |
-| `chevron_right` | `ChevronRight` | 下一时间段 |
-| `cloud_sync` | `CloudSync` | 同步 |
-| `dark_mode` | `DarkMode` | 深色主题 |
-| `delete` | `DeleteOutline` | 删除 |
-| `edit` | `Edit` | 编辑 |
-| `flag` | `Flag` | 优先级 |
-| `folder_open` | `FolderOpen` | 清单 |
-| `info` | `Info` | 关于 |
-| `chevron_down` | `KeyboardArrowDown` | 展开 |
-| `chevron_up` | `KeyboardArrowUp` | 收起 |
-| `light_mode` | `LightMode` | 浅色主题 |
-| `palette` | `Palette` | 品牌配色 |
-| `refresh` | `Refresh` | 刷新 |
-| `remove` | `Remove` | 减号、半选 |
-| `settings_suggest` | `SettingsSuggest` | 推荐设置 |
-| `skip_next` | `SkipNext` | 跳过本次 |
-| `system_update` | `SystemUpdate` | 版本信息 |
-| `task_alt` | `TaskAlt` | 任务完成 |
-| `today` | `Today` | 今天 |
-| `tune` | `Tune` | 高级设置 |
-
-计划先替换“时间、已完成、删除、编辑、优先级、清单、主题、调色板、刷新、
-跳过本次”这批，再处理剩余低频图标。
+临时 Material 映射已清零。`QhIcons.kt` 不再导入 Material Icons，所有语义
+图标均从 `design/icons/svg/` 的路径数据构建。
 
 ## 4. Android 渲染规则
 
@@ -115,8 +109,8 @@ tools/qh_usage_audit.sh
 当前：
 
 - 页面层直接 Material Icons 导入：`0`。
-- QhIcon 内部临时 Material 映射：`24`。
-- 已导出统一 SVG：`22`。
+- QhIcon 内部临时 Material 映射：`0`。
+- 已导出统一 SVG：`46`。
 - 页面层直接 Material3 `Icon` 导入：`0`。
 
 两类图标欠账分开统计，不会把内部临时映射伪装成已清零。

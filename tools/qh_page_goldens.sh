@@ -188,6 +188,16 @@ capture settings-dark.png
 seed today
 capture today-font200.png
 
+seed matrix
+capture matrix-font200.png
+
+seed calendar
+capture calendar-month-font200.png
+today="$("${ADB[@]}" shell date +%F | tr -d '\r')"
+tap_node desc-prefix "$today"
+sleep 2
+capture calendar-expanded-font200.png
+
 seed today
 open_quick_add
 capture quick-add-font200.png

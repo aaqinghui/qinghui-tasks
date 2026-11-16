@@ -21,14 +21,14 @@
 
 - JVM 单测：66 个，0 失败。
 - Lint：0 error，87 warning。
-- Compose 交互回归：25 个，47.842 秒，全部通过。
+- Compose 交互回归：26 个，46.266 秒，全部通过。
 - `tools/qh_usage_audit.sh`：
   - 页面层 Material3 视觉组件：0；
   - 页面层直接 Material3 `Icon`：0；
   - 页面层直接 Material Icons 导入：0；
   - 原生日期/时间选择器：0；
-  - 统一 SVG 高频图标：22；
-  - QhIcon 内部临时 Material 映射：24。
+  - 统一 SVG 图标：46；
+  - QhIcon 内部临时 Material 映射：0。
 
 图标预览与浅色/深色 Gallery：
 
@@ -93,6 +93,9 @@
 - `docs/android/evidence/pages/settings-light-bottom.png`
 - `docs/android/evidence/pages/settings-dark.png`
 - `docs/android/evidence/pages/today-font200.png`
+- `docs/android/evidence/pages/matrix-font200.png`
+- `docs/android/evidence/pages/calendar-month-font200.png`
+- `docs/android/evidence/pages/calendar-expanded-font200.png`
 - `docs/android/evidence/pages/quick-add-font200.png`
 - `docs/android/evidence/icons/qh-icons-overview.png`
 - `docs/android/evidence/icons/gallery-light.png`
@@ -106,8 +109,8 @@
   `核对发布清单` 出现在今天页，计数从 3 增至 4。
 - 任务编辑：点击任务打开编辑器，控件树包含“保存任务”“更多设置”和任务标题；
   返回后回到任务页。
-- 日历：点击当天日期，展开当天任务面板；系统返回关闭面板。
-- 矩阵：点击“上线前回归检查”打开任务编辑器。
+- 日历：横向滑动前进一个月后返回；点击当天日期展开任务面板，系统返回收起面板。
+- 矩阵：滚动左上象限时右上象限保持位置；点击象限任务卡打开编辑器。
 - 设置：侧栏打开设置，返回后回到今天页。
 - 首次保存带提醒任务时系统依次展示通知和精确闹钟授权页；这是 Android 系统权限
   流程，不属于品牌页面。
@@ -115,14 +118,15 @@
 ## 5. 200% 字体
 
 - 今天页任务标题、备注和元信息改为可换行布局，不再出现单行省略号。
+- 矩阵任务卡在 200% 字体下扩展行数，长标题和元信息不显示省略号。
+- 月历月标题、展开面板标题和任务标题不显示省略号；日期格布局仍可滚动。
 - 快速录入标题在大字体下允许多行，sheet 最大高度提高，日期/提醒 chip、
   “详细设置”和“添加任务”仍可达。
 - 设置、底栏和筛选 chip 保持可点击面积。
 
 ## 6. 残余风险
 
-- 24 个低中频图标仍由 `QhIcons.kt` 内部临时映射 Material Icons；22 个高频
-  图标已经使用 `design/icons/svg/`。
+- 46 个图标已经全部使用 `design/icons/svg/`；QhIcon 内部临时 Material 映射为 0。
 - 任务、矩阵、日历页面的具体槽位仍在 `MainActivity.kt`；共享页头外壳已是
   `QhPageHeader`。
 - 第一批页面仍有 `MaterialTheme.colorScheme.*` 取色点。

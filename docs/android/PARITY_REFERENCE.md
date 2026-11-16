@@ -61,6 +61,9 @@ tools/qh_page_goldens.sh
 | 设置 | 浅色/深色 | `settings-light.png`、`settings-dark.png` | 抽屉 → 设置 |
 | 设置底栏顺序 | 浅色 | `settings-light-bottom.png` | 设置页向下滚动到主导航 |
 | 200% 今天 | 深色 | `today-font200.png` | 系统 `font_scale=2.0` 后重开今天页 |
+| 200% 矩阵 | 深色 | `matrix-font200.png` | 系统 `font_scale=2.0` 后打开矩阵 |
+| 200% 月历 | 深色 | `calendar-month-font200.png` | 系统 `font_scale=2.0` 后打开未展开月历 |
+| 200% 月历展开 | 深色 | `calendar-expanded-font200.png` | 放大字体后点击 17 日展开 |
 | 200% 快速录入 | 深色 | `quick-add-font200.png` | 系统 `font_scale=2.0` 后打开快速录入 |
 
 Gallery 截图位于 `evidence/gallery-light.png`、`gallery-dark.png` 和
@@ -75,6 +78,10 @@ Gallery 截图位于 `evidence/gallery-light.png`、`gallery-dark.png` 和
 - `QhTaskRow`：左侧完成框或外部日程图标，中间标题/备注/元信息，右侧分类 badge，
   没有尾部 chevron，最小高度 56dp。
 - `QhSectionHeader`：圆点、标题、灰色计数；不使用 check 图标或 count pill。
+- `QhMatrixQuadrant`：标题、副标题、颜色、计数、独立 LazyColumn 和整卡详情入口；
+  不使用完成勾选或滑动完成。
+- `QhCalendarMonthGrid`：7 列日期、今天/选中/非本月状态、分类圆点、任务标题条、
+  `+N` 和日期点击回调；月份分页和展开布局仍由页面层控制。
 
 ## 5. 对比度
 
@@ -106,8 +113,7 @@ Gallery 截图位于 `evidence/gallery-light.png`、`gallery-dark.png` 和
 
 已知欠账：
 
-- 22 个高频图标已来自 `design/icons/svg/`；24 个低中频仍由 `QhIcons.kt`
-  内部临时映射 Material Icons。
+- 46 个图标全部来自 `design/icons/svg/`；QhIcon 内部临时 Material 映射为 0。
 - 任务、矩阵、日历页面的具体槽位仍位于 `MainActivity.kt`，共享外壳已抽成
   `QhPageHeader`。
 - 第一批页面仍有 `MaterialTheme.colorScheme.*` 取色点，后续迁到语义 token。
