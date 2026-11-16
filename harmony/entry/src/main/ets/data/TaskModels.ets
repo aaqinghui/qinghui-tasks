@@ -53,6 +53,8 @@ export class Task {
   updatedAt: number = 0;
   dirty: boolean = true;
   deleted: boolean = false;
+  repeatSeriesId: string = '';
+  repeatInstanceDate: string = '';
 
   constructor(
     id: string,

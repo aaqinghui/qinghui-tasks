@@ -63,6 +63,8 @@ export function cloneTask(task: Task): Task {
   copy.updatedAt = task.updatedAt;
   copy.dirty = task.dirty;
   copy.deleted = task.deleted;
+  copy.repeatSeriesId = task.repeatSeriesId;
+  copy.repeatInstanceDate = task.repeatInstanceDate;
   return copy;
 }
 
