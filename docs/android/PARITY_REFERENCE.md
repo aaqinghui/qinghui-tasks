@@ -63,6 +63,7 @@ tools/qh_page_goldens.sh
 | 矩阵 | 浅色 | `matrix-light.png` | 底栏切到矩阵 |
 | 设置 | 浅色/深色 | `settings-light.png`、`settings-dark.png` | 抽屉 → 设置 |
 | 设置底栏顺序 | 浅色 | `settings-light-bottom.png` | 设置页向下滚动到主导航 |
+| 今天空态 | 浅色 | `today-empty.png` | 固定数据 `empty` 场景，无任务 |
 | 200% 今天 | 深色 | `today-font200.png` | 系统 `font_scale=2.0` 后重开今天页 |
 | 200% 矩阵 | 深色 | `matrix-font200.png` | 系统 `font_scale=2.0` 后打开矩阵 |
 | 200% 月历 | 深色 | `calendar-month-font200.png` | 系统 `font_scale=2.0` 后打开未展开月历 |
@@ -73,6 +74,10 @@ tools/qh_page_goldens.sh
 
 Gallery 截图位于 `evidence/gallery-light.png`、`gallery-dark.png` 和
 `gallery-states.png`，同样使用 390×844 逻辑视口。
+
+Android / Harmony 并排图、差异热图和图标覆盖位于 `evidence/parity/`。
+生成命令与输入配对见 `tools/qh_parity_goldens.sh`，P0/P1/P2 结论见
+`docs/android/PARITY_DIFF.md`。
 
 ## 4. Qh 结构基线
 
@@ -129,5 +134,6 @@ Gallery 截图位于 `evidence/gallery-light.png`、`gallery-dark.png` 和
 - 第一批页面 `MaterialTheme.colorScheme.*` 品牌取色为 0，静态审计已清零。
 - `QhTaskEditor.kt` 仍超过单文件 800 行建议，下一批拆顶部栏和高级表单。
 - 日历筛选条、月份 Pager、年视图和展开定位仍在 `MainActivity.kt`。
-- 尚未与 HarmonyOS 做同状态 390 宽并排金标和同手势录屏。
+- 并排图已生成，但 Harmony 输入是 1320×2232 重采样到 390×659，
+  尚未完成真正 390×844 逻辑视口的同状态金标和同手势录屏。
 - 本轮按负责人要求未运行 500 条 Release 性能门禁。

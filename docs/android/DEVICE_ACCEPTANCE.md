@@ -21,7 +21,7 @@
 
 - JVM 单测：66 个，0 失败。
 - Lint：0 error，87 warning。
-- Compose 交互回归：29 个，46.165 秒，全部通过。
+- Compose 交互回归：30 个，51.707 秒，全部通过。
 - `tools/qh_usage_audit.sh`：
   - 页面层 Material3 视觉组件：0；
   - 页面层直接 Material3 `Icon`：0；
@@ -106,6 +106,7 @@
 - `docs/android/evidence/pages/quick-add-font200.png`
 - `docs/android/evidence/pages/agenda-font200.png`
 - `docs/android/evidence/pages/task-editor-font200.png`
+- `docs/android/evidence/pages/today-empty.png`
 - `docs/android/evidence/icons/qh-icons-overview.png`
 - `docs/android/evidence/icons/gallery-light.png`
 - `docs/android/evidence/icons/gallery-dark.png`
@@ -144,5 +145,20 @@
   已是 `QhPageHeader`。
 - 第一批页面 `MaterialTheme.colorScheme.*` 品牌取色为 0。
 - `QhTaskEditor.kt` 仍超过单文件 800 行建议，需要继续拆分顶部栏和高级表单。
-- 未与 HarmonyOS 做同状态 390 宽并排金标和同手势录屏。
+- 并排图已生成，但 Harmony 输入不是 390×844 逻辑视口，尚未完成真正同视口金标
+  和同手势录屏。
 - 本轮未重新跑 Release 性能门禁，沿用上一轮模拟器基线仅作参考。
+
+## 7. 双端并排审计
+
+已运行 `tools/qh_parity_goldens.sh`，生成 Gallery 浅/深、今天、快速录入、
+任务编辑器、今天空态和图标覆盖的并排图及差异热图，位于
+`docs/android/evidence/parity/`。P0/P1/P2 明细见 `docs/android/PARITY_DIFF.md`。
+
+Android 自检修复：
+
+- 今天空态改用 `QhEmptyState`，不再使用页面私有的大圆装饰。
+- `QhButton` / `QhTextButton` 强制 `labelLarge`；loading 改为覆盖层，保持内容宽度。
+- `QhTaskRow` 的时间、重复和检查项改用 `QhIcon`，移除 `◷/↻/☑` Unicode 图标。
+
+Harmony 工作树在本轮只读，未修改其未提交改动。

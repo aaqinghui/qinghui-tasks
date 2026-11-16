@@ -34,8 +34,8 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 
 | 组件 | Android 实现 | 已覆盖状态 / 说明 |
 | --- | --- | --- |
-| `QhButton` | `QhButtons.kt` | primary、secondary（BlueSoft + Ink）、danger、loading、pressed、disabled |
-| `QhTextButton` | `QhButtons.kt` | default、danger、pressed、disabled |
+| `QhButton` | `QhButtons.kt` | primary、secondary（BlueSoft + Ink）、danger、loading、pressed、disabled；统一 labelLarge，loading 不改变内容宽度 |
+| `QhTextButton` | `QhButtons.kt` | default、danger、pressed、disabled；统一 labelLarge |
 | `QhIconButton` | `QhButtons.kt` | default、pressed、disabled，48dp 触控区 |
 | `QhFloatingActionButton` | `QhButtons.kt` | default、pressed、disabled，56dp |
 | `QhChip` | `QhChip.kt` | filter、category、priority、selected、pressed、disabled |
@@ -61,7 +61,7 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 | `QhCalendarMonthGrid` | `QhCalendarMonthGrid.kt` | 7 列日期格、分类圆点、任务标题条、`+N`、日期点击和展开回调 |
 | `QhCalendarAgenda` | `QhCalendarAgenda.kt` | 日/3 日/周时间轴、日期条、当前时间线和自动滚动、跨日任务、空档创建、单次翻页 |
 | `QhTaskEditor` | `QhTaskEditor.kt` | 新建/编辑、字段区、检查项、标签、重复入口、高级折叠、删除/未保存/重复范围确认 |
-| `QhEmptyState` | `QhFeedback.kt` | empty、search-empty、error 共用插槽 |
+| `QhEmptyState` | `QhFeedback.kt` | 72 圆底、28 图标、titleMedium/bodyMedium；今天通用页不再自绘空态 |
 | `QhDatePickerDialog` | `QhPickers.kt` | 月历、今天、选中、清除 |
 | `QhTimePickerDialog` | `QhPickers.kt` | 时/分滚轮、选中、完成 |
 
@@ -177,3 +177,13 @@ SVG 文件数量、Gallery 数据一致性、debug Activity 注册和第一批�
 2. 继续把日历筛选条、月份分页和年视图从 `MainActivity.kt` 抽成页面级组件。
 3. 与 HarmonyOS 使用同一组 390×844 页面金标、200% 字体和手势脚本做并排验收。
 4. 按 `tools/qh_usage_audit.sh --strict` 保持五项静态欠账为 0。
+
+## 7. 双端差异审计
+
+`tools/qh_parity_goldens.sh` 会生成 Gallery、今天、快速录入、任务编辑器、
+空态和图标覆盖的 390 宽并排图及热图到 `docs/android/evidence/parity/`。
+逐项 P0/P1/P2 结论、证据和修复建议见 `docs/android/PARITY_DIFF.md`。
+
+本轮并排前先修 Android 自身三处偏离：空态统一到 `QhEmptyState`、按钮统一
+`labelLarge` 且 loading 保持宽度、任务行 `AccessTime/Repeat/Checklist`
+改回 QhIcon。Harmony 工作树只读，未在本轮修改。
