@@ -151,6 +151,17 @@ class ExternalCalendarStore(
         }
     }
 
+    fun clearAll() {
+        helper.writableDatabase.beginTransaction()
+        try {
+            helper.writableDatabase.delete("external_events", null, null)
+            helper.writableDatabase.delete("external_subscriptions", null, null)
+            helper.writableDatabase.setTransactionSuccessful()
+        } finally {
+            helper.writableDatabase.endTransaction()
+        }
+    }
+
     fun close() {
         helper.close()
     }

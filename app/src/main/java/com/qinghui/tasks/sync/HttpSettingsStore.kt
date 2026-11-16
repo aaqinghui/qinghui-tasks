@@ -25,6 +25,16 @@ class HttpSettingsStore(context: Context) {
 
     fun token(): String = preferences.getString("token", null)?.let(::decrypt).orEmpty()
 
+    fun accountEmail(): String = preferences.getString("account_email", "") ?: ""
+
+    fun accountDisplayName(): String = preferences.getString("account_display_name", "") ?: ""
+
+    fun workspaceName(): String = preferences.getString("workspace_name", "") ?: ""
+
+    fun workspaceId(): String = preferences.getString("workspace_id", "") ?: ""
+
+    fun sessionExpiresAt(): String = preferences.getString("session_expires_at", "") ?: ""
+
     fun autoSyncEnabled(): Boolean = preferences.getBoolean("auto_sync", true)
 
     fun setAutoSyncEnabled(enabled: Boolean) {
@@ -78,6 +88,57 @@ class HttpSettingsStore(context: Context) {
             .putString("device_id", deviceId())
         if (token.isNotBlank()) edit.putString("token", encrypt(token.trim()))
         edit.apply()
+    }
+
+    fun saveSession(
+        baseUrl: String,
+        token: String,
+        email: String,
+        displayName: String,
+        workspaceId: String,
+        workspaceName: String,
+        expiresAt: String,
+    ) {
+        val normalized = baseUrl.trim().trimEnd('/')
+        val uri = URI(normalized)
+        require(uri.scheme == "https" || uri.scheme == "http") {
+            "服务器地址必须以 http:// 或 https:// 开头"
+        }
+        require(!uri.host.isNullOrBlank() && uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null) {
+            "请输入有效的服务器地址"
+        }
+        require(token.isNotBlank()) { "登录令牌为空" }
+        preferences.edit()
+            .putString("base_url", normalized)
+            .putString("device_id", deviceId())
+            .putString("token", encrypt(token.trim()))
+            .putString("account_email", email.trim())
+            .putString("account_display_name", displayName.trim())
+            .putString("workspace_id", workspaceId.trim())
+            .putString("workspace_name", workspaceName.trim())
+            .putString("session_expires_at", expiresAt.trim())
+            .remove("session_invalidated")
+            .putLong("last_revision", 0L)
+            .putLong("last_sync_at", 0L)
+            .putString("last_sync_status", "")
+            .apply()
+    }
+
+    fun clearSession() {
+        preferences.edit()
+            .putBoolean("session_invalidated", true)
+            .remove("token")
+            .remove("session_expires_at")
+            .remove("last_revision")
+            .remove("last_sync_at")
+            .remove("last_sync_status")
+            .apply()
+    }
+
+    fun consumeSessionInvalidation(): Boolean {
+        if (!preferences.getBoolean("session_invalidated", false)) return false
+        preferences.edit().remove("session_invalidated").commit()
+        return true
     }
 
     fun clear() {

@@ -5,6 +5,7 @@ import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.BroadcastReceiver
 import android.content.Intent
+import android.content.Context
 import android.content.IntentFilter
 import android.net.Uri
 import android.os.Build
@@ -122,6 +123,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
@@ -178,6 +180,7 @@ import com.qinghui.tasks.data.TaskChecklistItems
 import com.qinghui.tasks.data.TaskBackup
 import com.qinghui.tasks.data.TaskBackupPayload
 import com.qinghui.tasks.data.TaskCategory
+import com.qinghui.tasks.data.TaskEvents
 import com.qinghui.tasks.data.TaskFilterCriteria
 import com.qinghui.tasks.data.TaskFilterDateScope
 import com.qinghui.tasks.data.matches
@@ -204,6 +207,7 @@ import com.qinghui.tasks.sync.SiyuanSyncClient
 import com.qinghui.tasks.sync.S3SettingsStore
 import com.qinghui.tasks.sync.S3SyncClient
 import com.qinghui.tasks.sync.HttpSettingsStore
+import com.qinghui.tasks.sync.HttpAuthClient
 import com.qinghui.tasks.sync.HttpSyncClient
 import com.qinghui.tasks.sync.ExternalCalendarSyncClient
 import com.qinghui.tasks.sync.SyncWorkScheduler
@@ -478,6 +482,7 @@ private fun QinghuiApp(
     val settings = remember { SiyuanSettingsStore(context) }
     val s3Settings = remember { S3SettingsStore(context) }
     val httpSettings = remember { HttpSettingsStore(context) }
+    val httpAuth = remember { HttpAuthClient(context) }
     val externalCalendarStore = remember { ExternalCalendarStore(context) }
     val categoryStore = remember { TaskCategoryStore(context) }
     val projectStore = remember { TaskProjectStore(context) }
@@ -499,6 +504,9 @@ private fun QinghuiApp(
     var externalEvents by remember { mutableStateOf<List<ExternalEventOccurrence>>(emptyList()) }
     var selectedExternalEvent by remember { mutableStateOf<ExternalEventOccurrence?>(null) }
     var externalCalendarSyncing by remember { mutableStateOf(false) }
+    var httpAccountEmail by remember { mutableStateOf(httpSettings.accountEmail()) }
+    var httpAccountDisplayName by remember { mutableStateOf(httpSettings.accountDisplayName()) }
+    var httpWorkspaceName by remember { mutableStateOf(httpSettings.workspaceName()) }
     var taskTab by rememberSaveable {
         mutableStateOf(TaskTab.entries.firstOrNull { it.name == initialUiState.tab }?.takeIf { it in taskTabs } ?: TaskTab.Today)
     }
@@ -685,11 +693,51 @@ private fun QinghuiApp(
         }
     }
 
+    suspend fun clearLocalAccountData() {
+        val localTaskIds = runCatching {
+            repository.all(includeDeleted = true).map { it.id }
+        }.getOrDefault(emptyList())
+        withContext(Dispatchers.IO) {
+            runCatching { repository.close() }
+            ExternalCalendarStore(context).let { store ->
+                runCatching { store.clearAll() }
+                runCatching { store.close() }
+            }
+            listOf(
+                "task_categories",
+                "task_projects",
+                "project_folders",
+                "task_kanban_statuses",
+                "task_filters",
+                "task_ui_state",
+            ).forEach { name ->
+                context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
+            }
+            context.deleteDatabase("qinghui_tasks.db")
+        }
+        localTaskIds.forEach { NotificationScheduler.cancel(context, it) }
+        TaskEvents.notifyChanged(context)
+        tasks = emptyList()
+        conflictTasks = emptyList()
+        categories = categoryStore.active()
+        projects = projectStore.all()
+        projectFolders = projectFolderStore.all()
+        kanbanStatuses = kanbanStatusStore.all()
+        savedFilters = taskFilterStore.all()
+        externalSubscriptions = emptyList()
+        externalEvents = emptyList()
+    }
 
     suspend fun refresh() {
+        if (httpSettings.consumeSessionInvalidation()) {
+            clearLocalAccountData()
+        }
         val rows = repository.all(includeDeleted = true)
         tasks = rows.filterNot { it.deleted }
         conflictTasks = rows.filter { it.hasAnySyncConflict }
+        httpAccountEmail = httpSettings.accountEmail()
+        httpAccountDisplayName = httpSettings.accountDisplayName()
+        httpWorkspaceName = httpSettings.workspaceName()
         externalSubscriptions = externalCalendarStore.subscriptions()
         val today = LocalDate.now()
         externalEvents = externalCalendarStore.events(
@@ -795,6 +843,12 @@ private fun QinghuiApp(
                 if (manual) Toast.makeText(context, syncStatus, Toast.LENGTH_LONG).show()
             } finally {
                 syncing = false
+                if (httpSettings.consumeSessionInvalidation()) {
+                    clearLocalAccountData()
+                }
+                httpAccountEmail = httpSettings.accountEmail()
+                httpAccountDisplayName = httpSettings.accountDisplayName()
+                httpWorkspaceName = httpSettings.workspaceName()
                 if (syncQueued) {
                     val queuedManual = syncQueuedManual
                     syncQueued = false
@@ -853,18 +907,127 @@ private fun QinghuiApp(
         }
     }
 
-    fun requestHttpConnectionTest(url: String, token: String) {
+    fun authenticateHttp(
+        url: String,
+        register: Boolean,
+        displayName: String,
+        email: String,
+        password: String,
+        autoSync: Boolean,
+    ) {
         if (syncing) return
         syncing = true
-        syncingMessage = "正在测试清辉服务器…"
+        syncingMessage = if (register) "正在创建账号…" else "正在登录…"
+        var authenticated = false
+        var preSyncFailed = false
         scope.launch {
             try {
-                val info = withContext(Dispatchers.IO) {
-                    HttpSyncClient(context).testConnection(url, token)
+                SyncCoordinator.withLock {
+                    if (httpSettings.isConfigured()) {
+                        try {
+                            HttpSyncClient(context).sync()
+                        } catch (error: Exception) {
+                            if (httpSettings.consumeSessionInvalidation()) {
+                                clearLocalAccountData()
+                            } else {
+                                syncStatus = "切换账号前同步失败：${error.message ?: "请稍后重试"}"
+                                Toast.makeText(context, syncStatus, Toast.LENGTH_LONG).show()
+                                preSyncFailed = true
+                            }
+                        }
+                    }
+                    if (!preSyncFailed) {
+                        val session = if (register) {
+                            httpAuth.register(url, displayName, email, password)
+                        } else {
+                            httpAuth.login(url, email, password)
+                        }
+                        val previousEmail = httpSettings.accountEmail()
+                        val previousWorkspace = httpSettings.workspaceId()
+                        val previousUrl = httpSettings.baseUrl()
+                        if (previousEmail.isNotBlank() &&
+                            (
+                                !previousEmail.equals(session.email, ignoreCase = true) ||
+                                    previousWorkspace != session.workspaceId ||
+                                    previousUrl.trimEnd('/') != url.trim().trimEnd('/')
+                                )
+                        ) {
+                            clearLocalAccountData()
+                        }
+                        httpSettings.saveSession(
+                            baseUrl = url,
+                            token = session.token,
+                            email = session.email,
+                            displayName = session.displayName,
+                            workspaceId = session.workspaceId,
+                            workspaceName = session.workspaceName,
+                            expiresAt = session.expiresAt,
+                        )
+                        httpSettings.setAutoSyncEnabled(autoSync)
+                        httpAccountEmail = session.email
+                        httpAccountDisplayName = session.displayName
+                        httpWorkspaceName = session.workspaceName
+                        syncStatus = if (register) {
+                            "账号已创建：${session.email}"
+                        } else {
+                            "已登录：${session.email}"
+                        }
+                        httpSettings.recordSyncStatus(syncStatus)
+                        SyncWorkScheduler.refresh(context)
+                        authenticated = true
+                    }
                 }
-                syncStatus = "连接成功：${info.workspaceName}，服务器 revision ${info.revision}"
             } catch (error: Exception) {
-                syncStatus = "服务器连接失败：${error.message ?: "请检查地址、Token 和网络"}"
+                syncStatus = if (register) {
+                    "注册失败：${error.message ?: "请检查邮箱、密码和服务器"}"
+                } else {
+                    "登录失败：${error.message ?: "请检查邮箱、密码和服务器"}"
+                }
+                if (httpSettings.isConfigured()) httpSettings.recordSyncStatus(syncStatus)
+            } finally {
+                syncing = false
+                syncingMessage = "正在同步任务…"
+            }
+            if (authenticated) {
+                showHttpSettings = false
+                if (settingsChildActive) {
+                    settingsChildActive = false
+                    showSettings = true
+                }
+                Toast.makeText(context, syncStatus, Toast.LENGTH_SHORT).show()
+                requestSync(manual = true)
+            }
+        }
+    }
+
+    fun logoutHttpAccount() {
+        if (syncing) return
+        val config = httpSettings.config()
+        syncing = true
+        syncingMessage = "正在退出账号…"
+        scope.launch {
+            try {
+                SyncCoordinator.withLock {
+                    if (config != null) {
+                        try {
+                            HttpSyncClient(context).sync()
+                            httpAuth.logout(config)
+                        } catch (error: Exception) {
+                            if (!httpSettings.consumeSessionInvalidation()) throw error
+                        }
+                    }
+                    httpSettings.clearSession()
+                    clearLocalAccountData()
+                    httpSettings.consumeSessionInvalidation()
+                }
+                httpAccountEmail = ""
+                httpAccountDisplayName = ""
+                httpWorkspaceName = ""
+                syncStatus = "已退出服务器账号"
+                refresh()
+            } catch (error: Exception) {
+                syncStatus = "退出失败：${error.message ?: "请先完成同步后重试"}"
+                Toast.makeText(context, syncStatus, Toast.LENGTH_LONG).show()
             } finally {
                 syncing = false
                 syncingMessage = "正在同步任务…"
@@ -2413,7 +2576,10 @@ private fun QinghuiApp(
     if (showHttpSettings) {
         HttpSettingsDialog(
             initialUrl = httpSettings.baseUrl(),
-            tokenAlreadySaved = httpSettings.token().isNotBlank(),
+            accountEmail = httpAccountEmail,
+            accountDisplayName = httpAccountDisplayName,
+            workspaceName = httpWorkspaceName,
+            loggedIn = httpSettings.isConfigured(),
             initialAutoSync = httpSettings.autoSyncEnabled(),
             syncStatus = syncStatus,
             syncing = syncing,
@@ -2425,23 +2591,10 @@ private fun QinghuiApp(
                     showSettings = true
                 }
             },
-            onTest = { url, token -> requestHttpConnectionTest(url, token) },
-            onSave = { url, token, autoSync ->
-                runCatching {
-                    httpSettings.save(url, token)
-                    httpSettings.setAutoSyncEnabled(autoSync)
-                    SyncWorkScheduler.refresh(context)
-                    showHttpSettings = false
-                    if (settingsChildActive) {
-                        settingsChildActive = false
-                        showSettings = true
-                    }
-                    Toast.makeText(context, "清辉服务器配置已保存", Toast.LENGTH_SHORT).show()
-                    requestSync(manual = true)
-                }.onFailure { error ->
-                    Toast.makeText(context, error.message ?: "保存服务器配置失败", Toast.LENGTH_LONG).show()
-                }
+            onAuthenticate = { url, register, displayName, email, password, autoSync ->
+                authenticateHttp(url, register, displayName, email, password, autoSync)
             },
+            onLogout = ::logoutHttpAccount,
         )
     }
 
@@ -2825,9 +2978,9 @@ private fun QinghuiApp(
             title = { Text("关于清辉清单", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("版本 0.11.1", color = Ink, style = MaterialTheme.typography.titleSmall)
+                    Text("版本 1.0.0", color = Ink, style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "本地优先的个人任务与日程应用。任务默认保存在本机 SQLite，可在设置中连接自己的清辉服务器、思源或 S3 备份。",
+                        "本地优先的多用户任务与日程应用。任务默认保存在本机 SQLite，可在设置中登录自己的清辉服务器，或配置思源、S3 备份。",
                         color = Muted,
                         style = MaterialTheme.typography.bodyMedium,
                     )
@@ -5699,20 +5852,30 @@ private fun SyncConflictDialog(
 }
 
 @Composable
-private fun HttpSettingsDialog(
+internal fun HttpSettingsDialog(
     initialUrl: String,
-    tokenAlreadySaved: Boolean,
+    accountEmail: String,
+    accountDisplayName: String,
+    workspaceName: String,
+    loggedIn: Boolean,
     initialAutoSync: Boolean,
     syncStatus: String,
     syncing: Boolean,
     syncingMessage: String,
     onDismiss: () -> Unit,
-    onTest: (String, String) -> Unit,
-    onSave: (String, String, Boolean) -> Unit,
+    onAuthenticate: (String, Boolean, String, String, String, Boolean) -> Unit,
+    onLogout: () -> Unit,
 ) {
     var url by rememberSaveable { mutableStateOf(initialUrl) }
-    var token by rememberSaveable { mutableStateOf("") }
+    var email by rememberSaveable { mutableStateOf(accountEmail) }
+    var displayName by rememberSaveable { mutableStateOf(accountDisplayName) }
+    var password by remember { mutableStateOf("") }
+    var register by rememberSaveable { mutableStateOf(false) }
+    var showForm by rememberSaveable { mutableStateOf(!loggedIn) }
     var autoSync by rememberSaveable { mutableStateOf(initialAutoSync) }
+    val validForm = url.trim().let { it.startsWith("https://") || it.startsWith("http://") } &&
+        email.contains("@") && password.length >= 8 &&
+        (!register || displayName.isNotBlank())
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("清辉服务器", fontWeight = FontWeight.Bold) },
@@ -5726,23 +5889,91 @@ private fun HttpSettingsDialog(
                     color = Muted,
                     fontSize = 12.sp,
                 )
-                OutlinedTextField(
-                    value = url,
-                    onValueChange = { url = it },
-                    label = { Text("服务器地址") },
-                    placeholder = { Text("https://tasks.example.com") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = token,
-                    onValueChange = { token = it },
-                    label = { Text("API Token${if (tokenAlreadySaved) "（留空保留已保存值）" else ""}") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    visualTransformation = PasswordVisualTransformation(),
-                )
-                Text("Token 使用 Android Keystore 加密保存。生产环境请使用 HTTPS。", color = Muted, fontSize = 11.sp)
+                if (loggedIn && !showForm) {
+                    Surface(color = BlueSoft, shape = RoundedCornerShape(14.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                            Text(
+                                accountDisplayName.ifBlank { accountEmail },
+                                color = Ink,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(accountEmail, color = Muted, fontSize = 12.sp)
+                            if (workspaceName.isNotBlank()) {
+                                Text("工作区：$workspaceName", color = Muted, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        TextButton(
+                            enabled = !syncing,
+                            onClick = { showForm = true },
+                        ) { Text("切换账号") }
+                        TextButton(
+                            enabled = !syncing,
+                            onClick = onLogout,
+                        ) { Text("退出登录", color = HighRed) }
+                    }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = !register,
+                            onClick = { register = false },
+                            label = { Text("登录") },
+                        )
+                        FilterChip(
+                            selected = register,
+                            onClick = { register = true },
+                            label = { Text("注册") },
+                        )
+                    }
+                    OutlinedTextField(
+                        value = url,
+                        onValueChange = { url = it },
+                        label = { Text("服务器地址") },
+                        placeholder = { Text("https://tasks.example.com") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (register) {
+                        OutlinedTextField(
+                            value = displayName,
+                            onValueChange = { displayName = it.take(120) },
+                            label = { Text("显示名称") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = { email = it.trim() },
+                        label = { Text("邮箱") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = { Text("密码") },
+                        supportingText = { Text("至少 8 个字符") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        visualTransformation = PasswordVisualTransformation(),
+                    )
+                    Text(
+                        "密码只用于向你的清辉服务器登录；登录令牌使用 Android Keystore 加密保存。",
+                        color = Muted,
+                        fontSize = 11.sp,
+                    )
+                    if (loggedIn) {
+                        TextButton(
+                            enabled = !syncing,
+                            onClick = { showForm = false },
+                        ) { Text("取消切换") }
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("自动同步", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
@@ -5758,22 +5989,39 @@ private fun HttpSettingsDialog(
                 } else if (syncStatus.isNotBlank()) {
                     Text(
                         syncStatus,
-                        color = if (syncStatus.startsWith("服务器连接失败") || syncStatus.startsWith("同步失败")) HighRed else Muted,
+                        color = if (
+                            syncStatus.startsWith("服务器连接失败") ||
+                            syncStatus.startsWith("同步失败") ||
+                            syncStatus.startsWith("登录失败") ||
+                            syncStatus.startsWith("注册失败")
+                        ) HighRed else Muted,
                         fontSize = 11.sp,
                     )
                 }
-                TextButton(
-                    enabled = !syncing,
-                    onClick = { onTest(url, token) },
-                    modifier = Modifier.align(Alignment.Start),
-                ) { Text("测试连接") }
             }
         },
         confirmButton = {
-            Button(
-                enabled = url.isNotBlank() && (token.isNotBlank() || tokenAlreadySaved) && !syncing,
-                onClick = { onSave(url, token, autoSync) },
-            ) { Text("保存并同步") }
+            if (!loggedIn || showForm) {
+                Button(
+                    enabled = validForm && !syncing,
+                    onClick = {
+                        onAuthenticate(url, register, displayName, email, password, autoSync)
+                    },
+                ) {
+                    Text(
+                        when {
+                            syncing -> if (register) "注册中…" else "登录中…"
+                            register -> "注册并同步"
+                            else -> "登录并同步"
+                        },
+                    )
+                }
+            } else {
+                Button(
+                    enabled = !syncing,
+                    onClick = onDismiss,
+                ) { Text("完成") }
+            }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )

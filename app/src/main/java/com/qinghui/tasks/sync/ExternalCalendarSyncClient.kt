@@ -206,6 +206,10 @@ class ExternalCalendarSyncClient(context: Context) {
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (status !in 200..299) {
+                if (status == 401) {
+                    settings.clearSession()
+                    throw IOException("登录已失效，请重新登录")
+                }
                 val message = runCatching {
                     JSONObject(text).optJSONObject("error")?.optString("message")
                 }.getOrNull().orEmpty()

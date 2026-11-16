@@ -393,6 +393,35 @@ class InteractionRegressionTest {
     }
 
     @Test
+    fun httpSettingsShowsAccountLoginAndRegistrationFields() {
+        compose.setContent {
+            TestTheme {
+                HttpSettingsDialog(
+                    initialUrl = "https://tasks.example.com",
+                    accountEmail = "",
+                    accountDisplayName = "",
+                    workspaceName = "",
+                    loggedIn = false,
+                    initialAutoSync = true,
+                    syncStatus = "",
+                    syncing = false,
+                    syncingMessage = "",
+                    onDismiss = {},
+                    onAuthenticate = { _, _, _, _, _, _ -> },
+                    onLogout = {},
+                )
+            }
+        }
+        compose.onNodeWithText("清辉服务器").assertIsDisplayed()
+        compose.onNodeWithText("登录").performClick()
+        compose.onNodeWithText("邮箱").assertIsDisplayed()
+        compose.onNodeWithText("密码").assertIsDisplayed()
+        compose.onNodeWithText("注册").performClick()
+        compose.onNodeWithText("显示名称").assertIsDisplayed()
+        compose.onNodeWithText("注册并同步").assertIsDisplayed()
+    }
+
+    @Test
     fun tabsKeepTheirCompositionsAndOnlyCurrentPageHandlesBack() {
         val pages = listOf("tasks", "matrix", "calendar")
         val mounts = mutableMapOf<String, Int>()

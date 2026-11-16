@@ -23,15 +23,16 @@ command -v qinghui
 PYTHONPATH="$PWD/tools/qinghui-cli" python3 -m qinghui_cli --help
 ```
 
-下面示例用 `qinghui` 表示实际命令。配置来自环境变量，不要把 token 打印或写入回答：
+下面示例用 `qinghui` 表示实际命令。首次使用先让用户登录自己的清辉服务器：
 
 ```bash
-export QINGHUI_API_URL="https://tasks.example.com"
-export QINGHUI_API_TOKEN="qh_pat_..."
-export QINGHUI_TIMEZONE="Asia/Shanghai"
+qinghui --base-url https://tasks.example.com login
+qinghui --json whoami
 ```
 
-用户没有提供服务器地址/API Token 时，先说明需要配置，不要猜测。
+登录会把会话令牌保存到用户配置目录。自动化环境也可设置 `QINGHUI_API_URL` 和
+`QINGHUI_SESSION_TOKEN`，但不要把令牌打印或写入回答。用户没有提供服务器地址或还没有
+登录时，先说明需要登录，不要猜测。
 
 ## 2. 新建日程
 
@@ -101,5 +102,5 @@ qinghui --json move <task-id> <project-id>
 Android 客户端会在冷启动、回到前台、任务变化或后台同步时拉取服务器数据；
 不要声称用户已经“在手机上看到”，除非用户确认或你实际检查了设备。
 
-遇到 401/403 时提示检查 token；网络失败时保留原意图和 idempotency key，
+遇到 401/403 时提示重新运行 `qinghui login`；网络失败时保留原意图和 idempotency key，
 不要改成无 key 的重试。

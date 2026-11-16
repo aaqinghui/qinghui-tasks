@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import getpass
 import json
 import os
 import sys
@@ -32,7 +33,7 @@ class Config:
         ).strip().rstrip("/")
         resolved_token = (
             token
-            or os.getenv("QINGHUI_API_TOKEN")
+            or os.getenv("QINGHUI_SESSION_TOKEN")
             or file_config.get("token")
             or ""
         ).strip()
@@ -42,7 +43,7 @@ class Config:
             )
         if not resolved_token:
             raise CliError(
-                "缺少 API token。设置 QINGHUI_API_TOKEN，或传入 --token。"
+                "缺少登录会话。先运行 qinghui login，或传入 --token。"
             )
         return cls(resolved_url, resolved_token)
 
@@ -72,7 +73,7 @@ class Api:
         headers = {
             "Authorization": f"Bearer {self.config.token}",
             "Accept": "application/json",
-            "User-Agent": "qinghui-cli/0.1.0",
+            "User-Agent": "qinghui-cli/0.2.0",
             "X-Device-Id": self.device_id,
         }
         if body is not None:
@@ -113,13 +114,24 @@ class Api:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="qinghui", description="清辉清单命令行")
     parser.add_argument("--base-url", help="服务器地址，例如 https://tasks.example.com")
-    parser.add_argument("--token", help="API token；推荐改用 QINGHUI_API_TOKEN")
+    parser.add_argument("--token", help="登录会话 token；推荐先用 qinghui login 保存")
     parser.add_argument("--device-id", default=os.getenv("QINGHUI_DEVICE_ID", "qinghui-cli"))
     parser.add_argument("--json", action="store_true", dest="json_output")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     subparsers.add_parser("whoami", help="查看当前工作区")
     subparsers.add_parser("metadata", help="查看项目、分类和文件夹")
+
+    login_parser = subparsers.add_parser("login", help="登录清辉服务器并保存会话")
+    login_parser.add_argument("--email")
+    login_parser.add_argument("--password")
+
+    register_parser = subparsers.add_parser("register", help="注册清辉服务器账号")
+    register_parser.add_argument("--email")
+    register_parser.add_argument("--password")
+    register_parser.add_argument("--display-name", default="")
+
+    subparsers.add_parser("logout", help="退出当前清辉服务器会话")
 
     list_parser = subparsers.add_parser("list", help="列出任务")
     list_parser.add_argument("--from", dest="from_date", help="开始日期 YYYY-MM-DD")
@@ -167,8 +179,53 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
+        if args.command == "login":
+            base_url = _resolve_auth_base_url(args.base_url)
+            email = args.email or input("邮箱：").strip()
+            password = args.password or getpass.getpass("密码：")
+            response = _auth_request(
+                base_url,
+                "/v1/auth/login",
+                {
+                    "email": email,
+                    "password": password,
+                    "deviceName": "qinghui-cli",
+                },
+                args.device_id,
+            )
+            _save_auth_config(base_url, response)
+            print(f"已登录：{response['user']['email']}（{response['workspace']['name']}）")
+            return 0
+        if args.command == "register":
+            base_url = _resolve_auth_base_url(args.base_url)
+            email = args.email or input("邮箱：").strip()
+            password = args.password or getpass.getpass("密码：")
+            display_name = args.display_name or input("显示名称：").strip()
+            response = _auth_request(
+                base_url,
+                "/v1/auth/register",
+                {
+                    "email": email,
+                    "password": password,
+                    "displayName": display_name,
+                    "deviceName": "qinghui-cli",
+                },
+                args.device_id,
+            )
+            _save_auth_config(base_url, response)
+            print(f"已注册并登录：{response['user']['email']}（{response['workspace']['name']}）")
+            return 0
         config = Config.load(args.base_url, args.token)
         api = Api(config, args.device_id)
+        if args.command == "logout":
+            try:
+                api.request("POST", "/v1/auth/logout")
+            except CliError as exc:
+                if "HTTP 401" not in str(exc):
+                    raise
+            _clear_auth_token()
+            print("已退出当前服务器账号")
+            return 0
         result = run_command(api, args)
         if result is not None:
             if args.json_output:
@@ -323,20 +380,107 @@ def render_result(command: str, result: Any) -> None:
 
 
 def _read_config_file() -> dict[str, Any]:
-    candidates = [
+    candidates = _config_candidates()
+    for path in candidates:
+        if path and path.is_file():
+            try:
+                text = path.read_text(encoding="utf-8").strip()
+                return json.loads(text) if text else {}
+            except (OSError, json.JSONDecodeError) as exc:
+                raise CliError(f"无法读取配置文件 {path}: {exc}") from exc
+    return {}
+
+
+def _config_candidates() -> list[Path | None]:
+    return [
         Path(os.getenv("QINGHUI_CONFIG", "")).expanduser()
         if os.getenv("QINGHUI_CONFIG")
         else None,
         Path.home() / ".config" / "qinghui" / "config.json",
         Path.home() / ".qinghui" / "config.json",
     ]
-    for path in candidates:
-        if path and path.is_file():
-            try:
-                return json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError) as exc:
-                raise CliError(f"无法读取配置文件 {path}: {exc}") from exc
-    return {}
+
+
+def _writable_config_path() -> Path:
+    explicit = os.getenv("QINGHUI_CONFIG", "").strip()
+    if explicit:
+        return Path(explicit).expanduser()
+    for path in _config_candidates():
+        if path is not None and path.is_file():
+            return path
+    return Path.home() / ".config" / "qinghui" / "config.json"
+
+
+def _write_config_file(config: dict[str, Any]) -> None:
+    path = _writable_config_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(config, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    try:
+        path.chmod(0o600)
+    except OSError:
+        pass
+
+
+def _resolve_auth_base_url(explicit: str | None) -> str:
+    file_config = _read_config_file()
+    base_url = (
+        explicit
+        or os.getenv("QINGHUI_API_URL")
+        or file_config.get("baseUrl")
+        or ""
+    ).strip().rstrip("/")
+    if not base_url:
+        raise CliError("缺少服务器地址。传入 --base-url 或设置 QINGHUI_API_URL。")
+    return base_url
+
+
+def _auth_request(
+    base_url: str,
+    path: str,
+    payload: dict[str, Any],
+    device_id: str,
+) -> dict[str, Any]:
+    request = urllib.request.Request(
+        f"{base_url}{path}",
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "User-Agent": "qinghui-cli/0.2.0",
+            "X-Device-Id": device_id,
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        raw = exc.read().decode("utf-8", errors="replace")
+        try:
+            message = json.loads(raw).get("error", {}).get("message") or raw
+        except json.JSONDecodeError:
+            message = raw
+        raise CliError(f"HTTP {exc.code}: {message}") from exc
+    except urllib.error.URLError as exc:
+        raise CliError(f"无法连接服务器：{exc.reason}") from exc
+
+
+def _save_auth_config(base_url: str, response: dict[str, Any]) -> None:
+    config = _read_config_file()
+    config.update(
+        {
+            "baseUrl": base_url,
+            "token": response["token"],
+            "lastEmail": response["user"]["email"],
+        }
+    )
+    _write_config_file(config)
+
+
+def _clear_auth_token() -> None:
+    config = _read_config_file()
+    config.pop("token", None)
+    _write_config_file(config)
 
 
 if __name__ == "__main__":

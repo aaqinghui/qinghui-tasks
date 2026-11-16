@@ -34,11 +34,6 @@ data class HttpSyncResult(
     val revision: Long,
 )
 
-data class HttpServerInfo(
-    val workspaceName: String,
-    val revision: Long,
-)
-
 class HttpSyncClient(context: Context) {
     private val appContext = context.applicationContext
     private val settings = HttpSettingsStore(appContext)
@@ -52,7 +47,7 @@ class HttpSyncClient(context: Context) {
 
     suspend fun sync(): HttpSyncResult = withContext(Dispatchers.IO) {
         try {
-            val config = settings.config() ?: error("请先配置清辉服务器地址和 Token")
+            val config = settings.config() ?: error("请先登录清辉服务器")
             var pulled = 0
             var pushed = 0
             var duplicates = 0
@@ -138,19 +133,6 @@ class HttpSyncClient(context: Context) {
             database.close()
             repository.close()
         }
-    }
-
-    fun testConnection(baseUrl: String, token: String): HttpServerInfo {
-        val normalized = baseUrl.trim().trimEnd('/')
-        val uri = URI(normalized)
-        require(uri.scheme == "https" || uri.scheme == "http") { "服务器地址必须以 http:// 或 https:// 开头" }
-        val config = HttpConnectionConfig(normalized, token.ifBlank { settings.token() }, settings.deviceId())
-        if (config.token.isBlank()) error("请填写 API Token")
-        val response = request(config, "GET", "/v1/me")
-        return HttpServerInfo(
-            workspaceName = response.optString("workspaceName", "清辉清单"),
-            revision = response.optLong("revision", 0L),
-        )
     }
 
     fun decodeRemoteTask(json: String, revision: Long): Task =
@@ -365,6 +347,10 @@ class HttpSyncClient(context: Context) {
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (status !in 200..299) {
+                if (status == 401) {
+                    settings.clearSession()
+                    throw IOException("登录已失效，请重新登录")
+                }
                 val message = runCatching {
                     JSONObject(text).optJSONObject("error")?.optString("message")
                 }.getOrNull().orEmpty()

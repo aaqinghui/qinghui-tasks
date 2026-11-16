@@ -10,30 +10,47 @@ cd tools/qinghui-cli
 python3 -m pip install -e .
 ```
 
-## 配置
+## 登录
 
-优先使用环境变量：
+首次使用先在目标服务器注册或登录。CLI 会把会话令牌写入
+`~/.config/qinghui/config.json`，权限尝试设为 `600`：
+
+```bash
+qinghui --base-url https://tasks.example.com register \
+  --email owner@example.com --display-name Owner
+
+qinghui --base-url https://tasks.example.com login \
+  --email owner@example.com
+
+qinghui whoami
+qinghui logout
+```
+
+也可以显式传入会话：
 
 ```bash
 export QINGHUI_API_URL="https://tasks.example.com"
-export QINGHUI_API_TOKEN="qh_pat_..."
+export QINGHUI_SESSION_TOKEN="登录后得到的会话令牌"
 export QINGHUI_TIMEZONE="Asia/Shanghai"
 ```
 
-也可创建 `~/.config/qinghui/config.json`：
+不建议把令牌写进 shell 历史；日常使用 `qinghui login` 即可。配置文件格式：
 
 ```json
 {
   "baseUrl": "https://tasks.example.com",
-  "token": "qh_pat_..."
+  "token": "登录会话令牌",
+  "lastEmail": "owner@example.com"
 }
 ```
 
-配置文件包含 token，权限应设为 `600`。
+配置文件包含会话令牌，权限应设为 `600`。`QINGHUI_API_URL` 和
+`QINGHUI_SESSION_TOKEN` 只用于自动化环境。
 
 ## 用法
 
 ```bash
+qinghui login
 qinghui whoami
 qinghui add "明天下午三点交周报 #工作 !高 提前30分钟"
 qinghui add --title "公司项目评审" --date 2026-11-20 --time 14:00 --category work
