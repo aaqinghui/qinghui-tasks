@@ -1,0 +1,189 @@
+package com.qinghui.tasks.design
+
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.qinghui.tasks.Blue
+import com.qinghui.tasks.BlueSoft
+import com.qinghui.tasks.Ink
+import com.qinghui.tasks.Line
+import com.qinghui.tasks.Muted
+import com.qinghui.tasks.Surface as QinghuiSurface
+
+@Composable
+internal fun QhSheetSurface(
+    modifier: Modifier = Modifier,
+    showDragHandle: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(topStart = QhRadius.pill, topEnd = QhRadius.pill),
+        color = QinghuiSurface,
+        tonalElevation = 0.dp,
+        shadowElevation = QhElevation.sheet,
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            if (showDragHandle) {
+                Box(
+                    Modifier.fillMaxWidth().padding(top = QhSpacing.xs, bottom = 2.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        Modifier
+                            .width(38.dp)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(Line),
+                    )
+                }
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+internal fun QhSnackbar(
+    message: String,
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    onAction: () -> Unit = {},
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth().padding(horizontal = QhSpacing.md, vertical = 10.dp),
+        shape = RoundedCornerShape(QhRadius.lg),
+        color = Ink,
+        contentColor = QinghuiSurface,
+        tonalElevation = 0.dp,
+        shadowElevation = QhElevation.sheet,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = QhSpacing.md, vertical = QhSpacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(QhSpacing.sm),
+        ) {
+            Text(
+                message,
+                modifier = Modifier.weight(1f),
+                color = QinghuiSurface,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            actionLabel?.let { label ->
+                Text(
+                    label,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(QhRadius.sm))
+                        .clickable(onClick = onAction)
+                        .padding(horizontal = QhSpacing.xxs, vertical = 6.dp),
+                    color = BlueSoft,
+                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun QhLinearProgressIndicator(
+    modifier: Modifier = Modifier,
+    progress: Float? = null,
+    color: Color = Blue,
+) {
+    val transition = rememberInfiniteTransition(label = "qh-linear-progress")
+    val animatedFraction by transition.animateFloat(
+        initialValue = 0.12f,
+        targetValue = 0.82f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(900, easing = LinearEasing),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+        ),
+        label = "qh-linear-progress-fraction",
+    )
+    val fraction = progress?.coerceIn(0f, 1f) ?: animatedFraction
+    val trackColor = Line
+    Canvas(modifier.fillMaxWidth().height(4.dp)) {
+        val radius = size.height / 2f
+        drawLine(
+            color = trackColor,
+            start = androidx.compose.ui.geometry.Offset(radius, size.height / 2f),
+            end = androidx.compose.ui.geometry.Offset(size.width - radius, size.height / 2f),
+            strokeWidth = size.height,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = color,
+            start = androidx.compose.ui.geometry.Offset(radius, size.height / 2f),
+            end = androidx.compose.ui.geometry.Offset(
+                radius + (size.width - 2f * radius) * fraction,
+                size.height / 2f,
+            ),
+            strokeWidth = size.height,
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
+@Composable
+internal fun QhEmptyState(
+    title: String,
+    body: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.fillMaxSize().padding(horizontal = QhSpacing.xxl),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            modifier = Modifier.size(72.dp).clip(CircleShape).background(BlueSoft),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = Blue, modifier = Modifier.size(QhIconSize.xl))
+        }
+        Spacer(Modifier.height(QhSpacing.sm))
+        Text(title, color = Ink, style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(QhSpacing.xxs))
+        Text(
+            body,
+            color = Muted,
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+        )
+    }
+}

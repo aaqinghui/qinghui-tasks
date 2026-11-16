@@ -54,6 +54,7 @@ internal fun <T> QhBottomBar(
     selected: T,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
+    includeNavigationBarInset: Boolean = true,
 ) {
     val haptic = LocalHapticFeedback.current
     Surface(modifier = modifier.fillMaxWidth(), color = QinghuiSurface) {
@@ -64,7 +65,7 @@ internal fun <T> QhBottomBar(
             )
             Row(
                 Modifier.fillMaxWidth()
-                    .navigationBarsPadding()
+                    .then(if (includeNavigationBarInset) Modifier.navigationBarsPadding() else Modifier)
                     .height(QhControl.bottomBarHeight),
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {

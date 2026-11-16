@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,8 +31,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -49,6 +52,7 @@ internal fun QhSwitch(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    forcePressed: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val haptic = LocalHapticFeedback.current
@@ -66,6 +70,12 @@ internal fun QhSwitch(
         modifier = modifier
             .width(48.dp)
             .height(28.dp)
+            .alpha(if (enabled) 1f else QhOpacity.Disabled)
+            .graphicsLayer {
+                val scale = if (forcePressed) 0.97f else 1f
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(RoundedCornerShape(QhRadius.pill))
             .background(trackColor)
             .border(1.dp, if (checked) Blue else Line, RoundedCornerShape(QhRadius.pill))
@@ -98,12 +108,20 @@ internal fun QhCheckbox(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    indeterminate: Boolean = false,
+    forcePressed: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val haptic = LocalHapticFeedback.current
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = 40.dp, minHeight = 40.dp)
+            .alpha(if (enabled) 1f else QhOpacity.Disabled)
+            .graphicsLayer {
+                val scale = if (forcePressed) 0.9f else 1f
+                scaleX = scale
+                scaleY = scale
+            }
             .toggleable(
                 value = checked,
                 enabled = enabled,
@@ -124,9 +142,9 @@ internal fun QhCheckbox(
                 .border(1.5.dp, if (checked) Blue else Line, RoundedCornerShape(6.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            if (checked) {
+            if (checked || indeterminate) {
                 Icon(
-                    Icons.Filled.Check,
+                    if (indeterminate) Icons.Filled.Remove else Icons.Filled.Check,
                     contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(14.dp),
@@ -142,12 +160,19 @@ internal fun QhRadioButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    forcePressed: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val haptic = LocalHapticFeedback.current
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = 40.dp, minHeight = 40.dp)
+            .alpha(if (enabled) 1f else QhOpacity.Disabled)
+            .graphicsLayer {
+                val scale = if (forcePressed) 0.9f else 1f
+                scaleX = scale
+                scaleY = scale
+            }
             .selectable(
                 selected = selected,
                 enabled = enabled,
@@ -189,6 +214,7 @@ internal fun QhFilterChip(
     Box(
         modifier = modifier
             .defaultMinSize(minHeight = QhControl.minTouch)
+            .alpha(if (enabled) 1f else QhOpacity.Disabled)
             .clip(shape)
             .background(if (selected) BlueSoft else themeTintedSurface(0.36f))
             .pressScale(interaction, pressedScale = 0.96f, enabled = enabled)
