@@ -44,7 +44,7 @@
 | 只读隔离 | 外部日程不能完成、编辑或进入 Today/矩阵；任务接口与外部日程表分离 |
 | Docker Compose | `docker compose config` 解析通过 |
 | Docker 镜像构建 | 未执行：本机 Docker/OrbStack daemon 未启动 |
-| MySQL 实例运行 | 未执行：本机未启动 MySQL；构建与 dialect 兼容由 GORM 编译覆盖 |
+| MySQL 实例运行 | 通过：MySQL 8.4.3，`utf8mb4_0900_ai_ci`，Go 服务自动创建 17 张项目表 |
 | CalDAV 实例联调 | 未执行：没有可用 CalDAV 测试账户；使用 `emersion/go-webdav` 客户端实现 |
 
 ### 3.1 500 条任务 Release 性能

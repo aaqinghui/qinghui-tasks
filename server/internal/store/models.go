@@ -156,7 +156,7 @@ type Task struct {
 	CategoryID     *string        `gorm:"size:64"`
 	KanbanColumnID *string        `gorm:"size:64"`
 	Title          string         `gorm:"size:500;not null"`
-	Note           string         `gorm:"type:text;not null;default:''"`
+	Note           string         `gorm:"type:text;not null"`
 	URL            *string        `gorm:"type:text"`
 	Priority       string         `gorm:"size:16;not null;default:'none'"`
 	Pinned         bool           `gorm:"not null;default:false"`
@@ -236,11 +236,11 @@ type ExternalSubscription struct {
 	Name         string `gorm:"size:120;not null"`
 	URLEncrypted string `gorm:"column:url_encrypted;type:text;not null"`
 	Username     string `gorm:"size:255;not null;default:''"`
-	SecretEnc    string `gorm:"type:text;not null;default:''"`
+	SecretEnc    string `gorm:"type:text;not null"`
 	Color        string `gorm:"size:16;not null;default:'#5479D4'"`
 	Enabled      bool   `gorm:"not null"`
 	Status       string `gorm:"size:24;not null;default:'pending'"`
-	LastError    string `gorm:"type:text;not null;default:''"`
+	LastError    string `gorm:"type:text;not null"`
 	LastSyncedAt *time.Time
 	CreatedAt    time.Time          `gorm:"not null"`
 	UpdatedAt    time.Time          `gorm:"not null"`
@@ -253,7 +253,7 @@ type ExternalCalendar struct {
 	SubscriptionID string    `gorm:"size:64;not null;index"`
 	RemoteID       string    `gorm:"size:512;not null"`
 	Name           string    `gorm:"size:200;not null"`
-	Description    string    `gorm:"type:text;not null;default:''"`
+	Description    string    `gorm:"type:text;not null"`
 	Color          string    `gorm:"size:16;not null;default:'#5479D4'"`
 	Enabled        bool      `gorm:"not null"`
 	ReadOnly       bool      `gorm:"not null"`
@@ -269,8 +269,8 @@ type ExternalEvent struct {
 	RecurrenceID string         `gorm:"size:64;not null;default:'';index"`
 	ETag         string         `gorm:"size:255;not null;default:''"`
 	Summary      string         `gorm:"size:1000;not null;default:''"`
-	Description  string         `gorm:"type:text;not null;default:''"`
-	Location     string         `gorm:"type:text;not null;default:''"`
+	Description  string         `gorm:"type:text;not null"`
+	Location     string         `gorm:"type:text;not null"`
 	StartAt      time.Time      `gorm:"not null;index"`
 	EndAt        time.Time      `gorm:"not null"`
 	AllDay       bool           `gorm:"not null;default:false"`
@@ -279,7 +279,7 @@ type ExternalEvent struct {
 	RDates       datatypes.JSON `gorm:"type:json"`
 	ExDates      datatypes.JSON `gorm:"type:json"`
 	Status       string         `gorm:"size:32;not null;default:'confirmed'"`
-	URL          string         `gorm:"type:text;not null;default:''"`
+	URL          string         `gorm:"type:text;not null"`
 	SourceName   string         `gorm:"size:200;not null;default:''"`
 	CreatedAt    time.Time      `gorm:"not null"`
 	UpdatedAt    time.Time      `gorm:"not null"`
