@@ -1,0 +1,241 @@
+import { QhBorder, QhControl, QhMotion, QhRadius, QhSpacing, QhType, QhWeights,
+  qhColors } from '../theme/QinghuiTheme';
+import { GalleryEmpty, GallerySection, GalleryTask, GalleryTaskState } from '../data/GalleryData';
+import { QhGlyph } from './QhGlyph';
+import { QhTaskCheckbox } from './QhPrimitives';
+
+@ComponentV2
+export struct QhTaskRow {
+  @Param task: GalleryTask = new GalleryTask('', '', GalleryTaskState.Normal, '', '', '', '', '', '');
+  @Param dark: boolean = false;
+  @Param selected: boolean = false;
+  @Param showDivider: boolean = true;
+  @Event onToggle: () => void = () => {};
+  @Event onTap: () => void = () => {};
+  @Local pressed: boolean = false;
+
+  private rowBackground(): string {
+    if (this.pressed) {
+      return qhColors(this.dark).primarySoft;
+    }
+    if (this.selected || this.task.state === GalleryTaskState.Selected) {
+      return qhColors(this.dark).primarySoft;
+    }
+    return qhColors(this.dark).transparent;
+  }
+
+  private titleColor(): string {
+    if (this.task.state === GalleryTaskState.Completed) {
+      return qhColors(this.dark).muted;
+    }
+    if (this.task.state === GalleryTaskState.Overdue) {
+      return qhColors(this.dark).ink;
+    }
+    return qhColors(this.dark).ink;
+  }
+
+  private categoryColor(): string {
+    return this.task.categoryTone === 'green'
+      ? qhColors(this.dark).green
+      : qhColors(this.dark).highRed;
+  }
+
+  private categoryBackground(): string {
+    return this.task.categoryTone === 'green'
+      ? qhColors(this.dark).greenSoft
+      : qhColors(this.dark).redSoft;
+  }
+
+  build() {
+    Column() {
+      Row({ space: QhSpacing.xs }) {
+        QhTaskCheckbox({
+          checked: this.task.state === GalleryTaskState.Completed,
+          dark: this.dark,
+          onCheckedChange: (checked: boolean) => {
+            if (checked || this.task.state === GalleryTaskState.Completed) {
+              this.onToggle();
+            }
+          }
+        })
+        Column({ space: 2 }) {
+          Text(this.task.title)
+            .width('100%')
+            .fontSize(QhType.bodyLargeSize)
+            .fontWeight(QhWeights.medium)
+            .fontColor(this.titleColor())
+            .maxLines(2)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .decoration({
+              type: this.task.state === GalleryTaskState.Completed
+                ? TextDecorationType.LineThrough : TextDecorationType.None,
+              color: qhColors(this.dark).muted
+            })
+          Text(this.task.note)
+            .width('100%')
+            .fontSize(QhType.bodySmallSize)
+            .fontColor(qhColors(this.dark).muted)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+          if (this.task.schedule.length > 0 || this.task.tag.length > 0 || this.task.priority.length > 0) {
+            Row({ space: 7 }) {
+              if (this.task.schedule.length > 0) {
+                Text(this.task.schedule)
+                  .fontSize(QhType.labelMediumSize)
+                  .fontColor(this.task.state === GalleryTaskState.Overdue
+                    ? qhColors(this.dark).highRed
+                    : qhColors(this.dark).muted)
+                  .maxLines(1)
+              }
+              if (this.task.priority.length > 0) {
+                Text(`◆ ${this.task.priority}`)
+                  .fontSize(QhType.labelMediumSize)
+                  .fontColor(this.task.state === GalleryTaskState.Overdue
+                    ? qhColors(this.dark).highRed
+                    : qhColors(this.dark).amber)
+                  .maxLines(1)
+              }
+              if (this.task.tag.length > 0) {
+                Text(this.task.tag)
+                  .fontSize(QhType.labelMediumSize)
+                  .fontColor(qhColors(this.dark).primary)
+                  .maxLines(1)
+              }
+            }
+            .width('100%')
+          }
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
+        Row({ space: 3 }) {
+          Text(this.task.categoryIcon)
+            .fontSize(10)
+          Text(this.task.categoryName)
+            .fontSize(10)
+            .fontWeight(QhWeights.medium)
+            .fontColor(this.categoryColor())
+            .maxLines(1)
+        }
+        .constraintSize({ maxWidth: 94 })
+        .padding({ left: 6, right: 6, top: 3, bottom: 3 })
+        .backgroundColor(this.categoryBackground())
+        .borderRadius(8)
+        .margin({ top: 6 })
+      }
+      .width('100%')
+      .constraintSize({ minHeight: QhControl.taskRowMinHeight })
+      .padding(QhSpacing.sm)
+      .alignItems(VerticalAlign.Top)
+      .backgroundColor(this.rowBackground())
+      .onTouch((event: TouchEvent) => {
+        if (event.type === TouchType.Down) {
+          this.pressed = true;
+        } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+          this.pressed = false;
+        }
+      })
+      .animation({ duration: QhMotion.pressMs })
+      .onClick(() => {
+        this.onTap();
+      })
+      .accessibilityText(`${this.task.title}，${this.task.note}`)
+      if (this.showDivider) {
+        Row()
+          .width('100%')
+          .height(0.7)
+          .backgroundColor(qhColors(this.dark).line)
+          .opacity(0.58)
+          .margin({ left: 52, right: QhSpacing.sm })
+      }
+    }
+    .width('100%')
+  }
+}
+
+@ComponentV2
+export struct QhSectionHeader {
+  @Param title: string = GallerySection.title;
+  @Param count: number = GallerySection.count;
+  @Param accentTone: string = 'green';
+  @Param expanded: boolean = true;
+  @Param dark: boolean = false;
+  @Event onToggle: () => void = () => {};
+  @Local pressed: boolean = false;
+
+  build() {
+    Row({ space: QhSpacing.xs }) {
+      Row()
+        .width(7)
+        .height(7)
+        .borderRadius(4)
+        .backgroundColor(this.accentTone === 'red'
+          ? qhColors(this.dark).highRed
+          : qhColors(this.dark).green)
+      Text(this.title)
+        .fontSize(QhType.titleMediumSize)
+        .fontWeight(QhWeights.semibold)
+        .fontColor(qhColors(this.dark).ink)
+      Text(`${this.count}`)
+        .fontSize(QhType.labelLargeSize)
+        .fontColor(qhColors(this.dark).muted)
+      Blank()
+      Text(this.expanded ? '收起' : '展开')
+        .fontSize(QhType.labelMediumSize)
+        .fontColor(qhColors(this.dark).muted)
+      QhGlyph({ kind: 'chevron', color: qhColors(this.dark).muted, glyphSize: 18 })
+        .rotate({ angle: this.expanded ? 90 : 0 })
+    }
+    .width('100%')
+    .height(40)
+    .padding({ left: QhSpacing.md, right: 10 })
+    .borderRadius(QhRadius.md)
+    .backgroundColor(this.pressed ? qhColors(this.dark).canvas : qhColors(this.dark).surface)
+    .animation({ duration: QhMotion.quickMs })
+    .onTouch((event: TouchEvent) => {
+      if (event.type === TouchType.Down) {
+        this.pressed = true;
+      } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+        this.pressed = false;
+      }
+    })
+    .onClick(() => {
+      this.onToggle();
+    })
+    .accessibilityText(`${this.title}，${this.count} 项`)
+  }
+}
+
+@ComponentV2
+export struct QhEmptyState {
+  @Param dark: boolean = false;
+  @Param title: string = GalleryEmpty.title;
+  @Param body: string = GalleryEmpty.body;
+
+  build() {
+    Column({ space: QhSpacing.sm }) {
+      Stack({ alignContent: Alignment.Center }) {
+        Row()
+          .width(72)
+          .height(72)
+          .borderRadius(36)
+          .backgroundColor(qhColors(this.dark).primarySoft)
+        QhGlyph({ kind: 'inbox', color: qhColors(this.dark).primary, glyphSize: QhControl.iconXl })
+      }
+      .width(72)
+      .height(72)
+      Text(this.title)
+        .fontSize(QhType.titleMediumSize)
+        .fontWeight(QhWeights.semibold)
+        .fontColor(qhColors(this.dark).ink)
+      Text(this.body)
+        .fontSize(QhType.bodyMediumSize)
+        .fontColor(qhColors(this.dark).muted)
+        .textAlign(TextAlign.Center)
+    }
+    .width('100%')
+    .height(190)
+    .padding({ left: QhSpacing.xxl, right: QhSpacing.xxl })
+    .justifyContent(FlexAlign.Center)
+    .alignItems(HorizontalAlign.Center)
+  }
+}

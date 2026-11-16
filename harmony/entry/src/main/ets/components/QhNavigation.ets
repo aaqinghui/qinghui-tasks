@@ -1,0 +1,199 @@
+import { QhBorder, QhColors, QhControl, QhMotion, QhRadius, QhSpacing, QhType, QhWeights,
+  qhColors } from '../theme/QinghuiTheme';
+import { QhGlyph } from './QhGlyph';
+import { QhIconButton } from './QhPrimitives';
+
+@ComponentV2
+export struct QhTopBar {
+  @Param title: string = '';
+  @Param subtitle: string = '';
+  @Param dark: boolean = false;
+  @Param showBack: boolean = false;
+  @Param showSearch: boolean = true;
+  @Param showMore: boolean = true;
+  @Event onBack: () => void = () => {};
+  @Event onSearch: () => void = () => {};
+  @Event onMore: () => void = () => {};
+
+  build() {
+    Column() {
+      Row({ space: QhSpacing.xs }) {
+        if (this.showBack) {
+          QhIconButton({
+            icon: 'back',
+            dark: this.dark,
+            onTap: () => {
+              this.onBack();
+            }
+          })
+        } else {
+          Stack({ alignContent: Alignment.Center }) {
+            QhGlyph({ kind: 'check', color: qhColors(this.dark).primary, glyphSize: 18 })
+          }
+          .width(34)
+          .height(34)
+          .borderRadius(10)
+          .backgroundColor(qhColors(this.dark).primarySoft)
+          .margin({ left: QhSpacing.xxs })
+        }
+        Column({ space: 1 }) {
+          Text(this.title)
+            .fontSize(QhType.titleLargeSize)
+            .fontWeight(QhWeights.semibold)
+            .fontColor(qhColors(this.dark).ink)
+            .maxLines(1)
+          if (this.subtitle.length > 0) {
+            Text(this.subtitle)
+              .fontSize(QhType.labelMediumSize)
+              .fontColor(qhColors(this.dark).muted)
+              .maxLines(1)
+          }
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
+        if (this.showSearch) {
+          QhIconButton({
+            icon: 'search',
+            dark: this.dark,
+            onTap: () => {
+              this.onSearch();
+            }
+          })
+        }
+        if (this.showMore) {
+          QhIconButton({
+            icon: 'more',
+            dark: this.dark,
+            onTap: () => {
+              this.onMore();
+            }
+          })
+        }
+      }
+      .width('100%')
+      .height(QhControl.topBarHeight)
+      .padding({ left: QhSpacing.xs, right: QhSpacing.xxs })
+      .alignItems(VerticalAlign.Center)
+      Row()
+        .width('100%')
+        .height(1)
+        .backgroundColor(qhColors(this.dark).line)
+    }
+    .width('100%')
+    .backgroundColor(qhColors(this.dark).surface)
+  }
+}
+
+@ComponentV2
+export struct QhBottomBar {
+  @Param selected: number = 0;
+  @Param dark: boolean = false;
+  @Event onSelect: (index: number) => void = (index: number) => {};
+
+  private label(index: number): string {
+    if (index === 1) {
+      return '矩阵';
+    }
+    if (index === 2) {
+      return '日历';
+    }
+    return '任务';
+  }
+
+  private icon(index: number): string {
+    if (index === 1) {
+      return 'matrix';
+    }
+    if (index === 2) {
+      return 'calendar';
+    }
+    return 'task';
+  }
+
+  build() {
+    Column() {
+      Row()
+        .width('100%')
+        .height(0.75)
+        .backgroundColor(qhColors(this.dark).line)
+      Row() {
+        ForEach([0, 1, 2], (index: number) => {
+          Column({ space: QhSpacing.xxs }) {
+            Stack({ alignContent: Alignment.Center }) {
+              if (this.selected === index) {
+                Row()
+                  .width(56)
+                  .height(28)
+                  .borderRadius(QhRadius.pill)
+                  .backgroundColor(qhColors(this.dark).primarySoft)
+              }
+              QhGlyph({
+                kind: this.icon(index),
+                color: this.selected === index ? qhColors(this.dark).primary : qhColors(this.dark).muted,
+                glyphSize: 22
+              })
+            }
+            .width(64)
+            .height(30)
+            Text(this.label(index))
+              .fontSize(QhType.labelMediumSize)
+              .fontWeight(this.selected === index ? QhWeights.semibold : QhWeights.medium)
+              .fontColor(this.selected === index ? qhColors(this.dark).primary : qhColors(this.dark).muted)
+          }
+          .layoutWeight(1)
+          .height(QhControl.bottomBarHeight)
+          .justifyContent(FlexAlign.Center)
+          .onClick(() => {
+            this.onSelect(index);
+          })
+          .accessibilityText(this.label(index))
+        }, (index: number) => index.toString())
+      }
+      .width('100%')
+      .height(QhControl.bottomBarHeight)
+    }
+    .width('100%')
+    .backgroundColor(qhColors(this.dark).surface)
+  }
+}
+
+@ComponentV2
+export struct QhSegmented {
+  @Param labels: string[] = [];
+  @Param selected: number = 0;
+  @Param dark: boolean = false;
+  @Param compact: boolean = false;
+  @Event onSelect: (index: number) => void = (index: number) => {};
+
+  build() {
+    Row({ space: 2 }) {
+      ForEach(this.labels, (label: string, index: number) => {
+        Row() {
+          Text(label)
+            .fontSize(this.compact ? QhType.labelMediumSize : QhType.labelLargeSize)
+            .fontWeight(this.selected === index ? QhWeights.semibold : QhWeights.medium)
+            .fontColor(this.selected === index ? qhColors(this.dark).primary : qhColors(this.dark).mutedStrong)
+            .maxLines(1)
+        }
+        .layoutWeight(1)
+        .height(this.compact ? 32 : 40)
+        .justifyContent(FlexAlign.Center)
+        .borderRadius(QhRadius.md)
+        .backgroundColor(this.selected === index ? qhColors(this.dark).surface : qhColors(this.dark).transparent)
+        .shadow(this.selected === index
+          ? { radius: 4, color: qhColors(this.dark).shadowSoft, offsetX: 0, offsetY: 1 }
+          : { radius: 0, color: qhColors(this.dark).transparent, offsetX: 0, offsetY: 0 })
+        .animation({ duration: QhMotion.quickMs })
+        .onClick(() => {
+          this.onSelect(index);
+        })
+        .accessibilityText(label)
+      }, (label: string) => label)
+    }
+    .width('100%')
+    .padding(2)
+    .backgroundColor(qhColors(this.dark).canvas)
+    .border({ width: QhBorder.hairline, color: qhColors(this.dark).line })
+    .borderRadius(QhRadius.input)
+  }
+}
