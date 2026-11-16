@@ -61,7 +61,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.lazy.items
@@ -77,6 +76,7 @@ import com.qinghui.tasks.design.QhCheckbox as Checkbox
 import com.qinghui.tasks.design.QhDrawer
 import com.qinghui.tasks.design.QhCalendarAgenda
 import com.qinghui.tasks.design.QhCalendarDateStrip
+import com.qinghui.tasks.design.QhCalendarFilterStrip
 import com.qinghui.tasks.design.QhEmptyState
 import com.qinghui.tasks.design.QhPageHeader
 import com.qinghui.tasks.design.QhTaskRow
@@ -3165,7 +3165,7 @@ private fun MatrixPageHeader(
             HeaderSearchField(query = query, onQueryChange = onQueryChange)
         }
         if (query.isBlank()) {
-            CalendarFilterStrip(
+            QhCalendarFilterStrip(
                 categories = categories,
                 projects = projects,
                 selectedCategoryIds = selectedCategoryIds,
@@ -3699,7 +3699,7 @@ private fun CalendarPageContent(
     }
     Column(modifier.fillMaxSize()) {
         if (query.isBlank()) {
-            CalendarFilterStrip(
+            QhCalendarFilterStrip(
                 categories = categories,
                 projects = projects,
                 selectedCategoryIds = selectedCategoryIds,
@@ -3864,120 +3864,6 @@ private fun CalendarPageContent(
                     }
                 }
             }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CalendarFilterStrip(
-    categories: List<TaskCategory>,
-    projects: List<TaskProject>,
-    selectedCategoryIds: Set<String>,
-    selectedProjectId: String,
-    selectedTagId: String,
-    onToggleCategory: (String) -> Unit,
-    onClearCategories: () -> Unit,
-    onSelectProject: (String) -> Unit,
-    onSelectTag: (String) -> Unit,
-) {
-    var projectMenuExpanded by remember { mutableStateOf(false) }
-    var tagMenuExpanded by remember { mutableStateOf(false) }
-    val tagProjects = remember(projects, selectedProjectId) {
-        if (selectedProjectId == "全部") projects else projects.filter { it.id == selectedProjectId }
-    }
-    val tagOptions = remember(tagProjects) {
-        tagProjects.flatMap { it.tags }.distinctBy { it.id }.sortedBy { it.name.lowercase(Locale.ROOT) }
-    }
-    val selectedProject = projects.firstOrNull { it.id == selectedProjectId }
-    val selectedTag = tagOptions.firstOrNull { it.id == selectedTagId }
-    LazyRow(
-        modifier = Modifier.fillMaxWidth().background(Surface),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 13.dp, vertical = 5.dp),
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
-    ) {
-        item {
-            CategoryChip("全部来源", selectedCategoryIds.isEmpty()) { onClearCategories() }
-        }
-        items(categories, key = { it.id }) { category ->
-            CategoryChip(category.name, category.id in selectedCategoryIds) {
-                onToggleCategory(category.id)
-            }
-        }
-        item {
-            Box {
-                CategoryChip(
-                    selectedProject?.let(::projectDisplayName) ?: "全部清单",
-                    selectedProjectId != "全部",
-                ) { projectMenuExpanded = true }
-                DropdownMenu(
-                    expanded = projectMenuExpanded,
-                    onDismissRequest = { projectMenuExpanded = false },
-                    modifier = Modifier.heightIn(max = 360.dp),
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("全部清单") },
-                        onClick = {
-                            onSelectProject("全部")
-                            projectMenuExpanded = false
-                        },
-                    )
-                    projects.filterNot { it.archived }.forEach { project ->
-                        DropdownMenuItem(
-                            text = {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(projectDisplayName(project), modifier = Modifier.weight(1f))
-                                    if (selectedProjectId == project.id) {
-                                        Icon(Icons.Filled.Check, contentDescription = null, tint = Blue, modifier = Modifier.size(16.dp))
-                                    }
-                                }
-                            },
-                            onClick = {
-                                onSelectProject(project.id)
-                                projectMenuExpanded = false
-                            },
-                        )
-                    }
-                }
-            }
-        }
-        if (tagOptions.isNotEmpty()) {
-            item {
-                Box {
-                    CategoryChip(
-                        selectedTag?.let { "#${it.name}" } ?: "全部标签",
-                        selectedTagId != "全部",
-                    ) { tagMenuExpanded = true }
-                    DropdownMenu(
-                        expanded = tagMenuExpanded,
-                        onDismissRequest = { tagMenuExpanded = false },
-                        modifier = Modifier.heightIn(max = 360.dp),
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("全部标签") },
-                            onClick = {
-                                onSelectTag("全部")
-                                tagMenuExpanded = false
-                            },
-                        )
-                        tagOptions.forEach { tag ->
-                            DropdownMenuItem(
-                                text = {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text("#${tag.name}", modifier = Modifier.weight(1f))
-                                        if (selectedTagId == tag.id) {
-                                            Icon(Icons.Filled.Check, contentDescription = null, tint = Blue, modifier = Modifier.size(16.dp))
-                                        }
-                                    }
-                                },
-                                onClick = {
-                                    onSelectTag(tag.id)
-                                    tagMenuExpanded = false
-                                },
-                            )
-                        }
-                    }
-                }
             }
         }
     }
