@@ -28,7 +28,6 @@ import com.qinghui.tasks.CalendarDisplaySettings
 import com.qinghui.tasks.CalendarMonthStyle
 import com.qinghui.tasks.CompletedTasksMode
 import com.qinghui.tasks.LocalMainPageActive
-import com.qinghui.tasks.MonthDayTaskPanel
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskKanbanStatus
@@ -167,7 +166,7 @@ internal fun QhCalendarMonthPager(
                     onSelect(date)
                 },
                 dayPanel = { date ->
-                    MonthDayTaskPanel(
+                    QhCalendarSelectedDayTasks(
                         date = date,
                         tasks = dayTasks[date].orEmpty(),
                         categories = categories,
