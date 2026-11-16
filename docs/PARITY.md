@@ -5,6 +5,8 @@
 
 更新时间：2026-11-17。
 
+细化到行为和验收口径的清单见 `docs/parity/FEATURES.md`。
+
 | 领域 | Android | HarmonyOS | 当前差距 / 下一步 |
 | --- | --- | --- | --- |
 | 应用壳、导航、安全区 | DONE | DOING | Stage 工程、自定义底栏、抽屉和返回栈 |
