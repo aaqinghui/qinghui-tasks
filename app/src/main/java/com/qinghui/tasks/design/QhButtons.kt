@@ -41,7 +41,9 @@ import com.qinghui.tasks.Blue
 import com.qinghui.tasks.BluePressed
 import com.qinghui.tasks.BlueSoft
 import com.qinghui.tasks.HighRed
+import com.qinghui.tasks.Ink
 import com.qinghui.tasks.Muted
+import com.qinghui.tasks.Surface as QinghuiSurface
 import com.qinghui.tasks.pressScale
 
 internal enum class QhButtonVariant { Primary, Secondary, Danger }
@@ -82,7 +84,11 @@ internal fun QhButton(
         }
     }
     val contentColor = when (variant) {
-        QhButtonVariant.Secondary -> if (active) Blue else Blue.copy(alpha = QhOpacity.Disabled)
+        QhButtonVariant.Secondary -> if (active) {
+            Ink
+        } else {
+            Ink.copy(alpha = QhOpacity.Disabled)
+        }
         QhButtonVariant.Primary,
         QhButtonVariant.Danger,
         -> if (active) Color.White else Color.White.copy(alpha = 0.72f)
@@ -139,14 +145,21 @@ internal fun QhTextButton(
     val haptic = LocalHapticFeedback.current
     val interactionPressed by interaction.collectIsPressedAsState()
     val pressed = interactionPressed || forcePressed
-    val foreground = when {
-        !enabled -> Muted.copy(alpha = 0.5f)
-        variant == QhTextButtonVariant.Danger -> HighRed
-        else -> Blue
-    }
     val pressedBackground = when (variant) {
         QhTextButtonVariant.Default -> BlueSoft.copy(alpha = 0.7f)
         QhTextButtonVariant.Danger -> HighRed.copy(alpha = QhOpacity.Pressed)
+    }
+    val preferredForeground = when (variant) {
+        QhTextButtonVariant.Default -> Blue
+        QhTextButtonVariant.Danger -> HighRed
+    }
+    val foreground = if (enabled) {
+        qhReadableContentColor(
+            preferred = preferredForeground,
+            background = if (pressed) pressedBackground else QinghuiSurface,
+        )
+    } else {
+        Muted.copy(alpha = 0.5f)
     }
     val background by animateColorAsState(
         targetValue = if (pressed && enabled) pressedBackground else Color.Transparent,

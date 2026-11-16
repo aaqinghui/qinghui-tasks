@@ -83,11 +83,13 @@ internal fun QhSnackbar(
     actionLabel: String? = null,
     onAction: () -> Unit = {},
 ) {
+    val messageColor = qhReadableContentColor(QinghuiSurface, Ink)
+    val actionColor = qhReadableContentColor(BlueSoft, Ink)
     Surface(
         modifier = modifier.fillMaxWidth().padding(horizontal = QhSpacing.md, vertical = 10.dp),
         shape = RoundedCornerShape(QhRadius.lg),
         color = Ink,
-        contentColor = QinghuiSurface,
+        contentColor = messageColor,
         tonalElevation = 0.dp,
         shadowElevation = QhElevation.sheet,
     ) {
@@ -99,7 +101,7 @@ internal fun QhSnackbar(
             Text(
                 message,
                 modifier = Modifier.weight(1f),
-                color = QinghuiSurface,
+                color = messageColor,
                 style = MaterialTheme.typography.bodyMedium,
             )
             actionLabel?.let { label ->
@@ -109,7 +111,7 @@ internal fun QhSnackbar(
                         .clip(RoundedCornerShape(QhRadius.sm))
                         .clickable(onClick = onAction)
                         .padding(horizontal = QhSpacing.xxs, vertical = 6.dp),
-                    color = BlueSoft,
+                    color = actionColor,
                     fontWeight = FontWeight.SemiBold,
                     style = MaterialTheme.typography.labelLarge,
                 )

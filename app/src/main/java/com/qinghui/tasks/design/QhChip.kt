@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -39,7 +40,7 @@ internal fun QhChip(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     variant: QhChipVariant = QhChipVariant.Filter,
-    accentColor: androidx.compose.ui.graphics.Color = when (variant) {
+    accentColor: Color = when (variant) {
         QhChipVariant.Filter -> Blue
         QhChipVariant.Category -> Blue
         QhChipVariant.Priority -> HighRed
@@ -55,11 +56,13 @@ internal fun QhChip(
         QhChipVariant.Category -> accentColor.copy(alpha = 0.13f)
         QhChipVariant.Priority -> accentColor.copy(alpha = 0.12f)
     }
-    val foreground = when {
+    val background = if (selected) selectedBackground else themeTintedSurface(0.36f)
+    val preferredForeground = when {
         selected -> accentColor
         variant == QhChipVariant.Priority -> HighRed.copy(alpha = 0.78f)
         else -> MutedStrong
     }
+    val foreground = qhReadableContentColor(preferredForeground, background)
     Surface(
         modifier = modifier
             .heightIn(min = QhControl.minTouch)
@@ -81,7 +84,7 @@ internal fun QhChip(
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             },
-        color = if (selected) selectedBackground else themeTintedSurface(0.36f),
+        color = background,
         shape = shape,
     ) {
         Row(
