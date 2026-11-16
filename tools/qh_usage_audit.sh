@@ -17,7 +17,8 @@ fi
 
 VISUAL_PATTERN='androidx\.compose\.material3\.(Button|TextButton|OutlinedButton|IconButton|FloatingActionButton|OutlinedTextField|TextField|AlertDialog|DropdownMenu|DropdownMenuItem|Checkbox|Switch|RadioButton|FilterChip|AssistChip|InputChip|DatePickerDialog|TimePickerDialog|TopAppBar|CenterAlignedTopAppBar|NavigationBar|NavigationBarItem|TabRow|Tab)([[:space:]]|$)'
 PLATFORM_DIALOG_PATTERN='android\.app\.(DatePickerDialog|TimePickerDialog)'
-ICON_PATTERN='Icons\.(AutoMirrored\.)?(Filled|Outlined)\.[A-Za-z0-9_]+'
+TEMP_MATERIAL_PATTERN='= Icons\.(AutoMirrored\.)?(Filled|Outlined)\.[A-Za-z0-9_]+'
+PAGE_MATERIAL_ICON_IMPORT_PATTERN='^import androidx\.compose\.material\.icons'
 DIRECT_ICON_IMPORT_PATTERN='^import androidx\.compose\.material3\.Icon$'
 TARGET_FILES=(
   MainActivity.kt
@@ -44,21 +45,43 @@ collect_platform_dialogs() {
   rg -n "$PLATFORM_DIALOG_PATTERN" "${TARGET_FILES[@]/#/$APP_SRC/}" 2>/dev/null || true
 }
 
-collect_icons() {
-  rg -n -o "$ICON_PATTERN" "$APP_SRC" --glob '*.kt' || true
+collect_temp_material_mappings() {
+  rg -n -o "$TEMP_MATERIAL_PATTERN" "$APP_SRC/design/QhIcons.kt" || true
+}
+
+collect_page_material_icon_imports() {
+  rg -n "$PAGE_MATERIAL_ICON_IMPORT_PATTERN" \
+    app/src/main/java app/src/debug/java \
+    --glob '*.kt' \
+    --glob '!**/design/QhIcons.kt' || true
 }
 
 collect_direct_icon_imports() {
-  rg -n "$DIRECT_ICON_IMPORT_PATTERN" "$APP_SRC" \
+  rg -n "$DIRECT_ICON_IMPORT_PATTERN" app/src/main/java app/src/debug/java \
     --glob '*.kt' \
     --glob '!**/design/**' || true
 }
 
 VISUAL_DEBT="$(collect_visual)"
 PLATFORM_DIALOG_DEBT="$(collect_platform_dialogs)"
-ICON_DEBT="$(collect_icons)"
-ICON_UNIQUE="$(printf '%s\n' "$ICON_DEBT" | sed -n 's/.*Icons\.//p' | sort -u)"
+TEMP_MATERIAL_DEBT="$(collect_temp_material_mappings)"
+TEMP_MATERIAL_UNIQUE="$(printf '%s\n' "$TEMP_MATERIAL_DEBT" | sed -n 's/.*Icons\.//p' | sort -u)"
+PAGE_MATERIAL_ICON_DEBT="$(collect_page_material_icon_imports)"
 DIRECT_ICON_DEBT="$(collect_direct_icon_imports)"
+if [[ -f design/icons/icons.json ]]; then
+  read -r SVG_SOURCE_COUNT TEMP_SOURCE_COUNT SVG_FILE_COUNT <<< "$(python3 - <<'PY'
+import glob
+import json
+
+data = json.load(open("design/icons/icons.json"))
+print(len(data["icons"]), len(data["temporaryMaterialIcons"]), len(glob.glob("design/icons/svg/*.svg")))
+PY
+)"
+else
+  SVG_SOURCE_COUNT=0
+  TEMP_SOURCE_COUNT=0
+  SVG_FILE_COUNT=0
+fi
 
 count_lines() {
   if [[ -z "$1" ]]; then
@@ -86,13 +109,20 @@ else
   printf '%s\n' "$PLATFORM_DIALOG_DEBT"
 fi
 
-print_section "Material 图标清单"
-if [[ -z "$ICON_DEBT" ]]; then
-  echo "PASS：没有 Material 图标使用。"
+print_section "页面层直接 Material Icon 导入"
+if [[ -z "$PAGE_MATERIAL_ICON_DEBT" ]]; then
+  echo "PASS：页面与 Qh 组件没有直接导入 Material Icons。"
 else
-  printf '%s\n' "$ICON_DEBT"
-  printf '\n唯一图标：%s\n' "$(printf '%s\n' "$ICON_UNIQUE" | wc -l | tr -d ' ')"
-  printf '%s\n' "$ICON_UNIQUE"
+  printf '%s\n' "$PAGE_MATERIAL_ICON_DEBT"
+fi
+
+print_section "QhIcon 内部临时 Material 映射"
+if [[ -z "$TEMP_MATERIAL_DEBT" ]]; then
+  echo "PASS：没有临时 Material 映射。"
+else
+  printf '%s\n' "$TEMP_MATERIAL_DEBT"
+  printf '\n唯一 Material 名称：%s\n' "$(printf '%s\n' "$TEMP_MATERIAL_UNIQUE" | wc -l | tr -d ' ')"
+  printf '%s\n' "$TEMP_MATERIAL_UNIQUE"
 fi
 
 print_section "页面层 Icon 入口"
@@ -100,6 +130,42 @@ if [[ -z "$DIRECT_ICON_DEBT" ]]; then
   echo "PASS：页面层没有直接导入 Material3 Icon，统一经 QhIcon/QhIconButton。"
 else
   printf '%s\n' "$DIRECT_ICON_DEBT"
+fi
+
+print_section "统一 SVG 图标源"
+if [[ -f design/icons/icons.json && -f design/icons/README.md && -f design/icons/LICENSE-APACHE-2.0 ]]; then
+  printf 'SVG 图标：%s；临时 Material 语义：%s；SVG 文件：%s\n' \
+    "$SVG_SOURCE_COUNT" "$TEMP_SOURCE_COUNT" "$SVG_FILE_COUNT"
+  if python3 - <<'PY'
+import pathlib
+import re
+import sys
+import xml.etree.ElementTree as ET
+
+root = pathlib.Path("design/icons")
+checks = []
+for path in root.glob("svg/*.svg"):
+    text = path.read_text()
+    root_node = ET.fromstring(text)
+    checks.append(root_node.get("viewBox") == "0 0 24 24")
+    checks.append(root_node.get("stroke-width") == "2")
+    checks.append(root_node.get("stroke-linecap") == "round")
+    checks.append(root_node.get("stroke-linejoin") == "round")
+
+sys.exit(0 if checks and all(checks) else 1)
+PY
+  then
+    SVG_VALID=1
+  else
+    SVG_VALID=0
+  fi
+  if [[ "$SVG_SOURCE_COUNT" -eq "$SVG_FILE_COUNT" && "$TEMP_SOURCE_COUNT" -eq "$(count_lines "$TEMP_MATERIAL_DEBT")" && "$SVG_VALID" -eq 1 ]]; then
+    echo "PASS：图标清单、SVG 文件和临时映射状态可追踪。"
+  else
+    echo "FAIL：图标清单、SVG 规格或临时映射不一致。"
+  fi
+else
+  echo "MISSING：design/icons 源文件或许可证不存在。"
 fi
 
 print_section "页面级 Qh 结构"
@@ -162,15 +228,18 @@ fi
 
 VISUAL_COUNT="$(count_lines "$VISUAL_DEBT")"
 PLATFORM_COUNT="$(count_lines "$PLATFORM_DIALOG_DEBT")"
-ICON_COUNT="$(printf '%s\n' "$ICON_UNIQUE" | sed '/^$/d' | wc -l | tr -d ' ')"
+PAGE_MATERIAL_ICON_COUNT="$(count_lines "$PAGE_MATERIAL_ICON_DEBT")"
+TEMP_MATERIAL_COUNT="$(count_lines "$TEMP_MATERIAL_DEBT")"
 
 print_section "汇总"
 printf 'Material 视觉组件欠账：%s\n' "$VISUAL_COUNT"
 printf '原生日期/时间选择器欠账：%s\n' "$PLATFORM_COUNT"
-printf 'Material 图标欠账：%s 个唯一图标\n' "$ICON_COUNT"
+printf '页面层直接 Material Icons 导入：%s\n' "$PAGE_MATERIAL_ICON_COUNT"
+printf 'QhIcon 内部临时 Material 映射：%s\n' "$TEMP_MATERIAL_COUNT"
+printf '统一 SVG 高频图标：%s\n' "$SVG_SOURCE_COUNT"
 printf '页面层直接 Material3 Icon 导入：%s\n' "$(count_lines "$DIRECT_ICON_DEBT")"
 
-if [[ "$STRICT" -eq 1 && $((VISUAL_COUNT + PLATFORM_COUNT)) -gt 0 ]]; then
+if [[ "$STRICT" -eq 1 && $((VISUAL_COUNT + PLATFORM_COUNT + PAGE_MATERIAL_ICON_COUNT)) -gt 0 ]]; then
   exit 1
 fi
 exit 0

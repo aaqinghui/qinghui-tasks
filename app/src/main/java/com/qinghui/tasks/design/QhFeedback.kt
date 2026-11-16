@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -176,7 +175,7 @@ internal fun QhEmptyState(
             modifier = Modifier.size(72.dp).clip(CircleShape).background(BlueSoft),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = null, tint = Blue, modifier = Modifier.size(QhIconSize.xl))
+            QhIcon(icon, contentDescription = null, tint = Blue, size = QhIconSize.xl)
         }
         Spacer(Modifier.height(QhSpacing.sm))
         Text(title, color = Ink, style = MaterialTheme.typography.titleMedium)

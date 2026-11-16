@@ -23,9 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowDown
+import com.qinghui.tasks.design.QhIcons as Icons
 import com.qinghui.tasks.design.QhButton as Button
 import com.qinghui.tasks.design.QhDatePickerDialog
 import com.qinghui.tasks.design.QhDropdownMenu as DropdownMenu

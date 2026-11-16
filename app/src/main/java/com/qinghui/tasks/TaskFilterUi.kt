@@ -22,10 +22,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Tune
+import com.qinghui.tasks.design.QhIcons as Icons
 import com.qinghui.tasks.design.QhAlertDialog as AlertDialog
 import com.qinghui.tasks.design.QhButton as Button
 import com.qinghui.tasks.design.QhFilterChip as FilterChip

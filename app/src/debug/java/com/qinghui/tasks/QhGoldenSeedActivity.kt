@@ -108,6 +108,7 @@ class QhGoldenSeedActivity : Activity() {
                 title = "整理本周项目计划",
                 note = "把本周要交付的页面和接口列清楚。",
                 checklistItemsJson = checklist,
+                url = "https://example.com/qh",
                 dueDate = date,
                 dueTime = "18:00",
                 priority = TaskPriority.MEDIUM,

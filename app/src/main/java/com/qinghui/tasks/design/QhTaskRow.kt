@@ -27,13 +27,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -143,8 +136,8 @@ internal fun QhTaskRow(
                             .background(BlueSoft),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            Icons.Filled.CalendarMonth,
+                        QhIcon(
+                            QhIcons.Filled.CalendarMonth,
                             contentDescription = "外部日程",
                             tint = Blue,
                             modifier = Modifier.size(QhIconSize.md),
@@ -192,8 +185,8 @@ internal fun QhTaskRow(
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         if (task.pinned) {
-                            Icon(
-                                Icons.Filled.PushPin,
+                            QhIcon(
+                                QhIcons.Filled.PushPin,
                                 contentDescription = "已置顶",
                                 tint = Blue,
                                 modifier = Modifier.size(12.dp),
@@ -257,15 +250,15 @@ internal fun QhTaskRow(
                             )
                         }
                         if (task.url.isNotBlank()) {
-                            Text(
-                                "↗",
+                            QhIcon(
+                                QhIcons.Filled.Link,
+                                contentDescription = "打开任务链接",
                                 modifier = Modifier
                                     .clip(CircleShape)
                                     .clickable { openTaskUrl(context, task.url) }
                                     .padding(QhSpacing.xxs),
-                                color = Blue,
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
+                                tint = Blue,
+                                size = QhIconSize.sm,
                             )
                         }
                     }
@@ -280,8 +273,8 @@ internal fun QhTaskRow(
             if (onSkipInstance != null) {
                 Box(Modifier.padding(top = 1.dp)) {
                     QhIconButton(onClick = { actionsExpanded = true }, modifier = Modifier.size(34.dp)) {
-                        Icon(
-                            Icons.Filled.MoreVert,
+                        QhIcon(
+                            QhIcons.Filled.MoreVert,
                             contentDescription = "重复任务操作",
                             tint = Muted,
                             modifier = Modifier.size(19.dp),
@@ -376,8 +369,8 @@ internal fun QhSectionHeader(
                     color = Muted,
                     style = MaterialTheme.typography.labelMedium,
                 )
-                Icon(
-                    if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                QhIcon(
+                    if (expanded) QhIcons.Filled.KeyboardArrowUp else QhIcons.Filled.KeyboardArrowDown,
                     contentDescription = if (expanded) "收起已完成任务" else "展开已完成任务",
                     tint = Muted,
                     modifier = Modifier.size(18.dp),

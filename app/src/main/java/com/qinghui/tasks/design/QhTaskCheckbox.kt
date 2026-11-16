@@ -7,10 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -83,8 +79,8 @@ internal fun QhTaskCheckbox(
             contentAlignment = Alignment.Center,
         ) {
             if (checked || indeterminate) {
-                Icon(
-                    if (indeterminate) Icons.Filled.Remove else Icons.Filled.Check,
+                QhIcon(
+                    if (indeterminate) QhIcons.Filled.Remove else QhIcons.Filled.Check,
                     contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(innerSize * 0.64f),

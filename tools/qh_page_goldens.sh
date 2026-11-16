@@ -124,22 +124,11 @@ set_reference_viewport
 "${ADB[@]}" shell am start -W -n com.qinghui.tasks/.QhGalleryActivity >/dev/null
 sleep 2
 "${ADB[@]}" exec-out screencap -p > "$GALLERY_OUT/gallery-light.png"
-for _ in 1 2 3 4 5 6; do
-  dump_ui
-  if grep -q 'text="QhTaskRow"' "$UI_XML"; then
-    break
-  fi
+for _ in 1 2 3; do
   "${ADB[@]}" shell input swipe 585 2050 585 450 280
   sleep 1
 done
-if label_coords="$(node_center text "QhTaskRow" 0 2>/dev/null)"; then
-  label_y="${label_coords#* }"
-  if (( label_y > 1700 )); then
-    "${ADB[@]}" shell input swipe 585 2100 585 1300 300
-  elif (( label_y < 450 )); then
-    "${ADB[@]}" shell input swipe 585 700 585 1500 300
-  fi
-fi
+"${ADB[@]}" shell input swipe 585 1900 585 1500 250
 sleep 1
 "${ADB[@]}" exec-out screencap -p > "$GALLERY_OUT/gallery-states.png"
 

@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -111,7 +110,7 @@ internal fun <T> QhBottomBar(
                                 .background(indicator),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(
+                            QhIcon(
                                 item.icon,
                                 contentDescription = item.label,
                                 tint = foreground,

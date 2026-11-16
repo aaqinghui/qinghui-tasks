@@ -21,15 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.EventNote
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.FilterAlt
-import androidx.compose.material.icons.filled.Inbox
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Today
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -114,10 +105,10 @@ internal fun QhDrawer(
                     Text("任务与日程", color = Muted, style = MaterialTheme.typography.bodySmall)
                 }
                 QhIconButton(onClick = onSearch, modifier = Modifier.size(42.dp)) {
-                    QhIcon(Icons.Filled.Search, contentDescription = "搜索", tint = Muted, size = 21.dp)
+                    QhIcon(QhIcons.Filled.Search, contentDescription = "搜索", tint = Muted, size = 21.dp)
                 }
                 QhIconButton(onClick = onSettings, modifier = Modifier.size(42.dp)) {
-                    QhIcon(Icons.Filled.Settings, contentDescription = "设置", tint = Muted, size = 21.dp)
+                    QhIcon(QhIcons.Filled.Settings, contentDescription = "设置", tint = Muted, size = 21.dp)
                 }
             }
             LazyRow(
@@ -144,7 +135,7 @@ internal fun QhDrawer(
                         shape = RoundedCornerShape(QhRadius.input),
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                            QhIcon(Icons.Filled.Tune, contentDescription = null, tint = Blue, size = 21.dp)
+                            QhIcon(QhIcons.Filled.Tune, contentDescription = null, tint = Blue, size = 21.dp)
                             Spacer(Modifier.height(QhSpacing.xxs))
                             Text(
                                 "所有任务",
@@ -158,12 +149,12 @@ internal fun QhDrawer(
                 }
             }
             QhHorizontalDivider(Modifier.padding(vertical = 6.dp), color = Line)
-            DrawerRouteItem("收集箱", Icons.Filled.Inbox, taskRoutesActive && selectedTab == TaskTab.Inbox, onClick = { onSelectProject("inbox") }, count = inboxCount)
-            DrawerRouteItem("今天", Icons.Filled.Today, taskRoutesActive && selectedTab == TaskTab.Today, onClick = { onNavigate(TaskTab.Today) }, count = todayCount)
-            DrawerRouteItem("未来 7 天", Icons.AutoMirrored.Filled.EventNote, taskRoutesActive && selectedTab == TaskTab.Upcoming, onClick = { onNavigate(TaskTab.Upcoming) }, count = upcomingCount)
+            DrawerRouteItem("收集箱", QhIcons.Filled.Inbox, taskRoutesActive && selectedTab == TaskTab.Inbox, onClick = { onSelectProject("inbox") }, count = inboxCount)
+            DrawerRouteItem("今天", QhIcons.Filled.Today, taskRoutesActive && selectedTab == TaskTab.Today, onClick = { onNavigate(TaskTab.Today) }, count = todayCount)
+            DrawerRouteItem("未来 7 天", QhIcons.AutoMirrored.Filled.EventNote, taskRoutesActive && selectedTab == TaskTab.Upcoming, onClick = { onNavigate(TaskTab.Upcoming) }, count = upcomingCount)
             DrawerRouteItem(
                 "已完成",
-                Icons.Filled.CheckCircle,
+                QhIcons.Filled.CheckCircle,
                 selected = false,
                 onClick = onShowCompleted,
                 count = tasks.count { it.completed },
@@ -179,7 +170,7 @@ internal fun QhDrawer(
                 savedFilters.forEach { filter ->
                     DrawerRouteItem(
                         label = filter.name,
-                        icon = Icons.Filled.FilterAlt,
+                        icon = QhIcons.Filled.FilterAlt,
                         selected = activeFilterId == filter.id && taskRoutesActive,
                         onClick = { onSelectFilter(filter) },
                         count = activeTasks.count { filter.criteria.matches(it, todayDate) },
@@ -217,7 +208,7 @@ internal fun QhDrawer(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             QhTextButton(onClick = onManage, modifier = Modifier.weight(1f)) {
-                QhIcon(Icons.Filled.Tune, contentDescription = null, size = 18.dp)
+                QhIcon(QhIcons.Filled.Tune, contentDescription = null, size = 18.dp)
                 Spacer(Modifier.width(7.dp))
                 Text("管理")
             }

@@ -30,6 +30,9 @@ import com.qinghui.tasks.design.QhBottomBar
 import com.qinghui.tasks.design.QhBottomBarItem
 import com.qinghui.tasks.design.QhChip
 import com.qinghui.tasks.design.QhDatePickerDialog
+import com.qinghui.tasks.design.QhIcon
+import com.qinghui.tasks.design.QhIconButton
+import com.qinghui.tasks.design.QhIcons
 import com.qinghui.tasks.design.QhOutlinedTextField
 import com.qinghui.tasks.design.QhRadioButton
 import com.qinghui.tasks.design.QhSwitch
@@ -43,6 +46,7 @@ import org.junit.runner.RunWith
 import kotlin.math.abs
 import java.time.YearMonth
 import java.time.LocalDate
+import androidx.compose.ui.unit.dp
 
 @RunWith(AndroidJUnit4::class)
 class InteractionRegressionTest {
@@ -231,6 +235,21 @@ class InteractionRegressionTest {
         }
         compose.onNodeWithContentDescription("外部日程").assertIsDisplayed()
         compose.onAllNodes(isToggleable()).assertCountEquals(0)
+    }
+
+    @Test
+    fun qhIconButtonKeeps48DpTouchTarget() {
+        compose.setContent {
+            TestTheme {
+                QhIconButton(onClick = {}) {
+                    QhIcon(QhIcons.Filled.Menu, contentDescription = "菜单")
+                }
+            }
+        }
+
+        compose.onNodeWithContentDescription("菜单")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
     }
 
     @Test
