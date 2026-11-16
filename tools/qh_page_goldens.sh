@@ -143,7 +143,14 @@ open_quick_add
 capture quick-add-light.png
 
 seed editor
-capture task-editor-light.png
+capture task-editor-top.png
+cp "$OUT/task-editor-top.png" "$OUT/task-editor-light.png"
+tap_node desc "更多设置"
+sleep 1
+capture task-editor-advanced.png
+
+seed agenda
+capture agenda-light.png
 
 seed calendar
 today="$("${ADB[@]}" shell date +%F | tr -d '\r')"
@@ -174,6 +181,9 @@ seed today
 open_quick_add
 capture quick-add-dark.png
 
+seed agenda
+capture agenda-dark.png
+
 seed calendar
 today="$("${ADB[@]}" shell date +%F | tr -d '\r')"
 tap_node desc-prefix "$today"
@@ -201,6 +211,12 @@ capture calendar-expanded-font200.png
 seed today
 open_quick_add
 capture quick-add-font200.png
+
+seed agenda
+capture agenda-font200.png
+
+seed editor
+capture task-editor-font200.png
 
 "${ADB[@]}" shell cmd uimode night no >/dev/null
 "${ADB[@]}" shell settings put system font_scale 1.0

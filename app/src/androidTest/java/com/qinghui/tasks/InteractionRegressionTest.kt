@@ -26,6 +26,7 @@ import com.qinghui.tasks.data.TaskPriority
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.design.QhBottomBar
 import com.qinghui.tasks.design.QhBottomBarItem
+import com.qinghui.tasks.design.QhCalendarAgenda
 import com.qinghui.tasks.design.QhChip
 import com.qinghui.tasks.design.QhDatePickerDialog
 import com.qinghui.tasks.design.QhIcon
@@ -355,6 +356,120 @@ class InteractionRegressionTest {
         compose.onNodeWithText("放弃未保存的修改？").assertIsDisplayed()
         compose.onNodeWithText("继续编辑").performClick()
         compose.runOnIdle { assertEquals(0, dismissed) }
+    }
+
+    @Test
+    fun qhCalendarAgendaOpensTasksAndCreatesFromEmptySlot() {
+        val date = LocalDate.now().toString()
+        val task = Task(
+            id = "agenda-task",
+            title = "时间轴任务",
+            dueDate = date,
+            dueTime = "09:00",
+        )
+        var openedTask: Task? = null
+        var addedDate: String? = null
+        var addedTime: String? = null
+        compose.setContent {
+            TestTheme {
+                QhCalendarAgenda(
+                    selectedDate = date,
+                    mode = CalendarViewMode.ThreeDay,
+                    tasks = listOf(task),
+                    onSelectDate = {},
+                    onSwipeRange = {},
+                    onTaskClick = { openedTask = it },
+                    onAddSlot = { slotDate, slotTime ->
+                        addedDate = slotDate
+                        addedTime = slotTime
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
+        compose.onNodeWithText("时间轴任务").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(task, openedTask) }
+        compose.onNodeWithTag("agenda-slot-$date-10").performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals(date, addedDate)
+            assertEquals("10:00", addedTime)
+        }
+    }
+
+    @Test
+    fun qhCalendarAgendaDateStripRequestsOneSwipeRangePerGesture() {
+        var direction = 0
+        compose.setContent {
+            TestTheme {
+                QhCalendarAgenda(
+                    selectedDate = LocalDate.now().toString(),
+                    mode = CalendarViewMode.ThreeDay,
+                    tasks = emptyList(),
+                    onSelectDate = {},
+                    onSwipeRange = { direction += it },
+                    onTaskClick = {},
+                    onAddSlot = { _, _ -> },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
+        compose.onNodeWithTag("agenda-date-strip").performTouchInput {
+            swipeLeft(durationMillis = 180)
+        }
+        compose.runOnIdle { assertEquals(1, direction) }
+    }
+
+    @Test
+    fun qhTaskEditorSavesStableDraftAndShowsRepeatedOccurrenceScope() {
+        val date = LocalDate.now().toString()
+        val task = Task(
+            id = "editor-save",
+            title = "编辑器任务",
+            note = "固定描述",
+            dueDate = date,
+            repeatSeriesId = "series-editor-save",
+            repeatInstanceDate = date,
+        )
+        var saved: QhTaskEditorResult? = null
+        compose.setContent {
+            TestTheme {
+                QhTaskEditor(
+                    initialTask = task,
+                    saving = false,
+                    initialTitle = "",
+                    initialNote = "",
+                    categories = listOf(TaskCategory("work", "工作", "#E26966")),
+                    kanbanStatuses = emptyList(),
+                    projects = TaskProject.defaultProjects,
+                    taskOptions = emptyList(),
+                    defaultProjectId = "inbox",
+                    defaultCategoryId = "work",
+                    defaultTagIdsJson = "",
+                    defaultPriority = TaskPriority.NONE,
+                    defaultDueDate = date,
+                    defaultDueTime = "09:00",
+                    defaultReminderTimesJson = "",
+                    onDismiss = {},
+                    onProjectTagsChanged = { _, _ -> },
+                    onSave = { saved = it },
+                    onDelete = {},
+                )
+            }
+        }
+
+        compose.onNodeWithContentDescription("保存任务").performClick()
+        compose.runOnIdle {
+            assertEquals("编辑器任务", saved?.title)
+            assertEquals("固定描述", saved?.note)
+            assertEquals(date, saved?.date)
+        }
+
+        compose.onNodeWithContentDescription("更多设置").performClick()
+        compose.onNodeWithText("更多设置 · 本次").assertIsDisplayed()
+        compose.onNodeWithText("跳过本次").performClick()
+        compose.onNodeWithText("这只会跳过当前日期的一次重复任务，其他日期不受影响。").assertIsDisplayed()
     }
 
     @Test

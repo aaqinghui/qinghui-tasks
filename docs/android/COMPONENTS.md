@@ -59,6 +59,8 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 | `QhSectionHeader` | `QhTaskRow.kt` | normal、completed、expanded、collapsed、action |
 | `QhMatrixQuadrant` | `QhMatrixQuadrant.kt` | 四象限卡片、独立滚动、左对齐任务卡和整卡详情入口 |
 | `QhCalendarMonthGrid` | `QhCalendarMonthGrid.kt` | 7 列日期格、分类圆点、任务标题条、`+N`、日期点击和展开回调 |
+| `QhCalendarAgenda` | `QhCalendarAgenda.kt` | 日/3 日/周时间轴、日期条、当前时间线和自动滚动、跨日任务、空档创建、单次翻页 |
+| `QhTaskEditor` | `QhTaskEditor.kt` | 新建/编辑、字段区、检查项、标签、重复入口、高级折叠、删除/未保存/重复范围确认 |
 | `QhEmptyState` | `QhFeedback.kt` | empty、search-empty、error 共用插槽 |
 | `QhDatePickerDialog` | `QhPickers.kt` | 月历、今天、选中、清除 |
 | `QhTimePickerDialog` | `QhPickers.kt` | 时/分滚轮、选中、完成 |
@@ -69,7 +71,7 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 也不再直接导入 Material3 `Icon`；审计结果均为 0：
 
 - `QuickAddDialog.kt`
-- `TaskEditorSheet.kt`
+- `QhTaskEditor.kt`
 - `TaskFilterUi.kt`
 - `RepeatSettingsSheet.kt`
 - `AppSettingsScreen.kt`
@@ -87,6 +89,43 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 `QhCalendarMonthGrid` / `QhCalendarWeekRow` / `QhCalendarDayCell` /
 `QhCalendarTaskMarks`；月份 Pager、页头、筛选条和展开定位仍由页面层控制。
 
+### 页面级组件契约
+
+`QhCalendarAgenda` 接收 `selectedDate`、`CalendarViewMode`、任务列表和
+`onSelectDate`、`onSwipeRange`、`onTaskClick`、`onAddSlot` 四类回调。
+它只负责视图，不读取页面筛选器、数据库或 `MainActivity` 私有状态。
+
+| 层级 | 最小结构 | 必须保留的状态 |
+| --- | --- | --- |
+| 外层 | `Surface` 背景、可选日期条、时间轴 | 当前选中日期、日/3 日/周模式 |
+| 日期条 | 星期一至星期日、日期、任务圆点、选中底色 | selected、today、hasTasks |
+| 时间轴 | 左侧小时标签列、横向日期列、纵向滚动 | 自动滚动位置、当前时间线 |
+| 日期列 | 日期头、全天区、00–23 或 07–20 小时格 | 今天、跨日任务、空档 |
+| 任务条 | 任务标题、优先级或外部日程色、点击详情 | normal、completed、external |
+| 分页 | 日期条或单日时间轴横向拖动 | 达到阈值后只回调一次方向 |
+
+HarmonyOS 对齐时不要求复制 Compose 结构，但必须保留：当前时间线与附近自动定位、
+任务点击、空档点击回传日期和整点时间、日期条/时间轴单次最多翻一页、浅深色和
+200% 字体下增加行高且标题不横向截断。
+
+`QhTaskEditor` 是完整页面级组件：父层只传入 `initialTask` 或固定初始值、分类/
+清单/看板/父任务候选、默认字段和 `saving`，通过 `onSave` 取得
+`QhTaskEditorResult`，通过 `onDelete`、`onDismiss` 和
+`onProjectTagsChanged` 处理副作用。组件不读取 `MainActivity` 私有状态。
+
+| 区域 | 最小结构 | 必须保留的状态 / 行为 |
+| --- | --- | --- |
+| 主顶部栏 | 返回、清单、优先级、保存、更多 | 新建/编辑、saving、标题为空时禁用保存 |
+| 主内容 | 完成、日期、时间、重复入口、标题、描述、检查项、标签 | dirty、completed、repeatEnabled |
+| 底部工具 | 标签、待办入口 | 标签数、检查项数 |
+| 高级顶部栏 | 返回、标题、保存 | 单次重复实例显示“本次” |
+| 高级内容 | 分类、上级任务、结束日期/时间、提醒、看板、链接、删除 | 分类/清单候选、日期范围合法、提醒列表 |
+| 确认层 | 删除、放弃修改、重复系列范围 | 删除系列、跳过本次、未保存修改 |
+
+新建、普通编辑、重复系列、单个重复实例、saving、dirty、保存成功和保存失败都必须
+有明确状态。HarmonyOS 可以采用自己的表单和选择器，但字段顺序、主/高级分区、
+固定回调语义和 `56dp` 以上主触控区需要保持一致。
+
 `QhTaskRow` 与 `QhSectionHeader` 是 Android 和 HarmonyOS 的共同基线：
 
 - 任务行右侧是分类 badge，没有尾部 chevron，最小高度 56dp。
@@ -103,13 +142,15 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 - 页面层直接 Material Icons 导入：`0`。
 - 统一 SVG 图标：`46`，源文件在 `design/icons/svg/`。
 - QhIcon 内部临时 Material 映射：`0`。
-- `MainActivity.kt` 仍承载任务、矩阵、日历页面的具体页头槽位、日历投影和同步弹层；
-  新增功能继续禁止堆入该文件。
-- `QhCalendarAgenda`、`QhTaskEditor` 尚未形成独立组件 API；目前由页面级布局
-  和 `Qh*` 基础件组合。
-- 第一批页面仍有 `MaterialTheme.colorScheme.*` 取色点。它们继承
-  `QinghuiTheme`，不是 Material 默认组件皮肤，但下一批应统一换成
-  `Ink`、`Muted`、`Blue`、`BlueSoft`、`Canvas` 等语义 token。
+- 页面层 `MaterialTheme.colorScheme.*` 品牌取色：`0`。第一批页面已改用
+  `Ink`、`Muted`、`MutedStrong`、`Blue`、`BlueSoft`、`Canvas`、
+  `HighRed`、`RedSoft` 等语义 token。
+- `MainActivity.kt` 已从 5324 行降至 5055 行，仍承载任务/矩阵/日历页面的具体编排、
+  日历筛选和投影、同步弹层；新增功能继续禁止堆入该文件。
+- `QhTaskEditor.kt` 已独立但约 1176 行，超过单文件 800 行建议；下一步应拆出
+  顶部栏、高级表单和选择器，不改变外部回调契约。
+- 日历页面的筛选条、月份 Pager、年视图和展开定位仍在 `MainActivity.kt`，
+  时间轴与日期条已独立。
 - Gallery 与页面金标已使用真实 390×844 逻辑视口；与 HarmonyOS 同状态并排金标
   仍未完成。
 
@@ -131,6 +172,8 @@ SVG 文件数量、Gallery 数据一致性、debug Activity 注册和第一批�
 
 ## 6. 下一批计划
 
-1. 抽取 `QhCalendarAgenda` 和 `QhTaskEditor`，把组件清单扩展到完整页面骨架。
-2. 把第一批页面的 `MaterialTheme.colorScheme.*` 统一迁到语义 token。
-3. 与 HarmonyOS 使用同一组 390×844 页面金标和手势脚本做并排验收。
+1. 拆分 `QhTaskEditor.kt` 的顶部栏、高级表单、重复/日期选择器，把单文件控制在
+   800 行以内。
+2. 继续把日历筛选条、月份分页和年视图从 `MainActivity.kt` 抽成页面级组件。
+3. 与 HarmonyOS 使用同一组 390×844 页面金标、200% 字体和手势脚本做并排验收。
+4. 按 `tools/qh_usage_audit.sh --strict` 保持五项静态欠账为 0。

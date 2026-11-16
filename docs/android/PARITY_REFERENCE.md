@@ -45,6 +45,7 @@ tools/qh_page_goldens.sh
 - 已完成：`预约牙科复诊`。
 - 收集箱：`归档本周会议记录`，筛选条件为 `工作 · #本周`。
 - 重复编辑：`每周复盘项目进度`，含日期、时间、检查清单和每周规则。
+- 时间轴：17–19 日三日视图，17 日含 11:00、15:00、18:00 任务。
 - 矩阵：`上线前回归检查`、`规划下季度路线`、`回复合作方邮件`、
   `整理阅读清单`，四个象限均有卡片。
 
@@ -55,8 +56,10 @@ tools/qh_page_goldens.sh
 | 今天 | 浅色/深色 | `evidence/pages/today-light.png`、`today-dark.png` | 启动固定数据后默认今天 |
 | 收集箱 | 浅色 | `inbox-light.png` | 固定数据直接进入收集箱，保留 `工作 · #本周` 筛选 |
 | 快速录入 | 浅色/深色 | `quick-add-light.png`、`quick-add-dark.png` | FAB 或分享文本打开；标题、描述、日期与提醒 chip |
-| 任务编辑器 | 浅色 | `task-editor-light.png` | 打开 `每周复盘项目进度` |
+| 任务编辑器顶部 | 浅色 | `task-editor-top.png` | 打开 `每周复盘项目进度`，显示标题、描述、清单、日期和重复入口 |
+| 任务编辑器高级 | 浅色 | `task-editor-advanced.png` | 任务编辑器点“更多设置” |
 | 日历 | 浅色/深色 | `calendar-expanded-light.png`、`calendar-expanded-dark.png` | 月视图点击 17 日，展开当天任务 |
+| 三日时间轴 | 浅色/深色 | `agenda-light.png`、`agenda-dark.png` | 固定数据进入 17–19 日三日视图 |
 | 矩阵 | 浅色 | `matrix-light.png` | 底栏切到矩阵 |
 | 设置 | 浅色/深色 | `settings-light.png`、`settings-dark.png` | 抽屉 → 设置 |
 | 设置底栏顺序 | 浅色 | `settings-light-bottom.png` | 设置页向下滚动到主导航 |
@@ -65,6 +68,8 @@ tools/qh_page_goldens.sh
 | 200% 月历 | 深色 | `calendar-month-font200.png` | 系统 `font_scale=2.0` 后打开未展开月历 |
 | 200% 月历展开 | 深色 | `calendar-expanded-font200.png` | 放大字体后点击 17 日展开 |
 | 200% 快速录入 | 深色 | `quick-add-font200.png` | 系统 `font_scale=2.0` 后打开快速录入 |
+| 200% 时间轴 | 深色 | `agenda-font200.png` | 系统 `font_scale=2.0` 后进入三日视图 |
+| 200% 编辑器 | 深色 | `task-editor-font200.png` | 系统 `font_scale=2.0` 后打开重复任务编辑器 |
 
 Gallery 截图位于 `evidence/gallery-light.png`、`gallery-dark.png` 和
 `gallery-states.png`，同样使用 390×844 逻辑视口。
@@ -82,6 +87,11 @@ Gallery 截图位于 `evidence/gallery-light.png`、`gallery-dark.png` 和
   不使用完成勾选或滑动完成。
 - `QhCalendarMonthGrid`：7 列日期、今天/选中/非本月状态、分类圆点、任务标题条、
   `+N` 和日期点击回调；月份分页和展开布局仍由页面层控制。
+- `QhCalendarAgenda`：可选日期条 + 时间轴；左侧小时刻度、全天区、当前时间线和
+  自动滚动；任务点击、空档日期/时间回传；日期条和单日时间轴拖动单次最多翻一页。
+- `QhTaskEditor`：主顶部栏为返回、清单、优先级、保存、更多；主内容为完成、
+  日期/时间、重复、标题、描述、检查项、标签；高级区为分类、上级任务、结束时间、
+  提醒、看板、链接和删除。组件只接收固定 props 和回调，不依赖主页面私有状态。
 
 ## 5. 对比度
 
@@ -114,8 +124,10 @@ Gallery 截图位于 `evidence/gallery-light.png`、`gallery-dark.png` 和
 已知欠账：
 
 - 46 个图标全部来自 `design/icons/svg/`；QhIcon 内部临时 Material 映射为 0。
-- 任务、矩阵、日历页面的具体槽位仍位于 `MainActivity.kt`，共享外壳已抽成
-  `QhPageHeader`。
-- 第一批页面仍有 `MaterialTheme.colorScheme.*` 取色点，后续迁到语义 token。
+- 任务、矩阵、日历页面的具体编排仍位于 `MainActivity.kt`；共享外壳已抽成
+  `QhPageHeader`，时间轴和编辑器已独立。
+- 第一批页面 `MaterialTheme.colorScheme.*` 品牌取色为 0，静态审计已清零。
+- `QhTaskEditor.kt` 仍超过单文件 800 行建议，下一批拆顶部栏和高级表单。
+- 日历筛选条、月份 Pager、年视图和展开定位仍在 `MainActivity.kt`。
 - 尚未与 HarmonyOS 做同状态 390 宽并排金标和同手势录屏。
 - 本轮按负责人要求未运行 500 条 Release 性能门禁。

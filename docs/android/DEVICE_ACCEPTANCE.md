@@ -21,14 +21,15 @@
 
 - JVM 单测：66 个，0 失败。
 - Lint：0 error，87 warning。
-- Compose 交互回归：26 个，46.266 秒，全部通过。
+- Compose 交互回归：29 个，46.165 秒，全部通过。
 - `tools/qh_usage_audit.sh`：
   - 页面层 Material3 视觉组件：0；
   - 页面层直接 Material3 `Icon`：0；
   - 页面层直接 Material Icons 导入：0；
   - 原生日期/时间选择器：0；
   - 统一 SVG 图标：46；
-  - QhIcon 内部临时 Material 映射：0。
+  - QhIcon 内部临时 Material 映射：0；
+  - 页面层 `MaterialTheme.colorScheme` 取色：0。
 
 图标预览与浅色/深色 Gallery：
 
@@ -72,7 +73,9 @@
 - 收集箱：`工作 · #本周` 分类和标签筛选。
 - 快速录入：标题、描述、日期、18:00 提醒。
 - 任务编辑器：标题、描述、检查清单、日期、每周重复入口。
+- 任务编辑器高级：分类、上级任务、结束时间、提醒、看板、链接、删除。
 - 日历：日程月历展开当天任务。
+- 三日时间轴：当前时间线、自动定位、任务条和日期条。
 - 矩阵：四个象限均有任务卡。
 - 设置：主题、字号、品牌配色；第二张覆盖底栏顺序。
 - 深色补：今天、快速录入、日历、设置。
@@ -86,8 +89,12 @@
 - `docs/android/evidence/pages/quick-add-light.png`
 - `docs/android/evidence/pages/quick-add-dark.png`
 - `docs/android/evidence/pages/task-editor-light.png`
+- `docs/android/evidence/pages/task-editor-top.png`
+- `docs/android/evidence/pages/task-editor-advanced.png`
 - `docs/android/evidence/pages/calendar-expanded-light.png`
 - `docs/android/evidence/pages/calendar-expanded-dark.png`
+- `docs/android/evidence/pages/agenda-light.png`
+- `docs/android/evidence/pages/agenda-dark.png`
 - `docs/android/evidence/pages/matrix-light.png`
 - `docs/android/evidence/pages/settings-light.png`
 - `docs/android/evidence/pages/settings-light-bottom.png`
@@ -97,6 +104,8 @@
 - `docs/android/evidence/pages/calendar-month-font200.png`
 - `docs/android/evidence/pages/calendar-expanded-font200.png`
 - `docs/android/evidence/pages/quick-add-font200.png`
+- `docs/android/evidence/pages/agenda-font200.png`
+- `docs/android/evidence/pages/task-editor-font200.png`
 - `docs/android/evidence/icons/qh-icons-overview.png`
 - `docs/android/evidence/icons/gallery-light.png`
 - `docs/android/evidence/icons/gallery-dark.png`
@@ -107,8 +116,10 @@
 
 - 快速录入：分享文本 `今天18:00核对发布清单 提前30分钟`，保存后任务
   `核对发布清单` 出现在今天页，计数从 3 增至 4。
+- 三日时间轴：启动后当前时间线定位到 05:00 附近；点击 18 日 10:00 空档，
+  编辑器以 `11月18日 星期三` 和 `10:00` 打开。
 - 任务编辑：点击任务打开编辑器，控件树包含“保存任务”“更多设置”和任务标题；
-  返回后回到任务页。
+  点保存后编辑器关闭；高级区点“删除任务”会提示“删除重复系列？”并说明影响全部日期。
 - 日历：横向滑动前进一个月后返回；点击当天日期展开任务面板，系统返回收起面板。
 - 矩阵：滚动左上象限时右上象限保持位置；点击象限任务卡打开编辑器。
 - 设置：侧栏打开设置，返回后回到今天页。
@@ -123,12 +134,15 @@
 - 快速录入标题在大字体下允许多行，sheet 最大高度提高，日期/提醒 chip、
   “详细设置”和“添加任务”仍可达。
 - 设置、底栏和筛选 chip 保持可点击面积。
+- 时间轴在 200% 字体下扩大小时行高和任务条高度，日期条标题不被截断。
+- 编辑器日期/时间胶囊在 200% 字体下允许两行，保存按钮仍完整可见。
 
 ## 6. 残余风险
 
 - 46 个图标已经全部使用 `design/icons/svg/`；QhIcon 内部临时 Material 映射为 0。
-- 任务、矩阵、日历页面的具体槽位仍在 `MainActivity.kt`；共享页头外壳已是
-  `QhPageHeader`。
-- 第一批页面仍有 `MaterialTheme.colorScheme.*` 取色点。
+- 任务、矩阵、日历页面的具体编排仍在 `MainActivity.kt`（5055 行）；共享页头外壳
+  已是 `QhPageHeader`。
+- 第一批页面 `MaterialTheme.colorScheme.*` 品牌取色为 0。
+- `QhTaskEditor.kt` 仍超过单文件 800 行建议，需要继续拆分顶部栏和高级表单。
 - 未与 HarmonyOS 做同状态 390 宽并排金标和同手势录屏。
 - 本轮未重新跑 Release 性能门禁，沿用上一轮模拟器基线仅作参考。

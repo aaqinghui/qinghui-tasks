@@ -53,6 +53,7 @@ class QhGoldenSeedActivity : Activity() {
         )
         TaskDatabase(context).use { it.upsertAll(goldenTasks(date, today)) }
         val calendar = scenario == "calendar"
+        val agenda = scenario == "agenda"
         val matrix = scenario == "matrix"
         val inbox = scenario == "inbox"
         TaskUiStateStore(context).save(
@@ -60,11 +61,12 @@ class QhGoldenSeedActivity : Activity() {
                 tab = if (inbox) "Inbox" else "Today",
                 section = when {
                     calendar -> "Calendar"
+                    agenda -> "Calendar"
                     matrix -> "Matrix"
                     else -> "Tasks"
                 },
                 selectedDate = date,
-                calendarViewMode = "Month",
+                calendarViewMode = if (agenda) "ThreeDay" else "Month",
                 calendarMonthStyle = "Schedule",
                 calendarWeekGrid = true,
                 taskSortMode = "Date",

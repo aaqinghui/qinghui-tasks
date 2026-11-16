@@ -20,10 +20,11 @@ PLATFORM_DIALOG_PATTERN='android\.app\.(DatePickerDialog|TimePickerDialog)'
 TEMP_MATERIAL_PATTERN='= Icons\.(AutoMirrored\.)?(Filled|Outlined)\.[A-Za-z0-9_]+'
 PAGE_MATERIAL_ICON_IMPORT_PATTERN='^import androidx\.compose\.material\.icons'
 DIRECT_ICON_IMPORT_PATTERN='^import androidx\.compose\.material3\.Icon$'
+MATERIAL_COLOR_PATTERN='MaterialTheme\.colorScheme\.'
 TARGET_FILES=(
   MainActivity.kt
   QuickAddDialog.kt
-  TaskEditorSheet.kt
+  QhTaskEditor.kt
   TaskFilterUi.kt
   RepeatSettingsSheet.kt
   AppSettingsScreen.kt
@@ -62,12 +63,17 @@ collect_direct_icon_imports() {
     --glob '!**/design/**' || true
 }
 
+collect_material_colors() {
+  rg -n "$MATERIAL_COLOR_PATTERN" "$APP_SRC" --glob '*.kt' || true
+}
+
 VISUAL_DEBT="$(collect_visual)"
 PLATFORM_DIALOG_DEBT="$(collect_platform_dialogs)"
 TEMP_MATERIAL_DEBT="$(collect_temp_material_mappings)"
 TEMP_MATERIAL_UNIQUE="$(printf '%s\n' "$TEMP_MATERIAL_DEBT" | sed -n 's/.*Icons\.//p' | sort -u)"
 PAGE_MATERIAL_ICON_DEBT="$(collect_page_material_icon_imports)"
 DIRECT_ICON_DEBT="$(collect_direct_icon_imports)"
+MATERIAL_COLOR_DEBT="$(collect_material_colors)"
 if [[ -f design/icons/icons.json ]]; then
   read -r SVG_SOURCE_COUNT TEMP_SOURCE_COUNT SVG_FILE_COUNT <<< "$(python3 - <<'PY'
 import glob
@@ -132,6 +138,13 @@ else
   printf '%s\n' "$DIRECT_ICON_DEBT"
 fi
 
+print_section "页面层语义色"
+if [[ -z "$MATERIAL_COLOR_DEBT" ]]; then
+  echo "PASS：页面层没有使用 MaterialTheme.colorScheme 作为品牌取色。"
+else
+  printf '%s\n' "$MATERIAL_COLOR_DEBT"
+fi
+
 print_section "统一 SVG 图标源"
 if [[ -f design/icons/icons.json && -f design/icons/README.md && -f design/icons/LICENSE-APACHE-2.0 ]]; then
   printf 'SVG 图标：%s；临时 Material 语义：%s；SVG 文件：%s\n' \
@@ -172,7 +185,9 @@ print_section "页面级 Qh 结构"
 for file in \
   "$APP_SRC/design/QhDrawer.kt" \
   "$APP_SRC/design/QhPageHeader.kt" \
-  "$APP_SRC/design/QhIcon.kt"; do
+  "$APP_SRC/design/QhIcon.kt" \
+  "$APP_SRC/design/QhCalendarAgenda.kt" \
+  "$APP_SRC/QhTaskEditor.kt"; do
   if [[ -f "$file" ]]; then
     echo "PASS：${file#"$APP_SRC"/}"
   else
@@ -230,6 +245,7 @@ VISUAL_COUNT="$(count_lines "$VISUAL_DEBT")"
 PLATFORM_COUNT="$(count_lines "$PLATFORM_DIALOG_DEBT")"
 PAGE_MATERIAL_ICON_COUNT="$(count_lines "$PAGE_MATERIAL_ICON_DEBT")"
 TEMP_MATERIAL_COUNT="$(count_lines "$TEMP_MATERIAL_DEBT")"
+MATERIAL_COLOR_COUNT="$(count_lines "$MATERIAL_COLOR_DEBT")"
 
 print_section "汇总"
 printf 'Material 视觉组件欠账：%s\n' "$VISUAL_COUNT"
@@ -238,8 +254,9 @@ printf '页面层直接 Material Icons 导入：%s\n' "$PAGE_MATERIAL_ICON_COUNT
 printf 'QhIcon 内部临时 Material 映射：%s\n' "$TEMP_MATERIAL_COUNT"
 printf '统一 SVG 图标：%s\n' "$SVG_SOURCE_COUNT"
 printf '页面层直接 Material3 Icon 导入：%s\n' "$(count_lines "$DIRECT_ICON_DEBT")"
+printf '页面层 MaterialTheme.colorScheme 取色：%s\n' "$MATERIAL_COLOR_COUNT"
 
-if [[ "$STRICT" -eq 1 && $((VISUAL_COUNT + PLATFORM_COUNT + PAGE_MATERIAL_ICON_COUNT + TEMP_MATERIAL_COUNT)) -gt 0 ]]; then
+if [[ "$STRICT" -eq 1 && $((VISUAL_COUNT + PLATFORM_COUNT + PAGE_MATERIAL_ICON_COUNT + TEMP_MATERIAL_COUNT + MATERIAL_COLOR_COUNT)) -gt 0 ]]; then
   exit 1
 fi
 exit 0
