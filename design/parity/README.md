@@ -38,6 +38,15 @@
   `design/parity/golden/`。
 - 截图必须包含完整页面，不裁剪状态栏和底栏。
 
+并排比对可使用仓库脚本：
+
+```bash
+python3 tools/parity_compare.py android.png harmony.png out.png --diff
+```
+
+脚本把两张图归一化到 390 宽，输出并排图和像素差异热图；差异图只用于定位，
+不替代布局、交互和允许差异清单的人工判断。
+
 ## 录屏协议
 
 同一段 10 秒手势脚本，至少覆盖：
