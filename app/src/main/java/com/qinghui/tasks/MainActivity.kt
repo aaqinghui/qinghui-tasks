@@ -78,6 +78,7 @@ import com.qinghui.tasks.design.QhCalendarAgenda
 import com.qinghui.tasks.design.QhCalendarDateStrip
 import com.qinghui.tasks.design.QhCalendarFilterStrip
 import com.qinghui.tasks.design.QhCalendarMonthPager
+import com.qinghui.tasks.design.QhCalendarPageHeader
 import com.qinghui.tasks.design.QhCalendarYearView
 import com.qinghui.tasks.design.QhEmptyState
 import com.qinghui.tasks.design.QhPageHeader
@@ -288,37 +289,6 @@ internal fun dateForCalendarMonthPage(
     val targetMonth = baseMonth.plusMonths((page - centerPage).toLong())
     val selected = runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() }
     return targetMonth.atDay(selected.dayOfMonth.coerceAtMost(targetMonth.lengthOfMonth())).toString()
-}
-
-private fun calendarPageTitle(selectedDate: String, mode: CalendarViewMode): String {
-    val selected = runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() }
-    return when (mode) {
-        CalendarViewMode.Month -> selected.format(DateTimeFormatter.ofPattern("yyyy年M月", Locale.CHINA))
-        CalendarViewMode.Year -> "${selected.year}年"
-        CalendarViewMode.Week -> {
-            val start = selected.minusDays((selected.dayOfWeek.value - 1).toLong())
-            "${start.format(DateTimeFormatter.ofPattern("M月d日", Locale.CHINA))} – ${start.plusDays(6).format(DateTimeFormatter.ofPattern("M月d日", Locale.CHINA))}"
-        }
-        CalendarViewMode.ThreeDay -> "${selected.format(DateTimeFormatter.ofPattern("M月d日", Locale.CHINA))} · 三日"
-        CalendarViewMode.Day -> selected.format(DateTimeFormatter.ofPattern("M月d日 EEEE", Locale.CHINA))
-        CalendarViewMode.List -> "${selected.format(DateTimeFormatter.ofPattern("M月d日", Locale.CHINA))} 起"
-    }
-}
-
-private fun calendarCompactPageTitle(selectedDate: String, mode: CalendarViewMode): String {
-    val selected = runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() }
-    return when (mode) {
-        CalendarViewMode.Month -> "%d.%02d".format(selected.year, selected.monthValue)
-        CalendarViewMode.Year -> selected.year.toString()
-        CalendarViewMode.Week -> {
-            val start = selected.minusDays((selected.dayOfWeek.value - 1).toLong())
-            val end = start.plusDays(6)
-            "${start.monthValue}.${start.dayOfMonth}–${end.monthValue}.${end.dayOfMonth}"
-        }
-        CalendarViewMode.ThreeDay -> "${selected.monthValue}.${selected.dayOfMonth} · 3日"
-        CalendarViewMode.Day -> "${selected.monthValue}月${selected.dayOfMonth}日"
-        CalendarViewMode.List -> "${selected.monthValue}月${selected.dayOfMonth}日"
-    }
 }
 
 internal fun calendarAgendaDateLabel(date: String): String {
@@ -1973,13 +1943,12 @@ private fun QinghuiApp(
                     }
                     MainSection.Calendar -> {
                     Column(Modifier.fillMaxSize()) {
-                        CalendarPageHeader(
+                        QhCalendarPageHeader(
                             selectedDate = selectedDate,
                             calendarViewMode = calendarViewMode,
                             calendarMonthStyle = calendarMonthStyle,
                             calendarWeekGrid = calendarWeekGrid,
                             pendingCount = currentTasks.count { !it.completed },
-                            query = query,
                             searchOpen = searchOpen && activeSection == mainSection,
                             onPrevious = { selectedDate = calendarStep(selectedDate, calendarViewMode, -1) },
                             onNext = { selectedDate = calendarStep(selectedDate, calendarViewMode, 1) },
@@ -1994,7 +1963,12 @@ private fun QinghuiApp(
                             onToggleSearch = {
                                 if (searchOpen) closeSearch() else searchOpen = true
                             },
-                            onQueryChange = { query = it },
+                            searchContent = {
+                                HeaderSearchField(
+                                    query = query,
+                                    onQueryChange = { query = it },
+                                )
+                            },
                         )
                         key(query.isNotBlank()) {
                             CalendarPageContent(
@@ -3178,219 +3152,6 @@ private fun MatrixPageHeader(
                 onSelectProject = onSelectProject,
                 onSelectTag = onSelectTag,
             )
-        }
-    }
-}
-
-@Composable
-private fun CalendarPageHeader(
-    selectedDate: String,
-    calendarViewMode: CalendarViewMode,
-    calendarMonthStyle: CalendarMonthStyle,
-    calendarWeekGrid: Boolean,
-    pendingCount: Int,
-    query: String,
-    searchOpen: Boolean,
-    onPrevious: () -> Unit,
-    onNext: () -> Unit,
-    onToday: () -> Unit,
-    onPickDate: () -> Unit,
-    onSelectMode: (CalendarViewMode) -> Unit,
-    onSelectMonthStyle: (CalendarMonthStyle) -> Unit,
-    onToggleWeekGrid: () -> Unit,
-    onOpenDrawer: () -> Unit,
-    onToggleSearch: () -> Unit,
-    onQueryChange: (String) -> Unit,
-) {
-    val largeFont = LocalDensity.current.fontScale >= 1.5f
-    val title = if (largeFont) {
-        calendarCompactPageTitle(selectedDate, calendarViewMode)
-    } else {
-        calendarPageTitle(selectedDate, calendarViewMode)
-    }
-    val subtitle = if (largeFont) {
-        "${calendarViewMode.title}视图 · $pendingCount 项"
-    } else {
-        "${calendarViewMode.title}视图 · $pendingCount 项待完成"
-    }
-    QhPageHeader {
-        if (largeFont) {
-            Row(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onOpenDrawer) {
-                    Icon(Icons.Filled.Menu, contentDescription = "打开清单导航", tint = Ink)
-                }
-                IconButton(onClick = onPrevious) {
-                    Icon(Icons.Filled.ChevronLeft, contentDescription = "上一个时间段", tint = Ink)
-                }
-                Text(
-                    title,
-                    modifier = Modifier.weight(1f),
-                    color = Ink,
-                    style = MaterialTheme.typography.headlineSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
-                IconButton(onClick = onNext) {
-                    Icon(Icons.Filled.ChevronRight, contentDescription = "下一个时间段", tint = Ink)
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 20.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    subtitle,
-                    modifier = Modifier.weight(1f),
-                    color = Muted,
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                CalendarOverflowButton(
-                    calendarViewMode = calendarViewMode,
-                    calendarMonthStyle = calendarMonthStyle,
-                    calendarWeekGrid = calendarWeekGrid,
-                    searchOpen = searchOpen,
-                    onToday = onToday,
-                    onPickDate = onPickDate,
-                    onToggleSearch = onToggleSearch,
-                    onSelectMode = onSelectMode,
-                    onSelectMonthStyle = onSelectMonthStyle,
-                    onToggleWeekGrid = onToggleWeekGrid,
-                )
-            }
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onOpenDrawer) {
-                    Icon(Icons.Filled.Menu, contentDescription = "打开清单导航", tint = Ink)
-                }
-                IconButton(onClick = onPrevious) {
-                    Icon(Icons.Filled.ChevronLeft, contentDescription = "上一个时间段", tint = Ink)
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        title,
-                        color = Ink,
-                        style = MaterialTheme.typography.headlineSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        subtitle,
-                        color = Muted,
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
-                IconButton(onClick = onNext) {
-                    Icon(Icons.Filled.ChevronRight, contentDescription = "下一个时间段", tint = Ink)
-                }
-                CalendarOverflowButton(
-                    calendarViewMode = calendarViewMode,
-                    calendarMonthStyle = calendarMonthStyle,
-                    calendarWeekGrid = calendarWeekGrid,
-                    searchOpen = searchOpen,
-                    onToday = onToday,
-                    onPickDate = onPickDate,
-                    onToggleSearch = onToggleSearch,
-                    onSelectMode = onSelectMode,
-                    onSelectMonthStyle = onSelectMonthStyle,
-                    onToggleWeekGrid = onToggleWeekGrid,
-                )
-            }
-        }
-        if (searchOpen) {
-            HeaderSearchField(query = query, onQueryChange = onQueryChange)
-        }
-    }
-}
-
-@Composable
-private fun CalendarOverflowButton(
-    calendarViewMode: CalendarViewMode,
-    calendarMonthStyle: CalendarMonthStyle,
-    calendarWeekGrid: Boolean,
-    searchOpen: Boolean,
-    onToday: () -> Unit,
-    onPickDate: () -> Unit,
-    onToggleSearch: () -> Unit,
-    onSelectMode: (CalendarViewMode) -> Unit,
-    onSelectMonthStyle: (CalendarMonthStyle) -> Unit,
-    onToggleWeekGrid: () -> Unit,
-) {
-    var menuExpanded by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { menuExpanded = true }) {
-            Icon(Icons.Filled.MoreVert, contentDescription = "日历视图与更多", tint = Ink)
-        }
-        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-            DropdownMenuItem(
-                text = { Text("回到今天") },
-                onClick = { menuExpanded = false; onToday() },
-            )
-            DropdownMenuItem(
-                text = { Text("选择日期") },
-                onClick = { menuExpanded = false; onPickDate() },
-            )
-            DropdownMenuItem(
-                text = { Text(if (searchOpen) "关闭搜索" else "搜索任务") },
-                onClick = { menuExpanded = false; onToggleSearch() },
-            )
-            HorizontalDivider()
-            CalendarViewMode.entries.forEach { mode ->
-                DropdownMenuItem(
-                    text = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("${mode.title}视图", modifier = Modifier.weight(1f))
-                            if (calendarViewMode == mode) {
-                                Icon(Icons.Filled.Check, contentDescription = null, tint = Blue, modifier = Modifier.size(17.dp))
-                            }
-                        }
-                    },
-                    onClick = { menuExpanded = false; onSelectMode(mode) },
-                )
-            }
-            if (calendarViewMode == CalendarViewMode.Month) {
-                HorizontalDivider()
-                Text(
-                    "月历显示",
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    color = Muted,
-                    style = MaterialTheme.typography.labelMedium,
-                )
-                CalendarMonthStyle.entries.forEach { style ->
-                    DropdownMenuItem(
-                        text = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    if (style == CalendarMonthStyle.Compact) "简约月历" else "日程月历",
-                                    modifier = Modifier.weight(1f),
-                                )
-                                if (calendarMonthStyle == style) {
-                                    Icon(Icons.Filled.Check, contentDescription = null, tint = Blue, modifier = Modifier.size(17.dp))
-                                }
-                            }
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onSelectMonthStyle(style)
-                        },
-                    )
-                }
-            }
-            if (calendarViewMode == CalendarViewMode.Week) {
-                HorizontalDivider()
-                DropdownMenuItem(
-                    text = { Text(if (calendarWeekGrid) "切换到周列表" else "切换到周网格") },
-                    onClick = { menuExpanded = false; onToggleWeekGrid() },
-                )
-            }
         }
     }
 }
