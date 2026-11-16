@@ -1,8 +1,6 @@
 package com.qinghui.tasks
 
 import android.Manifest
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
 import android.content.BroadcastReceiver
 import android.content.Intent
 import android.content.Context
@@ -103,11 +101,13 @@ import androidx.compose.material.icons.outlined.GridView
 import com.qinghui.tasks.design.QhAlertDialog as AlertDialog
 import com.qinghui.tasks.design.QhButton as Button
 import com.qinghui.tasks.design.QhCheckbox as Checkbox
+import com.qinghui.tasks.design.QhDrawer
+import com.qinghui.tasks.design.QhPageHeader
 import com.qinghui.tasks.design.QhTaskRow
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.qinghui.tasks.design.QhFloatingActionButton as FloatingActionButton
 import com.qinghui.tasks.design.QhHorizontalDivider as HorizontalDivider
-import androidx.compose.material3.Icon
+import com.qinghui.tasks.design.QhIcon as Icon
 import com.qinghui.tasks.design.QhIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
 import com.qinghui.tasks.design.QhOutlinedTextField as OutlinedTextField
@@ -235,7 +235,7 @@ import java.util.Calendar
 import java.util.Locale
 import kotlin.math.abs
 
-private enum class TaskTab(val title: String) {
+internal enum class TaskTab(val title: String) {
     Inbox("收集箱"), Today("今天"), Upcoming("未来 7 天"), Lists("清单"), Matrix("矩阵"), Calendar("日历")
 }
 
@@ -1763,7 +1763,7 @@ private fun QinghuiApp(
                 Column(
                     Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
                 ) {
-                    TaskNavigationDrawer(
+                    QhDrawer(
                     tasks = tasks,
                     categories = categories,
                     projects = projects,
@@ -3072,7 +3072,7 @@ private fun TaskPageHeader(
     onShowSort: () -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().background(Surface).statusBarsPadding()) {
+    QhPageHeader {
         Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -3143,7 +3143,6 @@ private fun TaskPageHeader(
         if (searchOpen) {
             HeaderSearchField(query = query, onQueryChange = onQueryChange)
         }
-        HorizontalDivider(color = Line, thickness = 1.dp)
     }
 }
 
@@ -3165,7 +3164,7 @@ private fun MatrixPageHeader(
     onSelectProject: (String) -> Unit,
     onSelectTag: (String) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().background(Surface).statusBarsPadding()) {
+    QhPageHeader {
         Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 4.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -3203,7 +3202,6 @@ private fun MatrixPageHeader(
                 onSelectTag = onSelectTag,
             )
         }
-        HorizontalDivider(color = Line, thickness = 1.dp)
     }
 }
 
@@ -3238,7 +3236,7 @@ private fun CalendarPageHeader(
     } else {
         "${calendarViewMode.title}视图 · $pendingCount 项待完成"
     }
-    Column(Modifier.fillMaxWidth().background(Surface).statusBarsPadding()) {
+    QhPageHeader {
         if (largeFont) {
             Row(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp),
@@ -3333,7 +3331,6 @@ private fun CalendarPageHeader(
         if (searchOpen) {
             HeaderSearchField(query = query, onQueryChange = onQueryChange)
         }
-        HorizontalDivider(color = Line, thickness = 1.dp)
     }
 }
 
@@ -4337,224 +4334,6 @@ private fun CalendarTaskChip(task: Task, columnWidth: androidx.compose.ui.unit.D
 }
 
 @Composable
-private fun TaskNavigationDrawer(
-    tasks: List<Task>,
-    categories: List<TaskCategory>,
-    projects: List<TaskProject>,
-    selectedCategory: String,
-    selectedProjectId: String,
-    selectedTab: TaskTab,
-    savedFilters: List<SavedTaskFilter>,
-    activeFilterId: String,
-    taskRoutesActive: Boolean,
-    onNavigate: (TaskTab) -> Unit,
-    onSelectCategory: (String) -> Unit,
-    onSelectProject: (String) -> Unit,
-    onSearch: () -> Unit,
-    onManage: () -> Unit,
-    onSelectFilter: (SavedTaskFilter) -> Unit,
-    onShowCompleted: () -> Unit,
-    onSettings: () -> Unit,
-) {
-    val today = Task.today()
-    val todayDate = remember(today) { LocalDate.parse(today) }
-    val activeTasks = tasks.filter { !it.completed && !it.isAbandoned }
-    val inboxCount = activeTasks.count { it.projectId == "inbox" }
-    val todayCount = activeTasks.count { it.scheduleDate.isNotBlank() && it.scheduleDate <= today }
-    val upcomingStart = todayDate.plusDays(1)
-    val upcomingEnd = todayDate.plusDays(7)
-    val upcomingCount = tasks.filter { !it.completed && !it.deleted && !it.isAbandoned }.flatMap { task ->
-        if (task.supportsRepeatExpansion()) task.repeatOccurrences(upcomingStart, upcomingEnd) else listOf(task)
-    }.count { calendarTaskOverlaps(it, upcomingStart, upcomingEnd) }
-    val largeFont = LocalDensity.current.fontScale >= 1.5f
-    val shortcutWidth = if (largeFont) 104.dp else 68.dp
-    val shortcutHeight = if (largeFont) 92.dp else 72.dp
-    Column(Modifier.fillMaxSize().background(Surface)) {
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 17.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp),
-        ) {
-            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Blue),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("清", color = Color.White, style = MaterialTheme.typography.titleLarge)
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("清辉清单", color = Ink, style = MaterialTheme.typography.titleLarge)
-                    Text("任务与日程", color = Muted, style = MaterialTheme.typography.bodySmall)
-                }
-                IconButton(onClick = onSearch, modifier = Modifier.size(42.dp)) {
-                    Icon(Icons.Filled.Search, contentDescription = "搜索", tint = Muted, modifier = Modifier.size(21.dp))
-                }
-                IconButton(onClick = onSettings, modifier = Modifier.size(42.dp)) {
-                    Icon(Icons.Filled.Settings, contentDescription = "设置", tint = Muted, modifier = Modifier.size(21.dp))
-                }
-            }
-            LazyRow(
-                modifier = Modifier.fillMaxWidth().height(shortcutHeight),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(categories, key = { "drawer-category-${it.id}" }) { category ->
-                    DrawerCategoryShortcut(
-                        category = category,
-                        selected = taskRoutesActive && selectedCategory == category.id,
-                        width = shortcutWidth,
-                        onClick = { onSelectCategory(category.id) },
-                    )
-                }
-                item {
-                    Surface(
-                        modifier = Modifier.width(shortcutWidth).fillMaxHeight().clip(RoundedCornerShape(14.dp))
-                            .clickable { onNavigate(TaskTab.Lists) },
-                        color = if (taskRoutesActive && selectedTab == TaskTab.Lists && selectedProjectId == "全部") {
-                            BlueSoft
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                            Icon(Icons.Filled.Tune, contentDescription = null, tint = Blue, modifier = Modifier.size(21.dp))
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                "所有任务",
-                                color = Ink,
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 2,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            )
-                        }
-                    }
-                }
-            }
-            HorizontalDivider(Modifier.padding(vertical = 6.dp), color = Line)
-            DrawerRouteItem("收集箱", Icons.Filled.Inbox, taskRoutesActive && selectedTab == TaskTab.Inbox, onClick = { onSelectProject("inbox") }, count = inboxCount)
-            DrawerRouteItem("今天", Icons.Filled.Today, taskRoutesActive && selectedTab == TaskTab.Today, onClick = { onNavigate(TaskTab.Today) }, count = todayCount)
-            DrawerRouteItem("未来 7 天", Icons.AutoMirrored.Filled.EventNote, taskRoutesActive && selectedTab == TaskTab.Upcoming, onClick = { onNavigate(TaskTab.Upcoming) }, count = upcomingCount)
-            DrawerRouteItem(
-                "已完成",
-                Icons.Filled.CheckCircle,
-                selected = false,
-                onClick = onShowCompleted,
-                count = tasks.count { it.completed },
-            )
-            HorizontalDivider(Modifier.padding(vertical = 6.dp), color = Line)
-            if (savedFilters.isNotEmpty()) {
-                Text(
-                    "我的筛选器",
-                    color = Muted,
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.padding(start = 11.dp, top = 2.dp),
-                )
-                savedFilters.forEach { filter ->
-                    DrawerRouteItem(
-                        label = filter.name,
-                        icon = Icons.Filled.FilterAlt,
-                        selected = activeFilterId == filter.id && taskRoutesActive,
-                        onClick = { onSelectFilter(filter) },
-                        count = activeTasks.count { filter.criteria.matches(it, todayDate) },
-                    )
-                }
-                HorizontalDivider(Modifier.padding(vertical = 6.dp), color = Line)
-            }
-            Text("我的清单", color = Muted, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(start = 11.dp, top = 2.dp))
-            projects.filter { it.id != "inbox" && !it.archived }.forEach { project ->
-                DrawerProjectItem(project, taskRoutesActive && selectedProjectId == project.id, activeTasks.count { it.projectId == project.id }) {
-                    onSelectProject(project.id)
-                }
-            }
-            if (projects.none { it.id != "inbox" && !it.archived }) {
-                Text(
-                    "暂无自定义清单",
-                    color = Muted,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(start = 13.dp, top = 4.dp, bottom = 8.dp),
-                )
-            }
-        }
-        HorizontalDivider(color = Line)
-        Row(
-            Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 12.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TextButton(onClick = onManage, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(7.dp))
-                Text("管理")
-            }
-        }
-    }
-}
-
-@Composable
-private fun DrawerCategoryShortcut(
-    category: TaskCategory,
-    selected: Boolean,
-    width: androidx.compose.ui.unit.Dp,
-    onClick: () -> Unit,
-) {
-    val color = runCatching { Color(android.graphics.Color.parseColor(category.color)) }.getOrDefault(Blue)
-    Surface(
-        modifier = Modifier.width(width).fillMaxHeight().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick),
-        color = if (selected) color.copy(alpha = 0.13f) else MaterialTheme.colorScheme.surfaceVariant,
-        shape = RoundedCornerShape(14.dp),
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Text(category.icon.ifBlank { "•" }, color = color, fontSize = 24.sp, maxLines = 1)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                category.name,
-                color = if (selected) color else Ink,
-                style = MaterialTheme.typography.labelSmall,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            )
-        }
-    }
-}
-
-@Composable
-private fun DrawerRouteItem(
-    label: String,
-    icon: ImageVector,
-    selected: Boolean,
-    onClick: () -> Unit,
-    count: Int? = null,
-) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
-            .background(if (selected) Blue.copy(alpha = 0.11f) else Color.Transparent)
-            .clickable(onClick = onClick).padding(horizontal = 13.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Icon(icon, contentDescription = null, tint = if (selected) Blue else Muted, modifier = Modifier.size(20.dp))
-        Text(label, modifier = Modifier.weight(1f), color = if (selected) Blue else Ink, fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
-        if (count != null && count > 0) Text(count.toString(), color = Muted, fontSize = 12.sp)
-    }
-}
-
-@Composable
-private fun DrawerProjectItem(project: TaskProject, selected: Boolean, count: Int, onClick: () -> Unit) {
-    val color = runCatching { Color(android.graphics.Color.parseColor(project.color)) }.getOrDefault(Blue)
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
-            .background(if (selected) color.copy(alpha = 0.10f) else Color.Transparent)
-            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Box(Modifier.size(9.dp).clip(CircleShape).background(color))
-        Text(project.name, modifier = Modifier.weight(1f), color = if (selected) color else Ink, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (count > 0) Text(count.toString(), color = Muted, fontSize = 12.sp)
-    }
-}
-
-@Composable
 private fun NewProjectDialog(
     onDismiss: () -> Unit,
     onCreate: (String) -> Unit,
@@ -4939,610 +4718,6 @@ private fun RepeatEditChoiceDialog(
             }
         },
     )
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun TaskEditorDialog(
-    initialTask: Task?,
-    saving: Boolean,
-    initialTitle: String,
-    initialNote: String,
-    categories: List<TaskCategory>,
-    kanbanStatuses: List<TaskKanbanStatus>,
-    projects: List<TaskProject>,
-    taskOptions: List<Task>,
-    defaultProjectId: String,
-    defaultCategoryId: String,
-    defaultTagIdsJson: String,
-    defaultPriority: TaskPriority,
-    defaultDueDate: String,
-    defaultDueTime: String,
-    defaultReminderTimesJson: String,
-    onDismiss: () -> Unit,
-    onProjectTagsChanged: (String, List<ProjectTag>) -> Unit,
-    onSave: (String, String, String, String, String, String, TaskPriority, String, String, String, String, String, String, String, String, String) -> Unit,
-    onDelete: (Task) -> Unit,
-) {
-    val context = LocalContext.current
-    var title by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.title ?: initialTitle) }
-    var note by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.note ?: initialNote) }
-    var checklistItemsJson by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.checklistItemsJson.orEmpty()) }
-    var checklistInput by rememberSaveable(initialTask?.id) { mutableStateOf("") }
-    var tagIdsJson by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.tagIdsJson ?: defaultTagIdsJson) }
-    var tagInput by rememberSaveable(initialTask?.id) { mutableStateOf("") }
-    var date by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.dueDate ?: defaultDueDate) }
-    var time by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.dueTime ?: defaultDueTime) }
-    var endDate by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.endDate.orEmpty()) }
-    var endTime by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.endTime.orEmpty()) }
-    var url by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.url.orEmpty()) }
-    var reminderTimesJson by rememberSaveable(initialTask?.id) {
-        mutableStateOf(initialTask?.reminderTimesJson ?: defaultReminderTimesJson)
-    }
-    var repeatJson by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.repeatJson.orEmpty()) }
-    var parentId by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.parentId.orEmpty()) }
-    var priority by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.priority ?: defaultPriority) }
-    var category by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.categoryId ?: defaultCategoryId) }
-    var kanbanStatus by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.kanbanStatus.orEmpty()) }
-    var projectId by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.projectId ?: defaultProjectId) }
-    var showDeleteConfirmation by remember { mutableStateOf(false) }
-    var showRepeatSettings by remember { mutableStateOf(false) }
-    var parentMenuExpanded by remember { mutableStateOf(false) }
-    var kanbanStatusMenuExpanded by remember { mutableStateOf(false) }
-    var projectMenuExpanded by remember { mutableStateOf(false) }
-    var categoryMenuExpanded by remember { mutableStateOf(false) }
-    var showAdvanced by rememberSaveable(initialTask?.id) { mutableStateOf(false) }
-    val titleFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(initialTask?.id) {
-        if (initialTask == null) titleFocusRequester.requestFocus()
-    }
-    val checklistItems = remember(checklistItemsJson) { TaskChecklistItems.decode(checklistItemsJson) }
-    val tagIds = remember(tagIdsJson) { TaskTagIds.decode(tagIdsJson) }
-    fun updateChecklist(items: List<com.qinghui.tasks.data.TaskChecklistItem>) {
-        checklistItemsJson = TaskChecklistItems.encode(items)
-    }
-    fun updateTagIds(ids: List<String>) {
-        tagIdsJson = TaskTagIds.encode(ids)
-    }
-    val categoryChoices = if (categories.any { it.id == category }) categories else {
-        listOf(TaskCategory(category, category, "#27AE60")) + categories
-    }
-    val activeProjects = projects.filterNot { it.archived }
-    val projectChoices = if (activeProjects.any { it.id == projectId }) activeProjects else {
-        listOf(TaskProject(projectId, projectId, "#5479D4")) + activeProjects
-    }
-    val selectedProjectLabel = projectChoices.firstOrNull { it.id == projectId }
-        ?.let(::projectDisplayName)
-        ?: "收集箱"
-    val selectedCategoryLabel = categoryChoices.firstOrNull { it.id == category }?.name ?: "生活"
-    val parentChoices = taskOptions.filter {
-        !it.deleted && it.parentId.isNullOrBlank() && it.id != initialTask?.id && it.repeatSeriesId == null
-    }.distinctBy { it.id }
-    val parentLabel = parentChoices.firstOrNull { it.id == parentId }?.title ?: if (parentId.isBlank()) "无" else "上级任务不可用"
-    val isSingleOccurrence = initialTask?.repeatSeriesId != null && initialTask.repeatInstanceDate != null
-    val extraReminderTimes = remember(reminderTimesJson) { reminderTimeLabels(reminderTimesJson) }
-    val currentRepeatLabel = repeatRuleLabel(repeatJson)
-    val repeatConfig = remember(repeatJson) { runCatching { JSONObject(repeatJson) }.getOrElse { JSONObject() } }
-    val repeatEnabled = repeatConfig.optBoolean("enabled", false)
-    val validRepeatConfig = !repeatEnabled || runCatching {
-        val interval = repeatConfig.optInt("interval", 1)
-        interval in 1..99 && when (repeatConfig.optString("endType", "never")) {
-            "date" -> LocalDate.parse(repeatConfig.optString("endDate")) >=
-                LocalDate.parse(date.ifBlank { Task.today() })
-            "count" -> repeatConfig.optInt("endCount", 0) in 1..9999
-            else -> true
-        }
-    }.getOrDefault(false)
-    val validRepeatEnd = if (isSingleOccurrence) date.isNotBlank() else validRepeatConfig
-    val validDateRange = date.isBlank() || endDate.isBlank() || runCatching { LocalDate.parse(endDate) >= LocalDate.parse(date) }.getOrDefault(false)
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Box(
-            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface),
-            contentAlignment = Alignment.Center,
-        ) {
-            Surface(
-                modifier = Modifier.fillMaxSize().imePadding(),
-                shape = RoundedCornerShape(0.dp),
-                color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 0.dp,
-            ) {
-                Column(Modifier.fillMaxSize()) {
-                    Row(
-                        Modifier.fillMaxWidth().background(Surface).padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            when {
-                                initialTask == null -> "新建任务"
-                                isSingleOccurrence -> "编辑本次重复任务"
-                                else -> "编辑任务"
-                            },
-                            modifier = Modifier.weight(1f),
-                            color = Ink,
-                            style = MaterialTheme.typography.titleLarge,
-                        )
-                        IconButton(
-                            onClick = onDismiss,
-                            enabled = !saving,
-                            modifier = Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
-                        ) {
-                            Icon(Icons.Filled.Close, contentDescription = "关闭编辑", tint = MutedStrong, modifier = Modifier.size(20.dp))
-                        }
-                    }
-                    HorizontalDivider(color = Line)
-                    Column(
-                        modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                            .padding(horizontal = 18.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                if (isSingleOccurrence) {
-                    Surface(color = BlueSoft, shape = RoundedCornerShape(12.dp)) {
-                        Text(
-                            "只修改这一次，系列的其他日期保持不变。",
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            color = BluePressed,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                }
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    maxItemsInEachRow = 3,
-                ) {
-                    QuickAddActionChip(
-                        label = if (date.isBlank()) "设日期" else date,
-                        selected = date.isNotBlank(),
-                        icon = Icons.Filled.CalendarMonth,
-                    ) {
-                        val initial = runCatching { LocalDate.parse(date) }.getOrElse { runCatching { LocalDate.parse(defaultDueDate) }.getOrElse { LocalDate.now() } }
-                        DatePickerDialog(context, { _, year, month, day -> date = "%04d-%02d-%02d".format(year, month + 1, day) }, initial.year, initial.monthValue - 1, initial.dayOfMonth).show()
-                    }
-                    QuickAddActionChip(
-                        label = if (time.isBlank()) "设时间" else time,
-                        selected = time.isNotBlank(),
-                        icon = Icons.Filled.Notifications,
-                    ) {
-                        val pieces = time.split(":")
-                        val hour = pieces.getOrNull(0)?.toIntOrNull() ?: 9
-                        val minute = pieces.getOrNull(1)?.toIntOrNull() ?: 0
-                        TimePickerDialog(context, { _, h, m -> time = "%02d:%02d".format(h, m) }, hour, minute, true).show()
-                    }
-                    QuickAddActionChip(
-                        label = if (extraReminderTimes.isEmpty()) "提醒" else "提醒 ${extraReminderTimes.size}",
-                        selected = extraReminderTimes.isNotEmpty(),
-                        icon = Icons.Filled.Notifications,
-                    ) {
-                        val pieces = time.split(":")
-                        val hour = pieces.getOrNull(0)?.toIntOrNull() ?: 9
-                        val minute = pieces.getOrNull(1)?.toIntOrNull() ?: 0
-                        TimePickerDialog(context, { _, h, m ->
-                            reminderTimesJson = appendReminderTime(reminderTimesJson, "%02d:%02d".format(h, m))
-                        }, hour, minute, true).show()
-                    }
-                    if (!isSingleOccurrence) {
-                        QuickAddActionChip(
-                            label = currentRepeatLabel,
-                            selected = repeatEnabled,
-                            icon = Icons.Filled.Repeat,
-                        ) {
-                            showRepeatSettings = true
-                        }
-                    }
-                }
-                BasicTextField(
-                    value = title,
-                    onValueChange = { title = it.take(200) },
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)
-                        .focusRequester(titleFocusRequester),
-                    textStyle = MaterialTheme.typography.titleLarge.copy(color = Ink),
-                    cursorBrush = SolidColor(Blue),
-                    minLines = 1,
-                    maxLines = 4,
-                    decorationBox = { innerTextField ->
-                        Box(Modifier.fillMaxWidth()) {
-                            if (title.isBlank()) Text("准备做什么？", color = Muted, style = MaterialTheme.typography.titleLarge)
-                            innerTextField()
-                        }
-                    },
-                )
-                BasicTextField(
-                    value = note,
-                    onValueChange = { note = it.take(1000) },
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = Ink),
-                    cursorBrush = SolidColor(Blue),
-                    minLines = 2,
-                    maxLines = 5,
-                    decorationBox = { innerTextField ->
-                        Box(Modifier.fillMaxWidth().heightIn(min = 42.dp)) {
-                            if (note.isBlank()) Text("描述（可选）", color = Muted, style = MaterialTheme.typography.bodyMedium)
-                            innerTextField()
-                        }
-                    },
-                )
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    maxItemsInEachRow = 2,
-                ) {
-                    Box {
-                        QuickAddActionChip(
-                            label = selectedProjectLabel,
-                            selected = projectId != "inbox",
-                            icon = Icons.Filled.FolderOpen,
-                        ) { projectMenuExpanded = true }
-                        DropdownMenu(
-                            expanded = projectMenuExpanded,
-                            onDismissRequest = { projectMenuExpanded = false },
-                            modifier = Modifier.heightIn(max = 360.dp),
-                        ) {
-                            projectChoices.forEach { item ->
-                                DropdownMenuItem(
-                                    text = { Text(projectDisplayName(item)) },
-                                    onClick = {
-                                        projectId = item.id
-                                        val availableIds = item.tags.mapTo(mutableSetOf()) { it.id }
-                                        updateTagIds(tagIds.filter { it in availableIds })
-                                        projectMenuExpanded = false
-                                    },
-                                )
-                            }
-                        }
-                    }
-                    Box {
-                        QuickAddActionChip(
-                            label = selectedCategoryLabel,
-                            selected = category != "life",
-                            icon = Icons.Filled.Tune,
-                        ) { categoryMenuExpanded = true }
-                        DropdownMenu(
-                            expanded = categoryMenuExpanded,
-                            onDismissRequest = { categoryMenuExpanded = false },
-                            modifier = Modifier.heightIn(max = 360.dp),
-                        ) {
-                            categoryChoices.forEach { item ->
-                                DropdownMenuItem(
-                                    text = { Text(item.name) },
-                                    onClick = {
-                                        category = item.id
-                                        categoryMenuExpanded = false
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-                val advancedSummary = buildList {
-                    if (checklistItems.isNotEmpty()) add("检查清单 ${checklistItems.size}")
-                    if (url.isNotBlank()) add("网页链接")
-                    if (tagIds.isNotEmpty()) add("标签 ${tagIds.size}")
-                    if (priority != TaskPriority.NONE) add("${priority.label}优先级")
-                    if (kanbanStatus.isNotBlank()) add("看板")
-                    if (endDate.isNotBlank() || endTime.isNotBlank()) add("结束时间")
-                    if (extraReminderTimes.isNotEmpty()) add("额外提醒 ${extraReminderTimes.size}")
-                    if (parentId.isNotBlank()) add("上级任务")
-                }.joinToString(" · ").ifBlank { "检查清单、链接、标签、看板等" }
-                Surface(
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                        .clickable { showAdvanced = !showAdvanced },
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    shape = RoundedCornerShape(16.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Filled.Tune, contentDescription = null, tint = MutedStrong, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(9.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("更多设置", color = Ink, style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                advancedSummary,
-                                color = Muted,
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Icon(
-                            if (showAdvanced) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
-                            contentDescription = if (showAdvanced) "收起更多设置" else "展开更多设置",
-                            tint = Muted,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                }
-                AnimatedVisibility(
-                    visible = showAdvanced,
-                    enter = fadeIn(tween(120)) + expandVertically(tween(180)),
-                    exit = fadeOut(tween(100)) + shrinkVertically(tween(160)),
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("检查清单", color = Ink, style = MaterialTheme.typography.titleSmall)
-                        Spacer(Modifier.width(8.dp))
-                        if (checklistItems.isNotEmpty()) {
-                            Text("${checklistItems.count { it.completed }}/${checklistItems.size}", color = Muted, style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                    checklistItems.forEach { item ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = item.completed,
-                                onCheckedChange = { checked ->
-                                    updateChecklist(checklistItems.map { if (it.id == item.id) it.copy(completed = checked) else it })
-                                },
-                                modifier = Modifier.size(42.dp),
-                            )
-                            Text(
-                                item.title,
-                                modifier = Modifier.weight(1f),
-                                color = if (item.completed) Muted else Ink,
-                                style = MaterialTheme.typography.bodyMedium,
-                                textDecoration = if (item.completed) TextDecoration.LineThrough else TextDecoration.None,
-                            )
-                            IconButton(
-                                onClick = { updateChecklist(checklistItems.filterNot { it.id == item.id }) },
-                                modifier = Modifier.size(36.dp),
-                            ) {
-                                Icon(Icons.Filled.Close, contentDescription = "删除检查项", tint = Muted, modifier = Modifier.size(17.dp))
-                            }
-                        }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedTextField(
-                            value = checklistInput,
-                            onValueChange = { checklistInput = it },
-                            label = { Text("添加一项") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.weight(1f),
-                        )
-                        IconButton(
-                            onClick = {
-                                val value = checklistInput.trim()
-                                if (value.isNotBlank()) {
-                                    updateChecklist(checklistItems + com.qinghui.tasks.data.TaskChecklistItem(title = value))
-                                    checklistInput = ""
-                                }
-                            },
-                            enabled = checklistInput.isNotBlank(),
-                        ) {
-                            Icon(Icons.Filled.Add, contentDescription = "添加检查项", tint = if (checklistInput.isNotBlank()) Blue else Muted)
-                        }
-                    }
-                }
-                OutlinedTextField(
-                    value = url,
-                    onValueChange = { url = it },
-                    label = { Text("网页链接（可选）") },
-                    placeholder = { Text("https://example.com") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (!isSingleOccurrence) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("上级任务", color = Muted, fontSize = 12.sp)
-                        Box {
-                            TextButton(onClick = { parentMenuExpanded = true }) { Text(parentLabel, color = Blue, fontSize = 12.sp, maxLines = 1) }
-                            DropdownMenu(
-                                expanded = parentMenuExpanded,
-                                onDismissRequest = { parentMenuExpanded = false },
-                                modifier = Modifier.heightIn(max = 360.dp),
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("无上级任务") },
-                                    onClick = { parentId = ""; parentMenuExpanded = false },
-                                )
-                                parentChoices.forEach { candidate ->
-                                    DropdownMenuItem(
-                                        text = { Text(candidate.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                        onClick = { parentId = candidate.id; parentMenuExpanded = false },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("标签", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    if (projectChoices.firstOrNull { it.id == projectId }?.tags.orEmpty().isNotEmpty()) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(projectChoices.first { it.id == projectId }.tags, key = { it.id }) { tag ->
-                                CategoryChip("#${tag.name}", tag.id in tagIds) {
-                                    updateTagIds(if (tag.id in tagIds) tagIds - tag.id else tagIds + tag.id)
-                                }
-                            }
-                        }
-                    } else {
-                        Text("当前清单还没有标签，可以在下方新建。", color = Muted, fontSize = 11.sp)
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedTextField(
-                            value = tagInput,
-                            onValueChange = { tagInput = it.take(40) },
-                            label = { Text("新建标签") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.weight(1f),
-                        )
-                        IconButton(
-                            onClick = {
-                                val name = tagInput.trim()
-                                if (name.isNotBlank()) {
-                                    val projectTags = projectChoices.firstOrNull { it.id == projectId }?.tags.orEmpty()
-                                    val existingTag = projectTags.firstOrNull { it.name.equals(name, ignoreCase = true) }
-                                    val tag = existingTag ?: ProjectTag(name = name)
-                                    if (existingTag == null) onProjectTagsChanged(projectId, projectTags + tag)
-                                    updateTagIds((tagIds + tag.id).distinct())
-                                    tagInput = ""
-                                }
-                            },
-                            enabled = tagInput.isNotBlank(),
-                        ) {
-                            Icon(Icons.Filled.Add, contentDescription = "新建标签", tint = if (tagInput.isNotBlank()) Blue else Muted)
-                        }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    QuickAddActionChip(
-                        label = if (endDate.isBlank()) "设结束日期" else "至 $endDate",
-                        selected = endDate.isNotBlank(),
-                        icon = Icons.Filled.CalendarMonth,
-                    ) {
-                        val fallbackDate = endDate.ifBlank { date.ifBlank { defaultDueDate } }
-                        val initial = runCatching { LocalDate.parse(fallbackDate) }.getOrElse { LocalDate.now() }
-                        DatePickerDialog(context, { _, year, month, day -> endDate = "%04d-%02d-%02d".format(year, month + 1, day) }, initial.year, initial.monthValue - 1, initial.dayOfMonth).show()
-                    }
-                    QuickAddActionChip(
-                        label = if (endTime.isBlank()) "结束时间" else endTime,
-                        selected = endTime.isNotBlank(),
-                        icon = Icons.Filled.Notifications,
-                    ) {
-                        val pieces = endTime.split(":")
-                        val hour = pieces.getOrNull(0)?.toIntOrNull() ?: 17
-                        val minute = pieces.getOrNull(1)?.toIntOrNull() ?: 0
-                        TimePickerDialog(context, { _, h, m -> endTime = "%02d:%02d".format(h, m) }, hour, minute, true).show()
-                    }
-                    if (endDate.isNotBlank() || endTime.isNotBlank()) {
-                        TextButton(onClick = { endDate = ""; endTime = "" }) { Text("清除") }
-                    }
-                }
-                if (!validDateRange) Text("结束日期不能早于开始日期。", color = HighRed, fontSize = 11.sp)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("额外提醒", color = Muted, fontSize = 12.sp)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
-                        items(extraReminderTimes.indices.toList(), key = { it }) { index ->
-                            TextButton(onClick = { reminderTimesJson = removeReminderTimeAt(reminderTimesJson, index) }) {
-                                Text("${extraReminderTimes[index]} ×", color = Blue, fontSize = 11.sp, maxLines = 1)
-                            }
-                        }
-                    }
-                    TextButton(onClick = {
-                        val pieces = time.split(":")
-                        val hour = pieces.getOrNull(0)?.toIntOrNull() ?: 9
-                        val minute = pieces.getOrNull(1)?.toIntOrNull() ?: 0
-                        TimePickerDialog(context, { _, h, m ->
-                            val reminderTime = "%02d:%02d".format(h, m)
-                            reminderTimesJson = appendReminderTime(reminderTimesJson, reminderTime)
-                        }, hour, minute, true).show()
-                    }) { Text("添加") }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("优先级", color = Muted, fontSize = 12.sp)
-                    TaskPriority.entries.forEach { item ->
-                        TextButton(onClick = { priority = item }) {
-                            Text(item.label, color = if (priority == item) Blue else Muted, fontSize = 12.sp, fontWeight = if (priority == item) FontWeight.Bold else FontWeight.Normal)
-                        }
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("思源看板", color = Muted, fontSize = 12.sp)
-                    Box {
-                        TextButton(onClick = { kanbanStatusMenuExpanded = true }) {
-                            Text(kanbanStatusLabel(kanbanStatus, kanbanStatuses, projectId), color = if (kanbanStatus.isBlank()) Muted else kanbanStatusColor(kanbanStatus, kanbanStatuses, projectId), fontSize = 12.sp)
-                        }
-                        DropdownMenu(expanded = kanbanStatusMenuExpanded, onDismissRequest = { kanbanStatusMenuExpanded = false }) {
-                            kanbanStatusChoices(kanbanStatus, kanbanStatuses, projectId).forEach { (value, label) ->
-                                DropdownMenuItem(
-                                    text = { Text(label) },
-                                    onClick = { kanbanStatus = value; kanbanStatusMenuExpanded = false },
-                                )
-                            }
-                        }
-                    }
-                }
-                    if (time.isNotBlank() || reminderTimesJson.isNotBlank() || (!isSingleOccurrence && date.isNotBlank())) {
-                        TextButton(
-                            onClick = {
-                                time = ""
-                                reminderTimesJson = ""
-                                if (!isSingleOccurrence) date = ""
-                            },
-                            modifier = Modifier.align(Alignment.Start),
-                        ) { Text("清除日期与提醒", color = HighRed) }
-                    }
-                    }
-                }
-            }
-                    HorizontalDivider(color = Line)
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (initialTask != null) {
-                                TextButton(
-                                    enabled = !saving,
-                                    onClick = { showDeleteConfirmation = true },
-                                ) {
-                                    Text(if (isSingleOccurrence) "跳过本次" else "删除", color = HighRed)
-                                }
-                            }
-                            TextButton(enabled = !saving, onClick = onDismiss) { Text("取消") }
-                        }
-                        Button(
-                            onClick = {
-                                if (title.isNotBlank()) onSave(title, note, date, time, reminderTimesJson, repeatJson, priority, category, projectId, parentId, endDate, endTime, url, kanbanStatus, checklistItemsJson, tagIdsJson)
-                            },
-                            enabled = title.isNotBlank() && validRepeatEnd && validDateRange && !saving,
-                            shape = RoundedCornerShape(16.dp),
-                        ) {
-                            Text(
-                                if (saving) {
-                                    "保存中…"
-                                } else {
-                                    if (initialTask == null) "添加" else if (isSingleOccurrence) "保存本次" else "保存"
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    if (showRepeatSettings) {
-        RepeatSettingsSheet(
-            currentJson = repeatJson,
-            baseDate = date.ifBlank { defaultDueDate.ifBlank { Task.today() } },
-            onDismiss = { showRepeatSettings = false },
-            onApply = {
-                repeatJson = it
-                showRepeatSettings = false
-            },
-        )
-    }
-
-    if (showDeleteConfirmation && initialTask != null) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirmation = false },
-            title = { Text(if (isSingleOccurrence) "跳过本次？" else "删除任务？") },
-            text = {
-                Text(
-                    if (isSingleOccurrence) "这只会跳过当前日期的一次重复任务，其他日期不受影响。"
-                    else "删除后会从本机列表移除；已同步的任务会在下次同步时从云端清单移除。",
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { showDeleteConfirmation = false; onDelete(initialTask) }) {
-                    Text(if (isSingleOccurrence) "跳过本次" else "删除", color = HighRed)
-                }
-            },
-            dismissButton = { TextButton(onClick = { showDeleteConfirmation = false }) { Text("取消") } },
-        )
-    }
 }
 
 @Composable

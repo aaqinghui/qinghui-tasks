@@ -1,0 +1,308 @@
+package com.qinghui.tasks.design
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.EventNote
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.FilterAlt
+import androidx.compose.material.icons.filled.Inbox
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Today
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.qinghui.tasks.Blue
+import com.qinghui.tasks.BlueSoft
+import com.qinghui.tasks.Ink
+import com.qinghui.tasks.Line
+import com.qinghui.tasks.Muted
+import com.qinghui.tasks.TaskTab
+import com.qinghui.tasks.calendarTaskOverlaps
+import com.qinghui.tasks.data.SavedTaskFilter
+import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.data.TaskCategory
+import com.qinghui.tasks.data.TaskProject
+import com.qinghui.tasks.data.repeatOccurrences
+import com.qinghui.tasks.data.supportsRepeatExpansion
+import com.qinghui.tasks.themeTintedSurface
+import java.time.LocalDate
+
+@Composable
+internal fun QhDrawer(
+    tasks: List<Task>,
+    categories: List<TaskCategory>,
+    projects: List<TaskProject>,
+    selectedCategory: String,
+    selectedProjectId: String,
+    selectedTab: TaskTab,
+    savedFilters: List<SavedTaskFilter>,
+    activeFilterId: String,
+    taskRoutesActive: Boolean,
+    onNavigate: (TaskTab) -> Unit,
+    onSelectCategory: (String) -> Unit,
+    onSelectProject: (String) -> Unit,
+    onSearch: () -> Unit,
+    onManage: () -> Unit,
+    onSelectFilter: (SavedTaskFilter) -> Unit,
+    onShowCompleted: () -> Unit,
+    onSettings: () -> Unit,
+) {
+    val today = Task.today()
+    val todayDate = remember(today) { LocalDate.parse(today) }
+    val activeTasks = tasks.filter { !it.completed && !it.isAbandoned }
+    val inboxCount = activeTasks.count { it.projectId == "inbox" }
+    val todayCount = activeTasks.count { it.scheduleDate.isNotBlank() && it.scheduleDate <= today }
+    val upcomingStart = todayDate.plusDays(1)
+    val upcomingEnd = todayDate.plusDays(7)
+    val upcomingCount = tasks.filter { !it.completed && !it.deleted && !it.isAbandoned }.flatMap { task ->
+        if (task.supportsRepeatExpansion()) task.repeatOccurrences(upcomingStart, upcomingEnd) else listOf(task)
+    }.count { calendarTaskOverlaps(it, upcomingStart, upcomingEnd) }
+    val largeFont = LocalDensity.current.fontScale >= 1.5f
+    val shortcutWidth = if (largeFont) 104.dp else 68.dp
+    val shortcutHeight = if (largeFont) 92.dp else 72.dp
+    Column(Modifier.fillMaxSize().background(com.qinghui.tasks.Surface)) {
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 17.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(44.dp).clip(RoundedCornerShape(QhRadius.input)).background(Blue),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("清", color = Color.White, style = MaterialTheme.typography.titleLarge)
+                }
+                Spacer(Modifier.width(QhSpacing.sm))
+                Column(Modifier.weight(1f)) {
+                    Text("清辉清单", color = Ink, style = MaterialTheme.typography.titleLarge)
+                    Text("任务与日程", color = Muted, style = MaterialTheme.typography.bodySmall)
+                }
+                QhIconButton(onClick = onSearch, modifier = Modifier.size(42.dp)) {
+                    QhIcon(Icons.Filled.Search, contentDescription = "搜索", tint = Muted, size = 21.dp)
+                }
+                QhIconButton(onClick = onSettings, modifier = Modifier.size(42.dp)) {
+                    QhIcon(Icons.Filled.Settings, contentDescription = "设置", tint = Muted, size = 21.dp)
+                }
+            }
+            LazyRow(
+                modifier = Modifier.fillMaxWidth().height(shortcutHeight),
+                horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs),
+            ) {
+                items(categories, key = { "drawer-category-${it.id}" }) { category ->
+                    DrawerCategoryShortcut(
+                        category = category,
+                        selected = taskRoutesActive && selectedCategory == category.id,
+                        width = shortcutWidth,
+                        onClick = { onSelectCategory(category.id) },
+                    )
+                }
+                item {
+                    Surface(
+                        modifier = Modifier.width(shortcutWidth).fillMaxHeight().clip(RoundedCornerShape(QhRadius.input))
+                            .clickable { onNavigate(TaskTab.Lists) },
+                        color = if (taskRoutesActive && selectedTab == TaskTab.Lists && selectedProjectId == "全部") {
+                            BlueSoft
+                        } else {
+                            themeTintedSurface(0.36f)
+                        },
+                        shape = RoundedCornerShape(QhRadius.input),
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                            QhIcon(Icons.Filled.Tune, contentDescription = null, tint = Blue, size = 21.dp)
+                            Spacer(Modifier.height(QhSpacing.xxs))
+                            Text(
+                                "所有任务",
+                                color = Ink,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 2,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+                }
+            }
+            QhHorizontalDivider(Modifier.padding(vertical = 6.dp), color = Line)
+            DrawerRouteItem("收集箱", Icons.Filled.Inbox, taskRoutesActive && selectedTab == TaskTab.Inbox, onClick = { onSelectProject("inbox") }, count = inboxCount)
+            DrawerRouteItem("今天", Icons.Filled.Today, taskRoutesActive && selectedTab == TaskTab.Today, onClick = { onNavigate(TaskTab.Today) }, count = todayCount)
+            DrawerRouteItem("未来 7 天", Icons.AutoMirrored.Filled.EventNote, taskRoutesActive && selectedTab == TaskTab.Upcoming, onClick = { onNavigate(TaskTab.Upcoming) }, count = upcomingCount)
+            DrawerRouteItem(
+                "已完成",
+                Icons.Filled.CheckCircle,
+                selected = false,
+                onClick = onShowCompleted,
+                count = tasks.count { it.completed },
+            )
+            QhHorizontalDivider(Modifier.padding(vertical = 6.dp), color = Line)
+            if (savedFilters.isNotEmpty()) {
+                Text(
+                    "我的筛选器",
+                    color = Muted,
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(start = 11.dp, top = 2.dp),
+                )
+                savedFilters.forEach { filter ->
+                    DrawerRouteItem(
+                        label = filter.name,
+                        icon = Icons.Filled.FilterAlt,
+                        selected = activeFilterId == filter.id && taskRoutesActive,
+                        onClick = { onSelectFilter(filter) },
+                        count = activeTasks.count { filter.criteria.matches(it, todayDate) },
+                    )
+                }
+                QhHorizontalDivider(Modifier.padding(vertical = 6.dp), color = Line)
+            }
+            Text(
+                "我的清单",
+                color = Muted,
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.padding(start = 11.dp, top = 2.dp),
+            )
+            projects.filter { it.id != "inbox" && !it.archived }.forEach { project ->
+                DrawerProjectItem(
+                    project = project,
+                    selected = taskRoutesActive && selectedProjectId == project.id,
+                    count = activeTasks.count { it.projectId == project.id },
+                ) {
+                    onSelectProject(project.id)
+                }
+            }
+            if (projects.none { it.id != "inbox" && !it.archived }) {
+                Text(
+                    "暂无自定义清单",
+                    color = Muted,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(start = 13.dp, top = 4.dp, bottom = 8.dp),
+                )
+            }
+        }
+        QhHorizontalDivider(color = Line)
+        Row(
+            Modifier.fillMaxWidth().height(58.dp).padding(horizontal = QhSpacing.sm, vertical = QhSpacing.xxs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            QhTextButton(onClick = onManage, modifier = Modifier.weight(1f)) {
+                QhIcon(Icons.Filled.Tune, contentDescription = null, size = 18.dp)
+                Spacer(Modifier.width(7.dp))
+                Text("管理")
+            }
+        }
+    }
+}
+
+@Composable
+private fun DrawerCategoryShortcut(
+    category: TaskCategory,
+    selected: Boolean,
+    width: Dp,
+    onClick: () -> Unit,
+) {
+    val color = runCatching { Color(android.graphics.Color.parseColor(category.color)) }.getOrDefault(Blue)
+    Surface(
+        modifier = Modifier.width(width).fillMaxHeight().clip(RoundedCornerShape(QhRadius.input)).clickable(onClick = onClick),
+        color = if (selected) color.copy(alpha = 0.13f) else themeTintedSurface(0.36f),
+        shape = RoundedCornerShape(QhRadius.input),
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Text(category.icon.ifBlank { "•" }, color = color, fontSize = 24.sp, maxLines = 1)
+            Spacer(Modifier.height(QhSpacing.xxs))
+            Text(
+                category.name,
+                color = if (selected) color else Ink,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DrawerRouteItem(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    count: Int? = null,
+) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = QhControl.minTouch)
+            .clip(RoundedCornerShape(QhRadius.md))
+            .background(if (selected) Blue.copy(alpha = 0.11f) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 13.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        QhIcon(icon, contentDescription = null, tint = if (selected) Blue else Muted, size = QhIconSize.md)
+        Text(
+            label,
+            modifier = Modifier.weight(1f),
+            color = if (selected) Blue else Ink,
+            fontSize = 14.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+        )
+        if (count != null && count > 0) Text(count.toString(), color = Muted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun DrawerProjectItem(project: TaskProject, selected: Boolean, count: Int, onClick: () -> Unit) {
+    val color = runCatching { Color(android.graphics.Color.parseColor(project.color)) }.getOrDefault(Blue)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = QhControl.minTouch)
+            .clip(RoundedCornerShape(QhRadius.md))
+            .background(if (selected) color.copy(alpha = 0.10f) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(Modifier.size(9.dp).clip(CircleShape).background(color))
+        Text(
+            project.name,
+            modifier = Modifier.weight(1f),
+            color = if (selected) color else Ink,
+            fontSize = 14.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (count > 0) Text(count.toString(), color = Muted, fontSize = 12.sp)
+    }
+}

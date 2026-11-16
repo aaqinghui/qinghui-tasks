@@ -7,6 +7,8 @@ import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -45,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -71,7 +74,7 @@ import com.qinghui.tasks.kanbanStatusLabel
 import com.qinghui.tasks.reminderTimeLabels
 import com.qinghui.tasks.taskScheduleLabel
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun QhTaskRow(
     task: Task,
@@ -89,6 +92,7 @@ internal fun QhTaskRow(
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val largeFont = LocalDensity.current.fontScale >= 1.5f
     val externalEvent = isExternalCalendarTask(task)
     val checklistItems = remember(task.checklistItemsJson) { task.checklistItems }
     val taskTags = remember(task.projectId, task.tagIdsJson, projects) {
@@ -167,7 +171,7 @@ internal fun QhTaskRow(
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Medium,
                     textDecoration = if (task.completed) TextDecoration.LineThrough else TextDecoration.None,
-                    maxLines = 2,
+                    maxLines = if (largeFont) 4 else 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (task.note.isNotBlank()) {
@@ -176,16 +180,16 @@ internal fun QhTaskRow(
                         task.note,
                         color = Muted,
                         style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1,
+                        maxLines = if (largeFont) 3 else 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
                 if (hasTaskMetadata(task, checklistItems.size, taskTags.size)) {
                     Spacer(Modifier.height(3.dp))
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         if (task.pinned) {
                             Icon(

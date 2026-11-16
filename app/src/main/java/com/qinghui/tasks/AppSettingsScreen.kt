@@ -41,7 +41,7 @@ import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.qinghui.tasks.design.QhFilterChip as FilterChip
 import com.qinghui.tasks.design.QhHorizontalDivider as HorizontalDivider
-import androidx.compose.material3.Icon
+import com.qinghui.tasks.design.QhIcon as Icon
 import com.qinghui.tasks.design.QhIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
 import com.qinghui.tasks.design.QhRadioButton as RadioButton

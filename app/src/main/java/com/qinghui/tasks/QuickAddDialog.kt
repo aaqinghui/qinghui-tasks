@@ -11,7 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.Icon
+import com.qinghui.tasks.design.QhIcon as Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -72,6 +73,7 @@ internal fun QuickAddDialog(
     onQuickAdd: (QuickAddDraft) -> Unit,
     onMore: (QuickAddDraft) -> Unit,
 ) {
+    val largeFont = LocalDensity.current.fontScale >= 1.5f
     var note by rememberSaveable { mutableStateOf("") }
     var selectedDate by rememberSaveable(defaultDate) { mutableStateOf(defaultDate) }
     var selectedReminderTime by rememberSaveable(defaultDate) { mutableStateOf("") }
@@ -174,7 +176,7 @@ internal fun QuickAddDialog(
             contentAlignment = Alignment.BottomCenter,
         ) {
             Surface(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp)
+                modifier = Modifier.fillMaxWidth().heightIn(max = if (largeFont) 740.dp else 560.dp)
                     .testTag("quick-add-sheet")
                     .clickable(interactionSource = sheetInteraction, indication = null, onClick = {}),
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -199,7 +201,9 @@ internal fun QuickAddDialog(
                             fontSize = 17.sp,
                             lineHeight = 23.sp,
                         ),
-                        singleLine = true,
+                        singleLine = !largeFont,
+                        minLines = 1,
+                        maxLines = if (largeFont) 4 else 1,
                         cursorBrush = SolidColor(Blue),
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 7.dp)
                             .testTag("quick-add-title")
