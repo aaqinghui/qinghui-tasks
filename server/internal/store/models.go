@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql/driver"
 	"fmt"
+	"strings"
 	"time"
 
 	"gorm.io/datatypes"
@@ -39,7 +40,7 @@ func (c ClockString) Value() (driver.Value, error) {
 	if c == "" {
 		return nil, nil
 	}
-	return string(c), nil
+	return normalizeClock(string(c)), nil
 }
 
 func (c *ClockString) Scan(value any) error {
@@ -47,15 +48,23 @@ func (c *ClockString) Scan(value any) error {
 	case nil:
 		*c = ""
 	case string:
-		*c = ClockString(v)
+		*c = ClockString(normalizeClock(v))
 	case []byte:
-		*c = ClockString(string(v))
+		*c = ClockString(normalizeClock(string(v)))
 	case time.Time:
 		*c = ClockString(v.Format("15:04"))
 	default:
 		return fmt.Errorf("unsupported clock value %T", value)
 	}
 	return nil
+}
+
+func normalizeClock(value string) string {
+	value = strings.TrimSpace(value)
+	if len(value) > 5 && value[2:3] == ":" {
+		return value[:5]
+	}
+	return value
 }
 
 type Workspace struct {
@@ -162,9 +171,9 @@ type Task struct {
 	Pinned         bool           `gorm:"not null;default:false"`
 	Status         string         `gorm:"size:16;not null;default:'open'"`
 	DueDate        *DateString    `gorm:"type:date"`
-	DueTime        *ClockString   `gorm:"type:time"`
+	DueTime        *ClockString   `gorm:"type:varchar(8)"`
 	EndDate        *DateString    `gorm:"type:date"`
-	EndTime        *ClockString   `gorm:"type:time"`
+	EndTime        *ClockString   `gorm:"type:varchar(8)"`
 	Timezone       string         `gorm:"size:64;not null;default:'Asia/Shanghai'"`
 	AllDay         bool           `gorm:"not null"`
 	SortOrder      int            `gorm:"not null;default:0"`
@@ -194,7 +203,7 @@ type Reminder struct {
 	ID             string      `gorm:"primaryKey;size:64"`
 	TaskID         string      `gorm:"size:64;not null;index"`
 	OccurrenceDate *DateString `gorm:"type:date"`
-	TriggerTime    ClockString `gorm:"type:time;not null"`
+	TriggerTime    ClockString `gorm:"type:varchar(8);not null"`
 	Timezone       string      `gorm:"size:64;not null"`
 	Note           string      `gorm:"size:500;not null;default:''"`
 	SortOrder      int         `gorm:"not null;default:0"`
