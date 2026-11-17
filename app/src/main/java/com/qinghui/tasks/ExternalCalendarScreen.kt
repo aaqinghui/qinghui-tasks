@@ -306,7 +306,7 @@ private fun ExternalCalendarCard(
             if (subscription.status == "error") {
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    subscription.lastError.ifBlank { "同步失败，请检查地址和凭据" },
+                    externalCalendarSubscriptionErrorText(subscription.lastError),
                     color = HighRed,
                     style = MaterialTheme.typography.bodySmall,
                 )
