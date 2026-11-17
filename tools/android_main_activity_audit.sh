@@ -3,7 +3,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 main="$root/app/src/main/java/com/qinghui/tasks/MainActivity.kt"
-max_lines=2500
+max_lines=2000
 
 if [[ ! -f "$main" ]]; then
   echo "missing MainActivity.kt" >&2
@@ -20,12 +20,18 @@ required_files=(
   "app/src/main/java/com/qinghui/tasks/commands/TaskCommandCoordinator.kt"
   "app/src/main/java/com/qinghui/tasks/commands/TaskCommandPlanner.kt"
   "app/src/main/java/com/qinghui/tasks/MainShellState.kt"
+  "app/src/main/java/com/qinghui/tasks/SettingsNavigationState.kt"
+  "app/src/main/java/com/qinghui/tasks/SettingsShellHost.kt"
+  "app/src/main/java/com/qinghui/tasks/ExternalCalendarController.kt"
+  "app/src/main/java/com/qinghui/tasks/ExternalCalendarPageHost.kt"
+  "app/src/main/java/com/qinghui/tasks/PageTransition.kt"
   "app/src/main/java/com/qinghui/tasks/TaskRepeatAndReminder.kt"
   "app/src/main/java/com/qinghui/tasks/sync/SyncController.kt"
   "app/src/main/java/com/qinghui/tasks/sync/SyncPresentation.kt"
   "app/src/main/java/com/qinghui/tasks/design/QhBackupMergeDialog.kt"
   "app/src/test/java/com/qinghui/tasks/commands/TaskCommandPlannerTest.kt"
   "app/src/test/java/com/qinghui/tasks/MainShellStateTest.kt"
+  "app/src/test/java/com/qinghui/tasks/SettingsNavigationStateTest.kt"
   "app/src/test/java/com/qinghui/tasks/TaskRepeatAndReminderTest.kt"
   "app/src/test/java/com/qinghui/tasks/sync/SyncPresentationTest.kt"
 )
@@ -48,6 +54,16 @@ forbidden=(
   "SyncCoordinator.withLock"
   "TaskBackup.encode("
   "TaskBackup.decode("
+  "CreateDocument("
+  "OpenDocument("
+  "QhSyncSettings("
+  "QhSyncServerSettings("
+  "QhS3Settings("
+  "QhSyncConflictDialog("
+  "QhBackupMergeDialog("
+  "ExternalCalendarScreen("
+  "ExternalCalendarSyncClient("
+  "ExternalCalendarStore("
 )
 
 for pattern in "${forbidden[@]}"; do

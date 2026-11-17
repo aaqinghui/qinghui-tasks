@@ -16,14 +16,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -48,14 +41,9 @@ import com.qinghui.tasks.design.QhEditCategoryDialog
 import com.qinghui.tasks.design.QhEditProjectDialog
 import com.qinghui.tasks.design.QhNewCategoryDialog
 import com.qinghui.tasks.design.QhNewProjectDialog
-import com.qinghui.tasks.design.QhS3Settings
-import com.qinghui.tasks.design.QhSyncConflictDialog
-import com.qinghui.tasks.design.QhSyncServerSettings
-import com.qinghui.tasks.design.QhSyncSettings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.qinghui.tasks.design.QhFloatingActionButton as FloatingActionButton
 import com.qinghui.tasks.design.QhIcon as Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
@@ -94,8 +82,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.SavedTaskFilter
-import com.qinghui.tasks.data.TaskBackup
-import com.qinghui.tasks.data.TaskBackupPayload
 import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskFilterCriteria
 import com.qinghui.tasks.data.TaskFilterDateScope
@@ -106,10 +92,7 @@ import com.qinghui.tasks.data.TaskTagIds
 import com.qinghui.tasks.data.TaskPriority
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.TaskRepository
-import com.qinghui.tasks.data.ExternalCalendarStore
-import com.qinghui.tasks.data.ExternalCalendarSubscription
 import com.qinghui.tasks.data.ExternalEventOccurrence
-import com.qinghui.tasks.data.EXTERNAL_CALENDAR_ID_PREFIX
 import com.qinghui.tasks.data.asCalendarTask
 import com.qinghui.tasks.data.isExternalCalendarTask
 import com.qinghui.tasks.data.repeatOccurrences
@@ -118,13 +101,11 @@ import com.qinghui.tasks.data.supportsRepeatExpansion
 import com.qinghui.tasks.commands.TaskCommandCoordinator
 import com.qinghui.tasks.design.QhBottomBar
 import com.qinghui.tasks.design.QhBottomBarItem
-import com.qinghui.tasks.design.QhBackupMergeDialog
 import com.qinghui.tasks.design.QhDatePickerDialog
 import com.qinghui.tasks.notifications.NotificationScheduler
 import com.qinghui.tasks.sync.SiyuanSettingsStore
 import com.qinghui.tasks.sync.S3SettingsStore
 import com.qinghui.tasks.sync.HttpSettingsStore
-import com.qinghui.tasks.sync.ExternalCalendarSyncClient
 import com.qinghui.tasks.sync.SyncWorkScheduler
 import com.qinghui.tasks.sync.SyncController
 import com.qinghui.tasks.sync.SyncEvent
@@ -133,29 +114,11 @@ import com.qinghui.tasks.sync.TaskKanbanStatusStore
 import com.qinghui.tasks.sync.TaskProjectStore
 import com.qinghui.tasks.sync.ProjectFolderStore
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
 import java.util.Locale
-
-internal enum class TaskTab(val title: String) {
-    Inbox("收集箱"), Today("今天"), Upcoming("未来 7 天"), Lists("清单"), Matrix("矩阵"), Calendar("日历")
-}
-internal enum class CalendarViewMode(val title: String) {
-    List("列表"), Year("年"), Month("月"), Week("周"), ThreeDay("3日"), Day("日")
-}
-
-internal enum class CalendarMonthStyle(val title: String) {
-    Compact("简约"),
-    Schedule("日程"),
-}
-
-internal enum class TaskSortMode(val title: String) {
-    Date("日期"), Priority("优先级"), Created("创建时间"), Title("标题")
-}
 
 class MainActivity : ComponentActivity() {
     var pendingTaskId by mutableStateOf<String?>(null)
@@ -250,7 +213,6 @@ private fun QinghuiApp(
     val settings = remember { SiyuanSettingsStore(context) }
     val s3Settings = remember { S3SettingsStore(context) }
     val httpSettings = remember { HttpSettingsStore(context) }
-    val externalCalendarStore = remember { ExternalCalendarStore(context) }
     val categoryStore = remember { TaskCategoryStore(context) }
     val projectStore = remember { TaskProjectStore(context) }
     val projectFolderStore = remember { ProjectFolderStore(context) }
@@ -281,6 +243,9 @@ private fun QinghuiApp(
         )
     }
     val syncUi by syncController.state.collectAsStateWithLifecycle()
+    val externalCalendarController = remember { ExternalCalendarController(context) }
+    val externalCalendarState by externalCalendarController.state.collectAsStateWithLifecycle()
+    val settingsShellState = rememberSettingsShellHostState()
     fun requestSync(manual: Boolean) = syncController.requestSync(manual)
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -293,10 +258,6 @@ private fun QinghuiApp(
     var savedFilters by remember { mutableStateOf(taskFilterStore.all()) }
     var kanbanStatuses by remember { mutableStateOf(kanbanStatusStore.all()) }
     var conflictTasks by remember { mutableStateOf<List<Task>>(emptyList()) }
-    var externalSubscriptions by remember { mutableStateOf<List<ExternalCalendarSubscription>>(emptyList()) }
-    var externalEvents by remember { mutableStateOf<List<ExternalEventOccurrence>>(emptyList()) }
-    var selectedExternalEvent by remember { mutableStateOf<ExternalEventOccurrence?>(null) }
-    var externalCalendarSyncing by remember { mutableStateOf(false) }
     var taskTab by rememberSaveable {
         mutableStateOf(restoredTaskTab(initialUiState.tab))
     }
@@ -350,21 +311,12 @@ private fun QinghuiApp(
     var quickActionTask by remember { mutableStateOf<Task?>(null) }
     var taskDeleteCandidate by remember { mutableStateOf<Task?>(null) }
     var deleteWholeSeries by remember { mutableStateOf(false) }
-    var showSettings by remember { mutableStateOf(false) }
-    var showSettingsPage by rememberSaveable { mutableStateOf(false) }
     var showManagement by remember { mutableStateOf(false) }
     var showCompletedTasks by rememberSaveable { mutableStateOf(false) }
-    var showAboutDialog by rememberSaveable { mutableStateOf(false) }
-    var showS3Settings by remember { mutableStateOf(false) }
-    var showHttpSettings by remember { mutableStateOf(false) }
-    var showExternalCalendars by rememberSaveable { mutableStateOf(false) }
-    var settingsChildActive by remember { mutableStateOf(false) }
     var showNewProject by remember { mutableStateOf(false) }
     var showNewCategory by remember { mutableStateOf(false) }
     var editingProject by remember { mutableStateOf<TaskProject?>(null) }
     var editingCategory by remember { mutableStateOf<TaskCategory?>(null) }
-    var showConflicts by remember { mutableStateOf(false) }
-    var pendingBackup by remember { mutableStateOf<TaskBackupPayload?>(null) }
     var searchOpen by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf(initialUiState.selectedCategory) }
@@ -475,12 +427,7 @@ private fun QinghuiApp(
         projectFolders = projectFolderStore.all()
         kanbanStatuses = kanbanStatusStore.all()
         savedFilters = taskFilterStore.all()
-        externalSubscriptions = externalCalendarStore.subscriptions()
-        val today = LocalDate.now()
-        externalEvents = externalCalendarStore.events(
-            today.minusYears(2).toString(),
-            today.plusYears(5).toString(),
-        )
+        externalCalendarController.refresh()
     }
 
     LaunchedEffect(activity?.resumeVersion) {
@@ -499,6 +446,20 @@ private fun QinghuiApp(
     }
     DisposableEffect(syncController) {
         onDispose { syncController.close() }
+    }
+    DisposableEffect(externalCalendarController) {
+        onDispose { externalCalendarController.close() }
+    }
+    LaunchedEffect(externalCalendarController) {
+        externalCalendarController.events.collect { event ->
+            when (event) {
+                is ExternalCalendarUiEvent.Message -> Toast.makeText(
+                    context,
+                    event.text,
+                    if (event.long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
     }
     DisposableEffect(context) {
         val receiver = object : BroadcastReceiver() {
@@ -554,16 +515,6 @@ private fun QinghuiApp(
         }
     }
 
-    val exportBackupLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument(TaskBackup.MIME_TYPE),
-    ) { uri ->
-        uri?.let(syncController::exportBackup)
-    }
-
-    val importBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let(syncController::importBackup)
-    }
-
     fun requestReminderAccess(task: Task) {
         if (!task.hasReminderTimeConfiguration) return
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -588,22 +539,16 @@ private fun QinghuiApp(
                         if (event.long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT,
                     ).show()
                 }
-                is SyncEvent.BackupDecoded -> pendingBackup = event.payload
+                is SyncEvent.BackupDecoded -> Unit
                 is SyncEvent.ReminderAccessRequested -> requestReminderAccess(event.task)
-                SyncEvent.HttpAuthenticationCompleted -> {
-                    showHttpSettings = false
-                    if (settingsChildActive) {
-                        settingsChildActive = false
-                        showSettings = true
-                    }
-                }
-                SyncEvent.ConflictQueueCleared -> {
-                    showConflicts = false
-                    if (settingsChildActive) {
-                        settingsChildActive = false
-                        showSettings = true
-                    }
-                }
+                SyncEvent.HttpAuthenticationCompleted ->
+                    settingsShellState.dispatch(
+                        SettingsNavigationAction.HttpAuthenticationCompleted,
+                    )
+                SyncEvent.ConflictQueueCleared ->
+                    settingsShellState.dispatch(
+                        SettingsNavigationAction.ConflictQueueCleared,
+                    )
             }
         }
     }
@@ -626,9 +571,7 @@ private fun QinghuiApp(
 
     fun requestTaskEdit(task: Task) {
         if (isExternalCalendarTask(task)) {
-            selectedExternalEvent = externalEvents.firstOrNull {
-                task.id == EXTERNAL_CALENDAR_ID_PREFIX + it.id
-            }
+            externalCalendarController.selectEventForTask(task.id)
             return
         }
         if (task.repeatSeriesId != null && task.repeatInstanceDate != null) repeatEditChoice = task
@@ -755,21 +698,14 @@ private fun QinghuiApp(
         if (mainSection != MainSection.Calendar || !httpSettings.isConfigured()) return@LaunchedEffect
         delay(450)
         runCatching {
-            withContext(Dispatchers.IO) {
-                ExternalCalendarSyncClient(context).syncWindow(
-                    calendarRange.first.minusMonths(1),
-                    calendarRange.second.plusMonths(1),
-                )
-            }
-            val today = LocalDate.now()
-            externalEvents = externalCalendarStore.events(
-                today.minusYears(2).toString(),
-                today.plusYears(5).toString(),
+            externalCalendarController.syncWindow(
+                calendarRange.first.minusMonths(1),
+                calendarRange.second.plusMonths(1),
             )
         }
     }
-    val externalCalendarTasks = remember(externalEvents) {
-        externalEvents.map(ExternalEventOccurrence::asCalendarTask)
+    val externalCalendarTasks = remember(externalCalendarState.events) {
+        externalCalendarState.events.map(ExternalEventOccurrence::asCalendarTask)
     }
     val calendarScopedTasks = remember(
         tasks,
@@ -1125,7 +1061,7 @@ private fun QinghuiApp(
     val drawerVisible = drawerState.currentValue != DrawerValue.Closed
     val backState = ShellBackState(
         showCompletedTasks = showCompletedTasks,
-        showSettingsPage = showSettingsPage,
+        settingsNavigation = settingsShellState.navigation,
         showManagement = showManagement,
         searchOpen = searchOpen,
         drawerVisible = drawerVisible,
@@ -1136,7 +1072,8 @@ private fun QinghuiApp(
     BackHandler(enabled = backState.hasNestedNavigation) {
         when (backState.backAction) {
             ShellBackAction.CloseCompletedTasks -> showCompletedTasks = false
-            ShellBackAction.CloseSettings -> showSettingsPage = false
+            ShellBackAction.NavigateSettingsBack ->
+                settingsShellState.dispatch(SettingsNavigationAction.Back)
             ShellBackAction.CloseManagement -> {
                 showManagement = false
                 scope.launch { drawerState.open() }
@@ -1150,7 +1087,10 @@ private fun QinghuiApp(
     }
     ModalNavigationDrawer(
         drawerState = drawerState,
-        gesturesEnabled = !searchOpen && !showSettingsPage && !showCompletedTasks && !showManagement,
+        gesturesEnabled = !searchOpen &&
+            !settingsShellState.navigation.isOpen &&
+            !showCompletedTasks &&
+            !showManagement,
         drawerContent = {
             ModalDrawerSheet(
                 modifier = Modifier
@@ -1230,7 +1170,7 @@ private fun QinghuiApp(
                         scope.launch { drawerState.close() }
                     },
                     onSettings = {
-                        showSettingsPage = true
+                        settingsShellState.dispatch(SettingsNavigationAction.OpenSettings)
                         scope.launch { drawerState.close() }
                     },
                     )
@@ -1290,7 +1230,11 @@ private fun QinghuiApp(
                 preloadPages = visibleMainSections,
                 pageKey = { it.name },
                 modifier = Modifier.fillMaxSize(),
-                interactionsEnabled = !showSettingsPage && !showCompletedTasks && !showManagement && !searchOpen && !drawerVisible,
+                interactionsEnabled = !settingsShellState.navigation.isOpen &&
+                    !showCompletedTasks &&
+                    !showManagement &&
+                    !searchOpen &&
+                    !drawerVisible,
             ) { activeSection ->
                 val currentTasks = when (activeSection) {
                     MainSection.Tasks -> taskPageTasks
@@ -1474,25 +1418,10 @@ private fun QinghuiApp(
         }
     }
     if (showSortOptions) {
-        AlertDialog(
-            onDismissRequest = { showSortOptions = false },
-            title = { Text("排序方式", fontWeight = FontWeight.Bold) },
-            text = {
-                Column {
-                    TaskSortMode.entries.forEach { mode ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                                .clickable { taskSortMode = mode; showSortOptions = false }
-                                .padding(horizontal = 10.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(mode.title, color = Ink, modifier = Modifier.weight(1f), fontSize = 14.sp)
-                            if (taskSortMode == mode) Icon(Icons.Filled.Check, contentDescription = "当前排序方式", tint = Blue, modifier = Modifier.size(18.dp))
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showSortOptions = false }) { Text("完成") } },
+        TaskSortDialog(
+            selected = taskSortMode,
+            onSelect = { taskSortMode = it },
+            onDismiss = { showSortOptions = false },
         )
     }
     if (showCalendarDatePicker) {
@@ -1921,146 +1850,22 @@ private fun QinghuiApp(
             },
         )
     }
-    if (showSettings) {
-        QhSyncSettings(
-            initialUrl = settings.baseUrl(),
-            tokenAlreadySaved = settings.token().isNotBlank(),
-            initialAutoSync = settings.autoSyncEnabled(),
-            httpConfigured = httpSettings.isConfigured(),
-            httpAutoSync = httpSettings.autoSyncEnabled(),
-            lastSyncAt = syncUi.lastSyncAt,
-            syncStatus = syncUi.syncStatus,
-            syncing = syncUi.syncing,
-            syncingMessage = syncUi.syncingMessage,
-            conflictCount = conflictTasks.size,
-            onDismiss = { showSettings = false },
-            onOpenHttp = {
-                showSettings = false
-                settingsChildActive = true
-                showHttpSettings = true
-            },
-            onOpenS3 = {
-                showSettings = false
-                settingsChildActive = true
-                showS3Settings = true
-            },
-            onOpenConflicts = {
-                showSettings = false
-                settingsChildActive = true
-                scope.launch {
-                    conflictTasks = repository.all(includeDeleted = true).filter { it.hasAnySyncConflict }
-                    showConflicts = true
-                }
-            },
-            onSave = { url, token ->
-                syncController.saveSiyuan(url, token)
-            },
-            onAutoSyncChanged = { enabled ->
-                syncController.setSiyuanAutoSync(enabled)
-            },
-            onHttpAutoSyncChanged = { enabled ->
-                syncController.setHttpAutoSync(enabled)
-            },
-            onTestConnection = { url, token ->
-                syncController.requestSiyuanConnectionTest(url, token)
-            },
-            onSync = { requestSync(manual = true) },
-            onExportBackup = {
-                val filename = syncController.suggestedBackupFileName()
-                runCatching { exportBackupLauncher.launch(filename) }
-                    .onFailure { error ->
-                        syncController.reportBackupPickerFailure(
-                            export = true,
-                            error = error as? Exception ?: Exception(error),
-                        )
-                    }
-            },
-            onImportBackup = {
-                runCatching { importBackupLauncher.launch(arrayOf(TaskBackup.MIME_TYPE, "text/plain", "*/*")) }
-                    .onFailure { error ->
-                        syncController.reportBackupPickerFailure(
-                            export = false,
-                            error = error as? Exception ?: Exception(error),
-                        )
-                    }
-            },
-        )
-    }
-
-    if (showHttpSettings) {
-        QhSyncServerSettings(
-            initialUrl = httpSettings.baseUrl(),
-            accountEmail = syncUi.accountEmail,
-            accountDisplayName = syncUi.accountDisplayName,
-            workspaceName = syncUi.workspaceName,
-            loggedIn = httpSettings.isConfigured(),
-            initialAutoSync = httpSettings.autoSyncEnabled(),
-            syncStatus = syncUi.syncStatus,
-            syncing = syncUi.syncing,
-            syncingMessage = syncUi.syncingMessage,
-            onDismiss = {
-                showHttpSettings = false
-                if (settingsChildActive) {
-                    settingsChildActive = false
-                    showSettings = true
-                }
-            },
-            onAuthenticate = { url, register, displayName, email, password, autoSync ->
-                syncController.authenticateHttp(
-                    url,
-                    register,
-                    displayName,
-                    email,
-                    password,
-                    autoSync,
-                )
-            },
-            onLogout = syncController::logoutHttpAccount,
-        )
-    }
-
-    if (showS3Settings) {
-        QhS3Settings(
-            initialEndpoint = s3Settings.endpoint(),
-            initialBucket = s3Settings.bucket(),
-            initialObjectKey = s3Settings.objectKey(),
-            initialRegion = s3Settings.region(),
-            initialAccessKeyId = s3Settings.accessKeyId(),
-            secretAlreadySaved = s3Settings.hasSecret(),
-            syncing = syncUi.syncing,
-            syncingMessage = syncUi.syncingMessage,
-            syncStatus = syncUi.syncStatus,
-            onDismiss = {
-                showS3Settings = false
-                if (settingsChildActive) {
-                    settingsChildActive = false
-                    showSettings = true
-                }
-            },
-            onSave = { endpoint, bucket, objectKey, region, accessKeyId, secret ->
-                syncController.saveS3(
-                    endpoint,
-                    bucket,
-                    objectKey,
-                    region,
-                    accessKeyId,
-                    secret,
-                )
-            },
-            onTestConnection = syncController::requestS3ConnectionTest,
-            onSync = {
-                showS3Settings = false
-                if (settingsChildActive) {
-                    settingsChildActive = false
-                    showSettings = true
-                }
-                requestSync(manual = true)
-            },
-            onClear = {
-                syncController.clearS3()
-            },
-        )
-    }
+    SettingsShellHost(
+        state = settingsShellState,
+        appSettings = appSettings,
+        appPreferences = appPreferences,
+        syncController = syncController,
+        syncUi = syncUi,
+        siyuanSettings = settings,
+        s3Settings = s3Settings,
+        httpSettings = httpSettings,
+        conflictTasks = conflictTasks,
+        externalCalendarController = externalCalendarController,
+        onOpenCompletedTasks = { showCompletedTasks = true },
+        onRefreshConflicts = {
+            conflictTasks = repository.all(includeDeleted = true).filter { it.hasAnySyncConflict }
+        },
+    )
 
     if (showNewProject) {
         QhNewProjectDialog(
@@ -2144,180 +1949,7 @@ private fun QinghuiApp(
         )
     }
 
-    pendingBackup?.let { backup ->
-        QhBackupMergeDialog(
-            backup = backup,
-            onDismiss = { pendingBackup = null },
-            onConfirm = {
-                pendingBackup = null
-                syncController.mergeBackup(backup)
-            },
-        )
-    }
-
-    if (showConflicts) {
-        QhSyncConflictDialog(
-            tasks = conflictTasks,
-            onDismiss = {
-                showConflicts = false
-                if (settingsChildActive) {
-                    settingsChildActive = false
-                    showSettings = true
-                }
-            },
-            onResolve = { conflictedTask, useSiyuanVersion ->
-                syncController.resolveConflict(conflictedTask, useSiyuanVersion)
-            },
-        )
-    }
-    AnimatedVisibility(
-        visible = showSettingsPage,
-        modifier = Modifier.fillMaxSize(),
-        enter = fadeIn(tween(160)) + slideInHorizontally(tween(220)) { it / 12 },
-        exit = fadeOut(tween(100)) + slideOutHorizontally(tween(150)) { -it / 14 },
-    ) {
-        AppSettingsScreen(
-            settings = appSettings,
-            onBack = { showSettingsPage = false },
-            onThemeModeChanged = { scope.launch { appPreferences.setThemeMode(it) } },
-            onPaletteChanged = {
-                scope.launch {
-                    appPreferences.setThemePalette(it)
-                    if (appSettings.dynamicColor) appPreferences.setDynamicColor(false)
-                }
-            },
-            onTextSizeChanged = { scope.launch { appPreferences.setTextSize(it) } },
-            onDynamicColorChanged = { scope.launch { appPreferences.setDynamicColor(it) } },
-            onMainTabsChanged = { scope.launch { appPreferences.setMainTabs(it) } },
-            onCompletedModeChanged = { scope.launch { appPreferences.setCompletedTasksMode(it) } },
-            onCalendarMaxTasksChanged = { scope.launch { appPreferences.setCalendarMaxTasksPerDay(it) } },
-            onCalendarTitleCharsChanged = { scope.launch { appPreferences.setCalendarTitleChars(it) } },
-            onCalendarTaskTextSizeChanged = { scope.launch { appPreferences.setCalendarTaskTextSize(it) } },
-            onOpenCompletedTasks = {
-                showCompletedTasks = true
-            },
-            onOpenSync = { showSettings = true },
-            onOpenExternalCalendars = { showExternalCalendars = true },
-            onOpenAbout = { showAboutDialog = true },
-        )
-    }
-    AnimatedVisibility(
-        visible = showExternalCalendars,
-        modifier = Modifier.fillMaxSize(),
-        enter = fadeIn(tween(160)) + slideInHorizontally(tween(220)) { it / 12 },
-        exit = fadeOut(tween(100)) + slideOutHorizontally(tween(150)) { -it / 14 },
-    ) {
-        ExternalCalendarScreen(
-            subscriptions = externalSubscriptions,
-            serverConfigured = httpSettings.isConfigured(),
-            syncing = externalCalendarSyncing,
-            onBack = { showExternalCalendars = false },
-            onAdd = { draft ->
-                if (!externalCalendarSyncing) {
-                    externalCalendarSyncing = true
-                    scope.launch {
-                        try {
-                            val client = ExternalCalendarSyncClient(context)
-                            withContext(Dispatchers.IO) {
-                                client.createSubscription(
-                                    kind = draft.kind,
-                                    name = draft.name,
-                                    url = draft.url,
-                                    username = draft.username,
-                                    password = draft.password,
-                                )
-                                client.syncAll()
-                            }
-                            refresh()
-                            Toast.makeText(context, "外部日历已添加", Toast.LENGTH_SHORT).show()
-                        } catch (error: Exception) {
-                            Toast.makeText(context, "添加失败：${error.message ?: "请检查地址和凭据"}", Toast.LENGTH_LONG).show()
-                        } finally {
-                            externalCalendarSyncing = false
-                        }
-                    }
-                }
-            },
-            onDelete = { subscription ->
-                if (!externalCalendarSyncing) {
-                    externalCalendarSyncing = true
-                    scope.launch {
-                        try {
-                            val client = ExternalCalendarSyncClient(context)
-                            withContext(Dispatchers.IO) {
-                                client.deleteSubscription(subscription.id)
-                                client.syncAll()
-                            }
-                            refresh()
-                            Toast.makeText(context, "已删除外部日历订阅", Toast.LENGTH_SHORT).show()
-                        } catch (error: Exception) {
-                            Toast.makeText(context, "删除失败：${error.message ?: "请稍后重试"}", Toast.LENGTH_LONG).show()
-                        } finally {
-                            externalCalendarSyncing = false
-                        }
-                    }
-                }
-            },
-            onRefresh = { subscription ->
-                if (!externalCalendarSyncing) {
-                    externalCalendarSyncing = true
-                    scope.launch {
-                        try {
-                            val client = ExternalCalendarSyncClient(context)
-                            withContext(Dispatchers.IO) {
-                                client.refreshSubscription(subscription.id)
-                                client.syncAll()
-                            }
-                            refresh()
-                            Toast.makeText(context, "外部日历已刷新", Toast.LENGTH_SHORT).show()
-                        } catch (error: Exception) {
-                            Toast.makeText(context, "刷新失败：${error.message ?: "请稍后重试"}", Toast.LENGTH_LONG).show()
-                        } finally {
-                            externalCalendarSyncing = false
-                        }
-                    }
-                }
-            },
-        )
-    }
-    selectedExternalEvent?.let { event ->
-        ExternalEventDetailDialog(
-            event = event,
-            onDismiss = { selectedExternalEvent = null },
-        )
-    }
-    if (showAboutDialog) {
-        AlertDialog(
-            onDismissRequest = { showAboutDialog = false },
-            title = { Text("关于清辉清单", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("版本 ${appVersionLabel(context)}", color = Ink, style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        "本地优先的多用户任务与日程应用。任务默认保存在本机 SQLite，可在设置中登录自己的清辉服务器，或配置思源、S3 备份。",
-                        color = Muted,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Text(
-                        "数据与凭据不会写入源码或调试日志；服务器 Token 和对象存储密钥使用 Android Keystore 加密保存。",
-                        color = Muted,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showAboutDialog = false }) {
-                    Text("知道了")
-                }
-            },
-        )
-    }
-    AnimatedVisibility(
-        visible = showManagement,
-        modifier = Modifier.fillMaxSize(),
-        enter = fadeIn(tween(160)) + slideInHorizontally(tween(220)) { it / 12 },
-        exit = fadeOut(tween(100)) + slideOutHorizontally(tween(150)) { -it / 14 },
-    ) {
+    PageTransition(visible = showManagement) {
         WorkspaceManagementScreen(
             projects = projects,
             categories = categories,
@@ -2345,12 +1977,7 @@ private fun QinghuiApp(
             onDeleteTag = ::deleteTag,
         )
     }
-    AnimatedVisibility(
-        visible = showCompletedTasks,
-        modifier = Modifier.fillMaxSize(),
-        enter = fadeIn(tween(160)) + slideInHorizontally(tween(220)) { it / 12 },
-        exit = fadeOut(tween(100)) + slideOutHorizontally(tween(150)) { -it / 14 },
-    ) {
+    PageTransition(visible = showCompletedTasks) {
         CompletedTasksArchiveScreen(
             tasks = tasks.filter { it.completed }.sortedByDescending { it.updatedAt },
             categories = categories,

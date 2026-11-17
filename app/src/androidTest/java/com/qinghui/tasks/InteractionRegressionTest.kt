@@ -668,6 +668,9 @@ class InteractionRegressionTest {
 
     @Test
     fun externalCalendarScreenShowsReadOnlyCalendarsAndOpensAddDialog() {
+        var backs = 0
+        var deletes = 0
+        var refreshes = 0
         val subscription = com.qinghui.tasks.data.ExternalCalendarSubscription(
             id = "sub-ui",
             kind = "caldav",
@@ -696,10 +699,10 @@ class InteractionRegressionTest {
                     subscriptions = listOf(subscription),
                     serverConfigured = true,
                     syncing = false,
-                    onBack = {},
+                    onBack = { backs++ },
                     onAdd = {},
-                    onDelete = {},
-                    onRefresh = {},
+                    onDelete = { deletes++ },
+                    onRefresh = { refreshes++ },
                 )
             }
         }
@@ -710,6 +713,49 @@ class InteractionRegressionTest {
         compose.onNodeWithText("添加外部日历").assertIsDisplayed()
         compose.onNodeWithText("ICS / WebCal").assertIsDisplayed()
         compose.onAllNodesWithText("CalDAV").onFirst().assertIsDisplayed()
+        compose.onNodeWithText("取消").performClick()
+        compose.onNodeWithContentDescription("立即刷新").performClick()
+        compose.runOnIdle { assertEquals(1, refreshes) }
+        compose.onNodeWithContentDescription("删除订阅").performClick()
+        compose.onNodeWithText("删除").performClick()
+        compose.runOnIdle { assertEquals(1, deletes) }
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.runOnIdle { assertEquals(1, backs) }
+    }
+
+    @Test
+    fun externalCalendarScreenShowsServerRequirementAndSubscriptionError() {
+        val subscription = com.qinghui.tasks.data.ExternalCalendarSubscription(
+            id = "sub-error",
+            kind = "ics",
+            name = "故障日历",
+            url = "https://example.com/calendar.ics",
+            username = "",
+            color = "#E74C3C",
+            enabled = true,
+            status = "error",
+            lastError = "远端返回 401",
+            lastSyncedAt = "",
+            calendars = emptyList(),
+        )
+        compose.setContent {
+            TestTheme {
+                ExternalCalendarScreen(
+                    subscriptions = listOf(subscription),
+                    serverConfigured = false,
+                    syncing = false,
+                    onBack = {},
+                    onAdd = {},
+                    onDelete = {},
+                    onRefresh = {},
+                )
+            }
+        }
+        compose.onNodeWithText(
+            "请先在“同步与备份”中配置清辉服务器。外部日历凭据和拉取任务都由服务器统一处理。",
+        ).assertIsDisplayed()
+        compose.onNodeWithText("故障日历").assertIsDisplayed()
+        compose.onNodeWithText("远端返回 401").assertIsDisplayed()
     }
 
     @Test

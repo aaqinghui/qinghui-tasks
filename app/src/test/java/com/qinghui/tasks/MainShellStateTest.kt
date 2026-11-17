@@ -26,7 +26,7 @@ class MainShellStateTest {
     fun backHierarchyClosesOverlayBeforeSectionAndTaskTab() {
         val base = ShellBackState(
             showCompletedTasks = true,
-            showSettingsPage = true,
+            settingsNavigation = SettingsNavigationState(listOf(SettingsDestination.Root)),
             showManagement = true,
             searchOpen = true,
             drawerVisible = true,
@@ -38,22 +38,29 @@ class MainShellStateTest {
         assertEquals(ShellBackAction.CloseCompletedTasks, base.backAction)
         assertTrue(base.hasNestedNavigation)
         assertEquals(
-            ShellBackAction.CloseSettings,
+            ShellBackAction.NavigateSettingsBack,
             base.copy(showCompletedTasks = false).backAction,
         )
         assertEquals(
             ShellBackAction.CloseManagement,
-            base.copy(showCompletedTasks = false, showSettingsPage = false).backAction,
+            base.copy(
+                showCompletedTasks = false,
+                settingsNavigation = SettingsNavigationState(),
+            ).backAction,
         )
         assertEquals(
             ShellBackAction.CloseSearch,
-            base.copy(showCompletedTasks = false, showSettingsPage = false, showManagement = false).backAction,
+            base.copy(
+                showCompletedTasks = false,
+                settingsNavigation = SettingsNavigationState(),
+                showManagement = false,
+            ).backAction,
         )
         assertEquals(
             ShellBackAction.CloseDrawer,
             base.copy(
                 showCompletedTasks = false,
-                showSettingsPage = false,
+                settingsNavigation = SettingsNavigationState(),
                 showManagement = false,
                 searchOpen = false,
             ).backAction,
@@ -62,7 +69,7 @@ class MainShellStateTest {
             ShellBackAction.ReturnToRootSection,
             base.copy(
                 showCompletedTasks = false,
-                showSettingsPage = false,
+                settingsNavigation = SettingsNavigationState(),
                 showManagement = false,
                 searchOpen = false,
                 drawerVisible = false,
@@ -74,7 +81,7 @@ class MainShellStateTest {
     fun rootTaskTabResetsToTodayOnlyWhenNested() {
         val inbox = ShellBackState(
             showCompletedTasks = false,
-            showSettingsPage = false,
+            settingsNavigation = SettingsNavigationState(),
             showManagement = false,
             searchOpen = false,
             drawerVisible = false,
@@ -88,5 +95,24 @@ class MainShellStateTest {
         assertEquals(ShellBackAction.ResetTaskTab, inbox.copy(taskTab = TaskTab.Lists).backAction)
         assertFalse(inbox.copy(taskTab = TaskTab.Today).hasNestedNavigation)
         assertFalse(inbox.copy(mainSection = MainSection.Matrix).canResetTaskTab)
+    }
+
+    @Test
+    fun settingsBackRunsBeforeManagementSearchAndSectionRestore() {
+        val state = ShellBackState(
+            showCompletedTasks = false,
+            settingsNavigation = SettingsNavigationState(
+                listOf(SettingsDestination.Root, SettingsDestination.SyncAndBackup),
+            ),
+            showManagement = true,
+            searchOpen = true,
+            drawerVisible = true,
+            mainSection = MainSection.Calendar,
+            rootMainSection = MainSection.Tasks,
+            taskTab = TaskTab.Inbox,
+        )
+
+        assertEquals(ShellBackAction.NavigateSettingsBack, state.backAction)
+        assertTrue(state.hasNestedNavigation)
     }
 }

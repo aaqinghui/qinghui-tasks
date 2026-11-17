@@ -2,9 +2,11 @@ package com.qinghui.tasks
 
 import com.qinghui.tasks.data.ExternalEventOccurrence
 import com.qinghui.tasks.data.asCalendarTask
+import com.qinghui.tasks.data.eventForTaskId
 import com.qinghui.tasks.data.isExternalCalendarTask
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -44,5 +46,7 @@ class ExternalCalendarTest {
         assertFalse(task.completed)
         assertFalse(task.dirty)
         assertTrue(task.note.contains("会议室 A"))
+        assertEquals(event, listOf(event).eventForTaskId("external::event-1"))
+        assertNull(listOf(event).eventForTaskId("external::missing"))
     }
 }

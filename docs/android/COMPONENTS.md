@@ -179,7 +179,7 @@ HarmonyOS 对齐时不要求复制 Compose 结构，但必须保留：当前时�
 - 页面层 `MaterialTheme.colorScheme.*` 品牌取色：`0`。第一批页面已改用
   `Ink`、`Muted`、`MutedStrong`、`Blue`、`BlueSoft`、`Canvas`、
   `HighRed`、`RedSoft` 等语义 token。
-- `MainActivity.kt` 已从 5324 行降至 **2367 行**，仍只保留 Activity、主题、主壳编排、
+- `MainActivity.kt` 已从 5324 行降至 **1994 行**，只保留 Activity、主题、主壳编排、
   抽屉、数据仓库接线和页面切换；任务/矩阵/日历页内容已迁到 `TaskPage.kt`、
   `MatrixPage.kt`、`CalendarPage.kt`，投影和状态函数在对应的 `*PageState.kt`。
 - 主壳纯状态已迁到 `MainShellState.kt`：恢复任务页、主分区可见性、根分区、返回
@@ -195,8 +195,15 @@ HarmonyOS 对齐时不要求复制 Compose 结构，但必须保留：当前时�
   `QhSyncSettings.kt` 只接收状态和回调，token/密码不会写入日志或测试夹具。
 - 同步与备份副作用已收口到 `sync/SyncController.kt`，页面只收集
   `SyncUiState` 和一次性 `SyncEvent`。控制器复用页面创建的 repository、
-  元数据 Store 和设置 Store；文件选择器仍由 Activity/Compose launcher 提供，
-  控制器通过 `ContentResolver` 读写选中的 URI。
+  元数据 Store 和设置 Store；`CreateDocument`/`OpenDocument`、备份摘要弹窗和
+  文件 URI 返回处理已收口到 `SettingsShellHost.kt`，控制器通过
+  `ContentResolver` 读写选中的 URI。
+- 设置页、同步与备份弹层、服务器/S3/冲突子层及返回恢复由
+  `SettingsNavigationState.kt` 的纯 reducer 和 `SettingsShellHost.kt` 管理；
+  一次性登录完成/冲突队列清空事件只关闭对应子层，不会重置主分区。
+- 外部日历列表、添加、只读详情、刷新、删除和错误反馈由
+  `ExternalCalendarController.kt` / `ExternalCalendarPageHost.kt` 管理；
+  订阅和事件仍使用独立 SQLite 缓存，不写入任务表，也不进入今天/矩阵统计。
 - 控制器内部按职责分段：同步请求与重入排队、账号登录/退出与会话失效清理、
   思源/S3 测试与设置、备份导入导出、冲突解决、持久状态刷新。纯规则和文案由
   `SyncPresentation.kt` 承担，并由 `SyncPresentationTest` 覆盖。
@@ -231,9 +238,24 @@ SVG 文件数量、Gallery 数据一致性、debug Activity 注册和第一批�
 tools/android_main_activity_audit.sh
 ```
 
-脚本校验 `MainActivity.kt` 不超过 2500 行、命令/主壳/提醒/同步/备份边界文件存在、
-测试文件存在、任务命令仍经协调器执行，并禁止应用壳直接构造同步客户端或调用
-`TaskBackup.encode/decode`；当前输出为 `2367/2500 lines`。
+脚本校验 `MainActivity.kt` 不超过 2000 行、设置/外部日历/命令/主壳/提醒/同步/备份
+边界文件存在、对应测试文件存在，任务命令仍经协调器执行，并禁止应用壳直接构造
+同步客户端、外部日历客户端、设置弹层、文件 launcher 或调用
+`TaskBackup.encode/decode`；当前输出为 `1994/2000 lines`。
+
+### 设置、文件 launcher 与外部日历边界
+
+| 责任 | Android 文件 | 约束 |
+| --- | --- | --- |
+| 设置导航状态与返回决策 | `SettingsNavigationState.kt` | 纯 Kotlin 栈 reducer；覆盖设置根页、同步与备份、服务器、S3、冲突和外部日历 |
+| 设置页面与 launcher | `SettingsShellHost.kt` | 只持有页面级 Compose 状态；`CreateDocument`/`OpenDocument` 和备份摘要弹窗不再回到应用壳 |
+| 外部日历页面接线 | `ExternalCalendarController.kt` / `ExternalCalendarPageHost.kt` | 管理列表、动作、错误提示和选中事件；独立缓存，不进入任务统计 |
+| 统一页面转场 | `PageTransition.kt` | 设置、外部日历、管理和已完成页复用同一 160/220/100/150ms 动画 |
+| 应用壳 | `MainActivity.kt` | 只保留 Activity、主分区/任务页状态、抽屉、数据刷新和页面编排 |
+
+设置返回优先级固定为：已完成归档 → 设置栈顶（子层逐级退回）→ 管理页 → 搜索 →
+抽屉 → 根主分区 → 任务页回到今天。外部日历从设置根页进入，返回时先回设置页，
+再按设置栈返回原主分区。
 
 ### 同步与备份边界
 
@@ -242,25 +264,22 @@ tools/android_main_activity_audit.sh
 | 同步 UI 状态与文案 | `sync/SyncPresentation.kt` | 纯 Kotlin；无 Context、Compose、网络或磁盘访问 |
 | 网络/账号/备份副作用 | `sync/SyncController.kt` | 复用现有 Store/Repository；同一时间只跑一个同步，保留排队语义 |
 | 一次性反馈与刷新 | `SyncEvent` + `SharedFlow` | 页面只消费提示、数据刷新、备份摘要、提醒授权和子页恢复事件 |
-| 文件选择与权限 | `MainActivity.kt` | `CreateDocument`/`OpenDocument` 留在 Activity；不把 launcher 塞进控制器 |
+| 文件选择与权限 | `SettingsShellHost.kt` | `CreateDocument`/`OpenDocument` 留在页面级 host；不把 launcher 塞进控制器 |
 | Keystore 与配置 | 现有 `HttpSettingsStore` / `SiyuanSettingsStore` / `S3SettingsStore` | 协议、字段和加密方式未改 |
 | 通知与后台同步 | `NotificationScheduler` / `SyncWorkScheduler` | 由控制器保持原有调度时点和取消语义 |
 
 控制器约 737 行，低于单文件 800 行建议上限，但仍是本轮最大的平台协调文件。
-设置弹层显隐、设置子页返回和 ActivityResult launcher 仍是 Compose/Activity 状态；
-外部日历 CRUD 也继续留在 `MainActivity`，均不塞入 `SyncController`。
+设置弹层显隐、子页返回和文件 launcher 已离开应用壳；外部日历 CRUD 也已收口到
+独立页面级 controller。三者均未塞入 `SyncController`。
 
 完整图标清单、用途和平台导出方式见 `docs/android/ICONS.md`。
 
 ## 6. 下一批计划
 
-1. 把同步设置面板显隐、子页返回和 ActivityResult 启动封装成独立页面级协作者，
-   避免继续在 `QinghuiApp` 增长；不要把这些纯导航状态并入
-   `SyncController`。
-2. 再拆任务编辑器草稿状态和 `MainActivity` 剩余数据刷新接线。
-3. 与 HarmonyOS 使用同一组 390×844 页面金标、200% 字体和手势脚本做并排验收。
-4. 按 `tools/qh_usage_audit.sh --strict` 保持五项静态欠账和 fixture 一致性为 0 欠账。
-5. 将 `tools/android_main_activity_audit.sh` 纳入后续 Android 交付检查，防止
+1. 再拆任务编辑器草稿状态和 `MainActivity` 剩余数据刷新接线。
+2. 与 HarmonyOS 使用同一组 390×844 页面金标、200% 字体和手势脚本做并排验收。
+3. 按 `tools/qh_usage_audit.sh --strict` 保持五项静态欠账和 fixture 一致性为 0 欠账。
+4. 将 `tools/android_main_activity_audit.sh` 纳入后续 Android 交付检查，防止
    `MainActivity.kt` 再次承担页面、同步和通知细节。
 
 ## 7. 双端差异审计
