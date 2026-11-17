@@ -6,6 +6,7 @@ import taskJsonTest from './TaskJson.test';
 import taskEditorLogicTest from './TaskEditorLogic.test';
 import iconCatalogTest from './IconCatalog.test';
 import calendarViewLogicTest from './CalendarViewLogic.test';
+import behaviorVectorsTest from './BehaviorVectors.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -16,4 +17,5 @@ export default function testsuite() {
   taskEditorLogicTest();
   iconCatalogTest();
   calendarViewLogicTest();
+  behaviorVectorsTest();
 }

@@ -43,7 +43,7 @@
 | `entry/src/main/ets/components/` | 自有 `Qh*`、任务、日历和矩阵组件 |
 | `entry/src/main/ets/theme/` | 共享设计 token 的鸿蒙语义映射 |
 | `entry/src/test/` | Hypium 纯逻辑测试 |
-| `scripts/` | 构建签名、fixture seeder、任务闭环和截图脚本 |
+| `scripts/` | 构建签名、fixture seeder、行为向量导出、任务闭环和截图脚本 |
 | `docs/harmony/evidence/` | Gallery、任务、日历矩阵和 parity 修复截图 |
 
 ## 3. 页面栈与状态
@@ -176,6 +176,25 @@ v1→v2 使用兼容迁移增加 `end_time` 和 `url`，默认空字符串，与
 
 统一 fixture：`design/parity/fixtures.json`。
 
+共享行为向量：`design/parity/behavior-vectors.json`。
+
+`scripts/export-behavior-vectors.mjs` 把 ArkTS 生产模块复制到临时 TypeScript
+工作目录，由 Node 的类型擦除能力直接调用 `QuickAddParser`、
+`RepeatProjection`、`CalendarMatrixLogic`、`TaskLogic` 和
+`CalendarViewLogic`，不维护第二份期望逻辑。输出为
+`docs/harmony/evidence/behavior-vectors.json`，同时生成 Hypium 专用的共享输入
+adapter `entry/src/test/generated/BehaviorVectorsData.ets`。
+
+校验命令：
+
+```bash
+cd harmony
+./scripts/verify-behavior-vectors.sh
+```
+
+当前 quickAdd 5、repeat 6、matrix 6、views 2、dateLabels 6，合计 25 条；
+comparator 为 25/25，三个仓库负样例分别验证字段错误、缺少 id 和多余 id。
+
 `scripts/seed-parity-fixture.py` 按 `today / quickAdd / editor / calendar /
 matrix` 页面子集重建任务。截图实例为：
 
@@ -185,8 +204,9 @@ matrix` 页面子集重建任务。截图实例为：
 - 原始图：`1170 × 2532`；
 - 归一化图：`390 × 844`。
 
-Hypium 共 55 个用例，覆盖任务、重复、日历矩阵、六视图投影、时间轴/列表/年数据、
-快速录入解析、JSON 编解码、编辑器签名/日期 pill 和 46 图标目录/语义映射。
+Hypium 共 63 个用例，覆盖任务、重复、日历矩阵、六视图投影、时间轴/列表/年数据、
+快速录入解析、JSON 编解码、编辑器签名/日期 pill、46 图标目录/语义映射和
+共享行为向量。
 详细结果见 `PARITY_FIX.md`、`TASKS.md`、`CALENDAR_MATRIX.md`。
 
 ## 12. 已知限制

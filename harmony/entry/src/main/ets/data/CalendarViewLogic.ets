@@ -162,6 +162,23 @@ export function calendarRangeLabel(dates: string[]): string {
   return `${shortDate(first)}–${shortDate(last)}`;
 }
 
+export function calendarAgendaDateLabel(isoDate: string, baseDate: string): string {
+  if (!isValidIsoDate(isoDate) || !isValidIsoDate(baseDate)) {
+    return isoDate;
+  }
+  if (isoDate === baseDate) {
+    return '今天';
+  }
+  if (isoDate === addDaysIso(baseDate, 1)) {
+    return '明天';
+  }
+  return formatLongDate(isoDate);
+}
+
+export function todayDisplay(isoDate: string): string {
+  return formatLongDate(isoDate);
+}
+
 export function calendarViewSubtitle(
   mode: string,
   selectedDate: string,

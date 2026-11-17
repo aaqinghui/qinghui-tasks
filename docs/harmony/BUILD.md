@@ -121,7 +121,7 @@ ohpm install
 hvigorw test --mode module -p product=default -p module=entry@default --no-daemon
 ```
 
-当前 55 个 Hypium 用例：
+当前 63 个 Hypium 用例：
 
 - 任务日期、标题、排序、视图和软删除 7 个；
 - 重复日/周/月/年、结束、跳过、override 10 个；
@@ -131,6 +131,37 @@ hvigorw test --mode module -p product=default -p module=entry@default --no-daemo
 - 检查项/提醒 JSON 3 个；
 - 编辑器签名、日期 pill 和标签去重 3 个。
 - 日历六视图范围、时间轴、列表、年计数和 ARGB tint 7 个。
+- 共享行为向量 8 个，覆盖五类数量与边界、生产结果、共享输入反例和负向 shape。
+
+## 5.1 共享行为向量
+
+从仓库根目录执行完整校验：
+
+```bash
+cd harmony
+./scripts/verify-behavior-vectors.sh
+cd ..
+python3 tools/behavior_vectors_compare.py \
+  --actual docs/harmony/evidence/behavior-vectors.json
+```
+
+结果应为 25/25、退出码 0，分类通过数为 quickAdd 5、repeat 6、matrix 6、
+views 2、dateLabels 6。脚本还会运行 `tools/testdata/behavior-vectors/` 下三个
+负样例，确认字段错误、缺少 id 和多余 id 均退出 1。
+
+只重新生成生产实际结果和 Hypium adapter：
+
+```bash
+cd harmony
+node scripts/export-behavior-vectors.mjs
+```
+
+证据：
+
+- `docs/harmony/evidence/behavior-vectors.json`
+- `docs/harmony/evidence/behavior-vectors-comparator.txt`
+- `docs/harmony/evidence/behavior-vectors-comparator.json`
+- `docs/harmony/evidence/behavior-vectors-negatives/`
 
 ## 6. 统一 fixture
 

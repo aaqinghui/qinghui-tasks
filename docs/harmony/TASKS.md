@@ -134,6 +134,17 @@ chip 清除只抑制当前解析值，不改写用户原始输入。清除日期
 
 提醒只保存 JSON，不调度系统通知。`url` 与 `endTime` 通过 schema v2 保存。
 
+共享行为向量使用以下生产函数：
+
+- `parseQuickAdd`：净标题、日期、有效提醒、优先级、标签和清单；
+- `repeatOccurrences`：窗口实例、原始实例日期、标题覆盖和完成状态；
+- `matrixQuadrant`：四象限；
+- `buildTaskViewData` 与 `matrixQuadrant`：统一 fixture 计数；
+- `calendarAgendaDateLabel` 与 `todayDisplay`：日历和今天日期文案。
+
+导出器输出到 `docs/harmony/evidence/behavior-vectors.json`，Hypium 输入 adapter
+由同一共享 JSON 生成，不在测试中复制期望值。
+
 ## 6. 视图与投影
 
 ### 今天
@@ -216,8 +227,9 @@ hvigorw test --mode module -p product=default -p module=entry@default --no-daemo
 
 - ArkTS type check 通过；
 - HAP 构建通过；
-- Hypium 55 个用例通过；
+- Hypium 63 个用例通过；
 - 快速录入覆盖 15 条固定向量和边界；
+- 共享行为向量覆盖 25 条跨端向量、类别数量、顺序、字段和共享输入反例；
 - 检查项/提醒 JSON 覆盖往返、非法 JSON 和多提醒增删；
 - 重复投影覆盖每两周、月 31 日、闰日、结束日期/次数、跨月、跳过、
   单次改期/完成和实例覆盖保留。
