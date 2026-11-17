@@ -3,8 +3,9 @@
 ## 1. 范围
 
 M9 在 HarmonyOS 客户端接入清辉服务器账号、会话、HTTP revision 同步、筛选器和冲突处理。
-本波不包含外部日历、Form Kit、后台 `WorkSchedulerExtensionAbility` 定时同步，也不改变
-任务、重复、提醒和外部日历协议。代理提醒的系统真实触发仍以设备控制名单为准。
+本波不包含 Form Kit 和后台 `WorkSchedulerExtensionAbility` 定时同步，也不改变
+任务、重复、提醒和外部日历协议。外部日历使用同一会话与服务器，但数据落在独立缓存；
+代理提醒的系统真实触发仍以设备控制名单为准。
 
 ## 2. 模块
 
@@ -18,6 +19,7 @@ M9 在 HarmonyOS 客户端接入清辉服务器账号、会话、HTTP revision �
 | `data/SyncCursorLogic.ets` | pull 游标、变更去重、稳定 mutationId 和 dirty 判定 |
 | `data/SyncConflictLogic.ets` | 远端应用决策、冲突快照、字段差异和本机/远端选择 |
 | `data/SyncEngine.ets` | metadata → pull → push → filters → metadata 编排及账号切换 |
+| `data/ExternalCalendarCache.ets` | 外部日历独立 RDB；账号清理由 SyncEngine 调用 |
 | `pages/SyncSettingsPage.ets` | 登录/注册、账号卡片、同步状态和冲突面板 |
 
 ## 3. 安全会话
@@ -88,9 +90,10 @@ dirty INTEGER NOT NULL DEFAULT 1
 
 - 切换账号前先同步旧账号。
 - 旧账号同步失败、仍有 dirty 或存在未解决冲突时拒绝切换，本机数据不变。
-- 同步完成且无冲突后，才登录新账号、清理旧账号本机任务/筛选器/元数据并重置 revision。
+- 同步完成且无冲突后，才登录新账号、清理旧账号本机任务/筛选器/元数据和外部日历缓存，
+  并重置 revision。
 - 会话已失效时无法安全同步旧账号，因此拒绝直接切换；重新登录原账号后才允许继续。
-- 退出登录同样先同步；成功后清理本机旧账号数据和会话。
+- 退出登录同样先同步；成功后清理本机旧账号任务、外部日历缓存和会话。
 - 登录或重启后恢复账号卡片和 `lastRevision`，并从保存的 revision 继续增量拉取。
 
 ## 8. 验收
@@ -124,6 +127,6 @@ export QH_HDC_TARGET=127.0.0.1:15556
 ## 9. 已知限制
 
 - 前台回到应用会尝试一次非阻塞同步；后台定时同步尚未实现。
-- 外部日历、Form Kit 和桌面卡片不在本波。
+- Form Kit 和桌面卡片不在本波；外部日历见 `EXTERNAL_CALENDAR.md`。
 - 当前验收使用临时 SQLite 服务、随机合成账号和模拟器反向端口，不使用生产数据。
 - 代理提醒的真实触发仍受模拟器系统控制名单限制，不计为本波完成项。
