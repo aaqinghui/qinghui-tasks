@@ -1,0 +1,13 @@
+behavior vectors: expected=<repo>/design/parity/behavior-vectors.json actual=<repo>/tools/testdata/behavior-vectors/negative-field.json
+总向量: 25
+通过: 24
+失败: 1
+缺少 id: 0
+多余 id: 0
+- quickAdd: total=5 passed=4 failed=1
+- repeat: total=6 passed=6 failed=0
+- matrix: total=6 passed=6 failed=0
+- views: total=2 passed=2 failed=0
+- dateLabels: total=6 passed=6 failed=0
+[FAIL] quickAdd/quick-add-relative-chinese-time field=title expected="交周报" actual="故意错误的标题"
+exit=1

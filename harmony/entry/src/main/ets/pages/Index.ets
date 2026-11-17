@@ -30,6 +30,17 @@ import {
 } from '../data/TaskModels';
 import { TaskRepository } from '../data/TaskRepository';
 import {
+  subscribeReminderLaunch,
+  subscribeReminderNotice,
+  subscribeTaskChanged,
+  TaskChangeEvent,
+  TaskChangeListener,
+  unsubscribeReminderLaunch,
+  unsubscribeReminderNotice,
+  unsubscribeTaskChanged
+} from '../data/TaskChangeBus';
+import { ReminderLaunchIntents } from '../data/ReminderLaunchIntents';
+import {
   buildMatrixBoard,
   shiftMonth,
   shiftSelectedDateMonth
@@ -65,6 +76,20 @@ import {
 @ComponentV2
 struct Index {
   private pathStack: NavPathStack = new NavPathStack();
+  private readonly taskChangeListener: TaskChangeListener =
+    (event: TaskChangeEvent): void => {
+      if (!this.loading && this.initError.length === 0) {
+        this.reload().catch(() => {
+          this.showSnackbar('任务列表刷新失败，请重试。', '', '');
+        });
+      }
+    };
+  private readonly noticeListener = (message: string): void => {
+    this.showSnackbar(message, '', '');
+  };
+  private readonly launchListener = (): void => {
+    this.consumeReminderLaunch();
+  };
   @Local dark: boolean = false;
   @Local themeMode: string = ThemeMode.system;
   @Local loading: boolean = true;
@@ -105,7 +130,20 @@ struct Index {
     this.getUIContext().setKeyboardAvoidMode(KeyboardAvoidMode.RESIZE_WITH_CARET);
     this.dark = this.resolveDark(this.themeMode);
     this.applySystemBars();
+    subscribeTaskChanged(this.taskChangeListener);
+    subscribeReminderNotice(this.noticeListener);
+    subscribeReminderLaunch(this.launchListener);
     this.initialize();
+  }
+
+  aboutToDisappear(): void {
+    unsubscribeTaskChanged(this.taskChangeListener);
+    unsubscribeReminderNotice(this.noticeListener);
+    unsubscribeReminderLaunch(this.launchListener);
+  }
+
+  onPageShow(): void {
+    this.consumeReminderLaunch();
   }
 
   onBackPress(): boolean {
@@ -217,6 +255,17 @@ struct Index {
       this.initError = '本地数据初始化失败，请重试。';
     } finally {
       this.loading = false;
+      this.consumeReminderLaunch();
+    }
+  }
+
+  private consumeReminderLaunch(): void {
+    if (this.loading) {
+      return;
+    }
+    const taskKey = ReminderLaunchIntents.takeTaskKey();
+    if (taskKey.length > 0) {
+      this.openEditorById(taskKey);
     }
   }
 

@@ -1,0 +1,25 @@
+{
+  "timestamp": "2026-11-17T12:32:08+08:00",
+  "device": "127.0.0.1:15556",
+  "taskTitle": "提醒验收1233",
+  "scheduledFor": "2026-11-17T12:33",
+  "notificationPermissionPrompted": true,
+  "agentReminderPublished": false,
+  "agentReminderCapacityDenied": true,
+  "blockedMessage": "系统未开放代理提醒或提醒数量已达上限，任务已保存但提醒未登记。",
+  "deepLinkOpenedTask": true,
+  "taskRows": [
+    "task-1794889892135-1|提醒验收1233|2026-11-17|12:33|[\"12:33\"]|0|0"
+  ],
+  "databasePath": "/data/app/el2/100/database/com.qinghui.tasks/entry/rdb/qinghui_tasks.db",
+  "hapSha256": "f37ee97a6168de01115f14e0511527e5d5bd7f0e22a48fa4f573ce2b08ac2654",
+  "screenshots": [
+    "notification-permission.png",
+    "agent-reminder-blocked.png",
+    "deeplink-task-open.png"
+  ],
+  "limitations": [
+    "Agent reminder publish returned 1700002 with zero valid reminders.",
+    "Notification delivery, notification actions and reminder cancellation could not be device-verified under the emulator control-list limit."
+  ]
+}

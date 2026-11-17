@@ -19,8 +19,9 @@
 - 重要/紧急四象限矩阵、分类筛选和象限独立滚动；
 - 任务、矩阵、日历三页常驻切换，保留筛选、月份、展开和滚动状态；
 - 跟随系统、浅色、深色三档本地外观偏好。
+- `reminderAgentManager` 代理提醒计划、通知授权、完成/稍后动作回调和任务深链；
 
-账号、HTTP 同步、提醒通知和 Form Kit 仍未实现。
+账号、HTTP 同步、后台同步和 Form Kit 仍未实现。
 
 ## 2. 目录
 
@@ -39,11 +40,14 @@
 | `entry/src/main/ets/data/CalendarMatrixLogic.ets` | 月网格、任务投影和矩阵分组 |
 | `entry/src/main/ets/data/CalendarViewLogic.ets` | 六视图范围、时间轴/列表/年数据、视图切换和计数 |
 | `entry/src/main/ets/data/TaskRepository.ets` | `RelationalStore` 读写 |
+| `entry/src/main/ets/data/ReminderPlan.ets` | 多提醒、重复实例、固定时钟和数量上限纯逻辑 |
+| `entry/src/main/ets/data/ReminderRegistry.ets` | 系统 reminderId 到任务实例的持久映射 |
+| `entry/src/main/ets/reminders/ReminderService.ets` | 代理提醒登记、取消、权限和动作回调 |
 | `entry/src/main/ets/data/AppPreferences.ets` | Preferences 外观和日历状态 |
 | `entry/src/main/ets/components/` | 自有 `Qh*`、任务、日历和矩阵组件 |
 | `entry/src/main/ets/theme/` | 共享设计 token 的鸿蒙语义映射 |
 | `entry/src/test/` | Hypium 纯逻辑测试 |
-| `scripts/` | 构建签名、fixture seeder、任务闭环和截图脚本 |
+| `scripts/` | 构建签名、fixture seeder、行为向量导出、任务闭环和截图脚本 |
 | `docs/harmony/evidence/` | Gallery、任务、日历矩阵和 parity 修复截图 |
 
 ## 3. 页面栈与状态
@@ -172,9 +176,55 @@ v1→v2 使用兼容迁移增加 `end_time` 和 `url`，默认空字符串，与
 - 页面图标统一走 `QhIcon`，46 个共享 SVG 由生成器同步到 media 资源；
 - Gallery 使用独立 `GalleryAbility`，只承担组件目录、图标总览和主题切换。
 
+## 10.1 提醒与通知
+
+`ReminderPlan.ets` 是不依赖系统 API 的计划层：
+
+- 把 `scheduleTime` 与 `remindersJson` 合并去重，一个任务可有多个提醒；
+- 非重复任务按日期时间筛选未来提醒，过期槽位跳过；
+- 重复任务只在 30 天查询窗口内动态投影，最多 32 条/任务、128 条/全局；
+- 已完成、已跳过、软删除和无效日期不生成计划；
+- 实例标题、日期、时间和提醒覆盖复用 `RepeatProjection`；
+- `localTimestamp`、`timestampAtOffset` 和固定 `nowEpoch` 支持确定性的时区/时钟测试。
+
+`ReminderService.ets` 负责平台边界：
+
+- 使用 `reminderAgentManager.ReminderRequestCalendar` 登记代理提醒；
+- 使用 API 26 的 `TimeZoneType.SYSTEM_TIME_ZONE` 保留本地墙钟语义；
+- `WantAgent.parameters` 携带原始任务 ID 和重复实例日期，点击后由
+  `ReminderLaunchIntents` 恢复对应任务编辑器；
+- 系统只提供“关闭/稍后”按钮类型，因此“完成”映射为关闭按钮，并通过
+  `subscribeReminderState` 把关闭动作解释为任务完成；
+- “稍后 10 分钟”由应用取消原 reminderId 后重新登记未来提醒，动作和计划同步落盘；
+- 任务写入通过 `TaskRepository` 发事件，服务对受影响提醒执行全量对账；
+- 启动、回前台、系统时间/时区变化均触发对账；
+- 任务、完成与跳过变更通过进程内事件让当前页面重新查询，避免陈旧 UI。
+
+首次保存带提醒的任务才请求通知授权。拒绝、1700001、1700002 或 801 不进入重试循环，
+只保存任务与提醒 JSON，并通过中文 Snackbar 说明状态。
+
 ## 11. 验收
 
 统一 fixture：`design/parity/fixtures.json`。
+
+共享行为向量：`design/parity/behavior-vectors.json`。
+
+`scripts/export-behavior-vectors.mjs` 把 ArkTS 生产模块复制到临时 TypeScript
+工作目录，由 Node 的类型擦除能力直接调用 `QuickAddParser`、
+`RepeatProjection`、`CalendarMatrixLogic`、`TaskLogic` 和
+`CalendarViewLogic`，不维护第二份期望逻辑。输出为
+`docs/harmony/evidence/behavior-vectors.json`，同时生成 Hypium 专用的共享输入
+adapter `entry/src/test/generated/BehaviorVectorsData.ets`。
+
+校验命令：
+
+```bash
+cd harmony
+./scripts/verify-behavior-vectors.sh
+```
+
+当前 quickAdd 5、repeat 6、matrix 6、views 2、dateLabels 6，合计 25 条；
+comparator 为 25/25，三个仓库负样例分别验证字段错误、缺少 id 和多余 id。
 
 `scripts/seed-parity-fixture.py` 按 `today / quickAdd / editor / calendar /
 matrix` 页面子集重建任务。截图实例为：
@@ -185,13 +235,18 @@ matrix` 页面子集重建任务。截图实例为：
 - 原始图：`1170 × 2532`；
 - 归一化图：`390 × 844`。
 
-Hypium 共 55 个用例，覆盖任务、重复、日历矩阵、六视图投影、时间轴/列表/年数据、
-快速录入解析、JSON 编解码、编辑器签名/日期 pill 和 46 图标目录/语义映射。
+Hypium 共 73 个用例，覆盖任务、重复、日历矩阵、六视图投影、时间轴/列表/年数据、
+快速录入解析、JSON 编解码、编辑器签名/日期 pill、46 图标目录/语义映射和
+共享行为向量、提醒计划/动作。
 详细结果见 `PARITY_FIX.md`、`TASKS.md`、`CALENDAR_MATRIX.md`。
 
 ## 12. 已知限制
 
-- 提醒只保存 `remindersJson`，本波不调度系统通知；
+- 当前 `qinghui_parity_390` 模拟器未进入代理提醒系统控制名单：授权成功后首次
+  `publishReminder` 仍返回 1700002，且 `getAllValidReminders()` 为 0；
+- 因此通知按时触发、通知中心按钮、表单取消和重复任务下一次提醒仍需在获批设备验证；
+- 系统代理提醒按钮只有关闭/稍后两种类型，无法提供独立的自定义“完成”动作类型；
+- 应用进程完全退出时按钮状态回调只能由系统缓存并在下次启动时补发；
 - 快速录入遇到未知标签只保留在标题 chip，不自动创建标签元数据；
-- 通知、账号、HTTP 同步、冲突处理和 Form Kit 尚未接入。
+- 账号、HTTP 同步、冲突处理和 Form Kit 尚未接入。
 - 周时间轴窄列仍会按行数截断长标题，重叠任务暂不并排分栏。

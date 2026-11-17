@@ -1,0 +1,13 @@
+behavior vectors: expected=<repo>/design/parity/behavior-vectors.json actual=<repo>/tools/testdata/behavior-vectors/negative-extra-id.json
+总向量: 25
+通过: 25
+失败: 1
+缺少 id: 0
+多余 id: 1
+- quickAdd: total=5 passed=5 failed=0
+- repeat: total=6 passed=6 failed=0
+- matrix: total=6 passed=6 failed=0
+- views: total=2 passed=2 failed=0
+- dateLabels: total=6 passed=6 failed=0
+[FAIL] matrix/matrix-extra-vector field=<id> expected="<absent>" actual="present"
+exit=1
