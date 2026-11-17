@@ -135,18 +135,29 @@ internal class ExternalCalendarController(context: Context) {
         if (mutableState.value.syncing) return
         mutableState.update { it.copy(syncing = true) }
         scope.launch {
+            var refreshError: Exception? = null
             try {
                 withContext(Dispatchers.IO) {
                     val client = ExternalCalendarSyncClient(appContext)
-                    client.refreshSubscription(subscription.id)
-                    client.syncAll()
+                    try {
+                        client.refreshSubscription(subscription.id)
+                    } catch (error: Exception) {
+                        refreshError = error
+                    }
+                    try {
+                        client.syncAll()
+                    } catch (error: Exception) {
+                        if (refreshError == null) refreshError = error
+                    }
                 }
                 refresh()
+                refreshError?.let { throw it }
                 mutableEvents.emit(ExternalCalendarUiEvent.Message("外部日历已刷新"))
             } catch (error: Exception) {
+                runCatching { refresh() }
                 mutableEvents.emit(
                     ExternalCalendarUiEvent.Message(
-                        "刷新失败：${error.message ?: "请稍后重试"}",
+                        externalCalendarRefreshFailureMessage(error),
                         long = true,
                     ),
                 )
@@ -159,5 +170,21 @@ internal class ExternalCalendarController(context: Context) {
     fun close() {
         scope.cancel()
         runCatching { store.close() }
+    }
+}
+
+internal fun externalCalendarRefreshFailureMessage(error: Exception): String =
+    if (error.message == "登录已失效，请重新登录") {
+        "刷新失败：登录已失效，请重新登录后重试"
+    } else {
+        "刷新失败：无法读取订阅地址，已保留上次缓存。请检查地址、网络或凭据后重试。"
+    }
+
+internal fun externalCalendarSubscriptionErrorText(lastError: String): String {
+    val detail = lastError.trim()
+    return if (detail.any { it in '\u4e00'..'\u9fff' }) {
+        detail
+    } else {
+        "同步失败，已保留上次缓存。请检查订阅地址、网络或凭据后重试。"
     }
 }

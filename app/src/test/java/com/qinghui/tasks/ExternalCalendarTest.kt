@@ -9,6 +9,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 
 class ExternalCalendarTest {
     @Test
@@ -48,5 +49,33 @@ class ExternalCalendarTest {
         assertTrue(task.note.contains("会议室 A"))
         assertEquals(event, listOf(event).eventForTaskId("external::event-1"))
         assertNull(listOf(event).eventForTaskId("external::missing"))
+    }
+
+    @Test
+    fun refreshFailureKeepsActionableChineseMessageAndHidesUpstreamDetails() {
+        assertEquals(
+            "刷新失败：无法读取订阅地址，已保留上次缓存。请检查地址、网络或凭据后重试。",
+            externalCalendarRefreshFailureMessage(
+                IOException("Get \"http://127.0.0.1:1/private.ics\": connection refused"),
+            ),
+        )
+        assertEquals(
+            "刷新失败：登录已失效，请重新登录后重试",
+            externalCalendarRefreshFailureMessage(IOException("登录已失效，请重新登录")),
+        )
+    }
+
+    @Test
+    fun subscriptionErrorUsesActionableChineseInsteadOfUpstreamEnglish() {
+        assertEquals(
+            "同步失败，已保留上次缓存。请检查订阅地址、网络或凭据后重试。",
+            externalCalendarSubscriptionErrorText(
+                "Get \"http://127.0.0.1:1/private.ics\": connection refused",
+            ),
+        )
+        assertEquals(
+            "远端返回 401，请更新凭据",
+            externalCalendarSubscriptionErrorText("远端返回 401，请更新凭据"),
+        )
     }
 }
