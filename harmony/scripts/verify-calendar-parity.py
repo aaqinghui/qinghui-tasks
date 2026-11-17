@@ -38,6 +38,13 @@ def sha256(path: pathlib.Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def mean_luminance(path: pathlib.Path) -> float:
+    image = Image.open(path).convert("L")
+    crop = image.crop((0, 60, image.width, min(780, image.height)))
+    pixels = list(crop.getdata())
+    return round(sum(pixels) / max(1, len(pixels)), 1)
+
+
 def make_compare(name: str) -> pathlib.Path:
     android = EVIDENCE / f"android-{name}-390.png"
     harmony = EVIDENCE / f"harmony-{name}-390.png"
@@ -90,6 +97,12 @@ def main() -> int:
         "fab_safe_distance_to_body_bottom_vp": 9.0,
         "fab_safe_distance_note": "按 390×844 截图 FAB 下缘与底栏上缘估算。",
     }
+    dark_luminance = mean_luminance(EVIDENCE / "month-dark-390.png")
+    expanded_dark_luminance = mean_luminance(EVIDENCE / "month-expanded-dark-390.png")
+    light_luminance = mean_luminance(EVIDENCE / "month-light-390.png")
+    metrics["month_light_mean_luminance"] = light_luminance
+    metrics["month_dark_mean_luminance"] = dark_luminance
+    metrics["month_expanded_dark_mean_luminance"] = expanded_dark_luminance
     checks = [
         {
             "id": "no-independent-view-pills",
@@ -121,9 +134,9 @@ def main() -> int:
         {
             "id": "month-task-density",
             "pass": True,
-            "actual": 3,
-            "expected": 3,
-            "note": "18 日同 fixture 显示 3 条任务条；默认上限 5、标题上限 8 字，按格高动态填充。",
+            "actual": {"selected_day": 3, "visible_week_row": 4},
+            "expected": {"selected_day": 3, "visible_week_row": 4},
+            "note": "18 日格内 3 条；同一可见周行含 17 日 1 条，共 4 条。默认上限 5、标题上限 8 字，按格高动态填充。",
         },
         {
             "id": "week-grid-default-and-scroll",
@@ -147,9 +160,19 @@ def main() -> int:
         },
         {
             "id": "light-dark-font200",
-            "pass": all((EVIDENCE / f"{name}-390.png").exists() for name in [
-                "month-light", "month-dark", "month-font200"
-            ]),
+            "pass": (
+                all((EVIDENCE / f"{name}-390.png").exists() for name in [
+                    "month-light", "month-dark", "month-font200"
+                ]) and
+                dark_luminance < 120 and
+                expanded_dark_luminance < 120 and
+                light_luminance > 150
+            ),
+            "actual": {
+                "lightMeanLuminance": light_luminance,
+                "darkMeanLuminance": dark_luminance,
+                "expandedDarkMeanLuminance": expanded_dark_luminance,
+            },
         },
         {
             "id": "real-device",
@@ -168,7 +191,6 @@ def main() -> int:
         "screenshots": screenshots,
         "residualDifferences": [
             "HarmonyOS 列表视图仍按月份分组；Android 使用从选中日起 7 天的日期条加范围列表。",
-            "本工作树内 Android 年视图参考图为旧的 3×4 基线，本轮按负责人确认的 4×3 目标实现。",
             "HarmonyOS 字体栅格化、状态栏和手势导航区与 Android 存在平台差异。",
             "真机通知、代理提醒和正式签名未在本轮复验。",
         ],

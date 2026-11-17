@@ -99,7 +99,5 @@ python3 scripts/verify-calendar-parity.py
 ## 8. 残余差异
 
 - HarmonyOS 列表视图当前仍按月份分组；Android 为从选中日起 7 天的日期条加范围列表。
-- 本工作树内 Android 年视图金标仍为旧的 3×4 基线；本轮按负责人确认的 4×3 目标实现，
-  `year-light-compare.png` 保留该基线差异说明。
 - 中文字体栅格化、状态栏和系统手势导航区存在平台差异。
 - 本轮仅完成 HarmonyOS 模拟器安装和视觉验收；真机通知、代理提醒和正式发布签名未复验。

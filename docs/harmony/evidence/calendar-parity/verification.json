@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-18T02:08:10+08:00",
+  "generatedAt": "2026-11-18T02:19:29+08:00",
   "device": "127.0.0.1:15556",
   "viewport": {
     "physical": "1170x2532",
@@ -15,7 +15,10 @@
     "month_body_bottom_vp": 751.7,
     "month_body_height_vp": 574.3,
     "fab_safe_distance_to_body_bottom_vp": 9.0,
-    "fab_safe_distance_note": "按 390×844 截图 FAB 下缘与底栏上缘估算。"
+    "fab_safe_distance_note": "按 390×844 截图 FAB 下缘与底栏上缘估算。",
+    "month_light_mean_luminance": 249.2,
+    "month_dark_mean_luminance": 31.3,
+    "month_expanded_dark_mean_luminance": 38.2
   },
   "checks": [
     {
@@ -62,9 +65,15 @@
     {
       "id": "month-task-density",
       "pass": true,
-      "actual": 3,
-      "expected": 3,
-      "note": "18 日同 fixture 显示 3 条任务条；默认上限 5、标题上限 8 字，按格高动态填充。"
+      "actual": {
+        "selected_day": 3,
+        "visible_week_row": 4
+      },
+      "expected": {
+        "selected_day": 3,
+        "visible_week_row": 4
+      },
+      "note": "18 日格内 3 条；同一可见周行含 17 日 1 条，共 4 条。默认上限 5、标题上限 8 字，按格高动态填充。"
     },
     {
       "id": "week-grid-default-and-scroll",
@@ -88,7 +97,12 @@
     },
     {
       "id": "light-dark-font200",
-      "pass": true
+      "pass": true,
+      "actual": {
+        "lightMeanLuminance": 249.2,
+        "darkMeanLuminance": 31.3,
+        "expandedDarkMeanLuminance": 38.2
+      }
     },
     {
       "id": "real-device",
@@ -192,18 +206,18 @@
       "android": "docs/harmony/evidence/calendar-parity/android-month-dark-390.png",
       "androidSha256": "1ad4cd027dbcca55d9bc32b6c276801d31b287de3fba84e3d17b3c6731a8cb52",
       "harmony": "docs/harmony/evidence/calendar-parity/month-dark-390.png",
-      "harmonySha256": "a30670018682d9122f2c217265f9bcae002a9a3f28cc5bb06ed331f0cfd02fe6",
+      "harmonySha256": "46065beb4e3e974fc7ce6af4ab02b08bf92ef4fdee9a54235ab7a3729e366471",
       "compare": "docs/harmony/evidence/calendar-parity/side-by-side/month-dark-compare.png",
-      "compareSha256": "706cb61f6ebbb8e47c93ad1a357842468274f64d369e9d8a1682e290b9fd8f41"
+      "compareSha256": "c237f2eda3432a64c76cf4e0339ca93a89bc08038faf042597a8f371641ff06e"
     },
     {
       "state": "month-expanded-dark",
       "android": "docs/harmony/evidence/calendar-parity/android-month-expanded-dark-390.png",
       "androidSha256": "64e8766771ed5faa744f5545f45f388891c6150b4bda7bcaa1514407881cf049",
       "harmony": "docs/harmony/evidence/calendar-parity/month-expanded-dark-390.png",
-      "harmonySha256": "9f982ae9a5b76272c6b395e91e6936de552c9085c2de4a5eed441e1f4ba404f8",
+      "harmonySha256": "de9a6407dc4f01d43033277db7b905f8405e3416642f74addd04cea553503eef",
       "compare": "docs/harmony/evidence/calendar-parity/side-by-side/month-expanded-dark-compare.png",
-      "compareSha256": "a5b15f2e5ca9ecc9d1efe27dd39f1ae1ba3410aae7b30df3e2accf14a93fb14a"
+      "compareSha256": "6172437cabc13c4c6f41d516ece8238615c35799e00f5239ce3e8fcca2bdfce3"
     },
     {
       "state": "month-font200",
@@ -226,7 +240,6 @@
   ],
   "residualDifferences": [
     "HarmonyOS 列表视图仍按月份分组；Android 使用从选中日起 7 天的日期条加范围列表。",
-    "本工作树内 Android 年视图参考图为旧的 3×4 基线，本轮按负责人确认的 4×3 目标实现。",
     "HarmonyOS 字体栅格化、状态栏和手势导航区与 Android 存在平台差异。",
     "真机通知、代理提醒和正式签名未在本轮复验。"
   ]

@@ -171,8 +171,44 @@ def _bounds(raw: str) -> tuple[int, int, int, int]:
     return (values[0], values[1], values[2], values[3])
 
 
+def screen_mean_luminance() -> float:
+    remote = "/data/local/tmp/qh-theme-check.jpeg"
+    local = pathlib.Path("/tmp/qh-theme-check.jpeg")
+    base.hdc("shell", "snapshot_display", "-f", remote)
+    base.hdc("file", "recv", remote, str(local))
+    image = Image.open(local).convert("L")
+    crop = image.crop((0, 180, image.width, min(2200, image.height)))
+    pixels = list(crop.getdata())
+    return sum(pixels) / max(1, len(pixels))
+
+
 def set_theme(label: str) -> None:
-    base.set_product_theme(label)
+    target_dark = label == "深色"
+    base.force_stop()
+    base.wait(0.8)
+    base.launch_entry()
+    base.wait(1.0)
+    base.click_point(82, 190)
+    base.wait(0.8)
+    base.click_point(270, 1611)
+    base.wait(1.2)
+    for attempt in range(4):
+        base.hdc("shell", "uitest", "uiInput", "swipe", "600", "2200", "600", "1500", "600")
+        base.wait(0.8)
+        node = base.find_label(label)
+        if node is not None:
+            base.click_point(*base.bounds_center(node["attributes"]["bounds"]))
+            base.wait(1.2)
+            luminance = screen_mean_luminance()
+            if (target_dark and luminance < 120) or (not target_dark and luminance > 150):
+                base.force_stop()
+                base.wait(0.6)
+                base.launch_entry()
+                base.wait(1.0)
+                return
+    raise AssertionError(
+        f"theme {label} did not become active; luminance={screen_mean_luminance():.1f}"
+    )
 
 
 def run_step(name: str, action) -> None:
