@@ -352,6 +352,11 @@
               "value": 1
             },
             {
+              "type": "equals",
+              "path": "entities[0].updatedBy",
+              "value": "${fixtures.deviceA}"
+            },
+            {
               "type": "length",
               "path": "entities[0].reminderTimes",
               "value": 1
@@ -804,6 +809,11 @@
               "type": "equals",
               "path": "entities[0].version",
               "value": "${taskVersion2}"
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].updatedBy",
+              "value": "${fixtures.deviceB}"
             }
           ]
         },
@@ -847,6 +857,116 @@
               "type": "type",
               "path": "error.message",
               "value": "string"
+            },
+            {
+              "type": "exists",
+              "path": "revision"
+            },
+            {
+              "type": "equals",
+              "path": "revision",
+              "value": "${revisionAfterUpdate}"
+            },
+            {
+              "type": "length",
+              "path": "conflicts",
+              "value": 1
+            },
+            {
+              "type": "arrayItemsHaveKeys",
+              "path": "conflicts",
+              "value": [
+                "mutationId",
+                "entityType",
+                "entityId",
+                "serverEntity"
+              ]
+            },
+            {
+              "type": "equals",
+              "path": "conflicts[0].mutationId",
+              "value": "${fixtures.mutations.staleA}"
+            },
+            {
+              "type": "equals",
+              "path": "conflicts[0].entityType",
+              "value": "task"
+            },
+            {
+              "type": "equals",
+              "path": "conflicts[0].entityId",
+              "value": "${fixtures.task.id}"
+            },
+            {
+              "type": "keys",
+              "path": "conflicts[0].serverEntity",
+              "value": [
+                "id",
+                "workspaceId",
+                "parentId",
+                "projectId",
+                "categoryId",
+                "kanbanColumnId",
+                "title",
+                "note",
+                "url",
+                "priority",
+                "pinned",
+                "status",
+                "completed",
+                "dueDate",
+                "dueTime",
+                "endDate",
+                "endTime",
+                "timezone",
+                "allDay",
+                "sortOrder",
+                "completedAt",
+                "createdAt",
+                "updatedAt",
+                "deletedAt",
+                "version",
+                "updatedBy",
+                "repeat",
+                "checklistItems",
+                "reminderTimes",
+                "tagIds",
+                "tagNames"
+              ]
+            },
+            {
+              "type": "equals",
+              "path": "conflicts[0].serverEntity.id",
+              "value": "${fixtures.task.id}"
+            },
+            {
+              "type": "equals",
+              "path": "conflicts[0].serverEntity.workspaceId",
+              "value": "${workspaceAId}"
+            },
+            {
+              "type": "equals",
+              "path": "conflicts[0].serverEntity.version",
+              "value": "${taskVersion2}"
+            },
+            {
+              "type": "equals",
+              "path": "conflicts[0].serverEntity.title",
+              "value": "${fixtures.updatedTask.title}"
+            },
+            {
+              "type": "equals",
+              "path": "conflicts[0].serverEntity.note",
+              "value": "${fixtures.updatedTask.note}"
+            },
+            {
+              "type": "equals",
+              "path": "conflicts[0].serverEntity.updatedBy",
+              "value": "${fixtures.deviceB}"
+            },
+            {
+              "type": "null",
+              "path": "conflicts[0].serverEntity.deletedAt"
             }
           ]
         },
@@ -1945,48 +2065,11 @@
       ]
     }
   ],
-  "knownDeviations": [
-    {
-      "id": "sync-push-conflict-envelope",
-      "document": "docs/API.md §4 冲突 409",
-      "description": "文档示例声明 409 响应包含 revision 与 conflicts[]；当前服务端只返回 error 信封。",
-      "expectedByDocument": {
-        "status": 409,
-        "fields": [
-          "error.code",
-          "revision",
-          "conflicts[]"
-        ]
-      },
-      "observed": {
-        "status": 409,
-        "fields": [
-          "error.code"
-        ]
-      },
-      "contractHandling": "契约强制 409 + CONFLICT，并保留实际响应；不把 revision/conflicts 写成当前实现必须字段。",
-      "clientGuidance": "Harmony M9 收到 409 时保留本地 dirty entity，重新 pull 服务端最新版本后再合并；不要依赖 conflicts[].serverEntity。",
-      "scenarioId": "4-stale-base-version-conflict",
-      "stepId": "4.2"
-    },
-    {
-      "id": "sync-push-updated-by",
-      "document": "docs/API.md §4 push entity 示例",
-      "description": "文档示例把 updatedBy 写成设备 ID；当前 sync push 写入 task.updatedBy=\"api\"，设备 ID 记录在同步 oplog。",
-      "expectedByDocument": {
-        "task.updatedBy": "android_..."
-      },
-      "observed": {
-        "task.updatedBy": "api"
-      },
-      "contractHandling": "契约不把 updatedBy 作为设备身份断言；设备身份通过 X-Device-Id/deviceId 表达。",
-      "clientGuidance": "不要用 task.updatedBy 判断设备；需要设备来源时读取同步日志或使用 deviceId。",
-      "scenarioId": "2-create-and-idempotent-retry",
-      "stepId": "2.1"
-    }
-  ],
+  "knownDeviations": [],
   "implementationNotes": [
-    "push 的 baseRevision 当前只作为请求元数据，不参与冲突判定；冲突按 mutation.baseVersion 校验。",
+    "push 的 baseRevision 当前只作为请求元数据，不参与冲突判定，也不构成 workspace revision 乐观锁；冲突只按每个 mutation.baseVersion 校验。",
+    "409 只返回当前批次遇到的第一个冲突（conflicts 长度 1），单事务回滚且不推进 revision、不写 oplog 或 mutation receipt；批内后续 mutation 需要客户端重新 pull 后再重放。",
+    "sync push 的 task.updatedBy 优先取 payload.deviceId，其次取 X-Device-Id；二者都为空时固定为 unknown，device ID 最长 64 字节。",
     "pull 的 revision 是本次返回最后一页的 revision，可作为下一次 sinceRevision；hasMore=true 时不要假定它等于工作区最新 revision。",
     "filters/sync 仅在传入 updatedAt 不早于当前记录时合并；version 高于当前时采用传入值，否则服务端递增。",
     "metadata 的看板列字段名为 kanbanStatuses，不是 kanbanColumns。",
