@@ -39,16 +39,16 @@ P0 主壳拆分复核基线：`86526ba`
 
 | 检查 | 结果 |
 | --- | --- |
-| `./gradlew :app:testDebugUnitTest` | 89/89 通过 |
+| `./gradlew :app:testDebugUnitTest` | 96/96 通过 |
 | `./gradlew :app:assembleDebug` | 通过 |
-| `./gradlew :app:lintDebug` | 0 error，83 warning，5 hints |
+| `./gradlew :app:lintDebug` | 0 error，83 warning，4 hints |
 | `./gradlew :app:assembleDebugAndroidTest` | 通过 |
 | `./gradlew :app:assembleRelease` | 通过 |
 | `./gradlew :device-tests:assembleDebug` | 通过 |
-| `InteractionRegressionTest` | 44/44，83.794 秒 |
+| `InteractionRegressionTest` | 45/45，82.393 秒 |
+| `DevicePerformanceTest` | 清理数据后 2/2 通过，10.422 秒；帧 P95 未达红线 |
 | `BehaviorVectorsTest` | 7 个测试方法 / 25 个共享向量全部通过 |
-| `DevicePerformanceTest` | 有一次完整 2/2 通过；导航、展开、翻月和 IME 路径均执行 |
-| `tools/android_main_activity_audit.sh` | 通过，`MainActivity.kt` 2777/2800 行 |
+| `tools/android_main_activity_audit.sh` | 通过，`MainActivity.kt` 2367/2500 行 |
 | `tools/qh_usage_audit.sh --strict` | 退出码 0，全部欠账为 0 |
 | `tools/qh_page_goldens.sh` | 退出码 0，390×844 页面金标已重生成 |
 | `tools/qh_parity_goldens.sh` | 退出码 0，QhGlyph 语义映射 5 项 |
@@ -64,11 +64,11 @@ P0 主壳拆分复核基线：`86526ba`
 | versionName | `1.2.0` |
 | versionCode | `20` |
 | APK | `app-release.apk` |
-| 大小 | `2,144,452` bytes |
-| SHA-256 | `35976425320bc17278f7dfa074593f2d1c04588271ee059eabf290a172d8bcd8` |
+| 大小 | `2,128,068` bytes |
+| SHA-256 | `73fb47a4296df6b5663505829e83c3cc9397f18a8e7ca225015fd9862b0b0efe` |
 | 签名 | Android Debug 证书，`CN=Android Debug` |
 | 证书 SHA-256 | `0037e95b83935cd4e70093f1099ecb8a68e9f2935db0d21f901cf95ff0e6767d` |
-| 冷启动 | `COLD`，约 696ms（`emulator-5556`，P0 复核） |
+| 冷启动 | `COLD`，约 1107ms（`emulator-5556`，SyncController 复核） |
 
 release Manifest 不包含 `QhGalleryActivity`/`QhGoldenSeedActivity`，APK 内也不
 包含 `qh_gallery`、`qh_parity` 或 fixture asset。
@@ -161,6 +161,8 @@ a36e399 文档：补充 Android 组件欠账清单
 
 ## 9. MainActivity P0 行为冻结复核
 
+以下保留上一阶段审计记录；当前行数、测试数量和 R8 结果以第 10 节为准。
+
 提交：
 
 - `102c4ea`：拆分主壳状态与任务命令副作用。
@@ -197,3 +199,59 @@ R8 设备复测：
    位置均为 `0px`。据此判定为模拟器 IME/窗口状态波动，但未忽略或改写测试。
 
 完整设备走查和通知动作证据见 `docs/android/DEVICE_ACCEPTANCE.md`。
+
+## 10. SyncController 与备份接线复核
+
+本阶段仍冻结 `1.2.0 (20)`，未改数据库 schema、备份 JSON、HTTP/思源/S3 协议、
+任务命令、通知、主分区和返回层级。
+
+结构边界：
+
+| 文件 | 行数 | 职责 |
+| --- | ---: | --- |
+| `MainActivity.kt` | 2367 | Activity、主题、主壳编排、抽屉、页面状态、ActivityResult launcher 和 UI 回调 |
+| `sync/SyncController.kt` | 737 | 同步重入排队、账号、连接测试、S3/思源设置、备份读写、冲突、会话失效清理 |
+| `sync/SyncPresentation.kt` | 167 | 纯 UI 状态、同步请求决策、错误/成功文案、备份摘要 |
+| `design/QhBackupMergeDialog.kt` | 49 | 原有备份摘要弹窗，布局与按钮文案不变 |
+| `MainShellState.kt` | 73 | 分区恢复、可见性、根分区和返回层级决策 |
+| `commands/TaskCommandPlanner.kt` | 135 | 完成、跳过、删除、顺延的纯任务变换规划 |
+| `commands/TaskCommandCoordinator.kt` | 100 | 数据库、提醒调度和命令结果协调 |
+
+控制器通过共享 repository、元数据 Store 和设置 Store 保持单一数据源；
+`SyncUiState` 负责跨页面加载/状态/账号，`SyncEvent` 只用一次性事件传递 Toast、
+数据刷新、备份摘要、提醒授权、登录成功返回和冲突队列清空。文件选择器仍由
+ActivityResult launcher 启动，`SyncController` 只消费选中 URI 并通过
+`ContentResolver` 完成读写；没有把权限、导航或 Compose 状态塞入平台控制器。
+
+自动化结果：
+
+- JVM：96/96；新增同步决策/文案/备份摘要 7 条。
+- Debug、Lint（0 error）、AndroidTest、Release、device-tests：全部构建通过。
+- `InteractionRegressionTest`：45/45，82.393 秒；新增备份弹窗摘要/确认回归。
+- `DevicePerformanceTest`：先安装 Release 并 `pm clear`，最终 2/2 通过，10.422 秒。
+- `tools/android_main_activity_audit.sh`：2367/2500 行；同步客户端和备份编解码
+  已加入 `MainActivity` 禁止项。
+- `tools/qh_usage_audit.sh --strict`：退出码 0。
+
+500 条 Release 指标：
+
+| 指标 | 本轮结果 |
+| --- | --- |
+| 15 次点击到辅助内容 | 中位 `141.82ms`，最大 `253.01ms` |
+| Tab 窗口帧 P95 | `61.78ms` |
+| 月历展开帧 P95 | `51.11ms` |
+| 快速录入三个焦点 IME 间隙 | `0px` |
+
+点击延迟满足单次最大 `<300ms`，但 Tab/展开帧 P95 仍高于 `<=25ms` 红线，
+因此本轮只能声明功能与 R8 黑盒回归通过，不能声明完整性能门禁通过。
+
+最终全量复测前出现过一次导航最大点击 `307.73ms`；清理数据后定向导航复测
+最大 `287.29ms` 通过。随后还遇到一次 IME 窗口未暴露，清理数据后定向复测
+三个焦点均为 `0px`，再跑完整 2/2 通过。失败堆栈和阈值均保留，未改测试。
+
+残余耦合：
+
+- `showSettings`、设置子页显隐和返回恢复仍是 `QinghuiApp` 的 Compose 状态。
+- `CreateDocument`/`OpenDocument` launcher 仍由 Compose 创建，控制器只接收 URI。
+- 外部日历增删刷新仍直接留在 `MainActivity`，不属于本轮同步/备份控制器。
+- 控制器 737 行接近建议上限，后续应按账号、备份、冲突拆分协作者，而不是继续加分支。
