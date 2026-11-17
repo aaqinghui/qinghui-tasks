@@ -28,9 +28,7 @@ import {
   externalEventTimeLabel
 } from '../data/ExternalCalendarLogic';
 import {
-  QhFloatingActionButton,
-  QhIconButton,
-  QhTextButton
+  QhFloatingActionButton
 } from './QhPrimitives';
 
 const HOUR_HEIGHT: number = 64;
@@ -45,6 +43,7 @@ export struct QhCalendarAgenda {
   @Param today: string = '';
   @Param categoryId: string = 'all';
   @Param dark: boolean = false;
+  @Param active: boolean = true;
   @Event onShiftPage: (delta: number) => void = (delta: number) => {};
   @Event onToday: () => void = () => {};
   @Event onSelectDate: (date: string) => void = (date: string) => {};
@@ -58,6 +57,7 @@ export struct QhCalendarAgenda {
   @Local swipeActive: boolean = false;
   @Local currentMinute: number = new Date().getHours() * 60 + new Date().getMinutes();
   private refreshTimer: number = -1;
+  private scrollTimer: number = -1;
   private scrolled: boolean = false;
 
   aboutToAppear(): void {
@@ -65,12 +65,30 @@ export struct QhCalendarAgenda {
     this.refreshTimer = setInterval(() => {
       this.currentMinute = new Date().getHours() * 60 + new Date().getMinutes();
     }, 60000);
-    setTimeout(() => {
-      if (!this.scrolled) {
-        this.scrolled = true;
-        this.scroller.scrollTo({ xOffset: 0, yOffset: this.initialScrollOffset() });
-      }
-    }, 120);
+    if (this.active) {
+      this.scheduleInitialScroll();
+    }
+  }
+
+  @Monitor('active')
+  onActiveChanged(): void {
+    if (this.active && !this.scrolled) {
+      this.scheduleInitialScroll();
+    }
+  }
+
+  @Monitor('dates')
+  onDatesChanged(): void {
+    if (this.active && !this.scrolled) {
+      this.scheduleInitialScroll();
+    }
+  }
+
+  @Monitor('today')
+  onTodayChanged(): void {
+    if (this.active && !this.scrolled) {
+      this.scheduleInitialScroll();
+    }
   }
 
   aboutToDisappear(): void {
@@ -78,6 +96,27 @@ export struct QhCalendarAgenda {
       clearInterval(this.refreshTimer);
       this.refreshTimer = -1;
     }
+    if (this.scrollTimer >= 0) {
+      clearTimeout(this.scrollTimer);
+      this.scrollTimer = -1;
+    }
+  }
+
+  private scheduleInitialScroll(): void {
+    if (this.dates.length === 0 || this.today.length === 0) {
+      return;
+    }
+    if (this.scrollTimer >= 0) {
+      clearTimeout(this.scrollTimer);
+    }
+    this.scrollTimer = setTimeout(() => {
+      this.scrollTimer = -1;
+      if (this.scrolled) {
+        return;
+      }
+      this.scroller.scrollTo({ xOffset: 0, yOffset: this.initialScrollOffset() });
+      this.scrolled = true;
+    }, 120);
   }
 
   private agenda(): CalendarAgendaData {
@@ -251,55 +290,6 @@ export struct QhCalendarAgenda {
 
   private pad2(value: number): string {
     return value < 10 ? `0${value}` : `${value}`;
-  }
-
-  @Builder
-  rangeHeader() {
-    Row({ space: QhSpacing.xs }) {
-      QhIconButton({
-        icon: 'chevron_left',
-        label: '上一页',
-        dark: this.dark,
-        onTap: () => {
-          this.onShiftPage(-1);
-        }
-      })
-      Column({ space: 1 }) {
-        Text(calendarRangeLabel(this.dates))
-          .fontSize(QhType.titleSmallSize)
-          .fontWeight(QhWeights.semibold)
-          .fontColor(qhColors(this.dark).ink)
-          .maxLines(2)
-          .textAlign(TextAlign.Center)
-        Text(this.totalItems() === 0
-          ? '当前范围暂无任务'
-          : `${this.totalItems()} 项日程`)
-          .fontSize(QhType.labelMediumSize)
-          .fontColor(qhColors(this.dark).muted)
-          .maxLines(1)
-      }
-      .layoutWeight(1)
-      .alignItems(HorizontalAlign.Center)
-      QhTextButton({
-        label: '今天',
-        dark: this.dark,
-        onTap: () => {
-          this.onToday();
-        }
-      })
-      QhIconButton({
-        icon: 'chevron_right',
-        label: '下一页',
-        dark: this.dark,
-        onTap: () => {
-          this.onShiftPage(1);
-        }
-      })
-    }
-    .width('100%')
-    .constraintSize({ minHeight: 48 })
-    .padding({ left: QhSpacing.xxs, right: QhSpacing.xxs })
-    .alignItems(VerticalAlign.Center)
   }
 
   @Builder
@@ -682,7 +672,6 @@ export struct QhCalendarAgenda {
   build() {
     Stack({ alignContent: Alignment.BottomEnd }) {
       Column() {
-        this.rangeHeader()
         this.dayHeaders()
         this.allDayRow()
         this.externalAllDayRow()

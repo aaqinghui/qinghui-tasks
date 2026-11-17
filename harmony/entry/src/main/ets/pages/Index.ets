@@ -8,6 +8,12 @@ import { QhDialog, QhSnackbar } from '../components/QhFeedback';
 import { TaskDrawer } from '../components/TaskDrawer';
 import { TaskActionSheet } from '../components/TaskActionSheet';
 import { CalendarWorkspace } from '../components/CalendarWorkspace';
+import {
+  calendarHeaderHeight,
+  QhCalendarOverflowMenuPanel,
+  QhCalendarPageHeader
+} from '../components/QhCalendarHeader';
+import { QhDatePickerDialog } from '../components/QhPickers';
 import { MatrixView } from '../components/MatrixView';
 import { TaskListView } from '../components/TaskListView';
 import { TaskFilterBar } from '../components/TaskFilterBar';
@@ -69,9 +75,11 @@ import {
 } from '../data/CalendarMatrixLogic';
 import {
   CalendarMonthStyle,
+  calendarHeaderPendingCount,
   calendarViewSubtitle,
   calendarViewTaskCount,
   CalendarViewMode,
+  filterCalendarTasksByQuery,
   isCalendarMonthStyle,
   isCalendarViewMode,
   normalizeCalendarSelection,
@@ -206,7 +214,13 @@ struct Index {
   @Local calendarExpandedDate: string = '';
   @Local calendarViewMode: string = CalendarViewMode.month;
   @Local calendarMonthStyle: string = CalendarMonthStyle.schedule;
+  @Local calendarWeekGrid: boolean = true;
   @Local calendarCategoryId: string = 'all';
+  @Local calendarQuery: string = '';
+  @Local calendarSearchOpen: boolean = false;
+  @Local calendarMenuOpen: boolean = false;
+  @Local calendarDatePickerOpen: boolean = false;
+  @Local calendarLargeFont: boolean = false;
   @Local matrixCategoryId: string = 'all';
   @Local externalEvents: ExternalCalendarEvent[] = [];
   @Local externalLoading: boolean = false;
@@ -221,6 +235,7 @@ struct Index {
 
   aboutToAppear(): void {
     this.getUIContext().setKeyboardAvoidMode(KeyboardAvoidMode.RESIZE_WITH_CARET);
+    this.calendarLargeFont = this.detectCalendarLargeFont();
     this.dark = this.resolveDark(this.themeMode);
     this.applySystemBars();
     subscribeTaskChanged(this.taskChangeListener);
@@ -244,6 +259,7 @@ struct Index {
   }
 
   onPageShow(): void {
+    this.calendarLargeFont = this.detectCalendarLargeFont();
     this.consumePendingLaunches();
     if (this.syncReady) {
       SyncEngine.shared().autoSync().catch(() => {
@@ -252,6 +268,18 @@ struct Index {
   }
 
   onBackPress(): boolean {
+    if (this.calendarDatePickerOpen) {
+      this.calendarDatePickerOpen = false;
+      return true;
+    }
+    if (this.calendarMenuOpen) {
+      this.calendarMenuOpen = false;
+      return true;
+    }
+    if (this.bottomSelected === 2 && this.calendarSearchOpen) {
+      this.closeCalendarSearch();
+      return true;
+    }
     if (this.taskFilterSheetOpen) {
       this.taskFilterSheetOpen = false;
       this.consumePendingLaunches();
@@ -336,6 +364,19 @@ struct Index {
     return abilityContext.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
   }
 
+  private detectCalendarLargeFont(): boolean {
+    const hostContext = this.getUIContext().getHostContext();
+    if (hostContext === undefined) {
+      return false;
+    }
+    const scale = (hostContext as common.UIAbilityContext).config.fontSizeScale;
+    return typeof scale === 'number' && scale >= 1.5;
+  }
+
+  private calendarChromeHeight(): number {
+    return calendarHeaderHeight(this.calendarLargeFont, this.calendarSearchOpen);
+  }
+
   private async changeThemeMode(mode: string): Promise<void> {
     this.themeMode = mode;
     this.dark = this.resolveDark(mode);
@@ -370,12 +411,14 @@ struct Index {
       const savedDate = await AppPreferences.shared().getCalendarSelectedDate();
       const savedStyle = await AppPreferences.shared().getCalendarMonthStyle();
       const savedCategory = await AppPreferences.shared().getCalendarCategory();
+      const savedWeekGrid = await AppPreferences.shared().getCalendarWeekGrid();
       this.calendarViewMode = isCalendarViewMode(savedView) ? savedView : CalendarViewMode.month;
       this.calendarSelectedDate = isValidIsoDate(savedDate) ? savedDate : todayIso();
       this.calendarMonth = this.calendarSelectedDate.substring(0, 7);
       this.calendarMonthStyle = isCalendarMonthStyle(savedStyle)
         ? savedStyle
         : CalendarMonthStyle.schedule;
+      this.calendarWeekGrid = savedWeekGrid;
       this.calendarCategoryId = savedCategory.length > 0 ? savedCategory : 'all';
       this.applySystemBars();
       await this.reload();
@@ -618,6 +661,8 @@ struct Index {
     this.selectedView = view;
     this.bottomSelected = 0;
     this.drawerOpen = false;
+    this.calendarMenuOpen = false;
+    this.closeCalendarSearch();
     try {
       await this.reload();
     } catch (error) {
@@ -777,6 +822,54 @@ struct Index {
     AppPreferences.shared().setCalendarMonthStyle(this.calendarMonthStyle).catch(() => {
       console.error('QH calendar style preference save failed');
     });
+  }
+
+  private changeCalendarWeekGrid(weekGrid: boolean): void {
+    this.calendarWeekGrid = weekGrid;
+    AppPreferences.shared().setCalendarWeekGrid(weekGrid).catch(() => {
+      console.error('QH calendar week grid preference save failed');
+    });
+  }
+
+  private toggleCalendarWeekGrid(): void {
+    this.changeCalendarWeekGrid(!this.calendarWeekGrid);
+  }
+
+  private toggleCalendarSearch(): void {
+    if (this.calendarSearchOpen) {
+      this.closeCalendarSearch();
+      return;
+    }
+    this.calendarSearchOpen = true;
+  }
+
+  private closeCalendarSearch(): void {
+    this.calendarSearchOpen = false;
+    this.calendarQuery = '';
+  }
+
+  private calendarVisibleTasks(): Task[] {
+    return filterCalendarTasksByQuery(this.tasks, this.calendarQuery);
+  }
+
+  private calendarVisibleExternalEvents(): ExternalCalendarEvent[] {
+    const query = this.calendarQuery.trim().toLocaleLowerCase();
+    if (query.length === 0) {
+      return this.externalEvents;
+    }
+    return this.externalEvents.filter((event: ExternalCalendarEvent) =>
+      event.title.toLocaleLowerCase().includes(query) ||
+      event.calendarName.toLocaleLowerCase().includes(query) ||
+      event.sourceName.toLocaleLowerCase().includes(query));
+  }
+
+  private calendarPendingCount(): number {
+    return calendarHeaderPendingCount(
+      this.calendarVisibleTasks(),
+      this.calendarViewMode,
+      this.calendarSelectedDate,
+      this.calendarCategoryId
+    );
   }
 
   private changeCalendarCategory(categoryId: string): void {
@@ -1169,8 +1262,8 @@ struct Index {
   calendarPage() {
     Column() {
       CalendarWorkspace({
-        tasks: this.tasks,
-        externalEvents: this.externalEvents,
+        tasks: this.calendarVisibleTasks(),
+        externalEvents: this.calendarVisibleExternalEvents(),
         externalLoading: this.externalLoading,
         externalMessage: this.externalMessage,
         externalTone: this.externalTone,
@@ -1181,11 +1274,10 @@ struct Index {
         selectedDate: this.calendarSelectedDate,
         month: this.calendarMonth,
         monthStyle: this.calendarMonthStyle,
+        weekGrid: this.calendarWeekGrid,
         categoryId: this.calendarCategoryId,
         expandedDate: this.calendarExpandedDate,
-        onViewModeChange: (mode: string) => {
-          this.changeCalendarView(mode);
-        },
+        query: this.calendarQuery,
         onSelectDate: (date: string) => {
           this.selectCalendarDate(date);
         },
@@ -1304,25 +1396,55 @@ struct Index {
   mainShell() {
     Stack({ alignContent: Alignment.Center }) {
       Column() {
-        QhTopBar({
-          title: this.taskTitle(),
-          subtitle: this.taskSubtitle(),
-          metaLabel: this.taskMetaLabel(),
-          dark: this.dark,
-          showMenu: true,
-          showSearch: this.bottomSelected === 0,
-          showMore: this.bottomSelected === 0,
-          showAdd: false,
-          onMenu: () => {
-            this.drawerOpen = true;
-          },
-          onSearch: () => {
-            this.openSearch();
-          },
-          onMore: () => {
-            this.moreSheetOpen = true;
-          }
-        })
+        if (this.bottomSelected === 2) {
+          QhCalendarPageHeader({
+            selectedDate: this.calendarSelectedDate,
+            viewMode: this.calendarViewMode,
+            monthStyle: this.calendarMonthStyle,
+            weekGrid: this.calendarWeekGrid,
+            pendingCount: this.calendarPendingCount(),
+            searchOpen: this.calendarSearchOpen,
+            query: this.calendarQuery,
+            dark: this.dark,
+            largeFont: this.calendarLargeFont,
+            onMenu: () => {
+              this.calendarMenuOpen = false;
+              this.drawerOpen = true;
+            },
+            onPrevious: () => {
+              this.shiftCalendarRange(-1);
+            },
+            onNext: () => {
+              this.shiftCalendarRange(1);
+            },
+            onMore: () => {
+              this.calendarMenuOpen = !this.calendarMenuOpen;
+            },
+            onQueryChange: (query: string) => {
+              this.calendarQuery = query;
+            }
+          })
+        } else {
+          QhTopBar({
+            title: this.taskTitle(),
+            subtitle: this.taskSubtitle(),
+            metaLabel: this.taskMetaLabel(),
+            dark: this.dark,
+            showMenu: true,
+            showSearch: this.bottomSelected === 0,
+            showMore: this.bottomSelected === 0,
+            showAdd: false,
+            onMenu: () => {
+              this.drawerOpen = true;
+            },
+            onSearch: () => {
+              this.openSearch();
+            },
+            onMore: () => {
+              this.moreSheetOpen = true;
+            }
+          })
+        }
         Column() {
           this.bodyContent()
         }
@@ -1334,6 +1456,11 @@ struct Index {
           onSelect: (index: number) => {
             this.bottomSelected = index;
             this.drawerOpen = false;
+            this.calendarMenuOpen = false;
+            this.calendarDatePickerOpen = false;
+            if (index !== 2) {
+              this.closeCalendarSearch();
+            }
             if (index === 2) {
               this.ensureExternalCalendarWindow(false).catch(() => {
               });
@@ -1504,6 +1631,82 @@ struct Index {
         .width('100%')
         .height('100%')
         .hitTestBehavior(HitTestMode.Transparent)
+      }
+      if (this.calendarMenuOpen && this.bottomSelected === 2) {
+        Stack({ alignContent: Alignment.TopEnd }) {
+          Column()
+            .width('100%')
+            .height('100%')
+            .backgroundColor(qhColors(this.dark).transparent)
+            .onClick(() => {
+              this.calendarMenuOpen = false;
+            })
+          Column() {
+            QhCalendarOverflowMenuPanel({
+              viewMode: this.calendarViewMode,
+              monthStyle: this.calendarMonthStyle,
+              weekGrid: this.calendarWeekGrid,
+              searchOpen: this.calendarSearchOpen,
+              dark: this.dark,
+              largeFont: this.calendarLargeFont,
+              onClose: () => {
+                this.calendarMenuOpen = false;
+              },
+              onToday: () => {
+                this.jumpCalendarToday();
+              },
+              onPickDate: () => {
+                this.calendarDatePickerOpen = true;
+              },
+              onToggleSearch: () => {
+                this.toggleCalendarSearch();
+              },
+              onSelectMode: (mode: string) => {
+                this.changeCalendarView(mode);
+              },
+              onSelectMonthStyle: (style: string) => {
+                this.changeCalendarMonthStyle(style);
+              },
+              onToggleWeekGrid: () => {
+                this.toggleCalendarWeekGrid();
+              }
+            })
+          }
+          .margin({
+            top: this.calendarChromeHeight() + QhSpacing.xxs,
+            right: QhSpacing.xs
+          })
+        }
+        .width('100%')
+        .height('100%')
+        .zIndex(30)
+      }
+      if (this.calendarDatePickerOpen && this.bottomSelected === 2) {
+        Stack({ alignContent: Alignment.Center }) {
+          Column()
+            .width('100%')
+            .height('100%')
+            .backgroundColor(qhColors(this.dark).scrim)
+            .onClick(() => {
+              this.calendarDatePickerOpen = false;
+            })
+          QhDatePickerDialog({
+            dark: this.dark,
+            initialDate: this.calendarSelectedDate,
+            onDismiss: () => {
+              this.calendarDatePickerOpen = false;
+            },
+            onSelect: (date: string) => {
+              this.calendarDatePickerOpen = false;
+              if (date.length > 0) {
+                this.anchorCalendarDate(date);
+              }
+            }
+          })
+        }
+        .width('100%')
+        .height('100%')
+        .zIndex(40)
       }
     }
     .width('100%')

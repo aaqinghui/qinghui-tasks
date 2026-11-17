@@ -5,9 +5,16 @@ import {
   buildCalendarListGroups,
   buildCalendarYear,
   CalendarViewMode,
+  calendarHeaderPendingCount,
+  calendarMonthCellTaskCapacity,
+  calendarMonthTaskTitle,
+  calendarPageSubtitle,
+  calendarPageTitle,
+  calendarViewMenuModes,
   calendarRangeDates,
   calendarRangeLabel,
   clockFromMinutes,
+  filterCalendarTasksByQuery,
   parseClockMinutes,
   shiftCalendarViewDate,
   weekStart
@@ -52,6 +59,93 @@ export default function calendarViewLogicTest() {
       expect(dates[0]).assertEqual('2026-11-16');
       expect(dates[6]).assertEqual('2026-11-22');
       expect(calendarRangeLabel(dates)).assertEqual('11月16日–22日');
+    });
+
+    it('formatsPageTitlesForAllCalendarModes', 0, () => {
+      expect(calendarPageTitle('2026-11-17', CalendarViewMode.list))
+        .assertEqual('11月17日 起');
+      expect(calendarPageTitle('2026-11-17', CalendarViewMode.day))
+        .assertEqual('11月17日 星期二');
+      expect(calendarPageTitle('2026-11-17', CalendarViewMode.day, true))
+        .assertEqual('11月17日');
+      expect(calendarPageTitle('2026-11-17', CalendarViewMode.threeDay))
+        .assertEqual('11月17日 · 三日');
+      expect(calendarPageTitle('2026-11-17', CalendarViewMode.week))
+        .assertEqual('11月16日 – 11月22日');
+      expect(calendarPageTitle('2026-11-17', CalendarViewMode.month))
+        .assertEqual('2026年11月');
+      expect(calendarPageTitle('2026-11-17', CalendarViewMode.month, true))
+        .assertEqual('2026.11');
+      expect(calendarPageTitle('2026-11-17', CalendarViewMode.year))
+        .assertEqual('2026年');
+    });
+
+    it('usesAndroidOverflowOrderAndThreeDayLabel', 0, () => {
+      expect(calendarViewMenuModes().join(','))
+        .assertEqual('list,year,month,week,threeDay,day');
+      expect(CalendarViewMode.label(CalendarViewMode.threeDay)).assertEqual('3日');
+      expect(calendarPageSubtitle(CalendarViewMode.threeDay, 2))
+        .assertEqual('3日视图 · 2 项待完成');
+    });
+
+    it('formatsPageSubtitlesAndClampsPendingCount', 0, () => {
+      expect(calendarPageSubtitle(CalendarViewMode.week, 4))
+        .assertEqual('周视图 · 4 项待完成');
+      expect(calendarPageSubtitle(CalendarViewMode.week, -3, true))
+        .assertEqual('周视图 · 0 项');
+      expect(calendarPageSubtitle(CalendarViewMode.month, 2.9, true))
+        .assertEqual('月视图 · 2 项');
+    });
+
+    it('countsHeaderTasksByAndroidVisibleRange', 0, () => {
+      const overdue = task('overdue', '逾期任务', '2026-11-17');
+      const first = task('first', '今天第一项', '2026-11-18', '15:00');
+      const second = task('second', '今天第二项', '2026-11-18', '18:00');
+      const completed = task('completed', '已完成', '2026-11-18');
+      completed.completed = true;
+      const nextWeek = task('next', '下周任务', '2026-11-24');
+      const tasks = [overdue, first, second, completed, nextWeek];
+      expect(calendarHeaderPendingCount(tasks, CalendarViewMode.month, '2026-11-18'))
+        .assertEqual(2);
+      expect(calendarHeaderPendingCount(tasks, CalendarViewMode.week, '2026-11-18'))
+        .assertEqual(3);
+      expect(calendarHeaderPendingCount(tasks, CalendarViewMode.list, '2026-11-18'))
+        .assertEqual(3);
+      expect(calendarHeaderPendingCount(tasks, CalendarViewMode.year, '2026-11-18'))
+        .assertEqual(2);
+    });
+
+    it('limitsMonthTitlesAndFillsTasksByCellHeight', 0, () => {
+      expect(calendarMonthTaskTitle('整理本周项目计划书', 8))
+        .assertEqual('整理本周项目计划');
+      expect(calendarMonthTaskTitle('  预约牙科复诊  ', 8))
+        .assertEqual('预约牙科复诊');
+      expect(calendarMonthCellTaskCapacity(52, 15, 2, 5))
+        .assertEqual(3);
+      expect(calendarMonthCellTaskCapacity(70, 15, 2, 5))
+        .assertEqual(4);
+      expect(calendarMonthCellTaskCapacity(200, 15, 2, 5))
+        .assertEqual(5);
+      expect(calendarMonthCellTaskCapacity(0, 15, 2, 5))
+        .assertEqual(0);
+    });
+
+    it('filtersCalendarTasksByTitleAndNote', 0, () => {
+      const release = task('release', '鸿蒙发布检查', '2026-11-17');
+      release.note = '确认 HAP 签名';
+      const personal = task('personal', '预约复诊', '2026-11-17');
+      personal.note = '带上报告';
+      const tasks = [release, personal];
+      expect(filterCalendarTasksByQuery(tasks, '').length).assertEqual(2);
+      const titleMatch = filterCalendarTasksByQuery(tasks, '  发布 ');
+      expect(titleMatch.length).assertEqual(1);
+      expect(titleMatch[0].id).assertEqual('release');
+      const noteMatch = filterCalendarTasksByQuery(tasks, 'hap');
+      expect(noteMatch.length).assertEqual(1);
+      expect(noteMatch[0].id).assertEqual('release');
+      const personalMatch = filterCalendarTasksByQuery(tasks, '报告');
+      expect(personalMatch.length).assertEqual(1);
+      expect(personalMatch[0].id).assertEqual('personal');
     });
 
     it('parsesAndFormatsClockMinutes', 0, () => {

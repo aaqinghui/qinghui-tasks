@@ -19,10 +19,9 @@ import {
 } from '../data/ExternalCalendarLogic';
 import { QhCalendarMonthGrid } from './QhCalendarMonthGrid';
 import { QhCalendarSimpleMonthGrid } from './QhCalendarSimpleMonthGrid';
-import { QhFloatingActionButton, QhIconButton, QhTextButton } from './QhPrimitives';
+import { QhFloatingActionButton, QhTextButton } from './QhPrimitives';
 import { QhTaskRow } from './QhTaskRow';
 import { formatLongDate } from '../data/TaskLogic';
-import { QhEmptyState } from './QhBusiness';
 import { QhExternalEventRow } from './QhExternalCalendar';
 
 @ComponentV2
@@ -67,65 +66,6 @@ export struct CalendarMonthView {
 
   private selectedItemCount(): number {
     return this.monthData().selectedTasks.length + this.selectedExternalEvents().length;
-  }
-
-  @Builder
-  monthHeader() {
-    Row({ space: QhSpacing.xs }) {
-      QhIconButton({
-        icon: 'chevron_left',
-        label: '上个月',
-        dark: this.dark,
-        onTap: () => {
-          this.onShiftMonth(-1);
-        }
-      })
-      Column({ space: 1 }) {
-        Text(this.monthData().title)
-          .fontSize(QhType.titleLargeSize)
-          .minFontSize(13)
-          .maxFontSize(QhType.titleLargeSize)
-          .fontWeight(QhWeights.semibold)
-          .fontColor(qhColors(this.dark).ink)
-          .maxLines(1)
-        Text(this.totalMonthItems() === 0
-          ? '本月暂无日程'
-          : `本月 ${this.totalMonthItems()} 项日程`)
-          .fontSize(QhType.labelMediumSize)
-          .fontColor(qhColors(this.dark).muted)
-          .maxLines(1)
-      }
-      .layoutWeight(1)
-      .alignItems(HorizontalAlign.Center)
-      QhTextButton({
-        label: this.styleMode === CalendarMonthStyle.schedule ? '简约' : '日程',
-        dark: this.dark,
-        onTap: () => {
-          this.onStyleChange(this.styleMode === CalendarMonthStyle.schedule
-            ? CalendarMonthStyle.simple
-            : CalendarMonthStyle.schedule);
-        }
-      })
-      QhTextButton({
-        label: '今天',
-        dark: this.dark,
-        onTap: () => {
-          this.onToday();
-        }
-      })
-      QhIconButton({
-        icon: 'chevron_right',
-        label: '下个月',
-        dark: this.dark,
-        onTap: () => {
-          this.onShiftMonth(1);
-        }
-      })
-    }
-    .width('100%')
-    .height(48)
-    .padding({ left: QhSpacing.xxs, right: QhSpacing.xxs })
-    .alignItems(VerticalAlign.Center)
   }
 
   @Builder
@@ -218,13 +158,13 @@ export struct CalendarMonthView {
       }
     }
     .width('100%')
-    .height(210)
+    .layoutWeight(1)
     .backgroundColor(qhColors(this.dark).surface)
   }
 
   @Builder
   simpleMonthBody() {
-    Column({ space: QhSpacing.xs }) {
+    Column() {
       Column() {
         QhCalendarSimpleMonthGrid({
           tasks: this.tasks,
@@ -242,27 +182,22 @@ export struct CalendarMonthView {
           }
         })
       }
+      .width('100%')
+      .height(320)
+      Column() {
+        this.simpleSelectedDay()
+      }
       .layoutWeight(1)
       .width('100%')
-      this.simpleSelectedDay()
     }
     .width('100%')
     .height('100%')
+    .padding(QhSpacing.xs)
   }
 
   build() {
     Stack({ alignContent: Alignment.BottomEnd }) {
-      Column({ space: QhSpacing.xs }) {
-        this.monthHeader()
-        if (this.totalMonthItems() === 0) {
-          QhEmptyState({
-            dark: this.dark,
-            title: '这个月没有安排',
-            body: '轻触日期，或使用右下角按钮添加一项日程。',
-            iconKind: 'calendar',
-            emptyHeight: 180
-          })
-        }
+      Column() {
         if (this.styleMode === CalendarMonthStyle.simple) {
           Column() {
             this.simpleMonthBody()
@@ -277,6 +212,7 @@ export struct CalendarMonthView {
               categories: this.categories,
               dark: this.dark,
               today: this.today,
+              selectedDate: this.selectedDate,
               expandedDate: this.expandedDate,
               onSelectDate: (date: string) => {
                 this.onSelectDate(date);
@@ -306,18 +242,10 @@ export struct CalendarMonthView {
           }
           .layoutWeight(1)
           .width('100%')
-          .backgroundColor(qhColors(this.dark).surface)
-          .borderRadius(QhRadius.lg)
         }
       }
       .width('100%')
       .height('100%')
-      .padding({
-        left: QhSpacing.sm,
-        right: QhSpacing.sm,
-        top: QhSpacing.xs,
-        bottom: QhSpacing.xs
-      })
       if (this.styleMode === CalendarMonthStyle.schedule && this.expandedDate.length === 0) {
         QhFloatingActionButton({
           dark: this.dark,

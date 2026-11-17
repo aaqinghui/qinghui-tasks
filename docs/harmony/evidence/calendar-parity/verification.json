@@ -1,0 +1,246 @@
+{
+  "generatedAt": "2026-11-18T02:19:29+08:00",
+  "device": "127.0.0.1:15556",
+  "viewport": {
+    "physical": "1170x2532",
+    "density": 480,
+    "logical": "390x844"
+  },
+  "fixture": "design/parity/fixtures.json#calendar",
+  "reference": "Android debug QhGoldenSeedActivity scenario=calendar",
+  "metrics": {
+    "header_bottom_from_screen_top_vp": 119.3,
+    "filter_strip_height_vp": 58.0,
+    "month_body_top_vp": 177.3,
+    "month_body_bottom_vp": 751.7,
+    "month_body_height_vp": 574.3,
+    "fab_safe_distance_to_body_bottom_vp": 9.0,
+    "fab_safe_distance_note": "按 390×844 截图 FAB 下缘与底栏上缘估算。",
+    "month_light_mean_luminance": 249.2,
+    "month_dark_mean_luminance": 31.3,
+    "month_expanded_dark_mean_luminance": 38.2
+  },
+  "checks": [
+    {
+      "id": "no-independent-view-pills",
+      "pass": true,
+      "note": "浅色月视图首屏无独立视图胶囊行；视图入口只在更多菜单。"
+    },
+    {
+      "id": "overflow-order-and-label",
+      "pass": true,
+      "actual": [
+        "列表视图",
+        "年视图",
+        "月视图",
+        "周视图",
+        "3日视图",
+        "日视图"
+      ],
+      "expected": [
+        "列表视图",
+        "年视图",
+        "月视图",
+        "周视图",
+        "3日视图",
+        "日视图"
+      ]
+    },
+    {
+      "id": "header-subtitle",
+      "pass": true,
+      "actual": "月视图 · 2 项待完成",
+      "note": "同 fixture 下按当前可见范围计数。"
+    },
+    {
+      "id": "month-grid-full-width-horizontal-rules",
+      "pass": true,
+      "note": "月历本体整宽，无外层圆角卡片；日期格只保留横向分隔线。"
+    },
+    {
+      "id": "expanded-panel-flush-tint",
+      "pass": true,
+      "note": "当天任务面板贴齐左右屏边，保留 16vp 圆角、tint 和细边框。"
+    },
+    {
+      "id": "month-task-density",
+      "pass": true,
+      "actual": {
+        "selected_day": 3,
+        "visible_week_row": 4
+      },
+      "expected": {
+        "selected_day": 3,
+        "visible_week_row": 4
+      },
+      "note": "18 日格内 3 条；同一可见周行含 17 日 1 条，共 4 条。默认上限 5、标题上限 8 字，按格高动态填充。"
+    },
+    {
+      "id": "week-grid-default-and-scroll",
+      "pass": true,
+      "note": "周视图默认 7 列时间轴；周网格从 00:00/当前时间附近开始，菜单可切周列表。"
+    },
+    {
+      "id": "year-4x3-no-cards",
+      "pass": true,
+      "note": "年视图为 4 列×3 行，月份单元无独立圆角卡；页头 2 项待完成，11 月 4 项、12 月 5 项。"
+    },
+    {
+      "id": "filter-single-row",
+      "pass": true,
+      "note": "筛选条保持一行横向滚动。"
+    },
+    {
+      "id": "week-title-full",
+      "pass": true,
+      "note": "正常字体完整显示 11月16日 – 11月22日。"
+    },
+    {
+      "id": "light-dark-font200",
+      "pass": true,
+      "actual": {
+        "lightMeanLuminance": 249.2,
+        "darkMeanLuminance": 31.3,
+        "expandedDarkMeanLuminance": 38.2
+      }
+    },
+    {
+      "id": "real-device",
+      "pass": false,
+      "note": "本轮在 HarmonyOS 模拟器完成安装和视觉验收；真机未复验。"
+    }
+  ],
+  "screenshots": [
+    {
+      "state": "month-light",
+      "android": "docs/harmony/evidence/calendar-parity/android-month-light-390.png",
+      "androidSha256": "82a7b73d2980636a64badf2dd339a0a0a9161e4ac22e204884dcb69cbc109239",
+      "harmony": "docs/harmony/evidence/calendar-parity/month-light-390.png",
+      "harmonySha256": "6129ed562d01f9c0426115bac18f5f34d5a7c6058d6496707f7088a62464500d",
+      "compare": "docs/harmony/evidence/calendar-parity/side-by-side/month-light-compare.png",
+      "compareSha256": "f9110192b812c4bf192249b2d970fd38cdec73c2f68be6942ed899284aa11c16"
+    },
+    {
+      "state": "month-expanded-light",
+      "android": "docs/harmony/evidence/calendar-parity/android-month-expanded-light-390.png",
+      "androidSha256": "60cfee47774d0b3d24b83b122b1b77ce8df5409cc85ca1fd09f324fdd5141301",
+      "harmony": "docs/harmony/evidence/calendar-parity/month-expanded-light-390.png",
+      "harmonySha256": "1db93d0c470784907f1443e05728426f78959036efa883d1e3133b06c82a9ae5",
+      "compare": "docs/harmony/evidence/calendar-parity/side-by-side/month-expanded-light-compare.png",
+      "compareSha256": "6e04d9c899d3fa57dfa18ab3aa981aca87d38e2289770aaf9338274f3dc859f4"
+    },
+    {
+      "state": "menu-light",
+      "android": "docs/harmony/evidence/calendar-parity/android-menu-light-390.png",
+      "androidSha256": "501c331365b8e97259879c0ab20f29596fbfda0d0a0a7e1aaadff42ea47560dc",
+      "harmony": "docs/harmony/evidence/calendar-parity/menu-light-390.png",
+      "harmonySha256": "746f500416ff0c36663112a1e8041c71572ec761c793f6e529267ab7ef225145",
+      "compare": "docs/harmony/evidence/calendar-parity/side-by-side/menu-light-compare.png",
+      "compareSha256": "5fdd2f642710100c854357dab84f7566797c51ee3ef5ee9bb0a50a146afb5df6"
+    },
+    {
+      "state": "month-simple-light",
+      "android": "docs/harmony/evidence/calendar-parity/android-month-simple-light-390.png",
+      "androidSha256": "3a072feb7b81718c15a56720dc1beb26da2ab97b27286981aef6f0b9f547d3ab",
+      "harmony": "docs/harmony/evidence/calendar-parity/month-simple-light-390.png",
+      "harmonySha256": "bb26e8045af9032bb1825c4b8061470873ef246273168b0492494f86e6b491cb",
+      "compare": "docs/harmony/evidence/calendar-parity/side-by-side/month-simple-light-compare.png",
+      "compareSha256": "33970f0fa2fa3372133f9bd4e18459c70c18e64836f042a0dea6384eeca21e83"
+    },
+    {
+      "state": "list-light",
+      "android": "docs/harmony/evidence/calendar-parity/android-list-light-390.png",
+      "androidSha256": "5e6c8b2725c618f1707d5d7a8dfaf44b6c76d788b4840edc2fb3f43fd083cbcf",
+      "harmony": "docs/harmony/evidence/calendar-parity/list-light-390.png",
+      "harmonySha256": "65a92250d73d3605901364317b87187c9fe1acb71edd85a0e28ac22886bd2687",
+      "compare": "docs/harmony/evidence/calendar-parity/side-by-side/list-light-compare.png",
+      "compareSha256": "f7237837ffbee7c2e35566648bd00a455122c624f53e33f02d48f2155f18ee45"
+    },
+    {
+      "state": "day-light",
+      "android": "docs/harmony/evidence/calendar-parity/android-day-light-390.png",
+      "androidSha256": "9803751063ddff9c822b967b53cbb2ef9daa600b9faa93933e6c23e5755c419b",
+      "harmony": "docs/harmony/evidence/calendar-parity/day-light-390.png",
+      "harmonySha256": "d9ceee5fc69bea5382b15538e017fce33870a20471c6c757bc842c5e0ed7f82c",
+      "compare": "docs/harmony/evidence/calendar-parity/side-by-side/day-light-compare.png",
+      "compareSha256": "d045af834a2264abd588be2e6e6bacf9454c2db17241fab67320a8d3279d752a"
+    },
+    {
+      "state": "three-day-light",
+      "android": "docs/harmony/evidence/calendar-parity/android-three-day-light-390.png",
+      "androidSha256": "5dba78142c61398ea50edba5b47b577c53446d84bed3a5b3fb27efb4428d036d",
+      "harmony": "docs/harmony/evidence/calendar-parity/three-day-light-390.png",
+      "harmonySha256": "40dacb4c193de99a270f11ab83b1c6ab3aa6b4f5734b9919c3fa99d510755c1a",
+      "compare": "docs/harmony/evidence/calendar-parity/side-by-side/three-day-light-compare.png",
+      "compareSha256": "cf16c9090d58fcf20a888fac8c98d89afdb0e00b68cc876bee6ee83d190ac438"
+    },
+    {
+      "state": "week-grid-light",
+      "android": "docs/harmony/evidence/calendar-parity/android-week-grid-light-390.png",
+      "androidSha256": "15cf9977443e37d9922c9c470156d7a3ad15ac116b646861750c7a49e9d2bf28",
+      "harmony": "docs/harmony/evidence/calendar-parity/week-grid-light-390.png",
+      "harmonySha256": "f6966f69923776dec648742da11d89f41416d7d6fe017e3418b1c050a83a1dbe",
+      "compare": "docs/harmony/evidence/calendar-parity/side-by-side/week-grid-light-compare.png",
+      "compareSha256": "dcd821b2adaa72ef4165b32e428d05eaae891ff7fdea02a7fef9c8013a0fbc59"
+    },
+    {
+      "state": "week-list-light",
+      "android": "docs/harmony/evidence/calendar-parity/android-week-list-light-390.png",
+      "androidSha256": "590c6ea94afc8fbeae6894d257a213fa83a4f98afeee645db930b828bff7378b",
+      "harmony": "docs/harmony/evidence/calendar-parity/week-list-light-390.png",
+      "harmonySha256": "73f97c02041f644c0ff672f6e908226d6f59e49cf5a6ac813f52887ff04ac3c9",
+      "compare": "docs/harmony/evidence/calendar-parity/side-by-side/week-list-light-compare.png",
+      "compareSha256": "da8968bbfcb5f720cb04a94b509fbd2083f164ede1bbc422f0ad8518c729f3b8"
+    },
+    {
+      "state": "year-light",
+      "android": "docs/harmony/evidence/calendar-parity/android-year-light-390.png",
+      "androidSha256": "a6b9b502c3cd6e46714f9f960085dd3e015eb4b9d6517538a66b84e0c9d744a1",
+      "harmony": "docs/harmony/evidence/calendar-parity/year-light-390.png",
+      "harmonySha256": "9aa3d34fd55131030957abe28e9350a47533ec0603944cefd90ceb30dac1ccbc",
+      "compare": "docs/harmony/evidence/calendar-parity/side-by-side/year-light-compare.png",
+      "compareSha256": "c89a85fa45a660c7e841d4dad0cb0af4234026ccc62825a2e57c26a292176a3c"
+    },
+    {
+      "state": "month-dark",
+      "android": "docs/harmony/evidence/calendar-parity/android-month-dark-390.png",
+      "androidSha256": "1ad4cd027dbcca55d9bc32b6c276801d31b287de3fba84e3d17b3c6731a8cb52",
+      "harmony": "docs/harmony/evidence/calendar-parity/month-dark-390.png",
+      "harmonySha256": "46065beb4e3e974fc7ce6af4ab02b08bf92ef4fdee9a54235ab7a3729e366471",
+      "compare": "docs/harmony/evidence/calendar-parity/side-by-side/month-dark-compare.png",
+      "compareSha256": "c237f2eda3432a64c76cf4e0339ca93a89bc08038faf042597a8f371641ff06e"
+    },
+    {
+      "state": "month-expanded-dark",
+      "android": "docs/harmony/evidence/calendar-parity/android-month-expanded-dark-390.png",
+      "androidSha256": "64e8766771ed5faa744f5545f45f388891c6150b4bda7bcaa1514407881cf049",
+      "harmony": "docs/harmony/evidence/calendar-parity/month-expanded-dark-390.png",
+      "harmonySha256": "de9a6407dc4f01d43033277db7b905f8405e3416642f74addd04cea553503eef",
+      "compare": "docs/harmony/evidence/calendar-parity/side-by-side/month-expanded-dark-compare.png",
+      "compareSha256": "6172437cabc13c4c6f41d516ece8238615c35799e00f5239ce3e8fcca2bdfce3"
+    },
+    {
+      "state": "month-font200",
+      "android": "docs/harmony/evidence/calendar-parity/android-month-font200-390.png",
+      "androidSha256": "8cfded17ee73ad93b1113d654d5e6958379b4ae99a50143878416b9ef7208ca6",
+      "harmony": "docs/harmony/evidence/calendar-parity/month-font200-390.png",
+      "harmonySha256": "1a294127034fa930b3fe642604567224c0eadfb6876d6ea3258ca8b636057d88",
+      "compare": "docs/harmony/evidence/calendar-parity/side-by-side/month-font200-compare.png",
+      "compareSha256": "7f9a31d9ff22f718ca3729eea681c135fc791f7b92483c9634e387341147f7e8"
+    },
+    {
+      "state": "menu-font200",
+      "android": "docs/harmony/evidence/calendar-parity/android-menu-font200-390.png",
+      "androidSha256": "5014336c353738dce690ce675407f2f799c24a729464cd5c196c0464bb2d13eb",
+      "harmony": "docs/harmony/evidence/calendar-parity/menu-font200-390.png",
+      "harmonySha256": "ab4819afb8a63b581d8fec10eeb8b63e422eb257db6f593b78f43f2da2e113f0",
+      "compare": "docs/harmony/evidence/calendar-parity/side-by-side/menu-font200-compare.png",
+      "compareSha256": "f7ab66bbeff2d8d940d55e736d69d3cd6d670753b3851954d105098590c77e61"
+    }
+  ],
+  "residualDifferences": [
+    "HarmonyOS 列表视图仍按月份分组；Android 使用从选中日起 7 天的日期条加范围列表。",
+    "HarmonyOS 字体栅格化、状态栏和手势导航区与 Android 存在平台差异。",
+    "真机通知、代理提醒和正式签名未在本轮复验。"
+  ]
+}

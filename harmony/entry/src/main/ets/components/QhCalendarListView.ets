@@ -7,7 +7,6 @@ import {
   QhWeights,
   qhColors
 } from '../theme/QinghuiTheme';
-import { monthLabel } from '../data/CalendarMatrixLogic';
 import {
   buildCalendarListGroups,
   CalendarListGroup,
@@ -18,11 +17,7 @@ import { Task, TaskCategory } from '../data/TaskModels';
 import { ExternalCalendarEvent } from '../data/ExternalCalendarModels';
 import { externalEventsForDate } from '../data/ExternalCalendarLogic';
 import { QhEmptyState } from './QhBusiness';
-import {
-  QhFloatingActionButton,
-  QhIconButton,
-  QhTextButton
-} from './QhPrimitives';
+import { QhFloatingActionButton } from './QhPrimitives';
 import { QhTaskRow } from './QhTaskRow';
 import { QhExternalEventRow } from './QhExternalCalendar';
 
@@ -118,54 +113,6 @@ export struct QhCalendarListView {
   }
 
   @Builder
-  header() {
-    Row({ space: QhSpacing.xs }) {
-      QhIconButton({
-        icon: 'chevron_left',
-        label: '上个月',
-        dark: this.dark,
-        onTap: () => {
-          this.onShiftMonth(-1);
-        }
-      })
-      Column({ space: 1 }) {
-        Text(monthLabel(this.month))
-          .fontSize(QhType.titleLargeSize)
-          .minFontSize(13)
-          .maxFontSize(QhType.titleLargeSize)
-          .fontWeight(QhWeights.semibold)
-          .fontColor(qhColors(this.dark).ink)
-          .maxLines(1)
-        Text(this.totalItems() === 0 ? '本月暂无日程' : `本月 ${this.totalItems()} 项日程`)
-          .fontSize(QhType.labelMediumSize)
-          .fontColor(qhColors(this.dark).muted)
-          .maxLines(1)
-      }
-      .layoutWeight(1)
-      .alignItems(HorizontalAlign.Center)
-      QhTextButton({
-        label: '今天',
-        dark: this.dark,
-        onTap: () => {
-          this.onToday();
-        }
-      })
-      QhIconButton({
-        icon: 'chevron_right',
-        label: '下个月',
-        dark: this.dark,
-        onTap: () => {
-          this.onShiftMonth(1);
-        }
-      })
-    }
-    .width('100%')
-    .constraintSize({ minHeight: 48 })
-    .padding({ left: QhSpacing.xxs, right: QhSpacing.xxs })
-    .alignItems(VerticalAlign.Center)
-  }
-
-  @Builder
   groupCard(date: string) {
     Column() {
       Row() {
@@ -253,7 +200,6 @@ export struct QhCalendarListView {
   build() {
     Stack({ alignContent: Alignment.BottomEnd }) {
       Column({ space: QhSpacing.xs }) {
-        this.header()
         if (this.groupDates().length === 0) {
           Column() {
             QhEmptyState({

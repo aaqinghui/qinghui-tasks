@@ -14,6 +14,7 @@ const CALENDAR_VIEW_KEY: string = 'calendar_view';
 const CALENDAR_SELECTED_DATE_KEY: string = 'calendar_selected_date';
 const CALENDAR_CATEGORY_KEY: string = 'calendar_category';
 const CALENDAR_MONTH_STYLE_KEY: string = 'calendar_month_style';
+const CALENDAR_WEEK_GRID_KEY: string = 'calendar_week_grid';
 const COMPLETED_TASKS_MODE_KEY: string = 'completed_tasks_mode';
 const TASK_FILTER_STATE_KEY: string = 'task_filter_state';
 
@@ -103,6 +104,22 @@ export class AppPreferences {
 
   async setCalendarMonthStyle(value: string): Promise<void> {
     await this.setString(CALENDAR_MONTH_STYLE_KEY, value);
+  }
+
+  async getCalendarWeekGrid(): Promise<boolean> {
+    if (this.store === undefined) {
+      return true;
+    }
+    const value = await this.store.get(CALENDAR_WEEK_GRID_KEY, true);
+    return typeof value === 'boolean' ? value : true;
+  }
+
+  async setCalendarWeekGrid(value: boolean): Promise<void> {
+    if (this.store === undefined) {
+      return;
+    }
+    await this.store.put(CALENDAR_WEEK_GRID_KEY, value);
+    await this.store.flush();
   }
 
   async getCompletedTasksMode(): Promise<string> {
