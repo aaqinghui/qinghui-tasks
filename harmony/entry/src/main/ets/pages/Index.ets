@@ -1,6 +1,6 @@
 import { common, ConfigurationConstant } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { KeyboardAvoidMode, window } from '@kit.ArkUI';
+import { KeyboardAvoidMode, uiAppearance, window } from '@kit.ArkUI';
 import { QhBottomBar, QhTopBar } from '../components/QhNavigation';
 import { QhButton, QhFloatingActionButton } from '../components/QhPrimitives';
 import { QhEmptyState } from '../components/QhBusiness';
@@ -130,6 +130,9 @@ import {
   QhType,
   qhColors
 } from '../theme/QinghuiTheme';
+
+// HarmonyOS API 26 caps the system font scale at 1.45; Android switches at 1.5.
+const CALENDAR_LARGE_FONT_SCALE: number = 1.4;
 
 @Entry
 @ComponentV2
@@ -365,12 +368,24 @@ struct Index {
   }
 
   private detectCalendarLargeFont(): boolean {
+    let systemScale = 1;
+    try {
+      const scale = uiAppearance.getFontScale();
+      if (typeof scale === 'number' && scale > 0) {
+        systemScale = scale;
+      }
+    } catch (error) {
+      console.error('QH system font scale read failed');
+    }
     const hostContext = this.getUIContext().getHostContext();
     if (hostContext === undefined) {
-      return false;
+      return systemScale >= 1.5;
     }
-    const scale = (hostContext as common.UIAbilityContext).config.fontSizeScale;
-    return typeof scale === 'number' && scale >= 1.5;
+    const configScale = (hostContext as common.UIAbilityContext).config.fontSizeScale;
+    const effectiveScale = typeof configScale === 'number'
+      ? Math.max(systemScale, configScale)
+      : systemScale;
+    return effectiveScale >= CALENDAR_LARGE_FONT_SCALE;
   }
 
   private calendarChromeHeight(): number {
