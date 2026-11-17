@@ -4,6 +4,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
 import { ReminderLaunchIntents } from '../data/ReminderLaunchIntents';
 import { ReminderService } from '../reminders/ReminderService';
+import { ShareLaunchIntents } from '../data/ShareLaunchIntents';
 
 const DOMAIN = 0x0000;
 
@@ -13,6 +14,8 @@ export default class EntryAbility extends UIAbility {
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     hilog.info(DOMAIN, 'Qinghui', 'EntryAbility created');
     ReminderLaunchIntents.capture(want);
+    ShareLaunchIntents.capture(want);
+    ShareLaunchIntents.captureExplicit(want);
     ReminderService.shared().initialize(this.context).catch((error: Error) => {
       hilog.error(DOMAIN, 'QinghuiReminder', 'Reminder service init failed: %{public}s', error.message);
     });
@@ -21,6 +24,8 @@ export default class EntryAbility extends UIAbility {
 
   onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     ReminderLaunchIntents.capture(want);
+    ShareLaunchIntents.capture(want);
+    ShareLaunchIntents.captureExplicit(want);
     ReminderService.shared().reconcile(false).catch((error: Error) => {
       hilog.error(DOMAIN, 'QinghuiReminder', 'Reminder reconcile failed: %{public}s', error.message);
     });

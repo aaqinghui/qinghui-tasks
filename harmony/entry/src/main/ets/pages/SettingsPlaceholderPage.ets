@@ -1,9 +1,25 @@
+import { common } from '@kit.AbilityKit';
 import { QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { QhTopBar } from '../components/QhNavigation';
-import { QhChip, QhTextButton } from '../components/QhPrimitives';
+import { QhButton, QhChip, QhTextButton } from '../components/QhPrimitives';
+import { QhDialog } from '../components/QhFeedback';
 import { QhIcon } from '../components/QhIcon';
 import { ThemeMode } from '../data/AppPreferences';
 import { CompletedTasksMode } from '../data/TaskModels';
+import { TaskRepository } from '../data/TaskRepository';
+import {
+  BackupPayload,
+  BackupSnapshot,
+  backupFileName,
+  decodeTaskBackup,
+  encodeTaskBackup
+} from '../data/TaskBackup';
+import {
+  BackupFileResult,
+  BackupFileStatus,
+  exportBackupFile,
+  selectBackupFile
+} from '../data/BackupFileService';
 
 @ComponentV2
 export struct SettingsPlaceholderPage {
@@ -16,9 +32,192 @@ export struct SettingsPlaceholderPage {
   @Event onOpenCompleted: () => void = () => {};
   @Event onOpenSync: () => void = () => {};
   @Event onOpenExternalCalendar: () => void = () => {};
+  @Local backupBusy: boolean = false;
+  @Local backupAction: string = '';
+  @Local backupStatus: string = '';
+  @Local backupTone: string = 'muted';
+  @Local backupConfirmOpen: boolean = false;
+  @Local pendingBackup: BackupPayload | undefined = undefined;
+  @Local pendingBackupSummary: string = '';
+
+  private setBackupStatus(message: string, tone: string): void {
+    this.backupStatus = message;
+    this.backupTone = tone;
+  }
+
+  private backupStatusColor(): string {
+    if (this.backupTone === 'success') {
+      return qhColors(this.dark).green;
+    }
+    if (this.backupTone === 'danger') {
+      return qhColors(this.dark).highRed;
+    }
+    if (this.backupTone === 'warning') {
+      return qhColors(this.dark).amber;
+    }
+    return qhColors(this.dark).mutedStrong;
+  }
+
+  private backupContext(): common.UIAbilityContext | undefined {
+    const hostContext = this.getUIContext().getHostContext();
+    return hostContext === undefined
+      ? undefined
+      : hostContext as common.UIAbilityContext;
+  }
+
+  private async exportBackup(): Promise<void> {
+    if (this.backupBusy) {
+      return;
+    }
+    const context = this.backupContext();
+    if (context === undefined) {
+      this.setBackupStatus('无法访问本机文件，请重新打开应用后重试。', 'danger');
+      return;
+    }
+    this.backupBusy = true;
+    this.backupAction = 'export';
+    this.setBackupStatus('正在生成 JSON 备份…', 'muted');
+    try {
+      const repository = TaskRepository.shared();
+      const snapshot = new BackupSnapshot(
+        await repository.getAllTasks(true),
+        await repository.getCategories(),
+        await repository.getProjects(),
+        await repository.getTags(),
+        await repository.getTaskFilters(true)
+      );
+      const json = encodeTaskBackup(snapshot);
+      const result = await exportBackupFile(context, json, backupFileName());
+      this.applyExportResult(result, snapshot);
+    } catch (error) {
+      this.setBackupStatus('导出失败：无法读取本机数据或写入文件。', 'danger');
+    } finally {
+      this.backupBusy = false;
+      this.backupAction = '';
+    }
+  }
+
+  private applyExportResult(result: BackupFileResult, snapshot: BackupSnapshot): void {
+    if (result.status === BackupFileStatus.cancelled) {
+      this.setBackupStatus(result.message, 'muted');
+      return;
+    }
+    if (result.status !== BackupFileStatus.success) {
+      this.setBackupStatus(result.message, 'danger');
+      return;
+    }
+    const kb = Math.max(1, Math.round(result.bytes / 1024));
+    const counts = `任务 ${snapshot.tasks.length} 条、分类 ${snapshot.categories.length} 个、` +
+      `清单 ${snapshot.projects.length} 个、标签 ${snapshot.tags.length} 个、` +
+      `筛选器 ${snapshot.taskFilters.length} 个`;
+    this.setBackupStatus(
+      `${result.message}：${result.fileName}（${kb} KB）。包含${counts}。`,
+      'success'
+    );
+  }
+
+  private async chooseBackup(): Promise<void> {
+    if (this.backupBusy) {
+      return;
+    }
+    const context = this.backupContext();
+    if (context === undefined) {
+      this.setBackupStatus('无法访问本机文件，请重新打开应用后重试。', 'danger');
+      return;
+    }
+    this.backupBusy = true;
+    this.backupAction = 'import';
+    this.setBackupStatus('请选择清辉清单 JSON 备份…', 'muted');
+    try {
+      const file = await selectBackupFile(context);
+      if (file.status === BackupFileStatus.cancelled) {
+        this.setBackupStatus(file.message, 'muted');
+        return;
+      }
+      if (file.status !== BackupFileStatus.success) {
+        this.setBackupStatus(file.message, 'danger');
+        return;
+      }
+      const payload = decodeTaskBackup(file.text, file.bytes);
+      this.pendingBackup = payload;
+      this.pendingBackupSummary = `已校验 ${file.fileName}：${payload.counts()}。` +
+        '导入只补入本机不存在的 ID，不覆盖已有任务或元数据。';
+      this.backupConfirmOpen = true;
+      this.setBackupStatus('备份校验通过，等待确认导入。', 'warning');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '备份文件无效';
+      this.setBackupStatus(`无法导入：${message}`, 'danger');
+    } finally {
+      this.backupBusy = false;
+      this.backupAction = '';
+    }
+  }
+
+  private cancelBackupImport(): void {
+    this.backupConfirmOpen = false;
+    this.pendingBackup = undefined;
+    this.pendingBackupSummary = '';
+    this.setBackupStatus('已取消导入，本机数据未变化。', 'muted');
+  }
+
+  private async confirmBackupImport(): Promise<void> {
+    const payload = this.pendingBackup;
+    this.backupConfirmOpen = false;
+    if (payload === undefined || this.backupBusy) {
+      return;
+    }
+    this.backupBusy = true;
+    this.backupAction = 'import';
+    this.setBackupStatus('正在合并备份并重排提醒…', 'muted');
+    try {
+      const result = await TaskRepository.shared().mergeBackup(payload);
+      this.setBackupStatus(
+        `${result.description()} 导入未自动写服务器，下一次同步按现有规则处理。`,
+        'success'
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '写入本机数据失败';
+      this.setBackupStatus(`恢复失败：${message}`, 'danger');
+    } finally {
+      this.pendingBackup = undefined;
+      this.pendingBackupSummary = '';
+      this.backupBusy = false;
+      this.backupAction = '';
+    }
+  }
+
+  @Builder
+  backupImportDialog() {
+    Stack({ alignContent: Alignment.Center }) {
+      Column()
+        .width('100%')
+        .height('100%')
+        .backgroundColor(qhColors(this.dark).scrim)
+        .onClick(() => {
+          this.cancelBackupImport();
+        })
+      QhDialog({
+        dark: this.dark,
+        title: '合并导入备份？',
+        body: this.pendingBackupSummary,
+        confirmLabel: '合并恢复',
+        cancelLabel: '取消',
+        confirmTone: 'primary',
+        onCancel: () => {
+          this.cancelBackupImport();
+        },
+        onConfirm: () => {
+          this.confirmBackupImport();
+        }
+      })
+    }
+    .width('100%')
+    .height('100%')
+  }
 
   build() {
-    Column() {
+    Stack() {
+      Column() {
       QhTopBar({
         title: '设置',
         subtitle: '外观偏好保存在本机',
@@ -72,6 +271,79 @@ export struct SettingsPlaceholderPage {
             })
             .accessibilityText('同步与备份')
             Text('清辉服务器负责账号、任务同步和外部日历连接；后台定时同步仍由前台同步补足。')
+              .width('100%')
+              .fontSize(QhType.labelMediumSize)
+              .fontColor(qhColors(this.dark).muted)
+          }
+          .width('100%')
+          .padding(QhSpacing.md)
+          .backgroundColor(qhColors(this.dark).surface)
+          .borderRadius(QhRadius.lg)
+          Column({ space: QhSpacing.sm }) {
+            Row({ space: QhSpacing.sm }) {
+              Stack({ alignContent: Alignment.Center }) {
+                Row()
+                  .width(42)
+                  .height(42)
+                  .borderRadius(14)
+                  .backgroundColor(qhColors(this.dark).primarySoft)
+                QhIcon({
+                  name: 'system_update',
+                  color: qhColors(this.dark).primary,
+                  iconSize: 23
+                })
+              }
+              Column({ space: 2 }) {
+                Text('数据与备份')
+                  .width('100%')
+                  .fontSize(QhType.titleSmallSize)
+                  .fontWeight(QhWeights.semibold)
+                  .fontColor(qhColors(this.dark).ink)
+                Text('使用系统文档选择器导出或合并导入 Android 兼容 JSON')
+                  .width('100%')
+                  .fontSize(QhType.bodySmallSize)
+                  .fontColor(qhColors(this.dark).muted)
+              }
+              .layoutWeight(1)
+              .alignItems(HorizontalAlign.Start)
+            }
+            .width('100%')
+            Text('备份包含任务、重复实例、提醒、检查项、标签、分类、清单和筛选器；' +
+              '不包含服务器 Token、密码或外部日历凭据。')
+              .width('100%')
+              .fontSize(QhType.labelMediumSize)
+              .fontColor(qhColors(this.dark).muted)
+            QhButton({
+              label: '导出 JSON 备份',
+              tone: 'primary',
+              dark: this.dark,
+              loading: this.backupBusy && this.backupAction === 'export',
+              isEnabled: !this.backupBusy,
+              stretch: true,
+              onTap: () => {
+                this.exportBackup();
+              }
+            })
+            QhButton({
+              label: '导入并合并备份',
+              tone: 'secondary',
+              dark: this.dark,
+              loading: this.backupBusy && this.backupAction === 'import',
+              isEnabled: !this.backupBusy,
+              stretch: true,
+              onTap: () => {
+                this.chooseBackup();
+              }
+            })
+            if (this.backupStatus.length > 0) {
+              Text(this.backupStatus)
+                .width('100%')
+                .fontSize(QhType.bodySmallSize)
+                .lineHeight(QhType.bodySmallLine)
+                .fontColor(this.backupStatusColor())
+                .accessibilityText(this.backupStatus)
+            }
+            Text('导入只补入本机缺少的 ID，不覆盖已有数据；完成后会刷新提醒与本地同步标记。')
               .width('100%')
               .fontSize(QhType.labelMediumSize)
               .fontColor(qhColors(this.dark).muted)
@@ -236,9 +508,15 @@ export struct SettingsPlaceholderPage {
       .scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring)
       .backgroundColor(qhColors(this.dark).canvas)
+      }
+      .width('100%')
+      .height('100%')
+      .backgroundColor(qhColors(this.dark).canvas)
+      if (this.backupConfirmOpen) {
+        this.backupImportDialog()
+      }
     }
     .width('100%')
     .height('100%')
-    .backgroundColor(qhColors(this.dark).canvas)
   }
 }

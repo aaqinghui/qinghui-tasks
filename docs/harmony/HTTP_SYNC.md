@@ -130,3 +130,5 @@ export QH_HDC_TARGET=127.0.0.1:15556
 - Form Kit 和桌面卡片不在本波；外部日历见 `EXTERNAL_CALENDAR.md`。
 - 当前验收使用临时 SQLite 服务、随机合成账号和模拟器反向端口，不使用生产数据。
 - 代理提醒的真实触发仍受模拟器系统控制名单限制，不计为本波完成项。
+- JSON 备份导入不调用服务器。导入任务以 `dirty=1`、`serverVersion=0` 写入，
+  筛选器以 dirty 写入；下一次前台/手动同步才按 revision、push 和冲突规则处理。

@@ -9,6 +9,7 @@ export struct QhDialog {
   @Param body: string = GalleryDialog.body;
   @Param confirmLabel: string = GalleryDialog.confirm;
   @Param cancelLabel: string = GalleryDialog.cancel;
+  @Param confirmTone: string = 'danger';
   @Event onCancel: () => void = () => {};
   @Event onConfirm: () => void = () => {};
 
@@ -44,7 +45,7 @@ export struct QhDialog {
         Row() {
           QhButton({
             label: this.confirmLabel,
-            tone: 'danger',
+            tone: this.confirmTone,
             dark: this.dark,
             stretch: true,
             onTap: () => {

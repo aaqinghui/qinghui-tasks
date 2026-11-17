@@ -17,6 +17,13 @@ import {
   normalizeMetadataName,
   removeTagFromTask
 } from './TaskManagementLogic';
+import {
+  BackupMergePlan,
+  BackupPayload,
+  buildBackupMergePlan,
+  sanitizeImportedFilter,
+  sanitizeImportedTask
+} from './TaskBackup';
 
 const DATABASE_NAME: string = 'qinghui_tasks.db';
 const DATABASE_VERSION: number = 4;
@@ -541,6 +548,114 @@ export class TaskRepository {
       throw new Error('Failed to clear local account data');
     }
     publishTaskChanged('', 'account-data-cleared', false);
+  }
+
+  async mergeBackup(payload: BackupPayload): Promise<BackupMergePlan> {
+    const allTasks = await this.getAllTasks(true);
+    const storedCategories = await this.getCategories();
+    const storedProjects = await this.getProjects();
+    const storedTags = await this.getTags();
+    const storedFilters = await this.getTaskFilters(true);
+    const plan = buildBackupMergePlan(
+      payload,
+      allTasks.map((task: Task) => task.id),
+      storedCategories.map((category: TaskCategory) => category.id),
+      storedProjects.map((project: TaskProject) => project.id),
+      storedTags.map((tag: TaskTag) => tag.id),
+      storedFilters.map((filter: SavedTaskFilter) => filter.id)
+    );
+    const importProjects = plan.projects.map((project) =>
+      new TaskProject(project.id, project.name, project.archived, project.updatedAt));
+    const availableProjects = storedProjects.concat(importProjects);
+    const availableCategories = storedCategories.concat(plan.categories);
+    const availableTags = storedTags.concat(plan.tags);
+    const availableTaskIds = allTasks.map((task: Task) => task.id)
+      .concat(plan.tasks.map((task: Task) => task.id));
+    const now = Date.now();
+    const store = this.requireStore();
+    store.beginTransaction();
+    try {
+      for (let index = 0; index < plan.projects.length; index += 1) {
+        const project = plan.projects[index];
+        await store.executeSql(
+          `INSERT OR IGNORE INTO projects (id, name, archived, updated_at)
+           VALUES (?, ?, ?, ?)`,
+          [
+            project.id,
+            project.name,
+            project.archived ? 1 : 0,
+            project.updatedAt > 0 ? project.updatedAt : now
+          ]
+        );
+      }
+      for (let index = 0; index < plan.categories.length; index += 1) {
+        const category = plan.categories[index];
+        await store.executeSql(
+          `INSERT OR IGNORE INTO categories (id, name, color, icon, updated_at)
+           VALUES (?, ?, ?, ?, ?)`,
+          [
+            category.id,
+            category.name,
+            category.color,
+            category.icon,
+            category.updatedAt > 0 ? category.updatedAt : now
+          ]
+        );
+      }
+      for (let index = 0; index < plan.tags.length; index += 1) {
+        const tag = plan.tags[index];
+        await store.executeSql(
+          `INSERT OR IGNORE INTO tags (id, project_id, name, updated_at)
+           VALUES (?, ?, ?, ?)`,
+          [tag.id, tag.projectId, tag.name, now]
+        );
+      }
+      for (let index = 0; index < plan.taskFilters.length; index += 1) {
+        const filter = sanitizeImportedFilter(
+          plan.taskFilters[index],
+          availableProjects,
+          availableCategories,
+          availableTags,
+          now
+        );
+        await store.executeSql(
+          `INSERT OR IGNORE INTO task_filters (
+             id, name, criteria_json, version, updated_at, dirty, deleted
+           )
+           VALUES (?, ?, ?, ?, ?, 1, ?)`,
+          [
+            filter.id,
+            filter.name,
+            encodeFilterCriteria(filter.criteria),
+            filter.version,
+            filter.updatedAt,
+            filter.deleted ? 1 : 0
+          ]
+        );
+      }
+      for (let index = 0; index < plan.tasks.length; index += 1) {
+        const task = sanitizeImportedTask(
+          plan.tasks[index],
+          availableProjects.map((project: TaskProject) => project.id),
+          availableCategories.map((category: TaskCategory) => category.id),
+          availableTags.map((tag: TaskTag) => tag.id),
+          availableTaskIds,
+          now
+        );
+        await store.insert('tasks', this.toValues(task));
+      }
+      store.commit();
+    } catch (error) {
+      store.rollBack();
+      throw new Error('写入本机备份数据失败');
+    }
+    const requestPermission = plan.tasks.some((task: Task) =>
+      !task.deleted &&
+      !task.completed &&
+      task.scheduleDate.length > 0 &&
+      (task.scheduleTime.length > 0 || task.remindersJson.trim().length > 2));
+    publishTaskChanged('', 'backup-import', requestPermission);
+    return plan;
   }
 
   private fromFilterResultSet(result: relationalStore.ResultSet): SavedTaskFilter {
