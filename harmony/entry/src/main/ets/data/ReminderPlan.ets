@@ -1,0 +1,303 @@
+import { Task } from './TaskModels';
+import {
+  addDaysIso,
+  isValidIsoDate,
+  repeatOccurrence,
+  repeatOccurrences,
+  supportsRepeatExpansion
+} from './RepeatProjection';
+import { todayIso } from './TaskLogic';
+import { decodeReminderTimes } from './TaskJson';
+import { ReminderBinding } from './ReminderRegistry';
+
+export class ReminderPlanOptions {
+  windowDays: number = 30;
+  maxPerTask: number = 32;
+  maxTotal: number = 128;
+
+  constructor(
+    windowDays: number = 30,
+    maxPerTask: number = 32,
+    maxTotal: number = 128
+  ) {
+    this.windowDays = Math.max(1, Math.floor(windowDays));
+    this.maxPerTask = Math.max(1, Math.floor(maxPerTask));
+    this.maxTotal = Math.max(1, Math.floor(maxTotal));
+  }
+}
+
+export class ReminderPlan {
+  taskId: string;
+  occurrenceDate: string;
+  scheduleDate: string;
+  reminderTime: string;
+  triggerAt: number;
+  title: string;
+  slot: number;
+  isSnooze: boolean;
+
+  constructor(
+    taskId: string,
+    occurrenceDate: string,
+    scheduleDate: string,
+    reminderTime: string,
+    triggerAt: number,
+    title: string,
+    slot: number,
+    isSnooze: boolean = false
+  ) {
+    this.taskId = taskId;
+    this.occurrenceDate = occurrenceDate;
+    this.scheduleDate = scheduleDate;
+    this.reminderTime = reminderTime;
+    this.triggerAt = triggerAt;
+    this.title = title;
+    this.slot = slot;
+    this.isSnooze = isSnooze;
+  }
+}
+
+function pad2(value: number): string {
+  return value < 10 ? `0${value}` : `${value}`;
+}
+
+function validClock(value: string): boolean {
+  if (!/^\d{2}:\d{2}$/.test(value)) {
+    return false;
+  }
+  const hour = Number(value.substring(0, 2));
+  const minute = Number(value.substring(3, 5));
+  return hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59;
+}
+
+export function effectiveReminderTimes(task: Task): string[] {
+  const times: string[] = [];
+  if (validClock(task.scheduleTime) && times.indexOf(task.scheduleTime) < 0) {
+    times.push(task.scheduleTime);
+  }
+  decodeReminderTimes(task.remindersJson).forEach((time: string) => {
+    if (validClock(time) && times.indexOf(time) < 0) {
+      times.push(time);
+    }
+  });
+  return times;
+}
+
+export function localTimestamp(isoDate: string, clock: string): number {
+  if (!isValidIsoDate(isoDate) || !validClock(clock)) {
+    return -1;
+  }
+  const dateParts = isoDate.split('-');
+  const timeParts = clock.split(':');
+  return new Date(
+    Number(dateParts[0]),
+    Number(dateParts[1]) - 1,
+    Number(dateParts[2]),
+    Number(timeParts[0]),
+    Number(timeParts[1]),
+    0,
+    0
+  ).getTime();
+}
+
+export function timestampAtOffset(
+  isoDate: string,
+  clock: string,
+  timeZoneOffsetMinutes: number
+): number {
+  if (!isValidIsoDate(isoDate) || !validClock(clock)) {
+    return -1;
+  }
+  const dateParts = isoDate.split('-');
+  const timeParts = clock.split(':');
+  return Date.UTC(
+    Number(dateParts[0]),
+    Number(dateParts[1]) - 1,
+    Number(dateParts[2]),
+    Number(timeParts[0]),
+    Number(timeParts[1])
+  ) + timeZoneOffsetMinutes * 60 * 1000;
+}
+
+export function reminderPlanKey(plan: ReminderPlan): string {
+  return `${plan.taskId}|${plan.occurrenceDate}|${plan.scheduleDate}|` +
+    `${plan.reminderTime}|${plan.slot}|${plan.isSnooze ? 'snooze' : 'schedule'}`;
+}
+
+export function reconcileSignature(nowEpoch: number): string {
+  const now = new Date(nowEpoch);
+  return `${todayIso(now)}|${now.getTimezoneOffset()}`;
+}
+
+function occurrencePlans(
+  series: Task,
+  occurrence: Task,
+  nowEpoch: number,
+  occurrenceDate: string
+): ReminderPlan[] {
+  const result: ReminderPlan[] = [];
+  const times = effectiveReminderTimes(occurrence);
+  for (let slot = 0; slot < times.length; slot += 1) {
+    const triggerAt = localTimestamp(occurrence.scheduleDate, times[slot]);
+    if (triggerAt > nowEpoch) {
+      result.push(new ReminderPlan(
+        series.id,
+        occurrenceDate,
+        occurrence.scheduleDate,
+        times[slot],
+        triggerAt,
+        occurrence.title,
+        slot
+      ));
+    }
+  }
+  return result;
+}
+
+function taskPlans(
+  task: Task,
+  options: ReminderPlanOptions,
+  nowEpoch: number
+): ReminderPlan[] {
+  if (task.deleted || task.completed || !isValidIsoDate(task.scheduleDate) ||
+    effectiveReminderTimes(task).length === 0) {
+    return [];
+  }
+  const today = todayIso(new Date(nowEpoch));
+  const endDate = addDaysIso(today, options.windowDays);
+  if (!supportsRepeatExpansion(task)) {
+    return occurrencePlans(task, task, nowEpoch, '');
+  }
+  const occurrences = repeatOccurrences(
+    task,
+    today,
+    endDate,
+    options.maxPerTask * 4
+  );
+  const plans: ReminderPlan[] = [];
+  for (let index = 0; index < occurrences.length; index += 1) {
+    const occurrence = occurrences[index];
+    if (!occurrence.completed) {
+      occurrencePlans(
+        task,
+        occurrence,
+        nowEpoch,
+        occurrence.repeatInstanceDate
+      ).forEach((plan: ReminderPlan) => plans.push(plan));
+    }
+  }
+  plans.sort((left: ReminderPlan, right: ReminderPlan): number => {
+    if (left.triggerAt !== right.triggerAt) {
+      return left.triggerAt - right.triggerAt;
+    }
+    return left.slot - right.slot;
+  });
+  return plans.slice(0, options.maxPerTask);
+}
+
+export function buildReminderPlans(
+  tasks: Task[],
+  nowEpoch: number,
+  options: ReminderPlanOptions = new ReminderPlanOptions()
+): ReminderPlan[] {
+  const plans: ReminderPlan[] = [];
+  tasks.forEach((task: Task) => {
+    taskPlans(task, options, nowEpoch).forEach((plan: ReminderPlan) => {
+      plans.push(plan);
+    });
+  });
+  plans.sort((left: ReminderPlan, right: ReminderPlan): number => {
+    if (left.triggerAt !== right.triggerAt) {
+      return left.triggerAt - right.triggerAt;
+    }
+    return reminderPlanKey(left).localeCompare(reminderPlanKey(right));
+  });
+  return plans.slice(0, options.maxTotal);
+}
+
+export function nextPlanForSlot(
+  task: Task,
+  slot: number,
+  afterEpoch: number,
+  options: ReminderPlanOptions = new ReminderPlanOptions()
+): ReminderPlan | undefined {
+  const plans = buildReminderPlans([task], afterEpoch, options);
+  for (let index = 0; index < plans.length; index += 1) {
+    if (plans[index].slot === slot) {
+      return plans[index];
+    }
+  }
+  return undefined;
+}
+
+export function buildSnoozePlan(
+  taskId: string,
+  occurrenceDate: string,
+  title: string,
+  slot: number,
+  nowEpoch: number,
+  snoozeMinutes: number = 10
+): ReminderPlan {
+  const triggerAt = nowEpoch + Math.max(1, Math.floor(snoozeMinutes)) * 60 * 1000;
+  const trigger = new Date(triggerAt);
+  const month = trigger.getMonth() + 1;
+  const day = trigger.getDate();
+  const hour = trigger.getHours();
+  const minute = trigger.getMinutes();
+  const dateText = `${trigger.getFullYear()}-${pad2(month)}-${pad2(day)}`;
+  const timeText = `${pad2(hour)}:${pad2(minute)}`;
+  return new ReminderPlan(
+    taskId,
+    occurrenceDate,
+    dateText,
+    timeText,
+    triggerAt,
+    title,
+    slot,
+    true
+  );
+}
+
+export function preservedSnoozePlans(
+  bindings: ReminderBinding[],
+  tasks: Task[],
+  nowEpoch: number
+): ReminderPlan[] {
+  const byId: Record<string, Task> = {};
+  tasks.forEach((task: Task) => {
+    byId[task.id] = task;
+  });
+  const plans: ReminderPlan[] = [];
+  bindings.forEach((binding: ReminderBinding) => {
+    if (!binding.isSnooze || binding.triggerAt <= nowEpoch) {
+      return;
+    }
+    const task = byId[binding.taskId];
+    if (task === undefined || task.deleted || task.completed) {
+      return;
+    }
+    let resolved: Task | undefined = task;
+    if (binding.occurrenceDate.length > 0 && supportsRepeatExpansion(task)) {
+      resolved = repeatOccurrence(task, binding.occurrenceDate);
+      if (resolved === undefined || resolved.completed) {
+        return;
+      }
+    }
+    if (resolved === undefined ||
+      resolved.scheduleDate !== binding.scheduleDate ||
+      effectiveReminderTimes(resolved).indexOf(binding.reminderTime) < 0) {
+      return;
+    }
+    plans.push(new ReminderPlan(
+      binding.taskId,
+      binding.occurrenceDate,
+      binding.scheduleDate,
+      binding.reminderTime,
+      binding.triggerAt,
+      binding.title,
+      binding.slot,
+      true
+    ));
+  });
+  return plans;
+}

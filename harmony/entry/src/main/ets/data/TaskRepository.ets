@@ -2,6 +2,7 @@ import { common } from '@kit.AbilityKit';
 import { relationalStore } from '@kit.ArkData';
 import { Task, TaskCategory, TaskProject, TaskTag, TaskView, TaskViewData } from './TaskModels';
 import { buildTaskViewData, cloneTask, withCompleted, withDeleted } from './TaskLogic';
+import { publishTaskChanged } from './TaskChangeBus';
 
 const DATABASE_NAME: string = 'qinghui_tasks.db';
 const DATABASE_VERSION: number = 2;
@@ -162,6 +163,16 @@ export class TaskRepository {
     return this.store;
   }
 
+  private notifyChanged(task: Task, reason: string): void {
+    const hasReminder = task.scheduleDate.length > 0 &&
+      (task.scheduleTime.length > 0 || task.remindersJson.trim().length > 2);
+    publishTaskChanged(
+      task.id,
+      reason,
+      hasReminder && !task.completed && !task.deleted
+    );
+  }
+
   private toValues(task: Task): relationalStore.ValuesBucket {
     return {
       id: task.id,
@@ -263,12 +274,14 @@ export class TaskRepository {
 
   async insertTask(task: Task): Promise<void> {
     await this.requireStore().insert('tasks', this.toValues(task));
+    this.notifyChanged(task, 'insert');
   }
 
   async updateTask(task: Task): Promise<void> {
     const predicates = new relationalStore.RdbPredicates('tasks');
     predicates.equalTo('id', task.id);
     await this.requireStore().update(this.toValues(task), predicates);
+    this.notifyChanged(task, 'update');
   }
 
   async saveTask(task: Task, isNew: boolean): Promise<Task> {
