@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-17T13:25:59.974727+00:00",
+  "generatedAt": "2026-11-17T13:49:39.078297+00:00",
   "result": "pass",
   "failedStep": null,
   "device": {
@@ -93,55 +93,55 @@
   "screenshots": [
     {
       "file": "01-subscription-list.png",
-      "sha256": "dbbe596a72a9e4d428f28790c4af0ec4b26d3da67b2d636fd6356e20adc59008",
+      "sha256": "2681936910b3b6af25e8c91c9401d0ee59e3abdf1f785d6ecd804606cc18224c",
       "pixels": "1170x2532",
       "logicalViewport": "390x844"
     },
     {
       "file": "02-add-subscription.png",
-      "sha256": "8e300de2d1da34f6d9c83cf2b9b82f914068dcb8de2e1036860cc81d306fc647",
+      "sha256": "9f484f246a9ee6a7db716c72a0e7fd6c6c70178bed2fb7327828a6b99c473666",
       "pixels": "1170x2532",
       "logicalViewport": "390x844"
     },
     {
       "file": "03-refresh-success.png",
-      "sha256": "5e7c42e0c816110149e0e64a8aba6a5e500ef86a527daba5d4ef4c0a1e0a7323",
+      "sha256": "2681936910b3b6af25e8c91c9401d0ee59e3abdf1f785d6ecd804606cc18224c",
       "pixels": "1170x2532",
       "logicalViewport": "390x844"
     },
     {
       "file": "04-calendar-readonly.png",
-      "sha256": "b34493871be0ecde27a901cfa14ff4bf1c9c5600502116ff546ef41427258690",
+      "sha256": "80ce4bb8d8860ee1fe3f128feb66fec37266c88a50938e94c081897904d39fdf",
       "pixels": "1170x2532",
       "logicalViewport": "390x844"
     },
     {
       "file": "05-event-detail.png",
-      "sha256": "c0ed60f5d08bb7f8e4e6d0f3d97a5ee40322587f4d50f2487762e5d7054fe56f",
+      "sha256": "9f4467da2f88e1d4505a09908ddefe7cd6d09e452862f4faa73efa5fa061eff9",
       "pixels": "1170x2532",
       "logicalViewport": "390x844"
     },
     {
       "file": "06-error-retains-cache.png",
-      "sha256": "699cf7368498056a8c5334ccb2e01f5c261ac1d0cfe68cce22f5f3633ab9ed0e",
+      "sha256": "c281e03755686cffca3d59bffc57e4d972905f5078592f39da3967844744b42f",
       "pixels": "1170x2532",
       "logicalViewport": "390x844"
     },
     {
       "file": "07-error-cache-calendar.png",
-      "sha256": "d9f32bf4ac7fe4c962f49bf74cae22f186b892e30aa42ba7f94062558fc34cec",
+      "sha256": "d4492467cad311811c5d83e8963af74e52be22c8c8e48ae000cbb319a3dc4f0e",
       "pixels": "1170x2532",
       "logicalViewport": "390x844"
     },
     {
       "file": "08-subscription-deleted.png",
-      "sha256": "40a62f02942861cbd69f10c65238c23382ee0ed09a7092afa5169695a599bb73",
+      "sha256": "8388ce3d710b8c5db2db7f33ca16718a2e887de25103ccedb65d52b1cede4935",
       "pixels": "1170x2532",
       "logicalViewport": "390x844"
     },
     {
       "file": "09-restart-recovered.png",
-      "sha256": "79a657e57ecdbd69ebee9c531f76e49e90d99ddbf80c44980bee0f32b221a481",
+      "sha256": "764a36d2f0eb2de658dc7857289d17674b5938ac804b433019de49f135a0ae22",
       "pixels": "1170x2532",
       "logicalViewport": "390x844"
     }
