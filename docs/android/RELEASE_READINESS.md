@@ -2,8 +2,9 @@
 
 审计日期：2026-11-17
 分支：`android`
-审计基线 HEAD：`035ec91 Merge branch 'main' into android`
-审计提交：`85184ab`、`3b8a341`
+原始发布审计基线：`035ec91 Merge branch 'main' into android`
+P0 主壳拆分复核基线：`86526ba`
+版本仍冻结在 `1.2.0 (20)`
 
 ## 1. 功能摘要
 
@@ -17,7 +18,7 @@
 - Qh 组件基线、46 个统一 SVG、debug Gallery、fixture 页面金标和 390×844
   参考证据。
 
-本波不新增功能，只做发布就绪审计。
+本次 P0 复核不新增功能，只做行为冻结的等价重构、验证和发布就绪审计。
 
 ## 2. 分支与合并审计
 
@@ -38,21 +39,23 @@
 
 | 检查 | 结果 |
 | --- | --- |
-| `./gradlew :app:testDebugUnitTest` | 76/76 通过 |
+| `./gradlew :app:testDebugUnitTest` | 89/89 通过 |
 | `./gradlew :app:assembleDebug` | 通过 |
-| `./gradlew :app:lintDebug` | 0 error，85 warning |
+| `./gradlew :app:lintDebug` | 0 error，83 warning，5 hints |
 | `./gradlew :app:assembleDebugAndroidTest` | 通过 |
 | `./gradlew :app:assembleRelease` | 通过 |
 | `./gradlew :device-tests:assembleDebug` | 通过 |
-| `InteractionRegressionTest` | 44/44，84.156 秒 |
+| `InteractionRegressionTest` | 44/44，83.794 秒 |
 | `BehaviorVectorsTest` | 7 个测试方法 / 25 个共享向量全部通过 |
-| `DevicePerformanceTest#quickAddStaysAttachedWhenFocusMovesBetweenFields` | 1/1；运行前 `pm clear`，连续 3 次通过 |
+| `DevicePerformanceTest` | 有一次完整 2/2 通过；导航、展开、翻月和 IME 路径均执行 |
+| `tools/android_main_activity_audit.sh` | 通过，`MainActivity.kt` 2777/2800 行 |
 | `tools/qh_usage_audit.sh --strict` | 退出码 0，全部欠账为 0 |
 | `tools/qh_page_goldens.sh` | 退出码 0，390×844 页面金标已重生成 |
 | `tools/qh_parity_goldens.sh` | 退出码 0，QhGlyph 语义映射 5 项 |
-| `emulator-5556` 走查 | 今天 → 矩阵 → 日历 → 设置 → 返回恢复日历，正常 |
+| `emulator-5556` 走查 | 今天 → 矩阵 → 日历 → 抽屉 → 设置 → 返回恢复日历，正常 |
 
-未运行 500 条 Release 性能门禁；该门禁仍按用户要求挂起。
+500 条 Release 设备用例至少有一次 2/2 通过，但帧指标仍高于 `docs/PERFORMANCE.md`
+的 P95 `<=25ms` 红线，不能据此宣告完整性能门禁通过。复测明细见第 9 节。
 
 ## 4. 发布产物
 
@@ -62,10 +65,10 @@
 | versionCode | `20` |
 | APK | `app-release.apk` |
 | 大小 | `2,144,452` bytes |
-| SHA-256 | `b805a7ae8cc63419bda060056641958e543234380ad626745931177cf51547f5` |
+| SHA-256 | `35976425320bc17278f7dfa074593f2d1c04588271ee059eabf290a172d8bcd8` |
 | 签名 | Android Debug 证书，`CN=Android Debug` |
 | 证书 SHA-256 | `0037e95b83935cd4e70093f1099ecb8a68e9f2935db0d21f901cf95ff0e6767d` |
-| 冷启动 | `COLD`，约 516ms（`emulator-5556`，fixture 数据） |
+| 冷启动 | `COLD`，约 696ms（`emulator-5556`，P0 复核） |
 
 release Manifest 不包含 `QhGalleryActivity`/`QhGoldenSeedActivity`，APK 内也不
 包含 `qh_gallery`、`qh_parity` 或 fixture asset。
@@ -129,7 +132,7 @@ a36e399 文档：补充 Android 组件欠账清单
 ## 6. 与 Harmony 的合并建议
 
 1. 先把 `harmony` 合入 `main`，构建 Harmony 包并重跑其设备验收。
-2. 再把 `android` 合入 `main`；当前 `android` 已包含最新 `main`（`035ec91`），
+2. 再把 `android` 合入 `main`；当前 `android` 已包含最新 `main`（`db1d72d`），
    预计无冲突。
 3. 两端进入同一 `main` 后，用当前 fixture 重跑 `tools/qh_parity_goldens.sh`，
    确认并排图不是旧证据。
@@ -149,9 +152,48 @@ a36e399 文档：补充 Android 组件欠账清单
 
 ## 8. 已知风险
 
-- 500 条性能门禁挂起，当前 release APK 不能作为性能验收结论。
+- 500 条性能用例虽然有一次 2/2 通过，但帧 P95 仍超过红线，不能作为完整性能验收结论。
 - release 仍使用 debug 签名，不能作为正式分发包。
 - Harmony 分支尚未合入 `main`，双端一致性尚无最终合并后证据。
 - `DevicePerformanceTest` 的快速录入用例依赖 IME 窗口状态；运行前必须
   `pm clear com.qinghui.tasks`，否则偶发失败。
 - 模拟器冷启动和性能数据波动较大，正式发布前需在目标真机复测。
+
+## 9. MainActivity P0 行为冻结复核
+
+提交：
+
+- `102c4ea`：拆分主壳状态与任务命令副作用。
+- `86526ba`：建立 `MainActivity.kt` 结构门禁。
+
+结构边界：
+
+| 文件 | 行数 | 职责 |
+| --- | ---: | --- |
+| `MainActivity.kt` | 2777 | Activity、主题、主壳编排、抽屉、同步设置入口和页面回调 |
+| `MainShellState.kt` | 73 | 分区恢复、可见性、根分区和返回层级决策 |
+| `commands/TaskCommandPlanner.kt` | 135 | 完成、跳过、删除、顺延的纯任务变换规划 |
+| `commands/TaskCommandCoordinator.kt` | 100 | 数据库、提醒调度和命令结果协调 |
+| `TaskRepeatAndReminder.kt` | 94 | 重复规则与提醒时间解析/序列化 |
+| `TaskPageComponents.kt` | 297 | 跨页面 Qh 页段、chip、快捷日期和重复范围弹窗 |
+
+自动化结果：
+
+- JVM：89/89；新增主壳 4 条、命令规划 6 条、重复/提醒 3 条。
+- Debug、Lint、AndroidTest、Release、device-tests：全部构建通过。
+- `InteractionRegressionTest`：44/44，83.794 秒。
+- `tools/android_main_activity_audit.sh`：通过，2777/2800 行。
+- `tools/qh_usage_audit.sh --strict`：通过，现有组件欠账仍为 0。
+
+R8 设备复测：
+
+1. 首次直接运行：导航/展开用例等待日历日期节点超时；随后 `pm clear` 复测。
+2. 清理后第二次：导航断言发现一次点击等待超过 500ms；保留失败堆栈。
+3. 再次清理后完整运行：2/2 通过，15 次点击中位/最大
+   `211.41 / 263.89ms`，Tab 帧 P95 `51.15ms`，展开帧 P95 `56.23ms`，
+   IME 三个焦点位置均为 `0px`。
+4. 第四次完整运行：导航/展开用例通过，最大点击 `274.46ms`；快速录入用例
+   捕获到一次 `MAX_VALUE` IME 间隙，单独清理数据复测 1/1 通过且三个焦点
+   位置均为 `0px`。据此判定为模拟器 IME/窗口状态波动，但未忽略或改写测试。
+
+完整设备走查和通知动作证据见 `docs/android/DEVICE_ACCEPTANCE.md`。

@@ -175,10 +175,18 @@ HarmonyOS 对齐时不要求复制 Compose 结构，但必须保留：当前时�
 - 页面层 `MaterialTheme.colorScheme.*` 品牌取色：`0`。第一批页面已改用
   `Ink`、`Muted`、`MutedStrong`、`Blue`、`BlueSoft`、`Canvas`、
   `HighRed`、`RedSoft` 等语义 token。
-- `MainActivity.kt` 已从 5324 行降至 3202 行，只保留 Activity、主题、导航、抽屉、
-  数据仓库接线和页面切换；任务/矩阵/日历页内容已迁到 `TaskPage.kt`、
+- `MainActivity.kt` 已从 5324 行降至 **2777 行**，仍只保留 Activity、主题、主壳编排、
+  抽屉、数据仓库接线和页面切换；任务/矩阵/日历页内容已迁到 `TaskPage.kt`、
   `MatrixPage.kt`、`CalendarPage.kt`，投影和状态函数在对应的 `*PageState.kt`。
-  同步设置、冲突和管理弹窗继续留在 design 目录。
+- 主壳纯状态已迁到 `MainShellState.kt`：恢复任务页、主分区可见性、根分区、返回
+  层级和“任务页回今天”的决策都不依赖 Compose，并由 `MainShellStateTest` 覆盖。
+- 任务命令已收口到 `commands/TaskCommandPlanner.kt` 与
+  `commands/TaskCommandCoordinator.kt`：完成、跳过、删除、顺延和保存的数据库、
+  通知调度与失败返回由协调器执行；`MainActivity` 只发命令、刷新投影和展示反馈。
+  `TaskRepository` 继续承担任务变更广播，避免出现第二套同步事件源。
+- 重复规则、提醒时间序列化和对应中文文案已迁到 `TaskRepeatAndReminder.kt`；
+  `CategoryChip`、已完成区段头、快捷日期面板和重复编辑范围弹窗留在
+  `TaskPageComponents.kt`，继续作为跨页面 UI 组件复用。
 - 同步设置、S3 配置和冲突弹窗不再使用页面私有 Composable；
   `QhSyncSettings.kt` 只接收状态和回调，token/密码不会写入日志或测试夹具。
 - 清单/分类/标签编辑和归档、删除确认统一使用 `QhManagementDialogs.kt`；
@@ -188,7 +196,7 @@ HarmonyOS 对齐时不要求复制 Compose 结构，但必须保留：当前时�
 - `QhGoldenSeedActivity` 只从 debug fixture asset 读取任务；共享 fixture 为 `v1`，
   副本与 `design/parity/fixtures.json` 字节一致。
 - 日历筛选条、月份 Pager、月页展开布局、年视图、页头菜单和选中日任务列表均已独立；
-  `MainActivity.kt` 只保留页面编排、数据投影和回调。
+  `MainActivity.kt` 现在只保留页面编排、跨页面状态、过滤投影和回调。
 - Gallery 与页面金标已使用真实 390×844 逻辑视口；与 HarmonyOS 同状态并排金标
   仍未完成。
 
@@ -206,13 +214,25 @@ SVG 文件数量、Gallery 数据一致性、debug Activity 注册和第一批�
 接入数量。默认只审计、不阻塞；未来清零后可用
 `tools/qh_usage_audit.sh --strict` 作为静态门禁。
 
+主壳结构命令：
+
+```bash
+tools/android_main_activity_audit.sh
+```
+
+脚本校验 `MainActivity.kt` 不超过 2800 行、命令/主壳/提醒格式化边界文件存在、
+测试文件存在、任务命令仍经协调器执行；当前输出为 `2777/2800 lines`。
+
 完整图标清单、用途和平台导出方式见 `docs/android/ICONS.md`。
 
 ## 6. 下一批计划
 
-1. 继续拆分日历数据投影和剩余任务编排，缩小 `MainActivity.kt`。
+1. 把 `QinghuiApp` 中服务器登录、思源/S3 测试、备份导入导出和同步状态仍混在
+   Compose 页面的部分抽成独立 `SyncController`，再拆任务编辑器草稿状态。
 2. 与 HarmonyOS 使用同一组 390×844 页面金标、200% 字体和手势脚本做并排验收。
 3. 按 `tools/qh_usage_audit.sh --strict` 保持五项静态欠账和 fixture 一致性为 0 欠账。
+4. 将 `tools/android_main_activity_audit.sh` 纳入后续 Android 交付检查，防止
+   `MainActivity.kt` 再次承担页面、同步和通知细节。
 
 ## 7. 双端差异审计
 
