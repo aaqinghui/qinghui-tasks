@@ -25,8 +25,9 @@
 - 审计基线时 `main..android` 为 48 个提交（39 个非合并提交）；审计元数据提交
   单独计数，分支总数最终以 `git rev-list --count main..android` 为准。
 - 文件变化：`app/` 61、`docs/android/` 108、`tools/` 5，共 174 个文件。
-- 共享文件变化：**无**。没有修改 `design/`、根级 `docs/`、`AGENTS.md`、
-  `README.md`、`server/`、`tools/qinghui-cli/` 或 `.agents/`。
+- 审计基线共享文件变化：**无**。第十四波按技术负责人授权新增
+  `design/parity/behavior-vectors.json` 和 `docs/parity/BEHAVIOR_VECTORS.md`；
+  未修改 `design/tokens.json`、现有 token/图标或其他共享文档。
 - `app/build.gradle.kts` 只移除了 `material-icons-extended` 依赖，版本号和签名
   配置未改。
 - `git merge-tree --write-tree android harmony` 退出码 0；
@@ -37,13 +38,14 @@
 
 | 检查 | 结果 |
 | --- | --- |
-| `./gradlew :app:testDebugUnitTest` | 69/69 通过 |
+| `./gradlew :app:testDebugUnitTest` | 75/75 通过 |
 | `./gradlew :app:assembleDebug` | 通过 |
 | `./gradlew :app:lintDebug` | 0 error，85 warning |
 | `./gradlew :app:assembleDebugAndroidTest` | 通过 |
 | `./gradlew :app:assembleRelease` | 通过 |
 | `./gradlew :device-tests:assembleDebug` | 通过 |
 | `InteractionRegressionTest` | 44/44，84.156 秒 |
+| `BehaviorVectorsTest` | 6 个测试方法 / 25 个共享向量全部通过 |
 | `DevicePerformanceTest#quickAddStaysAttachedWhenFocusMovesBetweenFields` | 1/1；运行前 `pm clear`，连续 3 次通过 |
 | `tools/qh_usage_audit.sh --strict` | 退出码 0，全部欠账为 0 |
 | `tools/qh_page_goldens.sh` | 退出码 0，390×844 页面金标已重生成 |
