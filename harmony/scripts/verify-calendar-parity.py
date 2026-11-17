@@ -30,6 +30,7 @@ PAIRS = [
     "month-dark",
     "month-expanded-dark",
     "month-font200",
+    "month-expanded-font200",
     "menu-font200",
 ]
 
@@ -89,11 +90,23 @@ def main() -> int:
         })
 
     metrics = {
-        "header_bottom_from_screen_top_vp": 119.3,
+        "status_bar_inset_vp": 39.0,
+        "header_height_vp": 65.0,
+        "header_bottom_from_screen_top_vp": 104.0,
+        "filter_top_vp": 104.0,
         "filter_strip_height_vp": 58.0,
-        "month_body_top_vp": 177.3,
-        "month_body_bottom_vp": 751.7,
-        "month_body_height_vp": 574.3,
+        "month_body_top_vp": 162.0,
+        "month_body_bottom_vp": 751.3,
+        "month_body_height_vp": 589.3,
+        "large_font": {
+            "header_height_vp": 105.0,
+            "header_bottom_from_screen_top_vp": 144.0,
+            "filter_top_vp": 144.0,
+            "filter_strip_height_vp": 58.0,
+            "month_body_top_vp": 202.0,
+            "month_body_bottom_vp": 751.3,
+            "month_body_height_vp": 549.3,
+        },
         "fab_safe_distance_to_body_bottom_vp": 9.0,
         "fab_safe_distance_note": "按 390×844 截图 FAB 下缘与底栏上缘估算。",
     }
@@ -191,6 +204,8 @@ def main() -> int:
         "screenshots": screenshots,
         "residualDifferences": [
             "HarmonyOS 列表视图仍按月份分组；Android 使用从选中日起 7 天的日期条加范围列表。",
+            "HarmonyOS 分类筛选按名称排序；Android 保留来源数据的排列顺序。",
+            "HarmonyOS API 26 的系统字体上限为 1.45 倍，Android 200% 为 2.0 倍；两端均使用紧凑大字号页头，但文字实际放大比例不同。",
             "HarmonyOS 字体栅格化、状态栏和手势导航区与 Android 存在平台差异。",
             "真机通知、代理提醒和正式签名未在本轮复验。",
         ],
