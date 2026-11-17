@@ -21,6 +21,7 @@ import {
   todayIso
 } from '../data/TaskLogic';
 import {
+  CompletedTasksMode,
   Task,
   TaskCategory,
   TaskProject,
@@ -28,6 +29,7 @@ import {
   TaskView,
   TaskViewData
 } from '../data/TaskModels';
+import { futureActiveTaskCount } from '../data/TaskViewLogic';
 import { TaskRepository } from '../data/TaskRepository';
 import {
   subscribeReminderLaunch,
@@ -64,6 +66,8 @@ import {
 import { SettingsPlaceholderPage } from './SettingsPlaceholderPage';
 import { TaskEditorPage } from './TaskEditorPage';
 import { TaskSearchPage } from './TaskSearchPage';
+import { TaskManagementPage } from './TaskManagementPage';
+import { CompletedArchivePage } from './CompletedArchivePage';
 import {
   QhColors,
   QhControl,
@@ -103,6 +107,7 @@ struct Index {
   @Local listRevision: number = 0;
   @Local inboxCount: number = 0;
   @Local todayCount: number = 0;
+  @Local upcomingCount: number = 0;
   @Local bottomSelected: number = 0;
   @Local drawerOpen: boolean = false;
   @Local moreSheetOpen: boolean = false;
@@ -114,6 +119,7 @@ struct Index {
   @Local editorDirty: boolean = false;
   @Local editorDiscardOpen: boolean = false;
   @Local completedExpanded: boolean = false;
+  @Local completedMode: string = CompletedTasksMode.collapse;
   @Local calendarMonth: string = todayIso().substring(0, 7);
   @Local calendarSelectedDate: string = todayIso();
   @Local calendarExpandedDate: string = '';
@@ -172,6 +178,16 @@ struct Index {
       return true;
     }
     if (this.pathStack.size() > 0) {
+      const names = this.pathStack.getAllPathName();
+      const currentRoute = names.length > 0 ? names[names.length - 1] : '';
+      if (currentRoute === 'management') {
+        this.closeManagement();
+        return true;
+      }
+      if (currentRoute === 'completed') {
+        this.closeCompletedArchive();
+        return true;
+      }
       this.pathStack.pop();
       return true;
     }
@@ -237,6 +253,7 @@ struct Index {
       await TaskRepository.shared().initialize(hostContext as common.UIAbilityContext);
       await AppPreferences.shared().initialize(hostContext as common.UIAbilityContext);
       this.themeMode = await AppPreferences.shared().getThemeMode();
+      this.completedMode = await AppPreferences.shared().getCompletedTasksMode();
       this.dark = this.resolveDark(this.themeMode);
       const savedView = await AppPreferences.shared().getCalendarView();
       const savedDate = await AppPreferences.shared().getCalendarSelectedDate();
@@ -285,6 +302,7 @@ struct Index {
       this.tasks.filter((task: Task) => task.projectId === 'inbox')
     );
     this.todayCount = countTodayTasks(this.tasks, today);
+    this.upcomingCount = futureActiveTaskCount(this.tasks, today);
     this.listRevision += 1;
     console.info(
       `QH task reload: ${this.selectedView.title} active=${this.viewData.activeCount()} ` +
@@ -296,13 +314,10 @@ struct Index {
     this.selectedView = view;
     this.bottomSelected = 0;
     this.drawerOpen = false;
-    this.loading = true;
     try {
       await this.reload();
     } catch (error) {
-      this.initError = '任务加载失败，请重试。';
-    } finally {
-      this.loading = false;
+      this.showSnackbar('任务加载失败，请重试。', '', '');
     }
   }
 
@@ -493,6 +508,41 @@ struct Index {
     this.pathStack.pushPathByName('settings', '', true);
   }
 
+  private openManagement(): void {
+    this.drawerOpen = false;
+    this.pathStack.pushPathByName('management', '', true);
+  }
+
+  private closeManagement(): void {
+    this.pathStack.pop();
+    this.drawerOpen = true;
+    this.reload().catch(() => {
+      this.showSnackbar('管理结果刷新失败，请重试。', '', '');
+    });
+  }
+
+  private openCompletedArchive(): void {
+    this.pathStack.pushPathByName('completed', '', true);
+  }
+
+  private closeCompletedArchive(): void {
+    this.pathStack.pop();
+    this.reload().catch(() => {
+      this.showSnackbar('已完成任务刷新失败，请重试。', '', '');
+    });
+  }
+
+  private async changeCompletedMode(mode: string): Promise<void> {
+    const next = CompletedTasksMode.isValid(mode) ? mode : CompletedTasksMode.collapse;
+    this.completedMode = next;
+    this.completedExpanded = next === CompletedTasksMode.show;
+    try {
+      await AppPreferences.shared().setCompletedTasksMode(next);
+    } catch (error) {
+      this.showSnackbar('已完成显示设置保存失败，请重试。', '', '');
+    }
+  }
+
   private openSearch(): void {
     this.moreSheetOpen = false;
     this.drawerOpen = false;
@@ -541,6 +591,9 @@ struct Index {
     if (this.selectedView.type === TaskView.today) {
       return formatLongDate(todayIso());
     }
+    if (this.selectedView.type === TaskView.upcoming) {
+      return '明天起 · 共 6 天';
+    }
     if (this.selectedView.type === TaskView.inbox) {
       return '未分项目任务';
     }
@@ -575,44 +628,50 @@ struct Index {
   taskPage() {
     Column() {
       Stack({ alignContent: Alignment.BottomEnd }) {
-        ForEach([this.listRevision], (revision: number) => {
-          TaskListView({
-            data: this.viewData,
-            categories: this.categories,
-            tags: this.tags,
-            today: todayIso(),
-            dark: this.dark,
-            currentSectionTitle: this.selectedView.type === TaskView.today
-              ? '今天'
-              : (this.selectedView.type === TaskView.inbox ? '收集箱' : '待办'),
-            emptyIconKind: this.selectedView.type === TaskView.today
-              ? 'today'
-              : (this.selectedView.type === TaskView.inbox ? 'inbox' : 'folder_open'),
-            emptyTitle: this.selectedView.type === TaskView.today
-              ? '今天还没有安排'
-              : (this.selectedView.type === TaskView.inbox
-                ? '收集箱是空的'
-                : '这份清单还没有任务'),
-            emptyBody: this.selectedView.type === TaskView.today
-              ? '轻触右下角的 +，记下一件要做的事'
-              : (this.selectedView.type === TaskView.inbox
-                ? '先记下来，稍后再整理到合适的清单'
-                : '轻触右下角的 +，把要做的事放进这份清单'),
-            completedExpanded: this.completedExpanded,
-            onToggleTask: (task: Task) => {
-              this.toggleTask(task);
-            },
-            onEditTask: (task: Task) => {
-              this.openEditor(task);
-            },
-            onToggleCompleted: () => {
-              this.completedExpanded = !this.completedExpanded;
-            },
-            onPostponeOverdue: () => {
-              this.postponeOverdue();
-            }
-          })
-        }, (revision: number) => revision.toString())
+        TaskListView({
+          data: this.viewData,
+          categories: this.categories,
+          tags: this.tags,
+          today: todayIso(),
+          dark: this.dark,
+          currentSectionTitle: this.selectedView.type === TaskView.today
+            ? '今天'
+            : (this.selectedView.type === TaskView.inbox ? '收集箱' : '待办'),
+          emptyIconKind: this.selectedView.type === TaskView.today
+            ? 'today'
+            : (this.selectedView.type === TaskView.inbox
+              ? 'inbox'
+              : (this.selectedView.type === TaskView.upcoming ? 'event_note' : 'folder_open')),
+          emptyTitle: this.selectedView.type === TaskView.today
+            ? '今天还没有安排'
+            : (this.selectedView.type === TaskView.inbox
+              ? '收集箱是空的'
+              : (this.selectedView.type === TaskView.upcoming
+                ? '未来还没有待办'
+                : '这份清单还没有任务')),
+          emptyBody: this.selectedView.type === TaskView.today
+            ? '轻触右下角的 +，记下一件要做的事'
+            : (this.selectedView.type === TaskView.inbox
+              ? '先记下来，稍后再整理到合适的清单'
+              : (this.selectedView.type === TaskView.upcoming
+                ? '明天到本周第 7 天没有需要处理的任务'
+                : '轻触右下角的 +，把要做的事放进这份清单')),
+          completedMode: this.completedMode,
+          completedExpanded: this.completedExpanded,
+          revision: this.listRevision,
+          onToggleTask: (task: Task) => {
+            this.toggleTask(task);
+          },
+          onEditTask: (task: Task) => {
+            this.openEditor(task);
+          },
+          onToggleCompleted: () => {
+            this.completedExpanded = !this.completedExpanded;
+          },
+          onPostponeOverdue: () => {
+            this.postponeOverdue();
+          }
+        })
         QhFloatingActionButton({
           dark: this.dark,
           onTap: () => {
@@ -821,12 +880,16 @@ struct Index {
           selectedView: this.selectedView,
           inboxCount: this.inboxCount,
           todayCount: this.todayCount,
+          upcomingCount: this.upcomingCount,
           dark: this.dark,
           onClose: () => {
             this.drawerOpen = false;
           },
           onSelectView: (view: TaskView) => {
             this.selectView(view);
+          },
+          onOpenManagement: () => {
+            this.openManagement();
           },
           onOpenSettings: () => {
             this.openSettings();
@@ -949,15 +1012,26 @@ struct Index {
         SettingsPlaceholderPage({
           dark: this.dark,
           themeMode: this.themeMode,
+          completedMode: this.completedMode,
           onClose: () => {
             this.pathStack.pop();
           },
           onThemeModeChange: (mode: string) => {
             this.changeThemeMode(mode);
+          },
+          onCompletedModeChange: (mode: string) => {
+            this.changeCompletedMode(mode);
+          },
+          onOpenCompleted: () => {
+            this.openCompletedArchive();
           }
         })
       }
       .hideTitleBar(true)
+      .onBackPressed(() => {
+        this.pathStack.pop();
+        return true;
+      })
     } else if (name === 'search') {
         NavDestination() {
           TaskSearchPage({
@@ -972,6 +1046,44 @@ struct Index {
           })
         }
       .hideTitleBar(true)
+      .onBackPressed(() => {
+        this.pathStack.pop();
+        return true;
+      })
+    } else if (name === 'management') {
+      NavDestination() {
+        TaskManagementPage({
+          dark: this.dark,
+          onClose: () => {
+            this.closeManagement();
+          }
+        })
+      }
+      .hideTitleBar(true)
+      .onBackPressed(() => {
+        this.closeManagement();
+        return true;
+      })
+    } else if (name === 'completed') {
+      NavDestination() {
+        CompletedArchivePage({
+          dark: this.dark,
+          onClose: () => {
+            this.closeCompletedArchive();
+          },
+          onOpenTask: (task: Task) => {
+            while (this.pathStack.size() > 0) {
+              this.pathStack.pop(false);
+            }
+            this.openEditorById(task.id);
+          }
+        })
+      }
+      .hideTitleBar(true)
+      .onBackPressed(() => {
+        this.closeCompletedArchive();
+        return true;
+      })
     }
   }
 

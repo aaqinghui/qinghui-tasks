@@ -1,0 +1,800 @@
+import {
+  QhBorder,
+  QhRadius,
+  QhSpacing,
+  QhType,
+  QhWeights,
+  qhColors,
+  qhWithAlpha
+} from '../theme/QinghuiTheme';
+import { QhTopBar } from '../components/QhNavigation';
+import { QhDialog } from '../components/QhFeedback';
+import { ManagementEditorSheet } from '../components/ManagementEditorSheet';
+import { QhChip, QhIconButton, QhTextButton } from '../components/QhPrimitives';
+import { QhIcon } from '../components/QhIcon';
+import { Task, TaskCategory, TaskProject, TaskTag } from '../data/TaskModels';
+import { TaskRepository } from '../data/TaskRepository';
+import {
+  CATEGORY_COLORS,
+  ManagementSection,
+  ProjectTagGroup,
+  categoryUsageCount,
+  defaultCategoryIcon,
+  groupTagsByProject,
+  hasDuplicateName,
+  nextMetadataId,
+  normalizeMetadataName,
+  tagUsageCount,
+  validCategoryColor
+} from '../data/TaskManagementLogic';
+
+@ComponentV2
+export struct TaskManagementPage {
+  @Param dark: boolean = false;
+  @Event onClose: () => void = () => {};
+  @Local section: string = ManagementSection.lists;
+  @Local tasks: Task[] = [];
+  @Local projects: TaskProject[] = [];
+  @Local categories: TaskCategory[] = [];
+  @Local tags: TaskTag[] = [];
+  @Local loading: boolean = true;
+  @Local loadError: string = '';
+  @Local notice: string = '';
+  @Local editorOpen: boolean = false;
+  @Local editorIsNew: boolean = true;
+  @Local editorName: string = '';
+  @Local editorColor: string = CATEGORY_COLORS[0];
+  @Local editorIcon: string = defaultCategoryIcon();
+  @Local editorProjectId: string = 'inbox';
+  @Local editorEntityId: string = '';
+  @Local editorError: string = '';
+  @Local pendingArchiveId: string = '';
+  @Local pendingArchiveName: string = '';
+  @Local pendingCategoryId: string = '';
+  @Local pendingCategoryName: string = '';
+  @Local pendingCategoryUsage: number = 0;
+  @Local pendingTagId: string = '';
+  @Local pendingTagName: string = '';
+  @Local pendingTagUsage: number = 0;
+
+  aboutToAppear(): void {
+    this.load();
+  }
+
+  private async load(): Promise<void> {
+    this.loading = true;
+    this.loadError = '';
+    try {
+      const repository = TaskRepository.shared();
+      this.tasks = await repository.getAllTasks();
+      this.projects = await repository.getProjects();
+      this.categories = await repository.getCategories();
+      this.tags = await repository.getTags();
+    } catch (error) {
+      this.loadError = '清单、分类和标签暂时无法读取，请重试。';
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  private openCreate(): void {
+    this.editorIsNew = true;
+    this.editorEntityId = '';
+    this.editorName = '';
+    this.editorError = '';
+    this.notice = '';
+    if (this.section === ManagementSection.categories) {
+      this.editorColor = CATEGORY_COLORS[0];
+      this.editorIcon = defaultCategoryIcon();
+    }
+    if (this.section === ManagementSection.tags) {
+      this.editorProjectId = this.projects.length > 0 ? this.projects[0].id : 'inbox';
+    }
+    this.editorOpen = true;
+  }
+
+  private openEditProject(project: TaskProject): void {
+    this.section = ManagementSection.lists;
+    this.editorIsNew = false;
+    this.editorEntityId = project.id;
+    this.editorName = project.name;
+    this.editorError = '';
+    this.editorOpen = true;
+  }
+
+  private openEditCategory(category: TaskCategory): void {
+    this.section = ManagementSection.categories;
+    this.editorIsNew = false;
+    this.editorEntityId = category.id;
+    this.editorName = category.name;
+    this.editorColor = validCategoryColor(category.color);
+    this.editorIcon = category.icon.length > 0 ? category.icon : defaultCategoryIcon();
+    this.editorError = '';
+    this.editorOpen = true;
+  }
+
+  private openEditTag(tag: TaskTag): void {
+    this.section = ManagementSection.tags;
+    this.editorIsNew = false;
+    this.editorEntityId = tag.id;
+    this.editorName = tag.name;
+    this.editorProjectId = tag.projectId;
+    this.editorError = '';
+    this.editorOpen = true;
+  }
+
+  private openAddTag(project: TaskProject): void {
+    this.section = ManagementSection.tags;
+    this.editorIsNew = true;
+    this.editorEntityId = '';
+    this.editorName = '';
+    this.editorProjectId = project.id;
+    this.editorError = '';
+    this.editorOpen = true;
+  }
+
+  private duplicateName(name: string): boolean {
+    if (this.section === ManagementSection.lists) {
+      return hasDuplicateName(
+        this.projects.map((project: TaskProject) => project.name),
+        name,
+        this.editorEntityId,
+        this.projects.map((project: TaskProject) => project.id)
+      );
+    }
+    if (this.section === ManagementSection.categories) {
+      return hasDuplicateName(
+        this.categories.map((category: TaskCategory) => category.name),
+        name,
+        this.editorEntityId,
+        this.categories.map((category: TaskCategory) => category.id)
+      );
+    }
+    return hasDuplicateName(
+      this.tags
+        .filter((tag: TaskTag) => tag.projectId === this.editorProjectId)
+        .map((tag: TaskTag) => tag.name),
+      name,
+      this.editorEntityId,
+      this.tags
+        .filter((tag: TaskTag) => tag.projectId === this.editorProjectId)
+        .map((tag: TaskTag) => tag.id)
+    );
+  }
+
+  private async saveEditor(
+    name: string,
+    color: string,
+    icon: string,
+    projectId: string
+  ): Promise<void> {
+    const normalized = normalizeMetadataName(name);
+    if (normalized.length === 0) {
+      this.editorError = '名称不能为空';
+      return;
+    }
+    if (this.duplicateName(normalized)) {
+      this.editorError = '已有同名条目，请换一个名称';
+      return;
+    }
+    this.editorError = '';
+    try {
+      const repository = TaskRepository.shared();
+      if (this.section === ManagementSection.lists) {
+        if (this.editorIsNew) {
+          await repository.upsertProject(new TaskProject(
+            nextMetadataId('project'),
+            normalized,
+            false,
+            Date.now()
+          ));
+          this.notice = `已新建清单「${normalized}」`;
+        } else if (!await repository.renameProject(this.editorEntityId, normalized)) {
+          this.editorError = '收集箱不能重命名';
+          return;
+        } else {
+          this.notice = `已重命名清单「${normalized}」`;
+        }
+      } else if (this.section === ManagementSection.categories) {
+        if (this.editorIsNew) {
+          await repository.upsertCategory(new TaskCategory(
+            nextMetadataId('category'),
+            normalized,
+            validCategoryColor(color),
+            icon,
+            Date.now()
+          ));
+          this.notice = `已新建分类「${normalized}」`;
+        } else {
+          const original = this.categories.find((category: TaskCategory) =>
+            category.id === this.editorEntityId);
+          if (original === undefined) {
+            this.editorError = '分类已不存在';
+            return;
+          }
+          await repository.upsertCategory(new TaskCategory(
+            original.id,
+            normalized,
+            validCategoryColor(color),
+            icon,
+            original.updatedAt
+          ));
+          this.notice = `已更新分类「${normalized}」`;
+        }
+      } else if (this.editorIsNew) {
+        await repository.upsertTag(new TaskTag(
+          nextMetadataId('tag'),
+          projectId,
+          normalized
+        ));
+        this.notice = `已新建标签 #${normalized}`;
+      } else {
+        const original = this.tags.find((tag: TaskTag) => tag.id === this.editorEntityId);
+        if (original === undefined) {
+          this.editorError = '标签已不存在';
+          return;
+        }
+        await repository.upsertTag(new TaskTag(
+          original.id,
+          projectId,
+          normalized
+        ));
+        this.notice = `已重命名标签 #${normalized}`;
+      }
+      this.editorOpen = false;
+      await this.load();
+    } catch (error) {
+      this.editorError = '保存失败，请重试';
+    }
+  }
+
+  private async toggleArchive(project: TaskProject): Promise<void> {
+    this.pendingArchiveId = '';
+    this.pendingArchiveName = '';
+    try {
+      const archived = !project.archived;
+      if (!await TaskRepository.shared().setProjectArchived(project.id, archived)) {
+        this.notice = '收集箱不能归档';
+        return;
+      }
+      this.notice = archived
+        ? `已归档「${project.name}」，任务仍会保留`
+        : `已恢复「${project.name}」`;
+      await this.load();
+    } catch (error) {
+      this.notice = '清单归档状态更新失败，请重试';
+    }
+  }
+
+  private async deleteCategory(categoryId: string, categoryName: string): Promise<void> {
+    this.pendingCategoryId = '';
+    this.pendingCategoryName = '';
+    this.pendingCategoryUsage = 0;
+    try {
+      const usage = await TaskRepository.shared().deleteCategory(categoryId);
+      if (usage > 0) {
+        this.notice = `仍有 ${usage} 个任务使用「${categoryName}」，无法删除`;
+        return;
+      }
+      this.notice = `已删除分类「${categoryName}」`;
+      await this.load();
+    } catch (error) {
+      this.notice = '删除分类失败，请重试';
+    }
+  }
+
+  private async deleteTag(tagId: string, tagName: string): Promise<void> {
+    this.pendingTagId = '';
+    this.pendingTagName = '';
+    this.pendingTagUsage = 0;
+    try {
+      const changed = await TaskRepository.shared().deleteTag(tagId);
+      this.notice = `已删除标签 #${tagName}，并从 ${changed} 个任务上移除`;
+      await this.load();
+    } catch (error) {
+      this.notice = '删除标签失败，任务未改动';
+    }
+  }
+
+  private currentWritableProjects(): TaskProject[] {
+    return this.projects;
+  }
+
+  private tagGroups(): ProjectTagGroup[] {
+    return groupTagsByProject(this.projects, this.tags);
+  }
+
+  @Builder
+  sectionHeader() {
+    Column() {
+      Row({ space: QhSpacing.xs }) {
+        ForEach(ManagementSection.values(), (value: string) => {
+          QhChip({
+            label: ManagementSection.label(value),
+            selected: this.section === value,
+            dark: this.dark,
+            onTap: () => {
+              this.section = value;
+              this.notice = '';
+            }
+          })
+        }, (value: string) => value)
+        Blank()
+        QhTextButton({
+          label: '新建',
+          dark: this.dark,
+          onTap: () => {
+            this.openCreate();
+          }
+        })
+      }
+      .width('100%')
+      .padding({ left: QhSpacing.md, right: QhSpacing.xs, top: QhSpacing.xs, bottom: QhSpacing.xs })
+    }
+    .width('100%')
+    .backgroundColor(qhColors(this.dark).surface)
+    .border({ width: { bottom: QhBorder.hairline }, color: qhColors(this.dark).line })
+  }
+
+  @Builder
+  emptyHint(text: string) {
+    Text(text)
+      .width('100%')
+      .padding(QhSpacing.md)
+      .fontSize(QhType.bodyMediumSize)
+      .fontColor(qhColors(this.dark).muted)
+  }
+
+  @Builder
+  projectRow(project: TaskProject) {
+    Row({ space: QhSpacing.sm }) {
+      Stack({ alignContent: Alignment.Center }) {
+        QhIcon({
+          name: project.archived ? 'folder_open' : 'list',
+          color: project.archived ? qhColors(this.dark).muted : qhColors(this.dark).primary,
+          iconSize: 20
+        })
+      }
+      .width(38)
+      .height(38)
+      .borderRadius(QhRadius.md)
+      .backgroundColor(project.archived
+        ? qhColors(this.dark).canvas
+        : qhColors(this.dark).primarySoft)
+      Column({ space: 2 }) {
+        Text(project.id === 'inbox' ? '收集箱' : project.name)
+          .width('100%')
+          .fontSize(QhType.bodyLargeSize)
+          .fontWeight(QhWeights.semibold)
+          .fontColor(qhColors(this.dark).ink)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+        Text(project.id === 'inbox'
+          ? '系统清单 · 不可重命名或归档'
+          : (project.archived ? '已归档 · 任务仍保留' : '清单'))
+          .width('100%')
+          .fontSize(QhType.labelMediumSize)
+          .fontColor(qhColors(this.dark).muted)
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+      if (project.id !== 'inbox') {
+        QhTextButton({
+          label: '编辑',
+          dark: this.dark,
+          onTap: () => {
+            this.openEditProject(project);
+          }
+        })
+        QhTextButton({
+          label: project.archived ? '恢复' : '归档',
+          tone: project.archived ? 'default' : 'danger',
+          dark: this.dark,
+          onTap: () => {
+            if (project.archived) {
+              this.toggleArchive(project);
+            } else {
+              this.pendingArchiveId = project.id;
+              this.pendingArchiveName = project.name;
+            }
+          }
+        })
+      }
+    }
+    .width('100%')
+    .constraintSize({ minHeight: 64 })
+    .padding({ left: QhSpacing.md, right: QhSpacing.xs, top: QhSpacing.xs, bottom: QhSpacing.xs })
+    .alignItems(VerticalAlign.Center)
+  }
+
+  @Builder
+  listsSection() {
+    Column() {
+      ForEach(this.projects, (project: TaskProject, index: number) => {
+        this.projectRow(project)
+        if (index < this.projects.length - 1) {
+          Row()
+            .width('100%')
+            .height(QhBorder.hairline)
+            .backgroundColor(qhColors(this.dark).line)
+            .margin({ left: 66 })
+        }
+      }, (project: TaskProject) => `${project.id}-${project.archived}-${project.updatedAt}`)
+      if (this.projects.filter((project: TaskProject) => project.id !== 'inbox').length === 0) {
+        this.emptyHint('还没有自定义清单，点上方“新建”开始整理。')
+      }
+    }
+    .width('100%')
+    .clip(true)
+    .backgroundColor(qhColors(this.dark).surface)
+    .borderRadius(QhRadius.lg)
+  }
+
+  @Builder
+  categoryRow(category: TaskCategory) {
+    Row({ space: QhSpacing.sm }) {
+      Stack({ alignContent: Alignment.Center }) {
+        Text(category.icon.length > 0 ? category.icon : defaultCategoryIcon())
+          .fontSize(21)
+      }
+      .width(42)
+      .height(42)
+      .borderRadius(14)
+      .backgroundColor(qhWithAlpha(validCategoryColor(category.color), '1F'))
+      .border({ width: 2, color: validCategoryColor(category.color) })
+      Column({ space: 2 }) {
+        Text(category.name)
+          .width('100%')
+          .fontSize(QhType.bodyLargeSize)
+          .fontWeight(QhWeights.semibold)
+          .fontColor(qhColors(this.dark).ink)
+        Text(categoryUsageCount(this.tasks, category.id) > 0
+          ? `${categoryUsageCount(this.tasks, category.id)} 个任务正在使用`
+          : '暂无任务引用，可以删除')
+          .width('100%')
+          .fontSize(QhType.labelMediumSize)
+          .fontColor(qhColors(this.dark).muted)
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+      QhTextButton({
+        label: '编辑',
+        dark: this.dark,
+        onTap: () => {
+          this.openEditCategory(category);
+        }
+      })
+      QhTextButton({
+        label: '删除',
+        tone: 'danger',
+        dark: this.dark,
+        onTap: () => {
+          this.pendingCategoryId = category.id;
+          this.pendingCategoryName = category.name;
+          this.pendingCategoryUsage = categoryUsageCount(this.tasks, category.id);
+        }
+      })
+    }
+    .width('100%')
+    .constraintSize({ minHeight: 64 })
+    .padding({ left: QhSpacing.md, right: QhSpacing.xs, top: QhSpacing.xs, bottom: QhSpacing.xs })
+    .alignItems(VerticalAlign.Center)
+  }
+
+  @Builder
+  categoriesSection() {
+    Column() {
+      ForEach(this.categories, (category: TaskCategory, index: number) => {
+        this.categoryRow(category)
+        if (index < this.categories.length - 1) {
+          Row()
+            .width('100%')
+            .height(QhBorder.hairline)
+            .backgroundColor(qhColors(this.dark).line)
+            .margin({ left: 70 })
+        }
+      }, (category: TaskCategory) => `${category.id}-${category.updatedAt}`)
+      if (this.categories.length === 0) {
+        this.emptyHint('还没有分类，点上方“新建”添加一个。')
+      }
+    }
+    .width('100%')
+    .clip(true)
+    .backgroundColor(qhColors(this.dark).surface)
+    .borderRadius(QhRadius.lg)
+  }
+
+  @Builder
+  tagRow(project: TaskProject, tag: TaskTag) {
+    Row({ space: QhSpacing.sm }) {
+      Text('#')
+        .fontSize(QhType.titleMediumSize)
+        .fontWeight(QhWeights.bold)
+        .fontColor(qhColors(this.dark).primary)
+      Column({ space: 2 }) {
+        Text(tag.name)
+          .width('100%')
+          .fontSize(QhType.bodyLargeSize)
+          .fontWeight(QhWeights.medium)
+          .fontColor(qhColors(this.dark).ink)
+        Text(tagUsageCount(this.tasks, tag.id) > 0
+          ? `${tagUsageCount(this.tasks, tag.id)} 个任务正在使用`
+          : '暂无任务引用')
+          .width('100%')
+          .fontSize(QhType.labelMediumSize)
+          .fontColor(qhColors(this.dark).muted)
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+      QhTextButton({
+        label: '重命名',
+        dark: this.dark,
+        onTap: () => {
+          this.openEditTag(tag);
+        }
+      })
+      QhTextButton({
+        label: '删除',
+        tone: 'danger',
+        dark: this.dark,
+        onTap: () => {
+          this.pendingTagId = tag.id;
+          this.pendingTagName = tag.name;
+          this.pendingTagUsage = tagUsageCount(this.tasks, tag.id);
+        }
+      })
+    }
+    .width('100%')
+    .constraintSize({ minHeight: 58 })
+    .padding({ left: QhSpacing.sm, right: QhSpacing.xs })
+    .alignItems(VerticalAlign.Center)
+  }
+
+  @Builder
+  tagProjectSection(group: ProjectTagGroup) {
+    Column({ space: QhSpacing.xxs }) {
+      Row({ space: QhSpacing.xs }) {
+        Text(group.project.id === 'inbox' ? '收集箱' : group.project.name)
+          .layoutWeight(1)
+          .fontSize(QhType.titleSmallSize)
+          .fontWeight(QhWeights.semibold)
+          .fontColor(qhColors(this.dark).ink)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+        if (group.project.archived) {
+          Text('已归档')
+            .fontSize(QhType.labelMediumSize)
+            .fontColor(qhColors(this.dark).muted)
+        }
+        QhTextButton({
+          label: '+ 标签',
+          dark: this.dark,
+          onTap: () => {
+            this.openAddTag(group.project);
+          }
+        })
+      }
+      .width('100%')
+      .padding({ left: QhSpacing.md, right: QhSpacing.xs, top: QhSpacing.xs })
+      if (group.tags.length === 0) {
+        Text('这个清单还没有标签')
+          .width('100%')
+          .padding({ left: QhSpacing.md, right: QhSpacing.md, bottom: QhSpacing.sm })
+          .fontSize(QhType.bodySmallSize)
+          .fontColor(qhColors(this.dark).muted)
+      } else {
+        ForEach(group.tags, (tag: TaskTag, index: number) => {
+          this.tagRow(group.project, tag)
+          if (index < group.tags.length - 1) {
+            Row()
+              .width('100%')
+              .height(QhBorder.hairline)
+              .backgroundColor(qhColors(this.dark).line)
+              .margin({ left: QhSpacing.xxl })
+          }
+        }, (tag: TaskTag) => `${tag.projectId}-${tag.id}-${tag.name}`)
+      }
+    }
+    .width('100%')
+    .clip(true)
+    .backgroundColor(qhColors(this.dark).surface)
+    .borderRadius(QhRadius.lg)
+  }
+
+  @Builder
+  tagsSection() {
+    Column({ space: QhSpacing.sm }) {
+      ForEach(this.tagGroups(), (group: ProjectTagGroup) => {
+        this.tagProjectSection(group)
+      }, (group: ProjectTagGroup) => `${group.project.id}-${group.tags.length}`)
+    }
+    .width('100%')
+  }
+
+  @Builder
+  confirmations() {
+    if (this.pendingArchiveId.length > 0) {
+      QhDialog({
+        dark: this.dark,
+        title: '归档清单？',
+        body: `“${this.pendingArchiveName}”会从抽屉隐藏，任务仍会保留，之后可以恢复。`,
+        confirmLabel: '归档',
+        cancelLabel: '取消',
+        onCancel: () => {
+          this.pendingArchiveId = '';
+          this.pendingArchiveName = '';
+        },
+        onConfirm: () => {
+          if (this.pendingArchiveId.length > 0) {
+            this.toggleArchive(new TaskProject(
+              this.pendingArchiveId,
+              this.pendingArchiveName,
+              false,
+              0
+            ));
+          }
+        }
+      })
+    } else if (this.pendingCategoryId.length > 0) {
+      QhDialog({
+        dark: this.dark,
+        title: '删除分类？',
+        body: this.pendingCategoryUsage > 0
+          ? `还有 ${this.pendingCategoryUsage} 个任务使用“${
+            this.pendingCategoryName}”，请先把它们改到其他分类。`
+          : `将删除“${this.pendingCategoryName}”。已有任务不会被删除。`,
+        confirmLabel: this.pendingCategoryUsage > 0 ? '知道了' : '删除',
+        cancelLabel: '取消',
+        onCancel: () => {
+          this.pendingCategoryId = '';
+          this.pendingCategoryName = '';
+          this.pendingCategoryUsage = 0;
+        },
+        onConfirm: () => {
+          if (this.pendingCategoryId.length > 0 && this.pendingCategoryUsage === 0) {
+            this.deleteCategory(this.pendingCategoryId, this.pendingCategoryName);
+          } else {
+            this.pendingCategoryId = '';
+            this.pendingCategoryName = '';
+            this.pendingCategoryUsage = 0;
+          }
+        }
+      })
+    } else if (this.pendingTagId.length > 0) {
+      QhDialog({
+        dark: this.dark,
+        title: '删除标签？',
+        body: `将从 ${this.pendingTagUsage} 个任务上移除 #${
+          this.pendingTagName}，任务本身不会被删除。`,
+        confirmLabel: '删除',
+        cancelLabel: '取消',
+        onCancel: () => {
+          this.pendingTagId = '';
+          this.pendingTagName = '';
+          this.pendingTagUsage = 0;
+        },
+        onConfirm: () => {
+          if (this.pendingTagId.length > 0) {
+            this.deleteTag(this.pendingTagId, this.pendingTagName);
+          }
+        }
+      })
+    }
+  }
+
+  build() {
+    Stack({ alignContent: Alignment.Center }) {
+      Column() {
+        QhTopBar({
+          title: '管理',
+          subtitle: '清单、分类和标签',
+          dark: this.dark,
+          showBack: true,
+          showSearch: false,
+          showMore: false,
+          onBack: () => {
+            this.onClose();
+          }
+        })
+        this.sectionHeader()
+        if (this.loading) {
+          Column() {
+            Text('正在读取管理数据…')
+              .fontSize(QhType.bodyMediumSize)
+              .fontColor(qhColors(this.dark).muted)
+          }
+          .width('100%')
+          .layoutWeight(1)
+          .justifyContent(FlexAlign.Center)
+        } else if (this.loadError.length > 0) {
+          Column({ space: QhSpacing.sm }) {
+            Text(this.loadError)
+              .fontSize(QhType.bodyMediumSize)
+              .fontColor(qhColors(this.dark).highRed)
+            QhTextButton({
+              label: '重试',
+              dark: this.dark,
+              onTap: () => {
+                this.load();
+              }
+            })
+          }
+          .width('100%')
+          .layoutWeight(1)
+          .justifyContent(FlexAlign.Center)
+        } else {
+          Scroll() {
+            Column({ space: QhSpacing.md }) {
+              if (this.notice.length > 0) {
+                Text(this.notice)
+                  .width('100%')
+                  .padding(QhSpacing.sm)
+                  .fontSize(QhType.labelLargeSize)
+                  .fontColor(qhColors(this.dark).primary)
+                  .backgroundColor(qhColors(this.dark).primarySoft)
+                  .borderRadius(QhRadius.md)
+              }
+              if (this.section === ManagementSection.lists) {
+                this.listsSection()
+              } else if (this.section === ManagementSection.categories) {
+                this.categoriesSection()
+              } else {
+                this.tagsSection()
+              }
+              Row().height(QhSpacing.xxl)
+            }
+            .width('100%')
+            .constraintSize({ minHeight: '100%' })
+            .justifyContent(FlexAlign.Start)
+            .padding({
+              left: 14,
+              right: 14,
+              top: QhSpacing.md,
+              bottom: QhSpacing.lg
+            })
+            .alignItems(HorizontalAlign.Start)
+          }
+          .layoutWeight(1)
+          .width('100%')
+          .scrollBar(BarState.Off)
+          .edgeEffect(EdgeEffect.Spring)
+          .backgroundColor(qhColors(this.dark).canvas)
+        }
+      }
+      .width('100%')
+      .height('100%')
+      .backgroundColor(qhColors(this.dark).canvas)
+      if (this.pendingArchiveId.length > 0 ||
+        this.pendingCategoryId.length > 0 ||
+        this.pendingTagId.length > 0) {
+        Column()
+          .width('100%')
+          .height('100%')
+          .backgroundColor(qhColors(this.dark).scrim)
+        this.confirmations()
+      }
+      if (this.editorOpen) {
+        ManagementEditorSheet({
+          dark: this.dark,
+          section: this.section,
+          isNew: this.editorIsNew,
+          initialName: this.editorName,
+          initialColor: this.editorColor,
+          initialIcon: this.editorIcon,
+          initialProjectId: this.editorProjectId,
+          projects: this.currentWritableProjects(),
+          error: this.editorError,
+          onClose: () => {
+            this.editorOpen = false;
+            this.editorError = '';
+          },
+          onSave: (name: string, color: string, icon: string, projectId: string) => {
+            this.saveEditor(name, color, icon, projectId);
+          }
+        })
+      }
+    }
+    .width('100%')
+    .height('100%')
+  }
+}
