@@ -99,7 +99,10 @@ python3 -m py_compile \
   scripts/verify-task-flow.py \
   scripts/seed-task-evidence.py \
   scripts/seed-parity-fixture.py \
-  scripts/capture-m4b-evidence.py
+  scripts/capture-m4b-evidence.py \
+  scripts/seed-calendar-cross-day.py \
+  scripts/capture-calendar-view-evidence.py \
+  scripts/verify-calendar-views.py
 ```
 
 检查：
@@ -118,7 +121,7 @@ ohpm install
 hvigorw test --mode module -p product=default -p module=entry@default --no-daemon
 ```
 
-当前 48 个 Hypium 用例：
+当前 55 个 Hypium 用例：
 
 - 任务日期、标题、排序、视图和软删除 7 个；
 - 重复日/周/月/年、结束、跳过、override 10 个；
@@ -127,6 +130,7 @@ hvigorw test --mode module -p product=default -p module=entry@default --no-daemo
 - 快速录入 15 个；
 - 检查项/提醒 JSON 3 个；
 - 编辑器签名、日期 pill 和标签去重 3 个。
+- 日历六视图范围、时间轴、列表、年计数和 ARGB tint 7 个。
 
 ## 6. 统一 fixture
 

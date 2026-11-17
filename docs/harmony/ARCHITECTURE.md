@@ -2,7 +2,7 @@
 
 ## 1. 当前范围
 
-`harmony/` 使用 ArkTS、ArkUI、Stage 模型和状态管理 V2，当前 M4a 已实现：
+`harmony/` 使用 ArkTS、ArkUI、Stage 模型和状态管理 V2，当前 M5 已实现：
 
 - `RelationalStore` 任务、清单、分类和标签；
 - 今天、收集箱、项目三种任务视图；
@@ -12,12 +12,15 @@
 - 检查项、标签、多提醒、结束时间、父任务、看板、链接和重复实例范围；
 - 未保存修改确认；
 - 日/周/月/年重复规则动态投影、结束日期/次数、实例改期、完成与跳过；
-- 七列日历月视图、月内任务展开和跟手单月翻页；
+- 列表、日、三日、周、月、年六种日历视图；
+- 月视图日程/简约两种样式、月内任务展开和跟手单月翻页；
+- 日/三日/周 24 小时时间轴、当前时间线、自动滚动和空档新建；
+- 列表日期分组、年视图月卡片、跨日任务条和三类空态；
 - 重要/紧急四象限矩阵、分类筛选和象限独立滚动；
 - 任务、矩阵、日历三页常驻切换，保留筛选、月份、展开和滚动状态；
 - 跟随系统、浅色、深色三档本地外观偏好。
 
-账号、HTTP 同步、提醒通知、Form Kit、周/三日/日/年/列表日历视图仍未实现。
+账号、HTTP 同步、提醒通知和 Form Kit 仍未实现。
 
 ## 2. 目录
 
@@ -34,8 +37,9 @@
 | `entry/src/main/ets/data/TaskJson.ets` | 检查项和提醒 JSON 编解码 |
 | `entry/src/main/ets/data/RepeatProjection.ets` | 重复规则解析、窗口投影和实例覆盖 |
 | `entry/src/main/ets/data/CalendarMatrixLogic.ets` | 月网格、任务投影和矩阵分组 |
+| `entry/src/main/ets/data/CalendarViewLogic.ets` | 六视图范围、时间轴/列表/年数据、视图切换和计数 |
 | `entry/src/main/ets/data/TaskRepository.ets` | `RelationalStore` 读写 |
-| `entry/src/main/ets/data/AppPreferences.ets` | Preferences 外观偏好 |
+| `entry/src/main/ets/data/AppPreferences.ets` | Preferences 外观和日历状态 |
 | `entry/src/main/ets/components/` | 自有 `Qh*`、任务、日历和矩阵组件 |
 | `entry/src/main/ets/theme/` | 共享设计 token 的鸿蒙语义映射 |
 | `entry/src/test/` | Hypium 纯逻辑测试 |
@@ -49,7 +53,8 @@
 - 底部自定义栏切换任务、矩阵、日历；
 - 三个主区同时挂载在 `Stack` 中，只用 `Visibility` 和
   `accessibilityLevel('no-hide-descendants')` 控制可见性；
-- 任务筛选、日历月份/展开日期、矩阵分类和各自滚动位置不会因为切 Tab 丢失；
+- 任务筛选、日历视图/选中日期/分类/月历样式、矩阵分类和各自滚动位置不会因为
+  切 Tab 丢失；
 - 任务编辑器是覆盖主壳的底部 Sheet，不压入 `NavPathStack`；
 - 搜索和设置仍通过 `NavPathStack` 压栈；
 - 编辑器保存或删除后关闭 Sheet，根页重新查询并刷新全部主区；
@@ -101,9 +106,28 @@ IME 上方。
 
 ## 7. 日历
 
-`CalendarMatrixLogic.ets` 负责周一开头的 7 列月网格、动态重复展开、跨日期覆盖、
-每格标题与 `+N`。`QhCalendarMonthGrid` 负责日期选择、月内任务展开、完成/编辑/
-跳过，以及跟手单月翻页。手势结束后最多切一个月，取消后回弹。
+`CalendarWorkspace` 负责六视图选择、分类筛选和常驻视图容器。六个视图都保持挂载，
+只切换可见性，因此列表/时间轴滚动位置不会因切视图或切 Tab 重建。
+
+`CalendarViewLogic.ets`：
+
+- 定义视图模式、日期范围和视图分页步长；
+- 生成时间轴全天/定时任务、列表日期分组和 12 个月年视图数据；
+- 计算当前视图任务计数；
+- 处理选中日期跨月收敛和视图偏好校验。
+
+`QhCalendarAgenda`：
+
+- 24 小时 × 64vp 时间轴，当前日期显示红色时间线；
+- 首次出现自动滚动到当前时间前 3 小时；
+- 日、三日、周共享一个组件；
+- 空白小时点击回传日期和时刻，跨日任务使用连续全天条；
+- 手势单次只切一页，取消回弹。
+
+`QhCalendarListView` 按日期分组并复用 `QhTaskRow`；`QhCalendarYearView` 使用
+12 个月点阵卡，点月进入月视图并保留选中日。月视图保留日程/简约两种样式。
+
+视图、选中日期、分类和月历样式由 `AppPreferences` 保存，应用重启后恢复。
 
 ## 8. 矩阵
 
@@ -140,7 +164,7 @@ v1→v2 使用兼容迁移增加 `end_time` 和 `url`，默认空字符串，与
 - 页头标题 21/27，副标题 13/18 且使用 `mutedStrong`；
 - 任务分类 badge 使用分类色浅 tint 填充、无描边；
 - 日历 FAB 和矩阵 FAB 均保留底部空白，不遮挡可点击内容；
-- `AppPreferences` 保存跟随系统/浅色/深色；
+- `AppPreferences` 保存跟随系统/浅色/深色，以及日历视图、日期、分类和月历样式；
 - `app.json5` 通过 `configuration.json` 声明 `fontSizeScale=followSystem`、
   `fontSizeMaxScale=2`；
 - 200% 字体下顶栏使用自适应副标题和动态高度，日期/时间 pill 使用自适应字号，
@@ -161,13 +185,13 @@ matrix` 页面子集重建任务。截图实例为：
 - 原始图：`1170 × 2532`；
 - 归一化图：`390 × 844`。
 
-Hypium 共 48 个用例，覆盖任务、重复、日历矩阵、快速录入解析、JSON 编解码、
-编辑器签名/日期 pill 和 46 图标目录/语义映射。
+Hypium 共 55 个用例，覆盖任务、重复、日历矩阵、六视图投影、时间轴/列表/年数据、
+快速录入解析、JSON 编解码、编辑器签名/日期 pill 和 46 图标目录/语义映射。
 详细结果见 `PARITY_FIX.md`、`TASKS.md`、`CALENDAR_MATRIX.md`。
 
 ## 12. 已知限制
 
 - 提醒只保存 `remindersJson`，本波不调度系统通知；
 - 快速录入遇到未知标签只保留在标题 chip，不自动创建标签元数据；
-- 周/三日/日/年/列表日历视图尚未实现；
 - 通知、账号、HTTP 同步、冲突处理和 Form Kit 尚未接入。
+- 周时间轴窄列仍会按行数截断长标题，重叠任务暂不并排分栏。

@@ -36,7 +36,12 @@
 | 任务 | `TaskEditorPage` | 95% 底部 Sheet、主区/高级字段、dirty 确认 |
 | 任务 | `RepeatSettingsSheet` | 日/周/月/年、间隔、星期、月日、结束 |
 | 日历 | `QhCalendarMonthGrid` | 7 列、今天/选中/非本月、圆点、标题条、`+N` |
-| 日历 | `CalendarMonthView` | 月份标题、前后月、今天、日期展开、FAB |
+| 日历 | `QhCalendarSimpleMonthGrid` | 简约月历、分类圆点、选中日期下方任务列表 |
+| 日历 | `CalendarMonthView` | 日程/简约样式、月份标题、前后月、日期展开、FAB |
+| 日历 | `QhCalendarAgenda` | 日/三日/周、24 小时轴、当前时间线、空档和跨日条 |
+| 日历 | `QhCalendarListView` | 按月日期分组、任务状态、跨日和月横滑 |
+| 日历 | `QhCalendarYearView` | 12 月点阵、任务计数、点月跳转、年横滑 |
+| 日历 | `CalendarWorkspace` | 六视图选择、分类筛选、常驻视图和状态恢复 |
 | 矩阵 | `MatrixView` | 分类筛选、2×2 象限、独立滚动 |
 | 矩阵 | `MatrixQuadrantView` | 象限标题、计数、独立 `Scroll` |
 | 矩阵 | 任务卡 | 左对齐、左色条、整卡编辑、无完成入口 |
@@ -64,6 +69,53 @@
 - 底部在没有展开时预留 56vp，避免 FAB 遮住最后一格；
 - 水平拖动实时位移，结束后超过 54vp 只触发一个月切换；取消则回弹。
 
+### QhCalendarSimpleMonthGrid
+
+- 与日程月历共用 `buildCalendarMonth` 投影；
+- 日期格只显示日期和最多 3 个分类圆点；
+- 下方固定显示选中日标题、任务数和任务列表；
+- 日期选择不再触发月内展开；添加入口位于选中日标题右侧；
+- 圆点使用分类原始色，不走低透明度背景，避免在小格中失真；
+- 年月横滑同样单次最多一个月。
+
+### QhCalendarAgenda
+
+- 日、三日、周共用；日数由 `dates` 决定；
+- 左侧时间标签 64vp，小时行 64vp，共 24 小时；
+- 当天红色时间线和 6vp 圆点叠在时间网格上；
+- 首次出现按当前时间向前 180vp 自动滚动，非当天则滚动到最早任务或 08:00；
+- 空白小时整行点击回传 `date + HH:00`，快速录入直接显示日期和时间；
+- 全天区使用连续跨日条，定时任务在对应小时位置绘制任务块；
+- 周视图隐藏任务块时间文本，优先保留标题与点击面积；
+- 外层水平手势每次只提交一页，取消时偏移回零。
+
+### QhCalendarListView
+
+- 当前月份从 1 日到月末按日期分组；
+- 组头为“日期 + 星期 + 任务数”；
+- 任务行复用 `QhTaskRow`，显示完成框、标题、备注、时间、分类 tint badge；
+- 跨日任务在每个覆盖日期出现；
+- 空月份显示 `这个月没有安排`；
+- 前后月按钮和横滑均只翻一个月，滚动位置由常驻组件保留。
+
+### QhCalendarYearView
+
+- 3 列 × 4 行共 12 个月；
+- 每卡显示月份、任务数和 7×6 日期点阵；
+- 有任务日期使用 Primary 点，选中月使用 Primary 边框和浅底；
+- 点击月卡进入月视图，保留原选中日；短月自动收敛到月末；
+- 整年无任务时显示 `这一年没有安排`；
+- 年视图不放 FAB，避免遮挡末行月份。
+
+### CalendarWorkspace
+
+- 视图顺序固定为列表、日、三日、周、月、年；
+- 分类筛选使用横向 chip strip，当前筛选写入 Preferences；
+- 六种视图全部挂载，只切换 `Visibility` 和无障碍可达性；
+- 切换视图、切 Tab 不销毁列表/时间轴滚动；
+- 月视图样式、选中日期、分类和视图模式均持久化；
+- 页头计数按当前视图、日期范围和分类筛选计算。
+
 ### QhTaskRow
 
 从左到右：
@@ -86,7 +138,8 @@
 - 清除 chip 不改原文，只抑制保存值；
 - 展示净标题，保存按钮按净标题是否为空禁用；
 - 手动 chip 覆盖解析值，项目/分类/优先级通过 ChoiceSheet 编辑；
-- 标签可多选，保存时写入 `tagIds`。
+- 标签可多选，保存时写入 `tagIds`；
+- 日历空档传入 `initialTime`，打开即显示对应时刻 chip。
 
 ### TaskEditorPage
 
@@ -143,6 +196,23 @@
 | `repeat-cross-month.png` | fixture 周重复在 12 月跨月投影 |
 
 每个文件都有 `-390.png` 版本。
+
+### M5 日历六视图
+
+目录：`docs/harmony/evidence/calendar-views/`。
+
+| 文件 | 覆盖 |
+| --- | --- |
+| `list-light` / `day-light` / `three-day-light` / `week-light` / `month-light` / `year-light` | 六视图浅色 |
+| `week-dark` / `day-dark` | 时间轴深色与当前时间线 |
+| `blank-slot-create-light` | 点击 13:00 空档，快速录入带入日期与时间 |
+| `week-cross-day-light` / `list-cross-day-light` | 连续跨日条与日期分组 |
+| `month-simple-light` | 简约月历、分类圆点和选中日列表 |
+| `year-to-month-light` | 年视图点月进入月视图 |
+| `list-empty-light` / `month-empty-light` / `year-empty-light` | 三类空态 |
+| `list/day/three-day/week/month-font200` | 五视图 200% 字体 |
+| `month-simple-font200` | 简约月历 200% 字体 |
+| `year-font200-top/bottom` | 年视图内部滚动 |
 
 ### M4b 图标、Gallery 与大字体验收
 
