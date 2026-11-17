@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -404,6 +405,130 @@ func TestSyncPushIsIdempotent(t *testing.T) {
 	}
 	if len(body["duplicates"].([]any)) != 1 || body["revision"] != firstRevision {
 		t.Fatalf("retry = %#v", body)
+	}
+}
+
+func TestSyncPushConflictEnvelopeAndDeviceSource(t *testing.T) {
+	server, cleanup := newTestAPI(t)
+	defer cleanup()
+	client := server.Client()
+	taskID := "task_sync_envelope_0001"
+
+	createMutation := map[string]any{
+		"mutationId": "mutation-sync-create-0001", "entityType": "task", "entityId": taskID,
+		"op": "upsert", "baseVersion": 0,
+		"entity": map[string]any{"id": taskID, "title": "设备来源任务"},
+	}
+	status, body, raw := requestJSON(t, client, http.MethodPost, server.URL+"/v1/sync/push",
+		map[string]any{
+			"baseRevision": 0, "deviceId": "payload-device-a", "mutations": []any{createMutation},
+		}, map[string]string{"X-Device-Id": "header-device-a"})
+	if status != http.StatusOK {
+		t.Fatalf("create push = %d %s", status, raw)
+	}
+	createdTask := body["entities"].([]any)[0].(map[string]any)
+	if createdTask["updatedBy"] != "payload-device-a" {
+		t.Fatalf("create updatedBy = %#v", createdTask["updatedBy"])
+	}
+	if createdTask["version"] != float64(1) {
+		t.Fatalf("create version = %#v", createdTask["version"])
+	}
+
+	updateMutation := map[string]any{
+		"mutationId": "mutation-sync-update-0001", "entityType": "task", "entityId": taskID,
+		"op": "upsert", "baseVersion": 1,
+		"entity": map[string]any{"id": taskID, "title": "设备 B 更新后的任务"},
+	}
+	status, body, raw = requestJSON(t, client, http.MethodPost, server.URL+"/v1/sync/push",
+		map[string]any{
+			"baseRevision": body["revision"], "deviceId": "payload-device-b",
+			"mutations": []any{updateMutation},
+		}, map[string]string{"X-Device-Id": "header-device-b"})
+	if status != http.StatusOK {
+		t.Fatalf("update push = %d %s", status, raw)
+	}
+	updatedTask := body["entities"].([]any)[0].(map[string]any)
+	revisionAfterUpdate := body["revision"]
+	if updatedTask["updatedBy"] != "payload-device-b" || updatedTask["version"] != float64(2) {
+		t.Fatalf("updated task = %#v", updatedTask)
+	}
+
+	staleMutation := map[string]any{
+		"mutationId": "mutation-sync-stale-0001", "entityType": "task", "entityId": taskID,
+		"op": "upsert", "baseVersion": 1,
+		"entity": map[string]any{"id": taskID, "title": "不应覆盖的旧写入"},
+	}
+	stalePush := map[string]any{
+		"baseRevision": revisionAfterUpdate, "deviceId": "payload-device-a",
+		"mutations": []any{staleMutation},
+	}
+	status, body, raw = requestJSON(t, client, http.MethodPost, server.URL+"/v1/sync/push",
+		stalePush, map[string]string{"X-Device-Id": "header-device-a"})
+	if status != http.StatusConflict {
+		t.Fatalf("stale push = %d %s", status, raw)
+	}
+	errorEnvelope, ok := body["error"].(map[string]any)
+	if !ok || errorEnvelope["code"] != "CONFLICT" {
+		t.Fatalf("conflict error = %#v", body["error"])
+	}
+	if body["revision"] != revisionAfterUpdate {
+		t.Fatalf("conflict revision = %#v, want %#v", body["revision"], revisionAfterUpdate)
+	}
+	conflicts, ok := body["conflicts"].([]any)
+	if !ok || len(conflicts) != 1 {
+		t.Fatalf("conflicts = %#v", body["conflicts"])
+	}
+	conflict := conflicts[0].(map[string]any)
+	if conflict["mutationId"] != "mutation-sync-stale-0001" ||
+		conflict["entityType"] != "task" || conflict["entityId"] != taskID {
+		t.Fatalf("conflict identity = %#v", conflict)
+	}
+	serverEntity, ok := conflict["serverEntity"].(map[string]any)
+	if !ok {
+		t.Fatalf("serverEntity = %#v", conflict["serverEntity"])
+	}
+	if !reflect.DeepEqual(serverEntity, updatedTask) {
+		t.Fatalf("serverEntity shape = %#v, want %#v", serverEntity, updatedTask)
+	}
+
+	status, body, raw = requestJSON(t, client, http.MethodGet, server.URL+"/v1/me", nil, nil)
+	if status != http.StatusOK || body["revision"] != revisionAfterUpdate {
+		t.Fatalf("revision after conflict = %d %s", status, raw)
+	}
+	status, body, raw = requestJSON(t, client, http.MethodPost, server.URL+"/v1/sync/pull",
+		map[string]any{"sinceRevision": revisionAfterUpdate, "deviceId": "payload-device-b"}, nil)
+	if status != http.StatusOK || len(body["changes"].([]any)) != 0 {
+		t.Fatalf("pull after conflict = %d %s", status, raw)
+	}
+
+	staleMutation["baseVersion"] = 2
+	status, body, raw = requestJSON(t, client, http.MethodPost, server.URL+"/v1/sync/push",
+		stalePush, nil)
+	if status != http.StatusOK || len(body["accepted"].([]any)) != 1 {
+		t.Fatalf("retry after conflict = %d %s", status, raw)
+	}
+}
+
+func TestSyncPushDeviceFallback(t *testing.T) {
+	server, cleanup := newTestAPI(t)
+	defer cleanup()
+	client := server.Client()
+	taskID := "task_sync_device_fallback_0001"
+	status, body, raw := requestJSON(t, client, http.MethodPost, server.URL+"/v1/sync/push",
+		map[string]any{
+			"baseRevision": 0,
+			"mutations": []any{map[string]any{
+				"mutationId": "mutation-sync-device-fallback-0001", "entityType": "task",
+				"entityId": taskID, "op": "upsert", "baseVersion": 0,
+				"entity": map[string]any{"id": taskID, "title": "无设备标识"},
+			}},
+		}, map[string]string{"X-Device-Id": ""})
+	if status != http.StatusOK {
+		t.Fatalf("fallback push = %d %s", status, raw)
+	}
+	task := body["entities"].([]any)[0].(map[string]any)
+	if task["updatedBy"] != "unknown" {
+		t.Fatalf("fallback updatedBy = %#v", task["updatedBy"])
 	}
 }
 

@@ -114,12 +114,12 @@
             "password": "\u003credacted\u003e"
           },
           "response": {
-            "expiresAt": "2026-11-18T08:28:51Z",
+            "expiresAt": "2026-11-18T08:40:53Z",
             "token": "\u003credacted\u003e",
             "user": {
               "displayName": "Sync Contract A",
               "email": "\u003credacted-email\u003e",
-              "id": "user_68a8d02737864f8388126bfc6508f726"
+              "id": "user_f8b169eafd354241ac31ea15088d676f"
             },
             "workspace": {
               "id": "ws_default",
@@ -201,7 +201,7 @@
               "calendars:read"
             ],
             "session": "\u003credacted-session\u003e",
-            "userId": "user_68a8d02737864f8388126bfc6508f726",
+            "userId": "user_f8b169eafd354241ac31ea15088d676f",
             "workspaceId": "ws_default",
             "workspaceName": "清辉清单"
           }
@@ -382,6 +382,13 @@
               "passed": true
             },
             {
+              "type": "equals",
+              "path": "entities[0].updatedBy",
+              "expected": "android_contract_a",
+              "actual": "android_contract_a",
+              "passed": true
+            },
+            {
               "type": "length",
               "path": "entities[0].reminderTimes",
               "expected": 1,
@@ -501,7 +508,7 @@
                 ],
                 "completed": false,
                 "completedAt": null,
-                "createdAt": "2026-11-17T08:28:51Z",
+                "createdAt": "2026-11-17T08:40:53Z",
                 "deletedAt": null,
                 "dueDate": "2030-01-15",
                 "dueTime": "09:30",
@@ -521,15 +528,15 @@
                 "sortOrder": 0,
                 "status": "open",
                 "tagIds": [
-                  "tag_a6751169ffbd4524b47251836fdcd83f"
+                  "tag_f5f22f62534f43c3bf2bed398fd6fb02"
                 ],
                 "tagNames": [
                   "合同标签"
                 ],
                 "timezone": "Asia/Shanghai",
                 "title": "合同任务 A",
-                "updatedAt": "2026-11-17T08:28:51Z",
-                "updatedBy": "api",
+                "updatedAt": "2026-11-17T08:40:53Z",
+                "updatedBy": "android_contract_a",
                 "url": null,
                 "version": 1,
                 "workspaceId": "ws_default"
@@ -670,7 +677,7 @@
                 ],
                 "completed": false,
                 "completedAt": null,
-                "createdAt": "2026-11-17T08:28:51Z",
+                "createdAt": "2026-11-17T08:40:53Z",
                 "deletedAt": null,
                 "dueDate": "2030-01-15",
                 "dueTime": "09:30",
@@ -690,15 +697,15 @@
                 "sortOrder": 0,
                 "status": "open",
                 "tagIds": [
-                  "tag_a6751169ffbd4524b47251836fdcd83f"
+                  "tag_f5f22f62534f43c3bf2bed398fd6fb02"
                 ],
                 "tagNames": [
                   "合同标签"
                 ],
                 "timezone": "Asia/Shanghai",
                 "title": "合同任务 A",
-                "updatedAt": "2026-11-17T08:28:51Z",
-                "updatedBy": "api",
+                "updatedAt": "2026-11-17T08:40:53Z",
+                "updatedBy": "android_contract_a",
                 "url": null,
                 "version": 1,
                 "workspaceId": "ws_default"
@@ -763,12 +770,12 @@
             "password": "\u003credacted\u003e"
           },
           "response": {
-            "expiresAt": "2026-11-18T08:28:51Z",
+            "expiresAt": "2026-11-18T08:40:54Z",
             "token": "\u003credacted\u003e",
             "user": {
               "displayName": "Sync Contract A",
               "email": "\u003credacted-email\u003e",
-              "id": "user_68a8d02737864f8388126bfc6508f726"
+              "id": "user_f8b169eafd354241ac31ea15088d676f"
             },
             "workspace": {
               "id": "ws_default",
@@ -947,7 +954,7 @@
                   ],
                   "completed": false,
                   "completedAt": null,
-                  "createdAt": "2026-11-17T08:28:51Z",
+                  "createdAt": "2026-11-17T08:40:53Z",
                   "deletedAt": null,
                   "dueDate": "2030-01-15",
                   "dueTime": "09:30",
@@ -967,15 +974,15 @@
                   "sortOrder": 0,
                   "status": "open",
                   "tagIds": [
-                    "tag_a6751169ffbd4524b47251836fdcd83f"
+                    "tag_f5f22f62534f43c3bf2bed398fd6fb02"
                   ],
                   "tagNames": [
                     "合同标签"
                   ],
                   "timezone": "Asia/Shanghai",
                   "title": "合同任务 A",
-                  "updatedAt": "2026-11-17T08:28:51Z",
-                  "updatedBy": "api",
+                  "updatedAt": "2026-11-17T08:40:53Z",
+                  "updatedBy": "android_contract_a",
                   "url": null,
                   "version": 1,
                   "workspaceId": "ws_default"
@@ -1156,6 +1163,13 @@
               "expected": 2,
               "actual": 2,
               "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].updatedBy",
+              "expected": "android_contract_b",
+              "actual": "android_contract_b",
+              "passed": true
             }
           ],
           "captured": [
@@ -1205,7 +1219,7 @@
                 ],
                 "completed": false,
                 "completedAt": null,
-                "createdAt": "2026-11-17T08:28:51Z",
+                "createdAt": "2026-11-17T08:40:53Z",
                 "deletedAt": null,
                 "dueDate": "2030-01-16",
                 "dueTime": "10:15",
@@ -1225,15 +1239,15 @@
                 "sortOrder": 0,
                 "status": "open",
                 "tagIds": [
-                  "tag_a6751169ffbd4524b47251836fdcd83f"
+                  "tag_f5f22f62534f43c3bf2bed398fd6fb02"
                 ],
                 "tagNames": [
                   "合同标签"
                 ],
                 "timezone": "Asia/Shanghai",
                 "title": "合同任务 A（设备 B 更新）",
-                "updatedAt": "2026-11-17T08:28:51Z",
-                "updatedBy": "api",
+                "updatedAt": "2026-11-17T08:40:54Z",
+                "updatedBy": "android_contract_b",
                 "url": null,
                 "version": 2,
                 "workspaceId": "ws_default"
@@ -1269,6 +1283,243 @@
               "expected": "string",
               "actual": "string",
               "passed": true
+            },
+            {
+              "type": "exists",
+              "path": "revision",
+              "expected": true,
+              "actual": true,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "revision",
+              "expected": 2,
+              "actual": 2,
+              "passed": true
+            },
+            {
+              "type": "length",
+              "path": "conflicts",
+              "expected": 1,
+              "actual": 1,
+              "passed": true
+            },
+            {
+              "type": "arrayItemsHaveKeys",
+              "path": "conflicts",
+              "expected": [
+                "mutationId",
+                "entityType",
+                "entityId",
+                "serverEntity"
+              ],
+              "actual": [
+                {
+                  "entityId": "task_contract_0001",
+                  "entityType": "task",
+                  "mutationId": "mutation_contract_stale_a_0001",
+                  "serverEntity": {
+                    "allDay": false,
+                    "categoryId": "work",
+                    "checklistItems": [
+                      {
+                        "completed": false,
+                        "id": "check_contract_0001",
+                        "sortOrder": 0,
+                        "title": "核对同步字段"
+                      }
+                    ],
+                    "completed": false,
+                    "completedAt": null,
+                    "createdAt": "2026-11-17T08:40:53Z",
+                    "deletedAt": null,
+                    "dueDate": "2030-01-16",
+                    "dueTime": "10:15",
+                    "endDate": null,
+                    "endTime": null,
+                    "id": "task_contract_0001",
+                    "kanbanColumnId": null,
+                    "note": "设备 B 基于服务端版本更新",
+                    "parentId": null,
+                    "pinned": false,
+                    "priority": "medium",
+                    "projectId": "inbox",
+                    "reminderTimes": [
+                      "09:00"
+                    ],
+                    "repeat": null,
+                    "sortOrder": 0,
+                    "status": "open",
+                    "tagIds": [
+                      "tag_f5f22f62534f43c3bf2bed398fd6fb02"
+                    ],
+                    "tagNames": [
+                      "合同标签"
+                    ],
+                    "timezone": "Asia/Shanghai",
+                    "title": "合同任务 A（设备 B 更新）",
+                    "updatedAt": "2026-11-17T08:40:54Z",
+                    "updatedBy": "android_contract_b",
+                    "url": null,
+                    "version": 2,
+                    "workspaceId": "ws_default"
+                  }
+                }
+              ],
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "conflicts[0].mutationId",
+              "expected": "mutation_contract_stale_a_0001",
+              "actual": "mutation_contract_stale_a_0001",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "conflicts[0].entityType",
+              "expected": "task",
+              "actual": "task",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "conflicts[0].entityId",
+              "expected": "task_contract_0001",
+              "actual": "task_contract_0001",
+              "passed": true
+            },
+            {
+              "type": "keys",
+              "path": "conflicts[0].serverEntity",
+              "expected": [
+                "id",
+                "workspaceId",
+                "parentId",
+                "projectId",
+                "categoryId",
+                "kanbanColumnId",
+                "title",
+                "note",
+                "url",
+                "priority",
+                "pinned",
+                "status",
+                "completed",
+                "dueDate",
+                "dueTime",
+                "endDate",
+                "endTime",
+                "timezone",
+                "allDay",
+                "sortOrder",
+                "completedAt",
+                "createdAt",
+                "updatedAt",
+                "deletedAt",
+                "version",
+                "updatedBy",
+                "repeat",
+                "checklistItems",
+                "reminderTimes",
+                "tagIds",
+                "tagNames"
+              ],
+              "actual": {
+                "allDay": false,
+                "categoryId": "work",
+                "checklistItems": [
+                  {
+                    "completed": false,
+                    "id": "check_contract_0001",
+                    "sortOrder": 0,
+                    "title": "核对同步字段"
+                  }
+                ],
+                "completed": false,
+                "completedAt": null,
+                "createdAt": "2026-11-17T08:40:53Z",
+                "deletedAt": null,
+                "dueDate": "2030-01-16",
+                "dueTime": "10:15",
+                "endDate": null,
+                "endTime": null,
+                "id": "task_contract_0001",
+                "kanbanColumnId": null,
+                "note": "设备 B 基于服务端版本更新",
+                "parentId": null,
+                "pinned": false,
+                "priority": "medium",
+                "projectId": "inbox",
+                "reminderTimes": [
+                  "09:00"
+                ],
+                "repeat": null,
+                "sortOrder": 0,
+                "status": "open",
+                "tagIds": [
+                  "tag_f5f22f62534f43c3bf2bed398fd6fb02"
+                ],
+                "tagNames": [
+                  "合同标签"
+                ],
+                "timezone": "Asia/Shanghai",
+                "title": "合同任务 A（设备 B 更新）",
+                "updatedAt": "2026-11-17T08:40:54Z",
+                "updatedBy": "android_contract_b",
+                "url": null,
+                "version": 2,
+                "workspaceId": "ws_default"
+              },
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "conflicts[0].serverEntity.id",
+              "expected": "task_contract_0001",
+              "actual": "task_contract_0001",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "conflicts[0].serverEntity.workspaceId",
+              "expected": "ws_default",
+              "actual": "ws_default",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "conflicts[0].serverEntity.version",
+              "expected": 2,
+              "actual": 2,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "conflicts[0].serverEntity.title",
+              "expected": "合同任务 A（设备 B 更新）",
+              "actual": "合同任务 A（设备 B 更新）",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "conflicts[0].serverEntity.note",
+              "expected": "设备 B 基于服务端版本更新",
+              "actual": "设备 B 基于服务端版本更新",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "conflicts[0].serverEntity.updatedBy",
+              "expected": "android_contract_b",
+              "actual": "android_contract_b",
+              "passed": true
+            },
+            {
+              "type": "null",
+              "path": "conflicts[0].serverEntity.deletedAt",
+              "passed": true
             }
           ],
           "request": {
@@ -1290,10 +1541,64 @@
             ]
           },
           "response": {
+            "conflicts": [
+              {
+                "entityId": "task_contract_0001",
+                "entityType": "task",
+                "mutationId": "mutation_contract_stale_a_0001",
+                "serverEntity": {
+                  "allDay": false,
+                  "categoryId": "work",
+                  "checklistItems": [
+                    {
+                      "completed": false,
+                      "id": "check_contract_0001",
+                      "sortOrder": 0,
+                      "title": "核对同步字段"
+                    }
+                  ],
+                  "completed": false,
+                  "completedAt": null,
+                  "createdAt": "2026-11-17T08:40:53Z",
+                  "deletedAt": null,
+                  "dueDate": "2030-01-16",
+                  "dueTime": "10:15",
+                  "endDate": null,
+                  "endTime": null,
+                  "id": "task_contract_0001",
+                  "kanbanColumnId": null,
+                  "note": "设备 B 基于服务端版本更新",
+                  "parentId": null,
+                  "pinned": false,
+                  "priority": "medium",
+                  "projectId": "inbox",
+                  "reminderTimes": [
+                    "09:00"
+                  ],
+                  "repeat": null,
+                  "sortOrder": 0,
+                  "status": "open",
+                  "tagIds": [
+                    "tag_f5f22f62534f43c3bf2bed398fd6fb02"
+                  ],
+                  "tagNames": [
+                    "合同标签"
+                  ],
+                  "timezone": "Asia/Shanghai",
+                  "title": "合同任务 A（设备 B 更新）",
+                  "updatedAt": "2026-11-17T08:40:54Z",
+                  "updatedBy": "android_contract_b",
+                  "url": null,
+                  "version": 2,
+                  "workspaceId": "ws_default"
+                }
+              }
+            ],
             "error": {
               "code": "CONFLICT",
               "message": "Task version is stale"
-            }
+            },
+            "revision": 2
           }
         },
         {
@@ -1329,7 +1634,7 @@
               "calendars:read"
             ],
             "session": "\u003credacted-session\u003e",
-            "userId": "user_68a8d02737864f8388126bfc6508f726",
+            "userId": "user_f8b169eafd354241ac31ea15088d676f",
             "workspaceId": "ws_default",
             "workspaceName": "清辉清单"
           }
@@ -1418,7 +1723,7 @@
               ],
               "completed": false,
               "completedAt": null,
-              "createdAt": "2026-11-17T08:28:51Z",
+              "createdAt": "2026-11-17T08:40:53Z",
               "deletedAt": null,
               "dueDate": "2030-01-16",
               "dueTime": "10:15",
@@ -1438,15 +1743,15 @@
               "sortOrder": 0,
               "status": "open",
               "tagIds": [
-                "tag_a6751169ffbd4524b47251836fdcd83f"
+                "tag_f5f22f62534f43c3bf2bed398fd6fb02"
               ],
               "tagNames": [
                 "合同标签"
               ],
               "timezone": "Asia/Shanghai",
               "title": "合同任务 A（设备 B 更新）",
-              "updatedAt": "2026-11-17T08:28:51Z",
-              "updatedBy": "api",
+              "updatedAt": "2026-11-17T08:40:54Z",
+              "updatedBy": "android_contract_b",
               "url": null,
               "version": 2,
               "workspaceId": "ws_default"
@@ -1515,7 +1820,7 @@
               "type": "notNull",
               "path": "entities[0].deletedAt",
               "expected": "non-null",
-              "actual": "2026-11-17T08:28:51Z",
+              "actual": "2026-11-17T08:40:54Z",
               "passed": true
             },
             {
@@ -1563,8 +1868,8 @@
                 ],
                 "completed": false,
                 "completedAt": null,
-                "createdAt": "2026-11-17T08:28:51Z",
-                "deletedAt": "2026-11-17T08:28:51Z",
+                "createdAt": "2026-11-17T08:40:53Z",
+                "deletedAt": "2026-11-17T08:40:54Z",
                 "dueDate": "2030-01-16",
                 "dueTime": "10:15",
                 "endDate": null,
@@ -1583,15 +1888,15 @@
                 "sortOrder": 0,
                 "status": "open",
                 "tagIds": [
-                  "tag_a6751169ffbd4524b47251836fdcd83f"
+                  "tag_f5f22f62534f43c3bf2bed398fd6fb02"
                 ],
                 "tagNames": [
                   "合同标签"
                 ],
                 "timezone": "Asia/Shanghai",
                 "title": "合同任务 A（设备 B 更新）",
-                "updatedAt": "2026-11-17T08:28:51Z",
-                "updatedBy": "api",
+                "updatedAt": "2026-11-17T08:40:54Z",
+                "updatedBy": "android_contract_b",
                 "url": null,
                 "version": 3,
                 "workspaceId": "ws_default"
@@ -1660,7 +1965,7 @@
               "type": "notNull",
               "path": "changes[0].entity.deletedAt",
               "expected": "non-null",
-              "actual": "2026-11-17T08:28:51Z",
+              "actual": "2026-11-17T08:40:54Z",
               "passed": true
             },
             {
@@ -1691,8 +1996,8 @@
                   ],
                   "completed": false,
                   "completedAt": null,
-                  "createdAt": "2026-11-17T08:28:51Z",
-                  "deletedAt": "2026-11-17T08:28:51Z",
+                  "createdAt": "2026-11-17T08:40:53Z",
+                  "deletedAt": "2026-11-17T08:40:54Z",
                   "dueDate": "2030-01-16",
                   "dueTime": "10:15",
                   "endDate": null,
@@ -1711,15 +2016,15 @@
                   "sortOrder": 0,
                   "status": "open",
                   "tagIds": [
-                    "tag_a6751169ffbd4524b47251836fdcd83f"
+                    "tag_f5f22f62534f43c3bf2bed398fd6fb02"
                   ],
                   "tagNames": [
                     "合同标签"
                   ],
                   "timezone": "Asia/Shanghai",
                   "title": "合同任务 A（设备 B 更新）",
-                  "updatedAt": "2026-11-17T08:28:51Z",
-                  "updatedBy": "api",
+                  "updatedAt": "2026-11-17T08:40:54Z",
+                  "updatedBy": "android_contract_b",
                   "url": null,
                   "version": 3,
                   "workspaceId": "ws_default"
@@ -1935,13 +2240,13 @@
                 "folderId": null,
                 "icon": "",
                 "id": "inbox",
-                "modifiedAt": 1794904131424,
+                "modifiedAt": 1794904853679,
                 "name": "收集箱",
                 "sort": -1000000,
                 "tags": [
                   {
                     "color": "#4772FA",
-                    "id": "tag_a6751169ffbd4524b47251836fdcd83f",
+                    "id": "tag_f5f22f62534f43c3bf2bed398fd6fb02",
                     "name": "合同标签"
                   }
                 ],
@@ -1992,7 +2297,7 @@
               ],
               "actual": {
                 "color": "#4772FA",
-                "id": "tag_a6751169ffbd4524b47251836fdcd83f",
+                "id": "tag_f5f22f62534f43c3bf2bed398fd6fb02",
                 "name": "合同标签"
               },
               "passed": true
@@ -2027,7 +2332,7 @@
                 "icon": "🎯",
                 "id": "work",
                 "name": "工作",
-                "updatedAt": 1794904131424,
+                "updatedAt": 1794904853679,
                 "version": 1
               },
               "passed": true
@@ -2155,7 +2460,7 @@
                 "icon": "🎯",
                 "id": "work",
                 "name": "工作",
-                "updatedAt": 1794904131424,
+                "updatedAt": 1794904853679,
                 "version": 1
               },
               {
@@ -2163,7 +2468,7 @@
                 "icon": "📖",
                 "id": "study",
                 "name": "学习",
-                "updatedAt": 1794904131424,
+                "updatedAt": 1794904853679,
                 "version": 1
               },
               {
@@ -2171,7 +2476,7 @@
                 "icon": "☘️",
                 "id": "life",
                 "name": "生活",
-                "updatedAt": 1794904131424,
+                "updatedAt": 1794904853679,
                 "version": 1
               }
             ],
@@ -2243,13 +2548,13 @@
                 "folderId": null,
                 "icon": "",
                 "id": "inbox",
-                "modifiedAt": 1794904131424,
+                "modifiedAt": 1794904853679,
                 "name": "收集箱",
                 "sort": -1000000,
                 "tags": [
                   {
                     "color": "#4772FA",
-                    "id": "tag_a6751169ffbd4524b47251836fdcd83f",
+                    "id": "tag_f5f22f62534f43c3bf2bed398fd6fb02",
                     "name": "合同标签"
                   }
                 ],
@@ -2674,7 +2979,7 @@
                 "icon": "🎯",
                 "id": "work",
                 "name": "工作",
-                "updatedAt": 1794904131424,
+                "updatedAt": 1794904853679,
                 "version": 1
               },
               {
@@ -2682,7 +2987,7 @@
                 "icon": "📖",
                 "id": "study",
                 "name": "学习",
-                "updatedAt": 1794904131424,
+                "updatedAt": 1794904853679,
                 "version": 1
               },
               {
@@ -2690,7 +2995,7 @@
                 "icon": "☘️",
                 "id": "life",
                 "name": "生活",
-                "updatedAt": 1794904131424,
+                "updatedAt": 1794904853679,
                 "version": 1
               }
             ],
@@ -2750,13 +3055,13 @@
                 "folderId": null,
                 "icon": "",
                 "id": "inbox",
-                "modifiedAt": 1794904131424,
+                "modifiedAt": 1794904853679,
                 "name": "收集箱",
                 "sort": -1000000,
                 "tags": [
                   {
                     "color": "#4772FA",
-                    "id": "tag_a6751169ffbd4524b47251836fdcd83f",
+                    "id": "tag_f5f22f62534f43c3bf2bed398fd6fb02",
                     "name": "合同标签"
                   }
                 ],
@@ -2791,7 +3096,7 @@
               "type": "notEquals",
               "path": "workspace.id",
               "expected": "ws_default",
-              "actual": "ws_620bf548b5054f47aa4b60fe9778d114",
+              "actual": "ws_794b2229ec344cbc8619c8d527227668",
               "passed": true
             },
             {
@@ -2834,15 +3139,15 @@
             "password": "\u003credacted\u003e"
           },
           "response": {
-            "expiresAt": "2026-11-18T08:28:52Z",
+            "expiresAt": "2026-11-18T08:40:54Z",
             "token": "\u003credacted\u003e",
             "user": {
               "displayName": "Sync Contract B",
               "email": "\u003credacted-email\u003e",
-              "id": "user_a460feed01ed4a71b935b7c6ab6c4539"
+              "id": "user_510bf6f419d14e8f8dd624ce94f8dd0a"
             },
             "workspace": {
-              "id": "ws_620bf548b5054f47aa4b60fe9778d114",
+              "id": "ws_794b2229ec344cbc8619c8d527227668",
               "name": "Sync Contract B 的清辉清单",
               "revision": 0
             }
@@ -2894,8 +3199,8 @@
             {
               "type": "equals",
               "path": "workspaceId",
-              "expected": "ws_620bf548b5054f47aa4b60fe9778d114",
-              "actual": "ws_620bf548b5054f47aa4b60fe9778d114",
+              "expected": "ws_794b2229ec344cbc8619c8d527227668",
+              "actual": "ws_794b2229ec344cbc8619c8d527227668",
               "passed": true
             },
             {
@@ -2917,8 +3222,8 @@
               "calendars:read"
             ],
             "session": "\u003credacted-session\u003e",
-            "userId": "user_a460feed01ed4a71b935b7c6ab6c4539",
-            "workspaceId": "ws_620bf548b5054f47aa4b60fe9778d114",
+            "userId": "user_510bf6f419d14e8f8dd624ce94f8dd0a",
+            "workspaceId": "ws_794b2229ec344cbc8619c8d527227668",
             "workspaceName": "Sync Contract B 的清辉清单"
           }
         },
@@ -3068,8 +3373,8 @@
             {
               "type": "equals",
               "path": "workspace.id",
-              "expected": "ws_620bf548b5054f47aa4b60fe9778d114",
-              "actual": "ws_620bf548b5054f47aa4b60fe9778d114",
+              "expected": "ws_794b2229ec344cbc8619c8d527227668",
+              "actual": "ws_794b2229ec344cbc8619c8d527227668",
               "passed": true
             },
             {
@@ -3093,15 +3398,15 @@
             "password": "\u003credacted\u003e"
           },
           "response": {
-            "expiresAt": "2026-11-18T08:28:52Z",
+            "expiresAt": "2026-11-18T08:40:54Z",
             "token": "\u003credacted\u003e",
             "user": {
               "displayName": "Sync Contract B",
               "email": "\u003credacted-email\u003e",
-              "id": "user_a460feed01ed4a71b935b7c6ab6c4539"
+              "id": "user_510bf6f419d14e8f8dd624ce94f8dd0a"
             },
             "workspace": {
-              "id": "ws_620bf548b5054f47aa4b60fe9778d114",
+              "id": "ws_794b2229ec344cbc8619c8d527227668",
               "name": "Sync Contract B 的清辉清单",
               "revision": 0
             }
@@ -3186,7 +3491,7 @@
                 "icon": "🎯",
                 "id": "work",
                 "name": "工作",
-                "updatedAt": 1794904132026,
+                "updatedAt": 1794904854271,
                 "version": 1
               },
               {
@@ -3194,7 +3499,7 @@
                 "icon": "📖",
                 "id": "study",
                 "name": "学习",
-                "updatedAt": 1794904132026,
+                "updatedAt": 1794904854271,
                 "version": 1
               },
               {
@@ -3202,7 +3507,7 @@
                 "icon": "☘️",
                 "id": "life",
                 "name": "生活",
-                "updatedAt": 1794904132026,
+                "updatedAt": 1794904854271,
                 "version": 1
               }
             ],
@@ -3262,7 +3567,7 @@
                 "folderId": null,
                 "icon": "",
                 "id": "inbox",
-                "modifiedAt": 1794904132026,
+                "modifiedAt": 1794904854271,
                 "name": "收集箱",
                 "sort": -1000000,
                 "tags": [],
@@ -3322,48 +3627,10 @@
       ]
     }
   ],
-  "knownDeviations": [
-    {
-      "id": "sync-push-conflict-envelope",
-      "document": "docs/API.md §4 冲突 409",
-      "description": "文档示例声明 409 响应包含 revision 与 conflicts[]；当前服务端只返回 error 信封。",
-      "expectedByDocument": {
-        "fields": [
-          "error.code",
-          "revision",
-          "conflicts[]"
-        ],
-        "status": 409
-      },
-      "observed": {
-        "fields": [
-          "error.code"
-        ],
-        "status": 409
-      },
-      "contractHandling": "契约强制 409 + CONFLICT，并保留实际响应；不把 revision/conflicts 写成当前实现必须字段。",
-      "clientGuidance": "Harmony M9 收到 409 时保留本地 dirty entity，重新 pull 服务端最新版本后再合并；不要依赖 conflicts[].serverEntity。",
-      "scenarioId": "4-stale-base-version-conflict",
-      "stepId": "4.2"
-    },
-    {
-      "id": "sync-push-updated-by",
-      "document": "docs/API.md §4 push entity 示例",
-      "description": "文档示例把 updatedBy 写成设备 ID；当前 sync push 写入 task.updatedBy=\"api\"，设备 ID 记录在同步 oplog。",
-      "expectedByDocument": {
-        "task.updatedBy": "android_..."
-      },
-      "observed": {
-        "task.updatedBy": "api"
-      },
-      "contractHandling": "契约不把 updatedBy 作为设备身份断言；设备身份通过 X-Device-Id/deviceId 表达。",
-      "clientGuidance": "不要用 task.updatedBy 判断设备；需要设备来源时读取同步日志或使用 deviceId。",
-      "scenarioId": "2-create-and-idempotent-retry",
-      "stepId": "2.1"
-    }
-  ],
   "implementationNotes": [
-    "push 的 baseRevision 当前只作为请求元数据，不参与冲突判定；冲突按 mutation.baseVersion 校验。",
+    "push 的 baseRevision 当前只作为请求元数据，不参与冲突判定，也不构成 workspace revision 乐观锁；冲突只按每个 mutation.baseVersion 校验。",
+    "409 只返回当前批次遇到的第一个冲突（conflicts 长度 1），单事务回滚且不推进 revision、不写 oplog 或 mutation receipt；批内后续 mutation 需要客户端重新 pull 后再重放。",
+    "sync push 的 task.updatedBy 优先取 payload.deviceId，其次取 X-Device-Id；二者都为空时固定为 unknown，device ID 最长 64 字节。",
     "pull 的 revision 是本次返回最后一页的 revision，可作为下一次 sinceRevision；hasMore=true 时不要假定它等于工作区最新 revision。",
     "filters/sync 仅在传入 updatedAt 不早于当前记录时合并；version 高于当前时采用传入值，否则服务端递增。",
     "metadata 的看板列字段名为 kanbanStatuses，不是 kanbanColumns。",

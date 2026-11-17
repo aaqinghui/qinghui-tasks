@@ -338,8 +338,9 @@ launcher、外部日历隔离和 R8 黑盒回归通过，不声明完整性能�
 
 ## 12. 双设备 HTTP 同步契约
 
-本阶段只补同步验收基础设施，不改 Android UI、SQLite schema、任务、通知或备份语义。
-契约和执行方式见 `docs/android/SYNC_CONTRACT.md`。
+本节记录双设备同步契约基础设施及随后的协议兼容修复；不改 Android UI、SQLite
+schema、任务字段、通知或备份语义。契约和执行方式见
+`docs/android/SYNC_CONTRACT.md`。
 
 - 契约：`tools/testdata/sync-contract/v1.json`，9 类场景、32 个步骤。
 - 执行器：`tools/sync-contract-runner/`，真实 `httpapi.New` + 临时 SQLite +
@@ -350,6 +351,13 @@ launcher、外部日历隔离和 R8 黑盒回归通过，不声明完整性能�
   `TestRunContractCleansUpAfterFailure`。
 - 兼容修复：`filters/sync` 更新保留客户端 `updatedAt`，并补
   `TestFilterSyncPreservesUpdatedAtAndTombstone`。
-- 已知差异：`sync/push` 409 仍只有 error 信封，不含文档示例的 `revision`/
-  `conflicts[]`；`task.updatedBy` 当前为 `api`。Harmony M9 必须按
-  `knownDeviations` 的客户端策略处理。
+- 冲突修复：`sync/push` 409 现在包含当前 `revision`、首个冲突的
+  `mutationId/entityType/entityId` 和完整 `serverEntity` Task DTO；冲突事务回滚，
+  不推进 revision、不写 oplog 或 mutation receipt。
+- 设备来源：sync push 的 `task.updatedBy` 优先取 `payload.deviceId`，其次
+  `X-Device-Id`，两者都为空时固定为 `unknown`；普通 CRUD 行为不变。
+- 当前语义：`baseRevision` 仍只是请求元数据，不是 workspace revision 乐观锁；
+  冲突只按 `mutation.baseVersion` 判定。当前一次 409 只返回批内第一个冲突，客户端
+  仍需重新 pull 覆盖后续变更。
+- 契约 `knownDeviations` 已清空；Go 回归覆盖 409 信封、Task DTO 形状、设备优先级
+  与 `unknown` 回退。
