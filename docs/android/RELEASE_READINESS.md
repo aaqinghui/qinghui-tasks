@@ -4,6 +4,7 @@
 分支：`android`
 原始发布审计基线：`035ec91 Merge branch 'main' into android`
 P0 主壳拆分复核基线：`86526ba`
+P0 设置/外部日历复核基线：`d2b5bc6`
 版本仍冻结在 `1.2.0 (20)`
 
 ## 1. 功能摘要
@@ -39,20 +40,20 @@ P0 主壳拆分复核基线：`86526ba`
 
 | 检查 | 结果 |
 | --- | --- |
-| `./gradlew :app:testDebugUnitTest` | 96/96 通过 |
+| `./gradlew :app:testDebugUnitTest` | 103/103 通过 |
 | `./gradlew :app:assembleDebug` | 通过 |
-| `./gradlew :app:lintDebug` | 0 error，83 warning，4 hints |
+| `./gradlew :app:lintDebug` | 0 error，83 warning |
 | `./gradlew :app:assembleDebugAndroidTest` | 通过 |
 | `./gradlew :app:assembleRelease` | 通过 |
 | `./gradlew :device-tests:assembleDebug` | 通过 |
-| `InteractionRegressionTest` | 45/45，82.393 秒 |
-| `DevicePerformanceTest` | 清理数据后 2/2 通过，10.422 秒；帧 P95 未达红线 |
+| `InteractionRegressionTest` | 46/46，84.346 秒 |
+| `DevicePerformanceTest` | 清理数据后 2/2 通过，11.463 秒；帧 P95 未达红线 |
 | `BehaviorVectorsTest` | 7 个测试方法 / 25 个共享向量全部通过 |
-| `tools/android_main_activity_audit.sh` | 通过，`MainActivity.kt` 2367/2500 行 |
+| `tools/android_main_activity_audit.sh` | 通过，`MainActivity.kt` 1994/2000 行 |
 | `tools/qh_usage_audit.sh --strict` | 退出码 0，全部欠账为 0 |
 | `tools/qh_page_goldens.sh` | 退出码 0，390×844 页面金标已重生成 |
 | `tools/qh_parity_goldens.sh` | 退出码 0，QhGlyph 语义映射 5 项 |
-| `emulator-5556` 走查 | 今天 → 矩阵 → 日历 → 抽屉 → 设置 → 返回恢复日历，正常 |
+| `emulator-5556` 走查 | 设置逐级返回、launcher、外部日历、通知完成和提醒授权路径正常 |
 
 500 条 Release 设备用例至少有一次 2/2 通过，但帧指标仍高于 `docs/PERFORMANCE.md`
 的 P95 `<=25ms` 红线，不能据此宣告完整性能门禁通过。复测明细见第 9 节。
@@ -65,10 +66,10 @@ P0 主壳拆分复核基线：`86526ba`
 | versionCode | `20` |
 | APK | `app-release.apk` |
 | 大小 | `2,128,068` bytes |
-| SHA-256 | `73fb47a4296df6b5663505829e83c3cc9397f18a8e7ca225015fd9862b0b0efe` |
+| SHA-256 | `957130288a71be6b98d25b11f37ff93b6001c0b9fb74f58b0eb993d06d6f58b5` |
 | 签名 | Android Debug 证书，`CN=Android Debug` |
 | 证书 SHA-256 | `0037e95b83935cd4e70093f1099ecb8a68e9f2935db0d21f901cf95ff0e6767d` |
-| 冷启动 | `COLD`，约 1107ms（`emulator-5556`，SyncController 复核） |
+| 冷启动 | `COLD`，约 1560ms（`emulator-5556`，设置/外部日历复核） |
 
 release Manifest 不包含 `QhGalleryActivity`/`QhGoldenSeedActivity`，APK 内也不
 包含 `qh_gallery`、`qh_parity` 或 fixture asset。
@@ -143,7 +144,7 @@ a36e399 文档：补充 Android 组件欠账清单
 - [ ] 配置正式签名 keystore，不再使用 Android Debug 证书。
 - [ ] 按发布策略递增 `versionCode`，确认 `versionName` 与商店文案。
 - [ ] 在正式签名包上重跑 release 构建、冷启动、任务/矩阵/日历/设置和通知授权。
-- [ ] 对真实清辉服务器验证登录、401、冲突、断网重试和外部日历。
+- [ ] 对真实清辉服务器验证登录、401、冲突、断网重试和外部日历增删刷新成功路径。
 - [ ] 在 Android 8/12/16 或至少两台真机检查状态栏、导航栏、IME、200% 字体。
 - [ ] 跑完 500 条 Release 性能门禁，记录帧 P95 和点击延迟。
 - [ ] 确认正式包不含 debug Activity、fixture asset 和测试数据。
@@ -202,6 +203,8 @@ R8 设备复测：
 
 ## 10. SyncController 与备份接线复核
 
+以下为上一阶段历史记录，当前设置、launcher 和外部日历边界以第 11 节为准。
+
 本阶段仍冻结 `1.2.0 (20)`，未改数据库 schema、备份 JSON、HTTP/思源/S3 协议、
 任务命令、通知、主分区和返回层级。
 
@@ -209,7 +212,7 @@ R8 设备复测：
 
 | 文件 | 行数 | 职责 |
 | --- | ---: | --- |
-| `MainActivity.kt` | 2367 | Activity、主题、主壳编排、抽屉、页面状态、ActivityResult launcher 和 UI 回调 |
+| `MainActivity.kt` | 2367（上一阶段） | Activity、主题、主壳编排、抽屉、页面状态、ActivityResult launcher 和 UI 回调 |
 | `sync/SyncController.kt` | 737 | 同步重入排队、账号、连接测试、S3/思源设置、备份读写、冲突、会话失效清理 |
 | `sync/SyncPresentation.kt` | 167 | 纯 UI 状态、同步请求决策、错误/成功文案、备份摘要 |
 | `design/QhBackupMergeDialog.kt` | 49 | 原有备份摘要弹窗，布局与按钮文案不变 |
@@ -229,7 +232,7 @@ ActivityResult launcher 启动，`SyncController` 只消费选中 URI 并通过
 - Debug、Lint（0 error）、AndroidTest、Release、device-tests：全部构建通过。
 - `InteractionRegressionTest`：45/45，82.393 秒；新增备份弹窗摘要/确认回归。
 - `DevicePerformanceTest`：先安装 Release 并 `pm clear`，最终 2/2 通过，10.422 秒。
-- `tools/android_main_activity_audit.sh`：2367/2500 行；同步客户端和备份编解码
+- `tools/android_main_activity_audit.sh`：2367/2500 行（上一阶段）；同步客户端和备份编解码
   已加入 `MainActivity` 禁止项。
 - `tools/qh_usage_audit.sh --strict`：退出码 0。
 
@@ -255,3 +258,80 @@ ActivityResult launcher 启动，`SyncController` 只消费选中 URI 并通过
 - `CreateDocument`/`OpenDocument` launcher 仍由 Compose 创建，控制器只接收 URI。
 - 外部日历增删刷新仍直接留在 `MainActivity`，不属于本轮同步/备份控制器。
 - 控制器 737 行接近建议上限，后续应按账号、备份、冲突拆分协作者，而不是继续加分支。
+
+## 11. 设置导航、文件 launcher 与外部日历接线复核
+
+本阶段仍冻结 `1.2.0 (20)`，未改视觉、文案、数据库 schema、备份 JSON、同步协议、
+外部日历协议、任务命令、通知、筛选和 inset 语义。
+
+提交：
+
+- `e4fca20`：抽取设置导航与文件选择协调。
+- `cdf22dc`：收口外部日历页面接线。
+- `d2b5bc6`：补充设置返回与外部日历回归，并把结构门禁收紧到 2000 行。
+
+结构边界：
+
+| 文件 | 行数 | 职责 |
+| --- | ---: | --- |
+| `MainActivity.kt` | 1994 | Activity、主题、主分区/任务页状态、抽屉、数据刷新和页面编排 |
+| `SettingsNavigationState.kt` | 126 | 设置页面栈、子层进入/退回、一次性登录/冲突事件和恢复路径 |
+| `SettingsShellHost.kt` | 282 | 设置全屏页、同步与备份弹层、服务器/S3/冲突、备份 launcher 和摘要弹窗 |
+| `ExternalCalendarController.kt` | 164 | 订阅/事件缓存读取、添加、刷新、删除、只读详情选择和错误反馈 |
+| `ExternalCalendarPageHost.kt` | 32 | 外部日历页面、只读详情和页面级动作接线 |
+| `PageTransition.kt` | 26 | 设置/外部日历/管理/已完成页共用的既有转场参数 |
+| `TaskViewModels.kt` | 31 | 任务页、日历视图、月历样式和排序模式枚举 |
+| `sync/SyncController.kt` | 737 | 同步/账号/备份/冲突副作用；不持有 Compose 状态或 ActivityResult |
+
+返回与事件：
+
+- 设置栈固定为 `Root → SyncAndBackup → HttpServer/S3/Conflicts`，或
+  `Root → ExternalCalendars`；系统返回逐级弹栈，根页返回关闭设置并恢复原主分区。
+- 登录完成只关闭服务器子页，冲突队列清空只关闭冲突子页；两者都回到同步与备份，
+  不重置主分区或任务页。
+- 设置打开时抽屉手势和底层主分区交互关闭；关闭设置后恢复原主分区和页面状态。
+- `CreateDocument`/`OpenDocument` 与备份摘要弹窗位于 `SettingsShellHost`，
+  `SyncController` 仍只消费 URI 和读写内容。
+- 外部日历仍是独立 SQLite 缓存和只读领域，不写任务表，不进入今天/逾期/矩阵/
+  完成统计。
+
+自动化与设备结果：
+
+- JVM：103/103；新增设置栈、恢复、一次性事件和外部事件映射测试。
+- Debug、Lint（0 error）、AndroidTest、Release、device-tests：全部构建通过。
+- `InteractionRegressionTest`：46/46，84.346 秒。
+- `DevicePerformanceTest`：清理数据后最终 2/2 通过，11.463 秒。
+- `tools/android_main_activity_audit.sh`：1994/2000 行；禁止应用壳重新持有设置
+  弹层、文件 launcher、外部日历 store/client 或同步客户端。
+- `tools/qh_usage_audit.sh --strict`：退出码 0，页面层组件/图标/语义色欠账为 0。
+
+500 条 Release 指标：
+
+| 指标 | 本轮结果 |
+| --- | --- |
+| 15 次点击到辅助内容 | 中位 `168.29ms`，最大 `295.43ms` |
+| Tab 窗口帧 P95 | `50.65ms` |
+| 月历展开帧 P95 | `49.96ms` |
+| 快速录入三个焦点 IME 间隙 | `0px` |
+
+点击最大延迟低于 300ms，但帧 P95 仍高于 25ms 红线，因此本轮只声明功能、返回栈、
+launcher、外部日历隔离和 R8 黑盒回归通过，不声明完整性能门禁通过。
+
+设备走查：
+
+- 日历 → 抽屉 → 设置 → 同步与备份 → 服务器/S3，逐级返回不跳页；关闭设置恢复
+  原日历 `2027年1月`，设置滚动位置保持。
+- 设置打开时左缘滑动不打开抽屉；底层任务/矩阵/日历不可交互。
+- 备份导出取消、导出成功、导入取消、无效 JSON、有效备份合并恢复均停留在正确子页。
+- 外部日历 fixture 显示只读日程和详情；添加弹窗可打开/取消，刷新和删除在不可达
+  fixture 服务器下报错且订阅保留；返回先回设置再回日历。
+- 今天页仍只显示 3 项任务，矩阵不显示外部日程；通知完成广播使待完成数从 3 降到 2。
+- 快速录入 `18:00` 提醒触发通知授权，允许后任务创建并写入 18:00 闹钟。
+
+残余风险：
+
+- 外部日历删除、刷新和添加的远端成功路径仍需要真实清辉服务器验证；本轮只覆盖
+  不可达服务器错误路径和本机缓存保持。
+- 本轮模拟器未再次展示精确闹钟系统设置页，精确定时授权需在目标真机复测。
+- `SyncController.kt` 仍为 737 行；后续应按账号、备份、冲突继续拆分协作者。
+- 帧 P95 仍高于性能红线；发布前仍需在目标真机跑完整 500 条门禁。
