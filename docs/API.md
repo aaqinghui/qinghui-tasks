@@ -254,12 +254,18 @@ Android 客户端在本地根据 `repeat` 规则做日期投影。需要跨端 o
 
 - 同一 `mutationId` 重试返回第一次结果，不重复写入。
 - `baseVersion` 不等于服务端实体 `version` 时返回冲突。
+- 冲突为 409，响应同时包含当前 `revision` 和 `conflicts[]`；当前实现单事务遇到
+  第一个冲突即停止，因此数组长度为 1，`serverEntity` 使用与 push/pull 相同的
+  Task DTO。客户端应保留本地 dirty 数据，并按返回 revision 重新 pull 后再合并；
+  不要依赖错误 message 判断冲突类型。
 - 服务端在单事务中写实体、oplog、mutation receipt 和 workspace revision。
 - 删除写 tombstone，`entity.version` 递增。
+- sync push 的 `updatedBy` 优先取请求体 `deviceId`，其次 `X-Device-Id`；
+  两者都为空时写 `unknown`，设备 ID 最长 64 字节。
 
-当前 `/sync/push` 仍以单次请求的实体版本校验为主，`conflicts` 数组的逐条
-冲突回传是下一步待完善的协议能力；客户端收到 409 时应保留本地 dirty 状态，
-不要直接丢弃本地修改。
+`baseRevision` 当前只作为请求元数据，不参与冲突判定，也不构成 workspace revision
+乐观锁；冲突按每个 mutation 的 `baseVersion` 校验。批内遇到第一个冲突时整个事务
+回滚，后续 mutation 需要客户端重新 pull 后再重放。
 
 ## 5. Agent 命令
 
