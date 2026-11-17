@@ -3,7 +3,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 main="$root/app/src/main/java/com/qinghui/tasks/MainActivity.kt"
-max_lines=2800
+max_lines=2500
 
 if [[ ! -f "$main" ]]; then
   echo "missing MainActivity.kt" >&2
@@ -21,9 +21,13 @@ required_files=(
   "app/src/main/java/com/qinghui/tasks/commands/TaskCommandPlanner.kt"
   "app/src/main/java/com/qinghui/tasks/MainShellState.kt"
   "app/src/main/java/com/qinghui/tasks/TaskRepeatAndReminder.kt"
+  "app/src/main/java/com/qinghui/tasks/sync/SyncController.kt"
+  "app/src/main/java/com/qinghui/tasks/sync/SyncPresentation.kt"
+  "app/src/main/java/com/qinghui/tasks/design/QhBackupMergeDialog.kt"
   "app/src/test/java/com/qinghui/tasks/commands/TaskCommandPlannerTest.kt"
   "app/src/test/java/com/qinghui/tasks/MainShellStateTest.kt"
   "app/src/test/java/com/qinghui/tasks/TaskRepeatAndReminderTest.kt"
+  "app/src/test/java/com/qinghui/tasks/sync/SyncPresentationTest.kt"
 )
 
 for relative in "${required_files[@]}"; do
@@ -38,6 +42,12 @@ forbidden=(
   "fun repeatRuleLabel("
   "private val taskTabs"
   "private enum class MainSection"
+  "S3SyncClient("
+  "SiyuanSyncClient("
+  "HttpSyncClient("
+  "SyncCoordinator.withLock"
+  "TaskBackup.encode("
+  "TaskBackup.decode("
 )
 
 for pattern in "${forbidden[@]}"; do
