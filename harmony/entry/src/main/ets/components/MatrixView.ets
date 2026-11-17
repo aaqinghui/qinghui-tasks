@@ -257,6 +257,7 @@ export struct MatrixView {
     .scrollable(ScrollDirection.Horizontal)
     .scrollBar(BarState.Off)
     .edgeEffect(EdgeEffect.Spring)
+    .backgroundColor(qhColors(this.dark).surface)
     .border({
       width: { bottom: QhBorder.hairline },
       color: qhColors(this.dark).line
@@ -299,6 +300,7 @@ export struct MatrixView {
     .padding({
       left: QhSpacing.sm,
       right: QhSpacing.sm,
+      top: QhSpacing.sm,
       bottom: QhSpacing.sm
     })
   }
