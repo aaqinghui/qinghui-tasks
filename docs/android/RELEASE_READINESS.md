@@ -2,7 +2,8 @@
 
 审计日期：2026-11-17
 分支：`android`
-审计 HEAD：`035ec91 Merge branch 'main' into android`
+审计基线 HEAD：`035ec91 Merge branch 'main' into android`
+审计提交：`85184ab`、`3b8a341`
 
 ## 1. 功能摘要
 
@@ -21,8 +22,9 @@
 ## 2. 分支与合并审计
 
 - `git status --short --branch`：`## android`，工作树 clean。
-- `main..android`：48 个提交，其中 39 个非合并提交。
-- 文件变化：`app/` 61、`docs/android/` 107、`tools/` 5，共 173 个文件。
+- 审计基线时 `main..android` 为 48 个提交（39 个非合并提交）；加上两个审计提交后
+  当前为 50 个提交（41 个非合并提交）。
+- 文件变化：`app/` 61、`docs/android/` 108、`tools/` 5，共 174 个文件。
 - 共享文件变化：**无**。没有修改 `design/`、根级 `docs/`、`AGENTS.md`、
   `README.md`、`server/`、`tools/qinghui-cli/` 或 `.agents/`。
 - `app/build.gradle.kts` 只移除了 `material-icons-extended` 依赖，版本号和签名
@@ -67,6 +69,9 @@ release Manifest 不包含 `QhGalleryActivity`/`QhGoldenSeedActivity`，APK 内�
 包含 `qh_gallery`、`qh_parity` 或 fixture asset。
 
 ## 5. 提交列表
+
+以下为审计基线 `035ec91` 的完整业务提交列表；`85184ab`、`3b8a341` 及本文件的
+修正提交是发布审计元数据，不计入功能提交。
 
 ```text
 035ec91 Merge branch 'main' into android
