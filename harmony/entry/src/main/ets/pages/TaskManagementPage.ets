@@ -10,10 +10,19 @@ import {
 import { QhTopBar } from '../components/QhNavigation';
 import { QhDialog } from '../components/QhFeedback';
 import { ManagementEditorSheet } from '../components/ManagementEditorSheet';
+import { TaskFilterSheet } from '../components/TaskFilterSheet';
 import { QhChip, QhIconButton, QhTextButton } from '../components/QhPrimitives';
 import { QhIcon } from '../components/QhIcon';
 import { Task, TaskCategory, TaskProject, TaskTag } from '../data/TaskModels';
 import { TaskRepository } from '../data/TaskRepository';
+import {
+  filterCriteriaSummary,
+  isValidFilterName,
+  normalizeFilterName,
+  SavedTaskFilter,
+  sanitizeSavedFilters,
+  TaskFilterCriteria
+} from '../data/TaskFilterLogic';
 import {
   CATEGORY_COLORS,
   ManagementSection,
@@ -37,6 +46,7 @@ export struct TaskManagementPage {
   @Local projects: TaskProject[] = [];
   @Local categories: TaskCategory[] = [];
   @Local tags: TaskTag[] = [];
+  @Local filters: SavedTaskFilter[] = [];
   @Local loading: boolean = true;
   @Local loadError: string = '';
   @Local notice: string = '';
@@ -56,6 +66,11 @@ export struct TaskManagementPage {
   @Local pendingTagId: string = '';
   @Local pendingTagName: string = '';
   @Local pendingTagUsage: number = 0;
+  @Local pendingFilterId: string = '';
+  @Local pendingFilterName: string = '';
+  @Local filterSheetOpen: boolean = false;
+  @Local filterHasActive: boolean = false;
+  @Local filterEditing: SavedTaskFilter = new SavedTaskFilter('', '');
 
   aboutToAppear(): void {
     this.load();
@@ -70,14 +85,26 @@ export struct TaskManagementPage {
       this.projects = await repository.getProjects();
       this.categories = await repository.getCategories();
       this.tags = await repository.getTags();
+      this.filters = sanitizeSavedFilters(
+        await repository.getTaskFilters(),
+        this.projects,
+        this.categories,
+        this.tags
+      );
     } catch (error) {
-      this.loadError = '清单、分类和标签暂时无法读取，请重试。';
+      this.loadError = '清单、筛选器、分类和标签暂时无法读取，请重试。';
     } finally {
       this.loading = false;
     }
   }
 
   private openCreate(): void {
+    if (this.section === ManagementSection.filters) {
+      this.filterHasActive = false;
+      this.filterEditing = new SavedTaskFilter('', '', new TaskFilterCriteria());
+      this.filterSheetOpen = true;
+      return;
+    }
     this.editorIsNew = true;
     this.editorEntityId = '';
     this.editorName = '';
@@ -91,6 +118,13 @@ export struct TaskManagementPage {
       this.editorProjectId = this.projects.length > 0 ? this.projects[0].id : 'inbox';
     }
     this.editorOpen = true;
+  }
+
+  private openEditFilter(filter: SavedTaskFilter): void {
+    this.section = ManagementSection.filters;
+    this.filterHasActive = true;
+    this.filterEditing = filter.clone();
+    this.filterSheetOpen = true;
   }
 
   private openEditProject(project: TaskProject): void {
@@ -296,6 +330,66 @@ export struct TaskManagementPage {
     }
   }
 
+  private filterSummaryValue(filter: SavedTaskFilter): string {
+    return filterCriteriaSummary(filter.criteria, this.projects, this.categories, this.tags);
+  }
+
+  private async saveManagedFilter(
+    name: string,
+    criteria: TaskFilterCriteria
+  ): Promise<void> {
+    const normalized = normalizeFilterName(name);
+    if (!isValidFilterName(normalized)) {
+      return;
+    }
+    try {
+      const current = this.filterHasActive
+        ? this.filters.find((filter: SavedTaskFilter) => filter.id === this.filterEditing.id)
+        : undefined;
+      const stored = current === undefined
+        ? new SavedTaskFilter(
+          `filter_${Date.now()}_${Math.floor(Math.random() * 1000000)}`,
+          normalized,
+          criteria.clone(),
+          1,
+          Date.now(),
+          false
+        )
+        : new SavedTaskFilter(
+          current.id,
+          normalized,
+          criteria.clone(),
+          current.version + 1,
+          Date.now(),
+          false
+        );
+      await TaskRepository.shared().upsertTaskFilter(stored);
+      this.filterSheetOpen = false;
+      this.notice = this.filterHasActive
+        ? `已更新筛选器「${normalized}」`
+        : `已新建筛选器「${normalized}」`;
+      await this.load();
+    } catch (error) {
+      this.notice = '筛选器保存失败，请重试';
+    }
+  }
+
+  private async deleteFilter(filterId: string, filterName: string): Promise<void> {
+    this.pendingFilterId = '';
+    this.pendingFilterName = '';
+    try {
+      if (!await TaskRepository.shared().deleteTaskFilter(filterId)) {
+        this.notice = '筛选器已不存在';
+        return;
+      }
+      this.filterSheetOpen = false;
+      this.notice = `已删除筛选器「${filterName}」`;
+      await this.load();
+    } catch (error) {
+      this.notice = '筛选器删除失败，请重试';
+    }
+  }
+
   private currentWritableProjects(): TaskProject[] {
     return this.projects;
   }
@@ -308,18 +402,25 @@ export struct TaskManagementPage {
   sectionHeader() {
     Column() {
       Row({ space: QhSpacing.xs }) {
-        ForEach(ManagementSection.values(), (value: string) => {
-          QhChip({
-            label: ManagementSection.label(value),
-            selected: this.section === value,
-            dark: this.dark,
-            onTap: () => {
-              this.section = value;
-              this.notice = '';
-            }
-          })
-        }, (value: string) => value)
-        Blank()
+        Scroll() {
+          Row({ space: QhSpacing.xs }) {
+            ForEach(ManagementSection.values(), (value: string) => {
+              QhChip({
+                label: ManagementSection.label(value),
+                selected: this.section === value,
+                dark: this.dark,
+                onTap: () => {
+                  this.section = value;
+                  this.notice = '';
+                }
+              })
+            }, (value: string) => value)
+          }
+          .alignItems(VerticalAlign.Center)
+        }
+        .layoutWeight(1)
+        .scrollable(ScrollDirection.Horizontal)
+        .scrollBar(BarState.Off)
         QhTextButton({
           label: '新建',
           dark: this.dark,
@@ -422,6 +523,84 @@ export struct TaskManagementPage {
       }, (project: TaskProject) => `${project.id}-${project.archived}-${project.updatedAt}`)
       if (this.projects.filter((project: TaskProject) => project.id !== 'inbox').length === 0) {
         this.emptyHint('还没有自定义清单，点上方“新建”开始整理。')
+      }
+    }
+    .width('100%')
+    .clip(true)
+    .backgroundColor(qhColors(this.dark).surface)
+    .borderRadius(QhRadius.lg)
+  }
+
+  @Builder
+  filterRow(filter: SavedTaskFilter) {
+    Row({ space: QhSpacing.sm }) {
+      Stack({ alignContent: Alignment.Center }) {
+        QhIcon({
+          name: 'filter',
+          color: qhColors(this.dark).primary,
+          iconSize: 20
+        })
+      }
+      .width(38)
+      .height(38)
+      .borderRadius(QhRadius.md)
+      .backgroundColor(qhColors(this.dark).primarySoft)
+      Column({ space: 2 }) {
+        Text(filter.name)
+          .width('100%')
+          .fontSize(QhType.bodyLargeSize)
+          .fontWeight(QhWeights.semibold)
+          .fontColor(qhColors(this.dark).ink)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+        Text(this.filterSummaryValue(filter))
+          .width('100%')
+          .fontSize(QhType.labelMediumSize)
+          .fontColor(qhColors(this.dark).muted)
+          .maxLines(2)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+      QhTextButton({
+        label: '编辑',
+        dark: this.dark,
+        onTap: () => {
+          this.openEditFilter(filter);
+        }
+      })
+      QhTextButton({
+        label: '删除',
+        tone: 'danger',
+        dark: this.dark,
+        onTap: () => {
+          this.pendingFilterId = filter.id;
+          this.pendingFilterName = filter.name;
+        }
+      })
+    }
+    .width('100%')
+    .constraintSize({ minHeight: 64 })
+    .padding({ left: QhSpacing.md, right: QhSpacing.xs, top: QhSpacing.xs, bottom: QhSpacing.xs })
+    .alignItems(VerticalAlign.Center)
+  }
+
+  @Builder
+  filtersSection() {
+    Column() {
+      ForEach(this.filters, (filter: SavedTaskFilter, index: number) => {
+        this.filterRow(filter)
+        if (index < this.filters.length - 1) {
+          Row()
+            .width('100%')
+            .height(QhBorder.hairline)
+            .backgroundColor(qhColors(this.dark).line)
+            .margin({ left: 66 })
+        }
+      }, (filter: SavedTaskFilter) =>
+        `${filter.id}-${filter.version}-${filter.updatedAt}-${filter.deleted}`)
+      if (this.filters.length === 0) {
+        this.emptyHint('还没有筛选器，点上方“新建”组合条件并命名保存。')
       }
     }
     .width('100%')
@@ -679,6 +858,23 @@ export struct TaskManagementPage {
           }
         }
       })
+    } else if (this.pendingFilterId.length > 0) {
+      QhDialog({
+        dark: this.dark,
+        title: '删除筛选器？',
+        body: `将删除“${this.pendingFilterName}”。界面会立即隐藏，删除标记保留供后续同步。`,
+        confirmLabel: '删除',
+        cancelLabel: '取消',
+        onCancel: () => {
+          this.pendingFilterId = '';
+          this.pendingFilterName = '';
+        },
+        onConfirm: () => {
+          if (this.pendingFilterId.length > 0) {
+            this.deleteFilter(this.pendingFilterId, this.pendingFilterName);
+          }
+        }
+      })
     }
   }
 
@@ -687,7 +883,7 @@ export struct TaskManagementPage {
       Column() {
         QhTopBar({
           title: '管理',
-          subtitle: '清单、分类和标签',
+          subtitle: '清单、筛选器、分类和标签',
           dark: this.dark,
           showBack: true,
           showSearch: false,
@@ -736,6 +932,8 @@ export struct TaskManagementPage {
               }
               if (this.section === ManagementSection.lists) {
                 this.listsSection()
+              } else if (this.section === ManagementSection.filters) {
+                this.filtersSection()
               } else if (this.section === ManagementSection.categories) {
                 this.categoriesSection()
               } else {
@@ -765,6 +963,7 @@ export struct TaskManagementPage {
       .height('100%')
       .backgroundColor(qhColors(this.dark).canvas)
       if (this.pendingArchiveId.length > 0 ||
+        this.pendingFilterId.length > 0 ||
         this.pendingCategoryId.length > 0 ||
         this.pendingTagId.length > 0) {
         Column()
@@ -790,6 +989,32 @@ export struct TaskManagementPage {
           },
           onSave: (name: string, color: string, icon: string, projectId: string) => {
             this.saveEditor(name, color, icon, projectId);
+          }
+        })
+      }
+      if (this.filterSheetOpen) {
+        TaskFilterSheet({
+          dark: this.dark,
+          criteria: this.filterEditing.criteria,
+          activeFilter: this.filterEditing,
+          hasActiveFilter: this.filterHasActive,
+          projects: this.projects,
+          categories: this.categories,
+          tags: this.tags,
+          showApply: false,
+          initialName: this.filterEditing.name,
+          onClose: () => {
+            this.filterSheetOpen = false;
+          },
+          onApply: (criteria: TaskFilterCriteria) => {
+          },
+          onSave: (name: string, criteria: TaskFilterCriteria) => {
+            this.saveManagedFilter(name, criteria);
+          },
+          onDelete: () => {
+            if (this.filterEditing.id.length > 0) {
+              this.deleteFilter(this.filterEditing.id, this.filterEditing.name);
+            }
           }
         })
       }

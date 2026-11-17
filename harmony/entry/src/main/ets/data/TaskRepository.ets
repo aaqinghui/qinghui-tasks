@@ -5,13 +5,21 @@ import { cloneTask, withCompleted, withDeleted } from './TaskLogic';
 import { buildTaskPageViewData } from './TaskViewLogic';
 import { publishTaskChanged } from './TaskChangeBus';
 import {
+  decodeFilterCriteria,
+  encodeFilterCriteria,
+  isValidFilterName,
+  mergeSavedFilters,
+  normalizeFilterName,
+  SavedTaskFilter
+} from './TaskFilterLogic';
+import {
   categoryUsageCount,
   normalizeMetadataName,
   removeTagFromTask
 } from './TaskManagementLogic';
 
 const DATABASE_NAME: string = 'qinghui_tasks.db';
-const DATABASE_VERSION: number = 2;
+const DATABASE_VERSION: number = 3;
 const DEFAULT_PROJECT_ID: string = 'inbox';
 const DEFAULT_CATEGORY_ID: string = 'life';
 
@@ -143,6 +151,7 @@ export class TaskRepository {
     await store.executeSql(
       'CREATE INDEX IF NOT EXISTS idx_tasks_project_deleted ON tasks(project_id, deleted)'
     );
+    await this.createFilterSchema(store);
     await store.executeSql(
       `INSERT OR IGNORE INTO projects (id, name, archived, updated_at)
        VALUES (?, ?, 0, ?)`,
@@ -160,6 +169,25 @@ export class TaskRepository {
       await store.executeSql("ALTER TABLE tasks ADD COLUMN end_time TEXT NOT NULL DEFAULT ''");
       await store.executeSql("ALTER TABLE tasks ADD COLUMN url TEXT NOT NULL DEFAULT ''");
     }
+    if (store.version < 3) {
+      await this.createFilterSchema(store);
+    }
+  }
+
+  private async createFilterSchema(store: relationalStore.RdbStore): Promise<void> {
+    await store.executeSql(
+      `CREATE TABLE IF NOT EXISTS task_filters (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        criteria_json TEXT NOT NULL DEFAULT '{}',
+        version INTEGER NOT NULL DEFAULT 1,
+        updated_at INTEGER NOT NULL,
+        deleted INTEGER NOT NULL DEFAULT 0
+      )`
+    );
+    await store.executeSql(
+      'CREATE INDEX IF NOT EXISTS idx_task_filters_deleted ON task_filters(deleted)'
+    );
   }
 
   private requireStore(): relationalStore.RdbStore {
@@ -272,6 +300,91 @@ export class TaskRepository {
       [taskId]
     );
     return tasks.length > 0 ? tasks[0] : undefined;
+  }
+
+  private fromFilterResultSet(result: relationalStore.ResultSet): SavedTaskFilter {
+    return new SavedTaskFilter(
+      result.getString(result.getColumnIndex('id')),
+      result.getString(result.getColumnIndex('name')),
+      decodeFilterCriteria(result.getString(result.getColumnIndex('criteria_json'))),
+      result.getLong(result.getColumnIndex('version')),
+      result.getLong(result.getColumnIndex('updated_at')),
+      result.getLong(result.getColumnIndex('deleted')) === 1
+    );
+  }
+
+  async getTaskFilters(includeDeleted: boolean = false): Promise<SavedTaskFilter[]> {
+    const where = includeDeleted ? '' : ' WHERE deleted = 0';
+    const result = await this.requireStore().querySql(
+      `SELECT id, name, criteria_json, version, updated_at, deleted
+       FROM task_filters${where}
+       ORDER BY name COLLATE NOCASE ASC, id ASC`
+    );
+    const filters: SavedTaskFilter[] = [];
+    try {
+      while (result.goToNextRow()) {
+        filters.push(this.fromFilterResultSet(result));
+      }
+    } finally {
+      result.close();
+    }
+    return filters;
+  }
+
+  async upsertTaskFilter(filter: SavedTaskFilter): Promise<SavedTaskFilter> {
+    const name = normalizeFilterName(filter.name);
+    if (!isValidFilterName(name)) {
+      throw new Error('Invalid task filter name');
+    }
+    const stored = new SavedTaskFilter(
+      filter.id,
+      name,
+      filter.criteria.clone(),
+      Math.max(1, filter.version),
+      filter.updatedAt > 0 ? filter.updatedAt : Date.now(),
+      filter.deleted
+    );
+    await this.requireStore().executeSql(
+      `INSERT INTO task_filters (id, name, criteria_json, version, updated_at, deleted)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+       name = excluded.name,
+       criteria_json = excluded.criteria_json,
+       version = excluded.version,
+       updated_at = excluded.updated_at,
+       deleted = excluded.deleted`,
+      [
+        stored.id,
+        stored.name,
+        encodeFilterCriteria(stored.criteria),
+        stored.version,
+        stored.updatedAt,
+        stored.deleted ? 1 : 0
+      ]
+    );
+    return stored;
+  }
+
+  async deleteTaskFilter(filterId: string): Promise<boolean> {
+    const filters = await this.getTaskFilters(true);
+    const current = filters.find((filter: SavedTaskFilter) => filter.id === filterId);
+    if (current === undefined) {
+      return false;
+    }
+    const tombstone = current.clone();
+    tombstone.deleted = true;
+    tombstone.version = current.version + 1;
+    tombstone.updatedAt = Date.now();
+    await this.upsertTaskFilter(tombstone);
+    return true;
+  }
+
+  async mergeTaskFilters(remote: SavedTaskFilter[]): Promise<SavedTaskFilter[]> {
+    const merged = mergeSavedFilters(await this.getTaskFilters(true), remote);
+    for (let index = 0; index < merged.length; index += 1) {
+      await this.upsertTaskFilter(merged[index]);
+    }
+    return merged.filter((filter: SavedTaskFilter) => !filter.deleted);
   }
 
   async getTaskView(view: TaskView, today: string): Promise<TaskViewData> {

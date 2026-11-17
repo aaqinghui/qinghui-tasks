@@ -3,14 +3,23 @@ import { cloneTask } from './TaskLogic';
 
 export class ManagementSection {
   static readonly lists: string = 'lists';
+  static readonly filters: string = 'filters';
   static readonly categories: string = 'categories';
   static readonly tags: string = 'tags';
 
   static values(): string[] {
-    return [ManagementSection.lists, ManagementSection.categories, ManagementSection.tags];
+    return [
+      ManagementSection.lists,
+      ManagementSection.filters,
+      ManagementSection.categories,
+      ManagementSection.tags
+    ];
   }
 
   static label(value: string): string {
+    if (value === ManagementSection.filters) {
+      return '筛选器';
+    }
     if (value === ManagementSection.categories) {
       return '分类';
     }

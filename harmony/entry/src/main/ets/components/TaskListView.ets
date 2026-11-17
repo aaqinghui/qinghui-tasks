@@ -29,42 +29,255 @@ export struct TaskListView {
   @Param completedMode: string = CompletedTasksMode.collapse;
   @Param completedExpanded: boolean = true;
   @Param revision: number = 0;
+  @Local shownData: TaskViewData = new TaskViewData();
+  @Local rebuildTick: number = 0;
   @Event onToggleTask: (task: Task) => void = (task: Task) => {};
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
   @Event onToggleCompleted: () => void = () => {};
   @Event onPostponeOverdue: () => void = () => {};
 
-  @Builder
-  taskSection(
-    title: string,
-    count: number,
-    accent: string,
-    expanded: boolean,
-    tasks: Task[],
-    actionLabel: string,
-    onAction: () => void
-  ) {
+  aboutToAppear(): void {
+    this.shownData = this.data;
+  }
+
+  @Monitor('data')
+  onDataChanged(): void {
+    this.shownData = this.data;
+    this.rebuildTick += 1;
+  }
+
+  @Monitor('revision')
+  onRevisionChanged(): void {
+    this.shownData = this.data;
+    this.rebuildTick += 1;
+  }
+
+  build() {
+    Scroll() {
+      Column({ space: QhSpacing.sm }) {
+        if (!taskViewHasVisibleContent(this.shownData, this.completedMode)) {
+          Column({ space: QhSpacing.md }) {
+            QhEmptyState({
+              dark: this.dark,
+              title: this.emptyTitle,
+              body: this.emptyBody,
+              emptyHeight: 230,
+              iconKind: this.emptyIconKind
+            })
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Center)
+        } else if (this.shownData.futureGroups.length > 0) {
+          ForEach(this.shownData.futureGroups, (group: FutureTaskGroup) => {
+            if (group.active.length > 0 ||
+              (this.completedMode !== CompletedTasksMode.hide && group.completed.length > 0)) {
+              FutureGroupCard({
+                group: group,
+                categories: this.categories,
+                tags: this.tags,
+                today: this.today,
+                dark: this.dark,
+                completedMode: this.completedMode,
+                completedExpanded: this.completedExpanded,
+                revision: this.revision,
+                onToggleTask: (task: Task) => {
+                  this.onToggleTask(task);
+                },
+                onEditTask: (task: Task) => {
+                  this.onEditTask(task);
+                },
+                onToggleCompleted: () => {
+                  this.onToggleCompleted();
+                }
+              })
+            }
+          }, (group: FutureTaskGroup) => `${group.date}-${this.revision}`)
+        } else {
+          if (this.shownData.overdue.length > 0) {
+            TaskSectionCard({
+              title: '已过期',
+              count: this.shownData.overdue.length,
+              accent: 'red',
+              tasks: this.shownData.overdue,
+              categories: this.categories,
+              tags: this.tags,
+              today: this.today,
+              dark: this.dark,
+              revision: this.revision,
+              actionLabel: '顺延',
+              onAction: () => {
+                this.onPostponeOverdue();
+              },
+              onToggleTask: (task: Task) => {
+                this.onToggleTask(task);
+              },
+              onEditTask: (task: Task) => {
+                this.onEditTask(task);
+              }
+            })
+          }
+          if (this.shownData.current.length > 0) {
+            TaskSectionCard({
+              title: this.currentSectionTitle,
+              count: this.shownData.current.length,
+              accent: 'green',
+              tasks: this.shownData.current,
+              categories: this.categories,
+              tags: this.tags,
+              today: this.today,
+              dark: this.dark,
+              revision: this.revision,
+              onToggleTask: (task: Task) => {
+                this.onToggleTask(task);
+              },
+              onEditTask: (task: Task) => {
+                this.onEditTask(task);
+              }
+            })
+          }
+          if (this.shownData.completed.length > 0 && this.completedMode !== CompletedTasksMode.hide) {
+            TaskCompletedCard({
+              tasks: this.shownData.completed,
+              categories: this.categories,
+              tags: this.tags,
+              today: this.today,
+              dark: this.dark,
+              completedMode: this.completedMode,
+              completedExpanded: this.completedExpanded,
+              revision: this.revision,
+              onToggleCompleted: () => {
+                this.onToggleCompleted();
+              },
+              onToggleTask: (task: Task) => {
+                this.onToggleTask(task);
+              },
+              onEditTask: (task: Task) => {
+                this.onEditTask(task);
+              }
+            })
+          }
+        }
+        Row()
+          .height(96)
+          .accessibilityText(`task-list-${this.rebuildTick}`)
+          .accessibilityLevel('no')
+      }
+      .width('100%')
+      .constraintSize({ minHeight: '100%' })
+      .justifyContent(this.shownData.isEmpty() ? FlexAlign.Center : FlexAlign.Start)
+      .padding({
+        left: 14,
+        right: 14,
+        top: QhSpacing.md,
+        bottom: QhSpacing.md
+      })
+    }
+    .width('100%')
+    .height('100%')
+    .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring)
+  }
+}
+
+@ComponentV2
+struct TaskSectionCard {
+  @Param title: string = '';
+  @Param count: number = 0;
+  @Param accent: string = 'green';
+  @Param tasks: Task[] = [];
+  @Param categories: TaskCategory[] = [];
+  @Param tags: TaskTag[] = [];
+  @Param today: string = '';
+  @Param dark: boolean = false;
+  @Param revision: number = 0;
+  @Param actionLabel: string = '';
+  @Event onAction: () => void = () => {};
+  @Event onToggleTask: (task: Task) => void = (task: Task) => {};
+  @Event onEditTask: (task: Task) => void = (task: Task) => {};
+
+  build() {
     Column() {
       QhSectionHeader({
-        title: title,
-        count: count,
-        accentTone: accent,
-        expanded: expanded,
+        title: this.title,
+        count: this.count,
+        accentTone: this.accent,
+        expanded: true,
         collapsible: false,
-        actionLabel: actionLabel,
-        onAction: onAction,
+        actionLabel: this.actionLabel,
+        onAction: this.onAction,
         dark: this.dark
       })
-      if (expanded) {
+      Column() {
+        ForEach(this.tasks, (task: Task, index: number) => {
+          QhTaskRow({
+            task: task,
+            categories: this.categories,
+            tags: this.tags,
+            today: this.today,
+            dark: this.dark,
+            showDivider: index < this.tasks.length - 1,
+            onToggle: () => {
+              this.onToggleTask(task);
+            },
+            onTap: () => {
+              this.onEditTask(task);
+            }
+          })
+        }, (task: Task) => `${task.id}-${task.version}-${task.updatedAt}-${this.revision}`)
+      }
+      .width('100%')
+    }
+    .width('100%')
+    .clip(true)
+    .backgroundColor(qhColors(this.dark).surface)
+    .border({ width: 1, color: qhColors(this.dark).line })
+    .borderRadius(QhRadius.lg)
+  }
+}
+
+@ComponentV2
+struct TaskCompletedCard {
+  @Param tasks: Task[] = [];
+  @Param categories: TaskCategory[] = [];
+  @Param tags: TaskTag[] = [];
+  @Param today: string = '';
+  @Param dark: boolean = false;
+  @Param completedMode: string = CompletedTasksMode.collapse;
+  @Param completedExpanded: boolean = true;
+  @Param revision: number = 0;
+  @Event onToggleCompleted: () => void = () => {};
+  @Event onToggleTask: (task: Task) => void = (task: Task) => {};
+  @Event onEditTask: (task: Task) => void = (task: Task) => {};
+
+  build() {
+    Column() {
+      QhSectionHeader({
+        title: '已完成',
+        count: this.tasks.length,
+        accentTone: 'green',
+        expanded: this.completedExpanded,
+        collapsible: this.completedMode === CompletedTasksMode.collapse,
+        dark: this.dark,
+        onToggle: () => {
+          if (this.completedMode === CompletedTasksMode.collapse) {
+            this.onToggleCompleted();
+          }
+        }
+      })
+      if (visibleCompletedTasks(
+        this.tasks,
+        this.completedMode,
+        this.completedExpanded
+      ).length > 0) {
         Column() {
-          ForEach(tasks, (task: Task, index: number) => {
+          ForEach(this.tasks, (task: Task, index: number) => {
             QhTaskRow({
               task: task,
               categories: this.categories,
               tags: this.tags,
               today: this.today,
               dark: this.dark,
-              showDivider: index < tasks.length - 1,
+              showDivider: index < this.tasks.length - 1,
               onToggle: () => {
                 this.onToggleTask(task);
               },
@@ -83,28 +296,42 @@ export struct TaskListView {
     .border({ width: 1, color: qhColors(this.dark).line })
     .borderRadius(QhRadius.lg)
   }
+}
 
-  @Builder
-  futureGroup(group: FutureTaskGroup) {
+@ComponentV2
+struct FutureGroupCard {
+  @Param group: FutureTaskGroup = new FutureTaskGroup('', '');
+  @Param categories: TaskCategory[] = [];
+  @Param tags: TaskTag[] = [];
+  @Param today: string = '';
+  @Param dark: boolean = false;
+  @Param completedMode: string = CompletedTasksMode.collapse;
+  @Param completedExpanded: boolean = true;
+  @Param revision: number = 0;
+  @Event onToggleTask: (task: Task) => void = (task: Task) => {};
+  @Event onEditTask: (task: Task) => void = (task: Task) => {};
+  @Event onToggleCompleted: () => void = () => {};
+
+  build() {
     Column() {
       QhSectionHeader({
-        title: group.title,
-        count: group.active.length,
+        title: this.group.title,
+        count: this.group.active.length,
         accentTone: 'green',
         expanded: true,
         collapsible: false,
         dark: this.dark
       })
       Column() {
-        ForEach(group.active, (task: Task, index: number) => {
+        ForEach(this.group.active, (task: Task, index: number) => {
           QhTaskRow({
             task: task,
             categories: this.categories,
             tags: this.tags,
             today: this.today,
             dark: this.dark,
-            showDivider: index < group.active.length - 1 ||
-              (group.completed.length > 0 && this.completedMode !== CompletedTasksMode.hide),
+            showDivider: index < this.group.active.length - 1 ||
+              (this.group.completed.length > 0 && this.completedMode !== CompletedTasksMode.hide),
             onToggle: () => {
               this.onToggleTask(task);
             },
@@ -112,13 +339,14 @@ export struct TaskListView {
               this.onEditTask(task);
             }
           })
-        }, (task: Task) => `${group.date}-${task.id}-${task.version}-${task.updatedAt}-${this.revision}`)
+        }, (task: Task) =>
+          `${this.group.date}-${task.id}-${task.version}-${task.updatedAt}-${this.revision}`)
       }
       .width('100%')
-      if (group.completed.length > 0 && this.completedMode !== CompletedTasksMode.hide) {
+      if (this.group.completed.length > 0 && this.completedMode !== CompletedTasksMode.hide) {
         QhSectionHeader({
           title: '已完成',
-          count: group.completed.length,
+          count: this.group.completed.length,
           accentTone: 'green',
           expanded: this.completedExpanded,
           collapsible: this.completedMode === CompletedTasksMode.collapse,
@@ -130,19 +358,19 @@ export struct TaskListView {
           }
         })
         if (visibleCompletedTasks(
-          group.completed,
+          this.group.completed,
           this.completedMode,
           this.completedExpanded
         ).length > 0) {
           Column() {
-            ForEach(group.completed, (task: Task, index: number) => {
+            ForEach(this.group.completed, (task: Task, index: number) => {
               QhTaskRow({
                 task: task,
                 categories: this.categories,
                 tags: this.tags,
                 today: this.today,
                 dark: this.dark,
-                showDivider: index < group.completed.length - 1,
+                showDivider: index < this.group.completed.length - 1,
                 onToggle: () => {
                   this.onToggleTask(task);
                 },
@@ -150,7 +378,8 @@ export struct TaskListView {
                   this.onEditTask(task);
                 }
               })
-            }, (task: Task) => `${group.date}-done-${task.id}-${task.version}-${task.updatedAt}-${this.revision}`)
+            }, (task: Task) =>
+              `${this.group.date}-done-${task.id}-${task.version}-${task.updatedAt}-${this.revision}`)
           }
           .width('100%')
         }
@@ -161,118 +390,5 @@ export struct TaskListView {
     .backgroundColor(qhColors(this.dark).surface)
     .border({ width: 1, color: qhColors(this.dark).line })
     .borderRadius(QhRadius.lg)
-  }
-
-  build() {
-    Scroll() {
-      Column({ space: QhSpacing.sm }) {
-        if (!taskViewHasVisibleContent(this.data, this.completedMode)) {
-          Column({ space: QhSpacing.md }) {
-            QhEmptyState({
-              dark: this.dark,
-              title: this.emptyTitle,
-              body: this.emptyBody,
-              emptyHeight: 230,
-              iconKind: this.emptyIconKind
-            })
-          }
-          .width('100%')
-          .alignItems(HorizontalAlign.Center)
-        } else if (this.data.futureGroups.length > 0) {
-          ForEach(this.data.futureGroups, (group: FutureTaskGroup) => {
-            if (group.active.length > 0 ||
-              (this.completedMode !== CompletedTasksMode.hide && group.completed.length > 0)) {
-              this.futureGroup(group)
-            }
-          }, (group: FutureTaskGroup) => `${group.date}-${this.revision}`)
-        } else {
-          if (this.data.overdue.length > 0) {
-            this.taskSection(
-              '已过期',
-              this.data.overdue.length,
-              'red',
-              true,
-              this.data.overdue,
-              '顺延',
-              (): void => {
-                this.onPostponeOverdue();
-              }
-            )
-          }
-          if (this.data.current.length > 0) {
-            this.taskSection(
-              this.currentSectionTitle,
-              this.data.current.length,
-              'green',
-              true,
-              this.data.current,
-              '',
-              (): void => {}
-            )
-          }
-          if (this.data.completed.length > 0 && this.completedMode !== CompletedTasksMode.hide) {
-            Column() {
-              QhSectionHeader({
-                title: '已完成',
-                count: this.data.completed.length,
-                accentTone: 'green',
-                expanded: this.completedExpanded,
-                collapsible: this.completedMode === CompletedTasksMode.collapse,
-                dark: this.dark,
-                onToggle: () => {
-                  if (this.completedMode === CompletedTasksMode.collapse) {
-                    this.onToggleCompleted();
-                  }
-                }
-              })
-              if (visibleCompletedTasks(
-                this.data.completed,
-                this.completedMode,
-                this.completedExpanded
-              ).length > 0) {
-                Column() {
-                  ForEach(this.data.completed, (task: Task, index: number) => {
-                    QhTaskRow({
-                      task: task,
-                      categories: this.categories,
-                      tags: this.tags,
-                      today: this.today,
-                      dark: this.dark,
-                      showDivider: index < this.data.completed.length - 1,
-                      onToggle: () => {
-                        this.onToggleTask(task);
-                      },
-                      onTap: () => {
-                        this.onEditTask(task);
-                      }
-                    })
-                  }, (task: Task) => `${task.id}-${task.version}-${task.updatedAt}-${this.revision}`)
-                }
-                .width('100%')
-              }
-            }
-            .width('100%')
-            .clip(true)
-            .backgroundColor(qhColors(this.dark).surface)
-            .border({ width: 1, color: qhColors(this.dark).line })
-            .borderRadius(QhRadius.lg)
-          }
-        }
-        Row().height(96)
-      }
-      .width('100%')
-      .constraintSize({ minHeight: '100%' })
-      .justifyContent(this.data.isEmpty() ? FlexAlign.Center : FlexAlign.Start)
-      .padding({
-        left: 14,
-        right: 14,
-        top: QhSpacing.md,
-        bottom: QhSpacing.md
-      })
-    }
-    .width('100%')
-    .height('100%')
-    .scrollBar(BarState.Off)
-    .edgeEffect(EdgeEffect.Spring)
   }
 }
