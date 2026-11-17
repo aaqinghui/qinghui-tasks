@@ -96,4 +96,23 @@ class MainShellStateTest {
         assertFalse(inbox.copy(taskTab = TaskTab.Today).hasNestedNavigation)
         assertFalse(inbox.copy(mainSection = MainSection.Matrix).canResetTaskTab)
     }
+
+    @Test
+    fun settingsBackRunsBeforeManagementSearchAndSectionRestore() {
+        val state = ShellBackState(
+            showCompletedTasks = false,
+            settingsNavigation = SettingsNavigationState(
+                listOf(SettingsDestination.Root, SettingsDestination.SyncAndBackup),
+            ),
+            showManagement = true,
+            searchOpen = true,
+            drawerVisible = true,
+            mainSection = MainSection.Calendar,
+            rootMainSection = MainSection.Tasks,
+            taskTab = TaskTab.Inbox,
+        )
+
+        assertEquals(ShellBackAction.NavigateSettingsBack, state.backAction)
+        assertTrue(state.hasNestedNavigation)
+    }
 }
