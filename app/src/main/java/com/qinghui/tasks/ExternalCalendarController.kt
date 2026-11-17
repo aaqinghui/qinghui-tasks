@@ -1,0 +1,163 @@
+package com.qinghui.tasks
+
+import android.content.Context
+import com.qinghui.tasks.data.ExternalCalendarStore
+import com.qinghui.tasks.data.ExternalCalendarSubscription
+import com.qinghui.tasks.data.ExternalEventOccurrence
+import com.qinghui.tasks.data.eventForTaskId
+import com.qinghui.tasks.sync.ExternalCalendarSyncClient
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+
+internal data class ExternalCalendarUiState(
+    val subscriptions: List<ExternalCalendarSubscription> = emptyList(),
+    val events: List<ExternalEventOccurrence> = emptyList(),
+    val selectedEvent: ExternalEventOccurrence? = null,
+    val syncing: Boolean = false,
+)
+
+internal sealed interface ExternalCalendarUiEvent {
+    data class Message(val text: String, val long: Boolean = false) : ExternalCalendarUiEvent
+}
+
+internal class ExternalCalendarController(context: Context) {
+    private val appContext = context.applicationContext
+    private val store = ExternalCalendarStore(appContext)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val mutableState = MutableStateFlow(ExternalCalendarUiState())
+    private val mutableEvents = MutableSharedFlow<ExternalCalendarUiEvent>(extraBufferCapacity = 8)
+
+    val state: StateFlow<ExternalCalendarUiState> = mutableState.asStateFlow()
+    val events: SharedFlow<ExternalCalendarUiEvent> = mutableEvents.asSharedFlow()
+
+    suspend fun refresh() {
+        val today = LocalDate.now()
+        val subscriptions = withContext(Dispatchers.IO) { store.subscriptions() }
+        val events = withContext(Dispatchers.IO) {
+            store.events(
+                today.minusYears(2).toString(),
+                today.plusYears(5).toString(),
+            )
+        }
+        mutableState.update {
+            it.copy(subscriptions = subscriptions, events = events)
+        }
+    }
+
+    suspend fun syncWindow(from: LocalDate, to: LocalDate) {
+        withContext(Dispatchers.IO) {
+            ExternalCalendarSyncClient(appContext).syncWindow(from, to)
+        }
+        refresh()
+    }
+
+    fun selectEventForTask(taskId: String) {
+        mutableState.update { current ->
+            current.copy(
+                selectedEvent = current.events.eventForTaskId(taskId),
+            )
+        }
+    }
+
+    fun dismissSelectedEvent() {
+        mutableState.update { it.copy(selectedEvent = null) }
+    }
+
+    fun add(draft: ExternalCalendarDraft) {
+        if (mutableState.value.syncing) return
+        mutableState.update { it.copy(syncing = true) }
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val client = ExternalCalendarSyncClient(appContext)
+                    client.createSubscription(
+                        kind = draft.kind,
+                        name = draft.name,
+                        url = draft.url,
+                        username = draft.username,
+                        password = draft.password,
+                    )
+                    client.syncAll()
+                }
+                refresh()
+                mutableEvents.emit(ExternalCalendarUiEvent.Message("外部日历已添加"))
+            } catch (error: Exception) {
+                mutableEvents.emit(
+                    ExternalCalendarUiEvent.Message(
+                        "添加失败：${error.message ?: "请检查地址和凭据"}",
+                        long = true,
+                    ),
+                )
+            } finally {
+                mutableState.update { it.copy(syncing = false) }
+            }
+        }
+    }
+
+    fun delete(subscription: ExternalCalendarSubscription) {
+        if (mutableState.value.syncing) return
+        mutableState.update { it.copy(syncing = true) }
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val client = ExternalCalendarSyncClient(appContext)
+                    client.deleteSubscription(subscription.id)
+                    client.syncAll()
+                }
+                refresh()
+                mutableEvents.emit(ExternalCalendarUiEvent.Message("已删除外部日历订阅"))
+            } catch (error: Exception) {
+                mutableEvents.emit(
+                    ExternalCalendarUiEvent.Message(
+                        "删除失败：${error.message ?: "请稍后重试"}",
+                        long = true,
+                    ),
+                )
+            } finally {
+                mutableState.update { it.copy(syncing = false) }
+            }
+        }
+    }
+
+    fun refreshSubscription(subscription: ExternalCalendarSubscription) {
+        if (mutableState.value.syncing) return
+        mutableState.update { it.copy(syncing = true) }
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val client = ExternalCalendarSyncClient(appContext)
+                    client.refreshSubscription(subscription.id)
+                    client.syncAll()
+                }
+                refresh()
+                mutableEvents.emit(ExternalCalendarUiEvent.Message("外部日历已刷新"))
+            } catch (error: Exception) {
+                mutableEvents.emit(
+                    ExternalCalendarUiEvent.Message(
+                        "刷新失败：${error.message ?: "请稍后重试"}",
+                        long = true,
+                    ),
+                )
+            } finally {
+                mutableState.update { it.copy(syncing = false) }
+            }
+        }
+    }
+
+    fun close() {
+        scope.cancel()
+        runCatching { store.close() }
+    }
+}

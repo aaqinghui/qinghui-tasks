@@ -71,8 +71,8 @@ internal fun SettingsShellHost(
     s3Settings: S3SettingsStore,
     httpSettings: HttpSettingsStore,
     conflictTasks: List<Task>,
+    externalCalendarController: ExternalCalendarController,
     onOpenCompletedTasks: () -> Unit,
-    onOpenExternalCalendars: () -> Unit,
     onRefreshConflicts: suspend () -> Unit,
 ) {
     val context = LocalContext.current
@@ -235,10 +235,19 @@ internal fun SettingsShellHost(
             },
             onOpenCompletedTasks = onOpenCompletedTasks,
             onOpenSync = { state.dispatch(SettingsNavigationAction.OpenSyncAndBackup) },
-            onOpenExternalCalendars = onOpenExternalCalendars,
+            onOpenExternalCalendars = {
+                state.dispatch(SettingsNavigationAction.OpenExternalCalendars)
+            },
             onOpenAbout = { showAboutDialog = true },
         )
     }
+
+    ExternalCalendarPageHost(
+        visible = navigation.externalCalendarsVisible,
+        controller = externalCalendarController,
+        serverConfigured = httpSettings.isConfigured(),
+        onBack = { state.dispatch(SettingsNavigationAction.Back) },
+    )
 
     if (showAboutDialog) {
         AlertDialog(

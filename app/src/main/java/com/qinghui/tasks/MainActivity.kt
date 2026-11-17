@@ -92,10 +92,7 @@ import com.qinghui.tasks.data.TaskTagIds
 import com.qinghui.tasks.data.TaskPriority
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.TaskRepository
-import com.qinghui.tasks.data.ExternalCalendarStore
-import com.qinghui.tasks.data.ExternalCalendarSubscription
 import com.qinghui.tasks.data.ExternalEventOccurrence
-import com.qinghui.tasks.data.EXTERNAL_CALENDAR_ID_PREFIX
 import com.qinghui.tasks.data.asCalendarTask
 import com.qinghui.tasks.data.isExternalCalendarTask
 import com.qinghui.tasks.data.repeatOccurrences
@@ -109,7 +106,6 @@ import com.qinghui.tasks.notifications.NotificationScheduler
 import com.qinghui.tasks.sync.SiyuanSettingsStore
 import com.qinghui.tasks.sync.S3SettingsStore
 import com.qinghui.tasks.sync.HttpSettingsStore
-import com.qinghui.tasks.sync.ExternalCalendarSyncClient
 import com.qinghui.tasks.sync.SyncWorkScheduler
 import com.qinghui.tasks.sync.SyncController
 import com.qinghui.tasks.sync.SyncEvent
@@ -119,8 +115,6 @@ import com.qinghui.tasks.sync.TaskProjectStore
 import com.qinghui.tasks.sync.ProjectFolderStore
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
@@ -249,7 +243,8 @@ private fun QinghuiApp(
         )
     }
     val syncUi by syncController.state.collectAsStateWithLifecycle()
-    val externalCalendarStore = remember { ExternalCalendarStore(context) }
+    val externalCalendarController = remember { ExternalCalendarController(context) }
+    val externalCalendarState by externalCalendarController.state.collectAsStateWithLifecycle()
     val settingsShellState = rememberSettingsShellHostState()
     fun requestSync(manual: Boolean) = syncController.requestSync(manual)
     val focusManager = LocalFocusManager.current
@@ -263,10 +258,6 @@ private fun QinghuiApp(
     var savedFilters by remember { mutableStateOf(taskFilterStore.all()) }
     var kanbanStatuses by remember { mutableStateOf(kanbanStatusStore.all()) }
     var conflictTasks by remember { mutableStateOf<List<Task>>(emptyList()) }
-    var externalSubscriptions by remember { mutableStateOf<List<ExternalCalendarSubscription>>(emptyList()) }
-    var externalEvents by remember { mutableStateOf<List<ExternalEventOccurrence>>(emptyList()) }
-    var selectedExternalEvent by remember { mutableStateOf<ExternalEventOccurrence?>(null) }
-    var externalCalendarSyncing by remember { mutableStateOf(false) }
     var taskTab by rememberSaveable {
         mutableStateOf(restoredTaskTab(initialUiState.tab))
     }
@@ -322,7 +313,6 @@ private fun QinghuiApp(
     var deleteWholeSeries by remember { mutableStateOf(false) }
     var showManagement by remember { mutableStateOf(false) }
     var showCompletedTasks by rememberSaveable { mutableStateOf(false) }
-    var showExternalCalendars by rememberSaveable { mutableStateOf(false) }
     var showNewProject by remember { mutableStateOf(false) }
     var showNewCategory by remember { mutableStateOf(false) }
     var editingProject by remember { mutableStateOf<TaskProject?>(null) }
@@ -437,12 +427,7 @@ private fun QinghuiApp(
         projectFolders = projectFolderStore.all()
         kanbanStatuses = kanbanStatusStore.all()
         savedFilters = taskFilterStore.all()
-        externalSubscriptions = externalCalendarStore.subscriptions()
-        val today = LocalDate.now()
-        externalEvents = externalCalendarStore.events(
-            today.minusYears(2).toString(),
-            today.plusYears(5).toString(),
-        )
+        externalCalendarController.refresh()
     }
 
     LaunchedEffect(activity?.resumeVersion) {
@@ -461,6 +446,20 @@ private fun QinghuiApp(
     }
     DisposableEffect(syncController) {
         onDispose { syncController.close() }
+    }
+    DisposableEffect(externalCalendarController) {
+        onDispose { externalCalendarController.close() }
+    }
+    LaunchedEffect(externalCalendarController) {
+        externalCalendarController.events.collect { event ->
+            when (event) {
+                is ExternalCalendarUiEvent.Message -> Toast.makeText(
+                    context,
+                    event.text,
+                    if (event.long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
     }
     DisposableEffect(context) {
         val receiver = object : BroadcastReceiver() {
@@ -572,9 +571,7 @@ private fun QinghuiApp(
 
     fun requestTaskEdit(task: Task) {
         if (isExternalCalendarTask(task)) {
-            selectedExternalEvent = externalEvents.firstOrNull {
-                task.id == EXTERNAL_CALENDAR_ID_PREFIX + it.id
-            }
+            externalCalendarController.selectEventForTask(task.id)
             return
         }
         if (task.repeatSeriesId != null && task.repeatInstanceDate != null) repeatEditChoice = task
@@ -701,21 +698,14 @@ private fun QinghuiApp(
         if (mainSection != MainSection.Calendar || !httpSettings.isConfigured()) return@LaunchedEffect
         delay(450)
         runCatching {
-            withContext(Dispatchers.IO) {
-                ExternalCalendarSyncClient(context).syncWindow(
-                    calendarRange.first.minusMonths(1),
-                    calendarRange.second.plusMonths(1),
-                )
-            }
-            val today = LocalDate.now()
-            externalEvents = externalCalendarStore.events(
-                today.minusYears(2).toString(),
-                today.plusYears(5).toString(),
+            externalCalendarController.syncWindow(
+                calendarRange.first.minusMonths(1),
+                calendarRange.second.plusMonths(1),
             )
         }
     }
-    val externalCalendarTasks = remember(externalEvents) {
-        externalEvents.map(ExternalEventOccurrence::asCalendarTask)
+    val externalCalendarTasks = remember(externalCalendarState.events) {
+        externalCalendarState.events.map(ExternalEventOccurrence::asCalendarTask)
     }
     val calendarScopedTasks = remember(
         tasks,
@@ -1870,92 +1860,12 @@ private fun QinghuiApp(
         s3Settings = s3Settings,
         httpSettings = httpSettings,
         conflictTasks = conflictTasks,
+        externalCalendarController = externalCalendarController,
         onOpenCompletedTasks = { showCompletedTasks = true },
-        onOpenExternalCalendars = { showExternalCalendars = true },
         onRefreshConflicts = {
             conflictTasks = repository.all(includeDeleted = true).filter { it.hasAnySyncConflict }
         },
     )
-    PageTransition(visible = showExternalCalendars) {
-        ExternalCalendarScreen(
-            subscriptions = externalSubscriptions,
-            serverConfigured = httpSettings.isConfigured(),
-            syncing = externalCalendarSyncing,
-            onBack = { showExternalCalendars = false },
-            onAdd = { draft ->
-                if (!externalCalendarSyncing) {
-                    externalCalendarSyncing = true
-                    scope.launch {
-                        try {
-                            val client = ExternalCalendarSyncClient(context)
-                            withContext(Dispatchers.IO) {
-                                client.createSubscription(
-                                    kind = draft.kind,
-                                    name = draft.name,
-                                    url = draft.url,
-                                    username = draft.username,
-                                    password = draft.password,
-                                )
-                                client.syncAll()
-                            }
-                            refresh()
-                            Toast.makeText(context, "外部日历已添加", Toast.LENGTH_SHORT).show()
-                        } catch (error: Exception) {
-                            Toast.makeText(context, "添加失败：${error.message ?: "请检查地址和凭据"}", Toast.LENGTH_LONG).show()
-                        } finally {
-                            externalCalendarSyncing = false
-                        }
-                    }
-                }
-            },
-            onDelete = { subscription ->
-                if (!externalCalendarSyncing) {
-                    externalCalendarSyncing = true
-                    scope.launch {
-                        try {
-                            val client = ExternalCalendarSyncClient(context)
-                            withContext(Dispatchers.IO) {
-                                client.deleteSubscription(subscription.id)
-                                client.syncAll()
-                            }
-                            refresh()
-                            Toast.makeText(context, "已删除外部日历订阅", Toast.LENGTH_SHORT).show()
-                        } catch (error: Exception) {
-                            Toast.makeText(context, "删除失败：${error.message ?: "请稍后重试"}", Toast.LENGTH_LONG).show()
-                        } finally {
-                            externalCalendarSyncing = false
-                        }
-                    }
-                }
-            },
-            onRefresh = { subscription ->
-                if (!externalCalendarSyncing) {
-                    externalCalendarSyncing = true
-                    scope.launch {
-                        try {
-                            val client = ExternalCalendarSyncClient(context)
-                            withContext(Dispatchers.IO) {
-                                client.refreshSubscription(subscription.id)
-                                client.syncAll()
-                            }
-                            refresh()
-                            Toast.makeText(context, "外部日历已刷新", Toast.LENGTH_SHORT).show()
-                        } catch (error: Exception) {
-                            Toast.makeText(context, "刷新失败：${error.message ?: "请稍后重试"}", Toast.LENGTH_LONG).show()
-                        } finally {
-                            externalCalendarSyncing = false
-                        }
-                    }
-                }
-            },
-        )
-    }
-    selectedExternalEvent?.let { event ->
-        ExternalEventDetailDialog(
-            event = event,
-            onDismiss = { selectedExternalEvent = null },
-        )
-    }
 
     if (showNewProject) {
         QhNewProjectDialog(

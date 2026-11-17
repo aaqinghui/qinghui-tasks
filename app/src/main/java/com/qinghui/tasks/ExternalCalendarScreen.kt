@@ -2,7 +2,6 @@ package com.qinghui.tasks
 
 import android.content.Intent
 import android.net.Uri
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,7 +72,6 @@ internal fun ExternalCalendarScreen(
     onDelete: (ExternalCalendarSubscription) -> Unit,
     onRefresh: (ExternalCalendarSubscription) -> Unit,
 ) {
-    BackHandler(onBack = onBack)
     var showAdd by rememberSaveable { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<ExternalCalendarSubscription?>(null) }
     Scaffold(

@@ -76,6 +76,9 @@ internal fun ExternalEventOccurrence.asCalendarTask(): Task {
 internal fun isExternalCalendarTask(task: Task): Boolean =
     task.id.startsWith(EXTERNAL_CALENDAR_ID_PREFIX)
 
+internal fun List<ExternalEventOccurrence>.eventForTaskId(taskId: String): ExternalEventOccurrence? =
+    firstOrNull { event -> taskId == EXTERNAL_CALENDAR_ID_PREFIX + event.id }
+
 internal fun calendarTaskLimitForMonth(
     tasks: List<Task>,
     maxTasks: Int,

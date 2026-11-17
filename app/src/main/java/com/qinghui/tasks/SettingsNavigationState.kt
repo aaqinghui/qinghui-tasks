@@ -6,6 +6,7 @@ internal enum class SettingsDestination {
     HttpServer,
     S3,
     Conflicts,
+    ExternalCalendars,
 }
 
 internal sealed interface SettingsNavigationAction {
@@ -15,6 +16,7 @@ internal sealed interface SettingsNavigationAction {
     data object OpenHttpServer : SettingsNavigationAction
     data object OpenS3 : SettingsNavigationAction
     data object OpenConflicts : SettingsNavigationAction
+    data object OpenExternalCalendars : SettingsNavigationAction
     data object Back : SettingsNavigationAction
     data object HttpAuthenticationCompleted : SettingsNavigationAction
     data object ConflictQueueCleared : SettingsNavigationAction
@@ -44,6 +46,9 @@ internal data class SettingsNavigationState(
     val conflictsVisible: Boolean
         get() = current == SettingsDestination.Conflicts
 
+    val externalCalendarsVisible: Boolean
+        get() = current == SettingsDestination.ExternalCalendars
+
     fun reduce(action: SettingsNavigationAction): SettingsNavigationState = when (action) {
         SettingsNavigationAction.OpenSettings ->
             if (isOpen) this else SettingsNavigationState(listOf(SettingsDestination.Root))
@@ -63,6 +68,9 @@ internal data class SettingsNavigationState(
         SettingsNavigationAction.OpenConflicts ->
             openChild(SettingsDestination.Conflicts)
 
+        SettingsNavigationAction.OpenExternalCalendars ->
+            openChild(SettingsDestination.ExternalCalendars)
+
         SettingsNavigationAction.Back -> when {
             stack.isEmpty() -> this
             stack.size == 1 -> SettingsNavigationState()
@@ -78,7 +86,9 @@ internal data class SettingsNavigationState(
 
     private fun openChild(destination: SettingsDestination): SettingsNavigationState {
         val canOpen = when (destination) {
-            SettingsDestination.SyncAndBackup -> current == SettingsDestination.Root
+            SettingsDestination.SyncAndBackup,
+            SettingsDestination.ExternalCalendars,
+            -> current == SettingsDestination.Root
 
             SettingsDestination.HttpServer,
             SettingsDestination.S3,
@@ -112,4 +122,5 @@ private val validSettingsPaths = setOf(
     listOf(SettingsDestination.Root, SettingsDestination.SyncAndBackup, SettingsDestination.HttpServer),
     listOf(SettingsDestination.Root, SettingsDestination.SyncAndBackup, SettingsDestination.S3),
     listOf(SettingsDestination.Root, SettingsDestination.SyncAndBackup, SettingsDestination.Conflicts),
+    listOf(SettingsDestination.Root, SettingsDestination.ExternalCalendars),
 )
