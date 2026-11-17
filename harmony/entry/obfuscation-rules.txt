@@ -1,0 +1,1 @@
+# Keep the Gallery and future domain entry points readable in local debug builds.

@@ -1,0 +1,259 @@
+# 清辉清单 HarmonyOS 任务模型
+
+## 1. 模型
+
+`data/TaskModels.ets` 定义任务页、日历和矩阵共用的领域模型。
+
+### Task
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `id` | `string` | 本地稳定 ID；实例使用 `seriesId::originalDate` |
+| `title` | `string` | 标题，保存前 trim 且不可为空 |
+| `note` | `string` | 备注 |
+| `projectId` | `string` | 清单 ID，默认 `inbox` |
+| `categoryId` | `string` | 分类 ID，默认 `life` |
+| `tagIds` | `string[]` | 标签 ID |
+| `scheduleDate` | `string` | `YYYY-MM-DD` |
+| `scheduleTime` | `string` | `HH:mm` |
+| `endDate` | `string` | 结束日期 |
+| `endTime` | `string` | 结束时间 |
+| `url` | `string` | 链接 |
+| `priority` | `string` | `none / low / medium / high` |
+| `completed` | `boolean` | 完成状态 |
+| `pinned` | `boolean` | 置顶 |
+| `parentId` | `string` | 父任务 |
+| `checklistJson` | `string` | 检查项 JSON |
+| `remindersJson` | `string` | 提醒 JSON |
+| `repeatJson` | `string` | 重复规则与实例状态 JSON |
+| `kanbanStatus` | `string` | 看板状态 |
+| `version` | `number` | 本地写入版本 |
+| `updatedAt` | `number` | epoch milliseconds |
+| `dirty` | `boolean` | 后续同步待上传 |
+| `deleted` | `boolean` | 软删除标记 |
+| `repeatSeriesId` | `string` | 派生字段，不持久化 |
+| `repeatInstanceDate` | `string` | 派生字段，不持久化 |
+
+数据库 schema 为 `2`。v1→v2 只增加 `end_time` 和 `url` 两个默认空字符串列，
+对应 Android 已有字段；其余字段继续使用既有 JSON。
+
+### 元数据
+
+- `TaskProject`：`id`、`name`、`archived`、`updatedAt`；
+- `TaskCategory`：`id`、`name`、`color`、`icon`、`updatedAt`；
+- `TaskTag`：`id`、`projectId`、`name`。
+
+检查项与提醒 JSON：
+
+- `checklistJson`：`[{id,title,completed}]`
+- `remindersJson`：`["09:30","18:00"]`
+- `tagIds` 直接保存标签 ID 数组
+
+## 2. 重复 JSON
+
+兼容 Android 的 `repeatJson` 形状：
+
+```json
+{
+  "enabled": true,
+  "type": "weekly",
+  "interval": 2,
+  "weekDays": [1],
+  "monthDays": [],
+  "months": [],
+  "endType": "count",
+  "endCount": 6,
+  "excludeDates": ["2026-11-16"],
+  "instances": {
+    "2026-11-09": {
+      "title": "单次改期",
+      "date": "2026-11-10",
+      "time": "18:00",
+      "completed": true
+    }
+  }
+}
+```
+
+约定：
+
+- `weekDays` 使用周日 `0` 到周六 `6`；
+- `endType` 为 `never / date / count`；
+- `monthDays` 遇到短月份时按当月最后一天；
+- `excludeDates` 记录跳过的原日期；
+- `instances` 以原日期为 key，覆盖单次标题、日期、时间、优先级、分类和完成；
+- `instances` 中 `date: null` 或 `deleted: true` 视为删除该次；
+- 清理重复时只清空系列规则，不生成未来任务记录。
+
+## 3. 写入语义
+
+- 新建：`version=1`、`dirty=true`、`deleted=false`；
+- 编辑：`version += 1`、`updated_at=Date.now()`、`dirty=true`；
+- 完成/取消完成：同一套版本递增；
+- 顺延：日期改为今天、时间清空；
+- 系列实例完成：只更新 `repeatJson.instances[originalDate]`；
+- 系列实例改期：只写实例 override，不新增数据库任务；
+- 跳过本次：写 `excludeDates` 并移除同日期实例；
+- 删除系列：`deleted=1` 软删除；
+- 读取默认过滤 `deleted=1`。
+
+## 4. 快速录入
+
+`data/QuickAddParser.ets` 是纯函数，输出 `ParsedQuickAdd`：
+
+- `title`：移除日期、时间、属性 token 后的净标题；
+- `dueDate`、`time`、`reminderTime`、`advanceMinutes`；
+- `priority`、`tagNames`、`projectName`。
+
+支持：
+
+- 今天、明天、后天、今晚、周末、下周几、月底、下月日期、具体年月日；
+- 中文时间、`14:30`、半小时/分钟/小时提前提醒；
+- `#标签`、`@清单`、`!高 / !中 / !低 / !p1 / !p2 / !p3`。
+
+快速录入 sheet 保存时：
+
+- `Task.title` 使用净标题；
+- `scheduleDate`、`scheduleTime` 使用有效时间 chip；
+- `remindersJson` 保存提醒时刻；
+- `projectId`、`tagIds`、`priority` 使用解析或手动覆盖结果；
+- 描述保持独立输入。
+
+chip 清除只抑制当前解析值，不改写用户原始输入。清除日期后该任务日期为空。
+
+## 5. 编辑器字段
+
+任务编辑器是 95% 高底部 Sheet，保存以下字段：
+
+- 标题、描述、日期、时间、完成状态；
+- 清单、分类、优先级；
+- 检查项、标签、多提醒；
+- 结束日期、结束时间、父任务、看板、链接、重复规则；
+- 重复实例范围：仅本次或整个系列；
+- 删除/跳过和未保存修改确认。
+
+提醒只保存 JSON，不调度系统通知。`url` 与 `endTime` 通过 schema v2 保存。
+
+## 6. 视图与投影
+
+### 今天
+
+- 已过期：未完成且 `scheduleDate < today`；
+- 今天：未完成且 `scheduleDate == today`；
+- 已完成：今天完成或今天到期的已完成任务；
+- 不计入未来的重复 occurrence。
+
+### 日历
+
+- 月网格以周一开头；
+- 查询窗口内动态展开普通任务和重复任务；
+- 跨日期任务覆盖每个日期；
+- 今天、选中、非本月、分类圆点、任务标题条和 `+N` 均由
+  `CalendarMonthData` 描述。
+
+### 矩阵
+
+- 重要：高/中优先级；
+- 紧急：3 天内到期或已逾期；
+- 已完成和软删除任务不进入矩阵；
+- 分类筛选只接受 `all` 或具体分类 ID。
+
+排序：
+
+1. 日历按完成状态、时间、标题；
+2. 矩阵按日期、优先级、更新时间；
+3. 任务列表按日期/时间、优先级、更新时间。
+
+## 7. 页面路径
+
+| 入口 | 行为 |
+| --- | --- |
+| 底栏任务 | 当前任务视图，保留筛选和已完成展开态 |
+| 底栏矩阵 | 四象限、分类筛选、独立象限滚动 |
+| 底栏日历 | 月视图、前后月、日期展开 |
+| 日历日期 | 月历内部展开当天任务 |
+| 日历任务 | 打开底部编辑器 Sheet；重复实例可选仅本次或系列 |
+| 矩阵任务卡 | 打开底部编辑器 Sheet，无完成动作 |
+| 抽屉收集箱/今天/项目 | 切换任务查询 |
+| 顶栏搜索 | 本地标题/备注搜索 |
+| 顶栏更多/设置 | 搜索/设置，搜索可转到任务编辑器 Sheet |
+| 设置 → 外观 | 跟随系统/浅色/深色 |
+
+编辑器是主壳 Overlay，不进入路由栈。保存/删除关闭后根页重查；系统返回先检查
+dirty 状态。搜索和设置仍使用 `NavPathStack`。
+
+## 8. Fixture 与截图
+
+业务页面测试数据只来自：
+
+```text
+design/parity/fixtures.json
+```
+
+seeder 按页面子集重置数据：
+
+```bash
+export QH_HDC_TARGET=127.0.0.1:15556
+python3 harmony/scripts/seed-parity-fixture.py today
+python3 harmony/scripts/seed-parity-fixture.py quickAdd
+python3 harmony/scripts/seed-parity-fixture.py editor
+python3 harmony/scripts/seed-parity-fixture.py calendar
+python3 harmony/scripts/seed-parity-fixture.py matrix
+```
+
+截图实例为 `1170×2532 / 480dpi / 390×844vp`。原始图和 390 宽图的高度都是
+844，不再使用 390×659 的压扁图。
+
+## 9. 自动检查
+
+```bash
+cd harmony
+hvigorw --mode module -p product=default -p module=entry@default assembleHap --no-daemon
+hvigorw test --mode module -p product=default -p module=entry@default --no-daemon
+```
+
+结果：
+
+- ArkTS type check 通过；
+- HAP 构建通过；
+- Hypium 55 个用例通过；
+- 快速录入覆盖 15 条固定向量和边界；
+- 检查项/提醒 JSON 覆盖往返、非法 JSON 和多提醒增删；
+- 重复投影覆盖每两周、月 31 日、闰日、结束日期/次数、跨月、跳过、
+  单次改期/完成和实例覆盖保留。
+
+## 10. 设备闭环
+
+统一 fixture 结果：
+
+- 今天：1 个逾期、2 个今天待办、1 个已完成；
+- 日历：5 个任务，今天格显示 2 条标题和 `+1`，明晚重复任务落在下一个周二；
+- 矩阵：四象限各 1 项，挂起工作筛选后从 4 项变为 2 项；
+- 日历 FAB 从选中日期 `2026-12-17` 打开快速录入，日期正确带入；
+- 日历任务打开编辑器并保存后，展开面板立即保持最新数据；
+- 跳过 12 月 1 日重复实例后，本月从 5 项变为 4 项；
+- 任务/矩阵/日历切换后，矩阵“工作”筛选、日历月份和展开日期都保留。
+- 输入“明天18:00整理本周项目计划 #本周 !高”后 chips 回显明天、18:00、
+  高优先级、`#本周`，净标题为“整理本周项目计划”。
+- 清除日期 chip 后保存，数据库 `schedule_date` 为空。
+- 编辑器 Sheet 背景可见，结束时间、父任务、看板、链接、检查项、标签和提醒
+  保存后重新打开仍在。
+- 修改未保存时系统返回弹出“放弃未保存的修改？”；放弃后数据库保持原值。
+- 键盘弹出时底部保存栏贴在 IME 上方。
+- 200% 字体下日期/时间 pill 和保存入口可见，不截断主操作。
+- 200% 字体下顶栏标题、日期、计数和 Gallery 分段说明不裁切。
+- 六种日历视图标题/日期正确，日/三日/周空档创建带入 13:00。
+- 日、周、月横滑单次翻一页；年视图点 11 月进入月视图并保留 17 日。
+- 分类筛选“学习”把今天计数从 3 降为 1，切视图、切 Tab 和重启后保持。
+- 列表滚动到“11月24日”后切月再返回，首个可见分组保持。
+
+补充交互验证：建立多个临时任务后，左下象限可独立滚动且左上象限不动；
+切 Tab 再返回时滚动位置保留。该辅助数据不进入 fixture 截图。
+
+## 11. 已知差异
+
+- 快速录入未知标签暂不自动创建标签元数据；
+- 项目、标签管理仍是默认/fixture 数据；
+- 提醒只保存，不调度系统通知；
+- 周时间轴窄列长标题仍会按最大行数截断，重叠任务暂不并排分栏；
+- 共享 SVG、Gallery 组件目录和空态语义图标已完成，详见 `M4B_PARITY.md`。

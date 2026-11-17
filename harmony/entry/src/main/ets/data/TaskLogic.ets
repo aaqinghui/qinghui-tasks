@@ -1,0 +1,207 @@
+import { Task, TaskPriority, TaskView, TaskViewData } from './TaskModels';
+
+let idSequence: number = 0;
+
+function pad2(value: number): string {
+  return value < 10 ? `0${value}` : `${value}`;
+}
+
+export function todayIso(now: Date = new Date()): string {
+  return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+}
+
+export function updatedDateIso(updatedAt: number): string {
+  return todayIso(new Date(updatedAt));
+}
+
+export function formatLongDate(isoDate: string): string {
+  const parts = isoDate.split('-');
+  if (parts.length !== 3) {
+    return isoDate;
+  }
+  const year = Number(parts[0]);
+  const month = Number(parts[1]);
+  const day = Number(parts[2]);
+  if (year < 2000 || month < 1 || month > 12 || day < 1 || day > 31) {
+    return isoDate;
+  }
+  const weekdays: string[] = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+  const weekday = weekdays[new Date(year, month - 1, day).getDay()];
+  return `${month}月${day}日 ${weekday}`;
+}
+
+export function newTaskId(): string {
+  idSequence += 1;
+  return `task-${Date.now()}-${idSequence}`;
+}
+
+export function canSaveTask(title: string): boolean {
+  return title.trim().length > 0;
+}
+
+export function cloneTask(task: Task): Task {
+  const copy = new Task(
+    task.id,
+    task.title,
+    task.note,
+    task.projectId,
+    task.categoryId,
+    task.scheduleDate,
+    task.scheduleTime,
+    task.priority
+  );
+  copy.tagIds = task.tagIds.slice();
+  copy.endDate = task.endDate;
+  copy.endTime = task.endTime;
+  copy.url = task.url;
+  copy.completed = task.completed;
+  copy.pinned = task.pinned;
+  copy.parentId = task.parentId;
+  copy.checklistJson = task.checklistJson;
+  copy.remindersJson = task.remindersJson;
+  copy.repeatJson = task.repeatJson;
+  copy.kanbanStatus = task.kanbanStatus;
+  copy.version = task.version;
+  copy.updatedAt = task.updatedAt;
+  copy.dirty = task.dirty;
+  copy.deleted = task.deleted;
+  copy.repeatSeriesId = task.repeatSeriesId;
+  copy.repeatInstanceDate = task.repeatInstanceDate;
+  return copy;
+}
+
+export function withCompleted(task: Task, completed: boolean, now: number = Date.now()): Task {
+  const copy = cloneTask(task);
+  copy.completed = completed;
+  copy.updatedAt = now;
+  copy.version = task.version + 1;
+  copy.dirty = true;
+  return copy;
+}
+
+export function withDeleted(task: Task, now: number = Date.now()): Task {
+  const copy = cloneTask(task);
+  copy.deleted = true;
+  copy.updatedAt = now;
+  copy.version = task.version + 1;
+  copy.dirty = true;
+  return copy;
+}
+
+export function isOverdue(task: Task, today: string): boolean {
+  return !task.completed && !task.deleted && task.scheduleDate.length > 0 && task.scheduleDate < today;
+}
+
+function comparePriorityThenUpdated(left: Task, right: Task): number {
+  const priorityDelta = TaskPriority.rank(right.priority) - TaskPriority.rank(left.priority);
+  if (priorityDelta !== 0) {
+    return priorityDelta;
+  }
+  return right.updatedAt - left.updatedAt;
+}
+
+function compareTime(left: Task, right: Task): number {
+  if (left.scheduleTime.length === 0 && right.scheduleTime.length > 0) {
+    return 1;
+  }
+  if (left.scheduleTime.length > 0 && right.scheduleTime.length === 0) {
+    return -1;
+  }
+  if (left.scheduleTime !== right.scheduleTime) {
+    return left.scheduleTime < right.scheduleTime ? -1 : 1;
+  }
+  return comparePriorityThenUpdated(left, right);
+}
+
+export function sortTasks(tasks: Task[], byTime: boolean): Task[] {
+  const sorted = tasks.slice();
+  sorted.sort((left: Task, right: Task): number => {
+    if (byTime) {
+      return compareTime(left, right);
+    }
+    if (left.scheduleDate !== right.scheduleDate) {
+      if (left.scheduleDate.length === 0) {
+        return 1;
+      }
+      if (right.scheduleDate.length === 0) {
+        return -1;
+      }
+      return left.scheduleDate < right.scheduleDate ? -1 : 1;
+    }
+    return comparePriorityThenUpdated(left, right);
+  });
+  return sorted;
+}
+
+function filterByProject(tasks: Task[], projectId: string): Task[] {
+  return tasks.filter((task: Task) => task.projectId === projectId);
+}
+
+export function buildTaskViewData(
+  tasks: Task[],
+  view: TaskView,
+  today: string = todayIso()
+): TaskViewData {
+  const result = new TaskViewData();
+  const visible = tasks.filter((task: Task) => !task.deleted);
+  let scoped = visible;
+  if (view.type === TaskView.inbox) {
+    scoped = filterByProject(visible, 'inbox');
+  } else if (view.type === TaskView.project) {
+    scoped = filterByProject(visible, view.projectId);
+  }
+
+  if (view.type === TaskView.today) {
+    const overdue = scoped.filter((task: Task) => isOverdue(task, today));
+    const current = scoped.filter((task: Task) =>
+      !task.completed && task.scheduleDate === today);
+    const completed = scoped.filter((task: Task) =>
+      task.completed && (task.scheduleDate === today || updatedDateIso(task.updatedAt) === today));
+    result.overdue = sortTasks(overdue, false);
+    result.current = sortTasks(current, true);
+    result.completed = sortTasks(completed, false);
+  } else {
+    result.current = sortTasks(scoped.filter((task: Task) => !task.completed), false);
+    result.completed = sortTasks(scoped.filter((task: Task) => task.completed), false);
+  }
+  return result;
+}
+
+export function countActiveTasks(tasks: Task[]): number {
+  return tasks.filter((task: Task) => !task.deleted && !task.completed).length;
+}
+
+export function countTodayTasks(tasks: Task[], today: string = todayIso()): number {
+  return tasks.filter((task: Task) =>
+    !task.deleted &&
+    !task.completed &&
+    task.scheduleDate.length > 0 &&
+    task.scheduleDate <= today).length;
+}
+
+export function makeNewTask(
+  title: string,
+  note: string,
+  projectId: string,
+  categoryId: string,
+  scheduleDate: string,
+  scheduleTime: string,
+  priority: string,
+  now: number = Date.now()
+): Task {
+  const task = new Task(
+    newTaskId(),
+    title.trim(),
+    note.trim(),
+    projectId,
+    categoryId,
+    scheduleDate,
+    scheduleTime,
+    priority
+  );
+  task.updatedAt = now;
+  task.version = 1;
+  task.dirty = true;
+  task.deleted = false;
+  return task;
+}

@@ -1,0 +1,19 @@
+import localUnitTest from './LocalUnit.test';
+import repeatProjectionTest from './RepeatProjection.test';
+import calendarMatrixTest from './CalendarMatrix.test';
+import quickAddParserTest from './QuickAddParser.test';
+import taskJsonTest from './TaskJson.test';
+import taskEditorLogicTest from './TaskEditorLogic.test';
+import iconCatalogTest from './IconCatalog.test';
+import calendarViewLogicTest from './CalendarViewLogic.test';
+
+export default function testsuite() {
+  localUnitTest();
+  repeatProjectionTest();
+  calendarMatrixTest();
+  quickAddParserTest();
+  taskJsonTest();
+  taskEditorLogicTest();
+  iconCatalogTest();
+  calendarViewLogicTest();
+}

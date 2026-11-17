@@ -1,0 +1,322 @@
+import { QhSpacing, qhColors } from '../theme/QinghuiTheme';
+import {
+  CalendarMonthStyle,
+  CalendarViewMode,
+  calendarRangeDates
+} from '../data/CalendarViewLogic';
+import { Task, TaskCategory } from '../data/TaskModels';
+import { CalendarMonthView } from './CalendarMonthView';
+import { QhCalendarAgenda } from './QhCalendarAgenda';
+import { QhCalendarListView } from './QhCalendarListView';
+import { QhCalendarYearView } from './QhCalendarYearView';
+import { QhChip } from './QhPrimitives';
+
+@ComponentV2
+export struct CalendarWorkspace {
+  @Param tasks: Task[] = [];
+  @Param categories: TaskCategory[] = [];
+  @Param today: string = '';
+  @Param dark: boolean = false;
+  @Param viewMode: string = CalendarViewMode.month;
+  @Param selectedDate: string = '';
+  @Param month: string = '';
+  @Param monthStyle: string = CalendarMonthStyle.schedule;
+  @Param categoryId: string = 'all';
+  @Param expandedDate: string = '';
+  @Event onViewModeChange: (mode: string) => void = (mode: string) => {};
+  @Event onSelectDate: (date: string) => void = (date: string) => {};
+  @Event onAnchorDateChange: (date: string) => void = (date: string) => {};
+  @Event onShiftRange: (delta: number) => void = (delta: number) => {};
+  @Event onShiftMonth: (delta: number) => void = (delta: number) => {};
+  @Event onShiftYear: (delta: number) => void = (delta: number) => {};
+  @Event onToday: () => void = () => {};
+  @Event onMonthStyleChange: (style: string) => void = (style: string) => {};
+  @Event onCategoryChange: (categoryId: string) => void = (categoryId: string) => {};
+  @Event onOpenMonth: (month: string) => void = (month: string) => {};
+  @Event onAddTask: (date: string, time: string) => void =
+    (date: string, time: string) => {};
+  @Event onEditTask: (task: Task) => void = (task: Task) => {};
+  @Event onToggleTask: (task: Task) => void = (task: Task) => {};
+  @Event onSkipTask: (task: Task) => void = (task: Task) => {};
+  @Event onCloseExpanded: () => void = () => {};
+
+  private modes(): string[] {
+    return [
+      CalendarViewMode.list,
+      CalendarViewMode.day,
+      CalendarViewMode.threeDay,
+      CalendarViewMode.week,
+      CalendarViewMode.month,
+      CalendarViewMode.year
+    ];
+  }
+
+  @Builder
+  viewStrip() {
+    Scroll() {
+      Row({ space: QhSpacing.xs }) {
+        ForEach(this.modes(), (mode: string) => {
+          QhChip({
+            label: CalendarViewMode.label(mode),
+            selected: this.viewMode === mode,
+            dark: this.dark,
+            onTap: () => {
+              this.onViewModeChange(mode);
+            }
+          })
+        }, (mode: string) => mode)
+      }
+      .padding({ left: QhSpacing.sm, right: QhSpacing.sm })
+    }
+    .width('100%')
+    .height(52)
+    .scrollable(ScrollDirection.Horizontal)
+    .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring)
+  }
+
+  @Builder
+  filterStrip() {
+    Scroll() {
+      Row({ space: QhSpacing.xs }) {
+        QhChip({
+          label: '全部',
+          selected: this.categoryId === 'all',
+          dark: this.dark,
+          onTap: () => {
+            this.onCategoryChange('all');
+          }
+        })
+        ForEach(this.categories, (category: TaskCategory) => {
+          QhChip({
+            label: `${category.icon} ${category.name}`,
+            selected: this.categoryId === category.id,
+            dark: this.dark,
+            onTap: () => {
+              this.onCategoryChange(category.id);
+            }
+          })
+        }, (category: TaskCategory) => category.id)
+      }
+      .padding({ left: QhSpacing.sm, right: QhSpacing.sm })
+    }
+    .width('100%')
+    .height(52)
+    .scrollable(ScrollDirection.Horizontal)
+    .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring)
+  }
+
+  @Builder
+  listView() {
+    QhCalendarListView({
+      tasks: this.tasks,
+      categories: this.categories,
+      month: this.month,
+      selectedDate: this.selectedDate,
+      today: this.today,
+      categoryId: this.categoryId,
+      dark: this.dark,
+      onShiftMonth: (delta: number) => {
+        this.onShiftMonth(delta);
+      },
+      onToday: () => {
+        this.onToday();
+      },
+      onAddTask: (date: string) => {
+        this.onAddTask(date, '');
+      },
+      onEditTask: (task: Task) => {
+        this.onEditTask(task);
+      },
+      onToggleTask: (task: Task) => {
+        this.onToggleTask(task);
+      },
+      onSkipTask: (task: Task) => {
+        this.onSkipTask(task);
+      }
+    })
+  }
+
+  @Builder
+  agendaView(dayCount: number) {
+    QhCalendarAgenda({
+      tasks: this.tasks,
+      categories: this.categories,
+      dates: calendarRangeDates(
+        this.selectedDate,
+        dayCount === 1
+          ? CalendarViewMode.day
+          : (dayCount === 3 ? CalendarViewMode.threeDay : CalendarViewMode.week)
+      ),
+      today: this.today,
+      categoryId: this.categoryId,
+      dark: this.dark,
+      onShiftPage: (delta: number) => {
+        this.onShiftRange(delta);
+      },
+      onToday: () => {
+        this.onToday();
+      },
+      onAddTask: (date: string, time: string) => {
+        this.onAddTask(date, time);
+      },
+      onEditTask: (task: Task) => {
+        this.onEditTask(task);
+      },
+      onSelectDate: (date: string) => {
+        this.onAnchorDateChange(date);
+      }
+    })
+  }
+
+  @Builder
+  monthView() {
+    CalendarMonthView({
+      tasks: this.tasks,
+      categories: this.categories,
+      month: this.month,
+      selectedDate: this.selectedDate,
+      expandedDate: this.expandedDate,
+      styleMode: this.monthStyle,
+      today: this.today,
+      dark: this.dark,
+      onStyleChange: (style: string) => {
+        this.onMonthStyleChange(style);
+      },
+      onShiftMonth: (delta: number) => {
+        this.onShiftMonth(delta);
+      },
+      onSelectDate: (date: string) => {
+        this.onSelectDate(date);
+      },
+      onAnchorDateChange: (date: string) => {
+        this.onAnchorDateChange(date);
+      },
+      onToday: () => {
+        this.onToday();
+      },
+      onCloseExpanded: () => {
+        this.onCloseExpanded();
+      },
+      onAddTask: (date: string) => {
+        this.onAddTask(date, '');
+      },
+      onEditTask: (task: Task) => {
+        this.onEditTask(task);
+      },
+      onToggleTask: (task: Task) => {
+        this.onToggleTask(task);
+      },
+      onSkipTask: (task: Task) => {
+        this.onSkipTask(task);
+      }
+    })
+  }
+
+  @Builder
+  yearView() {
+    QhCalendarYearView({
+      tasks: this.tasks,
+      categories: this.categories,
+      selectedDate: this.selectedDate,
+      today: this.today,
+      categoryId: this.categoryId,
+      dark: this.dark,
+      onShiftYear: (delta: number) => {
+        this.onShiftYear(delta);
+      },
+      onToday: () => {
+        this.onToday();
+      },
+      onOpenMonth: (month: string) => {
+        this.onOpenMonth(month);
+      }
+    })
+  }
+
+  @Builder
+  retainedModes() {
+    Column() {
+      this.listView()
+    }
+    .width('100%')
+    .height('100%')
+    .visibility(this.viewMode === CalendarViewMode.list
+      ? Visibility.Visible
+      : Visibility.None)
+    .accessibilityLevel(this.viewMode === CalendarViewMode.list
+      ? 'auto'
+      : 'no-hide-descendants')
+    Column() {
+      this.agendaView(1)
+    }
+    .width('100%')
+    .height('100%')
+    .visibility(this.viewMode === CalendarViewMode.day
+      ? Visibility.Visible
+      : Visibility.None)
+    .accessibilityLevel(this.viewMode === CalendarViewMode.day
+      ? 'auto'
+      : 'no-hide-descendants')
+    Column() {
+      this.agendaView(3)
+    }
+    .width('100%')
+    .height('100%')
+    .visibility(this.viewMode === CalendarViewMode.threeDay
+      ? Visibility.Visible
+      : Visibility.None)
+    .accessibilityLevel(this.viewMode === CalendarViewMode.threeDay
+      ? 'auto'
+      : 'no-hide-descendants')
+    Column() {
+      this.agendaView(7)
+    }
+    .width('100%')
+    .height('100%')
+    .visibility(this.viewMode === CalendarViewMode.week
+      ? Visibility.Visible
+      : Visibility.None)
+    .accessibilityLevel(this.viewMode === CalendarViewMode.week
+      ? 'auto'
+      : 'no-hide-descendants')
+    Column() {
+      this.monthView()
+    }
+    .width('100%')
+    .height('100%')
+    .visibility(this.viewMode === CalendarViewMode.month
+      ? Visibility.Visible
+      : Visibility.None)
+    .accessibilityLevel(this.viewMode === CalendarViewMode.month
+      ? 'auto'
+      : 'no-hide-descendants')
+    Column() {
+      this.yearView()
+    }
+    .width('100%')
+    .height('100%')
+    .visibility(this.viewMode === CalendarViewMode.year
+      ? Visibility.Visible
+      : Visibility.None)
+    .accessibilityLevel(this.viewMode === CalendarViewMode.year
+      ? 'auto'
+      : 'no-hide-descendants')
+  }
+
+  build() {
+    Column() {
+      this.viewStrip()
+      this.filterStrip()
+      Stack() {
+        this.retainedModes()
+      }
+      .layoutWeight(1)
+      .width('100%')
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor(qhColors(this.dark).canvas)
+  }
+}

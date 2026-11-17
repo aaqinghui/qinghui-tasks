@@ -1,0 +1,940 @@
+import { common, ConfigurationConstant } from '@kit.AbilityKit';
+import { BusinessError } from '@kit.BasicServicesKit';
+import { KeyboardAvoidMode, window } from '@kit.ArkUI';
+import { QhBottomBar, QhTopBar } from '../components/QhNavigation';
+import { QhButton, QhFloatingActionButton } from '../components/QhPrimitives';
+import { QhEmptyState } from '../components/QhBusiness';
+import { QhDialog, QhSnackbar } from '../components/QhFeedback';
+import { TaskDrawer } from '../components/TaskDrawer';
+import { TaskActionSheet } from '../components/TaskActionSheet';
+import { CalendarWorkspace } from '../components/CalendarWorkspace';
+import { MatrixView } from '../components/MatrixView';
+import { TaskListView } from '../components/TaskListView';
+import { TaskQuickAddSheet } from '../components/TaskQuickAddSheet';
+import { GallerySnackbar } from '../data/GalleryData';
+import { AppPreferences, ThemeMode } from '../data/AppPreferences';
+import {
+  buildTaskViewData,
+  countActiveTasks,
+  countTodayTasks,
+  formatLongDate,
+  todayIso
+} from '../data/TaskLogic';
+import {
+  Task,
+  TaskCategory,
+  TaskProject,
+  TaskTag,
+  TaskView,
+  TaskViewData
+} from '../data/TaskModels';
+import { TaskRepository } from '../data/TaskRepository';
+import {
+  buildMatrixBoard,
+  shiftMonth,
+  shiftSelectedDateMonth
+} from '../data/CalendarMatrixLogic';
+import {
+  CalendarMonthStyle,
+  calendarViewSubtitle,
+  calendarViewTaskCount,
+  CalendarViewMode,
+  isCalendarMonthStyle,
+  isCalendarViewMode,
+  normalizeCalendarSelection,
+  shiftCalendarViewDate,
+  shiftSelectedDateYear
+} from '../data/CalendarViewLogic';
+import {
+  isValidIsoDate,
+  withRepeatInstanceCompleted,
+  withRepeatInstanceSkipped
+} from '../data/RepeatProjection';
+import { SettingsPlaceholderPage } from './SettingsPlaceholderPage';
+import { TaskEditorPage } from './TaskEditorPage';
+import { TaskSearchPage } from './TaskSearchPage';
+import {
+  QhColors,
+  QhControl,
+  QhSpacing,
+  QhType,
+  qhColors
+} from '../theme/QinghuiTheme';
+
+@Entry
+@ComponentV2
+struct Index {
+  private pathStack: NavPathStack = new NavPathStack();
+  @Local dark: boolean = false;
+  @Local themeMode: string = ThemeMode.system;
+  @Local loading: boolean = true;
+  @Local initError: string = '';
+  @Local tasks: Task[] = [];
+  @Local projects: TaskProject[] = [];
+  @Local categories: TaskCategory[] = [];
+  @Local tags: TaskTag[] = [];
+  @Local selectedView: TaskView = TaskView.todayView();
+  @Local viewData: TaskViewData = new TaskViewData();
+  @Local listRevision: number = 0;
+  @Local inboxCount: number = 0;
+  @Local todayCount: number = 0;
+  @Local bottomSelected: number = 0;
+  @Local drawerOpen: boolean = false;
+  @Local moreSheetOpen: boolean = false;
+  @Local quickAddOpen: boolean = false;
+  @Local quickAddInitialDate: string = todayIso();
+  @Local quickAddInitialTime: string = '';
+  @Local editorOpen: boolean = false;
+  @Local editorTaskId: string = '';
+  @Local editorDirty: boolean = false;
+  @Local editorDiscardOpen: boolean = false;
+  @Local completedExpanded: boolean = false;
+  @Local calendarMonth: string = todayIso().substring(0, 7);
+  @Local calendarSelectedDate: string = todayIso();
+  @Local calendarExpandedDate: string = '';
+  @Local calendarViewMode: string = CalendarViewMode.month;
+  @Local calendarMonthStyle: string = CalendarMonthStyle.schedule;
+  @Local calendarCategoryId: string = 'all';
+  @Local matrixCategoryId: string = 'all';
+  @Local snackbarVisible: boolean = false;
+  @Local snackbarMessage: string = '';
+  @Local snackbarAction: string = '';
+  @Local undoTaskId: string = '';
+
+  aboutToAppear(): void {
+    this.getUIContext().setKeyboardAvoidMode(KeyboardAvoidMode.RESIZE_WITH_CARET);
+    this.dark = this.resolveDark(this.themeMode);
+    this.applySystemBars();
+    this.initialize();
+  }
+
+  onBackPress(): boolean {
+    if (this.editorDiscardOpen) {
+      this.editorDiscardOpen = false;
+      return true;
+    }
+    if (this.editorOpen) {
+      if (this.editorDirty) {
+        this.editorDiscardOpen = true;
+      } else {
+        this.closeEditor();
+      }
+      return true;
+    }
+    if (this.quickAddOpen) {
+      this.quickAddOpen = false;
+      return true;
+    }
+    if (this.bottomSelected === 2 && this.calendarExpandedDate.length > 0) {
+      this.calendarExpandedDate = '';
+      return true;
+    }
+    if (this.drawerOpen) {
+      this.drawerOpen = false;
+      return true;
+    }
+    if (this.pathStack.size() > 0) {
+      this.pathStack.pop();
+      return true;
+    }
+    return false;
+  }
+
+  private applySystemBars(): void {
+    const colors: QhColors = qhColors(this.dark);
+    const hostContext = this.getUIContext().getHostContext();
+    if (hostContext === undefined) {
+      return;
+    }
+    window.getLastWindow(hostContext as common.UIAbilityContext).then((windowClass: window.Window) => {
+      windowClass.setWindowSystemBarProperties({
+        statusBarColor: colors.surface,
+        statusBarContentColor: colors.ink,
+        navigationBarColor: colors.surface,
+        navigationBarContentColor: colors.ink,
+        enableStatusBarAnimation: true,
+        enableNavigationBarAnimation: true
+      }).catch((error: BusinessError) => {
+        console.error(`Task shell system bar update failed: ${error.message}`);
+      });
+    }).catch((error: BusinessError) => {
+      console.error(`Task shell window lookup failed: ${error.message}`);
+    });
+  }
+
+  private resolveDark(mode: string): boolean {
+    if (mode === ThemeMode.dark) {
+      return true;
+    }
+    if (mode === ThemeMode.light) {
+      return false;
+    }
+    const hostContext = this.getUIContext().getHostContext();
+    if (hostContext === undefined) {
+      return false;
+    }
+    const abilityContext = hostContext as common.UIAbilityContext;
+    return abilityContext.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
+  }
+
+  private async changeThemeMode(mode: string): Promise<void> {
+    this.themeMode = mode;
+    this.dark = this.resolveDark(mode);
+    this.applySystemBars();
+    try {
+      await AppPreferences.shared().setThemeMode(mode);
+    } catch (error) {
+      console.error('QH theme preference save failed');
+    }
+  }
+
+  private async initialize(): Promise<void> {
+    this.loading = true;
+    this.initError = '';
+    try {
+      const hostContext = this.getUIContext().getHostContext();
+      if (hostContext === undefined) {
+        throw new Error('UIAbilityContext is unavailable');
+      }
+      await TaskRepository.shared().initialize(hostContext as common.UIAbilityContext);
+      await AppPreferences.shared().initialize(hostContext as common.UIAbilityContext);
+      this.themeMode = await AppPreferences.shared().getThemeMode();
+      this.dark = this.resolveDark(this.themeMode);
+      const savedView = await AppPreferences.shared().getCalendarView();
+      const savedDate = await AppPreferences.shared().getCalendarSelectedDate();
+      const savedStyle = await AppPreferences.shared().getCalendarMonthStyle();
+      const savedCategory = await AppPreferences.shared().getCalendarCategory();
+      this.calendarViewMode = isCalendarViewMode(savedView) ? savedView : CalendarViewMode.month;
+      this.calendarSelectedDate = isValidIsoDate(savedDate) ? savedDate : todayIso();
+      this.calendarMonth = this.calendarSelectedDate.substring(0, 7);
+      this.calendarMonthStyle = isCalendarMonthStyle(savedStyle)
+        ? savedStyle
+        : CalendarMonthStyle.schedule;
+      this.calendarCategoryId = savedCategory.length > 0 ? savedCategory : 'all';
+      this.applySystemBars();
+      await this.reload();
+    } catch (error) {
+      this.initError = '本地数据初始化失败，请重试。';
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  private async reload(): Promise<void> {
+    const repository = TaskRepository.shared();
+    const today = todayIso();
+    this.tasks = await repository.getAllTasks();
+    this.projects = await repository.getProjects();
+    this.categories = await repository.getCategories();
+    this.tags = await repository.getTags();
+    if (this.calendarCategoryId !== 'all' &&
+      !this.categories.some((category: TaskCategory) => category.id === this.calendarCategoryId)) {
+      this.calendarCategoryId = 'all';
+    }
+    this.viewData = await repository.getTaskView(this.selectedView, today);
+    this.inboxCount = countActiveTasks(
+      this.tasks.filter((task: Task) => task.projectId === 'inbox')
+    );
+    this.todayCount = countTodayTasks(this.tasks, today);
+    this.listRevision += 1;
+    console.info(
+      `QH task reload: ${this.selectedView.title} active=${this.viewData.activeCount()} ` +
+      `tasks=${this.tasks.length} first=${this.tasks.length > 0 ? this.tasks[0].title : ''}`
+    );
+  }
+
+  private async selectView(view: TaskView): Promise<void> {
+    this.selectedView = view;
+    this.bottomSelected = 0;
+    this.drawerOpen = false;
+    this.loading = true;
+    try {
+      await this.reload();
+    } catch (error) {
+      this.initError = '任务加载失败，请重试。';
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  private async toggleTask(task: Task): Promise<void> {
+    try {
+      let updated: Task | undefined = undefined;
+      if (task.repeatInstanceDate.length > 0 && task.repeatSeriesId.length > 0) {
+        const series = await TaskRepository.shared().getTask(task.repeatSeriesId);
+        if (series === undefined) {
+          throw new Error('Repeat series is unavailable');
+        }
+        const next = withRepeatInstanceCompleted(series, task.repeatInstanceDate, !task.completed);
+        updated = await TaskRepository.shared().saveTask(next, false);
+      } else {
+        updated = await TaskRepository.shared().setTaskCompleted(task.id, !task.completed);
+      }
+      await this.reload();
+      if (updated !== undefined && updated.completed && !task.completed) {
+        this.showSnackbar(GallerySnackbar.message, GallerySnackbar.action, updated.id);
+      }
+    } catch (error) {
+      this.showSnackbar('任务状态更新失败，请重试。', '', '');
+    }
+  }
+
+  private async skipRepeatOccurrence(task: Task): Promise<void> {
+    if (task.repeatSeriesId.length === 0 || task.repeatInstanceDate.length === 0) {
+      return;
+    }
+    try {
+      const series = await TaskRepository.shared().getTask(task.repeatSeriesId);
+      if (series === undefined) {
+        throw new Error('Repeat series is unavailable');
+      }
+      const updated = withRepeatInstanceSkipped(series, task.repeatInstanceDate);
+      await TaskRepository.shared().saveTask(updated, false);
+      await this.reload();
+      this.showSnackbar('已跳过本次重复任务', '', '');
+    } catch (error) {
+      this.showSnackbar('跳过本次失败，请重试。', '', '');
+    }
+  }
+
+  private async undoCompletion(): Promise<void> {
+    if (this.undoTaskId.length === 0) {
+      return;
+    }
+    try {
+      await TaskRepository.shared().setTaskCompleted(this.undoTaskId, false);
+      this.snackbarVisible = false;
+      this.undoTaskId = '';
+      await this.reload();
+    } catch (error) {
+      this.showSnackbar('撤销失败，请重试。', '', '');
+    }
+  }
+
+  private async postponeOverdue(): Promise<void> {
+    if (this.viewData.overdue.length === 0) {
+      return;
+    }
+    let postponed = 0;
+    try {
+      for (let index = 0; index < this.viewData.overdue.length; index += 1) {
+        if (await TaskRepository.shared().postponeTask(this.viewData.overdue[index].id, todayIso())) {
+          postponed += 1;
+        }
+      }
+      await this.reload();
+      this.showSnackbar(`已顺延 ${postponed} 个任务`, '', '');
+    } catch (error) {
+      this.showSnackbar('顺延失败，请重试。', '', '');
+    }
+  }
+
+  private showSnackbar(message: string, action: string, undoTaskId: string): void {
+    this.snackbarMessage = message;
+    this.snackbarAction = action;
+    this.undoTaskId = undoTaskId;
+    this.snackbarVisible = true;
+  }
+
+  private openEditor(task: Task): void {
+    this.openEditorById(task.id);
+  }
+
+  private openEditorById(taskId: string): void {
+    this.editorTaskId = taskId;
+    this.editorDirty = false;
+    this.editorOpen = true;
+  }
+
+  private closeEditor(): void {
+    this.editorOpen = false;
+    this.editorDirty = false;
+    this.editorDiscardOpen = false;
+  }
+
+  private openQuickAdd(date: string, time: string = ''): void {
+    this.quickAddInitialDate = date;
+    this.quickAddInitialTime = time;
+    this.quickAddOpen = true;
+  }
+
+  private selectCalendarDate(date: string): void {
+    this.calendarSelectedDate = date;
+    this.calendarMonth = date.substring(0, 7);
+    if (this.calendarExpandedDate === date) {
+      this.calendarExpandedDate = '';
+    } else {
+      this.calendarExpandedDate = date;
+    }
+    AppPreferences.shared().setCalendarSelectedDate(date).catch(() => {
+      console.error('QH calendar date preference save failed');
+    });
+  }
+
+  private anchorCalendarDate(date: string): void {
+    this.calendarSelectedDate = date;
+    this.calendarMonth = date.substring(0, 7);
+    this.calendarExpandedDate = '';
+    AppPreferences.shared().setCalendarSelectedDate(date).catch(() => {
+      console.error('QH calendar date preference save failed');
+    });
+  }
+
+  private changeCalendarView(mode: string): void {
+    this.calendarViewMode = isCalendarViewMode(mode) ? mode : CalendarViewMode.month;
+    this.calendarExpandedDate = '';
+    AppPreferences.shared().setCalendarView(this.calendarViewMode).catch(() => {
+      console.error('QH calendar view preference save failed');
+    });
+  }
+
+  private changeCalendarMonthStyle(style: string): void {
+    this.calendarMonthStyle = isCalendarMonthStyle(style)
+      ? style
+      : CalendarMonthStyle.schedule;
+    this.calendarExpandedDate = '';
+    AppPreferences.shared().setCalendarMonthStyle(this.calendarMonthStyle).catch(() => {
+      console.error('QH calendar style preference save failed');
+    });
+  }
+
+  private changeCalendarCategory(categoryId: string): void {
+    this.calendarCategoryId = categoryId;
+    this.calendarExpandedDate = '';
+    AppPreferences.shared().setCalendarCategory(categoryId).catch(() => {
+      console.error('QH calendar category preference save failed');
+    });
+  }
+
+  private shiftCalendarMonth(delta: number): void {
+    this.calendarMonth = shiftMonth(this.calendarMonth, delta);
+    this.calendarSelectedDate = shiftSelectedDateMonth(this.calendarSelectedDate, delta);
+    this.calendarExpandedDate = '';
+    AppPreferences.shared().setCalendarSelectedDate(this.calendarSelectedDate).catch(() => {
+      console.error('QH calendar date preference save failed');
+    });
+  }
+
+  private shiftCalendarRange(delta: number): void {
+    this.anchorCalendarDate(
+      shiftCalendarViewDate(this.calendarSelectedDate, this.calendarViewMode, delta)
+    );
+  }
+
+  private shiftCalendarYear(delta: number): void {
+    this.anchorCalendarDate(shiftSelectedDateYear(this.calendarSelectedDate, delta));
+  }
+
+  private openCalendarMonth(month: string): void {
+    this.calendarSelectedDate = normalizeCalendarSelection(this.calendarSelectedDate, month);
+    this.calendarMonth = month;
+    this.calendarExpandedDate = '';
+    this.changeCalendarView(CalendarViewMode.month);
+    AppPreferences.shared().setCalendarSelectedDate(this.calendarSelectedDate).catch(() => {
+      console.error('QH calendar date preference save failed');
+    });
+  }
+
+  private jumpCalendarToday(): void {
+    this.anchorCalendarDate(todayIso());
+  }
+
+  private openSettings(): void {
+    this.drawerOpen = false;
+    this.pathStack.pushPathByName('settings', '', true);
+  }
+
+  private openSearch(): void {
+    this.moreSheetOpen = false;
+    this.drawerOpen = false;
+    this.pathStack.pushPathByName('search', '', true);
+  }
+
+  private openSearchedTask(taskId: string): void {
+    this.pathStack.pop();
+    this.openEditorById(taskId);
+  }
+
+  private async saveQuickTask(task: Task): Promise<void> {
+    try {
+      await TaskRepository.shared().saveTask(task, true);
+      this.quickAddOpen = false;
+      await this.reload();
+    } catch (error) {
+      this.quickAddOpen = false;
+      this.showSnackbar('任务保存失败，请重试。', '', '');
+    }
+  }
+
+  private taskTitle(): string {
+    if (this.bottomSelected === 1) {
+      return '矩阵';
+    }
+    if (this.bottomSelected === 2) {
+      return '日历';
+    }
+    return this.selectedView.title;
+  }
+
+  private taskSubtitle(): string {
+    if (this.bottomSelected === 1) {
+      return '高/中优先级重要 · 3 天内到期紧急';
+    }
+    if (this.bottomSelected === 2) {
+      return `${CalendarViewMode.label(this.calendarViewMode)} · ${
+        calendarViewSubtitle(
+          this.calendarViewMode,
+          this.calendarSelectedDate,
+          this.calendarMonth
+        )
+      }`;
+    }
+    if (this.selectedView.type === TaskView.today) {
+      return formatLongDate(todayIso());
+    }
+    if (this.selectedView.type === TaskView.inbox) {
+      return '未分项目任务';
+    }
+    return `${this.selectedView.title}清单`;
+  }
+
+  private taskMetaLabel(): string {
+    if (this.loading) {
+      return '';
+    }
+    if (this.bottomSelected === 1) {
+      return `${buildMatrixBoard(this.tasks, todayIso(), this.matrixCategoryId).totalTasks} 项待整理`;
+    }
+    if (this.bottomSelected === 2) {
+      return `${calendarViewTaskCount(
+        this.tasks,
+        this.calendarViewMode,
+        this.calendarSelectedDate,
+        this.calendarMonth,
+        this.calendarCategoryId,
+        false
+      )} 项日程`;
+    }
+    return `${this.viewData.activeCount()} 项待完成`;
+  }
+
+  private quickAddProjectId(): string {
+    return this.selectedView.type === TaskView.project ? this.selectedView.projectId : 'inbox';
+  }
+
+  @Builder
+  taskPage() {
+    Column() {
+      Stack({ alignContent: Alignment.BottomEnd }) {
+        ForEach([this.listRevision], (revision: number) => {
+          TaskListView({
+            data: this.viewData,
+            categories: this.categories,
+            tags: this.tags,
+            today: todayIso(),
+            dark: this.dark,
+            currentSectionTitle: this.selectedView.type === TaskView.today
+              ? '今天'
+              : (this.selectedView.type === TaskView.inbox ? '收集箱' : '待办'),
+            emptyIconKind: this.selectedView.type === TaskView.today
+              ? 'today'
+              : (this.selectedView.type === TaskView.inbox ? 'inbox' : 'folder_open'),
+            emptyTitle: this.selectedView.type === TaskView.today
+              ? '今天还没有安排'
+              : (this.selectedView.type === TaskView.inbox
+                ? '收集箱是空的'
+                : '这份清单还没有任务'),
+            emptyBody: this.selectedView.type === TaskView.today
+              ? '轻触右下角的 +，记下一件要做的事'
+              : (this.selectedView.type === TaskView.inbox
+                ? '先记下来，稍后再整理到合适的清单'
+                : '轻触右下角的 +，把要做的事放进这份清单'),
+            completedExpanded: this.completedExpanded,
+            onToggleTask: (task: Task) => {
+              this.toggleTask(task);
+            },
+            onEditTask: (task: Task) => {
+              this.openEditor(task);
+            },
+            onToggleCompleted: () => {
+              this.completedExpanded = !this.completedExpanded;
+            },
+            onPostponeOverdue: () => {
+              this.postponeOverdue();
+            }
+          })
+        }, (revision: number) => revision.toString())
+        QhFloatingActionButton({
+          dark: this.dark,
+          onTap: () => {
+            this.openQuickAdd(todayIso());
+          }
+        })
+          .margin({ right: QhSpacing.md, bottom: QhSpacing.md })
+      }
+      .width('100%')
+      .height('100%')
+    }
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder
+  matrixPage() {
+    MatrixView({
+      tasks: this.tasks,
+      categories: this.categories,
+      today: todayIso(),
+      dark: this.dark,
+      selectedCategoryId: this.matrixCategoryId,
+      onSelectCategory: (categoryId: string) => {
+        this.matrixCategoryId = categoryId;
+      },
+      onEditTask: (task: Task) => {
+        this.openEditor(task);
+      },
+      onAddTask: () => {
+        this.openQuickAdd(todayIso());
+      }
+    })
+  }
+
+  @Builder
+  calendarPage() {
+    Column() {
+      CalendarWorkspace({
+        tasks: this.tasks,
+        categories: this.categories,
+        today: todayIso(),
+        dark: this.dark,
+        viewMode: this.calendarViewMode,
+        selectedDate: this.calendarSelectedDate,
+        month: this.calendarMonth,
+        monthStyle: this.calendarMonthStyle,
+        categoryId: this.calendarCategoryId,
+        expandedDate: this.calendarExpandedDate,
+        onViewModeChange: (mode: string) => {
+          this.changeCalendarView(mode);
+        },
+        onSelectDate: (date: string) => {
+          this.selectCalendarDate(date);
+        },
+        onAnchorDateChange: (date: string) => {
+          this.anchorCalendarDate(date);
+        },
+        onShiftRange: (delta: number) => {
+          this.shiftCalendarRange(delta);
+        },
+        onShiftMonth: (delta: number) => {
+          this.shiftCalendarMonth(delta);
+        },
+        onShiftYear: (delta: number) => {
+          this.shiftCalendarYear(delta);
+        },
+        onToday: () => {
+          this.jumpCalendarToday();
+        },
+        onMonthStyleChange: (style: string) => {
+          this.changeCalendarMonthStyle(style);
+        },
+        onCategoryChange: (categoryId: string) => {
+          this.changeCalendarCategory(categoryId);
+        },
+        onOpenMonth: (month: string) => {
+          this.openCalendarMonth(month);
+        },
+        onAddTask: (date: string, time: string) => {
+          this.openQuickAdd(date, time);
+        },
+        onEditTask: (task: Task) => {
+          this.openEditor(task);
+        },
+        onToggleTask: (task: Task) => {
+          this.toggleTask(task);
+        },
+        onSkipTask: (task: Task) => {
+          this.skipRepeatOccurrence(task);
+        },
+        onCloseExpanded: () => {
+          this.calendarExpandedDate = '';
+        }
+      })
+    }
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder
+  bodyContent() {
+    if (this.loading) {
+      Column({ space: QhSpacing.sm }) {
+        Text('正在准备本地任务…')
+          .fontSize(QhType.bodyMediumSize)
+          .fontColor(qhColors(this.dark).muted)
+      }
+      .width('100%')
+      .height('100%')
+      .justifyContent(FlexAlign.Center)
+    } else if (this.initError.length > 0) {
+      Column({ space: QhSpacing.md }) {
+        QhEmptyState({
+          dark: this.dark,
+          title: '任务暂时无法读取',
+          body: this.initError,
+          emptyHeight: 200,
+          iconKind: 'close',
+          tone: 'danger'
+        })
+        QhButton({
+          label: '重试',
+          tone: 'primary',
+          dark: this.dark,
+          onTap: () => {
+            this.initialize();
+          }
+        })
+      }
+      .width('100%')
+      .height('100%')
+      .justifyContent(FlexAlign.Center)
+    } else {
+      Stack() {
+        Column() {
+          this.taskPage()
+        }
+        .width('100%')
+        .height('100%')
+        .visibility(this.bottomSelected === 0 ? Visibility.Visible : Visibility.None)
+        .accessibilityLevel(this.bottomSelected === 0 ? 'auto' : 'no-hide-descendants')
+        Column() {
+          this.matrixPage()
+        }
+        .width('100%')
+        .height('100%')
+        .visibility(this.bottomSelected === 1 ? Visibility.Visible : Visibility.None)
+        .accessibilityLevel(this.bottomSelected === 1 ? 'auto' : 'no-hide-descendants')
+        Column() {
+          this.calendarPage()
+        }
+        .width('100%')
+        .height('100%')
+        .visibility(this.bottomSelected === 2 ? Visibility.Visible : Visibility.None)
+        .accessibilityLevel(this.bottomSelected === 2 ? 'auto' : 'no-hide-descendants')
+      }
+      .width('100%')
+      .height('100%')
+    }
+  }
+
+  @Builder
+  mainShell() {
+    Stack({ alignContent: Alignment.Center }) {
+      Column() {
+        QhTopBar({
+          title: this.taskTitle(),
+          subtitle: this.taskSubtitle(),
+          metaLabel: this.taskMetaLabel(),
+          dark: this.dark,
+          showMenu: true,
+          showSearch: this.bottomSelected === 0,
+          showMore: this.bottomSelected === 0,
+          showAdd: false,
+          onMenu: () => {
+            this.drawerOpen = true;
+          },
+          onSearch: () => {
+            this.openSearch();
+          },
+          onMore: () => {
+            this.moreSheetOpen = true;
+          }
+        })
+        Column() {
+          this.bodyContent()
+        }
+        .layoutWeight(1)
+        .width('100%')
+        QhBottomBar({
+          selected: this.bottomSelected,
+          dark: this.dark,
+          onSelect: (index: number) => {
+            this.bottomSelected = index;
+            this.drawerOpen = false;
+          }
+        })
+      }
+      .width('100%')
+      .height('100%')
+      .backgroundColor(qhColors(this.dark).canvas)
+      if (this.drawerOpen) {
+        TaskDrawer({
+          projects: this.projects,
+          selectedView: this.selectedView,
+          inboxCount: this.inboxCount,
+          todayCount: this.todayCount,
+          dark: this.dark,
+          onClose: () => {
+            this.drawerOpen = false;
+          },
+          onSelectView: (view: TaskView) => {
+            this.selectView(view);
+          },
+          onOpenSettings: () => {
+            this.openSettings();
+          }
+        })
+      }
+      if (this.moreSheetOpen) {
+        TaskActionSheet({
+          dark: this.dark,
+          onClose: () => {
+            this.moreSheetOpen = false;
+          },
+          onSearch: () => {
+            this.openSearch();
+          },
+          onSettings: () => {
+            this.moreSheetOpen = false;
+            this.openSettings();
+          }
+        })
+      }
+      if (this.quickAddOpen) {
+        TaskQuickAddSheet({
+          projects: this.projects,
+          categories: this.categories,
+          tags: this.tags,
+          initialDate: this.quickAddInitialDate,
+          initialTime: this.quickAddInitialTime,
+          defaultProjectId: this.quickAddProjectId(),
+          dark: this.dark,
+          onClose: () => {
+            this.quickAddOpen = false;
+          },
+          onSave: (task: Task) => {
+            this.saveQuickTask(task);
+          }
+        })
+      }
+      if (this.editorOpen) {
+        TaskEditorPage({
+          taskId: this.editorTaskId,
+          dark: this.dark,
+          onClose: () => {
+            this.closeEditor();
+          },
+          onSaved: (task: Task) => {
+            this.closeEditor();
+            this.reload();
+          },
+          onDeleted: () => {
+            this.closeEditor();
+            this.reload();
+          },
+          onDirtyChange: (dirty: boolean) => {
+            this.editorDirty = dirty;
+          }
+        })
+      }
+      if (this.editorDiscardOpen) {
+        Stack({ alignContent: Alignment.Center }) {
+          Column()
+            .width('100%')
+            .height('100%')
+            .backgroundColor(qhColors(this.dark).scrim)
+            .onClick(() => {
+              this.editorDiscardOpen = false;
+            })
+          QhDialog({
+            dark: this.dark,
+            title: '放弃未保存的修改？',
+            body: '当前编辑内容还没有保存，关闭后会丢失。',
+            confirmLabel: '放弃修改',
+            cancelLabel: '继续编辑',
+            onCancel: () => {
+              this.editorDiscardOpen = false;
+            },
+            onConfirm: () => {
+              this.editorDiscardOpen = false;
+              this.closeEditor();
+            }
+          })
+        }
+        .width('100%')
+        .height('100%')
+      }
+      if (this.snackbarVisible) {
+        Column() {
+          Blank()
+          Column() {
+            QhSnackbar({
+              dark: this.dark,
+              message: this.snackbarMessage,
+              action: this.snackbarAction,
+              onAction: () => {
+                if (this.snackbarAction === GallerySnackbar.action) {
+                  this.undoCompletion();
+                } else {
+                  this.snackbarVisible = false;
+                }
+              }
+            })
+          }
+          .width('92%')
+          .margin({ bottom: QhControl.bottomBarHeight + QhSpacing.sm })
+        }
+        .width('100%')
+        .height('100%')
+        .hitTestBehavior(HitTestMode.Transparent)
+      }
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor(qhColors(this.dark).canvas)
+  }
+
+  @Builder
+  pageMap(name: string, param: Object) {
+    if (name === 'settings') {
+      NavDestination() {
+        SettingsPlaceholderPage({
+          dark: this.dark,
+          themeMode: this.themeMode,
+          onClose: () => {
+            this.pathStack.pop();
+          },
+          onThemeModeChange: (mode: string) => {
+            this.changeThemeMode(mode);
+          }
+        })
+      }
+      .hideTitleBar(true)
+    } else if (name === 'search') {
+        NavDestination() {
+          TaskSearchPage({
+            dark: this.dark,
+            today: todayIso(),
+            onClose: () => {
+              this.pathStack.pop();
+            },
+            onOpenTask: (taskId: string) => {
+              this.openSearchedTask(taskId);
+            }
+          })
+        }
+      .hideTitleBar(true)
+    }
+  }
+
+  build() {
+    Navigation(this.pathStack) {
+      this.mainShell()
+    }
+    .width('100%')
+    .height('100%')
+    .hideTitleBar(true)
+    .hideToolBar(true)
+    .mode(NavigationMode.Stack)
+    .navDestination(this.pageMap)
+  }
+}

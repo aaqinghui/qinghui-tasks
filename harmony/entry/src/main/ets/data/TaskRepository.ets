@@ -1,0 +1,422 @@
+import { common } from '@kit.AbilityKit';
+import { relationalStore } from '@kit.ArkData';
+import { Task, TaskCategory, TaskProject, TaskTag, TaskView, TaskViewData } from './TaskModels';
+import { buildTaskViewData, cloneTask, withCompleted, withDeleted } from './TaskLogic';
+
+const DATABASE_NAME: string = 'qinghui_tasks.db';
+const DATABASE_VERSION: number = 2;
+const DEFAULT_PROJECT_ID: string = 'inbox';
+const DEFAULT_CATEGORY_ID: string = 'life';
+
+const TASK_COLUMNS: string[] = [
+  'id',
+  'title',
+  'note',
+  'project_id',
+  'category_id',
+  'tag_ids_json',
+  'schedule_date',
+  'schedule_time',
+  'end_date',
+  'end_time',
+  'url',
+  'priority',
+  'completed',
+  'pinned',
+  'parent_id',
+  'checklist_json',
+  'reminders_json',
+  'repeat_json',
+  'kanban_status',
+  'version',
+  'updated_at',
+  'dirty',
+  'deleted'
+];
+
+export class TaskRepository {
+  private static instance: TaskRepository | undefined = undefined;
+  private store: relationalStore.RdbStore | undefined = undefined;
+  private initializing: Promise<void> | undefined = undefined;
+
+  static shared(): TaskRepository {
+    if (TaskRepository.instance === undefined) {
+      TaskRepository.instance = new TaskRepository();
+    }
+    return TaskRepository.instance;
+  }
+
+  async initialize(context: common.UIAbilityContext): Promise<void> {
+    if (this.store !== undefined) {
+      return;
+    }
+    if (this.initializing !== undefined) {
+      await this.initializing;
+      return;
+    }
+    this.initializing = this.open(context);
+    try {
+      await this.initializing;
+    } finally {
+      this.initializing = undefined;
+    }
+  }
+
+  private async open(context: common.UIAbilityContext): Promise<void> {
+    const store = await relationalStore.getRdbStore(context, {
+      name: DATABASE_NAME,
+      securityLevel: relationalStore.SecurityLevel.S2
+    });
+    if (store.version === 0) {
+      await this.createSchema(store);
+      store.version = DATABASE_VERSION;
+    } else if (store.version < DATABASE_VERSION) {
+      await this.upgradeSchema(store);
+      store.version = DATABASE_VERSION;
+    }
+    this.store = store;
+  }
+
+  private async createSchema(store: relationalStore.RdbStore): Promise<void> {
+    await store.executeSql(
+      `CREATE TABLE IF NOT EXISTS projects (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        archived INTEGER NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL
+      )`
+    );
+    await store.executeSql(
+      `CREATE TABLE IF NOT EXISTS categories (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        color TEXT NOT NULL,
+        icon TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`
+    );
+    await store.executeSql(
+      `CREATE TABLE IF NOT EXISTS tags (
+        id TEXT PRIMARY KEY NOT NULL,
+        project_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`
+    );
+    await store.executeSql(
+      `CREATE TABLE IF NOT EXISTS tasks (
+        id TEXT PRIMARY KEY NOT NULL,
+        title TEXT NOT NULL,
+        note TEXT NOT NULL DEFAULT '',
+        project_id TEXT NOT NULL DEFAULT 'inbox',
+        category_id TEXT NOT NULL DEFAULT 'life',
+        tag_ids_json TEXT NOT NULL DEFAULT '[]',
+        schedule_date TEXT NOT NULL DEFAULT '',
+        schedule_time TEXT NOT NULL DEFAULT '',
+        end_date TEXT NOT NULL DEFAULT '',
+        end_time TEXT NOT NULL DEFAULT '',
+        url TEXT NOT NULL DEFAULT '',
+        priority TEXT NOT NULL DEFAULT 'none',
+        completed INTEGER NOT NULL DEFAULT 0,
+        pinned INTEGER NOT NULL DEFAULT 0,
+        parent_id TEXT NOT NULL DEFAULT '',
+        checklist_json TEXT NOT NULL DEFAULT '',
+        reminders_json TEXT NOT NULL DEFAULT '',
+        repeat_json TEXT NOT NULL DEFAULT '',
+        kanban_status TEXT NOT NULL DEFAULT '',
+        version INTEGER NOT NULL DEFAULT 1,
+        updated_at INTEGER NOT NULL,
+        dirty INTEGER NOT NULL DEFAULT 1,
+        deleted INTEGER NOT NULL DEFAULT 0
+      )`
+    );
+    await store.executeSql('CREATE INDEX IF NOT EXISTS idx_tasks_deleted ON tasks(deleted)');
+    await store.executeSql('CREATE INDEX IF NOT EXISTS idx_tasks_schedule ON tasks(schedule_date)');
+    await store.executeSql('CREATE INDEX IF NOT EXISTS idx_tasks_project ON tasks(project_id)');
+    await store.executeSql(
+      'CREATE INDEX IF NOT EXISTS idx_tasks_project_deleted ON tasks(project_id, deleted)'
+    );
+    await store.executeSql(
+      `INSERT OR IGNORE INTO projects (id, name, archived, updated_at)
+       VALUES (?, ?, 0, ?)`,
+      [DEFAULT_PROJECT_ID, '收集箱', Date.now()]
+    );
+    await store.executeSql(
+      `INSERT OR IGNORE INTO categories (id, name, color, icon, updated_at)
+       VALUES (?, ?, ?, ?, ?)`,
+      [DEFAULT_CATEGORY_ID, '生活', '#4FAF91', '☘️', Date.now()]
+    );
+  }
+
+  private async upgradeSchema(store: relationalStore.RdbStore): Promise<void> {
+    if (store.version < 2) {
+      await store.executeSql("ALTER TABLE tasks ADD COLUMN end_time TEXT NOT NULL DEFAULT ''");
+      await store.executeSql("ALTER TABLE tasks ADD COLUMN url TEXT NOT NULL DEFAULT ''");
+    }
+  }
+
+  private requireStore(): relationalStore.RdbStore {
+    if (this.store === undefined) {
+      throw new Error('TaskRepository is not initialized');
+    }
+    return this.store;
+  }
+
+  private toValues(task: Task): relationalStore.ValuesBucket {
+    return {
+      id: task.id,
+      title: task.title,
+      note: task.note,
+      project_id: task.projectId,
+      category_id: task.categoryId,
+      tag_ids_json: JSON.stringify(task.tagIds),
+      schedule_date: task.scheduleDate,
+      schedule_time: task.scheduleTime,
+      end_date: task.endDate,
+      end_time: task.endTime,
+      url: task.url,
+      priority: task.priority,
+      completed: task.completed ? 1 : 0,
+      pinned: task.pinned ? 1 : 0,
+      parent_id: task.parentId,
+      checklist_json: task.checklistJson,
+      reminders_json: task.remindersJson,
+      repeat_json: task.repeatJson,
+      kanban_status: task.kanbanStatus,
+      version: task.version,
+      updated_at: task.updatedAt,
+      dirty: task.dirty ? 1 : 0,
+      deleted: task.deleted ? 1 : 0
+    };
+  }
+
+  private fromResultSet(result: relationalStore.ResultSet): Task {
+    const task = new Task(
+      result.getString(result.getColumnIndex('id')),
+      result.getString(result.getColumnIndex('title')),
+      result.getString(result.getColumnIndex('note')),
+      result.getString(result.getColumnIndex('project_id')),
+      result.getString(result.getColumnIndex('category_id')),
+      result.getString(result.getColumnIndex('schedule_date')),
+      result.getString(result.getColumnIndex('schedule_time')),
+      result.getString(result.getColumnIndex('priority'))
+    );
+    const tagsJson = result.getString(result.getColumnIndex('tag_ids_json'));
+    try {
+      const decoded = JSON.parse(tagsJson) as string[];
+      task.tagIds = Array.isArray(decoded) ? decoded : [];
+    } catch (error) {
+      task.tagIds = [];
+    }
+    task.endDate = result.getString(result.getColumnIndex('end_date'));
+    task.endTime = result.getString(result.getColumnIndex('end_time'));
+    task.url = result.getString(result.getColumnIndex('url'));
+    task.completed = result.getLong(result.getColumnIndex('completed')) === 1;
+    task.pinned = result.getLong(result.getColumnIndex('pinned')) === 1;
+    task.parentId = result.getString(result.getColumnIndex('parent_id'));
+    task.checklistJson = result.getString(result.getColumnIndex('checklist_json'));
+    task.remindersJson = result.getString(result.getColumnIndex('reminders_json'));
+    task.repeatJson = result.getString(result.getColumnIndex('repeat_json'));
+    task.kanbanStatus = result.getString(result.getColumnIndex('kanban_status'));
+    task.version = result.getLong(result.getColumnIndex('version'));
+    task.updatedAt = result.getLong(result.getColumnIndex('updated_at'));
+    task.dirty = result.getLong(result.getColumnIndex('dirty')) === 1;
+    task.deleted = result.getLong(result.getColumnIndex('deleted')) === 1;
+    return task;
+  }
+
+  private async queryTasks(sql: string, args: relationalStore.ValueType[] = []): Promise<Task[]> {
+    const result = await this.requireStore().querySql(sql, args);
+    const tasks: Task[] = [];
+    try {
+      while (result.goToNextRow()) {
+        tasks.push(this.fromResultSet(result));
+      }
+    } finally {
+      result.close();
+    }
+    return tasks;
+  }
+
+  async getAllTasks(includeDeleted: boolean = false): Promise<Task[]> {
+    if (includeDeleted) {
+      return this.queryTasks(
+        `SELECT ${TASK_COLUMNS.join(', ')} FROM tasks ORDER BY updated_at DESC`
+      );
+    }
+    return this.queryTasks(
+      `SELECT ${TASK_COLUMNS.join(', ')} FROM tasks WHERE deleted = 0 ORDER BY updated_at DESC`
+    );
+  }
+
+  async getTask(taskId: string): Promise<Task | undefined> {
+    const tasks = await this.queryTasks(
+      `SELECT ${TASK_COLUMNS.join(', ')} FROM tasks WHERE id = ? AND deleted = 0 LIMIT 1`,
+      [taskId]
+    );
+    return tasks.length > 0 ? tasks[0] : undefined;
+  }
+
+  async getTaskView(view: TaskView, today: string): Promise<TaskViewData> {
+    return buildTaskViewData(await this.getAllTasks(), view, today);
+  }
+
+  async insertTask(task: Task): Promise<void> {
+    await this.requireStore().insert('tasks', this.toValues(task));
+  }
+
+  async updateTask(task: Task): Promise<void> {
+    const predicates = new relationalStore.RdbPredicates('tasks');
+    predicates.equalTo('id', task.id);
+    await this.requireStore().update(this.toValues(task), predicates);
+  }
+
+  async saveTask(task: Task, isNew: boolean): Promise<Task> {
+    const saved = cloneTask(task);
+    saved.updatedAt = Date.now();
+    saved.dirty = true;
+    if (isNew) {
+      saved.version = Math.max(1, saved.version);
+      await this.insertTask(saved);
+    } else {
+      saved.version = task.version + 1;
+      await this.updateTask(saved);
+    }
+    return saved;
+  }
+
+  async setTaskCompleted(taskId: string, completed: boolean): Promise<Task | undefined> {
+    const task = await this.getTask(taskId);
+    if (task === undefined) {
+      return undefined;
+    }
+    const updated = withCompleted(task, completed);
+    await this.updateTask(updated);
+    return updated;
+  }
+
+  async postponeTask(taskId: string, scheduleDate: string): Promise<boolean> {
+    const task = await this.getTask(taskId);
+    if (task === undefined) {
+      return false;
+    }
+    const updated = cloneTask(task);
+    updated.scheduleDate = scheduleDate;
+    updated.scheduleTime = '';
+    updated.updatedAt = Date.now();
+    updated.version = task.version + 1;
+    updated.dirty = true;
+    await this.updateTask(updated);
+    return true;
+  }
+
+  async softDeleteTask(taskId: string): Promise<boolean> {
+    const task = await this.getTask(taskId);
+    if (task === undefined) {
+      return false;
+    }
+    await this.updateTask(withDeleted(task));
+    return true;
+  }
+
+  async getProjects(): Promise<TaskProject[]> {
+    const result = await this.requireStore().querySql(
+      'SELECT id, name, archived, updated_at FROM projects ORDER BY archived ASC, name ASC'
+    );
+    const items: TaskProject[] = [];
+    try {
+      while (result.goToNextRow()) {
+        items.push(new TaskProject(
+          result.getString(result.getColumnIndex('id')),
+          result.getString(result.getColumnIndex('name')),
+          result.getLong(result.getColumnIndex('archived')) === 1,
+          result.getLong(result.getColumnIndex('updated_at'))
+        ));
+      }
+    } finally {
+      result.close();
+    }
+    return items;
+  }
+
+  async upsertProject(project: TaskProject): Promise<void> {
+    const updatedAt = Date.now();
+    project.updatedAt = updatedAt;
+    await this.requireStore().executeSql(
+      `INSERT INTO projects (id, name, archived, updated_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+       name = excluded.name,
+       archived = excluded.archived,
+       updated_at = excluded.updated_at`,
+      [project.id, project.name, project.archived ? 1 : 0, updatedAt]
+    );
+  }
+
+  async getCategories(): Promise<TaskCategory[]> {
+    const result = await this.requireStore().querySql(
+      'SELECT id, name, color, icon, updated_at FROM categories ORDER BY name ASC'
+    );
+    const items: TaskCategory[] = [];
+    try {
+      while (result.goToNextRow()) {
+        items.push(new TaskCategory(
+          result.getString(result.getColumnIndex('id')),
+          result.getString(result.getColumnIndex('name')),
+          result.getString(result.getColumnIndex('color')),
+          result.getString(result.getColumnIndex('icon')),
+          result.getLong(result.getColumnIndex('updated_at'))
+        ));
+      }
+    } finally {
+      result.close();
+    }
+    return items;
+  }
+
+  async upsertCategory(category: TaskCategory): Promise<void> {
+    const updatedAt = Date.now();
+    category.updatedAt = updatedAt;
+    await this.requireStore().executeSql(
+      `INSERT INTO categories (id, name, color, icon, updated_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+       name = excluded.name,
+       color = excluded.color,
+       icon = excluded.icon,
+       updated_at = excluded.updated_at`,
+      [category.id, category.name, category.color, category.icon, updatedAt]
+    );
+  }
+
+  async getTags(): Promise<TaskTag[]> {
+    const result = await this.requireStore().querySql(
+      'SELECT id, project_id, name FROM tags ORDER BY name ASC'
+    );
+    const items: TaskTag[] = [];
+    try {
+      while (result.goToNextRow()) {
+        items.push(new TaskTag(
+          result.getString(result.getColumnIndex('id')),
+          result.getString(result.getColumnIndex('project_id')),
+          result.getString(result.getColumnIndex('name'))
+        ));
+      }
+    } finally {
+      result.close();
+    }
+    return items;
+  }
+
+  async upsertTag(tag: TaskTag): Promise<void> {
+    await this.requireStore().executeSql(
+      `INSERT INTO tags (id, project_id, name, updated_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+       project_id = excluded.project_id,
+       name = excluded.name,
+       updated_at = excluded.updated_at`,
+      [tag.id, tag.projectId, tag.name, Date.now()]
+    );
+  }
+}
