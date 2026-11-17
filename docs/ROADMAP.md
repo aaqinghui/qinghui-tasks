@@ -23,8 +23,8 @@
 - [DONE] 任务完成 Snackbar 撤销；任务页保留已完成分区。
 - [DONE] 快速录入、编辑、删除、返回层级和重启恢复的模拟器回归。
 - [DONE] 拆分 `MainActivity.kt` 的页面与领域逻辑，新增代码不继续堆入；
-  当前 2367 行、结构门禁 2500 行；同步/备份已抽为 `SyncController`。
-  后续继续拆设置导航、文件 launcher、外部日历和编辑器草稿状态。
+  当前 1994 行、结构门禁 2000 行；同步/备份、设置导航、文件 launcher 和
+  外部日历页面均已拆出。后续继续拆编辑器草稿状态和最终数据刷新接线。
 
 验收：P0 功能在 `emulator-5556` 完整走通；`testDebugUnitTest`、
 `assembleDebug`、`lintDebug` 全部通过。
@@ -90,14 +90,16 @@
   HarmonyOS 真机做实际通知与动作验收。
 - [TODO] 登录/注册、Asset Store 会话、HTTP revision pull/push 和多用户隔离。
 - [DONE] 列表/日/三日/周/月/年六种日历视图、重复任务动态投影和四象限矩阵。
+- [DONE] 未来 7 天、已完成展开/折叠/隐藏、独立归档页和 200% 字体证据。
+- [DONE] 清单新建/归档/恢复、分类颜色/emoji、标签分组与安全删除。
 - [TODO] Form Kit 今日任务卡片。
 - [DONE] Hypium 纯逻辑与组件测试、390×844 视觉证据和模拟器设备验收。
 - [TODO] 真机通知/后台/卡片验收和正式发布签名。
 
 ## 已知风险
 
-- `MainActivity.kt` 已降至 2367 行；设置弹层/子页导航、ActivityResult launcher、
-  外部日历和编辑器草稿状态仍在应用壳，禁止把新功能继续堆入。
+- `MainActivity.kt` 已降至 1994 行；编辑器草稿状态和最终数据刷新接线仍在应用壳，
+  禁止把新功能继续堆入。
 - `SharedPreferences` 元数据与任务表不在同一事务，HTTP 同步前需迁移。
 - 默认 Android 镜像的系统导航条可能覆盖底栏；必须使用 WindowInsets 验收。
 - 真实思源服务器和 S3 环境未纳入自动测试，需保留 mock 与手工验收说明。
