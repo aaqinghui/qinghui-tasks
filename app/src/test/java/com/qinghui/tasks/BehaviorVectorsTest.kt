@@ -149,6 +149,110 @@ class BehaviorVectorsTest {
         }
     }
 
+    @Test
+    fun exportAndroidActualResultsForComparator() {
+        val results = JSONObject()
+        results.put("quickAdd", JSONArray(root.getJSONArray("quickAdd").objects().map(::actualQuickAdd)))
+        results.put("repeat", JSONArray(root.getJSONArray("repeat").objects().map(::actualRepeat)))
+        results.put("matrix", JSONArray(root.getJSONArray("matrix").objects().map(::actualMatrix)))
+        results.put("views", JSONArray(root.getJSONArray("views").objects().map(::actualView)))
+        results.put("dateLabels", JSONArray(root.getJSONArray("dateLabels").objects().map(::actualDateLabel)))
+        val output = JSONObject()
+            .put("version", root.getInt("version"))
+            .put("source", "android-jvm-test")
+            .put("results", results)
+        val target = File(repoRoot(), "app/build/test-results/behavior-vectors-android.json")
+        target.parentFile?.mkdirs()
+        target.writeText(output.toString(2) + "\n")
+    }
+
+    private fun actualQuickAdd(vector: JSONObject): JSONObject {
+        val baseDate = LocalDate.parse(vector.optString("baseDate", root.getString("baseDate")))
+        val parsed = QuickAddTextParser.parse(vector.getString("input"), baseDate)
+        return JSONObject()
+            .put("id", vector.getString("id"))
+            .put("actual", JSONObject()
+                .put("title", parsed.title)
+                .put("dueDate", parsed.dueDate ?: JSONObject.NULL)
+                .put("reminderTime", parsed.reminderTime ?: JSONObject.NULL)
+                .put("priority", parsed.priority?.wireValue ?: "none")
+                .put("tagNames", JSONArray(parsed.tagNames))
+                .put("projectName", parsed.projectName ?: JSONObject.NULL))
+    }
+
+    private fun actualRepeat(vector: JSONObject): JSONObject {
+        val taskJson = vector.getJSONObject("task")
+        val task = Task(
+            id = taskJson.getString("id"),
+            title = taskJson.getString("title"),
+            dueDate = taskJson.getString("dueDate"),
+            dueTime = taskJson.optString("dueTime", ""),
+            repeatJson = taskJson.getJSONObject("repeat").toString(),
+        )
+        val window = vector.getJSONObject("window")
+        val occurrences = task.repeatOccurrences(
+            LocalDate.parse(window.getString("start")),
+            LocalDate.parse(window.getString("end")),
+        )
+        return JSONObject()
+            .put("id", vector.getString("id"))
+            .put("actual", JSONObject()
+                .put("occurrenceDates", JSONArray(occurrences.map { it.scheduleDate }))
+                .put("instanceDates", JSONArray(occurrences.map { it.repeatInstanceDate }))
+                .put("titles", JSONArray(occurrences.map { it.title }))
+                .put("completedDates", JSONArray(occurrences.filter { it.completed }.map { it.repeatInstanceDate })))
+    }
+
+    private fun actualMatrix(vector: JSONObject): JSONObject {
+        val referenceDate = LocalDate.parse(vector.getString("referenceDate"))
+        val offset = if (vector.isNull("dueOffsetDays")) null else vector.getInt("dueOffsetDays")
+        val task = Task(
+            id = vector.getString("id"),
+            title = vector.getString("id"),
+            dueDate = offset?.let { referenceDate.plusDays(it.toLong()).toString() }.orEmpty(),
+            priority = TaskPriority.fromWire(vector.getString("priority")),
+            completed = vector.optBoolean("completed", false),
+        )
+        return JSONObject()
+            .put("id", vector.getString("id"))
+            .put("actual", JSONObject().put("quadrant", matrixQuadrant(task, referenceDate).name))
+    }
+
+    private fun actualView(vector: JSONObject): JSONObject {
+        val baseDate = LocalDate.parse(vector.getString("baseDate"))
+        val fixture = JSONObject(repoFile(vector.getString("fixture")).readText())
+        val tasks = fixtureTasks(fixture, vector.getString("screen"), baseDate)
+        val actual = JSONObject()
+        when (vector.getString("screen")) {
+            "today" -> {
+                val today = todayTaskOccurrences(tasks, baseDate)
+                actual
+                    .put("overdue", overdueTaskOccurrences(tasks, baseDate.toString()).size)
+                    .put("active", today.count { !it.completed })
+                    .put("completed", today.count { it.completed })
+            }
+            "matrix" -> {
+                val counts = tasks.groupingBy { matrixQuadrant(it, baseDate).name }.eachCount()
+                counts.forEach { (quadrant, count) -> actual.put(quadrant, count) }
+            }
+            else -> error("unsupported fixture screen")
+        }
+        return JSONObject().put("id", vector.getString("id")).put("actual", actual)
+    }
+
+    private fun actualDateLabel(vector: JSONObject): JSONObject {
+        val date = vector.getString("date")
+        val label = when (vector.getString("function")) {
+            "calendarAgendaDateLabel" -> calendarAgendaDateLabel(
+                date,
+                LocalDate.parse(vector.getString("baseDate")),
+            )
+            "todayDisplay" -> todayDisplay(date)
+            else -> error("unsupported date label function")
+        }
+        return JSONObject().put("id", vector.getString("id")).put("actual", JSONObject().put("label", label))
+    }
+
     private fun fixtureTasks(fixture: JSONObject, screen: String, baseDate: LocalDate): List<Task> {
         val tasks = fixture.getJSONArray("tasks").objects().associateBy { it.getString("id") }
         val screenIds = fixture.getJSONObject("screens").getJSONArray(screen).strings()
@@ -167,13 +271,18 @@ class BehaviorVectorsTest {
     }
 
     private fun repoFile(path: String): File {
+        return File(repoRoot(), path)
+    }
+
+    private fun repoRoot(): File {
         var directory: File? = File(requireNotNull(System.getProperty("user.dir"))).absoluteFile
         repeat(6) {
-            val candidate = File(requireNotNull(directory), path)
-            if (candidate.isFile) return candidate
+            if (File(requireNotNull(directory), "design/parity/behavior-vectors.json").isFile) {
+                return requireNotNull(directory)
+            }
             directory = directory?.parentFile
         }
-        error("repository file not found: $path")
+        error("repository root not found")
     }
 
     private fun JSONObject.stringOrNull(name: String): String? =
