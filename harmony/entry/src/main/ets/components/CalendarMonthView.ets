@@ -12,16 +12,23 @@ import {
 } from '../data/CalendarMatrixLogic';
 import { CalendarMonthStyle } from '../data/CalendarViewLogic';
 import { Task, TaskCategory } from '../data/TaskModels';
+import { ExternalCalendarEvent } from '../data/ExternalCalendarModels';
+import {
+  externalEventCountForMonth,
+  externalEventsForDate
+} from '../data/ExternalCalendarLogic';
 import { QhCalendarMonthGrid } from './QhCalendarMonthGrid';
 import { QhCalendarSimpleMonthGrid } from './QhCalendarSimpleMonthGrid';
 import { QhFloatingActionButton, QhIconButton, QhTextButton } from './QhPrimitives';
 import { QhTaskRow } from './QhTaskRow';
 import { formatLongDate } from '../data/TaskLogic';
 import { QhEmptyState } from './QhBusiness';
+import { QhExternalEventRow } from './QhExternalCalendar';
 
 @ComponentV2
 export struct CalendarMonthView {
   @Param tasks: Task[] = [];
+  @Param externalEvents: ExternalCalendarEvent[] = [];
   @Param categories: TaskCategory[] = [];
   @Param month: string = '';
   @Param selectedDate: string = '';
@@ -39,9 +46,27 @@ export struct CalendarMonthView {
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
   @Event onToggleTask: (task: Task) => void = (task: Task) => {};
   @Event onSkipTask: (task: Task) => void = (task: Task) => {};
+  @Event onOpenExternalEvent: (event: ExternalCalendarEvent) => void =
+    (event: ExternalCalendarEvent) => {};
 
   private monthData(): CalendarMonthData {
     return buildCalendarMonth(this.tasks, this.month, this.selectedDate, this.today);
+  }
+
+  private externalMonthCount(): number {
+    return externalEventCountForMonth(this.externalEvents, this.month);
+  }
+
+  private totalMonthItems(): number {
+    return this.monthData().totalTasks + this.externalMonthCount();
+  }
+
+  private selectedExternalEvents(): ExternalCalendarEvent[] {
+    return externalEventsForDate(this.externalEvents, this.selectedDate);
+  }
+
+  private selectedItemCount(): number {
+    return this.monthData().selectedTasks.length + this.selectedExternalEvents().length;
   }
 
   @Builder
@@ -63,7 +88,9 @@ export struct CalendarMonthView {
           .fontWeight(QhWeights.semibold)
           .fontColor(qhColors(this.dark).ink)
           .maxLines(1)
-        Text(this.monthData().subtitle)
+        Text(this.totalMonthItems() === 0
+          ? '本月暂无日程'
+          : `本月 ${this.totalMonthItems()} 项日程`)
           .fontSize(QhType.labelMediumSize)
           .fontColor(qhColors(this.dark).muted)
           .maxLines(1)
@@ -111,9 +138,9 @@ export struct CalendarMonthView {
             .fontWeight(QhWeights.semibold)
             .fontColor(qhColors(this.dark).ink)
             .maxLines(1)
-          Text(this.monthData().selectedTasks.length === 0
+          Text(this.selectedItemCount() === 0
             ? '这一天还没有安排'
-            : `${this.monthData().selectedTasks.length} 项日程`)
+            : `${this.selectedItemCount()} 项日程`)
             .fontSize(QhType.labelMediumSize)
             .fontColor(qhColors(this.dark).muted)
             .maxLines(1)
@@ -132,7 +159,7 @@ export struct CalendarMonthView {
       .height(48)
       .padding({ left: QhSpacing.sm, right: QhSpacing.xs })
       .border({ width: { bottom: 1 }, color: qhColors(this.dark).line })
-      if (this.monthData().selectedTasks.length === 0) {
+      if (this.selectedItemCount() === 0) {
         Column({ space: QhSpacing.xs }) {
           Text('点“添加”为这一天记下一件事')
             .fontSize(QhType.bodySmallSize)
@@ -170,6 +197,17 @@ export struct CalendarMonthView {
                 }
               })
             }, (task: Task) => `simple-${task.id}-${task.completed}-${task.updatedAt}`)
+            ForEach(this.selectedExternalEvents(), (event: ExternalCalendarEvent, index: number) => {
+              QhExternalEventRow({
+                event: event,
+                dark: this.dark,
+                showDivider: index < this.selectedExternalEvents().length - 1,
+                onTap: () => {
+                  this.onOpenExternalEvent(event);
+                }
+              })
+            }, (event: ExternalCalendarEvent) =>
+              `simple-external-${event.subscriptionId}-${event.calendarId}-${event.id}`)
           }
           .width('100%')
         }
@@ -190,6 +228,7 @@ export struct CalendarMonthView {
       Column() {
         QhCalendarSimpleMonthGrid({
           tasks: this.tasks,
+          externalEvents: this.externalEvents,
           categories: this.categories,
           month: this.month,
           selectedDate: this.selectedDate,
@@ -215,7 +254,7 @@ export struct CalendarMonthView {
     Stack({ alignContent: Alignment.BottomEnd }) {
       Column({ space: QhSpacing.xs }) {
         this.monthHeader()
-        if (this.monthData().totalTasks === 0) {
+        if (this.totalMonthItems() === 0) {
           QhEmptyState({
             dark: this.dark,
             title: '这个月没有安排',
@@ -234,6 +273,7 @@ export struct CalendarMonthView {
           Column() {
             QhCalendarMonthGrid({
               monthData: this.monthData(),
+              externalEvents: this.externalEvents,
               categories: this.categories,
               dark: this.dark,
               today: this.today,
@@ -252,6 +292,9 @@ export struct CalendarMonthView {
               },
               onSkipTask: (task: Task) => {
                 this.onSkipTask(task);
+              },
+              onOpenExternalEvent: (event: ExternalCalendarEvent) => {
+                this.onOpenExternalEvent(event);
               },
               onAddTask: (date: string) => {
                 this.onAddTask(date);

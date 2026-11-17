@@ -2,7 +2,7 @@
 
 ## 1. 当前范围
 
-`harmony/` 使用 ArkTS、ArkUI、Stage 模型和状态管理 V2，当前 M9 已实现：
+`harmony/` 使用 ArkTS、ArkUI、Stage 模型和状态管理 V2，当前 M10 已实现：
 
 - `RelationalStore` 任务、清单、分类和标签；
 - 今天、收集箱、项目三种任务视图；
@@ -23,8 +23,13 @@
 - 清辉服务器账号登录/注册、Asset Store 安全会话和前台非阻塞同步；
 - metadata、任务 revision pull/push、稳定 mutationId、401 和 409 冲突处理；
 - 远端筛选器合并、tombstone 和账号切换前的同步保护。
+- 服务器端 ICS / WebCal 与 CalDAV 外部日历订阅、独立 RelationalStore 缓存；
+- 月/周/三日/日和列表视图的只读外部事件、来源色、详情和窗口级去重；
+- 订阅新增、编辑、启停、删除、刷新、子日历显隐和可操作中文错误；
+- 退出、账号切换和 401 时的外部日历缓存清理。
 
-后台定时同步、Form Kit 和外部日历仍未实现。
+后台定时同步和 Form Kit 仍未实现。外部日历详细设计见
+`EXTERNAL_CALENDAR.md`。
 
 ## 2. 目录
 
@@ -36,9 +41,13 @@
 | `entry/src/main/ets/pages/TaskSearchPage.ets` | 本地任务搜索 |
 | `entry/src/main/ets/pages/SettingsPlaceholderPage.ets` | 设置入口、外观与已完成策略 |
 | `entry/src/main/ets/pages/SyncSettingsPage.ets` | 清辉服务器账号、同步状态和冲突处理 |
+| `entry/src/main/ets/pages/ExternalCalendarPage.ets` | 外部日历订阅、错误状态和 CRUD 编排 |
 | `entry/src/main/ets/data/HttpSyncClient.ets` | NetworkKit HTTP 客户端与错误分类 |
 | `entry/src/main/ets/data/SyncEngine.ets` | metadata/pull/push/filter 同步编排 |
 | `entry/src/main/ets/data/SecureSessionStore.ets` | Asset Store 会话令牌 |
+| `entry/src/main/ets/data/ExternalCalendarHttp.ets` | 外部日历 NetworkKit 客户端和中文错误映射 |
+| `entry/src/main/ets/data/ExternalCalendarCache.ets` | 独立外部日历 RelationalStore 缓存 |
+| `entry/src/main/ets/data/ExternalCalendarLogic.ets` | 事件 DTO、窗口、去重和 Agenda 纯逻辑 |
 | `entry/src/main/ets/data/TaskModels.ets` | 任务、项目、分类、标签和派生实例字段 |
 | `entry/src/main/ets/data/TaskLogic.ets` | 任务视图、排序、完成和软删除纯逻辑 |
 | `entry/src/main/ets/data/QuickAddParser.ets` | 快速录入自然语言解析 |
@@ -55,7 +64,7 @@
 | `entry/src/main/ets/theme/` | 共享设计 token 的鸿蒙语义映射 |
 | `entry/src/test/` | Hypium 纯逻辑测试 |
 | `scripts/` | 构建签名、fixture seeder、行为向量导出、任务闭环和截图脚本 |
-| `docs/harmony/evidence/` | Gallery、任务、日历矩阵和 parity 修复截图 |
+| `docs/harmony/evidence/` | Gallery、任务、日历、同步和外部日历截图 |
 
 ## 3. 页面栈与状态
 
@@ -68,6 +77,7 @@
   切 Tab 丢失；
 - 任务编辑器是覆盖主壳的底部 Sheet，不压入 `NavPathStack`；
 - 搜索和设置仍通过 `NavPathStack` 压栈；
+- 设置内的外部日历是二级全屏页，返回后恢复设置页；
 - 编辑器保存或删除后关闭 Sheet，根页重新查询并刷新全部主区；
 - 页面级返回顺序为快速录入 / 编辑器脏检查 / 日历展开 / 抽屉 → 路由栈 →
   主分区 → 系统桌面。
@@ -177,6 +187,16 @@ v1→v2 使用兼容迁移增加 `end_time` 和 `url`，默认空字符串，与
 当前标签表以标签 ID 为主键，fixture 中同一共享标签出现在多个项目时，本轮只保存
 首次出现的元数据；任务 `tagIds` 完整保留。未知标签暂不自动创建元数据。
 
+外部日历使用独立的 `qinghui_external_calendar.db`（`S2`，schema v1）：
+
+- `external_subscriptions`：不含 URL 和凭据的订阅元数据；
+- `external_events`：服务器展开后的只读事件；
+- `external_cache_windows`：已成功拉取的窗口和时间戳；
+- `external_cache_meta`：缓存所属工作区。
+
+外部事件不得写入 `tasks`、任务 JSON、备份、矩阵或 Today 统计。窗口最多 3660 天，
+单窗口最多保留 5000 项；5 分钟内覆盖相同范围的窗口直接读取缓存。
+
 ## 10. 视觉同步
 
 - 今天区段头和任务体共享一张连续 Surface，区段间距 12；
@@ -235,11 +255,17 @@ adapter `entry/src/test/generated/BehaviorVectorsData.ets`。
 
 ```bash
 cd harmony
+node scripts/check-gallery.mjs
 ./scripts/verify-behavior-vectors.sh
+python3 scripts/verify-external-calendar.py
 ```
 
 当前 quickAdd 5、repeat 6、matrix 6、views 2、dateLabels 6，合计 25 条；
 comparator 为 25/25，三个仓库负样例分别验证字段错误、缺少 id 和多余 id。
+
+外部日历端到端脚本会启动隔离服务器与合成 ICS，覆盖订阅 CRUD、只读日历、
+错误 URL、离线缓存恢复、账号清理和浅/深色截图，并写出
+`docs/harmony/evidence/external-calendar/verification.json`。
 
 `scripts/seed-parity-fixture.py` 按 `today / quickAdd / editor / calendar /
 matrix` 页面子集重建任务。截图实例为：
@@ -250,9 +276,9 @@ matrix` 页面子集重建任务。截图实例为：
 - 原始图：`1170 × 2532`；
 - 归一化图：`390 × 844`。
 
-Hypium 共 73 个用例，覆盖任务、重复、日历矩阵、六视图投影、时间轴/列表/年数据、
+Hypium 共 124 个用例，覆盖任务、重复、日历矩阵、六视图投影、时间轴/列表/年数据、
 快速录入解析、JSON 编解码、编辑器签名/日期 pill、46 图标目录/语义映射和
-共享行为向量、提醒计划/动作。
+共享行为向量、提醒计划/动作、外部日历 DTO/窗口/去重/错误映射和任务统计隔离。
 详细结果见 `PARITY_FIX.md`、`TASKS.md`、`CALENDAR_MATRIX.md`。
 
 ## 12. 已知限制
@@ -263,7 +289,7 @@ Hypium 共 73 个用例，覆盖任务、重复、日历矩阵、六视图投影
 - 系统代理提醒按钮只有关闭/稍后两种类型，无法提供独立的自定义“完成”动作类型；
 - 应用进程完全退出时按钮状态回调只能由系统缓存并在下次启动时补发；
 - 快速录入遇到未知标签只保留在标题 chip，不自动创建标签元数据；
-- 账号、HTTP 同步、冲突处理和 Form Kit 尚未接入。
+- Form Kit、后台延迟同步和外部 CalDAV 写入尚未接入。
 - 周时间轴窄列仍会按行数截断长标题，重叠任务暂不并排分栏。
 
 ## 13. M7 任务视图与元数据边界

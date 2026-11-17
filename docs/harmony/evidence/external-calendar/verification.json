@@ -1,0 +1,102 @@
+{
+  "status": "pass",
+  "device": "127.0.0.1:15556",
+  "display": "1170x2532 physical / 390x844 logical",
+  "synthetic_data_only": true,
+  "checks": {
+    "isolated_server_and_synthetic_ics": true,
+    "login": true,
+    "subscription_create_and_refresh": true,
+    "actionable_error_and_cache_preserved": true,
+    "calendar_views_read_only": true,
+    "today_and_matrix_unchanged": true,
+    "subscription_edit_updates_list": true,
+    "subscription_delete_updates_list": true,
+    "valid_cache_survives_other_subscription_failure": true,
+    "light_and_dark": true,
+    "independent_database": true,
+    "restart_restores_cached_subscriptions_and_events": true,
+    "logout": true,
+    "account_cleanup": true
+  },
+  "database": {
+    "external_before_logout": {
+      "subscriptions": 1,
+      "events": 5,
+      "windows": 1
+    },
+    "external_after_logout": {
+      "subscriptions": 0,
+      "events": 0,
+      "windows": 0
+    },
+    "external_tables": [
+      "external_cache_meta",
+      "external_events",
+      "external_cache_windows",
+      "external_subscriptions"
+    ],
+    "task_tables": [
+      "categories",
+      "projects",
+      "tags",
+      "task_filters",
+      "tasks"
+    ],
+    "task_rows_after_logout": 0
+  },
+  "screenshots": [
+    {
+      "name": "external-list-light-390.png",
+      "sha256": "23bbf7966a964b6027c9967c72bd7c16cc09143ef5f0fd056c92358845ccd1dc"
+    },
+    {
+      "name": "external-error-light-390.png",
+      "sha256": "4df422ab8dbff1111efe2b6cb4a79522046fc5242b93dc82bc620af45d025b5b"
+    },
+    {
+      "name": "external-detail-light-390.png",
+      "sha256": "9d4a8fb737f02a41cf5fb5a28cb8636aca1bfdf39844d32ebf89d4911a7c43df"
+    },
+    {
+      "name": "calendar-month-light-390.png",
+      "sha256": "c285d71fb5c31d3cd2806dfa3a9eb03bd474ebd6d0afccc058fcf81204900f7a"
+    },
+    {
+      "name": "calendar-day-light-390.png",
+      "sha256": "39f0d12c6c13c4679ed66f64d128e31034e5b1882352cd621a2cca0ea05024e1"
+    },
+    {
+      "name": "calendar-three-day-light-390.png",
+      "sha256": "1bd34706f4b1e681f9b463316a0f156ffd9d3c04c0e87a14b8c4e407e5a0ad4a"
+    },
+    {
+      "name": "calendar-week-light-390.png",
+      "sha256": "29785c7d33f1657538a797ac032c6dd226351d75e6b23b44968c9f8fe94cd479"
+    },
+    {
+      "name": "calendar-list-light-390.png",
+      "sha256": "9566591dc5bc702f28971fd02a3d3f0a199e93157f53fb3056a343efa8d89801"
+    },
+    {
+      "name": "external-list-dark-390.png",
+      "sha256": "0caf7b1993ab1448488e00772dcfdb3477d77f20cf295c628565ca792e2d0a13"
+    },
+    {
+      "name": "calendar-month-dark-390.png",
+      "sha256": "048eb4c249162801fd88c75df04d1055042fd367025039f69db4d61d5a232a2c"
+    },
+    {
+      "name": "calendar-offline-cache-light-390.png",
+      "sha256": "962259f42677e21ab4ef2d3406386833df8a6af1f5c7d58a19ce84d58231a598"
+    },
+    {
+      "name": "external-offline-cache-light-390.png",
+      "sha256": "30382dff43b54dacee655b1f3f7370422dce2aa92e8d701eac9f24b022774f03"
+    },
+    {
+      "name": "external-after-logout-390.png",
+      "sha256": "d92308b091a0dd626832ea1c2bceb95a6c23960d8d3778cc17be426007e77f2b"
+    }
+  ]
+}
