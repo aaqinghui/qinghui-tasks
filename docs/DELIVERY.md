@@ -7,8 +7,8 @@
 - Release SHA-256：`6e7933d042124edcded7913520547edaaa860879be932ce25901e5db1b0ce25b`
 - 调试 APK：`app/build/outputs/apk/debug/app-debug.apk`
 - Debug SHA-256：`36bb109e9183e0e4494c9659e0501cb18f251a41abe448439d87d2497c800b65`
-- Harmony 调试 HAP：`2,527,296` 字节，SHA-256
-  `c481997d76e3a137dcad6ff1748bd83e871ee5cf7176b5a0652ce3a125caca8a`；
+- Harmony 调试 HAP：`2,822,082` 字节，SHA-256
+  `0b56e2e075853eec3fdaa3d302e220591e21ddff4c9fe1e17bafe7095a91b1d4`；
   仅用于模拟器验收，正式签名尚未配置。
 - 服务器：`server/`，Go 1.24 + GORM，生产 MySQL 8.4 / 开发 SQLite
 - 外部日历：ICS / WebCal 与通用 CalDAV 连接器
@@ -31,8 +31,11 @@
   重复提醒序列化边界、`SyncController`、设置导航/文件 launcher、外部日历页面
   和 2000 行结构门禁；视觉、数据字段和同步语义未变。
 - HarmonyOS 已提供独立 Stage 客户端，覆盖任务、快速录入、编辑器、未来视图、
-  已完成策略/归档、清单/分类/标签管理、六种日历、矩阵、共享行为向量和代理提醒
-  代码；HTTP 同步、外部日历和桌面卡片仍待接入。
+  已完成策略/归档、清单/分类/标签管理、组合筛选、自定义筛选器、范围搜索、
+  六种日历、矩阵、共享行为向量和代理提醒代码；HTTP 同步、外部日历和桌面卡片
+  仍待接入。
+- 新增双设备 HTTP 同步契约与临时 SQLite/httptest 执行器，固定 mutationId 幂等、
+  revision pull、409 冲突信封、tombstone、metadata/filters 和跨工作区隔离语义。
 
 ## 3. 验证结果
 
@@ -41,8 +44,9 @@
 | Android Debug / R8 Release 构建 | 通过 |
 | Kotlin JVM 测试 | 103 个通过 |
 | Compose UI 设备测试 | 46 个通过；R8 独立设备用例 2/2，清理数据后通过 |
-| Harmony Hypium | 86 个通过 |
+| Harmony Hypium | 97 个通过 |
 | 双端行为向量 | 25/25 通过；字段错误、缺 id、多 id 三个负样例均能阻断 |
+| HTTP 同步契约 | 两次干净运行均 9/9 场景、32/32 步骤；失败清理通过 |
 | Go 测试 | 14 个通过（含旧库复合主键迁移） |
 | Go race detector / vet | `go test -race ./...`、`go vet ./...` 通过 |
 | Go Linux 交叉编译 | `CGO_ENABLED=0 GOOS=linux GOARCH=amd64` 构建通过 |
@@ -92,6 +96,8 @@ Tab P95 `61.69ms`，展开 P95 `44.84ms`。当前 `emulator-5556` / SwiftShader
 - HarmonyOS 模拟器的代理提醒控制名额为 0，通知实际触发和系统动作待获批设备验收。
 - Harmony M7 的全链路 UI 自动脚本未稳定收敛；核心路径已手工走查和截图，
   但不能把整条脚本标为通过。
+- Harmony M8 的整轮 UI 自动脚本仍偶发被 HDC 布局转储阻塞；分阶段设备断言、
+  数据库迁移和截图已通过，完整单轮自动门禁尚不稳定。
 
 ## 5. 数据与安全
 
