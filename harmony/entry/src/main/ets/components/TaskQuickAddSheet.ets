@@ -25,6 +25,8 @@ export struct TaskQuickAddSheet {
   @Param tags: TaskTag[] = [];
   @Param initialDate: string = '';
   @Param initialTime: string = '';
+  @Param initialTitle: string = '';
+  @Param initialNote: string = '';
   @Param defaultProjectId: string = 'inbox';
   @Param defaultCategoryId: string = 'life';
   @Param dark: boolean = false;
@@ -58,7 +60,8 @@ export struct TaskQuickAddSheet {
     this.scheduleTime = this.initialTime;
     this.projectId = this.defaultProjectId;
     this.categoryId = this.defaultCategoryId;
-    this.reparse(this.title);
+    this.note = this.initialNote;
+    this.reparse(this.initialTitle);
   }
 
   private reparse(value: string): void {

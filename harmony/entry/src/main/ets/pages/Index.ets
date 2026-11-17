@@ -45,14 +45,17 @@ import { TaskRepository } from '../data/TaskRepository';
 import {
   subscribeReminderLaunch,
   subscribeReminderNotice,
+  subscribeShareLaunch,
   subscribeTaskChanged,
   TaskChangeEvent,
   TaskChangeListener,
   unsubscribeReminderLaunch,
   unsubscribeReminderNotice,
+  unsubscribeShareLaunch,
   unsubscribeTaskChanged
 } from '../data/TaskChangeBus';
 import { ReminderLaunchIntents } from '../data/ReminderLaunchIntents';
+import { ShareLaunchIntents } from '../data/ShareLaunchIntents';
 import {
   buildMatrixBoard,
   shiftMonth,
@@ -130,7 +133,10 @@ struct Index {
     this.showSnackbar(message, '', '');
   };
   private readonly launchListener = (): void => {
-    this.consumeReminderLaunch();
+    this.consumePendingLaunches();
+  };
+  private readonly shareLaunchListener = (): void => {
+    this.consumePendingLaunches();
   };
   private readonly syncListener: SyncStatusListener = (outcome: SyncOutcome): void => {
     if (outcome.status === SyncTaskStatus.success ||
@@ -172,6 +178,8 @@ struct Index {
   @Local quickAddOpen: boolean = false;
   @Local quickAddInitialDate: string = todayIso();
   @Local quickAddInitialTime: string = '';
+  @Local quickAddInitialTitle: string = '';
+  @Local quickAddInitialNote: string = '';
   @Local editorOpen: boolean = false;
   @Local editorTaskId: string = '';
   @Local editorDirty: boolean = false;
@@ -209,6 +217,7 @@ struct Index {
     subscribeTaskChanged(this.taskChangeListener);
     subscribeReminderNotice(this.noticeListener);
     subscribeReminderLaunch(this.launchListener);
+    subscribeShareLaunch(this.shareLaunchListener);
     SyncEngine.shared().subscribe(this.syncListener);
     subscribeExternalCalendarChanged(this.externalCalendarListener);
     this.initialize();
@@ -218,12 +227,13 @@ struct Index {
     unsubscribeTaskChanged(this.taskChangeListener);
     unsubscribeReminderNotice(this.noticeListener);
     unsubscribeReminderLaunch(this.launchListener);
+    unsubscribeShareLaunch(this.shareLaunchListener);
     SyncEngine.shared().unsubscribe(this.syncListener);
     unsubscribeExternalCalendarChanged(this.externalCalendarListener);
   }
 
   onPageShow(): void {
-    this.consumeReminderLaunch();
+    this.consumePendingLaunches();
     if (this.syncReady) {
       SyncEngine.shared().autoSync().catch(() => {
       });
@@ -233,6 +243,7 @@ struct Index {
   onBackPress(): boolean {
     if (this.taskFilterSheetOpen) {
       this.taskFilterSheetOpen = false;
+      this.consumePendingLaunches();
       return true;
     }
     if (this.editorDiscardOpen) {
@@ -249,6 +260,7 @@ struct Index {
     }
     if (this.quickAddOpen) {
       this.quickAddOpen = false;
+      this.consumePendingLaunches();
       return true;
     }
     if (this.bottomSelected === 2 && this.calendarExpandedDate.length > 0) {
@@ -360,7 +372,7 @@ struct Index {
       this.initError = '本地数据初始化失败，请重试。';
     } finally {
       this.loading = false;
-      this.consumeReminderLaunch();
+      this.consumePendingLaunches();
       if (this.syncReady) {
         SyncEngine.shared().autoSync().catch(() => {
         });
@@ -368,8 +380,21 @@ struct Index {
     }
   }
 
-  private consumeReminderLaunch(): void {
-    if (this.loading) {
+  private consumePendingLaunches(): void {
+    if (this.loading || this.editorOpen || this.quickAddOpen || this.editorDiscardOpen) {
+      return;
+    }
+    const shareError = ShareLaunchIntents.takeNextError();
+    if (shareError.length > 0) {
+      this.showSnackbar(shareError, '', '');
+    }
+    const shared = ShareLaunchIntents.takeNext();
+    if (shared !== undefined) {
+      this.quickAddInitialTitle = shared.title;
+      this.quickAddInitialNote = shared.note;
+      this.quickAddInitialDate = todayIso();
+      this.quickAddInitialTime = '';
+      this.quickAddOpen = true;
       return;
     }
     const taskKey = ReminderLaunchIntents.takeTaskKey();
@@ -662,11 +687,14 @@ struct Index {
       this.restoreSearchAfterEditor = false;
       this.pathStack.pushPathByName('search', '', true);
     }
+    this.consumePendingLaunches();
   }
 
   private openQuickAdd(date: string, time: string = ''): void {
     this.quickAddInitialDate = date;
     this.quickAddInitialTime = time;
+    this.quickAddInitialTitle = '';
+    this.quickAddInitialNote = '';
     this.quickAddOpen = true;
   }
 
@@ -931,9 +959,11 @@ struct Index {
       await TaskRepository.shared().saveTask(task, true);
       this.quickAddOpen = false;
       await this.reload();
+      this.consumePendingLaunches();
     } catch (error) {
       this.quickAddOpen = false;
       this.showSnackbar('任务保存失败，请重试。', '', '');
+      this.consumePendingLaunches();
     }
   }
 
@@ -1323,10 +1353,13 @@ struct Index {
           tags: this.tags,
           initialDate: this.quickAddInitialDate,
           initialTime: this.quickAddInitialTime,
+          initialTitle: this.quickAddInitialTitle,
+          initialNote: this.quickAddInitialNote,
           defaultProjectId: this.quickAddProjectId(),
           dark: this.dark,
           onClose: () => {
             this.quickAddOpen = false;
+            this.consumePendingLaunches();
           },
           onSave: (task: Task) => {
             this.saveQuickTask(task);
@@ -1350,6 +1383,7 @@ struct Index {
             : '',
           onClose: () => {
             this.taskFilterSheetOpen = false;
+            this.consumePendingLaunches();
           },
           onApply: (criteria: TaskFilterCriteria) => {
             this.applyTaskFilter(criteria);
