@@ -20,7 +20,7 @@
 | 提醒、通知与桌面卡片 | DONE | BLOCKED | 代码、重排、深链和纯逻辑测试完成；模拟器代理提醒 `valid=0`，待获批设备与实际动作验收；Form Kit 仍待补 |
 | 多用户账号与 HTTP 同步 | DONE | DONE | Asset Store 会话、revision pull/push、冲突、401 和账号切换；后台定时同步待补 |
 | 思源/S3 兼容同步 | DONE | TODO | 鸿蒙首版可后置，先以 HTTP 为主链路 |
-| 外部日历 | DONE | TODO | 独立只读日程层，不写入任务表 |
+| 外部日历 | DONE | DOING | 独立只读日程层、独立数据库和账号清理已完成；合成 ICS 设备通过，CalDAV 真实服务端到端待补 |
 | 跨端体验验收 | DOING | DOING | 截图、同手势录屏、行为断言和金标 |
 
 ## 当前里程碑
@@ -97,7 +97,9 @@
 
 ### M10 外部日历、卡片与备份
 
-- [ ] 外部 ICS/WebCal/CalDAV 只读订阅与独立日程缓存。
+- [x] 外部 ICS/WebCal/CalDAV 只读订阅、独立日程缓存和账号清理。
+- [x] 合成 ICS 设备端到端、五种日历视图、错误缓存和退出清理。
+- [ ] 真实 CalDAV 服务端设备验收。
 - [ ] Form Kit 今日任务卡片。
 - [ ] 分享文本快速录入和本地 JSON 备份导入导出。
 - [ ] WorkSchedulerExtensionAbility 后台同步。
