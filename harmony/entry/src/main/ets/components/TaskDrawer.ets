@@ -1,24 +1,78 @@
-import { QhControl, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
-import { TaskProject, TaskView } from '../data/TaskModels';
+import {
+  QhControl,
+  QhRadius,
+  QhSpacing,
+  QhType,
+  QhWeights,
+  qhColors,
+  qhTintedSurface
+} from '../theme/QinghuiTheme';
+import {
+  matchesTaskFilter,
+  SavedTaskFilter,
+  visibleTaskFilterSummaries
+} from '../data/TaskFilterLogic';
+import {
+  Task,
+  TaskCategory,
+  TaskProject,
+  TaskView
+} from '../data/TaskModels';
 import { QhIcon } from './QhIcon';
 import { QhIconButton } from './QhPrimitives';
 
 @ComponentV2
 export struct TaskDrawer {
   @Param projects: TaskProject[] = [];
+  @Param categories: TaskCategory[] = [];
+  @Param tasks: Task[] = [];
   @Param selectedView: TaskView = TaskView.todayView();
+  @Param selectedCategoryId: string = 'all';
+  @Param savedFilters: SavedTaskFilter[] = [];
+  @Param activeFilterId: string = '';
   @Param inboxCount: number = 0;
   @Param todayCount: number = 0;
   @Param upcomingCount: number = 0;
+  @Param completedCount: number = 0;
+  @Param today: string = '';
   @Param dark: boolean = false;
+  @Param largeFont: boolean = false;
   @Event onClose: () => void = () => {};
   @Event onSelectView: (view: TaskView) => void = (view: TaskView) => {};
+  @Event onSelectCategory: (categoryId: string) => void = (categoryId: string) => {};
+  @Event onApplySaved: (filter: SavedTaskFilter) => void = (filter: SavedTaskFilter) => {};
+  @Event onShowCompleted: () => void = () => {};
+  @Event onOpenSearch: () => void = () => {};
   @Event onOpenManagement: () => void = () => {};
   @Event onOpenSettings: () => void = () => {};
 
-  private isSelected(type: string, projectId: string): boolean {
+  private isSelected(type: string, projectId: string = ''): boolean {
     return this.selectedView.type === type &&
       (type !== TaskView.project || this.selectedView.projectId === projectId);
+  }
+
+  private activeProjectCount(projectId: string): number {
+    return this.tasks.filter((task: Task) =>
+      !task.deleted && !task.completed && task.projectId === projectId).length;
+  }
+
+  private savedFilterCount(filter: SavedTaskFilter): number {
+    return this.tasks.filter((task: Task) =>
+      matchesTaskFilter(task, filter.criteria, this.today)).length;
+  }
+
+  private visibleProjects(): TaskProject[] {
+    return this.projects.filter((project: TaskProject) =>
+      project.id !== 'inbox' && !project.archived);
+  }
+
+  private visibleFilters(): SavedTaskFilter[] {
+    return visibleTaskFilterSummaries(this.savedFilters);
+  }
+
+  private categoryTint(color: string): string {
+    const hex = color.startsWith('#') ? color.substring(1) : color;
+    return /^[0-9a-fA-F]{6}$/.test(hex) ? `#21${hex}` : qhColors(this.dark).primarySoft;
   }
 
   @Builder
@@ -29,30 +83,194 @@ export struct TaskDrawer {
     selected: boolean,
     onTap: () => void
   ) {
-    Row({ space: QhSpacing.sm }) {
+    Row({ space: 14 }) {
       QhIcon({
         name: icon,
-        color: selected ? qhColors(this.dark).primary : qhColors(this.dark).mutedStrong,
-        iconSize: 21
+        color: selected ? qhColors(this.dark).primary : qhColors(this.dark).muted,
+        iconSize: QhControl.iconMd
       })
       Text(label)
         .layoutWeight(1)
         .fontSize(QhType.titleSmallSize)
-        .fontWeight(selected ? QhWeights.semibold : QhWeights.medium)
+        .lineHeight(QhType.titleSmallLine)
+        .fontWeight(selected ? QhWeights.semibold : QhWeights.regular)
         .fontColor(selected ? qhColors(this.dark).primary : qhColors(this.dark).ink)
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
       if (count > 0) {
         Text(`${count}`)
-          .fontSize(QhType.labelLargeSize)
-          .fontColor(selected ? qhColors(this.dark).primary : qhColors(this.dark).muted)
+          .fontSize(QhType.bodySmallSize)
+          .lineHeight(QhType.bodySmallLine)
+          .fontColor(qhColors(this.dark).muted)
+          .maxLines(1)
       }
     }
     .width('100%')
-    .height(52)
-    .padding({ left: QhSpacing.md, right: QhSpacing.md })
+    .constraintSize({ minHeight: QhControl.minTouch })
+    .padding({ left: 13, right: 13, top: 11, bottom: 11 })
     .borderRadius(QhRadius.md)
     .backgroundColor(selected ? qhColors(this.dark).primarySoft : qhColors(this.dark).transparent)
     .onClick(onTap)
     .accessibilityText(`${label}${count > 0 ? `，${count} 项` : ''}`)
+  }
+
+  @Builder
+  sectionLabel(label: string) {
+    Text(label)
+      .width('100%')
+      .fontSize(QhType.labelMediumSize)
+      .lineHeight(QhType.labelMediumLine)
+      .fontColor(qhColors(this.dark).muted)
+      .padding({ left: 11, top: 2 })
+  }
+
+  @Builder
+  divider() {
+    Row()
+      .width('100%')
+      .height(1)
+      .backgroundColor(qhColors(this.dark).line)
+      .margin({ top: 6, bottom: 6 })
+  }
+
+  @Builder
+  categoryShortcut(category: TaskCategory) {
+    Column() {
+      Text(category.icon)
+        .fontSize(this.largeFont ? 30 : 24)
+        .fontColor(category.color)
+        .maxLines(1)
+      Text(category.name)
+        .fontSize(QhType.labelMediumSize)
+        .lineHeight(QhType.labelMediumLine)
+        .fontColor(this.isSelected(TaskView.inbox) &&
+          this.selectedCategoryId === category.id
+          ? category.color
+          : qhColors(this.dark).ink)
+        .maxLines(2)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .textAlign(TextAlign.Center)
+        .margin({ top: QhSpacing.xxs })
+    }
+    .width(this.largeFont ? 104 : 68)
+    .height(this.largeFont ? 92 : 72)
+    .justifyContent(FlexAlign.Center)
+    .alignItems(HorizontalAlign.Center)
+    .borderRadius(QhRadius.input)
+    .backgroundColor(this.isSelected(TaskView.inbox) &&
+      this.selectedCategoryId === category.id
+      ? this.categoryTint(category.color)
+      : qhTintedSurface(this.dark))
+    .onClick(() => {
+      this.onSelectCategory(category.id);
+    })
+    .accessibilityText(`分类：${category.name}`)
+  }
+
+  @Builder
+  allShortcut() {
+    Column() {
+      QhIcon({
+        name: 'tune',
+        color: qhColors(this.dark).primary,
+        iconSize: 21
+      })
+      Text('所有任务')
+        .fontSize(QhType.labelMediumSize)
+        .lineHeight(QhType.labelMediumLine)
+        .fontColor(qhColors(this.dark).ink)
+        .maxLines(2)
+        .textAlign(TextAlign.Center)
+        .margin({ top: QhSpacing.xxs })
+    }
+    .width(this.largeFont ? 104 : 68)
+    .height(this.largeFont ? 92 : 72)
+    .justifyContent(FlexAlign.Center)
+    .alignItems(HorizontalAlign.Center)
+    .borderRadius(QhRadius.input)
+    .backgroundColor(this.isSelected(TaskView.all)
+      ? qhColors(this.dark).primarySoft
+      : qhTintedSurface(this.dark))
+    .onClick(() => {
+      this.onSelectView(TaskView.allView());
+    })
+    .accessibilityText('所有任务')
+  }
+
+  @Builder
+  projectItem(project: TaskProject) {
+    Row({ space: 14 }) {
+      Row()
+        .width(9)
+        .height(9)
+        .borderRadius(5)
+        .backgroundColor(qhColors(this.dark).primary)
+      Text(project.name)
+        .layoutWeight(1)
+        .fontSize(QhType.titleSmallSize)
+        .lineHeight(QhType.titleSmallLine)
+        .fontColor(this.isSelected(TaskView.project, project.id)
+          ? qhColors(this.dark).primary
+          : qhColors(this.dark).ink)
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+      if (this.activeProjectCount(project.id) > 0) {
+        Text(`${this.activeProjectCount(project.id)}`)
+          .fontSize(QhType.bodySmallSize)
+          .lineHeight(QhType.bodySmallLine)
+          .fontColor(qhColors(this.dark).muted)
+      }
+    }
+    .width('100%')
+    .constraintSize({ minHeight: QhControl.minTouch })
+    .padding({ left: 14, right: 14, top: 11, bottom: 11 })
+    .borderRadius(QhRadius.md)
+    .backgroundColor(this.isSelected(TaskView.project, project.id)
+      ? qhColors(this.dark).primarySoft
+      : qhColors(this.dark).transparent)
+    .onClick(() => {
+      this.onSelectView(TaskView.projectView(project.id, project.name));
+    })
+    .accessibilityText(`${project.name}，${this.activeProjectCount(project.id)} 项`)
+  }
+
+  @Builder
+  savedFilterItem(filter: SavedTaskFilter) {
+    Row({ space: 14 }) {
+      QhIcon({
+        name: 'filter',
+        color: this.activeFilterId === filter.id
+          ? qhColors(this.dark).primary
+          : qhColors(this.dark).muted,
+        iconSize: QhControl.iconMd
+      })
+      Text(filter.name)
+        .layoutWeight(1)
+        .fontSize(QhType.titleSmallSize)
+        .lineHeight(QhType.titleSmallLine)
+        .fontColor(this.activeFilterId === filter.id
+          ? qhColors(this.dark).primary
+          : qhColors(this.dark).ink)
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+      if (this.savedFilterCount(filter) > 0) {
+        Text(`${this.savedFilterCount(filter)}`)
+          .fontSize(QhType.bodySmallSize)
+          .lineHeight(QhType.bodySmallLine)
+          .fontColor(qhColors(this.dark).muted)
+      }
+    }
+    .width('100%')
+    .constraintSize({ minHeight: QhControl.minTouch })
+    .padding({ left: 13, right: 13, top: 11, bottom: 11 })
+    .borderRadius(QhRadius.md)
+    .backgroundColor(this.activeFilterId === filter.id
+      ? qhColors(this.dark).primarySoft
+      : qhColors(this.dark).transparent)
+    .onClick(() => {
+      this.onApplySaved(filter);
+    })
+    .accessibilityText(`${filter.name}，${this.savedFilterCount(filter)} 项`)
   }
 
   build() {
@@ -60,144 +278,158 @@ export struct TaskDrawer {
       Column()
         .width('100%')
         .height('100%')
-        .backgroundColor(qhColors(this.dark).scrim)
+        .backgroundColor(qhColors(this.dark).drawerScrim)
         .onClick(() => {
           this.onClose();
         })
       Column() {
-        Row({ space: QhSpacing.sm }) {
-          Stack({ alignContent: Alignment.Center }) {
-            QhIcon({ name: 'completed', color: qhColors(this.dark).primary, iconSize: 20 })
-          }
-          .width(40)
-          .height(40)
-          .borderRadius(12)
-          .backgroundColor(qhColors(this.dark).primarySoft)
-          Column({ space: 1 }) {
-            Text('清辉清单')
-              .fontSize(QhType.titleLargeSize)
-              .fontWeight(QhWeights.bold)
-              .fontColor(qhColors(this.dark).ink)
-            Text('本地优先 · 可自托管')
-              .fontSize(QhType.labelMediumSize)
-              .fontColor(qhColors(this.dark).muted)
-          }
-          .layoutWeight(1)
-          .alignItems(HorizontalAlign.Start)
-          QhIconButton({
-            icon: 'close',
-            dark: this.dark,
-            onTap: () => {
-              this.onClose();
-            }
-          })
-        }
-        .width('100%')
-        .height(74)
-        .padding({ left: QhSpacing.md, right: QhSpacing.xs })
-        .alignItems(VerticalAlign.Center)
         Scroll() {
-          Column({ space: QhSpacing.xs }) {
-            this.navItem(
-              'inbox',
-              '收集箱',
-              this.inboxCount,
-              this.isSelected(TaskView.inbox, 'inbox'),
-              (): void => {
-                this.onSelectView(TaskView.inboxView());
+          Column({ space: 7 }) {
+            Row({ space: QhSpacing.sm }) {
+              Stack({ alignContent: Alignment.Center }) {
+                Text('清')
+                  .fontSize(QhType.titleLargeSize)
+                  .fontWeight(QhWeights.semibold)
+                  .fontColor(qhColors(this.dark).onPrimary)
               }
-            )
-            this.navItem(
-              'today',
-              '今天',
-              this.todayCount,
-              this.isSelected(TaskView.today, ''),
-              (): void => {
-                this.onSelectView(TaskView.todayView());
+              .width(44)
+              .height(44)
+              .borderRadius(QhRadius.input)
+              .backgroundColor(qhColors(this.dark).primary)
+              Column({ space: 2 }) {
+                Text('清辉清单')
+                  .fontSize(QhType.titleLargeSize)
+                  .lineHeight(QhType.titleLargeLine)
+                  .fontWeight(QhWeights.semibold)
+                  .fontColor(qhColors(this.dark).ink)
+                Text('任务与日程')
+                  .fontSize(QhType.bodySmallSize)
+                  .lineHeight(QhType.bodySmallLine)
+                  .fontColor(qhColors(this.dark).muted)
               }
-            )
+              .layoutWeight(1)
+              .alignItems(HorizontalAlign.Start)
+              QhIconButton({
+                icon: 'search',
+                label: '搜索',
+                dark: this.dark,
+                iconSize: 21,
+                buttonSize: 42,
+                onTap: () => {
+                  this.onOpenSearch();
+                }
+              })
+              QhIconButton({
+                icon: 'settings',
+                label: '设置',
+                dark: this.dark,
+                iconSize: 21,
+                buttonSize: 42,
+                onTap: () => {
+                  this.onOpenSettings();
+                }
+              })
+            }
+            .width('100%')
+            .padding({ top: 10, bottom: 10 })
+            .alignItems(VerticalAlign.Center)
+            Scroll() {
+              Row({ space: QhSpacing.xs }) {
+                ForEach(this.categories, (category: TaskCategory) => {
+                  this.categoryShortcut(category)
+                }, (category: TaskCategory) => category.id)
+                this.allShortcut()
+              }
+            }
+            .width('100%')
+            .height(this.largeFont ? 92 : 72)
+            .scrollable(ScrollDirection.Horizontal)
+            .scrollBar(BarState.Off)
+            .edgeEffect(EdgeEffect.Spring)
+            this.divider()
+            this.navItem('inbox', '收集箱', this.inboxCount, this.isSelected(TaskView.inbox), (): void => {
+              this.onSelectView(TaskView.inboxView());
+            })
+            this.navItem('today', '今天', this.todayCount, this.isSelected(TaskView.today), (): void => {
+              this.onSelectView(TaskView.todayView());
+            })
             this.navItem(
               'event_note',
               '未来 7 天',
               this.upcomingCount,
-              this.isSelected(TaskView.upcoming, ''),
+              this.isSelected(TaskView.upcoming),
               (): void => {
                 this.onSelectView(TaskView.upcomingView());
               }
             )
-            Row()
-              .width('100%')
-              .height(1)
-              .backgroundColor(qhColors(this.dark).line)
-              .margin({ top: QhSpacing.sm, bottom: QhSpacing.sm })
-            Row({ space: QhSpacing.xs }) {
-              Text('项目')
-                .fontSize(QhType.labelLargeSize)
-                .fontWeight(QhWeights.semibold)
-                .fontColor(qhColors(this.dark).mutedStrong)
-              Blank()
-              Text(`${this.projects.filter((project: TaskProject) =>
-                project.id !== 'inbox' && !project.archived).length}`)
-                .fontSize(QhType.labelMediumSize)
-                .fontColor(qhColors(this.dark).muted)
+            this.navItem('completed', '已完成', this.completedCount, false, (): void => {
+              this.onShowCompleted();
+            })
+            if (this.visibleFilters().length > 0) {
+              this.divider()
+              this.sectionLabel('我的筛选器')
+              ForEach(this.visibleFilters(), (filter: SavedTaskFilter) => {
+                this.savedFilterItem(filter)
+              }, (filter: SavedTaskFilter) => filter.id)
             }
-            .width('100%')
-            .padding({ left: QhSpacing.md, right: QhSpacing.md })
-            ForEach(
-              this.projects.filter((project: TaskProject) =>
-                project.id !== 'inbox' && !project.archived),
-              (project: TaskProject) => {
-                this.navItem(
-                  'list',
-                  project.name,
-                  0,
-                  this.isSelected(TaskView.project, project.id),
-                  (): void => {
-                    this.onSelectView(TaskView.projectView(project.id, project.name));
-                  }
-                )
-              },
-              (project: TaskProject) => project.id
-            )
-            if (this.projects.filter((project: TaskProject) =>
-              project.id !== 'inbox' && !project.archived).length === 0) {
-              Text('暂无项目')
+            this.divider()
+            this.sectionLabel('我的清单')
+            ForEach(this.visibleProjects(), (project: TaskProject) => {
+              this.projectItem(project)
+            }, (project: TaskProject) => project.id)
+            if (this.visibleProjects().length === 0) {
+              Text('暂无自定义清单')
                 .width('100%')
-                .padding({ left: QhSpacing.md, top: QhSpacing.xs, bottom: QhSpacing.xs })
                 .fontSize(QhType.bodySmallSize)
                 .fontColor(qhColors(this.dark).muted)
+                .padding({ left: 13, top: 4, bottom: 8 })
             }
-            Row()
-              .width('100%')
-              .height(1)
-              .backgroundColor(qhColors(this.dark).line)
-              .margin({ top: QhSpacing.sm, bottom: QhSpacing.sm })
-            this.navItem('tune', '管理', 0, false, (): void => {
-              this.onOpenManagement();
-            })
-            this.navItem('settings', '设置', 0, false, (): void => {
-              this.onOpenSettings();
-            })
+            Row().height(QhSpacing.xs)
           }
           .width('100%')
           .constraintSize({ minHeight: '100%' })
-          .justifyContent(FlexAlign.Start)
-          .padding({ left: QhSpacing.xs, right: QhSpacing.xs, bottom: QhSpacing.xl })
+          .padding({ left: 17, right: 17, top: 8 })
+          .alignItems(HorizontalAlign.Start)
         }
         .layoutWeight(1)
+        .width('100%')
         .scrollBar(BarState.Off)
-        Column() {
-          Text('数据保存在本机，后续可接入清辉服务器。')
-            .width('100%')
-            .fontSize(QhType.labelMediumSize)
-            .fontColor(qhColors(this.dark).muted)
-            .padding({ left: QhSpacing.md, right: QhSpacing.md, bottom: QhSpacing.md })
+        .edgeEffect(EdgeEffect.Spring)
+        Row()
+          .width('100%')
+          .height(1)
+          .backgroundColor(qhColors(this.dark).line)
+        Row() {
+          Row({ space: 7 }) {
+            QhIcon({
+              name: 'tune',
+              color: qhColors(this.dark).primary,
+              iconSize: 18
+            })
+            Text('管理')
+              .fontSize(QhType.labelLargeSize)
+              .fontWeight(QhWeights.semibold)
+              .fontColor(qhColors(this.dark).primary)
+          }
+          .height(QhControl.minTouch)
+          .padding({ left: QhSpacing.xs, right: QhSpacing.xs })
+          .alignItems(VerticalAlign.Center)
+          .onClick(() => {
+            this.onOpenManagement();
+          })
+          .accessibilityText('管理')
         }
+        .width('100%')
+        .height(58)
+        .padding({ left: QhSpacing.sm, right: QhSpacing.sm })
+        .alignItems(VerticalAlign.Center)
+        .justifyContent(FlexAlign.Center)
       }
-      .width('84%')
+      .width(328)
       .height('100%')
-      .padding({ top: QhSpacing.xs })
+      .clip(true)
       .backgroundColor(qhColors(this.dark).surface)
+      .borderRadius({ topRight: 24, bottomRight: 24 })
       .shadow({ radius: 12, color: qhColors(this.dark).shadowStrong, offsetX: 4, offsetY: 0 })
     }
     .width('100%')

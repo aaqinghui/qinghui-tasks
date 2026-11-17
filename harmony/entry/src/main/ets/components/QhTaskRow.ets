@@ -5,10 +5,12 @@ import {
   QhSpacing,
   QhType,
   QhWeights,
-  qhColors,
-  qhWithAlpha
+  qhColors
 } from '../theme/QinghuiTheme';
 import { Task, TaskCategory, TaskPriority, TaskTag } from '../data/TaskModels';
+import { taskScheduleLabel } from '../data/TaskLogic';
+import { ChecklistItem, decodeChecklistItems } from '../data/TaskJson';
+import { QhIcon } from './QhIcon';
 import { QhTaskCheckbox } from './QhPrimitives';
 
 @ComponentV2
@@ -18,6 +20,7 @@ export struct QhTaskRow {
   @Param tags: TaskTag[] = [];
   @Param today: string = '';
   @Param dark: boolean = false;
+  @Param largeFont: boolean = false;
   @Param showDivider: boolean = true;
   @Param repeatActionLabel: string = '';
   @Event onToggle: () => void = () => {};
@@ -25,63 +28,12 @@ export struct QhTaskRow {
   @Event onRepeatAction: () => void = () => {};
   @Local pressed: boolean = false;
 
-  private categoryColor(): string {
-    for (let index = 0; index < this.categories.length; index += 1) {
-      if (this.categories[index].id === this.task.categoryId) {
-        return this.categories[index].color;
-      }
-    }
-    return qhColors(this.dark).primary;
-  }
-
-  private categoryIcon(): string {
-    for (let index = 0; index < this.categories.length; index += 1) {
-      if (this.categories[index].id === this.task.categoryId) {
-        return this.categories[index].icon;
-      }
-    }
-    return '☘️';
-  }
-
-  private categoryName(): string {
-    for (let index = 0; index < this.categories.length; index += 1) {
-      if (this.categories[index].id === this.task.categoryId) {
-        return this.categories[index].name;
-      }
-    }
-    return '生活';
-  }
-
-  private categoryBackground(): string {
-    for (let index = 0; index < this.categories.length; index += 1) {
-      if (this.categories[index].id === this.task.categoryId) {
-        return qhWithAlpha(this.categories[index].color, '18');
-      }
-    }
-    return qhColors(this.dark).primarySoft;
-  }
-
-  private firstTagName(): string {
-    for (let index = 0; index < this.task.tagIds.length; index += 1) {
-      const tagId = this.task.tagIds[index];
-      for (let tagIndex = 0; tagIndex < this.tags.length; tagIndex += 1) {
-        if (this.tags[tagIndex].id === tagId) {
-          return `#${this.tags[tagIndex].name}`;
-        }
-      }
-    }
-    return '';
+  private category(): TaskCategory | undefined {
+    return this.categories.find((item: TaskCategory) => item.id === this.task.categoryId);
   }
 
   private scheduleLabel(): string {
-    if (this.task.scheduleDate.length === 0) {
-      return '';
-    }
-    const dateLabel = this.task.scheduleDate === this.today ? '今天' : this.task.scheduleDate;
-    if (this.task.scheduleTime.length === 0) {
-      return dateLabel;
-    }
-    return `${dateLabel} ${this.task.scheduleTime}`;
+    return taskScheduleLabel(this.task, this.today);
   }
 
   private isOverdue(): boolean {
@@ -90,23 +42,95 @@ export struct QhTaskRow {
       this.task.scheduleDate < this.today;
   }
 
+  private priorityColor(): string {
+    if (this.task.priority === TaskPriority.high) {
+      return qhColors(this.dark).highRed;
+    }
+    if (this.task.priority === TaskPriority.medium) {
+      return qhColors(this.dark).amber;
+    }
+    if (this.task.priority === TaskPriority.low) {
+      return qhColors(this.dark).primary;
+    }
+    return qhColors(this.dark).muted;
+  }
+
+  private checklistText(): string {
+    const items = decodeChecklistItems(this.task.checklistJson);
+    if (items.length === 0) {
+      return '';
+    }
+    const completed = items.filter((item: ChecklistItem) => item.completed).length;
+    return `${completed}/${items.length}`;
+  }
+
+  private tagText(): string {
+    if (this.task.tagIds.length === 0) {
+      return '';
+    }
+    const tagId = this.task.tagIds[0];
+    const first = this.tags.find((tag: TaskTag) => tag.id === tagId);
+    const name = first === undefined ? tagId : first.name;
+    const more = this.task.tagIds.length - 1;
+    return more > 0 ? `#${name} +${more}` : `#${name}`;
+  }
+
+  private hasMetadata(): boolean {
+    return this.scheduleLabel().length > 0 ||
+      this.task.priority !== TaskPriority.none ||
+      this.task.scheduleTime.length > 0 ||
+      this.task.remindersJson.trim().length > 2 ||
+      this.task.repeatJson.length > 0 ||
+      this.task.repeatInstanceDate.length > 0 ||
+      this.checklistText().length > 0 ||
+      this.tagText().length > 0 ||
+      this.task.url.length > 0 ||
+      this.task.pinned;
+  }
+
+  @Builder
+  metaIcon(name: string, color: string, label: string) {
+    QhIcon({
+      name: name,
+      color: color,
+      iconSize: 12
+    })
+      .margin({ right: 5, bottom: 2 })
+      .accessibilityText(label)
+  }
+
+  @Builder
+  metaText(label: string, color: string) {
+    Text(label)
+      .fontSize(QhType.labelMediumSize)
+      .lineHeight(QhType.labelMediumLine)
+      .fontColor(color)
+      .maxLines(1)
+      .margin({ right: 5, bottom: 2 })
+  }
+
   build() {
     Column() {
-      Row({ space: QhSpacing.xs }) {
+      Row() {
         QhTaskCheckbox({
           checked: this.task.completed,
           dark: this.dark,
+          accessibilityLabel: this.task.completed
+            ? `取消完成：${this.task.title}`
+            : `完成：${this.task.title}`,
           onCheckedChange: (checked: boolean) => {
             this.onToggle();
           }
         })
-        Column({ space: 2 }) {
+          .margin({ top: 1 })
+        Column({ space: 3 }) {
           Text(this.task.title)
             .width('100%')
             .fontSize(QhType.bodyLargeSize)
+            .lineHeight(QhType.bodyLargeLine)
             .fontWeight(QhWeights.medium)
             .fontColor(this.task.completed ? qhColors(this.dark).muted : qhColors(this.dark).ink)
-            .maxLines(2)
+            .maxLines(this.largeFont ? 4 : 2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .decoration({
               type: this.task.completed ? TextDecorationType.LineThrough : TextDecorationType.None,
@@ -116,72 +140,98 @@ export struct QhTaskRow {
             Text(this.task.note)
               .width('100%')
               .fontSize(QhType.bodySmallSize)
+              .lineHeight(QhType.bodySmallLine)
               .fontColor(qhColors(this.dark).muted)
+              .maxLines(this.largeFont ? 3 : 1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+          }
+          if (this.hasMetadata()) {
+            Flex({ wrap: FlexWrap.Wrap }) {
+              if (this.task.pinned) {
+                this.metaIcon('pin', qhColors(this.dark).primary, '已置顶')
+              }
+              if (this.scheduleLabel().length > 0) {
+                this.metaText(
+                  this.scheduleLabel(),
+                  this.isOverdue() ? qhColors(this.dark).highRed : qhColors(this.dark).muted
+                )
+              }
+              if (this.task.priority !== TaskPriority.none) {
+                this.metaText(`◆ ${TaskPriority.label(this.task.priority)}`, this.priorityColor())
+              }
+              if (this.task.scheduleTime.length > 0 ||
+                this.task.remindersJson.trim().length > 2) {
+                this.metaIcon('time', qhColors(this.dark).muted, '已设置时间')
+              }
+              if (this.task.repeatJson.length > 0 ||
+                this.task.repeatInstanceDate.length > 0) {
+                this.metaIcon('repeat', qhColors(this.dark).primary, '重复任务')
+              }
+              if (this.checklistText().length > 0) {
+                Row({ space: 2 }) {
+                  QhIcon({
+                    name: 'checklist',
+                    color: qhColors(this.dark).muted,
+                    iconSize: 12
+                  })
+                  Text(this.checklistText())
+                    .fontSize(QhType.labelMediumSize)
+                    .lineHeight(QhType.labelMediumLine)
+                    .fontColor(qhColors(this.dark).muted)
+                    .maxLines(1)
+                }
+                .margin({ right: 5, bottom: 2 })
+                .accessibilityText(`检查项 ${this.checklistText()}`)
+              }
+              if (this.tagText().length > 0) {
+                this.metaText(this.tagText(), qhColors(this.dark).primary)
+              }
+              if (this.task.url.length > 0) {
+                this.metaIcon('link', qhColors(this.dark).primary, '任务链接')
+              }
+            }
+            .width('100%')
+            .margin({ top: 0 })
+          }
+          if (this.repeatActionLabel.length > 0) {
+            Text(this.repeatActionLabel)
+              .height(36)
+              .padding({ left: QhSpacing.xxs, right: QhSpacing.xxs })
+              .fontSize(QhType.labelMediumSize)
+              .fontWeight(QhWeights.semibold)
+              .fontColor(qhColors(this.dark).primary)
+              .textAlign(TextAlign.Center)
+              .onClick(() => {
+                this.onRepeatAction();
+              })
+              .accessibilityText(this.repeatActionLabel)
+          }
+        }
+        .layoutWeight(1)
+        .margin({ left: 5 })
+        .alignItems(HorizontalAlign.Start)
+        if (this.category() !== undefined) {
+          Row({ space: 3 }) {
+            Text((this.category() as TaskCategory).icon)
+              .fontSize(10)
+            Text((this.category() as TaskCategory).name)
+              .fontSize(10)
+              .lineHeight(12)
+              .fontWeight(QhWeights.medium)
+              .fontColor((this.category() as TaskCategory).color)
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
           }
-          Row({ space: 7 }) {
-            if (this.scheduleLabel().length > 0) {
-              Text(this.scheduleLabel())
-                .fontSize(QhType.labelMediumSize)
-                .fontColor(this.isOverdue() ? qhColors(this.dark).highRed : qhColors(this.dark).muted)
-                .maxLines(1)
-            }
-            if (this.task.priority !== TaskPriority.none) {
-              Text(`◆ ${TaskPriority.label(this.task.priority)}`)
-                .fontSize(QhType.labelMediumSize)
-                .fontColor(this.isOverdue() ? qhColors(this.dark).highRed : qhColors(this.dark).amber)
-                .maxLines(1)
-            }
-            if (this.firstTagName().length > 0) {
-              Text(this.firstTagName())
-                .fontSize(QhType.labelMediumSize)
-                .fontColor(qhColors(this.dark).primary)
-                .maxLines(1)
-            }
-            if (this.task.repeatInstanceDate.length > 0 || this.task.repeatJson.length > 0) {
-              Text('重复')
-                .fontSize(QhType.labelMediumSize)
-                .fontColor(qhColors(this.dark).mutedStrong)
-                .maxLines(1)
-            }
-            if (this.repeatActionLabel.length > 0) {
-              Blank()
-              Text(this.repeatActionLabel)
-                .height(36)
-                .padding({ left: QhSpacing.xxs, right: QhSpacing.xxs })
-                .fontSize(QhType.labelMediumSize)
-                .fontWeight(QhWeights.semibold)
-                .fontColor(qhColors(this.dark).primary)
-                .textAlign(TextAlign.Center)
-                .onClick(() => {
-                  this.onRepeatAction();
-                })
-                .accessibilityText(this.repeatActionLabel)
-            }
-          }
-          .width('100%')
+          .constraintSize({ maxWidth: 94 })
+          .padding({ left: 6, right: 6, top: 3, bottom: 3 })
+          .backgroundColor(this.categoryTint())
+          .borderRadius(8)
+          .margin({ left: QhSpacing.xs, top: 6 })
         }
-        .layoutWeight(1)
-        .alignItems(HorizontalAlign.Start)
-        Row({ space: 3 }) {
-          Text(this.categoryIcon())
-            .fontSize(10)
-          Text(this.categoryName())
-            .fontSize(10)
-            .fontWeight(QhWeights.medium)
-            .fontColor(this.categoryColor())
-            .maxLines(1)
-        }
-        .constraintSize({ maxWidth: 94 })
-        .padding({ left: 6, right: 6, top: 3, bottom: 3 })
-        .backgroundColor(this.categoryBackground())
-        .borderRadius(8)
-        .margin({ top: 6 })
       }
       .width('100%')
       .constraintSize({ minHeight: QhControl.taskRowMinHeight })
-      .padding(QhSpacing.sm)
+      .padding({ left: QhSpacing.sm, right: QhSpacing.sm, top: QhSpacing.sm, bottom: QhSpacing.sm })
       .alignItems(VerticalAlign.Top)
       .backgroundColor(this.pressed ? qhColors(this.dark).primarySoft : qhColors(this.dark).transparent)
       .onTouch((event: TouchEvent) => {
@@ -206,6 +256,15 @@ export struct QhTaskRow {
       }
     }
     .width('100%')
-    .borderRadius(QhRadius.md)
+    .borderRadius(QhRadius.input)
+  }
+
+  private categoryTint(): string {
+    const category = this.category();
+    if (category === undefined) {
+      return qhColors(this.dark).primarySoft;
+    }
+    const hex = category.color.startsWith('#') ? category.color.substring(1) : category.color;
+    return /^[0-9a-fA-F]{6}$/.test(hex) ? `#1C${hex}` : qhColors(this.dark).primarySoft;
   }
 }

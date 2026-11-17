@@ -195,10 +195,10 @@ export default function taskFilterLogicTest() {
         criteria,
         TODAY
       );
-      expect(data.futureGroups.length).assertEqual(6);
-      expect(data.futureGroups[0].active.length).assertEqual(1);
-      expect(data.futureGroups[0].active[0].scheduleDate).assertEqual('2026-11-18');
-      expect(data.futureGroups[5].active[0].scheduleDate).assertEqual('2026-11-23');
+      expect(data.futureGroups.length).assertEqual(0);
+      expect(data.current.length).assertEqual(6);
+      expect(data.current[0].scheduleDate).assertEqual('2026-11-18');
+      expect(data.current[5].scheduleDate).assertEqual('2026-11-23');
     });
 
     it('appliesCompletedOverrideAfterRepeatProjection', 0, () => {
@@ -233,8 +233,9 @@ export default function taskFilterLogicTest() {
         activeOnly,
         TODAY
       );
-      expect(data.futureGroups[0].date).assertEqual('2026-11-19');
-      expect(data.futureGroups.length).assertEqual(5);
+      expect(data.current.length).assertEqual(6);
+      expect(data.current[0].scheduleDate).assertEqual('2026-11-19');
+      expect(data.completed.length).assertEqual(0);
     });
 
     it('roundTripsCriteriaAndToleratesInvalidJson', 0, () => {

@@ -14,7 +14,7 @@ import {
   supportsRepeatExpansion
 } from './RepeatProjection';
 
-export const FUTURE_LOOKAHEAD_DAYS: number = 6;
+export const FUTURE_LOOKAHEAD_DAYS: number = 7;
 
 export class FutureRange {
   start: string;

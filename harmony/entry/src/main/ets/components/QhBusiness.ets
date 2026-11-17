@@ -173,9 +173,12 @@ export struct QhSectionHeader {
         .borderRadius(4)
         .backgroundColor(this.accentTone === 'red'
           ? qhColors(this.dark).highRed
-          : qhColors(this.dark).green)
+          : (this.accentTone === 'blue'
+            ? qhColors(this.dark).primary
+            : qhColors(this.dark).green))
       Text(this.title)
         .fontSize(QhType.titleMediumSize)
+        .lineHeight(QhType.titleMediumLine)
         .fontWeight(QhWeights.semibold)
         .fontColor(qhColors(this.dark).ink)
       Text(`${this.count}`)
@@ -184,7 +187,7 @@ export struct QhSectionHeader {
       Blank()
       if (this.actionLabel.length > 0) {
         Text(this.actionLabel)
-          .height(40)
+          .height(QhControl.minTouch)
           .padding({ left: QhSpacing.xs, right: QhSpacing.xs })
           .fontSize(QhType.labelLargeSize)
           .fontWeight(QhWeights.semibold)
@@ -200,12 +203,16 @@ export struct QhSectionHeader {
           .fontSize(QhType.labelMediumSize)
           .fontColor(qhColors(this.dark).muted)
         QhIcon({ name: 'chevron_down', color: qhColors(this.dark).muted, iconSize: 18 })
-          .rotate({ angle: this.expanded ? 0 : 180 })
+          .rotate({ angle: this.expanded ? 180 : 0 })
       }
     }
     .width('100%')
-    .height(40)
-    .padding({ left: QhSpacing.md, right: 10 })
+    .padding({
+      left: QhSpacing.md,
+      right: 10,
+      top: 13,
+      bottom: 11
+    })
     .borderRadius(QhRadius.md)
     .backgroundColor(this.pressed ? qhColors(this.dark).canvas : qhColors(this.dark).surface)
     .animation({ duration: QhMotion.quickMs })

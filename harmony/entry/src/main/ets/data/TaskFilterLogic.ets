@@ -9,7 +9,7 @@ import {
   TaskView,
   TaskViewData
 } from './TaskModels';
-import { buildTaskPageViewData } from './TaskViewLogic';
+import { buildFutureTaskGroups, buildTaskPageViewData } from './TaskViewLogic';
 import { sortTasks } from './TaskLogic';
 import {
   addDaysIso,
@@ -553,9 +553,29 @@ export function buildFilteredTaskPageViewData(
   criteria: TaskFilterCriteria,
   today: string
 ): TaskViewData {
-  if (view.type === TaskView.upcoming && criteria.dateScope === TaskFilterDateScope.all) {
-    const data = buildTaskPageViewData(tasks, view, today);
-    data.futureGroups = filterFutureGroups(data.futureGroups, criteria, today);
+  if (view.type === TaskView.upcoming) {
+    const data = new TaskViewData();
+    const active: Task[] = [];
+    const completed: Task[] = [];
+    const activeSeen: Record<string, boolean> = {};
+    const completedSeen: Record<string, boolean> = {};
+    filterFutureGroups(buildFutureTaskGroups(tasks, today), criteria, today)
+      .forEach((group: FutureTaskGroup) => {
+        group.active.forEach((task: Task) => {
+          if (activeSeen[task.id] !== true) {
+            activeSeen[task.id] = true;
+            active.push(task);
+          }
+        });
+        group.completed.forEach((task: Task) => {
+          if (completedSeen[task.id] !== true) {
+            completedSeen[task.id] = true;
+            completed.push(task);
+          }
+        });
+      });
+    data.current = sortTasks(active, false);
+    data.completed = sortTasks(completed, false);
     return data;
   }
   const expanded = expandTasksForFilter(tasks, view, criteria, today)

@@ -30,6 +30,45 @@ export function formatLongDate(isoDate: string): string {
   return `${month}月${day}日 ${weekday}`;
 }
 
+function nextIsoDate(isoDate: string): string {
+  const date = new Date(`${isoDate}T12:00:00`);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+  date.setDate(date.getDate() + 1);
+  return todayIso(date);
+}
+
+function dueText(date: string, time: string, referenceDate: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return date;
+  }
+  const parts = date.split('-');
+  let label = `${Number(parts[1])}月${Number(parts[2])}日`;
+  if (date === referenceDate) {
+    label = '今天';
+  } else if (date === nextIsoDate(referenceDate)) {
+    label = '明天';
+  }
+  return time.length > 0 ? `${label} ${time}` : label;
+}
+
+export function taskScheduleLabel(task: Task, referenceDate: string): string {
+  if (task.scheduleDate.length === 0) {
+    return task.endDate.length === 0
+      ? ''
+      : dueText(task.endDate, task.endTime, referenceDate);
+  }
+  const start = dueText(task.scheduleDate, task.scheduleTime, referenceDate);
+  if (task.endDate.length === 0 || task.endDate === task.scheduleDate) {
+    return task.endTime.length === 0 || task.endTime === task.scheduleTime
+      ? start
+      : `${start}–${task.endTime}`;
+  }
+  const end = dueText(task.endDate, task.endTime, referenceDate);
+  return `${start} – ${end}`;
+}
+
 export function newTaskId(): string {
   idSequence += 1;
   return `task-${Date.now()}-${idSequence}`;

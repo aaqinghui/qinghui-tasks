@@ -1,5 +1,5 @@
 import { QhBorder, QhColors, QhControl, QhMotion, QhOpacity, QhRadius, QhSpacing, QhType, QhWeights,
-  qhColors } from '../theme/QinghuiTheme';
+  qhColors, qhTintedSurface } from '../theme/QinghuiTheme';
 import { QhIcon } from './QhIcon';
 
 @ComponentV2
@@ -134,6 +134,9 @@ export struct QhIconButton {
   @Param label: string = '';
   @Param dark: boolean = false;
   @Param isEnabled: boolean = true;
+  @Param iconColor: string = '';
+  @Param buttonSize: number = QhControl.minTouch;
+  @Param iconSize: number = QhControl.iconMd;
   @Event onTap: () => void = () => {};
   @Local pressed: boolean = false;
 
@@ -141,13 +144,15 @@ export struct QhIconButton {
     Stack({ alignContent: Alignment.Center }) {
       QhIcon({
         name: this.icon,
-        color: qhColors(this.dark).mutedStrong,
-        iconSize: QhControl.iconMd
+        color: this.iconColor.length > 0
+          ? this.iconColor
+          : qhColors(this.dark).mutedStrong,
+        iconSize: this.iconSize
       })
     }
-    .width(QhControl.minTouch)
-    .height(QhControl.minTouch)
-    .borderRadius(QhControl.minTouch)
+    .width(this.buttonSize)
+    .height(this.buttonSize)
+    .borderRadius(this.buttonSize)
     .backgroundColor(this.pressed ? qhColors(this.dark).primarySoft : qhColors(this.dark).transparent)
     .opacity(this.isEnabled ? 1 : QhOpacity.disabled)
     .scale({
@@ -233,7 +238,9 @@ export struct QhChip {
     .padding({ left: 14, right: 14 })
     .alignItems(VerticalAlign.Center)
     .borderRadius(QhRadius.chip)
-    .backgroundColor(this.selected ? qhColors(this.dark).primarySoft : qhColors(this.dark).canvas)
+    .backgroundColor(this.selected
+      ? qhColors(this.dark).primarySoft
+      : qhTintedSurface(this.dark))
     .border({ width: this.selected ? 0 : QhBorder.hairline, color: qhColors(this.dark).line })
     .opacity(this.isEnabled ? 1 : QhOpacity.disabled)
     .scale({ x: this.pressed ? 0.96 : 1, y: this.pressed ? 0.96 : 1 })
@@ -264,6 +271,7 @@ export struct QhFilterChip {
   @Param dark: boolean = false;
   @Param leadingIcon: string = '';
   @Param isEnabled: boolean = true;
+  @Param compact: boolean = false;
   @Event onTap: () => void = () => {};
   @Local pressed: boolean = false;
 
@@ -287,13 +295,13 @@ export struct QhFilterChip {
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
     }
-    .height(QhControl.minTouch)
+    .height(this.compact ? QhControl.compactChipHeight : QhControl.minTouch)
     .padding({ left: 14, right: 14 })
     .alignItems(VerticalAlign.Center)
     .borderRadius(QhRadius.chip)
     .backgroundColor(this.selected
       ? qhColors(this.dark).primarySoft
-      : qhColors(this.dark).canvas)
+      : qhTintedSurface(this.dark))
     .border({
       width: this.selected ? 0 : QhBorder.hairline,
       color: qhColors(this.dark).line
@@ -330,6 +338,7 @@ export struct QhTaskCheckbox {
   @Param dark: boolean = false;
   @Param isEnabled: boolean = true;
   @Param primary: boolean = false;
+  @Param accessibilityLabel: string = '';
   @Event onCheckedChange: (checked: boolean) => void = (checked: boolean) => {};
   @Local pressed: boolean = false;
 
@@ -377,7 +386,9 @@ export struct QhTaskCheckbox {
         this.onCheckedChange(!this.checked);
       }
     })
-    .accessibilityText(this.checked ? '标记为未完成' : '标记为已完成')
+    .accessibilityText(this.accessibilityLabel.length > 0
+      ? this.accessibilityLabel
+      : (this.checked ? '标记为未完成' : '标记为已完成'))
   }
 }
 

@@ -5,16 +5,17 @@ import {
   QhSpacing,
   QhType,
   QhWeights,
-  qhColors
+  qhColors,
+  qhWithAlpha
 } from '../theme/QinghuiTheme';
 import {
   buildMatrixBoard,
+  filterMatrixTasksByCategories,
   MatrixBoardData,
-  MatrixGroupData,
-  taskDateSummary
+  MatrixGroupData
 } from '../data/CalendarMatrixLogic';
 import { Task, TaskCategory, TaskPriority } from '../data/TaskModels';
-import { repeatRuleLabel } from '../data/RepeatProjection';
+import { taskScheduleLabel } from '../data/TaskLogic';
 import { QhChip, QhFloatingActionButton } from './QhPrimitives';
 
 @ComponentV2
@@ -22,21 +23,20 @@ struct MatrixQuadrantView {
   @Param group: MatrixGroupData = new MatrixGroupData('', '', '', []);
   @Param today: string = '';
   @Param dark: boolean = false;
+  @Param largeFont: boolean = false;
   @Param accentColor: string = '';
   @Param panelColor: string = '';
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
   @Local pressedTaskId: string = '';
+  private scroller: Scroller = new Scroller();
 
   private metadata(task: Task): string {
     const parts: string[] = [];
     if (task.scheduleDate.length > 0) {
-      parts.push(taskDateSummary(task, this.today));
+      parts.push(taskScheduleLabel(task, this.today));
     }
     if (task.priority !== TaskPriority.none) {
       parts.push(`${TaskPriority.label(task.priority)}优先级`);
-    }
-    if (task.repeatJson.length > 0) {
-      parts.push(repeatRuleLabel(task.repeatJson));
     }
     return parts.join(' · ');
   }
@@ -50,23 +50,25 @@ struct MatrixQuadrantView {
         .borderRadius(2)
         .backgroundColor(this.accentColor)
         .margin({ left: QhSpacing.xs })
-      Column({ space: 3 }) {
+      Column({ space: QhSpacing.xxs }) {
         Text(task.title)
           .width('100%')
           .fontSize(QhType.bodyMediumSize)
+          .lineHeight(QhType.bodyMediumLine)
           .fontWeight(QhWeights.semibold)
           .fontColor(qhColors(this.dark).ink)
           .textAlign(TextAlign.Start)
-          .maxLines(2)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .maxLines(this.largeFont ? 6 : 2)
+          .textOverflow({ overflow: TextOverflow.Clip })
         if (this.metadata(task).length > 0) {
           Text(this.metadata(task))
             .width('100%')
             .fontSize(QhType.labelMediumSize)
+            .lineHeight(QhType.labelMediumLine)
             .fontColor(qhColors(this.dark).mutedStrong)
             .textAlign(TextAlign.Start)
-            .maxLines(2)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .maxLines(this.largeFont ? 4 : 2)
+            .textOverflow({ overflow: TextOverflow.Clip })
         }
       }
       .layoutWeight(1)
@@ -78,7 +80,10 @@ struct MatrixQuadrantView {
     .backgroundColor(this.pressedTaskId === task.id
       ? qhColors(this.dark).primarySoft
       : qhColors(this.dark).surface)
-    .border({ width: QhBorder.hairline, color: this.accentColor })
+    .border({
+      width: QhBorder.hairline,
+      color: qhWithAlpha(this.accentColor, '42')
+    })
     .borderRadius(QhRadius.md)
     .shadow({
       radius: 3,
@@ -103,16 +108,25 @@ struct MatrixQuadrantView {
   build() {
     Column() {
       Row({ space: QhSpacing.xxs }) {
-        Column({ space: 1 }) {
+        Column() {
           Text(this.group.title)
+            .width('100%')
             .fontSize(QhType.titleSmallSize)
+            .lineHeight(QhType.titleSmallLine)
             .fontWeight(QhWeights.semibold)
             .fontColor(qhColors(this.dark).ink)
-            .maxLines(2)
+            .textAlign(TextAlign.Start)
+            .maxLines(this.largeFont ? 4 : 2)
+            .textOverflow({ overflow: TextOverflow.Clip })
           Text(this.group.subtitle)
+            .width('100%')
             .fontSize(QhType.labelMediumSize)
+            .lineHeight(QhType.labelMediumLine)
             .fontColor(this.accentColor)
-            .maxLines(1)
+            .textAlign(TextAlign.Start)
+            .maxLines(this.largeFont ? 3 : 2)
+            .textOverflow({ overflow: TextOverflow.Clip })
+            .margin({ top: 2 })
         }
         .layoutWeight(1)
         .alignItems(HorizontalAlign.Start)
@@ -122,15 +136,11 @@ struct MatrixQuadrantView {
           .fontColor(this.accentColor)
           .backgroundColor(qhColors(this.dark).surface)
           .borderRadius(10)
-          .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+          .padding({ left: 7, right: 7, top: 3, bottom: 3 })
       }
       .width('100%')
-      .padding({
-        left: QhSpacing.sm,
-        right: QhSpacing.xs,
-        top: QhSpacing.sm,
-        bottom: QhSpacing.xs
-      })
+      .padding(QhSpacing.sm)
+      .alignItems(VerticalAlign.Top)
       if (this.group.tasks.length === 0) {
         Column() {
           Text('暂无任务')
@@ -141,12 +151,12 @@ struct MatrixQuadrantView {
         .width('100%')
         .justifyContent(FlexAlign.Center)
       } else {
-        Scroll() {
+        Scroll(this.scroller) {
           Column({ space: QhSpacing.xs }) {
             ForEach(this.group.tasks, (task: Task) => {
               this.taskCard(task)
             }, (task: Task) => `${task.id}-${task.version}-${task.updatedAt}`)
-            Row().height(72)
+            Row().height(84)
           }
           .width('100%')
           .padding({ left: QhSpacing.xs, right: QhSpacing.xs, bottom: QhSpacing.xs })
@@ -160,8 +170,11 @@ struct MatrixQuadrantView {
     .layoutWeight(1)
     .height('100%')
     .backgroundColor(this.panelColor)
-    .border({ width: QhBorder.hairline, color: this.accentColor })
-    .borderRadius(QhRadius.lg)
+    .border({
+      width: QhBorder.hairline,
+      color: qhWithAlpha(this.accentColor, '2E')
+    })
+    .borderRadius(QhRadius.xl)
     .clip(true)
     .accessibilityText(`${this.group.title}，${this.group.tasks.length} 项`)
   }
@@ -173,13 +186,19 @@ export struct MatrixView {
   @Param categories: TaskCategory[] = [];
   @Param today: string = '';
   @Param dark: boolean = false;
-  @Param selectedCategoryId: string = 'all';
-  @Event onSelectCategory: (categoryId: string) => void = (categoryId: string) => {};
+  @Param largeFont: boolean = false;
+  @Param selectedCategoryIds: string[] = [];
+  @Event onToggleCategory: (categoryId: string) => void = (categoryId: string) => {};
+  @Event onClearCategories: () => void = () => {};
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
   @Event onAddTask: () => void = () => {};
 
+  private scopedTasks(): Task[] {
+    return filterMatrixTasksByCategories(this.tasks, this.selectedCategoryIds);
+  }
+
   private board(): MatrixBoardData {
-    return buildMatrixBoard(this.tasks, this.today, this.selectedCategoryId);
+    return buildMatrixBoard(this.scopedTasks(), this.today);
   }
 
   private accent(groupId: string): string {
@@ -211,33 +230,37 @@ export struct MatrixView {
   @Builder
   filterStrip() {
     Scroll() {
-      Row({ space: QhSpacing.xs }) {
+      Row({ space: 7 }) {
         QhChip({
-          label: '全部',
-          selected: this.selectedCategoryId === 'all',
+          label: '全部来源',
+          selected: this.selectedCategoryIds.length === 0,
           dark: this.dark,
           onTap: () => {
-            this.onSelectCategory('all');
+            this.onClearCategories();
           }
         })
         ForEach(this.categories, (category: TaskCategory) => {
           QhChip({
-            label: `${category.icon} ${category.name}`,
-            selected: this.selectedCategoryId === category.id,
+            label: category.name,
+            selected: this.selectedCategoryIds.indexOf(category.id) >= 0,
             dark: this.dark,
             onTap: () => {
-              this.onSelectCategory(category.id);
+              this.onToggleCategory(category.id);
             }
           })
         }, (category: TaskCategory) => category.id)
       }
-      .padding({ left: QhSpacing.sm, right: QhSpacing.sm })
+      .padding({ left: 13, right: 13 })
     }
     .width('100%')
-    .height(52)
+    .height(58)
     .scrollable(ScrollDirection.Horizontal)
     .scrollBar(BarState.Off)
     .edgeEffect(EdgeEffect.Spring)
+    .border({
+      width: { bottom: QhBorder.hairline },
+      color: qhColors(this.dark).line
+    })
   }
 
   @Builder
@@ -246,6 +269,7 @@ export struct MatrixView {
       group: this.board().groups[index],
       today: this.today,
       dark: this.dark,
+      largeFont: this.largeFont,
       accentColor: this.accent(this.board().groups[index].id),
       panelColor: this.backgroundFor(this.board().groups[index].id),
       onEditTask: (task: Task) => {
@@ -272,7 +296,11 @@ export struct MatrixView {
     }
     .layoutWeight(1)
     .width('100%')
-    .padding({ left: QhSpacing.sm, right: QhSpacing.sm, bottom: QhSpacing.sm })
+    .padding({
+      left: QhSpacing.sm,
+      right: QhSpacing.sm,
+      bottom: QhSpacing.sm
+    })
   }
 
   build() {

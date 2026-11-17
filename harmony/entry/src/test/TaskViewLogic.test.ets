@@ -9,6 +9,7 @@ import {
   taskViewHasVisibleContent,
   visibleCompletedTasks
 } from '../main/ets/data/TaskViewLogic';
+import { taskScheduleLabel } from '../main/ets/data/TaskLogic';
 
 const TODAY: string = '2026-11-17';
 
@@ -34,17 +35,17 @@ function groupDates(tasks: Task[]): string {
 
 export default function taskViewLogicTest() {
   describe('TaskViewLogic', () => {
-    it('usesSixDayFutureWindowWithoutToday', 0, () => {
+    it('usesSevenDayFutureWindowWithoutToday', 0, () => {
       const range = futureRange(TODAY);
       expect(range.start).assertEqual('2026-11-18');
-      expect(range.end).assertEqual('2026-11-23');
+      expect(range.end).assertEqual('2026-11-24');
       const dates = groupDates([
         task('today', '今天', TODAY),
         task('tomorrow', '明天', '2026-11-18'),
-        task('last', '第六天', '2026-11-23'),
-        task('outside', '第七天', '2026-11-24')
+        task('last', '第七天', '2026-11-24'),
+        task('outside', '第八天', '2026-11-25')
       ]);
-      expect(dates).assertEqual('2026-11-18,2026-11-23');
+      expect(dates).assertEqual('2026-11-18,2026-11-24');
     });
 
     it('placesCrossDayTaskOnEveryCoveredFutureDate', 0, () => {
@@ -81,10 +82,10 @@ export default function taskViewLogicTest() {
         1
       );
       const groups = buildFutureTaskGroups([series], TODAY);
-      expect(groups.length).assertEqual(6);
+      expect(groups.length).assertEqual(7);
       expect(groups[0].active[0].id.indexOf('repeat::') >= 0).assertTrue();
       expect(groups[0].active[0].scheduleDate).assertEqual('2026-11-18');
-      expect(groups[5].active[0].scheduleDate).assertEqual('2026-11-23');
+      expect(groups[6].active[0].scheduleDate).assertEqual('2026-11-24');
     });
 
     it('keepsCompletedPolicySeparateFromCounts', 0, () => {
@@ -109,6 +110,43 @@ export default function taskViewLogicTest() {
       const data = buildTaskPageViewData([completed], TaskView.upcomingView(), TODAY);
       expect(taskViewHasVisibleContent(data, CompletedTasksMode.hide)).assertFalse();
       expect(taskViewHasVisibleContent(data, CompletedTasksMode.collapse)).assertTrue();
+    });
+
+    it('buildsAllTasksViewAcrossProjects', 0, () => {
+      const inboxTask = task('inbox-item', '收集箱任务', TODAY);
+      const projectTask = new Task(
+        'project-item',
+        '清单任务',
+        '',
+        'project_release',
+        'work',
+        TODAY,
+        ''
+      );
+      const data = buildTaskPageViewData(
+        [inboxTask, projectTask],
+        TaskView.allView(),
+        TODAY
+      );
+      expect(data.current.length).assertEqual(2);
+      expect(data.current.map((item: Task) => item.id).sort().join(','))
+        .assertEqual('inbox-item,project-item');
+    });
+
+    it('formatsScheduleLabelsLikeAndroid', 0, () => {
+      const todayTask = task('today', '今天任务', TODAY);
+      todayTask.scheduleTime = '18:00';
+      const tomorrowTask = task('tomorrow', '明天任务', '2026-11-18');
+      tomorrowTask.scheduleTime = '09:30';
+      const laterTask = task('later', '后天任务', '2026-11-19');
+      const rangeTask = task('range', '跨日任务', TODAY, '2026-11-18');
+      rangeTask.scheduleTime = '18:00';
+      rangeTask.endTime = '10:00';
+      expect(taskScheduleLabel(todayTask, TODAY)).assertEqual('今天 18:00');
+      expect(taskScheduleLabel(tomorrowTask, TODAY)).assertEqual('明天 09:30');
+      expect(taskScheduleLabel(laterTask, TODAY)).assertEqual('11月19日');
+      expect(taskScheduleLabel(rangeTask, TODAY))
+        .assertEqual('今天 18:00 – 明天 10:00');
     });
   });
 }

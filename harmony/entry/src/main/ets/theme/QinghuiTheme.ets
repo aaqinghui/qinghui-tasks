@@ -21,6 +21,7 @@ export class QhColors {
   shadowSoft: string;
   shadowMedium: string;
   shadowStrong: string;
+  drawerScrim: string;
   transparent: string;
 
   constructor(dark: boolean) {
@@ -46,6 +47,7 @@ export class QhColors {
     this.shadowSoft = dark ? 'rgba(0, 0, 0, 0.24)' : 'rgba(24, 32, 51, 0.08)';
     this.shadowMedium = dark ? 'rgba(0, 0, 0, 0.34)' : 'rgba(24, 32, 51, 0.16)';
     this.shadowStrong = dark ? 'rgba(0, 0, 0, 0.44)' : 'rgba(0, 0, 0, 0.18)';
+    this.drawerScrim = 'rgba(0, 0, 0, 0.32)';
     this.transparent = '#00000000';
   }
 }
@@ -59,6 +61,16 @@ export function qhWithAlpha(color: string, alphaHex: string): string {
     return `#${alphaHex}${color.substring(1)}`;
   }
   return color;
+}
+
+export function qhTintedSurface(dark: boolean, strength: number = 0.36): string {
+  const surface = dark ? [23, 27, 36] : [255, 255, 255];
+  const soft = dark ? [35, 44, 76] : [237, 241, 255];
+  const ratio = Math.max(0, Math.min(1, strength));
+  const channels = surface.map((value: number, index: number) =>
+    Math.round(value + (soft[index] - value) * ratio));
+  return `#${channels.map((value: number) =>
+    value < 16 ? `0${value.toString(16)}` : value.toString(16)).join('')}`;
 }
 
 export class QhSpacing {
@@ -75,6 +87,7 @@ export class QhRadius {
   static readonly sm: number = 8;
   static readonly md: number = 12;
   static readonly lg: number = 16;
+  static readonly card: number = 18;
   static readonly xl: number = 22;
   static readonly chip: number = 20;
   static readonly input: number = 14;
@@ -85,6 +98,9 @@ export class QhRadius {
 export class QhControl {
   static readonly minTouch: number = 48;
   static readonly topBarHeight: number = 56;
+  static readonly matrixHeaderHeight: number = 64;
+  static readonly taskFilterRailHeight: number = 46;
+  static readonly compactChipHeight: number = 40;
   static readonly bottomBarHeight: number = 64;
   static readonly taskRowMinHeight: number = 56;
   static readonly taskCheckTouch: number = 40;

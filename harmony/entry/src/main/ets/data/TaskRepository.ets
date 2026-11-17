@@ -903,7 +903,7 @@ export class TaskRepository {
 
   async getCategories(): Promise<TaskCategory[]> {
     const result = await this.requireStore().querySql(
-      'SELECT id, name, color, icon, updated_at FROM categories ORDER BY name ASC'
+      'SELECT id, name, color, icon, updated_at FROM categories ORDER BY rowid ASC'
     );
     const items: TaskCategory[] = [];
     try {

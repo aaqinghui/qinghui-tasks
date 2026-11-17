@@ -4,6 +4,7 @@ import {
   buildCalendarMonth,
   buildMatrixBoard,
   buildMonthGridDates,
+  filterMatrixTasksByCategories,
   matrixQuadrant,
   shiftSelectedDateMonth,
   shiftMonth
@@ -96,6 +97,18 @@ export default function calendarMatrixTest() {
       expect(board.groups[2].tasks.length).assertEqual(2);
       expect(board.groups[3].tasks.length).assertEqual(1);
       expect(board.totalTasks).assertEqual(3);
+    });
+
+    it('filtersMatrixTasksByMultipleCategoryIds', 0, () => {
+      const work = task('work', '工作', '2026-11-17', TaskPriority.high, 'work');
+      const study = task('study', '学习', '2026-11-18', TaskPriority.medium, 'study');
+      const life = task('life', '生活', '2026-11-19', TaskPriority.low, 'life');
+      expect(filterMatrixTasksByCategories([work, study, life], []).length)
+        .assertEqual(3);
+      expect(filterMatrixTasksByCategories([work, study, life], ['work', 'study']).length)
+        .assertEqual(2);
+      expect(filterMatrixTasksByCategories([work, study, life], ['life'])[0].id)
+        .assertEqual('life');
     });
   });
 }
