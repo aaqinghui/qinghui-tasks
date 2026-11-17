@@ -190,3 +190,57 @@ Android / Harmony 并排图、差异热图和图标覆盖位于 `evidence/parity
 - 并排图已生成，但 Harmony 输入是 1320×2232 重采样到 390×659，
   尚未完成真正 390×844 逻辑视口的同状态金标和同手势录屏。
 - 本轮按负责人要求未运行 500 条 Release 性能门禁。
+
+## 8. 剩余功能参考索引
+
+参考图位于 `docs/android/evidence/reference/`，每张同时保留：
+
+- 原始尺寸：`1170 × 2532`，带系统状态栏和导航栏；
+- 归一化尺寸：`*-390.png`，按 `390 × 844` 逻辑视口等比缩放。
+
+生成命令：
+
+```bash
+tools/qh_reference_goldens.sh
+```
+
+脚本固定 `font_scale=1.0`、浅色模式，并使用 `QhGoldenSeedActivity` 的
+`reference-*` 场景写入固定数据。已登录、错误和冲突状态来自 debug seed，
+不会进入 release 路径；不会读取或提交真实用户数据。
+
+允许差异代码：
+
+- `A`：状态栏时间/电量/信号、系统导航键、字体栅格化和输入法候选栏。
+- `B`：系统权限弹窗、分享面板、文件选择器；不属于应用内品牌页面。
+- `C`：网络延迟和错误文案；截图中的错误状态由 debug seed 固定，不依赖真实服务器。
+- `D`：测试手势或固定调试入口造成的短暂状态（例如弹窗直接以固定数据打开）。
+
+| 参考图 | fixture / screen | 导航步骤 | 允许差异 | Harmony 尚未实现 / 对照点 |
+| --- | --- | --- | --- | --- |
+| `sync-server-empty` | v1 / `today` | 抽屉 → 设置 → 同步与备份 → 配置 | A、D | `FEATURES §12`：邮箱登录/注册、会话状态和错误反馈 |
+| `sync-server-logged-in` | v1 / `today` | 同上，debug seed 已登录会话 | A、C、D | `FEATURES §12`：已登录摘要、切换账号和退出登录 |
+| `sync-server-error` | v1 / `today` | 同上，debug seed 错误状态 | A、C、D | `FEATURES §12`：登录失败、重试和错误文案层级 |
+| `sync-settings-empty` | v1 / `today` | 设置 → 同步与备份 | A、D | `FEATURES §12/§13`：思源/S3 入口与本地备份分区 |
+| `sync-settings-filled` | v1 / `today` | 同步与备份，debug seed 已填思源/S3 | A、D | `FEATURES §13`：思源 Token、S3 字段和自动同步开关 |
+| `s3-settings-filled` | v1 / `today` | 同步与备份 → S3 兼容存储 | A、D | `FEATURES §13`：Endpoint/Bucket/对象路径/Region/Access Key/Secret |
+| `sync-conflict` | v1 / `today` + 冲突任务 | 同步与备份 → 处理同步冲突 | A、D | `FEATURES §12`：保留本机/采用远端/远端删除 |
+| `manage-new-project` | v1 / `today` | 抽屉 → 管理 → 新建 | A | `FEATURES §10`：清单新建与 60 字限制 |
+| `manage-edit-project` | v1 / `today` | 管理 → 清单 → 编辑 | A | `FEATURES §10`：清单重命名和颜色选择 |
+| `manage-new-category` | v1 / `today` | 管理 → 分类 → 新建 | A | `FEATURES §10`：分类名称、颜色和 emoji 图标 |
+| `manage-edit-category` | v1 / `today` | 管理 → 分类 → 编辑分类 | A | `FEATURES §10`：分类编辑和引用检查 |
+| `manage-new-tag` | v1 / `today` | 管理 → 标签 → 新建 | A | `FEATURES §10`：按清单新建标签 |
+| `manage-rename-tag` | v1 / `today` | 管理 → 标签 → 重命名标签 | A | `FEATURES §10`：标签重命名和冲突校验 |
+| `filter-new` | v1 / `today` | 管理 → 筛选器 → 新建 | A | `FEATURES §10`：清单/分类/标签/优先级/日期/已完成筛选 |
+| `filter-edit` | v1 / `today` + `本周重点` | 管理 → 筛选器 → 编辑筛选器 | A | `FEATURES §10`：筛选器名称回显和保存 |
+| `filter-delete-confirm` | v1 / `today` + `本周重点` | 筛选器编辑 → 删除筛选器 | A | `FEATURES §10`：删除确认和跨设备同步提示 |
+| `task-editor-advanced` | v1 / `editor` | 打开重复任务 → 更多设置 | A | `FEATURES §5`：高级字段折叠、标签/检查项/提醒/链接/删除 |
+| `external-calendar-list` | v1 / `calendar` + debug 外部订阅 | 设置 → 外部日历订阅 | A、D | `FEATURES §13`：ICS/WebCal/CalDAV 订阅列表和只读状态 |
+| `external-calendar-add` | 同上 | 外部日历订阅 → 添加订阅 | A、B、D | `FEATURES §13`：新增表单、凭据校验和保存 |
+| `external-event-detail` | v1 / `calendar` + debug 外部日程 | 日历列表 → 产品评审会 | A、C、D | `FEATURES §13`：只读详情、来源和打开来源 |
+| `settings-light` | v1 / `today` | 抽屉 → 设置 | A | `FEATURES §11`：主题、字号、品牌色和动态取色 |
+| `settings-bottom-order-light` | v1 / `today` | 设置 → 向下滚动到主导航 | A | `FEATURES §11`：底栏显示、隐藏和顺序恢复 |
+| `settings-dark` | v1 / `today` | 抽屉 → 设置，系统深色模式 | A | `FEATURES §11`：深色品牌色和状态栏连续底色 |
+| `completed-archive` | v1 / `today` | 抽屉 → 已完成 | A | `FEATURES §3/§11`：已完成归档、恢复和计数 |
+
+截图中的调试任务、项目和分类均来自 `design/parity/fixtures.json`；
+外部日历和同步状态只由 debug seed 生成，release 包不包含对应 Activity 或数据。
