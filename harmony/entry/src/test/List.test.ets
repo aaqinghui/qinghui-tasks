@@ -19,6 +19,8 @@ import syncCursorLogicTest from './SyncCursorLogic.test';
 import externalCalendarLogicTest from './ExternalCalendarLogic.test';
 import shareLaunchLogicTest from './ShareLaunchLogic.test';
 import taskBackupTest from './TaskBackup.test';
+import taskFormProjectionTest from './TaskFormProjection.test';
+import formLaunchLogicTest from './FormLaunchLogic.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -42,4 +44,6 @@ export default function testsuite() {
   externalCalendarLogicTest();
   shareLaunchLogicTest();
   taskBackupTest();
+  taskFormProjectionTest();
+  formLaunchLogicTest();
 }

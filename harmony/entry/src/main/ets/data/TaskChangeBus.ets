@@ -14,11 +14,13 @@ export type TaskChangeListener = (event: TaskChangeEvent) => void;
 export type ReminderNoticeListener = (message: string) => void;
 export type ReminderLaunchListener = () => void;
 export type ShareLaunchListener = () => void;
+export type FormLaunchListener = () => void;
 
 let taskListeners: TaskChangeListener[] = [];
 let noticeListeners: ReminderNoticeListener[] = [];
 let launchListeners: ReminderLaunchListener[] = [];
 let shareLaunchListeners: ShareLaunchListener[] = [];
+let formLaunchListeners: FormLaunchListener[] = [];
 
 export function publishTaskChanged(
   taskId: string,
@@ -98,4 +100,21 @@ export function subscribeShareLaunch(listener: ShareLaunchListener): void {
 
 export function unsubscribeShareLaunch(listener: ShareLaunchListener): void {
   shareLaunchListeners = shareLaunchListeners.filter((item: ShareLaunchListener) => item !== listener);
+}
+
+export function publishFormLaunch(): void {
+  const listeners = formLaunchListeners.slice();
+  listeners.forEach((listener: FormLaunchListener) => {
+    listener();
+  });
+}
+
+export function subscribeFormLaunch(listener: FormLaunchListener): void {
+  if (formLaunchListeners.indexOf(listener) < 0) {
+    formLaunchListeners.push(listener);
+  }
+}
+
+export function unsubscribeFormLaunch(listener: FormLaunchListener): void {
+  formLaunchListeners = formLaunchListeners.filter((item: FormLaunchListener) => item !== listener);
 }

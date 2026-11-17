@@ -19,6 +19,18 @@
     {
       "name": "GalleryAbility_label",
       "value": "Qh Gallery"
+    },
+    {
+      "name": "EntryFormAbility_desc",
+      "value": "清辉今日任务桌面卡片"
+    },
+    {
+      "name": "form_today_title",
+      "value": "清辉今日"
+    },
+    {
+      "name": "form_today_desc",
+      "value": "查看逾期与今天任务，轻触打开清辉清单"
     }
   ]
 }
