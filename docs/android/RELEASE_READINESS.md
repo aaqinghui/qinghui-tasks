@@ -335,3 +335,21 @@ launcher、外部日历隔离和 R8 黑盒回归通过，不声明完整性能�
 - 本轮模拟器未再次展示精确闹钟系统设置页，精确定时授权需在目标真机复测。
 - `SyncController.kt` 仍为 737 行；后续应按账号、备份、冲突继续拆分协作者。
 - 帧 P95 仍高于性能红线；发布前仍需在目标真机跑完整 500 条门禁。
+
+## 12. 双设备 HTTP 同步契约
+
+本阶段只补同步验收基础设施，不改 Android UI、SQLite schema、任务、通知或备份语义。
+契约和执行方式见 `docs/android/SYNC_CONTRACT.md`。
+
+- 契约：`tools/testdata/sync-contract/v1.json`，9 类场景、32 个步骤。
+- 执行器：`tools/sync-contract-runner/`，真实 `httpapi.New` + 临时 SQLite +
+  `httptest` 随机端口，不依赖生产 MySQL、真实账号或私人服务器。
+- 证据：`docs/android/evidence/sync-contract/report.json` 与
+  `report-run-1.json`，两次干净运行均 `9/9` 场景、`32/32` 步骤通过。
+- 清理：HTTP server、SQLite handle、临时数据库和目录均关闭/删除；失败路径另有
+  `TestRunContractCleansUpAfterFailure`。
+- 兼容修复：`filters/sync` 更新保留客户端 `updatedAt`，并补
+  `TestFilterSyncPreservesUpdatedAtAndTombstone`。
+- 已知差异：`sync/push` 409 仍只有 error 信封，不含文档示例的 `revision`/
+  `conflicts[]`；`task.updatedBy` 当前为 `api`。Harmony M9 必须按
+  `knownDeviations` 的客户端策略处理。

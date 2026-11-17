@@ -1,0 +1,1995 @@
+{
+  "schemaVersion": 1,
+  "name": "qinghui-http-sync-contract",
+  "contractVersion": 1,
+  "apiVersion": "v1",
+  "description": "双设备、多工作区隔离的 HTTP 同步契约。只使用合成账号、固定 deviceId 和合成实体字段。",
+  "source": "docs/API.md",
+  "runtime": {
+    "server": "in-process httpapi.New over httptest loopback",
+    "database": "temporary SQLite file",
+    "port": "ephemeral",
+    "accounts": "synthetic random per run",
+    "cleanup": "server close + SQLite close + temporary directory removal"
+  },
+  "fixtures": {
+    "deviceA": "android_contract_a",
+    "deviceB": "android_contract_b",
+    "task": {
+      "id": "task_contract_0001",
+      "title": "合同任务 A",
+      "note": "双设备同步夹具",
+      "projectId": "inbox",
+      "categoryId": "work",
+      "priority": "high",
+      "pinned": true,
+      "dueDate": "2030-01-15",
+      "dueTime": "09:30",
+      "timezone": "Asia/Shanghai",
+      "reminderTime": "09:00",
+      "tagName": "合同标签",
+      "checklistId": "check_contract_0001",
+      "checklistTitle": "核对同步字段"
+    },
+    "updatedTask": {
+      "title": "合同任务 A（设备 B 更新）",
+      "note": "设备 B 基于服务端版本更新",
+      "priority": "medium",
+      "dueDate": "2030-01-16",
+      "dueTime": "10:15"
+    },
+    "filter": {
+      "id": "filter_contract_0001",
+      "name": "合同筛选",
+      "updatedName": "合同筛选（更新）",
+      "createdAt": 1700000000000,
+      "updatedAt": 1700000001000,
+      "staleAt": 1700000000500,
+      "deletedAt": 1700000002000,
+      "staleDeleteAt": 1700000001500,
+      "criteria": {
+        "categoryId": "work",
+        "priority": "high"
+      },
+      "updatedCriteria": {
+        "categoryId": "work",
+        "priority": "medium"
+      }
+    },
+    "mutations": {
+      "create": "mutation_contract_create_0001",
+      "updateB": "mutation_contract_update_b_0001",
+      "staleA": "mutation_contract_stale_a_0001",
+      "deleteB": "mutation_contract_delete_b_0001"
+    }
+  },
+  "scenarios": [
+    {
+      "id": "1-register-me-revision",
+      "title": "首个账号注册、/v1/me 与工作区 revision",
+      "steps": [
+        {
+          "id": "1.1",
+          "description": "设备 A 注册首个合成账号并接管默认工作区",
+          "method": "POST",
+          "path": "/v1/auth/register",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceA}"
+          },
+          "body": {
+            "email": "${runtime.accountAEmail}",
+            "password": "${runtime.accountAPassword}",
+            "displayName": "Sync Contract A",
+            "deviceName": "Contract Device A"
+          },
+          "capture": {
+            "tokenA": "token",
+            "workspaceAId": "workspace.id",
+            "revisionInitial": "workspace.revision"
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 201
+            },
+            {
+              "type": "equals",
+              "path": "workspace.id",
+              "value": "ws_default"
+            },
+            {
+              "type": "equals",
+              "path": "workspace.revision",
+              "value": 0
+            },
+            {
+              "type": "exists",
+              "path": "token"
+            },
+            {
+              "type": "type",
+              "path": "token",
+              "value": "string"
+            },
+            {
+              "type": "type",
+              "path": "expiresAt",
+              "value": "string"
+            },
+            {
+              "type": "type",
+              "path": "user.id",
+              "value": "string"
+            },
+            {
+              "type": "equals",
+              "path": "user.email",
+              "value": "${runtime.accountAEmail}"
+            },
+            {
+              "type": "type",
+              "path": "workspace.name",
+              "value": "string"
+            }
+          ]
+        },
+        {
+          "id": "1.2",
+          "description": "读取 /v1/me，确认用户、工作区、scope 和 revision",
+          "method": "GET",
+          "path": "/v1/me",
+          "auth": "tokenA",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceA}"
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 200
+            },
+            {
+              "type": "equals",
+              "path": "workspaceId",
+              "value": "${workspaceAId}"
+            },
+            {
+              "type": "equals",
+              "path": "revision",
+              "value": "${revisionInitial}"
+            },
+            {
+              "type": "equals",
+              "path": "email",
+              "value": "${runtime.accountAEmail}"
+            },
+            {
+              "type": "arrayContains",
+              "path": "scopes",
+              "value": "sync"
+            },
+            {
+              "type": "type",
+              "path": "session.id",
+              "value": "string"
+            },
+            {
+              "type": "type",
+              "path": "session.expiresAt",
+              "value": "string"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "2-create-and-idempotent-retry",
+      "title": "设备 A 创建任务并 push，mutationId 重试幂等",
+      "steps": [
+        {
+          "id": "2.1",
+          "description": "设备 A 用 sync push 创建任务，服务端生成 revision 与 version",
+          "method": "POST",
+          "path": "/v1/sync/push",
+          "auth": "tokenA",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceA}"
+          },
+          "body": {
+            "baseRevision": "${revisionInitial}",
+            "deviceId": "${fixtures.deviceA}",
+            "mutations": [
+              {
+                "mutationId": "${fixtures.mutations.create}",
+                "entityType": "task",
+                "entityId": "${fixtures.task.id}",
+                "op": "upsert",
+                "baseVersion": 0,
+                "entity": {
+                  "id": "${fixtures.task.id}",
+                  "title": "${fixtures.task.title}",
+                  "note": "${fixtures.task.note}",
+                  "projectId": "${fixtures.task.projectId}",
+                  "categoryId": "${fixtures.task.categoryId}",
+                  "priority": "${fixtures.task.priority}",
+                  "pinned": "${fixtures.task.pinned}",
+                  "dueDate": "${fixtures.task.dueDate}",
+                  "dueTime": "${fixtures.task.dueTime}",
+                  "timezone": "${fixtures.task.timezone}",
+                  "reminderTimes": [
+                    "${fixtures.task.reminderTime}"
+                  ],
+                  "tagNames": [
+                    "${fixtures.task.tagName}"
+                  ],
+                  "checklistItems": [
+                    {
+                      "id": "${fixtures.task.checklistId}",
+                      "title": "${fixtures.task.checklistTitle}",
+                      "completed": false,
+                      "sortOrder": 0
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "capture": {
+            "revisionAfterCreate": "revision",
+            "taskVersion1": "entities[0].version"
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 200
+            },
+            {
+              "type": "length",
+              "path": "accepted",
+              "value": 1
+            },
+            {
+              "type": "arrayContains",
+              "path": "accepted",
+              "value": "${fixtures.mutations.create}"
+            },
+            {
+              "type": "length",
+              "path": "duplicates",
+              "value": 0
+            },
+            {
+              "type": "length",
+              "path": "conflicts",
+              "value": 0
+            },
+            {
+              "type": "greaterThan",
+              "path": "revision",
+              "value": "${revisionInitial}"
+            },
+            {
+              "type": "length",
+              "path": "entities",
+              "value": 1
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].id",
+              "value": "${fixtures.task.id}"
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].workspaceId",
+              "value": "ws_default"
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].title",
+              "value": "${fixtures.task.title}"
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].note",
+              "value": "${fixtures.task.note}"
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].projectId",
+              "value": "${fixtures.task.projectId}"
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].categoryId",
+              "value": "${fixtures.task.categoryId}"
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].priority",
+              "value": "${fixtures.task.priority}"
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].pinned",
+              "value": "${fixtures.task.pinned}"
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].dueDate",
+              "value": "${fixtures.task.dueDate}"
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].dueTime",
+              "value": "${fixtures.task.dueTime}"
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].timezone",
+              "value": "${fixtures.task.timezone}"
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].allDay",
+              "value": false
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].status",
+              "value": "open"
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].completed",
+              "value": false
+            },
+            {
+              "type": "null",
+              "path": "entities[0].deletedAt"
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].version",
+              "value": 1
+            },
+            {
+              "type": "length",
+              "path": "entities[0].reminderTimes",
+              "value": 1
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].reminderTimes[0]",
+              "value": "${fixtures.task.reminderTime}"
+            },
+            {
+              "type": "length",
+              "path": "entities[0].tagNames",
+              "value": 1
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].tagNames[0]",
+              "value": "${fixtures.task.tagName}"
+            },
+            {
+              "type": "length",
+              "path": "entities[0].checklistItems",
+              "value": 1
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].checklistItems[0].id",
+              "value": "${fixtures.task.checklistId}"
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].checklistItems[0].title",
+              "value": "${fixtures.task.checklistTitle}"
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].checklistItems[0].completed",
+              "value": false
+            }
+          ]
+        },
+        {
+          "id": "2.2",
+          "description": "相同 mutationId 重试必须返回 duplicates 且 revision 不变",
+          "method": "POST",
+          "path": "/v1/sync/push",
+          "auth": "tokenA",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceA}"
+          },
+          "body": {
+            "baseRevision": "${revisionInitial}",
+            "deviceId": "${fixtures.deviceA}",
+            "mutations": [
+              {
+                "mutationId": "${fixtures.mutations.create}",
+                "entityType": "task",
+                "entityId": "${fixtures.task.id}",
+                "op": "upsert",
+                "baseVersion": 0,
+                "entity": {
+                  "id": "${fixtures.task.id}",
+                  "title": "${fixtures.task.title}",
+                  "note": "${fixtures.task.note}",
+                  "projectId": "${fixtures.task.projectId}",
+                  "categoryId": "${fixtures.task.categoryId}",
+                  "priority": "${fixtures.task.priority}",
+                  "pinned": "${fixtures.task.pinned}",
+                  "dueDate": "${fixtures.task.dueDate}",
+                  "dueTime": "${fixtures.task.dueTime}",
+                  "timezone": "${fixtures.task.timezone}",
+                  "reminderTimes": [
+                    "${fixtures.task.reminderTime}"
+                  ],
+                  "tagNames": [
+                    "${fixtures.task.tagName}"
+                  ],
+                  "checklistItems": [
+                    {
+                      "id": "${fixtures.task.checklistId}",
+                      "title": "${fixtures.task.checklistTitle}",
+                      "completed": false,
+                      "sortOrder": 0
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 200
+            },
+            {
+              "type": "length",
+              "path": "accepted",
+              "value": 0
+            },
+            {
+              "type": "length",
+              "path": "duplicates",
+              "value": 1
+            },
+            {
+              "type": "arrayContains",
+              "path": "duplicates",
+              "value": "${fixtures.mutations.create}"
+            },
+            {
+              "type": "equals",
+              "path": "revision",
+              "value": "${revisionAfterCreate}"
+            },
+            {
+              "type": "length",
+              "path": "entities",
+              "value": 1
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].id",
+              "value": "${fixtures.task.id}"
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].version",
+              "value": "${taskVersion1}"
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].title",
+              "value": "${fixtures.task.title}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "3-device-b-pull",
+      "title": "设备 B 从 revision 0 拉取同一任务与字段",
+      "steps": [
+        {
+          "id": "3.1",
+          "description": "设备 B 登录同一账号，获得独立会话",
+          "method": "POST",
+          "path": "/v1/auth/login",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceB}"
+          },
+          "body": {
+            "email": "${runtime.accountAEmail}",
+            "password": "${runtime.accountAPassword}",
+            "deviceName": "Contract Device B"
+          },
+          "capture": {
+            "tokenADeviceB": "token"
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 200
+            },
+            {
+              "type": "equals",
+              "path": "workspace.id",
+              "value": "${workspaceAId}"
+            },
+            {
+              "type": "equals",
+              "path": "workspace.revision",
+              "value": "${revisionAfterCreate}"
+            },
+            {
+              "type": "exists",
+              "path": "token"
+            },
+            {
+              "type": "type",
+              "path": "expiresAt",
+              "value": "string"
+            }
+          ]
+        },
+        {
+          "id": "3.2",
+          "description": "设备 B 从 sinceRevision=0 拉取任务变更",
+          "method": "POST",
+          "path": "/v1/sync/pull",
+          "auth": "tokenADeviceB",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceB}"
+          },
+          "body": {
+            "sinceRevision": 0,
+            "deviceId": "${fixtures.deviceB}",
+            "limit": 200
+          },
+          "capture": {
+            "revisionBeforeUpdate": "revision"
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 200
+            },
+            {
+              "type": "equals",
+              "path": "revision",
+              "value": "${revisionAfterCreate}"
+            },
+            {
+              "type": "length",
+              "path": "changes",
+              "value": 1
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].revision",
+              "value": "${revisionAfterCreate}"
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].entityType",
+              "value": "task"
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].entityId",
+              "value": "${fixtures.task.id}"
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].operation",
+              "value": "upsert"
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].entityVersion",
+              "value": "${taskVersion1}"
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].entity.title",
+              "value": "${fixtures.task.title}"
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].entity.note",
+              "value": "${fixtures.task.note}"
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].entity.priority",
+              "value": "${fixtures.task.priority}"
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].entity.pinned",
+              "value": "${fixtures.task.pinned}"
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].entity.dueDate",
+              "value": "${fixtures.task.dueDate}"
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].entity.dueTime",
+              "value": "${fixtures.task.dueTime}"
+            },
+            {
+              "type": "length",
+              "path": "changes[0].entity.tagNames",
+              "value": 1
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].entity.tagNames[0]",
+              "value": "${fixtures.task.tagName}"
+            },
+            {
+              "type": "length",
+              "path": "changes[0].entity.checklistItems",
+              "value": 1
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].entity.checklistItems[0].id",
+              "value": "${fixtures.task.checklistId}"
+            },
+            {
+              "type": "null",
+              "path": "changes[0].entity.deletedAt"
+            },
+            {
+              "type": "equals",
+              "path": "hasMore",
+              "value": false
+            }
+          ]
+        },
+        {
+          "id": "3.3",
+          "description": "设备 B 使用已拉取 revision 再拉取，不应重复返回变更",
+          "method": "POST",
+          "path": "/v1/sync/pull",
+          "auth": "tokenADeviceB",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceB}"
+          },
+          "body": {
+            "sinceRevision": "${revisionAfterCreate}",
+            "deviceId": "${fixtures.deviceB}"
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 200
+            },
+            {
+              "type": "equals",
+              "path": "revision",
+              "value": "${revisionAfterCreate}"
+            },
+            {
+              "type": "length",
+              "path": "changes",
+              "value": 0
+            },
+            {
+              "type": "equals",
+              "path": "hasMore",
+              "value": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "4-stale-base-version-conflict",
+      "title": "设备 B 更新后，设备 A 旧 baseVersion push 返回 409 CONFLICT",
+      "clientSemantics": [
+        "收到 409 时客户端保留本地 dirty entity，不静默覆盖。",
+        "重新 pull 服务端最新 version 后再合并或提示冲突。"
+      ],
+      "steps": [
+        {
+          "id": "4.1",
+          "description": "设备 B 基于 version 1 更新任务",
+          "method": "POST",
+          "path": "/v1/sync/push",
+          "auth": "tokenADeviceB",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceB}"
+          },
+          "body": {
+            "baseRevision": "${revisionBeforeUpdate}",
+            "deviceId": "${fixtures.deviceB}",
+            "mutations": [
+              {
+                "mutationId": "${fixtures.mutations.updateB}",
+                "entityType": "task",
+                "entityId": "${fixtures.task.id}",
+                "op": "upsert",
+                "baseVersion": "${taskVersion1}",
+                "entity": {
+                  "id": "${fixtures.task.id}",
+                  "title": "${fixtures.updatedTask.title}",
+                  "note": "${fixtures.updatedTask.note}",
+                  "priority": "${fixtures.updatedTask.priority}",
+                  "pinned": false,
+                  "dueDate": "${fixtures.updatedTask.dueDate}",
+                  "dueTime": "${fixtures.updatedTask.dueTime}",
+                  "timezone": "${fixtures.task.timezone}"
+                }
+              }
+            ]
+          },
+          "capture": {
+            "revisionAfterUpdate": "revision",
+            "taskVersion2": "entities[0].version"
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 200
+            },
+            {
+              "type": "length",
+              "path": "accepted",
+              "value": 1
+            },
+            {
+              "type": "arrayContains",
+              "path": "accepted",
+              "value": "${fixtures.mutations.updateB}"
+            },
+            {
+              "type": "length",
+              "path": "duplicates",
+              "value": 0
+            },
+            {
+              "type": "greaterThan",
+              "path": "revision",
+              "value": "${revisionBeforeUpdate}"
+            },
+            {
+              "type": "length",
+              "path": "entities",
+              "value": 1
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].id",
+              "value": "${fixtures.task.id}"
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].title",
+              "value": "${fixtures.updatedTask.title}"
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].note",
+              "value": "${fixtures.updatedTask.note}"
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].priority",
+              "value": "${fixtures.updatedTask.priority}"
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].pinned",
+              "value": false
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].dueDate",
+              "value": "${fixtures.updatedTask.dueDate}"
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].dueTime",
+              "value": "${fixtures.updatedTask.dueTime}"
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].version",
+              "value": "${taskVersion2}"
+            }
+          ]
+        },
+        {
+          "id": "4.2",
+          "description": "设备 A 仍用旧 baseVersion 1 push，服务端必须拒绝",
+          "method": "POST",
+          "path": "/v1/sync/push",
+          "auth": "tokenA",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceA}"
+          },
+          "body": {
+            "baseRevision": "${revisionAfterUpdate}",
+            "deviceId": "${fixtures.deviceA}",
+            "mutations": [
+              {
+                "mutationId": "${fixtures.mutations.staleA}",
+                "entityType": "task",
+                "entityId": "${fixtures.task.id}",
+                "op": "upsert",
+                "baseVersion": "${taskVersion1}",
+                "entity": {
+                  "id": "${fixtures.task.id}",
+                  "title": "设备 A 旧版本写入",
+                  "note": "应被 409 拒绝"
+                }
+              }
+            ]
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 409
+            },
+            {
+              "type": "errorCode",
+              "value": "CONFLICT"
+            },
+            {
+              "type": "type",
+              "path": "error.message",
+              "value": "string"
+            }
+          ]
+        },
+        {
+          "id": "4.3",
+          "description": "冲突请求不能推进工作区 revision",
+          "method": "GET",
+          "path": "/v1/me",
+          "auth": "tokenADeviceB",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceB}"
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 200
+            },
+            {
+              "type": "equals",
+              "path": "revision",
+              "value": "${revisionAfterUpdate}"
+            }
+          ]
+        },
+        {
+          "id": "4.4",
+          "description": "远端仍保留设备 B 的版本和字段",
+          "method": "GET",
+          "path": "/v1/tasks/${fixtures.task.id}",
+          "auth": "tokenADeviceB",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceB}"
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 200
+            },
+            {
+              "type": "equals",
+              "path": "task.version",
+              "value": "${taskVersion2}"
+            },
+            {
+              "type": "equals",
+              "path": "task.title",
+              "value": "${fixtures.updatedTask.title}"
+            },
+            {
+              "type": "equals",
+              "path": "task.note",
+              "value": "${fixtures.updatedTask.note}"
+            },
+            {
+              "type": "equals",
+              "path": "task.priority",
+              "value": "${fixtures.updatedTask.priority}"
+            },
+            {
+              "type": "equals",
+              "path": "task.pinned",
+              "value": false
+            },
+            {
+              "type": "equals",
+              "path": "task.dueDate",
+              "value": "${fixtures.updatedTask.dueDate}"
+            },
+            {
+              "type": "equals",
+              "path": "task.dueTime",
+              "value": "${fixtures.updatedTask.dueTime}"
+            },
+            {
+              "type": "null",
+              "path": "task.deletedAt"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "5-delete-tombstone",
+      "title": "删除写 tombstone，另一设备 pull 识别 delete/软删",
+      "steps": [
+        {
+          "id": "5.1",
+          "description": "设备 B 删除任务，服务端保留 tombstone 并递增 version",
+          "method": "POST",
+          "path": "/v1/sync/push",
+          "auth": "tokenADeviceB",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceB}"
+          },
+          "body": {
+            "baseRevision": "${revisionAfterUpdate}",
+            "deviceId": "${fixtures.deviceB}",
+            "mutations": [
+              {
+                "mutationId": "${fixtures.mutations.deleteB}",
+                "entityType": "task",
+                "entityId": "${fixtures.task.id}",
+                "op": "delete",
+                "baseVersion": "${taskVersion2}"
+              }
+            ]
+          },
+          "capture": {
+            "revisionAfterDelete": "revision",
+            "taskVersion3": "entities[0].version"
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 200
+            },
+            {
+              "type": "length",
+              "path": "accepted",
+              "value": 1
+            },
+            {
+              "type": "arrayContains",
+              "path": "accepted",
+              "value": "${fixtures.mutations.deleteB}"
+            },
+            {
+              "type": "greaterThan",
+              "path": "revision",
+              "value": "${revisionAfterUpdate}"
+            },
+            {
+              "type": "length",
+              "path": "entities",
+              "value": 1
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].id",
+              "value": "${fixtures.task.id}"
+            },
+            {
+              "type": "notNull",
+              "path": "entities[0].deletedAt"
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].version",
+              "value": "${taskVersion3}"
+            }
+          ]
+        },
+        {
+          "id": "5.2",
+          "description": "设备 A 从删除前 revision 拉取，得到 delete 变更",
+          "method": "POST",
+          "path": "/v1/sync/pull",
+          "auth": "tokenA",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceA}"
+          },
+          "body": {
+            "sinceRevision": "${revisionAfterUpdate}",
+            "deviceId": "${fixtures.deviceA}"
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 200
+            },
+            {
+              "type": "equals",
+              "path": "revision",
+              "value": "${revisionAfterDelete}"
+            },
+            {
+              "type": "length",
+              "path": "changes",
+              "value": 1
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].operation",
+              "value": "delete"
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].entityId",
+              "value": "${fixtures.task.id}"
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].entityVersion",
+              "value": "${taskVersion3}"
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].entity.id",
+              "value": "${fixtures.task.id}"
+            },
+            {
+              "type": "notNull",
+              "path": "changes[0].entity.deletedAt"
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].entity.version",
+              "value": "${taskVersion3}"
+            }
+          ]
+        },
+        {
+          "id": "5.3",
+          "description": "普通任务详情接口不返回已软删任务",
+          "method": "GET",
+          "path": "/v1/tasks/${fixtures.task.id}",
+          "auth": "tokenA",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceA}"
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 404
+            },
+            {
+              "type": "errorCode",
+              "value": "NOT_FOUND"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "6-metadata-shape",
+      "title": "/v1/metadata 的项目、分类、标签和筛选器字段形状",
+      "steps": [
+        {
+          "id": "6.1",
+          "description": "设备 A 创建命名筛选器",
+          "method": "POST",
+          "path": "/v1/filters/sync",
+          "auth": "tokenA",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceA}"
+          },
+          "body": {
+            "filters": [
+              {
+                "id": "${fixtures.filter.id}",
+                "name": "${fixtures.filter.name}",
+                "criteria": "${fixtures.filter.criteria}",
+                "updatedAt": "${fixtures.filter.createdAt}",
+                "version": 1,
+                "deleted": false
+              }
+            ]
+          },
+          "capture": {
+            "revisionAfterFilterCreate": "revision",
+            "filterVersion1": "filters[0].version"
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 200
+            },
+            {
+              "type": "greaterThan",
+              "path": "revision",
+              "value": "${revisionAfterDelete}"
+            },
+            {
+              "type": "length",
+              "path": "filters",
+              "value": 1
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].id",
+              "value": "${fixtures.filter.id}"
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].name",
+              "value": "${fixtures.filter.name}"
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].criteria.categoryId",
+              "value": "work"
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].criteria.priority",
+              "value": "high"
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].updatedAt",
+              "value": "${fixtures.filter.createdAt}"
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].version",
+              "value": 1
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].deleted",
+              "value": false
+            }
+          ]
+        },
+        {
+          "id": "6.2",
+          "description": "读取 metadata，检查项目、分类、嵌套标签和筛选器字段",
+          "method": "GET",
+          "path": "/v1/metadata",
+          "auth": "tokenA",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceA}"
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 200
+            },
+            {
+              "type": "equals",
+              "path": "revision",
+              "value": "${revisionAfterFilterCreate}"
+            },
+            {
+              "type": "length",
+              "path": "projects",
+              "value": 1
+            },
+            {
+              "type": "keys",
+              "path": "projects[0]",
+              "value": [
+                "id",
+                "name",
+                "color",
+                "icon",
+                "sort",
+                "folderId",
+                "archived",
+                "modifiedAt",
+                "version",
+                "tags"
+              ]
+            },
+            {
+              "type": "equals",
+              "path": "projects[0].id",
+              "value": "inbox"
+            },
+            {
+              "type": "equals",
+              "path": "projects[0].name",
+              "value": "收集箱"
+            },
+            {
+              "type": "equals",
+              "path": "projects[0].archived",
+              "value": false
+            },
+            {
+              "type": "null",
+              "path": "projects[0].folderId"
+            },
+            {
+              "type": "length",
+              "path": "projects[0].tags",
+              "value": 1
+            },
+            {
+              "type": "keys",
+              "path": "projects[0].tags[0]",
+              "value": [
+                "id",
+                "name",
+                "color"
+              ]
+            },
+            {
+              "type": "equals",
+              "path": "projects[0].tags[0].name",
+              "value": "${fixtures.task.tagName}"
+            },
+            {
+              "type": "length",
+              "path": "categories",
+              "value": 3
+            },
+            {
+              "type": "keys",
+              "path": "categories[0]",
+              "value": [
+                "id",
+                "name",
+                "color",
+                "icon",
+                "updatedAt",
+                "version"
+              ]
+            },
+            {
+              "type": "equals",
+              "path": "categories[0].id",
+              "value": "work"
+            },
+            {
+              "type": "equals",
+              "path": "categories[0].name",
+              "value": "工作"
+            },
+            {
+              "type": "length",
+              "path": "folders",
+              "value": 0
+            },
+            {
+              "type": "type",
+              "path": "kanbanStatuses",
+              "value": "array"
+            },
+            {
+              "type": "length",
+              "path": "kanbanStatuses",
+              "value": 5
+            },
+            {
+              "type": "length",
+              "path": "filters",
+              "value": 1
+            },
+            {
+              "type": "keys",
+              "path": "filters[0]",
+              "value": [
+                "id",
+                "name",
+                "criteria",
+                "updatedAt",
+                "version",
+                "deleted"
+              ]
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].id",
+              "value": "${fixtures.filter.id}"
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].name",
+              "value": "${fixtures.filter.name}"
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].criteria.categoryId",
+              "value": "work"
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].criteria.priority",
+              "value": "high"
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].updatedAt",
+              "value": "${fixtures.filter.createdAt}"
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].version",
+              "value": 1
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].deleted",
+              "value": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "7-filter-merge-and-tombstone",
+      "title": "/v1/filters/sync 合并、version/updatedAt 与 tombstone 语义",
+      "steps": [
+        {
+          "id": "7.1",
+          "description": "较新的 updatedAt 更新筛选器，version 采用传入值",
+          "method": "POST",
+          "path": "/v1/filters/sync",
+          "auth": "tokenA",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceA}"
+          },
+          "body": {
+            "filters": [
+              {
+                "id": "${fixtures.filter.id}",
+                "name": "${fixtures.filter.updatedName}",
+                "criteria": "${fixtures.filter.updatedCriteria}",
+                "updatedAt": "${fixtures.filter.updatedAt}",
+                "version": 2,
+                "deleted": false
+              }
+            ]
+          },
+          "capture": {
+            "revisionAfterFilterUpdate": "revision",
+            "filterVersion2": "filters[0].version"
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 200
+            },
+            {
+              "type": "greaterThan",
+              "path": "revision",
+              "value": "${revisionAfterFilterCreate}"
+            },
+            {
+              "type": "length",
+              "path": "filters",
+              "value": 1
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].name",
+              "value": "${fixtures.filter.updatedName}"
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].criteria.categoryId",
+              "value": "work"
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].criteria.priority",
+              "value": "medium"
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].updatedAt",
+              "value": "${fixtures.filter.updatedAt}"
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].version",
+              "value": 2
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].deleted",
+              "value": false
+            }
+          ]
+        },
+        {
+          "id": "7.2",
+          "description": "较旧的 updatedAt 写入被忽略，version 与 revision 不变",
+          "method": "POST",
+          "path": "/v1/filters/sync",
+          "auth": "tokenA",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceA}"
+          },
+          "body": {
+            "filters": [
+              {
+                "id": "${fixtures.filter.id}",
+                "name": "过期写入",
+                "criteria": {},
+                "updatedAt": "${fixtures.filter.staleAt}",
+                "version": 99,
+                "deleted": false
+              }
+            ]
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 200
+            },
+            {
+              "type": "equals",
+              "path": "revision",
+              "value": "${revisionAfterFilterUpdate}"
+            },
+            {
+              "type": "length",
+              "path": "filters",
+              "value": 1
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].name",
+              "value": "${fixtures.filter.updatedName}"
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].version",
+              "value": "${filterVersion2}"
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].updatedAt",
+              "value": "${fixtures.filter.updatedAt}"
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].deleted",
+              "value": false
+            }
+          ]
+        },
+        {
+          "id": "7.3",
+          "description": "删除筛选器写 tombstone，version 递增",
+          "method": "POST",
+          "path": "/v1/filters/sync",
+          "auth": "tokenA",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceA}"
+          },
+          "body": {
+            "filters": [
+              {
+                "id": "${fixtures.filter.id}",
+                "name": "${fixtures.filter.updatedName}",
+                "criteria": "${fixtures.filter.updatedCriteria}",
+                "updatedAt": "${fixtures.filter.deletedAt}",
+                "version": 3,
+                "deleted": true
+              }
+            ]
+          },
+          "capture": {
+            "revisionAfterFilterDelete": "revision",
+            "filterVersion3": "filters[0].version"
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 200
+            },
+            {
+              "type": "greaterThan",
+              "path": "revision",
+              "value": "${revisionAfterFilterUpdate}"
+            },
+            {
+              "type": "length",
+              "path": "filters",
+              "value": 1
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].name",
+              "value": "${fixtures.filter.updatedName}"
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].updatedAt",
+              "value": "${fixtures.filter.deletedAt}"
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].version",
+              "value": 3
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].deleted",
+              "value": true
+            }
+          ]
+        },
+        {
+          "id": "7.4",
+          "description": "较旧的恢复写入不能复活 tombstone",
+          "method": "POST",
+          "path": "/v1/filters/sync",
+          "auth": "tokenA",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceA}"
+          },
+          "body": {
+            "filters": [
+              {
+                "id": "${fixtures.filter.id}",
+                "name": "过期恢复",
+                "criteria": {},
+                "updatedAt": "${fixtures.filter.staleDeleteAt}",
+                "version": 50,
+                "deleted": false
+              }
+            ]
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 200
+            },
+            {
+              "type": "equals",
+              "path": "revision",
+              "value": "${revisionAfterFilterDelete}"
+            },
+            {
+              "type": "length",
+              "path": "filters",
+              "value": 1
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].name",
+              "value": "${fixtures.filter.updatedName}"
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].updatedAt",
+              "value": "${fixtures.filter.deletedAt}"
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].version",
+              "value": "${filterVersion3}"
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].deleted",
+              "value": true
+            }
+          ]
+        },
+        {
+          "id": "7.5",
+          "description": "metadata 不返回 tombstone 筛选器",
+          "method": "GET",
+          "path": "/v1/metadata",
+          "auth": "tokenA",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceA}"
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 200
+            },
+            {
+              "type": "equals",
+              "path": "revision",
+              "value": "${revisionAfterFilterDelete}"
+            },
+            {
+              "type": "length",
+              "path": "filters",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "8-revoke-and-workspace-isolation",
+      "title": "退出/撤销会话返回 401，第二个账号不能读取第一个账号任务",
+      "steps": [
+        {
+          "id": "8.1",
+          "description": "注册第二个合成账号，获得独立工作区",
+          "method": "POST",
+          "path": "/v1/auth/register",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceB}"
+          },
+          "body": {
+            "email": "${runtime.accountBEmail}",
+            "password": "${runtime.accountBPassword}",
+            "displayName": "Sync Contract B",
+            "deviceName": "Contract Device B"
+          },
+          "capture": {
+            "tokenB": "token",
+            "workspaceBId": "workspace.id",
+            "revisionBInitial": "workspace.revision"
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 201
+            },
+            {
+              "type": "notEquals",
+              "path": "workspace.id",
+              "value": "ws_default"
+            },
+            {
+              "type": "equals",
+              "path": "workspace.revision",
+              "value": 0
+            },
+            {
+              "type": "exists",
+              "path": "token"
+            },
+            {
+              "type": "type",
+              "path": "expiresAt",
+              "value": "string"
+            },
+            {
+              "type": "equals",
+              "path": "user.email",
+              "value": "${runtime.accountBEmail}"
+            }
+          ]
+        },
+        {
+          "id": "8.2",
+          "description": "账号 B 读取账号 A 的任务必须按不存在处理",
+          "method": "GET",
+          "path": "/v1/tasks/${fixtures.task.id}",
+          "auth": "tokenB",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceB}"
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 404
+            },
+            {
+              "type": "errorCode",
+              "value": "NOT_FOUND"
+            }
+          ]
+        },
+        {
+          "id": "8.3",
+          "description": "账号 B 的 /v1/me 只返回自己的工作区",
+          "method": "GET",
+          "path": "/v1/me",
+          "auth": "tokenB",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceB}"
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 200
+            },
+            {
+              "type": "equals",
+              "path": "workspaceId",
+              "value": "${workspaceBId}"
+            },
+            {
+              "type": "equals",
+              "path": "revision",
+              "value": "${revisionBInitial}"
+            }
+          ]
+        },
+        {
+          "id": "8.4",
+          "description": "账号 B 退出当前会话",
+          "method": "POST",
+          "path": "/v1/auth/logout",
+          "auth": "tokenB",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceB}"
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 204
+            }
+          ]
+        },
+        {
+          "id": "8.5",
+          "description": "撤销后的会话返回 401 和 Bearer challenge",
+          "method": "GET",
+          "path": "/v1/me",
+          "auth": "tokenB",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceB}"
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 401
+            },
+            {
+              "type": "errorCode",
+              "value": "UNAUTHORIZED"
+            },
+            {
+              "type": "headerEquals",
+              "name": "WWW-Authenticate",
+              "value": "Bearer"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "9-failure-paths",
+      "title": "错误密码 401、无会话 401、跨工作区 404",
+      "steps": [
+        {
+          "id": "9.1",
+          "description": "错误密码登录返回 401 UNAUTHORIZED",
+          "method": "POST",
+          "path": "/v1/auth/login",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceA}"
+          },
+          "body": {
+            "email": "${runtime.accountAEmail}",
+            "password": "wrong-password-contract-001",
+            "deviceName": "Contract Device A"
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 401
+            },
+            {
+              "type": "errorCode",
+              "value": "UNAUTHORIZED"
+            }
+          ]
+        },
+        {
+          "id": "9.2",
+          "description": "无会话读取 /v1/me 返回 401 UNAUTHORIZED",
+          "method": "GET",
+          "path": "/v1/me",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceA}"
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 401
+            },
+            {
+              "type": "errorCode",
+              "value": "UNAUTHORIZED"
+            },
+            {
+              "type": "headerEquals",
+              "name": "WWW-Authenticate",
+              "value": "Bearer"
+            }
+          ]
+        },
+        {
+          "id": "9.3",
+          "description": "账号 B 重新登录，获得新的设备 B 会话",
+          "method": "POST",
+          "path": "/v1/auth/login",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceB}"
+          },
+          "body": {
+            "email": "${runtime.accountBEmail}",
+            "password": "${runtime.accountBPassword}",
+            "deviceName": "Contract Device B"
+          },
+          "capture": {
+            "tokenB2": "token"
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 200
+            },
+            {
+              "type": "equals",
+              "path": "workspace.id",
+              "value": "${workspaceBId}"
+            },
+            {
+              "type": "equals",
+              "path": "workspace.revision",
+              "value": "${revisionBInitial}"
+            },
+            {
+              "type": "exists",
+              "path": "token"
+            }
+          ]
+        },
+        {
+          "id": "9.4",
+          "description": "跨工作区任务详情返回 404",
+          "method": "GET",
+          "path": "/v1/tasks/${fixtures.task.id}",
+          "auth": "tokenB2",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceB}"
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 404
+            },
+            {
+              "type": "errorCode",
+              "value": "NOT_FOUND"
+            }
+          ]
+        },
+        {
+          "id": "9.5",
+          "description": "账号 B 的 metadata 不包含账号 A 的标签或筛选器",
+          "method": "GET",
+          "path": "/v1/metadata",
+          "auth": "tokenB2",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceB}"
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 200
+            },
+            {
+              "type": "length",
+              "path": "projects",
+              "value": 1
+            },
+            {
+              "type": "equals",
+              "path": "projects[0].id",
+              "value": "inbox"
+            },
+            {
+              "type": "length",
+              "path": "projects[0].tags",
+              "value": 0
+            },
+            {
+              "type": "length",
+              "path": "filters",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "id": "9.6",
+          "description": "账号 B 从 revision 0 拉取，不应看到账号 A 的变更",
+          "method": "POST",
+          "path": "/v1/sync/pull",
+          "auth": "tokenB2",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceB}"
+          },
+          "body": {
+            "sinceRevision": 0,
+            "deviceId": "${fixtures.deviceB}"
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 200
+            },
+            {
+              "type": "equals",
+              "path": "revision",
+              "value": 0
+            },
+            {
+              "type": "length",
+              "path": "changes",
+              "value": 0
+            },
+            {
+              "type": "equals",
+              "path": "hasMore",
+              "value": false
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "knownDeviations": [
+    {
+      "id": "sync-push-conflict-envelope",
+      "document": "docs/API.md §4 冲突 409",
+      "description": "文档示例声明 409 响应包含 revision 与 conflicts[]；当前服务端只返回 error 信封。",
+      "expectedByDocument": {
+        "status": 409,
+        "fields": [
+          "error.code",
+          "revision",
+          "conflicts[]"
+        ]
+      },
+      "observed": {
+        "status": 409,
+        "fields": [
+          "error.code"
+        ]
+      },
+      "contractHandling": "契约强制 409 + CONFLICT，并保留实际响应；不把 revision/conflicts 写成当前实现必须字段。",
+      "clientGuidance": "Harmony M9 收到 409 时保留本地 dirty entity，重新 pull 服务端最新版本后再合并；不要依赖 conflicts[].serverEntity。",
+      "scenarioId": "4-stale-base-version-conflict",
+      "stepId": "4.2"
+    },
+    {
+      "id": "sync-push-updated-by",
+      "document": "docs/API.md §4 push entity 示例",
+      "description": "文档示例把 updatedBy 写成设备 ID；当前 sync push 写入 task.updatedBy=\"api\"，设备 ID 记录在同步 oplog。",
+      "expectedByDocument": {
+        "task.updatedBy": "android_..."
+      },
+      "observed": {
+        "task.updatedBy": "api"
+      },
+      "contractHandling": "契约不把 updatedBy 作为设备身份断言；设备身份通过 X-Device-Id/deviceId 表达。",
+      "clientGuidance": "不要用 task.updatedBy 判断设备；需要设备来源时读取同步日志或使用 deviceId。",
+      "scenarioId": "2-create-and-idempotent-retry",
+      "stepId": "2.1"
+    }
+  ],
+  "implementationNotes": [
+    "push 的 baseRevision 当前只作为请求元数据，不参与冲突判定；冲突按 mutation.baseVersion 校验。",
+    "pull 的 revision 是本次返回最后一页的 revision，可作为下一次 sinceRevision；hasMore=true 时不要假定它等于工作区最新 revision。",
+    "filters/sync 仅在传入 updatedAt 不早于当前记录时合并；version 高于当前时采用传入值，否则服务端递增。",
+    "metadata 的看板列字段名为 kanbanStatuses，不是 kanbanColumns。",
+    "任务软删后普通 GET /tasks/{id} 返回 404，但 sync pull 仍返回 delete 操作和带 deletedAt 的 entity。"
+  ]
+}

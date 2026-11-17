@@ -434,6 +434,81 @@ func TestFiltersAndAgent(t *testing.T) {
 	}
 }
 
+func TestFilterSyncPreservesUpdatedAtAndTombstone(t *testing.T) {
+	server, cleanup := newTestAPI(t)
+	defer cleanup()
+	client := server.Client()
+
+	now := time.Now().UTC()
+	createdAt := now.Add(-10 * time.Minute).UnixMilli()
+	updatedAt := now.Add(-5 * time.Minute).UnixMilli()
+	staleAt := now.Add(-8 * time.Minute).UnixMilli()
+	deletedAt := now.Add(time.Minute).UnixMilli()
+	filterPayload := func(name string, at, version int64, deleted bool) map[string]any {
+		return map[string]any{
+			"filters": []any{map[string]any{
+				"id": "filter_contract_test", "name": name,
+				"criteria":  map[string]any{"categoryId": "work"},
+				"updatedAt": at, "version": version, "deleted": deleted,
+			}},
+		}
+	}
+	filterAt := func(body map[string]any) map[string]any {
+		return body["filters"].([]any)[0].(map[string]any)
+	}
+
+	status, body, raw := requestJSON(t, client, http.MethodPost, server.URL+"/v1/filters/sync",
+		filterPayload("初始筛选", createdAt, 1, false), nil)
+	if status != http.StatusOK {
+		t.Fatalf("create filter = %d %s", status, raw)
+	}
+	if got := filterAt(body)["updatedAt"]; got != float64(createdAt) {
+		t.Fatalf("created updatedAt = %v, want %d", got, createdAt)
+	}
+
+	status, body, raw = requestJSON(t, client, http.MethodPost, server.URL+"/v1/filters/sync",
+		filterPayload("更新筛选", updatedAt, 2, false), nil)
+	if status != http.StatusOK {
+		t.Fatalf("update filter = %d %s", status, raw)
+	}
+	updated := filterAt(body)
+	if got := updated["updatedAt"]; got != float64(updatedAt) {
+		t.Fatalf("updatedAt = %v, want %d", got, updatedAt)
+	}
+	if got := updated["version"]; got != float64(2) {
+		t.Fatalf("version = %v, want 2", got)
+	}
+
+	status, body, raw = requestJSON(t, client, http.MethodPost, server.URL+"/v1/filters/sync",
+		filterPayload("过期写入", staleAt, 99, false), nil)
+	if status != http.StatusOK {
+		t.Fatalf("stale update = %d %s", status, raw)
+	}
+	if got := filterAt(body); got["name"] != "更新筛选" || got["version"] != float64(2) {
+		t.Fatalf("stale update changed filter: %#v", got)
+	}
+
+	status, body, raw = requestJSON(t, client, http.MethodPost, server.URL+"/v1/filters/sync",
+		filterPayload("更新筛选", deletedAt, 3, true), nil)
+	if status != http.StatusOK {
+		t.Fatalf("delete filter = %d %s", status, raw)
+	}
+	deleted := filterAt(body)
+	if deleted["deleted"] != true || deleted["updatedAt"] != float64(deletedAt) ||
+		deleted["version"] != float64(3) {
+		t.Fatalf("deleted filter = %#v", deleted)
+	}
+
+	status, body, raw = requestJSON(t, client, http.MethodPost, server.URL+"/v1/filters/sync",
+		filterPayload("过期恢复", staleAt, 50, false), nil)
+	if status != http.StatusOK {
+		t.Fatalf("stale resurrect = %d %s", status, raw)
+	}
+	if got := filterAt(body); got["deleted"] != true || got["version"] != float64(3) {
+		t.Fatalf("stale resurrect revived filter: %#v", got)
+	}
+}
+
 func TestMetadataIdempotencyAndClientTagIDs(t *testing.T) {
 	server, cleanup := newTestAPI(t)
 	defer cleanup()
