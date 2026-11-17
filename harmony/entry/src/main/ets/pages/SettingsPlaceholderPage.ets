@@ -15,6 +15,7 @@ export struct SettingsPlaceholderPage {
   @Event onCompletedModeChange: (mode: string) => void = (mode: string) => {};
   @Event onOpenCompleted: () => void = () => {};
   @Event onOpenSync: () => void = () => {};
+  @Event onOpenExternalCalendar: () => void = () => {};
 
   build() {
     Column() {
@@ -70,7 +71,55 @@ export struct SettingsPlaceholderPage {
               this.onOpenSync();
             })
             .accessibilityText('同步与备份')
-            Text('清辉服务器是设置中的唯一同步入口；外部日历和后台定时同步不在当前版本内。')
+            Text('清辉服务器负责账号、任务同步和外部日历连接；后台定时同步仍由前台同步补足。')
+              .width('100%')
+              .fontSize(QhType.labelMediumSize)
+              .fontColor(qhColors(this.dark).muted)
+          }
+          .width('100%')
+          .padding(QhSpacing.md)
+          .backgroundColor(qhColors(this.dark).surface)
+          .borderRadius(QhRadius.lg)
+          Column({ space: QhSpacing.sm }) {
+            Row({ space: QhSpacing.sm }) {
+              Stack({ alignContent: Alignment.Center }) {
+                Row()
+                  .width(42)
+                  .height(42)
+                  .borderRadius(14)
+                  .backgroundColor(qhColors(this.dark).greenSoft)
+                QhIcon({
+                  name: 'calendar',
+                  color: qhColors(this.dark).green,
+                  iconSize: 23
+                })
+              }
+              Column({ space: 2 }) {
+                Text('外部日历')
+                  .width('100%')
+                  .fontSize(QhType.titleSmallSize)
+                  .fontWeight(QhWeights.semibold)
+                  .fontColor(qhColors(this.dark).ink)
+                Text('订阅 ICS / WebCal 或 CalDAV，只读显示在日历视图')
+                  .width('100%')
+                  .fontSize(QhType.bodySmallSize)
+                  .fontColor(qhColors(this.dark).muted)
+              }
+              .layoutWeight(1)
+              .alignItems(HorizontalAlign.Start)
+              QhIcon({
+                name: 'chevron_right',
+                color: qhColors(this.dark).muted,
+                iconSize: 20
+              })
+            }
+            .width('100%')
+            .constraintSize({ minHeight: 58 })
+            .onClick(() => {
+              this.onOpenExternalCalendar();
+            })
+            .accessibilityText('外部日历')
+            Text('外部日程不会进入任务、矩阵、今天统计或任务备份。')
               .width('100%')
               .fontSize(QhType.labelMediumSize)
               .fontColor(qhColors(this.dark).muted)

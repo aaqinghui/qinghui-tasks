@@ -57,6 +57,8 @@ import { TaskProject } from './TaskModels';
 import { TaskRepository } from './TaskRepository';
 import { SavedTaskFilter } from './TaskFilterLogic';
 import { publishTaskChanged } from './TaskChangeBus';
+import { ExternalCalendarCache } from './ExternalCalendarCache';
+import { publishExternalCalendarChanged } from './ExternalCalendarChangeBus';
 
 const MAX_PULL_PAGES: number = 50;
 const AUTO_SYNC_INTERVAL_MS: number = 60000;
@@ -97,6 +99,7 @@ export class SyncEngine {
   private settings: HttpSettingsStore = HttpSettingsStore.shared();
   private secure: SecureSessionStore = SecureSessionStore.shared();
   private repository: TaskRepository = TaskRepository.shared();
+  private externalCache: ExternalCalendarCache = ExternalCalendarCache.shared();
   private context: common.UIAbilityContext | undefined = undefined;
   private running: Promise<SyncOutcome> | undefined = undefined;
   private lastAutoSyncAt: number = 0;
@@ -113,6 +116,7 @@ export class SyncEngine {
     this.context = context;
     await this.repository.initialize(context);
     await this.settings.initialize(context);
+    await this.externalCache.initialize(context);
   }
 
   subscribe(listener: SyncStatusListener): void {
@@ -201,7 +205,13 @@ export class SyncEngine {
     } catch (error) {
       // The local account is marked signed out even if secure storage cleanup fails.
     }
+    try {
+      await this.externalCache.clearAll();
+    } catch (error) {
+      // Task data remains isolated even if the optional external cache cannot be cleared.
+    }
     await this.settings.markSessionExpired();
+    publishExternalCalendarChanged();
   }
 
   private async hasUnsyncedData(): Promise<boolean> {
@@ -272,6 +282,8 @@ export class SyncEngine {
 
     if (changesAccount) {
       await this.repository.clearAllLocalAccountData();
+      await this.externalCache.clearAll();
+      publishExternalCalendarChanged();
       await this.settings.clearActiveAccount(true);
       await this.secure.save(session.token);
       await this.settings.setAccount(session.account, true);
@@ -290,6 +302,8 @@ export class SyncEngine {
     const account = await this.settings.getAccount();
     if (account === undefined) {
       await this.repository.clearAllLocalAccountData();
+      await this.externalCache.clearAll();
+      publishExternalCalendarChanged();
       await this.secure.clear();
       await this.settings.clearActiveAccount(true);
       return new AuthOperationResult(false, false, new SyncOutcome(SyncTaskStatus.success, '已退出登录'));
@@ -319,6 +333,8 @@ export class SyncEngine {
     }
     await this.secure.clear();
     await this.repository.clearAllLocalAccountData();
+    await this.externalCache.clearAll();
+    publishExternalCalendarChanged();
     await this.settings.clearActiveAccount(true);
     const outcome = new SyncOutcome(
       SyncTaskStatus.success,
@@ -326,6 +342,16 @@ export class SyncEngine {
     );
     this.publish(outcome);
     return new AuthOperationResult(false, false, outcome, outcome.message);
+  }
+
+  async invalidateExpiredSession(): Promise<void> {
+    await this.clearExpiredSession();
+    const outcome = new SyncOutcome(
+      SyncTaskStatus.authRequired,
+      sessionExpiredText()
+    );
+    outcome.authExpired = true;
+    this.publish(outcome);
   }
 
   async autoSync(): Promise<SyncOutcome> {

@@ -16,6 +16,7 @@ import authFormLogicTest from './AuthFormLogic.test';
 import taskHttpMapperTest from './TaskHttpMapper.test';
 import syncConflictLogicTest from './SyncConflictLogic.test';
 import syncCursorLogicTest from './SyncCursorLogic.test';
+import externalCalendarLogicTest from './ExternalCalendarLogic.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -36,4 +37,5 @@ export default function testsuite() {
   taskHttpMapperTest();
   syncConflictLogicTest();
   syncCursorLogicTest();
+  externalCalendarLogicTest();
 }
