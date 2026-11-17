@@ -313,7 +313,8 @@ def capture_light_states() -> dict[str, object]:
     }
 
 
-def capture_dark_and_font_states() -> None:
+def capture_dark_and_font_states() -> dict[str, object]:
+    large_font_metrics: dict[str, object] = {}
     run_step("dark-theme", lambda: set_theme("深色"))
     run_step("open-calendar-dark", open_calendar)
     run_step("force-month-dark", force_month)
@@ -330,6 +331,10 @@ def capture_dark_and_font_states() -> None:
     run_step("force-month-font200", force_month)
     run_step("reset-font200", reset_today)
     run_step("capture-month-font200", lambda: capture("month-font200"))
+    run_step(
+        "measure-font200-layout",
+        lambda: large_font_metrics.update(measure_layout()),
+    )
     run_step("capture-month-expanded-font200", lambda: (
         expand_today(),
         capture("month-expanded-font200"),
@@ -340,6 +345,7 @@ def capture_dark_and_font_states() -> None:
     ))
     close_menu()
     run_step("restore-font", lambda: base.set_system_font_slider(0.5))
+    return large_font_metrics
 
 
 def subtitle_text() -> str:
@@ -364,23 +370,72 @@ def menu_order() -> list[str]:
 
 
 def measure_layout() -> dict[str, object]:
-    nodes = base.all_nodes(base.dump_layout())
-    chip_top = 0
-    for node in nodes:
-        if base.node_label(node) in {"全部来源", "学习", "工作", "生活", "财务"}:
-            top = _bounds(node.get("attributes", {}).get("bounds", "[0,0][0,0]"))[1]
-            if chip_top == 0 or top < chip_top:
-                chip_top = top
-    header_bottom_px = max(0, chip_top - 15)
-    filter_bottom_px = chip_top + 159
-    body_top_px = filter_bottom_px
-    bottom_label_top = 0
-    for node in nodes:
-        if base.node_label(node) == "任务":
-            top = _bounds(node.get("attributes", {}).get("bounds", "[0,0][0,0]"))[1]
-            if top > 1800:
-                bottom_label_top = top
-    body_bottom_px = max(0, bottom_label_top - 126)
+    root = base.dump_layout()
+    nodes = base.all_nodes(root)
+    parents: dict[int, dict] = {}
+
+    def link(node: dict) -> None:
+        for child in node.get("children", []):
+            parents[id(child)] = node
+            link(child)
+
+    link(root)
+
+    def closest(
+        node: dict,
+        predicate,
+    ) -> dict:
+        current = parents.get(id(node))
+        while current is not None:
+            if predicate(current):
+                return current
+            current = parents.get(id(current))
+        raise AssertionError("required layout container not found")
+
+    def full_width(node: dict) -> bool:
+        left, _, right, _ = _bounds(node.get("attributes", {}).get("bounds", "[0,0][0,0]"))
+        return left <= 6 and right >= 1160
+
+    title_node = next(
+        node for node in nodes
+        if base.node_label(node) in {"2026年11月", "2026.11"}
+        and _bounds(node.get("attributes", {}).get("bounds", "[0,0][0,0]"))[1] < 450
+    )
+    chip_node = next(
+        node for node in nodes
+        if base.node_label(node) == "全部来源"
+    )
+    filter_scroll = closest(
+        chip_node,
+        lambda node: node.get("attributes", {}).get("type") == "Scroll" and full_width(node),
+    )
+    filter_left, filter_top_px, filter_right, filter_bottom_px = _bounds(
+        filter_scroll.get("attributes", {}).get("bounds", "[0,0][0,0]")
+    )
+    header_column = closest(
+        title_node,
+        lambda node: node.get("attributes", {}).get("type") == "Column"
+        and full_width(node)
+        and _bounds(node.get("attributes", {}).get("bounds", "[0,0][0,0]"))[3] <= filter_top_px,
+    )
+    header_left, header_top_px, header_right, _ = _bounds(
+        header_column.get("attributes", {}).get("bounds", "[0,0][0,0]")
+    )
+    weekday_node = next(
+        node for node in nodes
+        if base.node_label(node) == "一"
+        and _bounds(node.get("attributes", {}).get("bounds", "[0,0][0,0]"))[1] >= filter_bottom_px
+    )
+    body_column = closest(
+        weekday_node,
+        lambda node: node.get("attributes", {}).get("type") == "Column"
+        and full_width(node)
+        and _bounds(node.get("attributes", {}).get("bounds", "[0,0][0,0]"))[1] >= filter_bottom_px
+        and _bounds(node.get("attributes", {}).get("bounds", "[0,0][0,0]"))[3] > 2000,
+    )
+    _, body_top_px, _, body_bottom_px = _bounds(
+        body_column.get("attributes", {}).get("bounds", "[0,0][0,0]")
+    )
     fab_bottom = 0
     for node in nodes:
         if base.node_label(node) == "新建任务":
@@ -405,6 +460,7 @@ def measure_layout() -> dict[str, object]:
         "每周复盘项目进度",
     }
     task_bars_18 = 0
+    task_bars_visible_week_row = 0
     if day_top:
         for node in nodes:
             if base.node_label(node) in task_titles:
@@ -413,9 +469,14 @@ def measure_layout() -> dict[str, object]:
                 )
                 if day_top <= top <= day_top + 260 and 330 <= left <= 510:
                     task_bars_18 += 1
+                if day_top <= top <= day_top + 260 and 0 <= left < 1170:
+                    task_bars_visible_week_row += 1
     return {
-        "header_bottom_from_screen_top_vp": round(header_bottom_px / 3, 1),
-        "filter_strip_height_vp": 58.0,
+        "status_bar_inset_vp": round(header_top_px / 3, 1),
+        "header_height_vp": round((filter_top_px - header_top_px) / 3, 1),
+        "header_bottom_from_screen_top_vp": round(filter_top_px / 3, 1),
+        "filter_top_vp": round(filter_top_px / 3, 1),
+        "filter_strip_height_vp": round((filter_bottom_px - filter_top_px) / 3, 1),
         "month_body_top_vp": round(body_top_px / 3, 1),
         "month_body_bottom_vp": round(body_bottom_px / 3, 1),
         "month_body_height_vp": round((body_bottom_px - body_top_px) / 3, 1),
@@ -425,11 +486,19 @@ def measure_layout() -> dict[str, object]:
         ),
         "filter_single_row": len(set(chip_tops)) == 1 if chip_tops else False,
         "task_bars_on_18": task_bars_18,
+        "task_bars_visible_week_row": task_bars_visible_week_row,
     }
 
 
 def sha256(path: pathlib.Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def screenshot_luminance(name: str) -> float:
+    image = Image.open(EVIDENCE / f"{name}-390.png").convert("L")
+    crop = image.crop((0, 20, image.width, 260))
+    pixels = list(crop.getdata())
+    return round(sum(pixels) / max(1, len(pixels)), 1)
 
 
 def make_compare(name: str, android: pathlib.Path, harmony: pathlib.Path) -> pathlib.Path:
@@ -475,6 +544,8 @@ def build_verification(menu_labels: list[str], metrics: dict[str, object]) -> No
     for name in pairs:
         android = EVIDENCE / f"android-{name}-390.png"
         harmony = EVIDENCE / f"harmony-{name}-390.png"
+        if not harmony.exists():
+            harmony = EVIDENCE / f"{name}-390.png"
         if not android.exists() or not harmony.exists():
             continue
         compare = make_compare(name, android, harmony)
@@ -518,10 +589,14 @@ def build_verification(menu_labels: list[str], metrics: dict[str, object]) -> No
         },
         {
             "id": "month-task-density",
-            "pass": metrics.get("task_bars_on_18") == 3,
-            "actual": metrics.get("task_bars_on_18"),
-            "expected": 3,
-            "note": "18 日同 fixture 显示 3 条任务条，按格高动态计算且默认上限 5、标题上限 8 字。",
+            "pass": metrics.get("task_bars_on_18") == 3
+            and metrics.get("task_bars_visible_week_row") == 4,
+            "actual": {
+                "selected_day": metrics.get("task_bars_on_18"),
+                "visible_week_row": metrics.get("task_bars_visible_week_row"),
+            },
+            "expected": {"selected_day": 3, "visible_week_row": 4},
+            "note": "18 日格内 3 条；同一可见周行含 17 日 1 条，共 4 条。默认上限 5、标题上限 8 字，按格高动态填充。",
         },
         {
             "id": "week-title-full",
@@ -541,9 +616,14 @@ def build_verification(menu_labels: list[str], metrics: dict[str, object]) -> No
         },
         {
             "id": "light-dark-font200",
-            "pass": all((EVIDENCE / f"harmony-{name}-390.png").exists() for name in [
-                "month-light", "month-dark", "month-font200"
-            ]),
+            "pass": (
+                all((EVIDENCE / f"harmony-{name}-390.png").exists() for name in [
+                    "month-light", "month-dark", "month-font200"
+                ]) and
+                screenshot_luminance("month-light") > 150 and
+                screenshot_luminance("month-dark") < 120 and
+                screenshot_luminance("month-expanded-dark") < 120
+            ),
             "note": "浅色、深色和 200% 字体均有 390×844 截图与 Android 并排图。",
         },
         {
@@ -567,6 +647,8 @@ def build_verification(menu_labels: list[str], metrics: dict[str, object]) -> No
         "screenshots": screenshots,
         "residualDifferences": [
             "HarmonyOS 列表视图仍按月份分组；Android 使用从选中日起 7 天的日期条加范围列表。",
+            "HarmonyOS 分类筛选按名称排序；Android 保留来源数据的排列顺序。",
+            "HarmonyOS API 26 的系统字体上限为 1.45 倍，Android 200% 为 2.0 倍；两端均使用紧凑大字号页头，但文字实际放大比例不同。",
             "HarmonyOS 字体栅格化、系统状态栏和底部手势区与 Android 存在平台差异。",
             "真机通知、代理提醒和正式签名未在本轮复验。",
         ],
@@ -594,14 +676,17 @@ def main() -> int:
         result.update(capture_light_states())
     except Exception as error:
         _record_failure("capture-light-states", error)
+    large_font_metrics: dict[str, object] = {}
     try:
-        capture_dark_and_font_states()
+        large_font_metrics = capture_dark_and_font_states()
     except Exception as error:
         _record_failure("capture-dark-font-states", error)
     metrics = dict(result.get("metrics", {}))
     metrics["subtitle"] = result.get("subtitle", "")
     metrics["strip_absent"] = result.get("strip_absent", False)
     metrics["week_title_full"] = result.get("week_title_full", False)
+    if large_font_metrics:
+        metrics["large_font"] = large_font_metrics
     metrics["failures"] = FAILURES
     build_verification(result.get("menu_labels", []), metrics)
     run_step("restore-light-theme", lambda: base.set_product_theme("浅色"))

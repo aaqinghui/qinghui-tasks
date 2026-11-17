@@ -21,8 +21,8 @@
 菜单 / 上一时间段 / 日期标题与副标题 / 下一时间段 / 更多
 ```
 
-200% 字体下标题保持完整显示，副标题和更多菜单仍可见；菜单项高度随字号增长，
-不通过压缩格式规避截断。
+系统最大字号下页头切换为两行紧凑布局，标题使用 Android 同款 `2026.11` 格式，
+副标题和更多菜单仍可见；菜单项高度随字号增长，不通过压缩格式规避截断。
 
 更多菜单顺序固定为：
 
@@ -56,12 +56,16 @@
 
 | 项目 | 结果 |
 | --- | --- |
-| 页头下边界（含状态栏区域） | `119.3vp` |
+| 状态栏安全区 | `39vp` |
+| 页头高度 | `65vp` |
+| 页头下边界（含状态栏区域） | `104vp` |
 | 筛选条高度 | `58vp` |
-| 月历主体顶部 | `177.3vp` |
-| 月历主体底部 | `751.7vp` |
-| 月历主体高度 | `574.3vp` |
+| 月历主体顶部 | `162vp` |
+| 月历主体底部 | `751.3vp` |
+| 月历主体高度 | `589.3vp` |
 | 折叠月历 FAB 安全距离 | 约 `9vp` |
+
+系统最大字号下页头 `105vp`、筛选条 `58vp`、月历主体 `549.3vp`。
 
 ## 6. 证据
 
@@ -72,6 +76,7 @@
 - `side-by-side/month-dark-compare.png`
 - `side-by-side/month-expanded-dark-compare.png`
 - `side-by-side/month-font200-compare.png`
+- `side-by-side/month-expanded-font200-compare.png`
 - `side-by-side/menu-light-compare.png`
 - `side-by-side/month-simple-light-compare.png`
 - `side-by-side/list-light-compare.png`
@@ -99,5 +104,7 @@ python3 scripts/verify-calendar-parity.py
 ## 8. 残余差异
 
 - HarmonyOS 列表视图当前仍按月份分组；Android 为从选中日起 7 天的日期条加范围列表。
+- HarmonyOS 分类筛选按名称排序，Android 保留来源数据排列顺序。
+- HarmonyOS API 26 的系统字体上限为 1.45 倍，Android 200% 验收图为 2.0 倍。
 - 中文字体栅格化、状态栏和系统手势导航区存在平台差异。
 - 本轮仅完成 HarmonyOS 模拟器安装和视觉验收；真机通知、代理提醒和正式发布签名未复验。
