@@ -10,9 +10,13 @@ import {
 import { monthLabel } from '../data/CalendarMatrixLogic';
 import {
   buildCalendarListGroups,
-  CalendarListGroup
+  CalendarListGroup,
+  monthEnd,
+  monthStart
 } from '../data/CalendarViewLogic';
 import { Task, TaskCategory } from '../data/TaskModels';
+import { ExternalCalendarEvent } from '../data/ExternalCalendarModels';
+import { externalEventsForDate } from '../data/ExternalCalendarLogic';
 import { QhEmptyState } from './QhBusiness';
 import {
   QhFloatingActionButton,
@@ -20,10 +24,12 @@ import {
   QhTextButton
 } from './QhPrimitives';
 import { QhTaskRow } from './QhTaskRow';
+import { QhExternalEventRow } from './QhExternalCalendar';
 
 @ComponentV2
 export struct QhCalendarListView {
   @Param tasks: Task[] = [];
+  @Param externalEvents: ExternalCalendarEvent[] = [];
   @Param categories: TaskCategory[] = [];
   @Param month: string = '';
   @Param selectedDate: string = '';
@@ -36,6 +42,8 @@ export struct QhCalendarListView {
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
   @Event onToggleTask: (task: Task) => void = (task: Task) => {};
   @Event onSkipTask: (task: Task) => void = (task: Task) => {};
+  @Event onOpenExternalEvent: (event: ExternalCalendarEvent) => void =
+    (event: ExternalCalendarEvent) => {};
   @Local swipeOffset: number = 0;
   @Local swipeActive: boolean = false;
 
@@ -43,11 +51,60 @@ export struct QhCalendarListView {
     return buildCalendarListGroups(this.tasks, this.month, this.categoryId);
   }
 
-  private totalTasks(): number {
-    const groups = this.groups();
+  private groupDates(): string[] {
+    const dates: string[] = [];
+    this.groups().forEach((group: CalendarListGroup) => {
+      dates.push(group.date);
+    });
+    const start = monthStart(this.month);
+    const end = monthEnd(this.month);
+    const scoped = this.externalEvents.filter((event: ExternalCalendarEvent) =>
+      event.startDate <= end && event.endDate >= start);
+    scoped.forEach((event: ExternalCalendarEvent) => {
+      const first = event.startDate > start ? event.startDate : start;
+      const last = event.endDate < end ? event.endDate : end;
+      let cursor = first;
+      while (cursor <= last) {
+        if (dates.indexOf(cursor) < 0 && externalEventsForDate(scoped, cursor).length > 0) {
+          dates.push(cursor);
+        }
+        cursor = this.nextDate(cursor);
+      }
+    });
+    dates.sort();
+    return dates;
+  }
+
+  private nextDate(date: string): string {
+    const value = new Date(`${date}T12:00:00Z`);
+    value.setUTCDate(value.getUTCDate() + 1);
+    return value.toISOString().substring(0, 10);
+  }
+
+  private taskGroup(date: string): CalendarListGroup {
+    const found = this.groups().find((group: CalendarListGroup) => group.date === date);
+    if (found !== undefined) {
+      return found;
+    }
+    const fallback = new CalendarListGroup();
+    fallback.date = date;
+    fallback.label = date;
+    return fallback;
+  }
+
+  private externalForDate(date: string): ExternalCalendarEvent[] {
+    return externalEventsForDate(this.externalEvents, date);
+  }
+
+  private groupCount(date: string): number {
+    return this.taskGroup(date).tasks.length + this.externalForDate(date).length;
+  }
+
+  private totalItems(): number {
     let count = 0;
-    for (let index = 0; index < groups.length; index += 1) {
-      count += groups[index].tasks.length;
+    const dates = this.groupDates();
+    for (let index = 0; index < dates.length; index += 1) {
+      count += this.groupCount(dates[index]);
     }
     return count;
   }
@@ -79,7 +136,7 @@ export struct QhCalendarListView {
           .fontWeight(QhWeights.semibold)
           .fontColor(qhColors(this.dark).ink)
           .maxLines(1)
-        Text(this.totalTasks() === 0 ? '本月暂无任务' : `本月 ${this.totalTasks()} 项日程`)
+        Text(this.totalItems() === 0 ? '本月暂无日程' : `本月 ${this.totalItems()} 项日程`)
           .fontSize(QhType.labelMediumSize)
           .fontColor(qhColors(this.dark).muted)
           .maxLines(1)
@@ -109,16 +166,16 @@ export struct QhCalendarListView {
   }
 
   @Builder
-  groupCard(group: CalendarListGroup) {
+  groupCard(date: string) {
     Column() {
       Row() {
-        Text(group.label)
+        Text(this.taskGroup(date).label)
           .layoutWeight(1)
           .fontSize(QhType.titleSmallSize)
           .fontWeight(QhWeights.semibold)
           .fontColor(qhColors(this.dark).ink)
           .maxLines(1)
-        Text(`${group.tasks.length}`)
+        Text(`${this.groupCount(date)}`)
           .fontSize(QhType.labelMediumSize)
           .fontColor(qhColors(this.dark).muted)
       }
@@ -130,13 +187,13 @@ export struct QhCalendarListView {
         .width('100%')
         .height(QhBorder.hairline)
         .backgroundColor(qhColors(this.dark).line)
-      ForEach(group.tasks, (task: Task, index: number) => {
+      ForEach(this.taskGroup(date).tasks, (task: Task, index: number) => {
         QhTaskRow({
           task: task,
           categories: this.categories,
           today: this.today,
           dark: this.dark,
-          showDivider: index < group.tasks.length - 1,
+          showDivider: true,
           repeatActionLabel: task.repeatInstanceDate.length > 0 ? '跳过' : '',
           onToggle: () => {
             this.onToggleTask(task);
@@ -148,7 +205,18 @@ export struct QhCalendarListView {
             this.onSkipTask(task);
           }
         })
-      }, (task: Task) => `list-${group.date}-${task.id}-${task.completed}-${task.updatedAt}`)
+      }, (task: Task) => `list-${date}-${task.id}-${task.completed}-${task.updatedAt}`)
+      ForEach(this.externalForDate(date), (event: ExternalCalendarEvent, index: number) => {
+        QhExternalEventRow({
+          event: event,
+          dark: this.dark,
+          showDivider: index < this.externalForDate(date).length - 1,
+          onTap: () => {
+            this.onOpenExternalEvent(event);
+          }
+        })
+      }, (event: ExternalCalendarEvent) =>
+        `external-${date}-${event.subscriptionId}-${event.calendarId}-${event.id}`)
     }
     .width('100%')
     .backgroundColor(qhColors(this.dark).surface)
@@ -161,14 +229,14 @@ export struct QhCalendarListView {
   listBody() {
     Scroll() {
       Column({ space: QhSpacing.sm }) {
-        ForEach(this.groups(), (group: CalendarListGroup) => {
-          this.groupCard(group)
-        }, (group: CalendarListGroup) => group.date)
+        ForEach(this.groupDates(), (date: string) => {
+          this.groupCard(date)
+        }, (date: string) => `${date}-${this.groupCount(date)}`)
         Row().height(96)
       }
       .width('100%')
       .constraintSize({ minHeight: '100%' })
-      .justifyContent(this.groups().length === 0 ? FlexAlign.Center : FlexAlign.Start)
+      .justifyContent(this.groupDates().length === 0 ? FlexAlign.Center : FlexAlign.Start)
       .padding({
         left: QhSpacing.sm,
         right: QhSpacing.sm,
@@ -186,12 +254,12 @@ export struct QhCalendarListView {
     Stack({ alignContent: Alignment.BottomEnd }) {
       Column({ space: QhSpacing.xs }) {
         this.header()
-        if (this.groups().length === 0) {
+        if (this.groupDates().length === 0) {
           Column() {
             QhEmptyState({
               dark: this.dark,
               title: '这个月没有安排',
-              body: '切换月份，或为选中的日期添加一项日程。',
+              body: '切换月份，或为选中的日期添加一项任务；外部日历也会显示在这里。',
               iconKind: 'event_note',
               emptyHeight: 260
             })

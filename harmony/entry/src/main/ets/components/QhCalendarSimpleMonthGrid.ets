@@ -14,10 +14,13 @@ import {
   CalendarWeekData
 } from '../data/CalendarMatrixLogic';
 import { Task, TaskCategory } from '../data/TaskModels';
+import { ExternalCalendarEvent } from '../data/ExternalCalendarModels';
+import { externalEventsForDate } from '../data/ExternalCalendarLogic';
 
 @ComponentV2
 export struct QhCalendarSimpleMonthGrid {
   @Param tasks: Task[] = [];
+  @Param externalEvents: ExternalCalendarEvent[] = [];
   @Param categories: TaskCategory[] = [];
   @Param month: string = '';
   @Param selectedDate: string = '';
@@ -37,10 +40,17 @@ export struct QhCalendarSimpleMonthGrid {
     return qhColors(this.dark).green;
   }
 
-  private taskColor(cell: CalendarCellData, index: number): string {
-    return index < cell.tasks.length
-      ? this.categoryColor(cell.tasks[index].categoryId)
-      : qhColors(this.dark).transparent;
+  private cellColors(cell: CalendarCellData): string[] {
+    const colors: string[] = [];
+    cell.tasks.forEach((task: Task) => {
+      colors.push(this.categoryColor(task.categoryId));
+    });
+    externalEventsForDate(this.externalEvents, cell.date).forEach(
+      (event: ExternalCalendarEvent) => {
+        colors.push(event.calendarColor);
+      }
+    );
+    return colors.slice(0, 3);
   }
 
   private monthData(): CalendarMonthData {
@@ -58,24 +68,24 @@ export struct QhCalendarSimpleMonthGrid {
   @Builder
   categoryDots(cell: CalendarCellData) {
     Row({ space: 2 }) {
-      if (cell.tasks.length > 0) {
+      if (this.cellColors(cell).length > 0) {
         Text('●')
           .fontSize(7)
-          .fontColor(this.taskColor(cell, 0))
+          .fontColor(this.cellColors(cell)[0])
           .height(12)
           .maxLines(1)
       }
-      if (cell.tasks.length > 1) {
+      if (this.cellColors(cell).length > 1) {
         Text('●')
           .fontSize(7)
-          .fontColor(this.taskColor(cell, 1))
+          .fontColor(this.cellColors(cell)[1])
           .height(12)
           .maxLines(1)
       }
-      if (cell.tasks.length > 2) {
+      if (this.cellColors(cell).length > 2) {
         Text('●')
           .fontSize(7)
-          .fontColor(this.taskColor(cell, 2))
+          .fontColor(this.cellColors(cell)[2])
           .height(12)
           .maxLines(1)
       }
@@ -143,7 +153,10 @@ export struct QhCalendarSimpleMonthGrid {
     .onClick(() => {
       this.onSelectDate(cell.date);
     })
-    .accessibilityText(`${cell.date}，${cell.tasks.length} 项日程`)
+    .accessibilityText(
+      `${cell.date}，${cell.tasks.length +
+        externalEventsForDate(this.externalEvents, cell.date).length} 项日程`
+    )
   }
 
   @Builder

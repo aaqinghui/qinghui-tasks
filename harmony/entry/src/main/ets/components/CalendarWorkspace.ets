@@ -5,11 +5,16 @@ import {
   calendarRangeDates
 } from '../data/CalendarViewLogic';
 import { Task, TaskCategory } from '../data/TaskModels';
+import { ExternalCalendarEvent } from '../data/ExternalCalendarModels';
 import { CalendarMonthView } from './CalendarMonthView';
 import { QhCalendarAgenda } from './QhCalendarAgenda';
 import { QhCalendarListView } from './QhCalendarListView';
 import { QhCalendarYearView } from './QhCalendarYearView';
 import { QhChip } from './QhPrimitives';
+import {
+  QhExternalCalendarStatus,
+  QhExternalEventDetailSheet
+} from './QhExternalCalendar';
 
 @ComponentV2
 export struct CalendarWorkspace {
@@ -23,6 +28,10 @@ export struct CalendarWorkspace {
   @Param monthStyle: string = CalendarMonthStyle.schedule;
   @Param categoryId: string = 'all';
   @Param expandedDate: string = '';
+  @Param externalEvents: ExternalCalendarEvent[] = [];
+  @Param externalLoading: boolean = false;
+  @Param externalMessage: string = '';
+  @Param externalTone: string = 'warning';
   @Event onViewModeChange: (mode: string) => void = (mode: string) => {};
   @Event onSelectDate: (date: string) => void = (date: string) => {};
   @Event onAnchorDateChange: (date: string) => void = (date: string) => {};
@@ -39,6 +48,8 @@ export struct CalendarWorkspace {
   @Event onToggleTask: (task: Task) => void = (task: Task) => {};
   @Event onSkipTask: (task: Task) => void = (task: Task) => {};
   @Event onCloseExpanded: () => void = () => {};
+  @Event onRetryExternal: () => void = () => {};
+  @Local selectedExternalEvent: ExternalCalendarEvent | undefined = undefined;
 
   private modes(): string[] {
     return [
@@ -111,6 +122,7 @@ export struct CalendarWorkspace {
   listView() {
     QhCalendarListView({
       tasks: this.tasks,
+      externalEvents: this.externalEvents,
       categories: this.categories,
       month: this.month,
       selectedDate: this.selectedDate,
@@ -134,6 +146,9 @@ export struct CalendarWorkspace {
       },
       onSkipTask: (task: Task) => {
         this.onSkipTask(task);
+      },
+      onOpenExternalEvent: (event: ExternalCalendarEvent) => {
+        this.selectedExternalEvent = event;
       }
     })
   }
@@ -142,6 +157,7 @@ export struct CalendarWorkspace {
   agendaView(dayCount: number) {
     QhCalendarAgenda({
       tasks: this.tasks,
+      externalEvents: this.externalEvents,
       categories: this.categories,
       dates: calendarRangeDates(
         this.selectedDate,
@@ -166,6 +182,9 @@ export struct CalendarWorkspace {
       },
       onSelectDate: (date: string) => {
         this.onAnchorDateChange(date);
+      },
+      onOpenExternalEvent: (event: ExternalCalendarEvent) => {
+        this.selectedExternalEvent = event;
       }
     })
   }
@@ -174,6 +193,7 @@ export struct CalendarWorkspace {
   monthView() {
     CalendarMonthView({
       tasks: this.tasks,
+      externalEvents: this.externalEvents,
       categories: this.categories,
       month: this.month,
       selectedDate: this.selectedDate,
@@ -210,6 +230,9 @@ export struct CalendarWorkspace {
       },
       onSkipTask: (task: Task) => {
         this.onSkipTask(task);
+      },
+      onOpenExternalEvent: (event: ExternalCalendarEvent) => {
+        this.selectedExternalEvent = event;
       }
     })
   }
@@ -306,17 +329,39 @@ export struct CalendarWorkspace {
   }
 
   build() {
-    Column() {
-      this.viewStrip()
-      this.filterStrip()
-      Stack() {
-        this.retainedModes()
+    Stack() {
+      Column() {
+        this.viewStrip()
+        this.filterStrip()
+        QhExternalCalendarStatus({
+          dark: this.dark,
+          loading: this.externalLoading,
+          message: this.externalMessage,
+          tone: this.externalTone,
+          onRetry: () => {
+            this.onRetryExternal();
+          }
+        })
+        Stack() {
+          this.retainedModes()
+        }
+        .layoutWeight(1)
+        .width('100%')
       }
-      .layoutWeight(1)
       .width('100%')
+      .height('100%')
+      .backgroundColor(qhColors(this.dark).canvas)
+      if (this.selectedExternalEvent !== undefined) {
+        QhExternalEventDetailSheet({
+          event: this.selectedExternalEvent,
+          dark: this.dark,
+          onClose: () => {
+            this.selectedExternalEvent = undefined;
+          }
+        })
+      }
     }
     .width('100%')
     .height('100%')
-    .backgroundColor(qhColors(this.dark).canvas)
   }
 }

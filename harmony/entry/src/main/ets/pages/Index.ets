@@ -80,8 +80,32 @@ import { TaskSearchPage } from './TaskSearchPage';
 import { TaskManagementPage } from './TaskManagementPage';
 import { CompletedArchivePage } from './CompletedArchivePage';
 import { SyncSettingsPage } from './SyncSettingsPage';
+import { ExternalCalendarPage } from './ExternalCalendarPage';
 import { SyncEngine, SyncStatusListener } from '../data/SyncEngine';
 import { SyncOutcome, SyncTaskStatus } from '../data/HttpSyncModels';
+import {
+  ExternalCalendarEvent,
+  ExternalCalendarSessionState,
+  ExternalEventWindow
+} from '../data/ExternalCalendarModels';
+import {
+  EXTERNAL_CALENDAR_CACHE_TTL_MS,
+  externalCalendarWindow,
+  externalWindowIsBounded,
+  filterExternalEventsToWindow,
+  ExternalErrorKind
+} from '../data/ExternalCalendarLogic';
+import { ExternalCalendarCache } from '../data/ExternalCalendarCache';
+import {
+  ExternalCalendarHttpClient,
+  ExternalCalendarSession,
+  externalHttpErrorKind,
+  externalHttpErrorUserMessage
+} from '../data/ExternalCalendarHttp';
+import {
+  subscribeExternalCalendarChanged,
+  unsubscribeExternalCalendarChanged
+} from '../data/ExternalCalendarChangeBus';
 import {
   QhColors,
   QhControl,
@@ -117,8 +141,15 @@ struct Index {
       }
     }
     if (outcome.authExpired) {
+      this.externalEvents = [];
+      this.externalLoading = false;
+      this.externalMessage = '';
       this.showSnackbar('登录已失效，请重新登录。本地任务仍保留。', '同步设置', '');
     }
+  };
+  private readonly externalCalendarListener = (): void => {
+    this.ensureExternalCalendarWindow(true).catch(() => {
+    });
   };
   private syncReady: boolean = false;
   @Local dark: boolean = false;
@@ -160,6 +191,12 @@ struct Index {
   @Local calendarMonthStyle: string = CalendarMonthStyle.schedule;
   @Local calendarCategoryId: string = 'all';
   @Local matrixCategoryId: string = 'all';
+  @Local externalEvents: ExternalCalendarEvent[] = [];
+  @Local externalLoading: boolean = false;
+  @Local externalMessage: string = '';
+  @Local externalTone: string = 'warning';
+  private externalFetchKey: string = '';
+  private externalFetching: Promise<void> | undefined = undefined;
   @Local snackbarVisible: boolean = false;
   @Local snackbarMessage: string = '';
   @Local snackbarAction: string = '';
@@ -173,6 +210,7 @@ struct Index {
     subscribeReminderNotice(this.noticeListener);
     subscribeReminderLaunch(this.launchListener);
     SyncEngine.shared().subscribe(this.syncListener);
+    subscribeExternalCalendarChanged(this.externalCalendarListener);
     this.initialize();
   }
 
@@ -181,6 +219,7 @@ struct Index {
     unsubscribeReminderNotice(this.noticeListener);
     unsubscribeReminderLaunch(this.launchListener);
     SyncEngine.shared().unsubscribe(this.syncListener);
+    unsubscribeExternalCalendarChanged(this.externalCalendarListener);
   }
 
   onPageShow(): void {
@@ -296,6 +335,7 @@ struct Index {
       await TaskRepository.shared().initialize(hostContext as common.UIAbilityContext);
       await AppPreferences.shared().initialize(hostContext as common.UIAbilityContext);
       await SyncEngine.shared().initialize(hostContext as common.UIAbilityContext);
+      await ExternalCalendarCache.shared().initialize(hostContext as common.UIAbilityContext);
       this.syncReady = true;
       this.themeMode = await AppPreferences.shared().getThemeMode();
       this.completedMode = await AppPreferences.shared().getCompletedTasksMode();
@@ -372,6 +412,106 @@ struct Index {
       `QH task reload: ${this.selectedView.title} active=${this.viewData.activeCount()} ` +
       `tasks=${this.tasks.length} first=${this.tasks.length > 0 ? this.tasks[0].title : ''}`
     );
+  }
+
+  private async ensureExternalCalendarWindow(force: boolean = false): Promise<void> {
+    if (this.bottomSelected !== 2 && !force) {
+      return;
+    }
+    const window = externalCalendarWindow(
+      this.calendarViewMode,
+      this.calendarSelectedDate,
+      this.calendarMonth
+    );
+    if (!externalWindowIsBounded(window)) {
+      this.externalEvents = [];
+      this.externalMessage = '';
+      this.externalLoading = false;
+      return;
+    }
+    let session = await ExternalCalendarSession.load();
+    if (!session.authenticated) {
+      this.externalEvents = [];
+      this.externalMessage = '';
+      this.externalLoading = false;
+      return;
+    }
+    try {
+      const cached = await ExternalCalendarCache.shared().getEvents(
+        session.workspaceId,
+        window
+      );
+      this.externalEvents = filterExternalEventsToWindow(cached, window);
+      if (!force && await ExternalCalendarCache.shared().hasFreshWindow(
+        session.workspaceId,
+        window,
+        EXTERNAL_CALENDAR_CACHE_TTL_MS
+      )) {
+        this.externalMessage = '';
+        return;
+      }
+    } catch (error) {
+      // Network refresh can still recover when the optional cache is unavailable.
+    }
+    await this.fetchExternalCalendarWindow(session, window);
+  }
+
+  private async fetchExternalCalendarWindow(
+    session: ExternalCalendarSessionState,
+    window: ExternalEventWindow
+  ): Promise<void> {
+    const key = `${session.workspaceId}:${window.key()}`;
+    if (this.externalFetching !== undefined && this.externalFetchKey === key) {
+      await this.externalFetching;
+      return;
+    }
+    this.externalFetchKey = key;
+    const run = this.runExternalCalendarFetch(session, window);
+    this.externalFetching = run;
+    try {
+      await run;
+    } finally {
+      this.externalFetching = undefined;
+      this.externalFetchKey = '';
+    }
+  }
+
+  private async runExternalCalendarFetch(
+    session: ExternalCalendarSessionState,
+    window: ExternalEventWindow
+  ): Promise<void> {
+    this.externalLoading = true;
+    try {
+      const client = new ExternalCalendarHttpClient(session.serverUrl, session.deviceId);
+      const remote = await client.listEvents(session.token, window);
+      await ExternalCalendarCache.shared().replaceWindowEvents(
+        session.workspaceId,
+        window,
+        remote
+      );
+      const cached = await ExternalCalendarCache.shared().getEvents(
+        session.workspaceId,
+        window
+      );
+      this.externalEvents = filterExternalEventsToWindow(cached, window);
+      this.externalMessage = remote.length >= 5000
+        ? '当前窗口外部日程较多，已显示前 5000 项；请缩小日历范围查看。'
+        : '';
+      this.externalTone = remote.length >= 5000 ? 'warning' : 'muted';
+    } catch (error) {
+      if (externalHttpErrorKind(error) === ExternalErrorKind.unauthorized) {
+        await SyncEngine.shared().invalidateExpiredSession();
+        this.externalEvents = [];
+        this.externalMessage = '';
+        this.externalTone = 'danger';
+      } else {
+        this.externalMessage = externalHttpErrorUserMessage(error, '读取外部日程') +
+          (this.externalEvents.length > 0 ? ' 当前显示本机缓存。' : '');
+        this.externalTone = 'warning';
+      }
+    } finally {
+      this.externalLoading = false;
+    }
   }
 
   private reconcileTaskFilter(): void {
@@ -541,6 +681,8 @@ struct Index {
     AppPreferences.shared().setCalendarSelectedDate(date).catch(() => {
       console.error('QH calendar date preference save failed');
     });
+    this.ensureExternalCalendarWindow(false).catch(() => {
+    });
   }
 
   private anchorCalendarDate(date: string): void {
@@ -550,6 +692,8 @@ struct Index {
     AppPreferences.shared().setCalendarSelectedDate(date).catch(() => {
       console.error('QH calendar date preference save failed');
     });
+    this.ensureExternalCalendarWindow(false).catch(() => {
+    });
   }
 
   private changeCalendarView(mode: string): void {
@@ -557,6 +701,8 @@ struct Index {
     this.calendarExpandedDate = '';
     AppPreferences.shared().setCalendarView(this.calendarViewMode).catch(() => {
       console.error('QH calendar view preference save failed');
+    });
+    this.ensureExternalCalendarWindow(false).catch(() => {
     });
   }
 
@@ -585,6 +731,8 @@ struct Index {
     AppPreferences.shared().setCalendarSelectedDate(this.calendarSelectedDate).catch(() => {
       console.error('QH calendar date preference save failed');
     });
+    this.ensureExternalCalendarWindow(false).catch(() => {
+    });
   }
 
   private shiftCalendarRange(delta: number): void {
@@ -604,6 +752,8 @@ struct Index {
     this.changeCalendarView(CalendarViewMode.month);
     AppPreferences.shared().setCalendarSelectedDate(this.calendarSelectedDate).catch(() => {
       console.error('QH calendar date preference save failed');
+    });
+    this.ensureExternalCalendarWindow(false).catch(() => {
     });
   }
 
@@ -830,14 +980,17 @@ struct Index {
       return `${buildMatrixBoard(this.tasks, todayIso(), this.matrixCategoryId).totalTasks} 项待整理`;
     }
     if (this.bottomSelected === 2) {
-      return `${calendarViewTaskCount(
+      const taskCount = calendarViewTaskCount(
         this.tasks,
         this.calendarViewMode,
         this.calendarSelectedDate,
         this.calendarMonth,
         this.calendarCategoryId,
         false
-      )} 项日程`;
+      );
+      return this.externalEvents.length > 0
+        ? `${taskCount} 项任务 · ${this.externalEvents.length} 项外部`
+        : `${taskCount} 项日程`;
     }
     return `${this.viewData.activeCount()} 项待完成`;
   }
@@ -952,6 +1105,10 @@ struct Index {
     Column() {
       CalendarWorkspace({
         tasks: this.tasks,
+        externalEvents: this.externalEvents,
+        externalLoading: this.externalLoading,
+        externalMessage: this.externalMessage,
+        externalTone: this.externalTone,
         categories: this.categories,
         today: todayIso(),
         dark: this.dark,
@@ -1005,6 +1162,10 @@ struct Index {
         },
         onCloseExpanded: () => {
           this.calendarExpandedDate = '';
+        },
+        onRetryExternal: () => {
+          this.ensureExternalCalendarWindow(true).catch(() => {
+          });
         }
       })
     }
@@ -1108,6 +1269,10 @@ struct Index {
           onSelect: (index: number) => {
             this.bottomSelected = index;
             this.drawerOpen = false;
+            if (index === 2) {
+              this.ensureExternalCalendarWindow(false).catch(() => {
+              });
+            }
           }
         })
       }
@@ -1299,6 +1464,23 @@ struct Index {
           },
           onOpenSync: () => {
             this.pathStack.pushPathByName('sync', '', true);
+          },
+          onOpenExternalCalendar: () => {
+            this.pathStack.pushPathByName('externalCalendar', '', true);
+          }
+        })
+      }
+      .hideTitleBar(true)
+      .onBackPressed(() => {
+        this.pathStack.pop();
+        return true;
+      })
+    } else if (name === 'externalCalendar') {
+      NavDestination() {
+        ExternalCalendarPage({
+          dark: this.dark,
+          onClose: () => {
+            this.pathStack.pop();
           }
         })
       }

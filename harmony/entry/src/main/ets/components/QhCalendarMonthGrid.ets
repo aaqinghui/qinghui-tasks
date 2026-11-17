@@ -15,13 +15,17 @@ import {
   CalendarWeekData
 } from '../data/CalendarMatrixLogic';
 import { Task, TaskCategory } from '../data/TaskModels';
+import { ExternalCalendarEvent } from '../data/ExternalCalendarModels';
+import { externalEventsForDate } from '../data/ExternalCalendarLogic';
 import { formatLongDate } from '../data/TaskLogic';
 import { QhTaskRow } from './QhTaskRow';
 import { QhIconButton, QhTextButton } from './QhPrimitives';
+import { QhExternalEventRow } from './QhExternalCalendar';
 
 @ComponentV2
 export struct QhCalendarMonthGrid {
   @Param monthData: CalendarMonthData = new CalendarMonthData();
+  @Param externalEvents: ExternalCalendarEvent[] = [];
   @Param categories: TaskCategory[] = [];
   @Param dark: boolean = false;
   @Param today: string = '';
@@ -33,6 +37,8 @@ export struct QhCalendarMonthGrid {
   @Event onSkipTask: (task: Task) => void = (task: Task) => {};
   @Event onAddTask: (date: string) => void = (date: string) => {};
   @Event onCloseExpanded: () => void = () => {};
+  @Event onOpenExternalEvent: (event: ExternalCalendarEvent) => void =
+    (event: ExternalCalendarEvent) => {};
   @Local swipeOffset: number = 0;
   @Local swipeActive: boolean = false;
 
@@ -43,6 +49,32 @@ export struct QhCalendarMonthGrid {
       }
     }
     return qhColors(this.dark).green;
+  }
+
+  private externalForDate(date: string): ExternalCalendarEvent[] {
+    return externalEventsForDate(this.externalEvents, date);
+  }
+
+  private visibleExternal(cell: CalendarCellData): ExternalCalendarEvent[] {
+    const remaining = Math.max(0, 2 - cell.visibleTasks.length);
+    return this.externalForDate(cell.date).slice(0, remaining);
+  }
+
+  private combinedOverflow(cell: CalendarCellData): number {
+    const externalHidden = this.externalForDate(cell.date).length -
+      this.visibleExternal(cell).length;
+    return cell.overflowCount + externalHidden;
+  }
+
+  private cellColors(cell: CalendarCellData): string[] {
+    const colors: string[] = [];
+    cell.tasks.forEach((task: Task) => {
+      colors.push(this.categoryColor(task.categoryId));
+    });
+    this.externalForDate(cell.date).forEach((event: ExternalCalendarEvent) => {
+      colors.push(event.calendarColor);
+    });
+    return colors.slice(0, 3);
   }
 
   private finishSwipe(offset: number): void {
@@ -73,13 +105,13 @@ export struct QhCalendarMonthGrid {
   @Builder
   categoryDots(cell: CalendarCellData) {
     Row({ space: 3 }) {
-      ForEach(cell.tasks.slice(0, 3), (task: Task) => {
+      ForEach(this.cellColors(cell), (color: string) => {
         Row()
           .width(5)
           .height(5)
           .borderRadius(3)
-          .backgroundColor(this.categoryColor(task.categoryId))
-      }, (task: Task) => `dot-${task.id}`)
+          .backgroundColor(color)
+      }, (color: string, index: number) => `dot-${cell.date}-${index}-${color}`)
     }
     .height(7)
     .justifyContent(FlexAlign.Center)
@@ -115,6 +147,32 @@ export struct QhCalendarMonthGrid {
   }
 
   @Builder
+  externalBar(event: ExternalCalendarEvent, cellDate: string) {
+    Row({ space: 2 }) {
+      Row()
+        .width(2.5)
+        .height(13)
+        .borderRadius(2)
+        .backgroundColor(event.calendarColor)
+      Text(`只读 · ${event.title}`)
+        .layoutWeight(1)
+        .fontSize(8.5)
+        .fontColor(qhColors(this.dark).ink)
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+    }
+    .width('100%')
+    .height(15)
+    .padding({ left: 2, right: 2 })
+    .backgroundColor(qhWithAlpha(event.calendarColor, '18'))
+    .borderRadius(3)
+    .onClick(() => {
+      this.onOpenExternalEvent(event);
+    })
+    .accessibilityText(`${cellDate}，${event.title}，只读外部日程`)
+  }
+
+  @Builder
   monthCell(cell: CalendarCellData) {
     Column({ space: 2 }) {
       Stack({ alignContent: Alignment.Center }) {
@@ -146,8 +204,12 @@ export struct QhCalendarMonthGrid {
           ForEach(cell.visibleTasks, (task: Task) => {
             this.taskBar(task, cell.date)
           }, (task: Task) => `${cell.date}-${task.id}`)
-          if (cell.overflowCount > 0) {
-            Text(`+${cell.overflowCount}`)
+          ForEach(this.visibleExternal(cell), (event: ExternalCalendarEvent) => {
+            this.externalBar(event, cell.date)
+          }, (event: ExternalCalendarEvent) =>
+            `${cell.date}-external-${event.subscriptionId}-${event.calendarId}-${event.id}`)
+          if (this.combinedOverflow(cell) > 0) {
+            Text(`+${this.combinedOverflow(cell)}`)
               .width('100%')
               .fontSize(9)
               .fontWeight(QhWeights.medium)
@@ -172,7 +234,7 @@ export struct QhCalendarMonthGrid {
       this.onSelectDate(cell.date);
     })
     .accessibilityText(
-      `${cell.date}，${cell.tasks.length} 项日程` +
+      `${cell.date}，${cell.tasks.length + this.externalForDate(cell.date).length} 项日程` +
       (cell.tasks.length > 0 ? `，${cell.tasks[0].title}` : '')
     )
   }
@@ -203,9 +265,9 @@ export struct QhCalendarMonthGrid {
             .fontSize(QhType.titleMediumSize)
             .fontWeight(QhWeights.semibold)
             .fontColor(qhColors(this.dark).ink)
-          Text(this.monthData.selectedTasks.length === 0
+          Text(this.monthData.selectedTasks.length + this.externalForDate(this.expandedDate).length === 0
             ? '这一天还没有安排'
-            : `${this.monthData.selectedTasks.length} 项日程`)
+            : `${this.monthData.selectedTasks.length + this.externalForDate(this.expandedDate).length} 项日程`)
             .fontSize(QhType.labelMediumSize)
             .fontColor(qhColors(this.dark).muted)
         }
@@ -230,7 +292,7 @@ export struct QhCalendarMonthGrid {
       .height(52)
       .padding({ left: QhSpacing.sm, right: QhSpacing.xxs })
       .border({ width: { bottom: QhBorder.hairline }, color: qhColors(this.dark).line })
-      if (this.monthData.selectedTasks.length === 0) {
+      if (this.monthData.selectedTasks.length + this.externalForDate(this.expandedDate).length === 0) {
         Column({ space: QhSpacing.xs }) {
           Text('点“添加”为这一天记下一件事')
             .fontSize(QhType.bodyMediumSize)
@@ -268,6 +330,18 @@ export struct QhCalendarMonthGrid {
                 }
               })
             }, (task: Task) => `${task.id}-${task.completed}-${task.updatedAt}`)
+            ForEach(this.externalForDate(this.expandedDate),
+              (event: ExternalCalendarEvent, index: number) => {
+                QhExternalEventRow({
+                  event: event,
+                  dark: this.dark,
+                  showDivider: index < this.externalForDate(this.expandedDate).length - 1,
+                  onTap: () => {
+                    this.onOpenExternalEvent(event);
+                  }
+                })
+              }, (event: ExternalCalendarEvent) =>
+                `expanded-external-${event.subscriptionId}-${event.calendarId}-${event.id}`)
           }
           .width('100%')
         }

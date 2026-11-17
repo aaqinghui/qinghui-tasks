@@ -18,6 +18,16 @@ import {
 } from '../data/CalendarViewLogic';
 import { Task, TaskCategory } from '../data/TaskModels';
 import {
+  ExternalAgendaData,
+  ExternalCalendarEvent,
+  ExternalTimedOccurrence
+} from '../data/ExternalCalendarModels';
+import {
+  buildExternalAgenda,
+  externalEventIdentity,
+  externalEventTimeLabel
+} from '../data/ExternalCalendarLogic';
+import {
   QhFloatingActionButton,
   QhIconButton,
   QhTextButton
@@ -29,6 +39,7 @@ const TIME_LABEL_WIDTH: number = 64;
 @ComponentV2
 export struct QhCalendarAgenda {
   @Param tasks: Task[] = [];
+  @Param externalEvents: ExternalCalendarEvent[] = [];
   @Param categories: TaskCategory[] = [];
   @Param dates: string[] = [];
   @Param today: string = '';
@@ -40,6 +51,8 @@ export struct QhCalendarAgenda {
   @Event onAddTask: (date: string, time: string) => void =
     (date: string, time: string) => {};
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
+  @Event onOpenExternalEvent: (event: ExternalCalendarEvent) => void =
+    (event: ExternalCalendarEvent) => {};
   @Local scroller: Scroller = new Scroller();
   @Local swipeOffset: number = 0;
   @Local swipeActive: boolean = false;
@@ -71,6 +84,14 @@ export struct QhCalendarAgenda {
     return buildCalendarAgenda(this.tasks, this.dates, this.today, this.categoryId);
   }
 
+  private externalAgenda(): ExternalAgendaData {
+    return buildExternalAgenda(this.externalEvents, this.dates);
+  }
+
+  private totalItems(): number {
+    return this.agenda().totalTasks + this.externalAgenda().totalEvents;
+  }
+
   private initialScrollOffset(): number {
     if (this.dates.indexOf(this.today) >= 0) {
       return Math.max(0, this.currentMinute / 60 * HOUR_HEIGHT - 180);
@@ -79,6 +100,13 @@ export struct QhCalendarAgenda {
     let earliest = 8 * 60;
     for (let dayIndex = 0; dayIndex < data.days.length; dayIndex += 1) {
       const timed = data.days[dayIndex].timedTasks;
+      if (timed.length > 0) {
+        earliest = Math.min(earliest, timed[0].startMinutes);
+      }
+    }
+    const external = this.externalAgenda();
+    for (let dayIndex = 0; dayIndex < external.days.length; dayIndex += 1) {
+      const timed = external.days[dayIndex].timedEvents;
       if (timed.length > 0) {
         earliest = Math.min(earliest, timed[0].startMinutes);
       }
@@ -104,6 +132,49 @@ export struct QhCalendarAgenda {
       }
     }
     return count;
+  }
+
+  private externalAllDayEvents(): ExternalCalendarEvent[] {
+    const result: ExternalCalendarEvent[] = [];
+    const seen: Record<string, boolean> = {};
+    const days = this.externalAgenda().days;
+    for (let dayIndex = 0; dayIndex < days.length; dayIndex += 1) {
+      const events = days[dayIndex].allDayEvents;
+      for (let eventIndex = 0; eventIndex < events.length; eventIndex += 1) {
+        const key = externalEventIdentity(events[eventIndex]);
+        if (seen[key] !== true) {
+          seen[key] = true;
+          result.push(events[eventIndex]);
+        }
+      }
+    }
+    return result.slice(0, 3);
+  }
+
+  private externalAllDayStartIndex(event: ExternalCalendarEvent): number {
+    const days = this.externalAgenda().days;
+    for (let index = 0; index < days.length; index += 1) {
+      for (let eventIndex = 0; eventIndex < days[index].allDayEvents.length; eventIndex += 1) {
+        if (externalEventIdentity(days[index].allDayEvents[eventIndex]) ===
+          externalEventIdentity(event)) {
+          return index;
+        }
+      }
+    }
+    return 0;
+  }
+
+  private externalAllDayEndIndex(event: ExternalCalendarEvent): number {
+    const days = this.externalAgenda().days;
+    for (let index = days.length - 1; index >= 0; index -= 1) {
+      for (let eventIndex = 0; eventIndex < days[index].allDayEvents.length; eventIndex += 1) {
+        if (externalEventIdentity(days[index].allDayEvents[eventIndex]) ===
+          externalEventIdentity(event)) {
+          return index;
+        }
+      }
+    }
+    return this.externalAllDayStartIndex(event);
   }
 
   private hasMultiDayAllDay(): boolean {
@@ -200,9 +271,9 @@ export struct QhCalendarAgenda {
           .fontColor(qhColors(this.dark).ink)
           .maxLines(2)
           .textAlign(TextAlign.Center)
-        Text(this.agenda().totalTasks === 0
+        Text(this.totalItems() === 0
           ? '当前范围暂无任务'
-          : `${this.agenda().totalTasks} 项日程`)
+          : `${this.totalItems()} 项日程`)
           .fontSize(QhType.labelMediumSize)
           .fontColor(qhColors(this.dark).muted)
           .maxLines(1)
@@ -347,6 +418,77 @@ export struct QhCalendarAgenda {
   }
 
   @Builder
+  externalAllDayBar(event: ExternalCalendarEvent, rowIndex: number) {
+    Row({ space: 3 }) {
+      Row()
+        .width(2)
+        .height(12)
+        .borderRadius(1)
+        .backgroundColor(event.calendarColor)
+      Text(event.title)
+        .layoutWeight(1)
+        .fontSize(8)
+        .fontColor(qhColors(this.dark).ink)
+        .maxFontScale(1.4)
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+      Text('只读')
+        .fontSize(6)
+        .fontColor(qhColors(this.dark).muted)
+        .maxFontScale(1.3)
+        .maxLines(1)
+    }
+    .width(`${(this.externalAllDayEndIndex(event) - this.externalAllDayStartIndex(event) + 1) /
+      Math.max(1, this.dates.length) * 100}%`)
+    .height(18)
+    .padding({ left: 2, right: 2 })
+    .backgroundColor(qhWithAlpha(event.calendarColor, '18'))
+    .borderRadius(3)
+    .position({
+      x: `${this.externalAllDayStartIndex(event) / Math.max(1, this.dates.length) * 100}%`,
+      y: rowIndex * 20
+    })
+    .onClick(() => {
+      this.onOpenExternalEvent(event);
+    })
+    .accessibilityText(`${event.title}，${externalEventTimeLabel(event)}，只读外部日程`)
+  }
+
+  @Builder
+  externalAllDayRow() {
+    if (this.externalAllDayEvents().length > 0) {
+      Row() {
+        Column({ space: 1 }) {
+          Text('外部')
+            .fontSize(9)
+            .fontWeight(QhWeights.medium)
+            .fontColor(qhColors(this.dark).mutedStrong)
+            .maxFontScale(1.5)
+          Text('只读')
+            .fontSize(8)
+            .fontColor(qhColors(this.dark).muted)
+            .maxFontScale(1.5)
+        }
+        .width(TIME_LABEL_WIDTH)
+        .justifyContent(FlexAlign.Center)
+        Stack({ alignContent: Alignment.TopStart }) {
+          ForEach(this.externalAllDayEvents(), (event: ExternalCalendarEvent, index: number) => {
+            this.externalAllDayBar(event, index)
+          }, (event: ExternalCalendarEvent) => `external-all-${externalEventIdentity(event)}`)
+        }
+        .layoutWeight(1)
+        .height('100%')
+        .padding({ left: 1, right: 1 })
+      }
+      .width('100%')
+      .height(Math.max(28, this.externalAllDayEvents().length * 20 + 8))
+      .padding({ left: 0, right: 0, bottom: 4 })
+      .backgroundColor(qhColors(this.dark).canvas)
+      .border({ width: { bottom: QhBorder.hairline }, color: qhColors(this.dark).line })
+    }
+  }
+
+  @Builder
   timedTask(day: CalendarAgendaDay, item: CalendarAgendaTask) {
     Row({ space: 3 }) {
       Row()
@@ -398,6 +540,58 @@ export struct QhCalendarAgenda {
   }
 
   @Builder
+  externalTimedTask(day: CalendarAgendaDay, item: ExternalTimedOccurrence) {
+    Row({ space: 3 }) {
+      Row()
+        .width(3)
+        .height('100%')
+        .borderRadius(2)
+        .backgroundColor(item.event.calendarColor)
+      Column({ space: 1 }) {
+        Text(item.event.title)
+          .width('100%')
+          .fontSize(this.dates.length > 3 ? 8 : 9)
+          .fontWeight(QhWeights.medium)
+          .fontColor(qhColors(this.dark).ink)
+          .maxFontScale(1.35)
+          .maxLines(this.dates.length > 3 ? 3 : 2)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+        if (this.dates.length <= 3) {
+          Text(`${clockFromMinutes(item.startMinutes)}–${clockFromMinutes(item.endMinutes)} · 只读`)
+            .width('100%')
+            .fontSize(8)
+            .fontColor(qhColors(this.dark).muted)
+            .maxFontScale(1.35)
+            .maxLines(1)
+        }
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+    }
+    .width('100%')
+    .height(Math.max(this.dates.length > 3 ? 40 : 32,
+      (item.endMinutes - item.startMinutes) / 60 * HOUR_HEIGHT - 2))
+    .padding({ left: 2, right: 2, top: 3, bottom: 3 })
+    .backgroundColor(qhWithAlpha(item.event.calendarColor, '18'))
+    .border({
+      width: 1,
+      color: item.event.calendarColor
+    })
+    .borderRadius(5)
+    .position({
+      x: 0,
+      y: item.startMinutes / 60 * HOUR_HEIGHT
+    })
+    .onClick(() => {
+      this.onOpenExternalEvent(item.event);
+    })
+    .accessibilityText(
+      `${item.event.title}，${clockFromMinutes(item.startMinutes)}到${
+        clockFromMinutes(item.endMinutes)}，只读外部日程`
+    )
+  }
+
+  @Builder
   dayGrid(day: CalendarAgendaDay) {
     Stack({ alignContent: Alignment.TopStart }) {
       Column() {
@@ -418,6 +612,11 @@ export struct QhCalendarAgenda {
       ForEach(day.timedTasks, (item: CalendarAgendaTask) => {
         this.timedTask(day, item)
       }, (item: CalendarAgendaTask) => `${day.date}-${item.task.id}-${item.startMinutes}`)
+      ForEach(this.externalAgenda().days[this.dates.indexOf(day.date)].timedEvents,
+        (item: ExternalTimedOccurrence) => {
+          this.externalTimedTask(day, item)
+        }, (item: ExternalTimedOccurrence) =>
+          `${day.date}-external-${externalEventIdentity(item.event)}-${item.startMinutes}`)
       if (day.isToday) {
         Row({ space: 0 }) {
           Row()
@@ -486,6 +685,7 @@ export struct QhCalendarAgenda {
         this.rangeHeader()
         this.dayHeaders()
         this.allDayRow()
+        this.externalAllDayRow()
         this.timeline()
       }
       .width('100%')
