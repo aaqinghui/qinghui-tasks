@@ -11,6 +11,14 @@
     {
       "name": "EntryAbility_label",
       "value": "清辉清单"
+    },
+    {
+      "name": "GalleryAbility_desc",
+      "value": "清辉组件目录"
+    },
+    {
+      "name": "GalleryAbility_label",
+      "value": "Qh Gallery"
     }
   ]
 }

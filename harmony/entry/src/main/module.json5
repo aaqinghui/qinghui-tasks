@@ -31,6 +31,16 @@
             ]
           }
         ]
+      },
+      {
+        "name": "GalleryAbility",
+        "srcEntry": "./ets/entryability/GalleryAbility.ets",
+        "description": "$string:GalleryAbility_desc",
+        "icon": "$media:app_icon",
+        "label": "$string:GalleryAbility_label",
+        "startWindowIcon": "$media:app_icon",
+        "startWindowBackground": "$color:start_window_background",
+        "exported": true
       }
     ]
   }
