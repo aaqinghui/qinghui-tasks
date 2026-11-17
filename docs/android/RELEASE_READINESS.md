@@ -22,8 +22,8 @@
 ## 2. 分支与合并审计
 
 - `git status --short --branch`：`## android`，工作树 clean。
-- 审计基线时 `main..android` 为 48 个提交（39 个非合并提交）；加上两个审计提交后
-  当前为 50 个提交（41 个非合并提交）。
+- 审计基线时 `main..android` 为 48 个提交（39 个非合并提交）；审计元数据提交
+  单独计数，分支总数最终以 `git rev-list --count main..android` 为准。
 - 文件变化：`app/` 61、`docs/android/` 108、`tools/` 5，共 174 个文件。
 - 共享文件变化：**无**。没有修改 `design/`、根级 `docs/`、`AGENTS.md`、
   `README.md`、`server/`、`tools/qinghui-cli/` 或 `.agents/`。
