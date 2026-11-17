@@ -62,7 +62,6 @@ export class TaskFilterDateScope {
     return '全部日期';
   }
 }
-
 export class TaskFilterCriteria {
   projectId: string;
   categoryId: string;
