@@ -2,7 +2,7 @@
 
 ## 1. 当前范围
 
-`harmony/` 使用 ArkTS、ArkUI、Stage 模型和状态管理 V2，当前 M5 已实现：
+`harmony/` 使用 ArkTS、ArkUI、Stage 模型和状态管理 V2，当前 M9 已实现：
 
 - `RelationalStore` 任务、清单、分类和标签；
 - 今天、收集箱、项目三种任务视图；
@@ -20,8 +20,11 @@
 - 任务、矩阵、日历三页常驻切换，保留筛选、月份、展开和滚动状态；
 - 跟随系统、浅色、深色三档本地外观偏好。
 - `reminderAgentManager` 代理提醒计划、通知授权、完成/稍后动作回调和任务深链；
+- 清辉服务器账号登录/注册、Asset Store 安全会话和前台非阻塞同步；
+- metadata、任务 revision pull/push、稳定 mutationId、401 和 409 冲突处理；
+- 远端筛选器合并、tombstone 和账号切换前的同步保护。
 
-账号、HTTP 同步、后台同步和 Form Kit 仍未实现。
+后台定时同步、Form Kit 和外部日历仍未实现。
 
 ## 2. 目录
 
@@ -31,7 +34,11 @@
 | `entry/src/main/ets/pages/Index.ets` | 应用壳、三主区、抽屉、路由和快速录入 |
 | `entry/src/main/ets/pages/TaskEditorPage.ets` | 底部 Sheet、系列任务和单次实例编辑 |
 | `entry/src/main/ets/pages/TaskSearchPage.ets` | 本地任务搜索 |
-| `entry/src/main/ets/pages/SettingsPlaceholderPage.ets` | 外观设置入口 |
+| `entry/src/main/ets/pages/SettingsPlaceholderPage.ets` | 设置入口、外观与已完成策略 |
+| `entry/src/main/ets/pages/SyncSettingsPage.ets` | 清辉服务器账号、同步状态和冲突处理 |
+| `entry/src/main/ets/data/HttpSyncClient.ets` | NetworkKit HTTP 客户端与错误分类 |
+| `entry/src/main/ets/data/SyncEngine.ets` | metadata/pull/push/filter 同步编排 |
+| `entry/src/main/ets/data/SecureSessionStore.ets` | Asset Store 会话令牌 |
 | `entry/src/main/ets/data/TaskModels.ets` | 任务、项目、分类、标签和派生实例字段 |
 | `entry/src/main/ets/data/TaskLogic.ets` | 任务视图、排序、完成和软删除纯逻辑 |
 | `entry/src/main/ets/data/QuickAddParser.ets` | 快速录入自然语言解析 |
@@ -145,13 +152,13 @@ IME 上方。
 
 ## 9. 数据层
 
-数据库文件为 `qinghui_tasks.db`，`securityLevel = S2`，schema 版本为 `3`。
+数据库文件为 `qinghui_tasks.db`，`securityLevel = S2`，schema 版本为 `4`。
 
 - `tasks`；
 - `projects`；
 - `categories`；
 - `tags`。
-- `task_filters`（M8 命名筛选器、criteria JSON 和 tombstone）。
+- `task_filters`（M8 命名筛选器、criteria JSON、tombstone 和 M9 dirty 标记）。
 
 索引覆盖 `deleted`、`schedule_date`、`project_id` 和
 `project_id + deleted`。写入更新 `updated_at`、`version`、`dirty`；
@@ -160,7 +167,11 @@ IME 上方。
 v1→v2 使用兼容迁移增加 `end_time` 和 `url`，默认空字符串，与 Android 已有字段
 对应；检查项、提醒、标签和重复规则继续使用既有 JSON 字段。
 
-`v2 -> v3` 只新增 `task_filters` 表，不重写任务行；全新安装和旧数据保留由
+`v2 -> v3` 只新增 `task_filters` 表，不重写任务行。
+
+`v3 -> v4` 为任务增加 `server_version`、`server_revision`、`updated_by` 和
+`conflict_json`，并为筛选器增加 `dirty`。v1/v2 直升 v4 同样保留旧数据；全新安装和
+旧数据保留由
 `scripts/verify-database-lifecycle.py` 覆盖。
 
 当前标签表以标签 ID 为主键，fixture 中同一共享标签出现在多个项目时，本轮只保存

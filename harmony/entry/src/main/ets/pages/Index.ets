@@ -79,6 +79,9 @@ import { TaskEditorPage } from './TaskEditorPage';
 import { TaskSearchPage } from './TaskSearchPage';
 import { TaskManagementPage } from './TaskManagementPage';
 import { CompletedArchivePage } from './CompletedArchivePage';
+import { SyncSettingsPage } from './SyncSettingsPage';
+import { SyncEngine, SyncStatusListener } from '../data/SyncEngine';
+import { SyncOutcome, SyncTaskStatus } from '../data/HttpSyncModels';
 import {
   QhColors,
   QhControl,
@@ -105,6 +108,19 @@ struct Index {
   private readonly launchListener = (): void => {
     this.consumeReminderLaunch();
   };
+  private readonly syncListener: SyncStatusListener = (outcome: SyncOutcome): void => {
+    if (outcome.status === SyncTaskStatus.success ||
+      outcome.status === SyncTaskStatus.conflict) {
+      if (outcome.pulled > 0 || outcome.pushed > 0 || outcome.conflicts > 0) {
+        this.reload().catch(() => {
+        });
+      }
+    }
+    if (outcome.authExpired) {
+      this.showSnackbar('登录已失效，请重新登录。本地任务仍保留。', '同步设置', '');
+    }
+  };
+  private syncReady: boolean = false;
   @Local dark: boolean = false;
   @Local themeMode: string = ThemeMode.system;
   @Local loading: boolean = true;
@@ -156,6 +172,7 @@ struct Index {
     subscribeTaskChanged(this.taskChangeListener);
     subscribeReminderNotice(this.noticeListener);
     subscribeReminderLaunch(this.launchListener);
+    SyncEngine.shared().subscribe(this.syncListener);
     this.initialize();
   }
 
@@ -163,10 +180,15 @@ struct Index {
     unsubscribeTaskChanged(this.taskChangeListener);
     unsubscribeReminderNotice(this.noticeListener);
     unsubscribeReminderLaunch(this.launchListener);
+    SyncEngine.shared().unsubscribe(this.syncListener);
   }
 
   onPageShow(): void {
     this.consumeReminderLaunch();
+    if (this.syncReady) {
+      SyncEngine.shared().autoSync().catch(() => {
+      });
+    }
   }
 
   onBackPress(): boolean {
@@ -273,6 +295,8 @@ struct Index {
       }
       await TaskRepository.shared().initialize(hostContext as common.UIAbilityContext);
       await AppPreferences.shared().initialize(hostContext as common.UIAbilityContext);
+      await SyncEngine.shared().initialize(hostContext as common.UIAbilityContext);
+      this.syncReady = true;
       this.themeMode = await AppPreferences.shared().getThemeMode();
       this.completedMode = await AppPreferences.shared().getCompletedTasksMode();
       const filterState = await AppPreferences.shared().getTaskFilterState();
@@ -297,6 +321,10 @@ struct Index {
     } finally {
       this.loading = false;
       this.consumeReminderLaunch();
+      if (this.syncReady) {
+        SyncEngine.shared().autoSync().catch(() => {
+        });
+      }
     }
   }
 
@@ -328,12 +356,12 @@ struct Index {
       !this.categories.some((category: TaskCategory) => category.id === this.calendarCategoryId)) {
       this.calendarCategoryId = 'all';
     }
-    this.applyTaskViewData(buildFilteredTaskPageViewData(
+    this.viewData = buildFilteredTaskPageViewData(
       this.tasks,
       this.selectedView,
       this.taskFilterCriteria,
       today
-    ));
+    );
     this.inboxCount = countActiveTasks(
       this.tasks.filter((task: Task) => task.projectId === 'inbox')
     );
@@ -375,13 +403,6 @@ struct Index {
       !filterCriteriaEquals(before, this.taskFilterCriteria)) {
       this.persistTaskFilterState();
     }
-  }
-
-  private applyTaskViewData(next: TaskViewData): void {
-    this.viewData.overdue = next.overdue;
-    this.viewData.current = next.current;
-    this.viewData.completed = next.completed;
-    this.viewData.futureGroups = next.futureGroups;
   }
 
   private persistTaskFilterState(): void {
@@ -1234,6 +1255,9 @@ struct Index {
               onAction: () => {
                 if (this.snackbarAction === GallerySnackbar.action) {
                   this.undoCompletion();
+                } else if (this.snackbarAction === '同步设置') {
+                  this.snackbarVisible = false;
+                  this.openSettings();
                 } else {
                   this.snackbarVisible = false;
                 }
@@ -1272,6 +1296,9 @@ struct Index {
           },
           onOpenCompleted: () => {
             this.openCompletedArchive();
+          },
+          onOpenSync: () => {
+            this.pathStack.pushPathByName('sync', '', true);
           }
         })
       }
@@ -1304,6 +1331,24 @@ struct Index {
       .hideTitleBar(true)
       .onBackPressed(() => {
         this.pathStack.pop();
+        return true;
+      })
+    } else if (name === 'sync') {
+      NavDestination() {
+        SyncSettingsPage({
+          dark: this.dark,
+          onClose: () => {
+            this.pathStack.pop();
+            this.reload().catch(() => {
+            });
+          }
+        })
+      }
+      .hideTitleBar(true)
+      .onBackPressed(() => {
+        this.pathStack.pop();
+        this.reload().catch(() => {
+        });
         return true;
       })
     } else if (name === 'management') {

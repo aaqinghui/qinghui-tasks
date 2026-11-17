@@ -19,7 +19,7 @@ import {
 } from './TaskManagementLogic';
 
 const DATABASE_NAME: string = 'qinghui_tasks.db';
-const DATABASE_VERSION: number = 3;
+const DATABASE_VERSION: number = 4;
 const DEFAULT_PROJECT_ID: string = 'inbox';
 const DEFAULT_CATEGORY_ID: string = 'life';
 
@@ -46,6 +46,10 @@ const TASK_COLUMNS: string[] = [
   'version',
   'updated_at',
   'dirty',
+  'server_version',
+  'server_revision',
+  'updated_by',
+  'conflict_json',
   'deleted'
 ];
 
@@ -142,6 +146,10 @@ export class TaskRepository {
         version INTEGER NOT NULL DEFAULT 1,
         updated_at INTEGER NOT NULL,
         dirty INTEGER NOT NULL DEFAULT 1,
+        server_version INTEGER NOT NULL DEFAULT 0,
+        server_revision INTEGER NOT NULL DEFAULT 0,
+        updated_by TEXT NOT NULL DEFAULT '',
+        conflict_json TEXT NOT NULL DEFAULT '',
         deleted INTEGER NOT NULL DEFAULT 0
       )`
     );
@@ -172,6 +180,17 @@ export class TaskRepository {
     if (store.version < 3) {
       await this.createFilterSchema(store);
     }
+    if (store.version < 4) {
+      await store.executeSql('ALTER TABLE tasks ADD COLUMN server_version INTEGER NOT NULL DEFAULT 0');
+      await store.executeSql('ALTER TABLE tasks ADD COLUMN server_revision INTEGER NOT NULL DEFAULT 0');
+      await store.executeSql("ALTER TABLE tasks ADD COLUMN updated_by TEXT NOT NULL DEFAULT ''");
+      await store.executeSql("ALTER TABLE tasks ADD COLUMN conflict_json TEXT NOT NULL DEFAULT ''");
+      if (store.version >= 3) {
+        await store.executeSql(
+          'ALTER TABLE task_filters ADD COLUMN dirty INTEGER NOT NULL DEFAULT 1'
+        );
+      }
+    }
   }
 
   private async createFilterSchema(store: relationalStore.RdbStore): Promise<void> {
@@ -182,6 +201,7 @@ export class TaskRepository {
         criteria_json TEXT NOT NULL DEFAULT '{}',
         version INTEGER NOT NULL DEFAULT 1,
         updated_at INTEGER NOT NULL,
+        dirty INTEGER NOT NULL DEFAULT 1,
         deleted INTEGER NOT NULL DEFAULT 0
       )`
     );
@@ -231,6 +251,10 @@ export class TaskRepository {
       version: task.version,
       updated_at: task.updatedAt,
       dirty: task.dirty ? 1 : 0,
+      server_version: task.serverVersion,
+      server_revision: task.serverRevision,
+      updated_by: task.updatedBy,
+      conflict_json: task.conflictJson,
       deleted: task.deleted ? 1 : 0
     };
   }
@@ -266,6 +290,10 @@ export class TaskRepository {
     task.version = result.getLong(result.getColumnIndex('version'));
     task.updatedAt = result.getLong(result.getColumnIndex('updated_at'));
     task.dirty = result.getLong(result.getColumnIndex('dirty')) === 1;
+    task.serverVersion = result.getLong(result.getColumnIndex('server_version'));
+    task.serverRevision = result.getLong(result.getColumnIndex('server_revision'));
+    task.updatedBy = result.getString(result.getColumnIndex('updated_by'));
+    task.conflictJson = result.getString(result.getColumnIndex('conflict_json'));
     task.deleted = result.getLong(result.getColumnIndex('deleted')) === 1;
     return task;
   }
@@ -302,6 +330,219 @@ export class TaskRepository {
     return tasks.length > 0 ? tasks[0] : undefined;
   }
 
+  async getTaskIncludingDeleted(taskId: string): Promise<Task | undefined> {
+    const tasks = await this.queryTasks(
+      `SELECT ${TASK_COLUMNS.join(', ')} FROM tasks WHERE id = ? LIMIT 1`,
+      [taskId]
+    );
+    return tasks.length > 0 ? tasks[0] : undefined;
+  }
+
+  async getDirtySyncTasks(): Promise<Task[]> {
+    return this.queryTasks(
+      `SELECT ${TASK_COLUMNS.join(', ')} FROM tasks
+       WHERE dirty = 1 AND conflict_json = ''
+       ORDER BY updated_at ASC, id ASC`
+    );
+  }
+
+  async getConflictedTasks(): Promise<Task[]> {
+    return this.queryTasks(
+      `SELECT ${TASK_COLUMNS.join(', ')} FROM tasks
+       WHERE conflict_json <> ''
+       ORDER BY updated_at DESC, id ASC`
+    );
+  }
+
+  async dirtyTaskCount(): Promise<number> {
+    const result = await this.requireStore().querySql(
+      'SELECT COUNT(*) AS count FROM tasks WHERE dirty = 1'
+    );
+    try {
+      return result.goToNextRow() ? result.getLong(result.getColumnIndex('count')) : 0;
+    } finally {
+      result.close();
+    }
+  }
+
+  async saveConflictSnapshot(taskId: string, snapshotJson: string): Promise<void> {
+    await this.requireStore().executeSql(
+      'UPDATE tasks SET conflict_json = ?, dirty = 1 WHERE id = ?',
+      [snapshotJson, taskId]
+    );
+  }
+
+  async markTaskSynced(
+    taskId: string,
+    expectedLocalVersion: number,
+    serverVersion: number,
+    serverRevision: number,
+    updatedBy: string
+  ): Promise<void> {
+    await this.requireStore().executeSql(
+      `UPDATE tasks SET
+       dirty = CASE WHEN version = ? THEN 0 ELSE dirty END,
+       server_version = ?,
+       server_revision = ?,
+       updated_by = ?,
+       conflict_json = CASE WHEN version = ? THEN '' ELSE conflict_json END,
+       version = CASE WHEN version = ? THEN ? ELSE version END
+       WHERE id = ?`,
+      [
+        expectedLocalVersion,
+        Math.max(0, serverVersion),
+        Math.max(0, serverRevision),
+        updatedBy,
+        expectedLocalVersion,
+        Math.max(1, serverVersion),
+        taskId
+      ]
+    );
+  }
+
+  async acknowledgeSelfChange(
+    taskId: string,
+    remoteVersion: number,
+    serverRevision: number,
+    updatedBy: string
+  ): Promise<void> {
+    await this.requireStore().executeSql(
+      `UPDATE tasks SET
+       server_version = MAX(server_version, ?),
+       server_revision = MAX(server_revision, ?),
+       updated_by = ?,
+       dirty = CASE WHEN ? >= version THEN 0 ELSE dirty END,
+       conflict_json = CASE WHEN ? >= version THEN '' ELSE conflict_json END,
+       version = CASE WHEN ? >= version THEN ? ELSE version END
+       WHERE id = ?`,
+      [
+        Math.max(0, remoteVersion),
+        Math.max(0, serverRevision),
+        updatedBy,
+        remoteVersion,
+        remoteVersion,
+        remoteVersion,
+        Math.max(1, remoteVersion),
+        taskId
+      ]
+    );
+  }
+
+  async applyRemoteTask(task: Task): Promise<void> {
+    const values = this.toValues(task);
+    const predicates = new relationalStore.RdbPredicates('tasks');
+    predicates.equalTo('id', task.id);
+    const updated = await this.requireStore().update(values, predicates);
+    if (updated === 0) {
+      await this.requireStore().insert('tasks', values);
+    }
+  }
+
+  async resolveConflictKeepLocal(
+    taskId: string,
+    remoteVersion: number,
+    remoteRevision: number
+  ): Promise<void> {
+    await this.requireStore().executeSql(
+      `UPDATE tasks SET
+       server_version = MAX(server_version, ?),
+       server_revision = MAX(server_revision, ?),
+       conflict_json = '',
+       dirty = 1,
+       updated_at = ?,
+       version = version + 1
+       WHERE id = ?`,
+      [
+        Math.max(0, remoteVersion),
+        Math.max(0, remoteRevision),
+        Date.now(),
+        taskId
+      ]
+    );
+  }
+
+  async resolveConflictUseRemote(task: Task): Promise<void> {
+    task.dirty = false;
+    task.conflictJson = '';
+    await this.applyRemoteTask(task);
+  }
+
+  async upsertSyncProject(project: TaskProject): Promise<void> {
+    await this.requireStore().executeSql(
+      `INSERT INTO projects (id, name, archived, updated_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+       name = excluded.name,
+       archived = excluded.archived,
+       updated_at = excluded.updated_at`,
+      [
+        project.id,
+        project.name,
+        project.archived ? 1 : 0,
+        project.updatedAt > 0 ? project.updatedAt : Date.now()
+      ]
+    );
+  }
+
+  async upsertSyncCategory(category: TaskCategory): Promise<void> {
+    await this.requireStore().executeSql(
+      `INSERT INTO categories (id, name, color, icon, updated_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+       name = excluded.name,
+       color = excluded.color,
+       icon = excluded.icon,
+       updated_at = excluded.updated_at`,
+      [
+        category.id,
+        category.name,
+        category.color,
+        category.icon,
+        category.updatedAt > 0 ? category.updatedAt : Date.now()
+      ]
+    );
+  }
+
+  async upsertSyncTag(tag: TaskTag): Promise<void> {
+    await this.requireStore().executeSql(
+      `INSERT INTO tags (id, project_id, name, updated_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+       project_id = excluded.project_id,
+       name = excluded.name,
+       updated_at = excluded.updated_at`,
+      [tag.id, tag.projectId, tag.name, Date.now()]
+    );
+  }
+
+  async clearAllLocalAccountData(): Promise<void> {
+    const store = this.requireStore();
+    const now = Date.now();
+    store.beginTransaction();
+    try {
+      await store.executeSql('DELETE FROM task_filters');
+      await store.executeSql('DELETE FROM tasks');
+      await store.executeSql('DELETE FROM tags');
+      await store.executeSql('DELETE FROM categories');
+      await store.executeSql('DELETE FROM projects');
+      await store.executeSql(
+        `INSERT INTO projects (id, name, archived, updated_at)
+         VALUES (?, ?, 0, ?)`,
+        [DEFAULT_PROJECT_ID, '收集箱', now]
+      );
+      await store.executeSql(
+        `INSERT INTO categories (id, name, color, icon, updated_at)
+         VALUES (?, ?, ?, ?, ?)`,
+        [DEFAULT_CATEGORY_ID, '生活', '#4FAF91', '☘️', now]
+      );
+      store.commit();
+    } catch (error) {
+      store.rollBack();
+      throw new Error('Failed to clear local account data');
+    }
+    publishTaskChanged('', 'account-data-cleared', false);
+  }
+
   private fromFilterResultSet(result: relationalStore.ResultSet): SavedTaskFilter {
     return new SavedTaskFilter(
       result.getString(result.getColumnIndex('id')),
@@ -331,7 +572,27 @@ export class TaskRepository {
     return filters;
   }
 
-  async upsertTaskFilter(filter: SavedTaskFilter): Promise<SavedTaskFilter> {
+  async getDirtyTaskFilters(): Promise<SavedTaskFilter[]> {
+    const result = await this.requireStore().querySql(
+      `SELECT id, name, criteria_json, version, updated_at, deleted
+       FROM task_filters WHERE dirty = 1
+       ORDER BY name COLLATE NOCASE ASC, id ASC`
+    );
+    const filters: SavedTaskFilter[] = [];
+    try {
+      while (result.goToNextRow()) {
+        filters.push(this.fromFilterResultSet(result));
+      }
+    } finally {
+      result.close();
+    }
+    return filters;
+  }
+
+  async upsertTaskFilter(
+    filter: SavedTaskFilter,
+    markDirty: boolean = true
+  ): Promise<SavedTaskFilter> {
     const name = normalizeFilterName(filter.name);
     if (!isValidFilterName(name)) {
       throw new Error('Invalid task filter name');
@@ -345,13 +606,16 @@ export class TaskRepository {
       filter.deleted
     );
     await this.requireStore().executeSql(
-      `INSERT INTO task_filters (id, name, criteria_json, version, updated_at, deleted)
-       VALUES (?, ?, ?, ?, ?, ?)
+      `INSERT INTO task_filters (
+         id, name, criteria_json, version, updated_at, dirty, deleted
+       )
+       VALUES (?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
        name = excluded.name,
        criteria_json = excluded.criteria_json,
        version = excluded.version,
        updated_at = excluded.updated_at,
+       dirty = excluded.dirty,
        deleted = excluded.deleted`,
       [
         stored.id,
@@ -359,6 +623,7 @@ export class TaskRepository {
         encodeFilterCriteria(stored.criteria),
         stored.version,
         stored.updatedAt,
+        markDirty ? 1 : 0,
         stored.deleted ? 1 : 0
       ]
     );
@@ -380,9 +645,17 @@ export class TaskRepository {
   }
 
   async mergeTaskFilters(remote: SavedTaskFilter[]): Promise<SavedTaskFilter[]> {
-    const merged = mergeSavedFilters(await this.getTaskFilters(true), remote);
-    for (let index = 0; index < merged.length; index += 1) {
-      await this.upsertTaskFilter(merged[index]);
+    const local = await this.getTaskFilters(true);
+    const merged = mergeSavedFilters(local, remote);
+    for (let remoteIndex = 0; remoteIndex < remote.length; remoteIndex += 1) {
+      const candidate = remote[remoteIndex];
+      const current = local.find((filter: SavedTaskFilter) => filter.id === candidate.id);
+      const candidateWins = current === undefined ||
+        candidate.updatedAt > current.updatedAt ||
+        (candidate.updatedAt === current.updatedAt && candidate.version >= current.version);
+      if (candidateWins) {
+        await this.upsertTaskFilter(candidate, false);
+      }
     }
     return merged.filter((filter: SavedTaskFilter) => !filter.deleted);
   }

@@ -1,0 +1,63 @@
+import { PullChangeJson } from './HttpSyncModels';
+import { Task } from './TaskModels';
+
+export class PullAdvance {
+  revision: number;
+  continuePulling: boolean;
+
+  constructor(revision: number = 0, continuePulling: boolean = false) {
+    this.revision = revision;
+    this.continuePulling = continuePulling;
+  }
+}
+
+export function shouldApplyPullChange(lastRevision: number, changeRevision: number): boolean {
+  return changeRevision > 0 && changeRevision > lastRevision;
+}
+
+export function pullChangeKey(change: PullChangeJson): string {
+  const revision = typeof change.revision === 'number' ? change.revision : 0;
+  const type = typeof change.entityType === 'string' ? change.entityType : '';
+  const id = typeof change.entityId === 'string' ? change.entityId : '';
+  return `${revision}|${type}|${id}`;
+}
+
+export function pullAdvance(
+  previousRevision: number,
+  responseRevision: number,
+  hasMore: boolean,
+  pagesUsed: number,
+  maxPages: number
+): PullAdvance {
+  const nextRevision = responseRevision > previousRevision
+    ? responseRevision
+    : previousRevision;
+  const canContinue = hasMore === true &&
+    pagesUsed + 1 < maxPages &&
+    responseRevision > previousRevision;
+  return new PullAdvance(nextRevision, canContinue);
+}
+
+export function shouldPushTask(task: Task): boolean {
+  return task.dirty && task.conflictJson.length === 0;
+}
+
+export function pushMutationCanSettle(entityVersion: number | undefined): boolean {
+  return typeof entityVersion === 'number' &&
+    Number.isFinite(entityVersion) &&
+    entityVersion >= 1;
+}
+
+function stableHash(value: string): string {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
+export function stableMutationId(task: Task): string {
+  const material = `${task.id}|${task.version}|${task.updatedAt}|${task.serverVersion}`;
+  return `qh_${stableHash(material)}_${task.version}_${task.serverVersion}`;
+}

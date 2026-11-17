@@ -1,0 +1,371 @@
+import { http } from '@kit.NetworkKit';
+import { util } from '@kit.ArkTS';
+import { BusinessError } from '@kit.BasicServicesKit';
+import {
+  ApiErrorEnvelopeJson,
+  AuthResponseJson,
+  FiltersRequestJson,
+  FiltersResponseJson,
+  MeResponseJson,
+  MetadataResponseJson,
+  PullRequestJson,
+  PullResponseJson,
+  PushConflictEnvelopeJson,
+  PushRequestJson,
+  PushResponseJson,
+  SyncAccount,
+  SyncSession
+} from './HttpSyncModels';
+import { apiBaseUrl, authErrorText } from './AuthFormLogic';
+
+const MAX_RESPONSE_LENGTH: number = 8 * 1024 * 1024;
+const CONNECT_TIMEOUT_MS: number = 15000;
+const READ_TIMEOUT_MS: number = 30000;
+
+interface LoginRequestJson {
+  email: string;
+  password: string;
+  deviceName: string;
+}
+
+interface RegisterRequestJson {
+  email: string;
+  password: string;
+  displayName: string;
+  deviceName: string;
+}
+
+export class HttpErrorKind {
+  static readonly unauthorized: string = 'unauthorized';
+  static readonly conflict: string = 'conflict';
+  static readonly notFound: string = 'notFound';
+  static readonly validation: string = 'validation';
+  static readonly rateLimited: string = 'rateLimited';
+  static readonly server: string = 'server';
+  static readonly network: string = 'network';
+  static readonly protocol: string = 'protocol';
+}
+
+export class HttpSyncError extends Error {
+  kind: string;
+  status: number;
+  code: string;
+  userMessage: string;
+
+  constructor(
+    kind: string,
+    message: string,
+    status: number = 0,
+    code: string = '',
+    userMessage: string = ''
+  ) {
+    super(message);
+    this.name = 'HttpSyncError';
+    this.kind = kind;
+    this.status = status;
+    this.code = code;
+    this.userMessage = userMessage.length > 0 ? userMessage : authErrorText(status, code);
+  }
+}
+
+class ApiResponse {
+  status: number = 0;
+  body: string = '';
+
+  constructor(status: number = 0, body: string = '') {
+    this.status = status;
+    this.body = body;
+  }
+}
+
+export class PushHttpResult {
+  conflict: boolean = false;
+  revision: number = 0;
+  response: PushResponseJson | undefined = undefined;
+  conflictEnvelope: PushConflictEnvelopeJson | undefined = undefined;
+}
+
+function isSuccess(status: number): boolean {
+  return status >= 200 && status < 300;
+}
+
+function parseApiCode(body: string): string {
+  try {
+    const decoded = JSON.parse(body) as ApiErrorEnvelopeJson;
+    return decoded.error !== undefined && typeof decoded.error.code === 'string'
+      ? decoded.error.code
+      : '';
+  } catch (error) {
+    return '';
+  }
+}
+
+function categoryForStatus(status: number, code: string): string {
+  if (status === 401) {
+    return HttpErrorKind.unauthorized;
+  }
+  if (status === 409) {
+    return HttpErrorKind.conflict;
+  }
+  if (status === 404) {
+    return HttpErrorKind.notFound;
+  }
+  if (status === 429 || code === 'RATE_LIMITED') {
+    return HttpErrorKind.rateLimited;
+  }
+  if (status >= 500) {
+    return HttpErrorKind.server;
+  }
+  if (status >= 400) {
+    return HttpErrorKind.validation;
+  }
+  return HttpErrorKind.protocol;
+}
+
+function responseText(result: string | Object | ArrayBuffer): string {
+  if (typeof result === 'string') {
+    if (result.length > MAX_RESPONSE_LENGTH) {
+      throw new HttpSyncError(
+        HttpErrorKind.protocol,
+        'Response is too large',
+        0,
+        '',
+        '服务器响应过大，已停止本次同步。'
+      );
+    }
+    return result;
+  }
+  if (result instanceof ArrayBuffer) {
+    if (result.byteLength > MAX_RESPONSE_LENGTH) {
+      throw new HttpSyncError(
+        HttpErrorKind.protocol,
+        'Response is too large',
+        0,
+        '',
+        '服务器响应过大，已停止本次同步。'
+      );
+    }
+    return new util.TextDecoder('utf-8').decodeToString(new Uint8Array(result));
+  }
+  return JSON.stringify(result);
+}
+
+function ensureObject<T>(body: string, label: string): T {
+  try {
+    return JSON.parse(body) as T;
+  } catch (error) {
+    throw new HttpSyncError(
+      HttpErrorKind.protocol,
+      `${label} response is not valid JSON`,
+      0,
+      '',
+      '服务器返回了无法解析的数据，本次同步已停止，任务仍保留在本机。'
+    );
+  }
+}
+
+function sessionFrom(response: AuthResponseJson): SyncSession {
+  const token = typeof response.token === 'string' ? response.token : '';
+  const user = response.user;
+  const workspace = response.workspace;
+  if (token.length === 0 || user === undefined || workspace === undefined) {
+    throw new HttpSyncError(
+      HttpErrorKind.protocol,
+      'Auth response misses required fields',
+      0,
+      '',
+      '登录响应不完整，请检查服务器版本。'
+    );
+  }
+  const account = new SyncAccount(
+    typeof user.id === 'string' ? user.id : '',
+    typeof user.email === 'string' ? user.email : '',
+    typeof user.displayName === 'string' ? user.displayName : '',
+    typeof workspace.id === 'string' ? workspace.id : '',
+    typeof workspace.name === 'string' ? workspace.name : '',
+    typeof workspace.revision === 'number' ? workspace.revision : 0
+  );
+  if (!account.isValid()) {
+    throw new HttpSyncError(
+      HttpErrorKind.protocol,
+      'Auth response account is incomplete',
+      0,
+      '',
+      '登录响应缺少账号或工作区信息。'
+    );
+  }
+  return new SyncSession(
+    token,
+    typeof response.expiresAt === 'string' ? response.expiresAt : '',
+    account
+  );
+}
+
+export class HttpSyncClient {
+  private baseUrl: string;
+  private deviceId: string;
+
+  constructor(serverUrl: string, deviceId: string) {
+    this.baseUrl = apiBaseUrl(serverUrl);
+    this.deviceId = deviceId;
+  }
+
+  setServerUrl(serverUrl: string): void {
+    this.baseUrl = apiBaseUrl(serverUrl);
+  }
+
+  private headers(token: string): Record<string, string> {
+    const headers: Record<string, string> = {
+      'Accept': 'application/json',
+      'Content-Type': 'application/json',
+      'X-Device-Id': this.deviceId
+    };
+    if (token.length > 0) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+    return headers;
+  }
+
+  private async request(
+    method: http.RequestMethod,
+    path: string,
+    token: string,
+    body: Object | undefined = undefined
+  ): Promise<ApiResponse> {
+    if (this.baseUrl.length === 0) {
+      throw new HttpSyncError(
+        HttpErrorKind.validation,
+        'Server URL is empty',
+        0,
+        '',
+        '请先填写清辉服务器地址。'
+      );
+    }
+    const request = http.createHttp();
+    try {
+      const options: http.HttpRequestOptions = {
+        method: method,
+        header: this.headers(token),
+        connectTimeout: CONNECT_TIMEOUT_MS,
+        readTimeout: READ_TIMEOUT_MS,
+        expectDataType: http.HttpDataType.STRING,
+        usingCache: false
+      };
+      if (body !== undefined) {
+        options.extraData = JSON.stringify(body);
+      }
+      const response = await request.request(`${this.baseUrl}${path}`, options);
+      const text = response.result === undefined ? '' : responseText(response.result);
+      return new ApiResponse(response.responseCode, text);
+    } catch (error) {
+      if (error instanceof HttpSyncError) {
+        throw error;
+      }
+      const businessError = error as BusinessError;
+      throw new HttpSyncError(
+        HttpErrorKind.network,
+        `Network request failed: ${businessError.message}`,
+        0,
+        '',
+        '网络请求失败，任务仍保存在本机，可稍后重试。'
+      );
+    } finally {
+      request.destroy();
+    }
+  }
+
+  private ensureStatus(response: ApiResponse, accepted: number[]): void {
+    if (accepted.indexOf(response.status) >= 0) {
+      return;
+    }
+    const code = parseApiCode(response.body);
+    throw new HttpSyncError(
+      categoryForStatus(response.status, code),
+      `Unexpected HTTP status ${response.status}`,
+      response.status,
+      code,
+      authErrorText(response.status, code)
+    );
+  }
+
+  async login(email: string, password: string, deviceName: string): Promise<SyncSession> {
+    const payload: LoginRequestJson = {
+      email: email.trim(),
+      password: password,
+      deviceName: deviceName
+    };
+    const response = await this.request(http.RequestMethod.POST, '/auth/login', '', payload);
+    this.ensureStatus(response, [200]);
+    return sessionFrom(ensureObject<AuthResponseJson>(response.body, 'login'));
+  }
+
+  async register(
+    email: string,
+    password: string,
+    displayName: string,
+    deviceName: string
+  ): Promise<SyncSession> {
+    const payload: RegisterRequestJson = {
+      email: email.trim(),
+      password: password,
+      displayName: displayName.trim(),
+      deviceName: deviceName
+    };
+    const response = await this.request(http.RequestMethod.POST, '/auth/register', '', payload);
+    this.ensureStatus(response, [200, 201]);
+    return sessionFrom(ensureObject<AuthResponseJson>(response.body, 'register'));
+  }
+
+  async me(token: string): Promise<MeResponseJson> {
+    const response = await this.request(http.RequestMethod.GET, '/me', token);
+    this.ensureStatus(response, [200]);
+    return ensureObject<MeResponseJson>(response.body, 'me');
+  }
+
+  async logout(token: string): Promise<void> {
+    const response = await this.request(http.RequestMethod.POST, '/auth/logout', token);
+    this.ensureStatus(response, [204]);
+  }
+
+  async metadata(token: string): Promise<MetadataResponseJson> {
+    const response = await this.request(http.RequestMethod.GET, '/metadata', token);
+    this.ensureStatus(response, [200]);
+    return ensureObject<MetadataResponseJson>(response.body, 'metadata');
+  }
+
+  async pull(token: string, sinceRevision: number): Promise<PullResponseJson> {
+    const payload: PullRequestJson = {
+      sinceRevision: Math.max(0, sinceRevision),
+      deviceId: this.deviceId,
+      limit: 200
+    };
+    const response = await this.request(http.RequestMethod.POST, '/sync/pull', token, payload);
+    this.ensureStatus(response, [200]);
+    return ensureObject<PullResponseJson>(response.body, 'pull');
+  }
+
+  async push(token: string, payload: PushRequestJson): Promise<PushHttpResult> {
+    const response = await this.request(http.RequestMethod.POST, '/sync/push', token, payload);
+    if (response.status === 409) {
+      const result = new PushHttpResult();
+      result.conflict = true;
+      result.conflictEnvelope =
+        ensureObject<PushConflictEnvelopeJson>(response.body, 'push conflict');
+      result.revision = result.conflictEnvelope.revision === undefined
+        ? 0
+        : result.conflictEnvelope.revision;
+      return result;
+    }
+    this.ensureStatus(response, [200]);
+    const result = new PushHttpResult();
+    result.response = ensureObject<PushResponseJson>(response.body, 'push');
+    result.revision = result.response.revision === undefined ? 0 : result.response.revision;
+    return result;
+  }
+
+  async syncFilters(token: string, payload: FiltersRequestJson): Promise<FiltersResponseJson> {
+    const response = await this.request(http.RequestMethod.POST, '/filters/sync', token, payload);
+    this.ensureStatus(response, [200]);
+    return ensureObject<FiltersResponseJson>(response.body, 'filters');
+  }
+}

@@ -30,13 +30,19 @@
 | `version` | `number` | 本地写入版本 |
 | `updatedAt` | `number` | epoch milliseconds |
 | `dirty` | `boolean` | 后续同步待上传 |
+| `serverVersion` | `number` | 最近确认的服务器版本 |
+| `serverRevision` | `number` | 最近确认的 workspace revision |
+| `updatedBy` | `string` | 最近远端写入设备/主体 |
+| `conflictJson` | `string` | 409 或 pull 冲突的远端快照 |
 | `deleted` | `boolean` | 软删除标记 |
 | `repeatSeriesId` | `string` | 派生字段，不持久化 |
 | `repeatInstanceDate` | `string` | 派生字段，不持久化 |
 
-数据库 schema 为 `3`。v1→v2 只增加 `end_time` 和 `url` 两个默认空字符串列，
+数据库 schema 为 `4`。v1→v2 只增加 `end_time` 和 `url` 两个默认空字符串列，
 对应 Android 已有字段；其余字段继续使用既有 JSON。
 v2→v3 新增 `task_filters`，保存命名筛选器条件、版本和 tombstone。
+v3→v4 为任务增加服务器版本、revision、更新者和冲突快照，并为筛选器增加 dirty；
+v1/v2 可直升 v4，旧数据保留。
 
 ### 元数据
 
@@ -98,6 +104,10 @@ v2→v3 新增 `task_filters`，保存命名筛选器条件、版本和 tombston
 - 删除系列：`deleted=1` 软删除；
 - 读取默认过滤 `deleted=1`；
 - 每次写入经 `TaskChangeBus` 通知 UI 和提醒服务，提醒服务重排全部受影响计划。
+- 推送使用 `baseVersion=serverVersion`，不把远端版本直接覆盖本地未推送编辑；
+- 推送成功后清理 dirty；若推送期间又有本地编辑，则保留 dirty 等待下一次推送；
+- 409 保存 `serverEntity` 和 revision，解决前不参与 push；
+- pull 到的远端实体只有在本地非 dirty 时才直接替换，否则进入冲突。
 
 ## 4. 快速录入
 
@@ -206,6 +216,7 @@ chip 清除只抑制当前解析值，不改写用户原始输入。清除日期
 | 顶栏搜索 | 本地标题/备注搜索 |
 | 顶栏更多/设置 | 搜索/设置，搜索可转到任务编辑器 Sheet |
 | 设置 → 外观 | 跟随系统/浅色/深色 |
+| 设置 → 同步与备份 | 清辉服务器登录、手动同步和冲突处理 |
 
 编辑器是主壳 Overlay，不进入路由栈。保存/删除关闭后根页重查；系统返回先检查
 dirty 状态。搜索和设置仍使用 `NavPathStack`。

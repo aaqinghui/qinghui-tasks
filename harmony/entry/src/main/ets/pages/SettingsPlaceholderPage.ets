@@ -14,6 +14,7 @@ export struct SettingsPlaceholderPage {
   @Event onThemeModeChange: (mode: string) => void = (mode: string) => {};
   @Event onCompletedModeChange: (mode: string) => void = (mode: string) => {};
   @Event onOpenCompleted: () => void = () => {};
+  @Event onOpenSync: () => void = () => {};
 
   build() {
     Column() {
@@ -30,6 +31,54 @@ export struct SettingsPlaceholderPage {
       })
       Scroll() {
         Column({ space: QhSpacing.md }) {
+          Column({ space: QhSpacing.sm }) {
+            Row({ space: QhSpacing.sm }) {
+              Stack({ alignContent: Alignment.Center }) {
+                Row()
+                  .width(42)
+                  .height(42)
+                  .borderRadius(14)
+                  .backgroundColor(qhColors(this.dark).primarySoft)
+                QhIcon({
+                  name: 'cloud_sync',
+                  color: qhColors(this.dark).primary,
+                  iconSize: 23
+                })
+              }
+              Column({ space: 2 }) {
+                Text('同步与备份')
+                  .width('100%')
+                  .fontSize(QhType.titleSmallSize)
+                  .fontWeight(QhWeights.semibold)
+                  .fontColor(qhColors(this.dark).ink)
+                Text('登录清辉服务器，手动同步任务、清单、标签和筛选器')
+                  .width('100%')
+                  .fontSize(QhType.bodySmallSize)
+                  .fontColor(qhColors(this.dark).muted)
+              }
+              .layoutWeight(1)
+              .alignItems(HorizontalAlign.Start)
+              QhIcon({
+                name: 'chevron_right',
+                color: qhColors(this.dark).muted,
+                iconSize: 20
+              })
+            }
+            .width('100%')
+            .constraintSize({ minHeight: 58 })
+            .onClick(() => {
+              this.onOpenSync();
+            })
+            .accessibilityText('同步与备份')
+            Text('清辉服务器是设置中的唯一同步入口；外部日历和后台定时同步不在当前版本内。')
+              .width('100%')
+              .fontSize(QhType.labelMediumSize)
+              .fontColor(qhColors(this.dark).muted)
+          }
+          .width('100%')
+          .padding(QhSpacing.md)
+          .backgroundColor(qhColors(this.dark).surface)
+          .borderRadius(QhRadius.lg)
           Text('外观')
             .width('100%')
             .fontSize(QhType.titleMediumSize)
@@ -119,7 +168,7 @@ export struct SettingsPlaceholderPage {
               .fontSize(QhType.titleSmallSize)
               .fontWeight(QhWeights.semibold)
               .fontColor(qhColors(this.dark).ink)
-            Text('任务、重复规则和日历投影都保存在本机。账号、同步和提醒将在后续里程碑接入。')
+            Text('任务、重复规则和日历投影都先保存在本机。清辉服务器同步失败或会话失效时，本地任务仍会保留。')
               .width('100%')
               .fontSize(QhType.bodyMediumSize)
               .fontColor(qhColors(this.dark).muted)

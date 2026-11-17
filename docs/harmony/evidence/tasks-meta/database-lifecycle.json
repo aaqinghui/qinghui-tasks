@@ -1,33 +1,46 @@
 {
-  "generatedAt": "2026-11-17T15:26:38+0800",
+  "generatedAt": "2026-11-17T18:55:54+0800",
   "freshInstall": {
-    "schemaVersion": 3,
+    "schemaVersion": 4,
     "tables": [
       "categories",
       "projects",
       "tags",
       "task_filters",
       "tasks"
+    ],
+    "taskSyncColumns": [
+      "server_version",
+      "server_revision",
+      "updated_by",
+      "conflict_json"
     ]
   },
-  "v1ToV3": {
-    "schemaVersion": 3,
+  "v1ToV4": {
+    "schemaVersion": 4,
     "addedColumns": [
       "end_time",
       "url"
     ],
     "retainedTask": "升级保留任务",
-    "taskFiltersCreated": true
+    "taskFiltersCreated": true,
+    "taskSyncColumns": [
+      "server_version",
+      "server_revision",
+      "updated_by",
+      "conflict_json"
+    ]
   },
-  "v2ToV3": {
+  "v2ToV4": {
     "from": 2,
-    "to": 3,
+    "to": 4,
     "taskFiltersColumns": [
       "id",
       "name",
       "criteria_json",
       "version",
       "updated_at",
+      "dirty",
       "deleted"
     ],
     "retained": {
@@ -36,8 +49,35 @@
       "category": "工作分类",
       "tag": "旧标签",
       "endTime": "18:00",
-      "url": "https://example.com"
+      "url": "https://example.com",
+      "serverVersion": "0",
+      "serverRevision": "0",
+      "updatedBy": "",
+      "conflict": ""
     }
   },
-  "m8SchemaChange": true
+  "v3ToV4": {
+    "from": 3,
+    "to": 4,
+    "retained": {
+      "task": "迁移保留任务",
+      "project": "工作",
+      "category": "工作分类",
+      "tag": "旧标签",
+      "endTime": "18:00",
+      "url": "https://example.com",
+      "serverVersion": "0",
+      "serverRevision": "0",
+      "updatedBy": "",
+      "conflict": ""
+    },
+    "retainedFilter": "旧筛选器|{\"categoryId\":\"work\"}|4|0|1",
+    "taskSyncColumns": [
+      "server_version",
+      "server_revision",
+      "updated_by",
+      "conflict_json"
+    ]
+  },
+  "m9SchemaChange": true
 }

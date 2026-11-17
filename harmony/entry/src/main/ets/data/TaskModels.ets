@@ -54,6 +54,10 @@ export class Task {
   version: number = 1;
   updatedAt: number = 0;
   dirty: boolean = true;
+  serverVersion: number = 0;
+  serverRevision: number = 0;
+  updatedBy: string = '';
+  conflictJson: string = '';
   deleted: boolean = false;
   repeatSeriesId: string = '';
   repeatInstanceDate: string = '';

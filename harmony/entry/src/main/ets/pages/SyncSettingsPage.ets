@@ -1,0 +1,864 @@
+import { common } from '@kit.AbilityKit';
+import { QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
+import { QhTopBar, QhSegmented } from '../components/QhNavigation';
+import {
+  QhButton,
+  QhDivider,
+  QhTextButton,
+  QhTextField
+} from '../components/QhPrimitives';
+import { QhDialog } from '../components/QhFeedback';
+import { QhEmptyState } from '../components/QhBusiness';
+import { QhIcon } from '../components/QhIcon';
+import {
+  AuthFormErrors,
+  AuthFormInput,
+  AuthFormMode,
+  validateAuthForm
+} from '../data/AuthFormLogic';
+import {
+  ConflictDisplay,
+  ConflictSnapshot,
+  SyncAccount,
+  SyncOutcome,
+  SyncTaskStatus
+} from '../data/HttpSyncModels';
+import { HttpSyncError } from '../data/HttpSyncClient';
+import { HttpSettingsStore } from '../data/HttpSettingsStore';
+import {
+  conflictDifferences,
+  parseStoredConflict
+} from '../data/SyncConflictLogic';
+import {
+  AuthOperationResult,
+  SyncEngine,
+  SyncStatusListener
+} from '../data/SyncEngine';
+import { Task, TaskTag } from '../data/TaskModels';
+import { TaskRepository } from '../data/TaskRepository';
+
+@ComponentV2
+export struct SyncSettingsPage {
+  @Param dark: boolean = false;
+  @Event onClose: () => void = () => {};
+  @Local account: SyncAccount | undefined = undefined;
+  @Local serverUrl: string = '';
+  @Local email: string = '';
+  @Local password: string = '';
+  @Local displayName: string = '';
+  @Local formMode: string = AuthFormMode.login;
+  @Local formErrors: AuthFormErrors = new AuthFormErrors();
+  @Local authenticated: boolean = false;
+  @Local showAuthForm: boolean = true;
+  @Local busy: boolean = false;
+  @Local statusMessage: string = '';
+  @Local statusTone: string = 'muted';
+  @Local lastRevision: number = 0;
+  @Local conflicts: Task[] = [];
+  @Local tags: TaskTag[] = [];
+  @Local pendingAuthInput: AuthFormInput | undefined = undefined;
+  @Local switchConfirmOpen: boolean = false;
+  @Local logoutConfirmOpen: boolean = false;
+  @Local conflictActionOpen: boolean = false;
+  @Local conflictTaskId: string = '';
+  @Local conflictKeepLocal: boolean = false;
+  @Local recoveryHint: string = '';
+
+  private readonly syncListener: SyncStatusListener = (outcome: SyncOutcome): void => {
+    if (outcome.status !== SyncTaskStatus.running) {
+      this.statusMessage = outcome.message;
+      this.statusTone = this.toneForStatus(outcome.status);
+      this.lastRevision = outcome.revision;
+    } else {
+      this.statusMessage = '正在同步任务与元数据…';
+      this.statusTone = 'primary';
+    }
+    if (outcome.status === SyncTaskStatus.authRequired) {
+      this.authenticated = false;
+      this.showAuthForm = true;
+      this.recoveryHint = outcome.message;
+      this.loadLocalState();
+    } else if (outcome.status === SyncTaskStatus.success ||
+      outcome.status === SyncTaskStatus.conflict) {
+      this.loadLocalState();
+    }
+  };
+
+  aboutToAppear(): void {
+    SyncEngine.shared().subscribe(this.syncListener);
+    this.initialize();
+  }
+
+  aboutToDisappear(): void {
+    SyncEngine.shared().unsubscribe(this.syncListener);
+  }
+
+  private async initialize(): Promise<void> {
+    const hostContext = this.getUIContext().getHostContext();
+    if (hostContext !== undefined) {
+      try {
+        await SyncEngine.shared().initialize(hostContext as common.UIAbilityContext);
+      } catch (error) {
+        this.statusMessage = '账号与同步模块初始化失败，请重试。';
+        this.statusTone = 'danger';
+      }
+    }
+    const savedServer = await HttpSettingsStore.shared().getServerUrl();
+    if (savedServer.length > 0) {
+      this.serverUrl = savedServer;
+    }
+    const state = await SyncEngine.shared().restoreSession();
+    this.account = state.account;
+    this.authenticated = state.authenticated;
+    this.showAuthForm = !state.authenticated;
+    this.recoveryHint = state.tokenRecoveryError;
+    if (state.account !== undefined) {
+      this.email = state.account.email;
+      this.lastRevision = state.account.revision;
+    }
+    if (state.tokenRecoveryError.length > 0) {
+      this.statusMessage = state.tokenRecoveryError;
+      this.statusTone = state.authenticated ? 'warning' : 'danger';
+    } else if (state.authenticated) {
+      this.statusMessage = '账号已恢复，可手动同步或在前台自动同步。';
+      this.statusTone = 'success';
+    }
+    await this.loadLocalState();
+  }
+
+  private async loadLocalState(): Promise<void> {
+    try {
+      const repository = TaskRepository.shared();
+      this.conflicts = await repository.getConflictedTasks();
+      this.tags = await repository.getTags();
+      this.lastRevision = await HttpSettingsStore.shared().getLastRevision();
+    } catch (error) {
+      this.statusMessage = '本地同步状态读取失败，请重试。';
+      this.statusTone = 'danger';
+    }
+  }
+
+  private toneForStatus(status: string): string {
+    if (status === SyncTaskStatus.success) {
+      return 'success';
+    }
+    if (status === SyncTaskStatus.conflict) {
+      return 'warning';
+    }
+    if (status === SyncTaskStatus.offline) {
+      return 'warning';
+    }
+    if (status === SyncTaskStatus.authRequired || status === SyncTaskStatus.failed) {
+      return 'danger';
+    }
+    return 'muted';
+  }
+
+  private statusColor(): string {
+    if (this.statusTone === 'success') {
+      return qhColors(this.dark).green;
+    }
+    if (this.statusTone === 'warning' || this.statusTone === 'primary') {
+      return qhColors(this.dark).primary;
+    }
+    if (this.statusTone === 'danger') {
+      return qhColors(this.dark).highRed;
+    }
+    return qhColors(this.dark).mutedStrong;
+  }
+
+  private formInput(): AuthFormInput {
+    return new AuthFormInput(
+      this.serverUrl,
+      this.email,
+      this.password,
+      this.displayName
+    );
+  }
+
+  private async submitAuth(forceSwitch: boolean = false): Promise<void> {
+    if (this.busy) {
+      return;
+    }
+    const input = this.formInput();
+    const errors = validateAuthForm(this.formMode, input);
+    this.formErrors = errors;
+    if (errors.hasError()) {
+      return;
+    }
+    this.busy = true;
+    this.statusMessage = this.formMode === AuthFormMode.register
+      ? '正在注册并准备同步…'
+      : '正在登录并同步…';
+    this.statusTone = 'primary';
+    try {
+      const result = await SyncEngine.shared().authenticate(
+        this.formMode,
+        input,
+        forceSwitch
+      );
+      if (result.requiresSwitchConfirmation) {
+        this.pendingAuthInput = input;
+        this.switchConfirmOpen = true;
+        this.statusMessage = result.message;
+        this.statusTone = 'warning';
+        return;
+      }
+      this.applyAuthResult(result);
+    } catch (error) {
+      this.showError(error);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private async confirmSwitchAccount(): Promise<void> {
+    const input = this.pendingAuthInput;
+    this.switchConfirmOpen = false;
+    if (input === undefined || this.busy) {
+      return;
+    }
+    this.busy = true;
+    this.statusMessage = '正在同步旧账号并切换…';
+    this.statusTone = 'primary';
+    try {
+      const result = await SyncEngine.shared().authenticate(
+        this.formMode,
+        input,
+        true
+      );
+      this.applyAuthResult(result);
+    } catch (error) {
+      this.showError(error);
+    } finally {
+      this.pendingAuthInput = undefined;
+      this.busy = false;
+    }
+  }
+
+  private applyAuthResult(result: AuthOperationResult): void {
+    this.password = '';
+    this.authenticated = true;
+    this.showAuthForm = false;
+    this.recoveryHint = '';
+    this.statusMessage = result.outcome.message;
+    this.statusTone = this.toneForStatus(result.outcome.status);
+    this.refreshAccount();
+    this.loadLocalState();
+  }
+
+  private async refreshAccount(): Promise<void> {
+    const state = await SyncEngine.shared().accountState();
+    this.account = state.account;
+    this.authenticated = state.authenticated;
+    if (state.account !== undefined) {
+      this.email = state.account.email;
+    }
+  }
+
+  private showError(error: Object): void {
+    if (error instanceof HttpSyncError) {
+      this.statusMessage = error.userMessage;
+    } else {
+      this.statusMessage = '操作失败，请检查网络和账号后重试；本地数据未受影响。';
+    }
+    this.statusTone = 'danger';
+  }
+
+  private async manualSync(): Promise<void> {
+    if (this.busy) {
+      return;
+    }
+    this.busy = true;
+    try {
+      const outcome = await SyncEngine.shared().syncNow(false);
+      this.statusMessage = outcome.message;
+      this.statusTone = this.toneForStatus(outcome.status);
+      this.lastRevision = outcome.revision;
+      if (outcome.authExpired) {
+        this.authenticated = false;
+        this.showAuthForm = true;
+        this.recoveryHint = outcome.message;
+      }
+      await this.loadLocalState();
+    } catch (error) {
+      this.showError(error);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private async confirmLogout(): Promise<void> {
+    this.logoutConfirmOpen = false;
+    if (this.busy) {
+      return;
+    }
+    this.busy = true;
+    this.statusMessage = '正在同步并退出…';
+    this.statusTone = 'primary';
+    try {
+      const result = await SyncEngine.shared().logout();
+      this.authenticated = false;
+      this.account = undefined;
+      this.showAuthForm = true;
+      this.displayName = '';
+      this.password = '';
+      this.conflicts = [];
+      this.statusMessage = result.outcome.message;
+      this.statusTone = 'success';
+    } catch (error) {
+      this.showError(error);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private requestConflictResolution(taskId: string, keepLocal: boolean): void {
+    this.conflictTaskId = taskId;
+    this.conflictKeepLocal = keepLocal;
+    this.conflictActionOpen = true;
+  }
+
+  private async applyConflictResolution(): Promise<void> {
+    this.conflictActionOpen = false;
+    if (this.busy || this.conflictTaskId.length === 0) {
+      return;
+    }
+    this.busy = true;
+    this.statusMessage = this.conflictKeepLocal ? '正在保留本机版本…' : '正在采用远端版本…';
+    this.statusTone = 'primary';
+    try {
+      const outcome = await SyncEngine.shared().resolveConflict(
+        this.conflictTaskId,
+        this.conflictKeepLocal
+      );
+      this.statusMessage = outcome.message;
+      this.statusTone = this.toneForStatus(outcome.status);
+      this.conflictTaskId = '';
+      await this.loadLocalState();
+    } catch (error) {
+      this.showError(error);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private conflictSnapshot(task: Task): ConflictSnapshot | undefined {
+    return parseStoredConflict(task.conflictJson);
+  }
+
+  private conflictRemoteVersion(task: Task): number {
+    const snapshot = this.conflictSnapshot(task);
+    if (snapshot === undefined || snapshot.serverEntity.version === undefined) {
+      return 0;
+    }
+    return snapshot.serverEntity.version;
+  }
+
+  private conflictRows(task: Task): ConflictDisplay[] {
+    const snapshot = this.conflictSnapshot(task);
+    return snapshot === undefined ? [] : conflictDifferences(task, snapshot, this.tags);
+  }
+
+  private modeIndex(): number {
+    return this.formMode === AuthFormMode.register ? 1 : 0;
+  }
+
+  private changeMode(index: number): void {
+    this.formMode = index === 1 ? AuthFormMode.register : AuthFormMode.login;
+    this.formErrors = new AuthFormErrors();
+    this.password = '';
+  }
+
+  private openSwitchForm(): void {
+    this.showAuthForm = true;
+    this.password = '';
+    this.displayName = '';
+    if (this.account !== undefined) {
+      this.email = this.account.email;
+    }
+  }
+
+  private openLoginForm(): void {
+    this.showAuthForm = true;
+    this.password = '';
+    if (this.account !== undefined) {
+      this.email = this.account.email;
+    }
+  }
+
+  @Builder
+  statusCard() {
+    Column({ space: QhSpacing.sm }) {
+      Row({ space: QhSpacing.sm }) {
+        Stack({ alignContent: Alignment.Center }) {
+          Row()
+            .width(42)
+            .height(42)
+            .borderRadius(14)
+            .backgroundColor(this.statusTone === 'danger'
+              ? qhColors(this.dark).redSoft
+              : qhColors(this.dark).primarySoft)
+          QhIcon({
+            name: this.busy ? 'refresh' : 'cloud_sync',
+            color: this.statusColor(),
+            iconSize: 23
+          })
+        }
+        Column({ space: 2 }) {
+          Text(this.busy ? '同步进行中' : (this.authenticated ? '清辉服务器已连接' : '尚未登录'))
+            .width('100%')
+            .fontSize(QhType.titleMediumSize)
+            .fontWeight(QhWeights.semibold)
+            .fontColor(qhColors(this.dark).ink)
+          Text(this.statusMessage.length > 0
+            ? this.statusMessage
+            : '登录后可手动同步，并会在应用回到前台时尝试一次同步。')
+            .width('100%')
+            .fontSize(QhType.bodySmallSize)
+            .fontColor(this.statusColor())
+            .lineHeight(QhType.bodySmallLine)
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
+      }
+      .width('100%')
+      if (this.recoveryHint.length > 0) {
+        Text(this.recoveryHint)
+          .width('100%')
+          .fontSize(QhType.bodySmallSize)
+          .fontColor(qhColors(this.dark).mutedStrong)
+      }
+      Row({ space: QhSpacing.xs }) {
+        Text(`同步游标 revision ${this.lastRevision}`)
+          .layoutWeight(1)
+          .fontSize(QhType.labelMediumSize)
+          .fontColor(qhColors(this.dark).muted)
+        if (this.authenticated) {
+          QhTextButton({
+            label: this.busy ? '同步中' : '立即同步',
+            dark: this.dark,
+            isEnabled: !this.busy,
+            onTap: () => {
+              this.manualSync();
+            }
+          })
+        } else {
+          QhTextButton({
+            label: '登录',
+            dark: this.dark,
+            onTap: () => {
+              this.openLoginForm();
+            }
+          })
+        }
+      }
+      .width('100%')
+    }
+    .width('100%')
+    .padding(QhSpacing.md)
+    .backgroundColor(qhColors(this.dark).surface)
+    .borderRadius(QhRadius.lg)
+  }
+
+  @Builder
+  accountCard() {
+    if (this.account !== undefined) {
+      Column({ space: QhSpacing.sm }) {
+        Row({ space: QhSpacing.sm }) {
+          Stack({ alignContent: Alignment.Center }) {
+            Row()
+              .width(42)
+              .height(42)
+              .borderRadius(21)
+              .backgroundColor(qhColors(this.dark).primarySoft)
+            Text(this.account.displayName.length > 0
+              ? this.account.displayName.substring(0, 1).toUpperCase()
+              : 'Q')
+              .fontSize(QhType.titleMediumSize)
+              .fontWeight(QhWeights.bold)
+              .fontColor(qhColors(this.dark).primary)
+          }
+          Column({ space: 2 }) {
+            Text(this.account.displayName.length > 0 ? this.account.displayName : '清辉账号')
+              .width('100%')
+              .fontSize(QhType.titleSmallSize)
+              .fontWeight(QhWeights.semibold)
+              .fontColor(qhColors(this.dark).ink)
+            Text(this.account.email)
+              .width('100%')
+              .fontSize(QhType.bodySmallSize)
+              .fontColor(qhColors(this.dark).mutedStrong)
+            Text(this.account.workspaceName.length > 0
+              ? this.account.workspaceName
+              : this.account.workspaceId)
+              .width('100%')
+              .fontSize(QhType.labelMediumSize)
+              .fontColor(qhColors(this.dark).muted)
+          }
+          .layoutWeight(1)
+          .alignItems(HorizontalAlign.Start)
+        }
+        .width('100%')
+        QhDivider({ dark: this.dark })
+        Row({ space: QhSpacing.xs }) {
+          QhTextButton({
+            label: this.showAuthForm ? '收起登录表单' : '切换账号',
+            dark: this.dark,
+            onTap: () => {
+              if (this.showAuthForm) {
+                this.showAuthForm = false;
+              } else {
+                this.openSwitchForm();
+              }
+            }
+          })
+          Blank()
+          QhTextButton({
+            label: '退出登录',
+            tone: 'danger',
+            dark: this.dark,
+            isEnabled: !this.busy,
+            onTap: () => {
+              this.logoutConfirmOpen = true;
+            }
+          })
+        }
+        .width('100%')
+      }
+      .width('100%')
+      .padding(QhSpacing.md)
+      .backgroundColor(qhColors(this.dark).surface)
+      .borderRadius(QhRadius.lg)
+    }
+  }
+
+  @Builder
+  authForm() {
+    if (this.showAuthForm) {
+      Column({ space: QhSpacing.md }) {
+        Column({ space: QhSpacing.xs }) {
+          Text(this.account === undefined ? '连接清辉服务器' : '登录其他账号')
+            .width('100%')
+            .fontSize(QhType.titleMediumSize)
+            .fontWeight(QhWeights.semibold)
+            .fontColor(qhColors(this.dark).ink)
+          Text('会话令牌写入系统安全存储，不写入普通偏好设置，也不会出现在日志中。')
+            .width('100%')
+            .fontSize(QhType.bodySmallSize)
+            .fontColor(qhColors(this.dark).muted)
+        }
+        .width('100%')
+        .alignItems(HorizontalAlign.Start)
+        QhSegmented({
+          labels: ['登录', '注册'],
+          selected: this.modeIndex(),
+          dark: this.dark,
+          onSelect: (index: number) => {
+            this.changeMode(index);
+          }
+        })
+        QhTextField({
+          value: this.serverUrl,
+          label: '服务器地址',
+          placeholder: 'https://tasks.example.com',
+          helper: this.formErrors.serverUrl.length > 0
+            ? this.formErrors.serverUrl
+            : '只接受 http:// 或 https:// 地址',
+          isError: this.formErrors.serverUrl.length > 0,
+          dark: this.dark,
+          isEnabled: !this.busy,
+          inputType: InputType.URL,
+          onValueChange: (value: string) => {
+            this.serverUrl = value;
+          }
+        })
+        QhTextField({
+          value: this.email,
+          label: '邮箱',
+          placeholder: 'name@example.com',
+          helper: this.formErrors.email,
+          isError: this.formErrors.email.length > 0,
+          dark: this.dark,
+          isEnabled: !this.busy,
+          inputType: InputType.Email,
+          maxLength: 254,
+          onValueChange: (value: string) => {
+            this.email = value;
+          }
+        })
+        QhTextField({
+          value: this.password,
+          label: '密码',
+          placeholder: '至少 8 字节，最多 72 字节',
+          helper: this.formErrors.password,
+          isError: this.formErrors.password.length > 0,
+          dark: this.dark,
+          isEnabled: !this.busy,
+          inputType: InputType.Password,
+          maxLength: 72,
+          onValueChange: (value: string) => {
+            this.password = value;
+          }
+        })
+        if (this.formMode === AuthFormMode.register) {
+          QhTextField({
+            value: this.displayName,
+            label: '显示名称',
+            placeholder: '例如：小林',
+            helper: this.formErrors.displayName,
+            isError: this.formErrors.displayName.length > 0,
+            dark: this.dark,
+            isEnabled: !this.busy,
+            maxLength: 80,
+            onValueChange: (value: string) => {
+              this.displayName = value;
+            }
+          })
+        }
+        QhButton({
+          label: this.busy
+            ? '请稍候'
+            : (this.formMode === AuthFormMode.register ? '注册并同步' : '登录并同步'),
+          tone: 'primary',
+          dark: this.dark,
+          isEnabled: !this.busy,
+          loading: this.busy,
+          stretch: true,
+          onTap: () => {
+            this.submitAuth(false);
+          }
+        })
+      }
+      .width('100%')
+      .padding(QhSpacing.md)
+      .backgroundColor(qhColors(this.dark).surface)
+      .borderRadius(QhRadius.lg)
+    }
+  }
+
+  @Builder
+  conflictSection() {
+    Column({ space: QhSpacing.sm }) {
+      Row({ space: QhSpacing.xs }) {
+        Text('同步冲突')
+          .layoutWeight(1)
+          .fontSize(QhType.titleMediumSize)
+          .fontWeight(QhWeights.semibold)
+          .fontColor(qhColors(this.dark).ink)
+        Text(`${this.conflicts.length}`)
+          .fontSize(QhType.labelLargeSize)
+          .fontWeight(QhWeights.semibold)
+          .fontColor(this.conflicts.length > 0
+            ? qhColors(this.dark).highRed
+            : qhColors(this.dark).muted)
+      }
+      .width('100%')
+      if (this.conflicts.length === 0) {
+        QhEmptyState({
+          dark: this.dark,
+          title: '没有待处理冲突',
+          body: '远端与本机版本冲突时会停在这里，不会静默覆盖。',
+          emptyHeight: 150,
+          iconKind: 'check',
+          tone: 'primary'
+        })
+      } else {
+        ForEach(this.conflicts, (task: Task) => {
+          Column({ space: QhSpacing.sm }) {
+            Row({ space: QhSpacing.xs }) {
+              QhIcon({
+                name: 'flag',
+                color: qhColors(this.dark).highRed,
+                iconSize: 18
+              })
+              Column({ space: 2 }) {
+                Text(task.title)
+                  .width('100%')
+                  .fontSize(QhType.titleSmallSize)
+                  .fontWeight(QhWeights.semibold)
+                  .fontColor(qhColors(this.dark).ink)
+                Text(`本机 v${task.version} · 远端 v${this.conflictRemoteVersion(task)}`)
+                  .width('100%')
+                  .fontSize(QhType.labelMediumSize)
+                  .fontColor(qhColors(this.dark).muted)
+              }
+              .layoutWeight(1)
+              .alignItems(HorizontalAlign.Start)
+            }
+            .width('100%')
+            if (this.conflictRows(task).length === 0) {
+              Text('冲突主要来自版本或更新时间变化。')
+                .width('100%')
+                .fontSize(QhType.bodySmallSize)
+                .fontColor(qhColors(this.dark).muted)
+            } else {
+              ForEach(this.conflictRows(task), (row: ConflictDisplay) => {
+                Column({ space: 3 }) {
+                  Text(row.label)
+                    .width('100%')
+                    .fontSize(QhType.labelMediumSize)
+                    .fontWeight(QhWeights.medium)
+                    .fontColor(qhColors(this.dark).mutedStrong)
+                  Text(`本机：${row.localValue}`)
+                    .width('100%')
+                    .fontSize(QhType.bodySmallSize)
+                    .fontColor(qhColors(this.dark).ink)
+                    .maxLines(3)
+                  Text(`远端：${row.remoteValue}`)
+                    .width('100%')
+                    .fontSize(QhType.bodySmallSize)
+                    .fontColor(qhColors(this.dark).primary)
+                    .maxLines(3)
+                }
+                .width('100%')
+                .padding({ top: 6, bottom: 6 })
+              }, (row: ConflictDisplay) => `${task.id}-${row.label}`)
+            }
+            Row({ space: QhSpacing.xs }) {
+              QhButton({
+                label: '保留本机',
+                tone: 'secondary',
+                dark: this.dark,
+                isEnabled: !this.busy,
+                onTap: () => {
+                  this.requestConflictResolution(task.id, true);
+                }
+              })
+              Blank()
+              QhButton({
+                label: '采用远端',
+                tone: 'primary',
+                dark: this.dark,
+                isEnabled: !this.busy,
+                onTap: () => {
+                  this.requestConflictResolution(task.id, false);
+                }
+              })
+            }
+            .width('100%')
+          }
+          .width('100%')
+          .padding(QhSpacing.md)
+          .backgroundColor(qhColors(this.dark).surface)
+          .borderRadius(QhRadius.lg)
+        }, (task: Task) => task.id)
+      }
+    }
+    .width('100%')
+  }
+
+  @Builder
+  dialogs() {
+    if (this.switchConfirmOpen) {
+      QhDialog({
+        dark: this.dark,
+        title: '切换清辉账号？',
+        body: '切换前会先同步当前账号；只有同步成功且没有冲突时才会清理本机旧账号数据。失败会取消切换并保留数据。',
+        confirmLabel: '同步并切换',
+        cancelLabel: '取消',
+        onCancel: () => {
+          this.switchConfirmOpen = false;
+          this.pendingAuthInput = undefined;
+        },
+        onConfirm: () => {
+          this.confirmSwitchAccount();
+        }
+      })
+    } else if (this.logoutConfirmOpen) {
+      QhDialog({
+        dark: this.dark,
+        title: '退出并清理本机数据？',
+        body: '会先同步当前账号；成功后退出会话并清理本机旧账号任务、筛选器和元数据。同步失败或仍有冲突时会取消退出。',
+        confirmLabel: '同步并退出',
+        cancelLabel: '取消',
+        onCancel: () => {
+          this.logoutConfirmOpen = false;
+        },
+        onConfirm: () => {
+          this.confirmLogout();
+        }
+      })
+    } else if (this.conflictActionOpen) {
+      QhDialog({
+        dark: this.dark,
+        title: this.conflictKeepLocal ? '保留本机版本？' : '采用远端版本？',
+        body: this.conflictKeepLocal
+          ? '本机修改会保留，并以下一个服务器版本重新推送。'
+          : '本机未同步修改会被远端版本替换。操作后仍会继续同步。',
+        confirmLabel: this.conflictKeepLocal ? '保留本机' : '采用远端',
+        cancelLabel: '取消',
+        onCancel: () => {
+          this.conflictActionOpen = false;
+          this.conflictTaskId = '';
+        },
+        onConfirm: () => {
+          this.applyConflictResolution();
+        }
+      })
+    }
+  }
+
+  build() {
+    Stack({ alignContent: Alignment.Center }) {
+      Column() {
+        QhTopBar({
+          title: '同步与备份',
+          subtitle: '清辉服务器 · 本地优先',
+          dark: this.dark,
+          showBack: true,
+          showSearch: false,
+          showMore: false,
+          onBack: () => {
+            this.onClose();
+          }
+        })
+        Scroll() {
+          Column({ space: QhSpacing.md }) {
+            this.statusCard()
+            this.accountCard()
+            this.authForm()
+            this.conflictSection()
+            Column({ space: QhSpacing.xs }) {
+              Text('离线保护')
+                .width('100%')
+                .fontSize(QhType.titleSmallSize)
+                .fontWeight(QhWeights.semibold)
+                .fontColor(qhColors(this.dark).ink)
+              Text('任务保存始终先写入本机。同步失败、网络超时或会话失效都不会删除本地任务；冲突必须由你选择保留本机或采用远端。')
+                .width('100%')
+                .fontSize(QhType.bodySmallSize)
+                .fontColor(qhColors(this.dark).muted)
+                .lineHeight(QhType.bodySmallLine)
+            }
+            .width('100%')
+            .padding(QhSpacing.md)
+            .backgroundColor(qhColors(this.dark).surface)
+            .borderRadius(QhRadius.lg)
+          }
+          .width('100%')
+          .padding(QhSpacing.lg)
+          .alignItems(HorizontalAlign.Start)
+        }
+        .layoutWeight(1)
+        .width('100%')
+        .scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.Spring)
+      }
+      .width('100%')
+      .height('100%')
+      .backgroundColor(qhColors(this.dark).canvas)
+      if (this.switchConfirmOpen || this.logoutConfirmOpen || this.conflictActionOpen) {
+        Column()
+          .width('100%')
+          .height('100%')
+          .backgroundColor(qhColors(this.dark).scrim)
+          .onClick(() => {
+          })
+        this.dialogs()
+      }
+    }
+    .width('100%')
+    .height('100%')
+  }
+}
