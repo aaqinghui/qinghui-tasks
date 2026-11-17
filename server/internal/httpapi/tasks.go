@@ -278,7 +278,10 @@ func (s *Server) replaceReminders(tx *gorm.DB, taskID string, times []string, ti
 	return nil
 }
 
-func (s *Server) createTaskTx(tx *gorm.DB, workspace *store.Workspace, payload taskCreate, actorID, deviceID string) (store.Task, error) {
+func (s *Server) createTaskTx(
+	tx *gorm.DB, workspace *store.Workspace, payload taskCreate,
+	actorID, deviceID, updatedBy string,
+) (store.Task, error) {
 	now := time.Now().UTC()
 	id := strings.TrimSpace(payload.ID)
 	if id == "" {
@@ -368,7 +371,7 @@ func (s *Server) createTaskTx(tx *gorm.DB, workspace *store.Workspace, payload t
 		DueDate: dueDate, DueTime: dueTime, EndDate: endDate, EndTime: endTime,
 		Timezone: timezone, AllDay: allDay, SortOrder: payload.SortOrder,
 		RepeatJSON: repeat, CompletedAt: completedAt,
-		CreatedAt: now, UpdatedAt: now, Version: 1, UpdatedBy: actorID,
+		CreatedAt: now, UpdatedAt: now, Version: 1, UpdatedBy: updatedBy,
 	}
 	if err := tx.Create(&task).Error; err != nil {
 		return store.Task{}, err
@@ -498,7 +501,7 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		var createErr error
-		task, createErr = s.createTaskTx(tx, &workspace, payload, actor, device)
+		task, createErr = s.createTaskTx(tx, &workspace, payload, actor, device, actor)
 		return createErr
 	})
 	if err != nil {
@@ -633,7 +636,9 @@ func (s *Server) patchTask(w http.ResponseWriter, r *http.Request) {
 		if existing.Version != payload.Version {
 			return errVersionConflict
 		}
-		updated, updateErr := s.updateTaskTx(tx, &workspace, existing, payload, presence, actorID(r), deviceID(r))
+		updated, updateErr := s.updateTaskTx(
+			tx, &workspace, existing, payload, presence, actorID(r), deviceID(r), actorID(r),
+		)
 		task = updated
 		return updateErr
 	})
@@ -665,7 +670,7 @@ func isNull(fields map[string]json.RawMessage, key string) bool {
 
 func (s *Server) updateTaskTx(
 	tx *gorm.DB, workspace *store.Workspace, task store.Task, payload taskPatch,
-	fields map[string]json.RawMessage, actorID, deviceID string,
+	fields map[string]json.RawMessage, actorID, deviceID, updatedBy string,
 ) (store.Task, error) {
 	now := time.Now().UTC()
 	if hasField(fields, "title") {
@@ -809,7 +814,7 @@ func (s *Server) updateTaskTx(
 	}
 	task.Version++
 	task.UpdatedAt = now
-	task.UpdatedBy = actorID
+	task.UpdatedBy = updatedBy
 	task.DeletedAt = nil
 	updates := map[string]any{
 		"parent_id": task.ParentID, "project_id": task.ProjectID, "category_id": task.CategoryID,
@@ -903,7 +908,9 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
 		fields := map[string]json.RawMessage{
 			"status": json.RawMessage(`"` + status + `"`), "completed": json.RawMessage(`true`),
 		}
-		updated, updateErr := s.updateTaskTx(tx, &workspace, existing, completion, fields, actorID(r), deviceID(r))
+		updated, updateErr := s.updateTaskTx(
+			tx, &workspace, existing, completion, fields, actorID(r), deviceID(r), actorID(r),
+		)
 		task = updated
 		return updateErr
 	})
@@ -946,7 +953,9 @@ func (s *Server) moveTask(w http.ResponseWriter, r *http.Request) {
 		}
 		patch := taskPatch{ProjectID: &payload.ProjectID, Version: payload.Version}
 		fields := map[string]json.RawMessage{"projectId": json.RawMessage(strconv.Quote(payload.ProjectID))}
-		updated, updateErr := s.updateTaskTx(tx, &workspace, existing, patch, fields, actorID(r), deviceID(r))
+		updated, updateErr := s.updateTaskTx(
+			tx, &workspace, existing, patch, fields, actorID(r), deviceID(r), actorID(r),
+		)
 		task = updated
 		return updateErr
 	})

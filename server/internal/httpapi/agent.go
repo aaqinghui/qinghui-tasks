@@ -81,7 +81,7 @@ func (s *Server) agentCommand(w http.ResponseWriter, r *http.Request) {
 				return loadErr
 			}
 		}
-		created, createErr := s.createTaskTx(tx, &workspace, create, "agent", deviceID(r))
+		created, createErr := s.createTaskTx(tx, &workspace, create, "agent", deviceID(r), "agent")
 		task = created
 		return createErr
 	})

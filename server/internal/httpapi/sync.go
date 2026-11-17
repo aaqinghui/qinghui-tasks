@@ -92,16 +92,15 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	device := strings.TrimSpace(r.Header.Get("X-Device-Id"))
-	if device == "" {
-		device = strings.TrimSpace(payload.DeviceID)
-	}
-	if device == "" {
-		device = "unknown"
+	device, err := resolveSyncDeviceID(payload.DeviceID, r.Header.Get("X-Device-Id"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "VALIDATION", "Invalid device ID")
+		return
 	}
 	accepted := []string{}
 	duplicates := []string{}
 	entities := []map[string]any{}
+	var conflict *syncConflict
 	err = s.DB.Transaction(func(tx *gorm.DB) error {
 		for _, mutation := range payload.Mutations {
 			mutation.MutationID = strings.TrimSpace(mutation.MutationID)
@@ -136,15 +135,16 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 					return gorm.ErrRecordNotFound
 				}
 				if mutation.BaseVersion > 0 && mutation.BaseVersion != existing.Version {
+					conflict = newSyncConflict(mutation, existing)
 					return errVersionConflict
 				}
 				now := time.Now().UTC()
 				existing.DeletedAt = &now
 				existing.UpdatedAt = now
-				existing.UpdatedBy = "api"
+				existing.UpdatedBy = device
 				existing.Version++
 				if err := tx.Model(&store.Task{}).Where("id = ?", existing.ID).Updates(map[string]any{
-					"deleted_at": now, "updated_at": now, "updated_by": "api", "version": existing.Version,
+					"deleted_at": now, "updated_at": now, "updated_by": device, "version": existing.Version,
 				}).Error; err != nil {
 					return err
 				}
@@ -168,12 +168,13 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 						return errInvalidMutation
 					}
 					var createErr error
-					task, createErr = s.createTaskTx(tx, &workspace, create, "api", device)
+					task, createErr = s.createTaskTx(tx, &workspace, create, "api", device, device)
 					if createErr != nil {
 						return createErr
 					}
 				} else {
 					if mutation.BaseVersion > 0 && mutation.BaseVersion != existing.Version {
+						conflict = newSyncConflict(mutation, existing)
 						return errVersionConflict
 					}
 					object["version"] = json.RawMessage(strconvFormatInt(existing.Version))
@@ -185,7 +186,9 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 					var presence map[string]json.RawMessage
 					_ = json.Unmarshal(normalizedEntity, &presence)
 					var updateErr error
-					task, updateErr = s.updateTaskTx(tx, &workspace, existing, patch, presence, "api", device)
+					task, updateErr = s.updateTaskTx(
+						tx, &workspace, existing, patch, presence, "api", device, device,
+					)
 					if updateErr != nil {
 						return updateErr
 					}
@@ -208,7 +211,16 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		switch {
 		case errors.Is(err, errVersionConflict):
-			writeError(w, http.StatusConflict, "CONFLICT", "Task version is stale")
+			if conflict == nil {
+				internalError(w, err)
+				return
+			}
+			revision, revisionErr := s.currentWorkspaceRevision(workspace.ID)
+			if revisionErr != nil {
+				internalError(w, revisionErr)
+				return
+			}
+			writeSyncConflict(w, revision, conflict)
 		case errors.Is(err, errInvalidMutation):
 			writeError(w, http.StatusBadRequest, "VALIDATION", "Invalid sync mutation")
 		case errors.Is(err, gorm.ErrRecordNotFound):
@@ -226,7 +238,59 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 
 var (
 	errInvalidMutation = errors.New("invalid sync mutation")
+	errInvalidDeviceID = errors.New("invalid sync device id")
 )
+
+type syncConflict struct {
+	MutationID   string
+	EntityType   string
+	EntityID     string
+	ServerEntity map[string]any
+}
+
+func resolveSyncDeviceID(payloadDeviceID, headerDeviceID string) (string, error) {
+	device := strings.TrimSpace(payloadDeviceID)
+	if device == "" {
+		device = strings.TrimSpace(headerDeviceID)
+	}
+	if device == "" {
+		return "unknown", nil
+	}
+	if len(device) > 64 {
+		return "", errInvalidDeviceID
+	}
+	return device, nil
+}
+
+func newSyncConflict(mutation syncMutation, existing store.Task) *syncConflict {
+	entityType := mutation.EntityType
+	if entityType == "" {
+		entityType = "task"
+	}
+	return &syncConflict{
+		MutationID: mutation.MutationID, EntityType: entityType, EntityID: mutation.EntityID,
+		ServerEntity: taskMap(existing),
+	}
+}
+
+func (s *Server) currentWorkspaceRevision(workspaceID string) (int64, error) {
+	var workspace store.Workspace
+	if err := s.DB.Select("revision").Where("id = ?", workspaceID).First(&workspace).Error; err != nil {
+		return 0, err
+	}
+	return workspace.Revision, nil
+}
+
+func writeSyncConflict(w http.ResponseWriter, revision int64, conflict *syncConflict) {
+	writeJSON(w, http.StatusConflict, map[string]any{
+		"error":    map[string]string{"code": "CONFLICT", "message": "Task version is stale"},
+		"revision": revision,
+		"conflicts": []map[string]any{{
+			"mutationId": conflict.MutationID, "entityType": conflict.EntityType,
+			"entityId": conflict.EntityID, "serverEntity": conflict.ServerEntity,
+		}},
+	})
+}
 
 func strconvQuote(value string) string {
 	return `"` + strings.ReplaceAll(strings.ReplaceAll(value, `\`, `\\`), `"`, `\"`) + `"`
