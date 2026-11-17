@@ -215,7 +215,7 @@ Harmony 工作树在本轮只读，未修改其未提交改动。
 - 实际 versionName：`1.2.0`；versionCode：`20`；本轮未修改版本号。
 - 文件大小：`2,128,068` bytes（约 2.0 MiB）。
 - SHA-256：
-  `957130288a71be6b98d25b11f37ff93b6001c0b9fb74f58b0eb993d06d6f58b5`。
+  `99dbe6284f1b574e2234d6308d3cc0a6a6290d673eb4f208854387042b69d247`。
 - `emulator-5556` 安装 release 后冷启动 `COLD`，`TotalTime` 约 1560ms；
   任务、矩阵、日历和设置页均正常打开。
 - 独立设备测试 APK 安装后 `DevicePerformanceTest` 2/2 通过，仅验证 R8 包可启动

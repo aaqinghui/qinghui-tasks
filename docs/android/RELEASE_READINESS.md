@@ -66,7 +66,7 @@ P0 设置/外部日历复核基线：`d2b5bc6`
 | versionCode | `20` |
 | APK | `app-release.apk` |
 | 大小 | `2,128,068` bytes |
-| SHA-256 | `957130288a71be6b98d25b11f37ff93b6001c0b9fb74f58b0eb993d06d6f58b5` |
+| SHA-256 | `99dbe6284f1b574e2234d6308d3cc0a6a6290d673eb4f208854387042b69d247` |
 | 签名 | Android Debug 证书，`CN=Android Debug` |
 | 证书 SHA-256 | `0037e95b83935cd4e70093f1099ecb8a68e9f2935db0d21f901cf95ff0e6767d` |
 | 冷启动 | `COLD`，约 1560ms（`emulator-5556`，设置/外部日历复核） |
