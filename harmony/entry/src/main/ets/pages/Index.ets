@@ -7,7 +7,7 @@ import { QhEmptyState } from '../components/QhBusiness';
 import { QhDialog, QhSnackbar } from '../components/QhFeedback';
 import { TaskDrawer } from '../components/TaskDrawer';
 import { TaskActionSheet } from '../components/TaskActionSheet';
-import { CalendarMonthView } from '../components/CalendarMonthView';
+import { CalendarWorkspace } from '../components/CalendarWorkspace';
 import { MatrixView } from '../components/MatrixView';
 import { TaskListView } from '../components/TaskListView';
 import { TaskQuickAddSheet } from '../components/TaskQuickAddSheet';
@@ -30,12 +30,23 @@ import {
 } from '../data/TaskModels';
 import { TaskRepository } from '../data/TaskRepository';
 import {
-  buildCalendarMonth,
   buildMatrixBoard,
   shiftMonth,
   shiftSelectedDateMonth
 } from '../data/CalendarMatrixLogic';
 import {
+  CalendarMonthStyle,
+  calendarViewSubtitle,
+  calendarViewTaskCount,
+  CalendarViewMode,
+  isCalendarMonthStyle,
+  isCalendarViewMode,
+  normalizeCalendarSelection,
+  shiftCalendarViewDate,
+  shiftSelectedDateYear
+} from '../data/CalendarViewLogic';
+import {
+  isValidIsoDate,
   withRepeatInstanceCompleted,
   withRepeatInstanceSkipped
 } from '../data/RepeatProjection';
@@ -72,6 +83,7 @@ struct Index {
   @Local moreSheetOpen: boolean = false;
   @Local quickAddOpen: boolean = false;
   @Local quickAddInitialDate: string = todayIso();
+  @Local quickAddInitialTime: string = '';
   @Local editorOpen: boolean = false;
   @Local editorTaskId: string = '';
   @Local editorDirty: boolean = false;
@@ -80,6 +92,9 @@ struct Index {
   @Local calendarMonth: string = todayIso().substring(0, 7);
   @Local calendarSelectedDate: string = todayIso();
   @Local calendarExpandedDate: string = '';
+  @Local calendarViewMode: string = CalendarViewMode.month;
+  @Local calendarMonthStyle: string = CalendarMonthStyle.schedule;
+  @Local calendarCategoryId: string = 'all';
   @Local matrixCategoryId: string = 'all';
   @Local snackbarVisible: boolean = false;
   @Local snackbarMessage: string = '';
@@ -185,6 +200,17 @@ struct Index {
       await AppPreferences.shared().initialize(hostContext as common.UIAbilityContext);
       this.themeMode = await AppPreferences.shared().getThemeMode();
       this.dark = this.resolveDark(this.themeMode);
+      const savedView = await AppPreferences.shared().getCalendarView();
+      const savedDate = await AppPreferences.shared().getCalendarSelectedDate();
+      const savedStyle = await AppPreferences.shared().getCalendarMonthStyle();
+      const savedCategory = await AppPreferences.shared().getCalendarCategory();
+      this.calendarViewMode = isCalendarViewMode(savedView) ? savedView : CalendarViewMode.month;
+      this.calendarSelectedDate = isValidIsoDate(savedDate) ? savedDate : todayIso();
+      this.calendarMonth = this.calendarSelectedDate.substring(0, 7);
+      this.calendarMonthStyle = isCalendarMonthStyle(savedStyle)
+        ? savedStyle
+        : CalendarMonthStyle.schedule;
+      this.calendarCategoryId = savedCategory.length > 0 ? savedCategory : 'all';
       this.applySystemBars();
       await this.reload();
     } catch (error) {
@@ -201,6 +227,10 @@ struct Index {
     this.projects = await repository.getProjects();
     this.categories = await repository.getCategories();
     this.tags = await repository.getTags();
+    if (this.calendarCategoryId !== 'all' &&
+      !this.categories.some((category: TaskCategory) => category.id === this.calendarCategoryId)) {
+      this.calendarCategoryId = 'all';
+    }
     this.viewData = await repository.getTaskView(this.selectedView, today);
     this.inboxCount = countActiveTasks(
       this.tasks.filter((task: Task) => task.projectId === 'inbox')
@@ -322,8 +352,9 @@ struct Index {
     this.editorDiscardOpen = false;
   }
 
-  private openQuickAdd(date: string): void {
+  private openQuickAdd(date: string, time: string = ''): void {
     this.quickAddInitialDate = date;
+    this.quickAddInitialTime = time;
     this.quickAddOpen = true;
   }
 
@@ -335,18 +366,77 @@ struct Index {
     } else {
       this.calendarExpandedDate = date;
     }
+    AppPreferences.shared().setCalendarSelectedDate(date).catch(() => {
+      console.error('QH calendar date preference save failed');
+    });
+  }
+
+  private anchorCalendarDate(date: string): void {
+    this.calendarSelectedDate = date;
+    this.calendarMonth = date.substring(0, 7);
+    this.calendarExpandedDate = '';
+    AppPreferences.shared().setCalendarSelectedDate(date).catch(() => {
+      console.error('QH calendar date preference save failed');
+    });
+  }
+
+  private changeCalendarView(mode: string): void {
+    this.calendarViewMode = isCalendarViewMode(mode) ? mode : CalendarViewMode.month;
+    this.calendarExpandedDate = '';
+    AppPreferences.shared().setCalendarView(this.calendarViewMode).catch(() => {
+      console.error('QH calendar view preference save failed');
+    });
+  }
+
+  private changeCalendarMonthStyle(style: string): void {
+    this.calendarMonthStyle = isCalendarMonthStyle(style)
+      ? style
+      : CalendarMonthStyle.schedule;
+    this.calendarExpandedDate = '';
+    AppPreferences.shared().setCalendarMonthStyle(this.calendarMonthStyle).catch(() => {
+      console.error('QH calendar style preference save failed');
+    });
+  }
+
+  private changeCalendarCategory(categoryId: string): void {
+    this.calendarCategoryId = categoryId;
+    this.calendarExpandedDate = '';
+    AppPreferences.shared().setCalendarCategory(categoryId).catch(() => {
+      console.error('QH calendar category preference save failed');
+    });
   }
 
   private shiftCalendarMonth(delta: number): void {
     this.calendarMonth = shiftMonth(this.calendarMonth, delta);
     this.calendarSelectedDate = shiftSelectedDateMonth(this.calendarSelectedDate, delta);
     this.calendarExpandedDate = '';
+    AppPreferences.shared().setCalendarSelectedDate(this.calendarSelectedDate).catch(() => {
+      console.error('QH calendar date preference save failed');
+    });
+  }
+
+  private shiftCalendarRange(delta: number): void {
+    this.anchorCalendarDate(
+      shiftCalendarViewDate(this.calendarSelectedDate, this.calendarViewMode, delta)
+    );
+  }
+
+  private shiftCalendarYear(delta: number): void {
+    this.anchorCalendarDate(shiftSelectedDateYear(this.calendarSelectedDate, delta));
+  }
+
+  private openCalendarMonth(month: string): void {
+    this.calendarSelectedDate = normalizeCalendarSelection(this.calendarSelectedDate, month);
+    this.calendarMonth = month;
+    this.calendarExpandedDate = '';
+    this.changeCalendarView(CalendarViewMode.month);
+    AppPreferences.shared().setCalendarSelectedDate(this.calendarSelectedDate).catch(() => {
+      console.error('QH calendar date preference save failed');
+    });
   }
 
   private jumpCalendarToday(): void {
-    this.calendarSelectedDate = todayIso();
-    this.calendarMonth = this.calendarSelectedDate.substring(0, 7);
-    this.calendarExpandedDate = '';
+    this.anchorCalendarDate(todayIso());
   }
 
   private openSettings(): void {
@@ -391,7 +481,13 @@ struct Index {
       return '高/中优先级重要 · 3 天内到期紧急';
     }
     if (this.bottomSelected === 2) {
-      return formatLongDate(this.calendarSelectedDate);
+      return `${CalendarViewMode.label(this.calendarViewMode)} · ${
+        calendarViewSubtitle(
+          this.calendarViewMode,
+          this.calendarSelectedDate,
+          this.calendarMonth
+        )
+      }`;
     }
     if (this.selectedView.type === TaskView.today) {
       return formatLongDate(todayIso());
@@ -410,12 +506,14 @@ struct Index {
       return `${buildMatrixBoard(this.tasks, todayIso(), this.matrixCategoryId).totalTasks} 项待整理`;
     }
     if (this.bottomSelected === 2) {
-      return `${buildCalendarMonth(
+      return `${calendarViewTaskCount(
         this.tasks,
-        this.calendarMonth,
+        this.calendarViewMode,
         this.calendarSelectedDate,
-        todayIso()
-      ).selectedTasks.length} 项日程`;
+        this.calendarMonth,
+        this.calendarCategoryId,
+        false
+      )} 项日程`;
     }
     return `${this.viewData.activeCount()} 项待完成`;
   }
@@ -504,28 +602,49 @@ struct Index {
   @Builder
   calendarPage() {
     Column() {
-      CalendarMonthView({
+      CalendarWorkspace({
         tasks: this.tasks,
         categories: this.categories,
-        month: this.calendarMonth,
-        selectedDate: this.calendarSelectedDate,
-        expandedDate: this.calendarExpandedDate,
         today: todayIso(),
         dark: this.dark,
-        onShiftMonth: (delta: number) => {
-          this.shiftCalendarMonth(delta);
+        viewMode: this.calendarViewMode,
+        selectedDate: this.calendarSelectedDate,
+        month: this.calendarMonth,
+        monthStyle: this.calendarMonthStyle,
+        categoryId: this.calendarCategoryId,
+        expandedDate: this.calendarExpandedDate,
+        onViewModeChange: (mode: string) => {
+          this.changeCalendarView(mode);
         },
         onSelectDate: (date: string) => {
           this.selectCalendarDate(date);
         },
+        onAnchorDateChange: (date: string) => {
+          this.anchorCalendarDate(date);
+        },
+        onShiftRange: (delta: number) => {
+          this.shiftCalendarRange(delta);
+        },
+        onShiftMonth: (delta: number) => {
+          this.shiftCalendarMonth(delta);
+        },
+        onShiftYear: (delta: number) => {
+          this.shiftCalendarYear(delta);
+        },
         onToday: () => {
           this.jumpCalendarToday();
         },
-        onCloseExpanded: () => {
-          this.calendarExpandedDate = '';
+        onMonthStyleChange: (style: string) => {
+          this.changeCalendarMonthStyle(style);
         },
-        onAddTask: (date: string) => {
-          this.openQuickAdd(date);
+        onCategoryChange: (categoryId: string) => {
+          this.changeCalendarCategory(categoryId);
+        },
+        onOpenMonth: (month: string) => {
+          this.openCalendarMonth(month);
+        },
+        onAddTask: (date: string, time: string) => {
+          this.openQuickAdd(date, time);
         },
         onEditTask: (task: Task) => {
           this.openEditor(task);
@@ -535,6 +654,9 @@ struct Index {
         },
         onSkipTask: (task: Task) => {
           this.skipRepeatOccurrence(task);
+        },
+        onCloseExpanded: () => {
+          this.calendarExpandedDate = '';
         }
       })
     }
@@ -683,6 +805,7 @@ struct Index {
           categories: this.categories,
           tags: this.tags,
           initialDate: this.quickAddInitialDate,
+          initialTime: this.quickAddInitialTime,
           defaultProjectId: this.quickAddProjectId(),
           dark: this.dark,
           onClose: () => {

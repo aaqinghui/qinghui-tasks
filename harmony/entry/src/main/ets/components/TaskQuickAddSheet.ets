@@ -24,6 +24,7 @@ export struct TaskQuickAddSheet {
   @Param categories: TaskCategory[] = [];
   @Param tags: TaskTag[] = [];
   @Param initialDate: string = '';
+  @Param initialTime: string = '';
   @Param defaultProjectId: string = 'inbox';
   @Param defaultCategoryId: string = 'life';
   @Param dark: boolean = false;
@@ -54,6 +55,7 @@ export struct TaskQuickAddSheet {
 
   aboutToAppear(): void {
     this.scheduleDate = this.initialDate;
+    this.scheduleTime = this.initialTime;
     this.projectId = this.defaultProjectId;
     this.categoryId = this.defaultCategoryId;
     this.reparse(this.title);

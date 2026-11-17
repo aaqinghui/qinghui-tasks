@@ -54,6 +54,13 @@ export function qhColors(dark: boolean): QhColors {
   return new QhColors(dark);
 }
 
+export function qhWithAlpha(color: string, alphaHex: string): string {
+  if (/^#[0-9a-fA-F]{6}$/.test(color)) {
+    return `#${alphaHex}${color.substring(1)}`;
+  }
+  return color;
+}
+
 export class QhSpacing {
   static readonly xxs: number = 4;
   static readonly xs: number = 8;

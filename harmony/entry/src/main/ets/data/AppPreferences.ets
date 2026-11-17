@@ -3,6 +3,10 @@ import { preferences } from '@kit.ArkData';
 
 const PREFERENCES_NAME: string = 'qinghui_settings';
 const THEME_MODE_KEY: string = 'theme_mode';
+const CALENDAR_VIEW_KEY: string = 'calendar_view';
+const CALENDAR_SELECTED_DATE_KEY: string = 'calendar_selected_date';
+const CALENDAR_CATEGORY_KEY: string = 'calendar_category';
+const CALENDAR_MONTH_STYLE_KEY: string = 'calendar_month_style';
 
 export class ThemeMode {
   static readonly system: string = 'system';
@@ -42,5 +46,53 @@ export class AppPreferences {
     }
     await this.store.put(THEME_MODE_KEY, value);
     await this.store.flush();
+  }
+
+  private async getString(key: string, fallback: string): Promise<string> {
+    if (this.store === undefined) {
+      return fallback;
+    }
+    const value = await this.store.get(key, fallback);
+    return typeof value === 'string' ? value : fallback;
+  }
+
+  private async setString(key: string, value: string): Promise<void> {
+    if (this.store === undefined) {
+      return;
+    }
+    await this.store.put(key, value);
+    await this.store.flush();
+  }
+
+  async getCalendarView(): Promise<string> {
+    return this.getString(CALENDAR_VIEW_KEY, 'month');
+  }
+
+  async setCalendarView(value: string): Promise<void> {
+    await this.setString(CALENDAR_VIEW_KEY, value);
+  }
+
+  async getCalendarSelectedDate(): Promise<string> {
+    return this.getString(CALENDAR_SELECTED_DATE_KEY, '');
+  }
+
+  async setCalendarSelectedDate(value: string): Promise<void> {
+    await this.setString(CALENDAR_SELECTED_DATE_KEY, value);
+  }
+
+  async getCalendarCategory(): Promise<string> {
+    return this.getString(CALENDAR_CATEGORY_KEY, 'all');
+  }
+
+  async setCalendarCategory(value: string): Promise<void> {
+    await this.setString(CALENDAR_CATEGORY_KEY, value);
+  }
+
+  async getCalendarMonthStyle(): Promise<string> {
+    return this.getString(CALENDAR_MONTH_STYLE_KEY, 'schedule');
+  }
+
+  async setCalendarMonthStyle(value: string): Promise<void> {
+    await this.setString(CALENDAR_MONTH_STYLE_KEY, value);
   }
 }

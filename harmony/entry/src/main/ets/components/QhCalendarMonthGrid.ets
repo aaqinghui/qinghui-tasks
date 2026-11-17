@@ -6,7 +6,8 @@ import {
   QhSpacing,
   QhType,
   QhWeights,
-  qhColors
+  qhColors,
+  qhWithAlpha
 } from '../theme/QinghuiTheme';
 import {
   CalendarCellData,
@@ -106,7 +107,7 @@ export struct QhCalendarMonthGrid {
     .width('100%')
     .height(15)
     .padding({ left: 2, right: 2 })
-    .backgroundColor(this.categoryColor(task.categoryId) + '16')
+    .backgroundColor(qhWithAlpha(this.categoryColor(task.categoryId), '16'))
     .borderRadius(3)
     .onClick(() => {
       this.onSelectDate(cellDate);

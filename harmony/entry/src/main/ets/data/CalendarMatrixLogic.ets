@@ -175,6 +175,52 @@ function compareCalendarTasks(left: Task, right: Task): number {
   return left.title.localeCompare(right.title);
 }
 
+export function buildCalendarTaskBuckets(
+  tasks: Task[],
+  startDate: string,
+  endDate: string,
+  hideCompleted: boolean = false
+): Record<string, Task[]> {
+  const byDate: Record<string, Task[]> = {};
+  if (!isValidIsoDate(startDate) || !isValidIsoDate(endDate) || startDate > endDate) {
+    return byDate;
+  }
+  let cursor = startDate;
+  while (cursor <= endDate) {
+    byDate[cursor] = [];
+    cursor = addDaysIso(cursor, 1);
+  }
+  tasks.forEach((task: Task) => {
+    if (task.deleted) {
+      return;
+    }
+    const occurrences = calendarOccurrences(task, startDate, endDate);
+    occurrences.forEach((occurrence: Task) => {
+      if (occurrence.deleted || (hideCompleted && occurrence.completed)) {
+        return;
+      }
+      const first = taskStart(occurrence);
+      if (first.length === 0) {
+        return;
+      }
+      const last = taskEnd(occurrence, first);
+      const visibleFirst = first < startDate ? startDate : first;
+      const visibleLast = last > endDate ? endDate : last;
+      let day = visibleFirst;
+      while (day <= visibleLast) {
+        if (byDate[day] !== undefined) {
+          byDate[day].push(occurrence);
+        }
+        day = addDaysIso(day, 1);
+      }
+    });
+  });
+  Object.keys(byDate).forEach((date: string) => {
+    byDate[date].sort(compareCalendarTasks);
+  });
+  return byDate;
+}
+
 export function buildCalendarMonth(
   tasks: Task[],
   month: string,
@@ -189,42 +235,9 @@ export function buildCalendarMonth(
   if (dates.length === 0) {
     return result;
   }
-  const byDate: Record<string, Task[]> = {};
-  dates.forEach((date: string) => {
-    byDate[date] = [];
-  });
   const windowStart = dates[0];
   const windowEnd = dates[dates.length - 1];
-
-  tasks.forEach((task: Task) => {
-    if (task.deleted) {
-      return;
-    }
-    const occurrences = calendarOccurrences(task, windowStart, windowEnd);
-    occurrences.forEach((occurrence: Task) => {
-      if (occurrence.deleted || (hideCompleted && occurrence.completed)) {
-        return;
-      }
-      const first = taskStart(occurrence);
-      if (first.length === 0) {
-        return;
-      }
-      const last = taskEnd(occurrence, first);
-      const visibleFirst = first < windowStart ? windowStart : first;
-      const visibleLast = last > windowEnd ? windowEnd : last;
-      let cursor = visibleFirst;
-      while (cursor <= visibleLast) {
-        if (byDate[cursor] !== undefined) {
-          byDate[cursor].push(occurrence);
-        }
-        cursor = addDaysIso(cursor, 1);
-      }
-    });
-  });
-
-  Object.keys(byDate).forEach((date: string) => {
-    byDate[date].sort(compareCalendarTasks);
-  });
+  const byDate = buildCalendarTaskBuckets(tasks, windowStart, windowEnd, hideCompleted);
   const weeks: CalendarWeekData[] = [];
   for (let index = 0; index < dates.length; index += 7) {
     const cells: CalendarCellData[] = [];

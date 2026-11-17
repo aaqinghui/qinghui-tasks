@@ -1,4 +1,13 @@
-import { QhControl, QhMotion, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
+import {
+  QhControl,
+  QhMotion,
+  QhRadius,
+  QhSpacing,
+  QhType,
+  QhWeights,
+  qhColors,
+  qhWithAlpha
+} from '../theme/QinghuiTheme';
 import { Task, TaskCategory, TaskPriority, TaskTag } from '../data/TaskModels';
 import { QhTaskCheckbox } from './QhPrimitives';
 
@@ -46,7 +55,7 @@ export struct QhTaskRow {
   private categoryBackground(): string {
     for (let index = 0; index < this.categories.length; index += 1) {
       if (this.categories[index].id === this.task.categoryId) {
-        return this.categories[index].color + '18';
+        return qhWithAlpha(this.categories[index].color, '18');
       }
     }
     return qhColors(this.dark).primarySoft;
