@@ -88,7 +88,8 @@
 - [BLOCKED] `reminderAgentManager` 代理提醒、完成/延后动作和重排对账：
   代码、纯逻辑测试和深链已完成；当前模拟器 `valid=0`，需进入平台控制名单的
   HarmonyOS 真机做实际通知与动作验收。
-- [TODO] 登录/注册、Asset Store 会话、HTTP revision pull/push 和多用户隔离。
+- [DONE] 登录/注册、Asset Store 会话、HTTP revision pull/push、冲突和账号切换。
+- [TODO] WorkSchedulerExtensionAbility 后台定时同步与系统唤醒对账。
 - [DONE] 列表/日/三日/周/月/年六种日历视图、重复任务动态投影和四象限矩阵。
 - [DONE] 未来 7 天、已完成展开/折叠/隐藏、独立归档页和 200% 字体证据。
 - [DONE] 清单新建/归档/恢复、分类颜色/emoji、标签分组与安全删除。

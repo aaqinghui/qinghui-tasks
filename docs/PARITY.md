@@ -18,7 +18,7 @@
 | 日历六视图 | DONE | DONE | 列表/日/三日/周/月/年、时间轴、空档创建和状态恢复已完成 |
 | 矩阵 | DONE | DONE | 四象限独立滚动、分类筛选和任务卡已完成 |
 | 提醒、通知与桌面卡片 | DONE | BLOCKED | 代码、重排、深链和纯逻辑测试完成；模拟器代理提醒 `valid=0`，待获批设备与实际动作验收；Form Kit 仍待补 |
-| 多用户账号与 HTTP 同步 | DONE | TODO | 会话、revision pull/push、冲突 |
+| 多用户账号与 HTTP 同步 | DONE | DONE | Asset Store 会话、revision pull/push、冲突、401 和账号切换；后台定时同步待补 |
 | 思源/S3 兼容同步 | DONE | TODO | 鸿蒙首版可后置，先以 HTTP 为主链路 |
 | 外部日历 | DONE | TODO | 独立只读日程层，不写入任务表 |
 | 跨端体验验收 | DOING | DOING | 截图、同手势录屏、行为断言和金标 |
@@ -90,9 +90,17 @@
 
 ### M9 账号与 HTTP 同步
 
-- [ ] Harmony 注册/登录/退出与会话安全存储。
-- [ ] revision pull、幂等 mutation push、metadata/filters 合并。
-- [ ] 409 冲突保留与处理、401 会话失效、账号切换前同步。
+- [x] Harmony 注册/登录/退出与 Asset Store 会话安全存储。
+- [x] revision pull、幂等 mutation push、metadata/filters 合并。
+- [x] 409 冲突保留与处理、401 会话失效、账号切换前同步。
+- [x] schema v4、真实临时服务器设备验收和 v1/v2/v3→v4 迁移。
+
+### M10 外部日历、卡片与备份
+
+- [ ] 外部 ICS/WebCal/CalDAV 只读订阅与独立日程缓存。
+- [ ] Form Kit 今日任务卡片。
+- [ ] 分享文本快速录入和本地 JSON 备份导入导出。
+- [ ] WorkSchedulerExtensionAbility 后台同步。
 
 ## 规则
 
