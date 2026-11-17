@@ -203,9 +203,23 @@ def set_product_theme(label: str) -> None:
     force_stop()
     wait(0.8)
     launch_entry()
-    wait_any(["今天", "收集箱", "任务"])
+    wait_label("今天")
+    wait(0.8)
     open_drawer()
-    click_drawer_item("设置")
+    settings = find_label("设置")
+    if settings is not None:
+        click_point(*bounds_center(settings["attributes"]["bounds"]))
+    else:
+        brand = find_label("清辉清单")
+        brand_y = bounds_center(brand["attributes"]["bounds"])[1] if brand is not None else 264
+        for y in [brand_y, brand_y + 10, brand_y - 10, brand_y + 20]:
+            click_point(846, y)
+            wait(0.8)
+            if find_label("设置") is not None:
+                break
+    deadline = time.time() + 30
+    while time.time() < deadline and find_label("外观") is None:
+        scroll_page()
     wait_label("外观")
     click_label(label)
     wait()

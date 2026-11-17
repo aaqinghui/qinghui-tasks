@@ -78,6 +78,7 @@ def build_sql(fixture: dict[str, object], screen: str, base: date) -> str:
     lines = [
         "PRAGMA foreign_keys=OFF;",
         "BEGIN IMMEDIATE;",
+        "DELETE FROM task_filters;",
         "DELETE FROM tasks;",
         "DELETE FROM tags;",
         "DELETE FROM categories;",
@@ -94,6 +95,20 @@ def build_sql(fixture: dict[str, object], screen: str, base: date) -> str:
             f"({quote(category['id'])}, {quote(category['name'])}, "
             f"{quote(category['color'])}, {quote(category['icon'])}, {now_ms});"
         )
+    saved_filter_criteria = {
+        "projectId": "全部",
+        "categoryId": "全部",
+        "tagId": "全部",
+        "priority": "全部",
+        "dateScope": "Next7Days",
+        "includeCompleted": False,
+    }
+    lines.append(
+        "INSERT INTO task_filters "
+        "(id, name, criteria_json, version, updated_at, dirty, deleted) VALUES "
+        f"('filter_week', '本周重点', {quote(compact_json(saved_filter_criteria))}, "
+        f"1, {now_ms}, 0, 0);"
+    )
     seen_tags: set[str] = set()
     for project in fixture["projects"]:  # type: ignore[index]
         for tag in project.get("tags", []):

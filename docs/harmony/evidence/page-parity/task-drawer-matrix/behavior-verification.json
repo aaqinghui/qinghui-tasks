@@ -1,0 +1,46 @@
+{
+  "generatedAt": "2026-11-18T06:00:12+08:00",
+  "device": "127.0.0.1:15556",
+  "viewport": "390x844",
+  "pass": true,
+  "status": "complete",
+  "steps": {
+    "completeUndo": {
+      "pass": true,
+      "note": "完成逾期任务后出现撤销，撤销后任务恢复。"
+    },
+    "filterApplyClear": {
+      "pass": true,
+      "note": "筛选应用后只保留工作/#本周任务，重置后恢复全部任务。"
+    },
+    "switchTaskViews": {
+      "pass": true,
+      "note": "今天、未来 7 天、矩阵和任务底栏切换正常，返回任务保留当前视图。"
+    },
+    "drawerOpenClose": {
+      "pass": true,
+      "note": "抽屉可通过菜单打开，点击遮罩关闭。"
+    },
+    "taskRowsSurviveTabSwitch": {
+      "pass": true,
+      "note": "任务→矩阵→任务切换后，逾期和今天任务行仍存在且位置不变。",
+      "maxDeltaPx": 0
+    },
+    "taskScrollRestore": {
+      "pass": true,
+      "note": "任务列表滚动后切到矩阵再返回，可见滚动测试行位置保持在 3px 内。",
+      "visibleRows": 9,
+      "maxDeltaPx": 0
+    },
+    "matrixIndependentScrollRestore": {
+      "pass": true,
+      "note": "第一象限独立滚动，第二象限位置不变；切到任务再返回后滚动位置保持。",
+      "firstQuadrantRows": 4,
+      "maxDeltaPx": 0
+    },
+    "font200Labels": {
+      "pass": true,
+      "note": "最大系统字号下今天标题、筛选、任务标题、抽屉入口和矩阵标题均在视口内。"
+    }
+  }
+}
