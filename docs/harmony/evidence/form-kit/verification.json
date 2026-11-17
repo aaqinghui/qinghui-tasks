@@ -1,0 +1,144 @@
+{
+  "milestone": "HarmonyOS M12 Form Kit",
+  "capturedAt": "2026-11-17",
+  "device": {
+    "target": "127.0.0.1:5555",
+    "series": "emulator",
+    "model": "emulator",
+    "systemVersion": "emulator 7.0.0.107(SP8DEVC00E999R4P11)",
+    "apiVersion": "26",
+    "udid": "454D5504D4143041524D06FF4A9C359304894A2C0E697D232088E00000000000",
+    "physicalResolution": "1320x2232",
+    "logicalViewport": "440x744vp",
+    "density": 480
+  },
+  "cards": [
+    {
+      "formId": "81089079",
+      "name": "today_tasks",
+      "dimension": "2*2",
+      "dimensionCode": 2,
+      "location": "DESKTOP",
+      "status": "RENDERED"
+    },
+    {
+      "formId": "742100702",
+      "name": "today_tasks",
+      "dimension": "4*4",
+      "dimensionCode": 4,
+      "location": "DESKTOP",
+      "status": "RENDERED"
+    }
+  ],
+  "refresh": {
+    "scheduledUpdate": "form_config updateDuration=1, minimum 30 minutes",
+    "programmaticTriggers": [
+      "card add",
+      "card update",
+      "application foreground",
+      "task change event",
+      "system time or timezone change while the application is alive",
+      "form configuration update"
+    ],
+    "newTaskDeviceCheck": {
+      "beforeCount": 8,
+      "afterCount": 9,
+      "passed": true
+    },
+    "completionDeviceCheck": {
+      "beforeCount": 9,
+      "afterCount": 8,
+      "passed": true
+    },
+    "scheduledRefreshWaited": false,
+    "deleteOrRescheduleDeviceCheck": false
+  },
+  "projection": {
+    "today": "overdue plus unfinished tasks covering today",
+    "overdueRepeat": "latest overdue occurrence per repeating series plus today's occurrence",
+    "upcoming": "fallback for tomorrow through today + 7 days",
+    "ordering": "schedule date, schedule time, title",
+    "excluded": "completed, deleted, abandoned, and undated tasks",
+    "twoByTwoItemLimit": 2,
+    "twoByTwoLargeFontItemLimit": 1,
+    "fourByFourItemLimit": 8
+  },
+  "deepLinks": {
+    "cardTitleOrBlankOpensToday": true,
+    "taskOpensEditor": true,
+    "repeatOccurrenceDateCarried": true,
+    "verifiedOccurrenceDate": "2026-11-10",
+    "addOpensQuickAdd": true,
+    "coldStartAfterForceStop": true,
+    "notificationAndShareQueueRegression": "not repeated in M12 evidence; separate queues remain in code and M11 share evidence is unchanged"
+  },
+  "states": {
+    "todayLightAndDark": true,
+    "fourByFourLightAndDark": true,
+    "upcomingFallback": true,
+    "explicitEmpty": true,
+    "largeFont": true
+  },
+  "accountIsolation": {
+    "hypiumSnapshotScopeCheck": true,
+    "deviceAccountSwitchCheck": false,
+    "reason": "No server-backed second account was configured during the time-boxed device pass; snapshot scope isolation and the existing account-data clear boundary are covered by Hypium."
+  },
+  "screenshotHashes": [
+    {
+      "file": "today-2x2-light.png",
+      "sha256": "99da993a0a4336c86e6348efcbe6af692f17107250de467ede9eb46016334926"
+    },
+    {
+      "file": "today-4x4-light.png",
+      "sha256": "60fbe15815221f9904aa2dc0c890914b4f4b9c5de6737a46806163bed46ee552"
+    },
+    {
+      "file": "today-2x2-dark.png",
+      "sha256": "eca03abd05a337a1d2a28ec9cf6053cc55aeba715c2966b6a5b6b4b14d874719"
+    },
+    {
+      "file": "today-4x4-dark.png",
+      "sha256": "171089cd8057bd6b7379f924f6cce6926585f6f4b286653cf075a75d50fbd2fe"
+    },
+    {
+      "file": "today-2x2-font200-light.png",
+      "sha256": "f6d54967f5c717f26b59dcc57923e74e681c13f4d6f9ee4d2f0ca122afe2cfb6"
+    },
+    {
+      "file": "upcoming-2x2-light.png",
+      "sha256": "ccc19f41a250994474a7b5d2447fcd527995745b60930540937c4b6eda0b1529"
+    },
+    {
+      "file": "empty-2x2-light.png",
+      "sha256": "e669d857d6ee15a9e6bd80a126c9b594146147b60f747e398d37bbf0e93102bb"
+    }
+  ],
+  "fixture": {
+    "script": "harmony/scripts/seed-form-fixture.py",
+    "scenarios": [
+      "today",
+      "upcoming",
+      "empty",
+      "account-a",
+      "account-b"
+    ],
+    "description": "All screenshots use synthetic inbox/work tasks only; completed, deleted, abandoned, and undated tasks remain in the fixture to prove exclusion. No account, token, real task, or private user data is present."
+  },
+  "build": {
+    "hap": "harmony/build/debug-signing/entry-default-signed.hap",
+    "hapSha256": "4897f64b978feca41f18dc61a125e5aabc58ed2d1ab6117db14a1b9110da9543",
+    "hapBytes": 4100215,
+    "hypium": "156/156",
+    "galleryCheck": true,
+    "behaviorVectors": true
+  },
+  "unverified": [
+    "thirty-minute platform scheduled refresh was not waited through",
+    "delete and reschedule UI changes were not replayed on the card in this time-boxed pass",
+    "server-backed account switch was not configured during the device pass",
+    "device reboot and card recovery were not repeated",
+    "notification and share deep links were not combined with card launch in one device session",
+    "no real-device review; evidence is from the API 26 emulator"
+  ]
+}
