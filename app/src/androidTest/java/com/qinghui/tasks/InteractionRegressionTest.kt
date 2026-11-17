@@ -37,16 +37,24 @@ import com.qinghui.tasks.design.QhCalendarPageHeader
 import com.qinghui.tasks.design.QhCalendarSelectedDayTasks
 import com.qinghui.tasks.design.QhCalendarYearView
 import com.qinghui.tasks.design.QhChip
+import com.qinghui.tasks.design.QhConfirmDialog
 import com.qinghui.tasks.design.QhDatePickerDialog
+import com.qinghui.tasks.design.QhEditCategoryDialog
 import com.qinghui.tasks.design.QhIcon
 import com.qinghui.tasks.design.QhIconButton
 import com.qinghui.tasks.design.QhIcons
 import com.qinghui.tasks.design.QhMatrixQuadrant
 import com.qinghui.tasks.design.QhMatrixSection
+import com.qinghui.tasks.design.QhNewProjectDialog
 import com.qinghui.tasks.design.QhIcons as Icons
 import com.qinghui.tasks.design.QhOutlinedTextField
 import com.qinghui.tasks.design.QhRadioButton
+import com.qinghui.tasks.design.QhS3Settings
 import com.qinghui.tasks.design.QhSwitch
+import com.qinghui.tasks.design.QhSyncConflictDialog
+import com.qinghui.tasks.design.QhSyncServerSettings
+import com.qinghui.tasks.design.QhSyncSettings
+import com.qinghui.tasks.design.QhTagNameDialog
 import com.qinghui.tasks.design.QhTaskCheckbox
 import com.qinghui.tasks.design.QhTaskRow
 import com.qinghui.tasks.design.QhTimePickerDialog
@@ -744,7 +752,7 @@ class InteractionRegressionTest {
     fun httpSettingsShowsAccountLoginAndRegistrationFields() {
         compose.setContent {
             TestTheme {
-                HttpSettingsDialog(
+                QhSyncServerSettings(
                     initialUrl = "https://tasks.example.com",
                     accountEmail = "",
                     accountDisplayName = "",
@@ -767,6 +775,258 @@ class InteractionRegressionTest {
         compose.onNodeWithText("注册").performClick()
         compose.onNodeWithText("显示名称").assertIsDisplayed()
         compose.onNodeWithText("注册并同步").assertIsDisplayed()
+    }
+
+    @Test
+    fun qhSyncServerSettingsValidatesFormAndSubmitsCredentials() {
+        var submitted: List<Any> = emptyList()
+        compose.setContent {
+            TestTheme {
+                QhSyncServerSettings(
+                    initialUrl = "tasks.example.com",
+                    accountEmail = "",
+                    accountDisplayName = "",
+                    workspaceName = "",
+                    loggedIn = false,
+                    initialAutoSync = true,
+                    syncStatus = "",
+                    syncing = false,
+                    syncingMessage = "",
+                    onDismiss = {},
+                    onAuthenticate = { url, register, displayName, email, password, autoSync ->
+                        submitted = listOf(url, register, displayName, email, password, autoSync)
+                    },
+                    onLogout = {},
+                )
+            }
+        }
+        compose.onNodeWithText("登录并同步").assertIsNotEnabled()
+        compose.onNodeWithTag("qh-sync-url").performTextReplacement("https://tasks.example.com")
+        compose.onNodeWithTag("qh-sync-email").performTextReplacement("me@example.com")
+        compose.onNodeWithTag("qh-sync-password").performTextReplacement("short")
+        compose.onNodeWithText("登录并同步").assertIsNotEnabled()
+        compose.onNodeWithTag("qh-sync-password").performTextReplacement("password123")
+        compose.onNodeWithText("登录并同步").assertIsEnabled().performClick()
+        compose.runOnIdle {
+            assertEquals("https://tasks.example.com", submitted[0])
+            assertEquals(false, submitted[1])
+            assertEquals("me@example.com", submitted[3])
+            assertEquals("password123", submitted[4])
+            assertEquals(true, submitted[5])
+        }
+    }
+
+    @Test
+    fun qhSyncSettingsShowsSectionsAndOpensServerSettings() {
+        var dismissed = 0
+        var openedServer = 0
+        compose.setContent {
+            TestTheme {
+                QhSyncSettings(
+                    initialUrl = "",
+                    tokenAlreadySaved = false,
+                    initialAutoSync = true,
+                    httpConfigured = false,
+                    httpAutoSync = false,
+                    lastSyncAt = 0L,
+                    syncStatus = "",
+                    syncing = false,
+                    syncingMessage = "",
+                    conflictCount = 0,
+                    onDismiss = { dismissed++ },
+                    onOpenHttp = { openedServer++ },
+                    onOpenS3 = {},
+                    onOpenConflicts = {},
+                    onSave = { _, _ -> },
+                    onAutoSyncChanged = {},
+                    onHttpAutoSyncChanged = {},
+                    onTestConnection = { _, _ -> },
+                    onSync = {},
+                    onExportBackup = {},
+                    onImportBackup = {},
+                )
+            }
+        }
+        compose.onNodeWithText("清辉服务器").assertIsDisplayed()
+        compose.onNodeWithText("配置").performClick()
+        compose.runOnIdle { assertEquals(1, openedServer) }
+        compose.onNodeWithText("思源兼容同步（可选）").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("本地 JSON 备份").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("关闭").performClick()
+        compose.runOnIdle { assertEquals(1, dismissed) }
+    }
+
+    @Test
+    fun qhS3SettingsSavesAndConfirmsClear() {
+        var cleared = 0
+        var saved = 0
+        compose.setContent {
+            TestTheme {
+                QhS3Settings(
+                    initialEndpoint = "https://s3.example.com",
+                    initialBucket = "qinghui",
+                    initialObjectKey = "qinghui/tasks.json",
+                    initialRegion = "us-east-1",
+                    initialAccessKeyId = "AKIAEXAMPLE",
+                    secretAlreadySaved = true,
+                    syncing = false,
+                    syncingMessage = "",
+                    syncStatus = "",
+                    onDismiss = {},
+                    onSave = { _, _, _, _, _, _ ->
+                        saved++
+                        true
+                    },
+                    onTestConnection = {},
+                    onSync = {},
+                    onClear = { cleared++ },
+                )
+            }
+        }
+        compose.onNodeWithText("Endpoint").assertIsDisplayed()
+        compose.onNodeWithText("Bucket").assertIsDisplayed()
+        compose.onNodeWithText("对象路径").assertIsDisplayed()
+        compose.onNodeWithText("Region").assertIsDisplayed()
+        compose.onNodeWithText("Access Key ID").assertIsDisplayed()
+        compose.onNodeWithText("Secret Access Key（留空保留已保存值）").assertIsDisplayed()
+        compose.onNodeWithText("清除配置").performClick()
+        compose.onNodeWithText("清除 S3 配置？").assertIsDisplayed()
+        compose.onNodeWithText("清除").performClick()
+        compose.runOnIdle { assertEquals(1, cleared) }
+        compose.onNodeWithText("保存并同步").performClick()
+        compose.runOnIdle { assertEquals(1, saved) }
+    }
+
+    @Test
+    fun qhSyncConflictDialogResolvesPhoneAndRemoteChoices() {
+        val phoneTask = Task(
+            id = "sync-conflict-phone",
+            title = "手机上的任务",
+            httpConflictRemoteJson = """{"title":"服务器版本"}""",
+        )
+        val remoteDeletedTask = Task(
+            id = "sync-conflict-deleted",
+            title = "服务器已删除",
+            httpConflictRemoteDeleted = true,
+        )
+        val resolutions = mutableListOf<Pair<String, Boolean>>()
+        compose.setContent {
+            TestTheme {
+                QhSyncConflictDialog(
+                    tasks = listOf(phoneTask, remoteDeletedTask),
+                    onDismiss = {},
+                    onResolve = { task, useRemote -> resolutions += task.id to useRemote },
+                )
+            }
+        }
+        compose.onAllNodesWithText("保留手机版")[0].performClick()
+        compose.onNodeWithText("采用远端删除").performClick()
+        compose.runOnIdle {
+            assertEquals(
+                listOf("sync-conflict-phone" to false, "sync-conflict-deleted" to true),
+                resolutions,
+            )
+        }
+    }
+
+    @Test
+    fun qhNewProjectDialogValidatesAndCreatesTrimmedName() {
+        var createdName = ""
+        compose.setContent {
+            TestTheme {
+                QhNewProjectDialog(
+                    onDismiss = {},
+                    onCreate = { createdName = it },
+                )
+            }
+        }
+        compose.onNodeWithText("创建").assertIsNotEnabled()
+        compose.onNodeWithTag("qh-new-project-name").performTextInput("  工作  ")
+        compose.onNodeWithText("创建").assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals("工作", createdName) }
+    }
+
+    @Test
+    fun qhEditCategoryDialogSavesNameColorAndIcon() {
+        var saved: Triple<String, String, String>? = null
+        val category = TaskCategory(id = "work", name = "工作", color = "#E26D68", icon = "🎯")
+        compose.setContent {
+            TestTheme {
+                QhEditCategoryDialog(
+                    category = category,
+                    onDismiss = {},
+                    onSave = { name, color, icon -> saved = Triple(name, color, icon) },
+                )
+            }
+        }
+        compose.onNodeWithTag("qh-edit-category-name").performTextReplacement("项目")
+        compose.onNodeWithText("保存").performClick()
+        compose.runOnIdle {
+            assertEquals("项目", saved?.first)
+            assertEquals("#E26D68", saved?.second)
+            assertEquals("🎯", saved?.third)
+        }
+    }
+
+    @Test
+    fun qhTagNameDialogCreatesTagForSelectedProject() {
+        var confirmed: Pair<String, String>? = null
+        compose.setContent {
+            TestTheme {
+                QhTagNameDialog(
+                    title = "新建标签",
+                    projects = listOf(
+                        TaskProject(id = "inbox", name = "收集箱", color = "#5479D4"),
+                        TaskProject(id = "work", name = "工作", color = "#61B69E"),
+                    ),
+                    initialProjectId = "work",
+                    onDismiss = {},
+                    onConfirm = { projectId, name -> confirmed = projectId to name },
+                )
+            }
+        }
+        compose.onNodeWithText("新建标签").assertIsDisplayed()
+        compose.onNodeWithTag("qh-tag-name").performTextInput("紧急")
+        compose.onNodeWithText("保存").performClick()
+        compose.runOnIdle { assertEquals("work" to "紧急", confirmed) }
+    }
+
+    @Test
+    fun qhConfirmDialogRunsConfirmAndDismissActions() {
+        var visible by mutableStateOf(true)
+        var confirmed = 0
+        var dismissed = 0
+        compose.setContent {
+            TestTheme {
+                if (visible) {
+                    QhConfirmDialog(
+                        title = "删除筛选器？",
+                        message = "将删除当前筛选器，任务不会被删除。",
+                        confirmLabel = "删除",
+                        destructive = true,
+                        onConfirm = {
+                            confirmed++
+                            visible = false
+                        },
+                        onDismiss = {
+                            dismissed++
+                            visible = false
+                        },
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText("删除筛选器？").assertIsDisplayed()
+        compose.onNodeWithText("删除").performClick()
+        compose.runOnIdle {
+            assertEquals(1, confirmed)
+            visible = true
+        }
+        compose.onNodeWithText("取消").performClick()
+        compose.runOnIdle {
+            assertEquals(1, dismissed)
+            assertEquals(1, confirmed)
+        }
     }
 
     @Test

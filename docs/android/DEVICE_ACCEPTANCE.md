@@ -22,8 +22,8 @@
 ```
 
 - JVM 单测：66 个，0 失败。
-- Lint：0 error，87 warning。
-- Compose 交互回归：36 个，70.484 秒，全部通过。
+- Lint：0 error，85 warning。
+- Compose 交互回归：44 个，100.975 秒，全部通过。
 - 独立 `DevicePerformanceTest`：2/2，11.701 秒，通过（基础 R8 交互，不是 500 条门禁）。
 - `tools/qh_usage_audit.sh`：
   - 页面层 Material3 视觉组件：0；
@@ -111,6 +111,11 @@
 - `docs/android/evidence/pages/settings-light.png`
 - `docs/android/evidence/pages/settings-light-bottom.png`
 - `docs/android/evidence/pages/settings-dark.png`
+- `docs/android/evidence/pages/sync-settings-light.png`
+- `docs/android/evidence/pages/sync-server-light.png`
+- `docs/android/evidence/pages/manage-new-project-light.png`
+- `docs/android/evidence/pages/manage-new-tag-light.png`
+- `docs/android/evidence/pages/manage-tags-light.png`
 - `docs/android/evidence/pages/today-font200.png`
 - `docs/android/evidence/pages/matrix-font200.png`
 - `docs/android/evidence/pages/calendar-month-font200.png`
@@ -145,6 +150,14 @@
   `TotalTime` 约 917ms），实际走查任务、矩阵、日历和抽屉设置页。
 - 矩阵：滚动左上象限时右上象限保持位置；点击象限任务卡打开编辑器。
 - 设置：侧栏打开设置，返回后回到今天页。
+- 同步设置：打开“同步与备份”，清辉服务器、思源兼容同步和本地 JSON 备份分区可见；
+  子页返回后恢复设置页。
+- 登录校验：服务器地址非 http(s)、邮箱不含 `@` 或密码少于 8 位时，“登录并同步”禁用；
+  字段补齐后触发登录回调。密码、思源 Token 和 S3 Secret 均提供显示/隐藏切换。
+- 冲突弹窗：手机版与服务器版并列展示，“保留手机版”回调 `useRemote=false`，
+  “采用远端版/远端删除”回调 `useRemote=true`。
+- 管理弹窗：新建清单、编辑分类、标签新建和筛选器删除确认均可在 390×844 下保存或取消；
+  原有颜色、图标和危险色语义不变。
 - 首次保存带提醒任务时系统依次展示通知和精确闹钟授权页；这是 Android 系统权限
   流程，不属于品牌页面。
 
@@ -163,13 +176,17 @@
 ## 6. 残余风险
 
 - 46 个图标已经全部使用 `design/icons/svg/`；QhIcon 内部临时 Material 映射为 0。
-- 任务、矩阵、日历页面的具体编排仍在 `MainActivity.kt`（4632 行）；共享页头外壳
+- 任务、矩阵、日历页面的具体编排仍在 `MainActivity.kt`（4019 行）；共享页头外壳
   已是 `QhPageHeader`。
 - 日历筛选条、月份 Pager、月页展开布局、年视图、页头菜单和选中日任务列表均已独立；
   `MainActivity.kt` 只保留页面编排、数据投影和回调。
 - 第一批页面 `MaterialTheme.colorScheme.*` 品牌取色为 0。
 - `QhTaskEditor` 已拆为主状态 729 行、顶部栏、高级面板和选择器四个文件；
   外部 props、回调和 `QhTaskEditorResult` 未改变。
+- 同步设置、服务器登录、S3 和冲突弹窗已迁到 `QhSyncSettings.kt`；页面层只传状态
+  和回调，网络、Keystore 和数据库副作用仍留在 `MainActivity` 既有同步链路。
+- 清单/分类/标签管理弹窗已迁到 `QhManagementDialogs.kt`；归档、删除和筛选器
+  删除确认统一使用 `QhConfirmDialog`。
 - 并排图已生成，但 Harmony 输入不是 390×844 逻辑视口，尚未完成真正同视口金标
   和同手势录屏。
 - 本轮未重新跑 Release 性能门禁，沿用上一轮模拟器基线仅作参考。
@@ -194,7 +211,8 @@ Harmony 工作树在本轮只读，未修改其未提交改动。
 - 实际 versionName：`1.2.0`；versionCode：`20`；本轮未修改版本号。
 - 文件大小：`2,144,452` bytes（约 2.0 MiB）。
 - SHA-256：
-  `46481293af66c143bb85634c0bb6adff9cb95dcd2dea3c92610cb3e577cb226c`。
-- `emulator-5556` 安装 release 后冷启动、任务、矩阵、日历、设置均正常。
+  `9dac400ca2a9765a18159ecc86b22ea177a0de99f08b6912e2998c2520b562c1`。
+- `emulator-5556` 安装 release 后冷启动 `COLD`，`TotalTime` 约 587ms；
+  任务、矩阵、日历和设置页均正常打开。
 - 独立设备测试 APK 安装后 `DevicePerformanceTest` 2/2 通过，仅验证 R8 包可启动
   和基础交互；500 条完整性能门禁仍按用户要求挂起。

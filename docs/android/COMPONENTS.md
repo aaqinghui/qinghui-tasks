@@ -68,6 +68,11 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 | `QhCalendarPageHeader` | `QhCalendarPageHeader.kt` | 抽屉、月份标题/副标题、前后月、搜索槽位和溢出菜单 |
 | `QhCalendarOverflowMenu` | `QhCalendarOverflowMenu.kt` | 视图模式、月历样式、周网格和菜单动作，带选中/禁用态 |
 | `QhCalendarSelectedDayTasks` | `QhCalendarSelectedDayTasks.kt` | 选中日标题、计数、添加/关闭、活动/已完成任务、空态和重复实例菜单 |
+| `QhSyncSettings` | `QhSyncSettings.kt` | 清辉服务器入口、思源兼容同步、S3 入口、自动同步、备份和冲突入口 |
+| `QhSyncServerSettings` | `QhSyncSettings.kt` | 服务器地址、登录/注册、显示名称、密码显隐、会话状态、自动同步、错误和加载 |
+| `QhS3Settings` | `QhSyncSettings.kt` | Endpoint、Bucket、对象路径、Region、Access Key、Secret 显隐、测试、保存和清除确认 |
+| `QhSyncConflictDialog` | `QhSyncSettings.kt` | 手机/服务器冲突列表，保留本机、采用远端和取消 |
+| `QhManagementDialogs` | `QhManagementDialogs.kt` | 新建/编辑清单、新建/编辑分类、标签新建/重命名和通用确认弹窗 |
 | `QhTaskEditor` | `QhTaskEditor.kt` | 主状态、脏检查、保存/删除/重复范围、主字段和工具区编排 |
 | `QhTaskEditorTopBar` | `QhTaskEditorTopBar.kt` | 返回、清单、优先级、保存、更多，以及高级页顶部栏 |
 | `QhTaskEditorAdvanced` | `QhTaskEditorAdvanced.kt` | 分类、父任务、结束时间、提醒、看板、链接、删除、标签和检查项编辑 |
@@ -107,6 +112,12 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 `QhCalendarYearView`；页头由 `QhCalendarPageHeader` / `QhCalendarOverflowMenu`
 统一，选中日展开卡由 `QhCalendarSelectedDayTasks` 负责。页面只保留选中日期、
 筛选状态、数据投影和回调。
+
+同步设置与冲突处理已从 `MainActivity.kt` 抽到 `QhSyncSettings.kt`：
+页面只传服务器、思源、S3 的初始值、`syncing`/`syncStatus` 和回调，网络、
+Keystore、数据库读写仍由 `MainActivity` 的既有同步链路执行。
+清单/分类/标签编辑和归档、删除确认已抽到 `QhManagementDialogs.kt`，
+`WorkspaceManagementScreen` 与 `TaskFilterUi` 只负责状态和业务回调。
 
 ### 页面级组件契约
 
@@ -164,8 +175,13 @@ HarmonyOS 对齐时不要求复制 Compose 结构，但必须保留：当前时�
 - 页面层 `MaterialTheme.colorScheme.*` 品牌取色：`0`。第一批页面已改用
   `Ink`、`Muted`、`MutedStrong`、`Blue`、`BlueSoft`、`Canvas`、
   `HighRed`、`RedSoft` 等语义 token。
-- `MainActivity.kt` 已从 5324 行降至 4632 行，仍承载任务/矩阵/日历页面的具体编排、
-  日历投影和同步弹层；新增功能继续禁止堆入该文件。
+- `MainActivity.kt` 已从 5324 行降至 4019 行，仍承载任务/矩阵/日历页面的具体编排、
+  日历投影和同步副作用；同步设置、冲突和管理弹窗已迁到 design 目录，
+  新增功能继续禁止堆入该文件。
+- 同步设置、S3 配置和冲突弹窗不再使用页面私有 Composable；
+  `QhSyncSettings.kt` 只接收状态和回调，token/密码不会写入日志或测试夹具。
+- 清单/分类/标签编辑和归档、删除确认统一使用 `QhManagementDialogs.kt`；
+  保留原有字段校验、颜色/图标选择和危险色语义。
 - `QhTaskEditor.kt` 已拆为状态编排主文件 729 行、顶部栏、高级面板和选择器四个文件；
   外部 props、回调和 `QhTaskEditorResult` 未改变。
 - `QhGoldenSeedActivity` 只从 debug fixture asset 读取任务；共享 fixture 为 `v1`，
@@ -193,7 +209,7 @@ SVG 文件数量、Gallery 数据一致性、debug Activity 注册和第一批�
 
 ## 6. 下一批计划
 
-1. 继续拆分同步设置弹窗和剩余日历数据投影，缩小 `MainActivity.kt`。
+1. 继续拆分日历数据投影和剩余任务编排，缩小 `MainActivity.kt`。
 2. 与 HarmonyOS 使用同一组 390×844 页面金标、200% 字体和手势脚本做并排验收。
 3. 按 `tools/qh_usage_audit.sh --strict` 保持五项静态欠账和 fixture 一致性为 0 欠账。
 

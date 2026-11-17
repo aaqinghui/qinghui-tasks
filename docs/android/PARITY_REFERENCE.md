@@ -93,6 +93,11 @@ adb -s emulator-5556 shell am start -W \
 | 矩阵 | 浅色 | `matrix-light.png` | 底栏切到矩阵 |
 | 设置 | 浅色/深色 | `settings-light.png`、`settings-dark.png` | 抽屉 → 设置 |
 | 设置底栏顺序 | 浅色 | `settings-light-bottom.png` | 设置页向下滚动到主导航 |
+| 同步设置 | 浅色 | `sync-settings-light.png` | 设置 → 同步与备份；含服务器、思源、S3 和备份分区 |
+| 服务器登录 | 浅色 | `sync-server-light.png` | 同步与备份 → 配置；空表单时主按钮禁用 |
+| 新建清单 | 浅色 | `manage-new-project-light.png` | 抽屉 → 管理 → 新建 |
+| 新建标签 | 浅色 | `manage-new-tag-light.png` | 抽屉 → 管理 → 标签 → 新建 |
+| 标签列表 | 浅色 | `manage-tags-light.png` | 保存新标签后的按清单分组列表 |
 | 今天空态 | 浅色 | `today-empty.png` | 固定数据 `empty` 场景，无任务 |
 | 200% 今天 | 深色 | `today-font200.png` | 系统 `font_scale=2.0` 后重开今天页 |
 | 200% 矩阵 | 深色 | `matrix-font200.png` | 系统 `font_scale=2.0` 后打开矩阵 |
@@ -136,6 +141,11 @@ Android / Harmony 并排图、差异热图和图标覆盖位于 `evidence/parity
   check 图标表达，不新增业务选项。
 - `QhCalendarSelectedDayTasks`：选中日标题/计数、添加/关闭、活动任务、已完成
   分组和空态，内部统一使用 `QhTaskRow`。
+- `QhSyncSettings`：清辉服务器、思源兼容同步、S3 入口、自动同步、本地备份和冲突
+  入口；子页为 `QhSyncServerSettings` / `QhS3Settings`，只接收状态和回调。
+- `QhSyncConflictDialog`：手机与服务器版本并列，保留本机、采用远端和取消。
+- `QhManagementDialogs`：新建/编辑清单、新建/编辑分类、标签新建/重命名和
+  `QhConfirmDialog`；Workspace 管理和筛选器删除复用同一确认弹窗。
 - `QhTaskEditor`：主顶部栏为返回、清单、优先级、保存、更多；主内容为完成、
   日期/时间、重复、标题、描述、检查项、标签；高级区为分类、上级任务、结束时间、
   提醒、看板、链接和删除。组件只接收固定 props 和回调，不依赖主页面私有状态。
