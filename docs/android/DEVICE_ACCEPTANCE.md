@@ -21,7 +21,7 @@
 ./gradlew :device-tests:assembleDebug
 ```
 
-- JVM 单测：75 个，0 失败。
+- JVM 单测：76 个，0 失败。
 - Lint：0 error，85 warning。
 - Compose 交互回归：44 个，84.156 秒，全部通过。
 - 独立 `DevicePerformanceTest`：2/2，11.701 秒，通过（基础 R8 交互，不是 500 条门禁）。

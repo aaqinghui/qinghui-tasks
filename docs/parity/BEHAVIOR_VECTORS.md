@@ -95,7 +95,8 @@ Android 使用真实 `todayTaskOccurrences`、`overdueTaskOccurrences` 和
 ./gradlew :app:testDebugUnitTest --tests 'com.qinghui.tasks.BehaviorVectorsTest'
 ```
 
-当前通过：75 个 JVM 单测总数，`BehaviorVectorsTest` 6 个测试方法覆盖 25 个向量。
+当前通过：76 个 JVM 单测总数，`BehaviorVectorsTest` 7 个测试方法覆盖 25 个向量
+（其中一个方法导出 Android 实际结果供 comparator 使用）。
 
 已做负向验证：临时把 `quick-add-relative-chinese-time.title` 改成
 `交周报-故意错误` 后测试失败，恢复后通过；说明测试读取向量而不是复制期望值。
@@ -117,7 +118,60 @@ HarmonyOS 需要实现两个薄层：
 建议 Harmony 增加一个 `behavior-vectors` 脚本或测试类，把结果写成
 `docs/harmony/evidence/behavior-vectors.json`，再由同一 comparator 汇总。
 
-## 5. 失败定位
+## 5. 通用比较器
+
+脚本：`tools/behavior_vectors_compare.py`
+
+```bash
+python3 tools/behavior_vectors_compare.py \
+  --actual docs/harmony/evidence/behavior-vectors.json
+```
+
+可选 `--expected` 指定期望文件，`--json-out` 输出机器可读报告。
+
+实际 JSON 格式：
+
+```json
+{
+  "version": 1,
+  "source": "harmony",
+  "results": {
+    "quickAdd": [
+      {"id": "quick-add-relative-chinese-time", "actual": {"title": "交周报", "dueDate": "2026-11-18"}}
+    ],
+    "repeat": [],
+    "matrix": [],
+    "views": [],
+    "dateLabels": []
+  }
+}
+```
+
+- `results.<category>[]` 必须包含稳定 `id`。
+- 实际字段放 `actual` 对象；也兼容示例格式里的 `expected` 对象或直接平铺字段。
+- comparator 只比较共享向量声明的字段；额外实际字段不判失败。
+- 数组按顺序比较，`null` 与空数组不相等。
+- 缺少 id、多余 id、重复 id 均退出 1。
+
+Android 生成正样例：
+
+```bash
+./gradlew :app:testDebugUnitTest \
+  --tests 'com.qinghui.tasks.BehaviorVectorsTest.exportAndroidActualResultsForComparator'
+python3 tools/behavior_vectors_compare.py \
+  --actual app/build/test-results/behavior-vectors-android.json
+```
+
+仓库保存的正样例：`tools/testdata/behavior-vectors/android-actual.json`。
+负样例：
+
+- `negative-field.json`：标题字段错误。
+- `negative-missing-id.json`：缺少一个 repeat id。
+- `negative-extra-id.json`：多出一个 matrix id。
+
+三个负样例都应报告具体 id/字段并退出 1。
+
+## 6. 失败定位
 
 1. 先看失败信息中的 `id` 和字段名。
 2. quickAdd 失败：检查日期/时间正则、提前提醒扣减、元数据移除后的净标题。

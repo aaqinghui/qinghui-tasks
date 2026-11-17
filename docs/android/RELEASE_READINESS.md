@@ -38,14 +38,14 @@
 
 | 检查 | 结果 |
 | --- | --- |
-| `./gradlew :app:testDebugUnitTest` | 75/75 通过 |
+| `./gradlew :app:testDebugUnitTest` | 76/76 通过 |
 | `./gradlew :app:assembleDebug` | 通过 |
 | `./gradlew :app:lintDebug` | 0 error，85 warning |
 | `./gradlew :app:assembleDebugAndroidTest` | 通过 |
 | `./gradlew :app:assembleRelease` | 通过 |
 | `./gradlew :device-tests:assembleDebug` | 通过 |
 | `InteractionRegressionTest` | 44/44，84.156 秒 |
-| `BehaviorVectorsTest` | 6 个测试方法 / 25 个共享向量全部通过 |
+| `BehaviorVectorsTest` | 7 个测试方法 / 25 个共享向量全部通过 |
 | `DevicePerformanceTest#quickAddStaysAttachedWhenFocusMovesBetweenFields` | 1/1；运行前 `pm clear`，连续 3 次通过 |
 | `tools/qh_usage_audit.sh --strict` | 退出码 0，全部欠账为 0 |
 | `tools/qh_page_goldens.sh` | 退出码 0，390×844 页面金标已重生成 |
