@@ -23,7 +23,8 @@
 - [DONE] 任务完成 Snackbar 撤销；任务页保留已完成分区。
 - [DONE] 快速录入、编辑、删除、返回层级和重启恢复的模拟器回归。
 - [DONE] 拆分 `MainActivity.kt` 的页面与领域逻辑，新增代码不继续堆入；
-  当前 2777 行、结构门禁 2800 行。后续把同步/备份接线抽为 `SyncController`。
+  当前 2367 行、结构门禁 2500 行；同步/备份已抽为 `SyncController`。
+  后续继续拆设置导航、文件 launcher、外部日历和编辑器草稿状态。
 
 验收：P0 功能在 `emulator-5556` 完整走通；`testDebugUnitTest`、
 `assembleDebug`、`lintDebug` 全部通过。
@@ -95,8 +96,8 @@
 
 ## 已知风险
 
-- `MainActivity.kt` 已降至 2777 行；服务器登录、思源/S3 测试、备份和同步状态
-  仍需抽成独立控制器，禁止把新功能继续堆入应用壳。
+- `MainActivity.kt` 已降至 2367 行；设置弹层/子页导航、ActivityResult launcher、
+  外部日历和编辑器草稿状态仍在应用壳，禁止把新功能继续堆入。
 - `SharedPreferences` 元数据与任务表不在同一事务，HTTP 同步前需迁移。
 - 默认 Android 镜像的系统导航条可能覆盖底栏；必须使用 WindowInsets 验收。
 - 真实思源服务器和 S3 环境未纳入自动测试，需保留 mock 与手工验收说明。

@@ -46,8 +46,9 @@ NotificationScheduler -> AlarmManager -> ReminderReceiver
 
 ### 当前需要偿还的债
 
-- `MainActivity.kt` 已降至 2777 行，并建立 2800 行结构门禁；服务器登录、
-  思源/S3 测试、备份导入导出和同步状态仍混在应用壳，下一步抽 `SyncController`。
+- `MainActivity.kt` 已降至 2367 行，并建立 2500 行结构门禁；账号、同步、
+  思源/S3、备份导入导出和冲突处理已收口到 `sync/SyncController.kt`。
+  设置弹层显隐、ActivityResult launcher、外部日历和编辑器草稿状态仍需继续拆分。
 - 项目/分类/文件夹/标签/看板列在 `SharedPreferences`，无法和任务原子写入。
 - `TaskDatabase.upsertAll()` 只做增量 upsert；删除标签等批量更新不会清空其它任务。
 - 重复规则和自然语言解析覆盖有限，缺少系统边界测试。
