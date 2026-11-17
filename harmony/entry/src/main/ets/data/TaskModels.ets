@@ -121,9 +121,44 @@ export class TaskTag {
   }
 }
 
+export class CompletedTasksMode {
+  static readonly show: string = 'show';
+  static readonly collapse: string = 'collapse';
+  static readonly hide: string = 'hide';
+
+  static values(): string[] {
+    return [CompletedTasksMode.show, CompletedTasksMode.collapse, CompletedTasksMode.hide];
+  }
+
+  static isValid(value: string): boolean {
+    return CompletedTasksMode.values().indexOf(value) >= 0;
+  }
+
+  static label(value: string): string {
+    if (value === CompletedTasksMode.show) {
+      return '展开';
+    }
+    if (value === CompletedTasksMode.hide) {
+      return '隐藏';
+    }
+    return '折叠';
+  }
+
+  static description(value: string): string {
+    if (value === CompletedTasksMode.show) {
+      return '已完成任务持续显示在任务列表中';
+    }
+    if (value === CompletedTasksMode.hide) {
+      return '只从任务视图收起，归档、通知和同步数据仍会保留';
+    }
+    return '任务列表只显示已完成数量，点开后查看';
+  }
+}
+
 export class TaskView {
   static readonly inbox: string = 'inbox';
   static readonly today: string = 'today';
+  static readonly upcoming: string = 'upcoming';
   static readonly project: string = 'project';
 
   type: string;
@@ -144,8 +179,28 @@ export class TaskView {
     return new TaskView(TaskView.today, '', '今天');
   }
 
+  static upcomingView(): TaskView {
+    return new TaskView(TaskView.upcoming, '', '未来 7 天');
+  }
+
   static projectView(projectId: string, title: string): TaskView {
     return new TaskView(TaskView.project, projectId, title);
+  }
+}
+
+export class FutureTaskGroup {
+  date: string;
+  title: string;
+  active: Task[] = [];
+  completed: Task[] = [];
+
+  constructor(date: string, title: string) {
+    this.date = date;
+    this.title = title;
+  }
+
+  isEmpty(): boolean {
+    return this.active.length === 0 && this.completed.length === 0;
   }
 }
 
@@ -153,12 +208,26 @@ export class TaskViewData {
   overdue: Task[] = [];
   current: Task[] = [];
   completed: Task[] = [];
+  futureGroups: FutureTaskGroup[] = [];
 
   activeCount(): number {
-    return this.overdue.length + this.current.length;
+    let count = this.overdue.length + this.current.length;
+    const seen: Record<string, boolean> = {};
+    this.futureGroups.forEach((group: FutureTaskGroup) => {
+      group.active.forEach((task: Task) => {
+        if (seen[task.id] !== true) {
+          seen[task.id] = true;
+          count += 1;
+        }
+      });
+    });
+    return count;
   }
 
   isEmpty(): boolean {
-    return this.overdue.length === 0 && this.current.length === 0 && this.completed.length === 0;
+    return this.overdue.length === 0 &&
+      this.current.length === 0 &&
+      this.completed.length === 0 &&
+      this.futureGroups.length === 0;
   }
 }

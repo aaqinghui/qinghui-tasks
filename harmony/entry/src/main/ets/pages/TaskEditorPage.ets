@@ -44,6 +44,7 @@ import {
   QhTextField,
   QhTextButton
 } from '../components/QhPrimitives';
+import { groupTagsByProject, ProjectTagGroup } from '../data/TaskManagementLogic';
 
 @ComponentV2
 export struct TaskEditorPage {
@@ -682,20 +683,37 @@ export struct TaskEditorPage {
   @Builder
   tagSection() {
     this.optionLabel('标签')
-    Flex({ wrap: FlexWrap.Wrap }) {
-      ForEach(this.tags, (tag: TaskTag) => {
-        QhChip({
-          label: `#${tag.name}`,
-          selected: this.tagIds.indexOf(tag.id) >= 0,
-          dark: this.dark,
-          onTap: () => {
-            this.toggleTag(tag.id);
+    ForEach(groupTagsByProject(this.projects, this.tags), (group: ProjectTagGroup) => {
+      Column({ space: QhSpacing.xs }) {
+        Text(group.project.id === 'inbox' ? '收集箱' : group.project.name)
+          .width('100%')
+          .fontSize(QhType.labelLargeSize)
+          .fontColor(qhColors(this.dark).mutedStrong)
+        if (group.tags.length === 0) {
+          Text('暂无标签')
+            .width('100%')
+            .fontSize(QhType.bodySmallSize)
+            .fontColor(qhColors(this.dark).muted)
+        } else {
+          Flex({ wrap: FlexWrap.Wrap }) {
+            ForEach(group.tags, (tag: TaskTag) => {
+              QhChip({
+                label: `#${tag.name}`,
+                selected: this.tagIds.indexOf(tag.id) >= 0,
+                dark: this.dark,
+                onTap: () => {
+                  this.toggleTag(tag.id);
+                }
+              })
+                .margin({ right: QhSpacing.xs, bottom: QhSpacing.xs })
+            }, (tag: TaskTag) => tag.id)
           }
-        })
-          .margin({ right: QhSpacing.xs, bottom: QhSpacing.xs })
-      }, (tag: TaskTag) => tag.id)
-    }
-    .width('100%')
+          .width('100%')
+        }
+      }
+      .width('100%')
+      .alignItems(HorizontalAlign.Start)
+    }, (group: ProjectTagGroup) => group.project.id)
   }
 
   @Builder

@@ -1,5 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
+import { CompletedTasksMode } from './TaskModels';
 
 const PREFERENCES_NAME: string = 'qinghui_settings';
 const THEME_MODE_KEY: string = 'theme_mode';
@@ -7,6 +8,7 @@ const CALENDAR_VIEW_KEY: string = 'calendar_view';
 const CALENDAR_SELECTED_DATE_KEY: string = 'calendar_selected_date';
 const CALENDAR_CATEGORY_KEY: string = 'calendar_category';
 const CALENDAR_MONTH_STYLE_KEY: string = 'calendar_month_style';
+const COMPLETED_TASKS_MODE_KEY: string = 'completed_tasks_mode';
 
 export class ThemeMode {
   static readonly system: string = 'system';
@@ -94,5 +96,20 @@ export class AppPreferences {
 
   async setCalendarMonthStyle(value: string): Promise<void> {
     await this.setString(CALENDAR_MONTH_STYLE_KEY, value);
+  }
+
+  async getCompletedTasksMode(): Promise<string> {
+    const value = await this.getString(
+      COMPLETED_TASKS_MODE_KEY,
+      CompletedTasksMode.collapse
+    );
+    return CompletedTasksMode.isValid(value) ? value : CompletedTasksMode.collapse;
+  }
+
+  async setCompletedTasksMode(value: string): Promise<void> {
+    await this.setString(
+      COMPLETED_TASKS_MODE_KEY,
+      CompletedTasksMode.isValid(value) ? value : CompletedTasksMode.collapse
+    );
   }
 }

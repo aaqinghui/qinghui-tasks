@@ -9,9 +9,11 @@ export struct TaskDrawer {
   @Param selectedView: TaskView = TaskView.todayView();
   @Param inboxCount: number = 0;
   @Param todayCount: number = 0;
+  @Param upcomingCount: number = 0;
   @Param dark: boolean = false;
   @Event onClose: () => void = () => {};
   @Event onSelectView: (view: TaskView) => void = (view: TaskView) => {};
+  @Event onOpenManagement: () => void = () => {};
   @Event onOpenSettings: () => void = () => {};
 
   private isSelected(type: string, projectId: string): boolean {
@@ -106,12 +108,21 @@ export struct TaskDrawer {
               }
             )
             this.navItem(
-              'calendar',
+              'today',
               '今天',
               this.todayCount,
               this.isSelected(TaskView.today, ''),
               (): void => {
                 this.onSelectView(TaskView.todayView());
+              }
+            )
+            this.navItem(
+              'event_note',
+              '未来 7 天',
+              this.upcomingCount,
+              this.isSelected(TaskView.upcoming, ''),
+              (): void => {
+                this.onSelectView(TaskView.upcomingView());
               }
             )
             Row()
@@ -125,14 +136,16 @@ export struct TaskDrawer {
                 .fontWeight(QhWeights.semibold)
                 .fontColor(qhColors(this.dark).mutedStrong)
               Blank()
-              Text(`${this.projects.filter((project: TaskProject) => project.id !== 'inbox').length}`)
+              Text(`${this.projects.filter((project: TaskProject) =>
+                project.id !== 'inbox' && !project.archived).length}`)
                 .fontSize(QhType.labelMediumSize)
                 .fontColor(qhColors(this.dark).muted)
             }
             .width('100%')
             .padding({ left: QhSpacing.md, right: QhSpacing.md })
             ForEach(
-              this.projects.filter((project: TaskProject) => project.id !== 'inbox'),
+              this.projects.filter((project: TaskProject) =>
+                project.id !== 'inbox' && !project.archived),
               (project: TaskProject) => {
                 this.navItem(
                   'list',
@@ -146,7 +159,8 @@ export struct TaskDrawer {
               },
               (project: TaskProject) => project.id
             )
-            if (this.projects.filter((project: TaskProject) => project.id !== 'inbox').length === 0) {
+            if (this.projects.filter((project: TaskProject) =>
+              project.id !== 'inbox' && !project.archived).length === 0) {
               Text('暂无项目')
                 .width('100%')
                 .padding({ left: QhSpacing.md, top: QhSpacing.xs, bottom: QhSpacing.xs })
@@ -158,6 +172,9 @@ export struct TaskDrawer {
               .height(1)
               .backgroundColor(qhColors(this.dark).line)
               .margin({ top: QhSpacing.sm, bottom: QhSpacing.sm })
+            this.navItem('tune', '管理', 0, false, (): void => {
+              this.onOpenManagement();
+            })
             this.navItem('settings', '设置', 0, false, (): void => {
               this.onOpenSettings();
             })

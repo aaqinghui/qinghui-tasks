@@ -242,3 +242,26 @@ M4a 快速录入、编辑器 Sheet、高级字段和今天区段卡证据在
 - Debug HAP 不能作为正式发布包；
 - 当前使用 Command Line Tools 的全局 `hvigorw`，没有仓库 wrapper；
 - HAP、签名中间文件和真实用户数据不进入 Git。
+
+## 9. M7 验证命令与结果
+
+```bash
+cd harmony
+hvigorw test --mode module -p product=default \
+  -p module=entry@default --no-daemon
+export QH_HDC_TARGET=127.0.0.1:15556
+python3 scripts/seed-tasks-meta-fixture.py all
+python3 scripts/capture-tasks-meta-evidence.py
+python3 scripts/verify-database-lifecycle.py
+```
+
+结果：
+
+- Hypium 86/86 通过；
+- HAP 构建、签名、安装成功；
+- 全新安装 v2 与 v1→v2 升级通过，旧任务保留；
+- 390×844 浅色/深色/200% 字号截图已保存到
+  `docs/harmony/evidence/tasks-meta/`；
+- `verify-tasks-meta.py` 为部分自动化，完整链路尚未在时间盒内稳定跑通，
+  不得写成全量设备通过；
+- 代理提醒仍受模拟器控制名单限制，通知实际触发未验证。

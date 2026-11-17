@@ -1,8 +1,14 @@
 import { common } from '@kit.AbilityKit';
 import { relationalStore } from '@kit.ArkData';
 import { Task, TaskCategory, TaskProject, TaskTag, TaskView, TaskViewData } from './TaskModels';
-import { buildTaskViewData, cloneTask, withCompleted, withDeleted } from './TaskLogic';
+import { cloneTask, withCompleted, withDeleted } from './TaskLogic';
+import { buildTaskPageViewData } from './TaskViewLogic';
 import { publishTaskChanged } from './TaskChangeBus';
+import {
+  categoryUsageCount,
+  normalizeMetadataName,
+  removeTagFromTask
+} from './TaskManagementLogic';
 
 const DATABASE_NAME: string = 'qinghui_tasks.db';
 const DATABASE_VERSION: number = 2;
@@ -269,7 +275,7 @@ export class TaskRepository {
   }
 
   async getTaskView(view: TaskView, today: string): Promise<TaskViewData> {
-    return buildTaskViewData(await this.getAllTasks(), view, today);
+    return buildTaskPageViewData(await this.getAllTasks(), view, today);
   }
 
   async insertTask(task: Task): Promise<void> {
@@ -366,6 +372,34 @@ export class TaskRepository {
     );
   }
 
+  async renameProject(projectId: string, name: string): Promise<boolean> {
+    if (projectId === DEFAULT_PROJECT_ID || normalizeMetadataName(name).length === 0) {
+      return false;
+    }
+    const project = (await this.getProjects())
+      .find((item: TaskProject) => item.id === projectId);
+    if (project === undefined) {
+      return false;
+    }
+    project.name = normalizeMetadataName(name);
+    await this.upsertProject(project);
+    return true;
+  }
+
+  async setProjectArchived(projectId: string, archived: boolean): Promise<boolean> {
+    if (projectId === DEFAULT_PROJECT_ID) {
+      return false;
+    }
+    const project = (await this.getProjects())
+      .find((item: TaskProject) => item.id === projectId);
+    if (project === undefined) {
+      return false;
+    }
+    project.archived = archived;
+    await this.upsertProject(project);
+    return true;
+  }
+
   async getCategories(): Promise<TaskCategory[]> {
     const result = await this.requireStore().querySql(
       'SELECT id, name, color, icon, updated_at FROM categories ORDER BY name ASC'
@@ -402,6 +436,17 @@ export class TaskRepository {
     );
   }
 
+  async deleteCategory(categoryId: string): Promise<number> {
+    const usage = categoryUsageCount(await this.getAllTasks(), categoryId);
+    if (usage > 0) {
+      return usage;
+    }
+    const predicates = new relationalStore.RdbPredicates('categories');
+    predicates.equalTo('id', categoryId);
+    await this.requireStore().delete(predicates);
+    return 0;
+  }
+
   async getTags(): Promise<TaskTag[]> {
     const result = await this.requireStore().querySql(
       'SELECT id, project_id, name FROM tags ORDER BY name ASC'
@@ -431,5 +476,39 @@ export class TaskRepository {
        updated_at = excluded.updated_at`,
       [tag.id, tag.projectId, tag.name, Date.now()]
     );
+  }
+
+  async deleteTag(tagId: string): Promise<number> {
+    const store = this.requireStore();
+    const tasks = await this.getAllTasks();
+    const changed: Task[] = [];
+    const now = Date.now();
+    tasks.forEach((task: Task) => {
+      const result = removeTagFromTask(task, tagId, now);
+      if (result.changed) {
+        changed.push(result.task);
+      }
+    });
+
+    store.beginTransaction();
+    try {
+      const tagPredicates = new relationalStore.RdbPredicates('tags');
+      tagPredicates.equalTo('id', tagId);
+      await store.delete(tagPredicates);
+      for (let index = 0; index < changed.length; index += 1) {
+        const predicates = new relationalStore.RdbPredicates('tasks');
+        predicates.equalTo('id', changed[index].id);
+        await store.update(this.toValues(changed[index]), predicates);
+      }
+      store.commit();
+    } catch (error) {
+      store.rollBack();
+      throw new Error('Failed to delete tag and clean task references');
+    }
+
+    changed.forEach((task: Task) => {
+      this.notifyChanged(task, 'tag-delete');
+    });
+    return changed.length;
   }
 }
