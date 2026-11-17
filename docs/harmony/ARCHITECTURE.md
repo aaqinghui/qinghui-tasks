@@ -2,7 +2,7 @@
 
 ## 1. 当前范围
 
-`harmony/` 使用 ArkTS、ArkUI、Stage 模型和状态管理 V2，当前 M10 已实现：
+`harmony/` 使用 ArkTS、ArkUI、Stage 模型和状态管理 V2，当前 M11 已实现：
 
 - `RelationalStore` 任务、清单、分类和标签；
 - 今天、收集箱、项目三种任务视图；
@@ -27,9 +27,12 @@
 - 月/周/三日/日和列表视图的只读外部事件、来源色、详情和窗口级去重；
 - 订阅新增、编辑、启停、删除、刷新、子日历显隐和可操作中文错误；
 - 退出、账号切换和 401 时的外部日历缓存清理。
+- 外部分享纯文本到快速录入、300 字标题边界、完整链接描述和独立启动队列；
+- Android 兼容 JSON 备份导出、系统文档选择器、校验确认和事务合并恢复；
+- 导入只补缺失 ID、引用校正、dirty/outbox 标记和提醒重排。
 
 后台定时同步和 Form Kit 仍未实现。外部日历详细设计见
-`EXTERNAL_CALENDAR.md`。
+`EXTERNAL_CALENDAR.md`，分享与备份见 `SHARE_BACKUP.md`。
 
 ## 2. 目录
 
@@ -60,6 +63,10 @@
 | `entry/src/main/ets/data/ReminderRegistry.ets` | 系统 reminderId 到任务实例的持久映射 |
 | `entry/src/main/ets/reminders/ReminderService.ets` | 代理提醒登记、取消、权限和动作回调 |
 | `entry/src/main/ets/data/AppPreferences.ets` | Preferences 外观和日历状态 |
+| `entry/src/main/ets/data/ShareLaunchLogic.ets` | 分享文本归一化、URL 和截断规则 |
+| `entry/src/main/ets/data/ShareLaunchIntents.ets` | Share Kit Want 解析和独立待处理队列 |
+| `entry/src/main/ets/data/TaskBackup.ets` | Android 兼容备份编解码、合并计划和引用校正 |
+| `entry/src/main/ets/data/BackupFileService.ets` | 系统文档选择器和有界文件读写 |
 | `entry/src/main/ets/components/` | 自有 `Qh*`、任务、日历和矩阵组件 |
 | `entry/src/main/ets/theme/` | 共享设计 token 的鸿蒙语义映射 |
 | `entry/src/test/` | Hypium 纯逻辑测试 |
@@ -95,6 +102,11 @@
 `TaskQuickAddSheet` 用有效值 chip 回显日期、时间、提醒、优先级、清单和标签。
 每个 chip 可单独编辑或清除。清除只建立本页抑制状态，不改写原始标题；保存时写
 净标题、日期、时间、单条提醒、清单、标签和优先级。
+
+外部分享由 `EntryAbility` 的 `onCreate` / `onNewWant` 捕获
+`ohos.want.action.sendData`，通过 Share Kit 读取纯文本。分享队列与通知深链队列
+分离；根页先消费分享，再消费通知。超长文本把完整原文放入描述，标题最多 300 字；
+短链接完整进入标题，超长链接完整进入描述。分享只打开快速录入，不自动保存。
 
 ## 5. 任务编辑 Sheet
 
@@ -183,6 +195,10 @@ v1→v2 使用兼容迁移增加 `end_time` 和 `url`，默认空字符串，与
 `conflict_json`，并为筛选器增加 `dirty`。v1/v2 直升 v4 同样保留旧数据；全新安装和
 旧数据保留由
 `scripts/verify-database-lifecycle.py` 覆盖。
+
+M11 不修改数据库 schema。JSON 导入在单个事务内只插入缺失 ID，导入任务统一
+`dirty=1`、服务器版本归零，导入筛选器 dirty，随后由任务变更事件刷新全部主区并
+重排代理提醒。导入不触发服务器写入。
 
 当前标签表以标签 ID 为主键，fixture 中同一共享标签出现在多个项目时，本轮只保存
 首次出现的元数据；任务 `tagIds` 完整保留。未知标签暂不自动创建元数据。
@@ -290,6 +306,8 @@ Hypium 共 124 个用例，覆盖任务、重复、日历矩阵、六视图投�
 - 应用进程完全退出时按钮状态回调只能由系统缓存并在下次启动时补发；
 - 快速录入遇到未知标签只保留在标题 chip，不自动创建标签元数据；
 - Form Kit、后台延迟同步和外部 CalDAV 写入尚未接入。
+- 系统分享面板到应用的真实端到端点击仍需在具备文本分享来源的设备手工验收；
+- M11 深色截图与分享设备截图尚未补齐。
 - 周时间轴窄列仍会按行数截断长标题，重叠任务暂不并排分栏。
 
 ## 13. M7 任务视图与元数据边界
