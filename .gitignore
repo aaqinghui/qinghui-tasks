@@ -15,3 +15,7 @@ server/.venv/
 .idea/
 滴答清单.apk
 .build/
+
+# Generated external-calendar E2E server and intermediate evidence
+/tools/external-calendar-e2e-server/external-calendar-e2e-server
+/docs/android/evidence/external-calendar/.work/
