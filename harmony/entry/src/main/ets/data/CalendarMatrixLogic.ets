@@ -333,6 +333,16 @@ export function buildMatrixBoard(
   return result;
 }
 
+export function filterMatrixTasksByCategories(
+  tasks: Task[],
+  categoryIds: string[]
+): Task[] {
+  if (categoryIds.length === 0) {
+    return tasks;
+  }
+  return tasks.filter((task: Task) => categoryIds.indexOf(task.categoryId) >= 0);
+}
+
 export function taskDateSummary(task: Task, today: string): string {
   if (task.scheduleDate.length === 0) {
     return '未安排日期';

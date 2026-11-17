@@ -160,6 +160,7 @@ export class CompletedTasksMode {
 }
 
 export class TaskView {
+  static readonly all: string = 'all';
   static readonly inbox: string = 'inbox';
   static readonly today: string = 'today';
   static readonly upcoming: string = 'upcoming';
@@ -177,6 +178,10 @@ export class TaskView {
 
   static inboxView(): TaskView {
     return new TaskView(TaskView.inbox, 'inbox', '收集箱');
+  }
+
+  static allView(): TaskView {
+    return new TaskView(TaskView.all, '', '清单');
   }
 
   static todayView(): TaskView {

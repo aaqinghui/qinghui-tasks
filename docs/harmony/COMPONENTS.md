@@ -21,7 +21,7 @@
 | 选择 | `QhSwitch` | on、off |
 | 选择 | `QhRadioButton` | selected |
 | 输入 | `QhTextField` | 单行、多行、错误、禁用 |
-| 导航 | `QhTopBar` | 21/27 标题、13/18 mutedStrong 副标题 |
+| 导航 | `QhTopBar` | 21/27 标题、13/18 或 11/15 mutedStrong 副标题 |
 | 导航 | `QhBottomBar` | 任务、矩阵、日历 |
 | 导航 | `QhSegmented` | 列表/日/月底层分段 |
 | 反馈 | `QhDialog` / `QhSnackbar` | 确认、撤销和错误提示 |
@@ -30,8 +30,9 @@
 | 业务 | `QhSectionHeader` | expanded、collapsed、顺延动作 |
 | 业务 | `QhEmptyState` | `iconKind/icon` 语义图标、普通/错误 tone、72 圆底、28 图标 |
 | 日期 | `QhDatePickerDialog` / `QhTimePickerDialog` | 日期时间选择 |
-| 应用壳 | `TaskDrawer` | 今天、收集箱、项目、设置 |
-| 任务 | `TaskListView` | 3 个连续区段 Surface、12 间距、今天/已完成 |
+| 应用壳 | `TaskPageHeader` | 今天日期/计数、收集箱筛选栏、未来 7 天单行页头 |
+| 应用壳 | `TaskDrawer` | 328vp、分类快捷入口、计数、筛选器、清单、居中管理入口 |
+| 任务 | `TaskListView` | 18vp 区段卡、12 间距、今天/收集箱/未来 7 天/清单、已完成折叠 |
 | 任务 | `TaskQuickAddSheet` | 自然语言解析、可编辑/清除 chips、净标题 |
 | 任务 | `TaskEditorPage` | 95% 底部 Sheet、主区/高级字段、dirty 确认 |
 | 任务 | `RepeatSettingsSheet` | 日/周/月/年、间隔、星期、月日、结束 |
@@ -42,7 +43,7 @@
 | 日历 | `QhCalendarListView` | 按月日期分组、任务状态、跨日和月横滑 |
 | 日历 | `QhCalendarYearView` | 12 月点阵、任务计数、点月跳转、年横滑 |
 | 日历 | `CalendarWorkspace` | 六视图选择、分类筛选、常驻视图和状态恢复 |
-| 矩阵 | `MatrixView` | 分类筛选、2×2 象限、独立滚动 |
+| 矩阵 | `MatrixView` | 全部来源/多分类筛选、2×2 象限、顶部 12vp 间距、独立滚动 |
 | 矩阵 | `MatrixQuadrantView` | 象限标题、计数、独立 `Scroll` |
 | 矩阵 | 任务卡 | 左对齐、左色条、整卡编辑、无完成入口 |
 | 设置 | `SettingsPlaceholderPage` | 跟随系统/浅色/深色 |
@@ -122,14 +123,24 @@
 从左到右：
 
 1. 40 触控区、21 内圆完成框；
-2. 标题、备注和非空元信息；
+2. 标题、备注和可换行元信息（置顶、日期、优先级、提醒、重复、检查项、标签、链接）；
 3. 分类 badge（emoji + 名称）；
 4. 重复实例可选“跳过”动作。
 
 日历展开面板复用同一行；矩阵不复用完成框，而是独立整卡点击卡片。
 
-分类 badge 使用分类色约 10% tint 填充，无描边。今天区段的 header 和任务体
-放在同一张 Surface 内，区段间距离为 12vp。
+分类 badge 使用分类色约 11% tint 填充，无描边。区段卡使用 18vp 圆角，
+header 和任务体放在同一张 Surface 内，区段间距离为 12vp。
+
+### TaskPageHeader / TaskDrawer
+
+- 今天页头为 56vp 标题行 + 日期/待完成行，不显示独立筛选栏；
+- 收集箱、清单和全部任务页头在同一 Surface 内放一条 46vp 筛选栏；
+- 未来 7 天只显示 56vp 标题行；
+- 抽屉宽 328vp，右侧 24vp 圆角；品牌区 44vp logo、搜索/设置图标；
+- 分类快捷入口 68×72vp（大字号 104×92vp），横向滚动；
+- 路线项最小 48vp，计数右对齐；保存筛选器与清单分组显示；
+- 底部只有一个居中的“管理”入口，tune 图标 18vp。
 
 ### TaskQuickAddSheet
 
@@ -165,10 +176,11 @@
 
 ### MatrixView / MatrixQuadrantView
 
-- 顶部横向分类 chips：全部、工作、学习、生活、财务；
-- 2×2 等高网格；
+- 顶部横向 chips：全部来源、工作、学习、生活、财务；支持多选；
+- 2×2 等高网格，四象限顶部与筛选条之间保留 12vp；
 - 每个象限独立 `Scroll`，因此不会互相带动；
-- 卡片最小 64vp，左侧 3vp 色条，标题最多两行；
+- 象限使用 22vp 圆角和 18% 强调色描边；
+- 卡片最小 64vp，左侧 3vp 色条，标题正常两行、最大字号最多六行；
 - 卡片不包含 checkbox、滑动完成或完成菜单；
 - 整张任务卡进入编辑器。
 

@@ -1,0 +1,695 @@
+{
+  "generatedAt": "2026-11-18T06:44:28+08:00",
+  "device": {
+    "android": "emulator-5556",
+    "harmony": "127.0.0.1:15556"
+  },
+  "viewport": {
+    "physical": "1170x2532",
+    "density": 480,
+    "logical": "390x844"
+  },
+  "fixture": "design/parity/fixtures.json",
+  "reference": "Android 1.2.0 QhGoldenSeedActivity + HarmonyOS fixture seeder",
+  "states": [
+    "light",
+    "dark",
+    "font200"
+  ],
+  "screens": [
+    "today",
+    "drawer",
+    "inbox",
+    "matrix",
+    "upcoming"
+  ],
+  "metrics": {
+    "today": {
+      "android": {
+        "header_bottom_vp": 129.0,
+        "first_card_top_vp": 145.0,
+        "header_to_card_gap_vp": 16.0,
+        "bottom_bar_top_vp": 732.0,
+        "body_height_vp": 603.0,
+        "fab_bbox_vp": {
+          "left": 320,
+          "top": 664,
+          "right": 371,
+          "bottom": 710,
+          "right_margin": 19,
+          "bottom_gap_to_bar": 22.0
+        },
+        "drawer_width_vp": null,
+        "note": null
+      },
+      "harmony": {
+        "header_bottom_vp": 127.0,
+        "first_card_top_vp": 141.0,
+        "header_to_card_gap_vp": 14.0,
+        "bottom_bar_top_vp": 752.0,
+        "body_height_vp": 625.0,
+        "fab_bbox_vp": {
+          "left": 320,
+          "top": 684,
+          "right": 370,
+          "bottom": 729,
+          "right_margin": 20,
+          "bottom_gap_to_bar": 23.0
+        },
+        "drawer_width_vp": null,
+        "note": null
+      }
+    },
+    "inbox": {
+      "android": {
+        "header_bottom_vp": 151.0,
+        "first_card_top_vp": 158.0,
+        "header_to_card_gap_vp": 7.0,
+        "bottom_bar_top_vp": 732.0,
+        "body_height_vp": 581.0,
+        "fab_bbox_vp": {
+          "left": 320,
+          "top": 664,
+          "right": 371,
+          "bottom": 710,
+          "right_margin": 19,
+          "bottom_gap_to_bar": 22.0
+        },
+        "drawer_width_vp": null,
+        "note": null
+      },
+      "harmony": {
+        "header_bottom_vp": 141.0,
+        "first_card_top_vp": 149.0,
+        "header_to_card_gap_vp": 8.0,
+        "bottom_bar_top_vp": 752.0,
+        "body_height_vp": 611.0,
+        "fab_bbox_vp": {
+          "left": 320,
+          "top": 684,
+          "right": 370,
+          "bottom": 729,
+          "right_margin": 20,
+          "bottom_gap_to_bar": 23.0
+        },
+        "drawer_width_vp": null,
+        "note": null
+      }
+    },
+    "matrix": {
+      "android": {
+        "header_bottom_vp": 169.0,
+        "first_card_top_vp": 180.0,
+        "header_to_card_gap_vp": 11.0,
+        "bottom_bar_top_vp": 732.0,
+        "body_height_vp": 563.0,
+        "fab_bbox_vp": {
+          "left": 320,
+          "top": 664,
+          "right": 371,
+          "bottom": 710,
+          "right_margin": 19,
+          "bottom_gap_to_bar": 22.0
+        },
+        "drawer_width_vp": null,
+        "note": "matrix 的 first_card_top_vp 指第一象限顶边；drawer 只量测抽屉宽度。"
+      },
+      "harmony": {
+        "header_bottom_vp": 162.0,
+        "first_card_top_vp": 173.0,
+        "header_to_card_gap_vp": 11.0,
+        "bottom_bar_top_vp": 752.0,
+        "body_height_vp": 590.0,
+        "fab_bbox_vp": {
+          "left": 320,
+          "top": 684,
+          "right": 370,
+          "bottom": 729,
+          "right_margin": 20,
+          "bottom_gap_to_bar": 23.0
+        },
+        "drawer_width_vp": null,
+        "note": "matrix 的 first_card_top_vp 指第一象限顶边；drawer 只量测抽屉宽度。"
+      }
+    },
+    "upcoming": {
+      "android": {
+        "header_bottom_vp": 103.0,
+        "first_card_top_vp": 110.0,
+        "header_to_card_gap_vp": 7.0,
+        "bottom_bar_top_vp": 732.0,
+        "body_height_vp": 629.0,
+        "fab_bbox_vp": {
+          "left": 320,
+          "top": 664,
+          "right": 371,
+          "bottom": 710,
+          "right_margin": 19,
+          "bottom_gap_to_bar": 22.0
+        },
+        "drawer_width_vp": null,
+        "note": null
+      },
+      "harmony": {
+        "header_bottom_vp": 97.0,
+        "first_card_top_vp": 104.0,
+        "header_to_card_gap_vp": 7.0,
+        "bottom_bar_top_vp": 752.0,
+        "body_height_vp": 655.0,
+        "fab_bbox_vp": {
+          "left": 320,
+          "top": 684,
+          "right": 370,
+          "bottom": 729,
+          "right_margin": 20,
+          "bottom_gap_to_bar": 23.0
+        },
+        "drawer_width_vp": null,
+        "note": null
+      }
+    },
+    "drawer": {
+      "android": {
+        "header_bottom_vp": null,
+        "first_card_top_vp": null,
+        "header_to_card_gap_vp": null,
+        "bottom_bar_top_vp": null,
+        "body_height_vp": null,
+        "fab_bbox_vp": null,
+        "drawer_width_vp": 327.0,
+        "note": "matrix 的 first_card_top_vp 指第一象限顶边；drawer 只量测抽屉宽度。"
+      },
+      "harmony": {
+        "header_bottom_vp": null,
+        "first_card_top_vp": null,
+        "header_to_card_gap_vp": null,
+        "bottom_bar_top_vp": null,
+        "body_height_vp": null,
+        "fab_bbox_vp": null,
+        "drawer_width_vp": 327.0,
+        "note": "matrix 的 first_card_top_vp 指第一象限顶边；drawer 只量测抽屉宽度。"
+      }
+    }
+  },
+  "codeMetrics": {
+    "taskTopBarHeightVp": 56,
+    "taskFilterRailHeightVp": 46,
+    "taskRowMinHeightVp": 56,
+    "taskSectionRadiusVp": 18,
+    "bottomBarHeightVp": 64,
+    "fabMarginVp": 16,
+    "matrixHeaderHeightVp": 64,
+    "matrixFilterStripHeightVp": 58,
+    "matrixQuadrantRadiusVp": 22,
+    "matrixQuadrantGapVp": 8,
+    "matrixTaskCardMinHeightVp": 64,
+    "drawerWidthVp": 328,
+    "drawerCornerRadiusVp": 24
+  },
+  "checks": [
+    {
+      "id": "task-header-single-surface",
+      "pass": true,
+      "note": "今天页无独立筛选条；收集箱和清单只在页头内保留一条筛选栏。"
+    },
+    {
+      "id": "task-card-and-row-density",
+      "pass": true,
+      "note": "区段卡 18vp 圆角，任务行最小 56vp，备注和元数据按 Android 密度显示。"
+    },
+    {
+      "id": "today-completed-collapsed",
+      "pass": true,
+      "note": "今天页保留绿色“已完成 1”折叠卡，展开/收起文案和向下箭头与 Android 对齐。"
+    },
+    {
+      "id": "matrix-quadrant-structure",
+      "pass": true,
+      "note": "四象限 2×2，22vp 圆角、8vp 间距、独立滚动和 84vp 底部避让。"
+    },
+    {
+      "id": "drawer-width-and-structure",
+      "pass": true,
+      "note": "抽屉 328vp，品牌区、分类快捷入口、计数、筛选器、清单和管理入口与 Android 对应。"
+    },
+    {
+      "id": "drawer-footer-manage",
+      "pass": true,
+      "note": "底部仅一个管理入口，tune 图标 18vp，图标与文案在 328vp 抽屉内水平居中。"
+    },
+    {
+      "id": "upcoming-single-section",
+      "pass": true,
+      "note": "未来 7 天使用单个蓝色区段卡，范围覆盖明天到第 7 天；不再按日期拆成多张卡。"
+    },
+    {
+      "id": "font200-layout",
+      "pass": true,
+      "note": "页头、筛选、任务行、抽屉入口和矩阵标题在最大系统字号下保持可见；逐图人工复核。"
+    },
+    {
+      "id": "real-device",
+      "pass": false,
+      "note": "本轮在 HarmonyOS 模拟器完成安装和视觉验收；真机未复验。"
+    },
+    {
+      "id": "behavior-completeUndo",
+      "pass": true,
+      "note": "完成逾期任务后出现撤销，撤销后任务恢复。"
+    },
+    {
+      "id": "behavior-filterApplyClear",
+      "pass": true,
+      "note": "筛选应用后只保留工作/#本周任务，重置后恢复全部任务。"
+    },
+    {
+      "id": "behavior-switchTaskViews",
+      "pass": true,
+      "note": "今天、未来 7 天、矩阵和任务底栏切换正常，返回任务保留当前视图。"
+    },
+    {
+      "id": "behavior-drawerOpenClose",
+      "pass": true,
+      "note": "抽屉可通过菜单打开，点击遮罩关闭。"
+    },
+    {
+      "id": "behavior-taskRowsSurviveTabSwitch",
+      "pass": true,
+      "note": "任务→矩阵→任务切换后，逾期和今天任务行仍存在且位置不变。"
+    },
+    {
+      "id": "behavior-taskScrollRestore",
+      "pass": true,
+      "note": "任务列表滚动后切到矩阵再返回，可见滚动测试行位置保持在 3px 内。"
+    },
+    {
+      "id": "behavior-matrixIndependentScrollRestore",
+      "pass": true,
+      "note": "第一象限独立滚动，第二象限位置不变；切到任务再返回后滚动位置保持。"
+    },
+    {
+      "id": "behavior-font200Labels",
+      "pass": true,
+      "note": "最大系统字号下今天标题、筛选、任务标题、抽屉入口和矩阵标题均在视口内。"
+    }
+  ],
+  "componentDifferences": [
+    {
+      "id": "status-bar-height",
+      "android": "48vp system chrome",
+      "harmony": "约 32vp system chrome",
+      "note": "平台状态栏高度和图标样式不同，不计入页头内容高度。"
+    },
+    {
+      "id": "project-dot-color",
+      "android": "使用项目 color 字段",
+      "harmony": "本地项目模型无 color 字段，抽屉项目点使用主色",
+      "note": "未修改数据库字段；后续由共享项目级模型统一。"
+    },
+    {
+      "id": "drawer-status-bar",
+      "android": "遮罩覆盖状态栏，抽屉圆角从屏幕顶部开始",
+      "harmony": "窗口内容位于系统安全区内，状态栏由系统栏颜色填充为 surface",
+      "note": "未出现黑边或内容压字；圆角起点比 Android 低一个状态栏高度。"
+    },
+    {
+      "id": "font-scale-cap",
+      "android": "font_scale 2.0",
+      "harmony": "API 26 最大有效缩放约 1.45",
+      "note": "沿用 M13 已验收的最大字号口径。"
+    }
+  ],
+  "residuals": [
+    "真机未复验。",
+    "Harmony 抽屉圆角与遮罩从系统安全区顶部开始，状态栏整体保持 surface 色。",
+    "Harmony 项目模型没有 color 字段，项目色点使用主色。",
+    "矩阵页搜索沿用全局任务搜索入口，未按矩阵分类筛选联动。",
+    "中文字体栅格化与系统状态栏图标保留平台差异。"
+  ],
+  "compareImages": [
+    "docs/harmony/evidence/page-parity/task-drawer-matrix/compare-drawer-dark-390.png",
+    "docs/harmony/evidence/page-parity/task-drawer-matrix/compare-drawer-font200-390.png",
+    "docs/harmony/evidence/page-parity/task-drawer-matrix/compare-drawer-light-390.png",
+    "docs/harmony/evidence/page-parity/task-drawer-matrix/compare-inbox-dark-390.png",
+    "docs/harmony/evidence/page-parity/task-drawer-matrix/compare-inbox-font200-390.png",
+    "docs/harmony/evidence/page-parity/task-drawer-matrix/compare-inbox-light-390.png",
+    "docs/harmony/evidence/page-parity/task-drawer-matrix/compare-matrix-dark-390.png",
+    "docs/harmony/evidence/page-parity/task-drawer-matrix/compare-matrix-font200-390.png",
+    "docs/harmony/evidence/page-parity/task-drawer-matrix/compare-matrix-light-390.png",
+    "docs/harmony/evidence/page-parity/task-drawer-matrix/compare-today-dark-390.png",
+    "docs/harmony/evidence/page-parity/task-drawer-matrix/compare-today-font200-390.png",
+    "docs/harmony/evidence/page-parity/task-drawer-matrix/compare-today-light-390.png",
+    "docs/harmony/evidence/page-parity/task-drawer-matrix/compare-upcoming-dark-390.png",
+    "docs/harmony/evidence/page-parity/task-drawer-matrix/compare-upcoming-font200-390.png",
+    "docs/harmony/evidence/page-parity/task-drawer-matrix/compare-upcoming-light-390.png"
+  ],
+  "screenshots": [
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/android-drawer-dark-390.png",
+      "sha256": "9ee939e17092d4edacd7a6aeeec97c71d20d0dfadb2eb1e88e598d7fbacbc523"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/android-drawer-dark.png",
+      "sha256": "d5315b26df0ad7e11234f9d561019dcdc826662e3de600477c84964b6ce5afb5"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/android-drawer-font200-390.png",
+      "sha256": "10118f58c8f3abdba343c831f9093e13d06485117f4befd8d45c19dc52d22285"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/android-drawer-font200.png",
+      "sha256": "d058c4396b4a1675037bfa95459fa80e46ca1f52fad5a9fbfc3363def330f6f5"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/android-drawer-light-390.png",
+      "sha256": "77074262525df73aa9632ef201aacb6316f0d54b79e94b13f07b0369a92c4a6b"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/android-drawer-light.png",
+      "sha256": "284860c357b8213b520d4a931a908095ad8076542516f71340cb88845a909702"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/android-inbox-dark-390.png",
+      "sha256": "e14efbd4d281a2066f5be4449eac6be9d54eaa19a01964b4fe74bf16f838fe24"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/android-inbox-dark.png",
+      "sha256": "6b3406533238c940ff33e31eb9c4983604def49ade2db6d28e0d21be1561ebd5"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/android-inbox-font200-390.png",
+      "sha256": "6e62e2211e25770165709bac686358bf57724f253bf8d064b5c5ea98675199ba"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/android-inbox-font200.png",
+      "sha256": "69a437458c427c4d76af10888e76fd5331dda8df3ffe409e74517a2af6372ef9"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/android-inbox-light-390.png",
+      "sha256": "9455c674aa0a4665cd727043fe2f799c12f9eb5c15bcebea37fbd2d0920ecf18"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/android-inbox-light.png",
+      "sha256": "b94fa3131b0ceb9cd71a84a56275f065fa71706ab3e955d6cd872ec4d2957085"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/android-matrix-dark-390.png",
+      "sha256": "9018cbabfda6dbb48ac988d88bdf767ae6186648e80c1b3b12949bd2da5e6d6c"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/android-matrix-dark.png",
+      "sha256": "1e58082051d5cb93d4c99f233c4cbfa0ff82f023a416c1d14e39f0b6f3c8cbce"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/android-matrix-font200-390.png",
+      "sha256": "5538d05ec19866e02ad55976df0b82bb2e6f179a9959ad0f767e77cb8afa06a6"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/android-matrix-font200.png",
+      "sha256": "9ef2113c4ef39b83dd9836789ef1612505dd203f75ea2f679f1331010ae025bf"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/android-matrix-light-390.png",
+      "sha256": "e2b57a86d243354d8635c469c62d33c1e503065e3f02b4bc8a9ce03861123e3b"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/android-matrix-light.png",
+      "sha256": "eb451bda124cad3deb9adbc85bad74bbb4e9413010c234c5add623802ecc572b"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/android-today-dark-390.png",
+      "sha256": "86aca3051003cc520582d6bee3d9699b725cb27ffb652cf764ecc41447650308"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/android-today-dark.png",
+      "sha256": "cfa2a5696730ad8c9e054eba7aa0db963b28e8af43777a73836e4fa727b983a4"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/android-today-font200-390.png",
+      "sha256": "cd492a47ecb798e886110b8bde1330978a8f423cbca317a04521dae6cc233640"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/android-today-font200.png",
+      "sha256": "009d37deaae37f602054cb3a38db4296c2c1fa6aed63c287491ad2e58c54ef80"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/android-today-light-390.png",
+      "sha256": "61d5112ac88d74d12cd203088e8807813f7ba107aef0c72a3d90f8ca4312130f"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/android-today-light.png",
+      "sha256": "894554c922ac6c49c8c444450493da12a54fcefa6f0a1fb443ac2beb461f5699"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/android-upcoming-dark-390.png",
+      "sha256": "323e17d6fede37687be71b04c07f4e3d0d73c0f3800a17030e2f620f634b357a"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/android-upcoming-dark.png",
+      "sha256": "0489679f03d881563e0c6e31429f56895d78e41f0908ca2fb6237e64f64ee913"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/android-upcoming-font200-390.png",
+      "sha256": "5e52a90892dbdacfe88728638c4a0454633f256f16a277f9d5efc6c260d67d9c"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/android-upcoming-font200.png",
+      "sha256": "95aad1a4bd6bdb04651bb1057bd87fc4b9a98a85f513c570ec5aec4aa6a75d2e"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/android-upcoming-light-390.png",
+      "sha256": "4b4f436081d492f557267da069d1d0ff010d21cc46a63fa353a7e779f259ed96"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/android-upcoming-light.png",
+      "sha256": "19fe2494a3b5f950f4521a8159af0ee3395be3f82eb56dfc33048f01476d3894"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/compare-drawer-dark-390.png",
+      "sha256": "13f9c6809a99f435920dde9842e3294bdcc95210881d476d55693cc7a7469871"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/compare-drawer-font200-390.png",
+      "sha256": "a61884e745d9c32d4d05caa4819e1f16b6a63fe13f97ca14e8e131afe03e22e5"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/compare-drawer-light-390.png",
+      "sha256": "20704ac2c89090f766f06307eba91827e183ae87733cc8c14249881c2b6efb2d"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/compare-inbox-dark-390.png",
+      "sha256": "a35ac82a87f3b933e8f9aa49e2eaa66a5facee3f8b36d6f09dcb7e07006ce262"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/compare-inbox-font200-390.png",
+      "sha256": "331aac07fe24ccc35255075f471c2efc5c253c3d42854baa2e0733ebc7b4f8e3"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/compare-inbox-light-390.png",
+      "sha256": "229e2f3888fbd1af4927bb839466086b17355833180f3931ad1f448c92caf996"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/compare-matrix-dark-390.png",
+      "sha256": "829b9e1cf5cdbc95fef03de9d2283d66a9489954a494d87bf72ca7bf99753785"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/compare-matrix-font200-390.png",
+      "sha256": "0820d145f56bc431dccd55fcb1d96b65fad293e9c3108b122411dc24fbf4f5e3"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/compare-matrix-light-390.png",
+      "sha256": "b2b384e55d63002bf55ba2d9684080aec74dfa183229008be2925a3e25ead262"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/compare-today-dark-390.png",
+      "sha256": "2ac7ea91e91dbef66b5dff146b16d03d7c16334ef85b0e19da1b57c361619e50"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/compare-today-font200-390.png",
+      "sha256": "4fdc10f2671a23811f0aac46a4fffa5a19244b081b72f36320ccd5c43c498a41"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/compare-today-light-390.png",
+      "sha256": "0214d220112a890d82399bce50b5f79770fc855deae65b07ac3a9e2b20ff6519"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/compare-upcoming-dark-390.png",
+      "sha256": "b3924ac45a6a424da3d66ce289edf92fb48adaac7168d4ce8e131241ee6f6b4e"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/compare-upcoming-font200-390.png",
+      "sha256": "9fa3e6f476498fbd62c034c1664b3d8e734d89be450c8e2a28f17fe496eac613"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/compare-upcoming-light-390.png",
+      "sha256": "ce8f131076afc235f3a5f244530aad38fbf8e45fb01d497be628d729dce3562c"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/harmony-drawer-dark-390.png",
+      "sha256": "d9c6ff4273592238b61dd51d4020c2b89700f639ee48d5d0f6e6e28de84d94ee"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/harmony-drawer-dark.png",
+      "sha256": "1c3293ecd4f0bc40107b42ff096baeb7858f287e620913e7b5c0f28fff2c551c"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/harmony-drawer-font200-390.png",
+      "sha256": "ca893a8912a3c87c1ed1ef86020bd602d1838464215cfafe183faab10f6bca28"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/harmony-drawer-font200.png",
+      "sha256": "b831fdce99e9436b7894008625f2db892d6a9f6a85fd2cc5206d2dce58ced7fd"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/harmony-drawer-light-390.png",
+      "sha256": "6725e283b576ca51434b215ec7db05432e1fc8d287b4639717544c2928f35c65"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/harmony-drawer-light.png",
+      "sha256": "40342f62c10d02f72a88192c89acefbcdf69faa8cccda32d2ebf5437aaffab26"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/harmony-inbox-dark-390.png",
+      "sha256": "aaf63006ef2421b54ce6363d017836e2dddafb7a6d06c06794ef6f92b7b1e547"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/harmony-inbox-dark.png",
+      "sha256": "9cc8a5b0891dbb28c17278f7f37e893c11e6b4b6cb03565b1834d062f31f3e4b"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/harmony-inbox-font200-390.png",
+      "sha256": "bea7e63a6c6f592ff68f778637c82117e899ff4ab0edd818ec5d134be3c57253"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/harmony-inbox-font200.png",
+      "sha256": "3cfa11ca0fc59e58367ad290899afd4b1297c480d0c2c8bb4ce2c863b07a1f23"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/harmony-inbox-light-390.png",
+      "sha256": "63a5dc852311a55dbf701a61366b568a697e47e4a35022a9c1335aaf2c1ed990"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/harmony-inbox-light.png",
+      "sha256": "84dffb97ff6abb4ee7ab92e36243f3391630d78bfc13ca3437266069c88a9432"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/harmony-matrix-dark-390.png",
+      "sha256": "36f94875ae946a3a8b79f19e2ec0f5d587c07c65ccad4b86578281679940547f"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/harmony-matrix-dark.png",
+      "sha256": "86f1a958fcaf5ce0922ac2a39d1503c30095415f89119b1ac5d3328dcaf790ff"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/harmony-matrix-font200-390.png",
+      "sha256": "4e8f4b170820305baf8ac24bed4a8a0d48d2f5287ecf4b9389fc3756f1603256"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/harmony-matrix-font200.png",
+      "sha256": "798cb4b5afa492a44a93f93451525a9fb07e0469df1258b1d9b63e6f7ea1b618"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/harmony-matrix-light-390.png",
+      "sha256": "f06c7f0ec8cc65bcc7767357a32a302736c70abb33c63ba70abf51f88e88b9e4"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/harmony-matrix-light.png",
+      "sha256": "8d9dc74262e7e32b6c53561aeec30ec70e7d59360bb0fb3081fdc596441fe5b8"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/harmony-today-dark-390.png",
+      "sha256": "13941edfd7bd3ac5b5038147ae45c6590d46f59e050db7e8c66a3f854f7741c4"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/harmony-today-dark.png",
+      "sha256": "e3eb361aa588b85c6f58b10444b28dfb53463e1a4a6c406987ccadf0f6a691be"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/harmony-today-font200-390.png",
+      "sha256": "25da695be77946133faf4d0d9044639f1e5962b2691e627236e1f18bc19b7cea"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/harmony-today-font200.png",
+      "sha256": "8fe50d2bfc41a19b8619da422e0d2e0ba8ece7a38fc3b5c4ac09fbbd42d3e4f5"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/harmony-today-light-390.png",
+      "sha256": "3b5311895cd5ebf187418c0eb7e6e47642cf0a45d0dda43cf86353a4d421d2e0"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/harmony-today-light.png",
+      "sha256": "ac430703d4337dc8de505f0581d21dad4c2da6a9f771b8e4311ddd0ee14853d7"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/harmony-upcoming-dark-390.png",
+      "sha256": "6989739f7eb6339c17a4279d0d0b1ea0d6679572548266bdbe14fb7b47cdbc0f"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/harmony-upcoming-dark.png",
+      "sha256": "5356eb7d826c0758a14422df4a18bda950d2e5f78f7dc2a7eac376d818798acf"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/harmony-upcoming-font200-390.png",
+      "sha256": "0a2aa2f118af87d71d83b221b50c764e5aeb6fc47beddc572018a853ce97df55"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/harmony-upcoming-font200.png",
+      "sha256": "7ebf94847d681cc9d80a14b8f1c32aefc6e6ff9b68ab02480302f6b9fcf7390c"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/harmony-upcoming-light-390.png",
+      "sha256": "b57739cd667214a6c4ec90a5735c572376b996169eae7cfd94d6e3ac5c98c1f4"
+    },
+    {
+      "path": "docs/harmony/evidence/page-parity/task-drawer-matrix/harmony-upcoming-light.png",
+      "sha256": "f39017bf4266e692839be2c28eaf4b1025155aafb19c63ba06b6b21ccdadacbf"
+    }
+  ],
+  "failures": [],
+  "missing": [],
+  "evidenceComplete": true,
+  "behavior": {
+    "pass": true,
+    "status": "complete",
+    "generatedAt": "2026-11-18T06:30:29+08:00",
+    "steps": {
+      "completeUndo": {
+        "pass": true,
+        "note": "完成逾期任务后出现撤销，撤销后任务恢复。"
+      },
+      "filterApplyClear": {
+        "pass": true,
+        "note": "筛选应用后只保留工作/#本周任务，重置后恢复全部任务。"
+      },
+      "switchTaskViews": {
+        "pass": true,
+        "note": "今天、未来 7 天、矩阵和任务底栏切换正常，返回任务保留当前视图。"
+      },
+      "drawerOpenClose": {
+        "pass": true,
+        "note": "抽屉可通过菜单打开，点击遮罩关闭。"
+      },
+      "taskRowsSurviveTabSwitch": {
+        "pass": true,
+        "note": "任务→矩阵→任务切换后，逾期和今天任务行仍存在且位置不变。",
+        "maxDeltaPx": 0
+      },
+      "taskScrollRestore": {
+        "pass": true,
+        "note": "任务列表滚动后切到矩阵再返回，可见滚动测试行位置保持在 3px 内。",
+        "visibleRows": 9,
+        "maxDeltaPx": 0
+      },
+      "matrixIndependentScrollRestore": {
+        "pass": true,
+        "note": "第一象限独立滚动，第二象限位置不变；切到任务再返回后滚动位置保持。",
+        "firstQuadrantRows": 3,
+        "maxDeltaPx": 0
+      },
+      "font200Labels": {
+        "pass": true,
+        "note": "最大系统字号下今天标题、筛选、任务标题、抽屉入口和矩阵标题均在视口内。"
+      }
+    }
+  }
+}

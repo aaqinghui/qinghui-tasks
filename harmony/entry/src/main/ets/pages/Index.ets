@@ -16,7 +16,7 @@ import {
 import { QhDatePickerDialog } from '../components/QhPickers';
 import { MatrixView } from '../components/MatrixView';
 import { TaskListView } from '../components/TaskListView';
-import { TaskFilterBar } from '../components/TaskFilterBar';
+import { TaskPageHeader } from '../components/TaskPageHeader';
 import { TaskFilterSheet } from '../components/TaskFilterSheet';
 import { TaskQuickAddSheet } from '../components/TaskQuickAddSheet';
 import { GallerySnackbar } from '../data/GalleryData';
@@ -34,8 +34,9 @@ import {
   SavedTaskFilter,
   sanitizeFilterCriteria,
   sanitizeSavedFilters,
+  TASK_FILTER_ALL,
   TaskFilterCriteria,
-  visibleTaskFilterSummaries
+  TaskFilterDateScope,
 } from '../data/TaskFilterLogic';
 import {
   CompletedTasksMode,
@@ -76,8 +77,6 @@ import {
 import {
   CalendarMonthStyle,
   calendarHeaderPendingCount,
-  calendarViewSubtitle,
-  calendarViewTaskCount,
   CalendarViewMode,
   filterCalendarTasksByQuery,
   isCalendarMonthStyle,
@@ -132,7 +131,7 @@ import {
 } from '../theme/QinghuiTheme';
 
 // HarmonyOS API 26 caps the system font scale at 1.45; Android switches at 1.5.
-const CALENDAR_LARGE_FONT_SCALE: number = 1.4;
+const LARGE_FONT_SCALE: number = 1.4;
 
 @Entry
 @ComponentV2
@@ -192,6 +191,7 @@ struct Index {
   @Local inboxCount: number = 0;
   @Local todayCount: number = 0;
   @Local upcomingCount: number = 0;
+  @Local completedCount: number = 0;
   @Local bottomSelected: number = 0;
   @Local drawerOpen: boolean = false;
   @Local moreSheetOpen: boolean = false;
@@ -223,8 +223,8 @@ struct Index {
   @Local calendarSearchOpen: boolean = false;
   @Local calendarMenuOpen: boolean = false;
   @Local calendarDatePickerOpen: boolean = false;
-  @Local calendarLargeFont: boolean = false;
-  @Local matrixCategoryId: string = 'all';
+  @Local largeFont: boolean = false;
+  @Local matrixCategoryIds: string[] = [];
   @Local externalEvents: ExternalCalendarEvent[] = [];
   @Local externalLoading: boolean = false;
   @Local externalMessage: string = '';
@@ -238,7 +238,7 @@ struct Index {
 
   aboutToAppear(): void {
     this.getUIContext().setKeyboardAvoidMode(KeyboardAvoidMode.RESIZE_WITH_CARET);
-    this.calendarLargeFont = this.detectCalendarLargeFont();
+    this.largeFont = this.detectLargeFont();
     this.dark = this.resolveDark(this.themeMode);
     this.applySystemBars();
     subscribeTaskChanged(this.taskChangeListener);
@@ -262,7 +262,7 @@ struct Index {
   }
 
   onPageShow(): void {
-    this.calendarLargeFont = this.detectCalendarLargeFont();
+    this.largeFont = this.detectLargeFont();
     this.consumePendingLaunches();
     if (this.syncReady) {
       SyncEngine.shared().autoSync().catch(() => {
@@ -367,7 +367,7 @@ struct Index {
     return abilityContext.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
   }
 
-  private detectCalendarLargeFont(): boolean {
+  private detectLargeFont(): boolean {
     let systemScale = 1;
     try {
       const scale = uiAppearance.getFontScale();
@@ -385,11 +385,11 @@ struct Index {
     const effectiveScale = typeof configScale === 'number'
       ? Math.max(systemScale, configScale)
       : systemScale;
-    return effectiveScale >= CALENDAR_LARGE_FONT_SCALE;
+    return effectiveScale >= LARGE_FONT_SCALE;
   }
 
   private calendarChromeHeight(): number {
-    return calendarHeaderHeight(this.calendarLargeFont, this.calendarSearchOpen);
+    return calendarHeaderHeight(this.largeFont, this.calendarSearchOpen);
   }
 
   private async changeThemeMode(mode: string): Promise<void> {
@@ -514,10 +514,18 @@ struct Index {
       !this.categories.some((category: TaskCategory) => category.id === this.calendarCategoryId)) {
       this.calendarCategoryId = 'all';
     }
+    const pageCriteria = new TaskFilterCriteria(
+      this.taskFilterCriteria.projectId,
+      this.taskFilterCriteria.categoryId,
+      this.taskFilterCriteria.tagId,
+      this.taskFilterCriteria.priority,
+      this.taskFilterCriteria.dateScope,
+      this.activeFilterId.length === 0 ? true : this.taskFilterCriteria.includeCompleted
+    );
     this.viewData = buildFilteredTaskPageViewData(
       this.tasks,
       this.selectedView,
-      this.taskFilterCriteria,
+      pageCriteria,
       today
     );
     this.inboxCount = countActiveTasks(
@@ -525,6 +533,12 @@ struct Index {
     );
     this.todayCount = countTodayTasks(this.tasks, today);
     this.upcomingCount = futureActiveTaskCount(this.tasks, today);
+    this.completedCount = this.tasks.filter((task: Task) =>
+      !task.deleted && task.completed).length;
+    if (this.matrixCategoryIds.some((categoryId: string) =>
+      !this.categories.some((category: TaskCategory) => category.id === categoryId))) {
+      this.matrixCategoryIds = [];
+    }
     this.listRevision += 1;
     console.info(
       `QH task reload: ${this.selectedView.title} active=${this.viewData.activeCount()} ` +
@@ -674,6 +688,10 @@ struct Index {
 
   private async selectView(view: TaskView): Promise<void> {
     this.selectedView = view;
+    if (this.activeFilterId.length > 0) {
+      this.activeFilterId = '';
+      this.persistTaskFilterState();
+    }
     this.bottomSelected = 0;
     this.drawerOpen = false;
     this.calendarMenuOpen = false;
@@ -683,6 +701,70 @@ struct Index {
     } catch (error) {
       this.showSnackbar('任务加载失败，请重试。', '', '');
     }
+  }
+
+  private async selectProject(projectId: string, projectName: string): Promise<void> {
+    this.activeFilterId = '';
+    this.taskFilterCriteria = new TaskFilterCriteria();
+    this.persistTaskFilterState();
+    await this.selectView(TaskView.projectView(projectId, projectName));
+  }
+
+  private async selectAllTasks(): Promise<void> {
+    this.activeFilterId = '';
+    this.taskFilterCriteria = new TaskFilterCriteria();
+    this.persistTaskFilterState();
+    await this.selectView(TaskView.allView());
+  }
+
+  private async selectInbox(): Promise<void> {
+    this.activeFilterId = '';
+    this.taskFilterCriteria = new TaskFilterCriteria();
+    this.persistTaskFilterState();
+    await this.selectView(TaskView.inboxView());
+  }
+
+  private async selectCategory(categoryId: string): Promise<void> {
+    this.activeFilterId = '';
+    this.taskFilterCriteria = new TaskFilterCriteria(
+      TASK_FILTER_ALL,
+      categoryId,
+      TASK_FILTER_ALL,
+      TASK_FILTER_ALL,
+      TaskFilterDateScope.all,
+      false
+    );
+    this.persistTaskFilterState();
+    await this.selectView(TaskView.inboxView());
+  }
+
+  private openCompletedFromDrawer(): void {
+    this.drawerOpen = false;
+    this.openCompletedArchive();
+  }
+
+  private toggleMatrixCategory(categoryId: string): void {
+    const selected = this.matrixCategoryIds.slice();
+    const index = selected.indexOf(categoryId);
+    if (index >= 0) {
+      selected.splice(index, 1);
+    } else {
+      selected.push(categoryId);
+    }
+    this.matrixCategoryIds = selected.length === this.categories.length ? [] : selected;
+  }
+
+  private matrixScopedTasks(): Task[] {
+    if (this.matrixCategoryIds.length === 0) {
+      return this.tasks;
+    }
+    return this.tasks.filter((task: Task) =>
+      this.matrixCategoryIds.indexOf(task.categoryId) >= 0);
+  }
+
+  private matrixSubtitle(): string {
+    const count = buildMatrixBoard(this.matrixScopedTasks(), todayIso()).totalTasks;
+    return `${count} 项待整理 · 高/中优先级重要 · 3 天内到期紧急`;
   }
 
   private async toggleTask(task: Task): Promise<void> {
@@ -997,6 +1079,9 @@ struct Index {
       this.categories,
       this.tags
     );
+    this.selectedView = TaskView.allView();
+    this.bottomSelected = 0;
+    this.drawerOpen = false;
     this.persistTaskFilterState();
     try {
       await this.reload();
@@ -1117,55 +1202,26 @@ struct Index {
     if (this.bottomSelected === 2) {
       return '日历';
     }
+    if (this.activeFilterId.length > 0) {
+      return this.activeTaskFilter().name;
+    }
     return this.selectedView.title;
   }
 
-  private taskSubtitle(): string {
-    if (this.bottomSelected === 1) {
-      return '高/中优先级重要 · 3 天内到期紧急';
-    }
-    if (this.bottomSelected === 2) {
-      return `${CalendarViewMode.label(this.calendarViewMode)} · ${
-        calendarViewSubtitle(
-          this.calendarViewMode,
-          this.calendarSelectedDate,
-          this.calendarMonth
-        )
-      }`;
+  private taskSectionTitle(): string {
+    if (this.activeFilterId.length > 0) {
+      return this.activeTaskFilter().name;
     }
     if (this.selectedView.type === TaskView.today) {
-      return formatLongDate(todayIso());
-    }
-    if (this.selectedView.type === TaskView.upcoming) {
-      return '明天起 · 共 6 天';
+      return '今天';
     }
     if (this.selectedView.type === TaskView.inbox) {
-      return '未分项目任务';
+      return '收集箱';
     }
-    return `${this.selectedView.title}清单`;
-  }
-
-  private taskMetaLabel(): string {
-    if (this.loading) {
-      return '';
+    if (this.selectedView.type === TaskView.upcoming) {
+      return '未来 7 天';
     }
-    if (this.bottomSelected === 1) {
-      return `${buildMatrixBoard(this.tasks, todayIso(), this.matrixCategoryId).totalTasks} 项待整理`;
-    }
-    if (this.bottomSelected === 2) {
-      const taskCount = calendarViewTaskCount(
-        this.tasks,
-        this.calendarViewMode,
-        this.calendarSelectedDate,
-        this.calendarMonth,
-        this.calendarCategoryId,
-        false
-      );
-      return this.externalEvents.length > 0
-        ? `${taskCount} 项任务 · ${this.externalEvents.length} 项外部`
-        : `${taskCount} 项日程`;
-    }
-    return `${this.viewData.activeCount()} 项待完成`;
+    return '任务';
   }
 
   private quickAddProjectId(): string {
@@ -1175,24 +1231,6 @@ struct Index {
   @Builder
   taskPage() {
     Column() {
-      TaskFilterBar({
-        criteria: this.taskFilterCriteria,
-        projects: this.projects,
-        categories: this.categories,
-        tags: this.tags,
-        savedFilters: visibleTaskFilterSummaries(this.savedFilters),
-        activeFilterId: this.activeFilterId,
-        dark: this.dark,
-        onOpen: () => {
-          this.taskFilterSheetOpen = true;
-        },
-        onClear: () => {
-          this.clearTaskFilter();
-        },
-        onApplySaved: (filter: SavedTaskFilter) => {
-          this.applySavedTaskFilter(filter);
-        }
-      })
       Stack({ alignContent: Alignment.BottomEnd }) {
         TaskListView({
           data: this.viewData,
@@ -1200,28 +1238,31 @@ struct Index {
           tags: this.tags,
           today: todayIso(),
           dark: this.dark,
-          currentSectionTitle: this.selectedView.type === TaskView.today
-            ? '今天'
-            : (this.selectedView.type === TaskView.inbox ? '收集箱' : '待办'),
+          largeFont: this.largeFont,
+          currentSectionTitle: this.taskSectionTitle(),
           emptyIconKind: this.selectedView.type === TaskView.today
             ? 'today'
             : (this.selectedView.type === TaskView.inbox
               ? 'inbox'
-              : (this.selectedView.type === TaskView.upcoming ? 'event_note' : 'folder_open')),
+              : (this.selectedView.type === TaskView.upcoming ? 'event_note' : 'tune')),
           emptyTitle: this.selectedView.type === TaskView.today
-            ? '今天还没有安排'
+            ? '今天没有安排'
             : (this.selectedView.type === TaskView.inbox
               ? '收集箱是空的'
               : (this.selectedView.type === TaskView.upcoming
-                ? '未来还没有待办'
-                : '这份清单还没有任务')),
+                ? '未来没有待办'
+                : (this.selectedView.type === TaskView.all
+                  ? '这里还没有任务'
+                  : '这份清单还没有任务'))),
           emptyBody: this.selectedView.type === TaskView.today
-            ? '轻触右下角的 +，记下一件要做的事'
+            ? '先记下一件事，稍后再整理。'
             : (this.selectedView.type === TaskView.inbox
               ? '先记下来，稍后再整理到合适的清单'
               : (this.selectedView.type === TaskView.upcoming
-                ? '明天到本周第 7 天没有需要处理的任务'
-                : '轻触右下角的 +，把要做的事放进这份清单')),
+                ? '轻触右下角的 +，记下一件要做的事'
+                : (this.selectedView.type === TaskView.all
+                  ? '轻触右下角的 +，记下一件要做的事'
+                  : '轻触右下角的 +，记下一件要做的事'))),
           completedMode: this.completedMode,
           completedExpanded: this.completedExpanded,
           revision: this.listRevision,
@@ -1260,9 +1301,13 @@ struct Index {
       categories: this.categories,
       today: todayIso(),
       dark: this.dark,
-      selectedCategoryId: this.matrixCategoryId,
-      onSelectCategory: (categoryId: string) => {
-        this.matrixCategoryId = categoryId;
+      largeFont: this.largeFont,
+      selectedCategoryIds: this.matrixCategoryIds,
+      onToggleCategory: (categoryId: string) => {
+        this.toggleMatrixCategory(categoryId);
+      },
+      onClearCategories: () => {
+        this.matrixCategoryIds = [];
       },
       onEditTask: (task: Task) => {
         this.openEditor(task);
@@ -1421,7 +1466,7 @@ struct Index {
             searchOpen: this.calendarSearchOpen,
             query: this.calendarQuery,
             dark: this.dark,
-            largeFont: this.calendarLargeFont,
+            largeFont: this.largeFont,
             onMenu: () => {
               this.calendarMenuOpen = false;
               this.drawerOpen = true;
@@ -1439,16 +1484,42 @@ struct Index {
               this.calendarQuery = query;
             }
           })
-        } else {
+        } else if (this.bottomSelected === 1) {
           QhTopBar({
-            title: this.taskTitle(),
-            subtitle: this.taskSubtitle(),
-            metaLabel: this.taskMetaLabel(),
+            title: '矩阵',
+            subtitle: this.matrixSubtitle(),
             dark: this.dark,
+            minHeight: QhControl.matrixHeaderHeight,
+            iconColor: qhColors(this.dark).ink,
+            boldTitle: true,
+            showDivider: false,
+            subtitleSmall: true,
             showMenu: true,
-            showSearch: this.bottomSelected === 0,
-            showMore: this.bottomSelected === 0,
-            showAdd: false,
+            showSearch: true,
+            showMore: false,
+            onMenu: () => {
+              this.drawerOpen = true;
+            },
+            onSearch: () => {
+              this.openSearch();
+            }
+          })
+        } else {
+          TaskPageHeader({
+            title: this.taskTitle(),
+            dateLabel: formatLongDate(todayIso()),
+            pendingCount: this.viewData.activeCount(),
+            showTodayMeta: this.selectedView.type === TaskView.today,
+            showFilter: this.selectedView.type === TaskView.inbox ||
+              this.selectedView.type === TaskView.project ||
+              this.selectedView.type === TaskView.all,
+            filterActive: !this.taskFilterCriteria.isDefault() ||
+              this.activeFilterId.length > 0,
+            criteria: this.taskFilterCriteria,
+            projects: this.projects,
+            categories: this.categories,
+            tags: this.tags,
+            dark: this.dark,
             onMenu: () => {
               this.drawerOpen = true;
             },
@@ -1457,6 +1528,9 @@ struct Index {
             },
             onMore: () => {
               this.moreSheetOpen = true;
+            },
+            onOpenFilter: () => {
+              this.taskFilterSheetOpen = true;
             }
           })
         }
@@ -1489,16 +1563,45 @@ struct Index {
       if (this.drawerOpen) {
         TaskDrawer({
           projects: this.projects,
+          categories: this.categories,
+          tasks: this.tasks,
           selectedView: this.selectedView,
+          selectedCategoryId: this.taskFilterCriteria.categoryId,
+          savedFilters: this.savedFilters,
+          activeFilterId: this.activeFilterId,
           inboxCount: this.inboxCount,
           todayCount: this.todayCount,
           upcomingCount: this.upcomingCount,
+          completedCount: this.completedCount,
+          today: todayIso(),
           dark: this.dark,
+          largeFont: this.largeFont,
           onClose: () => {
             this.drawerOpen = false;
           },
           onSelectView: (view: TaskView) => {
-            this.selectView(view);
+            if (view.type === TaskView.project) {
+              this.selectProject(view.projectId, view.title);
+            } else if (view.type === TaskView.all) {
+              this.selectAllTasks();
+            } else if (view.type === TaskView.inbox) {
+              this.selectInbox();
+            } else {
+              this.selectView(view);
+            }
+          },
+          onSelectCategory: (categoryId: string) => {
+            this.selectCategory(categoryId);
+          },
+          onApplySaved: (filter: SavedTaskFilter) => {
+            this.applySavedTaskFilter(filter);
+          },
+          onShowCompleted: () => {
+            this.openCompletedFromDrawer();
+          },
+          onOpenSearch: () => {
+            this.drawerOpen = false;
+            this.openSearch();
           },
           onOpenManagement: () => {
             this.openManagement();
@@ -1663,7 +1766,7 @@ struct Index {
               weekGrid: this.calendarWeekGrid,
               searchOpen: this.calendarSearchOpen,
               dark: this.dark,
-              largeFont: this.calendarLargeFont,
+              largeFont: this.largeFont,
               onClose: () => {
                 this.calendarMenuOpen = false;
               },

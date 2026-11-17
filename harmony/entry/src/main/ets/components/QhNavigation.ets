@@ -14,6 +14,11 @@ export struct QhTopBar {
   @Param showSearch: boolean = true;
   @Param showMore: boolean = true;
   @Param showAdd: boolean = false;
+  @Param minHeight: number = QhControl.topBarHeight;
+  @Param iconColor: string = '';
+  @Param boldTitle: boolean = false;
+  @Param showDivider: boolean = true;
+  @Param subtitleSmall: boolean = false;
   @Event onBack: () => void = () => {};
   @Event onMenu: () => void = () => {};
   @Event onSearch: () => void = () => {};
@@ -27,6 +32,7 @@ export struct QhTopBar {
           QhIconButton({
             icon: 'arrow_back',
             dark: this.dark,
+            iconColor: this.iconColor,
             onTap: () => {
               this.onBack();
             }
@@ -35,6 +41,7 @@ export struct QhTopBar {
           QhIconButton({
             icon: 'menu',
             dark: this.dark,
+            iconColor: this.iconColor,
             onTap: () => {
               this.onMenu();
             }
@@ -53,18 +60,18 @@ export struct QhTopBar {
           Text(this.title)
             .fontSize(QhType.headlineSize)
             .lineHeight(QhType.headlineLine)
-            .fontWeight(QhWeights.semibold)
+            .fontWeight(this.boldTitle ? QhWeights.bold : QhWeights.semibold)
             .fontColor(qhColors(this.dark).ink)
             .minFontSize(18)
             .maxFontSize(QhType.headlineSize)
             .maxLines(1)
           if (this.subtitle.length > 0) {
             Text(this.subtitle)
-              .fontSize(QhType.labelLargeSize)
-              .lineHeight(QhType.labelLargeLine)
+              .fontSize(this.subtitleSmall ? QhType.labelMediumSize : QhType.labelLargeSize)
+              .lineHeight(this.subtitleSmall ? QhType.labelMediumLine : QhType.labelLargeLine)
               .fontColor(qhColors(this.dark).mutedStrong)
               .minFontSize(10)
-              .maxFontSize(QhType.labelLargeSize)
+              .maxFontSize(this.subtitleSmall ? QhType.labelMediumSize : QhType.labelLargeSize)
               .maxLines(1)
           }
         }
@@ -81,6 +88,7 @@ export struct QhTopBar {
           QhIconButton({
             icon: 'search',
             dark: this.dark,
+            iconColor: this.iconColor,
             onTap: () => {
               this.onSearch();
             }
@@ -90,6 +98,7 @@ export struct QhTopBar {
           QhIconButton({
             icon: 'more_vertical',
             dark: this.dark,
+            iconColor: this.iconColor,
             onTap: () => {
               this.onMore();
             }
@@ -99,6 +108,7 @@ export struct QhTopBar {
           QhIconButton({
             icon: 'add',
             dark: this.dark,
+            iconColor: this.iconColor,
             onTap: () => {
               this.onAdd();
             }
@@ -106,7 +116,7 @@ export struct QhTopBar {
         }
       }
       .width('100%')
-      .constraintSize({ minHeight: QhControl.topBarHeight })
+      .constraintSize({ minHeight: this.minHeight })
       .padding({
         left: QhSpacing.xs,
         right: QhSpacing.xxs,
@@ -114,10 +124,12 @@ export struct QhTopBar {
         bottom: QhSpacing.xxs
       })
       .alignItems(VerticalAlign.Center)
-      Row()
-        .width('100%')
-        .height(1)
-        .backgroundColor(qhColors(this.dark).line)
+      if (this.showDivider) {
+        Row()
+          .width('100%')
+          .height(1)
+          .backgroundColor(qhColors(this.dark).line)
+      }
     }
     .width('100%')
     .backgroundColor(qhColors(this.dark).surface)

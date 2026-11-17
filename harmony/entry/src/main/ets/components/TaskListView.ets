@@ -22,6 +22,7 @@ export struct TaskListView {
   @Param tags: TaskTag[] = [];
   @Param today: string = '';
   @Param dark: boolean = false;
+  @Param largeFont: boolean = false;
   @Param currentSectionTitle: string = '待办';
   @Param emptyIconKind: string = 'inbox';
   @Param emptyTitle: string = GalleryEmpty.title;
@@ -52,21 +53,22 @@ export struct TaskListView {
     this.rebuildTick += 1;
   }
 
+  private hasVisibleContent(): boolean {
+    return taskViewHasVisibleContent(this.shownData, this.completedMode);
+  }
+
   build() {
     Scroll() {
       Column({ space: QhSpacing.sm }) {
-        if (!taskViewHasVisibleContent(this.shownData, this.completedMode)) {
-          Column({ space: QhSpacing.md }) {
-            QhEmptyState({
-              dark: this.dark,
-              title: this.emptyTitle,
-              body: this.emptyBody,
-              emptyHeight: 230,
-              iconKind: this.emptyIconKind
-            })
-          }
-          .width('100%')
-          .alignItems(HorizontalAlign.Center)
+        if (!this.hasVisibleContent()) {
+          QhEmptyState({
+            dark: this.dark,
+            title: this.emptyTitle,
+            body: this.emptyBody,
+            emptyHeight: 300,
+            iconKind: this.emptyIconKind
+          })
+            .margin({ bottom: 96 })
         } else if (this.shownData.futureGroups.length > 0) {
           ForEach(this.shownData.futureGroups, (group: FutureTaskGroup) => {
             if (group.active.length > 0 ||
@@ -77,6 +79,7 @@ export struct TaskListView {
                 tags: this.tags,
                 today: this.today,
                 dark: this.dark,
+                largeFont: this.largeFont,
                 completedMode: this.completedMode,
                 completedExpanded: this.completedExpanded,
                 revision: this.revision,
@@ -103,6 +106,7 @@ export struct TaskListView {
               tags: this.tags,
               today: this.today,
               dark: this.dark,
+              largeFont: this.largeFont,
               revision: this.revision,
               actionLabel: '顺延',
               onAction: () => {
@@ -115,26 +119,29 @@ export struct TaskListView {
                 this.onEditTask(task);
               }
             })
+              .margin({ top: 6 })
           }
-          if (this.shownData.current.length > 0) {
-            TaskSectionCard({
-              title: this.currentSectionTitle,
-              count: this.shownData.current.length,
-              accent: 'green',
-              tasks: this.shownData.current,
-              categories: this.categories,
-              tags: this.tags,
-              today: this.today,
-              dark: this.dark,
-              revision: this.revision,
-              onToggleTask: (task: Task) => {
-                this.onToggleTask(task);
-              },
-              onEditTask: (task: Task) => {
-                this.onEditTask(task);
-              }
-            })
-          }
+          TaskSectionCard({
+            title: this.currentSectionTitle,
+            count: this.shownData.current.length,
+            accent: 'blue',
+            tasks: this.shownData.current,
+            categories: this.categories,
+            tags: this.tags,
+            today: this.today,
+            dark: this.dark,
+            largeFont: this.largeFont,
+            revision: this.revision,
+            emptyText: this.currentSectionTitle === '今天'
+              ? '这一天没有安排'
+              : '当前没有待办任务',
+            onToggleTask: (task: Task) => {
+              this.onToggleTask(task);
+            },
+            onEditTask: (task: Task) => {
+              this.onEditTask(task);
+            }
+          })
           if (this.shownData.completed.length > 0 && this.completedMode !== CompletedTasksMode.hide) {
             TaskCompletedCard({
               tasks: this.shownData.completed,
@@ -142,6 +149,7 @@ export struct TaskListView {
               tags: this.tags,
               today: this.today,
               dark: this.dark,
+              largeFont: this.largeFont,
               completedMode: this.completedMode,
               completedExpanded: this.completedExpanded,
               revision: this.revision,
@@ -157,20 +165,17 @@ export struct TaskListView {
             })
           }
         }
-        Row()
-          .height(96)
-          .accessibilityText(`task-list-${this.rebuildTick}`)
-          .accessibilityLevel('no')
       }
       .width('100%')
       .constraintSize({ minHeight: '100%' })
-      .justifyContent(this.shownData.isEmpty() ? FlexAlign.Center : FlexAlign.Start)
+      .justifyContent(this.hasVisibleContent() ? FlexAlign.Start : FlexAlign.Center)
       .padding({
         left: 14,
         right: 14,
-        top: QhSpacing.md,
-        bottom: QhSpacing.md
+        top: QhSpacing.xs,
+        bottom: 100
       })
+      .accessibilityText(`task-list-${this.rebuildTick}`)
     }
     .width('100%')
     .height('100%')
@@ -189,8 +194,10 @@ struct TaskSectionCard {
   @Param tags: TaskTag[] = [];
   @Param today: string = '';
   @Param dark: boolean = false;
+  @Param largeFont: boolean = false;
   @Param revision: number = 0;
   @Param actionLabel: string = '';
+  @Param emptyText: string = '当前没有待办任务';
   @Event onAction: () => void = () => {};
   @Event onToggleTask: (task: Task) => void = (task: Task) => {};
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
@@ -207,31 +214,42 @@ struct TaskSectionCard {
         onAction: this.onAction,
         dark: this.dark
       })
-      Column() {
-        ForEach(this.tasks, (task: Task, index: number) => {
-          QhTaskRow({
-            task: task,
-            categories: this.categories,
-            tags: this.tags,
-            today: this.today,
-            dark: this.dark,
-            showDivider: index < this.tasks.length - 1,
-            onToggle: () => {
-              this.onToggleTask(task);
-            },
-            onTap: () => {
-              this.onEditTask(task);
-            }
-          })
-        }, (task: Task) => `${task.id}-${task.version}-${task.updatedAt}-${this.revision}`)
+      if (this.tasks.length === 0) {
+        Row() {
+          Text(this.emptyText)
+            .fontSize(QhType.bodyMediumSize)
+            .lineHeight(QhType.bodyMediumLine)
+            .fontColor(qhColors(this.dark).mutedStrong)
+        }
+        .width('100%')
+        .padding({ left: 18, right: 18, top: 22, bottom: 22 })
+      } else {
+        Column() {
+          ForEach(this.tasks, (task: Task, index: number) => {
+            QhTaskRow({
+              task: task,
+              categories: this.categories,
+              tags: this.tags,
+              today: this.today,
+              dark: this.dark,
+              largeFont: this.largeFont,
+              showDivider: index < this.tasks.length - 1,
+              onToggle: () => {
+                this.onToggleTask(task);
+              },
+              onTap: () => {
+                this.onEditTask(task);
+              }
+            })
+          }, (task: Task) => `${task.id}-${task.version}-${task.updatedAt}-${this.revision}`)
+        }
+        .width('100%')
       }
-      .width('100%')
     }
     .width('100%')
     .clip(true)
     .backgroundColor(qhColors(this.dark).surface)
-    .border({ width: 1, color: qhColors(this.dark).line })
-    .borderRadius(QhRadius.lg)
+    .borderRadius(QhRadius.card)
   }
 }
 
@@ -242,6 +260,7 @@ struct TaskCompletedCard {
   @Param tags: TaskTag[] = [];
   @Param today: string = '';
   @Param dark: boolean = false;
+  @Param largeFont: boolean = false;
   @Param completedMode: string = CompletedTasksMode.collapse;
   @Param completedExpanded: boolean = true;
   @Param revision: number = 0;
@@ -277,6 +296,7 @@ struct TaskCompletedCard {
               tags: this.tags,
               today: this.today,
               dark: this.dark,
+              largeFont: this.largeFont,
               showDivider: index < this.tasks.length - 1,
               onToggle: () => {
                 this.onToggleTask(task);
@@ -293,8 +313,7 @@ struct TaskCompletedCard {
     .width('100%')
     .clip(true)
     .backgroundColor(qhColors(this.dark).surface)
-    .border({ width: 1, color: qhColors(this.dark).line })
-    .borderRadius(QhRadius.lg)
+    .borderRadius(QhRadius.card)
   }
 }
 
@@ -305,6 +324,7 @@ struct FutureGroupCard {
   @Param tags: TaskTag[] = [];
   @Param today: string = '';
   @Param dark: boolean = false;
+  @Param largeFont: boolean = false;
   @Param completedMode: string = CompletedTasksMode.collapse;
   @Param completedExpanded: boolean = true;
   @Param revision: number = 0;
@@ -330,6 +350,7 @@ struct FutureGroupCard {
             tags: this.tags,
             today: this.today,
             dark: this.dark,
+            largeFont: this.largeFont,
             showDivider: index < this.group.active.length - 1 ||
               (this.group.completed.length > 0 && this.completedMode !== CompletedTasksMode.hide),
             onToggle: () => {
@@ -370,6 +391,7 @@ struct FutureGroupCard {
                 tags: this.tags,
                 today: this.today,
                 dark: this.dark,
+                largeFont: this.largeFont,
                 showDivider: index < this.group.completed.length - 1,
                 onToggle: () => {
                   this.onToggleTask(task);
@@ -388,7 +410,6 @@ struct FutureGroupCard {
     .width('100%')
     .clip(true)
     .backgroundColor(qhColors(this.dark).surface)
-    .border({ width: 1, color: qhColors(this.dark).line })
-    .borderRadius(QhRadius.lg)
+    .borderRadius(QhRadius.card)
   }
 }
