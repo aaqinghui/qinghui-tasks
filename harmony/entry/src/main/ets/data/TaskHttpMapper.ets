@@ -1,0 +1,289 @@
+import { ChecklistItem, decodeChecklistItems, decodeReminderTimes, encodeChecklistItems, encodeReminderTimes } from './TaskJson';
+import { Task, TaskCategory, TaskTag } from './TaskModels';
+import {
+  ChecklistApiJson,
+  MetadataCategoryJson,
+  MetadataProjectJson,
+  MetadataTagJson,
+  SavedFilterJson,
+  TaskApiJson
+} from './HttpSyncModels';
+import {
+  decodeFilterCriteria,
+  encodeFilterCriteria,
+  SavedTaskFilter
+} from './TaskFilterLogic';
+
+const MAX_TITLE_LENGTH: number = 500;
+const MAX_NOTE_LENGTH: number = 20000;
+const MAX_JSON_LENGTH: number = 262144;
+
+function cleanString(value: string | undefined | null, fallback: string = ''): string {
+  return typeof value === 'string' ? value : fallback;
+}
+
+function cleanNumber(value: number | undefined, fallback: number = 0): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+}
+
+function safeJsonObject(raw: string): Object | null {
+  if (raw.trim().length === 0 || raw.length > MAX_JSON_LENGTH) {
+    return null;
+  }
+  try {
+    const decoded = JSON.parse(raw) as Object;
+    return decoded === null ? null : decoded;
+  } catch (error) {
+    return null;
+  }
+}
+
+function isoFromMillis(value: number): string {
+  const timestamp = value > 0 ? value : Date.now();
+  return new Date(timestamp).toISOString();
+}
+
+function millisFromIso(value: string | undefined | null, fallback: number): number {
+  const raw = cleanString(value, '');
+  if (raw.length === 0) {
+    return fallback;
+  }
+  const millis = Date.parse(raw);
+  return Number.isFinite(millis) ? millis : fallback;
+}
+
+function normalizedPriority(value: string | undefined): string {
+  const priority = cleanString(value, 'none');
+  return priority === 'low' || priority === 'medium' || priority === 'high' ? priority : 'none';
+}
+
+function safeRepeatObject(raw: string): Object | null {
+  const value = safeJsonObject(raw);
+  if (value === null) {
+    return null;
+  }
+  return value;
+}
+
+function tagNameForId(tags: TaskTag[], tagId: string): string {
+  const tag = tags.find((item: TaskTag) => item.id === tagId);
+  return tag === undefined ? '' : tag.name;
+}
+
+function tagIdForName(tags: TaskTag[], name: string): string {
+  const tag = tags.find((item: TaskTag) => item.name === name);
+  return tag === undefined ? '' : tag.id;
+}
+
+function normalizedTagIds(dto: TaskApiJson, tags: TaskTag[]): string[] {
+  const result: string[] = [];
+  const ids = Array.isArray(dto.tagIds) ? dto.tagIds : [];
+  ids.forEach((id: string) => {
+    if (typeof id === 'string' && id.length > 0 && result.indexOf(id) < 0) {
+      result.push(id);
+    }
+  });
+  const names = Array.isArray(dto.tagNames) ? dto.tagNames : [];
+  names.forEach((name: string) => {
+    if (typeof name !== 'string' || name.trim().length === 0) {
+      return;
+    }
+    const resolved = tagIdForName(tags, name);
+    const id = resolved.length > 0 ? resolved : `tag-${name.trim()}`;
+    if (result.indexOf(id) < 0) {
+      result.push(id);
+    }
+  });
+  return result;
+}
+
+function checklistFromJson(raw: string): ChecklistApiJson[] {
+  return decodeChecklistItems(raw).map((item: ChecklistItem, index: number): ChecklistApiJson => {
+    const value: ChecklistApiJson = {
+      id: item.id,
+      title: item.title,
+      completed: item.completed,
+      sortOrder: index
+    };
+    return value;
+  });
+}
+
+export function taskToApiJson(task: Task, tags: TaskTag[], deviceId: string): TaskApiJson {
+  const tagNames: string[] = [];
+  task.tagIds.forEach((tagId: string) => {
+    const name = tagNameForId(tags, tagId);
+    if (name.length > 0) {
+      tagNames.push(name);
+    }
+  });
+  const result: TaskApiJson = {
+    id: task.id,
+    parentId: task.parentId.length > 0 ? task.parentId : null,
+    projectId: task.projectId,
+    categoryId: task.categoryId.length > 0 ? task.categoryId : null,
+    kanbanColumnId: task.kanbanStatus.length > 0 ? task.kanbanStatus : null,
+    title: task.title.substring(0, MAX_TITLE_LENGTH),
+    note: task.note.substring(0, MAX_NOTE_LENGTH),
+    url: task.url.length > 0 ? task.url : null,
+    priority: normalizedPriority(task.priority),
+    pinned: task.pinned,
+    status: task.completed ? 'completed' : 'open',
+    completed: task.completed,
+    dueDate: task.scheduleDate.length > 0 ? task.scheduleDate : null,
+    dueTime: task.scheduleTime.length > 0 ? task.scheduleTime : null,
+    endDate: task.endDate.length > 0 ? task.endDate : null,
+    endTime: task.endTime.length > 0 ? task.endTime : null,
+    allDay: task.scheduleTime.length === 0,
+    updatedAt: isoFromMillis(task.updatedAt),
+    deletedAt: task.deleted ? isoFromMillis(task.updatedAt) : null,
+    version: task.version,
+    updatedBy: deviceId,
+    repeat: safeRepeatObject(task.repeatJson),
+    checklistItems: checklistFromJson(task.checklistJson),
+    reminderTimes: decodeReminderTimes(task.remindersJson),
+    tagIds: task.tagIds.slice(),
+    tagNames: tagNames
+  };
+  return result;
+}
+
+export function taskFromApiJson(
+  dto: TaskApiJson,
+  tags: TaskTag[],
+  serverRevision: number,
+  existing: Task | undefined = undefined,
+  now: number = Date.now()
+): Task | undefined {
+  const id = cleanString(dto.id, existing === undefined ? '' : existing.id);
+  const title = cleanString(dto.title, existing === undefined ? '' : existing.title).trim();
+  if (id.length === 0 || title.length === 0) {
+    return undefined;
+  }
+  const task = new Task(
+    id,
+    title.substring(0, MAX_TITLE_LENGTH),
+    cleanString(dto.note, existing === undefined ? '' : existing.note).substring(0, MAX_NOTE_LENGTH),
+    cleanString(dto.projectId, existing === undefined ? 'inbox' : existing.projectId),
+    cleanString(dto.categoryId, existing === undefined ? 'life' : existing.categoryId),
+    cleanString(dto.dueDate, ''),
+    cleanString(dto.dueTime, ''),
+    normalizedPriority(dto.priority)
+  );
+  task.tagIds = normalizedTagIds(dto, tags);
+  task.endDate = cleanString(dto.endDate, '');
+  task.endTime = cleanString(dto.endTime, '');
+  task.url = cleanString(dto.url, '');
+  task.completed = dto.completed === true || dto.status === 'completed';
+  task.pinned = dto.pinned === true;
+  task.parentId = cleanString(dto.parentId, '');
+  task.checklistJson = dto.checklistItems === undefined
+    ? ''
+    : encodeChecklistItems(dto.checklistItems.map((item: ChecklistApiJson, index: number): ChecklistItem =>
+      new ChecklistItem(
+        cleanString(item.id, `check-${index}`),
+        cleanString(item.title, ''),
+        item.completed === true
+      )));
+  task.remindersJson = dto.reminderTimes === undefined
+    ? ''
+    : encodeReminderTimes((dto.reminderTimes as string[])
+      .filter((time: string) => typeof time === 'string' && /^\d{2}:\d{2}$/.test(time))
+      .slice(0, 32));
+  task.repeatJson = dto.repeat === undefined || dto.repeat === null ? '' : JSON.stringify(dto.repeat);
+  task.kanbanStatus = cleanString(dto.kanbanColumnId, '');
+  task.version = Math.max(1, cleanNumber(dto.version, 1));
+  task.serverVersion = task.version;
+  task.serverRevision = Math.max(0, serverRevision);
+  task.updatedBy = cleanString(dto.updatedBy, '');
+  task.updatedAt = millisFromIso(dto.updatedAt, now);
+  task.dirty = false;
+  task.deleted = dto.deletedAt !== undefined && dto.deletedAt !== null;
+  task.conflictJson = '';
+  return task;
+}
+
+export function remoteTagList(
+  projects: MetadataProjectJson[],
+  existing: TaskTag[]
+): TaskTag[] {
+  const result: TaskTag[] = existing.slice();
+  projects.forEach((project: MetadataProjectJson) => {
+    const projectId = cleanString(project.id, '');
+    if (projectId.length === 0 || project.tags === undefined) {
+      return;
+    }
+    project.tags.forEach((tag: MetadataTagJson) => {
+      const id = cleanString(tag.id, '');
+      const name = cleanString(tag.name, '').trim();
+      if (id.length === 0 || name.length === 0) {
+        return;
+      }
+      const index = result.findIndex((item: TaskTag) => item.id === id);
+      const next = new TaskTag(id, projectId, name);
+      if (index >= 0) {
+        result[index] = next;
+      } else {
+        result.push(next);
+      }
+    });
+  });
+  return result;
+}
+
+export function remoteCategory(category: MetadataCategoryJson): TaskCategory | undefined {
+  const id = cleanString(category.id, '');
+  const name = cleanString(category.name, '').trim();
+  if (id.length === 0 || name.length === 0) {
+    return undefined;
+  }
+  return new TaskCategory(
+    id,
+    name,
+    cleanString(category.color, '#4FAF91'),
+    cleanString(category.icon, '☘️'),
+    cleanNumber(category.updatedAt, Date.now())
+  );
+}
+
+export function filterFromRemote(filter: SavedFilterJson): SavedTaskFilter | undefined {
+  const id = cleanString(filter.id, '');
+  const name = cleanString(filter.name, '').trim();
+  if (id.length === 0 || name.length === 0) {
+    return undefined;
+  }
+  let criteriaJson = '{}';
+  try {
+    criteriaJson = filter.criteria === undefined || filter.criteria === null
+      ? '{}'
+      : JSON.stringify(filter.criteria);
+  } catch (error) {
+    criteriaJson = '{}';
+  }
+  return new SavedTaskFilter(
+    id,
+    name,
+    decodeFilterCriteria(criteriaJson),
+    Math.max(1, cleanNumber(filter.version, 1)),
+    Math.max(0, cleanNumber(filter.updatedAt, Date.now())),
+    filter.deleted === true
+  );
+}
+
+export function filterToRemote(filter: SavedTaskFilter): SavedFilterJson {
+  let criteria: Object = JSON.parse('{}') as Object;
+  try {
+    criteria = JSON.parse(encodeFilterCriteria(filter.criteria)) as Object;
+  } catch (error) {
+    criteria = JSON.parse('{}') as Object;
+  }
+  const result: SavedFilterJson = {
+    id: filter.id,
+    name: filter.name,
+    criteria: criteria,
+    updatedAt: filter.updatedAt,
+    version: filter.version,
+    deleted: filter.deleted
+  };
+  return result;
+}

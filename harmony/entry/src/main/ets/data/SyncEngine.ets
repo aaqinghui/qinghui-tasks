@@ -1,0 +1,735 @@
+import { common } from '@kit.AbilityKit';
+import {
+  AuthFormInput,
+  AuthFormMode,
+  normalizeServerUrl,
+  sessionExpiredText
+} from './AuthFormLogic';
+import {
+  ConflictSnapshot,
+  FiltersRequestJson,
+  MetadataResponseJson,
+  PullChangeJson,
+  PushConflictJson,
+  PushMutationJson,
+  PushRequestJson,
+  SavedFilterJson,
+  SyncAccount,
+  SyncAccountState,
+  SyncOutcome,
+  SyncSession,
+  SyncTaskStatus,
+  TaskApiJson
+} from './HttpSyncModels';
+import {
+  HttpErrorKind,
+  HttpSyncClient,
+  HttpSyncError,
+  PushHttpResult
+} from './HttpSyncClient';
+import { HttpSettingsStore } from './HttpSettingsStore';
+import { SecureSessionStore } from './SecureSessionStore';
+import {
+  filterFromRemote,
+  filterToRemote,
+  remoteCategory,
+  remoteTagList,
+  taskFromApiJson,
+  taskToApiJson
+} from './TaskHttpMapper';
+import {
+  conflictResolvedTask,
+  parseStoredConflict,
+  RemoteApplyDecision,
+  remoteApplyDecision,
+  remoteReplacementTask,
+  serializeConflict
+} from './SyncConflictLogic';
+import {
+  pullAdvance,
+  pullChangeKey,
+  pushMutationCanSettle,
+  shouldApplyPullChange,
+  shouldPushTask,
+  stableMutationId
+} from './SyncCursorLogic';
+import { TaskProject } from './TaskModels';
+import { TaskRepository } from './TaskRepository';
+import { SavedTaskFilter } from './TaskFilterLogic';
+import { publishTaskChanged } from './TaskChangeBus';
+
+const MAX_PULL_PAGES: number = 50;
+const AUTO_SYNC_INTERVAL_MS: number = 60000;
+
+export type SyncStatusListener = (outcome: SyncOutcome) => void;
+
+export class AuthOperationResult {
+  requiresSwitchConfirmation: boolean = false;
+  sessionActive: boolean = false;
+  outcome: SyncOutcome = new SyncOutcome();
+  message: string = '';
+
+  constructor(
+    requiresSwitchConfirmation: boolean = false,
+    sessionActive: boolean = false,
+    outcome: SyncOutcome = new SyncOutcome(),
+    message: string = ''
+  ) {
+    this.requiresSwitchConfirmation = requiresSwitchConfirmation;
+    this.sessionActive = sessionActive;
+    this.outcome = outcome;
+    this.message = message;
+  }
+}
+
+function finiteRevision(value: number | undefined): number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+    ? Math.floor(value)
+    : 0;
+}
+
+function asHttpError(error: Object): HttpSyncError | undefined {
+  return error instanceof HttpSyncError ? error as HttpSyncError : undefined;
+}
+
+export class SyncEngine {
+  private static instance: SyncEngine | undefined = undefined;
+  private settings: HttpSettingsStore = HttpSettingsStore.shared();
+  private secure: SecureSessionStore = SecureSessionStore.shared();
+  private repository: TaskRepository = TaskRepository.shared();
+  private context: common.UIAbilityContext | undefined = undefined;
+  private running: Promise<SyncOutcome> | undefined = undefined;
+  private lastAutoSyncAt: number = 0;
+  private listeners: SyncStatusListener[] = [];
+
+  static shared(): SyncEngine {
+    if (SyncEngine.instance === undefined) {
+      SyncEngine.instance = new SyncEngine();
+    }
+    return SyncEngine.instance;
+  }
+
+  async initialize(context: common.UIAbilityContext): Promise<void> {
+    this.context = context;
+    await this.repository.initialize(context);
+    await this.settings.initialize(context);
+  }
+
+  subscribe(listener: SyncStatusListener): void {
+    if (this.listeners.indexOf(listener) < 0) {
+      this.listeners.push(listener);
+    }
+  }
+
+  unsubscribe(listener: SyncStatusListener): void {
+    this.listeners = this.listeners.filter((item: SyncStatusListener) => item !== listener);
+  }
+
+  private publish(outcome: SyncOutcome): void {
+    const listeners = this.listeners.slice();
+    listeners.forEach((listener: SyncStatusListener) => listener(outcome));
+  }
+
+  private requireContext(): common.UIAbilityContext {
+    if (this.context === undefined) {
+      throw new Error('Sync engine is not initialized');
+    }
+    return this.context;
+  }
+
+  async accountState(): Promise<SyncAccountState> {
+    const account = await this.settings.getAccount();
+    const authenticated = await this.settings.isAuthenticated();
+    return new SyncAccountState(account, authenticated && account !== undefined, '');
+  }
+
+  async restoreSession(): Promise<SyncAccountState> {
+    const account = await this.settings.getAccount();
+    const authenticated = await this.settings.isAuthenticated();
+    if (account === undefined || !authenticated) {
+      return new SyncAccountState(account, false, '');
+    }
+    const secure = await this.secure.read();
+    if (secure.error.length > 0) {
+      return new SyncAccountState(account, false, secure.error);
+    }
+    if (!secure.found) {
+      await this.settings.markSessionExpired();
+      return new SyncAccountState(account, false, sessionExpiredText());
+    }
+    const client = await this.client();
+    try {
+      const me = await client.me(secure.token);
+      const refreshed = new SyncAccount(
+        typeof me.userId === 'string' ? me.userId : account.userId,
+        typeof me.email === 'string' ? me.email : account.email,
+        typeof me.displayName === 'string' ? me.displayName : account.displayName,
+        typeof me.workspaceId === 'string' ? me.workspaceId : account.workspaceId,
+        typeof me.workspaceName === 'string' ? me.workspaceName : account.workspaceName,
+        finiteRevision(me.revision)
+      );
+      await this.settings.setAccount(refreshed, true);
+      return new SyncAccountState(refreshed, true, '');
+    } catch (error) {
+      const httpError = asHttpError(error);
+      if (httpError !== undefined && httpError.kind === HttpErrorKind.unauthorized) {
+        await this.clearExpiredSession();
+        return new SyncAccountState(account, false, sessionExpiredText());
+      }
+      if (httpError !== undefined && httpError.kind === HttpErrorKind.network) {
+        return new SyncAccountState(account, true, '网络暂不可用，当前账号可继续离线使用。');
+      }
+      return new SyncAccountState(account, true, '账号状态暂时无法刷新，可稍后同步重试。');
+    }
+  }
+
+  private async client(): Promise<HttpSyncClient> {
+    const serverUrl = await this.settings.getServerUrl();
+    const deviceId = await this.settings.getDeviceId();
+    return new HttpSyncClient(serverUrl, deviceId);
+  }
+
+  private async saveSession(session: SyncSession): Promise<void> {
+    await this.settings.setServerUrl(normalizeServerUrl(await this.settings.getServerUrl()));
+    await this.secure.save(session.token);
+    await this.settings.setAccount(session.account, true);
+  }
+
+  private async clearExpiredSession(): Promise<void> {
+    try {
+      await this.secure.clear();
+    } catch (error) {
+      // The local account is marked signed out even if secure storage cleanup fails.
+    }
+    await this.settings.markSessionExpired();
+  }
+
+  private async hasUnsyncedData(): Promise<boolean> {
+    if (await this.repository.dirtyTaskCount() > 0) {
+      return true;
+    }
+    return (await this.repository.getConflictedTasks()).length > 0;
+  }
+
+  async authenticate(
+    mode: string,
+    input: AuthFormInput,
+    switchConfirmed: boolean
+  ): Promise<AuthOperationResult> {
+    const serverUrl = normalizeServerUrl(input.serverUrl);
+    if (serverUrl.length === 0) {
+      throw new HttpSyncError(
+        HttpErrorKind.validation,
+        'Server URL is empty',
+        0,
+        '',
+        '请先填写清辉服务器地址。'
+      );
+    }
+    const current = await this.settings.getAccount();
+    const currentAuthenticated = await this.settings.isAuthenticated();
+    const email = input.email.trim().toLowerCase();
+    const changesAccount = current !== undefined &&
+      current.email.toLowerCase() !== email;
+    if (changesAccount && !switchConfirmed) {
+      return new AuthOperationResult(
+        true,
+        false,
+        new SyncOutcome(),
+        '切换账号前会先同步当前账号，并清理本机旧账号数据。'
+      );
+    }
+    if (changesAccount && !currentAuthenticated) {
+      throw new HttpSyncError(
+        HttpErrorKind.unauthorized,
+        'Cannot switch while previous session is expired',
+        401,
+        'UNAUTHORIZED',
+        '旧账号会话已失效，无法先同步。请重新登录原账号完成同步后再切换。'
+      );
+    }
+    if (changesAccount) {
+      const syncOutcome = await this.syncNow(false);
+      if (syncOutcome.status !== SyncTaskStatus.success ||
+        syncOutcome.conflicts > 0 ||
+        await this.hasUnsyncedData()) {
+        throw new HttpSyncError(
+          HttpErrorKind.network,
+          'Previous account sync did not finish',
+          0,
+          '',
+          '旧账号仍有未同步数据或冲突，已取消切换；本机数据保持不变。'
+        );
+      }
+    }
+    await this.settings.setServerUrl(serverUrl);
+    const deviceId = await this.settings.getDeviceId();
+    const deviceName = await this.settings.getDeviceName();
+    const client = new HttpSyncClient(serverUrl, deviceId);
+    const session = mode === AuthFormMode.register
+      ? await client.register(email, input.password, input.displayName, deviceName)
+      : await client.login(email, input.password, deviceName);
+
+    if (changesAccount) {
+      await this.repository.clearAllLocalAccountData();
+      await this.settings.clearActiveAccount(true);
+      await this.secure.save(session.token);
+      await this.settings.setAccount(session.account, true);
+      await this.settings.setLastRevision(0);
+    } else {
+      await this.saveSession(session);
+      if (current === undefined) {
+        await this.settings.setLastRevision(0);
+      }
+    }
+    const outcome = await this.syncNow(false);
+    return new AuthOperationResult(false, true, outcome, outcome.message);
+  }
+
+  async logout(): Promise<AuthOperationResult> {
+    const account = await this.settings.getAccount();
+    if (account === undefined) {
+      await this.repository.clearAllLocalAccountData();
+      await this.secure.clear();
+      await this.settings.clearActiveAccount(true);
+      return new AuthOperationResult(false, false, new SyncOutcome(SyncTaskStatus.success, '已退出登录'));
+    }
+    if (await this.settings.isAuthenticated()) {
+      const outcome = await this.syncNow(false);
+      if (outcome.status !== SyncTaskStatus.success ||
+        outcome.conflicts > 0 ||
+        await this.hasUnsyncedData()) {
+        throw new HttpSyncError(
+          HttpErrorKind.network,
+          'Logout aborted because sync is incomplete',
+          0,
+          '',
+          '仍有未同步数据或冲突，已取消退出；本机数据保持不变。'
+        );
+      }
+      const secure = await this.secure.read();
+      if (secure.found) {
+        try {
+          const client = await this.client();
+          await client.logout(secure.token);
+        } catch (error) {
+          // Local session removal still proceeds after a completed data sync.
+        }
+      }
+    }
+    await this.secure.clear();
+    await this.repository.clearAllLocalAccountData();
+    await this.settings.clearActiveAccount(true);
+    const outcome = new SyncOutcome(
+      SyncTaskStatus.success,
+      '已退出并清理本机旧账号数据'
+    );
+    this.publish(outcome);
+    return new AuthOperationResult(false, false, outcome, outcome.message);
+  }
+
+  async autoSync(): Promise<SyncOutcome> {
+    const now = Date.now();
+    if (now - this.lastAutoSyncAt < AUTO_SYNC_INTERVAL_MS) {
+      return new SyncOutcome(SyncTaskStatus.idle, '');
+    }
+    if (!await this.settings.isAuthenticated()) {
+      return new SyncOutcome(SyncTaskStatus.idle, '');
+    }
+    this.lastAutoSyncAt = now;
+    return this.syncNow(true);
+  }
+
+  async syncNow(foregroundOnly: boolean = false): Promise<SyncOutcome> {
+    if (this.running !== undefined) {
+      return this.running;
+    }
+    const run = this.runSync(foregroundOnly);
+    this.running = run;
+    try {
+      return await run;
+    } finally {
+      this.running = undefined;
+    }
+  }
+
+  private async runSync(foregroundOnly: boolean): Promise<SyncOutcome> {
+    if (this.context === undefined) {
+      return new SyncOutcome(
+        SyncTaskStatus.failed,
+        '同步尚未初始化，请重试。'
+      );
+    }
+    const account = await this.settings.getAccount();
+    if (account === undefined || !await this.settings.isAuthenticated()) {
+      return new SyncOutcome(
+        SyncTaskStatus.authRequired,
+        '请先登录清辉服务器。'
+      );
+    }
+    const secure = await this.secure.read();
+    if (secure.error.length > 0) {
+      return new SyncOutcome(SyncTaskStatus.failed, secure.error);
+    }
+    if (!secure.found) {
+      await this.clearExpiredSession();
+      return new SyncOutcome(
+        SyncTaskStatus.authRequired,
+        sessionExpiredText()
+      );
+    }
+    const runningOutcome = new SyncOutcome(SyncTaskStatus.running, '正在同步…');
+    this.publish(runningOutcome);
+    try {
+      const result = await this.executeSync(secure.token, account, foregroundOnly);
+      await this.settings.setLastRevision(result.revision);
+      this.publish(result);
+      return result;
+    } catch (error) {
+      const httpError = asHttpError(error);
+      if (httpError !== undefined && httpError.kind === HttpErrorKind.unauthorized) {
+        await this.clearExpiredSession();
+        const expired = new SyncOutcome(
+          SyncTaskStatus.authRequired,
+          sessionExpiredText()
+        );
+        expired.authExpired = true;
+        this.publish(expired);
+        return expired;
+      }
+      const status = httpError !== undefined && httpError.kind === HttpErrorKind.network
+        ? SyncTaskStatus.offline
+        : SyncTaskStatus.failed;
+      const fallbackMessage = httpError === undefined
+        ? '同步失败，任务仍保存在本机，请稍后重试。'
+        : httpError.userMessage;
+      const failed = new SyncOutcome(status, fallbackMessage);
+      failed.revision = await this.settings.getLastRevision();
+      this.publish(failed);
+      return failed;
+    }
+  }
+
+  private async executeSync(
+    token: string,
+    account: SyncAccount,
+    foregroundOnly: boolean
+  ): Promise<SyncOutcome> {
+    const client = await this.client();
+    await this.mergeMetadata(await client.metadata(token));
+
+    let revision = await this.settings.getLastRevision();
+    let pulled = 0;
+    const seenChanges: string[] = [];
+    for (let page = 0; page < MAX_PULL_PAGES; page += 1) {
+      const previousRevision = revision;
+      const response = await client.pull(token, revision);
+      const changes = Array.isArray(response.changes) ? response.changes : [];
+      for (let index = 0; index < changes.length; index += 1) {
+        const change = changes[index];
+        const changeRevision = finiteRevision(change.revision);
+        const key = pullChangeKey(change);
+        if (seenChanges.indexOf(key) >= 0) {
+          continue;
+        }
+        seenChanges.push(key);
+        if (!shouldApplyPullChange(revision, changeRevision)) {
+          continue;
+        }
+        try {
+          pulled += await this.applyPullChange(change, changeRevision);
+        } catch (error) {
+          // One malformed entity must not abort the remaining pull page.
+        }
+      }
+      const advance = pullAdvance(
+        previousRevision,
+        finiteRevision(response.revision),
+        response.hasMore === true,
+        page,
+        MAX_PULL_PAGES
+      );
+      if (advance.revision > revision) {
+        revision = advance.revision;
+        await this.settings.setLastRevision(revision);
+      }
+      if (!advance.continuePulling) {
+        break;
+      }
+    }
+    if (pulled > 0) {
+      publishTaskChanged('', 'sync-pull', false);
+    }
+
+    let pushed = 0;
+    let pushConflicts = 0;
+    const dirtyTasks = await this.repository.getDirtySyncTasks();
+    const deviceId = await this.settings.getDeviceId();
+    for (let index = 0; index < dirtyTasks.length; index += 1) {
+      const task = dirtyTasks[index];
+      if (!shouldPushTask(task)) {
+        continue;
+      }
+      const tags = await this.repository.getTags();
+      const mutation: PushMutationJson = {
+        mutationId: stableMutationId(task),
+        entityType: 'task',
+        entityId: task.id,
+        op: task.deleted ? 'delete' : 'upsert',
+        baseVersion: Math.max(0, task.serverVersion),
+        entity: taskToApiJson(task, tags, deviceId)
+      };
+      const payload: PushRequestJson = {
+        baseRevision: revision,
+        deviceId: deviceId,
+        mutations: [mutation]
+      };
+      const response = await client.push(token, payload);
+      if (response.conflict) {
+        const conflict = this.firstConflict(response);
+        if (conflict !== undefined) {
+          const serverEntity = conflict.serverEntity;
+          if (serverEntity !== undefined) {
+            await this.repository.saveConflictSnapshot(
+              task.id,
+              serializeConflict(new ConflictSnapshot(
+                response.revision,
+                serverEntity
+              ))
+            );
+            pushConflicts += 1;
+          }
+        }
+        if (response.revision > revision) {
+          revision = response.revision;
+        }
+        break;
+      }
+      const entity = this.acceptedEntity(task.id, response);
+      if (entity !== undefined) {
+        const serverVersion = finiteRevision(entity.version);
+        if (!pushMutationCanSettle(entity.version) || serverVersion < 1) {
+          throw new HttpSyncError(
+            HttpErrorKind.protocol,
+            'Push entity version is missing',
+            0,
+            '',
+            '同步响应缺少有效版本，已保留本机待同步状态。'
+          );
+        }
+        await this.repository.markTaskSynced(
+          task.id,
+          task.version,
+          serverVersion,
+          response.revision,
+          typeof entity.updatedBy === 'string' ? entity.updatedBy : account.userId
+        );
+        pushed += 1;
+      } else {
+        throw new HttpSyncError(
+          HttpErrorKind.protocol,
+          'Push accepted without entity echo',
+          0,
+          '',
+          '同步响应缺少任务版本，已停止推送以避免重复。'
+        );
+      }
+    }
+
+    const localFilters = await this.repository.getDirtyTaskFilters();
+    const filterPayload: FiltersRequestJson = {
+      filters: localFilters.map((filter: SavedTaskFilter) => filterToRemote(filter))
+    };
+    const filterResponse = await client.syncFilters(token, filterPayload);
+    const remoteFilters: SavedTaskFilter[] = [];
+    const filterRows = Array.isArray(filterResponse.filters) ? filterResponse.filters : [];
+    filterRows.forEach((row: SavedFilterJson) => {
+      const mapped = filterFromRemote(row);
+      if (mapped !== undefined) {
+        remoteFilters.push(mapped);
+      }
+    });
+    await this.repository.mergeTaskFilters(remoteFilters);
+
+    await this.mergeMetadata(await client.metadata(token));
+    const conflicts = await this.repository.getConflictedTasks();
+    const remainingDirty = await this.repository.dirtyTaskCount();
+    const conflictCount = Math.max(pushConflicts, conflicts.length);
+    const message = conflictCount > 0
+      ? `同步完成，${conflictCount} 个冲突待处理。`
+      : (foregroundOnly
+        ? `同步完成：拉取 ${pulled}，推送 ${pushed}。`
+        : `同步成功：拉取 ${pulled}，推送 ${pushed}。`);
+    const outcome = new SyncOutcome(
+      conflictCount > 0 ? SyncTaskStatus.conflict : SyncTaskStatus.success,
+      remainingDirty > 0 && conflictCount === 0
+        ? `仍有 ${remainingDirty} 个任务等待同步。`
+        : message,
+      pulled,
+      pushed,
+      conflictCount,
+      revision
+    );
+    if (outcome.status === SyncTaskStatus.success) {
+      const refreshed = await this.settings.getAccount();
+      if (refreshed !== undefined) {
+        refreshed.revision = Math.max(refreshed.revision, revision);
+        await this.settings.setAccount(refreshed, true);
+      }
+    }
+    return outcome;
+  }
+
+  private firstConflict(response: PushHttpResult): PushConflictJson | undefined {
+    const envelope = response.conflictEnvelope;
+    if (envelope === undefined || !Array.isArray(envelope.conflicts) ||
+      envelope.conflicts.length === 0) {
+      return undefined;
+    }
+    return envelope.conflicts[0];
+  }
+
+  private acceptedEntity(taskId: string, response: PushHttpResult): TaskApiJson | undefined {
+    if (response.response === undefined || !Array.isArray(response.response.entities)) {
+      return undefined;
+    }
+    return response.response.entities.find((entity: TaskApiJson) => entity.id === taskId);
+  }
+
+  private async applyPullChange(change: PullChangeJson, changeRevision: number): Promise<number> {
+    if (change.entityType !== 'task' || typeof change.entityId !== 'string' ||
+      change.entityId.length === 0 || changeRevision <= 0) {
+      return 0;
+    }
+    const existing = await this.repository.getTaskIncludingDeleted(change.entityId);
+    const tags = await this.repository.getTags();
+    if (existing === undefined) {
+      if (change.entity === undefined) {
+        return 0;
+      }
+      const mapped = taskFromApiJson(change.entity, tags, changeRevision, undefined, Date.now());
+      if (mapped === undefined) {
+        return 0;
+      }
+      await this.repository.applyRemoteTask(mapped);
+      return 1;
+    }
+    if (change.entity === undefined) {
+      return 0;
+    }
+    const deviceId = await this.settings.getDeviceId();
+    const decision = remoteApplyDecision(existing, change.entity, changeRevision, deviceId);
+    if (decision === RemoteApplyDecision.ignore) {
+      return 0;
+    }
+    if (decision === RemoteApplyDecision.acknowledge) {
+      await this.repository.acknowledgeSelfChange(
+        existing.id,
+        finiteRevision(change.entity.version),
+        changeRevision,
+        typeof change.entity.updatedBy === 'string' ? change.entity.updatedBy : ''
+      );
+      return 1;
+    }
+    if (decision === RemoteApplyDecision.conflict) {
+      const previous = parseStoredConflict(existing.conflictJson);
+      if (previous !== undefined && previous.revision >= changeRevision) {
+        return 0;
+      }
+      await this.repository.saveConflictSnapshot(
+        existing.id,
+        serializeConflict(new ConflictSnapshot(changeRevision, change.entity))
+      );
+      return 1;
+    }
+    const mapped = taskFromApiJson(change.entity, tags, changeRevision, existing, Date.now());
+    if (mapped === undefined) {
+      return 0;
+    }
+    await this.repository.applyRemoteTask(mapped);
+    return 1;
+  }
+
+  private async mergeMetadata(metadata: MetadataResponseJson): Promise<void> {
+    const projects = Array.isArray(metadata.projects) ? metadata.projects : [];
+    for (let projectIndex = 0; projectIndex < projects.length; projectIndex += 1) {
+      const row = projects[projectIndex];
+      const id = typeof row.id === 'string' ? row.id : '';
+      const name = typeof row.name === 'string' ? row.name.trim() : '';
+      if (id.length === 0 || name.length === 0) {
+        continue;
+      }
+      const project = new TaskProject(
+        id,
+        name,
+        row.archived === true,
+        typeof row.modifiedAt === 'number' ? row.modifiedAt : 0
+      );
+      try {
+        await this.repository.upsertSyncProject(project);
+      } catch (error) {
+      }
+    }
+    const existingTags = await this.repository.getTags();
+    const allTags = remoteTagList(projects, existingTags);
+    for (let index = 0; index < allTags.length; index += 1) {
+      await this.repository.upsertSyncTag(allTags[index]);
+    }
+    const categories = Array.isArray(metadata.categories) ? metadata.categories : [];
+    for (let categoryIndex = 0; categoryIndex < categories.length; categoryIndex += 1) {
+      const row = categories[categoryIndex];
+      const category = remoteCategory(row);
+      if (category !== undefined) {
+        try {
+          await this.repository.upsertSyncCategory(category);
+        } catch (error) {
+        }
+      }
+    }
+    const filterRows = Array.isArray(metadata.filters) ? metadata.filters : [];
+    const mappedFilters: SavedTaskFilter[] = [];
+    filterRows.forEach((row: SavedFilterJson) => {
+      const mapped = filterFromRemote(row);
+      if (mapped !== undefined) {
+        mappedFilters.push(mapped);
+      }
+    });
+    if (mappedFilters.length > 0) {
+      try {
+        await this.repository.mergeTaskFilters(mappedFilters);
+      } catch (error) {
+      }
+    }
+  }
+
+  async resolveConflict(taskId: string, keepLocal: boolean): Promise<SyncOutcome> {
+    const task = await this.repository.getTaskIncludingDeleted(taskId);
+    if (task === undefined) {
+      throw new Error('Conflict task is no longer available');
+    }
+    const snapshot = parseStoredConflict(task.conflictJson);
+    if (snapshot === undefined) {
+      throw new Error('Conflict snapshot is invalid');
+    }
+    if (keepLocal) {
+      const resolved = conflictResolvedTask(task, snapshot);
+      await this.repository.resolveConflictKeepLocal(
+        task.id,
+        finiteRevision(snapshot.serverEntity.version),
+        snapshot.revision
+      );
+      if (resolved.id.length === 0) {
+        throw new Error('Conflict task is invalid');
+      }
+    } else {
+      const tags = await this.repository.getTags();
+      const remote = remoteReplacementTask(task, snapshot, tags);
+      if (remote === undefined) {
+        throw new Error('Remote conflict entity is invalid');
+      }
+      await this.repository.resolveConflictUseRemote(remote);
+      publishTaskChanged(task.id, 'sync-adopt-remote', false);
+    }
+    return this.syncNow(false);
+  }
+}
