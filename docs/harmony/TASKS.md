@@ -216,7 +216,7 @@ hvigorw test --mode module -p product=default -p module=entry@default --no-daemo
 
 - ArkTS type check 通过；
 - HAP 构建通过；
-- Hypium 43 个用例通过；
+- Hypium 48 个用例通过；
 - 快速录入覆盖 15 条固定向量和边界；
 - 检查项/提醒 JSON 覆盖往返、非法 JSON 和多提醒增删；
 - 重复投影覆盖每两周、月 31 日、闰日、结束日期/次数、跨月、跳过、
@@ -241,6 +241,7 @@ hvigorw test --mode module -p product=default -p module=entry@default --no-daemo
 - 修改未保存时系统返回弹出“放弃未保存的修改？”；放弃后数据库保持原值。
 - 键盘弹出时底部保存栏贴在 IME 上方。
 - 200% 字体下日期/时间 pill 和保存入口可见，不截断主操作。
+- 200% 字体下顶栏标题、日期、计数和 Gallery 分段说明不裁切。
 
 补充交互验证：建立多个临时任务后，左下象限可独立滚动且左上象限不动；
 切 Tab 再返回时滚动位置保留。该辅助数据不进入 fixture 截图。
@@ -250,6 +251,5 @@ hvigorw test --mode module -p product=default -p module=entry@default --no-daemo
 - 快速录入未知标签暂不自动创建标签元数据；
 - 项目、标签管理仍是默认/fixture 数据；
 - 提醒只保存，不调度系统通知；
-- Gallery shell、共享 SVG 图标和 Glyph 线宽留待下一波；
 - 日历仅完成月视图，列表/日/三日/周/年待后续；
-- 图标仍使用仓库当前临时矢量实现，共享 SVG 导出在下一波统一。
+- 共享 SVG、Gallery 组件目录和空态语义图标已完成，详见 `M4B_PARITY.md`。

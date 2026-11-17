@@ -193,3 +193,6 @@ cd harmony
 - P1 Gallery shell、共享 SVG 图标和 Glyph 线宽留待下一波；
 - 周/三日/日/年/列表日历视图仍待补齐；
 - 账号、HTTP 同步、冲突处理、Form Kit 尚未接入。
+
+M4b 已在后续里程碑完成共享 SVG、Gallery 独立性、空态语义和 200% 字体适配，
+见 `M4B_PARITY.md`。

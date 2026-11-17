@@ -11,6 +11,7 @@
 | 分类 | 组件 | 状态/说明 |
 | --- | --- | --- |
 | 基础 | `QhButton` | primary、secondary、danger、disabled、loading |
+| 图标 | `QhIcon` | 46 个共享 SVG 语义；支持主题色、24/28 尺寸和深色动态着色 |
 | 基础 | `QhTextButton` | default、disabled、危险文字 |
 | 基础 | `QhIconButton` | default、disabled、48 触控、可访问名称 |
 | 基础 | `QhFloatingActionButton` | 56 圆形品牌按钮 |
@@ -27,7 +28,7 @@
 | 反馈 | `QhBottomSheet` | 快速录入、重复设置 |
 | 业务 | `QhTaskRow` | normal、overdue、completed、tint 分类 badge、重复实例跳过 |
 | 业务 | `QhSectionHeader` | expanded、collapsed、顺延动作 |
-| 业务 | `QhEmptyState` | 空态标题、正文和操作 |
+| 业务 | `QhEmptyState` | `iconKind/icon` 语义图标、普通/错误 tone、72 圆底、28 图标 |
 | 日期 | `QhDatePickerDialog` / `QhTimePickerDialog` | 日期时间选择 |
 | 应用壳 | `TaskDrawer` | 今天、收集箱、项目、设置 |
 | 任务 | `TaskListView` | 3 个连续区段 Surface、12 间距、今天/已完成 |
@@ -40,8 +41,17 @@
 | 矩阵 | `MatrixQuadrantView` | 象限标题、计数、独立 `Scroll` |
 | 矩阵 | 任务卡 | 左对齐、左色条、整卡编辑、无完成入口 |
 | 设置 | `SettingsPlaceholderPage` | 跟随系统/浅色/深色 |
+| 验收 | `GalleryAbility` | 独立组件目录；无产品底栏/品牌 hero；组件、图标两种视图 |
 
 ## 3. 关键结构
+
+### QhIcon
+
+- 唯一页面图标入口；资源来自 `design/icons/svg`，详见 `ICON_SOURCES.md`；
+- 默认 24vp，可传 16/18/20/21/22/28；
+- `color` 通过图形滤镜覆盖 SVG 描边，不在资源中固化颜色；
+- `QhIconButton`、`QhTaskCheckbox`、空态和底栏均复用它；
+- `QhGlyph` 只保留旧名称包装，页面调用为 0。
 
 ### QhCalendarMonthGrid
 
@@ -133,6 +143,27 @@
 | `repeat-cross-month.png` | fixture 周重复在 12 月跨月投影 |
 
 每个文件都有 `-390.png` 版本。
+
+### M4b 图标、Gallery 与大字体验收
+
+目录：`docs/harmony/evidence/parity-fix/m4b/` 和
+`docs/harmony/evidence/parity-fix/icons/`。
+
+| 文件 | 覆盖 |
+| --- | --- |
+| `gallery-light-top/middle/bottom/end` | 浅色 Gallery 的 01–07 组件分段与末段空态 |
+| `gallery-dark-top/middle/bottom/end` | 深色 Gallery 对应分段 |
+| `icons/shared-icons-light` | 46/46 共享 SVG 图标总览 |
+| `icons/shared-icons-dark` | 深色图标着色 |
+| `today-light/dark` | 今天区段卡、页头字号、分类 tint badge |
+| `quick-add-light/dark` | 快速录入解析 chips 与固定 fixture |
+| `editor-light/dark` | 编辑器 Sheet、工具位、日期时间 pill |
+| `today-empty-*` / `inbox-empty-*` | today、inbox 与错误态语义图标 |
+| `*-font200` | 系统字体 200% 下 Gallery、今天、快速录入、编辑器、空态 |
+
+`GalleryAbility` 不是产品页，不挂底栏和产品顶栏；浅色/深色和“组件/图标”切换
+只出现在 Gallery 外壳。产品页的 `QhTopBar` 会随字体高度增长，副标题使用自适应
+字号，200% 字体下不裁切标题、日期和计数。
 
 ### M4a parity fix 截图
 

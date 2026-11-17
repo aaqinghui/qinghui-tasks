@@ -141,7 +141,12 @@ v1→v2 使用兼容迁移增加 `end_time` 和 `url`，默认空字符串，与
 - 任务分类 badge 使用分类色浅 tint 填充、无描边；
 - 日历 FAB 和矩阵 FAB 均保留底部空白，不遮挡可点击内容；
 - `AppPreferences` 保存跟随系统/浅色/深色；
-- 200% 字体下日期/时间 pill 用自适应字号，保存按钮始终可见。
+- `app.json5` 通过 `configuration.json` 声明 `fontSizeScale=followSystem`、
+  `fontSizeMaxScale=2`；
+- 200% 字体下顶栏使用自适应副标题和动态高度，日期/时间 pill 使用自适应字号，
+  保存按钮始终可见；
+- 页面图标统一走 `QhIcon`，46 个共享 SVG 由生成器同步到 media 资源；
+- Gallery 使用独立 `GalleryAbility`，只承担组件目录、图标总览和主题切换。
 
 ## 11. 验收
 
@@ -156,14 +161,13 @@ matrix` 页面子集重建任务。截图实例为：
 - 原始图：`1170 × 2532`；
 - 归一化图：`390 × 844`。
 
-Hypium 共 43 个用例，覆盖任务、重复、日历矩阵、快速录入解析、JSON 编解码和
-编辑器签名/日期 pill。
+Hypium 共 48 个用例，覆盖任务、重复、日历矩阵、快速录入解析、JSON 编解码、
+编辑器签名/日期 pill 和 46 图标目录/语义映射。
 详细结果见 `PARITY_FIX.md`、`TASKS.md`、`CALENDAR_MATRIX.md`。
 
 ## 12. 已知限制
 
 - 提醒只保存 `remindersJson`，本波不调度系统通知；
 - 快速录入遇到未知标签只保留在标题 chip，不自动创建标签元数据；
-- Gallery shell、共享 SVG 图标和 Glyph 线宽待下一波；
 - 周/三日/日/年/列表日历视图尚未实现；
 - 通知、账号、HTTP 同步、冲突处理和 Form Kit 尚未接入。

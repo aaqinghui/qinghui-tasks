@@ -4,6 +4,7 @@ import calendarMatrixTest from './CalendarMatrix.test';
 import quickAddParserTest from './QuickAddParser.test';
 import taskJsonTest from './TaskJson.test';
 import taskEditorLogicTest from './TaskEditorLogic.test';
+import iconCatalogTest from './IconCatalog.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -12,4 +13,5 @@ export default function testsuite() {
   quickAddParserTest();
   taskJsonTest();
   taskEditorLogicTest();
+  iconCatalogTest();
 }

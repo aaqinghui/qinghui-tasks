@@ -76,6 +76,13 @@ hdc -t 127.0.0.1:15556 shell aa start \
   -a EntryAbility -b com.qinghui.tasks
 ```
 
+组件目录：
+
+```bash
+hdc -t 127.0.0.1:15556 shell aa start \
+  -a GalleryAbility -b com.qinghui.tasks
+```
+
 日志：
 
 ```bash
@@ -91,12 +98,15 @@ bash -n scripts/build-sign-install.sh
 python3 -m py_compile \
   scripts/verify-task-flow.py \
   scripts/seed-task-evidence.py \
-  scripts/seed-parity-fixture.py
+  scripts/seed-parity-fixture.py \
+  scripts/capture-m4b-evidence.py
 ```
 
 检查：
 
 - Gallery 固定文案和颜色 token 未漂移；
+- 46 个共享 SVG 与 media 资源、语义名清单和 `QhIcon` 映射一致；
+- 页面和组件没有回归到直接调用 `QhGlyph`；
 - 签名脚本语法有效；
 - 设备脚本和 fixture seeder Python 语法有效。
 
@@ -108,13 +118,14 @@ ohpm install
 hvigorw test --mode module -p product=default -p module=entry@default --no-daemon
 ```
 
-当前 43 个 Hypium 用例：
+当前 48 个 Hypium 用例：
 
 - 任务日期、标题、排序、视图和软删除 7 个；
 - 重复日/周/月/年、结束、跳过、override 10 个；
-- 月网格、跨月投影、矩阵归属与分类 5 个。
+- 月网格、跨月投影、矩阵归属与分类 5 个；
+- 共享图标数量、唯一性、高频覆盖、颜色解析和旧名称映射 5 个；
 - 快速录入 15 个；
-- 检查项/提醒 JSON 3 个。
+- 检查项/提醒 JSON 3 个；
 - 编辑器签名、日期 pill 和标签去重 3 个。
 
 ## 6. 统一 fixture
