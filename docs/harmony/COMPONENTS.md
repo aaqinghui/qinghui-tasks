@@ -47,6 +47,7 @@
 | 矩阵 | 任务卡 | 左对齐、左色条、整卡编辑、无完成入口 |
 | 设置 | `SettingsPlaceholderPage` | 跟随系统/浅色/深色 |
 | 验收 | `GalleryAbility` | 独立组件目录；无产品底栏/品牌 hero；组件、图标两种视图 |
+| 卡片 | `TodayTasksCard` | 2×2/4×4、只读任务行、标题/计数、空态、深链和系统深浅色 |
 
 ## 3. 关键结构
 
@@ -234,6 +235,20 @@
 `GalleryAbility` 不是产品页，不挂底栏和产品顶栏；浅色/深色和“组件/图标”切换
 只出现在 Gallery 外壳。产品页的 `QhTopBar` 会随字体高度增长，副标题使用自适应
 字号，200% 字体下不裁切标题、日期和计数。
+
+### M12 Form Kit 卡片
+
+目录：`docs/harmony/evidence/form-kit/`。
+
+| 文件 | 覆盖 |
+| --- | --- |
+| `today-2x2-light` / `today-2x2-dark` | 2×2、逾期与今天、系统浅/深色 |
+| `today-4x4-light` / `today-4x4-dark` | 4×4、八项任务 |
+| `today-2x2-font200-light` | 大字体下保留标题、计数和一条完整任务 |
+| `upcoming-2x2-light` | 今天为空时回退“接下来” |
+| `empty-2x2-light` | 完全空态 |
+
+卡片只用资源颜色和共享间距/字号/圆角语义值；不引入第二套业务数据或品牌 token。
 
 ### M4a parity fix 截图
 

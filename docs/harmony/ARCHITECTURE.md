@@ -2,7 +2,7 @@
 
 ## 1. 当前范围
 
-`harmony/` 使用 ArkTS、ArkUI、Stage 模型和状态管理 V2，当前 M11 已实现：
+`harmony/` 使用 ArkTS、ArkUI、Stage 模型和状态管理 V2，当前 M12 已实现：
 
 - `RelationalStore` 任务、清单、分类和标签；
 - 今天、收集箱、项目三种任务视图；
@@ -30,9 +30,11 @@
 - 外部分享纯文本到快速录入、300 字标题边界、完整链接描述和独立启动队列；
 - Android 兼容 JSON 备份导出、系统文档选择器、校验确认和事务合并恢复；
 - 导入只补缺失 ID、引用校正、dirty/outbox 标记和提醒重排。
+- Form Kit 今日任务桌面卡片、2×2/4×4 布局、独立深链队列和本地刷新编排。
 
-后台定时同步和 Form Kit 仍未实现。外部日历详细设计见
+后台定时同步仍未实现。外部日历详细设计见
 `EXTERNAL_CALENDAR.md`，分享与备份见 `SHARE_BACKUP.md`。
+Form Kit 约束见 `FORM_KIT.md`。
 
 ## 2. 目录
 
@@ -68,6 +70,12 @@
 | `entry/src/main/ets/share/ShareReceiverAbility.ets` | `ShareExtensionAbility` 接收、解析和显式启动主应用 |
 | `entry/src/main/ets/data/TaskBackup.ets` | Android 兼容备份编解码、合并计划和引用校正 |
 | `entry/src/main/ets/data/BackupFileService.ets` | 系统文档选择器和有界文件读写 |
+| `entry/src/main/ets/data/FormLaunchIntents.ets` | 卡片深链解析和独立待处理队列 |
+| `entry/src/main/ets/entryformability/EntryFormAbility.ets` | FormExtensionAbility 生命周期和卡片数据刷新 |
+| `entry/src/main/ets/forms/TaskFormProjection.ets` | 卡片投影、布局上限、快照编解码和账号范围 |
+| `entry/src/main/ets/forms/TaskFormData.ets` | 当前账号下的本地卡片快照读取 |
+| `entry/src/main/ets/forms/TaskFormPublisher.ets` | 应用进程中的已发布卡片串行刷新 |
+| `entry/src/main/ets/widgets/TodayTasksCard.ets` | 2×2/4×4 只读 ArkTS 卡片布局 |
 | `entry/src/main/ets/components/` | 自有 `Qh*`、任务、日历和矩阵组件 |
 | `entry/src/main/ets/theme/` | 共享设计 token 的鸿蒙语义映射 |
 | `entry/src/test/` | Hypium 纯逻辑测试 |
@@ -295,9 +303,10 @@ matrix` 页面子集重建任务。截图实例为：
 - 原始图：`1170 × 2532`；
 - 归一化图：`390 × 844`。
 
-Hypium 共 124 个用例，覆盖任务、重复、日历矩阵、六视图投影、时间轴/列表/年数据、
+Hypium 共 156 个用例，覆盖任务、重复、日历矩阵、六视图投影、时间轴/列表/年数据、
 快速录入解析、JSON 编解码、编辑器签名/日期 pill、46 图标目录/语义映射和
 共享行为向量、提醒计划/动作、外部日历 DTO/窗口/去重/错误映射和任务统计隔离。
+Form Kit 新增投影、未来回退、空态、重复实例、尺寸、账号快照和深链参数测试。
 详细结果见 `PARITY_FIX.md`、`TASKS.md`、`CALENDAR_MATRIX.md`。
 
 ## 12. 已知限制
@@ -308,7 +317,9 @@ Hypium 共 124 个用例，覆盖任务、重复、日历矩阵、六视图投�
 - 系统代理提醒按钮只有关闭/稍后两种类型，无法提供独立的自定义“完成”动作类型；
 - 应用进程完全退出时按钮状态回调只能由系统缓存并在下次启动时补发；
 - 快速录入遇到未知标签只保留在标题 chip，不自动创建标签元数据；
-- Form Kit、后台延迟同步和外部 CalDAV 写入尚未接入。
+- 后台延迟同步和外部 CalDAV 写入尚未接入。
+- Form Kit 的 30 分钟定时刷新、删除/改期设备回放、服务器双账号切换和设备重启
+  恢复仍需补测；当前只标记代码、构建、Hypium 和有限设备路径通过。
 - 系统分享面板把第三方应用放在“全部 → 全部分享方式”，首屏不会直接展示；
 - 其他应用的富 HTML 分享记录仍需抽样验收。
 - 周时间轴窄列仍会按行数截断长标题，重叠任务暂不并排分栏。
