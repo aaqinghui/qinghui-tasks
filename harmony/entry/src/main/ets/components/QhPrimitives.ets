@@ -508,6 +508,8 @@ export struct QhTextField {
   @Param isEnabled: boolean = true;
   @Param multiline: boolean = false;
   @Param isError: boolean = false;
+  @Param inputType: InputType = InputType.Normal;
+  @Param maxLength: number = 100000;
   @Event onValueChange: (value: string) => void = (value: string) => {};
   @Local focused: boolean = false;
 
@@ -556,10 +558,14 @@ export struct QhTextField {
           TextInput({ text: this.value, placeholder: this.placeholder })
             .width('100%')
             .height(52)
+            .type(this.inputType)
+            .maxLength(this.maxLength)
+            .enableAutoFill(false)
             .fontSize(QhType.bodyLargeSize)
             .fontColor(qhColors(this.dark).ink)
             .placeholderColor(qhColors(this.dark).muted)
             .caretColor(qhColors(this.dark).primary)
+            .showPasswordIcon(this.inputType === InputType.Password)
             .backgroundColor(qhColors(this.dark).transparent)
             .border({ width: 0 })
             .padding(0)
