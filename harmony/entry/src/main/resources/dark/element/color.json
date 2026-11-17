@@ -1,0 +1,44 @@
+{
+  "color": [
+    {
+      "name": "qh_form_surface",
+      "value": "#171B24"
+    },
+    {
+      "name": "qh_form_ink",
+      "value": "#E7EBF5"
+    },
+    {
+      "name": "qh_form_muted",
+      "value": "#929CB1"
+    },
+    {
+      "name": "qh_form_muted_strong",
+      "value": "#BCC5D5"
+    },
+    {
+      "name": "qh_form_line",
+      "value": "#2A3040"
+    },
+    {
+      "name": "qh_form_primary",
+      "value": "#4D6EF5"
+    },
+    {
+      "name": "qh_form_primary_soft",
+      "value": "#232C4C"
+    },
+    {
+      "name": "qh_form_danger",
+      "value": "#FF8F8C"
+    },
+    {
+      "name": "qh_form_danger_soft",
+      "value": "#3B2022"
+    },
+    {
+      "name": "qh_form_pressed",
+      "value": "#1FE7EBF5"
+    }
+  ]
+}

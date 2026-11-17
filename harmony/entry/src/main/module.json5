@@ -53,6 +53,21 @@
     ],
     "extensionAbilities": [
       {
+        "name": "EntryFormAbility",
+        "srcEntry": "./ets/entryformability/EntryFormAbility.ets",
+        "description": "$string:EntryFormAbility_desc",
+        "icon": "$media:app_icon",
+        "label": "$string:form_today_title",
+        "type": "form",
+        "exported": true,
+        "metadata": [
+          {
+            "name": "ohos.extension.form",
+            "resource": "$profile:form_config"
+          }
+        ]
+      },
+      {
         "name": "ShareReceiverAbility",
         "srcEntry": "./ets/share/ShareReceiverAbility.ets",
         "description": "$string:EntryAbility_desc",

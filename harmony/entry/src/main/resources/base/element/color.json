@@ -3,6 +3,46 @@
     {
       "name": "start_window_background",
       "value": "#F7F8FB"
+    },
+    {
+      "name": "qh_form_surface",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "qh_form_ink",
+      "value": "#182033"
+    },
+    {
+      "name": "qh_form_muted",
+      "value": "#8B93A7"
+    },
+    {
+      "name": "qh_form_muted_strong",
+      "value": "#6F778A"
+    },
+    {
+      "name": "qh_form_line",
+      "value": "#E8EBF2"
+    },
+    {
+      "name": "qh_form_primary",
+      "value": "#4D6EF5"
+    },
+    {
+      "name": "qh_form_primary_soft",
+      "value": "#EDF1FF"
+    },
+    {
+      "name": "qh_form_danger",
+      "value": "#E26966"
+    },
+    {
+      "name": "qh_form_danger_soft",
+      "value": "#FFF1F0"
+    },
+    {
+      "name": "qh_form_pressed",
+      "value": "#0F182033"
     }
   ]
 }

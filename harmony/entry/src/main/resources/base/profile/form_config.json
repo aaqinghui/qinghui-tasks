@@ -1,0 +1,30 @@
+{
+  "forms": [
+    {
+      "name": "today_tasks",
+      "displayName": "$string:form_today_title",
+      "description": "$string:form_today_desc",
+      "src": "./ets/widgets/TodayTasksCard.ets",
+      "uiSyntax": "arkts",
+      "window": {
+        "designWidth": 720,
+        "autoDesignWidth": true
+      },
+      "colorMode": "auto",
+      "isDynamic": true,
+      "isDefault": true,
+      "updateEnabled": true,
+      "updateDuration": 1,
+      "defaultDimension": "2*2",
+      "supportDimensions": [
+        "2*2",
+        "4*4"
+      ],
+      "fontScaleFollowSystem": true,
+      "supportDeviceTypes": [
+        "phone",
+        "tablet"
+      ]
+    }
+  ]
+}
