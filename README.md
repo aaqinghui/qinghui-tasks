@@ -5,7 +5,8 @@
 本次可交付内容、验收结果和部署前注意事项见 [docs/DELIVERY.md](docs/DELIVERY.md)。
 交互与视觉重构的设计依据、组件规范和验收记录见 [docs/INTERACTION_REDESIGN.md](docs/INTERACTION_REDESIGN.md)。
 性能红线、Tier A/B/C 风险分级和按需设备测试要求见 [docs/PERFORMANCE.md](docs/PERFORMANCE.md)。
-HarmonyOS NEXT 客户端的技术栈、组件、接口和分阶段实施建议见 [docs/HARMONYOS.md](docs/HARMONYOS.md)。
+HarmonyOS NEXT 客户端位于 `harmony/`，使用 Stage 模型、ArkTS、ArkUI 和状态管理 V2；
+技术栈、组件与后续接口说明见 [docs/HARMONYOS.md](docs/HARMONYOS.md)。
 Android、iOS、HarmonyOS 的共享设计令牌与自有组件契约见
 [docs/CROSS_PLATFORM_UI.md](docs/CROSS_PLATFORM_UI.md) 和 [design/tokens.json](design/tokens.json)。
 
@@ -85,8 +86,15 @@ SwiftUI 客户端工程位于 `ios/QinghuiTasks.xcodeproj`；数据核心与 And
 
 ## HarmonyOS
 
-鸿蒙端尚未创建工程。推荐工具链、当前 Mac 检查结果和从零搭建步骤见
-[docs/HARMONYOS_SETUP.md](docs/HARMONYOS_SETUP.md)。
+`harmony/` 已提供可构建、签名和安装的 Stage 工程，当前覆盖三主区应用壳、
+`RelationalStore` 本地任务、中文快速录入、任务编辑 Sheet、重复任务投影、
+列表/日/三日/周/月/年六种日历视图、四象限矩阵、浅色/深色主题和共享 `Qh*`
+组件。提醒通知、账号与 HTTP 同步、外部日历、桌面卡片和备份尚未完成。
+
+工程路径必须只包含 ASCII 字母、数字、短横线、下划线、点和空格；Hvigor 会拒绝
+中文工程路径。工具链、构建、签名和设备验收步骤见
+[docs/HARMONYOS_SETUP.md](docs/HARMONYOS_SETUP.md) 与
+[docs/harmony/BUILD.md](docs/harmony/BUILD.md)。
 
 ## 数据与同步
 

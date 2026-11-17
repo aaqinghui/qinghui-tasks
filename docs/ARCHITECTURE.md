@@ -45,8 +45,8 @@ NotificationScheduler -> AlarmManager -> ReminderReceiver
 
 ### 当前需要偿还的债
 
-- `MainActivity.kt` 同时承担状态、页面、业务和对话框，难以单测。
-- 同步设置、抽屉和月历分页仍在 `MainActivity.kt`，需要继续拆分。
+- `MainActivity.kt` 仍承担应用壳、数据接线和部分跨页面状态，需要继续缩小；
+  任务、矩阵、日历页面与同步设置、抽屉、月历分页已拆到独立文件。
 - 项目/分类/文件夹/标签/看板列在 `SharedPreferences`，无法和任务原子写入。
 - `TaskDatabase.upsertAll()` 只做增量 upsert；删除标签等批量更新不会清空其它任务。
 - 重复规则和自然语言解析覆盖有限，缺少系统边界测试。
@@ -135,10 +135,13 @@ tools/android-device-tests/ # R8 优化包独立黑盒验收
 - 客户端只信任 HTTPS（开发环境可显式允许局域网 HTTP）。
 - 服务器时间同步 NTP；数据库统一 UTC。
 
-## 9. HarmonyOS 客户端目标
+## 9. HarmonyOS 客户端现状
 
-鸿蒙端是独立 ArkTS/ArkUI 客户端，不复用 Kotlin/SwiftUI 源码，但复用 HTTP API、数据模型、
-备份 JSON 和重复任务语义。目标分层：
+鸿蒙端是独立 ArkTS/ArkUI 客户端，不复用 Kotlin/SwiftUI 源码，但复用 HTTP API、
+数据模型、备份 JSON 和重复任务语义。当前已完成 Stage 工程、三主区应用壳、
+`RelationalStore` 任务闭环、快速录入、任务编辑、重复投影、六种日历视图、
+四象限矩阵和 Qh 组件；提醒、HTTP 同步、外部日历、Form Kit 与备份仍待接入。
+目标分层：
 
 ```text
 Navigation / Tabs / Grid / List（ArkUI）

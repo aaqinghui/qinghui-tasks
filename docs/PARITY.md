@@ -13,10 +13,10 @@
 | 应用壳、导航、安全区 | DONE | DONE | 自定义底栏、抽屉、顶栏、返回栈和设置入口 |
 | Qh 基础组件与 Gallery | DONE | DONE | 双端 Gallery 已构建、安装、截图并通过结构复核 |
 | 任务核心与本地数据 | DONE | DONE | RelationalStore、今天/收集箱/清单、编辑器和快速录入已闭环 |
-| 快速录入与自然语言 | DONE | DOING | 先做基础字段录入，再接中文日期解析 |
-| 日历六视图 | DONE | DOING | 月视图、当天展开和重复投影已完成；周/三日/日/年/列表待补 |
+| 快速录入与自然语言 | DONE | DONE | 中文日期/时间、属性、可编辑 chip 和保存字段已闭环 |
+| 日历六视图 | DONE | DONE | 列表/日/三日/周/月/年、时间轴、空档创建和状态恢复已完成 |
 | 矩阵 | DONE | DONE | 四象限独立滚动、分类筛选和任务卡已完成 |
-| 提醒、通知与桌面卡片 | DONE | TODO | reminderAgentManager / Form Kit |
+| 提醒、通知与桌面卡片 | DONE | DOING | M6 接 `reminderAgentManager`、动作与重排；Form Kit 仍待补 |
 | 多用户账号与 HTTP 同步 | DONE | TODO | 会话、revision pull/push、冲突 |
 | 思源/S3 兼容同步 | DONE | TODO | 鸿蒙首版可后置，先以 HTTP 为主链路 |
 | 外部日历 | DONE | TODO | 独立只读日程层，不写入任务表 |
@@ -30,7 +30,7 @@
 - [x] 模拟器截图链路 `snapshot_display` 验证通过。
 - [x] 鸿蒙工作树迁到纯 ASCII 路径，规避 Hvigor 中文路径拒绝。
 - [x] 共享 ADR、组件清单、Gallery 数据和截图协议落库。
-- [ ] Android 页面层 Qh 收口清单和静态门禁。
+- [x] Android 页面层 Qh 收口清单和静态门禁。
 
 ### M1 Qh Gallery
 
@@ -61,9 +61,15 @@
 
 ### M5 日历其余视图
 
-- [ ] HarmonyOS 列表、日、三日、周、年视图。
-- [ ] HarmonyOS 日/三日/周时间轴和空档创建。
-- [ ] 六视图状态恢复与 390×844 截图。
+- [x] HarmonyOS 列表、日、三日、周、年视图。
+- [x] HarmonyOS 日/三日/周时间轴和空档创建。
+- [x] 六视图状态恢复与 390×844 截图。
+
+### M6 行为向量与提醒
+
+- [ ] Harmony 输出 25 条共享行为向量并通过同一 comparator。
+- [ ] Harmony `reminderAgentManager` 多提醒、完成和稍后 10 分钟动作。
+- [ ] 重复实例、删除、改期和应用重启后的提醒重排与设备验收。
 
 ## 规则
 

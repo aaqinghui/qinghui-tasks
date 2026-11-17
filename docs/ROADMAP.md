@@ -71,7 +71,8 @@
 - [DONE] 快速录入标题/描述/多行输入均与 IME 保持 0px 缝隙。
 - [DOING] 月历日期投影缓存与固定尺寸展开布局已完成；500 条任务性能门禁仍需在实体机重建基线。
 - [DONE] R8 优化包、独立黑盒设备验收 APK 与窗口帧基线。
-- [DOING] 鸿蒙端官方技术栈调研完成，见 `docs/HARMONYOS.md`；环境、工程和设备验收尚未开始。
+- [DONE] 鸿蒙端 Stage 工程、任务核心、六种日历视图和矩阵已完成设备验收；
+  提醒、HTTP 同步和桌面卡片仍待补，实施状态见 `docs/PARITY.md`。
 - [TODO] iOS 模拟器构建验证；未验证前保持非交付状态。
 
 ## P4：鸿蒙端
@@ -79,12 +80,15 @@
 - [DONE] Android 品牌组件层完成：按钮、输入、弹层、导航、选择器、日期/时间、底栏、进度和 Snackbar 已接入 `Qh*` 组件。
 - [DOING] 三端共享设计令牌和 `Qh*` 组件契约已定义；iOS 迁移待做，图标 SVG 统一导出待做。
 - [DONE] 调研 DevEco/SDK 版本、ArkTS/ArkUI、Navigation、状态管理 V2、HTTP、RelationalStore、提醒、后台任务、Form Kit、测试与签名。
-- [TODO] DevEco Studio 环境、SDK 26、调试签名和模拟器/真机。
-- [TODO] `harmony/` Stage 工程骨架、Navigation + 三个主 Tab、主题与安全区。
-- [TODO] RelationalStore 本地任务闭环、任务编辑器和代理提醒。
+- [DONE] Command Line Tools 26、SDK API 26、调试签名、模拟器和设备验收链路。
+- [DONE] `harmony/` Stage 工程骨架、Navigation、三个主分区、主题与安全区。
+- [DONE] RelationalStore 本地任务闭环和任务编辑器。
+- [DOING] `reminderAgentManager` 代理提醒、完成/延后动作和重排对账。
 - [TODO] 登录/注册、Asset Store 会话、HTTP revision pull/push 和多用户隔离。
-- [TODO] 月历/矩阵、重复任务动态投影、Form Kit 今日任务卡片。
-- [TODO] Hypium/UiTest、真机通知/后台/卡片验收和发布签名。
+- [DONE] 列表/日/三日/周/月/年六种日历视图、重复任务动态投影和四象限矩阵。
+- [TODO] Form Kit 今日任务卡片。
+- [DONE] Hypium 纯逻辑与组件测试、390×844 视觉证据和模拟器设备验收。
+- [TODO] 真机通知/后台/卡片验收和正式发布签名。
 
 ## 已知风险
 
