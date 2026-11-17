@@ -46,9 +46,8 @@ internal fun dateForCalendarMonthPage(
     return targetMonth.atDay(selected.dayOfMonth.coerceAtMost(targetMonth.lengthOfMonth())).toString()
 }
 
-internal fun calendarAgendaDateLabel(date: String): String {
+internal fun calendarAgendaDateLabel(date: String, today: LocalDate = LocalDate.now()): String {
     val parsed = runCatching { LocalDate.parse(date) }.getOrNull() ?: return "未安排日期"
-    val today = LocalDate.now()
     return when (parsed) {
         today -> "今天"
         today.plusDays(1) -> "明天"
