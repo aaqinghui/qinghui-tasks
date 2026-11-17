@@ -75,6 +75,16 @@ aliases = {
     "right": "arrow_right*",
     "chevron": "chevron_right",
 }
+if not kinds:
+    semantics_source = harmony_root / "harmony/entry/src/main/ets/data/IconSemantics.ets"
+    if semantics_source.is_file():
+        semantics = semantics_source.read_text()
+        mappings = re.findall(
+            r"kind === '([^']+)'\)\s*\{\s*return '([^']+)'",
+            semantics,
+        )
+        kinds = sorted({kind for kind, _ in mappings})
+        aliases.update(dict(mappings))
 entries = []
 for kind in kinds:
     label = aliases.get(kind, kind)

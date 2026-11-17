@@ -21,9 +21,9 @@
 ./gradlew :device-tests:assembleDebug
 ```
 
-- JVM 单测：66 个，0 失败。
+- JVM 单测：69 个，0 失败。
 - Lint：0 error，85 warning。
-- Compose 交互回归：44 个，113.727 秒，全部通过。
+- Compose 交互回归：44 个，93.020 秒，全部通过。
 - 独立 `DevicePerformanceTest`：2/2，11.701 秒，通过（基础 R8 交互，不是 500 条门禁）。
 - `tools/qh_usage_audit.sh`：
   - 页面层 Material3 视觉组件：0；
@@ -176,8 +176,9 @@
 ## 6. 残余风险
 
 - 46 个图标已经全部使用 `design/icons/svg/`；QhIcon 内部临时 Material 映射为 0。
-- 任务、矩阵、日历页面的具体编排仍在 `MainActivity.kt`（4019 行）；共享页头外壳
-  已是 `QhPageHeader`。
+- 任务、矩阵、日历页面的具体编排已迁到 `TaskPage.kt`、`MatrixPage.kt`、
+  `CalendarPage.kt`，纯状态/投影在 `TaskPageState.kt`、`MatrixPageState.kt`、
+  `CalendarPageState.kt`；`MainActivity.kt` 为 3202 行，只保留 App 壳和数据接线。
 - 日历筛选条、月份 Pager、月页展开布局、年视图、页头菜单和选中日任务列表均已独立；
   `MainActivity.kt` 只保留页面编排、数据投影和回调。
 - 第一批页面 `MaterialTheme.colorScheme.*` 品牌取色为 0。
@@ -211,8 +212,8 @@ Harmony 工作树在本轮只读，未修改其未提交改动。
 - 实际 versionName：`1.2.0`；versionCode：`20`；本轮未修改版本号。
 - 文件大小：`2,144,452` bytes（约 2.0 MiB）。
 - SHA-256：
-  `8f253981597f583ff99689669871bb6dc26f3f8c39880f7d39b8ad5b2d5d3cb2`。
-- `emulator-5556` 安装 release 后冷启动 `COLD`，`TotalTime` 约 678ms；
+  `1a5c2a2494370633c1cf86d942f60997ab0da64c39fe2d9ea047aa04ae4b482f`。
+- `emulator-5556` 安装 release 后冷启动 `COLD`，`TotalTime` 约 1151ms；
   任务、矩阵、日历和设置页均正常打开。
 - 独立设备测试 APK 安装后 `DevicePerformanceTest` 2/2 通过，仅验证 R8 包可启动
   和基础交互；500 条完整性能门禁仍按用户要求挂起。
@@ -237,3 +238,20 @@ Harmony 工作树在本轮只读，未修改其未提交改动。
 - 24 张原图均非空白，标准差和颜色数通过阈值；
 - 同步已登录态未再出现自动同步错误；错误态为 debug seed 固定文案；
 - 现有页面金标未回归；参考脚本退出码 0。
+
+## 10. 主页面拆分
+
+- `MainActivity.kt`：3202 行，只保留 Activity、主题、导航、抽屉、数据仓库接线和页面切换。
+- `TaskPage.kt`：任务页头、搜索槽位、任务列表/空态和已完成分区编排。
+- `MatrixPage.kt`：矩阵页头和状态色；象限继续由 `QhMatrixQuadrant` 组合。
+- `CalendarPage.kt`：日历页内容、筛选条、月/年/时间轴/列表和选中日任务编排。
+- `TaskPageState.kt` / `MatrixPageState.kt` / `CalendarPageState.kt`：纯投影、
+  排序、月份步进和看板状态选择。
+
+设备走查：
+
+- 今天 → 矩阵：四象限和任务卡正常显示。
+- 矩阵 → 日历：月份标题和月视图任务正常显示。
+- 日历 → 设置：设置页打开，系统返回后恢复日历状态。
+- 页面金标、并排图和 44 个交互回归通过。
+- 500 条性能门禁继续挂起；基础 R8 快速录入设备测试 1/1 通过。

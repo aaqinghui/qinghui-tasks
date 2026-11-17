@@ -175,9 +175,10 @@ HarmonyOS 对齐时不要求复制 Compose 结构，但必须保留：当前时�
 - 页面层 `MaterialTheme.colorScheme.*` 品牌取色：`0`。第一批页面已改用
   `Ink`、`Muted`、`MutedStrong`、`Blue`、`BlueSoft`、`Canvas`、
   `HighRed`、`RedSoft` 等语义 token。
-- `MainActivity.kt` 已从 5324 行降至 4019 行，仍承载任务/矩阵/日历页面的具体编排、
-  日历投影和同步副作用；同步设置、冲突和管理弹窗已迁到 design 目录，
-  新增功能继续禁止堆入该文件。
+- `MainActivity.kt` 已从 5324 行降至 3202 行，只保留 Activity、主题、导航、抽屉、
+  数据仓库接线和页面切换；任务/矩阵/日历页内容已迁到 `TaskPage.kt`、
+  `MatrixPage.kt`、`CalendarPage.kt`，投影和状态函数在对应的 `*PageState.kt`。
+  同步设置、冲突和管理弹窗继续留在 design 目录。
 - 同步设置、S3 配置和冲突弹窗不再使用页面私有 Composable；
   `QhSyncSettings.kt` 只接收状态和回调，token/密码不会写入日志或测试夹具。
 - 清单/分类/标签编辑和归档、删除确认统一使用 `QhManagementDialogs.kt`；

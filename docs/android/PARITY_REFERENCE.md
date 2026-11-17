@@ -181,12 +181,12 @@ Android / Harmony 并排图、差异热图和图标覆盖位于 `evidence/parity
 已知欠账：
 
 - 46 个图标全部来自 `design/icons/svg/`；QhIcon 内部临时 Material 映射为 0。
-- 任务、矩阵、日历页面的具体编排仍位于 `MainActivity.kt`；共享外壳已抽成
-  `QhPageHeader`，时间轴和编辑器已独立。
+- 任务、矩阵、日历页面的具体编排已迁到 `TaskPage.kt`、`MatrixPage.kt`、
+  `CalendarPage.kt`；`MainActivity.kt` 只保留 App 壳和数据接线。
 - 第一批页面 `MaterialTheme.colorScheme.*` 品牌取色为 0，静态审计已清零。
 - `QhTaskEditor` 已拆为主状态 729 行及 TopBar/Advanced/Pickers 子组件。
-- 日历页头、溢出菜单和选中日任务列表已独立；`MainActivity.kt` 只保留页面编排、
-  数据投影和回调。
+- 日历页头、溢出菜单和选中日任务列表已独立；日历投影和页面状态在
+  `CalendarPageState.kt`，页面只负责组合和回调。
 - 并排图已生成，但 Harmony 输入是 1320×2232 重采样到 390×659，
   尚未完成真正 390×844 逻辑视口的同状态金标和同手势录屏。
 - 本轮按负责人要求未运行 500 条 Release 性能门禁。
