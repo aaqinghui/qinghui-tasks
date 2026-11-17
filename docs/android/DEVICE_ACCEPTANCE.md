@@ -21,10 +21,11 @@
 ./gradlew :device-tests:assembleDebug
 ```
 
-- JVM 单测：76 个，0 失败。
-- Lint：0 error，85 warning。
-- Compose 交互回归：44 个，84.156 秒，全部通过。
-- 独立 `DevicePerformanceTest`：2/2，11.701 秒，通过（基础 R8 交互，不是 500 条门禁）。
+- JVM 单测：89 个，0 失败。
+- Lint：0 error，83 warning，5 hints。
+- Compose 交互回归：44 个，83.794 秒，全部通过。
+- 独立 `DevicePerformanceTest`：有一次完整 2/2 通过，11.802 秒；另保留两次
+  模拟器窗口/IME 波动复测记录，明细见第 12 节。
 - `tools/qh_usage_audit.sh`：
   - 页面层 Material3 视觉组件：0；
   - 页面层直接 Material3 `Icon`：0；
@@ -42,7 +43,8 @@
 
 ![Gallery 图标深色](evidence/icons/gallery-dark.png)
 
-本轮按要求未运行 500 条 Release 性能门禁。
+本轮执行了 500 条 Release 设备用例，但帧 P95 未达到性能红线，因此不把完整
+500 条性能门禁标记为通过。
 
 ## 2. Gallery
 
@@ -178,7 +180,7 @@
 - 46 个图标已经全部使用 `design/icons/svg/`；QhIcon 内部临时 Material 映射为 0。
 - 任务、矩阵、日历页面的具体编排已迁到 `TaskPage.kt`、`MatrixPage.kt`、
   `CalendarPage.kt`，纯状态/投影在 `TaskPageState.kt`、`MatrixPageState.kt`、
-  `CalendarPageState.kt`；`MainActivity.kt` 为 3202 行，只保留 App 壳和数据接线。
+  `CalendarPageState.kt`；`MainActivity.kt` 为 2777 行，只保留 App 壳和数据接线。
 - 日历筛选条、月份 Pager、月页展开布局、年视图、页头菜单和选中日任务列表均已独立；
   `MainActivity.kt` 只保留页面编排、数据投影和回调。
 - 第一批页面 `MaterialTheme.colorScheme.*` 品牌取色为 0。
@@ -241,7 +243,11 @@ Harmony 工作树在本轮只读，未修改其未提交改动。
 
 ## 10. 主页面拆分
 
-- `MainActivity.kt`：3202 行，只保留 Activity、主题、导航、抽屉、数据仓库接线和页面切换。
+- `MainActivity.kt`：2777 行，只保留 Activity、主题、主壳编排、抽屉、数据仓库接线和页面切换。
+- `MainShellState.kt`：纯分区恢复、可见性、根分区和返回层级。
+- `commands/TaskCommandPlanner.kt`：完成、跳过、删除、顺延的纯任务变换。
+- `commands/TaskCommandCoordinator.kt`：数据库、通知调度和命令结果。
+- `TaskRepeatAndReminder.kt`：重复规则与提醒时间解析/序列化。
 - `TaskPage.kt`：任务页头、搜索槽位、任务列表/空态和已完成分区编排。
 - `MatrixPage.kt`：矩阵页头和状态色；象限继续由 `QhMatrixQuadrant` 组合。
 - `CalendarPage.kt`：日历页内容、筛选条、月/年/时间轴/列表和选中日任务编排。
@@ -254,10 +260,46 @@ Harmony 工作树在本轮只读，未修改其未提交改动。
 - 矩阵 → 日历：月份标题和月视图任务正常显示。
 - 日历 → 设置：设置页打开，系统返回后恢复日历状态。
 - 页面金标、并排图和 44 个交互回归通过。
-- 500 条性能门禁继续挂起；基础 R8 快速录入设备测试 1/1 通过。
+- 结构门禁 `tools/android_main_activity_audit.sh`：2777/2800 行，通过。
+- 500 条性能门禁仍未通过；R8 路径有一次完整 2/2 通过，但帧 P95 超红线。
 
 ## 11. 发布就绪审计
 
 完整分支审计、提交列表、APK/签名信息、与 Harmony 的合并建议和人工确认清单见
 `docs/android/RELEASE_READINESS.md`。当前 release APK 使用 Android Debug
 证书，只能作为本地验收包，不能作为正式分发包。
+
+## 12. MainActivity P0 行为冻结走查
+
+设备：`emulator-5556`。安装包：R8 Release `1.2.0 (20)`，版本号未修改。
+
+主路径：
+
+- 冷启动进入今天页，待完成计数和空态正常。
+- 今天 → 矩阵：四象限、页头和空态显示正常。
+- 矩阵 → 日历：`2026年11月` 月历和日期格正常显示。
+- 日历 → 抽屉：品牌区、路线、已完成、管理和设置入口可见。
+- 抽屉 → 设置：外观、字号和日历设置正常显示；系统返回后恢复日历页。
+
+任务命令与通知：
+
+- 通过快速录入保存 `Reminder_Flow_Check`，日期为 2026-11-17，提醒时间为
+  15:00；数据库记录 `completed=0`、`reminder_times_json=["15:00"]`。
+- 系统通知授权和精确闹钟授权完成后，`dumpsys alarm` 出现 15:00 的
+  `RTC_WAKEUP` 精确闹钟。
+- 使用通知“完成”同一个 `ReminderReceiver.ACTION_COMPLETE` 广播完成任务；
+  数据库变为 `completed=1`，今天页从“0 项待完成”刷新为“已完成 1”，说明
+  `ACTION_TASKS_CHANGED` 广播仍能驱动页面重新投影。
+- 完成后再查 `dumpsys alarm`，该任务的 15:00 活动 Alarm 已不存在。
+- 长按任务 → 删除 → 确认后，本机任务行 count 为 0，活动 Alarm 为 0；
+  页面不再出现该任务。
+
+R8 性能用例：
+
+- 一次完整运行 2/2 通过，500 条任务下 15 次点击中位/最大
+  `211.41 / 263.89ms`；Tab 帧 P95 `51.15ms`，展开帧 P95 `56.23ms`；
+  快速录入三个焦点位置 IME 间隙均为 `0px`。
+- 另一次完整运行导航/展开通过（最大点击 `274.46ms`），快速录入因 IME 窗口
+  未被系统暴露得到一次 `MAX_VALUE` 间隙；清理应用数据后单独复测 1/1 通过，
+  三个焦点位置仍为 `0px`。
+- 这些波动未通过改测试阈值掩盖；500 条性能门禁仍因帧 P95 高于 25ms 不判通过。

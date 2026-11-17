@@ -16,89 +16,46 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import com.qinghui.tasks.design.QhIcons as Icons
 import com.qinghui.tasks.design.QhAlertDialog as AlertDialog
 import com.qinghui.tasks.design.QhButton as Button
-import com.qinghui.tasks.design.QhCheckbox as Checkbox
 import com.qinghui.tasks.design.QhDrawer
-import com.qinghui.tasks.design.QhCalendarAgenda
-import com.qinghui.tasks.design.QhCalendarDateStrip
-import com.qinghui.tasks.design.QhCalendarFilterStrip
-import com.qinghui.tasks.design.QhCalendarMonthPager
 import com.qinghui.tasks.design.QhCalendarPageHeader
-import com.qinghui.tasks.design.QhCalendarYearView
 import com.qinghui.tasks.design.QhEditCategoryDialog
 import com.qinghui.tasks.design.QhEditProjectDialog
-import com.qinghui.tasks.design.QhEmptyState
 import com.qinghui.tasks.design.QhNewCategoryDialog
 import com.qinghui.tasks.design.QhNewProjectDialog
-import com.qinghui.tasks.design.QhPageHeader
 import com.qinghui.tasks.design.QhS3Settings
 import com.qinghui.tasks.design.QhSyncConflictDialog
 import com.qinghui.tasks.design.QhSyncServerSettings
 import com.qinghui.tasks.design.QhSyncSettings
-import com.qinghui.tasks.design.QhTaskRow
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.qinghui.tasks.design.QhFloatingActionButton as FloatingActionButton
-import com.qinghui.tasks.design.QhHorizontalDivider as HorizontalDivider
 import com.qinghui.tasks.design.QhIcon as Icon
-import com.qinghui.tasks.design.QhIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
-import com.qinghui.tasks.design.QhOutlinedTextField as OutlinedTextField
-import com.qinghui.tasks.design.QhCircularProgressIndicator as CircularProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
@@ -106,9 +63,6 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import com.qinghui.tasks.design.QhTextButton as TextButton
-import com.qinghui.tasks.design.QhDropdownMenu as DropdownMenu
-import com.qinghui.tasks.design.QhDropdownMenuItem as DropdownMenuItem
-import com.qinghui.tasks.design.QhFilterChip as FilterChip
 import com.qinghui.tasks.design.QhSnackbarHost
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalDrawerSheet
@@ -120,7 +74,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -128,37 +81,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.SavedTaskFilter
-import com.qinghui.tasks.data.TaskChecklistItems
 import com.qinghui.tasks.data.TaskBackup
 import com.qinghui.tasks.data.TaskBackupPayload
 import com.qinghui.tasks.data.TaskCategory
@@ -172,7 +107,6 @@ import com.qinghui.tasks.data.TaskTagIds
 import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskPriority
 import com.qinghui.tasks.data.TaskProject
-import com.qinghui.tasks.data.ProjectFolder
 import com.qinghui.tasks.data.TaskRepository
 import com.qinghui.tasks.data.ExternalCalendarStore
 import com.qinghui.tasks.data.ExternalCalendarSubscription
@@ -183,11 +117,10 @@ import com.qinghui.tasks.data.isExternalCalendarTask
 import com.qinghui.tasks.data.repeatOccurrences
 import com.qinghui.tasks.data.repeatOccurrence
 import com.qinghui.tasks.data.supportsRepeatExpansion
+import com.qinghui.tasks.commands.TaskCommandCoordinator
 import com.qinghui.tasks.design.QhBottomBar
 import com.qinghui.tasks.design.QhBottomBarItem
-import com.qinghui.tasks.design.QhChip
 import com.qinghui.tasks.design.QhDatePickerDialog
-import com.qinghui.tasks.design.QhTaskCheckbox
 import com.qinghui.tasks.notifications.NotificationScheduler
 import com.qinghui.tasks.sync.SiyuanSettingsStore
 import com.qinghui.tasks.sync.SiyuanSyncClient
@@ -210,37 +143,12 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
-import java.time.LocalTime
-import java.time.YearMonth
 import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
-import java.text.Collator
-import java.util.Calendar
 import java.util.Locale
-import kotlin.math.abs
 
 internal enum class TaskTab(val title: String) {
     Inbox("收集箱"), Today("今天"), Upcoming("未来 7 天"), Lists("清单"), Matrix("矩阵"), Calendar("日历")
 }
-
-private enum class MainSection(val title: String, val page: Int) {
-    Tasks("任务", 0),
-    Matrix("矩阵", 1),
-    Calendar("日历", 2),
-}
-
-private fun MainTabId.toMainSection(): MainSection = when (this) {
-    MainTabId.Tasks -> MainSection.Tasks
-    MainTabId.Matrix -> MainSection.Matrix
-    MainTabId.Calendar -> MainSection.Calendar
-}
-
-private fun MainSection.toMainTabId(): MainTabId = when (this) {
-    MainSection.Tasks -> MainTabId.Tasks
-    MainSection.Matrix -> MainTabId.Matrix
-    MainSection.Calendar -> MainTabId.Calendar
-}
-
 internal enum class CalendarViewMode(val title: String) {
     List("列表"), Year("年"), Month("月"), Week("周"), ThreeDay("3日"), Day("日")
 }
@@ -253,8 +161,6 @@ internal enum class CalendarMonthStyle(val title: String) {
 internal enum class TaskSortMode(val title: String) {
     Date("日期"), Priority("优先级"), Created("创建时间"), Title("标题")
 }
-
-private val taskTabs = setOf(TaskTab.Inbox, TaskTab.Today, TaskTab.Upcoming, TaskTab.Lists)
 
 class MainActivity : ComponentActivity() {
     var pendingTaskId by mutableStateOf<String?>(null)
@@ -345,6 +251,7 @@ private fun QinghuiApp(
     val uiStateStore = remember { TaskUiStateStore(context) }
     val initialUiState = remember { uiStateStore.load() }
     val repository = remember { TaskRepository(context) }
+    val taskCommands = remember(repository) { TaskCommandCoordinator(context, repository) }
     val settings = remember { SiyuanSettingsStore(context) }
     val s3Settings = remember { S3SettingsStore(context) }
     val httpSettings = remember { HttpSettingsStore(context) }
@@ -374,21 +281,17 @@ private fun QinghuiApp(
     var httpAccountDisplayName by remember { mutableStateOf(httpSettings.accountDisplayName()) }
     var httpWorkspaceName by remember { mutableStateOf(httpSettings.workspaceName()) }
     var taskTab by rememberSaveable {
-        mutableStateOf(TaskTab.entries.firstOrNull { it.name == initialUiState.tab }?.takeIf { it in taskTabs } ?: TaskTab.Today)
+        mutableStateOf(restoredTaskTab(initialUiState.tab))
     }
     var mainSection by rememberSaveable {
-        mutableStateOf(
-            MainSection.entries.firstOrNull { it.name == initialUiState.section } ?: MainSection.Tasks,
-        )
+        mutableStateOf(restoredMainSection(initialUiState.section))
     }
     val visibleMainSections = remember(appSettings.mainTabs) {
-        appSettings.mainTabs.map(MainTabId::toMainSection)
+        visibleMainSections(appSettings.mainTabs)
     }
-    val rootMainSection = visibleMainSections.firstOrNull() ?: MainSection.Tasks
+    val rootMainSection = rootMainSection(visibleMainSections)
     LaunchedEffect(visibleMainSections) {
-        if (mainSection !in visibleMainSections) {
-            mainSection = visibleMainSections.firstOrNull() ?: MainSection.Tasks
-        }
+        mainSection = normalizedMainSection(mainSection, visibleMainSections)
     }
     var selectedDate by rememberSaveable { mutableStateOf(initialUiState.selectedDate) }
     var showCalendarDatePicker by remember { mutableStateOf(false) }
@@ -1007,15 +910,17 @@ private fun QinghuiApp(
         }
     }
 
-    fun ensureReminderAccess(task: Task) {
+    fun requestReminderAccess(task: Task) {
         if (!task.hasReminderTimeConfiguration) return
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            NotificationScheduler.schedule(context, task)
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
             return
         }
-        NotificationScheduler.schedule(context, task)
         requestExactAlarmAccess()
+    }
+
+    fun requestReminderAccess(tasks: List<Task>) {
+        tasks.forEach(::requestReminderAccess)
     }
 
     fun openEditor(task: Task?) {
@@ -1059,8 +964,7 @@ private fun QinghuiApp(
         pendingTaskActionIds = pendingTaskActionIds + target.id
         scope.launch {
             try {
-                val updated = target.withPinned(!target.pinned)
-                repository.save(updated)
+                val updated = taskCommands.togglePinned(target)
                 refresh()
                 requestSync(manual = false)
                 Toast.makeText(
@@ -1399,22 +1303,12 @@ private fun QinghuiApp(
         }
         if (task.id in pendingTaskActionIds) return
         pendingTaskActionIds = pendingTaskActionIds + task.id
-        val willComplete = !task.completed
         scope.launch {
             var completedTaskForUndo: Task? = null
             try {
-                val series = task.repeatSeriesId?.let { seriesId -> tasks.firstOrNull { it.id == seriesId } }
-                if (series != null && task.repeatInstanceDate != null) {
-                    val updated = series.withRepeatInstanceCompletion(task.repeatInstanceDate, !task.completed)
-                    repository.save(updated)
-                    ensureReminderAccess(updated)
-                    if (willComplete) completedTaskForUndo = task.copy(completed = true)
-                } else {
-                    val updated = task.withCompletion(!task.completed)
-                    repository.save(updated)
-                    if (updated.completed) NotificationScheduler.cancel(context, task.id) else ensureReminderAccess(updated)
-                    if (updated.completed) completedTaskForUndo = updated
-                }
+                val outcome = taskCommands.toggleCompletion(task, tasks)
+                requestReminderAccess(outcome.reminderAccessTasks)
+                completedTaskForUndo = outcome.undoTask
                 refresh()
                 requestSync(manual = false)
             } catch (error: Exception) {
@@ -1438,16 +1332,13 @@ private fun QinghuiApp(
     }
 
     fun skipRepeatOccurrence(task: Task) {
-        val instanceDate = task.repeatInstanceDate ?: return
-        val series = task.repeatSeriesId?.let { seriesId -> tasks.firstOrNull { it.id == seriesId } } ?: return
         if (task.id in pendingTaskActionIds) return
         pendingTaskActionIds = pendingTaskActionIds + task.id
         scope.launch {
             try {
-                val updated = series.withRepeatInstanceSkipped(instanceDate)
-                NotificationScheduler.cancel(context, series.id)
-                repository.save(updated)
-                if (updated.hasReminderTimeConfiguration) ensureReminderAccess(updated)
+                val outcome = taskCommands.skipRepeatOccurrence(task, tasks)
+                if (!outcome.applied) return@launch
+                requestReminderAccess(outcome.reminderAccessTasks)
                 refresh()
                 requestSync(manual = false)
                 Toast.makeText(context, "已跳过本次重复任务", Toast.LENGTH_SHORT).show()
@@ -1464,24 +1355,13 @@ private fun QinghuiApp(
         pendingTaskActionIds = pendingTaskActionIds + taskToDelete.id
         scope.launch {
             try {
-                val series = taskToDelete.repeatSeriesId?.let { seriesId -> tasks.firstOrNull { it.id == seriesId } }
-                val instanceDate = taskToDelete.repeatInstanceDate
-                val target = if (deleteSeries && series != null) series else taskToDelete
-                val message = if (series != null && instanceDate != null && !deleteSeries) {
-                    val updated = series.withRepeatInstanceSkipped(instanceDate)
-                    NotificationScheduler.cancel(context, series.id)
-                    repository.save(updated)
-                    if (updated.hasReminderTimeConfiguration) ensureReminderAccess(updated)
-                    "已跳过本次重复任务"
-                } else {
-                    NotificationScheduler.cancel(context, target.id)
-                    repository.delete(target, preserveTombstone = s3Settings.isConfigured())
-                    when {
-                        target.baselineJson.isNotBlank() -> "已标记删除，下次同步时会从云端清单移除"
-                        s3Settings.isConfigured() -> "已删除，将在下次 S3 同步时清除云端副本"
-                        else -> "任务已删除"
-                    }
-                }
+                val outcome = taskCommands.deleteTask(
+                    task = taskToDelete,
+                    allTasks = tasks,
+                    deleteSeries = deleteSeries,
+                    preserveDeleted = s3Settings.isConfigured(),
+                )
+                requestReminderAccess(outcome.reminderAccessTasks)
                 if (closeEditor && editingTask?.id == taskToDelete.id) {
                     showEditor = false
                     editingTask = null
@@ -1496,7 +1376,7 @@ private fun QinghuiApp(
                 }
                 refresh()
                 requestSync(manual = false)
-                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                Toast.makeText(context, outcome.message.orEmpty(), Toast.LENGTH_LONG).show()
             } catch (error: Exception) {
                 Toast.makeText(context, "删除失败：${error.message ?: "请稍后重试"}", Toast.LENGTH_LONG).show()
             } finally {
@@ -1510,36 +1390,8 @@ private fun QinghuiApp(
         bulkTaskActionInFlight = true
         scope.launch {
             try {
-                val updates = linkedMapOf<String, Task>()
-                overdueTasks.forEach { overdueTask ->
-                    val startDate = calendarTaskStart(overdueTask) ?: return@forEach
-                    val dayShift = ChronoUnit.DAYS.between(startDate, targetDate)
-                    val shiftedEndDate = if (overdueTask.endDate.isBlank()) {
-                        ""
-                    } else {
-                        val endDate = runCatching { LocalDate.parse(overdueTask.endDate) }.getOrElse { startDate }
-                        endDate.plusDays(dayShift).toString()
-                    }
-                    val movedOccurrence = overdueTask.copy(
-                        dueDate = targetDate.toString(),
-                        endDate = shiftedEndDate,
-                        updatedAt = System.currentTimeMillis(),
-                        dirty = true,
-                    )
-                    val seriesId = overdueTask.repeatSeriesId
-                    val instanceDate = overdueTask.repeatInstanceDate
-                    if (seriesId != null && instanceDate != null) {
-                        val series = updates[seriesId] ?: tasks.firstOrNull { it.id == seriesId } ?: return@forEach
-                        updates[seriesId] = series.withRepeatInstanceEdits(instanceDate, movedOccurrence)
-                    } else {
-                        updates[overdueTask.id] = movedOccurrence
-                    }
-                }
-                updates.values.forEach { updatedTask ->
-                    NotificationScheduler.cancel(context, updatedTask.id)
-                    repository.save(updatedTask)
-                    if (updatedTask.hasReminderTimeConfiguration) ensureReminderAccess(updatedTask)
-                }
+                val outcome = taskCommands.moveOverdueTasks(overdueTasks, tasks, targetDate)
+                requestReminderAccess(outcome.reminderAccessTasks)
                 refresh()
                 requestSync(manual = false)
             } catch (error: Exception) {
@@ -1586,28 +1438,29 @@ private fun QinghuiApp(
     }
 
     val drawerVisible = drawerState.currentValue != DrawerValue.Closed
-    val canResetTaskTab = mainSection == MainSection.Tasks &&
-        mainSection == rootMainSection &&
-        taskTab != TaskTab.Today
-    val hasNestedNavigation = showCompletedTasks ||
-        showSettingsPage ||
-        showManagement ||
-        searchOpen ||
-        drawerVisible ||
-        mainSection != rootMainSection ||
-        canResetTaskTab
-    BackHandler(enabled = hasNestedNavigation) {
-        when {
-            showCompletedTasks -> showCompletedTasks = false
-            showSettingsPage -> showSettingsPage = false
-            showManagement -> {
+    val backState = ShellBackState(
+        showCompletedTasks = showCompletedTasks,
+        showSettingsPage = showSettingsPage,
+        showManagement = showManagement,
+        searchOpen = searchOpen,
+        drawerVisible = drawerVisible,
+        mainSection = mainSection,
+        rootMainSection = rootMainSection,
+        taskTab = taskTab,
+    )
+    BackHandler(enabled = backState.hasNestedNavigation) {
+        when (backState.backAction) {
+            ShellBackAction.CloseCompletedTasks -> showCompletedTasks = false
+            ShellBackAction.CloseSettings -> showSettingsPage = false
+            ShellBackAction.CloseManagement -> {
                 showManagement = false
                 scope.launch { drawerState.open() }
             }
-            searchOpen -> closeSearch()
-            drawerVisible -> scope.launch { drawerState.close() }
-            mainSection != rootMainSection -> mainSection = rootMainSection
-            canResetTaskTab -> taskTab = TaskTab.Today
+            ShellBackAction.CloseSearch -> closeSearch()
+            ShellBackAction.CloseDrawer -> scope.launch { drawerState.close() }
+            ShellBackAction.ReturnToRootSection -> mainSection = rootMainSection
+            ShellBackAction.ResetTaskTab -> taskTab = TaskTab.Today
+            null -> Unit
         }
     }
     ModalNavigationDrawer(
@@ -2096,8 +1949,8 @@ private fun QinghuiApp(
                 )
                 scope.launch {
                     try {
-                        repository.save(task)
-                        if (task.hasReminderTimeConfiguration) ensureReminderAccess(task)
+                        val outcome = taskCommands.createTask(task)
+                        requestReminderAccess(outcome.reminderAccessTasks)
                         refresh()
                         requestSync(manual = false)
                         showQuickAdd = false
@@ -2248,9 +2101,8 @@ private fun QinghuiApp(
                     editorSaving = true
                     scope.launch {
                         try {
-                            NotificationScheduler.cancel(context, savedTask.id)
-                            repository.save(savedTask)
-                            if (!savedTask.completed) ensureReminderAccess(savedTask)
+                            val outcome = taskCommands.updateTask(savedTask)
+                            requestReminderAccess(outcome.reminderAccessTasks)
                             refresh()
                             requestSync(manual = false)
                             showEditor = false
@@ -2647,7 +2499,8 @@ private fun QinghuiApp(
                             savedFilters = mergedFilters.filter { !it.deleted }
                             refresh()
                             newTasks.filter { !it.deleted }.forEach { NotificationScheduler.schedule(context, it) }
-                            newTasks.firstOrNull { !it.deleted && it.hasReminderTimeConfiguration }?.let(::ensureReminderAccess)
+                            newTasks.firstOrNull { !it.deleted && it.hasReminderTimeConfiguration }
+                                ?.let(::requestReminderAccess)
                             requestSync(manual = false)
                             "已补入 $importedTasks 条任务、${newCategories.size} 个分类、${newProjects.size} 个清单、${newStatuses.size} 个看板状态和 ${newFilters.size} 个筛选器；跳过 ${backup.tasks.size - importedTasks} 条已存在任务。"
                         }.onSuccess { message ->
@@ -2921,282 +2774,4 @@ private fun QinghuiApp(
         )
     }
     }
-}
-
-@Composable
-internal fun CategoryChip(label: String, active: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
-    QhChip(label = label, selected = active, onClick = onClick, enabled = enabled)
-}
-
-@Composable
-internal fun CompletedSectionHeader(
-    count: Int,
-    expanded: Boolean,
-    collapsible: Boolean,
-    onToggle: () -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(enabled = collapsible, onClick = onToggle)
-            .padding(start = 7.dp, top = 20.dp, bottom = 7.dp, end = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(7.dp).clip(CircleShape).background(Green))
-        Spacer(Modifier.width(8.dp))
-        Text("已完成", color = Ink, style = MaterialTheme.typography.titleSmall)
-        Spacer(Modifier.width(6.dp))
-        Text(count.toString(), color = Muted, style = MaterialTheme.typography.labelMedium)
-        Spacer(Modifier.weight(1f))
-        if (collapsible) {
-            Text(
-                if (expanded) "收起" else "展开",
-                color = Muted,
-                style = MaterialTheme.typography.labelMedium,
-            )
-            Icon(
-                if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
-                contentDescription = if (expanded) "收起已完成任务" else "展开已完成任务",
-                tint = Muted,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun categoryColor(categoryId: String, categories: List<TaskCategory>): Color =
-    categories.firstOrNull { it.id == categoryId }?.let { category ->
-        runCatching { Color(android.graphics.Color.parseColor(category.color)) }.getOrNull()
-    } ?: Green
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun QuickDatePickerSheet(
-    selectedDate: String,
-    onDismiss: () -> Unit,
-    onSelect: (String) -> Unit,
-    onChooseRange: () -> Unit,
-) {
-    val initialDate = selectedDate.ifBlank { Task.today() }
-    var visibleMonth by rememberSaveable(selectedDate) { mutableStateOf(initialDate) }
-    var pickedDate by rememberSaveable(selectedDate) { mutableStateOf(initialDate) }
-    val monthDate = runCatching { LocalDate.parse(visibleMonth) }.getOrElse { LocalDate.now() }
-    val today = LocalDate.now()
-    val nextMonday = today.plusDays(((8 - today.dayOfWeek.value) % 7).let { if (it == 0) 7 else it }.toLong())
-    val presets = listOf("今天" to today, "明天" to today.plusDays(1), "下周一" to nextMonday)
-    val sheetInteraction = remember { MutableInteractionSource() }
-    val scrimInteraction = remember { MutableInteractionSource() }
-
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(
-            Modifier.fillMaxSize().background(Color(0x55000000)).clickable(
-                interactionSource = scrimInteraction,
-                indication = null,
-                onClick = onDismiss,
-            ),
-            contentAlignment = Alignment.BottomCenter,
-        ) {
-            Surface(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp).heightIn(max = 640.dp)
-                    .clickable(interactionSource = sheetInteraction, indication = null, onClick = {}),
-                shape = RoundedCornerShape(28.dp),
-                color = Surface,
-                shadowElevation = 2.dp,
-            ) {
-                Column(
-                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp),
-                ) {
-                    Box(
-                        Modifier.align(Alignment.CenterHorizontally).width(38.dp).height(4.dp)
-                            .clip(RoundedCornerShape(2.dp)).background(Line),
-                    )
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("选择日期", color = Ink, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                        IconButton(onClick = onDismiss) {
-                            Icon(Icons.Filled.Close, contentDescription = "关闭日期选择", tint = Muted)
-                        }
-                    }
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        maxItemsInEachRow = 3,
-                    ) {
-                        CategoryChip("日期", true, enabled = false) { }
-                        CategoryChip("时间段", false) { onChooseRange() }
-                        presets.forEach { (label, date) ->
-                            CategoryChip(label, pickedDate == date.toString()) {
-                                pickedDate = date.toString()
-                                visibleMonth = date.toString()
-                            }
-                        }
-                    }
-                    Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = {
-                            val previousMonth = monthDate.minusMonths(1).toString()
-                            visibleMonth = previousMonth
-                            pickedDate = previousMonth
-                        }) {
-                            Icon(Icons.Filled.ChevronLeft, contentDescription = "上个月", tint = Ink)
-                        }
-                        Text(
-                            monthDate.format(DateTimeFormatter.ofPattern("yyyy年M月", Locale.CHINA)),
-                            modifier = Modifier.weight(1f),
-                            color = Ink,
-                            style = MaterialTheme.typography.titleMedium,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        )
-                        IconButton(onClick = {
-                            val nextMonth = monthDate.plusMonths(1).toString()
-                            visibleMonth = nextMonth
-                            pickedDate = nextMonth
-                        }) {
-                            Icon(Icons.Filled.ChevronRight, contentDescription = "下个月", tint = Ink)
-                        }
-                    }
-                    DatePickerMonthGrid(
-                        selectedDate = visibleMonth,
-                        displayedMonth = visibleMonth.take(7),
-                        tasks = emptyList(),
-                        onSwipeMonth = { direction ->
-                            val nextMonth = monthDate.plusMonths(direction.toLong()).toString()
-                            visibleMonth = nextMonth
-                            pickedDate = nextMonth
-                        },
-                    ) { date ->
-                        pickedDate = date
-                        visibleMonth = date
-                    }
-                    Row(Modifier.fillMaxWidth().padding(top = 3.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { onSelect("") }) { Text("不设日期") }
-                        Button(onClick = { onSelect(pickedDate) }, enabled = pickedDate.isNotBlank()) { Text("完成") }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RepeatEditChoiceDialog(
-    onDismiss: () -> Unit,
-    onEditOccurrence: () -> Unit,
-    onEditSeries: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("编辑重复任务") },
-        text = { Text("只修改这一次，还是修改整个重复系列？", color = Muted) },
-        confirmButton = { TextButton(onClick = onEditOccurrence) { Text("只修改本次") } },
-        dismissButton = {
-            Row {
-                TextButton(onClick = onEditSeries) { Text("修改整个系列") }
-                TextButton(onClick = onDismiss) { Text("取消") }
-            }
-        },
-    )
-}
-
-private fun openTaskUrl(context: android.content.Context, rawUrl: String) {
-    val value = rawUrl.trim()
-    if (value.isBlank()) return
-    val normalized = if (Regex("^https?://", RegexOption.IGNORE_CASE).containsMatchIn(value)) value else "https://$value"
-    val uri = runCatching { Uri.parse(normalized) }.getOrNull()
-    if (uri == null || uri.scheme !in setOf("http", "https") || uri.host.isNullOrBlank()) {
-        Toast.makeText(context, "请输入有效的网页链接", Toast.LENGTH_SHORT).show()
-        return
-    }
-    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
-        .onFailure { Toast.makeText(context, "没有可打开此链接的应用", Toast.LENGTH_SHORT).show() }
-}
-
-internal fun reminderTimeLabels(raw: String): List<String> = runCatching {
-    val array = JSONArray(raw)
-    buildList {
-        for (index in 0 until array.length()) {
-            when (val item = array.opt(index)) {
-                is String -> if (item.isNotBlank()) add(item)
-                is JSONObject -> item.optString("time", "").takeIf { it.isNotBlank() }?.let(::add)
-            }
-        }
-    }
-}.getOrDefault(emptyList())
-
-internal fun repeatRuleLabel(raw: String): String {
-    if (raw.isBlank()) return "不重复"
-    val config = runCatching { JSONObject(raw) }.getOrNull() ?: return "自定义规则"
-    if (!config.optBoolean("enabled", false)) return "不重复"
-    val interval = config.optInt("interval", 1).coerceAtLeast(1)
-    val rule = when (config.optString("type")) {
-        "daily" -> if (interval == 1) "每天" else "每 $interval 天"
-        "weekly" -> {
-            val days = config.optJSONArray("weekDays")?.let { array ->
-                (0 until array.length()).map { array.optInt(it) }.filter { it in 0..6 }.distinct().sorted()
-            }.orEmpty()
-            val daysText = days.joinToString("、") { listOf("周日", "周一", "周二", "周三", "周四", "周五", "周六")[it] }
-            (if (interval == 1) "每周" else "每 $interval 周") + if (daysText.isBlank()) "" else " $daysText"
-        }
-        "monthly" -> {
-            val days = config.optJSONArray("monthDays")?.let { array ->
-                (0 until array.length()).map { array.optInt(it) }.filter { it in 1..31 }.distinct().sorted()
-            }.orEmpty()
-            (if (interval == 1) "每月" else "每 $interval 月") + if (days.isEmpty()) "" else " ${days.joinToString("、")}日"
-        }
-        "yearly" -> {
-            val months = config.optJSONArray("months")
-            val days = config.optJSONArray("monthDays")
-            if (months != null && months.length() == 1 && days != null && days.length() == 1) {
-                "每年 ${months.optInt(0)}月${days.optInt(0)}日"
-            } else if (interval == 1) "每年" else "每 $interval 年"
-        }
-        else -> "其他重复规则"
-    }
-    val ending = when (config.optString("endType", "never")) {
-        "date" -> config.optString("endDate").takeIf { it.isNotBlank() }?.let { "，至 $it" }.orEmpty()
-        "count" -> config.optInt("endCount").takeIf { it > 0 }?.let { "，共 $it 次" }.orEmpty()
-        else -> ""
-    }
-    return rule + ending
-}
-
-internal fun simpleRepeatConfig(type: String, date: String, previousJson: String): String {
-    if (type.isBlank()) return ""
-    val baseDate = runCatching { LocalDate.parse(date) }.getOrElse { LocalDate.now() }
-    val config = runCatching { JSONObject(previousJson) }.getOrElse { JSONObject() }
-        .put("enabled", true)
-        .put("type", type)
-        .put("interval", 1)
-        .put("endType", "never")
-    listOf(
-        "weekDays", "monthDays", "months", "monthlyRepeatMode", "monthlyWeekRules",
-        "monthlyWeekOrder", "monthlyWeekday", "endDate", "endCount", "ebbinghausPattern", "lunarDay", "lunarMonth",
-    ).forEach { key -> config.remove(key) }
-    when (type) {
-        "weekly" -> config.put("weekDays", JSONArray().put(baseDate.dayOfWeek.value % 7))
-        "monthly" -> config.put("monthDays", JSONArray().put(baseDate.dayOfMonth))
-        "yearly" -> {
-            config.put("months", JSONArray().put(baseDate.monthValue))
-            config.put("monthDays", JSONArray().put(baseDate.dayOfMonth))
-        }
-    }
-    return config.toString()
-}
-
-internal fun appendReminderTime(raw: String, time: String): String {
-    val array = runCatching { JSONArray(raw) }.getOrElse { JSONArray() }
-    if (reminderTimeLabels(raw).contains(time)) return raw
-    array.put(time)
-    return array.toString()
-}
-
-internal fun removeReminderTimeAt(raw: String, removeIndex: Int): String {
-    val source = runCatching { JSONArray(raw) }.getOrElse { return "" }
-    if (removeIndex !in 0 until source.length()) return raw
-    val remaining = JSONArray()
-    for (index in 0 until source.length()) {
-        if (index != removeIndex) remaining.put(source.opt(index))
-    }
-    return if (remaining.length() == 0) "" else remaining.toString()
 }
