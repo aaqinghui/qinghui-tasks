@@ -23,7 +23,7 @@
 
 - JVM 单测：66 个，0 失败。
 - Lint：0 error，85 warning。
-- Compose 交互回归：44 个，100.975 秒，全部通过。
+- Compose 交互回归：44 个，113.727 秒，全部通过。
 - 独立 `DevicePerformanceTest`：2/2，11.701 秒，通过（基础 R8 交互，不是 500 条门禁）。
 - `tools/qh_usage_audit.sh`：
   - 页面层 Material3 视觉组件：0；
