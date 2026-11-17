@@ -438,6 +438,19 @@ struct Index {
             currentSectionTitle: this.selectedView.type === TaskView.today
               ? '今天'
               : (this.selectedView.type === TaskView.inbox ? '收集箱' : '待办'),
+            emptyIconKind: this.selectedView.type === TaskView.today
+              ? 'today'
+              : (this.selectedView.type === TaskView.inbox ? 'inbox' : 'folder_open'),
+            emptyTitle: this.selectedView.type === TaskView.today
+              ? '今天还没有安排'
+              : (this.selectedView.type === TaskView.inbox
+                ? '收集箱是空的'
+                : '这份清单还没有任务'),
+            emptyBody: this.selectedView.type === TaskView.today
+              ? '轻触右下角的 +，记下一件要做的事'
+              : (this.selectedView.type === TaskView.inbox
+                ? '先记下来，稍后再整理到合适的清单'
+                : '轻触右下角的 +，把要做的事放进这份清单'),
             completedExpanded: this.completedExpanded,
             onToggleTask: (task: Task) => {
               this.toggleTask(task);
@@ -546,7 +559,9 @@ struct Index {
           dark: this.dark,
           title: '任务暂时无法读取',
           body: this.initError,
-          emptyHeight: 200
+          emptyHeight: 200,
+          iconKind: 'close',
+          tone: 'danger'
         })
         QhButton({
           label: '重试',

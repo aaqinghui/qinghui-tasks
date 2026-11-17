@@ -12,6 +12,9 @@ export struct TaskListView {
   @Param today: string = '';
   @Param dark: boolean = false;
   @Param currentSectionTitle: string = '待办';
+  @Param emptyIconKind: string = 'inbox';
+  @Param emptyTitle: string = GalleryEmpty.title;
+  @Param emptyBody: string = GalleryEmpty.body;
   @Param completedExpanded: boolean = true;
   @Event onToggleTask: (task: Task) => void = (task: Task) => {};
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
@@ -75,9 +78,10 @@ export struct TaskListView {
           Column({ space: QhSpacing.md }) {
             QhEmptyState({
               dark: this.dark,
-              title: GalleryEmpty.title,
-              body: GalleryEmpty.body,
-              emptyHeight: 230
+              title: this.emptyTitle,
+              body: this.emptyBody,
+              emptyHeight: 230,
+              iconKind: this.emptyIconKind
             })
           }
           .width('100%')
