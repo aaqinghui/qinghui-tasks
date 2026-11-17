@@ -119,6 +119,18 @@ export default function quickAddParserTest() {
       expect(parsed.time).assertEqual('');
     });
 
+    it('keepsHttpUrlWholeWithoutParsingMetadata', 0, () => {
+      const url = 'http://127.0.0.1:18081/qh-share-m11.html';
+      const parsed = parseQuickAdd(url, TODAY);
+      expect(parsed.title).assertEqual(url);
+      expect(parsed.dueDate).assertEqual('');
+      expect(parsed.time).assertEqual('');
+      expect(parsed.reminderTime).assertEqual('');
+      expect(parsed.priority).assertEqual(TaskPriority.none);
+      expect(parsed.tagNames.length).assertEqual(0);
+      expect(parsed.projectName).assertEqual('');
+    });
+
     it('formatsQuickAddDateLabels', 0, () => {
       expect(quickAddDateLabel('2026-11-13', TODAY)).assertEqual('今天');
       expect(quickAddDateLabel('2026-11-14', TODAY)).assertEqual('明天');

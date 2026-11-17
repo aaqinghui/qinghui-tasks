@@ -435,6 +435,11 @@ function normalizeTitle(text: string): string {
 
 export function parseQuickAdd(input: string, today: string = todayIso()): ParsedQuickAdd {
   const result = new ParsedQuickAdd();
+  const trimmed = input.trim();
+  if (/^https?:\/\/\S+$/i.test(trimmed)) {
+    result.title = trimmed;
+    return result;
+  }
   let working = input;
   const metadataStarts: number[] = [];
   const metadataLengths: number[] = [];

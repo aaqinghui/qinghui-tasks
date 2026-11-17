@@ -1,9 +1,14 @@
 import { describe, expect, it } from '@ohos/hypium';
 import {
+  explicitShareError,
+  explicitShareFromParameters,
   isHttpUrl,
   isShareAction,
   normalizeSharedText,
   SHARE_ACTION_SEND,
+  SHARE_ERROR_PARAMETER,
+  SHARE_NOTE_PARAMETER,
+  SHARE_TITLE_PARAMETER,
   SHARE_TITLE_LIMIT
 } from '../main/ets/data/ShareLaunchLogic';
 
@@ -51,6 +56,19 @@ export default function shareLaunchLogicTest() {
       expect(parsed.title.length).assertEqual(299);
       expect(parsed.title.charCodeAt(298)).assertEqual(97);
       expect(parsed.note).assertEqual(raw);
+    });
+
+    it('readsExplicitExtensionLaunchParameters', 0, () => {
+      const parameters: Record<string, Object> = {};
+      parameters[SHARE_TITLE_PARAMETER] = '来自系统分享';
+      parameters[SHARE_NOTE_PARAMETER] = '完整合成原文';
+      const shared = explicitShareFromParameters(parameters);
+      expect(shared !== undefined).assertTrue();
+      expect(shared?.title).assertEqual('来自系统分享');
+      expect(shared?.note).assertEqual('完整合成原文');
+      expect(explicitShareError(parameters)).assertEqual('');
+      parameters[SHARE_ERROR_PARAMETER] = '无法读取分享文本';
+      expect(explicitShareError(parameters)).assertEqual('无法读取分享文本');
     });
   });
 }

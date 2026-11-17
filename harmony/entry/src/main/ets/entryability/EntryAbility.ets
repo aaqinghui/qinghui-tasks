@@ -15,6 +15,7 @@ export default class EntryAbility extends UIAbility {
     hilog.info(DOMAIN, 'Qinghui', 'EntryAbility created');
     ReminderLaunchIntents.capture(want);
     ShareLaunchIntents.capture(want);
+    ShareLaunchIntents.captureExplicit(want);
     ReminderService.shared().initialize(this.context).catch((error: Error) => {
       hilog.error(DOMAIN, 'QinghuiReminder', 'Reminder service init failed: %{public}s', error.message);
     });
@@ -24,6 +25,7 @@ export default class EntryAbility extends UIAbility {
   onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     ReminderLaunchIntents.capture(want);
     ShareLaunchIntents.capture(want);
+    ShareLaunchIntents.captureExplicit(want);
     ReminderService.shared().reconcile(false).catch((error: Error) => {
       hilog.error(DOMAIN, 'QinghuiReminder', 'Reminder reconcile failed: %{public}s', error.message);
     });

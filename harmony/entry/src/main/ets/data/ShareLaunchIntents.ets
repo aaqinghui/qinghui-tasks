@@ -2,6 +2,8 @@ import { Want } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { systemShare } from '@kit.ShareKit';
 import {
+  explicitShareError,
+  explicitShareFromParameters,
   isShareAction,
   normalizeSharedText,
   SharedLaunchContent
@@ -41,6 +43,20 @@ export class ShareLaunchIntents {
       ShareLaunchIntents.errors.push('无法读取分享文本，已保留主页操作。');
       publishShareLaunch();
     });
+  }
+
+  static captureExplicit(want: Want): void {
+    const error = explicitShareError(want.parameters);
+    if (error.length > 0) {
+      ShareLaunchIntents.errors.push(error);
+      publishShareLaunch();
+      return;
+    }
+    const shared = explicitShareFromParameters(want.parameters);
+    if (shared !== undefined) {
+      ShareLaunchIntents.pending.push(shared);
+      publishShareLaunch();
+    }
   }
 
   static hasPending(): boolean {

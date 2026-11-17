@@ -1,5 +1,8 @@
 export const SHARE_TITLE_LIMIT: number = 300;
 export const SHARE_ACTION_SEND: string = 'ohos.want.action.sendData';
+export const SHARE_TITLE_PARAMETER: string = 'qh_share_title';
+export const SHARE_NOTE_PARAMETER: string = 'qh_share_note';
+export const SHARE_ERROR_PARAMETER: string = 'qh_share_error';
 
 export class SharedLaunchContent {
   title: string;
@@ -61,4 +64,35 @@ export function normalizeSharedText(
     isHttpUrl(full),
     truncated
   );
+}
+
+export function explicitShareFromParameters(
+  parameters: Record<string, Object> | undefined
+): SharedLaunchContent | undefined {
+  if (parameters === undefined) {
+    return undefined;
+  }
+  const title = parameters[SHARE_TITLE_PARAMETER];
+  if (typeof title !== 'string' || title.trim().length === 0) {
+    return undefined;
+  }
+  const noteValue = parameters[SHARE_NOTE_PARAMETER];
+  const note = typeof noteValue === 'string' ? noteValue : '';
+  return new SharedLaunchContent(
+    title,
+    note,
+    title.length + note.length,
+    isHttpUrl(title),
+    note.length > 0
+  );
+}
+
+export function explicitShareError(
+  parameters: Record<string, Object> | undefined
+): string {
+  if (parameters === undefined) {
+    return '';
+  }
+  const value = parameters[SHARE_ERROR_PARAMETER];
+  return typeof value === 'string' ? value.trim() : '';
 }
