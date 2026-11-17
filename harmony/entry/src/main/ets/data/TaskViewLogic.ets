@@ -61,6 +61,9 @@ function overlapsFutureRange(task: Task, range: FutureRange): boolean {
 }
 
 function windowOccurrences(task: Task, range: FutureRange): Task[] {
+  if (task.repeatSeriesId.length > 0) {
+    return overlapsFutureRange(task, range) ? [task] : [];
+  }
   if (!supportsRepeatExpansion(task)) {
     return overlapsFutureRange(task, range) ? [task] : [];
   }

@@ -1,6 +1,12 @@
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 import { CompletedTasksMode } from './TaskModels';
+import {
+  decodeTaskFilterState,
+  encodeTaskFilterState,
+  TaskFilterCriteria,
+  TaskFilterState
+} from './TaskFilterLogic';
 
 const PREFERENCES_NAME: string = 'qinghui_settings';
 const THEME_MODE_KEY: string = 'theme_mode';
@@ -9,6 +15,7 @@ const CALENDAR_SELECTED_DATE_KEY: string = 'calendar_selected_date';
 const CALENDAR_CATEGORY_KEY: string = 'calendar_category';
 const CALENDAR_MONTH_STYLE_KEY: string = 'calendar_month_style';
 const COMPLETED_TASKS_MODE_KEY: string = 'completed_tasks_mode';
+const TASK_FILTER_STATE_KEY: string = 'task_filter_state';
 
 export class ThemeMode {
   static readonly system: string = 'system';
@@ -110,6 +117,20 @@ export class AppPreferences {
     await this.setString(
       COMPLETED_TASKS_MODE_KEY,
       CompletedTasksMode.isValid(value) ? value : CompletedTasksMode.collapse
+    );
+  }
+
+  async getTaskFilterState(): Promise<TaskFilterState> {
+    return decodeTaskFilterState(await this.getString(TASK_FILTER_STATE_KEY, ''));
+  }
+
+  async setTaskFilterState(
+    activeFilterId: string,
+    criteria: TaskFilterCriteria
+  ): Promise<void> {
+    await this.setString(
+      TASK_FILTER_STATE_KEY,
+      encodeTaskFilterState(activeFilterId, criteria)
     );
   }
 }

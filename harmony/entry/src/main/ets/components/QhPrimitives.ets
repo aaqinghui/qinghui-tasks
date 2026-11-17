@@ -258,6 +258,72 @@ export struct QhChip {
 }
 
 @ComponentV2
+export struct QhFilterChip {
+  @Param label: string = '';
+  @Param selected: boolean = false;
+  @Param dark: boolean = false;
+  @Param leadingIcon: string = '';
+  @Param isEnabled: boolean = true;
+  @Event onTap: () => void = () => {};
+  @Local pressed: boolean = false;
+
+  build() {
+    Row({ space: 6 }) {
+      if (this.leadingIcon.length > 0) {
+        QhIcon({
+          name: this.leadingIcon,
+          color: this.selected
+            ? qhColors(this.dark).primary
+            : qhColors(this.dark).mutedStrong,
+          iconSize: QhControl.iconSm
+        })
+      }
+      Text(this.label)
+        .fontSize(QhType.labelLargeSize)
+        .fontWeight(QhWeights.medium)
+        .fontColor(this.selected
+          ? qhColors(this.dark).primary
+          : qhColors(this.dark).mutedStrong)
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+    }
+    .height(QhControl.minTouch)
+    .padding({ left: 14, right: 14 })
+    .alignItems(VerticalAlign.Center)
+    .borderRadius(QhRadius.chip)
+    .backgroundColor(this.selected
+      ? qhColors(this.dark).primarySoft
+      : qhColors(this.dark).canvas)
+    .border({
+      width: this.selected ? 0 : QhBorder.hairline,
+      color: qhColors(this.dark).line
+    })
+    .opacity(this.isEnabled ? 1 : QhOpacity.disabled)
+    .scale({
+      x: this.pressed ? 0.96 : 1,
+      y: this.pressed ? 0.96 : 1
+    })
+    .animation({ duration: QhMotion.pressMs })
+    .onTouch((event: TouchEvent) => {
+      if (!this.isEnabled) {
+        return;
+      }
+      if (event.type === TouchType.Down) {
+        this.pressed = true;
+      } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+        this.pressed = false;
+      }
+    })
+    .onClick(() => {
+      if (this.isEnabled) {
+        this.onTap();
+      }
+    })
+    .accessibilityText(this.label)
+  }
+}
+
+@ComponentV2
 export struct QhTaskCheckbox {
   @Param checked: boolean = false;
   @Param indeterminate: boolean = false;
