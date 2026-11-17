@@ -9,6 +9,7 @@ import { ExternalCalendarEvent } from '../data/ExternalCalendarModels';
 import { CalendarMonthView } from './CalendarMonthView';
 import { QhCalendarAgenda } from './QhCalendarAgenda';
 import { QhCalendarListView } from './QhCalendarListView';
+import { QhCalendarWeekListView } from './QhCalendarWeekListView';
 import { QhCalendarYearView } from './QhCalendarYearView';
 import { QhChip } from './QhPrimitives';
 import {
@@ -26,13 +27,14 @@ export struct CalendarWorkspace {
   @Param selectedDate: string = '';
   @Param month: string = '';
   @Param monthStyle: string = CalendarMonthStyle.schedule;
+  @Param weekGrid: boolean = true;
   @Param categoryId: string = 'all';
   @Param expandedDate: string = '';
+  @Param query: string = '';
   @Param externalEvents: ExternalCalendarEvent[] = [];
   @Param externalLoading: boolean = false;
   @Param externalMessage: string = '';
   @Param externalTone: string = 'warning';
-  @Event onViewModeChange: (mode: string) => void = (mode: string) => {};
   @Event onSelectDate: (date: string) => void = (date: string) => {};
   @Event onAnchorDateChange: (date: string) => void = (date: string) => {};
   @Event onShiftRange: (delta: number) => void = (delta: number) => {};
@@ -51,47 +53,12 @@ export struct CalendarWorkspace {
   @Event onRetryExternal: () => void = () => {};
   @Local selectedExternalEvent: ExternalCalendarEvent | undefined = undefined;
 
-  private modes(): string[] {
-    return [
-      CalendarViewMode.list,
-      CalendarViewMode.day,
-      CalendarViewMode.threeDay,
-      CalendarViewMode.week,
-      CalendarViewMode.month,
-      CalendarViewMode.year
-    ];
-  }
-
-  @Builder
-  viewStrip() {
-    Scroll() {
-      Row({ space: QhSpacing.xs }) {
-        ForEach(this.modes(), (mode: string) => {
-          QhChip({
-            label: CalendarViewMode.label(mode),
-            selected: this.viewMode === mode,
-            dark: this.dark,
-            onTap: () => {
-              this.onViewModeChange(mode);
-            }
-          })
-        }, (mode: string) => mode)
-      }
-      .padding({ left: QhSpacing.sm, right: QhSpacing.sm })
-    }
-    .width('100%')
-    .height(52)
-    .scrollable(ScrollDirection.Horizontal)
-    .scrollBar(BarState.Off)
-    .edgeEffect(EdgeEffect.Spring)
-  }
-
   @Builder
   filterStrip() {
     Scroll() {
       Row({ space: QhSpacing.xs }) {
         QhChip({
-          label: '全部',
+          label: '全部来源',
           selected: this.categoryId === 'all',
           dark: this.dark,
           onTap: () => {
@@ -100,7 +67,7 @@ export struct CalendarWorkspace {
         })
         ForEach(this.categories, (category: TaskCategory) => {
           QhChip({
-            label: `${category.icon} ${category.name}`,
+            label: category.name,
             selected: this.categoryId === category.id,
             dark: this.dark,
             onTap: () => {
@@ -112,7 +79,7 @@ export struct CalendarWorkspace {
       .padding({ left: QhSpacing.sm, right: QhSpacing.sm })
     }
     .width('100%')
-    .height(52)
+    .height(58)
     .scrollable(ScrollDirection.Horizontal)
     .scrollBar(BarState.Off)
     .edgeEffect(EdgeEffect.Spring)
@@ -168,6 +135,9 @@ export struct CalendarWorkspace {
       today: this.today,
       categoryId: this.categoryId,
       dark: this.dark,
+      active: (dayCount === 1 && this.viewMode === CalendarViewMode.day) ||
+        (dayCount === 3 && this.viewMode === CalendarViewMode.threeDay) ||
+        (dayCount === 7 && this.viewMode === CalendarViewMode.week && this.weekGrid),
       onShiftPage: (delta: number) => {
         this.onShiftRange(delta);
       },
@@ -182,6 +152,37 @@ export struct CalendarWorkspace {
       },
       onSelectDate: (date: string) => {
         this.onAnchorDateChange(date);
+      },
+      onOpenExternalEvent: (event: ExternalCalendarEvent) => {
+        this.selectedExternalEvent = event;
+      }
+    })
+  }
+
+  @Builder
+  weekListView() {
+    QhCalendarWeekListView({
+      tasks: this.tasks,
+      externalEvents: this.externalEvents,
+      categories: this.categories,
+      dates: calendarRangeDates(this.selectedDate, CalendarViewMode.week),
+      today: this.today,
+      categoryId: this.categoryId,
+      dark: this.dark,
+      onShiftPage: (delta: number) => {
+        this.onShiftRange(delta);
+      },
+      onAddTask: (date: string, time: string) => {
+        this.onAddTask(date, time);
+      },
+      onEditTask: (task: Task) => {
+        this.onEditTask(task);
+      },
+      onToggleTask: (task: Task) => {
+        this.onToggleTask(task);
+      },
+      onSkipTask: (task: Task) => {
+        this.onSkipTask(task);
       },
       onOpenExternalEvent: (event: ExternalCalendarEvent) => {
         this.selectedExternalEvent = event;
@@ -298,10 +299,21 @@ export struct CalendarWorkspace {
     }
     .width('100%')
     .height('100%')
-    .visibility(this.viewMode === CalendarViewMode.week
+    .visibility(this.viewMode === CalendarViewMode.week && this.weekGrid
       ? Visibility.Visible
       : Visibility.None)
-    .accessibilityLevel(this.viewMode === CalendarViewMode.week
+    .accessibilityLevel(this.viewMode === CalendarViewMode.week && this.weekGrid
+      ? 'auto'
+      : 'no-hide-descendants')
+    Column() {
+      this.weekListView()
+    }
+    .width('100%')
+    .height('100%')
+    .visibility(this.viewMode === CalendarViewMode.week && !this.weekGrid
+      ? Visibility.Visible
+      : Visibility.None)
+    .accessibilityLevel(this.viewMode === CalendarViewMode.week && !this.weekGrid
       ? 'auto'
       : 'no-hide-descendants')
     Column() {
@@ -331,8 +343,9 @@ export struct CalendarWorkspace {
   build() {
     Stack() {
       Column() {
-        this.viewStrip()
-        this.filterStrip()
+        if (this.query.trim().length === 0) {
+          this.filterStrip()
+        }
         QhExternalCalendarStatus({
           dark: this.dark,
           loading: this.externalLoading,

@@ -1,7 +1,5 @@
 import {
-  QhBorder,
   QhMotion,
-  QhRadius,
   QhSpacing,
   QhType,
   QhWeights,
@@ -18,10 +16,6 @@ import {
 } from '../data/CalendarViewLogic';
 import { Task, TaskCategory } from '../data/TaskModels';
 import { QhEmptyState } from './QhBusiness';
-import {
-  QhIconButton,
-  QhTextButton
-} from './QhPrimitives';
 
 @ComponentV2
 export struct QhCalendarYearView {
@@ -42,7 +36,7 @@ export struct QhCalendarYearView {
   }
 
   private yearData(): CalendarYearData {
-    return buildCalendarYear(this.tasks, this.yearNumber(), this.categoryId);
+    return buildCalendarYear(this.tasks, this.yearNumber(), this.categoryId, true);
   }
 
   private monthCells(month: CalendarYearMonth): string[] {
@@ -76,63 +70,15 @@ export struct QhCalendarYearView {
   }
 
   @Builder
-  header() {
-    Row({ space: QhSpacing.xs }) {
-      QhIconButton({
-        icon: 'chevron_left',
-        label: '上一年',
-        dark: this.dark,
-        onTap: () => {
-          this.onShiftYear(-1);
-        }
-      })
-      Column({ space: 1 }) {
-        Text(`${this.yearNumber()}年`)
-          .fontSize(QhType.titleLargeSize)
-          .minFontSize(13)
-          .maxFontSize(QhType.titleLargeSize)
-          .fontWeight(QhWeights.semibold)
-          .fontColor(qhColors(this.dark).ink)
-          .maxLines(1)
-        Text(this.yearData().totalTasks === 0
-          ? '本年暂无任务'
-          : `本年 ${this.yearData().totalTasks} 项日程`)
-          .fontSize(QhType.labelMediumSize)
-          .fontColor(qhColors(this.dark).muted)
-          .maxLines(1)
-      }
-      .layoutWeight(1)
-      .alignItems(HorizontalAlign.Center)
-      QhTextButton({
-        label: '今天',
-        dark: this.dark,
-        onTap: () => {
-          this.onToday();
-        }
-      })
-      QhIconButton({
-        icon: 'chevron_right',
-        label: '下一年',
-        dark: this.dark,
-        onTap: () => {
-          this.onShiftYear(1);
-        }
-      })
-    }
-    .width('100%')
-    .constraintSize({ minHeight: 48 })
-    .padding({ left: QhSpacing.xxs, right: QhSpacing.xxs })
-    .alignItems(VerticalAlign.Center)
-  }
-
-  @Builder
-  monthCard(month: CalendarYearMonth) {
+  monthCell(month: CalendarYearMonth) {
     Column({ space: QhSpacing.xs }) {
       Row() {
         Text(month.title)
           .fontSize(QhType.titleSmallSize)
           .fontWeight(QhWeights.semibold)
-          .fontColor(qhColors(this.dark).ink)
+          .fontColor(this.selectedDate.substring(0, 7) === month.month
+            ? qhColors(this.dark).primary
+            : qhColors(this.dark).ink)
           .maxFontScale(1.3)
         Blank()
         Text(`${month.taskCount}`)
@@ -161,22 +107,12 @@ export struct QhCalendarYearView {
       .columnsTemplate('1fr 1fr 1fr 1fr 1fr 1fr 1fr')
       .rowsGap(2)
       .columnsGap(0)
-      .height(52)
+      .height(54)
       .width('100%')
     }
     .width('100%')
-    .height(112)
-    .padding(QhSpacing.xs)
-    .backgroundColor(this.selectedDate.substring(0, 7) === month.month
-      ? qhColors(this.dark).primarySoft
-      : qhColors(this.dark).surface)
-    .border({
-      width: this.selectedDate.substring(0, 7) === month.month ? 1.5 : QhBorder.hairline,
-      color: this.selectedDate.substring(0, 7) === month.month
-        ? qhColors(this.dark).primary
-        : qhColors(this.dark).line
-    })
-    .borderRadius(QhRadius.md)
+    .height('100%')
+    .padding({ left: QhSpacing.xs, right: QhSpacing.xs, top: QhSpacing.xs, bottom: QhSpacing.xs })
     .onClick(() => {
       this.onOpenMonth(month.month);
     })
@@ -185,34 +121,33 @@ export struct QhCalendarYearView {
 
   @Builder
   yearGrid() {
-    Scroll() {
-      Column({ space: QhSpacing.xs }) {
-        Grid() {
-          ForEach(this.yearData().months, (month: CalendarYearMonth) => {
-            GridItem() {
-              this.monthCard(month)
-            }
-          }, (month: CalendarYearMonth) => month.month)
-        }
-        .columnsTemplate('1fr 1fr 1fr')
-        .columnsGap(QhSpacing.xs)
-        .rowsGap(QhSpacing.xs)
-        .height(4 * 112 + 3 * QhSpacing.xs)
-        .width('100%')
-        Row().height(84)
+    Column() {
+      Grid() {
+        ForEach(this.yearData().months, (month: CalendarYearMonth) => {
+          GridItem() {
+            this.monthCell(month)
+          }
+        }, (month: CalendarYearMonth) => month.month)
       }
+      .columnsTemplate('1fr 1fr 1fr 1fr')
+      .rowsTemplate('1fr 1fr 1fr')
+      .columnsGap(QhSpacing.xs)
+      .rowsGap(QhSpacing.xs)
+      .layoutWeight(1)
       .width('100%')
-      .padding({ left: QhSpacing.xs, right: QhSpacing.xs, top: QhSpacing.xs })
     }
     .layoutWeight(1)
     .width('100%')
-    .scrollBar(BarState.Off)
-    .edgeEffect(EdgeEffect.Spring)
+    .padding({
+      left: QhSpacing.xs,
+      right: QhSpacing.xs,
+      top: QhSpacing.xs,
+      bottom: QhSpacing.xs
+    })
   }
 
   build() {
     Column({ space: QhSpacing.xs }) {
-      this.header()
       if (this.yearData().totalTasks === 0) {
         Column() {
           QhEmptyState({

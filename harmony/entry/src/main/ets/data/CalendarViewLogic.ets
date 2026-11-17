@@ -20,7 +20,7 @@ export class CalendarViewMode {
       return '日';
     }
     if (mode === CalendarViewMode.threeDay) {
-      return '三日';
+      return '3日';
     }
     if (mode === CalendarViewMode.week) {
       return '周';
@@ -51,6 +51,17 @@ export class CalendarViewMode {
 export class CalendarMonthStyle {
   static readonly schedule: string = 'schedule';
   static readonly simple: string = 'simple';
+}
+
+export function calendarViewMenuModes(): string[] {
+  return [
+    CalendarViewMode.list,
+    CalendarViewMode.year,
+    CalendarViewMode.month,
+    CalendarViewMode.week,
+    CalendarViewMode.threeDay,
+    CalendarViewMode.day
+  ];
 }
 
 export function isCalendarViewMode(value: string): boolean {
@@ -193,6 +204,97 @@ export function calendarViewSubtitle(
   return calendarRangeLabel(calendarRangeDates(selectedDate, mode));
 }
 
+function calendarMonthNumber(isoDate: string): number {
+  return Number(isoDate.substring(5, 7));
+}
+
+function calendarDayNumber(isoDate: string): number {
+  return Number(isoDate.substring(8, 10));
+}
+
+export function calendarPageTitle(
+  selectedDate: string,
+  mode: string,
+  compact: boolean = false
+): string {
+  if (!isValidIsoDate(selectedDate)) {
+    return selectedDate;
+  }
+  if (mode === CalendarViewMode.month) {
+    const year = selectedDate.substring(0, 4);
+    const month = calendarMonthNumber(selectedDate);
+    return compact ? `${year}.${pad2(month)}` : `${year}年${month}月`;
+  }
+  if (mode === CalendarViewMode.year) {
+    return `${selectedDate.substring(0, 4)}年`;
+  }
+  if (mode === CalendarViewMode.week) {
+    const start = weekStart(selectedDate);
+    const end = addDaysIso(start, 6);
+    if (compact) {
+      return `${calendarMonthNumber(start)}.${calendarDayNumber(start)}–` +
+        `${calendarMonthNumber(end)}.${calendarDayNumber(end)}`;
+    }
+    return `${calendarMonthNumber(start)}月${calendarDayNumber(start)}日 – ` +
+      `${calendarMonthNumber(end)}月${calendarDayNumber(end)}日`;
+  }
+  if (mode === CalendarViewMode.threeDay) {
+    return compact
+      ? `${calendarMonthNumber(selectedDate)}.${calendarDayNumber(selectedDate)} · 3日`
+      : `${calendarMonthNumber(selectedDate)}月${calendarDayNumber(selectedDate)}日 · 三日`;
+  }
+  if (mode === CalendarViewMode.day) {
+    return compact
+      ? `${calendarMonthNumber(selectedDate)}月${calendarDayNumber(selectedDate)}日`
+      : formatLongDate(selectedDate);
+  }
+  return `${calendarMonthNumber(selectedDate)}月${calendarDayNumber(selectedDate)}日 起`;
+}
+
+export function calendarPageSubtitle(
+  mode: string,
+  pendingCount: number,
+  compact: boolean = false
+): string {
+  const label = CalendarViewMode.label(mode);
+  const safeCount = Math.max(0, Math.floor(pendingCount));
+  return compact
+    ? `${label}视图 · ${safeCount} 项`
+    : `${label}视图 · ${safeCount} 项待完成`;
+}
+
+export function filterCalendarTasksByQuery(tasks: Task[], query: string): Task[] {
+  const normalized = query.trim().toLocaleLowerCase();
+  if (normalized.length === 0) {
+    return tasks;
+  }
+  return tasks.filter((task: Task) =>
+    task.title.toLocaleLowerCase().includes(normalized) ||
+    task.note.toLocaleLowerCase().includes(normalized));
+}
+
+export function calendarMonthTaskTitle(title: string, maxChars: number = 8): string {
+  const normalized = title.trim();
+  const limit = Math.max(4, Math.min(16, Math.floor(maxChars)));
+  return normalized.length <= limit ? normalized : normalized.substring(0, limit).trimEnd();
+}
+
+export function calendarMonthCellTaskCapacity(
+  availableHeight: number,
+  barHeight: number = 15,
+  gap: number = 2,
+  maximum: number = 5
+): number {
+  if (availableHeight <= 0 || barHeight <= 0 || maximum <= 0) {
+    return 0;
+  }
+  const safeGap = Math.max(0, gap);
+  return Math.min(
+    Math.floor(maximum),
+    Math.floor((availableHeight + safeGap) / (barHeight + safeGap))
+  );
+}
+
 function filterCategory(tasks: Task[], categoryId: string): Task[] {
   if (categoryId.length === 0 || categoryId === 'all') {
     return tasks;
@@ -241,6 +343,42 @@ export function calendarViewTaskCount(
   }
   const buckets = buildCalendarTaskBuckets(scoped, dates[0], dates[dates.length - 1], hideCompleted);
   return countBuckets(buckets, dates[0], dates[dates.length - 1]);
+}
+
+export function calendarHeaderCountDates(mode: string, selectedDate: string): string[] {
+  if (!isValidIsoDate(selectedDate)) {
+    return [];
+  }
+  if (mode === CalendarViewMode.list) {
+    const dates: string[] = [];
+    for (let index = 0; index < 7; index += 1) {
+      dates.push(addDaysIso(selectedDate, index));
+    }
+    return dates;
+  }
+  if (mode === CalendarViewMode.day ||
+    mode === CalendarViewMode.threeDay ||
+    mode === CalendarViewMode.week) {
+    return calendarRangeDates(selectedDate, mode);
+  }
+  return [selectedDate];
+}
+
+export function calendarHeaderPendingCount(
+  tasks: Task[],
+  mode: string,
+  selectedDate: string,
+  categoryId: string = 'all'
+): number {
+  const dates = calendarHeaderCountDates(mode, selectedDate);
+  if (dates.length === 0) {
+    return 0;
+  }
+  const scoped = filterCategory(tasks, categoryId);
+  const start = dates[0];
+  const end = dates[dates.length - 1];
+  const buckets = buildCalendarTaskBuckets(scoped, start, end, true);
+  return countBuckets(buckets, start, end);
 }
 
 export function parseClockMinutes(value: string): number {

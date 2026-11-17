@@ -1,10 +1,12 @@
 import { QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
+import { todayIso } from '../data/TaskLogic';
 import { QhButton, QhIconButton, QhTextButton } from './QhPrimitives';
 
 @ComponentV2
 export struct QhDatePickerDialog {
   @Param dark: boolean = false;
   @Param initialDate: string = '2026-11-17';
+  @Param today: string = todayIso();
   @Event onDismiss: () => void = () => {};
   @Event onSelect: (date: string) => void = (date: string) => {};
   @Local year: number = 2026;
@@ -66,6 +68,14 @@ export struct QhDatePickerDialog {
     const month = this.month < 10 ? `0${this.month}` : `${this.month}`;
     const day = this.selectedDay < 10 ? `0${this.selectedDay}` : `${this.selectedDay}`;
     return `${this.year}-${month}-${day}`;
+  }
+
+  private isToday(day: number): boolean {
+    const parts = this.today.split('-');
+    return parts.length === 3 &&
+      Number(parts[0]) === this.year &&
+      Number(parts[1]) === this.month &&
+      Number(parts[2]) === day;
   }
 
   build() {
@@ -131,8 +141,7 @@ export struct QhDatePickerDialog {
                     ? qhColors(this.dark).primary
                     : qhColors(this.dark).transparent)
                   .border({
-                    width: Number(day) === 17 && this.year === 2026 && this.month === 11 &&
-                      Number(day) !== this.selectedDay ? 1 : 0,
+                    width: this.isToday(Number(day)) && Number(day) !== this.selectedDay ? 1 : 0,
                     color: qhColors(this.dark).primary
                   })
                 Text(day)
