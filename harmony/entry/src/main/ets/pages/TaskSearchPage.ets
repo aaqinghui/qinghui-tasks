@@ -1,52 +1,124 @@
 import { QhSpacing, QhType, qhColors } from '../theme/QinghuiTheme';
-import { Task, TaskCategory, TaskTag } from '../data/TaskModels';
+import {
+  CompletedTasksMode,
+  Task,
+  TaskCategory,
+  TaskTag,
+  TaskView
+} from '../data/TaskModels';
 import { TaskRepository } from '../data/TaskRepository';
 import { QhTopBar } from '../components/QhNavigation';
 import { QhTaskRow } from '../components/QhTaskRow';
-import { QhTextField } from '../components/QhPrimitives';
+import { QhTextButton, QhTextField } from '../components/QhPrimitives';
+import {
+  searchTasksForView,
+  TaskFilterCriteria
+} from '../data/TaskFilterLogic';
+import {
+  subscribeTaskChanged,
+  TaskChangeEvent,
+  TaskChangeListener,
+  unsubscribeTaskChanged
+} from '../data/TaskChangeBus';
+import { withRepeatInstanceCompleted } from '../data/RepeatProjection';
 
 @ComponentV2
 export struct TaskSearchPage {
+  private readonly taskChangeListener: TaskChangeListener =
+    (event: TaskChangeEvent): void => {
+      this.load().catch(() => {
+        this.loadError = '搜索结果刷新失败，请重试。';
+      });
+    };
   @Param dark: boolean = false;
   @Param today: string = '';
+  @Param selectedView: TaskView = TaskView.todayView();
+  @Param criteria: TaskFilterCriteria = new TaskFilterCriteria();
+  @Param completedMode: string = CompletedTasksMode.collapse;
+  @Param initialQuery: string = '';
   @Event onClose: () => void = () => {};
   @Event onOpenTask: (taskId: string) => void = (taskId: string) => {};
+  @Event onQueryChange: (query: string) => void = (query: string) => {};
   @Local query: string = '';
   @Local tasks: Task[] = [];
   @Local categories: TaskCategory[] = [];
   @Local tags: TaskTag[] = [];
+  @Local results: Task[] = [];
+  @Local loading: boolean = true;
+  @Local loadError: string = '';
 
   aboutToAppear(): void {
+    this.query = this.initialQuery;
+    subscribeTaskChanged(this.taskChangeListener);
     this.load();
   }
 
-  private async load(): Promise<void> {
-    const repository = TaskRepository.shared();
-    this.tasks = await repository.getAllTasks();
-    this.categories = await repository.getCategories();
-    this.tags = await repository.getTags();
+  aboutToDisappear(): void {
+    unsubscribeTaskChanged(this.taskChangeListener);
   }
 
-  private filteredTasks(): Task[] {
-    const keyword = this.query.trim().toLowerCase();
-    if (keyword.length === 0) {
-      return this.tasks;
+  private async load(): Promise<void> {
+    this.loading = true;
+    this.loadError = '';
+    try {
+      const repository = TaskRepository.shared();
+      this.tasks = await repository.getAllTasks();
+      this.categories = await repository.getCategories();
+      this.tags = await repository.getTags();
+      this.refreshResults();
+    } catch (error) {
+      this.results = [];
+      this.loadError = '搜索范围暂时无法读取，请重试。';
+    } finally {
+      this.loading = false;
     }
-    return this.tasks.filter((task: Task) =>
-      task.title.toLowerCase().includes(keyword) ||
-      task.note.toLowerCase().includes(keyword));
+  }
+
+  private refreshResults(): void {
+    this.results = searchTasksForView(
+      this.tasks,
+      this.selectedView,
+      this.criteria,
+      this.completedMode,
+      this.query,
+      this.today
+    );
   }
 
   private async toggleTask(task: Task): Promise<void> {
-    await TaskRepository.shared().setTaskCompleted(task.id, !task.completed);
-    await this.load();
+    try {
+      if (task.repeatInstanceDate.length > 0 && task.repeatSeriesId.length > 0) {
+        const series = await TaskRepository.shared().getTask(task.repeatSeriesId);
+        if (series === undefined) {
+          throw new Error('Repeat series is unavailable');
+        }
+        const next = withRepeatInstanceCompleted(
+          series,
+          task.repeatInstanceDate,
+          !task.completed
+        );
+        await TaskRepository.shared().saveTask(next, false);
+      } else {
+        await TaskRepository.shared().setTaskCompleted(task.id, !task.completed);
+      }
+      await this.load();
+    } catch (error) {
+      this.loadError = '任务状态更新失败，请重试。';
+    }
+  }
+
+  private resultBody(): string {
+    if (this.query.trim().length > 0) {
+      return '没有找到标题或描述匹配的任务';
+    }
+    return '当前视图和筛选条件下没有任务';
   }
 
   build() {
     Column() {
       QhTopBar({
         title: '搜索',
-        subtitle: `${this.filteredTasks().length} 个结果`,
+        subtitle: this.loading ? '正在读取范围…' : `${this.results.length} 个结果`,
         dark: this.dark,
         showBack: true,
         showSearch: false,
@@ -62,26 +134,46 @@ export struct TaskSearchPage {
           dark: this.dark,
           onValueChange: (value: string) => {
             this.query = value;
+            this.onQueryChange(value);
+            this.refreshResults();
           }
         })
         Scroll() {
           Column() {
-            if (this.filteredTasks().length === 0) {
-              Text('没有找到匹配的任务')
+            if (this.loadError.length > 0) {
+              Column({ space: QhSpacing.sm }) {
+                Text(this.loadError)
+                  .width('100%')
+                  .fontSize(QhType.bodyMediumSize)
+                  .fontColor(qhColors(this.dark).highRed)
+                  .textAlign(TextAlign.Center)
+                QhTextButton({
+                  label: '重试',
+                  dark: this.dark,
+                  onTap: () => {
+                    this.load();
+                  }
+                })
+              }
+              .width('100%')
+              .padding({ top: 80 })
+              .alignItems(HorizontalAlign.Center)
+            } else if (!this.loading && this.results.length === 0) {
+              Text(this.resultBody())
                 .width('100%')
                 .padding({ top: 80 })
                 .fontSize(QhType.bodyMediumSize)
                 .fontColor(qhColors(this.dark).muted)
                 .textAlign(TextAlign.Center)
             } else {
-              ForEach(this.filteredTasks(), (task: Task, index: number) => {
+              ForEach(this.results, (task: Task, index: number) => {
                 QhTaskRow({
                   task: task,
                   categories: this.categories,
                   tags: this.tags,
                   today: this.today,
                   dark: this.dark,
-                  showDivider: index < this.filteredTasks().length - 1,
+                  showDivider: index < this.results.length - 1,
                   onToggle: () => {
                     this.toggleTask(task);
                   },

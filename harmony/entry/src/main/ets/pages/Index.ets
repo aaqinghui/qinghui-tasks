@@ -10,16 +10,27 @@ import { TaskActionSheet } from '../components/TaskActionSheet';
 import { CalendarWorkspace } from '../components/CalendarWorkspace';
 import { MatrixView } from '../components/MatrixView';
 import { TaskListView } from '../components/TaskListView';
+import { TaskFilterBar } from '../components/TaskFilterBar';
+import { TaskFilterSheet } from '../components/TaskFilterSheet';
 import { TaskQuickAddSheet } from '../components/TaskQuickAddSheet';
 import { GallerySnackbar } from '../data/GalleryData';
 import { AppPreferences, ThemeMode } from '../data/AppPreferences';
 import {
-  buildTaskViewData,
   countActiveTasks,
   countTodayTasks,
   formatLongDate,
   todayIso
 } from '../data/TaskLogic';
+import {
+  buildFilteredTaskPageViewData,
+  filterCriteriaEquals,
+  normalizeFilterName,
+  SavedTaskFilter,
+  sanitizeFilterCriteria,
+  sanitizeSavedFilters,
+  TaskFilterCriteria,
+  visibleTaskFilterSummaries
+} from '../data/TaskFilterLogic';
 import {
   CompletedTasksMode,
   Task,
@@ -120,6 +131,12 @@ struct Index {
   @Local editorDiscardOpen: boolean = false;
   @Local completedExpanded: boolean = false;
   @Local completedMode: string = CompletedTasksMode.collapse;
+  @Local taskFilterCriteria: TaskFilterCriteria = new TaskFilterCriteria();
+  @Local activeFilterId: string = '';
+  @Local savedFilters: SavedTaskFilter[] = [];
+  @Local taskFilterSheetOpen: boolean = false;
+  @Local searchQuery: string = '';
+  @Local restoreSearchAfterEditor: boolean = false;
   @Local calendarMonth: string = todayIso().substring(0, 7);
   @Local calendarSelectedDate: string = todayIso();
   @Local calendarExpandedDate: string = '';
@@ -153,6 +170,10 @@ struct Index {
   }
 
   onBackPress(): boolean {
+    if (this.taskFilterSheetOpen) {
+      this.taskFilterSheetOpen = false;
+      return true;
+    }
     if (this.editorDiscardOpen) {
       this.editorDiscardOpen = false;
       return true;
@@ -254,6 +275,9 @@ struct Index {
       await AppPreferences.shared().initialize(hostContext as common.UIAbilityContext);
       this.themeMode = await AppPreferences.shared().getThemeMode();
       this.completedMode = await AppPreferences.shared().getCompletedTasksMode();
+      const filterState = await AppPreferences.shared().getTaskFilterState();
+      this.activeFilterId = filterState.activeFilterId;
+      this.taskFilterCriteria = filterState.criteria;
       this.dark = this.resolveDark(this.themeMode);
       const savedView = await AppPreferences.shared().getCalendarView();
       const savedDate = await AppPreferences.shared().getCalendarSelectedDate();
@@ -293,11 +317,23 @@ struct Index {
     this.projects = await repository.getProjects();
     this.categories = await repository.getCategories();
     this.tags = await repository.getTags();
+    this.savedFilters = sanitizeSavedFilters(
+      await repository.getTaskFilters(),
+      this.projects,
+      this.categories,
+      this.tags
+    );
+    this.reconcileTaskFilter();
     if (this.calendarCategoryId !== 'all' &&
       !this.categories.some((category: TaskCategory) => category.id === this.calendarCategoryId)) {
       this.calendarCategoryId = 'all';
     }
-    this.viewData = await repository.getTaskView(this.selectedView, today);
+    this.applyTaskViewData(buildFilteredTaskPageViewData(
+      this.tasks,
+      this.selectedView,
+      this.taskFilterCriteria,
+      today
+    ));
     this.inboxCount = countActiveTasks(
       this.tasks.filter((task: Task) => task.projectId === 'inbox')
     );
@@ -308,6 +344,53 @@ struct Index {
       `QH task reload: ${this.selectedView.title} active=${this.viewData.activeCount()} ` +
       `tasks=${this.tasks.length} first=${this.tasks.length > 0 ? this.tasks[0].title : ''}`
     );
+  }
+
+  private reconcileTaskFilter(): void {
+    const before = this.taskFilterCriteria.clone();
+    const beforeId = this.activeFilterId;
+    if (this.activeFilterId.length > 0) {
+      const active = this.savedFilters.find((filter: SavedTaskFilter) =>
+        filter.id === this.activeFilterId && !filter.deleted);
+      if (active === undefined) {
+        this.activeFilterId = '';
+        this.taskFilterCriteria = new TaskFilterCriteria();
+      } else {
+        this.taskFilterCriteria = sanitizeFilterCriteria(
+          active.criteria,
+          this.projects,
+          this.categories,
+          this.tags
+        );
+      }
+    } else {
+      this.taskFilterCriteria = sanitizeFilterCriteria(
+        this.taskFilterCriteria,
+        this.projects,
+        this.categories,
+        this.tags
+      );
+    }
+    if (beforeId !== this.activeFilterId ||
+      !filterCriteriaEquals(before, this.taskFilterCriteria)) {
+      this.persistTaskFilterState();
+    }
+  }
+
+  private applyTaskViewData(next: TaskViewData): void {
+    this.viewData.overdue = next.overdue;
+    this.viewData.current = next.current;
+    this.viewData.completed = next.completed;
+    this.viewData.futureGroups = next.futureGroups;
+  }
+
+  private persistTaskFilterState(): void {
+    AppPreferences.shared().setTaskFilterState(
+      this.activeFilterId,
+      this.taskFilterCriteria
+    ).catch(() => {
+      console.error('QH task filter state save failed');
+    });
   }
 
   private async selectView(view: TaskView): Promise<void> {
@@ -414,6 +497,10 @@ struct Index {
     this.editorOpen = false;
     this.editorDirty = false;
     this.editorDiscardOpen = false;
+    if (this.restoreSearchAfterEditor) {
+      this.restoreSearchAfterEditor = false;
+      this.pathStack.pushPathByName('search', '', true);
+    }
   }
 
   private openQuickAdd(date: string, time: string = ''): void {
@@ -543,14 +630,128 @@ struct Index {
     }
   }
 
+  private async applyTaskFilter(criteria: TaskFilterCriteria): Promise<void> {
+    this.taskFilterCriteria = sanitizeFilterCriteria(
+      criteria,
+      this.projects,
+      this.categories,
+      this.tags
+    );
+    this.activeFilterId = '';
+    this.taskFilterSheetOpen = false;
+    this.persistTaskFilterState();
+    try {
+      await this.reload();
+    } catch (error) {
+      this.showSnackbar('筛选结果加载失败，请重试。', '', '');
+    }
+  }
+
+  private async applySavedTaskFilter(filter: SavedTaskFilter): Promise<void> {
+    this.activeFilterId = filter.id;
+    this.taskFilterCriteria = sanitizeFilterCriteria(
+      filter.criteria,
+      this.projects,
+      this.categories,
+      this.tags
+    );
+    this.persistTaskFilterState();
+    try {
+      await this.reload();
+    } catch (error) {
+      this.showSnackbar('筛选器应用失败，请重试。', '', '');
+    }
+  }
+
+  private async clearTaskFilter(): Promise<void> {
+    this.activeFilterId = '';
+    this.taskFilterCriteria = new TaskFilterCriteria();
+    this.persistTaskFilterState();
+    try {
+      await this.reload();
+    } catch (error) {
+      this.showSnackbar('清空筛选失败，请重试。', '', '');
+    }
+  }
+
+  private async saveTaskFilter(
+    name: string,
+    criteria: TaskFilterCriteria
+  ): Promise<void> {
+    try {
+      const normalized = normalizeFilterName(name);
+      const current = this.savedFilters.find((filter: SavedTaskFilter) =>
+        filter.id === this.activeFilterId && !filter.deleted);
+      const filter = current === undefined
+        ? new SavedTaskFilter(
+          `filter_${Date.now()}_${Math.floor(Math.random() * 1000000)}`,
+          normalized,
+          criteria.clone(),
+          1,
+          Date.now(),
+          false
+        )
+        : new SavedTaskFilter(
+          current.id,
+          normalized,
+          criteria.clone(),
+          current.version + 1,
+          Date.now(),
+          false
+        );
+      const saved = await TaskRepository.shared().upsertTaskFilter(filter);
+      this.activeFilterId = saved.id;
+      this.taskFilterCriteria = sanitizeFilterCriteria(
+        saved.criteria,
+        this.projects,
+        this.categories,
+        this.tags
+      );
+      this.taskFilterSheetOpen = false;
+      this.persistTaskFilterState();
+      await this.reload();
+      this.showSnackbar(`已保存筛选器「${saved.name}」`, '', '');
+    } catch (error) {
+      this.showSnackbar('筛选器保存失败，请重试。', '', '');
+    }
+  }
+
+  private async deleteActiveTaskFilter(): Promise<void> {
+    if (this.activeFilterId.length === 0) {
+      return;
+    }
+    try {
+      await TaskRepository.shared().deleteTaskFilter(this.activeFilterId);
+      this.activeFilterId = '';
+      this.taskFilterCriteria = new TaskFilterCriteria();
+      this.taskFilterSheetOpen = false;
+      this.persistTaskFilterState();
+      await this.reload();
+      this.showSnackbar('已删除筛选器', '', '');
+    } catch (error) {
+      this.showSnackbar('筛选器删除失败，请重试。', '', '');
+    }
+  }
+
+  private activeTaskFilter(): SavedTaskFilter {
+    const found = this.savedFilters.find((filter: SavedTaskFilter) =>
+      filter.id === this.activeFilterId && !filter.deleted);
+    return found === undefined ? new SavedTaskFilter('', '') : found;
+  }
+
   private openSearch(): void {
     this.moreSheetOpen = false;
     this.drawerOpen = false;
+    this.searchQuery = '';
+    this.restoreSearchAfterEditor = false;
     this.pathStack.pushPathByName('search', '', true);
   }
 
   private openSearchedTask(taskId: string): void {
-    this.pathStack.pop();
+    this.restoreSearchAfterEditor = true;
+    if (this.pathStack.size() > 0) {
+      this.pathStack.pop();
+    }
     this.openEditorById(taskId);
   }
 
@@ -627,6 +828,24 @@ struct Index {
   @Builder
   taskPage() {
     Column() {
+      TaskFilterBar({
+        criteria: this.taskFilterCriteria,
+        projects: this.projects,
+        categories: this.categories,
+        tags: this.tags,
+        savedFilters: visibleTaskFilterSummaries(this.savedFilters),
+        activeFilterId: this.activeFilterId,
+        dark: this.dark,
+        onOpen: () => {
+          this.taskFilterSheetOpen = true;
+        },
+        onClear: () => {
+          this.clearTaskFilter();
+        },
+        onApplySaved: (filter: SavedTaskFilter) => {
+          this.applySavedTaskFilter(filter);
+        }
+      })
       Stack({ alignContent: Alignment.BottomEnd }) {
         TaskListView({
           data: this.viewData,
@@ -681,7 +900,7 @@ struct Index {
           .margin({ right: QhSpacing.md, bottom: QhSpacing.md })
       }
       .width('100%')
-      .height('100%')
+      .layoutWeight(1)
     }
     .width('100%')
     .height('100%')
@@ -928,6 +1147,35 @@ struct Index {
           }
         })
       }
+      if (this.taskFilterSheetOpen) {
+        TaskFilterSheet({
+          dark: this.dark,
+          criteria: this.taskFilterCriteria,
+          activeFilter: this.activeFilterId.length > 0
+            ? this.activeTaskFilter()
+            : new SavedTaskFilter('', ''),
+          hasActiveFilter: this.activeFilterId.length > 0,
+          projects: this.projects,
+          categories: this.categories,
+          tags: this.tags,
+          showApply: true,
+          initialName: this.activeFilterId.length > 0
+            ? this.activeTaskFilter().name
+            : '',
+          onClose: () => {
+            this.taskFilterSheetOpen = false;
+          },
+          onApply: (criteria: TaskFilterCriteria) => {
+            this.applyTaskFilter(criteria);
+          },
+          onSave: (name: string, criteria: TaskFilterCriteria) => {
+            this.saveTaskFilter(name, criteria);
+          },
+          onDelete: () => {
+            this.deleteActiveTaskFilter();
+          }
+        })
+      }
       if (this.editorOpen) {
         TaskEditorPage({
           taskId: this.editorTaskId,
@@ -1037,11 +1285,19 @@ struct Index {
           TaskSearchPage({
             dark: this.dark,
             today: todayIso(),
+            selectedView: this.selectedView,
+            criteria: this.taskFilterCriteria,
+            completedMode: this.completedMode,
+            initialQuery: this.searchQuery,
             onClose: () => {
+              this.restoreSearchAfterEditor = false;
               this.pathStack.pop();
             },
             onOpenTask: (taskId: string) => {
               this.openSearchedTask(taskId);
+            },
+            onQueryChange: (query: string) => {
+              this.searchQuery = query;
             }
           })
         }
