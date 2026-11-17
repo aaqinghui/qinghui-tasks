@@ -1,0 +1,5 @@
+11-17 12:31:01.163 12598 12598 I A00000/com.qinghui.tasks/QinghuiReminder: Reminder service initialized
+11-17 12:31:01.164 12598 12598 I A00000/com.qinghui.tasks/QinghuiReminder: Reminder reconcile: tasks=0 plans=0
+11-17 12:31:32.159 12598 12598 I A00000/com.qinghui.tasks/QinghuiReminder: Reminder reconcile: tasks=1 plans=1
+11-17 12:31:40.794 12598 12598 E A00000/com.qinghui.tasks/QinghuiReminder: Reminder publish failed: 1700002 The number of reminders exceeds the limit.
+11-17 12:31:40.795 12598 12598 W A00000/com.qinghui.tasks/QinghuiReminder: Reminder capacity rejected: valid=0

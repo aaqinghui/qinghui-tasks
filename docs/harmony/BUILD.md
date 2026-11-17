@@ -102,7 +102,8 @@ python3 -m py_compile \
   scripts/capture-m4b-evidence.py \
   scripts/seed-calendar-cross-day.py \
   scripts/capture-calendar-view-evidence.py \
-  scripts/verify-calendar-views.py
+  scripts/verify-calendar-views.py \
+  scripts/verify-reminders.py
 ```
 
 检查：
@@ -121,7 +122,7 @@ ohpm install
 hvigorw test --mode module -p product=default -p module=entry@default --no-daemon
 ```
 
-当前 63 个 Hypium 用例：
+当前 73 个 Hypium 用例：
 
 - 任务日期、标题、排序、视图和软删除 7 个；
 - 重复日/周/月/年、结束、跳过、override 10 个；
@@ -132,6 +133,7 @@ hvigorw test --mode module -p product=default -p module=entry@default --no-daemo
 - 编辑器签名、日期 pill 和标签去重 3 个。
 - 日历六视图范围、时间轴、列表、年计数和 ARGB tint 7 个。
 - 共享行为向量 8 个，覆盖五类数量与边界、生产结果、共享输入反例和负向 shape。
+- 提醒计划/动作 10 个，覆盖多提醒、窗口、上限、重复实例、时区、清理和深链。
 
 ## 5.1 共享行为向量
 
@@ -188,6 +190,25 @@ seeder 会强制停止应用、按页面 `screens` 子集重置本地数据库�
 export QH_HDC_TARGET=127.0.0.1:15556
 python3 harmony/scripts/verify-task-flow.py
 ```
+
+提醒设备验收：
+
+```bash
+cd harmony
+export QH_HDC_TARGET=127.0.0.1:15556
+python3 scripts/verify-reminders.py
+```
+
+脚本会重装应用、创建 2 分钟后任务、处理首次通知授权、采集提醒发布日志，
+并用通知同款 `WantAgent` 参数冷启动到对应任务。当前模拟器在
+`publishReminder` 阶段返回 1700002，报告会明确记录：
+
+- 通知授权弹窗：已验证；
+- 代理提醒实际发布：被系统控制名单阻止，`valid=0`；
+- 任务深链：已验证；
+- 通知触发、完成/稍后动作、改期和删除取消失败：未验证。
+
+证据目录：`docs/harmony/evidence/reminders/`。
 
 历史任务截图：
 
