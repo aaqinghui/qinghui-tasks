@@ -1,0 +1,75 @@
+import { describe, expect, it } from '@ohos/hypium';
+import { Task } from '../main/ets/data/TaskModels';
+import {
+  pullAdvance,
+  pullChangeKey,
+  pushMutationCanSettle,
+  shouldApplyPullChange,
+  shouldPushTask,
+  stableMutationId
+} from '../main/ets/data/SyncCursorLogic';
+import { PullChangeJson } from '../main/ets/data/HttpSyncModels';
+
+export default function syncCursorLogicTest() {
+  describe('SyncCursorLogic', () => {
+    it('advancesPullCursorAndStopsAtLastPage', 0, () => {
+      const first = pullAdvance(41, 44, true, 0, 50);
+      expect(first.revision).assertEqual(44);
+      expect(first.continuePulling).assertTrue();
+      const last = pullAdvance(44, 47, false, 1, 50);
+      expect(last.revision).assertEqual(47);
+      expect(last.continuePulling).assertFalse();
+    });
+
+    it('stopsOnNonAdvancingHasMoreToAvoidInfiniteLoop', 0, () => {
+      const stalled = pullAdvance(50, 50, true, 2, 50);
+      expect(stalled.revision).assertEqual(50);
+      expect(stalled.continuePulling).assertFalse();
+      const capped = pullAdvance(1, 2, true, 49, 50);
+      expect(capped.continuePulling).assertFalse();
+    });
+
+    it('deduplicatesChangesByRevisionTypeAndId', 0, () => {
+      const change: PullChangeJson = {
+        revision: 42,
+        entityType: 'task',
+        entityId: 'task-1'
+      };
+      expect(pullChangeKey(change)).assertEqual('42|task|task-1');
+      expect(shouldApplyPullChange(41, 42)).assertTrue();
+      expect(shouldApplyPullChange(42, 42)).assertFalse();
+      expect(shouldApplyPullChange(42, 41)).assertFalse();
+    });
+
+    it('pushesOnlyDirtyUnconflictedTasks', 0, () => {
+      const task = new Task('task-1', '任务');
+      task.dirty = true;
+      expect(shouldPushTask(task)).assertTrue();
+      task.conflictJson = '{"revision":1}';
+      expect(shouldPushTask(task)).assertFalse();
+      task.conflictJson = '';
+      task.dirty = false;
+      expect(shouldPushTask(task)).assertFalse();
+    });
+
+    it('requiresServerEchoVersionBeforeClearingDirty', 0, () => {
+      expect(pushMutationCanSettle(1)).assertTrue();
+      expect(pushMutationCanSettle(undefined)).assertFalse();
+      expect(pushMutationCanSettle(0)).assertFalse();
+    });
+
+    it('keepsMutationIdStableForRetryAndChangesAfterLocalEdit', 0, () => {
+      const task = new Task('task-stable', '稳定幂等');
+      task.version = 3;
+      task.serverVersion = 2;
+      task.updatedAt = 1700000000000;
+      const first = stableMutationId(task);
+      const retry = stableMutationId(task);
+      expect(first).assertEqual(retry);
+      expect(first.length >= 8).assertTrue();
+      task.version = 4;
+      task.updatedAt = 1700000000001;
+      expect(stableMutationId(task) !== first).assertTrue();
+    });
+  });
+}

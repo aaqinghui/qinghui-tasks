@@ -12,6 +12,10 @@ import reminderActionsTest from './ReminderActions.test';
 import taskViewLogicTest from './TaskViewLogic.test';
 import taskManagementLogicTest from './TaskManagementLogic.test';
 import taskFilterLogicTest from './TaskFilterLogic.test';
+import authFormLogicTest from './AuthFormLogic.test';
+import taskHttpMapperTest from './TaskHttpMapper.test';
+import syncConflictLogicTest from './SyncConflictLogic.test';
+import syncCursorLogicTest from './SyncCursorLogic.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -28,4 +32,8 @@ export default function testsuite() {
   taskViewLogicTest();
   taskManagementLogicTest();
   taskFilterLogicTest();
+  authFormLogicTest();
+  taskHttpMapperTest();
+  syncConflictLogicTest();
+  syncCursorLogicTest();
 }

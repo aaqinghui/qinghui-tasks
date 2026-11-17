@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify HarmonyOS clean install, v1/v2 -> v3 upgrades and metadata retention."""
+"""Verify HarmonyOS clean install and v1/v2/v3 -> v4 upgrades."""
 
 from __future__ import annotations
 
@@ -100,6 +100,55 @@ COMMIT;
 PRAGMA wal_checkpoint(TRUNCATE);
 """
 
+V3_SQL = """
+BEGIN IMMEDIATE;
+DROP TABLE IF EXISTS task_filters;
+DROP TABLE IF EXISTS tasks;
+DROP TABLE IF EXISTS tags;
+DROP TABLE IF EXISTS categories;
+DROP TABLE IF EXISTS projects;
+CREATE TABLE projects (id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL,
+  archived INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL);
+CREATE TABLE categories (id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL,
+  color TEXT NOT NULL, icon TEXT NOT NULL, updated_at INTEGER NOT NULL);
+CREATE TABLE tags (id TEXT PRIMARY KEY NOT NULL, project_id TEXT NOT NULL,
+  name TEXT NOT NULL, updated_at INTEGER NOT NULL);
+CREATE TABLE tasks (id TEXT PRIMARY KEY NOT NULL, title TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '', project_id TEXT NOT NULL DEFAULT 'inbox',
+  category_id TEXT NOT NULL DEFAULT 'life', tag_ids_json TEXT NOT NULL DEFAULT '[]',
+  schedule_date TEXT NOT NULL DEFAULT '', schedule_time TEXT NOT NULL DEFAULT '',
+  end_date TEXT NOT NULL DEFAULT '', end_time TEXT NOT NULL DEFAULT '',
+  url TEXT NOT NULL DEFAULT '', priority TEXT NOT NULL DEFAULT 'none',
+  completed INTEGER NOT NULL DEFAULT 0, pinned INTEGER NOT NULL DEFAULT 0,
+  parent_id TEXT NOT NULL DEFAULT '', checklist_json TEXT NOT NULL DEFAULT '',
+  reminders_json TEXT NOT NULL DEFAULT '', repeat_json TEXT NOT NULL DEFAULT '',
+  kanban_status TEXT NOT NULL DEFAULT '', version INTEGER NOT NULL DEFAULT 1,
+  updated_at INTEGER NOT NULL, dirty INTEGER NOT NULL DEFAULT 1,
+  deleted INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE task_filters (id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL,
+  criteria_json TEXT NOT NULL DEFAULT '{}', version INTEGER NOT NULL DEFAULT 1,
+  updated_at INTEGER NOT NULL, deleted INTEGER NOT NULL DEFAULT 0);
+INSERT INTO projects VALUES ('inbox','收集箱',0,1);
+INSERT INTO projects VALUES ('project-work','工作',0,2);
+INSERT INTO categories VALUES ('life','生活','#4FAF91','☘️',1);
+INSERT INTO categories VALUES ('work','工作分类','#4D6EF5','💼',2);
+INSERT INTO tags VALUES ('tag-existing','project-work','旧标签',2);
+INSERT INTO tasks (
+  id,title,project_id,category_id,tag_ids_json,schedule_date,end_time,url,updated_at
+) VALUES (
+  'upgrade-task','迁移保留任务','project-work','work','["tag-existing"]',
+  '2026-11-17','18:00','https://example.com',1
+);
+INSERT INTO task_filters VALUES (
+  'filter-existing','旧筛选器','{"categoryId":"work"}',4,1700000000000,0
+);
+PRAGMA user_version=3;
+COMMIT;
+PRAGMA wal_checkpoint(TRUNCATE);
+"""
+
+SYNC_COLUMNS = "server_version,server_revision,updated_by,conflict_json"
+
 
 def run(args: list[str], check: bool = True) -> subprocess.CompletedProcess[str]:
     result = subprocess.run(args, text=True, capture_output=True)
@@ -155,7 +204,25 @@ def retained_snapshot() -> dict[str, str]:
         "tag": query("SELECT name FROM tags WHERE id='tag-existing';"),
         "endTime": query("SELECT end_time FROM tasks WHERE id='upgrade-task';"),
         "url": query("SELECT url FROM tasks WHERE id='upgrade-task';"),
+        "serverVersion": sync_snapshot("server_version"),
+        "serverRevision": sync_snapshot("server_revision"),
+        "updatedBy": sync_snapshot("updated_by"),
+        "conflict": sync_snapshot("conflict_json"),
     }
+
+
+def sync_snapshot(column: str) -> str:
+    if column not in SYNC_COLUMNS:
+        raise AssertionError(f"unsupported sync column: {column}")
+    return query(f"SELECT {column} FROM tasks WHERE id='upgrade-task';")
+
+
+def task_sync_columns() -> str:
+    return query(
+        "SELECT group_concat(name, ',') FROM pragma_table_info('tasks') "
+        "WHERE name IN ('server_version','server_revision','updated_by','conflict_json') "
+        "ORDER BY name;"
+    )
 
 
 def main() -> int:
@@ -166,8 +233,11 @@ def main() -> int:
     launch()
     fresh_version = query("PRAGMA user_version;")
     fresh_tables = table_names()
-    if fresh_version != "3" or fresh_tables != "categories,projects,tags,task_filters,tasks":
+    fresh_sync_columns = task_sync_columns()
+    if fresh_version != "4" or fresh_tables != "categories,projects,tags,task_filters,tasks":
         raise AssertionError(f"fresh install mismatch: {fresh_version} {fresh_tables}")
+    if fresh_sync_columns != SYNC_COLUMNS:
+        raise AssertionError(f"fresh sync columns mismatch: {fresh_sync_columns}")
 
     install_legacy_schema(V1_SQL)
     v1_version = query("PRAGMA user_version;")
@@ -176,11 +246,13 @@ def main() -> int:
         "WHERE name IN ('end_time','url') ORDER BY name;"
     )
     v1_retained = query("SELECT title FROM tasks WHERE id='upgrade-task';")
-    if v1_version != "3" or v1_columns != "end_time,url" or \
+    if v1_version != "4" or v1_columns != "end_time,url" or \
         v1_retained != "升级保留任务" or "task_filters" not in table_names().split(","):
         raise AssertionError(
             f"v1 upgrade mismatch: {v1_version} {v1_columns} {v1_retained}"
         )
+    if task_sync_columns() != SYNC_COLUMNS:
+        raise AssertionError(f"v1 -> v4 sync columns mismatch: {task_sync_columns()}")
 
     install_legacy_schema(V2_SQL)
     v2_version = query("PRAGMA user_version;")
@@ -189,9 +261,9 @@ def main() -> int:
     filter_columns = query(
         "SELECT group_concat(name, ',') FROM pragma_table_info('task_filters') ORDER BY cid;"
     )
-    if v2_version != "3" or "task_filters" not in v2_tables.split(","):
-        raise AssertionError(f"v2 -> v3 table mismatch: {v2_version} {v2_tables}")
-    if filter_columns != "id,name,criteria_json,version,updated_at,deleted":
+    if v2_version != "4" or "task_filters" not in v2_tables.split(","):
+        raise AssertionError(f"v2 -> v4 table mismatch: {v2_version} {v2_tables}")
+    if filter_columns != "id,name,criteria_json,version,updated_at,dirty,deleted":
         raise AssertionError(f"v3 filter schema mismatch: {filter_columns}")
     if snapshot != {
         "task": "迁移保留任务",
@@ -200,8 +272,39 @@ def main() -> int:
         "tag": "旧标签",
         "endTime": "18:00",
         "url": "https://example.com",
+        "serverVersion": "0",
+        "serverRevision": "0",
+        "updatedBy": "",
+        "conflict": "",
     }:
-        raise AssertionError(f"v2 migration lost data: {snapshot}")
+        raise AssertionError(f"v2 -> v4 migration lost data: {snapshot}")
+    if task_sync_columns() != SYNC_COLUMNS:
+        raise AssertionError(f"v2 -> v4 sync columns mismatch: {task_sync_columns()}")
+
+    install_legacy_schema(V3_SQL)
+    v3_version = query("PRAGMA user_version;")
+    v3_snapshot = retained_snapshot()
+    v3_filter = query(
+        "SELECT name || '|' || criteria_json || '|' || version || '|' || deleted || '|' || dirty "
+        "FROM task_filters WHERE id='filter-existing';"
+    )
+    if v3_version != "4" or task_sync_columns() != SYNC_COLUMNS:
+        raise AssertionError(f"v3 -> v4 schema mismatch: {v3_version} {task_sync_columns()}")
+    if v3_snapshot != {
+        "task": "迁移保留任务",
+        "project": "工作",
+        "category": "工作分类",
+        "tag": "旧标签",
+        "endTime": "18:00",
+        "url": "https://example.com",
+        "serverVersion": "0",
+        "serverRevision": "0",
+        "updatedBy": "",
+        "conflict": "",
+    }:
+        raise AssertionError(f"v3 -> v4 migration lost task data: {v3_snapshot}")
+    if v3_filter != '旧筛选器|{"categoryId":"work"}|4|0|1':
+        raise AssertionError(f"v3 -> v4 migration lost filter: {v3_filter}")
     REPORT.parent.mkdir(parents=True, exist_ok=True)
     REPORT.write_text(
         json.dumps({
@@ -209,24 +312,33 @@ def main() -> int:
             "freshInstall": {
                 "schemaVersion": int(fresh_version),
                 "tables": fresh_tables.split(","),
+                "taskSyncColumns": fresh_sync_columns.split(","),
             },
-            "v1ToV3": {
+            "v1ToV4": {
                 "schemaVersion": int(v1_version),
                 "addedColumns": v1_columns.split(","),
                 "retainedTask": v1_retained,
                 "taskFiltersCreated": True,
+                "taskSyncColumns": task_sync_columns().split(","),
             },
-            "v2ToV3": {
+            "v2ToV4": {
                 "from": 2,
                 "to": int(v2_version),
                 "taskFiltersColumns": filter_columns.split(","),
                 "retained": snapshot,
             },
-            "m8SchemaChange": True,
+            "v3ToV4": {
+                "from": 3,
+                "to": int(v3_version),
+                "retained": v3_snapshot,
+                "retainedFilter": v3_filter,
+                "taskSyncColumns": task_sync_columns().split(","),
+            },
+            "m9SchemaChange": True,
         }, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
-    print("PASS: fresh install, v1 -> v3 and v2 -> v3 database upgrades")
+    print("PASS: fresh install and v1/v2/v3 -> v4 database upgrades")
     return 0
 
 

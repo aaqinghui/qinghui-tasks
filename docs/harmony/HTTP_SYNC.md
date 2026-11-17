@@ -1,0 +1,129 @@
+# HarmonyOS 清辉服务器同步
+
+## 1. 范围
+
+M9 在 HarmonyOS 客户端接入清辉服务器账号、会话、HTTP revision 同步、筛选器和冲突处理。
+本波不包含外部日历、Form Kit、后台 `WorkSchedulerExtensionAbility` 定时同步，也不改变
+任务、重复、提醒和外部日历协议。代理提醒的系统真实触发仍以设备控制名单为准。
+
+## 2. 模块
+
+| 模块 | 职责 |
+| --- | --- |
+| `data/AuthFormLogic.ets` | 服务器 URL、邮箱、密码字节长度、注册显示名称和错误文案 |
+| `data/HttpSettingsStore.ets` | 服务器、稳定设备 ID、设备名、账号展示信息、revision |
+| `data/SecureSessionStore.ets` | 通过 `@kit.AssetStoreKit` 保存和读取会话令牌 |
+| `data/HttpSyncClient.ets` | `@kit.NetworkKit` 请求、超时、401/409 和协议错误分类 |
+| `data/TaskHttpMapper.ets` | 本地 `Task` 与服务器 Task DTO 双向映射 |
+| `data/SyncCursorLogic.ets` | pull 游标、变更去重、稳定 mutationId 和 dirty 判定 |
+| `data/SyncConflictLogic.ets` | 远端应用决策、冲突快照、字段差异和本机/远端选择 |
+| `data/SyncEngine.ets` | metadata → pull → push → filters → metadata 编排及账号切换 |
+| `pages/SyncSettingsPage.ets` | 登录/注册、账号卡片、同步状态和冲突面板 |
+
+## 3. 安全会话
+
+- 会话令牌只写入 `@kit.AssetStoreKit`，别名固定为 `qinghui_http_session_v1`。
+- 令牌不写入 Preferences、SQLite、日志、测试夹具或截图。
+- Preferences 只保存服务器地址、稳定 `deviceId`、设备名、账号展示信息、认证标记和
+  `lastRevision`。
+- Asset Store 读取失败返回可恢复错误，不清本地任务；401 才清除安全会话。
+- 账号资料和偏好文件可在设备上检查，但不应包含 Bearer Token。
+
+## 4. Schema v4
+
+任务表新增：
+
+```text
+server_version INTEGER NOT NULL DEFAULT 0
+server_revision INTEGER NOT NULL DEFAULT 0
+updated_by TEXT NOT NULL DEFAULT ''
+conflict_json TEXT NOT NULL DEFAULT ''
+```
+
+筛选器表新增本地推送脏标记：
+
+```text
+dirty INTEGER NOT NULL DEFAULT 1
+```
+
+迁移支持全新安装、v1→v4、v2→v4 和 v3→v4。旧任务、筛选器、提醒、检查项、重复规则、
+结束时间、URL、项目和分类均保留。服务端版本保存在 `server_version`，本地编辑继续递增
+`version`；push 的 `baseVersion` 使用 `server_version`，不会用远端版本覆盖尚未推送的
+本地编辑。
+
+## 5. 同步协议
+
+一次手动或前台同步按以下顺序执行：
+
+1. `GET /v1/metadata` 合并项目、分类、标签和筛选器。
+2. `POST /v1/sync/pull` 从 `lastRevision` 开始循环，直到 `hasMore=false`。
+3. 逐条应用 task change；按 revision + entityType + entityId 去重。
+4. `POST /v1/sync/push` 只推 `dirty=1 AND conflict_json=''` 的任务。
+5. `POST /v1/filters/sync` 只推本机 `dirty=1` 的筛选器，并合并返回 tombstone。
+6. 再取一次 metadata，确保项目和标签最终一致。
+
+决定性约束：
+
+- pull 页最多 50 页；revision 不前进时立即停止，避免无限循环。
+- 网络错误只得到一次可重试失败，不自动无限重试。
+- 任务 mutationId 由任务 ID、本地版本、更新时间和服务器版本确定；同一待推送状态重启后
+  保持稳定，网络超时后重试可触发服务端幂等。
+- push 成功要求服务端返回 entity 版本；缺少版本时保留 dirty，不静默清理。
+- push 响应丢失后，pull 到 `updatedBy=deviceId` 且版本不高于本地版本的回声时按自身确认
+  处理；若期间又有本地编辑，则保留 dirty。
+- 409 保存当前 revision 和 `serverEntity` 到 `conflict_json`，本地 dirty 不清理。
+- 401 清除安全会话并显示重新登录，本地任务、筛选器和冲突快照不删除。
+- 跨工作区 404 按不存在处理，不把资源存在性暴露给用户。
+
+## 6. 冲突
+
+冲突状态显示任务标题、本机/远端版本和字段差异。
+
+- 保留本机：采用冲突快照的服务器版本作为新的 `serverVersion`，本地版本继续递增，随后
+  重新 push。
+- 采用远端：用冲突快照替换本机任务，清除 dirty 和 conflict，随后继续同步。
+- 未解决冲突不参与 push，也不会被后续 pull 静默覆盖。
+
+## 7. 账号切换与退出
+
+- 切换账号前先同步旧账号。
+- 旧账号同步失败、仍有 dirty 或存在未解决冲突时拒绝切换，本机数据不变。
+- 同步完成且无冲突后，才登录新账号、清理旧账号本机任务/筛选器/元数据并重置 revision。
+- 会话已失效时无法安全同步旧账号，因此拒绝直接切换；重新登录原账号后才允许继续。
+- 退出登录同样先同步；成功后清理本机旧账号数据和会话。
+- 登录或重启后恢复账号卡片和 `lastRevision`，并从保存的 revision 继续增量拉取。
+
+## 8. 验收
+
+纯逻辑和映射由 Hypium 覆盖：
+
+```bash
+cd harmony
+./scripts/verify-behavior-vectors.sh
+hvigorw test --mode module -p product=default \
+  -p module=entry@default --no-daemon
+```
+
+数据库迁移：
+
+```bash
+export DEVECO_SDK_HOME="$HOME/install/command-line-tools/sdk"
+export QH_HDC_TARGET=127.0.0.1:15556
+python3 scripts/verify-database-lifecycle.py
+```
+
+构建、签名和安装：
+
+```bash
+export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
+export DEVECO_SDK_HOME="$HOME/install/command-line-tools/sdk"
+export QH_HDC_TARGET=127.0.0.1:15556
+./scripts/build-sign-install.sh
+```
+
+## 9. 已知限制
+
+- 前台回到应用会尝试一次非阻塞同步；后台定时同步尚未实现。
+- 外部日历、Form Kit 和桌面卡片不在本波。
+- 当前验收使用临时 SQLite 服务、随机合成账号和模拟器反向端口，不使用生产数据。
+- 代理提醒的真实触发仍受模拟器系统控制名单限制，不计为本波完成项。

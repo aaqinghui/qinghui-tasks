@@ -1,0 +1,78 @@
+{
+  "generatedAt": "2026-11-17T18:52:00+08:00",
+  "target": "127.0.0.1:15556",
+  "runtime": {
+    "server": "temporary Go server with temporary SQLite",
+    "accounts": "synthetic only",
+    "transport": "real HTTP through hdc reverse port",
+    "databaseSchema": 4
+  },
+  "result": "passed-with-known-limitations",
+  "checks": [
+    {
+      "id": "register-login-me",
+      "result": "pass",
+      "evidence": "account card rendered; /v1/me returned the same synthetic workspace"
+    },
+    {
+      "id": "device-push-idempotent",
+      "result": "pass",
+      "evidence": "dirty=0 after push; server task count remained 2 after repeated syncs"
+    },
+    {
+      "id": "pull-remote-update",
+      "result": "pass",
+      "evidence": "remote title/note/date/time/priority mapped; serverVersion=2 serverRevision=2"
+    },
+    {
+      "id": "offline-local-first",
+      "result": "pass",
+      "evidence": "network failure status shown; dirty task retained and later pushed"
+    },
+    {
+      "id": "conflict-keep-local",
+      "result": "pass",
+      "evidence": "conflict snapshot saved; keep-local produced server version 5 with local title"
+    },
+    {
+      "id": "conflict-adopt-remote",
+      "result": "pass",
+      "evidence": "local task replaced by remote title and version 6; dirty=0, conflict cleared"
+    },
+    {
+      "id": "unauthorized-preserves-local",
+      "result": "pass",
+      "evidence": "password rotation revoked sessions; UI returned to login; 2 tasks and 1 conflict remained"
+    },
+    {
+      "id": "metadata-filter-tombstone",
+      "result": "pass",
+      "evidence": "project/tag/category merged; repeated sync kept filter version 2; tombstone version 3 persisted"
+    },
+    {
+      "id": "account-switch",
+      "result": "pass",
+      "evidence": "successful switch cleared old local rows after sync; offline switch was rejected with data intact"
+    },
+    {
+      "id": "logout-relogin",
+      "result": "pass",
+      "evidence": "logout cleared tasks and filters; relogin pulled 7 changes and restored cursor"
+    },
+    {
+      "id": "restart-restore",
+      "result": "pass",
+      "evidence": "account card and lastRevision restored after process restart"
+    },
+    {
+      "id": "database-lifecycle",
+      "result": "pass",
+      "evidence": "fresh install and v1/v2/v3 to v4 migrations retained legacy rows"
+    }
+  ],
+  "knownLimitations": [
+    "No WorkScheduler background synchronization in this wave",
+    "No external calendar or Form Kit integration in this wave",
+    "Proxy reminder real delivery remains subject to emulator allowlist"
+  ]
+}
