@@ -678,4 +678,3 @@ export function visibleTaskFilterSummaries(
       return nameDelta !== 0 ? nameDelta : left.id.localeCompare(right.id);
     });
 }
-
