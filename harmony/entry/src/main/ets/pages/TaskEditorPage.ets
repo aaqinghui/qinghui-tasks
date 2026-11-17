@@ -32,7 +32,7 @@ import {
   withRepeatInstanceSkipped
 } from '../data/RepeatProjection';
 import { ChoiceSheet } from '../components/ChoiceSheet';
-import { QhGlyph } from '../components/QhGlyph';
+import { QhIcon } from '../components/QhIcon';
 import { QhDialog } from '../components/QhFeedback';
 import { QhDatePickerDialog, QhTimePickerDialog } from '../components/QhPickers';
 import { RepeatSettingsSheet } from '../components/RepeatSettingsSheet';
@@ -459,7 +459,7 @@ export struct TaskEditorPage {
   @Builder
   toolButton(label: string, onTap: () => void) {
     Row({ space: QhSpacing.xxs }) {
-      QhGlyph({ kind: 'inbox', color: qhColors(this.dark).mutedStrong, glyphSize: 18 })
+      QhIcon({ name: 'folder_open', color: qhColors(this.dark).mutedStrong, iconSize: 18 })
       Text(label)
         .constraintSize({ maxWidth: 92 })
         .fontSize(QhType.labelLargeSize)
@@ -507,7 +507,7 @@ export struct TaskEditorPage {
           }
         })
         QhIconButton({
-          icon: 'more',
+          icon: 'more_vertical',
           label: this.showAdvanced ? '收起高级字段' : '展开高级字段',
           dark: this.dark,
           onTap: () => {

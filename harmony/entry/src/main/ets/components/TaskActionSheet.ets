@@ -1,5 +1,5 @@
 import { QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
-import { QhGlyph } from './QhGlyph';
+import { QhIcon } from './QhIcon';
 import { QhIconButton } from './QhPrimitives';
 
 @ComponentV2
@@ -12,7 +12,7 @@ export struct TaskActionSheet {
   @Builder
   actionRow(icon: string, label: string, onTap: () => void) {
     Row({ space: QhSpacing.sm }) {
-      QhGlyph({ kind: icon, color: qhColors(this.dark).mutedStrong, glyphSize: 21 })
+      QhIcon({ name: icon, color: qhColors(this.dark).mutedStrong, iconSize: 21 })
       Text(label)
         .layoutWeight(1)
         .fontSize(QhType.titleSmallSize)
@@ -64,7 +64,7 @@ export struct TaskActionSheet {
         this.actionRow('search', '搜索任务', (): void => {
           this.onSearch();
         })
-        this.actionRow('more', '设置', (): void => {
+        this.actionRow('settings', '设置', (): void => {
           this.onSettings();
         })
         Row().height(QhSpacing.sm)

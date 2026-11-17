@@ -87,7 +87,7 @@ export struct QhDatePickerDialog {
       .width('100%')
       Row({ space: QhSpacing.xs }) {
         QhIconButton({
-          icon: 'back',
+          icon: 'chevron_left',
           dark: this.dark,
           onTap: () => {
             this.previousMonth();
@@ -100,7 +100,7 @@ export struct QhDatePickerDialog {
           .fontColor(qhColors(this.dark).ink)
           .textAlign(TextAlign.Center)
         QhIconButton({
-          icon: 'chevron',
+          icon: 'chevron_right',
           dark: this.dark,
           onTap: () => {
             this.nextMonth();

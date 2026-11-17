@@ -18,6 +18,7 @@ fi
 mkdir -p "$SIGN_DIR"
 cd "$HARMONY_DIR"
 
+node scripts/generate-icons.mjs
 node scripts/check-gallery.mjs
 hvigorw --mode module \
   -p product=default \

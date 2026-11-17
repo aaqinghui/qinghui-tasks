@@ -40,7 +40,7 @@ export struct CalendarMonthView {
   monthHeader() {
     Row({ space: QhSpacing.xs }) {
       QhIconButton({
-        icon: 'left',
+        icon: 'chevron_left',
         label: '上个月',
         dark: this.dark,
         onTap: () => {
@@ -68,7 +68,7 @@ export struct CalendarMonthView {
         }
       })
       QhIconButton({
-        icon: 'right',
+        icon: 'chevron_right',
         label: '下个月',
         dark: this.dark,
         onTap: () => {

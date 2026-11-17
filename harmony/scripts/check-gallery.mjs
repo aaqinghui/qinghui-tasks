@@ -23,10 +23,24 @@ try {
   // 独立检出没有 main 引用时，使用当前工作树的共享数据。
 }
 const tokens = readJson(path.join(repoDir, 'design/tokens.json'));
+const iconManifest = readJson(path.join(repoDir, 'design/icons/icons.json'));
 const themeSource = fs.readFileSync(themeFile, 'utf8');
 const dataSource = fs.readFileSync(dataFile, 'utf8');
+const galleryPageFile = path.join(etsDir, 'pages/Gallery.ets');
+const galleryPageSource = fs.readFileSync(galleryPageFile, 'utf8');
 
 const errors = [];
+let glyphCallCount = 0;
+try {
+  execFileSync(
+    process.execPath,
+    [path.join(scriptDir, 'generate-icons.mjs'), '--check'],
+    { encoding: 'utf8', stdio: 'pipe' },
+  );
+} catch (error) {
+  errors.push(error.stdout?.trim() || error.message);
+}
+
 const fixtureValues = [
   ...Object.values(gallery.buttons),
   ...Object.values(gallery.chips),
@@ -82,6 +96,31 @@ for (const file of sourceFiles) {
   if (/#[0-9a-fA-F]{3,8}\b|rgba?\(/.test(source)) {
     errors.push(`非主题文件出现裸颜色：${path.relative(repoDir, file)}`);
   }
+  const glyphCalls = source.match(/\bQhGlyph\s*\(/g) ?? [];
+  glyphCallCount += glyphCalls.length;
+  if (glyphCalls.length > 0) {
+    errors.push(
+      `QhGlyph 仍被页面或组件使用：${path.relative(repoDir, file)} (${glyphCalls.length})`,
+    );
+  }
+}
+
+const sectionNumbers = ['01', '02', '03', '04', '05', '06', '07'];
+let previousSectionIndex = -1;
+for (const number of sectionNumbers) {
+  const index = galleryPageSource.indexOf(`number: '${number}'`);
+  if (index < 0) {
+    errors.push(`Gallery 缺少组件分段：${number}`);
+  } else if (index <= previousSectionIndex) {
+    errors.push(`Gallery 组件分段顺序错误：${number}`);
+  }
+  previousSectionIndex = index;
+}
+if (!galleryPageSource.includes("iconMode: boolean = false")) {
+  errors.push('Gallery 默认应进入组件目录而不是图标总览');
+}
+if (!galleryPageSource.includes('QH_ICON_SOURCE_COUNT')) {
+  errors.push('Gallery 图标总览缺少共享图标计数');
 }
 
 if (errors.length > 0) {
@@ -89,4 +128,9 @@ if (errors.length > 0) {
   process.exit(1);
 }
 
-console.log(`Gallery parity OK: ${fixtureValues.length} 条固定文案，${tokenColors.length} 个 token 颜色`);
+console.log(
+  `Gallery parity OK: ${fixtureValues.length} 条固定文案，` +
+  `${tokenColors.length} 个 token 颜色，` +
+  `${iconManifest.icons.length} 个共享 SVG，` +
+  `QhGlyph 页面调用 ${glyphCallCount}`,
+);

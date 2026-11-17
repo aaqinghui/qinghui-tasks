@@ -1,6 +1,6 @@
 import { QhBorder, QhColors, QhControl, QhMotion, QhOpacity, QhRadius, QhSpacing, QhType, QhWeights,
   qhColors } from '../theme/QinghuiTheme';
-import { QhGlyph } from './QhGlyph';
+import { QhIcon } from './QhIcon';
 
 @ComponentV2
 export struct QhButton {
@@ -139,10 +139,10 @@ export struct QhIconButton {
 
   build() {
     Stack({ alignContent: Alignment.Center }) {
-      QhGlyph({
-        kind: this.icon,
+      QhIcon({
+        name: this.icon,
         color: qhColors(this.dark).mutedStrong,
-        glyphSize: QhControl.iconMd
+        iconSize: QhControl.iconMd
       })
     }
     .width(QhControl.minTouch)
@@ -183,7 +183,7 @@ export struct QhFloatingActionButton {
 
   build() {
     Stack({ alignContent: Alignment.Center }) {
-      QhGlyph({ kind: 'plus', color: qhColors(this.dark).onPrimary, glyphSize: QhControl.iconLg })
+      QhIcon({ name: 'add', color: qhColors(this.dark).onPrimary, iconSize: QhControl.iconLg })
     }
     .width(56)
     .height(56)
@@ -281,7 +281,7 @@ export struct QhTaskCheckbox {
           color: this.primary ? qhColors(this.dark).primary : qhColors(this.dark).muted
         })
       if (this.checked) {
-        QhGlyph({ kind: 'check', color: qhColors(this.dark).onPrimary, glyphSize: 16 })
+        QhIcon({ name: 'check', color: qhColors(this.dark).onPrimary, iconSize: 16 })
       } else if (this.indeterminate) {
         Row()
           .width(9)
@@ -337,7 +337,7 @@ export struct QhCheckbox {
           color: qhColors(this.dark).line
         })
       if (this.checked) {
-        QhGlyph({ kind: 'check', color: qhColors(this.dark).onPrimary, glyphSize: 15 })
+        QhIcon({ name: 'check', color: qhColors(this.dark).onPrimary, iconSize: 15 })
       } else if (this.indeterminate) {
         Row()
           .width(9)

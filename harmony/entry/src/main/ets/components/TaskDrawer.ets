@@ -1,6 +1,6 @@
 import { QhControl, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { TaskProject, TaskView } from '../data/TaskModels';
-import { QhGlyph } from './QhGlyph';
+import { QhIcon } from './QhIcon';
 import { QhIconButton } from './QhPrimitives';
 
 @ComponentV2
@@ -28,10 +28,10 @@ export struct TaskDrawer {
     onTap: () => void
   ) {
     Row({ space: QhSpacing.sm }) {
-      QhGlyph({
-        kind: icon,
+      QhIcon({
+        name: icon,
         color: selected ? qhColors(this.dark).primary : qhColors(this.dark).mutedStrong,
-        glyphSize: 21
+        iconSize: 21
       })
       Text(label)
         .layoutWeight(1)
@@ -65,7 +65,7 @@ export struct TaskDrawer {
       Column() {
         Row({ space: QhSpacing.sm }) {
           Stack({ alignContent: Alignment.Center }) {
-            QhGlyph({ kind: 'check', color: qhColors(this.dark).primary, glyphSize: 20 })
+            QhIcon({ name: 'completed', color: qhColors(this.dark).primary, iconSize: 20 })
           }
           .width(40)
           .height(40)
@@ -135,7 +135,7 @@ export struct TaskDrawer {
               this.projects.filter((project: TaskProject) => project.id !== 'inbox'),
               (project: TaskProject) => {
                 this.navItem(
-                  'task',
+                  'list',
                   project.name,
                   0,
                   this.isSelected(TaskView.project, project.id),
@@ -158,7 +158,7 @@ export struct TaskDrawer {
               .height(1)
               .backgroundColor(qhColors(this.dark).line)
               .margin({ top: QhSpacing.sm, bottom: QhSpacing.sm })
-            this.navItem('more', '设置', 0, false, (): void => {
+            this.navItem('settings', '设置', 0, false, (): void => {
               this.onOpenSettings();
             })
           }

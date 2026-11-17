@@ -1,5 +1,5 @@
 import { QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
-import { QhGlyph } from './QhGlyph';
+import { QhIcon } from './QhIcon';
 import { QhIconButton } from './QhPrimitives';
 
 @ComponentV2
@@ -51,7 +51,7 @@ export struct ChoiceSheet {
               .fontSize(QhType.bodyLargeSize)
               .fontColor(qhColors(this.dark).ink)
             if (index === this.selectedIndex) {
-              QhGlyph({ kind: 'check', color: qhColors(this.dark).primary, glyphSize: 18 })
+              QhIcon({ name: 'check', color: qhColors(this.dark).primary, iconSize: 18 })
             }
           }
           .width('100%')

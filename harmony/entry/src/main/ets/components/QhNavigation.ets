@@ -1,6 +1,6 @@
 import { QhBorder, QhColors, QhControl, QhMotion, QhRadius, QhSpacing, QhType, QhWeights,
   qhColors } from '../theme/QinghuiTheme';
-import { QhGlyph } from './QhGlyph';
+import { QhIcon } from './QhIcon';
 import { QhIconButton } from './QhPrimitives';
 
 @ComponentV2
@@ -25,7 +25,7 @@ export struct QhTopBar {
       Row({ space: QhSpacing.xs }) {
         if (this.showBack) {
           QhIconButton({
-            icon: 'back',
+            icon: 'arrow_back',
             dark: this.dark,
             onTap: () => {
               this.onBack();
@@ -41,7 +41,7 @@ export struct QhTopBar {
           })
         } else {
           Stack({ alignContent: Alignment.Center }) {
-            QhGlyph({ kind: 'check', color: qhColors(this.dark).primary, glyphSize: 18 })
+            QhIcon({ name: 'check', color: qhColors(this.dark).primary, iconSize: 18 })
           }
           .width(34)
           .height(34)
@@ -55,12 +55,16 @@ export struct QhTopBar {
             .lineHeight(QhType.headlineLine)
             .fontWeight(QhWeights.semibold)
             .fontColor(qhColors(this.dark).ink)
+            .minFontSize(18)
+            .maxFontSize(QhType.headlineSize)
             .maxLines(1)
           if (this.subtitle.length > 0) {
             Text(this.subtitle)
               .fontSize(QhType.labelLargeSize)
               .lineHeight(QhType.labelLargeLine)
               .fontColor(qhColors(this.dark).mutedStrong)
+              .minFontSize(10)
+              .maxFontSize(QhType.labelLargeSize)
               .maxLines(1)
           }
         }
@@ -84,7 +88,7 @@ export struct QhTopBar {
         }
         if (this.showMore) {
           QhIconButton({
-            icon: 'more',
+            icon: 'more_vertical',
             dark: this.dark,
             onTap: () => {
               this.onMore();
@@ -93,7 +97,7 @@ export struct QhTopBar {
         }
         if (this.showAdd) {
           QhIconButton({
-            icon: 'plus',
+            icon: 'add',
             dark: this.dark,
             onTap: () => {
               this.onAdd();
@@ -102,8 +106,13 @@ export struct QhTopBar {
         }
       }
       .width('100%')
-      .height(QhControl.topBarHeight)
-      .padding({ left: QhSpacing.xs, right: QhSpacing.xxs })
+      .constraintSize({ minHeight: QhControl.topBarHeight })
+      .padding({
+        left: QhSpacing.xs,
+        right: QhSpacing.xxs,
+        top: QhSpacing.xxs,
+        bottom: QhSpacing.xxs
+      })
       .alignItems(VerticalAlign.Center)
       Row()
         .width('100%')
@@ -138,7 +147,7 @@ export struct QhBottomBar {
     if (index === 2) {
       return 'calendar';
     }
-    return 'task';
+    return 'list';
   }
 
   build() {
@@ -158,10 +167,10 @@ export struct QhBottomBar {
                   .borderRadius(QhRadius.pill)
                   .backgroundColor(qhColors(this.dark).primarySoft)
               }
-              QhGlyph({
-                kind: this.icon(index),
+              QhIcon({
+                name: this.icon(index),
                 color: this.selected === index ? qhColors(this.dark).primary : qhColors(this.dark).muted,
-                glyphSize: 22
+                iconSize: 22
               })
             }
             .width(64)

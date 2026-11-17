@@ -1,7 +1,7 @@
 import { QhBorder, QhControl, QhMotion, QhRadius, QhSpacing, QhType, QhWeights,
   qhColors } from '../theme/QinghuiTheme';
 import { GalleryEmpty, GallerySection, GalleryTask, GalleryTaskState } from '../data/GalleryData';
-import { QhGlyph } from './QhGlyph';
+import { QhIcon } from './QhIcon';
 import { QhTaskCheckbox } from './QhPrimitives';
 
 @ComponentV2
@@ -199,8 +199,8 @@ export struct QhSectionHeader {
         Text(this.expanded ? '收起' : '展开')
           .fontSize(QhType.labelMediumSize)
           .fontColor(qhColors(this.dark).muted)
-        QhGlyph({ kind: 'chevron', color: qhColors(this.dark).muted, glyphSize: 18 })
-          .rotate({ angle: this.expanded ? 90 : 0 })
+        QhIcon({ name: 'chevron_down', color: qhColors(this.dark).muted, iconSize: 18 })
+          .rotate({ angle: this.expanded ? 0 : 180 })
       }
     }
     .width('100%')
@@ -229,6 +229,13 @@ export struct QhEmptyState {
   @Param title: string = GalleryEmpty.title;
   @Param body: string = GalleryEmpty.body;
   @Param emptyHeight: number = 190;
+  @Param iconKind: string = 'inbox';
+  @Param icon: string = '';
+  @Param tone: string = 'primary';
+
+  private resolvedIcon(): string {
+    return this.icon.length > 0 ? this.icon : this.iconKind;
+  }
 
   build() {
     Column({ space: QhSpacing.sm }) {
@@ -237,8 +244,16 @@ export struct QhEmptyState {
           .width(72)
           .height(72)
           .borderRadius(36)
-          .backgroundColor(qhColors(this.dark).primarySoft)
-        QhGlyph({ kind: 'inbox', color: qhColors(this.dark).primary, glyphSize: QhControl.iconXl })
+          .backgroundColor(this.tone === 'danger'
+            ? qhColors(this.dark).redSoft
+            : qhColors(this.dark).primarySoft)
+        QhIcon({
+          name: this.resolvedIcon(),
+          color: this.tone === 'danger'
+            ? qhColors(this.dark).highRed
+            : qhColors(this.dark).primary,
+          iconSize: QhControl.iconXl
+        })
       }
       .width(72)
       .height(72)
