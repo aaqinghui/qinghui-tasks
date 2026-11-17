@@ -22,15 +22,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Tune
-import com.qinghui.tasks.design.QhAlertDialog as AlertDialog
+import com.qinghui.tasks.design.QhIcons as Icons
 import com.qinghui.tasks.design.QhButton as Button
+import com.qinghui.tasks.design.QhConfirmDialog
 import com.qinghui.tasks.design.QhFilterChip as FilterChip
 import com.qinghui.tasks.design.QhHorizontalDivider as HorizontalDivider
-import androidx.compose.material3.Icon
+import com.qinghui.tasks.design.QhIcon as Icon
 import com.qinghui.tasks.design.QhIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
 import com.qinghui.tasks.design.QhOutlinedTextField as OutlinedTextField
@@ -241,17 +238,16 @@ internal fun TaskFilterSheet(
         }
     }
     if (confirmDelete && onDelete != null) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text("删除筛选器？") },
-            text = { Text("将删除“${activeFilter?.name.orEmpty()}”，并把删除同步到其他设备。") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = false
-                    onDelete()
-                }) { Text("删除", color = HighRed) }
+        QhConfirmDialog(
+            title = "删除筛选器？",
+            message = "将删除“${activeFilter?.name.orEmpty()}”，并把删除同步到其他设备。",
+            confirmLabel = "删除",
+            destructive = true,
+            onConfirm = {
+                confirmDelete = false
+                onDelete()
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } },
+            onDismiss = { confirmDelete = false },
         )
     }
 }

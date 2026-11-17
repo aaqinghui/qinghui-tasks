@@ -1,0 +1,278 @@
+package com.qinghui.tasks
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.qinghui.tasks.design.QhIcons as Icons
+import com.qinghui.tasks.design.QhCalendarAgenda
+import com.qinghui.tasks.design.QhCalendarDateStrip
+import com.qinghui.tasks.design.QhCalendarFilterStrip
+import com.qinghui.tasks.design.QhCalendarMonthPager
+import com.qinghui.tasks.design.QhCalendarYearView
+import com.qinghui.tasks.design.QhTaskRow
+import com.qinghui.tasks.design.QhHorizontalDivider as HorizontalDivider
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.unit.dp
+import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.data.TaskCategory
+import com.qinghui.tasks.data.TaskKanbanStatus
+import com.qinghui.tasks.data.TaskProject
+import java.time.LocalDate
+
+@Composable
+internal fun CalendarPageContent(
+    currentTasks: List<Task>,
+    calendarScopedTasks: List<Task>,
+    calendarViewMode: CalendarViewMode,
+    calendarMonthStyle: CalendarMonthStyle,
+    calendarWeekGrid: Boolean,
+    calendarDisplay: CalendarDisplaySettings,
+    calendarRange: Pair<LocalDate, LocalDate>,
+    selectedDate: String,
+    categories: List<TaskCategory>,
+    projects: List<TaskProject>,
+    kanbanStatuses: List<TaskKanbanStatus>,
+    selectedCategoryIds: Set<String>,
+    selectedProjectId: String,
+    selectedTagId: String,
+    query: String,
+    completedMode: CompletedTasksMode,
+    onDateSelect: (String) -> Unit,
+    onYearMonthSelect: (String) -> Unit,
+    onToggleCategory: (String) -> Unit,
+    onClearCategories: () -> Unit,
+    onSelectProject: (String) -> Unit,
+    onSelectTag: (String) -> Unit,
+    onTaskToggle: (Task) -> Unit,
+    onTaskEdit: (Task) -> Unit,
+    onTaskQuickActions: (Task) -> Unit,
+    onSkipOccurrence: (Task) -> Unit,
+    onAddSlot: (String, String) -> Unit,
+    onMonthDayExpansionChanged: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheduleMonthMode = query.isBlank() &&
+        calendarViewMode == CalendarViewMode.Month &&
+        calendarMonthStyle == CalendarMonthStyle.Schedule
+    val timelineMode = query.isBlank() && (
+        calendarViewMode in setOf(CalendarViewMode.Day, CalendarViewMode.ThreeDay) ||
+            (calendarViewMode == CalendarViewMode.Week && calendarWeekGrid)
+        )
+    val agendaListState = rememberLazyListState()
+    var completedExpanded by rememberSaveable(calendarViewMode, selectedDate) {
+        mutableStateOf(completedMode == CompletedTasksMode.Show)
+    }
+    LaunchedEffect(completedMode) {
+        completedExpanded = completedMode == CompletedTasksMode.Show
+    }
+    val agendaContentKey = "$selectedProjectId|$selectedTagId|${selectedCategoryIds.sorted()}|$calendarRange|$query"
+    var previousAgendaContentKey by rememberSaveable { mutableStateOf(agendaContentKey) }
+    LaunchedEffect(agendaContentKey) {
+        if (agendaContentKey != previousAgendaContentKey) {
+            agendaListState.scrollToItem(0)
+            previousAgendaContentKey = agendaContentKey
+        }
+    }
+    Column(modifier.fillMaxSize()) {
+        if (query.isBlank()) {
+            QhCalendarFilterStrip(
+                categories = categories,
+                projects = projects,
+                selectedCategoryIds = selectedCategoryIds,
+                selectedProjectId = selectedProjectId,
+                selectedTagId = selectedTagId,
+                onToggleCategory = onToggleCategory,
+                onClearCategories = onClearCategories,
+                onSelectProject = onSelectProject,
+                onSelectTag = onSelectTag,
+            )
+            when (calendarViewMode) {
+                CalendarViewMode.Month -> QhCalendarMonthPager(
+                    selectedDate = selectedDate,
+                    tasks = calendarScopedTasks,
+                    categories = categories,
+                    projects = projects,
+                    kanbanStatuses = kanbanStatuses,
+                    monthStyle = calendarMonthStyle,
+                    calendarDisplay = calendarDisplay,
+                    completedMode = completedMode,
+                    modifier = if (scheduleMonthMode) Modifier.weight(1f) else Modifier,
+                    onAddTask = onAddSlot,
+                    onExpansionChanged = onMonthDayExpansionChanged,
+                    onSelect = onDateSelect,
+                    onTaskToggle = onTaskToggle,
+                    onTaskEdit = onTaskEdit,
+                    onTaskQuickActions = onTaskQuickActions,
+                    onSkipOccurrence = onSkipOccurrence,
+                )
+                CalendarViewMode.Year -> AnimatedContent(
+                    targetState = selectedDate.take(4),
+                    modifier = Modifier.weight(1f),
+                    transitionSpec = {
+                        val direction = if (targetState >= initialState) 1 else -1
+                        (
+                            slideInHorizontally(tween(240)) { width -> width * direction / 5 } +
+                                fadeIn(tween(140))
+                            ) togetherWith (
+                            slideOutHorizontally(tween(200)) { width -> -width * direction / 6 } +
+                                fadeOut(tween(90))
+                            )
+                    },
+                    label = "calendar-year",
+                ) { yearKey ->
+                    QhCalendarYearView(
+                        selectedDate = selectedDate,
+                        displayedYear = yearKey,
+                        tasks = calendarScopedTasks,
+                        onSelectMonth = onYearMonthSelect,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                CalendarViewMode.Day -> Unit
+                else -> if (!timelineMode) {
+                    QhCalendarDateStrip(
+                        selectedDate = selectedDate,
+                        mode = calendarViewMode,
+                        tasks = calendarScopedTasks,
+                        onSwipeRange = { direction ->
+                            onDateSelect(calendarStep(selectedDate, calendarViewMode, direction.toLong()))
+                        },
+                        onSelect = onDateSelect,
+                    )
+                }
+            }
+            HorizontalDivider(color = Line.copy(alpha = 0.7f))
+        }
+
+        if (!scheduleMonthMode && calendarViewMode != CalendarViewMode.Year) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (timelineMode) {
+                QhCalendarAgenda(
+                    selectedDate = selectedDate,
+                    mode = calendarViewMode,
+                    tasks = currentTasks,
+                    onSelectDate = onDateSelect,
+                    onSwipeRange = { direction ->
+                        onDateSelect(calendarStep(selectedDate, calendarViewMode, direction.toLong()))
+                    },
+                    onTaskClick = onTaskEdit,
+                    onAddSlot = onAddSlot,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else if (currentTasks.isEmpty()) {
+                EmptyState(
+                    title = if (query.isNotBlank()) "没有找到匹配任务" else when (calendarViewMode) {
+                        CalendarViewMode.Month, CalendarViewMode.Day -> "这一天没有安排"
+                        else -> "这段时间没有安排"
+                    },
+                    subtitle = if (query.isNotBlank()) "换个关键词再试试" else "轻触右下角的 +，为日程留出时间",
+                    icon = Icons.Filled.CalendarMonth,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                val agendaMode = calendarViewMode == CalendarViewMode.List ||
+                    (calendarViewMode == CalendarViewMode.Week && !calendarWeekGrid) ||
+                    query.isNotBlank()
+                val active = currentTasks.filterNot { it.completed }.sortedWith(
+                    compareByDescending<Task> { it.pinned }
+                        .thenBy { calendarAgendaDate(it, calendarRange.first) ?: LocalDate.MAX }
+                        .thenBy { it.scheduleTime }
+                        .thenBy { if (it.parentId.isNullOrBlank()) 0 else 1 },
+                )
+                val completed = currentTasks.filter { it.completed }
+                val counts = active.groupingBy {
+                    calendarAgendaDate(it, calendarRange.first)?.toString().orEmpty()
+                }.eachCount()
+                LazyColumn(
+                    state = agendaListState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        start = 14.dp,
+                        end = 14.dp,
+                        top = 8.dp,
+                        bottom = 100.dp,
+                    ),
+                ) {
+                    if (!agendaMode && active.isNotEmpty()) {
+                        item { SectionHeading(calendarAgendaDateLabel(selectedDate), active.size, Blue) }
+                    }
+                    itemsIndexed(active, key = { _, task -> task.id }) { index, task ->
+                        if (agendaMode) {
+                            val agendaDate = calendarAgendaDate(task, calendarRange.first)?.toString().orEmpty()
+                            val previousDate = active.getOrNull(index - 1)?.let {
+                                calendarAgendaDate(it, calendarRange.first)?.toString().orEmpty()
+                            }
+                            if (agendaDate != previousDate) {
+                                SectionHeading(calendarAgendaDateLabel(agendaDate), counts[agendaDate] ?: 0, Blue)
+                            }
+                        }
+                        QhTaskRow(
+                            task = task,
+                            categories = categories,
+                            projects = projects,
+                            kanbanStatuses = kanbanStatuses,
+                            referenceDate = Task.today(),
+                            onToggle = { onTaskToggle(task) },
+                            onEdit = { onTaskEdit(task) },
+                            onSkipInstance = task.repeatInstanceDate?.let { { onSkipOccurrence(task) } },
+                            onQuickActions = { onTaskQuickActions(task) },
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
+                    if (completed.isNotEmpty() && completedMode != CompletedTasksMode.Hide) {
+                        item {
+                            CompletedSectionHeader(
+                                count = completed.size,
+                                expanded = completedExpanded,
+                                collapsible = completedMode == CompletedTasksMode.Collapse,
+                                onToggle = { completedExpanded = !completedExpanded },
+                            )
+                        }
+                        if (completedExpanded || completedMode == CompletedTasksMode.Show) {
+                            items(completed, key = { it.id }) { task ->
+                                QhTaskRow(
+                                    task = task,
+                                    categories = categories,
+                                    projects = projects,
+                                    kanbanStatuses = kanbanStatuses,
+                                    referenceDate = Task.today(),
+                                    onToggle = { onTaskToggle(task) },
+                                    onEdit = { onTaskEdit(task) },
+                                    onSkipInstance = null,
+                                    onQuickActions = { onTaskQuickActions(task) },
+                                    modifier = Modifier.animateItem(),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            }
+        }
+    }
+}
+
+private fun calendarAgendaDate(task: Task, rangeStart: LocalDate): LocalDate? =
+    calendarTaskStart(task)?.let { if (it.isBefore(rangeStart)) rangeStart else it }

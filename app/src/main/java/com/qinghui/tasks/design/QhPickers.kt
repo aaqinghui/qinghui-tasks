@@ -20,11 +20,6 @@ import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -86,12 +81,12 @@ internal fun QhDatePickerDialog(
                         style = MaterialTheme.typography.titleLarge,
                     )
                     QhIconButton(onClick = onDismiss) {
-                        Icon(Icons.Filled.Close, contentDescription = "关闭")
+                        QhIcon(QhIcons.Filled.Close, contentDescription = "关闭")
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     QhIconButton(onClick = { month = month.minusMonths(1) }) {
-                        Icon(Icons.Filled.ChevronLeft, contentDescription = "上个月")
+                        QhIcon(QhIcons.Filled.ChevronLeft, contentDescription = "上个月")
                     }
                     Text(
                         "${month.year}年${month.monthValue}月",
@@ -101,7 +96,7 @@ internal fun QhDatePickerDialog(
                         style = MaterialTheme.typography.titleMedium,
                     )
                     QhIconButton(onClick = { month = month.plusMonths(1) }) {
-                        Icon(Icons.Filled.ChevronRight, contentDescription = "下个月")
+                        QhIcon(QhIcons.Filled.ChevronRight, contentDescription = "下个月")
                     }
                 }
                 Row(Modifier.fillMaxWidth()) {
@@ -212,7 +207,7 @@ internal fun QhTimePickerDialog(
                         style = MaterialTheme.typography.titleLarge,
                     )
                     QhIconButton(onClick = onDismiss) {
-                        Icon(Icons.Filled.Close, contentDescription = "关闭")
+                        QhIcon(QhIcons.Filled.Close, contentDescription = "关闭")
                     }
                 }
                 Row(

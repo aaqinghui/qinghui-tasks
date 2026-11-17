@@ -1,0 +1,225 @@
+# Android Qh 组件基线与欠账
+
+更新时间：2026-11-17
+
+## 1. 单一来源
+
+- 颜色、间距、圆角、控件尺寸和动效：`design/tokens.json`。
+- 三端组件顺序、变体与状态：`design/parity/components.json`。
+- Gallery 固定测试文案：`design/parity/gallery-data.json`。
+- 页面金标共享任务、项目、分类和标签：`design/parity/fixtures.json`。
+- 体验一致性裁决：`docs/adr/0001-native-qh-component-parity.md`。
+- Android 实现：`app/src/main/java/com/qinghui/tasks/design/`。
+
+页面层可以使用 Compose 布局、滚动、输入、手势、无障碍和导航原语，以及
+`Scaffold`、`Surface`、`Text`；品牌按钮、选择、输入、弹层、任务行、图标和
+反馈必须来自 `Qh*`。
+
+## 2. Debug-only Gallery
+
+- 入口：`com.qinghui.tasks/.QhGalleryActivity`。
+- 注册：仅 `app/src/debug/AndroidManifest.xml`。
+- 数据：`app/src/debug/assets/qh_gallery_data.json`，与共享
+  `design/parity/gallery-data.json` 字节一致。
+- 顺序：基础按钮 → 选择控件 → 输入 → 导航 → 反馈 → 业务组件 → 日期/时间。
+- 支持应用内浅色/深色切换，也跟随系统深色模式冷启动。
+
+设备命令：
+
+```bash
+adb -s emulator-5556 install -r app/build/outputs/apk/debug/app-debug.apk
+adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
+```
+
+## 3. 已完成组件
+
+| 组件 | Android 实现 | 已覆盖状态 / 说明 |
+| --- | --- | --- |
+| `QhButton` | `QhButtons.kt` | primary、secondary（BlueSoft + Ink）、danger、loading、pressed、disabled；统一 labelLarge，loading 不改变内容宽度 |
+| `QhTextButton` | `QhButtons.kt` | default、danger、pressed、disabled；统一 labelLarge |
+| `QhIconButton` | `QhButtons.kt` | default、pressed、disabled，48dp 触控区 |
+| `QhFloatingActionButton` | `QhButtons.kt` | default、pressed、disabled，56dp |
+| `QhChip` | `QhChip.kt` | filter、category、priority、selected、pressed、disabled |
+| `QhTaskCheckbox` | `QhTaskCheckbox.kt` | unchecked、checked、indeterminate、disabled、pressed |
+| `QhCheckbox` | `QhSelection.kt` | unchecked、checked、indeterminate、disabled |
+| `QhSwitch` | `QhSelection.kt` | off、on、disabled |
+| `QhRadioButton` | `QhSelection.kt` | unchecked、checked、disabled |
+| `QhTextField` | `QhInput.kt` | 单行、多行、focus、error、disabled |
+| `QhTopAppBar` | `QhTopAppBar.kt` | root、detail、search 槽位，可控制状态栏 inset |
+| `QhBottomBar` | `QhBottomBar.kt` | 2–5 项、选中、按压，可控制导航栏 inset |
+| `QhDrawer` | `QhDrawer.kt` | 品牌区、分类快捷卡、路线、筛选器、清单和底部管理入口 |
+| `QhPageHeader` | `QhPageHeader.kt` | 状态栏底色、顶部栏外壳和底部分隔线；页面只填槽位 |
+| `QhIcon` | `QhIcon.kt` | 统一默认 24dp、可覆盖尺寸、`LocalContentColor` tint 和 contentDescription |
+| `QhIcons` | `QhIcons.kt` | 46 个统一 SVG 语义图标，无临时 Material 映射 |
+| `QhDialog` | `QhDialogs.kt` | `QhAlertDialog`，info/confirm/danger 内容由槽位组合 |
+| `QhSheet` | `QhFeedback.kt` | 顶部 28dp 圆角、拖拽条、sheet 阴影 |
+| `QhSnackbar` | `QhFeedback.kt` | message、action、深色反色容器 |
+| `QhProgress` | `QhProgress.kt` / `QhFeedback.kt` | circular、linear determinate、indeterminate |
+| `QhDivider` | `QhProgress.kt` | full、inset |
+| `QhTaskRow` | `QhTaskRow.kt` | normal、selected、overdue、completed、child、external；完成、点击编辑、长按快捷操作、重复实例菜单 |
+| `QhSectionHeader` | `QhTaskRow.kt` | normal、completed、expanded、collapsed、action |
+| `QhMatrixQuadrant` | `QhMatrixQuadrant.kt` | 四象限卡片、独立滚动、左对齐任务卡和整卡详情入口 |
+| `QhCalendarMonthGrid` | `QhCalendarMonthGrid.kt` | 7 列日期格、分类圆点、任务标题条、`+N`、日期点击和展开回调 |
+| `QhCalendarAgenda` | `QhCalendarAgenda.kt` | 日/3 日/周时间轴、日期条、当前时间线和自动滚动、跨日任务、空档创建、单次翻页 |
+| `QhCalendarFilterStrip` | `QhCalendarFilterStrip.kt` | 横向分类、全部来源、清单和标签菜单；筛选状态由页面保存 |
+| `QhCalendarMonthPager` | `QhCalendarMonthPager.kt` | 跟手翻月、单次最多一月、可中断、扩展状态和返回恢复；与月份标题/前后按钮同步 |
+| `QhCalendarMonthPage` | `QhCalendarMonthPage.kt` | 复用日期格/任务条的月页展开动画，不包含筛选或 Pager 状态 |
+| `QhCalendarYearView` | `QhCalendarYearView.kt` | 12 个月缩略日期点、月计数、月份点击和选中日保留 |
+| `QhCalendarPageHeader` | `QhCalendarPageHeader.kt` | 抽屉、月份标题/副标题、前后月、搜索槽位和溢出菜单 |
+| `QhCalendarOverflowMenu` | `QhCalendarOverflowMenu.kt` | 视图模式、月历样式、周网格和菜单动作，带选中/禁用态 |
+| `QhCalendarSelectedDayTasks` | `QhCalendarSelectedDayTasks.kt` | 选中日标题、计数、添加/关闭、活动/已完成任务、空态和重复实例菜单 |
+| `QhSyncSettings` | `QhSyncSettings.kt` | 清辉服务器入口、思源兼容同步、S3 入口、自动同步、备份和冲突入口 |
+| `QhSyncServerSettings` | `QhSyncSettings.kt` | 服务器地址、登录/注册、显示名称、密码显隐、会话状态、自动同步、错误和加载 |
+| `QhS3Settings` | `QhSyncSettings.kt` | Endpoint、Bucket、对象路径、Region、Access Key、Secret 显隐、测试、保存和清除确认 |
+| `QhSyncConflictDialog` | `QhSyncSettings.kt` | 手机/服务器冲突列表，保留本机、采用远端和取消 |
+| `QhManagementDialogs` | `QhManagementDialogs.kt` | 新建/编辑清单、新建/编辑分类、标签新建/重命名和通用确认弹窗 |
+| `QhTaskEditor` | `QhTaskEditor.kt` | 主状态、脏检查、保存/删除/重复范围、主字段和工具区编排 |
+| `QhTaskEditorTopBar` | `QhTaskEditorTopBar.kt` | 返回、清单、优先级、保存、更多，以及高级页顶部栏 |
+| `QhTaskEditorAdvanced` | `QhTaskEditorAdvanced.kt` | 分类、父任务、结束时间、提醒、看板、链接、删除、标签和检查项编辑 |
+| `QhTaskEditorPickers` | `QhTaskEditorPickers.kt` | 开始/结束日期、时间和提醒时间选择器组合 |
+| `QhEmptyState` | `QhFeedback.kt` | 72 圆底、28 图标、titleMedium/bodyMedium；今天通用页不再自绘空态 |
+| `QhDatePickerDialog` | `QhPickers.kt` | 月历、今天、选中、清除 |
+| `QhTimePickerDialog` | `QhPickers.kt` | 时/分滚轮、选中、完成 |
+
+## 4. 第一批页面收口
+
+以下页面不再直接导入 Material3 默认按钮、输入框、弹窗、菜单、选择控件或浮钮，
+也不再直接导入 Material3 `Icon`；审计结果均为 0：
+
+- `QuickAddDialog.kt`
+- `QhTaskEditor.kt`
+- `QhTaskEditorTopBar.kt`
+- `QhTaskEditorAdvanced.kt`
+- `QhTaskEditorPickers.kt`
+- `TaskFilterUi.kt`
+- `RepeatSettingsSheet.kt`
+- `AppSettingsScreen.kt`
+- `CompletedTasksArchiveScreen.kt`
+- `ExternalCalendarScreen.kt`
+- `MainActivity.kt` 的任务、矩阵、日历页头/抽屉及状态弹层
+
+`QhTaskRow` 已从 `MainActivity.kt` 抽出，任务页、月历当天任务面板、日历日程区、
+搜索结果和已完成归档统一调用同一组件。`QhDrawer` 已接管侧栏品牌皮肤，
+`QhPageHeader` 已接管任务、矩阵、日历页头的状态栏底色和外层结构。页面仍保留
+`Scaffold`、`Surface`、`Text` 等布局/语义原语，这是允许边界。
+
+矩阵四象限已收口到 `QhMatrixQuadrant`，`MatrixBoard` 只负责分组和编排。
+日程/简约月历的日期头、7 列日期格、任务条和 `+N` 已收口到
+`QhCalendarMonthGrid` / `QhCalendarWeekRow` / `QhCalendarDayCell` /
+`QhCalendarTaskMarks`。
+月份 Pager、月页展开布局、筛选条和年视图已分别收口到
+`QhCalendarMonthPager`、`QhCalendarMonthPage`、`QhCalendarFilterStrip` 和
+`QhCalendarYearView`；页头由 `QhCalendarPageHeader` / `QhCalendarOverflowMenu`
+统一，选中日展开卡由 `QhCalendarSelectedDayTasks` 负责。页面只保留选中日期、
+筛选状态、数据投影和回调。
+
+同步设置与冲突处理已从 `MainActivity.kt` 抽到 `QhSyncSettings.kt`：
+页面只传服务器、思源、S3 的初始值、`syncing`/`syncStatus` 和回调，网络、
+Keystore、数据库读写仍由 `MainActivity` 的既有同步链路执行。
+清单/分类/标签编辑和归档、删除确认已抽到 `QhManagementDialogs.kt`，
+`WorkspaceManagementScreen` 与 `TaskFilterUi` 只负责状态和业务回调。
+
+### 页面级组件契约
+
+`QhCalendarAgenda` 接收 `selectedDate`、`CalendarViewMode`、任务列表和
+`onSelectDate`、`onSwipeRange`、`onTaskClick`、`onAddSlot` 四类回调。
+它只负责视图，不读取页面筛选器、数据库或 `MainActivity` 私有状态。
+
+| 层级 | 最小结构 | 必须保留的状态 |
+| --- | --- | --- |
+| 外层 | `Surface` 背景、可选日期条、时间轴 | 当前选中日期、日/3 日/周模式 |
+| 日期条 | 星期一至星期日、日期、任务圆点、选中底色 | selected、today、hasTasks |
+| 时间轴 | 左侧小时标签列、横向日期列、纵向滚动 | 自动滚动位置、当前时间线 |
+| 日期列 | 日期头、全天区、00–23 或 07–20 小时格 | 今天、跨日任务、空档 |
+| 任务条 | 任务标题、优先级或外部日程色、点击详情 | normal、completed、external |
+| 分页 | 日期条或单日时间轴横向拖动 | 达到阈值后只回调一次方向 |
+
+HarmonyOS 对齐时不要求复制 Compose 结构，但必须保留：当前时间线与附近自动定位、
+任务点击、空档点击回传日期和整点时间、日期条/时间轴单次最多翻一页、浅深色和
+200% 字体下增加行高且标题不横向截断。
+
+`QhTaskEditor` 是完整页面级组件：父层只传入 `initialTask` 或固定初始值、分类/
+清单/看板/父任务候选、默认字段和 `saving`，通过 `onSave` 取得
+`QhTaskEditorResult`，通过 `onDelete`、`onDismiss` 和
+`onProjectTagsChanged` 处理副作用。组件不读取 `MainActivity` 私有状态。
+
+| 区域 | 最小结构 | 必须保留的状态 / 行为 |
+| --- | --- | --- |
+| 主顶部栏 | 返回、清单、优先级、保存、更多 | 新建/编辑、saving、标题为空时禁用保存 |
+| 主内容 | 完成、日期、时间、重复入口、标题、描述、检查项、标签 | dirty、completed、repeatEnabled |
+| 底部工具 | 标签、待办入口 | 标签数、检查项数 |
+| 高级顶部栏 | 返回、标题、保存 | 单次重复实例显示“本次” |
+| 高级内容 | 分类、上级任务、结束日期/时间、提醒、看板、链接、删除 | 分类/清单候选、日期范围合法、提醒列表 |
+| 确认层 | 删除、放弃修改、重复系列范围 | 删除系列、跳过本次、未保存修改 |
+
+新建、普通编辑、重复系列、单个重复实例、saving、dirty、保存成功和保存失败都必须
+有明确状态。HarmonyOS 可以采用自己的表单和选择器，但字段顺序、主/高级分区、
+固定回调语义和 `56dp` 以上主触控区需要保持一致。
+
+`QhTaskRow` 与 `QhSectionHeader` 是 Android 和 HarmonyOS 的共同基线：
+
+- 任务行右侧是分类 badge，没有尾部 chevron，最小高度 56dp。
+- 区段头为圆点、标题和灰色计数，不使用 check 图标或 count pill。
+- 200% 字体下任务标题、备注和元信息允许换行，不靠横向挤压截断。
+
+## 5. 仍需偿还
+
+使用 `tools/qh_usage_audit.sh` 重复检查，当前结果：
+
+- 页面层未封装的 Material3 视觉组件：`0`。
+- 页面层直接导入 Material3 `Icon`：`0`，统一经 `QhIcon` / `QhIconButton`。
+- 原生日期/时间选择器欠账：`0`。旧 `TaskEditorDialog` 已删除。
+- 页面层直接 Material Icons 导入：`0`。
+- 统一 SVG 图标：`46`，源文件在 `design/icons/svg/`。
+- QhIcon 内部临时 Material 映射：`0`。
+- 页面层 `MaterialTheme.colorScheme.*` 品牌取色：`0`。第一批页面已改用
+  `Ink`、`Muted`、`MutedStrong`、`Blue`、`BlueSoft`、`Canvas`、
+  `HighRed`、`RedSoft` 等语义 token。
+- `MainActivity.kt` 已从 5324 行降至 3202 行，只保留 Activity、主题、导航、抽屉、
+  数据仓库接线和页面切换；任务/矩阵/日历页内容已迁到 `TaskPage.kt`、
+  `MatrixPage.kt`、`CalendarPage.kt`，投影和状态函数在对应的 `*PageState.kt`。
+  同步设置、冲突和管理弹窗继续留在 design 目录。
+- 同步设置、S3 配置和冲突弹窗不再使用页面私有 Composable；
+  `QhSyncSettings.kt` 只接收状态和回调，token/密码不会写入日志或测试夹具。
+- 清单/分类/标签编辑和归档、删除确认统一使用 `QhManagementDialogs.kt`；
+  保留原有字段校验、颜色/图标选择和危险色语义。
+- `QhTaskEditor.kt` 已拆为状态编排主文件 729 行、顶部栏、高级面板和选择器四个文件；
+  外部 props、回调和 `QhTaskEditorResult` 未改变。
+- `QhGoldenSeedActivity` 只从 debug fixture asset 读取任务；共享 fixture 为 `v1`，
+  副本与 `design/parity/fixtures.json` 字节一致。
+- 日历筛选条、月份 Pager、月页展开布局、年视图、页头菜单和选中日任务列表均已独立；
+  `MainActivity.kt` 只保留页面编排、数据投影和回调。
+- Gallery 与页面金标已使用真实 390×844 逻辑视口；与 HarmonyOS 同状态并排金标
+  仍未完成。
+
+设备命令、截图、自动化结果和性能观察见
+`docs/android/DEVICE_ACCEPTANCE.md`。
+
+图标清单命令：
+
+```bash
+tools/qh_usage_audit.sh
+```
+
+脚本分别输出页面层直接 Material Icons 导入、QhIcon 内部临时 Material 映射、
+SVG 文件数量、Gallery 数据一致性、debug Activity 注册和第一批页面 Qh 别名
+接入数量。默认只审计、不阻塞；未来清零后可用
+`tools/qh_usage_audit.sh --strict` 作为静态门禁。
+
+完整图标清单、用途和平台导出方式见 `docs/android/ICONS.md`。
+
+## 6. 下一批计划
+
+1. 继续拆分日历数据投影和剩余任务编排，缩小 `MainActivity.kt`。
+2. 与 HarmonyOS 使用同一组 390×844 页面金标、200% 字体和手势脚本做并排验收。
+3. 按 `tools/qh_usage_audit.sh --strict` 保持五项静态欠账和 fixture 一致性为 0 欠账。
+
+## 7. 双端差异审计
+
+`tools/qh_parity_goldens.sh` 会生成 Gallery、今天、快速录入、任务编辑器、
+空态和图标覆盖的 390 宽并排图及热图到 `docs/android/evidence/parity/`。
+逐项 P0/P1/P2 结论、证据和修复建议见 `docs/android/PARITY_DIFF.md`。
+
+本轮并排前先修 Android 自身三处偏离：空态统一到 `QhEmptyState`、按钮统一
+`labelLarge` 且 loading 保持宽度、任务行 `AccessTime/Repeat/Checklist`
+改回 QhIcon。Harmony 工作树只读，未在本轮修改。

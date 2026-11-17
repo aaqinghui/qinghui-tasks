@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -54,6 +53,7 @@ internal fun <T> QhBottomBar(
     selected: T,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
+    includeNavigationBarInset: Boolean = true,
 ) {
     val haptic = LocalHapticFeedback.current
     Surface(modifier = modifier.fillMaxWidth(), color = QinghuiSurface) {
@@ -64,7 +64,7 @@ internal fun <T> QhBottomBar(
             )
             Row(
                 Modifier.fillMaxWidth()
-                    .navigationBarsPadding()
+                    .then(if (includeNavigationBarInset) Modifier.navigationBarsPadding() else Modifier)
                     .height(QhControl.bottomBarHeight),
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
@@ -110,7 +110,7 @@ internal fun <T> QhBottomBar(
                                 .background(indicator),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(
+                            QhIcon(
                                 item.icon,
                                 contentDescription = item.label,
                                 tint = foreground,

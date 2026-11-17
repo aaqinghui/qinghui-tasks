@@ -20,6 +20,7 @@ internal fun QhTopAppBar(
     modifier: Modifier = Modifier,
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
+    includeStatusBarInset: Boolean = true,
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -29,7 +30,7 @@ internal fun QhTopAppBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .statusBarsPadding()
+                .then(if (includeStatusBarInset) Modifier.statusBarsPadding() else Modifier)
                 .height(QhControl.topBarHeight)
                 .padding(start = QhSpacing.xxs, end = QhSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,

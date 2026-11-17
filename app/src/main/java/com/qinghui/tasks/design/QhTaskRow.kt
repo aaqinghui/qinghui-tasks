@@ -1,0 +1,431 @@
+package com.qinghui.tasks.design
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.qinghui.tasks.Amber
+import com.qinghui.tasks.Blue
+import com.qinghui.tasks.BlueSoft
+import com.qinghui.tasks.Green
+import com.qinghui.tasks.HighRed
+import com.qinghui.tasks.Ink
+import com.qinghui.tasks.Line
+import com.qinghui.tasks.Muted
+import com.qinghui.tasks.TaskCategoryBadge
+import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.data.TaskCategory
+import com.qinghui.tasks.data.TaskKanbanStatus
+import com.qinghui.tasks.data.TaskPriority
+import com.qinghui.tasks.data.TaskProject
+import com.qinghui.tasks.data.isExternalCalendarTask
+import com.qinghui.tasks.kanbanStatusColor
+import com.qinghui.tasks.kanbanStatusLabel
+import com.qinghui.tasks.reminderTimeLabels
+import com.qinghui.tasks.taskScheduleLabel
+
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
+@Composable
+internal fun QhTaskRow(
+    task: Task,
+    categories: List<TaskCategory>,
+    projects: List<TaskProject>,
+    kanbanStatuses: List<TaskKanbanStatus>,
+    referenceDate: String,
+    onToggle: () -> Unit,
+    onEdit: () -> Unit,
+    onSkipInstance: (() -> Unit)?,
+    onQuickActions: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    showDivider: Boolean = true,
+    selected: Boolean = false,
+) {
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val largeFont = LocalDensity.current.fontScale >= 1.5f
+    val externalEvent = isExternalCalendarTask(task)
+    val checklistItems = remember(task.checklistItemsJson) { task.checklistItems }
+    val taskTags = remember(task.projectId, task.tagIdsJson, projects) {
+        val projectTags = projects.firstOrNull { it.id == task.projectId }?.tags.orEmpty().associateBy { it.id }
+        task.tagIds.map { projectTags[it]?.name ?: it }
+    }
+    var actionsExpanded by remember(task.id) { mutableStateOf(false) }
+    val rowInteraction = remember { MutableInteractionSource() }
+    val rowPressed by rowInteraction.collectIsPressedAsState()
+    val rowBackground by animateColorAsState(
+        targetValue = when {
+            rowPressed -> BlueSoft.copy(alpha = 0.72f)
+            selected -> BlueSoft.copy(alpha = 0.45f)
+            else -> Color.Transparent
+        },
+        animationSpec = tween(QhMotion.Quick),
+        label = "qh-task-row-press",
+    )
+    Column(modifier.fillMaxWidth().padding(start = if (task.parentId.isNullOrBlank()) 0.dp else QhSpacing.lg)) {
+        Row(
+            modifier = Modifier.fillMaxWidth()
+                .heightIn(min = QhControl.taskRowMinHeight)
+                .clip(RoundedCornerShape(QhRadius.input))
+                .background(rowBackground)
+                .combinedClickable(
+                    interactionSource = rowInteraction,
+                    indication = null,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onEdit()
+                    },
+                    onLongClickLabel = "任务快捷操作",
+                    onLongClick = onQuickActions?.let {
+                        {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            it()
+                        }
+                    },
+                )
+                .padding(horizontal = QhSpacing.sm, vertical = QhSpacing.sm),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Box(Modifier.padding(top = 1.dp)) {
+                if (externalEvent) {
+                    Box(
+                        Modifier.size(QhControl.taskCheckTouch)
+                            .clip(CircleShape)
+                            .background(BlueSoft),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        QhIcon(
+                            QhIcons.Filled.CalendarMonth,
+                            contentDescription = "外部日程",
+                            tint = Blue,
+                            modifier = Modifier.size(QhIconSize.md),
+                        )
+                    }
+                } else {
+                    QhTaskCheckbox(
+                        checked = task.completed,
+                        tint = Green,
+                        onCheckedChange = { onToggle() },
+                        contentDescription = if (task.completed) "取消完成：${task.title}" else "完成：${task.title}",
+                    )
+                }
+            }
+            if (!task.parentId.isNullOrBlank()) {
+                Spacer(Modifier.width(2.dp))
+                Text("↳", color = Muted, fontSize = 15.sp)
+            }
+            Spacer(Modifier.width(5.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    task.title,
+                    color = if (task.completed) Muted else Ink,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                    textDecoration = if (task.completed) TextDecoration.LineThrough else TextDecoration.None,
+                    maxLines = if (largeFont) 4 else 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (task.note.isNotBlank()) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        task.note,
+                        color = Muted,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = if (largeFont) 3 else 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (hasTaskMetadata(task, checklistItems.size, taskTags.size)) {
+                    Spacer(Modifier.height(3.dp))
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        if (task.pinned) {
+                            QhIcon(
+                                QhIcons.Filled.PushPin,
+                                contentDescription = "已置顶",
+                                tint = Blue,
+                                modifier = Modifier.size(12.dp),
+                            )
+                        }
+                        if (task.scheduleDate.isNotBlank()) {
+                            val deadline = task.endDate.ifBlank { task.scheduleDate }
+                            Text(
+                                taskScheduleLabel(task, referenceDate),
+                                color = if (!externalEvent && deadline < referenceDate && !task.completed) HighRed else Muted,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                            )
+                        }
+                        if (task.priority != TaskPriority.NONE) {
+                            val color = when (task.priority) {
+                                TaskPriority.HIGH -> HighRed
+                                TaskPriority.MEDIUM -> Amber
+                                TaskPriority.LOW -> Blue
+                                else -> Muted
+                            }
+                            Text(
+                                "◆ ${task.priority.label}",
+                                color = color,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                            )
+                        }
+                        val extraReminderTimes = reminderTimeLabels(task.reminderTimesJson)
+                        if (extraReminderTimes.isNotEmpty() || task.scheduleTime.isNotBlank()) {
+                            QhIcon(
+                                QhIcons.Filled.AccessTime,
+                                contentDescription = "已设置时间",
+                                tint = Muted,
+                                modifier = Modifier.size(12.dp),
+                            )
+                        }
+                        if (task.isRepeating) {
+                            QhIcon(
+                                QhIcons.Filled.Repeat,
+                                contentDescription = "重复任务",
+                                tint = Blue,
+                                modifier = Modifier.size(12.dp),
+                            )
+                        }
+                        if (task.kanbanStatus.isNotBlank()) {
+                            Text(
+                                kanbanStatusLabel(task.kanbanStatus, kanbanStatuses, task.projectId),
+                                color = kanbanStatusColor(task.kanbanStatus, kanbanStatuses, task.projectId),
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                            )
+                        }
+                        if (checklistItems.isNotEmpty()) {
+                            val completedCount = checklistItems.count { it.completed }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                QhIcon(
+                                    QhIcons.Filled.Checklist,
+                                    contentDescription = "检查项",
+                                    tint = Muted,
+                                    modifier = Modifier.size(12.dp),
+                                )
+                                Text(
+                                    "$completedCount/${checklistItems.size}",
+                                    color = Muted,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                        taskTags.firstOrNull()?.let { firstTag ->
+                            val moreTags = taskTags.size - 1
+                            Text(
+                                "#$firstTag${if (moreTags > 0) " +$moreTags" else ""}",
+                                color = Blue,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (task.url.isNotBlank()) {
+                            QhIcon(
+                                QhIcons.Filled.Link,
+                                contentDescription = "打开任务链接",
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable { openTaskUrl(context, task.url) }
+                                    .padding(QhSpacing.xxs),
+                                tint = Blue,
+                                size = QhIconSize.sm,
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.width(QhSpacing.xs))
+            if (!externalEvent) {
+                Box(Modifier.padding(top = 6.dp)) {
+                    TaskCategoryBadge(task.categoryId, categories)
+                }
+            }
+            if (onSkipInstance != null) {
+                Box(Modifier.padding(top = 1.dp)) {
+                    QhIconButton(onClick = { actionsExpanded = true }, modifier = Modifier.size(34.dp)) {
+                        QhIcon(
+                            QhIcons.Filled.MoreVert,
+                            contentDescription = "重复任务操作",
+                            tint = Muted,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                    QhDropdownMenu(
+                        expanded = actionsExpanded,
+                        onDismissRequest = { actionsExpanded = false },
+                    ) {
+                        QhDropdownMenuItem(
+                            text = { Text("跳过本次") },
+                            onClick = {
+                                actionsExpanded = false
+                                onSkipInstance()
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        if (showDivider) {
+            QhHorizontalDivider(
+                modifier = Modifier.padding(start = 52.dp, end = QhSpacing.sm),
+                color = Line.copy(alpha = 0.58f),
+                thickness = 0.7.dp,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun QhSectionHeader(
+    title: String,
+    count: Int,
+    accentColor: Color,
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+    expanded: Boolean? = null,
+    onToggle: (() -> Unit)? = null,
+    hasRowsBelow: Boolean = true,
+) {
+    val shape = RoundedCornerShape(
+        topStart = 18.dp,
+        topEnd = 18.dp,
+        bottomStart = if (hasRowsBelow) 0.dp else 18.dp,
+        bottomEnd = if (hasRowsBelow) 0.dp else 18.dp,
+    )
+    androidx.compose.material3.Surface(
+        modifier = modifier.fillMaxWidth().then(
+            if (onToggle != null) Modifier.clickable(onClick = onToggle) else Modifier,
+        ),
+        color = com.qinghui.tasks.Surface,
+        shape = shape,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(
+                start = QhSpacing.md,
+                end = 10.dp,
+                top = 13.dp,
+                bottom = 11.dp,
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(7.dp).clip(CircleShape).background(accentColor))
+            Spacer(Modifier.width(QhSpacing.xs))
+            Text(
+                title,
+                color = Ink,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.width(7.dp))
+            Text(count.toString(), color = Muted, style = MaterialTheme.typography.labelLarge)
+            Spacer(Modifier.weight(1f))
+            if (actionLabel != null && onAction != null) {
+                QhTextButton(
+                    onClick = onAction,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        horizontal = QhSpacing.xs,
+                        vertical = 2.dp,
+                    ),
+                ) {
+                    Text(actionLabel, style = MaterialTheme.typography.labelLarge)
+                }
+            }
+            if (expanded != null && onToggle != null) {
+                Text(
+                    if (expanded) "收起" else "展开",
+                    color = Muted,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+                QhIcon(
+                    if (expanded) QhIcons.Filled.KeyboardArrowUp else QhIcons.Filled.KeyboardArrowDown,
+                    contentDescription = if (expanded) "收起已完成任务" else "展开已完成任务",
+                    tint = Muted,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
+
+private fun hasTaskMetadata(task: Task, checklistCount: Int, tagCount: Int): Boolean =
+    task.pinned ||
+        task.scheduleDate.isNotBlank() ||
+        task.endDate.isNotBlank() ||
+        task.priority != TaskPriority.NONE ||
+        task.reminderTimesJson.isNotBlank() ||
+        task.isRepeating ||
+        task.url.isNotBlank() ||
+        task.kanbanStatus.isNotBlank() ||
+        checklistCount > 0 ||
+        tagCount > 0
+
+private fun openTaskUrl(context: Context, rawUrl: String) {
+    val value = rawUrl.trim()
+    if (value.isBlank()) return
+    val normalized = if (Regex("^https?://", RegexOption.IGNORE_CASE).containsMatchIn(value)) {
+        value
+    } else {
+        "https://$value"
+    }
+    val uri = runCatching { Uri.parse(normalized) }.getOrNull()
+    if (uri == null || uri.scheme !in setOf("http", "https") || uri.host.isNullOrBlank()) {
+        Toast.makeText(context, "请输入有效的网页链接", Toast.LENGTH_SHORT).show()
+        return
+    }
+    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+        .onFailure { Toast.makeText(context, "没有可打开此链接的应用", Toast.LENGTH_SHORT).show() }
+}

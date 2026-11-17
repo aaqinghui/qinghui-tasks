@@ -1,0 +1,427 @@
+package com.qinghui.tasks
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.qinghui.tasks.design.QhIcons as Icons
+import com.qinghui.tasks.design.QhEmptyState
+import com.qinghui.tasks.design.QhPageHeader
+import com.qinghui.tasks.design.QhTaskRow
+import com.qinghui.tasks.design.QhHorizontalDivider as HorizontalDivider
+import com.qinghui.tasks.design.QhIcon as Icon
+import com.qinghui.tasks.design.QhIconButton as IconButton
+import androidx.compose.material3.MaterialTheme
+import com.qinghui.tasks.design.QhOutlinedTextField as OutlinedTextField
+import androidx.compose.material3.Text
+import com.qinghui.tasks.design.QhDropdownMenu as DropdownMenu
+import com.qinghui.tasks.design.QhDropdownMenuItem as DropdownMenuItem
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.data.TaskCategory
+import com.qinghui.tasks.data.TaskKanbanStatus
+import com.qinghui.tasks.data.TaskProject
+
+@Composable
+internal fun TaskPageHeader(
+    currentTab: TaskTab,
+    title: String,
+    pendingCount: Int,
+    filterSummary: String,
+    filterActive: Boolean,
+    query: String,
+    searchOpen: Boolean,
+    onOpenDrawer: () -> Unit,
+    onOpenFilter: () -> Unit,
+    onToggleSearch: () -> Unit,
+    onQueryChange: (String) -> Unit,
+    onShowSort: () -> Unit,
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    QhPageHeader {
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onOpenDrawer) {
+                Icon(Icons.Filled.Menu, contentDescription = "打开清单导航", tint = Ink)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title,
+                    color = Ink,
+                    style = MaterialTheme.typography.headlineSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            IconButton(onClick = onToggleSearch) {
+                Icon(
+                    if (searchOpen) Icons.Filled.Close else Icons.Filled.Search,
+                    contentDescription = if (searchOpen) "关闭搜索" else "搜索任务",
+                    tint = Ink,
+                )
+            }
+            Box {
+                IconButton(onClick = { menuExpanded = true }) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = "更多操作", tint = Ink)
+                }
+                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    if (currentTab == TaskTab.Inbox || currentTab == TaskTab.Lists) {
+                        DropdownMenuItem(
+                            text = { Text("排序方式") },
+                            onClick = { menuExpanded = false; onShowSort() },
+                        )
+                        HorizontalDivider()
+                    }
+                    DropdownMenuItem(
+                        text = { Text(if (searchOpen) "关闭搜索" else "搜索任务") },
+                        onClick = { menuExpanded = false; onToggleSearch() },
+                    )
+                }
+            }
+        }
+        if (currentTab == TaskTab.Today && query.isBlank()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    todayDisplay(Task.today()),
+                    color = MutedStrong,
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                Text(
+                    "$pendingCount 项待完成",
+                    color = Muted,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+        }
+        if ((currentTab == TaskTab.Inbox || currentTab == TaskTab.Lists) && query.isBlank()) {
+            TaskFilterRail(
+                summary = filterSummary,
+                filterActive = filterActive,
+                onOpenFilter = onOpenFilter,
+            )
+        }
+        if (searchOpen) {
+            HeaderSearchField(query = query, onQueryChange = onQueryChange)
+        }
+    }
+}
+
+@Composable
+internal fun HeaderSearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+) {
+    val focusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    DisposableEffect(Unit) {
+        onDispose { focusManager.clearFocus(force = true) }
+    }
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+            .focusRequester(focusRequester),
+        placeholder = { Text("搜索任务") },
+        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Muted) },
+        trailingIcon = if (query.isNotBlank()) {
+            {
+                IconButton(onClick = { onQueryChange("") }) {
+                    Icon(Icons.Filled.Close, contentDescription = "清空搜索", tint = Muted)
+                }
+            }
+        } else {
+            null
+        },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(
+            onSearch = {
+                focusManager.clearFocus(force = true)
+                keyboardController?.hide()
+            },
+        ),
+        shape = RoundedCornerShape(14.dp),
+    )
+}
+
+@Composable
+internal fun TaskPageContent(
+    currentTab: TaskTab,
+    currentTasks: List<Task>,
+    overdueTasks: List<Task>,
+    selectedDate: String,
+    categories: List<TaskCategory>,
+    projects: List<TaskProject>,
+    kanbanStatuses: List<TaskKanbanStatus>,
+    query: String,
+    completedMode: CompletedTasksMode,
+    sectionTitleOverride: String? = null,
+    filterActive: Boolean = false,
+    onTaskToggle: (Task) -> Unit,
+    onTaskEdit: (Task) -> Unit,
+    onTaskQuickActions: (Task) -> Unit,
+    onSkipOccurrence: (Task) -> Unit,
+    onMoveOverdue: (List<Task>, String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val actualToday = Task.today()
+    val active = currentTasks.filterNot { it.completed }
+    val completed = currentTasks.filter { it.completed }
+    val overdue = if (
+        currentTab == TaskTab.Today &&
+        query.isBlank()
+    ) {
+        overdueTasks
+    } else {
+        emptyList()
+    }
+    val hasVisibleActiveTask = currentTasks.any { !it.completed }
+    if ((currentTasks.isEmpty() && overdue.isEmpty()) || (completedMode == CompletedTasksMode.Hide && !hasVisibleActiveTask && overdue.isEmpty())) {
+        EmptyState(
+            title = if (query.isNotBlank()) {
+                "没有找到匹配任务"
+            } else if (filterActive) {
+                "没有符合筛选器的任务"
+            } else if (currentTasks.isNotEmpty()) {
+                "待办都完成了"
+            } else {
+                when (currentTab) {
+                    TaskTab.Today -> "今天没有安排"
+                    TaskTab.Upcoming -> "未来没有待办"
+                    TaskTab.Inbox -> "收集箱是空的"
+                    TaskTab.Lists -> "这份清单还没有任务"
+                    else -> "这里还没有任务"
+                }
+            },
+            subtitle = when {
+                query.isNotBlank() -> "换个关键词再试试"
+                filterActive -> "调整筛选条件后再试"
+                currentTasks.isNotEmpty() -> "已完成任务已收纳，可从侧栏进入归档查看"
+                currentTab == TaskTab.Today -> "先记下一件事，稍后再整理。"
+                currentTab == TaskTab.Inbox -> "先记下来，稍后再整理到合适的清单"
+                else -> "轻触右下角的 +，记下一件要做的事"
+            },
+            icon = when (currentTab) {
+                TaskTab.Inbox -> Icons.Filled.Inbox
+                TaskTab.Today -> Icons.Filled.Today
+                TaskTab.Upcoming -> Icons.AutoMirrored.Filled.EventNote
+                else -> Icons.Filled.Tune
+            },
+            modifier = modifier,
+        )
+        return
+    }
+
+    val sectionTitle = if (query.isNotBlank()) {
+        "搜索结果"
+    } else if (!sectionTitleOverride.isNullOrBlank()) {
+        sectionTitleOverride
+    } else {
+        when (currentTab) {
+            TaskTab.Today -> "今天"
+            TaskTab.Inbox -> "收集箱"
+            TaskTab.Upcoming -> "未来 7 天"
+            TaskTab.Lists -> "任务"
+            else -> "任务"
+        }
+    }
+    val listState = rememberLazyListState()
+    var completedExpanded by rememberSaveable(currentTab, selectedDate) {
+        mutableStateOf(completedMode == CompletedTasksMode.Show)
+    }
+    LaunchedEffect(completedMode) {
+        completedExpanded = completedMode == CompletedTasksMode.Show
+    }
+    var previousQuery by rememberSaveable { mutableStateOf(query) }
+    LaunchedEffect(query) {
+        if (query != previousQuery) {
+            if (query.isNotBlank()) listState.scrollToItem(0)
+            previousQuery = query
+        }
+    }
+    LazyColumn(
+        state = listState,
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            start = 14.dp,
+            end = 14.dp,
+            top = 8.dp,
+            bottom = 100.dp,
+        ),
+    ) {
+        if (currentTab == TaskTab.Today && overdue.isNotEmpty()) {
+            item {
+                Spacer(Modifier.height(6.dp))
+                TaskSectionHeader(
+                    title = "已过期",
+                    count = overdue.size,
+                    accentColor = HighRed,
+                    actionLabel = "顺延",
+                    onAction = { onMoveOverdue(overdue, actualToday) },
+                )
+            }
+            itemsIndexed(overdue, key = { _, task -> "overdue-${task.id}" }) { index, task ->
+                TaskSectionRow(
+                    isLast = index == overdue.lastIndex,
+                    modifier = Modifier.animateItem(),
+                ) {
+                    QhTaskRow(
+                        task = task,
+                        categories = categories,
+                        projects = projects,
+                        kanbanStatuses = kanbanStatuses,
+                        referenceDate = actualToday,
+                        onToggle = { onTaskToggle(task) },
+                        onEdit = { onTaskEdit(task) },
+                        onSkipInstance = task.repeatInstanceDate?.let { { onSkipOccurrence(task) } },
+                        onQuickActions = { onTaskQuickActions(task) },
+                        showDivider = index != overdue.lastIndex,
+                    )
+                }
+            }
+            item { Spacer(Modifier.height(12.dp)) }
+        }
+        item {
+            TaskSectionHeader(
+                title = sectionTitle,
+                count = active.size,
+                accentColor = Blue,
+                hasRowsBelow = active.isNotEmpty(),
+            )
+        }
+        if (active.isEmpty()) {
+            item {
+                TaskSectionEmptyRow(
+                    text = if (currentTab == TaskTab.Today) "这一天没有安排" else "当前没有待办任务",
+                )
+            }
+        }
+        itemsIndexed(active, key = { _, task -> task.id }) { index, task ->
+            TaskSectionRow(
+                isLast = index == active.lastIndex,
+                modifier = Modifier.animateItem(),
+            ) {
+                QhTaskRow(
+                    task = task,
+                    categories = categories,
+                    projects = projects,
+                    kanbanStatuses = kanbanStatuses,
+                    referenceDate = actualToday,
+                    onToggle = { onTaskToggle(task) },
+                    onEdit = { onTaskEdit(task) },
+                    onSkipInstance = task.repeatInstanceDate?.let { { onSkipOccurrence(task) } },
+                    onQuickActions = { onTaskQuickActions(task) },
+                    showDivider = index != active.lastIndex,
+                )
+            }
+        }
+        if (completed.isNotEmpty() && completedMode != CompletedTasksMode.Hide) {
+            item { Spacer(Modifier.height(12.dp)) }
+            val completedCollapsible = completedMode == CompletedTasksMode.Collapse
+            val showCompleted = completedExpanded || completedMode == CompletedTasksMode.Show
+            item {
+                TaskSectionHeader(
+                    title = "已完成",
+                    count = completed.size,
+                    accentColor = Green,
+                    expanded = if (completedCollapsible) completedExpanded else null,
+                    onToggle = if (completedCollapsible) ({ completedExpanded = !completedExpanded }) else null,
+                    hasRowsBelow = showCompleted,
+                )
+            }
+            if (showCompleted) {
+                itemsIndexed(completed, key = { _, task -> task.id }) { index, task ->
+                    TaskSectionRow(
+                        isLast = index == completed.lastIndex,
+                        modifier = Modifier.animateItem(),
+                    ) {
+                        QhTaskRow(
+                            task = task,
+                            categories = categories,
+                            projects = projects,
+                            kanbanStatuses = kanbanStatuses,
+                            referenceDate = actualToday,
+                            onToggle = { onTaskToggle(task) },
+                            onEdit = { onTaskEdit(task) },
+                            onSkipInstance = null,
+                            onQuickActions = { onTaskQuickActions(task) },
+                            showDivider = index != completed.lastIndex,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SectionHeading(title: String, count: Int, color: Color) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 7.dp, top = 20.dp, bottom = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(7.dp).clip(CircleShape).background(color))
+        Spacer(Modifier.width(8.dp))
+        Text(title, color = Ink, style = MaterialTheme.typography.titleSmall)
+        Spacer(Modifier.width(6.dp))
+        Text(count.toString(), color = Muted, style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+@Composable
+internal fun EmptyState(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+) {
+    QhEmptyState(
+        title = title,
+        body = subtitle,
+        icon = icon,
+        modifier = modifier.padding(bottom = 96.dp),
+    )
+}

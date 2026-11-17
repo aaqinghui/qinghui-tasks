@@ -9,10 +9,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import com.qinghui.tasks.design.QhIcons as Icons
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
+import com.qinghui.tasks.design.QhIcon as Icon
 import com.qinghui.tasks.design.QhIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -27,6 +26,7 @@ import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskProject
+import com.qinghui.tasks.design.QhTaskRow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -44,7 +44,7 @@ internal fun CompletedTasksArchiveScreen(
     BackHandler(onBack = onBack)
     Scaffold(
         modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Canvas,
         topBar = {
             QhTopAppBar(
                 title = { Text("已完成", fontWeight = FontWeight.Bold) },
@@ -62,11 +62,11 @@ internal fun CompletedTasksArchiveScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("还没有已完成任务", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
+                    Text("还没有已完成任务", color = Ink, style = MaterialTheme.typography.titleMedium)
                     Text(
                         "完成任务后会自动收纳到这里",
                         modifier = Modifier.padding(top = 6.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MutedStrong,
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
@@ -83,7 +83,7 @@ internal fun CompletedTasksArchiveScreen(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 items(tasks, key = { it.id }) { task ->
-                    TaskRow(
+                    QhTaskRow(
                         task = task,
                         categories = categories,
                         projects = projects,

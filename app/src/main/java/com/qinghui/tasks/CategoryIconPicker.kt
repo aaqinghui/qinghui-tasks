@@ -133,7 +133,7 @@ internal fun CategoryIconPicker(
         verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         if (custom) {
-            Text("当前图标", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+            Text("当前图标", color = MutedStrong, fontSize = 11.sp)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 CategoryIconCell(
                     option = CategoryIconOption(selectedIcon, "当前图标"),
@@ -143,7 +143,7 @@ internal fun CategoryIconPicker(
             }
         }
         CategoryIconCatalog.groups.forEach { (group, options) ->
-            Text(group, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+            Text(group, color = MutedStrong, fontSize = 11.sp)
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalArrangement = Arrangement.spacedBy(7.dp),
@@ -158,15 +158,15 @@ internal fun CategoryIconPicker(
             }
             Spacer(Modifier.height(1.dp))
         }
-        Text("不使用图标", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+        Text("不使用图标", color = MutedStrong, fontSize = 11.sp)
         Box(
             modifier = Modifier
                 .size(38.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .background(themeTintedSurface(0.36f))
                 .border(
                     width = if (selectedIcon.isBlank()) 2.dp else 1.dp,
-                    color = if (selectedIcon.isBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                    color = if (selectedIcon.isBlank()) Blue else Line,
                     shape = CircleShape,
                 )
                 .clickable { onSelect("") }
@@ -174,7 +174,7 @@ internal fun CategoryIconPicker(
                 .testTag("category-icon-none"),
             contentAlignment = Alignment.Center,
         ) {
-            Text("无", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            Text("无", color = MutedStrong, fontSize = 12.sp)
         }
     }
 }
@@ -190,12 +190,12 @@ private fun CategoryIconCell(
             .size(40.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(
-                if (selected) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.surfaceVariant,
+                if (selected) BlueSoft
+                else themeTintedSurface(0.36f),
             )
             .border(
                 width = if (selected) 2.dp else 1.dp,
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                color = if (selected) Blue else Line,
                 shape = RoundedCornerShape(12.dp),
             )
             .clickable(onClick = onClick)

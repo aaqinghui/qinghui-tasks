@@ -1,30 +1,53 @@
-package com.qinghui.tasks
+package com.qinghui.tasks.design
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import com.qinghui.tasks.design.QhHorizontalDivider as HorizontalDivider
-import com.qinghui.tasks.design.QhIconButton as IconButton
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import com.qinghui.tasks.data.*
+import com.qinghui.tasks.Blue
+import com.qinghui.tasks.CompletedTasksMode
+import com.qinghui.tasks.Green
+import com.qinghui.tasks.Ink
+import com.qinghui.tasks.Line
+import com.qinghui.tasks.Muted
+import com.qinghui.tasks.calendarAgendaDateLabel
+import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.data.TaskCategory
+import com.qinghui.tasks.data.TaskKanbanStatus
+import com.qinghui.tasks.data.TaskProject
+import com.qinghui.tasks.themeTintedSurface
 import java.time.LocalDate
 
 @Composable
-internal fun MonthDayTaskPanel(
+internal fun QhCalendarSelectedDayTasks(
     date: LocalDate,
     tasks: List<Task>,
     categories: List<TaskCategory>,
@@ -54,7 +77,8 @@ internal fun MonthDayTaskPanel(
     ) {
         Column(Modifier.fillMaxSize()) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 6.dp),
+                modifier = Modifier.fillMaxWidth()
+                    .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
@@ -69,14 +93,24 @@ internal fun MonthDayTaskPanel(
                         style = MaterialTheme.typography.labelMedium,
                     )
                 }
-                IconButton(onClick = onAdd, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Filled.Add, contentDescription = "在当天添加任务", tint = Blue, modifier = Modifier.size(20.dp))
+                QhIconButton(onClick = onAdd, modifier = Modifier.size(36.dp)) {
+                    QhIcon(
+                        QhIcons.Filled.Add,
+                        contentDescription = "在当天添加任务",
+                        tint = Blue,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
-                IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Filled.Close, contentDescription = "收起当天日程", tint = Muted, modifier = Modifier.size(18.dp))
+                QhIconButton(onClick = onClose, modifier = Modifier.size(36.dp)) {
+                    QhIcon(
+                        QhIcons.Filled.Close,
+                        contentDescription = "收起当天日程",
+                        tint = Muted,
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
             }
-            HorizontalDivider(color = Line)
+            QhHorizontalDivider(color = Line)
             if (tasks.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text("当天没有安排", color = Muted, style = MaterialTheme.typography.bodyMedium)
@@ -84,15 +118,10 @@ internal fun MonthDayTaskPanel(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                        start = 8.dp,
-                        end = 8.dp,
-                        top = 4.dp,
-                        bottom = 8.dp,
-                    ),
+                    contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 8.dp),
                 ) {
                     items(active, key = { it.id }) { task ->
-                        TaskRow(
+                        QhTaskRow(
                             task = task,
                             categories = categories,
                             projects = projects,
@@ -105,18 +134,18 @@ internal fun MonthDayTaskPanel(
                         )
                     }
                     if (completed.isNotEmpty() && completedMode != CompletedTasksMode.Hide) {
-                        val collapsed = completedMode == CompletedTasksMode.Collapse
+                        val collapsible = completedMode == CompletedTasksMode.Collapse
                         item {
-                            CompletedSectionHeader(
+                            SelectedDayCompletedHeader(
                                 count = completed.size,
                                 expanded = completedExpanded,
-                                collapsible = collapsed,
+                                collapsible = collapsible,
                                 onToggle = { completedExpanded = !completedExpanded },
                             )
                         }
                         if (completedExpanded || completedMode == CompletedTasksMode.Show) {
                             items(completed, key = { it.id }) { task ->
-                                TaskRow(
+                                QhTaskRow(
                                     task = task,
                                     categories = categories,
                                     projects = projects,
@@ -132,6 +161,42 @@ internal fun MonthDayTaskPanel(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SelectedDayCompletedHeader(
+    count: Int,
+    expanded: Boolean,
+    collapsible: Boolean,
+    onToggle: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = collapsible, onClick = onToggle)
+            .padding(start = 7.dp, top = 20.dp, bottom = 7.dp, end = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(7.dp).clip(CircleShape).background(Green))
+        Spacer(Modifier.width(8.dp))
+        Text("已完成", color = Ink, style = MaterialTheme.typography.titleSmall)
+        Spacer(Modifier.width(6.dp))
+        Text(count.toString(), color = Muted, style = MaterialTheme.typography.labelMedium)
+        Spacer(Modifier.weight(1f))
+        if (collapsible) {
+            Text(
+                if (expanded) "收起" else "展开",
+                color = Muted,
+                style = MaterialTheme.typography.labelMedium,
+            )
+            QhIcon(
+                if (expanded) QhIcons.Filled.KeyboardArrowUp else QhIcons.Filled.KeyboardArrowDown,
+                contentDescription = if (expanded) "收起已完成任务" else "展开已完成任务",
+                tint = Muted,
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 }

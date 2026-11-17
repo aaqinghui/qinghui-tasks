@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -19,25 +18,14 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.FilterAlt
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Sell
-import com.qinghui.tasks.design.QhAlertDialog as AlertDialog
-import com.qinghui.tasks.design.QhButton as Button
-import com.qinghui.tasks.design.QhDropdownMenu as DropdownMenu
-import com.qinghui.tasks.design.QhDropdownMenuItem as DropdownMenuItem
+import com.qinghui.tasks.design.QhIcons as Icons
+import com.qinghui.tasks.design.QhConfirmDialog
 import com.qinghui.tasks.design.QhFilterChip as FilterChip
 import com.qinghui.tasks.design.QhHorizontalDivider as HorizontalDivider
-import androidx.compose.material3.Icon
+import com.qinghui.tasks.design.QhIcon as Icon
 import com.qinghui.tasks.design.QhIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
-import com.qinghui.tasks.design.QhOutlinedTextField as OutlinedTextField
+import com.qinghui.tasks.design.QhTagNameDialog
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import com.qinghui.tasks.design.QhTextButton as TextButton
@@ -170,7 +158,7 @@ internal fun WorkspaceManagementScreen(
     }
 
     addingTagProject?.let { project ->
-        TagNameDialog(
+        QhTagNameDialog(
             title = "新建标签",
             projects = projects,
             initialProjectId = project.id,
@@ -182,7 +170,7 @@ internal fun WorkspaceManagementScreen(
         )
     }
     editingTag?.let { (project, tag) ->
-        TagNameDialog(
+        QhTagNameDialog(
             title = "重命名标签",
             projects = projects,
             initialProjectId = project.id,
@@ -196,78 +184,60 @@ internal fun WorkspaceManagementScreen(
     }
 
     pendingArchive?.let { project ->
-        AlertDialog(
-            onDismissRequest = { pendingArchive = null },
-            title = { Text("归档清单？") },
-            text = { Text("“${projectDisplayName(project)}”会从侧栏隐藏，任务仍会保留，之后可以恢复。") },
-            confirmButton = {
-                TextButton(onClick = {
-                    onArchiveProject(project)
-                    pendingArchive = null
-                }) { Text("归档", color = HighRed) }
+        QhConfirmDialog(
+            title = "归档清单？",
+            message = "“${projectDisplayName(project)}”会从侧栏隐藏，任务仍会保留，之后可以恢复。",
+            confirmLabel = "归档",
+            onConfirm = {
+                onArchiveProject(project)
+                pendingArchive = null
             },
-            dismissButton = { TextButton(onClick = { pendingArchive = null }) { Text("取消") } },
+            onDismiss = { pendingArchive = null },
         )
     }
     pendingFilterDelete?.let { filter ->
-        AlertDialog(
-            onDismissRequest = { pendingFilterDelete = null },
-            title = { Text("删除筛选器？") },
-            text = { Text("将删除“${filter.name}”，并把删除同步到其他设备。任务不会被删除。") },
-            confirmButton = {
-                TextButton(onClick = {
-                    onDeleteFilter(filter)
-                    pendingFilterDelete = null
-                }) { Text("删除", color = HighRed) }
+        QhConfirmDialog(
+            title = "删除筛选器？",
+            message = "将删除“${filter.name}”，并把删除同步到其他设备。任务不会被删除。",
+            confirmLabel = "删除",
+            destructive = true,
+            onConfirm = {
+                onDeleteFilter(filter)
+                pendingFilterDelete = null
             },
-            dismissButton = { TextButton(onClick = { pendingFilterDelete = null }) { Text("取消") } },
+            onDismiss = { pendingFilterDelete = null },
         )
     }
     pendingCategoryDelete?.let { category ->
         val usage = tasks.count { !it.deleted && it.categoryId == category.id }
-        AlertDialog(
-            onDismissRequest = { pendingCategoryDelete = null },
-            title = { Text("删除分类？") },
-            text = {
-                Text(
-                    if (usage > 0) {
-                        "还有 $usage 个任务使用“${category.name}”，请先把它们改到其他分类。"
-                    } else {
-                        "将删除“${category.name}”，并同步到其他设备。"
-                    },
-                )
+        QhConfirmDialog(
+            title = "删除分类？",
+            message = if (usage > 0) {
+                "还有 $usage 个任务使用“${category.name}”，请先把它们改到其他分类。"
+            } else {
+                "将删除“${category.name}”，并同步到其他设备。"
             },
-            confirmButton = {
-                if (usage == 0) {
-                    TextButton(onClick = {
-                        onDeleteCategory(category)
-                        pendingCategoryDelete = null
-                    }) { Text("删除", color = HighRed) }
-                } else {
-                    TextButton(onClick = { pendingCategoryDelete = null }) { Text("知道了") }
-                }
+            confirmLabel = if (usage == 0) "删除" else "知道了",
+            destructive = usage == 0,
+            dismissLabel = if (usage == 0) "取消" else null,
+            onConfirm = {
+                if (usage == 0) onDeleteCategory(category)
+                pendingCategoryDelete = null
             },
-            dismissButton = if (usage == 0) {
-                { TextButton(onClick = { pendingCategoryDelete = null }) { Text("取消") } }
-            } else null,
+            onDismiss = { pendingCategoryDelete = null },
         )
     }
     pendingTagDelete?.let { (project, tag, count) ->
-        AlertDialog(
-            onDismissRequest = { pendingTagDelete = null },
-            title = { Text("删除标签？") },
-            text = {
-                Text(
-                    "将从 $count 个任务上移除 #${tag.name}，任务本身不会被删除。",
-                )
+        QhConfirmDialog(
+            title = "删除标签？",
+            message = "将从 $count 个任务上移除 #${tag.name}，任务本身不会被删除。",
+            confirmLabel = "删除",
+            destructive = true,
+            onConfirm = {
+                onDeleteTag(project.id, tag.id)
+                pendingTagDelete = null
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    onDeleteTag(project.id, tag.id)
-                    pendingTagDelete = null
-                }) { Text("删除", color = HighRed) }
-            },
-            dismissButton = { TextButton(onClick = { pendingTagDelete = null }) { Text("取消") } },
+            onDismiss = { pendingTagDelete = null },
         )
     }
 }
@@ -460,50 +430,4 @@ private fun EmptyManagementHint(text: String) {
     Surface(Modifier.fillMaxWidth(), color = Surface, shape = RoundedCornerShape(18.dp)) {
         Text(text, modifier = Modifier.padding(18.dp), color = Muted, style = MaterialTheme.typography.bodyMedium)
     }
-}
-
-@Composable
-private fun TagNameDialog(
-    title: String,
-    projects: List<TaskProject>,
-    initialProjectId: String,
-    initialName: String = "",
-    onDismiss: () -> Unit,
-    onConfirm: (String, String) -> Unit,
-) {
-    var name by rememberSaveable(initialName) { mutableStateOf(initialName) }
-    var projectId by rememberSaveable(initialProjectId) { mutableStateOf(initialProjectId) }
-    var projectMenu by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box {
-                    TextButton(onClick = { projectMenu = true }) {
-                        Text("清单：${projects.firstOrNull { it.id == projectId }?.let(::projectDisplayName) ?: "收集箱"}")
-                    }
-                    DropdownMenu(expanded = projectMenu, onDismissRequest = { projectMenu = false }) {
-                        projects.forEach { project ->
-                            DropdownMenuItem(
-                                text = { Text(projectDisplayName(project)) },
-                                onClick = { projectId = project.id; projectMenu = false },
-                            )
-                        }
-                    }
-                }
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it.take(40) },
-                    label = { Text("标签名称") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        },
-        confirmButton = {
-            Button(enabled = name.isNotBlank(), onClick = { onConfirm(projectId, name.trim()) }) { Text("保存") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
-    )
 }

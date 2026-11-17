@@ -7,15 +7,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -37,6 +36,8 @@ internal fun QhTaskCheckbox(
     contentDescription: String = if (checked) "取消完成任务" else "完成任务",
     outerSize: Dp = QhControl.taskCheckTouch,
     innerSize: Dp = QhControl.taskCheckInner,
+    indeterminate: Boolean = false,
+    forcePressed: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val haptic = LocalHapticFeedback.current
@@ -44,6 +45,12 @@ internal fun QhTaskCheckbox(
     Box(
         modifier = modifier
             .size(outerSize)
+            .alpha(if (enabled) 1f else QhOpacity.Disabled)
+            .graphicsLayer {
+                val scale = if (forcePressed) 0.82f else 1f
+                scaleX = scale
+                scaleY = scale
+            }
             .pressScale(interaction, pressedScale = 0.82f, enabled = enabled)
             .clip(CircleShape)
             .semantics { this.contentDescription = contentDescription }
@@ -63,17 +70,17 @@ internal fun QhTaskCheckbox(
             modifier = Modifier
                 .size(innerSize)
                 .clip(CircleShape)
-                .background(if (checked) resolvedTint else Color.Transparent)
+                .background(if (checked || indeterminate) resolvedTint else Color.Transparent)
                 .border(
-                    width = if (checked) 0.dp else 1.5.dp,
-                    color = if (checked) resolvedTint else Line.copy(alpha = 0.78f),
+                    width = if (checked || indeterminate) 0.dp else 1.5.dp,
+                    color = if (checked || indeterminate) resolvedTint else Line.copy(alpha = 0.78f),
                     shape = CircleShape,
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            if (checked) {
-                Icon(
-                    Icons.Filled.Check,
+            if (checked || indeterminate) {
+                QhIcon(
+                    if (indeterminate) QhIcons.Filled.Remove else QhIcons.Filled.Check,
                     contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(innerSize * 0.64f),

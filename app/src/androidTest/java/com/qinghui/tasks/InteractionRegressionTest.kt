@@ -6,10 +6,8 @@ import android.view.accessibility.AccessibilityWindowInfo
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Checklist
-import androidx.compose.material.icons.filled.GridView
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -24,16 +22,41 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskCategory
+import com.qinghui.tasks.data.TaskChecklistItems
 import com.qinghui.tasks.data.TaskPriority
 import com.qinghui.tasks.data.TaskProject
+import com.qinghui.tasks.data.TaskTagIds
 import com.qinghui.tasks.design.QhBottomBar
 import com.qinghui.tasks.design.QhBottomBarItem
+import com.qinghui.tasks.design.QhButton
+import com.qinghui.tasks.design.QhCalendarAgenda
+import com.qinghui.tasks.design.QhCalendarFilterStrip
+import com.qinghui.tasks.design.QhCalendarMonthPage
+import com.qinghui.tasks.design.QhCalendarMonthPager
+import com.qinghui.tasks.design.QhCalendarPageHeader
+import com.qinghui.tasks.design.QhCalendarSelectedDayTasks
+import com.qinghui.tasks.design.QhCalendarYearView
 import com.qinghui.tasks.design.QhChip
+import com.qinghui.tasks.design.QhConfirmDialog
 import com.qinghui.tasks.design.QhDatePickerDialog
+import com.qinghui.tasks.design.QhEditCategoryDialog
+import com.qinghui.tasks.design.QhIcon
+import com.qinghui.tasks.design.QhIconButton
+import com.qinghui.tasks.design.QhIcons
+import com.qinghui.tasks.design.QhMatrixQuadrant
+import com.qinghui.tasks.design.QhMatrixSection
+import com.qinghui.tasks.design.QhNewProjectDialog
+import com.qinghui.tasks.design.QhIcons as Icons
 import com.qinghui.tasks.design.QhOutlinedTextField
 import com.qinghui.tasks.design.QhRadioButton
+import com.qinghui.tasks.design.QhS3Settings
 import com.qinghui.tasks.design.QhSwitch
+import com.qinghui.tasks.design.QhSyncConflictDialog
+import com.qinghui.tasks.design.QhSyncServerSettings
+import com.qinghui.tasks.design.QhSyncSettings
+import com.qinghui.tasks.design.QhTagNameDialog
 import com.qinghui.tasks.design.QhTaskCheckbox
+import com.qinghui.tasks.design.QhTaskRow
 import com.qinghui.tasks.design.QhTimePickerDialog
 import org.junit.Assert.*
 import org.junit.Rule
@@ -42,6 +65,8 @@ import org.junit.runner.RunWith
 import kotlin.math.abs
 import java.time.YearMonth
 import java.time.LocalDate
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
 
 @RunWith(AndroidJUnit4::class)
 class InteractionRegressionTest {
@@ -118,7 +143,7 @@ class InteractionRegressionTest {
     fun taskEditorAddsChecklistInlineBelowDescription() {
         compose.setContent {
             TestTheme {
-                TaskEditorSheet(
+                QhTaskEditor(
                     initialTask = Task(id = "editor-test", title = "编辑测试", note = "描述"),
                     saving = false,
                     initialTitle = "",
@@ -152,7 +177,7 @@ class InteractionRegressionTest {
         var edits = 0
         compose.setContent {
             TestTheme {
-                TaskRow(
+                QhTaskRow(
                     task = task,
                     categories = emptyList(),
                     projects = TaskProject.defaultProjects,
@@ -175,10 +200,176 @@ class InteractionRegressionTest {
     }
 
     @Test
+    fun qhTaskRowKeepsCompletionAndRepeatSkipActions() {
+        val task = Task(
+            id = "repeat-row-test",
+            title = "重复任务行",
+            dueDate = Task.today(),
+            repeatInstanceDate = Task.today(),
+        )
+        var toggles = 0
+        var skips = 0
+        compose.setContent {
+            TestTheme {
+                QhTaskRow(
+                    task = task,
+                    categories = emptyList(),
+                    projects = TaskProject.defaultProjects,
+                    kanbanStatuses = emptyList(),
+                    referenceDate = Task.today(),
+                    onToggle = { toggles++ },
+                    onEdit = {},
+                    onSkipInstance = { skips++ },
+                )
+            }
+        }
+        compose.onNodeWithContentDescription("完成：重复任务行").performClick()
+        compose.runOnIdle { assertEquals(1, toggles) }
+        compose.onNodeWithContentDescription("重复任务操作").performClick()
+        compose.onNodeWithText("跳过本次").performClick()
+        compose.runOnIdle { assertEquals(1, skips) }
+    }
+
+    @Test
+    fun qhTaskRowKeepsExternalCalendarReadOnlyPresentation() {
+        val task = Task(
+            id = "external::gallery-event",
+            title = "外部日程",
+            dueDate = Task.today(),
+            categoryId = "external",
+            projectId = "external",
+        )
+        compose.setContent {
+            TestTheme {
+                QhTaskRow(
+                    task = task,
+                    categories = emptyList(),
+                    projects = TaskProject.defaultProjects,
+                    kanbanStatuses = emptyList(),
+                    referenceDate = Task.today(),
+                    onToggle = {},
+                    onEdit = {},
+                    onSkipInstance = null,
+                )
+            }
+        }
+        compose.onNodeWithContentDescription("外部日程").assertIsDisplayed()
+        compose.onAllNodes(isToggleable()).assertCountEquals(0)
+    }
+
+    @Test
+    fun qhIconButtonKeeps48DpTouchTarget() {
+        compose.setContent {
+            TestTheme {
+                QhIconButton(onClick = {}) {
+                    QhIcon(QhIcons.Filled.Menu, contentDescription = "菜单")
+                }
+            }
+        }
+
+        compose.onNodeWithContentDescription("菜单")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun qhButtonLoadingKeepsContentWidth() {
+        compose.setContent {
+            TestTheme {
+                androidx.compose.foundation.layout.Column {
+                    QhButton(onClick = {}, modifier = Modifier.testTag("button-normal")) {
+                        Text("保存任务")
+                    }
+                    QhButton(
+                        onClick = {},
+                        modifier = Modifier.testTag("button-loading"),
+                        loading = true,
+                    ) {
+                        Text("保存任务")
+                    }
+                }
+            }
+        }
+
+        val normal = compose.onNodeWithTag("button-normal").fetchSemanticsNode().size.width
+        val loading = compose.onNodeWithTag("button-loading").fetchSemanticsNode().size.width
+        assertEquals(normal, loading)
+    }
+
+    @Test
+    fun parityFixtureMapsSharedTasksAndRelativeDates() {
+        val fixture = QhParityFixture.load(
+            InstrumentationRegistry.getInstrumentation().targetContext,
+            LocalDate.of(2026, 11, 17),
+        )
+
+        assertEquals(1, fixture.version)
+        assertEquals(10, fixture.tasks.size)
+        assertEquals(4, fixture.tasksForScreen("today").size)
+        assertEquals(2, fixture.tasksForScreen("inbox").size)
+        assertEquals(1, fixture.tasksForScreen("editor").size)
+        assertEquals(5, fixture.tasksForScreen("calendar").size)
+        assertEquals(4, fixture.tasksForScreen("matrix").size)
+
+        val overdue = fixture.tasks.first { it.id == "golden_overdue" }
+        assertEquals("2026-11-16", overdue.dueDate)
+        assertEquals("finance", overdue.categoryId)
+        assertEquals(TaskPriority.HIGH, overdue.priority)
+        assertEquals(listOf("tag_week"), TaskTagIds.decode(overdue.tagIdsJson))
+
+        val today = fixture.tasks.first { it.id == "golden_today" }
+        assertEquals("18:00", today.dueTime)
+        assertEquals("project_release", today.projectId)
+        assertEquals("work", today.categoryId)
+        assertEquals(2, TaskTagIds.decode(today.tagIdsJson).size)
+        assertEquals(3, TaskChecklistItems.decode(today.checklistItemsJson).size)
+        assertEquals("https://example.com/qh", today.url)
+
+        val repeat = fixture.tasks.first { it.id == "golden_repeat" }
+        assertTrue(repeat.repeatJson.contains("\"type\":\"weekly\""))
+        val undated = fixture.tasks.first { it.id == "golden_matrix_normal" }
+        assertEquals("", undated.dueDate)
+    }
+
+    @Test
+    fun matrixQuadrantsKeepIndependentScrollPositions() {
+        val leftTasks = (0 until 14).map {
+            Task(id = "left-$it", title = "左任务 $it", dueDate = Task.today())
+        }
+        val rightTasks = (0 until 14).map {
+            Task(id = "right-$it", title = "右任务 $it", dueDate = Task.today())
+        }
+        compose.setContent {
+            TestTheme {
+                Row(Modifier.fillMaxSize().height(520.dp)) {
+                    QhMatrixQuadrant(
+                        section = QhMatrixSection("左象限", "独立滚动", Color.Red, Color(0xFFFFF1F0)),
+                        tasks = leftTasks,
+                        contentKey = "left",
+                        onTaskClick = {},
+                        modifier = Modifier.weight(1f),
+                    )
+                    QhMatrixQuadrant(
+                        section = QhMatrixSection("右象限", "保持位置", Color.Blue, Color(0xFFEDF1FF)),
+                        tasks = rightTasks,
+                        contentKey = "right",
+                        onTaskClick = {},
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithTag("matrix-quadrant-左象限").performScrollToIndex(10)
+        compose.onNodeWithText("左任务 10").assertIsDisplayed()
+        compose.onNodeWithText("右任务 0").assertIsDisplayed()
+    }
+
+    @Test
     fun repeatSettingsAreReachableFromPrimaryEditor() {
         compose.setContent {
             TestTheme {
-                TaskEditorSheet(
+                QhTaskEditor(
                     initialTask = Task(id = "repeat-editor-test", title = "重复编辑", dueDate = "2026-11-14"),
                     saving = false,
                     initialTitle = "",
@@ -213,7 +404,7 @@ class InteractionRegressionTest {
         var dismissed = 0
         compose.setContent {
             TestTheme {
-                TaskEditorSheet(
+                QhTaskEditor(
                     initialTask = Task(id = "discard-test", title = "原任务", dueDate = "2026-11-16"),
                     saving = false,
                     initialTitle = "",
@@ -237,10 +428,161 @@ class InteractionRegressionTest {
             }
         }
         compose.onNodeWithTag("editor-title").performTextReplacement("修改后的任务")
-        compose.onNodeWithContentDescription("关闭编辑").performClick()
+        compose.onNodeWithContentDescription("返回编辑").performClick()
         compose.onNodeWithText("放弃未保存的修改？").assertIsDisplayed()
         compose.onNodeWithText("继续编辑").performClick()
         compose.runOnIdle { assertEquals(0, dismissed) }
+    }
+
+    @Test
+    fun qhCalendarAgendaOpensTasksAndCreatesFromEmptySlot() {
+        val date = LocalDate.now().toString()
+        val task = Task(
+            id = "agenda-task",
+            title = "时间轴任务",
+            dueDate = date,
+            dueTime = "09:00",
+        )
+        var openedTask: Task? = null
+        var addedDate: String? = null
+        var addedTime: String? = null
+        compose.setContent {
+            TestTheme {
+                QhCalendarAgenda(
+                    selectedDate = date,
+                    mode = CalendarViewMode.ThreeDay,
+                    tasks = listOf(task),
+                    onSelectDate = {},
+                    onSwipeRange = {},
+                    onTaskClick = { openedTask = it },
+                    onAddSlot = { slotDate, slotTime ->
+                        addedDate = slotDate
+                        addedTime = slotTime
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
+        compose.onNodeWithText("时间轴任务").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(task, openedTask) }
+        compose.onNodeWithTag("agenda-slot-$date-10").performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals(date, addedDate)
+            assertEquals("10:00", addedTime)
+        }
+    }
+
+    @Test
+    fun qhCalendarAgendaDateStripRequestsOneSwipeRangePerGesture() {
+        var direction = 0
+        compose.setContent {
+            TestTheme {
+                QhCalendarAgenda(
+                    selectedDate = LocalDate.now().toString(),
+                    mode = CalendarViewMode.ThreeDay,
+                    tasks = emptyList(),
+                    onSelectDate = {},
+                    onSwipeRange = { direction += it },
+                    onTaskClick = {},
+                    onAddSlot = { _, _ -> },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
+        compose.onNodeWithTag("agenda-date-strip").performTouchInput {
+            swipeLeft(durationMillis = 180)
+        }
+        compose.runOnIdle { assertEquals(1, direction) }
+    }
+
+    @Test
+    fun qhTaskEditorSavesStableDraftAndShowsRepeatedOccurrenceScope() {
+        val date = LocalDate.now().toString()
+        val task = Task(
+            id = "editor-save",
+            title = "编辑器任务",
+            note = "固定描述",
+            dueDate = date,
+            repeatSeriesId = "series-editor-save",
+            repeatInstanceDate = date,
+        )
+        var saved: QhTaskEditorResult? = null
+        compose.setContent {
+            TestTheme {
+                QhTaskEditor(
+                    initialTask = task,
+                    saving = false,
+                    initialTitle = "",
+                    initialNote = "",
+                    categories = listOf(TaskCategory("work", "工作", "#E26966")),
+                    kanbanStatuses = emptyList(),
+                    projects = TaskProject.defaultProjects,
+                    taskOptions = emptyList(),
+                    defaultProjectId = "inbox",
+                    defaultCategoryId = "work",
+                    defaultTagIdsJson = "",
+                    defaultPriority = TaskPriority.NONE,
+                    defaultDueDate = date,
+                    defaultDueTime = "09:00",
+                    defaultReminderTimesJson = "",
+                    onDismiss = {},
+                    onProjectTagsChanged = { _, _ -> },
+                    onSave = { saved = it },
+                    onDelete = {},
+                )
+            }
+        }
+
+        compose.onNodeWithContentDescription("保存任务").performClick()
+        compose.runOnIdle {
+            assertEquals("编辑器任务", saved?.title)
+            assertEquals("固定描述", saved?.note)
+            assertEquals(date, saved?.date)
+        }
+
+        compose.onNodeWithContentDescription("更多设置").performClick()
+        compose.onNodeWithText("更多设置 · 本次").assertIsDisplayed()
+        compose.onNodeWithText("跳过本次").performClick()
+        compose.onNodeWithText("这只会跳过当前日期的一次重复任务，其他日期不受影响。").assertIsDisplayed()
+    }
+
+    @Test
+    fun qhTaskEditorDeleteRequiresConfirmation() {
+        val task = Task(id = "editor-delete", title = "待删除任务", dueDate = Task.today())
+        var deleted: Task? = null
+        compose.setContent {
+            TestTheme {
+                QhTaskEditor(
+                    initialTask = task,
+                    saving = false,
+                    initialTitle = "",
+                    initialNote = "",
+                    categories = emptyList(),
+                    kanbanStatuses = emptyList(),
+                    projects = TaskProject.defaultProjects,
+                    taskOptions = emptyList(),
+                    defaultProjectId = "inbox",
+                    defaultCategoryId = "life",
+                    defaultTagIdsJson = "",
+                    defaultPriority = TaskPriority.NONE,
+                    defaultDueDate = "",
+                    defaultDueTime = "",
+                    defaultReminderTimesJson = "",
+                    onDismiss = {},
+                    onProjectTagsChanged = { _, _ -> },
+                    onSave = {},
+                    onDelete = { deleted = it },
+                )
+            }
+        }
+
+        compose.onNodeWithContentDescription("更多设置").performClick()
+        compose.onNodeWithText("删除任务").performClick()
+        compose.onNodeWithText("删除任务？").assertIsDisplayed()
+        compose.onNodeWithText("删除").performClick()
+        compose.runOnIdle { assertEquals(task, deleted) }
     }
 
     @Test
@@ -410,7 +752,7 @@ class InteractionRegressionTest {
     fun httpSettingsShowsAccountLoginAndRegistrationFields() {
         compose.setContent {
             TestTheme {
-                HttpSettingsDialog(
+                QhSyncServerSettings(
                     initialUrl = "https://tasks.example.com",
                     accountEmail = "",
                     accountDisplayName = "",
@@ -433,6 +775,258 @@ class InteractionRegressionTest {
         compose.onNodeWithText("注册").performClick()
         compose.onNodeWithText("显示名称").assertIsDisplayed()
         compose.onNodeWithText("注册并同步").assertIsDisplayed()
+    }
+
+    @Test
+    fun qhSyncServerSettingsValidatesFormAndSubmitsCredentials() {
+        var submitted: List<Any> = emptyList()
+        compose.setContent {
+            TestTheme {
+                QhSyncServerSettings(
+                    initialUrl = "tasks.example.com",
+                    accountEmail = "",
+                    accountDisplayName = "",
+                    workspaceName = "",
+                    loggedIn = false,
+                    initialAutoSync = true,
+                    syncStatus = "",
+                    syncing = false,
+                    syncingMessage = "",
+                    onDismiss = {},
+                    onAuthenticate = { url, register, displayName, email, password, autoSync ->
+                        submitted = listOf(url, register, displayName, email, password, autoSync)
+                    },
+                    onLogout = {},
+                )
+            }
+        }
+        compose.onNodeWithText("登录并同步").assertIsNotEnabled()
+        compose.onNodeWithTag("qh-sync-url").performTextReplacement("https://tasks.example.com")
+        compose.onNodeWithTag("qh-sync-email").performTextReplacement("me@example.com")
+        compose.onNodeWithTag("qh-sync-password").performTextReplacement("short")
+        compose.onNodeWithText("登录并同步").assertIsNotEnabled()
+        compose.onNodeWithTag("qh-sync-password").performTextReplacement("password123")
+        compose.onNodeWithText("登录并同步").assertIsEnabled().performClick()
+        compose.runOnIdle {
+            assertEquals("https://tasks.example.com", submitted[0])
+            assertEquals(false, submitted[1])
+            assertEquals("me@example.com", submitted[3])
+            assertEquals("password123", submitted[4])
+            assertEquals(true, submitted[5])
+        }
+    }
+
+    @Test
+    fun qhSyncSettingsShowsSectionsAndOpensServerSettings() {
+        var dismissed = 0
+        var openedServer = 0
+        compose.setContent {
+            TestTheme {
+                QhSyncSettings(
+                    initialUrl = "",
+                    tokenAlreadySaved = false,
+                    initialAutoSync = true,
+                    httpConfigured = false,
+                    httpAutoSync = false,
+                    lastSyncAt = 0L,
+                    syncStatus = "",
+                    syncing = false,
+                    syncingMessage = "",
+                    conflictCount = 0,
+                    onDismiss = { dismissed++ },
+                    onOpenHttp = { openedServer++ },
+                    onOpenS3 = {},
+                    onOpenConflicts = {},
+                    onSave = { _, _ -> },
+                    onAutoSyncChanged = {},
+                    onHttpAutoSyncChanged = {},
+                    onTestConnection = { _, _ -> },
+                    onSync = {},
+                    onExportBackup = {},
+                    onImportBackup = {},
+                )
+            }
+        }
+        compose.onNodeWithText("清辉服务器").assertIsDisplayed()
+        compose.onNodeWithText("配置").performClick()
+        compose.runOnIdle { assertEquals(1, openedServer) }
+        compose.onNodeWithText("思源兼容同步（可选）").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("本地 JSON 备份").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("关闭").performClick()
+        compose.runOnIdle { assertEquals(1, dismissed) }
+    }
+
+    @Test
+    fun qhS3SettingsSavesAndConfirmsClear() {
+        var cleared = 0
+        var saved = 0
+        compose.setContent {
+            TestTheme {
+                QhS3Settings(
+                    initialEndpoint = "https://s3.example.com",
+                    initialBucket = "qinghui",
+                    initialObjectKey = "qinghui/tasks.json",
+                    initialRegion = "us-east-1",
+                    initialAccessKeyId = "AKIAEXAMPLE",
+                    secretAlreadySaved = true,
+                    syncing = false,
+                    syncingMessage = "",
+                    syncStatus = "",
+                    onDismiss = {},
+                    onSave = { _, _, _, _, _, _ ->
+                        saved++
+                        true
+                    },
+                    onTestConnection = {},
+                    onSync = {},
+                    onClear = { cleared++ },
+                )
+            }
+        }
+        compose.onNodeWithText("Endpoint").assertIsDisplayed()
+        compose.onNodeWithText("Bucket").assertIsDisplayed()
+        compose.onNodeWithText("对象路径").assertIsDisplayed()
+        compose.onNodeWithText("Region").assertIsDisplayed()
+        compose.onNodeWithText("Access Key ID").assertIsDisplayed()
+        compose.onNodeWithText("Secret Access Key（留空保留已保存值）").assertIsDisplayed()
+        compose.onNodeWithText("清除配置").performClick()
+        compose.onNodeWithText("清除 S3 配置？").assertIsDisplayed()
+        compose.onNodeWithText("清除").performClick()
+        compose.runOnIdle { assertEquals(1, cleared) }
+        compose.onNodeWithText("保存并同步").performClick()
+        compose.runOnIdle { assertEquals(1, saved) }
+    }
+
+    @Test
+    fun qhSyncConflictDialogResolvesPhoneAndRemoteChoices() {
+        val phoneTask = Task(
+            id = "sync-conflict-phone",
+            title = "手机上的任务",
+            httpConflictRemoteJson = """{"title":"服务器版本"}""",
+        )
+        val remoteDeletedTask = Task(
+            id = "sync-conflict-deleted",
+            title = "服务器已删除",
+            httpConflictRemoteDeleted = true,
+        )
+        val resolutions = mutableListOf<Pair<String, Boolean>>()
+        compose.setContent {
+            TestTheme {
+                QhSyncConflictDialog(
+                    tasks = listOf(phoneTask, remoteDeletedTask),
+                    onDismiss = {},
+                    onResolve = { task, useRemote -> resolutions += task.id to useRemote },
+                )
+            }
+        }
+        compose.onAllNodesWithText("保留手机版")[0].performClick()
+        compose.onNodeWithText("采用远端删除").performClick()
+        compose.runOnIdle {
+            assertEquals(
+                listOf("sync-conflict-phone" to false, "sync-conflict-deleted" to true),
+                resolutions,
+            )
+        }
+    }
+
+    @Test
+    fun qhNewProjectDialogValidatesAndCreatesTrimmedName() {
+        var createdName = ""
+        compose.setContent {
+            TestTheme {
+                QhNewProjectDialog(
+                    onDismiss = {},
+                    onCreate = { createdName = it },
+                )
+            }
+        }
+        compose.onNodeWithText("创建").assertIsNotEnabled()
+        compose.onNodeWithTag("qh-new-project-name").performTextInput("  工作  ")
+        compose.onNodeWithText("创建").assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals("工作", createdName) }
+    }
+
+    @Test
+    fun qhEditCategoryDialogSavesNameColorAndIcon() {
+        var saved: Triple<String, String, String>? = null
+        val category = TaskCategory(id = "work", name = "工作", color = "#E26D68", icon = "🎯")
+        compose.setContent {
+            TestTheme {
+                QhEditCategoryDialog(
+                    category = category,
+                    onDismiss = {},
+                    onSave = { name, color, icon -> saved = Triple(name, color, icon) },
+                )
+            }
+        }
+        compose.onNodeWithTag("qh-edit-category-name").performTextReplacement("项目")
+        compose.onNodeWithText("保存").performClick()
+        compose.runOnIdle {
+            assertEquals("项目", saved?.first)
+            assertEquals("#E26D68", saved?.second)
+            assertEquals("🎯", saved?.third)
+        }
+    }
+
+    @Test
+    fun qhTagNameDialogCreatesTagForSelectedProject() {
+        var confirmed: Pair<String, String>? = null
+        compose.setContent {
+            TestTheme {
+                QhTagNameDialog(
+                    title = "新建标签",
+                    projects = listOf(
+                        TaskProject(id = "inbox", name = "收集箱", color = "#5479D4"),
+                        TaskProject(id = "work", name = "工作", color = "#61B69E"),
+                    ),
+                    initialProjectId = "work",
+                    onDismiss = {},
+                    onConfirm = { projectId, name -> confirmed = projectId to name },
+                )
+            }
+        }
+        compose.onNodeWithText("新建标签").assertIsDisplayed()
+        compose.onNodeWithTag("qh-tag-name").performTextInput("紧急")
+        compose.onNodeWithText("保存").performClick()
+        compose.runOnIdle { assertEquals("work" to "紧急", confirmed) }
+    }
+
+    @Test
+    fun qhConfirmDialogRunsConfirmAndDismissActions() {
+        var visible by mutableStateOf(true)
+        var confirmed = 0
+        var dismissed = 0
+        compose.setContent {
+            TestTheme {
+                if (visible) {
+                    QhConfirmDialog(
+                        title = "删除筛选器？",
+                        message = "将删除当前筛选器，任务不会被删除。",
+                        confirmLabel = "删除",
+                        destructive = true,
+                        onConfirm = {
+                            confirmed++
+                            visible = false
+                        },
+                        onDismiss = {
+                            dismissed++
+                            visible = false
+                        },
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText("删除筛选器？").assertIsDisplayed()
+        compose.onNodeWithText("删除").performClick()
+        compose.runOnIdle {
+            assertEquals(1, confirmed)
+            visible = true
+        }
+        compose.onNodeWithText("取消").performClick()
+        compose.runOnIdle {
+            assertEquals(1, dismissed)
+            assertEquals(1, confirmed)
+        }
     }
 
     @Test
@@ -478,7 +1072,7 @@ class InteractionRegressionTest {
         var panelMeasures = 0
         compose.setContent {
             TestTheme {
-                AnimatedMonthPage(
+                QhCalendarMonthPage(
                     month = YearMonth.of(2026, 11), selectedDate = "2026-11-14",
                     tasksByDate = emptyMap(), categories = emptyList(), schedule = true,
                     expandedDate = expanded, anchorDate = "2026-11-14",
@@ -521,7 +1115,7 @@ class InteractionRegressionTest {
         compose.setContent {
             TestTheme {
                 Box(Modifier.fillMaxSize()) {
-                    CalendarMonthPager(
+                    QhCalendarMonthPager(
                         selectedDate = selected,
                         tasks = tasks,
                         categories = emptyList(),
@@ -549,6 +1143,176 @@ class InteractionRegressionTest {
             expected = expected.plusMonths(direction.toLong())
             compose.waitUntil(3_000) { YearMonth.parse(selected.take(7)) == expected }
             assertEquals(expected, YearMonth.parse(selected.take(7)))
+        }
+    }
+
+    @Test
+    fun calendarFilterStripTogglesSourcesAndMenus() {
+        var selectedCategories by mutableStateOf(emptySet<String>())
+        var selectedProject by mutableStateOf("全部")
+        var selectedTag by mutableStateOf("全部")
+        val projects = listOf(
+            TaskProject(
+                id = "inbox",
+                name = "收集箱",
+                color = "#4D6EF5",
+                tags = listOf(com.qinghui.tasks.data.ProjectTag("tag_week", "本周")),
+            ),
+            TaskProject(
+                id = "release",
+                name = "产品发布",
+                color = "#E26966",
+                tags = listOf(com.qinghui.tasks.data.ProjectTag("tag_design", "设计")),
+            ),
+        )
+        compose.setContent {
+            TestTheme {
+                QhCalendarFilterStrip(
+                    categories = listOf(
+                        TaskCategory("work", "工作", "#E26966"),
+                        TaskCategory("study", "学习", "#4D6EF5"),
+                    ),
+                    projects = projects,
+                    selectedCategoryIds = selectedCategories,
+                    selectedProjectId = selectedProject,
+                    selectedTagId = selectedTag,
+                    onToggleCategory = { id ->
+                        selectedCategories = if (id in selectedCategories) {
+                            selectedCategories - id
+                        } else {
+                            selectedCategories + id
+                        }
+                    },
+                    onClearCategories = { selectedCategories = emptySet() },
+                    onSelectProject = { selectedProject = it },
+                    onSelectTag = { selectedTag = it },
+                )
+            }
+        }
+
+        compose.onNodeWithText("全部来源").assertIsSelected()
+        compose.onNodeWithTag("calendar-filter-category-work").performClick()
+        compose.runOnIdle { assertEquals(setOf("work"), selectedCategories) }
+        compose.onNodeWithTag("calendar-filter-project").performClick()
+        compose.onNodeWithText("产品发布").performClick()
+        compose.runOnIdle { assertEquals("release", selectedProject) }
+        compose.onNodeWithTag("calendar-filter-tag").performClick()
+        compose.onNodeWithText("#设计").performClick()
+        compose.runOnIdle { assertEquals("tag_design", selectedTag) }
+    }
+
+    @Test
+    fun calendarYearViewPreservesSelectedDayWhenOpeningMonth() {
+        var openedMonth = ""
+        compose.setContent {
+            TestTheme {
+                Box(Modifier.fillMaxSize()) {
+                    QhCalendarYearView(
+                        selectedDate = "2026-11-17",
+                        displayedYear = "2026",
+                        tasks = listOf(Task(id = "year-task", title = "年视图任务", dueDate = "2026-11-17")),
+                        onSelectMonth = { openedMonth = it },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithTag("calendar-year-view").assertIsDisplayed()
+        compose.onNodeWithTag("calendar-year-month-1").assertIsDisplayed()
+        compose.onNodeWithTag("calendar-year-month-11").performClick()
+        compose.runOnIdle { assertEquals("2026-11-17", openedMonth) }
+        compose.onNodeWithTag("calendar-year-month-12").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals("2026-12-17", openedMonth) }
+    }
+
+    @Test
+    fun calendarPageHeaderNavigatesAndChangesModeFromOverflow() {
+        var previous = 0
+        var next = 0
+        var selectedMode: CalendarViewMode? = null
+        compose.setContent {
+            TestTheme {
+                QhCalendarPageHeader(
+                    selectedDate = "2026-11-17",
+                    calendarViewMode = CalendarViewMode.Month,
+                    calendarMonthStyle = CalendarMonthStyle.Schedule,
+                    calendarWeekGrid = true,
+                    pendingCount = 3,
+                    searchOpen = false,
+                    onPrevious = { previous++ },
+                    onNext = { next++ },
+                    onToday = {},
+                    onPickDate = {},
+                    onSelectMode = { selectedMode = it },
+                    onSelectMonthStyle = {},
+                    onToggleWeekGrid = {},
+                    onOpenDrawer = {},
+                    onToggleSearch = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("2026年11月").assertIsDisplayed()
+        compose.onNodeWithContentDescription("上一个时间段").performClick()
+        compose.onNodeWithContentDescription("下一个时间段").performClick()
+        compose.runOnIdle {
+            assertEquals(1, previous)
+            assertEquals(1, next)
+        }
+        compose.onNodeWithTag("calendar-overflow-menu").performClick()
+        compose.onNodeWithText("3日视图").performClick()
+        compose.runOnIdle { assertEquals(CalendarViewMode.ThreeDay, selectedMode) }
+    }
+
+    @Test
+    fun selectedDayTasksKeepEmptyAddEditCloseAndRepeatActions() {
+        var tasks by mutableStateOf<List<Task>>(emptyList())
+        var added = 0
+        var closed = 0
+        var edits = 0
+        var skipped = 0
+        val date = LocalDate.now()
+        compose.setContent {
+            TestTheme {
+                QhCalendarSelectedDayTasks(
+                    date = date,
+                    tasks = tasks,
+                    categories = emptyList(),
+                    projects = TaskProject.defaultProjects,
+                    kanbanStatuses = emptyList(),
+                    completedMode = CompletedTasksMode.Collapse,
+                    onAdd = { added++ },
+                    onClose = { closed++ },
+                    onTaskToggle = {},
+                    onTaskEdit = { edits++ },
+                    onTaskQuickActions = {},
+                    onSkipOccurrence = { skipped++ },
+                )
+            }
+        }
+
+        compose.onNodeWithText("当天没有安排").assertIsDisplayed()
+        compose.runOnIdle {
+            tasks = listOf(
+                Task(
+                    id = "selected-day-task",
+                    title = "选中日任务",
+                    dueDate = date.toString(),
+                    repeatInstanceDate = date.toString(),
+                ),
+            )
+        }
+        compose.onNodeWithText("选中日任务").performClick()
+        compose.onNodeWithContentDescription("在当天添加任务").performClick()
+        compose.onNodeWithContentDescription("收起当天日程").performClick()
+        compose.onNodeWithContentDescription("重复任务操作").performClick()
+        compose.onNodeWithText("跳过本次").performClick()
+        compose.runOnIdle {
+            assertEquals(1, edits)
+            assertEquals(1, added)
+            assertEquals(1, closed)
+            assertEquals(1, skipped)
         }
     }
 

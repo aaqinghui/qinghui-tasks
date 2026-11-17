@@ -1,0 +1,263 @@
+# Android Qh Gallery 与页面金标验收
+
+日期：2026-11-17
+
+设备：`emulator-5556`（`sdk_phone64_arm64`，物理 1080×2400 / density 420）。
+
+参考视口：临时设为 1170×2532 / density 480，即 390×844 逻辑尺寸；截图完成后
+已恢复物理显示。测试数据来自 debug-only `QhGoldenSeedActivity`，不写入 release，
+不含真实用户数据。
+
+## 1. 构建与自动化
+
+以下命令全部通过：
+
+```bash
+./gradlew :app:testDebugUnitTest
+./gradlew :app:assembleDebug
+./gradlew :app:lintDebug
+./gradlew :app:assembleDebugAndroidTest
+./gradlew :app:assembleRelease
+./gradlew :device-tests:assembleDebug
+```
+
+- JVM 单测：76 个，0 失败。
+- Lint：0 error，85 warning。
+- Compose 交互回归：44 个，84.156 秒，全部通过。
+- 独立 `DevicePerformanceTest`：2/2，11.701 秒，通过（基础 R8 交互，不是 500 条门禁）。
+- `tools/qh_usage_audit.sh`：
+  - 页面层 Material3 视觉组件：0；
+  - 页面层直接 Material3 `Icon`：0；
+  - 页面层直接 Material Icons 导入：0；
+  - 原生日期/时间选择器：0；
+  - 统一 SVG 图标：46；
+  - QhIcon 内部临时 Material 映射：0；
+  - 页面层 `MaterialTheme.colorScheme` 取色：0。
+
+图标预览与浅色/深色 Gallery：
+
+![统一图标总览](evidence/icons/qh-icons-overview.png)
+
+![Gallery 图标浅色](evidence/icons/gallery-light.png)
+
+![Gallery 图标深色](evidence/icons/gallery-dark.png)
+
+本轮按要求未运行 500 条 Release 性能门禁。
+
+## 2. Gallery
+
+390×844 逻辑视口下重新生成：
+
+- 浅色冷启动、深色冷启动均成功，状态栏与系统导航栏完整。
+- `QhButton` secondary 固定为 `BlueSoft + Ink`：
+  - 浅色 `#EDF1FF / #182033`，约 `14.4:1`；
+  - 深色 `#232C4C / #E7EBF5`，约 `11.46:1`。
+- `QhTextButton`、`QhChip` 在深色首选色不足 4.5:1 时回退到 `Ink`；
+  `QhSnackbar` message/action 对比度约 `13.61:1 / 11.46:1`。
+- Gallery 数据与 `design/parity/gallery-data.json` 字节一致，任务行备注不再重复日期。
+- `QhIconButton` 的 48dp 触控区由 `InteractionRegressionTest` 覆盖；深浅色
+  Gallery、任务页、矩阵、日历和设置均完成 tint 走查。
+
+截图：
+
+![Gallery 浅色](evidence/gallery-light.png)
+
+![Gallery 深色](evidence/gallery-dark.png)
+
+![Gallery 任务行与反馈状态](evidence/gallery-states.png)
+
+## 3. 页面金标
+
+固定任务、导航步骤和全部截图索引见 `docs/android/PARITY_REFERENCE.md`。
+页面金标任务来自 `design/parity/fixtures.json v1`；debug asset 与共享文件字节一致，
+`QhGoldenSeedActivity` 不再包含手写任务清单。
+
+覆盖：
+
+- 今天：逾期、今天、已完成分区。
+- 收集箱：`工作 · #本周` 分类和标签筛选。
+- 快速录入：标题、描述、日期、18:00 提醒。
+- 任务编辑器：标题、描述、检查清单、日期、每周重复入口。
+- 任务编辑器高级：分类、上级任务、结束时间、提醒、看板、链接、删除。
+- 日历：日程月历展开当天任务。
+- 日历筛选：横向分类、全部来源、清单和标签菜单。
+- 月份 Pager：跟手翻月、单次最多一月、可中断。
+- 年视图：12 个月缩略点阵、任务计数和月份点击。
+- 页头与溢出菜单：标题、前后月、视图模式、月历样式和周网格动作。
+- 选中日任务卡：添加、关闭、任务编辑、完成、重复实例菜单和空态。
+- 三日时间轴：当前时间线、自动定位、任务条和日期条。
+- 矩阵：四个象限均有任务卡。
+- 设置：主题、字号、品牌配色；第二张覆盖底栏顺序。
+- 深色补：今天、快速录入、日历、设置。
+- 200% 字体：今天和快速录入。
+
+截图位置：
+
+- `docs/android/evidence/pages/today-light.png`
+- `docs/android/evidence/pages/today-dark.png`
+- `docs/android/evidence/pages/inbox-light.png`
+- `docs/android/evidence/pages/quick-add-light.png`
+- `docs/android/evidence/pages/quick-add-dark.png`
+- `docs/android/evidence/pages/task-editor-light.png`
+- `docs/android/evidence/pages/task-editor-top.png`
+- `docs/android/evidence/pages/task-editor-advanced.png`
+- `docs/android/evidence/pages/calendar-expanded-light.png`
+- `docs/android/evidence/pages/calendar-expanded-dark.png`
+- `docs/android/evidence/pages/calendar-year-light.png`
+- `docs/android/evidence/pages/calendar-year-dark.png`
+- `docs/android/evidence/pages/agenda-light.png`
+- `docs/android/evidence/pages/agenda-dark.png`
+- `docs/android/evidence/pages/matrix-light.png`
+- `docs/android/evidence/pages/settings-light.png`
+- `docs/android/evidence/pages/settings-light-bottom.png`
+- `docs/android/evidence/pages/settings-dark.png`
+- `docs/android/evidence/pages/sync-settings-light.png`
+- `docs/android/evidence/pages/sync-server-light.png`
+- `docs/android/evidence/pages/manage-new-project-light.png`
+- `docs/android/evidence/pages/manage-new-tag-light.png`
+- `docs/android/evidence/pages/manage-tags-light.png`
+- `docs/android/evidence/pages/today-font200.png`
+- `docs/android/evidence/pages/matrix-font200.png`
+- `docs/android/evidence/pages/calendar-month-font200.png`
+- `docs/android/evidence/pages/calendar-expanded-font200.png`
+- `docs/android/evidence/pages/calendar-year-font200.png`
+- `docs/android/evidence/pages/quick-add-font200.png`
+- `docs/android/evidence/pages/agenda-font200.png`
+- `docs/android/evidence/pages/task-editor-font200.png`
+- `docs/android/evidence/pages/today-empty.png`
+- `docs/android/evidence/icons/qh-icons-overview.png`
+- `docs/android/evidence/icons/gallery-light.png`
+- `docs/android/evidence/icons/gallery-dark.png`
+
+## 4. 设备交互走查
+
+在 390×844 参考视口完成：
+
+- 快速录入：分享文本 `今天18:00核对发布清单 提前30分钟`，保存后任务
+  `核对发布清单` 出现在今天页，计数从 3 增至 4。
+- 三日时间轴：启动后当前时间线定位到 05:00 附近；点击 18 日 10:00 空档，
+  编辑器以 `11月18日 星期三` 和 `10:00` 打开。
+- 任务编辑：点击任务打开编辑器，控件树包含“保存任务”“更多设置”和任务标题；
+  点保存后编辑器关闭；高级区点“删除任务”会提示“删除重复系列？”并说明影响全部日期。
+- 日历：横向滑动前进一个月后返回；点击当天日期展开任务面板，系统返回收起面板。
+- 日历筛选：取消“工作”后，Work 分类任务消失、逾期/生活/学习任务保留；切到任务页
+  再返回日历，取消状态仍保留。
+- 月份导航：点击“下一个时间段”从 `2026年11月` 进入 `2026年12月`；交互回归验证
+  快速连续滑动仍每次只前进一个月。
+- 年视图：进入 2026 年后点击 12 月，页面切到 `2026年12月`，选中日仍为
+  `2026-12-17`，没有回落到月初。
+- R8 Release：安装 `app-release.apk` 后冷启动成功（`LaunchState: COLD`，
+  `TotalTime` 约 917ms），实际走查任务、矩阵、日历和抽屉设置页。
+- 矩阵：滚动左上象限时右上象限保持位置；点击象限任务卡打开编辑器。
+- 设置：侧栏打开设置，返回后回到今天页。
+- 同步设置：打开“同步与备份”，清辉服务器、思源兼容同步和本地 JSON 备份分区可见；
+  子页返回后恢复设置页。
+- 登录校验：服务器地址非 http(s)、邮箱不含 `@` 或密码少于 8 位时，“登录并同步”禁用；
+  字段补齐后触发登录回调。密码、思源 Token 和 S3 Secret 均提供显示/隐藏切换。
+- 冲突弹窗：手机版与服务器版并列展示，“保留手机版”回调 `useRemote=false`，
+  “采用远端版/远端删除”回调 `useRemote=true`。
+- 管理弹窗：新建清单、编辑分类、标签新建和筛选器删除确认均可在 390×844 下保存或取消；
+  原有颜色、图标和危险色语义不变。
+- 首次保存带提醒任务时系统依次展示通知和精确闹钟授权页；这是 Android 系统权限
+  流程，不属于品牌页面。
+
+## 5. 200% 字体
+
+- 今天页任务标题、备注和元信息改为可换行布局，不再出现单行省略号。
+- 矩阵任务卡在 200% 字体下扩展行数，长标题和元信息不显示省略号。
+- 月历月标题、展开面板标题和任务标题不显示省略号；日期格布局仍可滚动。
+- 年视图在 200% 字体下切换为两列，月份标题不截断，12 月网格可独立滚动。
+- 快速录入标题在大字体下允许多行，sheet 最大高度提高，日期/提醒 chip、
+  “详细设置”和“添加任务”仍可达。
+- 设置、底栏和筛选 chip 保持可点击面积。
+- 时间轴在 200% 字体下扩大小时行高和任务条高度，日期条标题不被截断。
+- 编辑器日期/时间胶囊在 200% 字体下允许两行，保存按钮仍完整可见。
+
+## 6. 残余风险
+
+- 46 个图标已经全部使用 `design/icons/svg/`；QhIcon 内部临时 Material 映射为 0。
+- 任务、矩阵、日历页面的具体编排已迁到 `TaskPage.kt`、`MatrixPage.kt`、
+  `CalendarPage.kt`，纯状态/投影在 `TaskPageState.kt`、`MatrixPageState.kt`、
+  `CalendarPageState.kt`；`MainActivity.kt` 为 3202 行，只保留 App 壳和数据接线。
+- 日历筛选条、月份 Pager、月页展开布局、年视图、页头菜单和选中日任务列表均已独立；
+  `MainActivity.kt` 只保留页面编排、数据投影和回调。
+- 第一批页面 `MaterialTheme.colorScheme.*` 品牌取色为 0。
+- `QhTaskEditor` 已拆为主状态 729 行、顶部栏、高级面板和选择器四个文件；
+  外部 props、回调和 `QhTaskEditorResult` 未改变。
+- 同步设置、服务器登录、S3 和冲突弹窗已迁到 `QhSyncSettings.kt`；页面层只传状态
+  和回调，网络、Keystore 和数据库副作用仍留在 `MainActivity` 既有同步链路。
+- 清单/分类/标签管理弹窗已迁到 `QhManagementDialogs.kt`；归档、删除和筛选器
+  删除确认统一使用 `QhConfirmDialog`。
+- 并排图已生成，但 Harmony 输入不是 390×844 逻辑视口，尚未完成真正同视口金标
+  和同手势录屏。
+- 本轮未重新跑 Release 性能门禁，沿用上一轮模拟器基线仅作参考。
+
+## 7. 双端并排审计
+
+已运行 `tools/qh_parity_goldens.sh`，生成 Gallery 浅/深、今天、快速录入、
+任务编辑器、今天空态和图标覆盖的并排图及差异热图，位于
+`docs/android/evidence/parity/`。P0/P1/P2 明细见 `docs/android/PARITY_DIFF.md`。
+
+Android 自检修复：
+
+- 今天空态改用 `QhEmptyState`，不再使用页面私有的大圆装饰。
+- `QhButton` / `QhTextButton` 强制 `labelLarge`；loading 改为覆盖层，保持内容宽度。
+- `QhTaskRow` 的时间、重复和检查项改用 `QhIcon`，移除 `◷/↻/☑` Unicode 图标。
+
+Harmony 工作树在本轮只读，未修改其未提交改动。
+
+## 8. R8 与交付检查
+
+- Release APK：`app/build/outputs/apk/release/app-release.apk`。
+- 实际 versionName：`1.2.0`；versionCode：`20`；本轮未修改版本号。
+- 文件大小：`2,144,452` bytes（约 2.0 MiB）。
+- SHA-256：
+  `b805a7ae8cc63419bda060056641958e543234380ad626745931177cf51547f5`。
+- `emulator-5556` 安装 release 后冷启动 `COLD`，`TotalTime` 约 516ms；
+  任务、矩阵、日历和设置页均正常打开。
+- 独立设备测试 APK 安装后 `DevicePerformanceTest` 2/2 通过，仅验证 R8 包可启动
+  和基础交互；500 条完整性能门禁仍按用户要求挂起。
+
+## 9. 剩余功能参考金标
+
+新增 `tools/qh_reference_goldens.sh`，在 390×844 逻辑视口下批量生成：
+
+- 同步与备份空态、已登录态、错误态；
+- 思源设置、S3 设置和同步冲突；
+- 新建/编辑清单、分类、标签；
+- 筛选器新建/编辑/删除确认；
+- 任务编辑器高级字段；
+- 外部日历订阅列表、新增和只读详情；
+- 设置浅色、深色和底栏顺序；
+- 已完成归档。
+
+输出目录：`docs/android/evidence/reference/`。每个状态同时保留原始
+`1170×2532` 和 `*-390.png` 归一化图，共 24 组、48 张。生成后已检查：
+
+- 所有原图尺寸为 `1170 × 2532`，归一化图为 `390 × 844`；
+- 24 张原图均非空白，标准差和颜色数通过阈值；
+- 同步已登录态未再出现自动同步错误；错误态为 debug seed 固定文案；
+- 现有页面金标未回归；参考脚本退出码 0。
+
+## 10. 主页面拆分
+
+- `MainActivity.kt`：3202 行，只保留 Activity、主题、导航、抽屉、数据仓库接线和页面切换。
+- `TaskPage.kt`：任务页头、搜索槽位、任务列表/空态和已完成分区编排。
+- `MatrixPage.kt`：矩阵页头和状态色；象限继续由 `QhMatrixQuadrant` 组合。
+- `CalendarPage.kt`：日历页内容、筛选条、月/年/时间轴/列表和选中日任务编排。
+- `TaskPageState.kt` / `MatrixPageState.kt` / `CalendarPageState.kt`：纯投影、
+  排序、月份步进和看板状态选择。
+
+设备走查：
+
+- 今天 → 矩阵：四象限和任务卡正常显示。
+- 矩阵 → 日历：月份标题和月视图任务正常显示。
+- 日历 → 设置：设置页打开，系统返回后恢复日历状态。
+- 页面金标、并排图和 44 个交互回归通过。
+- 500 条性能门禁继续挂起；基础 R8 快速录入设备测试 1/1 通过。
+
+## 11. 发布就绪审计
+
+完整分支审计、提交列表、APK/签名信息、与 Harmony 的合并建议和人工确认清单见
+`docs/android/RELEASE_READINESS.md`。当前 release APK 使用 Android Debug
+证书，只能作为本地验收包，不能作为正式分发包。

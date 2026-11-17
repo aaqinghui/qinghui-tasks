@@ -4,5 +4,14 @@
             android:name=".WidgetPreviewActivity"
             android:exported="true"
             android:label="清辉小组件预览" />
+        <activity
+            android:name=".QhGalleryActivity"
+            android:exported="true"
+            android:label="清辉组件 Gallery"
+            android:theme="@style/Theme.QinghuiTasks" />
+        <activity
+            android:name=".QhGoldenSeedActivity"
+            android:exported="true"
+            android:label="清辉页面金标测试数据" />
     </application>
 </manifest>
