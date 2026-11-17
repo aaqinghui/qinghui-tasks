@@ -43,7 +43,7 @@ export class HttpSettingsStore {
     return HttpSettingsStore.instance;
   }
 
-  async initialize(context: common.UIAbilityContext): Promise<void> {
+  async initialize(context: common.Context): Promise<void> {
     if (this.store !== undefined) {
       return;
     }

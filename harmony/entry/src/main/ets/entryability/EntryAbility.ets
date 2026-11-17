@@ -5,17 +5,31 @@ import { window } from '@kit.ArkUI';
 import { ReminderLaunchIntents } from '../data/ReminderLaunchIntents';
 import { ReminderService } from '../reminders/ReminderService';
 import { ShareLaunchIntents } from '../data/ShareLaunchIntents';
+import { FormLaunchIntents } from '../data/FormLaunchIntents';
+import {
+  subscribeTaskChanged,
+  TaskChangeEvent,
+  TaskChangeListener,
+  unsubscribeTaskChanged
+} from '../data/TaskChangeBus';
+import { TaskFormPublisher } from '../forms/TaskFormPublisher';
 
 const DOMAIN = 0x0000;
 
 export default class EntryAbility extends UIAbility {
   private timeSubscriber: commonEventManager.CommonEventSubscriber | undefined = undefined;
+  private readonly taskFormChangeListener: TaskChangeListener =
+    (event: TaskChangeEvent): void => {
+      TaskFormPublisher.request(this.context);
+    };
 
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     hilog.info(DOMAIN, 'Qinghui', 'EntryAbility created');
+    FormLaunchIntents.capture(want);
     ReminderLaunchIntents.capture(want);
     ShareLaunchIntents.capture(want);
     ShareLaunchIntents.captureExplicit(want);
+    subscribeTaskChanged(this.taskFormChangeListener);
     ReminderService.shared().initialize(this.context).catch((error: Error) => {
       hilog.error(DOMAIN, 'QinghuiReminder', 'Reminder service init failed: %{public}s', error.message);
     });
@@ -23,6 +37,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    FormLaunchIntents.capture(want);
     ReminderLaunchIntents.capture(want);
     ShareLaunchIntents.capture(want);
     ShareLaunchIntents.captureExplicit(want);
@@ -32,6 +47,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onDestroy(): void {
+    unsubscribeTaskChanged(this.taskFormChangeListener);
     if (this.timeSubscriber !== undefined) {
       commonEventManager.unsubscribe(this.timeSubscriber);
       this.timeSubscriber = undefined;
@@ -53,6 +69,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onForeground(): void {
+    TaskFormPublisher.request(this.context);
     ReminderService.shared().reconcile(false).catch((error: Error) => {
       hilog.error(DOMAIN, 'QinghuiReminder', 'Foreground reconcile failed: %{public}s', error.message);
     });
@@ -70,6 +87,7 @@ export default class EntryAbility extends UIAbility {
         ]
       });
       commonEventManager.subscribeToEvent(this.timeSubscriber, () => {
+        TaskFormPublisher.request(this.context);
         ReminderService.shared().reconcile(false).catch((error: Error) => {
           hilog.error(
             DOMAIN,

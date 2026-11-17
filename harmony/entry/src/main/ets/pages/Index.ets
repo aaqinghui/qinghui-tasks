@@ -46,16 +46,22 @@ import {
   subscribeReminderLaunch,
   subscribeReminderNotice,
   subscribeShareLaunch,
+  subscribeFormLaunch,
   subscribeTaskChanged,
   TaskChangeEvent,
   TaskChangeListener,
   unsubscribeReminderLaunch,
   unsubscribeReminderNotice,
   unsubscribeShareLaunch,
+  unsubscribeFormLaunch,
   unsubscribeTaskChanged
 } from '../data/TaskChangeBus';
 import { ReminderLaunchIntents } from '../data/ReminderLaunchIntents';
 import { ShareLaunchIntents } from '../data/ShareLaunchIntents';
+import {
+  FormLaunchIntents,
+  FormLaunchTarget
+} from '../data/FormLaunchIntents';
 import {
   buildMatrixBoard,
   shiftMonth,
@@ -138,6 +144,9 @@ struct Index {
   private readonly shareLaunchListener = (): void => {
     this.consumePendingLaunches();
   };
+  private readonly formLaunchListener = (): void => {
+    this.consumePendingLaunches();
+  };
   private readonly syncListener: SyncStatusListener = (outcome: SyncOutcome): void => {
     if (outcome.status === SyncTaskStatus.success ||
       outcome.status === SyncTaskStatus.conflict) {
@@ -218,6 +227,7 @@ struct Index {
     subscribeReminderNotice(this.noticeListener);
     subscribeReminderLaunch(this.launchListener);
     subscribeShareLaunch(this.shareLaunchListener);
+    subscribeFormLaunch(this.formLaunchListener);
     SyncEngine.shared().subscribe(this.syncListener);
     subscribeExternalCalendarChanged(this.externalCalendarListener);
     this.initialize();
@@ -228,6 +238,7 @@ struct Index {
     unsubscribeReminderNotice(this.noticeListener);
     unsubscribeReminderLaunch(this.launchListener);
     unsubscribeShareLaunch(this.shareLaunchListener);
+    unsubscribeFormLaunch(this.formLaunchListener);
     SyncEngine.shared().unsubscribe(this.syncListener);
     unsubscribeExternalCalendarChanged(this.externalCalendarListener);
   }
@@ -384,6 +395,13 @@ struct Index {
     if (this.loading || this.editorOpen || this.quickAddOpen || this.editorDiscardOpen) {
       return;
     }
+    const formTarget = FormLaunchIntents.takeNext();
+    if (formTarget !== undefined) {
+      this.applyFormLaunch(formTarget);
+      if (this.editorOpen || this.quickAddOpen) {
+        return;
+      }
+    }
     const shareError = ShareLaunchIntents.takeNextError();
     if (shareError.length > 0) {
       this.showSnackbar(shareError, '', '');
@@ -400,6 +418,23 @@ struct Index {
     const taskKey = ReminderLaunchIntents.takeTaskKey();
     if (taskKey.length > 0) {
       this.openEditorById(taskKey);
+    }
+  }
+
+  private applyFormLaunch(target: FormLaunchTarget): void {
+    while (this.pathStack.size() > 0) {
+      this.pathStack.pop(false);
+    }
+    this.drawerOpen = false;
+    this.moreSheetOpen = false;
+    this.bottomSelected = 0;
+    this.selectView(TaskView.todayView()).catch(() => {
+      this.showSnackbar('任务加载失败，请重试。', '', '');
+    });
+    if (target.action === 'task' && target.taskId.length > 0) {
+      this.openEditorById(target.taskKey());
+    } else if (target.action === 'quick_add') {
+      this.openQuickAdd(todayIso());
     }
   }
 
@@ -435,7 +470,7 @@ struct Index {
     this.listRevision += 1;
     console.info(
       `QH task reload: ${this.selectedView.title} active=${this.viewData.activeCount()} ` +
-      `tasks=${this.tasks.length} first=${this.tasks.length > 0 ? this.tasks[0].title : ''}`
+      `tasks=${this.tasks.length}`
     );
   }
 
