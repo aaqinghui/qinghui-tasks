@@ -852,4 +852,3 @@ export function sanitizeImportedFilter(
     filter.deleted
   );
 }
-
