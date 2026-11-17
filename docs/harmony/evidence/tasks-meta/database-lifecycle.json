@@ -1,0 +1,22 @@
+{
+  "generatedAt": "2026-11-17T15:00:45+0800",
+  "freshInstall": {
+    "schemaVersion": 2,
+    "tables": [
+      "categories",
+      "projects",
+      "tags",
+      "tasks"
+    ]
+  },
+  "upgrade": {
+    "from": 1,
+    "to": 2,
+    "addedColumns": [
+      "end_time",
+      "url"
+    ],
+    "retainedTask": "升级保留任务"
+  },
+  "m7SchemaChange": false
+}

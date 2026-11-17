@@ -9,6 +9,8 @@ import calendarViewLogicTest from './CalendarViewLogic.test';
 import behaviorVectorsTest from './BehaviorVectors.test';
 import reminderPlanTest from './ReminderPlan.test';
 import reminderActionsTest from './ReminderActions.test';
+import taskViewLogicTest from './TaskViewLogic.test';
+import taskManagementLogicTest from './TaskManagementLogic.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -22,4 +24,6 @@ export default function testsuite() {
   behaviorVectorsTest();
   reminderPlanTest();
   reminderActionsTest();
+  taskViewLogicTest();
+  taskManagementLogicTest();
 }

@@ -253,3 +253,16 @@
 Gallery 与 M2 任务证据仍在 `docs/harmony/evidence/` 和
 `docs/harmony/evidence/tasks/`。这些旧截图来自 `1320×2232 / 440×744vp`
 实例，只保留作历史记录，不作为 390×844vp parity 金标。
+
+## 6. M7 任务与管理组件
+
+| 组件 | 覆盖 |
+| --- | --- |
+| `TaskListView` | 未来日期分组、跨日/重复实例、已完成折叠与隐藏 |
+| `CompletedArchivePage` | 全部已完成、取消完成、打开编辑、空态和设置父级返回 |
+| `TaskManagementPage` | 清单、分类、标签三分区及归档恢复/引用保护 |
+| `ManagementEditorSheet` | 名称、标签所属清单、颜色和内置 emoji 选择 |
+
+M7 证据目录为 `docs/harmony/evidence/tasks-meta/`，覆盖未来页浅色/深色/200% 字号、
+已完成折叠/展开、归档、设置入口和三类管理页。原图为 `1170×2532`，归一化图为
+`390×844`。
