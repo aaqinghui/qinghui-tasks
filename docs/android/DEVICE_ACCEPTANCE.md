@@ -23,7 +23,7 @@
 
 - JVM 单测：69 个，0 失败。
 - Lint：0 error，85 warning。
-- Compose 交互回归：44 个，93.020 秒，全部通过。
+- Compose 交互回归：44 个，84.156 秒，全部通过。
 - 独立 `DevicePerformanceTest`：2/2，11.701 秒，通过（基础 R8 交互，不是 500 条门禁）。
 - `tools/qh_usage_audit.sh`：
   - 页面层 Material3 视觉组件：0；
@@ -212,8 +212,8 @@ Harmony 工作树在本轮只读，未修改其未提交改动。
 - 实际 versionName：`1.2.0`；versionCode：`20`；本轮未修改版本号。
 - 文件大小：`2,144,452` bytes（约 2.0 MiB）。
 - SHA-256：
-  `1a5c2a2494370633c1cf86d942f60997ab0da64c39fe2d9ea047aa04ae4b482f`。
-- `emulator-5556` 安装 release 后冷启动 `COLD`，`TotalTime` 约 1151ms；
+  `b805a7ae8cc63419bda060056641958e543234380ad626745931177cf51547f5`。
+- `emulator-5556` 安装 release 后冷启动 `COLD`，`TotalTime` 约 516ms；
   任务、矩阵、日历和设置页均正常打开。
 - 独立设备测试 APK 安装后 `DevicePerformanceTest` 2/2 通过，仅验证 R8 包可启动
   和基础交互；500 条完整性能门禁仍按用户要求挂起。
@@ -255,3 +255,9 @@ Harmony 工作树在本轮只读，未修改其未提交改动。
 - 日历 → 设置：设置页打开，系统返回后恢复日历状态。
 - 页面金标、并排图和 44 个交互回归通过。
 - 500 条性能门禁继续挂起；基础 R8 快速录入设备测试 1/1 通过。
+
+## 11. 发布就绪审计
+
+完整分支审计、提交列表、APK/签名信息、与 Harmony 的合并建议和人工确认清单见
+`docs/android/RELEASE_READINESS.md`。当前 release APK 使用 Android Debug
+证书，只能作为本地验收包，不能作为正式分发包。
