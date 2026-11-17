@@ -11,24 +11,35 @@ M11 补齐两条本地优先能力：
 
 ## 2. 外部分享
 
-`EntryAbility` 在 `onCreate` 和 `onNewWant` 中都检查
-`ohos.want.action.sendData`。`module.json5` 按官方 Share Kit 接收方规范声明：
+系统分享入口使用 `ShareReceiverAbility extends ShareExtensionAbility`，在
+`module.json5` 中注册为 `type: "share"`。只有 ExtensionAbility 会作为目标应用
+出现在系统分享面板；`EntryAbility` 只负责承接后续快速录入页面。
 
 ```json
 {
+  "name": "ShareReceiverAbility",
+  "type": "share",
+  "exported": true,
   "actions": ["ohos.want.action.sendData"],
   "uris": [
-    {
-      "scheme": "file",
-      "utd": "general.text",
-      "maxFileSupported": 1
-    }
+    { "scheme": "file", "utd": "general.text", "maxFileSupported": 1 },
+    { "scheme": "file", "utd": "general.hyperlink", "maxFileSupported": 1 },
+    { "scheme": "file", "utd": "general.html", "maxFileSupported": 1 }
   ]
 }
 ```
 
-`ShareLaunchIntents` 通过 `systemShare.getSharedData(want)` 读取第一条非空文本记录，
-只把归一化后的标题和描述放入进程内待处理队列。分享原文不写日志、截图或测试夹具。
+扩展在 `onSessionCreate` 中通过 `systemShare.getSharedData(want)` 读取分享记录：
+
+- 优先取 `general.hyperlink` 的 URL；
+- 其次取第一条非空文本；
+- 数据不可解析时回退 `want.uri`；
+- 解析后通过显式 Want 启动 `EntryAbility`，参数只携带归一化标题、描述和中文错误，
+  随后结束 Extension 会话。分享原文不写日志。
+
+`EntryAbility` 在 `onCreate` 和 `onNewWant` 中读取这些显式参数，并通过
+`ShareLaunchIntents` 放入独立待处理队列。普通启动、通知深链和分享深链使用不同
+参数和队列，不互相清除。
 
 `ShareLaunchLogic` 是纯逻辑边界：
 
@@ -116,8 +127,9 @@ hvigorw test --mode module -p product=default \
   -p module=entry@default --no-daemon
 ```
 
-M11 新增 Hypium 覆盖：分享文本/URL/超长/代理对，备份字段往返、旧字段默认值、
-非法 JSON、类型错误、重复 ID、大小上限、只补缺失 ID、引用校正和敏感字段排除。
+M11 新增 Hypium 覆盖：分享文本/URL/超长/代理对/Extension 显式启动参数，备份字段
+往返、旧字段默认值、非法 JSON、类型错误、重复 ID、大小上限、只补缺失 ID、
+引用校正和敏感字段排除。当前共 139 个用例，全部通过。
 
 设备已走查：
 
@@ -126,13 +138,18 @@ M11 新增 Hypium 覆盖：分享文本/URL/超长/代理对，备份字段往�
 - 同一备份重复导入时全部按已有 ID 跳过；
 - 导入任务 `dirty=1`、服务器版本为 0，筛选器 dirty/tombstone 语义保留；
 - 浅色 390×844 截图见 `evidence/m11/`。
+- 在 `127.0.0.1:5555` 的浏览器合成页面中，系统“分享 → 全部 → 全部分享方式”
+  出现“清辉清单”；点击后快速录入预填完整选中文本，保存前不创建任务，保存后新增
+  1 条任务；网页菜单分享链接同样预填完整 URL；
+- 普通冷启动恢复主页，通知任务参数仍打开任务编辑器；
+- 深色 440×744 分享截图和 `verification.json` 见 `evidence/m11/share/`。
 
 ## 7. 未完成与限制
 
-- 模拟器没有可稳定自动化的系统分享来源，Share Kit 面板到清辉清单的端到端点击
-  未在本轮设备环境中完成；分享归一化、启动队列和快速录入预填由 Hypium 覆盖，
-  需要在有可分享文本应用的真机/模拟器手工验收。
-- 深色 M11 截图未完成：设备随后进入锁屏，按收口要求停止继续探测。
+- 系统分享面板把第三方应用放在“全部 → 全部分享方式”，首屏置顶分享方式只显示
+  系统能力；这是当前 HarmonyOS 模拟器的面板行为，不代表应用未注册。
+- 本轮覆盖浏览器全选文本和网页菜单链接，其他应用的富 HTML 记录仍需抽样验收。
+- 备份页深色截图仍未补录。
 - 系统文档选择器取消按钮未单独做设备点击；取消与关闭确认分支已实现，
   仍需随下一次手工验收补录。
 - 当前模拟器仍不开放代理提醒，导入后提醒计划进入既有失败提示，不能据此宣称

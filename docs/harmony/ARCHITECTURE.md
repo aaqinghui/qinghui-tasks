@@ -65,6 +65,7 @@
 | `entry/src/main/ets/data/AppPreferences.ets` | Preferences 外观和日历状态 |
 | `entry/src/main/ets/data/ShareLaunchLogic.ets` | 分享文本归一化、URL 和截断规则 |
 | `entry/src/main/ets/data/ShareLaunchIntents.ets` | Share Kit Want 解析和独立待处理队列 |
+| `entry/src/main/ets/share/ShareReceiverAbility.ets` | `ShareExtensionAbility` 接收、解析和显式启动主应用 |
 | `entry/src/main/ets/data/TaskBackup.ets` | Android 兼容备份编解码、合并计划和引用校正 |
 | `entry/src/main/ets/data/BackupFileService.ets` | 系统文档选择器和有界文件读写 |
 | `entry/src/main/ets/components/` | 自有 `Qh*`、任务、日历和矩阵组件 |
@@ -103,10 +104,12 @@
 每个 chip 可单独编辑或清除。清除只建立本页抑制状态，不改写原始标题；保存时写
 净标题、日期、时间、单条提醒、清单、标签和优先级。
 
-外部分享由 `EntryAbility` 的 `onCreate` / `onNewWant` 捕获
-`ohos.want.action.sendData`，通过 Share Kit 读取纯文本。分享队列与通知深链队列
-分离；根页先消费分享，再消费通知。超长文本把完整原文放入描述，标题最多 300 字；
-短链接完整进入标题，超长链接完整进入描述。分享只打开快速录入，不自动保存。
+外部分享由 `ShareReceiverAbility`（`type: "share"` 的
+`ShareExtensionAbility`）接收，声明 `general.text`、`general.hyperlink` 和
+`general.html`。扩展优先读取链接，其次读取文本，并把归一化结果通过显式 Want
+参数启动 `EntryAbility`。分享队列与通知深链队列分离；根页先消费分享，再消费通知。
+超长文本把完整原文放入描述，标题最多 300 字；短链接完整进入标题，超长链接完整
+进入描述。分享只打开快速录入，不自动保存。
 
 ## 5. 任务编辑 Sheet
 
@@ -306,8 +309,8 @@ Hypium 共 124 个用例，覆盖任务、重复、日历矩阵、六视图投�
 - 应用进程完全退出时按钮状态回调只能由系统缓存并在下次启动时补发；
 - 快速录入遇到未知标签只保留在标题 chip，不自动创建标签元数据；
 - Form Kit、后台延迟同步和外部 CalDAV 写入尚未接入。
-- 系统分享面板到应用的真实端到端点击仍需在具备文本分享来源的设备手工验收；
-- M11 深色截图与分享设备截图尚未补齐。
+- 系统分享面板把第三方应用放在“全部 → 全部分享方式”，首屏不会直接展示；
+- 其他应用的富 HTML 分享记录仍需抽样验收。
 - 周时间轴窄列仍会按行数截断长标题，重叠任务暂不并排分栏。
 
 ## 13. M7 任务视图与元数据边界

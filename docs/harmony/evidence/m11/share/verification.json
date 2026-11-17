@@ -1,0 +1,92 @@
+{
+  "format": "qinghui.harmony.m11.share.verification",
+  "generatedAt": "2026-11-17T22:27:24+08:00",
+  "device": {
+    "target": "127.0.0.1:5555",
+    "physicalResolution": "1320x2232",
+    "normalizedViewport": "440x744",
+    "theme": "dark"
+  },
+  "build": {
+    "hapBytes": 3873276,
+    "hapSha256": "7b054ae56f4feaa94600328b4fd92ae256773b6b535649748c3f7733c5a998a1"
+  },
+  "receiver": {
+    "component": "ShareReceiverAbility",
+    "type": "share",
+    "exported": true,
+    "utds": [
+      "general.text",
+      "general.hyperlink",
+      "general.html"
+    ]
+  },
+  "textFlow": {
+    "source": "browser local synthetic page",
+    "selection": "全选",
+    "panelPath": "分享 → 全部 → 全部分享方式",
+    "panelEntry": "清辉清单",
+    "panelEntryVisible": true,
+    "clicked": true,
+    "quickAddOpened": true,
+    "prefilledTitle": "M11 系统分享验收\n请选择或分享下面这段合成文本：\n\n整理分享到清辉清单的合成文本\n\n￼调用系统分享",
+    "autoCreatedBeforeSave": false,
+    "activeTaskCountBeforeSave": 9,
+    "activeTaskCountAfterSave": 10,
+    "saved": true,
+    "savedTitlePrefix": "M11 系统分享验收"
+  },
+  "linkFlow": {
+    "source": "browser page menu share",
+    "panelPath": "全部分享方式",
+    "panelEntry": "清辉清单",
+    "panelEntryVisible": true,
+    "clicked": true,
+    "quickAddOpened": true,
+    "prefilledTitle": "http://127.0.0.1:18081/qh-share-m11.html",
+    "urlParsedAsDateMetadata": false,
+    "autoCreatedBeforeSave": false,
+    "cancelledWithoutSave": true
+  },
+  "startupRegression": {
+    "normalColdStartShowsToday": true,
+    "notificationTaskDeepLinkOpenedEditor": true,
+    "quickAddAfterNormalStart": false
+  },
+  "tests": {
+    "hypium": {
+      "total": 139,
+      "passed": 139,
+      "failed": 0
+    },
+    "gallery": "passed",
+    "behaviorVectors": "25/25"
+  },
+  "screenshots": [
+    {
+      "path": "share-panel-text-dark-440.png",
+      "sha256": "1eadc6fe512d3b1ff979e608fcf86893d69baef18ca739662f1b45f3221f6e25"
+    },
+    {
+      "path": "share-panel-link-dark-440.png",
+      "sha256": "046d14f98428ab3f7b845ad26ad033a66dc94afd170705d6b738f5c8067ee74a"
+    },
+    {
+      "path": "share-quick-add-text-dark-440.png",
+      "sha256": "4da3a37fedc1c8d3ed0fdbd214b15e1aa4e4ea02dad8f140c5930e06d571cf61"
+    },
+    {
+      "path": "share-quick-add-link-dark-440.png",
+      "sha256": "2464aa225ff1b5749fd51cc3f5a74da05e3858649ef54d6032b776a558e609d9"
+    },
+    {
+      "path": "share-saved-task-dark-440.png",
+      "sha256": "3c848a9b449d1147bee038131466e96ff8ddc167b413dc3f137b7d99fe781404"
+    }
+  ],
+  "residualRisks": [
+    "第三方应用位于系统分享面板的“全部 → 全部分享方式”，不在首屏置顶分享方式中。",
+    "本轮使用浏览器全选文本和网页菜单链接，未覆盖其他应用的富 HTML 内容。",
+    "模拟器代理提醒控制名单限制仍存在。"
+  ]
+}
