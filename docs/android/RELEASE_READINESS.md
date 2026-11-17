@@ -40,19 +40,20 @@ P0 设置/外部日历复核基线：`d2b5bc6`
 
 | 检查 | 结果 |
 | --- | --- |
-| `./gradlew :app:testDebugUnitTest` | 103/103 通过 |
+| `./gradlew :app:testDebugUnitTest` | 105/105 通过 |
 | `./gradlew :app:assembleDebug` | 通过 |
-| `./gradlew :app:lintDebug` | 0 error，83 warning |
+| `./gradlew :app:lintDebug` | 0 error，83 warning，4 hints |
 | `./gradlew :app:assembleDebugAndroidTest` | 通过 |
 | `./gradlew :app:assembleRelease` | 通过 |
 | `./gradlew :device-tests:assembleDebug` | 通过 |
-| `InteractionRegressionTest` | 46/46，84.346 秒 |
-| `DevicePerformanceTest` | 清理数据后 2/2 通过，11.463 秒；帧 P95 未达红线 |
+| `InteractionRegressionTest` | 46/46，182.779 秒 |
+| `DevicePerformanceTest` | 清理数据后 2/2 通过，12.727 秒；帧 P95 未达红线 |
 | `BehaviorVectorsTest` | 7 个测试方法 / 25 个共享向量全部通过 |
 | `tools/android_main_activity_audit.sh` | 通过，`MainActivity.kt` 1994/2000 行 |
 | `tools/qh_usage_audit.sh --strict` | 退出码 0，全部欠账为 0 |
 | `tools/qh_page_goldens.sh` | 退出码 0，390×844 页面金标已重生成 |
 | `tools/qh_parity_goldens.sh` | 退出码 0，QhGlyph 语义映射 5 项 |
+| `tools/verify-android-external-calendar.sh` | 8/8 场景通过，9 张截图和脱敏报告 |
 | `emulator-5556` 走查 | 设置逐级返回、launcher、外部日历、通知完成和提醒授权路径正常 |
 
 500 条 Release 设备用例至少有一次 2/2 通过，但帧指标仍高于 `docs/PERFORMANCE.md`
@@ -66,7 +67,7 @@ P0 设置/外部日历复核基线：`d2b5bc6`
 | versionCode | `20` |
 | APK | `app-release.apk` |
 | 大小 | `2,128,068` bytes |
-| SHA-256 | `99dbe6284f1b574e2234d6308d3cc0a6a6290d673eb4f208854387042b69d247` |
+| SHA-256 | `27b2ae9288d4d0d81dee4596d4972f84ddb2cb4f07ebd6cbeceba6b10f7624d4` |
 | 签名 | Android Debug 证书，`CN=Android Debug` |
 | 证书 SHA-256 | `0037e95b83935cd4e70093f1099ecb8a68e9f2935db0d21f901cf95ff0e6767d` |
 | 冷启动 | `COLD`，约 1560ms（`emulator-5556`，设置/外部日历复核） |
@@ -130,6 +131,11 @@ a36e399 文档：补充 Android 组件欠账清单
 0bc366b 重构：抽取任务行并收口高频页面组件
 ```
 
+本轮外部日历验收追加：
+
+- `c89290c`：修复刷新失败后的缓存状态、中文提示和 JVM 回归；
+- `aeb1e18`：新增真实 Go 服务、合成 ICS、设备 UI/SQLite 断言和脱敏报告脚本。
+
 ## 6. 与 Harmony 的合并建议
 
 1. 先把 `harmony` 合入 `main`，构建 Harmony 包并重跑其设备验收。
@@ -144,7 +150,8 @@ a36e399 文档：补充 Android 组件欠账清单
 - [ ] 配置正式签名 keystore，不再使用 Android Debug 证书。
 - [ ] 按发布策略递增 `versionCode`，确认 `versionName` 与商店文案。
 - [ ] 在正式签名包上重跑 release 构建、冷启动、任务/矩阵/日历/设置和通知授权。
-- [ ] 对真实清辉服务器验证登录、401、冲突、断网重试和外部日历增删刷新成功路径。
+- [ ] 对真实清辉服务器验证登录、401、冲突和断网重试；外部日历 ICS
+  增删刷新成功路径已用仓库内 Go 服务、临时 SQLite 和合成 ICS 完成设备验收。
 - [ ] 在 Android 8/12/16 或至少两台真机检查状态栏、导航栏、IME、200% 字体。
 - [ ] 跑完 500 条 Release 性能门禁，记录帧 P95 和点击延迟。
 - [ ] 确认正式包不含 debug Activity、fixture asset 和测试数据。
@@ -317,6 +324,11 @@ ActivityResult launcher 启动，`SyncController` 只消费选中 URI 并通过
 点击最大延迟低于 300ms，但帧 P95 仍高于 25ms 红线，因此本轮只声明功能、返回栈、
 launcher、外部日历隔离和 R8 黑盒回归通过，不声明完整性能门禁通过。
 
+外部日历真实链路最终复测的 500 条 Release 指标为：点击中位/最大
+`180.03 / 270.46ms`，Tab 帧 P95 `59.67ms`，展开帧 P95 `78.07ms`，
+快速录入三个焦点 IME 间隙均为 `0px`。点击最大延迟满足门禁，帧 P95 仍未达标，
+阈值未修改。
+
 设备走查：
 
 - 日历 → 抽屉 → 设置 → 同步与备份 → 服务器/S3，逐级返回不跳页；关闭设置恢复
@@ -330,8 +342,9 @@ launcher、外部日历隔离和 R8 黑盒回归通过，不声明完整性能�
 
 残余风险：
 
-- 外部日历删除、刷新和添加的远端成功路径仍需要真实清辉服务器验证；本轮只覆盖
-  不可达服务器错误路径和本机缓存保持。
+- 外部日历删除、刷新和添加的远端成功路径已在第 13 节用仓库内 Go 服务、临时
+  SQLite 和合成 ICS 完成端到端验收；CalDAV 真实服务端、公网 TLS 和证书错误仍
+  需要独立环境验证。
 - 本轮模拟器未再次展示精确闹钟系统设置页，精确定时授权需在目标真机复测。
 - `SyncController.kt` 仍为 737 行；后续应按账号、备份、冲突继续拆分协作者。
 - 帧 P95 仍高于性能红线；发布前仍需在目标真机跑完整 500 条门禁。
@@ -361,3 +374,42 @@ schema、任务字段、通知或备份语义。契约和执行方式见
   仍需重新 pull 覆盖后续变更。
 - 契约 `knownDeviations` 已清空；Go 回归覆盖 409 信封、Task DTO 形状、设备优先级
   与 `unknown` 回退。
+
+## 13. 外部日历真实 Go 服务链路
+
+本节记录 P0 外部日历端到端验收；版本仍冻结在 `1.2.0 (20)`，未修改 API、SQLite
+schema、备份 JSON、同步协议或正式签名配置。
+
+基础设施：
+
+- `tools/verify-android-external-calendar.sh`：临时服务、合成 ICS、账号准备、
+  设备安装/清理、UI 驱动、数据库断言、截图和报告汇总；
+- `tools/external-calendar-e2e-server/`：直接加载仓库内 `httpapi.New` 和临时
+  SQLite，在随机回环端口运行，不读取真实 `.env`；
+- 临时数据库、服务二进制、UI XML、账号凭据和中间截图均在退出时清理；
+  服务二进制与 `.work/` 已加入 `.gitignore`。
+
+覆盖：
+
+- 8/8 场景通过；
+- 登录、订阅新增、成功刷新、日历只读展示、详情、错误缓存、删除和重启恢复；
+- 合成 ICS 覆盖每日重复、单次改期例外、全天事件、地点和说明；
+- 客户端外部事件 11 条、任务表 0 条；服务端任务表 0 条；
+- 错误前后客户端外部事件缓存均为 11 条；
+- 删除后服务端订阅、客户端订阅和客户端事件缓存均归零；
+- 重启后外部事件缓存恢复且任务表仍为 0。
+
+修复：
+
+- 刷新失败后仍回拉订阅/事件状态，使订阅卡片进入 `error`；
+- 订阅卡片和 Toast 改为中文可操作提示，隐藏上游英文异常和地址细节；
+- 登录失效保留重新登录提示；
+- 新增 JVM 测试覆盖错误文案和缓存保留策略。
+
+证据：
+
+- `docs/android/evidence/external-calendar/verification.json`
+- `docs/android/evidence/external-calendar/01-subscription-list.png` 至
+  `09-restart-recovered.png`
+- 390×844 逻辑视口，原始截图 1170×2532
+- 完整运行方式与限制见 `docs/android/EXTERNAL_CALENDAR_E2E.md`

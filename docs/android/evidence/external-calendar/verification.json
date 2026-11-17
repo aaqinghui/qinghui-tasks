@@ -1,0 +1,149 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-11-17T13:25:59.974727+00:00",
+  "result": "pass",
+  "failedStep": null,
+  "device": {
+    "serial": "emulator-5556",
+    "androidVersion": "16"
+  },
+  "app": {
+    "package": "com.qinghui.tasks",
+    "version": "1.2.0",
+    "build": "debug"
+  },
+  "viewport": {
+    "logical": "390x844",
+    "physical": "1170x2532",
+    "densityDpi": 480
+  },
+  "service": {
+    "implementation": "server/internal/httpapi",
+    "launcher": "tools/external-calendar-e2e-server",
+    "database": "temporary SQLite",
+    "listen": "random loopback port",
+    "account": "generated synthetic account"
+  },
+  "ics": {
+    "synthetic": true,
+    "calendarName": "合成日历源",
+    "dailyRecurring": true,
+    "recurrenceOverride": true,
+    "allDay": true,
+    "locationAndDescription": true
+  },
+  "scenarios": [
+    {
+      "id": "login",
+      "status": "pass"
+    },
+    {
+      "id": "create-subscription",
+      "status": "pass"
+    },
+    {
+      "id": "refresh-success",
+      "status": "pass"
+    },
+    {
+      "id": "calendar-read-only",
+      "status": "pass"
+    },
+    {
+      "id": "task-and-matrix-isolation",
+      "status": "pass"
+    },
+    {
+      "id": "error-retains-cache",
+      "status": "pass"
+    },
+    {
+      "id": "delete-subscription",
+      "status": "pass"
+    },
+    {
+      "id": "restart-restores-cache",
+      "status": "pass"
+    }
+  ],
+  "counts": {
+    "taskTableRows": 0,
+    "serverTaskTableRows": 0,
+    "clientExternalEventRows": 11,
+    "clientExternalSubscriptionRows": 1,
+    "serverExternalEventRows": 3,
+    "errorCacheBefore": 11,
+    "errorCacheAfter": 11
+  },
+  "readOnlyChecks": {
+    "detailMarkedReadOnly": true,
+    "completionControlAbsent": true,
+    "taskEditAbsent": true,
+    "taskDeleteAbsent": true,
+    "eventAbsentFromTasks": true,
+    "eventAbsentFromMatrix": true
+  },
+  "privacy": {
+    "containsPassword": false,
+    "containsToken": false,
+    "containsCookie": false,
+    "containsRealCalendarAddress": false,
+    "serviceAddressesRedacted": true
+  },
+  "screenshots": [
+    {
+      "file": "01-subscription-list.png",
+      "sha256": "dbbe596a72a9e4d428f28790c4af0ec4b26d3da67b2d636fd6356e20adc59008",
+      "pixels": "1170x2532",
+      "logicalViewport": "390x844"
+    },
+    {
+      "file": "02-add-subscription.png",
+      "sha256": "8e300de2d1da34f6d9c83cf2b9b82f914068dcb8de2e1036860cc81d306fc647",
+      "pixels": "1170x2532",
+      "logicalViewport": "390x844"
+    },
+    {
+      "file": "03-refresh-success.png",
+      "sha256": "5e7c42e0c816110149e0e64a8aba6a5e500ef86a527daba5d4ef4c0a1e0a7323",
+      "pixels": "1170x2532",
+      "logicalViewport": "390x844"
+    },
+    {
+      "file": "04-calendar-readonly.png",
+      "sha256": "b34493871be0ecde27a901cfa14ff4bf1c9c5600502116ff546ef41427258690",
+      "pixels": "1170x2532",
+      "logicalViewport": "390x844"
+    },
+    {
+      "file": "05-event-detail.png",
+      "sha256": "c0ed60f5d08bb7f8e4e6d0f3d97a5ee40322587f4d50f2487762e5d7054fe56f",
+      "pixels": "1170x2532",
+      "logicalViewport": "390x844"
+    },
+    {
+      "file": "06-error-retains-cache.png",
+      "sha256": "699cf7368498056a8c5334ccb2e01f5c261ac1d0cfe68cce22f5f3633ab9ed0e",
+      "pixels": "1170x2532",
+      "logicalViewport": "390x844"
+    },
+    {
+      "file": "07-error-cache-calendar.png",
+      "sha256": "d9f32bf4ac7fe4c962f49bf74cae22f186b892e30aa42ba7f94062558fc34cec",
+      "pixels": "1170x2532",
+      "logicalViewport": "390x844"
+    },
+    {
+      "file": "08-subscription-deleted.png",
+      "sha256": "40a62f02942861cbd69f10c65238c23382ee0ed09a7092afa5169695a599bb73",
+      "pixels": "1170x2532",
+      "logicalViewport": "390x844"
+    },
+    {
+      "file": "09-restart-recovered.png",
+      "sha256": "79a657e57ecdbd69ebee9c531f76e49e90d99ddbf80c44980bee0f32b221a481",
+      "pixels": "1170x2532",
+      "logicalViewport": "390x844"
+    }
+  ]
+}
