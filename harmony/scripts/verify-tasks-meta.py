@@ -221,7 +221,7 @@ def open_management() -> None:
     open_drawer_safe()
     click_drawer_item_safe("管理")
     wait_absent_label("清辉清单")
-    require_label("清单、分类和标签")
+    require_label("清单、筛选器、分类和标签")
 
 
 def seed_all() -> None:

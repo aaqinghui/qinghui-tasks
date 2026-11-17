@@ -34,8 +34,9 @@
 | `repeatSeriesId` | `string` | 派生字段，不持久化 |
 | `repeatInstanceDate` | `string` | 派生字段，不持久化 |
 
-数据库 schema 为 `2`。v1→v2 只增加 `end_time` 和 `url` 两个默认空字符串列，
+数据库 schema 为 `3`。v1→v2 只增加 `end_time` 和 `url` 两个默认空字符串列，
 对应 Android 已有字段；其余字段继续使用既有 JSON。
+v2→v3 新增 `task_filters`，保存命名筛选器条件、版本和 tombstone。
 
 ### 元数据
 

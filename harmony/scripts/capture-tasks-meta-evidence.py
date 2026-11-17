@@ -140,7 +140,7 @@ def main() -> int:
     base.wait_label("今天")
 
     drawer_item("管理")
-    base.wait_label("清单、分类和标签")
+    base.wait_label("清单、筛选器、分类和标签")
     capture("management-lists-light")
     base.click_label("分类")
     base.wait(0.6)

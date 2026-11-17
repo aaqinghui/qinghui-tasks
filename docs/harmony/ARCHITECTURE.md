@@ -145,12 +145,13 @@ IME 上方。
 
 ## 9. 数据层
 
-数据库文件为 `qinghui_tasks.db`，`securityLevel = S2`，schema 版本为 `2`。
+数据库文件为 `qinghui_tasks.db`，`securityLevel = S2`，schema 版本为 `3`。
 
 - `tasks`；
 - `projects`；
 - `categories`；
 - `tags`。
+- `task_filters`（M8 命名筛选器、criteria JSON 和 tombstone）。
 
 索引覆盖 `deleted`、`schedule_date`、`project_id` 和
 `project_id + deleted`。写入更新 `updated_at`、`version`、`dirty`；
@@ -158,6 +159,9 @@ IME 上方。
 
 v1→v2 使用兼容迁移增加 `end_time` 和 `url`，默认空字符串，与 Android 已有字段
 对应；检查项、提醒、标签和重复规则继续使用既有 JSON 字段。
+
+`v2 -> v3` 只新增 `task_filters` 表，不重写任务行；全新安装和旧数据保留由
+`scripts/verify-database-lifecycle.py` 覆盖。
 
 当前标签表以标签 ID 为主键，fixture 中同一共享标签出现在多个项目时，本轮只保存
 首次出现的元数据；任务 `tagIds` 完整保留。未知标签暂不自动创建元数据。

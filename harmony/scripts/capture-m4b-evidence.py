@@ -35,7 +35,7 @@ def run(
     check: bool = True,
     env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    result = subprocess.run(args, text=True, capture_output=True, env=env)
+    result = subprocess.run(args, text=True, capture_output=True, env=env, timeout=30)
     if check and result.returncode != 0:
         raise RuntimeError(
             f"command failed: {' '.join(args)}\n"

@@ -1,22 +1,43 @@
 {
-  "generatedAt": "2026-11-17T15:00:45+0800",
+  "generatedAt": "2026-11-17T15:26:38+0800",
   "freshInstall": {
-    "schemaVersion": 2,
+    "schemaVersion": 3,
     "tables": [
       "categories",
       "projects",
       "tags",
+      "task_filters",
       "tasks"
     ]
   },
-  "upgrade": {
-    "from": 1,
-    "to": 2,
+  "v1ToV3": {
+    "schemaVersion": 3,
     "addedColumns": [
       "end_time",
       "url"
     ],
-    "retainedTask": "升级保留任务"
+    "retainedTask": "升级保留任务",
+    "taskFiltersCreated": true
   },
-  "m7SchemaChange": false
+  "v2ToV3": {
+    "from": 2,
+    "to": 3,
+    "taskFiltersColumns": [
+      "id",
+      "name",
+      "criteria_json",
+      "version",
+      "updated_at",
+      "deleted"
+    ],
+    "retained": {
+      "task": "迁移保留任务",
+      "project": "工作",
+      "category": "工作分类",
+      "tag": "旧标签",
+      "endTime": "18:00",
+      "url": "https://example.com"
+    }
+  },
+  "m8SchemaChange": true
 }

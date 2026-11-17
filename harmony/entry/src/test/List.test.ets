@@ -11,6 +11,7 @@ import reminderPlanTest from './ReminderPlan.test';
 import reminderActionsTest from './ReminderActions.test';
 import taskViewLogicTest from './TaskViewLogic.test';
 import taskManagementLogicTest from './TaskManagementLogic.test';
+import taskFilterLogicTest from './TaskFilterLogic.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -26,4 +27,5 @@ export default function testsuite() {
   reminderActionsTest();
   taskViewLogicTest();
   taskManagementLogicTest();
+  taskFilterLogicTest();
 }
