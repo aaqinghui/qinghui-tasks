@@ -3,10 +3,10 @@
 ## 1. 本次交付
 
 - 推荐安装包（R8 优化，1.2.0 / versionCode 20）：`app/build/outputs/apk/release/app-release.apk`
-- Release 大小：`2,124,544` 字节（约 2.0 MiB）
-- Release SHA-256：`06e747d94b6a6b9d66c1593524ade4b7925207ce2a8588982d7a973c6f8dfcfa`
+- Release 大小：`2,144,452` 字节（约 2.0 MiB）
+- Release SHA-256：`132d9d31e2aea0df43fdafb2eeeb5d14b3f29220bade3264a8fa08ae8e1ae113`
 - 调试 APK：`app/build/outputs/apk/debug/app-debug.apk`
-- Debug SHA-256：`b8d53657262dfb6226559706e3d187612955828b8fd4663362bed829c77a156c`
+- Debug SHA-256：`bec52fcb9a08d7a67939eab87fa552c20c15b1ee6f17728eb1981fa0ce6a3d4f`
 - 服务器：`server/`，Go 1.24 + GORM，生产 MySQL 8.4 / 开发 SQLite
 - 外部日历：ICS / WebCal 与通用 CalDAV 连接器
 - 主工程说明：`README.md`
@@ -22,20 +22,26 @@
 - 原生 `DatePickerDialog`/`TimePickerDialog` 已从可达界面移除，日期和时间统一使用项目滚轮/月历选择器。
 - 顶栏、弹窗、菜单、Snackbar、开关、单选和输入框不再直接显示 Material 默认皮肤；Material 只作为行为和组合底层。
 - 设置页版本号改为从安装包读取，不再硬编码。
-- 新增底栏、chip、checkbox、switch、radio、输入框、日期选择器和时间选择器设备测试，设备测试总数 22。
-- 保留 1.0.0 的用户系统、Go 多用户后端、MySQL 同步、外部日历和原有任务功能；iOS/鸿蒙尚未按该契约迁移。
+- 底栏、chip、checkbox、switch、radio、输入框、日期选择器和时间选择器均有设备回归；
+  当前 Compose 交互回归 44 项，独立 R8 设备用例 2 项。
+- Android 主壳已拆至 2777 行，新增 `MainShellState`、任务命令规划/协调器、
+  重复提醒序列化边界和 2800 行结构门禁；视觉、数据字段和同步语义未变。
+- HarmonyOS 已提供独立 Stage 客户端，覆盖任务、快速录入、编辑器、六种日历、
+  矩阵、共享行为向量和代理提醒代码；HTTP 同步、外部日历和桌面卡片仍待接入。
 
 ## 3. 验证结果
 
 | 验收项 | 结果 |
 | --- | --- |
 | Android Debug / R8 Release 构建 | 通过 |
-| Kotlin JVM 测试 | 59 个通过 |
-| Compose UI 设备测试 | 22 个通过（含登录/注册表单、Qh 组件与日期/时间选择器） |
+| Kotlin JVM 测试 | 89 个通过 |
+| Compose UI 设备测试 | 44 个通过；R8 独立设备用例 2 条，清理数据后 IME 定向复测 1/1 |
+| Harmony Hypium | 73 个通过 |
+| 双端行为向量 | 25/25 通过；字段错误、缺 id、多 id 三个负样例均能阻断 |
 | Go 测试 | 14 个通过（含旧库复合主键迁移） |
 | Go race detector / vet | `go test -race ./...`、`go vet ./...` 通过 |
 | Go Linux 交叉编译 | `CGO_ENABLED=0 GOOS=linux GOARCH=amd64` 构建通过 |
-| Android lint | 0 error，86 warning，5 hint |
+| Android lint | 0 error，83 warning，5 hint |
 | Release 设备安装 | `emulator-5556` 实际版本 `1.2.0 (20)`，冷启动正常 |
 | 多用户隔离 | 通过：用户 A/B 不同工作区；B 访问 A 的任务 404；B 的收集箱和今天为空 |
 | 注册与登录策略 | 通过：首个账号接管 `ws_default`；重复邮箱冲突；错误密码 401；邮箱大小写不敏感；关闭注册返回 403 |
@@ -47,14 +53,14 @@
 
 ### 3.1 500 条任务 Release 性能
 
-设备为 `emulator-5556`（`qinghui_visual_api36`）。本轮改动集中在账号、同步入口和设置页，
-未改任务列表热路径；未重新采集性能基线，沿用 0.10.0 数据：
+设备为 `emulator-5556`（`qinghui_visual_api36`）。本轮主壳拆分不改任务列表热路径，
+但重新执行了 500 条 Release 设备用例，结果为：
 
 | 指标 | 结果 |
 | --- | --- |
-| 15 次 Tab 切换，点击到辅助内容 | 中位 `283.09ms`，最大 `306.58ms` |
-| Tab 窗口帧 P50 / P95 / 最大 | `32.10 / 61.56 / 71.37ms` |
-| 月历展开帧 P50 / P95 / 最大 | `25.40 / 45.76 / 50.43ms` |
+| 15 次 Tab 切换，点击到辅助内容 | 中位 `211.41ms`，最大 `263.89ms` |
+| Tab 窗口帧 P95 | `51.15ms` |
+| 月历展开帧 P95 | `56.23ms` |
 | 快速录入 IME 间隙 | `0px` |
 
 门禁要求点击最大 `<300ms`、Tab/展开 P95 `<=25ms`，本轮未通过。同一模拟器复测
@@ -75,9 +81,10 @@ Tab P95 `61.69ms`，展开 P95 `44.84ms`。当前 `emulator-5556` / SwiftShader
 - 从 0.11.x 升级会先把四个元数据表的单列主键迁移为 `(workspace_id, id)`，再启动服务；升级前仍应先备份数据库。
 - 从旧 Python 服务迁移前必须先备份 MySQL；Go 服务会补齐 `schema_migrations` 和外部日历表，不自动回滚旧库。
 - 当前外部日历是只读；不支持从清辉清单 RSVP、修改或删除远端日程。
-- `MainActivity.kt` 仍偏大，且仍保留不可达的旧编辑器函数，是后续架构债。
+- `MainActivity.kt` 已降至 2777 行；同步/备份接线和旧编辑器草稿状态仍是架构债。
 - Release 仍使用本地 debug 签名；正式分发前应配置长期签名。
-- iOS/鸿蒙客户端未完成本功能 UI；API 可供后续复用。
+- iOS 客户端未完成三端一致 UI；Harmony 客户端仍缺账号/HTTP 同步、外部日历和卡片。
+- HarmonyOS 模拟器的代理提醒控制名额为 0，通知实际触发和系统动作待获批设备验收。
 
 ## 5. 数据与安全
 

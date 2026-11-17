@@ -11,10 +11,11 @@
 ## 2. 当前 Android 分层
 
 ```text
-MainActivity / Compose UI
+MainActivity / MainShellState / Compose UI
         +---- DesignSystem / AppSettingsScreen / CompletedTasksArchiveScreen
         +---- AppPreferences (Preferences DataStore)
         +---- RetainedPageHost / CalendarMonthView / MatrixBoard / QuickAddDialog
+        +---- commands/TaskCommandPlanner -> TaskCommandCoordinator
         |
         v
 TaskRepository + Metadata stores
@@ -45,8 +46,8 @@ NotificationScheduler -> AlarmManager -> ReminderReceiver
 
 ### 当前需要偿还的债
 
-- `MainActivity.kt` 仍承担应用壳、数据接线和部分跨页面状态，需要继续缩小；
-  任务、矩阵、日历页面与同步设置、抽屉、月历分页已拆到独立文件。
+- `MainActivity.kt` 已降至 2777 行，并建立 2800 行结构门禁；服务器登录、
+  思源/S3 测试、备份导入导出和同步状态仍混在应用壳，下一步抽 `SyncController`。
 - 项目/分类/文件夹/标签/看板列在 `SharedPreferences`，无法和任务原子写入。
 - `TaskDatabase.upsertAll()` 只做增量 upsert；删除标签等批量更新不会清空其它任务。
 - 重复规则和自然语言解析覆盖有限，缺少系统边界测试。
@@ -140,7 +141,9 @@ tools/android-device-tests/ # R8 优化包独立黑盒验收
 鸿蒙端是独立 ArkTS/ArkUI 客户端，不复用 Kotlin/SwiftUI 源码，但复用 HTTP API、
 数据模型、备份 JSON 和重复任务语义。当前已完成 Stage 工程、三主区应用壳、
 `RelationalStore` 任务闭环、快速录入、任务编辑、重复投影、六种日历视图、
-四象限矩阵和 Qh 组件；提醒、HTTP 同步、外部日历、Form Kit 与备份仍待接入。
+四象限矩阵、Qh 组件和共享行为向量。代理提醒计划、重排、深链和系统动作已接入
+`reminderAgentManager`，但当前设备未进入平台代理提醒控制名单，实际触发仍待
+获批设备验收；HTTP 同步、外部日历、Form Kit 与备份仍待接入。
 目标分层：
 
 ```text
@@ -156,11 +159,15 @@ TaskRepository + MetadataStore
         +---- Preferences（主题、字号、自动同步）
         +---- Asset Store / HUKS（会话令牌）
         |
+        +---- TaskChangeBus -> ReminderService
+        |         +---- ReminderPlan（未来 30 天、实例覆盖、固定时钟）
+        |         +---- ReminderRegistry（系统 reminderId 映射）
+        |         +---- reminderAgentManager（CLOSE/SNOOZE、Want 深链）
+        |
         v
 SyncCoordinator
         |
         +---- NetworkKit http（账号、任务、revision pull/push）
-        +---- reminderAgentManager（代理提醒）
         +---- WorkSchedulerExtensionAbility（延迟同步）
         +---- Form Kit（桌面卡片）
 ```

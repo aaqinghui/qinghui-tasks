@@ -22,7 +22,8 @@
 - [DONE] 今日待办桌面小组件与通知专项验收。
 - [DONE] 任务完成 Snackbar 撤销；任务页保留已完成分区。
 - [DONE] 快速录入、编辑、删除、返回层级和重启恢复的模拟器回归。
-- [TODO] 拆分 `MainActivity.kt` 的页面与领域逻辑，新增代码不继续堆入。
+- [DONE] 拆分 `MainActivity.kt` 的页面与领域逻辑，新增代码不继续堆入；
+  当前 2777 行、结构门禁 2800 行。后续把同步/备份接线抽为 `SyncController`。
 
 验收：P0 功能在 `emulator-5556` 完整走通；`testDebugUnitTest`、
 `assembleDebug`、`lintDebug` 全部通过。
@@ -83,7 +84,9 @@
 - [DONE] Command Line Tools 26、SDK API 26、调试签名、模拟器和设备验收链路。
 - [DONE] `harmony/` Stage 工程骨架、Navigation、三个主分区、主题与安全区。
 - [DONE] RelationalStore 本地任务闭环和任务编辑器。
-- [DOING] `reminderAgentManager` 代理提醒、完成/延后动作和重排对账。
+- [BLOCKED] `reminderAgentManager` 代理提醒、完成/延后动作和重排对账：
+  代码、纯逻辑测试和深链已完成；当前模拟器 `valid=0`，需进入平台控制名单的
+  HarmonyOS 真机做实际通知与动作验收。
 - [TODO] 登录/注册、Asset Store 会话、HTTP revision pull/push 和多用户隔离。
 - [DONE] 列表/日/三日/周/月/年六种日历视图、重复任务动态投影和四象限矩阵。
 - [TODO] Form Kit 今日任务卡片。
@@ -92,9 +95,11 @@
 
 ## 已知风险
 
-- `MainActivity.kt` 过大，新增功能前先抽取纯逻辑和页面。
-- 设置页与已完成页已拆出；下一阶段优先抽取同步设置、抽屉和月历分页。
+- `MainActivity.kt` 已降至 2777 行；服务器登录、思源/S3 测试、备份和同步状态
+  仍需抽成独立控制器，禁止把新功能继续堆入应用壳。
 - `SharedPreferences` 元数据与任务表不在同一事务，HTTP 同步前需迁移。
 - 默认 Android 镜像的系统导航条可能覆盖底栏；必须使用 WindowInsets 验收。
 - 真实思源服务器和 S3 环境未纳入自动测试，需保留 mock 与手工验收说明。
 - 自然语言日期解析容易受“下周一”“月底”“工作日”等语义影响，必须有边界测试。
+- HarmonyOS 普通应用的代理提醒数量由平台管控；当前模拟器返回 `1700002` 且
+  `valid=0`，不能把代码通过当成真实通知已交付。

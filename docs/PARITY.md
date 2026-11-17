@@ -16,7 +16,7 @@
 | 快速录入与自然语言 | DONE | DONE | 中文日期/时间、属性、可编辑 chip 和保存字段已闭环 |
 | 日历六视图 | DONE | DONE | 列表/日/三日/周/月/年、时间轴、空档创建和状态恢复已完成 |
 | 矩阵 | DONE | DONE | 四象限独立滚动、分类筛选和任务卡已完成 |
-| 提醒、通知与桌面卡片 | DONE | DOING | M6 接 `reminderAgentManager`、动作与重排；Form Kit 仍待补 |
+| 提醒、通知与桌面卡片 | DONE | BLOCKED | 代码、重排、深链和纯逻辑测试完成；模拟器代理提醒 `valid=0`，待获批设备与实际动作验收；Form Kit 仍待补 |
 | 多用户账号与 HTTP 同步 | DONE | TODO | 会话、revision pull/push、冲突 |
 | 思源/S3 兼容同步 | DONE | TODO | 鸿蒙首版可后置，先以 HTTP 为主链路 |
 | 外部日历 | DONE | TODO | 独立只读日程层，不写入任务表 |
@@ -67,9 +67,16 @@
 
 ### M6 行为向量与提醒
 
-- [ ] Harmony 输出 25 条共享行为向量并通过同一 comparator。
-- [ ] Harmony `reminderAgentManager` 多提醒、完成和稍后 10 分钟动作。
-- [ ] 重复实例、删除、改期和应用重启后的提醒重排与设备验收。
+- [x] Harmony 输出 25 条共享行为向量并通过同一 comparator。
+- [x] Harmony `reminderAgentManager` 多提醒、CLOSE/SNOOZE 动作、重排和深链代码。
+- [BLOCKED] 模拟器返回 `1700002` 且 `valid=0`；待进入代理提醒控制名单的设备
+  验证通知按时触发、完成/稍后、改期与重复实例清理。
+
+### M7 任务视图与元数据
+
+- [ ] Harmony 未来 7 天、已完成策略和独立归档视图。
+- [ ] 清单、分类、标签的新建、重命名、归档/恢复和安全删除。
+- [ ] 任务页组合筛选、自定义筛选器和结果范围一致的搜索。
 
 ## 规则
 
