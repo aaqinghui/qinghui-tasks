@@ -1,7 +1,6 @@
 package com.qinghui.tasks
 
 import android.os.Build
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -66,7 +65,6 @@ internal fun AppSettingsScreen(
     onOpenAbout: () -> Unit,
 ) {
     val context = LocalContext.current
-    BackHandler(onBack = onBack)
     Scaffold(
         containerColor = Canvas,
         topBar = {

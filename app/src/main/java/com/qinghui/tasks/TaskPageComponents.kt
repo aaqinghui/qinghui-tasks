@@ -295,3 +295,46 @@ internal fun TaskCategoryBadge(categoryId: String, categories: List<TaskCategory
         )
     }
 }
+
+@Composable
+internal fun TaskSortDialog(
+    selected: TaskSortMode,
+    onSelect: (TaskSortMode) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("排序方式", fontWeight = FontWeight.Bold) },
+        text = {
+            Column {
+                TaskSortMode.entries.forEach { mode ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                onSelect(mode)
+                                onDismiss()
+                            }
+                            .padding(horizontal = 10.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            mode.title,
+                            color = Ink,
+                            modifier = Modifier.weight(1f),
+                            fontSize = 14.sp,
+                        )
+                        if (selected == mode) {
+                            Icon(
+                                Icons.Filled.Check,
+                                contentDescription = "当前排序方式",
+                                tint = Blue,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("完成") } },
+    )
+}

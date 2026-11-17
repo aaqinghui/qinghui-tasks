@@ -1,0 +1,273 @@
+package com.qinghui.tasks
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.data.TaskBackup
+import com.qinghui.tasks.data.TaskBackupPayload
+import com.qinghui.tasks.design.QhAlertDialog as AlertDialog
+import com.qinghui.tasks.design.QhBackupMergeDialog
+import com.qinghui.tasks.design.QhS3Settings
+import com.qinghui.tasks.design.QhSyncConflictDialog
+import com.qinghui.tasks.design.QhSyncServerSettings
+import com.qinghui.tasks.design.QhSyncSettings
+import com.qinghui.tasks.design.QhTextButton as TextButton
+import com.qinghui.tasks.sync.HttpSettingsStore
+import com.qinghui.tasks.sync.S3SettingsStore
+import com.qinghui.tasks.sync.SiyuanSettingsStore
+import com.qinghui.tasks.sync.SyncController
+import com.qinghui.tasks.sync.SyncEvent
+import com.qinghui.tasks.sync.SyncUiState
+import kotlinx.coroutines.launch
+
+@Stable
+internal class SettingsShellHostState(
+    initialNavigation: SettingsNavigationState = SettingsNavigationState(),
+) {
+    var navigation by mutableStateOf(initialNavigation)
+        private set
+
+    fun dispatch(action: SettingsNavigationAction) {
+        navigation = navigation.reduce(action)
+    }
+}
+
+private val settingsShellHostStateSaver = listSaver<SettingsShellHostState, String>(
+    save = { state -> state.navigation.stack.map { it.name } },
+    restore = { names -> SettingsShellHostState(restoredSettingsNavigation(names)) },
+)
+
+@Composable
+internal fun rememberSettingsShellHostState(): SettingsShellHostState =
+    rememberSaveable(saver = settingsShellHostStateSaver) { SettingsShellHostState() }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SettingsShellHost(
+    state: SettingsShellHostState,
+    appSettings: AppSettings,
+    appPreferences: AppPreferences,
+    syncController: SyncController,
+    syncUi: SyncUiState,
+    siyuanSettings: SiyuanSettingsStore,
+    s3Settings: S3SettingsStore,
+    httpSettings: HttpSettingsStore,
+    conflictTasks: List<Task>,
+    onOpenCompletedTasks: () -> Unit,
+    onOpenExternalCalendars: () -> Unit,
+    onRefreshConflicts: suspend () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pendingBackup by remember { mutableStateOf<TaskBackupPayload?>(null) }
+    var showAboutDialog by rememberSaveable { mutableStateOf(false) }
+    val navigation = state.navigation
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(TaskBackup.MIME_TYPE),
+    ) { uri ->
+        uri?.let(syncController::exportBackup)
+    }
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        uri?.let(syncController::importBackup)
+    }
+
+    LaunchedEffect(syncController) {
+        syncController.events.collect { event ->
+            if (event is SyncEvent.BackupDecoded) pendingBackup = event.payload
+        }
+    }
+
+    pendingBackup?.let { backup ->
+        QhBackupMergeDialog(
+            backup = backup,
+            onDismiss = { pendingBackup = null },
+            onConfirm = {
+                pendingBackup = null
+                syncController.mergeBackup(backup)
+            },
+        )
+    }
+
+    if (navigation.syncPanelVisible) {
+        QhSyncSettings(
+            initialUrl = siyuanSettings.baseUrl(),
+            tokenAlreadySaved = siyuanSettings.token().isNotBlank(),
+            initialAutoSync = siyuanSettings.autoSyncEnabled(),
+            httpConfigured = httpSettings.isConfigured(),
+            httpAutoSync = httpSettings.autoSyncEnabled(),
+            lastSyncAt = syncUi.lastSyncAt,
+            syncStatus = syncUi.syncStatus,
+            syncing = syncUi.syncing,
+            syncingMessage = syncUi.syncingMessage,
+            conflictCount = conflictTasks.size,
+            onDismiss = { state.dispatch(SettingsNavigationAction.Back) },
+            onOpenHttp = { state.dispatch(SettingsNavigationAction.OpenHttpServer) },
+            onOpenS3 = { state.dispatch(SettingsNavigationAction.OpenS3) },
+            onOpenConflicts = {
+                scope.launch {
+                    onRefreshConflicts()
+                    state.dispatch(SettingsNavigationAction.OpenConflicts)
+                }
+            },
+            onSave = syncController::saveSiyuan,
+            onAutoSyncChanged = syncController::setSiyuanAutoSync,
+            onHttpAutoSyncChanged = syncController::setHttpAutoSync,
+            onTestConnection = syncController::requestSiyuanConnectionTest,
+            onSync = { syncController.requestSync(manual = true) },
+            onExportBackup = {
+                val filename = syncController.suggestedBackupFileName()
+                runCatching { exportBackupLauncher.launch(filename) }
+                    .onFailure { error ->
+                        syncController.reportBackupPickerFailure(
+                            export = true,
+                            error = error as? Exception ?: Exception(error),
+                        )
+                    }
+            },
+            onImportBackup = {
+                runCatching {
+                    importBackupLauncher.launch(
+                        arrayOf(TaskBackup.MIME_TYPE, "text/plain", "*/*"),
+                    )
+                }.onFailure { error ->
+                    syncController.reportBackupPickerFailure(
+                        export = false,
+                        error = error as? Exception ?: Exception(error),
+                    )
+                }
+            },
+        )
+    }
+
+    if (navigation.httpServerVisible) {
+        QhSyncServerSettings(
+            initialUrl = httpSettings.baseUrl(),
+            accountEmail = syncUi.accountEmail,
+            accountDisplayName = syncUi.accountDisplayName,
+            workspaceName = syncUi.workspaceName,
+            loggedIn = httpSettings.isConfigured(),
+            initialAutoSync = httpSettings.autoSyncEnabled(),
+            syncStatus = syncUi.syncStatus,
+            syncing = syncUi.syncing,
+            syncingMessage = syncUi.syncingMessage,
+            onDismiss = { state.dispatch(SettingsNavigationAction.Back) },
+            onAuthenticate = syncController::authenticateHttp,
+            onLogout = syncController::logoutHttpAccount,
+        )
+    }
+
+    if (navigation.s3Visible) {
+        QhS3Settings(
+            initialEndpoint = s3Settings.endpoint(),
+            initialBucket = s3Settings.bucket(),
+            initialObjectKey = s3Settings.objectKey(),
+            initialRegion = s3Settings.region(),
+            initialAccessKeyId = s3Settings.accessKeyId(),
+            secretAlreadySaved = s3Settings.hasSecret(),
+            syncing = syncUi.syncing,
+            syncingMessage = syncUi.syncingMessage,
+            syncStatus = syncUi.syncStatus,
+            onDismiss = { state.dispatch(SettingsNavigationAction.Back) },
+            onSave = syncController::saveS3,
+            onTestConnection = syncController::requestS3ConnectionTest,
+            onSync = {
+                state.dispatch(SettingsNavigationAction.Back)
+                syncController.requestSync(manual = true)
+            },
+            onClear = syncController::clearS3,
+        )
+    }
+
+    if (navigation.conflictsVisible) {
+        QhSyncConflictDialog(
+            tasks = conflictTasks,
+            onDismiss = { state.dispatch(SettingsNavigationAction.Back) },
+            onResolve = syncController::resolveConflict,
+        )
+    }
+
+    PageTransition(visible = navigation.rootVisible) {
+        AppSettingsScreen(
+            settings = appSettings,
+            onBack = { state.dispatch(SettingsNavigationAction.CloseSettings) },
+            onThemeModeChanged = { scope.launch { appPreferences.setThemeMode(it) } },
+            onPaletteChanged = {
+                scope.launch {
+                    appPreferences.setThemePalette(it)
+                    if (appSettings.dynamicColor) appPreferences.setDynamicColor(false)
+                }
+            },
+            onTextSizeChanged = { scope.launch { appPreferences.setTextSize(it) } },
+            onDynamicColorChanged = { scope.launch { appPreferences.setDynamicColor(it) } },
+            onMainTabsChanged = { scope.launch { appPreferences.setMainTabs(it) } },
+            onCompletedModeChanged = {
+                scope.launch { appPreferences.setCompletedTasksMode(it) }
+            },
+            onCalendarMaxTasksChanged = {
+                scope.launch { appPreferences.setCalendarMaxTasksPerDay(it) }
+            },
+            onCalendarTitleCharsChanged = {
+                scope.launch { appPreferences.setCalendarTitleChars(it) }
+            },
+            onCalendarTaskTextSizeChanged = {
+                scope.launch { appPreferences.setCalendarTaskTextSize(it) }
+            },
+            onOpenCompletedTasks = onOpenCompletedTasks,
+            onOpenSync = { state.dispatch(SettingsNavigationAction.OpenSyncAndBackup) },
+            onOpenExternalCalendars = onOpenExternalCalendars,
+            onOpenAbout = { showAboutDialog = true },
+        )
+    }
+
+    if (showAboutDialog) {
+        AlertDialog(
+            onDismissRequest = { showAboutDialog = false },
+            title = { Text("关于清辉清单", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "版本 ${appVersionLabel(context)}",
+                        color = Ink,
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        "本地优先的多用户任务与日程应用。任务默认保存在本机 SQLite，可在设置中登录自己的清辉服务器，或配置思源、S3 备份。",
+                        color = Muted,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        "数据与凭据不会写入源码或调试日志；服务器 Token 和对象存储密钥使用 Android Keystore 加密保存。",
+                        color = Muted,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAboutDialog = false }) {
+                    Text("知道了")
+                }
+            },
+        )
+    }
+}

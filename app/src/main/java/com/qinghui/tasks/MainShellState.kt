@@ -33,7 +33,7 @@ internal fun normalizedMainSection(
 
 internal enum class ShellBackAction {
     CloseCompletedTasks,
-    CloseSettings,
+    NavigateSettingsBack,
     CloseManagement,
     CloseSearch,
     CloseDrawer,
@@ -43,7 +43,7 @@ internal enum class ShellBackAction {
 
 internal data class ShellBackState(
     val showCompletedTasks: Boolean,
-    val showSettingsPage: Boolean,
+    val settingsNavigation: SettingsNavigationState,
     val showManagement: Boolean,
     val searchOpen: Boolean,
     val drawerVisible: Boolean,
@@ -59,7 +59,7 @@ internal data class ShellBackState(
     val backAction: ShellBackAction?
         get() = when {
             showCompletedTasks -> ShellBackAction.CloseCompletedTasks
-            showSettingsPage -> ShellBackAction.CloseSettings
+            settingsNavigation.isOpen -> ShellBackAction.NavigateSettingsBack
             showManagement -> ShellBackAction.CloseManagement
             searchOpen -> ShellBackAction.CloseSearch
             drawerVisible -> ShellBackAction.CloseDrawer
