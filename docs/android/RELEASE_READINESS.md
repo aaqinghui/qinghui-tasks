@@ -277,7 +277,7 @@ ActivityResult launcher 启动，`SyncController` 只消费选中 URI 并通过
 | `MainActivity.kt` | 1994 | Activity、主题、主分区/任务页状态、抽屉、数据刷新和页面编排 |
 | `SettingsNavigationState.kt` | 126 | 设置页面栈、子层进入/退回、一次性登录/冲突事件和恢复路径 |
 | `SettingsShellHost.kt` | 282 | 设置全屏页、同步与备份弹层、服务器/S3/冲突、备份 launcher 和摘要弹窗 |
-| `ExternalCalendarController.kt` | 164 | 订阅/事件缓存读取、添加、刷新、删除、只读详情选择和错误反馈 |
+| `ExternalCalendarController.kt` | 163 | 订阅/事件缓存读取、添加、刷新、删除、只读详情选择和错误反馈 |
 | `ExternalCalendarPageHost.kt` | 32 | 外部日历页面、只读详情和页面级动作接线 |
 | `PageTransition.kt` | 26 | 设置/外部日历/管理/已完成页共用的既有转场参数 |
 | `TaskViewModels.kt` | 31 | 任务页、日历视图、月历样式和排序模式枚举 |
