@@ -21,6 +21,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.data.TaskBackupPayload
 import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskChecklistItems
 import com.qinghui.tasks.data.TaskPriority
@@ -28,6 +29,7 @@ import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.TaskTagIds
 import com.qinghui.tasks.design.QhBottomBar
 import com.qinghui.tasks.design.QhBottomBarItem
+import com.qinghui.tasks.design.QhBackupMergeDialog
 import com.qinghui.tasks.design.QhButton
 import com.qinghui.tasks.design.QhCalendarAgenda
 import com.qinghui.tasks.design.QhCalendarFilterStrip
@@ -895,6 +897,36 @@ class InteractionRegressionTest {
         compose.runOnIdle { assertEquals(1, cleared) }
         compose.onNodeWithText("保存并同步").performClick()
         compose.runOnIdle { assertEquals(1, saved) }
+    }
+
+    @Test
+    fun qhBackupMergeDialogShowsCountsAndConfirmsMerge() {
+        var confirmed = 0
+        var dismissed = 0
+        compose.setContent {
+            TestTheme {
+                QhBackupMergeDialog(
+                    backup = TaskBackupPayload(
+                        exportedAt = "2026-11-17T10:00:00Z",
+                        tasks = listOf(Task(id = "backup-task", title = "备份任务")),
+                        categories = emptyList(),
+                        projects = emptyList(),
+                        kanbanStatuses = emptyList(),
+                        projectFolders = emptyList(),
+                        taskFilters = emptyList(),
+                    ),
+                    onDismiss = { dismissed++ },
+                    onConfirm = { confirmed++ },
+                )
+            }
+        }
+        compose.onNodeWithText("合并本地备份").assertIsDisplayed()
+        compose.onNodeWithText("文件导出时间：2026-11-17T10:00:00Z").assertIsDisplayed()
+        compose.onNodeWithText("包含任务 1 条、分类 0 个、清单 0 个、看板状态 0 个、筛选器 0 个。")
+            .assertIsDisplayed()
+        compose.onNodeWithText("合并恢复").performClick()
+        compose.runOnIdle { assertEquals(1, confirmed) }
+        assertEquals(0, dismissed)
     }
 
     @Test

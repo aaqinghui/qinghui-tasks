@@ -180,14 +180,15 @@
 - 46 个图标已经全部使用 `design/icons/svg/`；QhIcon 内部临时 Material 映射为 0。
 - 任务、矩阵、日历页面的具体编排已迁到 `TaskPage.kt`、`MatrixPage.kt`、
   `CalendarPage.kt`，纯状态/投影在 `TaskPageState.kt`、`MatrixPageState.kt`、
-  `CalendarPageState.kt`；`MainActivity.kt` 为 2777 行，只保留 App 壳和数据接线。
+  `CalendarPageState.kt`；`MainActivity.kt` 为 2367 行，只保留 App 壳、UI 导航、
+  ActivityResult launcher 和数据刷新接线。
 - 日历筛选条、月份 Pager、月页展开布局、年视图、页头菜单和选中日任务列表均已独立；
-  `MainActivity.kt` 只保留页面编排、数据投影和回调。
+  `MainActivity.kt` 只保留页面编排、数据投影、UI 导航、文件 launcher 和回调。
 - 第一批页面 `MaterialTheme.colorScheme.*` 品牌取色为 0。
 - `QhTaskEditor` 已拆为主状态 729 行、顶部栏、高级面板和选择器四个文件；
   外部 props、回调和 `QhTaskEditorResult` 未改变。
 - 同步设置、服务器登录、S3 和冲突弹窗已迁到 `QhSyncSettings.kt`；页面层只传状态
-  和回调，网络、Keystore 和数据库副作用仍留在 `MainActivity` 既有同步链路。
+  和回调，网络、Keystore、备份读写和数据库副作用已迁到 `sync/SyncController.kt`。
 - 清单/分类/标签管理弹窗已迁到 `QhManagementDialogs.kt`；归档、删除和筛选器
   删除确认统一使用 `QhConfirmDialog`。
 - 并排图已生成，但 Harmony 输入不是 390×844 逻辑视口，尚未完成真正同视口金标
@@ -212,10 +213,10 @@ Harmony 工作树在本轮只读，未修改其未提交改动。
 
 - Release APK：`app/build/outputs/apk/release/app-release.apk`。
 - 实际 versionName：`1.2.0`；versionCode：`20`；本轮未修改版本号。
-- 文件大小：`2,144,452` bytes（约 2.0 MiB）。
+- 文件大小：`2,128,068` bytes（约 2.0 MiB）。
 - SHA-256：
-  `b805a7ae8cc63419bda060056641958e543234380ad626745931177cf51547f5`。
-- `emulator-5556` 安装 release 后冷启动 `COLD`，`TotalTime` 约 516ms；
+  `73fb47a4296df6b5663505829e83c3cc9397f18a8e7ca225015fd9862b0b0efe`。
+- `emulator-5556` 安装 release 后冷启动 `COLD`，`TotalTime` 约 1107ms；
   任务、矩阵、日历和设置页均正常打开。
 - 独立设备测试 APK 安装后 `DevicePerformanceTest` 2/2 通过，仅验证 R8 包可启动
   和基础交互；500 条完整性能门禁仍按用户要求挂起。
@@ -243,7 +244,8 @@ Harmony 工作树在本轮只读，未修改其未提交改动。
 
 ## 10. 主页面拆分
 
-- `MainActivity.kt`：2777 行，只保留 Activity、主题、主壳编排、抽屉、数据仓库接线和页面切换。
+- `MainActivity.kt`：2367 行，只保留 Activity、主题、主壳编排、抽屉、页面状态、
+  ActivityResult launcher、数据刷新和页面切换。
 - `MainShellState.kt`：纯分区恢复、可见性、根分区和返回层级。
 - `commands/TaskCommandPlanner.kt`：完成、跳过、删除、顺延的纯任务变换。
 - `commands/TaskCommandCoordinator.kt`：数据库、通知调度和命令结果。
@@ -259,8 +261,8 @@ Harmony 工作树在本轮只读，未修改其未提交改动。
 - 今天 → 矩阵：四象限和任务卡正常显示。
 - 矩阵 → 日历：月份标题和月视图任务正常显示。
 - 日历 → 设置：设置页打开，系统返回后恢复日历状态。
-- 页面金标、并排图和 44 个交互回归通过。
-- 结构门禁 `tools/android_main_activity_audit.sh`：2777/2800 行，通过。
+- 页面金标、并排图和 44 个历史交互回归通过；当前交互回归为 45 条。
+- 结构门禁 `tools/android_main_activity_audit.sh`：2367/2500 行，通过。
 - 500 条性能门禁仍未通过；R8 路径有一次完整 2/2 通过，但帧 P95 超红线。
 
 ## 11. 发布就绪审计
@@ -303,3 +305,61 @@ R8 性能用例：
   未被系统暴露得到一次 `MAX_VALUE` 间隙；清理应用数据后单独复测 1/1 通过，
   三个焦点位置仍为 `0px`。
 - 这些波动未通过改测试阈值掩盖；500 条性能门禁仍因帧 P95 高于 25ms 不判通过。
+
+## 13. SyncController 与备份边界走查
+
+设备：`emulator-5556`，1080×2400。安装包：Debug `1.2.0 (20)` 用于交互走查，
+R8 Release 同版本用于设备黑盒测试。未操作 `emulator-5554`。
+
+侧栏、设置与返回：
+
+- 抽屉 → 设置 → 同步与备份，清辉服务器、思源兼容同步、S3 入口、自动同步、
+  本地 JSON 备份和冲突入口均可到达。
+- 关闭“同步与备份”后仍停留在原全屏设置页，滚动位置恢复，没有退回主页面。
+- 清辉服务器子页取消后返回同步与备份；登录错误留在当前页，不丢失已填字段。
+
+HTTP 登录与错误：
+
+- 服务器 `http://127.0.0.1:9`、邮箱 `test@example.com`、8 位以上密码提交后，
+  页面展示 `登录失败：Failed to connect to /127.0.0.1:9`，主按钮恢复可操作。
+- 取消后回到同步与备份，未保存会话，也没有清空本机任务。
+
+思源与 S3：
+
+- 思源地址 `http://127.0.0.1:9` 和 Token 测试失败后展示
+  `连接失败：Failed to connect to /10.0.2.2:9`；未观察到自动重试循环。
+- 自动同步开关从开切到关后保持关闭；回调、WorkManager 刷新和局部状态正常。
+- S3 空表单提交被阻断，提示 `S3 地址必须以 http:// 或 https:// 开头`；
+  Secret 的“显示/隐藏”按钮可切换。
+
+JSON 备份：
+
+- 导出打开系统 `CreateDocument`，默认文件名为
+  `清辉清单备份-20261117-1305.json`；取消后回到同步与备份。
+- 再次导出成功，系统 Downloads 文件为 `1755` bytes，页面提示约 `1 KB`。
+- 导入取消无副作用；再次选择后展示导出时间、任务/分类/清单/看板/筛选器数量，
+  点击“合并恢复”后显示补入数量并刷新页面。
+- 无效 JSON 被读取校验阻断，停留在设置页并显示“无法导入”提示；底层解析异常
+  仍可能包含英文技术描述，本轮为行为冻结重构，未改写该既有文案。
+
+冲突与通知：
+
+- 为设备走查注入一条同时包含手机标题和远端标题的冲突记录；同步与备份显示
+  “处理同步冲突（1）”，弹窗并列展示手机/思源版本。
+- 选择“采用远端版”后标题更新为“远端冲突任务”，冲突计数消失并返回同步与备份。
+- 注入下一条到点任务并授予通知/精确闹钟测试权限；到点后通知频道
+  `qinghui_task_reminders_v2` 出现“通知验收任务”，包含“完成”和
+  “稍后 10 分钟”动作。
+- 点击通知“完成”后数据库 `completed=1`，该通知从通知栏消失；说明通知动作、
+  任务变更广播和提醒取消语义未因控制器抽取回退。
+
+自动化与 R8：
+
+- `InteractionRegressionTest` 45/45 通过，82.393 秒。
+- 清理应用数据后 `DevicePerformanceTest` 最终 2/2 通过，10.422 秒。
+- 500 条数据下点击中位/最大 `141.82 / 253.01ms`，Tab 帧 P95 `61.78ms`，
+  展开帧 P95 `51.11ms`，三个 IME 焦点间隙均为 `0px`。
+- 点击最大延迟低于 300ms，但帧 P95 仍高于 25ms 红线；本轮不声明完整性能门禁通过。
+- 最终全量通过前遇到一次导航 `307.73ms` 越线和一次 IME 窗口未暴露；分别清理
+  数据后定向复测导航最大 `287.29ms`、三个 IME 间隙 `0px`，再跑完整 2/2 通过。
+  未修改测试阈值或失败断言。

@@ -72,6 +72,7 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 | `QhSyncServerSettings` | `QhSyncSettings.kt` | 服务器地址、登录/注册、显示名称、密码显隐、会话状态、自动同步、错误和加载 |
 | `QhS3Settings` | `QhSyncSettings.kt` | Endpoint、Bucket、对象路径、Region、Access Key、Secret 显隐、测试、保存和清除确认 |
 | `QhSyncConflictDialog` | `QhSyncSettings.kt` | 手机/服务器冲突列表，保留本机、采用远端和取消 |
+| `QhBackupMergeDialog` | `QhBackupMergeDialog.kt` | 导出时间、任务/分类/清单/看板/筛选器摘要，合并恢复和取消 |
 | `QhManagementDialogs` | `QhManagementDialogs.kt` | 新建/编辑清单、新建/编辑分类、标签新建/重命名和通用确认弹窗 |
 | `QhTaskEditor` | `QhTaskEditor.kt` | 主状态、脏检查、保存/删除/重复范围、主字段和工具区编排 |
 | `QhTaskEditorTopBar` | `QhTaskEditorTopBar.kt` | 返回、清单、优先级、保存、更多，以及高级页顶部栏 |
@@ -113,9 +114,12 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 统一，选中日展开卡由 `QhCalendarSelectedDayTasks` 负责。页面只保留选中日期、
 筛选状态、数据投影和回调。
 
-同步设置与冲突处理已从 `MainActivity.kt` 抽到 `QhSyncSettings.kt`：
-页面只传服务器、思源、S3 的初始值、`syncing`/`syncStatus` 和回调，网络、
-Keystore、数据库读写仍由 `MainActivity` 的既有同步链路执行。
+同步设置与冲突处理 UI 位于 `QhSyncSettings.kt`，本地备份摘要弹窗位于
+`QhBackupMergeDialog.kt`。页面只传服务器、思源、S3 的初始值、
+`syncing`/`syncStatus` 和回调；登录/退出、清辉/思源/S3 同步、连接测试、
+冲突解决、JSON 导入导出与合并写入由 `sync/SyncController.kt` 协调。
+`sync/SyncPresentation.kt` 只保存同步 UI 状态、请求决策、错误映射和最终摘要，
+不依赖 Android 或 Compose。
 清单/分类/标签编辑和归档、删除确认已抽到 `QhManagementDialogs.kt`，
 `WorkspaceManagementScreen` 与 `TaskFilterUi` 只负责状态和业务回调。
 
@@ -175,7 +179,7 @@ HarmonyOS 对齐时不要求复制 Compose 结构，但必须保留：当前时�
 - 页面层 `MaterialTheme.colorScheme.*` 品牌取色：`0`。第一批页面已改用
   `Ink`、`Muted`、`MutedStrong`、`Blue`、`BlueSoft`、`Canvas`、
   `HighRed`、`RedSoft` 等语义 token。
-- `MainActivity.kt` 已从 5324 行降至 **2777 行**，仍只保留 Activity、主题、主壳编排、
+- `MainActivity.kt` 已从 5324 行降至 **2367 行**，仍只保留 Activity、主题、主壳编排、
   抽屉、数据仓库接线和页面切换；任务/矩阵/日历页内容已迁到 `TaskPage.kt`、
   `MatrixPage.kt`、`CalendarPage.kt`，投影和状态函数在对应的 `*PageState.kt`。
 - 主壳纯状态已迁到 `MainShellState.kt`：恢复任务页、主分区可见性、根分区、返回
@@ -189,6 +193,13 @@ HarmonyOS 对齐时不要求复制 Compose 结构，但必须保留：当前时�
   `TaskPageComponents.kt`，继续作为跨页面 UI 组件复用。
 - 同步设置、S3 配置和冲突弹窗不再使用页面私有 Composable；
   `QhSyncSettings.kt` 只接收状态和回调，token/密码不会写入日志或测试夹具。
+- 同步与备份副作用已收口到 `sync/SyncController.kt`，页面只收集
+  `SyncUiState` 和一次性 `SyncEvent`。控制器复用页面创建的 repository、
+  元数据 Store 和设置 Store；文件选择器仍由 Activity/Compose launcher 提供，
+  控制器通过 `ContentResolver` 读写选中的 URI。
+- 控制器内部按职责分段：同步请求与重入排队、账号登录/退出与会话失效清理、
+  思源/S3 测试与设置、备份导入导出、冲突解决、持久状态刷新。纯规则和文案由
+  `SyncPresentation.kt` 承担，并由 `SyncPresentationTest` 覆盖。
 - 清单/分类/标签编辑和归档、删除确认统一使用 `QhManagementDialogs.kt`；
   保留原有字段校验、颜色/图标选择和危险色语义。
 - `QhTaskEditor.kt` 已拆为状态编排主文件 729 行、顶部栏、高级面板和选择器四个文件；
@@ -220,18 +231,36 @@ SVG 文件数量、Gallery 数据一致性、debug Activity 注册和第一批�
 tools/android_main_activity_audit.sh
 ```
 
-脚本校验 `MainActivity.kt` 不超过 2800 行、命令/主壳/提醒格式化边界文件存在、
-测试文件存在、任务命令仍经协调器执行；当前输出为 `2777/2800 lines`。
+脚本校验 `MainActivity.kt` 不超过 2500 行、命令/主壳/提醒/同步/备份边界文件存在、
+测试文件存在、任务命令仍经协调器执行，并禁止应用壳直接构造同步客户端或调用
+`TaskBackup.encode/decode`；当前输出为 `2367/2500 lines`。
+
+### 同步与备份边界
+
+| 责任 | Android 文件 | 约束 |
+| --- | --- | --- |
+| 同步 UI 状态与文案 | `sync/SyncPresentation.kt` | 纯 Kotlin；无 Context、Compose、网络或磁盘访问 |
+| 网络/账号/备份副作用 | `sync/SyncController.kt` | 复用现有 Store/Repository；同一时间只跑一个同步，保留排队语义 |
+| 一次性反馈与刷新 | `SyncEvent` + `SharedFlow` | 页面只消费提示、数据刷新、备份摘要、提醒授权和子页恢复事件 |
+| 文件选择与权限 | `MainActivity.kt` | `CreateDocument`/`OpenDocument` 留在 Activity；不把 launcher 塞进控制器 |
+| Keystore 与配置 | 现有 `HttpSettingsStore` / `SiyuanSettingsStore` / `S3SettingsStore` | 协议、字段和加密方式未改 |
+| 通知与后台同步 | `NotificationScheduler` / `SyncWorkScheduler` | 由控制器保持原有调度时点和取消语义 |
+
+控制器约 737 行，低于单文件 800 行建议上限，但仍是本轮最大的平台协调文件。
+设置弹层显隐、设置子页返回和 ActivityResult launcher 仍是 Compose/Activity 状态；
+外部日历 CRUD 也继续留在 `MainActivity`，均不塞入 `SyncController`。
 
 完整图标清单、用途和平台导出方式见 `docs/android/ICONS.md`。
 
 ## 6. 下一批计划
 
-1. 把 `QinghuiApp` 中服务器登录、思源/S3 测试、备份导入导出和同步状态仍混在
-   Compose 页面的部分抽成独立 `SyncController`，再拆任务编辑器草稿状态。
-2. 与 HarmonyOS 使用同一组 390×844 页面金标、200% 字体和手势脚本做并排验收。
-3. 按 `tools/qh_usage_audit.sh --strict` 保持五项静态欠账和 fixture 一致性为 0 欠账。
-4. 将 `tools/android_main_activity_audit.sh` 纳入后续 Android 交付检查，防止
+1. 把同步设置面板显隐、子页返回和 ActivityResult 启动封装成独立页面级协作者，
+   避免继续在 `QinghuiApp` 增长；不要把这些纯导航状态并入
+   `SyncController`。
+2. 再拆任务编辑器草稿状态和 `MainActivity` 剩余数据刷新接线。
+3. 与 HarmonyOS 使用同一组 390×844 页面金标、200% 字体和手势脚本做并排验收。
+4. 按 `tools/qh_usage_audit.sh --strict` 保持五项静态欠账和 fixture 一致性为 0 欠账。
+5. 将 `tools/android_main_activity_audit.sh` 纳入后续 Android 交付检查，防止
    `MainActivity.kt` 再次承担页面、同步和通知细节。
 
 ## 7. 双端差异审计

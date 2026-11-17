@@ -97,14 +97,12 @@ import com.qinghui.tasks.data.SavedTaskFilter
 import com.qinghui.tasks.data.TaskBackup
 import com.qinghui.tasks.data.TaskBackupPayload
 import com.qinghui.tasks.data.TaskCategory
-import com.qinghui.tasks.data.TaskEvents
 import com.qinghui.tasks.data.TaskFilterCriteria
 import com.qinghui.tasks.data.TaskFilterDateScope
 import com.qinghui.tasks.data.matches
 import com.qinghui.tasks.data.occurrencesFor
 import com.qinghui.tasks.data.ProjectTag
 import com.qinghui.tasks.data.TaskTagIds
-import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskPriority
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.TaskRepository
@@ -120,18 +118,16 @@ import com.qinghui.tasks.data.supportsRepeatExpansion
 import com.qinghui.tasks.commands.TaskCommandCoordinator
 import com.qinghui.tasks.design.QhBottomBar
 import com.qinghui.tasks.design.QhBottomBarItem
+import com.qinghui.tasks.design.QhBackupMergeDialog
 import com.qinghui.tasks.design.QhDatePickerDialog
 import com.qinghui.tasks.notifications.NotificationScheduler
 import com.qinghui.tasks.sync.SiyuanSettingsStore
-import com.qinghui.tasks.sync.SiyuanSyncClient
 import com.qinghui.tasks.sync.S3SettingsStore
-import com.qinghui.tasks.sync.S3SyncClient
 import com.qinghui.tasks.sync.HttpSettingsStore
-import com.qinghui.tasks.sync.HttpAuthClient
-import com.qinghui.tasks.sync.HttpSyncClient
 import com.qinghui.tasks.sync.ExternalCalendarSyncClient
 import com.qinghui.tasks.sync.SyncWorkScheduler
-import com.qinghui.tasks.sync.SyncCoordinator
+import com.qinghui.tasks.sync.SyncController
+import com.qinghui.tasks.sync.SyncEvent
 import com.qinghui.tasks.sync.TaskCategoryStore
 import com.qinghui.tasks.sync.TaskKanbanStatusStore
 import com.qinghui.tasks.sync.TaskProjectStore
@@ -143,7 +139,6 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 internal enum class TaskTab(val title: String) {
@@ -255,13 +250,38 @@ private fun QinghuiApp(
     val settings = remember { SiyuanSettingsStore(context) }
     val s3Settings = remember { S3SettingsStore(context) }
     val httpSettings = remember { HttpSettingsStore(context) }
-    val httpAuth = remember { HttpAuthClient(context) }
     val externalCalendarStore = remember { ExternalCalendarStore(context) }
     val categoryStore = remember { TaskCategoryStore(context) }
     val projectStore = remember { TaskProjectStore(context) }
     val projectFolderStore = remember { ProjectFolderStore(context) }
     val taskFilterStore = remember { TaskFilterStore(context) }
     val kanbanStatusStore = remember { TaskKanbanStatusStore(context) }
+    val syncController = remember(
+        repository,
+        settings,
+        s3Settings,
+        httpSettings,
+        categoryStore,
+        projectStore,
+        projectFolderStore,
+        taskFilterStore,
+        kanbanStatusStore,
+    ) {
+        SyncController(
+            context = context,
+            repository = repository,
+            settings = settings,
+            s3Settings = s3Settings,
+            httpSettings = httpSettings,
+            categoryStore = categoryStore,
+            projectStore = projectStore,
+            projectFolderStore = projectFolderStore,
+            taskFilterStore = taskFilterStore,
+            kanbanStatusStore = kanbanStatusStore,
+        )
+    }
+    val syncUi by syncController.state.collectAsStateWithLifecycle()
+    fun requestSync(manual: Boolean) = syncController.requestSync(manual)
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -277,9 +297,6 @@ private fun QinghuiApp(
     var externalEvents by remember { mutableStateOf<List<ExternalEventOccurrence>>(emptyList()) }
     var selectedExternalEvent by remember { mutableStateOf<ExternalEventOccurrence?>(null) }
     var externalCalendarSyncing by remember { mutableStateOf(false) }
-    var httpAccountEmail by remember { mutableStateOf(httpSettings.accountEmail()) }
-    var httpAccountDisplayName by remember { mutableStateOf(httpSettings.accountDisplayName()) }
-    var httpWorkspaceName by remember { mutableStateOf(httpSettings.workspaceName()) }
     var taskTab by rememberSaveable {
         mutableStateOf(restoredTaskTab(initialUiState.tab))
     }
@@ -364,22 +381,8 @@ private fun QinghuiApp(
     var calendarCategoryFilter by rememberSaveable { mutableStateOf(initialUiState.calendarCategoryFilter) }
     var calendarProjectId by rememberSaveable { mutableStateOf(initialUiState.calendarProjectId) }
     var calendarTagId by rememberSaveable { mutableStateOf(initialUiState.calendarTagId) }
-    var syncing by remember { mutableStateOf(false) }
     var pendingTaskActionIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var bulkTaskActionInFlight by remember { mutableStateOf(false) }
-    var syncingMessage by remember { mutableStateOf("正在同步思源任务…") }
-    var syncQueued by remember { mutableStateOf(false) }
-    var syncQueuedManual by remember { mutableStateOf(false) }
-    var lastSyncAt by remember {
-        mutableStateOf(
-            if (httpSettings.isConfigured()) httpSettings.lastSyncAt() else settings.lastSyncAt(),
-        )
-    }
-    var syncStatus by rememberSaveable {
-        mutableStateOf(
-            if (httpSettings.isConfigured()) httpSettings.lastSyncStatus() else settings.lastSyncStatus(),
-        )
-    }
 
     Box(Modifier.fillMaxSize()) {
     LaunchedEffect(activity?.pendingQuickAdd, activity?.pendingQuickAddTitle) {
@@ -463,51 +466,15 @@ private fun QinghuiApp(
         }
     }
 
-    suspend fun clearLocalAccountData() {
-        val localTaskIds = runCatching {
-            repository.all(includeDeleted = true).map { it.id }
-        }.getOrDefault(emptyList())
-        withContext(Dispatchers.IO) {
-            runCatching { repository.close() }
-            ExternalCalendarStore(context).let { store ->
-                runCatching { store.clearAll() }
-                runCatching { store.close() }
-            }
-            listOf(
-                "task_categories",
-                "task_projects",
-                "project_folders",
-                "task_kanban_statuses",
-                "task_filters",
-                "task_ui_state",
-            ).forEach { name ->
-                context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
-            }
-            context.deleteDatabase("qinghui_tasks.db")
-        }
-        localTaskIds.forEach { NotificationScheduler.cancel(context, it) }
-        TaskEvents.notifyChanged(context)
-        tasks = emptyList()
-        conflictTasks = emptyList()
+    suspend fun refresh() {
+        val rows = repository.all(includeDeleted = true)
+        tasks = rows.filterNot { it.deleted }
+        conflictTasks = rows.filter { it.hasAnySyncConflict }
         categories = categoryStore.active()
         projects = projectStore.all()
         projectFolders = projectFolderStore.all()
         kanbanStatuses = kanbanStatusStore.all()
         savedFilters = taskFilterStore.all()
-        externalSubscriptions = emptyList()
-        externalEvents = emptyList()
-    }
-
-    suspend fun refresh() {
-        if (httpSettings.consumeSessionInvalidation()) {
-            clearLocalAccountData()
-        }
-        val rows = repository.all(includeDeleted = true)
-        tasks = rows.filterNot { it.deleted }
-        conflictTasks = rows.filter { it.hasAnySyncConflict }
-        httpAccountEmail = httpSettings.accountEmail()
-        httpAccountDisplayName = httpSettings.accountDisplayName()
-        httpWorkspaceName = httpSettings.workspaceName()
         externalSubscriptions = externalCalendarStore.subscriptions()
         val today = LocalDate.now()
         externalEvents = externalCalendarStore.events(
@@ -516,304 +483,28 @@ private fun QinghuiApp(
         )
     }
 
-    fun requestSync(manual: Boolean) {
-        val httpConfigured = httpSettings.isConfigured()
-        val siyuanConfigured = settings.baseUrl().isNotBlank() && settings.token().isNotBlank()
-        val s3Configured = s3Settings.isConfigured()
-        if (!manual && httpConfigured && !httpSettings.autoSyncEnabled()) return
-        if (!manual && !httpConfigured && !settings.autoSyncEnabled()) return
-        if (!httpConfigured && !siyuanConfigured && !s3Configured) {
-            if (manual) Toast.makeText(context, "请先配置清辉服务器同步", Toast.LENGTH_LONG).show()
-            return
-        }
-        if (syncing) {
-            syncQueued = true
-            syncQueuedManual = syncQueuedManual || manual
-            return
-        }
-        syncing = true
-        syncingMessage = "正在同步任务…"
-        scope.launch {
-            val summaries = mutableListOf<String>()
-            val failures = mutableListOf<String>()
-            try {
-                SyncCoordinator.withLock {
-                    if (httpConfigured) {
-                        syncingMessage = "正在同步清辉服务器…"
-                        try {
-                            val result = HttpSyncClient(context).sync()
-                            summaries += "服务器拉取 ${result.pulled}、推送 ${result.pushed}、重复 ${result.duplicates}、冲突 ${result.conflicts}"
-                        } catch (error: Exception) {
-                            failures += "服务器：${error.message ?: "请检查网络和设置"}"
-                        }
-                        try {
-                            val result = ExternalCalendarSyncClient(context).syncAll()
-                            summaries += "外部日历 ${result.subscriptions} 个订阅、${result.events} 条日程"
-                        } catch (error: Exception) {
-                            failures += "外部日历：${error.message ?: "同步失败"}"
-                        }
-                    } else {
-                        if (siyuanConfigured) {
-                            syncingMessage = "正在同步思源任务…"
-                            try {
-                                val result = SiyuanSyncClient(context).sync()
-                                result.categories?.let { categoryStore.save(it) }
-                                result.projects?.let { projectStore.save(it) }
-                                result.projectFolders?.let { projectFolderStore.save(it) }
-                                result.kanbanStatuses?.let { kanbanStatusStore.save(it) }
-                                summaries += "思源拉取 ${result.pulled}、推送 ${result.pushed}、删除 ${result.deleted}、冲突 ${result.conflicts}"
-                            } catch (error: Exception) {
-                                failures += "思源：${error.message ?: "请检查网络和设置"}"
-                            }
-                        }
-                        if (s3Configured) {
-                            syncingMessage = "正在同步 S3 备份…"
-                            try {
-                                val result = S3SyncClient(context).sync()
-                                summaries += "S3 拉取 ${result.pulled}、推送 ${result.pushed}"
-                            } catch (error: Exception) {
-                                failures += "S3：${error.message ?: "请检查网络和设置"}"
-                            }
-                        }
-                    }
-                    val allSyncedRows = repository.all(includeDeleted = true)
-                    allSyncedRows.filter { it.deleted }.forEach { NotificationScheduler.cancel(context, it.id) }
-                    val refreshed = allSyncedRows.filterNot { it.deleted }
-                    tasks = refreshed
-                    conflictTasks = allSyncedRows.filter { it.hasAnySyncConflict }
-                    categories = categoryStore.active()
-                    projects = projectStore.all()
-                    projectFolders = projectFolderStore.all()
-                    kanbanStatuses = kanbanStatusStore.all()
-                    savedFilters = taskFilterStore.all()
-                    externalSubscriptions = externalCalendarStore.subscriptions()
-                    val today = LocalDate.now()
-                    externalEvents = externalCalendarStore.events(
-                        today.minusYears(2).toString(),
-                        today.plusYears(5).toString(),
-                    )
-                    refreshed.forEach { NotificationScheduler.schedule(context, it) }
-                    lastSyncAt = System.currentTimeMillis()
-                    syncStatus = if (failures.isEmpty()) {
-                        "同步完成：${summaries.joinToString("；")}"
-                    } else {
-                        "同步失败：${failures.joinToString("；")}" + if (summaries.isNotEmpty()) "；已完成：${summaries.joinToString("；")}" else ""
-                    }
-                    if (httpConfigured) {
-                        httpSettings.recordSyncStatus(syncStatus, lastSyncAt)
-                    } else {
-                        settings.recordSyncCompleted(lastSyncAt)
-                        settings.recordSyncStatus(syncStatus)
-                    }
-                    if (manual) Toast.makeText(context, syncStatus, Toast.LENGTH_LONG).show()
-                }
-            } catch (error: Exception) {
-                syncStatus = "同步失败：${error.message ?: "请检查网络和同步设置"}"
-                if (httpConfigured) httpSettings.recordSyncStatus(syncStatus) else settings.recordSyncStatus(syncStatus)
-                if (manual) Toast.makeText(context, syncStatus, Toast.LENGTH_LONG).show()
-            } finally {
-                syncing = false
-                if (httpSettings.consumeSessionInvalidation()) {
-                    clearLocalAccountData()
-                }
-                httpAccountEmail = httpSettings.accountEmail()
-                httpAccountDisplayName = httpSettings.accountDisplayName()
-                httpWorkspaceName = httpSettings.workspaceName()
-                if (syncQueued) {
-                    val queuedManual = syncQueuedManual
-                    syncQueued = false
-                    syncQueuedManual = false
-                    requestSync(queuedManual)
-                }
-            }
-        }
-    }
-
     LaunchedEffect(activity?.resumeVersion) {
         if ((activity?.resumeVersion ?: 0) > 1) {
+            syncController.clearInvalidatedSessionIfNeeded()
             refresh()
-            requestSync(manual = false)
-        }
-    }
-
-    fun requestS3ConnectionTest() {
-        if (syncing) return
-        syncing = true
-        syncingMessage = "正在测试 S3 连接…"
-        scope.launch {
-            try {
-                syncStatus = S3SyncClient(context).testConnection()
-            } catch (error: Exception) {
-                syncStatus = "S3 连接失败：${error.message ?: "请检查网络和设置"}"
-            } finally {
-                settings.recordSyncStatus(syncStatus)
-                syncing = false
-                syncingMessage = "正在同步任务…"
-            }
-        }
-    }
-
-    fun requestConnectionTest(url: String, token: String) {
-        if (syncing) return
-        syncing = true
-        syncingMessage = "正在测试思源连接…"
-        val effectiveToken = token.ifBlank { settings.token() }
-        scope.launch {
-            try {
-                val result = SiyuanSyncClient(context).testConnection(url, effectiveToken)
-                syncStatus = if (result.reminderFileMissing) {
-                    "连接成功：reminder.json 尚不存在；清单 ${result.projectCount}，分类 ${result.categoryCount}，看板状态 ${result.kanbanStatusCount}"
-                } else {
-                    "连接成功：任务 ${result.taskCount}，清单 ${result.projectCount}，分类 ${result.categoryCount}，看板状态 ${result.kanbanStatusCount}"
-                }
-                settings.recordSyncStatus(syncStatus)
-            } catch (error: Exception) {
-                syncStatus = "连接失败：${error.message ?: "请检查网络和思源设置"}"
-                settings.recordSyncStatus(syncStatus)
-            } finally {
-                syncing = false
-                syncingMessage = "正在同步思源任务…"
-            }
-        }
-    }
-
-    fun authenticateHttp(
-        url: String,
-        register: Boolean,
-        displayName: String,
-        email: String,
-        password: String,
-        autoSync: Boolean,
-    ) {
-        if (syncing) return
-        syncing = true
-        syncingMessage = if (register) "正在创建账号…" else "正在登录…"
-        var authenticated = false
-        var preSyncFailed = false
-        scope.launch {
-            try {
-                SyncCoordinator.withLock {
-                    if (httpSettings.isConfigured()) {
-                        try {
-                            HttpSyncClient(context).sync()
-                        } catch (error: Exception) {
-                            if (httpSettings.consumeSessionInvalidation()) {
-                                clearLocalAccountData()
-                            } else {
-                                syncStatus = "切换账号前同步失败：${error.message ?: "请稍后重试"}"
-                                Toast.makeText(context, syncStatus, Toast.LENGTH_LONG).show()
-                                preSyncFailed = true
-                            }
-                        }
-                    }
-                    if (!preSyncFailed) {
-                        val session = if (register) {
-                            httpAuth.register(url, displayName, email, password)
-                        } else {
-                            httpAuth.login(url, email, password)
-                        }
-                        val previousEmail = httpSettings.accountEmail()
-                        val previousWorkspace = httpSettings.workspaceId()
-                        val previousUrl = httpSettings.baseUrl()
-                        if (previousEmail.isNotBlank() &&
-                            (
-                                !previousEmail.equals(session.email, ignoreCase = true) ||
-                                    previousWorkspace != session.workspaceId ||
-                                    previousUrl.trimEnd('/') != url.trim().trimEnd('/')
-                                )
-                        ) {
-                            clearLocalAccountData()
-                        }
-                        httpSettings.saveSession(
-                            baseUrl = url,
-                            token = session.token,
-                            email = session.email,
-                            displayName = session.displayName,
-                            workspaceId = session.workspaceId,
-                            workspaceName = session.workspaceName,
-                            expiresAt = session.expiresAt,
-                        )
-                        httpSettings.setAutoSyncEnabled(autoSync)
-                        httpAccountEmail = session.email
-                        httpAccountDisplayName = session.displayName
-                        httpWorkspaceName = session.workspaceName
-                        syncStatus = if (register) {
-                            "账号已创建：${session.email}"
-                        } else {
-                            "已登录：${session.email}"
-                        }
-                        httpSettings.recordSyncStatus(syncStatus)
-                        SyncWorkScheduler.refresh(context)
-                        authenticated = true
-                    }
-                }
-            } catch (error: Exception) {
-                syncStatus = if (register) {
-                    "注册失败：${error.message ?: "请检查邮箱、密码和服务器"}"
-                } else {
-                    "登录失败：${error.message ?: "请检查邮箱、密码和服务器"}"
-                }
-                if (httpSettings.isConfigured()) httpSettings.recordSyncStatus(syncStatus)
-            } finally {
-                syncing = false
-                syncingMessage = "正在同步任务…"
-            }
-            if (authenticated) {
-                showHttpSettings = false
-                if (settingsChildActive) {
-                    settingsChildActive = false
-                    showSettings = true
-                }
-                Toast.makeText(context, syncStatus, Toast.LENGTH_SHORT).show()
-                requestSync(manual = true)
-            }
-        }
-    }
-
-    fun logoutHttpAccount() {
-        if (syncing) return
-        val config = httpSettings.config()
-        syncing = true
-        syncingMessage = "正在退出账号…"
-        scope.launch {
-            try {
-                SyncCoordinator.withLock {
-                    if (config != null) {
-                        try {
-                            HttpSyncClient(context).sync()
-                            httpAuth.logout(config)
-                        } catch (error: Exception) {
-                            if (!httpSettings.consumeSessionInvalidation()) throw error
-                        }
-                    }
-                    httpSettings.clearSession()
-                    clearLocalAccountData()
-                    httpSettings.consumeSessionInvalidation()
-                }
-                httpAccountEmail = ""
-                httpAccountDisplayName = ""
-                httpWorkspaceName = ""
-                syncStatus = "已退出服务器账号"
-                refresh()
-            } catch (error: Exception) {
-                syncStatus = "退出失败：${error.message ?: "请先完成同步后重试"}"
-                Toast.makeText(context, syncStatus, Toast.LENGTH_LONG).show()
-            } finally {
-                syncing = false
-                syncingMessage = "正在同步任务…"
-            }
+            syncController.requestSync(manual = false)
         }
     }
 
     LaunchedEffect(Unit) {
+        syncController.clearInvalidatedSessionIfNeeded()
         refresh()
         SyncWorkScheduler.refresh(context)
-        requestSync(manual = false)
+        syncController.requestSync(manual = false)
+    }
+    DisposableEffect(syncController) {
+        onDispose { syncController.close() }
     }
     DisposableEffect(context) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(receiverContext: android.content.Context?, intent: Intent?) {
                 scope.launch {
+                    syncController.clearInvalidatedSessionIfNeeded()
                     refresh()
                     if (intent?.action == MainActivity.ACTION_REMOTE_SYNC_COMPLETED) {
                         categories = categoryStore.active()
@@ -821,8 +512,7 @@ private fun QinghuiApp(
                         projectFolders = projectFolderStore.all()
                         kanbanStatuses = kanbanStatusStore.all()
                         savedFilters = taskFilterStore.all()
-                        lastSyncAt = if (httpSettings.isConfigured()) httpSettings.lastSyncAt() else settings.lastSyncAt()
-                        syncStatus = if (httpSettings.isConfigured()) httpSettings.lastSyncStatus() else settings.lastSyncStatus()
+                        syncController.reloadStoredState()
                     }
                 }
             }
@@ -867,47 +557,11 @@ private fun QinghuiApp(
     val exportBackupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument(TaskBackup.MIME_TYPE),
     ) { uri ->
-        if (uri != null) {
-            scope.launch {
-                runCatching {
-                    withContext(Dispatchers.IO) {
-                        val bytes = TaskBackup.encode(
-                            repository.all(includeDeleted = true),
-                            categoryStore.all(),
-                            projectStore.all(),
-                            kanbanStatusStore.all(),
-                            projectFolderStore.all(),
-                            taskFilterStore.all(includeDeleted = true),
-                        )
-                        val output = context.contentResolver.openOutputStream(uri, "w")
-                            ?: error("无法写入所选文件")
-                        output.use { it.write(bytes) }
-                        bytes.size
-                    }
-                }.onSuccess { size ->
-                    Toast.makeText(context, "备份已导出（${size / 1024} KB）", Toast.LENGTH_LONG).show()
-                }.onFailure { error ->
-                    Toast.makeText(context, "导出失败：${error.message ?: "无法写入文件"}", Toast.LENGTH_LONG).show()
-                }
-            }
-        }
+        uri?.let(syncController::exportBackup)
     }
 
     val importBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            scope.launch {
-                runCatching {
-                    val bytes = withContext(Dispatchers.IO) {
-                        val input = context.contentResolver.openInputStream(uri) ?: error("无法读取所选文件")
-                        input.use(TaskBackup::readLimited)
-                    }
-                    withContext(Dispatchers.IO) { TaskBackup.decode(bytes) }
-                }.onSuccess { pendingBackup = it }
-                    .onFailure { error ->
-                        Toast.makeText(context, "无法导入：${error.message ?: "备份文件无效"}", Toast.LENGTH_LONG).show()
-                    }
-            }
-        }
+        uri?.let(syncController::importBackup)
     }
 
     fun requestReminderAccess(task: Task) {
@@ -921,6 +575,37 @@ private fun QinghuiApp(
 
     fun requestReminderAccess(tasks: List<Task>) {
         tasks.forEach(::requestReminderAccess)
+    }
+
+    LaunchedEffect(syncController) {
+        syncController.events.collect { event ->
+            when (event) {
+                SyncEvent.DataChanged -> refresh()
+                is SyncEvent.Message -> {
+                    Toast.makeText(
+                        context,
+                        event.text,
+                        if (event.long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT,
+                    ).show()
+                }
+                is SyncEvent.BackupDecoded -> pendingBackup = event.payload
+                is SyncEvent.ReminderAccessRequested -> requestReminderAccess(event.task)
+                SyncEvent.HttpAuthenticationCompleted -> {
+                    showHttpSettings = false
+                    if (settingsChildActive) {
+                        settingsChildActive = false
+                        showSettings = true
+                    }
+                }
+                SyncEvent.ConflictQueueCleared -> {
+                    showConflicts = false
+                    if (settingsChildActive) {
+                        settingsChildActive = false
+                        showSettings = true
+                    }
+                }
+            }
+        }
     }
 
     fun openEditor(task: Task?) {
@@ -2243,10 +1928,10 @@ private fun QinghuiApp(
             initialAutoSync = settings.autoSyncEnabled(),
             httpConfigured = httpSettings.isConfigured(),
             httpAutoSync = httpSettings.autoSyncEnabled(),
-            lastSyncAt = lastSyncAt,
-            syncStatus = syncStatus,
-            syncing = syncing,
-            syncingMessage = syncingMessage,
+            lastSyncAt = syncUi.lastSyncAt,
+            syncStatus = syncUi.syncStatus,
+            syncing = syncUi.syncing,
+            syncingMessage = syncUi.syncingMessage,
             conflictCount = conflictTasks.size,
             onDismiss = { showSettings = false },
             onOpenHttp = {
@@ -2268,30 +1953,36 @@ private fun QinghuiApp(
                 }
             },
             onSave = { url, token ->
-                settings.save(url, token)
-                SyncWorkScheduler.refresh(context)
-                Toast.makeText(context, "思源连接信息已保存", Toast.LENGTH_SHORT).show()
+                syncController.saveSiyuan(url, token)
             },
             onAutoSyncChanged = { enabled ->
-                settings.setAutoSyncEnabled(enabled)
-                SyncWorkScheduler.refresh(context)
-                if (enabled) requestSync(manual = false)
+                syncController.setSiyuanAutoSync(enabled)
             },
             onHttpAutoSyncChanged = { enabled ->
-                httpSettings.setAutoSyncEnabled(enabled)
-                SyncWorkScheduler.refresh(context)
-                if (enabled) requestSync(manual = false)
+                syncController.setHttpAutoSync(enabled)
             },
-            onTestConnection = { url, token -> requestConnectionTest(url, token) },
+            onTestConnection = { url, token ->
+                syncController.requestSiyuanConnectionTest(url, token)
+            },
             onSync = { requestSync(manual = true) },
             onExportBackup = {
-                val filename = "清辉清单备份-${java.time.LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmm"))}.json"
+                val filename = syncController.suggestedBackupFileName()
                 runCatching { exportBackupLauncher.launch(filename) }
-                    .onFailure { error -> Toast.makeText(context, "系统没有可用的文件保存器：${error.message ?: "请安装文件管理器"}", Toast.LENGTH_LONG).show() }
+                    .onFailure { error ->
+                        syncController.reportBackupPickerFailure(
+                            export = true,
+                            error = error as? Exception ?: Exception(error),
+                        )
+                    }
             },
             onImportBackup = {
                 runCatching { importBackupLauncher.launch(arrayOf(TaskBackup.MIME_TYPE, "text/plain", "*/*")) }
-                    .onFailure { error -> Toast.makeText(context, "系统没有可用的文件选择器：${error.message ?: "请安装文件管理器"}", Toast.LENGTH_LONG).show() }
+                    .onFailure { error ->
+                        syncController.reportBackupPickerFailure(
+                            export = false,
+                            error = error as? Exception ?: Exception(error),
+                        )
+                    }
             },
         )
     }
@@ -2299,14 +1990,14 @@ private fun QinghuiApp(
     if (showHttpSettings) {
         QhSyncServerSettings(
             initialUrl = httpSettings.baseUrl(),
-            accountEmail = httpAccountEmail,
-            accountDisplayName = httpAccountDisplayName,
-            workspaceName = httpWorkspaceName,
+            accountEmail = syncUi.accountEmail,
+            accountDisplayName = syncUi.accountDisplayName,
+            workspaceName = syncUi.workspaceName,
             loggedIn = httpSettings.isConfigured(),
             initialAutoSync = httpSettings.autoSyncEnabled(),
-            syncStatus = syncStatus,
-            syncing = syncing,
-            syncingMessage = syncingMessage,
+            syncStatus = syncUi.syncStatus,
+            syncing = syncUi.syncing,
+            syncingMessage = syncUi.syncingMessage,
             onDismiss = {
                 showHttpSettings = false
                 if (settingsChildActive) {
@@ -2315,9 +2006,16 @@ private fun QinghuiApp(
                 }
             },
             onAuthenticate = { url, register, displayName, email, password, autoSync ->
-                authenticateHttp(url, register, displayName, email, password, autoSync)
+                syncController.authenticateHttp(
+                    url,
+                    register,
+                    displayName,
+                    email,
+                    password,
+                    autoSync,
+                )
             },
-            onLogout = ::logoutHttpAccount,
+            onLogout = syncController::logoutHttpAccount,
         )
     }
 
@@ -2329,9 +2027,9 @@ private fun QinghuiApp(
             initialRegion = s3Settings.region(),
             initialAccessKeyId = s3Settings.accessKeyId(),
             secretAlreadySaved = s3Settings.hasSecret(),
-            syncing = syncing,
-            syncingMessage = syncingMessage,
-            syncStatus = syncStatus,
+            syncing = syncUi.syncing,
+            syncingMessage = syncUi.syncingMessage,
+            syncStatus = syncUi.syncStatus,
             onDismiss = {
                 showS3Settings = false
                 if (settingsChildActive) {
@@ -2340,15 +2038,16 @@ private fun QinghuiApp(
                 }
             },
             onSave = { endpoint, bucket, objectKey, region, accessKeyId, secret ->
-                runCatching { s3Settings.save(endpoint, bucket, objectKey, region, accessKeyId, secret) }
-                    .onSuccess {
-                        SyncWorkScheduler.refresh(context)
-                        Toast.makeText(context, "S3 连接信息已保存", Toast.LENGTH_SHORT).show()
-                    }
-                    .onFailure { error -> Toast.makeText(context, error.message ?: "S3 设置无效", Toast.LENGTH_LONG).show() }
-                    .isSuccess
+                syncController.saveS3(
+                    endpoint,
+                    bucket,
+                    objectKey,
+                    region,
+                    accessKeyId,
+                    secret,
+                )
             },
-            onTestConnection = { requestS3ConnectionTest() },
+            onTestConnection = syncController::requestS3ConnectionTest,
             onSync = {
                 showS3Settings = false
                 if (settingsChildActive) {
@@ -2358,9 +2057,7 @@ private fun QinghuiApp(
                 requestSync(manual = true)
             },
             onClear = {
-                s3Settings.clear()
-                SyncWorkScheduler.refresh(context)
-                Toast.makeText(context, "S3 连接信息已清除", Toast.LENGTH_SHORT).show()
+                syncController.clearS3()
             },
         )
     }
@@ -2448,70 +2145,13 @@ private fun QinghuiApp(
     }
 
     pendingBackup?.let { backup ->
-        AlertDialog(
-            onDismissRequest = { pendingBackup = null },
-            title = { Text("合并本地备份", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("文件导出时间：${backup.exportedAt.ifBlank { "未知" }}", color = Muted, fontSize = 12.sp)
-                    Text("包含任务 ${backup.tasks.size} 条、分类 ${backup.categories.size} 个、清单 ${backup.projects.size} 个、看板状态 ${backup.kanbanStatuses.size} 个、筛选器 ${backup.taskFilters.size} 个。")
-                    Text("只补入本机不存在的 ID；已有任务、分类、清单和看板状态保持原样。任务的重复实例状态、删除标记、思源同步基线与冲突信息会随备份恢复。", color = Muted, fontSize = 12.sp)
-                }
+        QhBackupMergeDialog(
+            backup = backup,
+            onDismiss = { pendingBackup = null },
+            onConfirm = {
+                pendingBackup = null
+                syncController.mergeBackup(backup)
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    pendingBackup = null
-                    scope.launch {
-                        runCatching {
-                            val existingIds = repository.all(includeDeleted = true).mapTo(mutableSetOf()) { it.id }
-                            val newTasks = backup.tasks.filter { it.id !in existingIds }
-                            val importedTasks = repository.insertMissing(backup.tasks)
-                            val storedCategories = categoryStore.all()
-                            val existingCategoryIds = storedCategories.mapTo(mutableSetOf()) { it.id }
-                            val newCategories = backup.categories.filter { it.id !in existingCategoryIds }
-                            val mergedCategories = storedCategories + newCategories
-                            categoryStore.save(mergedCategories)
-                            categories = mergedCategories.filter { it.deletedAt == null }
-                            val existingProjectIds = projects.mapTo(mutableSetOf()) { it.id }
-                            val newProjects = backup.projects.filter { it.id !in existingProjectIds }
-                            val mergedProjects = projects + newProjects
-                            projectStore.save(mergedProjects)
-                            projects = mergedProjects
-                            val existingStatusIds = kanbanStatuses.mapTo(mutableSetOf()) { it.projectId to it.id }
-                            val newStatuses = backup.kanbanStatuses.filter { (it.projectId to it.id) !in existingStatusIds }
-                            val mergedStatuses = (kanbanStatuses + newStatuses).sortedWith(compareBy<TaskKanbanStatus> { it.sort }.thenBy { it.id })
-                            kanbanStatusStore.save(mergedStatuses)
-                            kanbanStatuses = mergedStatuses
-                            val existingFolderIds = projectFolders.mapTo(mutableSetOf()) { it.id }
-                            val newFolders = backup.projectFolders.filter { it.id !in existingFolderIds }
-                            val mergedFolders = projectFolders + newFolders
-                            projectFolderStore.save(mergedFolders)
-                            projectFolders = mergedFolders
-                            val storedFilters = taskFilterStore.all(includeDeleted = true)
-                            val newFilters = backup.taskFilters.filter { filter ->
-                                storedFilters.none { it.id == filter.id }
-                            }
-                            val mergedFilters = com.qinghui.tasks.data.mergeSavedFilters(
-                                storedFilters,
-                                backup.taskFilters,
-                            )
-                            taskFilterStore.save(mergedFilters)
-                            savedFilters = mergedFilters.filter { !it.deleted }
-                            refresh()
-                            newTasks.filter { !it.deleted }.forEach { NotificationScheduler.schedule(context, it) }
-                            newTasks.firstOrNull { !it.deleted && it.hasReminderTimeConfiguration }
-                                ?.let(::requestReminderAccess)
-                            requestSync(manual = false)
-                            "已补入 $importedTasks 条任务、${newCategories.size} 个分类、${newProjects.size} 个清单、${newStatuses.size} 个看板状态和 ${newFilters.size} 个筛选器；跳过 ${backup.tasks.size - importedTasks} 条已存在任务。"
-                        }.onSuccess { message ->
-                            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-                        }.onFailure { error ->
-                            Toast.makeText(context, "恢复失败：${error.message ?: "写入本机数据失败"}", Toast.LENGTH_LONG).show()
-                        }
-                    }
-                }) { Text("合并恢复") }
-            },
-            dismissButton = { TextButton(onClick = { pendingBackup = null }) { Text("取消") } },
         )
     }
 
@@ -2526,57 +2166,7 @@ private fun QinghuiApp(
                 }
             },
             onResolve = { conflictedTask, useSiyuanVersion ->
-                scope.launch {
-                    runCatching {
-                        if (conflictedTask.hasHttpSyncConflict) {
-                            if (useSiyuanVersion) {
-                                if (conflictedTask.httpConflictRemoteDeleted) {
-                                    repository.delete(conflictedTask)
-                                } else {
-                                    val remote = HttpSyncClient(context).decodeRemoteTask(
-                                        conflictedTask.httpConflictRemoteJson,
-                                        conflictedTask.serverRevision,
-                                    )
-                                    repository.save(remote)
-                                }
-                            } else {
-                                val remote = runCatching {
-                                    HttpSyncClient(context).decodeRemoteTask(
-                                        conflictedTask.httpConflictRemoteJson,
-                                        conflictedTask.serverRevision,
-                                    )
-                                }.getOrNull()
-                                repository.save(
-                                    conflictedTask.copy(
-                                        serverVersion = remote?.serverVersion ?: conflictedTask.serverVersion,
-                                        dirty = true,
-                                        deleted = false,
-                                        httpConflictRemoteJson = "",
-                                        httpConflictRemoteDeleted = false,
-                                    ),
-                                )
-                            }
-                        } else {
-                            repository.resolveConflict(conflictedTask, useSiyuanVersion)
-                        }
-                    }
-                        .onSuccess {
-                            NotificationScheduler.cancel(context, conflictedTask.id)
-                            refresh()
-                            repository.all().forEach { NotificationScheduler.schedule(context, it) }
-                            requestSync(manual = false)
-                            if (conflictTasks.isEmpty()) {
-                                showConflicts = false
-                                if (settingsChildActive) {
-                                    settingsChildActive = false
-                                    showSettings = true
-                                }
-                            }
-                            val choice = if (useSiyuanVersion) "已采用远端版本" else "已保留手机版本，下一次同步会写回"
-                            Toast.makeText(context, choice, Toast.LENGTH_LONG).show()
-                        }
-                        .onFailure { error -> Toast.makeText(context, error.message ?: "解决冲突失败", Toast.LENGTH_LONG).show() }
-                }
+                syncController.resolveConflict(conflictedTask, useSiyuanVersion)
             },
         )
     }
