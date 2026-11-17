@@ -1,0 +1,3372 @@
+{
+  "schemaVersion": 1,
+  "contract": "qinghui-http-sync-contract",
+  "contractVersion": 1,
+  "apiVersion": "v1",
+  "runner": "tools/sync-contract-runner",
+  "environment": {
+    "server": "in-process httpapi.New over httptest loopback",
+    "database": "temporary SQLite file",
+    "port": "ephemeral",
+    "accounts": "synthetic random per run",
+    "cleanup": "server close + SQLite close + temporary directory removal"
+  },
+  "cleanup": {
+    "serverClosed": true,
+    "databaseClosed": true,
+    "tempDatabaseRemoved": true,
+    "tempDirectoryRemoved": true
+  },
+  "summary": {
+    "scenarios": 9,
+    "scenariosPassed": 9,
+    "scenariosFailed": 0,
+    "steps": 32,
+    "stepsPassed": 32,
+    "stepsFailed": 0,
+    "result": "passed"
+  },
+  "scenarios": [
+    {
+      "id": "1-register-me-revision",
+      "title": "首个账号注册、/v1/me 与工作区 revision",
+      "status": "passed",
+      "steps": [
+        {
+          "id": "1.1",
+          "description": "设备 A 注册首个合成账号并接管默认工作区",
+          "method": "POST",
+          "path": "/v1/auth/register",
+          "status": "passed",
+          "httpStatus": 201,
+          "checks": [
+            {
+              "type": "status",
+              "expected": 201,
+              "actual": 201,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "workspace.id",
+              "expected": "ws_default",
+              "actual": "ws_default",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "workspace.revision",
+              "expected": 0,
+              "actual": 0,
+              "passed": true
+            },
+            {
+              "type": "exists",
+              "path": "token",
+              "expected": true,
+              "actual": true,
+              "passed": true
+            },
+            {
+              "type": "type",
+              "path": "token",
+              "expected": "string",
+              "actual": "string",
+              "passed": true
+            },
+            {
+              "type": "type",
+              "path": "expiresAt",
+              "expected": "string",
+              "actual": "string",
+              "passed": true
+            },
+            {
+              "type": "type",
+              "path": "user.id",
+              "expected": "string",
+              "actual": "string",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "user.email",
+              "expected": "\u003credacted-email\u003e",
+              "actual": "\u003credacted-email\u003e",
+              "passed": true
+            },
+            {
+              "type": "type",
+              "path": "workspace.name",
+              "expected": "string",
+              "actual": "string",
+              "passed": true
+            }
+          ],
+          "captured": [
+            "revisionInitial",
+            "workspaceAId"
+          ],
+          "request": {
+            "deviceName": "Contract Device A",
+            "displayName": "Sync Contract A",
+            "email": "\u003credacted-email\u003e",
+            "password": "\u003credacted\u003e"
+          },
+          "response": {
+            "expiresAt": "2026-11-18T08:30:33Z",
+            "token": "\u003credacted\u003e",
+            "user": {
+              "displayName": "Sync Contract A",
+              "email": "\u003credacted-email\u003e",
+              "id": "user_2fb15819f9eb48dbbdbd3649c150dcba"
+            },
+            "workspace": {
+              "id": "ws_default",
+              "name": "清辉清单",
+              "revision": 0
+            }
+          }
+        },
+        {
+          "id": "1.2",
+          "description": "读取 /v1/me，确认用户、工作区、scope 和 revision",
+          "method": "GET",
+          "path": "/v1/me",
+          "status": "passed",
+          "httpStatus": 200,
+          "checks": [
+            {
+              "type": "status",
+              "expected": 200,
+              "actual": 200,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "workspaceId",
+              "expected": "ws_default",
+              "actual": "ws_default",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "revision",
+              "expected": 0,
+              "actual": 0,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "email",
+              "expected": "\u003credacted-email\u003e",
+              "actual": "\u003credacted-email\u003e",
+              "passed": true
+            },
+            {
+              "type": "arrayContains",
+              "path": "scopes",
+              "expected": "sync",
+              "actual": [
+                "tasks:read",
+                "tasks:write",
+                "sync",
+                "calendars:read"
+              ],
+              "passed": true
+            },
+            {
+              "type": "type",
+              "path": "session.id",
+              "expected": "string",
+              "actual": "string",
+              "passed": true
+            },
+            {
+              "type": "type",
+              "path": "session.expiresAt",
+              "expected": "string",
+              "actual": "string",
+              "passed": true
+            }
+          ],
+          "response": {
+            "displayName": "Sync Contract A",
+            "email": "\u003credacted-email\u003e",
+            "revision": 0,
+            "scopes": [
+              "tasks:read",
+              "tasks:write",
+              "sync",
+              "calendars:read"
+            ],
+            "session": "\u003credacted-session\u003e",
+            "userId": "user_2fb15819f9eb48dbbdbd3649c150dcba",
+            "workspaceId": "ws_default",
+            "workspaceName": "清辉清单"
+          }
+        }
+      ]
+    },
+    {
+      "id": "2-create-and-idempotent-retry",
+      "title": "设备 A 创建任务并 push，mutationId 重试幂等",
+      "status": "passed",
+      "steps": [
+        {
+          "id": "2.1",
+          "description": "设备 A 用 sync push 创建任务，服务端生成 revision 与 version",
+          "method": "POST",
+          "path": "/v1/sync/push",
+          "status": "passed",
+          "httpStatus": 200,
+          "checks": [
+            {
+              "type": "status",
+              "expected": 200,
+              "actual": 200,
+              "passed": true
+            },
+            {
+              "type": "length",
+              "path": "accepted",
+              "expected": 1,
+              "actual": 1,
+              "passed": true
+            },
+            {
+              "type": "arrayContains",
+              "path": "accepted",
+              "expected": "mutation_contract_create_0001",
+              "actual": [
+                "mutation_contract_create_0001"
+              ],
+              "passed": true
+            },
+            {
+              "type": "length",
+              "path": "duplicates",
+              "expected": 0,
+              "actual": 0,
+              "passed": true
+            },
+            {
+              "type": "length",
+              "path": "conflicts",
+              "expected": 0,
+              "actual": 0,
+              "passed": true
+            },
+            {
+              "type": "greaterThan",
+              "path": "revision",
+              "expected": 0,
+              "actual": 1,
+              "passed": true
+            },
+            {
+              "type": "length",
+              "path": "entities",
+              "expected": 1,
+              "actual": 1,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].id",
+              "expected": "task_contract_0001",
+              "actual": "task_contract_0001",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].workspaceId",
+              "expected": "ws_default",
+              "actual": "ws_default",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].title",
+              "expected": "合同任务 A",
+              "actual": "合同任务 A",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].note",
+              "expected": "双设备同步夹具",
+              "actual": "双设备同步夹具",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].projectId",
+              "expected": "inbox",
+              "actual": "inbox",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].categoryId",
+              "expected": "work",
+              "actual": "work",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].priority",
+              "expected": "high",
+              "actual": "high",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].pinned",
+              "expected": true,
+              "actual": true,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].dueDate",
+              "expected": "2030-01-15",
+              "actual": "2030-01-15",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].dueTime",
+              "expected": "09:30",
+              "actual": "09:30",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].timezone",
+              "expected": "Asia/Shanghai",
+              "actual": "Asia/Shanghai",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].allDay",
+              "expected": false,
+              "actual": false,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].status",
+              "expected": "open",
+              "actual": "open",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].completed",
+              "expected": false,
+              "actual": false,
+              "passed": true
+            },
+            {
+              "type": "null",
+              "path": "entities[0].deletedAt",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].version",
+              "expected": 1,
+              "actual": 1,
+              "passed": true
+            },
+            {
+              "type": "length",
+              "path": "entities[0].reminderTimes",
+              "expected": 1,
+              "actual": 1,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].reminderTimes[0]",
+              "expected": "09:00",
+              "actual": "09:00",
+              "passed": true
+            },
+            {
+              "type": "length",
+              "path": "entities[0].tagNames",
+              "expected": 1,
+              "actual": 1,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].tagNames[0]",
+              "expected": "合同标签",
+              "actual": "合同标签",
+              "passed": true
+            },
+            {
+              "type": "length",
+              "path": "entities[0].checklistItems",
+              "expected": 1,
+              "actual": 1,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].checklistItems[0].id",
+              "expected": "check_contract_0001",
+              "actual": "check_contract_0001",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].checklistItems[0].title",
+              "expected": "核对同步字段",
+              "actual": "核对同步字段",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].checklistItems[0].completed",
+              "expected": false,
+              "actual": false,
+              "passed": true
+            }
+          ],
+          "captured": [
+            "revisionAfterCreate",
+            "taskVersion1"
+          ],
+          "request": {
+            "baseRevision": 0,
+            "deviceId": "android_contract_a",
+            "mutations": [
+              {
+                "baseVersion": 0,
+                "entity": {
+                  "categoryId": "work",
+                  "checklistItems": [
+                    {
+                      "completed": false,
+                      "id": "check_contract_0001",
+                      "sortOrder": 0,
+                      "title": "核对同步字段"
+                    }
+                  ],
+                  "dueDate": "2030-01-15",
+                  "dueTime": "09:30",
+                  "id": "task_contract_0001",
+                  "note": "双设备同步夹具",
+                  "pinned": true,
+                  "priority": "high",
+                  "projectId": "inbox",
+                  "reminderTimes": [
+                    "09:00"
+                  ],
+                  "tagNames": [
+                    "合同标签"
+                  ],
+                  "timezone": "Asia/Shanghai",
+                  "title": "合同任务 A"
+                },
+                "entityId": "task_contract_0001",
+                "entityType": "task",
+                "mutationId": "mutation_contract_create_0001",
+                "op": "upsert"
+              }
+            ]
+          },
+          "response": {
+            "accepted": [
+              "mutation_contract_create_0001"
+            ],
+            "conflicts": [],
+            "duplicates": [],
+            "entities": [
+              {
+                "allDay": false,
+                "categoryId": "work",
+                "checklistItems": [
+                  {
+                    "completed": false,
+                    "id": "check_contract_0001",
+                    "sortOrder": 0,
+                    "title": "核对同步字段"
+                  }
+                ],
+                "completed": false,
+                "completedAt": null,
+                "createdAt": "2026-11-17T08:30:33Z",
+                "deletedAt": null,
+                "dueDate": "2030-01-15",
+                "dueTime": "09:30",
+                "endDate": null,
+                "endTime": null,
+                "id": "task_contract_0001",
+                "kanbanColumnId": null,
+                "note": "双设备同步夹具",
+                "parentId": null,
+                "pinned": true,
+                "priority": "high",
+                "projectId": "inbox",
+                "reminderTimes": [
+                  "09:00"
+                ],
+                "repeat": null,
+                "sortOrder": 0,
+                "status": "open",
+                "tagIds": [
+                  "tag_84a76c34e02c4082a864ce635e0f949c"
+                ],
+                "tagNames": [
+                  "合同标签"
+                ],
+                "timezone": "Asia/Shanghai",
+                "title": "合同任务 A",
+                "updatedAt": "2026-11-17T08:30:33Z",
+                "updatedBy": "api",
+                "url": null,
+                "version": 1,
+                "workspaceId": "ws_default"
+              }
+            ],
+            "revision": 1
+          }
+        },
+        {
+          "id": "2.2",
+          "description": "相同 mutationId 重试必须返回 duplicates 且 revision 不变",
+          "method": "POST",
+          "path": "/v1/sync/push",
+          "status": "passed",
+          "httpStatus": 200,
+          "checks": [
+            {
+              "type": "status",
+              "expected": 200,
+              "actual": 200,
+              "passed": true
+            },
+            {
+              "type": "length",
+              "path": "accepted",
+              "expected": 0,
+              "actual": 0,
+              "passed": true
+            },
+            {
+              "type": "length",
+              "path": "duplicates",
+              "expected": 1,
+              "actual": 1,
+              "passed": true
+            },
+            {
+              "type": "arrayContains",
+              "path": "duplicates",
+              "expected": "mutation_contract_create_0001",
+              "actual": [
+                "mutation_contract_create_0001"
+              ],
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "revision",
+              "expected": 1,
+              "actual": 1,
+              "passed": true
+            },
+            {
+              "type": "length",
+              "path": "entities",
+              "expected": 1,
+              "actual": 1,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].id",
+              "expected": "task_contract_0001",
+              "actual": "task_contract_0001",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].version",
+              "expected": 1,
+              "actual": 1,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].title",
+              "expected": "合同任务 A",
+              "actual": "合同任务 A",
+              "passed": true
+            }
+          ],
+          "request": {
+            "baseRevision": 0,
+            "deviceId": "android_contract_a",
+            "mutations": [
+              {
+                "baseVersion": 0,
+                "entity": {
+                  "categoryId": "work",
+                  "checklistItems": [
+                    {
+                      "completed": false,
+                      "id": "check_contract_0001",
+                      "sortOrder": 0,
+                      "title": "核对同步字段"
+                    }
+                  ],
+                  "dueDate": "2030-01-15",
+                  "dueTime": "09:30",
+                  "id": "task_contract_0001",
+                  "note": "双设备同步夹具",
+                  "pinned": true,
+                  "priority": "high",
+                  "projectId": "inbox",
+                  "reminderTimes": [
+                    "09:00"
+                  ],
+                  "tagNames": [
+                    "合同标签"
+                  ],
+                  "timezone": "Asia/Shanghai",
+                  "title": "合同任务 A"
+                },
+                "entityId": "task_contract_0001",
+                "entityType": "task",
+                "mutationId": "mutation_contract_create_0001",
+                "op": "upsert"
+              }
+            ]
+          },
+          "response": {
+            "accepted": [],
+            "conflicts": [],
+            "duplicates": [
+              "mutation_contract_create_0001"
+            ],
+            "entities": [
+              {
+                "allDay": false,
+                "categoryId": "work",
+                "checklistItems": [
+                  {
+                    "completed": false,
+                    "id": "check_contract_0001",
+                    "sortOrder": 0,
+                    "title": "核对同步字段"
+                  }
+                ],
+                "completed": false,
+                "completedAt": null,
+                "createdAt": "2026-11-17T08:30:33Z",
+                "deletedAt": null,
+                "dueDate": "2030-01-15",
+                "dueTime": "09:30",
+                "endDate": null,
+                "endTime": null,
+                "id": "task_contract_0001",
+                "kanbanColumnId": null,
+                "note": "双设备同步夹具",
+                "parentId": null,
+                "pinned": true,
+                "priority": "high",
+                "projectId": "inbox",
+                "reminderTimes": [
+                  "09:00"
+                ],
+                "repeat": null,
+                "sortOrder": 0,
+                "status": "open",
+                "tagIds": [
+                  "tag_84a76c34e02c4082a864ce635e0f949c"
+                ],
+                "tagNames": [
+                  "合同标签"
+                ],
+                "timezone": "Asia/Shanghai",
+                "title": "合同任务 A",
+                "updatedAt": "2026-11-17T08:30:33Z",
+                "updatedBy": "api",
+                "url": null,
+                "version": 1,
+                "workspaceId": "ws_default"
+              }
+            ],
+            "revision": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "3-device-b-pull",
+      "title": "设备 B 从 revision 0 拉取同一任务与字段",
+      "status": "passed",
+      "steps": [
+        {
+          "id": "3.1",
+          "description": "设备 B 登录同一账号，获得独立会话",
+          "method": "POST",
+          "path": "/v1/auth/login",
+          "status": "passed",
+          "httpStatus": 200,
+          "checks": [
+            {
+              "type": "status",
+              "expected": 200,
+              "actual": 200,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "workspace.id",
+              "expected": "ws_default",
+              "actual": "ws_default",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "workspace.revision",
+              "expected": 1,
+              "actual": 1,
+              "passed": true
+            },
+            {
+              "type": "exists",
+              "path": "token",
+              "expected": true,
+              "actual": true,
+              "passed": true
+            },
+            {
+              "type": "type",
+              "path": "expiresAt",
+              "expected": "string",
+              "actual": "string",
+              "passed": true
+            }
+          ],
+          "request": {
+            "deviceName": "Contract Device B",
+            "email": "\u003credacted-email\u003e",
+            "password": "\u003credacted\u003e"
+          },
+          "response": {
+            "expiresAt": "2026-11-18T08:30:33Z",
+            "token": "\u003credacted\u003e",
+            "user": {
+              "displayName": "Sync Contract A",
+              "email": "\u003credacted-email\u003e",
+              "id": "user_2fb15819f9eb48dbbdbd3649c150dcba"
+            },
+            "workspace": {
+              "id": "ws_default",
+              "name": "清辉清单",
+              "revision": 1
+            }
+          }
+        },
+        {
+          "id": "3.2",
+          "description": "设备 B 从 sinceRevision=0 拉取任务变更",
+          "method": "POST",
+          "path": "/v1/sync/pull",
+          "status": "passed",
+          "httpStatus": 200,
+          "checks": [
+            {
+              "type": "status",
+              "expected": 200,
+              "actual": 200,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "revision",
+              "expected": 1,
+              "actual": 1,
+              "passed": true
+            },
+            {
+              "type": "length",
+              "path": "changes",
+              "expected": 1,
+              "actual": 1,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].revision",
+              "expected": 1,
+              "actual": 1,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].entityType",
+              "expected": "task",
+              "actual": "task",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].entityId",
+              "expected": "task_contract_0001",
+              "actual": "task_contract_0001",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].operation",
+              "expected": "upsert",
+              "actual": "upsert",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].entityVersion",
+              "expected": 1,
+              "actual": 1,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].entity.title",
+              "expected": "合同任务 A",
+              "actual": "合同任务 A",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].entity.note",
+              "expected": "双设备同步夹具",
+              "actual": "双设备同步夹具",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].entity.priority",
+              "expected": "high",
+              "actual": "high",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].entity.pinned",
+              "expected": true,
+              "actual": true,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].entity.dueDate",
+              "expected": "2030-01-15",
+              "actual": "2030-01-15",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].entity.dueTime",
+              "expected": "09:30",
+              "actual": "09:30",
+              "passed": true
+            },
+            {
+              "type": "length",
+              "path": "changes[0].entity.tagNames",
+              "expected": 1,
+              "actual": 1,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].entity.tagNames[0]",
+              "expected": "合同标签",
+              "actual": "合同标签",
+              "passed": true
+            },
+            {
+              "type": "length",
+              "path": "changes[0].entity.checklistItems",
+              "expected": 1,
+              "actual": 1,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].entity.checklistItems[0].id",
+              "expected": "check_contract_0001",
+              "actual": "check_contract_0001",
+              "passed": true
+            },
+            {
+              "type": "null",
+              "path": "changes[0].entity.deletedAt",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "hasMore",
+              "expected": false,
+              "actual": false,
+              "passed": true
+            }
+          ],
+          "captured": [
+            "revisionBeforeUpdate"
+          ],
+          "request": {
+            "deviceId": "android_contract_b",
+            "limit": 200,
+            "sinceRevision": 0
+          },
+          "response": {
+            "changes": [
+              {
+                "entity": {
+                  "allDay": false,
+                  "categoryId": "work",
+                  "checklistItems": [
+                    {
+                      "completed": false,
+                      "id": "check_contract_0001",
+                      "sortOrder": 0,
+                      "title": "核对同步字段"
+                    }
+                  ],
+                  "completed": false,
+                  "completedAt": null,
+                  "createdAt": "2026-11-17T08:30:33Z",
+                  "deletedAt": null,
+                  "dueDate": "2030-01-15",
+                  "dueTime": "09:30",
+                  "endDate": null,
+                  "endTime": null,
+                  "id": "task_contract_0001",
+                  "kanbanColumnId": null,
+                  "note": "双设备同步夹具",
+                  "parentId": null,
+                  "pinned": true,
+                  "priority": "high",
+                  "projectId": "inbox",
+                  "reminderTimes": [
+                    "09:00"
+                  ],
+                  "repeat": null,
+                  "sortOrder": 0,
+                  "status": "open",
+                  "tagIds": [
+                    "tag_84a76c34e02c4082a864ce635e0f949c"
+                  ],
+                  "tagNames": [
+                    "合同标签"
+                  ],
+                  "timezone": "Asia/Shanghai",
+                  "title": "合同任务 A",
+                  "updatedAt": "2026-11-17T08:30:33Z",
+                  "updatedBy": "api",
+                  "url": null,
+                  "version": 1,
+                  "workspaceId": "ws_default"
+                },
+                "entityId": "task_contract_0001",
+                "entityType": "task",
+                "entityVersion": 1,
+                "operation": "upsert",
+                "revision": 1
+              }
+            ],
+            "hasMore": false,
+            "nextCursor": "1",
+            "revision": 1
+          }
+        },
+        {
+          "id": "3.3",
+          "description": "设备 B 使用已拉取 revision 再拉取，不应重复返回变更",
+          "method": "POST",
+          "path": "/v1/sync/pull",
+          "status": "passed",
+          "httpStatus": 200,
+          "checks": [
+            {
+              "type": "status",
+              "expected": 200,
+              "actual": 200,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "revision",
+              "expected": 1,
+              "actual": 1,
+              "passed": true
+            },
+            {
+              "type": "length",
+              "path": "changes",
+              "expected": 0,
+              "actual": 0,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "hasMore",
+              "expected": false,
+              "actual": false,
+              "passed": true
+            }
+          ],
+          "request": {
+            "deviceId": "android_contract_b",
+            "sinceRevision": 1
+          },
+          "response": {
+            "changes": [],
+            "hasMore": false,
+            "nextCursor": "1",
+            "revision": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "4-stale-base-version-conflict",
+      "title": "设备 B 更新后，设备 A 旧 baseVersion push 返回 409 CONFLICT",
+      "status": "passed",
+      "clientSemantics": [
+        "收到 409 时客户端保留本地 dirty entity，不静默覆盖。",
+        "重新 pull 服务端最新 version 后再合并或提示冲突。"
+      ],
+      "steps": [
+        {
+          "id": "4.1",
+          "description": "设备 B 基于 version 1 更新任务",
+          "method": "POST",
+          "path": "/v1/sync/push",
+          "status": "passed",
+          "httpStatus": 200,
+          "checks": [
+            {
+              "type": "status",
+              "expected": 200,
+              "actual": 200,
+              "passed": true
+            },
+            {
+              "type": "length",
+              "path": "accepted",
+              "expected": 1,
+              "actual": 1,
+              "passed": true
+            },
+            {
+              "type": "arrayContains",
+              "path": "accepted",
+              "expected": "mutation_contract_update_b_0001",
+              "actual": [
+                "mutation_contract_update_b_0001"
+              ],
+              "passed": true
+            },
+            {
+              "type": "length",
+              "path": "duplicates",
+              "expected": 0,
+              "actual": 0,
+              "passed": true
+            },
+            {
+              "type": "greaterThan",
+              "path": "revision",
+              "expected": 1,
+              "actual": 2,
+              "passed": true
+            },
+            {
+              "type": "length",
+              "path": "entities",
+              "expected": 1,
+              "actual": 1,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].id",
+              "expected": "task_contract_0001",
+              "actual": "task_contract_0001",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].title",
+              "expected": "合同任务 A（设备 B 更新）",
+              "actual": "合同任务 A（设备 B 更新）",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].note",
+              "expected": "设备 B 基于服务端版本更新",
+              "actual": "设备 B 基于服务端版本更新",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].priority",
+              "expected": "medium",
+              "actual": "medium",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].pinned",
+              "expected": false,
+              "actual": false,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].dueDate",
+              "expected": "2030-01-16",
+              "actual": "2030-01-16",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].dueTime",
+              "expected": "10:15",
+              "actual": "10:15",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].version",
+              "expected": 2,
+              "actual": 2,
+              "passed": true
+            }
+          ],
+          "captured": [
+            "revisionAfterUpdate",
+            "taskVersion2"
+          ],
+          "request": {
+            "baseRevision": 1,
+            "deviceId": "android_contract_b",
+            "mutations": [
+              {
+                "baseVersion": 1,
+                "entity": {
+                  "dueDate": "2030-01-16",
+                  "dueTime": "10:15",
+                  "id": "task_contract_0001",
+                  "note": "设备 B 基于服务端版本更新",
+                  "pinned": false,
+                  "priority": "medium",
+                  "timezone": "Asia/Shanghai",
+                  "title": "合同任务 A（设备 B 更新）"
+                },
+                "entityId": "task_contract_0001",
+                "entityType": "task",
+                "mutationId": "mutation_contract_update_b_0001",
+                "op": "upsert"
+              }
+            ]
+          },
+          "response": {
+            "accepted": [
+              "mutation_contract_update_b_0001"
+            ],
+            "conflicts": [],
+            "duplicates": [],
+            "entities": [
+              {
+                "allDay": false,
+                "categoryId": "work",
+                "checklistItems": [
+                  {
+                    "completed": false,
+                    "id": "check_contract_0001",
+                    "sortOrder": 0,
+                    "title": "核对同步字段"
+                  }
+                ],
+                "completed": false,
+                "completedAt": null,
+                "createdAt": "2026-11-17T08:30:33Z",
+                "deletedAt": null,
+                "dueDate": "2030-01-16",
+                "dueTime": "10:15",
+                "endDate": null,
+                "endTime": null,
+                "id": "task_contract_0001",
+                "kanbanColumnId": null,
+                "note": "设备 B 基于服务端版本更新",
+                "parentId": null,
+                "pinned": false,
+                "priority": "medium",
+                "projectId": "inbox",
+                "reminderTimes": [
+                  "09:00"
+                ],
+                "repeat": null,
+                "sortOrder": 0,
+                "status": "open",
+                "tagIds": [
+                  "tag_84a76c34e02c4082a864ce635e0f949c"
+                ],
+                "tagNames": [
+                  "合同标签"
+                ],
+                "timezone": "Asia/Shanghai",
+                "title": "合同任务 A（设备 B 更新）",
+                "updatedAt": "2026-11-17T08:30:33Z",
+                "updatedBy": "api",
+                "url": null,
+                "version": 2,
+                "workspaceId": "ws_default"
+              }
+            ],
+            "revision": 2
+          }
+        },
+        {
+          "id": "4.2",
+          "description": "设备 A 仍用旧 baseVersion 1 push，服务端必须拒绝",
+          "method": "POST",
+          "path": "/v1/sync/push",
+          "status": "passed",
+          "httpStatus": 409,
+          "checks": [
+            {
+              "type": "status",
+              "expected": 409,
+              "actual": 409,
+              "passed": true
+            },
+            {
+              "type": "errorCode",
+              "path": "error.code",
+              "expected": "CONFLICT",
+              "actual": "CONFLICT",
+              "passed": true
+            },
+            {
+              "type": "type",
+              "path": "error.message",
+              "expected": "string",
+              "actual": "string",
+              "passed": true
+            }
+          ],
+          "request": {
+            "baseRevision": 2,
+            "deviceId": "android_contract_a",
+            "mutations": [
+              {
+                "baseVersion": 1,
+                "entity": {
+                  "id": "task_contract_0001",
+                  "note": "应被 409 拒绝",
+                  "title": "设备 A 旧版本写入"
+                },
+                "entityId": "task_contract_0001",
+                "entityType": "task",
+                "mutationId": "mutation_contract_stale_a_0001",
+                "op": "upsert"
+              }
+            ]
+          },
+          "response": {
+            "error": {
+              "code": "CONFLICT",
+              "message": "Task version is stale"
+            }
+          }
+        },
+        {
+          "id": "4.3",
+          "description": "冲突请求不能推进工作区 revision",
+          "method": "GET",
+          "path": "/v1/me",
+          "status": "passed",
+          "httpStatus": 200,
+          "checks": [
+            {
+              "type": "status",
+              "expected": 200,
+              "actual": 200,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "revision",
+              "expected": 2,
+              "actual": 2,
+              "passed": true
+            }
+          ],
+          "response": {
+            "displayName": "Sync Contract A",
+            "email": "\u003credacted-email\u003e",
+            "revision": 2,
+            "scopes": [
+              "tasks:read",
+              "tasks:write",
+              "sync",
+              "calendars:read"
+            ],
+            "session": "\u003credacted-session\u003e",
+            "userId": "user_2fb15819f9eb48dbbdbd3649c150dcba",
+            "workspaceId": "ws_default",
+            "workspaceName": "清辉清单"
+          }
+        },
+        {
+          "id": "4.4",
+          "description": "远端仍保留设备 B 的版本和字段",
+          "method": "GET",
+          "path": "/v1/tasks/task_contract_0001",
+          "status": "passed",
+          "httpStatus": 200,
+          "checks": [
+            {
+              "type": "status",
+              "expected": 200,
+              "actual": 200,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "task.version",
+              "expected": 2,
+              "actual": 2,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "task.title",
+              "expected": "合同任务 A（设备 B 更新）",
+              "actual": "合同任务 A（设备 B 更新）",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "task.note",
+              "expected": "设备 B 基于服务端版本更新",
+              "actual": "设备 B 基于服务端版本更新",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "task.priority",
+              "expected": "medium",
+              "actual": "medium",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "task.pinned",
+              "expected": false,
+              "actual": false,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "task.dueDate",
+              "expected": "2030-01-16",
+              "actual": "2030-01-16",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "task.dueTime",
+              "expected": "10:15",
+              "actual": "10:15",
+              "passed": true
+            },
+            {
+              "type": "null",
+              "path": "task.deletedAt",
+              "passed": true
+            }
+          ],
+          "response": {
+            "revision": 2,
+            "task": {
+              "allDay": false,
+              "categoryId": "work",
+              "checklistItems": [
+                {
+                  "completed": false,
+                  "id": "check_contract_0001",
+                  "sortOrder": 0,
+                  "title": "核对同步字段"
+                }
+              ],
+              "completed": false,
+              "completedAt": null,
+              "createdAt": "2026-11-17T08:30:33Z",
+              "deletedAt": null,
+              "dueDate": "2030-01-16",
+              "dueTime": "10:15",
+              "endDate": null,
+              "endTime": null,
+              "id": "task_contract_0001",
+              "kanbanColumnId": null,
+              "note": "设备 B 基于服务端版本更新",
+              "parentId": null,
+              "pinned": false,
+              "priority": "medium",
+              "projectId": "inbox",
+              "reminderTimes": [
+                "09:00"
+              ],
+              "repeat": null,
+              "sortOrder": 0,
+              "status": "open",
+              "tagIds": [
+                "tag_84a76c34e02c4082a864ce635e0f949c"
+              ],
+              "tagNames": [
+                "合同标签"
+              ],
+              "timezone": "Asia/Shanghai",
+              "title": "合同任务 A（设备 B 更新）",
+              "updatedAt": "2026-11-17T08:30:33Z",
+              "updatedBy": "api",
+              "url": null,
+              "version": 2,
+              "workspaceId": "ws_default"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "5-delete-tombstone",
+      "title": "删除写 tombstone，另一设备 pull 识别 delete/软删",
+      "status": "passed",
+      "steps": [
+        {
+          "id": "5.1",
+          "description": "设备 B 删除任务，服务端保留 tombstone 并递增 version",
+          "method": "POST",
+          "path": "/v1/sync/push",
+          "status": "passed",
+          "httpStatus": 200,
+          "checks": [
+            {
+              "type": "status",
+              "expected": 200,
+              "actual": 200,
+              "passed": true
+            },
+            {
+              "type": "length",
+              "path": "accepted",
+              "expected": 1,
+              "actual": 1,
+              "passed": true
+            },
+            {
+              "type": "arrayContains",
+              "path": "accepted",
+              "expected": "mutation_contract_delete_b_0001",
+              "actual": [
+                "mutation_contract_delete_b_0001"
+              ],
+              "passed": true
+            },
+            {
+              "type": "greaterThan",
+              "path": "revision",
+              "expected": 2,
+              "actual": 3,
+              "passed": true
+            },
+            {
+              "type": "length",
+              "path": "entities",
+              "expected": 1,
+              "actual": 1,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].id",
+              "expected": "task_contract_0001",
+              "actual": "task_contract_0001",
+              "passed": true
+            },
+            {
+              "type": "notNull",
+              "path": "entities[0].deletedAt",
+              "expected": "non-null",
+              "actual": "2026-11-17T08:30:33Z",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "entities[0].version",
+              "expected": 3,
+              "actual": 3,
+              "passed": true
+            }
+          ],
+          "captured": [
+            "revisionAfterDelete",
+            "taskVersion3"
+          ],
+          "request": {
+            "baseRevision": 2,
+            "deviceId": "android_contract_b",
+            "mutations": [
+              {
+                "baseVersion": 2,
+                "entityId": "task_contract_0001",
+                "entityType": "task",
+                "mutationId": "mutation_contract_delete_b_0001",
+                "op": "delete"
+              }
+            ]
+          },
+          "response": {
+            "accepted": [
+              "mutation_contract_delete_b_0001"
+            ],
+            "conflicts": [],
+            "duplicates": [],
+            "entities": [
+              {
+                "allDay": false,
+                "categoryId": "work",
+                "checklistItems": [
+                  {
+                    "completed": false,
+                    "id": "check_contract_0001",
+                    "sortOrder": 0,
+                    "title": "核对同步字段"
+                  }
+                ],
+                "completed": false,
+                "completedAt": null,
+                "createdAt": "2026-11-17T08:30:33Z",
+                "deletedAt": "2026-11-17T08:30:33Z",
+                "dueDate": "2030-01-16",
+                "dueTime": "10:15",
+                "endDate": null,
+                "endTime": null,
+                "id": "task_contract_0001",
+                "kanbanColumnId": null,
+                "note": "设备 B 基于服务端版本更新",
+                "parentId": null,
+                "pinned": false,
+                "priority": "medium",
+                "projectId": "inbox",
+                "reminderTimes": [
+                  "09:00"
+                ],
+                "repeat": null,
+                "sortOrder": 0,
+                "status": "open",
+                "tagIds": [
+                  "tag_84a76c34e02c4082a864ce635e0f949c"
+                ],
+                "tagNames": [
+                  "合同标签"
+                ],
+                "timezone": "Asia/Shanghai",
+                "title": "合同任务 A（设备 B 更新）",
+                "updatedAt": "2026-11-17T08:30:33Z",
+                "updatedBy": "api",
+                "url": null,
+                "version": 3,
+                "workspaceId": "ws_default"
+              }
+            ],
+            "revision": 3
+          }
+        },
+        {
+          "id": "5.2",
+          "description": "设备 A 从删除前 revision 拉取，得到 delete 变更",
+          "method": "POST",
+          "path": "/v1/sync/pull",
+          "status": "passed",
+          "httpStatus": 200,
+          "checks": [
+            {
+              "type": "status",
+              "expected": 200,
+              "actual": 200,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "revision",
+              "expected": 3,
+              "actual": 3,
+              "passed": true
+            },
+            {
+              "type": "length",
+              "path": "changes",
+              "expected": 1,
+              "actual": 1,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].operation",
+              "expected": "delete",
+              "actual": "delete",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].entityId",
+              "expected": "task_contract_0001",
+              "actual": "task_contract_0001",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].entityVersion",
+              "expected": 3,
+              "actual": 3,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].entity.id",
+              "expected": "task_contract_0001",
+              "actual": "task_contract_0001",
+              "passed": true
+            },
+            {
+              "type": "notNull",
+              "path": "changes[0].entity.deletedAt",
+              "expected": "non-null",
+              "actual": "2026-11-17T08:30:33Z",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].entity.version",
+              "expected": 3,
+              "actual": 3,
+              "passed": true
+            }
+          ],
+          "request": {
+            "deviceId": "android_contract_a",
+            "sinceRevision": 2
+          },
+          "response": {
+            "changes": [
+              {
+                "entity": {
+                  "allDay": false,
+                  "categoryId": "work",
+                  "checklistItems": [
+                    {
+                      "completed": false,
+                      "id": "check_contract_0001",
+                      "sortOrder": 0,
+                      "title": "核对同步字段"
+                    }
+                  ],
+                  "completed": false,
+                  "completedAt": null,
+                  "createdAt": "2026-11-17T08:30:33Z",
+                  "deletedAt": "2026-11-17T08:30:33Z",
+                  "dueDate": "2030-01-16",
+                  "dueTime": "10:15",
+                  "endDate": null,
+                  "endTime": null,
+                  "id": "task_contract_0001",
+                  "kanbanColumnId": null,
+                  "note": "设备 B 基于服务端版本更新",
+                  "parentId": null,
+                  "pinned": false,
+                  "priority": "medium",
+                  "projectId": "inbox",
+                  "reminderTimes": [
+                    "09:00"
+                  ],
+                  "repeat": null,
+                  "sortOrder": 0,
+                  "status": "open",
+                  "tagIds": [
+                    "tag_84a76c34e02c4082a864ce635e0f949c"
+                  ],
+                  "tagNames": [
+                    "合同标签"
+                  ],
+                  "timezone": "Asia/Shanghai",
+                  "title": "合同任务 A（设备 B 更新）",
+                  "updatedAt": "2026-11-17T08:30:33Z",
+                  "updatedBy": "api",
+                  "url": null,
+                  "version": 3,
+                  "workspaceId": "ws_default"
+                },
+                "entityId": "task_contract_0001",
+                "entityType": "task",
+                "entityVersion": 3,
+                "operation": "delete",
+                "revision": 3
+              }
+            ],
+            "hasMore": false,
+            "nextCursor": "3",
+            "revision": 3
+          }
+        },
+        {
+          "id": "5.3",
+          "description": "普通任务详情接口不返回已软删任务",
+          "method": "GET",
+          "path": "/v1/tasks/task_contract_0001",
+          "status": "passed",
+          "httpStatus": 404,
+          "checks": [
+            {
+              "type": "status",
+              "expected": 404,
+              "actual": 404,
+              "passed": true
+            },
+            {
+              "type": "errorCode",
+              "path": "error.code",
+              "expected": "NOT_FOUND",
+              "actual": "NOT_FOUND",
+              "passed": true
+            }
+          ],
+          "response": {
+            "error": {
+              "code": "NOT_FOUND",
+              "message": "Task not found"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "6-metadata-shape",
+      "title": "/v1/metadata 的项目、分类、标签和筛选器字段形状",
+      "status": "passed",
+      "steps": [
+        {
+          "id": "6.1",
+          "description": "设备 A 创建命名筛选器",
+          "method": "POST",
+          "path": "/v1/filters/sync",
+          "status": "passed",
+          "httpStatus": 200,
+          "checks": [
+            {
+              "type": "status",
+              "expected": 200,
+              "actual": 200,
+              "passed": true
+            },
+            {
+              "type": "greaterThan",
+              "path": "revision",
+              "expected": 3,
+              "actual": 4,
+              "passed": true
+            },
+            {
+              "type": "length",
+              "path": "filters",
+              "expected": 1,
+              "actual": 1,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].id",
+              "expected": "filter_contract_0001",
+              "actual": "filter_contract_0001",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].name",
+              "expected": "合同筛选",
+              "actual": "合同筛选",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].criteria.categoryId",
+              "expected": "work",
+              "actual": "work",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].criteria.priority",
+              "expected": "high",
+              "actual": "high",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].updatedAt",
+              "expected": 1700000000000,
+              "actual": 1700000000000,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].version",
+              "expected": 1,
+              "actual": 1,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].deleted",
+              "expected": false,
+              "actual": false,
+              "passed": true
+            }
+          ],
+          "captured": [
+            "filterVersion1",
+            "revisionAfterFilterCreate"
+          ],
+          "request": {
+            "filters": [
+              {
+                "criteria": {
+                  "categoryId": "work",
+                  "priority": "high"
+                },
+                "deleted": false,
+                "id": "filter_contract_0001",
+                "name": "合同筛选",
+                "updatedAt": 1700000000000,
+                "version": 1
+              }
+            ]
+          },
+          "response": {
+            "filters": [
+              {
+                "criteria": {
+                  "categoryId": "work",
+                  "priority": "high"
+                },
+                "deleted": false,
+                "id": "filter_contract_0001",
+                "name": "合同筛选",
+                "updatedAt": 1700000000000,
+                "version": 1
+              }
+            ],
+            "revision": 4
+          }
+        },
+        {
+          "id": "6.2",
+          "description": "读取 metadata，检查项目、分类、嵌套标签和筛选器字段",
+          "method": "GET",
+          "path": "/v1/metadata",
+          "status": "passed",
+          "httpStatus": 200,
+          "checks": [
+            {
+              "type": "status",
+              "expected": 200,
+              "actual": 200,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "revision",
+              "expected": 4,
+              "actual": 4,
+              "passed": true
+            },
+            {
+              "type": "length",
+              "path": "projects",
+              "expected": 1,
+              "actual": 1,
+              "passed": true
+            },
+            {
+              "type": "keys",
+              "path": "projects[0]",
+              "expected": [
+                "id",
+                "name",
+                "color",
+                "icon",
+                "sort",
+                "folderId",
+                "archived",
+                "modifiedAt",
+                "version",
+                "tags"
+              ],
+              "actual": {
+                "archived": false,
+                "color": "#4772FA",
+                "folderId": null,
+                "icon": "",
+                "id": "inbox",
+                "modifiedAt": 1794904232992,
+                "name": "收集箱",
+                "sort": -1000000,
+                "tags": [
+                  {
+                    "color": "#4772FA",
+                    "id": "tag_84a76c34e02c4082a864ce635e0f949c",
+                    "name": "合同标签"
+                  }
+                ],
+                "version": 1
+              },
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "projects[0].id",
+              "expected": "inbox",
+              "actual": "inbox",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "projects[0].name",
+              "expected": "收集箱",
+              "actual": "收集箱",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "projects[0].archived",
+              "expected": false,
+              "actual": false,
+              "passed": true
+            },
+            {
+              "type": "null",
+              "path": "projects[0].folderId",
+              "passed": true
+            },
+            {
+              "type": "length",
+              "path": "projects[0].tags",
+              "expected": 1,
+              "actual": 1,
+              "passed": true
+            },
+            {
+              "type": "keys",
+              "path": "projects[0].tags[0]",
+              "expected": [
+                "id",
+                "name",
+                "color"
+              ],
+              "actual": {
+                "color": "#4772FA",
+                "id": "tag_84a76c34e02c4082a864ce635e0f949c",
+                "name": "合同标签"
+              },
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "projects[0].tags[0].name",
+              "expected": "合同标签",
+              "actual": "合同标签",
+              "passed": true
+            },
+            {
+              "type": "length",
+              "path": "categories",
+              "expected": 3,
+              "actual": 3,
+              "passed": true
+            },
+            {
+              "type": "keys",
+              "path": "categories[0]",
+              "expected": [
+                "id",
+                "name",
+                "color",
+                "icon",
+                "updatedAt",
+                "version"
+              ],
+              "actual": {
+                "color": "#E74C3C",
+                "icon": "🎯",
+                "id": "work",
+                "name": "工作",
+                "updatedAt": 1794904232992,
+                "version": 1
+              },
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "categories[0].id",
+              "expected": "work",
+              "actual": "work",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "categories[0].name",
+              "expected": "工作",
+              "actual": "工作",
+              "passed": true
+            },
+            {
+              "type": "length",
+              "path": "folders",
+              "expected": 0,
+              "actual": 0,
+              "passed": true
+            },
+            {
+              "type": "type",
+              "path": "kanbanStatuses",
+              "expected": "array",
+              "actual": "array",
+              "passed": true
+            },
+            {
+              "type": "length",
+              "path": "kanbanStatuses",
+              "expected": 5,
+              "actual": 5,
+              "passed": true
+            },
+            {
+              "type": "length",
+              "path": "filters",
+              "expected": 1,
+              "actual": 1,
+              "passed": true
+            },
+            {
+              "type": "keys",
+              "path": "filters[0]",
+              "expected": [
+                "id",
+                "name",
+                "criteria",
+                "updatedAt",
+                "version",
+                "deleted"
+              ],
+              "actual": {
+                "criteria": {
+                  "categoryId": "work",
+                  "priority": "high"
+                },
+                "deleted": false,
+                "id": "filter_contract_0001",
+                "name": "合同筛选",
+                "updatedAt": 1700000000000,
+                "version": 1
+              },
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].id",
+              "expected": "filter_contract_0001",
+              "actual": "filter_contract_0001",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].name",
+              "expected": "合同筛选",
+              "actual": "合同筛选",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].criteria.categoryId",
+              "expected": "work",
+              "actual": "work",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].criteria.priority",
+              "expected": "high",
+              "actual": "high",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].updatedAt",
+              "expected": 1700000000000,
+              "actual": 1700000000000,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].version",
+              "expected": 1,
+              "actual": 1,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].deleted",
+              "expected": false,
+              "actual": false,
+              "passed": true
+            }
+          ],
+          "response": {
+            "categories": [
+              {
+                "color": "#E74C3C",
+                "icon": "🎯",
+                "id": "work",
+                "name": "工作",
+                "updatedAt": 1794904232992,
+                "version": 1
+              },
+              {
+                "color": "#3498DB",
+                "icon": "📖",
+                "id": "study",
+                "name": "学习",
+                "updatedAt": 1794904232992,
+                "version": 1
+              },
+              {
+                "color": "#27AE60",
+                "icon": "☘️",
+                "id": "life",
+                "name": "生活",
+                "updatedAt": 1794904232992,
+                "version": 1
+              }
+            ],
+            "filters": [
+              {
+                "criteria": {
+                  "categoryId": "work",
+                  "priority": "high"
+                },
+                "deleted": false,
+                "id": "filter_contract_0001",
+                "name": "合同筛选",
+                "updatedAt": 1700000000000,
+                "version": 1
+              }
+            ],
+            "folders": [],
+            "kanbanStatuses": [
+              {
+                "color": "#E74C3C",
+                "icon": "⏳",
+                "id": "doing",
+                "isFixed": true,
+                "name": "进行中",
+                "projectId": "inbox",
+                "sort": 0
+              },
+              {
+                "color": "#3498DB",
+                "icon": "📋",
+                "id": "short_term",
+                "isFixed": false,
+                "name": "短期",
+                "projectId": "inbox",
+                "sort": 10
+              },
+              {
+                "color": "#9B59B6",
+                "icon": "🤔",
+                "id": "long_term",
+                "isFixed": false,
+                "name": "长期",
+                "projectId": "inbox",
+                "sort": 20
+              },
+              {
+                "color": "#27AE60",
+                "icon": "✅",
+                "id": "completed",
+                "isFixed": true,
+                "name": "已完成",
+                "projectId": "inbox",
+                "sort": 100
+              },
+              {
+                "color": "#7F8C8D",
+                "icon": "🚫",
+                "id": "abandoned",
+                "isFixed": true,
+                "name": "放弃",
+                "projectId": "inbox",
+                "sort": 110
+              }
+            ],
+            "projects": [
+              {
+                "archived": false,
+                "color": "#4772FA",
+                "folderId": null,
+                "icon": "",
+                "id": "inbox",
+                "modifiedAt": 1794904232992,
+                "name": "收集箱",
+                "sort": -1000000,
+                "tags": [
+                  {
+                    "color": "#4772FA",
+                    "id": "tag_84a76c34e02c4082a864ce635e0f949c",
+                    "name": "合同标签"
+                  }
+                ],
+                "version": 1
+              }
+            ],
+            "revision": 4
+          }
+        }
+      ]
+    },
+    {
+      "id": "7-filter-merge-and-tombstone",
+      "title": "/v1/filters/sync 合并、version/updatedAt 与 tombstone 语义",
+      "status": "passed",
+      "steps": [
+        {
+          "id": "7.1",
+          "description": "较新的 updatedAt 更新筛选器，version 采用传入值",
+          "method": "POST",
+          "path": "/v1/filters/sync",
+          "status": "passed",
+          "httpStatus": 200,
+          "checks": [
+            {
+              "type": "status",
+              "expected": 200,
+              "actual": 200,
+              "passed": true
+            },
+            {
+              "type": "greaterThan",
+              "path": "revision",
+              "expected": 4,
+              "actual": 5,
+              "passed": true
+            },
+            {
+              "type": "length",
+              "path": "filters",
+              "expected": 1,
+              "actual": 1,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].name",
+              "expected": "合同筛选（更新）",
+              "actual": "合同筛选（更新）",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].criteria.categoryId",
+              "expected": "work",
+              "actual": "work",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].criteria.priority",
+              "expected": "medium",
+              "actual": "medium",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].updatedAt",
+              "expected": 1700000001000,
+              "actual": 1700000001000,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].version",
+              "expected": 2,
+              "actual": 2,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].deleted",
+              "expected": false,
+              "actual": false,
+              "passed": true
+            }
+          ],
+          "captured": [
+            "filterVersion2",
+            "revisionAfterFilterUpdate"
+          ],
+          "request": {
+            "filters": [
+              {
+                "criteria": {
+                  "categoryId": "work",
+                  "priority": "medium"
+                },
+                "deleted": false,
+                "id": "filter_contract_0001",
+                "name": "合同筛选（更新）",
+                "updatedAt": 1700000001000,
+                "version": 2
+              }
+            ]
+          },
+          "response": {
+            "filters": [
+              {
+                "criteria": {
+                  "categoryId": "work",
+                  "priority": "medium"
+                },
+                "deleted": false,
+                "id": "filter_contract_0001",
+                "name": "合同筛选（更新）",
+                "updatedAt": 1700000001000,
+                "version": 2
+              }
+            ],
+            "revision": 5
+          }
+        },
+        {
+          "id": "7.2",
+          "description": "较旧的 updatedAt 写入被忽略，version 与 revision 不变",
+          "method": "POST",
+          "path": "/v1/filters/sync",
+          "status": "passed",
+          "httpStatus": 200,
+          "checks": [
+            {
+              "type": "status",
+              "expected": 200,
+              "actual": 200,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "revision",
+              "expected": 5,
+              "actual": 5,
+              "passed": true
+            },
+            {
+              "type": "length",
+              "path": "filters",
+              "expected": 1,
+              "actual": 1,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].name",
+              "expected": "合同筛选（更新）",
+              "actual": "合同筛选（更新）",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].version",
+              "expected": 2,
+              "actual": 2,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].updatedAt",
+              "expected": 1700000001000,
+              "actual": 1700000001000,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].deleted",
+              "expected": false,
+              "actual": false,
+              "passed": true
+            }
+          ],
+          "request": {
+            "filters": [
+              {
+                "criteria": {},
+                "deleted": false,
+                "id": "filter_contract_0001",
+                "name": "过期写入",
+                "updatedAt": 1700000000500,
+                "version": 99
+              }
+            ]
+          },
+          "response": {
+            "filters": [
+              {
+                "criteria": {
+                  "categoryId": "work",
+                  "priority": "medium"
+                },
+                "deleted": false,
+                "id": "filter_contract_0001",
+                "name": "合同筛选（更新）",
+                "updatedAt": 1700000001000,
+                "version": 2
+              }
+            ],
+            "revision": 5
+          }
+        },
+        {
+          "id": "7.3",
+          "description": "删除筛选器写 tombstone，version 递增",
+          "method": "POST",
+          "path": "/v1/filters/sync",
+          "status": "passed",
+          "httpStatus": 200,
+          "checks": [
+            {
+              "type": "status",
+              "expected": 200,
+              "actual": 200,
+              "passed": true
+            },
+            {
+              "type": "greaterThan",
+              "path": "revision",
+              "expected": 5,
+              "actual": 6,
+              "passed": true
+            },
+            {
+              "type": "length",
+              "path": "filters",
+              "expected": 1,
+              "actual": 1,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].name",
+              "expected": "合同筛选（更新）",
+              "actual": "合同筛选（更新）",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].updatedAt",
+              "expected": 1700000002000,
+              "actual": 1700000002000,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].version",
+              "expected": 3,
+              "actual": 3,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].deleted",
+              "expected": true,
+              "actual": true,
+              "passed": true
+            }
+          ],
+          "captured": [
+            "filterVersion3",
+            "revisionAfterFilterDelete"
+          ],
+          "request": {
+            "filters": [
+              {
+                "criteria": {
+                  "categoryId": "work",
+                  "priority": "medium"
+                },
+                "deleted": true,
+                "id": "filter_contract_0001",
+                "name": "合同筛选（更新）",
+                "updatedAt": 1700000002000,
+                "version": 3
+              }
+            ]
+          },
+          "response": {
+            "filters": [
+              {
+                "criteria": {
+                  "categoryId": "work",
+                  "priority": "medium"
+                },
+                "deleted": true,
+                "id": "filter_contract_0001",
+                "name": "合同筛选（更新）",
+                "updatedAt": 1700000002000,
+                "version": 3
+              }
+            ],
+            "revision": 6
+          }
+        },
+        {
+          "id": "7.4",
+          "description": "较旧的恢复写入不能复活 tombstone",
+          "method": "POST",
+          "path": "/v1/filters/sync",
+          "status": "passed",
+          "httpStatus": 200,
+          "checks": [
+            {
+              "type": "status",
+              "expected": 200,
+              "actual": 200,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "revision",
+              "expected": 6,
+              "actual": 6,
+              "passed": true
+            },
+            {
+              "type": "length",
+              "path": "filters",
+              "expected": 1,
+              "actual": 1,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].name",
+              "expected": "合同筛选（更新）",
+              "actual": "合同筛选（更新）",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].updatedAt",
+              "expected": 1700000002000,
+              "actual": 1700000002000,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].version",
+              "expected": 3,
+              "actual": 3,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "filters[0].deleted",
+              "expected": true,
+              "actual": true,
+              "passed": true
+            }
+          ],
+          "request": {
+            "filters": [
+              {
+                "criteria": {},
+                "deleted": false,
+                "id": "filter_contract_0001",
+                "name": "过期恢复",
+                "updatedAt": 1700000001500,
+                "version": 50
+              }
+            ]
+          },
+          "response": {
+            "filters": [
+              {
+                "criteria": {
+                  "categoryId": "work",
+                  "priority": "medium"
+                },
+                "deleted": true,
+                "id": "filter_contract_0001",
+                "name": "合同筛选（更新）",
+                "updatedAt": 1700000002000,
+                "version": 3
+              }
+            ],
+            "revision": 6
+          }
+        },
+        {
+          "id": "7.5",
+          "description": "metadata 不返回 tombstone 筛选器",
+          "method": "GET",
+          "path": "/v1/metadata",
+          "status": "passed",
+          "httpStatus": 200,
+          "checks": [
+            {
+              "type": "status",
+              "expected": 200,
+              "actual": 200,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "revision",
+              "expected": 6,
+              "actual": 6,
+              "passed": true
+            },
+            {
+              "type": "length",
+              "path": "filters",
+              "expected": 0,
+              "actual": 0,
+              "passed": true
+            }
+          ],
+          "response": {
+            "categories": [
+              {
+                "color": "#E74C3C",
+                "icon": "🎯",
+                "id": "work",
+                "name": "工作",
+                "updatedAt": 1794904232992,
+                "version": 1
+              },
+              {
+                "color": "#3498DB",
+                "icon": "📖",
+                "id": "study",
+                "name": "学习",
+                "updatedAt": 1794904232992,
+                "version": 1
+              },
+              {
+                "color": "#27AE60",
+                "icon": "☘️",
+                "id": "life",
+                "name": "生活",
+                "updatedAt": 1794904232992,
+                "version": 1
+              }
+            ],
+            "filters": [],
+            "folders": [],
+            "kanbanStatuses": [
+              {
+                "color": "#E74C3C",
+                "icon": "⏳",
+                "id": "doing",
+                "isFixed": true,
+                "name": "进行中",
+                "projectId": "inbox",
+                "sort": 0
+              },
+              {
+                "color": "#3498DB",
+                "icon": "📋",
+                "id": "short_term",
+                "isFixed": false,
+                "name": "短期",
+                "projectId": "inbox",
+                "sort": 10
+              },
+              {
+                "color": "#9B59B6",
+                "icon": "🤔",
+                "id": "long_term",
+                "isFixed": false,
+                "name": "长期",
+                "projectId": "inbox",
+                "sort": 20
+              },
+              {
+                "color": "#27AE60",
+                "icon": "✅",
+                "id": "completed",
+                "isFixed": true,
+                "name": "已完成",
+                "projectId": "inbox",
+                "sort": 100
+              },
+              {
+                "color": "#7F8C8D",
+                "icon": "🚫",
+                "id": "abandoned",
+                "isFixed": true,
+                "name": "放弃",
+                "projectId": "inbox",
+                "sort": 110
+              }
+            ],
+            "projects": [
+              {
+                "archived": false,
+                "color": "#4772FA",
+                "folderId": null,
+                "icon": "",
+                "id": "inbox",
+                "modifiedAt": 1794904232992,
+                "name": "收集箱",
+                "sort": -1000000,
+                "tags": [
+                  {
+                    "color": "#4772FA",
+                    "id": "tag_84a76c34e02c4082a864ce635e0f949c",
+                    "name": "合同标签"
+                  }
+                ],
+                "version": 1
+              }
+            ],
+            "revision": 6
+          }
+        }
+      ]
+    },
+    {
+      "id": "8-revoke-and-workspace-isolation",
+      "title": "退出/撤销会话返回 401，第二个账号不能读取第一个账号任务",
+      "status": "passed",
+      "steps": [
+        {
+          "id": "8.1",
+          "description": "注册第二个合成账号，获得独立工作区",
+          "method": "POST",
+          "path": "/v1/auth/register",
+          "status": "passed",
+          "httpStatus": 201,
+          "checks": [
+            {
+              "type": "status",
+              "expected": 201,
+              "actual": 201,
+              "passed": true
+            },
+            {
+              "type": "notEquals",
+              "path": "workspace.id",
+              "expected": "ws_default",
+              "actual": "ws_2912545674444ea58f6bd51b49fd2276",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "workspace.revision",
+              "expected": 0,
+              "actual": 0,
+              "passed": true
+            },
+            {
+              "type": "exists",
+              "path": "token",
+              "expected": true,
+              "actual": true,
+              "passed": true
+            },
+            {
+              "type": "type",
+              "path": "expiresAt",
+              "expected": "string",
+              "actual": "string",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "user.email",
+              "expected": "\u003credacted-email\u003e",
+              "actual": "\u003credacted-email\u003e",
+              "passed": true
+            }
+          ],
+          "captured": [
+            "revisionBInitial",
+            "workspaceBId"
+          ],
+          "request": {
+            "deviceName": "Contract Device B",
+            "displayName": "Sync Contract B",
+            "email": "\u003credacted-email\u003e",
+            "password": "\u003credacted\u003e"
+          },
+          "response": {
+            "expiresAt": "2026-11-18T08:30:33Z",
+            "token": "\u003credacted\u003e",
+            "user": {
+              "displayName": "Sync Contract B",
+              "email": "\u003credacted-email\u003e",
+              "id": "user_e639326548ee46d4840d66171f2f54ba"
+            },
+            "workspace": {
+              "id": "ws_2912545674444ea58f6bd51b49fd2276",
+              "name": "Sync Contract B 的清辉清单",
+              "revision": 0
+            }
+          }
+        },
+        {
+          "id": "8.2",
+          "description": "账号 B 读取账号 A 的任务必须按不存在处理",
+          "method": "GET",
+          "path": "/v1/tasks/task_contract_0001",
+          "status": "passed",
+          "httpStatus": 404,
+          "checks": [
+            {
+              "type": "status",
+              "expected": 404,
+              "actual": 404,
+              "passed": true
+            },
+            {
+              "type": "errorCode",
+              "path": "error.code",
+              "expected": "NOT_FOUND",
+              "actual": "NOT_FOUND",
+              "passed": true
+            }
+          ],
+          "response": {
+            "error": {
+              "code": "NOT_FOUND",
+              "message": "Task not found"
+            }
+          }
+        },
+        {
+          "id": "8.3",
+          "description": "账号 B 的 /v1/me 只返回自己的工作区",
+          "method": "GET",
+          "path": "/v1/me",
+          "status": "passed",
+          "httpStatus": 200,
+          "checks": [
+            {
+              "type": "status",
+              "expected": 200,
+              "actual": 200,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "workspaceId",
+              "expected": "ws_2912545674444ea58f6bd51b49fd2276",
+              "actual": "ws_2912545674444ea58f6bd51b49fd2276",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "revision",
+              "expected": 0,
+              "actual": 0,
+              "passed": true
+            }
+          ],
+          "response": {
+            "displayName": "Sync Contract B",
+            "email": "\u003credacted-email\u003e",
+            "revision": 0,
+            "scopes": [
+              "tasks:read",
+              "tasks:write",
+              "sync",
+              "calendars:read"
+            ],
+            "session": "\u003credacted-session\u003e",
+            "userId": "user_e639326548ee46d4840d66171f2f54ba",
+            "workspaceId": "ws_2912545674444ea58f6bd51b49fd2276",
+            "workspaceName": "Sync Contract B 的清辉清单"
+          }
+        },
+        {
+          "id": "8.4",
+          "description": "账号 B 退出当前会话",
+          "method": "POST",
+          "path": "/v1/auth/logout",
+          "status": "passed",
+          "httpStatus": 204,
+          "checks": [
+            {
+              "type": "status",
+              "expected": 204,
+              "actual": 204,
+              "passed": true
+            }
+          ]
+        },
+        {
+          "id": "8.5",
+          "description": "撤销后的会话返回 401 和 Bearer challenge",
+          "method": "GET",
+          "path": "/v1/me",
+          "status": "passed",
+          "httpStatus": 401,
+          "checks": [
+            {
+              "type": "status",
+              "expected": 401,
+              "actual": 401,
+              "passed": true
+            },
+            {
+              "type": "errorCode",
+              "path": "error.code",
+              "expected": "UNAUTHORIZED",
+              "actual": "UNAUTHORIZED",
+              "passed": true
+            },
+            {
+              "type": "headerEquals",
+              "name": "WWW-Authenticate",
+              "expected": "Bearer",
+              "actual": "Bearer",
+              "passed": true
+            }
+          ],
+          "response": {
+            "error": {
+              "code": "UNAUTHORIZED",
+              "message": "Session is invalid or expired"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "9-failure-paths",
+      "title": "错误密码 401、无会话 401、跨工作区 404",
+      "status": "passed",
+      "steps": [
+        {
+          "id": "9.1",
+          "description": "错误密码登录返回 401 UNAUTHORIZED",
+          "method": "POST",
+          "path": "/v1/auth/login",
+          "status": "passed",
+          "httpStatus": 401,
+          "checks": [
+            {
+              "type": "status",
+              "expected": 401,
+              "actual": 401,
+              "passed": true
+            },
+            {
+              "type": "errorCode",
+              "path": "error.code",
+              "expected": "UNAUTHORIZED",
+              "actual": "UNAUTHORIZED",
+              "passed": true
+            }
+          ],
+          "request": {
+            "deviceName": "Contract Device A",
+            "email": "\u003credacted-email\u003e",
+            "password": "\u003credacted\u003e"
+          },
+          "response": {
+            "error": {
+              "code": "UNAUTHORIZED",
+              "message": "Invalid email or password"
+            }
+          }
+        },
+        {
+          "id": "9.2",
+          "description": "无会话读取 /v1/me 返回 401 UNAUTHORIZED",
+          "method": "GET",
+          "path": "/v1/me",
+          "status": "passed",
+          "httpStatus": 401,
+          "checks": [
+            {
+              "type": "status",
+              "expected": 401,
+              "actual": 401,
+              "passed": true
+            },
+            {
+              "type": "errorCode",
+              "path": "error.code",
+              "expected": "UNAUTHORIZED",
+              "actual": "UNAUTHORIZED",
+              "passed": true
+            },
+            {
+              "type": "headerEquals",
+              "name": "WWW-Authenticate",
+              "expected": "Bearer",
+              "actual": "Bearer",
+              "passed": true
+            }
+          ],
+          "response": {
+            "error": {
+              "code": "UNAUTHORIZED",
+              "message": "Invalid or missing bearer token"
+            }
+          }
+        },
+        {
+          "id": "9.3",
+          "description": "账号 B 重新登录，获得新的设备 B 会话",
+          "method": "POST",
+          "path": "/v1/auth/login",
+          "status": "passed",
+          "httpStatus": 200,
+          "checks": [
+            {
+              "type": "status",
+              "expected": 200,
+              "actual": 200,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "workspace.id",
+              "expected": "ws_2912545674444ea58f6bd51b49fd2276",
+              "actual": "ws_2912545674444ea58f6bd51b49fd2276",
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "workspace.revision",
+              "expected": 0,
+              "actual": 0,
+              "passed": true
+            },
+            {
+              "type": "exists",
+              "path": "token",
+              "expected": true,
+              "actual": true,
+              "passed": true
+            }
+          ],
+          "request": {
+            "deviceName": "Contract Device B",
+            "email": "\u003credacted-email\u003e",
+            "password": "\u003credacted\u003e"
+          },
+          "response": {
+            "expiresAt": "2026-11-18T08:30:34Z",
+            "token": "\u003credacted\u003e",
+            "user": {
+              "displayName": "Sync Contract B",
+              "email": "\u003credacted-email\u003e",
+              "id": "user_e639326548ee46d4840d66171f2f54ba"
+            },
+            "workspace": {
+              "id": "ws_2912545674444ea58f6bd51b49fd2276",
+              "name": "Sync Contract B 的清辉清单",
+              "revision": 0
+            }
+          }
+        },
+        {
+          "id": "9.4",
+          "description": "跨工作区任务详情返回 404",
+          "method": "GET",
+          "path": "/v1/tasks/task_contract_0001",
+          "status": "passed",
+          "httpStatus": 404,
+          "checks": [
+            {
+              "type": "status",
+              "expected": 404,
+              "actual": 404,
+              "passed": true
+            },
+            {
+              "type": "errorCode",
+              "path": "error.code",
+              "expected": "NOT_FOUND",
+              "actual": "NOT_FOUND",
+              "passed": true
+            }
+          ],
+          "response": {
+            "error": {
+              "code": "NOT_FOUND",
+              "message": "Task not found"
+            }
+          }
+        },
+        {
+          "id": "9.5",
+          "description": "账号 B 的 metadata 不包含账号 A 的标签或筛选器",
+          "method": "GET",
+          "path": "/v1/metadata",
+          "status": "passed",
+          "httpStatus": 200,
+          "checks": [
+            {
+              "type": "status",
+              "expected": 200,
+              "actual": 200,
+              "passed": true
+            },
+            {
+              "type": "length",
+              "path": "projects",
+              "expected": 1,
+              "actual": 1,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "projects[0].id",
+              "expected": "inbox",
+              "actual": "inbox",
+              "passed": true
+            },
+            {
+              "type": "length",
+              "path": "projects[0].tags",
+              "expected": 0,
+              "actual": 0,
+              "passed": true
+            },
+            {
+              "type": "length",
+              "path": "filters",
+              "expected": 0,
+              "actual": 0,
+              "passed": true
+            }
+          ],
+          "response": {
+            "categories": [
+              {
+                "color": "#E74C3C",
+                "icon": "🎯",
+                "id": "work",
+                "name": "工作",
+                "updatedAt": 1794904233638,
+                "version": 1
+              },
+              {
+                "color": "#3498DB",
+                "icon": "📖",
+                "id": "study",
+                "name": "学习",
+                "updatedAt": 1794904233638,
+                "version": 1
+              },
+              {
+                "color": "#27AE60",
+                "icon": "☘️",
+                "id": "life",
+                "name": "生活",
+                "updatedAt": 1794904233638,
+                "version": 1
+              }
+            ],
+            "filters": [],
+            "folders": [],
+            "kanbanStatuses": [
+              {
+                "color": "#E74C3C",
+                "icon": "⏳",
+                "id": "doing",
+                "isFixed": true,
+                "name": "进行中",
+                "projectId": "inbox",
+                "sort": 0
+              },
+              {
+                "color": "#3498DB",
+                "icon": "📋",
+                "id": "short_term",
+                "isFixed": false,
+                "name": "短期",
+                "projectId": "inbox",
+                "sort": 10
+              },
+              {
+                "color": "#9B59B6",
+                "icon": "🤔",
+                "id": "long_term",
+                "isFixed": false,
+                "name": "长期",
+                "projectId": "inbox",
+                "sort": 20
+              },
+              {
+                "color": "#27AE60",
+                "icon": "✅",
+                "id": "completed",
+                "isFixed": true,
+                "name": "已完成",
+                "projectId": "inbox",
+                "sort": 100
+              },
+              {
+                "color": "#7F8C8D",
+                "icon": "🚫",
+                "id": "abandoned",
+                "isFixed": true,
+                "name": "放弃",
+                "projectId": "inbox",
+                "sort": 110
+              }
+            ],
+            "projects": [
+              {
+                "archived": false,
+                "color": "#4772FA",
+                "folderId": null,
+                "icon": "",
+                "id": "inbox",
+                "modifiedAt": 1794904233638,
+                "name": "收集箱",
+                "sort": -1000000,
+                "tags": [],
+                "version": 1
+              }
+            ],
+            "revision": 0
+          }
+        },
+        {
+          "id": "9.6",
+          "description": "账号 B 从 revision 0 拉取，不应看到账号 A 的变更",
+          "method": "POST",
+          "path": "/v1/sync/pull",
+          "status": "passed",
+          "httpStatus": 200,
+          "checks": [
+            {
+              "type": "status",
+              "expected": 200,
+              "actual": 200,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "revision",
+              "expected": 0,
+              "actual": 0,
+              "passed": true
+            },
+            {
+              "type": "length",
+              "path": "changes",
+              "expected": 0,
+              "actual": 0,
+              "passed": true
+            },
+            {
+              "type": "equals",
+              "path": "hasMore",
+              "expected": false,
+              "actual": false,
+              "passed": true
+            }
+          ],
+          "request": {
+            "deviceId": "android_contract_b",
+            "sinceRevision": 0
+          },
+          "response": {
+            "changes": [],
+            "hasMore": false,
+            "nextCursor": "0",
+            "revision": 0
+          }
+        }
+      ]
+    }
+  ],
+  "knownDeviations": [
+    {
+      "id": "sync-push-conflict-envelope",
+      "document": "docs/API.md §4 冲突 409",
+      "description": "文档示例声明 409 响应包含 revision 与 conflicts[]；当前服务端只返回 error 信封。",
+      "expectedByDocument": {
+        "fields": [
+          "error.code",
+          "revision",
+          "conflicts[]"
+        ],
+        "status": 409
+      },
+      "observed": {
+        "fields": [
+          "error.code"
+        ],
+        "status": 409
+      },
+      "contractHandling": "契约强制 409 + CONFLICT，并保留实际响应；不把 revision/conflicts 写成当前实现必须字段。",
+      "clientGuidance": "Harmony M9 收到 409 时保留本地 dirty entity，重新 pull 服务端最新版本后再合并；不要依赖 conflicts[].serverEntity。",
+      "scenarioId": "4-stale-base-version-conflict",
+      "stepId": "4.2"
+    },
+    {
+      "id": "sync-push-updated-by",
+      "document": "docs/API.md §4 push entity 示例",
+      "description": "文档示例把 updatedBy 写成设备 ID；当前 sync push 写入 task.updatedBy=\"api\"，设备 ID 记录在同步 oplog。",
+      "expectedByDocument": {
+        "task.updatedBy": "android_..."
+      },
+      "observed": {
+        "task.updatedBy": "api"
+      },
+      "contractHandling": "契约不把 updatedBy 作为设备身份断言；设备身份通过 X-Device-Id/deviceId 表达。",
+      "clientGuidance": "不要用 task.updatedBy 判断设备；需要设备来源时读取同步日志或使用 deviceId。",
+      "scenarioId": "2-create-and-idempotent-retry",
+      "stepId": "2.1"
+    }
+  ],
+  "implementationNotes": [
+    "push 的 baseRevision 当前只作为请求元数据，不参与冲突判定；冲突按 mutation.baseVersion 校验。",
+    "pull 的 revision 是本次返回最后一页的 revision，可作为下一次 sinceRevision；hasMore=true 时不要假定它等于工作区最新 revision。",
+    "filters/sync 仅在传入 updatedAt 不早于当前记录时合并；version 高于当前时采用传入值，否则服务端递增。",
+    "metadata 的看板列字段名为 kanbanStatuses，不是 kanbanColumns。",
+    "任务软删后普通 GET /tasks/{id} 返回 404，但 sync pull 仍返回 delete 操作和带 deletedAt 的 entity。"
+  ]
+}

@@ -191,7 +191,13 @@ func (s *Server) syncFilters(w http.ResponseWriter, r *http.Request) {
 			}
 			row.UpdatedAt = incoming
 			row.DeletedAt = deletedAt
-			if err := tx.Save(row).Error; err != nil {
+			if err := tx.Model(&store.SavedFilter{}).
+				Where("id = ? AND workspace_id = ?", row.ID, workspace.ID).
+				UpdateColumns(map[string]any{
+					"name": row.Name, "criteria_json": row.CriteriaJSON,
+					"version": row.Version, "updated_at": row.UpdatedAt,
+					"deleted_at": row.DeletedAt,
+				}).Error; err != nil {
 				return err
 			}
 			changed = true
