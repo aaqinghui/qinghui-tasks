@@ -1,0 +1,585 @@
+{
+  "status": "pass",
+  "scope": "HarmonyOS external-calendar CalDAV read-only chain, cache isolation, session expiry and account cleanup",
+  "device": "127.0.0.1:15556",
+  "display": "1170x2532 physical / 390x844 logical",
+  "syntheticDataOnly": true,
+  "runs": [
+    {
+      "id": "core-ui",
+      "status": "pass",
+      "scenarioPassed": 37,
+      "scenarioTotal": 37,
+      "rawStatus": "fail",
+      "note": "All 37 scenarios passed. The harness aborted at the post-401 relogin text replacement step, so aggregate cache/task fields were not written by that run."
+    },
+    {
+      "id": "account-cleanup",
+      "status": "pass",
+      "scenarioPassed": 5,
+      "scenarioTotal": 5,
+      "note": "Continuation run started from the logged-out post-401 state and verified relogin, account switch and logout cache cleanup."
+    },
+    {
+      "id": "protocol-fixture",
+      "status": "pass",
+      "scenarioPassed": 9,
+      "scenarioTotal": 9,
+      "note": "Local CalDAV fixture self-test without a device."
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "isolated_caldav_fixture",
+      "passed": true,
+      "detail": "temporary fixture has two synthetic calendars",
+      "source": "core-ui"
+    },
+    {
+      "id": "caldav_basic_auth_required",
+      "passed": true,
+      "detail": "PROPFIND without credentials must return Basic Auth challenge",
+      "source": "core-ui"
+    },
+    {
+      "id": "caldav_principal",
+      "passed": true,
+      "detail": "principal PROPFIND returned 207",
+      "source": "core-ui"
+    },
+    {
+      "id": "caldav_principal_href",
+      "passed": true,
+      "detail": "current-user-principal href is stable",
+      "source": "core-ui"
+    },
+    {
+      "id": "caldav_home_discovery",
+      "passed": true,
+      "detail": "principal PROPFIND returned 207",
+      "source": "core-ui"
+    },
+    {
+      "id": "caldav_home_href",
+      "passed": true,
+      "detail": "calendar-home-set href is stable",
+      "source": "core-ui"
+    },
+    {
+      "id": "caldav_calendar_list",
+      "passed": true,
+      "detail": "home PROPFIND returned 207",
+      "source": "core-ui"
+    },
+    {
+      "id": "caldav_multi_calendar_discovery",
+      "passed": true,
+      "detail": "two sub-calendars with ctag were discovered",
+      "source": "core-ui"
+    },
+    {
+      "id": "caldav_calendar_query",
+      "passed": true,
+      "detail": "calendar-query returned 207",
+      "source": "core-ui"
+    },
+    {
+      "id": "caldav_query_objects",
+      "passed": true,
+      "detail": "calendar-query returned VEVENT hrefs with ETag",
+      "source": "core-ui"
+    },
+    {
+      "id": "caldav_multiget",
+      "passed": true,
+      "detail": "calendar-multiget returned 207",
+      "source": "core-ui"
+    },
+    {
+      "id": "caldav_multiget_vevent",
+      "passed": true,
+      "detail": "calendar-multiget returned synthetic VEVENT data",
+      "source": "core-ui"
+    },
+    {
+      "id": "caldav_get_etag",
+      "passed": true,
+      "detail": "GET returned VEVENT with ETag",
+      "source": "core-ui"
+    },
+    {
+      "id": "caldav_conditional_get",
+      "passed": true,
+      "detail": "If-None-Match returns 304",
+      "source": "core-ui"
+    },
+    {
+      "id": "caldav_ctag_changes",
+      "passed": true,
+      "detail": "ctag changes after a synthetic event is added",
+      "source": "core-ui"
+    },
+    {
+      "id": "account_login",
+      "passed": true,
+      "detail": "temporary account logged in",
+      "source": "core-ui"
+    },
+    {
+      "id": "caldav_subscription_created",
+      "passed": true,
+      "detail": "CalDAV subscription was created and refreshed",
+      "source": "core-ui"
+    },
+    {
+      "id": "caldav_subcalendars_visible",
+      "passed": true,
+      "detail": "both sub-calendars and read-only state are visible",
+      "source": "core-ui"
+    },
+    {
+      "id": "calendar_month_read_only",
+      "passed": true,
+      "detail": "month view shows a CalDAV event",
+      "source": "core-ui"
+    },
+    {
+      "id": "caldav_event_detail_read_only",
+      "passed": true,
+      "detail": "detail sheet has no task editing controls",
+      "source": "core-ui"
+    },
+    {
+      "id": "calendar_day_read_only",
+      "passed": true,
+      "detail": "day view shows the event",
+      "source": "core-ui"
+    },
+    {
+      "id": "calendar_three_day_read_only",
+      "passed": true,
+      "detail": "three-day view shows the event",
+      "source": "core-ui"
+    },
+    {
+      "id": "calendar_week_read_only",
+      "passed": true,
+      "detail": "week view shows the event",
+      "source": "core-ui"
+    },
+    {
+      "id": "calendar_list_read_only",
+      "passed": true,
+      "detail": "list view shows the event",
+      "source": "core-ui"
+    },
+    {
+      "id": "today_count_unchanged",
+      "passed": true,
+      "detail": "Today remains empty after external events",
+      "source": "core-ui"
+    },
+    {
+      "id": "matrix_count_unchanged",
+      "passed": true,
+      "detail": "matrix remains empty after external events",
+      "source": "core-ui"
+    },
+    {
+      "id": "task_table_empty",
+      "passed": true,
+      "detail": "client and server task tables contain zero rows",
+      "source": "core-ui"
+    },
+    {
+      "id": "independent_external_database",
+      "passed": true,
+      "detail": "external cache and tasks use separate databases",
+      "source": "core-ui"
+    },
+    {
+      "id": "refresh_updates_cache",
+      "passed": true,
+      "detail": "refresh added the synthetic event to server and client caches",
+      "source": "core-ui"
+    },
+    {
+      "id": "auth_failure_preserves_cache",
+      "passed": true,
+      "detail": "failed CalDAV authentication keeps the previous event cache",
+      "source": "core-ui"
+    },
+    {
+      "id": "bad_url_preserves_cache",
+      "passed": true,
+      "detail": "unreachable CalDAV URL keeps the previous event cache",
+      "source": "core-ui"
+    },
+    {
+      "id": "delete_subscription_clears_cache",
+      "passed": true,
+      "detail": "subscription deletion clears subscription and event rows; an empty refreshed window marker may remain",
+      "source": "core-ui"
+    },
+    {
+      "id": "delete_subscription_remote",
+      "passed": true,
+      "detail": "server subscription was deleted",
+      "source": "core-ui"
+    },
+    {
+      "id": "restart_restores_cached_events",
+      "passed": true,
+      "detail": "calendar displays cached CalDAV events after restart",
+      "source": "core-ui"
+    },
+    {
+      "id": "restart_restores_subscription_cache",
+      "passed": true,
+      "detail": "subscription and event cache counts survive restart",
+      "source": "core-ui"
+    },
+    {
+      "id": "unauthorized_clears_cache",
+      "passed": true,
+      "detail": "401 clears the external calendar cache",
+      "source": "core-ui"
+    },
+    {
+      "id": "unauthorized_task_table_empty",
+      "passed": true,
+      "detail": "401 does not mix external data into tasks",
+      "source": "core-ui"
+    },
+    {
+      "id": "relogin_same_email",
+      "passed": true,
+      "detail": "relogin succeeds",
+      "source": "account-cleanup"
+    },
+    {
+      "id": "cache_before_switch",
+      "passed": true,
+      "detail": "cache populated",
+      "source": "account-cleanup"
+    },
+    {
+      "id": "account_switch_clears_cache",
+      "passed": true,
+      "detail": "switch clears cache",
+      "source": "account-cleanup"
+    },
+    {
+      "id": "cache_b_before_logout",
+      "passed": true,
+      "detail": "B cache populated",
+      "source": "account-cleanup"
+    },
+    {
+      "id": "logout_clears_cache",
+      "passed": true,
+      "detail": "logout clears cache",
+      "source": "account-cleanup"
+    },
+    {
+      "id": "basic_auth_required",
+      "passed": true,
+      "detail": "PROPFIND without credentials returns 401",
+      "source": "protocol-fixture"
+    },
+    {
+      "id": "current_user_principal",
+      "passed": true,
+      "detail": "current-user-principal is discoverable",
+      "source": "protocol-fixture"
+    },
+    {
+      "id": "calendar_home",
+      "passed": true,
+      "detail": "calendar-home-set is discoverable",
+      "source": "protocol-fixture"
+    },
+    {
+      "id": "multi_calendar_and_ctag",
+      "passed": true,
+      "detail": "two calendars and two ctags are returned",
+      "source": "protocol-fixture"
+    },
+    {
+      "id": "calendar_query",
+      "passed": true,
+      "detail": "calendar-query returns VEVENT hrefs and ETags",
+      "source": "protocol-fixture"
+    },
+    {
+      "id": "calendar_multiget",
+      "passed": true,
+      "detail": "calendar-multiget returns synthetic VEVENT data",
+      "source": "protocol-fixture"
+    },
+    {
+      "id": "get_etag",
+      "passed": true,
+      "detail": "GET returns VEVENT with ETag",
+      "source": "protocol-fixture"
+    },
+    {
+      "id": "conditional_get",
+      "passed": true,
+      "detail": "If-None-Match returns 304",
+      "source": "protocol-fixture"
+    },
+    {
+      "id": "ctag_changes",
+      "passed": true,
+      "detail": "ctag changes after a fixture mutation",
+      "source": "protocol-fixture"
+    }
+  ],
+  "scenarioPassed": 51,
+  "scenarioTotal": 51,
+  "cache": {
+    "initial": {
+      "subscriptions": 1,
+      "events": 7,
+      "windows": 1,
+      "basis": "fixture expands six objects to seven occurrences; account cleanup run observed seven events before switch"
+    },
+    "afterRefresh": {
+      "events": 8,
+      "basis": "core refresh_updates_cache passed; hilog events fetch ok count=8"
+    },
+    "afterAuthFailure": {
+      "events": 8,
+      "assertion": "unchanged",
+      "basis": "core auth_failure_preserves_cache passed; hilog refresh failed kind=upstream"
+    },
+    "afterUrlFailure": {
+      "events": 8,
+      "assertion": "unchanged",
+      "basis": "core bad_url_preserves_cache passed; hilog refresh failed kind=upstream"
+    },
+    "afterRestart": {
+      "events": 8,
+      "assertion": "unchanged",
+      "basis": "core restart_restores_subscription_cache passed"
+    },
+    "after401": {
+      "subscriptions": 0,
+      "events": 0,
+      "windows": 0,
+      "basis": "core unauthorized_clears_cache passed"
+    },
+    "afterDelete": {
+      "subscriptions": 0,
+      "events": 0,
+      "windows": 1,
+      "note": "the calendar view refetched an empty month window after delete; the row contains no events"
+    },
+    "accountSwitch": {
+      "before": {
+        "subscriptions": 1,
+        "events": 7,
+        "windows": 1
+      },
+      "after": {
+        "subscriptions": 0,
+        "events": 0,
+        "windows": 1
+      }
+    },
+    "logout": {
+      "before": {
+        "subscriptions": 1,
+        "events": 7,
+        "windows": 1
+      },
+      "after": {
+        "subscriptions": 0,
+        "events": 0,
+        "windows": 0
+      }
+    }
+  },
+  "tasks": {
+    "clientRows": 0,
+    "serverRows": 0,
+    "checks": [
+      "core task_table_empty",
+      "core unauthorized_task_table_empty",
+      "independent external database and task database"
+    ]
+  },
+  "requests": {
+    "total": 8,
+    "byMethod": {
+      "PROPFIND": 4,
+      "REPORT": 2,
+      "GET": 2
+    },
+    "byStatus": {
+      "401": 1,
+      "207": 5,
+      "200": 1,
+      "304": 1
+    },
+    "paths": {
+      "/dav": 2,
+      "/dav/principals/{user}/": 1,
+      "/dav/calendars/{user}/": 1,
+      "/dav/calendars/{user}/work/": 2,
+      "/dav/calendars/{user}/work/daily-override.ics": 2
+    },
+    "containsSecrets": false,
+    "redaction": [
+      "Authorization headers are never logged",
+      "fixture user is replaced with {user}",
+      "loopback port is omitted"
+    ]
+  },
+  "capabilities": {
+    "principal": true,
+    "calendarHome": true,
+    "propfind": true,
+    "calendarQuery": true,
+    "calendarMultiget": true,
+    "get": true,
+    "etag": true,
+    "ctag": true,
+    "basicAuth": true,
+    "syntheticVevent": true
+  },
+  "screenshots": [
+    {
+      "name": "01-subscription-created-light-390.png",
+      "sha256": "eaf1a6af4cf52091f966e3e67e534859cd466ffcd6ad66885b7ea88d396141bc",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "name": "02-subcalendars-light-390.png",
+      "sha256": "c895a7042f58905a03bcd6d1530d9a4858d6a061ce110235eb46940ba6f3966e",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "name": "03-calendar-month-light-390.png",
+      "sha256": "1602a12fe15e4a0c652e936e21aa67c0e69bdf7c6f6518e9d5aea47b56caff22",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "name": "04-event-detail-light-390.png",
+      "sha256": "61061ff6b02745710a8eb0dec132270c313a85903e3623ac482fc2ddf7eb64f2",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "name": "05-calendar-day-light-390.png",
+      "sha256": "9cfc2f0153d01d38749468e07179b1f05429faf0ed7ef1174a8dbf663ab6dc79",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "name": "06-calendar-three-day-light-390.png",
+      "sha256": "d8f97cc94a72d0a2bc409c6d60c1533be093684d02faf620bdef3a8a205f1577",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "name": "07-calendar-week-light-390.png",
+      "sha256": "23ed4fcdaefa3552f12c171e260dbf86e9f84a32b10be69a796e203c333d3db6",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "name": "08-calendar-list-light-390.png",
+      "sha256": "1bdd75172e77ce34e4f1cf6be8864503e308ce7960db3b9c2e9f1bfee6029da6",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "name": "09-refresh-added-light-390.png",
+      "sha256": "b03cb1344ff5ee745ab3e612fdc65cded40b9c3a3faa975dd16bfe42d4dca249",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "name": "10-auth-error-cache-light-390.png",
+      "sha256": "ef4147ed138e51f57d469ab3f3648d8fc5af5cd9a9dd1ad1dbd128a000375847",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "name": "11-url-error-cache-light-390.png",
+      "sha256": "aba67c1d0b9ae236003d5847a9f5009a6822ca8b4e61d9649ff9dd7b85645615",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "name": "12-subscriptions-dark-390.png",
+      "sha256": "7cef402e6a518e7e503278d6476a982c07b2f211a41a3df067c275e05e835e1f",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "name": "13-calendar-month-dark-390.png",
+      "sha256": "c636481f41e0f74481d6d22ddab53535553af97ac249cab3213d933aa0baf631",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "name": "14-subscription-deleted-light-390.png",
+      "sha256": "b7a76324240fd17ca21596b0f2b3d5551d3bd905ac67112d400cd208a1a07390",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "name": "15-restart-cache-light-390.png",
+      "sha256": "984ef26d9be4b95df9233e84331a31a5d7b0ad6ae2445a98b0f4e788ce2e31f4",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "name": "16-session-401-cleared-light-390.png",
+      "sha256": "472fbac58785bcac2d9b6a49663fc11b20acb5a9c39fe8ed9ffc9e4b3663384b",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "name": "17-account-switch-cleared-light-390.png",
+      "sha256": "9069ed6defeb8ca33026951c69f50b2a945f0ac3655283fd85bb45f4b187a005",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "name": "18-logout-cleared-light-390.png",
+      "sha256": "85c135fc18a28adbfccd41a62669cd7681dba7115740b53c0684f4fb88faccba",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "name": "19-cache-refresh-light-390.png",
+      "sha256": "b3a7250f5518176398457831598e273f1be45c03e8b0a0b2d25834e365d8f519",
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "hilog": {
+    "file": "hilog-external-calendar.txt",
+    "hilogLines": 16,
+    "highlights": [
+      "events fetch ok count=8 window=2026-11-01..2026-11-30",
+      "subscriptions refresh ok count=1",
+      "subscription refresh failed kind=upstream",
+      "subscription refresh ok status=ok calendars=2"
+    ]
+  },
+  "unverified": [
+    "real third-party CalDAV providers are not contacted; the fixture is local",
+    "TLS, reverse proxy, public DNS and certificate errors are not covered",
+    "VTIMEZONE expansion is not implemented by the fixture; IANA TZID is used",
+    "CalDAV writes, invitations and reminder delivery are out of scope",
+    "the core run's aggregate task/cache JSON was aborted after the 37 scenarios; task rows and cache equality are evidenced by scenario assertions and hilog"
+  ]
+}

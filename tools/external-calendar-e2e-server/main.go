@@ -6,6 +6,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"os"
 	"os/signal"
 	"syscall"
 	"time"
@@ -36,7 +37,11 @@ func main() {
 		log.Fatal(err)
 	}
 
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	port := os.Getenv("QINGHUI_E2E_PORT")
+	if port == "" {
+		port = "0"
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:"+port)
 	if err != nil {
 		log.Fatal(err)
 	}

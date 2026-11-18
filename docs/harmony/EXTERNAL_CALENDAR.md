@@ -99,6 +99,8 @@ hvigorw test --mode module -p product=default \
   -p module=entry@default --no-daemon
 ./scripts/build-sign-install.sh
 python3 scripts/verify-external-calendar.py
+python3 scripts/verify-external-calendar-caldav.py
+python3 scripts/assemble-caldav-evidence.py
 ```
 
 `verify-external-calendar.py` 会：
@@ -114,6 +116,26 @@ python3 scripts/verify-external-calendar.py
 9. 保存浅色/深色 390×844 截图和 `verification.json`。
 
 证据目录为 `docs/harmony/evidence/external-calendar/`。
+
+### CalDAV 真实服务端验收
+
+`verify-external-calendar-caldav.py` 使用仓库内 `tools/caldav-e2e-server/`
+启动隔离 CalDAV 夹具，并用 `tools/external-calendar-e2e-server/` 加载真实
+清辉 HTTP handler。夹具随机账号、随机端口、临时 SQLite，覆盖：
+
+- Basic Auth、current-user-principal、calendar-home-set；
+- PROPFIND、calendar-query、calendar-multiget、GET；
+- ETag、If-None-Match、ctag 变化；
+- 两个子日历、全天事件、每日重复、单次改期；
+- 月/日/3 日/周/列表只读展示与只读详情；
+- 任务表、Today、矩阵、任务备份隔离；
+- 刷新更新缓存、认证/URL 失败保留旧缓存、删除清缓存、重启恢复、401 清理。
+
+2026-11-18 结果：主 UI 运行 37/37，账号清理续跑 5/5，夹具自测 9/9；
+初始缓存 7 条事件，刷新后 8 条，401/删除/切换账号/退出登录后订阅与事件均归零。
+证据见 `docs/harmony/evidence/external-calendar-caldav/`。
+
+未覆盖真实第三方 CalDAV、公网 TLS/反向代理、`VTIMEZONE` 展开和 CalDAV 写入。
 
 ## 7. 边界与后续
 

@@ -104,6 +104,12 @@ python3 -m py_compile \
   scripts/capture-calendar-view-evidence.py \
   scripts/verify-calendar-views.py \
   scripts/verify-reminders.py
+python3 -m py_compile \
+  scripts/verify-external-calendar.py \
+  scripts/verify-external-calendar-caldav.py \
+  scripts/assemble-caldav-evidence.py \
+  ../tools/caldav-e2e-server/server.py \
+  ../tools/caldav-e2e-server/test_fixture.py
 ```
 
 检查：
@@ -122,18 +128,8 @@ ohpm install
 hvigorw test --mode module -p product=default -p module=entry@default --no-daemon
 ```
 
-当前 73 个 Hypium 用例：
-
-- 任务日期、标题、排序、视图和软删除 7 个；
-- 重复日/周/月/年、结束、跳过、override 10 个；
-- 月网格、跨月投影、矩阵归属与分类 5 个；
-- 共享图标数量、唯一性、高频覆盖、颜色解析和旧名称映射 5 个；
-- 快速录入 15 个；
-- 检查项/提醒 JSON 3 个；
-- 编辑器签名、日期 pill 和标签去重 3 个。
-- 日历六视图范围、时间轴、列表、年计数和 ARGB tint 7 个。
-- 共享行为向量 8 个，覆盖五类数量与边界、生产结果、共享输入反例和负向 shape。
-- 提醒计划/动作 10 个，覆盖多提醒、窗口、上限、重复实例、时区、清理和深链。
+当前 `hvigorw test` 报告 175 个 Hypium 用例、0 失败，覆盖任务、重复、日历、
+矩阵、图标、快速录入、编辑器、提醒、同步、外部日历缓存裁剪和任务备份隔离。
 
 ## 5.1 共享行为向量
 
@@ -209,6 +205,21 @@ python3 scripts/verify-reminders.py
 - 通知触发、完成/稍后动作、改期和删除取消失败：未验证。
 
 证据目录：`docs/harmony/evidence/reminders/`。
+
+CalDAV 外部日历验收：
+
+```bash
+cd harmony
+export QH_HDC_TARGET=127.0.0.1:15556
+python3 scripts/verify-external-calendar-caldav.py
+python3 scripts/assemble-caldav-evidence.py
+python3 ../tools/caldav-e2e-server/test_fixture.py \
+  --output ../docs/harmony/evidence/external-calendar-caldav/verification-protocol.json
+```
+
+脚本启动本地 CalDAV 夹具和临时清辉服务器，覆盖协议发现、子日历、六种只读
+视图、刷新、认证/URL 失败、删除、重启、401、账号切换和退出清理。证据目录：
+`docs/harmony/evidence/external-calendar-caldav/`。
 
 历史任务截图：
 

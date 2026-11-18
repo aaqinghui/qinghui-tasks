@@ -1,4 +1,5 @@
 import { common } from '@kit.AbilityKit';
+import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
   AuthFormInput,
   AuthFormMode,
@@ -68,6 +69,8 @@ import {
 import { SyncProcessLease, SyncProcessLock } from './SyncProcessLock';
 import { SyncRunCoordinator } from './SyncRunCoordinator';
 import { BackgroundSyncScheduler } from '../workscheduler/BackgroundSyncScheduler';
+
+const EXTERNAL_LOG_DOMAIN: number = 0x0000;
 
 const MAX_PULL_PAGES: number = 50;
 const AUTO_SYNC_INTERVAL_MS: number = 60000;
@@ -248,6 +251,8 @@ export class SyncEngine {
     }
     try {
       await this.externalCache.clearAll();
+      hilog.info(EXTERNAL_LOG_DOMAIN, 'QinghuiExternal',
+        'external cache cleared reason=session-expired');
     } catch (error) {
       // Task data remains isolated even if the optional external cache cannot be cleared.
     }
@@ -326,6 +331,8 @@ export class SyncEngine {
       this.backgroundScheduler.cancel();
       await this.repository.clearAllLocalAccountData();
       await this.externalCache.clearAll();
+      hilog.info(EXTERNAL_LOG_DOMAIN, 'QinghuiExternal',
+        'external cache cleared reason=account-switch');
       publishExternalCalendarChanged();
       await this.settings.clearActiveAccount(true);
       await this.secure.save(session.token);
@@ -348,6 +355,8 @@ export class SyncEngine {
       this.backgroundScheduler.cancel();
       await this.repository.clearAllLocalAccountData();
       await this.externalCache.clearAll();
+      hilog.info(EXTERNAL_LOG_DOMAIN, 'QinghuiExternal',
+        'external cache cleared reason=logout-no-account');
       publishExternalCalendarChanged();
       await this.secure.clear();
       await this.settings.clearActiveAccount(true);
@@ -380,6 +389,8 @@ export class SyncEngine {
     await this.secure.clear();
     await this.repository.clearAllLocalAccountData();
     await this.externalCache.clearAll();
+    hilog.info(EXTERNAL_LOG_DOMAIN, 'QinghuiExternal',
+      'external cache cleared reason=logout');
     publishExternalCalendarChanged();
     await this.settings.clearActiveAccount(true);
     const outcome = new SyncOutcome(

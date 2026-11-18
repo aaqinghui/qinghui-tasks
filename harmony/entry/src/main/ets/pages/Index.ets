@@ -1,6 +1,7 @@
 import { common, ConfigurationConstant } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { KeyboardAvoidMode, uiAppearance, window } from '@kit.ArkUI';
+import { hilog } from '@kit.PerformanceAnalysisKit';
 import { QhBottomBar, QhTopBar } from '../components/QhNavigation';
 import { QhButton, QhFloatingActionButton } from '../components/QhPrimitives';
 import { QhEmptyState } from '../components/QhBusiness';
@@ -138,6 +139,8 @@ import {
   qhColors,
   setThemePalette
 } from '../theme/QinghuiTheme';
+
+const EXTERNAL_LOG_DOMAIN: number = 0x0000;
 
 // HarmonyOS API 26 caps the system font scale at 1.45; Android switches at 1.5.
 const LARGE_FONT_SCALE: number = 1.4;
@@ -684,6 +687,9 @@ struct Index {
         window
       );
       this.externalEvents = filterExternalEventsToWindow(cached, window);
+      hilog.info(EXTERNAL_LOG_DOMAIN, 'QinghuiExternal',
+        'events cache loaded count=%{public}d window=%{public}s..%{public}s',
+        this.externalEvents.length, window.from, window.to);
       if (!force && await ExternalCalendarCache.shared().hasFreshWindow(
         session.workspaceId,
         window,
@@ -736,6 +742,9 @@ struct Index {
         window
       );
       this.externalEvents = filterExternalEventsToWindow(cached, window);
+      hilog.info(EXTERNAL_LOG_DOMAIN, 'QinghuiExternal',
+        'events fetch ok count=%{public}d window=%{public}s..%{public}s',
+        remote.length, window.from, window.to);
       this.externalMessage = remote.length >= 5000
         ? '当前窗口外部日程较多，已显示前 5000 项；请缩小日历范围查看。'
         : '';
@@ -743,10 +752,14 @@ struct Index {
     } catch (error) {
       if (externalHttpErrorKind(error) === ExternalErrorKind.unauthorized) {
         await SyncEngine.shared().invalidateExpiredSession();
+        hilog.warn(EXTERNAL_LOG_DOMAIN, 'QinghuiExternal',
+          'events unauthorized; external cache cleared');
         this.externalEvents = [];
         this.externalMessage = '';
         this.externalTone = 'danger';
       } else {
+        hilog.warn(EXTERNAL_LOG_DOMAIN, 'QinghuiExternal',
+          'events fetch failed kind=%{public}s', externalHttpErrorKind(error));
         this.externalMessage = externalHttpErrorUserMessage(error, '读取外部日程') +
           (this.externalEvents.length > 0 ? ' 当前显示本机缓存。' : '');
         this.externalTone = 'warning';
