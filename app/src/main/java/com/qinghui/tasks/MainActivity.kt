@@ -301,6 +301,9 @@ private fun QinghuiApp(
     var editorInitialNote by remember { mutableStateOf("") }
     var editorDefaultDueDate by remember { mutableStateOf("") }
     var editorDefaultDueTime by remember { mutableStateOf("") }
+    var editorDefaultEndDate by remember { mutableStateOf("") }
+    var editorDefaultEndTime by remember { mutableStateOf("") }
+    var editorDefaultRepeatJson by remember { mutableStateOf("") }
     var editorDefaultReminderTimesJson by remember { mutableStateOf("") }
     var editorDefaultProjectId by remember { mutableStateOf("") }
     var editorDefaultCategoryId by remember { mutableStateOf("") }
@@ -564,6 +567,9 @@ private fun QinghuiApp(
         editorInitialNote = task?.note.orEmpty()
         editorDefaultDueDate = task?.dueDate.orEmpty()
         editorDefaultDueTime = task?.dueTime.orEmpty()
+        editorDefaultEndDate = task?.endDate.orEmpty()
+        editorDefaultEndTime = task?.endTime.orEmpty()
+        editorDefaultRepeatJson = task?.repeatJson.orEmpty()
         editorDefaultReminderTimesJson = ""
         editorDefaultProjectId = ""
         editorDefaultCategoryId = ""
@@ -993,6 +999,9 @@ private fun QinghuiApp(
                     editorInitialNote = ""
                     editorDefaultDueDate = ""
                     editorDefaultDueTime = ""
+                    editorDefaultEndDate = ""
+                    editorDefaultEndTime = ""
+                    editorDefaultRepeatJson = ""
                     editorDefaultReminderTimesJson = ""
                     editorDefaultProjectId = ""
                     editorDefaultCategoryId = ""
@@ -1033,6 +1042,9 @@ private fun QinghuiApp(
         editorInitialNote = ""
         editorDefaultDueDate = date
         editorDefaultDueTime = time
+        editorDefaultEndDate = ""
+        editorDefaultEndTime = ""
+        editorDefaultRepeatJson = ""
         editorDefaultReminderTimesJson = ""
         editorDefaultProjectId = ""
         editorDefaultCategoryId = ""
@@ -1536,7 +1548,11 @@ private fun QinghuiApp(
                     title = draft.title,
                     note = draft.note,
                     dueDate = draft.dueDate,
+                    dueTime = draft.dueTime,
+                    endDate = draft.endDate,
+                    endTime = draft.endTime,
                     reminderTimesJson = draft.reminderTime.takeIf { it.isNotBlank() }?.let { JSONArray().put(it).toString() }.orEmpty(),
+                    repeatJson = draft.repeatJson,
                     categoryId = draft.categoryId,
                     tagIdsJson = draft.tagIdsJson,
                     priority = draft.priority,
@@ -1564,7 +1580,10 @@ private fun QinghuiApp(
                 editorInitialTitle = draft.title
                 editorInitialNote = draft.note
                 editorDefaultDueDate = draft.dueDate
-                editorDefaultDueTime = ""
+                editorDefaultDueTime = draft.dueTime
+                editorDefaultEndDate = draft.endDate
+                editorDefaultEndTime = draft.endTime
+                editorDefaultRepeatJson = draft.repeatJson
                 editorDefaultReminderTimesJson = draft.reminderTime.takeIf { it.isNotBlank() }?.let { JSONArray().put(it).toString() }.orEmpty()
                 editorDefaultProjectId = draft.projectId
                 editorDefaultCategoryId = draft.categoryId
@@ -1614,6 +1633,9 @@ private fun QinghuiApp(
                 }
             },
             defaultDueTime = editorDefaultDueTime,
+            defaultEndDate = editorDefaultEndDate,
+            defaultEndTime = editorDefaultEndTime,
+            defaultRepeatJson = editorDefaultRepeatJson,
             defaultReminderTimesJson = editorDefaultReminderTimesJson,
             onDismiss = {
                 if (editorSaving) return@QhTaskEditor
@@ -1622,6 +1644,9 @@ private fun QinghuiApp(
                 editorInitialNote = ""
                 editorDefaultDueDate = ""
                 editorDefaultDueTime = ""
+                editorDefaultEndDate = ""
+                editorDefaultEndTime = ""
+                editorDefaultRepeatJson = ""
                 editorDefaultReminderTimesJson = ""
                 editorDefaultProjectId = ""
                 editorDefaultCategoryId = ""
@@ -1705,6 +1730,9 @@ private fun QinghuiApp(
                             editorInitialNote = ""
                             editorDefaultDueDate = ""
                             editorDefaultDueTime = ""
+                            editorDefaultEndDate = ""
+                            editorDefaultEndTime = ""
+                            editorDefaultRepeatJson = ""
                             editorDefaultReminderTimesJson = ""
                             editorDefaultProjectId = ""
                             editorDefaultCategoryId = ""

@@ -78,22 +78,8 @@ internal fun QhDatePickerDialog(
     allowClear: Boolean = false,
     onClear: () -> Unit = {},
     shortcuts: List<QhDateShortcut> = emptyList(),
-    onChooseRange: (() -> Unit)? = null,
 ) {
     var selected by remember(initialDate) { mutableStateOf(initialDate) }
-    var monthPickerOpen by remember { mutableStateOf(false) }
-    val centerPage = 2400
-    val pageCount = 4801
-    val baseMonth = remember(initialDate) {
-        YearMonth.from(initialDate).minusMonths(centerPage.toLong())
-    }
-    val pager = rememberPagerState(initialPage = centerPage) { pageCount }
-    val visibleMonth = baseMonth.plusMonths(pager.currentPage.toLong())
-    val today = LocalDate.now()
-    val scope = rememberCoroutineScope()
-
-    fun pageFor(month: YearMonth): Int =
-        ChronoUnit.MONTHS.between(baseMonth, month).toInt()
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -121,113 +107,12 @@ internal fun QhDatePickerDialog(
                         QhIcon(QhIcons.Filled.Close, contentDescription = "关闭")
                     }
                 }
-                if (shortcuts.isNotEmpty() || onChooseRange != null) {
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs),
-                        verticalArrangement = Arrangement.spacedBy(QhSpacing.xxs),
-                        maxItemsInEachRow = 3,
-                    ) {
-                        shortcuts.forEachIndexed { index, shortcut ->
-                            QhChip(
-                                label = shortcut.label,
-                                selected = selected == shortcut.date,
-                                onClick = {
-                                    selected = shortcut.date
-                                    scope.launch {
-                                        pager.animateScrollToPage(
-                                            pageFor(YearMonth.from(shortcut.date)),
-                                        )
-                                    }
-                                },
-                                modifier = Modifier.testTag("date-shortcut-$index"),
-                            )
-                        }
-                        if (onChooseRange != null) {
-                            QhChip(
-                                label = "时间段",
-                                selected = false,
-                                onClick = onChooseRange,
-                                modifier = Modifier.testTag("date-picker-range"),
-                            )
-                        }
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    QhIconButton(
-                        onClick = {
-                            scope.launch {
-                                pager.animateScrollToPage((pager.currentPage - 1).coerceAtLeast(0))
-                            }
-                        },
-                        enabled = !monthPickerOpen && pager.currentPage > 0,
-                    ) {
-                        QhIcon(QhIcons.Filled.ChevronLeft, contentDescription = "上个月")
-                    }
-                    QhTextButton(
-                        onClick = { monthPickerOpen = !monthPickerOpen },
-                        modifier = Modifier.weight(1f).testTag("date-picker-month-title"),
-                    ) {
-                        Text(
-                            "${visibleMonth.year}年${visibleMonth.monthValue}月",
-                            color = Ink,
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                    }
-                    QhIconButton(
-                        onClick = {
-                            scope.launch {
-                                pager.animateScrollToPage(
-                                    (pager.currentPage + 1).coerceAtMost(pageCount - 1),
-                                )
-                            }
-                        },
-                        enabled = !monthPickerOpen && pager.currentPage < pageCount - 1,
-                    ) {
-                        QhIcon(QhIcons.Filled.ChevronRight, contentDescription = "下个月")
-                    }
-                }
-                if (monthPickerOpen) {
-                    DatePickerYearMonthPanel(
-                        month = visibleMonth,
-                        onMonthSelected = { target ->
-                            monthPickerOpen = false
-                            scope.launch {
-                                pager.scrollToPage(pageFor(target))
-                            }
-                        },
-                    )
-                } else {
-                    Row(Modifier.fillMaxWidth().height(24.dp)) {
-                        listOf("一", "二", "三", "四", "五", "六", "日").forEach { weekday ->
-                            Text(
-                                weekday,
-                                modifier = Modifier.weight(1f),
-                                color = Muted,
-                                textAlign = TextAlign.Center,
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                        }
-                    }
-                    HorizontalPager(
-                        state = pager,
-                        modifier = Modifier.fillMaxWidth().height(264.dp)
-                            .testTag("date-picker-month-pager"),
-                        beyondViewportPageCount = 1,
-                        key = { it },
-                        flingBehavior = PagerDefaults.flingBehavior(
-                            pager,
-                            pagerSnapDistance = PagerSnapDistance.atMost(1),
-                        ),
-                    ) { page ->
-                        DatePickerMonthPage(
-                            month = baseMonth.plusMonths(page.toLong()),
-                            selected = selected,
-                            today = today,
-                            onSelect = { selected = it },
-                        )
-                    }
-                }
+                QhDateCalendarPanel(
+                    initialDate = initialDate,
+                    selectedDate = selected,
+                    onSelect = { selected = it },
+                    shortcuts = shortcuts,
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -245,6 +130,132 @@ internal fun QhDatePickerDialog(
                     QhTextButton(onClick = onDismiss) { Text("取消") }
                     QhButton(onClick = { onSelect(selected) }) { Text("完成") }
                 }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun QhDateCalendarPanel(
+    initialDate: LocalDate,
+    selectedDate: LocalDate,
+    onSelect: (LocalDate) -> Unit,
+    shortcuts: List<QhDateShortcut> = emptyList(),
+    modifier: Modifier = Modifier,
+) {
+    var monthPickerOpen by remember { mutableStateOf(false) }
+    val centerPage = 2400
+    val pageCount = 4801
+    val baseMonth = remember(initialDate) {
+        YearMonth.from(initialDate).minusMonths(centerPage.toLong())
+    }
+    val pager = rememberPagerState(initialPage = centerPage) { pageCount }
+    val visibleMonth = baseMonth.plusMonths(pager.currentPage.toLong())
+    val today = LocalDate.now()
+    val scope = rememberCoroutineScope()
+
+    fun pageFor(month: YearMonth): Int =
+        ChronoUnit.MONTHS.between(baseMonth, month).toInt()
+
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(QhSpacing.sm)) {
+        if (shortcuts.isNotEmpty()) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs),
+                verticalArrangement = Arrangement.spacedBy(QhSpacing.xxs),
+                maxItemsInEachRow = 3,
+            ) {
+                shortcuts.forEachIndexed { index, shortcut ->
+                    QhChip(
+                        label = shortcut.label,
+                        selected = selectedDate == shortcut.date,
+                        onClick = {
+                            onSelect(shortcut.date)
+                            scope.launch {
+                                pager.animateScrollToPage(
+                                    pageFor(YearMonth.from(shortcut.date)),
+                                )
+                            }
+                        },
+                        modifier = Modifier.testTag("date-shortcut-$index"),
+                    )
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            QhIconButton(
+                onClick = {
+                    scope.launch {
+                        pager.animateScrollToPage((pager.currentPage - 1).coerceAtLeast(0))
+                    }
+                },
+                enabled = !monthPickerOpen && pager.currentPage > 0,
+            ) {
+                QhIcon(QhIcons.Filled.ChevronLeft, contentDescription = "上个月")
+            }
+            QhTextButton(
+                onClick = { monthPickerOpen = !monthPickerOpen },
+                modifier = Modifier.weight(1f).testTag("date-picker-month-title"),
+            ) {
+                Text(
+                    "${visibleMonth.year}年${visibleMonth.monthValue}月",
+                    color = Ink,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
+            QhIconButton(
+                onClick = {
+                    scope.launch {
+                        pager.animateScrollToPage(
+                            (pager.currentPage + 1).coerceAtMost(pageCount - 1),
+                        )
+                    }
+                },
+                enabled = !monthPickerOpen && pager.currentPage < pageCount - 1,
+            ) {
+                QhIcon(QhIcons.Filled.ChevronRight, contentDescription = "下个月")
+            }
+        }
+        if (monthPickerOpen) {
+            DatePickerYearMonthPanel(
+                month = visibleMonth,
+                onMonthSelected = { target ->
+                    monthPickerOpen = false
+                    scope.launch {
+                        pager.scrollToPage(pageFor(target))
+                    }
+                },
+            )
+        } else {
+            Row(Modifier.fillMaxWidth().height(24.dp)) {
+                listOf("一", "二", "三", "四", "五", "六", "日").forEach { weekday ->
+                    Text(
+                        weekday,
+                        modifier = Modifier.weight(1f),
+                        color = Muted,
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+            HorizontalPager(
+                state = pager,
+                modifier = Modifier.fillMaxWidth().height(264.dp)
+                    .testTag("date-picker-month-pager"),
+                beyondViewportPageCount = 1,
+                key = { it },
+                flingBehavior = PagerDefaults.flingBehavior(
+                    pager,
+                    pagerSnapDistance = PagerSnapDistance.atMost(1),
+                ),
+            ) { page ->
+                DatePickerMonthPage(
+                    month = baseMonth.plusMonths(page.toLong()),
+                    selected = selectedDate,
+                    today = today,
+                    onSelect = onSelect,
+                )
             }
         }
     }
@@ -435,7 +446,137 @@ internal fun QhTimePickerDialog(
 }
 
 @Composable
-private fun QhWheelPicker(
+internal fun QhTimeRangePickerDialog(
+    initialStartHour: Int,
+    initialStartMinute: Int,
+    initialEndHour: Int,
+    initialEndMinute: Int,
+    onSelect: (startHour: Int, startMinute: Int, endHour: Int, endMinute: Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var startHour by remember { mutableStateOf(initialStartHour.coerceIn(0, 23)) }
+    var startMinute by remember { mutableStateOf(initialStartMinute.coerceIn(0, 59)) }
+    var endHour by remember { mutableStateOf(initialEndHour.coerceIn(0, 23)) }
+    var endMinute by remember { mutableStateOf(initialEndMinute.coerceIn(0, 59)) }
+    val startTotal = startHour * 60 + startMinute
+    val endTotal = endHour * 60 + endMinute
+    val duration = endTotal - startTotal
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(0.9f).clip(RoundedCornerShape(QhRadius.xl))
+                .testTag("time-range-dialog"),
+            color = QinghuiSurface,
+            shape = RoundedCornerShape(QhRadius.xl),
+            tonalElevation = 0.dp,
+        ) {
+            Column(
+                modifier = Modifier.padding(QhSpacing.lg),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(QhSpacing.sm),
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "选择时间段",
+                        modifier = Modifier.weight(1f),
+                        color = Ink,
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    QhIconButton(onClick = onDismiss) {
+                        QhIcon(QhIcons.Filled.Close, contentDescription = "关闭")
+                    }
+                }
+                TimeRangeRow(
+                    label = "开始",
+                    hour = startHour,
+                    minute = startMinute,
+                    tag = "time-range-start",
+                    onHourChange = { startHour = it },
+                    onMinuteChange = { startMinute = it },
+                )
+                TimeRangeRow(
+                    label = "结束",
+                    hour = endHour,
+                    minute = endMinute,
+                    tag = "time-range-end",
+                    onHourChange = { endHour = it },
+                    onMinuteChange = { endMinute = it },
+                )
+                Text(
+                    if (duration > 0) {
+                        "%02d:%02d - %02d:%02d · %d小时%d分钟".format(
+                            Locale.ROOT,
+                            startHour,
+                            startMinute,
+                            endHour,
+                            endMinute,
+                            duration / 60,
+                            duration % 60,
+                        )
+                    } else {
+                        "结束时间需晚于开始时间"
+                    },
+                    color = if (duration > 0) Blue else Muted,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    QhTextButton(onClick = onDismiss) { Text("取消") }
+                    QhButton(
+                        enabled = duration > 0,
+                        onClick = { onSelect(startHour, startMinute, endHour, endMinute) },
+                    ) { Text("完成") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimeRangeRow(
+    label: String,
+    hour: Int,
+    minute: Int,
+    tag: String,
+    onHourChange: (Int) -> Unit,
+    onMinuteChange: (Int) -> Unit,
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, color = MutedStrong, style = MaterialTheme.typography.labelLarge)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            QhWheelPicker(
+                values = (0..23).toList(),
+                initial = hour,
+                modifier = Modifier.width(58.dp).testTag("$tag-hour"),
+                onValueChange = onHourChange,
+            )
+            Text(
+                ":",
+                modifier = Modifier.padding(horizontal = QhSpacing.xs),
+                color = Ink,
+                style = MaterialTheme.typography.headlineSmall,
+            )
+            QhWheelPicker(
+                values = (0..59).toList(),
+                initial = minute,
+                modifier = Modifier.width(58.dp).testTag("$tag-minute"),
+                onValueChange = onMinuteChange,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun QhWheelPicker(
     values: List<Int>,
     initial: Int,
     onValueChange: (Int) -> Unit,

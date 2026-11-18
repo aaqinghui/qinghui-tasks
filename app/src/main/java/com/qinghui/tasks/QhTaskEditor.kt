@@ -112,6 +112,9 @@ internal fun QhTaskEditor(
     defaultPriority: TaskPriority,
     defaultDueDate: String,
     defaultDueTime: String,
+    defaultEndDate: String = "",
+    defaultEndTime: String = "",
+    defaultRepeatJson: String = "",
     defaultReminderTimesJson: String,
     onDismiss: () -> Unit,
     onProjectTagsChanged: (String, List<ProjectTag>) -> Unit,
@@ -128,13 +131,19 @@ internal fun QhTaskEditor(
     }
     var date by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.dueDate ?: defaultDueDate) }
     var time by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.dueTime ?: defaultDueTime) }
-    var endDate by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.endDate.orEmpty()) }
-    var endTime by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.endTime.orEmpty()) }
+    var endDate by rememberSaveable(initialTask?.id) {
+        mutableStateOf(initialTask?.endDate ?: defaultEndDate)
+    }
+    var endTime by rememberSaveable(initialTask?.id) {
+        mutableStateOf(initialTask?.endTime ?: defaultEndTime)
+    }
     var url by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.url.orEmpty()) }
     var reminderTimesJson by rememberSaveable(initialTask?.id) {
         mutableStateOf(initialTask?.reminderTimesJson ?: defaultReminderTimesJson)
     }
-    var repeatJson by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.repeatJson.orEmpty()) }
+    var repeatJson by rememberSaveable(initialTask?.id) {
+        mutableStateOf(initialTask?.repeatJson ?: defaultRepeatJson)
+    }
     var parentId by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.parentId.orEmpty()) }
     var priority by rememberSaveable(initialTask?.id) {
         mutableStateOf(initialTask?.priority ?: defaultPriority)

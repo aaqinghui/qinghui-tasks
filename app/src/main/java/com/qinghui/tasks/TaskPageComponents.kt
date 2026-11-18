@@ -18,8 +18,6 @@ import androidx.compose.runtime.setValue
 import com.qinghui.tasks.design.QhTextButton as TextButton
 import com.qinghui.tasks.design.QhAlertDialog as AlertDialog
 import com.qinghui.tasks.design.QhChip
-import com.qinghui.tasks.design.QhDatePickerDialog
-import com.qinghui.tasks.design.QhDateShortcut
 import com.qinghui.tasks.design.QhIcon as Icon
 import com.qinghui.tasks.design.QhIconButton as IconButton
 import com.qinghui.tasks.design.QhIcons as Icons
@@ -35,7 +33,6 @@ import androidx.compose.ui.unit.sp
 import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.design.QhSectionHeader
-import java.time.LocalDate
 
 @Composable
 internal fun CategoryChip(label: String, active: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
@@ -76,34 +73,6 @@ internal fun CompletedSectionHeader(
             )
         }
     }
-}
-
-@Composable
-internal fun QuickDatePickerSheet(
-    selectedDate: String,
-    onDismiss: () -> Unit,
-    onSelect: (String) -> Unit,
-    onChooseRange: () -> Unit,
-) {
-    val initialDate = selectedDate.takeIf { it.isNotBlank() }
-        ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-        ?: LocalDate.now()
-    val today = LocalDate.now()
-    val nextMonday = today.plusDays(((8 - today.dayOfWeek.value) % 7).let { if (it == 0) 7 else it }.toLong())
-    QhDatePickerDialog(
-        initialDate = initialDate,
-        onSelect = { onSelect(it.toString()) },
-        onDismiss = onDismiss,
-        title = "选择日期",
-        allowClear = true,
-        onClear = { onSelect("") },
-        shortcuts = listOf(
-            QhDateShortcut("今天", today),
-            QhDateShortcut("明天", today.plusDays(1)),
-            QhDateShortcut("下周一", nextMonday),
-        ),
-        onChooseRange = onChooseRange,
-    )
 }
 
 @Composable
