@@ -60,6 +60,7 @@ import com.qinghui.tasks.design.QhTagNameDialog
 import com.qinghui.tasks.design.QhTaskCheckbox
 import com.qinghui.tasks.design.QhTaskRow
 import com.qinghui.tasks.design.QhTimePickerDialog
+import com.qinghui.tasks.design.QhWheelPicker
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -69,6 +70,7 @@ import java.time.YearMonth
 import java.time.LocalDate
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.width
 
 @RunWith(AndroidJUnit4::class)
 class InteractionRegressionTest {
@@ -182,6 +184,46 @@ class InteractionRegressionTest {
     }
 
     @Test
+    fun quickAddChecklistIsSavedWithTheTask() {
+        var title by mutableStateOf("待办任务")
+        var draft: QuickAddDraft? = null
+        compose.setContent {
+            TestTheme {
+                QuickAddDialog(
+                    title = title,
+                    saving = false,
+                    defaultDate = "",
+                    projects = TaskProject.defaultProjects,
+                    categories = emptyList<TaskCategory>(),
+                    defaultProjectId = "inbox",
+                    defaultCategoryId = "life",
+                    defaultTagIdsJson = "",
+                    onTitleChange = { title = it },
+                    onDismiss = {},
+                    onProjectTagsChanged = { _, _ -> },
+                    onQuickAdd = { draft = it },
+                    onMore = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("quick-add-checklist").performClick()
+        compose.onNodeWithTag("quick-checklist-sheet").assertIsDisplayed()
+        compose.onNodeWithTag("quick-checklist-add").performClick()
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("quick-checklist-sheet")))
+            .performTextInput("准备材料")
+        compose.onNodeWithContentDescription("完成待办编辑").performClick()
+        compose.onNodeWithTag("quick-checklist-sheet").assertDoesNotExist()
+        compose.onNodeWithText("添加任务").assertIsEnabled().performClick()
+        compose.runOnIdle {
+            val saved = draft
+            assertNotNull(saved)
+            val items = TaskChecklistItems.decode(saved!!.checklistItemsJson)
+            assertEquals(listOf("准备材料"), items.map { it.title })
+        }
+    }
+
+    @Test
     fun taskEditorAddsChecklistInlineBelowDescription() {
         compose.setContent {
             TestTheme {
@@ -235,6 +277,11 @@ class InteractionRegressionTest {
         compose.onNodeWithText("长按任务").performTouchInput { longClick() }
         compose.runOnIdle {
             assertEquals(1, quickActions)
+            assertEquals(0, edits)
+        }
+        compose.onNodeWithText("长按任务").performTouchInput { longClick() }
+        compose.runOnIdle {
+            assertEquals(2, quickActions)
             assertEquals(0, edits)
         }
         compose.onNodeWithText("长按任务").performClick()
@@ -577,7 +624,8 @@ class InteractionRegressionTest {
             }
         }
 
-        compose.onNodeWithContentDescription("保存任务").performClick()
+        compose.onNodeWithTag("editor-save-task").assertIsDisplayed()
+        compose.onNodeWithTag("editor-save-task").performClick()
         compose.runOnIdle {
             assertEquals("编辑器任务", saved?.title)
             assertEquals("固定描述", saved?.note)
@@ -586,6 +634,7 @@ class InteractionRegressionTest {
 
         compose.onNodeWithContentDescription("更多设置").performClick()
         compose.onNodeWithText("更多设置 · 本次").assertIsDisplayed()
+        compose.onNodeWithTag("editor-save-task").assertIsDisplayed()
         compose.onNodeWithText("跳过本次").performClick()
         compose.onNodeWithText("这只会跳过当前日期的一次重复任务，其他日期不受影响。").assertIsDisplayed()
     }
@@ -1666,14 +1715,14 @@ class InteractionRegressionTest {
 
     @Test
     fun qhTimeWheelFlingMovesMoreThanOneMinute() {
-        var selected: Pair<Int, Int>? = null
+        val seenMinutes = mutableListOf<Int>()
         compose.setContent {
             TestTheme {
-                QhTimePickerDialog(
-                    initialHour = 0,
-                    initialMinute = 0,
-                    onSelect = { hour, minute -> selected = hour to minute },
-                    onDismiss = {},
+                QhWheelPicker(
+                    values = (0..59).toList(),
+                    initial = 0,
+                    onValueChange = { seenMinutes += it },
+                    modifier = Modifier.width(120.dp).testTag("time-wheel-minute"),
                 )
             }
         }
@@ -1683,10 +1732,30 @@ class InteractionRegressionTest {
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(2_000)
         compose.waitForIdle()
-        compose.onNodeWithText("完成").performClick()
         compose.runOnIdle {
-            assertTrue("Fling should move several minute pages", selected!!.second >= 12)
+            assertTrue(
+                "Fling should move through several minute pages, saw $seenMinutes",
+                seenMinutes.any { it >= 12 },
+            )
         }
+    }
+
+    @Test
+    fun qhWheelPickerShowsWrappedNeighborsAtBothEnds() {
+        compose.setContent {
+            TestTheme {
+                QhWheelPicker(
+                    values = (0..59).toList(),
+                    initial = 0,
+                    onValueChange = {},
+                    modifier = Modifier.width(120.dp).testTag("wheel-wrap"),
+                )
+            }
+        }
+
+        compose.onNodeWithText("59").assertExists()
+        compose.onNodeWithText("58").assertExists()
+        compose.onNodeWithText("01").assertExists()
     }
 
     @Test
