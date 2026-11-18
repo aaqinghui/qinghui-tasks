@@ -36,6 +36,9 @@
 `EXTERNAL_CALENDAR.md`，分享与备份见 `SHARE_BACKUP.md`。
 Form Kit 约束见 `FORM_KIT.md`。
 
+设置、任务编辑器和快速录入的 M15 对齐结果见
+`M15_SETTINGS_EDITOR_QUICK_ADD.md`。
+
 ## 2. 目录
 
 | 路径 | 职责 |
