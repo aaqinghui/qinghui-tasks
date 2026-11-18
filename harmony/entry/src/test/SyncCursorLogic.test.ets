@@ -3,6 +3,8 @@ import { Task } from '../main/ets/data/TaskModels';
 import {
   pullAdvance,
   pullChangeKey,
+  MARK_TASK_SYNCED_SQL,
+  markTaskSyncedBindings,
   pushMutationCanSettle,
   shouldApplyPullChange,
   shouldPushTask,
@@ -70,6 +72,17 @@ export default function syncCursorLogicTest() {
       task.version = 4;
       task.updatedAt = 1700000000001;
       expect(stableMutationId(task) !== first).assertTrue();
+    });
+
+    it('bindsEveryMarkSyncedPlaceholderWithTheLocalVersion', 0, () => {
+      const bindings = markTaskSyncedBindings('task-1', 3, 2, 9, 'device-1');
+      expect(bindings.length).assertEqual(8);
+      expect(MARK_TASK_SYNCED_SQL.split('?').length - 1).assertEqual(bindings.length);
+      expect(bindings[0]).assertEqual(3);
+      expect(bindings[4]).assertEqual(3);
+      expect(bindings[5]).assertEqual(3);
+      expect(bindings[6]).assertEqual(2);
+      expect(bindings[7]).assertEqual('task-1');
     });
   });
 }

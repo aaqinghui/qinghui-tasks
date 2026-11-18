@@ -21,6 +21,8 @@ import shareLaunchLogicTest from './ShareLaunchLogic.test';
 import taskBackupTest from './TaskBackup.test';
 import taskFormProjectionTest from './TaskFormProjection.test';
 import formLaunchLogicTest from './FormLaunchLogic.test';
+import backgroundSyncPolicyTest from './BackgroundSyncPolicy.test';
+import syncRunCoordinatorTest from './SyncRunCoordinator.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -46,4 +48,6 @@ export default function testsuite() {
   taskBackupTest();
   taskFormProjectionTest();
   formLaunchLogicTest();
+  backgroundSyncPolicyTest();
+  syncRunCoordinatorTest();
 }
