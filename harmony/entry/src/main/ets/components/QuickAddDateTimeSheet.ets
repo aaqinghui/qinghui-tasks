@@ -446,33 +446,6 @@ export struct QuickAddDateTimeSheet {
       .backgroundColor(qhColors(this.dark).surface)
       .borderRadius(QhRadius.lg)
       .alignItems(VerticalAlign.Center)
-      Row({ space: QhSpacing.xs }) {
-        QhTextButton({
-          label: this.time.length > 0 ? this.time : '开始时间',
-          dark: this.dark,
-          isEnabled: !this.allDay,
-          onTap: () => {
-            this.pickStartTime();
-          }
-        })
-        Text('—')
-          .fontSize(QhType.bodyMediumSize)
-          .fontColor(qhColors(this.dark).muted)
-        QhTextButton({
-          label: this.endTime.length > 0 ? this.endTime : '结束时间',
-          dark: this.dark,
-          isEnabled: !this.allDay,
-          onTap: () => {
-            this.pickEndTime();
-          }
-        })
-      }
-      .width('100%')
-      .constraintSize({ minHeight: 52 })
-      .padding({ left: QhSpacing.md, right: QhSpacing.md })
-      .backgroundColor(qhColors(this.dark).surface)
-      .borderRadius(QhRadius.lg)
-      .alignItems(VerticalAlign.Center)
       Column() {
         this.settingRow('reminder', '提醒', this.reminder, () => {
           this.showReminderPicker = true;
