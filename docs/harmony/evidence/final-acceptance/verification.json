@@ -1,0 +1,48 @@
+{
+  "date": "2026-11-18",
+  "device": "HarmonyOS API 26 emulator 127.0.0.1:15556",
+  "logicalViewport": "390x844",
+  "checks": [
+    {
+      "id": "calendar-list-seven-day-window",
+      "pass": true,
+      "note": "日历列表显示选中日起 7 天日期条，任务按起始日分组。"
+    },
+    {
+      "id": "matrix-search-scoped",
+      "pass": true,
+      "note": "矩阵页内搜索打开，输入“工作”后结果为 0，未跳转任务页搜索。"
+    },
+    {
+      "id": "sync-settings-overlay",
+      "pass": true,
+      "note": "同步与备份在设置页内以浮层打开，设置背景保留。"
+    },
+    {
+      "id": "hypium",
+      "pass": true,
+      "note": "177/177，Failure 0，Error 0。"
+    },
+    {
+      "id": "behavior-vectors",
+      "pass": true,
+      "note": "25/25，负样例全部拒绝。"
+    },
+    {
+      "id": "gallery",
+      "pass": true,
+      "note": "30 条固定文案、32 个 token 颜色、46 个共享 SVG。"
+    },
+    {
+      "id": "real-device",
+      "pass": false,
+      "note": "真机未连接，安装、通知和代理提醒未复验。"
+    }
+  ],
+  "screenshots": [
+    "m19-calendar-list-light-390.png",
+    "m19-matrix-light-390.png",
+    "m19-matrix-search-light-390.png",
+    "m19-sync-overlay-light-390.png"
+  ]
+}

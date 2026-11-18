@@ -4,12 +4,14 @@
 
 - 推荐安装包（R8 优化，1.2.0 / versionCode 20）：`app/build/outputs/apk/release/app-release.apk`
 - Release 大小：`2,128,068` 字节（约 2.0 MiB）
-- Release SHA-256：`8a773c297bc0b147d21efa4fab38ddfdb81c004ed2ce3e90f02f07e6c1dec93a`
+- Release SHA-256：`2c4ebefc1667ca9c5e1d843ffc51ba60960aaf4011801ba65c742a75c5f113be`
 - 调试 APK：`app/build/outputs/apk/debug/app-debug.apk`
-- Debug SHA-256：`36bb109e9183e0e4494c9659e0501cb18f251a41abe448439d87d2497c800b65`
-- Harmony 调试 HAP：`4,100,215` 字节，SHA-256
-  `4897f64b978feca41f18dc61a125e5aabc58ed2d1ab6117db14a1b9110da9543`；
-  仅用于模拟器验收，正式签名尚未配置。
+- Debug SHA-256：`91da1aa077140cf8b8c31fbee647a93297bb1523faf2055a7c1f062d77766a9e`
+- Harmony 模拟器调试 HAP：`4,786,494` 字节，SHA-256
+  `d5c4851742d0d34654ca477967a0c7f445305a6082fb646cdb36afd03fed5e31`。
+- Harmony 真机调试 HAP：`4,787,944` 字节，SHA-256
+  `71ceb9f46739c1de0585b6ec3001a940a60394b890527b66bed344ca6a7cc12d`；
+  使用用户华为调试证书和真机调试 Profile，仅适用于已登记设备，不是正式发布签名。
 - 服务器：`server/`，Go 1.24 + GORM，生产 MySQL 8.4 / 开发 SQLite
 - 外部日历：ICS / WebCal 与通用 CalDAV 连接器
 - 主工程说明：`README.md`
@@ -34,7 +36,7 @@
   已完成策略/归档、清单/分类/标签管理、组合筛选、自定义筛选器、范围搜索、
   六种日历、矩阵、共享行为向量、代理提醒代码，以及账号/安全会话、HTTP revision
   同步、冲突、账号切换、外部日历只读层、系统分享、JSON 备份和 Form Kit 今日任务
-  卡片；后台定时同步和 CalDAV 真实服务端验收仍待接入。
+  卡片；WorkScheduler 后台同步和真实 CalDAV 夹具端到端已接入。
 - 新增双设备 HTTP 同步契约与临时 SQLite/httptest 执行器，固定 mutationId 幂等、
   revision pull、409 冲突信封、tombstone、metadata/filters 和跨工作区隔离语义。
 - Harmony 已接入账号登录/注册、Asset Store 会话、schema v4 同步字段、
@@ -55,11 +57,12 @@
 | Android Debug / R8 Release 构建 | 通过 |
 | Kotlin JVM 测试 | 105 个通过 |
 | Compose UI 设备测试 | 46 个通过；R8 独立设备用例 2/2，清理数据后通过 |
-| Harmony Hypium | 156 个通过 |
+| Harmony Hypium | 177 个通过，Failure 0 / Error 0 |
 | 双端行为向量 | 25/25 通过；字段错误、缺 id、多 id 三个负样例均能阻断 |
 | HTTP 同步契约 | 两次干净运行均 9/9 场景、32/32 步骤；失败清理通过 |
 | Harmony 真实 HTTP 验收 | 临时服务/合成账号：推送、拉取、离线、双冲突、401、筛选器 tombstone、账号切换、重启恢复 |
-| Harmony 外部日历验收 | 合成 ICS 端到端 13/13；五种日历视图只读、错误缓存、重启恢复和退出清理通过 |
+| Harmony 外部日历验收 | 合成 ICS 13/13；真实 CalDAV 夹具主 UI 37/37、账号清理 5/5、协议 9/9；错误缓存、重启恢复和退出清理通过 |
+| Harmony 后台同步 | WorkScheduler `91001` 真实系统唤醒；后台 pull 1 / push 1，revision 1→2，dirty 清零 |
 | Harmony 分享与备份验收 | 系统分享面板可见、文本/链接预填和保存通过；JSON 备份导出、合并、重复导入跳过和 RDB dirty 检查通过 |
 | Harmony Form Kit 验收 | 2×2/4×4、浅色/深色、空态、接下来、200% 字体、深链和任务计数刷新通过 |
 | Android 外部日历真实链路 | Go 服务/临时 SQLite/合成 ICS 的 8/8 设备场景通过；任务/矩阵隔离、错误缓存和重启恢复通过 |
@@ -78,20 +81,22 @@
 
 ### 3.1 500 条任务 Release 性能
 
-设备为 `emulator-5556`（`qinghui_visual_api36`）。本轮主壳拆分不改任务列表热路径，
-但重新执行了 500 条 Release 设备用例，结果为：
+设备为 `emulator-5556`（`qinghui_visual_api36`）。最终集成候选重新执行了 500 条
+Release 设备用例，结果为：
 
 | 指标 | 结果 |
 | --- | --- |
-| 15 次 Tab 切换，点击到辅助内容 | 中位 `168.29ms`，最大 `295.43ms` |
-| Tab 窗口帧 P95 | `50.65ms` |
-| 月历展开帧 P95 | `49.96ms` |
-| 快速录入 IME 间隙 | `0px` |
+| 15 次 Tab 切换，点击到辅助内容 | 中位 `240.44ms`，最大 `326.25ms` |
+| Tab 窗口帧 P95 | `63.78ms` |
+| 月历展开帧 P95 | `66.25ms` |
+| GPU 单阶段 P95 | `26.62ms` |
+| 快速录入 IME 间隙 | 单独运行 `0px`，整套用例偶发窗口状态失败 |
 
-门禁要求点击最大 `<300ms`、Tab/展开 P95 `<=25ms`，本轮未通过。同一模拟器复测
-旧基线 `b05ad14 (0.8.1)` 也未通过：点击中位/最大 `258.32 / 331.37ms`，
-Tab P95 `61.69ms`，展开 P95 `44.84ms`。当前 `emulator-5556` / SwiftShader
-环境不能作为通过证据，需要在实体机或稳定硬件加速环境重建基线。
+门禁要求点击最大 `<300ms`、Tab/展开 P95 `<=25ms`，本轮未通过。逐帧阶段显示
+Compose layout P95 仅 `0.09ms`、draw P95 `15.89ms`，GPU 单阶段已超过 25ms；
+当前模拟器的 guest EGL 为 `emulation`，不能作为实体机帧率结论。完整数据和原始
+日志见 `docs/android/evidence/performance/500-task-2026-11-18/`，需要在实体机
+或稳定硬件加速环境重建基线。
 
 ## 4. 部署与限制
 
@@ -108,8 +113,8 @@ Tab P95 `61.69ms`，展开 P95 `44.84ms`。当前 `emulator-5556` / SwiftShader
 - 当前外部日历是只读；不支持从清辉清单 RSVP、修改或删除远端日程。
 - `MainActivity.kt` 已降至 1994 行；编辑器草稿状态和最终数据刷新接线仍是架构债。
 - Release 仍使用本地 debug 签名；正式分发前应配置长期签名。
-- iOS 客户端未完成三端一致 UI；Harmony 客户端仍缺后台定时同步和 CalDAV 真实验收，
-  Form Kit 的 30 分钟定时刷新与真机恢复也待补测。
+- iOS 客户端未完成三端一致 UI；Harmony 的后台同步和 CalDAV 夹具已实现，
+  但真机安装、Form Kit 30 分钟定时刷新、双账号 B 卡片和厂商省电策略仍未复验。
 - HarmonyOS 模拟器的代理提醒控制名额为 0，通知实际触发和系统动作待获批设备验收。
 - Harmony M7 的全链路 UI 自动脚本未稳定收敛；核心路径已手工走查和截图，
   但不能把整条脚本标为通过。
