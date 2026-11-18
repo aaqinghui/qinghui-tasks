@@ -17,11 +17,114 @@ const CALENDAR_MONTH_STYLE_KEY: string = 'calendar_month_style';
 const CALENDAR_WEEK_GRID_KEY: string = 'calendar_week_grid';
 const COMPLETED_TASKS_MODE_KEY: string = 'completed_tasks_mode';
 const TASK_FILTER_STATE_KEY: string = 'task_filter_state';
+const THEME_PALETTE_KEY: string = 'theme_palette';
+const APP_TEXT_SIZE_KEY: string = 'app_text_size';
+const DYNAMIC_COLOR_KEY: string = 'dynamic_color';
+const CALENDAR_MAX_TASKS_KEY: string = 'calendar_max_tasks';
+const CALENDAR_TITLE_CHARS_KEY: string = 'calendar_title_chars';
+const CALENDAR_TASK_TEXT_SIZE_KEY: string = 'calendar_task_text_size';
+const MAIN_SECTIONS_KEY: string = 'main_sections';
 
 export class ThemeMode {
   static readonly system: string = 'system';
   static readonly light: string = 'light';
   static readonly dark: string = 'dark';
+}
+
+export class ThemePalette {
+  static readonly qinghui: string = 'qinghui';
+  static readonly ocean: string = 'ocean';
+  static readonly amber: string = 'amber';
+  static readonly rose: string = 'rose';
+
+  static values(): string[] {
+    return [ThemePalette.qinghui, ThemePalette.ocean, ThemePalette.amber, ThemePalette.rose];
+  }
+
+  static isValid(value: string): boolean {
+    return ThemePalette.values().indexOf(value) >= 0;
+  }
+}
+
+export class AppTextSize {
+  static readonly compact: string = 'compact';
+  static readonly standard: string = 'standard';
+  static readonly large: string = 'large';
+
+  static values(): string[] {
+    return [AppTextSize.compact, AppTextSize.standard, AppTextSize.large];
+  }
+
+  static isValid(value: string): boolean {
+    return AppTextSize.values().indexOf(value) >= 0;
+  }
+
+  static scale(value: string): number {
+    if (value === AppTextSize.compact) {
+      return 0.92;
+    }
+    if (value === AppTextSize.large) {
+      return 1.12;
+    }
+    return 1;
+  }
+}
+
+export class CalendarTaskTextSize {
+  static readonly small: string = 'small';
+  static readonly standard: string = 'standard';
+  static readonly large: string = 'large';
+  static readonly extraLarge: string = 'extra_large';
+
+  static values(): string[] {
+    return [
+      CalendarTaskTextSize.small,
+      CalendarTaskTextSize.standard,
+      CalendarTaskTextSize.large,
+      CalendarTaskTextSize.extraLarge
+    ];
+  }
+
+  static isValid(value: string): boolean {
+    return CalendarTaskTextSize.values().indexOf(value) >= 0;
+  }
+
+  static fontScale(value: string): number {
+    if (value === CalendarTaskTextSize.small) {
+      return 0.85;
+    }
+    if (value === CalendarTaskTextSize.large) {
+      return 1.15;
+    }
+    if (value === CalendarTaskTextSize.extraLarge) {
+      return 1.3;
+    }
+    return 1;
+  }
+}
+
+export class MainSection {
+  static readonly tasks: string = 'tasks';
+  static readonly matrix: string = 'matrix';
+  static readonly calendar: string = 'calendar';
+
+  static defaults(): string[] {
+    return [MainSection.tasks, MainSection.matrix, MainSection.calendar];
+  }
+
+  static isValid(value: string): boolean {
+    return MainSection.defaults().indexOf(value) >= 0;
+  }
+
+  static label(value: string): string {
+    if (value === MainSection.matrix) {
+      return '矩阵';
+    }
+    if (value === MainSection.calendar) {
+      return '日历';
+    }
+    return '任务';
+  }
 }
 
 export class AppPreferences {
@@ -134,6 +237,120 @@ export class AppPreferences {
     await this.setString(
       COMPLETED_TASKS_MODE_KEY,
       CompletedTasksMode.isValid(value) ? value : CompletedTasksMode.collapse
+    );
+  }
+
+  async getThemePalette(): Promise<string> {
+    const value = await this.getString(THEME_PALETTE_KEY, ThemePalette.qinghui);
+    return ThemePalette.isValid(value) ? value : ThemePalette.qinghui;
+  }
+
+  async setThemePalette(value: string): Promise<void> {
+    await this.setString(
+      THEME_PALETTE_KEY,
+      ThemePalette.isValid(value) ? value : ThemePalette.qinghui
+    );
+  }
+
+  async getAppTextSize(): Promise<string> {
+    const value = await this.getString(APP_TEXT_SIZE_KEY, AppTextSize.standard);
+    return AppTextSize.isValid(value) ? value : AppTextSize.standard;
+  }
+
+  async setAppTextSize(value: string): Promise<void> {
+    await this.setString(
+      APP_TEXT_SIZE_KEY,
+      AppTextSize.isValid(value) ? value : AppTextSize.standard
+    );
+  }
+
+  async getDynamicColor(): Promise<boolean> {
+    if (this.store === undefined) {
+      return false;
+    }
+    const value = await this.store.get(DYNAMIC_COLOR_KEY, false);
+    return value === true;
+  }
+
+  async setDynamicColor(value: boolean): Promise<void> {
+    if (this.store === undefined) {
+      return;
+    }
+    await this.store.put(DYNAMIC_COLOR_KEY, value);
+    await this.store.flush();
+  }
+
+  async getCalendarMaxTasks(): Promise<number> {
+    if (this.store === undefined) {
+      return 5;
+    }
+    const value = await this.store.get(CALENDAR_MAX_TASKS_KEY, 5);
+    return typeof value === 'number' && value >= 3 && value <= 6 ? Math.floor(value) : 5;
+  }
+
+  async setCalendarMaxTasks(value: number): Promise<void> {
+    if (this.store === undefined) {
+      return;
+    }
+    await this.store.put(CALENDAR_MAX_TASKS_KEY, Math.max(3, Math.min(6, Math.floor(value))));
+    await this.store.flush();
+  }
+
+  async getCalendarTitleChars(): Promise<number> {
+    if (this.store === undefined) {
+      return 8;
+    }
+    const value = await this.store.get(CALENDAR_TITLE_CHARS_KEY, 8);
+    const allowed = [4, 6, 8, 10, 12, 16];
+    return typeof value === 'number' && allowed.indexOf(Math.floor(value)) >= 0
+      ? Math.floor(value)
+      : 8;
+  }
+
+  async setCalendarTitleChars(value: number): Promise<void> {
+    if (this.store === undefined) {
+      return;
+    }
+    const allowed = [4, 6, 8, 10, 12, 16];
+    await this.store.put(
+      CALENDAR_TITLE_CHARS_KEY,
+      allowed.indexOf(value) >= 0 ? value : 8
+    );
+    await this.store.flush();
+  }
+
+  async getCalendarTaskTextSize(): Promise<string> {
+    const value = await this.getString(
+      CALENDAR_TASK_TEXT_SIZE_KEY,
+      CalendarTaskTextSize.standard
+    );
+    return CalendarTaskTextSize.isValid(value) ? value : CalendarTaskTextSize.standard;
+  }
+
+  async setCalendarTaskTextSize(value: string): Promise<void> {
+    await this.setString(
+      CALENDAR_TASK_TEXT_SIZE_KEY,
+      CalendarTaskTextSize.isValid(value) ? value : CalendarTaskTextSize.standard
+    );
+  }
+
+  async getMainSections(): Promise<string[]> {
+    const raw = await this.getString(MAIN_SECTIONS_KEY, MainSection.defaults().join(','));
+    const parsed = raw.split(',').filter((section: string) =>
+      MainSection.isValid(section) && raw.split(',').indexOf(section) === raw.split(',').lastIndexOf(section));
+    return parsed.length > 0 ? parsed : MainSection.defaults();
+  }
+
+  async setMainSections(sections: string[]): Promise<void> {
+    const unique: string[] = [];
+    sections.forEach((section: string) => {
+      if (MainSection.isValid(section) && unique.indexOf(section) < 0) {
+        unique.push(section);
+      }
+    });
+    await this.setString(
+      MAIN_SECTIONS_KEY,
+      (unique.length > 0 ? unique : MainSection.defaults()).join(',')
     );
   }
 

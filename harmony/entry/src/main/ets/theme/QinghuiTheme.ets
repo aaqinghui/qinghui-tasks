@@ -1,3 +1,47 @@
+export class QhPaletteSeed {
+  key: string;
+  primary: string;
+  pressed: string;
+  softLight: string;
+  softDark: string;
+
+  constructor(key: string, primary: string, pressed: string, softLight: string, softDark: string) {
+    this.key = key;
+    this.primary = primary;
+    this.pressed = pressed;
+    this.softLight = softLight;
+    this.softDark = softDark;
+  }
+}
+
+export const QH_PALETTE_SEEDS: QhPaletteSeed[] = [
+  new QhPaletteSeed('qinghui', '#4D6EF5', '#3D5DDC', '#EDF1FF', '#232C4C'),
+  new QhPaletteSeed('ocean', '#0F7C83', '#08656B', '#E1F4F3', '#163434'),
+  new QhPaletteSeed('amber', '#B86A18', '#96530E', '#FFF1DF', '#3A2B1B'),
+  new QhPaletteSeed('rose', '#C65567', '#A64050', '#FFECEF', '#3C2228')
+];
+
+let activeThemePalette: string = 'qinghui';
+
+export function setThemePalette(palette: string): void {
+  activeThemePalette = QH_PALETTE_SEEDS.some((seed: QhPaletteSeed) => seed.key === palette)
+    ? palette
+    : 'qinghui';
+}
+
+export function activePalette(): string {
+  return activeThemePalette;
+}
+
+export function paletteSeed(key: string): QhPaletteSeed {
+  for (let index = 0; index < QH_PALETTE_SEEDS.length; index += 1) {
+    if (QH_PALETTE_SEEDS[index].key === key) {
+      return QH_PALETTE_SEEDS[index];
+    }
+  }
+  return QH_PALETTE_SEEDS[0];
+}
+
 export class QhColors {
   primary: string;
   primaryPressed: string;
@@ -25,9 +69,10 @@ export class QhColors {
   transparent: string;
 
   constructor(dark: boolean) {
-    this.primary = '#4D6EF5';
-    this.primaryPressed = '#3D5DDC';
-    this.primarySoft = dark ? '#232C4C' : '#EDF1FF';
+    const seed = paletteSeed(activeThemePalette);
+    this.primary = seed.primary;
+    this.primaryPressed = seed.pressed;
+    this.primarySoft = dark ? seed.softDark : seed.softLight;
     this.ink = dark ? '#E7EBF5' : '#182033';
     this.canvas = dark ? '#0E1118' : '#F7F8FB';
     this.surface = dark ? '#171B24' : '#FFFFFF';
@@ -65,7 +110,13 @@ export function qhWithAlpha(color: string, alphaHex: string): string {
 
 export function qhTintedSurface(dark: boolean, strength: number = 0.36): string {
   const surface = dark ? [23, 27, 36] : [255, 255, 255];
-  const soft = dark ? [35, 44, 76] : [237, 241, 255];
+  const seed = paletteSeed(activeThemePalette);
+  const softColor = dark ? seed.softDark : seed.softLight;
+  const soft = [
+    parseInt(softColor.substring(1, 3), 16),
+    parseInt(softColor.substring(3, 5), 16),
+    parseInt(softColor.substring(5, 7), 16)
+  ];
   const ratio = Math.max(0, Math.min(1, strength));
   const channels = surface.map((value: number, index: number) =>
     Math.round(value + (soft[index] - value) * ratio));

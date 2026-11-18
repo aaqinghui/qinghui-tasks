@@ -35,6 +35,9 @@ export struct QhCalendarMonthGrid {
   @Param today: string = '';
   @Param selectedDate: string = '';
   @Param expandedDate: string = '';
+  @Param maxTasksPerDay: number = 5;
+  @Param maxTitleChars: number = 8;
+  @Param calendarTaskFontScale: number = 1;
   @Event onSelectDate: (date: string) => void = (date: string) => {};
   @Event onShiftMonth: (delta: number) => void = (delta: number) => {};
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
@@ -63,12 +66,12 @@ export struct QhCalendarMonthGrid {
   }
 
   private cellCapacity(): number {
-    return calendarMonthCellTaskCapacity(
+    return Math.min(this.maxTasksPerDay, calendarMonthCellTaskCapacity(
       Math.max(0, this.cellHeight - 43),
       15,
       2,
       5
-    );
+    ));
   }
 
   private displayedTaskCount(cell: CalendarCellData): number {
@@ -188,9 +191,9 @@ export struct QhCalendarMonthGrid {
         .height(13)
         .borderRadius(2)
         .backgroundColor(this.categoryColor(task.categoryId))
-      Text(calendarMonthTaskTitle(task.title, 8))
+      Text(calendarMonthTaskTitle(task.title, this.maxTitleChars))
         .layoutWeight(1)
-        .fontSize(9.5)
+        .fontSize(9.5 * this.calendarTaskFontScale)
         .fontColor(task.completed ? qhColors(this.dark).muted : qhColors(this.dark).ink)
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Clip })
@@ -219,7 +222,7 @@ export struct QhCalendarMonthGrid {
         .backgroundColor(event.calendarColor)
       Text(`只读 · ${event.title}`)
         .layoutWeight(1)
-        .fontSize(8.5)
+        .fontSize(8.5 * this.calendarTaskFontScale)
         .fontColor(qhColors(this.dark).ink)
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })

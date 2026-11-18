@@ -138,25 +138,26 @@ export struct QhTopBar {
 
 @ComponentV2
 export struct QhBottomBar {
-  @Param selected: number = 0;
+  @Param sections: string[] = ['tasks', 'matrix', 'calendar'];
+  @Param selectedSection: string = 'tasks';
   @Param dark: boolean = false;
-  @Event onSelect: (index: number) => void = (index: number) => {};
+  @Event onSelect: (section: string) => void = (section: string) => {};
 
-  private label(index: number): string {
-    if (index === 1) {
+  private label(section: string): string {
+    if (section === 'matrix') {
       return '矩阵';
     }
-    if (index === 2) {
+    if (section === 'calendar') {
       return '日历';
     }
     return '任务';
   }
 
-  private icon(index: number): string {
-    if (index === 1) {
+  private icon(section: string): string {
+    if (section === 'matrix') {
       return 'matrix';
     }
-    if (index === 2) {
+    if (section === 'calendar') {
       return 'calendar';
     }
     return 'list';
@@ -169,10 +170,10 @@ export struct QhBottomBar {
         .height(0.75)
         .backgroundColor(qhColors(this.dark).line)
       Row() {
-        ForEach([0, 1, 2], (index: number) => {
+        ForEach(this.sections, (section: string) => {
           Column({ space: QhSpacing.xxs }) {
             Stack({ alignContent: Alignment.Center }) {
-              if (this.selected === index) {
+              if (this.selectedSection === section) {
                 Row()
                   .width(56)
                   .height(28)
@@ -180,26 +181,32 @@ export struct QhBottomBar {
                   .backgroundColor(qhColors(this.dark).primarySoft)
               }
               QhIcon({
-                name: this.icon(index),
-                color: this.selected === index ? qhColors(this.dark).primary : qhColors(this.dark).muted,
+                name: this.icon(section),
+                color: this.selectedSection === section
+                  ? qhColors(this.dark).primary
+                  : qhColors(this.dark).muted,
                 iconSize: 22
               })
             }
             .width(64)
             .height(30)
-            Text(this.label(index))
+            Text(this.label(section))
               .fontSize(QhType.labelMediumSize)
-              .fontWeight(this.selected === index ? QhWeights.semibold : QhWeights.medium)
-              .fontColor(this.selected === index ? qhColors(this.dark).primary : qhColors(this.dark).muted)
+              .fontWeight(this.selectedSection === section
+                ? QhWeights.semibold
+                : QhWeights.medium)
+              .fontColor(this.selectedSection === section
+                ? qhColors(this.dark).primary
+                : qhColors(this.dark).muted)
           }
           .layoutWeight(1)
           .height(QhControl.bottomBarHeight)
           .justifyContent(FlexAlign.Center)
           .onClick(() => {
-            this.onSelect(index);
+            this.onSelect(section);
           })
-          .accessibilityText(this.label(index))
-        }, (index: number) => index.toString())
+          .accessibilityText(this.label(section))
+        }, (section: string) => section)
       }
       .width('100%')
       .height(QhControl.bottomBarHeight)

@@ -1,215 +1,853 @@
-import { common } from '@kit.AbilityKit';
-import { QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
+import { QhBorder, QhControl, QhRadius, QhSpacing, QhType, QhWeights,
+  paletteSeed, qhColors, qhTintedSurface } from '../theme/QinghuiTheme';
 import { QhTopBar } from '../components/QhNavigation';
-import { QhButton, QhChip, QhTextButton } from '../components/QhPrimitives';
-import { QhDialog } from '../components/QhFeedback';
+import { QhIconButton, QhSwitch, QhTextButton } from '../components/QhPrimitives';
 import { QhIcon } from '../components/QhIcon';
-import { ThemeMode } from '../data/AppPreferences';
+import {
+  AppTextSize,
+  CalendarTaskTextSize,
+  MainSection,
+  ThemeMode,
+  ThemePalette
+} from '../data/AppPreferences';
 import { CompletedTasksMode } from '../data/TaskModels';
-import { TaskRepository } from '../data/TaskRepository';
-import {
-  BackupPayload,
-  BackupSnapshot,
-  backupFileName,
-  decodeTaskBackup,
-  encodeTaskBackup
-} from '../data/TaskBackup';
-import {
-  BackupFileResult,
-  BackupFileStatus,
-  exportBackupFile,
-  selectBackupFile
-} from '../data/BackupFileService';
 
 @ComponentV2
 export struct SettingsPlaceholderPage {
   @Param dark: boolean = false;
   @Param themeMode: string = ThemeMode.system;
+  @Param themePalette: string = ThemePalette.qinghui;
+  @Param appTextSize: string = AppTextSize.standard;
+  @Param dynamicColor: boolean = false;
   @Param completedMode: string = CompletedTasksMode.collapse;
+  @Param calendarMaxTasks: number = 5;
+  @Param calendarTitleChars: number = 8;
+  @Param calendarTaskTextSize: string = CalendarTaskTextSize.standard;
+  @Param mainSections: string[] = MainSection.defaults();
+  @Param appVersion: string = '1.2.0';
   @Event onClose: () => void = () => {};
   @Event onThemeModeChange: (mode: string) => void = (mode: string) => {};
+  @Event onThemePaletteChange: (palette: string) => void = (palette: string) => {};
+  @Event onAppTextSizeChange: (size: string) => void = (size: string) => {};
+  @Event onDynamicColorChange: (enabled: boolean) => void = (enabled: boolean) => {};
   @Event onCompletedModeChange: (mode: string) => void = (mode: string) => {};
+  @Event onCalendarMaxTasksChange: (value: number) => void = (value: number) => {};
+  @Event onCalendarTitleCharsChange: (value: number) => void = (value: number) => {};
+  @Event onCalendarTaskTextSizeChange: (value: string) => void = (value: string) => {};
+  @Event onMainSectionsChange: (sections: string[]) => void =
+    (sections: string[]) => {};
   @Event onOpenCompleted: () => void = () => {};
   @Event onOpenSync: () => void = () => {};
   @Event onOpenExternalCalendar: () => void = () => {};
-  @Local backupBusy: boolean = false;
-  @Local backupAction: string = '';
-  @Local backupStatus: string = '';
-  @Local backupTone: string = 'muted';
-  @Local backupConfirmOpen: boolean = false;
-  @Local pendingBackup: BackupPayload | undefined = undefined;
-  @Local pendingBackupSummary: string = '';
+  @Local aboutOpen: boolean = false;
 
-  private setBackupStatus(message: string, tone: string): void {
-    this.backupStatus = message;
-    this.backupTone = tone;
+  private themeLabel(mode: string): string {
+    if (mode === ThemeMode.light) {
+      return '浅色';
+    }
+    if (mode === ThemeMode.dark) {
+      return '深色';
+    }
+    return '跟随系统';
   }
 
-  private backupStatusColor(): string {
-    if (this.backupTone === 'success') {
-      return qhColors(this.dark).green;
+  private textSizeLabel(size: string): string {
+    if (size === AppTextSize.compact) {
+      return '紧凑';
     }
-    if (this.backupTone === 'danger') {
-      return qhColors(this.dark).highRed;
+    if (size === AppTextSize.large) {
+      return '大号';
     }
-    if (this.backupTone === 'warning') {
-      return qhColors(this.dark).amber;
-    }
-    return qhColors(this.dark).mutedStrong;
+    return '标准';
   }
 
-  private backupContext(): common.UIAbilityContext | undefined {
-    const hostContext = this.getUIContext().getHostContext();
-    return hostContext === undefined
-      ? undefined
-      : hostContext as common.UIAbilityContext;
+  private paletteLabel(palette: string): string {
+    if (palette === ThemePalette.ocean) {
+      return '海松青';
+    }
+    if (palette === ThemePalette.amber) {
+      return '琥珀橙';
+    }
+    if (palette === ThemePalette.rose) {
+      return '暮云红';
+    }
+    return '清辉蓝';
   }
 
-  private async exportBackup(): Promise<void> {
-    if (this.backupBusy) {
-      return;
+  private calendarTextSizeLabel(size: string): string {
+    if (size === CalendarTaskTextSize.small) {
+      return '小';
     }
-    const context = this.backupContext();
-    if (context === undefined) {
-      this.setBackupStatus('无法访问本机文件，请重新打开应用后重试。', 'danger');
-      return;
+    if (size === CalendarTaskTextSize.large) {
+      return '大';
     }
-    this.backupBusy = true;
-    this.backupAction = 'export';
-    this.setBackupStatus('正在生成 JSON 备份…', 'muted');
-    try {
-      const repository = TaskRepository.shared();
-      const snapshot = new BackupSnapshot(
-        await repository.getAllTasks(true),
-        await repository.getCategories(),
-        await repository.getProjects(),
-        await repository.getTags(),
-        await repository.getTaskFilters(true)
-      );
-      const json = encodeTaskBackup(snapshot);
-      const result = await exportBackupFile(context, json, backupFileName());
-      this.applyExportResult(result, snapshot);
-    } catch (error) {
-      this.setBackupStatus('导出失败：无法读取本机数据或写入文件。', 'danger');
-    } finally {
-      this.backupBusy = false;
-      this.backupAction = '';
+    if (size === CalendarTaskTextSize.extraLarge) {
+      return '特大';
     }
+    return '标准';
   }
 
-  private applyExportResult(result: BackupFileResult, snapshot: BackupSnapshot): void {
-    if (result.status === BackupFileStatus.cancelled) {
-      this.setBackupStatus(result.message, 'muted');
+  private completedLabel(mode: string): string {
+    if (mode === CompletedTasksMode.show) {
+      return '展开';
+    }
+    if (mode === CompletedTasksMode.hide) {
+      return '隐藏';
+    }
+    return '折叠';
+  }
+
+  private completedDescription(mode: string): string {
+    if (mode === CompletedTasksMode.show) {
+      return '已完成任务持续显示在列表中';
+    }
+    if (mode === CompletedTasksMode.hide) {
+      return '只隐藏列表中的已完成任务，数据仍会保留';
+    }
+    return '只显示“已完成 N”，点击后展开';
+  }
+
+  private hiddenSections(): string[] {
+    return MainSection.defaults().filter((section: string) =>
+      this.mainSections.indexOf(section) < 0);
+  }
+
+  private moveSection(index: number, delta: number): void {
+    const next = this.mainSections.slice();
+    const target = index + delta;
+    if (target < 0 || target >= next.length) {
       return;
     }
-    if (result.status !== BackupFileStatus.success) {
-      this.setBackupStatus(result.message, 'danger');
+    const value = next[index];
+    next[index] = next[target];
+    next[target] = value;
+    this.onMainSectionsChange(next);
+  }
+
+  private removeSection(section: string): void {
+    if (this.mainSections.length <= 1) {
       return;
     }
-    const kb = Math.max(1, Math.round(result.bytes / 1024));
-    const counts = `任务 ${snapshot.tasks.length} 条、分类 ${snapshot.categories.length} 个、` +
-      `清单 ${snapshot.projects.length} 个、标签 ${snapshot.tags.length} 个、` +
-      `筛选器 ${snapshot.taskFilters.length} 个`;
-    this.setBackupStatus(
-      `${result.message}：${result.fileName}（${kb} KB）。包含${counts}。`,
-      'success'
+    this.onMainSectionsChange(
+      this.mainSections.filter((item: string) => item !== section)
     );
   }
 
-  private async chooseBackup(): Promise<void> {
-    if (this.backupBusy) {
-      return;
-    }
-    const context = this.backupContext();
-    if (context === undefined) {
-      this.setBackupStatus('无法访问本机文件，请重新打开应用后重试。', 'danger');
-      return;
-    }
-    this.backupBusy = true;
-    this.backupAction = 'import';
-    this.setBackupStatus('请选择清辉清单 JSON 备份…', 'muted');
-    try {
-      const file = await selectBackupFile(context);
-      if (file.status === BackupFileStatus.cancelled) {
-        this.setBackupStatus(file.message, 'muted');
-        return;
-      }
-      if (file.status !== BackupFileStatus.success) {
-        this.setBackupStatus(file.message, 'danger');
-        return;
-      }
-      const payload = decodeTaskBackup(file.text, file.bytes);
-      this.pendingBackup = payload;
-      this.pendingBackupSummary = `已校验 ${file.fileName}：${payload.counts()}。` +
-        '导入只补入本机不存在的 ID，不覆盖已有任务或元数据。';
-      this.backupConfirmOpen = true;
-      this.setBackupStatus('备份校验通过，等待确认导入。', 'warning');
-    } catch (error) {
-      const message = error instanceof Error ? error.message : '备份文件无效';
-      this.setBackupStatus(`无法导入：${message}`, 'danger');
-    } finally {
-      this.backupBusy = false;
-      this.backupAction = '';
-    }
-  }
-
-  private cancelBackupImport(): void {
-    this.backupConfirmOpen = false;
-    this.pendingBackup = undefined;
-    this.pendingBackupSummary = '';
-    this.setBackupStatus('已取消导入，本机数据未变化。', 'muted');
-  }
-
-  private async confirmBackupImport(): Promise<void> {
-    const payload = this.pendingBackup;
-    this.backupConfirmOpen = false;
-    if (payload === undefined || this.backupBusy) {
-      return;
-    }
-    this.backupBusy = true;
-    this.backupAction = 'import';
-    this.setBackupStatus('正在合并备份并重排提醒…', 'muted');
-    try {
-      const result = await TaskRepository.shared().mergeBackup(payload);
-      this.setBackupStatus(
-        `${result.description()} 导入未自动写服务器，下一次同步按现有规则处理。`,
-        'success'
-      );
-    } catch (error) {
-      const message = error instanceof Error ? error.message : '写入本机数据失败';
-      this.setBackupStatus(`恢复失败：${message}`, 'danger');
-    } finally {
-      this.pendingBackup = undefined;
-      this.pendingBackupSummary = '';
-      this.backupBusy = false;
-      this.backupAction = '';
-    }
+  @Builder
+  sectionTitle(title: string) {
+    Text(title)
+      .width('100%')
+      .padding({ left: QhSpacing.xxs, top: QhSpacing.sm + 4, bottom: 7 })
+      .fontSize(QhType.labelLargeSize)
+      .lineHeight(QhType.labelLargeLine)
+      .fontWeight(QhWeights.medium)
+      .fontColor(qhColors(this.dark).mutedStrong)
   }
 
   @Builder
-  backupImportDialog() {
+  iconTile(icon: string, color: string, background: string) {
+    Stack({ alignContent: Alignment.Center }) {
+      Row()
+        .width(34)
+        .height(34)
+        .borderRadius(11)
+        .backgroundColor(background)
+      QhIcon({ name: icon, color: color, iconSize: 19 })
+    }
+    .width(34)
+    .height(34)
+  }
+
+  @Builder
+  choicePill(label: string, selected: boolean, checked: boolean, onTap: () => void) {
+    Row({ space: 5 }) {
+      Text((checked && selected ? '✓  ' : '') + label)
+        .fontSize(QhType.labelLargeSize)
+        .lineHeight(QhType.labelLargeLine)
+        .fontWeight(QhWeights.medium)
+        .fontColor(selected ? qhColors(this.dark).primary : qhColors(this.dark).mutedStrong)
+        .maxLines(1)
+        .minFontSize(10)
+        .maxFontSize(QhType.labelLargeSize)
+    }
+    .height(QhControl.minTouch)
+    .padding({ left: 14, right: 14 })
+    .justifyContent(FlexAlign.Center)
+    .backgroundColor(selected
+      ? qhColors(this.dark).primarySoft
+      : qhTintedSurface(this.dark, 0.2))
+    .borderRadius(QhRadius.chip)
+    .margin({ right: QhSpacing.xs, bottom: 4 })
+    .onClick(onTap)
+    .accessibilityText(label)
+  }
+
+  @Builder
+  optionRow(title: string, description: string, selected: boolean, onTap: () => void) {
+    Row({ space: QhSpacing.xs }) {
+      Column({ space: 1 }) {
+        Text(title)
+          .width('100%')
+          .fontSize(QhType.titleSmallSize)
+          .lineHeight(QhType.titleSmallLine)
+          .fontWeight(QhWeights.medium)
+          .fontColor(qhColors(this.dark).ink)
+        Text(description)
+          .width('100%')
+          .fontSize(QhType.bodySmallSize)
+          .lineHeight(QhType.bodySmallLine)
+          .fontColor(qhColors(this.dark).mutedStrong)
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+      Stack({ alignContent: Alignment.Center }) {
+        Row()
+          .width(20)
+          .height(20)
+          .borderRadius(10)
+          .border({
+            width: selected ? 2 : 1.5,
+            color: selected ? qhColors(this.dark).primary : qhColors(this.dark).line
+          })
+        if (selected) {
+          Row()
+            .width(10)
+            .height(10)
+            .borderRadius(5)
+            .backgroundColor(qhColors(this.dark).primary)
+        }
+      }
+      .width(QhControl.minTouch)
+      .height(QhControl.minTouch)
+    }
+    .width('100%')
+    .padding({ left: QhSpacing.xs, right: 0, top: 2, bottom: 2 })
+    .onClick(onTap)
+    .accessibilityText(`${title}，${selected ? '已选中' : '未选中'}`)
+  }
+
+  @Builder
+  divider(inset: number) {
+    Row()
+      .width('100%')
+      .height(QhBorder.hairline)
+      .backgroundColor(qhColors(this.dark).line)
+      .margin({ left: inset, right: inset, top: 10, bottom: 10 })
+  }
+
+  @Builder
+  appearanceCard() {
+    Column() {
+      Column() {
+        Row({ space: QhSpacing.sm }) {
+          this.iconTile(
+            'dark_mode',
+            qhColors(this.dark).primary,
+            qhColors(this.dark).primarySoft
+          )
+          Column({ space: 1 }) {
+            Text('主题模式')
+              .width('100%')
+              .fontSize(QhType.titleSmallSize)
+              .lineHeight(QhType.titleSmallLine)
+              .fontWeight(QhWeights.medium)
+              .fontColor(qhColors(this.dark).ink)
+            Text('跟随系统时会自动切换浅色和深色')
+              .width('100%')
+              .fontSize(QhType.bodySmallSize)
+              .lineHeight(QhType.bodySmallLine)
+              .fontColor(qhColors(this.dark).mutedStrong)
+          }
+          .layoutWeight(1)
+          .alignItems(HorizontalAlign.Start)
+        }
+        .width('100%')
+        Flex({ wrap: FlexWrap.Wrap }) {
+          this.choicePill(
+            this.themeLabel(ThemeMode.system),
+            this.themeMode === ThemeMode.system,
+            true,
+            () => {
+              this.onThemeModeChange(ThemeMode.system);
+            }
+          )
+          this.choicePill(
+            this.themeLabel(ThemeMode.light),
+            this.themeMode === ThemeMode.light,
+            true,
+            () => {
+              this.onThemeModeChange(ThemeMode.light);
+            }
+          )
+          this.choicePill(
+            this.themeLabel(ThemeMode.dark),
+            this.themeMode === ThemeMode.dark,
+            true,
+            () => {
+              this.onThemeModeChange(ThemeMode.dark);
+            }
+          )
+        }
+        .width('100%')
+        .margin({ top: 8 })
+        this.divider(0)
+        Column({ space: 1 }) {
+          Text('字体大小')
+            .width('100%')
+            .fontSize(QhType.titleSmallSize)
+            .lineHeight(QhType.titleSmallLine)
+            .fontWeight(QhWeights.medium)
+            .fontColor(qhColors(this.dark).ink)
+          Text('应用内字号会与系统字体缩放叠加')
+            .width('100%')
+            .fontSize(QhType.bodySmallSize)
+            .lineHeight(QhType.bodySmallLine)
+            .fontColor(qhColors(this.dark).mutedStrong)
+        }
+        .width('100%')
+        .alignItems(HorizontalAlign.Start)
+        Flex({ wrap: FlexWrap.Wrap }) {
+          ForEach(AppTextSize.values(), (size: string) => {
+            this.choicePill(
+              this.textSizeLabel(size),
+              this.appTextSize === size,
+              false,
+              () => {
+                this.onAppTextSizeChange(size);
+              }
+            )
+          }, (size: string) => size)
+        }
+        .width('100%')
+        .margin({ top: 8 })
+        this.divider(0)
+        Row({ space: QhSpacing.sm }) {
+          this.iconTile(
+            'palette',
+            qhColors(this.dark).primary,
+            qhColors(this.dark).primarySoft
+          )
+          Column({ space: 1 }) {
+            Text('品牌配色')
+              .width('100%')
+              .fontSize(QhType.titleSmallSize)
+              .lineHeight(QhType.titleSmallLine)
+              .fontWeight(QhWeights.medium)
+              .fontColor(qhColors(this.dark).ink)
+            Text(this.dynamicColor
+              ? '动态取色已开启；选择品牌配色会关闭动态取色'
+              : '主色会应用到导航、按钮和选中状态')
+              .width('100%')
+              .fontSize(QhType.bodySmallSize)
+              .lineHeight(QhType.bodySmallLine)
+              .fontColor(qhColors(this.dark).mutedStrong)
+          }
+          .layoutWeight(1)
+          .alignItems(HorizontalAlign.Start)
+        }
+        .width('100%')
+        Row() {
+          ForEach(ThemePalette.values(), (palette: string) => {
+            Column({ space: 4 }) {
+              Stack({ alignContent: Alignment.Center }) {
+                Row()
+                  .width(30)
+                  .height(30)
+                  .borderRadius(15)
+                  .backgroundColor(paletteSeed(palette).primary)
+                if (this.themePalette === palette) {
+                  QhIcon({
+                    name: 'check',
+                    color: qhColors(this.dark).onPrimary,
+                    iconSize: 17
+                  })
+                }
+              }
+              .width(30)
+              .height(30)
+              Text(this.paletteLabel(palette))
+                .width('100%')
+                .fontSize(11)
+                .lineHeight(15)
+                .fontColor(this.themePalette === palette
+                  ? qhColors(this.dark).primary
+                  : qhColors(this.dark).mutedStrong)
+                .textAlign(TextAlign.Center)
+                .maxLines(1)
+            }
+            .width(66)
+            .padding({ top: 6, bottom: 6 })
+            .borderRadius(QhRadius.md)
+            .onClick(() => {
+              this.onThemePaletteChange(palette);
+            })
+            .accessibilityText(this.paletteLabel(palette))
+          }, (palette: string) => palette)
+          Blank()
+        }
+        .width('100%')
+        .margin({ top: 10 })
+        this.divider(0)
+        Row({ space: QhSpacing.sm }) {
+          this.iconTile(
+            'system_update',
+            qhColors(this.dark).primary,
+            qhColors(this.dark).primarySoft
+          )
+          Column({ space: 1 }) {
+            Text('动态取色')
+              .width('100%')
+              .fontSize(QhType.titleSmallSize)
+              .lineHeight(QhType.titleSmallLine)
+              .fontWeight(QhWeights.medium)
+              .fontColor(qhColors(this.dark).ink)
+            Text('使用 HarmonyOS 系统取色；关闭时使用清辉品牌配色')
+              .width('100%')
+              .fontSize(QhType.bodySmallSize)
+              .lineHeight(QhType.bodySmallLine)
+              .fontColor(qhColors(this.dark).mutedStrong)
+          }
+          .layoutWeight(1)
+          .alignItems(HorizontalAlign.Start)
+          QhSwitch({
+            checked: this.dynamicColor,
+            dark: this.dark,
+            onCheckedChange: (enabled: boolean) => {
+              this.onDynamicColorChange(enabled);
+            }
+          })
+        }
+        .width('100%')
+        .margin({ top: 2 })
+      }
+      .width('100%')
+      .padding({ left: QhSpacing.md, right: QhSpacing.md, top: 14, bottom: 14 })
+      .alignItems(HorizontalAlign.Start)
+    }
+    .width('100%')
+    .backgroundColor(qhColors(this.dark).surface)
+    .borderRadius(QhRadius.card)
+    .clip(true)
+  }
+
+  @Builder
+  calendarCard() {
+    Column() {
+      Column() {
+        Row({ space: QhSpacing.sm }) {
+          this.iconTile(
+            'calendar',
+            qhColors(this.dark).primary,
+            qhColors(this.dark).primarySoft
+          )
+          Column({ space: 1 }) {
+            Text('月视图任务')
+              .width('100%')
+              .fontSize(QhType.titleSmallSize)
+              .lineHeight(QhType.titleSmallLine)
+              .fontWeight(QhWeights.medium)
+              .fontColor(qhColors(this.dark).ink)
+            Text('控制每个日期格显示的任务数量、标题长度和字号')
+              .width('100%')
+              .fontSize(QhType.bodySmallSize)
+              .lineHeight(QhType.bodySmallLine)
+              .fontColor(qhColors(this.dark).mutedStrong)
+          }
+          .layoutWeight(1)
+          .alignItems(HorizontalAlign.Start)
+        }
+        .width('100%')
+        Text('每天最多任务')
+          .width('100%')
+          .margin({ top: 10, bottom: 4 })
+          .fontSize(QhType.titleSmallSize)
+          .lineHeight(QhType.titleSmallLine)
+          .fontWeight(QhWeights.medium)
+          .fontColor(qhColors(this.dark).ink)
+        Flex({ wrap: FlexWrap.Wrap }) {
+          ForEach([3, 4, 5, 6], (value: number) => {
+            this.choicePill(
+              `${value} 项`,
+              this.calendarMaxTasks === value,
+              false,
+              () => {
+                this.onCalendarMaxTasksChange(value);
+              }
+            )
+          }, (value: number) => value.toString())
+        }
+        .width('100%')
+        this.divider(0)
+        Text('标题最多字数')
+          .width('100%')
+          .margin({ top: 10, bottom: 1 })
+          .fontSize(QhType.titleSmallSize)
+          .lineHeight(QhType.titleSmallLine)
+          .fontWeight(QhWeights.medium)
+          .fontColor(qhColors(this.dark).ink)
+        Text('超出后直接截断，完整标题仍会保存在任务里')
+          .width('100%')
+          .margin({ bottom: 6 })
+          .fontSize(QhType.bodySmallSize)
+          .lineHeight(QhType.bodySmallLine)
+          .fontColor(qhColors(this.dark).mutedStrong)
+        Flex({ wrap: FlexWrap.Wrap }) {
+          ForEach([4, 6, 8, 10, 12, 16], (value: number) => {
+            this.choicePill(
+              `${value} 字`,
+              this.calendarTitleChars === value,
+              false,
+              () => {
+                this.onCalendarTitleCharsChange(value);
+              }
+            )
+          }, (value: number) => value.toString())
+        }
+        .width('100%')
+        this.divider(0)
+        Text('月视图任务字号')
+          .width('100%')
+          .margin({ top: 10, bottom: 1 })
+          .fontSize(QhType.titleSmallSize)
+          .lineHeight(QhType.titleSmallLine)
+          .fontWeight(QhWeights.medium)
+          .fontColor(qhColors(this.dark).ink)
+        Text('只影响月历任务条，字号会与系统字体缩放叠加')
+          .width('100%')
+          .margin({ bottom: 6 })
+          .fontSize(QhType.bodySmallSize)
+          .lineHeight(QhType.bodySmallLine)
+          .fontColor(qhColors(this.dark).mutedStrong)
+        Flex({ wrap: FlexWrap.Wrap }) {
+          ForEach(CalendarTaskTextSize.values(), (value: string) => {
+            this.choicePill(
+              this.calendarTextSizeLabel(value),
+              this.calendarTaskTextSize === value,
+              false,
+              () => {
+                this.onCalendarTaskTextSizeChange(value);
+              }
+            )
+          }, (value: string) => value)
+        }
+        .width('100%')
+      }
+      .width('100%')
+      .padding({ left: QhSpacing.md, right: QhSpacing.md, top: 14, bottom: 14 })
+      .alignItems(HorizontalAlign.Start)
+    }
+    .width('100%')
+    .backgroundColor(qhColors(this.dark).surface)
+    .borderRadius(QhRadius.card)
+    .clip(true)
+  }
+
+  @Builder
+  mainNavigationCard() {
+    Column() {
+      Column() {
+        Row({ space: QhSpacing.sm }) {
+          this.iconTile(
+            'settings_suggest',
+            qhColors(this.dark).primary,
+            qhColors(this.dark).primarySoft
+          )
+          Column({ space: 1 }) {
+            Text('底栏页面')
+              .width('100%')
+              .fontSize(QhType.titleSmallSize)
+              .lineHeight(QhType.titleSmallLine)
+              .fontWeight(QhWeights.medium)
+              .fontColor(qhColors(this.dark).ink)
+            Text('至少保留一个页面，可调整显示顺序')
+              .width('100%')
+              .fontSize(QhType.bodySmallSize)
+              .lineHeight(QhType.bodySmallLine)
+              .fontColor(qhColors(this.dark).mutedStrong)
+          }
+          .layoutWeight(1)
+          .alignItems(HorizontalAlign.Start)
+        }
+        .width('100%')
+        .padding({ bottom: QhSpacing.xs })
+        ForEach(this.mainSections, (section: string, index: number) => {
+          Row({ space: 6 }) {
+            Stack({ alignContent: Alignment.Center }) {
+              Row()
+                .width(28)
+                .height(28)
+                .borderRadius(14)
+                .backgroundColor(qhColors(this.dark).primarySoft)
+              Text(`${index + 1}`)
+                .fontSize(QhType.labelMediumSize)
+                .fontWeight(QhWeights.bold)
+                .fontColor(qhColors(this.dark).primary)
+            }
+            .width(28)
+            .height(28)
+            Text(MainSection.label(section))
+              .layoutWeight(1)
+              .fontSize(QhType.titleSmallSize)
+              .fontWeight(QhWeights.medium)
+              .fontColor(qhColors(this.dark).ink)
+            QhIconButton({
+              icon: 'arrow_up',
+              label: `上移${MainSection.label(section)}`,
+              dark: this.dark,
+              buttonSize: 38,
+              isEnabled: index > 0,
+              onTap: () => {
+                this.moveSection(index, -1);
+              }
+            })
+            QhIconButton({
+              icon: 'arrow_down',
+              label: `下移${MainSection.label(section)}`,
+              dark: this.dark,
+              buttonSize: 38,
+              isEnabled: index < this.mainSections.length - 1,
+              onTap: () => {
+                this.moveSection(index, 1);
+              }
+            })
+            QhIconButton({
+              icon: 'remove',
+              label: `隐藏${MainSection.label(section)}`,
+              dark: this.dark,
+              buttonSize: 38,
+              isEnabled: this.mainSections.length > 1,
+              onTap: () => {
+                this.removeSection(section);
+              }
+            })
+          }
+          .width('100%')
+          .padding({ top: 4, bottom: 4 })
+        }, (section: string) => section)
+        if (this.hiddenSections().length > 0) {
+          this.divider(0)
+          Text('可添加页面')
+            .width('100%')
+            .margin({ top: QhSpacing.xs, bottom: 2 })
+            .fontSize(QhType.labelMediumSize)
+            .fontColor(qhColors(this.dark).mutedStrong)
+          ForEach(this.hiddenSections(), (section: string) => {
+            Row({ space: 10 }) {
+              QhIcon({
+                name: 'add',
+                color: qhColors(this.dark).primary,
+                iconSize: 18
+              })
+              Text(MainSection.label(section))
+                .layoutWeight(1)
+                .fontSize(QhType.bodyMediumSize)
+                .fontColor(qhColors(this.dark).ink)
+              Text('添加')
+                .fontSize(QhType.labelLargeSize)
+                .fontColor(qhColors(this.dark).primary)
+            }
+            .width('100%')
+            .height(QhControl.minTouch)
+            .padding({ left: QhSpacing.xs, right: QhSpacing.xs })
+            .borderRadius(QhRadius.md)
+            .onClick(() => {
+              this.onMainSectionsChange(this.mainSections.concat([section]));
+            })
+            .accessibilityText(`添加${MainSection.label(section)}`)
+          }, (section: string) => section)
+        }
+      }
+      .width('100%')
+      .padding({ left: QhSpacing.md, right: QhSpacing.md, top: 14, bottom: 14 })
+      .alignItems(HorizontalAlign.Start)
+    }
+    .width('100%')
+    .backgroundColor(qhColors(this.dark).surface)
+    .borderRadius(QhRadius.card)
+    .clip(true)
+  }
+
+  @Builder
+  completedCard() {
+    Column() {
+      Column() {
+        ForEach(CompletedTasksMode.values(), (mode: string) => {
+          this.optionRow(
+            this.completedLabel(mode),
+            this.completedDescription(mode),
+            this.completedMode === mode,
+            () => {
+              this.onCompletedModeChange(mode);
+            }
+          )
+        }, (mode: string) => mode)
+        this.divider(0)
+        Row({ space: QhSpacing.sm }) {
+          this.iconTile(
+            'task_alt',
+            qhColors(this.dark).primary,
+            qhColors(this.dark).primarySoft
+          )
+          Column({ space: 1 }) {
+            Text('查看已完成任务')
+              .width('100%')
+              .fontSize(QhType.titleSmallSize)
+              .lineHeight(QhType.titleSmallLine)
+              .fontWeight(QhWeights.medium)
+              .fontColor(qhColors(this.dark).ink)
+            Text('所有已完成任务都会保留在这里')
+              .width('100%')
+              .fontSize(QhType.bodySmallSize)
+              .lineHeight(QhType.bodySmallLine)
+              .fontColor(qhColors(this.dark).mutedStrong)
+          }
+          .layoutWeight(1)
+          .alignItems(HorizontalAlign.Start)
+          QhIcon({
+            name: 'chevron_right',
+            color: qhColors(this.dark).mutedStrong,
+            iconSize: 16
+          })
+        }
+        .width('100%')
+        .padding({ left: QhSpacing.md, right: QhSpacing.md, top: 12, bottom: 12 })
+        .onClick(() => {
+          this.onOpenCompleted();
+        })
+        .accessibilityText('查看已完成任务')
+      }
+      .width('100%')
+      .padding({ left: 6, right: 0, top: 12, bottom: 0 })
+    }
+    .width('100%')
+    .backgroundColor(qhColors(this.dark).surface)
+    .borderRadius(QhRadius.card)
+    .clip(true)
+  }
+
+  @Builder
+  actionRow(icon: string, title: string, description: string, onTap: () => void) {
+    Row({ space: QhSpacing.sm }) {
+      this.iconTile(
+        icon,
+        qhColors(this.dark).primary,
+        qhColors(this.dark).primarySoft
+      )
+      Column({ space: 1 }) {
+        Text(title)
+          .width('100%')
+          .fontSize(QhType.titleSmallSize)
+          .lineHeight(QhType.titleSmallLine)
+          .fontWeight(QhWeights.medium)
+          .fontColor(qhColors(this.dark).ink)
+        Text(description)
+          .width('100%')
+          .fontSize(QhType.bodySmallSize)
+          .lineHeight(QhType.bodySmallLine)
+          .fontColor(qhColors(this.dark).mutedStrong)
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+      QhIcon({
+        name: 'chevron_right',
+        color: qhColors(this.dark).mutedStrong,
+        iconSize: 16
+      })
+    }
+    .width('100%')
+    .padding({ left: QhSpacing.md, right: QhSpacing.md, top: 14, bottom: 14 })
+    .onClick(onTap)
+    .accessibilityText(title)
+  }
+
+  @Builder
+  dataCard() {
+    Column() {
+      Column() {
+        this.actionRow(
+          'cloud_sync',
+          '同步与备份',
+          '清辉服务器、思源、S3、冲突和本地备份',
+          () => {
+            this.onOpenSync();
+          }
+        )
+        this.divider(QhSpacing.md)
+        this.actionRow(
+          'calendar',
+          '外部日历订阅',
+          '通过 ICS / WebCal 或 CalDAV 订阅只读日程',
+          () => {
+            this.onOpenExternalCalendar();
+          }
+        )
+        this.divider(QhSpacing.md)
+        this.actionRow(
+          'info',
+          '关于清辉清单',
+          `版本 ${this.appVersion} · 多用户任务与日程`,
+          () => {
+            this.aboutOpen = true;
+          }
+        )
+      }
+      .width('100%')
+    }
+    .width('100%')
+    .backgroundColor(qhColors(this.dark).surface)
+    .borderRadius(QhRadius.card)
+    .clip(true)
+  }
+
+  @Builder
+  aboutDialog() {
     Stack({ alignContent: Alignment.Center }) {
       Column()
         .width('100%')
         .height('100%')
         .backgroundColor(qhColors(this.dark).scrim)
         .onClick(() => {
-          this.cancelBackupImport();
+          this.aboutOpen = false;
         })
-      QhDialog({
-        dark: this.dark,
-        title: '合并导入备份？',
-        body: this.pendingBackupSummary,
-        confirmLabel: '合并恢复',
-        cancelLabel: '取消',
-        confirmTone: 'primary',
-        onCancel: () => {
-          this.cancelBackupImport();
-        },
-        onConfirm: () => {
-          this.confirmBackupImport();
+      Column({ space: QhSpacing.sm }) {
+        Text('关于清辉清单')
+          .width('100%')
+          .fontSize(QhType.headlineSize)
+          .lineHeight(QhType.headlineLine)
+          .fontWeight(QhWeights.bold)
+          .fontColor(qhColors(this.dark).ink)
+        Text(`版本 ${this.appVersion}`)
+          .width('100%')
+          .fontSize(QhType.titleSmallSize)
+          .fontWeight(QhWeights.medium)
+          .fontColor(qhColors(this.dark).ink)
+        Text('本地优先的多用户任务与日程应用。任务默认保存在本机，可在设置中登录自己的清辉服务器，或配置思源、S3 备份。')
+          .width('100%')
+          .fontSize(QhType.bodyMediumSize)
+          .lineHeight(QhType.bodyMediumLine)
+          .fontColor(qhColors(this.dark).mutedStrong)
+        Text('数据与凭据不会写入源码或调试日志；服务器令牌和密钥使用系统安全存储保存。')
+          .width('100%')
+          .fontSize(QhType.bodyMediumSize)
+          .lineHeight(QhType.bodyMediumLine)
+          .fontColor(qhColors(this.dark).mutedStrong)
+        Row() {
+          Blank()
+          QhTextButton({
+            label: '知道了',
+            dark: this.dark,
+            onTap: () => {
+              this.aboutOpen = false;
+            }
+          })
         }
-      })
+        .width('100%')
+      }
+      .width('86%')
+      .padding(QhSpacing.xl)
+      .backgroundColor(qhColors(this.dark).surface)
+      .borderRadius(QhRadius.xl)
+      .alignItems(HorizontalAlign.Start)
     }
     .width('100%')
     .height('100%')
@@ -218,305 +856,49 @@ export struct SettingsPlaceholderPage {
   build() {
     Stack() {
       Column() {
-      QhTopBar({
-        title: '设置',
-        subtitle: '外观偏好保存在本机',
-        dark: this.dark,
-        showBack: true,
-        showSearch: false,
-        showMore: false,
-        onBack: () => {
-          this.onClose();
+        QhTopBar({
+          title: '设置',
+          dark: this.dark,
+          showBack: true,
+          showSearch: false,
+          showMore: false,
+          boldTitle: true,
+          onBack: () => {
+            this.onClose();
+          }
+        })
+        Scroll() {
+          Column({ space: 0 }) {
+            this.sectionTitle('外观')
+            this.appearanceCard()
+            this.sectionTitle('日历显示')
+            this.calendarCard()
+            this.sectionTitle('主导航')
+            this.mainNavigationCard()
+            this.sectionTitle('已完成任务')
+            this.completedCard()
+            this.sectionTitle('数据与服务')
+            this.dataCard()
+            Row().height(QhSpacing.xxl)
+          }
+          .width('100%')
+          .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.xs })
+          .alignItems(HorizontalAlign.Start)
         }
-      })
-      Scroll() {
-        Column({ space: QhSpacing.md }) {
-          Column({ space: QhSpacing.sm }) {
-            Row({ space: QhSpacing.sm }) {
-              Stack({ alignContent: Alignment.Center }) {
-                Row()
-                  .width(42)
-                  .height(42)
-                  .borderRadius(14)
-                  .backgroundColor(qhColors(this.dark).primarySoft)
-                QhIcon({
-                  name: 'cloud_sync',
-                  color: qhColors(this.dark).primary,
-                  iconSize: 23
-                })
-              }
-              Column({ space: 2 }) {
-                Text('同步与备份')
-                  .width('100%')
-                  .fontSize(QhType.titleSmallSize)
-                  .fontWeight(QhWeights.semibold)
-                  .fontColor(qhColors(this.dark).ink)
-                Text('登录清辉服务器，手动同步任务、清单、标签和筛选器')
-                  .width('100%')
-                  .fontSize(QhType.bodySmallSize)
-                  .fontColor(qhColors(this.dark).muted)
-              }
-              .layoutWeight(1)
-              .alignItems(HorizontalAlign.Start)
-              QhIcon({
-                name: 'chevron_right',
-                color: qhColors(this.dark).muted,
-                iconSize: 20
-              })
-            }
-            .width('100%')
-            .constraintSize({ minHeight: 58 })
-            .onClick(() => {
-              this.onOpenSync();
-            })
-            .accessibilityText('同步与备份')
-            Text('清辉服务器负责账号、任务同步和外部日历连接；后台定时同步仍由前台同步补足。')
-              .width('100%')
-              .fontSize(QhType.labelMediumSize)
-              .fontColor(qhColors(this.dark).muted)
-          }
-          .width('100%')
-          .padding(QhSpacing.md)
-          .backgroundColor(qhColors(this.dark).surface)
-          .borderRadius(QhRadius.lg)
-          Column({ space: QhSpacing.sm }) {
-            Row({ space: QhSpacing.sm }) {
-              Stack({ alignContent: Alignment.Center }) {
-                Row()
-                  .width(42)
-                  .height(42)
-                  .borderRadius(14)
-                  .backgroundColor(qhColors(this.dark).primarySoft)
-                QhIcon({
-                  name: 'system_update',
-                  color: qhColors(this.dark).primary,
-                  iconSize: 23
-                })
-              }
-              Column({ space: 2 }) {
-                Text('数据与备份')
-                  .width('100%')
-                  .fontSize(QhType.titleSmallSize)
-                  .fontWeight(QhWeights.semibold)
-                  .fontColor(qhColors(this.dark).ink)
-                Text('使用系统文档选择器导出或合并导入 Android 兼容 JSON')
-                  .width('100%')
-                  .fontSize(QhType.bodySmallSize)
-                  .fontColor(qhColors(this.dark).muted)
-              }
-              .layoutWeight(1)
-              .alignItems(HorizontalAlign.Start)
-            }
-            .width('100%')
-            Text('备份包含任务、重复实例、提醒、检查项、标签、分类、清单和筛选器；' +
-              '不包含服务器 Token、密码或外部日历凭据。')
-              .width('100%')
-              .fontSize(QhType.labelMediumSize)
-              .fontColor(qhColors(this.dark).muted)
-            QhButton({
-              label: '导出 JSON 备份',
-              tone: 'primary',
-              dark: this.dark,
-              loading: this.backupBusy && this.backupAction === 'export',
-              isEnabled: !this.backupBusy,
-              stretch: true,
-              onTap: () => {
-                this.exportBackup();
-              }
-            })
-            QhButton({
-              label: '导入并合并备份',
-              tone: 'secondary',
-              dark: this.dark,
-              loading: this.backupBusy && this.backupAction === 'import',
-              isEnabled: !this.backupBusy,
-              stretch: true,
-              onTap: () => {
-                this.chooseBackup();
-              }
-            })
-            if (this.backupStatus.length > 0) {
-              Text(this.backupStatus)
-                .width('100%')
-                .fontSize(QhType.bodySmallSize)
-                .lineHeight(QhType.bodySmallLine)
-                .fontColor(this.backupStatusColor())
-                .accessibilityText(this.backupStatus)
-            }
-            Text('导入只补入本机缺少的 ID，不覆盖已有数据；完成后会刷新提醒与本地同步标记。')
-              .width('100%')
-              .fontSize(QhType.labelMediumSize)
-              .fontColor(qhColors(this.dark).muted)
-          }
-          .width('100%')
-          .padding(QhSpacing.md)
-          .backgroundColor(qhColors(this.dark).surface)
-          .borderRadius(QhRadius.lg)
-          Column({ space: QhSpacing.sm }) {
-            Row({ space: QhSpacing.sm }) {
-              Stack({ alignContent: Alignment.Center }) {
-                Row()
-                  .width(42)
-                  .height(42)
-                  .borderRadius(14)
-                  .backgroundColor(qhColors(this.dark).greenSoft)
-                QhIcon({
-                  name: 'calendar',
-                  color: qhColors(this.dark).green,
-                  iconSize: 23
-                })
-              }
-              Column({ space: 2 }) {
-                Text('外部日历')
-                  .width('100%')
-                  .fontSize(QhType.titleSmallSize)
-                  .fontWeight(QhWeights.semibold)
-                  .fontColor(qhColors(this.dark).ink)
-                Text('订阅 ICS / WebCal 或 CalDAV，只读显示在日历视图')
-                  .width('100%')
-                  .fontSize(QhType.bodySmallSize)
-                  .fontColor(qhColors(this.dark).muted)
-              }
-              .layoutWeight(1)
-              .alignItems(HorizontalAlign.Start)
-              QhIcon({
-                name: 'chevron_right',
-                color: qhColors(this.dark).muted,
-                iconSize: 20
-              })
-            }
-            .width('100%')
-            .constraintSize({ minHeight: 58 })
-            .onClick(() => {
-              this.onOpenExternalCalendar();
-            })
-            .accessibilityText('外部日历')
-            Text('外部日程不会进入任务、矩阵、今天统计或任务备份。')
-              .width('100%')
-              .fontSize(QhType.labelMediumSize)
-              .fontColor(qhColors(this.dark).muted)
-          }
-          .width('100%')
-          .padding(QhSpacing.md)
-          .backgroundColor(qhColors(this.dark).surface)
-          .borderRadius(QhRadius.lg)
-          Text('外观')
-            .width('100%')
-            .fontSize(QhType.titleMediumSize)
-            .fontWeight(QhWeights.semibold)
-            .fontColor(qhColors(this.dark).ink)
-          Row({ space: QhSpacing.xs }) {
-            QhChip({
-              label: '跟随系统',
-              selected: this.themeMode === ThemeMode.system,
-              dark: this.dark,
-              onTap: () => {
-                this.onThemeModeChange(ThemeMode.system);
-              }
-            })
-            QhChip({
-              label: '浅色',
-              selected: this.themeMode === ThemeMode.light,
-              dark: this.dark,
-              onTap: () => {
-                this.onThemeModeChange(ThemeMode.light);
-              }
-            })
-            QhChip({
-              label: '深色',
-              selected: this.themeMode === ThemeMode.dark,
-              dark: this.dark,
-              onTap: () => {
-                this.onThemeModeChange(ThemeMode.dark);
-              }
-            })
-          }
-          .width('100%')
-          Column({ space: QhSpacing.sm }) {
-            Row({ space: QhSpacing.sm }) {
-              QhIcon({
-                name: 'completed',
-                color: qhColors(this.dark).primary,
-                iconSize: 20
-              })
-              Column({ space: 2 }) {
-                Text('已完成任务显示')
-                  .width('100%')
-                  .fontSize(QhType.titleSmallSize)
-                  .fontWeight(QhWeights.semibold)
-                  .fontColor(qhColors(this.dark).ink)
-                Text(CompletedTasksMode.description(this.completedMode))
-                  .width('100%')
-                  .fontSize(QhType.bodySmallSize)
-                  .fontColor(qhColors(this.dark).muted)
-              }
-              .layoutWeight(1)
-              .alignItems(HorizontalAlign.Start)
-            }
-            .width('100%')
-            Row({ space: QhSpacing.xs }) {
-              ForEach(CompletedTasksMode.values(), (mode: string) => {
-                QhChip({
-                  label: CompletedTasksMode.label(mode),
-                  selected: this.completedMode === mode,
-                  dark: this.dark,
-                  onTap: () => {
-                    this.onCompletedModeChange(mode);
-                  }
-                })
-              }, (mode: string) => mode)
-            }
-            .width('100%')
-            Row() {
-              QhTextButton({
-                label: '查看已完成任务',
-                dark: this.dark,
-                onTap: () => {
-                  this.onOpenCompleted();
-                }
-              })
-              Blank()
-            }
-            .width('100%')
-          }
-          .width('100%')
-          .padding(QhSpacing.md)
-          .backgroundColor(qhColors(this.dark).surface)
-          .borderRadius(QhRadius.lg)
-          Column({ space: QhSpacing.xs }) {
-            Text('本地优先')
-              .width('100%')
-              .fontSize(QhType.titleSmallSize)
-              .fontWeight(QhWeights.semibold)
-              .fontColor(qhColors(this.dark).ink)
-            Text('任务、重复规则和日历投影都先保存在本机。清辉服务器同步失败或会话失效时，本地任务仍会保留。')
-              .width('100%')
-              .fontSize(QhType.bodyMediumSize)
-              .fontColor(qhColors(this.dark).muted)
-          }
-          .width('100%')
-          .padding(QhSpacing.md)
-          .backgroundColor(qhColors(this.dark).surface)
-          .borderRadius(QhRadius.lg)
-        }
+        .layoutWeight(1)
         .width('100%')
-        .padding(QhSpacing.lg)
-        .alignItems(HorizontalAlign.Start)
-      }
-      .layoutWeight(1)
-      .width('100%')
-      .scrollBar(BarState.Off)
-      .edgeEffect(EdgeEffect.Spring)
-      .backgroundColor(qhColors(this.dark).canvas)
+        .scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.Spring)
       }
       .width('100%')
       .height('100%')
       .backgroundColor(qhColors(this.dark).canvas)
-      if (this.backupConfirmOpen) {
-        this.backupImportDialog()
+      if (this.aboutOpen) {
+        this.aboutDialog()
       }
     }
     .width('100%')
     .height('100%')
+    .backgroundColor(qhColors(this.dark).canvas)
   }
 }

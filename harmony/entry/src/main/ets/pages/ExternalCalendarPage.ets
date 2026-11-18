@@ -708,11 +708,12 @@ export struct ExternalCalendarPage {
         this.subscriptionList()
       }
       .width('100%')
-      .padding({ left: QhSpacing.lg, right: QhSpacing.lg, top: QhSpacing.sm, bottom: QhSpacing.lg })
+      .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.xs, bottom: QhSpacing.xxl })
       .alignItems(HorizontalAlign.Start)
     }
     .layoutWeight(1)
     .width('100%')
+    .align(Alignment.TopStart)
     .scrollBar(BarState.Off)
     .edgeEffect(EdgeEffect.Spring)
     .backgroundColor(qhColors(this.dark).canvas)
@@ -752,12 +753,12 @@ export struct ExternalCalendarPage {
     Stack() {
       Column() {
         QhTopBar({
-          title: '外部日历',
-          subtitle: '服务器只读同步 · 独立缓存',
+          title: '外部日历订阅',
           dark: this.dark,
           showBack: true,
           showSearch: false,
           showMore: false,
+          boldTitle: true,
           showAdd: true,
           onBack: () => {
             this.onClose();
