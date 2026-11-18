@@ -1,0 +1,2 @@
+Gallery parity OK: 30 条固定文案，32 个 token 颜色，46 个共享 SVG，QhGlyph 页面调用 0
+galleryDeviceScreenshot=gallery-device.png, gallery-device-390.png

@@ -1,0 +1,9 @@
+11-18 18:01:01.598  1645  1645 W A01C05/com.ohos.sceneboard/FORM: FormHostService: formHost notifyVisibleForms success, cardInfo: 2054764091_com.qinghui.tasks_1_0_2
+11-18 18:01:02.901 10266 10266 I A00000/com.qinghui.tasks/Qinghui: EntryAbility created
+11-18 18:01:02.976 10266 10266 I A00000/com.qinghui.tasks/Qinghui: Task shell loaded
+11-18 18:01:02.978 10266 10266 I A00000/com.qinghui.tasks/QinghuiReminder: Reminder service initialized
+11-18 18:01:02.999 10266 10266 I A00000/com.qinghui.tasks/QinghuiReminder: Reminder reconcile: tasks=10 plans=5
+11-18 18:01:03.002 10266 10266 I A00000/com.qinghui.tasks/QinghuiReminder: Reminder reconcile blocked: notification permission disabled
+11-18 18:01:03.237 10266 10266 I A00000/com.qinghui.tasks/QinghuiWorkScheduler: status workId=91001 registered=true repeat=true persisted=true
+11-18 18:01:05.841  1645  1645 W A01C05/com.ohos.sceneboard/FORM: FormHostService: formHost notifyInvisibleForms success, cardId is 2054764091
+11-18 18:01:08.596  1645  1645 W A01C05/com.ohos.sceneboard/FORM: FormHostService: formHost notifyVisibleForms success, cardInfo: 2054764091_com.qinghui.tasks_1_0_2
