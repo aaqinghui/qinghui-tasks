@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -32,6 +33,7 @@ import com.qinghui.tasks.Surface
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.monthGridDates
+import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.math.roundToInt
@@ -54,6 +56,12 @@ internal fun QhCalendarMonthPage(
     var panelDate by remember(month) { mutableStateOf<LocalDate?>(null) }
     val date = expandedDate?.let { LocalDate.parse(it) }
     SideEffect { if (date != null) panelDate = date }
+    LaunchedEffect(date) {
+        if (date == null) {
+            delay(QinghuiMotion.Emphasized.toLong())
+            panelDate = null
+        }
+    }
     val anchor = anchorDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
     val anchorRow = dates.indexOf(anchor).let { if (it < 0) -1 else it / 7 }
     val progress = animateFloatAsState(
@@ -103,44 +111,46 @@ internal fun QhCalendarMonthPage(
         layout(width, height) {
             val fraction = progress.value
             weekdays.placeRelative(0, 0)
-            rows.forEachIndexed { index, row ->
-                val retained = index == anchorRow || index == anchorRow + 1
-                if (fraction < 1f || retained || anchorRow < 0) {
-                    val normalY = weekdaysHeight + index * rowHeight
-                    val expandedY = when {
-                        index < anchorRow -> weekdaysHeight - (anchorRow - index) * rowHeight
-                        index == anchorRow -> weekdaysHeight
-                        index == anchorRow + 1 -> weekdaysHeight + compactHeight + panelHeight
-                        else -> height + (index - anchorRow - 2) * rowHeight
-                    }
-                    val y = if (anchorRow < 0) {
-                        normalY
-                    } else {
-                        mix(normalY.toFloat(), expandedY.toFloat(), fraction).roundToInt()
-                    }
-                    row.placeRelativeWithLayer(0, y) {
-                        alpha = if (retained || anchorRow < 0) 1f else 1f - fraction
-                        clip = true
-                        shape = HeightClip(
-                            if (retained) {
-                                mix(rowHeight.toFloat(), compactHeight.toFloat(), fraction)
-                            } else {
-                                rowHeight.toFloat()
-                            },
-                        )
+            if (anchorRow < 0 || fraction <= 0f) {
+                rows.forEachIndexed { index, row ->
+                    row.placeRelative(0, weekdaysHeight + index * rowHeight)
+                }
+            } else {
+                rows.forEachIndexed { index, row ->
+                    val retained = index == anchorRow || index == anchorRow + 1
+                    if (fraction < 1f || retained) {
+                        val normalY = weekdaysHeight + index * rowHeight
+                        val expandedY = when {
+                            index < anchorRow -> weekdaysHeight - (anchorRow - index) * rowHeight
+                            index == anchorRow -> weekdaysHeight
+                            index == anchorRow + 1 -> weekdaysHeight + compactHeight + panelHeight
+                            else -> height + (index - anchorRow - 2) * rowHeight
+                        }
+                        val y = mix(normalY.toFloat(), expandedY.toFloat(), fraction).roundToInt()
+                        row.placeRelativeWithLayer(0, y) {
+                            alpha = if (retained) 1f else 1f - fraction
+                            clip = true
+                            shape = HeightClip(
+                                if (retained) {
+                                    mix(rowHeight.toFloat(), compactHeight.toFloat(), fraction)
+                                } else {
+                                    rowHeight.toFloat()
+                                },
+                            )
+                        }
                     }
                 }
-            }
-            if (anchorRow >= 0 && fraction > 0f) {
-                val normalY = weekdaysHeight + (anchorRow + 1) * rowHeight
-                val finalY = weekdaysHeight + compactHeight
-                panel.placeRelativeWithLayer(
-                    0,
-                    mix(normalY.toFloat(), finalY.toFloat(), fraction).roundToInt(),
-                ) {
-                    alpha = fraction
-                    clip = true
-                    shape = HeightClip(panelHeight * fraction)
+                if (fraction > 0f) {
+                    val normalY = weekdaysHeight + (anchorRow + 1) * rowHeight
+                    val finalY = weekdaysHeight + compactHeight
+                    panel.placeRelativeWithLayer(
+                        0,
+                        mix(normalY.toFloat(), finalY.toFloat(), fraction).roundToInt(),
+                    ) {
+                        alpha = fraction
+                        clip = true
+                        shape = HeightClip(panelHeight * fraction)
+                    }
                 }
             }
         }

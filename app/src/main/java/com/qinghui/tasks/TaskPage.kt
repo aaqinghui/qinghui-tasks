@@ -73,6 +73,7 @@ internal fun TaskPageHeader(
     onShowSort: () -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    val currentSearchOpen = searchOpen && LocalMainPageActive.current
     QhPageHeader {
         Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp),
@@ -92,8 +93,8 @@ internal fun TaskPageHeader(
             }
             IconButton(onClick = onToggleSearch) {
                 Icon(
-                    if (searchOpen) Icons.Filled.Close else Icons.Filled.Search,
-                    contentDescription = if (searchOpen) "关闭搜索" else "搜索任务",
+                    if (currentSearchOpen) Icons.Filled.Close else Icons.Filled.Search,
+                    contentDescription = if (currentSearchOpen) "关闭搜索" else "搜索任务",
                     tint = Ink,
                 )
             }
@@ -110,7 +111,7 @@ internal fun TaskPageHeader(
                         HorizontalDivider()
                     }
                     DropdownMenuItem(
-                        text = { Text(if (searchOpen) "关闭搜索" else "搜索任务") },
+                        text = { Text(if (currentSearchOpen) "关闭搜索" else "搜索任务") },
                         onClick = { menuExpanded = false; onToggleSearch() },
                     )
                 }
@@ -141,7 +142,7 @@ internal fun TaskPageHeader(
                 onOpenFilter = onOpenFilter,
             )
         }
-        if (searchOpen) {
+        if (currentSearchOpen) {
             HeaderSearchField(query = query, onQueryChange = onQueryChange)
         }
     }
@@ -208,8 +209,9 @@ internal fun TaskPageContent(
     modifier: Modifier = Modifier,
 ) {
     val actualToday = Task.today()
-    val active = currentTasks.filterNot { it.completed }
-    val completed = currentTasks.filter { it.completed }
+    val (active, completed) = remember(currentTasks) {
+        currentTasks.filterNot { it.completed } to currentTasks.filter { it.completed }
+    }
     val overdue = if (
         currentTab == TaskTab.Today &&
         query.isBlank()
@@ -218,7 +220,7 @@ internal fun TaskPageContent(
     } else {
         emptyList()
     }
-    val hasVisibleActiveTask = currentTasks.any { !it.completed }
+    val hasVisibleActiveTask = active.isNotEmpty()
     if ((currentTasks.isEmpty() && overdue.isEmpty()) || (completedMode == CompletedTasksMode.Hide && !hasVisibleActiveTask && overdue.isEmpty())) {
         EmptyState(
             title = if (query.isNotBlank()) {
