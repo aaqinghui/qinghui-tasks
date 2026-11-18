@@ -4,6 +4,7 @@ import { QhTopBar, QhSegmented } from '../components/QhNavigation';
 import {
   QhButton,
   QhDivider,
+  QhIconButton,
   QhSwitch,
   QhTextButton,
   QhTextField
@@ -55,6 +56,7 @@ import { BackgroundSyncScheduler } from '../workscheduler/BackgroundSyncSchedule
 @ComponentV2
 export struct SyncSettingsPage {
   @Param dark: boolean = false;
+  @Param modal: boolean = false;
   @Event onClose: () => void = () => {};
   @Event onOpenS3: () => void = () => {};
   @Local account: SyncAccount | undefined = undefined;
@@ -1197,17 +1199,44 @@ export struct SyncSettingsPage {
   build() {
     Stack({ alignContent: Alignment.Center }) {
       Column() {
-        QhTopBar({
-          title: '同步与备份',
-          dark: this.dark,
-          showBack: true,
-          showSearch: false,
-          showMore: false,
-          boldTitle: true,
-          onBack: () => {
-            this.onClose();
+        if (this.modal) {
+          Row({ space: QhSpacing.xs }) {
+            Text('同步与备份')
+              .layoutWeight(1)
+              .fontSize(QhType.titleLargeSize)
+              .lineHeight(QhType.titleLargeLine)
+              .fontWeight(QhWeights.bold)
+              .fontColor(qhColors(this.dark).ink)
+            QhIconButton({
+              icon: 'close',
+              label: '关闭同步与备份',
+              dark: this.dark,
+              onTap: () => {
+                this.onClose();
+              }
+            })
           }
-        })
+          .width('100%')
+          .height(56)
+          .padding({ left: QhSpacing.md, right: QhSpacing.xs })
+          .alignItems(VerticalAlign.Center)
+          Row()
+            .width('100%')
+            .height(QhBorder.hairline)
+            .backgroundColor(qhColors(this.dark).line)
+        } else {
+          QhTopBar({
+            title: '同步与备份',
+            dark: this.dark,
+            showBack: true,
+            showSearch: false,
+            showMore: false,
+            boldTitle: true,
+            onBack: () => {
+              this.onClose();
+            }
+          })
+        }
         Scroll() {
           Column({ space: 10 }) {
             this.settingsSectionTitle('服务器与同步')
@@ -1248,7 +1277,9 @@ export struct SyncSettingsPage {
       }
       .width('100%')
       .height('100%')
-      .backgroundColor(qhColors(this.dark).canvas)
+      .backgroundColor(this.modal
+        ? qhColors(this.dark).surface
+        : qhColors(this.dark).canvas)
       if (this.switchConfirmOpen || this.logoutConfirmOpen ||
         this.conflictActionOpen || this.backupConfirmOpen) {
         Column()

@@ -3,7 +3,13 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { KeyboardAvoidMode, uiAppearance, window } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { QhBottomBar, QhTopBar } from '../components/QhNavigation';
-import { QhButton, QhFloatingActionButton } from '../components/QhPrimitives';
+import {
+  QhButton,
+  QhFloatingActionButton,
+  QhIconButton,
+  QhTextField
+} from '../components/QhPrimitives';
+import { QhIcon } from '../components/QhIcon';
 import { QhEmptyState } from '../components/QhBusiness';
 import { QhDialog, QhSnackbar } from '../components/QhFeedback';
 import { TaskDrawer } from '../components/TaskDrawer';
@@ -79,6 +85,7 @@ import {
 } from '../data/FormLaunchIntents';
 import {
   buildMatrixBoard,
+  searchMatrixTasks,
   shiftMonth,
   shiftSelectedDateMonth
 } from '../data/CalendarMatrixLogic';
@@ -103,7 +110,6 @@ import { TaskEditorPage } from './TaskEditorPage';
 import { TaskSearchPage } from './TaskSearchPage';
 import { TaskManagementPage } from './TaskManagementPage';
 import { CompletedArchivePage } from './CompletedArchivePage';
-import { SyncSettingsPage } from './SyncSettingsPage';
 import { S3SettingsPage } from './S3SettingsPage';
 import { ExternalCalendarPage } from './ExternalCalendarPage';
 import { SyncEngine, SyncStatusListener } from '../data/SyncEngine';
@@ -132,6 +138,7 @@ import {
   unsubscribeExternalCalendarChanged
 } from '../data/ExternalCalendarChangeBus';
 import {
+  QhBorder,
   QhColors,
   QhControl,
   QhSpacing,
@@ -226,6 +233,7 @@ struct Index {
   @Local editorAdvancedOpen: boolean = false;
   @Local editorDirty: boolean = false;
   @Local editorDiscardOpen: boolean = false;
+  @Local settingsSyncOpen: boolean = false;
   @Local completedExpanded: boolean = false;
   @Local completedMode: string = CompletedTasksMode.collapse;
   @Local calendarMaxTasks: number = 5;
@@ -250,6 +258,8 @@ struct Index {
   @Local calendarDatePickerOpen: boolean = false;
   @Local largeFont: boolean = false;
   @Local matrixCategoryIds: string[] = [];
+  @Local matrixSearchOpen: boolean = false;
+  @Local matrixQuery: string = '';
   @Local externalEvents: ExternalCalendarEvent[] = [];
   @Local externalLoading: boolean = false;
   @Local externalMessage: string = '';
@@ -306,6 +316,10 @@ struct Index {
     }
     if (this.activeSection === MainSection.calendar && this.calendarSearchOpen) {
       this.closeCalendarSearch();
+      return true;
+    }
+    if (this.activeSection === MainSection.matrix && this.matrixSearchOpen) {
+      this.closeMatrixSearch();
       return true;
     }
     if (this.taskFilterSheetOpen) {
@@ -879,16 +893,25 @@ struct Index {
   }
 
   private matrixScopedTasks(): Task[] {
-    if (this.matrixCategoryIds.length === 0) {
-      return this.tasks;
-    }
-    return this.tasks.filter((task: Task) =>
-      this.matrixCategoryIds.indexOf(task.categoryId) >= 0);
+    return searchMatrixTasks(this.tasks, this.matrixCategoryIds, this.matrixQuery);
   }
 
   private matrixSubtitle(): string {
     const count = buildMatrixBoard(this.matrixScopedTasks(), todayIso()).totalTasks;
     return `${count} 项待整理 · 高/中优先级重要 · 3 天内到期紧急`;
+  }
+
+  private toggleMatrixSearch(): void {
+    if (this.matrixSearchOpen) {
+      this.closeMatrixSearch();
+      return;
+    }
+    this.matrixSearchOpen = true;
+  }
+
+  private closeMatrixSearch(): void {
+    this.matrixSearchOpen = false;
+    this.matrixQuery = '';
   }
 
   private async toggleTask(task: Task): Promise<void> {
@@ -1153,7 +1176,15 @@ struct Index {
 
   private openSettings(): void {
     this.drawerOpen = false;
+    this.settingsSyncOpen = false;
     this.pathStack.pushPathByName('settings', '', true);
+  }
+
+  private closeSettingsSync(): void {
+    this.settingsSyncOpen = false;
+    this.reload().catch(() => {
+      this.showSnackbar('同步结果刷新失败，请重试。', '', '');
+    });
   }
 
   private openManagement(): void {
@@ -1304,7 +1335,7 @@ struct Index {
     return found === undefined ? new SavedTaskFilter('', '') : found;
   }
 
-  private openSearch(): void {
+  private openTaskSearch(): void {
     this.moreSheetOpen = false;
     this.drawerOpen = false;
     this.searchQuery = '';
@@ -1433,6 +1464,44 @@ struct Index {
   }
 
   @Builder
+  matrixSearchField() {
+    Row({ space: QhSpacing.xs }) {
+      QhIcon({
+        name: 'search',
+        color: qhColors(this.dark).mutedStrong,
+        iconSize: 20
+      })
+      QhTextField({
+        value: this.matrixQuery,
+        placeholder: '搜索任务',
+        dark: this.dark,
+        onValueChange: (value: string) => {
+          this.matrixQuery = value;
+        }
+      })
+        .layoutWeight(1)
+      if (this.matrixQuery.length > 0) {
+        QhIconButton({
+          icon: 'close',
+          label: '清空搜索',
+          dark: this.dark,
+          onTap: () => {
+            this.matrixQuery = '';
+          }
+        })
+      }
+    }
+    .width('100%')
+    .height(64)
+    .padding({ left: QhSpacing.md, right: QhSpacing.xs, top: 6, bottom: 6 })
+    .backgroundColor(qhColors(this.dark).surface)
+    .border({
+      width: { bottom: QhBorder.hairline },
+      color: qhColors(this.dark).line
+    })
+  }
+
+  @Builder
   matrixPage() {
     MatrixView({
       tasks: this.tasks,
@@ -1441,6 +1510,7 @@ struct Index {
       dark: this.dark,
       largeFont: this.largeFont,
       selectedCategoryIds: this.matrixCategoryIds,
+      query: this.matrixQuery,
       onToggleCategory: (categoryId: string) => {
         this.toggleMatrixCategory(categoryId);
       },
@@ -1479,6 +1549,7 @@ struct Index {
         categoryId: this.calendarCategoryId,
         expandedDate: this.calendarExpandedDate,
         query: this.calendarQuery,
+        completedMode: this.completedMode,
         onSelectDate: (date: string) => {
           this.selectCalendarDate(date);
         },
@@ -1626,25 +1697,31 @@ struct Index {
             }
           })
         } else if (this.activeSection === MainSection.matrix) {
-          QhTopBar({
-            title: '矩阵',
-            subtitle: this.matrixSubtitle(),
-            dark: this.dark,
-            minHeight: QhControl.matrixHeaderHeight,
-            iconColor: qhColors(this.dark).ink,
-            boldTitle: true,
-            showDivider: false,
-            subtitleSmall: true,
-            showMenu: true,
-            showSearch: true,
-            showMore: false,
-            onMenu: () => {
-              this.drawerOpen = true;
-            },
-            onSearch: () => {
-              this.openSearch();
+          Column() {
+            QhTopBar({
+              title: '矩阵',
+              subtitle: this.matrixSubtitle(),
+              dark: this.dark,
+              minHeight: QhControl.matrixHeaderHeight,
+              iconColor: qhColors(this.dark).ink,
+              boldTitle: true,
+              showDivider: false,
+              subtitleSmall: true,
+              showMenu: true,
+              showSearch: true,
+              showMore: false,
+              onMenu: () => {
+                this.drawerOpen = true;
+              },
+              onSearch: () => {
+                this.toggleMatrixSearch();
+              }
+            })
+            if (this.matrixSearchOpen) {
+              this.matrixSearchField()
             }
-          })
+          }
+          .width('100%')
         } else {
           TaskPageHeader({
             title: this.taskTitle(),
@@ -1665,7 +1742,7 @@ struct Index {
               this.drawerOpen = true;
             },
             onSearch: () => {
-              this.openSearch();
+              this.openTaskSearch();
             },
             onMore: () => {
               this.moreSheetOpen = true;
@@ -1692,6 +1769,9 @@ struct Index {
             this.calendarDatePickerOpen = false;
             if (section !== MainSection.calendar) {
               this.closeCalendarSearch();
+            }
+            if (section !== MainSection.matrix) {
+              this.closeMatrixSearch();
             }
             if (section === MainSection.calendar) {
               this.ensureExternalCalendarWindow(false).catch(() => {
@@ -1744,7 +1824,7 @@ struct Index {
           },
           onOpenSearch: () => {
             this.drawerOpen = false;
-            this.openSearch();
+            this.openTaskSearch();
           },
           onOpenManagement: () => {
             this.openManagement();
@@ -1761,7 +1841,7 @@ struct Index {
             this.moreSheetOpen = false;
           },
           onSearch: () => {
-            this.openSearch();
+            this.openTaskSearch();
           },
           onSettings: () => {
             this.moreSheetOpen = false;
@@ -1998,7 +2078,9 @@ struct Index {
           calendarTitleChars: this.calendarTitleChars,
           calendarTaskTextSize: this.calendarTaskTextSize,
           mainSections: this.mainSections,
+          syncOpen: this.settingsSyncOpen,
           onClose: () => {
+            this.settingsSyncOpen = false;
             this.pathStack.pop();
           },
           onThemeModeChange: (mode: string) => {
@@ -2047,8 +2129,15 @@ struct Index {
           onOpenCompleted: () => {
             this.openCompletedArchive();
           },
-          onOpenSync: () => {
-            this.pathStack.pushPathByName('sync', '', true);
+          onSyncOpenChange: (open: boolean) => {
+            if (open) {
+              this.settingsSyncOpen = true;
+            } else {
+              this.closeSettingsSync();
+            }
+          },
+          onOpenSyncS3: () => {
+            this.pathStack.pushPathByName('s3', '', true);
           },
           onOpenExternalCalendar: () => {
             this.pathStack.pushPathByName('externalCalendar', '', true);
@@ -2057,6 +2146,10 @@ struct Index {
       }
       .hideTitleBar(true)
       .onBackPressed(() => {
+        if (this.settingsSyncOpen) {
+          this.closeSettingsSync();
+          return true;
+        }
         this.pathStack.pop();
         return true;
       })
@@ -2098,27 +2191,6 @@ struct Index {
       .hideTitleBar(true)
       .onBackPressed(() => {
         this.pathStack.pop();
-        return true;
-      })
-    } else if (name === 'sync') {
-      NavDestination() {
-        SyncSettingsPage({
-          dark: this.dark,
-          onClose: () => {
-            this.pathStack.pop();
-            this.reload().catch(() => {
-            });
-          },
-          onOpenS3: () => {
-            this.pathStack.pushPathByName('s3', '', true);
-          }
-        })
-      }
-      .hideTitleBar(true)
-      .onBackPressed(() => {
-        this.pathStack.pop();
-        this.reload().catch(() => {
-        });
         return true;
       })
     } else if (name === 's3') {

@@ -221,6 +221,54 @@ export function buildCalendarTaskBuckets(
   return byDate;
 }
 
+export function calendarTasksForRange(
+  tasks: Task[],
+  startDate: string,
+  endDate: string,
+  hideCompleted: boolean = false
+): Task[] {
+  if (!isValidIsoDate(startDate) || !isValidIsoDate(endDate) || startDate > endDate) {
+    return [];
+  }
+  const result: Task[] = [];
+  tasks.forEach((task: Task) => {
+    if (task.deleted) {
+      return;
+    }
+    calendarOccurrences(task, startDate, endDate).forEach((occurrence: Task) => {
+      if (occurrence.deleted || (hideCompleted && occurrence.completed)) {
+        return;
+      }
+      const first = taskStart(occurrence);
+      if (first.length === 0) {
+        return;
+      }
+      const last = taskEnd(occurrence, first);
+      if (last < startDate || first > endDate) {
+        return;
+      }
+      result.push(occurrence);
+    });
+  });
+  result.sort((left: Task, right: Task) => {
+    const leftDate = taskStart(left);
+    const rightDate = taskStart(right);
+    if (leftDate !== rightDate) {
+      return leftDate < rightDate ? -1 : 1;
+    }
+    return compareCalendarTasks(left, right);
+  });
+  return result;
+}
+
+export function calendarTaskCoversDate(task: Task, date: string): boolean {
+  const first = taskStart(task);
+  if (first.length === 0 || !isValidIsoDate(date)) {
+    return false;
+  }
+  return first <= date && taskEnd(task, first) >= date;
+}
+
 export function buildCalendarMonth(
   tasks: Task[],
   month: string,
@@ -341,6 +389,24 @@ export function filterMatrixTasksByCategories(
     return tasks;
   }
   return tasks.filter((task: Task) => categoryIds.indexOf(task.categoryId) >= 0);
+}
+
+export function searchMatrixTasks(
+  tasks: Task[],
+  categoryIds: string[],
+  query: string
+): Task[] {
+  const scoped = filterMatrixTasksByCategories(tasks, categoryIds);
+  const keyword = query.trim().toLocaleLowerCase();
+  if (keyword.length === 0) {
+    return scoped;
+  }
+  return scoped.filter((task: Task) =>
+    task.title.toLocaleLowerCase().includes(keyword) ||
+    task.note.toLocaleLowerCase().includes(keyword) ||
+    task.url.toLocaleLowerCase().includes(keyword) ||
+    task.checklistJson.toLocaleLowerCase().includes(keyword) ||
+    task.kanbanStatus.toLocaleLowerCase().includes(keyword));
 }
 
 export function taskDateSummary(task: Task, today: string): string {

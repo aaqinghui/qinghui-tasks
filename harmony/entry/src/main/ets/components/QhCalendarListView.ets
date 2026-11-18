@@ -8,15 +8,16 @@ import {
   qhColors
 } from '../theme/QinghuiTheme';
 import {
-  buildCalendarListGroups,
+  buildCalendarListData,
+  CalendarListData,
   CalendarListGroup,
-  monthEnd,
-  monthStart
+  calendarRangeDates,
+  CalendarViewMode
 } from '../data/CalendarViewLogic';
-import { Task, TaskCategory } from '../data/TaskModels';
+import { CompletedTasksMode, Task, TaskCategory } from '../data/TaskModels';
 import { ExternalCalendarEvent } from '../data/ExternalCalendarModels';
 import { externalEventsForDate } from '../data/ExternalCalendarLogic';
-import { QhEmptyState } from './QhBusiness';
+import { QhEmptyState, QhSectionHeader } from './QhBusiness';
 import { QhFloatingActionButton } from './QhPrimitives';
 import { QhTaskRow } from './QhTaskRow';
 import { QhExternalEventRow } from './QhExternalCalendar';
@@ -26,12 +27,13 @@ export struct QhCalendarListView {
   @Param tasks: Task[] = [];
   @Param externalEvents: ExternalCalendarEvent[] = [];
   @Param categories: TaskCategory[] = [];
-  @Param month: string = '';
   @Param selectedDate: string = '';
   @Param today: string = '';
   @Param categoryId: string = 'all';
+  @Param completedMode: string = CompletedTasksMode.collapse;
   @Param dark: boolean = false;
-  @Event onShiftMonth: (delta: number) => void = (delta: number) => {};
+  @Event onSelectDate: (date: string) => void = (date: string) => {};
+  @Event onShiftRange: (delta: number) => void = (delta: number) => {};
   @Event onToday: () => void = () => {};
   @Event onAddTask: (date: string) => void = (date: string) => {};
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
@@ -41,75 +43,171 @@ export struct QhCalendarListView {
     (event: ExternalCalendarEvent) => {};
   @Local swipeOffset: number = 0;
   @Local swipeActive: boolean = false;
+  @Local completedExpanded: boolean = false;
+  private scroller: Scroller = new Scroller();
+  private weekLabels: string[] = ['一', '二', '三', '四', '五', '六', '日'];
 
-  private groups(): CalendarListGroup[] {
-    return buildCalendarListGroups(this.tasks, this.month, this.categoryId);
+  aboutToAppear(): void {
+    this.completedExpanded = this.completedMode === CompletedTasksMode.show;
+  }
+
+  @Monitor('selectedDate')
+  onSelectedDateChanged(): void {
+    this.completedExpanded = this.completedMode === CompletedTasksMode.show;
+    this.scroller.scrollTo({ xOffset: 0, yOffset: 0 });
+  }
+
+  private rangeDates(): string[] {
+    return calendarRangeDates(this.selectedDate, CalendarViewMode.list);
+  }
+
+  private startDate(): string {
+    const dates = this.rangeDates();
+    return dates.length > 0 ? dates[0] : this.selectedDate;
+  }
+
+  private endDate(): string {
+    const dates = this.rangeDates();
+    return dates.length > 0 ? dates[dates.length - 1] : this.selectedDate;
+  }
+
+  private listData(): CalendarListData {
+    return buildCalendarListData(
+      this.tasks,
+      this.startDate(),
+      this.endDate(),
+      this.categoryId,
+      this.completedMode === CompletedTasksMode.hide
+    );
   }
 
   private groupDates(): string[] {
+    const data = this.listData();
     const dates: string[] = [];
-    this.groups().forEach((group: CalendarListGroup) => {
+    data.groups.forEach((group: CalendarListGroup) => {
       dates.push(group.date);
     });
-    const start = monthStart(this.month);
-    const end = monthEnd(this.month);
-    const scoped = this.externalEvents.filter((event: ExternalCalendarEvent) =>
-      event.startDate <= end && event.endDate >= start);
-    scoped.forEach((event: ExternalCalendarEvent) => {
-      const first = event.startDate > start ? event.startDate : start;
-      const last = event.endDate < end ? event.endDate : end;
-      let cursor = first;
-      while (cursor <= last) {
-        if (dates.indexOf(cursor) < 0 && externalEventsForDate(scoped, cursor).length > 0) {
-          dates.push(cursor);
-        }
-        cursor = this.nextDate(cursor);
+    this.rangeDates().forEach((date: string) => {
+      if (this.externalForDate(date).length > 0 && dates.indexOf(date) < 0) {
+        dates.push(date);
       }
     });
     dates.sort();
     return dates;
   }
 
-  private nextDate(date: string): string {
-    const value = new Date(`${date}T12:00:00Z`);
-    value.setUTCDate(value.getUTCDate() + 1);
-    return value.toISOString().substring(0, 10);
-  }
-
   private taskGroup(date: string): CalendarListGroup {
-    const found = this.groups().find((group: CalendarListGroup) => group.date === date);
+    const found = this.listData().groups.find((group: CalendarListGroup) =>
+      group.date === date);
     if (found !== undefined) {
       return found;
     }
     const fallback = new CalendarListGroup();
     fallback.date = date;
-    fallback.label = date;
+    fallback.label = this.groupLabel(date);
     return fallback;
+  }
+
+  private groupLabel(date: string): string {
+    if (date === this.today) {
+      return '今天';
+    }
+    const tomorrow = new Date(`${this.today}T12:00:00Z`);
+    tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+    if (date === tomorrow.toISOString().substring(0, 10)) {
+      return '明天';
+    }
+    const labels: string[] = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+    const value = new Date(`${date}T12:00:00Z`);
+    return `${Number(date.substring(5, 7))}月${Number(date.substring(8, 10))}日 ${labels[value.getUTCDay()]}`;
+  }
+
+  private weekdayLabel(date: string): string {
+    const value = new Date(`${date}T12:00:00Z`);
+    return this.weekLabels[(value.getUTCDay() + 6) % 7];
+  }
+
+  private dayNumber(date: string): string {
+    return `${Number(date.substring(8, 10))}`;
   }
 
   private externalForDate(date: string): ExternalCalendarEvent[] {
     return externalEventsForDate(this.externalEvents, date);
   }
 
+  private hasTasksOnDate(date: string): boolean {
+    return this.listData().taskDates.indexOf(date) >= 0;
+  }
+
   private groupCount(date: string): number {
     return this.taskGroup(date).tasks.length + this.externalForDate(date).length;
   }
 
-  private totalItems(): number {
-    let count = 0;
-    const dates = this.groupDates();
-    for (let index = 0; index < dates.length; index += 1) {
-      count += this.groupCount(dates[index]);
+  private visibleCompleted(): boolean {
+    if (this.completedMode === CompletedTasksMode.hide) {
+      return false;
     }
-    return count;
+    return this.completedMode === CompletedTasksMode.show || this.completedExpanded;
   }
 
   private finishSwipe(offset: number): void {
     this.swipeActive = false;
     this.swipeOffset = 0;
     if (Math.abs(offset) >= 54) {
-      this.onShiftMonth(offset < 0 ? 1 : -1);
+      this.onShiftRange(offset < 0 ? 1 : -1);
     }
+  }
+
+  @Builder
+  dateStrip() {
+    Row({ space: 6 }) {
+      ForEach(this.rangeDates(), (date: string) => {
+        Column({ space: 1 }) {
+          Text(this.weekdayLabel(date))
+            .fontSize(QhType.labelMediumSize)
+            .lineHeight(QhType.labelMediumLine)
+            .fontColor(date === this.selectedDate
+              ? qhColors(this.dark).onPrimary
+              : qhColors(this.dark).muted)
+            .maxLines(1)
+          Text(this.dayNumber(date))
+            .fontSize(QhType.bodyLargeSize)
+            .lineHeight(QhType.bodyLargeLine)
+            .fontWeight(QhWeights.semibold)
+            .fontColor(date === this.selectedDate
+              ? qhColors(this.dark).onPrimary
+              : qhColors(this.dark).ink)
+            .maxLines(1)
+          Row()
+            .width(3)
+            .height(3)
+            .borderRadius(2)
+            .backgroundColor(this.hasTasksOnDate(date) || this.externalForDate(date).length > 0
+              ? (date === this.selectedDate
+                ? qhColors(this.dark).onPrimary
+                : qhColors(this.dark).primary)
+              : qhColors(this.dark).transparent)
+        }
+        .layoutWeight(1)
+        .constraintSize({ minHeight: 58 })
+        .justifyContent(FlexAlign.Center)
+        .borderRadius(QhRadius.lg)
+        .backgroundColor(date === this.selectedDate
+          ? qhColors(this.dark).primary
+          : qhColors(this.dark).transparent)
+        .onClick(() => {
+          this.onSelectDate(date);
+        })
+        .accessibilityText(this.groupLabel(date))
+      }, (date: string) => date)
+    }
+    .width('100%')
+    .padding({ left: QhSpacing.sm, right: QhSpacing.sm, top: QhSpacing.xxs, bottom: QhSpacing.xxs })
+    .backgroundColor(qhColors(this.dark).surface)
+    .border({
+      width: { bottom: QhBorder.hairline },
+      color: qhColors(this.dark).line
+    })
   }
 
   @Builder
@@ -134,7 +232,7 @@ export struct QhCalendarListView {
         .width('100%')
         .height(QhBorder.hairline)
         .backgroundColor(qhColors(this.dark).line)
-      ForEach(this.taskGroup(date).tasks, (task: Task, index: number) => {
+      ForEach(this.taskGroup(date).tasks, (task: Task) => {
         QhTaskRow({
           task: task,
           categories: this.categories,
@@ -152,7 +250,7 @@ export struct QhCalendarListView {
             this.onSkipTask(task);
           }
         })
-      }, (task: Task) => `list-${date}-${task.id}-${task.completed}-${task.updatedAt}`)
+      }, (task: Task) => `list-${date}-${task.id}-${task.repeatInstanceDate}-${task.completed}-${task.updatedAt}`)
       ForEach(this.externalForDate(date), (event: ExternalCalendarEvent, index: number) => {
         QhExternalEventRow({
           event: event,
@@ -173,17 +271,62 @@ export struct QhCalendarListView {
   }
 
   @Builder
+  completedSection() {
+    Column() {
+      QhSectionHeader({
+        title: '已完成',
+        count: this.listData().completed.length,
+        accentTone: 'green',
+        expanded: this.visibleCompleted(),
+        collapsible: this.completedMode === CompletedTasksMode.collapse,
+        dark: this.dark,
+        onToggle: () => {
+          this.completedExpanded = !this.completedExpanded;
+        }
+      })
+      if (this.visibleCompleted()) {
+        Column() {
+          ForEach(this.listData().completed, (task: Task, index: number) => {
+            QhTaskRow({
+              task: task,
+              categories: this.categories,
+              today: this.today,
+              dark: this.dark,
+              showDivider: index < this.listData().completed.length - 1,
+              onToggle: () => {
+                this.onToggleTask(task);
+              },
+              onTap: () => {
+                this.onEditTask(task);
+              }
+            })
+          }, (task: Task) => `list-done-${task.id}-${task.updatedAt}`)
+        }
+        .width('100%')
+      }
+    }
+    .width('100%')
+    .backgroundColor(qhColors(this.dark).surface)
+    .borderRadius(QhRadius.lg)
+    .clip(true)
+  }
+
+  @Builder
   listBody() {
-    Scroll() {
+    Scroll(this.scroller) {
       Column({ space: QhSpacing.sm }) {
         ForEach(this.groupDates(), (date: string) => {
           this.groupCard(date)
         }, (date: string) => `${date}-${this.groupCount(date)}`)
+        if (this.listData().completed.length > 0 && this.completedMode !== CompletedTasksMode.hide) {
+          this.completedSection()
+        }
         Row().height(96)
       }
       .width('100%')
       .constraintSize({ minHeight: '100%' })
-      .justifyContent(this.groupDates().length === 0 ? FlexAlign.Center : FlexAlign.Start)
+      .justifyContent(this.groupDates().length === 0 &&
+        this.listData().completed.length === 0 ? FlexAlign.Center : FlexAlign.Start)
       .padding({
         left: QhSpacing.sm,
         right: QhSpacing.sm,
@@ -191,21 +334,24 @@ export struct QhCalendarListView {
         bottom: QhSpacing.xs
       })
     }
+    .layoutWeight(1)
     .width('100%')
-    .height('100%')
     .scrollBar(BarState.Off)
     .edgeEffect(EdgeEffect.Spring)
   }
 
   build() {
     Stack({ alignContent: Alignment.BottomEnd }) {
-      Column({ space: QhSpacing.xs }) {
-        if (this.groupDates().length === 0) {
+      Column({ space: 0 }) {
+        this.dateStrip()
+        if (this.groupDates().length === 0 &&
+          (this.listData().completed.length === 0 ||
+            this.completedMode === CompletedTasksMode.hide)) {
           Column() {
             QhEmptyState({
               dark: this.dark,
-              title: '这个月没有安排',
-              body: '切换月份，或为选中的日期添加一项任务；外部日历也会显示在这里。',
+              title: '这段时间没有安排',
+              body: '切换日期，或为选中的日期添加一项任务；外部日历也会显示在这里。',
               iconKind: 'event_note',
               emptyHeight: 260
             })
@@ -213,15 +359,11 @@ export struct QhCalendarListView {
           .layoutWeight(1)
           .width('100%')
         } else {
-          Column() {
-            this.listBody()
-          }
-          .layoutWeight(1)
-          .width('100%')
+          this.listBody()
         }
       }
-      .layoutWeight(1)
       .width('100%')
+      .height('100%')
       .padding({ left: QhSpacing.xs, right: QhSpacing.xs })
       .translate({ x: this.swipeOffset })
       .animation({ duration: this.swipeActive ? 0 : QhMotion.standardMs, curve: Curve.EaseOut })

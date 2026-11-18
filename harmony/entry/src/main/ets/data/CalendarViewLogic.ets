@@ -4,7 +4,10 @@ import {
   shiftSelectedDateMonth,
   weekdayMondayFirst
 } from './CalendarMatrixLogic';
-import { buildCalendarTaskBuckets } from './CalendarMatrixLogic';
+import {
+  buildCalendarTaskBuckets,
+  calendarTasksForRange
+} from './CalendarMatrixLogic';
 import { addDaysIso, daysInMonth, isValidIsoDate } from './RepeatProjection';
 
 export class CalendarViewMode {
@@ -110,10 +113,10 @@ export function shiftSelectedDateYear(isoDate: string, delta: number): string {
 }
 
 export function shiftCalendarViewDate(isoDate: string, mode: string, delta: number): string {
-  if (mode === CalendarViewMode.list || mode === CalendarViewMode.month) {
+  if (mode === CalendarViewMode.month) {
     return shiftSelectedDateMonth(isoDate, delta);
   }
-  if (mode === CalendarViewMode.day) {
+  if (mode === CalendarViewMode.list || mode === CalendarViewMode.day) {
     return addDaysIso(isoDate, delta);
   }
   if (mode === CalendarViewMode.threeDay) {
@@ -131,6 +134,13 @@ export function shiftCalendarViewDate(isoDate: string, mode: string, delta: numb
 export function calendarRangeDates(isoDate: string, mode: string): string[] {
   if (!isValidIsoDate(isoDate)) {
     return [];
+  }
+  if (mode === CalendarViewMode.list) {
+    const dates: string[] = [];
+    for (let index = 0; index < 7; index += 1) {
+      dates.push(addDaysIso(isoDate, index));
+    }
+    return dates;
   }
   if (mode === CalendarViewMode.day) {
     return [isoDate];
@@ -195,7 +205,10 @@ export function calendarViewSubtitle(
   selectedDate: string,
   month: string
 ): string {
-  if (mode === CalendarViewMode.list || mode === CalendarViewMode.month) {
+  if (mode === CalendarViewMode.list) {
+    return calendarRangeLabel(calendarRangeDates(selectedDate, mode));
+  }
+  if (mode === CalendarViewMode.month) {
     return `${month.substring(0, 4)}年${Number(month.substring(5, 7))}月`;
   }
   if (mode === CalendarViewMode.year) {
@@ -324,7 +337,7 @@ export function calendarViewTaskCount(
   hideCompleted: boolean = false
 ): number {
   const scoped = filterCategory(tasks, categoryId);
-  if (mode === CalendarViewMode.month || mode === CalendarViewMode.list) {
+  if (mode === CalendarViewMode.month) {
     const start = monthStart(month);
     const end = monthEnd(month);
     const buckets = buildCalendarTaskBuckets(scoped, start, end, hideCompleted);
@@ -534,6 +547,91 @@ export function buildCalendarListGroups(
     cursor = addDaysIso(cursor, 1);
   }
   return groups;
+}
+
+export class CalendarListData {
+  groups: CalendarListGroup[] = [];
+  completed: Task[] = [];
+  taskDates: string[] = [];
+  totalActive: number = 0;
+}
+
+export function buildCalendarListData(
+  tasks: Task[],
+  startDate: string,
+  endDate: string,
+  categoryId: string = 'all',
+  hideCompleted: boolean = false
+): CalendarListData {
+  const result = new CalendarListData();
+  if (!isValidIsoDate(startDate) || !isValidIsoDate(endDate) || startDate > endDate) {
+    return result;
+  }
+  const groups: Record<string, CalendarListGroup> = {};
+  calendarTasksForRange(
+    filterCategory(tasks, categoryId),
+    startDate,
+    endDate,
+    false
+  ).forEach((task: Task) => {
+    if (isValidIsoDate(task.scheduleDate)) {
+      const first = task.scheduleDate < startDate ? startDate : task.scheduleDate;
+      const last = isValidIsoDate(task.endDate) && task.endDate >= task.scheduleDate
+        ? (task.endDate > endDate ? endDate : task.endDate)
+        : (first > endDate ? endDate : first);
+      let cursor = first;
+      while (cursor <= last) {
+        if (result.taskDates.indexOf(cursor) < 0) {
+          result.taskDates.push(cursor);
+        }
+        cursor = addDaysIso(cursor, 1);
+      }
+    }
+    if (task.completed) {
+      if (!hideCompleted) {
+        result.completed.push(task);
+      }
+      return;
+    }
+    const start = task.scheduleDate;
+    if (!isValidIsoDate(start)) {
+      return;
+    }
+    const groupDate = start < startDate ? startDate : start;
+    if (groups[groupDate] === undefined) {
+      const group = new CalendarListGroup();
+      group.date = groupDate;
+      group.label = formatLongDate(groupDate);
+      groups[groupDate] = group;
+      result.groups.push(group);
+    }
+    groups[groupDate].tasks.push(task);
+    result.totalActive += 1;
+  });
+  result.groups.sort((left: CalendarListGroup, right: CalendarListGroup): number =>
+    left.date < right.date ? -1 : (left.date > right.date ? 1 : 0));
+  result.groups.forEach((group: CalendarListGroup) => {
+    group.tasks.sort((left: Task, right: Task): number => {
+      const leftTime = left.scheduleTime.length === 0 ? '00:00' : left.scheduleTime;
+      const rightTime = right.scheduleTime.length === 0 ? '00:00' : right.scheduleTime;
+      if (leftTime !== rightTime) {
+        return leftTime < rightTime ? -1 : 1;
+      }
+      return left.title.localeCompare(right.title);
+    });
+  });
+  result.completed.sort((left: Task, right: Task): number => {
+    if (left.scheduleDate !== right.scheduleDate) {
+      return left.scheduleDate < right.scheduleDate ? -1 : 1;
+    }
+    const leftTime = left.scheduleTime.length === 0 ? '00:00' : left.scheduleTime;
+    const rightTime = right.scheduleTime.length === 0 ? '00:00' : right.scheduleTime;
+    if (leftTime !== rightTime) {
+      return leftTime < rightTime ? -1 : 1;
+    }
+    return left.title.localeCompare(right.title);
+  });
+  return result;
 }
 
 export class CalendarYearMonth {

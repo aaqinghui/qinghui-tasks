@@ -363,12 +363,13 @@ export function externalCalendarWindow(
   selectedDate: string,
   month: string
 ): ExternalEventWindow {
-  if (mode === CalendarViewMode.list || mode === CalendarViewMode.month) {
+  if (mode === CalendarViewMode.month) {
     const from = monthStart(month);
     const to = monthEnd(month);
     return new ExternalEventWindow(from, to);
   }
-  if (mode === CalendarViewMode.day ||
+  if (mode === CalendarViewMode.list ||
+    mode === CalendarViewMode.day ||
     mode === CalendarViewMode.threeDay ||
     mode === CalendarViewMode.week) {
     const dates = calendarRangeDates(selectedDate, mode);
