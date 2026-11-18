@@ -1,0 +1,482 @@
+{
+  "date": "2026-11-18",
+  "hap": {
+    "path": "harmony/build/debug-signing/entry-default-signed.hap",
+    "sha256": "d7cc3fa2c1101a1d3f8a4073f2a70bddcaff305fd370732ca97cfc201f6fbcd3",
+    "versionName": "0.1.0",
+    "versionCode": 1
+  },
+  "device": {
+    "harmony": "127.0.0.1:15556 · 1170x2532 · 480dpi · 390x844vp",
+    "android": "emulator-5556 · 1170x2532 · 480dpi · 390x844vp"
+  },
+  "states": [
+    "light",
+    "dark",
+    "font200"
+  ],
+  "screens": [
+    "settings",
+    "editor",
+    "quick-add"
+  ],
+  "screenshotSha256": {
+    "android-editor-advanced-dark-390.png": "69cf652dfc3c44030af478eddf70f057ffce904627e87c67972130788eef051b",
+    "android-editor-advanced-dark.png": "bbf6962197e4e61b0eb994c050730fcb7542af260bfdbd8a055f2a618bd94087",
+    "android-editor-advanced-font200-390.png": "3c1f61f9f48600d9e5bcadbf71885bc0308aca08fcbeb117eb7f5e8acb12d7ac",
+    "android-editor-advanced-font200.png": "5cb4d87da75c4b32c79f7c85169d840bf36c568c5a6bc0500292dc1c93f39c40",
+    "android-editor-advanced-light-390.png": "f4027c95964d7a97b1f2a595912961f6d9cb87fe79038f97312a5f6e09a09120",
+    "android-editor-advanced-light.png": "104a75c94d326b53d7af14ee222f7bd9515c258cc1b7cefba488654669f558eb",
+    "android-editor-dark-390.png": "f1d41d08dc2deab3884ccd914a01e482a7124416a7bd7ccecd86eef4f52f93da",
+    "android-editor-dark.png": "fc5bfa575a176e023d6bab32b841dced6c0583c95b85b5802a1bf54be5bbb581",
+    "android-editor-font200-390.png": "e4dfbf4e863f54a8b1c8887dfaee2f231d32438511c1a592733cbda4b67e3259",
+    "android-editor-font200.png": "2d77071bc1d0425fa61f1681a3ac72e344ee539113212054929f11377f6edc37",
+    "android-editor-light-390.png": "6706e336eff9c24deca7f2b88bba7734900298b00dae463f6353832077c887a9",
+    "android-editor-light.png": "bba8f16d360b49747f05d273b149f94cacf22770296d3a5ba5bc438ebcbf3433",
+    "android-quick-add-dark-390.png": "31c877a8b9ee3d3a60d9275e7ab9cbbb8febe7dae173a3dbc9adfb576712fb34",
+    "android-quick-add-dark.png": "3c24b1824506b99f4bb9449f0737ae5a275a2bbcd3eca35839adaf3f53757c7a",
+    "android-quick-add-font200-390.png": "e37af6f947b31c85069a4bb4696af57ad4d0716dbbe68be7788cb066e0263933",
+    "android-quick-add-font200.png": "3d02d4dfded4bbc0b9b1504de710e20128298b77eedfa51ba3a7f0733ae5047e",
+    "android-quick-add-light-390.png": "2ba2955b267df3652b18cfc834141baf709f17c29546a524831821d716c85f74",
+    "android-quick-add-light.png": "092da827de09e5981e3a96ed956e0571d52cc3ca2c6e51e7fa41ce94f8e8a048",
+    "android-settings-bottom-dark-390.png": "9893440a47f6bd22bc3365f2025e706f7a8e1e9729c0032a1ecacb1d2a1445bc",
+    "android-settings-bottom-dark.png": "304ccf54a5609f3a72f366cb80981925e153fea0a7b08f5d31603e3d6afd1b57",
+    "android-settings-bottom-font200-390.png": "ca69d3b490bd7ea347c2598f2afd265217fd21472f61791186de355b9b6f770d",
+    "android-settings-bottom-font200.png": "aa385bdb57c29556501aa0486589733ce311ba58fdcf128c811a1dec4c6ac544",
+    "android-settings-bottom-light-390.png": "e1064a831dae047aaf8b2a523e96da38574d4f701471a67b8d6f1ee88b44ef9a",
+    "android-settings-bottom-light.png": "51244d9bf1294b3e7ac8b15ab9a740faf0435a6db601293d465bdf2fa365ce20",
+    "android-settings-dark-390.png": "168e58448680fb3ed34ce348e1b35ddce721a1202edd3b44303b418b4f89df7f",
+    "android-settings-dark.png": "b7293b361b78fa5070f1c036729f8c7d8c85bd7897ef92acba917efc3d36691d",
+    "android-settings-font200-390.png": "75f13250a31895b1eb5c33ce95bb9027337083346e69f0145e8f8b4770ab3ea6",
+    "android-settings-font200.png": "862eaa082c180b5dfe5201b7ad910ab8249827eb7f873b0f59e69f733cb9a204",
+    "android-settings-light-390.png": "2c0452e2db3df9010e21fb924fec1138d15d77957c7871e66a4b00d2fb12ca5e",
+    "android-settings-light.png": "29c417f48fbda4e0e2b92a9ade467b0a125637ce2bd7971c8a7a69a4ca3569b6",
+    "compare-editor-dark-390.png": "ddb24af0ff3fbf2f816a328c198d92ab1edaaef3e8caf82912e0ac434e9b43f8",
+    "compare-editor-font200-390.png": "e499525d91d6d089c01eeca2b0de65dc8f179810d769717e972497d836683bf6",
+    "compare-editor-light-390.png": "49a8ecc986c3390b6e667c0c6f9bd23b41a21bc614a8e64cf7dd7ea4a5f5877e",
+    "compare-quick-add-dark-390.png": "ae23a5f1862aae05a45b554073d43b7d9af772867e3681845910e5f9809f3db6",
+    "compare-quick-add-font200-390.png": "12ba293739c60dda500871491e23cfd8479ed50c7f5396527e59a07beadc5bb3",
+    "compare-quick-add-light-390.png": "189e2750705c46f231d6a907baa7c31a0a024bb7efadcc393cc499855015895d",
+    "compare-settings-dark-390.png": "b39d154f62385f9fe6115243a90ef5c23cb75056eaa9e63f938f1819965acb19",
+    "compare-settings-font200-390.png": "5280b850eb0a3cc650d454fd66790946b20fadd5bf53094f4b7f8e67c426f045",
+    "compare-settings-light-390.png": "467999341f140035bcb1d38f25236a28f2222c8fc8bb1c2ffcd4f03ce6f1358f",
+    "harmony-editor-advanced-dark-390.png": "b0d34b0341278c97129918a98780f89d86e803db0254e750853401423c984af4",
+    "harmony-editor-advanced-dark.png": "82c8f81122ddca5ed22d28f4d7723d6a425136612d4bcd95ad2c12c207de0137",
+    "harmony-editor-advanced-font200-390.png": "0d0ed2409af1dfe9ad8378bdcc8008240a5c2abe52c3090bccafab0b6a5f33b6",
+    "harmony-editor-advanced-font200.png": "084834c51d757bcfd6397f9f8d8d4dc874c08b29bbff51c6405c4e6581293103",
+    "harmony-editor-advanced-light-390.png": "c6a55f1c08a0a90b7a2436be65c9fb721aca9e4317c622ffaf20cafba15ee2c1",
+    "harmony-editor-advanced-light.png": "bc2043e0c6308aab82eaa34e3995463b86aca920e82fc3a2acee113a381bdcbc",
+    "harmony-editor-dark-390.png": "94e41e8154c9a87703d1c5c8da35b3cc649b816c3f04cb7fcdc77e7319860ce0",
+    "harmony-editor-dark.png": "3331bac8ceb5701a974ccf34f0babe1637dee493e722090d957bfd6b0cff9220",
+    "harmony-editor-font200-390.png": "060aaace689b51da57ea08fa8b07d7ea76c2e2bd70edb013a62875717e542928",
+    "harmony-editor-font200.png": "cf42dff564543d187f83745db83cc6bbdca67e7f4bfe6c66e7b87fd3d704a83d",
+    "harmony-editor-light-390.png": "fdc18ec583f37b1088f5d1cd4b3318cb269b783c92be302aa806b68ddbeb8281",
+    "harmony-editor-light.png": "fb360d94f205b130367102b3b6653eb278c8026ec4ed822392c9da9ad9c9a188",
+    "harmony-external-calendar-light-390.png": "06d3ed834a1af02ee927907de98aaedb748fa8cd345a895c25e2586aba55fc25",
+    "harmony-external-calendar-light.png": "4c7047b5c702c1b03ce6a08d3b5a2f023405c40f9e7904026a5afed13d09d62f",
+    "harmony-quick-add-dark-390.png": "5dfc5198d4c9c789fbce997cf61abd15b1b64cc2fefd4219660abaa1cf3b557a",
+    "harmony-quick-add-dark.png": "56c98f053bade9e1883845889cf826519d32cabecd61d2509907666939ca5c37",
+    "harmony-quick-add-font200-390.png": "d137a05a8433b7213cb08348eb83dd8db3358d5645c21071b6c142cf7cfc21db",
+    "harmony-quick-add-font200.png": "4b90fe59c52cc7358f60546d1cf2e4bba1972412499f68bac33005d41c651daf",
+    "harmony-quick-add-ime-light-390.png": "acbc11dc54e2f8da28d0106b12f17559ad483a938b83027caf2577504854b564",
+    "harmony-quick-add-ime-light.png": "3a37846c2825a34d78e9fbaed5e4c2db097803710f5c88eed3abe594e82308c1",
+    "harmony-quick-add-light-390.png": "3434ec874679a3b63e97d9c2836bd09a8ba92fefb60ac0594e6ee51299c97bb1",
+    "harmony-quick-add-light.png": "9954913620287f2644a37e395d190d9d464250f4a43030dd1b4ec9df11121874",
+    "harmony-settings-bottom-dark-390.png": "91255883f57386e1ba1d2e023992eece35e79c0d79f70dec9a51b85c7414e296",
+    "harmony-settings-bottom-dark.png": "9abb1cb34853cce032d82dead9686fa6fb821fe8dc6476ff377d13bddd754046",
+    "harmony-settings-bottom-font200-390.png": "39612ec0f28fb3b4d5b94e7f859aec7dec5a29f58810b087cca66ec976930ce4",
+    "harmony-settings-bottom-font200.png": "f1d35dad551d91ee845a81383d4d28c62e977c79497b6c92058bb19ef3c614c7",
+    "harmony-settings-bottom-light-390.png": "ce000771cb08351cbc08dec3c4ca282ce398b2993e4055fe85f9b1abb8b6f661",
+    "harmony-settings-bottom-light.png": "59326a44c183075805ef3a254ca11ca2f4b1456e132856b56a3abc168e1c67b4",
+    "harmony-settings-dark-390.png": "d6da3b0c6d4a7bcf6737548dd035919e3ac1b278fa6af187947b94d43f03d1f3",
+    "harmony-settings-dark.png": "9f6f3b13481969e263174e5d6f4c6702eec07760ccb8a783408ad26d7d675e07",
+    "harmony-settings-font200-390.png": "20763a1c9ecfc8b8106d0f91376738a9ae88bfb63eb8c91576610efe8ca74c8f",
+    "harmony-settings-font200.png": "915307f359c8005351d42eb503e71f4bcaf3f2d2e094ee4e68e089b64a233ca9",
+    "harmony-settings-light-390.png": "f8c78ee95f08c35445312a38635ee0fb2783b8fadcaed0717e36e54db7ca30ab",
+    "harmony-settings-light.png": "b6225f7598fdfa7fb59893c5a00a1e46e599024852a9688965d4a8c53decfda2",
+    "harmony-sync-settings-light-390.png": "63dbe4fb107fe6dcdb215bb478225aff17821358a95a179056d162f68dcaa2a6",
+    "harmony-sync-settings-light.png": "a8d78db12507b49712d7a175f905b5c8785c3e5a2ba00642cc1a62cb66546b6f"
+  },
+  "measurements": {
+    "light": {
+      "settingsAndroid": {
+        "appearance": [
+          20.0,
+          121.0,
+          46.0,
+          139.7
+        ],
+        "theme": [
+          78.0,
+          160.7,
+          134.0,
+          181.0
+        ],
+        "calendar": [
+          20.0,
+          642.3,
+          72.0,
+          661.0
+        ]
+      },
+      "editorAndroid": {
+        "project": [
+          80.0,
+          111.0,
+          144.0,
+          134.3
+        ],
+        "date": [
+          95.0,
+          170.0,
+          192.7,
+          188.7
+        ],
+        "title": [
+          18.0,
+          255.0,
+          372.0,
+          301.7
+        ],
+        "checklist": [
+          60.0,
+          355.7,
+          330.0,
+          397.7
+        ],
+        "toolbar": [
+          103.0,
+          771.0,
+          134.0,
+          787.0
+        ]
+      },
+      "quickAddAndroid": {
+        "title": [
+          22.0,
+          434.7,
+          368.0,
+          482.7
+        ],
+        "recognition": [
+          22.0,
+          486.0,
+          202.0,
+          502.0
+        ],
+        "add": [
+          298.0,
+          752.7,
+          350.0,
+          771.3
+        ]
+      },
+      "settingsHarmony": {
+        "appearance": [
+          16.0,
+          104.0,
+          374.0,
+          147.7
+        ],
+        "theme": [
+          78.0,
+          161.7,
+          358.0,
+          184.7
+        ],
+        "calendar": [
+          16.0,
+          628.3,
+          374.0,
+          672.0
+        ]
+      },
+      "editorHarmony": {
+        "project": [
+          91.0,
+          113.3,
+          164.7,
+          138.7
+        ],
+        "date": [
+          99.0,
+          172.7,
+          212.7,
+          193.3
+        ],
+        "title": [
+          18.0,
+          263.0,
+          372.0,
+          303.0
+        ],
+        "checklist": [
+          60.0,
+          363.0,
+          334.0,
+          405.0
+        ],
+        "toolbar": [
+          122.0,
+          791.0,
+          158.0,
+          808.3
+        ]
+      },
+      "quickAddHarmony": {
+        "title": [
+          20.0,
+          443.7,
+          370.0,
+          485.7
+        ],
+        "recognition": [
+          20.0,
+          500.7,
+          370.0,
+          518.0
+        ],
+        "add": [
+          290.0,
+          773.3,
+          350.0,
+          791.0
+        ]
+      }
+    },
+    "dark": {
+      "settingsAndroid": {
+        "appearance": [
+          20.0,
+          121.0,
+          46.0,
+          139.7
+        ],
+        "theme": [
+          78.0,
+          160.7,
+          134.0,
+          181.0
+        ],
+        "calendar": [
+          20.0,
+          642.3,
+          72.0,
+          661.0
+        ]
+      },
+      "editorAndroid": {
+        "project": [
+          80.0,
+          111.0,
+          144.0,
+          134.3
+        ],
+        "date": [
+          95.0,
+          170.0,
+          192.7,
+          188.7
+        ],
+        "title": [
+          18.0,
+          255.0,
+          372.0,
+          301.7
+        ],
+        "checklist": [
+          60.0,
+          355.7,
+          330.0,
+          397.7
+        ],
+        "toolbar": [
+          103.0,
+          771.0,
+          134.0,
+          787.0
+        ]
+      },
+      "quickAddAndroid": {
+        "title": [
+          22.0,
+          434.7,
+          368.0,
+          482.7
+        ],
+        "recognition": [
+          22.0,
+          486.0,
+          202.0,
+          502.0
+        ],
+        "add": [
+          298.0,
+          752.7,
+          350.0,
+          771.3
+        ]
+      },
+      "settingsHarmony": {
+        "appearance": [
+          16.0,
+          104.0,
+          374.0,
+          147.7
+        ],
+        "theme": [
+          78.0,
+          161.7,
+          358.0,
+          184.7
+        ],
+        "calendar": [
+          16.0,
+          628.3,
+          374.0,
+          672.0
+        ]
+      },
+      "editorHarmony": {
+        "project": [
+          91.0,
+          113.3,
+          164.7,
+          138.7
+        ],
+        "date": [
+          99.0,
+          172.7,
+          212.7,
+          193.3
+        ],
+        "title": [
+          18.0,
+          263.0,
+          372.0,
+          303.0
+        ],
+        "checklist": [
+          60.0,
+          363.0,
+          334.0,
+          405.0
+        ],
+        "toolbar": [
+          122.0,
+          791.0,
+          158.0,
+          808.3
+        ]
+      },
+      "quickAddHarmony": {
+        "title": [
+          20.0,
+          443.7,
+          370.0,
+          485.7
+        ],
+        "recognition": [
+          20.0,
+          500.7,
+          370.0,
+          518.0
+        ],
+        "add": [
+          290.0,
+          773.3,
+          350.0,
+          791.0
+        ]
+      }
+    },
+    "font200": {
+      "settingsHarmony": {
+        "appearance": [
+          16.0,
+          104.0,
+          374.0,
+          153.0
+        ],
+        "theme": [
+          78.0,
+          167.0,
+          358.0,
+          196.0
+        ],
+        "calendar": [
+          16.0,
+          711.7,
+          374.0,
+          760.7
+        ]
+      },
+      "editorHarmony": {
+        "project": [
+          91.0,
+          110.0,
+          184.0,
+          142.0
+        ],
+        "date": [
+          99.0,
+          170.0,
+          242.3,
+          196.0
+        ],
+        "title": [
+          18.0,
+          263.0,
+          372.0,
+          303.0
+        ],
+        "checklist": [
+          60.0,
+          370.3,
+          334.0,
+          412.3
+        ],
+        "toolbar": [
+          117.3,
+          788.7,
+          162.7,
+          810.3
+        ]
+      },
+      "quickAddHarmony": {
+        "title": [
+          20.0,
+          338.7,
+          370.0,
+          380.7
+        ],
+        "recognition": [
+          20.0,
+          395.7,
+          370.0,
+          417.3
+        ],
+        "add": [
+          274.3,
+          745.7,
+          350.0,
+          767.7
+        ]
+      }
+    }
+  },
+  "checks": {
+    "viewport": "全部 HarmonyOS 原图 1170x2532，归一化 390x844",
+    "settings": "分组顺序、18vp 卡片、48vp 选项、状态栏安全区和无底栏",
+    "editor": "95% Sheet、顶部工具区、蓝色属性 pill、重复入口、底部标签/待办工具位",
+    "quickAdd": "Sheet、解析回显、三列属性 chip、固定底部操作和 IME 遮挡",
+    "dark": "Android/HarmonyOS 均使用深色画布与 Surface",
+    "font200": "HarmonyOS 系统字体滑杆 5（1.45× 平台上限），标题、属性 chip、按钮和输入区均保持可见。"
+  },
+  "failures": [],
+  "residual": [
+    "HarmonyOS 系统字体滑杆与 Android font_scale 的字体栅格化不同，文字宽高允许平台抗锯齿差异。",
+    "HarmonyOS 动态取色在当前离线模拟器不可用，开关不改变品牌配色。",
+    "HarmonyOS S3 页面仅保存界面配置，尚未接入 S3 传输或 Secret Access Key 安全存储。"
+  ]
+}

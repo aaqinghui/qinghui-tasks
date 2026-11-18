@@ -1,0 +1,43 @@
+{
+  "device": "127.0.0.1:15556",
+  "viewport": "390x844",
+  "checks": {
+    "settingsRoutes": {
+      "pass": true,
+      "bottomBarHidden": true,
+      "routes": [
+        "设置 → 同步与备份",
+        "同步与备份 → S3 兼容存储 → 返回",
+        "设置 → 外部日历订阅 → 返回设置"
+      ]
+    },
+    "appTextSize": {
+      "pass": true,
+      "before": "[96,859][1074,928]",
+      "large": "[96,882][1074,959]",
+      "standard": "[96,859][1074,928]"
+    },
+    "taskEditor": {
+      "pass": true,
+      "datePillBounds": "[297,518][638,580]",
+      "advancedEntries": [
+        "分类",
+        "上级任务",
+        "结束日期",
+        "提醒",
+        "看板",
+        "网页链接"
+      ],
+      "dirtyConfirm": "继续编辑 / 放弃修改",
+      "savedRow": "'每周复盘项目进度（验收）'|'2026-11-19'|'20:00'|'medium'|'[\"tag_review\"]'|''"
+    },
+    "quickAdd": {
+      "pass": true,
+      "recognitionBounds": "[60,644][1110,696]",
+      "actionBottom": 1515,
+      "keyboardVisibleBeforeHide": true,
+      "savedRow": "'task-1794968163264-1'|'快速录入验收任务'|'2026-11-19'|'18:00'|'high'|'[\"tag_week\"]'|'[\"18:00\"]'|'inbox'"
+    }
+  },
+  "failures": []
+}
