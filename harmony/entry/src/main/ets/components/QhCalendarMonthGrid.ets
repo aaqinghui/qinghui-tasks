@@ -296,7 +296,7 @@ export struct QhCalendarMonthGrid {
     .layoutWeight(1)
     .height('100%')
     .padding({ left: 2, right: 2, top: 2, bottom: 2 })
-    .backgroundColor(this.isSelected(cell) ? qhColors(this.dark).primarySoft : qhColors(this.dark).surface)
+    .backgroundColor(qhColors(this.dark).surface)
     .border({ width: { bottom: 0.5 }, color: qhColors(this.dark).line })
     .onAreaChange((oldValue: Area, newValue: Area) => {
       const height = Number(newValue.height);
