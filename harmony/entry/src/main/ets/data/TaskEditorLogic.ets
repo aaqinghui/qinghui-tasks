@@ -11,11 +11,14 @@ export function editorDateLabel(isoDate: string, today: string): string {
   if (!isValidIsoDate(isoDate)) {
     return isoDate;
   }
-  if (isoDate === today) {
-    return '今天';
-  }
   const parts = isoDate.split('-');
-  return `${Number(parts[1])}月${Number(parts[2])}日`;
+  const date = new Date(Date.UTC(
+    Number(parts[0]),
+    Number(parts[1]) - 1,
+    Number(parts[2])
+  ));
+  const weekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+  return `${Number(parts[1])}月${Number(parts[2])}日 ${weekdays[date.getUTCDay()]}`;
 }
 
 export function normalizeIdList(ids: string[]): string[] {

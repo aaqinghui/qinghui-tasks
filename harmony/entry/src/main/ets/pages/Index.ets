@@ -219,6 +219,8 @@ struct Index {
   @Local quickAddInitialNote: string = '';
   @Local editorOpen: boolean = false;
   @Local editorTaskId: string = '';
+  @Local editorDraftTask: Task | undefined = undefined;
+  @Local editorAdvancedOpen: boolean = false;
   @Local editorDirty: boolean = false;
   @Local editorDiscardOpen: boolean = false;
   @Local completedExpanded: boolean = false;
@@ -310,6 +312,10 @@ struct Index {
     }
     if (this.editorDiscardOpen) {
       this.editorDiscardOpen = false;
+      return true;
+    }
+    if (this.editorOpen && this.editorAdvancedOpen) {
+      this.editorAdvancedOpen = false;
       return true;
     }
     if (this.editorOpen) {
@@ -957,12 +963,16 @@ struct Index {
 
   private openEditorById(taskId: string): void {
     this.editorTaskId = taskId;
+    this.editorDraftTask = undefined;
+    this.editorAdvancedOpen = false;
     this.editorDirty = false;
     this.editorOpen = true;
   }
 
   private closeEditor(): void {
     this.editorOpen = false;
+    this.editorDraftTask = undefined;
+    this.editorAdvancedOpen = false;
     this.editorDirty = false;
     this.editorDiscardOpen = false;
     if (this.restoreSearchAfterEditor) {
@@ -1790,6 +1800,8 @@ struct Index {
       if (this.editorOpen) {
         TaskEditorPage({
           taskId: this.editorTaskId,
+          draftTask: this.editorDraftTask,
+          advancedOpen: this.editorAdvancedOpen,
           dark: this.dark,
           onClose: () => {
             this.closeEditor();
@@ -1804,6 +1816,9 @@ struct Index {
           },
           onDirtyChange: (dirty: boolean) => {
             this.editorDirty = dirty;
+          },
+          onAdvancedChange: (open: boolean) => {
+            this.editorAdvancedOpen = open;
           }
         })
       }

@@ -13,8 +13,10 @@ export default function taskEditorLogicTest() {
     });
 
     it('formatsCompactDatePills', 0, () => {
-      expect(editorDateLabel('2026-11-17', '2026-11-17')).assertEqual('今天');
-      expect(editorDateLabel('2026-11-18', '2026-11-17')).assertEqual('11月18日');
+      expect(editorDateLabel('2026-11-17', '2026-11-17'))
+        .assertEqual('11月17日 星期二');
+      expect(editorDateLabel('2026-11-18', '2026-11-17'))
+        .assertEqual('11月18日 星期三');
       expect(editorDateLabel('', '2026-11-17')).assertEqual('设日期');
     });
 
