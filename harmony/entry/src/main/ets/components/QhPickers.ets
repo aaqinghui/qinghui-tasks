@@ -1,4 +1,11 @@
-import { QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
+import {
+  QhMotion,
+  QhRadius,
+  QhSpacing,
+  QhType,
+  QhWeights,
+  qhColors
+} from '../theme/QinghuiTheme';
 import { todayIso } from '../data/TaskLogic';
 import { QhButton, QhIconButton, QhTextButton } from './QhPrimitives';
 
@@ -7,11 +14,16 @@ export struct QhDatePickerDialog {
   @Param dark: boolean = false;
   @Param initialDate: string = '2026-11-17';
   @Param today: string = todayIso();
+  @Param showQuickDates: boolean = false;
   @Event onDismiss: () => void = () => {};
   @Event onSelect: (date: string) => void = (date: string) => {};
   @Local year: number = 2026;
   @Local month: number = 11;
   @Local selectedDay: number = 17;
+  @Local swipeOffset: number = 0;
+  @Local swipeActive: boolean = false;
+  @Local yearMonthOpen: boolean = false;
+  @Local quickYear: number = 2026;
   private weekLabels: string[] = ['一', '二', '三', '四', '五', '六', '日'];
 
   aboutToAppear(): void {
@@ -23,45 +35,55 @@ export struct QhDatePickerDialog {
       if (year > 2000 && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
         this.year = year;
         this.month = month;
-        this.selectedDay = day;
+        this.selectedDay = Math.min(day, this.daysInMonth(year, month));
+        this.quickYear = year;
       }
     }
   }
 
-  private calendarCells(): string[] {
-    const firstWeekday = new Date(this.year, this.month - 1, 1).getDay();
+  private daysInMonth(year: number, month: number): number {
+    return new Date(year, month, 0).getDate();
+  }
+
+  private calendarCells(year: number, month: number): string[] {
+    const firstWeekday = new Date(year, month - 1, 1).getDay();
     const offset = (firstWeekday + 6) % 7;
-    const daysInMonth = new Date(this.year, this.month, 0).getDate();
+    const days = this.daysInMonth(year, month);
     const cells: string[] = [];
     for (let index = 0; index < 42; index += 1) {
       const day = index - offset + 1;
-      if (day >= 1 && day <= daysInMonth) {
-        cells.push(`${day}`);
-      } else {
-        cells.push('');
-      }
+      cells.push(day >= 1 && day <= days ? `${day}` : '');
     }
     return cells;
   }
 
+  private setMonth(year: number, month: number): void {
+    const normalized = year * 12 + month - 1;
+    const nextYear = Math.floor(normalized / 12);
+    const nextMonth = normalized - nextYear * 12 + 1;
+    this.year = nextYear;
+    this.month = nextMonth;
+    this.selectedDay = Math.min(this.selectedDay, this.daysInMonth(nextYear, nextMonth));
+  }
+
   private previousMonth(): void {
-    if (this.month === 1) {
-      this.month = 12;
-      this.year -= 1;
-    } else {
-      this.month -= 1;
-    }
-    this.selectedDay = 1;
+    this.setMonth(this.year, this.month - 1);
   }
 
   private nextMonth(): void {
-    if (this.month === 12) {
-      this.month = 1;
-      this.year += 1;
-    } else {
-      this.month += 1;
+    this.setMonth(this.year, this.month + 1);
+  }
+
+  private finishSwipe(offset: number, velocity: number): void {
+    this.swipeActive = false;
+    const next = offset < -54 || velocity < -300;
+    const previous = offset > 54 || velocity > 300;
+    this.swipeOffset = 0;
+    if (next) {
+      this.nextMonth();
+    } else if (previous) {
+      this.previousMonth();
     }
-    this.selectedDay = 1;
   }
 
   private formattedDate(): string {
@@ -78,10 +100,234 @@ export struct QhDatePickerDialog {
       Number(parts[2]) === day;
   }
 
+  private monthValues(): number[] {
+    return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  }
+
+  private yearChoices(): number[] {
+    const values: number[] = [];
+    for (let year = this.quickYear - 6; year <= this.quickYear + 6; year += 1) {
+      values.push(year);
+    }
+    return values;
+  }
+
+  private openYearMonth(): void {
+    this.quickYear = this.year;
+    this.yearMonthOpen = true;
+  }
+
+  private chooseMonth(month: number): void {
+    this.year = this.quickYear;
+    this.month = month;
+    this.selectedDay = Math.min(this.selectedDay, this.daysInMonth(this.year, this.month));
+    this.yearMonthOpen = false;
+  }
+
+  private selectQuickDate(offset: number): void {
+    const value = new Date(`${this.today}T12:00:00Z`);
+    value.setUTCDate(value.getUTCDate() + offset);
+    this.year = value.getUTCFullYear();
+    this.month = value.getUTCMonth() + 1;
+    this.selectedDay = value.getUTCDate();
+  }
+
+  private selectNextMonday(): void {
+    const value = new Date(`${this.today}T12:00:00Z`);
+    const weekday = value.getUTCDay();
+    const offset = weekday === 1 ? 7 : (8 - weekday) % 7;
+    this.selectQuickDate(offset);
+  }
+
+  @Builder
+  quickDates() {
+    Row({ space: QhSpacing.xs }) {
+      QhTextButton({
+        label: '今天',
+        dark: this.dark,
+        onTap: () => {
+          this.selectQuickDate(0);
+        }
+      })
+      QhTextButton({
+        label: '明天',
+        dark: this.dark,
+        onTap: () => {
+          this.selectQuickDate(1);
+        }
+      })
+      QhTextButton({
+        label: '下周一',
+        dark: this.dark,
+        onTap: () => {
+          this.selectNextMonday();
+        }
+      })
+    }
+    .width('100%')
+  }
+
+  @Builder
+  calendarMonth() {
+    Column() {
+      Row() {
+        ForEach(this.weekLabels, (label: string) => {
+          Text(label)
+            .layoutWeight(1)
+            .fontSize(QhType.labelMediumSize)
+            .fontColor(qhColors(this.dark).muted)
+            .textAlign(TextAlign.Center)
+        }, (label: string) => label)
+      }
+      .width('100%')
+      Column() {
+        Grid() {
+          ForEach(this.calendarCells(this.year, this.month), (day: string, index: number) => {
+            GridItem() {
+              Stack({ alignContent: Alignment.Center }) {
+                if (day.length > 0) {
+                  Row()
+                    .width(38)
+                    .height(38)
+                    .borderRadius(19)
+                    .backgroundColor(Number(day) === this.selectedDay
+                      ? qhColors(this.dark).primary
+                      : qhColors(this.dark).transparent)
+                    .border({
+                      width: this.isToday(Number(day)) && Number(day) !== this.selectedDay ? 1 : 0,
+                      color: qhColors(this.dark).primary
+                    })
+                  Text(day)
+                    .fontSize(QhType.bodyMediumSize)
+                    .fontWeight(Number(day) === this.selectedDay
+                      ? QhWeights.semibold
+                      : QhWeights.regular)
+                    .fontColor(Number(day) === this.selectedDay
+                      ? qhColors(this.dark).onPrimary
+                      : qhColors(this.dark).ink)
+                }
+              }
+              .width('100%')
+              .height(38)
+              .onClick(() => {
+                if (day.length > 0) {
+                  this.selectedDay = Number(day);
+                }
+              })
+              .accessibilityText(day.length > 0 ? `${this.year}年${this.month}月${day}日` : '')
+            }
+          }, (day: string, index: number) => `${index}-${day}`)
+        }
+        .columnsTemplate('1fr 1fr 1fr 1fr 1fr 1fr 1fr')
+        .rowsGap(4)
+        .columnsGap(2)
+        .height(248)
+        .width('100%')
+      }
+      .width('100%')
+      .translate({ x: this.swipeOffset })
+      .animation({
+        duration: this.swipeActive ? 0 : QhMotion.standardMs,
+        curve: Curve.EaseOut
+      })
+      .gesture(
+        PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 12 })
+          .onActionStart(() => {
+            this.swipeActive = true;
+          })
+          .onActionUpdate((event: GestureEvent) => {
+            this.swipeOffset = event.offsetX;
+          })
+          .onActionEnd((event: GestureEvent) => {
+            this.finishSwipe(event.offsetX, event.velocityX);
+          })
+          .onActionCancel(() => {
+            this.swipeActive = false;
+            this.swipeOffset = 0;
+          })
+      )
+    }
+    .width('100%')
+  }
+
+  @Builder
+  yearMonthPicker() {
+    Column({ space: QhSpacing.sm }) {
+      Row() {
+        QhTextButton({
+          label: '返回日历',
+          dark: this.dark,
+          onTap: () => {
+            this.yearMonthOpen = false;
+          }
+        })
+        Blank()
+        Text('选择年月')
+          .fontSize(QhType.titleSmallSize)
+          .fontWeight(QhWeights.semibold)
+          .fontColor(qhColors(this.dark).ink)
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+      Scroll() {
+        Row({ space: QhSpacing.xs }) {
+          ForEach(this.yearChoices(), (year: number) => {
+            Text(`${year}`)
+              .height(40)
+              .padding({ left: QhSpacing.sm, right: QhSpacing.sm })
+              .borderRadius(QhRadius.chip)
+              .backgroundColor(this.quickYear === year
+                ? qhColors(this.dark).primarySoft
+                : qhColors(this.dark).transparent)
+              .fontSize(QhType.labelLargeSize)
+              .fontColor(this.quickYear === year
+                ? qhColors(this.dark).primary
+                : qhColors(this.dark).mutedStrong)
+              .textAlign(TextAlign.Center)
+              .onClick(() => {
+                this.quickYear = year;
+              })
+          }, (year: number) => `${year}`)
+        }
+      }
+      .width('100%')
+      .height(48)
+      .scrollable(ScrollDirection.Horizontal)
+      .scrollBar(BarState.Off)
+      Grid() {
+        ForEach(this.monthValues(), (month: number) => {
+          GridItem() {
+            Text(`${month}月`)
+              .width('100%')
+              .height(44)
+              .borderRadius(QhRadius.md)
+              .backgroundColor(this.quickYear === this.year && month === this.month
+                ? qhColors(this.dark).primary
+                : qhColors(this.dark).primarySoft)
+              .fontSize(QhType.bodyMediumSize)
+              .fontColor(this.quickYear === this.year && month === this.month
+                ? qhColors(this.dark).onPrimary
+                : qhColors(this.dark).ink)
+              .textAlign(TextAlign.Center)
+              .onClick(() => {
+                this.chooseMonth(month);
+              })
+          }
+        }, (month: number) => `${month}`)
+      }
+      .columnsTemplate('1fr 1fr 1fr 1fr')
+      .rowsGap(8)
+      .columnsGap(8)
+      .height(220)
+      .width('100%')
+    }
+    .width('100%')
+  }
+
   build() {
     Column({ space: QhSpacing.md }) {
       Row() {
-        Text('选择日期')
+        Text(this.yearMonthOpen ? '选择年月' : '选择日期')
           .layoutWeight(1)
           .fontSize(QhType.titleLargeSize)
           .fontWeight(QhWeights.semibold)
@@ -95,84 +341,46 @@ export struct QhDatePickerDialog {
         })
       }
       .width('100%')
-      Row({ space: QhSpacing.xs }) {
-        QhIconButton({
-          icon: 'chevron_left',
-          dark: this.dark,
-          onTap: () => {
-            this.previousMonth();
-          }
-        })
-        Text(`${this.year}年${this.month}月`)
-          .layoutWeight(1)
-          .fontSize(QhType.titleMediumSize)
-          .fontWeight(QhWeights.semibold)
-          .fontColor(qhColors(this.dark).ink)
-          .textAlign(TextAlign.Center)
-        QhIconButton({
-          icon: 'chevron_right',
-          dark: this.dark,
-          onTap: () => {
-            this.nextMonth();
-          }
-        })
-      }
-      .width('100%')
-      Row() {
-        ForEach(this.weekLabels, (label: string) => {
-          Text(label)
-            .layoutWeight(1)
-            .fontSize(QhType.labelMediumSize)
-            .fontColor(qhColors(this.dark).muted)
-            .textAlign(TextAlign.Center)
-        }, (label: string) => label)
-      }
-      .width('100%')
-      Grid() {
-        ForEach(this.calendarCells(), (day: string, index: number) => {
-          GridItem() {
-            Stack({ alignContent: Alignment.Center }) {
-              if (day.length > 0) {
-                Row()
-                  .width(38)
-                  .height(38)
-                  .borderRadius(19)
-                  .backgroundColor(Number(day) === this.selectedDay
-                    ? qhColors(this.dark).primary
-                    : qhColors(this.dark).transparent)
-                  .border({
-                    width: this.isToday(Number(day)) && Number(day) !== this.selectedDay ? 1 : 0,
-                    color: qhColors(this.dark).primary
-                  })
-                Text(day)
-                  .fontSize(QhType.bodyMediumSize)
-                  .fontWeight(Number(day) === this.selectedDay ? QhWeights.semibold : QhWeights.regular)
-                  .fontColor(Number(day) === this.selectedDay
-                    ? qhColors(this.dark).onPrimary
-                    : qhColors(this.dark).ink)
-              }
+      if (!this.yearMonthOpen) {
+        Row({ space: QhSpacing.xs }) {
+          QhIconButton({
+            icon: 'chevron_left',
+            dark: this.dark,
+            onTap: () => {
+              this.previousMonth();
             }
-            .width('100%')
-            .height(38)
+          })
+          Text(`${this.year}年${this.month}月`)
+            .layoutWeight(1)
+            .fontSize(QhType.titleMediumSize)
+            .fontWeight(QhWeights.semibold)
+            .fontColor(qhColors(this.dark).ink)
+            .textAlign(TextAlign.Center)
             .onClick(() => {
-              if (day.length > 0) {
-                this.selectedDay = Number(day);
-              }
+              this.openYearMonth();
             })
-            .accessibilityText(day.length > 0 ? `${this.year}年${this.month}月${day}日` : '')
-          }
-        }, (day: string, index: number) => `${index}-${day}`)
-      }
-      .columnsTemplate('1fr 1fr 1fr 1fr 1fr 1fr 1fr')
-      .rowsGap(4)
-      .columnsGap(2)
-      .height(248)
-      .width('100%')
-      Text(this.formattedDate())
+            .accessibilityText('选择年月')
+          QhIconButton({
+            icon: 'chevron_right',
+            dark: this.dark,
+            onTap: () => {
+              this.nextMonth();
+            }
+          })
+        }
         .width('100%')
-        .fontSize(QhType.bodySmallSize)
-        .fontColor(qhColors(this.dark).primary)
-        .textAlign(TextAlign.Center)
+        if (this.showQuickDates) {
+          this.quickDates()
+        }
+        this.calendarMonth()
+        Text(this.formattedDate())
+          .width('100%')
+          .fontSize(QhType.bodySmallSize)
+          .fontColor(qhColors(this.dark).primary)
+          .textAlign(TextAlign.Center)
+      } else {
+        this.yearMonthPicker()
+      }
       Row({ space: QhSpacing.xs }) {
         QhTextButton({
           label: '不设日期',
@@ -206,6 +414,63 @@ export struct QhDatePickerDialog {
     .backgroundColor(qhColors(this.dark).surface)
     .borderRadius(QhRadius.xl)
     .shadow({ radius: 12, color: qhColors(this.dark).shadowStrong, offsetX: 0, offsetY: 6 })
+  }
+}
+
+@ComponentV2
+struct QhTimeWheel {
+  @Param values: string[] = [];
+  @Param selected: number = 0;
+  @Param dark: boolean = false;
+  @Event onSelect: (index: number) => void = (index: number) => {};
+  @Local currentIndex: number = 0;
+  private scroller: Scroller = new Scroller();
+
+  aboutToAppear(): void {
+    this.currentIndex = Math.max(0, Math.min(this.values.length - 1, this.selected));
+    setTimeout(() => {
+      this.scroller.scrollToIndex(this.currentIndex, false, ScrollAlign.CENTER);
+    }, 0);
+  }
+
+  @Monitor('selected')
+  onSelectedChanged(): void {
+    const next = Math.max(0, Math.min(this.values.length - 1, this.selected));
+    if (next !== this.currentIndex) {
+      this.currentIndex = next;
+      this.scroller.scrollToIndex(next, false, ScrollAlign.CENTER);
+    }
+  }
+
+  build() {
+    List({ space: 0, initialIndex: this.currentIndex }) {
+      ForEach(this.values, (value: string, index: number) => {
+        ListItem() {
+          Text(value)
+            .width('100%')
+            .height(40)
+            .fontSize(index === this.currentIndex ? 19 : 15)
+            .fontWeight(index === this.currentIndex ? QhWeights.bold : QhWeights.regular)
+            .fontColor(index === this.currentIndex
+              ? qhColors(this.dark).ink
+              : qhColors(this.dark).muted)
+            .textAlign(TextAlign.Center)
+        }
+        .height(40)
+      }, (value: string) => value)
+    }
+    .width('100%')
+    .height(160)
+    .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring)
+    .friction(0.02)
+    .scrollSnapAlign(ScrollSnapAlign.CENTER)
+    .onScrollIndex((start: number, end: number, center: number) => {
+      if (center >= 0 && center !== this.currentIndex) {
+        this.currentIndex = center;
+        this.onSelect(center);
+      }
+    })
   }
 }
 
@@ -254,18 +519,6 @@ export struct QhTimePickerDialog {
     }
   }
 
-  private updateHour(index: number | number[]): void {
-    if (typeof index === 'number') {
-      this.hourIndex = index;
-    }
-  }
-
-  private updateMinute(index: number | number[]): void {
-    if (typeof index === 'number') {
-      this.minuteIndex = index;
-    }
-  }
-
   build() {
     Column({ space: QhSpacing.md }) {
       Row() {
@@ -290,16 +543,14 @@ export struct QhTimePickerDialog {
             .height(44)
             .borderRadius(QhRadius.md)
             .backgroundColor(qhColors(this.dark).primarySoft)
-          TextPicker({ range: this.hourValues(), selected: this.hourIndex })
-            .width('100%')
-            .height(160)
-            .backgroundColor(qhColors(this.dark).transparent)
-            .textStyle({ color: qhColors(this.dark).muted, font: { size: 15, weight: QhWeights.regular } })
-            .selectedTextStyle({ color: qhColors(this.dark).ink, font: { size: 19, weight: QhWeights.bold } })
-            .divider(null)
-            .onChange((value: string | string[], index: number | number[]) => {
-              this.updateHour(index);
-            })
+          QhTimeWheel({
+            values: this.hourValues(),
+            selected: this.hourIndex,
+            dark: this.dark,
+            onSelect: (index: number) => {
+              this.hourIndex = index;
+            }
+          })
         }
         .width(86)
         Text(':')
@@ -312,16 +563,14 @@ export struct QhTimePickerDialog {
             .height(44)
             .borderRadius(QhRadius.md)
             .backgroundColor(qhColors(this.dark).primarySoft)
-          TextPicker({ range: this.minuteValues(), selected: this.minuteIndex })
-            .width('100%')
-            .height(160)
-            .backgroundColor(qhColors(this.dark).transparent)
-            .textStyle({ color: qhColors(this.dark).muted, font: { size: 15, weight: QhWeights.regular } })
-            .selectedTextStyle({ color: qhColors(this.dark).ink, font: { size: 19, weight: QhWeights.bold } })
-            .divider(null)
-            .onChange((value: string | string[], index: number | number[]) => {
-              this.updateMinute(index);
-            })
+          QhTimeWheel({
+            values: this.minuteValues(),
+            selected: this.minuteIndex,
+            dark: this.dark,
+            onSelect: (index: number) => {
+              this.minuteIndex = index;
+            }
+          })
         }
         .width(86)
       }

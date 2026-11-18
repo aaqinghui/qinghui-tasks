@@ -809,6 +809,7 @@ export struct TaskQuickAddSheet {
             })
           QhDatePickerDialog({
             dark: this.dark,
+            showQuickDates: true,
             initialDate: this.effectiveDate().length > 0 ? this.effectiveDate() : todayIso(),
             onDismiss: () => {
               this.showDatePicker = false;

@@ -2412,6 +2412,7 @@ struct Index {
             })
           QhDatePickerDialog({
             dark: this.dark,
+            showQuickDates: true,
             initialDate: this.calendarSelectedDate,
             onDismiss: () => {
               this.calendarDatePickerOpen = false;
