@@ -1,0 +1,1068 @@
+Generated 46 HarmonyOS shared SVG icons and QhIconCatalog.ets
+Gallery parity OK: 30 条固定文案，32 个 token 颜色，46 个共享 SVG，QhGlyph 页面调用 0
+> hvigor [32mTYPE CHECK SUCCESSFUL in 156 ms [39m
+> hvigor [32mUP-TO-DATE :entry:default@PreBuild...  [39m
+> hvigor [32mFinished :entry:default@CreateModuleInfo... after 1 ms [39m
+> hvigor [32mUP-TO-DATE :entry:default@GenerateMetadata...  [39m
+> hvigor [32mFinished :entry:default@ConfigureCmake... after 1 ms [39m
+> hvigor [32mFinished :entry:default@MergeProfile... after 14 ms [39m
+> hvigor [32mFinished :entry:default@CreateBuildProfile... after 1 ms [39m
+> hvigor [32mFinished :entry:default@PreCheckSyscap... after 1 ms [39m
+> hvigor [32mFinished :entry:default@GeneratePkgContextInfo... after 4 ms [39m
+> hvigor [32mFinished :entry:default@GeneratePkgSdkInfo... after 1 ms [39m
+> hvigor [32mFinished :entry:default@ProcessIntegratedHsp... after 1 ms [39m
+> hvigor [32mFinished :entry:default@BuildNativeWithCmake... after 1 ms [39m
+> hvigor [32mUP-TO-DATE :entry:default@MakePackInfo...  [39m
+> hvigor [32mFinished :entry:default@SyscapTransform... after 7 ms [39m
+> hvigor [32mFinished :entry:default@ProcessProfile... after 61 ms [39m
+> hvigor [32mFinished :entry:default@ProcessRouterMap... after 1 ms [39m
+> hvigor [32mFinished :entry:default@ProcessShareConfig... after 1 ms [39m
+> hvigor [32mFinished :entry:default@ProcessStartupConfig... after 1 ms [39m
+> hvigor [32mFinished :entry:default@BuildNativeWithNinja... after 1 ms [39m
+> hvigor [32mFinished :entry:default@ProcessResource... after 1 ms [39m
+> hvigor [32mFinished :entry:default@GenerateLoaderJson... after 2 ms [39m
+> hvigor [32mUP-TO-DATE :entry:default@ProcessLibs...  [39m
+> hvigor [32mFinished :entry:default@CompileResource... after 96 ms [39m
+> hvigor [32mUP-TO-DATE :entry:default@DoNativeStrip...  [39m
+> hvigor [32mFinished :entry:default@BuildJS... after 1 ms [39m
+> hvigor [32mUP-TO-DATE :entry:default@CacheNativeLibs...  [39m
+> hvigor [33mWARN: [33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:93:41
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:108:17
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:116:17
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:125:17
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:133:17
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:164:17
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:165:17
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:166:17
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:167:17
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:171:17
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:176:17
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:185:19
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:186:19
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:192:19
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:193:19
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:194:19
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:195:19
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:197:21
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:205:17
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:216:17
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:272:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:272:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:273:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:273:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:274:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:274:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:275:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:275:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:276:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:276:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:277:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:277:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:278:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:278:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:279:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:279:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:281:29
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:281:46
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:288:27
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:288:44
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:289:27
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:289:44
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:290:23
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:290:40
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:291:29
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:291:44
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:292:26
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:292:41
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:293:28
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:293:45
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:294:33
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:294:50
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:295:33
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:295:50
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:296:30
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:296:47
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:297:32
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:297:49
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:298:27
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:298:42
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:299:29
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:299:44
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:300:25
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:300:40
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:301:33
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:301:48
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:302:34
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:302:49
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:303:29
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:303:46
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:304:32
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:304:49
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:305:27
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:305:42
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:310:46
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:313:21
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:317:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:366:46
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:370:21
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:370:44
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:370:59
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:372:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:377:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:390:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:408:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:434:47
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:436:33
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:445:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:470:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:487:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:506:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:520:11
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:539:13
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:568:11
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:641:13
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:655:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:655:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:656:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:656:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:657:35
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:657:52
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:658:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:658:29
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:659:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:659:29
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:660:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:660:29
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:666:46
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:673:21
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:677:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:683:46
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:690:21
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:694:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:715:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:775:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:782:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:835:46
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:840:21
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:842:18
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:842:35
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:843:18
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:843:35
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:844:18
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:844:33
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:845:18
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:845:33
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:849:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:857:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:897:46
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:902:21
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:904:18
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:904:35
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:905:18
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:905:35
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:906:18
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:906:35
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:907:18
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:907:35
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:908:18
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:908:33
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:912:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:920:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:939:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:944:46
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:949:21
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:951:18
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:951:35
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:952:18
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:952:35
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:953:18
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:953:35
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:957:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:963:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:986:11
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/TaskRepository.ets:998:13
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ReminderRegistry.ets:53:36
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ReminderRegistry.ets:60:34
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ReminderRegistry.ets:76:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ReminderRegistry.ets:77:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ReminderRegistry.ets:84:36
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ReminderRegistry.ets:92:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ReminderRegistry.ets:93:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ReminderRegistry.ets:100:36
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ReminderRegistry.ets:108:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ReminderRegistry.ets:109:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/reminders/ReminderService.ets:364:51
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/HttpSettingsStore.ets:51:36
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/HttpSettingsStore.ets:58:36
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/HttpSettingsStore.ets:66:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/HttpSettingsStore.ets:67:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/HttpSettingsStore.ets:132:24
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/HttpSettingsStore.ets:133:24
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/HttpSettingsStore.ets:141:36
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/HttpSettingsStore.ets:147:24
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/HttpSettingsStore.ets:148:24
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/HttpSettingsStore.ets:156:36
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/HttpSettingsStore.ets:166:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/HttpSettingsStore.ets:167:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/HttpSettingsStore.ets:174:36
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/HttpSettingsStore.ets:182:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/HttpSettingsStore.ets:183:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/HttpSettingsStore.ets:190:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/HttpSettingsStore.ets:191:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/HttpSettingsStore.ets:193:24
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/HttpSettingsStore.ets:195:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/forms/TaskFormPublisher.ets:29:38
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/SecureSessionStore.ets:69:17
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:102:41
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:117:17
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:123:17
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:140:17
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:144:17
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:169:17
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:173:17
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:177:17
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:200:32
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:205:16
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:206:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:206:39
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:211:17
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:245:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:245:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:246:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:246:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:247:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:247:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:250:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:250:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:251:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:251:29
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:252:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:252:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:253:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:253:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:254:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:254:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:255:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:255:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:256:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:256:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:257:32
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:257:49
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:266:46
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:275:19
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:291:34
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:296:21
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:297:33
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:297:52
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:303:11
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:329:13
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:345:47
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:347:33
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:357:11
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:373:13
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:410:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:410:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:411:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:411:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:412:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:412:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:413:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:413:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:414:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:414:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:415:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:415:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:416:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:416:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:417:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:417:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:418:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:418:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:419:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:419:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:420:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:420:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:421:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:421:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:422:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:422:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:423:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:423:29
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:424:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:424:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:425:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:425:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:426:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:426:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:427:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:427:29
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:439:46
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:450:19
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:467:11
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:491:13
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:505:46
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:513:17
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:516:30
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:516:45
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:526:11
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:538:13
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:552:11
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:564:13
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:575:11
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:595:13
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:605:11
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/ExternalCalendarCache.ets:613:13
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/SyncProcessLock.ets:58:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/entryformability/EntryFormAbility.ets:123:40
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/components/TaskQuickAddSheet.ets:546:8
+ 'key' can only be used for testing directories 
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/AppPreferences.ets:145:36
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/AppPreferences.ets:152:36
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/AppPreferences.ets:160:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/AppPreferences.ets:161:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/AppPreferences.ets:168:36
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/AppPreferences.ets:176:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/AppPreferences.ets:177:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/AppPreferences.ets:216:36
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/AppPreferences.ets:224:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/AppPreferences.ets:225:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/AppPreferences.ets:271:36
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/AppPreferences.ets:279:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/AppPreferences.ets:280:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/AppPreferences.ets:287:36
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/AppPreferences.ets:295:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/AppPreferences.ets:296:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/AppPreferences.ets:303:36
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/AppPreferences.ets:315:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/AppPreferences.ets:319:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/S3Preferences.ets:26:36
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/S3Preferences.ets:33:37
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/S3Preferences.ets:67:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/S3Preferences.ets:68:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/S3Preferences.ets:69:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/S3Preferences.ets:70:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/S3Preferences.ets:71:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/S3Preferences.ets:72:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/S3Preferences.ets:79:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/S3Preferences.ets:80:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/S3Preferences.ets:81:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/S3Preferences.ets:82:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/S3Preferences.ets:83:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: <repo>/harmony/entry/src/main/ets/data/S3Preferences.ets:84:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[39m
+> hvigor [32mFinished :entry:default@CompileArkTS... after 2 s 790 ms [39m
+> hvigor [32mFinished :entry:default@GeneratePkgModuleJson... after 2 ms [39m
+> hvigor [32mFinished :entry:default@ProcessCompiledResources... after 1 ms [39m
+> hvigor [32mFinished :entry:default@PackageHap... after 442 ms [39m
+> hvigor [32mFinished :entry:default@PackingCheck... after 4 ms [39m
+> hvigor [33mWARN: Will skip sign 'hos_hap'. No signingConfigs profile is configured in current project.
+             If needed, configure the signingConfigs in <repo>/harmony/build-profile.json5.[39m
+> hvigor [32mFinished :entry:default@SignHap... after 1 ms [39m
+> hvigor [32mFinished :entry:default@CollectDebugSymbol... after 1 ms [39m
+> hvigor [32mFinished :entry:assembleHap... after 1 ms [39m
+> hvigor [32mBUILD SUCCESSFUL in 5 s 680 ms [39m
+
+33 tasks in total: 27 executed, 6 up-to-date
+11-18 18:00:33.678  INFO - Start sign-profile
+11-18 18:00:33.702  INFO - <user-home>/install/command-line-tools/sdk/default/openharmony/toolchains/lib/OpenHarmony.p12 is exist. Try to load it with given passwd
+11-18 18:00:33.869  INFO - sign-profile success
+11-18 18:00:34.117  INFO - Start sign-app
+11-18 18:00:34.232  INFO - certificate in profile: OpenHarmony Application Release
+11-18 18:00:34.261  INFO - Start to sign code.
+11-18 18:00:34.264  INFO - profile type is: debug
+11-18 18:00:34.286  INFO - <user-home>/install/command-line-tools/sdk/default/openharmony/toolchains/lib/OpenHarmony.p12 is exist. Try to load it with given passwd
+11-18 18:00:34.347  INFO - Create a sign info successfully.
+11-18 18:00:34.352  INFO - Create a sign info successfully.
+11-18 18:00:34.356  INFO - No native libs.
+11-18 18:00:34.358  INFO - Sign successfully.
+11-18 18:00:34.358  INFO - Start permission signing.
+11-18 18:00:34.365  INFO - Add sign data in sign info list success.
+11-18 18:00:34.367  INFO - Generate signing block success, begin write it to output file
+11-18 18:00:34.367  INFO - Sign Hap success!
+11-18 18:00:34.367  INFO - sign-app success
+11-18 18:00:34.567  INFO - Start verify-app
+11-18 18:00:34.580  WARN - Missing parameter: outproof
+11-18 18:00:34.583  INFO - Find Hap Signing Block success, version: 3, block count: 3
+11-18 18:00:34.584  INFO - trying verify codesign block
+11-18 18:00:34.627  INFO - profile type is: debug
+11-18 18:00:34.667  INFO - verify codesign success
+11-18 18:00:34.673  INFO - +++++++++++++++++++++++++++certificate #0 +++++++++++++++++++++++++++++++
+11-18 18:00:34.674  INFO - Subject: CN=OpenHarmony Application Release, OU=OpenHarmony Team, O=OpenHarmony, C=CN
+11-18 18:00:34.674  INFO - Issuer: CN=OpenHarmony Application CA, OU=OpenHarmony Team, O=OpenHarmony, C=CN
+11-18 18:00:34.674  INFO - SerialNumber: 68e0bfcc
+11-18 18:00:34.674  INFO - Validity: 2021-02-02 20:19:31 ~ 2049-12-31 20:19:31
+11-18 18:00:34.674  INFO - SHA256: 8E:93:86:3F:C3:2E:E2:38:06:0B:F6:9A:9B:37:E2:60:8F:FF:B2:1F:93:C8:62:DD:51:1C:BA:C9:F3:00:24:B5
+11-18 18:00:34.674  INFO - Signature Algorithm: SHA384withECDSA
+11-18 18:00:34.674  INFO - Key: EC, key length: 256 bits
+11-18 18:00:34.674  INFO - Cert Version: V3
+11-18 18:00:34.674  INFO - +++++++++++++++++++++++++++certificate #1 +++++++++++++++++++++++++++++++
+11-18 18:00:34.674  INFO - Subject: CN=OpenHarmony Application Root CA, OU=OpenHarmony Team, O=OpenHarmony, C=CN
+11-18 18:00:34.674  INFO - Issuer: CN=OpenHarmony Application Root CA, OU=OpenHarmony Team, O=OpenHarmony, C=CN
+11-18 18:00:34.674  INFO - SerialNumber: fe1388b
+11-18 18:00:34.674  INFO - Validity: 2021-02-02 20:14:18 ~ 2049-12-31 20:14:18
+11-18 18:00:34.674  INFO - SHA256: 9A:ED:2A:79:92:5E:CA:05:0C:D2:BB:9D:2A:7F:69:4E:49:E5:E1:35:D2:8E:BD:CE:53:83:6D:E7:6B:50:80:ED
+11-18 18:00:34.674  INFO - Signature Algorithm: SHA384withECDSA
+11-18 18:00:34.674  INFO - Key: EC, key length: 384 bits
+11-18 18:00:34.674  INFO - Cert Version: V3
+11-18 18:00:34.674  INFO - +++++++++++++++++++++++++++certificate #2 +++++++++++++++++++++++++++++++
+11-18 18:00:34.674  INFO - Subject: CN=OpenHarmony Application CA, OU=OpenHarmony Team, O=OpenHarmony, C=CN
+11-18 18:00:34.675  INFO - Issuer: CN=OpenHarmony Application Root CA, OU=OpenHarmony Team, O=OpenHarmony, C=CN
+11-18 18:00:34.675  INFO - SerialNumber: 1e65c03d
+11-18 18:00:34.675  INFO - Validity: 2021-02-02 20:15:32 ~ 2049-12-31 20:15:32
+11-18 18:00:34.675  INFO - SHA256: EE:B0:0E:63:40:1C:85:85:3F:67:7A:73:C6:F1:2C:CB:7C:53:69:2D:44:CA:F4:59:99:4B:B2:CE:5A:47:A9:4D
+11-18 18:00:34.675  INFO - Signature Algorithm: SHA384withECDSA
+11-18 18:00:34.675  INFO - Key: EC, key length: 384 bits
+11-18 18:00:34.675  INFO - Cert Version: V3
+11-18 18:00:34.675  INFO - version is: 2, number of block is: 1
+11-18 18:00:34.678  INFO - Digest verify result: true, DigestAlgorithm: SHA-256
+11-18 18:00:34.714  INFO - verify permission sign success.
+11-18 18:00:34.716  INFO - Write certificate chain success!
+11-18 18:00:34.717  INFO - verify: Verify success
+11-18 18:00:34.717  INFO - verify-app success
+[Info]App install path:<repo>/harmony/build/debug-signing/entry-default-signed.hap msg:install bundle successfully. 
+AppMod finish
+start ability successfully.
+已安装：<repo>/harmony/build/debug-signing/entry-default-signed.hap

@@ -1,0 +1,1708 @@
+{
+  "format": "qinghui.harmony.form-kit-refresh.verification",
+  "milestone": "HarmonyOS M12 Form Kit refresh and restart verification",
+  "createdAt": "2026-11-18T16:53:11+08:00",
+  "device": {
+    "target": "127.0.0.1:15556",
+    "model": "emulator",
+    "systemVersion": "emulator 7.0.0.107(SP8DEVC00E999R4P11)",
+    "apiVersion": "26",
+    "densityOutput": [
+      "screen[0]: id=0, powerStatus=POWER_STATUS_ON, backlight=4, screenType=EXTERNAL_TYPE, render resolution=1170x2532, physical resolution=1170x2532, isVirtual=false, skipFrameInterval=1, expectedRefreshRate=-1, skipFrameStrategy=0",
+      "supportedMode[0]: 1170x2532, refreshRate=60",
+      "activeMode: 1170x2532, refreshRate=60",
+      "name=express_display, phyWidth=72, phyHeight=156, supportLayers=10, virtualDispCount=1, propertyCount=0, type=DISP_INTF_UNKNOW, supportWriteBack=false",
+      "isSamplingOn=0, samplingScale=1.00, samplingTranslateX=0.00, samplingTranslateY=0.00",
+      "enableVisibleRect=0, mainScreenVisibleRect=[0,0,0,0]"
+    ]
+  },
+  "cards": [
+    {
+      "formId": "617449440",
+      "dimension": "4*4",
+      "updateDurationMs": 1800000,
+      "refreshCount": 0,
+      "needRefresh": 0,
+      "visibleState": 2,
+      "status": "RENDERED"
+    },
+    {
+      "formId": "2054764091",
+      "dimension": "2*2",
+      "updateDurationMs": 1800000,
+      "refreshCount": 0,
+      "needRefresh": 0,
+      "visibleState": 2,
+      "status": "RENDERED"
+    }
+  ],
+  "captures": {
+    "crud-before": {
+      "at": "2026-11-18T16:57:58+08:00",
+      "elapsedSeconds": 38.97,
+      "database": {
+        "nonDeleted": 10,
+        "pendingScheduled": 7
+      },
+      "cards": {
+        "2*2": {
+          "dimension": "2*2",
+          "capturedAt": "2026-11-18T16:57:25+08:00",
+          "countLabel": "8 项待办",
+          "labels": [
+            "今天",
+            "8 项待办",
+            "每周项目复盘",
+            "逾期 · 11月11日 17:30",
+            "逾期合同复盘",
+            "逾期 · 11月16日 09:30"
+          ],
+          "screenshots": [
+            {
+              "file": "crud-before-2x2.png",
+              "sha256": "eb9ecf0fef1ddceae823054a988ec0815f284be196c278bd7a4b91dacbbece31",
+              "width": 1170,
+              "height": 2532
+            },
+            {
+              "file": "crud-before-2x2-390.png",
+              "sha256": "7a7a6c67d6443f0f6f0ecab01051f3cc8e77b0ef8b78a9a6b4c63bf2afb5cc90",
+              "width": 390,
+              "height": 844
+            }
+          ],
+          "layout": "crud-before-2x2-layout.json",
+          "layoutSha256": "e7a619bbf7848734c4450700135dd39b485a47cfb083af944e937b1d20692586"
+        },
+        "4*4": {
+          "dimension": "4*4",
+          "capturedAt": "2026-11-18T16:57:53+08:00",
+          "countLabel": "8 项待办",
+          "labels": [
+            "今天",
+            "8 项待办",
+            "每周项目复盘",
+            "逾期 · 11月11日 17:30",
+            "逾期合同复盘",
+            "逾期 · 11月16日 09:30",
+            "整理桌面",
+            "晨会纪要",
+            "今天 08:30",
+            "发布评审",
+            "今天 10:00",
+            "这是一条用于验证超长标题不会撑破桌面卡片布局的固定合成任务标题",
+            "今天 15:00",
+            "今天 17:30"
+          ],
+          "screenshots": [
+            {
+              "file": "crud-before-4x4.png",
+              "sha256": "b583095a588fb432fdec12fe2a996c9048c4e2d820323af22ba7764d692abd42",
+              "width": 1170,
+              "height": 2532
+            },
+            {
+              "file": "crud-before-4x4-390.png",
+              "sha256": "a029fb0510e2de9d1fb96399b345053ab5fdd96849f933af1db10ac122942269",
+              "width": 390,
+              "height": 844
+            }
+          ],
+          "layout": "crud-before-4x4-layout.json",
+          "layoutSha256": "4bca0a6fd987fdac32cf1ce0fa8db4cb083fc16fdfff4a5770fb3bddd5399fd0"
+        }
+      },
+      "formRecords": [
+        {
+          "formId": "617449440",
+          "dimension": "4*4",
+          "updateDurationMs": 1800000,
+          "refreshCount": 1,
+          "needRefresh": 0,
+          "visibleState": 1,
+          "status": "RENDERED"
+        },
+        {
+          "formId": "2054764091",
+          "dimension": "2*2",
+          "updateDurationMs": 1800000,
+          "refreshCount": 1,
+          "needRefresh": 0,
+          "visibleState": 2,
+          "status": "RENDERED"
+        }
+      ],
+      "formManagerFile": "crud-before-form-manager.txt"
+    },
+    "crud-create": {
+      "at": "2026-11-18T17:00:01+08:00",
+      "elapsedSeconds": 46.53,
+      "database": {
+        "nonDeleted": 11,
+        "pendingScheduled": 8
+      },
+      "cards": {
+        "2*2": {
+          "dimension": "2*2",
+          "capturedAt": "2026-11-18T16:59:28+08:00",
+          "countLabel": "9 项待办",
+          "labels": [
+            "今天",
+            "9 项待办",
+            "每周项目复盘",
+            "逾期 · 11月11日 17:30",
+            "逾期合同复盘",
+            "逾期 · 11月16日 09:30"
+          ],
+          "screenshots": [
+            {
+              "file": "crud-create-2x2.png",
+              "sha256": "3d8ed8693604e800f7d15212dd1098af04498bb7f44fe322b33c51e090f2aa4b",
+              "width": 1170,
+              "height": 2532
+            },
+            {
+              "file": "crud-create-2x2-390.png",
+              "sha256": "8803792c3c3aa1f316b1bd7801fb9b60b24f70bafe2d91ab9ecf30a3da45cdf1",
+              "width": 390,
+              "height": 844
+            }
+          ],
+          "layout": "crud-create-2x2-layout.json",
+          "layoutSha256": "0fd5f32dc65796e7b9a243fedeb68074b75d436957e4daec6909b693a29e3bc9"
+        },
+        "4*4": {
+          "dimension": "4*4",
+          "capturedAt": "2026-11-18T16:59:56+08:00",
+          "countLabel": "9 项待办",
+          "labels": [
+            "今天",
+            "9 项待办",
+            "每周项目复盘",
+            "逾期 · 11月11日 17:30",
+            "逾期合同复盘",
+            "逾期 · 11月16日 09:30",
+            "整理桌面",
+            "卡片验收-新建",
+            "今天 07:00",
+            "晨会纪要",
+            "今天 08:30",
+            "发布评审",
+            "今天 10:00",
+            "这是一条用于验证超长标题不会撑破桌面卡片布局的固定合成任务标题",
+            "今天 15:00"
+          ],
+          "screenshots": [
+            {
+              "file": "crud-create-4x4.png",
+              "sha256": "d8f0e7766afaa90273c0dcb51c5249588970ea2a35d8ac5d4552d7b4b2e060fd",
+              "width": 1170,
+              "height": 2532
+            },
+            {
+              "file": "crud-create-4x4-390.png",
+              "sha256": "2c8951ece9b7158fdeb6151f4ac4d0331263ab01275b175d956bb428e8f76967",
+              "width": 390,
+              "height": 844
+            }
+          ],
+          "layout": "crud-create-4x4-layout.json",
+          "layoutSha256": "e5a859a281a8b3aaacbbb3787216883c579ef0941bbafac8ee6d29bcfc3955ef"
+        }
+      },
+      "formRecords": [
+        {
+          "formId": "617449440",
+          "dimension": "4*4",
+          "updateDurationMs": 1800000,
+          "refreshCount": 1,
+          "needRefresh": 0,
+          "visibleState": 1,
+          "status": "RENDERED"
+        },
+        {
+          "formId": "2054764091",
+          "dimension": "2*2",
+          "updateDurationMs": 1800000,
+          "refreshCount": 1,
+          "needRefresh": 0,
+          "visibleState": 2,
+          "status": "RENDERED"
+        }
+      ],
+      "formManagerFile": "crud-create-form-manager.txt"
+    },
+    "crud-delete": {
+      "at": "2026-11-18T17:02:46+08:00",
+      "elapsedSeconds": 46.3,
+      "database": {
+        "nonDeleted": 10,
+        "pendingScheduled": 7
+      },
+      "cards": {
+        "2*2": {
+          "dimension": "2*2",
+          "capturedAt": "2026-11-18T17:02:14+08:00",
+          "countLabel": "8 项待办",
+          "labels": [
+            "今天",
+            "8 项待办",
+            "每周项目复盘",
+            "逾期 · 11月11日 17:30",
+            "逾期合同复盘",
+            "逾期 · 11月16日 09:30"
+          ],
+          "screenshots": [
+            {
+              "file": "crud-delete-2x2.png",
+              "sha256": "fed7302344ba9581a6dee7c6af759be52c315b79912aff2e9017b91d36e4d6e7",
+              "width": 1170,
+              "height": 2532
+            },
+            {
+              "file": "crud-delete-2x2-390.png",
+              "sha256": "7990bfe8dbdf0e3e7a289fa57536cd59babbdef2d140840f78f7f55dd0ac3df7",
+              "width": 390,
+              "height": 844
+            }
+          ],
+          "layout": "crud-delete-2x2-layout.json",
+          "layoutSha256": "3e8ab555bd719c4f1643451ed0a8f8f1bd95f5db3d8ab9387cb88f7cc1b12f67"
+        },
+        "4*4": {
+          "dimension": "4*4",
+          "capturedAt": "2026-11-18T17:02:42+08:00",
+          "countLabel": "8 项待办",
+          "labels": [
+            "今天",
+            "8 项待办",
+            "每周项目复盘",
+            "逾期 · 11月11日 17:30",
+            "逾期合同复盘",
+            "逾期 · 11月16日 09:30",
+            "整理桌面",
+            "晨会纪要",
+            "今天 08:30",
+            "发布评审",
+            "今天 10:00",
+            "这是一条用于验证超长标题不会撑破桌面卡片布局的固定合成任务标题",
+            "今天 15:00",
+            "今天 17:30"
+          ],
+          "screenshots": [
+            {
+              "file": "crud-delete-4x4.png",
+              "sha256": "dcc723f0ed582b0fe5ee57ad74a06edc3a708d9de5934aa1f08681991730afc1",
+              "width": 1170,
+              "height": 2532
+            },
+            {
+              "file": "crud-delete-4x4-390.png",
+              "sha256": "38e0d6d6a290ef9b6ef3de650ae9c111b3b94d4d739e0e0d37715a0eff04a8dd",
+              "width": 390,
+              "height": 844
+            }
+          ],
+          "layout": "crud-delete-4x4-layout.json",
+          "layoutSha256": "b4bb79ff5198e7d5c686d1c5aef0ac08c2c013dc8b9aa599c3ca32f33af52da7"
+        }
+      },
+      "formRecords": [
+        {
+          "formId": "617449440",
+          "dimension": "4*4",
+          "updateDurationMs": 1800000,
+          "refreshCount": 1,
+          "needRefresh": 0,
+          "visibleState": 1,
+          "status": "RENDERED"
+        },
+        {
+          "formId": "2054764091",
+          "dimension": "2*2",
+          "updateDurationMs": 1800000,
+          "refreshCount": 2,
+          "needRefresh": 0,
+          "visibleState": 2,
+          "status": "RENDERED"
+        }
+      ],
+      "formManagerFile": "crud-delete-form-manager.txt"
+    },
+    "crud-complete-before": {
+      "at": "2026-11-18T17:04:30+08:00",
+      "elapsedSeconds": 45.83,
+      "database": {
+        "nonDeleted": 11,
+        "pendingScheduled": 8
+      },
+      "cards": {
+        "2*2": {
+          "dimension": "2*2",
+          "capturedAt": "2026-11-18T17:03:58+08:00",
+          "countLabel": "9 项待办",
+          "labels": [
+            "今天",
+            "9 项待办",
+            "每周项目复盘",
+            "逾期 · 11月11日 17:30",
+            "逾期合同复盘",
+            "逾期 · 11月16日 09:30"
+          ],
+          "screenshots": [
+            {
+              "file": "crud-complete-before-2x2.png",
+              "sha256": "87df981abc75e587a14340ff3b5f0c1e016a9a4c87cda412d4c375b440334411",
+              "width": 1170,
+              "height": 2532
+            },
+            {
+              "file": "crud-complete-before-2x2-390.png",
+              "sha256": "d45ed0ff57235f3ebb644a6ba43bd9e76706c0b51dc518ca5e7743029fd4d1f2",
+              "width": 390,
+              "height": 844
+            }
+          ],
+          "layout": "crud-complete-before-2x2-layout.json",
+          "layoutSha256": "e20e8f436d53d13aacbf699bcc5b99f98e6d62382acc73538d8ca3c16dbb226b"
+        },
+        "4*4": {
+          "dimension": "4*4",
+          "capturedAt": "2026-11-18T17:04:25+08:00",
+          "countLabel": "9 项待办",
+          "labels": [
+            "今天",
+            "9 项待办",
+            "每周项目复盘",
+            "逾期 · 11月11日 17:30",
+            "逾期合同复盘",
+            "逾期 · 11月16日 09:30",
+            "整理桌面",
+            "卡片验收-完成",
+            "今天 07:00",
+            "晨会纪要",
+            "今天 08:30",
+            "发布评审",
+            "今天 10:00",
+            "这是一条用于验证超长标题不会撑破桌面卡片布局的固定合成任务标题",
+            "今天 15:00"
+          ],
+          "screenshots": [
+            {
+              "file": "crud-complete-before-4x4.png",
+              "sha256": "fdddb13676186e4d17b1675297fd3a90a0cdb9beee3beba1cbbc7fd81aa3768e",
+              "width": 1170,
+              "height": 2532
+            },
+            {
+              "file": "crud-complete-before-4x4-390.png",
+              "sha256": "c9f3e5cc5117e5e0de01f5524ca6c93f937fafd725e14372ad6d8f1a9089e9e9",
+              "width": 390,
+              "height": 844
+            }
+          ],
+          "layout": "crud-complete-before-4x4-layout.json",
+          "layoutSha256": "93dabd990c3575ccda0eb0f178d5e1993d1205bb7461c76c7cc15320e57b7d29"
+        }
+      },
+      "formRecords": [
+        {
+          "formId": "617449440",
+          "dimension": "4*4",
+          "updateDurationMs": 1800000,
+          "refreshCount": 1,
+          "needRefresh": 0,
+          "visibleState": 1,
+          "status": "RENDERED"
+        },
+        {
+          "formId": "2054764091",
+          "dimension": "2*2",
+          "updateDurationMs": 1800000,
+          "refreshCount": 2,
+          "needRefresh": 0,
+          "visibleState": 2,
+          "status": "RENDERED"
+        }
+      ],
+      "formManagerFile": "crud-complete-before-form-manager.txt"
+    },
+    "crud-complete": {
+      "at": "2026-11-18T17:06:45+08:00",
+      "elapsedSeconds": 45.87,
+      "database": {
+        "nonDeleted": 11,
+        "pendingScheduled": 7
+      },
+      "cards": {
+        "2*2": {
+          "dimension": "2*2",
+          "capturedAt": "2026-11-18T17:06:13+08:00",
+          "countLabel": "8 项待办",
+          "labels": [
+            "今天",
+            "8 项待办",
+            "每周项目复盘",
+            "逾期 · 11月11日 17:30",
+            "逾期合同复盘",
+            "逾期 · 11月16日 09:30"
+          ],
+          "screenshots": [
+            {
+              "file": "crud-complete-2x2.png",
+              "sha256": "db1c00aa0ca67eb0be08f0e3de528f4e9ded8d98b6cc6eb10128f9e7b63fa6e6",
+              "width": 1170,
+              "height": 2532
+            },
+            {
+              "file": "crud-complete-2x2-390.png",
+              "sha256": "4672d4df8f77120ca0fd6945d44bb069477a47de71eb9e236bab0d9fc956d212",
+              "width": 390,
+              "height": 844
+            }
+          ],
+          "layout": "crud-complete-2x2-layout.json",
+          "layoutSha256": "84ee77e93aefeb100852fdff81cd3730913676476a244813ceb975050cf1a809"
+        },
+        "4*4": {
+          "dimension": "4*4",
+          "capturedAt": "2026-11-18T17:06:41+08:00",
+          "countLabel": "8 项待办",
+          "labels": [
+            "今天",
+            "8 项待办",
+            "每周项目复盘",
+            "逾期 · 11月11日 17:30",
+            "逾期合同复盘",
+            "逾期 · 11月16日 09:30",
+            "整理桌面",
+            "晨会纪要",
+            "今天 08:30",
+            "发布评审",
+            "今天 10:00",
+            "这是一条用于验证超长标题不会撑破桌面卡片布局的固定合成任务标题",
+            "今天 15:00",
+            "今天 17:30"
+          ],
+          "screenshots": [
+            {
+              "file": "crud-complete-4x4.png",
+              "sha256": "321a475b2e9d821d65c117d83b2a374cd4c7b0274588fe13f151848b22561902",
+              "width": 1170,
+              "height": 2532
+            },
+            {
+              "file": "crud-complete-4x4-390.png",
+              "sha256": "766ee4740d1013a3161229cd602716eef0181462237d7ce404e4da208961bc30",
+              "width": 390,
+              "height": 844
+            }
+          ],
+          "layout": "crud-complete-4x4-layout.json",
+          "layoutSha256": "4053776d5d4bdb8b0209aad7b198a3a0d411a46bb3e4b50f97fdaa896f04d674"
+        }
+      },
+      "formRecords": [
+        {
+          "formId": "617449440",
+          "dimension": "4*4",
+          "updateDurationMs": 1800000,
+          "refreshCount": 2,
+          "needRefresh": 0,
+          "visibleState": 1,
+          "status": "RENDERED"
+        },
+        {
+          "formId": "2054764091",
+          "dimension": "2*2",
+          "updateDurationMs": 1800000,
+          "refreshCount": 2,
+          "needRefresh": 0,
+          "visibleState": 2,
+          "status": "RENDERED"
+        }
+      ],
+      "formManagerFile": "crud-complete-form-manager.txt"
+    },
+    "crud-reschedule": {
+      "at": "2026-11-18T17:09:29+08:00",
+      "elapsedSeconds": 46.19,
+      "database": {
+        "nonDeleted": 11,
+        "pendingScheduled": 7
+      },
+      "cards": {
+        "2*2": {
+          "dimension": "2*2",
+          "capturedAt": "2026-11-18T17:08:57+08:00",
+          "countLabel": "7 项待办",
+          "labels": [
+            "今天",
+            "7 项待办",
+            "每周项目复盘",
+            "逾期 · 11月11日 17:30",
+            "逾期合同复盘",
+            "逾期 · 11月16日 09:30"
+          ],
+          "screenshots": [
+            {
+              "file": "crud-reschedule-2x2.png",
+              "sha256": "1f2324ba8e0f7c3379ba489c0b8bb9b8da61cf00d4e6e280d494d291a68b9347",
+              "width": 1170,
+              "height": 2532
+            },
+            {
+              "file": "crud-reschedule-2x2-390.png",
+              "sha256": "8ddceae8d8b12a2c8f51b003c6c63df3a9b547eb86714b688da72cb20cc0f129",
+              "width": 390,
+              "height": 844
+            }
+          ],
+          "layout": "crud-reschedule-2x2-layout.json",
+          "layoutSha256": "5baa0cede2dac2f232acdc6d257b68944c15673288c0aa279afb5570bc8a9ace"
+        },
+        "4*4": {
+          "dimension": "4*4",
+          "capturedAt": "2026-11-18T17:09:25+08:00",
+          "countLabel": "7 项待办",
+          "labels": [
+            "今天",
+            "7 项待办",
+            "每周项目复盘",
+            "逾期 · 11月11日 17:30",
+            "逾期合同复盘",
+            "逾期 · 11月16日 09:30",
+            "整理桌面",
+            "晨会纪要",
+            "今天 08:30",
+            "这是一条用于验证超长标题不会撑破桌面卡片布局的固定合成任务标题",
+            "今天 15:00",
+            "今天 17:30",
+            "购买牛奶",
+            "今天 18:30"
+          ],
+          "screenshots": [
+            {
+              "file": "crud-reschedule-4x4.png",
+              "sha256": "56d02bc0dff89bb388af853ad77a1b67b8886fa7e93020d8dac82b261ca6838c",
+              "width": 1170,
+              "height": 2532
+            },
+            {
+              "file": "crud-reschedule-4x4-390.png",
+              "sha256": "e267dc5088cf7f1b01d16e7ed885a83ff092217080459bc4f89b4a42334cbd3c",
+              "width": 390,
+              "height": 844
+            }
+          ],
+          "layout": "crud-reschedule-4x4-layout.json",
+          "layoutSha256": "03bc7da71a53972922ccf281c66bdbf66988601fa2563891b42cc46303c64517"
+        }
+      },
+      "formRecords": [
+        {
+          "formId": "617449440",
+          "dimension": "4*4",
+          "updateDurationMs": 1800000,
+          "refreshCount": 2,
+          "needRefresh": 0,
+          "visibleState": 1,
+          "status": "RENDERED"
+        },
+        {
+          "formId": "2054764091",
+          "dimension": "2*2",
+          "updateDurationMs": 1800000,
+          "refreshCount": 2,
+          "needRefresh": 0,
+          "visibleState": 2,
+          "status": "RENDERED"
+        }
+      ],
+      "formManagerFile": "crud-reschedule-form-manager.txt"
+    },
+    "crud-repeat-skip": {
+      "at": "2026-11-18T17:15:11+08:00",
+      "elapsedSeconds": 46.88,
+      "database": {
+        "nonDeleted": 11,
+        "pendingScheduled": 7
+      },
+      "cards": {
+        "2*2": {
+          "dimension": "2*2",
+          "capturedAt": "2026-11-18T17:14:38+08:00",
+          "countLabel": "6 项待办",
+          "labels": [
+            "今天",
+            "6 项待办",
+            "每周项目复盘",
+            "逾期 · 11月11日 17:30",
+            "逾期合同复盘",
+            "逾期 · 11月16日 09:30"
+          ],
+          "screenshots": [
+            {
+              "file": "crud-repeat-skip-2x2.png",
+              "sha256": "91d8ea780166f54e006e28c274d121c4d0cd3e16c436e76383d34795f117a691",
+              "width": 1170,
+              "height": 2532
+            },
+            {
+              "file": "crud-repeat-skip-2x2-390.png",
+              "sha256": "59e49974bae93eca8c9bd7b86ae4e882fdc8eb894d5a1463f696bfd5b525e1ca",
+              "width": 390,
+              "height": 844
+            }
+          ],
+          "layout": "crud-repeat-skip-2x2-layout.json",
+          "layoutSha256": "0534ac8a96192ca67e0146de4da13e11b05e4cdce1d8403cc5f889ea202727d1"
+        },
+        "4*4": {
+          "dimension": "4*4",
+          "capturedAt": "2026-11-18T17:15:06+08:00",
+          "countLabel": "6 项待办",
+          "labels": [
+            "今天",
+            "6 项待办",
+            "每周项目复盘",
+            "逾期 · 11月11日 17:30",
+            "逾期合同复盘",
+            "逾期 · 11月16日 09:30",
+            "整理桌面",
+            "晨会纪要",
+            "今天 08:30",
+            "这是一条用于验证超长标题不会撑破桌面卡片布局的固定合成任务标题",
+            "今天 15:00",
+            "购买牛奶",
+            "今天 18:30"
+          ],
+          "screenshots": [
+            {
+              "file": "crud-repeat-skip-4x4.png",
+              "sha256": "eb7b1734998448265ce7432ecf0897f87a0b3aa9e4111f27f404b4c63a896532",
+              "width": 1170,
+              "height": 2532
+            },
+            {
+              "file": "crud-repeat-skip-4x4-390.png",
+              "sha256": "9da9ce1397d1e6f45d7632662b00294c22b3776a8062f23f1a0fb5f7f1a98386",
+              "width": 390,
+              "height": 844
+            }
+          ],
+          "layout": "crud-repeat-skip-4x4-layout.json",
+          "layoutSha256": "897376fcbea42ce53eea5f627fb9cbb31931e527ec5300e162ffb5d4e88c6d67"
+        }
+      },
+      "formRecords": [
+        {
+          "formId": "617449440",
+          "dimension": "4*4",
+          "updateDurationMs": 1800000,
+          "refreshCount": 2,
+          "needRefresh": 0,
+          "visibleState": 1,
+          "status": "RENDERED"
+        },
+        {
+          "formId": "2054764091",
+          "dimension": "2*2",
+          "updateDurationMs": 1800000,
+          "refreshCount": 2,
+          "needRefresh": 0,
+          "visibleState": 2,
+          "status": "RENDERED"
+        }
+      ],
+      "formManagerFile": "crud-repeat-skip-form-manager.txt"
+    },
+    "after-reboot": {
+      "at": "2026-11-18T17:18:06+08:00",
+      "elapsedSeconds": 49.05,
+      "database": {
+        "nonDeleted": 11,
+        "pendingScheduled": 7
+      },
+      "cards": {
+        "2*2": {
+          "dimension": "2*2",
+          "capturedAt": "2026-11-18T17:17:34+08:00",
+          "countLabel": "6 项待办",
+          "labels": [
+            "今天",
+            "6 项待办",
+            "每周项目复盘",
+            "逾期 · 11月11日 17:30",
+            "逾期合同复盘",
+            "逾期 · 11月16日 09:30"
+          ],
+          "screenshots": [
+            {
+              "file": "after-reboot-2x2.png",
+              "sha256": "56e558a428be8e74abd4ceec6265035d94a771d1ba4b1102d7d997f71b53fb95",
+              "width": 1170,
+              "height": 2532
+            },
+            {
+              "file": "after-reboot-2x2-390.png",
+              "sha256": "a90e789335f420e2f2f649e26a4e84ab5851d8aaa868b5f5e396a68c66af9310",
+              "width": 390,
+              "height": 844
+            }
+          ],
+          "layout": "after-reboot-2x2-layout.json",
+          "layoutSha256": "17359ea1be847dee1e204af1c36cbce396e683b95b1a688ec1ecf5283f92ddbb"
+        },
+        "4*4": {
+          "dimension": "4*4",
+          "capturedAt": "2026-11-18T17:18:02+08:00",
+          "countLabel": "6 项待办",
+          "labels": [
+            "今天",
+            "6 项待办",
+            "每周项目复盘",
+            "逾期 · 11月11日 17:30",
+            "逾期合同复盘",
+            "逾期 · 11月16日 09:30",
+            "整理桌面",
+            "晨会纪要",
+            "今天 08:30",
+            "这是一条用于验证超长标题不会撑破桌面卡片布局的固定合成任务标题",
+            "今天 15:00",
+            "购买牛奶",
+            "今天 18:30"
+          ],
+          "screenshots": [
+            {
+              "file": "after-reboot-4x4.png",
+              "sha256": "6f059d9d1c791be56745da0f505d453a29a19e0c38ddaa9fe024cd32119d1d69",
+              "width": 1170,
+              "height": 2532
+            },
+            {
+              "file": "after-reboot-4x4-390.png",
+              "sha256": "89313c40d8f885737a388f70de451d0abec8f8ca05c2aa094a3d4404268f2ae3",
+              "width": 390,
+              "height": 844
+            }
+          ],
+          "layout": "after-reboot-4x4-layout.json",
+          "layoutSha256": "2dbd73bb067a11525993b1b07c1d3b254deef33597c6a7b2eee3d4f779ec5eef"
+        }
+      },
+      "formRecords": [
+        {
+          "formId": "617449440",
+          "dimension": "4*4",
+          "updateDurationMs": 1800000,
+          "refreshCount": 0,
+          "needRefresh": 0,
+          "visibleState": 1,
+          "status": "RENDERED"
+        },
+        {
+          "formId": "2054764091",
+          "dimension": "2*2",
+          "updateDurationMs": 1800000,
+          "refreshCount": 0,
+          "needRefresh": 0,
+          "visibleState": 2,
+          "status": "RENDERED"
+        }
+      ],
+      "formManagerFile": "after-reboot-form-manager.txt"
+    },
+    "visual-today-light": {
+      "at": "2026-11-18T17:19:16+08:00",
+      "elapsedSeconds": 38.21,
+      "database": {
+        "nonDeleted": 10,
+        "pendingScheduled": 7
+      },
+      "cards": {
+        "2*2": {
+          "dimension": "2*2",
+          "capturedAt": "2026-11-18T17:18:44+08:00",
+          "countLabel": "8 项待办",
+          "labels": [
+            "今天",
+            "8 项待办",
+            "每周项目复盘",
+            "逾期 · 11月11日 17:30",
+            "逾期合同复盘",
+            "逾期 · 11月16日 09:30"
+          ],
+          "screenshots": [
+            {
+              "file": "visual-today-light-2x2.png",
+              "sha256": "52181e7055d841a9ebb51078c7658477dd1bf608c12bd6c67acbf9de3301f77c",
+              "width": 1170,
+              "height": 2532
+            },
+            {
+              "file": "visual-today-light-2x2-390.png",
+              "sha256": "aee0036d87c51477507c801283370a82fbd084e111faaccfc949a846062a0e79",
+              "width": 390,
+              "height": 844
+            }
+          ],
+          "layout": "visual-today-light-2x2-layout.json",
+          "layoutSha256": "15a19998a3d542f228c97bdbf215c66fd8db4835f85809b058c3f732df91a01e"
+        },
+        "4*4": {
+          "dimension": "4*4",
+          "capturedAt": "2026-11-18T17:19:12+08:00",
+          "countLabel": "8 项待办",
+          "labels": [
+            "今天",
+            "8 项待办",
+            "每周项目复盘",
+            "逾期 · 11月11日 17:30",
+            "逾期合同复盘",
+            "逾期 · 11月16日 09:30",
+            "整理桌面",
+            "晨会纪要",
+            "今天 08:30",
+            "发布评审",
+            "今天 10:00",
+            "这是一条用于验证超长标题不会撑破桌面卡片布局的固定合成任务标题",
+            "今天 15:00",
+            "今天 17:30"
+          ],
+          "screenshots": [
+            {
+              "file": "visual-today-light-4x4.png",
+              "sha256": "086295404f906ee309fb0f48b554c6875f9dce03276a31d5cb681b70f39f41ee",
+              "width": 1170,
+              "height": 2532
+            },
+            {
+              "file": "visual-today-light-4x4-390.png",
+              "sha256": "095abb6ab2947196c0dd42ac06d44eed296db1936226594d47169ec59a45e942",
+              "width": 390,
+              "height": 844
+            }
+          ],
+          "layout": "visual-today-light-4x4-layout.json",
+          "layoutSha256": "bc6cd3792a5b2aefb82763b4771166d4a84e76831476ce325c72be87035d03bd"
+        }
+      },
+      "formRecords": [
+        {
+          "formId": "617449440",
+          "dimension": "4*4",
+          "updateDurationMs": 1800000,
+          "refreshCount": 0,
+          "needRefresh": 0,
+          "visibleState": 1,
+          "status": "RENDERED"
+        },
+        {
+          "formId": "2054764091",
+          "dimension": "2*2",
+          "updateDurationMs": 1800000,
+          "refreshCount": 0,
+          "needRefresh": 0,
+          "visibleState": 2,
+          "status": "RENDERED"
+        }
+      ],
+      "formManagerFile": "visual-today-light-form-manager.txt"
+    },
+    "visual-upcoming-light": {
+      "at": "2026-11-18T17:34:30+08:00",
+      "elapsedSeconds": 38.48,
+      "database": {
+        "nonDeleted": 6,
+        "pendingScheduled": 4
+      },
+      "cards": {
+        "2*2": {
+          "dimension": "2*2",
+          "capturedAt": "2026-11-18T17:33:57+08:00",
+          "countLabel": "3 项安排",
+          "labels": [
+            "接下来",
+            "3 项安排",
+            "明天评审材料",
+            "11月19日 09:00",
+            "三天后的客户回访",
+            "11月21日 18:00"
+          ],
+          "screenshots": [
+            {
+              "file": "visual-upcoming-light-2x2.png",
+              "sha256": "691b93fda2770c2d2a24f9af85174ab4ea7217b1e52a91317936961ff6ed6f24",
+              "width": 1170,
+              "height": 2532
+            },
+            {
+              "file": "visual-upcoming-light-2x2-390.png",
+              "sha256": "ba20431fcfd7e78e433de83eaa0f486ed3ac5929ca5104322ee00a25d8af60d9",
+              "width": 390,
+              "height": 844
+            }
+          ],
+          "layout": "visual-upcoming-light-2x2-layout.json",
+          "layoutSha256": "9ca0d59c577fb8a04c8f546c0b0154343c33421db5ecc0ce2ae9525bbbe22366"
+        },
+        "4*4": {
+          "dimension": "4*4",
+          "capturedAt": "2026-11-18T17:34:25+08:00",
+          "countLabel": "3 项安排",
+          "labels": [
+            "接下来",
+            "3 项安排",
+            "明天评审材料",
+            "11月19日 09:00",
+            "三天后的客户回访",
+            "11月21日 18:00",
+            "第七天归档",
+            "11月25日"
+          ],
+          "screenshots": [
+            {
+              "file": "visual-upcoming-light-4x4.png",
+              "sha256": "d0b10cfa519f026ad765a23440c060098ea8b744256f065d569c49743596f724",
+              "width": 1170,
+              "height": 2532
+            },
+            {
+              "file": "visual-upcoming-light-4x4-390.png",
+              "sha256": "8245719d0d1e4c17b5e21132f149cd2b218b636746ef204e180b2e8704b54dd2",
+              "width": 390,
+              "height": 844
+            }
+          ],
+          "layout": "visual-upcoming-light-4x4-layout.json",
+          "layoutSha256": "15ecd430f397a94acfdca6f9c3e0ed3e71d5cedd96c80583bb61a014c5ca1d39"
+        }
+      },
+      "formRecords": [
+        {
+          "formId": "617449440",
+          "dimension": "4*4",
+          "updateDurationMs": 1800000,
+          "refreshCount": 0,
+          "needRefresh": 0,
+          "visibleState": 1,
+          "status": "RENDERED"
+        },
+        {
+          "formId": "2054764091",
+          "dimension": "2*2",
+          "updateDurationMs": 1800000,
+          "refreshCount": 0,
+          "needRefresh": 0,
+          "visibleState": 2,
+          "status": "RENDERED"
+        }
+      ],
+      "formManagerFile": "visual-upcoming-light-form-manager.txt"
+    },
+    "visual-empty-light": {
+      "at": "2026-11-18T17:40:21+08:00",
+      "elapsedSeconds": 38.27,
+      "database": {
+        "nonDeleted": 2,
+        "pendingScheduled": 0
+      },
+      "cards": {
+        "2*2": {
+          "dimension": "2*2",
+          "capturedAt": "2026-11-18T17:39:49+08:00",
+          "countLabel": "今天没有待办",
+          "labels": [
+            "今天",
+            "今天没有待办",
+            "轻触 + 记下一件要做的事"
+          ],
+          "screenshots": [
+            {
+              "file": "visual-empty-light-2x2.png",
+              "sha256": "29ab9aed454eb07b153eaa0029232f917324315be1638fda41a3c9e3141df270",
+              "width": 1170,
+              "height": 2532
+            },
+            {
+              "file": "visual-empty-light-2x2-390.png",
+              "sha256": "ffc3fe1e43a3317772109f62c7bf6ec4d278c8b7d9ca0b75c3f9df9620477b61",
+              "width": 390,
+              "height": 844
+            }
+          ],
+          "layout": "visual-empty-light-2x2-layout.json",
+          "layoutSha256": "9720a58ad1a26155957fd7ec29f28606128bcf79073af842cafb3f7c689d9fd5"
+        },
+        "4*4": {
+          "dimension": "4*4",
+          "capturedAt": "2026-11-18T17:40:17+08:00",
+          "countLabel": "今天没有待办",
+          "labels": [
+            "今天",
+            "今天没有待办",
+            "轻触 + 记下一件要做的事"
+          ],
+          "screenshots": [
+            {
+              "file": "visual-empty-light-4x4.png",
+              "sha256": "664e10fbc52bc9668f67ae788899b0337e5ce6b39ce721fe374e0ac8e7497b71",
+              "width": 1170,
+              "height": 2532
+            },
+            {
+              "file": "visual-empty-light-4x4-390.png",
+              "sha256": "ae6b36a042e383b66e09a97a90bd923a0ff893ce669b59e264fb93b31c2776a7",
+              "width": 390,
+              "height": 844
+            }
+          ],
+          "layout": "visual-empty-light-4x4-layout.json",
+          "layoutSha256": "b8b76247d924694b73c193f4adbd8d1239fd33a6bb50bcbeb146689ee38fea02"
+        }
+      },
+      "formRecords": [
+        {
+          "formId": "617449440",
+          "dimension": "4*4",
+          "updateDurationMs": 1800000,
+          "refreshCount": 0,
+          "needRefresh": 0,
+          "visibleState": 1,
+          "status": "RENDERED"
+        },
+        {
+          "formId": "2054764091",
+          "dimension": "2*2",
+          "updateDurationMs": 1800000,
+          "refreshCount": 0,
+          "needRefresh": 0,
+          "visibleState": 2,
+          "status": "RENDERED"
+        }
+      ],
+      "formManagerFile": "visual-empty-light-form-manager.txt"
+    },
+    "visual-font200-light": {
+      "at": "2026-11-18T17:42:08+08:00",
+      "elapsedSeconds": 38.38,
+      "database": {
+        "nonDeleted": 10,
+        "pendingScheduled": 7
+      },
+      "cards": {
+        "2*2": {
+          "dimension": "2*2",
+          "capturedAt": "2026-11-18T17:41:36+08:00",
+          "countLabel": "8 项待办",
+          "labels": [
+            "今天",
+            "8 项待办",
+            "每周项目复盘",
+            "逾期 · 11月11日 17:30"
+          ],
+          "screenshots": [
+            {
+              "file": "visual-font200-light-2x2.png",
+              "sha256": "03cafbaddae07202a1626497f764f5943803d5fafd4af4311347811e872d0749",
+              "width": 1170,
+              "height": 2532
+            },
+            {
+              "file": "visual-font200-light-2x2-390.png",
+              "sha256": "806f5e86a7a275b5f4a8591ef705101927e992930df68fdb21e1389056576023",
+              "width": 390,
+              "height": 844
+            }
+          ],
+          "layout": "visual-font200-light-2x2-layout.json",
+          "layoutSha256": "8f6a5bc148afa229015c47864b7d58f0b1c154b8cbc2f3cfa570260a9484ea9e"
+        },
+        "4*4": {
+          "dimension": "4*4",
+          "capturedAt": "2026-11-18T17:42:03+08:00",
+          "countLabel": "8 项待办",
+          "labels": [
+            "今天",
+            "8 项待办",
+            "每周项目复盘",
+            "逾期 · 11月11日 17:30",
+            "逾期合同复盘",
+            "逾期 · 11月16日 09:30",
+            "整理桌面",
+            "晨会纪要",
+            "今天 08:30",
+            "发布评审",
+            "今天 10:00",
+            "这是一条用于验证超长标题不会撑破桌面卡片布局的固定合成任务标题",
+            "今天 15:00"
+          ],
+          "screenshots": [
+            {
+              "file": "visual-font200-light-4x4.png",
+              "sha256": "cf79a055b3b5c913e06ba4b612b2934f85389777cfa8cbbcd08db6d22beeb68b",
+              "width": 1170,
+              "height": 2532
+            },
+            {
+              "file": "visual-font200-light-4x4-390.png",
+              "sha256": "c7e2f9f2f2701821f5101fe8ca355b6c4247fc3f96808774fa0633d1af99b6f2",
+              "width": 390,
+              "height": 844
+            }
+          ],
+          "layout": "visual-font200-light-4x4-layout.json",
+          "layoutSha256": "3c986422de6e9c64aa5198d447ccd86ffc4e689bb4e48d48d9312f65c3a1683c"
+        }
+      },
+      "formRecords": [
+        {
+          "formId": "617449440",
+          "dimension": "4*4",
+          "updateDurationMs": 1800000,
+          "refreshCount": 0,
+          "needRefresh": 0,
+          "visibleState": 1,
+          "status": "RENDERED"
+        },
+        {
+          "formId": "2054764091",
+          "dimension": "2*2",
+          "updateDurationMs": 1800000,
+          "refreshCount": 0,
+          "needRefresh": 0,
+          "visibleState": 2,
+          "status": "RENDERED"
+        }
+      ],
+      "formManagerFile": "visual-font200-light-form-manager.txt"
+    },
+    "account-a": {
+      "at": "2026-11-18T17:44:34+08:00",
+      "elapsedSeconds": 49.4,
+      "database": {
+        "nonDeleted": 10,
+        "pendingScheduled": 7
+      },
+      "cards": {
+        "2*2": {
+          "dimension": "2*2",
+          "capturedAt": "2026-11-18T17:44:02+08:00",
+          "countLabel": "8 项待办",
+          "labels": [
+            "今天",
+            "8 项待办",
+            "每周项目复盘",
+            "逾期 · 11月11日 17:30"
+          ],
+          "screenshots": [
+            {
+              "file": "account-a-2x2.png",
+              "sha256": "7d0f664a348cf8e8f7081b1b266ecc12197836c5fbd84052d6f9932c87616223",
+              "width": 1170,
+              "height": 2532
+            },
+            {
+              "file": "account-a-2x2-390.png",
+              "sha256": "3d08b2b40a8ddff8ff3e2ead2e0a057e9e989f19845a483ea75b6978ce5b2e8a",
+              "width": 390,
+              "height": 844
+            }
+          ],
+          "layout": "account-a-2x2-layout.json",
+          "layoutSha256": "80b24aa0413f72caeed3555a8b28eba1de94c0eaa5ff1eb1b9dd5c1f4eae4a65"
+        },
+        "4*4": {
+          "dimension": "4*4",
+          "capturedAt": "2026-11-18T17:44:30+08:00",
+          "countLabel": "8 项待办",
+          "labels": [
+            "今天",
+            "8 项待办",
+            "每周项目复盘",
+            "逾期 · 11月11日 17:30",
+            "逾期合同复盘",
+            "逾期 · 11月16日 09:30",
+            "整理桌面",
+            "晨会纪要",
+            "今天 08:30",
+            "发布评审",
+            "今天 10:00",
+            "这是一条用于验证超长标题不会撑破桌面卡片布局的固定合成任务标题",
+            "今天 15:00",
+            "今天 17:30"
+          ],
+          "screenshots": [
+            {
+              "file": "account-a-4x4.png",
+              "sha256": "49394c3b9b605c0977f9c6639d4a88baa4c89ad0c3e1bfc975090894b69f2da7",
+              "width": 1170,
+              "height": 2532
+            },
+            {
+              "file": "account-a-4x4-390.png",
+              "sha256": "647175ceed2240fcbbad96a212d4f2f16502a0b5b4f1cfc31c28458dbe7575af",
+              "width": 390,
+              "height": 844
+            }
+          ],
+          "layout": "account-a-4x4-layout.json",
+          "layoutSha256": "4570484f7061b16f398bda8fb10b122ad0fa2c1b884568e02186abda2369f737"
+        }
+      },
+      "formRecords": [
+        {
+          "formId": "617449440",
+          "dimension": "4*4",
+          "updateDurationMs": 1800000,
+          "refreshCount": 0,
+          "needRefresh": 0,
+          "visibleState": 1,
+          "status": "RENDERED"
+        },
+        {
+          "formId": "2054764091",
+          "dimension": "2*2",
+          "updateDurationMs": 1800000,
+          "refreshCount": 0,
+          "needRefresh": 0,
+          "visibleState": 2,
+          "status": "RENDERED"
+        }
+      ],
+      "formManagerFile": "account-a-form-manager.txt"
+    },
+    "visual-today-dark": {
+      "at": "2026-11-18T17:32:07+08:00",
+      "elapsedSeconds": 48.82,
+      "database": {
+        "nonDeleted": 10,
+        "pendingScheduled": 7
+      },
+      "cards": {
+        "2*2": {
+          "dimension": "2*2",
+          "capturedAt": "2026-11-18T17:31:35+08:00",
+          "countLabel": "8 项待办",
+          "labels": [
+            "今天",
+            "8 项待办",
+            "每周项目复盘",
+            "逾期 · 11月11日 17:30",
+            "逾期合同复盘",
+            "逾期 · 11月16日 09:30"
+          ],
+          "screenshots": [
+            {
+              "file": "visual-today-dark-2x2.png",
+              "sha256": "ca2441aa59f3ffc566ed5325e8519a5d91876613e72fa6fcfff8f708b0f513c3",
+              "width": 1170,
+              "height": 2532
+            },
+            {
+              "file": "visual-today-dark-2x2-390.png",
+              "sha256": "03ce88ba82d652c7658040c459995b2097dd0c3ba94c2210ae719944f1246157",
+              "width": 390,
+              "height": 844
+            }
+          ],
+          "layout": "visual-today-dark-2x2-layout.json",
+          "layoutSha256": "e14cb262e76222c684c755456daa91696ce51ef0c5656c76e51277dd94401c0a"
+        },
+        "4*4": {
+          "dimension": "4*4",
+          "capturedAt": "2026-11-18T17:32:02+08:00",
+          "countLabel": "8 项待办",
+          "labels": [
+            "今天",
+            "8 项待办",
+            "每周项目复盘",
+            "逾期 · 11月11日 17:30",
+            "逾期合同复盘",
+            "逾期 · 11月16日 09:30",
+            "整理桌面",
+            "晨会纪要",
+            "今天 08:30",
+            "发布评审",
+            "今天 10:00",
+            "这是一条用于验证超长标题不会撑破桌面卡片布局的固定合成任务标题",
+            "今天 15:00",
+            "今天 17:30"
+          ],
+          "screenshots": [
+            {
+              "file": "visual-today-dark-4x4.png",
+              "sha256": "8371d891a6fdf03860aed8a4954ca05216053b184e9f21cf3ec8ed52133c0b02",
+              "width": 1170,
+              "height": 2532
+            },
+            {
+              "file": "visual-today-dark-4x4-390.png",
+              "sha256": "30ee7244e4e27d3947333615f787c8492e87efb0f664e24e4750aa6d088daedf",
+              "width": 390,
+              "height": 844
+            }
+          ],
+          "layout": "visual-today-dark-4x4-layout.json",
+          "layoutSha256": "7f733a96d3946dbcb3e9d9fc3aa9cd25cb786b255170c2d720e13963f3a96c5c"
+        }
+      },
+      "formRecords": [
+        {
+          "formId": "617449440",
+          "dimension": "4*4",
+          "updateDurationMs": 1800000,
+          "refreshCount": 0,
+          "needRefresh": 0,
+          "visibleState": 1,
+          "status": "RENDERED"
+        },
+        {
+          "formId": "2054764091",
+          "dimension": "2*2",
+          "updateDurationMs": 1800000,
+          "refreshCount": 0,
+          "needRefresh": 0,
+          "visibleState": 2,
+          "status": "RENDERED"
+        }
+      ],
+      "formManagerFile": "visual-today-dark-form-manager.txt"
+    }
+  },
+  "database": {
+    "path": "/data/app/el2/100/database/com.qinghui.tasks/entry/rdb/qinghui_tasks.db",
+    "counts": {
+      "nonDeleted": 10,
+      "pendingScheduled": 7
+    }
+  },
+  "scheduledRefresh": {
+    "status": "unverified",
+    "configuredFormConfig": "updateDuration=1 (minimum 30 minutes)",
+    "formManagerRecord": {
+      "form2x2": "2054764091",
+      "form4x4": "617449440",
+      "updateDurationMs": 1800000
+    },
+    "reason": "未完成一次真实的 30 分钟等待；不能把配置登记或按钮触发刷新写成平台定时调度通过。",
+    "registeredEvidenceFile": "form-manager-init.txt"
+  },
+  "unverified": [
+    "30-minute platform scheduled refresh: not waited through; only updateDuration=1800000ms registration is recorded.",
+    "account B/dual-account card isolation: switch confirmation did not yield a stable B-account card in the time box; stopped retrying as instructed.",
+    "real device: unavailable; all device evidence is from the API 26 emulator."
+  ],
+  "formConfig": {
+    "forms": [
+      {
+        "name": "today_tasks",
+        "displayName": "$string:form_today_title",
+        "description": "$string:form_today_desc",
+        "src": "./ets/widgets/TodayTasksCard.ets",
+        "uiSyntax": "arkts",
+        "window": {
+          "designWidth": 720,
+          "autoDesignWidth": true
+        },
+        "colorMode": "auto",
+        "isDynamic": true,
+        "isDefault": true,
+        "updateEnabled": true,
+        "updateDuration": 1,
+        "defaultDimension": "2*2",
+        "supportDimensions": [
+          "2*2",
+          "4*4"
+        ],
+        "fontScaleFollowSystem": true,
+        "supportDeviceTypes": [
+          "phone",
+          "tablet"
+        ]
+      }
+    ]
+  },
+  "deepLinks": {
+    "titleOpensToday": {
+      "passed": true,
+      "evidence": {
+        "screenshots": [
+          {
+            "file": "deeplink-title.png",
+            "sha256": "46ab2f468c5672f903b77e1f8a8ff3d398f6b75e880f89932c42179317c73e6c",
+            "width": 1170,
+            "height": 2532
+          },
+          {
+            "file": "deeplink-title-390.png",
+            "sha256": "124dc1520a607e4e8eb3bcb78c4d21f361e67b9fb66779f8c7f07b52ffa0b841",
+            "width": 390,
+            "height": 844
+          }
+        ],
+        "layout": "deeplink-title-layout.json"
+      }
+    },
+    "taskOpensEditor": {
+      "passed": true,
+      "evidence": {
+        "screenshots": [
+          {
+            "file": "deeplink-task.png",
+            "sha256": "dbd22af98d62c7024e964d491d9e2e37a9cd26f8cf54459225386194dc6e27b7",
+            "width": 1170,
+            "height": 2532
+          },
+          {
+            "file": "deeplink-task-390.png",
+            "sha256": "850b6ef34dd37a3b7b9216b5d12891d022e422e677195ce2961345d0f8ff278d",
+            "width": 390,
+            "height": 844
+          }
+        ],
+        "layout": "deeplink-task-layout.json"
+      },
+      "note": "The captured editor shows the repeating series and its occurrence date."
+    },
+    "addOpensQuickAdd": {
+      "passed": true,
+      "evidence": {
+        "screenshots": [
+          {
+            "file": "deeplink-add.png",
+            "sha256": "595059bd34ff844da6bc74c5c35603ecc2175988b32c0b54a90c25433a2a6589",
+            "width": 1170,
+            "height": 2532
+          },
+          {
+            "file": "deeplink-add-390.png",
+            "sha256": "9c2cd389034b79ebaff334b9e7bb304a2762ec3a7818d6f62eec12da5c61decc",
+            "width": 390,
+            "height": 844
+          }
+        ],
+        "layout": "deeplink-add-layout.json"
+      }
+    }
+  },
+  "crudRefresh": {
+    "create": {
+      "passed": true,
+      "before": "crud-before",
+      "after": "crud-create",
+      "dbBefore": {
+        "nonDeleted": 10,
+        "pendingScheduled": 7
+      },
+      "dbAfter": {
+        "nonDeleted": 11,
+        "pendingScheduled": 8
+      },
+      "cardCount": "8 -> 9",
+      "titleObservedIn4x4": "卡片验收-新建"
+    },
+    "delete": {
+      "passed": true,
+      "before": "crud-create",
+      "after": "crud-delete",
+      "dbBefore": {
+        "nonDeleted": 11,
+        "pendingScheduled": 8
+      },
+      "dbAfter": {
+        "nonDeleted": 10,
+        "pendingScheduled": 7
+      },
+      "cardCount": "9 -> 8",
+      "deletedRow": "软删除 deleted=1，标题从 4×4 消失"
+    },
+    "complete": {
+      "passed": true,
+      "before": "crud-complete-before",
+      "after": "crud-complete",
+      "dbBefore": {
+        "nonDeleted": 11,
+        "pendingScheduled": 8
+      },
+      "dbAfter": {
+        "nonDeleted": 11,
+        "pendingScheduled": 7
+      },
+      "cardCount": "9 -> 8",
+      "completedRow": "completed=1，标题从 4×4 消失"
+    },
+    "reschedule": {
+      "passed": true,
+      "before": "crud-complete",
+      "after": "crud-reschedule",
+      "dbBefore": {
+        "nonDeleted": 11,
+        "pendingScheduled": 7
+      },
+      "dbAfter": {
+        "nonDeleted": 11,
+        "pendingScheduled": 7
+      },
+      "cardCount": "8 -> 7",
+      "changedTask": "发布评审 2026-11-18 -> 2026-11-19，标题从 4×4 消失"
+    },
+    "repeatSkip": {
+      "passed": true,
+      "before": "crud-reschedule",
+      "after": "crud-repeat-skip",
+      "dbBefore": {
+        "nonDeleted": 11,
+        "pendingScheduled": 7
+      },
+      "dbAfter": {
+        "nonDeleted": 11,
+        "pendingScheduled": 7
+      },
+      "cardCount": "7 -> 6",
+      "repeatExcludeDate": "2026-11-18"
+    }
+  },
+  "restartRecovery": {
+    "passed": true,
+    "rebootStartedAt": "2026-11-18T17:15:22+08:00",
+    "hdcReconnectedAfterSeconds": 25,
+    "before": "crud-repeat-skip",
+    "after": "after-reboot",
+    "cardCount": "6 -> 6",
+    "formIdsPreserved": [
+      {
+        "formId": "617449440",
+        "dimension": "4*4",
+        "updateDurationMs": 1800000,
+        "refreshCount": 0,
+        "needRefresh": 0,
+        "visibleState": 2,
+        "status": "RENDERED"
+      },
+      {
+        "formId": "2054764091",
+        "dimension": "2*2",
+        "updateDurationMs": 1800000,
+        "refreshCount": 0,
+        "needRefresh": 0,
+        "visibleState": 2,
+        "status": "RENDERED"
+      }
+    ]
+  },
+  "accountIsolation": {
+    "status": "partial",
+    "accountA": {
+      "passed": true,
+      "capture": "account-a",
+      "note": "账号 A 卡片显示合成任务，计数和 2×2/4×4 内容一致。"
+    },
+    "multiAccountSwitch": {
+      "passed": false,
+      "reason": "切换到账号 B 时确认框出现并提交，但页面随后回到登录表单，未在时间盒内得到稳定的 B 账号卡片证据；按要求停止重试，不把 A 证据外推为双账号通过。"
+    }
+  },
+  "visualStates": {
+    "todayLight": {
+      "passed": true,
+      "capture": "visual-today-light"
+    },
+    "todayDark": {
+      "passed": true,
+      "capture": "visual-today-dark"
+    },
+    "upcomingLight": {
+      "passed": true,
+      "capture": "visual-upcoming-light"
+    },
+    "emptyLight": {
+      "passed": true,
+      "capture": "visual-empty-light"
+    },
+    "maxFontLight": {
+      "passed": true,
+      "capture": "visual-font200-light"
+    },
+    "normalization": "1170x2532 -> 390x844"
+  },
+  "tests": {
+    "galleryStatic": "passed: 30 fixed labels, 32 token colors, 46 shared SVG, 0 QhGlyph page calls",
+    "galleryDevice": "passed: GalleryAbility launched, Qh Gallery / 组件目录 rendered",
+    "behaviorVectors": "25/25 passed; negative samples rejected; evidence behavior-vectors.txt",
+    "hypium": "175/175 passed, 0 failure, 0 error; evidence hypium-test-results.txt"
+  },
+  "build": {
+    "builtAt": "2026-11-18T18:00:34+08:00",
+    "debugHap": {
+      "path": "harmony/build/debug-signing/entry-default-signed.hap",
+      "sha256": "8ed055e37a5b3e6027187b346807a0d0da1436e2e8da10cb82294277cb53bb0e",
+      "bytes": 4709046
+    },
+    "unsignedHap": {
+      "path": "harmony/entry/build/default/outputs/default/entry-default-unsigned.hap",
+      "sha256": "52c233133154cb649c021a56aa1424dd306262a10cd8cc33869c61cb4775ddd0",
+      "bytes": 4640892
+    },
+    "signedInstallStart": "passed: build-sign-install.sh install -r and aa start completed",
+    "buildLog": "build.log"
+  },
+  "hilog": "hilog-form-refresh.txt",
+  "verificationStatus": "passed-with-unverified-items",
+  "sessions": [
+    {
+      "at": "2026-11-18T16:56:22+08:00",
+      "step": "crud-before",
+      "cardCount": "2x2/4x4 = 8"
+    },
+    {
+      "at": "2026-11-18T17:00:01+08:00",
+      "step": "crud-create",
+      "cardCount": "2x2/4x4 = 9"
+    },
+    {
+      "at": "2026-11-18T17:02:46+08:00",
+      "step": "crud-delete",
+      "cardCount": "2x2/4x4 = 8"
+    },
+    {
+      "at": "2026-11-18T17:06:45+08:00",
+      "step": "crud-complete",
+      "cardCount": "2x2/4x4 = 8"
+    },
+    {
+      "at": "2026-11-18T17:09:29+08:00",
+      "step": "crud-reschedule",
+      "cardCount": "2x2/4x4 = 7"
+    },
+    {
+      "at": "2026-11-18T17:15:11+08:00",
+      "step": "crud-repeat-skip",
+      "cardCount": "2x2/4x4 = 6"
+    },
+    {
+      "at": "2026-11-18T17:15:22+08:00",
+      "step": "device-reboot-start"
+    },
+    {
+      "at": "2026-11-18T17:18:06+08:00",
+      "step": "after-reboot",
+      "cardCount": "2x2/4x4 = 6"
+    },
+    {
+      "at": "2026-11-18T17:44:00+08:00",
+      "step": "account-a",
+      "cardCount": "2x2/4x4 = 8"
+    },
+    {
+      "at": "2026-11-18T18:00:34+08:00",
+      "step": "signed-hap-build-install-start"
+    },
+    {
+      "at": "2026-11-18T18:04:00+08:00",
+      "step": "deep-links",
+      "result": "title/task/add passed"
+    }
+  ]
+}
