@@ -25,8 +25,10 @@ export struct QhTaskRow {
   @Param repeatActionLabel: string = '';
   @Event onToggle: () => void = () => {};
   @Event onTap: () => void = () => {};
+  @Event onQuickActions: () => void = () => {};
   @Event onRepeatAction: () => void = () => {};
   @Local pressed: boolean = false;
+  private longPressTriggered: boolean = false;
 
   private category(): TaskCategory | undefined {
     return this.categories.find((item: TaskCategory) => item.id === this.task.categoryId);
@@ -237,12 +239,25 @@ export struct QhTaskRow {
       .onTouch((event: TouchEvent) => {
         if (event.type === TouchType.Down) {
           this.pressed = true;
+          this.longPressTriggered = false;
         } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
           this.pressed = false;
         }
       })
+      .gesture(
+        LongPressGesture({ repeat: false, duration: 500 })
+          .onAction(() => {
+            this.pressed = false;
+            this.longPressTriggered = true;
+            this.onQuickActions();
+          })
+      )
       .animation({ duration: QhMotion.pressMs })
       .onClick(() => {
+        if (this.longPressTriggered) {
+          this.longPressTriggered = false;
+          return;
+        }
         this.onTap();
       })
       .accessibilityText(`${this.task.title}，${this.scheduleLabel()}`)

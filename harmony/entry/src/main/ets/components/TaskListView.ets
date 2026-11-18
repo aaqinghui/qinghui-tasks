@@ -34,6 +34,7 @@ export struct TaskListView {
   @Local rebuildTick: number = 0;
   @Event onToggleTask: (task: Task) => void = (task: Task) => {};
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
+  @Event onQuickActions: (task: Task) => void = (task: Task) => {};
   @Event onToggleCompleted: () => void = () => {};
   @Event onPostponeOverdue: () => void = () => {};
 
@@ -89,6 +90,9 @@ export struct TaskListView {
                 onEditTask: (task: Task) => {
                   this.onEditTask(task);
                 },
+                onQuickActions: (task: Task) => {
+                  this.onQuickActions(task);
+                },
                 onToggleCompleted: () => {
                   this.onToggleCompleted();
                 }
@@ -117,6 +121,9 @@ export struct TaskListView {
               },
               onEditTask: (task: Task) => {
                 this.onEditTask(task);
+              },
+              onQuickActions: (task: Task) => {
+                this.onQuickActions(task);
               }
             })
               .margin({ top: 6 })
@@ -140,6 +147,9 @@ export struct TaskListView {
             },
             onEditTask: (task: Task) => {
               this.onEditTask(task);
+            },
+            onQuickActions: (task: Task) => {
+              this.onQuickActions(task);
             }
           })
           if (this.shownData.completed.length > 0 && this.completedMode !== CompletedTasksMode.hide) {
@@ -161,6 +171,9 @@ export struct TaskListView {
               },
               onEditTask: (task: Task) => {
                 this.onEditTask(task);
+              },
+              onQuickActions: (task: Task) => {
+                this.onQuickActions(task);
               }
             })
           }
@@ -201,6 +214,7 @@ struct TaskSectionCard {
   @Event onAction: () => void = () => {};
   @Event onToggleTask: (task: Task) => void = (task: Task) => {};
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
+  @Event onQuickActions: (task: Task) => void = (task: Task) => {};
 
   build() {
     Column() {
@@ -239,6 +253,9 @@ struct TaskSectionCard {
               },
               onTap: () => {
                 this.onEditTask(task);
+              },
+              onQuickActions: () => {
+                this.onQuickActions(task);
               }
             })
           }, (task: Task) => `${task.id}-${task.version}-${task.updatedAt}-${this.revision}`)
@@ -267,6 +284,7 @@ struct TaskCompletedCard {
   @Event onToggleCompleted: () => void = () => {};
   @Event onToggleTask: (task: Task) => void = (task: Task) => {};
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
+  @Event onQuickActions: (task: Task) => void = (task: Task) => {};
 
   build() {
     Column() {
@@ -303,6 +321,9 @@ struct TaskCompletedCard {
               },
               onTap: () => {
                 this.onEditTask(task);
+              },
+              onQuickActions: () => {
+                this.onQuickActions(task);
               }
             })
           }, (task: Task) => `${task.id}-${task.version}-${task.updatedAt}-${this.revision}`)
@@ -330,6 +351,7 @@ struct FutureGroupCard {
   @Param revision: number = 0;
   @Event onToggleTask: (task: Task) => void = (task: Task) => {};
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
+  @Event onQuickActions: (task: Task) => void = (task: Task) => {};
   @Event onToggleCompleted: () => void = () => {};
 
   build() {
@@ -358,6 +380,9 @@ struct FutureGroupCard {
             },
             onTap: () => {
               this.onEditTask(task);
+            },
+            onQuickActions: () => {
+              this.onQuickActions(task);
             }
           })
         }, (task: Task) =>
@@ -398,6 +423,9 @@ struct FutureGroupCard {
                 },
                 onTap: () => {
                   this.onEditTask(task);
+                },
+                onQuickActions: () => {
+                  this.onQuickActions(task);
                 }
               })
             }, (task: Task) =>

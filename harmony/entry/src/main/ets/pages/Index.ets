@@ -14,6 +14,7 @@ import { QhEmptyState } from '../components/QhBusiness';
 import { QhDialog, QhSnackbar } from '../components/QhFeedback';
 import { TaskDrawer } from '../components/TaskDrawer';
 import { TaskActionSheet } from '../components/TaskActionSheet';
+import { TaskQuickActionsSheet } from '../components/TaskQuickActionsSheet';
 import { CalendarWorkspace } from '../components/CalendarWorkspace';
 import {
   calendarHeaderHeight,
@@ -41,6 +42,7 @@ import {
   ThemePalette
 } from '../data/AppPreferences';
 import {
+  cloneTask,
   countActiveTasks,
   countTodayTasks,
   formatLongDate,
@@ -230,6 +232,7 @@ struct Index {
   @Local drawerProgress: number = 0;
   @Local drawerDragging: boolean = false;
   @Local moreSheetOpen: boolean = false;
+  @Local quickActionTask: Task | undefined = undefined;
   @Local quickAddOpen: boolean = false;
   @Local quickAddInitialDate: string = todayIso();
   @Local quickAddInitialTime: string = '';
@@ -1252,6 +1255,26 @@ struct Index {
     this.openEditorById(task.id);
   }
 
+  private async toggleTaskPinned(task: Task): Promise<void> {
+    try {
+      let target = task;
+      if (task.repeatSeriesId.length > 0) {
+        const series = await TaskRepository.shared().getTask(task.repeatSeriesId);
+        if (series === undefined) {
+          throw new Error('Repeat series is unavailable');
+        }
+        target = series;
+      }
+      const updated = cloneTask(target);
+      updated.pinned = !target.pinned;
+      await TaskRepository.shared().saveTask(updated, false);
+      await this.reload();
+      this.showSnackbar(updated.pinned ? '已置顶任务' : '已取消置顶', '', '');
+    } catch (error) {
+      this.showSnackbar('置顶操作失败，请重试。', '', '');
+    }
+  }
+
   private openEditorById(taskId: string): void {
     this.editorTaskId = taskId;
     this.editorDraftTask = undefined;
@@ -1707,6 +1730,9 @@ struct Index {
           onEditTask: (task: Task) => {
             this.openEditor(task);
           },
+          onQuickActions: (task: Task) => {
+            this.quickActionTask = task;
+          },
           onToggleCompleted: () => {
             this.completedExpanded = !this.completedExpanded;
           },
@@ -2156,6 +2182,36 @@ struct Index {
           onSettings: () => {
             this.setMoreSheetOpen(false);
             this.openSettings();
+          }
+        })
+      }
+      if (this.quickActionTask !== undefined) {
+        TaskQuickActionsSheet({
+          task: this.quickActionTask,
+          dark: this.dark,
+          onClose: () => {
+            this.quickActionTask = undefined;
+          },
+          onTogglePinned: () => {
+            const task = this.quickActionTask;
+            this.quickActionTask = undefined;
+            if (task !== undefined) {
+              this.toggleTaskPinned(task);
+            }
+          },
+          onEdit: () => {
+            const task = this.quickActionTask;
+            this.quickActionTask = undefined;
+            if (task !== undefined) {
+              this.openEditor(task);
+            }
+          },
+          onSkipOccurrence: () => {
+            const task = this.quickActionTask;
+            this.quickActionTask = undefined;
+            if (task !== undefined) {
+              this.skipRepeatOccurrence(task);
+            }
           }
         })
       }
