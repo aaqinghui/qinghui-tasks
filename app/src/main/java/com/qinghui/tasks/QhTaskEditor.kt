@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,6 +34,7 @@ import com.qinghui.tasks.design.QhFilterChip as FilterChip
 import com.qinghui.tasks.design.QhHorizontalDivider as HorizontalDivider
 import com.qinghui.tasks.design.QhIcon as Icon
 import com.qinghui.tasks.design.QhIconButton as IconButton
+import com.qinghui.tasks.design.QhButton
 import androidx.compose.material3.MaterialTheme
 import com.qinghui.tasks.design.QhOutlinedTextField as OutlinedTextField
 import androidx.compose.material3.Surface
@@ -115,6 +117,7 @@ internal fun QhTaskEditor(
     defaultEndDate: String = "",
     defaultEndTime: String = "",
     defaultRepeatJson: String = "",
+    defaultChecklistItemsJson: String = "",
     defaultReminderTimesJson: String,
     onDismiss: () -> Unit,
     onProjectTagsChanged: (String, List<ProjectTag>) -> Unit,
@@ -124,7 +127,11 @@ internal fun QhTaskEditor(
     var title by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.title ?: initialTitle) }
     var note by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.note ?: initialNote) }
     var checklistItems by remember(initialTask?.id) {
-        mutableStateOf(TaskChecklistItems.decode(initialTask?.checklistItemsJson.orEmpty()))
+        mutableStateOf(
+            TaskChecklistItems.decode(
+                initialTask?.checklistItemsJson ?: defaultChecklistItemsJson,
+            ),
+        )
     }
     var tagIdsJson by rememberSaveable(initialTask?.id) {
         mutableStateOf(initialTask?.tagIdsJson ?: defaultTagIdsJson)
@@ -292,7 +299,8 @@ internal fun QhTaskEditor(
             contentAlignment = Alignment.BottomCenter,
         ) {
             Surface(
-                modifier = Modifier.fillMaxWidth().fillMaxHeight(0.95f).imePadding(),
+                modifier = Modifier.fillMaxWidth().fillMaxHeight(0.95f)
+                    .imePadding().navigationBarsPadding(),
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                 color = themeTintedSurface(0.5f),
                 tonalElevation = 0.dp,
@@ -313,14 +321,12 @@ internal fun QhTaskEditor(
                             isSingleOccurrence = isSingleOccurrence,
                             saving = saving,
                             onBack = { showAdvanced = false },
-                            onSave = ::save,
                         )
                     } else {
                         QhTaskEditorHeader(
                             selectedProjectLabel = selectedProjectLabel,
                             projects = projectChoices,
                             priority = priority,
-                            titleReady = title.isNotBlank(),
                             saving = saving,
                             onClose = ::requestDismiss,
                             onProjectSelected = { item ->
@@ -329,7 +335,6 @@ internal fun QhTaskEditor(
                                 updateTagIds(tagIds.filter { it in availableIds })
                             },
                             onPrioritySelected = { priority = it },
-                            onSave = ::save,
                             onAdvanced = { showAdvanced = true },
                         )
                     }
@@ -501,6 +506,19 @@ internal fun QhTaskEditor(
                             onTagClick = { showTagPicker = true },
                             onChecklistClick = ::addChecklistItem,
                         )
+                    }
+                    HorizontalDivider(color = Line)
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        QhButton(
+                            onClick = ::save,
+                            enabled = title.isNotBlank() && !saving,
+                            modifier = Modifier.testTag("editor-save-task"),
+                        ) {
+                            Text(if (saving) "保存中…" else "保存任务")
+                        }
                     }
                 }
             }

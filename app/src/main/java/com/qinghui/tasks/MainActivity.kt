@@ -304,6 +304,7 @@ private fun QinghuiApp(
     var editorDefaultEndDate by remember { mutableStateOf("") }
     var editorDefaultEndTime by remember { mutableStateOf("") }
     var editorDefaultRepeatJson by remember { mutableStateOf("") }
+    var editorDefaultChecklistItemsJson by remember { mutableStateOf("") }
     var editorDefaultReminderTimesJson by remember { mutableStateOf("") }
     var editorDefaultProjectId by remember { mutableStateOf("") }
     var editorDefaultCategoryId by remember { mutableStateOf("") }
@@ -570,6 +571,7 @@ private fun QinghuiApp(
         editorDefaultEndDate = task?.endDate.orEmpty()
         editorDefaultEndTime = task?.endTime.orEmpty()
         editorDefaultRepeatJson = task?.repeatJson.orEmpty()
+        editorDefaultChecklistItemsJson = task?.checklistItemsJson.orEmpty()
         editorDefaultReminderTimesJson = ""
         editorDefaultProjectId = ""
         editorDefaultCategoryId = ""
@@ -1002,6 +1004,7 @@ private fun QinghuiApp(
                     editorDefaultEndDate = ""
                     editorDefaultEndTime = ""
                     editorDefaultRepeatJson = ""
+                    editorDefaultChecklistItemsJson = ""
                     editorDefaultReminderTimesJson = ""
                     editorDefaultProjectId = ""
                     editorDefaultCategoryId = ""
@@ -1045,6 +1048,7 @@ private fun QinghuiApp(
         editorDefaultEndDate = ""
         editorDefaultEndTime = ""
         editorDefaultRepeatJson = ""
+        editorDefaultChecklistItemsJson = ""
         editorDefaultReminderTimesJson = ""
         editorDefaultProjectId = ""
         editorDefaultCategoryId = ""
@@ -1551,6 +1555,7 @@ private fun QinghuiApp(
                     dueTime = draft.dueTime,
                     endDate = draft.endDate,
                     endTime = draft.endTime,
+                    checklistItemsJson = draft.checklistItemsJson,
                     reminderTimesJson = draft.reminderTime.takeIf { it.isNotBlank() }?.let { JSONArray().put(it).toString() }.orEmpty(),
                     repeatJson = draft.repeatJson,
                     categoryId = draft.categoryId,
@@ -1584,6 +1589,7 @@ private fun QinghuiApp(
                 editorDefaultEndDate = draft.endDate
                 editorDefaultEndTime = draft.endTime
                 editorDefaultRepeatJson = draft.repeatJson
+                editorDefaultChecklistItemsJson = draft.checklistItemsJson
                 editorDefaultReminderTimesJson = draft.reminderTime.takeIf { it.isNotBlank() }?.let { JSONArray().put(it).toString() }.orEmpty()
                 editorDefaultProjectId = draft.projectId
                 editorDefaultCategoryId = draft.categoryId
@@ -1636,6 +1642,7 @@ private fun QinghuiApp(
             defaultEndDate = editorDefaultEndDate,
             defaultEndTime = editorDefaultEndTime,
             defaultRepeatJson = editorDefaultRepeatJson,
+            defaultChecklistItemsJson = editorDefaultChecklistItemsJson,
             defaultReminderTimesJson = editorDefaultReminderTimesJson,
             onDismiss = {
                 if (editorSaving) return@QhTaskEditor
@@ -1647,6 +1654,7 @@ private fun QinghuiApp(
                 editorDefaultEndDate = ""
                 editorDefaultEndTime = ""
                 editorDefaultRepeatJson = ""
+                editorDefaultChecklistItemsJson = ""
                 editorDefaultReminderTimesJson = ""
                 editorDefaultProjectId = ""
                 editorDefaultCategoryId = ""
@@ -1733,6 +1741,7 @@ private fun QinghuiApp(
                             editorDefaultEndDate = ""
                             editorDefaultEndTime = ""
                             editorDefaultRepeatJson = ""
+                            editorDefaultChecklistItemsJson = ""
                             editorDefaultReminderTimesJson = ""
                             editorDefaultProjectId = ""
                             editorDefaultCategoryId = ""

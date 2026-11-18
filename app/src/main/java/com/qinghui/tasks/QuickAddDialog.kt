@@ -61,6 +61,7 @@ internal data class QuickAddDraft(
     val dueTime: String,
     val endDate: String,
     val endTime: String,
+    val checklistItemsJson: String,
     val reminderTime: String,
     val repeatJson: String,
     val projectId: String,
@@ -87,6 +88,7 @@ internal fun QuickAddDialog(
 ) {
     val largeFont = LocalDensity.current.fontScale >= 1.5f
     var note by rememberSaveable { mutableStateOf("") }
+    var checklistItems by remember { mutableStateOf(emptyList<TaskChecklistItem>()) }
     var selectedDate by rememberSaveable(defaultDate) { mutableStateOf(defaultDate) }
     var selectedDueTime by rememberSaveable(defaultDate) { mutableStateOf("") }
     var selectedEndTime by rememberSaveable(defaultDate) { mutableStateOf("") }
@@ -107,6 +109,7 @@ internal fun QuickAddDialog(
     var priorityMenuExpanded by remember { mutableStateOf(false) }
     var tagMenuExpanded by remember { mutableStateOf(false) }
     var moreMenuExpanded by remember { mutableStateOf(false) }
+    var showChecklistEditor by remember { mutableStateOf(false) }
     var showNewTagDialog by remember { mutableStateOf(false) }
     var newTagName by rememberSaveable(defaultProjectId) { mutableStateOf("") }
     val sheetInteraction = remember { MutableInteractionSource() }
@@ -190,6 +193,9 @@ internal fun QuickAddDialog(
                 ""
             },
             endTime = if (selectedAllDay) "" else selectedEndTime,
+            checklistItemsJson = TaskChecklistItems.encode(
+                checklistItems.filter { it.title.isNotBlank() },
+            ),
             reminderTime = effectiveReminderTime,
             repeatJson = repeatJson,
             projectId = selectedProject.id,
@@ -413,6 +419,18 @@ internal fun QuickAddDialog(
                                 }
                             }
                         }
+                        QuickAddIconAction(
+                            icon = Icons.Filled.Checklist,
+                            value = checklistItems.size.takeIf { it > 0 }?.toString().orEmpty(),
+                            contentDescription = if (checklistItems.isEmpty()) {
+                                "添加待办"
+                            } else {
+                                "待办，${checklistItems.size}项"
+                            },
+                            active = checklistItems.isNotEmpty(),
+                            modifier = Modifier.testTag("quick-add-checklist"),
+                            onClick = { showChecklistEditor = true },
+                        )
                         Box {
                             QuickAddIconAction(
                                 icon = Icons.Filled.MoreVert,
@@ -496,6 +514,16 @@ internal fun QuickAddDialog(
                 suppressParsedDate = true
                 suppressParsedReminder = true
                 showDateTimeSheet = false
+            },
+        )
+    }
+    if (showChecklistEditor) {
+        QuickChecklistSheet(
+            initialItems = checklistItems,
+            onDismiss = { showChecklistEditor = false },
+            onApply = {
+                checklistItems = it
+                showChecklistEditor = false
             },
         )
     }

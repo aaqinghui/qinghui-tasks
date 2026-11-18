@@ -31,19 +31,16 @@ import com.qinghui.tasks.design.QhDropdownMenuItem as DropdownMenuItem
 import com.qinghui.tasks.design.QhIcon as Icon
 import com.qinghui.tasks.design.QhIconButton as IconButton
 import com.qinghui.tasks.design.QhIcons as Icons
-import com.qinghui.tasks.design.QhTextButton as TextButton
 
 @Composable
 internal fun QhTaskEditorHeader(
     selectedProjectLabel: String,
     projects: List<TaskProject>,
     priority: TaskPriority,
-    titleReady: Boolean,
     saving: Boolean,
     onClose: () -> Unit,
     onProjectSelected: (TaskProject) -> Unit,
     onPrioritySelected: (TaskPriority) -> Unit,
-    onSave: () -> Unit,
     onAdvanced: () -> Unit,
 ) {
     var projectExpanded by remember { mutableStateOf(false) }
@@ -129,13 +126,6 @@ internal fun QhTaskEditorHeader(
                 }
             }
         }
-        IconButton(onClick = onSave, enabled = titleReady && !saving) {
-            Icon(
-                Icons.Filled.CheckCircle,
-                contentDescription = "保存任务",
-                tint = if (titleReady && !saving) Blue else Muted,
-            )
-        }
         IconButton(onClick = onAdvanced) {
             Icon(Icons.Filled.MoreVert, contentDescription = "更多设置", tint = Ink)
         }
@@ -147,7 +137,6 @@ internal fun QhTaskEditorAdvancedHeader(
     isSingleOccurrence: Boolean,
     saving: Boolean,
     onBack: () -> Unit,
-    onSave: () -> Unit,
 ) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 2.dp),
@@ -167,7 +156,6 @@ internal fun QhTaskEditorAdvancedHeader(
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
         )
-        TextButton(onClick = onSave, enabled = !saving) { Text("保存") }
     }
 }
 
