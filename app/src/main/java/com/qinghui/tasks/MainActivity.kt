@@ -1259,7 +1259,7 @@ private fun QinghuiApp(
                             filterActive = activeSavedFilter != null ||
                                 currentFilterCriteria != TaskFilterCriteria(),
                             query = query,
-                            searchOpen = searchOpen && activeSection == mainSection,
+                            searchOpen = searchOpen,
                             onOpenDrawer = { scope.launch { drawerState.open() } },
                             onOpenFilter = { showTaskFilter = true },
                             onToggleSearch = {
@@ -1311,7 +1311,7 @@ private fun QinghuiApp(
                             selectedProjectId = calendarProjectId,
                             selectedTagId = calendarTagId,
                             query = query,
-                            searchOpen = searchOpen && activeSection == mainSection,
+                            searchOpen = searchOpen,
                             onOpenDrawer = { scope.launch { drawerState.open() } },
                             onToggleSearch = {
                                 if (searchOpen) closeSearch() else searchOpen = true
@@ -1347,7 +1347,7 @@ private fun QinghuiApp(
                             calendarMonthStyle = calendarMonthStyle,
                             calendarWeekGrid = calendarWeekGrid,
                             pendingCount = currentTasks.count { !it.completed },
-                            searchOpen = searchOpen && activeSection == mainSection,
+                            searchOpen = searchOpen,
                             onPrevious = { selectedDate = calendarStep(selectedDate, calendarViewMode, -1) },
                             onNext = { selectedDate = calendarStep(selectedDate, calendarViewMode, 1) },
                             onToday = { selectedDate = Task.today() },
