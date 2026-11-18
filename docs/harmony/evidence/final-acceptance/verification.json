@@ -34,6 +34,11 @@
       "note": "30 条固定文案、32 个 token 颜色、46 个共享 SVG。"
     },
     {
+      "id": "release-build-install",
+      "pass": true,
+      "note": "Release 未签名 HAP 用模拟器调试证书签名后安装启动通过；仅验证构建，不是 AGC 发布签名。"
+    },
+    {
       "id": "real-device",
       "pass": false,
       "note": "真机未连接，安装、通知和代理提醒未复验。"
@@ -49,6 +54,7 @@
     "m19-matrix-search-font200-390.png",
     "m19-sync-overlay-light-390.png",
     "m19-sync-overlay-dark-390.png",
-    "m19-sync-overlay-font200-390.png"
+    "m19-sync-overlay-font200-390.png",
+    "release-hap-launch-390.png"
   ]
 }
