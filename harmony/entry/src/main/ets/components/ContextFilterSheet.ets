@@ -236,7 +236,7 @@ export struct ContextFilterSheet {
         .width('100%')
         .alignItems(HorizontalAlign.Start)
       }
-      .constraintSize({ maxHeight: this.largeFont ? 520 : 420 })
+      .constraintSize({ maxHeight: this.largeFont ? 420 : 340 })
       .width('100%')
       .scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring)
