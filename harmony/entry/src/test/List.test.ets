@@ -23,6 +23,7 @@ import taskFormProjectionTest from './TaskFormProjection.test';
 import formLaunchLogicTest from './FormLaunchLogic.test';
 import backgroundSyncPolicyTest from './BackgroundSyncPolicy.test';
 import syncRunCoordinatorTest from './SyncRunCoordinator.test';
+import timeWheelLogicTest from './TimeWheelLogic.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -50,4 +51,5 @@ export default function testsuite() {
   formLaunchLogicTest();
   backgroundSyncPolicyTest();
   syncRunCoordinatorTest();
+  timeWheelLogicTest();
 }

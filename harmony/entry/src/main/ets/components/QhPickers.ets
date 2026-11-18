@@ -7,6 +7,11 @@ import {
   qhColors
 } from '../theme/QinghuiTheme';
 import { todayIso } from '../data/TaskLogic';
+import {
+  normalizeWheelIndex,
+  repeatWheelValues,
+  wheelVirtualIndex
+} from '../data/TimeWheelLogic';
 import { QhButton, QhIconButton, QhTextButton } from './QhPrimitives';
 
 @ComponentV2
@@ -803,9 +808,44 @@ struct QhTimeWheel {
   @Event onSelect: (index: number) => void = (index: number) => {};
   @Local currentIndex: number = 0;
   private scroller: Scroller = new Scroller();
+  private lastReportedIndex: number = -1;
+
+  private displayValues(): string[] {
+    return repeatWheelValues(this.values);
+  }
+
+  private cycleIndex(): number {
+    return normalizeWheelIndex(this.currentIndex, this.values.length);
+  }
+
+  private centeredIndex(selected: number): number {
+    return wheelVirtualIndex(selected, this.values.length);
+  }
+
+  private recenterCycle(): void {
+    const centered = this.centeredIndex(this.cycleIndex());
+    if (centered !== this.currentIndex) {
+      this.currentIndex = centered;
+      setTimeout(() => {
+        this.scroller.scrollToIndex(centered, false, ScrollAlign.CENTER);
+      }, 0);
+    }
+  }
+
+  private selectVirtualIndex(index: number): void {
+    if (index < 0 || index >= this.displayValues().length) {
+      return;
+    }
+    const normalized = normalizeWheelIndex(index, this.values.length);
+    this.currentIndex = index;
+    this.lastReportedIndex = normalized;
+    this.onSelect(normalized);
+    this.scroller.scrollToIndex(index, true, ScrollAlign.CENTER);
+  }
 
   aboutToAppear(): void {
-    this.currentIndex = Math.max(0, Math.min(this.values.length - 1, this.selected));
+    this.currentIndex = this.centeredIndex(this.selected);
+    this.lastReportedIndex = normalizeWheelIndex(this.selected, this.values.length);
     setTimeout(() => {
       this.scroller.scrollToIndex(this.currentIndex, false, ScrollAlign.CENTER);
     }, 0);
@@ -813,16 +853,18 @@ struct QhTimeWheel {
 
   @Monitor('selected')
   onSelectedChanged(): void {
-    const next = Math.max(0, Math.min(this.values.length - 1, this.selected));
-    if (next !== this.currentIndex) {
+    const normalized = normalizeWheelIndex(this.selected, this.values.length);
+    if (normalized !== this.cycleIndex()) {
+      const next = this.centeredIndex(normalized);
       this.currentIndex = next;
+      this.lastReportedIndex = normalized;
       this.scroller.scrollToIndex(next, false, ScrollAlign.CENTER);
     }
   }
 
   build() {
-    List({ space: 0, initialIndex: this.currentIndex }) {
-      ForEach(this.values, (value: string, index: number) => {
+    List({ space: 0, initialIndex: this.currentIndex, scroller: this.scroller }) {
+      ForEach(this.displayValues(), (value: string, index: number) => {
         ListItem() {
           Text(value)
             .width('100%')
@@ -833,9 +875,12 @@ struct QhTimeWheel {
               ? qhColors(this.dark).ink
               : qhColors(this.dark).muted)
             .textAlign(TextAlign.Center)
+            .onClick(() => {
+              this.selectVirtualIndex(index);
+            })
         }
         .height(40)
-      }, (value: string) => value)
+      }, (value: string, index: number) => `${index}-${value}`)
     }
     .width('100%')
     .height(160)
@@ -844,10 +889,24 @@ struct QhTimeWheel {
     .friction(0.02)
     .scrollSnapAlign(ScrollSnapAlign.CENTER)
     .onScrollIndex((start: number, end: number, center: number) => {
-      if (center >= 0 && center !== this.currentIndex) {
-        this.currentIndex = center;
-        this.onSelect(center);
+      if (center < 0) {
+        return;
       }
+      this.currentIndex = center;
+      const normalized = normalizeWheelIndex(center, this.values.length);
+      if (normalized !== this.lastReportedIndex) {
+        this.lastReportedIndex = normalized;
+        this.onSelect(normalized);
+      }
+    })
+    .onScrollStop(() => {
+      this.recenterCycle();
+    })
+    .onReachStart(() => {
+      this.recenterCycle();
+    })
+    .onReachEnd(() => {
+      this.recenterCycle();
     })
   }
 }
