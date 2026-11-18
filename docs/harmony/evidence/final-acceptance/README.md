@@ -13,13 +13,14 @@
 
 ## 截图
 
-- `m19-calendar-list-light.png` / `-390.png`
-- `m19-matrix-light.png` / `-390.png`
-- `m19-matrix-search-light.png` / `-390.png`
-- `m19-sync-overlay-light.png` / `-390.png`
+- 日历列表：`m19-calendar-list-{light,dark,font200}.png` 与 `-390.png`
+- 矩阵：`m19-matrix-light.png` / `-390.png`
+- 矩阵搜索：`m19-matrix-search-{light,dark,font200}.png` 与 `-390.png`
+- 设置内同步浮层：`m19-sync-overlay-{light,dark,font200}.png` 与 `-390.png`
 
 ## 未验证
 
 - 真机安装、通知与代理提醒未在本轮复验；用户真机当前未连接。
 - Form Kit 30 分钟平台定时刷新和双账号 B 卡片仍未取得稳定设备证据。
-- 本轮未重采 M19 深色和最大字号并排图；M13–M15 的深色/大字号证据仍有效。
+- 最大字号使用 HarmonyOS API 26 系统上限，实际字形缩放约 1.45 倍，不能与
+  Android 的 2.0 倍做逐像素等同比对。

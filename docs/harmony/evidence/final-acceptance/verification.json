@@ -41,8 +41,14 @@
   ],
   "screenshots": [
     "m19-calendar-list-light-390.png",
+    "m19-calendar-list-dark-390.png",
+    "m19-calendar-list-font200-390.png",
     "m19-matrix-light-390.png",
     "m19-matrix-search-light-390.png",
-    "m19-sync-overlay-light-390.png"
+    "m19-matrix-search-dark-390.png",
+    "m19-matrix-search-font200-390.png",
+    "m19-sync-overlay-light-390.png",
+    "m19-sync-overlay-dark-390.png",
+    "m19-sync-overlay-font200-390.png"
   ]
 }
