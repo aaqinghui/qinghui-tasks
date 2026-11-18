@@ -14,9 +14,9 @@ import {
   MatrixGroupData,
   searchMatrixTasks
 } from '../data/CalendarMatrixLogic';
-import { Task, TaskCategory, TaskPriority } from '../data/TaskModels';
+import { Task, TaskPriority } from '../data/TaskModels';
 import { taskScheduleLabel } from '../data/TaskLogic';
-import { QhChip, QhFloatingActionButton } from './QhPrimitives';
+import { QhFloatingActionButton } from './QhPrimitives';
 
 @ComponentV2
 struct MatrixQuadrantView {
@@ -183,14 +183,11 @@ struct MatrixQuadrantView {
 @ComponentV2
 export struct MatrixView {
   @Param tasks: Task[] = [];
-  @Param categories: TaskCategory[] = [];
   @Param today: string = '';
   @Param dark: boolean = false;
   @Param largeFont: boolean = false;
   @Param selectedCategoryIds: string[] = [];
   @Param query: string = '';
-  @Event onToggleCategory: (categoryId: string) => void = (categoryId: string) => {};
-  @Event onClearCategories: () => void = () => {};
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
   @Event onAddTask: () => void = () => {};
 
@@ -226,43 +223,6 @@ export struct MatrixView {
       return qhColors(this.dark).amberSoft;
     }
     return qhColors(this.dark).greenSoft;
-  }
-
-  @Builder
-  filterStrip() {
-    Scroll() {
-      Row({ space: 7 }) {
-        QhChip({
-          label: '全部来源',
-          selected: this.selectedCategoryIds.length === 0,
-          dark: this.dark,
-          onTap: () => {
-            this.onClearCategories();
-          }
-        })
-        ForEach(this.categories, (category: TaskCategory) => {
-          QhChip({
-            label: category.name,
-            selected: this.selectedCategoryIds.indexOf(category.id) >= 0,
-            dark: this.dark,
-            onTap: () => {
-              this.onToggleCategory(category.id);
-            }
-          })
-        }, (category: TaskCategory) => category.id)
-      }
-      .padding({ left: 13, right: 13 })
-    }
-    .width('100%')
-    .height(58)
-    .scrollable(ScrollDirection.Horizontal)
-    .scrollBar(BarState.Off)
-    .edgeEffect(EdgeEffect.Spring)
-    .backgroundColor(qhColors(this.dark).surface)
-    .border({
-      width: { bottom: QhBorder.hairline },
-      color: qhColors(this.dark).line
-    })
   }
 
   @Builder
@@ -309,9 +269,6 @@ export struct MatrixView {
   build() {
     Stack({ alignContent: Alignment.BottomEnd }) {
       Column() {
-        if (this.query.trim().length === 0) {
-          this.filterStrip()
-        }
         this.boardGrid()
       }
       .width('100%')

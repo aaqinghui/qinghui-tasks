@@ -1,4 +1,4 @@
-import { QhSpacing, qhColors } from '../theme/QinghuiTheme';
+import { qhColors } from '../theme/QinghuiTheme';
 import {
   CalendarMonthStyle,
   CalendarViewMode,
@@ -11,7 +11,6 @@ import { QhCalendarAgenda } from './QhCalendarAgenda';
 import { QhCalendarListView } from './QhCalendarListView';
 import { QhCalendarWeekListView } from './QhCalendarWeekListView';
 import { QhCalendarYearView } from './QhCalendarYearView';
-import { QhChip } from './QhPrimitives';
 import {
   QhExternalCalendarStatus,
   QhExternalEventDetailSheet
@@ -46,7 +45,6 @@ export struct CalendarWorkspace {
   @Event onShiftYear: (delta: number) => void = (delta: number) => {};
   @Event onToday: () => void = () => {};
   @Event onMonthStyleChange: (style: string) => void = (style: string) => {};
-  @Event onCategoryChange: (categoryId: string) => void = (categoryId: string) => {};
   @Event onOpenMonth: (month: string) => void = (month: string) => {};
   @Event onAddTask: (date: string, time: string) => void =
     (date: string, time: string) => {};
@@ -56,38 +54,6 @@ export struct CalendarWorkspace {
   @Event onCloseExpanded: () => void = () => {};
   @Event onRetryExternal: () => void = () => {};
   @Local selectedExternalEvent: ExternalCalendarEvent | undefined = undefined;
-
-  @Builder
-  filterStrip() {
-    Scroll() {
-      Row({ space: QhSpacing.xs }) {
-        QhChip({
-          label: '全部来源',
-          selected: this.categoryId === 'all',
-          dark: this.dark,
-          onTap: () => {
-            this.onCategoryChange('all');
-          }
-        })
-        ForEach(this.categories, (category: TaskCategory) => {
-          QhChip({
-            label: category.name,
-            selected: this.categoryId === category.id,
-            dark: this.dark,
-            onTap: () => {
-              this.onCategoryChange(category.id);
-            }
-          })
-        }, (category: TaskCategory) => category.id)
-      }
-      .padding({ left: QhSpacing.sm, right: QhSpacing.sm })
-    }
-    .width('100%')
-    .height(58)
-    .scrollable(ScrollDirection.Horizontal)
-    .scrollBar(BarState.Off)
-    .edgeEffect(EdgeEffect.Spring)
-  }
 
   @Builder
   listView() {
@@ -353,9 +319,6 @@ export struct CalendarWorkspace {
   build() {
     Stack() {
       Column() {
-        if (this.query.trim().length === 0) {
-          this.filterStrip()
-        }
         QhExternalCalendarStatus({
           dark: this.dark,
           loading: this.externalLoading,

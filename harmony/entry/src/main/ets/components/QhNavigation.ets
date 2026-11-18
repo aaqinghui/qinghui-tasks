@@ -14,6 +14,7 @@ export struct QhTopBar {
   @Param showSearch: boolean = true;
   @Param showMore: boolean = true;
   @Param showAdd: boolean = false;
+  @Param moreBadge: boolean = false;
   @Param minHeight: number = QhControl.topBarHeight;
   @Param iconColor: string = '';
   @Param boldTitle: boolean = false;
@@ -95,14 +96,25 @@ export struct QhTopBar {
           })
         }
         if (this.showMore) {
-          QhIconButton({
-            icon: 'more_vertical',
-            dark: this.dark,
-            iconColor: this.iconColor,
-            onTap: () => {
-              this.onMore();
+          Stack({ alignContent: Alignment.TopEnd }) {
+            QhIconButton({
+              icon: 'more_vertical',
+              dark: this.dark,
+              iconColor: this.iconColor,
+              onTap: () => {
+                this.onMore();
+              }
+            })
+            if (this.moreBadge) {
+              Row()
+                .width(7)
+                .height(7)
+                .borderRadius(4)
+                .backgroundColor(qhColors(this.dark).primary)
+                .margin({ top: 9, right: 9 })
+                .accessibilityText('筛选已启用')
             }
-          })
+          }
         }
         if (this.showAdd) {
           QhIconButton({

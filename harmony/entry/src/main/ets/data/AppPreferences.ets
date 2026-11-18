@@ -13,6 +13,11 @@ const THEME_MODE_KEY: string = 'theme_mode';
 const CALENDAR_VIEW_KEY: string = 'calendar_view';
 const CALENDAR_SELECTED_DATE_KEY: string = 'calendar_selected_date';
 const CALENDAR_CATEGORY_KEY: string = 'calendar_category';
+const CALENDAR_PROJECT_KEY: string = 'calendar_project';
+const CALENDAR_TAG_KEY: string = 'calendar_tag';
+const MATRIX_CATEGORIES_KEY: string = 'matrix_categories';
+const MATRIX_PROJECT_KEY: string = 'matrix_project';
+const MATRIX_TAG_KEY: string = 'matrix_tag';
 const CALENDAR_MONTH_STYLE_KEY: string = 'calendar_month_style';
 const CALENDAR_WEEK_GRID_KEY: string = 'calendar_week_grid';
 const COMPLETED_TASKS_MODE_KEY: string = 'completed_tasks_mode';
@@ -199,6 +204,47 @@ export class AppPreferences {
 
   async setCalendarCategory(value: string): Promise<void> {
     await this.setString(CALENDAR_CATEGORY_KEY, value);
+  }
+
+  async getCalendarProject(): Promise<string> {
+    return this.getString(CALENDAR_PROJECT_KEY, 'all');
+  }
+
+  async setCalendarProject(value: string): Promise<void> {
+    await this.setString(CALENDAR_PROJECT_KEY, value);
+  }
+
+  async getCalendarTag(): Promise<string> {
+    return this.getString(CALENDAR_TAG_KEY, 'all');
+  }
+
+  async setCalendarTag(value: string): Promise<void> {
+    await this.setString(CALENDAR_TAG_KEY, value);
+  }
+
+  async getMatrixCategories(): Promise<string[]> {
+    const raw = await this.getString(MATRIX_CATEGORIES_KEY, '');
+    return raw.split(',').filter((value: string) => value.length > 0);
+  }
+
+  async setMatrixCategories(value: string[]): Promise<void> {
+    await this.setString(MATRIX_CATEGORIES_KEY, value.join(','));
+  }
+
+  async getMatrixProject(): Promise<string> {
+    return this.getString(MATRIX_PROJECT_KEY, 'all');
+  }
+
+  async setMatrixProject(value: string): Promise<void> {
+    await this.setString(MATRIX_PROJECT_KEY, value);
+  }
+
+  async getMatrixTag(): Promise<string> {
+    return this.getString(MATRIX_TAG_KEY, 'all');
+  }
+
+  async setMatrixTag(value: string): Promise<void> {
+    await this.setString(MATRIX_TAG_KEY, value);
   }
 
   async getCalendarMonthStyle(): Promise<string> {

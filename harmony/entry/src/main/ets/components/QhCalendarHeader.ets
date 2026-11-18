@@ -25,12 +25,14 @@ export struct QhCalendarPageHeader {
   @Param pendingCount: number = 0;
   @Param searchOpen: boolean = false;
   @Param query: string = '';
+  @Param filterActive: boolean = false;
   @Param dark: boolean = false;
   @Param largeFont: boolean = false;
   @Event onMenu: () => void = () => {};
   @Event onPrevious: () => void = () => {};
   @Event onNext: () => void = () => {};
   @Event onMore: () => void = () => {};
+  @Event onOpenFilter: () => void = () => {};
   @Event onQueryChange: (query: string) => void = (query: string) => {};
 
   private title(): string {
@@ -82,14 +84,25 @@ export struct QhCalendarPageHeader {
 
   @Builder
   moreButton() {
-    QhIconButton({
-      icon: 'more_vertical',
-      label: '日历视图与更多',
-      dark: this.dark,
-      onTap: () => {
-        this.onMore();
+    Stack({ alignContent: Alignment.TopEnd }) {
+      QhIconButton({
+        icon: 'more_vertical',
+        label: '日历视图与更多',
+        dark: this.dark,
+        onTap: () => {
+          this.onMore();
+        }
+      })
+      if (this.filterActive) {
+        Row()
+          .width(7)
+          .height(7)
+          .borderRadius(4)
+          .backgroundColor(qhColors(this.dark).primary)
+          .margin({ top: 9, right: 9 })
+          .accessibilityText('筛选已启用')
       }
-    })
+    }
   }
 
   @Builder
@@ -197,12 +210,14 @@ export struct QhCalendarOverflowMenuPanel {
   @Param monthStyle: string = CalendarMonthStyle.schedule;
   @Param weekGrid: boolean = true;
   @Param searchOpen: boolean = false;
+  @Param filterActive: boolean = false;
   @Param dark: boolean = false;
   @Param largeFont: boolean = false;
   @Event onClose: () => void = () => {};
   @Event onToday: () => void = () => {};
   @Event onPickDate: () => void = () => {};
   @Event onToggleSearch: () => void = () => {};
+  @Event onOpenFilter: () => void = () => {};
   @Event onSelectMode: (mode: string) => void = (mode: string) => {};
   @Event onSelectMonthStyle: (style: string) => void = (style: string) => {};
   @Event onToggleWeekGrid: () => void = () => {};
@@ -287,6 +302,11 @@ export struct QhCalendarOverflowMenuPanel {
           this.menuItem(this.searchOpen ? '关闭搜索' : '搜索任务', this.searchOpen, () => {
             this.onToggleSearch();
           })
+          if (!this.searchOpen) {
+            this.menuItem('筛选', this.filterActive, () => {
+              this.onOpenFilter();
+            })
+          }
           this.divider()
           ForEach(this.modes(), (mode: string) => {
             this.menuItem(`${CalendarViewMode.label(mode)}视图`, this.viewMode === mode, () => {

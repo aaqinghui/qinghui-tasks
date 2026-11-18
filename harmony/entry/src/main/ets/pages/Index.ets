@@ -22,6 +22,11 @@ import {
 } from '../components/QhCalendarHeader';
 import { QhDatePickerDialog } from '../components/QhPickers';
 import { MatrixView } from '../components/MatrixView';
+import {
+  ContextFilterMenuPanel,
+  ContextFilterSelection,
+  ContextFilterSheet
+} from '../components/ContextFilterSheet';
 import { TaskListView } from '../components/TaskListView';
 import { TaskPageHeader } from '../components/TaskPageHeader';
 import { TaskFilterSheet } from '../components/TaskFilterSheet';
@@ -141,6 +146,7 @@ import {
   QhBorder,
   QhColors,
   QhControl,
+  QhMotion,
   QhSpacing,
   QhType,
   qhColors,
@@ -221,6 +227,8 @@ struct Index {
   @Local activeSection: string = MainSection.tasks;
   @Local mainSections: string[] = MainSection.defaults();
   @Local drawerOpen: boolean = false;
+  @Local drawerProgress: number = 0;
+  @Local drawerDragging: boolean = false;
   @Local moreSheetOpen: boolean = false;
   @Local quickAddOpen: boolean = false;
   @Local quickAddInitialDate: string = todayIso();
@@ -252,14 +260,24 @@ struct Index {
   @Local calendarMonthStyle: string = CalendarMonthStyle.schedule;
   @Local calendarWeekGrid: boolean = true;
   @Local calendarCategoryId: string = 'all';
+  @Local calendarProjectId: string = 'all';
+  @Local calendarTagId: string = 'all';
   @Local calendarQuery: string = '';
   @Local calendarSearchOpen: boolean = false;
   @Local calendarMenuOpen: boolean = false;
   @Local calendarDatePickerOpen: boolean = false;
   @Local largeFont: boolean = false;
   @Local matrixCategoryIds: string[] = [];
+  @Local matrixProjectId: string = 'all';
+  @Local matrixTagId: string = 'all';
+  @Local matrixMenuOpen: boolean = false;
   @Local matrixSearchOpen: boolean = false;
   @Local matrixQuery: string = '';
+  @Local contextFilterOpen: boolean = false;
+  @Local contextFilterTarget: string = '';
+  @Local cutoutTopInset: number = 0;
+  @Local cutoutLeftInset: number = 0;
+  @Local cutoutRightInset: number = 0;
   @Local externalEvents: ExternalCalendarEvent[] = [];
   @Local externalLoading: boolean = false;
   @Local externalMessage: string = '';
@@ -306,6 +324,14 @@ struct Index {
   }
 
   onBackPress(): boolean {
+    if (this.contextFilterOpen) {
+      this.closeContextFilter();
+      return true;
+    }
+    if (this.matrixMenuOpen) {
+      this.matrixMenuOpen = false;
+      return true;
+    }
     if (this.calendarDatePickerOpen) {
       this.calendarDatePickerOpen = false;
       return true;
@@ -552,6 +578,8 @@ struct Index {
       const savedDate = await AppPreferences.shared().getCalendarSelectedDate();
       const savedStyle = await AppPreferences.shared().getCalendarMonthStyle();
       const savedCategory = await AppPreferences.shared().getCalendarCategory();
+      const savedProject = await AppPreferences.shared().getCalendarProject();
+      const savedTag = await AppPreferences.shared().getCalendarTag();
       const savedWeekGrid = await AppPreferences.shared().getCalendarWeekGrid();
       this.calendarViewMode = isCalendarViewMode(savedView) ? savedView : CalendarViewMode.month;
       this.calendarSelectedDate = isValidIsoDate(savedDate) ? savedDate : todayIso();
@@ -561,6 +589,11 @@ struct Index {
         : CalendarMonthStyle.schedule;
       this.calendarWeekGrid = savedWeekGrid;
       this.calendarCategoryId = savedCategory.length > 0 ? savedCategory : 'all';
+      this.calendarProjectId = savedProject.length > 0 ? savedProject : 'all';
+      this.calendarTagId = savedTag.length > 0 ? savedTag : 'all';
+      this.matrixCategoryIds = await AppPreferences.shared().getMatrixCategories();
+      this.matrixProjectId = await AppPreferences.shared().getMatrixProject();
+      this.matrixTagId = await AppPreferences.shared().getMatrixTag();
       this.applySystemBars();
       await this.reload();
     } catch (error) {
@@ -641,6 +674,14 @@ struct Index {
       !this.categories.some((category: TaskCategory) => category.id === this.calendarCategoryId)) {
       this.calendarCategoryId = 'all';
     }
+    if (this.calendarProjectId !== 'all' &&
+      !this.projects.some((project: TaskProject) => project.id === this.calendarProjectId)) {
+      this.calendarProjectId = 'all';
+    }
+    if (this.calendarTagId !== 'all' &&
+      !this.tags.some((tag: TaskTag) => tag.id === this.calendarTagId)) {
+      this.calendarTagId = 'all';
+    }
     const pageCriteria = new TaskFilterCriteria(
       this.taskFilterCriteria.projectId,
       this.taskFilterCriteria.categoryId,
@@ -665,6 +706,14 @@ struct Index {
     if (this.matrixCategoryIds.some((categoryId: string) =>
       !this.categories.some((category: TaskCategory) => category.id === categoryId))) {
       this.matrixCategoryIds = [];
+    }
+    if (this.matrixProjectId !== 'all' &&
+      !this.projects.some((project: TaskProject) => project.id === this.matrixProjectId)) {
+      this.matrixProjectId = 'all';
+    }
+    if (this.matrixTagId !== 'all' &&
+      !this.tags.some((tag: TaskTag) => tag.id === this.matrixTagId)) {
+      this.matrixTagId = 'all';
     }
     this.listRevision += 1;
     console.info(
@@ -881,19 +930,14 @@ struct Index {
     this.openCompletedArchive();
   }
 
-  private toggleMatrixCategory(categoryId: string): void {
-    const selected = this.matrixCategoryIds.slice();
-    const index = selected.indexOf(categoryId);
-    if (index >= 0) {
-      selected.splice(index, 1);
-    } else {
-      selected.push(categoryId);
-    }
-    this.matrixCategoryIds = selected.length === this.categories.length ? [] : selected;
-  }
-
   private matrixScopedTasks(): Task[] {
-    return searchMatrixTasks(this.tasks, this.matrixCategoryIds, this.matrixQuery);
+    return searchMatrixTasks(
+      this.tasks.filter((task: Task) =>
+        (this.matrixProjectId === 'all' || task.projectId === this.matrixProjectId) &&
+        (this.matrixTagId === 'all' || task.tagIds.indexOf(this.matrixTagId) >= 0)),
+      this.matrixCategoryIds,
+      this.matrixQuery
+    );
   }
 
   private matrixSubtitle(): string {
@@ -912,6 +956,71 @@ struct Index {
   private closeMatrixSearch(): void {
     this.matrixSearchOpen = false;
     this.matrixQuery = '';
+  }
+
+  private calendarFilterActive(): boolean {
+    return this.calendarCategoryId !== 'all' ||
+      this.calendarProjectId !== 'all' ||
+      this.calendarTagId !== 'all';
+  }
+
+  private matrixFilterActive(): boolean {
+    return this.matrixCategoryIds.length > 0 ||
+      this.matrixProjectId !== 'all' ||
+      this.matrixTagId !== 'all';
+  }
+
+  private openContextFilter(target: string): void {
+    this.contextFilterTarget = target;
+    animateTo({
+      duration: QhMotion.sheetMs,
+      curve: Curve.FastOutSlowIn
+    }, () => {
+      this.contextFilterOpen = true;
+    });
+  }
+
+  private closeContextFilter(): void {
+    animateTo({
+      duration: QhMotion.standardMs,
+      curve: Curve.EaseOut
+    }, () => {
+      this.contextFilterOpen = false;
+    });
+  }
+
+  private applyContextFilter(selection: ContextFilterSelection): void {
+    if (this.contextFilterTarget === MainSection.calendar) {
+      this.calendarCategoryId = selection.categoryIds.length > 0
+        ? selection.categoryIds[0]
+        : 'all';
+      this.calendarProjectId = selection.projectId;
+      this.calendarTagId = selection.tagId;
+      this.calendarExpandedDate = '';
+      AppPreferences.shared().setCalendarCategory(this.calendarCategoryId).catch(() => {
+        console.error('QH calendar category preference save failed');
+      });
+      AppPreferences.shared().setCalendarProject(this.calendarProjectId).catch(() => {
+        console.error('QH calendar project preference save failed');
+      });
+      AppPreferences.shared().setCalendarTag(this.calendarTagId).catch(() => {
+        console.error('QH calendar tag preference save failed');
+      });
+    } else {
+      this.matrixCategoryIds = selection.categoryIds.slice();
+      this.matrixProjectId = selection.projectId;
+      this.matrixTagId = selection.tagId;
+      AppPreferences.shared().setMatrixCategories(this.matrixCategoryIds).catch(() => {
+        console.error('QH matrix categories preference save failed');
+      });
+      AppPreferences.shared().setMatrixProject(this.matrixProjectId).catch(() => {
+        console.error('QH matrix project preference save failed');
+      });
+      AppPreferences.shared().setMatrixTag(this.matrixTagId).catch(() => {
+        console.error('QH matrix tag preference save failed');
+      });
+    }
+    this.closeContextFilter();
   }
 
   private async toggleTask(task: Task): Promise<void> {
@@ -1106,7 +1215,10 @@ struct Index {
   }
 
   private calendarVisibleTasks(): Task[] {
-    return filterCalendarTasksByQuery(this.tasks, this.calendarQuery);
+    const scoped = this.tasks.filter((task: Task) =>
+      (this.calendarProjectId === 'all' || task.projectId === this.calendarProjectId) &&
+      (this.calendarTagId === 'all' || task.tagIds.indexOf(this.calendarTagId) >= 0));
+    return filterCalendarTasksByQuery(scoped, this.calendarQuery);
   }
 
   private calendarVisibleExternalEvents(): ExternalCalendarEvent[] {
@@ -1505,18 +1617,11 @@ struct Index {
   matrixPage() {
     MatrixView({
       tasks: this.tasks,
-      categories: this.categories,
       today: todayIso(),
       dark: this.dark,
       largeFont: this.largeFont,
       selectedCategoryIds: this.matrixCategoryIds,
       query: this.matrixQuery,
-      onToggleCategory: (categoryId: string) => {
-        this.toggleMatrixCategory(categoryId);
-      },
-      onClearCategories: () => {
-        this.matrixCategoryIds = [];
-      },
       onEditTask: (task: Task) => {
         this.openEditor(task);
       },
@@ -1570,9 +1675,6 @@ struct Index {
         },
         onMonthStyleChange: (style: string) => {
           this.changeCalendarMonthStyle(style);
-        },
-        onCategoryChange: (categoryId: string) => {
-          this.changeCalendarCategory(categoryId);
         },
         onOpenMonth: (month: string) => {
           this.openCalendarMonth(month);
@@ -1677,6 +1779,7 @@ struct Index {
             pendingCount: this.calendarPendingCount(),
             searchOpen: this.calendarSearchOpen,
             query: this.calendarQuery,
+            filterActive: this.calendarFilterActive(),
             dark: this.dark,
             largeFont: this.largeFont,
             onMenu: () => {
@@ -1690,7 +1793,11 @@ struct Index {
               this.shiftCalendarRange(1);
             },
             onMore: () => {
+              this.matrixMenuOpen = false;
               this.calendarMenuOpen = !this.calendarMenuOpen;
+            },
+            onOpenFilter: () => {
+              this.openContextFilter(MainSection.calendar);
             },
             onQueryChange: (query: string) => {
               this.calendarQuery = query;
@@ -1709,12 +1816,17 @@ struct Index {
               subtitleSmall: true,
               showMenu: true,
               showSearch: true,
-              showMore: false,
+              showMore: !this.matrixSearchOpen,
+              moreBadge: this.matrixFilterActive(),
               onMenu: () => {
                 this.drawerOpen = true;
               },
               onSearch: () => {
                 this.toggleMatrixSearch();
+              },
+              onMore: () => {
+                this.calendarMenuOpen = false;
+                this.matrixMenuOpen = !this.matrixMenuOpen;
               }
             })
             if (this.matrixSearchOpen) {
@@ -1766,7 +1878,11 @@ struct Index {
             this.bottomSelected = Math.max(0, this.mainSections.indexOf(section));
             this.drawerOpen = false;
             this.calendarMenuOpen = false;
+            this.matrixMenuOpen = false;
             this.calendarDatePickerOpen = false;
+            if (this.contextFilterOpen) {
+              this.closeContextFilter();
+            }
             if (section !== MainSection.calendar) {
               this.closeCalendarSearch();
             }
@@ -1848,6 +1964,32 @@ struct Index {
             this.openSettings();
           }
         })
+      }
+      if (this.contextFilterOpen) {
+        ContextFilterSheet({
+          dark: this.dark,
+          largeFont: this.largeFont,
+          categories: this.categories,
+          projects: this.projects,
+          tags: this.tags,
+          selectedCategoryIds: this.contextFilterTarget === MainSection.calendar
+            ? (this.calendarCategoryId === 'all' ? [] : [this.calendarCategoryId])
+            : this.matrixCategoryIds,
+          selectedProjectId: this.contextFilterTarget === MainSection.calendar
+            ? this.calendarProjectId
+            : this.matrixProjectId,
+          selectedTagId: this.contextFilterTarget === MainSection.calendar
+            ? this.calendarTagId
+            : this.matrixTagId,
+          multiCategory: this.contextFilterTarget === MainSection.matrix,
+          onClose: () => {
+            this.closeContextFilter();
+          },
+          onApply: (selection: ContextFilterSelection) => {
+            this.applyContextFilter(selection);
+          }
+        })
+          .zIndex(50)
       }
       if (this.quickAddOpen) {
         TaskQuickAddSheet({
@@ -1996,6 +2138,7 @@ struct Index {
               monthStyle: this.calendarMonthStyle,
               weekGrid: this.calendarWeekGrid,
               searchOpen: this.calendarSearchOpen,
+              filterActive: this.calendarFilterActive(),
               dark: this.dark,
               largeFont: this.largeFont,
               onClose: () => {
@@ -2010,6 +2153,9 @@ struct Index {
               onToggleSearch: () => {
                 this.toggleCalendarSearch();
               },
+              onOpenFilter: () => {
+                this.openContextFilter(MainSection.calendar);
+              },
               onSelectMode: (mode: string) => {
                 this.changeCalendarView(mode);
               },
@@ -2023,6 +2169,37 @@ struct Index {
           }
           .margin({
             top: this.calendarChromeHeight() + QhSpacing.xxs,
+            right: QhSpacing.xs
+          })
+        }
+        .width('100%')
+        .height('100%')
+        .zIndex(30)
+      }
+      if (this.matrixMenuOpen && this.activeSection === MainSection.matrix) {
+        Stack({ alignContent: Alignment.TopEnd }) {
+          Column()
+            .width('100%')
+            .height('100%')
+            .backgroundColor(qhColors(this.dark).transparent)
+            .onClick(() => {
+              this.matrixMenuOpen = false;
+            })
+          Column() {
+            ContextFilterMenuPanel({
+              dark: this.dark,
+              largeFont: this.largeFont,
+              filterActive: this.matrixFilterActive(),
+              onClose: () => {
+                this.matrixMenuOpen = false;
+              },
+              onOpenFilter: () => {
+                this.openContextFilter(MainSection.matrix);
+              }
+            })
+          }
+          .margin({
+            top: QhControl.matrixHeaderHeight + QhSpacing.xxs,
             right: QhSpacing.xs
           })
         }
