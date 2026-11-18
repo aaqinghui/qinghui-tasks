@@ -56,7 +56,7 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 | `QhSnackbar` | `QhFeedback.kt` | message、action、深色反色容器 |
 | `QhProgress` | `QhProgress.kt` / `QhFeedback.kt` | circular、linear determinate、indeterminate |
 | `QhDivider` | `QhProgress.kt` | full、inset |
-| `QhTaskRow` | `QhTaskRow.kt` | normal、selected、overdue、completed、child、external；完成、点击编辑、长按快捷操作、重复实例菜单 |
+| `QhTaskRow` | `QhTaskRow.kt` | normal、selected、overdue、completed、child、external；完成、点击编辑、长按快捷操作、重复实例菜单；无按压闪烁和长按震动 |
 | `QhSectionHeader` | `QhTaskRow.kt` | normal、completed、expanded、collapsed、action |
 | `QhMatrixQuadrant` | `QhMatrixQuadrant.kt` | 四象限卡片、独立滚动、左对齐任务卡和整卡详情入口 |
 | `QhCalendarMonthGrid` | `QhCalendarMonthGrid.kt` | 7 列日期格、分类圆点、任务标题条、`+N`、日期点击和展开回调 |
@@ -75,13 +75,14 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 | `QhBackupMergeDialog` | `QhBackupMergeDialog.kt` | 导出时间、任务/分类/清单/看板/筛选器摘要，合并恢复和取消 |
 | `QhManagementDialogs` | `QhManagementDialogs.kt` | 新建/编辑清单、新建/编辑分类、标签新建/重命名和通用确认弹窗 |
 | `QhTaskEditor` | `QhTaskEditor.kt` | 主状态、脏检查、保存/删除/重复范围、主字段和工具区编排 |
-| `QhTaskEditorTopBar` | `QhTaskEditorTopBar.kt` | 返回、清单、优先级、保存、更多，以及高级页顶部栏 |
+| `QhTaskEditorTopBar` | `QhTaskEditorTopBar.kt` | 返回、清单、优先级、更多，以及高级页顶部栏；保存统一在底部 |
 | `QhTaskEditorAdvanced` | `QhTaskEditorAdvanced.kt` | 分类、父任务、结束时间、提醒、看板、链接、删除、标签和检查项编辑 |
 | `QhTaskEditorPickers` | `QhTaskEditorPickers.kt` | 开始/结束日期、时间和提醒时间选择器组合 |
 | `QhEmptyState` | `QhFeedback.kt` | 72 圆底、28 图标、titleMedium/bodyMedium；今天通用页不再自绘空态 |
 | `QhDatePickerDialog` | `QhPickers.kt` | 全入口统一月历；跟手翻月且单次最多一月、年月快选、今天描边、可选快捷区和清除 |
-| `QhTimePickerDialog` | `QhPickers.kt` | 时/分滚轮、多格惯性甩动后吸附整格、高亮行和 `HH:mm` 预览 |
+| `QhTimePickerDialog` | `QhPickers.kt` | 时/分无限循环滚轮、多格惯性甩动后吸附整格、高亮行和 `HH:mm` 预览 |
 | `QuickDateTimeSheet` | `QuickDateTimeSheet.kt` | 加号面板日期/时间段双页；共享月历与时间轮、时间点/范围、全天、提醒、重复和清除 |
+| `QuickChecklistSheet` | `QuickChecklistSheet.kt` | 加号面板待办编辑；复用检查项编解码、勾选、删除、添加和清空 |
 
 ## 4. 第一批页面收口
 
@@ -151,10 +152,11 @@ HarmonyOS 对齐时不要求复制 Compose 结构，但必须保留：当前时�
 
 | 区域 | 最小结构 | 必须保留的状态 / 行为 |
 | --- | --- | --- |
-| 主顶部栏 | 返回、清单、优先级、保存、更多 | 新建/编辑、saving、标题为空时禁用保存 |
+| 主顶部栏 | 返回、清单、优先级、更多 | 新建/编辑、saving |
 | 主内容 | 完成、日期、时间、重复入口、标题、描述、检查项、标签 | dirty、completed、repeatEnabled |
 | 底部工具 | 标签、待办入口 | 标签数、检查项数 |
-| 高级顶部栏 | 返回、标题、保存 | 单次重复实例显示“本次” |
+| 高级顶部栏 | 返回、标题 | 单次重复实例显示“本次” |
+| 底部操作 | 右侧“保存任务” | 新建/编辑/高级共用；saving 和标题为空时禁用，贴合 IME 与导航栏安全区 |
 | 高级内容 | 分类、上级任务、结束日期/时间、提醒、看板、链接、删除 | 分类/清单候选、日期范围合法、提醒列表 |
 | 确认层 | 删除、放弃修改、重复系列范围 | 删除系列、跳过本次、未保存修改 |
 

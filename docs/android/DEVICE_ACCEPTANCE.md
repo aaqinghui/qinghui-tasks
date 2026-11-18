@@ -481,3 +481,22 @@ tools/verify-android-external-calendar.sh --skip-build
   并允许内部滚动。
 - 残余限制：Task 没有独立“全天”字段，全天时间段以同日、空起止时间表达；
   不修改现有 schema/API。
+
+## 17. 时间轮、加号待办、长按与编辑保存
+
+日期：2026-11-19。设备：`emulator-5556`，390×844 逻辑视口。
+
+- `QhWheelPicker` 改为 2001 个周期虚拟页并按取模映射小时/分钟值；时间点、时间范围
+  的开始和结束四个轮子均复用该实现。`00` 上方显示 `22/23` 或 `58/59`，
+  `23/59` 下方显示 `00/01`，保留多格惯性和整格吸附。
+- 加号主面板新增待办图标，空态不显示计数；编辑 Sheet 复用
+  `TaskChecklistItems` 与 `QhTaskEditorChecklistRow`，支持新增、勾选、删除和清空。
+  合成任务通过 SQLite 核对 `checklist_items_json` 含 `review`，核对后删除。
+- `QhTaskRow` 移除点击/长按震动与按压背景颜色动画；长按只由
+  `combinedClickable` 触发快捷操作，重复长按回归稳定。
+- `QhTaskEditor` 普通编辑和高级设置均移除顶部保存主操作，统一在底部右侧显示
+  “保存任务”；底部栏位于 IME 和导航栏安全区内。
+- `InteractionRegressionTest` 54/54 通过，128.175 秒；`testDebugUnitTest`、
+  `lintDebug`、`assembleRelease`、`assembleDebug`、
+  `assembleDebugAndroidTest` 通过。
+- 已走查时间轮 `00:00`、`00:59`、`23:59`，加号待办、编辑底部保存及 200% 字号。
