@@ -1,14 +1,15 @@
+import { uiAppearance } from '@kit.ArkUI';
 import { QhControl, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { GalleryFields } from '../data/GalleryData';
 import { Task, TaskCategory, TaskPriority, TaskProject, TaskTag } from '../data/TaskModels';
-import { makeNewTask, todayIso } from '../data/TaskLogic';
+import { formatLongDate, makeNewTask, todayIso } from '../data/TaskLogic';
 import { encodeReminderTimes } from '../data/TaskJson';
 import {
   ParsedQuickAdd,
-  parseQuickAdd,
-  quickAddDateLabel
+  parseQuickAdd
 } from '../data/QuickAddParser';
 import { ChoiceSheet } from './ChoiceSheet';
+import { QhIcon } from './QhIcon';
 import { QhDatePickerDialog, QhTimePickerDialog } from './QhPickers';
 import {
   QhButton,
@@ -32,6 +33,7 @@ export struct TaskQuickAddSheet {
   @Param dark: boolean = false;
   @Event onClose: () => void = () => {};
   @Event onSave: (task: Task) => void = (task: Task) => {};
+  @Event onMore: (task: Task) => void = (task: Task) => {};
   @Local title: string = '';
   @Local parsed: ParsedQuickAdd = new ParsedQuickAdd();
   @Local note: string = '';
@@ -54,14 +56,28 @@ export struct TaskQuickAddSheet {
   @Local showProjectPicker: boolean = false;
   @Local showCategoryPicker: boolean = false;
   @Local showPriorityPicker: boolean = false;
+  @Local showTags: boolean = false;
+  @Local largeFont: boolean = false;
 
   aboutToAppear(): void {
+    try {
+      this.largeFont = uiAppearance.getFontScale() >= 1.4;
+    } catch (error) {
+      this.largeFont = false;
+    }
     this.scheduleDate = this.initialDate;
     this.scheduleTime = this.initialTime;
     this.projectId = this.defaultProjectId;
     this.categoryId = this.defaultCategoryId;
     this.note = this.initialNote;
     this.reparse(this.initialTitle);
+    setTimeout(() => {
+      try {
+        this.getUIContext().getFocusController().requestFocus('quick-add-title');
+      } catch (error) {
+        console.error('QH quick add focus failed');
+      }
+    }, 120);
   }
 
   private reparse(value: string): void {
@@ -193,6 +209,34 @@ export struct TaskQuickAddSheet {
     return this.parsed.title.trim().length > 0;
   }
 
+  private recognitionLabels(): string[] {
+    const labels: string[] = [];
+    if (this.parsed.dueDate.length > 0 && !this.dateSuppressed) {
+      labels.push(formatLongDate(this.parsed.dueDate));
+    }
+    if (this.parsed.reminderTime.length > 0 && !this.reminderSuppressed) {
+      labels.push(`${this.parsed.reminderTime} 提醒`);
+    }
+    if (this.parsed.priority !== TaskPriority.none && !this.prioritySuppressed) {
+      labels.push(`${TaskPriority.label(this.parsed.priority)}优先级`);
+    }
+    if (this.parsed.projectName.length > 0 && !this.projectSuppressed) {
+      const found = this.projects.some((project: TaskProject) =>
+        project.name.toLowerCase() === this.parsed.projectName.toLowerCase() ||
+        project.id.toLowerCase() === this.parsed.projectName.toLowerCase());
+      labels.push(found ? `@${this.parsed.projectName}` : `@${this.parsed.projectName} 未找到`);
+    }
+    this.parsed.tagNames.forEach((name: string) => {
+      if (this.clearedTagNames.indexOf(name.toLowerCase()) >= 0) {
+        return;
+      }
+      const found = this.tags.some((tag: TaskTag) =>
+        tag.name.toLowerCase() === name.toLowerCase());
+      labels.push(found ? `#${name}` : `#${name} 新标签`);
+    });
+    return labels;
+  }
+
   private clearParsedDate(): void {
     this.dateSuppressed = true;
     this.scheduleDate = '';
@@ -245,10 +289,7 @@ export struct TaskQuickAddSheet {
     }
   }
 
-  private save(): void {
-    if (!this.canSave()) {
-      return;
-    }
+  private draftTask(): Task {
     const projectId = this.effectiveProjectId();
     const categoryId = this.categoryId;
     const date = this.effectiveDate();
@@ -265,298 +306,420 @@ export struct TaskQuickAddSheet {
     );
     task.remindersJson = reminder.length > 0 ? encodeReminderTimes([reminder]) : '';
     task.tagIds = this.effectiveTagIds();
+    return task;
+  }
+
+  private save(): void {
+    if (!this.canSave()) {
+      return;
+    }
+    const task = this.draftTask();
     this.onSave(task);
   }
 
-  @Builder
-  chipGroup(label: string, onEdit: () => void, onClear: () => void) {
-    Row({ space: 2 }) {
-      QhChip({
-        label: label,
-        selected: true,
-        dark: this.dark,
-        onTap: onEdit
-      })
-      QhIconButton({
-        icon: 'close',
-        label: `清除${label}`,
-        dark: this.dark,
-        onTap: onClear
-      })
-        .width(48)
-        .height(48)
+  private openAdvanced(): void {
+    if (!this.canSave()) {
+      return;
     }
-    .height(QhControl.minTouch)
+    this.onMore(this.draftTask());
+  }
+
+  @Computed
+  get dateChipLabel(): string {
+    return this.effectiveDate().length > 0
+      ? formatLongDate(this.effectiveDate())
+      : '日期';
+  }
+
+  @Computed
+  get priorityChipLabel(): string {
+    const value = this.effectivePriority();
+    return value === TaskPriority.none
+      ? '优先级'
+      : `${TaskPriority.label(value)}优先级`;
+  }
+
+  @Computed
+  get tagChipLabel(): string {
+    const count = this.effectiveTagIds().length;
+    return count > 0 ? `标签 ${count}` : '标签';
+  }
+
+  @Computed
+  get reminderChipLabel(): string {
+    return this.effectiveReminder().length > 0
+      ? this.effectiveReminder()
+      : '提醒';
+  }
+
+  @Computed
+  get projectChipLabel(): string {
+    return this.selectedProjectName();
+  }
+
+  @Computed
+  get categoryChipLabel(): string {
+    return this.selectedCategoryName();
+  }
+
+  @Computed
+  get recognitionText(): string {
+    const labels = this.recognitionLabels();
+    return labels.length > 0 ? `识别为 ${labels.join(' · ')}` : '';
   }
 
   @Builder
-  parsedChips() {
-    if (this.hasParsedMetadata()) {
+  recognitionLine() {
+    if (this.recognitionText.length > 0) {
+      Text(this.recognitionText)
+        .width('100%')
+        .fontSize(QhType.labelMediumSize)
+        .lineHeight(QhType.labelMediumLine)
+        .fontColor(qhColors(this.dark).primary)
+        .maxLines(3)
+    }
+  }
+
+  @Builder
+  propertyChips() {
+    if (this.largeFont) {
       Flex({ wrap: FlexWrap.Wrap }) {
-        if (this.effectiveDate().length > 0) {
-          this.chipGroup(
-            quickAddDateLabel(this.effectiveDate(), todayIso()),
-            () => {
-              this.showDatePicker = true;
-            },
-            () => {
-              this.clearParsedDate();
-            }
-          )
-        }
-        if (this.effectiveTime().length > 0) {
-          this.chipGroup(
-            this.effectiveTime(),
-            () => {
-              this.showTimePicker = true;
-            },
-            () => {
-              this.clearParsedTime();
-            }
-          )
-        }
-        if (this.effectiveReminder().length > 0 &&
-          this.effectiveReminder() !== this.effectiveTime()) {
-          this.chipGroup(
-            `${this.effectiveReminder()} 提醒`,
-            () => {
-              this.showReminderPicker = true;
-            },
-            () => {
-              this.clearParsedReminder();
-            }
-          )
-        }
-        if (this.effectivePriority() !== TaskPriority.none) {
-          this.chipGroup(
-            `${TaskPriority.label(this.effectivePriority())}优先级`,
-            () => {
-              this.showPriorityPicker = true;
-            },
-            () => {
-              this.clearParsedPriority();
-            }
-          )
-        }
-        if (this.parsed.projectName.length > 0 && !this.projectSuppressed) {
-          this.chipGroup(
-            `@${this.selectedProjectName()}`,
-            () => {
-              this.showProjectPicker = true;
-            },
-            () => {
-              this.clearParsedProject();
-            }
-          )
-        }
-        ForEach(this.parsed.tagNames, (name: string) => {
-          if (this.clearedTagNames.indexOf(name.toLowerCase()) < 0) {
-            this.chipGroup(
-              `#${name}`,
-              () => {},
-              () => {
-                this.clearParsedTag(name);
-              }
-            )
+        QuickAddPropertyChip({
+          icon: 'calendar',
+          label: this.dateChipLabel,
+          selected: this.effectiveDate().length > 0,
+          dark: this.dark,
+          onTap: () => {
+            this.showDatePicker = true;
           }
-        }, (name: string) => name)
+        })
+          .margin({ right: QhSpacing.xs, bottom: QhSpacing.xs })
+        QuickAddPropertyChip({
+          icon: 'flag',
+          label: this.priorityChipLabel,
+          selected: this.effectivePriority() !== TaskPriority.none,
+          dark: this.dark,
+          onTap: () => {
+            this.showPriorityPicker = true;
+          }
+        })
+          .margin({ right: QhSpacing.xs, bottom: QhSpacing.xs })
+        QuickAddPropertyChip({
+          icon: 'tag',
+          label: this.tagChipLabel,
+          selected: this.effectiveTagIds().length > 0,
+          dark: this.dark,
+          onTap: () => {
+            this.showTags = true;
+          }
+        })
+          .margin({ right: QhSpacing.xs, bottom: QhSpacing.xs })
+        QuickAddPropertyChip({
+          icon: 'tune',
+          label: this.categoryChipLabel,
+          selected: true,
+          dark: this.dark,
+          onTap: () => {
+            this.showCategoryPicker = true;
+          }
+        })
+          .margin({ right: QhSpacing.xs, bottom: QhSpacing.xs })
+        QuickAddPropertyChip({
+          icon: 'folder_open',
+          label: this.projectChipLabel,
+          selected: this.effectiveProjectId() !== 'inbox',
+          dark: this.dark,
+          onTap: () => {
+            this.showProjectPicker = true;
+          }
+        })
+          .margin({ right: QhSpacing.xs, bottom: QhSpacing.xs })
+        QuickAddPropertyChip({
+          icon: 'reminder',
+          label: this.reminderChipLabel,
+          selected: this.effectiveReminder().length > 0,
+          dark: this.dark,
+          onTap: () => {
+            this.showReminderPicker = true;
+          }
+        })
+          .margin({ right: QhSpacing.xs, bottom: QhSpacing.xs })
+      }
+      .width('100%')
+    } else {
+      Column({ space: QhSpacing.xs }) {
+        Row({ space: QhSpacing.xs }) {
+          QuickAddPropertyChip({
+            icon: 'calendar',
+            label: this.dateChipLabel,
+            selected: this.effectiveDate().length > 0,
+            dark: this.dark,
+            onTap: () => {
+              this.showDatePicker = true;
+            }
+          })
+          QuickAddPropertyChip({
+            icon: 'flag',
+            label: this.priorityChipLabel,
+            selected: this.effectivePriority() !== TaskPriority.none,
+            dark: this.dark,
+            onTap: () => {
+              this.showPriorityPicker = true;
+            }
+          })
+          QuickAddPropertyChip({
+            icon: 'tag',
+            label: this.tagChipLabel,
+            selected: this.effectiveTagIds().length > 0,
+            dark: this.dark,
+            onTap: () => {
+              this.showTags = true;
+            }
+          })
+        }
+        .width('100%')
+        Row({ space: QhSpacing.xs }) {
+          QuickAddPropertyChip({
+            icon: 'tune',
+            label: this.categoryChipLabel,
+            selected: true,
+            dark: this.dark,
+            onTap: () => {
+              this.showCategoryPicker = true;
+            }
+          })
+          QuickAddPropertyChip({
+            icon: 'folder_open',
+            label: this.projectChipLabel,
+            selected: this.effectiveProjectId() !== 'inbox',
+            dark: this.dark,
+            onTap: () => {
+              this.showProjectPicker = true;
+            }
+          })
+          QuickAddPropertyChip({
+            icon: 'reminder',
+            label: this.reminderChipLabel,
+            selected: this.effectiveReminder().length > 0,
+            dark: this.dark,
+            onTap: () => {
+              this.showReminderPicker = true;
+            }
+          })
+        }
+        .width('100%')
       }
       .width('100%')
     }
   }
 
   @Builder
-  actionChip(label: string, selected: boolean, onTap: () => void) {
-    QhChip({
-      label: label,
-      selected: selected,
-      dark: this.dark,
-      onTap: onTap
-    })
-      .margin({ right: QhSpacing.xs, bottom: QhSpacing.xs })
-  }
-
-  @Builder
-  manualActions() {
-    Flex({ wrap: FlexWrap.Wrap }) {
-      this.actionChip(
-        this.effectiveDate().length > 0
-          ? quickAddDateLabel(this.effectiveDate(), todayIso())
-          : '日期',
-        this.effectiveDate().length > 0,
-        () => {
-          this.showDatePicker = true;
-        }
-      )
-      this.actionChip(
-        this.effectiveTime().length > 0 ? this.effectiveTime() : '时间',
-        this.effectiveTime().length > 0,
-        () => {
-          this.showTimePicker = true;
-        }
-      )
-      this.actionChip(
-        this.effectiveReminder().length > 0 ? `${this.effectiveReminder()} 提醒` : '提醒',
-        this.effectiveReminder().length > 0,
-        () => {
-          this.showReminderPicker = true;
-        }
-      )
-      this.actionChip(
-        this.effectivePriority() === TaskPriority.none
-          ? '优先级'
-          : `${TaskPriority.label(this.effectivePriority())}优先级`,
-        this.effectivePriority() !== TaskPriority.none,
-        () => {
-          this.showPriorityPicker = true;
-        }
-      )
-      this.actionChip(this.selectedProjectName(), true, () => {
-        this.showProjectPicker = true;
-      })
-      this.actionChip(this.selectedCategoryName(), true, () => {
-        this.showCategoryPicker = true;
-      })
-      this.actionChip(
-        this.effectiveTagIds().length > 0 ? `标签 ${this.effectiveTagIds().length}` : '标签',
-        this.effectiveTagIds().length > 0,
-        () => {}
-      )
-    }
-    .width('100%')
-  }
-
-  @Builder
-  tagStrip() {
-    this.optionLabel('标签')
-    Flex({ wrap: FlexWrap.Wrap }) {
-      ForEach(this.tags, (tag: TaskTag) => {
-        QhChip({
-          label: `#${tag.name}`,
-          selected: this.effectiveTagIds().indexOf(tag.id) >= 0,
+  reminderLine() {
+    if (this.effectiveReminder().length > 0) {
+      Row() {
+        Text(`提醒于 ${this.effectiveDate().length > 0 ? this.effectiveDate() : todayIso()} ${this.effectiveReminder()}`)
+          .layoutWeight(1)
+          .fontSize(QhType.labelLargeSize)
+          .lineHeight(QhType.labelLargeLine)
+          .fontColor(qhColors(this.dark).primary)
+          .maxLines(2)
+        QhTextButton({
+          label: '清除提醒',
           dark: this.dark,
           onTap: () => {
-            this.toggleTag(tag);
+            this.clearParsedReminder();
           }
         })
-          .margin({ right: QhSpacing.xs, bottom: QhSpacing.xs })
-      }, (tag: TaskTag) => tag.id)
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
     }
-    .width('100%')
   }
 
   @Builder
-  optionLabel(label: string) {
-    Text(label)
+  titleInput() {
+    TextArea({
+      text: this.title,
+      placeholder: GalleryFields.placeholder
+    })
       .width('100%')
-      .fontSize(QhType.labelLargeSize)
+      .key('quick-add-title')
+      .constraintSize({ minHeight: 42, maxHeight: 118 })
+      .fontSize(this.largeFont ? QhType.titleLargeSize : 17)
+      .lineHeight(this.largeFont ? QhType.titleLargeLine : 23)
       .fontWeight(QhWeights.semibold)
-      .fontColor(qhColors(this.dark).mutedStrong)
+      .fontColor(qhColors(this.dark).ink)
+      .placeholderColor(qhColors(this.dark).muted)
+      .caretColor(qhColors(this.dark).primary)
+      .backgroundColor(qhColors(this.dark).transparent)
+      .border({ width: 0 })
+      .padding(0)
+      .margin({ top: 7, bottom: 7 })
+      .maxLength(200)
+      .minLines(1)
+      .maxLines(this.largeFont ? 4 : 1)
+      .defaultFocus(true)
+      .onChange((value: string) => {
+        this.reparse(value);
+      })
+  }
+
+  @Builder
+  noteInput() {
+    TextArea({
+      text: this.note,
+      placeholder: '描述'
+    })
+      .width('100%')
+      .constraintSize({ minHeight: 42, maxHeight: 98 })
+      .fontSize(QhType.bodyMediumSize)
+      .lineHeight(QhType.bodyMediumLine)
+      .fontColor(qhColors(this.dark).ink)
+      .placeholderColor(qhColors(this.dark).muted)
+      .caretColor(qhColors(this.dark).primary)
+      .backgroundColor(qhColors(this.dark).transparent)
+      .border({ width: 0 })
+      .padding(0)
+      .margin({ top: 5, bottom: 5 })
+      .maxLength(1000)
+      .minLines(2)
+      .maxLines(3)
+      .onChange((value: string) => {
+        this.note = value;
+      })
   }
 
   @Builder
   sheetPanel() {
     Column() {
-      Row() {
-        Row()
-          .width(38)
-          .height(4)
-          .borderRadius(2)
-          .backgroundColor(qhColors(this.dark).line)
-        Blank()
-        QhIconButton({
-          icon: 'close',
-          label: '关闭快速录入',
-          dark: this.dark,
-          onTap: () => {
-            this.onClose();
-          }
-        })
-      }
-      .width('100%')
-      .height(48)
-      .alignItems(VerticalAlign.Center)
+      Row()
+        .width(38)
+        .height(4)
+        .borderRadius(2)
+        .backgroundColor(qhColors(this.dark).line)
+        .margin({ top: 10, bottom: 2 })
       Scroll() {
-        Column({ space: QhSpacing.sm }) {
-          Column({ space: QhSpacing.xxs }) {
-            Text('快速录入')
-              .width('100%')
-              .fontSize(QhType.headlineSize)
-              .fontWeight(QhWeights.bold)
-              .fontColor(qhColors(this.dark).ink)
-            Text('日期、时间、标签、清单和优先级可直接写在标题里。')
-              .width('100%')
-              .fontSize(QhType.bodySmallSize)
-              .fontColor(qhColors(this.dark).muted)
+        Column({ space: QhSpacing.xs }) {
+          this.titleInput()
+          this.recognitionLine()
+          this.noteInput()
+          this.propertyChips()
+          this.reminderLine()
+          Row() {
+            Blank()
+            QhTextButton({
+              label: '详细设置',
+              dark: this.dark,
+              isEnabled: this.canSave(),
+              onTap: () => {
+                this.openAdvanced();
+              }
+            })
+            QhButton({
+              label: '添加任务',
+              tone: 'primary',
+              dark: this.dark,
+              isEnabled: this.canSave(),
+              onTap: () => {
+                this.save();
+              }
+            })
           }
-          QhTextField({
-            value: this.title,
-            placeholder: GalleryFields.placeholder,
-            dark: this.dark,
-            onValueChange: (value: string) => {
-              this.reparse(value);
-            }
-          })
-          this.parsedChips()
-          QhTextField({
-            value: this.note,
-            placeholder: GalleryFields.note,
-            dark: this.dark,
-            multiline: true,
-            onValueChange: (value: string) => {
-              this.note = value;
-            }
-          })
-          this.manualActions()
-          this.tagStrip()
-          if (this.title.trim().length > 0) {
-            Text(`净标题：${this.parsed.title}`)
-              .width('100%')
-              .fontSize(QhType.bodySmallSize)
-              .fontColor(qhColors(this.dark).primary)
-              .maxLines(2)
-          }
-          Row().height(QhSpacing.sm)
+          .width('100%')
+          .margin({ top: 2 })
+          .alignItems(VerticalAlign.Center)
         }
         .width('100%')
+        .padding({ left: 20, right: 20, top: 10, bottom: 10 })
         .alignItems(HorizontalAlign.Start)
       }
-      .layoutWeight(1)
-      .scrollBar(BarState.Off)
-      .edgeEffect(EdgeEffect.Spring)
-      Row({ space: QhSpacing.xs }) {
-        QhTextButton({
-          label: '取消',
-          dark: this.dark,
-          onTap: () => {
-            this.onClose();
-          }
-        })
-        Blank()
-        QhButton({
-          label: '保存任务',
-          tone: 'primary',
-          dark: this.dark,
-          isEnabled: this.canSave(),
-          onTap: () => {
-            this.save();
-          }
-        })
-      }
       .width('100%')
-      .height(64)
-      .padding({ left: QhSpacing.lg, right: QhSpacing.lg })
+      .constraintSize({
+        minHeight: this.largeFont ? 520 : 345,
+        maxHeight: this.largeFont ? 720 : 540
+      })
     }
     .width('100%')
-    .height('90%')
-    .padding({
-      left: QhSpacing.lg,
-      right: QhSpacing.lg,
-      top: QhSpacing.xs,
-      bottom: QhSpacing.xs
-    })
     .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius({ topLeft: QhRadius.xl, topRight: QhRadius.xl })
+    .borderRadius({ topLeft: QhRadius.pill, topRight: QhRadius.pill })
+    .onClick(() => {
+    })
+    .shadow({
+      radius: 2,
+      color: qhColors(this.dark).shadowSoft,
+      offsetX: 0,
+      offsetY: -1
+    })
+    .clip(true)
+  }
+
+  @Builder
+  tagPicker() {
+    Stack({ alignContent: Alignment.Bottom }) {
+      Column()
+        .width('100%')
+        .height('100%')
+        .backgroundColor(qhColors(this.dark).scrim)
+        .onClick(() => {
+          this.showTags = false;
+        })
+      Column() {
+        Row() {
+          Text('选择标签')
+            .layoutWeight(1)
+            .fontSize(QhType.titleMediumSize)
+            .fontWeight(QhWeights.semibold)
+            .fontColor(qhColors(this.dark).ink)
+          QhTextButton({
+            label: '完成',
+            dark: this.dark,
+            onTap: () => {
+              this.showTags = false;
+            }
+          })
+        }
+        .width('100%')
+        .height(52)
+        Scroll() {
+          Column({ space: QhSpacing.xs }) {
+            if (this.tags.length === 0) {
+              Text('此清单还没有标签')
+                .width('100%')
+                .fontSize(QhType.bodySmallSize)
+                .fontColor(qhColors(this.dark).muted)
+            } else {
+              Flex({ wrap: FlexWrap.Wrap }) {
+                ForEach(this.tags, (tag: TaskTag) => {
+                  QhChip({
+                    label: `#${tag.name}`,
+                    selected: this.effectiveTagIds().indexOf(tag.id) >= 0,
+                    dark: this.dark,
+                    onTap: () => {
+                      this.toggleTag(tag);
+                    }
+                  })
+                    .margin({ right: QhSpacing.xs, bottom: QhSpacing.xs })
+                }, (tag: TaskTag) => tag.id)
+              }
+              .width('100%')
+            }
+          }
+          .width('100%')
+          .padding(16)
+          .alignItems(HorizontalAlign.Start)
+        }
+        .layoutWeight(1)
+        .scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.Spring)
+      }
+      .width('100%')
+      .height('52%')
+      .padding({ top: 8 })
+      .backgroundColor(qhColors(this.dark).surface)
+      .borderRadius({ topLeft: QhRadius.xl, topRight: QhRadius.xl })
+    }
+    .width('100%')
+    .height('100%')
   }
 
   build() {
@@ -569,6 +732,9 @@ export struct TaskQuickAddSheet {
           this.onClose();
         })
       this.sheetPanel()
+      if (this.showTags) {
+        this.tagPicker()
+      }
       if (this.showProjectPicker) {
         ChoiceSheet({
           title: '选择清单',
@@ -704,5 +870,45 @@ export struct TaskQuickAddSheet {
     }
     .width('100%')
     .height('100%')
+  }
+}
+
+@ComponentV2
+struct QuickAddPropertyChip {
+  @Param icon: string = '';
+  @Param label: string = '';
+  @Param selected: boolean = false;
+  @Param dark: boolean = false;
+  @Event onTap: () => void = () => {};
+
+  build() {
+    Row({ space: 5 }) {
+      QhIcon({
+        name: this.icon,
+        color: this.selected
+          ? qhColors(this.dark).primary
+          : qhColors(this.dark).mutedStrong,
+        iconSize: 16
+      })
+      Text(this.label)
+        .fontSize(QhType.labelLargeSize)
+        .lineHeight(QhType.labelLargeLine)
+        .fontWeight(QhWeights.medium)
+        .fontColor(this.selected
+          ? qhColors(this.dark).primary
+          : qhColors(this.dark).mutedStrong)
+        .maxLines(1)
+    }
+    .height(QhControl.minTouch)
+    .padding({ left: 12, right: 12 })
+    .alignItems(VerticalAlign.Center)
+    .backgroundColor(this.selected
+      ? qhColors(this.dark).primarySoft
+      : qhColors(this.dark).surface)
+    .borderRadius(QhRadius.chip)
+    .onClick(() => {
+      this.onTap();
+    })
+    .accessibilityText(this.label)
   }
 }

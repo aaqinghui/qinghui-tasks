@@ -969,6 +969,15 @@ struct Index {
     this.editorOpen = true;
   }
 
+  private openQuickAddEditor(task: Task): void {
+    this.quickAddOpen = false;
+    this.editorTaskId = '';
+    this.editorDraftTask = task;
+    this.editorAdvancedOpen = false;
+    this.editorDirty = true;
+    this.editorOpen = true;
+  }
+
   private closeEditor(): void {
     this.editorOpen = false;
     this.editorDraftTask = undefined;
@@ -1764,6 +1773,9 @@ struct Index {
           },
           onSave: (task: Task) => {
             this.saveQuickTask(task);
+          },
+          onMore: (task: Task) => {
+            this.openQuickAddEditor(task);
           }
         })
       }
