@@ -583,9 +583,12 @@ internal fun QhWheelPicker(
     modifier: Modifier = Modifier,
 ) {
     val initialPage = values.indexOf(initial).coerceAtLeast(0)
-    val state = rememberPagerState(initialPage = initialPage) { values.size }
+    val cycleCount = 2001
+    val pageCount = values.size * cycleCount
+    val centeredPage = values.size * (cycleCount / 2) + initialPage
+    val state = rememberPagerState(initialPage = centeredPage) { pageCount }
     LaunchedEffect(state.currentPage) {
-        values.getOrNull(state.currentPage)?.let(onValueChange)
+        values.getOrNull(state.currentPage % values.size)?.let(onValueChange)
     }
     Box(
         modifier = modifier.height(200.dp),
@@ -601,14 +604,16 @@ internal fun QhWheelPicker(
             contentPadding = PaddingValues(vertical = 80.dp),
             pageSize = PageSize.Fixed(44.dp),
             pageSpacing = 0.dp,
+            beyondViewportPageCount = 1,
             flingBehavior = PagerDefaults.flingBehavior(
                 state,
                 pagerSnapDistance = PagerSnapDistance.atMost(values.size.coerceIn(24, 64)),
             ),
         ) { page ->
+            val valueIndex = page % values.size
             Box(Modifier.fillMaxWidth().height(44.dp), contentAlignment = Alignment.Center) {
                 Text(
-                    values.getOrNull(page)?.toString()?.padStart(2, '0').orEmpty(),
+                    values.getOrNull(valueIndex)?.toString()?.padStart(2, '0').orEmpty(),
                     color = Ink,
                     style = MaterialTheme.typography.titleMedium,
                 )

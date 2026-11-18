@@ -4,8 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -13,7 +11,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,10 +35,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -84,7 +79,6 @@ internal fun QhTaskRow(
     selected: Boolean = false,
 ) {
     val context = LocalContext.current
-    val haptic = LocalHapticFeedback.current
     val largeFont = LocalDensity.current.fontScale >= 1.5f
     val externalEvent = isExternalCalendarTask(task)
     val checklistItems = remember(task.checklistItemsJson) { task.checklistItems }
@@ -94,16 +88,7 @@ internal fun QhTaskRow(
     }
     var actionsExpanded by remember(task.id) { mutableStateOf(false) }
     val rowInteraction = remember { MutableInteractionSource() }
-    val rowPressed by rowInteraction.collectIsPressedAsState()
-    val rowBackground by animateColorAsState(
-        targetValue = when {
-            rowPressed -> BlueSoft.copy(alpha = 0.72f)
-            selected -> BlueSoft.copy(alpha = 0.45f)
-            else -> Color.Transparent
-        },
-        animationSpec = tween(QhMotion.Quick),
-        label = "qh-task-row-press",
-    )
+    val rowBackground = if (selected) BlueSoft.copy(alpha = 0.45f) else Color.Transparent
     Column(modifier.fillMaxWidth().padding(start = if (task.parentId.isNullOrBlank()) 0.dp else QhSpacing.lg)) {
         Row(
             modifier = Modifier.fillMaxWidth()
@@ -114,13 +99,11 @@ internal fun QhTaskRow(
                     interactionSource = rowInteraction,
                     indication = null,
                     onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onEdit()
                     },
                     onLongClickLabel = "任务快捷操作",
                     onLongClick = onQuickActions?.let {
                         {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             it()
                         }
                     },
