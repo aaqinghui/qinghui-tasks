@@ -31,6 +31,9 @@ export struct CalendarWorkspace {
   @Param categoryId: string = 'all';
   @Param expandedDate: string = '';
   @Param query: string = '';
+  @Param maxTasksPerDay: number = 5;
+  @Param maxTitleChars: number = 8;
+  @Param calendarTaskFontScale: number = 1;
   @Param externalEvents: ExternalCalendarEvent[] = [];
   @Param externalLoading: boolean = false;
   @Param externalMessage: string = '';
@@ -200,6 +203,9 @@ export struct CalendarWorkspace {
       selectedDate: this.selectedDate,
       expandedDate: this.expandedDate,
       styleMode: this.monthStyle,
+      maxTasksPerDay: this.maxTasksPerDay,
+      maxTitleChars: this.maxTitleChars,
+      calendarTaskFontScale: this.calendarTaskFontScale,
       today: this.today,
       dark: this.dark,
       onStyleChange: (style: string) => {

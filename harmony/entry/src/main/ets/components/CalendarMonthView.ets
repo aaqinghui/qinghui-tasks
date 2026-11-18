@@ -33,6 +33,9 @@ export struct CalendarMonthView {
   @Param selectedDate: string = '';
   @Param expandedDate: string = '';
   @Param styleMode: string = CalendarMonthStyle.schedule;
+  @Param maxTasksPerDay: number = 5;
+  @Param maxTitleChars: number = 8;
+  @Param calendarTaskFontScale: number = 1;
   @Param today: string = '';
   @Param dark: boolean = false;
   @Event onStyleChange: (style: string) => void = (style: string) => {};
@@ -214,6 +217,9 @@ export struct CalendarMonthView {
               today: this.today,
               selectedDate: this.selectedDate,
               expandedDate: this.expandedDate,
+              maxTasksPerDay: this.maxTasksPerDay,
+              maxTitleChars: this.maxTitleChars,
+              calendarTaskFontScale: this.calendarTaskFontScale,
               onSelectDate: (date: string) => {
                 this.onSelectDate(date);
               },

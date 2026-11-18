@@ -20,7 +20,14 @@ import { TaskPageHeader } from '../components/TaskPageHeader';
 import { TaskFilterSheet } from '../components/TaskFilterSheet';
 import { TaskQuickAddSheet } from '../components/TaskQuickAddSheet';
 import { GallerySnackbar } from '../data/GalleryData';
-import { AppPreferences, ThemeMode } from '../data/AppPreferences';
+import {
+  AppPreferences,
+  AppTextSize,
+  CalendarTaskTextSize,
+  MainSection,
+  ThemeMode,
+  ThemePalette
+} from '../data/AppPreferences';
 import {
   countActiveTasks,
   countTodayTasks,
@@ -96,6 +103,7 @@ import { TaskSearchPage } from './TaskSearchPage';
 import { TaskManagementPage } from './TaskManagementPage';
 import { CompletedArchivePage } from './CompletedArchivePage';
 import { SyncSettingsPage } from './SyncSettingsPage';
+import { S3SettingsPage } from './S3SettingsPage';
 import { ExternalCalendarPage } from './ExternalCalendarPage';
 import { SyncEngine, SyncStatusListener } from '../data/SyncEngine';
 import { SyncOutcome, SyncTaskStatus } from '../data/HttpSyncModels';
@@ -127,7 +135,8 @@ import {
   QhControl,
   QhSpacing,
   QhType,
-  qhColors
+  qhColors,
+  setThemePalette
 } from '../theme/QinghuiTheme';
 
 // HarmonyOS API 26 caps the system font scale at 1.45; Android switches at 1.5.
@@ -177,8 +186,14 @@ struct Index {
     });
   };
   private syncReady: boolean = false;
+  private systemFontBaseScale: number = 1;
+  private appFontMultiplier: number = 1;
+  private systemFontBaseReady: boolean = false;
   @Local dark: boolean = false;
   @Local themeMode: string = ThemeMode.system;
+  @Local themePalette: string = ThemePalette.qinghui;
+  @Local appTextSize: string = AppTextSize.standard;
+  @Local dynamicColor: boolean = false;
   @Local loading: boolean = true;
   @Local initError: string = '';
   @Local tasks: Task[] = [];
@@ -193,6 +208,8 @@ struct Index {
   @Local upcomingCount: number = 0;
   @Local completedCount: number = 0;
   @Local bottomSelected: number = 0;
+  @Local activeSection: string = MainSection.tasks;
+  @Local mainSections: string[] = MainSection.defaults();
   @Local drawerOpen: boolean = false;
   @Local moreSheetOpen: boolean = false;
   @Local quickAddOpen: boolean = false;
@@ -206,6 +223,9 @@ struct Index {
   @Local editorDiscardOpen: boolean = false;
   @Local completedExpanded: boolean = false;
   @Local completedMode: string = CompletedTasksMode.collapse;
+  @Local calendarMaxTasks: number = 5;
+  @Local calendarTitleChars: number = 8;
+  @Local calendarTaskTextSize: string = CalendarTaskTextSize.standard;
   @Local taskFilterCriteria: TaskFilterCriteria = new TaskFilterCriteria();
   @Local activeFilterId: string = '';
   @Local savedFilters: SavedTaskFilter[] = [];
@@ -262,7 +282,7 @@ struct Index {
   }
 
   onPageShow(): void {
-    this.largeFont = this.detectLargeFont();
+    this.applyAppTextSize(this.appTextSize);
     this.consumePendingLaunches();
     if (this.syncReady) {
       SyncEngine.shared().autoSync().catch(() => {
@@ -279,7 +299,7 @@ struct Index {
       this.calendarMenuOpen = false;
       return true;
     }
-    if (this.bottomSelected === 2 && this.calendarSearchOpen) {
+    if (this.activeSection === MainSection.calendar && this.calendarSearchOpen) {
       this.closeCalendarSearch();
       return true;
     }
@@ -305,7 +325,7 @@ struct Index {
       this.consumePendingLaunches();
       return true;
     }
-    if (this.bottomSelected === 2 && this.calendarExpandedDate.length > 0) {
+    if (this.activeSection === MainSection.calendar && this.calendarExpandedDate.length > 0) {
       this.calendarExpandedDate = '';
       return true;
     }
@@ -388,6 +408,34 @@ struct Index {
     return effectiveScale >= LARGE_FONT_SCALE;
   }
 
+  private applyAppTextSize(size: string, explicit: boolean = false): void {
+    const hostContext = this.getUIContext().getHostContext();
+    if (hostContext === undefined) {
+      return;
+    }
+    try {
+      const currentScale = Math.max(1, uiAppearance.getFontScale());
+      if (!this.systemFontBaseReady) {
+        this.systemFontBaseScale = currentScale;
+        this.systemFontBaseReady = true;
+      }
+      const multiplier = AppTextSize.scale(size);
+      if (!explicit && multiplier === 1) {
+        this.largeFont = this.detectLargeFont();
+        return;
+      }
+      const targetScale = this.systemFontBaseScale * multiplier;
+      const applicationContext = (hostContext as common.UIAbilityContext).getApplicationContext();
+      applicationContext.setFontSizeScale(
+        Math.min(2, Math.max(0.5, targetScale))
+      );
+      this.appFontMultiplier = multiplier;
+    } catch (error) {
+      console.error('QH application font scale update failed');
+    }
+    this.largeFont = this.detectLargeFont();
+  }
+
   private calendarChromeHeight(): number {
     return calendarHeaderHeight(this.largeFont, this.calendarSearchOpen);
   }
@@ -400,6 +448,48 @@ struct Index {
       await AppPreferences.shared().setThemeMode(mode);
     } catch (error) {
       console.error('QH theme preference save failed');
+    }
+  }
+
+  private async changeThemePalette(palette: string): Promise<void> {
+    this.themePalette = palette;
+    setThemePalette(palette);
+    try {
+      await AppPreferences.shared().setThemePalette(palette);
+      if (this.dynamicColor) {
+        this.dynamicColor = false;
+        await AppPreferences.shared().setDynamicColor(false);
+      }
+    } catch (error) {
+      console.error('QH theme palette save failed');
+    }
+  }
+
+  private async changeAppTextSize(size: string): Promise<void> {
+    this.appTextSize = size;
+    this.applyAppTextSize(size, true);
+    try {
+      await AppPreferences.shared().setAppTextSize(size);
+    } catch (error) {
+      console.error('QH application text size save failed');
+    }
+  }
+
+  private async changeMainSections(sections: string[]): Promise<void> {
+    if (sections.length === 0) {
+      return;
+    }
+    this.mainSections = sections.slice();
+    if (this.mainSections.indexOf(this.activeSection) < 0) {
+      this.activeSection = this.mainSections[0];
+      this.bottomSelected = 0;
+    } else {
+      this.bottomSelected = this.mainSections.indexOf(this.activeSection);
+    }
+    try {
+      await AppPreferences.shared().setMainSections(this.mainSections);
+    } catch (error) {
+      console.error('QH main section preference save failed');
     }
   }
 
@@ -417,7 +507,20 @@ struct Index {
       await ExternalCalendarCache.shared().initialize(hostContext as common.UIAbilityContext);
       this.syncReady = true;
       this.themeMode = await AppPreferences.shared().getThemeMode();
+      this.themePalette = await AppPreferences.shared().getThemePalette();
+      setThemePalette(this.themePalette);
+      this.appTextSize = await AppPreferences.shared().getAppTextSize();
+      this.applyAppTextSize(this.appTextSize);
+      this.dynamicColor = await AppPreferences.shared().getDynamicColor();
       this.completedMode = await AppPreferences.shared().getCompletedTasksMode();
+      this.calendarMaxTasks = await AppPreferences.shared().getCalendarMaxTasks();
+      this.calendarTitleChars = await AppPreferences.shared().getCalendarTitleChars();
+      this.calendarTaskTextSize = await AppPreferences.shared().getCalendarTaskTextSize();
+      this.mainSections = await AppPreferences.shared().getMainSections();
+      if (this.mainSections.indexOf(this.activeSection) < 0) {
+        this.activeSection = this.mainSections[0];
+      }
+      this.bottomSelected = Math.max(0, this.mainSections.indexOf(this.activeSection));
       const filterState = await AppPreferences.shared().getTaskFilterState();
       this.activeFilterId = filterState.activeFilterId;
       this.taskFilterCriteria = filterState.criteria;
@@ -485,7 +588,8 @@ struct Index {
     }
     this.drawerOpen = false;
     this.moreSheetOpen = false;
-    this.bottomSelected = 0;
+    this.activeSection = MainSection.tasks;
+    this.bottomSelected = Math.max(0, this.mainSections.indexOf(this.activeSection));
     this.selectView(TaskView.todayView()).catch(() => {
       this.showSnackbar('任务加载失败，请重试。', '', '');
     });
@@ -547,7 +651,7 @@ struct Index {
   }
 
   private async ensureExternalCalendarWindow(force: boolean = false): Promise<void> {
-    if (this.bottomSelected !== 2 && !force) {
+    if (this.activeSection !== MainSection.calendar && !force) {
       return;
     }
     const window = externalCalendarWindow(
@@ -692,7 +796,8 @@ struct Index {
       this.activeFilterId = '';
       this.persistTaskFilterState();
     }
-    this.bottomSelected = 0;
+    this.activeSection = MainSection.tasks;
+    this.bottomSelected = Math.max(0, this.mainSections.indexOf(this.activeSection));
     this.drawerOpen = false;
     this.calendarMenuOpen = false;
     this.closeCalendarSearch();
@@ -1080,7 +1185,8 @@ struct Index {
       this.tags
     );
     this.selectedView = TaskView.allView();
-    this.bottomSelected = 0;
+    this.activeSection = MainSection.tasks;
+    this.bottomSelected = Math.max(0, this.mainSections.indexOf(this.activeSection));
     this.drawerOpen = false;
     this.persistTaskFilterState();
     try {
@@ -1196,10 +1302,10 @@ struct Index {
   }
 
   private taskTitle(): string {
-    if (this.bottomSelected === 1) {
+    if (this.activeSection === MainSection.matrix) {
       return '矩阵';
     }
-    if (this.bottomSelected === 2) {
+    if (this.activeSection === MainSection.calendar) {
       return '日历';
     }
     if (this.activeFilterId.length > 0) {
@@ -1335,6 +1441,9 @@ struct Index {
         month: this.calendarMonth,
         monthStyle: this.calendarMonthStyle,
         weekGrid: this.calendarWeekGrid,
+        maxTasksPerDay: this.calendarMaxTasks,
+        maxTitleChars: this.calendarTitleChars,
+        calendarTaskFontScale: CalendarTaskTextSize.fontScale(this.calendarTaskTextSize),
         categoryId: this.calendarCategoryId,
         expandedDate: this.calendarExpandedDate,
         query: this.calendarQuery,
@@ -1430,22 +1539,22 @@ struct Index {
         }
         .width('100%')
         .height('100%')
-        .visibility(this.bottomSelected === 0 ? Visibility.Visible : Visibility.None)
-        .accessibilityLevel(this.bottomSelected === 0 ? 'auto' : 'no-hide-descendants')
+        .visibility(this.activeSection === MainSection.tasks ? Visibility.Visible : Visibility.None)
+        .accessibilityLevel(this.activeSection === MainSection.tasks ? 'auto' : 'no-hide-descendants')
         Column() {
           this.matrixPage()
         }
         .width('100%')
         .height('100%')
-        .visibility(this.bottomSelected === 1 ? Visibility.Visible : Visibility.None)
-        .accessibilityLevel(this.bottomSelected === 1 ? 'auto' : 'no-hide-descendants')
+        .visibility(this.activeSection === MainSection.matrix ? Visibility.Visible : Visibility.None)
+        .accessibilityLevel(this.activeSection === MainSection.matrix ? 'auto' : 'no-hide-descendants')
         Column() {
           this.calendarPage()
         }
         .width('100%')
         .height('100%')
-        .visibility(this.bottomSelected === 2 ? Visibility.Visible : Visibility.None)
-        .accessibilityLevel(this.bottomSelected === 2 ? 'auto' : 'no-hide-descendants')
+        .visibility(this.activeSection === MainSection.calendar ? Visibility.Visible : Visibility.None)
+        .accessibilityLevel(this.activeSection === MainSection.calendar ? 'auto' : 'no-hide-descendants')
       }
       .width('100%')
       .height('100%')
@@ -1456,7 +1565,7 @@ struct Index {
   mainShell() {
     Stack({ alignContent: Alignment.Center }) {
       Column() {
-        if (this.bottomSelected === 2) {
+        if (this.activeSection === MainSection.calendar) {
           QhCalendarPageHeader({
             selectedDate: this.calendarSelectedDate,
             viewMode: this.calendarViewMode,
@@ -1484,7 +1593,7 @@ struct Index {
               this.calendarQuery = query;
             }
           })
-        } else if (this.bottomSelected === 1) {
+        } else if (this.activeSection === MainSection.matrix) {
           QhTopBar({
             title: '矩阵',
             subtitle: this.matrixSubtitle(),
@@ -1540,17 +1649,19 @@ struct Index {
         .layoutWeight(1)
         .width('100%')
         QhBottomBar({
-          selected: this.bottomSelected,
+          sections: this.mainSections,
+          selectedSection: this.activeSection,
           dark: this.dark,
-          onSelect: (index: number) => {
-            this.bottomSelected = index;
+          onSelect: (section: string) => {
+            this.activeSection = section;
+            this.bottomSelected = Math.max(0, this.mainSections.indexOf(section));
             this.drawerOpen = false;
             this.calendarMenuOpen = false;
             this.calendarDatePickerOpen = false;
-            if (index !== 2) {
+            if (section !== MainSection.calendar) {
               this.closeCalendarSearch();
             }
-            if (index === 2) {
+            if (section === MainSection.calendar) {
               this.ensureExternalCalendarWindow(false).catch(() => {
               });
             }
@@ -1750,7 +1861,7 @@ struct Index {
         .height('100%')
         .hitTestBehavior(HitTestMode.Transparent)
       }
-      if (this.calendarMenuOpen && this.bottomSelected === 2) {
+      if (this.calendarMenuOpen && this.activeSection === MainSection.calendar) {
         Stack({ alignContent: Alignment.TopEnd }) {
           Column()
             .width('100%')
@@ -1799,7 +1910,7 @@ struct Index {
         .height('100%')
         .zIndex(30)
       }
-      if (this.calendarDatePickerOpen && this.bottomSelected === 2) {
+      if (this.calendarDatePickerOpen && this.activeSection === MainSection.calendar) {
         Stack({ alignContent: Alignment.Center }) {
           Column()
             .width('100%')
@@ -1839,15 +1950,59 @@ struct Index {
         SettingsPlaceholderPage({
           dark: this.dark,
           themeMode: this.themeMode,
+          themePalette: this.themePalette,
+          appTextSize: this.appTextSize,
+          dynamicColor: this.dynamicColor,
           completedMode: this.completedMode,
+          calendarMaxTasks: this.calendarMaxTasks,
+          calendarTitleChars: this.calendarTitleChars,
+          calendarTaskTextSize: this.calendarTaskTextSize,
+          mainSections: this.mainSections,
           onClose: () => {
             this.pathStack.pop();
           },
           onThemeModeChange: (mode: string) => {
             this.changeThemeMode(mode);
           },
+          onThemePaletteChange: (palette: string) => {
+            this.changeThemePalette(palette);
+          },
+          onAppTextSizeChange: (size: string) => {
+            this.changeAppTextSize(size);
+          },
+          onDynamicColorChange: (enabled: boolean) => {
+            if (enabled) {
+              this.showSnackbar('HarmonyOS 当前模拟器不提供动态取色，品牌配色仍会保留。', '', '');
+              return;
+            }
+            this.dynamicColor = false;
+            AppPreferences.shared().setDynamicColor(false).catch(() => {
+              console.error('QH dynamic color preference save failed');
+            });
+          },
           onCompletedModeChange: (mode: string) => {
             this.changeCompletedMode(mode);
+          },
+          onCalendarMaxTasksChange: (value: number) => {
+            this.calendarMaxTasks = value;
+            AppPreferences.shared().setCalendarMaxTasks(value).catch(() => {
+              console.error('QH calendar task limit save failed');
+            });
+          },
+          onCalendarTitleCharsChange: (value: number) => {
+            this.calendarTitleChars = value;
+            AppPreferences.shared().setCalendarTitleChars(value).catch(() => {
+              console.error('QH calendar title length save failed');
+            });
+          },
+          onCalendarTaskTextSizeChange: (value: string) => {
+            this.calendarTaskTextSize = value;
+            AppPreferences.shared().setCalendarTaskTextSize(value).catch(() => {
+              console.error('QH calendar text size save failed');
+            });
+          },
+          onMainSectionsChange: (sections: string[]) => {
+            this.changeMainSections(sections);
           },
           onOpenCompleted: () => {
             this.openCompletedArchive();
@@ -1913,6 +2068,9 @@ struct Index {
             this.pathStack.pop();
             this.reload().catch(() => {
             });
+          },
+          onOpenS3: () => {
+            this.pathStack.pushPathByName('s3', '', true);
           }
         })
       }
@@ -1921,6 +2079,20 @@ struct Index {
         this.pathStack.pop();
         this.reload().catch(() => {
         });
+        return true;
+      })
+    } else if (name === 's3') {
+      NavDestination() {
+        S3SettingsPage({
+          dark: this.dark,
+          onClose: () => {
+            this.pathStack.pop();
+          }
+        })
+      }
+      .hideTitleBar(true)
+      .onBackPressed(() => {
+        this.pathStack.pop();
         return true;
       })
     } else if (name === 'management') {

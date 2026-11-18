@@ -491,10 +491,15 @@ struct Gallery {
         })
         Column() {
           QhBottomBar({
-            selected: this.bottomSelected,
+            sections: ['tasks', 'matrix', 'calendar'],
+            selectedSection: this.bottomSelected === 1
+              ? 'matrix'
+              : (this.bottomSelected === 2 ? 'calendar' : 'tasks'),
             dark: this.dark,
-            onSelect: (index: number) => {
-              this.bottomSelected = index;
+            onSelect: (section: string) => {
+              this.bottomSelected = section === 'matrix'
+                ? 1
+                : (section === 'calendar' ? 2 : 0);
             }
           })
         }
