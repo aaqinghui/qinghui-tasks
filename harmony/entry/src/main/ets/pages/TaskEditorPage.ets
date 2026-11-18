@@ -101,6 +101,7 @@ export struct TaskEditorPage {
   @Local showDeleteDialog: boolean = false;
   @Local showDiscardDialog: boolean = false;
   @Local saveError: string = '';
+  @Local saving: boolean = false;
   @Local baselineSignature: string = '';
   private lastDirty: boolean = false;
   private newDraft: boolean = false;
@@ -224,9 +225,10 @@ export struct TaskEditorPage {
   }
 
   private async save(): Promise<void> {
-    if (!canSaveTask(this.title)) {
+    if (!canSaveTask(this.title) || this.saving) {
       return;
     }
+    this.saving = true;
     this.saveError = '';
     try {
       const updated = cloneTask(this.task);
@@ -264,6 +266,8 @@ export struct TaskEditorPage {
       this.onSaved(saved);
     } catch (error) {
       this.saveError = '保存失败，请重试。';
+    } finally {
+      this.saving = false;
     }
   }
 
@@ -514,38 +518,6 @@ export struct TaskEditorPage {
   }
 
   @Builder
-  saveCircleButton() {
-    Stack({ alignContent: Alignment.Center }) {
-      Row()
-        .width(26)
-        .height(26)
-        .borderRadius(13)
-        .border({
-          width: 2,
-          color: canSaveTask(this.title)
-            ? qhColors(this.dark).primary
-            : qhColors(this.dark).muted
-        })
-      QhIcon({
-        name: 'check',
-        color: canSaveTask(this.title)
-          ? qhColors(this.dark).primary
-          : qhColors(this.dark).muted,
-        iconSize: 17
-      })
-    }
-    .width(QhControl.minTouch)
-    .height(QhControl.minTouch)
-    .borderRadius(QhControl.minTouch)
-    .onClick(() => {
-      if (canSaveTask(this.title)) {
-        this.save();
-      }
-    })
-    .accessibilityText('保存任务')
-  }
-
-  @Builder
   editorHeader() {
     Column() {
       if (this.advancedOpen) {
@@ -565,14 +537,6 @@ export struct TaskEditorPage {
             .lineHeight(QhType.titleMediumLine)
             .fontWeight(QhWeights.semibold)
             .fontColor(qhColors(this.dark).ink)
-          QhTextButton({
-            label: '保存',
-            dark: this.dark,
-            isEnabled: canSaveTask(this.title),
-            onTap: () => {
-              this.save();
-            }
-          })
         }
         .width('100%')
         .height(QhControl.topBarHeight)
@@ -599,7 +563,6 @@ export struct TaskEditorPage {
               this.showPriorityPicker = true;
             }
           })
-          this.saveCircleButton()
           QhIconButton({
             icon: 'more_vertical',
             label: '更多设置',
@@ -1115,6 +1078,26 @@ export struct TaskEditorPage {
   }
 
   @Builder
+  editorSaveBar() {
+    Row() {
+      Blank()
+      QhButton({
+        label: '保存任务',
+        tone: 'primary',
+        dark: this.dark,
+        isEnabled: canSaveTask(this.title) && !this.saving,
+        loading: this.saving,
+        onTap: () => {
+          this.save();
+        }
+      })
+    }
+    .width('100%')
+    .padding({ left: 18, right: 18, top: QhSpacing.xs, bottom: 12 })
+    .backgroundColor(qhColors(this.dark).surface)
+  }
+
+  @Builder
   dragHandle() {
     Row() {
       Row()
@@ -1237,9 +1220,11 @@ export struct TaskEditorPage {
         .justifyContent(FlexAlign.Center)
       } else if (this.advancedOpen) {
         this.advancedBody()
+        this.editorSaveBar()
       } else {
         this.editorBody()
         this.editorToolbar()
+        this.editorSaveBar()
       }
     }
     .width('100%')
