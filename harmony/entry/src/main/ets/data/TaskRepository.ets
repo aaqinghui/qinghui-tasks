@@ -24,6 +24,7 @@ import {
   sanitizeImportedFilter,
   sanitizeImportedTask
 } from './TaskBackup';
+import { MARK_TASK_SYNCED_SQL, markTaskSyncedBindings } from './SyncCursorLogic';
 
 const DATABASE_NAME: string = 'qinghui_tasks.db';
 const DATABASE_VERSION: number = 4;
@@ -387,23 +388,14 @@ export class TaskRepository {
     updatedBy: string
   ): Promise<void> {
     await this.requireStore().executeSql(
-      `UPDATE tasks SET
-       dirty = CASE WHEN version = ? THEN 0 ELSE dirty END,
-       server_version = ?,
-       server_revision = ?,
-       updated_by = ?,
-       conflict_json = CASE WHEN version = ? THEN '' ELSE conflict_json END,
-       version = CASE WHEN version = ? THEN ? ELSE version END
-       WHERE id = ?`,
-      [
+      MARK_TASK_SYNCED_SQL,
+      markTaskSyncedBindings(
+        taskId,
         expectedLocalVersion,
-        Math.max(0, serverVersion),
-        Math.max(0, serverRevision),
-        updatedBy,
-        expectedLocalVersion,
-        Math.max(1, serverVersion),
-        taskId
-      ]
+        serverVersion,
+        serverRevision,
+        updatedBy
+      )
     );
   }
 

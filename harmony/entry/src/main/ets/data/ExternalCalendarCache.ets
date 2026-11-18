@@ -81,7 +81,7 @@ export class ExternalCalendarCache {
     return ExternalCalendarCache.instance;
   }
 
-  async initialize(context: common.UIAbilityContext): Promise<void> {
+  async initialize(context: common.Context): Promise<void> {
     if (this.store !== undefined) {
       return;
     }
@@ -97,7 +97,7 @@ export class ExternalCalendarCache {
     }
   }
 
-  private async open(context: common.UIAbilityContext): Promise<void> {
+  private async open(context: common.Context): Promise<void> {
     const store = await relationalStore.getRdbStore(context, {
       name: DATABASE_NAME,
       securityLevel: relationalStore.SecurityLevel.S2

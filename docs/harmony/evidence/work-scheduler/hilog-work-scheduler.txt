@@ -1,0 +1,43 @@
+11-18 12:29:19.748 19844 19844 I A00000/com.qinghui.tasks/QinghuiWorkScheduler: status workId=91001 registered=false code=9700004
+11-18 12:29:19.759 19844 19844 I A00000/com.qinghui.tasks/QinghuiWorkScheduler: registered workId=91001 cycleMs=7200000 network=any persisted=true
+11-18 12:29:19.760 19844 19844 I A00000/com.qinghui.tasks/QinghuiWorkScheduler: status workId=91001 registered=true repeat=true persisted=true
+11-18 12:29:49.943 20367 20367 I A00000/om.qinghui.tasks:workScheduler/QinghuiWorkScheduler: wake workId=91001
+11-18 12:29:49.973 20367 20367 I A03D00/om.qinghui.tasks:workScheduler/JSAPP: QH background sync start revision=0 workspace=ws_default
+11-18 12:29:50.061 20367 20367 I A03D00/om.qinghui.tasks:workScheduler/JSAPP: QH background sync finish status=success pulled=0 pushed=0 conflicts=0 revision=0 message=同步成功：拉取 0，推送 0。
+11-18 12:29:50.061 20367 20367 I A00000/om.qinghui.tasks:workScheduler/QinghuiWorkScheduler: finish workId=91001 status=success pulled=0 pushed=0 revision=0
+11-18 12:29:50.064 20367 20367 I A00000/om.qinghui.tasks:workScheduler/QinghuiWorkScheduler: released current execution workId=91001
+11-18 12:29:50.065 20367 20367 I A00000/om.qinghui.tasks:workScheduler/QinghuiWorkScheduler: stop workId=91001
+11-18 12:29:59.197 20498 20498 I A00000/com.qinghui.tasks/QinghuiWorkScheduler: status workId=91001 registered=true repeat=true persisted=true
+11-18 12:30:39.015 20498 20498 I A00000/com.qinghui.tasks/QinghuiWorkScheduler: status workId=91001 registered=true repeat=true persisted=true
+11-18 12:31:17.373 20498 20498 I A00000/com.qinghui.tasks/QinghuiWorkScheduler: cancelled workId=91001
+11-18 12:31:38.029 20498 20498 I A00000/com.qinghui.tasks/QinghuiWorkScheduler: status workId=91001 registered=false code=9700004
+11-18 12:31:38.031 20498 20498 I A00000/com.qinghui.tasks/QinghuiWorkScheduler: registered workId=91001 cycleMs=7200000 network=any persisted=true
+11-18 12:31:49.936 20566 20566 I A00000/om.qinghui.tasks:workScheduler/QinghuiWorkScheduler: wake workId=91001
+11-18 12:31:49.993 20566 20566 I A03D00/om.qinghui.tasks:workScheduler/JSAPP: QH background sync start revision=0 workspace=ws_default
+11-18 12:31:50.088 20566 20566 I A03D00/om.qinghui.tasks:workScheduler/JSAPP: QH background sync finish status=success pulled=0 pushed=0 conflicts=0 revision=0 message=同步成功：拉取 0，推送 0。
+11-18 12:31:50.088 20566 20566 I A00000/om.qinghui.tasks:workScheduler/QinghuiWorkScheduler: finish workId=91001 status=success pulled=0 pushed=0 revision=0
+11-18 12:31:50.090 20566 20566 I A00000/om.qinghui.tasks:workScheduler/QinghuiWorkScheduler: released current execution workId=91001
+11-18 12:31:50.095 20566 20566 I A00000/om.qinghui.tasks:workScheduler/QinghuiWorkScheduler: stop workId=91001
+11-18 12:32:21.042 20498 20498 I A00000/com.qinghui.tasks/QinghuiWorkScheduler: cancelled workId=91001
+11-18 12:33:19.624 20498 20498 I A00000/com.qinghui.tasks/QinghuiWorkScheduler: status workId=91001 registered=false code=9700004
+11-18 12:33:19.629 20498 20498 I A00000/com.qinghui.tasks/QinghuiWorkScheduler: registered workId=91001 cycleMs=7200000 network=any persisted=true
+11-18 12:33:19.630 20498 20498 I A00000/com.qinghui.tasks/QinghuiWorkScheduler: status workId=91001 registered=true repeat=true persisted=true
+11-18 12:34:00.998 21089 21089 I A00000/om.qinghui.tasks:workScheduler/QinghuiWorkScheduler: wake workId=91001
+11-18 12:34:01.072 21089 21089 I A03D00/om.qinghui.tasks:workScheduler/JSAPP: QH background sync start revision=0 workspace=ws_1271f920957044668fbbc4f5911c64d5
+11-18 12:34:01.204 21089 21089 I A03D00/om.qinghui.tasks:workScheduler/JSAPP: QH background sync finish status=success pulled=1 pushed=1 conflicts=0 revision=2 message=同步成功：拉取 1，推送 1。
+11-18 12:34:01.204 21089 21089 I A00000/om.qinghui.tasks:workScheduler/QinghuiWorkScheduler: finish workId=91001 status=success pulled=1 pushed=1 revision=2
+11-18 12:34:01.214 21089 21089 I A00000/om.qinghui.tasks:workScheduler/QinghuiWorkScheduler: released current execution workId=91001
+11-18 12:34:01.221 21089 21089 I A00000/om.qinghui.tasks:workScheduler/QinghuiWorkScheduler: stop workId=91001
+11-18 12:35:24.383 20498 20498 I A00000/com.qinghui.tasks/QinghuiWorkScheduler: cancelled workId=91001
+11-18 12:35:24.464 20498 20498 I A00000/com.qinghui.tasks/QinghuiWorkScheduler: status workId=91001 registered=false code=9700004
+11-18 12:35:24.466 20498 20498 I A00000/com.qinghui.tasks/QinghuiWorkScheduler: registered workId=91001 cycleMs=7200000 network=any persisted=true
+11-18 12:35:24.466 20498 20498 I A00000/com.qinghui.tasks/QinghuiWorkScheduler: status workId=91001 registered=true repeat=true persisted=true
+11-18 12:36:07.207 21572 21572 I A00000/om.qinghui.tasks:workScheduler/QinghuiWorkScheduler: wake workId=91001
+11-18 12:36:07.271 21572 21572 I A03D00/om.qinghui.tasks:workScheduler/JSAPP: QH background sync start revision=0 workspace=ws_default
+11-18 12:36:07.369 21572 21572 I A00000/om.qinghui.tasks:workScheduler/QinghuiWorkScheduler: cancelled workId=91001
+11-18 12:36:07.369 21572 21572 I A03D00/om.qinghui.tasks:workScheduler/JSAPP: QH background sync finish status=authRequired pulled=0 pushed=0 conflicts=0 revision=0 message=登录已失效，请重新登录。本地任务完整保留。
+11-18 12:36:07.369 21572 21572 W A00000/om.qinghui.tasks:workScheduler/QinghuiWorkScheduler: cancel skipped workId=91001 code=-1 message=BussinessError 9700004: The workId do not exist.
+11-18 12:36:07.369 21572 21572 I A00000/om.qinghui.tasks:workScheduler/QinghuiWorkScheduler: finish workId=91001 status=authRequired pulled=0 pushed=0 revision=0
+11-18 12:36:07.370 21572 21572 W A00000/om.qinghui.tasks:workScheduler/QinghuiWorkScheduler: release current skipped workId=91001 code=-1 message=BussinessError 9700004: The workId do not exist.
+11-18 12:36:07.372 21572 21572 I A00000/om.qinghui.tasks:workScheduler/QinghuiWorkScheduler: stop workId=91001
+11-18 12:36:14.872 21932 21932 W A00000/com.qinghui.tasks/QinghuiWorkScheduler: cancel skipped workId=91001 code=-1 message=BussinessError 9700004: The workId do not exist.

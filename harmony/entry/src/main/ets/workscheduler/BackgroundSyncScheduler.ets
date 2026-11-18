@@ -1,0 +1,202 @@
+import { common } from '@kit.AbilityKit';
+import { workScheduler } from '@kit.BackgroundTasksKit';
+import { BusinessError } from '@kit.BasicServicesKit';
+import { hilog } from '@kit.PerformanceAnalysisKit';
+import {
+  BackgroundSyncDecision,
+  backgroundSyncDecision,
+  backgroundSyncWorkSpec,
+  BackgroundSyncWorkSpec,
+  BACKGROUND_SYNC_NETWORK_ANY
+} from '../data/BackgroundSyncPolicy';
+import { HttpSettingsStore } from '../data/HttpSettingsStore';
+import { SecureSessionStore } from '../data/SecureSessionStore';
+
+const DOMAIN: number = 0x0000;
+
+export class BackgroundSyncRegistration {
+  workId: number = 0;
+  registered: boolean = false;
+  repeatCycleTime: number = 0;
+  networkType: string = '';
+  isRepeat: boolean = false;
+  isPersisted: boolean = false;
+  matchesRequirements: boolean = false;
+}
+
+export class BackgroundSyncScheduler {
+  private static instance: BackgroundSyncScheduler | undefined = undefined;
+  private context: common.Context | undefined = undefined;
+
+  static shared(): BackgroundSyncScheduler {
+    if (BackgroundSyncScheduler.instance === undefined) {
+      BackgroundSyncScheduler.instance = new BackgroundSyncScheduler();
+    }
+    return BackgroundSyncScheduler.instance;
+  }
+
+  async initialize(context: common.Context): Promise<void> {
+    this.context = context;
+    await HttpSettingsStore.shared().initialize(context);
+  }
+
+  async reconcile(): Promise<BackgroundSyncDecision> {
+    const settings = HttpSettingsStore.shared();
+    const autoSyncEnabled = await settings.getAutoSyncEnabled();
+    const authenticated = await settings.isAuthenticated();
+    const account = await settings.getAccount();
+    let sessionAvailable = false;
+    if (authenticated && account !== undefined) {
+      const secure = await SecureSessionStore.shared().read();
+      sessionAvailable = secure.found && secure.error.length === 0;
+    }
+    const decision = backgroundSyncDecision(
+      autoSyncEnabled,
+      authenticated,
+      account !== undefined,
+      sessionAvailable
+    );
+    if (decision.shouldRegister) {
+      const registration = await this.registration();
+      if (!registration.registered) {
+        this.start();
+      } else if (!registration.matchesRequirements) {
+        this.cancel();
+        this.start();
+      }
+    } else if (decision.shouldCancel) {
+      this.cancel();
+    }
+    return decision;
+  }
+
+  start(): void {
+    try {
+      workScheduler.startWork(this.workInfo());
+      hilog.info(
+        DOMAIN,
+        'QinghuiWorkScheduler',
+        'registered workId=%{public}d cycleMs=%{public}d network=%{public}s persisted=true',
+        backgroundSyncWorkSpec().workId,
+        backgroundSyncWorkSpec().repeatCycleTime,
+        backgroundSyncWorkSpec().networkType
+      );
+    } catch (error) {
+      const businessError = error as BusinessError;
+      hilog.error(
+        DOMAIN,
+        'QinghuiWorkScheduler',
+        'register failed workId=%{public}d code=%{public}d message=%{public}s',
+        backgroundSyncWorkSpec().workId,
+        typeof businessError.code === 'number' ? businessError.code : -1,
+        businessError.message
+      );
+    }
+  }
+
+  cancel(): void {
+    try {
+      workScheduler.stopWork(this.workInfo(), true);
+      hilog.info(
+        DOMAIN,
+        'QinghuiWorkScheduler',
+        'cancelled workId=%{public}d',
+        backgroundSyncWorkSpec().workId
+      );
+    } catch (error) {
+      const businessError = error as BusinessError;
+      hilog.warn(
+        DOMAIN,
+        'QinghuiWorkScheduler',
+        'cancel skipped workId=%{public}d code=%{public}d message=%{public}s',
+        backgroundSyncWorkSpec().workId,
+        typeof businessError.code === 'number' ? businessError.code : -1,
+        businessError.message
+      );
+    }
+  }
+
+  releaseCurrent(): void {
+    try {
+      workScheduler.stopWork(this.workInfo(), false);
+      hilog.info(
+        DOMAIN,
+        'QinghuiWorkScheduler',
+        'released current execution workId=%{public}d',
+        backgroundSyncWorkSpec().workId
+      );
+    } catch (error) {
+      const businessError = error as BusinessError;
+      hilog.warn(
+        DOMAIN,
+        'QinghuiWorkScheduler',
+        'release current skipped workId=%{public}d code=%{public}d message=%{public}s',
+        backgroundSyncWorkSpec().workId,
+        typeof businessError.code === 'number' ? businessError.code : -1,
+        businessError.message
+      );
+    }
+  }
+
+  async registration(): Promise<BackgroundSyncRegistration> {
+    const spec = backgroundSyncWorkSpec();
+    const result = new BackgroundSyncRegistration();
+    result.workId = spec.workId;
+    result.repeatCycleTime = spec.repeatCycleTime;
+    result.networkType = spec.networkType;
+    result.isRepeat = spec.isRepeat;
+    result.isPersisted = spec.isPersisted;
+    try {
+      const info = await workScheduler.getWorkStatus(spec.workId);
+      result.registered = true;
+      result.repeatCycleTime = typeof info.repeatCycleTime === 'number'
+        ? info.repeatCycleTime
+        : spec.repeatCycleTime;
+      result.isRepeat = info.isRepeat === true;
+      result.isPersisted = info.isPersisted === true;
+      result.networkType = info.networkType === workScheduler.NetworkType.NETWORK_TYPE_ANY
+        ? BACKGROUND_SYNC_NETWORK_ANY
+        : `${info.networkType}`;
+      result.matchesRequirements = result.repeatCycleTime >= spec.repeatCycleTime &&
+        result.isRepeat &&
+        result.isPersisted &&
+        result.networkType === spec.networkType;
+      hilog.info(
+        DOMAIN,
+        'QinghuiWorkScheduler',
+        'status workId=%{public}d registered=true repeat=%{public}s persisted=%{public}s',
+        spec.workId,
+        String(result.isRepeat),
+        String(result.isPersisted)
+      );
+    } catch (error) {
+      const businessError = error as BusinessError;
+      hilog.info(
+        DOMAIN,
+        'QinghuiWorkScheduler',
+        'status workId=%{public}d registered=false code=%{public}d',
+        spec.workId,
+        typeof businessError.code === 'number' ? businessError.code : -1
+      );
+    }
+    return result;
+  }
+
+  private workInfo(): workScheduler.WorkInfo {
+    const spec: BackgroundSyncWorkSpec = backgroundSyncWorkSpec();
+    return {
+      workId: spec.workId,
+      bundleName: spec.bundleName,
+      abilityName: spec.abilityName,
+      isPersisted: spec.isPersisted,
+      networkType: spec.networkType === BACKGROUND_SYNC_NETWORK_ANY
+        ? workScheduler.NetworkType.NETWORK_TYPE_ANY
+        : workScheduler.NetworkType.NETWORK_TYPE_ANY,
+      repeatCycleTime: spec.repeatCycleTime,
+      isRepeat: spec.isRepeat,
+      parameters: {
+        purpose: spec.purpose
+      }
+    };
+  }
+}

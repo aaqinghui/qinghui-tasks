@@ -3,9 +3,10 @@
 ## 1. 范围
 
 M9 在 HarmonyOS 客户端接入清辉服务器账号、会话、HTTP revision 同步、筛选器和冲突处理。
-本波不包含 Form Kit 和后台 `WorkSchedulerExtensionAbility` 定时同步，也不改变
-任务、重复、提醒和外部日历协议。外部日历使用同一会话与服务器，但数据落在独立缓存；
-代理提醒的系统真实触发仍以设备控制名单为准。
+M16 增加 `WorkSchedulerExtensionAbility` 后台增量同步；它复用同一账号、会话、
+revision、冲突规则和 `SyncEngine`，不改变任务、重复、提醒和外部日历协议。
+外部日历使用同一会话与服务器，但数据落在独立缓存；代理提醒的系统真实触发仍以
+设备控制名单为准。
 
 ## 2. 模块
 
@@ -19,7 +20,12 @@ M9 在 HarmonyOS 客户端接入清辉服务器账号、会话、HTTP revision �
 | `data/SyncCursorLogic.ets` | pull 游标、变更去重、稳定 mutationId 和 dirty 判定 |
 | `data/SyncConflictLogic.ets` | 远端应用决策、冲突快照、字段差异和本机/远端选择 |
 | `data/SyncEngine.ets` | metadata → pull → push → filters → metadata 编排及账号切换 |
+| `data/BackgroundSyncPolicy.ets` | 稳定 workId、2 小时周期、网络与注册/取消决策 |
+| `data/SyncProcessLock.ets` | 前后台跨进程同步文件锁 |
+| `data/SyncRunCoordinator.ets` | 进程内并发同步合并 |
 | `data/ExternalCalendarCache.ets` | 外部日历独立 RDB；账号清理由 SyncEngine 调用 |
+| `workscheduler/BackgroundSyncAbility.ets` | 延迟任务回调、无页面同步与执行槽释放 |
+| `workscheduler/BackgroundSyncScheduler.ets` | WorkScheduler 注册、取消和状态查询 |
 | `pages/SyncSettingsPage.ets` | 登录/注册、账号卡片、同步状态和冲突面板 |
 
 ## 3. 安全会话
@@ -64,6 +70,9 @@ dirty INTEGER NOT NULL DEFAULT 1
 5. `POST /v1/filters/sync` 只推本机 `dirty=1` 的筛选器，并合并返回 tombstone。
 6. 再取一次 metadata，确保项目和标签最终一致。
 
+push 成功后会立即采用响应 revision 推进本地游标，避免下一次同步重复处理自己的
+写回回声。
+
 决定性约束：
 
 - pull 页最多 50 页；revision 不前进时立即停止，避免无限循环。
@@ -75,6 +84,7 @@ dirty INTEGER NOT NULL DEFAULT 1
   处理；若期间又有本地编辑，则保留 dirty。
 - 409 保存当前 revision 和 `serverEntity` 到 `conflict_json`，本地 dirty 不清理。
 - 401 清除安全会话并显示重新登录，本地任务、筛选器和冲突快照不删除。
+- 401 同时取消 WorkScheduler 工作，避免继续以失效会话唤醒。
 - 跨工作区 404 按不存在处理，不把资源存在性暴露给用户。
 
 ## 6. 冲突
@@ -91,12 +101,31 @@ dirty INTEGER NOT NULL DEFAULT 1
 - 切换账号前先同步旧账号。
 - 旧账号同步失败、仍有 dirty 或存在未解决冲突时拒绝切换，本机数据不变。
 - 同步完成且无冲突后，才登录新账号、清理旧账号本机任务/筛选器/元数据和外部日历缓存，
-  并重置 revision。
+  取消旧账号后台工作，重置 revision，并为新账号重新登记后台工作。
 - 会话已失效时无法安全同步旧账号，因此拒绝直接切换；重新登录原账号后才允许继续。
 - 退出登录同样先同步；成功后清理本机旧账号任务、外部日历缓存和会话。
 - 登录或重启后恢复账号卡片和 `lastRevision`，并从保存的 revision 继续增量拉取。
 
-## 8. 验收
+## 8. 自动同步与后台工作
+
+同步设置新增“自动同步”开关，默认开启。开启后，登录成功、应用重启恢复账号或用户
+重新开启开关时登记 WorkScheduler；关闭开关、退出、401 或工作区切换时取消。
+
+调度参数：
+
+- workId `91001`；
+- ability `QinghuiBackgroundSyncAbility`；
+- 重复周期 2 小时，API 26 文档要求不少于 2 小时；
+- 网络条件 `NETWORK_TYPE_ANY`；
+- `isPersisted=true`，重启后可由系统恢复；
+- 由系统择机执行，不保证准时。
+
+后台回调不加载页面，直接读取会话与 `lastRevision`，然后调用同一个
+`SyncEngine.syncNow(false)`。进程内请求合并，跨进程用文件锁互斥；未取得锁的一方
+直接跳过。一次唤醒只尝试一次，失败不立即循环；dirty、outbox 和冲突保留在本机。
+正常结束后用 `stopWork(work, false)` 释放执行槽但不删除周期任务。
+
+## 9. 验收
 
 纯逻辑和映射由 Hypium 覆盖：
 
@@ -105,6 +134,7 @@ cd harmony
 ./scripts/verify-behavior-vectors.sh
 hvigorw test --mode module -p product=default \
   -p module=entry@default --no-daemon
+python3 scripts/verify-work-scheduler.py
 ```
 
 数据库迁移：
@@ -124,11 +154,13 @@ export QH_HDC_TARGET=127.0.0.1:15556
 ./scripts/build-sign-install.sh
 ```
 
-## 9. 已知限制
+## 10. 已知限制
 
-- 前台回到应用会尝试一次非阻塞同步；后台定时同步尚未实现。
+- 前台回到应用会尝试一次非阻塞自动同步；后台唤醒由系统延迟调度，不保证准时。
 - Form Kit 和桌面卡片不在本波；外部日历见 `EXTERNAL_CALENDAR.md`。
 - 当前验收使用临时 SQLite 服务、随机合成账号和模拟器反向端口，不使用生产数据。
 - 代理提醒的真实触发仍受模拟器系统控制名单限制，不计为本波完成项。
+- WorkScheduler 已在 API 26 模拟器的独立 `:workScheduler` 进程真实触发；厂商真机的
+  省电策略和长期配额仍需单独验收。
 - JSON 备份导入不调用服务器。导入任务以 `dirty=1`、`serverVersion=0` 写入，
   筛选器以 dirty 写入；下一次前台/手动同步才按 revision、push 和冲突规则处理。

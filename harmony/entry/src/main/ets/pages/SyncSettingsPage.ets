@@ -4,6 +4,7 @@ import { QhTopBar, QhSegmented } from '../components/QhNavigation';
 import {
   QhButton,
   QhDivider,
+  QhSwitch,
   QhTextButton,
   QhTextField
 } from '../components/QhPrimitives';
@@ -49,6 +50,7 @@ import {
   exportBackupFile,
   selectBackupFile
 } from '../data/BackupFileService';
+import { BackgroundSyncScheduler } from '../workscheduler/BackgroundSyncScheduler';
 
 @ComponentV2
 export struct SyncSettingsPage {
@@ -84,6 +86,9 @@ export struct SyncSettingsPage {
   @Local backupConfirmOpen: boolean = false;
   @Local pendingBackup: BackupPayload | undefined = undefined;
   @Local pendingBackupSummary: string = '';
+  @Local autoSyncEnabled: boolean = true;
+  @Local autoSyncBusy: boolean = false;
+  @Local backgroundSyncStatus: string = '';
 
   private readonly syncListener: SyncStatusListener = (outcome: SyncOutcome): void => {
     if (outcome.status !== SyncTaskStatus.running) {
@@ -128,6 +133,7 @@ export struct SyncSettingsPage {
     if (savedServer.length > 0) {
       this.serverUrl = savedServer;
     }
+    this.autoSyncEnabled = await HttpSettingsStore.shared().getAutoSyncEnabled();
     const state = await SyncEngine.shared().restoreSession();
     this.account = state.account;
     this.authenticated = state.authenticated;
@@ -141,10 +147,50 @@ export struct SyncSettingsPage {
       this.statusMessage = state.tokenRecoveryError;
       this.statusTone = state.authenticated ? 'warning' : 'danger';
     } else if (state.authenticated) {
-      this.statusMessage = '账号已恢复，可手动同步或在前台自动同步。';
+      this.statusMessage = '账号已恢复，可手动同步或按自动同步设置执行。';
       this.statusTone = 'success';
     }
+    await this.refreshBackgroundSyncStatus(state.authenticated);
     await this.loadLocalState();
+  }
+
+  private async refreshBackgroundSyncStatus(authenticated: boolean): Promise<void> {
+    if (!authenticated || !this.autoSyncEnabled) {
+      this.backgroundSyncStatus = this.autoSyncEnabled
+        ? '登录后由系统延迟调度，不保证准时执行。'
+        : '自动同步已关闭，后台调度已取消。';
+      return;
+    }
+    try {
+      const registration = await BackgroundSyncScheduler.shared().registration();
+      this.backgroundSyncStatus = registration.registered
+        ? `后台工作 ${registration.workId} 已登记；系统将按网络与资源情况择机执行。`
+        : '后台同步等待系统登记；可重新开启自动同步后重试。';
+    } catch (error) {
+      this.backgroundSyncStatus = '暂时无法读取后台调度状态，不影响本机任务。';
+    }
+  }
+
+  private async changeAutoSync(enabled: boolean): Promise<void> {
+    if (this.autoSyncBusy) {
+      return;
+    }
+    const previous = this.autoSyncEnabled;
+    this.autoSyncEnabled = enabled;
+    this.autoSyncBusy = true;
+    try {
+      await HttpSettingsStore.shared().setAutoSyncEnabled(enabled);
+      await BackgroundSyncScheduler.shared().reconcile();
+      this.backgroundSyncStatus = enabled
+        ? '自动同步已开启，后台工作会按系统延迟调度。'
+        : '自动同步已关闭，后台工作已取消。';
+    } catch (error) {
+      this.autoSyncEnabled = previous;
+      await HttpSettingsStore.shared().setAutoSyncEnabled(previous);
+      this.backgroundSyncStatus = '自动同步设置保存失败，请重试。';
+    } finally {
+      this.autoSyncBusy = false;
+    }
   }
 
   private async loadLocalState(): Promise<void> {
@@ -410,6 +456,7 @@ export struct SyncSettingsPage {
     this.statusMessage = result.outcome.message;
     this.statusTone = this.toneForStatus(result.outcome.status);
     this.refreshAccount();
+    this.refreshBackgroundSyncStatus(true);
     this.loadLocalState();
   }
 
@@ -472,6 +519,7 @@ export struct SyncSettingsPage {
       this.conflicts = [];
       this.statusMessage = result.outcome.message;
       this.statusTone = 'success';
+      this.refreshBackgroundSyncStatus(false);
     } catch (error) {
       this.showError(error);
     } finally {
@@ -589,7 +637,7 @@ export struct SyncSettingsPage {
             .fontColor(qhColors(this.dark).ink)
           Text(this.statusMessage.length > 0
             ? this.statusMessage
-            : '登录后可手动同步，并会在应用回到前台时尝试一次同步。')
+            : '登录后可手动同步；自动同步由本页开关控制。')
             .width('100%')
             .fontSize(QhType.bodySmallSize)
             .fontColor(this.statusColor())
@@ -630,6 +678,40 @@ export struct SyncSettingsPage {
         }
       }
       .width('100%')
+      QhDivider({ dark: this.dark })
+      Row({ space: QhSpacing.sm }) {
+        Column({ space: 2 }) {
+          Text('自动同步')
+            .width('100%')
+            .fontSize(QhType.titleSmallSize)
+            .fontWeight(QhWeights.medium)
+            .fontColor(qhColors(this.dark).ink)
+          Text('登录后使用系统延迟任务，每 2 小时最早尝试一次，不保证准时。')
+            .width('100%')
+            .fontSize(QhType.bodySmallSize)
+            .lineHeight(QhType.bodySmallLine)
+            .fontColor(qhColors(this.dark).mutedStrong)
+          if (this.backgroundSyncStatus.length > 0) {
+            Text(this.backgroundSyncStatus)
+              .width('100%')
+              .fontSize(QhType.labelMediumSize)
+              .lineHeight(QhType.labelMediumLine)
+              .fontColor(qhColors(this.dark).muted)
+          }
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
+        QhSwitch({
+          checked: this.autoSyncEnabled,
+          dark: this.dark,
+          isEnabled: this.authenticated && !this.busy && !this.autoSyncBusy,
+          onCheckedChange: (enabled: boolean) => {
+            this.changeAutoSync(enabled);
+          }
+        })
+      }
+      .width('100%')
+      .accessibilityText('自动同步')
     }
     .width('100%')
     .padding(QhSpacing.md)

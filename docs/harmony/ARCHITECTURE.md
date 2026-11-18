@@ -2,7 +2,7 @@
 
 ## 1. 当前范围
 
-`harmony/` 使用 ArkTS、ArkUI、Stage 模型和状态管理 V2，当前 M12 已实现：
+`harmony/` 使用 ArkTS、ArkUI、Stage 模型和状态管理 V2，当前 M16 已实现：
 
 - `RelationalStore` 任务、清单、分类和标签；
 - 今天、收集箱、项目三种任务视图；
@@ -23,6 +23,7 @@
 - 清辉服务器账号登录/注册、Asset Store 安全会话和前台非阻塞同步；
 - metadata、任务 revision pull/push、稳定 mutationId、401 和 409 冲突处理；
 - 远端筛选器合并、tombstone 和账号切换前的同步保护。
+- WorkScheduler 后台增量同步、2 小时重复下限、跨进程同步互斥和自动同步开关；
 - 服务器端 ICS / WebCal 与 CalDAV 外部日历订阅、独立 RelationalStore 缓存；
 - 月/周/三日/日和列表视图的只读外部事件、来源色、详情和窗口级去重；
 - 订阅新增、编辑、启停、删除、刷新、子日历显隐和可操作中文错误；
@@ -32,7 +33,7 @@
 - 导入只补缺失 ID、引用校正、dirty/outbox 标记和提醒重排。
 - Form Kit 今日任务桌面卡片、2×2/4×4 布局、独立深链队列和本地刷新编排。
 
-后台定时同步仍未实现。外部日历详细设计见
+后台同步详细约束见 `WORK_SCHEDULER.md`。外部日历详细设计见
 `EXTERNAL_CALENDAR.md`，分享与备份见 `SHARE_BACKUP.md`。
 Form Kit 约束见 `FORM_KIT.md`。
 
@@ -52,7 +53,12 @@ Form Kit 约束见 `FORM_KIT.md`。
 | `entry/src/main/ets/pages/ExternalCalendarPage.ets` | 外部日历订阅、错误状态和 CRUD 编排 |
 | `entry/src/main/ets/data/HttpSyncClient.ets` | NetworkKit HTTP 客户端与错误分类 |
 | `entry/src/main/ets/data/SyncEngine.ets` | metadata/pull/push/filter 同步编排 |
+| `entry/src/main/ets/data/BackgroundSyncPolicy.ets` | 稳定 workId、周期/联网条件与注册取消决策 |
+| `entry/src/main/ets/data/SyncProcessLock.ets` | 前后台跨进程同步文件锁 |
+| `entry/src/main/ets/data/SyncRunCoordinator.ets` | 进程内同步请求合并 |
 | `entry/src/main/ets/data/SecureSessionStore.ets` | Asset Store 会话令牌 |
+| `entry/src/main/ets/workscheduler/BackgroundSyncAbility.ets` | `WorkSchedulerExtensionAbility` 回调 |
+| `entry/src/main/ets/workscheduler/BackgroundSyncScheduler.ets` | WorkScheduler 注册、取消和状态 |
 | `entry/src/main/ets/data/ExternalCalendarHttp.ets` | 外部日历 NetworkKit 客户端和中文错误映射 |
 | `entry/src/main/ets/data/ExternalCalendarCache.ets` | 独立外部日历 RelationalStore 缓存 |
 | `entry/src/main/ets/data/ExternalCalendarLogic.ets` | 事件 DTO、窗口、去重和 Agenda 纯逻辑 |
@@ -268,6 +274,21 @@ M11 不修改数据库 schema。JSON 导入在单个事务内只插入缺失 ID�
 首次保存带提醒的任务才请求通知授权。拒绝、1700001、1700002 或 801 不进入重试循环，
 只保存任务与提醒 JSON，并通过中文 Snackbar 说明状态。
 
+## 10.2 后台同步
+
+`BackgroundSyncPolicy.ets` 定义稳定 workId `91001`、2 小时重复周期和
+`NETWORK_TYPE_ANY`。自动同步开启且账号、会话可用时，登录、启动恢复或重新开启
+开关会登记 `QinghuiBackgroundSyncAbility`；关闭开关、退出、401 和工作区切换会
+取消工作。
+
+后台扩展不装载页面，直接初始化现有数据层并读取会话与 `lastRevision`，再调用
+`SyncEngine.shared().syncNow(false)`。`SyncRunCoordinator` 合并进程内并发请求，
+`SyncProcessLock` 用应用沙箱文件锁阻止前后台跨进程并发构造客户端或重复推送。
+一次唤醒只尝试一次；失败保留 dirty/outbox，冲突留本机，401 清会话并取消工作。
+
+正常结束后以 `stopWork(work, false)` 释放执行槽，不删除周期任务。系统可能将扩展
+运行在独立进程，详细设备证据见 `evidence/work-scheduler/`。
+
 ## 11. 验收
 
 统一 fixture：`design/parity/fixtures.json`。
@@ -306,10 +327,12 @@ matrix` 页面子集重建任务。截图实例为：
 - 原始图：`1170 × 2532`；
 - 归一化图：`390 × 844`。
 
-Hypium 共 156 个用例，覆盖任务、重复、日历矩阵、六视图投影、时间轴/列表/年数据、
+Hypium 共 173 个用例，覆盖任务、重复、日历矩阵、六视图投影、时间轴/列表/年数据、
 快速录入解析、JSON 编解码、编辑器签名/日期 pill、46 图标目录/语义映射和
 共享行为向量、提醒计划/动作、外部日历 DTO/窗口/去重/错误映射和任务统计隔离。
 Form Kit 新增投影、未来回退、空态、重复实例、尺寸、账号快照和深链参数测试。
+后台同步新增注册/取消决策、周期下限、联网条件、无会话退出、401、单次失败、
+进程内互斥和 dirty 落库绑定一致性测试。
 详细结果见 `PARITY_FIX.md`、`TASKS.md`、`CALENDAR_MATRIX.md`。
 
 ## 12. 已知限制
@@ -320,7 +343,8 @@ Form Kit 新增投影、未来回退、空态、重复实例、尺寸、账号�
 - 系统代理提醒按钮只有关闭/稍后两种类型，无法提供独立的自定义“完成”动作类型；
 - 应用进程完全退出时按钮状态回调只能由系统缓存并在下次启动时补发；
 - 快速录入遇到未知标签只保留在标题 chip，不自动创建标签元数据；
-- 后台延迟同步和外部 CalDAV 写入尚未接入。
+- WorkScheduler 已在 API 26 模拟器真实触发；厂商真机的后台配额和省电策略仍需验收。
+- 外部 CalDAV 写入尚未接入。
 - Form Kit 的 30 分钟定时刷新、删除/改期设备回放、服务器双账号切换和设备重启
   恢复仍需补测；当前只标记代码、构建、Hypium 和有限设备路径通过。
 - 系统分享面板把第三方应用放在“全部 → 全部分享方式”，首屏不会直接展示；

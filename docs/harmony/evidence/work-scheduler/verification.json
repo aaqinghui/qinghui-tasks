@@ -1,0 +1,115 @@
+{
+  "generatedAt": "2026-11-18T12:37:23.199963+08:00",
+  "target": "127.0.0.1:15556",
+  "result": "passed",
+  "hypium": {
+    "testsRun": 173,
+    "failure": 0,
+    "error": 0
+  },
+  "behaviorVectors": "25/25",
+  "gallery": "passed",
+  "hap": {
+    "path": "harmony/build/debug-signing/entry-default-signed.hap",
+    "sha256": "1fa4f06968a404df6e727d3e268b6ddd5bc132ccf538f2320b0f65b9368386c4"
+  },
+  "workId": 91001,
+  "abilityName": "QinghuiBackgroundSyncAbility",
+  "scheduling": {
+    "repeatCycleTimeMs": 7200000,
+    "repeatCycleHours": 2,
+    "minimumDocumentedCycleHours": 2,
+    "networkType": "NETWORK_TYPE_ANY",
+    "isRepeat": true,
+    "isPersisted": true,
+    "manualTrigger": "hidumper -s 1904 -a '-t com.qinghui.tasks QinghuiBackgroundSyncAbility'"
+  },
+  "checks": [
+    {
+      "id": "login-registers-and-real-wake",
+      "result": "pass",
+      "evidence": "registered stable workId 91001; hidumper invoked the extension in a separate :workScheduler process"
+    },
+    {
+      "id": "restart-restores-account-and-work",
+      "result": "pass",
+      "evidence": "account card and workId 91001 restored after process restart"
+    },
+    {
+      "id": "disable-auto-sync-cancels",
+      "result": "pass",
+      "evidence": "toggle off emitted cancelled workId=91001"
+    },
+    {
+      "id": "re-enable-registers",
+      "result": "pass",
+      "evidence": "toggle on registered workId=91001; the extension released the execution slot with stopWork(..., false)"
+    },
+    {
+      "id": "logout-cancels",
+      "result": "pass",
+      "evidence": "confirmed logout emitted cancelled workId=91001"
+    },
+    {
+      "id": "background-pull-push",
+      "result": "pass",
+      "evidence": "finish workId=91001 status=success pulled=1 pushed=1 revision=2",
+      "serverRevisionBefore": 1,
+      "serverRevisionAfter": 2,
+      "localDirtyAfter": 0,
+      "localCursor": 2
+    },
+    {
+      "id": "account-switch-cancels-and-rearms",
+      "result": "pass",
+      "evidence": "account switch cancelled the old work and registered the new workspace"
+    },
+    {
+      "id": "401-cleans-session-and-cancels",
+      "result": "pass",
+      "evidence": "401 preserved local dirty task, cleared the session, and cancelled workId=91001"
+    },
+    {
+      "id": "foreground-sync-regression",
+      "result": "pass",
+      "evidence": "login and account switch completed foreground SyncEngine runs; manual and WorkScheduler callbacks share the same serial coordinator"
+    },
+    {
+      "id": "notification-deeplink-regression",
+      "result": "pass",
+      "evidence": "qh_task_id launch opened the expected task editor"
+    },
+    {
+      "id": "share-deeplink-regression",
+      "result": "pass",
+      "evidence": "qh_share_title launch opened quick add with the shared title prefilled"
+    }
+  ],
+  "screenshots": [
+    {
+      "name": "auto-sync-on-390.png",
+      "sha256": "3f0bbaedcd233a858ca3e576b61647b4be24b53a557e4d9ae14d3d5431ee5c7d"
+    },
+    {
+      "name": "auto-sync-off-390.png",
+      "sha256": "3934dfbdb33355298f2287f16e999c789b5ab57f41f225109d1f1536c7f31dff"
+    },
+    {
+      "name": "login-required-after-401-390.png",
+      "sha256": "559570471c67c7188b8d1c96f741fac6273364bb7616d45a91cdb45583058965"
+    },
+    {
+      "name": "notification-deeplink-390.png",
+      "sha256": "12261a35a5b280bf9a3f72c5c42f8ee7c2c668ccba88ecec6fc615a00bf9cd2a"
+    },
+    {
+      "name": "share-deeplink-390.png",
+      "sha256": "4e5b7e00c492faf23a1eab240c0050be218a1cabac26cc7d7071cb1ccc8a3dd4"
+    }
+  ],
+  "deviceLimitations": [
+    "WorkScheduler is delay-driven and does not guarantee exact time.",
+    "The emulator executed the extension in the independent :workScheduler process; vendor-device background policy remains unverified.",
+    "Cross-process mutex behavior is implemented with the sandbox file lock and covered by in-process concurrency tests; a forced slow foreground/background collision was not part of the emulator run."
+  ]
+}
