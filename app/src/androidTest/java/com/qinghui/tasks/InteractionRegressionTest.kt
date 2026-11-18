@@ -142,6 +142,46 @@ class InteractionRegressionTest {
     }
 
     @Test
+    fun quickAddTimeRangeTabWritesStartAndEndFields() {
+        var title by mutableStateOf("范围任务")
+        var draft: QuickAddDraft? = null
+        compose.setContent {
+            TestTheme {
+                QuickAddDialog(
+                    title = title,
+                    saving = false,
+                    defaultDate = "",
+                    projects = TaskProject.defaultProjects,
+                    categories = emptyList<TaskCategory>(),
+                    defaultProjectId = "inbox",
+                    defaultCategoryId = "life",
+                    defaultTagIdsJson = "",
+                    onTitleChange = { title = it },
+                    onDismiss = {},
+                    onProjectTagsChanged = { _, _ -> },
+                    onQuickAdd = { draft = it },
+                    onMore = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("quick-add-schedule").performClick()
+        compose.onNodeWithTag("quick-date-time-sheet").assertIsDisplayed()
+        compose.onNodeWithTag("quick-time-range-tab").performClick()
+        compose.onNodeWithContentDescription("完成日期时间设置").performClick()
+        compose.onNodeWithText("今天, 09:00-10:00").assertIsDisplayed()
+        compose.onNodeWithText("添加任务").performClick()
+        compose.runOnIdle {
+            val saved = draft
+            assertNotNull(saved)
+            assertEquals(Task.today(), saved!!.dueDate)
+            assertEquals("09:00", saved.dueTime)
+            assertEquals(saved.dueDate, saved.endDate)
+            assertEquals("10:00", saved.endTime)
+        }
+    }
+
+    @Test
     fun taskEditorAddsChecklistInlineBelowDescription() {
         compose.setContent {
             TestTheme {
