@@ -199,6 +199,13 @@ export default function taskBackupTest() {
       expect(plan.skippedFilters).assertEqual(1);
     });
 
+    it('keepsTaskBackupFreeOfExternalCalendarData', 0, () => {
+      const json = encodeTaskBackup(sampleSnapshot(), '2026-11-17T12:00:00.000Z');
+      expect(json.indexOf('externalSubscriptions')).assertEqual(-1);
+      expect(json.indexOf('externalEvents')).assertEqual(-1);
+      expect(json.indexOf('qinghui_external_calendar')).assertEqual(-1);
+    });
+
     it('sanitizesReferencesAndDirtyStateAfterImport', 0, () => {
       const task = sampleTask('imported');
       task.projectId = 'missing-project';

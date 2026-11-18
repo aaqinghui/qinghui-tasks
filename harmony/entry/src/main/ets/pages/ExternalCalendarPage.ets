@@ -1,4 +1,5 @@
 import { common } from '@kit.AbilityKit';
+import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
   QhRadius,
   QhSpacing,
@@ -44,6 +45,8 @@ import { publishExternalCalendarChanged } from '../data/ExternalCalendarChangeBu
 import { SyncEngine } from '../data/SyncEngine';
 import { ExternalCalendarEditorSheet } from '../components/ExternalCalendarEditorSheet';
 import { ExternalCalendarSubscriptionCard } from '../components/ExternalCalendarSubscriptionCard';
+
+const DOMAIN: number = 0x0000;
 
 @ComponentV2
 export struct ExternalCalendarPage {
@@ -125,6 +128,8 @@ export struct ExternalCalendarPage {
       const rows = await this.client().listSubscriptions(this.session.token);
       await ExternalCalendarCache.shared().saveSubscriptions(this.session.workspaceId, rows);
       this.subscriptions = rows;
+      hilog.info(DOMAIN, 'QinghuiExternal',
+        'subscriptions refresh ok count=%{public}d', rows.length);
       if (showSuccess || rows.length > 0) {
         this.statusMessage = `已同步 ${rows.length} 个外部日历订阅。`;
         this.statusTone = 'success';
@@ -137,6 +142,8 @@ export struct ExternalCalendarPage {
         await this.handleUnauthorized();
         return;
       }
+      hilog.warn(DOMAIN, 'QinghuiExternal',
+        'subscriptions refresh failed kind=%{public}s', externalHttpErrorKind(error));
       this.statusMessage = externalHttpErrorUserMessage(error, '读取订阅') +
         (this.subscriptions.length > 0 ? ' 已继续显示本机缓存。' : '');
       this.statusTone = 'warning';
@@ -147,6 +154,7 @@ export struct ExternalCalendarPage {
 
   private async handleUnauthorized(): Promise<void> {
     await SyncEngine.shared().invalidateExpiredSession();
+    hilog.warn(DOMAIN, 'QinghuiExternal', 'session unauthorized; external cache cleared');
     this.subscriptions = [];
     this.expandedSubscriptionId = '';
     this.editorOpen = false;
@@ -306,6 +314,9 @@ export struct ExternalCalendarPage {
       this.subscriptions = upsertExternalSubscription(this.subscriptions, saved);
       this.form.password = '';
       this.editorOpen = false;
+      hilog.info(DOMAIN, 'QinghuiExternal',
+        'subscription saved kind=%{public}s calendars=%{public}d',
+        saved.kind, saved.calendars.length);
       this.statusMessage = this.editorEdit
         ? `已更新「${saved.name}」，正在重新读取只读日程。`
         : `已新增「${saved.name}」，正在准备只读日程。`;
@@ -343,6 +354,9 @@ export struct ExternalCalendarPage {
         saved.id
       );
       this.subscriptions = upsertExternalSubscription(this.subscriptions, saved);
+      hilog.info(DOMAIN, 'QinghuiExternal',
+        'subscription refresh ok status=%{public}s calendars=%{public}d',
+        saved.status, saved.calendars.length);
       this.statusMessage = `已刷新「${saved.name}」，日历窗口会重新读取。`;
       this.statusTone = externalSubscriptionStatus(saved) === ExternalSubscriptionStatus.error
         ? 'warning'
@@ -352,6 +366,8 @@ export struct ExternalCalendarPage {
       if (externalHttpErrorKind(error) === ExternalErrorKind.unauthorized) {
         await this.handleUnauthorized();
       } else {
+        hilog.warn(DOMAIN, 'QinghuiExternal',
+          'subscription refresh failed kind=%{public}s', externalHttpErrorKind(error));
         const message = externalHttpErrorUserMessage(error, '刷新订阅');
         await this.markSubscriptionError(subscription.id, message);
         this.statusMessage = `「${subscription.name}」刷新失败，其他订阅和旧缓存不受影响。`;
@@ -470,6 +486,7 @@ export struct ExternalCalendarPage {
     try {
       await this.client().deleteSubscription(this.session.token, id);
       await ExternalCalendarCache.shared().deleteSubscription(this.session.workspaceId, id);
+      hilog.info(DOMAIN, 'QinghuiExternal', 'subscription cache deleted');
       this.subscriptions = removeExternalSubscription(this.subscriptions, id);
       if (this.expandedSubscriptionId === id) {
         this.expandedSubscriptionId = '';

@@ -9,6 +9,7 @@ import {
 import {
   externalCacheShouldClear,
   externalEventIdentity,
+  externalSubscriptionIdsToPrune,
   EXTERNAL_CALENDAR_CACHE_TTL_MS,
   EXTERNAL_CALENDAR_MAX_EVENTS
 } from './ExternalCalendarLogic';
@@ -287,6 +288,18 @@ export class ExternalCalendarCache {
     await this.ensureWorkspace(workspaceId);
     const store = this.requireStore();
     const cachedAt = Date.now();
+    const existing = await store.querySql(
+      'SELECT id FROM external_subscriptions WHERE workspace_id = ?',
+      [workspaceId]
+    );
+    const previousIds: string[] = [];
+    while (existing.goToNextRow()) {
+      previousIds.push(existing.getString(existing.getColumnIndex('id')));
+    }
+    const pruneIds = externalSubscriptionIdsToPrune(
+      previousIds,
+      subscriptions.map((item: ExternalCalendarSubscription) => item.id)
+    );
     store.beginTransaction();
     try {
       await store.executeSql(
@@ -297,6 +310,18 @@ export class ExternalCalendarCache {
         await store.insert(
           'external_subscriptions',
           this.subscriptionValues(workspaceId, subscriptions[index], cachedAt)
+        );
+      }
+      for (let index = 0; index < pruneIds.length; index += 1) {
+        await store.executeSql(
+          'DELETE FROM external_events WHERE workspace_id = ? AND subscription_id = ?',
+          [workspaceId, pruneIds[index]]
+        );
+      }
+      if (pruneIds.length > 0) {
+        await store.executeSql(
+          'DELETE FROM external_cache_windows WHERE workspace_id = ?',
+          [workspaceId]
         );
       }
       store.commit();

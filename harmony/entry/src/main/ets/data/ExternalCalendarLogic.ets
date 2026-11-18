@@ -408,6 +408,26 @@ export function externalCacheShouldClear(ownerWorkspaceId: string, workspaceId: 
     ownerWorkspaceId !== workspaceId;
 }
 
+export function externalSubscriptionIdsToPrune(
+  previousIds: string[],
+  nextIds: string[]
+): string[] {
+  const keep: Record<string, boolean> = {};
+  nextIds.forEach((id: string) => {
+    if (id.length > 0) {
+      keep[id] = true;
+    }
+  });
+  const seen: Record<string, boolean> = {};
+  return previousIds.filter((id: string) => {
+    if (id.length === 0 || keep[id] === true || seen[id] === true) {
+      return false;
+    }
+    seen[id] = true;
+    return true;
+  });
+}
+
 export function filterExternalEventsToWindow(
   events: ExternalCalendarEvent[],
   window: ExternalEventWindow

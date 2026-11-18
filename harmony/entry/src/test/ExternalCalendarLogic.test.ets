@@ -20,6 +20,7 @@ import {
   externalSubscriptionStatus,
   externalSubscriptionStatusLabel,
   externalSubscriptionErrorText,
+  externalSubscriptionIdsToPrune,
   externalSubscriptionTypeLabel,
   externalEventStatusLabel,
   externalWindowIsBounded,
@@ -307,6 +308,14 @@ export default function externalCalendarLogicTest() {
       expect(subscriptions.length).assertEqual(1);
       expect(subscriptions[0].calendars.length).assertEqual(1);
       expect(subscriptions[0].kind).assertEqual('caldav');
+    });
+
+    it('prunesCacheOnlyForSubscriptionsRemovedByServer', 0, () => {
+      expect(
+        externalSubscriptionIdsToPrune(['sub-a', 'sub-b', 'sub-b', ''], ['sub-b', 'sub-c']).join(',')
+      ).assertEqual('sub-a');
+      expect(externalSubscriptionIdsToPrune(['sub-a'], ['sub-a']).length).assertEqual(0);
+      expect(externalSubscriptionIdsToPrune([], ['sub-a']).length).assertEqual(0);
     });
   });
 }
