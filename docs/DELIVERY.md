@@ -117,7 +117,8 @@ Compose layout P95 仅 `0.09ms`、draw P95 `15.89ms`，GPU 单阶段已超过 25
   AGC 发布证书、发布 Profile 和邀请测试，流程见
   `docs/harmony/RELEASE_SIGNING.md`。
 - iOS 客户端未完成三端一致 UI；Harmony 的后台同步和 CalDAV 夹具已实现，
-  但真机安装、Form Kit 30 分钟定时刷新、双账号 B 卡片和厂商省电策略仍未复验。
+  真机安装已通过，但真机通知/代理提醒、Form Kit 30 分钟定时刷新、双账号 B
+  卡片和厂商省电策略仍未复验。
 - HarmonyOS 模拟器的代理提醒控制名额为 0（`1700002`），需在 AGC 申请代理提醒
   权限后在真机验收通知触发、完成和稍后动作；申请文案见
   `docs/harmony/AGENT_REMINDER_APPLICATION.md`。

@@ -39,9 +39,14 @@
       "note": "Release 未签名 HAP 用模拟器调试证书签名后安装启动通过；仅验证构建，不是 AGC 发布签名。"
     },
     {
+      "id": "real-device-install",
+      "pass": true,
+      "note": "CHZ-AL00 真机，UDID 与调试 Profile 匹配，HAP 安装成功且 EntryAbility 启动；通知/代理提醒仍未验证。"
+    },
+    {
       "id": "real-device",
       "pass": false,
-      "note": "真机未连接，安装、通知和代理提醒未复验。"
+      "note": "真机安装和启动已完成；通知、代理提醒、后台定时和 Form Kit 真机行为仍未复验。"
     }
   ],
   "screenshots": [
@@ -55,6 +60,7 @@
     "m19-sync-overlay-light-390.png",
     "m19-sync-overlay-dark-390.png",
     "m19-sync-overlay-font200-390.png",
-    "release-hap-launch-390.png"
+    "release-hap-launch-390.png",
+    "real-device-launch-390.png"
   ]
 }

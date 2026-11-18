@@ -12,6 +12,8 @@
 - 构建：Hypium 177/177、行为向量 25/25、Gallery 检查通过；签名 HAP 已安装启动。
 - Release 构建：未签名 HAP 用模拟器调试证书签名后安装启动通过，确认 release
   构建本身可运行；该包不是 AGC 发布签名。
+- 真机安装：华为调试证书和真机调试 Profile 签名的 HAP 已安装到 CHZ-AL00
+  （UDID 匹配），`EntryAbility` 启动并通过截图确认。
 
 ## 截图
 
@@ -20,6 +22,7 @@
 - 矩阵搜索：`m19-matrix-search-{light,dark,font200}.png` 与 `-390.png`
 - 设置内同步浮层：`m19-sync-overlay-{light,dark,font200}.png` 与 `-390.png`
 - Release 启动：`release-hap-launch.png` / `-390.png`
+- 真机启动：`real-device-launch.png` / `-390.png`
 
 ## 未验证
 
