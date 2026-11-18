@@ -1,6 +1,7 @@
 package com.qinghui.tasks.design
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -71,14 +72,19 @@ internal fun <T> QhBottomBar(
                 items.forEach { item ->
                     val isSelected = item.value == selected
                     val interaction = remember(item.value) { MutableInteractionSource() }
+                    val selectionSpec = if (isSelected) {
+                        tween<Color>(QhMotion.Standard)
+                    } else {
+                        snap<Color>()
+                    }
                     val indicator by animateColorAsState(
                         targetValue = if (isSelected) BlueSoft else Color.Transparent,
-                        animationSpec = tween(QhMotion.Quick),
+                        animationSpec = selectionSpec,
                         label = "qh-bottom-indicator",
                     )
                     val foreground by animateColorAsState(
                         targetValue = if (isSelected) Blue else Muted,
-                        animationSpec = tween(QhMotion.Quick),
+                        animationSpec = selectionSpec,
                         label = "qh-bottom-foreground",
                     )
                     Column(
