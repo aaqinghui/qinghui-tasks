@@ -1,0 +1,159 @@
+{
+  "date": "2026-11-19",
+  "device": "HarmonyOS emulator",
+  "viewport": "390x844",
+  "evidenceComplete": false,
+  "hapSha256": "51ddb20ae9d59bdd371f16d865c7a6f257ce822b86157778fcb3deff6c3c6270",
+  "checks": {
+    "timeWheelLoop": {
+      "pass": true,
+      "note": "共用 QhTimeWheel 使用 7 份循环数据、中心吸附和边界静默回中；00:00 上方显示 22/23 与 58/59，23:59 下方显示 00/01。"
+    },
+    "timeWheelInertia": {
+      "pass": true,
+      "note": "保留 List 惯性、中心吸附和拖动中断；可见项支持点击后滚到中心。时间点、开始时间、结束时间、提醒共用同一组件。"
+    },
+    "quickAddChecklist": {
+      "pass": true,
+      "note": "加号工具行提供待办图标，空态不显示 0；支持输入、勾选、删除和新增，保存后 checklist_json 写入 SQLite。"
+    },
+    "longPressStable": {
+      "pass": true,
+      "note": "长按使用单次 LongPressGesture，不调用震动；触发后清除按下态并抑制同次抬手点击。连续三帧任务行裁剪区域 SHA-256 完全一致。"
+    },
+    "editorSaveBar": {
+      "pass": true,
+      "note": "普通编辑和高级设置均移除顶部保存，底部右侧使用与加号面板同规格的“保存任务”主按钮；保存中禁用并显示 loading。"
+    },
+    "realDevice": {
+      "pass": false,
+      "note": "CHZ-AL00 当前未连接，真机触感、cutout 与输入法实际避让未复验。"
+    }
+  },
+  "screenshots": [
+    {
+      "state": "time-wheel-0000-light.png",
+      "normalized": "docs/harmony/evidence/uiux-batch4/time-wheel-0000-light-390.png",
+      "sha256": "b95f714a47913da7c11f417b7c7279c1a6cf123aa306d47464460e1fae170229",
+      "normalizedSha256": "7a33ec995a2cf91bcbd2d112c8c15bf80560e005fa10f6d598c765e036355126"
+    },
+    {
+      "state": "time-wheel-0059-light.png",
+      "normalized": "docs/harmony/evidence/uiux-batch4/time-wheel-0059-light-390.png",
+      "sha256": "252bde8c9c636de658e941a107c2dc79e310654c2ac25a9278158709351a496e",
+      "normalizedSha256": "9fd865881250b52351c7f27f40d183aec3a5e03ebbde21e9b926fc15c72074b8"
+    },
+    {
+      "state": "time-wheel-2359-light.png",
+      "normalized": "docs/harmony/evidence/uiux-batch4/time-wheel-2359-light-390.png",
+      "sha256": "9f50364386e75e6e469d9eaed0fdfbf45549bd7d62c1d4edf56081512898f8f4",
+      "normalizedSha256": "97dfc3949bb93c210d15aedd2f5320efd72dbd1be5bb33a413312c957b31e839"
+    },
+    {
+      "state": "time-wheel-2359-dark.png",
+      "normalized": "docs/harmony/evidence/uiux-batch4/time-wheel-2359-dark-390.png",
+      "sha256": "6fca372b48b4931d66b619cec62969ff4fc07808ae13c3248533b8e374b48790",
+      "normalizedSha256": "9d108c3aabb603362b898ddaf2ae2c6c9f002969e6544f1367cda1165b981f79"
+    },
+    {
+      "state": "time-wheel-2359-fontmax.png",
+      "normalized": "docs/harmony/evidence/uiux-batch4/time-wheel-2359-fontmax-390.png",
+      "sha256": "e148e1e62b5053fa729fb4fd72b560b41d67a260b2d0561990ef91639d4c0457",
+      "normalizedSha256": "f448ab6cf4682923da2bfc8046692cc9e1bafa8987aeeed0d57977206674c2c1"
+    },
+    {
+      "state": "quick-add-checklist-light.png",
+      "normalized": "docs/harmony/evidence/uiux-batch4/quick-add-checklist-light-390.png",
+      "sha256": "f87270ee11648023a7cbbad691c1f1de8503abd05f4ba4500c010b7e7800e341",
+      "normalizedSha256": "bb82bd38f4c2a6691546391dc87c831bbd60a5cbbc333f74a87ce15d1efcab1a"
+    },
+    {
+      "state": "quick-add-checklist-dark.png",
+      "normalized": "docs/harmony/evidence/uiux-batch4/quick-add-checklist-dark-390.png",
+      "sha256": "206d3a12f1d99791433ced6d109de12201894d677bd08a497b3affc2f70894dd",
+      "normalizedSha256": "32073c7ff055333c9ba0fec220352be9ac5ebae82b4ba69525e70a140b163430"
+    },
+    {
+      "state": "quick-add-checklist-fontmax.png",
+      "normalized": "docs/harmony/evidence/uiux-batch4/quick-add-checklist-fontmax-390.png",
+      "sha256": "98211e02fa8ff7f54ec3fff75400326891239998e2fe09b7b873aab1b5a145e0",
+      "normalizedSha256": "4b7fc7a1453ed79390165684268cfbfe1d6aabfb2ddc330e8d4d1891c77389a5"
+    },
+    {
+      "state": "long-press-light.png",
+      "normalized": "docs/harmony/evidence/uiux-batch4/long-press-light-390.png",
+      "sha256": "7d1492256bcb3c3fa21043dfb23577bc394c1a651ff59a4a77b78c164ce85f9a",
+      "normalizedSha256": "424e135da541656c0ccb0b39c9c1b251e577897b3aace7bf3fa1ece2a2642a29"
+    },
+    {
+      "state": "long-press-dark.png",
+      "normalized": "docs/harmony/evidence/uiux-batch4/long-press-dark-390.png",
+      "sha256": "134220a94152844dcbc650cbed516cb8014bfca288abb3de871462e911733056",
+      "normalizedSha256": "1e93e169ffecef43fbb47a36cedd0711eae43dd623624e9dfc6376d7467c74f8"
+    },
+    {
+      "state": "long-press-fontmax.png",
+      "normalized": "docs/harmony/evidence/uiux-batch4/long-press-fontmax-390.png",
+      "sha256": "3a6306d2ff11feeff2d3f2ac6e71601b120a3855f020339ab76623143badb010",
+      "normalizedSha256": "c7a7a13ae090a163ba55d75fdb0240642ea9477666c423e228436c2665bd251c"
+    },
+    {
+      "state": "editor-save-light.png",
+      "normalized": "docs/harmony/evidence/uiux-batch4/editor-save-light-390.png",
+      "sha256": "49d609dfbac39b95cd23d0972042f951f29363ff273fe039bd47e1a27e7611a8",
+      "normalizedSha256": "d730c87e0986bdb37b089cca20eae7a8852d70f8d5c97406bc287b2f719645e4"
+    },
+    {
+      "state": "editor-save-advanced-light.png",
+      "normalized": "docs/harmony/evidence/uiux-batch4/editor-save-advanced-light-390.png",
+      "sha256": "d7fd7403145af808294395c2cefde9f371d8e477ebdd7df1663cfecc1a0a5709",
+      "normalizedSha256": "6c93abb3358606d73744774b8a5f52079e11faad591957fa66a1f6aff42c8bb8"
+    },
+    {
+      "state": "editor-save-dark.png",
+      "normalized": "docs/harmony/evidence/uiux-batch4/editor-save-dark-390.png",
+      "sha256": "b55ae616dab0b9fa58e8f225bcd97a415d1137414cc7e6baf6cababba64ea228",
+      "normalizedSha256": "8032c3dda8dd2bf309bbcddef76e3e367f190368837519ccc1247173c3486123"
+    },
+    {
+      "state": "editor-save-fontmax.png",
+      "normalized": "docs/harmony/evidence/uiux-batch4/editor-save-fontmax-390.png",
+      "sha256": "46d5017446af7b4725fb85a90266113a64a1a0cbc05bf3edbf3a175d0f03abbf",
+      "normalizedSha256": "ddfefea8968e427e9d19ae20fb89134dc2b021b066b91d44e5b405399f6c0311"
+    },
+    {
+      "state": "editor-save-fontmax-keyboard.png",
+      "normalized": "docs/harmony/evidence/uiux-batch4/editor-save-fontmax-keyboard-390.png",
+      "sha256": "9317b412c0e256145500a023de7f653e5a1254be77a5ca05f33e596891ea7e81",
+      "normalizedSha256": "ad92f54e0dc9fa3c10275ee132401a4cc32630d5429c9fd3357e974b4fbffc02"
+    }
+  ],
+  "longPressFrames": [
+    {
+      "file": "docs/harmony/evidence/uiux-batch4/frames/long-press-light-00-390.png",
+      "sha256": "424e135da541656c0ccb0b39c9c1b251e577897b3aace7bf3fa1ece2a2642a29",
+      "taskRowCropSha256": "2c31b6d375a688ef35aad203610aea973baf76c0a2b6ab44c4b5cca610e68bc1"
+    },
+    {
+      "file": "docs/harmony/evidence/uiux-batch4/frames/long-press-light-01-390.png",
+      "sha256": "424e135da541656c0ccb0b39c9c1b251e577897b3aace7bf3fa1ece2a2642a29",
+      "taskRowCropSha256": "2c31b6d375a688ef35aad203610aea973baf76c0a2b6ab44c4b5cca610e68bc1"
+    },
+    {
+      "file": "docs/harmony/evidence/uiux-batch4/frames/long-press-light-02-390.png",
+      "sha256": "424e135da541656c0ccb0b39c9c1b251e577897b3aace7bf3fa1ece2a2642a29",
+      "taskRowCropSha256": "2c31b6d375a688ef35aad203610aea973baf76c0a2b6ab44c4b5cca610e68bc1"
+    }
+  ],
+  "tests": {
+    "hypium": "179/179, Failure 0, Error 0",
+    "behaviorVectors": "25/25",
+    "gallery": "pass",
+    "signedHap": "build, install and start pass"
+  },
+  "residual": [
+    "CHZ-AL00 真机未连接，长按震动策略、cutout 与输入法实际避让未复验。",
+    "连续帧由 uitest screenCap 采样，不是系统 screenrecord 视频。",
+    "时间轮使用 7 份循环数据并静默回中，不是无限数据源；正常首尾拖动已连续。"
+  ]
+}
