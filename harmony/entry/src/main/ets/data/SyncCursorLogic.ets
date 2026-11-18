@@ -1,6 +1,16 @@
 import { PullChangeJson } from './HttpSyncModels';
 import { Task } from './TaskModels';
 
+export const MARK_TASK_SYNCED_SQL: string =
+  `UPDATE tasks SET
+   dirty = CASE WHEN version = ? THEN 0 ELSE dirty END,
+   server_version = ?,
+   server_revision = ?,
+   updated_by = ?,
+   conflict_json = CASE WHEN version = ? THEN '' ELSE conflict_json END,
+   version = CASE WHEN version = ? THEN ? ELSE version END
+   WHERE id = ?`;
+
 export class PullAdvance {
   revision: number;
   continuePulling: boolean;
@@ -60,4 +70,24 @@ function stableHash(value: string): string {
 export function stableMutationId(task: Task): string {
   const material = `${task.id}|${task.version}|${task.updatedAt}|${task.serverVersion}`;
   return `qh_${stableHash(material)}_${task.version}_${task.serverVersion}`;
+}
+
+export function markTaskSyncedBindings(
+  taskId: string,
+  expectedLocalVersion: number,
+  serverVersion: number,
+  serverRevision: number,
+  updatedBy: string
+): (string | number)[] {
+  const remoteVersion = Math.max(1, serverVersion);
+  return [
+    expectedLocalVersion,
+    Math.max(0, serverVersion),
+    Math.max(0, serverRevision),
+    updatedBy,
+    expectedLocalVersion,
+    expectedLocalVersion,
+    remoteVersion,
+    taskId
+  ];
 }

@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "BackgroundSyncAbility_desc",
+      "value": "在系统允许的条件下增量同步清辉任务"
+    },
+    {
       "name": "module_desc",
       "value": "清辉清单鸿蒙端"
     },

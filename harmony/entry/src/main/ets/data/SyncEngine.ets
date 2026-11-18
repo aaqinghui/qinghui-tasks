@@ -59,6 +59,15 @@ import { SavedTaskFilter } from './TaskFilterLogic';
 import { publishTaskChanged } from './TaskChangeBus';
 import { ExternalCalendarCache } from './ExternalCalendarCache';
 import { publishExternalCalendarChanged } from './ExternalCalendarChangeBus';
+import {
+  backgroundPostRunAction,
+  BackgroundPostRunAction,
+  backgroundWakeDecision,
+  BackgroundWakeDecision
+} from './BackgroundSyncPolicy';
+import { SyncProcessLease, SyncProcessLock } from './SyncProcessLock';
+import { SyncRunCoordinator } from './SyncRunCoordinator';
+import { BackgroundSyncScheduler } from '../workscheduler/BackgroundSyncScheduler';
 
 const MAX_PULL_PAGES: number = 50;
 const AUTO_SYNC_INTERVAL_MS: number = 60000;
@@ -100,8 +109,12 @@ export class SyncEngine {
   private secure: SecureSessionStore = SecureSessionStore.shared();
   private repository: TaskRepository = TaskRepository.shared();
   private externalCache: ExternalCalendarCache = ExternalCalendarCache.shared();
-  private context: common.UIAbilityContext | undefined = undefined;
-  private running: Promise<SyncOutcome> | undefined = undefined;
+  private backgroundScheduler: BackgroundSyncScheduler = BackgroundSyncScheduler.shared();
+  private processLock: SyncProcessLock = SyncProcessLock.shared();
+  private syncCoordinator: SyncRunCoordinator = new SyncRunCoordinator();
+  private context: common.Context | undefined = undefined;
+  private initializing: Promise<void> | undefined = undefined;
+  private initialized: boolean = false;
   private lastAutoSyncAt: number = 0;
   private listeners: SyncStatusListener[] = [];
 
@@ -112,11 +125,39 @@ export class SyncEngine {
     return SyncEngine.instance;
   }
 
-  async initialize(context: common.UIAbilityContext): Promise<void> {
+  async initialize(
+    context: common.Context,
+    restoreBackgroundWork: boolean = true
+  ): Promise<void> {
     this.context = context;
+    if (this.initialized) {
+      return;
+    }
+    if (this.initializing !== undefined) {
+      await this.initializing;
+      return;
+    }
+    const initializing = this.initializeStores(context, restoreBackgroundWork);
+    this.initializing = initializing;
+    try {
+      await initializing;
+      this.initialized = true;
+    } finally {
+      this.initializing = undefined;
+    }
+  }
+
+  private async initializeStores(
+    context: common.Context,
+    restoreBackgroundWork: boolean
+  ): Promise<void> {
     await this.repository.initialize(context);
     await this.settings.initialize(context);
     await this.externalCache.initialize(context);
+    await this.backgroundScheduler.initialize(context);
+    if (restoreBackgroundWork) {
+      await this.backgroundScheduler.reconcile();
+    }
   }
 
   subscribe(listener: SyncStatusListener): void {
@@ -134,7 +175,7 @@ export class SyncEngine {
     listeners.forEach((listener: SyncStatusListener) => listener(outcome));
   }
 
-  private requireContext(): common.UIAbilityContext {
+  private requireContext(): common.Context {
     if (this.context === undefined) {
       throw new Error('Sync engine is not initialized');
     }
@@ -158,7 +199,7 @@ export class SyncEngine {
       return new SyncAccountState(account, false, secure.error);
     }
     if (!secure.found) {
-      await this.settings.markSessionExpired();
+      await this.clearExpiredSession();
       return new SyncAccountState(account, false, sessionExpiredText());
     }
     const client = await this.client();
@@ -211,6 +252,7 @@ export class SyncEngine {
       // Task data remains isolated even if the optional external cache cannot be cleared.
     }
     await this.settings.markSessionExpired();
+    this.backgroundScheduler.cancel();
     publishExternalCalendarChanged();
   }
 
@@ -281,6 +323,7 @@ export class SyncEngine {
       : await client.login(email, input.password, deviceName);
 
     if (changesAccount) {
+      this.backgroundScheduler.cancel();
       await this.repository.clearAllLocalAccountData();
       await this.externalCache.clearAll();
       publishExternalCalendarChanged();
@@ -295,12 +338,14 @@ export class SyncEngine {
       }
     }
     const outcome = await this.syncNow(false);
+    await this.backgroundScheduler.reconcile();
     return new AuthOperationResult(false, true, outcome, outcome.message);
   }
 
   async logout(): Promise<AuthOperationResult> {
     const account = await this.settings.getAccount();
     if (account === undefined) {
+      this.backgroundScheduler.cancel();
       await this.repository.clearAllLocalAccountData();
       await this.externalCache.clearAll();
       publishExternalCalendarChanged();
@@ -331,6 +376,7 @@ export class SyncEngine {
         }
       }
     }
+    this.backgroundScheduler.cancel();
     await this.secure.clear();
     await this.repository.clearAllLocalAccountData();
     await this.externalCache.clearAll();
@@ -359,6 +405,9 @@ export class SyncEngine {
     if (now - this.lastAutoSyncAt < AUTO_SYNC_INTERVAL_MS) {
       return new SyncOutcome(SyncTaskStatus.idle, '');
     }
+    if (!await this.settings.getAutoSyncEnabled()) {
+      return new SyncOutcome(SyncTaskStatus.idle, '');
+    }
     if (!await this.settings.isAuthenticated()) {
       return new SyncOutcome(SyncTaskStatus.idle, '');
     }
@@ -367,16 +416,68 @@ export class SyncEngine {
   }
 
   async syncNow(foregroundOnly: boolean = false): Promise<SyncOutcome> {
-    if (this.running !== undefined) {
-      return this.running;
-    }
-    const run = this.runSync(foregroundOnly);
-    this.running = run;
+    return this.syncCoordinator.run(() => this.runExclusiveSync(foregroundOnly));
+  }
+
+  private async runExclusiveSync(foregroundOnly: boolean): Promise<SyncOutcome> {
+    let lease: SyncProcessLease;
     try {
-      return await run;
-    } finally {
-      this.running = undefined;
+      lease = await this.processLock.tryAcquire(this.requireContext());
+    } catch (error) {
+      return new SyncOutcome(
+        SyncTaskStatus.failed,
+        '无法建立同步互斥锁，本次同步已停止；本机任务未受影响。'
+      );
     }
+    if (!lease.acquired) {
+      return new SyncOutcome(
+        SyncTaskStatus.idle,
+        lease.busy ? '同步已在另一进程中执行，本次已跳过。' : '同步互斥状态不可用，本次已跳过。'
+      );
+    }
+    try {
+      return await this.runSync(foregroundOnly);
+    } finally {
+      lease.release();
+    }
+  }
+
+  async runBackgroundSync(): Promise<SyncOutcome> {
+    const autoSyncEnabled = await this.settings.getAutoSyncEnabled();
+    const authenticated = await this.settings.isAuthenticated();
+    const account = await this.settings.getAccount();
+    const revisionBefore = await this.settings.getLastRevision();
+    let sessionAvailable = false;
+    if (authenticated && account !== undefined) {
+      const secure = await this.secure.read();
+      sessionAvailable = secure.found && secure.error.length === 0;
+    }
+    const decision: BackgroundWakeDecision = backgroundWakeDecision(
+      autoSyncEnabled,
+      authenticated,
+      account !== undefined,
+      sessionAvailable
+    );
+    if (!decision.shouldSync) {
+      if (decision.shouldCancelWork) {
+        this.backgroundScheduler.cancel();
+      }
+      return new SyncOutcome(SyncTaskStatus.idle, decision.reason);
+    }
+    console.info(
+      `QH background sync start revision=${revisionBefore} ` +
+      `workspace=${account === undefined ? '' : account.workspaceId}`
+    );
+    const outcome = await this.syncNow(false);
+    console.info(
+      `QH background sync finish status=${outcome.status} pulled=${outcome.pulled} ` +
+      `pushed=${outcome.pushed} conflicts=${outcome.conflicts} revision=${outcome.revision} ` +
+      `message=${outcome.message}`
+    );
+    if (backgroundPostRunAction(outcome.status) === BackgroundPostRunAction.cancelWork) {
+      this.backgroundScheduler.cancel();
+    }
+    return outcome;
   }
 
   private async runSync(foregroundOnly: boolean): Promise<SyncOutcome> {
@@ -533,6 +634,9 @@ export class SyncEngine {
       }
       const entity = this.acceptedEntity(task.id, response);
       if (entity !== undefined) {
+        if (response.revision > revision) {
+          revision = response.revision;
+        }
         const serverVersion = finiteRevision(entity.version);
         if (!pushMutationCanSettle(entity.version) || serverVersion < 1) {
           throw new HttpSyncError(
