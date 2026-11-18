@@ -1,0 +1,33 @@
+11-18 19:47:01.553 19060 19074 I QinghuiDevicePerformance: extraTasks=500 taps=15 tapToAccessibleContentMs median=283.293667 max=770.252667
+11-18 19:47:01.553 19060 19074 I QinghuiDevicePerformance: tab-tasks frames=24 p50Ms=44.268311 p95Ms=489.243383 maxMs=506.329839 over25ms=20
+11-18 19:47:01.555 19060 19074 I QinghuiDevicePerformance: tab-tasks stage=input p50Ms=0.001041 p95Ms=0.0015 maxMs=0.0015
+11-18 19:47:01.555 19060 19074 I QinghuiDevicePerformance: tab-tasks stage=animation p50Ms=2.311541 p95Ms=70.460042 maxMs=169.818417
+11-18 19:47:01.555 19060 19074 I QinghuiDevicePerformance: tab-tasks stage=layout p50Ms=0.045625 p95Ms=0.121458 maxMs=0.126334
+11-18 19:47:01.555 19060 19074 I QinghuiDevicePerformance: tab-tasks stage=draw p50Ms=0.642583 p95Ms=77.631459 maxMs=414.852209
+11-18 19:47:01.555 19060 19074 I QinghuiDevicePerformance: tab-tasks stage=sync p50Ms=0.236833 p95Ms=0.408166 maxMs=0.589792
+11-18 19:47:01.555 19060 19074 I QinghuiDevicePerformance: tab-tasks stage=submission p50Ms=1.347333 p95Ms=3.635917 maxMs=12.921292
+11-18 19:47:01.555 19060 19074 I QinghuiDevicePerformance: tab-tasks stage=gpu p50Ms=17.016917 p95Ms=30.858417 maxMs=32.336625
+11-18 19:47:01.555 19060 19074 I QinghuiDevicePerformance: tab-matrix frames=43 p50Ms=42.941311 p95Ms=114.125262 maxMs=253.499495 over25ms=42
+11-18 19:47:01.555 19060 19074 I QinghuiDevicePerformance: tab-matrix stage=input p50Ms=9.58E-4 p95Ms=0.0015 maxMs=0.00175
+11-18 19:47:01.555 19060 19074 I QinghuiDevicePerformance: tab-matrix stage=animation p50Ms=2.725417 p95Ms=17.153334 maxMs=134.71275
+11-18 19:47:01.555 19060 19074 I QinghuiDevicePerformance: tab-matrix stage=layout p50Ms=0.048291 p95Ms=0.153958 maxMs=0.474791
+11-18 19:47:01.555 19060 19074 I QinghuiDevicePerformance: tab-matrix stage=draw p50Ms=0.699541 p95Ms=9.858583 maxMs=92.573542
+11-18 19:47:01.555 19060 19074 I QinghuiDevicePerformance: tab-matrix stage=sync p50Ms=0.224791 p95Ms=0.419 maxMs=2.797084
+11-18 19:47:01.555 19060 19074 I QinghuiDevicePerformance: tab-matrix stage=submission p50Ms=1.488292 p95Ms=7.486125 maxMs=78.041875
+11-18 19:47:01.555 19060 19074 I QinghuiDevicePerformance: tab-matrix stage=gpu p50Ms=18.327625 p95Ms=42.1755 maxMs=73.186375
+11-18 19:47:01.555 19060 19074 I QinghuiDevicePerformance: tab-calendar frames=53 p50Ms=31.283763 p95Ms=84.709572 maxMs=317.403681 over25ms=43
+11-18 19:47:01.555 19060 19074 I QinghuiDevicePerformance: tab-calendar stage=input p50Ms=0.001208 p95Ms=0.002083 maxMs=0.052791
+11-18 19:47:01.555 19060 19074 I QinghuiDevicePerformance: tab-calendar stage=animation p50Ms=2.778292 p95Ms=8.562875 maxMs=9.711709
+11-18 19:47:01.555 19060 19074 I QinghuiDevicePerformance: tab-calendar stage=layout p50Ms=0.05375 p95Ms=0.453042 maxMs=1.215958
+11-18 19:47:01.555 19060 19074 I QinghuiDevicePerformance: tab-calendar stage=draw p50Ms=0.843084 p95Ms=20.905 maxMs=250.396583
+11-18 19:47:01.555 19060 19074 I QinghuiDevicePerformance: tab-calendar stage=sync p50Ms=0.284917 p95Ms=0.675333 maxMs=12.358792
+11-18 19:47:01.555 19060 19074 I QinghuiDevicePerformance: tab-calendar stage=submission p50Ms=1.755541 p95Ms=3.769125 maxMs=5.794833
+11-18 19:47:01.555 19060 19074 I QinghuiDevicePerformance: tab-calendar stage=gpu p50Ms=18.493833 p95Ms=27.426958 maxMs=57.024208
+11-18 19:47:01.555 19060 19074 I QinghuiDevicePerformance: expand frames=18 p50Ms=43.890297 p95Ms=60.367917 maxMs=60.367917 over25ms=18
+11-18 19:47:01.555 19060 19074 I QinghuiDevicePerformance: expand stage=input p50Ms=5.83E-4 p95Ms=0.001625 maxMs=0.001625
+11-18 19:47:01.555 19060 19074 I QinghuiDevicePerformance: expand stage=animation p50Ms=0.437375 p95Ms=19.597292 maxMs=19.597292
+11-18 19:47:01.555 19060 19074 I QinghuiDevicePerformance: expand stage=layout p50Ms=0.031041 p95Ms=0.066708 maxMs=0.066708
+11-18 19:47:01.555 19060 19074 I QinghuiDevicePerformance: expand stage=draw p50Ms=1.389291 p95Ms=5.927833 maxMs=5.927833
+11-18 19:47:01.555 19060 19074 I QinghuiDevicePerformance: expand stage=sync p50Ms=0.236125 p95Ms=0.290041 maxMs=0.290041
+11-18 19:47:01.555 19060 19074 I QinghuiDevicePerformance: expand stage=submission p50Ms=2.662334 p95Ms=38.795042 maxMs=38.795042
+11-18 19:47:01.555 19060 19074 I QinghuiDevicePerformance: expand stage=gpu p50Ms=17.34175 p95Ms=26.556167 maxMs=26.556167
