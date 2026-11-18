@@ -105,6 +105,8 @@ python3 -m py_compile \
   scripts/verify-calendar-views.py \
   scripts/verify-reminders.py
 python3 -m py_compile \
+  scripts/capture-form-kit-refresh-evidence.py
+python3 -m py_compile \
   scripts/verify-external-calendar.py \
   scripts/verify-external-calendar-caldav.py \
   scripts/assemble-caldav-evidence.py \
