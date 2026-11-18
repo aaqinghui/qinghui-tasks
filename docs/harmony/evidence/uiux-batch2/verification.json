@@ -1,0 +1,218 @@
+{
+  "date": "2026-11-18",
+  "device": "127.0.0.1:15556",
+  "viewport": "390x844",
+  "realDevice": {
+    "serial": "6UNBB26811022890",
+    "status": "not connected; hdc tconn failed",
+    "verified": false
+  },
+  "checks": {
+    "filterEntryRemovedFromContent": {
+      "pass": true,
+      "note": "日历和矩阵首屏不再有常驻分类 chip。"
+    },
+    "sharedFilterSheet": {
+      "pass": true,
+      "note": "三点菜单筛选入口；来源/分类、清单、标签；清除筛选/应用；内容自适应最大 85%，底部安全留白。"
+    },
+    "filterBadge": {
+      "pass": true,
+      "note": "非默认筛选时三点图标右上角 7vp 圆点；搜索态隐藏筛选入口。"
+    },
+    "drawerEdgeSwipe": {
+      "pass": true,
+      "note": "模拟器 20vp 起点右滑打开抽屉，抽屉内左滑关闭；系统保留约 16vp 边缘返回区。"
+    },
+    "calendarExpandAnimation": {
+      "pass": "partial",
+      "note": "260ms animateTo + 过渡已接入；截图能证明展开后状态，未采到中间帧。"
+    },
+    "tabSingleAnimation": {
+      "pass": true,
+      "note": "旧 Tab 选中背景/图标 0ms 退出，新 Tab 140ms 淡入；主内容即时切换。"
+    },
+    "sharedDatePicker": {
+      "pass": true,
+      "note": "快速录入、日历、任务编辑器开始/结束日期、重复结束日期均复用 QhDatePickerDialog。"
+    },
+    "dateMonthSwipe": {
+      "pass": true,
+      "note": "三页上/当前/下月同时渲染，跟手平移，单次手势最多一月，松手吸附；模拟器验证 11月→12月。"
+    },
+    "yearMonthQuickPick": {
+      "pass": true,
+      "note": "点击年月标题打开年份列表+12月网格，选择 2026年1月成功回填。"
+    },
+    "timeWheelInertia": {
+      "pass": true,
+      "note": "一次快速上甩分钟 00→59、小时 20→23，预览吸附 23:59。"
+    },
+    "darkAndMaxFontVisualAudit": {
+      "pass": false,
+      "note": "本轮未完成深色/最大字号截图；不冒充通过。"
+    },
+    "realDeviceCutoutAudit": {
+      "pass": false,
+      "note": "真机未连接，cutout/系统胶囊未实机复验。"
+    }
+  },
+  "screenshots": [
+    {
+      "state": "calendar-default-light",
+      "source": "docs/harmony/evidence/uiux-batch2/calendar-default-light.png",
+      "sourceSha256": "8d632b5b3117d5fd1582837949f425aedbda686fc97fc76969858ca56f19b9ec",
+      "normalized": "docs/harmony/evidence/uiux-batch2/calendar-default-light-390.png",
+      "normalizedSha256": "a732a4cbac8047244484ea17955fdcf72e8738c030eabc11b374bc935f3fce44",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    },
+    {
+      "state": "calendar-expanded-light",
+      "source": "docs/harmony/evidence/uiux-batch2/calendar-expanded-light.png",
+      "sourceSha256": "997b8615d44d4219139f8ba20a121b1e3ddd2b586ab71cfdb86f569e53aa1449",
+      "normalized": "docs/harmony/evidence/uiux-batch2/calendar-expanded-light-390.png",
+      "normalizedSha256": "de06f29798c271bfea29c39cfbf1a61b7cebe57db3157ea4cb2a8659683e779f",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    },
+    {
+      "state": "calendar-menu-light",
+      "source": "docs/harmony/evidence/uiux-batch2/calendar-menu-light.png",
+      "sourceSha256": "27d1e3bffe2fff9aeba459e09ae7faa3d14ea02c4f0704a0b0bef7c132f9c25d",
+      "normalized": "docs/harmony/evidence/uiux-batch2/calendar-menu-light-390.png",
+      "normalizedSha256": "a48c49ebe72d128b1f4fdf30a24c16e5cb2126d9764a83bee69325124ddc8e44",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    },
+    {
+      "state": "date-picker-light",
+      "source": "docs/harmony/evidence/uiux-batch2/date-picker-light.png",
+      "sourceSha256": "e138ffb48abfdbba4c947adaea70214582d4f63623aabf45af8b7b98fe9bd46f",
+      "normalized": "docs/harmony/evidence/uiux-batch2/date-picker-light-390.png",
+      "normalizedSha256": "dbe77c54fe1249442ae249a0cdda519902e51e24e0c48aca2b18ec1a2c8a7478",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    },
+    {
+      "state": "drawer-light",
+      "source": "docs/harmony/evidence/uiux-batch2/drawer-light.png",
+      "sourceSha256": "b0c06a9351cf70ef8063cf6d85896a788d4e45595d915a0516d7775a3d342c91",
+      "normalized": "docs/harmony/evidence/uiux-batch2/drawer-light-390.png",
+      "normalizedSha256": "097a990c110f6613d300beac1d1a86c881a2e98a928f7d8ebd44e2284ae55b3f",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    },
+    {
+      "state": "filter-sheet-light",
+      "source": "docs/harmony/evidence/uiux-batch2/filter-sheet-light.png",
+      "sourceSha256": "8146b5b5b5198f7f73c322d1b493e38e5102926700ecb0b5907324ec65fc6968",
+      "normalized": "docs/harmony/evidence/uiux-batch2/filter-sheet-light-390.png",
+      "normalizedSha256": "b1c6e94a513c88a47f5d65d1a0c708dcc017d5e7fe8aab8478d931e1df96cd9b",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    },
+    {
+      "state": "matrix-default-light",
+      "source": "docs/harmony/evidence/uiux-batch2/matrix-default-light.png",
+      "sourceSha256": "495636bf168cbf4d5133d5d14e372a3d3160f6bd06b63958b5cabd67c55a72f2",
+      "normalized": "docs/harmony/evidence/uiux-batch2/matrix-default-light-390.png",
+      "normalizedSha256": "b508995a17ca85383988faad7efa9ef66092f3712a0a70945bdc44b37545ad4e",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    },
+    {
+      "state": "matrix-menu-light",
+      "source": "docs/harmony/evidence/uiux-batch2/matrix-menu-light.png",
+      "sourceSha256": "fa2ca915311f061e3b9b12e9fb6a62b310ad2c62338dfe180c153a52175a7841",
+      "normalized": "docs/harmony/evidence/uiux-batch2/matrix-menu-light-390.png",
+      "normalizedSha256": "5c9ef4be51be86a53736140e925d308d20b6513c188062c0e05cb2217dfd5249",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    },
+    {
+      "state": "time-picker-fling",
+      "source": "docs/harmony/evidence/uiux-batch2/time-picker-fling.png",
+      "sourceSha256": "55732997781d662542114f5c71716e3e6eef34d31e9f2cb8c316c52c4d3d7f84",
+      "normalized": "docs/harmony/evidence/uiux-batch2/time-picker-fling-390.png",
+      "normalizedSha256": "f2512940a0ac7861ead618d1343226f1eeabb3c31397de6293d6a6a17d48d3dc",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    },
+    {
+      "state": "year-month-light",
+      "source": "docs/harmony/evidence/uiux-batch2/year-month-light.png",
+      "sourceSha256": "663f429a71dbf0caa672f4cba97648c60cf559960c5e9ce0da14e46a442083c7",
+      "normalized": "docs/harmony/evidence/uiux-batch2/year-month-light-390.png",
+      "normalizedSha256": "abefedbbbb921279cb1b3a1e34779dc29a43558ff373bc1796d16e04d42071b2",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    }
+  ],
+  "residual": [
+    "真机 CHZ-AL00 未连接，顶部 cutout/系统胶囊未实机复验。",
+    "日历展开中间帧未采集，只有展开后截图；动效由代码和 260ms animateTo 约束保证。",
+    "深色和最大字号证据未完成，留待最终总验收。",
+    "系统左缘约 16vp 返回手势区优先，应用有效抽屉手势区约为 16–24vp。"
+  ]
+}
