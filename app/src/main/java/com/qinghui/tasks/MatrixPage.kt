@@ -1,13 +1,17 @@
 package com.qinghui.tasks
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import com.qinghui.tasks.design.QhIcons as Icons
-import com.qinghui.tasks.design.QhCalendarFilterStrip
+import com.qinghui.tasks.design.QhDropdownMenu
+import com.qinghui.tasks.design.QhDropdownMenuItem
 import com.qinghui.tasks.design.QhPageHeader
 import com.qinghui.tasks.design.QhIcon as Icon
 import com.qinghui.tasks.design.QhIconButton as IconButton
@@ -15,36 +19,31 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.qinghui.tasks.data.Task
-import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskKanbanStatus
-import com.qinghui.tasks.data.TaskProject
 
 @Composable
 internal fun MatrixPageHeader(
     tasks: List<Task>,
-    categories: List<TaskCategory>,
-    projects: List<TaskProject>,
-    selectedCategoryIds: Set<String>,
-    selectedProjectId: String,
-    selectedTagId: String,
     query: String,
     searchOpen: Boolean,
+    filterActive: Boolean,
     onOpenDrawer: () -> Unit,
     onToggleSearch: () -> Unit,
     onQueryChange: (String) -> Unit,
-    onToggleCategory: (String) -> Unit,
-    onClearCategories: () -> Unit,
-    onSelectProject: (String) -> Unit,
-    onSelectTag: (String) -> Unit,
+    onOpenFilter: () -> Unit,
 ) {
     val currentSearchOpen = searchOpen && LocalMainPageActive.current
+    var menuExpanded by remember { mutableStateOf(false) }
     QhPageHeader {
         Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 4.dp, end = 8.dp),
@@ -66,22 +65,46 @@ internal fun MatrixPageHeader(
             IconButton(onClick = onToggleSearch) {
                 Icon(if (currentSearchOpen) Icons.Filled.Close else Icons.Filled.Search, contentDescription = "搜索", tint = Ink)
             }
+            if (!currentSearchOpen) {
+                Box {
+                    IconButton(
+                        onClick = { menuExpanded = true },
+                        modifier = Modifier.testTag("matrix-overflow-menu"),
+                    ) {
+                        Icon(
+                            Icons.Filled.MoreVert,
+                            contentDescription = if (filterActive) "矩阵更多，筛选已启用" else "矩阵更多",
+                            tint = Ink,
+                        )
+                    }
+                    if (filterActive) {
+                        Box(
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 8.dp, end = 8.dp)
+                                .size(7.dp)
+                                .background(Blue, CircleShape)
+                                .testTag("matrix-filter-active-indicator"),
+                        )
+                    }
+                    QhDropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                    ) {
+                        QhDropdownMenuItem(
+                            text = { Text("筛选") },
+                            modifier = Modifier.testTag("matrix-filter-menu-item"),
+                            onClick = {
+                                menuExpanded = false
+                                onOpenFilter()
+                            },
+                        )
+                    }
+                }
+            }
         }
         if (currentSearchOpen) {
             HeaderSearchField(query = query, onQueryChange = onQueryChange)
-        }
-        if (query.isBlank()) {
-            QhCalendarFilterStrip(
-                categories = categories,
-                projects = projects,
-                selectedCategoryIds = selectedCategoryIds,
-                selectedProjectId = selectedProjectId,
-                selectedTagId = selectedTagId,
-                onToggleCategory = onToggleCategory,
-                onClearCategories = onClearCategories,
-                onSelectProject = onSelectProject,
-                onSelectTag = onSelectTag,
-            )
         }
     }
 }

@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import com.qinghui.tasks.design.QhIcons as Icons
 import com.qinghui.tasks.design.QhCalendarAgenda
 import com.qinghui.tasks.design.QhCalendarDateStrip
-import com.qinghui.tasks.design.QhCalendarFilterStrip
 import com.qinghui.tasks.design.QhCalendarMonthPager
 import com.qinghui.tasks.design.QhCalendarYearView
 import com.qinghui.tasks.design.QhTaskRow
@@ -62,10 +61,6 @@ internal fun CalendarPageContent(
     completedMode: CompletedTasksMode,
     onDateSelect: (String) -> Unit,
     onYearMonthSelect: (String) -> Unit,
-    onToggleCategory: (String) -> Unit,
-    onClearCategories: () -> Unit,
-    onSelectProject: (String) -> Unit,
-    onSelectTag: (String) -> Unit,
     onTaskToggle: (Task) -> Unit,
     onTaskEdit: (Task) -> Unit,
     onTaskQuickActions: (Task) -> Unit,
@@ -98,17 +93,6 @@ internal fun CalendarPageContent(
     }
     Column(modifier.fillMaxSize()) {
         if (query.isBlank()) {
-            QhCalendarFilterStrip(
-                categories = categories,
-                projects = projects,
-                selectedCategoryIds = selectedCategoryIds,
-                selectedProjectId = selectedProjectId,
-                selectedTagId = selectedTagId,
-                onToggleCategory = onToggleCategory,
-                onClearCategories = onClearCategories,
-                onSelectProject = onSelectProject,
-                onSelectTag = onSelectTag,
-            )
             when (calendarViewMode) {
                 CalendarViewMode.Month -> QhCalendarMonthPager(
                     selectedDate = selectedDate,

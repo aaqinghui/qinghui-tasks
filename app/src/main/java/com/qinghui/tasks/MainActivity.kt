@@ -328,6 +328,7 @@ private fun QinghuiApp(
     var includeCompletedFilter by rememberSaveable { mutableStateOf(false) }
     var activeFilterId by rememberSaveable { mutableStateOf("") }
     var showTaskFilter by remember { mutableStateOf(false) }
+    var showCalendarFilter by remember { mutableStateOf(false) }
     var showNewFilter by remember { mutableStateOf(false) }
     var editingFilter by remember { mutableStateOf<SavedTaskFilter?>(null) }
     var calendarCategoryFilter by rememberSaveable { mutableStateOf(initialUiState.calendarCategoryFilter) }
@@ -403,6 +404,9 @@ private fun QinghuiApp(
     val calendarCategoryIds = remember(calendarCategoryFilter) {
         calendarCategoryFilter.split(',').map(String::trim).filter(String::isNotBlank).toSet()
     }
+    val calendarFilterActive = calendarCategoryIds.isNotEmpty() ||
+        calendarProjectId != "全部" ||
+        calendarTagId != "全部"
     LaunchedEffect(categories, projects, calendarCategoryFilter, calendarProjectId, calendarTagId) {
         val validCategoryIds = categories.mapTo(hashSetOf()) { it.id }
         val normalizedCategories = calendarCategoryIds.filter { it in validCategoryIds }
@@ -1305,29 +1309,15 @@ private fun QinghuiApp(
                     Column(Modifier.fillMaxSize()) {
                         MatrixPageHeader(
                             tasks = currentTasks,
-                            categories = categories,
-                            projects = projects,
-                            selectedCategoryIds = calendarCategoryIds,
-                            selectedProjectId = calendarProjectId,
-                            selectedTagId = calendarTagId,
                             query = query,
                             searchOpen = searchOpen,
+                            filterActive = calendarFilterActive,
                             onOpenDrawer = { scope.launch { drawerState.open() } },
                             onToggleSearch = {
                                 if (searchOpen) closeSearch() else searchOpen = true
                             },
                             onQueryChange = { query = it },
-                            onToggleCategory = { categoryId ->
-                                val next = if (categoryId in calendarCategoryIds) {
-                                    calendarCategoryIds - categoryId
-                                } else {
-                                    calendarCategoryIds + categoryId
-                                }
-                                calendarCategoryFilter = if (next.size == categories.size) "" else next.joinToString(",")
-                            },
-                            onClearCategories = { calendarCategoryFilter = "" },
-                            onSelectProject = { calendarProjectId = it },
-                            onSelectTag = { calendarTagId = it },
+                            onOpenFilter = { showCalendarFilter = true },
                         )
                         key(query.isNotBlank()) {
                             MatrixBoard(
@@ -1348,12 +1338,14 @@ private fun QinghuiApp(
                             calendarWeekGrid = calendarWeekGrid,
                             pendingCount = currentTasks.count { !it.completed },
                             searchOpen = searchOpen,
+                            filterActive = calendarFilterActive,
                             onPrevious = { selectedDate = calendarStep(selectedDate, calendarViewMode, -1) },
                             onNext = { selectedDate = calendarStep(selectedDate, calendarViewMode, 1) },
                             onToday = { selectedDate = Task.today() },
                             onPickDate = {
                                 showCalendarDatePicker = true
                             },
+                            onOpenFilter = { showCalendarFilter = true },
                             onSelectMode = { calendarViewMode = it },
                             onSelectMonthStyle = { calendarMonthStyle = it },
                             onToggleWeekGrid = { calendarWeekGrid = !calendarWeekGrid },
@@ -1391,17 +1383,6 @@ private fun QinghuiApp(
                                 selectedDate = it
                                 calendarViewMode = CalendarViewMode.Month
                             },
-                            onToggleCategory = { categoryId ->
-                                val next = if (categoryId in calendarCategoryIds) {
-                                    calendarCategoryIds - categoryId
-                                } else {
-                                    calendarCategoryIds + categoryId
-                                }
-                                calendarCategoryFilter = if (next.size == categories.size) "" else next.joinToString(",")
-                            },
-                            onClearCategories = { calendarCategoryFilter = "" },
-                            onSelectProject = { calendarProjectId = it },
-                            onSelectTag = { calendarTagId = it },
                             onTaskToggle = ::toggleTaskCompletion,
                             onTaskEdit = ::requestTaskEdit,
                             onTaskQuickActions = ::requestTaskQuickActions,
@@ -1789,6 +1770,30 @@ private fun QinghuiApp(
                     includeCompletedFilter = false
                     showTaskFilter = false
                 }
+            },
+        )
+    }
+    if (showCalendarFilter) {
+        CalendarFilterSheet(
+            categories = categories,
+            projects = projects,
+            selectedCategoryIds = calendarCategoryIds,
+            selectedProjectId = calendarProjectId,
+            selectedTagId = calendarTagId,
+            onDismiss = { showCalendarFilter = false },
+            onApply = { categoryIds, projectId, tagId ->
+                val normalizedCategories = if (
+                    categories.isNotEmpty() &&
+                    categoryIds.containsAll(categories.map(TaskCategory::id))
+                ) {
+                    emptySet()
+                } else {
+                    categoryIds
+                }
+                calendarCategoryFilter = normalizedCategories.joinToString(",")
+                calendarProjectId = projectId
+                calendarTagId = tagId
+                showCalendarFilter = false
             },
         )
     }

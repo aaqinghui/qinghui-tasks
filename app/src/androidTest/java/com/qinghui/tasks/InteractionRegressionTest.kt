@@ -32,7 +32,6 @@ import com.qinghui.tasks.design.QhBottomBarItem
 import com.qinghui.tasks.design.QhBackupMergeDialog
 import com.qinghui.tasks.design.QhButton
 import com.qinghui.tasks.design.QhCalendarAgenda
-import com.qinghui.tasks.design.QhCalendarFilterStrip
 import com.qinghui.tasks.design.QhCalendarMonthPage
 import com.qinghui.tasks.design.QhCalendarMonthPager
 import com.qinghui.tasks.design.QhCalendarPageHeader
@@ -466,7 +465,7 @@ class InteractionRegressionTest {
             }
         }
 
-        compose.onNodeWithText("时间轴任务").assertIsDisplayed().performClick()
+        compose.onNodeWithText("时间轴任务").performScrollTo().assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(task, openedTask) }
         compose.onNodeWithTag("agenda-slot-$date-10").performScrollTo().performClick()
         compose.runOnIdle {
@@ -1225,10 +1224,10 @@ class InteractionRegressionTest {
     }
 
     @Test
-    fun calendarFilterStripTogglesSourcesAndMenus() {
-        var selectedCategories by mutableStateOf(emptySet<String>())
-        var selectedProject by mutableStateOf("全部")
-        var selectedTag by mutableStateOf("全部")
+    fun calendarFilterSheetAppliesSourcesProjectAndTag() {
+        var appliedCategories = emptySet<String>()
+        var appliedProject = ""
+        var appliedTag = ""
         val projects = listOf(
             TaskProject(
                 id = "inbox",
@@ -1245,38 +1244,68 @@ class InteractionRegressionTest {
         )
         compose.setContent {
             TestTheme {
-                QhCalendarFilterStrip(
+                CalendarFilterSheet(
                     categories = listOf(
                         TaskCategory("work", "工作", "#E26966"),
                         TaskCategory("study", "学习", "#4D6EF5"),
                     ),
                     projects = projects,
-                    selectedCategoryIds = selectedCategories,
-                    selectedProjectId = selectedProject,
-                    selectedTagId = selectedTag,
-                    onToggleCategory = { id ->
-                        selectedCategories = if (id in selectedCategories) {
-                            selectedCategories - id
-                        } else {
-                            selectedCategories + id
-                        }
+                    selectedCategoryIds = emptySet(),
+                    selectedProjectId = "全部",
+                    selectedTagId = "全部",
+                    onDismiss = {},
+                    onApply = { categories, project, tag ->
+                        appliedCategories = categories
+                        appliedProject = project
+                        appliedTag = tag
                     },
-                    onClearCategories = { selectedCategories = emptySet() },
-                    onSelectProject = { selectedProject = it },
-                    onSelectTag = { selectedTag = it },
                 )
             }
         }
 
-        compose.onNodeWithText("全部来源").assertIsSelected()
+        compose.onNodeWithTag("calendar-filter-sheet").assertIsDisplayed()
+        compose.onNodeWithTag("calendar-filter-all").assertIsSelected()
         compose.onNodeWithTag("calendar-filter-category-work").performClick()
-        compose.runOnIdle { assertEquals(setOf("work"), selectedCategories) }
-        compose.onNodeWithTag("calendar-filter-project").performClick()
-        compose.onNodeWithText("产品发布").performClick()
-        compose.runOnIdle { assertEquals("release", selectedProject) }
-        compose.onNodeWithTag("calendar-filter-tag").performClick()
-        compose.onNodeWithText("#设计").performClick()
-        compose.runOnIdle { assertEquals("tag_design", selectedTag) }
+        compose.onNodeWithTag("calendar-filter-clear").performClick()
+        compose.onNodeWithTag("calendar-filter-all").assertIsSelected()
+        compose.onNodeWithTag("calendar-filter-category-work").performClick()
+        compose.onNodeWithTag("calendar-filter-category-study").performClick()
+        compose.onNodeWithTag("calendar-filter-all").assertIsSelected()
+        compose.onNodeWithTag("calendar-filter-category-work").performClick()
+        compose.onNodeWithTag("calendar-filter-project-release").performClick()
+        compose.onNodeWithTag("calendar-filter-tag-tag_design").performClick()
+        compose.onNodeWithTag("calendar-filter-apply").performClick()
+        compose.runOnIdle {
+            assertEquals(setOf("work"), appliedCategories)
+            assertEquals("release", appliedProject)
+            assertEquals("tag_design", appliedTag)
+        }
+    }
+
+    @Test
+    fun calendarFilterSheetScrollsLongContentAndKeepsApplyVisible() {
+        val categories = (1..18).map { index ->
+            TaskCategory("category-$index", "分类 $index", "#4D6EF5")
+        }
+        compose.setContent {
+            TestTheme {
+                CalendarFilterSheet(
+                    categories = categories,
+                    projects = TaskProject.defaultProjects,
+                    selectedCategoryIds = emptySet(),
+                    selectedProjectId = "全部",
+                    selectedTagId = "全部",
+                    onDismiss = {},
+                    onApply = { _, _, _ -> },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("calendar-filter-apply").assertIsDisplayed()
+        compose.onNodeWithTag("calendar-filter-category-category-18")
+            .performScrollTo()
+            .performClick()
+        compose.onNodeWithTag("calendar-filter-apply").assertIsDisplayed()
     }
 
     @Test
@@ -1318,10 +1347,12 @@ class InteractionRegressionTest {
                     calendarWeekGrid = true,
                     pendingCount = 3,
                     searchOpen = false,
+                    filterActive = false,
                     onPrevious = { previous++ },
                     onNext = { next++ },
                     onToday = {},
                     onPickDate = {},
+                    onOpenFilter = {},
                     onSelectMode = { selectedMode = it },
                     onSelectMonthStyle = {},
                     onToggleWeekGrid = {},
@@ -1341,6 +1372,72 @@ class InteractionRegressionTest {
         compose.onNodeWithTag("calendar-overflow-menu").performClick()
         compose.onNodeWithText("3日视图").performClick()
         compose.runOnIdle { assertEquals(CalendarViewMode.ThreeDay, selectedMode) }
+    }
+
+    @Test
+    fun calendarOverflowHidesFilterEntryDuringSearchAndMarksActiveFilters() {
+        var searchOpen by mutableStateOf(false)
+        var filterOpen = 0
+        compose.setContent {
+            TestTheme {
+                QhCalendarPageHeader(
+                    selectedDate = "2026-11-17",
+                    calendarViewMode = CalendarViewMode.Month,
+                    calendarMonthStyle = CalendarMonthStyle.Schedule,
+                    calendarWeekGrid = true,
+                    pendingCount = 3,
+                    searchOpen = searchOpen,
+                    filterActive = true,
+                    onPrevious = {},
+                    onNext = {},
+                    onToday = {},
+                    onPickDate = {},
+                    onOpenFilter = { filterOpen++ },
+                    onSelectMode = {},
+                    onSelectMonthStyle = {},
+                    onToggleWeekGrid = {},
+                    onOpenDrawer = {},
+                    onToggleSearch = { searchOpen = !searchOpen },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("calendar-filter-active-indicator").assertExists()
+        compose.onNodeWithTag("calendar-overflow-menu").performClick()
+        compose.onNodeWithTag("calendar-filter-menu-item").performClick()
+        compose.runOnIdle { assertEquals(1, filterOpen) }
+        compose.runOnIdle { searchOpen = true }
+        compose.onNodeWithTag("calendar-filter-active-indicator").assertDoesNotExist()
+        compose.onNodeWithTag("calendar-overflow-menu").performClick()
+        compose.onNodeWithTag("calendar-filter-menu-item").assertDoesNotExist()
+    }
+
+    @Test
+    fun matrixOverflowHidesFilterEntryDuringSearch() {
+        var searchOpen by mutableStateOf(false)
+        var filterOpen = 0
+        compose.setContent {
+            TestTheme {
+                MatrixPageHeader(
+                    tasks = listOf(Task(id = "matrix-filter", title = "矩阵筛选")),
+                    query = "",
+                    searchOpen = searchOpen,
+                    filterActive = true,
+                    onOpenDrawer = {},
+                    onToggleSearch = { searchOpen = !searchOpen },
+                    onQueryChange = {},
+                    onOpenFilter = { filterOpen++ },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("matrix-filter-active-indicator").assertExists()
+        compose.onNodeWithTag("matrix-overflow-menu").performClick()
+        compose.onNodeWithTag("matrix-filter-menu-item").performClick()
+        compose.runOnIdle { assertEquals(1, filterOpen) }
+        compose.runOnIdle { searchOpen = true }
+        compose.onNodeWithTag("matrix-overflow-menu").assertDoesNotExist()
+        compose.onNodeWithText("搜索任务").assertIsDisplayed()
     }
 
     @Test

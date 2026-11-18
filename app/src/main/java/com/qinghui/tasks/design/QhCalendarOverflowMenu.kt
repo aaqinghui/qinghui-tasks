@@ -1,9 +1,11 @@
 package com.qinghui.tasks.design
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,9 +29,11 @@ internal fun QhCalendarOverflowMenu(
     calendarMonthStyle: CalendarMonthStyle,
     calendarWeekGrid: Boolean,
     searchOpen: Boolean,
+    filterActive: Boolean,
     onToday: () -> Unit,
     onPickDate: () -> Unit,
     onToggleSearch: () -> Unit,
+    onOpenFilter: () -> Unit,
     onSelectMode: (CalendarViewMode) -> Unit,
     onSelectMonthStyle: (CalendarMonthStyle) -> Unit,
     onToggleWeekGrid: () -> Unit,
@@ -44,8 +48,18 @@ internal fun QhCalendarOverflowMenu(
         ) {
             QhIcon(
                 QhIcons.Filled.MoreVert,
-                contentDescription = "日历视图与更多",
+                contentDescription = if (filterActive) "日历视图与更多，筛选已启用" else "日历视图与更多",
                 tint = Ink,
+            )
+        }
+        if (filterActive && !searchOpen) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 8.dp, end = 8.dp)
+                    .size(7.dp)
+                    .background(Blue, CircleShape)
+                    .testTag("calendar-filter-active-indicator"),
             )
         }
         QhDropdownMenu(
@@ -67,6 +81,17 @@ internal fun QhCalendarOverflowMenu(
                 enabled = enabled,
                 onClick = { menuExpanded = false; onToggleSearch() },
             )
+            if (!searchOpen) {
+                QhDropdownMenuItem(
+                    text = { Text("筛选") },
+                    modifier = Modifier.testTag("calendar-filter-menu-item"),
+                    enabled = enabled,
+                    onClick = {
+                        menuExpanded = false
+                        onOpenFilter()
+                    },
+                )
+            }
             QhHorizontalDivider()
             CalendarViewMode.entries.forEach { mode ->
                 QhDropdownMenuItem(
