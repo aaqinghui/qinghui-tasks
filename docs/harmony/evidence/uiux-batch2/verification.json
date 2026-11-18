@@ -214,5 +214,21 @@
     "日历展开中间帧未采集，只有展开后截图；动效由代码和 260ms animateTo 约束保证。",
     "深色和最大字号证据未完成，留待最终总验收。",
     "系统左缘约 16vp 返回手势区优先，应用有效抽屉手势区约为 16–24vp。"
-  ]
+  ],
+  "head": "1ab7a82",
+  "hapSha256": "6e192661846a412f58a7c4c0d4ecd769efbb290d322924a86661d2f945df412b",
+  "tests": {
+    "hypium": {
+      "run": 177,
+      "pass": 177,
+      "fail": 0
+    },
+    "gallery": "pass",
+    "behaviorVectors": {
+      "run": 25,
+      "pass": 25,
+      "fail": 0
+    },
+    "signedHapInstallStart": "pass"
+  }
 }
