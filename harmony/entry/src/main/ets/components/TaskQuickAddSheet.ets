@@ -1,5 +1,13 @@
 import { uiAppearance } from '@kit.ArkUI';
-import { QhControl, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
+import {
+  QhControl,
+  QhMotion,
+  QhRadius,
+  QhSpacing,
+  QhType,
+  QhWeights,
+  qhColors
+} from '../theme/QinghuiTheme';
 import { GalleryFields } from '../data/GalleryData';
 import { Task, TaskCategory, TaskPriority, TaskProject, TaskTag } from '../data/TaskModels';
 import { formatLongDate, makeNewTask, todayIso } from '../data/TaskLogic';
@@ -870,6 +878,11 @@ export struct TaskQuickAddSheet {
     }
     .width('100%')
     .height('100%')
+    .transition(
+      TransitionEffect.OPACITY
+        .combine(TransitionEffect.translate({ y: 40 }))
+        .animation({ duration: QhMotion.sheetMs, curve: Curve.FastOutSlowIn })
+    )
   }
 }
 

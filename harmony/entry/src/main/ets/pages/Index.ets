@@ -435,7 +435,7 @@ struct Index {
       return true;
     }
     if (this.taskFilterSheetOpen) {
-      this.taskFilterSheetOpen = false;
+      this.setTaskFilterOpen(false);
       this.consumePendingLaunches();
       return true;
     }
@@ -456,7 +456,7 @@ struct Index {
       return true;
     }
     if (this.quickAddOpen) {
-      this.quickAddOpen = false;
+      this.setQuickAddOpen(false);
       this.consumePendingLaunches();
       return true;
     }
@@ -739,7 +739,7 @@ struct Index {
       this.quickAddInitialNote = shared.note;
       this.quickAddInitialDate = todayIso();
       this.quickAddInitialTime = '';
-      this.quickAddOpen = true;
+      this.setQuickAddOpen(true);
       return;
     }
     const taskKey = ReminderLaunchIntents.takeTaskKey();
@@ -753,7 +753,7 @@ struct Index {
       this.pathStack.pop(false);
     }
     this.drawerOpen = false;
-    this.moreSheetOpen = false;
+    this.setMoreSheetOpen(false);
     this.activeSection = MainSection.tasks;
     this.bottomSelected = Math.max(0, this.mainSections.indexOf(this.activeSection));
     this.selectView(TaskView.todayView()).catch(() => {
@@ -1099,6 +1099,42 @@ struct Index {
     });
   }
 
+  private setQuickAddOpen(open: boolean): void {
+    animateTo({
+      duration: QhMotion.sheetMs,
+      curve: Curve.FastOutSlowIn
+    }, () => {
+      this.quickAddOpen = open;
+    });
+  }
+
+  private setEditorOpen(open: boolean): void {
+    animateTo({
+      duration: QhMotion.sheetMs,
+      curve: Curve.FastOutSlowIn
+    }, () => {
+      this.editorOpen = open;
+    });
+  }
+
+  private setTaskFilterOpen(open: boolean): void {
+    animateTo({
+      duration: QhMotion.sheetMs,
+      curve: Curve.FastOutSlowIn
+    }, () => {
+      this.taskFilterSheetOpen = open;
+    });
+  }
+
+  private setMoreSheetOpen(open: boolean): void {
+    animateTo({
+      duration: QhMotion.standardMs,
+      curve: Curve.EaseOut
+    }, () => {
+      this.moreSheetOpen = open;
+    });
+  }
+
   private applyContextFilter(selection: ContextFilterSelection): void {
     if (this.contextFilterTarget === MainSection.calendar) {
       this.calendarCategoryId = selection.categoryIds.length > 0
@@ -1221,20 +1257,20 @@ struct Index {
     this.editorDraftTask = undefined;
     this.editorAdvancedOpen = false;
     this.editorDirty = false;
-    this.editorOpen = true;
+    this.setEditorOpen(true);
   }
 
   private openQuickAddEditor(task: Task): void {
-    this.quickAddOpen = false;
+    this.setQuickAddOpen(false);
     this.editorTaskId = '';
     this.editorDraftTask = task;
     this.editorAdvancedOpen = false;
     this.editorDirty = true;
-    this.editorOpen = true;
+    this.setEditorOpen(true);
   }
 
   private closeEditor(): void {
-    this.editorOpen = false;
+    this.setEditorOpen(false);
     this.editorDraftTask = undefined;
     this.editorAdvancedOpen = false;
     this.editorDirty = false;
@@ -1251,7 +1287,7 @@ struct Index {
     this.quickAddInitialTime = time;
     this.quickAddInitialTitle = '';
     this.quickAddInitialNote = '';
-    this.quickAddOpen = true;
+    this.setQuickAddOpen(true);
   }
 
   private updateCalendarExpanded(date: string): void {
@@ -1460,7 +1496,7 @@ struct Index {
       this.tags
     );
     this.activeFilterId = '';
-    this.taskFilterSheetOpen = false;
+    this.setTaskFilterOpen(false);
     this.persistTaskFilterState();
     try {
       await this.reload();
@@ -1533,7 +1569,7 @@ struct Index {
         this.categories,
         this.tags
       );
-      this.taskFilterSheetOpen = false;
+      this.setTaskFilterOpen(false);
       this.persistTaskFilterState();
       await this.reload();
       this.showSnackbar(`已保存筛选器「${saved.name}」`, '', '');
@@ -1550,7 +1586,7 @@ struct Index {
       await TaskRepository.shared().deleteTaskFilter(this.activeFilterId);
       this.activeFilterId = '';
       this.taskFilterCriteria = new TaskFilterCriteria();
-      this.taskFilterSheetOpen = false;
+      this.setTaskFilterOpen(false);
       this.persistTaskFilterState();
       await this.reload();
       this.showSnackbar('已删除筛选器', '', '');
@@ -1566,7 +1602,7 @@ struct Index {
   }
 
   private openTaskSearch(): void {
-    this.moreSheetOpen = false;
+    this.setMoreSheetOpen(false);
     this.drawerOpen = false;
     this.searchQuery = '';
     this.restoreSearchAfterEditor = false;
@@ -1584,11 +1620,11 @@ struct Index {
   private async saveQuickTask(task: Task): Promise<void> {
     try {
       await TaskRepository.shared().saveTask(task, true);
-      this.quickAddOpen = false;
+      this.setQuickAddOpen(false);
       await this.reload();
       this.consumePendingLaunches();
     } catch (error) {
-      this.quickAddOpen = false;
+      this.setQuickAddOpen(false);
       this.showSnackbar('任务保存失败，请重试。', '', '');
       this.consumePendingLaunches();
     }
@@ -2002,10 +2038,10 @@ struct Index {
               this.openTaskSearch();
             },
             onMore: () => {
-              this.moreSheetOpen = true;
+              this.setMoreSheetOpen(true);
             },
             onOpenFilter: () => {
-              this.taskFilterSheetOpen = true;
+              this.setTaskFilterOpen(true);
             }
           })
         }
@@ -2112,13 +2148,13 @@ struct Index {
         TaskActionSheet({
           dark: this.dark,
           onClose: () => {
-            this.moreSheetOpen = false;
+            this.setMoreSheetOpen(false);
           },
           onSearch: () => {
             this.openTaskSearch();
           },
           onSettings: () => {
-            this.moreSheetOpen = false;
+            this.setMoreSheetOpen(false);
             this.openSettings();
           }
         })
@@ -2161,7 +2197,7 @@ struct Index {
           defaultProjectId: this.quickAddProjectId(),
           dark: this.dark,
           onClose: () => {
-            this.quickAddOpen = false;
+            this.setQuickAddOpen(false);
             this.consumePendingLaunches();
           },
           onSave: (task: Task) => {
@@ -2188,7 +2224,7 @@ struct Index {
             ? this.activeTaskFilter().name
             : '',
           onClose: () => {
-            this.taskFilterSheetOpen = false;
+            this.setTaskFilterOpen(false);
             this.consumePendingLaunches();
           },
           onApply: (criteria: TaskFilterCriteria) => {

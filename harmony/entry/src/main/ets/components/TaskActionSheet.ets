@@ -1,4 +1,11 @@
-import { QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
+import {
+  QhMotion,
+  QhRadius,
+  QhSpacing,
+  QhType,
+  QhWeights,
+  qhColors
+} from '../theme/QinghuiTheme';
 import { QhIcon } from './QhIcon';
 import { QhIconButton } from './QhPrimitives';
 
@@ -81,5 +88,10 @@ export struct TaskActionSheet {
     }
     .width('100%')
     .height('100%')
+    .transition(
+      TransitionEffect.OPACITY
+        .combine(TransitionEffect.translate({ y: 24 }))
+        .animation({ duration: QhMotion.sheetMs, curve: Curve.FastOutSlowIn })
+    )
   }
 }

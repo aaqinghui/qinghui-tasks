@@ -1,5 +1,6 @@
 import {
   QhBorder,
+  QhMotion,
   QhRadius,
   QhSpacing,
   QhType,
@@ -481,5 +482,10 @@ export struct TaskFilterSheet {
     }
     .width('100%')
     .height('100%')
+    .transition(
+      TransitionEffect.OPACITY
+        .combine(TransitionEffect.translate({ y: 40 }))
+        .animation({ duration: QhMotion.sheetMs, curve: Curve.FastOutSlowIn })
+    )
   }
 }
