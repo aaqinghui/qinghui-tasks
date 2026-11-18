@@ -40,6 +40,7 @@ import com.qinghui.tasks.design.QhCalendarYearView
 import com.qinghui.tasks.design.QhChip
 import com.qinghui.tasks.design.QhConfirmDialog
 import com.qinghui.tasks.design.QhDatePickerDialog
+import com.qinghui.tasks.design.QhDateShortcut
 import com.qinghui.tasks.design.QhEditCategoryDialog
 import com.qinghui.tasks.design.QhIcon
 import com.qinghui.tasks.design.QhIconButton
@@ -1517,6 +1518,7 @@ class InteractionRegressionTest {
             assertEquals("calendar", selected)
             assertEquals(1, changes)
         }
+        compose.onNodeWithTag("qh-nav-tasks").assertIsNotSelected()
         compose.onNodeWithTag("qh-nav-calendar").assertIsSelected()
     }
 
@@ -1576,6 +1578,36 @@ class InteractionRegressionTest {
     }
 
     @Test
+    fun qhDatePickerSwipesOneMonthAndKeepsYearMonthNavigation() {
+        val initial = LocalDate.of(2026, 11, 17)
+        var selected: LocalDate? = null
+        compose.setContent {
+            TestTheme {
+                QhDatePickerDialog(
+                    initialDate = initial,
+                    onSelect = { selected = it },
+                    onDismiss = {},
+                    shortcuts = listOf(QhDateShortcut("今天", LocalDate.now())),
+                )
+            }
+        }
+
+        compose.onNodeWithTag("date-shortcut-0").assertIsDisplayed()
+        compose.onNodeWithTag("date-picker-month-pager").performTouchInput {
+            swipeLeft(durationMillis = 80)
+        }
+        compose.onNodeWithTag("date-picker-month-title").assertTextContains("2026年12月")
+        compose.onNodeWithTag("date-picker-month-title").performClick()
+        compose.onNodeWithTag("date-picker-month-picker").assertIsDisplayed()
+        compose.onNodeWithTag("date-picker-year-2027").performScrollTo().performClick()
+        compose.onNodeWithTag("date-picker-month-3").performClick()
+        compose.onNodeWithTag("date-picker-month-title").assertTextContains("2027年3月")
+        compose.onNodeWithTag("date-picker-day-2027-03-17").performClick()
+        compose.onNodeWithText("完成").performClick()
+        compose.runOnIdle { assertEquals(LocalDate.of(2027, 3, 17), selected) }
+    }
+
+    @Test
     fun qhTimePickerReturnsInitialTime() {
         var selected: Pair<Int, Int>? = null
         compose.setContent {
@@ -1590,6 +1622,31 @@ class InteractionRegressionTest {
         }
         compose.onNodeWithText("完成").performClick()
         compose.runOnIdle { assertEquals(9 to 30, selected) }
+    }
+
+    @Test
+    fun qhTimeWheelFlingMovesMoreThanOneMinute() {
+        var selected: Pair<Int, Int>? = null
+        compose.setContent {
+            TestTheme {
+                QhTimePickerDialog(
+                    initialHour = 0,
+                    initialMinute = 0,
+                    onSelect = { hour, minute -> selected = hour to minute },
+                    onDismiss = {},
+                )
+            }
+        }
+        compose.onNodeWithTag("time-wheel-minute").performTouchInput {
+            swipeUp(durationMillis = 32)
+        }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        compose.onNodeWithText("完成").performClick()
+        compose.runOnIdle {
+            assertTrue("Fling should move several minute pages", selected!!.second >= 12)
+        }
     }
 
     @Test

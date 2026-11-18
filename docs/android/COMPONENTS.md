@@ -79,8 +79,8 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 | `QhTaskEditorAdvanced` | `QhTaskEditorAdvanced.kt` | 分类、父任务、结束时间、提醒、看板、链接、删除、标签和检查项编辑 |
 | `QhTaskEditorPickers` | `QhTaskEditorPickers.kt` | 开始/结束日期、时间和提醒时间选择器组合 |
 | `QhEmptyState` | `QhFeedback.kt` | 72 圆底、28 图标、titleMedium/bodyMedium；今天通用页不再自绘空态 |
-| `QhDatePickerDialog` | `QhPickers.kt` | 月历、今天、选中、清除 |
-| `QhTimePickerDialog` | `QhPickers.kt` | 时/分滚轮、选中、完成 |
+| `QhDatePickerDialog` | `QhPickers.kt` | 全入口统一月历；跟手翻月且单次最多一月、年月快选、今天描边、可选快捷区和清除 |
+| `QhTimePickerDialog` | `QhPickers.kt` | 时/分滚轮、多格惯性甩动后吸附整格、高亮行和 `HH:mm` 预览 |
 
 ## 4. 第一批页面收口
 

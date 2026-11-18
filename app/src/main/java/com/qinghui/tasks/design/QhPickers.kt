@@ -3,19 +3,29 @@ package com.qinghui.tasks.design
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.PageSize
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.PagerSnapDistance
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -28,11 +38,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -40,8 +52,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import java.time.LocalDate
 import java.time.YearMonth
-import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Locale
+import kotlinx.coroutines.launch
 import com.qinghui.tasks.Blue
 import com.qinghui.tasks.BlueSoft
 import com.qinghui.tasks.Ink
@@ -50,6 +63,12 @@ import com.qinghui.tasks.Muted
 import com.qinghui.tasks.MutedStrong
 import com.qinghui.tasks.Surface as QinghuiSurface
 
+internal data class QhDateShortcut(
+    val label: String,
+    val date: LocalDate,
+)
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun QhDatePickerDialog(
     initialDate: LocalDate,
@@ -58,21 +77,39 @@ internal fun QhDatePickerDialog(
     title: String = "选择日期",
     allowClear: Boolean = false,
     onClear: () -> Unit = {},
+    shortcuts: List<QhDateShortcut> = emptyList(),
+    onChooseRange: (() -> Unit)? = null,
 ) {
-    var selected by remember { mutableStateOf(initialDate) }
-    var month by remember { mutableStateOf(YearMonth.from(initialDate)) }
+    var selected by remember(initialDate) { mutableStateOf(initialDate) }
+    var monthPickerOpen by remember { mutableStateOf(false) }
+    val centerPage = 2400
+    val pageCount = 4801
+    val baseMonth = remember(initialDate) {
+        YearMonth.from(initialDate).minusMonths(centerPage.toLong())
+    }
+    val pager = rememberPagerState(initialPage = centerPage) { pageCount }
+    val visibleMonth = baseMonth.plusMonths(pager.currentPage.toLong())
     val today = LocalDate.now()
+    val scope = rememberCoroutineScope()
+
+    fun pageFor(month: YearMonth): Int =
+        ChronoUnit.MONTHS.between(baseMonth, month).toInt()
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Surface(
-            modifier = Modifier.fillMaxWidth(0.92f).clip(RoundedCornerShape(QhRadius.xl)),
+            modifier = Modifier.fillMaxWidth(0.94f).heightIn(max = 760.dp)
+                .clip(RoundedCornerShape(QhRadius.xl)),
             color = QinghuiSurface,
             shape = RoundedCornerShape(QhRadius.xl),
             tonalElevation = 0.dp,
         ) {
-            Column(Modifier.padding(QhSpacing.lg), verticalArrangement = Arrangement.spacedBy(QhSpacing.md)) {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()).padding(QhSpacing.lg),
+                verticalArrangement = Arrangement.spacedBy(QhSpacing.sm),
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         title,
@@ -84,72 +121,111 @@ internal fun QhDatePickerDialog(
                         QhIcon(QhIcons.Filled.Close, contentDescription = "关闭")
                     }
                 }
+                if (shortcuts.isNotEmpty() || onChooseRange != null) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs),
+                        verticalArrangement = Arrangement.spacedBy(QhSpacing.xxs),
+                        maxItemsInEachRow = 3,
+                    ) {
+                        shortcuts.forEachIndexed { index, shortcut ->
+                            QhChip(
+                                label = shortcut.label,
+                                selected = selected == shortcut.date,
+                                onClick = {
+                                    selected = shortcut.date
+                                    scope.launch {
+                                        pager.animateScrollToPage(
+                                            pageFor(YearMonth.from(shortcut.date)),
+                                        )
+                                    }
+                                },
+                                modifier = Modifier.testTag("date-shortcut-$index"),
+                            )
+                        }
+                        if (onChooseRange != null) {
+                            QhChip(
+                                label = "时间段",
+                                selected = false,
+                                onClick = onChooseRange,
+                                modifier = Modifier.testTag("date-picker-range"),
+                            )
+                        }
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    QhIconButton(onClick = { month = month.minusMonths(1) }) {
+                    QhIconButton(
+                        onClick = {
+                            scope.launch {
+                                pager.animateScrollToPage((pager.currentPage - 1).coerceAtLeast(0))
+                            }
+                        },
+                        enabled = !monthPickerOpen && pager.currentPage > 0,
+                    ) {
                         QhIcon(QhIcons.Filled.ChevronLeft, contentDescription = "上个月")
                     }
-                    Text(
-                        "${month.year}年${month.monthValue}月",
-                        modifier = Modifier.weight(1f),
-                        color = Ink,
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    QhIconButton(onClick = { month = month.plusMonths(1) }) {
+                    QhTextButton(
+                        onClick = { monthPickerOpen = !monthPickerOpen },
+                        modifier = Modifier.weight(1f).testTag("date-picker-month-title"),
+                    ) {
+                        Text(
+                            "${visibleMonth.year}年${visibleMonth.monthValue}月",
+                            color = Ink,
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
+                    QhIconButton(
+                        onClick = {
+                            scope.launch {
+                                pager.animateScrollToPage(
+                                    (pager.currentPage + 1).coerceAtMost(pageCount - 1),
+                                )
+                            }
+                        },
+                        enabled = !monthPickerOpen && pager.currentPage < pageCount - 1,
+                    ) {
                         QhIcon(QhIcons.Filled.ChevronRight, contentDescription = "下个月")
                     }
                 }
-                Row(Modifier.fillMaxWidth()) {
-                    listOf("一", "二", "三", "四", "五", "六", "日").forEach { weekday ->
-                        Text(
-                            weekday,
-                            modifier = Modifier.weight(1f),
-                            color = Muted,
-                            textAlign = TextAlign.Center,
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    }
-                }
-                val firstDayOffset = month.atDay(1).dayOfWeek.value - 1
-                val daysInMonth = month.lengthOfMonth()
-                repeat(6) { row ->
-                    Row(Modifier.fillMaxWidth()) {
-                        repeat(7) { column ->
-                            val day = row * 7 + column - firstDayOffset + 1
-                            Box(
-                                modifier = Modifier.weight(1f).aspectRatio(1f),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (day in 1..daysInMonth) {
-                                    val date = month.atDay(day)
-                                    val selectedDay = date == selected
-                                    val isToday = date == today
-                                    Box(
-                                        modifier = Modifier
-                                            .width(38.dp)
-                                            .height(38.dp)
-                                            .clip(CircleShape)
-                                            .background(if (selectedDay) Blue else Color.Transparent)
-                                            .then(
-                                                if (isToday && !selectedDay) {
-                                                    Modifier.border(1.dp, Blue, CircleShape)
-                                                } else {
-                                                    Modifier
-                                                },
-                                            )
-                                            .clickable { selected = date },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            day.toString(),
-                                            color = if (selectedDay) Color.White else Ink,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = if (selectedDay) FontWeight.SemiBold else FontWeight.Normal,
-                                        )
-                                    }
-                                }
+                if (monthPickerOpen) {
+                    DatePickerYearMonthPanel(
+                        month = visibleMonth,
+                        onMonthSelected = { target ->
+                            monthPickerOpen = false
+                            scope.launch {
+                                pager.scrollToPage(pageFor(target))
                             }
+                        },
+                    )
+                } else {
+                    Row(Modifier.fillMaxWidth().height(24.dp)) {
+                        listOf("一", "二", "三", "四", "五", "六", "日").forEach { weekday ->
+                            Text(
+                                weekday,
+                                modifier = Modifier.weight(1f),
+                                color = Muted,
+                                textAlign = TextAlign.Center,
+                                style = MaterialTheme.typography.labelMedium,
+                            )
                         }
+                    }
+                    HorizontalPager(
+                        state = pager,
+                        modifier = Modifier.fillMaxWidth().height(264.dp)
+                            .testTag("date-picker-month-pager"),
+                        beyondViewportPageCount = 1,
+                        key = { it },
+                        flingBehavior = PagerDefaults.flingBehavior(
+                            pager,
+                            pagerSnapDistance = PagerSnapDistance.atMost(1),
+                        ),
+                    ) { page ->
+                        DatePickerMonthPage(
+                            month = baseMonth.plusMonths(page.toLong()),
+                            selected = selected,
+                            today = today,
+                            onSelect = { selected = it },
+                        )
                     }
                 }
                 Row(
@@ -168,6 +244,112 @@ internal fun QhDatePickerDialog(
                     Spacer(Modifier.weight(1f))
                     QhTextButton(onClick = onDismiss) { Text("取消") }
                     QhButton(onClick = { onSelect(selected) }) { Text("完成") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DatePickerMonthPage(
+    month: YearMonth,
+    selected: LocalDate,
+    today: LocalDate,
+    onSelect: (LocalDate) -> Unit,
+) {
+    val firstDayOffset = month.atDay(1).dayOfWeek.value - 1
+    val daysInMonth = month.lengthOfMonth()
+    Column(Modifier.fillMaxWidth().testTag("date-picker-month-$month")) {
+        repeat(6) { row ->
+            Row(Modifier.fillMaxWidth().height(44.dp)) {
+                repeat(7) { column ->
+                    val day = row * 7 + column - firstDayOffset + 1
+                    Box(
+                        modifier = Modifier.weight(1f).height(44.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (day in 1..daysInMonth) {
+                            val date = month.atDay(day)
+                            val selectedDay = date == selected
+                            val isToday = date == today
+                            Box(
+                                modifier = Modifier
+                                    .width(38.dp)
+                                    .height(38.dp)
+                                    .clip(CircleShape)
+                                    .background(if (selectedDay) Blue else Color.Transparent)
+                                    .then(
+                                        if (isToday && !selectedDay) {
+                                            Modifier.border(1.dp, Blue, CircleShape)
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                    .clickable { onSelect(date) }
+                                    .testTag("date-picker-day-$date"),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    day.toString(),
+                                    color = if (selectedDay) Color.White else Ink,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (selectedDay) FontWeight.SemiBold else FontWeight.Normal,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DatePickerYearMonthPanel(
+    month: YearMonth,
+    onMonthSelected: (YearMonth) -> Unit,
+) {
+    var year by remember(month.year) { mutableStateOf(month.year) }
+    val years = remember { (1900..2100).toList() }
+    val yearListState = rememberLazyListState(
+        initialFirstVisibleItemIndex = (month.year - years.first()).coerceIn(0, years.lastIndex),
+    )
+    Column(
+        modifier = Modifier.fillMaxWidth().testTag("date-picker-month-picker"),
+        verticalArrangement = Arrangement.spacedBy(QhSpacing.sm),
+    ) {
+        Text("选择年月", color = Muted, style = MaterialTheme.typography.labelLarge)
+        LazyRow(
+            state = yearListState,
+            modifier = Modifier.fillMaxWidth().height(56.dp).testTag("date-picker-year-list"),
+            horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs),
+        ) {
+            items(years, key = { it }) { itemYear ->
+                QhChip(
+                    label = "${itemYear}年",
+                    selected = itemYear == year,
+                    onClick = { year = itemYear },
+                    modifier = Modifier.testTag("date-picker-year-$itemYear"),
+                )
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(QhSpacing.xs)) {
+            repeat(3) { row ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs),
+                ) {
+                    repeat(4) { column ->
+                        val itemMonth = row * 4 + column + 1
+                        QhChip(
+                            label = "${itemMonth}月",
+                            selected = year == month.year && itemMonth == month.monthValue,
+                            onClick = { onMonthSelected(YearMonth.of(year, itemMonth)) },
+                            modifier = Modifier.weight(1f)
+                                .testTag("date-picker-month-$itemMonth"),
+                        )
+                    }
                 }
             }
         }
@@ -218,7 +400,7 @@ internal fun QhTimePickerDialog(
                     QhWheelPicker(
                         values = (0..23).toList(),
                         initial = hour,
-                        modifier = Modifier.width(86.dp),
+                        modifier = Modifier.width(86.dp).testTag("time-wheel-hour"),
                         onValueChange = { hour = it },
                     )
                     Text(
@@ -230,7 +412,7 @@ internal fun QhTimePickerDialog(
                     QhWheelPicker(
                         values = (0..59).toList(),
                         initial = minute,
-                        modifier = Modifier.width(86.dp),
+                        modifier = Modifier.width(86.dp).testTag("time-wheel-minute"),
                         onValueChange = { minute = it },
                     )
                 }
@@ -278,6 +460,10 @@ private fun QhWheelPicker(
             contentPadding = PaddingValues(vertical = 80.dp),
             pageSize = PageSize.Fixed(44.dp),
             pageSpacing = 0.dp,
+            flingBehavior = PagerDefaults.flingBehavior(
+                state,
+                pagerSnapDistance = PagerSnapDistance.atMost(values.size.coerceIn(24, 64)),
+            ),
         ) { page ->
             Box(Modifier.fillMaxWidth().height(44.dp), contentAlignment = Alignment.Center) {
                 Text(
