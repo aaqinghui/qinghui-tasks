@@ -1,0 +1,16 @@
+11-18 15:44:00.148 21548 21548 I A00000/com.qinghui.tasks/QinghuiExternal: subscriptions refresh ok count=0
+11-18 15:45:08.807 21548 21548 I A00000/com.qinghui.tasks/QinghuiExternal: subscription saved kind=caldav calendars=2
+11-18 15:45:08.818 21548 21548 I A00000/com.qinghui.tasks/QinghuiExternal: events cache loaded count=0 window=2026-11-01..2026-11-30
+11-18 15:45:08.841 21548 21548 I A00000/com.qinghui.tasks/QinghuiExternal: events fetch ok count=7 window=2026-11-01..2026-11-30
+11-18 15:45:25.901 21548 21548 I A00000/com.qinghui.tasks/QinghuiExternal: subscription refresh ok status=ok calendars=2
+11-18 15:45:25.912 21548 21548 I A00000/com.qinghui.tasks/QinghuiExternal: events cache loaded count=0 window=2026-11-01..2026-11-30
+11-18 15:45:25.928 21548 21548 I A00000/com.qinghui.tasks/QinghuiExternal: events fetch ok count=8 window=2026-11-01..2026-11-30
+11-18 15:45:54.280 21548 21548 I A00000/com.qinghui.tasks/QinghuiExternal: events cache loaded count=8 window=2026-11-01..2026-11-30
+11-18 15:46:14.723 21548 21548 I A00000/com.qinghui.tasks/QinghuiExternal: events cache loaded count=8 window=2026-11-01..2026-11-30
+11-18 15:47:12.971 21548 21548 I A00000/com.qinghui.tasks/QinghuiExternal: subscriptions refresh ok count=1
+11-18 15:47:22.822 21548 21548 W A00000/com.qinghui.tasks/QinghuiExternal: subscription refresh failed kind=upstream
+11-18 15:47:33.220 21548 21548 I A00000/com.qinghui.tasks/QinghuiExternal: subscription refresh ok status=ok calendars=2
+11-18 15:47:33.227 21548 21548 I A00000/com.qinghui.tasks/QinghuiExternal: events cache loaded count=0 window=2026-11-01..2026-11-30
+11-18 15:47:33.285 21548 21548 I A00000/com.qinghui.tasks/QinghuiExternal: events fetch ok count=8 window=2026-11-01..2026-11-30
+11-18 15:48:35.779 21548 21548 I A00000/com.qinghui.tasks/QinghuiExternal: subscriptions refresh ok count=1
+11-18 15:48:45.612 21548 21548 W A00000/com.qinghui.tasks/QinghuiExternal: subscription refresh failed kind=upstream

@@ -1,0 +1,68 @@
+{
+  "status": "pass",
+  "scenarios": [
+    {
+      "id": "relogin_same_email",
+      "passed": true,
+      "detail": "relogin succeeds"
+    },
+    {
+      "id": "cache_before_switch",
+      "passed": true,
+      "detail": "cache populated"
+    },
+    {
+      "id": "account_switch_clears_cache",
+      "passed": true,
+      "detail": "switch clears cache"
+    },
+    {
+      "id": "cache_b_before_logout",
+      "passed": true,
+      "detail": "B cache populated"
+    },
+    {
+      "id": "logout_clears_cache",
+      "passed": true,
+      "detail": "logout clears cache"
+    }
+  ],
+  "scenarioPassed": 5,
+  "scenarioTotal": 5,
+  "screenshots": [
+    {
+      "name": "17-account-switch-cleared-light-390.png",
+      "sha256": "9069ed6defeb8ca33026951c69f50b2a945f0ac3655283fd85bb45f4b187a005",
+      "width": 390,
+      "height": 844,
+      "normalizedFrom": "17-account-switch-cleared-light.png"
+    },
+    {
+      "name": "18-logout-cleared-light-390.png",
+      "sha256": "85c135fc18a28adbfccd41a62669cd7681dba7115740b53c0684f4fb88faccba",
+      "width": 390,
+      "height": 844,
+      "normalizedFrom": "18-logout-cleared-light.png"
+    }
+  ],
+  "cacheBeforeSwitch": {
+    "subscriptions": 1,
+    "events": 7,
+    "windows": 1
+  },
+  "cacheAfterSwitch": {
+    "subscriptions": 0,
+    "events": 0,
+    "windows": 1
+  },
+  "cacheBeforeLogout": {
+    "subscriptions": 1,
+    "events": 7,
+    "windows": 1
+  },
+  "cacheAfterLogout": {
+    "subscriptions": 0,
+    "events": 0,
+    "windows": 0
+  }
+}

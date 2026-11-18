@@ -1,0 +1,91 @@
+{
+  "status": "pass",
+  "scenarioPassed": 9,
+  "scenarioTotal": 9,
+  "scenarios": [
+    {
+      "id": "basic_auth_required",
+      "passed": true,
+      "detail": "PROPFIND without credentials returns 401"
+    },
+    {
+      "id": "current_user_principal",
+      "passed": true,
+      "detail": "current-user-principal is discoverable"
+    },
+    {
+      "id": "calendar_home",
+      "passed": true,
+      "detail": "calendar-home-set is discoverable"
+    },
+    {
+      "id": "multi_calendar_and_ctag",
+      "passed": true,
+      "detail": "two calendars and two ctags are returned"
+    },
+    {
+      "id": "calendar_query",
+      "passed": true,
+      "detail": "calendar-query returns VEVENT hrefs and ETags"
+    },
+    {
+      "id": "calendar_multiget",
+      "passed": true,
+      "detail": "calendar-multiget returns synthetic VEVENT data"
+    },
+    {
+      "id": "get_etag",
+      "passed": true,
+      "detail": "GET returns VEVENT with ETag"
+    },
+    {
+      "id": "conditional_get",
+      "passed": true,
+      "detail": "If-None-Match returns 304"
+    },
+    {
+      "id": "ctag_changes",
+      "passed": true,
+      "detail": "ctag changes after a fixture mutation"
+    }
+  ],
+  "requests": {
+    "total": 8,
+    "byMethod": {
+      "PROPFIND": 4,
+      "REPORT": 2,
+      "GET": 2
+    },
+    "byStatus": {
+      "401": 1,
+      "207": 5,
+      "200": 1,
+      "304": 1
+    },
+    "paths": {
+      "/dav": 2,
+      "/dav/principals/{user}/": 1,
+      "/dav/calendars/{user}/": 1,
+      "/dav/calendars/{user}/work/": 2,
+      "/dav/calendars/{user}/work/daily-override.ics": 2
+    },
+    "containsSecrets": false,
+    "redaction": [
+      "Authorization headers are never logged",
+      "fixture user is replaced with {user}",
+      "loopback port is omitted"
+    ]
+  },
+  "capabilities": {
+    "principal": true,
+    "calendarHome": true,
+    "propfind": true,
+    "calendarQuery": true,
+    "calendarMultiget": true,
+    "get": true,
+    "etag": true,
+    "ctag": true,
+    "basicAuth": true,
+    "syntheticVevent": true
+  }
+}
