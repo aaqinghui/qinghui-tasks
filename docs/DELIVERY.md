@@ -113,6 +113,9 @@ Compose layout P95 仅 `0.09ms`、draw P95 `15.89ms`，GPU 单阶段已超过 25
 - 当前外部日历是只读；不支持从清辉清单 RSVP、修改或删除远端日程。
 - `MainActivity.kt` 已降至 1994 行；编辑器草稿状态和最终数据刷新接线仍是架构债。
 - Release 仍使用本地 debug 签名；正式分发前应配置长期签名。
+- Harmony 发布签名尚未完成；调试 HAP 只能通过 `hdc` 安装，免电脑安装需要
+  AGC 发布证书、发布 Profile 和邀请测试，流程见
+  `docs/harmony/RELEASE_SIGNING.md`。
 - iOS 客户端未完成三端一致 UI；Harmony 的后台同步和 CalDAV 夹具已实现，
   但真机安装、Form Kit 30 分钟定时刷新、双账号 B 卡片和厂商省电策略仍未复验。
 - HarmonyOS 模拟器的代理提醒控制名额为 0，通知实际触发和系统动作待获批设备验收。
