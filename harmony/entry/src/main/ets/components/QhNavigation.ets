@@ -185,20 +185,33 @@ export struct QhBottomBar {
         ForEach(this.sections, (section: string) => {
           Column({ space: QhSpacing.xxs }) {
             Stack({ alignContent: Alignment.Center }) {
-              if (this.selectedSection === section) {
-                Row()
-                  .width(56)
-                  .height(28)
-                  .borderRadius(QhRadius.pill)
-                  .backgroundColor(qhColors(this.dark).primarySoft)
-              }
+              Row()
+                .width(56)
+                .height(28)
+                .borderRadius(QhRadius.pill)
+                .backgroundColor(qhColors(this.dark).primarySoft)
+                .opacity(this.selectedSection === section ? 1 : 0)
+                .animation({
+                  duration: this.selectedSection === section ? QhMotion.quickMs : 0
+                })
               QhIcon({
                 name: this.icon(section),
-                color: this.selectedSection === section
-                  ? qhColors(this.dark).primary
-                  : qhColors(this.dark).muted,
+                color: qhColors(this.dark).muted,
                 iconSize: 22
               })
+                .opacity(this.selectedSection === section ? 0 : 1)
+                .animation({
+                  duration: this.selectedSection === section ? QhMotion.quickMs : 0
+                })
+              QhIcon({
+                name: this.icon(section),
+                color: qhColors(this.dark).primary,
+                iconSize: 22
+              })
+                .opacity(this.selectedSection === section ? 1 : 0)
+                .animation({
+                  duration: this.selectedSection === section ? QhMotion.quickMs : 0
+                })
             }
             .width(64)
             .height(30)
@@ -210,6 +223,9 @@ export struct QhBottomBar {
               .fontColor(this.selectedSection === section
                 ? qhColors(this.dark).primary
                 : qhColors(this.dark).muted)
+              .animation({
+                duration: this.selectedSection === section ? QhMotion.quickMs : 0
+              })
           }
           .layoutWeight(1)
           .height(QhControl.bottomBarHeight)
