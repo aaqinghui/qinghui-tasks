@@ -314,6 +314,92 @@ struct Index {
     unsubscribeExternalCalendarChanged(this.externalCalendarListener);
   }
 
+  @Monitor('drawerOpen')
+  onDrawerOpenChanged(): void {
+    const target = this.drawerOpen ? 1 : 0;
+    animateTo({
+      duration: QhMotion.emphasizedMs,
+      curve: Curve.FastOutSlowIn
+    }, () => {
+      this.drawerProgress = target;
+    });
+  }
+
+  private drawerCanStartFromEdge(): boolean {
+    return this.activeSection === MainSection.tasks &&
+      !this.drawerOpen &&
+      !this.drawerDragging &&
+      this.drawerProgress < 0.01 &&
+      !this.editorOpen &&
+      !this.quickAddOpen &&
+      !this.taskFilterSheetOpen &&
+      !this.contextFilterOpen &&
+      !this.moreSheetOpen &&
+      !this.calendarMenuOpen &&
+      !this.matrixMenuOpen &&
+      this.pathStack.size() === 0;
+  }
+
+  private beginDrawerEdgeDrag(): void {
+    if (!this.drawerCanStartFromEdge()) {
+      return;
+    }
+    this.drawerDragging = true;
+    this.drawerProgress = 0;
+  }
+
+  private updateDrawerEdgeDrag(offsetX: number): void {
+    if (!this.drawerDragging) {
+      return;
+    }
+    this.drawerProgress = Math.max(0, Math.min(1, offsetX / 328));
+  }
+
+  private finishDrawerEdgeDrag(offsetX: number, velocityX: number): void {
+    if (!this.drawerDragging) {
+      return;
+    }
+    this.drawerDragging = false;
+    const open = offsetX >= 72 || velocityX >= 350;
+    if (open) {
+      this.drawerOpen = true;
+    } else {
+      this.drawerOpen = false;
+    }
+  }
+
+  private beginDrawerCloseDrag(): void {
+    if (!this.drawerOpen) {
+      return;
+    }
+    this.drawerDragging = true;
+  }
+
+  private updateDrawerCloseDrag(offsetX: number): void {
+    if (!this.drawerDragging || offsetX > 0) {
+      return;
+    }
+    this.drawerProgress = Math.max(0, Math.min(1, 1 + offsetX / 328));
+  }
+
+  private finishDrawerCloseDrag(offsetX: number, velocityX: number): void {
+    if (!this.drawerDragging) {
+      return;
+    }
+    this.drawerDragging = false;
+    const close = offsetX <= -72 || velocityX <= -350;
+    if (close) {
+      this.drawerOpen = false;
+      return;
+    }
+    animateTo({
+      duration: QhMotion.emphasizedMs,
+      curve: Curve.FastOutSlowIn
+    }, () => {
+      this.drawerProgress = 1;
+    });
+  }
+
   onPageShow(): void {
     this.applyAppTextSize(this.appTextSize);
     this.consumePendingLaunches();
@@ -375,7 +461,7 @@ struct Index {
       return true;
     }
     if (this.activeSection === MainSection.calendar && this.calendarExpandedDate.length > 0) {
-      this.calendarExpandedDate = '';
+      this.updateCalendarExpanded('');
       return true;
     }
     if (this.drawerOpen) {
@@ -406,6 +492,7 @@ struct Index {
       return;
     }
     window.getLastWindow(hostContext as common.UIAbilityContext).then((windowClass: window.Window) => {
+      this.applyCutoutInsets(windowClass);
       windowClass.setWindowSystemBarProperties({
         statusBarColor: colors.surface,
         statusBarContentColor: colors.ink,
@@ -419,6 +506,29 @@ struct Index {
     }).catch((error: BusinessError) => {
       console.error(`Task shell window lookup failed: ${error.message}`);
     });
+  }
+
+  private applyCutoutInsets(windowClass: window.Window): void {
+    try {
+      const cutout = windowClass.getWindowAvoidArea(window.AvoidAreaType.TYPE_CUTOUT);
+      const system = windowClass.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
+      if (!cutout.visible) {
+        this.cutoutTopInset = 0;
+        this.cutoutLeftInset = 0;
+        this.cutoutRightInset = 0;
+        return;
+      }
+      const top = Math.max(0, cutout.topRect.height - system.topRect.height);
+      const left = Math.max(0, cutout.leftRect.width - system.leftRect.width);
+      const right = Math.max(0, cutout.rightRect.width - system.rightRect.width);
+      this.cutoutTopInset = top > 0 ? this.getUIContext().px2vp(top) : 0;
+      this.cutoutLeftInset = left > 0 ? this.getUIContext().px2vp(left) : 0;
+      this.cutoutRightInset = right > 0 ? this.getUIContext().px2vp(right) : 0;
+    } catch (error) {
+      this.cutoutTopInset = 0;
+      this.cutoutLeftInset = 0;
+      this.cutoutRightInset = 0;
+    }
   }
 
   private resolveDark(mode: string): boolean {
@@ -1144,14 +1254,22 @@ struct Index {
     this.quickAddOpen = true;
   }
 
+  private updateCalendarExpanded(date: string): void {
+    if (this.calendarExpandedDate === date) {
+      return;
+    }
+    animateTo({
+      duration: QhMotion.emphasizedMs,
+      curve: Curve.FastOutSlowIn
+    }, () => {
+      this.calendarExpandedDate = date;
+    });
+  }
+
   private selectCalendarDate(date: string): void {
     this.calendarSelectedDate = date;
     this.calendarMonth = date.substring(0, 7);
-    if (this.calendarExpandedDate === date) {
-      this.calendarExpandedDate = '';
-    } else {
-      this.calendarExpandedDate = date;
-    }
+    this.updateCalendarExpanded(this.calendarExpandedDate === date ? '' : date);
     AppPreferences.shared().setCalendarSelectedDate(date).catch(() => {
       console.error('QH calendar date preference save failed');
     });
@@ -1162,7 +1280,7 @@ struct Index {
   private anchorCalendarDate(date: string): void {
     this.calendarSelectedDate = date;
     this.calendarMonth = date.substring(0, 7);
-    this.calendarExpandedDate = '';
+    this.updateCalendarExpanded('');
     AppPreferences.shared().setCalendarSelectedDate(date).catch(() => {
       console.error('QH calendar date preference save failed');
     });
@@ -1172,7 +1290,7 @@ struct Index {
 
   private changeCalendarView(mode: string): void {
     this.calendarViewMode = isCalendarViewMode(mode) ? mode : CalendarViewMode.month;
-    this.calendarExpandedDate = '';
+    this.updateCalendarExpanded('');
     AppPreferences.shared().setCalendarView(this.calendarViewMode).catch(() => {
       console.error('QH calendar view preference save failed');
     });
@@ -1184,7 +1302,7 @@ struct Index {
     this.calendarMonthStyle = isCalendarMonthStyle(style)
       ? style
       : CalendarMonthStyle.schedule;
-    this.calendarExpandedDate = '';
+    this.updateCalendarExpanded('');
     AppPreferences.shared().setCalendarMonthStyle(this.calendarMonthStyle).catch(() => {
       console.error('QH calendar style preference save failed');
     });
@@ -1273,7 +1391,7 @@ struct Index {
   private openCalendarMonth(month: string): void {
     this.calendarSelectedDate = normalizeCalendarSelection(this.calendarSelectedDate, month);
     this.calendarMonth = month;
-    this.calendarExpandedDate = '';
+    this.updateCalendarExpanded('');
     this.changeCalendarView(CalendarViewMode.month);
     AppPreferences.shared().setCalendarSelectedDate(this.calendarSelectedDate).catch(() => {
       console.error('QH calendar date preference save failed');
@@ -1692,7 +1810,7 @@ struct Index {
           this.skipRepeatOccurrence(task);
         },
         onCloseExpanded: () => {
-          this.calendarExpandedDate = '';
+          this.updateCalendarExpanded('');
         },
         onRetryExternal: () => {
           this.ensureExternalCalendarWindow(true).catch(() => {
@@ -1764,6 +1882,33 @@ struct Index {
       .width('100%')
       .height('100%')
     }
+  }
+
+  @Builder
+  drawerEdgeHandle() {
+    Row()
+      .width(24)
+      .height('100%')
+      .position({ x: 0, y: QhControl.topBarHeight })
+      .backgroundColor(qhColors(this.dark).transparent)
+      .zIndex(24)
+      .gesture(
+        PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 12 })
+          .onActionStart(() => {
+            this.beginDrawerEdgeDrag();
+          })
+          .onActionUpdate((event: GestureEvent) => {
+            this.updateDrawerEdgeDrag(event.offsetX);
+          })
+          .onActionEnd((event: GestureEvent) => {
+            this.finishDrawerEdgeDrag(event.offsetX, event.velocityX);
+          })
+          .onActionCancel(() => {
+            this.drawerDragging = false;
+            this.drawerOpen = false;
+          })
+      )
+      .accessibilityLevel('no')
   }
 
   @Builder
@@ -1899,7 +2044,10 @@ struct Index {
       .width('100%')
       .height('100%')
       .backgroundColor(qhColors(this.dark).canvas)
-      if (this.drawerOpen) {
+      if (this.drawerCanStartFromEdge()) {
+        this.drawerEdgeHandle()
+      }
+      if (this.drawerOpen || this.drawerDragging || this.drawerProgress > 0.001) {
         TaskDrawer({
           projects: this.projects,
           categories: this.categories,
@@ -1915,8 +2063,18 @@ struct Index {
           today: todayIso(),
           dark: this.dark,
           largeFont: this.largeFont,
+          progress: this.drawerProgress,
           onClose: () => {
             this.drawerOpen = false;
+          },
+          onDrawerDragStart: () => {
+            this.beginDrawerCloseDrag();
+          },
+          onDrawerDragUpdate: (offsetX: number) => {
+            this.updateDrawerCloseDrag(offsetX);
+          },
+          onDrawerDragEnd: (offsetX: number, velocityX: number) => {
+            this.finishDrawerCloseDrag(offsetX, velocityX);
           },
           onSelectView: (view: TaskView) => {
             if (view.type === TaskView.project) {
@@ -2427,6 +2585,11 @@ struct Index {
     }
     .width('100%')
     .height('100%')
+    .padding({
+      top: this.cutoutTopInset,
+      left: this.cutoutLeftInset,
+      right: this.cutoutRightInset
+    })
     .hideTitleBar(true)
     .hideToolBar(true)
     .mode(NavigationMode.Stack)

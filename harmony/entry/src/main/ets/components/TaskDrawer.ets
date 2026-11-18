@@ -37,7 +37,12 @@ export struct TaskDrawer {
   @Param today: string = '';
   @Param dark: boolean = false;
   @Param largeFont: boolean = false;
+  @Param progress: number = 1;
   @Event onClose: () => void = () => {};
+  @Event onDrawerDragStart: () => void = () => {};
+  @Event onDrawerDragUpdate: (offsetX: number) => void = (offsetX: number) => {};
+  @Event onDrawerDragEnd: (offsetX: number, velocityX: number) => void =
+    (offsetX: number, velocityX: number) => {};
   @Event onSelectView: (view: TaskView) => void = (view: TaskView) => {};
   @Event onSelectCategory: (categoryId: string) => void = (categoryId: string) => {};
   @Event onApplySaved: (filter: SavedTaskFilter) => void = (filter: SavedTaskFilter) => {};
@@ -279,6 +284,7 @@ export struct TaskDrawer {
         .width('100%')
         .height('100%')
         .backgroundColor(qhColors(this.dark).drawerScrim)
+        .opacity(this.progress)
         .onClick(() => {
           this.onClose();
         })
@@ -431,8 +437,21 @@ export struct TaskDrawer {
       .backgroundColor(qhColors(this.dark).surface)
       .borderRadius({ topRight: 24, bottomRight: 24 })
       .shadow({ radius: 12, color: qhColors(this.dark).shadowStrong, offsetX: 4, offsetY: 0 })
+      .translate({ x: -328 * (1 - this.progress) })
     }
     .width('100%')
     .height('100%')
+    .gesture(
+      PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 12 })
+        .onActionStart(() => {
+          this.onDrawerDragStart();
+        })
+        .onActionUpdate((event: GestureEvent) => {
+          this.onDrawerDragUpdate(event.offsetX);
+        })
+        .onActionEnd((event: GestureEvent) => {
+          this.onDrawerDragEnd(event.offsetX, event.velocityX);
+        })
+    )
   }
 }

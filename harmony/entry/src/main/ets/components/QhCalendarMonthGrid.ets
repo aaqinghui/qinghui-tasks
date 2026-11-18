@@ -503,6 +503,11 @@ export struct QhCalendarMonthGrid {
       color: qhWithAlpha(qhColors(this.dark).primary, this.dark ? '40' : '2E')
     })
     .borderRadius(QhRadius.lg)
+    .transition(
+      TransitionEffect.OPACITY
+        .combine(TransitionEffect.translate({ y: 12 }))
+        .animation({ duration: QhMotion.emphasizedMs, curve: Curve.FastOutSlowIn })
+    )
   }
 
   build() {
@@ -513,6 +518,10 @@ export struct QhCalendarMonthGrid {
           this.weekRowFixed(this.monthData.weeks[this.anchorWeekIndex()], 76)
         }
         .width('100%')
+        .transition(TransitionEffect.OPACITY.animation({
+          duration: QhMotion.emphasizedMs,
+          curve: Curve.FastOutSlowIn
+        }))
         Column() {
           this.expandedPanel()
         }
@@ -526,6 +535,10 @@ export struct QhCalendarMonthGrid {
             this.weekRowFixed(this.monthData.weeks[this.anchorWeekIndex() + 1], 76)
           }
           .width('100%')
+          .transition(TransitionEffect.OPACITY.animation({
+            duration: QhMotion.emphasizedMs,
+            curve: Curve.FastOutSlowIn
+          }))
         }
       } else {
         Column() {

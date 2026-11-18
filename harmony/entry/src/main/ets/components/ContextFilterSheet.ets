@@ -272,7 +272,7 @@ export struct ContextFilterSheet {
       left: QhSpacing.lg,
       right: QhSpacing.lg,
       top: QhSpacing.xs,
-      bottom: QhSpacing.sm
+      bottom: QhSpacing.xxl
     })
     .backgroundColor(qhColors(this.dark).surface)
     .borderRadius({ topLeft: QhRadius.xl, topRight: QhRadius.xl })
