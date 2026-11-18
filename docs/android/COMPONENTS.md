@@ -61,7 +61,7 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 | `QhMatrixQuadrant` | `QhMatrixQuadrant.kt` | 四象限卡片、独立滚动、左对齐任务卡和整卡详情入口 |
 | `QhCalendarMonthGrid` | `QhCalendarMonthGrid.kt` | 7 列日期格、分类圆点、任务标题条、`+N`、日期点击和展开回调 |
 | `QhCalendarAgenda` | `QhCalendarAgenda.kt` | 日/3 日/周时间轴、日期条、当前时间线和自动滚动、跨日任务、空档创建、单次翻页 |
-| `QhCalendarFilterStrip` | `QhCalendarFilterStrip.kt` | 横向分类、全部来源、清单和标签菜单；筛选状态由页面保存 |
+| `CalendarFilterSheet` | `CalendarFilterSheet.kt` | 日历/矩阵共用底部筛选面板；内容自适应高度，大字号或长列表内部滚动；来源/分类、清单、标签、清除和应用由页面状态驱动 |
 | `QhCalendarMonthPager` | `QhCalendarMonthPager.kt` | 跟手翻月、单次最多一月、可中断、扩展状态和返回恢复；与月份标题/前后按钮同步 |
 | `QhCalendarMonthPage` | `QhCalendarMonthPage.kt` | 复用日期格/任务条的月页展开动画，不包含筛选或 Pager 状态 |
 | `QhCalendarYearView` | `QhCalendarYearView.kt` | 12 个月缩略日期点、月计数、月份点击和选中日保留 |
@@ -108,8 +108,8 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 日程/简约月历的日期头、7 列日期格、任务条和 `+N` 已收口到
 `QhCalendarMonthGrid` / `QhCalendarWeekRow` / `QhCalendarDayCell` /
 `QhCalendarTaskMarks`。
-月份 Pager、月页展开布局、筛选条和年视图已分别收口到
-`QhCalendarMonthPager`、`QhCalendarMonthPage`、`QhCalendarFilterStrip` 和
+月份 Pager、月页展开布局、筛选 Sheet 和年视图已分别收口到
+`QhCalendarMonthPager`、`QhCalendarMonthPage`、`CalendarFilterSheet` 和
 `QhCalendarYearView`；页头由 `QhCalendarPageHeader` / `QhCalendarOverflowMenu`
 统一，选中日展开卡由 `QhCalendarSelectedDayTasks` 负责。页面只保留选中日期、
 筛选状态、数据投影和回调。
@@ -213,7 +213,7 @@ HarmonyOS 对齐时不要求复制 Compose 结构，但必须保留：当前时�
   外部 props、回调和 `QhTaskEditorResult` 未改变。
 - `QhGoldenSeedActivity` 只从 debug fixture asset 读取任务；共享 fixture 为 `v1`，
   副本与 `design/parity/fixtures.json` 字节一致。
-- 日历筛选条、月份 Pager、月页展开布局、年视图、页头菜单和选中日任务列表均已独立；
+- 日历/矩阵筛选 Sheet、月份 Pager、月页展开布局、年视图、页头菜单和选中日任务列表均已独立；
   `MainActivity.kt` 现在只保留页面编排、跨页面状态、过滤投影和回调。
 - Gallery 与页面金标已使用真实 390×844 逻辑视口；与 HarmonyOS 同状态并排金标
   仍未完成。

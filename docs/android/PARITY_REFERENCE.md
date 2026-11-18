@@ -130,7 +130,8 @@ Android / Harmony 并排图、差异热图和图标覆盖位于 `evidence/parity
   `+N` 和日期点击回调；月份分页和展开布局仍由页面层控制。
 - `QhCalendarAgenda`：可选日期条 + 时间轴；左侧小时刻度、全天区、当前时间线和
   自动滚动；任务点击、空档日期/时间回传；日期条和单日时间轴拖动单次最多翻一页。
-- `QhCalendarFilterStrip`：横向来源、清单和标签筛选；页面保存选中状态。
+- `CalendarFilterSheet`：从日历/矩阵页头三点菜单打开，提供来源/分类、清单、标签、
+  清除和应用；页面保存选中状态，启用时三点图标显示角标。
 - `QhCalendarMonthPager`：跟手翻月、单次最多一月、可中断，月页同步外部选中日期。
 - `QhCalendarMonthPage`：组合现有日期格/任务条并保留展开动画，不持有 Pager 状态。
 - `QhCalendarYearView`：12 个月缩略点阵、月任务计数、浅深色和月份点击；

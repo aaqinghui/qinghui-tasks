@@ -182,7 +182,7 @@
   `CalendarPage.kt`，纯状态/投影在 `TaskPageState.kt`、`MatrixPageState.kt`、
   `CalendarPageState.kt`；`MainActivity.kt` 已降至 1994 行，只保留 App 壳、
   主分区/任务页状态、数据刷新和页面编排。
-- 日历筛选条、月份 Pager、月页展开布局、年视图、页头菜单和选中日任务列表均已独立；
+- 日历/矩阵筛选 Sheet、月份 Pager、月页展开布局、年视图、页头菜单和选中日任务列表均已独立；
   设置导航、文件 launcher 和外部日历页面已分别迁到独立 host/controller。
 - 第一批页面 `MaterialTheme.colorScheme.*` 品牌取色为 0。
 - `QhTaskEditor` 已拆为主状态 729 行、顶部栏、高级面板和选择器四个文件；
@@ -252,7 +252,7 @@ Harmony 工作树在本轮只读，未修改其未提交改动。
 - `TaskRepeatAndReminder.kt`：重复规则与提醒时间解析/序列化。
 - `TaskPage.kt`：任务页头、搜索槽位、任务列表/空态和已完成分区编排。
 - `MatrixPage.kt`：矩阵页头和状态色；象限继续由 `QhMatrixQuadrant` 组合。
-- `CalendarPage.kt`：日历页内容、筛选条、月/年/时间轴/列表和选中日任务编排。
+- `CalendarPage.kt`：日历页内容、月/年/时间轴/列表和选中日任务编排；筛选由页头菜单和 `CalendarFilterSheet` 承担。
 - `TaskPageState.kt` / `MatrixPageState.kt` / `CalendarPageState.kt`：纯投影、
   排序、月份步进和看板状态选择。
 
