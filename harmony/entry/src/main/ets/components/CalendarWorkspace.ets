@@ -4,7 +4,7 @@ import {
   CalendarViewMode,
   calendarRangeDates
 } from '../data/CalendarViewLogic';
-import { Task, TaskCategory } from '../data/TaskModels';
+import { CompletedTasksMode, Task, TaskCategory } from '../data/TaskModels';
 import { ExternalCalendarEvent } from '../data/ExternalCalendarModels';
 import { CalendarMonthView } from './CalendarMonthView';
 import { QhCalendarAgenda } from './QhCalendarAgenda';
@@ -31,6 +31,7 @@ export struct CalendarWorkspace {
   @Param categoryId: string = 'all';
   @Param expandedDate: string = '';
   @Param query: string = '';
+  @Param completedMode: string = CompletedTasksMode.collapse;
   @Param maxTasksPerDay: number = 5;
   @Param maxTitleChars: number = 8;
   @Param calendarTaskFontScale: number = 1;
@@ -94,13 +95,16 @@ export struct CalendarWorkspace {
       tasks: this.tasks,
       externalEvents: this.externalEvents,
       categories: this.categories,
-      month: this.month,
       selectedDate: this.selectedDate,
       today: this.today,
       categoryId: this.categoryId,
+      completedMode: this.completedMode,
       dark: this.dark,
-      onShiftMonth: (delta: number) => {
-        this.onShiftMonth(delta);
+      onSelectDate: (date: string) => {
+        this.onSelectDate(date);
+      },
+      onShiftRange: (delta: number) => {
+        this.onShiftRange(delta);
       },
       onToday: () => {
         this.onToday();

@@ -11,6 +11,7 @@ import {
   ThemePalette
 } from '../data/AppPreferences';
 import { CompletedTasksMode } from '../data/TaskModels';
+import { SyncSettingsPage } from './SyncSettingsPage';
 
 @ComponentV2
 export struct SettingsPlaceholderPage {
@@ -25,6 +26,7 @@ export struct SettingsPlaceholderPage {
   @Param calendarTaskTextSize: string = CalendarTaskTextSize.standard;
   @Param mainSections: string[] = MainSection.defaults();
   @Param appVersion: string = '1.2.0';
+  @Param syncOpen: boolean = false;
   @Event onClose: () => void = () => {};
   @Event onThemeModeChange: (mode: string) => void = (mode: string) => {};
   @Event onThemePaletteChange: (palette: string) => void = (palette: string) => {};
@@ -37,7 +39,8 @@ export struct SettingsPlaceholderPage {
   @Event onMainSectionsChange: (sections: string[]) => void =
     (sections: string[]) => {};
   @Event onOpenCompleted: () => void = () => {};
-  @Event onOpenSync: () => void = () => {};
+  @Event onSyncOpenChange: (open: boolean) => void = (open: boolean) => {};
+  @Event onOpenSyncS3: () => void = () => {};
   @Event onOpenExternalCalendar: () => void = () => {};
   @Local aboutOpen: boolean = false;
 
@@ -769,7 +772,7 @@ export struct SettingsPlaceholderPage {
           '同步与备份',
           '清辉服务器、思源、S3、冲突和本地备份',
           () => {
-            this.onOpenSync();
+            this.onSyncOpenChange(true);
           }
         )
         this.divider(QhSpacing.md)
@@ -853,6 +856,47 @@ export struct SettingsPlaceholderPage {
     .height('100%')
   }
 
+  @Builder
+  syncOverlay() {
+    Stack({ alignContent: Alignment.Center }) {
+      Column()
+        .width('100%')
+        .height('100%')
+        .backgroundColor(qhColors(this.dark).scrim)
+        .onClick(() => {
+          this.onSyncOpenChange(false);
+        })
+      Column() {
+        SyncSettingsPage({
+          dark: this.dark,
+          modal: true,
+          onClose: () => {
+            this.onSyncOpenChange(false);
+          },
+          onOpenS3: () => {
+            this.onOpenSyncS3();
+          }
+        })
+      }
+      .width('92%')
+      .height('84%')
+      .constraintSize({ maxWidth: 420, maxHeight: 720 })
+      .backgroundColor(qhColors(this.dark).surface)
+      .borderRadius(QhRadius.xl)
+      .clip(true)
+      .shadow({
+        radius: 18,
+        color: qhColors(this.dark).shadowStrong,
+        offsetX: 0,
+        offsetY: 8
+      })
+      .onClick(() => {
+      })
+    }
+    .width('100%')
+    .height('100%')
+  }
+
   build() {
     Stack() {
       Column() {
@@ -895,6 +939,9 @@ export struct SettingsPlaceholderPage {
       .backgroundColor(qhColors(this.dark).canvas)
       if (this.aboutOpen) {
         this.aboutDialog()
+      }
+      if (this.syncOpen) {
+        this.syncOverlay()
       }
     }
     .width('100%')

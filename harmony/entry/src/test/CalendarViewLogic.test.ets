@@ -2,6 +2,7 @@ import { describe, expect, it } from '@ohos/hypium';
 import { Task } from '../main/ets/data/TaskModels';
 import {
   buildCalendarAgenda,
+  buildCalendarListData,
   buildCalendarListGroups,
   buildCalendarYear,
   CalendarViewMode,
@@ -40,6 +41,8 @@ function task(
 export default function calendarViewLogicTest() {
   describe('CalendarViewLogic', () => {
     it('shiftsEachViewByOnePage', 0, () => {
+      expect(shiftCalendarViewDate('2026-11-17', CalendarViewMode.list, 1))
+        .assertEqual('2026-11-18');
       expect(shiftCalendarViewDate('2026-11-17', CalendarViewMode.day, 1))
         .assertEqual('2026-11-18');
       expect(shiftCalendarViewDate('2026-11-17', CalendarViewMode.threeDay, 1))
@@ -59,6 +62,10 @@ export default function calendarViewLogicTest() {
       expect(dates[0]).assertEqual('2026-11-16');
       expect(dates[6]).assertEqual('2026-11-22');
       expect(calendarRangeLabel(dates)).assertEqual('11月16日–22日');
+      const listDates = calendarRangeDates('2026-11-18', CalendarViewMode.list);
+      expect(listDates.length).assertEqual(7);
+      expect(listDates[0]).assertEqual('2026-11-18');
+      expect(listDates[6]).assertEqual('2026-11-24');
     });
 
     it('formatsPageTitlesForAllCalendarModes', 0, () => {
@@ -190,6 +197,32 @@ export default function calendarViewLogicTest() {
       const workOnly = buildCalendarListGroups([work, life], '2026-11', 'work');
       expect(workOnly.length).assertEqual(1);
       expect(workOnly[0].tasks[0].title).assertEqual('周报');
+    });
+
+    it('buildsSevenDayListFromSelectedDateAndSeparatesCompleted', 0, () => {
+      const before = task('before', '范围外', '2026-11-17');
+      const crossDay = task('cross', '出差', '2026-11-17', '20:00', '2026-11-19', '10:00');
+      const selectedDay = task('selected', '周报', '2026-11-18', '18:00');
+      const lastDay = task('last', '复盘', '2026-11-24', '09:00');
+      const outside = task('outside', '下个范围', '2026-11-25');
+      const completed = task('completed', '已完成', '2026-11-20', '10:00');
+      completed.completed = true;
+      const data = buildCalendarListData(
+        [before, crossDay, selectedDay, lastDay, outside, completed],
+        '2026-11-18',
+        '2026-11-24'
+      );
+      expect(data.groups.length).assertEqual(2);
+      expect(data.groups[0].date).assertEqual('2026-11-18');
+      expect(data.groups[0].tasks[0].title).assertEqual('周报');
+      expect(data.groups[0].tasks[1].title).assertEqual('出差');
+      expect(data.groups[1].date).assertEqual('2026-11-24');
+      expect(data.completed.length).assertEqual(1);
+      expect(data.completed[0].title).assertEqual('已完成');
+      expect(data.taskDates.indexOf('2026-11-17')).assertEqual(-1);
+      expect(data.taskDates.indexOf('2026-11-19') >= 0).assertTrue();
+      expect(data.taskDates.indexOf('2026-11-24') >= 0).assertTrue();
+      expect(data.totalActive).assertEqual(3);
     });
 
     it('buildsYearCountsByMonth', 0, () => {

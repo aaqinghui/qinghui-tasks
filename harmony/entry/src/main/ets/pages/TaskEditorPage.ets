@@ -481,40 +481,6 @@ export struct TaskEditorPage {
   }
 
   @Builder
-  pill(
-    icon: string,
-    label: string,
-    selected: boolean,
-    onTap: () => void,
-    stretch: boolean = false
-  ) {
-    Row({ space: 6 }) {
-      QhIcon({
-        name: icon,
-        color: selected ? qhColors(this.dark).primary : qhColors(this.dark).mutedStrong,
-        iconSize: 17
-      })
-      Text(label)
-        .minFontSize(9)
-        .maxFontSize(QhType.labelLargeSize)
-        .lineHeight(QhType.labelLargeLine)
-        .fontWeight(QhWeights.medium)
-        .fontColor(selected ? qhColors(this.dark).primaryPressed : qhColors(this.dark).mutedStrong)
-        .maxLines(2)
-    }
-    .width(stretch ? '100%' : undefined)
-    .constraintSize({ minHeight: QhControl.minTouch })
-    .padding({ left: 10, right: 10, top: 6, bottom: 6 })
-    .alignItems(VerticalAlign.Center)
-    .backgroundColor(selected
-      ? qhColors(this.dark).primarySoft
-      : qhColors(this.dark).surface)
-    .borderRadius(QhRadius.md)
-    .onClick(onTap)
-    .accessibilityText(label)
-  }
-
-  @Builder
   projectTool() {
     Row({ space: 6 }) {
       QhIcon({
@@ -701,31 +667,33 @@ export struct TaskEditorPage {
         }
       })
       Row() {
-        this.pill(
-          'calendar',
-          this.dateLabel(),
-          this.scheduleDate.length > 0,
-          () => {
+        TaskEditorDatePill({
+          icon: 'calendar',
+          label: this.dateLabel(),
+          selected: this.scheduleDate.length > 0,
+          dark: this.dark,
+          stretch: true,
+          onTap: () => {
             this.showDatePicker = true;
-          },
-          true
-        )
+          }
+        })
       }
       .layoutWeight(1)
       Row() {
-        this.pill(
-          'time',
-          this.scheduleTime.length > 0 ? this.scheduleTime : '设时间',
-          this.scheduleTime.length > 0,
-          () => {
+        TaskEditorDatePill({
+          icon: 'time',
+          label: this.scheduleTime.length > 0 ? this.scheduleTime : '设时间',
+          selected: this.scheduleTime.length > 0,
+          dark: this.dark,
+          stretch: true,
+          onTap: () => {
             if (this.scheduleDate.length === 0) {
               this.scheduleDate = todayIso();
               this.notifyDirty();
             }
             this.showTimePicker = true;
-          },
-          true
-        )
+          }
+        })
       }
       .width(108)
     }
@@ -963,14 +931,24 @@ export struct TaskEditorPage {
           this.showParentPicker = true;
         })
         Row({ space: QhSpacing.xs }) {
-          this.pill('calendar', this.endDate.length > 0 ? `至 ${this.endDate}` : '结束日期',
-            this.endDate.length > 0, () => {
+          TaskEditorDatePill({
+            icon: 'calendar',
+            label: this.endDate.length > 0 ? `至 ${this.endDate}` : '结束日期',
+            selected: this.endDate.length > 0,
+            dark: this.dark,
+            onTap: () => {
               this.showEndDatePicker = true;
-            })
-          this.pill('reminder', this.endTime.length > 0 ? this.endTime : '结束时间',
-            this.endTime.length > 0, () => {
+            }
+          })
+          TaskEditorDatePill({
+            icon: 'reminder',
+            label: this.endTime.length > 0 ? this.endTime : '结束时间',
+            selected: this.endTime.length > 0,
+            dark: this.dark,
+            onTap: () => {
               this.showEndTimePicker = true;
-            })
+            }
+          })
           if (this.endDate.length > 0 || this.endTime.length > 0) {
             QhTextButton({
               label: '清除',
@@ -1594,5 +1572,48 @@ export struct TaskEditorPage {
     }
     .width('100%')
     .height('100%')
+  }
+}
+
+@ComponentV2
+struct TaskEditorDatePill {
+  @Param icon: string = 'calendar';
+  @Param label: string = '';
+  @Param selected: boolean = false;
+  @Param dark: boolean = false;
+  @Param stretch: boolean = false;
+  @Event onTap: () => void = () => {};
+
+  build() {
+    Row({ space: 6 }) {
+      QhIcon({
+        name: this.icon,
+        color: this.selected
+          ? qhColors(this.dark).primary
+          : qhColors(this.dark).mutedStrong,
+        iconSize: 17
+      })
+      Text(this.label)
+        .minFontSize(9)
+        .maxFontSize(QhType.labelLargeSize)
+        .lineHeight(QhType.labelLargeLine)
+        .fontWeight(QhWeights.medium)
+        .fontColor(this.selected
+          ? qhColors(this.dark).primaryPressed
+          : qhColors(this.dark).mutedStrong)
+        .maxLines(2)
+    }
+    .width(this.stretch ? '100%' : undefined)
+    .constraintSize({ minHeight: QhControl.minTouch })
+    .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+    .alignItems(VerticalAlign.Center)
+    .backgroundColor(this.selected
+      ? qhColors(this.dark).primarySoft
+      : qhColors(this.dark).surface)
+    .borderRadius(QhRadius.md)
+    .onClick(() => {
+      this.onTap();
+    })
+    .accessibilityText(this.label)
   }
 }

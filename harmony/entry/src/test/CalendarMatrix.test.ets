@@ -6,6 +6,7 @@ import {
   buildMonthGridDates,
   filterMatrixTasksByCategories,
   matrixQuadrant,
+  searchMatrixTasks,
   shiftSelectedDateMonth,
   shiftMonth
 } from '../main/ets/data/CalendarMatrixLogic';
@@ -109,6 +110,18 @@ export default function calendarMatrixTest() {
         .assertEqual(2);
       expect(filterMatrixTasksByCategories([work, study, life], ['life'])[0].id)
         .assertEqual('life');
+    });
+
+    it('keepsMatrixSearchInsideSelectedCategories', 0, () => {
+      const work = task('work', '项目复盘', '2026-11-17', TaskPriority.high, 'work');
+      const study = task('study', '项目阅读', '2026-11-18', TaskPriority.medium, 'study');
+      const life = task('life', '项目采购', '2026-11-19', TaskPriority.low, 'life');
+      const scoped = searchMatrixTasks([work, study, life], ['work', 'study'], '项目');
+      expect(scoped.length).assertEqual(2);
+      expect(scoped[0].categoryId).assertEqual('work');
+      expect(scoped[1].categoryId).assertEqual('study');
+      expect(searchMatrixTasks([work, study, life], ['life'], '复盘').length)
+        .assertEqual(0);
     });
   });
 }

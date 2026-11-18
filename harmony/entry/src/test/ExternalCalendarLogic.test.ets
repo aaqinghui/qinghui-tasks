@@ -218,6 +218,13 @@ export default function externalCalendarLogicTest() {
       );
       expect(week.from).assertEqual('2026-11-16');
       expect(week.to).assertEqual('2026-11-22');
+      const list = externalCalendarWindow(
+        CalendarViewMode.list,
+        '2026-11-17',
+        '2026-11'
+      );
+      expect(list.from).assertEqual('2026-11-17');
+      expect(list.to).assertEqual('2026-11-23');
       expect(externalCalendarWindow(CalendarViewMode.year, '2026-11-17', '2026-11').isValid())
         .assertFalse();
       expect(externalWindowIsBounded(new ExternalEventWindow('2010-01-01', '2026-01-01')))

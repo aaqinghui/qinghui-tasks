@@ -10,9 +10,9 @@ import {
 } from '../theme/QinghuiTheme';
 import {
   buildMatrixBoard,
-  filterMatrixTasksByCategories,
   MatrixBoardData,
-  MatrixGroupData
+  MatrixGroupData,
+  searchMatrixTasks
 } from '../data/CalendarMatrixLogic';
 import { Task, TaskCategory, TaskPriority } from '../data/TaskModels';
 import { taskScheduleLabel } from '../data/TaskLogic';
@@ -188,13 +188,14 @@ export struct MatrixView {
   @Param dark: boolean = false;
   @Param largeFont: boolean = false;
   @Param selectedCategoryIds: string[] = [];
+  @Param query: string = '';
   @Event onToggleCategory: (categoryId: string) => void = (categoryId: string) => {};
   @Event onClearCategories: () => void = () => {};
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
   @Event onAddTask: () => void = () => {};
 
   private scopedTasks(): Task[] {
-    return filterMatrixTasksByCategories(this.tasks, this.selectedCategoryIds);
+    return searchMatrixTasks(this.tasks, this.selectedCategoryIds, this.query);
   }
 
   private board(): MatrixBoardData {
@@ -308,7 +309,9 @@ export struct MatrixView {
   build() {
     Stack({ alignContent: Alignment.BottomEnd }) {
       Column() {
-        this.filterStrip()
+        if (this.query.trim().length === 0) {
+          this.filterStrip()
+        }
         this.boardGrid()
       }
       .width('100%')
