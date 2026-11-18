@@ -11,7 +11,12 @@ import {
 import { GalleryFields } from '../data/GalleryData';
 import { Task, TaskCategory, TaskPriority, TaskProject, TaskTag } from '../data/TaskModels';
 import { formatLongDate, makeNewTask, todayIso } from '../data/TaskLogic';
-import { encodeReminderTimes } from '../data/TaskJson';
+import {
+  ChecklistItem,
+  encodeChecklistItems,
+  encodeReminderTimes,
+  newChecklistId
+} from '../data/TaskJson';
 import {
   ParsedQuickAdd,
   parseQuickAdd
@@ -24,6 +29,7 @@ import {
   QhButton,
   QhChip,
   QhIconButton,
+  QhTaskCheckbox,
   QhTextField,
   QhTextButton
 } from './QhPrimitives';
@@ -57,6 +63,7 @@ export struct TaskQuickAddSheet {
   @Local reminderTime: string = '';
   @Local priority: string = TaskPriority.none;
   @Local tagIds: string[] = [];
+  @Local checklistItems: ChecklistItem[] = [];
   @Local dateSuppressed: boolean = false;
   @Local timeSuppressed: boolean = false;
   @Local reminderSuppressed: boolean = false;
@@ -71,6 +78,7 @@ export struct TaskQuickAddSheet {
   @Local showCategoryPicker: boolean = false;
   @Local showPriorityPicker: boolean = false;
   @Local showTags: boolean = false;
+  @Local showChecklistEditor: boolean = false;
   @Local largeFont: boolean = false;
 
   aboutToAppear(): void {
@@ -303,6 +311,31 @@ export struct TaskQuickAddSheet {
     }
   }
 
+  private checklistCount(): number {
+    return this.checklistItems.filter((item: ChecklistItem) =>
+      item.title.trim().length > 0).length;
+  }
+
+  private addChecklistItem(): void {
+    this.checklistItems = this.checklistItems.concat([
+      new ChecklistItem(newChecklistId(), '', false)
+    ]);
+  }
+
+  private updateChecklistTitle(id: string, title: string): void {
+    this.checklistItems = this.checklistItems.map((item: ChecklistItem) =>
+      item.id === id ? new ChecklistItem(item.id, title, item.completed) : item);
+  }
+
+  private toggleChecklist(id: string, completed: boolean): void {
+    this.checklistItems = this.checklistItems.map((item: ChecklistItem) =>
+      item.id === id ? new ChecklistItem(item.id, item.title, completed) : item);
+  }
+
+  private removeChecklist(id: string): void {
+    this.checklistItems = this.checklistItems.filter((item: ChecklistItem) => item.id !== id);
+  }
+
   private draftTask(): Task {
     const projectId = this.effectiveProjectId();
     const categoryId = this.categoryId;
@@ -325,6 +358,7 @@ export struct TaskQuickAddSheet {
       : (this.endDate.length > 0 ? this.endDate : date);
     task.endTime = this.allDay ? '' : this.endTime;
     task.repeatJson = this.repeatJson;
+    task.checklistJson = encodeChecklistItems(this.checklistItems);
     if (this.allDay) {
       task.scheduleTime = '';
     }
@@ -646,6 +680,19 @@ export struct TaskQuickAddSheet {
         }
       })
       QuickAddToolButton({
+        icon: 'checklist',
+        value: this.checklistCount() > 0 ? `${this.checklistCount()}` : '',
+        selected: this.checklistCount() > 0,
+        dark: this.dark,
+        label: this.checklistCount() > 0
+          ? `待办，${this.checklistCount()} 项`
+          : '设置待办',
+        onTap: () => {
+          this.dismissKeyboard();
+          this.showChecklistEditor = true;
+        }
+      })
+      QuickAddToolButton({
         icon: 'folder_open',
         value: this.projectToolLabel,
         selected: this.effectiveProjectId() !== 'inbox',
@@ -673,6 +720,134 @@ export struct TaskQuickAddSheet {
     .width('100%')
     .height(QhControl.minTouch)
     .alignItems(VerticalAlign.Center)
+  }
+
+  @Builder
+  checklistEditor() {
+    Stack({ alignContent: Alignment.Bottom }) {
+      Column()
+        .width('100%')
+        .height('100%')
+        .backgroundColor(qhColors(this.dark).scrim)
+        .onClick(() => {
+          this.showChecklistEditor = false;
+        })
+      Column() {
+        Row() {
+          Text('待办事项')
+            .layoutWeight(1)
+            .fontSize(QhType.titleMediumSize)
+            .fontWeight(QhWeights.semibold)
+            .fontColor(qhColors(this.dark).ink)
+          QhIconButton({
+            icon: 'close',
+            label: '关闭待办编辑',
+            dark: this.dark,
+            onTap: () => {
+              this.showChecklistEditor = false;
+            }
+          })
+        }
+        .width('100%')
+        .height(52)
+        .padding({ left: 16, right: 8 })
+        Scroll() {
+          Column({ space: QhSpacing.xs }) {
+            if (this.checklistItems.length === 0) {
+              Text('暂无待办')
+                .width('100%')
+                .fontSize(QhType.bodyMediumSize)
+                .fontColor(qhColors(this.dark).muted)
+                .padding({ top: QhSpacing.lg, bottom: QhSpacing.lg })
+                .textAlign(TextAlign.Center)
+            } else {
+              ForEach(this.checklistItems, (item: ChecklistItem) => {
+                Row({ space: 2 }) {
+                  QhTaskCheckbox({
+                    checked: item.completed,
+                    dark: this.dark,
+                    primary: true,
+                    onCheckedChange: (checked: boolean) => {
+                      this.toggleChecklist(item.id, checked);
+                    }
+                  })
+                  TextInput({ text: item.title, placeholder: '待办事项' })
+                    .layoutWeight(1)
+                    .height(44)
+                    .fontSize(QhType.bodyMediumSize)
+                    .fontColor(item.completed
+                      ? qhColors(this.dark).muted
+                      : qhColors(this.dark).ink)
+                    .placeholderColor(qhColors(this.dark).muted)
+                    .caretColor(qhColors(this.dark).primary)
+                    .backgroundColor(qhColors(this.dark).transparent)
+                    .border({ width: 0 })
+                    .padding(0)
+                    .maxLength(300)
+                    .onChange((value: string) => {
+                      this.updateChecklistTitle(item.id, value);
+                    })
+                  QhIconButton({
+                    icon: 'close',
+                    label: '删除待办',
+                    dark: this.dark,
+                    buttonSize: 36,
+                    iconSize: 17,
+                    onTap: () => {
+                      this.removeChecklist(item.id);
+                    }
+                  })
+                }
+                .width('100%')
+                .constraintSize({ minHeight: 44 })
+                .alignItems(VerticalAlign.Center)
+              }, (item: ChecklistItem) => `${item.id}-${item.completed ? '1' : '0'}`)
+            }
+            Row() {
+              QhTextButton({
+                label: '添加待办',
+                dark: this.dark,
+                onTap: () => {
+                  this.addChecklistItem();
+                }
+              })
+              Blank()
+            }
+            .width('100%')
+            .margin({ top: QhSpacing.xs })
+          }
+          .width('100%')
+          .padding({ left: 16, right: 16, bottom: 12 })
+          .alignItems(HorizontalAlign.Start)
+        }
+        .layoutWeight(1)
+        .width('100%')
+        .scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.Spring)
+        Row() {
+          Blank()
+          QhButton({
+            label: '完成',
+            tone: 'primary',
+            dark: this.dark,
+            onTap: () => {
+              this.showChecklistEditor = false;
+            }
+          })
+        }
+        .width('100%')
+        .padding({ left: 16, right: 16, top: 4, bottom: 12 })
+      }
+      .width('100%')
+      .height('62%')
+      .padding({ top: 8 })
+      .backgroundColor(qhColors(this.dark).surface)
+      .borderRadius({ topLeft: QhRadius.xl, topRight: QhRadius.xl })
+      .onClick(() => {
+      })
+    }
+    .width('100%')
+    .height('100%')
   }
 
   @Builder
@@ -884,6 +1059,9 @@ export struct TaskQuickAddSheet {
           this.onClose();
         })
       this.sheetPanel()
+      if (this.showChecklistEditor) {
+        this.checklistEditor()
+      }
       if (this.showTags) {
         this.tagPicker()
       }
