@@ -215,7 +215,6 @@
     "深色和最大字号证据未完成，留待最终总验收。",
     "系统左缘约 16vp 返回手势区优先，应用有效抽屉手势区约为 16–24vp。"
   ],
-  "head": "1ab7a82",
   "hapSha256": "6e192661846a412f58a7c4c0d4ecd769efbb290d322924a86661d2f945df412b",
   "tests": {
     "hypium": {
@@ -230,5 +229,7 @@
       "fail": 0
     },
     "signedHapInstallStart": "pass"
-  }
+  },
+  "codeHead": "8188b17",
+  "evidenceHead": "2595cdd"
 }
