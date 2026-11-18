@@ -81,6 +81,7 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 | `QhEmptyState` | `QhFeedback.kt` | 72 圆底、28 图标、titleMedium/bodyMedium；今天通用页不再自绘空态 |
 | `QhDatePickerDialog` | `QhPickers.kt` | 全入口统一月历；跟手翻月且单次最多一月、年月快选、今天描边、可选快捷区和清除 |
 | `QhTimePickerDialog` | `QhPickers.kt` | 时/分滚轮、多格惯性甩动后吸附整格、高亮行和 `HH:mm` 预览 |
+| `QuickDateTimeSheet` | `QuickDateTimeSheet.kt` | 加号面板日期/时间段双页；共享月历与时间轮、时间点/范围、全天、提醒、重复和清除 |
 
 ## 4. 第一批页面收口
 
@@ -88,6 +89,7 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 也不再直接导入 Material3 `Icon`；审计结果均为 0：
 
 - `QuickAddDialog.kt`
+- `QuickDateTimeSheet.kt`
 - `QhTaskEditor.kt`
 - `QhTaskEditorTopBar.kt`
 - `QhTaskEditorAdvanced.kt`

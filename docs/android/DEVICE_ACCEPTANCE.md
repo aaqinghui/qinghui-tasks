@@ -460,3 +460,24 @@ tools/verify-android-external-calendar.sh --skip-build
 证据：`docs/android/evidence/external-calendar/`，9 张截图和
 `verification.json`。截图均为 1170×2532，报告记录场景状态、表计数和 SHA-256。
 详细说明见 `docs/android/EXTERNAL_CALENDAR_E2E.md`。
+
+## 16. 新建任务面板与日期/时间段 Sheet
+
+日期：2026-11-19。设备：`emulator-5556`，390×844 逻辑视口
+（1170×2532 / 480dpi），仅使用 `emulator-5556`。
+
+- 加号主面板改为图标属性行：日程、优先级、标签、清单、更多；未选时不显示中文
+  属性名，选中日期后在日历图标旁显示蓝色日期与时间。
+- 日期与时间段共用 `QuickDateTimeSheet`：顶部日期/时间段页签、共享跟手月历、
+  年月快选、时间轮、提醒、重复、全天和固定红色清除。
+- 时间段写入任务的 `dueDate/dueTime/endDate/endTime`；一条合成任务已通过 SQLite
+  核对为同日起止时间和 1 小时时长，核对后删除。
+- Dialog 窗口动画置 0，创建时立即 focus，并使用 `SOFT_INPUT_ADJUST_RESIZE`；
+  内容层统一做 24dp 上移和 IME inset 动画。
+- `InteractionRegressionTest` 52/52 通过，122.216 秒；`testDebugUnitTest`、
+  `lintDebug`、`assembleRelease`、`assembleDebug`、
+  `assembleDebugAndroidTest` 通过。
+- 已走查 390×844 浅色、深色和 200% 字号；200% 字号下日期/时间卡改为纵向排列
+  并允许内部滚动。
+- 残余限制：Task 没有独立“全天”字段，全天时间段以同日、空起止时间表达；
+  不修改现有 schema/API。
