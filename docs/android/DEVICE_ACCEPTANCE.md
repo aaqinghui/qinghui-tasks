@@ -500,3 +500,37 @@ tools/verify-android-external-calendar.sh --skip-build
   `lintDebug`、`assembleRelease`、`assembleDebug`、
   `assembleDebugAndroidTest` 通过。
 - 已走查时间轮 `00:00`、`00:59`、`23:59`，加号待办、编辑底部保存及 200% 字号。
+
+### 17.1 Tier A Release 性能核验（未通过）
+
+2026-11-19 独立核验。安装包为 R8 Release `1.2.0 (20)`，使用 500 条同日任务；
+安装后执行
+`cmd package compile -m speed-profile -f com.qinghui.tasks`，每组运行前
+`pm clear` 并重新写入测试数据。设备为 `emulator-5556`（AVD
+`qinghui_visual_api36`，Android 16 / API 36，arm64；1170×2532 / 480dpi）。
+guest 报告 `ro.hardware.egl=emulation`，属于模拟器渲染环境，结果不能替代
+实体机或稳定硬件加速设备上的性能结论。
+
+| 验收项 | 结果 | 门禁 | 结论 |
+| --- | ---: | ---: | --- |
+| 快速录入三个焦点切换的 IME 间隙 | `0px` | `<=3px` | 通过 |
+| 点击到辅助内容中位 | `252.59ms` | 仅记录 | — |
+| 点击到辅助内容最大 | `398.66ms` | `<300ms` | 未通过 |
+| Tab 窗口帧 P95 | `52.64ms` | `<=25ms` | 未通过 |
+| 月历展开窗口帧 P95 | `66.96ms` | `<=25ms` | 未通过 |
+
+`DevicePerformanceTest` 已完成执行并采集到上述指标，但点击最大耗时、Tab 和月历
+展开帧 P95 均未达到红线。结果与 `docs/PERFORMANCE.md` 已记录的模拟器 GPU 和
+尾延迟限制一致，不能据此认定本次代码回归，也不能把 Tier A 性能门禁标记为通过。
+本轮交互功能验收通过，性能门禁仍未闭环，因此暂不标记为可合并或可发布；需在
+实体机或稳定硬件加速设备上按同一 500 条任务、`speed-profile` 和清理数据条件
+重建基线。
+
+标准设备回归前必须先恢复并确认字体缩放为 `1.0`。本轮验收结束后设备曾留在
+`font_scale=2.0`，导致首轮 3 项无关测试失败；恢复后 `InteractionRegressionTest`
+54/54 通过。
+
+```bash
+adb -s emulator-5556 shell settings put system font_scale 1.0
+adb -s emulator-5556 shell settings get system font_scale
+```
