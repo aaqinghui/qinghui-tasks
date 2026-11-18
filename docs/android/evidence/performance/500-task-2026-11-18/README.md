@@ -10,7 +10,10 @@
 - 模拟器启动参数：`-gpu host`；guest 报告 `ro.hardware.egl=emulation`
 - 安装包：`1.2.0 (20)`，R8 Release
 - Release SHA-256：`2562082e2e8d0765f8c34999b9bf1c05e7e278c0393148061ef5c37d61179087`
-- device-tests SHA-256：`c0f91c0957a8cbff6e3b01ef22e4feb524b99096cc31cdc05b19f8ef97bcbcc2`
+- 分 Tab 运行（`optimized-1..3`）device-tests SHA-256：
+  `c0f91c0957a8cbff6e3b01ef22e4feb524b99096cc31cdc05b19f8ef97bcbcc2`
+- 合并 Tab 运行（`optimized-4-aggregate`）device-tests SHA-256：
+  `dddf6ba0829bf9e1ae647736a494a3880b6448c6b9f82089e164ef564875757f`
 
 每组数据前均执行：
 
