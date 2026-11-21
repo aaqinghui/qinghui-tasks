@@ -37,11 +37,11 @@
 
 图标预览与浅色/深色 Gallery：
 
-![统一图标总览](evidence/icons/qh-icons-overview.png)
+截图：统一图标总览（保存在本机或 CI 外部制品，不提交 Git）
 
-![Gallery 图标浅色](evidence/icons/gallery-light.png)
+截图：Gallery 图标浅色（保存在本机或 CI 外部制品，不提交 Git）
 
-![Gallery 图标深色](evidence/icons/gallery-dark.png)
+截图：Gallery 图标深色（保存在本机或 CI 外部制品，不提交 Git）
 
 本轮执行了 500 条 Release 设备用例，但帧 P95 未达到性能红线，因此不把完整
 500 条性能门禁标记为通过。
@@ -62,11 +62,11 @@
 
 截图：
 
-![Gallery 浅色](evidence/gallery-light.png)
+截图：Gallery 浅色（保存在本机或 CI 外部制品，不提交 Git）
 
-![Gallery 深色](evidence/gallery-dark.png)
+截图：Gallery 深色（保存在本机或 CI 外部制品，不提交 Git）
 
-![Gallery 任务行与反馈状态](evidence/gallery-states.png)
+截图：Gallery 任务行与反馈状态（保存在本机或 CI 外部制品，不提交 Git）
 
 ## 3. 页面金标
 

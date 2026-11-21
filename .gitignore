@@ -19,3 +19,12 @@ server/.venv/
 # Generated external-calendar E2E server and intermediate evidence
 /tools/external-calendar-e2e-server/external-calendar-e2e-server
 /docs/android/evidence/external-calendar/.work/
+# Generated UI screenshots belong in local or CI artifacts, not Git.
+docs/**/evidence/**/*.png
+docs/**/evidence/**/*.jpg
+docs/**/evidence/**/*.jpeg
+docs/**/evidence/**/*.webp
+docs/**/evidence/**/*.gif
+docs/redesign/*.png
+prototype/preview*.png
+!docs/harmony/evidence/agc/icon-512.png
