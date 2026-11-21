@@ -94,17 +94,17 @@ ICS 以设备当天为基准动态生成：
 | `09-restart-recovered.png` | 重启后的缓存恢复 |
 | `verification.json` | 场景结果、计数、截图 SHA-256 和脱敏声明 |
 
-![订阅列表](evidence/external-calendar/01-subscription-list.png)
+截图：订阅列表（保存在本机或 CI 外部制品，不提交 Git）
 
-![新增订阅](evidence/external-calendar/02-add-subscription.png)
+截图：新增订阅（保存在本机或 CI 外部制品，不提交 Git）
 
-![日历只读展示](evidence/external-calendar/04-calendar-readonly.png)
+截图：日历只读展示（保存在本机或 CI 外部制品，不提交 Git）
 
-![只读详情](evidence/external-calendar/05-event-detail.png)
+截图：只读详情（保存在本机或 CI 外部制品，不提交 Git）
 
-![错误保留缓存](evidence/external-calendar/06-error-retains-cache.png)
+截图：错误保留缓存（保存在本机或 CI 外部制品，不提交 Git）
 
-![删除订阅](evidence/external-calendar/08-subscription-deleted.png)
+截图：删除订阅（保存在本机或 CI 外部制品，不提交 Git）
 
 截图原始像素均为 1170×2532，对应 390×844 逻辑视口。
 
