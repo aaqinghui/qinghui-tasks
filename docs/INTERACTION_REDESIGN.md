@@ -236,40 +236,40 @@
 
 ### 截图
 
-![任务页](redesign/tasks.png)
+截图：任务页（保存在本机或 CI 外部制品，不提交 Git）
 
-![日历月视图](redesign/calendar.png)
+截图：日历月视图（保存在本机或 CI 外部制品，不提交 Git）
 
-![月历展开当天任务](redesign/calendar-expanded.png)
+截图：月历展开当天任务（保存在本机或 CI 外部制品，不提交 Git）
 
-![简约月历](redesign/calendar-compact.png)
+截图：简约月历（保存在本机或 CI 外部制品，不提交 Git）
 
-![矩阵](redesign/matrix.png)
+截图：矩阵（保存在本机或 CI 外部制品，不提交 Git）
 
-![快速录入](redesign/quick-add.png)
+截图：快速录入（保存在本机或 CI 外部制品，不提交 Git）
 
-![任务编辑](redesign/task-editor.png)
+截图：任务编辑（保存在本机或 CI 外部制品，不提交 Git）
 
-![侧栏](redesign/drawer.png)
+截图：侧栏（保存在本机或 CI 外部制品，不提交 Git）
 
 ### 0.5.0 验收截图
 
-![浅色设置页](redesign/settings-light-050.png)
+截图：浅色设置页（保存在本机或 CI 外部制品，不提交 Git）
 
-![深色设置页](redesign/settings-dark-050.png)
+截图：深色设置页（保存在本机或 CI 外部制品，不提交 Git）
 
-![单 Tab 配置](redesign/single-tab-settings-050.png)
+截图：单 Tab 配置（保存在本机或 CI 外部制品，不提交 Git）
 
-![日程月历展开任务](redesign/calendar-expanded-050.png)
+截图：日程月历展开任务（保存在本机或 CI 外部制品，不提交 Git）
 
-![200% 字体设置页](redesign/settings-font-200-050.png)
+截图：200% 字体设置页（保存在本机或 CI 外部制品，不提交 Git）
 
-![今日小组件](redesign/widget-050.png)
+截图：今日小组件（保存在本机或 CI 外部制品，不提交 Git）
 
 ### 0.5.1 验收截图
 
-![矩阵任务卡](redesign/matrix-051.png)
+截图：矩阵任务卡（保存在本机或 CI 外部制品，不提交 Git）
 
-![月历展开任务](redesign/calendar-expanded-051.png)
+截图：月历展开任务（保存在本机或 CI 外部制品，不提交 Git）
 
-![快速录入贴合键盘](redesign/quick-add-051.png)
+截图：快速录入贴合键盘（保存在本机或 CI 外部制品，不提交 Git）
