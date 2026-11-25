@@ -48,7 +48,7 @@ type organizerTag struct {
 	Color     string `json:"color,omitempty"`
 }
 
-var tagColorPattern = regexp.MustCompile("^(#[a-fA-F0-9]{6}|#[a-fA-F0-9]{8})$")
+var organizerColorPattern = regexp.MustCompile("^(#[a-fA-F0-9]{6}|#[a-fA-F0-9]{8})$")
 
 func validOrganizerID(id string) bool {
 	return validProjectText(id, 64) && id == strings.TrimSpace(id) && id != "." && id != ".." && !strings.Contains(id, "/")
@@ -73,6 +73,8 @@ func normalizeOrganizerData(kind, id string, raw json.RawMessage) (json.RawMessa
 		return nil, fmt.Errorf("Invalid organizer ID")
 	}
 	switch kind {
+	case "boardColumns":
+		return normalizeBoardColumns(id, raw)
 	case "dayPlan":
 		var data dayPlanData
 		if !validDay(id) || strictJSON(raw, &data) != nil || data.Items == nil || len(data.Items) > 500 {
@@ -137,13 +139,24 @@ func normalizeOrganizerData(kind, id string, raw json.RawMessage) (json.RawMessa
 			return nil, fmt.Errorf("Invalid tag")
 		}
 		data.Name = strings.TrimSpace(data.Name)
-		if !validOrganizerID(data.ProjectID) || !validProjectText(data.Name, 120) || (data.Color != "" && !tagColorPattern.MatchString(data.Color)) {
+		if !validOrganizerID(data.ProjectID) || !validProjectText(data.Name, 120) || (data.Color != "" && !organizerColorPattern.MatchString(data.Color)) {
 			return nil, fmt.Errorf("Invalid tag data")
 		}
 		return json.Marshal(data)
 	default:
 		return nil, fmt.Errorf("Unsupported organizer kind")
 	}
+}
+
+func activeOrganizerProject(tx *gorm.DB, workspace, id string) error {
+	var project store.Project
+	if err := tx.Select("id, archived").Take(&project, "workspace_id = ? AND id = ? AND deleted_at IS NULL", workspace, id).Error; err != nil {
+		return err
+	}
+	if project.Archived {
+		return fmt.Errorf("%w: Project is archived", errInvariant)
+	}
+	return nil
 }
 
 func validateDayPlanTasks(tx *gorm.DB, workspace string, data json.RawMessage) error {

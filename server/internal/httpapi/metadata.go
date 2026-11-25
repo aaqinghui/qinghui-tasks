@@ -82,22 +82,9 @@ func (s *Server) metadataPayload(tx *gorm.DB, workspace store.Workspace) (map[st
 			"collapsed": folder.Collapsed, "version": folder.Version,
 		})
 	}
-	var columns []store.KanbanColumn
-	if err := tx.Where("workspace_id = ? AND deleted_at IS NULL", workspace.ID).
-		Order("sort_order").Order("name").Find(&columns).Error; err != nil {
+	columnItems, err := metadataBoardColumns(tx, workspace.ID)
+	if err != nil {
 		return nil, err
-	}
-	columnItems := make([]map[string]any, 0, len(columns))
-	for _, column := range columns {
-		id := column.ID
-		if index := strings.LastIndex(id, "__"); index >= 0 {
-			id = id[index+2:]
-		}
-		columnItems = append(columnItems, map[string]any{
-			"id": id, "projectId": column.ProjectID, "name": column.Name,
-			"color": column.Color, "icon": column.Icon, "isFixed": column.IsFixed,
-			"sort": column.SortOrder,
-		})
 	}
 	var filters []store.SavedFilter
 	if err := tx.Where("workspace_id = ? AND deleted_at IS NULL", workspace.ID).

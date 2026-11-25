@@ -162,3 +162,45 @@ func TestPlanningDeadlineAndExplicitRestore(t *testing.T) {
 		t.Fatal(replay)
 	}
 }
+
+func TestProjectBoardAcrossMetadataAndOrganizer(t *testing.T) {
+	server, cleanup := newTestAPI(t)
+	defer cleanup()
+	c := planningCaller{t, server.Client(), server.URL, nil}
+	c.call("POST", "/v1/projects", map[string]any{"id": "trips", "name": "差旅", "mutationId": "create-trips", "baseVersion": 0, "updatedAt": 1790000000000}, 201)
+	waiting := map[string]any{"id": "waiting", "name": "等回复", "sort": 20, "projectId": "trips", "icon": "🕒"}
+	preparing := map[string]any{"id": "ready", "name": "待出发", "sort": 10, "color": "#123456"}
+	data := map[string]any{"columns": []any{waiting, preparing}}
+	c.put("boardColumns", "missing", "hidden-board", 0, map[string]any{"columns": []any{}}, 404)
+	c.put("boardColumns", "trips", "bad-column", 0, map[string]any{"columns": []any{waiting, waiting}}, 400)
+	layout := c.put("boardColumns", "trips", "layout-prepare", 0, data, 200)
+	got := arr(obj(obj(layout, "entity"), "data"), "columns")
+	if len(got) != 2 || got[0].(map[string]any)["id"] != "ready" || got[1].(map[string]any)["name"] != "等回复" {
+		t.Fatal(got)
+	}
+	changes := c.call("GET", "/v1/organizer/changes?since=1", nil, 200)
+	if list := arr(changes, "changes"); len(list) != 1 || !reflect.DeepEqual(list[0], layout) {
+		t.Fatal(changes)
+	}
+	read := func() ([]string, int) {
+		meta := c.call("GET", "/v1/metadata", nil, 200)
+		var ids []string
+		inbox := 0
+		for _, item := range arr(meta, "kanbanStatuses") {
+			column := item.(map[string]any)
+			if column["projectId"] == "trips" {
+				ids = append(ids, column["id"].(string))
+			} else if column["projectId"] == "inbox" {
+				inbox++
+			}
+		}
+		return ids, inbox
+	}
+	if ids, inbox := read(); inbox != 5 || !reflect.DeepEqual(ids, []string{"ready", "waiting"}) {
+		t.Fatalf("board metadata: %v, inbox: %d", ids, inbox)
+	}
+	c.put("boardColumns", "trips", "reset-board", 1, map[string]any{"columns": []any{}}, 200)
+	if ids, inbox := read(); len(ids) != 0 || inbox != 5 {
+		t.Fatalf("reset board: %v, inbox: %d", ids, inbox)
+	}
+}

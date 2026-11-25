@@ -131,6 +131,11 @@ func applyOrganizer(tx *gorm.DB, workspaceID, actor, kind, id string, cmd organi
 				return result, err
 			}
 		}
+		if kind == "boardColumns" {
+			if err := activeOrganizerProject(tx, workspaceID, id); err != nil {
+				return result, err
+			}
+		}
 		now := time.Now().UTC().Truncate(time.Millisecond)
 		entity := organizerEntity{Kind: kind, ID: id, Version: current.Version + 1, ModifiedAt: millis(now), Data: data}
 		if err := saveOrganizer(tx, workspaceID, entity, found, now); err != nil {
@@ -193,12 +198,8 @@ func finalTagData(tx *gorm.DB, workspace string, current organizerEntity, found 
 			data.Color = prior.Color
 		}
 	}
-	var project store.Project
-	if err := tx.Select("id, archived").Take(&project, "workspace_id = ? AND id = ? AND deleted_at IS NULL", workspace, data.ProjectID).Error; err != nil {
+	if err := activeOrganizerProject(tx, workspace, data.ProjectID); err != nil {
 		return nil, err
-	}
-	if project.Archived {
-		return nil, fmt.Errorf("%w: Project is archived", errInvariant)
 	}
 	if data.Color == "" {
 		data.Color = "#4772FA"
@@ -250,7 +251,7 @@ func (s *Server) organizerChanges(w http.ResponseWriter, r *http.Request) {
 	}
 	workspace := principalFromContext(r.Context()).Workspace
 	var rows []store.SyncChange
-	if err := s.DB.Where("workspace_id = ? AND entity_type IN ? AND revision > ? AND revision <= ?", workspace.ID, []string{"project", "tag", "dayPlan", "listTemplate"}, since, workspace.Revision).Order("revision").Limit(limit + 1).Find(&rows).Error; err != nil {
+	if err := s.DB.Where("workspace_id = ? AND entity_type IN ? AND revision > ? AND revision <= ?", workspace.ID, []string{"project", "tag", "dayPlan", "listTemplate", "boardColumns"}, since, workspace.Revision).Order("revision").Limit(limit + 1).Find(&rows).Error; err != nil {
 		internalError(w, err)
 		return
 	}
