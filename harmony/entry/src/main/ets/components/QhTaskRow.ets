@@ -27,7 +27,6 @@ export struct QhTaskRow {
   @Param repeatActionLabel: string = '';
   @Param selectionMode: boolean = false;
   @Param selected: boolean = false;
-  @Param selectionAllowed: boolean = true;
   @Param depth: number = 0;
   @Param dragEnabled: boolean = false;
   @Param dragging: boolean = false;
@@ -161,7 +160,6 @@ export struct QhTaskRow {
             checked: this.selectionMode ? this.selected : this.task.completed,
             dark: this.dark,
             primary: this.selectionMode,
-            isEnabled: !this.selectionMode || this.selectionAllowed,
             accessibilityLabel: this.selectionMode
               ? `${this.selected ? '取消选择' : '选择'}：${this.task.title}`
               : (this.task.completed ? `取消完成：${this.task.title}` : `完成：${this.task.title}`),

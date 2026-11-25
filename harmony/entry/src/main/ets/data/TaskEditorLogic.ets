@@ -1,4 +1,9 @@
-import { addDaysIso, daysBetweenIso, isValidIsoDate } from './RepeatProjection';
+import {
+  addDaysIso,
+  daysBetweenIso,
+  isValidIsoDate,
+  sanitizeInheritedRepeatProjectOverrides
+} from './RepeatProjection';
 import { cloneTask } from './TaskLogic';
 import { Task, TaskTag } from './TaskModels';
 
@@ -62,5 +67,8 @@ export function withTaskProject(
   moved.tagIds = task.tagIds.filter((id: string) => availableTagIds.has(id));
   moved.kanbanStatus = '';
   moved.sortOrder = 0;
+  if (task.repeatSeriesId.length === 0 && task.repeatJson.length > 0) {
+    moved.repeatJson = sanitizeInheritedRepeatProjectOverrides(task.repeatJson, availableTagIds);
+  }
   return moved;
 }

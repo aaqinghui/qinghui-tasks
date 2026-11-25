@@ -250,10 +250,11 @@ export struct TaskEditorPage {
       updated.checklistJson = encodeChecklistItems(this.checklistItems);
       updated.remindersJson = encodeReminderTimes(this.reminderTimes);
       updated.tagIds = this.tagIds.slice();
+      const editOccurrence = this.isRepeatOccurrence && !this.editWholeSeries;
+      updated.repeatJson = editOccurrence ? this.repeatSeries.repeatJson : this.repeatJson;
       updated = withTaskProject(updated, this.projectId, projectTagIds(this.tags, this.projectId));
       let saved: Task;
-      if (this.isRepeatOccurrence && !this.editWholeSeries) {
-        updated.repeatJson = this.repeatSeries.repeatJson;
+      if (editOccurrence) {
         const series = withRepeatInstanceEdits(
           this.repeatSeries,
           this.repeatInstanceDate,
@@ -261,7 +262,6 @@ export struct TaskEditorPage {
         );
         saved = await TaskRepository.shared().saveTask(series, false);
       } else {
-        updated.repeatJson = this.repeatJson;
         saved = await TaskRepository.shared().saveTask(updated, this.newDraft);
       }
       this.lastDirty = false;

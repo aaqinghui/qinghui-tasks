@@ -166,6 +166,14 @@ const EXTERNAL_LOG_DOMAIN: number = 0x0000;
 // HarmonyOS API 26 caps the system font scale at 1.45; Android switches at 1.5.
 const LARGE_FONT_SCALE: number = 1.4;
 
+interface TaskBatchRequest {
+  readonly action: TaskBatchAction;
+  readonly value: string;
+  readonly targets: TaskBatchTarget[];
+  readonly seriesIds: Set<string>;
+  readonly generation: number;
+}
+
 @Entry
 @ComponentV2
 struct Index {
@@ -253,6 +261,7 @@ struct Index {
   @Local moreSheetOpen: boolean = false;
   @Local taskSelection: TaskListSelection = new TaskListSelection();
   @Local batchAction: TaskBatchAction | undefined = undefined;
+  @Local batchSeriesConfirmation: TaskBatchRequest | undefined = undefined;
   @Local batchProjects: TaskProject[] = [];
   @Local batchBusy: boolean = false;
   @Local taskSortSheetOpen: boolean = false;
@@ -485,6 +494,10 @@ struct Index {
     }
     if (this.quickActionTask !== undefined) {
       this.quickActionTask = undefined;
+      return true;
+    }
+    if (this.batchSeriesConfirmation !== undefined) {
+      this.batchSeriesConfirmation = undefined;
       return true;
     }
     if (this.batchAction !== undefined) {
@@ -1318,6 +1331,7 @@ struct Index {
     this.taskSelection.active = false;
     this.taskSelection.ids = new Set<string>();
     this.batchAction = undefined;
+    this.batchSeriesConfirmation = undefined;
     this.batchProjects = [];
   }
 
@@ -1330,10 +1344,6 @@ struct Index {
 
   private toggleTaskSelection(task: Task): void {
     if (this.batchBusy) {
-      return;
-    }
-    if (isBatchSeries(task)) {
-      this.showSnackbar('重复系列请在任务详情中编辑。可从日期视图选择单次任务。', '', '');
       return;
     }
     const ids = new Set<string>(this.taskSelection.ids);
@@ -1366,7 +1376,7 @@ struct Index {
   }
 
   private openBatchAction(action: TaskBatchAction): void {
-    if (this.batchBusy || this.taskSelection.ids.size === 0) {
+    if (this.batchBusy || this.batchSeriesConfirmation !== undefined || this.taskSelection.ids.size === 0) {
       return;
     }
     if (action === TaskBatchAction.move) {
@@ -1376,18 +1386,45 @@ struct Index {
     this.batchAction = action;
   }
 
-  private async applyTaskSelection(action: TaskBatchAction, value: string): Promise<void> {
+  private proposeTaskBatch(action: TaskBatchAction, value: string): void {
     this.batchAction = undefined;
-    if (this.batchBusy) {
+    if (!this.taskSelection.active || this.batchBusy || this.batchSeriesConfirmation !== undefined) {
+      return;
+    }
+    const tasks = this.visibleSelectedTasks();
+    const request: TaskBatchRequest = {
+      action: action,
+      value: value,
+      targets: tasks.map((task: Task) => new TaskBatchTarget(task)),
+      seriesIds: new Set<string>(tasks.filter(isBatchSeries).map((task: Task) => task.id)),
+      generation: this.selectionGeneration
+    };
+    if (request.seriesIds.size > 0) {
+      this.batchSeriesConfirmation = request;
+    } else {
+      this.submitTaskBatch(request);
+    }
+  }
+
+  private confirmTaskBatch(): void {
+    const request = this.batchSeriesConfirmation;
+    this.batchSeriesConfirmation = undefined;
+    if (request !== undefined) {
+      this.submitTaskBatch(request);
+    }
+  }
+
+  private async submitTaskBatch(request: TaskBatchRequest): Promise<void> {
+    if (!this.taskSelection.active || this.batchBusy || request.targets.length === 0) {
       return;
     }
     this.batchBusy = true;
     const repository = TaskRepository.shared();
-    const generation = this.selectionGeneration;
-    const targets = this.visibleSelectedTasks().map((task: Task) => new TaskBatchTarget(task));
     try {
-      const result = await repository.applyTaskBatch(targets, action, value, generation);
-      if (generation !== repository.accountGeneration) {
+      const result = await repository.applyTaskBatch(
+        request.targets, request.action, request.value, request.generation, request.seriesIds
+      );
+      if (request.generation !== repository.accountGeneration) {
         return;
       }
       const skipped = result.skippedCount > 0 ? `，跳过 ${result.skippedCount} 项已失效的选择` : '';
@@ -1396,7 +1433,7 @@ struct Index {
         return;
       }
       this.resetTaskSelection();
-      const label = action === TaskBatchAction.move ? '移动' : '改期';
+      const label = request.action === TaskBatchAction.move ? '移动' : '改期';
       this.showSnackbar(`已${label} ${result.changedCount} 项任务${skipped}`, GallerySnackbar.action, '', result);
       this.consumePendingLaunches();
     } catch (error) {
@@ -2715,7 +2752,7 @@ struct Index {
               this.batchAction = undefined;
             },
             onSelect: (date: string) => {
-              this.applyTaskSelection(TaskBatchAction.reschedule, date);
+              this.proposeTaskBatch(TaskBatchAction.reschedule, date);
             }
           })
         }
@@ -2733,10 +2770,37 @@ struct Index {
           onSelect: (index: number) => {
             const project = this.batchProjects[index];
             if (project !== undefined) {
-              this.applyTaskSelection(TaskBatchAction.move, project.id);
+              this.proposeTaskBatch(TaskBatchAction.move, project.id);
             }
           }
         })
+      }
+      if (this.batchSeriesConfirmation !== undefined) {
+        Stack({ alignContent: Alignment.Center }) {
+          Column()
+            .width('100%')
+            .height('100%')
+            .backgroundColor(qhColors(this.dark).scrim)
+            .onClick(() => {
+              this.batchSeriesConfirmation = undefined;
+            })
+          QhDialog({
+            dark: this.dark,
+            title: '修改整个系列？',
+            body: `所选包含 ${this.batchSeriesConfirmation?.seriesIds.size ?? 0} 个重复系列。确认后将修改整个系列。所选单次事项仍只修改本次。`,
+            confirmLabel: '确认修改',
+            cancelLabel: '取消',
+            confirmTone: 'primary',
+            onCancel: () => {
+              this.batchSeriesConfirmation = undefined;
+            },
+            onConfirm: () => {
+              this.confirmTaskBatch();
+            }
+          })
+        }
+        .width('100%')
+        .height('100%')
       }
       if (this.calendarMenuOpen && this.activeSection === MainSection.calendar) {
         Stack({ alignContent: Alignment.TopEnd }) {

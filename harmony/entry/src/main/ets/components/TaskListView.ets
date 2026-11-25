@@ -9,7 +9,6 @@ import {
   TaskViewData
 } from '../data/TaskModels';
 import { QhEmptyState, QhSectionHeader } from './QhBusiness';
-import { isBatchSeries } from '../data/TaskBatchLogic';
 import { QhTaskRow } from './QhTaskRow';
 import { TASK_LIST_VIEWPORT_ID, TaskDragRect, TaskListReorder } from './TaskListReorder';
 import {
@@ -314,7 +313,6 @@ struct TaskSectionCard {
             task: task,
             selectionMode: this.selection.active,
             selected: this.selection.active && this.selection.ids.has(task.id),
-            selectionAllowed: !this.selection.active || !isBatchSeries(task),
             depth: this.orderData.taskDepths.get(task.id) ?? 0,
             dragEnabled: this.reorderEnabled && this.orderData.reorderableIds.has(task.id) && !this.selection.active,
             dragging: this.reorder.sourceId === task.id,
@@ -388,7 +386,6 @@ struct FutureGroupCard {
             task: task,
             selectionMode: this.selection.active,
             selected: this.selection.active && this.selection.ids.has(task.id),
-            selectionAllowed: !this.selection.active || !isBatchSeries(task),
             categories: this.categories,
             tags: this.tags,
             today: this.today,
@@ -435,7 +432,6 @@ struct FutureGroupCard {
                 task: task,
                 selectionMode: this.selection.active,
                 selected: this.selection.active && this.selection.ids.has(task.id),
-                selectionAllowed: !this.selection.active || !isBatchSeries(task),
                 categories: this.categories,
                 tags: this.tags,
                 today: this.today,

@@ -671,6 +671,33 @@ function serializeRepeatConfig(config: RepeatConfig): string {
   return JSON.stringify(config);
 }
 
+export function sanitizeInheritedRepeatProjectOverrides(raw: string, allowedTags: Set<string>): string {
+  const config = parseRepeatConfig(raw);
+  const instances = config?.instances;
+  if (config?.enabled !== true || instances === undefined || instances === null) {
+    return raw;
+  }
+  let changed = false;
+  Object.keys(instances).forEach((originalDate: string) => {
+    const state = instances[originalDate];
+    if (state === undefined || state === null || state.projectId !== undefined) {
+      return;
+    }
+    if (Array.isArray(state.tagIds)) {
+      const tags = state.tagIds.filter((id: string) => allowedTags.has(id));
+      if (tags.length !== state.tagIds.length) {
+        state.tagIds = tags;
+        changed = true;
+      }
+    }
+    if (typeof state.kanbanStatus === 'string' && state.kanbanStatus.length > 0) {
+      state.kanbanStatus = null;
+      changed = true;
+    }
+  });
+  return changed ? serializeRepeatConfig(config) : raw;
+}
+
 export function withRepeatInstanceCompleted(
   task: Task,
   originalDate: string,

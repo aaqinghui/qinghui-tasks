@@ -82,10 +82,19 @@ export function planTaskBatch(
   value: string,
   tags: Set<string>,
   now: number,
-  generation: number
+  generation: number,
+  confirmedSeriesIds: Set<string> = new Set<string>()
 ): TaskBatchResult {
   if (action === TaskBatchAction.reschedule && !isValidIsoDate(value)) {
     throw new Error('请选择有效日期');
+  }
+  const wholeTasks = new Set<string>(
+    targets.filter((target: TaskBatchTarget) => target.originalDate.length === 0)
+      .map((target: TaskBatchTarget) => target.entityId)
+  );
+  if (targets.some((target: TaskBatchTarget) =>
+    target.originalDate.length > 0 && wholeTasks.has(target.entityId))) {
+    throw new Error('请分别操作重复系列和单次事项');
   }
   const plan = new TaskBatchResult(generation);
   const byId = new Map<string, Task>();
@@ -108,9 +117,12 @@ export function planTaskBatch(
     const row = change === undefined ? before : change.after;
     const isInstance = target.originalDate.length > 0;
     const task = isInstance ? repeatOccurrence(row, target.originalDate) : row;
-    if (task === undefined || isBatchSeries(task)) {
+    if (task === undefined) {
       plan.skippedCount += 1;
       return;
+    }
+    if (isBatchSeries(task) && !confirmedSeriesIds.has(before.id)) {
+      throw new Error('请先确认要修改的重复系列');
     }
     const updated = applyBatchAction(task, action, value, tags);
     if (updated === task) {

@@ -432,7 +432,8 @@ export class TaskRepository {
     targets: TaskBatchTarget[],
     action: TaskBatchAction,
     value: string,
-    generation: number
+    generation: number,
+    confirmedSeriesIds: Set<string>
   ): Promise<TaskBatchResult> {
     const plan = await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<TaskBatchResult> => {
       this.requireAccount(generation);
@@ -441,7 +442,7 @@ export class TaskRepository {
       const tags = action === TaskBatchAction.move
         ? await this.targetProjectTags(transaction, value)
         : new Set<string>();
-      const result = planTaskBatch(targets, tasks, action, value, tags, Date.now(), generation);
+      const result = planTaskBatch(targets, tasks, action, value, tags, Date.now(), generation, confirmedSeriesIds);
       this.requireAccount(generation);
       await this.writeTaskChanges(transaction, result.changed);
       return result;
