@@ -1258,7 +1258,7 @@ private fun QinghuiApp(
                         MatrixPageHeader(
                             tasks = currentTasks,
                             query = query,
-                            searchOpen = searchOpen,
+                            searchOpen = searchOpen && mainSection == activeSection && !drawerVisible,
                             filterActive = calendarFilterActive,
                             onOpenDrawer = { scope.launch { drawerState.open() } },
                             onToggleSearch = {
@@ -1285,14 +1285,12 @@ private fun QinghuiApp(
                             calendarMonthStyle = calendarMonthStyle,
                             calendarWeekGrid = calendarWeekGrid,
                             pendingCount = currentTasks.count { !it.completed },
-                            searchOpen = searchOpen,
+                            searchOpen = searchOpen && mainSection == activeSection && !drawerVisible,
                             filterActive = calendarFilterActive,
                             onPrevious = { selectedDate = calendarStep(selectedDate, calendarViewMode, -1) },
                             onNext = { selectedDate = calendarStep(selectedDate, calendarViewMode, 1) },
                             onToday = { selectedDate = Task.today() },
-                            onPickDate = {
-                                showCalendarDatePicker = true
-                            },
+                            onPickDate = { showCalendarDatePicker = true },
                             onOpenFilter = { showCalendarFilter = true },
                             onSelectMode = { calendarViewMode = it },
                             onSelectMonthStyle = { calendarMonthStyle = it },
@@ -1369,7 +1367,7 @@ private fun QinghuiApp(
                 showCalendarDatePicker = false
             },
             onDismiss = { showCalendarDatePicker = false },
-            title = "选择日期",
+            focusOnOpen = true,
         )
     }
     }

@@ -28,6 +28,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.testTag
@@ -97,6 +100,8 @@ internal fun CalendarFilterSheet(
                     val width = constraints.maxWidth
                     val maxSheetHeight = (constraints.maxHeight * 0.84f).roundToInt()
                     val header = subcompose("header") {
+                        val closeFocus = remember { FocusRequester() }
+                        LaunchedEffect(Unit) { closeFocus.requestFocus() }
                         Column(Modifier.fillMaxWidth()) {
                             Box(
                                 Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp),
@@ -118,7 +123,10 @@ internal fun CalendarFilterSheet(
                                     color = Ink,
                                     style = MaterialTheme.typography.titleLarge,
                                 )
-                                QhIconButton(onClick = onDismiss) {
+                                QhIconButton(
+                                    onClick = onDismiss,
+                                    modifier = Modifier.focusRequester(closeFocus).focusProperties { canFocus = true },
+                                ) {
                                     QhIcon(
                                         QhIcons.Filled.Close,
                                         contentDescription = "关闭筛选",

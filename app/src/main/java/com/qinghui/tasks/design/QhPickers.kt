@@ -42,6 +42,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -78,6 +81,7 @@ internal fun QhDatePickerDialog(
     allowClear: Boolean = false,
     onClear: () -> Unit = {},
     shortcuts: List<QhDateShortcut> = emptyList(),
+    focusOnOpen: Boolean = false,
 ) {
     var selected by remember(initialDate) { mutableStateOf(initialDate) }
 
@@ -85,6 +89,8 @@ internal fun QhDatePickerDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        val closeFocus = remember { FocusRequester() }
+        LaunchedEffect(focusOnOpen) { if (focusOnOpen) closeFocus.requestFocus() }
         Surface(
             modifier = Modifier.fillMaxWidth(0.94f).heightIn(max = 760.dp)
                 .clip(RoundedCornerShape(QhRadius.xl)),
@@ -103,7 +109,14 @@ internal fun QhDatePickerDialog(
                         color = Ink,
                         style = MaterialTheme.typography.titleLarge,
                     )
-                    QhIconButton(onClick = onDismiss) {
+                    QhIconButton(
+                        onClick = onDismiss,
+                        modifier = if (focusOnOpen) {
+                            Modifier.focusRequester(closeFocus).focusProperties { canFocus = true }
+                        } else {
+                            Modifier
+                        },
+                    ) {
                         QhIcon(QhIcons.Filled.Close, contentDescription = "关闭")
                     }
                 }

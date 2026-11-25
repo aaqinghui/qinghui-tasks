@@ -2,6 +2,10 @@ package com.qinghui.tasks
 
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.graphics.Rect
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.accessibility.AccessibilityWindowInfo
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,9 +16,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -47,6 +53,9 @@ import com.qinghui.tasks.design.QhIconButton
 import com.qinghui.tasks.design.QhIcons
 import com.qinghui.tasks.design.QhMatrixQuadrant
 import com.qinghui.tasks.design.QhMatrixSection
+import com.qinghui.tasks.design.QhMenu
+import com.qinghui.tasks.design.QhMenuOption
+import com.qinghui.tasks.design.QhMenuSection
 import com.qinghui.tasks.design.QhNewProjectDialog
 import com.qinghui.tasks.design.QhIcons as Icons
 import com.qinghui.tasks.design.QhOutlinedTextField
@@ -69,6 +78,7 @@ import kotlin.math.abs
 import java.time.YearMonth
 import java.time.LocalDate
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.width
 
@@ -1427,29 +1437,43 @@ class InteractionRegressionTest {
     fun calendarPageHeaderNavigatesAndChangesModeFromOverflow() {
         var previous = 0
         var next = 0
-        var selectedMode: CalendarViewMode? = null
+        var selectedMode by mutableStateOf(CalendarViewMode.Month)
+        var monthStyle by mutableStateOf(CalendarMonthStyle.Schedule)
+        var weekGrid by mutableStateOf(true)
         compose.setContent {
             TestTheme {
-                QhCalendarPageHeader(
-                    selectedDate = "2026-11-17",
-                    calendarViewMode = CalendarViewMode.Month,
-                    calendarMonthStyle = CalendarMonthStyle.Schedule,
-                    calendarWeekGrid = true,
-                    pendingCount = 3,
-                    searchOpen = false,
-                    filterActive = false,
-                    onPrevious = { previous++ },
-                    onNext = { next++ },
-                    onToday = {},
-                    onPickDate = {},
-                    onOpenFilter = {},
-                    onSelectMode = { selectedMode = it },
-                    onSelectMonthStyle = {},
-                    onToggleWeekGrid = {},
-                    onOpenDrawer = {},
-                    onToggleSearch = {},
-                )
+                Box(Modifier.fillMaxSize()) {
+                    QhCalendarPageHeader(
+                        selectedDate = "2026-11-17",
+                        calendarViewMode = selectedMode,
+                        calendarMonthStyle = monthStyle,
+                        calendarWeekGrid = weekGrid,
+                        pendingCount = 3,
+                        searchOpen = false,
+                        filterActive = false,
+                        onPrevious = { previous++ },
+                        onNext = { next++ },
+                        onToday = {},
+                        onPickDate = {},
+                        onOpenFilter = {},
+                        onSelectMode = { selectedMode = it },
+                        onSelectMonthStyle = { monthStyle = it },
+                        onToggleWeekGrid = { weekGrid = !weekGrid },
+                        onOpenDrawer = {},
+                        onToggleSearch = {},
+                    )
+                }
             }
+        }
+
+        val menu = compose.onNodeWithTag("calendar-overflow-menu")
+        val display = compose.onNodeWithText("视图与显示")
+        fun pressSystemBack() {
+            InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        }
+        fun openDisplay(value: String) {
+            menu.performClick()
+            display.assert(hasText(value)).performClick()
         }
 
         compose.onNodeWithText("2026年11月").assertIsDisplayed()
@@ -1459,9 +1483,59 @@ class InteractionRegressionTest {
             assertEquals(1, previous)
             assertEquals(1, next)
         }
-        compose.onNodeWithTag("calendar-overflow-menu").performClick()
+        menu.performClick()
+        compose.onNodeWithText("3日视图").assertDoesNotExist()
+        display.assert(hasText("月视图")).performClick()
+        compose.onNodeWithContentDescription("返回上一级，视图与显示").assertIsFocused()
+        CalendarViewMode.entries.forEach { mode ->
+            compose.onNodeWithText("${mode.title}视图").assertIsDisplayed()
+        }
+        compose.onNodeWithText("月视图").assertIsSelected()
+        compose.onNodeWithText("日程月历").assertIsSelected()
+        pressSystemBack()
+        display.assertIsFocused()
+        pressSystemBack()
+        display.assertDoesNotExist()
+        menu.assertIsFocused()
+
+        openDisplay("月视图")
+        // Send the touch through Android's window manager so the Popup receives the outside event.
+        val decor = compose.activity.window.decorView
+        val outside = compose.runOnUiThread {
+            val location = IntArray(2).also(decor::getLocationOnScreen)
+            Offset(location[0] + decor.width / 4f, location[1] + decor.height / 2f)
+        }
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val downTime = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, outside.x, outside.y, 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            try {
+                instrumentation.sendPointerSync(event)
+            } finally {
+                event.recycle()
+            }
+        }
+        display.assertDoesNotExist()
+        menu.assertIsFocused()
+
+        openDisplay("月视图")
+        compose.onNodeWithText("简约月历").performClick()
+        openDisplay("月视图")
+        compose.onNodeWithText("简约月历").assertIsSelected()
+        compose.onNodeWithText("周视图").performClick()
+        openDisplay("周视图")
+        compose.onNodeWithText("月历显示").assertDoesNotExist()
+        compose.onNodeWithText("周网格").assertIsSelected()
+        compose.onNodeWithText("周列表").performClick()
+        openDisplay("周视图")
+        compose.onNodeWithText("周列表").assertIsSelected()
         compose.onNodeWithText("3日视图").performClick()
-        compose.runOnIdle { assertEquals(CalendarViewMode.ThreeDay, selectedMode) }
+        openDisplay("3日视图")
+        compose.onNodeWithText("周显示").assertDoesNotExist()
+        compose.onNodeWithText("月视图").performClick()
+        openDisplay("月视图")
+        compose.onNodeWithText("简约月历").assertIsSelected()
     }
 
     @Test
@@ -1496,14 +1570,18 @@ class InteractionRegressionTest {
         compose.onNodeWithTag("calendar-overflow-menu").performClick()
         compose.onNodeWithTag("calendar-filter-menu-item").performClick()
         compose.runOnIdle { assertEquals(1, filterOpen) }
-        compose.runOnIdle { searchOpen = true }
+        compose.onNodeWithTag("calendar-overflow-menu").performClick()
+        compose.onNodeWithText("搜索任务").performClick()
         compose.onNodeWithTag("calendar-filter-active-indicator").assertDoesNotExist()
         compose.onNodeWithTag("calendar-overflow-menu").performClick()
         compose.onNodeWithTag("calendar-filter-menu-item").assertDoesNotExist()
+        compose.onNodeWithText("关闭搜索").performClick()
+        compose.onNodeWithTag("calendar-filter-active-indicator").assertExists()
+        compose.onNodeWithTag("calendar-overflow-menu").assertIsFocused()
     }
 
     @Test
-    fun matrixOverflowHidesFilterEntryDuringSearch() {
+    fun matrixFilterOpensDirectlyAndHidesDuringSearch() {
         var searchOpen by mutableStateOf(false)
         var filterOpen = 0
         compose.setContent {
@@ -1522,12 +1600,40 @@ class InteractionRegressionTest {
         }
 
         compose.onNodeWithTag("matrix-filter-active-indicator").assertExists()
-        compose.onNodeWithTag("matrix-overflow-menu").performClick()
-        compose.onNodeWithTag("matrix-filter-menu-item").performClick()
+        compose.onNodeWithContentDescription("矩阵筛选，已启用").performClick()
         compose.runOnIdle { assertEquals(1, filterOpen) }
         compose.runOnIdle { searchOpen = true }
-        compose.onNodeWithTag("matrix-overflow-menu").assertDoesNotExist()
+        compose.onNodeWithTag("matrix-filter-button").assertDoesNotExist()
         compose.onNodeWithText("搜索任务").assertIsDisplayed()
+    }
+
+    @Test
+    fun anchoredMenuWrapsLargeTextAndKeepsDisabledActionsDisabled() {
+        val longLabel = "在当前清单选择需要一起整理的任务"
+        compose.setContent {
+            TestTheme {
+                val density = LocalDensity.current.density
+                CompositionLocalProvider(LocalDensity provides Density(density, 2f)) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopEnd) {
+                        QhMenu(
+                            buttonDescription = "打开测试菜单",
+                            sections = listOf(
+                                QhMenuSection(
+                                    listOf(
+                                        QhMenuOption("不可用操作", enabled = false) { error("禁用操作被触发") },
+                                        QhMenuOption(longLabel) {},
+                                    ),
+                                ),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+
+        compose.onNodeWithContentDescription("打开测试菜单").assertHeightIsAtLeast(48.dp).performClick()
+        compose.onNodeWithText("不可用操作").assertIsNotEnabled().assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithText(longLabel).assertIsDisplayed().assertIsFocused().assertHeightIsAtLeast(60.dp)
     }
 
     @Test

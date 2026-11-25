@@ -9,19 +9,16 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.qinghui.tasks.design.QhIcons as Icons
-import com.qinghui.tasks.design.QhDropdownMenu
-import com.qinghui.tasks.design.QhDropdownMenuItem
 import com.qinghui.tasks.design.QhPageHeader
+import com.qinghui.tasks.design.QhRadius
+import com.qinghui.tasks.design.qhReadableContentColor
 import com.qinghui.tasks.design.QhIcon as Icon
 import com.qinghui.tasks.design.QhIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -42,8 +39,6 @@ internal fun MatrixPageHeader(
     onQueryChange: (String) -> Unit,
     onOpenFilter: () -> Unit,
 ) {
-    val currentSearchOpen = searchOpen && LocalMainPageActive.current
-    var menuExpanded by remember { mutableStateOf(false) }
     QhPageHeader {
         Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 4.dp, end = 8.dp),
@@ -63,18 +58,28 @@ internal fun MatrixPageHeader(
                 )
             }
             IconButton(onClick = onToggleSearch) {
-                Icon(if (currentSearchOpen) Icons.Filled.Close else Icons.Filled.Search, contentDescription = "搜索", tint = Ink)
+                Icon(
+                    if (searchOpen) Icons.Filled.Close else Icons.Filled.Search,
+                    contentDescription = if (searchOpen) "关闭搜索" else "搜索",
+                    tint = Ink,
+                )
             }
-            if (!currentSearchOpen) {
+            if (!searchOpen) {
                 Box {
+                    val tint = if (filterActive) qhReadableContentColor(Blue, BlueSoft) else Ink
                     IconButton(
-                        onClick = { menuExpanded = true },
-                        modifier = Modifier.testTag("matrix-overflow-menu"),
+                        onClick = onOpenFilter,
+                        modifier = Modifier
+                            .testTag("matrix-filter-button")
+                            .then(
+                                if (filterActive) Modifier.background(BlueSoft, RoundedCornerShape(QhRadius.md))
+                                else Modifier,
+                            ),
                     ) {
                         Icon(
-                            Icons.Filled.MoreVert,
-                            contentDescription = if (filterActive) "矩阵更多，筛选已启用" else "矩阵更多",
-                            tint = Ink,
+                            Icons.Filled.FilterAlt,
+                            contentDescription = if (filterActive) "矩阵筛选，已启用" else "矩阵筛选",
+                            tint = tint,
                         )
                     }
                     if (filterActive) {
@@ -83,27 +88,14 @@ internal fun MatrixPageHeader(
                                 .align(Alignment.TopEnd)
                                 .padding(top = 8.dp, end = 8.dp)
                                 .size(7.dp)
-                                .background(Blue, CircleShape)
+                                .background(tint, CircleShape)
                                 .testTag("matrix-filter-active-indicator"),
-                        )
-                    }
-                    QhDropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                    ) {
-                        QhDropdownMenuItem(
-                            text = { Text("筛选") },
-                            modifier = Modifier.testTag("matrix-filter-menu-item"),
-                            onClick = {
-                                menuExpanded = false
-                                onOpenFilter()
-                            },
                         )
                     }
                 }
             }
         }
-        if (currentSearchOpen) {
+        if (searchOpen) {
             HeaderSearchField(query = query, onQueryChange = onQueryChange)
         }
     }
