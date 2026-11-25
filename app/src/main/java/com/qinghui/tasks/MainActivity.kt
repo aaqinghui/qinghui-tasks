@@ -85,6 +85,7 @@ import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.dayPlanItems
 import com.qinghui.tasks.data.SavedTaskFilter
 import com.qinghui.tasks.data.TaskCategory
+import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskFilterCriteria
 import com.qinghui.tasks.data.TaskFilterDateScope
 import com.qinghui.tasks.data.matches
