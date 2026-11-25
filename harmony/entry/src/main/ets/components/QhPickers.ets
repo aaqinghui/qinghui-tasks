@@ -20,6 +20,7 @@ export struct QhDatePickerDialog {
   @Param initialDate: string = '2026-11-17';
   @Param today: string = todayIso();
   @Param showQuickDates: boolean = false;
+  @Param allowClear: boolean = true;
   @Event onDismiss: () => void = () => {};
   @Event onSelect: (date: string) => void = (date: string) => {};
   @Local year: number = 2026;
@@ -407,14 +408,16 @@ export struct QhDatePickerDialog {
         .fontColor(qhColors(this.dark).primary)
         .textAlign(TextAlign.Center)
       Row({ space: QhSpacing.xs }) {
-        QhTextButton({
-          label: '不设日期',
-          dark: this.dark,
-          onTap: () => {
-            this.onSelect('');
-          }
-        })
-        Blank()
+        if (this.allowClear) {
+          QhTextButton({
+            label: '不设日期',
+            dark: this.dark,
+            onTap: () => {
+              this.onSelect('');
+            }
+          })
+          Blank()
+        }
         QhTextButton({
           label: '取消',
           dark: this.dark,

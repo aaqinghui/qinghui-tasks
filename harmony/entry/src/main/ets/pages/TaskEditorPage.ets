@@ -1347,10 +1347,14 @@ export struct TaskEditorPage {
             this.showDatePicker = false;
           },
           onSelect: (date: string) => {
-            this.endDate = endDateAfterReschedule(this.scheduleDate, this.endDate, date);
-            this.scheduleDate = date;
-            this.notifyDirty();
             this.showDatePicker = false;
+            try {
+              this.endDate = endDateAfterReschedule(this.scheduleDate, this.endDate, date);
+              this.scheduleDate = date;
+              this.notifyDirty();
+            } catch (error) {
+              this.saveError = '结束日期超出可用范围，请另选开始日期。';
+            }
           }
         })
       }

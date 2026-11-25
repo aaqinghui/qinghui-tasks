@@ -4,7 +4,7 @@ import { QhButton } from './QhPrimitives';
 @ComponentV2
 export struct QhTaskBatchBar {
   @Param dark: boolean = false;
-  @Param enabled: boolean = false;
+  @Param isEnabled: boolean = false;
   @Event onReschedule: () => void = () => {};
   @Event onMove: () => void = () => {};
 
@@ -15,7 +15,7 @@ export struct QhTaskBatchBar {
         dark: this.dark,
         tone: 'secondary',
         stretch: true,
-        isEnabled: this.enabled,
+        isEnabled: this.isEnabled,
         onTap: this.onReschedule
       })
         .layoutWeight(1)
@@ -24,7 +24,7 @@ export struct QhTaskBatchBar {
         dark: this.dark,
         tone: 'secondary',
         stretch: true,
-        isEnabled: this.enabled,
+        isEnabled: this.isEnabled,
         onTap: this.onMove
       })
         .layoutWeight(1)

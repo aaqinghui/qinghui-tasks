@@ -2263,7 +2263,7 @@ struct Index {
         if (this.taskSelection.active) {
           QhTaskBatchBar({
             dark: this.dark,
-            enabled: this.taskSelection.ids.size > 0 && !this.batchBusy,
+            isEnabled: this.taskSelection.ids.size > 0 && !this.batchBusy,
             onReschedule: () => {
               this.openBatchAction(TaskBatchAction.reschedule);
             },
@@ -2590,6 +2590,7 @@ struct Index {
             dark: this.dark,
             initialDate: todayIso(),
             showQuickDates: true,
+            allowClear: false,
             onDismiss: () => {
               this.batchAction = undefined;
             },
