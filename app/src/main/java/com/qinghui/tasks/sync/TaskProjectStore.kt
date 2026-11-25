@@ -41,6 +41,12 @@ class TaskProjectStore(context: Context) {
         preferences.edit().putString(KEY_PROJECTS, encoded.toString()).apply()
     }
 
+    internal fun savePresentation(project: TaskProject) {
+        val existing = legacy().associateBy { it.id }.toMutableMap()
+        existing[project.id] = project.copy(tags = existing[project.id]?.tags.orEmpty())
+        save(existing.values.toList())
+    }
+
     private fun parse(array: JSONArray): List<TaskProject> = buildList {
         for (index in 0 until array.length()) {
             val raw = array.optJSONObject(index) ?: continue

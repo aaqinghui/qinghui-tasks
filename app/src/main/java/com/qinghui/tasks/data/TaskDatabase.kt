@@ -318,6 +318,32 @@ class TaskDatabase(
         }
     }
 
+    internal fun activeProjectTasks(projectId: String): List<Task> =
+        readableDatabase.query("tasks", null, "project_id = ? AND deleted = 0", arrayOf(projectId), null, null,
+            "sort_order, created_at, id").use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.toTask()) } }
+
+    internal fun insertTemplateProject(projectId: String, name: String, tasks: List<Task>): List<Task> {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val store = OrganizerStore(db)
+            val key = OrganizerKey(OrganizerKind.Project, projectId)
+            val existing = store.row(key)
+            val created = if (existing == null) {
+                store.edit(key, organizerName(name))
+                tasks.forEach { db.insertOrThrow("tasks", null, it.toValues()) }
+                tasks
+            } else {
+                require(existing.label == name) { "清单已存在，请重新套用模板" }
+                activeProjectTasks(projectId)
+            }
+            db.setTransactionSuccessful()
+            return created
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     fun insertMissing(tasks: List<Task>): Int {
         val db = writableDatabase
         var inserted = 0

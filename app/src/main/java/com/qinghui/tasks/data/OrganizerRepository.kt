@@ -5,8 +5,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.time.LocalDate
+import com.qinghui.tasks.sync.TaskProjectStore
 
-internal data class OrganizerOverview(val dayPlan: OrganizerRow?, val metadataEdits: List<OrganizerRow>)
+internal data class OrganizerOverview(
+    val dayPlan: OrganizerRow?,
+    val metadataEdits: List<OrganizerRow>,
+    val templates: List<OrganizerRow>,
+)
 
 internal class OrganizerRepository(context: Context) {
     private val appContext = context.applicationContext
@@ -16,6 +21,7 @@ internal class OrganizerRepository(context: Context) {
             store.row(OrganizerKey(OrganizerKind.DayPlan, date.toString())),
             listOf(OrganizerKind.Project, OrganizerKind.Tag).flatMap(store::rows)
                 .filter { it.dirty && !it.hidden },
+            store.rows(OrganizerKind.ListTemplate).filterNot { it.hidden },
         )
     }
 
@@ -32,6 +38,7 @@ internal class OrganizerRepository(context: Context) {
         val name = project.name.trim()
         require(name.isNotEmpty() && name.codePointCount(0, name.length) <= 120) { "请输入 1 到 120 字的清单名称" }
         store.edit(OrganizerKey(OrganizerKind.Project, project.id), organizerName(name))
+        TaskProjectStore(appContext).savePresentation(project)
     }
 
     suspend fun saveTags(generation: Long, projectId: String, tags: List<ProjectTag>) = edit(generation) { store ->
@@ -40,6 +47,38 @@ internal class OrganizerRepository(context: Context) {
 
     suspend fun hideTag(generation: Long, projectId: String, tag: ProjectTag) = edit(generation) { store ->
         store.hide(OrganizerKey(OrganizerKind.Tag, tag.id), tag.organizerData(projectId))
+    }
+
+    suspend fun saveTemplate(generation: Long, projectId: String, templateId: String, name: String, base: LocalDate) =
+        TaskWorkspace.edit(generation) {
+            withContext(Dispatchers.IO) {
+                require(TaskProjectStore(appContext).all().any { it.id == projectId && it.id != "inbox" && !it.archived }) {
+                    "清单已不可用"
+                }
+                TaskDatabase(appContext).use { db ->
+                    val tasks = db.activeProjectTasks(projectId)
+                    val template = captureListTemplate(name, tasks, base)
+                    db.organizer().edit(OrganizerKey(OrganizerKind.ListTemplate, templateId), template.toJson())
+                }
+            }
+        }
+
+    suspend fun applyTemplate(
+        generation: Long,
+        templateId: String,
+        projectId: String,
+        name: String,
+        base: LocalDate,
+    ): List<Task> = TaskWorkspace.edit(generation) {
+        require(name.isNotBlank() && name.codePointCount(0, name.length) <= 120) { "请输入 1 到 120 字的清单名称" }
+        withContext(Dispatchers.IO) {
+            TaskDatabase(appContext).use { db ->
+                val template = db.organizer().row(OrganizerKey(OrganizerKind.ListTemplate, templateId))
+                    ?.data?.toListTemplate() ?: error("模板已不可用")
+                val tasks = template.instantiate(projectId, base)
+                db.insertTemplateProject(projectId, name.trim(), tasks).also { TaskEvents.notifyChanged(appContext) }
+            }
+        }
     }
 
     private suspend fun <T> read(block: (OrganizerStore) -> T): T = withContext(Dispatchers.IO) {

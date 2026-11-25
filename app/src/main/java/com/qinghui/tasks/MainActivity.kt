@@ -447,6 +447,7 @@ private fun QinghuiApp(
         externalCalendarController.refresh()
     }
 
+    val templates = remember(workspaceGeneration) { TemplateNavigation() }
     val planning = rememberPlanningUiState(workspaceGeneration, activity?.resumeVersion ?: 0) {
         refresh()
         requestSync(manual = false)
@@ -1063,7 +1064,7 @@ private fun QinghuiApp(
         gesturesEnabled = !organization.selecting && !searchOpen &&
             !settingsShellState.navigation.isOpen &&
             !showCompletedTasks &&
-            !showManagement && !planning.showTodayPlan,
+            !showManagement && !planning.showTodayPlan && !templates.browsing,
         drawerContent = {
             ModalDrawerSheet(
                 modifier = Modifier
@@ -1201,7 +1202,7 @@ private fun QinghuiApp(
                 interactionsEnabled = !settingsShellState.navigation.isOpen &&
                     !showCompletedTasks &&
                     !showManagement &&
-                    !planning.showTodayPlan &&
+                    !planning.showTodayPlan && !templates.browsing &&
                     !searchOpen &&
                     !drawerVisible,
             ) { activeSection ->
@@ -1252,6 +1253,13 @@ private fun QinghuiApp(
                         }
                         if (taskTab == TaskTab.Today && !searchOpen && !organization.selecting) {
                             com.qinghui.tasks.design.QhTextButton(onClick = { planning.showTodayPlan = true }) { Text("安排今天") }
+                        }
+                        if (taskTab == TaskTab.Lists && !searchOpen && !organization.selecting && activeSavedFilter == null) {
+                            ListPlanningActions(
+                                project = projects.firstOrNull { it.id == selectedProjectId && !it.archived },
+                                onTemplates = { templates.browsing = true },
+                                onSaveTemplate = { templates.sourceProject = it },
+                            )
                         }
                         val positionKey = listOf(
                             taskTab.name, selectedProjectId, selectedCategory, selectedTagId, selectedFolderId,
@@ -1898,7 +1906,6 @@ private fun QinghuiApp(
                     modifiedAt = System.currentTimeMillis(),
                 )
                 planning.save(onSaved = {
-                    projectStore.save(projects + project)
                     selectedProjectId = project.id
                     selectedFolderId = "全部"
                     showNewProject = false
@@ -1941,7 +1948,6 @@ private fun QinghuiApp(
                     modifiedAt = System.currentTimeMillis(),
                 )
                 planning.save(onSaved = {
-                    projectStore.save(projects.map { if (it.id == project.id) updated else it })
                     editingProject = null
                 }) { saveProject(workspaceGeneration, updated) }
             },
@@ -1964,6 +1970,7 @@ private fun QinghuiApp(
         )
     }
 
+    ListTemplateHost(templates, planning, tasks, { openList(it) }, ::requestReminderAccess) { requestSync(manual = true) }
     PageTransition(visible = planning.showTodayPlan) {
         DayPlanScreen(planning, tasks, projects)
     }

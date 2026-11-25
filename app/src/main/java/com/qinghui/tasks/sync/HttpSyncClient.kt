@@ -14,6 +14,7 @@ import com.qinghui.tasks.data.TaskRepository
 import com.qinghui.tasks.data.mergeSavedFilters
 import com.qinghui.tasks.data.parseSavedTaskFilter
 import com.qinghui.tasks.data.toFilterJson
+import com.qinghui.tasks.data.tasksInParentOrder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -82,7 +83,7 @@ class HttpSyncClient(context: Context) {
             val observed = repository.all(includeDeleted = true)
             val mutations = JSONArray()
             val pendingTasks = mutableListOf<Task>()
-            observed.filter { it.dirty }.forEach { task ->
+            tasksInParentOrder(observed).filter { it.dirty }.forEach { task ->
                 if (task.hasHttpSyncConflict || task.projectId in unavailableProjects) return@forEach
                 pendingTasks += task
                 mutations.put(

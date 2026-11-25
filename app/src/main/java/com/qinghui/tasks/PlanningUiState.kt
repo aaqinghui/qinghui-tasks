@@ -48,8 +48,8 @@ internal class PlanningUiState(
             try {
                 repository.action()
                 refresh()
-                onSaved()
                 onChanged.value()
+                onSaved()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
