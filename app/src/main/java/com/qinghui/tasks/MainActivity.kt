@@ -81,6 +81,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.data.dayPlanItems
 import com.qinghui.tasks.data.SavedTaskFilter
 import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskFilterCriteria
@@ -114,6 +115,8 @@ import com.qinghui.tasks.sync.TaskProjectStore
 import com.qinghui.tasks.sync.ProjectFolderStore
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
@@ -253,7 +256,8 @@ private fun QinghuiApp(
     val scope = rememberCoroutineScope()
     var tasks by remember { mutableStateOf<List<Task>>(emptyList()) }
     var categories by remember { mutableStateOf(categoryStore.active()) }
-    var projects by remember { mutableStateOf(projectStore.all()) }
+    var projects by remember { mutableStateOf(TaskProject.defaultProjects) }
+    var organizerRefresh by remember { mutableStateOf(0) }
     var projectFolders by remember { mutableStateOf(projectFolderStore.all()) }
     var savedFilters by remember { mutableStateOf(taskFilterStore.all()) }
     var kanbanStatuses by remember { mutableStateOf(kanbanStatusStore.all()) }
@@ -431,12 +435,18 @@ private fun QinghuiApp(
         tasks = rows.filterNot { it.deleted }
         conflictTasks = rows.filter { it.hasAnySyncConflict }
         categories = categoryStore.active()
-        projects = projectStore.all()
+        projects = withContext(Dispatchers.IO) { projectStore.all() }
         projectFolders = projectFolderStore.all()
         kanbanStatuses = kanbanStatusStore.all()
         savedFilters = taskFilterStore.all()
         externalCalendarController.refresh()
     }
+
+    val planning = rememberPlanningUiState(workspaceGeneration, activity?.resumeVersion ?: 0) {
+        refresh()
+        requestSync(manual = false)
+    }
+    LaunchedEffect(planning, organizerRefresh) { planning.refresh() }
 
     LaunchedEffect(activity?.resumeVersion) {
         if ((activity?.resumeVersion ?: 0) > 1) {
@@ -476,11 +486,7 @@ private fun QinghuiApp(
                     syncController.clearInvalidatedSessionIfNeeded()
                     refresh()
                     if (intent?.action == MainActivity.ACTION_REMOTE_SYNC_COMPLETED) {
-                        categories = categoryStore.active()
-                        projects = projectStore.all()
-                        projectFolders = projectFolderStore.all()
-                        kanbanStatuses = kanbanStatusStore.all()
-                        savedFilters = taskFilterStore.all()
+                        organizerRefresh++
                         syncController.reloadStoredState()
                     }
                 }
@@ -539,7 +545,10 @@ private fun QinghuiApp(
     LaunchedEffect(syncController) {
         syncController.events.collect { event ->
             when (event) {
-                SyncEvent.DataChanged -> refresh()
+                SyncEvent.DataChanged -> {
+                    refresh()
+                    organizerRefresh++
+                }
                 is SyncEvent.Message -> {
                     Toast.makeText(
                         context,
@@ -645,43 +654,20 @@ private fun QinghuiApp(
         Toast.makeText(context, "分类已移除", Toast.LENGTH_SHORT).show()
     }
 
-    fun addTag(projectId: String, name: String) {
-        val project = projects.firstOrNull { it.id == projectId } ?: return
-        if (project.tags.any { it.name.equals(name, ignoreCase = true) }) return
-        val tag = ProjectTag(name = name)
-        projects = projects.map {
-            if (it.id == projectId) it.copy(tags = it.tags + tag) else it
-        }
-        projectStore.save(projects)
-        requestSync(manual = false)
-    }
-
-    fun renameTag(projectId: String, tagId: String, name: String) {
-        projects = projects.map { project ->
-            if (project.id != projectId) project
-            else project.copy(tags = project.tags.map { if (it.id == tagId) it.copy(name = name) else it })
-        }
-        projectStore.save(projects)
-        requestSync(manual = false)
+    fun saveProjectTags(projectId: String, tags: List<ProjectTag>) {
+        val existing = projects.firstOrNull { it.id == projectId }?.tags.orEmpty().associateBy { it.id }
+        val changed = tags.filter { existing[it.id] != it }
+        if (changed.isNotEmpty()) planning.save { saveTags(workspaceGeneration, projectId, changed) }
     }
 
     fun deleteTag(projectId: String, tagId: String) {
-        projects = projects.map { project ->
-            if (project.id != projectId) project
-            else project.copy(tags = project.tags.filterNot { it.id == tagId })
-        }
-        projectStore.save(projects)
-        scope.launch {
+        val tag = projects.firstOrNull { it.id == projectId }?.tags?.firstOrNull { it.id == tagId } ?: return
+        planning.save {
+            hideTag(workspaceGeneration, projectId, tag)
             val changed = tasks.filter { tagId in it.tagIds }.map {
-                it.copy(
-                    tagIdsJson = TaskTagIds.encode(it.tagIds - tagId),
-                    updatedAt = System.currentTimeMillis(),
-                    dirty = true,
-                )
+                it.copy(tagIdsJson = TaskTagIds.encode(it.tagIds - tagId), updatedAt = System.currentTimeMillis(), dirty = true)
             }
             if (changed.isNotEmpty()) repository.upsertAll(changed)
-            refresh()
-            requestSync(manual = false)
         }
     }
 
@@ -753,12 +739,22 @@ private fun QinghuiApp(
     )
     val manualSortProject = manualSortProjectId(taskTab, selectedProjectId, activeSavedFilter != null)
     val taskPageSort = if (manualSortProject != null && manualSortProject in manualSortProjects) TaskSortMode.Manual else taskSortMode
+    val todayPlanData = planning.overview?.dayPlan?.snapshot?.data
+    val todayPlanTasks = remember(tasks, todayPlanData) {
+        val items = todayPlanData?.let { JSONObject(it).dayPlanItems() }.orEmpty()
+        if (items.isEmpty()) emptyList() else {
+            val taskById = tasks.associateBy { it.id }
+            items.mapNotNull { it.resolve(taskById) }
+        }
+    }
     fun computeVisibleTasks(targetTab: TaskTab, sort: TaskSortMode = TaskSortMode.Date): List<Task> = visibleTasksForPage(
         targetTab, tasks, projects, kanbanStatuses, currentFilterCriteria, query, sort,
-        calendarRange, calendarCategoryIds, calendarProjectId, calendarTagId, externalCalendarTasks,
+        calendarRange, calendarCategoryIds, calendarProjectId, calendarTagId, externalCalendarTasks, todayPlanTasks,
     )
     val taskPageTasks = remember(
         tasks,
+        todayPlanTasks,
+        planning.today,
         taskTab,
         query,
         selectedCategory,
@@ -784,7 +780,7 @@ private fun QinghuiApp(
             computeVisibleTasks(taskTab, taskPageSort)
         }
     }
-    val actualToday = Task.today()
+    val actualToday = planning.today.toString()
     val todayOverdueTasks = remember(
         tasks,
         actualToday,
@@ -794,10 +790,12 @@ private fun QinghuiApp(
         selectedPriority,
         selectedDateScope,
         activeSavedFilter,
+        todayPlanTasks,
     ) {
         val today = LocalDate.parse(actualToday)
+        val plannedIds = todayPlanTasks.mapTo(hashSetOf()) { it.id }
         overdueTaskOccurrences(tasks, actualToday).filter { task ->
-            (selectedCategory == "全部" || task.categoryId == selectedCategory) &&
+            task.id !in plannedIds && (selectedCategory == "全部" || task.categoryId == selectedCategory) &&
                 (selectedProjectId == "全部" || task.projectId == selectedProjectId) &&
                 (selectedTagId == "全部" || selectedTagId in task.tagIds) &&
                 (selectedPriority == "全部" || task.priority.wireValue == selectedPriority) &&
@@ -1024,7 +1022,7 @@ private fun QinghuiApp(
         gesturesEnabled = !organization.selecting && !searchOpen &&
             !settingsShellState.navigation.isOpen &&
             !showCompletedTasks &&
-            !showManagement,
+            !showManagement && !planning.showTodayPlan,
         drawerContent = {
             ModalDrawerSheet(
                 modifier = Modifier
@@ -1169,6 +1167,7 @@ private fun QinghuiApp(
                 interactionsEnabled = !settingsShellState.navigation.isOpen &&
                     !showCompletedTasks &&
                     !showManagement &&
+                    !planning.showTodayPlan &&
                     !searchOpen &&
                     !drawerVisible,
             ) { activeSection ->
@@ -1215,6 +1214,9 @@ private fun QinghuiApp(
                                     organization.start()
                                 }) else null,
                             )
+                        }
+                        if (taskTab == TaskTab.Today && !searchOpen && !organization.selecting) {
+                            com.qinghui.tasks.design.QhTextButton(onClick = { planning.showTodayPlan = true }) { Text("安排今天") }
                         }
                         key(
                             taskTab,
@@ -1474,14 +1476,7 @@ private fun QinghuiApp(
                     showQuickAdd = false
                 }
             },
-            onProjectTagsChanged = { changedProjectId, tags ->
-                val updatedProjects = projects.map { project ->
-                    if (project.id == changedProjectId) project.copy(tags = tags) else project
-                }
-                projects = updatedProjects
-                projectStore.save(updatedProjects)
-                requestSync(manual = false)
-            },
+            onProjectTagsChanged = ::saveProjectTags,
             onQuickAdd = { draft ->
                 if (quickAddSaving) return@QuickAddDialog
                 quickAddSaving = true
@@ -1598,14 +1593,7 @@ private fun QinghuiApp(
                 editorDefaultTagIdsJson = ""
                 editorDefaultPriority = TaskPriority.NONE
             },
-            onProjectTagsChanged = { changedProjectId, tags ->
-                val updatedProjects = projects.map { project ->
-                    if (project.id == changedProjectId) project.copy(tags = tags) else project
-                }
-                projects = updatedProjects
-                projectStore.save(updatedProjects)
-                requestSync(manual = false)
-            },
+            onProjectTagsChanged = ::saveProjectTags,
             onSave = { draft ->
                 if (editorSaving) return@QhTaskEditor
                 val existing = editingTask
@@ -1860,14 +1848,12 @@ private fun QinghuiApp(
                     folderId = "",
                     modifiedAt = System.currentTimeMillis(),
                 )
-                val updatedProjects = projects + project
-                projects = updatedProjects
-                projectStore.save(updatedProjects)
-                selectedProjectId = project.id
-                selectedFolderId = "全部"
-                requestSync(manual = false)
-                showNewProject = false
-                Toast.makeText(context, "已创建清单：${project.name}", Toast.LENGTH_SHORT).show()
+                planning.save(onSaved = {
+                    projectStore.save(projects + project)
+                    selectedProjectId = project.id
+                    selectedFolderId = "全部"
+                    showNewProject = false
+                }) { saveProject(workspaceGeneration, project) }
             },
         )
     }
@@ -1905,11 +1891,10 @@ private fun QinghuiApp(
                     folderId = project.folderId,
                     modifiedAt = System.currentTimeMillis(),
                 )
-                projects = projects.map { if (it.id == project.id) updated else it }
-                projectStore.save(projects)
-                editingProject = null
-                requestSync(manual = false)
-                Toast.makeText(context, "清单已更新", Toast.LENGTH_SHORT).show()
+                planning.save(onSaved = {
+                    projectStore.save(projects.map { if (it.id == project.id) updated else it })
+                    editingProject = null
+                }) { saveProject(workspaceGeneration, updated) }
             },
         )
     }
@@ -1930,6 +1915,9 @@ private fun QinghuiApp(
         )
     }
 
+    PageTransition(visible = planning.showTodayPlan) {
+        DayPlanScreen(planning, tasks, projects)
+    }
     PageTransition(visible = showManagement) {
         WorkspaceManagementScreen(
             projects = projects,
@@ -1953,9 +1941,21 @@ private fun QinghuiApp(
             onCreateCategory = { showNewCategory = true },
             onEditCategory = { editingCategory = it },
             onDeleteCategory = ::deleteCategory,
-            onAddTag = ::addTag,
-            onRenameTag = ::renameTag,
+            onAddTag = { projectId, name ->
+                val tags = projects.firstOrNull { it.id == projectId }?.tags.orEmpty()
+                if (tags.none { it.name.equals(name, ignoreCase = true) }) saveProjectTags(projectId, listOf(ProjectTag(name = name)))
+            },
+            onRenameTag = { projectId, id, name ->
+                val tags = projects.firstOrNull { it.id == projectId }?.tags.orEmpty()
+                if (tags.none { it.id != id && it.name.equals(name, ignoreCase = true) }) {
+                    tags.firstOrNull { it.id == id }?.let { saveProjectTags(projectId, listOf(it.copy(name = name))) }
+                }
+            },
             onDeleteTag = ::deleteTag,
+            organizerEdits = planning.overview?.metadataEdits.orEmpty(),
+            organizerError = planning.error,
+            onResolveOrganizer = planning::resolve,
+            onRetryOrganizer = { requestSync(manual = true) },
         )
     }
     PageTransition(visible = showCompletedTasks) {

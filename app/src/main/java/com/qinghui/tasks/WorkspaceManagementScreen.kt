@@ -43,6 +43,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.qinghui.tasks.data.OrganizerKey
+import com.qinghui.tasks.data.OrganizerKind
+import com.qinghui.tasks.data.OrganizerRow
 import com.qinghui.tasks.data.ProjectTag
 import com.qinghui.tasks.data.SavedTaskFilter
 import com.qinghui.tasks.data.Task
@@ -75,6 +78,10 @@ internal fun WorkspaceManagementScreen(
     onAddTag: (String, String) -> Unit,
     onRenameTag: (String, String, String) -> Unit,
     onDeleteTag: (String, String) -> Unit,
+    organizerEdits: List<OrganizerRow> = emptyList(),
+    organizerError: String = "",
+    onResolveOrganizer: (OrganizerKey, Boolean) -> Unit = { _, _ -> },
+    onRetryOrganizer: () -> Unit = {},
 ) {
     var section by rememberSaveable { mutableStateOf(ManagementSection.Lists) }
     var editingTag by remember { mutableStateOf<Pair<TaskProject, ProjectTag>?>(null) }
@@ -124,10 +131,20 @@ internal fun WorkspaceManagementScreen(
             }
         }
         HorizontalDivider(color = Line)
+        if (organizerError.isNotBlank()) {
+            Text(organizerError, color = HighRed, modifier = Modifier.padding(12.dp))
+        }
+        val editsByKey = remember(organizerEdits) { organizerEdits.associateBy { it.key } }
+        val showEdits: @Composable (OrganizerKind, String) -> Unit = { kind, id ->
+            editsByKey[OrganizerKey(kind, id)]?.let { edit ->
+                OrganizerEditStatus(edit, { onResolveOrganizer(edit.key, it) }, showName = false, onSync = onRetryOrganizer)
+            }
+        }
         when (section) {
             ManagementSection.Lists -> ManagementListSection(
                 projects = projects,
                 onEdit = onEditProject,
+                editStatus = { showEdits(OrganizerKind.Project, it) },
                 onArchiveToggle = { project ->
                     if (project.archived) onArchiveProject(project) else pendingArchive = project
                 },
@@ -148,6 +165,7 @@ internal fun WorkspaceManagementScreen(
             ManagementSection.Tags -> ManagementTagSection(
                 projects = projects,
                 tasks = tasks,
+                editStatus = { showEdits(OrganizerKind.Tag, it) },
                 onAdd = { addingTagProject = it },
                 onRename = { project, tag -> editingTag = project to tag },
                 onDelete = { project, tag ->
@@ -247,6 +265,7 @@ private fun ManagementListSection(
     projects: List<TaskProject>,
     onEdit: (TaskProject) -> Unit,
     onArchiveToggle: (TaskProject) -> Unit,
+    editStatus: @Composable (String) -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -257,6 +276,7 @@ private fun ManagementListSection(
             Text("清单", color = Muted, style = MaterialTheme.typography.labelMedium)
         }
         items(projects.filter { it.id != "inbox" }, key = { it.id }) { project ->
+            editStatus(project.id)
             ManagementRow(
                 title = projectDisplayName(project),
                 subtitle = if (project.archived) "已归档" else "清单",
@@ -345,6 +365,7 @@ internal fun ManagementCategorySection(
 private fun ManagementTagSection(
     projects: List<TaskProject>,
     tasks: List<Task>,
+    editStatus: @Composable (String) -> Unit,
     onAdd: (TaskProject) -> Unit,
     onRename: (TaskProject, ProjectTag) -> Unit,
     onDelete: (TaskProject, ProjectTag) -> Unit,
@@ -367,6 +388,7 @@ private fun ManagementTagSection(
                         TextButton(onClick = { onAdd(project) }) { Text("新建标签") }
                     }
                     project.tags.sortedBy { it.name.lowercase() }.forEach { tag ->
+                        editStatus(tag.id)
                         val count = tasks.count { tag.id in it.tagIds }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(8.dp).clip(CircleShape).background(Blue))

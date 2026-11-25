@@ -10,7 +10,7 @@ import org.json.JSONObject
 class TaskDatabase(
     context: Context,
     databaseName: String = "qinghui_tasks.db",
-) : SQLiteOpenHelper(context, databaseName, null, 14) {
+) : SQLiteOpenHelper(context, databaseName, null, 15) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TABLE tasks (
@@ -52,6 +52,7 @@ class TaskDatabase(
         )
         db.execSQL("CREATE INDEX tasks_due_date_idx ON tasks(due_date, due_time)")
         db.execSQL("CREATE INDEX tasks_dirty_idx ON tasks(dirty)")
+        OrganizerStore.createTables(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -220,7 +221,10 @@ class TaskDatabase(
         if (oldVersion < 14) {
             db.execSQL("ALTER TABLE tasks ADD COLUMN deadline_date TEXT NOT NULL DEFAULT ''")
         }
+        if (oldVersion < 15) OrganizerStore.createTables(db)
     }
+
+    internal fun organizer(): OrganizerStore = OrganizerStore(writableDatabase)
 
     private fun restoreSyncedSortOrders(db: SQLiteDatabase) {
         val knownOrders = buildList {

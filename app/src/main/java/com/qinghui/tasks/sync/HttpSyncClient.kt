@@ -2,6 +2,7 @@ package com.qinghui.tasks.sync
 
 import android.content.Context
 import com.qinghui.tasks.TaskFilterStore
+import com.qinghui.tasks.data.OrganizerKind
 import com.qinghui.tasks.data.ProjectFolder
 import com.qinghui.tasks.data.ProjectTag
 import com.qinghui.tasks.data.Task
@@ -48,7 +49,16 @@ class HttpSyncClient(context: Context) {
             var duplicates = 0
             var conflicts = 0
 
-            applyMetadata(request(config, "GET", "/v1/metadata"))
+            val organizer = HttpOrganizerSync(database.organizer(), config.deviceId) { method, path, body ->
+                request(config, method, path, body)
+            }
+            val metadata = request(config, "GET", "/v1/metadata")
+            organizer.seedMetadata(metadata, projectStore.legacy())
+            applyMetadata(metadata)
+            val organizerSupported = organizer.pull()
+            organizer.push(OrganizerKind.Project)
+            val unavailableProjects = organizer.missingServerProjectIds()
+            if (organizerSupported) organizer.push(OrganizerKind.Tag) { it !in unavailableProjects }
             var revision = settings.lastRevision()
             while (true) {
                 val response = request(
@@ -73,7 +83,7 @@ class HttpSyncClient(context: Context) {
             val mutations = JSONArray()
             val pendingTasks = mutableListOf<Task>()
             observed.filter { it.dirty }.forEach { task ->
-                if (task.hasHttpSyncConflict) return@forEach
+                if (task.hasHttpSyncConflict || task.projectId in unavailableProjects) return@forEach
                 pendingTasks += task
                 mutations.put(
                     JSONObject()
@@ -128,8 +138,14 @@ class HttpSyncClient(context: Context) {
                 settings.recordRevision(revision)
             }
 
+            if (organizerSupported) {
+                organizer.push(OrganizerKind.DayPlan) { id -> (database.byId(id)?.serverVersion ?: 0L) > 0L }
+                organizer.push(OrganizerKind.ListTemplate)
+            }
             syncFilters(config)
-            applyMetadata(request(config, "GET", "/v1/metadata"))
+            val refreshedMetadata = request(config, "GET", "/v1/metadata")
+            organizer.seedMetadata(refreshedMetadata, projectStore.legacy())
+            applyMetadata(refreshedMetadata)
             HttpSyncResult(pulled, pushed, duplicates, conflicts, revision)
         } finally {
             database.close()
@@ -243,7 +259,7 @@ class HttpSyncClient(context: Context) {
     }
 
     private fun mergeProjects(array: JSONArray) {
-        val local = projectStore.all().associateBy { it.id }.toMutableMap()
+        val local = projectStore.legacy().associateBy { it.id }.toMutableMap()
         for (index in 0 until array.length()) {
             val raw = array.optJSONObject(index) ?: continue
             val id = raw.optString("id", "").takeIf(String::isNotBlank) ?: continue
@@ -353,10 +369,9 @@ class HttpSyncClient(context: Context) {
                     settings.clearSession()
                     throw IOException("登录已失效，请重新登录")
                 }
-                val message = runCatching {
-                    JSONObject(text).optJSONObject("error")?.optString("message")
-                }.getOrNull().orEmpty()
-                throw IOException(message.ifBlank { "服务器返回 HTTP $status" })
+                val envelope = runCatching { JSONObject(text) }.getOrElse { JSONObject() }
+                val message = envelope.optJSONObject("error")?.optString("message").orEmpty()
+                throw HttpSyncFailure(status, envelope, message.ifBlank { "服务器返回 HTTP $status" })
             }
             if (text.isBlank()) JSONObject() else JSONObject(text)
         } finally {

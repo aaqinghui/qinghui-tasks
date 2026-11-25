@@ -1,16 +1,21 @@
 package com.qinghui.tasks.sync
 
 import android.content.Context
+import com.qinghui.tasks.data.TaskDatabase
 import com.qinghui.tasks.data.TaskProject
+import com.qinghui.tasks.data.projectOverlay
 import com.qinghui.tasks.data.parseProjectTags
 import com.qinghui.tasks.data.toJsonArray
 import org.json.JSONArray
 import org.json.JSONObject
 
 class TaskProjectStore(context: Context) {
-    private val preferences = context.applicationContext.getSharedPreferences("task_projects", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val preferences = appContext.getSharedPreferences("task_projects", Context.MODE_PRIVATE)
 
-    fun all(): List<TaskProject> = runCatching {
+    fun all(): List<TaskProject> = TaskDatabase(appContext).use { it.organizer().projectOverlay(legacy()) }
+
+    internal fun legacy(): List<TaskProject> = runCatching {
         val saved = preferences.getString(KEY_PROJECTS, null) ?: return TaskProject.defaultProjects
         parse(JSONArray(saved)).ifEmpty { TaskProject.defaultProjects }
     }.getOrDefault(TaskProject.defaultProjects)

@@ -25,12 +25,14 @@ internal fun visibleTasksForPage(
     calendarProjectId: String,
     calendarTagId: String,
     externalCalendarTasks: List<Task>,
+    todayPlanTasks: List<Task> = emptyList(),
 ): List<Task> {
     val today = Task.today()
     val actualTodayDate = LocalDate.parse(today)
     val upcomingEnd = actualTodayDate.plusDays(7)
+    val plannedIds = if (targetTab == TaskTab.Today) todayPlanTasks.mapTo(hashSetOf()) { it.id } else emptySet()
     val candidates = when (targetTab) {
-        TaskTab.Today -> todayTaskOccurrences(tasks, actualTodayDate)
+        TaskTab.Today -> (todayPlanTasks + todayTaskOccurrences(tasks, actualTodayDate)).distinctBy { it.id }
         TaskTab.Upcoming -> tasks.flatMap { task ->
             if (task.supportsRepeatExpansion()) task.repeatOccurrences(actualTodayDate.plusDays(1), upcomingEnd) else listOf(task)
         }
@@ -47,8 +49,7 @@ internal fun visibleTasksForPage(
                     (criteria.categoryId == "全部" || task.categoryId == criteria.categoryId) &&
                     (criteria.tagId == "全部" || criteria.tagId in task.tagIds)
                 TaskTab.Today -> !task.isAbandoned &&
-                    task.scheduleDate.isNotBlank() &&
-                    calendarTaskCoversDate(task, actualTodayDate)
+                    (task.id in plannedIds || calendarTaskCoversDate(task, actualTodayDate))
                 TaskTab.Upcoming -> !task.isAbandoned &&
                     calendarTaskOverlaps(task, actualTodayDate.plusDays(1), upcomingEnd)
                 TaskTab.Calendar -> {
@@ -96,7 +97,10 @@ internal fun visibleTasksForPage(
         val visibleIds = visible.mapTo(hashSetOf()) { it.id }
         return tasksInManualOrder(candidates.filter { it.projectId == project }).filter { it.id in visibleIds }
     }
-    return visible.sortedWith(taskListComparator(mode, tasks.associateBy { it.id }))
+    val comparator = taskListComparator(mode, tasks.associateBy { it.id })
+    if (plannedIds.isEmpty()) return visible.sortedWith(comparator)
+    val (planned, scheduled) = visible.partition { it.id in plannedIds }
+    return planned + scheduled.sortedWith(comparator)
 }
 
 internal fun visibleTasksForSavedFilter(
