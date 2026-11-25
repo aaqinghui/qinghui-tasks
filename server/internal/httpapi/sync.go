@@ -29,8 +29,10 @@ func (s *Server) syncPull(w http.ResponseWriter, r *http.Request) {
 	}
 	var rows []store.SyncChange
 	changesQuery := s.DB.Where("workspace_id = ? AND revision > ?", workspace.ID, payload.SinceRevision)
-	if !payload.IncludeProjects {
-		changesQuery = changesQuery.Where("entity_type <> ?", "project")
+	if payload.IncludeProjects {
+		changesQuery = changesQuery.Where("entity_type IN ?", []string{"task", "project"})
+	} else {
+		changesQuery = changesQuery.Where("entity_type = ?", "task")
 	}
 	if err := changesQuery.Order("revision").Limit(payload.Limit).Find(&rows).Error; err != nil {
 		internalError(w, err)
@@ -105,7 +107,7 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 	duplicates := []string{}
 	entities := []map[string]any{}
 	var conflict *syncConflict
-	err = s.DB.Transaction(func(tx *gorm.DB) error {
+	err = s.writeInWorkspace(&workspace, func(tx *gorm.DB) error {
 		for _, mutation := range payload.Mutations {
 			mutation.MutationID = strings.TrimSpace(mutation.MutationID)
 			mutation.EntityID = strings.TrimSpace(mutation.EntityID)
@@ -116,7 +118,12 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 				return errInvalidMutation
 			}
 			var receipt store.MutationReceipt
-			if err := tx.Where("mutation_id = ?", mutation.MutationID).First(&receipt).Error; err == nil {
+			// Keep recognizing v5 receipts while allowing two workspaces to use the same client key.
+			receiptID := "v6:" + digestKey([]byte(workspace.ID+"\x00"+mutation.MutationID))
+			if err := tx.Where("workspace_id = ? AND mutation_id IN ?", workspace.ID, []string{receiptID, mutation.MutationID}).First(&receipt).Error; err == nil {
+				if receipt.Operation != "" && (receipt.Operation != mutation.Op || receipt.EntityID != mutation.EntityID) {
+					return errProjectMutationReused
+				}
 				task, loadErr := s.loadTask(tx.Where("workspace_id = ?", workspace.ID), mutation.EntityID, true)
 				if loadErr != nil {
 					return loadErr
@@ -156,7 +163,24 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 					return err
 				}
 				task = existing
+			case "restore":
+				if !existingExists {
+					return gorm.ErrRecordNotFound
+				}
+				if existing.DeletedAt == nil || mutation.BaseVersion <= 0 || mutation.BaseVersion != existing.Version {
+					conflict = newSyncConflict(mutation, existing)
+					return errVersionConflict
+				}
+				var restoreErr error
+				task, restoreErr = s.restoreTaskTx(tx, &workspace, existing, mutation.Entity, device)
+				if restoreErr != nil {
+					return restoreErr
+				}
 			case "upsert":
+				if existingExists && existing.DeletedAt != nil {
+					conflict = newSyncConflict(mutation, existing)
+					return errVersionConflict
+				}
 				if len(mutation.Entity) == 0 || string(mutation.Entity) == "null" {
 					return errInvalidMutation
 				}
@@ -203,7 +227,7 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 				return errInvalidMutation
 			}
 			receipt = store.MutationReceipt{
-				MutationID: mutation.MutationID, WorkspaceID: workspace.ID, DeviceID: device,
+				MutationID: receiptID, WorkspaceID: workspace.ID, DeviceID: device, Operation: mutation.Op, EntityID: mutation.EntityID,
 				Revision: workspace.Revision, CreatedAt: time.Now().UTC(),
 			}
 			if err := tx.Create(&receipt).Error; err != nil {
@@ -227,6 +251,8 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			writeSyncConflict(w, revision, conflict)
+		case errors.Is(err, errProjectMutationReused):
+			writeError(w, 409, "MUTATION_REUSED", "Use a new mutationId for a different edit")
 		case errors.Is(err, errInvalidMutation):
 			writeError(w, http.StatusBadRequest, "VALIDATION", "Invalid sync mutation")
 		case errors.Is(err, gorm.ErrRecordNotFound):
@@ -300,4 +326,34 @@ func writeSyncConflict(w http.ResponseWriter, revision int64, conflict *syncConf
 
 func strconvQuote(value string) string {
 	return `"` + strings.ReplaceAll(strings.ReplaceAll(value, `\`, `\\`), `"`, `\"`) + `"`
+}
+
+// A restore only changes the destination when the user chose an active replacement.
+// The tombstone is the source for content and children, never an old client snapshot.
+func (s *Server) restoreTaskTx(tx *gorm.DB, workspace *store.Workspace, task store.Task, raw json.RawMessage, device string) (store.Task, error) {
+	var request struct {
+		ProjectID *string `json:"projectId"`
+	}
+	if len(raw) > 0 && string(raw) != "null" {
+		if strictJSON(raw, &request) != nil {
+			return store.Task{}, errInvalidMutation
+		}
+	}
+	destination := task.ProjectID
+	if request.ProjectID != nil {
+		destination = strings.TrimSpace(*request.ProjectID)
+	}
+	var project store.Project
+	if err := tx.Select("id").Take(&project, "workspace_id = ? AND id = ? AND archived = ? AND deleted_at IS NULL", workspace.ID, destination, false).Error; err != nil {
+		return store.Task{}, err
+	}
+	fields := map[string]json.RawMessage{}
+	patch := taskPatch{}
+	if destination != task.ProjectID {
+		patch.ProjectID = &destination
+		fields["projectId"], _ = json.Marshal(destination)
+		empty := []string{}
+		patch.TagIDs = &empty
+	}
+	return s.updateTaskTx(tx, workspace, task, patch, fields, "api", device, device)
 }

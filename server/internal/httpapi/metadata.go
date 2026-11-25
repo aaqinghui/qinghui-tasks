@@ -40,7 +40,8 @@ func (s *Server) metadataPayload(tx *gorm.DB, workspace store.Workspace) (map[st
 	tagsByProject := map[string][]map[string]any{}
 	for _, tag := range tags {
 		tagsByProject[tag.ProjectID] = append(tagsByProject[tag.ProjectID], map[string]any{
-			"id": tag.ID, "name": tag.Name, "color": tag.Color,
+			"id": publicTagID(tag), "name": tag.Name, "color": tag.Color,
+			"version": tag.Version, "modifiedAt": millis(tag.UpdatedAt),
 		})
 	}
 	projectItems := make([]map[string]any, 0, len(projects))

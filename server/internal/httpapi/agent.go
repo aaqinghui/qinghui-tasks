@@ -69,7 +69,7 @@ func (s *Server) agentCommand(w http.ResponseWriter, r *http.Request) {
 	}
 	create.TagNames = parsed.TagNames
 	var task store.Task
-	err = s.DB.Transaction(func(tx *gorm.DB) error {
+	err = s.writeInWorkspace(&workspace, func(tx *gorm.DB) error {
 		if payload.IdempotencyKey != "" {
 			create.ID = idempotentTaskID(workspace.ID, payload.IdempotencyKey)
 			existing, loadErr := s.loadTask(tx, create.ID, true)

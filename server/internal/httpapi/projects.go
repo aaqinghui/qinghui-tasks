@@ -14,7 +14,6 @@ import (
 
 	"github.com/qinghui/tasks-server/internal/store"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 type projectWriteRequest struct {
@@ -134,16 +133,8 @@ func (s *Server) writeProject(w http.ResponseWriter, r *http.Request) {
 
 func applyProjectWrite(tx *gorm.DB, workspaceID, actor string, cmd projectWriteRequest) (projectWriteResult, error) {
 	var result projectWriteResult
-	var workspace store.Workspace
-	if tx.Dialector.Name() == "sqlite" {
-		// SQLite lacks SELECT FOR UPDATE. Obtain its writer lock before reading the receipt.
-		if err := tx.Model(&store.Workspace{}).Where("id = ?", workspaceID).
-			UpdateColumn("revision", gorm.Expr("revision")).Error; err != nil {
-			return result, err
-		}
-	}
-	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "revision").
-		Take(&workspace, "id = ?", workspaceID).Error; err != nil {
+	workspace, err := lockWorkspace(tx, workspaceID)
+	if err != nil {
 		return result, err
 	}
 
@@ -151,7 +142,7 @@ func applyProjectWrite(tx *gorm.DB, workspaceID, actor string, cmd projectWriteR
 	digest := sha256.Sum256([]byte(cmd.MutationID))
 	key := hex.EncodeToString(digest[:])
 	var receipt store.ProjectWriteReceipt
-	err := tx.Take(&receipt, "workspace_id = ? AND mutation_key = ?", workspaceID, key).Error
+	err = tx.Take(&receipt, "workspace_id = ? AND mutation_key = ?", workspaceID, key).Error
 	if err == nil {
 		if receipt.ProjectID != cmd.ID || receipt.Name != cmd.Name || receipt.BaseVersion != *cmd.BaseVersion {
 			return result, errProjectMutationReused

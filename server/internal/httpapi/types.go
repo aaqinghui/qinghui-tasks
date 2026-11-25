@@ -32,6 +32,7 @@ type taskCreate struct {
 	Pinned         bool             `json:"pinned"`
 	Completed      bool             `json:"completed"`
 	Status         string           `json:"status"`
+	DeadlineDate   *string          `json:"deadlineDate"`
 	DueDate        *string          `json:"dueDate"`
 	DueTime        *string          `json:"dueTime"`
 	EndDate        *string          `json:"endDate"`
@@ -60,7 +61,9 @@ type taskPatch struct {
 	Priority       *string           `json:"priority"`
 	Pinned         *bool             `json:"pinned"`
 	Completed      *bool             `json:"completed"`
+	CompletedAt    *string           `json:"completedAt"`
 	Status         *string           `json:"status"`
+	DeadlineDate   *string           `json:"deadlineDate"`
 	DueDate        *string           `json:"dueDate"`
 	DueTime        *string           `json:"dueTime"`
 	EndDate        *string           `json:"endDate"`

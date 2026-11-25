@@ -11,6 +11,7 @@ import (
 	"github.com/qinghui/tasks-server/internal/external"
 	"github.com/qinghui/tasks-server/internal/store"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 func EnsureWorkspace(db *gorm.DB, cfg config.Config, manager *external.Manager) error {
@@ -158,4 +159,33 @@ func normalizedPriority(value string) (string, bool) {
 	default:
 		return "", false
 	}
+}
+
+// Lock before reading a version or receipt so the complete read/modify/write is serialized.
+func lockWorkspace(tx *gorm.DB, id string) (store.Workspace, error) {
+	var workspace store.Workspace
+	if tx.Dialector.Name() == "sqlite" {
+		// SQLite lacks SELECT FOR UPDATE. Obtain its writer lock before reading the receipt.
+		if err := tx.Model(&store.Workspace{}).Where("id = ?", id).
+			UpdateColumn("revision", gorm.Expr("revision")).Error; err != nil {
+			return workspace, err
+		}
+	}
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "revision").
+		Take(&workspace, "id = ?", id).Error; err != nil {
+		return workspace, err
+	}
+
+	return workspace, nil
+}
+
+func (s *Server) writeInWorkspace(workspace *store.Workspace, write func(*gorm.DB) error) error {
+	return s.DB.Transaction(func(tx *gorm.DB) error {
+		locked, err := lockWorkspace(tx, workspace.ID)
+		if err != nil {
+			return err
+		}
+		*workspace = locked
+		return write(tx)
+	})
 }
