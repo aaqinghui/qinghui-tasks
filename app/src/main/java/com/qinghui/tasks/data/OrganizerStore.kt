@@ -7,7 +7,7 @@ import org.json.JSONObject
 import java.util.UUID
 
 internal enum class OrganizerKind(val wire: String) {
-    Project("project"), Tag("tag"), DayPlan("dayPlan"), ListTemplate("listTemplate");
+    Project("project"), Tag("tag"), DayPlan("dayPlan"), ListTemplate("listTemplate"), BoardColumns("boardColumns");
 
     companion object {
         fun fromWire(value: String): OrganizerKind? = entries.firstOrNull { it.wire == value }

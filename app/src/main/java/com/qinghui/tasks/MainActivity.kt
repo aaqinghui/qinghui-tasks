@@ -261,7 +261,7 @@ private fun QinghuiApp(
     var organizerRefresh by remember { mutableStateOf(0) }
     var projectFolders by remember { mutableStateOf(projectFolderStore.all()) }
     var savedFilters by remember { mutableStateOf(taskFilterStore.all()) }
-    var kanbanStatuses by remember { mutableStateOf(kanbanStatusStore.all()) }
+    var kanbanStatuses by remember { mutableStateOf(TaskKanbanStatus.defaultStatuses) }
     var conflictTasks by remember { mutableStateOf<List<Task>>(emptyList()) }
     var taskTab by rememberSaveable {
         mutableStateOf(restoredTaskTab(initialUiState.tab))
@@ -440,14 +440,16 @@ private fun QinghuiApp(
         tasks = rows.filterNot { it.deleted }
         conflictTasks = rows.filter { it.hasAnySyncConflict }
         categories = categoryStore.active()
-        projects = withContext(Dispatchers.IO) { projectStore.all() }
+        val (workProjects, workColumns) = withContext(Dispatchers.IO) { projectStore.all() to kanbanStatusStore.all() }
+        projects = workProjects
+        kanbanStatuses = workColumns
         projectFolders = projectFolderStore.all()
-        kanbanStatuses = kanbanStatusStore.all()
         savedFilters = taskFilterStore.all()
         externalCalendarController.refresh()
     }
 
     val templates = remember(workspaceGeneration) { TemplateNavigation() }
+    var boards by rememberSaveable(workspaceGeneration) { mutableStateOf(arrayListOf<String>()) }
     val planning = rememberPlanningUiState(workspaceGeneration, activity?.resumeVersion ?: 0) {
         refresh()
         requestSync(manual = false)
@@ -1012,6 +1014,11 @@ private fun QinghuiApp(
         refresh()
         requestSync(manual = false)
     }
+    val boardMove = rememberBoardMove(taskCommands, workspaceGeneration, snackbarHostState) {
+        requestReminderAccess(it)
+        refresh()
+        requestSync(manual = false)
+    }
     LaunchedEffect(mainSection, taskTab, selectedProjectId, activeFilterId, query) { organization.exit() }
 
     val drawerVisible = drawerState.currentValue != DrawerValue.Closed
@@ -1254,18 +1261,34 @@ private fun QinghuiApp(
                         if (taskTab == TaskTab.Today && !searchOpen && !organization.selecting) {
                             com.qinghui.tasks.design.QhTextButton(onClick = { planning.showTodayPlan = true }) { Text("安排今天") }
                         }
-                        if (taskTab == TaskTab.Lists && !searchOpen && !organization.selecting && activeSavedFilter == null) {
-                            ListPlanningActions(
-                                project = projects.firstOrNull { it.id == selectedProjectId && !it.archived },
-                                onTemplates = { templates.browsing = true },
-                                onSaveTemplate = { templates.sourceProject = it },
-                            )
+                        val ordinaryList = taskTab == TaskTab.Lists && !searchOpen && !organization.selecting && activeSavedFilter == null
+                        val boardProject = projects.firstOrNull { ordinaryList && it.id == selectedProjectId && !it.archived }
+                        val board = boardProject != null && boardProject.id in boards
+                        if (ordinaryList) {
+                            ListPlanningActions(boardProject, { templates.browsing = true }, { templates.sourceProject = it }) {
+                                boardProject?.let { project ->
+                                    ProjectModeControl(board) { show ->
+                                        boards = ArrayList(if (show) boards + project.id else boards - project.id)
+                                    }
+                                }
+                            }
                         }
                         val positionKey = listOf(
                             taskTab.name, selectedProjectId, selectedCategory, selectedTagId, selectedFolderId,
                             selectedDate, activeFilterId, selectedPriority, selectedDateScope.name, query.isNotBlank().toString(),
                         ).joinToString("|")
-                        pagePositions.SaveableStateProvider("tasks|$positionKey") {
+                        if (board && boardProject != null) {
+                            val pendingColumns = planning.overview?.metadataEdits?.firstOrNull {
+                                it.key.kind == com.qinghui.tasks.data.OrganizerKind.BoardColumns && it.key.id == boardProject.id
+                            }
+                            pagePositions.SaveableStateProvider("board|$positionKey") {
+                                ProjectBoard(
+                                    boardProject, currentTasks, kanbanStatuses, categories, boardMove, ::requestTaskEdit,
+                                    modifier = Modifier.weight(1f), pendingColumns = pendingColumns,
+                                    onResolveColumns = { pendingColumns?.let { row -> planning.resolve(row.key, it) } },
+                                )
+                            }
+                        } else pagePositions.SaveableStateProvider("tasks|$positionKey") {
                             TaskPageContent(
                                 currentTab = taskTab,
                                 currentTasks = currentTasks,

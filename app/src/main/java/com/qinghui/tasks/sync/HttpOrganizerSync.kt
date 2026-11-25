@@ -6,6 +6,9 @@ import com.qinghui.tasks.data.OrganizerSnapshot
 import com.qinghui.tasks.data.OrganizerStore
 import com.qinghui.tasks.data.ProjectTag
 import com.qinghui.tasks.data.TaskProject
+import com.qinghui.tasks.data.TaskKanbanStatus
+import com.qinghui.tasks.data.boardData
+import com.qinghui.tasks.data.readKanbanStatuses
 import com.qinghui.tasks.data.dayPlanItems
 import com.qinghui.tasks.data.organizerData
 import com.qinghui.tasks.data.organizerName
@@ -49,6 +52,31 @@ internal class HttpOrganizerSync(
         store.seed(remote, legacyEntities)
     }
 
+    fun importLegacyBoardColumns(
+        local: List<TaskKanbanStatus>,
+        projects: List<TaskProject>,
+        metadata: JSONObject,
+    ) {
+        val remote = metadata.optJSONArray("kanbanStatuses")?.readKanbanStatuses().orEmpty().groupBy { it.projectId }
+        val grouped = local.groupBy { it.projectId }
+        val defaults = TaskKanbanStatus.defaultStatuses.associateBy { it.id }
+        val workspace = grouped[""].orEmpty().filter { item -> defaults[item.id] != item }
+        val candidates = buildMap {
+            for (project in projects) {
+                if (project.id == "inbox") continue
+                val legacy = (workspace + grouped[project.id].orEmpty()).associateBy { it.id }.values.toList()
+                val server = remote[project.id].orEmpty().associateBy { it.id }
+                val custom = legacy.filter { column ->
+                    val standard = defaults[column.id]
+                    val existing = server[column.id]
+                    column.copy(projectId = "") != standard && column.copy(projectId = project.id) != existing
+                }
+                if (custom.isNotEmpty()) put(OrganizerKey(OrganizerKind.BoardColumns, project.id), legacy.boardData())
+            }
+        }
+        store.importIfMissing(candidates)
+    }
+
     fun pull(): Boolean {
         var cursor = store.cursor()
         while (true) {
@@ -79,6 +107,7 @@ internal class HttpOrganizerSync(
             val data = if (row.request.isBlank()) row.data else JSONObject(row.request).getJSONObject("data")
             val ready = when (kind) {
                 OrganizerKind.Tag -> dependencyReady(data.getString("projectId"))
+                OrganizerKind.BoardColumns -> dependencyReady(row.key.id)
                 OrganizerKind.DayPlan -> data.dayPlanItems().all { dependencyReady(it.taskId) }
                 else -> true
             }

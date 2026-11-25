@@ -19,7 +19,7 @@ internal class OrganizerRepository(context: Context) {
     suspend fun overview(date: LocalDate): OrganizerOverview = read { store ->
         OrganizerOverview(
             store.row(OrganizerKey(OrganizerKind.DayPlan, date.toString())),
-            listOf(OrganizerKind.Project, OrganizerKind.Tag).flatMap(store::rows)
+            listOf(OrganizerKind.Project, OrganizerKind.Tag, OrganizerKind.BoardColumns).flatMap(store::rows)
                 .filter { it.dirty && !it.hidden },
             store.rows(OrganizerKind.ListTemplate).filterNot { it.hidden },
         )

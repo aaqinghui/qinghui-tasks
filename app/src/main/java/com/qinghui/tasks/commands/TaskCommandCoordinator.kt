@@ -7,6 +7,7 @@ import com.qinghui.tasks.data.TaskRepository
 import com.qinghui.tasks.data.TaskReorder
 import com.qinghui.tasks.data.TaskRowEdit
 import com.qinghui.tasks.data.TaskWorkspace
+import com.qinghui.tasks.statusesForProject
 import com.qinghui.tasks.notifications.NotificationScheduler
 import com.qinghui.tasks.sync.TaskKanbanStatusStore
 import com.qinghui.tasks.sync.TaskProjectStore
@@ -103,6 +104,28 @@ internal class TaskCommandCoordinator(
                     date != null -> root.applySchedule(key, ScheduleFields.of(selected.rescheduledTo(date)))
                     else -> error("请选择排期")
                 }
+                if (updated == root) TaskEditBatch(0, emptyList())
+                else TaskEditBatch(1, listOf(TaskRowEdit(root, updated)))
+            }
+            updateOrganizationReminders(batch)
+        }
+    }
+
+    suspend fun moveBoardCard(
+        generation: Long,
+        key: TaskSelectionId,
+        projectId: String,
+        column: String,
+        undo: TaskRowEdit? = null,
+    ): TaskOrganizationOutcome = TaskWorkspace.edit(generation) {
+        withContext(Dispatchers.IO) {
+            val statuses = TaskKanbanStatusStore(appContext).all()
+            val batch = repository.editTaskRows(setOf(key.taskId)) { rows ->
+                val root = rows.singleOrNull() ?: error("任务已不可用")
+                check(root.resolveSchedulingTarget(key)?.projectId == projectId) { "任务已移出清单" }
+                require(undo != null || column in setOf("", completedBoardColumn) ||
+                    statusesForProject(statuses, projectId).any { it.id == column }) { "看板列已不可用" }
+                val updated = undo?.undoBoardMove(key, root) ?: root.moveToBoardColumn(key, column)
                 if (updated == root) TaskEditBatch(0, emptyList())
                 else TaskEditBatch(1, listOf(TaskRowEdit(root, updated)))
             }

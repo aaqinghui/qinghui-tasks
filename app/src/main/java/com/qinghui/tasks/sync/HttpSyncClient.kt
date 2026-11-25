@@ -55,11 +55,16 @@ class HttpSyncClient(context: Context) {
             }
             val metadata = request(config, "GET", "/v1/metadata")
             organizer.seedMetadata(metadata, projectStore.legacy())
+            val originalBoardColumns = statusStore.legacy()
             applyMetadata(metadata)
             val organizerSupported = organizer.pull()
+            if (organizerSupported) organizer.importLegacyBoardColumns(originalBoardColumns, projectStore.all(), metadata)
             organizer.push(OrganizerKind.Project)
             val unavailableProjects = organizer.missingServerProjectIds()
-            if (organizerSupported) organizer.push(OrganizerKind.Tag) { it !in unavailableProjects }
+            if (organizerSupported) {
+                organizer.push(OrganizerKind.Tag) { it !in unavailableProjects }
+                organizer.push(OrganizerKind.BoardColumns) { it !in unavailableProjects }
+            }
             var revision = settings.lastRevision()
             while (true) {
                 val response = request(
@@ -300,7 +305,7 @@ class HttpSyncClient(context: Context) {
 
     private fun mergeStatuses(array: JSONArray) {
         if (array.length() == 0) return
-        val local = statusStore.all().associateBy { it.projectId to it.id }.toMutableMap()
+        val local = statusStore.legacy().associateBy { it.projectId to it.id }.toMutableMap()
         for (index in 0 until array.length()) {
             val raw = array.optJSONObject(index) ?: continue
             val id = raw.optString("id", "").takeIf(String::isNotBlank) ?: continue
