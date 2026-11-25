@@ -46,11 +46,11 @@ export function scheduleDuration(task: Task): number {
   const start = parseClockMinutes(task.scheduleTime);
   const end = parseClockMinutes(task.endTime);
   const days = Math.max(0, daysBetweenIso(task.scheduleDate, task.endDate));
-  if (start < 0) {
+  if (start < 0 || end < 0) {
     return days * DAY_MINUTES + 30;
   }
-  const duration = days * DAY_MINUTES + (end >= 0 ? end - start : 0);
-  return duration > 0 ? duration : 60;
+  const duration = days * DAY_MINUTES + end - start;
+  return duration > 0 ? duration : 30;
 }
 
 export function sameSchedule(left: Task, right: Task): boolean {

@@ -25,6 +25,16 @@ export default function calendarScheduleLogicTest() {
       expect(snapPlanningMinutes(563)).assertEqual(570);
     });
 
+    it('uses 30 minutes when the same-day task has only a start clock', 0, () => {
+      const timed = new Task('t', '仅开始时间', '', 'inbox', 'life', '2026-11-23', '09:00');
+      expect(scheduleDuration(timed)).assertEqual(30);
+      const allDay = new Task('span', '仅起止日期', '', 'inbox', 'life', '2026-11-23');
+      allDay.endDate = '2026-11-24';
+      const moved = withCalendarSchedule(allDay, new ScheduleSlot('2026-11-25', '09:00', scheduleDuration(allDay)));
+      expect(moved.endDate).assertEqual('2026-11-26');
+      expect(moved.endTime).assertEqual('09:30');
+    });
+
     it('treats intervals as half-open and names read-only conflicts', 0, () => {
       const task = new Task('next', '待安排');
       const other = new Task('other', '已排期', '', 'inbox', 'life', '2026-11-26', '08:00');

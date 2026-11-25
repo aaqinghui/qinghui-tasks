@@ -500,7 +500,7 @@ export function buildCalendarAgenda(
       }
       let end = parseClockMinutes(task.endTime);
       if (end <= start) {
-        end = Math.min(24 * 60, start + 60);
+        end = Math.min(24 * 60, start + 30);
       }
       day.timedTasks.push(new CalendarAgendaTask(task, start, end));
     });
