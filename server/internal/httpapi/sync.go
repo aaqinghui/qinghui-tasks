@@ -28,9 +28,11 @@ func (s *Server) syncPull(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var rows []store.SyncChange
-	if err := s.DB.Where(
-		"workspace_id = ? AND revision > ?", workspace.ID, payload.SinceRevision,
-	).Order("revision").Limit(payload.Limit).Find(&rows).Error; err != nil {
+	changesQuery := s.DB.Where("workspace_id = ? AND revision > ?", workspace.ID, payload.SinceRevision)
+	if !payload.IncludeProjects {
+		changesQuery = changesQuery.Where("entity_type <> ?", "project")
+	}
+	if err := changesQuery.Order("revision").Limit(payload.Limit).Find(&rows).Error; err != nil {
 		internalError(w, err)
 		return
 	}
@@ -39,6 +41,8 @@ func (s *Server) syncPull(w http.ResponseWriter, r *http.Request) {
 	nextCursor := payload.SinceRevision
 	if len(rows) > 0 {
 		revision = rows[len(rows)-1].Revision
+		nextCursor = revision
+	} else if revision > nextCursor {
 		nextCursor = revision
 	}
 	changes := make([]map[string]any, 0, len(rows))

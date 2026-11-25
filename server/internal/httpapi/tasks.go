@@ -402,23 +402,15 @@ func (s *Server) createTaskTx(
 }
 
 func (s *Server) recordTaskChange(tx *gorm.DB, workspace *store.Workspace, task store.Task, operation, actorID, deviceID string) error {
-	workspace.Revision++
-	workspace.UpdatedAt = time.Now().UTC()
-	if err := tx.Model(workspace).Updates(map[string]any{
-		"revision": workspace.Revision, "updated_at": workspace.UpdatedAt,
-	}).Error; err != nil {
-		return err
-	}
 	payload, err := json.Marshal(taskMap(task))
 	if err != nil {
 		return err
 	}
-	return tx.Create(&store.SyncChange{
-		Revision: workspace.Revision, WorkspaceID: workspace.ID, EntityType: "task",
-		EntityID: task.ID, Operation: operation, PayloadJSON: payload,
+	return appendSyncChange(tx, workspace, &store.SyncChange{
+		EntityType: "task",
+		EntityID:   task.ID, Operation: operation, PayloadJSON: payload,
 		EntityVersion: task.Version, ActorID: actorID, DeviceID: deviceID,
-		CreatedAt: workspace.UpdatedAt,
-	}).Error
+	})
 }
 
 func taskMap(task store.Task) map[string]any {

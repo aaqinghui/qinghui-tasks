@@ -91,14 +91,18 @@ func Migrate(db *gorm.DB) error {
 		&User{}, &Workspace{}, &WorkspaceMember{}, &AuthSession{},
 		&ProjectFolder{}, &Project{}, &Category{}, &SavedFilter{},
 		&KanbanColumn{}, &Tag{}, &Task{}, &ChecklistItem{}, &Reminder{},
-		&SyncChange{}, &MutationReceipt{}, &SchemaMigration{},
+		&SyncChange{}, &MutationReceipt{}, &ProjectWriteReceipt{}, &SchemaMigration{},
 		&ExternalSubscription{}, &ExternalCalendar{}, &ExternalEvent{},
 	); err != nil {
 		return err
 	}
-	migration := SchemaMigration{Version: 4, AppliedAt: "2026-11-16T00:00:00Z"}
-	if err := db.FirstOrCreate(&migration, SchemaMigration{Version: 4}).Error; err != nil {
-		return err
+	for _, migration := range []SchemaMigration{
+		{Version: 4, AppliedAt: "2026-11-16T00:00:00Z"},
+		{Version: 5, AppliedAt: time.Now().UTC().Format(time.RFC3339)},
+	} {
+		if err := db.FirstOrCreate(&migration, SchemaMigration{Version: migration.Version}).Error; err != nil {
+			return err
+		}
 	}
 	log.Printf("database schema ready")
 	return nil
@@ -186,7 +190,7 @@ func copyTableColumns(db *gorm.DB, target, source string) error {
 	}
 	columnList := strings.Join(quoted, ", ")
 	return db.Exec(
-		"INSERT INTO "+quoteIdentifier(target)+" ("+columnList+") SELECT "+columnList+" FROM "+quoteIdentifier(source),
+		"INSERT INTO " + quoteIdentifier(target) + " (" + columnList + ") SELECT " + columnList + " FROM " + quoteIdentifier(source),
 	).Error
 }
 

@@ -118,9 +118,10 @@ type syncPushRequest struct {
 }
 
 type syncPullRequest struct {
-	SinceRevision int64  `json:"sinceRevision"`
-	DeviceID      string `json:"deviceId"`
-	Limit         int    `json:"limit"`
+	SinceRevision   int64  `json:"sinceRevision"`
+	DeviceID        string `json:"deviceId"`
+	Limit           int    `json:"limit"`
+	IncludeProjects bool   `json:"includeProjects"`
 }
 
 type agentRequest struct {

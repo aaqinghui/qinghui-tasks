@@ -33,6 +33,8 @@ func New(db *gorm.DB, cfg config.Config, manager *external.Manager) http.Handler
 	mux.Handle("POST /v1/auth/change-password", server.authenticate(http.HandlerFunc(server.changePassword)))
 	mux.Handle("GET /v1/me", server.authenticate(http.HandlerFunc(server.me)))
 	mux.Handle("GET /v1/metadata", server.authenticate(http.HandlerFunc(server.metadata)))
+	mux.Handle("POST /v1/projects", server.authenticate(http.HandlerFunc(server.writeProject)))
+	mux.Handle("PATCH /v1/projects/{id}", server.authenticate(http.HandlerFunc(server.writeProject)))
 	mux.Handle("POST /v1/filters/sync", server.authenticate(http.HandlerFunc(server.syncFilters)))
 	mux.Handle("GET /v1/tasks", server.authenticate(http.HandlerFunc(server.listTasks)))
 	mux.Handle("GET /v1/tasks/{id}", server.authenticate(http.HandlerFunc(server.taskDetail)))

@@ -46,6 +46,55 @@ func TestMySQLDSNRejectsInvalidURL(t *testing.T) {
 	}
 }
 
+func TestProjectReceiptsUpgradeFromV4(t *testing.T) {
+	db, err := Open("sqlite://" + filepath.Join(t.TempDir(), "v4.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	if err := db.AutoMigrate(&Project{}, &SchemaMigration{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&SchemaMigration{Version: 4, AppliedAt: "2026-11-16T00:00:00Z"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	old := Project{ID: "old-list", WorkspaceID: "space", Name: "旧清单", Version: 7, SortOrder: 2048}
+	if err := db.Create(&old).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	receipt := ProjectWriteReceipt{
+		WorkspaceID: "space", MutationKey: "one", ProjectID: old.ID, Name: old.Name, Version: old.Version,
+	}
+	if err := db.Create(&receipt).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	var row Project
+	if err := db.Take(&row, "workspace_id = ? AND id = ?", old.WorkspaceID, old.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if row.Name != old.Name || row.Version != old.Version || row.SortOrder != old.SortOrder {
+		t.Fatalf("v4 project changed: %+v", row)
+	}
+	var kept ProjectWriteReceipt
+	if err := db.Take(&kept, "workspace_id = ? AND mutation_key = ?", receipt.WorkspaceID, receipt.MutationKey).Error; err != nil || kept.Version != receipt.Version {
+		t.Fatalf("receipt after restart = %+v, error = %v", kept, err)
+	}
+	var versions int64
+	if err := db.Model(&SchemaMigration{}).Where("version IN ?", []int{4, 5}).Count(&versions).Error; err != nil || versions != 2 {
+		t.Fatalf("migration count = %d, error = %v", versions, err)
+	}
+}
+
 func TestMigrateUpgradesSingleColumnMetadataPrimaryKeys(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "legacy.db")
 	db, err := Open("sqlite://" + path)

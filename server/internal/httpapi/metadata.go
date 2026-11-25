@@ -203,13 +203,7 @@ func (s *Server) syncFilters(w http.ResponseWriter, r *http.Request) {
 			changed = true
 		}
 		if changed {
-			workspace.Revision++
-			workspace.UpdatedAt = time.Now().UTC()
-			if err := tx.Model(&workspace).Updates(map[string]any{
-				"revision": workspace.Revision, "updated_at": workspace.UpdatedAt,
-			}).Error; err != nil {
-				return err
-			}
+			return advanceWorkspaceRevision(tx, &workspace)
 		}
 		return nil
 	})

@@ -266,6 +266,20 @@ type MutationReceipt struct {
 	CreatedAt   time.Time `gorm:"not null"`
 }
 
+// Project writes keep the original reply even after a later rename.
+type ProjectWriteReceipt struct {
+	WorkspaceID     string    `gorm:"primaryKey;size:64"`
+	MutationKey     string    `gorm:"primaryKey;size:64"`
+	ProjectID       string    `gorm:"size:64;not null"`
+	Name            string    `gorm:"size:120;not null"`
+	BaseVersion     int64     `gorm:"not null"`
+	ClientUpdatedAt int64     `gorm:"not null"`
+	Version         int64     `gorm:"not null"`
+	ModifiedAt      int64     `gorm:"not null"`
+	Revision        int64     `gorm:"not null"`
+	CreatedAt       time.Time `gorm:"not null"`
+}
+
 type SchemaMigration struct {
 	Version   int    `gorm:"primaryKey;autoIncrement:false"`
 	AppliedAt string `gorm:"size:64;not null"`

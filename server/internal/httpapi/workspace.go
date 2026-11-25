@@ -110,6 +110,26 @@ func requestWorkspace(r *http.Request) (store.Workspace, error) {
 	return principal.Workspace, nil
 }
 
+func advanceWorkspaceRevision(tx *gorm.DB, workspace *store.Workspace) error {
+	// Other requests can commit after authentication supplied the workspace snapshot.
+	if err := tx.Model(&store.Workspace{}).Where("id = ?", workspace.ID).UpdateColumns(map[string]any{
+		"revision": gorm.Expr("revision + 1"), "updated_at": time.Now().UTC(),
+	}).Error; err != nil {
+		return err
+	}
+	return tx.Select("revision", "updated_at").Take(workspace, "id = ?", workspace.ID).Error
+}
+
+func appendSyncChange(tx *gorm.DB, workspace *store.Workspace, change *store.SyncChange) error {
+	if err := advanceWorkspaceRevision(tx, workspace); err != nil {
+		return err
+	}
+	change.WorkspaceID = workspace.ID
+	change.Revision = workspace.Revision
+	change.CreatedAt = workspace.UpdatedAt
+	return tx.Create(change).Error
+}
+
 func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	workspace, err := requestWorkspace(r)
 	if err != nil {
