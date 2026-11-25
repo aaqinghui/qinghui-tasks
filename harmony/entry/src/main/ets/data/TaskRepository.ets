@@ -37,7 +37,7 @@ import {
 import { planTaskReorder, sameTaskOrderGroup } from './TaskOrderLogic';
 
 const DATABASE_NAME: string = 'qinghui_tasks.db';
-const DATABASE_VERSION: number = 5;
+const DATABASE_VERSION: number = 6;
 const DEFAULT_PROJECT_ID: string = 'inbox';
 const DEFAULT_CATEGORY_ID: string = 'life';
 
@@ -52,6 +52,7 @@ const TASK_COLUMNS: string[] = [
   'schedule_time',
   'end_date',
   'end_time',
+  'deadline_date',
   'url',
   'priority',
   'completed',
@@ -158,6 +159,7 @@ export class TaskRepository {
         schedule_time TEXT NOT NULL DEFAULT '',
         end_date TEXT NOT NULL DEFAULT '',
         end_time TEXT NOT NULL DEFAULT '',
+        deadline_date TEXT NOT NULL DEFAULT '',
         url TEXT NOT NULL DEFAULT '',
         priority TEXT NOT NULL DEFAULT 'none',
         completed INTEGER NOT NULL DEFAULT 0,
@@ -216,19 +218,30 @@ export class TaskRepository {
         );
       }
     }
-    if (store.version < 5) {
+    if (store.version < 6) {
       await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
-        const columns = await transaction.querySql("SELECT 1 FROM pragma_table_info('tasks') WHERE name='sort_order'");
-        let exists = false;
-        try {
-          exists = columns.goToNextRow();
-        } finally {
-          columns.close();
-        }
-        if (!exists) {
-          await transaction.execute('ALTER TABLE tasks ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0');
-        }
+        await this.addTaskColumn(transaction, 'sort_order',
+          'ALTER TABLE tasks ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0');
+        await this.addTaskColumn(transaction, 'deadline_date',
+          "ALTER TABLE tasks ADD COLUMN deadline_date TEXT NOT NULL DEFAULT ''");
       }, store);
+    }
+  }
+
+  private async addTaskColumn(
+    transaction: relationalStore.Transaction,
+    name: string,
+    declaration: string
+  ): Promise<void> {
+    const columns = await transaction.querySql("SELECT 1 FROM pragma_table_info('tasks') WHERE name = ?", [name]);
+    let exists = false;
+    try {
+      exists = columns.goToNextRow();
+    } finally {
+      columns.close();
+    }
+    if (!exists) {
+      await transaction.execute(declaration);
     }
   }
 
@@ -278,6 +291,7 @@ export class TaskRepository {
       schedule_time: task.scheduleTime,
       end_date: task.endDate,
       end_time: task.endTime,
+      deadline_date: task.deadlineDate,
       url: task.url,
       priority: task.priority,
       completed: task.completed ? 1 : 0,
@@ -319,6 +333,7 @@ export class TaskRepository {
     }
     task.endDate = result.getString(result.getColumnIndex('end_date'));
     task.endTime = result.getString(result.getColumnIndex('end_time'));
+    task.deadlineDate = result.getString(result.getColumnIndex('deadline_date'));
     task.url = result.getString(result.getColumnIndex('url'));
     task.completed = result.getLong(result.getColumnIndex('completed')) === 1;
     task.pinned = result.getLong(result.getColumnIndex('pinned')) === 1;

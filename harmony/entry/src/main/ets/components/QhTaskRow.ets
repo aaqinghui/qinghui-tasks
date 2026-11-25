@@ -91,7 +91,7 @@ export struct QhTaskRow {
   }
 
   private hasMetadata(): boolean {
-    return this.scheduleLabel().length > 0 ||
+    return this.scheduleLabel().length > 0 || this.task.deadlineDate.length > 0 ||
       this.task.priority !== TaskPriority.none ||
       this.task.scheduleTime.length > 0 ||
       this.task.remindersJson.trim().length > 2 ||
@@ -199,6 +199,13 @@ export struct QhTaskRow {
                   this.metaText(
                     this.scheduleLabel(),
                     this.isOverdue() ? qhColors(this.dark).highRed : qhColors(this.dark).muted
+                  )
+                }
+                if (this.task.deadlineDate.length > 0) {
+                  this.metaText(
+                    `截止 ${this.task.deadlineDate}`,
+                    !this.task.completed && this.task.deadlineDate < this.today
+                      ? qhColors(this.dark).highRed : qhColors(this.dark).mutedStrong
                   )
                 }
                 if (this.task.priority !== TaskPriority.none) {

@@ -13,6 +13,7 @@ interface RepeatInstanceState {
   time?: string | null;
   endDate?: string | null;
   endTime?: string | null;
+  deadlineDate?: string | null;
   url?: string | null;
   priority?: string;
   categoryId?: string;
@@ -446,6 +447,9 @@ function copyAsOccurrence(
   occurrence.scheduleTime = overrideString(state.time, task.scheduleTime);
   occurrence.endDate = overrideString(state.endDate, occurrenceEndDate(task, occurrenceDate));
   occurrence.endTime = overrideString(state.endTime, task.endTime);
+  const inheritedDeadline = isValidIsoDate(task.deadlineDate)
+    ? addDaysIso(originalDate, daysBetweenIso(task.scheduleDate, task.deadlineDate)) : '';
+  occurrence.deadlineDate = overrideString(state.deadlineDate, inheritedDeadline);
   occurrence.url = overrideString(state.url, task.url);
   occurrence.priority = overrideString(state.priority, task.priority);
   occurrence.categoryId = overrideString(state.categoryId, task.categoryId);
@@ -773,6 +777,10 @@ export function withRepeatInstanceEdits(
   if (scope === RepeatInstanceEditScope.all) {
     current.title = occurrence.title.trim();
     current.note = occurrence.note;
+    const previous = repeatOccurrence(task, originalDate);
+    if (previous !== undefined && previous.deadlineDate !== occurrence.deadlineDate) {
+      current.deadlineDate = occurrence.deadlineDate.length > 0 ? occurrence.deadlineDate : null;
+    }
     current.time = occurrence.scheduleTime.length > 0 ? occurrence.scheduleTime : null;
     current.endTime = occurrence.endTime.length > 0 ? occurrence.endTime : null;
     current.url = occurrence.url.length > 0 ? occurrence.url : null;

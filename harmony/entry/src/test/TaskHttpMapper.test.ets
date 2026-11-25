@@ -110,6 +110,18 @@ export default function taskHttpMapperTest() {
       expect(value.dirty).assertFalse();
     });
 
+    it('distinguishes absent and cleared deadlines', 0, () => {
+      const task = fullTask();
+      task.deadlineDate = '2030-01-17';
+      const absent: TaskApiJson = { id: task.id, title: task.title };
+      expect((taskFromApiJson(absent, [], 9, task) as Task).deadlineDate).assertEqual(task.deadlineDate);
+      expect(taskToApiJson(task, [], 'device').deadlineDate).assertEqual(task.deadlineDate);
+      absent.deadlineDate = null;
+      const cleared = taskFromApiJson(absent, [], 10, task) as Task;
+      expect(cleared.deadlineDate).assertEqual('');
+      expect(taskToApiJson(cleared, [], 'device').deadlineDate === null).assertTrue();
+    });
+
     it('preservesPulledOrderAndSendsIntentForZero', 0, () => {
       const task = fullTask();
       const unchanged: TaskApiJson = { id: task.id, title: task.title, projectId: task.projectId };

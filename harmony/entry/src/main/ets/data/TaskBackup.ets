@@ -1,3 +1,4 @@
+import { isValidIsoDate } from './RepeatProjection';
 import { cloneTask } from './TaskLogic';
 import {
   decodeFilterCriteria,
@@ -203,6 +204,7 @@ class BackupTaskJson {
   dueTime: string;
   endDate: string;
   endTime: string;
+  deadlineDate: string | null;
   url: string;
   reminderTimesJson: string;
   repeatJson: string;
@@ -239,6 +241,7 @@ class BackupTaskJson {
     this.dueTime = task.scheduleTime;
     this.endDate = task.endDate;
     this.endTime = task.endTime;
+    this.deadlineDate = task.deadlineDate.length > 0 ? task.deadlineDate : null;
     this.url = task.url;
     this.reminderTimesJson = task.remindersJson;
     this.repeatJson = task.repeatJson;
@@ -490,6 +493,13 @@ function decodeTask(raw: Object, index: number): Task {
   task.tagIds = parseStringArray(stringValue(object, 'tagIdsJson', '', label));
   task.endDate = stringValue(object, 'endDate', '', label);
   task.endTime = stringValue(object, 'endTime', '', label);
+  const deadline = object['deadlineDate'];
+  if (deadline !== undefined && deadline !== null) {
+    if (typeof deadline !== 'string' || !isValidIsoDate(deadline)) {
+      throw new Error(`${label}截止日格式错误`);
+    }
+    task.deadlineDate = deadline;
+  }
   task.url = stringValue(object, 'url', '', label);
   task.kanbanStatus = stringValue(object, 'kanbanStatus', '', label);
   const rawOrder = object['sortOrder'] ?? object['sort'];

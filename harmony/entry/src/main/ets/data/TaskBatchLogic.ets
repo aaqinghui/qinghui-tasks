@@ -161,6 +161,7 @@ export function undoTaskEdit(change: TaskEditChange, current: Task, now: number)
     current.projectId !== after.projectId || current.categoryId !== after.categoryId ||
     current.scheduleDate !== after.scheduleDate || current.scheduleTime !== after.scheduleTime ||
     current.endDate !== after.endDate || current.endTime !== after.endTime ||
+    current.deadlineDate !== after.deadlineDate ||
     current.url !== after.url || current.priority !== after.priority ||
     current.completed !== after.completed || current.pinned !== after.pinned ||
     current.parentId !== after.parentId || current.checklistJson !== after.checklistJson ||

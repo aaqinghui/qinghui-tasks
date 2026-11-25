@@ -1,3 +1,4 @@
+import { isValidIsoDate } from './RepeatProjection';
 import { ChecklistItem, decodeChecklistItems, decodeReminderTimes, encodeChecklistItems, encodeReminderTimes } from './TaskJson';
 import { normalizeTaskSortOrder, Task, TaskCategory, TaskTag } from './TaskModels';
 import {
@@ -134,6 +135,7 @@ export function taskToApiJson(task: Task, tags: TaskTag[], deviceId: string): Ta
     dueTime: task.scheduleTime.length > 0 ? task.scheduleTime : null,
     endDate: task.endDate.length > 0 ? task.endDate : null,
     endTime: task.endTime.length > 0 ? task.endTime : null,
+    deadlineDate: task.deadlineDate.length > 0 ? task.deadlineDate : null,
     allDay: task.scheduleTime.length === 0,
     sortOrder: normalizeTaskSortOrder(task.sortOrder),
     sortOrderExplicit: true,
@@ -175,6 +177,9 @@ export function taskFromApiJson(
   task.tagIds = normalizedTagIds(dto, tags);
   task.endDate = cleanString(dto.endDate, '');
   task.endTime = cleanString(dto.endTime, '');
+  const deadline = dto.deadlineDate;
+  task.deadlineDate = deadline === null ? '' :
+    (typeof deadline === 'string' && isValidIsoDate(deadline) ? deadline : existing?.deadlineDate ?? '');
   task.url = cleanString(dto.url, '');
   task.completed = dto.completed === true || dto.status === 'completed';
   task.pinned = dto.pinned === true;

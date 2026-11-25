@@ -36,6 +36,7 @@ function sampleTask(id: string = 'task-1'): Task {
   task.tagIds = ['tag-a', 'tag-b'];
   task.endDate = '2026-11-19';
   task.endTime = '18:00';
+  task.deadlineDate = '2026-11-21';
   task.url = 'https://example.com/task';
   task.checklistJson = '[{"id":"one","title":"核对字段","completed":true}]';
   task.remindersJson = JSON.stringify(['08:30', '08:45']);
@@ -113,6 +114,7 @@ export default function taskBackupTest() {
       expect(task.scheduleTime).assertEqual('09:30');
       expect(task.endDate).assertEqual('2026-11-19');
       expect(task.endTime).assertEqual('18:00');
+      expect(task.deadlineDate).assertEqual('2026-11-21');
       expect(task.url).assertEqual('https://example.com/task');
       expect(task.priority).assertEqual(TaskPriority.high);
       expect(task.completed).assertTrue();

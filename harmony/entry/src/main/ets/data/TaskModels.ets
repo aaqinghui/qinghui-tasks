@@ -46,6 +46,7 @@ export class Task {
   scheduleTime: string = '';
   endDate: string = '';
   endTime: string = '';
+  deadlineDate: string = '';
   url: string = '';
   priority: string = TaskPriority.none;
   completed: boolean = false;

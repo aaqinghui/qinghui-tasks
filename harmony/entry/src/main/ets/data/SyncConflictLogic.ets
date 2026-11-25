@@ -136,13 +136,14 @@ export function conflictDifferences(
   snapshot: ConflictSnapshot,
   tags: TaskTag[]
 ): ConflictDisplay[] {
-  const remote = taskFromApiJson(snapshot.serverEntity, tags, snapshot.revision, undefined, Date.now());
+  const remote = taskFromApiJson(snapshot.serverEntity, tags, snapshot.revision, local, Date.now());
   const fallback = new Task('', '');
   const remoteTask = remote === undefined ? fallback : remote;
   const rows: ConflictDisplay[] = [];
   rows.push(new ConflictDisplay('标题', labelValue(local.title), labelValue(remoteTask.title)));
   rows.push(new ConflictDisplay('备注', labelValue(local.note), labelValue(remoteTask.note)));
   rows.push(new ConflictDisplay('日期', dueLabel(local), dueLabel(remoteTask)));
+  rows.push(new ConflictDisplay('截止日', labelValue(local.deadlineDate), labelValue(remoteTask.deadlineDate)));
   rows.push(new ConflictDisplay(
     '优先级',
     TaskPriority.label(local.priority),

@@ -92,6 +92,7 @@ export function cloneTask(task: Task): Task {
   copy.tagIds = task.tagIds.slice();
   copy.endDate = task.endDate;
   copy.endTime = task.endTime;
+  copy.deadlineDate = task.deadlineDate;
   copy.url = task.url;
   copy.completed = task.completed;
   copy.pinned = task.pinned;

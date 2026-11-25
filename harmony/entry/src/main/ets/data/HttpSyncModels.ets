@@ -117,6 +117,7 @@ export interface TaskApiJson {
   completed?: boolean;
   dueDate?: string | null;
   dueTime?: string | null;
+  deadlineDate?: string | null;
   endDate?: string | null;
   endTime?: string | null;
   timezone?: string;

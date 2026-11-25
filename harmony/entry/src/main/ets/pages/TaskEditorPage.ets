@@ -72,6 +72,7 @@ export struct TaskEditorPage {
   @Local scheduleTime: string = '';
   @Local endDate: string = '';
   @Local endTime: string = '';
+  @Local deadlineDate: string = '';
   @Local priority: string = TaskPriority.none;
   @Local completed: boolean = false;
   @Local repeatJson: string = '';
@@ -90,6 +91,7 @@ export struct TaskEditorPage {
   @Local tags: TaskTag[] = [];
   @Local taskOptions: Task[] = [];
   @Local showDatePicker: boolean = false;
+  @Local showDeadlinePicker: boolean = false;
   @Local showTimePicker: boolean = false;
   @Local showEndDatePicker: boolean = false;
   @Local showEndTimePicker: boolean = false;
@@ -127,6 +129,7 @@ export struct TaskEditorPage {
       this.scheduleTime,
       this.endDate,
       this.endTime,
+      this.deadlineDate,
       this.priority,
       this.completed ? '1' : '0',
       this.repeatJson,
@@ -161,6 +164,7 @@ export struct TaskEditorPage {
     this.scheduleTime = task.scheduleTime;
     this.endDate = task.endDate;
     this.endTime = task.endTime;
+    this.deadlineDate = task.deadlineDate;
     this.priority = task.priority;
     this.completed = task.completed;
     this.parentId = task.parentId;
@@ -242,6 +246,7 @@ export struct TaskEditorPage {
       updated.scheduleTime = this.scheduleTime;
       updated.endDate = this.endDate;
       updated.endTime = this.endTime;
+      updated.deadlineDate = this.deadlineDate;
       updated.priority = this.priority;
       updated.completed = this.completed;
       updated.parentId = this.parentId;
@@ -835,12 +840,29 @@ export struct TaskEditorPage {
       Column() {
         this.scopeBanner()
         this.dateAndCompletion()
-        Row() {
+        Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
           this.repeatEntry()
-          Blank()
+          TaskEditorDatePill({
+            icon: 'flag',
+            label: this.deadlineDate.length > 0 ? `截止 ${this.deadlineDate}` : '截止日',
+            selected: this.deadlineDate.length > 0,
+            dark: this.dark,
+            onTap: () => { this.showDeadlinePicker = true; }
+          })
+            .margin({ left: QhSpacing.xs })
+          if (this.deadlineDate.length > 0) {
+            QhTextButton({
+              label: '清除截止日',
+              dark: this.dark,
+              onTap: () => {
+                this.deadlineDate = '';
+                this.notifyDirty();
+              }
+            })
+          }
         }
         .width('100%')
-        .margin({ top: 6 })
+        .margin({ top: QhSpacing.xs })
         this.titleInput()
         this.noteInput()
         this.checklistRows()
@@ -1331,6 +1353,28 @@ export struct TaskEditorPage {
 
   @Builder
   dateTimeOverlays() {
+    if (this.showDeadlinePicker) {
+      Stack({ alignContent: Alignment.Center }) {
+        Column()
+          .width('100%')
+          .height('100%')
+          .backgroundColor(qhColors(this.dark).scrim)
+          .onClick(() => { this.showDeadlinePicker = false; })
+        QhDatePickerDialog({
+          dark: this.dark,
+          title: '选择截止日',
+          initialDate: this.deadlineDate || this.scheduleDate || todayIso(),
+          onDismiss: () => { this.showDeadlinePicker = false; },
+          onSelect: (date: string) => {
+            this.deadlineDate = date;
+            this.notifyDirty();
+            this.showDeadlinePicker = false;
+          }
+        })
+      }
+      .width('100%')
+      .height('100%')
+    }
     if (this.showDatePicker) {
       Stack({ alignContent: Alignment.Center }) {
         Column()
