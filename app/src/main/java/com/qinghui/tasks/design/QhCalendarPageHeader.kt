@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.qinghui.tasks.CalendarMonthStyle
 import com.qinghui.tasks.CalendarViewMode
 import com.qinghui.tasks.Ink
+import com.qinghui.tasks.LocalMainPageActive
 import com.qinghui.tasks.Muted
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -43,6 +44,7 @@ internal fun QhCalendarPageHeader(
     searchContent: @Composable () -> Unit = {},
 ) {
     val largeFont = LocalDensity.current.fontScale >= 1.5f
+    val currentSearchOpen = searchOpen && LocalMainPageActive.current
     val title = if (largeFont) {
         compactCalendarPageTitle(selectedDate, calendarViewMode)
     } else {
@@ -106,7 +108,7 @@ internal fun QhCalendarPageHeader(
                     calendarViewMode = calendarViewMode,
                     calendarMonthStyle = calendarMonthStyle,
                     calendarWeekGrid = calendarWeekGrid,
-                    searchOpen = searchOpen,
+                    searchOpen = currentSearchOpen,
                     onToday = onToday,
                     onPickDate = onPickDate,
                     onToggleSearch = onToggleSearch,
@@ -159,7 +161,7 @@ internal fun QhCalendarPageHeader(
                     calendarViewMode = calendarViewMode,
                     calendarMonthStyle = calendarMonthStyle,
                     calendarWeekGrid = calendarWeekGrid,
-                    searchOpen = searchOpen,
+                    searchOpen = currentSearchOpen,
                     onToday = onToday,
                     onPickDate = onPickDate,
                     onToggleSearch = onToggleSearch,
@@ -169,7 +171,7 @@ internal fun QhCalendarPageHeader(
                 )
             }
         }
-        if (searchOpen) searchContent()
+        if (currentSearchOpen) searchContent()
     }
 }
 

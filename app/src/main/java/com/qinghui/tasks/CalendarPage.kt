@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -195,16 +196,21 @@ internal fun CalendarPageContent(
                 val agendaMode = calendarViewMode == CalendarViewMode.List ||
                     (calendarViewMode == CalendarViewMode.Week && !calendarWeekGrid) ||
                     query.isNotBlank()
-                val active = currentTasks.filterNot { it.completed }.sortedWith(
-                    compareByDescending<Task> { it.pinned }
-                        .thenBy { calendarAgendaDate(it, calendarRange.first) ?: LocalDate.MAX }
-                        .thenBy { it.scheduleTime }
-                        .thenBy { if (it.parentId.isNullOrBlank()) 0 else 1 },
-                )
-                val completed = currentTasks.filter { it.completed }
-                val counts = active.groupingBy {
-                    calendarAgendaDate(it, calendarRange.first)?.toString().orEmpty()
-                }.eachCount()
+                val (active, completed, counts) = remember(currentTasks, calendarRange.first) {
+                    val activeTasks = currentTasks.filterNot { it.completed }.sortedWith(
+                        compareByDescending<Task> { it.pinned }
+                            .thenBy { calendarAgendaDate(it, calendarRange.first) ?: LocalDate.MAX }
+                            .thenBy { it.scheduleTime }
+                            .thenBy { if (it.parentId.isNullOrBlank()) 0 else 1 },
+                    )
+                    Triple(
+                        activeTasks,
+                        currentTasks.filter { it.completed },
+                        activeTasks.groupingBy {
+                            calendarAgendaDate(it, calendarRange.first)?.toString().orEmpty()
+                        }.eachCount(),
+                    )
+                }
                 LazyColumn(
                     state = agendaListState,
                     modifier = Modifier.fillMaxSize(),

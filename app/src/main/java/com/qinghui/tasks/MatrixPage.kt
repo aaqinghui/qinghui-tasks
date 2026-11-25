@@ -44,6 +44,7 @@ internal fun MatrixPageHeader(
     onSelectProject: (String) -> Unit,
     onSelectTag: (String) -> Unit,
 ) {
+    val currentSearchOpen = searchOpen && LocalMainPageActive.current
     QhPageHeader {
         Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 4.dp, end = 8.dp),
@@ -63,10 +64,10 @@ internal fun MatrixPageHeader(
                 )
             }
             IconButton(onClick = onToggleSearch) {
-                Icon(if (searchOpen) Icons.Filled.Close else Icons.Filled.Search, contentDescription = "搜索", tint = Ink)
+                Icon(if (currentSearchOpen) Icons.Filled.Close else Icons.Filled.Search, contentDescription = "搜索", tint = Ink)
             }
         }
-        if (searchOpen) {
+        if (currentSearchOpen) {
             HeaderSearchField(query = query, onQueryChange = onQueryChange)
         }
         if (query.isBlank()) {

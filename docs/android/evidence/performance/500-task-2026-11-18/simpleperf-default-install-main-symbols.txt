@@ -1,0 +1,47 @@
+Cmdline: /system/bin/simpleperf record -a -e task-clock -f 1000 --duration 16 -g --duration 16 -o /data/local/tmp/perf-tabs.data
+Arch: arm64
+Event: task-clock (type 1, config 1)
+Samples: 4768
+Event count: 4768000000
+
+Overhead  Symbol
+18.60%    __pi_clear_page
+8.16%     nterp_helper
+4.99%     ExecuteNterpImpl
+4.87%     NterpGetInstanceFieldOffset
+4.80%     NterpGetMethod
+1.74%     inflate_fast
+1.72%     __memcmp_aarch64
+1.64%     art::ClassLinker::FindClass(art::Thread*, char const*, unsigned long, art::Handle<art::mirror::ClassLoader>)
+1.36%     _raw_spin_unlock_irqrestore
+1.36%     art::mirror::Class::FindClassMethod(art::ObjPtr<art::mirror::DexCache>, unsigned int, art::PointerSize)
+1.09%     nterp_op_iget_object
+0.92%     nterp_op_invoke_virtual
+0.84%     handle_softirqs
+0.73%     art::ResolveFieldWithAccessChecks(art::Thread*, art::ClassLinker*, unsigned short, art::ArtMethod*, bool, bool, unsigned long)
+0.67%     art_quick_imt_conflict_trampoline
+0.65%     nterp_op_if_eqz
+0.63%     nterp_op_iget
+0.61%     NterpGetShorty
+0.57%     NterpGetStaticField
+0.50%     nterp_op_const_4
+0.48%     [DEDUPED]
+0.46%     art_jni_trampoline
+0.44%     art::ComputeModifiedUtf8Hash(std::__1::basic_string_view<char, std::__1::char_traits<char>>)
+0.44%     art::InternTable::InternStrong(unsigned int, char const*)
+0.44%     nterp_get_method
+0.44%     nterp_op_check_cast
+0.42%     local_daif_restore
+0.40%     art::Thread::InternalStackTraceToStackTraceElementArray(art::ScopedObjectAccessAlreadyRunnable const&, _jobject*, _jobjectArray*, int*)
+0.40%     java.lang.Object.hashCode
+0.40%     nterp_op_invoke_interface
+0.38%     art::mirror::Class::FindInterfaceMethod(std::__1::basic_string_view<char, std::__1::char_traits<char>>, art::Signature const&, art::PointerSize)
+0.36%     @plt
+0.36%     NterpAllocateObject
+0.36%     nterp_op_goto
+0.36%     nterp_op_if_nez
+0.34%     mtree_range_walk
+0.34%     nterp_op_iput
+0.34%     nterp_op_return_object
+0.31%     M0.h0.a1
+0.31%     java.lang.ThreadLocal.get

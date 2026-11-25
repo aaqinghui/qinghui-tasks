@@ -28,6 +28,17 @@ import java.util.concurrent.atomic.AtomicReference
 /** Black-box regression runs against the minified, non-debuggable release APK too. */
 @RunWith(AndroidJUnit4::class)
 class DevicePerformanceTest {
+    private data class FrameSample(
+        val inputMs: Double,
+        val animationMs: Double,
+        val layoutMs: Double,
+        val drawMs: Double,
+        val syncMs: Double,
+        val submissionMs: Double,
+        val gpuMs: Double,
+        val totalMs: Double,
+    )
+
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val automation get() = instrumentation.uiAutomation
 
@@ -61,6 +72,34 @@ class DevicePerformanceTest {
                 automation.injectInputEvent(it, true)
                 it.recycle()
             }
+        }
+    }
+
+    private fun logFrameStats(name: String, samples: List<FrameSample>) {
+        if (samples.isEmpty()) return
+        val ordered = samples.map(FrameSample::totalMs).sorted()
+        Log.i(
+            "QinghuiDevicePerformance",
+            "$name frames=${ordered.size} p50Ms=${ordered[ordered.size / 2]} " +
+                "p95Ms=${ordered[(ordered.size * .95).toInt().coerceAtMost(ordered.lastIndex)]} " +
+                "maxMs=${ordered.last()} over25ms=${ordered.count { it > 25.0 }}",
+        )
+        listOf(
+            "input" to FrameSample::inputMs,
+            "animation" to FrameSample::animationMs,
+            "layout" to FrameSample::layoutMs,
+            "draw" to FrameSample::drawMs,
+            "sync" to FrameSample::syncMs,
+            "submission" to FrameSample::submissionMs,
+            "gpu" to FrameSample::gpuMs,
+        ).forEach { (stage, selector) ->
+            val stageSamples = samples.map(selector).sorted()
+            Log.i(
+                "QinghuiDevicePerformance",
+                "$name stage=$stage p50Ms=${stageSamples[stageSamples.size / 2]} " +
+                    "p95Ms=${stageSamples[(stageSamples.size * .95).toInt().coerceAtMost(stageSamples.lastIndex)]} " +
+                    "maxMs=${stageSamples.last()}",
+            )
         }
     }
 
@@ -118,11 +157,22 @@ class DevicePerformanceTest {
         scenario.onActivity { activity = it }
         val thread = HandlerThread("qinghui-release-frames").apply { start() }
         val phase = AtomicReference("warmup")
-        val frames = mutableMapOf<String, MutableList<Double>>()
+        val frames = mutableMapOf<String, MutableList<FrameSample>>()
         var listenerAdded = false
         val listener = Window.OnFrameMetricsAvailableListener { _, metrics, _ ->
             synchronized(frames) {
-                frames.getOrPut(phase.get()) { mutableListOf() }.add(metrics.getMetric(FrameMetrics.TOTAL_DURATION) / 1_000_000.0)
+                frames.getOrPut(phase.get()) { mutableListOf() }.add(
+                    FrameSample(
+                        inputMs = metrics.getMetric(FrameMetrics.INPUT_HANDLING_DURATION) / 1_000_000.0,
+                        animationMs = metrics.getMetric(FrameMetrics.ANIMATION_DURATION) / 1_000_000.0,
+                        layoutMs = metrics.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION) / 1_000_000.0,
+                        drawMs = metrics.getMetric(FrameMetrics.DRAW_DURATION) / 1_000_000.0,
+                        syncMs = metrics.getMetric(FrameMetrics.SYNC_DURATION) / 1_000_000.0,
+                        submissionMs = metrics.getMetric(FrameMetrics.COMMAND_ISSUE_DURATION) / 1_000_000.0,
+                        gpuMs = metrics.getMetric(FrameMetrics.GPU_DURATION) / 1_000_000.0,
+                        totalMs = metrics.getMetric(FrameMetrics.TOTAL_DURATION) / 1_000_000.0,
+                    ),
+                )
             }
         }
         try {
@@ -164,18 +214,22 @@ class DevicePerformanceTest {
             }
             scenario.onActivity { it.window.addOnFrameMetricsAvailableListener(listener, Handler(thread.looper)) }
             listenerAdded = true
-            val tabs = listOf("任务", "矩阵", "日历").associateWith(::tab)
+            val tabs = listOf(
+                "tasks" to tab("任务"),
+                "matrix" to tab("矩阵"),
+                "calendar" to tab("日历"),
+            )
             val latencies = mutableListOf<Double>()
-            phase.set("tabs")
             repeat(5) {
-                tabs.forEach { (label, point) ->
+                tabs.forEach { (phaseName, point) ->
+                    phase.set("tab-$phaseName")
                     val start = SystemClock.elapsedRealtimeNanos()
                     tap(point)
                     awaitNode { node ->
                         val text = node.text?.toString().orEmpty()
-                        bounds(node).top < 350 && when (label) {
-                            "矩阵" -> text == "矩阵"
-                            "日历" -> text.matches(Regex("\\d{4}年\\d{1,2}月"))
+                        bounds(node).top < 350 && when (phaseName) {
+                            "matrix" -> text == "矩阵"
+                            "calendar" -> text.matches(Regex("\\d{4}年\\d{1,2}月"))
                             else -> text in setOf("今天", "日程", "收集箱", "清单")
                         }
                     }
@@ -201,10 +255,8 @@ class DevicePerformanceTest {
             val sorted = latencies.sorted()
             Log.i("QinghuiDevicePerformance", "extraTasks=500 taps=${sorted.size} tapToAccessibleContentMs median=${sorted[sorted.size / 2]} max=${sorted.last()}")
             synchronized(frames) {
-                frames.forEach { (name, samples) ->
-                    val ordered = samples.sorted()
-                    Log.i("QinghuiDevicePerformance", "$name frames=${ordered.size} p50Ms=${ordered[ordered.size / 2]} p95Ms=${ordered[(ordered.size * .95).toInt().coerceAtMost(ordered.lastIndex)]} maxMs=${ordered.last()}")
-                }
+                frames.forEach { (name, samples) -> logFrameStats(name, samples) }
+                logFrameStats("tabs", frames.filterKeys { it.startsWith("tab-") }.values.flatten())
             }
             assertTrue("Navigation must not stall for half a second", sorted.last() < 300)
         } finally {
