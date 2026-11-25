@@ -8,7 +8,6 @@ import {
   qhColors
 } from '../theme/QinghuiTheme';
 import { TaskCategory, TaskProject, TaskTag } from '../data/TaskModels';
-import { QhIcon } from './QhIcon';
 import { QhButton, QhFilterChip, QhIconButton, QhTextButton } from './QhPrimitives';
 
 export class ContextFilterSelection {
@@ -31,6 +30,7 @@ export class ContextFilterSelection {
 
 @ComponentV2
 export struct ContextFilterSheet {
+  @Param titleFocusId: string = '';
   @Param dark: boolean = false;
   @Param largeFont: boolean = false;
   @Param categories: TaskCategory[] = [];
@@ -203,6 +203,8 @@ export struct ContextFilterSheet {
       .height(44)
       .alignItems(VerticalAlign.Center)
       Text('筛选')
+        .id(this.titleFocusId)
+        .focusable(this.titleFocusId.length > 0)
         .width('100%')
         .fontSize(QhType.titleLargeSize)
         .lineHeight(QhType.titleLargeLine)
@@ -300,55 +302,5 @@ export struct ContextFilterSheet {
     }
     .width('100%')
     .height('100%')
-  }
-}
-
-@ComponentV2
-export struct ContextFilterMenuPanel {
-  @Param dark: boolean = false;
-  @Param largeFont: boolean = false;
-  @Param filterActive: boolean = false;
-  @Event onOpenFilter: () => void = () => {};
-  @Event onClose: () => void = () => {};
-
-  build() {
-    Column() {
-      Row({ space: QhSpacing.xs }) {
-        QhIcon({
-          name: 'filter',
-          color: qhColors(this.dark).primary,
-          iconSize: 18
-        })
-        Text('筛选')
-          .layoutWeight(1)
-          .fontSize(QhType.bodyMediumSize)
-          .lineHeight(QhType.bodyMediumLine)
-          .fontColor(qhColors(this.dark).ink)
-        if (this.filterActive) {
-          Row()
-            .width(7)
-            .height(7)
-            .borderRadius(4)
-            .backgroundColor(qhColors(this.dark).primary)
-        }
-      }
-      .width('100%')
-      .constraintSize({ minHeight: this.largeFont ? 56 : 48 })
-      .padding({ left: QhSpacing.md, right: QhSpacing.md })
-      .alignItems(VerticalAlign.Center)
-      .borderRadius(QhRadius.sm)
-      .onClick(() => {
-        this.onClose();
-        this.onOpenFilter();
-      })
-      .accessibilityText('筛选')
-    }
-    .width(220)
-    .padding(QhSpacing.xxs)
-    .backgroundColor(qhColors(this.dark).surface)
-    .border({ width: QhBorder.hairline, color: qhColors(this.dark).line })
-    .borderRadius(QhRadius.md)
-    .shadow({ radius: 12, color: qhColors(this.dark).shadowStrong, offsetX: 0, offsetY: 6 })
-    .clip(true)
   }
 }

@@ -22,6 +22,16 @@ HARMONY_DIR = SCRIPT_DIR.parent
 REPO_DIR = HARMONY_DIR.parent
 EVIDENCE = REPO_DIR / "docs/harmony/evidence/calendar-parity"
 ANDROID_REFERENCE = REPO_DIR / "docs/android/evidence/pages"
+MENU_TRIGGER = "qh-calendar-menu"
+VIEW_ITEMS = {
+    "列表视图": "list", "年视图": "year", "月视图": "month",
+    "周视图": "week", "3日视图": "threeDay", "日视图": "day",
+}
+DISPLAY_ITEMS = {
+    **VIEW_ITEMS,
+    "简约月历": "simple-month", "日程月历": "schedule-month",
+    "周网格": "week-grid", "周列表": "week-list",
+}
 
 
 def load_base():
@@ -105,27 +115,36 @@ def open_calendar() -> None:
     click_calendar_tab()
 
 
-def menu_open() -> bool:
-    return base.find_label("列表视图") is not None
-
-
 def open_menu() -> None:
-    if not menu_open():
-        base.click_point(1060, 190)
-        base.wait(0.7)
-    if not menu_open():
-        raise AssertionError("calendar overflow menu did not open")
+    tree = base.dump_layout()
+    if base.find_label(f"{MENU_TRIGGER}-back", tree) is not None:
+        base.key_back()
+    elif base.find_label(f"{MENU_TRIGGER}-today", tree) is None:
+        base.click_label(MENU_TRIGGER)
+    base.wait_label(f"{MENU_TRIGGER}-today")
+
+
+def open_display_menu() -> None:
+    if base.find_label(f"{MENU_TRIGGER}-back") is None:
+        open_menu()
+        base.click_label(f"{MENU_TRIGGER}-display")
+        base.wait_label(f"{MENU_TRIGGER}-back")
 
 
 def close_menu() -> None:
-    if menu_open():
+    if base.find_label(f"{MENU_TRIGGER}-back") is not None:
         base.key_back()
-        base.wait(0.5)
+    if base.find_label(f"{MENU_TRIGGER}-today") is not None:
+        base.key_back()
 
 
 def click_menu(label: str) -> None:
-    open_menu()
-    base.click_label(label)
+    if label in DISPLAY_ITEMS:
+        open_display_menu()
+        base.click_label(f"{MENU_TRIGGER}-{DISPLAY_ITEMS[label]}")
+    else:
+        open_menu()
+        base.click_label(label)
     base.wait(0.9)
 
 
@@ -223,16 +242,7 @@ def run_step(name: str, action) -> None:
 
 
 def ensure_week_grid() -> None:
-    open_menu()
-    if base.find_label("切换到周网格") is not None:
-        base.click_label("切换到周网格")
-        base.wait(0.8)
-        return
-    if base.find_label("切换到周列表") is not None:
-        base.key_back()
-        base.wait(0.4)
-        return
-    raise AssertionError("week grid/list toggle is unavailable")
+    click_menu("周网格")
 
 
 def capture_light_states() -> dict[str, object]:
@@ -259,7 +269,7 @@ def capture_light_states() -> dict[str, object]:
     ))
     run_step("reset-after-expanded", lambda: click_menu("回到今天"))
     run_step("capture-menu-light", lambda: (
-        open_menu(),
+        open_display_menu(),
         capture("menu-light"),
     ))
     menu_labels: list[str] = []
@@ -292,7 +302,7 @@ def capture_light_states() -> dict[str, object]:
         capture("week-grid-light"),
     ))
     run_step("capture-week-list-light", lambda: (
-        click_menu("切换到周列表"),
+        click_menu("周列表"),
         capture("week-list-light"),
     ))
     run_step("restore-week-grid", ensure_week_grid)
@@ -340,7 +350,7 @@ def capture_dark_and_font_states() -> dict[str, object]:
         capture("month-expanded-font200"),
     ))
     run_step("capture-menu-font200", lambda: (
-        open_menu(),
+        open_display_menu(),
         capture("menu-font200"),
     ))
     close_menu()
@@ -357,14 +367,13 @@ def subtitle_text() -> str:
 
 
 def menu_order() -> list[str]:
-    open_menu()
+    open_display_menu()
     labels = []
+    view_keys = {f"{MENU_TRIGGER}-{item}" for item in VIEW_ITEMS.values()}
     for node in base.all_nodes(base.dump_layout()):
-        label = base.node_label(node)
-        if label in {
-            "列表视图", "年视图", "月视图", "周视图", "3日视图", "日视图"
-        }:
-            labels.append((_bounds(node.get("attributes", {}).get("bounds", "[0,0][0,0]"))[1], label))
+        attributes = node.get("attributes", {})
+        if attributes.get("key") in view_keys:
+            labels.append((_bounds(attributes.get("bounds", "[0,0][0,0]"))[1], base.node_label(node)))
     labels.sort()
     return [label for _, label in labels]
 
@@ -563,14 +572,14 @@ def build_verification(menu_labels: list[str], metrics: dict[str, object]) -> No
         {
             "id": "no-independent-view-pills",
             "pass": bool(metrics.get("strip_absent")),
-            "note": "浅色月视图首屏不存在独立视图胶囊行；视图入口仅在更多菜单。",
+            "note": "浅色月视图首屏不存在独立视图胶囊行；六种视图位于「视图与显示」二级。",
         },
         {
             "id": "overflow-order-and-label",
             "pass": menu_labels == expected_order,
             "actual": menu_labels,
             "expected": expected_order,
-            "note": "菜单顺序与 Android 一致，第三日文案为 3日视图。",
+            "note": "二级菜单按共享顺序呈现六种视图，三日文案为 3日视图。",
         },
         {
             "id": "header-subtitle",

@@ -87,7 +87,7 @@ export default function calendarViewLogicTest() {
         .assertEqual('2026年');
     });
 
-    it('usesAndroidOverflowOrderAndThreeDayLabel', 0, () => {
+    it('usesSharedDisplaySubmenuOrderAndThreeDayLabel', 0, () => {
       expect(calendarViewMenuModes().join(','))
         .assertEqual('list,year,month,week,threeDay,day');
       expect(CalendarViewMode.label(CalendarViewMode.threeDay)).assertEqual('3日');

@@ -17,6 +17,7 @@ import { QhButton, QhIconButton, QhTextButton } from './QhPrimitives';
 @ComponentV2
 export struct QhDatePickerDialog {
   @Param dark: boolean = false;
+  @Param titleFocusId: string = '';
   @Param initialDate: string = '2026-11-17';
   @Param today: string = todayIso();
   @Param showQuickDates: boolean = false;
@@ -371,6 +372,8 @@ export struct QhDatePickerDialog {
     Column({ space: QhSpacing.md }) {
       Row() {
         Text('选择日期')
+          .id(this.titleFocusId)
+          .focusable(this.titleFocusId.length > 0)
           .layoutWeight(1)
           .fontSize(QhType.titleLargeSize)
           .fontWeight(QhWeights.semibold)

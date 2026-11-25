@@ -17,14 +17,13 @@ import { TaskDrawer } from '../components/TaskDrawer';
 import { TaskQuickActionsSheet } from '../components/TaskQuickActionsSheet';
 import { CalendarWorkspace } from '../components/CalendarWorkspace';
 import {
-  calendarHeaderHeight,
-  QhCalendarOverflowMenuPanel,
+  CALENDAR_MENU_TRIGGER,
+  CALENDAR_SEARCH_INPUT,
   QhCalendarPageHeader
 } from '../components/QhCalendarHeader';
 import { QhDatePickerDialog } from '../components/QhPickers';
 import { MatrixView } from '../components/MatrixView';
 import {
-  ContextFilterMenuPanel,
   ContextFilterSelection,
   ContextFilterSheet
 } from '../components/ContextFilterSheet';
@@ -157,12 +156,16 @@ import {
   QhMotion,
   QhSpacing,
   QhType,
+  qhAccentContent,
   qhColors,
   setThemePalette
 } from '../theme/QinghuiTheme';
 
 const EXTERNAL_LOG_DOMAIN: number = 0x0000;
 const TASK_SORT_HEADING: string = 'qh-task-sort-heading';
+const CALENDAR_DATE_HEADING: string = 'qh-calendar-date-heading';
+const CONTEXT_FILTER_HEADING: string = 'qh-context-filter-heading';
+const MATRIX_FILTER_TRIGGER: string = 'qh-matrix-filter';
 
 // HarmonyOS API 26 caps the system font scale at 1.45; Android switches at 1.5.
 const LARGE_FONT_SCALE: number = 1.4;
@@ -307,13 +310,11 @@ struct Index {
   @Local calendarTagId: string = 'all';
   @Local calendarQuery: string = '';
   @Local calendarSearchOpen: boolean = false;
-  @Local calendarMenuOpen: boolean = false;
   @Local calendarDatePickerOpen: boolean = false;
   @Local largeFont: boolean = false;
   @Local matrixCategoryIds: string[] = [];
   @Local matrixProjectId: string = 'all';
   @Local matrixTagId: string = 'all';
-  @Local matrixMenuOpen: boolean = false;
   @Local matrixSearchOpen: boolean = false;
   @Local matrixQuery: string = '';
   @Local contextFilterOpen: boolean = false;
@@ -381,8 +382,6 @@ struct Index {
       !this.headerMenuOpen &&
       !this.taskSelection.active &&
       !this.taskSortSheetOpen &&
-      !this.calendarMenuOpen &&
-      !this.matrixMenuOpen &&
       this.pathStack.size() === 0;
   }
 
@@ -460,20 +459,13 @@ struct Index {
       this.closeContextFilter();
       return true;
     }
-    if (this.matrixMenuOpen) {
-      this.matrixMenuOpen = false;
-      return true;
-    }
     if (this.calendarDatePickerOpen) {
-      this.calendarDatePickerOpen = false;
-      return true;
-    }
-    if (this.calendarMenuOpen) {
-      this.calendarMenuOpen = false;
+      this.closeCalendarDatePicker();
       return true;
     }
     if (this.activeSection === MainSection.calendar && this.calendarSearchOpen) {
       this.closeCalendarSearch();
+      requestQhFocus(this.getUIContext(), CALENDAR_MENU_TRIGGER);
       return true;
     }
     if (this.activeSection === MainSection.matrix && this.matrixSearchOpen) {
@@ -659,10 +651,6 @@ struct Index {
       console.error('QH application font scale update failed');
     }
     this.largeFont = this.detectLargeFont();
-  }
-
-  private calendarChromeHeight(): number {
-    return calendarHeaderHeight(this.largeFont, this.calendarSearchOpen);
   }
 
   private async changeThemeMode(mode: string): Promise<void> {
@@ -1155,7 +1143,7 @@ struct Index {
     this.activeSection = MainSection.tasks;
     this.bottomSelected = Math.max(0, this.mainSections.indexOf(this.activeSection));
     this.drawerOpen = false;
-    this.calendarMenuOpen = false;
+    this.headerMenuOpen = false;
     this.closeCalendarSearch();
     try {
       await this.reload();
@@ -1252,6 +1240,7 @@ struct Index {
     }, () => {
       this.contextFilterOpen = true;
     });
+    requestQhFocus(this.getUIContext(), CONTEXT_FILTER_HEADING);
   }
 
   private closeContextFilter(): void {
@@ -1261,6 +1250,10 @@ struct Index {
     }, () => {
       this.contextFilterOpen = false;
     });
+    if (this.contextFilterTarget === this.activeSection) {
+      requestQhFocus(this.getUIContext(), this.contextFilterTarget === MainSection.calendar
+        ? CALENDAR_MENU_TRIGGER : MATRIX_FILTER_TRIGGER);
+    }
   }
 
   private setQuickAddOpen(open: boolean): void {
@@ -1683,8 +1676,14 @@ struct Index {
     });
   }
 
-  private toggleCalendarWeekGrid(): void {
-    this.changeCalendarWeekGrid(!this.calendarWeekGrid);
+  private openCalendarDatePicker(): void {
+    this.calendarDatePickerOpen = true;
+    requestQhFocus(this.getUIContext(), CALENDAR_DATE_HEADING);
+  }
+
+  private closeCalendarDatePicker(): void {
+    this.calendarDatePickerOpen = false;
+    requestQhFocus(this.getUIContext(), CALENDAR_MENU_TRIGGER);
   }
 
   private toggleCalendarSearch(): void {
@@ -1693,6 +1692,7 @@ struct Index {
       return;
     }
     this.calendarSearchOpen = true;
+    requestQhFocus(this.getUIContext(), CALENDAR_SEARCH_INPUT);
   }
 
   private closeCalendarSearch(): void {
@@ -2300,6 +2300,26 @@ struct Index {
   }
 
   @Builder
+  matrixFilterButton() {
+    if (!this.matrixSearchOpen) {
+      QhIconButton({
+        focusId: MATRIX_FILTER_TRIGGER,
+        icon: 'filter',
+        label: this.matrixFilterActive() ? '筛选，已启用' : '筛选',
+        dark: this.dark,
+        palette: this.themePalette,
+        active: this.matrixFilterActive(),
+        iconColor: this.matrixFilterActive()
+          ? qhAccentContent(qhColors(this.dark, this.themePalette), this.dark)
+          : qhColors(this.dark).ink,
+        onTap: () => {
+          this.openContextFilter(MainSection.matrix);
+        }
+      })
+    }
+  }
+
+  @Builder
   mainShell() {
     Stack({ alignContent: Alignment.Center }) {
       Column() {
@@ -2315,8 +2335,9 @@ struct Index {
             filterActive: this.calendarFilterActive(),
             dark: this.dark,
             largeFont: this.largeFont,
+            palette: this.themePalette,
+            menuOpen: this.headerMenuOpen,
             onMenu: () => {
-              this.calendarMenuOpen = false;
               this.drawerOpen = true;
             },
             onPrevious: () => {
@@ -2325,12 +2346,29 @@ struct Index {
             onNext: () => {
               this.shiftCalendarRange(1);
             },
-            onMore: () => {
-              this.matrixMenuOpen = false;
-              this.calendarMenuOpen = !this.calendarMenuOpen;
+            onMenuVisibilityChange: (visible: boolean) => {
+              this.headerMenuOpen = visible;
+            },
+            onToday: () => {
+              this.jumpCalendarToday();
+            },
+            onPickDate: () => {
+              this.openCalendarDatePicker();
+            },
+            onToggleSearch: () => {
+              this.toggleCalendarSearch();
             },
             onOpenFilter: () => {
               this.openContextFilter(MainSection.calendar);
+            },
+            onSelectMode: (mode: string) => {
+              this.changeCalendarView(mode);
+            },
+            onSelectMonthStyle: (style: string) => {
+              this.changeCalendarMonthStyle(style);
+            },
+            onSelectWeekGrid: (grid: boolean) => {
+              this.changeCalendarWeekGrid(grid);
             },
             onQueryChange: (query: string) => {
               this.calendarQuery = query;
@@ -2349,17 +2387,15 @@ struct Index {
               subtitleSmall: true,
               showMenu: true,
               showSearch: true,
-              showMore: !this.matrixSearchOpen,
-              moreBadge: this.matrixFilterActive(),
+              showMore: false,
               onMenu: () => {
                 this.drawerOpen = true;
               },
               onSearch: () => {
                 this.toggleMatrixSearch();
               },
-              onMore: () => {
-                this.calendarMenuOpen = false;
-                this.matrixMenuOpen = !this.matrixMenuOpen;
+              trailingAction: () => {
+                this.matrixFilterButton();
               }
             })
             if (this.matrixSearchOpen) {
@@ -2439,8 +2475,7 @@ struct Index {
               this.activeSection = section;
               this.bottomSelected = Math.max(0, this.mainSections.indexOf(section));
               this.drawerOpen = false;
-              this.calendarMenuOpen = false;
-              this.matrixMenuOpen = false;
+              this.headerMenuOpen = false;
               this.calendarDatePickerOpen = false;
               if (this.contextFilterOpen) {
                 this.closeContextFilter();
@@ -2558,6 +2593,7 @@ struct Index {
       }
       if (this.contextFilterOpen) {
         ContextFilterSheet({
+          titleFocusId: CONTEXT_FILTER_HEADING,
           dark: this.dark,
           largeFont: this.largeFont,
           categories: this.categories,
@@ -2802,90 +2838,6 @@ struct Index {
         .width('100%')
         .height('100%')
       }
-      if (this.calendarMenuOpen && this.activeSection === MainSection.calendar) {
-        Stack({ alignContent: Alignment.TopEnd }) {
-          Column()
-            .width('100%')
-            .height('100%')
-            .backgroundColor(qhColors(this.dark).transparent)
-            .onClick(() => {
-              this.calendarMenuOpen = false;
-            })
-          Column() {
-            QhCalendarOverflowMenuPanel({
-              viewMode: this.calendarViewMode,
-              monthStyle: this.calendarMonthStyle,
-              weekGrid: this.calendarWeekGrid,
-              searchOpen: this.calendarSearchOpen,
-              filterActive: this.calendarFilterActive(),
-              dark: this.dark,
-              largeFont: this.largeFont,
-              onClose: () => {
-                this.calendarMenuOpen = false;
-              },
-              onToday: () => {
-                this.jumpCalendarToday();
-              },
-              onPickDate: () => {
-                this.calendarDatePickerOpen = true;
-              },
-              onToggleSearch: () => {
-                this.toggleCalendarSearch();
-              },
-              onOpenFilter: () => {
-                this.openContextFilter(MainSection.calendar);
-              },
-              onSelectMode: (mode: string) => {
-                this.changeCalendarView(mode);
-              },
-              onSelectMonthStyle: (style: string) => {
-                this.changeCalendarMonthStyle(style);
-              },
-              onToggleWeekGrid: () => {
-                this.toggleCalendarWeekGrid();
-              }
-            })
-          }
-          .margin({
-            top: this.calendarChromeHeight() + QhSpacing.xxs,
-            right: QhSpacing.xs
-          })
-        }
-        .width('100%')
-        .height('100%')
-        .zIndex(30)
-      }
-      if (this.matrixMenuOpen && this.activeSection === MainSection.matrix) {
-        Stack({ alignContent: Alignment.TopEnd }) {
-          Column()
-            .width('100%')
-            .height('100%')
-            .backgroundColor(qhColors(this.dark).transparent)
-            .onClick(() => {
-              this.matrixMenuOpen = false;
-            })
-          Column() {
-            ContextFilterMenuPanel({
-              dark: this.dark,
-              largeFont: this.largeFont,
-              filterActive: this.matrixFilterActive(),
-              onClose: () => {
-                this.matrixMenuOpen = false;
-              },
-              onOpenFilter: () => {
-                this.openContextFilter(MainSection.matrix);
-              }
-            })
-          }
-          .margin({
-            top: QhControl.matrixHeaderHeight + QhSpacing.xxs,
-            right: QhSpacing.xs
-          })
-        }
-        .width('100%')
-        .height('100%')
-        .zIndex(30)
-      }
       if (this.calendarDatePickerOpen && this.activeSection === MainSection.calendar) {
         Stack({ alignContent: Alignment.Center }) {
           Column()
@@ -2893,17 +2845,18 @@ struct Index {
             .height('100%')
             .backgroundColor(qhColors(this.dark).scrim)
             .onClick(() => {
-              this.calendarDatePickerOpen = false;
+              this.closeCalendarDatePicker();
             })
           QhDatePickerDialog({
             dark: this.dark,
+            titleFocusId: CALENDAR_DATE_HEADING,
             showQuickDates: true,
             initialDate: this.calendarSelectedDate,
             onDismiss: () => {
-              this.calendarDatePickerOpen = false;
+              this.closeCalendarDatePicker();
             },
             onSelect: (date: string) => {
-              this.calendarDatePickerOpen = false;
+              this.closeCalendarDatePicker();
               if (date.length > 0) {
                 this.anchorCalendarDate(date);
               }

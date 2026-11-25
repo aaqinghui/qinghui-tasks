@@ -519,6 +519,7 @@ export struct QhRadioButton {
 
 @ComponentV2
 export struct QhTextField {
+  @Param focusId: string = '';
   @Param value: string = '';
   @Param label: string = '';
   @Param placeholder: string = '';
@@ -554,6 +555,7 @@ export struct QhTextField {
       Column() {
         if (this.multiline) {
           TextArea({ text: this.value, placeholder: this.placeholder })
+            .id(this.focusId)
             .width('100%')
             .height(96)
             .fontSize(QhType.bodyLargeSize)
@@ -575,6 +577,7 @@ export struct QhTextField {
             })
         } else {
           TextInput({ text: this.value, placeholder: this.placeholder })
+            .id(this.focusId)
             .width('100%')
             .height(52)
             .type(this.inputType)
