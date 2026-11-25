@@ -13,7 +13,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -63,6 +66,8 @@ class TaskOrganizationInteractionTest {
             compose.setContent {
                 TestTheme {
                     var tasks by remember { mutableStateOf(listOf(first, second)) }
+                    var sort by remember { mutableStateOf(TaskSortMode.Manual) }
+                    var showSort by remember { mutableStateOf(false) }
                     val snackbar = remember { SnackbarHostState() }
                     val state = rememberTaskOrganizationState(commands, snackbar, workspace) { tasks = repository.all() }
                     BackHandler(state.selecting, onBack = state::exit)
@@ -77,8 +82,9 @@ class TaskOrganizationInteractionTest {
                                 TaskPageHeader(
                                     currentTab = TaskTab.Lists, title = "来源清单", pendingCount = tasks.size,
                                     filterSummary = "", filterActive = false, query = "", searchOpen = false,
+                                    sortMode = sort,
                                     onOpenDrawer = {}, onOpenFilter = {}, onToggleSearch = {},
-                                    onQueryChange = {}, onShowSort = {}, onStartSelection = state::start,
+                                    onQueryChange = {}, onShowSort = { showSort = true }, onStartSelection = state::start,
                                 )
                             }
                             TaskPageContent(
@@ -94,13 +100,29 @@ class TaskOrganizationInteractionTest {
                             )
                         }
                     }
+                    if (showSort) {
+                        TaskSortDialog(
+                            selected = sort,
+                            allowManual = true,
+                            onSelect = { sort = it },
+                            onDismiss = { showSort = false },
+                        )
+                    }
                     TaskOrganizationDialogs(state, tasks, projects)
                 }
             }
 
             compose.onNodeWithText(first.title).performTouchInput { longClick() }
             compose.runOnIdle { assertEquals(1, quickActions) }
-            startSelection()
+            compose.onNodeWithContentDescription("更多操作").performClick()
+            compose.onNodeWithText("多选任务").assertIsFocused()
+            compose.onNodeWithText("排序方式").assert(hasText("手动")).performClick()
+            compose.onNodeWithText("手动排序").assertIsFocused()
+            compose.onNodeWithText("优先级").performClick()
+            compose.onNodeWithContentDescription("更多操作").performClick()
+            compose.onNodeWithText("排序方式").assert(hasText("优先级"))
+            compose.onNodeWithText("多选任务").performClick()
+            compose.onNodeWithContentDescription("退出多选").assertIsFocused()
             compose.onNodeWithText("已选 0 项").assertIsDisplayed()
             compose.onNodeWithText("改期").assertIsNotEnabled()
             compose.onNodeWithText(first.title).performClick()
@@ -140,6 +162,6 @@ class TaskOrganizationInteractionTest {
 
     private fun startSelection() {
         compose.onNodeWithContentDescription("更多操作").performClick()
-        compose.onNodeWithText("多选").performClick()
+        compose.onNodeWithText("多选任务").performClick()
     }
 }

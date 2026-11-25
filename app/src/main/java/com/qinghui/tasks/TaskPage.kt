@@ -21,6 +21,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.qinghui.tasks.design.QhIcons as Icons
 import com.qinghui.tasks.design.QhEmptyState
+import com.qinghui.tasks.design.QhMenu
+import com.qinghui.tasks.design.QhMenuOption
+import com.qinghui.tasks.design.QhMenuSection
 import com.qinghui.tasks.design.QhPageHeader
 import com.qinghui.tasks.design.QhTaskRow
 import com.qinghui.tasks.design.QhHorizontalDivider as HorizontalDivider
@@ -29,8 +32,6 @@ import com.qinghui.tasks.design.QhIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
 import com.qinghui.tasks.design.QhOutlinedTextField as OutlinedTextField
 import androidx.compose.material3.Text
-import com.qinghui.tasks.design.QhDropdownMenu as DropdownMenu
-import com.qinghui.tasks.design.QhDropdownMenuItem as DropdownMenuItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -71,6 +72,7 @@ internal fun TaskPageHeader(
     filterActive: Boolean,
     query: String,
     searchOpen: Boolean,
+    sortMode: TaskSortMode?,
     onOpenDrawer: () -> Unit,
     onOpenFilter: () -> Unit,
     onToggleSearch: () -> Unit,
@@ -78,8 +80,6 @@ internal fun TaskPageHeader(
     onShowSort: () -> Unit,
     onStartSelection: (() -> Unit)? = null,
 ) {
-    var menuExpanded by remember { mutableStateOf(false) }
-    val currentSearchOpen = searchOpen && LocalMainPageActive.current
     QhPageHeader {
         Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp),
@@ -99,37 +99,12 @@ internal fun TaskPageHeader(
             }
             IconButton(onClick = onToggleSearch) {
                 Icon(
-                    if (currentSearchOpen) Icons.Filled.Close else Icons.Filled.Search,
-                    contentDescription = if (currentSearchOpen) "关闭搜索" else "搜索任务",
+                    if (searchOpen) Icons.Filled.Close else Icons.Filled.Search,
+                    contentDescription = if (searchOpen) "关闭搜索" else "搜索任务",
                     tint = Ink,
                 )
             }
-            Box {
-                IconButton(onClick = { menuExpanded = true }) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = "更多操作", tint = Ink)
-                }
-                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                    if (currentTab == TaskTab.Inbox || currentTab == TaskTab.Lists) {
-                        DropdownMenuItem(
-                            text = { Text("排序方式") },
-                            onClick = { menuExpanded = false; onShowSort() },
-                        )
-                        HorizontalDivider()
-                    }
-                    DropdownMenuItem(
-                        text = { Text("多选") },
-                        enabled = onStartSelection != null,
-                        onClick = {
-                            menuExpanded = false
-                            onStartSelection?.invoke()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(if (currentSearchOpen) "关闭搜索" else "搜索任务") },
-                        onClick = { menuExpanded = false; onToggleSearch() },
-                    )
-                }
-            }
+            TaskOverflowMenu(sortMode, onShowSort, onStartSelection)
         }
         if (currentTab == TaskTab.Today && query.isBlank()) {
             Row(
@@ -156,10 +131,50 @@ internal fun TaskPageHeader(
                 onOpenFilter = onOpenFilter,
             )
         }
-        if (currentSearchOpen) {
+        if (searchOpen) {
             HeaderSearchField(query = query, onQueryChange = onQueryChange)
         }
     }
+}
+
+@Composable
+private fun TaskOverflowMenu(
+    sortMode: TaskSortMode?,
+    onShowSort: () -> Unit,
+    onStartSelection: (() -> Unit)?,
+) {
+    QhMenu(
+        buttonDescription = "更多操作",
+        sections = buildList {
+            add(
+                QhMenuSection(
+                    listOf(
+                        QhMenuOption(
+                            label = "多选任务",
+                            icon = Icons.Filled.Checklist,
+                            enabled = onStartSelection != null,
+                            opensPanel = true,
+                        ) { onStartSelection?.invoke() },
+                    ),
+                ),
+            )
+            if (sortMode != null) {
+                add(
+                    QhMenuSection(
+                        listOf(
+                            QhMenuOption(
+                                label = "排序方式",
+                                icon = Icons.Filled.Sort,
+                                value = if (sortMode == TaskSortMode.Manual) "手动" else sortMode.title,
+                                opensPanel = true,
+                                onClick = onShowSort,
+                            ),
+                        ),
+                    ),
+                )
+            }
+        },
+    )
 }
 
 @Composable

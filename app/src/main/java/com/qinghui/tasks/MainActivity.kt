@@ -1198,7 +1198,8 @@ private fun QinghuiApp(
                                 filterActive = activeSavedFilter != null ||
                                     currentFilterCriteria != TaskFilterCriteria(),
                                 query = query,
-                                searchOpen = searchOpen,
+                                searchOpen = searchOpen && mainSection == activeSection && !drawerVisible,
+                                sortMode = taskPageSort.takeIf { manualSortProject != null },
                                 onOpenDrawer = { scope.launch { drawerState.open() } },
                                 onOpenFilter = { showTaskFilter = true },
                                 onToggleSearch = {

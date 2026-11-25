@@ -14,9 +14,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import com.qinghui.tasks.commands.TaskOrganizationAction
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskProject
@@ -35,12 +39,17 @@ import java.time.LocalDate
 
 @Composable
 internal fun TaskOrganizationHeader(count: Int, onCancel: () -> Unit) {
+    val cancelFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { cancelFocus.requestFocus() }
     QhPageHeader {
         Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = QhSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            QhIconButton(onClick = onCancel) {
+            QhIconButton(
+                onClick = onCancel,
+                modifier = Modifier.focusRequester(cancelFocus).focusProperties { canFocus = true },
+            ) {
                 QhIcon(QhIcons.Filled.Close, contentDescription = "退出多选")
             }
             Text("已选 $count 项", color = Ink, style = MaterialTheme.typography.titleLarge)
