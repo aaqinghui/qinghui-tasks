@@ -179,6 +179,7 @@ internal fun TaskCategoryBadge(categoryId: String, categories: List<TaskCategory
 @Composable
 internal fun TaskSortDialog(
     selected: TaskSortMode,
+    allowManual: Boolean,
     onSelect: (TaskSortMode) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -187,7 +188,7 @@ internal fun TaskSortDialog(
         title = { Text("排序方式", fontWeight = FontWeight.Bold) },
         text = {
             Column {
-                TaskSortMode.entries.forEach { mode ->
+                TaskSortMode.entries.filter { allowManual || it != TaskSortMode.Manual }.forEach { mode ->
                     Row(
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
                             .clickable {

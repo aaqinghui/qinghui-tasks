@@ -43,11 +43,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,6 +59,7 @@ import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskProject
+import com.qinghui.tasks.data.TaskReorder
 import com.qinghui.tasks.data.isExternalCalendarTask
 
 @Composable
@@ -219,6 +222,7 @@ internal fun TaskPageContent(
     onMoveOverdue: (List<Task>, String) -> Unit,
     modifier: Modifier = Modifier,
     organization: TaskOrganizationState? = null,
+    onManualReorder: ((TaskReorder) -> Unit)? = null,
 ) {
     val actualToday = Task.today()
     val (active, completed) = remember(currentTasks) {
@@ -284,6 +288,10 @@ internal fun TaskPageContent(
     }
     val rowActions = TaskPageRowActions(onTaskToggle, onTaskEdit, onTaskQuickActions, onSkipOccurrence)
     val listState = rememberLazyListState()
+    val manualDrag = if (onManualReorder != null && organization?.selecting != true) {
+        rememberTaskManualDrag(currentTasks, listState, onManualReorder)
+    } else null
+    val direction = LocalLayoutDirection.current
     var completedExpanded by rememberSaveable(currentTab, selectedDate) {
         mutableStateOf(completedMode == CompletedTasksMode.Show)
     }
@@ -297,96 +305,33 @@ internal fun TaskPageContent(
             previousQuery = query
         }
     }
-    LazyColumn(
-        state = listState,
-        modifier = modifier.fillMaxWidth(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(
-            start = 14.dp,
-            end = 14.dp,
-            top = 8.dp,
-            bottom = 100.dp,
-        ),
-    ) {
-        if (currentTab == TaskTab.Today && overdue.isNotEmpty()) {
-            item {
-                Spacer(Modifier.height(6.dp))
-                TaskSectionHeader(
-                    title = "已过期",
-                    count = overdue.size,
-                    accentColor = HighRed,
-                    actionLabel = if (organization?.selecting == true) null else "顺延",
-                    onAction = if (organization?.selecting == true) null else ({ onMoveOverdue(overdue, actualToday) }),
-                )
-            }
-            itemsIndexed(overdue, key = { _, task -> "overdue-${task.id}" }) { index, task ->
-                TaskSectionRow(
-                    isLast = index == overdue.lastIndex,
-                    modifier = Modifier.animateItem(),
-                ) {
-                    TaskPageRow(
-                        task = task,
-                        categories = categories,
-                        projects = projects,
-                        kanbanStatuses = kanbanStatuses,
-                        referenceDate = actualToday,
-                        actions = rowActions,
-                        organization = organization,
-                        showDivider = index != overdue.lastIndex,
+    Box(modifier.fillMaxWidth().clipToBounds()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxWidth().then(
+                if (manualDrag == null) Modifier else Modifier.captureTaskDrag(manualDrag, direction),
+            ),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                start = taskListHorizontalPadding,
+                end = taskListHorizontalPadding,
+                top = 8.dp,
+                bottom = 100.dp,
+            ),
+        ) {
+            if (currentTab == TaskTab.Today && overdue.isNotEmpty()) {
+                item {
+                    Spacer(Modifier.height(6.dp))
+                    TaskSectionHeader(
+                        title = "已过期",
+                        count = overdue.size,
+                        accentColor = HighRed,
+                        actionLabel = if (organization?.selecting == true) null else "顺延",
+                        onAction = if (organization?.selecting == true) null else ({ onMoveOverdue(overdue, actualToday) }),
                     )
                 }
-            }
-            item { Spacer(Modifier.height(12.dp)) }
-        }
-        item {
-            TaskSectionHeader(
-                title = sectionTitle,
-                count = active.size,
-                accentColor = Blue,
-                hasRowsBelow = active.isNotEmpty(),
-            )
-        }
-        if (active.isEmpty()) {
-            item {
-                TaskSectionEmptyRow(
-                    text = if (currentTab == TaskTab.Today) "这一天没有安排" else "当前没有待办任务",
-                )
-            }
-        }
-        itemsIndexed(active, key = { _, task -> task.id }) { index, task ->
-            TaskSectionRow(
-                isLast = index == active.lastIndex,
-                modifier = Modifier.animateItem(),
-            ) {
-                TaskPageRow(
-                    task = task,
-                    categories = categories,
-                    projects = projects,
-                    kanbanStatuses = kanbanStatuses,
-                    referenceDate = actualToday,
-                    actions = rowActions,
-                    organization = organization,
-                    showDivider = index != active.lastIndex,
-                )
-            }
-        }
-        if (completed.isNotEmpty() && completedMode != CompletedTasksMode.Hide) {
-            item { Spacer(Modifier.height(12.dp)) }
-            val completedCollapsible = completedMode == CompletedTasksMode.Collapse
-            val showCompleted = completedExpanded || completedMode == CompletedTasksMode.Show
-            item {
-                TaskSectionHeader(
-                    title = "已完成",
-                    count = completed.size,
-                    accentColor = Green,
-                    expanded = if (completedCollapsible) completedExpanded else null,
-                    onToggle = if (completedCollapsible) ({ completedExpanded = !completedExpanded }) else null,
-                    hasRowsBelow = showCompleted,
-                )
-            }
-            if (showCompleted) {
-                itemsIndexed(completed, key = { _, task -> task.id }) { index, task ->
+                itemsIndexed(overdue, key = { _, task -> "overdue-${task.id}" }) { index, task ->
                     TaskSectionRow(
-                        isLast = index == completed.lastIndex,
+                        isLast = index == overdue.lastIndex,
                         modifier = Modifier.animateItem(),
                     ) {
                         TaskPageRow(
@@ -397,12 +342,82 @@ internal fun TaskPageContent(
                             referenceDate = actualToday,
                             actions = rowActions,
                             organization = organization,
-                            showDivider = index != completed.lastIndex,
+                            showDivider = index != overdue.lastIndex,
                         )
+                    }
+                }
+                item { Spacer(Modifier.height(12.dp)) }
+            }
+            item {
+                TaskSectionHeader(
+                    title = sectionTitle,
+                    count = active.size,
+                    accentColor = Blue,
+                    hasRowsBelow = active.isNotEmpty(),
+                )
+            }
+            if (active.isEmpty()) {
+                item {
+                    TaskSectionEmptyRow(
+                        text = if (currentTab == TaskTab.Today) "这一天没有安排" else "当前没有待办任务",
+                    )
+                }
+            }
+            itemsIndexed(active, key = { _, task -> task.id }) { index, task ->
+                TaskSectionRow(
+                    isLast = index == active.lastIndex,
+                    modifier = Modifier.animateItem(),
+                ) {
+                    TaskPageRow(
+                        task = task,
+                        categories = categories,
+                        projects = projects,
+                        kanbanStatuses = kanbanStatuses,
+                        referenceDate = actualToday,
+                        actions = rowActions,
+                        organization = organization,
+                        manualDrag = manualDrag,
+                        showDivider = index != active.lastIndex,
+                    )
+                }
+            }
+            if (completed.isNotEmpty() && completedMode != CompletedTasksMode.Hide) {
+                item { Spacer(Modifier.height(12.dp)) }
+                val completedCollapsible = completedMode == CompletedTasksMode.Collapse
+                val showCompleted = completedExpanded || completedMode == CompletedTasksMode.Show
+                item {
+                    TaskSectionHeader(
+                        title = "已完成",
+                        count = completed.size,
+                        accentColor = Green,
+                        expanded = if (completedCollapsible) completedExpanded else null,
+                        onToggle = if (completedCollapsible) ({ completedExpanded = !completedExpanded }) else null,
+                        hasRowsBelow = showCompleted,
+                    )
+                }
+                if (showCompleted) {
+                    itemsIndexed(completed, key = { _, task -> task.id }) { index, task ->
+                        TaskSectionRow(
+                            isLast = index == completed.lastIndex,
+                            modifier = Modifier.animateItem(),
+                        ) {
+                            TaskPageRow(
+                                task = task,
+                                categories = categories,
+                                projects = projects,
+                                kanbanStatuses = kanbanStatuses,
+                                referenceDate = actualToday,
+                                actions = rowActions,
+                                organization = organization,
+                                manualDrag = manualDrag,
+                                showDivider = index != completed.lastIndex,
+                            )
+                        }
                     }
                 }
             }
         }
+        TaskManualDragPreview(manualDrag)
     }
 }
 
@@ -423,24 +438,39 @@ private fun TaskPageRow(
     actions: TaskPageRowActions,
     organization: TaskOrganizationState?,
     showDivider: Boolean,
+    manualDrag: TaskManualDragState? = null,
 ) {
     val selecting = organization?.selecting == true && !isExternalCalendarTask(task)
     val activate: () -> Unit = { if (selecting) organization?.toggle(task) else actions.onEdit(task) }
-    QhTaskRow(
-        task = task,
-        categories = categories,
-        projects = projects,
-        kanbanStatuses = kanbanStatuses,
-        referenceDate = referenceDate,
-        onToggle = { if (selecting) organization?.toggle(task) else actions.onToggle(task) },
-        onEdit = activate,
-        onSkipInstance = if (!selecting && !task.completed && task.repeatInstanceDate != null) {
-            { actions.onSkip(task) }
-        } else null,
-        onQuickActions = if (selecting) null else ({ actions.onQuickActions(task) }),
-        showDivider = showDivider,
-        selectionChecked = if (selecting) task.selectionId() in organization?.selected.orEmpty() else null,
-    )
+    val row: @Composable (Modifier, Boolean) -> Unit = { rowModifier, divider ->
+        QhTaskRow(
+            task = task,
+            categories = categories,
+            projects = projects,
+            kanbanStatuses = kanbanStatuses,
+            referenceDate = referenceDate,
+            onToggle = { if (selecting) organization?.toggle(task) else actions.onToggle(task) },
+            onEdit = activate,
+            onSkipInstance = if (!selecting && !task.completed && task.repeatInstanceDate != null) {
+                { actions.onSkip(task) }
+            } else null,
+            onQuickActions = if (selecting) null else ({ actions.onQuickActions(task) }),
+            modifier = rowModifier,
+            showDivider = divider,
+            selectionChecked = if (selecting) task.selectionId() in organization?.selected.orEmpty() else null,
+        )
+    }
+    if (manualDrag == null) {
+        row(Modifier, showDivider)
+    } else {
+        Column(TaskManualDropMarker(Modifier.fillMaxWidth(), task, manualDrag)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                row(Modifier.weight(1f), false)
+                TaskManualDragHandle(task, manualDrag)
+            }
+            if (showDivider) HorizontalDivider()
+        }
+    }
 }
 
 @Composable

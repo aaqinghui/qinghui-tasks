@@ -4,6 +4,7 @@ import android.content.Context
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskEditBatch
 import com.qinghui.tasks.data.TaskRepository
+import com.qinghui.tasks.data.TaskReorder
 import com.qinghui.tasks.data.TaskWorkspace
 import com.qinghui.tasks.notifications.NotificationScheduler
 import com.qinghui.tasks.sync.TaskKanbanStatusStore
@@ -50,6 +51,11 @@ internal class TaskCommandCoordinator(
         }
     }
 
+    suspend fun reorderTasks(workspaceGeneration: Long, request: TaskReorder): TaskOrganizationOutcome =
+        TaskWorkspace.edit(workspaceGeneration) {
+            TaskOrganizationOutcome(repository.reorderTasks(request))
+        }
+
     suspend fun undoOrganization(workspaceGeneration: Long, batch: TaskEditBatch): TaskOrganizationOutcome =
         TaskWorkspace.edit(workspaceGeneration) {
             withContext(Dispatchers.IO) {
@@ -64,6 +70,9 @@ internal class TaskCommandCoordinator(
         val reminderTasks = mutableListOf<Task>()
         var failed = false
         for ((before, task) in batch.edits) {
+            if (before.dueDate == task.dueDate && before.endDate == task.endDate &&
+                before.repeatJson == task.repeatJson && before.isAbandoned == task.isAbandoned
+            ) continue
             if (!before.hasReminderTimeConfiguration && !task.hasReminderTimeConfiguration) continue
             runCatching {
                 NotificationScheduler.cancel(appContext, task.id)

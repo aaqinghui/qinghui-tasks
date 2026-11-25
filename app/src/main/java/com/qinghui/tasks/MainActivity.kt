@@ -91,6 +91,7 @@ import com.qinghui.tasks.data.TaskTagIds
 import com.qinghui.tasks.data.TaskPriority
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.TaskRepository
+import com.qinghui.tasks.data.TaskWorkspace
 import com.qinghui.tasks.data.ExternalEventOccurrence
 import com.qinghui.tasks.data.asCalendarTask
 import com.qinghui.tasks.data.isExternalCalendarTask
@@ -206,6 +207,7 @@ private fun QinghuiApp(
     val activity = context as? MainActivity
     val uiStateStore = remember { TaskUiStateStore(context) }
     val initialUiState = remember { uiStateStore.load() }
+    val workspaceGeneration by TaskWorkspace.generation.collectAsStateWithLifecycle()
     val repository = remember { TaskRepository(context) }
     val taskCommands = remember(repository) { TaskCommandCoordinator(context, repository) }
     val settings = remember { SiyuanSettingsStore(context) }
@@ -283,8 +285,9 @@ private fun QinghuiApp(
     var calendarDayExpanded by rememberSaveable { mutableStateOf(false) }
     var calendarWeekGrid by rememberSaveable { mutableStateOf(initialUiState.calendarWeekGrid) }
     var taskSortMode by rememberSaveable {
-        mutableStateOf(TaskSortMode.entries.firstOrNull { it.name == initialUiState.taskSortMode } ?: TaskSortMode.Date)
+        mutableStateOf(TaskSortMode.entries.firstOrNull { it.name == initialUiState.taskSortMode && it != TaskSortMode.Manual } ?: TaskSortMode.Date)
     }
+    var manualSortProjects by remember(workspaceGeneration) { mutableStateOf(uiStateStore.manualSortProjects()) }
     var calendarModeMenuExpanded by remember { mutableStateOf(false) }
     var showSortOptions by remember { mutableStateOf(false) }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -748,8 +751,10 @@ private fun QinghuiApp(
         dateScope = selectedDateScope,
         includeCompleted = includeCompletedFilter,
     )
-    fun computeVisibleTasks(targetTab: TaskTab): List<Task> = visibleTasksForPage(
-        targetTab, tasks, projects, kanbanStatuses, currentFilterCriteria, query, taskSortMode,
+    val manualSortProject = manualSortProjectId(taskTab, selectedProjectId, activeSavedFilter != null)
+    val taskPageSort = if (manualSortProject != null && manualSortProject in manualSortProjects) TaskSortMode.Manual else taskSortMode
+    fun computeVisibleTasks(targetTab: TaskTab, sort: TaskSortMode = TaskSortMode.Date): List<Task> = visibleTasksForPage(
+        targetTab, tasks, projects, kanbanStatuses, currentFilterCriteria, query, sort,
         calendarRange, calendarCategoryIds, calendarProjectId, calendarTagId, externalCalendarTasks,
     )
     val taskPageTasks = remember(
@@ -767,6 +772,7 @@ private fun QinghuiApp(
         selectedDate,
         calendarViewMode,
         taskSortMode,
+        taskPageSort,
         projects,
         projectFolders,
         kanbanStatuses,
@@ -775,7 +781,7 @@ private fun QinghuiApp(
         if (activeSavedFilter != null) {
             visibleTasksForSavedFilter(tasks, projects, kanbanStatuses, activeSavedFilter.criteria, query, taskSortMode)
         } else {
-            computeVisibleTasks(taskTab)
+            computeVisibleTasks(taskTab, taskPageSort)
         }
     }
     val actualToday = Task.today()
@@ -978,7 +984,7 @@ private fun QinghuiApp(
         mainSection = MainSection.Tasks
     }
 
-    val organization = rememberTaskOrganizationState(taskCommands, snackbarHostState) {
+    val organization = rememberTaskOrganizationState(taskCommands, snackbarHostState, workspaceGeneration) {
         requestReminderAccess(it)
         refresh()
         requestSync(manual = false)
@@ -1239,6 +1245,9 @@ private fun QinghuiApp(
                                 },
                                 modifier = Modifier.weight(1f),
                                 organization = organization,
+                                onManualReorder = (organization::reorder).takeIf {
+                                    taskPageSort == TaskSortMode.Manual && !organization.saving
+                                },
                             )
                         }
                     }
@@ -1339,8 +1348,14 @@ private fun QinghuiApp(
     TaskOrganizationDialogs(organization, taskPageTasks, projects)
     if (showSortOptions) {
         TaskSortDialog(
-            selected = taskSortMode,
-            onSelect = { taskSortMode = it },
+            selected = taskPageSort,
+            allowManual = manualSortProject != null,
+            onSelect = { mode ->
+                manualSortProject?.let {
+                    manualSortProjects = uiStateStore.rememberManualSort(it, mode == TaskSortMode.Manual)
+                }
+                if (mode != TaskSortMode.Manual) taskSortMode = mode
+            },
             onDismiss = { showSortOptions = false },
         )
     }
@@ -1619,6 +1634,7 @@ private fun QinghuiApp(
                     kanbanStatus = draft.kanbanStatus,
                     categoryId = draft.categoryId,
                     projectId = draft.projectId,
+                    sortOrder = if (draft.projectId == existing.projectId) existing.sortOrder else 0L,
                     parentId = draft.parentId.takeIf { it.isNotBlank() },
                     completed = draft.completed,
                     updatedAt = System.currentTimeMillis(),

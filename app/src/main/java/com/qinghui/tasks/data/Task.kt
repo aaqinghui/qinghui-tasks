@@ -33,6 +33,7 @@ data class Task(
     val parentId: String? = null,
     val completed: Boolean = false,
     val pinned: Boolean = false,
+    val sortOrder: Long = 0L,
     val createdAt: String = java.time.Instant.now().toString(),
     val updatedAt: Long = System.currentTimeMillis(),
     val dirty: Boolean = true,
@@ -164,6 +165,7 @@ data class Task(
         if (kanbanStatus.isBlank()) json.remove("kanbanStatus") else json.put("kanbanStatus", kanbanStatus)
         json.put("categoryId", categoryId)
         json.put("projectId", projectId.ifBlank { "inbox" })
+        json.put("sort", sortOrder)
         if (parentId.isNullOrBlank()) json.remove("parentId") else json.put("parentId", parentId)
         if (note.isBlank()) json.remove("note") else json.put("note", note)
         if (dueTime.isBlank()) json.remove("time") else json.put("time", dueTime)
@@ -213,6 +215,7 @@ data class Task(
                 } else null,
                 completed = json.optBoolean("completed", false),
                 pinned = json.optBoolean("pinned", false),
+                sortOrder = parseTaskSortOrder(json.opt("sort")) ?: 0L,
                 createdAt = json.optString("createdAt", java.time.Instant.now().toString()),
                 updatedAt = 0L,
                 dirty = false,

@@ -114,6 +114,7 @@ private fun Task.movedToProject(
     ) else repeatJson
     return copy(
         projectId = destinationId,
+        sortOrder = 0L,
         tagIdsJson = TaskTagIds.encode(tagIds.filter(allowedTags::contains)),
         kanbanStatus = kanbanStatus.takeIf(allowedStatuses::contains).orEmpty(),
         repeatJson = repeat,

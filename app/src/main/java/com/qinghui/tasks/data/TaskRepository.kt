@@ -31,15 +31,24 @@ class TaskRepository(
         database.editTaskRows(ids, plan).also { if (it.edits.isNotEmpty()) TaskEvents.notifyChanged(appContext) }
     }
 
+    internal suspend fun reorderTasks(request: TaskReorder): TaskEditBatch = withContext(Dispatchers.IO) {
+        database.editProjectTasks(request.group.projectId) { planTaskReorder(it, request) }
+            .also { if (it.edits.isNotEmpty()) TaskEvents.notifyChanged(appContext) }
+    }
+
     suspend fun insertMissing(tasks: List<Task>): Int = withContext(Dispatchers.IO) {
         database.insertMissing(tasks).also { if (it > 0) TaskEvents.notifyChanged(appContext) }
     }
 
-    suspend fun applySyncResult(rows: List<Task>, observedLocal: List<Task>, deleteIds: Set<String>) =
-        withContext(Dispatchers.IO) {
-            database.applySyncResult(rows, observedLocal, deleteIds)
-            if (rows.isNotEmpty() || deleteIds.isNotEmpty()) TaskEvents.notifyChanged(appContext)
-        }
+    suspend fun applySyncResult(
+        rows: List<Task>,
+        observedLocal: List<Task>,
+        deleteIds: Set<String>,
+        acknowledgedHttpIds: Set<String> = emptySet(),
+    ) = withContext(Dispatchers.IO) {
+        database.applySyncResult(rows, observedLocal, deleteIds, acknowledgedHttpIds)
+        if (rows.isNotEmpty() || deleteIds.isNotEmpty()) TaskEvents.notifyChanged(appContext)
+    }
 
     suspend fun delete(task: Task, preserveTombstone: Boolean = false) = withContext(Dispatchers.IO) {
         if (!preserveTombstone && !task.hasRemoteCopy) database.delete(task.id)

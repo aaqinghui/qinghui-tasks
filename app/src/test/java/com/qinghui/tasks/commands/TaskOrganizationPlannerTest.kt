@@ -74,7 +74,7 @@ class TaskOrganizationPlannerTest {
     @Test
     fun moveUsesDestinationMetadataAndPreservesExplicitOccurrenceProject() {
         val source = task.copy(
-            projectId = "source", kanbanStatus = "source-only", parentId = "parent",
+            projectId = "source", kanbanStatus = "source-only", parentId = "parent", sortOrder = 4096L,
             tagIdsJson = TaskTagIds.encode(listOf("shared", "source-only")),
             repeatJson = """{"enabled":true,"type":"daily","instances":{
                 "$start":{"tagIds":["shared","source-only"],"kanbanStatus":"source-only"},
@@ -91,6 +91,7 @@ class TaskOrganizationPlannerTest {
         assertEquals(listOf("shared"), moved.tagIds)
         assertEquals("", moved.kanbanStatus)
         assertEquals(source.parentId, moved.parentId)
+        assertEquals(0L, moved.sortOrder)
         assertEquals(project.id, moved.repeatOccurrence(start)?.projectId)
         assertEquals(listOf("shared"), moved.repeatOccurrence(start)?.tagIds)
         assertEquals("", moved.repeatOccurrence(start)?.kanbanStatus)
@@ -107,7 +108,9 @@ class TaskOrganizationPlannerTest {
     @Test
     fun undoKeepsLaterTitleAndServerAcknowledgmentAndRejectsAnotherDateChange() {
         val batch = reschedule(task)
-        val current = batch.edits.single().after.copy(title = "后来编辑", dirty = false, serverVersion = 7)
+        val current = batch.edits.single().after.copy(
+            title = "后来编辑", dirty = false, serverVersion = 7, createdAt = "2026-11-26T10:00:00Z",
+        )
         val restored = planUndoTaskOrganization(batch, listOf(current)).edits.single().after
         assertEquals(current.copy(dueDate = task.dueDate, endDate = task.endDate), restored)
         assertThrows(IllegalStateException::class.java) {

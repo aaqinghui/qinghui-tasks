@@ -153,6 +153,7 @@ object TaskBackup {
         .put("parentId", parentId ?: JSONObject.NULL)
         .put("completed", completed)
         .put("pinned", pinned)
+        .put("sortOrder", sortOrder)
         .put("createdAt", createdAt)
         .put("updatedAt", updatedAt)
         .put("dirty", dirty)
@@ -201,6 +202,7 @@ object TaskBackup {
             parentId = if (isNull("parentId")) null else optString("parentId").takeIf { it.isNotBlank() },
             completed = optBoolean("completed", false),
             pinned = optBoolean("pinned", false),
+            sortOrder = parseTaskSortOrder(opt("sortOrder")) ?: parseTaskSortOrder(opt("sort")) ?: 0L,
             createdAt = optString("createdAt", "").ifBlank { error("任务 $id 缺少创建时间") },
             updatedAt = optLong("updatedAt", 0L),
             dirty = optBoolean("dirty", true),

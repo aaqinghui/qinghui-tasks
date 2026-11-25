@@ -7,17 +7,18 @@ internal data class TaskEditBatch(
 
 internal data class TaskRowEdit(val before: Task, val after: Task) {
     fun restore(current: Task): Task {
-        check(!current.deleted && current.createdAt == after.createdAt &&
+        check(!current.deleted && current.id == after.id &&
             current.organizationFields() == after.organizationFields()
         ) { "任务的安排已变化，无法撤销本次操作" }
 
         return current.copy(
-            dueDate = before.dueDate,
-            endDate = before.endDate,
-            projectId = before.projectId,
-            tagIdsJson = before.tagIdsJson,
-            kanbanStatus = before.kanbanStatus,
-            repeatJson = before.repeatJson,
+            dueDate = if (before.dueDate != after.dueDate) before.dueDate else current.dueDate,
+            endDate = if (before.endDate != after.endDate) before.endDate else current.endDate,
+            projectId = if (before.projectId != after.projectId) before.projectId else current.projectId,
+            tagIdsJson = if (before.tagIdsJson != after.tagIdsJson) before.tagIdsJson else current.tagIdsJson,
+            kanbanStatus = if (before.kanbanStatus != after.kanbanStatus) before.kanbanStatus else current.kanbanStatus,
+            repeatJson = if (before.repeatJson != after.repeatJson) before.repeatJson else current.repeatJson,
+            sortOrder = if (before.sortOrder != after.sortOrder) before.sortOrder else current.sortOrder,
         )
     }
 }
@@ -31,8 +32,10 @@ private data class OrganizationFields(
     val tags: Set<String>,
     val kanbanStatus: String,
     val repeatJson: String,
+    val sortOrder: Long,
+    val group: TaskManualGroup,
 )
 
 private fun Task.organizationFields() = OrganizationFields(
-    dueDate, dueTime, endDate, endTime, projectId, tagIds.toSet(), kanbanStatus, repeatJson,
+    dueDate, dueTime, endDate, endTime, projectId, tagIds.toSet(), kanbanStatus, repeatJson, sortOrder, manualGroup(),
 )

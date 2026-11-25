@@ -10,7 +10,7 @@ import org.json.JSONObject
 class TaskDatabase(
     context: Context,
     databaseName: String = "qinghui_tasks.db",
-) : SQLiteOpenHelper(context, databaseName, null, 12) {
+) : SQLiteOpenHelper(context, databaseName, null, 13) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TABLE tasks (
@@ -33,6 +33,7 @@ class TaskDatabase(
                 parent_id TEXT,
                 completed INTEGER NOT NULL DEFAULT 0,
                 pinned INTEGER NOT NULL DEFAULT 0,
+                sort_order INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL,
                 updated_at INTEGER NOT NULL,
                 dirty INTEGER NOT NULL DEFAULT 1,
@@ -211,7 +212,34 @@ class TaskDatabase(
         if (oldVersion < 12) {
             db.execSQL("ALTER TABLE tasks ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
         }
+        if (oldVersion < 13) {
+            db.execSQL("ALTER TABLE tasks ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0")
+            restoreSyncedSortOrders(db)
+        }
     }
+
+    private fun restoreSyncedSortOrders(db: SQLiteDatabase) {
+        val knownOrders = buildList {
+            db.rawQuery(
+                "SELECT id, http_remote_json, remote_json, baseline_json FROM tasks " +
+                    "WHERE http_remote_json != '' OR remote_json != '' OR baseline_json != ''",
+                null,
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    val order = parseTaskSortOrder(readRawTaskField(cursor.getString(1), "sortOrder"))
+                        ?: parseTaskSortOrder(readRawTaskField(cursor.getString(2), "sort"))
+                        ?: parseTaskSortOrder(readRawTaskField(cursor.getString(3), "sort"))
+                    if (order != null && order != 0L) add(cursor.getString(0) to order)
+                }
+            }
+        }
+        for ((id, order) in knownOrders) {
+            db.execSQL("UPDATE tasks SET sort_order = ? WHERE id = ?", arrayOf(order, id))
+        }
+    }
+
+    private fun readRawTaskField(raw: String, key: String): Any? =
+        if (raw.isBlank()) null else runCatching { JSONObject(raw).opt(key) }.getOrNull()
 
     fun all(includeDeleted: Boolean = false): List<Task> = readableDatabase.rawQuery(
         "SELECT * FROM tasks ${if (includeDeleted) "" else "WHERE deleted = 0"} ORDER BY completed ASC, pinned DESC, CASE WHEN due_date = '' AND end_date = '' THEN 1 ELSE 0 END, CASE WHEN due_date = '' THEN end_date ELSE due_date END ASC, CASE WHEN due_time = '' THEN end_time ELSE due_time END ASC, created_at DESC",
@@ -244,6 +272,17 @@ class TaskDatabase(
                 db.query("tasks", null, "id IN ($placeholders)", chunk.toTypedArray(), null, null, null)
                     .use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.toTask()) } }
             }
+        },
+        plan = plan,
+    )
+
+    internal fun editProjectTasks(
+        projectId: String,
+        plan: (List<Task>) -> TaskEditBatch,
+    ): TaskEditBatch = editTaskRows(
+        load = { db ->
+            db.query("tasks", null, "project_id = ? AND deleted = 0", arrayOf(projectId), null, null, null)
+                .use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.toTask()) } }
         },
         plan = plan,
     )
@@ -288,7 +327,12 @@ class TaskDatabase(
         return inserted
     }
 
-    fun applySyncResult(rows: List<Task>, observedLocal: List<Task>, deleteIds: Set<String>) {
+    fun applySyncResult(
+        rows: List<Task>,
+        observedLocal: List<Task>,
+        deleteIds: Set<String>,
+        acknowledgedHttpIds: Set<String> = emptySet(),
+    ) {
         val observedById = observedLocal.associateBy { it.id }
         writableDatabase.beginTransaction()
         try {
@@ -296,7 +340,20 @@ class TaskDatabase(
                 val observed = observedById[row.id]
                 val current = findById(writableDatabase, row.id)
                 // Keep edits made on this device while the network sync was in flight.
-                if ((observed == null && current != null) || (observed != null && current != observed)) return@forEach
+                if (current != observed) {
+                    if (row.id in acknowledgedHttpIds && observed != null && current != null &&
+                        current.dirty && !current.hasHttpSyncConflict && current.serverVersion == observed.serverVersion &&
+                        row.serverVersion == observed.serverVersion + 1
+                    ) {
+                        val version = ContentValues().apply {
+                            put("server_version", row.serverVersion)
+                            put("server_revision", row.serverRevision)
+                            put("http_remote_json", row.httpRemoteJson)
+                        }
+                        writableDatabase.update("tasks", version, "id = ?", arrayOf(row.id))
+                    }
+                    return@forEach
+                }
                 writableDatabase.insertWithOnConflict("tasks", null, row.toValues(), SQLiteDatabase.CONFLICT_REPLACE)
             }
             deleteIds.forEach { id ->
@@ -335,6 +392,7 @@ class TaskDatabase(
         put("parent_id", parentId)
         put("completed", if (completed) 1 else 0)
         put("pinned", if (pinned) 1 else 0)
+        put("sort_order", sortOrder)
         put("created_at", createdAt)
         put("updated_at", updatedAt)
         put("dirty", if (dirty) 1 else 0)
@@ -370,6 +428,7 @@ class TaskDatabase(
         parentId = getString(getColumnIndexOrThrow("parent_id")),
         completed = getInt(getColumnIndexOrThrow("completed")) != 0,
         pinned = getInt(getColumnIndexOrThrow("pinned")) != 0,
+        sortOrder = getLong(getColumnIndexOrThrow("sort_order")),
         createdAt = getString(getColumnIndexOrThrow("created_at")),
         updatedAt = getLong(getColumnIndexOrThrow("updated_at")),
         dirty = getInt(getColumnIndexOrThrow("dirty")) != 0,

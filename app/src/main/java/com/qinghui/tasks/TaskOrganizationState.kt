@@ -11,13 +11,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qinghui.tasks.commands.TaskCommandCoordinator
 import com.qinghui.tasks.commands.TaskOrganizationAction
 import com.qinghui.tasks.commands.TaskOrganizationOutcome
 import com.qinghui.tasks.commands.TaskSelectionId
 import com.qinghui.tasks.commands.selectionId
 import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.data.TaskReorder
 import com.qinghui.tasks.data.TaskWorkspace
 import com.qinghui.tasks.data.isExternalCalendarTask
 import kotlinx.coroutines.CancellationException
@@ -34,9 +34,9 @@ internal sealed interface TaskOrganizationDialog {
 internal fun rememberTaskOrganizationState(
     commands: TaskCommandCoordinator,
     snackbar: SnackbarHostState,
+    workspaceGeneration: Long,
     onCommitted: suspend (List<Task>) -> Unit,
 ): TaskOrganizationState {
-    val workspaceGeneration by TaskWorkspace.generation.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val currentOnCommitted by rememberUpdatedState(onCommitted)
     return remember(workspaceGeneration, commands, snackbar) {
@@ -99,10 +99,21 @@ internal class TaskOrganizationState(
                 is TaskOrganizationAction.Move -> "已移动 $count 项任务"
                 is TaskOrganizationAction.Reschedule -> "已改期 $count 项任务"
             }
-            if (feedback(message.withReminderResult(outcome), actionLabel = "撤销") == SnackbarResult.ActionPerformed) {
-                runEdit("撤销失败", { commands.undoOrganization(workspaceGeneration, outcome.batch) }) {
-                    feedback("已撤销本次操作".withReminderResult(it))
-                }
+            offerUndo(message, outcome)
+        }
+    }
+
+    fun reorder(request: TaskReorder) {
+        if (selecting || saving) return
+        runEdit("排序失败", { commands.reorderTasks(workspaceGeneration, request) }) { outcome ->
+            if (outcome.batch.edits.isNotEmpty()) offerUndo("已调整顺序", outcome)
+        }
+    }
+
+    private suspend fun offerUndo(message: String, outcome: TaskOrganizationOutcome) {
+        if (feedback(message.withReminderResult(outcome), actionLabel = "撤销") == SnackbarResult.ActionPerformed) {
+            runEdit("撤销失败", { commands.undoOrganization(workspaceGeneration, outcome.batch) }) {
+                feedback("已撤销本次操作".withReminderResult(it))
             }
         }
     }

@@ -56,6 +56,16 @@ internal class TaskUiStateStore(context: Context) {
         )
     }
 
+    fun manualSortProjects(): Set<String> =
+        preferences.getStringSet(KEY_MANUAL_SORT_PROJECTS, emptySet()).orEmpty().toSet()
+
+    fun rememberManualSort(projectId: String, enabled: Boolean): Set<String> {
+        val previous = manualSortProjects()
+        val updated = if (enabled) previous + projectId else previous - projectId
+        if (updated != previous) preferences.edit().putStringSet(KEY_MANUAL_SORT_PROJECTS, updated).apply()
+        return updated
+    }
+
     fun save(state: TaskUiState) {
         preferences.edit()
             .putString(KEY_TAB, state.tab)
@@ -85,6 +95,7 @@ internal class TaskUiStateStore(context: Context) {
         const val KEY_CALENDAR_MONTH_STYLE = "calendar_month_style"
         const val KEY_CALENDAR_WEEK_GRID = "calendar_week_grid"
         const val KEY_TASK_SORT_MODE = "task_sort_mode"
+        const val KEY_MANUAL_SORT_PROJECTS = "manual_sort_projects"
         const val KEY_CATEGORY = "category"
         const val KEY_TAG = "tag"
         const val KEY_PROJECT = "project"

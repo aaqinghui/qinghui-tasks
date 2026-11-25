@@ -12,7 +12,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.padding
-import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -27,6 +26,7 @@ import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskDatabase
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.TaskRepository
+import com.qinghui.tasks.data.TaskWorkspace
 import com.qinghui.tasks.design.QhSnackbarHost
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -59,11 +59,12 @@ class TaskOrganizationInteractionTest {
         try {
             runBlocking { repository.upsertAll(listOf(first, second)) }
             val commands = TaskCommandCoordinator(context, repository)
+            val workspace = TaskWorkspace.generation.value
             compose.setContent {
                 TestTheme {
                     var tasks by remember { mutableStateOf(listOf(first, second)) }
                     val snackbar = remember { SnackbarHostState() }
-                    val state = rememberTaskOrganizationState(commands, snackbar) { tasks = repository.all() }
+                    val state = rememberTaskOrganizationState(commands, snackbar, workspace) { tasks = repository.all() }
                     BackHandler(state.selecting, onBack = state::exit)
                     Scaffold(
                         bottomBar = { if (state.selecting) TaskOrganizationActions(state) },
