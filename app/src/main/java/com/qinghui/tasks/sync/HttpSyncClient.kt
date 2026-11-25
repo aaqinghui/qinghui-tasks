@@ -113,7 +113,7 @@ class HttpSyncClient(context: Context) {
                     if (isDeleted(entity)) {
                         deleteIds += local.id
                     } else {
-                        rows += taskFromHttp(entity, responseRevision)
+                        rows += taskFromHttp(entity, responseRevision, local)
                     }
                 }
                 val acknowledgedMutations = buildSet {
@@ -137,8 +137,8 @@ class HttpSyncClient(context: Context) {
         }
     }
 
-    fun decodeRemoteTask(json: String, revision: Long): Task =
-        taskFromHttp(JSONObject(json), revision)
+    fun decodeRemoteTask(json: String, revision: Long, previous: Task? = null): Task =
+        taskFromHttp(JSONObject(json), revision, previous)
 
     private suspend fun applyPulledChanges(changes: JSONArray): Pair<Int, Int> {
         if (changes.length() == 0) return 0 to 0
@@ -182,7 +182,7 @@ class HttpSyncClient(context: Context) {
             if (current != null && !current.dirty && remoteVersion < current.serverVersion) {
                 continue
             }
-            rows[id] = taskFromHttp(entity, change.optLong("revision", 0L))
+            rows[id] = taskFromHttp(entity, change.optLong("revision", 0L), rows[id] ?: current)
             deletes.remove(id)
             applied++
         }

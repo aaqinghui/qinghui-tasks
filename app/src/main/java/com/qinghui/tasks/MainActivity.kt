@@ -1623,6 +1623,7 @@ private fun QinghuiApp(
                     checklistItemsJson = draft.checklistItemsJson,
                     tagIdsJson = draft.tagIdsJson,
                     dueDate = taskDate,
+                    deadlineDate = draft.deadlineDate,
                     dueTime = draft.time,
                     endDate = draft.endDate,
                     endTime = draft.endTime,
@@ -1641,7 +1642,7 @@ private fun QinghuiApp(
                 ) ?: Task(
                     title = draft.title.trim(), note = draft.note.trim(),
                     checklistItemsJson = draft.checklistItemsJson, tagIdsJson = draft.tagIdsJson,
-                    dueDate = taskDate, dueTime = draft.time,
+                    dueDate = taskDate, dueTime = draft.time, deadlineDate = draft.deadlineDate,
                     endDate = draft.endDate, endTime = draft.endTime, url = draft.url.trim(),
                     kanbanStatus = draft.kanbanStatus,
                     reminderTimesJson = draft.reminderTimesJson, repeatJson = draft.repeatJson,

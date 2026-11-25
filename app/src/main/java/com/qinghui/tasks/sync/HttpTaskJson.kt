@@ -7,6 +7,7 @@ import com.qinghui.tasks.data.TaskPriority
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.TaskTagIds
 import com.qinghui.tasks.data.parseTaskSortOrder
+import com.qinghui.tasks.data.readDeadlineDate
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
@@ -30,6 +31,7 @@ internal fun Task.toHttpJson(project: TaskProject?): JSONObject = JSONObject().a
     put("completed", completed)
     put("pinned", pinned)
     put("dueDate", dueDate.takeIf(String::isNotBlank) ?: JSONObject.NULL)
+    put("deadlineDate", deadlineDate.ifBlank { JSONObject.NULL })
     put("dueTime", dueTime.takeIf(String::isNotBlank) ?: JSONObject.NULL)
     put("endDate", endDate.takeIf(String::isNotBlank) ?: JSONObject.NULL)
     put("endTime", endTime.takeIf(String::isNotBlank) ?: JSONObject.NULL)
@@ -77,7 +79,7 @@ private fun Task.reminderTimeStrings(): List<String> = runCatching {
     }.distinct()
 }.getOrDefault(emptyList())
 
-internal fun taskFromHttp(json: JSONObject, fallbackRevision: Long): Task {
+internal fun taskFromHttp(json: JSONObject, fallbackRevision: Long, previous: Task? = null): Task {
     val id = json.optString("id", "").ifBlank { error("服务器任务缺少 ID") }
     val checklist = buildList {
         val array = json.optJSONArray("checklistItems") ?: JSONArray()
@@ -119,6 +121,7 @@ internal fun taskFromHttp(json: JSONObject, fallbackRevision: Long): Task {
         checklistItemsJson = TaskChecklistItems.encode(checklist),
         tagIdsJson = TaskTagIds.encode(tags),
         dueDate = json.optString("dueDate", "").takeUnless { it == "null" }.orEmpty(),
+        deadlineDate = json.readDeadlineDate(previous?.deadlineDate.orEmpty()),
         dueTime = json.optString("dueTime", "").takeUnless { it == "null" }.orEmpty(),
         endDate = json.optString("endDate", "").takeUnless { it == "null" }.orEmpty(),
         endTime = json.optString("endTime", "").takeUnless { it == "null" }.orEmpty(),

@@ -584,6 +584,7 @@ internal class SyncController(
                             val remote = HttpSyncClient(appContext).decodeRemoteTask(
                                 task.httpConflictRemoteJson,
                                 task.serverRevision,
+                                task,
                             )
                             repository.save(remote)
                         }

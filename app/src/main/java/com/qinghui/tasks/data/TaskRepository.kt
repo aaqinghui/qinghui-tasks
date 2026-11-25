@@ -62,7 +62,7 @@ class TaskRepository(
                 database.delete(task.id)
             } else {
                 val remote = JSONObject(task.conflictRemoteJson)
-                database.save(Task.fromSiYuan(task.id, remote))
+                database.save(Task.fromSiYuan(task.id, remote, task))
             }
         } else if (task.conflictRemoteDeleted) {
             database.save(

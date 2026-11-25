@@ -49,6 +49,7 @@ data class Task(
     val httpConflictRemoteDeleted: Boolean = false,
     val repeatSeriesId: String? = null,
     val repeatInstanceDate: String? = null,
+    val deadlineDate: String = "",
 ) {
     private val decodedChecklistItems by lazy(LazyThreadSafetyMode.PUBLICATION) {
         TaskChecklistItems.decode(checklistItemsJson)
@@ -126,6 +127,10 @@ data class Task(
     }
 
     fun withRepeatInstanceEdits(date: String, occurrence: Task): Task = withRepeatOverride(date) { state ->
+        val original = LocalDate.parse(date)
+        if (repeatOccurrence(original)?.deadlineDate != occurrence.deadlineDate) {
+            state.put("deadlineDate", occurrence.deadlineDate.ifBlank { JSONObject.NULL })
+        }
         state.put("title", occurrence.title.trim())
         state.put("note", occurrence.note)
         if (occurrence.dueDate.isNotBlank()) state.put("date", occurrence.dueDate)
@@ -158,6 +163,7 @@ data class Task(
         json.put("id", id)
         json.put("title", title.trim())
         json.put("date", dueDate)
+        json.put("deadlineDate", deadlineDate.ifBlank { JSONObject.NULL })
         json.put("completed", completed)
         if (pinned) json.put("pinned", true) else json.remove("pinned")
         json.put("createdAt", createdAt)
@@ -191,7 +197,7 @@ data class Task(
     }
 
     companion object {
-        fun fromSiYuan(id: String, json: JSONObject): Task {
+        fun fromSiYuan(id: String, json: JSONObject, previous: Task? = null): Task {
             val dateValue = json.optString("date", "")
             return Task(
                 id = json.optString("id", id).ifBlank { id },
@@ -200,6 +206,7 @@ data class Task(
                 checklistItemsJson = json.optJSONArray("checklistItems")?.toString().orEmpty(),
                 tagIdsJson = json.optJSONArray("tagIds")?.toString().orEmpty(),
                 dueDate = dateValue,
+                deadlineDate = json.readDeadlineDate(previous?.deadlineDate.orEmpty()),
                 dueTime = json.optString("time", ""),
                 endDate = json.optString("endDate", "").takeUnless { it == "null" }.orEmpty(),
                 endTime = json.optString("endTime", "").takeUnless { it == "null" }.orEmpty(),

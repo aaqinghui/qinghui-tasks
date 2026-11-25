@@ -59,7 +59,7 @@ object TaskBackup {
         return output.toByteArray()
     }
 
-    fun decode(bytes: ByteArray): TaskBackupPayload {
+    fun decode(bytes: ByteArray, previousTasks: Map<String, Task> = emptyMap()): TaskBackupPayload {
         require(bytes.isNotEmpty()) { "备份文件为空" }
         require(bytes.size <= MAX_BYTES) { "备份文件超过 25 MB" }
         val root = JSONObject(bytes.toString(Charsets.UTF_8))
@@ -75,7 +75,7 @@ object TaskBackup {
         val tasks = buildList {
             for (index in 0 until tasksArray.length()) {
                 val raw = tasksArray.optJSONObject(index) ?: error("第 ${index + 1} 条任务数据格式错误")
-                add(raw.toTask())
+                add(raw.toTask(previousTasks[raw.optString("id")]))
             }
         }
         require(tasks.map { it.id }.distinct().size == tasks.size) { "备份中存在重复的任务 ID" }
@@ -140,6 +140,7 @@ object TaskBackup {
         .put("checklistItemsJson", checklistItemsJson)
         .put("tagIdsJson", tagIdsJson)
         .put("dueDate", dueDate)
+        .put("deadlineDate", deadlineDate.ifBlank { JSONObject.NULL })
         .put("dueTime", dueTime)
         .put("endDate", endDate)
         .put("endTime", endTime)
@@ -168,7 +169,7 @@ object TaskBackup {
         .put("httpConflictRemoteJson", httpConflictRemoteJson)
         .put("httpConflictRemoteDeleted", httpConflictRemoteDeleted)
 
-    private fun JSONObject.toTask(): Task {
+    private fun JSONObject.toTask(previous: Task?): Task {
         val id = optString("id", "")
         val title = optString("title", "")
         require(id.isNotBlank()) { "备份中有任务缺少 ID" }
@@ -189,6 +190,7 @@ object TaskBackup {
             tagIdsJson = if (has("tagIdsJson")) optString("tagIdsJson", "").takeUnless { it == "null" }.orEmpty()
                 else remote.optJSONArray("tagIds")?.toString() ?: baseline.optJSONArray("tagIds")?.toString().orEmpty(),
             dueDate = optString("dueDate", ""),
+            deadlineDate = readDeadlineDate(previous?.deadlineDate.orEmpty()),
             dueTime = optString("dueTime", ""),
             endDate = if (has("endDate")) optString("endDate", "").takeUnless { it == "null" }.orEmpty() else legacyString("endDate"),
             endTime = if (has("endTime")) optString("endTime", "").takeUnless { it == "null" }.orEmpty() else legacyString("endTime"),

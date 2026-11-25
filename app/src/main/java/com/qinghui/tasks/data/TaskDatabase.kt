@@ -10,7 +10,7 @@ import org.json.JSONObject
 class TaskDatabase(
     context: Context,
     databaseName: String = "qinghui_tasks.db",
-) : SQLiteOpenHelper(context, databaseName, null, 13) {
+) : SQLiteOpenHelper(context, databaseName, null, 14) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TABLE tasks (
@@ -20,6 +20,7 @@ class TaskDatabase(
                 checklist_items_json TEXT NOT NULL DEFAULT '',
                 tag_ids_json TEXT NOT NULL DEFAULT '',
                 due_date TEXT NOT NULL DEFAULT '',
+                deadline_date TEXT NOT NULL DEFAULT '',
                 due_time TEXT NOT NULL DEFAULT '',
                 end_date TEXT NOT NULL DEFAULT '',
                 end_time TEXT NOT NULL DEFAULT '',
@@ -216,6 +217,9 @@ class TaskDatabase(
             db.execSQL("ALTER TABLE tasks ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0")
             restoreSyncedSortOrders(db)
         }
+        if (oldVersion < 14) {
+            db.execSQL("ALTER TABLE tasks ADD COLUMN deadline_date TEXT NOT NULL DEFAULT ''")
+        }
     }
 
     private fun restoreSyncedSortOrders(db: SQLiteDatabase) {
@@ -379,6 +383,7 @@ class TaskDatabase(
         put("checklist_items_json", checklistItemsJson)
         put("tag_ids_json", tagIdsJson)
         put("due_date", dueDate)
+        put("deadline_date", deadlineDate)
         put("due_time", dueTime)
         put("end_date", endDate)
         put("end_time", endTime)
@@ -415,6 +420,7 @@ class TaskDatabase(
         checklistItemsJson = getString(getColumnIndexOrThrow("checklist_items_json")),
         tagIdsJson = getString(getColumnIndexOrThrow("tag_ids_json")),
         dueDate = getString(getColumnIndexOrThrow("due_date")),
+        deadlineDate = getString(getColumnIndexOrThrow("deadline_date")),
         dueTime = getString(getColumnIndexOrThrow("due_time")),
         endDate = getString(getColumnIndexOrThrow("end_date")),
         endTime = getString(getColumnIndexOrThrow("end_time")),

@@ -88,7 +88,7 @@ class SiyuanSyncClient(context: Context) {
         val remoteIds = remote.keys().asSequence().toSet()
         remoteIds.forEach { id ->
             val remoteJson = remote.optJSONObject(id) ?: return@forEach
-            val importedTask = Task.fromSiYuan(id, remoteJson)
+            val importedTask = Task.fromSiYuan(id, remoteJson, localById[id])
             val remoteTask = if (!importedTask.deleted && importedTask.categoryId in deletedCategoryIds) {
                 importedTask.copy(categoryId = "life", updatedAt = System.currentTimeMillis(), dirty = true)
             } else importedTask
@@ -200,7 +200,7 @@ class SiyuanSyncClient(context: Context) {
                 val originalRemote = remote.optJSONObject(id)
                 if (priorLocal == null || (!priorLocal.dirty && !priorLocal.deleted)) {
                     if (originalRemote == null || canonical(raw) != canonical(originalRemote)) pulled++
-                    finalRows[id] = Task.fromSiYuan(id, raw)
+                    finalRows[id] = Task.fromSiYuan(id, raw, finalRows[id] ?: priorLocal)
                 } else if (priorLocal.dirty &&
                     (priorLocal.baselineJson.isBlank() || canonical(raw) != canonical(priorLocal.baselineJson))
                 ) {

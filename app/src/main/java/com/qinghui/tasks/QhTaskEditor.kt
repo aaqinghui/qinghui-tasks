@@ -97,6 +97,7 @@ internal data class QhTaskEditorResult(
     val checklistItemsJson: String,
     val tagIdsJson: String,
     val completed: Boolean,
+    val deadlineDate: String = "",
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -139,6 +140,7 @@ internal fun QhTaskEditor(
         mutableStateOf(initialTask?.tagIdsJson ?: defaultTagIdsJson)
     }
     var date by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.dueDate ?: defaultDueDate) }
+    var deadlineDate by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.deadlineDate.orEmpty()) }
     var time by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.dueTime ?: defaultDueTime) }
     var endDate by rememberSaveable(initialTask?.id) {
         mutableStateOf(initialTask?.endDate ?: defaultEndDate)
@@ -178,6 +180,7 @@ internal fun QhTaskEditor(
     var kanbanMenuExpanded by remember { mutableStateOf(false) }
     var showRepeatSettings by remember { mutableStateOf(false) }
     var pendingChecklistFocusId by remember { mutableStateOf<String?>(null) }
+    var showDeadlinePicker by remember { mutableStateOf(false) }
     var showStartDatePicker by remember { mutableStateOf(false) }
     var showStartTimePicker by remember { mutableStateOf(false) }
     var showEndDatePicker by remember { mutableStateOf(false) }
@@ -244,6 +247,7 @@ internal fun QhTaskEditor(
         checklistItems.joinToString("|") { "${it.id}:${it.title}:${it.completed}" },
         tagIdsJson,
         date,
+        deadlineDate,
         time,
         endDate,
         endTime,
@@ -270,6 +274,7 @@ internal fun QhTaskEditor(
                 title = title,
                 note = note,
                 date = date,
+                deadlineDate = deadlineDate,
                 time = time,
                 reminderTimesJson = reminderTimesJson,
                 repeatJson = repeatJson,
@@ -406,12 +411,18 @@ internal fun QhTaskEditor(
                                     showStartTimePicker = true
                                 },
                             )
-                            if (!isSingleOccurrence) {
-                                FlowRow(
-                                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                QuickAddActionChip(
+                                    label = if (deadlineDate.isBlank()) "截止日" else "截止 ${editorDateLabel(deadlineDate)}",
+                                    selected = deadlineDate.isNotBlank(),
+                                    icon = Icons.Filled.CalendarMonth,
+                                    onClick = { showDeadlinePicker = true },
+                                )
+                                if (!isSingleOccurrence) {
                                     QuickAddActionChip(
                                         label = currentRepeatLabel,
                                         selected = repeatEnabled,
@@ -572,6 +583,21 @@ internal fun QhTaskEditor(
         onClear = {
             date = ""
             time = ""
+        },
+    )
+    QhTaskEditorDatePicker(
+        visible = showDeadlinePicker,
+        selectedDate = deadlineDate,
+        fallbackDate = date,
+        title = "选择截止日",
+        onSelect = {
+            deadlineDate = it.toString()
+            showDeadlinePicker = false
+        },
+        onDismiss = { showDeadlinePicker = false },
+        onClear = {
+            deadlineDate = ""
+            showDeadlinePicker = false
         },
     )
     QhTaskEditorTimePicker(

@@ -184,12 +184,20 @@ internal fun QhTaskRow(
                             )
                         }
                         if (task.scheduleDate.isNotBlank()) {
-                            val deadline = task.endDate.ifBlank { task.scheduleDate }
+                            val scheduleEnd = task.endDate.ifBlank { task.scheduleDate }
                             Text(
                                 taskScheduleLabel(task, referenceDate),
-                                color = if (!externalEvent && deadline < referenceDate && !task.completed) HighRed else Muted,
+                                color = if (!externalEvent && scheduleEnd < referenceDate && !task.completed) HighRed else Muted,
                                 style = MaterialTheme.typography.labelSmall,
                                 maxLines = 1,
+                            )
+                        }
+                        if (task.deadlineDate.isNotBlank()) {
+                            val overdueDeadline = task.deadlineDate < referenceDate && !task.completed
+                            Text(
+                                "${if (overdueDeadline) "截止已过" else "截止"} ${task.deadlineDate}",
+                                color = if (overdueDeadline) HighRed else Muted,
+                                style = MaterialTheme.typography.labelSmall,
                             )
                         }
                         if (task.priority != TaskPriority.NONE) {
@@ -396,6 +404,7 @@ private fun hasTaskMetadata(task: Task, checklistCount: Int, tagCount: Int): Boo
     task.pinned ||
         task.scheduleDate.isNotBlank() ||
         task.endDate.isNotBlank() ||
+        task.deadlineDate.isNotBlank() ||
         task.priority != TaskPriority.NONE ||
         task.reminderTimesJson.isNotBlank() ||
         task.isRepeating ||
