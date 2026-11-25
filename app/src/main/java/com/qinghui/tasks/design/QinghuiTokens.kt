@@ -33,6 +33,8 @@ internal object QhControl {
     val calendarCellMinHeight = 78.dp
     val taskCheckTouch = 40.dp
     val taskCheckInner = 21.dp
+    val menuWidth = 216.dp
+    val menuMaxWidth = 304.dp
 }
 
 internal object QhIconSize {

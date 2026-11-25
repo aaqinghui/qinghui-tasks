@@ -190,7 +190,7 @@ internal fun QhMenu(
                 scrollState = scrollState,
                 properties = MenuPopupProperties,
                 modifier = Modifier
-                    .widthIn(min = MenuMinWidth, max = MenuMaxWidth)
+                    .widthIn(min = QhControl.menuWidth, max = QhControl.menuMaxWidth)
                     .onPreviewKeyEvent {
                         val isBack = it.key == Key.Escape || (Build.VERSION.SDK_INT < 33 && it.key == Key.Back)
                         if (isBack && it.type == KeyEventType.KeyUp) back()
@@ -266,7 +266,6 @@ private fun QhMenuRow(
     onClick: () -> Unit = option.onClick,
 ) {
     val foreground = if (option.enabled) Ink else Ink.copy(alpha = QhOpacity.Disabled)
-    val accent = if (option.enabled) qhMenuAccent(Surface) else foreground
     val iconTint = if (option.enabled) MutedStrong else foreground
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -275,6 +274,12 @@ private fun QhMenuRow(
     val rowShape = RoundedCornerShape(QhRadius.sm)
     val showCheck = option.selected == true
     val showChevron = option.opensPanel && option.value != null
+    val rowBackground = when {
+        pressed && showCheck -> Blue.copy(alpha = QhOpacity.Pressed).compositeOver(BlueSoft)
+        pressed || showCheck -> BlueSoft
+        else -> Surface
+    }
+    val accent = if (option.enabled) qhMenuAccent(rowBackground) else foreground
     val chevron = if (LocalLayoutDirection.current == LayoutDirection.Ltr) {
         QhIcons.Filled.ChevronRight
     } else {
@@ -285,12 +290,9 @@ private fun QhMenuRow(
             .heightIn(min = QhControl.minTouch)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .focusProperties { canFocus = option.enabled }
+            .background(rowBackground, rowShape)
             .then(
-                when {
-                    pressed -> Modifier.background(BlueSoft, rowShape)
-                    keyboardMode && focused -> Modifier.border(QhBorder.focus, accent, rowShape)
-                    else -> Modifier
-                },
+                if (keyboardMode && focused) Modifier.border(QhBorder.focus, accent, rowShape) else Modifier,
             )
             .semantics {
                 role = Role.Button
@@ -375,6 +377,4 @@ private val MenuPopupProperties = PopupProperties(
     dismissOnBackPress = false,
     excludeFromSystemGesture = false,
 )
-private val MenuMinWidth = 216.dp
-private val MenuMaxWidth = 304.dp
 private val MenuValueMaxWidth = 104.dp
