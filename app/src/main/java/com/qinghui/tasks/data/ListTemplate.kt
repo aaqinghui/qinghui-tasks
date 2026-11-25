@@ -115,7 +115,7 @@ internal fun JSONObject.toListTemplate(): ListTemplate {
 internal fun tasksInParentOrder(tasks: List<Task>): List<Task> {
     val ids = tasks.mapTo(hashSetOf()) { it.id }
     val children = tasks.groupBy { task -> task.parentId?.takeIf { it in ids } }
-    val pending = ArrayDeque(tasks.size)
+    val pending = ArrayDeque<Task>(tasks.size)
     for (root in children[null].orEmpty().asReversed()) pending.addLast(root)
     return buildList {
         while (pending.isNotEmpty()) {
