@@ -117,11 +117,22 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 			if mutation.EntityType != "" && mutation.EntityType != "task" {
 				return errInvalidMutation
 			}
+			var restoreProjectID, restoreIntent string
+			if mutation.Op == "restore" {
+				var err error
+				restoreProjectID, err = readRestoreProject(mutation.Entity)
+				if err != nil {
+					return err
+				}
+				identity, _ := json.Marshal([]any{mutation.BaseVersion, restoreProjectID})
+				restoreIntent = digestKey(identity)
+			}
 			var receipt store.MutationReceipt
 			// Keep recognizing v5 receipts while allowing two workspaces to use the same client key.
 			receiptID := "v6:" + digestKey([]byte(workspace.ID+"\x00"+mutation.MutationID))
 			if err := tx.Where("workspace_id = ? AND mutation_id IN ?", workspace.ID, []string{receiptID, mutation.MutationID}).First(&receipt).Error; err == nil {
-				if receipt.Operation != "" && (receipt.Operation != mutation.Op || receipt.EntityID != mutation.EntityID) {
+				if (receipt.Operation != "" && (receipt.Operation != mutation.Op || receipt.EntityID != mutation.EntityID)) ||
+					(receipt.RestoreIntent != "" && receipt.RestoreIntent != restoreIntent) {
 					return errProjectMutationReused
 				}
 				task, loadErr := s.loadTask(tx.Where("workspace_id = ?", workspace.ID), mutation.EntityID, true)
@@ -172,7 +183,7 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 					return errVersionConflict
 				}
 				var restoreErr error
-				task, restoreErr = s.restoreTaskTx(tx, &workspace, existing, mutation.Entity, device)
+				task, restoreErr = s.restoreTaskTx(tx, &workspace, existing, restoreProjectID, device)
 				if restoreErr != nil {
 					return restoreErr
 				}
@@ -228,7 +239,7 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 			}
 			receipt = store.MutationReceipt{
 				MutationID: receiptID, WorkspaceID: workspace.ID, DeviceID: device, Operation: mutation.Op, EntityID: mutation.EntityID,
-				Revision: workspace.Revision, CreatedAt: time.Now().UTC(),
+				RestoreIntent: restoreIntent, Revision: workspace.Revision, CreatedAt: time.Now().UTC(),
 			}
 			if err := tx.Create(&receipt).Error; err != nil {
 				return err
@@ -328,20 +339,29 @@ func strconvQuote(value string) string {
 	return `"` + strings.ReplaceAll(strings.ReplaceAll(value, `\`, `\\`), `"`, `\"`) + `"`
 }
 
-// A restore only changes the destination when the user chose an active replacement.
-// The tombstone is the source for content and children, never an old client snapshot.
-func (s *Server) restoreTaskTx(tx *gorm.DB, workspace *store.Workspace, task store.Task, raw json.RawMessage, device string) (store.Task, error) {
+func readRestoreProject(raw json.RawMessage) (string, error) {
 	var request struct {
 		ProjectID *string `json:"projectId"`
 	}
 	if len(raw) > 0 && string(raw) != "null" {
 		if strictJSON(raw, &request) != nil {
-			return store.Task{}, errInvalidMutation
+			return "", errInvalidMutation
 		}
 	}
-	destination := task.ProjectID
-	if request.ProjectID != nil {
-		destination = strings.TrimSpace(*request.ProjectID)
+	if request.ProjectID == nil {
+		return "", nil
+	}
+	id := strings.TrimSpace(*request.ProjectID)
+	if !validOrganizerID(id) {
+		return "", errInvalidMutation
+	}
+	return id, nil
+}
+
+// Restore just this task from its tombstone, preserving checklist, reminders and parent links.
+func (s *Server) restoreTaskTx(tx *gorm.DB, workspace *store.Workspace, task store.Task, destination, device string) (store.Task, error) {
+	if destination == "" {
+		destination = task.ProjectID
 	}
 	var project store.Project
 	if err := tx.Select("id").Take(&project, "workspace_id = ? AND id = ? AND archived = ? AND deleted_at IS NULL", workspace.ID, destination, false).Error; err != nil {

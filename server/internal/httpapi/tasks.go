@@ -72,6 +72,21 @@ func repeatJSON(raw json.RawMessage) (datatypes.JSON, error) {
 	if err := json.Unmarshal(raw, &object); err != nil {
 		return nil, fmt.Errorf("repeat must be a JSON object")
 	}
+	instances, _ := object["instances"].(map[string]any)
+	for date, instance := range instances {
+		fields, _ := instance.(map[string]any)
+		if value, present := fields["deadlineDate"]; present {
+			if !validDay(date) {
+				return nil, fmt.Errorf("invalid original date for instance deadline")
+			}
+			if value != nil {
+				deadline, ok := value.(string)
+				if !ok || !validDay(deadline) {
+					return nil, fmt.Errorf("invalid instance deadlineDate")
+				}
+			}
+		}
+	}
 	return datatypes.JSON(append([]byte(nil), raw...)), nil
 }
 

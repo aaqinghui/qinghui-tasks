@@ -113,6 +113,7 @@ func TestPlanningMigrationKeepsLegacyTasksAndTagLinks(t *testing.T) {
 		"DROP INDEX ux_tag_workspace_public", "ALTER TABLE tags DROP COLUMN public_id",
 		"ALTER TABLE tasks DROP COLUMN deadline_date",
 		"ALTER TABLE mutation_receipts DROP COLUMN entity_id", "ALTER TABLE mutation_receipts DROP COLUMN operation",
+		"ALTER TABLE mutation_receipts DROP COLUMN restore_intent",
 		"DROP TABLE organizer_documents", "DROP TABLE organizer_receipts",
 		"DELETE FROM schema_migrations WHERE version = 6",
 	} {

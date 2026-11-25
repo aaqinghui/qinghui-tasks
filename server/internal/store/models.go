@@ -261,13 +261,14 @@ type SyncChange struct {
 }
 
 type MutationReceipt struct {
-	EntityID    string    `gorm:"size:64"`
-	Operation   string    `gorm:"size:16"`
-	MutationID  string    `gorm:"primaryKey;size:128"`
-	WorkspaceID string    `gorm:"size:64;not null;index"`
-	DeviceID    string    `gorm:"size:64;not null"`
-	Revision    int64     `gorm:"not null"`
-	CreatedAt   time.Time `gorm:"not null"`
+	RestoreIntent string    `gorm:"size:64"`
+	EntityID      string    `gorm:"size:64"`
+	Operation     string    `gorm:"size:16"`
+	MutationID    string    `gorm:"primaryKey;size:128"`
+	WorkspaceID   string    `gorm:"size:64;not null;index"`
+	DeviceID      string    `gorm:"size:64;not null"`
+	Revision      int64     `gorm:"not null"`
+	CreatedAt     time.Time `gorm:"not null"`
 }
 
 // Project writes keep the original reply even after a later rename.

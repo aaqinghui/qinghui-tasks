@@ -137,6 +137,7 @@ func TestPlanningDeadlineAndExplicitRestore(t *testing.T) {
 	c.call("POST", "/v1/tasks", map[string]any{"id": "deadline-task", "title": "草稿", "deadlineDate": date, "dueDate": "2026-11-24", "repeat": repeat,
 		"checklistItems": []any{map[string]string{"id": "proof", "title": "校对"}}, "reminderTimes": []string{"09:00"}}, 201)
 	c.call("PATCH", "/v1/tasks/deadline-task", map[string]any{"version": 1, "deadlineDate": "bad"}, 400)
+	c.call("PATCH", "/v1/tasks/deadline-task", map[string]any{"version": 1, "repeat": map[string]any{"instances": map[string]any{"2026-11-26": map[string]string{"deadlineDate": "2026-02-30"}}}}, 400)
 	legacy := c.call("PATCH", "/v1/tasks/deadline-task", map[string]any{"version": 1, "dueDate": "2026-11-25", "repeat": map[string]string{"type": "daily"}}, 200)
 	task := obj(legacy, "task")
 	inst := obj(obj(obj(task, "repeat"), "instances"), "2026-11-26")
@@ -160,6 +161,10 @@ func TestPlanningDeadlineAndExplicitRestore(t *testing.T) {
 	replay := c.push("restore", "deadline-task", "restore-from-bin", 4, map[string]string{"projectId": "work"}, 200)
 	if replay["revision"] != restored["revision"] || len(arr(replay, "duplicates")) != 1 {
 		t.Fatal(replay)
+	}
+	reused := c.push("restore", "deadline-task", "restore-from-bin", 4, map[string]string{"projectId": "inbox"}, 409)
+	if obj(reused, "error")["code"] != "MUTATION_REUSED" {
+		t.Fatal(reused)
 	}
 }
 
