@@ -29,14 +29,15 @@
 | 保存或编辑一个组织对象 | `PUT /v1/organizer/{kind}/{id}`，正文 `{"mutationId":"device-edit-001","baseVersion":0,"updatedAt":1790000000000,"updatedBy":"device-A","data":{...}}` |
 | 成功 | HTTP 200，`{"revision":12,"entity":{"kind":"dayPlan","id":"2026-11-26","version":1,"modifiedAt":1790000000000,"data":{...}}}` |
 | 冲突 | HTTP 409 `error.code=CONFLICT`，附 revision、当前 entity，保留本地修改供处理。重试同一次写沿用原 mutationId/意图，返回原回执。新建 baseVersion=0，更新用已确认正版本。 |
-| 增量拉取 | `GET /v1/organizer/changes?since=0&limit=200` 独立游标。返回 `{"changes":[{"revision":12,"entity":{...}}],"nextCursor":12,"hasMore":false}`。按页持久化应用与游标，含 project、tag、dayPlan、listTemplate，旧端的任务流保持兼容。 |
+| 增量拉取 | `GET /v1/organizer/changes?since=0&limit=200` 独立游标。返回 `{"changes":[{"revision":12,"entity":{...}}],"nextCursor":12,"hasMore":false}`。按页持久化应用与游标，含 project、tag、dayPlan、listTemplate、boardColumns，旧端的任务流保持兼容。 |
 | 空清单 | 沿用 A4 的 `POST /v1/projects`、`PATCH /v1/projects/{id}` 及回执。组织流中的 project.data 为 `{"name":"阅读"}`；初次加载 /metadata 补齐已有清单与标签（返回版本）。 |
 | 恢复 | 已有 `POST /v1/sync/push` 中 mutation.op=`restore`，entityType=`task`，baseVersion 必须为服务器上的删除版本，可带 `entity:{"projectId":"目标清单"}`。成功的下行 change 为 task/upsert。首次同步前的纯本地删除可本机恢复；已知远端删除必须显式 restore。 |
 
-kind 只接受以下三种写入，每个 ID 在工作区内解析。前后台同步共用同一份持久队列，断网可用；先上传被引用清单、任务，再上传依赖对象。切号遵循既有会话清理约定。
+kind 接受以下四种写入，每个 ID 在工作区内解析。前后台同步共用同一份持久队列，断网可用；先上传被引用清单、任务，再上传依赖对象。切号遵循既有会话清理约定。
 
 - `dayPlan` 的 id 是日期，data 为 `{"items":[{"taskId":"t1"},{"taskId":"series","occurrenceDate":"2026-11-26"}]}`。顺序就是显示顺序；普通任务省略 occurrenceDate，重复实例始终使用原始实例日期。空 items 清空当天手选。禁止重复键，上限 500 项。
 - `tag` 的 id 为稳定标签 ID，data 为 `{"projectId":"p","name":"出差","color":"#4772FA"}`，color 可省略。创建、改名都保留同一 ID 以及任务关系；归属清单不可变。管理页为待写入内容提供重试或冲突选择。
+- `boardColumns` 的 id 为清单 ID。data 为 `{"columns":[{"id":"waiting","name":"等对方回复","color":"#4772FA","icon":"🕒","sort":20,"isFixed":false}]}`，保存该清单显式配置的完整列集，空数组恢复默认配置。内置列和未分配任务沿用平台约定。先拉取已有配置；旧设备已有自定义配置时以版本 0 首次上送，空白新设备沿用远端。卡片跨列仍只改 task.kanbanColumnId，另一端由列 ID 显示对应列名。`/metadata.kanbanStatuses` 也反映这些列。
 - `listTemplate` 的 id 为稳定模板 ID，data 为 `{"name":"出差准备","items":[{"key":"a","title":"订酒店","startOffsetDays":-1,"checklist":["留发票"]},{"key":"b","parentKey":"a","title":"问早餐"}]}`。可选字段为 note、priority、startOffsetDays、endOffsetDays、deadlineOffsetDays、time、endTime、reminderTimes（HH:mm 数组）、checklist（字符串数组）。offset 按本地自然日，支持负值；模板 key 只在本模板内有效，父先于子，最多 500 项。套用生成新任务与新检查项，凭稳定的本地落库和 outbox 重试防重复。
 
 自然语言或多行批量录入、专注计时和成员共享属于另案。
