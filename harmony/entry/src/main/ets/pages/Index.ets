@@ -1,3 +1,4 @@
+import { ScheduleEdit } from '../data/CalendarScheduleLogic';
 import { DayPlanPage } from './DayPlanPage';
 import { DayPlanItem } from '../data/OrganizerModels';
 import { addHandPickedTasks } from '../data/DayPlanLogic';
@@ -331,6 +332,10 @@ struct Index {
   @Local externalTone: string = 'warning';
   private externalFetchKey: string = '';
   private externalFetching: Promise<void> | undefined = undefined;
+  @Local planningDismissal: number = 0;
+  private calendarPlanningOpen: boolean = false;
+  private pendingScheduleUndo: ScheduleEdit | undefined = undefined;
+  private calendarPlanningTasks: Task[] = [];
   @Local snackbarVisible: boolean = false;
   @Local snackbarMessage: string = '';
   @Local snackbarDetail: string = '';
@@ -458,6 +463,11 @@ struct Index {
   }
 
   onBackPress(): boolean {
+    if (this.calendarPlanningOpen && this.activeSection === MainSection.calendar) {
+      this.planningDismissal += 1;
+      this.calendarPlanningOpen = false;
+      return true;
+    }
     if (this.contextFilterOpen) {
       this.closeContextFilter();
       return true;
@@ -838,6 +848,9 @@ struct Index {
     this.tags = await repository.getTags();
     this.todayPlan = await repository.dayPlan(today);
     this.todayPlanDate = today;
+    const activeProjects = new Set<string>(this.projects.filter((project: TaskProject) => !project.archived)
+      .map((project: TaskProject) => project.id));
+    this.calendarPlanningTasks = this.tasks.filter((task: Task) => activeProjects.has(task.projectId));
     this.savedFilters = sanitizeSavedFilters(
       await repository.getTaskFilters(),
       this.projects,
@@ -1558,12 +1571,27 @@ struct Index {
     undoTaskId: string,
     batchUndo: TaskBatchResult | undefined = undefined
   ): void {
+    this.pendingScheduleUndo = undefined;
     this.batchUndo = batchUndo;
     this.snackbarMessage = message;
     this.snackbarDetail = '';
     this.snackbarAction = action;
     this.undoTaskId = undoTaskId;
     this.snackbarVisible = true;
+  }
+
+  private async undoCalendarSchedule(): Promise<void> {
+    const edit = this.pendingScheduleUndo;
+    if (edit === undefined) {
+      return;
+    }
+    try {
+      const restored = await TaskRepository.shared().undoSchedule(edit);
+      this.showSnackbar(restored ? '已撤销排期' : '时段已再次调整，无法撤销', '', '');
+    } catch (error) {
+      this.showSnackbar('撤销排期失败，请重试', GallerySnackbar.action, '');
+      this.pendingScheduleUndo = edit;
+    }
   }
 
   private openEditor(task: Task): void {
@@ -2155,6 +2183,17 @@ struct Index {
     Column() {
       CalendarWorkspace({
         tasks: this.calendarVisibleTasks(),
+        planningEnabled: true,
+        planningTasks: this.calendarPlanningTasks,
+        conflictTasks: this.tasks,
+        conflictingEvents: this.externalEvents,
+        planningDismissal: this.planningDismissal,
+        onPlanningVisibility: (visible: boolean) => { this.calendarPlanningOpen = visible; },
+        onScheduled: (edit: ScheduleEdit) => {
+          this.showSnackbar('已保存排期', GallerySnackbar.action, '');
+          this.pendingScheduleUndo = edit;
+        },
+        onPlanningError: (message: string) => { this.showSnackbar(message, '', ''); },
         externalEvents: this.calendarVisibleExternalEvents(),
         externalLoading: this.externalLoading,
         externalMessage: this.externalMessage,
@@ -2748,7 +2787,9 @@ struct Index {
               action: this.snackbarAction,
               onAction: () => {
                 if (this.snackbarAction === GallerySnackbar.action) {
-                  if (this.batchUndo !== undefined) {
+                  if (this.pendingScheduleUndo !== undefined) {
+                    this.undoCalendarSchedule();
+                  } else if (this.batchUndo !== undefined) {
                     this.undoBatchEdit();
                   } else {
                     this.undoCompletion();

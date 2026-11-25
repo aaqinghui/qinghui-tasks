@@ -1,3 +1,4 @@
+import { ScheduleEdit } from '../data/CalendarScheduleLogic';
 import { qhColors } from '../theme/QinghuiTheme';
 import {
   CalendarMonthStyle,
@@ -19,6 +20,14 @@ import {
 @ComponentV2
 export struct CalendarWorkspace {
   @Param tasks: Task[] = [];
+  @Param planningEnabled: boolean = false;
+  @Param planningTasks: Task[] = [];
+  @Param conflictTasks: Task[] = [];
+  @Param conflictingEvents: ExternalCalendarEvent[] = [];
+  @Param planningDismissal: number = 0;
+  @Event onPlanningVisibility: (visible: boolean) => void = (visible: boolean) => {};
+  @Event onScheduled: (edit: ScheduleEdit) => void = (edit: ScheduleEdit) => {};
+  @Event onPlanningError: (message: string) => void = (message: string) => {};
   @Param categories: TaskCategory[] = [];
   @Param today: string = '';
   @Param dark: boolean = false;
@@ -97,6 +106,15 @@ export struct CalendarWorkspace {
   agendaView(dayCount: number) {
     QhCalendarAgenda({
       tasks: this.tasks,
+      planningEnabled: this.planningEnabled && dayCount !== 3,
+      planningTasks: this.planningTasks,
+      conflictTasks: this.conflictTasks,
+      conflictingEvents: this.conflictingEvents,
+      planningDate: this.selectedDate,
+      planningDismissal: this.planningDismissal,
+      onPlanningVisibility: this.onPlanningVisibility,
+      onScheduled: this.onScheduled,
+      onPlanningError: this.onPlanningError,
       externalEvents: this.externalEvents,
       categories: this.categories,
       dates: calendarRangeDates(

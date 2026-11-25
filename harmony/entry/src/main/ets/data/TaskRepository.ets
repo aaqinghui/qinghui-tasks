@@ -1,3 +1,5 @@
+import { ScheduleEdit, ScheduleSlot, sameSchedule, withCalendarSchedule } from './CalendarScheduleLogic';
+import { repeatOccurrence, RepeatInstanceEditScope, withRepeatInstanceEdits, withRepeatScheduleRestored } from './RepeatProjection';
 import {
   DayPlanData, DayPlanItem, OrganizerChange, OrganizerCommand, OrganizerEntity, OrganizerKind,
   OrganizerPending, ProjectOrganizerData, TagOrganizerData
@@ -551,6 +553,67 @@ export class TaskRepository {
       publishTaskChanged('', batch.orderOnly ? 'task-order' : 'undo-batch-edit', false);
     }
     return plan;
+  }
+
+  async scheduleTask(displayed: Task, slot: ScheduleSlot, generation: number): Promise<ScheduleEdit | undefined> {
+    const entityId = displayed.repeatSeriesId || displayed.id;
+    const originalDate = displayed.repeatInstanceDate;
+    const edit = await this.taskTransaction(async (transaction: relationalStore.Transaction):
+      Promise<ScheduleEdit | undefined> => {
+      this.requireAccount(generation);
+      const before = (await this.transactionTasksById(transaction, [entityId]))[0];
+      const current = originalDate.length > 0 && before !== undefined
+        ? repeatOccurrence(before, originalDate) : before;
+      if (before === undefined || current === undefined || !sameSchedule(displayed, current)) {
+        throw new Error('安排时段已变化，请重新选择');
+      }
+      const moved = withCalendarSchedule(current, slot);
+      if (sameSchedule(current, moved)) {
+        return undefined;
+      }
+      const now = Date.now();
+      const next = originalDate.length > 0
+        ? withRepeatInstanceEdits(before, originalDate, moved, now, RepeatInstanceEditScope.timeSlot) : moved;
+      const saved = withLocalTaskEdit(next, before, now);
+      await this.writeTaskChanges(transaction, [new TaskEditChange(before, saved)]);
+      return new ScheduleEdit(before, saved, originalDate, generation);
+    });
+    if (edit !== undefined) {
+      this.notifyChanged(edit.after, 'calendar-schedule');
+    }
+    return edit;
+  }
+
+  async undoSchedule(edit: ScheduleEdit): Promise<boolean> {
+    const restored = await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<Task | undefined> => {
+      this.requireAccount(edit.generation);
+      const stored = (await this.transactionTasksById(transaction, [edit.after.id]))[0];
+      if (stored === undefined) {
+        return undefined;
+      }
+      const repeating = edit.originalDate.length > 0;
+      const current = repeating ? repeatOccurrence(stored, edit.originalDate) : stored;
+      const after = repeating ? repeatOccurrence(edit.after, edit.originalDate) : edit.after;
+      if (current === undefined || after === undefined || !sameSchedule(current, after)) {
+        return undefined;
+      }
+      const now = Date.now();
+      const next = repeating ? withRepeatScheduleRestored(stored, edit.before, edit.originalDate, now) : cloneTask(stored);
+      if (!repeating) {
+        next.scheduleDate = edit.before.scheduleDate;
+        next.scheduleTime = edit.before.scheduleTime;
+        next.endDate = edit.before.endDate;
+        next.endTime = edit.before.endTime;
+      }
+      const saved = withLocalTaskEdit(next, stored, now);
+      await this.writeTaskChanges(transaction, [new TaskEditChange(stored, saved)]);
+      return saved;
+    });
+    if (restored !== undefined) {
+      this.notifyChanged(restored, 'calendar-schedule-undo');
+      return true;
+    }
+    return false;
   }
 
   async getAllTasks(includeDeleted: boolean = false): Promise<Task[]> {

@@ -27,6 +27,7 @@ import backgroundSyncPolicyTest from './BackgroundSyncPolicy.test';
 import syncRunCoordinatorTest from './SyncRunCoordinator.test';
 import timeWheelLogicTest from './TimeWheelLogic.test';
 import dayPlanLogicTest from './DayPlanLogic.test';
+import calendarScheduleLogicTest from './CalendarScheduleLogic.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -58,4 +59,5 @@ export default function testsuite() {
   syncRunCoordinatorTest();
   timeWheelLogicTest();
   dayPlanLogicTest();
+  calendarScheduleLogicTest();
 }

@@ -752,6 +752,7 @@ export function withRepeatInstanceSkipped(
 export enum RepeatInstanceEditScope {
   all,
   schedule,
+  timeSlot,
   project
 }
 
@@ -769,10 +770,14 @@ export function withRepeatInstanceEdits(
     current.date = occurrence.scheduleDate.length > 0 ? occurrence.scheduleDate : originalDate;
     current.endDate = occurrence.endDate.length > 0 ? occurrence.endDate : null;
   }
-  if (scope !== RepeatInstanceEditScope.schedule) {
+  if (scope === RepeatInstanceEditScope.all || scope === RepeatInstanceEditScope.project) {
     current.projectId = occurrence.projectId;
     current.tagIds = occurrence.tagIds.slice();
     current.kanbanStatus = occurrence.kanbanStatus.length > 0 ? occurrence.kanbanStatus : null;
+  }
+  if (scope === RepeatInstanceEditScope.timeSlot || scope === RepeatInstanceEditScope.all) {
+    current.time = occurrence.scheduleTime.length > 0 ? occurrence.scheduleTime : null;
+    current.endTime = occurrence.endTime.length > 0 ? occurrence.endTime : null;
   }
   if (scope === RepeatInstanceEditScope.all) {
     current.title = occurrence.title.trim();
@@ -781,8 +786,6 @@ export function withRepeatInstanceEdits(
     if (previous !== undefined && previous.deadlineDate !== occurrence.deadlineDate) {
       current.deadlineDate = occurrence.deadlineDate.length > 0 ? occurrence.deadlineDate : null;
     }
-    current.time = occurrence.scheduleTime.length > 0 ? occurrence.scheduleTime : null;
-    current.endTime = occurrence.endTime.length > 0 ? occurrence.endTime : null;
     current.url = occurrence.url.length > 0 ? occurrence.url : null;
     current.priority = occurrence.priority;
     current.categoryId = occurrence.categoryId;
@@ -798,6 +801,23 @@ export function withRepeatInstanceEdits(
   updated.repeatJson = serializeRepeatConfig(config);
   updated.updatedAt = now;
   updated.dirty = true;
+  return updated;
+}
+
+export function withRepeatScheduleRestored(task: Task, before: Task, originalDate: string, now: number): Task {
+  const config = baseRepeatConfig(task.repeatJson);
+  const instances = config.instances ?? emptyInstances();
+  const current = instances[originalDate] ?? emptyInstanceState();
+  const previous = baseRepeatConfig(before.repeatJson).instances?.[originalDate];
+  current.date = previous?.date;
+  current.time = previous?.time;
+  current.endDate = previous?.endDate;
+  current.endTime = previous?.endTime;
+  current.modifiedAt = new Date(now).toISOString();
+  instances[originalDate] = current;
+  config.instances = instances;
+  const updated = cloneTask(task);
+  updated.repeatJson = serializeRepeatConfig(config);
   return updated;
 }
 

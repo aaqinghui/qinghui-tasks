@@ -1,3 +1,10 @@
+import { CalendarPlanningPicker, CalendarPlanningSheet } from './CalendarPlanningSheet';
+import {
+  calendarScheduleConflicts, ScheduleEdit, ScheduleSlot, scheduleDuration, snapPlanningMinutes
+} from '../data/CalendarScheduleLogic';
+import { calendarTasksForRange } from '../data/CalendarMatrixLogic';
+import { supportsRepeatExpansion } from '../data/RepeatProjection';
+import { TaskRepository } from '../data/TaskRepository';
 import {
   QhBorder,
   QhMotion,
@@ -14,7 +21,8 @@ import {
   CalendarAgendaDay,
   CalendarAgendaTask,
   calendarRangeLabel,
-  clockFromMinutes
+  clockFromMinutes,
+  parseClockMinutes
 } from '../data/CalendarViewLogic';
 import { Task, TaskCategory } from '../data/TaskModels';
 import {
@@ -28,7 +36,7 @@ import {
   externalEventTimeLabel
 } from '../data/ExternalCalendarLogic';
 import {
-  QhFloatingActionButton
+  QhFloatingActionButton, QhIconButton, QhTextButton
 } from './QhPrimitives';
 
 const HOUR_HEIGHT: number = 64;
@@ -44,6 +52,15 @@ export struct QhCalendarAgenda {
   @Param categoryId: string = 'all';
   @Param dark: boolean = false;
   @Param active: boolean = true;
+  @Param planningEnabled: boolean = false;
+  @Param planningTasks: Task[] = [];
+  @Param conflictTasks: Task[] = [];
+  @Param conflictingEvents: ExternalCalendarEvent[] = [];
+  @Param planningDate: string = '';
+  @Param planningDismissal: number = 0;
+  @Event onPlanningVisibility: (visible: boolean) => void = (visible: boolean) => {};
+  @Event onScheduled: (edit: ScheduleEdit) => void = (edit: ScheduleEdit) => {};
+  @Event onPlanningError: (message: string) => void = (message: string) => {};
   @Event onShiftPage: (delta: number) => void = (delta: number) => {};
   @Event onToday: () => void = () => {};
   @Event onSelectDate: (date: string) => void = (date: string) => {};
@@ -56,11 +73,28 @@ export struct QhCalendarAgenda {
   @Local swipeOffset: number = 0;
   @Local swipeActive: boolean = false;
   @Local currentMinute: number = new Date().getHours() * 60 + new Date().getMinutes();
+  @Local projectedAgenda: CalendarAgendaData = new CalendarAgendaData();
+  @Local projectedExternal: ExternalAgendaData = new ExternalAgendaData();
+  @Local planningPickerOpen: boolean = false;
+  @Local planningTarget: Task | undefined = undefined;
+  @Local planningSlot: ScheduleSlot | undefined = undefined;
+  @Local draggingTask: Task | undefined = undefined;
+  @Local dragSlot: ScheduleSlot | undefined = undefined;
+  @Local planningBusy: boolean = false;
+  @Local waitingTasks: Task[] = [];
+  @Local scheduledTasks: Task[] = [];
+  private pointerX: number = -1;
+  private pointerY: number = -1;
+  private dragDuration: number = 30;
+  private chosenDuration: number = 30;
+  private planningGeneration: number = -1;
+  private dragScrollTimer: number = -1;
   private refreshTimer: number = -1;
   private scrollTimer: number = -1;
   private scrolled: boolean = false;
 
   aboutToAppear(): void {
+    this.updateAgenda();
     this.currentMinute = new Date().getHours() * 60 + new Date().getMinutes();
     this.refreshTimer = setInterval(() => {
       this.currentMinute = new Date().getHours() * 60 + new Date().getMinutes();
@@ -74,6 +108,9 @@ export struct QhCalendarAgenda {
   onActiveChanged(): void {
     if (this.active && !this.scrolled) {
       this.scheduleInitialScroll();
+    }
+    if (!this.active && (this.planningPickerOpen || this.planningTarget !== undefined)) {
+      this.closePlanning();
     }
   }
 
@@ -92,6 +129,7 @@ export struct QhCalendarAgenda {
   }
 
   aboutToDisappear(): void {
+    this.cancelDrag();
     if (this.refreshTimer >= 0) {
       clearInterval(this.refreshTimer);
       this.refreshTimer = -1;
@@ -119,16 +157,212 @@ export struct QhCalendarAgenda {
     }, 120);
   }
 
+  @Monitor('tasks', 'dates', 'today', 'categoryId', 'externalEvents')
+  updateAgenda(): void {
+    this.projectedAgenda = buildCalendarAgenda(this.tasks, this.dates, this.today, this.categoryId);
+    this.projectedExternal = buildExternalAgenda(this.externalEvents, this.dates);
+  }
+
   private agenda(): CalendarAgendaData {
-    return buildCalendarAgenda(this.tasks, this.dates, this.today, this.categoryId);
+    return this.projectedAgenda;
   }
 
   private externalAgenda(): ExternalAgendaData {
-    return buildExternalAgenda(this.externalEvents, this.dates);
+    return this.projectedExternal;
   }
 
-  private totalItems(): number {
-    return this.agenda().totalTasks + this.externalAgenda().totalEvents;
+  @Monitor('planningDismissal')
+  closePlanning(): void {
+    if (!this.planningPickerOpen && this.planningTarget === undefined && this.draggingTask === undefined) {
+      return;
+    }
+    this.planningPickerOpen = false;
+    this.planningTarget = undefined;
+    this.planningSlot = undefined;
+    this.cancelDrag();
+    this.onPlanningVisibility(false);
+  }
+
+  private openPlanningPicker(): void {
+    const first = this.dates[0] ?? this.today;
+    const last = this.dates[this.dates.length - 1] ?? first;
+    const projected = calendarTasksForRange(this.planningTasks, first, last)
+      .filter((task: Task) => !task.completed);
+    this.waitingTasks = this.planningTasks.filter((task: Task) => !task.completed &&
+      !supportsRepeatExpansion(task) && task.scheduleTime.length === 0)
+      .concat(projected.filter((task: Task) => task.repeatInstanceDate.length > 0 && task.scheduleTime.length === 0));
+    this.scheduledTasks = projected.filter((task: Task) => task.scheduleTime.length > 0);
+    this.planningGeneration = TaskRepository.shared().accountGeneration;
+    this.planningPickerOpen = true;
+    this.onPlanningVisibility(true);
+  }
+
+  private chooseTask(task: Task): void {
+    this.planningPickerOpen = false;
+    this.planningTarget = task;
+    this.chosenDuration = scheduleDuration(task);
+    this.planningSlot = new ScheduleSlot(
+      task.scheduleDate || this.planningDate || this.today, task.scheduleTime || '09:00', this.chosenDuration);
+  }
+
+  private tapSlot(date: string, hour: number, event: ClickEvent): void {
+    if (this.planningTarget === undefined) {
+      this.onAddTask(date, `${this.pad2(hour)}:00`);
+      return;
+    }
+    const offsetInHour = Math.min(45, Math.max(0, Math.floor(event.y / HOUR_HEIGHT * 4) * 15));
+    this.planningSlot = new ScheduleSlot(date, clockFromMinutes(hour * 60 + offsetInHour), this.chosenDuration);
+  }
+
+  private timelineId(): string {
+    return `qh-planning-grid-${this.dates.length}`;
+  }
+
+  private updateDropSlot(): void {
+    const context = this.getUIContext();
+    const rect = context.getComponentUtils().getRectangleById(this.timelineId());
+    const left = context.px2vp(rect.windowOffset.x) + TIME_LABEL_WIDTH;
+    const top = context.px2vp(rect.windowOffset.y);
+    const width = context.px2vp(rect.size.width) - TIME_LABEL_WIDTH;
+    const height = context.px2vp(rect.size.height);
+    const x = this.pointerX - left;
+    const y = this.pointerY - top;
+    if (x < 0 || x >= width || width <= 0 || y < 0 || y >= height || this.dates.length === 0) {
+      this.dragSlot = undefined;
+      return;
+    }
+    const index = Math.min(this.dates.length - 1, Math.floor(x / width * this.dates.length));
+    const offset = this.scroller.offset()?.yOffset ?? 0;
+    const time = clockFromMinutes(snapPlanningMinutes((y + offset) / HOUR_HEIGHT * 60));
+    this.dragSlot = new ScheduleSlot(this.dates[index], time, this.dragDuration);
+  }
+
+  private startDrag(task: Task, event: GestureEvent): void {
+    if (!this.planningEnabled || this.planningBusy) {
+      return;
+    }
+    const chosen = this.planningTarget?.id === task.id;
+    this.dragDuration = chosen ? this.chosenDuration : scheduleDuration(task);
+    this.draggingTask = task;
+    this.planningGeneration = TaskRepository.shared().accountGeneration;
+    this.swipeActive = false;
+    this.swipeOffset = 0;
+    this.moveDrag(event);
+    this.dragScrollTimer = setInterval(() => { this.scrollDragAtEdge(); }, 48);
+  }
+
+  private moveDrag(event: GestureEvent): void {
+    if (this.draggingTask === undefined) {
+      return;
+    }
+    const finger = event.fingerList[0];
+    if (finger !== undefined) {
+      this.pointerX = finger.globalX;
+      this.pointerY = finger.globalY;
+    }
+    this.updateDropSlot();
+  }
+
+  private scrollDragAtEdge(): void {
+    if (this.dragSlot === undefined) {
+      return;
+    }
+    const context = this.getUIContext();
+    const rect = context.getComponentUtils().getRectangleById(this.timelineId());
+    const top = context.px2vp(rect.windowOffset.y);
+    const bottom = top + context.px2vp(rect.size.height);
+    const scroll = this.pointerY < top + 36 ? -10 : (this.pointerY > bottom - 36 ? 10 : 0);
+    if (scroll !== 0) {
+      const offset = this.scroller.offset()?.yOffset ?? 0;
+      this.scroller.scrollTo({ xOffset: 0, yOffset: Math.max(0, offset + scroll) });
+      this.updateDropSlot();
+    }
+  }
+
+  private cancelDrag(): void {
+    if (this.dragScrollTimer >= 0) {
+      clearInterval(this.dragScrollTimer);
+      this.dragScrollTimer = -1;
+    }
+    this.draggingTask = undefined;
+    this.dragSlot = undefined;
+    this.pointerX = -1;
+    this.pointerY = -1;
+  }
+
+  private finishDrag(event: GestureEvent): void {
+    this.moveDrag(event);
+    const task = this.draggingTask;
+    const slot = this.dragSlot;
+    this.cancelDrag();
+    if (task === undefined || slot === undefined) {
+      return;
+    }
+    try {
+      const overlap = calendarScheduleConflicts(task, slot, this.conflictTasks, this.conflictingEvents);
+      if (overlap.length > 0) {
+        this.planningTarget = task;
+        this.planningSlot = slot;
+        this.chosenDuration = slot.duration;
+        this.onPlanningVisibility(true);
+      } else {
+        this.saveSchedule(task, slot);
+      }
+    } catch (error) {
+      this.onPlanningError('排期超出可用范围，请重试。');
+    }
+  }
+
+  private async saveSchedule(task: Task, slot: ScheduleSlot): Promise<void> {
+    if (this.planningBusy) {
+      return;
+    }
+    this.planningBusy = true;
+    try {
+      const edit = await TaskRepository.shared().scheduleTask(task, slot, this.planningGeneration);
+      this.closePlanning();
+      if (edit !== undefined) {
+        this.onScheduled(edit);
+      }
+    } catch (error) {
+      this.onPlanningError('排期保存失败，请重新选择任务或时段。');
+    } finally {
+      this.planningBusy = false;
+    }
+  }
+
+  @Builder
+  planningControls() {
+    if (this.planningEnabled) {
+      Row() {
+        QhTextButton({
+          label: '待安排', dark: this.dark, onTap: () => { this.openPlanningPicker(); }
+        })
+        if (this.planningTarget !== undefined && this.planningSlot === undefined) {
+          Row() {
+            Text(this.planningTarget.title)
+              .fontSize(QhType.labelLargeSize).fontColor(qhColors(this.dark).primary)
+              .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+          }
+          .layoutWeight(1)
+          .padding(QhSpacing.xs)
+          .backgroundColor(qhColors(this.dark).primarySoft)
+          .borderRadius(QhRadius.md)
+          .accessibilityText(`拖动或点选时段：${this.planningTarget.title}`)
+          .priorityGesture(
+            PanGesture({ fingers: 1, direction: PanDirection.All, distance: 4 })
+              .onActionStart((event: GestureEvent) => {
+                if (this.planningTarget !== undefined) { this.startDrag(this.planningTarget, event); }
+              })
+              .onActionUpdate((event: GestureEvent) => { this.moveDrag(event); })
+              .onActionEnd((event: GestureEvent) => { this.finishDrag(event); })
+              .onActionCancel(() => { this.cancelDrag(); })
+          )
+          QhIconButton({ icon: 'close', label: '取消排期', dark: this.dark, onTap: () => { this.closePlanning(); } })
+        }
+      }
+      .width('100%')
+    }
   }
 
   private initialScrollOffset(): number {
@@ -369,6 +603,16 @@ export struct QhCalendarAgenda {
     .onClick(() => {
       this.onEditTask(task);
     })
+    .priorityGesture(
+      GestureGroup(GestureMode.Sequence,
+        LongPressGesture({ fingers: 1, duration: 350 }),
+        PanGesture({ fingers: 1, direction: PanDirection.All, distance: 4 })
+          .onActionStart((event: GestureEvent) => { this.startDrag(task, event); })
+          .onActionUpdate((event: GestureEvent) => { this.moveDrag(event); })
+          .onActionEnd((event: GestureEvent) => { this.finishDrag(event); })
+          .onActionCancel(() => { this.cancelDrag(); })
+      )
+    )
     .accessibilityText(`${task.title}，跨日任务`)
   }
 
@@ -524,6 +768,16 @@ export struct QhCalendarAgenda {
     .onClick(() => {
       this.onEditTask(item.task);
     })
+    .priorityGesture(
+      GestureGroup(GestureMode.Sequence,
+        LongPressGesture({ fingers: 1, duration: 350 }),
+        PanGesture({ fingers: 1, direction: PanDirection.All, distance: 4 })
+          .onActionStart((event: GestureEvent) => { this.startDrag(item.task, event); })
+          .onActionUpdate((event: GestureEvent) => { this.moveDrag(event); })
+          .onActionEnd((event: GestureEvent) => { this.finishDrag(event); })
+          .onActionCancel(() => { this.cancelDrag(); })
+      )
+    )
     .accessibilityText(
       `${item.task.title}，${clockFromMinutes(item.startMinutes)}到${clockFromMinutes(item.endMinutes)}`
     )
@@ -591,10 +845,8 @@ export struct QhCalendarAgenda {
               .width('100%')
               .height(HOUR_HEIGHT)
               .border({ width: { bottom: 0.5 }, color: qhColors(this.dark).line })
-              .onClick(() => {
-                this.onAddTask(day.date, `${this.pad2(hour)}:00`);
-              })
-              .accessibilityText(`${day.date} ${this.pad2(hour)}点，新建任务`)
+              .onClick((event: ClickEvent) => { this.tapSlot(day.date, hour, event); })
+              .accessibilityText(`${day.date} ${this.pad2(hour)}点，${this.planningTarget !== undefined ? '安排任务' : '新建任务'}`)
           }, (hour: number) => `${day.date}-${hour}`)
       }
       .width('100%')
@@ -607,6 +859,19 @@ export struct QhCalendarAgenda {
           this.externalTimedTask(day, item)
         }, (item: ExternalTimedOccurrence) =>
           `${day.date}-external-${externalEventIdentity(item.event)}-${item.startMinutes}`)
+      if (this.dragSlot !== undefined && this.dragSlot.date === day.date) {
+        Text(this.dragSlot.time)
+          .width('100%')
+          .height(28)
+          .fontSize(QhType.labelMediumSize)
+          .fontColor(qhColors(this.dark).ink)
+          .textAlign(TextAlign.Center)
+          .backgroundColor(qhColors(this.dark).primarySoft)
+          .border({ width: QhBorder.hairline, color: qhColors(this.dark).primary })
+          .borderRadius(QhRadius.sm)
+          .position({ x: 0, y: parseClockMinutes(this.dragSlot.time) / 60 * HOUR_HEIGHT })
+          .hitTestBehavior(HitTestMode.None)
+      }
       if (day.isToday) {
         Row({ space: 0 }) {
           Row()
@@ -665,6 +930,8 @@ export struct QhCalendarAgenda {
     }
     .layoutWeight(1)
     .width('100%')
+    .id(this.timelineId())
+    .enableScrollInteraction(this.draggingTask === undefined)
     .scrollBar(BarState.Off)
     .edgeEffect(EdgeEffect.Spring)
   }
@@ -673,6 +940,7 @@ export struct QhCalendarAgenda {
     Stack({ alignContent: Alignment.BottomEnd }) {
       Column() {
         this.dayHeaders()
+        this.planningControls()
         this.allDayRow()
         this.externalAllDayRow()
         this.timeline()
@@ -693,19 +961,35 @@ export struct QhCalendarAgenda {
         }
       })
         .margin({ right: QhSpacing.md, bottom: QhSpacing.md })
+      if (this.planningPickerOpen) {
+        CalendarPlanningPicker({
+          dark: this.dark, waiting: this.waitingTasks, scheduled: this.scheduledTasks,
+          onClose: () => { this.closePlanning(); }, onChoose: (task: Task) => { this.chooseTask(task); }
+        })
+      } else if (this.planningTarget !== undefined && this.planningSlot !== undefined) {
+        CalendarPlanningSheet({
+          dark: this.dark, task: this.planningTarget, initial: this.planningSlot,
+          tasks: this.conflictTasks, events: this.conflictingEvents, busy: this.planningBusy,
+          onClose: () => { this.closePlanning(); },
+          onDrag: (duration: number) => { this.chosenDuration = duration; this.planningSlot = undefined; },
+          onSave: (slot: ScheduleSlot) => {
+            if (this.planningTarget !== undefined) { this.saveSchedule(this.planningTarget, slot); }
+          }
+        })
+      }
     }
     .width('100%')
     .height('100%')
     .gesture(
       PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 12 })
         .onActionStart(() => {
-          this.swipeActive = true;
+          this.swipeActive = this.draggingTask === undefined && !this.planningPickerOpen && this.planningSlot === undefined;
         })
         .onActionUpdate((event: GestureEvent) => {
-          this.swipeOffset = event.offsetX;
+          if (this.swipeActive) { this.swipeOffset = event.offsetX; }
         })
         .onActionEnd((event: GestureEvent) => {
-          this.finishSwipe(event.offsetX);
+          if (this.swipeActive) { this.finishSwipe(event.offsetX); }
         })
         .onActionCancel(() => {
           this.swipeActive = false;
