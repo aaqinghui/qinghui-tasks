@@ -183,7 +183,7 @@ HarmonyOS 对齐时不要求复制 Compose 结构，但必须保留：当前时�
 - 页面层 `MaterialTheme.colorScheme.*` 品牌取色：`0`。第一批页面已改用
   `Ink`、`Muted`、`MutedStrong`、`Blue`、`BlueSoft`、`Canvas`、
   `HighRed`、`RedSoft` 等语义 token。
-- `MainActivity.kt` 已从 5324 行降至 **1994 行**，只保留 Activity、主题、主壳编排、
+- `MainActivity.kt` 已从 5324 行降至 **1975 行**，只保留 Activity、主题、主壳编排、
   抽屉、数据仓库接线和页面切换；任务/矩阵/日历页内容已迁到 `TaskPage.kt`、
   `MatrixPage.kt`、`CalendarPage.kt`，投影和状态函数在对应的 `*PageState.kt`。
 - 主壳纯状态已迁到 `MainShellState.kt`：恢复任务页、主分区可见性、根分区、返回
@@ -192,6 +192,8 @@ HarmonyOS 对齐时不要求复制 Compose 结构，但必须保留：当前时�
   `commands/TaskCommandCoordinator.kt`：完成、跳过、删除、顺延和保存的数据库、
   通知调度与失败返回由协调器执行；`MainActivity` 只发命令、刷新投影和展示反馈。
   `TaskRepository` 继续承担任务变更广播，避免出现第二套同步事件源。
+- 多选和清单手动排序由任务页状态、独立列表投影及任务命令协调器接线。交互入口、
+  事务、排序和同步字段见 [Android 任务整理](TASK_ORGANIZATION.md)。
 - 重复规则、提醒时间序列化和对应中文文案已迁到 `TaskRepeatAndReminder.kt`；
   `CategoryChip`、已完成区段头、快捷日期面板和重复编辑范围弹窗留在
   `TaskPageComponents.kt`，继续作为跨页面 UI 组件复用。

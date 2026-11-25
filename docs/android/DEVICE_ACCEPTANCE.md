@@ -534,3 +534,44 @@ guest 报告 `ro.hardware.egl=emulation`，属于模拟器渲染环境，结果�
 adb -s emulator-5556 shell settings put system font_scale 1.0
 adb -s emulator-5556 shell settings get system font_scale
 ```
+
+## 18. 任务多选整理与清单手动排序
+
+2026-11-26，`emulator-5556`（`qinghui_visual_api36`，Android 16 / API 36，
+arm64，1170×2532，480 dpi）。应用为 `1.2.0 (20)`。Debug 交互使用 SwiftShader，
+Release 走查和性能测试以 `-gpu host` 启动，渲染器为 Apple M4。
+
+- `testDebugUnitTest` 115/115。Debug、AndroidTest、R8 Release 和独立设备 APK 均构建成功。
+  `lintDebug` 无 error，主 Activity 结构门禁为 1975/2000 行。
+- 既有 `InteractionRegressionTest` 54 项和新增设备回归 3 项共 57/57 通过，耗时
+  238.46 秒。新增回归覆盖原长按、多选计数、改期撤销、实际移动清单、拖动释放写入、
+  分组限制、重开数据库、旧库迁移和事务回滚。
+- Release 实机走查了批量改期与撤销、目标清单选择和无变更提示。验证系统返回退出多选，
+  并确认拖动后重启进程可恢复手动模式和任务顺序。100% 与 200% 字号截图检查了状态栏、
+  导航栏安全区和操作按钮，字号已恢复至 100%。
+- JVM 与 SQLite 回归覆盖版本保护、工作区代际隔离、备份 `sortOrder` 及旧 `sort`、
+  思源 `sort`、HTTP upsert 标记和 pull 解码。跨端样例
+  `a=2048, b=0, c=1024` 的预期顺序为 `c, a, b`。HTTP 旧端占位零的服务端验证
+  复用本地 main 的 `8056583` 验收结果。
+- 交互与架构细节见 [Android 任务整理](TASK_ORGANIZATION.md)。截图和原始输出保存在本机
+  验收产物中。
+
+### 18.1 Tier A Release 实测
+
+在空任务库开始，独立 `DevicePerformanceTest` 写入并清理 500 条同日任务。Release
+安装后执行 `cmd package compile -m speed-profile -f com.qinghui.tasks`。
+独立用例 2/2 通过，耗时 8.161 秒。
+
+| 指标 | 结果 | 门禁 |
+| --- | ---: | --- |
+| 15 次 Tab 点击到辅助内容中位 / 最大 | 68.86 / 285.01 ms | 最大 <300 ms，通过 |
+| Tab 窗口帧 P50 / P95 / 最大 | 20.32 / 53.07 / 176.55 ms | P95 ≤25 ms，未通过 |
+| 月历展开帧 P50 / P95 / 最大 | 36.16 / 47.02 / 53.03 ms | P95 ≤25 ms，未通过 |
+| 快速录入三次焦点切换的 IME 间隙 | 0 / 0 / 0 px | ≤3 px，通过 |
+
+Tab 和展开的布局 P95 分别为 0.04、0.03 ms，GPU P95 分别为 26.25、27.04 ms。
+两项窗口帧 P95 高于门禁，批次性能验收未通过。当前授权验收设备为此模拟器，
+下一步需要在稳定基线设备复核这两个场景。
+
+Release APK SHA-256 为
+`562bbb51cf05a478463de2baeba3b5ef7ad6ed5710214ea5e6513113a54efcb6`。
