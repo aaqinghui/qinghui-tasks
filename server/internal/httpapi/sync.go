@@ -183,11 +183,13 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 					if err := json.Unmarshal(normalizedEntity, &patch); err != nil {
 						return errInvalidMutation
 					}
-					var presence map[string]json.RawMessage
-					_ = json.Unmarshal(normalizedEntity, &presence)
+					// Older Android clients send zero on every edit, including title-only updates.
+					if patch.SortOrder != nil && *patch.SortOrder == 0 && !patch.SortOrderExplicit {
+						patch.SortOrder = nil
+					}
 					var updateErr error
 					task, updateErr = s.updateTaskTx(
-						tx, &workspace, existing, patch, presence, "api", device, device,
+						tx, &workspace, existing, patch, object, "api", device, device,
 					)
 					if updateErr != nil {
 						return updateErr

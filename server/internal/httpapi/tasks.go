@@ -715,8 +715,11 @@ func (s *Server) updateTaskTx(
 			return store.Task{}, err
 		}
 		task.ProjectID = resolved
-		if resolved != previous && !hasField(fields, "kanbanColumnId") {
-			task.KanbanColumnID = nil
+		if resolved != previous {
+			task.SortOrder = 0
+			if !hasField(fields, "kanbanColumnId") {
+				task.KanbanColumnID = nil
+			}
 		}
 	}
 	if hasField(fields, "categoryId") {
