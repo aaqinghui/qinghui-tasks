@@ -28,7 +28,9 @@ import {
   ContextFilterSelection,
   ContextFilterSheet
 } from '../components/ContextFilterSheet';
-import { TaskListView } from '../components/TaskListView';
+import { TaskListSelection, TaskListView } from '../components/TaskListView';
+import { QhTaskBatchBar } from '../components/QhTaskBatchBar';
+import { ChoiceSheet } from '../components/ChoiceSheet';
 import { TaskPageHeader } from '../components/TaskPageHeader';
 import { TaskFilterSheet } from '../components/TaskFilterSheet';
 import { TaskQuickAddSheet } from '../components/TaskQuickAddSheet';
@@ -61,6 +63,7 @@ import {
 } from '../data/TaskFilterLogic';
 import {
   CompletedTasksMode,
+  FutureTaskGroup,
   Task,
   TaskCategory,
   TaskProject,
@@ -68,8 +71,9 @@ import {
   TaskView,
   TaskViewData
 } from '../data/TaskModels';
-import { futureActiveTaskCount } from '../data/TaskViewLogic';
+import { futureActiveTaskCount, visibleCompletedTasks } from '../data/TaskViewLogic';
 import { TaskRepository } from '../data/TaskRepository';
+import { isBatchSeries, TaskBatchAction, TaskBatchResult, TaskBatchTarget } from '../data/TaskBatchLogic';
 import {
   subscribeReminderLaunch,
   subscribeReminderNotice,
@@ -166,6 +170,13 @@ struct Index {
   private pathStack: NavPathStack = new NavPathStack();
   private readonly taskChangeListener: TaskChangeListener =
     (event: TaskChangeEvent): void => {
+      if (event.reason === 'account-data-cleared') {
+        this.resetTaskSelection();
+        if (this.batchUndo !== undefined) {
+          this.batchUndo = undefined;
+          this.snackbarVisible = false;
+        }
+      }
       if (!this.loading && this.initError.length === 0) {
         this.reload().catch(() => {
           this.showSnackbar('任务列表刷新失败，请重试。', '', '');
@@ -173,7 +184,11 @@ struct Index {
       }
     };
   private readonly noticeListener = (message: string): void => {
-    this.showSnackbar(message, '', '');
+    if (this.batchUndo !== undefined && this.snackbarVisible) {
+      this.showSnackbar(message, GallerySnackbar.action, '', this.batchUndo);
+    } else {
+      this.showSnackbar(message, '', '');
+    }
   };
   private readonly launchListener = (): void => {
     this.consumePendingLaunches();
@@ -232,6 +247,12 @@ struct Index {
   @Local drawerProgress: number = 0;
   @Local drawerDragging: boolean = false;
   @Local moreSheetOpen: boolean = false;
+  @Local taskSelection: TaskListSelection = new TaskListSelection();
+  @Local batchAction: TaskBatchAction | undefined = undefined;
+  @Local batchProjects: TaskProject[] = [];
+  @Local batchBusy: boolean = false;
+  private selectionGeneration: number = 0;
+  private batchUndo: TaskBatchResult | undefined = undefined;
   @Local quickActionTask: Task | undefined = undefined;
   @Local quickAddOpen: boolean = false;
   @Local quickAddInitialDate: string = todayIso();
@@ -338,6 +359,7 @@ struct Index {
       !this.taskFilterSheetOpen &&
       !this.contextFilterOpen &&
       !this.moreSheetOpen &&
+      !this.taskSelection.active &&
       !this.calendarMenuOpen &&
       !this.matrixMenuOpen &&
       this.pathStack.size() === 0;
@@ -440,6 +462,22 @@ struct Index {
     if (this.taskFilterSheetOpen) {
       this.setTaskFilterOpen(false);
       this.consumePendingLaunches();
+      return true;
+    }
+    if (this.moreSheetOpen) {
+      this.setMoreSheetOpen(false);
+      return true;
+    }
+    if (this.quickActionTask !== undefined) {
+      this.quickActionTask = undefined;
+      return true;
+    }
+    if (this.batchAction !== undefined) {
+      this.batchAction = undefined;
+      return true;
+    }
+    if (this.taskSelection.active) {
+      this.cancelTaskSelection();
       return true;
     }
     if (this.editorDiscardOpen) {
@@ -722,7 +760,8 @@ struct Index {
   }
 
   private consumePendingLaunches(): void {
-    if (this.loading || this.editorOpen || this.quickAddOpen || this.editorDiscardOpen) {
+    if (this.loading || this.editorOpen || this.quickAddOpen || this.editorDiscardOpen ||
+      this.taskSelection.active) {
       return;
     }
     const formTarget = FormLaunchIntents.takeNext();
@@ -828,6 +867,7 @@ struct Index {
       !this.tags.some((tag: TaskTag) => tag.id === this.matrixTagId)) {
       this.matrixTagId = 'all';
     }
+    this.reconcileTaskSelection();
     this.listRevision += 1;
     console.info(
       `QH task reload: ${this.selectedView.title} active=${this.viewData.activeCount()} ` +
@@ -986,6 +1026,7 @@ struct Index {
   }
 
   private async selectView(view: TaskView): Promise<void> {
+    this.resetTaskSelection();
     this.selectedView = view;
     if (this.activeFilterId.length > 0) {
       this.activeFilterId = '';
@@ -1172,6 +1213,125 @@ struct Index {
     this.closeContextFilter();
   }
 
+  private startTaskSelection(): void {
+    this.setMoreSheetOpen(false);
+    if (this.loading || this.initError.length > 0) {
+      return;
+    }
+    this.selectionGeneration = TaskRepository.shared().accountGeneration;
+    this.taskSelection.active = true;
+    this.snackbarVisible = false;
+  }
+
+  private resetTaskSelection(): void {
+    this.taskSelection.active = false;
+    this.taskSelection.ids = new Set<string>();
+    this.batchAction = undefined;
+    this.batchProjects = [];
+  }
+
+  private cancelTaskSelection(): void {
+    if (!this.batchBusy) {
+      this.resetTaskSelection();
+      this.consumePendingLaunches();
+    }
+  }
+
+  private toggleTaskSelection(task: Task): void {
+    if (this.batchBusy) {
+      return;
+    }
+    if (isBatchSeries(task)) {
+      this.showSnackbar('重复系列请在任务详情中编辑。可从日期视图选择单次任务。', '', '');
+      return;
+    }
+    const ids = new Set<string>(this.taskSelection.ids);
+    if (ids.has(task.id)) {
+      ids.delete(task.id);
+    } else {
+      ids.add(task.id);
+    }
+    this.taskSelection.ids = ids;
+  }
+
+  private visibleSelectedTasks(): Task[] {
+    const tasks = this.viewData.overdue.concat(this.viewData.current).concat(visibleCompletedTasks(
+      this.viewData.completed, this.completedMode, this.completedExpanded
+    ));
+    this.viewData.futureGroups.forEach((group: FutureTaskGroup) => {
+      group.active.concat(visibleCompletedTasks(group.completed, this.completedMode, this.completedExpanded))
+        .forEach((task: Task) => tasks.push(task));
+    });
+    return tasks.filter((task: Task) => this.taskSelection.ids.has(task.id));
+  }
+
+  private reconcileTaskSelection(): void {
+    if (this.taskSelection.active && this.taskSelection.ids.size > 0) {
+      const ids = new Set<string>(this.visibleSelectedTasks().map((task: Task) => task.id));
+      if (ids.size !== this.taskSelection.ids.size) {
+        this.taskSelection.ids = ids;
+      }
+    }
+  }
+
+  private openBatchAction(action: TaskBatchAction): void {
+    if (this.batchBusy || this.taskSelection.ids.size === 0) {
+      return;
+    }
+    if (action === TaskBatchAction.move) {
+      this.batchProjects = this.projects.filter((project: TaskProject) => !project.archived);
+    }
+    this.snackbarVisible = false;
+    this.batchAction = action;
+  }
+
+  private async applyTaskSelection(action: TaskBatchAction, value: string): Promise<void> {
+    this.batchAction = undefined;
+    if (this.batchBusy) {
+      return;
+    }
+    this.batchBusy = true;
+    const repository = TaskRepository.shared();
+    const generation = this.selectionGeneration;
+    const targets = this.visibleSelectedTasks().map((task: Task) => new TaskBatchTarget(task));
+    try {
+      const result = await repository.applyTaskBatch(targets, action, value, generation);
+      if (generation !== repository.accountGeneration) {
+        return;
+      }
+      const skipped = result.skippedCount > 0 ? `，跳过 ${result.skippedCount} 项已失效的选择` : '';
+      if (result.changedCount === 0) {
+        this.showSnackbar(`没有任务需要更新${skipped}。`, '', '');
+        return;
+      }
+      this.resetTaskSelection();
+      const label = action === TaskBatchAction.move ? '移动' : '改期';
+      this.showSnackbar(`已${label} ${result.changedCount} 项任务${skipped}`, GallerySnackbar.action, '', result);
+      this.consumePendingLaunches();
+    } catch (error) {
+      this.showSnackbar('批量操作失败，请重试。', '', '');
+    } finally {
+      this.batchBusy = false;
+    }
+  }
+
+  private async undoBatchEdit(): Promise<void> {
+    const undo = this.batchUndo;
+    if (undo === undefined || this.batchBusy) {
+      return;
+    }
+    this.batchBusy = true;
+    try {
+      const result = await TaskRepository.shared().undoTaskBatch(undo);
+      const skipped = result.skippedCount > 0 ? `，保留 ${result.skippedCount} 项后续变更` : '';
+      this.showSnackbar(`已撤销 ${result.changedCount} 项${skipped}`, '', '');
+    } catch (error) {
+      this.showSnackbar('撤销失败，请重试。', GallerySnackbar.action, '', undo);
+    } finally {
+      this.batchBusy = false;
+    }
+  }
+
   private async toggleTask(task: Task): Promise<void> {
     try {
       let updated: Task | undefined = undefined;
@@ -1244,7 +1404,13 @@ struct Index {
     }
   }
 
-  private showSnackbar(message: string, action: string, undoTaskId: string): void {
+  private showSnackbar(
+    message: string,
+    action: string,
+    undoTaskId: string,
+    batchUndo: TaskBatchResult | undefined = undefined
+  ): void {
+    this.batchUndo = batchUndo;
     this.snackbarMessage = message;
     this.snackbarAction = action;
     this.undoTaskId = undoTaskId;
@@ -1724,29 +1890,41 @@ struct Index {
           completedMode: this.completedMode,
           completedExpanded: this.completedExpanded,
           revision: this.listRevision,
+          selection: this.taskSelection,
           onToggleTask: (task: Task) => {
-            this.toggleTask(task);
+            if (this.taskSelection.active) {
+              this.toggleTaskSelection(task);
+            } else {
+              this.toggleTask(task);
+            }
           },
           onEditTask: (task: Task) => {
-            this.openEditor(task);
+            if (this.taskSelection.active) {
+              this.toggleTaskSelection(task);
+            } else {
+              this.openEditor(task);
+            }
           },
           onQuickActions: (task: Task) => {
             this.quickActionTask = task;
           },
           onToggleCompleted: () => {
             this.completedExpanded = !this.completedExpanded;
+            this.reconcileTaskSelection();
           },
           onPostponeOverdue: () => {
             this.postponeOverdue();
           }
         })
-        QhFloatingActionButton({
-          dark: this.dark,
-          onTap: () => {
-            this.openQuickAdd(todayIso());
-          }
-        })
-          .margin({ right: QhSpacing.md, bottom: QhSpacing.md })
+        if (!this.taskSelection.active) {
+          QhFloatingActionButton({
+            dark: this.dark,
+            onTap: () => {
+              this.openQuickAdd(todayIso());
+            }
+          })
+            .margin({ right: QhSpacing.md, bottom: QhSpacing.md })
+        }
       }
       .width('100%')
       .layoutWeight(1)
@@ -2057,6 +2235,12 @@ struct Index {
             categories: this.categories,
             tags: this.tags,
             dark: this.dark,
+            choosing: this.taskSelection.active,
+            selectionCount: this.taskSelection.ids.size,
+            busy: this.batchBusy,
+            onCancelSelection: () => {
+              this.cancelTaskSelection();
+            },
             onMenu: () => {
               this.drawerOpen = true;
             },
@@ -2076,32 +2260,45 @@ struct Index {
         }
         .layoutWeight(1)
         .width('100%')
-        QhBottomBar({
-          sections: this.mainSections,
-          selectedSection: this.activeSection,
-          dark: this.dark,
-          onSelect: (section: string) => {
-            this.activeSection = section;
-            this.bottomSelected = Math.max(0, this.mainSections.indexOf(section));
-            this.drawerOpen = false;
-            this.calendarMenuOpen = false;
-            this.matrixMenuOpen = false;
-            this.calendarDatePickerOpen = false;
-            if (this.contextFilterOpen) {
-              this.closeContextFilter();
+        if (this.taskSelection.active) {
+          QhTaskBatchBar({
+            dark: this.dark,
+            enabled: this.taskSelection.ids.size > 0 && !this.batchBusy,
+            onReschedule: () => {
+              this.openBatchAction(TaskBatchAction.reschedule);
+            },
+            onMove: () => {
+              this.openBatchAction(TaskBatchAction.move);
             }
-            if (section !== MainSection.calendar) {
-              this.closeCalendarSearch();
+          })
+        } else {
+          QhBottomBar({
+            sections: this.mainSections,
+            selectedSection: this.activeSection,
+            dark: this.dark,
+            onSelect: (section: string) => {
+              this.activeSection = section;
+              this.bottomSelected = Math.max(0, this.mainSections.indexOf(section));
+              this.drawerOpen = false;
+              this.calendarMenuOpen = false;
+              this.matrixMenuOpen = false;
+              this.calendarDatePickerOpen = false;
+              if (this.contextFilterOpen) {
+                this.closeContextFilter();
+              }
+              if (section !== MainSection.calendar) {
+                this.closeCalendarSearch();
+              }
+              if (section !== MainSection.matrix) {
+                this.closeMatrixSearch();
+              }
+              if (section === MainSection.calendar) {
+                this.ensureExternalCalendarWindow(false).catch(() => {
+                });
+              }
             }
-            if (section !== MainSection.matrix) {
-              this.closeMatrixSearch();
-            }
-            if (section === MainSection.calendar) {
-              this.ensureExternalCalendarWindow(false).catch(() => {
-              });
-            }
-          }
-        })
+          })
+        }
       }
       .width('100%')
       .height('100%')
@@ -2175,6 +2372,9 @@ struct Index {
           dark: this.dark,
           onClose: () => {
             this.setMoreSheetOpen(false);
+          },
+          onSelectTasks: () => {
+            this.startTaskSelection();
           },
           onSearch: () => {
             this.openTaskSearch();
@@ -2356,7 +2556,11 @@ struct Index {
               action: this.snackbarAction,
               onAction: () => {
                 if (this.snackbarAction === GallerySnackbar.action) {
-                  this.undoCompletion();
+                  if (this.batchUndo !== undefined) {
+                    this.undoBatchEdit();
+                  } else {
+                    this.undoCompletion();
+                  }
                 } else if (this.snackbarAction === '同步设置') {
                   this.snackbarVisible = false;
                   this.openSettings();
@@ -2372,6 +2576,46 @@ struct Index {
         .width('100%')
         .height('100%')
         .hitTestBehavior(HitTestMode.Transparent)
+      }
+      if (this.batchAction === TaskBatchAction.reschedule) {
+        Stack({ alignContent: Alignment.Center }) {
+          Column()
+            .width('100%')
+            .height('100%')
+            .backgroundColor(qhColors(this.dark).scrim)
+            .onClick(() => {
+              this.batchAction = undefined;
+            })
+          QhDatePickerDialog({
+            dark: this.dark,
+            initialDate: todayIso(),
+            showQuickDates: true,
+            onDismiss: () => {
+              this.batchAction = undefined;
+            },
+            onSelect: (date: string) => {
+              this.applyTaskSelection(TaskBatchAction.reschedule, date);
+            }
+          })
+        }
+        .width('100%')
+        .height('100%')
+      }
+      if (this.batchAction === TaskBatchAction.move) {
+        ChoiceSheet({
+          title: '移动到清单',
+          options: this.batchProjects.map((project: TaskProject) => project.name),
+          dark: this.dark,
+          onClose: () => {
+            this.batchAction = undefined;
+          },
+          onSelect: (index: number) => {
+            const project = this.batchProjects[index];
+            if (project !== undefined) {
+              this.applyTaskSelection(TaskBatchAction.move, project.id);
+            }
+          }
+        })
       }
       if (this.calendarMenuOpen && this.activeSection === MainSection.calendar) {
         Stack({ alignContent: Alignment.TopEnd }) {

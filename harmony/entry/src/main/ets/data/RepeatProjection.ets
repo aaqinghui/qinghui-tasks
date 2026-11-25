@@ -450,6 +450,7 @@ function copyAsOccurrence(
   occurrence.priority = overrideString(state.priority, task.priority);
   occurrence.categoryId = overrideString(state.categoryId, task.categoryId);
   occurrence.projectId = overrideString(state.projectId, task.projectId);
+  occurrence.kanbanStatus = overrideString(state.kanbanStatus, task.kanbanStatus);
   occurrence.completed = state.completed === true;
   occurrence.repeatSeriesId = task.id;
   occurrence.repeatInstanceDate = originalDate;
@@ -608,6 +609,10 @@ export function repeatOccurrence(task: Task, originalDate: string): Task | undef
   if (config === undefined) {
     return undefined;
   }
+  return repeatOccurrenceFromConfig(task, config, originalDate);
+}
+
+function repeatOccurrenceFromConfig(task: Task, config: RepeatConfig, originalDate: string): Task | undefined {
   const baseDate = task.scheduleDate;
   const interval = typeof config.interval === 'number'
     ? Math.max(1, Math.floor(config.interval))
@@ -638,6 +643,25 @@ export function repeatOccurrence(task: Task, originalDate: string): Task | undef
     return undefined;
   }
   return occurrenceFromOriginal(task, config, baseDate, originalDate, occurrenceDate, state);
+}
+
+export function movedRepeatOccurrences(task: Task): Task[] {
+  const config = parseRepeatConfig(task.repeatJson);
+  if (config?.instances === undefined || !supportsRepeatExpansion(task)) {
+    return [];
+  }
+  const instances = config.instances;
+  const moved: Task[] = [];
+  Object.keys(instances).forEach((originalDate: string) => {
+    const projectId = instances[originalDate]?.projectId;
+    if (isValidIsoDate(originalDate) && typeof projectId === 'string' && projectId.length > 0 && projectId !== task.projectId) {
+      const occurrence = repeatOccurrenceFromConfig(task, config, originalDate);
+      if (occurrence !== undefined) {
+        moved.push(occurrence);
+      }
+    }
+  });
+  return moved;
 }
 
 function serializeRepeatConfig(config: RepeatConfig): string {
@@ -691,30 +715,44 @@ export function withRepeatInstanceSkipped(
   return updated;
 }
 
+export enum RepeatInstanceEditScope {
+  all,
+  schedule,
+  project
+}
+
 export function withRepeatInstanceEdits(
   task: Task,
   originalDate: string,
   occurrence: Task,
-  now: number = Date.now()
+  now: number = Date.now(),
+  scope: RepeatInstanceEditScope = RepeatInstanceEditScope.all
 ): Task {
   const config = baseRepeatConfig(task.repeatJson);
   const instances = config.instances === undefined ? emptyInstances() : config.instances;
   const current = instances[originalDate] === undefined ? emptyInstanceState() : instances[originalDate];
-  current.title = occurrence.title.trim();
-  current.note = occurrence.note;
-  current.date = occurrence.scheduleDate.length > 0 ? occurrence.scheduleDate : originalDate;
-  current.time = occurrence.scheduleTime.length > 0 ? occurrence.scheduleTime : null;
-  current.endDate = occurrence.endDate.length > 0 ? occurrence.endDate : null;
-  current.endTime = occurrence.endTime.length > 0 ? occurrence.endTime : null;
-  current.url = occurrence.url.length > 0 ? occurrence.url : null;
-  current.priority = occurrence.priority;
-  current.categoryId = occurrence.categoryId;
-  current.projectId = occurrence.projectId;
-  current.completed = occurrence.completed;
-  current.completedTime = occurrence.completed ? new Date(now).toISOString() : undefined;
-  current.tagIds = occurrence.tagIds.slice();
-  current.reminderTimes = parseReminderArray(occurrence.remindersJson);
-  current.checklistItems = parseChecklistArray(occurrence.checklistJson);
+  if (scope !== RepeatInstanceEditScope.project) {
+    current.date = occurrence.scheduleDate.length > 0 ? occurrence.scheduleDate : originalDate;
+    current.endDate = occurrence.endDate.length > 0 ? occurrence.endDate : null;
+  }
+  if (scope !== RepeatInstanceEditScope.schedule) {
+    current.projectId = occurrence.projectId;
+    current.tagIds = occurrence.tagIds.slice();
+    current.kanbanStatus = occurrence.kanbanStatus.length > 0 ? occurrence.kanbanStatus : null;
+  }
+  if (scope === RepeatInstanceEditScope.all) {
+    current.title = occurrence.title.trim();
+    current.note = occurrence.note;
+    current.time = occurrence.scheduleTime.length > 0 ? occurrence.scheduleTime : null;
+    current.endTime = occurrence.endTime.length > 0 ? occurrence.endTime : null;
+    current.url = occurrence.url.length > 0 ? occurrence.url : null;
+    current.priority = occurrence.priority;
+    current.categoryId = occurrence.categoryId;
+    current.completed = occurrence.completed;
+    current.completedTime = occurrence.completed ? new Date(now).toISOString() : undefined;
+    current.reminderTimes = parseReminderArray(occurrence.remindersJson);
+    current.checklistItems = parseChecklistArray(occurrence.checklistJson);
+  }
   current.modifiedAt = new Date(now).toISOString();
   instances[originalDate] = current;
   config.instances = instances;

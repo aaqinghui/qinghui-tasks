@@ -14,6 +14,7 @@ import { sortTasks } from './TaskLogic';
 import {
   addDaysIso,
   isValidIsoDate,
+  movedRepeatOccurrences,
   repeatOccurrences,
   supportsRepeatExpansion
 } from './RepeatProjection';
@@ -521,6 +522,14 @@ function expandTasksForFilter(
       view.type === TaskView.today
       ? todayViewOccurrences(task, today)
       : expandForFilter(task, criteria, today);
+    if (criteria.dateScope === TaskFilterDateScope.all &&
+      (view.type === TaskView.inbox || view.type === TaskView.project) && task.repeatJson.length > 0) {
+      movedRepeatOccurrences(task).forEach((occurrence: Task) => {
+        if (occurrence.projectId === view.projectId) {
+          result.push(occurrence);
+        }
+      });
+    }
     expanded.forEach((occurrence: Task) => {
       result.push(occurrence);
     });

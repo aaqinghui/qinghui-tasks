@@ -13,6 +13,7 @@ import { QhIconButton } from './QhPrimitives';
 export struct TaskActionSheet {
   @Param dark: boolean = false;
   @Event onClose: () => void = () => {};
+  @Event onSelectTasks: () => void = () => {};
   @Event onSearch: () => void = () => {};
   @Event onSettings: () => void = () => {};
 
@@ -68,6 +69,9 @@ export struct TaskActionSheet {
           .fontWeight(QhWeights.semibold)
           .fontColor(qhColors(this.dark).ink)
           .margin({ bottom: QhSpacing.xs })
+        this.actionRow('checklist', '多选', (): void => {
+          this.onSelectTasks();
+        })
         this.actionRow('search', '搜索任务', (): void => {
           this.onSearch();
         })

@@ -23,6 +23,9 @@ export struct QhTaskRow {
   @Param largeFont: boolean = false;
   @Param showDivider: boolean = true;
   @Param repeatActionLabel: string = '';
+  @Param selectionMode: boolean = false;
+  @Param selected: boolean = false;
+  @Param selectionAllowed: boolean = true;
   @Event onToggle: () => void = () => {};
   @Event onTap: () => void = () => {};
   @Event onQuickActions: () => void = () => {};
@@ -115,11 +118,13 @@ export struct QhTaskRow {
     Column() {
       Row() {
         QhTaskCheckbox({
-          checked: this.task.completed,
+          checked: this.selectionMode ? this.selected : this.task.completed,
           dark: this.dark,
-          accessibilityLabel: this.task.completed
-            ? `取消完成：${this.task.title}`
-            : `完成：${this.task.title}`,
+          primary: this.selectionMode,
+          isEnabled: !this.selectionMode || this.selectionAllowed,
+          accessibilityLabel: this.selectionMode
+            ? `${this.selected ? '取消选择' : '选择'}：${this.task.title}`
+            : (this.task.completed ? `取消完成：${this.task.title}` : `完成：${this.task.title}`),
           onCheckedChange: (checked: boolean) => {
             this.onToggle();
           }
@@ -235,7 +240,8 @@ export struct QhTaskRow {
       .constraintSize({ minHeight: QhControl.taskRowMinHeight })
       .padding({ left: QhSpacing.sm, right: QhSpacing.sm, top: QhSpacing.sm, bottom: QhSpacing.sm })
       .alignItems(VerticalAlign.Top)
-      .backgroundColor(this.pressed ? qhColors(this.dark).primarySoft : qhColors(this.dark).transparent)
+      .backgroundColor(this.pressed || this.selected
+        ? qhColors(this.dark).primarySoft : qhColors(this.dark).transparent)
       .onTouch((event: TouchEvent) => {
         if (event.type === TouchType.Down) {
           this.pressed = true;
@@ -249,7 +255,9 @@ export struct QhTaskRow {
           .onAction(() => {
             this.pressed = false;
             this.longPressTriggered = true;
-            this.onQuickActions();
+            if (!this.selectionMode) {
+              this.onQuickActions();
+            }
           })
       )
       .animation({ duration: QhMotion.pressMs })
@@ -260,7 +268,9 @@ export struct QhTaskRow {
         }
         this.onTap();
       })
-      .accessibilityText(`${this.task.title}，${this.scheduleLabel()}`)
+      .accessibilityText(this.selectionMode
+        ? `${this.task.title}，${this.selected ? '已选中' : '未选中'}`
+        : `${this.task.title}，${this.scheduleLabel()}`)
       if (this.showDivider) {
         Row()
           .width('100%')

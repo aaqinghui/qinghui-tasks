@@ -1,7 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { relationalStore } from '@kit.ArkData';
 import { Task, TaskCategory, TaskProject, TaskTag, TaskView, TaskViewData } from './TaskModels';
-import { cloneTask, withCompleted, withDeleted } from './TaskLogic';
+import { cloneTask, withCompleted, withDeleted, withLocalTaskEdit } from './TaskLogic';
 import { buildTaskPageViewData } from './TaskViewLogic';
 import { publishTaskChanged } from './TaskChangeBus';
 import {
@@ -25,6 +25,14 @@ import {
   sanitizeImportedTask
 } from './TaskBackup';
 import { MARK_TASK_SYNCED_SQL, markTaskSyncedBindings } from './SyncCursorLogic';
+import {
+  planTaskBatch,
+  TaskBatchAction,
+  TaskBatchResult,
+  TaskBatchTarget,
+  TaskEditChange,
+  undoTaskEdit
+} from './TaskBatchLogic';
 
 const DATABASE_NAME: string = 'qinghui_tasks.db';
 const DATABASE_VERSION: number = 4;
@@ -65,6 +73,11 @@ export class TaskRepository {
   private static instance: TaskRepository | undefined = undefined;
   private store: relationalStore.RdbStore | undefined = undefined;
   private initializing: Promise<void> | undefined = undefined;
+  private generation: number = 0;
+
+  get accountGeneration(): number {
+    return this.generation;
+  }
 
   static shared(): TaskRepository {
     if (TaskRepository.instance === undefined) {
@@ -306,8 +319,7 @@ export class TaskRepository {
     return task;
   }
 
-  private async queryTasks(sql: string, args: relationalStore.ValueType[] = []): Promise<Task[]> {
-    const result = await this.requireStore().querySql(sql, args);
+  private readTasks(result: relationalStore.ResultSet): Task[] {
     const tasks: Task[] = [];
     try {
       while (result.goToNextRow()) {
@@ -317,6 +329,136 @@ export class TaskRepository {
       result.close();
     }
     return tasks;
+  }
+
+  private async queryTasks(sql: string, args: relationalStore.ValueType[] = []): Promise<Task[]> {
+    return this.readTasks(await this.requireStore().querySql(sql, args));
+  }
+
+  private async taskTransaction<T>(work: (transaction: relationalStore.Transaction) => Promise<T>): Promise<T> {
+    const transaction = await this.requireStore().createTransaction({
+      transactionType: relationalStore.TransactionType.IMMEDIATE
+    });
+    try {
+      const result = await work(transaction);
+      await transaction.commit();
+      return result;
+    } catch (error) {
+      await transaction.rollback().catch(() => {});
+      throw error as Error;
+    }
+  }
+
+  private async transactionTasksById(transaction: relationalStore.Transaction, ids: string[]): Promise<Task[]> {
+    const tasks: Task[] = [];
+    const uniqueIds = Array.from(new Set<string>(ids));
+    const chunkSize = 200;
+    for (let start = 0; start < uniqueIds.length; start += chunkSize) {
+      const chunk = uniqueIds.slice(start, start + chunkSize);
+      const result = await transaction.querySql(
+        `SELECT ${TASK_COLUMNS.join(', ')} FROM tasks WHERE deleted = 0
+         AND id IN (${chunk.map((): string => '?').join(', ')})`,
+        chunk
+      );
+      this.readTasks(result).forEach((task: Task) => {
+        tasks.push(task);
+      });
+    }
+    return tasks;
+  }
+
+  private requireAccount(generation: number): void {
+    if (generation !== this.generation) {
+      throw new Error('任务所属账号已切换');
+    }
+  }
+
+  private async writeTaskChanges(transaction: relationalStore.Transaction, changes: TaskEditChange[]): Promise<void> {
+    for (const change of changes) {
+      const predicates = new relationalStore.RdbPredicates('tasks').equalTo('id', change.after.id);
+      if (await transaction.update(this.toValues(change.after), predicates) !== 1) {
+        throw new Error('任务已更新，请重试');
+      }
+    }
+  }
+
+  private async targetProjectTags(transaction: relationalStore.Transaction, projectId: string): Promise<Set<string>> {
+    const project = await transaction.querySql(
+      'SELECT id FROM projects WHERE id = ? AND archived = 0', [projectId]
+    );
+    try {
+      if (!project.goToNextRow()) {
+        throw new Error('目标清单已移除或归档');
+      }
+    } finally {
+      project.close();
+    }
+    const tags = new Set<string>();
+    const result = await transaction.querySql('SELECT id FROM tags WHERE project_id = ?', [projectId]);
+    try {
+      while (result.goToNextRow()) {
+        tags.add(result.getString(0));
+      }
+    } finally {
+      result.close();
+    }
+    return tags;
+  }
+
+  async applyTaskBatch(
+    targets: TaskBatchTarget[],
+    action: TaskBatchAction,
+    value: string,
+    generation: number
+  ): Promise<TaskBatchResult> {
+    const plan = await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<TaskBatchResult> => {
+      this.requireAccount(generation);
+      const tasks = await this.transactionTasksById(transaction, targets.map((target: TaskBatchTarget) =>
+        target.entityId));
+      const tags = action === TaskBatchAction.move
+        ? await this.targetProjectTags(transaction, value)
+        : new Set<string>();
+      const result = planTaskBatch(targets, tasks, action, value, tags, Date.now(), generation);
+      this.requireAccount(generation);
+      await this.writeTaskChanges(transaction, result.changed);
+      return result;
+    });
+    if (plan.changed.length > 0 && generation === this.generation) {
+      publishTaskChanged('', 'batch-edit', plan.requestPermission);
+    }
+    return plan;
+  }
+
+  async undoTaskBatch(batch: TaskBatchResult): Promise<TaskBatchResult> {
+    const plan = await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<TaskBatchResult> => {
+      this.requireAccount(batch.generation);
+      const result = new TaskBatchResult(batch.generation);
+      const currentTasks = await this.transactionTasksById(
+        transaction, batch.changed.map((change: TaskEditChange) => change.after.id)
+      );
+      const byId = new Map<string, Task>();
+      currentTasks.forEach((task: Task) => {
+        byId.set(task.id, task);
+      });
+      const now = Date.now();
+      batch.changed.forEach((change: TaskEditChange) => {
+        const current = byId.get(change.after.id);
+        const restored = current === undefined ? undefined : undoTaskEdit(change, current, now);
+        if (current === undefined || restored === undefined) {
+          result.skippedCount += change.count;
+        } else {
+          result.changed.push(new TaskEditChange(current, restored, change.count));
+          result.changedCount += change.count;
+        }
+      });
+      this.requireAccount(batch.generation);
+      await this.writeTaskChanges(transaction, result.changed);
+      return result;
+    });
+    if (plan.changed.length > 0 && batch.generation === this.generation) {
+      publishTaskChanged('', 'undo-batch-edit', false);
+    }
+    return plan;
   }
 
   async getAllTasks(includeDeleted: boolean = false): Promise<Task[]> {
@@ -437,6 +579,25 @@ export class TaskRepository {
     }
   }
 
+  async applyPulledTask(task: Task, expected: Task | undefined): Promise<boolean> {
+    const store = this.requireStore();
+    const values = this.toValues(task);
+    if (expected === undefined) {
+      const row = await store.insert('tasks', values, relationalStore.ConflictResolution.ON_CONFLICT_IGNORE);
+      return row > 0;
+    }
+    // Re-read the pull decision if a local edit committed after the sync snapshot.
+    const predicates = new relationalStore.RdbPredicates('tasks')
+      .equalTo('id', task.id)
+      .equalTo('version', expected.version)
+      .equalTo('updated_at', expected.updatedAt)
+      .equalTo('dirty', expected.dirty ? 1 : 0)
+      .equalTo('server_revision', expected.serverRevision)
+      .equalTo('server_version', expected.serverVersion)
+      .equalTo('conflict_json', expected.conflictJson);
+    return await store.update(values, predicates) === 1;
+  }
+
   async resolveConflictKeepLocal(
     taskId: string,
     remoteVersion: number,
@@ -515,30 +676,25 @@ export class TaskRepository {
   }
 
   async clearAllLocalAccountData(): Promise<void> {
-    const store = this.requireStore();
+    this.generation += 1;
     const now = Date.now();
-    store.beginTransaction();
-    try {
-      await store.executeSql('DELETE FROM task_filters');
-      await store.executeSql('DELETE FROM tasks');
-      await store.executeSql('DELETE FROM tags');
-      await store.executeSql('DELETE FROM categories');
-      await store.executeSql('DELETE FROM projects');
-      await store.executeSql(
+    await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
+      await transaction.execute('DELETE FROM task_filters');
+      await transaction.execute('DELETE FROM tasks');
+      await transaction.execute('DELETE FROM tags');
+      await transaction.execute('DELETE FROM categories');
+      await transaction.execute('DELETE FROM projects');
+      await transaction.execute(
         `INSERT INTO projects (id, name, archived, updated_at)
          VALUES (?, ?, 0, ?)`,
         [DEFAULT_PROJECT_ID, '收集箱', now]
       );
-      await store.executeSql(
+      await transaction.execute(
         `INSERT INTO categories (id, name, color, icon, updated_at)
          VALUES (?, ?, ?, ?, ?)`,
         [DEFAULT_CATEGORY_ID, '生活', '#4FAF91', '☘️', now]
       );
-      store.commit();
-    } catch (error) {
-      store.rollBack();
-      throw new Error('Failed to clear local account data');
-    }
+    });
     publishTaskChanged('', 'account-data-cleared', false);
   }
 
@@ -784,14 +940,11 @@ export class TaskRepository {
   }
 
   async saveTask(task: Task, isNew: boolean): Promise<Task> {
-    const saved = cloneTask(task);
-    saved.updatedAt = Date.now();
-    saved.dirty = true;
+    const saved = withLocalTaskEdit(task, task);
     if (isNew) {
-      saved.version = Math.max(1, saved.version);
+      saved.version = Math.max(1, task.version);
       await this.insertTask(saved);
     } else {
-      saved.version = task.version + 1;
       await this.updateTask(saved);
     }
     return saved;

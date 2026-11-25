@@ -9,11 +9,18 @@ import {
   TaskViewData
 } from '../data/TaskModels';
 import { QhEmptyState, QhSectionHeader } from './QhBusiness';
+import { isBatchSeries } from '../data/TaskBatchLogic';
 import { QhTaskRow } from './QhTaskRow';
 import {
   taskViewHasVisibleContent,
   visibleCompletedTasks
 } from '../data/TaskViewLogic';
+
+@ObservedV2
+export class TaskListSelection {
+  @Trace active: boolean = false;
+  @Trace ids: Set<string> = new Set<string>();
+}
 
 @ComponentV2
 export struct TaskListView {
@@ -30,6 +37,7 @@ export struct TaskListView {
   @Param completedMode: string = CompletedTasksMode.collapse;
   @Param completedExpanded: boolean = true;
   @Param revision: number = 0;
+  @Param selection: TaskListSelection = new TaskListSelection();
   @Local shownData: TaskViewData = new TaskViewData();
   @Local rebuildTick: number = 0;
   @Event onToggleTask: (task: Task) => void = (task: Task) => {};
@@ -84,6 +92,7 @@ export struct TaskListView {
                 completedMode: this.completedMode,
                 completedExpanded: this.completedExpanded,
                 revision: this.revision,
+                selection: this.selection,
                 onToggleTask: (task: Task) => {
                   this.onToggleTask(task);
                 },
@@ -112,7 +121,8 @@ export struct TaskListView {
               dark: this.dark,
               largeFont: this.largeFont,
               revision: this.revision,
-              actionLabel: '顺延',
+              selection: this.selection,
+              actionLabel: this.selection.active ? '' : '顺延',
               onAction: () => {
                 this.onPostponeOverdue();
               },
@@ -139,6 +149,7 @@ export struct TaskListView {
             dark: this.dark,
             largeFont: this.largeFont,
             revision: this.revision,
+            selection: this.selection,
             emptyText: this.currentSectionTitle === '今天'
               ? '这一天没有安排'
               : '当前没有待办任务',
@@ -163,6 +174,7 @@ export struct TaskListView {
               completedMode: this.completedMode,
               completedExpanded: this.completedExpanded,
               revision: this.revision,
+              selection: this.selection,
               onToggleCompleted: () => {
                 this.onToggleCompleted();
               },
@@ -209,6 +221,7 @@ struct TaskSectionCard {
   @Param dark: boolean = false;
   @Param largeFont: boolean = false;
   @Param revision: number = 0;
+  @Param selection: TaskListSelection = new TaskListSelection();
   @Param actionLabel: string = '';
   @Param emptyText: string = '当前没有待办任务';
   @Event onAction: () => void = () => {};
@@ -242,6 +255,9 @@ struct TaskSectionCard {
           ForEach(this.tasks, (task: Task, index: number) => {
             QhTaskRow({
               task: task,
+              selectionMode: this.selection.active,
+              selected: this.selection.active && this.selection.ids.has(task.id),
+              selectionAllowed: !this.selection.active || !isBatchSeries(task),
               categories: this.categories,
               tags: this.tags,
               today: this.today,
@@ -281,6 +297,7 @@ struct TaskCompletedCard {
   @Param completedMode: string = CompletedTasksMode.collapse;
   @Param completedExpanded: boolean = true;
   @Param revision: number = 0;
+  @Param selection: TaskListSelection = new TaskListSelection();
   @Event onToggleCompleted: () => void = () => {};
   @Event onToggleTask: (task: Task) => void = (task: Task) => {};
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
@@ -310,6 +327,9 @@ struct TaskCompletedCard {
           ForEach(this.tasks, (task: Task, index: number) => {
             QhTaskRow({
               task: task,
+              selectionMode: this.selection.active,
+              selected: this.selection.active && this.selection.ids.has(task.id),
+              selectionAllowed: !this.selection.active || !isBatchSeries(task),
               categories: this.categories,
               tags: this.tags,
               today: this.today,
@@ -349,6 +369,7 @@ struct FutureGroupCard {
   @Param completedMode: string = CompletedTasksMode.collapse;
   @Param completedExpanded: boolean = true;
   @Param revision: number = 0;
+  @Param selection: TaskListSelection = new TaskListSelection();
   @Event onToggleTask: (task: Task) => void = (task: Task) => {};
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
   @Event onQuickActions: (task: Task) => void = (task: Task) => {};
@@ -368,6 +389,9 @@ struct FutureGroupCard {
         ForEach(this.group.active, (task: Task, index: number) => {
           QhTaskRow({
             task: task,
+            selectionMode: this.selection.active,
+            selected: this.selection.active && this.selection.ids.has(task.id),
+            selectionAllowed: !this.selection.active || !isBatchSeries(task),
             categories: this.categories,
             tags: this.tags,
             today: this.today,
@@ -412,6 +436,9 @@ struct FutureGroupCard {
             ForEach(this.group.completed, (task: Task, index: number) => {
               QhTaskRow({
                 task: task,
+                selectionMode: this.selection.active,
+                selected: this.selection.active && this.selection.ids.has(task.id),
+                selectionAllowed: !this.selection.active || !isBatchSeries(task),
                 categories: this.categories,
                 tags: this.tags,
                 today: this.today,

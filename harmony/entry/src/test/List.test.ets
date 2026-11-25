@@ -13,6 +13,7 @@ import taskViewLogicTest from './TaskViewLogic.test';
 import taskManagementLogicTest from './TaskManagementLogic.test';
 import taskFilterLogicTest from './TaskFilterLogic.test';
 import authFormLogicTest from './AuthFormLogic.test';
+import taskBatchLogicTest from './TaskBatchLogic.test';
 import taskHttpMapperTest from './TaskHttpMapper.test';
 import syncConflictLogicTest from './SyncConflictLogic.test';
 import syncCursorLogicTest from './SyncCursorLogic.test';
@@ -41,6 +42,7 @@ export default function testsuite() {
   taskManagementLogicTest();
   taskFilterLogicTest();
   authFormLogicTest();
+  taskBatchLogicTest();
   taskHttpMapperTest();
   syncConflictLogicTest();
   syncCursorLogicTest();

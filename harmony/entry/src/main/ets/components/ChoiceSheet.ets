@@ -44,26 +44,34 @@ export struct ChoiceSheet {
           .fontSize(QhType.titleLargeSize)
           .fontWeight(QhWeights.semibold)
           .fontColor(qhColors(this.dark).ink)
-        ForEach(this.options, (option: string, index: number) => {
-          Row({ space: QhSpacing.xs }) {
-            Text(option)
-              .layoutWeight(1)
-              .fontSize(QhType.bodyLargeSize)
-              .fontColor(qhColors(this.dark).ink)
-            if (index === this.selectedIndex) {
-              QhIcon({ name: 'check', color: qhColors(this.dark).primary, iconSize: 18 })
-            }
+        Scroll() {
+          Column() {
+            ForEach(this.options, (option: string, index: number) => {
+              Row({ space: QhSpacing.xs }) {
+                Text(option)
+                  .layoutWeight(1)
+                  .fontSize(QhType.bodyLargeSize)
+                  .fontColor(qhColors(this.dark).ink)
+                if (index === this.selectedIndex) {
+                  QhIcon({ name: 'check', color: qhColors(this.dark).primary, iconSize: 18 })
+                }
+              }
+              .width('100%')
+              .height(52)
+              .padding({ left: QhSpacing.md, right: QhSpacing.md })
+              .borderRadius(QhRadius.md)
+              .backgroundColor(index === this.selectedIndex ? qhColors(this.dark).primarySoft : qhColors(this.dark).transparent)
+              .onClick(() => {
+                this.onSelect(index);
+              })
+              .accessibilityText(option)
+            }, (option: string, index: number) => `${index}-${option}`)
           }
           .width('100%')
-          .height(52)
-          .padding({ left: QhSpacing.md, right: QhSpacing.md })
-          .borderRadius(QhRadius.md)
-          .backgroundColor(index === this.selectedIndex ? qhColors(this.dark).primarySoft : qhColors(this.dark).transparent)
-          .onClick(() => {
-            this.onSelect(index);
-          })
-          .accessibilityText(option)
-        }, (option: string, index: number) => `${index}-${option}`)
+        }
+        .width('100%')
+        .constraintSize({ maxHeight: '60%' })
+        .scrollBar(BarState.Auto)
         Row().height(QhSpacing.sm)
       }
       .width('100%')

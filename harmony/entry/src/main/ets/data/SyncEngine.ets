@@ -742,53 +742,49 @@ export class SyncEngine {
       change.entityId.length === 0 || changeRevision <= 0) {
       return 0;
     }
-    const existing = await this.repository.getTaskIncludingDeleted(change.entityId);
-    const tags = await this.repository.getTags();
-    if (existing === undefined) {
-      if (change.entity === undefined) {
-        return 0;
-      }
-      const mapped = taskFromApiJson(change.entity, tags, changeRevision, undefined, Date.now());
-      if (mapped === undefined) {
-        return 0;
-      }
-      await this.repository.applyRemoteTask(mapped);
-      return 1;
-    }
     if (change.entity === undefined) {
       return 0;
     }
+    const entity = change.entity;
+    const tags = await this.repository.getTags();
     const deviceId = await this.settings.getDeviceId();
-    const decision = remoteApplyDecision(existing, change.entity, changeRevision, deviceId);
-    if (decision === RemoteApplyDecision.ignore) {
-      return 0;
-    }
-    if (decision === RemoteApplyDecision.acknowledge) {
-      await this.repository.acknowledgeSelfChange(
-        existing.id,
-        finiteRevision(change.entity.version),
-        changeRevision,
-        typeof change.entity.updatedBy === 'string' ? change.entity.updatedBy : ''
-      );
-      return 1;
-    }
-    if (decision === RemoteApplyDecision.conflict) {
-      const previous = parseStoredConflict(existing.conflictJson);
-      if (previous !== undefined && previous.revision >= changeRevision) {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const existing = await this.repository.getTaskIncludingDeleted(change.entityId);
+      if (existing !== undefined) {
+        const decision = remoteApplyDecision(existing, entity, changeRevision, deviceId);
+        if (decision === RemoteApplyDecision.ignore) {
+          return 0;
+        }
+        if (decision === RemoteApplyDecision.acknowledge) {
+          await this.repository.acknowledgeSelfChange(
+            existing.id,
+            finiteRevision(entity.version),
+            changeRevision,
+            typeof entity.updatedBy === 'string' ? entity.updatedBy : ''
+          );
+          return 1;
+        }
+        if (decision === RemoteApplyDecision.conflict) {
+          const previous = parseStoredConflict(existing.conflictJson);
+          if (previous !== undefined && previous.revision >= changeRevision) {
+            return 0;
+          }
+          await this.repository.saveConflictSnapshot(
+            existing.id,
+            serializeConflict(new ConflictSnapshot(changeRevision, entity))
+          );
+          return 1;
+        }
+      }
+      const mapped = taskFromApiJson(entity, tags, changeRevision, existing, Date.now());
+      if (mapped === undefined) {
         return 0;
       }
-      await this.repository.saveConflictSnapshot(
-        existing.id,
-        serializeConflict(new ConflictSnapshot(changeRevision, change.entity))
-      );
-      return 1;
+      if (await this.repository.applyPulledTask(mapped, existing)) {
+        return 1;
+      }
     }
-    const mapped = taskFromApiJson(change.entity, tags, changeRevision, existing, Date.now());
-    if (mapped === undefined) {
-      return 0;
-    }
-    await this.repository.applyRemoteTask(mapped);
-    return 1;
+    throw new Error('任务正在更新，请稍后同步。');
   }
 
   private async mergeMetadata(metadata: MetadataResponseJson): Promise<void> {

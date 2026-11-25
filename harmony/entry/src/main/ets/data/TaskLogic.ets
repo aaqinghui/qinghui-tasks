@@ -113,6 +113,14 @@ export function cloneTask(task: Task): Task {
   return copy;
 }
 
+export function withLocalTaskEdit(task: Task, previous: Task, now: number = Date.now()): Task {
+  const copy = cloneTask(task);
+  copy.updatedAt = Math.max(now, previous.updatedAt + 1);
+  copy.version = previous.version + 1;
+  copy.dirty = true;
+  return copy;
+}
+
 export function withCompleted(task: Task, completed: boolean, now: number = Date.now()): Task {
   const copy = cloneTask(task);
   copy.completed = completed;

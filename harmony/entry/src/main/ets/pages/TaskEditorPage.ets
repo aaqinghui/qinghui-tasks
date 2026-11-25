@@ -12,7 +12,10 @@ import { canSaveTask, cloneTask, todayIso } from '../data/TaskLogic';
 import {
   buildEditorSignature,
   editorDateLabel,
-  normalizeIdList
+  endDateAfterReschedule,
+  normalizeIdList,
+  projectTagIds,
+  withTaskProject
 } from '../data/TaskEditorLogic';
 import { Task, TaskCategory, TaskPriority, TaskProject, TaskTag } from '../data/TaskModels';
 import { TaskRepository } from '../data/TaskRepository';
@@ -231,10 +234,9 @@ export struct TaskEditorPage {
     this.saving = true;
     this.saveError = '';
     try {
-      const updated = cloneTask(this.task);
+      let updated = cloneTask(this.task);
       updated.title = this.title.trim();
       updated.note = this.note.trim();
-      updated.projectId = this.projectId;
       updated.categoryId = this.categoryId;
       updated.scheduleDate = this.scheduleDate;
       updated.scheduleTime = this.scheduleTime;
@@ -248,6 +250,7 @@ export struct TaskEditorPage {
       updated.checklistJson = encodeChecklistItems(this.checklistItems);
       updated.remindersJson = encodeReminderTimes(this.reminderTimes);
       updated.tagIds = this.tagIds.slice();
+      updated = withTaskProject(updated, this.projectId, projectTagIds(this.tags, this.projectId));
       let saved: Task;
       if (this.isRepeatOccurrence && !this.editWholeSeries) {
         updated.repeatJson = this.repeatSeries.repeatJson;
@@ -1344,6 +1347,7 @@ export struct TaskEditorPage {
             this.showDatePicker = false;
           },
           onSelect: (date: string) => {
+            this.endDate = endDateAfterReschedule(this.scheduleDate, this.endDate, date);
             this.scheduleDate = date;
             this.notifyDirty();
             this.showDatePicker = false;
