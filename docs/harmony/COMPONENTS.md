@@ -22,6 +22,7 @@
 | 选择 | `QhRadioButton` | selected |
 | 输入 | `QhTextField` | 单行、多行、错误、禁用 |
 | 导航 | `QhTopBar` | 21/27 标题、13/18 或 11/15 mutedStrong 副标题 |
+| 导航 | `QhMenu` | 锚定短菜单、当前值、单选、禁用、一级与二级 |
 | 导航 | `QhBottomBar` | 任务、矩阵、日历 |
 | 导航 | `QhSegmented` | 列表/日/月底层分段 |
 | 反馈 | `QhDialog` / `QhSnackbar` | 确认、撤销和错误提示 |
@@ -59,6 +60,15 @@
 - `color` 通过图形滤镜覆盖 SVG 描边，不在资源中固化颜色；
 - `QhIconButton`、`QhTaskCheckbox`、空态和底栏均复用它；
 - `QhGlyph` 只保留旧名称包装，页面调用为 0。
+
+### QhMenu
+
+- 复用 `QhIconButton`、`QhIcon` 和 `QhDivider`。ArkUI Popup 优先对齐按钮尾侧并贴近下缘，空间不足时避边并允许滚动。
+- 标准字号首选宽 216vp，大字号上限 304vp，分别读取 `QhControl.menuWidth` 和 `QhControl.menuMaxWidth`。面板圆角读取 `QhRadius.lg`（16vp）。
+- 使用页面 Surface、Ink、MutedStrong 和品牌色。浅色状态文字使用品牌按压色，深色状态文字用 Ink 提亮品牌色。
+- 每行最小高度 48vp，标签换行，大字号时当前值换到下一行。选中同时用勾选图标和无障碍状态表达，禁用由 ArkUI 停止响应。
+- 从二级返回时向一级入口请求焦点。外点或关闭一级时回到三点按钮。打开选择面板或搜索时，焦点交给对应标题或输入框。
+- 调试 `GalleryAbility` 的“导航控件”展示动作、当前值、可选和禁用状态。用页顶浅/深开关、示例的清辉蓝/海松青切换和系统字号查看效果。
 
 ### QhCalendarMonthGrid
 
