@@ -164,6 +164,8 @@ Authorization: Bearer <session-token>
 0。一次写入同时指定新清单和有效顺序时，新值适用于目标清单。`PATCH /tasks/{id}`
 可显式写入 0。比较规则和备份映射见 `docs/DATA_MODEL.md` 的“清单内手动排序”。
 
+独立截止日、当日手选计划、个人模板、标签写入和软删除恢复的新增兼容协议见[个人计划与清单整理](adr/0002-personal-planning.md)。
+
 ### 元数据
 
 | 方法 | 路径 |

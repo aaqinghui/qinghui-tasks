@@ -82,6 +82,8 @@ workspace -> sync_change (oplog)
 | `repeat` | `recurrence_rule` |
 | `sort` | `sort_order` |
 
+可选交付日期 `deadlineDate`、每日计划有序引用、模板相对日和恢复语义见[个人计划与清单整理](adr/0002-personal-planning.md)。
+
 ### 清单内手动排序
 
 同一工作区内，手动顺序属于任务所在的清单，只在具体清单（含收集箱）的手动排序视图使用。
