@@ -398,7 +398,7 @@ def main() -> int:
         }, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
-    print("PASS: fresh install and v1/v2/v3 -> v5 database upgrades")
+    print("PASS: fresh install, v1/v2/v3/v4 -> v5 upgrades and migration retry")
     return 0
 
 
