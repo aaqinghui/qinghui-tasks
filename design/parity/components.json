@@ -26,6 +26,12 @@
       "minTouch": 48
     },
     {
+      "name": "QhMenu",
+      "variants": ["action", "choice", "submenu"],
+      "states": ["default", "pressed", "selected", "disabled"],
+      "minTouch": 48
+    },
+    {
       "name": "QhFloatingActionButton",
       "variants": ["primary"],
       "states": ["default", "pressed", "disabled"],

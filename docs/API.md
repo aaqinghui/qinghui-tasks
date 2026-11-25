@@ -164,15 +164,36 @@ Authorization: Bearer <session-token>
 0。一次写入同时指定新清单和有效顺序时，新值适用于目标清单。`PATCH /tasks/{id}`
 可显式写入 0。比较规则和备份映射见 `docs/DATA_MODEL.md` 的“清单内手动排序”。
 
+独立截止日、当日手选计划、个人模板、标签写入和软删除恢复的新增兼容协议见[个人计划与清单整理](adr/0002-personal-planning.md)。
+
 ### 元数据
 
 | 方法 | 路径 |
 | --- | --- |
 | GET | `/metadata` | 读取项目、分类、文件夹、看板列和筛选器 |
 | POST | `/filters/sync` | 按 `updatedAt`/`version` 合并命名筛选器，返回 tombstone 状态 |
+| POST | `/projects` | 用客户端稳定 ID 创建个人清单，可无任务 |
+| PATCH | `/projects/{id}` | 按清单版本改名 |
 
-项目、文件夹、分类、标签和看板列的独立 CRUD 接口仍是后续扩展点；当前由
-`/metadata` 读取，项目/标签在创建任务时按 `projectId/tagIds/tagNames` 自动补齐。
+空清单创建和改名是 A4 服务端契约，客户端管理页在下一批接入。文件夹、分类、标签及看板列由
+`/metadata` 读取，命名筛选器沿用独立同步入口。旧端创建任务时仍可按 `projectId/tagIds/tagNames` 补齐项目及标签。
+
+#### 空清单的创建和改名
+
+两条写接口均使用登录会话的工作区。客户端在首次本地编辑时生成稳定的清单 ID 和 `mutationId`，记录编辑时间（epoch 毫秒）和基版本，重试沿用原命令。下例将一份空清单从“读书”改名为“阅读计划”。
+
+```json
+{"id":"list_123","name":"读书","mutationId":"project-create-001","baseVersion":0,"updatedAt":1790000000000,"updatedBy":"device-A"}
+```
+
+```json
+{"name":"阅读计划","mutationId":"project-rename-002","baseVersion":1,"updatedAt":1790000001000,"updatedBy":"device-A"}
+```
+
+- 创建时提供 `id` 和基版本 0，成功返回 201。改名的 ID 在路径中，基版本必须等于当前正版本，成功返回 200。`name` 去首尾空白后为 1–120 个字符；ID 为 1–64 个字符，不含斜杠、控制字符或单独的路径点段。`mutationId` 为 8–128 字节。设备来源可通过 `updatedBy` 或 `X-Device-Id` 指定。
+- 两种回执均为 `{"revision":7,"project":{"id":"list_123","name":"阅读计划","version":2,"modifiedAt":1790000001000}}`，其中 `modifiedAt` 来自服务端。相同工作区、相同幂等键和同一操作意图返回首次状态码与回执，即使清单后来又被改名。复用键更换目标、名称或基版本返回 409 `MUTATION_REUSED`。
+- 同 ID 再创建或旧版本改名返回 409 `CONFLICT`，附当前清单快照。名称相同且基版本正确时保留版本与 revision。普通清单缺失或已删除返回 404 `NOT_FOUND`，收集箱 `inbox` 保留系统名称。
+- 有效写入在同一事务更新清单、工作区 revision、变更日志及回执。空清单出现在 `GET /metadata` 的 `projects`。新客户端可在 `POST /sync/pull` 传 `"includeProjects":true`，按同一游标收到 `entityType:"project"`、`operation:"upsert"` 的名称快照。只合并快照里的字段，标签、颜色和归档状态以元数据接口为准。默认拉取沿用旧端任务流。首次从旧版升级应先获取元数据快照，再以其 revision 接续清单变更；保留原有任务拉取进度。
 
 ### 查询
 
