@@ -5,9 +5,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-class TaskRepository(context: Context) {
+class TaskRepository(
+    context: Context,
+    databaseName: String = "qinghui_tasks.db",
+) {
     private val appContext = context.applicationContext
-    private val database = TaskDatabase(context.applicationContext)
+    private val database = TaskDatabase(appContext, databaseName)
 
     suspend fun all(includeDeleted: Boolean = false): List<Task> = withContext(Dispatchers.IO) { database.all(includeDeleted) }
 
@@ -19,6 +22,13 @@ class TaskRepository(context: Context) {
     suspend fun upsertAll(tasks: List<Task>) = withContext(Dispatchers.IO) {
         database.upsertAll(tasks)
         TaskEvents.notifyChanged(appContext)
+    }
+
+    internal suspend fun editTaskRows(
+        ids: Set<String>,
+        plan: (List<Task>) -> TaskEditBatch,
+    ): TaskEditBatch = withContext(Dispatchers.IO) {
+        database.editTaskRows(ids, plan).also { if (it.edits.isNotEmpty()) TaskEvents.notifyChanged(appContext) }
     }
 
     suspend fun insertMissing(tasks: List<Task>): Int = withContext(Dispatchers.IO) {

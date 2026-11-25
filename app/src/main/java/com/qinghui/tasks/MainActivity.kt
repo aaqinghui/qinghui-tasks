@@ -86,7 +86,6 @@ import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskFilterCriteria
 import com.qinghui.tasks.data.TaskFilterDateScope
 import com.qinghui.tasks.data.matches
-import com.qinghui.tasks.data.occurrencesFor
 import com.qinghui.tasks.data.ProjectTag
 import com.qinghui.tasks.data.TaskTagIds
 import com.qinghui.tasks.data.TaskPriority
@@ -95,7 +94,6 @@ import com.qinghui.tasks.data.TaskRepository
 import com.qinghui.tasks.data.ExternalEventOccurrence
 import com.qinghui.tasks.data.asCalendarTask
 import com.qinghui.tasks.data.isExternalCalendarTask
-import com.qinghui.tasks.data.repeatOccurrences
 import com.qinghui.tasks.data.repeatOccurrence
 import com.qinghui.tasks.data.supportsRepeatExpansion
 import com.qinghui.tasks.commands.TaskCommandCoordinator
@@ -288,7 +286,6 @@ private fun QinghuiApp(
         mutableStateOf(TaskSortMode.entries.firstOrNull { it.name == initialUiState.taskSortMode } ?: TaskSortMode.Date)
     }
     var calendarModeMenuExpanded by remember { mutableStateOf(false) }
-    var taskMenuExpanded by remember { mutableStateOf(false) }
     var showSortOptions by remember { mutableStateOf(false) }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     var showQuickAdd by remember { mutableStateOf(false) }
@@ -736,79 +733,6 @@ private fun QinghuiApp(
                 )
         } + externalCalendarTasks
     }
-    fun computeVisibleTasks(targetTab: TaskTab): List<Task> {
-        val today = Task.today()
-        val actualTodayDate = LocalDate.parse(today)
-        val upcomingEnd = actualTodayDate.plusDays(7)
-        val candidates = when (targetTab) {
-            TaskTab.Today -> todayTaskOccurrences(tasks, actualTodayDate)
-            TaskTab.Upcoming -> tasks.flatMap { task ->
-                if (task.supportsRepeatExpansion()) task.repeatOccurrences(actualTodayDate.plusDays(1), upcomingEnd) else listOf(task)
-            }
-            TaskTab.Calendar -> tasks.flatMap { task ->
-                if (task.supportsRepeatExpansion()) calendarRepeatOccurrences(task, calendarRange.first, calendarRange.second) else listOf(task)
-            } + externalCalendarTasks
-            else -> tasks
-        }
-        val taskById = tasks.associateBy { it.id }
-        val projectById = projects.associateBy { it.id }
-        return candidates.asSequence()
-            .filter { task ->
-                when (targetTab) {
-                    TaskTab.Inbox -> task.projectId == "inbox" &&
-                        (selectedCategory == "全部" || task.categoryId == selectedCategory) &&
-                        (selectedTagId == "全部" || selectedTagId in task.tagIds)
-                    TaskTab.Today -> !task.isAbandoned &&
-                        task.scheduleDate.isNotBlank() &&
-                        calendarTaskCoversDate(task, actualTodayDate)
-                    TaskTab.Upcoming -> !task.isAbandoned &&
-                        calendarTaskOverlaps(task, actualTodayDate.plusDays(1), upcomingEnd)
-                    TaskTab.Calendar -> {
-                        val categoryMatches = isExternalCalendarTask(task) ||
-                            calendarCategoryIds.isEmpty() || task.categoryId in calendarCategoryIds
-                        val projectMatches = isExternalCalendarTask(task) ||
-                            calendarProjectId == "全部" || task.projectId == calendarProjectId
-                        val tagMatches = isExternalCalendarTask(task) ||
-                            calendarTagId == "全部" || calendarTagId in task.tagIds
-                        !task.isAbandoned && categoryMatches && projectMatches && tagMatches &&
-                            calendarTaskOverlaps(task, calendarRange.first, calendarRange.second)
-                    }
-                    TaskTab.Matrix -> {
-                        val categoryMatches = calendarCategoryIds.isEmpty() || task.categoryId in calendarCategoryIds
-                        val projectMatches = calendarProjectId == "全部" || task.projectId == calendarProjectId
-                        val tagMatches = calendarTagId == "全部" || calendarTagId in task.tagIds
-                        !task.completed && !task.isAbandoned && categoryMatches && projectMatches && tagMatches
-                    }
-                    TaskTab.Lists -> {
-                        val projectActive = selectedProjectId != "全部" || projectById[task.projectId]?.archived != true
-                        projectActive &&
-                            (selectedProjectId == "全部" || task.projectId == selectedProjectId) &&
-                            (selectedCategory == "全部" || task.categoryId == selectedCategory) &&
-                            (selectedTagId == "全部" || selectedTagId in task.tagIds)
-                    }
-                }
-            }
-            .filter { task ->
-                targetTab !in setOf(TaskTab.Inbox, TaskTab.Lists) ||
-                    (
-                        (selectedPriority == "全部" || task.priority.wireValue == selectedPriority) &&
-                            selectedDateScope.matches(task, actualTodayDate)
-                        )
-            }
-            .filter {
-                query.isBlank() || it.title.contains(query, true) || it.note.contains(query, true) || it.url.contains(query, true) ||
-                    it.checklistItems.any { checklistItem -> checklistItem.title.contains(query, true) } ||
-                    it.tagIds.any { tagId -> projectById[it.projectId]?.tags?.firstOrNull { tag -> tag.id == tagId }?.name?.contains(query, true) == true } ||
-                    kanbanStatusLabel(it.kanbanStatus, kanbanStatuses, it.projectId).contains(query, true)
-            }
-            .toList()
-            .sortedWith(
-                taskListComparator(
-                    if (targetTab in setOf(TaskTab.Inbox, TaskTab.Lists)) taskSortMode else TaskSortMode.Date,
-                    taskById,
-                ),
-            )
-    }
     val taskFilterTags = remember(projects) {
         projects.flatMap { it.tags }
             .distinctBy { it.id }
@@ -823,6 +747,10 @@ private fun QinghuiApp(
         priority = selectedPriority,
         dateScope = selectedDateScope,
         includeCompleted = includeCompletedFilter,
+    )
+    fun computeVisibleTasks(targetTab: TaskTab): List<Task> = visibleTasksForPage(
+        targetTab, tasks, projects, kanbanStatuses, currentFilterCriteria, query, taskSortMode,
+        calendarRange, calendarCategoryIds, calendarProjectId, calendarTagId, externalCalendarTasks,
     )
     val taskPageTasks = remember(
         tasks,
@@ -845,35 +773,7 @@ private fun QinghuiApp(
         categories,
     ) {
         if (activeSavedFilter != null) {
-            val today = LocalDate.now()
-            tasks.flatMap { task ->
-                activeSavedFilter.criteria.occurrencesFor(task, today)
-            }
-                .filter { task ->
-                    activeSavedFilter.criteria.matches(task, today) &&
-                        (
-                            query.isBlank() ||
-                                task.title.contains(query, true) ||
-                                task.note.contains(query, true) ||
-                                task.url.contains(query, true) ||
-                                task.checklistItems.any { it.title.contains(query, true) } ||
-                                task.tagIds.any { tagId ->
-                                    projects.firstOrNull { it.id == task.projectId }
-                                        ?.tags
-                                        ?.firstOrNull { it.id == tagId }
-                                        ?.name
-                                        ?.contains(query, true) == true
-                                } ||
-                                kanbanStatusLabel(task.kanbanStatus, kanbanStatuses, task.projectId)
-                                    .contains(query, true)
-                            )
-                }
-                .sortedWith(
-                    taskListComparator(
-                        if (activeSavedFilter.criteria.projectId == "全部") TaskSortMode.Date else taskSortMode,
-                        tasks.associateBy { it.id },
-                    ),
-                )
+            visibleTasksForSavedFilter(tasks, projects, kanbanStatuses, activeSavedFilter.criteria, query, taskSortMode)
         } else {
             computeVisibleTasks(taskTab)
         }
@@ -1078,6 +978,13 @@ private fun QinghuiApp(
         mainSection = MainSection.Tasks
     }
 
+    val organization = rememberTaskOrganizationState(taskCommands, snackbarHostState) {
+        requestReminderAccess(it)
+        refresh()
+        requestSync(manual = false)
+    }
+    LaunchedEffect(mainSection, taskTab, selectedProjectId, activeFilterId, query) { organization.exit() }
+
     val drawerVisible = drawerState.currentValue != DrawerValue.Closed
     val backState = ShellBackState(
         showCompletedTasks = showCompletedTasks,
@@ -1105,9 +1012,10 @@ private fun QinghuiApp(
             null -> Unit
         }
     }
+    BackHandler(enabled = organization.selecting, onBack = organization::exit)
     ModalNavigationDrawer(
         drawerState = drawerState,
-        gesturesEnabled = !searchOpen &&
+        gesturesEnabled = !organization.selecting && !searchOpen &&
             !settingsShellState.navigation.isOpen &&
             !showCompletedTasks &&
             !showManagement,
@@ -1207,7 +1115,9 @@ private fun QinghuiApp(
         },
         snackbarHost = { QhSnackbarHost(snackbarHostState) },
         bottomBar = {
-            if (visibleMainSections.size > 1) {
+            if (organization.selecting) {
+                TaskOrganizationActions(organization)
+            } else if (visibleMainSections.size > 1) {
                 QhBottomBar(
                     items = visibleMainSections.map { section ->
                         QhBottomBarItem(
@@ -1227,7 +1137,7 @@ private fun QinghuiApp(
             }
         },
         floatingActionButton = {
-            if (mainSection != MainSection.Calendar || !calendarDayExpanded) {
+            if (!organization.selecting && (mainSection != MainSection.Calendar || !calendarDayExpanded)) {
                 FloatingActionButton(
                     onClick = {
                         quickAddTitle = ""
@@ -1264,30 +1174,41 @@ private fun QinghuiApp(
                 when (activeSection) {
                     MainSection.Tasks -> {
                     Column(Modifier.fillMaxSize()) {
-                        TaskPageHeader(
-                            currentTab = taskTab,
-                            title = if (query.isNotBlank()) {
-                                "搜索"
-                            } else {
-                                activeSavedFilter?.name
-                                    ?: taskPageTitle(taskTab, selectedProjectId, projects)
-                            },
-                            pendingCount = currentTasks.count { !it.completed } +
-                                if (taskTab == TaskTab.Today) todayOverdueTasks.size else 0,
-                            filterSummary = (activeSavedFilter?.criteria ?: currentFilterCriteria)
-                                .summary(projects, categories, taskFilterTags),
-                            filterActive = activeSavedFilter != null ||
-                                currentFilterCriteria != TaskFilterCriteria(),
-                            query = query,
-                            searchOpen = searchOpen,
-                            onOpenDrawer = { scope.launch { drawerState.open() } },
-                            onOpenFilter = { showTaskFilter = true },
-                            onToggleSearch = {
-                                if (searchOpen) closeSearch() else searchOpen = true
-                            },
-                            onQueryChange = { query = it },
-                            onShowSort = { showSortOptions = true },
-                        )
+                        if (organization.selecting) {
+                            TaskOrganizationHeader(organization.selected.size, organization::exit)
+                        } else {
+                            TaskPageHeader(
+                                currentTab = taskTab,
+                                title = if (query.isNotBlank()) {
+                                    "搜索"
+                                } else {
+                                    activeSavedFilter?.name
+                                        ?: taskPageTitle(taskTab, selectedProjectId, projects)
+                                },
+                                pendingCount = currentTasks.count { !it.completed } +
+                                    if (taskTab == TaskTab.Today) todayOverdueTasks.size else 0,
+                                filterSummary = (activeSavedFilter?.criteria ?: currentFilterCriteria)
+                                    .summary(projects, categories, taskFilterTags),
+                                filterActive = activeSavedFilter != null ||
+                                    currentFilterCriteria != TaskFilterCriteria(),
+                                query = query,
+                                searchOpen = searchOpen,
+                                onOpenDrawer = { scope.launch { drawerState.open() } },
+                                onOpenFilter = { showTaskFilter = true },
+                                onToggleSearch = {
+                                    if (searchOpen) closeSearch() else searchOpen = true
+                                },
+                                onQueryChange = { query = it },
+                                onShowSort = { showSortOptions = true },
+                                onStartSelection = if (currentTasks.isNotEmpty() ||
+                                    (taskTab == TaskTab.Today && todayOverdueTasks.isNotEmpty())
+                                ) ({
+                                    focusManager.clearFocus(force = true)
+                                    keyboardController?.hide()
+                                    organization.start()
+                                }) else null,
+                            )
+                        }
                         key(
                             taskTab,
                             selectedProjectId,
@@ -1317,6 +1238,7 @@ private fun QinghuiApp(
                                     moveOverdueTasks(overdueTasks, LocalDate.parse(targetDate))
                                 },
                                 modifier = Modifier.weight(1f),
+                                organization = organization,
                             )
                         }
                     }
@@ -1414,6 +1336,7 @@ private fun QinghuiApp(
             }
         }
     }
+    TaskOrganizationDialogs(organization, taskPageTasks, projects)
     if (showSortOptions) {
         TaskSortDialog(
             selected = taskSortMode,

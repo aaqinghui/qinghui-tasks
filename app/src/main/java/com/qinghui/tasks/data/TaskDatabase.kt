@@ -234,6 +234,43 @@ class TaskDatabase(
         }
     }
 
+    internal fun editTaskRows(
+        ids: Set<String>,
+        plan: (List<Task>) -> TaskEditBatch,
+    ): TaskEditBatch = editTaskRows(
+        load = { db ->
+            ids.chunked(400).flatMap { chunk ->
+                val placeholders = chunk.joinToString(",") { "?" }
+                db.query("tasks", null, "id IN ($placeholders)", chunk.toTypedArray(), null, null, null)
+                    .use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.toTask()) } }
+            }
+        },
+        plan = plan,
+    )
+
+    private fun editTaskRows(
+        load: (SQLiteDatabase) -> List<Task>,
+        plan: (List<Task>) -> TaskEditBatch,
+    ): TaskEditBatch {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val batch = plan(load(db))
+            val now = System.currentTimeMillis()
+            val edits = batch.edits.map { (before, after) ->
+                val updated = after.copy(updatedAt = maxOf(now, before.updatedAt + 1), dirty = true)
+                check(db.update("tasks", updated.toValues(), "id = ?", arrayOf(updated.id)) == 1) {
+                    "保存任务失败，请重试"
+                }
+                TaskRowEdit(before, updated)
+            }
+            db.setTransactionSuccessful()
+            return batch.copy(edits = edits)
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     fun insertMissing(tasks: List<Task>): Int {
         val db = writableDatabase
         var inserted = 0

@@ -124,10 +124,7 @@ data class Task(
         return copy(repeatJson = repeat.toString(), updatedAt = System.currentTimeMillis(), dirty = true)
     }
 
-    fun withRepeatInstanceEdits(date: String, occurrence: Task): Task {
-        val repeat = runCatching { JSONObject(repeatJson) }.getOrElse { JSONObject() }
-        val instances = repeat.optJSONObject("instances") ?: JSONObject()
-        val state = instances.optJSONObject(date) ?: JSONObject()
+    fun withRepeatInstanceEdits(date: String, occurrence: Task): Task = withRepeatOverride(date) { state ->
         state.put("title", occurrence.title.trim())
         state.put("note", occurrence.note)
         if (occurrence.dueDate.isNotBlank()) state.put("date", occurrence.dueDate)
@@ -142,6 +139,13 @@ data class Task(
         if (occurrence.kanbanStatus.isBlank()) state.put("kanbanStatus", JSONObject.NULL) else state.put("kanbanStatus", occurrence.kanbanStatus)
         state.put("categoryId", occurrence.categoryId)
         state.put("projectId", occurrence.projectId)
+    }
+
+    internal fun withRepeatOverride(date: String, edit: (JSONObject) -> Unit): Task {
+        val repeat = runCatching { JSONObject(repeatJson) }.getOrElse { JSONObject() }
+        val instances = repeat.optJSONObject("instances") ?: JSONObject()
+        val state = instances.optJSONObject(date) ?: JSONObject()
+        edit(state)
         state.put("modifiedAt", LocalDate.now().toString())
         instances.put(date, state)
         repeat.put("instances", instances)

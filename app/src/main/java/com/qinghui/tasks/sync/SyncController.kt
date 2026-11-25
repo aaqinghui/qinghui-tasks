@@ -9,6 +9,7 @@ import com.qinghui.tasks.data.TaskBackup
 import com.qinghui.tasks.data.TaskBackupPayload
 import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskRepository
+import com.qinghui.tasks.data.TaskWorkspace
 import com.qinghui.tasks.data.mergeSavedFilters
 import com.qinghui.tasks.notifications.NotificationScheduler
 import kotlinx.coroutines.CoroutineScope
@@ -702,7 +703,7 @@ internal class SyncController(
         }
     }
 
-    private suspend fun clearLocalAccountData() {
+    private suspend fun clearLocalAccountData() = TaskWorkspace.clear {
         val localTaskIds = runCatching {
             repository.all(includeDeleted = true).map { it.id }
         }.getOrDefault(emptyList())

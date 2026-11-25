@@ -3,7 +3,6 @@ package com.qinghui.tasks.commands
 import com.qinghui.tasks.calendarTaskStart
 import com.qinghui.tasks.data.Task
 import java.time.LocalDate
-import java.time.temporal.ChronoUnit
 
 internal data class TaskCompletionPlan(
     val updatedTask: Task,
@@ -104,27 +103,16 @@ internal fun planOverdueTaskMoves(
 ): OverdueTasksPlan {
     val updates = linkedMapOf<String, Task>()
     overdueTasks.forEach { overdueTask ->
-        val startDate = calendarTaskStart(overdueTask) ?: return@forEach
-        val dayShift = ChronoUnit.DAYS.between(startDate, targetDate)
-        val shiftedEndDate = if (overdueTask.endDate.isBlank()) {
-            ""
-        } else {
-            val endDate = runCatching { LocalDate.parse(overdueTask.endDate) }.getOrElse { startDate }
-            endDate.plusDays(dayShift).toString()
-        }
-        val movedOccurrence = overdueTask.copy(
-            dueDate = targetDate.toString(),
-            endDate = shiftedEndDate,
-            updatedAt = System.currentTimeMillis(),
-            dirty = true,
-        )
+        if (calendarTaskStart(overdueTask) == null) return@forEach
+        val movedOccurrence = overdueTask.rescheduledTo(targetDate)
+        if (movedOccurrence == overdueTask) return@forEach
         val seriesId = overdueTask.repeatSeriesId
         val instanceDate = overdueTask.repeatInstanceDate
         if (seriesId != null && instanceDate != null) {
             val series = updates[seriesId] ?: allTasks.firstOrNull { it.id == seriesId } ?: return@forEach
             updates[seriesId] = series.withRepeatInstanceEdits(instanceDate, movedOccurrence)
         } else {
-            updates[overdueTask.id] = movedOccurrence
+            updates[overdueTask.id] = movedOccurrence.copy(updatedAt = System.currentTimeMillis(), dirty = true)
         }
     }
     val tasks = updates.values.toList()

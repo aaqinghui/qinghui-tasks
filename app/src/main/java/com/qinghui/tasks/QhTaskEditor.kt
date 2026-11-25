@@ -64,6 +64,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.qinghui.tasks.data.ProjectTag
+import com.qinghui.tasks.commands.taskKanbanForProject
+import com.qinghui.tasks.commands.taskTagsForProject
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskChecklistItem
@@ -330,9 +332,11 @@ internal fun QhTaskEditor(
                             saving = saving,
                             onClose = ::requestDismiss,
                             onProjectSelected = { item ->
-                                projectId = item.id
-                                val availableIds = item.tags.mapTo(mutableSetOf()) { it.id }
-                                updateTagIds(tagIds.filter { it in availableIds })
+                                if (projectId != item.id) {
+                                    projectId = item.id
+                                    updateTagIds(taskTagsForProject(tagIds, item))
+                                    kanbanStatus = taskKanbanForProject(kanbanStatus, kanbanStatuses, item.id)
+                                }
                             },
                             onPrioritySelected = { priority = it },
                             onAdvanced = { showAdvanced = true },

@@ -77,6 +77,7 @@ internal fun QhTaskRow(
     modifier: Modifier = Modifier,
     showDivider: Boolean = true,
     selected: Boolean = false,
+    selectionChecked: Boolean? = null,
 ) {
     val context = LocalContext.current
     val largeFont = LocalDensity.current.fontScale >= 1.5f
@@ -88,7 +89,7 @@ internal fun QhTaskRow(
     }
     var actionsExpanded by remember(task.id) { mutableStateOf(false) }
     val rowInteraction = remember { MutableInteractionSource() }
-    val rowBackground = if (selected) BlueSoft.copy(alpha = 0.45f) else Color.Transparent
+    val rowBackground = if (selected || selectionChecked == true) BlueSoft.copy(alpha = 0.45f) else Color.Transparent
     Column(modifier.fillMaxWidth().padding(start = if (task.parentId.isNullOrBlank()) 0.dp else QhSpacing.lg)) {
         Row(
             modifier = Modifier.fillMaxWidth()
@@ -126,6 +127,13 @@ internal fun QhTaskRow(
                             modifier = Modifier.size(QhIconSize.md),
                         )
                     }
+                } else if (selectionChecked != null) {
+                    QhTaskCheckbox(
+                        checked = selectionChecked,
+                        tint = Blue,
+                        onCheckedChange = { onToggle() },
+                        contentDescription = if (selectionChecked) "取消选择：${task.title}" else "选择：${task.title}",
+                    )
                 } else {
                     QhTaskCheckbox(
                         checked = task.completed,
@@ -253,7 +261,7 @@ internal fun QhTaskRow(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        if (task.url.isNotBlank()) {
+                        if (selectionChecked == null && task.url.isNotBlank()) {
                             QhIcon(
                                 QhIcons.Filled.Link,
                                 contentDescription = "打开任务链接",

@@ -52,10 +52,12 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.qinghui.tasks.commands.selectionId
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskProject
+import com.qinghui.tasks.data.isExternalCalendarTask
 
 @Composable
 internal fun TaskPageHeader(
@@ -71,6 +73,7 @@ internal fun TaskPageHeader(
     onToggleSearch: () -> Unit,
     onQueryChange: (String) -> Unit,
     onShowSort: () -> Unit,
+    onStartSelection: (() -> Unit)? = null,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val currentSearchOpen = searchOpen && LocalMainPageActive.current
@@ -110,6 +113,14 @@ internal fun TaskPageHeader(
                         )
                         HorizontalDivider()
                     }
+                    DropdownMenuItem(
+                        text = { Text("多选") },
+                        enabled = onStartSelection != null,
+                        onClick = {
+                            menuExpanded = false
+                            onStartSelection?.invoke()
+                        },
+                    )
                     DropdownMenuItem(
                         text = { Text(if (currentSearchOpen) "关闭搜索" else "搜索任务") },
                         onClick = { menuExpanded = false; onToggleSearch() },
@@ -207,6 +218,7 @@ internal fun TaskPageContent(
     onSkipOccurrence: (Task) -> Unit,
     onMoveOverdue: (List<Task>, String) -> Unit,
     modifier: Modifier = Modifier,
+    organization: TaskOrganizationState? = null,
 ) {
     val actualToday = Task.today()
     val (active, completed) = remember(currentTasks) {
@@ -270,6 +282,7 @@ internal fun TaskPageContent(
             else -> "任务"
         }
     }
+    val rowActions = TaskPageRowActions(onTaskToggle, onTaskEdit, onTaskQuickActions, onSkipOccurrence)
     val listState = rememberLazyListState()
     var completedExpanded by rememberSaveable(currentTab, selectedDate) {
         mutableStateOf(completedMode == CompletedTasksMode.Show)
@@ -301,8 +314,8 @@ internal fun TaskPageContent(
                     title = "已过期",
                     count = overdue.size,
                     accentColor = HighRed,
-                    actionLabel = "顺延",
-                    onAction = { onMoveOverdue(overdue, actualToday) },
+                    actionLabel = if (organization?.selecting == true) null else "顺延",
+                    onAction = if (organization?.selecting == true) null else ({ onMoveOverdue(overdue, actualToday) }),
                 )
             }
             itemsIndexed(overdue, key = { _, task -> "overdue-${task.id}" }) { index, task ->
@@ -310,16 +323,14 @@ internal fun TaskPageContent(
                     isLast = index == overdue.lastIndex,
                     modifier = Modifier.animateItem(),
                 ) {
-                    QhTaskRow(
+                    TaskPageRow(
                         task = task,
                         categories = categories,
                         projects = projects,
                         kanbanStatuses = kanbanStatuses,
                         referenceDate = actualToday,
-                        onToggle = { onTaskToggle(task) },
-                        onEdit = { onTaskEdit(task) },
-                        onSkipInstance = task.repeatInstanceDate?.let { { onSkipOccurrence(task) } },
-                        onQuickActions = { onTaskQuickActions(task) },
+                        actions = rowActions,
+                        organization = organization,
                         showDivider = index != overdue.lastIndex,
                     )
                 }
@@ -346,16 +357,14 @@ internal fun TaskPageContent(
                 isLast = index == active.lastIndex,
                 modifier = Modifier.animateItem(),
             ) {
-                QhTaskRow(
+                TaskPageRow(
                     task = task,
                     categories = categories,
                     projects = projects,
                     kanbanStatuses = kanbanStatuses,
                     referenceDate = actualToday,
-                    onToggle = { onTaskToggle(task) },
-                    onEdit = { onTaskEdit(task) },
-                    onSkipInstance = task.repeatInstanceDate?.let { { onSkipOccurrence(task) } },
-                    onQuickActions = { onTaskQuickActions(task) },
+                    actions = rowActions,
+                    organization = organization,
                     showDivider = index != active.lastIndex,
                 )
             }
@@ -380,16 +389,14 @@ internal fun TaskPageContent(
                         isLast = index == completed.lastIndex,
                         modifier = Modifier.animateItem(),
                     ) {
-                        QhTaskRow(
+                        TaskPageRow(
                             task = task,
                             categories = categories,
                             projects = projects,
                             kanbanStatuses = kanbanStatuses,
                             referenceDate = actualToday,
-                            onToggle = { onTaskToggle(task) },
-                            onEdit = { onTaskEdit(task) },
-                            onSkipInstance = null,
-                            onQuickActions = { onTaskQuickActions(task) },
+                            actions = rowActions,
+                            organization = organization,
                             showDivider = index != completed.lastIndex,
                         )
                     }
@@ -397,6 +404,43 @@ internal fun TaskPageContent(
             }
         }
     }
+}
+
+private data class TaskPageRowActions(
+    val onToggle: (Task) -> Unit,
+    val onEdit: (Task) -> Unit,
+    val onQuickActions: (Task) -> Unit,
+    val onSkip: (Task) -> Unit,
+)
+
+@Composable
+private fun TaskPageRow(
+    task: Task,
+    categories: List<TaskCategory>,
+    projects: List<TaskProject>,
+    kanbanStatuses: List<TaskKanbanStatus>,
+    referenceDate: String,
+    actions: TaskPageRowActions,
+    organization: TaskOrganizationState?,
+    showDivider: Boolean,
+) {
+    val selecting = organization?.selecting == true && !isExternalCalendarTask(task)
+    val activate: () -> Unit = { if (selecting) organization?.toggle(task) else actions.onEdit(task) }
+    QhTaskRow(
+        task = task,
+        categories = categories,
+        projects = projects,
+        kanbanStatuses = kanbanStatuses,
+        referenceDate = referenceDate,
+        onToggle = { if (selecting) organization?.toggle(task) else actions.onToggle(task) },
+        onEdit = activate,
+        onSkipInstance = if (!selecting && !task.completed && task.repeatInstanceDate != null) {
+            { actions.onSkip(task) }
+        } else null,
+        onQuickActions = if (selecting) null else ({ actions.onQuickActions(task) }),
+        showDivider = showDivider,
+        selectionChecked = if (selecting) task.selectionId() in organization?.selected.orEmpty() else null,
+    )
 }
 
 @Composable

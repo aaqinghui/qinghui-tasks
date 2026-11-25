@@ -2,8 +2,14 @@ package com.qinghui.tasks.commands
 
 import android.content.Context
 import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.data.TaskEditBatch
 import com.qinghui.tasks.data.TaskRepository
+import com.qinghui.tasks.data.TaskWorkspace
 import com.qinghui.tasks.notifications.NotificationScheduler
+import com.qinghui.tasks.sync.TaskKanbanStatusStore
+import com.qinghui.tasks.sync.TaskProjectStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 internal data class TaskCommandOutcome(
@@ -13,11 +19,62 @@ internal data class TaskCommandOutcome(
     val applied: Boolean = true,
 )
 
+internal data class TaskOrganizationOutcome(
+    val batch: TaskEditBatch,
+    val reminderAccessTasks: List<Task> = emptyList(),
+    val reminderUpdateFailed: Boolean = false,
+)
+
 internal class TaskCommandCoordinator(
     context: Context,
     private val repository: TaskRepository,
 ) {
     private val appContext = context.applicationContext
+
+    suspend fun organizeTasks(
+        workspaceGeneration: Long,
+        selected: Set<TaskSelectionId>,
+        action: TaskOrganizationAction,
+        includeSeries: Boolean,
+    ): TaskOrganizationOutcome = TaskWorkspace.edit(workspaceGeneration) {
+        withContext(Dispatchers.IO) {
+            val destination = (action as? TaskOrganizationAction.Move)?.let { move ->
+                TaskProjectStore(appContext).all().firstOrNull { it.id == move.projectId && !it.archived }
+                    ?: error("目标清单已不可用")
+            }
+            val statuses = destination?.let { TaskKanbanStatusStore(appContext).all() }.orEmpty()
+            val batch = repository.editTaskRows(selected.mapTo(hashSetOf()) { it.taskId }) { rows ->
+                planTaskOrganization(selected, rows, action, destination, statuses, includeSeries)
+            }
+            updateOrganizationReminders(batch)
+        }
+    }
+
+    suspend fun undoOrganization(workspaceGeneration: Long, batch: TaskEditBatch): TaskOrganizationOutcome =
+        TaskWorkspace.edit(workspaceGeneration) {
+            withContext(Dispatchers.IO) {
+                val restored = repository.editTaskRows(batch.edits.mapTo(hashSetOf()) { it.after.id }) { rows ->
+                    planUndoTaskOrganization(batch, rows)
+                }
+                updateOrganizationReminders(restored)
+            }
+        }
+
+    private fun updateOrganizationReminders(batch: TaskEditBatch): TaskOrganizationOutcome {
+        val reminderTasks = mutableListOf<Task>()
+        var failed = false
+        for ((before, task) in batch.edits) {
+            if (!before.hasReminderTimeConfiguration && !task.hasReminderTimeConfiguration) continue
+            runCatching {
+                NotificationScheduler.cancel(appContext, task.id)
+                if (!task.completed && task.hasReminderTimeConfiguration) {
+                    NotificationScheduler.schedule(appContext, task)
+                    reminderTasks += task
+                }
+            }.onFailure { failed = true }
+        }
+        return TaskOrganizationOutcome(batch, reminderTasks, failed)
+    }
 
     suspend fun createTask(task: Task): TaskCommandOutcome {
         repository.save(task)

@@ -1,0 +1,25 @@
+package com.qinghui.tasks.data
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+internal object TaskWorkspace {
+    private val mutex = Mutex()
+    private val currentGeneration = MutableStateFlow(0L)
+    val generation = currentGeneration.asStateFlow()
+
+    suspend fun <T> edit(expectedGeneration: Long, block: suspend () -> T): T = mutex.withLock {
+        check(currentGeneration.value == expectedGeneration) { "工作区已切换，请重新选择任务" }
+        block()
+    }
+
+    suspend fun clear(block: suspend () -> Unit) = mutex.withLock {
+        try {
+            block()
+        } finally {
+            currentGeneration.value += 1
+        }
+    }
+}
