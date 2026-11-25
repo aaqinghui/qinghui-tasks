@@ -57,6 +57,29 @@ export default function taskOrderLogicTest() {
       expect(concreteProjectId(TaskView.todayView())).assertEqual('');
     });
 
+    it('placesCrossGroupChildrenInTheirOwnSectionAndKeepsParentIds', 0, () => {
+      const data = new TaskViewData();
+      const a = orderedTask('a', 1024);
+      const parent = orderedTask('p', 2048);
+      const pinnedChild = orderedTask('c');
+      pinnedChild.parentId = parent.id;
+      pinnedChild.pinned = true;
+      const completedChild = orderedTask('done');
+      completedChild.parentId = parent.id;
+      completedChild.completed = true;
+      data.current = [parent, pinnedChild, a];
+      data.completed = [completedChild];
+
+      applyTaskListSort(data, TaskSortMode.manual);
+
+      expect(ids(data.current)).assertEqual('c,a,p');
+      expect(ids(data.completed)).assertEqual('done');
+      expect(data.taskDepths.has(pinnedChild.id)).assertFalse();
+      expect(data.taskDepths.has(completedChild.id)).assertFalse();
+      expect(pinnedChild.parentId).assertEqual('p');
+      expect(completedChild.parentId).assertEqual('p');
+    });
+
     it('updatesOnlyDraggedTaskWhenSpaceExists', 0, () => {
       const tasks = [orderedTask('a', 1024), orderedTask('b', 3072), orderedTask('c')];
       const changes = planTaskReorder(tasks, 'c', 'b', true, 100);

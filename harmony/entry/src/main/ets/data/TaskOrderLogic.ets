@@ -39,10 +39,6 @@ export function compareTaskOrder(left: Task, right: Task): number {
   return left.id < right.id ? -1 : (left.id > right.id ? 1 : 0);
 }
 
-function comparePinnedTaskOrder(left: Task, right: Task): number {
-  return left.pinned !== right.pinned ? (left.pinned ? -1 : 1) : compareTaskOrder(left, right);
-}
-
 export function sameTaskOrderGroup(left: Task, right: Task): boolean {
   return left.projectId === right.projectId && left.parentId === right.parentId &&
     left.pinned === right.pinned && left.completed === right.completed;
@@ -62,14 +58,18 @@ class TaskOutlineNode {
   }
 }
 
-function manualTaskOutline(tasks: Task[], data: TaskViewData): Task[] {
-  const ordered = tasks.slice().sort(comparePinnedTaskOrder);
-  const ids = new Set<string>(tasks.map((task: Task) => task.id));
+function outlineTaskGroup(tasks: Task[], data: TaskViewData): Task[] {
+  const ordered = tasks.slice().sort(compareTaskOrder);
+  const byId = new Map<string, Task>();
+  tasks.forEach((task: Task) => {
+    byId.set(task.id, task);
+  });
   const children = new Map<string, Task[]>();
   const groups = new Map<string, Task[]>();
   const roots: Task[] = [];
   ordered.forEach((task: Task) => {
-    if (task.parentId !== task.id && ids.has(task.parentId)) {
+    const parent = byId.get(task.parentId);
+    if (parent !== undefined && parent.id !== task.id && parent.projectId === task.projectId) {
       const siblings = children.get(task.parentId) ?? [];
       siblings.push(task);
       children.set(task.parentId, siblings);
@@ -116,6 +116,12 @@ function manualTaskOutline(tasks: Task[], data: TaskViewData): Task[] {
   // Legacy backups can contain a parent cycle. Each row still appears once.
   ordered.forEach(visit);
   return result;
+}
+
+function manualTaskOutline(tasks: Task[], data: TaskViewData): Task[] {
+  const pinned = tasks.filter((task: Task) => task.pinned);
+  const unpinned = tasks.filter((task: Task) => !task.pinned);
+  return outlineTaskGroup(pinned, data).concat(outlineTaskGroup(unpinned, data));
 }
 
 export function applyTaskListSort(data: TaskViewData, mode: string): void {
