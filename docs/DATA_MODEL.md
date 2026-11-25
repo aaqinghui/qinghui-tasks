@@ -82,6 +82,8 @@ workspace -> sync_change (oplog)
 | `repeat` | `recurrence_rule` |
 | `sort` | `sort_order` |
 
+可选交付日期 `deadlineDate`、每日计划有序引用、模板相对日和恢复语义见[个人计划与清单整理](adr/0002-personal-planning.md)。
+
 ### 清单内手动排序
 
 同一工作区内，手动顺序属于任务所在的清单，只在具体清单（含收集箱）的手动排序视图使用。
@@ -105,6 +107,8 @@ workspace -> sync_change (oplog)
 `archived`, `version`, 时间戳。
 
 约束：`inbox` 不可删除；项目删除后任务迁移到 inbox，不删任务。
+
+客户端生成的清单 ID 在所属工作区内稳定，普通清单可以先于任何任务创建。首次写入版本为 1，之后每次有效改名递增版本。名称变化与同工作区任务共享 revision 序列。A4 服务端按工作区记录清单写入回执，保留原请求意图、原始编辑时间及已确认的名称、版本和 revision，用于断线重试。细节见 `docs/API.md`。
 
 ### project_folder
 
