@@ -1,3 +1,6 @@
+import { DayPlanPage } from './DayPlanPage';
+import { DayPlanItem } from '../data/OrganizerModels';
+import { addHandPickedTasks } from '../data/DayPlanLogic';
 import { common, ConfigurationConstant } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { KeyboardAvoidMode, uiAppearance, window } from '@kit.ArkUI';
@@ -823,6 +826,9 @@ struct Index {
     }
   }
 
+  private todayPlan: DayPlanItem[] = [];
+  private todayPlanDate: string = '';
+
   private async reload(): Promise<void> {
     const repository = TaskRepository.shared();
     const today = todayIso();
@@ -830,6 +836,8 @@ struct Index {
     this.projects = await repository.getProjects();
     this.categories = await repository.getCategories();
     this.tags = await repository.getTags();
+    this.todayPlan = await repository.dayPlan(today);
+    this.todayPlanDate = today;
     this.savedFilters = sanitizeSavedFilters(
       await repository.getTaskFilters(),
       this.projects,
@@ -854,7 +862,8 @@ struct Index {
     this.inboxCount = countActiveTasks(
       this.tasks.filter((task: Task) => task.projectId === 'inbox')
     );
-    this.todayCount = countTodayTasks(this.tasks, today);
+    this.todayCount = this.selectedView.type === TaskView.today && this.activeFilterId.length === 0
+      ? this.viewData.activeCount() : countTodayTasks(this.tasks, today);
     this.upcomingCount = futureActiveTaskCount(this.tasks, today);
     this.completedCount = this.tasks.filter((task: Task) =>
       !task.deleted && task.completed).length;
@@ -917,6 +926,10 @@ struct Index {
       pageCriteria,
       today
     );
+    if (this.selectedView.type === TaskView.today && this.activeFilterId.length === 0 &&
+      this.todayPlanDate === today) {
+      addHandPickedTasks(data, this.tasks, this.projects, this.todayPlan);
+    }
     if (this.taskOrderProjectId().length > 0) {
       applyTaskListSort(data, this.taskSortMode);
     }
@@ -2436,6 +2449,7 @@ struct Index {
             onSearch: () => {
               this.openTaskSearch();
             },
+            onPlanToday: () => { this.pathStack.pushPathByName('dayPlan', todayIso(), true); },
             onSelectTasks: () => {
               this.startTaskSelection();
             },
@@ -2977,6 +2991,18 @@ struct Index {
         this.pathStack.pop();
         return true;
       })
+    } else if (name === 'dayPlan') {
+      NavDestination() {
+        DayPlanPage({
+          date: param as string, dark: this.dark, tasks: this.tasks, projects: this.projects,
+          onClose: () => { this.pathStack.pop(); },
+          onSaved: () => {
+            this.pathStack.pop();
+            this.showSnackbar('今天的计划已保存', '', '');
+          }
+        })
+      }
+      .hideTitleBar(true)
     } else if (name === 'search') {
         NavDestination() {
           TaskSearchPage({

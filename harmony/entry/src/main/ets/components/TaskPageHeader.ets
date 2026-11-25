@@ -38,6 +38,7 @@ export struct TaskPageHeader {
   @Param busy: boolean = false;
   @Event onCancelSelection: () => void = () => {};
   @Event onMenu: () => void = () => {};
+  @Event onPlanToday: () => void = () => {};
   @Event onSearch: () => void = () => {};
   @Event onSelectTasks: () => void = () => {};
   @Event onSort: () => void = () => {};
@@ -156,6 +157,11 @@ export struct TaskPageHeader {
         bottom: 10
       })
       .alignItems(VerticalAlign.Center)
+      Row() {
+        QhTextButton({ label: '安排今天', dark: this.dark, isEnabled: this.actionsEnabled, onTap: this.onPlanToday })
+      }
+      .width('100%')
+      .padding({ left: QhSpacing.sm })
     }
     if (this.showFilter) {
       TaskFilterBar({

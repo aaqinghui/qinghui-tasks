@@ -26,6 +26,7 @@ import formLaunchLogicTest from './FormLaunchLogic.test';
 import backgroundSyncPolicyTest from './BackgroundSyncPolicy.test';
 import syncRunCoordinatorTest from './SyncRunCoordinator.test';
 import timeWheelLogicTest from './TimeWheelLogic.test';
+import dayPlanLogicTest from './DayPlanLogic.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -56,4 +57,5 @@ export default function testsuite() {
   backgroundSyncPolicyTest();
   syncRunCoordinatorTest();
   timeWheelLogicTest();
+  dayPlanLogicTest();
 }
