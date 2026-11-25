@@ -75,6 +75,8 @@ type taskPatch struct {
 	TagNames       *[]string         `json:"tagNames"`
 	Tags           *[]tagInput       `json:"tags"`
 	Repeat         json.RawMessage   `json:"repeat"`
+
+	SortOrderExplicit bool `json:"sortOrderExplicit"`
 }
 
 type completeRequest struct {

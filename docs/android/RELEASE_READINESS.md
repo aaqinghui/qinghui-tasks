@@ -1,6 +1,6 @@
 # Android 发布就绪审计
 
-审计日期：2026-11-17
+审计日期：2026-11-17（最终集成复核：2026-11-18）
 分支：`android`
 原始发布审计基线：`035ec91 Merge branch 'main' into android`
 P0 主壳拆分复核基线：`86526ba`
@@ -67,7 +67,7 @@ P0 设置/外部日历复核基线：`d2b5bc6`
 | versionCode | `20` |
 | APK | `app-release.apk` |
 | 大小 | `2,128,068` bytes |
-| SHA-256 | `27b2ae9288d4d0d81dee4596d4972f84ddb2cb4f07ebd6cbeceba6b10f7624d4` |
+| SHA-256 | `2c4ebefc1667ca9c5e1d843ffc51ba60960aaf4011801ba65c742a75c5f113be` |
 | 签名 | Android Debug 证书，`CN=Android Debug` |
 | 证书 SHA-256 | `0037e95b83935cd4e70093f1099ecb8a68e9f2935db0d21f901cf95ff0e6767d` |
 | 冷启动 | `COLD`，约 1560ms（`emulator-5556`，设置/外部日历复核） |
@@ -413,3 +413,29 @@ schema、备份 JSON、同步协议或正式签名配置。
   `09-restart-recovered.png`
 - 390×844 逻辑视口，原始截图 1170×2532
 - 完整运行方式与限制见 `docs/android/EXTERNAL_CALENDAR_E2E.md`
+
+## 12. 2026-11-18 最终集成复核
+
+集成树：`main`，包含 Android 性能重构合并提交 `1e6dd51`。
+
+| 检查 | 结果 |
+| --- | --- |
+| `./gradlew :app:testDebugUnitTest` | 105/105，0 failure / 0 error |
+| `./gradlew :app:lintDebug` | 0 error，83 warning，4 hint |
+| Debug / Release / AndroidTest / device-tests 构建 | 全部通过 |
+| `InteractionRegressionTest` | 46/46，89.192 秒 |
+| `DevicePerformanceTest` 导航/展开 | 未通过：点击最大 326.25ms，Tab P95 63.78ms，展开 P95 66.25ms |
+| `DevicePerformanceTest` 快速录入 | 单独运行通过，三个焦点位置 IME 间隙均为 0px；整套运行偶发窗口状态失败 |
+| 外部日历真实链路 | 8/8 场景通过，9 张截图 |
+| 页面金标 | 390×844 重新生成并通过结构检查 |
+| `android_main_activity_audit.sh` | 通过，`MainActivity.kt` 1994/2000 行 |
+| `qh_usage_audit.sh --strict` | 通过，组件欠账全部为 0 |
+
+性能逐帧结果：Compose layout P95 `0.09ms`、draw P95 `15.89ms`、GPU P95
+`26.62ms`。GPU 单阶段已超过 25ms，当前模拟器的 guest EGL 为 `emulation`，
+不能作为实体机结论；完整证据见
+`docs/android/evidence/performance/500-task-2026-11-18/`。
+
+最终 Release APK：`2,128,068` bytes，SHA-256
+`2c4ebefc1667ca9c5e1d843ffc51ba60960aaf4011801ba65c742a75c5f113be`。
+仍使用 Android Debug 证书，只能作为装机试用包，不能作为正式商店分发包。
