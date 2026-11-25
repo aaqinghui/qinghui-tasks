@@ -1,3 +1,5 @@
+import { OrganizerSync, pendingNewIds } from './OrganizerSync';
+import { OrganizerKind, OrganizerPending } from './OrganizerModels';
 import { common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
@@ -10,6 +12,7 @@ import {
   ConflictSnapshot,
   FiltersRequestJson,
   MetadataResponseJson,
+  MetadataTagJson,
   PullChangeJson,
   PushConflictJson,
   PushMutationJson,
@@ -34,7 +37,6 @@ import {
   filterFromRemote,
   filterToRemote,
   remoteCategory,
-  remoteTagList,
   taskFromApiJson,
   taskToApiJson
 } from './TaskHttpMapper';
@@ -54,7 +56,7 @@ import {
   shouldPushTask,
   stableMutationId
 } from './SyncCursorLogic';
-import { TaskProject } from './TaskModels';
+import { TaskProject, TaskTag } from './TaskModels';
 import { TaskRepository } from './TaskRepository';
 import { SavedTaskFilter } from './TaskFilterLogic';
 import { publishTaskChanged } from './TaskChangeBus';
@@ -265,7 +267,8 @@ export class SyncEngine {
     if (await this.repository.dirtyTaskCount() > 0) {
       return true;
     }
-    return (await this.repository.getConflictedTasks()).length > 0;
+    return (await this.repository.getConflictedTasks()).length > 0 ||
+      (await this.repository.pendingOrganization()).length > 0;
   }
 
   async authenticate(
@@ -520,7 +523,6 @@ export class SyncEngine {
     this.publish(runningOutcome);
     try {
       const result = await this.executeSync(secure.token, account, foregroundOnly);
-      await this.settings.setLastRevision(result.revision);
       this.publish(result);
       return result;
     } catch (error) {
@@ -555,6 +557,8 @@ export class SyncEngine {
   ): Promise<SyncOutcome> {
     const client = await this.client();
     await this.mergeMetadata(await client.metadata(token));
+    const organizer = new OrganizerSync(this.repository, client, token);
+    const organizationPulled = await organizer.pull();
 
     let revision = await this.settings.getLastRevision();
     let pulled = 0;
@@ -599,13 +603,17 @@ export class SyncEngine {
       publishTaskChanged('', 'sync-pull', false);
     }
 
-    let pushed = 0;
+    let pushed = await organizer.push([OrganizerKind.project, OrganizerKind.tag]);
+    const pending = await this.repository.pendingOrganization();
+    const unsentProjects = pendingNewIds(pending, OrganizerKind.project);
+    const unsentTags = pendingNewIds(pending, OrganizerKind.tag);
     let pushConflicts = 0;
     const dirtyTasks = await this.repository.getDirtySyncTasks();
     const deviceId = await this.settings.getDeviceId();
     for (let index = 0; index < dirtyTasks.length; index += 1) {
       const task = dirtyTasks[index];
-      if (!shouldPushTask(task)) {
+      if (!shouldPushTask(task) || unsentProjects.has(task.projectId) ||
+        task.tagIds.some((tagId: string) => unsentTags.has(tagId))) {
         continue;
       }
       const tags = await this.repository.getTags();
@@ -677,6 +685,7 @@ export class SyncEngine {
       }
     }
 
+    pushed += await organizer.push([OrganizerKind.dayPlan, OrganizerKind.listTemplate]);
     const localFilters = await this.repository.getDirtyTaskFilters();
     const filterPayload: FiltersRequestJson = {
       filters: localFilters.map((filter: SavedTaskFilter) => filterToRemote(filter))
@@ -695,7 +704,10 @@ export class SyncEngine {
     await this.mergeMetadata(await client.metadata(token));
     const conflicts = await this.repository.getConflictedTasks();
     const remainingDirty = await this.repository.dirtyTaskCount();
-    const conflictCount = Math.max(pushConflicts, conflicts.length);
+    const remainingOrganization = await this.repository.pendingOrganization();
+    const organizerConflicts = remainingOrganization.filter((item: OrganizerPending) => item.remote !== undefined);
+    const conflictCount = Math.max(pushConflicts, conflicts.length) + organizerConflicts.length;
+    pulled += organizationPulled;
     const message = conflictCount > 0
       ? `同步完成，${conflictCount} 个冲突待处理。`
       : (foregroundOnly
@@ -703,8 +715,8 @@ export class SyncEngine {
         : `同步成功：拉取 ${pulled}，推送 ${pushed}。`);
     const outcome = new SyncOutcome(
       conflictCount > 0 ? SyncTaskStatus.conflict : SyncTaskStatus.success,
-      remainingDirty > 0 && conflictCount === 0
-        ? `仍有 ${remainingDirty} 个任务等待同步。`
+      (remainingDirty > 0 || remainingOrganization.length > 0) && conflictCount === 0
+        ? `仍有 ${remainingDirty} 个任务和 ${remainingOrganization.length} 条组织数据等待同步。`
         : message,
       pulled,
       pushed,
@@ -789,6 +801,7 @@ export class SyncEngine {
 
   private async mergeMetadata(metadata: MetadataResponseJson): Promise<void> {
     const projects = Array.isArray(metadata.projects) ? metadata.projects : [];
+    const revision = finiteRevision(metadata.revision);
     for (let projectIndex = 0; projectIndex < projects.length; projectIndex += 1) {
       const row = projects[projectIndex];
       const id = typeof row.id === 'string' ? row.id : '';
@@ -802,15 +815,16 @@ export class SyncEngine {
         row.archived === true,
         typeof row.modifiedAt === 'number' ? row.modifiedAt : 0
       );
-      try {
-        await this.repository.upsertSyncProject(project);
-      } catch (error) {
+      await this.repository.upsertSyncProject(project, finiteRevision(row.version), revision);
+      const tags: MetadataTagJson[] = Array.isArray(row.tags) ? row.tags : [];
+      for (const tag of tags) {
+        if (typeof tag.id !== 'string' || tag.id.length === 0 ||
+          typeof tag.name !== 'string' || tag.name.trim().length === 0) {
+          continue;
+        }
+        await this.repository.upsertSyncTag(new TaskTag(tag.id, id, tag.name.trim(), tag.color ?? ''),
+          finiteRevision(tag.version), revision, finiteRevision(tag.modifiedAt));
       }
-    }
-    const existingTags = await this.repository.getTags();
-    const allTags = remoteTagList(projects, existingTags);
-    for (let index = 0; index < allTags.length; index += 1) {
-      await this.repository.upsertSyncTag(allTags[index]);
     }
     const categories = Array.isArray(metadata.categories) ? metadata.categories : [];
     for (let categoryIndex = 0; categoryIndex < categories.length; categoryIndex += 1) {

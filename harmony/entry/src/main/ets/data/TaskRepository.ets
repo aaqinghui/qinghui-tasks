@@ -1,3 +1,8 @@
+import {
+  DayPlanData, DayPlanItem, OrganizerChange, OrganizerCommand, OrganizerEntity, OrganizerKind,
+  OrganizerPending, ProjectOrganizerData, TagOrganizerData
+} from './OrganizerModels';
+import { OrganizerStore } from './OrganizerStore';
 import { common } from '@kit.AbilityKit';
 import { relationalStore } from '@kit.ArkData';
 import { normalizeTaskSortOrder, Task, TaskCategory, TaskProject, TaskTag, TaskView, TaskViewData } from './TaskModels';
@@ -37,7 +42,7 @@ import {
 import { planTaskReorder, sameTaskOrderGroup } from './TaskOrderLogic';
 
 const DATABASE_NAME: string = 'qinghui_tasks.db';
-const DATABASE_VERSION: number = 6;
+const DATABASE_VERSION: number = 7;
 const DEFAULT_PROJECT_ID: string = 'inbox';
 const DEFAULT_CATEGORY_ID: string = 'life';
 
@@ -144,6 +149,7 @@ export class TaskRepository {
         id TEXT PRIMARY KEY NOT NULL,
         project_id TEXT NOT NULL,
         name TEXT NOT NULL,
+        color TEXT NOT NULL DEFAULT '',
         updated_at INTEGER NOT NULL
       )`
     );
@@ -187,6 +193,7 @@ export class TaskRepository {
       'CREATE INDEX IF NOT EXISTS idx_tasks_project_deleted ON tasks(project_id, deleted)'
     );
     await this.createFilterSchema(store);
+    await this.taskTransaction(OrganizerStore.create, store);
     await store.executeSql(
       `INSERT OR IGNORE INTO projects (id, name, archived, updated_at)
        VALUES (?, ?, 0, ?)`,
@@ -220,20 +227,27 @@ export class TaskRepository {
     }
     if (store.version < 6) {
       await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
-        await this.addTaskColumn(transaction, 'sort_order',
+        await this.addColumn(transaction, 'tasks', 'sort_order',
           'ALTER TABLE tasks ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0');
-        await this.addTaskColumn(transaction, 'deadline_date',
+        await this.addColumn(transaction, 'tasks', 'deadline_date',
           "ALTER TABLE tasks ADD COLUMN deadline_date TEXT NOT NULL DEFAULT ''");
+      }, store);
+    }
+    if (store.version < 7) {
+      await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
+        await OrganizerStore.create(transaction);
+        await this.addColumn(transaction, 'tags', 'color', "ALTER TABLE tags ADD COLUMN color TEXT NOT NULL DEFAULT ''");
       }, store);
     }
   }
 
-  private async addTaskColumn(
+  private async addColumn(
     transaction: relationalStore.Transaction,
+    table: string,
     name: string,
     declaration: string
   ): Promise<void> {
-    const columns = await transaction.querySql("SELECT 1 FROM pragma_table_info('tasks') WHERE name = ?", [name]);
+    const columns = await transaction.querySql('SELECT 1 FROM pragma_table_info(?) WHERE name = ?', [table, name]);
     let exists = false;
     try {
       exists = columns.goToNextRow();
@@ -705,21 +719,25 @@ export class TaskRepository {
     await this.applyRemoteTask(task);
   }
 
-  async upsertSyncProject(project: TaskProject): Promise<void> {
-    await this.requireStore().executeSql(
-      `INSERT INTO projects (id, name, archived, updated_at)
-       VALUES (?, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET
-       name = excluded.name,
-       archived = excluded.archived,
-       updated_at = excluded.updated_at`,
-      [
-        project.id,
-        project.name,
-        project.archived ? 1 : 0,
-        project.updatedAt > 0 ? project.updatedAt : Date.now()
-      ]
-    );
+  async upsertSyncProject(project: TaskProject, version: number, revision: number): Promise<void> {
+    const data: ProjectOrganizerData = { name: project.name };
+    await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
+      if (version > 0) {
+        await OrganizerStore.applyRemote(transaction, {
+          revision: revision,
+          entity: { kind: OrganizerKind.project, id: project.id, version: version, modifiedAt: project.updatedAt, data: data }
+        });
+      } else {
+        await transaction.execute(
+          `INSERT INTO projects (id, name, archived, updated_at) VALUES (?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at
+           WHERE NOT EXISTS (SELECT 1 FROM organizer_entities WHERE kind = 'project' AND id = excluded.id)`,
+          [project.id, project.id === DEFAULT_PROJECT_ID ? '收集箱' : project.name, project.archived ? 1 : 0,
+            project.updatedAt]);
+      }
+      await transaction.execute('UPDATE projects SET archived = ? WHERE id = ? AND ? <> ?',
+        [project.archived ? 1 : 0, project.id, project.id, DEFAULT_PROJECT_ID]);
+    });
   }
 
   async upsertSyncCategory(category: TaskCategory): Promise<void> {
@@ -741,22 +759,104 @@ export class TaskRepository {
     );
   }
 
-  async upsertSyncTag(tag: TaskTag): Promise<void> {
-    await this.requireStore().executeSql(
-      `INSERT INTO tags (id, project_id, name, updated_at)
-       VALUES (?, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET
-       project_id = excluded.project_id,
-       name = excluded.name,
-       updated_at = excluded.updated_at`,
-      [tag.id, tag.projectId, tag.name, Date.now()]
-    );
+  async upsertSyncTag(tag: TaskTag, version: number, revision: number, modifiedAt: number): Promise<void> {
+    const data: TagOrganizerData = { projectId: tag.projectId, name: tag.name, color: tag.color || undefined };
+    await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
+      if (version > 0) {
+        await OrganizerStore.applyRemote(transaction, {
+          revision: revision,
+          entity: { kind: OrganizerKind.tag, id: tag.id, version: version, modifiedAt: modifiedAt, data: data }
+        });
+      } else {
+        await transaction.execute(
+          `INSERT INTO tags (id, project_id, name, color, updated_at) VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET name = excluded.name, color = excluded.color
+           WHERE NOT EXISTS (SELECT 1 FROM organizer_entities WHERE kind = 'tag' AND id = excluded.id)`,
+          [tag.id, tag.projectId, tag.name, tag.color, Date.now()]);
+      }
+    });
+  }
+
+  async organizerEntities(kind: string): Promise<OrganizerEntity[]> {
+    return OrganizerStore.read(this.requireStore(), kind);
+  }
+
+  async dayPlan(date: string): Promise<DayPlanItem[]> {
+    const entities = await OrganizerStore.read(this.requireStore(), OrganizerKind.dayPlan, date);
+    return entities.length === 0 ? [] : (entities[0].data as DayPlanData).items;
+  }
+
+  async saveDayPlan(date: string, items: DayPlanItem[], initial: DayPlanItem[], generation: number): Promise<void> {
+    const data: DayPlanData = { items: items };
+    const expected: DayPlanData = { items: initial };
+    await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
+      this.requireAccount(generation);
+      await OrganizerStore.queue(transaction, OrganizerKind.dayPlan, date, data, JSON.stringify(expected));
+    });
+    publishTaskChanged('', 'day-plan', false);
+  }
+
+  async organizationCursor(): Promise<number> {
+    return OrganizerStore.cursor(this.requireStore());
+  }
+
+  async applyOrganizationPage(changes: OrganizerChange[], cursor: number, generation: number): Promise<number> {
+    const count = await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<number> => {
+      this.requireAccount(generation);
+      let applied = 0;
+      for (const change of changes) {
+        if (await OrganizerStore.applyRemote(transaction, change)) {
+          applied += 1;
+        }
+      }
+      await OrganizerStore.advance(transaction, cursor);
+      return applied;
+    });
+    if (count > 0) {
+      publishTaskChanged('', 'organizer-pull', false);
+    }
+    return count;
+  }
+
+  async pendingOrganization(): Promise<OrganizerPending[]> {
+    return OrganizerStore.pending(this.requireStore());
+  }
+
+  async prepareOrganization(kind: string, id: string, generation: number): Promise<OrganizerCommand | undefined> {
+    return this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<OrganizerCommand | undefined> => {
+      this.requireAccount(generation);
+      return OrganizerStore.prepare(transaction, kind, id);
+    });
+  }
+
+  async settleOrganization(
+    command: OrganizerCommand,
+    change: OrganizerChange | undefined,
+    conflict: boolean,
+    error: string,
+    generation: number
+  ): Promise<void> {
+    await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
+      this.requireAccount(generation);
+      await OrganizerStore.settle(transaction, command, change, conflict, error);
+    });
+    publishTaskChanged('', 'organizer-push', false);
+  }
+
+  async resolveOrganization(kind: string, id: string, keepLocal: boolean, generation: number): Promise<void> {
+    await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
+      this.requireAccount(generation);
+      await OrganizerStore.resolve(transaction, kind, id, keepLocal);
+    });
+    publishTaskChanged('', 'organizer-resolve', false);
   }
 
   async clearAllLocalAccountData(): Promise<void> {
     this.generation += 1;
     const now = Date.now();
     await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
+      await transaction.execute('DELETE FROM organizer_entities');
+      await transaction.execute('DELETE FROM organizer_cursor');
       await transaction.execute('DELETE FROM task_filters');
       await transaction.execute('DELETE FROM tasks');
       await transaction.execute('DELETE FROM tags');
@@ -1084,17 +1184,13 @@ export class TaskRepository {
   }
 
   async upsertProject(project: TaskProject): Promise<void> {
-    const updatedAt = Date.now();
-    project.updatedAt = updatedAt;
-    await this.requireStore().executeSql(
-      `INSERT INTO projects (id, name, archived, updated_at)
-       VALUES (?, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET
-       name = excluded.name,
-       archived = excluded.archived,
-       updated_at = excluded.updated_at`,
-      [project.id, project.name, project.archived ? 1 : 0, updatedAt]
-    );
+    const data: ProjectOrganizerData = { name: project.name };
+    const generation = this.generation;
+    await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
+      this.requireAccount(generation);
+      await OrganizerStore.queue(transaction, OrganizerKind.project, project.id, data);
+    });
+    publishTaskChanged('', 'project-edit', false);
   }
 
   async renameProject(projectId: string, name: string): Promise<boolean> {
@@ -1120,8 +1216,10 @@ export class TaskRepository {
     if (project === undefined) {
       return false;
     }
-    project.archived = archived;
-    await this.upsertProject(project);
+    await this.requireStore().executeSql(
+      'UPDATE projects SET archived = ?, updated_at = ? WHERE id = ?',
+      [archived ? 1 : 0, Date.now(), projectId]);
+    publishTaskChanged('', 'project-archive', false);
     return true;
   }
 
@@ -1174,7 +1272,7 @@ export class TaskRepository {
 
   async getTags(): Promise<TaskTag[]> {
     const result = await this.requireStore().querySql(
-      'SELECT id, project_id, name FROM tags ORDER BY name ASC'
+      'SELECT id, project_id, name, color FROM tags ORDER BY name ASC'
     );
     const items: TaskTag[] = [];
     try {
@@ -1182,7 +1280,8 @@ export class TaskRepository {
         items.push(new TaskTag(
           result.getString(result.getColumnIndex('id')),
           result.getString(result.getColumnIndex('project_id')),
-          result.getString(result.getColumnIndex('name'))
+          result.getString(result.getColumnIndex('name')),
+          result.getString(result.getColumnIndex('color'))
         ));
       }
     } finally {
@@ -1192,15 +1291,22 @@ export class TaskRepository {
   }
 
   async upsertTag(tag: TaskTag): Promise<void> {
-    await this.requireStore().executeSql(
-      `INSERT INTO tags (id, project_id, name, updated_at)
-       VALUES (?, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET
-       project_id = excluded.project_id,
-       name = excluded.name,
-       updated_at = excluded.updated_at`,
-      [tag.id, tag.projectId, tag.name, Date.now()]
-    );
+    const data: TagOrganizerData = { projectId: tag.projectId, name: tag.name, color: tag.color || undefined };
+    const generation = this.generation;
+    await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
+      this.requireAccount(generation);
+      await this.targetProjectTags(transaction, tag.projectId);
+      const result = await transaction.querySql('SELECT project_id FROM tags WHERE id = ?', [tag.id]);
+      try {
+        if (result.goToNextRow() && result.getString(0) !== tag.projectId) {
+          throw new Error('无法更改标签所属清单');
+        }
+      } finally {
+        result.close();
+      }
+      await OrganizerStore.queue(transaction, OrganizerKind.tag, tag.id, data);
+    });
+    publishTaskChanged('', 'tag-edit', false);
   }
 
   async deleteTag(tagId: string): Promise<number> {
@@ -1220,6 +1326,8 @@ export class TaskRepository {
       const tagPredicates = new relationalStore.RdbPredicates('tags');
       tagPredicates.equalTo('id', tagId);
       await store.delete(tagPredicates);
+      await store.executeSql("DELETE FROM organizer_entities WHERE kind = 'tag' AND id = ? AND flight_json = ''",
+        [tagId]);
       for (let index = 0; index < changed.length; index += 1) {
         const predicates = new relationalStore.RdbPredicates('tasks');
         predicates.equalTo('id', changed[index].id);

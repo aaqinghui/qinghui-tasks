@@ -138,6 +138,8 @@ export interface TaskApiJson {
 }
 
 export interface MetadataTagJson {
+  version?: number;
+  modifiedAt?: number;
   id?: string;
   name?: string;
   color?: string;

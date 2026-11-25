@@ -1,4 +1,8 @@
 import {
+  DayPlanData, DayPlanItem, OrganizerKind, OrganizerPending, ProjectOrganizerData
+} from '../data/OrganizerModels';
+import { SyncEngine } from '../data/SyncEngine';
+import {
   QhBorder,
   QhRadius,
   QhSpacing,
@@ -48,6 +52,8 @@ export struct TaskManagementPage {
   @Local tags: TaskTag[] = [];
   @Local filters: SavedTaskFilter[] = [];
   @Local loading: boolean = true;
+  @Local pendingOrganization: OrganizerPending[] = [];
+  @Local syncBusy: boolean = false;
   @Local loadError: string = '';
   @Local notice: string = '';
   @Local editorOpen: boolean = false;
@@ -85,6 +91,7 @@ export struct TaskManagementPage {
       this.projects = await repository.getProjects();
       this.categories = await repository.getCategories();
       this.tags = await repository.getTags();
+      this.pendingOrganization = await repository.pendingOrganization();
       this.filters = sanitizeSavedFilters(
         await repository.getTaskFilters(),
         this.projects,
@@ -95,6 +102,106 @@ export struct TaskManagementPage {
       this.loadError = '清单、筛选器、分类和标签暂时无法读取，请重试。';
     } finally {
       this.loading = false;
+    }
+  }
+
+  private organizationTitle(item: OrganizerPending): string {
+    if (item.kind === OrganizerKind.dayPlan) {
+      return `当日计划 · ${item.id}`;
+    }
+    if (item.kind === OrganizerKind.listTemplate) {
+      return '模板';
+    }
+    return item.kind === OrganizerKind.project ? '清单' : '标签';
+  }
+
+  private organizationDetails(kind: string, data: Object): string {
+    if (kind === OrganizerKind.dayPlan) {
+      const plan = data as DayPlanData;
+      const names = new Map<string, string>();
+      this.tasks.forEach((task: Task) => { names.set(task.id, task.title); });
+      return plan.items.length === 0 ? '空计划' : plan.items.map((item: DayPlanItem) =>
+        (names.get(item.taskId) ?? '已移除的任务') +
+        (item.occurrenceDate === undefined ? '' : `（${item.occurrenceDate}）`)).join(' → ');
+    }
+    return (data as ProjectOrganizerData).name;
+  }
+
+  private async retryOrganization(item?: OrganizerPending, keepLocal: boolean = true): Promise<void> {
+    if (this.syncBusy) {
+      return;
+    }
+    this.syncBusy = true;
+    try {
+      if (item !== undefined) {
+        const repository = TaskRepository.shared();
+        await repository.resolveOrganization(item.kind, item.id, keepLocal, repository.accountGeneration);
+      }
+      const outcome = await SyncEngine.shared().syncNow();
+      this.notice = outcome.message;
+    } catch (error) {
+      this.notice = '无法确认这个条目，请先重试同步。';
+    } finally {
+      this.syncBusy = false;
+      await this.load();
+    }
+  }
+
+  @Builder
+  organizationQueue() {
+    if (this.pendingOrganization.length > 0) {
+      Column({ space: QhSpacing.xs }) {
+        Row() {
+          Text('组织数据同步')
+            .layoutWeight(1)
+            .fontSize(QhType.titleMediumSize).fontColor(qhColors(this.dark).ink)
+          QhTextButton({
+            label: '重试同步', dark: this.dark, isEnabled: !this.syncBusy,
+            onTap: () => { this.retryOrganization(); }
+          })
+        }
+        .width('100%')
+        ForEach(this.pendingOrganization, (item: OrganizerPending) => {
+          Column({ space: QhSpacing.xxs }) {
+            Text(`${this.organizationTitle(item)} · ${item.remote !== undefined ? '有冲突' : '待同步'}`)
+              .fontSize(QhType.labelLargeSize)
+              .fontColor(item.remote !== undefined ? qhColors(this.dark).highRed : qhColors(this.dark).mutedStrong)
+              .width('100%')
+            Text(item.remote !== undefined ?
+              `本机：${this.organizationDetails(item.kind, item.data)}` :
+              this.organizationDetails(item.kind, item.data))
+              .fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).ink).width('100%')
+            if (item.remote !== undefined) {
+              Text(`服务器：${this.organizationDetails(item.kind, item.remote.entity.data)}`)
+                .fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).ink).width('100%')
+              Flex({ wrap: FlexWrap.Wrap }) {
+                QhTextButton({
+                  label: '保留本机', dark: this.dark, isEnabled: !this.syncBusy,
+                  onTap: () => { this.retryOrganization(item, true); }
+                })
+                QhTextButton({
+                  label: '采用服务器', dark: this.dark, isEnabled: !this.syncBusy,
+                  onTap: () => { this.retryOrganization(item, false); }
+                })
+              }
+              .width('100%')
+            } else if (item.error.length > 0) {
+              Text(item.error).fontSize(QhType.labelMediumSize).fontColor(qhColors(this.dark).highRed)
+              QhTextButton({
+                label: '重试此条', dark: this.dark, isEnabled: !this.syncBusy,
+                onTap: () => { this.retryOrganization(item); }
+              })
+            }
+          }
+          .width('100%')
+          .padding(QhSpacing.sm)
+          .backgroundColor(qhColors(this.dark).surface)
+          .borderRadius(QhRadius.md)
+          .alignItems(HorizontalAlign.Start)
+        }, (item: OrganizerPending) => JSON.stringify(item))
+      }
+      .width('100%')
+      .alignItems(HorizontalAlign.Start)
     }
   }
 
@@ -270,8 +377,9 @@ export struct TaskManagementPage {
         }
         await repository.upsertTag(new TaskTag(
           original.id,
-          projectId,
-          normalized
+          original.projectId,
+          normalized,
+          original.color
         ));
         this.notice = `已重命名标签 #${normalized}`;
       }
@@ -930,6 +1038,7 @@ export struct TaskManagementPage {
                   .backgroundColor(qhColors(this.dark).primarySoft)
                   .borderRadius(QhRadius.md)
               }
+              this.organizationQueue()
               if (this.section === ManagementSection.lists) {
                 this.listsSection()
               } else if (this.section === ManagementSection.filters) {

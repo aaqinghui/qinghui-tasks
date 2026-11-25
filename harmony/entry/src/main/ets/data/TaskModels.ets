@@ -124,10 +124,13 @@ export class TaskTag {
   projectId: string;
   name: string;
 
-  constructor(id: string, projectId: string, name: string) {
+  color: string;
+
+  constructor(id: string, projectId: string, name: string, color: string = '') {
     this.id = id;
     this.projectId = projectId;
     this.name = name;
+    this.color = color;
   }
 }
 
