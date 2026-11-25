@@ -68,8 +68,8 @@ export class QhColors {
   drawerScrim: string;
   transparent: string;
 
-  constructor(dark: boolean) {
-    const seed = paletteSeed(activeThemePalette);
+  constructor(dark: boolean, palette: string = activeThemePalette) {
+    const seed = paletteSeed(palette);
     this.primary = seed.primary;
     this.primaryPressed = seed.pressed;
     this.primarySoft = dark ? seed.softDark : seed.softLight;
@@ -97,8 +97,8 @@ export class QhColors {
   }
 }
 
-export function qhColors(dark: boolean): QhColors {
-  return new QhColors(dark);
+export function qhColors(dark: boolean, palette?: string): QhColors {
+  return new QhColors(dark, palette);
 }
 
 export function qhWithAlpha(color: string, alphaHex: string): string {
@@ -111,15 +111,26 @@ export function qhWithAlpha(color: string, alphaHex: string): string {
 export function qhTintedSurface(dark: boolean, strength: number = 0.36): string {
   const surface = dark ? [23, 27, 36] : [255, 255, 255];
   const seed = paletteSeed(activeThemePalette);
-  const softColor = dark ? seed.softDark : seed.softLight;
-  const soft = [
-    parseInt(softColor.substring(1, 3), 16),
-    parseInt(softColor.substring(3, 5), 16),
-    parseInt(softColor.substring(5, 7), 16)
-  ];
+  return mixQhColor(surface, dark ? seed.softDark : seed.softLight, strength);
+}
+
+export function qhAccentContent(colors: QhColors, dark: boolean): string {
+  if (!dark) {
+    return colors.primaryPressed;
+  }
+  return mixQhColor(hexChannels(colors.primary), colors.ink, 0.35);
+}
+
+function hexChannels(color: string): number[] {
+  return [parseInt(color.substring(1, 3), 16), parseInt(color.substring(3, 5), 16),
+    parseInt(color.substring(5, 7), 16)];
+}
+
+function mixQhColor(base: number[], overlay: string, strength: number): string {
+  const other = hexChannels(overlay);
   const ratio = Math.max(0, Math.min(1, strength));
-  const channels = surface.map((value: number, index: number) =>
-    Math.round(value + (soft[index] - value) * ratio));
+  const channels = base.map((value: number, index: number) =>
+    Math.round(value + (other[index] - value) * ratio));
   return `#${channels.map((value: number) =>
     value < 16 ? `0${value.toString(16)}` : value.toString(16)).join('')}`;
 }
@@ -148,6 +159,8 @@ export class QhRadius {
 
 export class QhControl {
   static readonly minTouch: number = 48;
+  static readonly menuWidth: number = 216;
+  static readonly menuMaxWidth: number = 304;
   static readonly topBarHeight: number = 56;
   static readonly matrixHeaderHeight: number = 64;
   static readonly taskFilterRailHeight: number = 46;

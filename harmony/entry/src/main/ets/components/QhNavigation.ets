@@ -25,6 +25,10 @@ export struct QhTopBar {
   @Event onSearch: () => void = () => {};
   @Event onMore: () => void = () => {};
   @Event onAdd: () => void = () => {};
+  @BuilderParam trailingAction: () => void = this.emptyAction;
+
+  @Builder
+  emptyAction() {}
 
   build() {
     Column() {
@@ -116,6 +120,7 @@ export struct QhTopBar {
             }
           }
         }
+        this.trailingAction()
         if (this.showAdd) {
           QhIconButton({
             icon: 'add',

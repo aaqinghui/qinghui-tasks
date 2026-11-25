@@ -132,7 +132,10 @@ export struct QhTextButton {
 export struct QhIconButton {
   @Param icon: string = 'plus';
   @Param label: string = '';
+  @Param focusId: string = '';
   @Param dark: boolean = false;
+  @Param palette: string | undefined = undefined;
+  @Param active: boolean = false;
   @Param isEnabled: boolean = true;
   @Param iconColor: string = '';
   @Param buttonSize: number = QhControl.minTouch;
@@ -146,14 +149,16 @@ export struct QhIconButton {
         name: this.icon,
         color: this.iconColor.length > 0
           ? this.iconColor
-          : qhColors(this.dark).mutedStrong,
+          : qhColors(this.dark, this.palette).mutedStrong,
         iconSize: this.iconSize
       })
     }
+    .id(this.focusId)
     .width(this.buttonSize)
     .height(this.buttonSize)
     .borderRadius(this.buttonSize)
-    .backgroundColor(this.pressed ? qhColors(this.dark).primarySoft : qhColors(this.dark).transparent)
+    .backgroundColor(this.pressed || this.active
+      ? qhColors(this.dark, this.palette).primarySoft : qhColors(this.dark, this.palette).transparent)
     .opacity(this.isEnabled ? 1 : QhOpacity.disabled)
     .scale({
       x: this.pressed ? QhMotion.iconPressedScale : 1,
@@ -175,6 +180,9 @@ export struct QhIconButton {
         this.onTap();
       }
     })
+    .focusable(this.isEnabled)
+    .accessibilityGroup(true)
+    .accessibilityRole(AccessibilityRoleType.BUTTON)
     .accessibilityText(this.label.length > 0 ? this.label : this.icon)
   }
 }
