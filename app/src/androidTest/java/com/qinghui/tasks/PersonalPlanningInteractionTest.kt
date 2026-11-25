@@ -4,7 +4,6 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -33,9 +32,6 @@ class PersonalPlanningInteractionTest {
                 database.upsertAll(listOf(first, second))
                 TaskEvents.notifyChanged(context)
                 compose.onNodeWithTag("nav-Tasks").performClick()
-                compose.onNodeWithContentDescription("打开清单导航").performClick()
-                compose.onAllNodesWithText("今天", substring = true).fetchSemanticsNodes()
-                compose.onNodeWithText("今天", useUnmergedTree = true).performClick()
                 compose.onNodeWithText("安排今天").performClick()
                 compose.onNodeWithTag("day-plan-pick-${first.id}").performClick()
                 compose.onNodeWithTag("day-plan-pick-${second.id}").performClick()
