@@ -1,0 +1,196 @@
+package com.qinghui.tasks
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import com.qinghui.tasks.data.ProjectTag
+import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.data.TaskFilterCriteria
+import com.qinghui.tasks.data.TaskKanbanStatus
+import com.qinghui.tasks.data.TaskProject
+import com.qinghui.tasks.data.isExternalCalendarTask
+import com.qinghui.tasks.design.QhChip
+import com.qinghui.tasks.design.QhSpacing
+import com.qinghui.tasks.design.QhTextButton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+internal data class SearchOrigin(
+    val section: MainSection,
+    val tab: TaskTab,
+    val criteria: TaskFilterCriteria,
+    val folderId: String,
+    val filterId: String,
+)
+
+@Stable
+internal class GlobalTaskSearchState(val listState: LazyListState) {
+    var allLists by mutableStateOf(false)
+    var origin by mutableStateOf<SearchOrigin?>(null)
+    var resultQuery = ""
+    fun close() {
+        allLists = false
+        origin = null
+        resultQuery = ""
+        listState.requestScrollToItem(0)
+    }
+}
+
+@Composable
+internal fun rememberGlobalTaskSearch(generation: Long): GlobalTaskSearchState =
+    androidx.compose.runtime.key(generation) {
+        val listState = rememberLazyListState()
+        remember(listState) { GlobalTaskSearchState(listState) }
+    }
+
+internal data class GlobalTaskSearchResults(
+    val tasks: List<Task> = emptyList(),
+    val projects: List<TaskProject> = emptyList(),
+    val tags: List<Pair<TaskProject, ProjectTag>> = emptyList(),
+)
+
+internal fun searchTasksAndOrganization(
+    query: String,
+    tasks: List<Task>,
+    projects: List<TaskProject>,
+    statuses: List<TaskKanbanStatus>,
+): GlobalTaskSearchResults {
+    val keyword = query.trim().takeIf(String::isNotEmpty) ?: return GlobalTaskSearchResults()
+    val projectsById = projects.associateBy { it.id }
+    val tagNames = projects.associate { project -> project.id to project.tags.associate { it.id to it.name } }
+    val statusNames = (projectsById.keys + tasks.map { it.projectId }).associateWith { id ->
+        statusesForProject(statuses, id).associate { it.id to it.name }
+    }
+    fun String.matches() = contains(keyword, ignoreCase = true)
+    return GlobalTaskSearchResults(
+        tasks = tasks.filter { task ->
+            !task.deleted && !isExternalCalendarTask(task) &&
+                (task.title.matches() || task.note.matches() || task.url.matches() ||
+                    task.checklistItems.any { it.title.matches() } ||
+                    task.tagIds.any { tagNames[task.projectId]?.get(it)?.matches() == true } ||
+                    statusNames[task.projectId]?.get(task.kanbanStatus)?.matches() == true)
+        }.sortedWith(compareBy<Task> { it.completed }.thenByDescending { it.updatedAt }),
+        projects = projectsById.values.filter { projectDisplayName(it).matches() },
+        tags = projects.flatMap { project -> project.tags.filter { it.name.matches() }.map { project to it } },
+    )
+}
+
+@Composable
+internal fun SearchScopeControl(allLists: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = QhSpacing.md, vertical = QhSpacing.xs),
+        horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs),
+    ) {
+        QhChip("当前范围", !allLists, { onChange(false) }, modifier = Modifier.weight(1f))
+        QhChip("全部清单", allLists, { onChange(true) }, modifier = Modifier.weight(1f))
+    }
+}
+
+@Composable
+internal fun GlobalTaskSearchScreen(
+    state: GlobalTaskSearchState,
+    query: String,
+    tasks: List<Task>,
+    projects: List<TaskProject>,
+    statuses: List<TaskKanbanStatus>,
+    onQuery: (String) -> Unit,
+    onBack: () -> Unit,
+    onTask: (Task) -> Unit,
+    onProject: (TaskProject, ProjectTag?) -> Unit,
+) {
+    val result by produceState<GlobalTaskSearchResults?>(null, query, tasks, projects, statuses) {
+        if (state.resultQuery != query) {
+            state.resultQuery = query
+            state.listState.requestScrollToItem(0)
+            value = null
+        }
+        if (query.isBlank()) {
+            value = GlobalTaskSearchResults()
+        } else {
+            delay(130)
+            value = withContext(Dispatchers.Default) { searchTasksAndOrganization(query, tasks, projects, statuses) }
+        }
+    }
+    val projectsById = remember(projects) { projects.associateBy { it.id } }
+    Column(Modifier.fillMaxSize().background(Canvas).navigationBarsPadding().imePadding()) {
+        PlanningTopBar("搜索", onBack)
+        HeaderSearchField(query, onQuery, autoFocus = query.isBlank())
+        SearchScopeControl(allLists = true, onChange = { state.allLists = it })
+        val current = result
+        when {
+            query.isBlank() -> SearchMessage("输入任务、清单或标签名称")
+            current == null -> SearchMessage("正在查找…")
+            current.tasks.isEmpty() && current.projects.isEmpty() && current.tags.isEmpty() ->
+                SearchMessage("没有找到结果")
+            else -> LazyColumn(
+                state = state.listState,
+                contentPadding = PaddingValues(horizontal = QhSpacing.md, vertical = QhSpacing.xs),
+                modifier = Modifier.weight(1f).testTag("global-search-results"),
+            ) {
+                if (current.tasks.isNotEmpty()) {
+                    item("tasks") { SearchHeading("任务") }
+                    items(current.tasks, key = { "task:${it.id}" }, contentType = { "result" }) { task ->
+                        SearchResultRow(task.title, projectsById[task.projectId]?.let(::projectDisplayName) ?: "未知清单") {
+                            onTask(task)
+                        }
+                    }
+                }
+                if (current.projects.isNotEmpty()) {
+                    item("lists") { SearchHeading("清单") }
+                    items(current.projects, key = { "project:${it.id}" }, contentType = { "result" }) { project ->
+                        SearchResultRow(projectDisplayName(project), if (project.archived) "已归档" else "") { onProject(project, null) }
+                    }
+                }
+                if (current.tags.isNotEmpty()) {
+                    item("tags") { SearchHeading("标签") }
+                    items(current.tags, key = { (project, tag) -> "tag:${project.id}:${tag.id}" }, contentType = { "result" }) { (project, tag) ->
+                        SearchResultRow("#${tag.name}", projectDisplayName(project)) { onProject(project, tag) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchHeading(title: String) {
+    Text(title, modifier = Modifier.padding(top = QhSpacing.md, bottom = QhSpacing.xs), color = Ink, style = MaterialTheme.typography.titleMedium)
+}
+
+@Composable
+private fun SearchMessage(message: String) {
+    Text(message, color = Muted, modifier = Modifier.padding(QhSpacing.md), style = MaterialTheme.typography.bodyMedium)
+}
+
+@Composable
+private fun SearchResultRow(title: String, subtitle: String, onClick: () -> Unit) {
+    QhTextButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Ink, style = MaterialTheme.typography.bodyLarge)
+            if (subtitle.isNotBlank()) Text(subtitle, color = Muted, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}

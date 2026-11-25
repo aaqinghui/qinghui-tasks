@@ -79,6 +79,7 @@ internal fun TaskPageHeader(
     onQueryChange: (String) -> Unit,
     onShowSort: () -> Unit,
     onStartSelection: (() -> Unit)? = null,
+    onGlobalSearch: (() -> Unit)? = null,
 ) {
     QhPageHeader {
         Row(
@@ -133,6 +134,7 @@ internal fun TaskPageHeader(
         }
         if (searchOpen) {
             HeaderSearchField(query = query, onQueryChange = onQueryChange)
+            onGlobalSearch?.let { action -> SearchScopeControl(allLists = false) { if (it) action() } }
         }
     }
 }
@@ -181,11 +183,12 @@ private fun TaskOverflowMenu(
 internal fun HeaderSearchField(
     query: String,
     onQueryChange: (String) -> Unit,
+    autoFocus: Boolean = true,
 ) {
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    LaunchedEffect(Unit) { if (autoFocus) focusRequester.requestFocus() }
     DisposableEffect(Unit) {
         onDispose { focusManager.clearFocus(force = true) }
     }
