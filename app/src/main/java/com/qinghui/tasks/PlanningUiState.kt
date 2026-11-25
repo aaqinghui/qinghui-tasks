@@ -31,6 +31,7 @@ internal class PlanningUiState(
     var overview by mutableStateOf<OrganizerOverview?>(null)
         private set
     var showTodayPlan by mutableStateOf(false)
+    var showWeeklyReview by mutableStateOf(false)
     var saving by mutableStateOf(false)
         private set
     var error by mutableStateOf("")

@@ -91,7 +91,6 @@ import com.qinghui.tasks.data.TaskFilterDateScope
 import com.qinghui.tasks.data.matches
 import com.qinghui.tasks.data.ProjectTag
 import com.qinghui.tasks.data.TaskTagIds
-import com.qinghui.tasks.data.TaskPriority
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.TaskRepository
 import com.qinghui.tasks.data.TaskWorkspace
@@ -300,23 +299,7 @@ private fun QinghuiApp(
     var showQuickAdd by remember { mutableStateOf(false) }
     var quickAddSaving by remember { mutableStateOf(false) }
     var quickAddTitle by rememberSaveable { mutableStateOf("") }
-    var showEditor by remember { mutableStateOf(false) }
-    var editorSaving by remember { mutableStateOf(false) }
-    var editingTask by remember { mutableStateOf<Task?>(null) }
-    var editorInitialTitle by remember { mutableStateOf("") }
-    var editorInitialNote by remember { mutableStateOf("") }
-    var editorDefaultDueDate by remember { mutableStateOf("") }
-    var editorDefaultDueTime by remember { mutableStateOf("") }
-    var editorDefaultEndDate by remember { mutableStateOf("") }
-    var editorDefaultEndTime by remember { mutableStateOf("") }
-    var editorDefaultRepeatJson by remember { mutableStateOf("") }
-    var editorDefaultChecklistItemsJson by remember { mutableStateOf("") }
-    var editorDefaultReminderTimesJson by remember { mutableStateOf("") }
-    var editorDefaultProjectId by remember { mutableStateOf("") }
-    var editorDefaultCategoryId by remember { mutableStateOf("") }
-    var editorDefaultTagIdsJson by remember { mutableStateOf("") }
-    var editorDefaultPriority by remember { mutableStateOf(TaskPriority.NONE) }
-    var editorSession by remember { mutableStateOf(0) }
+    val editor = remember(workspaceGeneration) { TaskEditorState() }
     var repeatEditChoice by remember { mutableStateOf<Task?>(null) }
     var quickActionTask by remember { mutableStateOf<Task?>(null) }
     var taskDeleteCandidate by remember { mutableStateOf<Task?>(null) }
@@ -579,33 +562,13 @@ private fun QinghuiApp(
         }
     }
 
-    fun openEditor(task: Task?) {
-        editorSaving = false
-        editingTask = task
-        editorInitialTitle = task?.title.orEmpty()
-        editorInitialNote = task?.note.orEmpty()
-        editorDefaultDueDate = task?.dueDate.orEmpty()
-        editorDefaultDueTime = task?.dueTime.orEmpty()
-        editorDefaultEndDate = task?.endDate.orEmpty()
-        editorDefaultEndTime = task?.endTime.orEmpty()
-        editorDefaultRepeatJson = task?.repeatJson.orEmpty()
-        editorDefaultChecklistItemsJson = task?.checklistItemsJson.orEmpty()
-        editorDefaultReminderTimesJson = ""
-        editorDefaultProjectId = ""
-        editorDefaultCategoryId = ""
-        editorDefaultTagIdsJson = ""
-        editorDefaultPriority = TaskPriority.NONE
-        editorSession++
-        showEditor = true
-    }
-
     fun requestTaskEdit(task: Task) {
         if (isExternalCalendarTask(task)) {
             externalCalendarController.selectEventForTask(task.id)
             return
         }
         if (task.repeatSeriesId != null && task.repeatInstanceDate != null) repeatEditChoice = task
-        else openEditor(task)
+        else editor.open(task)
     }
 
     fun requestTaskQuickActions(task: Task) {
@@ -695,7 +658,7 @@ private fun QinghuiApp(
         }
         if (task != null) {
             if (task.repeatInstanceDate != null) selectedDate = task.scheduleDate
-            openEditor(task)
+            editor.open(task)
         }
         activity.clearPendingTaskOpen()
     }
@@ -908,22 +871,7 @@ private fun QinghuiApp(
                     preserveDeleted = s3Settings.isConfigured(),
                 )
                 requestReminderAccess(outcome.reminderAccessTasks)
-                if (closeEditor && editingTask?.id == taskToDelete.id) {
-                    showEditor = false
-                    editingTask = null
-                    editorInitialNote = ""
-                    editorDefaultDueDate = ""
-                    editorDefaultDueTime = ""
-                    editorDefaultEndDate = ""
-                    editorDefaultEndTime = ""
-                    editorDefaultRepeatJson = ""
-                    editorDefaultChecklistItemsJson = ""
-                    editorDefaultReminderTimesJson = ""
-                    editorDefaultProjectId = ""
-                    editorDefaultCategoryId = ""
-                    editorDefaultTagIdsJson = ""
-                    editorDefaultPriority = TaskPriority.NONE
-                }
+                if (closeEditor && editor.request?.task?.id == taskToDelete.id) editor.close()
                 refresh()
                 requestSync(manual = false)
                 Toast.makeText(context, outcome.message.orEmpty(), Toast.LENGTH_LONG).show()
@@ -950,25 +898,6 @@ private fun QinghuiApp(
                 bulkTaskActionInFlight = false
             }
         }
-    }
-
-    fun openNewTaskAt(date: String, time: String) {
-        editingTask = null
-        editorInitialTitle = ""
-        editorInitialNote = ""
-        editorDefaultDueDate = date
-        editorDefaultDueTime = time
-        editorDefaultEndDate = ""
-        editorDefaultEndTime = ""
-        editorDefaultRepeatJson = ""
-        editorDefaultChecklistItemsJson = ""
-        editorDefaultReminderTimesJson = ""
-        editorDefaultProjectId = ""
-        editorDefaultCategoryId = ""
-        editorDefaultTagIdsJson = ""
-        editorDefaultPriority = TaskPriority.NONE
-        editorSession++
-        showEditor = true
     }
 
     fun closeSearch() {
@@ -1072,7 +1001,7 @@ private fun QinghuiApp(
         gesturesEnabled = !organization.selecting && !searchOpen &&
             !settingsShellState.navigation.isOpen &&
             !showCompletedTasks &&
-            !showManagement && !planning.showTodayPlan && !templates.browsing,
+            !showManagement && !planning.showTodayPlan && !planning.showWeeklyReview && !templates.browsing,
         drawerContent = {
             ModalDrawerSheet(
                 modifier = Modifier
@@ -1210,7 +1139,7 @@ private fun QinghuiApp(
                 interactionsEnabled = !settingsShellState.navigation.isOpen &&
                     !showCompletedTasks &&
                     !showManagement &&
-                    !planning.showTodayPlan && !templates.browsing &&
+                    !planning.showTodayPlan && !planning.showWeeklyReview && !templates.browsing &&
                     !searchOpen &&
                     !drawerVisible,
             ) { activeSection ->
@@ -1260,7 +1189,7 @@ private fun QinghuiApp(
                             )
                         }
                         if (taskTab == TaskTab.Today && !searchOpen && !organization.selecting) {
-                            com.qinghui.tasks.design.QhTextButton(onClick = { planning.showTodayPlan = true }) { Text("安排今天") }
+                            TodayPlanningActions(planning)
                         }
                         val ordinaryList = taskTab == TaskTab.Lists && !searchOpen && !organization.selecting && activeSavedFilter == null
                         val boardProject = projects.firstOrNull { ordinaryList && it.id == selectedProjectId && !it.archived }
@@ -1400,7 +1329,7 @@ private fun QinghuiApp(
                             onTaskEdit = ::requestTaskEdit,
                             onTaskQuickActions = ::requestTaskQuickActions,
                             onSkipOccurrence = ::skipRepeatOccurrence,
-                            onAddSlot = ::openNewTaskAt,
+                            onAddSlot = editor::openAt,
                             onMonthDayExpansionChanged = { calendarDayExpanded = it },
                             modifier = Modifier.weight(1f),
                             scheduling = calendarScheduling,
@@ -1515,12 +1444,12 @@ private fun QinghuiApp(
             onDismiss = { repeatEditChoice = null },
             onEditOccurrence = {
                 repeatEditChoice = null
-                openEditor(occurrence)
+                editor.open(occurrence)
             },
             onEditSeries = {
                 val series = tasks.firstOrNull { it.id == occurrence.repeatSeriesId }
                 repeatEditChoice = null
-                openEditor(series)
+                editor.open(series)
             },
         )
     }
@@ -1594,181 +1523,36 @@ private fun QinghuiApp(
             onMore = { draft ->
                 if (quickAddSaving) return@QuickAddDialog
                 showQuickAdd = false
-                editingTask = null
-                editorInitialTitle = draft.title
-                editorInitialNote = draft.note
-                editorDefaultDueDate = draft.dueDate
-                editorDefaultDueTime = draft.dueTime
-                editorDefaultEndDate = draft.endDate
-                editorDefaultEndTime = draft.endTime
-                editorDefaultRepeatJson = draft.repeatJson
-                editorDefaultChecklistItemsJson = draft.checklistItemsJson
-                editorDefaultReminderTimesJson = draft.reminderTime.takeIf { it.isNotBlank() }?.let { JSONArray().put(it).toString() }.orEmpty()
-                editorDefaultProjectId = draft.projectId
-                editorDefaultCategoryId = draft.categoryId
-                editorDefaultTagIdsJson = draft.tagIdsJson.ifBlank { "[]" }
-                editorDefaultPriority = draft.priority
-                editorSession++
-                showEditor = true
+                editor.openDraft(draft)
             },
         )
     }
 
-    if (showEditor) key(editorSession) {
-        QhTaskEditor(
-            initialTask = editingTask,
-            saving = editorSaving,
-            initialTitle = editorInitialTitle,
-            initialNote = editorInitialNote,
-            categories = categories,
-            kanbanStatuses = kanbanStatuses,
-            projects = projects,
-            taskOptions = tasks,
-            defaultProjectId = editorDefaultProjectId.ifBlank {
-                if (mainSection == MainSection.Tasks && taskTab == TaskTab.Lists && selectedProjectId != "全部") {
-                    selectedProjectId
-                } else {
-                    "inbox"
-                }
-            },
-            defaultCategoryId = editorDefaultCategoryId.ifBlank {
-                selectedCategory.takeIf {
-                    mainSection == MainSection.Tasks && taskTab == TaskTab.Inbox && it != "全部"
-                } ?: "life"
-            },
-            defaultTagIdsJson = editorDefaultTagIdsJson.ifBlank {
-                TaskTagIds.encode(
-                    selectedTagId.takeIf {
-                        mainSection == MainSection.Tasks && taskTab == TaskTab.Inbox && it != "全部"
-                    }?.let(::listOf).orEmpty(),
-                )
-            },
-            defaultPriority = editorDefaultPriority,
-            defaultDueDate = editorDefaultDueDate.ifBlank {
-                when {
-                    mainSection == MainSection.Calendar -> selectedDate
-                    mainSection == MainSection.Tasks && taskTab == TaskTab.Today -> Task.today()
-                    else -> ""
-                }
-            },
-            defaultDueTime = editorDefaultDueTime,
-            defaultEndDate = editorDefaultEndDate,
-            defaultEndTime = editorDefaultEndTime,
-            defaultRepeatJson = editorDefaultRepeatJson,
-            defaultChecklistItemsJson = editorDefaultChecklistItemsJson,
-            defaultReminderTimesJson = editorDefaultReminderTimesJson,
-            onDismiss = {
-                if (editorSaving) return@QhTaskEditor
-                showEditor = false
-                editingTask = null
-                editorInitialNote = ""
-                editorDefaultDueDate = ""
-                editorDefaultDueTime = ""
-                editorDefaultEndDate = ""
-                editorDefaultEndTime = ""
-                editorDefaultRepeatJson = ""
-                editorDefaultChecklistItemsJson = ""
-                editorDefaultReminderTimesJson = ""
-                editorDefaultProjectId = ""
-                editorDefaultCategoryId = ""
-                editorDefaultTagIdsJson = ""
-                editorDefaultPriority = TaskPriority.NONE
-            },
-            onProjectTagsChanged = ::saveProjectTags,
-            onSave = { draft ->
-                if (editorSaving) return@QhTaskEditor
-                val existing = editingTask
-                val hasReminder = draft.time.isNotBlank() || draft.endTime.isNotBlank() ||
-                    reminderTimeLabels(draft.reminderTimesJson).isNotEmpty()
-                val hasRepeat = runCatching {
-                    JSONObject(draft.repeatJson).optBoolean("enabled", false)
-                }.getOrDefault(false)
-                val taskDate = if (draft.date.isNotBlank()) draft.date else if (hasReminder || hasRepeat) {
-                    editorDefaultDueDate.ifBlank { Task.today() }
-                } else ""
-                val editedTask = existing?.copy(
-                    title = draft.title.trim(),
-                    note = draft.note.trim(),
-                    checklistItemsJson = draft.checklistItemsJson,
-                    tagIdsJson = draft.tagIdsJson,
-                    dueDate = taskDate,
-                    deadlineDate = draft.deadlineDate,
-                    dueTime = draft.time,
-                    endDate = draft.endDate,
-                    endTime = draft.endTime,
-                    url = draft.url.trim(),
-                    reminderTimesJson = draft.reminderTimesJson,
-                    repeatJson = draft.repeatJson,
-                    priority = draft.priority,
-                    kanbanStatus = draft.kanbanStatus,
-                    categoryId = draft.categoryId,
-                    projectId = draft.projectId,
-                    sortOrder = if (draft.projectId == existing.projectId) existing.sortOrder else 0L,
-                    parentId = draft.parentId.takeIf { it.isNotBlank() },
-                    completed = draft.completed,
-                    updatedAt = System.currentTimeMillis(),
-                    dirty = true,
-                ) ?: Task(
-                    title = draft.title.trim(), note = draft.note.trim(),
-                    checklistItemsJson = draft.checklistItemsJson, tagIdsJson = draft.tagIdsJson,
-                    dueDate = taskDate, dueTime = draft.time, deadlineDate = draft.deadlineDate,
-                    endDate = draft.endDate, endTime = draft.endTime, url = draft.url.trim(),
-                    kanbanStatus = draft.kanbanStatus,
-                    reminderTimesJson = draft.reminderTimesJson, repeatJson = draft.repeatJson,
-                    priority = draft.priority, categoryId = draft.categoryId, projectId = draft.projectId,
-                    parentId = draft.parentId.takeIf { it.isNotBlank() },
-                    completed = draft.completed,
-                )
-                var savedTask = if (existing?.repeatSeriesId != null && existing.repeatInstanceDate != null) {
-                    val series = tasks.firstOrNull { it.id == existing.repeatSeriesId }
-                    series?.withRepeatInstanceEdits(existing.repeatInstanceDate, editedTask)
-                } else editedTask
-                if (savedTask != null && existing?.repeatInstanceDate != null &&
-                    draft.completed != existing.completed
-                ) {
-                    savedTask = savedTask.withRepeatInstanceCompletion(
-                        existing.repeatInstanceDate,
-                        draft.completed,
-                    )
-                }
-                if (savedTask == null) {
-                    Toast.makeText(context, "找不到重复任务系列，请重新打开任务", Toast.LENGTH_LONG).show()
-                } else {
-                    editorSaving = true
-                    scope.launch {
-                        try {
-                            val outcome = taskCommands.updateTask(savedTask)
-                            requestReminderAccess(outcome.reminderAccessTasks)
-                            refresh()
-                            requestSync(manual = false)
-                            showEditor = false
-                            editingTask = null
-                            editorInitialNote = ""
-                            editorDefaultDueDate = ""
-                            editorDefaultDueTime = ""
-                            editorDefaultEndDate = ""
-                            editorDefaultEndTime = ""
-                            editorDefaultRepeatJson = ""
-                            editorDefaultChecklistItemsJson = ""
-                            editorDefaultReminderTimesJson = ""
-                            editorDefaultProjectId = ""
-                            editorDefaultCategoryId = ""
-                            editorDefaultTagIdsJson = ""
-                            editorDefaultPriority = TaskPriority.NONE
-                        } catch (error: Exception) {
-                            Toast.makeText(context, "保存失败：${error.message ?: "请稍后重试"}", Toast.LENGTH_LONG).show()
-                        } finally {
-                            editorSaving = false
-                        }
-                    }
-                }
-            },
-            onDelete = { taskToDelete ->
-                if (editorSaving) return@QhTaskEditor
-                deleteTaskNow(taskToDelete, deleteSeries = false, closeEditor = true)
-            },
-        )
-    }
+    TaskEditorHost(
+        state = editor, workspaceGeneration = workspaceGeneration,
+        fallbackDate = when {
+            mainSection == MainSection.Calendar -> selectedDate
+            mainSection == MainSection.Tasks && taskTab == TaskTab.Today -> Task.today()
+            else -> ""
+        },
+        fallbackProjectId = selectedProjectId.takeIf {
+            mainSection == MainSection.Tasks && taskTab == TaskTab.Lists && it != "全部"
+        } ?: "inbox",
+        fallbackCategoryId = selectedCategory.takeIf {
+            mainSection == MainSection.Tasks && taskTab == TaskTab.Inbox && it != "全部"
+        } ?: "life",
+        fallbackTags = TaskTagIds.encode(selectedTagId.takeIf {
+            mainSection == MainSection.Tasks && taskTab == TaskTab.Inbox && it != "全部"
+        }?.let(::listOf).orEmpty()),
+        tasks = tasks, projects = projects, categories = categories, kanbanStatuses = kanbanStatuses,
+        commands = taskCommands, onProjectTagsChanged = ::saveProjectTags,
+        onSave = { outcome ->
+            requestReminderAccess(outcome.reminderAccessTasks)
+            refresh()
+            requestSync(manual = false)
+        },
+        onDelete = { deleteTaskNow(it, deleteSeries = false, closeEditor = true) },
+    )
 
     if (showTaskFilter) {
         TaskFilterSheet(
@@ -1997,6 +1781,13 @@ private fun QinghuiApp(
     ListTemplateHost(templates, planning, tasks, { openList(it) }, ::requestReminderAccess) { requestSync(manual = true) }
     PageTransition(visible = planning.showTodayPlan) {
         DayPlanScreen(planning, tasks, projects)
+    }
+    PageTransition(visible = planning.showWeeklyReview) {
+        WeeklyReviewScreen(planning, tasks, projects, organizerRefresh, taskCommands) {
+            requestReminderAccess(it)
+            refresh()
+            requestSync(manual = false)
+        }
     }
     PageTransition(visible = showManagement) {
         WorkspaceManagementScreen(

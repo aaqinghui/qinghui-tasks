@@ -31,7 +31,9 @@ internal fun TaskRowEdit.undoBoardMove(key: TaskSelectionId, current: Task): Tas
     check(latest.completed == expected.completed && latest.kanbanStatus == expected.kanbanStatus) {
         "卡片已再次移动，无法撤销"
     }
-    val original = key.occurrenceDate ?: return current.copy(completed = before.completed, kanbanStatus = before.kanbanStatus)
+    val original = key.occurrenceDate ?: return current.copy(
+        completed = before.completed, completedAt = before.completedAt, kanbanStatus = before.kanbanStatus,
+    )
     val old = before.repeatConfiguration?.optJSONObject("instances")?.optJSONObject(original)
     return current.withRepeatOverride(original) { state ->
         for (field in listOf("kanbanStatus", "completed", "completedTime")) {

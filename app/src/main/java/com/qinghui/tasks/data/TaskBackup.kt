@@ -153,6 +153,7 @@ object TaskBackup {
         .put("projectId", projectId)
         .put("parentId", parentId ?: JSONObject.NULL)
         .put("completed", completed)
+        .put("completedAt", completedAt ?: JSONObject.NULL)
         .put("pinned", pinned)
         .put("sortOrder", sortOrder)
         .put("createdAt", createdAt)
@@ -203,6 +204,10 @@ object TaskBackup {
             projectId = optString("projectId", "inbox"),
             parentId = if (isNull("parentId")) null else optString("parentId").takeIf { it.isNotBlank() },
             completed = optBoolean("completed", false),
+            completedAt = if (optBoolean("completed", false)) {
+                if (has("completedAt")) taskTimestamp(opt("completedAt"))
+                else taskTimestamp(remote.opt("completedTime")) ?: taskTimestamp(baseline.opt("completedTime"))
+            } else null,
             pinned = optBoolean("pinned", false),
             sortOrder = parseTaskSortOrder(opt("sortOrder")) ?: parseTaskSortOrder(opt("sort")) ?: 0L,
             createdAt = optString("createdAt", "").ifBlank { error("任务 $id 缺少创建时间") },

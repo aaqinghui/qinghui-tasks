@@ -10,7 +10,7 @@ import org.json.JSONObject
 class TaskDatabase(
     context: Context,
     databaseName: String = "qinghui_tasks.db",
-) : SQLiteOpenHelper(context, databaseName, null, 15) {
+) : SQLiteOpenHelper(context, databaseName, null, 16) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TABLE tasks (
@@ -33,6 +33,7 @@ class TaskDatabase(
                 project_id TEXT NOT NULL DEFAULT 'inbox',
                 parent_id TEXT,
                 completed INTEGER NOT NULL DEFAULT 0,
+                completed_at INTEGER,
                 pinned INTEGER NOT NULL DEFAULT 0,
                 sort_order INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL,
@@ -222,9 +223,30 @@ class TaskDatabase(
             db.execSQL("ALTER TABLE tasks ADD COLUMN deadline_date TEXT NOT NULL DEFAULT ''")
         }
         if (oldVersion < 15) OrganizerStore.createTables(db)
+        if (oldVersion < 16) {
+            db.execSQL("ALTER TABLE tasks ADD COLUMN completed_at INTEGER")
+            restoreKnownCompletionTimes(db)
+        }
     }
 
     internal fun organizer(): OrganizerStore = OrganizerStore(writableDatabase)
+
+    private fun restoreKnownCompletionTimes(db: SQLiteDatabase) {
+        val known = buildList {
+            db.rawQuery("SELECT id, http_remote_json, remote_json, baseline_json FROM tasks WHERE completed = 1", null)
+                .use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val timestamp = taskTimestamp(readRawTaskField(cursor.getString(1), "completedAt"))
+                            ?: taskTimestamp(readRawTaskField(cursor.getString(2), "completedTime"))
+                            ?: taskTimestamp(readRawTaskField(cursor.getString(3), "completedTime"))
+                        if (timestamp != null) add(cursor.getString(0) to timestamp)
+                    }
+                }
+        }
+        for ((id, timestamp) in known) {
+            db.execSQL("UPDATE tasks SET completed_at = ? WHERE id = ?", arrayOf(timestamp, id))
+        }
+    }
 
     private fun restoreSyncedSortOrders(db: SQLiteDatabase) {
         val knownOrders = buildList {
@@ -426,6 +448,7 @@ class TaskDatabase(
         put("project_id", projectId)
         put("parent_id", parentId)
         put("completed", if (completed) 1 else 0)
+        put("completed_at", completedAt)
         put("pinned", if (pinned) 1 else 0)
         put("sort_order", sortOrder)
         put("created_at", createdAt)
@@ -463,6 +486,7 @@ class TaskDatabase(
         projectId = getString(getColumnIndexOrThrow("project_id")),
         parentId = getString(getColumnIndexOrThrow("parent_id")),
         completed = getInt(getColumnIndexOrThrow("completed")) != 0,
+        completedAt = getColumnIndexOrThrow("completed_at").let { if (isNull(it)) null else getLong(it) },
         pinned = getInt(getColumnIndexOrThrow("pinned")) != 0,
         sortOrder = getLong(getColumnIndexOrThrow("sort_order")),
         createdAt = getString(getColumnIndexOrThrow("created_at")),

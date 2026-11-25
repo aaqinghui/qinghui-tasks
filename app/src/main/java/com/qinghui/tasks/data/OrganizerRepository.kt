@@ -25,6 +25,13 @@ internal class OrganizerRepository(context: Context) {
         )
     }
 
+    suspend fun dayPlans(start: LocalDate, count: Int): List<DayPlanItem> = read { store ->
+        (0 until count).flatMap { offset ->
+            val date = start.plusDays(offset.toLong())
+            store.row(OrganizerKey(OrganizerKind.DayPlan, date.toString()))?.data?.dayPlanItems().orEmpty()
+        }
+    }
+
     suspend fun saveDayPlan(generation: Long, date: LocalDate, items: List<DayPlanItem>) = edit(generation) { store ->
         store.edit(OrganizerKey(OrganizerKind.DayPlan, date.toString()), dayPlanJson(items))
     }

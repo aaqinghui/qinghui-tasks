@@ -50,6 +50,7 @@ data class Task(
     val repeatSeriesId: String? = null,
     val repeatInstanceDate: String? = null,
     val deadlineDate: String = "",
+    val completedAt: Long? = null,
 ) {
     private val decodedChecklistItems by lazy(LazyThreadSafetyMode.PUBLICATION) {
         TaskChecklistItems.decode(checklistItemsJson)
@@ -92,9 +93,10 @@ data class Task(
     val isRepeating: Boolean get() = decodedRepeatConfig?.optBoolean("enabled", false) == true
     val hasReminderTimeConfiguration: Boolean get() = reminderConfiguration
 
-    fun withCompletion(value: Boolean): Task = copy(
+    fun withCompletion(value: Boolean, now: Long = System.currentTimeMillis()): Task = copy(
         completed = value,
-        updatedAt = System.currentTimeMillis(),
+        completedAt = if (value) completedAt ?: now else null,
+        updatedAt = now,
         dirty = true,
     )
 
@@ -109,7 +111,11 @@ data class Task(
         val instances = repeat.optJSONObject("instances") ?: JSONObject()
         val state = instances.optJSONObject(date) ?: JSONObject()
         state.put("completed", value)
-        if (value) state.put("completedTime", java.time.Instant.now().toString()) else state.remove("completedTime")
+        if (value) {
+            if (taskTimestamp(state.opt("completedTime")) == null) state.put("completedTime", java.time.Instant.now().toString())
+        } else {
+            state.remove("completedTime")
+        }
         state.put("modifiedAt", LocalDate.now().toString())
         instances.put(date, state)
         repeat.put("instances", instances)
@@ -189,9 +195,7 @@ data class Task(
         else json.remove("tagIds")
         val repeat = runCatching { JSONObject(repeatJson) }.getOrNull()
         if (repeat != null) json.put("repeat", repeat) else json.remove("repeat")
-        if (completed && !json.has("completedTime")) {
-            json.put("completedTime", java.time.Instant.ofEpochMilli(updatedAt).toString())
-        }
+        if (completed && completedAt != null) json.put("completedTime", completedAt.toTaskInstant())
         if (!completed) json.remove("completedTime")
         return json
     }
@@ -221,6 +225,7 @@ data class Task(
                     json.optString("parentId").takeIf { it.isNotBlank() && it != "null" }
                 } else null,
                 completed = json.optBoolean("completed", false),
+                completedAt = if (json.optBoolean("completed", false)) taskTimestamp(json.opt("completedTime")) else null,
                 pinned = json.optBoolean("pinned", false),
                 sortOrder = parseTaskSortOrder(json.opt("sort")) ?: 0L,
                 createdAt = json.optString("createdAt", java.time.Instant.now().toString()),

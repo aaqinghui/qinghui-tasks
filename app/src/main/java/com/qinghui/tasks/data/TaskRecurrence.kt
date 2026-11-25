@@ -151,6 +151,7 @@ private fun Task.copyAsOccurrence(originalDate: String, occurrenceDate: String, 
     categoryId = state.stringOverride("categoryId", categoryId),
     projectId = state.stringOverride("projectId", projectId),
     completed = state.optBoolean("completed", false),
+    completedAt = if (state.optBoolean("completed", false)) taskTimestamp(state.opt("completedTime")) else null,
     repeatSeriesId = this.id,
     repeatInstanceDate = originalDate,
 )

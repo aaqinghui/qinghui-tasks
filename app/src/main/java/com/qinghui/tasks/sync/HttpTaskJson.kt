@@ -8,6 +8,8 @@ import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.TaskTagIds
 import com.qinghui.tasks.data.parseTaskSortOrder
 import com.qinghui.tasks.data.readDeadlineDate
+import com.qinghui.tasks.data.taskTimestamp
+import com.qinghui.tasks.data.toTaskInstant
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
@@ -29,6 +31,7 @@ internal fun Task.toHttpJson(project: TaskProject?): JSONObject = JSONObject().a
         else -> "open"
     })
     put("completed", completed)
+    put("completedAt", completedAt?.toTaskInstant() ?: JSONObject.NULL)
     put("pinned", pinned)
     put("dueDate", dueDate.takeIf(String::isNotBlank) ?: JSONObject.NULL)
     put("deadlineDate", deadlineDate.ifBlank { JSONObject.NULL })
@@ -110,8 +113,7 @@ internal fun taskFromHttp(json: JSONObject, fallbackRevision: Long, previous: Ta
     }
     val status = json.optString("status", "open")
     val completed = json.optBoolean("completed", status == "completed")
-    val updatedAt = runCatching { Instant.parse(json.optString("updatedAt")).toEpochMilli() }
-        .getOrDefault(System.currentTimeMillis())
+    val updatedAt = taskTimestamp(json.opt("updatedAt")) ?: System.currentTimeMillis()
     val deletedAt = json.optString("deletedAt", "")
     val columnRaw = json.optString("kanbanColumnId", "").takeUnless { it == "null" }.orEmpty()
     return Task(
@@ -134,6 +136,7 @@ internal fun taskFromHttp(json: JSONObject, fallbackRevision: Long, previous: Ta
         projectId = json.optString("projectId", "inbox").ifBlank { "inbox" },
         parentId = json.optString("parentId", "").takeUnless { it == "null" || it.isBlank() },
         completed = completed,
+        completedAt = if (completed) taskTimestamp(json.opt("completedAt")) ?: previous?.completedAt else null,
         pinned = json.optBoolean("pinned", false),
         sortOrder = parseTaskSortOrder(json.opt("sortOrder")) ?: 0L,
         createdAt = json.optString("createdAt", Instant.now().toString()),
