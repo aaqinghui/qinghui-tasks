@@ -133,6 +133,13 @@ hvigorw test --mode module -p product=default -p module=entry@default --no-daemo
 当前 `hvigorw test` 报告 177 个 Hypium 用例、0 失败，覆盖任务、重复、日历、
 矩阵、图标、快速录入、编辑器、提醒、同步、外部日历缓存裁剪和任务备份隔离。
 
+如已在新建的隔离模拟器安装本次调试 HAP，可用同一安装验证 RDB 迁移。
+脚本会在该实例写入合成任务，报告保存在 `harmony/build/verification/database-lifecycle.json`。
+
+```bash
+QH_HDC_TARGET=127.0.0.1:15557 python3 harmony/scripts/verify-database-lifecycle.py --use-installed
+```
+
 ## 5.1 共享行为向量
 
 从仓库根目录执行完整校验：

@@ -52,6 +52,7 @@ function fullTask(): Task {
     excludeDates: ['2030-01-16']
   });
   item.kanbanStatus = 'doing';
+  item.sortOrder = 2048;
   item.version = 5;
   item.serverVersion = 3;
   item.serverRevision = 41;
@@ -69,6 +70,8 @@ export default function taskHttpMapperTest() {
         new TaskTag('tag-contract', 'project-work', '合同标签')
       ];
       const dto = taskToApiJson(task, tags, 'harmony_device');
+      expect(dto.sortOrder).assertEqual(2048);
+      expect(dto.sortOrderExplicit).assertTrue();
       expect(dto.dueDate).assertEqual('2030-01-15');
       expect(dto.dueTime).assertEqual('09:30');
       expect(dto.endDate).assertEqual('2030-01-16');
@@ -105,6 +108,22 @@ export default function taskHttpMapperTest() {
       expect(value.serverRevision).assertEqual(44);
       expect(value.updatedBy).assertEqual('harmony_device');
       expect(value.dirty).assertFalse();
+    });
+
+    it('preservesPulledOrderAndSendsIntentForZero', 0, () => {
+      const task = fullTask();
+      const unchanged: TaskApiJson = { id: task.id, title: task.title, projectId: task.projectId };
+      const restored = taskFromApiJson(unchanged, [], 9, task) as Task;
+      expect(restored.sortOrder).assertEqual(2048);
+      unchanged.sortOrder = 0;
+      const cleared = taskFromApiJson(unchanged, [], 10, task) as Task;
+      const dto = taskToApiJson(cleared, [], 'harmony_device');
+      expect(dto.sortOrder).assertEqual(0);
+      expect(dto.sortOrderExplicit).assertTrue();
+      unchanged.sortOrder = Number.MAX_SAFE_INTEGER;
+      expect((taskFromApiJson(unchanged, [], 11, task) as Task).sortOrder).assertEqual(Number.MAX_SAFE_INTEGER);
+      unchanged.sortOrder = Number.MAX_SAFE_INTEGER + 1;
+      expect((taskFromApiJson(unchanged, [], 12, task) as Task).sortOrder).assertEqual(0);
     });
 
     it('preservesDeletedTombstone', 0, () => {

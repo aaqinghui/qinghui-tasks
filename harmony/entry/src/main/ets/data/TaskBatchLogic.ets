@@ -40,13 +40,15 @@ export class TaskEditChange {
 
 export class TaskBatchResult {
   generation: number;
+  orderOnly: boolean;
   changed: TaskEditChange[] = [];
   changedCount: number = 0;
   skippedCount: number = 0;
   requestPermission: boolean = false;
 
-  constructor(generation: number) {
+  constructor(generation: number, orderOnly: boolean = false) {
     this.generation = generation;
+    this.orderOnly = orderOnly;
   }
 }
 
@@ -151,7 +153,7 @@ export function undoTaskEdit(change: TaskEditChange, current: Task, now: number)
     current.completed !== after.completed || current.pinned !== after.pinned ||
     current.parentId !== after.parentId || current.checklistJson !== after.checklistJson ||
     current.remindersJson !== after.remindersJson || current.repeatJson !== after.repeatJson ||
-    current.kanbanStatus !== after.kanbanStatus ||
+    current.kanbanStatus !== after.kanbanStatus || current.sortOrder !== after.sortOrder ||
     current.tagIds.length !== after.tagIds.length ||
     current.tagIds.some((id: string, index: number) => id !== after.tagIds[index])) {
     return undefined;

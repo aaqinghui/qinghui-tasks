@@ -12,6 +12,8 @@ import { QhIconButton } from './QhPrimitives';
 @ComponentV2
 export struct TaskActionSheet {
   @Param dark: boolean = false;
+  @Param canSort: boolean = false;
+  @Event onSort: () => void = () => {};
   @Event onClose: () => void = () => {};
   @Event onSelectTasks: () => void = () => {};
   @Event onSearch: () => void = () => {};
@@ -72,6 +74,11 @@ export struct TaskActionSheet {
         this.actionRow('checklist', '多选', (): void => {
           this.onSelectTasks();
         })
+        if (this.canSort) {
+          this.actionRow('sort', '排序方式', (): void => {
+            this.onSort();
+          })
+        }
         this.actionRow('search', '搜索任务', (): void => {
           this.onSearch();
         })

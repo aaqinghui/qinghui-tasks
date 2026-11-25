@@ -1,6 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { relationalStore } from '@kit.ArkData';
-import { Task, TaskCategory, TaskProject, TaskTag, TaskView, TaskViewData } from './TaskModels';
+import { normalizeTaskSortOrder, Task, TaskCategory, TaskProject, TaskTag, TaskView, TaskViewData } from './TaskModels';
 import { cloneTask, withCompleted, withDeleted, withLocalTaskEdit } from './TaskLogic';
 import { buildTaskPageViewData } from './TaskViewLogic';
 import { publishTaskChanged } from './TaskChangeBus';
@@ -34,8 +34,10 @@ import {
   undoTaskEdit
 } from './TaskBatchLogic';
 
+import { planTaskReorder, sameTaskOrderGroup } from './TaskOrderLogic';
+
 const DATABASE_NAME: string = 'qinghui_tasks.db';
-const DATABASE_VERSION: number = 4;
+const DATABASE_VERSION: number = 5;
 const DEFAULT_PROJECT_ID: string = 'inbox';
 const DEFAULT_CATEGORY_ID: string = 'life';
 
@@ -59,6 +61,7 @@ const TASK_COLUMNS: string[] = [
   'reminders_json',
   'repeat_json',
   'kanban_status',
+  'sort_order',
   'version',
   'updated_at',
   'dirty',
@@ -164,6 +167,7 @@ export class TaskRepository {
         reminders_json TEXT NOT NULL DEFAULT '',
         repeat_json TEXT NOT NULL DEFAULT '',
         kanban_status TEXT NOT NULL DEFAULT '',
+        sort_order INTEGER NOT NULL DEFAULT 0,
         version INTEGER NOT NULL DEFAULT 1,
         updated_at INTEGER NOT NULL,
         dirty INTEGER NOT NULL DEFAULT 1,
@@ -211,6 +215,20 @@ export class TaskRepository {
           'ALTER TABLE task_filters ADD COLUMN dirty INTEGER NOT NULL DEFAULT 1'
         );
       }
+    }
+    if (store.version < 5) {
+      await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
+        const columns = await transaction.querySql("SELECT 1 FROM pragma_table_info('tasks') WHERE name='sort_order'");
+        let exists = false;
+        try {
+          exists = columns.goToNextRow();
+        } finally {
+          columns.close();
+        }
+        if (!exists) {
+          await transaction.execute('ALTER TABLE tasks ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0');
+        }
+      }, store);
     }
   }
 
@@ -269,6 +287,7 @@ export class TaskRepository {
       reminders_json: task.remindersJson,
       repeat_json: task.repeatJson,
       kanban_status: task.kanbanStatus,
+      sort_order: normalizeTaskSortOrder(task.sortOrder),
       version: task.version,
       updated_at: task.updatedAt,
       dirty: task.dirty ? 1 : 0,
@@ -308,6 +327,7 @@ export class TaskRepository {
     task.remindersJson = result.getString(result.getColumnIndex('reminders_json'));
     task.repeatJson = result.getString(result.getColumnIndex('repeat_json'));
     task.kanbanStatus = result.getString(result.getColumnIndex('kanban_status'));
+    task.sortOrder = normalizeTaskSortOrder(result.getLong(result.getColumnIndex('sort_order')));
     task.version = result.getLong(result.getColumnIndex('version'));
     task.updatedAt = result.getLong(result.getColumnIndex('updated_at'));
     task.dirty = result.getLong(result.getColumnIndex('dirty')) === 1;
@@ -335,8 +355,11 @@ export class TaskRepository {
     return this.readTasks(await this.requireStore().querySql(sql, args));
   }
 
-  private async taskTransaction<T>(work: (transaction: relationalStore.Transaction) => Promise<T>): Promise<T> {
-    const transaction = await this.requireStore().createTransaction({
+  private async taskTransaction<T>(
+    work: (transaction: relationalStore.Transaction) => Promise<T>,
+    store: relationalStore.RdbStore = this.requireStore()
+  ): Promise<T> {
+    const transaction = await store.createTransaction({
       transactionType: relationalStore.TransactionType.IMMEDIATE
     });
     try {
@@ -429,10 +452,44 @@ export class TaskRepository {
     return plan;
   }
 
+  async reorderTasks(
+    projectId: string,
+    sourceId: string,
+    targetId: string,
+    before: boolean,
+    generation: number
+  ): Promise<TaskBatchResult> {
+    const plan = await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<TaskBatchResult> => {
+      this.requireAccount(generation);
+      const tasks = await this.transactionTasksById(transaction, [sourceId, targetId]);
+      const source = tasks.find((task: Task) => task.id === sourceId);
+      const target = tasks.find((task: Task) => task.id === targetId);
+      if (source === undefined || target === undefined || source.projectId !== projectId ||
+        !sameTaskOrderGroup(source, target)) {
+        throw new Error('任务分组已更新，请重新拖动');
+      }
+      const group = this.readTasks(await transaction.querySql(
+        `SELECT ${TASK_COLUMNS.join(', ')} FROM tasks WHERE deleted = 0
+         AND project_id = ? AND parent_id = ? AND pinned = ? AND completed = ?`,
+        [source.projectId, source.parentId, source.pinned ? 1 : 0, source.completed ? 1 : 0]
+      ));
+      const result = new TaskBatchResult(generation, true);
+      result.changed = planTaskReorder(group, sourceId, targetId, before, Date.now());
+      result.changedCount = result.changed.length;
+      this.requireAccount(generation);
+      await this.writeTaskChanges(transaction, result.changed);
+      return result;
+    });
+    if (plan.changed.length > 0 && generation === this.generation) {
+      publishTaskChanged('', 'task-order', false);
+    }
+    return plan;
+  }
+
   async undoTaskBatch(batch: TaskBatchResult): Promise<TaskBatchResult> {
     const plan = await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<TaskBatchResult> => {
       this.requireAccount(batch.generation);
-      const result = new TaskBatchResult(batch.generation);
+      const result = new TaskBatchResult(batch.generation, batch.orderOnly);
       const currentTasks = await this.transactionTasksById(
         transaction, batch.changed.map((change: TaskEditChange) => change.after.id)
       );
@@ -451,12 +508,17 @@ export class TaskRepository {
           result.changedCount += change.count;
         }
       });
+      if (batch.orderOnly && result.skippedCount > 0) {
+        result.skippedCount += result.changedCount;
+        result.changedCount = 0;
+        result.changed = [];
+      }
       this.requireAccount(batch.generation);
       await this.writeTaskChanges(transaction, result.changed);
       return result;
     });
     if (plan.changed.length > 0 && batch.generation === this.generation) {
-      publishTaskChanged('', 'undo-batch-edit', false);
+      publishTaskChanged('', batch.orderOnly ? 'task-order' : 'undo-batch-edit', false);
     }
     return plan;
   }
@@ -943,6 +1005,7 @@ export class TaskRepository {
     const saved = withLocalTaskEdit(task, task);
     if (isNew) {
       saved.version = Math.max(1, task.version);
+      saved.sortOrder = 0;
       await this.insertTask(saved);
     } else {
       await this.updateTask(saved);

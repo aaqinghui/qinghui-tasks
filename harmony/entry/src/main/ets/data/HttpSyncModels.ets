@@ -122,6 +122,7 @@ export interface TaskApiJson {
   timezone?: string;
   allDay?: boolean;
   sortOrder?: number;
+  sortOrderExplicit?: boolean;
   completedAt?: string | null;
   createdAt?: string;
   updatedAt?: string;

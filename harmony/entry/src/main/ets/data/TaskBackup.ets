@@ -10,6 +10,7 @@ import {
 import {
   Task,
   TaskCategory,
+  normalizeTaskSortOrder,
   TaskPriority,
   TaskProject,
   TaskTag
@@ -207,6 +208,7 @@ class BackupTaskJson {
   repeatJson: string;
   priority: string;
   kanbanStatus: string;
+  sortOrder: number;
   categoryId: string;
   projectId: string;
   parentId: string;
@@ -242,6 +244,7 @@ class BackupTaskJson {
     this.repeatJson = task.repeatJson;
     this.priority = task.priority;
     this.kanbanStatus = task.kanbanStatus;
+    this.sortOrder = normalizeTaskSortOrder(task.sortOrder);
     this.categoryId = task.categoryId;
     this.projectId = task.projectId;
     this.parentId = task.parentId;
@@ -489,6 +492,8 @@ function decodeTask(raw: Object, index: number): Task {
   task.endTime = stringValue(object, 'endTime', '', label);
   task.url = stringValue(object, 'url', '', label);
   task.kanbanStatus = stringValue(object, 'kanbanStatus', '', label);
+  const rawOrder = object['sortOrder'] ?? object['sort'];
+  task.sortOrder = normalizeTaskSortOrder(typeof rawOrder === 'number' ? rawOrder : undefined);
   task.checklistJson = stringValue(object, 'checklistItemsJson', '', label);
   task.remindersJson = stringValue(object, 'reminderTimesJson', '', label);
   task.repeatJson = stringValue(object, 'repeatJson', '', label);
@@ -817,6 +822,9 @@ export function sanitizeImportedTask(
   normalized.projectId = projectIds.indexOf(task.projectId) >= 0
     ? task.projectId
     : DEFAULT_PROJECT_ID;
+  if (normalized.projectId !== task.projectId) {
+    normalized.sortOrder = 0;
+  }
   normalized.categoryId = categoryIds.indexOf(task.categoryId) >= 0
     ? task.categoryId
     : DEFAULT_CATEGORY_ID;

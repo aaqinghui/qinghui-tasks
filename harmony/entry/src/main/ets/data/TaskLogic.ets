@@ -100,6 +100,7 @@ export function cloneTask(task: Task): Task {
   copy.remindersJson = task.remindersJson;
   copy.repeatJson = task.repeatJson;
   copy.kanbanStatus = task.kanbanStatus;
+  copy.sortOrder = task.sortOrder;
   copy.version = task.version;
   copy.updatedAt = task.updatedAt;
   copy.dirty = task.dirty;

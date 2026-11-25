@@ -43,6 +43,7 @@ function sampleTask(id: string = 'task-1'): Task {
     '"excludeDates":["2026-11-20"],"instances":{"2026-11-18":' +
     '{"completed":true,"title":"本次已完成"}}}';
   task.kanbanStatus = 'doing';
+  task.sortOrder = 2048;
   task.completed = true;
   task.pinned = true;
   task.parentId = 'parent-task';
@@ -123,6 +124,8 @@ export default function taskBackupTest() {
       expect(task.remindersJson.indexOf('08:30') >= 0).assertTrue();
       expect(task.repeatJson.indexOf('excludeDates') >= 0).assertTrue();
       expect(task.kanbanStatus).assertEqual('doing');
+      expect(task.sortOrder).assertEqual(2048);
+      expect(/"sortOrder"\s*:\s*2048/.test(json)).assertTrue();
       expect(payload.projects.length).assertEqual(2);
       expect(payload.categories.length).assertEqual(2);
       expect(payload.tags.length).assertEqual(2);
@@ -140,9 +143,20 @@ export default function taskBackupTest() {
       expect(task.deleted).assertFalse();
       expect(task.version).assertEqual(1);
       expect(task.note).assertEqual('');
+      expect(task.sortOrder).assertEqual(0);
       expect(payload.categories[0].name).assertEqual('legacy-category');
       expect(payload.projects[0].name).assertEqual('legacy-project');
       expect(payload.taskFilters.length).assertEqual(0);
+    });
+
+    it('readsLegacySortAndPrefersExplicitModernZero', 0, () => {
+      const base = minimalBackup();
+      const legacy = base.replace('"id":"legacy"', '"id":"legacy","sort":1024');
+      expect(decodeTaskBackup(legacy).tasks[0].sortOrder).assertEqual(1024);
+      const both = legacy.replace('"sort":1024', '"sort":1024,"sortOrder":0');
+      expect(decodeTaskBackup(both).tasks[0].sortOrder).assertEqual(0);
+      const invalid = legacy.replace('"sort":1024', '"sort":9007199254740992');
+      expect(decodeTaskBackup(invalid).tasks[0].sortOrder).assertEqual(0);
     });
 
     it('rejectsInvalidJsonVersionsTypesAndEmptyTitles', 0, () => {

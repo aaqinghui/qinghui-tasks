@@ -1,5 +1,5 @@
 import { ChecklistItem, decodeChecklistItems, decodeReminderTimes, encodeChecklistItems, encodeReminderTimes } from './TaskJson';
-import { Task, TaskCategory, TaskTag } from './TaskModels';
+import { normalizeTaskSortOrder, Task, TaskCategory, TaskTag } from './TaskModels';
 import {
   ChecklistApiJson,
   MetadataCategoryJson,
@@ -135,6 +135,8 @@ export function taskToApiJson(task: Task, tags: TaskTag[], deviceId: string): Ta
     endDate: task.endDate.length > 0 ? task.endDate : null,
     endTime: task.endTime.length > 0 ? task.endTime : null,
     allDay: task.scheduleTime.length === 0,
+    sortOrder: normalizeTaskSortOrder(task.sortOrder),
+    sortOrderExplicit: true,
     updatedAt: isoFromMillis(task.updatedAt),
     deletedAt: task.deleted ? isoFromMillis(task.updatedAt) : null,
     version: task.version,
@@ -192,6 +194,8 @@ export function taskFromApiJson(
       .slice(0, 32));
   task.repeatJson = dto.repeat === undefined || dto.repeat === null ? '' : JSON.stringify(dto.repeat);
   task.kanbanStatus = cleanString(dto.kanbanColumnId, '');
+  const retainedOrder = existing?.projectId === task.projectId ? existing.sortOrder : 0;
+  task.sortOrder = normalizeTaskSortOrder(dto.sortOrder ?? retainedOrder);
   task.version = Math.max(1, cleanNumber(dto.version, 1));
   task.serverVersion = task.version;
   task.serverRevision = Math.max(0, serverRevision);

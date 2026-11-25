@@ -148,6 +148,9 @@ export function conflictDifferences(
     TaskPriority.label(local.priority),
     TaskPriority.label(remoteTask.priority)
   ));
+  if (snapshot.serverEntity.sortOrder !== undefined) {
+    rows.push(new ConflictDisplay('手动顺序', String(local.sortOrder), String(remoteTask.sortOrder)));
+  }
   rows.push(new ConflictDisplay(
     '完成状态',
     local.completed ? '已完成' : '未完成',

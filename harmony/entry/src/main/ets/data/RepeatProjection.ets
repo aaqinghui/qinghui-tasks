@@ -451,6 +451,9 @@ function copyAsOccurrence(
   occurrence.categoryId = overrideString(state.categoryId, task.categoryId);
   occurrence.projectId = overrideString(state.projectId, task.projectId);
   occurrence.kanbanStatus = overrideString(state.kanbanStatus, task.kanbanStatus);
+  if (occurrence.projectId !== task.projectId) {
+    occurrence.sortOrder = 0;
+  }
   occurrence.completed = state.completed === true;
   occurrence.repeatSeriesId = task.id;
   occurrence.repeatInstanceDate = originalDate;

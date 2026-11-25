@@ -1,6 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 import { CompletedTasksMode } from './TaskModels';
+import { TaskSortMode } from './TaskOrderLogic';
 import {
   decodeTaskFilterState,
   encodeTaskFilterState,
@@ -398,6 +399,17 @@ export class AppPreferences {
       MAIN_SECTIONS_KEY,
       (unique.length > 0 ? unique : MainSection.defaults()).join(',')
     );
+  }
+
+  async getTaskSortMode(workspaceId: string, projectId: string): Promise<string> {
+    const key = 'task_sort_' + JSON.stringify([workspaceId, projectId]);
+    const mode = await this.getString(key, TaskSortMode.date);
+    return TaskSortMode.values().indexOf(mode) >= 0 ? mode : TaskSortMode.date;
+  }
+
+  async setTaskSortMode(workspaceId: string, projectId: string, mode: string): Promise<void> {
+    const key = 'task_sort_' + JSON.stringify([workspaceId, projectId]);
+    await this.setString(key, mode);
   }
 
   async getTaskFilterState(): Promise<TaskFilterState> {

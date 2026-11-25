@@ -11,6 +11,7 @@ import {
 import { QhEmptyState, QhSectionHeader } from './QhBusiness';
 import { isBatchSeries } from '../data/TaskBatchLogic';
 import { QhTaskRow } from './QhTaskRow';
+import { TASK_LIST_VIEWPORT_ID, TaskDragRect, TaskListReorder } from './TaskListReorder';
 import {
   taskViewHasVisibleContent,
   visibleCompletedTasks
@@ -38,6 +39,9 @@ export struct TaskListView {
   @Param completedExpanded: boolean = true;
   @Param revision: number = 0;
   @Param selection: TaskListSelection = new TaskListSelection();
+  @Param reorderEnabled: boolean = false;
+  @Local reorder: TaskListReorder = new TaskListReorder();
+  private scroller: Scroller = new Scroller();
   @Local shownData: TaskViewData = new TaskViewData();
   @Local rebuildTick: number = 0;
   @Event onToggleTask: (task: Task) => void = (task: Task) => {};
@@ -45,13 +49,34 @@ export struct TaskListView {
   @Event onQuickActions: (task: Task) => void = (task: Task) => {};
   @Event onToggleCompleted: () => void = () => {};
   @Event onPostponeOverdue: () => void = () => {};
+  @Event onReorder: (sourceId: string, targetId: string, before: boolean) => void =
+    (sourceId: string, targetId: string, before: boolean) => {};
 
   aboutToAppear(): void {
     this.shownData = this.data;
+    this.reorder.connect(this.scroller, (id: string): TaskDragRect => {
+      const context = this.getUIContext();
+      const rect = context.getComponentUtils().getRectangleById(id);
+      return new TaskDragRect(context.px2vp(rect.windowOffset.y), context.px2vp(rect.size.height));
+    }, (sourceId: string, targetId: string, before: boolean): void => {
+      if (this.reorderEnabled && !this.selection.active) {
+        this.onReorder(sourceId, targetId, before);
+      }
+    });
+  }
+
+  aboutToDisappear(): void {
+    this.reorder.cancel();
+  }
+
+  @Monitor('reorderEnabled', 'selection.active', 'completedExpanded', 'completedMode')
+  onReorderContextChanged(): void {
+    this.reorder.cancel();
   }
 
   @Monitor('data')
   onDataChanged(): void {
+    this.reorder.cancel();
     this.shownData = this.data;
     this.rebuildTick += 1;
   }
@@ -67,7 +92,7 @@ export struct TaskListView {
   }
 
   build() {
-    Scroll() {
+    Scroll(this.scroller) {
       Column({ space: QhSpacing.sm }) {
         if (!this.hasVisibleContent()) {
           QhEmptyState({
@@ -150,6 +175,9 @@ export struct TaskListView {
             largeFont: this.largeFont,
             revision: this.revision,
             selection: this.selection,
+            reorder: this.reorder,
+            reorderEnabled: this.reorderEnabled,
+            orderData: this.shownData,
             emptyText: this.currentSectionTitle === '今天'
               ? '这一天没有安排'
               : '当前没有待办任务',
@@ -164,18 +192,24 @@ export struct TaskListView {
             }
           })
           if (this.shownData.completed.length > 0 && this.completedMode !== CompletedTasksMode.hide) {
-            TaskCompletedCard({
+            TaskSectionCard({
+              title: '已完成',
+              accent: 'green',
+              count: this.shownData.completed.length,
+              collapsed: this.completedMode === CompletedTasksMode.collapse && !this.completedExpanded,
+              collapsible: this.completedMode === CompletedTasksMode.collapse,
               tasks: this.shownData.completed,
               categories: this.categories,
               tags: this.tags,
               today: this.today,
               dark: this.dark,
               largeFont: this.largeFont,
-              completedMode: this.completedMode,
-              completedExpanded: this.completedExpanded,
               revision: this.revision,
               selection: this.selection,
-              onToggleCompleted: () => {
+              reorder: this.reorder,
+              reorderEnabled: this.reorderEnabled,
+              orderData: this.shownData,
+              onToggle: () => {
                 this.onToggleCompleted();
               },
               onToggleTask: (task: Task) => {
@@ -204,6 +238,10 @@ export struct TaskListView {
     }
     .width('100%')
     .height('100%')
+    .id(TASK_LIST_VIEWPORT_ID)
+    .onDidScroll(() => {
+      this.reorder.scrolled();
+    })
     .scrollBar(BarState.Off)
     .edgeEffect(EdgeEffect.Spring)
   }
@@ -211,6 +249,12 @@ export struct TaskListView {
 
 @ComponentV2
 struct TaskSectionCard {
+  @Param reorder: TaskListReorder = new TaskListReorder();
+  @Param reorderEnabled: boolean = false;
+  @Param orderData: TaskViewData = new TaskViewData();
+  @Param collapsible: boolean = false;
+  @Param collapsed: boolean = false;
+  @Event onToggle: () => void = () => {};
   @Param title: string = '';
   @Param count: number = 0;
   @Param accent: string = 'green';
@@ -235,48 +279,15 @@ struct TaskSectionCard {
         title: this.title,
         count: this.count,
         accentTone: this.accent,
-        expanded: true,
-        collapsible: false,
+        expanded: !this.collapsed,
+        collapsible: this.collapsible,
+        onToggle: this.onToggle,
         actionLabel: this.actionLabel,
         onAction: this.onAction,
         dark: this.dark
       })
-      if (this.tasks.length === 0) {
-        Row() {
-          Text(this.emptyText)
-            .fontSize(QhType.bodyMediumSize)
-            .lineHeight(QhType.bodyMediumLine)
-            .fontColor(qhColors(this.dark).mutedStrong)
-        }
-        .width('100%')
-        .padding({ left: 18, right: 18, top: 22, bottom: 22 })
-      } else {
-        Column() {
-          ForEach(this.tasks, (task: Task, index: number) => {
-            QhTaskRow({
-              task: task,
-              selectionMode: this.selection.active,
-              selected: this.selection.active && this.selection.ids.has(task.id),
-              selectionAllowed: !this.selection.active || !isBatchSeries(task),
-              categories: this.categories,
-              tags: this.tags,
-              today: this.today,
-              dark: this.dark,
-              largeFont: this.largeFont,
-              showDivider: index < this.tasks.length - 1,
-              onToggle: () => {
-                this.onToggleTask(task);
-              },
-              onTap: () => {
-                this.onEditTask(task);
-              },
-              onQuickActions: () => {
-                this.onQuickActions(task);
-              }
-            })
-          }, (task: Task) => `${task.id}-${task.version}-${task.updatedAt}-${this.revision}`)
-        }
-        .width('100%')
+      if (!this.collapsed) {
+        this.rows()
       }
     }
     .width('100%')
@@ -284,77 +295,63 @@ struct TaskSectionCard {
     .backgroundColor(qhColors(this.dark).surface)
     .borderRadius(QhRadius.card)
   }
-}
 
-@ComponentV2
-struct TaskCompletedCard {
-  @Param tasks: Task[] = [];
-  @Param categories: TaskCategory[] = [];
-  @Param tags: TaskTag[] = [];
-  @Param today: string = '';
-  @Param dark: boolean = false;
-  @Param largeFont: boolean = false;
-  @Param completedMode: string = CompletedTasksMode.collapse;
-  @Param completedExpanded: boolean = true;
-  @Param revision: number = 0;
-  @Param selection: TaskListSelection = new TaskListSelection();
-  @Event onToggleCompleted: () => void = () => {};
-  @Event onToggleTask: (task: Task) => void = (task: Task) => {};
-  @Event onEditTask: (task: Task) => void = (task: Task) => {};
-  @Event onQuickActions: (task: Task) => void = (task: Task) => {};
-
-  build() {
-    Column() {
-      QhSectionHeader({
-        title: '已完成',
-        count: this.tasks.length,
-        accentTone: 'green',
-        expanded: this.completedExpanded,
-        collapsible: this.completedMode === CompletedTasksMode.collapse,
-        dark: this.dark,
-        onToggle: () => {
-          if (this.completedMode === CompletedTasksMode.collapse) {
-            this.onToggleCompleted();
-          }
-        }
-      })
-      if (visibleCompletedTasks(
-        this.tasks,
-        this.completedMode,
-        this.completedExpanded
-      ).length > 0) {
-        Column() {
-          ForEach(this.tasks, (task: Task, index: number) => {
-            QhTaskRow({
-              task: task,
-              selectionMode: this.selection.active,
-              selected: this.selection.active && this.selection.ids.has(task.id),
-              selectionAllowed: !this.selection.active || !isBatchSeries(task),
-              categories: this.categories,
-              tags: this.tags,
-              today: this.today,
-              dark: this.dark,
-              largeFont: this.largeFont,
-              showDivider: index < this.tasks.length - 1,
-              onToggle: () => {
-                this.onToggleTask(task);
-              },
-              onTap: () => {
-                this.onEditTask(task);
-              },
-              onQuickActions: () => {
-                this.onQuickActions(task);
-              }
-            })
-          }, (task: Task) => `${task.id}-${task.version}-${task.updatedAt}-${this.revision}`)
-        }
-        .width('100%')
+  @Builder
+  rows() {
+    if (this.tasks.length === 0) {
+      Row() {
+        Text(this.emptyText)
+          .fontSize(QhType.bodyMediumSize)
+          .lineHeight(QhType.bodyMediumLine)
+          .fontColor(qhColors(this.dark).mutedStrong)
       }
+      .width('100%')
+      .padding({ left: 18, right: 18, top: 22, bottom: 22 })
+    } else {
+      Column() {
+        ForEach(this.tasks, (task: Task, index: number) => {
+          QhTaskRow({
+            task: task,
+            selectionMode: this.selection.active,
+            selected: this.selection.active && this.selection.ids.has(task.id),
+            selectionAllowed: !this.selection.active || !isBatchSeries(task),
+            depth: this.orderData.taskDepths.get(task.id) ?? 0,
+            dragEnabled: this.reorderEnabled && this.orderData.reorderableIds.has(task.id) && !this.selection.active,
+            dragging: this.reorder.sourceId === task.id,
+            insertBefore: this.reorder.targetId === task.id && this.reorder.insertBefore,
+            insertAfter: this.reorder.targetId === task.id && !this.reorder.insertBefore,
+            onReorderStart: (event: GestureEvent) => {
+              this.reorder.start(task, this.tasks, event);
+            },
+            onReorderMove: (event: GestureEvent) => {
+              this.reorder.move(event);
+            },
+            onReorderFinish: (event: GestureEvent) => {
+              this.reorder.finish(event);
+            },
+            onReorderCancel: () => {
+              this.reorder.cancel();
+            },
+            categories: this.categories,
+            tags: this.tags,
+            today: this.today,
+            dark: this.dark,
+            largeFont: this.largeFont,
+            showDivider: index < this.tasks.length - 1,
+            onToggle: () => {
+              this.onToggleTask(task);
+            },
+            onTap: () => {
+              this.onEditTask(task);
+            },
+            onQuickActions: () => {
+              this.onQuickActions(task);
+            }
+          })
+        }, (task: Task) => `${task.id}-${task.version}-${task.updatedAt}-${this.revision}`)
+      }
+      .width('100%')
     }
-    .width('100%')
-    .clip(true)
-    .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(QhRadius.card)
   }
 }
 

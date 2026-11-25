@@ -34,7 +34,7 @@ export function normalizeIdList(ids: string[]): string[] {
 }
 
 export function endDateAfterReschedule(start: string, end: string, date: string): string {
-  if (!isValidIsoDate(start) || !isValidIsoDate(end) || end < start) {
+  if (!isValidIsoDate(date) || !isValidIsoDate(start) || !isValidIsoDate(end) || end < start) {
     return end;
   }
   const shifted = addDaysIso(date, daysBetweenIso(start, end));
@@ -61,5 +61,6 @@ export function withTaskProject(
   moved.projectId = projectId;
   moved.tagIds = task.tagIds.filter((id: string) => availableTagIds.has(id));
   moved.kanbanStatus = '';
+  moved.sortOrder = 0;
   return moved;
 }

@@ -75,6 +75,9 @@ export class ReminderService {
   private lastResult: ReminderReconcileResult = new ReminderReconcileResult(true);
 
   private readonly taskListener = (event: TaskChangeEvent): void => {
+    if (event.reason === 'task-order') {
+      return;
+    }
     this.reconcile(event.requestPermission).then((result: ReminderReconcileResult) => {
       if (!result.ok && event.requestPermission) {
         publishReminderNotice(result.message);

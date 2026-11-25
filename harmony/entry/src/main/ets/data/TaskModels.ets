@@ -31,6 +31,10 @@ export class TaskPriority {
   }
 }
 
+export function normalizeTaskSortOrder(value: number | undefined): number {
+  return value !== undefined && Number.isSafeInteger(value) ? value : 0;
+}
+
 export class Task {
   id: string;
   title: string;
@@ -51,6 +55,7 @@ export class Task {
   remindersJson: string = '';
   repeatJson: string = '';
   kanbanStatus: string = '';
+  sortOrder: number = 0;
   version: number = 1;
   updatedAt: number = 0;
   dirty: boolean = true;
@@ -218,6 +223,8 @@ export class TaskViewData {
   current: Task[] = [];
   completed: Task[] = [];
   futureGroups: FutureTaskGroup[] = [];
+  taskDepths: Map<string, number> = new Map<string, number>();
+  reorderableIds: Set<string> = new Set<string>();
 
   activeCount(): number {
     let count = this.overdue.length + this.current.length;

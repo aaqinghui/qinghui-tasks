@@ -1,0 +1,99 @@
+import { describe, expect, it } from '@ohos/hypium';
+import { Task, TaskView, TaskViewData } from '../main/ets/data/TaskModels';
+import { applyTaskListSort, compareTaskOrder, concreteProjectId, planTaskReorder, TaskSortMode } from
+  '../main/ets/data/TaskOrderLogic';
+import { TaskEditChange } from '../main/ets/data/TaskBatchLogic';
+
+function orderedTask(id: string, order: number = 0): Task {
+  const task = new Task(id, id);
+  task.sortOrder = order;
+  return task;
+}
+
+function ids(tasks: Task[]): string {
+  return tasks.map((task: Task) => task.id).join(',');
+}
+
+function afterDrop(tasks: Task[], changes: TaskEditChange[]): Task[] {
+  return tasks.map((task: Task) => changes.find((change: TaskEditChange) => change.after.id === task.id)?.after ?? task)
+    .sort(compareTaskOrder);
+}
+
+export default function taskOrderLogicTest() {
+  describe('TaskOrderLogic', () => {
+    it('matchesSharedOrderVectorAndUsesUtf16Ties', 0, () => {
+      const vector = [orderedTask('a', 2048), orderedTask('b'), orderedTask('c', 1024)];
+      expect(ids(vector.sort(compareTaskOrder))).assertEqual('c,a,b');
+      const ties = [
+        orderedTask('a', 8), orderedTask('A', 8), orderedTask('😀', 8), orderedTask('\uE000', 8),
+        orderedTask('é'), orderedTask('e'), orderedTask('legacy', -2)
+      ];
+      expect(ids(ties.sort(compareTaskOrder))).assertEqual('legacy,A,a,😀,\uE000,e,é');
+    });
+
+    it('keepsPinParentAndCompletionGroups', 0, () => {
+      const data = new TaskViewData();
+      const pinned = orderedTask('pinned');
+      pinned.pinned = true;
+      const parent = orderedTask('parent', 2048);
+      const zero = orderedTask('zero');
+      const childEarly = orderedTask('sorted-child', 1);
+      childEarly.parentId = parent.id;
+      const childLate = orderedTask('unsorted-child');
+      childLate.parentId = parent.id;
+      const done = orderedTask('done', 1);
+      done.completed = true;
+      done.parentId = parent.id;
+      data.current = [zero, parent, pinned, childLate, childEarly];
+      data.completed = [done];
+      applyTaskListSort(data, TaskSortMode.manual);
+      expect(ids(data.current)).assertEqual('pinned,parent,sorted-child,unsorted-child,zero');
+      expect(ids(data.completed)).assertEqual('done');
+      expect(data.taskDepths.get(childEarly.id)).assertEqual(1);
+      expect(data.reorderableIds.has(pinned.id)).assertFalse();
+      expect(data.reorderableIds.has(childEarly.id)).assertTrue();
+      expect(planTaskReorder(data.current, childEarly.id, zero.id, false, 100).length).assertEqual(0);
+      expect(concreteProjectId(TaskView.inboxView())).assertEqual('inbox');
+      expect(concreteProjectId(TaskView.todayView())).assertEqual('');
+    });
+
+    it('updatesOnlyDraggedTaskWhenSpaceExists', 0, () => {
+      const tasks = [orderedTask('a', 1024), orderedTask('b', 3072), orderedTask('c')];
+      const changes = planTaskReorder(tasks, 'c', 'b', true, 100);
+      expect(changes.length).assertEqual(1);
+      expect(changes[0].after.id).assertEqual('c');
+      expect(changes[0].after.sortOrder).assertEqual(2048);
+      expect(changes[0].after.version).assertEqual(2);
+      expect(changes[0].after.dirty).assertTrue();
+      expect(ids(afterDrop(tasks, changes))).assertEqual('a,c,b');
+      expect(planTaskReorder(tasks, 'b', 'a', false, 100).length).assertEqual(0);
+    });
+
+    it('compactsExhaustedGapsOrUnrankedTailWithoutWritingOtherGroups', 0, () => {
+      const tasks = [orderedTask('a', 1024), orderedTask('b', 1025), orderedTask('c'), orderedTask('d')];
+      const pinned = orderedTask('p');
+      pinned.pinned = true;
+      const changes = planTaskReorder(tasks.concat([pinned]), 'd', 'b', true, 100);
+      expect(changes.some((change: TaskEditChange) => change.after.id === 'p' || change.after.id === 'a'))
+        .assertFalse();
+      expect(ids(afterDrop(tasks, changes))).assertEqual('a,d,b,c');
+
+      const zeros = [orderedTask('a'), orderedTask('b'), orderedTask('c')];
+      const first = planTaskReorder(zeros, 'a', 'c', false, 100);
+      expect(ids(afterDrop(zeros, first))).assertEqual('b,c,a');
+      expect(first[2].after.sortOrder).assertEqual(3072);
+    });
+
+    it('keepsNewValuesSafeNearIntegerLimit', 0, () => {
+      const nearLimit = [orderedTask('first', Number.MAX_SAFE_INTEGER - 1), orderedTask('second')];
+      const third = orderedTask('third');
+      const atLimit = planTaskReorder(nearLimit.concat([third]), 'third', 'first', false, 100);
+      expect(atLimit[0].after.sortOrder).assertEqual(Number.MAX_SAFE_INTEGER);
+      const exhausted = [orderedTask('first', Number.MAX_SAFE_INTEGER), orderedTask('second'), third];
+      const compacted = planTaskReorder(exhausted, 'third', 'first', false, 100);
+      expect(compacted.every((change: TaskEditChange) =>
+        change.after.sortOrder > 0 && Number.isSafeInteger(change.after.sortOrder))).assertTrue();
+      expect(ids(afterDrop(exhausted, compacted))).assertEqual('first,third,second');
+    });
+  });
+}

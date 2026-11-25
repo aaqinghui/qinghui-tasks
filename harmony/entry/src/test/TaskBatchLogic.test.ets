@@ -45,6 +45,7 @@ export default function taskBatchLogicTest() {
       const task = timedTask('move');
       task.tagIds = ['old', 'target'];
       task.kanbanStatus = 'review';
+      task.sortOrder = 1024;
       task.parentId = 'parent';
       task.conflictJson = '{"revision":1}';
       const target = new TaskBatchTarget(task);
@@ -55,6 +56,7 @@ export default function taskBatchLogicTest() {
       expect(moved.projectId).assertEqual('work');
       expect(moved.tagIds.join(',')).assertEqual('target');
       expect(moved.kanbanStatus).assertEqual('');
+      expect(moved.sortOrder).assertEqual(0);
       expect(moved.parentId).assertEqual('parent');
       expect(moved.conflictJson).assertEqual(task.conflictJson);
     });

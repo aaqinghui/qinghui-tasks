@@ -74,6 +74,8 @@ import {
 import { futureActiveTaskCount, visibleCompletedTasks } from '../data/TaskViewLogic';
 import { TaskRepository } from '../data/TaskRepository';
 import { isBatchSeries, TaskBatchAction, TaskBatchResult, TaskBatchTarget } from '../data/TaskBatchLogic';
+import { applyTaskListSort, concreteProjectId, TaskSortMode } from '../data/TaskOrderLogic';
+import { HttpSettingsStore } from '../data/HttpSettingsStore';
 import {
   subscribeReminderLaunch,
   subscribeReminderNotice,
@@ -172,6 +174,8 @@ struct Index {
     (event: TaskChangeEvent): void => {
       if (event.reason === 'account-data-cleared') {
         this.resetTaskSelection();
+        this.taskSortSheetOpen = false;
+        this.taskSortMode = TaskSortMode.date;
         if (this.batchUndo !== undefined) {
           this.batchUndo = undefined;
           this.snackbarVisible = false;
@@ -251,6 +255,11 @@ struct Index {
   @Local batchAction: TaskBatchAction | undefined = undefined;
   @Local batchProjects: TaskProject[] = [];
   @Local batchBusy: boolean = false;
+  @Local taskSortSheetOpen: boolean = false;
+  @Local taskSortMode: string = TaskSortMode.date;
+  @Local reordering: boolean = false;
+  private taskListWorkspaceId: string = '';
+  private taskListGeneration: number = 0;
   private selectionGeneration: number = 0;
   private batchUndo: TaskBatchResult | undefined = undefined;
   @Local quickActionTask: Task | undefined = undefined;
@@ -360,6 +369,7 @@ struct Index {
       !this.contextFilterOpen &&
       !this.moreSheetOpen &&
       !this.taskSelection.active &&
+      !this.taskSortSheetOpen &&
       !this.calendarMenuOpen &&
       !this.matrixMenuOpen &&
       this.pathStack.size() === 0;
@@ -466,6 +476,10 @@ struct Index {
     }
     if (this.moreSheetOpen) {
       this.setMoreSheetOpen(false);
+      return true;
+    }
+    if (this.taskSortSheetOpen) {
+      this.taskSortSheetOpen = false;
       return true;
     }
     if (this.quickActionTask !== undefined) {
@@ -834,20 +848,8 @@ struct Index {
       !this.tags.some((tag: TaskTag) => tag.id === this.calendarTagId)) {
       this.calendarTagId = 'all';
     }
-    const pageCriteria = new TaskFilterCriteria(
-      this.taskFilterCriteria.projectId,
-      this.taskFilterCriteria.categoryId,
-      this.taskFilterCriteria.tagId,
-      this.taskFilterCriteria.priority,
-      this.taskFilterCriteria.dateScope,
-      this.activeFilterId.length === 0 ? true : this.taskFilterCriteria.includeCompleted
-    );
-    this.viewData = buildFilteredTaskPageViewData(
-      this.tasks,
-      this.selectedView,
-      pageCriteria,
-      today
-    );
+    await this.loadTaskSortMode(repository.accountGeneration);
+    this.projectCurrentTaskView(today);
     this.inboxCount = countActiveTasks(
       this.tasks.filter((task: Task) => task.projectId === 'inbox')
     );
@@ -867,12 +869,98 @@ struct Index {
       !this.tags.some((tag: TaskTag) => tag.id === this.matrixTagId)) {
       this.matrixTagId = 'all';
     }
-    this.reconcileTaskSelection();
-    this.listRevision += 1;
     console.info(
       `QH task reload: ${this.selectedView.title} active=${this.viewData.activeCount()} ` +
       `tasks=${this.tasks.length}`
     );
+  }
+
+  private taskOrderProjectId(): string {
+    return this.activeFilterId.length === 0 ? concreteProjectId(this.selectedView) : '';
+  }
+
+  private async loadTaskSortMode(generation: number): Promise<void> {
+    const projectId = this.taskOrderProjectId();
+    if (projectId.length === 0) {
+      this.taskSortMode = TaskSortMode.date;
+      return;
+    }
+    let workspaceId = '';
+    let mode = TaskSortMode.date;
+    try {
+      const account = await HttpSettingsStore.shared().getAccount();
+      workspaceId = account?.workspaceId ?? '';
+      mode = await AppPreferences.shared().getTaskSortMode(workspaceId, projectId);
+    } catch (error) {
+      console.warn('QH task sort preference read failed');
+    }
+    if (projectId === this.taskOrderProjectId() && generation === TaskRepository.shared().accountGeneration) {
+      this.taskSortMode = mode;
+      this.taskListWorkspaceId = workspaceId;
+      this.taskListGeneration = generation;
+    }
+  }
+
+  private projectCurrentTaskView(today: string): void {
+    const pageCriteria = new TaskFilterCriteria(
+      this.taskFilterCriteria.projectId,
+      this.taskFilterCriteria.categoryId,
+      this.taskFilterCriteria.tagId,
+      this.taskFilterCriteria.priority,
+      this.taskFilterCriteria.dateScope,
+      this.activeFilterId.length === 0 ? true : this.taskFilterCriteria.includeCompleted
+    );
+    const data = buildFilteredTaskPageViewData(
+      this.tasks,
+      this.selectedView,
+      pageCriteria,
+      today
+    );
+    if (this.taskOrderProjectId().length > 0) {
+      applyTaskListSort(data, this.taskSortMode);
+    }
+    this.viewData = data;
+    this.reconcileTaskSelection();
+    this.listRevision += 1;
+  }
+
+  private async changeTaskSortMode(index: number): Promise<void> {
+    this.taskSortSheetOpen = false;
+    const mode = TaskSortMode.values()[index];
+    const projectId = this.taskOrderProjectId();
+    const generation = this.taskListGeneration;
+    if (mode === undefined || mode === this.taskSortMode || projectId.length === 0) {
+      return;
+    }
+    try {
+      await AppPreferences.shared().setTaskSortMode(this.taskListWorkspaceId, projectId, mode);
+      if (projectId === this.taskOrderProjectId() && generation === TaskRepository.shared().accountGeneration) {
+        this.taskSortMode = mode;
+        this.projectCurrentTaskView(todayIso());
+      }
+    } catch (error) {
+      this.showSnackbar('排序方式保存失败，请重试。', '', '');
+    }
+  }
+
+  private async reorderTasks(sourceId: string, targetId: string, before: boolean): Promise<void> {
+    const projectId = this.taskOrderProjectId();
+    if (projectId.length === 0 || this.taskSortMode !== TaskSortMode.manual || this.reordering || this.batchBusy) {
+      return;
+    }
+    this.reordering = true;
+    const repository = TaskRepository.shared();
+    const generation = this.taskListGeneration;
+    try {
+      const result = await repository.reorderTasks(projectId, sourceId, targetId, before, generation);
+      if (generation === repository.accountGeneration && result.changedCount > 0) {
+        this.showSnackbar('已更新手动顺序', GallerySnackbar.action, '', result);
+      }
+    } catch (error) {
+      this.showSnackbar('排序保存失败，请重试。', '', '');
+    } finally {
+      this.reordering = false;
+    }
   }
 
   private async ensureExternalCalendarWindow(force: boolean = false): Promise<void> {
@@ -1027,6 +1115,8 @@ struct Index {
 
   private async selectView(view: TaskView): Promise<void> {
     this.resetTaskSelection();
+    this.taskSortSheetOpen = false;
+    this.taskSortMode = TaskSortMode.date;
     this.selectedView = view;
     if (this.activeFilterId.length > 0) {
       this.activeFilterId = '';
@@ -1324,7 +1414,10 @@ struct Index {
     try {
       const result = await TaskRepository.shared().undoTaskBatch(undo);
       const skipped = result.skippedCount > 0 ? `，保留 ${result.skippedCount} 项后续变更` : '';
-      this.showSnackbar(`已撤销 ${result.changedCount} 项${skipped}`, '', '');
+      const message = undo.orderOnly
+        ? (result.changedCount > 0 ? '已撤销手动排序' : '顺序已更新，已保留后续变更。')
+        : `已撤销 ${result.changedCount} 项${skipped}`;
+      this.showSnackbar(message, '', '');
     } catch (error) {
       this.showSnackbar('撤销失败，请重试。', GallerySnackbar.action, '', undo);
     } finally {
@@ -1891,6 +1984,11 @@ struct Index {
           completedExpanded: this.completedExpanded,
           revision: this.listRevision,
           selection: this.taskSelection,
+          reorderEnabled: this.taskSortMode === TaskSortMode.manual && this.taskOrderProjectId().length > 0 &&
+            !this.reordering && !this.batchBusy,
+          onReorder: (sourceId: string, targetId: string, before: boolean) => {
+            this.reorderTasks(sourceId, targetId, before);
+          },
           onToggleTask: (task: Task) => {
             if (this.taskSelection.active) {
               this.toggleTaskSelection(task);
@@ -2370,6 +2468,11 @@ struct Index {
       if (this.moreSheetOpen) {
         TaskActionSheet({
           dark: this.dark,
+          canSort: !this.loading && this.initError.length === 0 && this.taskOrderProjectId().length > 0,
+          onSort: () => {
+            this.setMoreSheetOpen(false);
+            this.taskSortSheetOpen = true;
+          },
           onClose: () => {
             this.setMoreSheetOpen(false);
           },
@@ -2576,6 +2679,20 @@ struct Index {
         .width('100%')
         .height('100%')
         .hitTestBehavior(HitTestMode.Transparent)
+      }
+      if (this.taskSortSheetOpen) {
+        ChoiceSheet({
+          title: '排序方式',
+          options: TaskSortMode.labels(),
+          selectedIndex: TaskSortMode.values().indexOf(this.taskSortMode),
+          dark: this.dark,
+          onSelect: (index: number) => {
+            this.changeTaskSortMode(index);
+          },
+          onClose: () => {
+            this.taskSortSheetOpen = false;
+          }
+        })
       }
       if (this.batchAction === TaskBatchAction.reschedule) {
         Stack({ alignContent: Alignment.Center }) {
