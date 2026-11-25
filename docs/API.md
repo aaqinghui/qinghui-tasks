@@ -160,6 +160,10 @@ Authorization: Bearer <session-token>
 服务端生成 `id`、`version=1`、`revision`。客户端可用
 `Idempotency-Key` 或 `mutationId` 防止重复创建。
 
+任务 DTO 的 `sortOrder` 是清单内的手动顺序。新建时默认值为 0，移动至另一清单时默认回到
+0。一次写入同时指定新清单和有效顺序时，新值适用于目标清单。`PATCH /tasks/{id}`
+可显式写入 0。比较规则和备份映射见 `docs/DATA_MODEL.md` 的“清单内手动排序”。
+
 ### 元数据
 
 | 方法 | 路径 |
@@ -259,6 +263,10 @@ Android 客户端在本地根据 `repeat` 规则做日期投影。需要跨端 o
   Task DTO。客户端应保留本地 dirty 数据，并按返回 revision 重新 pull 后再合并；
   不要依赖错误 message 判断冲突类型。
 - 服务端在单事务中写实体、oplog、mutation receipt 和 workspace revision。
+- 支持手动排序的客户端在 upsert 的 `entity` 中发送 `sortOrder` 和 `sortOrderExplicit: true`。
+  旧 Android 即使只改标题也会发送零。收到缺少该标记或标记为 false 的零时，同一清单内
+  保留原顺序，清单改变时采用目标清单的默认值。非零顺序仍直接生效。`sortOrderExplicit`
+  只用于说明本次写入意图。push 回执、pull 和冲突快照中的正式字段都是 `sortOrder`。
 - 删除写 tombstone，`entity.version` 递增。
 - sync push 的 `updatedBy` 优先取请求体 `deviceId`，其次 `X-Device-Id`；
   两者都为空时写 `unknown`，设备 ID 最长 64 字节。

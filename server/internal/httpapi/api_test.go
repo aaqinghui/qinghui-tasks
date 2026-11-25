@@ -408,6 +408,49 @@ func TestSyncPushIsIdempotent(t *testing.T) {
 	}
 }
 
+func TestManualOrderSurvivesLegacySyncAndResetsOnMove(t *testing.T) {
+	server, cleanup := newTestAPI(t)
+	defer cleanup()
+	client := server.Client()
+	status, body, raw := requestJSON(t, client, http.MethodPost, server.URL+"/v1/tasks",
+		map[string]any{"title": "手动排序", "sortOrder": 1024}, nil)
+	if status != http.StatusCreated {
+		t.Fatalf("create = %d %s", status, raw)
+	}
+	task := body["task"].(map[string]any)
+	for _, step := range []struct {
+		name  string
+		patch map[string]any
+		want  int
+	}{
+		{"legacy-android", map[string]any{"title": "旧端更名", "projectId": "inbox", "sortOrder": 0}, 1024},
+		{"legacy-harmony", map[string]any{"note": "旧端备注"}, 1024},
+		{"explicit-clear", map[string]any{"sortOrder": 0, "sortOrderExplicit": true}, 0},
+		{"new-order", map[string]any{"sortOrder": 2048}, 2048},
+		{"move-without-order", map[string]any{"projectId": "work"}, 0},
+		{"move-with-order", map[string]any{"projectId": "inbox", "sortOrder": 3072}, 3072},
+	} {
+		mutation := map[string]any{
+			"mutationId": "order-" + step.name, "entityType": "task", "entityId": task["id"],
+			"op": "upsert", "baseVersion": task["version"], "entity": step.patch,
+		}
+		status, body, raw = requestJSON(t, client, http.MethodPost, server.URL+"/v1/sync/push",
+			map[string]any{"deviceId": "test-device", "mutations": []any{mutation}}, nil)
+		if status != http.StatusOK {
+			t.Fatalf("%s: push = %d %s", step.name, status, raw)
+		}
+		task = body["entities"].([]any)[0].(map[string]any)
+		if task["sortOrder"] != float64(step.want) {
+			t.Fatalf("%s: sortOrder = %v, want %d", step.name, task["sortOrder"], step.want)
+		}
+	}
+	status, body, raw = requestJSON(t, client, http.MethodPost, server.URL+"/v1/tasks/"+task["id"].(string)+"/move",
+		map[string]any{"projectId": "work", "version": task["version"]}, nil)
+	if status != http.StatusOK || body["task"].(map[string]any)["sortOrder"] != float64(0) {
+		t.Fatalf("move = %d %s", status, raw)
+	}
+}
+
 func TestSyncPushConflictEnvelopeAndDeviceSource(t *testing.T) {
 	server, cleanup := newTestAPI(t)
 	defer cleanup()
