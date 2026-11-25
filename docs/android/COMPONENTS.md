@@ -1,6 +1,6 @@
 # Android Qh 组件基线与欠账
 
-更新时间：2026-11-17
+更新时间：2026-11-26
 
 ## 1. 单一来源
 
@@ -21,8 +21,10 @@
 - 注册：仅 `app/src/debug/AndroidManifest.xml`。
 - 数据：`app/src/debug/assets/qh_gallery_data.json`，与共享
   `design/parity/gallery-data.json` 字节一致。
-- 顺序：基础按钮 → 选择控件 → 输入 → 导航 → 反馈 → 业务组件 → 日期/时间。
+- 顺序：基础按钮和菜单 → 选择控件 → 输入 → 导航 → 反馈 → 业务组件 → 日期/时间。
 - 支持应用内浅色/深色切换，也跟随系统深色模式冷启动。
+- 「QhMenu」示例可切换清辉蓝、海松青与 200% 字号，展示可执行与禁用操作、排序当前值、
+  二级菜单与选中态。示例与页面使用同一个组件。
 
 设备命令：
 
@@ -38,6 +40,7 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 | `QhButton` | `QhButtons.kt` | primary、secondary（BlueSoft + Ink）、danger、loading、pressed、disabled；统一 labelLarge，loading 不改变内容宽度 |
 | `QhTextButton` | `QhButtons.kt` | default、danger、pressed、disabled；统一 labelLarge |
 | `QhIconButton` | `QhButtons.kt` | default、pressed、disabled，48dp 触控区 |
+| `QhMenu` | `QhMenu.kt`、`QhMenus.kt` | 顶栏锚定菜单，操作、当前值、选中、禁用与二级菜单，行最小 48dp，文字可换行 |
 | `QhFloatingActionButton` | `QhButtons.kt` | default、pressed、disabled，56dp |
 | `QhChip` | `QhChip.kt` | filter、category、priority、selected、pressed、disabled |
 | `QhTaskCheckbox` | `QhTaskCheckbox.kt` | unchecked、checked、indeterminate、disabled、pressed |
@@ -66,7 +69,7 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 | `QhCalendarMonthPage` | `QhCalendarMonthPage.kt` | 复用日期格/任务条的月页展开动画，不包含筛选或 Pager 状态 |
 | `QhCalendarYearView` | `QhCalendarYearView.kt` | 12 个月缩略日期点、月计数、月份点击和选中日保留 |
 | `QhCalendarPageHeader` | `QhCalendarPageHeader.kt` | 抽屉、月份标题/副标题、前后月、搜索槽位和溢出菜单 |
-| `QhCalendarOverflowMenu` | `QhCalendarOverflowMenu.kt` | 视图模式、月历样式、周网格和菜单动作，带选中/禁用态 |
+| `QhCalendarOverflowMenu` | `QhCalendarOverflowMenu.kt` | 一级日期、搜索、筛选与当前视图，二级六种视图及适用的月历、周显示选项 |
 | `QhCalendarSelectedDayTasks` | `QhCalendarSelectedDayTasks.kt` | 选中日标题、计数、添加/关闭、活动/已完成任务、空态和重复实例菜单 |
 | `QhSyncSettings` | `QhSyncSettings.kt` | 清辉服务器入口、思源兼容同步、S3 入口、自动同步、备份和冲突入口 |
 | `QhSyncServerSettings` | `QhSyncSettings.kt` | 服务器地址、登录/注册、显示名称、密码显隐、会话状态、自动同步、错误和加载 |
@@ -116,6 +119,22 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 `QhCalendarYearView`；页头由 `QhCalendarPageHeader` / `QhCalendarOverflowMenu`
 统一，选中日展开卡由 `QhCalendarSelectedDayTasks` 负责。页面只保留选中日期、
 筛选状态、数据投影和回调。
+
+### 顶栏菜单
+
+`QhMenu` 在三点按钮旁使用现有 `QhDropdownMenu` 和菜单行。弹层共享页面的语义色、
+组件圆角和字号。Compose Popup 负责从锚点定位和避让窗口边缘，菜单内容可滚动。
+短菜单首选 `QhControl.menuWidth`（216dp），大字号按内容增宽至
+`QhControl.menuMaxWidth`（304dp），同时受可用窗口宽度约束。
+标签和值可换行，选中行使用品牌浅底、右侧勾和选中语义。按压加深选中底色，键盘
+焦点边框可与选中底色同时显示，禁用行保持灰显和禁用语义。
+系统返回依次退到一级和按钮，外部点击直接关闭。进入日期、排序、筛选或多选时，
+焦点由对应面板或多选工具栏接管。
+
+任务页以有效的清单排序状态填入当前值，继续复用日期、优先级、创建时间、标题和
+手动排序选择。日历把视图与显示偏好交还原有页面状态维护。矩阵的漏斗直接打开日历
+与矩阵共用的 `CalendarFilterSheet`，启用时同时显示强调底色、圆点和无障碍描述。
+搜索状态只传给当前显示的页头，月份 Pager 继续使用原有手势启用状态。
 
 同步设置与冲突处理 UI 位于 `QhSyncSettings.kt`，本地备份摘要弹窗位于
 `QhBackupMergeDialog.kt`。页面只传服务器、思源、S3 的初始值、
@@ -183,7 +202,7 @@ HarmonyOS 对齐时不要求复制 Compose 结构，但必须保留：当前时�
 - 页面层 `MaterialTheme.colorScheme.*` 品牌取色：`0`。第一批页面已改用
   `Ink`、`Muted`、`MutedStrong`、`Blue`、`BlueSoft`、`Canvas`、
   `HighRed`、`RedSoft` 等语义 token。
-- `MainActivity.kt` 已从 5324 行降至 **1975 行**，只保留 Activity、主题、主壳编排、
+- `MainActivity.kt` 已从 5324 行降至 **1974 行**，只保留 Activity、主题、主壳编排、
   抽屉、数据仓库接线和页面切换；任务/矩阵/日历页内容已迁到 `TaskPage.kt`、
   `MatrixPage.kt`、`CalendarPage.kt`，投影和状态函数在对应的 `*PageState.kt`。
 - 主壳纯状态已迁到 `MainShellState.kt`：恢复任务页、主分区可见性、根分区、返回
