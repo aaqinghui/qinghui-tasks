@@ -27,6 +27,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.qinghui.tasks.commands.ScheduleWindow
 import com.qinghui.tasks.commands.TaskCommandCoordinator
+import com.qinghui.tasks.commands.defaultScheduleMinutes
 import com.qinghui.tasks.commands.findScheduleConflicts
 import com.qinghui.tasks.commands.proposedSchedule
 import com.qinghui.tasks.commands.scheduleClock
@@ -79,23 +80,21 @@ internal class CalendarSchedulingState(
         pick = null
         busy = true
         scope.launch {
-            try {
+            val proposal = try {
                 val window = proposedSchedule(task, start, minutes)
                 val current = tasks.value + subscriptions.value
                 val conflicts = withContext(Dispatchers.Default) { findScheduleConflicts(current, task, window) }
-                val proposal = CalendarScheduleProposal(task, window, conflicts)
-                if (conflicts.isEmpty()) {
-                    busy = false
-                    commit(proposal)
-                } else {
-                    warning = proposal
-                }
+                CalendarScheduleProposal(task, window, conflicts)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 snackbar.showSnackbar(error.message ?: "无法检查时段")
+                null
             } finally {
                 busy = false
+            }
+            if (proposal != null) {
+                if (proposal.conflicts.isEmpty()) commit(proposal) else warning = proposal
             }
         }
     }
@@ -193,10 +192,12 @@ private fun CalendarSchedulePicker(
 ) {
     var date by remember(pick) { mutableStateOf(pick.initialStart.toLocalDate()) }
     var time by remember(pick) { mutableStateOf(pick.initialStart.toLocalTime()) }
-    var minutes by remember(pick) { mutableStateOf((pick.task.timedWindow()?.minutes ?: 30).toString()) }
+    var minutes by remember(pick) { mutableStateOf(pick.task.defaultScheduleMinutes().toString()) }
     var showDate by remember { mutableStateOf(false) }
     var showTime by remember { mutableStateOf(false) }
-    val duration = minutes.toLongOrNull()?.takeIf { it in 1..5_259_600 }
+    val duration = minutes.toLongOrNull()?.takeIf { duration ->
+        duration > 0 && runCatching { date.atTime(time).plusMinutes(duration).year in 1..9999 }.getOrDefault(false)
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("选择排期时段") },
@@ -207,7 +208,7 @@ private fun CalendarSchedulePicker(
                 QhTextButton(onClick = { showDate = true }) { Text("日期 $date") }
                 QhTextButton(onClick = { showTime = true }) { Text("开始 ${time.format(scheduleClock)}") }
                 QhOutlinedTextField(
-                    value = minutes, onValueChange = { minutes = it.filter(Char::isDigit).take(7) },
+                    value = minutes, onValueChange = { minutes = it.filter(Char::isDigit).take(10) },
                     label = { Text("时长（分钟）") }, singleLine = true, isError = duration == null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth().testTag("schedule-duration"),

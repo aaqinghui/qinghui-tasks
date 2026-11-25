@@ -12,6 +12,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 
 internal val scheduleClock: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
@@ -36,12 +37,20 @@ internal fun Task.timedWindow(): ScheduleWindow? {
     }
     val time = runCatching { LocalTime.parse(scheduleTime) }.getOrNull() ?: return null
     val start = if (dueTime.isBlank()) last.atTime(time) else date.atTime(time)
-    val end = runCatching { last.atTime(LocalTime.parse(endTime)) }.getOrElse { last.atTime(time) }
-    return ScheduleWindow(start, if (end > start) end else start.plusMinutes(30))
+    val end = runCatching { last.atTime(LocalTime.parse(endTime)) }.getOrNull()
+    return ScheduleWindow(start, end?.takeIf { it > start } ?: start.plusMinutes(dateSpanMinutes()))
 }
 
+private fun Task.dateSpanMinutes(): Long {
+    val span = runCatching { ChronoUnit.DAYS.between(LocalDate.parse(scheduleDate), LocalDate.parse(endDate)) }
+        .getOrDefault(0).coerceAtLeast(0)
+    return span * 24 * 60 + 30
+}
+
+internal fun Task.defaultScheduleMinutes(): Long = timedWindow()?.minutes ?: dateSpanMinutes()
+
 internal fun proposedSchedule(task: Task, start: LocalDateTime, durationMinutes: Long? = null): ScheduleWindow =
-    ScheduleWindow(start, start.plusMinutes(durationMinutes ?: task.timedWindow()?.minutes ?: 30))
+    ScheduleWindow(start, start.plusMinutes(durationMinutes ?: task.defaultScheduleMinutes()))
 
 internal fun findScheduleConflicts(
     tasks: List<Task>,

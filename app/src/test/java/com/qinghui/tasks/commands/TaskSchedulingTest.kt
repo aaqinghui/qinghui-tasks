@@ -20,6 +20,10 @@ class TaskSchedulingTest {
         assertFalse(window.overlaps(ScheduleWindow(window.end, window.end.plusMinutes(30))))
         assertTrue(window.overlaps(ScheduleWindow(window.end.minusMinutes(1), window.end.plusMinutes(30))))
         assertEquals(30, proposedSchedule(Task(title = "待安排"), window.start).minutes)
+        val dateOnly = Task(title = "无时刻跨日", dueDate = "2026-11-23", endDate = "2026-11-24")
+        val wednesday = LocalDateTime.parse("2026-11-25T09:00")
+        assertEquals(1_470, dateOnly.defaultScheduleMinutes())
+        assertEquals(LocalDateTime.parse("2026-11-26T09:30"), proposedSchedule(dateOnly, wednesday).end)
     }
 
     @Test
