@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,8 +17,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.selection.selectable
@@ -39,9 +43,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -52,7 +60,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qinghui.tasks.Amber
 import com.qinghui.tasks.Blue
+import com.qinghui.tasks.CalendarSchedulingState
 import com.qinghui.tasks.CalendarViewMode
+import com.qinghui.tasks.PlanningDrag
+import com.qinghui.tasks.planningDrag
+import com.qinghui.tasks.commands.scheduleClock
 import com.qinghui.tasks.Green
 import com.qinghui.tasks.HighRed
 import com.qinghui.tasks.Ink
@@ -68,6 +80,7 @@ import com.qinghui.tasks.data.supportsRepeatExpansion
 import com.qinghui.tasks.pressScale
 import kotlinx.coroutines.delay
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -82,6 +95,8 @@ internal fun QhCalendarAgenda(
     onTaskClick: (Task) -> Unit,
     onAddSlot: (String, String) -> Unit,
     modifier: Modifier = Modifier,
+    scheduling: CalendarSchedulingState? = null,
+    unscheduled: List<Task> = emptyList(),
 ) {
     val selected = runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() }
     val dayCount = when (mode) {
@@ -96,6 +111,13 @@ internal fun QhCalendarAgenda(
     }
     val swipeThreshold = with(LocalDensity.current) { 46.dp.toPx() }
     val haptic = LocalHapticFeedback.current
+    val drag = remember { PlanningDrag() }
+    val drop = remember(rangeStart, dayCount) { TimelineDropTarget() }
+    var showWaiting by rememberSaveable { mutableStateOf(false) }
+    var pickTiming by rememberSaveable { mutableStateOf(false) }
+    val dropTask: ((Task, Offset) -> Unit)? = scheduling?.let { state ->
+        { task, point -> drop.slotAt(point)?.let { state.propose(task, it) } }
+    }
     Column(modifier.fillMaxSize().background(Surface)) {
         if (mode != CalendarViewMode.Day) {
             QhCalendarDateStrip(
@@ -106,12 +128,54 @@ internal fun QhCalendarAgenda(
                 onSelect = onSelectDate,
             )
         }
+        if (scheduling != null) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = QhSpacing.xs)) {
+                QhTextButton(onClick = { showWaiting = !showWaiting }, modifier = Modifier.weight(1f)) {
+                    Text(if (showWaiting) "收起待安排" else "待安排")
+                }
+                QhTextButton(onClick = { pickTiming = !pickTiming }, modifier = Modifier.weight(1f)) {
+                    Text(if (pickTiming) "完成调整" else "调整排期")
+                }
+            }
+            if (showWaiting) {
+                if (unscheduled.isEmpty()) {
+                    Text("没有待安排的任务", color = Muted, modifier = Modifier.padding(horizontal = QhSpacing.sm))
+                } else {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = QhSpacing.xs),
+                        horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs),
+                    ) {
+                        items(unscheduled, key = { it.id }) { task ->
+                            QhChip(
+                                label = task.title,
+                                selected = false,
+                                onClick = { scheduling.choose(task, selected) },
+                                modifier = Modifier.width(180.dp).testTag("waiting-task-${task.id}")
+                                    .planningDrag(task, drag, dropTask),
+                            )
+                        }
+                    }
+                }
+            }
+            if (pickTiming) Text(
+                "点任务选择时段，也可以长按拖动。",
+                color = Muted, style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = QhSpacing.sm),
+            )
+        }
+        Box(Modifier.weight(1f)) {
         QhCalendarTimeline(
             startDate = rangeStart,
             dayCount = dayCount,
             tasks = tasks,
-            onTaskClick = onTaskClick,
+            onTaskClick = { task ->
+                if (pickTiming && scheduling != null && !isExternalCalendarTask(task)) scheduling.choose(task, selected)
+                else onTaskClick(task)
+            },
             onAddSlot = onAddSlot,
+            onDrop = dropTask,
+            drag = drag,
+            drop = drop,
             modifier = Modifier.fillMaxSize().then(
                 if (mode == CalendarViewMode.Day) {
                     Modifier.pointerInput(selectedDate) {
@@ -135,6 +199,8 @@ internal fun QhCalendarAgenda(
                 },
             ),
         )
+        CalendarDropPreview(drag, drop, Modifier.align(Alignment.BottomStart))
+        }
     }
 }
 
@@ -252,6 +318,9 @@ private fun QhCalendarTimeline(
     tasks: List<Task>,
     onTaskClick: (Task) -> Unit,
     onAddSlot: (String, String) -> Unit,
+    onDrop: ((Task, Offset) -> Unit)?,
+    drag: PlanningDrag,
+    drop: TimelineDropTarget,
     modifier: Modifier = Modifier,
 ) {
     val dates = (0 until dayCount).map { startDate.plusDays(it.toLong()) }
@@ -299,8 +368,31 @@ private fun QhCalendarTimeline(
             verticalScrollState.scrollTo(targetOffset)
         }
     }
+    val dragging = drag.point != null
+    val scrollEdge = with(density) { 36.dp.toPx() }
+    LaunchedEffect(dragging, fitColumns) {
+        if (!dragging) return@LaunchedEffect
+        while (true) {
+            delay(16)
+            val point = drag.point ?: break
+            val viewport = drop.viewport ?: continue
+            if (point.x in viewport.left..viewport.right) {
+                val vertical = edgeScroll(point.y, viewport.top, viewport.bottom, scrollEdge)
+                if (vertical != 0f) verticalScrollState.scrollBy(vertical)
+            }
+            if (!fitColumns && point.y in viewport.top..viewport.bottom) {
+                val horizontal = edgeScroll(point.x, viewport.left, viewport.right, scrollEdge)
+                if (horizontal != 0f) horizontalScrollState.scrollBy(horizontal)
+            }
+        }
+    }
+    val tasksByDate = remember(tasks, startDate, dayCount) {
+        dates.associateWith { date -> tasks.filter { !it.isAbandoned && calendarTaskCoversDate(it, date) } }
+    }
     Column(
-        modifier.fillMaxSize().background(Surface).verticalScroll(verticalScrollState)
+        modifier.fillMaxSize().background(Surface)
+            .then(if (onDrop == null) Modifier else Modifier.onGloballyPositioned { drop.viewport = it.boundsInRoot() })
+            .verticalScroll(verticalScrollState)
             .testTag("agenda-timeline"),
     ) {
         Row(Modifier.fillMaxWidth()) {
@@ -336,9 +428,11 @@ private fun QhCalendarTimeline(
             ) {
                 dates.forEach { date ->
                     val dateText = date.toString()
-                    val dateTasks = tasks.filter { !it.isAbandoned && calendarTaskCoversDate(it, date) }.map { task ->
-                        if (task.scheduleDate == dateText) task else task.copy(dueTime = "", endTime = "")
+                    val dateTasks = tasksByDate[date].orEmpty()
+                    val (allDayTasks, timedTasks) = remember(dateTasks, dateText) {
+                        dateTasks.partition { it.scheduleTime.isBlank() || it.scheduleDate != dateText }
                     }
+                    val timedByHour = remember(timedTasks) { timedTasks.groupBy { it.scheduleTime.substringBefore(':').toIntOrNull() } }
                     Column(if (fitColumns) Modifier.weight(1f) else Modifier.width(columnWidth)) {
                         if (dayCount > 1) {
                             Column(
@@ -365,18 +459,21 @@ private fun QhCalendarTimeline(
                                 .padding(horizontal = 4.dp, vertical = 3.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
-                            dateTasks.filter { it.scheduleTime.isBlank() }.take(2).forEach { task ->
-                                QhCalendarTaskChip(task, largeFont, onTaskClick)
+                            allDayTasks.take(2).forEach { task ->
+                                QhCalendarTaskChip(task, largeFont, onTaskClick, drag, onDrop)
                             }
-                            val hiddenAllDayCount = (dateTasks.count { it.scheduleTime.isBlank() } - 2).coerceAtLeast(0)
+                            val hiddenAllDayCount = (allDayTasks.size - 2).coerceAtLeast(0)
                             if (hiddenAllDayCount > 0) {
                                 Text("+$hiddenAllDayCount", color = Muted, style = MaterialTheme.typography.labelSmall)
                             }
                         }
+                        Column(
+                            Modifier.fillMaxWidth().then(if (onDrop == null) Modifier else Modifier.onGloballyPositioned {
+                                drop.columns[date] = TimelineColumn(it.positionInRoot(), it.size.width, with(density) { hourHeight.toPx() }, hours)
+                            }),
+                        ) {
                         hours.forEach { hour ->
-                            val hourTasks = dateTasks.filter { task ->
-                                task.scheduleTime.substringBefore(':').toIntOrNull() == hour
-                            }
+                            val hourTasks = timedByHour[hour].orEmpty()
                             Box(
                                 Modifier.fillMaxWidth().height(hourHeight)
                                     .testTag("agenda-slot-$dateText-%02d".format(hour))
@@ -397,10 +494,11 @@ private fun QhCalendarTimeline(
                                     verticalArrangement = Arrangement.spacedBy(2.dp),
                                 ) {
                                     hourTasks.take(2).forEach { task ->
-                                        QhCalendarTaskChip(task, largeFont, onTaskClick)
+                                        QhCalendarTaskChip(task, largeFont, onTaskClick, drag, onDrop)
                                     }
                                 }
                             }
+                        }
                         }
                     }
                 }
@@ -425,6 +523,8 @@ private fun QhCalendarTaskChip(
     task: Task,
     largeFont: Boolean,
     onClick: (Task) -> Unit,
+    drag: PlanningDrag,
+    onDrop: ((Task, Offset) -> Unit)?,
 ) {
     val color = if (isExternalCalendarTask(task)) Blue else when (task.priority) {
         TaskPriority.HIGH -> HighRed
@@ -435,6 +535,8 @@ private fun QhCalendarTaskChip(
     Text(
         task.title,
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(QhRadius.sm))
+            .testTag("timeline-task-${task.id}")
+            .planningDrag(task, drag, onDrop.takeUnless { isExternalCalendarTask(task) })
             .background(color.copy(alpha = 0.14f))
             .clickable { onClick(task) }
             .padding(horizontal = 5.dp, vertical = 4.dp),
@@ -444,4 +546,44 @@ private fun QhCalendarTaskChip(
         maxLines = if (largeFont) 4 else 1,
         overflow = if (largeFont) TextOverflow.Clip else TextOverflow.Ellipsis,
     )
+}
+
+
+private data class TimelineColumn(val origin: Offset, val width: Int, val hourHeight: Float, val hours: IntRange)
+
+private class TimelineDropTarget {
+    var viewport: Rect? = null
+    val columns = mutableMapOf<LocalDate, TimelineColumn>()
+
+    fun slotAt(point: Offset): LocalDateTime? {
+        if (viewport?.contains(point) != true) return null
+        val (date, column) = columns.entries.firstOrNull { (_, column) ->
+            point.x >= column.origin.x && point.x < column.origin.x + column.width &&
+                point.y >= column.origin.y && point.y < column.origin.y + column.hourHeight * column.hours.count()
+        } ?: return null
+        val minutes = ((point.y - column.origin.y) / column.hourHeight * 4).roundToInt() * 15
+        val bounded = minutes.coerceIn(0, column.hours.count() * 60 - 15)
+        return date.atTime(column.hours.first, 0).plusMinutes(bounded.toLong())
+    }
+}
+
+private fun edgeScroll(point: Float, start: Float, end: Float, edge: Float): Float = when {
+    point in start..(start + edge) -> -edge / 3
+    point in (end - edge)..end -> edge / 3
+    else -> 0f
+}
+
+@Composable
+private fun CalendarDropPreview(drag: PlanningDrag, target: TimelineDropTarget, modifier: Modifier) {
+    val destination = drag.point?.let(target::slotAt) ?: return
+    androidx.compose.material3.Surface(
+        color = Surface,
+        shape = RoundedCornerShape(QhRadius.sm),
+        modifier = modifier.padding(QhSpacing.sm),
+    ) {
+        Text(
+            "安排到 ${destination.toLocalDate()} ${destination.format(scheduleClock)}",
+            color = Blue, modifier = Modifier.padding(QhSpacing.sm),
+        )
+    }
 }

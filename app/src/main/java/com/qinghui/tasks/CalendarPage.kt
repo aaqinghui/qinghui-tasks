@@ -39,6 +39,8 @@ import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskProject
+import com.qinghui.tasks.data.isExternalCalendarTask
+import com.qinghui.tasks.data.supportsRepeatExpansion
 import java.time.LocalDate
 
 @Composable
@@ -68,6 +70,7 @@ internal fun CalendarPageContent(
     onAddSlot: (String, String) -> Unit,
     onMonthDayExpansionChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    scheduling: CalendarSchedulingState? = null,
 ) {
     val scheduleMonthMode = query.isBlank() &&
         calendarViewMode == CalendarViewMode.Month &&
@@ -154,6 +157,16 @@ internal fun CalendarPageContent(
         if (!scheduleMonthMode && calendarViewMode != CalendarViewMode.Year) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
             if (timelineMode) {
+                val scheduleEnabled = scheduling.takeIf { calendarViewMode != CalendarViewMode.ThreeDay }
+                val waiting = remember(scheduleEnabled, calendarScopedTasks, currentTasks, projects) {
+                    if (scheduleEnabled == null) emptyList() else {
+                        val activeProjects = projects.filterNot { it.archived }.mapTo(hashSetOf()) { it.id }
+                        (calendarScopedTasks.filterNot { it.supportsRepeatExpansion() } + currentTasks)
+                            .filter { !it.completed && !it.isAbandoned && !isExternalCalendarTask(it) &&
+                                it.scheduleTime.isBlank() && it.projectId in activeProjects }
+                            .distinctBy { it.id }
+                    }
+                }
                 QhCalendarAgenda(
                     selectedDate = selectedDate,
                     mode = calendarViewMode,
@@ -165,6 +178,8 @@ internal fun CalendarPageContent(
                     onTaskClick = onTaskEdit,
                     onAddSlot = onAddSlot,
                     modifier = Modifier.fillMaxSize(),
+                    scheduling = scheduleEnabled,
+                    unscheduled = waiting,
                 )
             } else if (currentTasks.isEmpty()) {
                 EmptyState(

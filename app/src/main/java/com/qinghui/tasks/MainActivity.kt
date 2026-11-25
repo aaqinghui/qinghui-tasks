@@ -987,6 +987,13 @@ private fun QinghuiApp(
         refresh()
         requestSync(manual = false)
     }
+    val calendarScheduling = rememberCalendarScheduling(
+        taskCommands, workspaceGeneration, snackbarHostState, tasks, externalCalendarTasks,
+    ) {
+        requestReminderAccess(it)
+        refresh()
+        requestSync(manual = false)
+    }
     LaunchedEffect(mainSection, taskTab, selectedProjectId, activeFilterId, query) { organization.exit() }
 
     val drawerVisible = drawerState.currentValue != DrawerValue.Closed
@@ -1338,6 +1345,7 @@ private fun QinghuiApp(
                             onAddSlot = ::openNewTaskAt,
                             onMonthDayExpansionChanged = { calendarDayExpanded = it },
                             modifier = Modifier.weight(1f),
+                            scheduling = calendarScheduling,
                             )
                         }
                     }
@@ -1347,6 +1355,7 @@ private fun QinghuiApp(
         }
     }
     TaskOrganizationDialogs(organization, taskPageTasks, projects)
+    CalendarSchedulingDialogs(calendarScheduling)
     if (showSortOptions) {
         TaskSortDialog(
             selected = taskPageSort,

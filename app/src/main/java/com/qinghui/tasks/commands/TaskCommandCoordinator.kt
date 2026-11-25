@@ -5,6 +5,7 @@ import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskEditBatch
 import com.qinghui.tasks.data.TaskRepository
 import com.qinghui.tasks.data.TaskReorder
+import com.qinghui.tasks.data.TaskRowEdit
 import com.qinghui.tasks.data.TaskWorkspace
 import com.qinghui.tasks.notifications.NotificationScheduler
 import com.qinghui.tasks.sync.TaskKanbanStatusStore
@@ -70,7 +71,7 @@ internal class TaskCommandCoordinator(
         val reminderTasks = mutableListOf<Task>()
         var failed = false
         for ((before, task) in batch.edits) {
-            if (before.dueDate == task.dueDate && before.endDate == task.endDate &&
+            if (ScheduleFields.of(before) == ScheduleFields.of(task) && before.completed == task.completed &&
                 before.repeatJson == task.repeatJson && before.isAbandoned == task.isAbandoned
             ) continue
             if (!before.hasReminderTimeConfiguration && !task.hasReminderTimeConfiguration) continue
@@ -83,6 +84,30 @@ internal class TaskCommandCoordinator(
             }.onFailure { failed = true }
         }
         return TaskOrganizationOutcome(batch, reminderTasks, failed)
+    }
+
+    suspend fun changeSchedule(
+        generation: Long,
+        key: TaskSelectionId,
+        window: ScheduleWindow? = null,
+        date: LocalDate? = null,
+        undo: TaskRowEdit? = null,
+    ): TaskOrganizationOutcome = TaskWorkspace.edit(generation) {
+        withContext(Dispatchers.IO) {
+            val batch = repository.editTaskRows(setOf(key.taskId)) { rows ->
+                val root = rows.singleOrNull() ?: error("任务已不可用")
+                val selected = root.resolveSchedulingTarget(key) ?: error("任务已不可用")
+                val updated = when {
+                    undo != null -> undo.undoSchedule(key, root)
+                    window != null -> root.applySchedule(key, ScheduleFields.of(window))
+                    date != null -> root.applySchedule(key, ScheduleFields.of(selected.rescheduledTo(date)))
+                    else -> error("请选择排期")
+                }
+                if (updated == root) TaskEditBatch(0, emptyList())
+                else TaskEditBatch(1, listOf(TaskRowEdit(root, updated)))
+            }
+            updateOrganizationReminders(batch)
+        }
     }
 
     suspend fun createTask(task: Task): TaskCommandOutcome {
