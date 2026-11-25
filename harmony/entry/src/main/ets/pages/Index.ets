@@ -189,7 +189,7 @@ struct Index {
     };
   private readonly noticeListener = (message: string): void => {
     if (this.batchUndo !== undefined && this.snackbarVisible) {
-      this.showSnackbar(message, GallerySnackbar.action, '', this.batchUndo);
+      this.snackbarDetail = message;
     } else {
       this.showSnackbar(message, '', '');
     }
@@ -319,6 +319,7 @@ struct Index {
   private externalFetching: Promise<void> | undefined = undefined;
   @Local snackbarVisible: boolean = false;
   @Local snackbarMessage: string = '';
+  @Local snackbarDetail: string = '';
   @Local snackbarAction: string = '';
   @Local undoTaskId: string = '';
 
@@ -1505,6 +1506,7 @@ struct Index {
   ): void {
     this.batchUndo = batchUndo;
     this.snackbarMessage = message;
+    this.snackbarDetail = '';
     this.snackbarAction = action;
     this.undoTaskId = undoTaskId;
     this.snackbarVisible = true;
@@ -2656,6 +2658,7 @@ struct Index {
             QhSnackbar({
               dark: this.dark,
               message: this.snackbarMessage,
+              detail: this.snackbarDetail,
               action: this.snackbarAction,
               onAction: () => {
                 if (this.snackbarAction === GallerySnackbar.action) {

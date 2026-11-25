@@ -150,16 +150,26 @@ export struct QhBottomSheet {
 export struct QhSnackbar {
   @Param dark: boolean = false;
   @Param message: string = '';
+  @Param detail: string = '';
   @Param action: string = '';
   @Event onAction: () => void = () => {};
 
   build() {
     Row({ space: QhSpacing.sm }) {
-      Text(this.message)
-        .layoutWeight(1)
-        .fontSize(QhType.bodyMediumSize)
-        .fontColor(qhColors(this.dark).surface)
-        .maxLines(2)
+      Column({ space: QhSpacing.xxs }) {
+        Text(this.message)
+          .fontSize(QhType.bodyMediumSize)
+          .fontColor(qhColors(this.dark).surface)
+          .maxLines(2)
+        if (this.detail.length > 0) {
+          Text(this.detail)
+            .fontSize(QhType.labelMediumSize)
+            .fontColor(qhColors(this.dark).surface)
+            .maxLines(3)
+        }
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
       if (this.action.length > 0) {
         Row() {
           Text(this.action)
