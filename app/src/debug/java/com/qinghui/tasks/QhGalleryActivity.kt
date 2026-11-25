@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,9 +37,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Density
 import com.qinghui.tasks.data.EXTERNAL_CALENDAR_ID_PREFIX
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskCategory
@@ -61,6 +64,10 @@ import com.qinghui.tasks.design.QhIcon as Icon
 import com.qinghui.tasks.design.QhIconButton
 import com.qinghui.tasks.design.QhIcons as Icons
 import com.qinghui.tasks.design.QhLinearProgressIndicator
+import com.qinghui.tasks.design.QhMenu
+import com.qinghui.tasks.design.QhMenuOption
+import com.qinghui.tasks.design.QhMenuSection
+import com.qinghui.tasks.design.QhMenuSubmenu
 import com.qinghui.tasks.design.QhOutlinedTextField
 import com.qinghui.tasks.design.QhRadioButton
 import com.qinghui.tasks.design.QhSectionHeader
@@ -95,9 +102,10 @@ class QhGalleryActivity : ComponentActivity() {
         setContent {
             val systemDark = isSystemInDarkTheme()
             var dark by rememberSaveable { mutableStateOf(systemDark) }
+            var palette by rememberSaveable { mutableStateOf(ThemePalette.Qinghui) }
             QinghuiTheme(
                 themeMode = if (dark) ThemeMode.Dark else ThemeMode.Light,
-                palette = ThemePalette.Qinghui,
+                palette = palette,
                 textSize = AppTextSize.Standard,
                 dynamicColor = false,
             ) {
@@ -105,6 +113,10 @@ class QhGalleryActivity : ComponentActivity() {
                     data = galleryData,
                     dark = dark,
                     onToggleTheme = { dark = !dark },
+                    palette = palette,
+                    onChangePalette = {
+                        palette = if (palette == ThemePalette.Qinghui) ThemePalette.Ocean else ThemePalette.Qinghui
+                    },
                 )
             }
         }
@@ -116,6 +128,8 @@ private fun GalleryScreen(
     data: GalleryData,
     dark: Boolean,
     onToggleTheme: () -> Unit,
+    palette: ThemePalette,
+    onChangePalette: () -> Unit,
 ) {
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
     var showTimePicker by rememberSaveable { mutableStateOf(false) }
@@ -166,6 +180,7 @@ private fun GalleryScreen(
             item { GalleryButtonBlock(data) }
             item { GalleryTextButtonBlock(data) }
             item { GalleryIconButtonBlock() }
+            item { GalleryMenuBlock(palette, onChangePalette) }
             item { GalleryFabBlock() }
             item { GalleryChipBlock(data) }
             item { GalleryTaskCheckboxBlock() }
@@ -294,6 +309,53 @@ private fun GalleryIconButtonBlock() {
                 QhIconButton(onClick = {}, enabled = false) {
                     Icon(Icons.Filled.Add, contentDescription = "添加禁用态")
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GalleryMenuBlock(palette: ThemePalette, onChangePalette: () -> Unit) {
+    var largeText by rememberSaveable { mutableStateOf(false) }
+    var sort by rememberSaveable { mutableStateOf("手动") }
+    val density = LocalDensity.current
+    GalleryComponent("QhMenu") {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                QhTextButton(onClick = onChangePalette) { Text("品牌色 · ${palette.title}") }
+                QhTextButton(onClick = { largeText = !largeText }) {
+                    Text(if (largeText) "恢复系统字号" else "预览 200% 字号")
+                }
+            }
+            CompositionLocalProvider(
+                LocalDensity provides if (largeText) Density(density.density, 2f) else density,
+            ) {
+                QhMenu(
+                    buttonDescription = "打开菜单示例",
+                    sections = listOf(
+                        QhMenuSection(
+                            listOf(
+                                QhMenuOption("重置排序", Icons.Filled.Refresh) { sort = "手动" },
+                                QhMenuOption("多选任务", Icons.Filled.Checklist, enabled = false) {},
+                            ),
+                        ),
+                    ),
+                    submenu = QhMenuSubmenu(
+                        label = "排序方式",
+                        icon = Icons.Filled.Sort,
+                        value = sort,
+                        sections = listOf(
+                            QhMenuSection(
+                                listOf("手动", "日期", "创建时间").map { option ->
+                                    QhMenuOption(option, selected = sort == option) { sort = option }
+                                },
+                            ),
+                        ),
+                    ),
+                )
             }
         }
     }
