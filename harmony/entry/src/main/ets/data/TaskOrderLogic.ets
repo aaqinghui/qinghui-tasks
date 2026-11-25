@@ -16,6 +16,10 @@ export class TaskSortMode {
   static labels(): string[] {
     return ['按日期', '按优先级', '手动排序'];
   }
+
+  static summaryLabel(mode: string): string {
+    return ['日期', '优先级', '手动'][TaskSortMode.values().indexOf(mode)] ?? '';
+  }
 }
 
 export function concreteProjectId(view: TaskView): string {

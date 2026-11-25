@@ -5,6 +5,7 @@ import { QhIconButton } from './QhPrimitives';
 @ComponentV2
 export struct ChoiceSheet {
   @Param title: string = '';
+  @Param titleFocusId: string = '';
   @Param options: string[] = [];
   @Param selectedIndex: number = -1;
   @Param dark: boolean = false;
@@ -40,6 +41,8 @@ export struct ChoiceSheet {
         .height(48)
         .alignItems(VerticalAlign.Center)
         Text(this.title)
+          .id(this.titleFocusId)
+          .focusable(this.titleFocusId.length > 0)
           .width('100%')
           .fontSize(QhType.titleLargeSize)
           .fontWeight(QhWeights.semibold)

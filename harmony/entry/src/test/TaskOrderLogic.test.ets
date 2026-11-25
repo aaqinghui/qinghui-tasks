@@ -21,6 +21,12 @@ function afterDrop(tasks: Task[], changes: TaskEditChange[]): Task[] {
 
 export default function taskOrderLogicTest() {
   describe('TaskOrderLogic', () => {
+    it('keepsShortSortSummariesAndFullChoiceLabelsAligned', 0, () => {
+      const summaries = TaskSortMode.values().map((mode: string) => TaskSortMode.summaryLabel(mode));
+      expect(summaries.join(',')).assertEqual('日期,优先级,手动');
+      expect(TaskSortMode.labels().join(',')).assertEqual('按日期,按优先级,手动排序');
+    });
+
     it('matchesSharedOrderVectorAndUsesUtf16Ties', 0, () => {
       const vector = [orderedTask('a', 2048), orderedTask('b'), orderedTask('c', 1024)];
       expect(ids(vector.sort(compareTaskOrder))).assertEqual('c,a,b');

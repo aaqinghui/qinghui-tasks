@@ -9,7 +9,11 @@ import {
 import { TaskCategory, TaskProject, TaskTag } from '../data/TaskModels';
 import { TaskFilterCriteria } from '../data/TaskFilterLogic';
 import { QhIconButton, QhTextButton } from './QhPrimitives';
+import { QhMenu, QhMenuItem } from './QhMenu';
 import { TaskFilterBar } from './TaskFilterBar';
+
+export const TASK_MENU_TRIGGER: string = 'qh-task-menu';
+export const TASK_SELECTION_HEADING: string = 'qh-task-selection-heading';
 
 @ComponentV2
 export struct TaskPageHeader {
@@ -24,20 +28,43 @@ export struct TaskPageHeader {
   @Param categories: TaskCategory[] = [];
   @Param tags: TaskTag[] = [];
   @Param dark: boolean = false;
+  @Param largeFont: boolean = false;
+  @Param palette: string | undefined = undefined;
+  @Param actionsEnabled: boolean = true;
+  @Param sortValue: string = '';
+  @Param menuOpen: boolean = false;
   @Param choosing: boolean = false;
   @Param selectionCount: number = 0;
   @Param busy: boolean = false;
   @Event onCancelSelection: () => void = () => {};
   @Event onMenu: () => void = () => {};
   @Event onSearch: () => void = () => {};
-  @Event onMore: () => void = () => {};
+  @Event onSelectTasks: () => void = () => {};
+  @Event onSort: () => void = () => {};
+  @Event onMenuVisibilityChange: (visible: boolean) => void = () => {};
   @Event onOpenFilter: () => void = () => {};
+
+  private menuItems(): QhMenuItem[] {
+    const items: QhMenuItem[] = [{
+      id: 'select', label: '多选任务', icon: 'checklist', enabled: this.actionsEnabled,
+      transfersFocus: true, action: () => { this.onSelectTasks(); }
+    }];
+    if (this.sortValue.length > 0) {
+      items.push({
+        id: 'sort', label: '排序方式', icon: 'sort', value: this.sortValue, sectionStart: true,
+        enabled: this.actionsEnabled, transfersFocus: true, action: () => { this.onSort(); }
+      });
+    }
+    return items;
+  }
 
   build() {
     Column() {
       if (this.choosing) {
         Row() {
           Text(`已选 ${this.selectionCount} 项`)
+            .id(TASK_SELECTION_HEADING)
+            .focusable(true)
             .layoutWeight(1)
             .fontSize(QhType.titleLargeSize)
             .fontWeight(QhWeights.semibold)
@@ -93,15 +120,15 @@ export struct TaskPageHeader {
           this.onSearch();
         }
       })
-      QhIconButton({
-        icon: 'more_vertical',
-        label: '更多操作',
+      QhMenu({
+        triggerId: TASK_MENU_TRIGGER,
+        triggerIconSize: QhControl.iconLg,
         dark: this.dark,
-        iconColor: qhColors(this.dark).ink,
-        iconSize: QhControl.iconLg,
-        onTap: () => {
-          this.onMore();
-        }
+        largeFont: this.largeFont,
+        palette: this.palette,
+        items: this.menuItems(),
+        open: this.menuOpen,
+        onVisibilityChange: this.onMenuVisibilityChange
       })
     }
     .width('100%')

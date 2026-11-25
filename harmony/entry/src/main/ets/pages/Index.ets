@@ -10,10 +10,10 @@ import {
   QhTextField
 } from '../components/QhPrimitives';
 import { QhIcon } from '../components/QhIcon';
+import { requestQhFocus } from '../components/QhFocus';
 import { QhEmptyState } from '../components/QhBusiness';
 import { QhDialog, QhSnackbar } from '../components/QhFeedback';
 import { TaskDrawer } from '../components/TaskDrawer';
-import { TaskActionSheet } from '../components/TaskActionSheet';
 import { TaskQuickActionsSheet } from '../components/TaskQuickActionsSheet';
 import { CalendarWorkspace } from '../components/CalendarWorkspace';
 import {
@@ -31,7 +31,7 @@ import {
 import { TaskListSelection, TaskListView } from '../components/TaskListView';
 import { QhTaskBatchBar } from '../components/QhTaskBatchBar';
 import { ChoiceSheet } from '../components/ChoiceSheet';
-import { TaskPageHeader } from '../components/TaskPageHeader';
+import { TASK_MENU_TRIGGER, TASK_SELECTION_HEADING, TaskPageHeader } from '../components/TaskPageHeader';
 import { TaskFilterSheet } from '../components/TaskFilterSheet';
 import { TaskQuickAddSheet } from '../components/TaskQuickAddSheet';
 import { GallerySnackbar } from '../data/GalleryData';
@@ -162,6 +162,7 @@ import {
 } from '../theme/QinghuiTheme';
 
 const EXTERNAL_LOG_DOMAIN: number = 0x0000;
+const TASK_SORT_HEADING: string = 'qh-task-sort-heading';
 
 // HarmonyOS API 26 caps the system font scale at 1.45; Android switches at 1.5.
 const LARGE_FONT_SCALE: number = 1.4;
@@ -258,7 +259,7 @@ struct Index {
   @Local drawerOpen: boolean = false;
   @Local drawerProgress: number = 0;
   @Local drawerDragging: boolean = false;
-  @Local moreSheetOpen: boolean = false;
+  @Local headerMenuOpen: boolean = false;
   @Local taskSelection: TaskListSelection = new TaskListSelection();
   @Local batchAction: TaskBatchAction | undefined = undefined;
   @Local batchSeriesConfirmation: TaskBatchRequest | undefined = undefined;
@@ -377,7 +378,7 @@ struct Index {
       !this.quickAddOpen &&
       !this.taskFilterSheetOpen &&
       !this.contextFilterOpen &&
-      !this.moreSheetOpen &&
+      !this.headerMenuOpen &&
       !this.taskSelection.active &&
       !this.taskSortSheetOpen &&
       !this.calendarMenuOpen &&
@@ -484,12 +485,8 @@ struct Index {
       this.consumePendingLaunches();
       return true;
     }
-    if (this.moreSheetOpen) {
-      this.setMoreSheetOpen(false);
-      return true;
-    }
     if (this.taskSortSheetOpen) {
-      this.taskSortSheetOpen = false;
+      this.closeTaskSortSheet();
       return true;
     }
     if (this.quickActionTask !== undefined) {
@@ -805,6 +802,7 @@ struct Index {
     }
     const shared = ShareLaunchIntents.takeNext();
     if (shared !== undefined) {
+      this.headerMenuOpen = false;
       this.quickAddInitialTitle = shared.title;
       this.quickAddInitialNote = shared.note;
       this.quickAddInitialDate = todayIso();
@@ -814,6 +812,7 @@ struct Index {
     }
     const taskKey = ReminderLaunchIntents.takeTaskKey();
     if (taskKey.length > 0) {
+      this.headerMenuOpen = false;
       this.openEditorById(taskKey);
     }
   }
@@ -823,7 +822,7 @@ struct Index {
       this.pathStack.pop(false);
     }
     this.drawerOpen = false;
-    this.setMoreSheetOpen(false);
+    this.headerMenuOpen = false;
     this.activeSection = MainSection.tasks;
     this.bottomSelected = Math.max(0, this.mainSections.indexOf(this.activeSection));
     this.selectView(TaskView.todayView()).catch(() => {
@@ -938,8 +937,25 @@ struct Index {
     this.listRevision += 1;
   }
 
-  private async changeTaskSortMode(index: number): Promise<void> {
+  private taskSortValue(): string {
+    if (this.taskOrderProjectId().length === 0) {
+      return '';
+    }
+    return TaskSortMode.summaryLabel(this.taskSortMode);
+  }
+
+  private openTaskSortSheet(): void {
+    this.taskSortSheetOpen = true;
+    requestQhFocus(this.getUIContext(), TASK_SORT_HEADING);
+  }
+
+  private closeTaskSortSheet(): void {
     this.taskSortSheetOpen = false;
+    requestQhFocus(this.getUIContext(), TASK_MENU_TRIGGER);
+  }
+
+  private async changeTaskSortMode(index: number): Promise<void> {
+    this.closeTaskSortSheet();
     const mode = TaskSortMode.values()[index];
     const projectId = this.taskOrderProjectId();
     const generation = this.taskListGeneration;
@@ -1274,15 +1290,6 @@ struct Index {
     });
   }
 
-  private setMoreSheetOpen(open: boolean): void {
-    animateTo({
-      duration: QhMotion.standardMs,
-      curve: Curve.EaseOut
-    }, () => {
-      this.moreSheetOpen = open;
-    });
-  }
-
   private applyContextFilter(selection: ContextFilterSelection): void {
     if (this.contextFilterTarget === MainSection.calendar) {
       this.calendarCategoryId = selection.categoryIds.length > 0
@@ -1318,13 +1325,14 @@ struct Index {
   }
 
   private startTaskSelection(): void {
-    this.setMoreSheetOpen(false);
     if (this.loading || this.initError.length > 0) {
+      requestQhFocus(this.getUIContext(), TASK_MENU_TRIGGER);
       return;
     }
     this.selectionGeneration = TaskRepository.shared().accountGeneration;
     this.taskSelection.active = true;
     this.snackbarVisible = false;
+    requestQhFocus(this.getUIContext(), TASK_SELECTION_HEADING);
   }
 
   private resetTaskSelection(): void {
@@ -1339,6 +1347,9 @@ struct Index {
     if (!this.batchBusy) {
       this.resetTaskSelection();
       this.consumePendingLaunches();
+      if (!this.quickAddOpen && !this.editorOpen) {
+        requestQhFocus(this.getUIContext(), TASK_MENU_TRIGGER);
+      }
     }
   }
 
@@ -1923,7 +1934,7 @@ struct Index {
   }
 
   private openTaskSearch(): void {
-    this.setMoreSheetOpen(false);
+    this.headerMenuOpen = false;
     this.drawerOpen = false;
     this.searchQuery = '';
     this.restoreSearchAfterEditor = false;
@@ -2372,6 +2383,11 @@ struct Index {
             categories: this.categories,
             tags: this.tags,
             dark: this.dark,
+            largeFont: this.largeFont,
+            palette: this.themePalette,
+            actionsEnabled: !this.loading && this.initError.length === 0,
+            sortValue: this.taskSortValue(),
+            menuOpen: this.headerMenuOpen,
             choosing: this.taskSelection.active,
             selectionCount: this.taskSelection.ids.size,
             busy: this.batchBusy,
@@ -2384,8 +2400,14 @@ struct Index {
             onSearch: () => {
               this.openTaskSearch();
             },
-            onMore: () => {
-              this.setMoreSheetOpen(true);
+            onSelectTasks: () => {
+              this.startTaskSelection();
+            },
+            onSort: () => {
+              this.openTaskSortSheet();
+            },
+            onMenuVisibilityChange: (visible: boolean) => {
+              this.headerMenuOpen = visible;
             },
             onOpenFilter: () => {
               this.setTaskFilterOpen(true);
@@ -2500,29 +2522,6 @@ struct Index {
             this.openManagement();
           },
           onOpenSettings: () => {
-            this.openSettings();
-          }
-        })
-      }
-      if (this.moreSheetOpen) {
-        TaskActionSheet({
-          dark: this.dark,
-          canSort: !this.loading && this.initError.length === 0 && this.taskOrderProjectId().length > 0,
-          onSort: () => {
-            this.setMoreSheetOpen(false);
-            this.taskSortSheetOpen = true;
-          },
-          onClose: () => {
-            this.setMoreSheetOpen(false);
-          },
-          onSelectTasks: () => {
-            this.startTaskSelection();
-          },
-          onSearch: () => {
-            this.openTaskSearch();
-          },
-          onSettings: () => {
-            this.setMoreSheetOpen(false);
             this.openSettings();
           }
         })
@@ -2723,6 +2722,7 @@ struct Index {
       if (this.taskSortSheetOpen) {
         ChoiceSheet({
           title: '排序方式',
+          titleFocusId: TASK_SORT_HEADING,
           options: TaskSortMode.labels(),
           selectedIndex: TaskSortMode.values().indexOf(this.taskSortMode),
           dark: this.dark,
@@ -2730,7 +2730,7 @@ struct Index {
             this.changeTaskSortMode(index);
           },
           onClose: () => {
-            this.taskSortSheetOpen = false;
+            this.closeTaskSortSheet();
           }
         })
       }
