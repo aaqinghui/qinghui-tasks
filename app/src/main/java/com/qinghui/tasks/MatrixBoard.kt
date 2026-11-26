@@ -6,7 +6,6 @@ import com.qinghui.tasks.appearance.qhStyle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,9 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.qinghui.tasks.design.QhMatrixSectionHeading
 import com.qinghui.tasks.design.QhMatrixTaskCard
-import com.qinghui.tasks.design.QhBorder
 import com.qinghui.tasks.design.QhRadius
-import com.qinghui.tasks.design.qhControlOutline
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -108,10 +105,9 @@ internal fun MatrixBoard(
                     }
                 }
                 items(rows, key = { "task-$index-${it.id}" }, contentType = { "matrix-task" }) { task ->
-                    val border = BorderStroke(QhBorder.hairline, qhControlOutline(Surface, section.background))
                     QhSurface(color = section.background) {
                         Box(Modifier.fillMaxWidth().padding(horizontal = QhSpacing.xs, vertical = QhSpacing.xxs)) {
-                            QhMatrixTaskCard(task, section.color, border, onTaskClick)
+                            QhMatrixTaskCard(task, section.color, onTaskClick)
                         }
                     }
                 }

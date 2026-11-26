@@ -2,7 +2,6 @@ package com.qinghui.tasks.design
 
 import com.qinghui.tasks.appearance.QhRole
 import com.qinghui.tasks.appearance.qhStyle
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,7 +65,6 @@ internal fun QhMatrixQuadrant(
     val listState = rememberLazyListState()
     var previousKey by rememberSaveable { mutableStateOf(contentKey) }
     val style = qhStyle(QhRole.Quadrant)
-    val cardBorder = BorderStroke(QhBorder.hairline, qhControlOutline(QinghuiSurface, section.background))
     LaunchedEffect(contentKey) {
         if (previousKey != contentKey) {
             listState.scrollToItem(0)
@@ -77,7 +75,6 @@ internal fun QhMatrixQuadrant(
         modifier = modifier,
         color = section.background,
         shape = style.shape(QhRadius.xl),
-        border = BorderStroke(QhBorder.hairline, section.color.copy(alpha = 0.18f)),
     ) {
         Column(Modifier.fillMaxSize()) {
             QhMatrixSectionHeading(section, tasks.size)
@@ -101,7 +98,7 @@ internal fun QhMatrixQuadrant(
                     verticalArrangement = Arrangement.spacedBy(QhSpacing.xs),
                 ) {
                     items(tasks, key = { it.id }, contentType = { "matrix-task" }) { task ->
-                        QhMatrixTaskCard(task, section.color, cardBorder, onTaskClick)
+                        QhMatrixTaskCard(task, section.color, onTaskClick)
                     }
                 }
             }
@@ -148,19 +145,18 @@ internal fun QhMatrixSectionHeading(section: QhMatrixSection, count: Int) {
 internal fun QhMatrixTaskCard(
     task: Task,
     color: Color,
-    border: BorderStroke,
     onTaskClick: (Task) -> Unit,
 ) {
     val largeFont = LocalDensity.current.fontScale >= 1.5f
     val style = qhStyle(QhRole.Card)
+    val shape = style.shape(QhRadius.md)
+    val background = style.accent?.soft ?: QinghuiSurface
     Surface(
         onClick = { onTaskClick(task) },
-        modifier = Modifier.fillMaxWidth().testTag("matrix-task-${task.id}"),
-        color = style.accent?.soft ?: QinghuiSurface,
+        modifier = Modifier.fillMaxWidth().qhKeyboardFocusRing(shape, background).testTag("matrix-task-${task.id}"),
+        color = background,
         contentColor = Ink,
-        shape = style.shape(QhRadius.md),
-        border = border,
-        shadowElevation = QhElevation.card,
+        shape = shape,
     ) {
         Row(Modifier.heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -197,7 +193,7 @@ internal fun QhMatrixTaskCard(
                     Text(
                         metadata,
                         modifier = Modifier.fillMaxWidth(),
-                        color = qhReadableContentColor(MutedStrong, QinghuiSurface),
+                        color = qhReadableContentColor(MutedStrong, background),
                         style = MaterialTheme.typography.labelSmall,
                         textAlign = TextAlign.Start,
                         maxLines = if (largeFont) 4 else 2,

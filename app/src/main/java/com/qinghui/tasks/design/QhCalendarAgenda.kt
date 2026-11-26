@@ -8,7 +8,6 @@ import com.qinghui.tasks.appearance.qhStyle
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
@@ -562,14 +561,17 @@ private fun QhCalendarTaskChip(
     val tint = style.accent?.fill ?: color
     val shape = style.shape(QhRadius.sm)
     val background = tint.copy(alpha = 0.14f).compositeOver(Surface)
-    val outline = qhControlOutline(background, Surface, tint)
     Text(
         task.title,
         modifier = Modifier.fillMaxWidth().clip(shape)
             .testTag("timeline-task-${task.id}")
             .planningDrag(task, drag, onDrop.takeUnless { external })
             .background(background)
-            .border(QhBorder.hairline, outline, shape)
+            .drawBehind {
+                val start = if (layoutDirection == LayoutDirection.Ltr) 1.dp.toPx() else size.width - 1.dp.toPx()
+                drawLine(tint, Offset(start, 0f), Offset(start, size.height), 2.dp.toPx())
+            }
+            .qhKeyboardFocusRing(shape, background)
             .clickable { onClick(task) }
             .padding(horizontal = style.space(5.dp), vertical = 4.dp),
         color = Ink,

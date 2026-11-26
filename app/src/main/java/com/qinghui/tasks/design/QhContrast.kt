@@ -1,5 +1,16 @@
 package com.qinghui.tasks.design
 
+import androidx.compose.foundation.border
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
+import com.qinghui.tasks.Blue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
@@ -78,4 +89,15 @@ private fun qhRelativeLuminance(color: Color): Float {
     return 0.2126f * channel(color.red) +
         0.7152f * channel(color.green) +
         0.0722f * channel(color.blue)
+}
+
+@Composable
+internal fun Modifier.qhKeyboardFocusRing(shape: Shape, background: Color): Modifier {
+    val keyboard = LocalInputModeManager.current.inputMode == InputMode.Keyboard
+    if (!keyboard) return this
+    var focused by remember { mutableStateOf(false) }
+    return onFocusChanged { focused = it.isFocused }.then(
+        if (focused) Modifier.border(QhBorder.focus, qhReadableContentColor(Blue, background), shape)
+        else Modifier,
+    )
 }

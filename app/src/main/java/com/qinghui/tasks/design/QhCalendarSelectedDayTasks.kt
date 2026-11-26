@@ -1,6 +1,5 @@
 package com.qinghui.tasks.design
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -20,6 +19,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import com.qinghui.tasks.ControlSurface
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,11 +70,11 @@ internal fun QhCalendarSelectedDayTasks(
     LaunchedEffect(completedMode) {
         completedExpanded = completedMode == CompletedTasksMode.Show
     }
+    val card = qhStyle(QhRole.Card)
     Surface(
         modifier = Modifier.fillMaxSize().testTag("month-day-panel"),
-        color = QinghuiSurface,
-        shape = RoundedCornerShape(QhRadius.lg),
-        border = BorderStroke(QhBorder.hairline, qhStructuralLine()),
+        color = card.accent?.soft ?: ControlSurface,
+        shape = card.shape(QhRadius.lg),
     ) {
         Column(Modifier.fillMaxSize()) {
             Row(
@@ -92,7 +94,7 @@ internal fun QhCalendarSelectedDayTasks(
                         style = MaterialTheme.typography.labelMedium,
                     )
                 }
-                QhIconButton(onClick = onAdd, modifier = Modifier.size(36.dp)) {
+                QhIconButton(onClick = onAdd, modifier = Modifier.size(QhControl.minTouch)) {
                     QhIcon(
                         QhIcons.Filled.Add,
                         contentDescription = "在当天添加任务",
@@ -100,7 +102,7 @@ internal fun QhCalendarSelectedDayTasks(
                         modifier = Modifier.size(20.dp),
                     )
                 }
-                QhIconButton(onClick = onClose, modifier = Modifier.size(36.dp)) {
+                QhIconButton(onClick = onClose, modifier = Modifier.size(QhControl.minTouch)) {
                     QhIcon(
                         QhIcons.Filled.Close,
                         contentDescription = "收起当天日程",
@@ -109,7 +111,7 @@ internal fun QhCalendarSelectedDayTasks(
                     )
                 }
             }
-            QhHorizontalDivider(color = qhStructuralLine(), thickness = QhBorder.hairline)
+            QhHorizontalDivider()
             if (tasks.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text("当天没有安排", color = MutedStrong, style = MaterialTheme.typography.bodyMedium)

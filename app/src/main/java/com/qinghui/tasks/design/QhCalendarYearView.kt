@@ -5,7 +5,6 @@ import com.qinghui.tasks.appearance.QhLayout
 import com.qinghui.tasks.appearance.QhRole
 import com.qinghui.tasks.appearance.qhLayout
 import com.qinghui.tasks.appearance.qhStyle
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,12 +30,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.qinghui.tasks.Blue
 import com.qinghui.tasks.BlueSoft
-import com.qinghui.tasks.Canvas as QinghuiCanvas
 import com.qinghui.tasks.Surface as QinghuiSurface
 import com.qinghui.tasks.Ink
 import com.qinghui.tasks.Line
@@ -84,13 +83,16 @@ internal fun QhCalendarYearView(
             val monthValue = YearMonth.of(year, month)
             val selectedMonth = selected.year == year && selected.monthValue == month
             val monthBackground = if (selectedMonth) dateStyle.accent?.soft ?: BlueSoft else QinghuiSurface
+            val shape = dateStyle.shape(QhRadius.button)
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("calendar-year-month-$month")
                     .semantics {
                         contentDescription = "${year}年${month}月，${projection.monthCounts[month]} 项"
+                        selected = selectedMonth
                     }
+                    .qhKeyboardFocusRing(shape, monthBackground)
                     .clickable(role = Role.Button) {
                         onSelectMonth(
                             monthValue.atDay(
@@ -99,8 +101,7 @@ internal fun QhCalendarYearView(
                         )
                     },
                 color = monthBackground,
-                shape = dateStyle.shape(QhRadius.button),
-                border = BorderStroke(QhBorder.hairline, qhControlOutline(monthBackground, QinghuiCanvas)),
+                shape = shape,
                 tonalElevation = 0.dp,
             ) {
                 Column(

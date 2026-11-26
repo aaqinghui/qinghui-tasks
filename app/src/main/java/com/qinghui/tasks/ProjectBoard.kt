@@ -5,9 +5,7 @@ import com.qinghui.tasks.design.QhRadius
 import com.qinghui.tasks.appearance.qhBoardUsesSections
 import com.qinghui.tasks.appearance.QhRole
 import com.qinghui.tasks.appearance.qhStyle
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
@@ -63,13 +61,10 @@ import com.qinghui.tasks.data.tasksInManualOrder
 import com.qinghui.tasks.design.QhChip
 import com.qinghui.tasks.design.QhChipVariant
 import com.qinghui.tasks.design.QhDatePickerDialog
-import com.qinghui.tasks.design.QhBorder
 import com.qinghui.tasks.design.QhSpacing
 import com.qinghui.tasks.design.QhTaskRow
 import com.qinghui.tasks.design.QhTextButton
-import com.qinghui.tasks.design.qhControlOutline
 import com.qinghui.tasks.design.qhReadableContentColor
-import com.qinghui.tasks.design.qhStructuralLine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -184,7 +179,7 @@ internal fun ProjectBoard(
     val heading = qhStyle(QhRole.Heading)
     val shape = columnStyle.shape(QhRadius.lg)
     val cardShape = cardStyle.shape(QhRadius.lg)
-    val laneColor = columnStyle.accent?.soft ?: Surface
+    val laneColor = columnStyle.accent?.soft ?: ControlSurface
     var choosing by remember(project.id) { mutableStateOf<Task?>(null) }
     var repeating by remember(project.id) { mutableStateOf<Pair<Task, ProjectBoardColumn>?>(null) }
     var occurrenceDate by remember(project.id) { mutableStateOf<Pair<Task, ProjectBoardColumn>?>(null) }
@@ -195,7 +190,7 @@ internal fun ProjectBoard(
         else state.move(task, project.id, column)
     }
 
-    val card: @Composable (Task, Color) -> Unit = { task, adjacent ->
+    val card: @Composable (Task) -> Unit = { task ->
         val background = cardStyle.accent?.soft ?: Surface
         Surface(
             modifier = Modifier.testTag("board-card-${task.id}").planningDrag(task, drag) { dragged, point ->
@@ -204,7 +199,6 @@ internal fun ProjectBoard(
             },
             shape = cardShape,
             color = background,
-            border = BorderStroke(QhBorder.hairline, qhControlOutline(background, adjacent)),
         ) {
             Column {
                 QhTaskRow(
@@ -255,7 +249,7 @@ internal fun ProjectBoard(
                         val target = column.id to task.id
                         DisposableEffect(target) { onDispose { targets.remove(target) } }
                         Box(Modifier.fillMaxWidth().onGloballyPositioned { targets[target] = it.boundsInRoot() }) {
-                            card(task, laneColor)
+                            card(task)
                         }
                     }
                 }
@@ -287,7 +281,7 @@ internal fun ProjectBoard(
                             verticalArrangement = Arrangement.spacedBy(QhSpacing.sm),
                         ) {
                             items(byColumn[column.id].orEmpty(), key = { it.id }) { task ->
-                                card(task, laneBackground)
+                                card(task)
                             }
                         }
                     }

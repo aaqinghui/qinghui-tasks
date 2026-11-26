@@ -99,12 +99,14 @@ internal fun QhTaskRow(
         else -> Color.Transparent
     }
     val checkboxBackground = rowBackground.compositeOver(Surface)
+    val shape = style.shape(QhRadius.input)
     Column(modifier.fillMaxWidth().padding(start = if (task.parentId.isNullOrBlank()) 0.dp else QhSpacing.lg)) {
         Row(
             modifier = Modifier.fillMaxWidth()
                 .heightIn(min = QhControl.taskRowMinHeight)
-                .clip(style.shape(QhRadius.input))
+                .clip(shape)
                 .background(rowBackground)
+                .qhKeyboardFocusRing(shape, checkboxBackground)
                 .combinedClickable(
                     interactionSource = rowInteraction,
                     indication = null,

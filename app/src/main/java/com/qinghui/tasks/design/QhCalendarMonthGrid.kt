@@ -114,7 +114,7 @@ internal fun QhCalendarWeekRow(
     modifier: Modifier = Modifier,
     showTopDivider: Boolean = true,
 ) {
-    val lineColor = qhStructuralLine()
+    val lineColor = qhStyle(QhRole.Line).accent?.emphasis?.copy(alpha = 0.34f) ?: com.qinghui.tasks.Line
     Row(
         modifier.fillMaxWidth().drawWithCache {
             val lineWidth = QhBorder.hairline.toPx()

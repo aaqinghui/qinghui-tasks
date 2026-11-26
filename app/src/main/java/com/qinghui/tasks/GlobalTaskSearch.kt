@@ -8,7 +8,6 @@ import com.qinghui.tasks.appearance.QhRole
 import com.qinghui.tasks.appearance.qhLayout
 import com.qinghui.tasks.appearance.qhOrder
 import com.qinghui.tasks.appearance.qhStyle
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -30,7 +29,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface as MaterialSurface
 import androidx.compose.material3.Text
@@ -55,7 +53,6 @@ import com.qinghui.tasks.data.TaskFilterCriteria
 import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.isExternalCalendarTask
-import com.qinghui.tasks.design.QhBorder
 import com.qinghui.tasks.design.QhChip
 import com.qinghui.tasks.design.QhChipVariant
 import com.qinghui.tasks.design.QhIcon
@@ -64,7 +61,6 @@ import com.qinghui.tasks.design.QhIcons
 import com.qinghui.tasks.design.QhRadius
 import com.qinghui.tasks.design.QhSpacing
 import com.qinghui.tasks.design.QhTextButton
-import com.qinghui.tasks.design.qhControlOutline
 import com.qinghui.tasks.design.qhReadableContentColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay

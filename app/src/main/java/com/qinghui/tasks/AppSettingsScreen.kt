@@ -24,6 +24,7 @@ import com.qinghui.tasks.appearance.qhOrder
 import com.qinghui.tasks.appearance.qhStyle
 import com.qinghui.tasks.design.QhControl
 import com.qinghui.tasks.design.QhRadius
+import com.qinghui.tasks.design.QhRowDivider
 import com.qinghui.tasks.design.QhIcons as Icons
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.qinghui.tasks.design.QhFilterChip as FilterChip
@@ -294,14 +295,14 @@ internal fun AppSettingsScreen(
                                     description = "清辉服务器、思源、S3、冲突和本地备份",
                                     onClick = onOpenSync,
                                 )
-                                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                                QhRowDivider()
                                 SettingsActionRow(
                                     icon = Icons.Filled.CalendarMonth,
                                     title = "外部日历订阅",
                                     description = "通过 ICS / WebCal 或 CalDAV 订阅只读日程",
                                     onClick = onOpenExternalCalendars,
                                 )
-                                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                                QhRowDivider()
                                 SettingsActionRow(
                                     icon = Icons.Filled.Info,
                                     title = "关于清辉清单",
