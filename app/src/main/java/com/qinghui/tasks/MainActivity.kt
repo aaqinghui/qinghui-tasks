@@ -1206,6 +1206,9 @@ private fun QinghuiApp(
                 QhAppearanceScene(sectionScene(activeSection)) { when (activeSection) {
                     MainSection.Tasks -> {
                     Column(Modifier.fillMaxSize()) {
+                        val ordinaryList = taskTab == TaskTab.Lists && !searchOpen && !organization.selecting && activeSavedFilter == null
+                        val boardProject = projects.firstOrNull { ordinaryList && it.id == selectedProjectId && !it.archived }
+                        val board = boardProject != null && boardProject.id in boards
                         if (organization.selecting) {
                             TaskOrganizationHeader(organization.selected.size, organization::exit)
                         } else {
@@ -1228,6 +1231,10 @@ private fun QinghuiApp(
                                 sortMode = taskPageSort.takeIf { manualSortProject != null },
                                 onOpenDrawer = { scope.launch { drawerState.open() } },
                                 onOpenFilter = { showTaskFilter = true },
+                                onTemplates = if (ordinaryList) ({ templates.browsing = true }) else null,
+                                onSaveTemplate = boardProject?.takeUnless { it.id == "inbox" }?.let { project ->
+                                    { templates.sourceProject = project }
+                                },
                                 onToggleSearch = ::toggleSearch,
                                 onQueryChange = ::updateSearchText,
                                 onShowSort = { showSortOptions = true },
@@ -1244,16 +1251,9 @@ private fun QinghuiApp(
                         if (taskTab == TaskTab.Today && !searchOpen && !organization.selecting) {
                             TodayPlanningActions(planning)
                         }
-                        val ordinaryList = taskTab == TaskTab.Lists && !searchOpen && !organization.selecting && activeSavedFilter == null
-                        val boardProject = projects.firstOrNull { ordinaryList && it.id == selectedProjectId && !it.archived }
-                        val board = boardProject != null && boardProject.id in boards
-                        if (ordinaryList) {
-                            ListPlanningActions(boardProject, { templates.browsing = true }, { templates.sourceProject = it }) {
-                                boardProject?.let { project ->
-                                    ProjectModeControl(board) { show ->
-                                        boards = ArrayList(if (show) boards + project.id else boards - project.id)
-                                    }
-                                }
+                        if (boardProject != null) {
+                            ProjectModeControl(board) { show ->
+                                boards = ArrayList(if (show) boards + boardProject.id else boards - boardProject.id)
                             }
                         }
                         val listDate = if (taskTab == TaskTab.Today || taskTab == TaskTab.Upcoming) today.toString() else ""

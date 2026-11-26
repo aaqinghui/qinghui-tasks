@@ -54,23 +54,6 @@ internal class TemplateNavigation {
     var sourceProject by mutableStateOf<TaskProject?>(null)
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun ListPlanningActions(
-    project: TaskProject?,
-    onTemplates: () -> Unit,
-    onSaveTemplate: (TaskProject) -> Unit,
-    extra: @Composable () -> Unit = {},
-) {
-    FlowRow(Modifier.fillMaxWidth().padding(horizontal = QhSpacing.sm)) {
-        extra()
-        QhTextButton(onClick = onTemplates) { Text("清单模板") }
-        if (project != null && project.id != "inbox") {
-            QhTextButton(onClick = { onSaveTemplate(project) }) { Text("保存为模板") }
-        }
-    }
-}
-
 @Composable
 internal fun ListTemplateHost(
     route: TemplateNavigation,

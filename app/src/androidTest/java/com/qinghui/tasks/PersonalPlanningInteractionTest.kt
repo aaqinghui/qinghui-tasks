@@ -106,6 +106,8 @@ class PersonalPlanningInteractionTest {
 
                 openDrawer()
                 compose.onNodeWithText(source.name).performClick()
+                compose.onNodeWithText("保存为模板").assertDoesNotExist()
+                compose.onNodeWithContentDescription("更多操作").performClick()
                 compose.onNodeWithText("保存为模板").performClick()
                 compose.onNodeWithText("确认").performClick()
                 compose.waitUntil(8_000) { compose.onAllNodes(hasText("套用模板")).fetchSemanticsNodes().isNotEmpty() }

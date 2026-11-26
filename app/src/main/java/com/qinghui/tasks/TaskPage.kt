@@ -88,6 +88,8 @@ internal fun TaskPageHeader(
     onShowSort: () -> Unit,
     onStartSelection: (() -> Unit)? = null,
     onGlobalSearch: (() -> Unit)? = null,
+    onTemplates: (() -> Unit)? = null,
+    onSaveTemplate: (() -> Unit)? = null,
 ) {
     QhPageHeader {
         Row(
@@ -115,7 +117,11 @@ internal fun TaskPageHeader(
                     tint = Ink,
                 )
             }
-            TaskOverflowMenu(sortMode, onShowSort, onStartSelection)
+            TaskOverflowMenu(
+                sortMode, onShowSort, onStartSelection,
+                onFilter = onOpenFilter.takeIf { currentTab == TaskTab.Lists },
+                filterSummary = filterSummary, onTemplates = onTemplates, onSaveTemplate = onSaveTemplate,
+            )
         }
         if (currentTab == TaskTab.Today && query.isBlank()) {
             Row(
@@ -135,7 +141,7 @@ internal fun TaskPageHeader(
                 )
             }
         }
-        if (!searchOpen && (currentTab == TaskTab.Inbox || currentTab == TaskTab.Lists)) {
+        if (!searchOpen && currentTab == TaskTab.Inbox) {
             TaskFilterRail(
                 summary = filterSummary,
                 filterActive = filterActive,
@@ -153,10 +159,21 @@ private fun TaskOverflowMenu(
     sortMode: TaskSortMode?,
     onShowSort: () -> Unit,
     onStartSelection: (() -> Unit)?,
+    onFilter: (() -> Unit)?,
+    filterSummary: String,
+    onTemplates: (() -> Unit)?,
+    onSaveTemplate: (() -> Unit)?,
 ) {
     QhMenu(
         buttonDescription = "更多操作",
         sections = buildList {
+            if (onFilter != null) {
+                add(QhMenuSection(buildList {
+                    add(QhMenuOption("筛选", Icons.Filled.FilterAlt, value = filterSummary, opensPanel = true, onClick = onFilter))
+                    if (onTemplates != null) add(QhMenuOption("清单模板", Icons.Filled.FolderOpen, opensPanel = true, onClick = onTemplates))
+                    if (onSaveTemplate != null) add(QhMenuOption("保存为模板", Icons.Filled.Add, opensPanel = true, onClick = onSaveTemplate))
+                }))
+            }
             add(
                 QhMenuSection(
                     listOf(
