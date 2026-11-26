@@ -100,7 +100,7 @@ body.v2{background:#f3f5f9;color:#192438}.studio{max-width:1210px;margin:auto;pa
     <aside class="tools">
       <section class="toolgroup"><label for="scene">预览页面</label><select id="scene"><optgroup label="任务与计划"><option value="editor">任务编辑</option><option value="today">今天</option><option value="work">普通清单</option><option value="quick">快速录入</option><option value="inbox">收集箱</option><option value="upcoming">未来七天</option><option value="plan">安排今天</option><option value="review">每周回顾</option></optgroup><optgroup label="查找与整理"><option value="search">全局搜索</option><option value="manage">清单管理</option><option value="board">清单看板</option><option value="matrix">四象限</option><option value="templates">清单模板</option><option value="archive">已完成</option><option value="trash">最近删除</option></optgroup><optgroup label="日历"><option value="calendar">日程月历</option><option value="timeline">三日时间轴</option><option value="external">订阅与只读日程</option><option value="agenda">日程列表</option><option value="year">年历</option></optgroup><optgroup label="菜单与弹层"><option value="menu">清单三点菜单</option><option value="todaymenu">今天的更多操作</option><option value="calmenu">日历三点菜单</option><option value="caldisplay">日历二级菜单</option><option value="filter">矩阵筛选面板</option><option value="drawer">侧边栏</option><option value="date">选择日期</option><option value="time">选择时间</option><option value="repeat">重复设置</option><option value="confirm">删除任务</option></optgroup><optgroup label="设置与数据"><option value="appearance">外观设置</option><option value="settings">设置</option><option value="sync">同步与备份</option><option value="account">账号与服务器</option><option value="backup">S3 与备份</option><option value="conflict">同步冲突</option><option value="controls">控件状态</option><option value="widget">桌面小组件</option></optgroup></select>
         <div class="tool-line"><strong>全局预设</strong><div id="presets" class="pills" role="group" aria-label="全局预设"><button type="button" data-p="calm">清爽分组</button><button type="button" data-p="compact">紧凑布局</button></div></div>
-        <div class="twocol"><div><label for="mode">显示模式</label><select id="mode"><option value="light">浅色</option><option value="dark">深色</option></select></div><div><label for="brand">品牌色</label><select id="brand"><option value="qinghui">清辉蓝</option><option value="ocean">海松青</option><option value="amber">琥珀橙</option><option value="rose">暮云红</option></select></div></div>
+        <div class="twocol"><div><label for="mode">显示模式</label><select id="mode"><option value="light">浅色</option><option value="dark">深色</option><option value="system">跟随系统</option></select></div><div><label for="brand">品牌色</label><select id="brand"><option value="qinghui">清辉蓝</option><option value="ocean">海松青</option><option value="amber">琥珀橙</option><option value="rose">暮云红</option></select></div></div>
         <label class="checkline"><input id="compare" type="checkbox"> 对照另一套预设的默认效果</label>
       </section>
       <details class="toolgroup" id="layout-panel" open><summary>页面排布</summary>
@@ -114,7 +114,7 @@ body.v2{background:#f3f5f9;color:#192438}.studio{max-width:1210px;margin:auto;pa
       </details>
       <details class="toolgroup" id="files-panel"><summary>主题文件与恢复</summary><p class="micro">可写全局样式、控件类型、页面布局和区块顺序。也可粘贴 v1 的 :root 样式变量。</p>
         <div class="small-actions"><button id="export" type="button">读取当前配置</button><button id="example" type="button">载入示例文本</button></div>
-        <label for="json">样式与布局规则</label><textarea id="json" rows="8" spellcheck="false" maxlength="64000"></textarea>
+        <label for="json">样式与布局规则</label><textarea id="json" rows="8" spellcheck="false" maxlength="65536"></textarea>
         <div class="small-actions"><button id="import" type="button" class="apply">应用到预览</button><button id="reset" type="button">恢复整套默认</button></div>
         <p id="msg" role="status" class="micro"></p>
       </details>
@@ -1166,7 +1166,8 @@ function styleNodes(phone,c,page){
 function layoutFor(c,key){return {...presets[c.preset],...c.layout,...getPage(c,catalog[key].page).layout};}
 function draw(target,key,c){
  const p=cloneScene(key);const page=getPage(c,catalog[key].page),l=layoutFor(c,key);
- Object.assign(p.dataset,l,{mode:c.mode,brand:c.brand,flow:c.preset,preset:'group'});
+ const mode=c.mode==='system'?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):c.mode;
+ Object.assign(p.dataset,l,{mode,brand:c.brand,flow:c.preset,preset:'group'});
  const sections=slots(p,key);
  const seq=page.orders[key]||(c.preset==='compact'&&key==='editor'?['schedule','checklist','tags']:null);
  orderSlots(sections,seq);
@@ -1192,7 +1193,7 @@ function draw(target,key,c){
   }
  }
  all(p,'.appear .option').forEach(n=>{n.classList.toggle('on',n.dataset.choice===(c.preset==='calm'?'group':'compact'));if(n.dataset.choice==='compact'){const span=n.querySelector(':scope > span');if(span?.firstChild)span.firstChild.nodeValue='紧凑布局';}});
- styleNodes(p,c,page);
+ styleNodes(p,{...c,mode},page);
  target.replaceChildren(p);
  return p;
 }
@@ -1281,7 +1282,7 @@ function layerCheck(l){
 function parseJson(text){
  const raw=JSON.parse(text);keys(raw,['version','preset','brand','mode','style','components','layout','pages'],'主题');
  if(raw.version!==2)throw Error('规则版本应为 2。');
- const c={...fresh(),...raw};if(!Object.hasOwn(named,c.preset)||!['light','dark'].includes(c.mode)||!['qinghui','ocean','amber','rose'].includes(c.brand))throw Error('预设、显示模式或品牌无效。');layerCheck(c);
+ const c={...fresh(),mode:config.mode,brand:config.brand,...raw};if(!Object.hasOwn(named,c.preset)||!['light','dark','system'].includes(c.mode)||!['qinghui','ocean','amber','rose'].includes(c.brand))throw Error('预设、显示模式或品牌无效。');layerCheck(c);
  keys(c.pages,Object.keys(titles),'页面');for(const [id,v] of Object.entries(c.pages)){
   keys(v,['style','components','layout','orders'],'页面规则');layerCheck(v);const page={...blankPage(),...v};
   keys(page.orders,Object.keys(catalog).filter(k=>catalog[k].page===id),'页面区块');
@@ -1294,7 +1295,7 @@ function parseJson(text){
 }
 function parseV1(s){
  const match=/^\s*:root\s*\{([^{}]*)\}\s*$/.exec(s);if(!match)throw Error('请填写 v2 JSON 或 v1 的 :root 变量。');
- const c=fresh(),seen=new Set();
+ const c={...fresh(),mode:config.mode,brand:config.brand},seen=new Set();
  for(const line of match[1].split(';').map(v=>v.trim()).filter(Boolean)){
   const m=/^--qh-([\w-]+)\s*:\s*(.+)$/.exec(line);if(!m||seen.has(m[1]))throw Error('样式项无效或重复。');
   const [,k,v]=m;seen.add(k);
@@ -1313,8 +1314,9 @@ for(const id of ['scene','compare','layout-scope','cscope','role'])$('#'+id).onc
 for(const id of ['brand','mode'])$('#'+id).onchange=e=>{config[id]=e.target.value;render();};
 $('#export').onclick=()=>{$('#json').value=JSON.stringify(config,null,2);msg('当前配置已放入文本框，可复制保存。');};
 $('#example').onclick=()=>{$('#json').value=JSON.stringify(example,null,2);msg('示例已放入文本框，应用后可在编辑页看到页面例外。');};
-$('#import').onclick=()=>{try{const text=$('#json').value.trim(),next=text.startsWith(':root')?parseV1(text):parseJson(text);config=next;render();msg('已应用到预览。');}catch(e){msg('未应用。'+(e instanceof SyntaxError?'请检查 JSON 的括号、逗号和双引号。':e.message),true);}};
+$('#import').onclick=()=>{try{const input=$('#json').value;if(new TextEncoder().encode(input).length>65536)throw Error('主题文件超过 64 KiB。');const text=input.trim(),next=text.startsWith(':root')?parseV1(text):parseJson(text);config=next;render();msg('已应用到预览。');}catch(e){msg('未应用。'+(e instanceof SyntaxError?'请检查 JSON 的括号、逗号和双引号。':e.message),true);}};
 $('#reset').onclick=()=>{config=fresh();$('#json').value='';render();msg('已恢复整套默认。');};
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(config.mode==='system')render();});
 $('#compare').checked=window.innerWidth>=1000;if(window.innerWidth<700)$('#layout-panel').open=false;
 render();
 })();

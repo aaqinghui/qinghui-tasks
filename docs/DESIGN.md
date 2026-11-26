@@ -2,7 +2,7 @@
 
 [全局布局 v2 · 可操作设计稿](../design/layout-preview-v2.html)　[界面设计手册](../design/ui-guide.html)　[可下载 PDF](../design/清辉清单界面设计手册.pdf)
 
-图解依次展示页面布局、四象限、搜索、按钮与卡片、菜单与弹窗、设计交接。下文记录产品决策，跨端组件行为见[组件契约](CROSS_PLATFORM_UI.md)，颜色与尺寸见[设计令牌](../design/tokens.json)。
+图解依次展示页面布局、四象限、搜索、按钮与卡片、菜单与弹窗、设计交接和全局预设。下文记录产品决策，跨端组件行为见[组件契约](CROSS_PLATFORM_UI.md)，颜色与尺寸见[设计令牌](../design/tokens.json)。
 
 ## 1. 视觉方向
 

@@ -4,7 +4,7 @@
 
 安卓 1.3.2（23）试用包可直接更新「清辉清单试用」1.3.1，也可与原版并存。本版恢复四象限的分区底色，搜索范围用带边框和选中勾的按钮切换，每条全局搜索结果单独成卡。任务、日历或矩阵搜索默认覆盖当前工作区的全部清单。今日计划、独立截止日、日周排期、清单模板、看板、每周回顾和最近删除沿用原入口。安装包校验值、验证范围和部署说明见[交付记录](docs/DELIVERY.md)。
 交互与视觉重构的设计依据、组件规范和验收记录见 [docs/INTERACTION_REDESIGN.md](docs/INTERACTION_REDESIGN.md)。
-新页面和组件开工前先看[界面设计手册](design/ui-guide.html)。可直接阅读或转发[六页 PDF](design/清辉清单界面设计手册.pdf)。
+新页面和组件开工前先看[全局布局交互稿](design/layout-preview-v2.html)和[界面设计手册](design/ui-guide.html)。七页图解也可直接阅读或转发。[PDF](design/清辉清单界面设计手册.pdf)
 性能红线、Tier A/B/C 风险分级和按需设备测试要求见 [docs/PERFORMANCE.md](docs/PERFORMANCE.md)。
 HarmonyOS NEXT 客户端位于 `harmony/`，使用 Stage 模型、ArkTS、ArkUI 和状态管理 V2；
 技术栈、组件与后续接口说明见 [docs/HARMONYOS.md](docs/HARMONYOS.md)。
