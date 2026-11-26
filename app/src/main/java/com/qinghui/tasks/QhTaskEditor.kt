@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -196,7 +197,7 @@ internal fun QhTaskEditor(
     var parentMenuExpanded by remember { mutableStateOf(false) }
     var kanbanMenuExpanded by remember { mutableStateOf(false) }
     var showRepeatSettings by remember { mutableStateOf(false) }
-    var pendingChecklistFocusId by remember { mutableStateOf<String?>(null) }
+    var showChecklistEditor by rememberSaveable(initialTask?.id) { mutableStateOf(false) }
     var showDeadlinePicker by remember { mutableStateOf(false) }
     var showStartDatePicker by remember { mutableStateOf(false) }
     var showStartTimePicker by remember { mutableStateOf(false) }
@@ -216,12 +217,6 @@ internal fun QhTaskEditor(
     fun updateTagIds(ids: List<String>) {
         tagIdsJson = TaskTagIds.encode(ids)
     }
-    fun addChecklistItem() {
-        val item = TaskChecklistItem(title = "")
-        updateChecklist(checklistItems + item)
-        pendingChecklistFocusId = item.id
-    }
-
     val categoryChoices = if (categories.any { it.id == category }) categories else {
         listOf(TaskCategory(category, category, "#27AE60")) + categories
     }
@@ -345,16 +340,18 @@ internal fun QhTaskEditor(
                 else -> requestDismiss()
             }
         },
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
+        QhInputSheetWindow()
         BoxWithConstraints(
-            Modifier.fillMaxSize().onGloballyPositioned { rootTop = it.positionInWindow().y }
-                .background(Color.Black.copy(alpha = 0.28f)),
+            Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f))
+                .statusBarsPadding().imePadding().navigationBarsPadding()
+                .onGloballyPositioned { rootTop = it.positionInWindow().y },
             contentAlignment = Alignment.BottomCenter,
         ) {
             Surface(
                 modifier = Modifier.fillMaxWidth().heightIn(max = maxHeight * 0.95f)
-                    .imePadding().navigationBarsPadding(),
+                    .testTag("editor-sheet"),
                 shape = RoundedCornerShape(topStart = corner, topEnd = corner),
                 color = sheetStyle.accent?.soft ?: Surface,
                 tonalElevation = 0.dp,
@@ -506,7 +503,7 @@ internal fun QhTaskEditor(
                                     "checklist" -> TaskToolButton(Icons.Filled.Checklist, "添加待办",
                                         modifier = Modifier.testTag("editor-add-checklist"),
                                         value = if (checklistItems.isEmpty()) "" else checklistItems.size.toString(),
-                                        onClick = ::addChecklistItem)
+                                        onClick = { showChecklistEditor = true })
                                     "tags" -> TaskToolButton(Icons.Filled.Sell, "选择标签",
                                         active = tagIds.isNotEmpty(), onClick = { showTagPicker = true })
                                 }
@@ -516,8 +513,8 @@ internal fun QhTaskEditor(
                                     checklistItems.forEach { item ->
                                         QhTaskEditorChecklistRow(
                                             item = item,
-                                            autoFocus = pendingChecklistFocusId == item.id,
-                                            onFocused = { pendingChecklistFocusId = null },
+                                            autoFocus = false,
+                                            onFocused = {},
                                             onChange = { value ->
                                                 updateChecklist(
                                                     checklistItems.map {
@@ -591,6 +588,13 @@ internal fun QhTaskEditor(
         )
     }
 
+    if (showChecklistEditor) {
+        QuickChecklistSheet(
+            initialItems = checklistItems,
+            onDismiss = { showChecklistEditor = false },
+            onApply = { updateChecklist(it); showChecklistEditor = false },
+        )
+    }
     if (showTagPicker) {
         QhTaskEditorTagDialog(
             project = selectedProject,

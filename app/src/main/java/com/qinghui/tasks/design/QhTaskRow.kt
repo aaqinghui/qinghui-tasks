@@ -127,9 +127,9 @@ internal fun QhTaskRow(
                     },
                 )
                 .padding(horizontal = QhSpacing.sm, vertical = style.space(QhSpacing.xs)),
-            verticalAlignment = Alignment.Top,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.padding(top = 1.dp)) {
+            Box {
                 if (externalEvent) {
                     Box(
                         Modifier.size(QhControl.taskCheckTouch)
@@ -305,12 +305,12 @@ internal fun QhTaskRow(
             }
             Spacer(Modifier.width(QhSpacing.xs))
             if (!externalEvent) {
-                Box(Modifier.padding(top = 6.dp)) {
+                Box {
                     TaskCategoryBadge(task.categoryId, categories)
                 }
             }
             if (onSkipInstance != null) {
-                Box(Modifier.padding(top = 1.dp)) {
+                Box {
                     QhIconButton(onClick = { actionsExpanded = true }, modifier = Modifier.size(34.dp)) {
                         QhIcon(
                             QhIcons.Filled.MoreVert,

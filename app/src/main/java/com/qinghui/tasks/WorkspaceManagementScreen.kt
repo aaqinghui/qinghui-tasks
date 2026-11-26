@@ -286,7 +286,6 @@ private fun ManagementListSection(
                 editStatus(project.id)
                 ManagementRow(
                     title = projectDisplayName(project),
-                    subtitle = if (project.archived) "已归档" else "清单",
                     color = runCatching { Color(android.graphics.Color.parseColor(project.color)) }.getOrDefault(Blue),
                     icon = Icons.Filled.FolderOpen,
                 ) {
@@ -317,7 +316,6 @@ private fun ManagementFilterSection(
         contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        item { Text("筛选器", color = Muted, style = MaterialTheme.typography.labelMedium) }
         items(filters, key = { it.id }) { filter ->
             ManagementRow(
                 title = filter.name,
@@ -348,11 +346,9 @@ internal fun ManagementCategorySection(
         contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        item { Text("分类", color = Muted, style = MaterialTheme.typography.labelMedium) }
         items(categories, key = { it.id }) { category ->
             ManagementRow(
                 title = category.name,
-                subtitle = "跨清单的领域标记",
                 color = runCatching { Color(android.graphics.Color.parseColor(category.color)) }.getOrDefault(Blue),
                 icon = Icons.Filled.Sell,
                 emoji = category.icon,
@@ -383,7 +379,6 @@ private fun ManagementTagSection(
         contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        item { Text("标签按清单分组", color = Muted, style = MaterialTheme.typography.labelMedium) }
         items(projects, key = { it.id }) { project ->
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -420,7 +415,7 @@ private fun ManagementTagSection(
 @Composable
 private fun ManagementRow(
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     color: Color,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     emoji: String? = null,
@@ -446,7 +441,9 @@ private fun ManagementRow(
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(title, color = Ink, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(subtitle, color = Muted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (!subtitle.isNullOrBlank()) {
+                    Text(subtitle, color = Muted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
             actions()
         }

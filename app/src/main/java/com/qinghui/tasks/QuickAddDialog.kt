@@ -3,8 +3,6 @@ package com.qinghui.tasks
 import com.qinghui.tasks.appearance.qhQuickUsesWideAction
 import com.qinghui.tasks.appearance.QhRole
 import com.qinghui.tasks.appearance.qhStyle
-import android.view.WindowManager
-import androidx.core.view.WindowCompat
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -47,7 +45,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -57,7 +54,6 @@ import com.qinghui.tasks.design.qhReadableContentColor
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
 import com.qinghui.tasks.design.QhMotion
 import com.qinghui.tasks.data.*
 import java.time.LocalDate
@@ -226,14 +222,7 @@ internal fun QuickAddDialog(
             decorFitsSystemWindows = false,
         ),
     ) {
-        val dialogView = LocalView.current
-        SideEffect {
-            val window = (dialogView.parent as? DialogWindowProvider)?.window ?: return@SideEffect
-            window.setWindowAnimations(0)
-            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            // The modal scrim darkens the status bar in both app themes.
-            WindowCompat.getInsetsController(window, dialogView).isAppearanceLightStatusBars = false
-        }
+        QhInputSheetWindow()
         Box(
             Modifier.fillMaxSize().background(Color(0x55000000)).clickable(
                 interactionSource = scrimInteraction,

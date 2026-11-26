@@ -6,10 +6,13 @@ import com.qinghui.tasks.appearance.qhLayout
 import com.qinghui.tasks.appearance.qhOrder
 import com.qinghui.tasks.appearance.qhStyle
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,6 +33,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import com.qinghui.tasks.data.DayPlanItem
@@ -46,6 +51,8 @@ import com.qinghui.tasks.design.QhDatePickerDialog
 import com.qinghui.tasks.design.QhIcon
 import com.qinghui.tasks.design.QhIconButton
 import com.qinghui.tasks.design.QhOutlinedTextField
+import com.qinghui.tasks.design.QhControl
+import com.qinghui.tasks.design.QhRadius
 import com.qinghui.tasks.design.QhSpacing
 import com.qinghui.tasks.design.QhTextButton
 import com.qinghui.tasks.design.QhTopAppBar
@@ -113,6 +120,7 @@ internal fun DayPlanScreen(state: PlanningUiState, tasks: List<Task>, projects: 
                     validProjects[it.projectId]?.name?.contains(query, ignoreCase = true) == true)
         }
     }
+    val candidatesByProject = remember(candidates) { candidates.groupBy { it.projectId } }
     val close = { if (!state.saving) { state.showTodayPlan = false; state.clearError() } }
     fun add(item: DayPlanItem) {
         selectionError = when {
@@ -144,55 +152,65 @@ internal fun DayPlanScreen(state: PlanningUiState, tasks: List<Task>, projects: 
         LazyColumn(
             Modifier.weight(1f),
             contentPadding = PaddingValues(QhSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(QhSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(QhSpacing.xxs),
         ) {
             item {
-                Text(state.today.toString(), color = Muted, style = MaterialTheme.typography.bodyMedium)
+                Text(todayDisplay(state.today.toString()), color = Ink, style = MaterialTheme.typography.titleLarge)
                 saved?.let { pending -> OrganizerEditStatus(pending, { state.resolve(pending.key, it) }, showName = false) }
             }
             for (slot in order) {
                 if (slot == "planned") {
-                    item("planned-title") {
-                        Text("已安排", color = Ink, style = MaterialTheme.typography.titleMedium)
-                        if (selected.isEmpty()) Text("暂无安排", color = Muted)
+                    if (selected.isNotEmpty()) {
+                        item("planned-title") {
+                            Text("已安排 · " + selected.size, modifier = Modifier.padding(top = QhSpacing.sm), color = Ink, style = MaterialTheme.typography.titleMedium)
+                        }
                     }
                     itemsIndexed(selected, key = { _, item -> "picked:${item.taskId}:${item.occurrenceDate}" }) { index, item ->
                         val task = item.resolve(byId)
-                        Surface(color = card.accent?.soft ?: Surface, shape = card.shape(com.qinghui.tasks.design.QhRadius.lg)) {
-                            Column(Modifier.fillMaxWidth().padding(QhSpacing.sm)) {
-                                Text(task?.title ?: "任务不可用", color = Ink, style = MaterialTheme.typography.bodyLarge)
-                                item.occurrenceDate?.let { Text("原实例 $it", color = Muted) }
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs)) {
-                                    QhTextButton(onClick = { move(index, index - 1) }, enabled = index > 0) { Text("上移") }
-                                    QhTextButton(onClick = { move(index, index + 1) }, enabled = index < selected.lastIndex) { Text("下移") }
-                                    QhTextButton(onClick = { selected = selected - item }) { Text("移出") }
-                                }
-                            }
+                        val name = task?.title ?: "任务不可用"
+                        Surface(color = card.accent?.soft ?: Surface, shape = card.shape(QhRadius.md)) {
+                            PlanSelectedRow(
+                                index = index, count = selected.size, name = name,
+                                originalDate = item.occurrenceDate,
+                                up = { move(index, index - 1) }, down = { move(index, index + 1) },
+                                remove = { selected = selected - item },
+                            )
                         }
                     }
                 } else {
                     item {
-                        Text("挑选任务", color = Ink, style = MaterialTheme.typography.titleMedium)
+                        Text("挑选任务", modifier = Modifier.padding(top = QhSpacing.sm, bottom = QhSpacing.xs), color = Ink, style = MaterialTheme.typography.titleMedium)
                         QhOutlinedTextField(
                             value = query, onValueChange = { query = it.take(200) },
-                            label = { Text("搜索任务或清单") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                            placeholder = { Text("搜索任务或清单") },
+                            leadingIcon = { QhIcon(Icons.Filled.Search, null, tint = Muted) },
+                            singleLine = true, modifier = Modifier.fillMaxWidth(),
                         )
                         if (selectionError.isNotBlank()) Text(selectionError, color = HighRed)
                         if (candidates.isEmpty()) Text("没有可加入的任务", color = Muted)
                     }
-                    items(candidates, key = { "candidate:${it.id}" }) { task ->
-                        QhTextButton(
-                            modifier = Modifier.fillMaxWidth().testTag("day-plan-pick-${task.id}"),
-                            onClick = {
-                                if (task.supportsRepeatExpansion()) occurrenceTask = task
-                                else add(DayPlanItem(task.id))
-                            },
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(task.title)
-                                Text(validProjects[task.projectId]?.name.orEmpty(), color = Muted, style = MaterialTheme.typography.bodySmall)
+                    candidatesByProject.forEach { (projectId, group) ->
+                        item("plan-project:$projectId") {
+                            Text(validProjects[projectId]?.let(::projectDisplayName).orEmpty(),
+                                modifier = Modifier.padding(top = QhSpacing.xs), color = MutedStrong,
+                                style = MaterialTheme.typography.labelLarge)
+                        }
+                        items(group, key = { "candidate:${it.id}" }) { task ->
+                            val repeats = task.supportsRepeatExpansion()
+                            Surface(color = card.accent?.soft ?: Surface, shape = card.shape(QhRadius.md)) {
+                                Row(
+                                    Modifier.fillMaxWidth().testTag("day-plan-pick-${task.id}")
+                                        .clickable(role = Role.Button, onClickLabel = if (repeats) "选择重复日期" else "加入今天") {
+                                            if (repeats) occurrenceTask = task else add(DayPlanItem(task.id))
+                                        }
+                                        .heightIn(min = QhControl.minTouch).padding(horizontal = QhSpacing.sm, vertical = QhSpacing.xs),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(QhSpacing.sm),
+                                ) {
+                                    Text(task.title, Modifier.weight(1f), color = Ink, style = MaterialTheme.typography.bodyLarge)
+                                    QhIcon(if (repeats) Icons.Filled.Repeat else Icons.Filled.Add, null, tint = Blue)
+                                }
                             }
-                            Text(if (task.supportsRepeatExpansion()) "选实例" else "加入")
                         }
                     }
                 }
@@ -217,5 +235,28 @@ internal fun DayPlanScreen(state: PlanningUiState, tasks: List<Task>, projects: 
             },
             onDismiss = { occurrenceTask = null },
         )
+    }
+}
+
+
+@Composable
+private fun PlanSelectedRow(
+    index: Int, count: Int, name: String, originalDate: String?,
+    up: () -> Unit, down: () -> Unit, remove: () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().padding(start = QhSpacing.sm, end = QhSpacing.xxs),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(QhSpacing.xxs)) {
+        Text((index + 1).toString(), color = MutedStrong, style = MaterialTheme.typography.labelLarge)
+        Column(Modifier.weight(1f)) {
+            Text(name, color = Ink, style = MaterialTheme.typography.bodyLarge)
+            originalDate?.let { Text(it, color = MutedStrong, style = MaterialTheme.typography.labelMedium) }
+        }
+        QhIconButton(onClick = up, enabled = index > 0) {
+            QhIcon(Icons.Filled.KeyboardArrowUp, "上移$name", tint = if (index > 0) Ink else Muted)
+        }
+        QhIconButton(onClick = down, enabled = index < count - 1) {
+            QhIcon(Icons.Filled.KeyboardArrowDown, "下移$name", tint = if (index < count - 1) Ink else Muted)
+        }
+        QhIconButton(onClick = remove) { QhIcon(Icons.Filled.Close, "移出$name", tint = MutedStrong) }
     }
 }

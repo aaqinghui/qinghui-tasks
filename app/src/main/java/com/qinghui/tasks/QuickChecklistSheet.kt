@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -52,20 +54,22 @@ internal fun QuickChecklistSheet(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        Box(
-            Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.3f)),
+        QhInputSheetWindow()
+        BoxWithConstraints(
+            Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.3f))
+                .statusBarsPadding().imePadding().navigationBarsPadding(),
             contentAlignment = Alignment.BottomCenter,
         ) {
             Surface(
-                modifier = Modifier.fillMaxWidth().fillMaxHeight(0.82f).imePadding()
+                modifier = Modifier.fillMaxWidth().heightIn(max = maxHeight)
                     .testTag("quick-checklist-sheet"),
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                 color = Surface,
                 tonalElevation = 0.dp,
             ) {
-                Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+                Column(Modifier.fillMaxWidth()) {
                     Box(
                         Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp),
                         contentAlignment = Alignment.Center,
@@ -97,7 +101,7 @@ internal fun QuickChecklistSheet(
                     }
                     QhHorizontalDivider(color = Line)
                     Column(
-                        Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                        Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState())
                             .padding(horizontal = 18.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
@@ -145,7 +149,7 @@ internal fun QuickChecklistSheet(
                             Spacer(Modifier.width(6.dp))
                             Text("添加待办")
                         }
-                        QhTextButton(
+                        if (items.isNotEmpty()) QhTextButton(
                             onClick = {
                                 items = emptyList()
                                 pendingFocusId = null

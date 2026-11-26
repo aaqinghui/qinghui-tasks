@@ -158,11 +158,6 @@ internal fun QhSyncServerSettings(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(
-                    "Android、CLI、微信/Harmony Agent 通过同一个 API 写入任务。服务器是主同步链路，S3 仅保留为可选举措。",
-                    color = Muted,
-                    fontSize = 12.sp,
-                )
                 for (slot in order) {
                     when (slot) {
                         "account" -> {
@@ -339,7 +334,15 @@ internal fun QhSyncSettings(
     QhAlertDialog(
         onDismissRequest = onDismiss,
         form = true,
-        title = { Text("同步与备份", fontWeight = FontWeight.Bold) },
+        title = {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("同步与备份", modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                QhInfoButton(
+                    "同步方式说明",
+                    "登录清辉服务器后，同一账号的设备通过服务器同步。思源和 S3 仍可作备份。未配置清辉服务器时，可使用思源或 S3 同步。",
+                )
+            }
+        },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp)
@@ -369,27 +372,16 @@ internal fun QhSyncSettings(
                         }
                         "providers" -> {
                             Text("清辉服务器", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                if (httpConfigured) {
-                                    "已作为主同步链路；Android、CLI 和 Agent 共用任务数据。"
-                                } else {
-                                    "推荐配置自己的服务器，供 Android、CLI 和微信/Harmony Agent 共用。"
-                                },
-                                color = Muted,
-                                fontSize = 12.sp,
-                            )
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        if (httpConfigured) "服务器已配置" else "尚未配置服务器",
-                                        color = if (httpConfigured) Green else HighRed,
-                                        fontSize = 13.sp,
-                                    )
-                                    Text("服务器模式会替代思源/S3 作为主同步。", color = Muted, fontSize = 11.sp)
-                                }
+                                Text(
+                                    if (httpConfigured) "服务器已配置" else "尚未配置服务器",
+                                    modifier = Modifier.weight(1f),
+                                    color = if (httpConfigured) Green else Muted,
+                                    fontSize = 13.sp,
+                                )
                                 QhTextButton(onClick = onOpenHttp, modifier = Modifier.testTag("qh-sync-configure-http")) {
                                     Text(if (httpConfigured) "管理" else "配置")
                                 }
@@ -410,11 +402,6 @@ internal fun QhSyncSettings(
                             }
                             QhHorizontalDivider()
                             Text("思源兼容同步（可选）", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "连接思源服务器，同步 reminder.json、清单和分类。配置清辉服务器后，该链路不会自动覆盖主数据。",
-                                color = Muted,
-                                fontSize = 12.sp,
-                            )
                             QhOutlinedTextField(
                                 url,
                                 { url = it },
@@ -436,7 +423,10 @@ internal fun QhSyncSettings(
                                 modifier = Modifier.fillMaxWidth().testTag("qh-siyuan-token"),
                                 visualTransformation = secretTransformation(showToken),
                             )
-                            QhInfoButton("思源连接说明", "使用 HTTPS 连接思源。API Token 在本机加密保存。")
+                            QhInfoButton(
+                                "思源连接说明",
+                                "通过 HTTPS 同步思源的提醒、清单和分类。API Token 在本机加密保存。",
+                            )
                             QhTextButton(
                                 onClick = onOpenS3,
                                 modifier = Modifier.align(Alignment.Start),
@@ -538,7 +528,10 @@ internal fun QhS3Settings(
         title = {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("S3 兼容存储", modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold)
-                QhInfoButton("S3 连接说明", "密钥在本机加密保存。自动同步开关位于思源同步设置。仅本地 MinIO 测试使用 HTTP。")
+                QhInfoButton(
+                    "S3 连接说明",
+                    "任务、分类、清单和看板以一个 JSON 对象保存。存储服务需支持 SigV4 条件写入。密钥在本机加密保存。自动同步可在思源同步设置中开启。仅本地 MinIO 测试使用 HTTP。",
+                )
             }
         },
         text = {
@@ -547,11 +540,6 @@ internal fun QhS3Settings(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    "将任务、分类、清单和看板状态保存为一个 JSON 对象。兼容 AWS S3、MinIO 等支持 SigV4 条件写入的服务。",
-                    color = Muted,
-                    fontSize = 12.sp,
-                )
                 for (slot in order) {
                     if (slot == "remote") {
                         QhOutlinedTextField(

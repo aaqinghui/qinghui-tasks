@@ -277,6 +277,8 @@ class InteractionRegressionTest {
         project.performClick()
         menu.assertDoesNotExist()
         compose.onNodeWithTag("editor-add-checklist").assertHasClickAction().performClick()
+        compose.onNodeWithTag("quick-checklist-sheet").assertIsDisplayed()
+        compose.onNodeWithTag("quick-checklist-add").performClick()
         compose.onNodeWithText("待办事项").assertIsDisplayed()
     }
 
@@ -912,6 +914,7 @@ class InteractionRegressionTest {
         compose.onNodeWithText("工作").assertIsDisplayed()
         compose.onNodeWithText("🎯").assertIsDisplayed()
         compose.onNodeWithText("📖").assertIsDisplayed()
+        compose.onNodeWithText("跨清单的领域标记").assertDoesNotExist()
     }
 
     @Test
@@ -1014,6 +1017,9 @@ class InteractionRegressionTest {
             }
         }
         compose.onNodeWithText("清辉服务器").assertIsDisplayed()
+        compose.onNodeWithContentDescription("同步方式说明").performClick()
+        compose.onNodeWithText("通过服务器同步", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("知道了").performClick()
         compose.onNodeWithText("配置").performClick()
         compose.runOnIdle { assertEquals(1, openedServer) }
         compose.onNodeWithText("思源兼容同步（可选）").performScrollTo().assertIsDisplayed()
@@ -1624,7 +1630,8 @@ class InteractionRegressionTest {
         compose.runOnIdle { assertEquals(1, filterOpen) }
         compose.runOnIdle { searchOpen = true }
         compose.onNodeWithTag("matrix-filter-button").assertDoesNotExist()
-        compose.onNodeWithText("搜索任务").assertIsDisplayed()
+        compose.onNodeWithTag("header-search-input").assertIsDisplayed()
+        compose.onNodeWithText("搜索当前范围").assertIsDisplayed()
     }
 
     @Test
