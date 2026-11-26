@@ -606,8 +606,7 @@ export class SyncEngine {
       await this.repository.saveConflictSnapshot(taskId, serializeConflict(new ConflictSnapshot(response.revision, entity)));
       return new RestorePushResult(revisionAfter, false, true);
     }
-    await this.repository.settleRestore(taskId, intent, finiteRevision(entity.version), response.revision,
-      typeof entity.updatedBy === 'string' ? entity.updatedBy : deviceId);
+    await this.repository.settleRestore(taskId, intent, entity, response.revision, await this.repository.getTags(), deviceId);
     return new RestorePushResult(revisionAfter, true, false);
   }
 

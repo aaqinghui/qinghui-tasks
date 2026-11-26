@@ -1,6 +1,8 @@
 import { parseStoredConflict } from './SyncConflictLogic';
 import { withTaskProject } from './TaskEditorLogic';
-import { readRestoreIntent, TaskRestoreIntent } from './TaskRestoreLogic';
+import { readRestoreIntent, settleRestoredTask, TaskRestoreIntent } from './TaskRestoreLogic';
+import { TaskApiJson } from './HttpSyncModels';
+import { taskFromApiJson } from './TaskHttpMapper';
 import { BoardEdit, BOARD_COMPLETED } from './TaskBoardLogic';
 import { withRepeatBoardChange } from './RepeatProjection';
 import { util } from '@kit.ArkTS';
@@ -874,12 +876,25 @@ export class TaskRepository {
     });
   }
 
-  async settleRestore(taskId: string, intent: TaskRestoreIntent, remoteVersion: number,
-    remoteRevision: number, updatedBy: string): Promise<void> {
-    await this.requireStore().executeSql(
-      `UPDATE tasks SET server_version = ?, server_revision = ?, updated_by = ?, server_deleted = 0,
-       restore_json = '', dirty = 1, conflict_json = '' WHERE id = ? AND restore_json = ?`,
-      [remoteVersion, remoteRevision, updatedBy, taskId, JSON.stringify(intent)]);
+  async settleRestore(taskId: string, intent: TaskRestoreIntent, entity: TaskApiJson,
+    remoteRevision: number, tags: TaskTag[], deviceId: string): Promise<void> {
+    await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
+      const rows = await transaction.querySql(
+        `SELECT ${TASK_COLUMNS.join(', ')} FROM tasks WHERE id = ? AND restore_json = ?`,
+        [taskId, JSON.stringify(intent)]);
+      const task = this.readTasks(rows)[0];
+      if (task === undefined) {
+        return;
+      }
+      const acknowledged = taskFromApiJson(entity, tags, remoteRevision, intent.localVersion === undefined
+        ? undefined : task);
+      if (acknowledged === undefined || acknowledged.deleted) {
+        throw new Error('服务器还原回执中没有有效任务');
+      }
+      acknowledged.updatedBy = typeof entity.updatedBy === 'string' ? entity.updatedBy : deviceId;
+      const settled = settleRestoredTask(task, intent, acknowledged);
+      await this.writeTaskChanges(transaction, [new TaskEditChange(task, settled)]);
+    });
   }
 
   async rejectRestoreDestination(taskId: string, intent: TaskRestoreIntent): Promise<void> {
@@ -1529,7 +1544,8 @@ export class TaskRepository {
       }
       if (next.serverVersion > 0 && readRestoreIntent(task.restoreJson) === undefined) {
         const intent: TaskRestoreIntent = {
-          mutationId: util.generateRandomUUID(), projectId: projectId, baseVersion: 0, deletedAt: task.deletedAt
+          mutationId: util.generateRandomUUID(), projectId: projectId, baseVersion: 0, deletedAt: task.deletedAt,
+          localVersion: task.serverDeleted && !task.dirty && task.conflictJson.length === 0 ? next.version : undefined
         };
         next.restoreJson = JSON.stringify(intent);
       }

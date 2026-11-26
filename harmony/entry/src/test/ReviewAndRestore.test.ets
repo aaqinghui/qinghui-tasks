@@ -2,9 +2,9 @@ import { describe, expect, it } from '@ohos/hypium';
 import { DayPlanData, OrganizerEntity, OrganizerKind } from '../main/ets/data/OrganizerModels';
 import { shouldPushTask } from '../main/ets/data/SyncCursorLogic';
 import { taskFromApiJson } from '../main/ets/data/TaskHttpMapper';
-import { withDeleted } from '../main/ets/data/TaskLogic';
+import { cloneTask, withDeleted } from '../main/ets/data/TaskLogic';
 import { Task, TaskProject } from '../main/ets/data/TaskModels';
-import { readRestoreIntent, TaskRestoreIntent } from '../main/ets/data/TaskRestoreLogic';
+import { readRestoreIntent, settleRestoredTask, TaskRestoreIntent } from '../main/ets/data/TaskRestoreLogic';
 import { ReviewWeek, weeklyReviewGroups } from '../main/ets/data/WeeklyReviewLogic';
 
 export default function reviewAndRestoreTest() {
@@ -67,6 +67,82 @@ export default function reviewAndRestoreTest() {
       expect(deleted.remindersJson).assertEqual(local.remindersJson);
       expect(taskFromApiJson({ id: 'unknown', version: 1, deletedAt: '2026-11-26T00:00:00Z' }, [], 14) === undefined)
         .assertTrue();
+    });
+
+    it('settles a restore without a second write and adopts the accepted task fields', 0, () => {
+      const task = new Task('task', '还原任务', '', 'destination');
+      task.deadlineDate = '2026-11-27';
+      task.version = 7;
+      task.serverVersion = 2;
+      task.serverDeleted = true;
+      task.dirty = true;
+      task.tagIds = ['local-tag'];
+      const intent: TaskRestoreIntent = {
+        mutationId: 'restore-mutation', projectId: 'destination', baseVersion: 2, deletedAt: 1000, localVersion: 7
+      };
+      task.restoreJson = JSON.stringify(intent);
+      const server = taskFromApiJson({ id: task.id, title: task.title, projectId: 'destination',
+        deadlineDate: '2026-11-27', updatedAt: '2026-11-26T00:02:00Z', version: 3 }, [], 18, task) as Task;
+      const settled = settleRestoredTask(task, readRestoreIntent(task.restoreJson) as TaskRestoreIntent, server);
+      expect(shouldPushTask(settled)).assertFalse();
+      expect(settled.serverVersion).assertEqual(3);
+      expect(settled.serverRevision).assertEqual(18);
+      expect(settled.restoreJson).assertEqual('');
+      expect(settled.deadlineDate).assertEqual('2026-11-27');
+      expect(settled.tagIds.length).assertEqual(0);
+    });
+
+    it('rebases real edits made during restoration onto the acknowledged version', 0, () => {
+      const server = taskFromApiJson({ id: 'task', title: '原有标题', projectId: 'inbox',
+        deadlineDate: '2026-11-27', version: 3 }, [], 18) as Task;
+      const edited = cloneTask(server);
+      edited.version = 8;
+      edited.serverVersion = 2;
+      edited.serverDeleted = true;
+      edited.deadlineDate = '';
+      edited.note = '还原期间写入的备注';
+      const intent: TaskRestoreIntent = {
+        mutationId: 'restore-mutation', projectId: 'inbox', baseVersion: 2, deletedAt: 1000, localVersion: 7
+      };
+      edited.restoreJson = JSON.stringify(intent);
+      const settled = settleRestoredTask(edited, intent, server);
+      expect(shouldPushTask(settled)).assertTrue();
+      expect(settled.serverVersion).assertEqual(3);
+      expect(settled.serverRevision).assertEqual(18);
+      expect(settled.version).assertEqual(8);
+      expect(settled.serverDeleted).assertFalse();
+      expect(settled.note).assertEqual(edited.note);
+      expect(settled.deadlineDate).assertEqual('');
+      expect(settled.restoreJson).assertEqual('');
+    });
+
+    it('settles legacy restore intents using writable fields rather than metadata', 0, () => {
+      const remote = taskFromApiJson({ id: 'task', title: '原有标题', projectId: 'inbox',
+        tagIds: ['first', 'second'], dueDate: '2026-11-27', version: 3 }, [], 18) as Task;
+      const local = cloneTask(remote);
+      local.version = 12;
+      local.updatedAt = remote.updatedAt + 10;
+      local.tagIds.reverse();
+      local.dirty = true;
+      const intent: TaskRestoreIntent = {
+        mutationId: 'restore-mutation', projectId: 'inbox', baseVersion: 2, deletedAt: 1000
+      };
+      expect(shouldPushTask(settleRestoredTask(local, intent, remote))).assertFalse();
+      local.scheduleTime = '09:30';
+      expect(shouldPushTask(settleRestoredTask(local, intent, remote))).assertTrue();
+    });
+
+    it('preserves a concurrent deadline edit even if the restore reply omits that field', 0, () => {
+      const local = new Task('task', '原有标题');
+      local.version = 8;
+      local.deadlineDate = '2026-11-27';
+      const server = taskFromApiJson({ id: local.id, title: local.title, version: 3 }, [], 18, local) as Task;
+      const intent: TaskRestoreIntent = {
+        mutationId: 'restore-mutation', projectId: 'inbox', baseVersion: 2, deletedAt: 1000, localVersion: 7
+      };
+      const settled = settleRestoredTask(local, intent, server);
+      expect(shouldPushTask(settled)).assertTrue();
+      expect(settled.deadlineDate).assertEqual('2026-11-27');
     });
   });
 }
