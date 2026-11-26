@@ -2,9 +2,9 @@
 
 [全局布局 v2 · 可操作设计稿](../design/layout-preview-v2.html)　[界面设计手册](../design/ui-guide.html)　[可下载 PDF](../design/清辉清单界面设计手册.pdf)
 
-手册依次展示页面布局、四象限、搜索、按钮与卡片、菜单与弹窗、设计交接、「我的」与外观设置、筛选器管理、任务详情的阅读与编辑，以及设置子页的进入、返回与取消。开发新页面时可从第 6 页开始，按页面的具体任务查阅组件行为和视觉尺寸。[组件契约](CROSS_PLATFORM_UI.md) · [设计令牌](../design/tokens.json)
+新功能从[新页面设计与组件选用指南](UI_BUILD_GUIDE.md)开始，先选页面形式和已有组件，再决定需要的局部组合或公共能力。[手册第 6 页](../design/ui-guide.html#p6)展示「常用地点」从列表到确认框的组装过程。尺寸、状态与取值见[组件契约](CROSS_PLATFORM_UI.md)和[设计令牌](../design/tokens.json)。
 
-新页面如何复用排期、详情、搜索和返回行为，见[组件组合与交互](../design/parity/ANATOMY.md#shared-flows)。本轮取舍、平台差异和优先级见[界面与组件复盘](UI_REVIEW_2026-11-26.md)。
+与既有流程相同时可查[组件组合与交互](../design/parity/ANATOMY.md#shared-flows)。历史取舍和平台差异见[界面与组件复盘](UI_REVIEW_2026-11-26.md)。
 
 ## 1. 视觉方向
 
