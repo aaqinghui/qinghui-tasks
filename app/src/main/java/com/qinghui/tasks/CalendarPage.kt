@@ -11,8 +11,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -25,8 +25,8 @@ import com.qinghui.tasks.design.QhCalendarMonthPager
 import com.qinghui.tasks.design.QhCalendarYearView
 import com.qinghui.tasks.design.QhTaskRow
 import com.qinghui.tasks.design.QhHorizontalDivider as HorizontalDivider
-import androidx.compose.runtime.Composable
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
@@ -73,14 +73,14 @@ internal fun CalendarPageContent(
     onMonthDayExpansionChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     scheduling: CalendarSchedulingState? = null,
-) {
     searchActive: Boolean = false,
     searchLoading: Boolean = false,
-    val scheduleMonthMode = query.isBlank() &&
+) {
     if (searchActive && query.isBlank()) {
         Text("输入任务名称", color = MutedStrong, modifier = modifier.padding(16.dp))
         return
     }
+    val scheduleMonthMode = query.isBlank() &&
         calendarViewMode == CalendarViewMode.Month &&
         calendarMonthStyle == CalendarMonthStyle.Schedule
     val timelineMode = query.isBlank() && (
@@ -189,9 +189,9 @@ internal fun CalendarPageContent(
                     scheduling = scheduleEnabled,
                     unscheduled = waiting,
                 )
-            } else if (currentTasks.isEmpty()) {
             } else if (searchLoading) {
                 Text("正在查找…", color = MutedStrong, modifier = Modifier.padding(16.dp))
+            } else if (currentTasks.isEmpty()) {
                 EmptyState(
                     title = if (query.isNotBlank()) "没有找到匹配任务" else when (calendarViewMode) {
                         CalendarViewMode.Month, CalendarViewMode.Day -> "这一天没有安排"

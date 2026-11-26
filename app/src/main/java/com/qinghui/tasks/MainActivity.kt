@@ -112,10 +112,10 @@ import com.qinghui.tasks.sync.SyncEvent
 import com.qinghui.tasks.sync.TaskCategoryStore
 import com.qinghui.tasks.sync.TaskKanbanStatusStore
 import com.qinghui.tasks.sync.TaskProjectStore
-import kotlinx.coroutines.Dispatchers
 import com.qinghui.tasks.sync.ProjectFolderStore
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import org.json.JSONArray
 import java.time.LocalDate
@@ -772,12 +772,12 @@ private fun QinghuiApp(
                 selectedDateScope.matches(task, today) &&
                 (activeSavedFilter == null || activeSavedFilter.criteria.matches(task, today))
         }
+    }
     val scopedTaskPageTasks = if (taskQuery.isEmpty() || todayOverdueTasks.isEmpty()) taskPageTasks else remember(
         taskPageTasks, todayOverdueTasks, taskQuery, projects, kanbanStatuses,
     ) {
         val projectsById = projects.associateBy { it.id }
         taskPageTasks + todayOverdueTasks.filter { it.matchesTaskQuery(taskQuery, projectsById, kanbanStatuses) }
-    }
     }
     val matrixPageTasks = remember(
         tasks,
@@ -806,6 +806,7 @@ private fun QinghuiApp(
         computeVisibleTasks(TaskTab.Calendar, "").filter {
             appSettings.completedTasksMode != CompletedTasksMode.Hide || !it.completed
         }
+    }
     val calendarSearchResults = if (calendarQuery.isEmpty()) null else {
         val range = globalSearch.calendarRange ?: calendarRange
         val result = remember(
@@ -821,7 +822,6 @@ private fun QinghuiApp(
             }
         }
         result.value
-    }
     }
     fun toggleTaskCompletion(task: Task) {
         if (isExternalCalendarTask(task)) {
@@ -926,6 +926,7 @@ private fun QinghuiApp(
         focusManager.clearFocus(force = true)
         keyboardController?.hide()
     }
+
     fun openSearch() {
         if (globalSearch.origin != null) closeSearch()
         if (mainSection == MainSection.Calendar) {
@@ -942,7 +943,6 @@ private fun QinghuiApp(
         searchText = text
         globalSearch.updateKeyword(text.trim())
     }
-
 
     fun navigateToSection(section: MainSection) {
         if (searchOpen) closeSearch()
@@ -1311,8 +1311,8 @@ private fun QinghuiApp(
                     }
                     }
                     MainSection.Calendar -> {
-                        val scopedSearch = searchOpen && !globalSearchVisible && mainSection == activeSection && !drawerVisible
                     Column(Modifier.fillMaxSize()) {
+                        val scopedSearch = searchOpen && !globalSearchVisible && mainSection == activeSection && !drawerVisible
                         QhCalendarPageHeader(
                             selectedDate = selectedDate,
                             calendarViewMode = calendarViewMode,
