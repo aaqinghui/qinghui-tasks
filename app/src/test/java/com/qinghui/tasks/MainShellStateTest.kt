@@ -90,10 +90,8 @@ class MainShellStateTest {
             taskTab = TaskTab.Inbox,
         )
 
-        val fromDrawer = inbox.copy(taskOpenedFromDrawer = true)
-        assertEquals(ShellBackAction.ReturnToDrawer, fromDrawer.backAction)
-        assertEquals(ShellBackAction.CloseSearch, fromDrawer.copy(searchOpen = true).backAction)
-        assertEquals(ShellBackAction.CloseDrawer, fromDrawer.copy(drawerVisible = true).backAction)
+        assertEquals(ShellBackAction.CloseSearch, inbox.copy(searchOpen = true).backAction)
+        assertEquals(ShellBackAction.CloseDrawer, inbox.copy(drawerVisible = true).backAction)
 
         assertTrue(inbox.canResetTaskTab)
         assertEquals(ShellBackAction.ResetTaskTab, inbox.backAction)

@@ -1,7 +1,6 @@
 package com.qinghui.tasks
 
 import com.qinghui.tasks.appearance.qhOrder
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -48,7 +47,7 @@ internal fun CompletedTasksArchiveScreen(
         val first = reviewWeekStart(java.time.LocalDate.now()).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
         tasks.partition { (it.completedAt ?: it.updatedAt) >= first }
     }
-    BackHandler(onBack = onBack)
+    PageBackHandler(onBack = onBack)
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = Canvas,

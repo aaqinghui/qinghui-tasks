@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Spacer
 import com.qinghui.tasks.appearance.qhOrder
 import com.qinghui.tasks.appearance.QhRole
 import com.qinghui.tasks.appearance.qhStyle
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -108,7 +107,7 @@ internal fun WeeklyReviewScreen(
     val projectById = remember(projects) { projects.associateBy { it.id } }
     val close = { state.showWeeklyReview = false }
     val order = qhOrder("review", listOf("follow", "done"))
-    BackHandler(onBack = close)
+    PageBackHandler(onBack = close)
     Column(Modifier.fillMaxSize().blockPlanningPageBackground().background(Canvas).navigationBarsPadding()) {
         PlanningTopBar("每周回顾", close)
         Row(

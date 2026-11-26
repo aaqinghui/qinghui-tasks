@@ -1,6 +1,5 @@
 package com.qinghui.tasks
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -64,7 +63,7 @@ internal fun ListTemplateHost(
     onSync: () -> Unit,
 ) {
     val context = LocalContext.current
-    if (route.browsing) {
+    PageTransition(visible = route.browsing) {
         var applyingId by rememberSaveable { mutableStateOf<String?>(null) }
         val rows = state.overview?.templates.orEmpty()
         val applying = rows.firstOrNull { it.key.id == applyingId }
@@ -80,7 +79,7 @@ internal fun ListTemplateHost(
         LaunchedEffect(applyingId) {
             if (applying != null) listState.animateScrollToItem(if (order.first() == "target") 0 else rows.size)
         }
-        BackHandler(onBack = close)
+        PageBackHandler(predictive = applyingId == null && !state.saving, onBack = close)
         Column(Modifier.fillMaxSize().blockPlanningPageBackground().background(Canvas).navigationBarsPadding().imePadding()) {
             PlanningTopBar("清单模板", close)
             LazyColumn(

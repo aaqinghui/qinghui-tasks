@@ -31,12 +31,12 @@ import kotlin.math.roundToInt
 
 /** Only the navigation stack commits a pop. Keep the same child composed until its exit finishes. */
 @Stable
-internal class QhChildPageMotion<T : Any>(initial: T?) {
+internal class QhChildPageMotion<T : Any>(initial: T?, atRest: Boolean = initial != null) {
     var displayed by mutableStateOf(initial)
         private set
     var returnedFrom by mutableStateOf<T?>(null)
         private set
-    internal val progress = Animatable(if (initial == null) 0f else 1f)
+    internal val progress = Animatable(if (atRest) 1f else 0f)
 
     fun open(page: T) {
         returnedFrom = null
@@ -46,8 +46,7 @@ internal class QhChildPageMotion<T : Any>(initial: T?) {
     fun focusRestored() { returnedFrom = null }
 
     internal suspend fun settle(target: Float) {
-        val duration = (QhMotion.Emphasized * abs(target - progress.value)).roundToInt()
-        progress.animateTo(target, tween(duration))
+        if (target != progress.value) progress.animateTo(target, qhPageTween(abs(target - progress.value)))
     }
 
     internal fun finishReturn() {
@@ -55,6 +54,9 @@ internal class QhChildPageMotion<T : Any>(initial: T?) {
         displayed = null
     }
 }
+
+internal fun qhPageTween(distance: Float = 1f) =
+    tween<Float>((QhMotion.Emphasized * distance.coerceIn(0f, 1f)).roundToInt())
 
 @Composable
 internal fun Modifier.qhChildPageParent(motion: QhChildPageMotion<*>, active: Boolean): Modifier {
@@ -70,10 +72,10 @@ internal fun <T : Any> QhChildPageHost(
     destination: T?,
     handleBack: Boolean,
     onBack: () -> Unit,
+    modifier: Modifier = Modifier,
     content: @Composable (T) -> Unit,
 ) {
     val page = motion.displayed ?: return
-    val scope = rememberCoroutineScope()
     val currentDestination by rememberUpdatedState(destination)
     val direction = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1f else -1f
     LaunchedEffect(destination, motion) {
@@ -83,8 +85,23 @@ internal fun <T : Any> QhChildPageHost(
             motion.finishReturn()
         }
     }
-    PredictiveBackHandler(enabled = handleBack) { events ->
-        if (currentDestination == null) {
+    if (handleBack) QhPageBackGesture(motion, active = destination != null) { if (currentDestination == page) onBack() }
+    Box(modifier.fillMaxSize().pointerInput(Unit) { awaitCancellation() }) {
+        val accessibility = if (destination == null) Modifier.clearAndSetSemantics { hideFromAccessibility() } else Modifier
+        Box(Modifier.fillMaxSize().graphicsLayer {
+            translationX = direction * size.width * (1f - motion.progress.value)
+        }.then(accessibility)) { key(page) { content(page) } }
+        if (destination == null) Box(Modifier.matchParentSize().pointerInput(Unit) { awaitCancellation() })
+    }
+}
+
+@Composable
+internal fun QhPageBackGesture(motion: QhChildPageMotion<*>, active: Boolean = true, onBack: () -> Unit) {
+    val stillActive by rememberUpdatedState(active)
+    val latestBack by rememberUpdatedState(onBack)
+    val scope = rememberCoroutineScope()
+    PredictiveBackHandler { events ->
+        if (!stillActive) {
             events.collect {}
             return@PredictiveBackHandler
         }
@@ -94,17 +111,10 @@ internal fun <T : Any> QhChildPageHost(
             events.collect { event ->
                 if (animateGesture) motion.progress.snapTo(start * (1f - event.progress.coerceIn(0f, 1f)))
             }
-            if (currentDestination == page) onBack()
+            if (stillActive) latestBack()
         } catch (cancelled: CancellationException) {
-            if (currentDestination == page) scope.launch { motion.settle(1f) }
+            if (stillActive && motion.displayed != null) scope.launch { motion.settle(1f) }
             throw cancelled
         }
-    }
-    Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitCancellation() }) {
-        val accessibility = if (destination == null) Modifier.clearAndSetSemantics { hideFromAccessibility() } else Modifier
-        Box(Modifier.fillMaxSize().graphicsLayer {
-            translationX = direction * size.width * (1f - motion.progress.value)
-        }.then(accessibility)) { key(page) { content(page) } }
-        if (destination == null) Box(Modifier.matchParentSize().pointerInput(Unit) { awaitCancellation() })
     }
 }

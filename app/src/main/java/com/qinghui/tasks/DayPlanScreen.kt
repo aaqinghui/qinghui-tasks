@@ -5,7 +5,6 @@ import com.qinghui.tasks.appearance.QhRole
 import com.qinghui.tasks.appearance.qhLayout
 import com.qinghui.tasks.appearance.qhOrder
 import com.qinghui.tasks.appearance.qhStyle
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -145,7 +144,7 @@ internal fun DayPlanScreen(state: PlanningUiState, tasks: List<Task>, projects: 
             enabled = state.overview != null && !state.saving,
         ) { Text("保存安排") }
     }
-    BackHandler(onBack = close)
+    PageBackHandler(predictive = !state.saving, onBack = close)
     Column(Modifier.fillMaxSize().blockPlanningPageBackground().background(Canvas).navigationBarsPadding().imePadding()) {
         PlanningTopBar("安排今天", close)
         if (top) save()

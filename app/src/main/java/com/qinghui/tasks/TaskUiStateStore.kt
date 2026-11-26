@@ -38,8 +38,13 @@ internal class TaskUiStateStore(context: Context) {
                 "Calendar" -> "Calendar"
                 else -> "Tasks"
             }
+        val savedFilter = preferences.getString(KEY_ACTIVE_FILTER, "").orEmpty()
+        // Older releases could persist a named list filter alongside a return to Today.
+        val staleNamedFilter = taskTab != TaskTab.Lists.name && savedFilter.isNotEmpty()
+        fun criterion(key: String) =
+            if (staleNamedFilter) "全部" else preferences.getString(key, "全部").orEmpty()
         return TaskUiState(
-            activeFilterId = preferences.getString(KEY_ACTIVE_FILTER, "").orEmpty(),
+            activeFilterId = if (staleNamedFilter) "" else savedFilter,
             tab = taskTab,
             section = section,
             selectedDate = preferences.getString(KEY_DATE, Task.today()).orEmpty()
@@ -48,10 +53,10 @@ internal class TaskUiStateStore(context: Context) {
             calendarMonthStyle = preferences.getString(KEY_CALENDAR_MONTH_STYLE, "Schedule").orEmpty(),
             calendarWeekGrid = preferences.getBoolean(KEY_CALENDAR_WEEK_GRID, true),
             taskSortMode = preferences.getString(KEY_TASK_SORT_MODE, "Date").orEmpty(),
-            selectedCategory = preferences.getString(KEY_CATEGORY, "全部").orEmpty(),
-            selectedTagId = preferences.getString(KEY_TAG, "全部").orEmpty(),
-            selectedProjectId = preferences.getString(KEY_PROJECT, "全部").orEmpty(),
-            selectedFolderId = preferences.getString(KEY_FOLDER, "全部").orEmpty(),
+            selectedCategory = criterion(KEY_CATEGORY),
+            selectedTagId = criterion(KEY_TAG),
+            selectedProjectId = criterion(KEY_PROJECT),
+            selectedFolderId = criterion(KEY_FOLDER),
             calendarCategoryFilter = preferences.getString(KEY_CALENDAR_CATEGORIES, "").orEmpty(),
             calendarProjectId = preferences.getString(KEY_CALENDAR_PROJECT, "全部").orEmpty(),
             calendarTagId = preferences.getString(KEY_CALENDAR_TAG, "全部").orEmpty(),

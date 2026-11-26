@@ -29,7 +29,6 @@ import com.qinghui.tasks.data.TaskBackupPayload
 import com.qinghui.tasks.design.QhAlertDialog as AlertDialog
 import com.qinghui.tasks.design.QhChildPageHost
 import com.qinghui.tasks.design.QhChildPageMotion
-import com.qinghui.tasks.design.qhChildPageParent
 import com.qinghui.tasks.design.QhBackupMergeDialog
 import com.qinghui.tasks.design.QhS3Settings
 import com.qinghui.tasks.design.QhSyncConflictDialog
@@ -219,15 +218,18 @@ internal fun SettingsShellHost(
     }
 
     val motion = state.childMotion
-    PageTransition(visible = navigation.rootVisible) {
+    PageTransition(visible = navigation.rootVisible,
+        onBack = if (navigation.current == SettingsDestination.Root && !coveredByArchive) {
+            { state.dispatch(SettingsNavigationAction.CloseSettings) }
+        } else null,
+    ) {
         QhAppearanceScene("settings") {
             SettingsHome(
                 profile = false, sync = syncUi,
-                modifier = Modifier.qhChildPageParent(motion, motion.displayed?.parent == SettingsDestination.Root)
-                    .hidePlanningPageBackground(navigation.current != SettingsDestination.Root),
+                modifier = Modifier.hidePlanningPageBackground(navigation.current != SettingsDestination.Root),
                 restoreShortcut = motion.returnedFrom?.takeIf { it.parent == SettingsDestination.Root }?.child,
                 onFocusRestored = motion::focusRestored,
-                onNavigate = drawerPageBack(DrawerPage.Settings) { state.dispatch(SettingsNavigationAction.CloseSettings) },
+                onNavigate = { state.dispatch(SettingsNavigationAction.CloseSettings) },
                 onOpen = { state.dispatch(SettingsNavigationAction.OpenHomeItem(it)) },
             )
         }
@@ -236,7 +238,8 @@ internal fun SettingsShellHost(
     val goBack = {
         if (state.navigation.childPage != null) state.dispatch(SettingsNavigationAction.Back)
     }
-    QhChildPageHost(motion, navigation.childPage, handleBack = !coveredByArchive, onBack = goBack) { page ->
+    QhChildPageHost(motion, navigation.childPage, handleBack = !coveredByArchive, onBack = goBack,
+        modifier = Modifier.qhShellPageLayer(motion)) { page ->
         when (val detail = page.child) {
             SettingsDestination.MainTabs, SettingsDestination.CalendarDisplay,
             SettingsDestination.CompletedOptions -> QhAppearanceScene("settings") {

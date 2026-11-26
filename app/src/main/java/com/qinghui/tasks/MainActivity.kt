@@ -1,6 +1,5 @@
 package com.qinghui.tasks
 
-import com.qinghui.tasks.design.qhChildPageParent
 import com.qinghui.tasks.design.qhFabShape
 import android.Manifest
 import android.content.BroadcastReceiver
@@ -708,7 +707,7 @@ private fun QinghuiApp(
             .sortedBy { it.name.lowercase(Locale.ROOT) }
             .map { it.id to it.name }
     }
-    val activeSavedFilter = savedFilters.firstOrNull { it.id == activeFilterId }
+    val activeSavedFilter = savedFilters.firstOrNull { taskTab == TaskTab.Lists && it.id == activeFilterId }
     val currentFilterCriteria = activeSavedFilter?.criteria ?: TaskFilterCriteria(
         projectId = selectedProjectId,
         categoryId = selectedCategory,
@@ -966,7 +965,7 @@ private fun QinghuiApp(
 
     fun navigateToTaskTab(destination: TaskTab) {
         managedResult = false
-        if (searchOpen) closeSearch()
+        if (searchOpen || globalSearch.origin != null) closeSearch()
         activeFilterId = ""
         if (destination == TaskTab.Today) selectedDate = Task.today()
         taskTab = destination
@@ -1034,7 +1033,6 @@ private fun QinghuiApp(
         showManagement = showManagement,
         searchOpen = searchOpen,
         drawerVisible = drawerVisible,
-        taskOpenedFromDrawer = drawerNav.page == DrawerPage.Tasks,
         taskOpenedFromFilterManager = managedResult,
         mainSection = mainSection,
         rootMainSection = rootMainSection,
@@ -1042,18 +1040,17 @@ private fun QinghuiApp(
     )
     BackHandler(enabled = backState.hasNestedNavigation) {
         when (backState.backAction) {
-            ShellBackAction.CloseCompletedTasks -> drawerNav.back(DrawerPage.Completed) { showCompletedTasks = false }
-            ShellBackAction.NavigateSettingsBack -> {
-                val back = { settingsShellState.dispatch(SettingsNavigationAction.Back) }
-                if (settingsShellState.navigation.stack.size == 1) drawerNav.back(DrawerPage.Settings, back) else back()
-            }
-            ShellBackAction.CloseManagement -> drawerNav.back(DrawerPage.Management) { showManagement = false }
-            ShellBackAction.CloseSearch -> drawerNav.back(DrawerPage.Search, ::closeSearch)
+            ShellBackAction.CloseCompletedTasks -> showCompletedTasks = false
+            ShellBackAction.NavigateSettingsBack -> settingsShellState.dispatch(SettingsNavigationAction.Back)
+            ShellBackAction.CloseManagement -> showManagement = false
+            ShellBackAction.CloseSearch -> closeSearch()
             ShellBackAction.ReturnToFilterManager -> returnToFilterManager()
-            ShellBackAction.ReturnToDrawer -> drawerNav.back(DrawerPage.Tasks) {}
-            ShellBackAction.CloseDrawer -> scope.launch { drawerState.close() }
-            ShellBackAction.ReturnToRootSection -> mainSection = rootMainSection
-            ShellBackAction.ResetTaskTab -> taskTab = TaskTab.Today
+            ShellBackAction.CloseDrawer -> drawerNav.close()
+            ShellBackAction.ReturnToRootSection -> navigateToSection(rootMainSection)
+            ShellBackAction.ResetTaskTab -> {
+                selectCriteria(TaskFilterCriteria())
+                navigateToTaskTab(TaskTab.Today)
+            }
             null -> Unit
         }
     }
@@ -1119,33 +1116,33 @@ private fun QinghuiApp(
                     hiddenFilterKeys = hiddenFilterKeys,
                     activeFilterId = activeFilterId,
                     taskRoutesActive = mainSection == MainSection.Tasks,
-                    onNavigate = { destination -> drawerNav.select(DrawerPage.Tasks) {
+                    onNavigate = { destination -> drawerNav.select {
                         selectCriteria(TaskFilterCriteria())
                         navigateToTaskTab(destination)
                     } },
-                    onSelectCategory = { categoryId -> drawerNav.select(DrawerPage.Tasks) {
+                    onSelectCategory = { categoryId -> drawerNav.select {
                         selectCriteria(TaskFilterCriteria(categoryId = categoryId))
                         navigateToTaskTab(TaskTab.Lists)
                     } },
-                    onSelectProject = { projectId -> drawerNav.select(DrawerPage.Tasks) {
+                    onSelectProject = { projectId -> drawerNav.select {
                         openList(projectId)
                     } },
-                    onSearch = { drawerNav.select(DrawerPage.Search, ::openSearch) },
-                    onManage = { drawerNav.select(DrawerPage.Management) {
+                    onSearch = { drawerNav.select(::openSearch) },
+                    onManage = { drawerNav.select {
                         managementStart = ManagementSection.Lists
                         managedResult = false
                         showManagement = true
                     } },
-                    onSelectFilter = { filter -> drawerNav.select(DrawerPage.Tasks) {
+                    onSelectFilter = { filter -> drawerNav.select {
                         openNamedFilter(filter)
                     } },
-                    onShowCompleted = { drawerNav.select(DrawerPage.Completed) {
+                    onShowCompleted = { drawerNav.select {
                         showCompletedTasks = true
                     } },
-                    onShowRecentlyDeleted = { drawerNav.select(DrawerPage.Trash) {
+                    onShowRecentlyDeleted = { drawerNav.select {
                         planning.showRecentlyDeleted = true
                     } },
-                    onSettings = { drawerNav.select(DrawerPage.Settings) {
+                    onSettings = { drawerNav.select {
                         settingsShellState.dispatch(SettingsNavigationAction.OpenSettings)
                     } },
                     )
@@ -1154,7 +1151,7 @@ private fun QinghuiApp(
         } },
     ) {
     Scaffold(
-        modifier = Modifier.qhChildPageParent(settingsShellState.childMotion, settingsShellState.childMotion.displayed?.parent == SettingsDestination.Profile).hidePlanningPageBackground(
+        modifier = Modifier.qhShellPageParent().hidePlanningPageBackground(
             planning.hasOpenPage || templates.browsing || globalSearchVisible || settingsShellState.navigation.isOpen || showCompletedTasks,
         ),
         containerColor = Canvas,
@@ -1184,7 +1181,6 @@ private fun QinghuiApp(
                     },
                     selected = mainSection,
                     onSelect = { section ->
-                        if (mainSection != section) drawerNav.leaveTaskRoute()
                         navigateToSection(section)
                     },
                 ) }
@@ -1230,7 +1226,7 @@ private fun QinghuiApp(
                         profile = true, sync = syncUi,
                         restoreShortcut = settingsShellState.childMotion.returnedFrom?.takeIf { it.parent == SettingsDestination.Profile }?.child,
                         onFocusRestored = settingsShellState.childMotion::focusRestored,
-                        onNavigate = { scope.launch { drawerState.open() } },
+                        onNavigate = drawerNav::open,
                         onOpen = { settingsShellState.dispatch(SettingsNavigationAction.OpenHomeItem(it, fromProfile = true)) },
                     )
                     MainSection.Tasks -> {
@@ -1257,7 +1253,7 @@ private fun QinghuiApp(
                                 query = searchText,
                                 searchOpen = searchOpen && !globalSearchVisible && mainSection == activeSection && !drawerVisible,
                                 sortMode = taskPageSort.takeIf { manualSortProject != null },
-                                onOpenDrawer = { scope.launch { drawerState.open() } },
+                                onOpenDrawer = drawerNav::open,
                                 onOpenFilter = { if (activeSavedFilter != null) editingFilter = activeSavedFilter else showTaskFilter = true },
                                 namedFilter = activeSavedFilter != null,
                                 onPlanToday = { planning.showTodayPlan = true },
@@ -1336,7 +1332,7 @@ private fun QinghuiApp(
                             query = searchText,
                             searchOpen = searchOpen && !globalSearchVisible && mainSection == activeSection && !drawerVisible,
                             filterActive = calendarFilterActive || matrixPriority != "全部",
-                            onOpenDrawer = { scope.launch { drawerState.open() } },
+                            onOpenDrawer = drawerNav::open,
                             onToggleSearch = ::toggleSearch,
                             onQueryChange = ::updateSearchText,
                             onOpenFilter = { showCalendarFilter = true },
@@ -1371,7 +1367,7 @@ private fun QinghuiApp(
                             onSelectMode = { calendarViewMode = it },
                             onSelectMonthStyle = { calendarMonthStyle = it },
                             onToggleWeekGrid = { calendarWeekGrid = !calendarWeekGrid },
-                            onOpenDrawer = { scope.launch { drawerState.open() } },
+                            onOpenDrawer = drawerNav::open,
                             onToggleSearch = ::toggleSearch,
                             searchContent = {
                                 SearchInputAndScope(searchText, false, ::updateSearchText) { all ->
@@ -1448,8 +1444,8 @@ private fun QinghuiApp(
         )
     }
 
-    if (globalSearchVisible) {
-        GlobalTaskSearchScreen(globalSearch, searchText, tasks, projects, kanbanStatuses, ::updateSearchText, drawerPageBack(DrawerPage.Search, ::closeSearch),
+    PageTransition(visible = globalSearchVisible, onBack = ::closeSearch) {
+        GlobalTaskSearchScreen(globalSearch, searchText, tasks, projects, kanbanStatuses, ::updateSearchText, ::closeSearch,
             onTask = ::requestTaskEdit,
             onProject = { project, tag ->
                 val origin = SearchOrigin(mainSection, taskTab, currentFilterCriteria, selectedFolderId, activeFilterId)
@@ -1792,13 +1788,13 @@ private fun QinghuiApp(
         refresh()
         requestSync(manual = false)
     }
-    PageTransition(visible = showManagement) { QhAppearanceScene("manage") {
+    PageTransition(visible = showManagement, onBack = { showManagement = false }) { QhAppearanceScene("manage") {
         WorkspaceManagementScreen(
             projects = projects,
             categories = categories,
             filters = savedFilters,
             tasks = tasks,
-            onBack = drawerPageBack(DrawerPage.Management) { showManagement = false },
+            onBack = { showManagement = false },
             onCreateProject = { showNewProject = true },
             onEditProject = { editingProject = it },
             onArchiveProject = ::toggleProjectArchive,
@@ -1839,7 +1835,7 @@ private fun QinghuiApp(
             categories = categories,
             projects = projects,
             kanbanStatuses = kanbanStatuses,
-            onBack = drawerPageBack(DrawerPage.Completed) { showCompletedTasks = false },
+            onBack = { showCompletedTasks = false },
             onToggle = ::toggleTaskCompletion,
             onEdit = ::requestTaskEdit,
             onTaskQuickActions = ::requestTaskQuickActions,

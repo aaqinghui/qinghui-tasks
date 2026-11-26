@@ -1,6 +1,5 @@
 package com.qinghui.tasks
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -59,10 +58,9 @@ internal fun RecentlyDeletedScreen(
     var choosing by remember { mutableStateOf<Task?>(null) }
     var inFlight by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf("") }
-    val leave = drawerPageBack(DrawerPage.Trash) { state.showRecentlyDeleted = false }
     val close = {
         if (inFlight == null) {
-            if (choosing != null) choosing = null else leave()
+            if (choosing != null) choosing = null else state.showRecentlyDeleted = false
         }
     }
     val rows = deleted
@@ -94,7 +92,7 @@ internal fun RecentlyDeletedScreen(
         }
     }
 
-    BackHandler(onBack = close)
+    PageBackHandler(predictive = choosing == null && inFlight == null, onBack = close)
     Column(Modifier.fillMaxSize().blockPlanningPageBackground().background(Canvas).navigationBarsPadding()) {
         PlanningTopBar("最近删除", close)
         if (message.isNotBlank()) Text(message, color = MutedStrong, modifier = Modifier.padding(QhSpacing.md))

@@ -47,9 +47,7 @@ internal fun PlanningScreensHost(
     onSync: () -> Unit,
     onTaskChanged: suspend (List<Task>) -> Unit,
 ) {
-    if (templateNavigation.browsing || templateNavigation.sourceProject != null) {
-        QhAppearanceScene("templates") { ListTemplateHost(templateNavigation, state, tasks, onOpenProject, onReminderAccess, onSync) }
-    }
+    QhAppearanceScene("templates") { ListTemplateHost(templateNavigation, state, tasks, onOpenProject, onReminderAccess, onSync) }
     PageTransition(visible = state.showTodayPlan) { QhAppearanceScene("plan") { DayPlanScreen(state, tasks, projects) } }
     PageTransition(visible = state.showWeeklyReview) {
         QhAppearanceScene("review") { WeeklyReviewScreen(state, tasks, projects, organizerRevision, commands, onTaskChanged) }

@@ -35,6 +35,44 @@ class SettingsPageMotionTest {
 
     @Test fun rightToLeftMirrorsBothPagesAndCancellationKeepsTheChild() = verify(LayoutDirection.Rtl)
 
+    @Test fun drawerSelectionAndOldPagesUseOneTransitionAtATime() {
+        val layers = ShellPageLayers()
+        var visible by mutableStateOf(false)
+        var choosingFromDrawer by mutableStateOf(false)
+        var exits = 0
+        lateinit var parent: LayoutCoordinates
+        lateinit var child: LayoutCoordinates
+        compose.setContent {
+            CompositionLocalProvider(LocalPageLayers provides layers, LocalDrawerMoving provides choosingFromDrawer) {
+                Box {
+                    Box(Modifier.fillMaxSize().qhShellPageParent().onGloballyPositioned { parent = it })
+                    PageTransition(visible, onBack = { exits++; visible = false }) {
+                        Box(Modifier.fillMaxSize().onGloballyPositioned { child = it })
+                    }
+                }
+            }
+        }
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { visible = true }
+        compose.mainClock.advanceTimeBy(96)
+        compose.runOnIdle {
+            val width = child.size.width.toFloat()
+            val left = child.localToRoot(Offset.Zero).x
+            assertTrue("整屏子页有推入途中位置", left > 0 && left < width)
+            assertEquals(-(width - left) / 4, parent.localToRoot(Offset.Zero).x, 2f)
+        }
+        compose.mainClock.advanceTimeBy(400)
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.mainClock.advanceTimeBy(96)
+        compose.runOnIdle { assertTrue(child.localToRoot(Offset.Zero).x > 0) }
+        compose.mainClock.advanceTimeBy(400)
+        compose.runOnIdle { assertEquals(1, exits); assertEquals(0, layers.pages.size) }
+        compose.runOnIdle { choosingFromDrawer = true; visible = true }
+        compose.mainClock.advanceTimeBy(64)
+        compose.runOnIdle { assertEquals("侧栏本身承担进场，正文只移动一次", 0f, child.localToRoot(Offset.Zero).x, 1f) }
+        compose.mainClock.autoAdvance = true
+    }
+
     private fun verify(direction: LayoutDirection) {
         val motion = QhChildPageMotion<String>(null)
         var destination by mutableStateOf<String?>(null)
