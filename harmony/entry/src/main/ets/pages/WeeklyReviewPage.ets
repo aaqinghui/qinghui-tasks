@@ -72,7 +72,7 @@ export struct WeeklyReviewPage {
     this.message = '';
     try {
       const change = await TaskRepository.shared().applyTaskBatch([new TaskBatchTarget(task)],
-        TaskBatchAction.reschedule, date, this.generation);
+        TaskBatchAction.reschedule, date, this.generation, new Set<string>());
       if (change.changedCount > 0) {
         await this.load();
         this.message = `已安排「${task.title}」到 ${date}`;
