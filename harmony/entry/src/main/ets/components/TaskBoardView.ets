@@ -37,6 +37,7 @@ export struct TaskBoardView {
   @Event onError: (message: string) => void = (message: string) => {};
   @Event onOverlayChange: (visible: boolean) => void = (visible: boolean) => {};
   @Local groups: BoardGroup[] = [];
+  @Local focusedCardId: string = '';
   @Local picked: Task | undefined = undefined;
   @Local confirming: Task | undefined = undefined;
   @Local confirmingColumn: string = '';
@@ -210,6 +211,11 @@ export struct TaskBoardView {
       .alignItems(HorizontalAlign.Start)
       .padding(QhSpacing.xs)
       .constraintSize({ minHeight: QhControl.minTouch })
+      .focusable(true)
+      .onFocus(() => { this.focusedCardId = task.id; })
+      .onBlur(() => {
+        if (this.focusedCardId === task.id) { this.focusedCardId = ''; }
+      })
       .onClick(() => { this.onOpenTask(task); })
       Row() {
         QhTextButton({
@@ -238,7 +244,8 @@ export struct TaskBoardView {
     .padding(QhSpacing.xs)
     .borderRadius(qhRole('work', 'card').radius)
     .backgroundColor(qhColors(this.dark).surface)
-    .border({ width: QhBorder.hairline, color: qhColors(this.dark).interactiveOutline })
+    .border({ width: this.focusedCardId === task.id ? QhBorder.focus : 0,
+      color: qhRoleColors(this.dark, 'work', 'card').primary })
     .opacity(this.dragged?.id === task.id ? 0.5 : 1)
   }
 
@@ -288,8 +295,8 @@ export struct TaskBoardView {
     .height(this.stacked() ? undefined : '100%')
     .padding(QhSpacing.xs)
     .backgroundColor(this.dropIndex === index ? qhRoleColors(this.dark, 'work', 'column').primarySoft : qhColors(this.dark).canvas)
-    .border({ width: QhBorder.hairline, color: this.dropIndex === index ?
-      qhRoleColors(this.dark, 'work', 'column').primary : qhColors(this.dark).line })
+    .border({ width: this.dropIndex === index ? QhBorder.focus : 0,
+      color: qhRoleColors(this.dark, 'work', 'column').primary })
     .borderRadius(qhRole('work', 'column').radius)
   }
 

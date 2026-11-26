@@ -26,6 +26,7 @@ import { QhEmptyState } from './QhBusiness';
 export struct QhCalendarYearView {
   @Param largeFont: boolean = false;
   @Local viewportWidth: number = 390;
+  @Local focusedMonth: string = '';
 
   private tracks(): string {
     return appearanceYearColumns(qhAppearance('calendar').layout('month'), this.viewportWidth, this.largeFont) === 2
@@ -90,7 +91,7 @@ export struct QhCalendarYearView {
           .fontSize(QhType.titleSmallSize)
           .fontWeight(QhWeights.semibold)
           .fontColor(this.selectedDate.substring(0, 7) === month.month
-            ? qhAccentContent(qhColors(this.dark), this.dark)
+            ? qhAccentContent(qhRoleColors(this.dark, 'calendar', 'date'), this.dark)
             : qhColors(this.dark).ink)
           .maxFontScale(1.3)
         Blank()
@@ -129,14 +130,19 @@ export struct QhCalendarYearView {
     .backgroundColor(this.selectedDate.substring(0, 7) === month.month
       ? qhRoleColors(this.dark, 'calendar', 'date').primarySoft : qhColors(this.dark).surface)
     .border({
-      width: QhBorder.hairline,
-      color: this.selectedDate.substring(0, 7) === month.month
-        ? qhAccentContent(qhColors(this.dark), this.dark) : qhColors(this.dark).interactiveOutline
+      width: this.focusedMonth === month.month ? QhBorder.focus : 0,
+      color: qhAccentContent(qhRoleColors(this.dark, 'calendar', 'date'), this.dark)
     })
     .borderRadius(qhRole('calendar', 'card').radius)
+    .focusable(true)
+    .onFocus(() => { this.focusedMonth = month.month; })
+    .onBlur(() => {
+      if (this.focusedMonth === month.month) { this.focusedMonth = ''; }
+    })
     .onClick(() => {
       this.onOpenMonth(month.month);
     })
+    .accessibilitySelected(this.selectedDate.substring(0, 7) === month.month)
     .accessibilityText(`${month.title}，${month.taskCount} 项日程，打开月视图`)
   }
 

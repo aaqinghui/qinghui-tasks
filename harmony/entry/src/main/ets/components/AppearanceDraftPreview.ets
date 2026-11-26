@@ -48,6 +48,29 @@ export struct AppearanceDraftPreview {
     return [colors.redSoft, colors.primarySoft, colors.amberSoft, colors.greenSoft][index];
   }
 
+  private quadAccent(index: number): string {
+    const colors = this.colors('quadrant');
+    return [colors.highRed, colors.primary, colors.amber, colors.green][index];
+  }
+
+  @Builder
+  taskCard(title: string, stripe: string) {
+    Row({ space: this.gap('card') }) {
+      if (stripe !== '') {
+        Blank().width(3).height(24).borderRadius(2).backgroundColor(stripe)
+      }
+      Text(title)
+        .layoutWeight(1)
+        .fontSize(QhType.bodyMediumSize)
+        .fontColor(this.colors('card').ink)
+    }
+    .width('100%')
+    .constraintSize({ minHeight: QhControl.minTouch })
+    .padding(this.gap('card'))
+    .backgroundColor(this.colors('card').surface)
+    .borderRadius(this.radius('card'))
+  }
+
   @Builder
   label(value: string, role: string, selected: boolean = false) {
     Text(value)
@@ -100,7 +123,8 @@ export struct AppearanceDraftPreview {
         Column({ space: QhSpacing.xxs }) {
           Text(label).fontSize(QhType.titleSmallSize).fontWeight(QhWeights.semibold)
             .fontColor(this.colors('quadrant').ink)
-          this.labeledRow(index === 0 ? '校对日程' : '暂无任务', 'card')
+          if (index === 0) { this.taskCard('校对日程', this.quadAccent(index)) }
+          else { this.label('暂无任务', 'empty') }
         }
         .width(appearanceMatrixSections(this.layout('matrix'), this.viewportWidth, this.largeFont) ? '100%' : '47%')
         .padding(this.gap('quadrant'))
@@ -120,12 +144,13 @@ export struct AppearanceDraftPreview {
         ForEach(LANES, (label: string, index: number) => {
           Column() {
             this.label(label, 'column', true)
-            this.labeledRow(index === 1 ? '整理记录' : '暂无任务', 'card')
+            if (index === 1) { this.taskCard('整理记录', '') }
+            else { this.label('暂无任务', 'empty') }
           }
           .width(this.layout('board') === 'sections' ? '100%' : 126)
           .padding(this.gap('column'))
           .borderRadius(this.radius('column'))
-          .backgroundColor(this.colors('column').primarySoft)
+          .backgroundColor(this.colors('column').canvas)
         }, (label: string) => label)
       }
       .width(this.layout('board') === 'sections' ? '100%' : undefined)
@@ -147,7 +172,7 @@ export struct AppearanceDraftPreview {
         .padding(QhSpacing.xxs)
         .margin({ bottom: QhSpacing.xxs })
         .borderRadius(this.radius('card'))
-        .backgroundColor(this.colors('card').canvas)
+        .backgroundColor(month === 1 ? this.colors('date').primarySoft : this.colors('card').canvas)
       }, (month: number) => `${month}`)
     }
     .width('100%')

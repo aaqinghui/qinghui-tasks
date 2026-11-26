@@ -1,7 +1,7 @@
 import { QhBorder, QhControl, QhRadius, QhSpacing, QhType, QhWeights,
   paletteSeed, qhAccentContent, qhColors } from '../theme/QinghuiTheme';
 import { QhTopBar } from '../components/QhNavigation';
-import { QhIconButton, QhSwitch, QhTextButton } from '../components/QhPrimitives';
+import { QhChip, QhIconButton, QhSwitch, QhTextButton } from '../components/QhPrimitives';
 import { QhIcon } from '../components/QhIcon';
 import {
   AppTextSize,
@@ -166,28 +166,9 @@ export struct SettingsPlaceholderPage {
 
   @Builder
   choicePill(label: string, selected: boolean, checked: boolean, onTap: () => void) {
-    Row({ space: 5 }) {
-      Text((checked && selected ? '✓  ' : '') + label)
-        .fontSize(QhType.labelLargeSize)
-        .lineHeight(QhType.labelLargeLine)
-        .fontWeight(QhWeights.medium)
-        .fontColor(selected ? qhAccentContent(qhRoleColors(this.dark, 'settings', 'chip'), this.dark) : qhColors(this.dark).mutedStrong)
-        .maxLines(1)
-        .minFontSize(10)
-        .maxFontSize(QhType.labelLargeSize)
-    }
-    .height(QhControl.minTouch)
-    .padding({ left: 14, right: 14 })
-    .justifyContent(FlexAlign.Center)
-    .backgroundColor(selected
-      ? qhRoleColors(this.dark, 'settings', 'chip').primarySoft
-      : qhColors(this.dark).canvas)
-    .borderRadius(qhRole('settings', 'chip').radius)
-    .border({ width: selected ? 0 : QhBorder.hairline, color: qhColors(this.dark).line })
-    .margin({ right: QhSpacing.xs, bottom: 4 })
-    .onClick(onTap)
-    .accessibilityText(label)
-    .accessibilitySelected(selected)
+    QhChip({ label: (checked && selected ? '✓  ' : '') + label, selected: selected,
+      dark: this.dark, onTap: onTap })
+      .margin({ right: QhSpacing.xs, bottom: QhSpacing.xxs })
   }
 
   @Builder
@@ -230,6 +211,7 @@ export struct SettingsPlaceholderPage {
     }
     .width('100%')
     .padding({ left: QhSpacing.xs, right: 0, top: 2, bottom: 2 })
+    .focusable(true)
     .onClick(onTap)
     .accessibilityText(`${title}，${selected ? '已选中' : '未选中'}`)
   }
@@ -769,6 +751,7 @@ export struct SettingsPlaceholderPage {
     }
     .width('100%')
     .padding({ left: QhSpacing.md, right: QhSpacing.md, top: 14, bottom: 14 })
+    .focusable(true)
     .onClick(onTap)
     .accessibilityText(title)
   }

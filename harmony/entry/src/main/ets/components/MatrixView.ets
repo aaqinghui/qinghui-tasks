@@ -9,7 +9,6 @@ import {
   QhWeights,
   qhColors,
   qhSecondaryContent,
-  qhWithAlpha
 } from '../theme/QinghuiTheme';
 import {
   buildMatrixBoard,
@@ -32,6 +31,7 @@ struct MatrixQuadrantView {
   @Param panelColor: string = '';
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
   @Local pressedTaskId: string = '';
+  @Local focusedTaskId: string = '';
   private scroller: Scroller = new Scroller();
 
   private metadata(task: Task): string {
@@ -85,16 +85,10 @@ struct MatrixQuadrantView {
       ? qhColors(this.dark).primarySoft
       : qhColors(this.dark).surface)
     .border({
-      width: QhBorder.hairline,
-      color: qhColors(this.dark).interactiveOutline
+      width: this.focusedTaskId === task.id ? QhBorder.focus : 0,
+      color: qhRoleColors(this.dark, 'matrix', 'card').primary
     })
     .borderRadius(qhRole('matrix', 'card').radius)
-    .shadow({
-      radius: 3,
-      color: qhColors(this.dark).shadowSoft,
-      offsetX: 0,
-      offsetY: 1
-    })
     .animation({ duration: QhMotion.pressMs })
     .onTouch((event: TouchEvent) => {
       if (event.type === TouchType.Down) {
@@ -107,6 +101,10 @@ struct MatrixQuadrantView {
       this.onEditTask(task);
     })
     .focusable(true)
+    .onFocus(() => { this.focusedTaskId = task.id; })
+    .onBlur(() => {
+      if (this.focusedTaskId === task.id) { this.focusedTaskId = ''; }
+    })
     .accessibilityGroup(true)
     .accessibilityRole(AccessibilityRoleType.BUTTON)
     .accessibilityText(`${task.title}，${this.metadata(task)}，打开任务编辑器`)
@@ -186,10 +184,6 @@ struct MatrixQuadrantView {
     .width(this.stacked ? '100%' : undefined)
     .height(this.stacked ? undefined : '100%')
     .backgroundColor(this.panelColor)
-    .border({
-      width: QhBorder.hairline,
-      color: qhWithAlpha(this.accentColor, '2E')
-    })
     .borderRadius(qhRole('matrix', 'quadrant').radius)
     .clip(true)
     .accessibilityText(`${this.group.title}，${this.group.tasks.length} 项`)
