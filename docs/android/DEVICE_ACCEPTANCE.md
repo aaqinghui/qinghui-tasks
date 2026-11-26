@@ -676,3 +676,28 @@ Release APK SHA-256 为
 - 设备操作的最后记录为 2026-11-26 11:05:57（北京时间），随后按派单要求停止自动验收。
   两种桌面小组件已核对打包后的日夜资源，启动器实际挂载、旧系统及其他启动器外观仍待验。
 - 证据保存在 `<artifact-root>/android/artifacts/qinghui/1.3.1-22/evidence/`。
+
+## Android 1.3.2 (23) 矩阵、搜索与控件边界
+
+本批已完成实现、离线检查和试用包验签。设备验收待集中回归。
+
+| 1.3.1 反馈原图 | 页面和源码根因 | 1.3.2 实现 |
+| --- | --- | --- |
+| 图 1 | 矩阵 `MatrixBoard` → `QhMatrixQuadrant`。`6855cd3` 将象限背景改为 `Surface`，原语义底色只剩计数标记。 | 恢复左上柔红、右上品牌柔色、左下柔琥珀、右下柔绿的日夜映射。保留中性任务卡、象限色条和独立滚动。 |
+| 图 2 | 搜索「当前范围／全部清单」由 `SearchScopeControl` 复用 `QhChip`。普通未选底与画布相近，两种状态都无轮廓。 | 全局和页内入口显示同宽描边按钮。选中项加勾和强调底，大字号可换行增高。 |
+| 图 3 | 全局搜索「任务」组的标题和收集箱来源属于同一个 `SearchResultRow`。结果列表铺满 `Surface`，行静止时的 `QhTextButton` 透明。 | 列表沿用 `Canvas`，任务、清单和标签组头独立。标题和来源在同一张整卡可点的 `Surface` 上，单条、末条和多条均完整闭合。 |
+
+原图和旧试用版的浅深色记录仅保存在本机。复用核对覆盖任务行和复选框、清单看板、
+日历时间轴、月历和年历。主页面及表单延续中性表面。组件对应手册第 2–5 页，见
+[Android Qh 组件说明](COMPONENTS.md#9-android-132-矩阵搜索与控件边界)。
+
+### 试用包与离线检查
+
+- 源码构建点 `f3582a7`。之后同步设计手册的提交为 `ff52b18`，本批 APK 对应相同 `app/` 源码。
+- 试用包 `<artifact-root>/android/artifacts/qinghui/1.3.2-23/清辉清单试用-1.3.2-23.apk`，大小 2,294,380 字节。APK SHA-256 为 `01d3d2d8f92eacfe4493982619cb3f07d75b023ab8b710e54c1211bae7863b2e`。
+- `aapt` 读取 `com.qinghui.tasks.trial`、`1.3.2`、`versionCode 23`、最低 API 26。`apksigner` 验证 APK Signature Scheme v2，并确认与已分发的 1.3.1 (22) 使用同一证书，其 SHA-256 为 `b07fd47119b5d7982fe100e34606fe5c14f42b7c3d90e6f186d86e12c2236924`。包名、签名和版本码满足覆盖更新条件。
+- `./gradlew --offline :app:assembleDebug :app:assembleTrial :app:testDebugUnitTest :app:lintDebug` 通过。128 项 JVM 测试通过，Lint 为 0 error、88 warning、11 hint。`QhContrastTest` 对四套静态品牌的浅深色验证了交互轮廓在控件内外均达到 3:1，并覆盖半透明候选色合成后的降级。
+- 本机离线构建日志及包信息保存在 `<artifact-root>/android/artifacts/qinghui/1.3.2-23/evidence/`。
+
+集中回归需用签名 APK 从 1.3.1 覆盖更新，核对任务仍可见。随后检查浅深色及 200% 字号的
+空象限、搜索空态、单条与跨组结果、范围切换、IME 和详情返回，并走查列表、看板、月历和日／周时间轴。

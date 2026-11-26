@@ -9,6 +9,7 @@
 - Gallery 固定测试文案：`design/parity/gallery-data.json`。
 - 页面金标共享任务、项目、分类和标签：`design/parity/fixtures.json`。
 - 体验一致性裁决：`docs/adr/0001-native-qh-component-parity.md`。
+- 产品界面和组件示意见 [界面设计手册](../../design/ui-guide.html)。
 - Android 实现：`app/src/main/java/com/qinghui/tasks/design/`。
 
 页面层可以使用 Compose 布局、滚动、输入、手势、无障碍和导航原语，以及
@@ -37,12 +38,12 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 
 | 组件 | Android 实现 | 已覆盖状态 / 说明 |
 | --- | --- | --- |
-| `QhButton` | `QhButtons.kt` | primary、secondary（BlueSoft + Ink）、danger、loading、pressed、disabled；统一 labelLarge，loading 不改变内容宽度 |
+| `QhButton` | `QhButtons.kt` | primary 实心、secondary 中性底与描边，支持 danger、loading、pressed、disabled。统一 labelLarge，loading 保留内容宽度 |
 | `QhTextButton` | `QhButtons.kt` | default、danger、pressed、disabled；统一 labelLarge |
 | `QhIconButton` | `QhButtons.kt` | default、pressed、disabled，48dp 触控区 |
 | `QhMenu` | `QhMenu.kt`、`QhMenus.kt` | 顶栏锚定菜单，操作、当前值、选中、禁用与二级菜单，行最小 48dp，文字可换行 |
 | `QhFloatingActionButton` | `QhButtons.kt` | default、pressed、disabled，56dp |
-| `QhChip` | `QhChip.kt` | filter、category、priority、selected、pressed、disabled |
+| `QhChip` | `QhChip.kt` | filter、category、priority、singleChoice。互斥选择有边框与选中勾，可换行 |
 | `QhTaskCheckbox` | `QhTaskCheckbox.kt` | unchecked、checked、indeterminate、disabled、pressed |
 | `QhCheckbox` | `QhSelection.kt` | unchecked、checked、indeterminate、disabled |
 | `QhSwitch` | `QhSelection.kt` | off、on、disabled |
@@ -105,8 +106,9 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 - `ExternalCalendarScreen.kt`
 - `MainActivity.kt` 的任务、矩阵、日历页头/抽屉及状态弹层
 
-`QhTaskRow` 已从 `MainActivity.kt` 抽出，任务页、月历当天任务面板、日历日程区、
-搜索结果和已完成归档统一调用同一组件。`QhDrawer` 已接管侧栏品牌皮肤，
+`QhTaskRow` 已从 `MainActivity.kt` 抽出，任务页、月历当天任务面板、日历日程列表、
+任务页与日历的当前范围结果及已完成归档复用该组件。独立的全局搜索使用 `SearchResultRow`。
+`QhDrawer` 已接管侧栏品牌皮肤，
 `QhPageHeader` 已接管任务、矩阵、日历页头的状态栏底色和外层结构。页面仍保留
 `Scaffold`、`Surface`、`Text` 等布局/语义原语，这是允许边界。
 
@@ -339,3 +341,16 @@ Material 容器从 Surface 和 Line 生成中性层次，动态取色直接使�
 检查从应用清单中的 Activity 与两个小组件开始，沿 `MainActivity`、`SettingsShellHost`、
 `PlanningScreensHost` 和各个二级页检查 Surface、绘制背景、Material 容器及 XML
 背景资源。设备覆盖和待验证项记录在 [Android 设备验收](DEVICE_ACCEPTANCE.md)。
+
+## 9. Android 1.3.2 矩阵、搜索与控件边界
+
+| 手册 | Android 入口与实现 |
+| --- | --- |
+| [第 2 页 · 象限](../../design/ui-guide.html#p2) | 底栏「矩阵」由 `MatrixBoard` 编排，`QhMatrixQuadrant` 用 `RedSoft`、`BlueSoft`、`AmberSoft`、`GreenSoft` 填满对应象限。浅色和深色均从当前主题读取，「安排时间」跟随品牌。组内任务保持中性底、完整描边、卡间距和象限色条，整卡进入详情。 |
+| [第 3 页 · 搜索](../../design/ui-guide.html#p3) | 全局和页内入口共用 `SearchScopeControl`。两项等宽，保留选中语义，选中项加勾并允许标题换行增高。`GlobalTaskSearchScreen` 将任务、清单、标签组头放在卡外，`SearchResultRow` 将标题和来源放入同一点击区域。单条、末条和多条都使用完整边框与卡间距，空态、加载和命中结果共用 `Canvas`。 |
+| [第 4 页 · 按钮与卡片](../../design/ui-guide.html#p4) | `qhControlOutline` 按实际合成颜色求值，与控件内外的底色比较。`QhButton` 保留实心主按钮，描边次按钮用于时间轴排期。`QhTaskRow` 使用缩进分隔，`QhTaskCheckbox` 以中性轮廓区分未选，`ProjectBoard` 区分列和卡。日历的时间轴、月历展开面板和年视图沿用中性底，按各自密度区分日期列、时段与任务。 |
+| [第 5 页 · 弹层](../../design/ui-guide.html#p5) | 日历等页使用 `QhMenu` 锚定短菜单，底部筛选沿用 `CalendarFilterSheet`，确认场景沿用 `QhAlertDialog`。本批沿用现有弹层结构与键盘避让。 |
+
+任务详情、范围切换、排期、拖动与完成继续调用原来的状态及回调。全局搜索的触控热区
+随结果卡增高，页内结果仍随各主分区的内容样式。试用包和本轮离线验证见
+[Android 设备验收](DEVICE_ACCEPTANCE.md#android-132-23-矩阵搜索与控件边界)。
