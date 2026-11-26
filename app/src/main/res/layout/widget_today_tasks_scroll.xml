@@ -1,5 +1,6 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/today_widget_root"
+    android:clipToOutline="true"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_today_tasks_background"
@@ -39,8 +40,10 @@
 
         <TextView
             android:id="@+id/today_widget_add"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
+            android:contentDescription="添加任务"
+            android:clipToOutline="true"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:background="@drawable/widget_quick_add_circle"
             android:gravity="center"
             android:text="+"
@@ -71,6 +74,17 @@
         android:text="今天没有待办"
         android:textColor="@color/qh_platform_muted_strong"
         android:textSize="13sp"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/today_widget_add_bottom"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:background="@drawable/widget_quick_add_circle"
+        android:clipToOutline="true"
+        android:gravity="center"
+        android:text="添加任务"
+        android:textColor="@color/qh_widget_on_action"
         android:visibility="gone" />
 
     <TextView

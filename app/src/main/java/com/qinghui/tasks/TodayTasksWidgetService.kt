@@ -13,12 +13,14 @@ class TodayTasksWidgetService : RemoteViewsService() {
     }
 
     private class Factory(private val context: Context) : RemoteViewsFactory {
+        private var appearance: WidgetAppearance? = null
         private var today = LocalDate.now()
         private var snapshot = WidgetTaskSnapshot(emptyList(), false)
 
         override fun onCreate() = Unit
 
         override fun onDataSetChanged() {
+            appearance = WidgetAppearance.load(context)
             today = LocalDate.now()
             val allTasks = TaskDatabase(context).use { it.all() }
             snapshot = widgetTaskSnapshot(allTasks, today)
@@ -35,6 +37,7 @@ class TodayTasksWidgetService : RemoteViewsService() {
             )
             val seriesId = task.repeatSeriesId ?: task.id
             return RemoteViews(context.packageName, R.layout.widget_today_task_item).apply {
+                appearance?.row(this)
                 setTextViewText(R.id.today_widget_item_title, task.title)
                 setTextViewText(R.id.today_widget_item_meta, widgetTaskMeta(task, today))
                 setTextViewText(R.id.today_widget_item_check, "○")

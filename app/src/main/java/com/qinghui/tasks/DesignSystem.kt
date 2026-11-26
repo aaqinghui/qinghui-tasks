@@ -147,7 +147,7 @@ internal fun semanticColors(palette: ThemePalette, dark: Boolean): QinghuiColors
     }
 }
 
-private fun QinghuiColors.withMaterialAccents(
+internal fun QinghuiColors.withMaterialAccents(
     materialScheme: androidx.compose.material3.ColorScheme,
 ): QinghuiColors = copy(
     ink = materialScheme.onBackground,

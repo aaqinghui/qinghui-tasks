@@ -141,6 +141,7 @@ internal class AppPreferences(context: Context) {
             preferences[Keys.TEXT_SIZE] = textSize.name
             preferences[Keys.DYNAMIC_COLOR] = dynamicColor
         }
+        refreshAppearanceWidgets(appContext)
     }
 
     suspend fun setMainTabs(tabs: List<MainTabId>) {
