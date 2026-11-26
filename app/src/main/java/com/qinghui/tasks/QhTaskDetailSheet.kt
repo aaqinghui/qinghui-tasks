@@ -127,7 +127,7 @@ internal fun QhTaskDetailSheet(
     onBack: () -> Unit,
     onClosed: () -> Unit,
     overlay: @Composable BoxScope.(rootTop: Float) -> Unit,
-    content: @Composable ColumnScope.(fillDocument: Boolean) -> Unit,
+    content: @Composable ColumnScope.(fillDocument: Boolean, editReveal: Float) -> Unit,
 ) {
     val latestClosed by rememberUpdatedState(onClosed)
     Dialog(onDismissRequest = onBack,
@@ -140,16 +140,13 @@ internal fun QhTaskDetailSheet(
         val expansion = remember { DetailExpansion(expanded) }
         val scope = rememberCoroutineScope()
         val latestExpand by rememberUpdatedState(onExpand)
-        LaunchedEffect(expanded, closing) {
-            if (closing) expansion.interrupt() else if (expanded) expansion.settle(scope, open = true)
+        var expandNow by remember(editing) { mutableStateOf(false) }
+        val editReveal = qhImeReveal(canExpand && editing, expandNow)
+        LaunchedEffect(expanded, editing, closing) {
+            if (closing || editing) expansion.interrupt() else if (expanded) expansion.settle(scope, open = true)
         }
         val density = LocalDensity.current
-        val imeTarget = WindowInsets.imeAnimationTarget.getBottom(density)
-        val ime = WindowInsets.ime.getBottom(density)
-        // When a tap both expands the sheet and opens the keyboard, finish the reveal with the IME.
-        val progress = if (editing && expanded && imeTarget > 0) {
-            maxOf(expansion.fraction, (ime.toFloat() / imeTarget).coerceIn(0f, 1f))
-        } else expansion.fraction
+        val progress = if (editing && canExpand) maxOf(expansion.fraction, editReveal) else expansion.fraction
         val backdrop = if (expanded) color else Color.Black.copy(alpha = 0.28f).compositeOver(Surface)
         QhInputSheetWindow(
             drawOwnScrim = true,
@@ -168,20 +165,34 @@ internal fun QhTaskDetailSheet(
                 val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
                 val compactCap = minOf(maxHeight * (if (canExpand) 0.78f else 0.95f), (maxHeight - status).coerceAtLeast(0.dp))
                 var peekPixels by remember { mutableIntStateOf(0) }
+                var peekViewport by remember { mutableIntStateOf(0) }
                 var rootTop by remember { mutableFloatStateOf(0f) }
                 val fullPx = constraints.maxHeight
                 val peek = with(density) { peekPixels.coerceIn(0, fullPx).toDp() }
                 val travel = (fullPx - peekPixels).coerceAtLeast(0).toFloat()
                 val fillDocument = expanded || progress > 0f
                 val height = if (fillDocument) {
-                    Modifier.height(if (peekPixels == 0) maxHeight else lerp(peek, maxHeight, progress))
+                    val sheetHeight = when {
+                        peekPixels == 0 -> maxHeight
+                        editing -> with(density) {
+                            (fullPx - (peekViewport - peekPixels).coerceAtLeast(0) * (1f - progress))
+                                .coerceIn(0f, fullPx.toFloat()).toDp()
+                        }
+                        else -> lerp(peek, maxHeight, progress)
+                    }
+                    Modifier.height(sheetHeight)
                 } else {
                     Modifier.heightIn(min = if (canExpand) minOf(216.dp, compactCap) else 0.dp, max = compactCap)
                 }
                 Box(Modifier.matchParentSize().onGloballyPositioned { rootTop = it.positionInWindow().y })
                 MaterialSurface(
                     modifier = Modifier.fillMaxWidth().then(height)
-                        .onSizeChanged { if (!fillDocument) peekPixels = it.height }
+                        .onSizeChanged {
+                            if (!fillDocument) {
+                                peekPixels = it.height
+                                peekViewport = fullPx
+                            }
+                        }
                         .graphicsLayer { translationY = (1f - reveal.value) * size.height }
                         .dragDetail(canExpand && !expanded && !closing && peekPixels > 0, expansion, travel, scope) { latestExpand() }
                         .testTag("editor-sheet"),
@@ -193,12 +204,12 @@ internal fun QhTaskDetailSheet(
                         if (progress < 1f) {
                             val handle = if (canExpand) Modifier.height(32.dp * (1f - progress))
                                 .semantics { contentDescription = "全屏查看" }
-                                .clickable(role = Role.Button, onClick = onExpand) else Modifier.height(14.dp)
+                                .clickable(role = Role.Button) { if (editing) expandNow = true else onExpand() } else Modifier.height(14.dp)
                             Box(Modifier.fillMaxWidth().then(handle), contentAlignment = Alignment.Center) {
                                 Box(Modifier.width(36.dp).height(4.dp).clip(RoundedCornerShape(QhRadius.pill)).background(Line))
                             }
                         }
-                        content(fillDocument)
+                        content(fillDocument, editReveal)
                     }
                 }
                 overlay(rootTop)

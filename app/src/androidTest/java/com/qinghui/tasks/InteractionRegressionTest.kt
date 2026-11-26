@@ -689,7 +689,7 @@ class InteractionRegressionTest {
                     canExpand = true, expanded = full, closing = false,
                     color = MaterialTheme.colorScheme.surface, corner = 24.dp,
                     onExpand = { full = true }, onBack = {}, onClosed = {}, overlay = {},
-                ) { Text("短任务") }
+                ) { _, _ -> Text("短任务") }
             }
         }
         val sheet = compose.onNodeWithTag("editor-sheet")
@@ -730,11 +730,12 @@ class InteractionRegressionTest {
         var editing by mutableStateOf(false)
         var tapped: Int? = null
         var request by mutableStateOf<Int?>(null)
+        var keyboardMoving by mutableStateOf(false)
         var height by mutableStateOf(360.dp)
         val scroll = ScrollState(0)
         compose.setContent {
             TestTheme {
-                QhCaretDocument(Modifier.height(height), scrollable = true, scroll = scroll) { viewport ->
+                QhCaretDocument(Modifier.height(height), scrollable = true, revealCaret = keyboardMoving, scroll = scroll) { viewport ->
                     QhTaskDetailText(
                         TaskTextPart.Note, draft, editing, request,
                         viewport = viewport,
@@ -763,6 +764,8 @@ class InteractionRegressionTest {
         field.assertIsFocused()
         compose.runOnIdle {
             assertEquals(intended, tapped)
+            assertEquals("键盘开始移动前正文保持原位", 0, scroll.value)
+            keyboardMoving = true
             height = 152.dp
         }
         fun assertCaretVisible(offset: Int) {

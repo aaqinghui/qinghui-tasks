@@ -27,6 +27,7 @@ internal class QhCaretViewport(private val scroll: ScrollState) {
     private var line: Rect? = null
     private var margin = 0f
     private var height = 0
+    private var revealEnabled = true
     private var lastLine: Rect? = null
     val ownsCaret get() = owner != null
 
@@ -51,14 +52,16 @@ internal class QhCaretViewport(private val scroll: ScrollState) {
         lastLine = null
     }
 
-    fun resize(newHeight: Int) {
-        if (height == newHeight) return
-        val shrinking = newHeight < height
+    fun resize(newHeight: Int, allowReveal: Boolean) {
+        if (height == newHeight && revealEnabled == allowReveal) return
+        val needsReveal = newHeight < height || !revealEnabled
         height = newHeight
-        reveal(force = shrinking)
+        revealEnabled = allowReveal
+        if (allowReveal) reveal(force = needsReveal)
     }
 
     private fun reveal(force: Boolean = false) {
+        if (!revealEnabled) return
         val content = document?.takeIf { it.isAttached } ?: return
         val text = field?.takeIf { it.isAttached } ?: return
         val caret = line ?: return
@@ -85,6 +88,7 @@ internal class QhCaretViewport(private val scroll: ScrollState) {
 internal fun QhCaretDocument(
     modifier: Modifier,
     scrollable: Boolean,
+    revealCaret: Boolean = true,
     contentModifier: Modifier = Modifier,
     scroll: ScrollState = rememberScrollState(),
     content: @Composable ColumnScope.(QhCaretViewport) -> Unit,
@@ -102,7 +106,7 @@ internal fun QhCaretDocument(
             val child = measurable.measure(constraints)
             layout(child.width, child.height) {
                 // verticalScroll has measured its new range. Place this frame at the corrected offset.
-                viewport.resize(child.height)
+                viewport.resize(child.height, revealCaret)
                 child.placeRelative(0, 0)
             }
         }.verticalScroll(scroll, enabled = scrollable)

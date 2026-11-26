@@ -7,6 +7,7 @@ import com.qinghui.tasks.appearance.QhRole
 import com.qinghui.tasks.appearance.qhLayout
 import com.qinghui.tasks.appearance.qhOrder
 import com.qinghui.tasks.appearance.qhStyle
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -296,6 +297,7 @@ internal fun QhTaskEditor(
     }
     val editing = mode == TaskDetailMode.Edit
     val showSave = editing || showAdvanced || dirty
+    val saveAlreadyVisible = remember(editing) { dirty || showAdvanced }
     val cursorColor = inputStyle.accent?.emphasis ?: Blue
     QhTaskDetailSheet(
         canExpand = initialTask != null,
@@ -333,7 +335,8 @@ internal fun QhTaskEditor(
                 )
             }
         },
-    ) { fillDocument ->
+    ) { fillDocument, editReveal ->
+        val saveReveal = if (editing && !saveAlreadyVisible) editReveal else 1f
         if (showAdvanced) {
             QhTaskEditorAdvancedHeader(
                 isSingleOccurrence = isSingleOccurrence,
@@ -352,7 +355,7 @@ internal fun QhTaskEditor(
                 onClose = { if (menu != null) closeMenu() else requestDismiss() },
             )
         }
-        if (actionsAtTop && showSave) saveAction()
+        if (actionsAtTop && showSave) Box(Modifier.qhRevealHeight(saveReveal)) { saveAction() }
         if (showAdvanced) {
             QhTaskEditorAdvancedContent(
                 modifier = Modifier.weight(1f, fill = false),
@@ -399,6 +402,7 @@ internal fun QhTaskEditor(
             QhCaretDocument(
                 modifier = Modifier.weight(1f, fill = fillDocument).fillMaxWidth(),
                 scrollable = mode != TaskDetailMode.Peek,
+                revealCaret = !editing || editReveal > 0f,
                 contentModifier = Modifier.testTag("editor-document").padding(horizontal = 18.dp, vertical = 4.dp),
             ) { viewport ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
@@ -496,7 +500,7 @@ internal fun QhTaskEditor(
                 }
             }
         }
-        if (!actionsAtTop && showSave) saveAction()
+        if (!actionsAtTop && showSave) Box(Modifier.qhRevealHeight(saveReveal)) { saveAction() }
     }
 
     if (showRepeatSettings) {
