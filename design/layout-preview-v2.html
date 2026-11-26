@@ -1057,7 +1057,10 @@ body.v2{background:#f3f5f9;color:#192438}.studio{max-width:1210px;margin:auto;pa
 </svg></i></span><div class="head">桌面小组件</div></div><div class="body xbody "><section class="module" data-slot="tasks" data-label="今天"><div class="section-title">今天</div><div class="widget-face"><div class="row"><span class="checkball"></span><div class="rowtext"><div class="rn">整理周会提纲</div><div class="meta">工作清单</div></div><span class="time">09:30</span></div><div class="row"><span class="checkball"></span><div class="rowtext"><div class="rn">寄出打印样张</div><div class="meta">工作清单</div></div><span class="time">15:00</span></div></div></section><section class="module" data-slot="quick" data-label="快速入口"><div class="section-title">快速入口</div><div class="panel"><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
 
   <path d="M12 5v14M5 12h14"/>
-</svg></i>添加任务</div></div></section></div><div class="system-home"></div></div></template><script>(() => {
+</svg></i>添加任务</div></div></section></div><div class="system-home"></div></div></template>
+<script id="appearance-tokens" type="application/json">{"roleRadius":{"button":12,"icon":12,"fab":18,"top":0,"nav":12,"heading":0,"input":12,"segment":12,"chip":10,"check":7,"radio":10,"toggle":16,"card":14,"row":8,"menu":16,"sheet":22,"dialog":20,"feedback":10,"progress":4,"empty":10,"date":8,"time":10,"event":5,"quadrant":14,"column":14,"drawer":12,"widget":16,"line":2},"compactRadiusReduction":4,"rhythmGap":{"compact":6,"regular":10,"roomy":14}}</script>
+<script>(() => {
+const appearanceTokens=JSON.parse(document.getElementById('appearance-tokens').textContent);
 'use strict';
 const catalog={"editor": {"name": "任务编辑", "group": "任务与计划", "page": "editor"}, "today": {"name": "今天", "group": "任务与计划", "page": "today"}, "work": {"name": "普通清单", "group": "任务与计划", "page": "work"}, "quick": {"name": "快速录入", "group": "任务与计划", "page": "today"}, "search": {"name": "全局搜索", "group": "查找与整理", "page": "search"}, "manage": {"name": "清单管理", "group": "查找与整理", "page": "manage"}, "board": {"name": "清单看板", "group": "查找与整理", "page": "work"}, "matrix": {"name": "四象限", "group": "查找与整理", "page": "matrix"}, "calendar": {"name": "日程月历", "group": "日历", "page": "calendar"}, "timeline": {"name": "三日时间轴", "group": "日历", "page": "calendar"}, "menu": {"name": "清单三点菜单", "group": "菜单与弹层", "page": "work"}, "todaymenu": {"name": "今天的更多操作", "group": "菜单与弹层", "page": "today"}, "calmenu": {"name": "日历三点菜单", "group": "菜单与弹层", "page": "calendar"}, "caldisplay": {"name": "日历二级菜单", "group": "菜单与弹层", "page": "calendar"}, "filter": {"name": "矩阵筛选面板", "group": "菜单与弹层", "page": "matrix"}, "appearance": {"name": "外观设置", "group": "设置与数据", "page": "appearance"}, "inbox": {"name": "收集箱", "group": "任务与计划", "page": "inbox"}, "upcoming": {"name": "未来七天", "group": "任务与计划", "page": "upcoming"}, "plan": {"name": "安排今天", "group": "任务与计划", "page": "plan"}, "review": {"name": "每周回顾", "group": "任务与计划", "page": "review"}, "templates": {"name": "清单模板", "group": "查找与整理", "page": "templates"}, "archive": {"name": "已完成", "group": "查找与整理", "page": "archive"}, "trash": {"name": "最近删除", "group": "查找与整理", "page": "trash"}, "settings": {"name": "设置", "group": "设置与数据", "page": "settings"}, "sync": {"name": "同步与备份", "group": "设置与数据", "page": "sync"}, "account": {"name": "账号与服务器", "group": "设置与数据", "page": "account"}, "backup": {"name": "S3 与备份", "group": "设置与数据", "page": "backup"}, "conflict": {"name": "同步冲突", "group": "设置与数据", "page": "conflict"}, "external": {"name": "订阅与只读日程", "group": "日历", "page": "external"}, "agenda": {"name": "日程列表", "group": "日历", "page": "calendar"}, "year": {"name": "年历", "group": "日历", "page": "calendar"}, "drawer": {"name": "侧边栏", "group": "菜单与弹层", "page": "drawer"}, "date": {"name": "选择日期", "group": "菜单与弹层", "page": "editor"}, "time": {"name": "选择时间", "group": "菜单与弹层", "page": "editor"}, "repeat": {"name": "重复设置", "group": "菜单与弹层", "page": "editor"}, "confirm": {"name": "删除任务", "group": "菜单与弹层", "page": "editor"}, "controls": {"name": "控件状态", "group": "设置与数据", "page": "controls"}, "widget": {"name": "桌面小组件", "group": "设置与数据", "page": "widget"}}, titles={"editor": "任务编辑", "work": "普通清单", "calendar": "日历", "today": "今天", "matrix": "矩阵", "search": "全局搜索", "manage": "清单管理", "appearance": "外观设置", "inbox": "收集箱", "upcoming": "未来七天", "plan": "安排今天", "review": "每周回顾", "templates": "清单模板", "archive": "已完成", "trash": "最近删除", "settings": "设置", "sync": "同步与备份", "account": "账号与服务器", "backup": "S3 与备份", "conflict": "同步冲突", "external": "订阅与只读日程", "drawer": "侧边栏", "controls": "控件状态", "widget": "桌面小组件"};
 const $=s=>document.querySelector(s), all=(root,s)=>Array.from(root.querySelectorAll(s));
@@ -1085,16 +1088,16 @@ const presets={
  compact:{title:'centre',nav:'inline',actions:'top',menupos:'bottom',options:'rows',month:'left',matrix:'sections',board:'sections',search:'inline',timeline:'dense',divider:'inset',dialog:'stack',quick:'inline'}
 };
 const roles={
- button:['操作按钮','.btn,.small-link',12], icon:['图标按钮','.iconbtn',12],fab:['悬浮按钮','.fab',18],
- top:['顶栏','.top',0],nav:['底栏','.nav',12],heading:['组标题','.section-title',0],
- input:['输入框','.field',12],segment:['分段选项','.scope',12],chip:['标签与筛选项','.chip',10],
- check:['复选框','.checkball,.boxcheck,.sq',7],radio:['单选框','.radio',10],toggle:['开关','.switch',16],
- card:['卡片与分组','.panel,.qcard,.laneCard,.editgrp,.mini-month,.option',14],row:['任务行与设置行','.row,.setting,.mitem,.subtask',8],
- menu:['下拉菜单','.menu-float',16],sheet:['底部面板','.sheet',22],dialog:['确认弹窗','.dialog',20],
- feedback:['撤销提示','.snack',10],progress:['进度条','.progress',4],empty:['空状态','.empty-state',10],
- date:['日期格','.day,.pickgrid',8],time:['时间选择与刻度','.timepick,.timeline',10],
- event:['日程条','.event,.entry',5],quadrant:['象限面板','.quad',14],column:['看板列','.lane',14],
- drawer:['侧边栏','.drawer-sample',12],widget:['桌面小组件正文','.widget-face',16],line:['组间分隔','.mdivide',2]
+ button:['操作按钮','.btn,.small-link'], icon:['图标按钮','.iconbtn'],fab:['悬浮按钮','.fab'],
+ top:['顶栏','.top'],nav:['底栏','.nav'],heading:['组标题','.section-title'],
+ input:['输入框','.field'],segment:['分段选项','.scope'],chip:['标签与筛选项','.chip'],
+ check:['复选框','.checkball,.boxcheck,.sq'],radio:['单选框','.radio'],toggle:['开关','.switch'],
+ card:['卡片与分组','.panel,.qcard,.laneCard,.editgrp,.mini-month,.option'],row:['任务行与设置行','.row,.setting,.mitem,.subtask'],
+ menu:['下拉菜单','.menu-float'],sheet:['底部面板','.sheet'],dialog:['确认弹窗','.dialog'],
+ feedback:['撤销提示','.snack'],progress:['进度条','.progress'],empty:['空状态','.empty-state'],
+ date:['日期格','.day,.pickgrid'],time:['时间选择与刻度','.timepick,.timeline'],
+ event:['日程条','.event,.entry'],quadrant:['象限面板','.quad'],column:['看板列','.lane'],
+ drawer:['侧边栏','.drawer-sample'],widget:['桌面小组件正文','.widget-face'],line:['组间分隔','.mdivide']
 };
 const example={version:2,preset:'calm',style:{rhythm:'regular'},components:{button:{radius:8}},pages:{editor:{layout:{actions:'top'},components:{button:{radius:20}},orders:{editor:['schedule','checklist','tags']}}}};
 const sceneBox=$('#scene');
@@ -1152,12 +1155,13 @@ function palette(seed,mode){
  palettes.set(key,value);return value;
 }
 function styleNodes(phone,c,page){
- for(const [role,[,selector,radius]] of Object.entries(roles)){
+ for(const [role,[,selector]] of Object.entries(roles)){
+  const radius=appearanceTokens.roleRadius[role];
   const style=Object.assign({},c.style,c.components[role],page.style,page.components[role]);
-  const gap={compact:6,regular:10,roomy:14}[style.rhythm]||(c.preset==='calm'?10:6);
+  const gap=appearanceTokens.rhythmGap[style.rhythm||(c.preset==='calm'?'regular':'compact')];
   for(const node of all(phone,selector)){
    if(node.dataset.q)continue;node.dataset.q=role;
-   node.style.setProperty('--r',(style.radius??(c.preset==='calm'?radius:Math.max(0,radius-4)))+'px');
+   node.style.setProperty('--r',(style.radius??(c.preset==='calm'?radius:Math.max(0,radius-appearanceTokens.compactRadiusReduction)))+'px');
    node.style.setProperty('--g',gap+'px');
    if(style.accent){node.dataset.personal='1';Object.entries(palette(style.accent,c.mode)).forEach(([k,v])=>node.style.setProperty(k,v));}
   }
