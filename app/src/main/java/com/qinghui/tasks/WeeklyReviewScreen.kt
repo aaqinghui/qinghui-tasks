@@ -74,7 +74,7 @@ internal fun WeeklyReviewScreen(
     val projectById = remember(projects) { projects.associateBy { it.id } }
     val close = { state.showWeeklyReview = false }
     BackHandler(onBack = close)
-    Column(Modifier.fillMaxSize().background(Canvas).navigationBarsPadding()) {
+    Column(Modifier.fillMaxSize().blockPlanningPageBackground().background(Canvas).navigationBarsPadding()) {
         PlanningTopBar("每周回顾", close)
         Surface(color = Surface) {
             Column(Modifier.fillMaxWidth().padding(horizontal = QhSpacing.md)) {

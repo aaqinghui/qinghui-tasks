@@ -1088,6 +1088,7 @@ private fun QinghuiApp(
         },
     ) {
     Scaffold(
+        modifier = Modifier.hidePlanningPageBackground(planning.hasOpenPage || templates.browsing || globalSearchVisible),
         containerColor = Canvas,
         contentWindowInsets = if (visibleMainSections.size <= 1) {
             WindowInsets.navigationBars
@@ -1783,23 +1784,14 @@ private fun QinghuiApp(
         )
     }
 
-    ListTemplateHost(templates, planning, tasks, { openList(it) }, ::requestReminderAccess) { requestSync(manual = true) }
-    PageTransition(visible = planning.showTodayPlan) {
-        DayPlanScreen(planning, tasks, projects)
-    }
-    PageTransition(visible = planning.showWeeklyReview) {
-        WeeklyReviewScreen(planning, tasks, projects, organizerRefresh, taskCommands) {
-            requestReminderAccess(it)
-            refresh()
-            requestSync(manual = false)
-        }
-    }
-    PageTransition(visible = planning.showRecentlyDeleted) {
-        RecentlyDeletedScreen(planning, repository, projects, organizerRefresh, taskCommands) {
-            requestReminderAccess(it)
-            refresh()
-            requestSync(manual = false)
-        }
+    PlanningScreensHost(
+        planning, templates, tasks, projects, organizerRefresh, taskCommands, repository,
+        onOpenProject = { openList(it) }, onReminderAccess = ::requestReminderAccess,
+        onSync = { requestSync(manual = true) },
+    ) {
+        requestReminderAccess(it)
+        refresh()
+        requestSync(manual = false)
     }
     PageTransition(visible = showManagement) {
         WorkspaceManagementScreen(

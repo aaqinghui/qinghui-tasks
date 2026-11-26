@@ -135,7 +135,7 @@ internal fun GlobalTaskSearchScreen(
         }
     }
     val projectsById = remember(projects) { projects.associateBy { it.id } }
-    Column(Modifier.fillMaxSize().background(Canvas).navigationBarsPadding().imePadding()) {
+    Column(Modifier.fillMaxSize().blockPlanningPageBackground().background(Canvas).navigationBarsPadding().imePadding()) {
         PlanningTopBar("搜索", onBack)
         HeaderSearchField(query, onQuery, autoFocus = query.isBlank())
         SearchScopeControl(allLists = true, onChange = { state.allLists = it })
@@ -153,7 +153,7 @@ internal fun GlobalTaskSearchScreen(
                 if (current.tasks.isNotEmpty()) {
                     item("tasks") { SearchHeading("任务") }
                     items(current.tasks, key = { "task:${it.id}" }, contentType = { "result" }) { task ->
-                        SearchResultRow(task.title, projectsById[task.projectId]?.let(::projectDisplayName) ?: "未知清单") {
+                        SearchResultRow(task.title, projectsById[task.projectId]?.let(::projectDisplayName) ?: "未知清单", "search-task-${task.id}") {
                             onTask(task)
                         }
                     }
@@ -161,13 +161,13 @@ internal fun GlobalTaskSearchScreen(
                 if (current.projects.isNotEmpty()) {
                     item("lists") { SearchHeading("清单") }
                     items(current.projects, key = { "project:${it.id}" }, contentType = { "result" }) { project ->
-                        SearchResultRow(projectDisplayName(project), if (project.archived) "已归档" else "") { onProject(project, null) }
+                        SearchResultRow(projectDisplayName(project), if (project.archived) "已归档" else "", "search-project-${project.id}") { onProject(project, null) }
                     }
                 }
                 if (current.tags.isNotEmpty()) {
                     item("tags") { SearchHeading("标签") }
                     items(current.tags, key = { (project, tag) -> "tag:${project.id}:${tag.id}" }, contentType = { "result" }) { (project, tag) ->
-                        SearchResultRow("#${tag.name}", projectDisplayName(project)) { onProject(project, tag) }
+                        SearchResultRow("#${tag.name}", projectDisplayName(project), "search-tag-${project.id}-${tag.id}") { onProject(project, tag) }
                     }
                 }
             }
@@ -186,8 +186,8 @@ private fun SearchMessage(message: String) {
 }
 
 @Composable
-private fun SearchResultRow(title: String, subtitle: String, onClick: () -> Unit) {
-    QhTextButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+private fun SearchResultRow(title: String, subtitle: String, tag: String, onClick: () -> Unit) {
+    QhTextButton(onClick = onClick, modifier = Modifier.fillMaxWidth().testTag(tag)) {
         Column(Modifier.weight(1f)) {
             Text(title, color = Ink, style = MaterialTheme.typography.bodyLarge)
             if (subtitle.isNotBlank()) Text(subtitle, color = Muted, style = MaterialTheme.typography.bodySmall)

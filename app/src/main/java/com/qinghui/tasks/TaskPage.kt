@@ -49,6 +49,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -196,7 +197,7 @@ internal fun HeaderSearchField(
         value = query,
         onValueChange = onQueryChange,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-            .focusRequester(focusRequester),
+            .focusRequester(focusRequester).testTag("header-search-input"),
         placeholder = { Text("搜索任务") },
         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Muted) },
         trailingIcon = if (query.isNotBlank()) {

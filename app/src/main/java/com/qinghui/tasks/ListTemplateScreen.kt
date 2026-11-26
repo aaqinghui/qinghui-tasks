@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
+import com.qinghui.tasks.design.QhAlertDialog as AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -75,7 +75,7 @@ internal fun ListTemplateHost(
         var applyingId by rememberSaveable { mutableStateOf<String?>(null) }
         val close = { if (!state.saving) { route.browsing = false; state.clearError() } }
         BackHandler(onBack = close)
-        Column(Modifier.fillMaxSize().background(Canvas).navigationBarsPadding()) {
+        Column(Modifier.fillMaxSize().blockPlanningPageBackground().background(Canvas).navigationBarsPadding()) {
             PlanningTopBar("清单模板", close)
             LazyColumn(
                 modifier = Modifier.weight(1f),

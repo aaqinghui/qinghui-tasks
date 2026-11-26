@@ -123,7 +123,7 @@ internal fun DayPlanScreen(state: PlanningUiState, tasks: List<Task>, projects: 
         selected = selected.toMutableList().apply { add(destination, removeAt(index)) }
     }
     BackHandler(onBack = close)
-    Column(Modifier.fillMaxSize().background(Canvas).navigationBarsPadding().imePadding()) {
+    Column(Modifier.fillMaxSize().blockPlanningPageBackground().background(Canvas).navigationBarsPadding().imePadding()) {
         PlanningTopBar("安排今天", close)
         LazyColumn(
             Modifier.weight(1f),

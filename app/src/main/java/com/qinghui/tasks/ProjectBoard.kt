@@ -15,7 +15,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import com.qinghui.tasks.design.QhAlertDialog as AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
@@ -237,7 +237,10 @@ internal fun ProjectBoard(
             text = {
                 Column(Modifier.heightIn(max = 330.dp).verticalScroll(rememberScrollState())) {
                     columns.filter { it.available && it.id != card.boardColumn() }.forEach { column ->
-                        QhTextButton(onClick = { choosing = null; move(card, column) }, modifier = Modifier.fillMaxWidth()) {
+                        QhTextButton(
+                            onClick = { choosing = null; move(card, column) },
+                            modifier = Modifier.fillMaxWidth().testTag("move-to-column-${column.id}"),
+                        ) {
                             Text(column.name)
                         }
                     }

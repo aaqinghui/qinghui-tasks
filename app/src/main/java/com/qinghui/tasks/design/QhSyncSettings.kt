@@ -348,7 +348,7 @@ internal fun QhSyncSettings(
                         )
                         Text("服务器模式会替代思源/S3 作为主同步。", color = Muted, fontSize = 11.sp)
                     }
-                    QhTextButton(onClick = onOpenHttp) {
+                    QhTextButton(onClick = onOpenHttp, modifier = Modifier.testTag("qh-sync-configure-http")) {
                         Text(if (httpConfigured) "管理" else "配置")
                     }
                 }

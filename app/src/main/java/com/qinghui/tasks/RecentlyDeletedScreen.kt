@@ -14,7 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import com.qinghui.tasks.design.QhAlertDialog as AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -81,7 +81,7 @@ internal fun RecentlyDeletedScreen(
     }
 
     BackHandler(onBack = close)
-    Column(Modifier.fillMaxSize().background(Canvas).navigationBarsPadding()) {
+    Column(Modifier.fillMaxSize().blockPlanningPageBackground().background(Canvas).navigationBarsPadding()) {
         PlanningTopBar("最近删除", close)
         if (message.isNotBlank()) Text(message, color = MutedStrong, modifier = Modifier.padding(QhSpacing.md))
         LazyColumn(
