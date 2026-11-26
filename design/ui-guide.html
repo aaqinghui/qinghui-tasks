@@ -240,19 +240,19 @@
   <main>
     <figure>
       <div class="surface">
-        <div class="bar"><img class="ic" src="icons/svg/menu.svg" alt="侧栏"><strong>矩阵</strong><img class="ic" src="icons/svg/search.svg" alt="搜索"><img class="ic" src="icons/svg/filter.svg" alt="筛选"></div>
+        <div class="bar"><img class="ic" src="icons/svg/menu.svg" alt="侧栏"><strong>矩阵</strong><img class="ic" src="icons/svg/info.svg" alt="象限划分"><img class="ic" src="icons/svg/search.svg" alt="搜索"><img class="ic" src="icons/svg/filter.svg" alt="筛选"></div>
         <div class="grid">
-          <div class="quadrant red"><h3>重要且紧急 <span class="quantity">1</span></h3><p>立即处理</p><div class="card quad-task"><div class="copy"><b>确认交付时间</b><small>今天</small></div></div></div>
-          <div class="quadrant blue"><h3>重要不紧急 <span class="quantity">1</span></h3><p>安排时间</p><div class="card quad-task"><div class="copy"><b>整理下周安排</b><small>下周一</small></div></div></div>
-          <div class="quadrant amber"><h3>不重要但紧急 <span class="quantity">1</span></h3><p>尽快清理</p><div class="card quad-task"><div class="copy"><b>取活动物料</b><small>今天</small></div></div></div>
-          <div class="quadrant green"><h3>不重要不紧急 <span class="quantity">0</span></h3><p>稍后再看</p><div class="empty">暂无任务</div></div>
+          <div class="quadrant red"><h3>重要且紧急 <span class="quantity">1</span></h3><div class="card quad-task"><div class="copy"><b>确认交付时间</b><small>今天</small></div></div></div>
+          <div class="quadrant blue"><h3>重要不紧急 <span class="quantity">1</span></h3><div class="card quad-task"><div class="copy"><b>整理下周安排</b><small>下周一</small></div></div></div>
+          <div class="quadrant amber"><h3>不重要但紧急 <span class="quantity">1</span></h3><div class="card quad-task"><div class="copy"><b>取活动物料</b><small>今天</small></div></div></div>
+          <div class="quadrant green"><h3>不重要不紧急 <span class="quantity">0</span></h3></div>
         </div>
       </div>
       <figcaption>默认清辉蓝。清爽布局用四格，紧凑布局纵向分组。点击任务卡打开详情。</figcaption>
     </figure>
     <div class="section pair equal">
-      <div><h2>象限与卡片</h2><p class="body-text">象限是分组容器，任务是可操作对象。组名、操作提示和计数留在组头，白色或深灰任务卡放在组内。用卡面、色条和留白标明归属。</p></div>
-      <div><h2>换主题时</h2><p class="body-text">「安排时间」沿用当前品牌浅底，其余三格分别取红、琥珀和绿的明暗令牌。深色模式同步切换面板、卡片、文字和边界。</p></div>
+      <div><h2>象限与卡片</h2><p class="body-text">象限是分组容器，任务是可操作对象。组头集中显示组名和计数，划分规则可从信息按钮查看，白色或深灰任务卡放在组内。用卡面、色条和留白标明归属。</p></div>
+      <div><h2>换主题时</h2><p class="body-text">「重要不紧急」沿用当前品牌浅底，其余三格分别取红、琥珀和绿的明暗令牌。深色模式同步切换面板、卡片、文字和边界。</p></div>
     </div>
     <div class="section color-pair">
       <div><b>浅色四象限</b><div class="swatches"><i style="background:var(--red-soft)"></i><i style="background:var(--brand-soft)"></i><i style="background:var(--amber-soft)"></i><i style="background:var(--green-soft)"></i></div></div>
@@ -293,7 +293,7 @@
     </div>
     <div class="section pair equal">
       <div class="surface night"><div class="content"><div class="scope"><span>当前范围</span><span class="chosen"><img class="ic" src="icons/svg/check.svg" alt="已选">全部清单</span></div><div class="group-label">任务</div><div class="card"><div class="copy"><b>准备周会议程</b><small>工作清单</small></div></div></div></div>
-      <div><h2>空态与单条结果</h2><p class="body-text">未输入时说明能查什么；没有命中时保留输入和范围操作。出现单条结果时仍显示来源和组名；焦点可见，大字号能换行。</p></div>
+      <div><h2>空态与单条结果</h2><p class="body-text">输入框写明能查的对象。没有命中时显示结果状态，保留查询和范围。单条命中也显示标题和来源。</p></div>
     </div>
   </main>
   <footer><span>清辉清单 · 界面设计手册</span><span>搜索　3 / 7</span></footer>
@@ -345,7 +345,7 @@
     </div>
     <div class="section">
       <table class="guide-table">
-        <tr><th>三点菜单</th><td>清爽布局锚定在触发器旁，常规宽 216、最高 304。紧凑布局用底部操作表。两种都保留命令分组、逐级返回和至少 48 的行触控区。</td></tr>
+        <tr><th>三点菜单</th><td>页面菜单随预设锚定或用底部操作表。编辑里的清单、优先级和更多都是短选单。再点原按钮收起，点另一个切换，操作行至少 48。</td></tr>
         <tr><th>底部面板</th><td>筛选、录入、编辑日期使用底部面板。标题、正文、提交栏属于同一表面；键盘出现时正文可滚动，提交动作始终可达。</td></tr>
         <tr><th>确认对话框</th><td>删除、修改整个重复系列或发生冲突时说明对象与后果。按钮写实际动作，如「取消」「删除任务」。完成后按功能提供撤销或恢复。</td></tr>
         <tr><th>返回与读屏</th><td>先退子菜单或最上层弹窗，再回来源页面。关闭后焦点回到触发处；菜单打开筛选或编辑时，焦点交给新面板的标题或首个字段。</td></tr>
@@ -360,20 +360,20 @@
   <header>
     <div class="mast"><span class="mark"><i>✓</i>清辉清单</span><span>跨端设计 / 开发交接</span></div>
     <h1 id="p6">下一次派单从这里开始</h1>
-    <p>负责人先定页面与状态，两端用各自的清辉组件实现。每次派单都引用仓库内的具体设计。</p>
+    <p>新增、改版和评审页面，先读<a href="../docs/DESIGN.md#ui-copy-and-interaction">文案、层级与弹出操作</a>，再列出页面对象、首要动作与必须保留的信息。</p>
   </header>
   <main>
     <h2>一张设计说明要写清什么</h2>
     <table class="guide-table">
       <tr><th>入口与退出</th><td>从哪里打开、主操作是什么、关闭回到哪里，需要恢复哪些筛选与滚动位置。</td></tr>
-      <tr><th>页面与组件</th><td>画出页头、分组、操作区与浮层。登记所属页面、可移动区块、控件角色和合成数据示例。</td></tr>
+      <tr><th>页面与组件</th><td>用对齐和间距区分页头、分组与操作。短任务按内容撑开，常用工具可直接点，已选值就近显示。</td></tr>
       <tr><th>状态与边界</th><td>列出适用的空、单条、多条、选中、按压、聚焦、禁用、错误与恢复状态，标明字号、深色和键盘行为。</td></tr>
       <tr><th>实现与交付</th><td>派单写明设计提交和小节。两端回报入口、组件、实现提交，以及已核对和有待观察的状态。</td></tr>
     </table>
     <div class="section example">
-      <h3>本批示范 · 搜索结果</h3>
-      <p class="body-text">四个搜索入口共用输入框、范围按钮和分组结果。只有一条结果时，标题和来源也属于同一触控区。</p>
-      <p class="body-text">派单引用本手册第 3、4 页及跨端契约的「搜索任务」，交付时附两端组件与提交。</p>
+      <h3>本批示范 · 减少常驻小字</h3>
+      <p class="body-text">筛选没有标签时收起标签组。侧栏没有自建清单时只留管理入口。重复规则点信息按钮查看。图标可长按或读屏获知名称。</p>
+      <p class="body-text">删除与清除凭据当场写清后果。先用空、单条和多条数据去看，再验证同一按钮连点、切换、返回以及草稿。</p>
     </div>
     <div class="section">
       <h2>仓库中的长期入口</h2>
@@ -394,12 +394,12 @@
   </header>
   <main>
     <div class="pair equal">
-      <figure><div class="surface v2-demo"><div class="bar"><img class="ic" src="icons/svg/arrow_back.svg" alt="返回"><strong>编辑任务</strong></div>
-        <h3>整理周会提纲</h3><p>工作清单</p><div class="group-label">待办</div><div class="property">○　写下本周要讨论的问题</div>
-        <div class="summary"><div class="property">安排　今天 09:30</div><div class="property">提醒　提前 10 分钟</div></div>
+      <figure><div class="surface v2-demo"><div class="bar"><img class="ic" src="icons/svg/arrow_back.svg" alt="返回"><strong>工作清单</strong><img class="ic" src="icons/svg/flag.svg" alt="优先级"><img class="ic" src="icons/svg/more_vertical.svg" alt="更多属性"></div>
+        <h3>整理周会提纲</h3><div class="group-label">待办</div><div class="property">○　写下本周要讨论的问题</div>
+        <div class="property"><img class="ic" src="icons/svg/today.svg" alt="排期">　今天 09:30　<img class="ic" src="icons/svg/repeat.svg" alt="重复">　<img class="ic" src="icons/svg/checklist.svg" alt="待办"></div>
         <div class="button primary action">保存任务</div></div><figcaption>清爽分组。先看待办，在底部保存。</figcaption></figure>
-      <figure><div class="surface v2-demo tight"><div class="bar"><img class="ic" src="icons/svg/arrow_back.svg" alt="返回"><strong>编辑任务</strong><span class="button primary">保存任务</span></div>
-        <h3>整理周会提纲</h3><p>工作清单</p><div class="summary"><div class="property">安排　今天 09:30</div><div class="property">提醒　提前 10 分钟</div></div>
+      <figure><div class="surface v2-demo tight"><div class="bar"><img class="ic" src="icons/svg/arrow_back.svg" alt="返回"><strong>工作清单</strong><img class="ic" src="icons/svg/flag.svg" alt="优先级"><img class="ic" src="icons/svg/more_vertical.svg" alt="更多属性"><span class="button primary">保存任务</span></div>
+        <h3>整理周会提纲</h3><div class="property"><img class="ic" src="icons/svg/today.svg" alt="排期">　今天 09:30　<img class="ic" src="icons/svg/repeat.svg" alt="重复">　<img class="ic" src="icons/svg/checklist.svg" alt="待办"></div>
         <div class="group-label">待办</div><div class="property">○　写下本周要讨论的问题</div></div><figcaption>紧凑布局。先看安排，在顶部保存。</figcaption></figure>
     </div>
     <div class="section"><h2>从设置到实际页面</h2><table class="guide-table">
