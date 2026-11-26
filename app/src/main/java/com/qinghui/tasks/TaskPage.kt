@@ -69,6 +69,7 @@ import com.qinghui.tasks.design.qhTopTitleAlign
 import com.qinghui.tasks.design.qhTopTitleColor
 import com.qinghui.tasks.design.QhRowDivider
 import com.qinghui.tasks.data.isExternalCalendarTask
+import java.time.LocalDate
 
 @Composable
 internal fun TaskPageHeader(
@@ -351,7 +352,7 @@ internal fun TaskPageContent(
                     val date = runCatching { LocalDate.parse(task.scheduleDate) }.getOrNull()
                     when {
                         task.scheduleDate == tomorrow -> "tomorrow"
-                        date?.dayOfWeek?.value in 6..7 -> "weekend"
+                        date?.dayOfWeek?.value?.let { it in 6..7 } == true -> "weekend"
                         else -> "other"
                     }
                 }
