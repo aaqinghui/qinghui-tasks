@@ -802,3 +802,19 @@ Debug、Trial、Release、Debug 器测、独立黑盒测试 APK 构建成功。J
 构建点 `22eb90c`，筛选器实现 `4ceef68`，外观实现 `0a676ba`。Debug、Trial、Release 和两份测试 APK 均构建成功，JVM 141 项通过，Lint Debug 为 0 个错误、98 个警告及 11 条提示。设备交互 68 项通过。
 
 500 条任务的 Release 基准在独立模拟器上运行一轮。点击到内容可读中位 341.00 ms、最慢 408.62 ms。切换分区与展开月历的帧 P95 分别为 116.87 ms 和 142.05 ms，目标为 25 ms。快速录入三次键盘间隙为 0、0、0 px。本轮未达到项目性能目标。两项设备性能用例中，键盘贴合通过，导航用例因最慢点击超过 300 ms 失败。日志见 `tier-a/interaction.log` 和 `tier-a/performance-frames.log`。
+
+## 安卓 1.7.0（33）任务详情、今天页与开关
+
+从 1.6.0（32）覆盖安装同签名试用 APK，原安装时间与合成任务保留。在独立 Android API 36、390 × 844dp 的 `emulator-5588` 验证。签名试用包、设备安装文件和原话题附件的 SHA-256 均为 `fdc20410cc2f7d84bb05e60a9d429a64e13ae7e410b587a461e1d8f60f98ce0b`。原始材料保存在版本目录 `<artifact-root>/android/artifacts/qinghui/1.7.0-33/evidence/`。
+
+| 路径 | 设备结果与证据 |
+| --- | --- |
+| 今天 → 安排今天、更多 → 每周回顾 | 日安排和待完成数量在一行，周回顾从更多菜单打开。两页返回今天。见 `today.json`、`device/new-today.png`。 |
+| 管理 → 筛选器 | 在相同蓝色轨道上，开启圆点实测由 `#000000` 改为 `#FFFFFF`。关闭变为中性轨道与靠左圆点，再开启恢复。像素及开关语义见 `switch-colors.json`、`switch.json`。 |
+| 点击短任务、长任务 | 两种详情都先阅读，无输入焦点或键盘。短、长样本的顶缘距屏顶分别为 1747、769 px。相同多段正文的可见高度从 276 增至 1091 px。模拟器录屏可见面板从底部滑入，见 `device/reader-motion.mp4`、`entrance-frames.log`。 |
+| 全屏阅读与编辑 | 正文上滑全屏，键盘保持收起。点正文和标题分别聚焦对应字段并打开键盘。正文追加文字后保存、重新打开，原多段文本完整。放弃临时标题后恢复原名。见 `readers.json`、`device/confirm-discard.png`。 |
+| 深色与 200% 系统字号 | 从搜索结果打开长任务，点把手全屏阅读，正文随整页滚到末段。「安排今天」仍可进入和返回。见 `large-dark.json`、`device/large-dark-end.png`。 |
+
+详情 `9d365ae`，今天页 `c88d4f4`，开关 `34b5589`，试用构建 `bf6c01c`。Debug、Trial、Release、调试交互测试 APK 和独立设备测试 APK 均已构建。单元测试 142 项通过。Lint Debug 0 个错误、98 个警告、12 条提示。设备交互 69 项通过。
+
+独立模拟器的一轮 500 条任务 Release 测试中，切换主分区到内容可读中位 331.01 ms，最慢 433.22 ms，目标低于 300 ms。切换分区和展开月历的窗口帧 P95 分别为 119.98 ms 和 144.21 ms，目标不高于 25 ms。快速录入三次键盘间隙依次为 0、0、0 px。键盘贴合用例通过，导航延迟用例未通过。 见 `tier-a/interaction.log`、`tier-a/performance-instrumentation.log` 和 `tier-a/performance-frames.log`。
