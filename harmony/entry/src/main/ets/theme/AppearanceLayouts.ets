@@ -10,11 +10,7 @@ export function appearanceYearColumns(value: string, width: number, largeFont: b
   return value === 'left' || width < 350 || largeFont ? 2 : 3;
 }
 
-export function appearanceInlineSearch(value: string, width: number, largeFont: boolean): boolean {
-  return value === 'inline' && width >= 345 && !largeFont;
-}
-
-export function appearanceInlineQuick(value: string, width: number, largeFont: boolean): boolean {
+export function appearanceInlineField(value: string, width: number, largeFont: boolean): boolean {
   return value === 'inline' && width >= 345 && !largeFont;
 }
 

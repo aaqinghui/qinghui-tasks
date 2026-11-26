@@ -1,3 +1,4 @@
+import { AppearanceDraftPreview } from '../components/AppearanceDraftPreview';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { QhButton, QhIconButton, QhTextButton, QhTextField } from '../components/QhPrimitives';
 import { QhSegmented, QhTopBar } from '../components/QhNavigation';
@@ -25,6 +26,7 @@ export struct AppearancePage {
   @Provider('qhAppearancePage') appearancePage: string = 'appearance';
   @Param dark: boolean = false;
   @Param systemDark: boolean = false;
+  @Param largeFont: boolean = false;
   @Param palette: string = 'qinghui';
   @Param active: AppearanceRules = new AppearanceRules();
   @Event onClose: () => void = () => {};
@@ -175,7 +177,8 @@ export struct AppearancePage {
     return labels.map((label: string): SelectOption => ({ value: label }));
   }
 
-  private preview(): ResolvedAppearancePage {
+  @Computed
+  get preview(): ResolvedAppearancePage {
     return new ResolvedAppearancePage(this.draft, appearancePageForScene(this.scene));
   }
 
@@ -198,19 +201,6 @@ export struct AppearancePage {
   }
 
   @Builder
-  previewButton() {
-    Text(this.scene === 'editor' ? '保存任务' : '主操作')
-      .fontSize(QhType.bodyMediumSize)
-      .fontWeight(QhWeights.semibold)
-      .fontColor(qhColors(this.previewDark(), this.draft.brand ?? this.palette, this.preview().role('button').accent).onPrimary)
-      .backgroundColor(qhColors(this.previewDark(), this.draft.brand ?? this.palette, this.preview().role('button').accent).primary)
-      .borderRadius(this.preview().role('button').radius)
-      .constraintSize({ minHeight: QhControl.minTouch })
-      .padding({ left: QhSpacing.md, right: QhSpacing.md })
-      .textAlign(TextAlign.Center)
-  }
-
-  @Builder
   previewGroup() {
     Column({ space: QhSpacing.xs }) {
       QhSectionHeader({ title: '草稿预览', count: -1, collapsible: false, dark: this.dark })
@@ -220,40 +210,9 @@ export struct AppearancePage {
         .constraintSize({ minHeight: QhControl.minTouch })
         .accessibilityDescription('预览场景')
         .onSelect((index: number) => { this.scene = SCENE_KEYS[index]; })
-      Column({ space: this.preview().role('row').gap }) {
-        Text(APPEARANCE_SCENES[this.scene].label)
-          .width('100%')
-          .fontSize(QhType.titleMediumSize)
-          .fontWeight(QhWeights.semibold)
-          .fontColor(qhColors(this.previewDark()).ink)
-          .textAlign(this.preview().layout('title') === 'centre' ? TextAlign.Center : TextAlign.Start)
-        if (this.preview().layout('actions') === 'top') {
-          this.previewButton()
-        }
-        ForEach(appearanceOrder(this.draft, this.scene), (slot: string) => {
-          Text(APPEARANCE_SCENES[this.scene].slots[slot])
-            .width('100%')
-            .constraintSize({ minHeight: QhControl.minTouch })
-            .fontSize(QhType.bodyMediumSize)
-            .fontColor(qhColors(this.previewDark()).ink)
-            .backgroundColor(qhColors(this.previewDark()).canvas)
-            .borderRadius(this.preview().role('row').radius)
-            .padding({ left: QhSpacing.sm, right: QhSpacing.sm })
-        }, (slot: string, index: number) => `${index}:${slot}`)
-        if (appearanceOrder(this.draft, this.scene).length === 0) {
-          Text('该场景没有可移动区块')
-            .fontSize(QhType.bodyMediumSize)
-            .fontColor(qhColors(this.previewDark()).mutedStrong)
-        }
-        if (this.preview().layout('actions') === 'bottom') {
-          this.previewButton()
-        }
-      }
-      .width('100%')
-      .alignItems(HorizontalAlign.Start)
-      .padding(QhSpacing.md)
-      .borderRadius(this.preview().role('card').radius)
-      .backgroundColor(qhColors(this.previewDark()).surface)
+      AppearanceDraftPreview({ scene: this.scene, order: appearanceOrder(this.draft, this.scene),
+        resolved: this.preview, dark: this.previewDark(), palette: this.draft.brand ?? this.palette,
+        largeFont: this.largeFont })
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)

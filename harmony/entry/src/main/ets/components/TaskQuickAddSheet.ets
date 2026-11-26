@@ -1,4 +1,4 @@
-import { appearanceInlineQuick } from '../theme/AppearanceLayouts';
+import { appearanceInlineField } from '../theme/AppearanceLayouts';
 import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { uiAppearance } from '@kit.ArkUI';
 import {
@@ -934,7 +934,7 @@ export struct TaskQuickAddSheet {
   }
 
   private inlineAdd(): boolean {
-    return appearanceInlineQuick(qhAppearance('today').layout('quick'), this.panelWidth, this.largeFont);
+    return appearanceInlineField(qhAppearance('today').layout('quick'), this.panelWidth, this.largeFont);
   }
 
   @Builder
