@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify HarmonyOS clean install and v1/v2/v3/v4 -> v5 upgrades."""
+"""Verify HarmonyOS clean install and v1/v2/v3/v4/v5 -> v9 upgrades."""
 
 from __future__ import annotations
 
@@ -30,6 +30,8 @@ TARGET = os.environ.get("QH_HDC_TARGET", "127.0.0.1:15556")
 
 V1_SQL = """
 BEGIN IMMEDIATE;
+DROP TABLE IF EXISTS organizer_cursor;
+DROP TABLE IF EXISTS organizer_entities;
 DROP TABLE IF EXISTS task_filters;
 DROP TABLE IF EXISTS tasks;
 DROP TABLE IF EXISTS tags;
@@ -63,6 +65,8 @@ PRAGMA wal_checkpoint(TRUNCATE);
 
 V2_SQL = """
 BEGIN IMMEDIATE;
+DROP TABLE IF EXISTS organizer_cursor;
+DROP TABLE IF EXISTS organizer_entities;
 DROP TABLE IF EXISTS task_filters;
 DROP TABLE IF EXISTS tasks;
 DROP TABLE IF EXISTS tags;
@@ -104,6 +108,8 @@ PRAGMA wal_checkpoint(TRUNCATE);
 
 V3_SQL = """
 BEGIN IMMEDIATE;
+DROP TABLE IF EXISTS organizer_cursor;
+DROP TABLE IF EXISTS organizer_entities;
 DROP TABLE IF EXISTS task_filters;
 DROP TABLE IF EXISTS tasks;
 DROP TABLE IF EXISTS tags;
@@ -158,7 +164,18 @@ ALTER TABLE task_filters ADD COLUMN dirty INTEGER NOT NULL DEFAULT 1;
 UPDATE tasks SET server_version=7, server_revision=21, dirty=0 WHERE id='upgrade-task';
 PRAGMA user_version=4;
 """)
-SCHEMA_VERSION = "5"
+V5_SQL = V4_SQL.replace("PRAGMA user_version=4;", """
+ALTER TABLE tasks ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0;
+UPDATE tasks SET sort_order=2048 WHERE id='upgrade-task';
+INSERT INTO tasks (id,title,project_id,category_id,updated_at,deleted,dirty,server_version)
+  VALUES ('local-trash','本机删除任务','inbox','life',100,1,1,0);
+INSERT INTO tasks (id,title,project_id,category_id,updated_at,deleted,dirty,server_version)
+  VALUES ('server-trash','远端删除任务','inbox','life',200,1,0,5);
+PRAGMA user_version=5;
+""")
+SCHEMA_VERSION = "9"
+LIFECYCLE_COLUMNS = "completed_at,deadline_date,deleted_at,restore_json,server_deleted"
+EXPECTED_TABLES = "categories,organizer_cursor,organizer_entities,projects,tags,task_filters,tasks"
 SORT_DEFAULT_SQL = "SELECT dflt_value FROM pragma_table_info('tasks') WHERE name='sort_order';"
 SORT_VALUE_SQL = "SELECT sort_order FROM tasks WHERE id='upgrade-task';"
 
@@ -215,7 +232,8 @@ def table_names() -> str:
     return query(
         "SELECT group_concat(name, ',') FROM "
         "(SELECT name FROM sqlite_master WHERE type='table' "
-        "AND name IN ('tasks','projects','categories','tags','task_filters') ORDER BY name);"
+        "AND name IN ('tasks','projects','categories','tags','task_filters',"
+        "'organizer_entities','organizer_cursor') ORDER BY name);"
     )
 
 
@@ -263,7 +281,13 @@ def main() -> int:
     fresh_tables = table_names()
     fresh_sync_columns = task_sync_columns()
     fresh_sort_default = query(SORT_DEFAULT_SQL)
-    if fresh_version != SCHEMA_VERSION or fresh_tables != "categories,projects,tags,task_filters,tasks":
+    lifecycle_columns = query(
+        "SELECT group_concat(name, ',') FROM (SELECT name FROM pragma_table_info('tasks') "
+        "WHERE name IN ('completed_at','deadline_date','deleted_at','restore_json','server_deleted') ORDER BY name);"
+    )
+    if lifecycle_columns != LIFECYCLE_COLUMNS:
+        raise AssertionError(f"fresh lifecycle columns mismatch: {lifecycle_columns}")
+    if fresh_version != SCHEMA_VERSION or fresh_tables != EXPECTED_TABLES:
         raise AssertionError(f"fresh install mismatch: {fresh_version} {fresh_tables}")
     if fresh_sync_columns != SYNC_COLUMNS or fresh_sort_default != "0":
         raise AssertionError(f"fresh columns mismatch: {fresh_sync_columns} sort={fresh_sort_default}")
@@ -281,7 +305,7 @@ def main() -> int:
             f"v1 upgrade mismatch: {v1_version} {v1_columns} {v1_retained}"
         )
     if task_sync_columns() != SYNC_COLUMNS:
-        raise AssertionError(f"v1 -> v5 sync columns mismatch: {task_sync_columns()}")
+        raise AssertionError(f"v1 -> v9 sync columns mismatch: {task_sync_columns()}")
 
     install_legacy_schema(V2_SQL)
     v2_version = query("PRAGMA user_version;")
@@ -291,7 +315,7 @@ def main() -> int:
         "SELECT group_concat(name, ',') FROM pragma_table_info('task_filters') ORDER BY cid;"
     )
     if v2_version != SCHEMA_VERSION or "task_filters" not in v2_tables.split(","):
-        raise AssertionError(f"v2 -> v5 table mismatch: {v2_version} {v2_tables}")
+        raise AssertionError(f"v2 -> v9 table mismatch: {v2_version} {v2_tables}")
     if filter_columns != "id,name,criteria_json,version,updated_at,dirty,deleted":
         raise AssertionError(f"v3 filter schema mismatch: {filter_columns}")
     if snapshot != {
@@ -306,9 +330,9 @@ def main() -> int:
         "updatedBy": "",
         "conflict": "",
     }:
-        raise AssertionError(f"v2 -> v5 migration lost data: {snapshot}")
+        raise AssertionError(f"v2 -> v9 migration lost data: {snapshot}")
     if task_sync_columns() != SYNC_COLUMNS:
-        raise AssertionError(f"v2 -> v5 sync columns mismatch: {task_sync_columns()}")
+        raise AssertionError(f"v2 -> v9 sync columns mismatch: {task_sync_columns()}")
 
     install_legacy_schema(V3_SQL)
     v3_version = query("PRAGMA user_version;")
@@ -318,7 +342,7 @@ def main() -> int:
         "FROM task_filters WHERE id='filter-existing';"
     )
     if v3_version != SCHEMA_VERSION or task_sync_columns() != SYNC_COLUMNS:
-        raise AssertionError(f"v3 -> v5 schema mismatch: {v3_version} {task_sync_columns()}")
+        raise AssertionError(f"v3 -> v9 schema mismatch: {v3_version} {task_sync_columns()}")
     if v3_snapshot != {
         "task": "迁移保留任务",
         "project": "工作",
@@ -331,19 +355,19 @@ def main() -> int:
         "updatedBy": "",
         "conflict": "",
     }:
-        raise AssertionError(f"v3 -> v5 migration lost task data: {v3_snapshot}")
+        raise AssertionError(f"v3 -> v9 migration lost task data: {v3_snapshot}")
     if v3_filter != '旧筛选器|{"categoryId":"work"}|4|0|1':
-        raise AssertionError(f"v3 -> v5 migration lost filter: {v3_filter}")
+        raise AssertionError(f"v3 -> v9 migration lost filter: {v3_filter}")
     install_legacy_schema(V4_SQL)
     v4_version = query("PRAGMA user_version;")
     v4_sort = query(SORT_VALUE_SQL)
     v4_snapshot = retained_snapshot()
     v4_dirty = query("SELECT dirty FROM tasks WHERE id='upgrade-task';")
     if v4_version != SCHEMA_VERSION or v4_sort != "0" or v4_dirty != "0":
-        raise AssertionError(f"v4 -> v5 migration mismatch: {v4_version} sort={v4_sort} dirty={v4_dirty}")
+        raise AssertionError(f"v4 -> v9 migration mismatch: {v4_version} sort={v4_sort} dirty={v4_dirty}")
     expected_v4 = dict(v3_snapshot, serverVersion="7", serverRevision="21")
     if v4_snapshot != expected_v4:
-        raise AssertionError(f"v4 -> v5 migration lost task data: {v4_snapshot}")
+        raise AssertionError(f"v4 -> v9 migration lost task data: {v4_snapshot}")
 
     # Simulate a stop after committing the column addition and before recording the version.
     hdc("shell", "aa", "force-stop", "com.qinghui.tasks")
@@ -354,6 +378,16 @@ def main() -> int:
     if resumed_version != SCHEMA_VERSION or resumed_sort != "2048":
         raise AssertionError(f"retry reset an existing order: {resumed_version} sort={resumed_sort}")
 
+    install_legacy_schema(V5_SQL)
+    v5_version = query("PRAGMA user_version;")
+    v5_order = query(SORT_VALUE_SQL)
+    v5_trash = query(
+        "SELECT group_concat(id || ':' || deleted_at || ':' || server_deleted || ':' || dirty, ',') "
+        "FROM (SELECT * FROM tasks WHERE deleted = 1 ORDER BY id);"
+    )
+    if v5_version != SCHEMA_VERSION or v5_order != "2048" or v5_trash != "local-trash:100:0:0,server-trash:200:1:0":
+        raise AssertionError(f"v5 migration mismatch: {v5_version} sort={v5_order} trash={v5_trash}")
+
     REPORT.parent.mkdir(parents=True, exist_ok=True)
     REPORT.write_text(
         json.dumps({
@@ -363,33 +397,39 @@ def main() -> int:
                 "tables": fresh_tables.split(","),
                 "taskSyncColumns": fresh_sync_columns.split(","),
                 "sortOrderDefault": int(fresh_sort_default),
+                "lifecycleColumns": lifecycle_columns.split(","),
             },
-            "v1ToV5": {
+            "v1ToV9": {
                 "schemaVersion": int(v1_version),
                 "addedColumns": v1_columns.split(","),
                 "retainedTask": v1_retained,
                 "taskFiltersCreated": True,
                 "taskSyncColumns": task_sync_columns().split(","),
             },
-            "v2ToV5": {
+            "v2ToV9": {
                 "from": 2,
                 "to": int(v2_version),
                 "taskFiltersColumns": filter_columns.split(","),
                 "retained": snapshot,
             },
-            "v3ToV5": {
+            "v3ToV9": {
                 "from": 3,
                 "to": int(v3_version),
                 "retained": v3_snapshot,
                 "retainedFilter": v3_filter,
                 "taskSyncColumns": task_sync_columns().split(","),
             },
-            "v4ToV5": {
+            "v4ToV9": {
                 "from": 4,
                 "to": int(v4_version),
                 "sortOrder": int(v4_sort),
                 "dirty": int(v4_dirty),
                 "retained": v4_snapshot,
+            },
+            "v5ToV9": {
+                "schemaVersion": int(v5_version),
+                "sortOrder": int(v5_order),
+                "tombstones": v5_trash.split(","),
             },
             "retryAfterColumnCommit": {
                 "schemaVersion": int(resumed_version),
@@ -398,7 +438,7 @@ def main() -> int:
         }, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
-    print("PASS: fresh install, v1/v2/v3/v4 -> v5 upgrades and migration retry")
+    print("PASS: fresh install, v1/v2/v3/v4 -> v9 upgrades and migration retry")
     return 0
 
 
