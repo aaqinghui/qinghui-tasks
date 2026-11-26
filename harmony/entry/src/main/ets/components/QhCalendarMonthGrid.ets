@@ -297,7 +297,10 @@ export struct QhCalendarMonthGrid {
     .height('100%')
     .padding({ left: 2, right: 2, top: 2, bottom: 2 })
     .backgroundColor(qhColors(this.dark).surface)
-    .border({ width: { bottom: 0.5 }, color: qhColors(this.dark).line })
+    .border({
+      width: { bottom: QhBorder.hairline, right: QhBorder.hairline },
+      color: qhColors(this.dark).line
+    })
     .onAreaChange((oldValue: Area, newValue: Area) => {
       const height = Number(newValue.height);
       if (height > 0 && Math.abs(height - this.cellHeight) > 0.5) {
@@ -353,7 +356,6 @@ export struct QhCalendarMonthGrid {
       categories: this.categories,
       today: this.today,
       dark: this.dark,
-      showDivider: false,
       repeatActionLabel: task.repeatInstanceDate.length > 0 ? '跳过' : '',
       onToggle: () => {
         this.onToggleTask(task);

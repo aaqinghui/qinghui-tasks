@@ -12,7 +12,9 @@ import {
   QhSpacing,
   QhType,
   QhWeights,
+  qhAccentContent,
   qhColors,
+  qhSecondaryContent,
   qhWithAlpha
 } from '../theme/QinghuiTheme';
 import {
@@ -532,13 +534,14 @@ export struct QhCalendarAgenda {
       Text(day.weekdayLabel)
         .fontSize(9)
         .fontWeight(QhWeights.medium)
-        .fontColor(day.isToday ? qhColors(this.dark).primary : qhColors(this.dark).muted)
+        .fontColor(day.isToday ? qhAccentContent(qhColors(this.dark), this.dark)
+          : qhSecondaryContent(qhColors(this.dark), this.dark))
         .maxFontScale(1.5)
         .maxLines(1)
       Text(day.label)
         .fontSize(QhType.labelLargeSize)
         .fontWeight(day.isToday ? QhWeights.semibold : QhWeights.medium)
-        .fontColor(day.isToday ? qhColors(this.dark).primary : qhColors(this.dark).ink)
+        .fontColor(day.isToday ? qhAccentContent(qhColors(this.dark), this.dark) : qhColors(this.dark).ink)
         .maxFontScale(1.5)
         .maxLines(1)
     }
@@ -572,6 +575,7 @@ export struct QhCalendarAgenda {
     .width('100%')
     .height(44)
     .padding({ top: 2, bottom: 2 })
+    .border({ width: { bottom: QhBorder.hairline }, color: qhColors(this.dark).line })
   }
 
   @Builder
@@ -595,6 +599,7 @@ export struct QhCalendarAgenda {
     .height(18)
     .padding({ left: 2, right: 2 })
     .backgroundColor(qhWithAlpha(this.categoryColor(task.categoryId), '18'))
+    .border({ width: QhBorder.hairline, color: qhColors(this.dark).interactiveOutline })
     .borderRadius(3)
     .position({
       x: `${this.allDayStartIndex(task) / Math.max(1, this.dates.length) * 100}%`,
@@ -624,7 +629,7 @@ export struct QhCalendarAgenda {
           Text('全天')
             .fontSize(9)
             .fontWeight(QhWeights.medium)
-            .fontColor(qhColors(this.dark).mutedStrong)
+            .fontColor(qhSecondaryContent(qhColors(this.dark), this.dark))
             .maxFontScale(1.5)
           Text(this.hasMultiDayAllDay() ? '跨日' : '未定时')
             .fontSize(8)
@@ -676,6 +681,7 @@ export struct QhCalendarAgenda {
     .height(18)
     .padding({ left: 2, right: 2 })
     .backgroundColor(qhWithAlpha(event.calendarColor, '18'))
+    .border({ width: QhBorder.hairline, color: qhColors(this.dark).interactiveOutline })
     .borderRadius(3)
     .position({
       x: `${this.externalAllDayStartIndex(event) / Math.max(1, this.dates.length) * 100}%`,
@@ -695,7 +701,7 @@ export struct QhCalendarAgenda {
           Text('外部')
             .fontSize(9)
             .fontWeight(QhWeights.medium)
-            .fontColor(qhColors(this.dark).mutedStrong)
+            .fontColor(qhSecondaryContent(qhColors(this.dark), this.dark))
             .maxFontScale(1.5)
           Text('只读')
             .fontSize(8)
@@ -754,10 +760,7 @@ export struct QhCalendarAgenda {
       (item.endMinutes - item.startMinutes) / 60 * HOUR_HEIGHT - 2))
     .padding({ left: 2, right: 2, top: 3, bottom: 3 })
     .backgroundColor(qhWithAlpha(this.categoryColor(item.task.categoryId), '22'))
-    .border({
-      width: 1,
-      color: this.categoryColor(item.task.categoryId)
-    })
+    .border({ width: QhBorder.hairline, color: qhColors(this.dark).interactiveOutline })
     .borderRadius(5)
     .position({
       x: 0,
@@ -815,10 +818,7 @@ export struct QhCalendarAgenda {
       (item.endMinutes - item.startMinutes) / 60 * HOUR_HEIGHT - 2))
     .padding({ left: 2, right: 2, top: 3, bottom: 3 })
     .backgroundColor(qhWithAlpha(item.event.calendarColor, '18'))
-    .border({
-      width: 1,
-      color: item.event.calendarColor
-    })
+    .border({ width: QhBorder.hairline, color: qhColors(this.dark).interactiveOutline })
     .borderRadius(5)
     .position({
       x: 0,
@@ -842,7 +842,7 @@ export struct QhCalendarAgenda {
             Row()
               .width('100%')
               .height(HOUR_HEIGHT)
-              .border({ width: { bottom: 0.5 }, color: qhColors(this.dark).line })
+              .border({ width: { bottom: QhBorder.hairline }, color: qhColors(this.dark).line })
               .onClick((event: ClickEvent) => { this.tapSlot(day.date, hour, event); })
               .accessibilityText(`${day.date} ${this.pad2(hour)}点，${this.planningTarget !== undefined ? '安排任务' : '新建任务'}`)
           }, (hour: number) => `${day.date}-${hour}`)
@@ -892,7 +892,7 @@ export struct QhCalendarAgenda {
     }
     .layoutWeight(1)
     .height(24 * HOUR_HEIGHT)
-    .border({ width: { right: 0.5 }, color: qhColors(this.dark).line })
+    .border({ width: { right: QhBorder.hairline }, color: qhColors(this.dark).line })
   }
 
   @Builder
@@ -904,7 +904,7 @@ export struct QhCalendarAgenda {
             .width('100%')
             .height(HOUR_HEIGHT)
             .fontSize(9)
-            .fontColor(qhColors(this.dark).muted)
+            .fontColor(qhSecondaryContent(qhColors(this.dark), this.dark))
             .maxFontScale(1.6)
             .textAlign(TextAlign.End)
             .padding({ right: 4, top: 2 })
@@ -912,6 +912,7 @@ export struct QhCalendarAgenda {
     }
     .width(TIME_LABEL_WIDTH)
     .height(24 * HOUR_HEIGHT)
+    .border({ width: { right: QhBorder.hairline }, color: qhColors(this.dark).line })
   }
 
   @Builder

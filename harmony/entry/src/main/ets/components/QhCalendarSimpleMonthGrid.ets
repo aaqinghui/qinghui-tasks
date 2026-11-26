@@ -149,7 +149,10 @@ export struct QhCalendarSimpleMonthGrid {
     .height('100%')
     .padding(2)
     .backgroundColor(cell.isSelected ? qhColors(this.dark).primarySoft : qhColors(this.dark).surface)
-    .border({ width: 0.5, color: qhColors(this.dark).line })
+    .border({
+      width: { bottom: QhBorder.hairline, right: QhBorder.hairline },
+      color: qhColors(this.dark).line
+    })
     .onClick(() => {
       this.onSelectDate(cell.date);
     })

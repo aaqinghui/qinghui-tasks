@@ -1,8 +1,11 @@
 import {
+  QhBorder,
   QhMotion,
+  QhRadius,
   QhSpacing,
   QhType,
   QhWeights,
+  qhAccentContent,
   qhColors
 } from '../theme/QinghuiTheme';
 import {
@@ -77,7 +80,7 @@ export struct QhCalendarYearView {
           .fontSize(QhType.titleSmallSize)
           .fontWeight(QhWeights.semibold)
           .fontColor(this.selectedDate.substring(0, 7) === month.month
-            ? qhColors(this.dark).primary
+            ? qhAccentContent(qhColors(this.dark), this.dark)
             : qhColors(this.dark).ink)
           .maxFontScale(1.3)
         Blank()
@@ -113,6 +116,14 @@ export struct QhCalendarYearView {
     .width('100%')
     .height('100%')
     .padding({ left: QhSpacing.xs, right: QhSpacing.xs, top: QhSpacing.xs, bottom: QhSpacing.xs })
+    .backgroundColor(this.selectedDate.substring(0, 7) === month.month
+      ? qhColors(this.dark).primarySoft : qhColors(this.dark).surface)
+    .border({
+      width: QhBorder.hairline,
+      color: this.selectedDate.substring(0, 7) === month.month
+        ? qhAccentContent(qhColors(this.dark), this.dark) : qhColors(this.dark).interactiveOutline
+    })
+    .borderRadius(QhRadius.md)
     .onClick(() => {
       this.onOpenMonth(month.month);
     })

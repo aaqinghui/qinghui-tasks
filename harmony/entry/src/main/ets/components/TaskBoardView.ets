@@ -220,6 +220,7 @@ export struct TaskBoardView {
     .padding(QhSpacing.xs)
     .borderRadius(QhRadius.md)
     .backgroundColor(qhColors(this.dark).surface)
+    .border({ width: QhBorder.hairline, color: qhColors(this.dark).interactiveOutline })
     .opacity(this.dragged?.id === task.id ? 0.5 : 1)
   }
 

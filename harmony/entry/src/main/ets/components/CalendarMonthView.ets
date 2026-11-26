@@ -127,7 +127,6 @@ export struct CalendarMonthView {
                 categories: this.categories,
                 today: this.today,
                 dark: this.dark,
-                showDivider: false,
                 repeatActionLabel: task.repeatInstanceDate.length > 0 ? '跳过' : '',
                 onToggle: () => {
                   this.onToggleTask(task);

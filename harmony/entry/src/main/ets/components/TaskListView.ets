@@ -1,4 +1,4 @@
-import { QhRadius, QhSpacing, QhType, qhColors } from '../theme/QinghuiTheme';
+import { QhBorder, QhRadius, QhSpacing, QhType, qhColors } from '../theme/QinghuiTheme';
 import { GalleryEmpty } from '../data/GalleryData';
 import {
   CompletedTasksMode,
@@ -292,6 +292,7 @@ struct TaskSectionCard {
     .width('100%')
     .clip(true)
     .backgroundColor(qhColors(this.dark).surface)
+    .border({ width: QhBorder.hairline, color: qhColors(this.dark).line })
     .borderRadius(QhRadius.card)
   }
 
@@ -458,6 +459,7 @@ struct FutureGroupCard {
     .width('100%')
     .clip(true)
     .backgroundColor(qhColors(this.dark).surface)
+    .border({ width: QhBorder.hairline, color: qhColors(this.dark).line })
     .borderRadius(QhRadius.card)
   }
 }
