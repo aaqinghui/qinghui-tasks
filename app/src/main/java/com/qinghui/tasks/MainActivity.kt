@@ -319,8 +319,8 @@ private fun QinghuiApp(
     var searchOpen by remember(workspaceGeneration) { mutableStateOf(false) }
     var searchText by remember(workspaceGeneration) { mutableStateOf("") }
     val globalSearch = rememberGlobalTaskSearch(workspaceGeneration)
-    val globalSearchVisible = searchOpen && globalSearch.allLists
-    val query = searchText.trim().takeIf { searchOpen && !globalSearchVisible }.orEmpty()
+    val searchingAllLists = searchOpen && globalSearch.allLists
+    val query = searchText.trim().takeIf { searchOpen && !searchingAllLists }.orEmpty()
     val pagePositions = key(workspaceGeneration) { rememberSaveableStateHolder() }
     var selectedCategory by rememberSaveable(workspaceGeneration) { mutableStateOf(initialUiState.selectedCategory) }
     var selectedTagId by rememberSaveable(workspaceGeneration) { mutableStateOf(initialUiState.selectedTagId) }
@@ -1090,6 +1090,23 @@ private fun QinghuiApp(
         }
     }
     BackHandler(enabled = organization.selecting, onBack = organization::exit)
+    val workspaceResults: @Composable () -> Unit = {
+        val profileScope = mainSection == MainSection.Profile && !globalSearch.allLists
+        WorkspaceSearchResults(
+            state = globalSearch, query = searchText, tasks = if (profileScope) taskPageTasks else tasks,
+            projects = projects, statuses = kanbanStatuses, includeOrganization = !profileScope,
+            onTask = ::requestTaskEdit,
+            onProject = { project, tag ->
+                val origin = SearchOrigin(mainSection, taskTab, currentFilterCriteria, selectedFolderId, activeFilterId)
+                searchOpen = false
+                focusManager.clearFocus(force = true)
+                keyboardController?.hide()
+                openList(project.id, tag?.id ?: "全部")
+                globalSearch.origin = origin
+            },
+        )
+    }
+
     fun sectionScene(section: MainSection): String = when (section) {
         MainSection.Tasks -> when (taskTab) {
             TaskTab.Today -> "today"
@@ -1170,7 +1187,7 @@ private fun QinghuiApp(
     ) {
     Scaffold(
         modifier = Modifier.qhShellPageParent().hidePlanningPageBackground(
-            planning.hasOpenPage || templates.browsing || globalSearchVisible || settingsShellState.navigation.isOpen || showCompletedTasks,
+            planning.hasOpenPage || templates.browsing || settingsShellState.navigation.isOpen || showCompletedTasks,
         ),
         containerColor = Canvas,
         contentWindowInsets = if (visibleMainSections.size <= 1) {
@@ -1233,6 +1250,8 @@ private fun QinghuiApp(
                     !searchOpen &&
                     !drawerVisible,
             ) { activeSection ->
+                val showingSearch = searchOpen && mainSection == activeSection && !drawerVisible
+                val showWorkspaceResults = showingSearch && globalSearch.allLists
                 val currentTasks = when (activeSection) {
                     MainSection.Profile -> emptyList()
                     MainSection.Tasks -> scopedTaskPageTasks
@@ -1240,7 +1259,13 @@ private fun QinghuiApp(
                     MainSection.Calendar -> if (calendarQuery.isEmpty()) calendarPageTasks else calendarSearchResults.orEmpty()
                 }
                 QhAppearanceScene(sectionScene(activeSection)) { when (activeSection) {
-                    MainSection.Profile -> SettingsHome(
+                    MainSection.Profile -> if (showingSearch) {
+                        Column(Modifier.fillMaxSize()) {
+                            PlanningTopBar(MainSection.Profile.title, ::closeSearch)
+                            SearchInputAndScope(searchText, globalSearch.allLists, ::updateSearchText) { globalSearch.allLists = it }
+                            workspaceResults()
+                        }
+                    } else SettingsHome(
                         profile = true, sync = syncUi,
                         restoreShortcut = settingsShellState.childMotion.returnedFrom?.takeIf { it.parent == SettingsDestination.Profile }?.child,
                         onFocusRestored = settingsShellState.childMotion::focusRestored,
@@ -1257,19 +1282,15 @@ private fun QinghuiApp(
                         } else {
                             TaskPageHeader(
                                 currentTab = taskTab,
-                                title = if (query.isNotBlank()) {
-                                    "搜索"
-                                } else {
-                                    activeSavedFilter?.name
-                                        ?: taskPageTitle(taskTab, selectedProjectId, projects, categories.firstOrNull { it.id == selectedCategory }?.name)
-                                },
+                                title = activeSavedFilter?.name
+                                    ?: taskPageTitle(taskTab, selectedProjectId, projects, categories.firstOrNull { it.id == selectedCategory }?.name),
                                 pendingCount = currentTasks.count { !it.completed } +
                                     if (taskTab == TaskTab.Today) todayOverdueTasks.size else 0,
                                 filterSummary = currentFilterCriteria.summary(projects, categories, taskFilterTags),
                                 filterActive = activeSavedFilter != null ||
                                     currentFilterCriteria != TaskFilterCriteria(),
                                 query = searchText,
-                                searchOpen = searchOpen && !globalSearchVisible && mainSection == activeSection && !drawerVisible,
+                                searchOpen = showingSearch,
                                 sortMode = taskPageSort.takeIf { manualSortProject != null },
                                 onOpenDrawer = drawerNav::open,
                                 onOpenFilter = { if (activeSavedFilter != null) editingFilter = activeSavedFilter else showTaskFilter = true },
@@ -1284,7 +1305,8 @@ private fun QinghuiApp(
                                 onToggleSearch = ::toggleSearch,
                                 onQueryChange = ::updateSearchText,
                                 onShowSort = { showSortOptions = true },
-                                onGlobalSearch = { globalSearch.allLists = true },
+                                allLists = globalSearch.allLists,
+                                onSearchScope = { globalSearch.allLists = it },
                                 onStartSelection = if (currentTasks.isNotEmpty() ||
                                     (taskTab == TaskTab.Today && todayOverdueTasks.isNotEmpty())
                                 ) ({
@@ -1304,7 +1326,7 @@ private fun QinghuiApp(
                             taskTab.name, selectedProjectId, selectedCategory, selectedTagId, selectedFolderId,
                             listDate, activeFilterId, selectedPriority, selectedDateScope.name, query.isNotBlank().toString(),
                         ).joinToString("|")
-                        if (board) {
+                        if (showWorkspaceResults) workspaceResults() else if (board) {
                             val pendingColumns = planning.overview?.metadataEdits?.firstOrNull {
                                 it.key.kind == com.qinghui.tasks.data.OrganizerKind.BoardColumns && it.key.id == boardProject.id
                             }
@@ -1348,15 +1370,16 @@ private fun QinghuiApp(
                     Column(Modifier.fillMaxSize()) {
                         MatrixPageHeader(
                             query = searchText,
-                            searchOpen = searchOpen && !globalSearchVisible && mainSection == activeSection && !drawerVisible,
+                            searchOpen = showingSearch,
                             filterActive = calendarFilterActive || matrixPriority != "全部",
                             onOpenDrawer = drawerNav::open,
                             onToggleSearch = ::toggleSearch,
                             onQueryChange = ::updateSearchText,
                             onOpenFilter = { showCalendarFilter = true },
-                            onGlobalSearch = { globalSearch.allLists = true },
+                            allLists = globalSearch.allLists,
+                            onSearchScope = { globalSearch.allLists = it },
                         )
-                        pagePositions.SaveableStateProvider("matrix|${query.isNotBlank()}") {
+                        if (showWorkspaceResults) workspaceResults() else pagePositions.SaveableStateProvider("matrix|${query.isNotBlank()}") {
                             MatrixBoard(
                                 tasks = currentTasks,
                                 contentKey = "$query|$calendarCategoryFilter|$calendarProjectId|$calendarTagId|$matrixPriority",
@@ -1368,14 +1391,13 @@ private fun QinghuiApp(
                     }
                     MainSection.Calendar -> {
                     Column(Modifier.fillMaxSize()) {
-                        val scopedSearch = searchOpen && !globalSearchVisible && mainSection == activeSection && !drawerVisible
                         QhCalendarPageHeader(
                             selectedDate = selectedDate,
                             calendarViewMode = calendarViewMode,
                             calendarMonthStyle = calendarMonthStyle,
                             calendarWeekGrid = calendarWeekGrid,
-                            pendingCount = currentTasks.count { !it.completed },
-                            searchOpen = scopedSearch,
+                            pendingCount = calendarPageTasks.count { !it.completed },
+                            searchOpen = showingSearch,
                             filterActive = calendarFilterActive,
                             onPrevious = { selectedDate = calendarStep(selectedDate, calendarViewMode, -1) },
                             onNext = { selectedDate = calendarStep(selectedDate, calendarViewMode, 1) },
@@ -1388,12 +1410,10 @@ private fun QinghuiApp(
                             onOpenDrawer = drawerNav::open,
                             onToggleSearch = ::toggleSearch,
                             searchContent = {
-                                SearchInputAndScope(searchText, false, ::updateSearchText) { all ->
-                                    if (all) globalSearch.allLists = true
-                                }
+                                SearchInputAndScope(searchText, globalSearch.allLists, ::updateSearchText) { globalSearch.allLists = it }
                             },
                         )
-                        pagePositions.SaveableStateProvider("calendar|$scopedSearch") {
+                        if (showWorkspaceResults) workspaceResults() else pagePositions.SaveableStateProvider("calendar|$showingSearch") {
                             CalendarPageContent(
                             currentTasks = currentTasks,
                             calendarScopedTasks = calendarScopedTasks,
@@ -1410,7 +1430,7 @@ private fun QinghuiApp(
                             selectedProjectId = calendarProjectId,
                             selectedTagId = calendarTagId,
                             query = calendarQuery,
-                            searchActive = scopedSearch,
+                            searchActive = showingSearch,
                             searchLoading = calendarQuery.isNotEmpty() && calendarSearchResults == null,
                             completedMode = appSettings.completedTasksMode,
                             onDateSelect = { selectedDate = it },
@@ -1459,20 +1479,6 @@ private fun QinghuiApp(
             },
             onDismiss = { showCalendarDatePicker = false },
             focusOnOpen = true,
-        )
-    }
-
-    PageTransition(visible = globalSearchVisible, onBack = ::closeSearch) {
-        GlobalTaskSearchScreen(globalSearch, searchText, tasks, projects, kanbanStatuses, ::updateSearchText, ::closeSearch,
-            onTask = ::requestTaskEdit,
-            onProject = { project, tag ->
-                val origin = SearchOrigin(mainSection, taskTab, currentFilterCriteria, selectedFolderId, activeFilterId)
-                searchOpen = false
-                focusManager.clearFocus(force = true)
-                keyboardController?.hide()
-                openList(project.id, tag?.id ?: "全部")
-                globalSearch.origin = origin
-            },
         )
     }
 

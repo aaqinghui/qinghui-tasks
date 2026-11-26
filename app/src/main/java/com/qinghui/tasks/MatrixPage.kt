@@ -39,7 +39,8 @@ internal fun MatrixPageHeader(
     onToggleSearch: () -> Unit,
     onQueryChange: (String) -> Unit,
     onOpenFilter: () -> Unit,
-    onGlobalSearch: (() -> Unit)? = null,
+    allLists: Boolean = false,
+    onSearchScope: ((Boolean) -> Unit)? = null,
 ) {
     QhPageHeader {
         Row(
@@ -91,7 +92,7 @@ internal fun MatrixPageHeader(
             }
         }
         if (searchOpen) {
-            SearchInputAndScope(query, false, onQueryChange, onGlobalSearch?.let { action -> { all -> if (all) action() } })
+            SearchInputAndScope(query, allLists, onQueryChange, onSearchScope)
         }
     }
 }

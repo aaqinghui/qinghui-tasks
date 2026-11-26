@@ -1,6 +1,7 @@
 package com.qinghui.tasks
 
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
@@ -164,6 +165,7 @@ class PersonalPlanningInteractionTest {
                 compose.onNode(hasContentDescription("搜索任务") and hasAnyAncestor(hasTestTag("main-page-Tasks"))).performClick()
                 compose.onNodeWithText("全部清单").assertIsSelected()
                 val input = compose.onNodeWithTag("header-search-input")
+                val entryBounds = input.fetchSemanticsNode().boundsInRoot
                 input.performTextReplacement("  ${upcoming.title}  ")
                 val distant = hasTestTag("search-task-${upcoming.id}")
                 compose.waitUntil(8_000) { compose.onAllNodes(distant).fetchSemanticsNodes().size == 1 }
@@ -173,8 +175,13 @@ class PersonalPlanningInteractionTest {
                 compose.onNodeWithText("全部清单").assertIsSelected()
                 compose.onNode(distant).assertIsDisplayed()
 
+                input.performClick()
                 compose.onNodeWithText("当前范围").performClick()
+                input.assertIsFocused()
                 compose.onNodeWithText("当前范围").assertIsSelected()
+                assertEquals(entryBounds, input.fetchSemanticsNode().boundsInRoot)
+                compose.onNodeWithTag("nav-Tasks").assertIsDisplayed()
+                compose.onNode(hasText("今天") and hasAnyAncestor(hasTestTag("main-page-Tasks"))).assertIsDisplayed()
                 compose.onNodeWithText("没有找到匹配任务").assertIsDisplayed()
                 input.performTextReplacement(" ${overdue.title} ")
                 compose.onNode(hasText(overdue.title) and hasAnyAncestor(hasTestTag("main-page-Tasks"))).assertIsDisplayed()

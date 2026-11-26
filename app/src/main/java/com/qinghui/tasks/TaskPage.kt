@@ -87,7 +87,8 @@ internal fun TaskPageHeader(
     onQueryChange: (String) -> Unit,
     onShowSort: () -> Unit,
     onStartSelection: (() -> Unit)? = null,
-    onGlobalSearch: (() -> Unit)? = null,
+    allLists: Boolean = false,
+    onSearchScope: ((Boolean) -> Unit)? = null,
     onTemplates: (() -> Unit)? = null,
     onSaveTemplate: (() -> Unit)? = null,
     namedFilter: Boolean = false,
@@ -140,7 +141,7 @@ internal fun TaskPageHeader(
             )
         }
         if (searchOpen) {
-            SearchInputAndScope(query, false, onQueryChange, onGlobalSearch?.let { action -> { all -> if (all) action() } })
+            SearchInputAndScope(query, allLists, onQueryChange, onSearchScope)
         }
     }
 }

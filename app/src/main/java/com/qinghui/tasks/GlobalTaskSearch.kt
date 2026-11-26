@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -205,34 +204,32 @@ internal fun SearchInputAndScope(
 }
 
 @Composable
-internal fun GlobalTaskSearchScreen(
+internal fun WorkspaceSearchResults(
     state: GlobalTaskSearchState,
     query: String,
     tasks: List<Task>,
     projects: List<TaskProject>,
     statuses: List<TaskKanbanStatus>,
-    onQuery: (String) -> Unit,
-    onBack: () -> Unit,
+    includeOrganization: Boolean,
     onTask: (Task) -> Unit,
     onProject: (TaskProject, ProjectTag?) -> Unit,
 ) = QhAppearanceScene("search") {
     val keyword = query.trim()
-    var result by remember(keyword, tasks, projects, statuses) {
+    var result by remember(keyword, tasks, projects, statuses, includeOrganization) {
         mutableStateOf<GlobalTaskSearchResults?>(null)
     }
-    LaunchedEffect(keyword, tasks, projects, statuses) {
+    LaunchedEffect(keyword, tasks, projects, statuses, includeOrganization) {
         if (keyword.isNotEmpty()) {
             delay(130)
             result = withContext(Dispatchers.Default) {
-                searchTasksAndOrganization(keyword, tasks, projects, statuses)
+                val hits = searchTasksAndOrganization(keyword, tasks, projects, statuses)
+                if (includeOrganization) hits else GlobalTaskSearchResults(tasks = hits.tasks)
             }
         }
     }
     val projectsById = remember(projects) { projects.associateBy { it.id } }
     val order = qhOrder("search", listOf("group1", "group2"))
-    Column(Modifier.fillMaxSize().blockPlanningPageBackground().background(Canvas).navigationBarsPadding().imePadding()) {
-        PlanningTopBar("搜索", onBack)
-        SearchInputAndScope(query, state.allLists, onQuery) { state.allLists = it }
+    Column(Modifier.fillMaxSize().background(Canvas).imePadding()) {
         val current = result
         when {
             query.isBlank() -> Unit
