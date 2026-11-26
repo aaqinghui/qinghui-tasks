@@ -2,16 +2,28 @@ package com.qinghui.tasks
 
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.qinghui.tasks.data.OrganizerKey
+import com.qinghui.tasks.data.OrganizerKind
+import com.qinghui.tasks.data.ProjectTag
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskDatabase
 import com.qinghui.tasks.data.TaskEvents
+import com.qinghui.tasks.data.TaskProject
+import com.qinghui.tasks.data.dayPlanItems
+import com.qinghui.tasks.data.dayPlanJson
+import com.qinghui.tasks.sync.TaskProjectStore
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,18 +39,21 @@ class PersonalPlanningInteractionTest {
         val context = compose.activity.applicationContext
         val first = Task(id = UUID.randomUUID().toString(), title = "安排验收甲")
         val second = Task(id = UUID.randomUUID().toString(), title = "安排验收乙", dueDate = Task.today())
+        val key = OrganizerKey(OrganizerKind.DayPlan, Task.today())
         TaskDatabase(context).use { database ->
             try {
                 database.upsertAll(listOf(first, second))
                 TaskEvents.notifyChanged(context)
-                compose.onNodeWithTag("nav-Tasks").performClick()
+                today()
                 compose.onNodeWithText("安排今天").performClick()
                 compose.onNodeWithTag("day-plan-pick-${first.id}").performClick()
                 compose.onNodeWithTag("day-plan-pick-${second.id}").performClick()
                 compose.onNodeWithTag("day-plan-save").performClick()
-                compose.waitUntil(8_000) { compose.onAllNodesWithText(first.title).fetchSemanticsNodes().size == 1 }
-                compose.onAllNodesWithText(second.title).assertCountEquals(1)
-                compose.onNodeWithText(first.title).performClick()
+                compose.waitUntil(8_000) { database.organizer().row(key)?.data?.dayPlanItems()?.any { it.taskId == first.id } == true }
+                val taskPage = hasAnyAncestor(hasTestTag("main-page-Tasks"))
+                compose.waitUntil(8_000) { compose.onAllNodes(taskPage and hasText(first.title)).fetchSemanticsNodes().size == 1 }
+                compose.onAllNodes(taskPage and hasText(second.title)).assertCountEquals(1)
+                compose.onNode(taskPage and hasText(first.title)).performClick()
                 compose.onNodeWithText("截止日").performClick()
                 compose.onNodeWithText("选择截止日").assertIsDisplayed()
                 compose.onNodeWithText("完成").performClick()
@@ -46,10 +61,110 @@ class PersonalPlanningInteractionTest {
                 compose.waitUntil(8_000) { database.byId(first.id)?.deadlineDate == LocalDate.now().toString() }
                 assertEquals("", database.byId(first.id)?.dueDate)
             } finally {
+                val store = database.organizer()
+                store.row(key)?.data?.dayPlanItems()?.filterNot { it.taskId in setOf(first.id, second.id) }?.let {
+                    store.edit(key, dayPlanJson(it))
+                }
                 database.delete(first.id)
                 database.delete(second.id)
                 TaskEvents.notifyChanged(context)
             }
         }
+    }
+
+    @Test
+    fun globalSearchJumpsToTagAndTemplateCreatesTasksThatMoveOnBoard() {
+        val context = compose.activity.applicationContext
+        val projects = TaskProjectStore(context)
+        val originalProjects = projects.all()
+        val source = TaskProject(UUID.randomUUID().toString(), "模板验收清单", "#4772FA", tags = listOf(ProjectTag(name = "验收专用")))
+        val original = Task(id = UUID.randomUUID().toString(), title = "模板验收任务", projectId = source.id)
+        val copyName = "套用后的验收清单"
+        TaskDatabase(context).use { database ->
+            try {
+                projects.save(originalProjects + source)
+                database.save(original)
+                TaskEvents.notifyChanged(context)
+                today()
+                compose.onNode(hasContentDescription("搜索任务") and hasAnyAncestor(hasTestTag("main-page-Tasks"))).performClick()
+                compose.onNodeWithText("全部清单").performClick()
+                compose.onNodeWithTag("header-search-input").performTextReplacement("验收专用")
+                val tag = "search-tag-${source.id}-${source.tags.single().id}"
+                compose.waitUntil(8_000) { compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithTag(tag).performClick()
+                compose.onNode(hasText(source.name) and hasAnyAncestor(hasTestTag("main-page-Tasks"))).assertIsDisplayed()
+                compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+                compose.waitUntil(8_000) { compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty() }
+                compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+
+                openDrawer()
+                compose.onNodeWithText(source.name).performClick()
+                compose.onNodeWithText("保存为模板").performClick()
+                compose.onNodeWithText("确认").performClick()
+                compose.waitUntil(8_000) { compose.onAllNodes(hasText("套用模板")).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithText("套用模板").performClick()
+                compose.onNodeWithTag("template-name").performTextReplacement(copyName)
+                compose.onNodeWithText("确认").performClick()
+                compose.waitUntil(8_000) { projects.all().any { it.name == copyName } }
+                val projectId = projects.all().single { it.name == copyName }.id
+                val created = database.activeProjectTasks(projectId).single()
+                compose.onNodeWithText("看板").performClick()
+                compose.onNode(hasText("移到…") and hasAnyAncestor(hasTestTag("board-card-${created.id}"))).performClick()
+                compose.onNodeWithTag("move-to-column-completed").performClick()
+                compose.waitUntil(8_000) { database.byId(created.id)?.completed == true }
+                assertNotNull(database.byId(created.id)?.completedAt)
+            } finally {
+                database.delete(original.id)
+                projects.save(originalProjects)
+                TaskEvents.notifyChanged(context)
+            }
+        }
+    }
+
+    @Test
+    fun reviewAndRecentDeletionHaveWorkingRoutesAndRestoreKeepsSnapshot() {
+        val context = compose.activity.applicationContext
+        val task = Task(id = UUID.randomUUID().toString(), title = "回顾验收遗留", dueDate = Task.today(), deadlineDate = Task.today())
+        val child = task.copy(id = UUID.randomUUID().toString(), title = "独立删除子项", parentId = task.id)
+        TaskDatabase(context).use { database ->
+            try {
+                database.upsertAll(listOf(task, child))
+                database.softDelete(child.id, preserveForBackup = false)
+                TaskEvents.notifyChanged(context)
+                today()
+                compose.onNodeWithText("每周回顾").performClick()
+                compose.waitUntil(8_000) { compose.onAllNodes(hasText("周末未完成", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithText("重新安排").performClick()
+                compose.onNodeWithText("安排遗留任务").assertIsDisplayed()
+                compose.onNodeWithText("完成").performClick()
+                compose.waitUntil(8_000) { compose.onAllNodes(hasText("已安排到", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+                assertEquals(task.deadlineDate, database.byId(task.id)?.deadlineDate)
+                compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+
+                database.softDelete(task.id, preserveForBackup = false)
+                TaskEvents.notifyChanged(context)
+                openDrawer()
+                compose.onNodeWithTag("drawer-route-最近删除").performClick()
+                compose.onNodeWithTag("restore-task-${task.id}").performClick()
+                compose.waitUntil(8_000) { database.byId(task.id)?.deleted == false }
+                assertEquals(task.id, database.byId(child.id)?.parentId)
+                assertEquals(true, database.byId(child.id)?.deleted)
+                assertEquals(task.deadlineDate, database.byId(task.id)?.deadlineDate)
+            } finally {
+                database.delete(task.id)
+                database.delete(child.id)
+                TaskEvents.notifyChanged(context)
+            }
+        }
+    }
+
+    private fun openDrawer() {
+        compose.onNode(hasContentDescription("打开清单导航") and hasAnyAncestor(hasTestTag("main-page-Tasks"))).performClick()
+    }
+
+    private fun today() {
+        compose.onNodeWithTag("nav-Tasks").performClick()
+        openDrawer()
+        compose.onNodeWithTag("drawer-route-今天").performClick()
     }
 }

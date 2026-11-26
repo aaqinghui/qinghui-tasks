@@ -1,0 +1,155 @@
+package com.qinghui.tasks
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.qinghui.tasks.data.DayPlanItem
+import com.qinghui.tasks.data.OrganizerKey
+import com.qinghui.tasks.data.OrganizerKind
+import com.qinghui.tasks.data.OrganizerSnapshot
+import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.data.TaskDatabase
+import com.qinghui.tasks.data.TaskProject
+import com.qinghui.tasks.data.dayPlanItems
+import com.qinghui.tasks.data.dayPlanJson
+import com.qinghui.tasks.data.toTaskInstant
+import com.qinghui.tasks.sync.HttpTaskPush
+import com.qinghui.tasks.sync.taskFromHttp
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.util.UUID
+
+@RunWith(AndroidJUnit4::class)
+class PlanningPersistenceTest {
+    private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
+
+    @Test
+    fun upgradeFrom13KeepsTasksAndBackfillsActualKnownCompletion() {
+        val name = "planning-migration-${UUID.randomUUID()}.db"
+        val completedAt = 1_790_000_000_000L
+        try {
+            TaskDatabase(context, name).use { helper ->
+                helper.save(Task(id = "old", title = "旧版任务", completed = true,
+                    httpRemoteJson = JSONObject().put("completedAt", completedAt.toTaskInstant()).toString()))
+                val db = helper.writableDatabase
+                listOf("deadline_date", "completed_at", "deleted_at", "restore_pending").forEach {
+                    db.execSQL("ALTER TABLE tasks DROP COLUMN $it")
+                }
+                listOf("organizer", "organizer_checkpoint", "task_http_outbox").forEach { db.execSQL("DROP TABLE $it") }
+                db.version = 13
+            }
+            TaskDatabase(context, name).use { helper ->
+                val upgraded = requireNotNull(helper.byId("old"))
+                assertEquals("旧版任务", upgraded.title)
+                assertEquals("", upgraded.deadlineDate)
+                assertEquals(completedAt, upgraded.completedAt)
+                assertEquals(0L, helper.organizer().cursor())
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun organizerRetryKeepsTheSameIntentAcrossRestartAndRebasesLaterLocalEdit() {
+        val name = "planning-queue-${UUID.randomUUID()}.db"
+        val key = OrganizerKey(OrganizerKind.DayPlan, "2026-11-26")
+        val submitted = dayPlanJson(listOf(DayPlanItem("one"), DayPlanItem("two"))).toString()
+        val later = dayPlanJson(listOf(DayPlanItem("two"), DayPlanItem("one"))).toString()
+        try {
+            val original = TaskDatabase(context, name).use { helper ->
+                helper.organizer().apply {
+                    edit(key, JSONObject(submitted))
+                }.prepare(key, "device")!!.toString()
+            }
+            TaskDatabase(context, name).use { helper ->
+                val store = helper.organizer()
+                store.edit(key, JSONObject(later))
+                assertEquals(original, store.prepare(key, "device")?.toString())
+                store.applyPage(listOf(OrganizerSnapshot(key, 1, 25, submitted)), 35)
+                store.acknowledge(key, JSONObject(original), OrganizerSnapshot(key, 1, 25, submitted))
+                assertEquals(35L, store.cursor())
+                assertTrue(store.row(key)?.dirty == true)
+                val request = requireNotNull(store.prepare(key, "device"))
+                assertEquals(1L, request.getLong("baseVersion"))
+                assertEquals(listOf(DayPlanItem("two"), DayPlanItem("one")), request.getJSONObject("data").dayPlanItems())
+                store.reject(key, request, OrganizerSnapshot(key, 2, 42, submitted))
+                assertEquals(2L, store.row(key)?.conflict?.version)
+                store.resolve(key, useServer = false)
+                assertEquals(2L, store.prepare(key, "device")?.getLong("baseVersion"))
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun restoreAfterInFlightDeleteUsesConfirmedVersionAndKeepsOnlySelectedTask() {
+        val name = "planning-trash-${UUID.randomUUID()}.db"
+        try {
+            TaskDatabase(context, name).use { helper ->
+                val parent = Task(id = "parent", title = "父任务", serverVersion = 1, dirty = false)
+                val child = Task(id = "child", title = "单独删除", parentId = parent.id)
+                helper.upsertAll(listOf(parent, child))
+                helper.softDelete(parent.id, false)
+                helper.softDelete(child.id, false)
+                val delete = requireNotNull(helper.stageHttpMutation(requireNotNull(helper.byId(parent.id)), JSONObject()
+                    .put("mutationId", "synthetic-delete").put("op", "delete").put("baseVersion", 1)))
+                val restored = helper.restore(parent.id, TaskProject.defaultProjects.single())
+                assertFalse(restored.restorePending)
+                val deletedResponse = JSONObject().put("id", parent.id).put("title", parent.title).put("version", 2)
+                    .put("deletedAt", 1_790_000_000_000L)
+                helper.acknowledgeHttpMutation(delete, taskFromHttp(deletedResponse, 42))
+                val latest = requireNotNull(helper.byId(parent.id))
+                assertTrue(latest.restorePending)
+                assertFalse(latest.deleted)
+                assertEquals(2L, latest.serverVersion)
+                assertEquals(listOf(child.id), helper.recentlyDeleted().map { it.id })
+                assertEquals(parent.id, helper.byId(child.id)?.parentId)
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
+    @Test
+    fun interruptedTaskPushReplaysTheSameMutationAndCompletionTime() {
+        val name = "planning-network-${UUID.randomUUID()}.db"
+        val completedAt = 1_790_000_000_000L
+        val task = Task(id = "offline", title = "离线完成").withCompletion(true, completedAt)
+        var original = ""
+        try {
+            TaskDatabase(context, name).use { db ->
+                db.save(task)
+                val client = HttpTaskPush(db, "fixture-device") { body ->
+                    original = body.getJSONArray("mutations").getJSONObject(0).toString()
+                    throw IOException("模拟已发送后断开")
+                }
+                val result = runCatching { client.stageAndSend(db.all(), emptyMap(), emptySet()) }
+                assertTrue(result.exceptionOrNull() is IOException)
+                assertEquals(1, db.pendingHttpMutations().size)
+            }
+            TaskDatabase(context, name).use { db ->
+                val client = HttpTaskPush(db, "fixture-device") { body ->
+                    val retried = body.getJSONArray("mutations").getJSONObject(0)
+                    assertEquals(original, retried.toString())
+                    val entity = retried.getJSONObject("entity").put("version", 1)
+                    JSONObject().put("accepted", JSONArray())
+                        .put("duplicates", JSONArray().put(retried.getString("mutationId")))
+                        .put("entities", JSONArray().put(entity)).put("revision", 2)
+                }
+                client.resume()
+                assertEquals(1, client.duplicates)
+                assertEquals(0, db.pendingHttpMutations().size)
+                assertEquals(completedAt, db.byId(task.id)?.completedAt)
+                assertFalse(requireNotNull(db.byId(task.id)).dirty)
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
+}
