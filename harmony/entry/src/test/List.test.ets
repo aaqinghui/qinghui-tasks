@@ -28,6 +28,7 @@ import syncRunCoordinatorTest from './SyncRunCoordinator.test';
 import timeWheelLogicTest from './TimeWheelLogic.test';
 import dayPlanLogicTest from './DayPlanLogic.test';
 import calendarScheduleLogicTest from './CalendarScheduleLogic.test';
+import organizerFeaturesTest from './OrganizerFeatures.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -60,4 +61,5 @@ export default function testsuite() {
   timeWheelLogicTest();
   dayPlanLogicTest();
   calendarScheduleLogicTest();
+  organizerFeaturesTest();
 }

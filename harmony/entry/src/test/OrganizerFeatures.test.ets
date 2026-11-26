@@ -1,0 +1,117 @@
+import { describe, expect, it } from '@ohos/hypium';
+import { BackupSnapshot, decodeTaskBackup, encodeTaskBackup } from '../main/ets/data/TaskBackup';
+import { searchAllLists } from '../main/ets/data/GlobalSearchLogic';
+import { buildListTemplate, defaultTemplateDate, instantiateListTemplate } from '../main/ets/data/ListTemplateLogic';
+import { DayPlanData, ListTemplateData, BoardColumnsData } from '../main/ets/data/OrganizerModels';
+import { withRepeatBoardChange, repeatOccurrence } from '../main/ets/data/RepeatProjection';
+import { buildBoardGroups, BOARD_COMPLETED } from '../main/ets/data/TaskBoardLogic';
+import { decodeChecklistItems } from '../main/ets/data/TaskJson';
+import { taskFromApiJson, taskToApiJson } from '../main/ets/data/TaskHttpMapper';
+import { Task, TaskProject, TaskTag } from '../main/ets/data/TaskModels';
+
+export default function organizerFeaturesTest() {
+  describe('OrganizerFeatures', () => {
+    it('searches tasks lists and tags independently, skipping deleted tasks', 0, () => {
+      const work = new TaskProject('work', '出差清单');
+      const active = new Task('a', '出差订票', '', work.id);
+      const deleted = new Task('d', '出差已删除', '', work.id);
+      deleted.deleted = true;
+      const result = searchAllLists([active, deleted], [work],
+        [new TaskTag('one', work.id, '出差'), new TaskTag('gone', 'missing', '出差')], '出差');
+      expect(result.count()).assertEqual(3);
+      expect(result.tasks[0].projectId).assertEqual(work.id);
+      expect(result.tags[0].id).assertEqual('one');
+    });
+
+    it('copies parent child tasks, checklist titles and relative days with new IDs on each apply', 0, () => {
+      const parent = new Task('parent', '出差准备', '备注', 'work', 'life', '2026-11-23', '09:00');
+      parent.endDate = '2026-11-24';
+      parent.endTime = '12:00';
+      parent.deadlineDate = '2026-11-27';
+      parent.checklistJson = '[{"id":"old","title":"打印","completed":true}]';
+      parent.remindersJson = '["08:45"]';
+      parent.completed = true;
+      const child = new Task('child', '打印确认', '', 'work');
+      child.parentId = parent.id;
+      expect(defaultTemplateDate([child, parent], 'work', '2026-11-26')).assertEqual('2026-11-23');
+      const template = buildListTemplate('模板', '2026-11-24', [child, parent], 'work');
+      expect(template.items[0].startOffsetDays).assertEqual(-1);
+      expect(template.items[1].parentKey).assertEqual(template.items[0].key);
+      let sequence = 0;
+      const allocate = (): string => { sequence += 1; return `new-${sequence}`; };
+      const first = instantiateListTemplate(template, 'first', '2026-12-01', allocate, 1000);
+      const second = instantiateListTemplate(template, 'second', '2026-12-01', allocate, 1001);
+      expect(first[0].scheduleDate).assertEqual('2026-11-30');
+      expect(first[0].endDate).assertEqual('2026-12-01');
+      expect(first[0].deadlineDate).assertEqual('2026-12-04');
+      expect(first[1].parentId).assertEqual(first[0].id);
+      expect(first[0].completed).assertFalse();
+      expect(second[0].id === first[0].id).assertFalse();
+      const check = decodeChecklistItems(first[0].checklistJson)[0];
+      expect(check.id === 'old').assertFalse();
+      expect(check.completed).assertFalse();
+      expect(check.title).assertEqual('打印');
+    });
+
+    it('uses custom column sort and real completion, preserving the old timestamp on repeat undo', 0, () => {
+      const source: BoardColumnsData = {
+        columns: [
+          { id: 'waiting', name: '待回复', color: '#4772FA', icon: '', sort: 20, isFixed: false },
+          { id: 'doing', name: '进行中', color: '#7EB5C4', icon: '', sort: 10, isFixed: true }
+        ]
+      };
+      const task = new Task('a', '旧归档');
+      task.kanbanStatus = 'waiting';
+      task.completed = true;
+      const groups = buildBoardGroups([task], source.columns);
+      expect(groups[1].column.id).assertEqual('doing');
+      expect(groups[2].column.name).assertEqual('待回复');
+      expect(groups[3].column.id).assertEqual(BOARD_COMPLETED);
+      expect(groups[3].tasks[0].id).assertEqual(task.id);
+
+      const series = new Task('series', '固定日程', '', 'inbox', 'life', '2026-11-26');
+      series.repeatJson = '{"enabled":true,"type":"daily"}';
+      const done = withRepeatBoardChange(series, '2026-11-26', BOARD_COMPLETED, true, 1000);
+      const moved = withRepeatBoardChange(done, '2026-11-26', 'waiting', false, 2000);
+      const restored = withRepeatBoardChange(moved, '2026-11-26', '', false, 3000, done);
+      const occurrence = repeatOccurrence(restored, '2026-11-26') as Task;
+      expect(occurrence.completed).assertTrue();
+      expect(occurrence.completedAt).assertEqual(1000);
+    });
+
+    it('keeps unrecognized board columns read-only until their metadata arrives', 0, () => {
+      const task = taskFromApiJson({
+        id: 'task', title: '原始列', projectId: 'work', kanbanColumnId: 'work__waiting__for_review'
+      }, [], 1) as Task;
+      expect(task.kanbanStatus).assertEqual('waiting__for_review');
+      expect(taskToApiJson(task, [], 'synthetic-device').kanbanColumnId).assertEqual('waiting__for_review');
+      const unloaded = buildBoardGroups([task], []);
+      expect(unloaded[0].tasks.length).assertEqual(0);
+      expect(unloaded[unloaded.length - 1].sourceOnly).assertTrue();
+      expect(unloaded[unloaded.length - 1].column.id).assertEqual(task.kanbanStatus);
+      const loaded = buildBoardGroups([task], [{
+        id: 'waiting__for_review', name: '等待审核', color: '', icon: '', sort: 5, isFixed: false
+      }]);
+      expect(loaded[1].column.name).assertEqual('等待审核');
+      expect(loaded[1].sourceOnly).assertFalse();
+      expect(loaded[1].tasks[0].id).assertEqual(task.id);
+    });
+
+    it('round trips organization and actual completion in JSON backup', 0, () => {
+      const task = new Task('t', '检查备份');
+      task.completed = true;
+      task.completedAt = 1795647600000;
+      const plan: DayPlanData = { items: [{ taskId: task.id }] };
+      const template: ListTemplateData = { name: '备份模板', items: [{ key: 't1', title: '事项' }] };
+      const reset: BoardColumnsData = { columns: [] };
+      const snapshot = new BackupSnapshot([task], [], [], [], [],
+        [{ id: '2026-11-26', data: plan }], [{ id: 'template-a', data: template }],
+        [{ id: 'inbox', data: reset }]);
+      const imported = decodeTaskBackup(encodeTaskBackup(snapshot));
+      expect((imported.dayPlans[0].data as DayPlanData).items[0].taskId).assertEqual(task.id);
+      expect((imported.listTemplates[0].data as ListTemplateData).name).assertEqual(template.name);
+      expect((imported.boardColumns[0].data as BoardColumnsData).columns.length).assertEqual(0);
+      expect(imported.tasks[0].completedAt).assertEqual(task.completedAt);
+    });
+  });
+}
