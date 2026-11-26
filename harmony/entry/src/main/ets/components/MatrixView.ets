@@ -1,3 +1,5 @@
+import { appearanceMatrixSections } from '../theme/AppearanceLayouts';
+import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import {
   QhBorder,
   QhMotion,
@@ -21,6 +23,7 @@ import { QhFloatingActionButton } from './QhPrimitives';
 
 @ComponentV2
 struct MatrixQuadrantView {
+  @Param stacked: boolean = false;
   @Param group: MatrixGroupData = new MatrixGroupData('', '', '', []);
   @Param today: string = '';
   @Param dark: boolean = false;
@@ -85,7 +88,7 @@ struct MatrixQuadrantView {
       width: QhBorder.hairline,
       color: qhColors(this.dark).interactiveOutline
     })
-    .borderRadius(QhRadius.md)
+    .borderRadius(qhRole('matrix', 'card').radius)
     .shadow({
       radius: 3,
       color: qhColors(this.dark).shadowSoft,
@@ -107,6 +110,25 @@ struct MatrixQuadrantView {
     .accessibilityGroup(true)
     .accessibilityRole(AccessibilityRoleType.BUTTON)
     .accessibilityText(`${task.title}，${this.metadata(task)}，打开任务编辑器`)
+  }
+
+  @Builder
+  tasksContent(reserveSpace: boolean) {
+    Column({ space: qhRole('matrix', 'card').gap }) {
+      if (this.group.tasks.length === 0) {
+        Text('暂无任务')
+          .fontSize(QhType.labelMediumSize)
+          .fontColor(qhColors(this.dark).ink)
+          .padding({ top: QhSpacing.xs, bottom: QhSpacing.sm })
+      } else {
+        ForEach(this.group.tasks, (task: Task) => {
+          this.taskCard(task)
+        }, (task: Task) => `${task.id}-${task.version}-${task.updatedAt}`)
+        if (reserveSpace) { Blank().height(84) }
+      }
+    }
+    .width('100%')
+    .padding({ left: QhSpacing.xs, right: QhSpacing.xs, bottom: QhSpacing.xs })
   }
 
   build() {
@@ -150,40 +172,25 @@ struct MatrixQuadrantView {
       .width('100%')
       .padding(QhSpacing.sm)
       .alignItems(VerticalAlign.Top)
-      if (this.group.tasks.length === 0) {
-        Column() {
-          Text('暂无任务')
-            .fontSize(QhType.labelMediumSize)
-            .fontColor(qhColors(this.dark).ink)
-        }
-        .layoutWeight(1)
-        .width('100%')
-        .justifyContent(FlexAlign.Center)
+      if (this.stacked) {
+        this.tasksContent(false)
       } else {
-        Scroll(this.scroller) {
-          Column({ space: QhSpacing.xs }) {
-            ForEach(this.group.tasks, (task: Task) => {
-              this.taskCard(task)
-            }, (task: Task) => `${task.id}-${task.version}-${task.updatedAt}`)
-            Row().height(84)
-          }
+        Scroll(this.scroller) { this.tasksContent(true) }
+          .layoutWeight(1)
           .width('100%')
-          .padding({ left: QhSpacing.xs, right: QhSpacing.xs, bottom: QhSpacing.xs })
-        }
-        .layoutWeight(1)
-        .width('100%')
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
+          .scrollBar(BarState.Off)
+          .edgeEffect(EdgeEffect.Spring)
       }
     }
-    .layoutWeight(1)
-    .height('100%')
+    .layoutWeight(this.stacked ? 0 : 1)
+    .width(this.stacked ? '100%' : undefined)
+    .height(this.stacked ? undefined : '100%')
     .backgroundColor(this.panelColor)
     .border({
       width: QhBorder.hairline,
       color: qhWithAlpha(this.accentColor, '2E')
     })
-    .borderRadius(QhRadius.xl)
+    .borderRadius(qhRole('matrix', 'quadrant').radius)
     .clip(true)
     .accessibilityText(`${this.group.title}，${this.group.tasks.length} 项`)
   }
@@ -191,6 +198,12 @@ struct MatrixQuadrantView {
 
 @ComponentV2
 export struct MatrixView {
+  @Provider('qhAppearancePage') appearancePage: string = 'matrix';
+  @Local viewportWidth: number = 390;
+
+  private stacked(): boolean {
+    return appearanceMatrixSections(qhAppearance('matrix').layout('matrix'), this.viewportWidth, this.largeFont);
+  }
   @Param tasks: Task[] = [];
   @Param today: string = '';
   @Param dark: boolean = false;
@@ -218,7 +231,7 @@ export struct MatrixView {
   }
 
   private backgroundFor(groupId: string): string {
-    const colors = qhColors(this.dark);
+    const colors = qhRoleColors(this.dark, 'matrix', 'quadrant');
     if (groupId === 'importantUrgent') {
       return colors.redSoft;
     }
@@ -235,6 +248,7 @@ export struct MatrixView {
   quadrant(index: number) {
     MatrixQuadrantView({
       group: this.board.groups[index],
+      stacked: this.stacked(),
       today: this.today,
       dark: this.dark,
       largeFont: this.largeFont,
@@ -248,14 +262,14 @@ export struct MatrixView {
 
   @Builder
   boardGrid() {
-    Column({ space: QhSpacing.xs }) {
-      Row({ space: QhSpacing.xs }) {
+    Column({ space: qhRole('matrix', 'quadrant').gap }) {
+      Row({ space: qhRole('matrix', 'quadrant').gap }) {
         this.quadrant(0)
         this.quadrant(1)
       }
       .layoutWeight(1)
       .width('100%')
-      Row({ space: QhSpacing.xs }) {
+      Row({ space: qhRole('matrix', 'quadrant').gap }) {
         this.quadrant(2)
         this.quadrant(3)
       }
@@ -275,7 +289,22 @@ export struct MatrixView {
   build() {
     Stack({ alignContent: Alignment.BottomEnd }) {
       Column() {
-        this.boardGrid()
+        if (this.stacked()) {
+          Scroll() {
+            Column({ space: qhRole('matrix', 'quadrant').gap }) {
+              ForEach(this.board.groups, (group: MatrixGroupData, index: number) => {
+                this.quadrant(index)
+              }, (group: MatrixGroupData) => group.id)
+              Blank().height(84)
+            }
+            .width('100%')
+            .padding(QhSpacing.sm)
+          }
+          .layoutWeight(1)
+          .width('100%')
+        } else {
+          this.boardGrid()
+        }
       }
       .width('100%')
       .height('100%')
@@ -289,5 +318,6 @@ export struct MatrixView {
     }
     .width('100%')
     .height('100%')
+    .onAreaChange((_old: Area, area: Area) => { this.viewportWidth = Number(area.width); })
   }
 }

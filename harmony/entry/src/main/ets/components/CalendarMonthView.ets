@@ -1,3 +1,4 @@
+import { qhOrder, qhRole } from '../theme/AppearanceTheme';
 import {
   QhControl,
   QhRadius,
@@ -51,7 +52,8 @@ export struct CalendarMonthView {
   @Event onOpenExternalEvent: (event: ExternalCalendarEvent) => void =
     (event: ExternalCalendarEvent) => {};
 
-  private monthData(): CalendarMonthData {
+  @Computed
+  get monthSnapshot(): CalendarMonthData {
     return buildCalendarMonth(this.tasks, this.month, this.selectedDate, this.today);
   }
 
@@ -60,7 +62,7 @@ export struct CalendarMonthView {
   }
 
   private totalMonthItems(): number {
-    return this.monthData().totalTasks + this.externalMonthCount();
+    return this.monthSnapshot.totalTasks + this.externalMonthCount();
   }
 
   private selectedExternalEvents(): ExternalCalendarEvent[] {
@@ -68,7 +70,7 @@ export struct CalendarMonthView {
   }
 
   private selectedItemCount(): number {
-    return this.monthData().selectedTasks.length + this.selectedExternalEvents().length;
+    return this.monthSnapshot.selectedTasks.length + this.selectedExternalEvents().length;
   }
 
   @Builder
@@ -121,7 +123,7 @@ export struct CalendarMonthView {
       } else {
         Scroll() {
           Column() {
-            ForEach(this.monthData().selectedTasks, (task: Task) => {
+            ForEach(this.monthSnapshot.selectedTasks, (task: Task) => {
               QhTaskRow({
                 task: task,
                 categories: this.categories,
@@ -197,57 +199,73 @@ export struct CalendarMonthView {
     .padding(QhSpacing.xs)
   }
 
+  @Builder
+  monthGrid() {
+    if (this.styleMode === CalendarMonthStyle.simple) {
+      Column() {
+        this.simpleMonthBody()
+      }
+      .layoutWeight(1)
+      .width('100%')
+    } else {
+      Column() {
+        QhCalendarMonthGrid({
+          monthData: this.monthSnapshot,
+          externalEvents: this.externalEvents,
+          categories: this.categories,
+          dark: this.dark,
+          today: this.today,
+          selectedDate: this.selectedDate,
+          expandedDate: this.expandedDate,
+          maxTasksPerDay: this.maxTasksPerDay,
+          maxTitleChars: this.maxTitleChars,
+          calendarTaskFontScale: this.calendarTaskFontScale,
+          onSelectDate: (date: string) => {
+            this.onSelectDate(date);
+          },
+          onShiftMonth: (delta: number) => {
+            this.onShiftMonth(delta);
+          },
+          onEditTask: (task: Task) => {
+            this.onEditTask(task);
+          },
+          onToggleTask: (task: Task) => {
+            this.onToggleTask(task);
+          },
+          onSkipTask: (task: Task) => {
+            this.onSkipTask(task);
+          },
+          onOpenExternalEvent: (event: ExternalCalendarEvent) => {
+            this.onOpenExternalEvent(event);
+          },
+          onAddTask: (date: string) => {
+            this.onAddTask(date);
+          },
+          onCloseExpanded: () => {
+            this.onCloseExpanded();
+          }
+        })
+      }
+      .layoutWeight(1)
+      .width('100%')
+    }
+  }
+
   build() {
     Stack({ alignContent: Alignment.BottomEnd }) {
       Column() {
-        if (this.styleMode === CalendarMonthStyle.simple) {
-          Column() {
-            this.simpleMonthBody()
+        ForEach(qhOrder('calendar'), (slot: string) => {
+          if (slot === 'summary') {
+            Text(`${Number(this.month.substring(5))} 月 · ${this.totalMonthItems()} 项日程`)
+              .width('100%')
+              .fontSize(QhType.labelMediumSize)
+              .fontColor(qhColors(this.dark).mutedStrong)
+              .padding({ left: QhSpacing.sm, right: QhSpacing.sm,
+                top: qhRole('calendar', 'heading').gap, bottom: qhRole('calendar', 'heading').gap })
+          } else {
+            this.monthGrid()
           }
-          .layoutWeight(1)
-          .width('100%')
-        } else {
-          Column() {
-            QhCalendarMonthGrid({
-              monthData: this.monthData(),
-              externalEvents: this.externalEvents,
-              categories: this.categories,
-              dark: this.dark,
-              today: this.today,
-              selectedDate: this.selectedDate,
-              expandedDate: this.expandedDate,
-              maxTasksPerDay: this.maxTasksPerDay,
-              maxTitleChars: this.maxTitleChars,
-              calendarTaskFontScale: this.calendarTaskFontScale,
-              onSelectDate: (date: string) => {
-                this.onSelectDate(date);
-              },
-              onShiftMonth: (delta: number) => {
-                this.onShiftMonth(delta);
-              },
-              onEditTask: (task: Task) => {
-                this.onEditTask(task);
-              },
-              onToggleTask: (task: Task) => {
-                this.onToggleTask(task);
-              },
-              onSkipTask: (task: Task) => {
-                this.onSkipTask(task);
-              },
-              onOpenExternalEvent: (event: ExternalCalendarEvent) => {
-                this.onOpenExternalEvent(event);
-              },
-              onAddTask: (date: string) => {
-                this.onAddTask(date);
-              },
-              onCloseExpanded: () => {
-                this.onCloseExpanded();
-              }
-            })
-          }
-          .layoutWeight(1)
-          .width('100%')
-        }
+        }, (slot: string) => slot)
       }
       .width('100%')
       .height('100%')

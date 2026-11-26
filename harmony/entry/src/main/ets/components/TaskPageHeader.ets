@@ -1,3 +1,4 @@
+import { qhAppearance, qhRole } from '../theme/AppearanceTheme';
 import {
   QhBorder,
   QhControl,
@@ -17,6 +18,14 @@ export const TASK_SELECTION_HEADING: string = 'qh-task-selection-heading';
 
 @ComponentV2
 export struct TaskPageHeader {
+  @Param page: string = '';
+  @Provider('qhAppearancePage') appearancePage: string = '';
+
+  aboutToAppear(): void { this.updateAppearancePage(); }
+
+  @Monitor('page')
+  updateAppearancePage(): void { this.appearancePage = this.page; }
+
   @Param title: string = '';
   @Param dateLabel: string = '';
   @Param pendingCount: number = 0;
@@ -106,6 +115,7 @@ export struct TaskPageHeader {
     }
     .width('100%')
     .backgroundColor(qhColors(this.dark).surface)
+    .borderRadius(qhRole(this.appearancePage, 'top').radius)
   }
 
   @Builder
@@ -127,7 +137,8 @@ export struct TaskPageHeader {
         .lineHeight(QhType.headlineLine)
         .fontWeight(QhWeights.bold)
         .fontColor(qhColors(this.dark).ink)
-        .maxLines(1)
+        .maxLines(2)
+        .textAlign(qhAppearance(this.appearancePage).layout('title') === 'centre' ? TextAlign.Center : TextAlign.Start)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
       QhIconButton({
         icon: 'search',
@@ -208,7 +219,7 @@ export struct TaskPageHeader {
           this.onOpenFilter();
         }
       })
-    } else {
+    } else if (qhAppearance(this.appearancePage).layout('divider') === 'inset') {
       Row()
         .width('100%')
         .height(QhBorder.hairline)

@@ -1,3 +1,5 @@
+import { appearanceInlineQuick } from '../theme/AppearanceLayouts';
+import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { uiAppearance } from '@kit.ArkUI';
 import {
   QhControl,
@@ -36,6 +38,8 @@ import {
 
 @ComponentV2
 export struct TaskQuickAddSheet {
+  @Provider('qhAppearancePage') appearancePage: string = 'today';
+  @Local panelWidth: number = 390;
   @Param projects: TaskProject[] = [];
   @Param categories: TaskCategory[] = [];
   @Param tags: TaskTag[] = [];
@@ -779,8 +783,8 @@ export struct TaskQuickAddSheet {
                       ? qhColors(this.dark).muted
                       : qhColors(this.dark).ink)
                     .placeholderColor(qhColors(this.dark).mutedStrong)
-                    .caretColor(qhColors(this.dark).primary)
-                    .selectedBackgroundColor(qhColors(this.dark).primary)
+                    .caretColor(qhRoleColors(this.dark, 'today', 'input').primary)
+                    .selectedBackgroundColor(qhRoleColors(this.dark, 'today', 'input').primarySoft)
                     .backgroundColor(qhColors(this.dark).transparent)
                     .border({ width: 0 })
                     .padding(0)
@@ -888,8 +892,8 @@ export struct TaskQuickAddSheet {
       .fontWeight(QhWeights.semibold)
       .fontColor(qhColors(this.dark).ink)
       .placeholderColor(qhColors(this.dark).mutedStrong)
-      .caretColor(qhColors(this.dark).primary)
-      .selectedBackgroundColor(qhColors(this.dark).primary)
+      .caretColor(qhRoleColors(this.dark, 'today', 'input').primary)
+      .selectedBackgroundColor(qhRoleColors(this.dark, 'today', 'input').primarySoft)
       .backgroundColor(qhColors(this.dark).transparent)
       .border({ width: 0 })
       .padding(0)
@@ -915,8 +919,8 @@ export struct TaskQuickAddSheet {
       .lineHeight(QhType.bodyMediumLine)
       .fontColor(qhColors(this.dark).ink)
       .placeholderColor(qhColors(this.dark).mutedStrong)
-      .caretColor(qhColors(this.dark).primary)
-      .selectedBackgroundColor(qhColors(this.dark).primary)
+      .caretColor(qhRoleColors(this.dark, 'today', 'input').primary)
+      .selectedBackgroundColor(qhRoleColors(this.dark, 'today', 'input').primarySoft)
       .backgroundColor(qhColors(this.dark).transparent)
       .border({ width: 0 })
       .padding(0)
@@ -927,6 +931,16 @@ export struct TaskQuickAddSheet {
       .onChange((value: string) => {
         this.note = value;
       })
+  }
+
+  private inlineAdd(): boolean {
+    return appearanceInlineQuick(qhAppearance('today').layout('quick'), this.panelWidth, this.largeFont);
+  }
+
+  @Builder
+  addAction(wide: boolean) {
+    QhButton({ label: '添加任务', tone: 'primary', dark: this.dark, stretch: wide,
+      isEnabled: this.canSave(), onTap: () => { this.save(); } })
   }
 
   @Builder
@@ -950,28 +964,31 @@ export struct TaskQuickAddSheet {
       }
       .width('100%')
       .constraintSize({ maxHeight: this.largeFont ? 250 : 180 })
-      Column({ space: QhSpacing.xs }) {
-        this.toolRow()
-        Row() {
-          Blank()
-          QhButton({
-            label: '添加任务',
-            tone: 'primary',
-            dark: this.dark,
-            isEnabled: this.canSave(),
-            onTap: () => {
-              this.save();
-            }
-          })
+      Column({ space: qhRole('today', 'sheet').gap }) {
+        if (this.inlineAdd()) {
+          Row({ space: QhSpacing.xs }) {
+            Scroll() { this.toolRow() }
+              .scrollable(ScrollDirection.Horizontal)
+              .scrollBar(BarState.Off)
+              .layoutWeight(1)
+            this.addAction(false)
+          }
+          .width('100%')
+        } else {
+          Scroll() { this.toolRow() }
+            .width('100%')
+            .scrollable(ScrollDirection.Horizontal)
+            .scrollBar(BarState.Off)
+          this.addAction(true)
         }
-        .width('100%')
       }
       .width('100%')
       .padding({ left: 14, right: 16, top: 4, bottom: 10 })
     }
     .width('100%')
     .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius({ topLeft: QhRadius.pill, topRight: QhRadius.pill })
+    .borderRadius({ topLeft: qhRole('today', 'sheet').radius, topRight: qhRole('today', 'sheet').radius })
+    .onAreaChange((_old: Area, area: Area) => { this.panelWidth = Number(area.width); })
     .onClick(() => {
     })
     .shadow({

@@ -1,9 +1,11 @@
+import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { QhBorder, QhColors, QhControl, QhMotion, QhOpacity, QhRadius, QhSpacing, QhType, QhWeights,
-  qhAccentContent, qhColors } from '../theme/QinghuiTheme';
+  qhAccentContent, qhContrast } from '../theme/QinghuiTheme';
 import { QhIcon } from './QhIcon';
 
 @ComponentV2
 export struct QhButton {
+  @Consumer('qhAppearancePage') appearancePage: string = '';
   @Param label: string = '';
   @Param tone: string = 'primary';
   @Param dark: boolean = false;
@@ -12,6 +14,7 @@ export struct QhButton {
   @Param stretch: boolean = false;
   @Event onTap: () => void = () => {};
   @Local pressed: boolean = false;
+  @Local focused: boolean = false;
 
   private computeForeground(colors: QhColors): string {
     if (this.tone === 'secondary') {
@@ -19,6 +22,9 @@ export struct QhButton {
     }
     if (this.tone === 'dangerOutline') {
       return colors.highRed;
+    }
+    if (this.tone === 'danger') {
+      return qhContrast(colors.surface, colors.highRed) >= qhContrast(colors.ink, colors.highRed) ? colors.surface : colors.ink;
     }
     return colors.onPrimary;
   }
@@ -41,29 +47,30 @@ export struct QhButton {
       if (this.loading) {
         Row({ space: 3 }) {
           Row().width(4).height(4).borderRadius(2)
-            .backgroundColor(this.computeForeground(qhColors(this.dark)))
+            .backgroundColor(this.computeForeground(qhRoleColors(this.dark, this.appearancePage, 'button')))
           Row().width(4).height(4).borderRadius(2)
-            .backgroundColor(this.computeForeground(qhColors(this.dark)))
+            .backgroundColor(this.computeForeground(qhRoleColors(this.dark, this.appearancePage, 'button')))
           Row().width(4).height(4).borderRadius(2)
-            .backgroundColor(this.computeForeground(qhColors(this.dark)))
+            .backgroundColor(this.computeForeground(qhRoleColors(this.dark, this.appearancePage, 'button')))
         }
       }
       Text(this.label)
         .fontSize(QhType.labelLargeSize)
         .fontWeight(QhWeights.semibold)
-        .fontColor(this.computeForeground(qhColors(this.dark)))
-        .maxLines(1)
+        .fontColor(this.computeForeground(qhRoleColors(this.dark, this.appearancePage, 'button')))
+        .textAlign(TextAlign.Center)
     }
-    .height(QhControl.minTouch)
+    .constraintSize({ minHeight: QhControl.minTouch })
     .width(this.stretch ? '100%' : undefined)
-    .padding({ left: QhSpacing.lg, right: QhSpacing.lg })
+    .padding({ left: qhRole(this.appearancePage, 'button').gap + QhSpacing.xxs, right: qhRole(this.appearancePage, 'button').gap + QhSpacing.xxs,
+      top: QhSpacing.xs, bottom: QhSpacing.xs })
     .justifyContent(FlexAlign.Center)
-    .backgroundColor(this.computeBackground(qhColors(this.dark)))
+    .backgroundColor(this.computeBackground(qhRoleColors(this.dark, this.appearancePage, 'button')))
     .border({
-      width: this.tone === 'dangerOutline' || this.tone === 'secondary' ? QhBorder.hairline : 0,
-      color: this.tone === 'dangerOutline' ? qhColors(this.dark).highRed : qhColors(this.dark).interactiveOutline
+      width: this.focused ? QhBorder.focus : 0,
+      color: this.tone === 'primary' ? qhRoleColors(this.dark, this.appearancePage, 'button').onPrimary : qhRoleColors(this.dark, this.appearancePage, 'button').primary
     })
-    .borderRadius(QhRadius.button)
+    .borderRadius(qhRole(this.appearancePage, 'button').radius)
     .opacity(this.isEnabled && !this.loading ? 1 : QhOpacity.disabled)
     .scale({ x: this.pressed ? QhMotion.pressedScale : 1, y: this.pressed ? QhMotion.pressedScale : 1 })
     .animation({ duration: QhMotion.pressMs })
@@ -82,33 +89,39 @@ export struct QhButton {
         this.onTap();
       }
     })
+    .focusable(this.isEnabled)
+    .onFocus(() => { this.focused = true; })
+    .onBlur(() => { this.focused = false; })
     .accessibilityText(this.label)
   }
 }
 
 @ComponentV2
 export struct QhTextButton {
+  @Consumer('qhAppearancePage') appearancePage: string = '';
   @Param label: string = '';
   @Param tone: string = 'default';
   @Param dark: boolean = false;
   @Param isEnabled: boolean = true;
   @Event onTap: () => void = () => {};
   @Local pressed: boolean = false;
+  @Local focused: boolean = false;
 
   build() {
     Row() {
       Text(this.label)
         .fontSize(QhType.labelLargeSize)
         .fontWeight(QhWeights.semibold)
-        .fontColor(this.tone === 'danger' ? qhColors(this.dark).highRed :
-          qhAccentContent(qhColors(this.dark), this.dark))
+        .fontColor(this.tone === 'danger' ? qhRoleColors(this.dark, this.appearancePage, 'button').highRed :
+          qhAccentContent(qhRoleColors(this.dark, this.appearancePage, 'button'), this.dark))
     }
-    .height(QhControl.minTouch)
-    .padding({ left: QhSpacing.sm, right: QhSpacing.sm })
+    .constraintSize({ minHeight: QhControl.minTouch })
+    .padding({ left: qhRole(this.appearancePage, 'button').gap, right: qhRole(this.appearancePage, 'button').gap })
     .alignItems(VerticalAlign.Center)
     .justifyContent(FlexAlign.Center)
-    .borderRadius(QhRadius.button)
-    .backgroundColor(this.pressed ? qhColors(this.dark).primarySoft : qhColors(this.dark).transparent)
+    .borderRadius(qhRole(this.appearancePage, 'button').radius)
+    .border({ width: this.focused ? QhBorder.focus : 0, color: qhRoleColors(this.dark, this.appearancePage, 'button').primary })
+    .backgroundColor(this.pressed ? qhRoleColors(this.dark, this.appearancePage, 'button').primarySoft : qhRoleColors(this.dark, this.appearancePage, 'button').transparent)
     .opacity(this.isEnabled ? 1 : QhOpacity.disabled)
     .onTouch((event: TouchEvent) => {
       if (!this.isEnabled) {
@@ -125,12 +138,16 @@ export struct QhTextButton {
         this.onTap();
       }
     })
+    .focusable(this.isEnabled)
+    .onFocus(() => { this.focused = true; })
+    .onBlur(() => { this.focused = false; })
     .accessibilityText(this.label)
   }
 }
 
 @ComponentV2
 export struct QhIconButton {
+  @Consumer('qhAppearancePage') appearancePage: string = '';
   @Param icon: string = 'plus';
   @Param label: string = '';
   @Param focusId: string = '';
@@ -143,6 +160,7 @@ export struct QhIconButton {
   @Param iconSize: number = QhControl.iconMd;
   @Event onTap: () => void = () => {};
   @Local pressed: boolean = false;
+  @Local focused: boolean = false;
 
   build() {
     Stack({ alignContent: Alignment.Center }) {
@@ -150,16 +168,17 @@ export struct QhIconButton {
         name: this.icon,
         color: this.iconColor.length > 0
           ? this.iconColor
-          : qhColors(this.dark, this.palette).mutedStrong,
+          : qhRoleColors(this.dark, this.appearancePage, 'icon', this.palette).mutedStrong,
         iconSize: this.iconSize
       })
     }
     .id(this.focusId)
-    .width(this.buttonSize)
-    .height(this.buttonSize)
-    .borderRadius(this.buttonSize)
+    .width(Math.max(this.buttonSize, QhControl.minTouch))
+    .height(Math.max(this.buttonSize, QhControl.minTouch))
+    .borderRadius(qhRole(this.appearancePage, 'icon').radius)
+    .border({ width: this.focused ? QhBorder.focus : 0, color: qhRoleColors(this.dark, this.appearancePage, 'icon').primary })
     .backgroundColor(this.pressed || this.active
-      ? qhColors(this.dark, this.palette).primarySoft : qhColors(this.dark, this.palette).transparent)
+      ? qhRoleColors(this.dark, this.appearancePage, 'icon', this.palette).primarySoft : qhRoleColors(this.dark, this.appearancePage, 'icon', this.palette).transparent)
     .opacity(this.isEnabled ? 1 : QhOpacity.disabled)
     .scale({
       x: this.pressed ? QhMotion.iconPressedScale : 1,
@@ -182,6 +201,8 @@ export struct QhIconButton {
       }
     })
     .focusable(this.isEnabled)
+    .onFocus(() => { this.focused = true; })
+    .onBlur(() => { this.focused = false; })
     .accessibilityGroup(true)
     .accessibilityRole(AccessibilityRoleType.BUTTON)
     .accessibilityText(this.label.length > 0 ? this.label : this.icon)
@@ -190,6 +211,10 @@ export struct QhIconButton {
 
 @ComponentV2
 export struct QhFloatingActionButton {
+  @Consumer('qhAppearancePage') appearancePage: string = '';
+  @Param page: string = '';
+
+  private scope(): string { return this.page || this.appearancePage; }
   @Param dark: boolean = false;
   @Param isEnabled: boolean = true;
   @Event onTap: () => void = () => {};
@@ -197,13 +222,13 @@ export struct QhFloatingActionButton {
 
   build() {
     Stack({ alignContent: Alignment.Center }) {
-      QhIcon({ name: 'add', color: qhColors(this.dark).onPrimary, iconSize: QhControl.iconLg })
+      QhIcon({ name: 'add', color: qhRoleColors(this.dark, this.scope(), 'fab').onPrimary, iconSize: QhControl.iconLg })
     }
     .width(56)
     .height(56)
-    .borderRadius(28)
-    .backgroundColor(this.pressed ? qhColors(this.dark).primaryPressed : qhColors(this.dark).primary)
-    .shadow({ radius: 10, color: qhColors(this.dark).shadowMedium, offsetX: 0, offsetY: 4 })
+    .borderRadius(qhRole(this.scope(), 'fab').radius)
+    .backgroundColor(this.pressed ? qhRoleColors(this.dark, this.scope(), 'fab').primaryPressed : qhRoleColors(this.dark, this.scope(), 'fab').primary)
+    .shadow({ radius: 10, color: qhRoleColors(this.dark, this.scope(), 'fab').shadowMedium, offsetX: 0, offsetY: 4 })
     .opacity(this.isEnabled ? 1 : QhOpacity.disabled)
     .scale({ x: this.pressed ? 0.94 : 1, y: this.pressed ? 0.94 : 1 })
     .animation({ duration: QhMotion.pressMs })
@@ -228,6 +253,7 @@ export struct QhFloatingActionButton {
 
 @ComponentV2
 export struct QhChip {
+  @Consumer('qhAppearancePage') appearancePage: string = '';
   @Param label: string = '';
   @Param selected: boolean = false;
   @Param dark: boolean = false;
@@ -235,13 +261,14 @@ export struct QhChip {
   @Param outlined: boolean = false;
   @Event onTap: () => void = () => {};
   @Local pressed: boolean = false;
+  @Local focused: boolean = false;
 
   private chipBackground(colors: QhColors): string {
     if (this.selected) {
       return colors.primarySoft;
     }
     if (this.outlined) {
-      return this.pressed ? colors.line : colors.surface;
+      return this.pressed ? colors.line : colors.canvas;
     }
     return colors.canvas;
   }
@@ -252,31 +279,29 @@ export struct QhChip {
         .layoutWeight(this.outlined ? 1 : 0)
         .fontSize(QhType.labelLargeSize)
         .fontWeight(QhWeights.medium)
-        .fontColor(this.selected ? qhAccentContent(qhColors(this.dark), this.dark)
-          : (this.outlined ? qhColors(this.dark).ink : qhColors(this.dark).mutedStrong))
+        .fontColor(this.selected ? qhAccentContent(qhRoleColors(this.dark, this.appearancePage, 'chip'), this.dark)
+          : (this.outlined ? qhRoleColors(this.dark, this.appearancePage, 'chip').ink : qhRoleColors(this.dark, this.appearancePage, 'chip').mutedStrong))
         .maxLines(this.outlined ? 2 : 1)
       if (this.outlined) {
-        QhIcon({ name: 'check', color: qhAccentContent(qhColors(this.dark), this.dark), iconSize: QhControl.iconSm })
+        QhIcon({ name: 'check', color: qhAccentContent(qhRoleColors(this.dark, this.appearancePage, 'chip'), this.dark), iconSize: QhControl.iconSm })
           .visibility(this.selected ? Visibility.Visible : Visibility.Hidden)
       }
     }
     .width(this.outlined ? '100%' : undefined)
-    .height(this.outlined ? undefined : QhControl.minTouch)
+
     .constraintSize({ minHeight: QhControl.minTouch })
     .padding({
-      left: this.outlined ? QhSpacing.sm : 14,
-      right: this.outlined ? QhSpacing.sm : 14,
+      left: qhRole(this.appearancePage, 'chip').gap,
+      right: qhRole(this.appearancePage, 'chip').gap,
       top: this.outlined ? QhSpacing.xs : 0,
       bottom: this.outlined ? QhSpacing.xs : 0
     })
     .alignItems(VerticalAlign.Center)
-    .borderRadius(QhRadius.chip)
-    .backgroundColor(this.chipBackground(qhColors(this.dark)))
+    .borderRadius(qhRole(this.appearancePage, 'chip').radius)
+    .backgroundColor(this.chipBackground(qhRoleColors(this.dark, this.appearancePage, 'chip')))
     .border({
-      width: this.selected && !this.outlined ? 0 : QhBorder.hairline,
-      color: this.outlined
-        ? (this.selected ? qhAccentContent(qhColors(this.dark), this.dark) : qhColors(this.dark).interactiveOutline)
-        : qhColors(this.dark).line
+      width: this.focused ? QhBorder.focus : (this.selected && this.outlined ? QhBorder.hairline : 0),
+      color: qhAccentContent(qhRoleColors(this.dark, this.appearancePage, 'chip'), this.dark)
     })
     .opacity(this.isEnabled ? 1 : QhOpacity.disabled)
     .scale({ x: this.pressed ? 0.96 : 1, y: this.pressed ? 0.96 : 1 })
@@ -297,6 +322,8 @@ export struct QhChip {
       }
     })
     .focusable(this.isEnabled)
+    .onFocus(() => { this.focused = true; })
+    .onBlur(() => { this.focused = false; })
     .accessibilityGroup(true)
     .accessibilityRole(AccessibilityRoleType.BUTTON)
     .accessibilityText(this.label)
@@ -306,6 +333,7 @@ export struct QhChip {
 
 @ComponentV2
 export struct QhFilterChip {
+  @Consumer('qhAppearancePage') appearancePage: string = '';
   @Param label: string = '';
   @Param selected: boolean = false;
   @Param dark: boolean = false;
@@ -314,6 +342,7 @@ export struct QhFilterChip {
   @Param compact: boolean = false;
   @Event onTap: () => void = () => {};
   @Local pressed: boolean = false;
+  @Local focused: boolean = false;
 
   build() {
     Row({ space: 6 }) {
@@ -321,8 +350,8 @@ export struct QhFilterChip {
         QhIcon({
           name: this.leadingIcon,
           color: this.selected
-            ? qhAccentContent(qhColors(this.dark), this.dark)
-            : qhColors(this.dark).mutedStrong,
+            ? qhAccentContent(qhRoleColors(this.dark, this.appearancePage, 'chip'), this.dark)
+            : qhRoleColors(this.dark, this.appearancePage, 'chip').mutedStrong,
           iconSize: QhControl.iconSm
         })
       }
@@ -330,21 +359,21 @@ export struct QhFilterChip {
         .fontSize(QhType.labelLargeSize)
         .fontWeight(QhWeights.medium)
         .fontColor(this.selected
-          ? qhAccentContent(qhColors(this.dark), this.dark)
-          : qhColors(this.dark).mutedStrong)
+          ? qhAccentContent(qhRoleColors(this.dark, this.appearancePage, 'chip'), this.dark)
+          : qhRoleColors(this.dark, this.appearancePage, 'chip').mutedStrong)
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
     }
-    .height(this.compact ? QhControl.compactChipHeight : QhControl.minTouch)
-    .padding({ left: 14, right: 14 })
+    .constraintSize({ minHeight: QhControl.minTouch })
+    .padding({ left: qhRole(this.appearancePage, 'chip').gap, right: qhRole(this.appearancePage, 'chip').gap })
     .alignItems(VerticalAlign.Center)
-    .borderRadius(QhRadius.chip)
+    .borderRadius(qhRole(this.appearancePage, 'chip').radius)
     .backgroundColor(this.selected
-      ? qhColors(this.dark).primarySoft
-      : qhColors(this.dark).canvas)
+      ? qhRoleColors(this.dark, this.appearancePage, 'chip').primarySoft
+      : qhRoleColors(this.dark, this.appearancePage, 'chip').canvas)
     .border({
-      width: this.selected ? 0 : QhBorder.hairline,
-      color: qhColors(this.dark).line
+      width: this.focused ? QhBorder.focus : 0,
+      color: qhRoleColors(this.dark, this.appearancePage, 'chip').primary
     })
     .opacity(this.isEnabled ? 1 : QhOpacity.disabled)
     .scale({
@@ -367,6 +396,9 @@ export struct QhFilterChip {
         this.onTap();
       }
     })
+    .focusable(this.isEnabled)
+    .onFocus(() => { this.focused = true; })
+    .onBlur(() => { this.focused = false; })
     .accessibilityText(this.label)
     .accessibilitySelected(this.selected)
   }
@@ -374,6 +406,7 @@ export struct QhFilterChip {
 
 @ComponentV2
 export struct QhTaskCheckbox {
+  @Consumer('qhAppearancePage') appearancePage: string = '';
   @Param checked: boolean = false;
   @Param indeterminate: boolean = false;
   @Param dark: boolean = false;
@@ -388,27 +421,27 @@ export struct QhTaskCheckbox {
       Row()
         .width(QhControl.taskCheckInner)
         .height(QhControl.taskCheckInner)
-        .borderRadius(QhControl.taskCheckInner / 2)
+        .borderRadius(qhRole(this.appearancePage, 'check').radius)
         .backgroundColor(this.checked || this.indeterminate
-          ? (this.primary ? qhColors(this.dark).primary : qhColors(this.dark).green)
-          : qhColors(this.dark).transparent)
+          ? (this.primary || qhRole(this.appearancePage, 'check').accent.length > 0 ? qhRoleColors(this.dark, this.appearancePage, 'check').primary : qhRoleColors(this.dark, this.appearancePage, 'check').green)
+          : qhRoleColors(this.dark, this.appearancePage, 'check').transparent)
         .border({
           width: this.checked || this.indeterminate ? 0 : QhBorder.focus,
-          color: this.primary ? qhColors(this.dark).primary : qhColors(this.dark).muted
+          color: this.primary || qhRole(this.appearancePage, 'check').accent.length > 0 ? qhRoleColors(this.dark, this.appearancePage, 'check').primary : qhRoleColors(this.dark, this.appearancePage, 'check').mutedStrong
         })
       if (this.checked) {
-        QhIcon({ name: 'check', color: qhColors(this.dark).onPrimary, iconSize: 16 })
+        QhIcon({ name: 'check', color: qhRoleColors(this.dark, this.appearancePage, 'check').onPrimary, iconSize: 16 })
       } else if (this.indeterminate) {
         Row()
           .width(9)
           .height(2)
           .borderRadius(1)
-          .backgroundColor(qhColors(this.dark).onPrimary)
+          .backgroundColor(qhRoleColors(this.dark, this.appearancePage, 'check').onPrimary)
       }
     }
-    .width(QhControl.taskCheckTouch)
-    .height(QhControl.taskCheckTouch)
-    .borderRadius(QhControl.taskCheckTouch / 2)
+    .width(QhControl.minTouch)
+    .height(QhControl.minTouch)
+    .borderRadius(QhControl.minTouch / 2)
     .scale({ x: this.pressed ? QhMotion.iconPressedScale : 1, y: this.pressed ? QhMotion.iconPressedScale : 1 })
     .animation({ duration: QhMotion.pressMs })
     .opacity(this.isEnabled ? 1 : QhOpacity.disabled)
@@ -435,6 +468,7 @@ export struct QhTaskCheckbox {
 
 @ComponentV2
 export struct QhCheckbox {
+  @Consumer('qhAppearancePage') appearancePage: string = '';
   @Param checked: boolean = false;
   @Param indeterminate: boolean = false;
   @Param dark: boolean = false;
@@ -446,22 +480,22 @@ export struct QhCheckbox {
       Row()
         .width(20)
         .height(20)
-        .borderRadius(6)
+        .borderRadius(qhRole(this.appearancePage, 'check').radius)
         .backgroundColor(this.checked || this.indeterminate
-          ? qhColors(this.dark).primary
-          : qhColors(this.dark).transparent)
+          ? qhRoleColors(this.dark, this.appearancePage, 'check').primary
+          : qhRoleColors(this.dark, this.appearancePage, 'check').transparent)
         .border({
           width: this.checked || this.indeterminate ? 0 : QhBorder.focus,
-          color: qhColors(this.dark).line
+          color: qhRoleColors(this.dark, this.appearancePage, 'check').mutedStrong
         })
       if (this.checked) {
-        QhIcon({ name: 'check', color: qhColors(this.dark).onPrimary, iconSize: 15 })
+        QhIcon({ name: 'check', color: qhRoleColors(this.dark, this.appearancePage, 'check').onPrimary, iconSize: 15 })
       } else if (this.indeterminate) {
         Row()
           .width(9)
           .height(2)
           .borderRadius(1)
-          .backgroundColor(qhColors(this.dark).onPrimary)
+          .backgroundColor(qhRoleColors(this.dark, this.appearancePage, 'check').onPrimary)
       }
     }
     .width(QhControl.minTouch)
@@ -479,6 +513,7 @@ export struct QhCheckbox {
 
 @ComponentV2
 export struct QhSwitch {
+  @Consumer('qhAppearancePage') appearancePage: string = '';
   @Param checked: boolean = false;
   @Param dark: boolean = false;
   @Param isEnabled: boolean = true;
@@ -489,19 +524,19 @@ export struct QhSwitch {
       Row()
         .width(QhControl.minTouch)
         .height(28)
-        .borderRadius(QhRadius.pill)
-        .backgroundColor(this.checked ? qhColors(this.dark).primary : qhColors(this.dark).line)
+        .borderRadius(qhRole(this.appearancePage, 'toggle').radius)
+        .backgroundColor(this.checked ? qhRoleColors(this.dark, this.appearancePage, 'toggle').primary : qhRoleColors(this.dark, this.appearancePage, 'toggle').line)
       Row()
         .width(22)
         .height(22)
         .borderRadius(11)
-        .backgroundColor(qhColors(this.dark).surface)
+        .backgroundColor(qhRoleColors(this.dark, this.appearancePage, 'toggle').surface)
         .offset({ x: this.checked ? 10 : -10 })
-        .shadow({ radius: 2, color: qhColors(this.dark).shadowSoft, offsetX: 0, offsetY: 1 })
+        .shadow({ radius: 2, color: qhRoleColors(this.dark, this.appearancePage, 'toggle').shadowSoft, offsetX: 0, offsetY: 1 })
         .animation({ duration: QhMotion.quickMs })
     }
     .width(QhControl.minTouch)
-    .height(28)
+    .height(QhControl.minTouch)
     .opacity(this.isEnabled ? 1 : QhOpacity.disabled)
     .animation({ duration: QhMotion.quickMs })
     .onClick(() => {
@@ -515,6 +550,7 @@ export struct QhSwitch {
 
 @ComponentV2
 export struct QhRadioButton {
+  @Consumer('qhAppearancePage') appearancePage: string = '';
   @Param selected: boolean = false;
   @Param dark: boolean = false;
   @Param isEnabled: boolean = true;
@@ -525,17 +561,17 @@ export struct QhRadioButton {
       Row()
         .width(20)
         .height(20)
-        .borderRadius(10)
+        .borderRadius(qhRole(this.appearancePage, 'radio').radius)
         .border({
           width: QhBorder.selected,
-          color: this.selected ? qhColors(this.dark).primary : qhColors(this.dark).line
+          color: this.selected ? qhRoleColors(this.dark, this.appearancePage, 'radio').primary : qhRoleColors(this.dark, this.appearancePage, 'radio').mutedStrong
         })
       if (this.selected) {
         Row()
           .width(10)
           .height(10)
           .borderRadius(5)
-          .backgroundColor(qhColors(this.dark).primary)
+          .backgroundColor(qhRoleColors(this.dark, this.appearancePage, 'radio').primary)
       }
     }
     .width(QhControl.minTouch)
@@ -552,6 +588,7 @@ export struct QhRadioButton {
 
 @ComponentV2
 export struct QhTextField {
+  @Consumer('qhAppearancePage') appearancePage: string = '';
   @Param focusId: string = '';
   @Param value: string = '';
   @Param label: string = '';
@@ -568,12 +605,12 @@ export struct QhTextField {
 
   private computeBorderColor(): string {
     if (this.isError) {
-      return qhColors(this.dark).highRed;
+      return qhRoleColors(this.dark, this.appearancePage, 'input').highRed;
     }
     if (this.focused) {
-      return qhColors(this.dark).primary;
+      return qhRoleColors(this.dark, this.appearancePage, 'input').primary;
     }
-    return qhColors(this.dark).line;
+    return qhRoleColors(this.dark, this.appearancePage, 'input').line;
   }
 
   build() {
@@ -583,7 +620,7 @@ export struct QhTextField {
           .width('100%')
           .fontSize(QhType.labelLargeSize)
           .fontWeight(QhWeights.medium)
-          .fontColor(this.isError ? qhColors(this.dark).highRed : qhColors(this.dark).mutedStrong)
+          .fontColor(this.isError ? qhRoleColors(this.dark, this.appearancePage, 'input').highRed : qhRoleColors(this.dark, this.appearancePage, 'input').mutedStrong)
       }
       Column() {
         if (this.multiline) {
@@ -592,11 +629,11 @@ export struct QhTextField {
             .width('100%')
             .height(96)
             .fontSize(QhType.bodyLargeSize)
-            .fontColor(qhColors(this.dark).ink)
-            .placeholderColor(qhColors(this.dark).mutedStrong)
-            .caretColor(qhColors(this.dark).primary)
-            .selectedBackgroundColor(qhColors(this.dark).primary)
-            .backgroundColor(qhColors(this.dark).transparent)
+            .fontColor(qhRoleColors(this.dark, this.appearancePage, 'input').ink)
+            .placeholderColor(qhRoleColors(this.dark, this.appearancePage, 'input').mutedStrong)
+            .caretColor(qhRoleColors(this.dark, this.appearancePage, 'input').primary)
+            .selectedBackgroundColor(qhRoleColors(this.dark, this.appearancePage, 'input').primary)
+            .backgroundColor(qhRoleColors(this.dark, this.appearancePage, 'input').transparent)
             .border({ width: 0 })
             .padding(0)
             .enabled(this.isEnabled)
@@ -618,12 +655,12 @@ export struct QhTextField {
             .maxLength(this.maxLength)
             .enableAutoFill(false)
             .fontSize(QhType.bodyLargeSize)
-            .fontColor(qhColors(this.dark).ink)
-            .placeholderColor(qhColors(this.dark).mutedStrong)
-            .caretColor(qhColors(this.dark).primary)
-            .selectedBackgroundColor(qhColors(this.dark).primary)
+            .fontColor(qhRoleColors(this.dark, this.appearancePage, 'input').ink)
+            .placeholderColor(qhRoleColors(this.dark, this.appearancePage, 'input').mutedStrong)
+            .caretColor(qhRoleColors(this.dark, this.appearancePage, 'input').primary)
+            .selectedBackgroundColor(qhRoleColors(this.dark, this.appearancePage, 'input').primary)
             .showPasswordIcon(this.inputType === InputType.Password)
-            .backgroundColor(qhColors(this.dark).transparent)
+            .backgroundColor(qhRoleColors(this.dark, this.appearancePage, 'input').transparent)
             .border({ width: 0 })
             .padding(0)
             .enabled(this.isEnabled)
@@ -640,28 +677,29 @@ export struct QhTextField {
       }
       .width('100%')
       .padding({
-        left: QhRadius.input,
-        right: QhRadius.input,
+        left: qhRole(this.appearancePage, 'input').gap,
+        right: qhRole(this.appearancePage, 'input').gap,
         top: this.multiline ? QhSpacing.sm : 0,
         bottom: this.multiline ? QhSpacing.sm : 0
       })
-      .backgroundColor(qhColors(this.dark).canvas)
+      .backgroundColor(qhRoleColors(this.dark, this.appearancePage, 'input').canvas)
       .border({
-        width: this.focused || this.isError ? QhBorder.focus : QhBorder.hairline,
+        width: this.focused || this.isError ? QhBorder.focus :
+          (qhAppearance(this.appearancePage).layout('divider') === 'inset' ? QhBorder.hairline : 0),
         color: this.computeBorderColor()
       })
-      .borderRadius(QhRadius.input)
+      .borderRadius(qhRole(this.appearancePage, 'input').radius)
       .opacity(this.isEnabled ? 1 : QhOpacity.disabled)
       if (this.isError && this.helper.length > 0) {
         Text(this.helper)
           .width('100%')
           .fontSize(QhType.bodySmallSize)
-          .fontColor(qhColors(this.dark).highRed)
+          .fontColor(qhRoleColors(this.dark, this.appearancePage, 'input').highRed)
       } else if (this.helper.length > 0) {
         Text(this.helper)
           .width('100%')
           .fontSize(QhType.bodySmallSize)
-          .fontColor(qhColors(this.dark).muted)
+          .fontColor(qhRoleColors(this.dark, this.appearancePage, 'input').muted)
       }
     }
     .width('100%')
@@ -671,6 +709,7 @@ export struct QhTextField {
 
 @ComponentV2
 export struct QhDivider {
+  @Consumer('qhAppearancePage') appearancePage: string = '';
   @Param dark: boolean = false;
   @Param inset: number = 0;
 
@@ -678,13 +717,15 @@ export struct QhDivider {
     Row()
       .width('100%')
       .height(1)
-      .backgroundColor(qhColors(this.dark).line)
+      .borderRadius(qhRole(this.appearancePage, 'line').radius)
+      .backgroundColor(qhRole(this.appearancePage, 'line').accent === '' ? qhRoleColors(this.dark, this.appearancePage, 'line').line : qhRoleColors(this.dark, this.appearancePage, 'line').primary)
       .margin({ left: this.inset })
   }
 }
 
 @ComponentV2
 export struct QhProgress {
+  @Consumer('qhAppearancePage') appearancePage: string = '';
   @Param value: number = 0;
   @Param dark: boolean = false;
   @Param circular: boolean = false;
@@ -695,26 +736,26 @@ export struct QhProgress {
         Progress({ value: this.value, total: 100, type: ProgressType.Ring })
           .width(42)
           .height(42)
-          .color(qhColors(this.dark).primary)
-          .backgroundColor(qhColors(this.dark).primarySoft)
+          .color(qhRoleColors(this.dark, this.appearancePage, 'progress').primary)
+          .backgroundColor(qhRoleColors(this.dark, this.appearancePage, 'progress').primarySoft)
           .style({ strokeWidth: 4, enableSmoothEffect: true })
         Text(`${Math.round(this.value)}`)
           .fontSize(QhType.labelMediumSize)
           .fontWeight(QhWeights.semibold)
-          .fontColor(qhColors(this.dark).ink)
+          .fontColor(qhRoleColors(this.dark, this.appearancePage, 'progress').ink)
       }
     } else {
       Stack({ alignContent: Alignment.Start }) {
         Row()
           .width('100%')
           .height(6)
-          .borderRadius(3)
-          .backgroundColor(qhColors(this.dark).line)
+          .borderRadius(qhRole(this.appearancePage, 'progress').radius)
+          .backgroundColor(qhRoleColors(this.dark, this.appearancePage, 'progress').line)
         Row()
           .width(`${Math.max(0, Math.min(100, this.value))}%`)
           .height(6)
-          .borderRadius(3)
-          .backgroundColor(qhColors(this.dark).primary)
+          .borderRadius(qhRole(this.appearancePage, 'progress').radius)
+          .backgroundColor(qhRoleColors(this.dark, this.appearancePage, 'progress').primary)
       }
       .width('100%')
       .height(6)

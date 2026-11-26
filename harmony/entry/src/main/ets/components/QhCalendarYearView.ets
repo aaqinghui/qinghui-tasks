@@ -1,3 +1,5 @@
+import { appearanceYearColumns } from '../theme/AppearanceLayouts';
+import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import {
   QhBorder,
   QhMotion,
@@ -22,6 +24,13 @@ import { QhEmptyState } from './QhBusiness';
 
 @ComponentV2
 export struct QhCalendarYearView {
+  @Param largeFont: boolean = false;
+  @Local viewportWidth: number = 390;
+
+  private tracks(): string {
+    return appearanceYearColumns(qhAppearance('calendar').layout('month'), this.viewportWidth, this.largeFont) === 2
+      ? '1fr 1fr' : '1fr 1fr 1fr';
+  }
   @Param tasks: Task[] = [];
   @Param categories: TaskCategory[] = [];
   @Param selectedDate: string = '';
@@ -38,7 +47,8 @@ export struct QhCalendarYearView {
     return Number(this.selectedDate.substring(0, 4));
   }
 
-  private yearData(): CalendarYearData {
+  @Computed
+  get yearData(): CalendarYearData {
     return buildCalendarYear(this.tasks, this.yearNumber(), this.categoryId, true);
   }
 
@@ -86,7 +96,7 @@ export struct QhCalendarYearView {
         Blank()
         Text(`${month.taskCount}`)
           .fontSize(QhType.labelMediumSize)
-          .fontColor(month.taskCount > 0 ? qhColors(this.dark).primary : qhColors(this.dark).muted)
+          .fontColor(month.taskCount > 0 ? qhRoleColors(this.dark, 'calendar', 'date').primary : qhColors(this.dark).muted)
           .maxFontScale(1.3)
       }
       .width('100%')
@@ -99,7 +109,7 @@ export struct QhCalendarYearView {
                 .height(this.hasTask(month, date) ? 6 : 4)
                 .borderRadius(3)
                 .backgroundColor(this.hasTask(month, date)
-                  ? qhColors(this.dark).primary
+                  ? qhRoleColors(this.dark, 'calendar', 'date').primary
                   : qhColors(this.dark).line)
             }
             .width('100%')
@@ -114,16 +124,16 @@ export struct QhCalendarYearView {
       .width('100%')
     }
     .width('100%')
-    .height('100%')
+    .constraintSize({ minHeight: 101 })
     .padding({ left: QhSpacing.xs, right: QhSpacing.xs, top: QhSpacing.xs, bottom: QhSpacing.xs })
     .backgroundColor(this.selectedDate.substring(0, 7) === month.month
-      ? qhColors(this.dark).primarySoft : qhColors(this.dark).surface)
+      ? qhRoleColors(this.dark, 'calendar', 'date').primarySoft : qhColors(this.dark).surface)
     .border({
       width: QhBorder.hairline,
       color: this.selectedDate.substring(0, 7) === month.month
         ? qhAccentContent(qhColors(this.dark), this.dark) : qhColors(this.dark).interactiveOutline
     })
-    .borderRadius(QhRadius.md)
+    .borderRadius(qhRole('calendar', 'card').radius)
     .onClick(() => {
       this.onOpenMonth(month.month);
     })
@@ -134,16 +144,15 @@ export struct QhCalendarYearView {
   yearGrid() {
     Column() {
       Grid() {
-        ForEach(this.yearData().months, (month: CalendarYearMonth) => {
+        ForEach(this.yearData.months, (month: CalendarYearMonth) => {
           GridItem() {
             this.monthCell(month)
           }
         }, (month: CalendarYearMonth) => month.month)
       }
-      .columnsTemplate('1fr 1fr 1fr 1fr')
-      .rowsTemplate('1fr 1fr 1fr')
-      .columnsGap(QhSpacing.xs)
-      .rowsGap(QhSpacing.xs)
+      .columnsTemplate(this.tracks())
+      .columnsGap(qhRole('calendar', 'card').gap)
+      .rowsGap(qhRole('calendar', 'card').gap)
       .layoutWeight(1)
       .width('100%')
     }
@@ -159,24 +168,11 @@ export struct QhCalendarYearView {
 
   build() {
     Column({ space: QhSpacing.xs }) {
-      if (this.yearData().totalTasks === 0) {
-        Column() {
-          QhEmptyState({
-            dark: this.dark,
-            title: '这一年没有安排',
-            body: '切换年份，或从某个月开始添加日程。',
-            iconKind: 'event_note',
-            emptyHeight: 260
-          })
-        }
-        .layoutWeight(1)
-        .width('100%')
-      } else {
-        this.yearGrid()
-      }
+      this.yearGrid()
     }
     .width('100%')
     .height('100%')
+    .onAreaChange((_old: Area, area: Area) => { this.viewportWidth = Number(area.width); })
     .translate({ x: this.swipeOffset })
     .animation({ duration: this.swipeActive ? 0 : QhMotion.standardMs, curve: Curve.EaseOut })
     .gesture(

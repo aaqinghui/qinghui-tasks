@@ -19,6 +19,8 @@ import {
 
 @ComponentV2
 export struct CalendarWorkspace {
+  @Provider('qhAppearancePage') appearancePage: string = 'calendar';
+  @Param largeFont: boolean = false;
   @Param tasks: Task[] = [];
   @Param planningEnabled: boolean = false;
   @Param planningTasks: Task[] = [];
@@ -235,6 +237,7 @@ export struct CalendarWorkspace {
   @Builder
   yearView() {
     QhCalendarYearView({
+      largeFont: this.largeFont,
       tasks: this.tasks,
       categories: this.categories,
       selectedDate: this.selectedDate,

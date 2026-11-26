@@ -1,3 +1,4 @@
+import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import {
   QhBorder,
   QhMotion,
@@ -106,7 +107,8 @@ export struct QhCalendarSimpleMonthGrid {
           .fontSize(QhType.labelMediumSize)
           .fontWeight(QhWeights.medium)
           .fontColor(qhColors(this.dark).mutedStrong)
-          .textAlign(TextAlign.Center)
+          .textAlign(qhAppearance('calendar').layout('month') === 'left' ? TextAlign.Start : TextAlign.Center)
+          .padding({ left: qhAppearance('calendar').layout('month') === 'left' ? QhSpacing.xxs : 0 })
       }, (label: string) => label)
     }
     .width('100%')
@@ -121,23 +123,23 @@ export struct QhCalendarSimpleMonthGrid {
           Row()
             .width(26)
             .height(26)
-            .borderRadius(13)
-            .backgroundColor(qhColors(this.dark).primary)
+            .borderRadius(qhRole('calendar', 'date').radius)
+            .backgroundColor(qhRoleColors(this.dark, 'calendar', 'date').primary)
         } else if (cell.isToday) {
           Row()
             .width(26)
             .height(26)
-            .borderRadius(13)
-            .border({ width: QhBorder.focus, color: qhColors(this.dark).primary })
+            .borderRadius(qhRole('calendar', 'date').radius)
+            .border({ width: QhBorder.focus, color: qhRoleColors(this.dark, 'calendar', 'date').primary })
         }
         Text(`${cell.dayOfMonth}`)
           .fontSize(QhType.labelLargeSize)
           .fontWeight(cell.isSelected || cell.isToday ? QhWeights.semibold : QhWeights.regular)
           .fontColor(cell.isSelected
-            ? qhColors(this.dark).onPrimary
+            ? qhRoleColors(this.dark, 'calendar', 'date').onPrimary
             : (cell.inMonth ? qhColors(this.dark).ink : qhColors(this.dark).muted))
       }
-      .width('100%')
+      .width(28)
       .height(26)
       if (cell.inMonth) {
         this.categoryDots(cell)
@@ -145,6 +147,7 @@ export struct QhCalendarSimpleMonthGrid {
         Row().height(8)
       }
     }
+    .alignItems(qhAppearance('calendar').layout('month') === 'left' ? HorizontalAlign.Start : HorizontalAlign.Center)
     .layoutWeight(1)
     .height('100%')
     .padding(2)
@@ -188,7 +191,7 @@ export struct QhCalendarSimpleMonthGrid {
     .height('100%')
     .padding(QhSpacing.xs)
     .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(QhRadius.lg)
+    .borderRadius(qhRole('calendar', 'card').radius)
     .border({ width: QhBorder.hairline, color: qhColors(this.dark).line })
     .clip(true)
     .translate({ x: this.swipeOffset })

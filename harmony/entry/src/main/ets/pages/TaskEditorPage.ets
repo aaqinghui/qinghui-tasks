@@ -1,3 +1,4 @@
+import { qhAppearance, qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { BoardColumn, BoardColumnsData, OrganizerEntity, OrganizerKind } from '../data/OrganizerModels';
 import { BOARD_COMPLETED, canonicalBoardColumn, visibleBoardColumns } from '../data/TaskBoardLogic';
 import {
@@ -56,6 +57,7 @@ import { groupTagsByProject, ProjectTagGroup } from '../data/TaskManagementLogic
 
 @ComponentV2
 export struct TaskEditorPage {
+  @Provider('qhAppearancePage') appearancePage: string = 'editor';
   @Param taskId: string = '';
   @Param draftTask: Task | undefined = undefined;
   @Param advancedOpen: boolean = false;
@@ -701,14 +703,14 @@ export struct TaskEditorPage {
       placeholder: '准备做什么？'
     })
       .width('100%')
-      .constraintSize({ minHeight: 40, maxHeight: 118 })
+      .constraintSize({ minHeight: QhControl.minTouch, maxHeight: 118 })
       .fontSize(QhType.titleLargeSize)
       .lineHeight(QhType.titleLargeLine)
       .fontWeight(QhWeights.bold)
       .fontColor(qhColors(this.dark).ink)
       .placeholderColor(qhColors(this.dark).mutedStrong)
-      .caretColor(qhColors(this.dark).primary)
-      .selectedBackgroundColor(qhColors(this.dark).primary)
+      .caretColor(qhRoleColors(this.dark, 'editor', 'input').primary)
+      .selectedBackgroundColor(qhRoleColors(this.dark, 'editor', 'input').primarySoft)
       .backgroundColor(qhColors(this.dark).transparent)
       .border({ width: 0 })
       .padding(0)
@@ -735,8 +737,8 @@ export struct TaskEditorPage {
       .lineHeight(QhType.bodyMediumLine)
       .fontColor(qhColors(this.dark).ink)
       .placeholderColor(qhColors(this.dark).mutedStrong)
-      .caretColor(qhColors(this.dark).primary)
-      .selectedBackgroundColor(qhColors(this.dark).primary)
+      .caretColor(qhRoleColors(this.dark, 'editor', 'input').primary)
+      .selectedBackgroundColor(qhRoleColors(this.dark, 'editor', 'input').primarySoft)
       .backgroundColor(qhColors(this.dark).transparent)
       .border({ width: 0 })
       .padding(0)
@@ -772,8 +774,8 @@ export struct TaskEditorPage {
                 ? qhColors(this.dark).muted
                 : qhColors(this.dark).ink)
               .placeholderColor(qhColors(this.dark).mutedStrong)
-              .caretColor(qhColors(this.dark).primary)
-              .selectedBackgroundColor(qhColors(this.dark).primary)
+              .caretColor(qhRoleColors(this.dark, 'editor', 'input').primary)
+              .selectedBackgroundColor(qhRoleColors(this.dark, 'editor', 'input').primarySoft)
               .backgroundColor(qhColors(this.dark).transparent)
               .border({ width: 0 })
               .padding(0)
@@ -814,10 +816,10 @@ export struct TaskEditorPage {
               .fontColor(qhColors(this.dark).ink)
               .maxLines(1)
           }
-          .height(40)
+          .constraintSize({ minHeight: QhControl.minTouch })
           .padding({ left: 14, right: 14 })
           .backgroundColor(qhColors(this.dark).primarySoft)
-          .borderRadius(QhRadius.chip)
+          .borderRadius(qhRole('editor', 'chip').radius)
           .margin({ right: QhSpacing.xs, bottom: QhSpacing.xs })
           .onClick(() => {
             this.toggleTag(tagId);
@@ -831,38 +833,68 @@ export struct TaskEditorPage {
   }
 
   @Builder
+  editorSectionHeading(label: string) {
+    Text(label)
+      .fontSize(QhType.titleSmallSize)
+      .fontWeight(QhWeights.semibold)
+      .fontColor(qhRole('editor', 'heading').accent === '' ? qhColors(this.dark).ink
+        : qhRoleColors(this.dark, 'editor', 'heading').primary)
+  }
+
+  @Builder
+  scheduleBlock() {
+    this.dateAndCompletion()
+    Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
+      this.repeatEntry()
+      TaskEditorDatePill({
+        icon: 'flag',
+        label: this.deadlineDate.length > 0 ? `截止 ${this.deadlineDate}` : '截止日',
+        selected: this.deadlineDate.length > 0,
+        dark: this.dark,
+        onTap: () => { this.showDeadlinePicker = true; }
+      })
+        .margin({ left: QhSpacing.xs })
+      if (this.deadlineDate.length > 0) {
+        QhTextButton({
+          label: '清除截止日',
+          dark: this.dark,
+          onTap: () => {
+            this.deadlineDate = '';
+            this.notifyDirty();
+          }
+        })
+      }
+    }
+    .width('100%')
+    .margin({ top: QhSpacing.xs })
+  }
+
+  @Builder
   editorBody() {
     Scroll() {
-      Column() {
+      Column({ space: qhRole('editor', 'card').gap }) {
         this.scopeBanner()
-        this.dateAndCompletion()
-        Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
-          this.repeatEntry()
-          TaskEditorDatePill({
-            icon: 'flag',
-            label: this.deadlineDate.length > 0 ? `截止 ${this.deadlineDate}` : '截止日',
-            selected: this.deadlineDate.length > 0,
-            dark: this.dark,
-            onTap: () => { this.showDeadlinePicker = true; }
-          })
-            .margin({ left: QhSpacing.xs })
-          if (this.deadlineDate.length > 0) {
-            QhTextButton({
-              label: '清除截止日',
-              dark: this.dark,
-              onTap: () => {
-                this.deadlineDate = '';
-                this.notifyDirty();
-              }
-            })
-          }
-        }
-        .width('100%')
-        .margin({ top: QhSpacing.xs })
         this.titleInput()
         this.noteInput()
-        this.checklistRows()
-        this.selectedTags()
+        ForEach(qhOrder('editor'), (slot: string) => {
+          Column({ space: qhRole('editor', 'card').gap }) {
+            if (slot === 'checklist') {
+              this.editorSectionHeading('待办')
+              this.checklistRows()
+            } else if (slot === 'schedule') {
+              this.editorSectionHeading('安排与提醒')
+              this.scheduleBlock()
+            } else {
+              this.editorSectionHeading('标签与更多属性')
+              this.selectedTags()
+            }
+          }
+          .width('100%')
+          .padding(qhRole('editor', 'card').gap)
+          .backgroundColor(qhColors(this.dark).canvas)
+          .borderRadius(qhRole('editor', 'card').radius)
+          .alignItems(HorizontalAlign.Start)
+        }, (slot: string) => slot)
         if (this.saveError.length > 0) {
           Text(this.saveError)
             .width('100%')
@@ -1195,7 +1227,7 @@ export struct TaskEditorPage {
       .height('62%')
       .padding({ top: 8 })
       .backgroundColor(qhColors(this.dark).surface)
-      .borderRadius({ topLeft: QhRadius.xl, topRight: QhRadius.xl })
+      .borderRadius({ topLeft: qhRole('editor', 'sheet').radius, topRight: qhRole('editor', 'sheet').radius })
     }
     .width('100%')
     .height('100%')
@@ -1229,19 +1261,25 @@ export struct TaskEditorPage {
         }
         .layoutWeight(1)
         .justifyContent(FlexAlign.Center)
-      } else if (this.advancedOpen) {
-        this.advancedBody()
-        this.editorSaveBar()
       } else {
-        this.editorBody()
-        this.editorToolbar()
-        this.editorSaveBar()
+        if (qhAppearance('editor').layout('actions') === 'top') {
+          this.editorSaveBar()
+        }
+        if (this.advancedOpen) {
+          this.advancedBody()
+        } else {
+          this.editorBody()
+          this.editorToolbar()
+        }
+        if (qhAppearance('editor').layout('actions') === 'bottom') {
+          this.editorSaveBar()
+        }
       }
     }
     .width('100%')
     .height('95%')
     .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius({ topLeft: 28, topRight: 28 })
+    .borderRadius({ topLeft: qhRole('editor', 'sheet').radius, topRight: qhRole('editor', 'sheet').radius })
     .clip(true)
   }
 

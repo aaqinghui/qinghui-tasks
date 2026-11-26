@@ -1,6 +1,6 @@
 import { AppearancePage } from './AppearancePage';
 import { AppearanceRules, appearanceDevicePreferences, parseAppearanceRules } from '../theme/AppearanceRules';
-import { persistAppearanceRules, readAppearanceRules } from '../theme/AppearancePreferences';
+import { persistAppearanceProfile, readAppearanceProfile } from '../theme/AppearancePreferences';
 import { setQhAppearance } from '../theme/AppearanceTheme';
 import { TaskFormPublisher } from '../forms/TaskFormPublisher';
 import { RecentlyDeletedPage } from './RecentlyDeletedPage';
@@ -281,7 +281,15 @@ struct Index {
       if (dark !== this.dark) {
         this.dark = dark;
         this.applySystemBars();
+        const context = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+        if (context !== undefined) { TaskFormPublisher.request(context); }
       }
+    },
+    onFontSizeScaleUpdated: (scale: number): void => {
+      this.systemFontBaseScale = scale;
+      this.systemFontBaseReady = true;
+      this.largeFont = scale * AppTextSize.scale(this.appTextSize) >= LARGE_FONT_SCALE;
+      if (this.appTextSize !== AppTextSize.standard) { this.applyAppTextSize(this.appTextSize); }
     }
   };
   private systemFontBaseScale: number = 1;
@@ -741,24 +749,21 @@ struct Index {
     this.largeFont = this.detectLargeFont();
   }
 
-  private async applyAppearanceRules(draft: AppearanceRules): Promise<boolean> {
+  private async applyAppearanceRules(draft: AppearanceRules, mode: string = this.themeMode,
+    brand: string = this.themePalette, dynamic: boolean = this.dynamicColor): Promise<boolean> {
     const context = this.getUIContext().getHostContext();
     if (context === undefined || this.appearanceSaving) {
       return false;
     }
     this.appearanceSaving = true;
     try {
-      const next = parseAppearanceRules(JSON.stringify(draft));
-      next.mode = next.mode ?? this.appliedAppearance.mode;
-      next.brand = next.brand ?? this.appliedAppearance.brand;
-      const saved = await persistAppearanceRules(context as common.UIAbilityContext, next);
-      this.appliedAppearance = saved;
-      const display = appearanceDevicePreferences(saved, this.themeMode, this.themePalette, this.dynamicColor);
-      this.themeMode = display.mode;
-      this.themePalette = display.brand;
-      this.dynamicColor = display.dynamic;
-      setThemePalette(display.brand);
-      setQhAppearance(saved);
+      const saved = await persistAppearanceProfile(context as common.UIAbilityContext, draft, mode, brand, dynamic);
+      this.appliedAppearance = saved.rules;
+      this.themeMode = saved.display.mode;
+      this.themePalette = saved.display.brand;
+      this.dynamicColor = saved.display.dynamic;
+      setThemePalette(saved.display.brand);
+      setQhAppearance(saved.rules);
       this.applyAppearance();
       TaskFormPublisher.request(context as common.UIAbilityContext);
       return true;
@@ -772,16 +777,16 @@ struct Index {
 
   private async changeThemeMode(mode: string): Promise<void> {
     const next = parseAppearanceRules(JSON.stringify(this.appliedAppearance));
-    next.mode = mode;
-    if (!await this.applyAppearanceRules(next)) {
+    next.mode = next.mode === undefined ? undefined : mode;
+    if (!await this.applyAppearanceRules(next, mode)) {
       this.showSnackbar('主题模式保存失败', '', '');
     }
   }
 
   private async changeThemePalette(palette: string): Promise<void> {
     const next = parseAppearanceRules(JSON.stringify(this.appliedAppearance));
-    next.brand = palette;
-    if (!await this.applyAppearanceRules(next)) {
+    next.brand = next.brand === undefined ? undefined : palette;
+    if (!await this.applyAppearanceRules(next, this.themeMode, palette, false)) {
       this.showSnackbar('品牌配色保存失败', '', '');
     }
   }
@@ -827,8 +832,9 @@ struct Index {
       await SyncEngine.shared().initialize(hostContext as common.UIAbilityContext);
       await ExternalCalendarCache.shared().initialize(hostContext as common.UIAbilityContext);
       this.syncReady = true;
-      this.appliedAppearance = await readAppearanceRules(hostContext as common.UIAbilityContext);
-      const display = appearanceDevicePreferences(
+      const profile = await readAppearanceProfile(hostContext as common.UIAbilityContext);
+      this.appliedAppearance = profile?.rules ?? new AppearanceRules();
+      const display = profile?.display ?? appearanceDevicePreferences(
         this.appliedAppearance,
         await AppPreferences.shared().getThemeMode(),
         await AppPreferences.shared().getThemePalette(),
@@ -2196,6 +2202,18 @@ struct Index {
     return this.selectedView.title;
   }
 
+  private taskAppearancePage(): string {
+    if (this.selectedView.type === TaskView.today || this.selectedView.type === TaskView.inbox ||
+      this.selectedView.type === TaskView.upcoming) {
+      return this.selectedView.type;
+    }
+    return 'work';
+  }
+
+  private activeAppearancePage(): string {
+    return this.activeSection === MainSection.tasks ? this.taskAppearancePage() : this.activeSection;
+  }
+
   private taskSectionTitle(): string {
     if (this.activeFilterId.length > 0) {
       return this.activeTaskFilter().name;
@@ -2237,7 +2255,7 @@ struct Index {
         if (this.showingBoard()) {
           TaskBoardView({
             data: this.viewData, columns: this.visibleBoardColumns(), revision: this.listRevision,
-            generation: this.taskListGeneration, today: todayIso(), dark: this.dark, dismiss: this.boardDismissal,
+            generation: this.taskListGeneration, today: todayIso(), dark: this.dark, largeFont: this.largeFont, dismiss: this.boardDismissal,
             onOpenTask: (task: Task) => { this.openEditor(task); },
             onMoved: (edit: BoardEdit) => {
               this.showSnackbar('已移动卡片', GallerySnackbar.action, '');
@@ -2250,7 +2268,7 @@ struct Index {
           this.taskListContent()
         }
         if (this.showingBoard() && !this.boardOverlayOpen) {
-          QhFloatingActionButton({ dark: this.dark, onTap: () => { this.openQuickAdd(todayIso()); } })
+          QhFloatingActionButton({ page: 'work', dark: this.dark, onTap: () => { this.openQuickAdd(todayIso()); } })
             .margin({ right: QhSpacing.md, bottom: QhSpacing.md })
         }
       }
@@ -2265,6 +2283,7 @@ struct Index {
   taskListContent() {
     Stack({ alignContent: Alignment.BottomEnd }) {
       TaskListView({
+        page: this.taskAppearancePage(),
         data: this.viewData,
         scroller: this.taskViewScroller,
         categories: this.categories,
@@ -2332,6 +2351,7 @@ struct Index {
       })
       if (!this.taskSelection.active) {
         QhFloatingActionButton({
+          page: this.taskAppearancePage(),
           dark: this.dark,
           onTap: () => {
             this.openQuickAdd(todayIso());
@@ -2365,6 +2385,7 @@ struct Index {
   calendarPage() {
     Column() {
       CalendarWorkspace({
+        largeFont: this.largeFont,
         tasks: this.calendarVisibleTasks(),
         planningEnabled: true,
         planningTasks: this.calendarPlanningTasks,
@@ -2603,7 +2624,7 @@ struct Index {
           })
         } else if (this.activeSection === MainSection.matrix) {
           QhTopBar({
-            title: '矩阵',
+            title: '矩阵', page: 'matrix',
             subtitle: this.matrixSubtitle(),
             dark: this.dark,
             minHeight: QhControl.matrixHeaderHeight,
@@ -2626,6 +2647,7 @@ struct Index {
           })
         } else {
           TaskPageHeader({
+            page: this.taskAppearancePage(),
             title: this.taskTitle(),
             templateActions: this.ordinaryListSelected(),
             boardSelected: this.showingBoard(),
@@ -2698,6 +2720,8 @@ struct Index {
           })
         } else {
           QhBottomBar({
+            page: this.activeAppearancePage(),
+            largeFont: this.largeFont,
             sections: this.mainSections,
             selectedSection: this.activeSection,
             dark: this.dark,
@@ -2960,6 +2984,7 @@ struct Index {
           Blank()
           Column() {
             QhSnackbar({
+          page: this.activeAppearancePage(),
               dark: this.dark,
               message: this.snackbarMessage,
               detail: this.snackbarDetail,
@@ -3144,10 +3169,7 @@ struct Index {
               this.showSnackbar('HarmonyOS 当前模拟器不提供动态取色，品牌配色仍会保留。', '', '');
               return;
             }
-            this.dynamicColor = false;
-            AppPreferences.shared().setDynamicColor(false).catch(() => {
-              console.error('QH dynamic color preference save failed');
-            });
+            this.applyAppearanceRules(this.appliedAppearance, this.themeMode, this.themePalette, false);
           },
           onCompletedModeChange: (mode: string) => {
             this.changeCompletedMode(mode);

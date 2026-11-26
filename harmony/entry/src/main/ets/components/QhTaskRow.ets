@@ -1,3 +1,4 @@
+import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import {
   QhBorder,
   QhControl,
@@ -17,6 +18,7 @@ import { taskDragRowId } from './TaskListReorder';
 
 @ComponentV2
 export struct QhTaskRow {
+  @Consumer('qhAppearancePage') appearancePage: string = '';
   @Param task: Task = new Task('', '');
   @Param categories: TaskCategory[] = [];
   @Param tags: TaskTag[] = [];
@@ -65,7 +67,7 @@ export struct QhTaskRow {
       return qhColors(this.dark).amber;
     }
     if (this.task.priority === TaskPriority.low) {
-      return qhColors(this.dark).primary;
+      return qhRoleColors(this.dark, this.appearancePage, 'row').primary;
     }
     return qhColors(this.dark).muted;
   }
@@ -193,7 +195,7 @@ export struct QhTaskRow {
             if (this.hasMetadata()) {
               Flex({ wrap: FlexWrap.Wrap }) {
                 if (this.task.pinned) {
-                  this.metaIcon('pin', qhColors(this.dark).primary, '已置顶')
+                  this.metaIcon('pin', qhRoleColors(this.dark, this.appearancePage, 'row').primary, '已置顶')
                 }
                 if (this.scheduleLabel().length > 0) {
                   this.metaText(
@@ -217,7 +219,7 @@ export struct QhTaskRow {
                 }
                 if (this.task.repeatJson.length > 0 ||
                   this.task.repeatInstanceDate.length > 0) {
-                  this.metaIcon('repeat', qhColors(this.dark).primary, '重复任务')
+                  this.metaIcon('repeat', qhRoleColors(this.dark, this.appearancePage, 'row').primary, '重复任务')
                 }
                 if (this.checklistText().length > 0) {
                   Row({ space: 2 }) {
@@ -236,10 +238,10 @@ export struct QhTaskRow {
                   .accessibilityText(`检查项 ${this.checklistText()}`)
                 }
                 if (this.tagText().length > 0) {
-                  this.metaText(this.tagText(), qhColors(this.dark).primary)
+                  this.metaText(this.tagText(), qhRoleColors(this.dark, this.appearancePage, 'row').primary)
                 }
                 if (this.task.url.length > 0) {
-                  this.metaIcon('link', qhColors(this.dark).primary, '任务链接')
+                  this.metaIcon('link', qhRoleColors(this.dark, this.appearancePage, 'row').primary, '任务链接')
                 }
               }
               .width('100%')
@@ -251,7 +253,7 @@ export struct QhTaskRow {
                 .padding({ left: QhSpacing.xxs, right: QhSpacing.xxs })
                 .fontSize(QhType.labelMediumSize)
                 .fontWeight(QhWeights.semibold)
-                .fontColor(qhColors(this.dark).primary)
+                .fontColor(qhRoleColors(this.dark, this.appearancePage, 'row').primary)
                 .textAlign(TextAlign.Center)
                 .onClick(() => {
                   this.onRepeatAction();
@@ -286,8 +288,8 @@ export struct QhTaskRow {
         .padding({
           left: QhSpacing.sm + Math.min(this.depth, 4) * QhSpacing.sm,
           right: this.dragEnabled ? QhSpacing.xxs : QhSpacing.sm,
-          top: QhSpacing.sm,
-          bottom: QhSpacing.sm
+          top: qhRole(this.appearancePage, 'row').gap,
+          bottom: qhRole(this.appearancePage, 'row').gap
         })
         .alignItems(VerticalAlign.Top)
         .onTouch((event: TouchEvent) => {
@@ -325,8 +327,8 @@ export struct QhTaskRow {
       }
       .width('100%')
       .backgroundColor(this.pressed || this.selected || this.dragging
-        ? qhColors(this.dark).primarySoft : qhColors(this.dark).transparent)
-      if (this.showDivider) {
+        ? qhRoleColors(this.dark, this.appearancePage, 'row').primarySoft : qhColors(this.dark).transparent)
+      if (this.showDivider && qhAppearance(this.appearancePage).layout('divider') === 'inset') {
         Row()
           .width('100%')
           .height(QhBorder.hairline)
@@ -339,19 +341,19 @@ export struct QhTaskRow {
     .border({
       width: { top: this.dragEnabled ? QhBorder.selected : 0, bottom: this.dragEnabled ? QhBorder.selected : 0 },
       color: {
-        top: this.insertBefore ? qhColors(this.dark).primary : qhColors(this.dark).transparent,
-        bottom: this.insertAfter ? qhColors(this.dark).primary : qhColors(this.dark).transparent
+        top: this.insertBefore ? qhRoleColors(this.dark, this.appearancePage, 'row').primary : qhColors(this.dark).transparent,
+        bottom: this.insertAfter ? qhRoleColors(this.dark, this.appearancePage, 'row').primary : qhColors(this.dark).transparent
       }
     })
-    .borderRadius(QhRadius.input)
+    .borderRadius(qhRole(this.appearancePage, 'row').radius)
   }
 
   private categoryTint(): string {
     const category = this.category();
     if (category === undefined) {
-      return qhColors(this.dark).primarySoft;
+      return qhRoleColors(this.dark, this.appearancePage, 'row').primarySoft;
     }
     const hex = category.color.startsWith('#') ? category.color.substring(1) : category.color;
-    return /^[0-9a-fA-F]{6}$/.test(hex) ? `#1C${hex}` : qhColors(this.dark).primarySoft;
+    return /^[0-9a-fA-F]{6}$/.test(hex) ? `#1C${hex}` : qhRoleColors(this.dark, this.appearancePage, 'row').primarySoft;
   }
 }

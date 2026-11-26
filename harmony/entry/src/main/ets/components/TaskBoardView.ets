@@ -1,3 +1,5 @@
+import { LengthMetrics } from '@kit.ArkUI';
+import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { BoardColumn } from '../data/OrganizerModels';
 import { BoardEdit, BoardGroup, boardColumnId, buildBoardGroups, visibleBoardColumns } from '../data/TaskBoardLogic';
 import { isBatchSeries } from '../data/TaskBatchLogic';
@@ -16,6 +18,14 @@ const BOARD_BATCH_SIZE: number = 40;
 
 @ComponentV2
 export struct TaskBoardView {
+  @Provider('qhAppearancePage') appearancePage: string = 'work';
+  @Param largeFont: boolean = false;
+
+  private stacked(): boolean {
+    return qhAppearance('work').layout('board') === 'sections' || this.largeFont;
+  }
+
+  private columnId(index: number): string { return `qh-board-column-${index}`; }
   @Param data: TaskViewData = new TaskViewData();
   @Param columns: BoardColumn[] = [];
   @Param revision: number = 0;
@@ -125,8 +135,13 @@ export struct TaskBoardView {
       this.dropIndex = -1;
       return;
     }
-    const offset = this.scroller.offset()?.xOffset ?? 0;
-    const index = Math.floor((x + offset - QhSpacing.sm) / (BOARD_COLUMN_WIDTH + QhSpacing.sm));
+    const index = this.groups.findIndex((_group: BoardGroup, position: number) => {
+      const column = ui.getComponentUtils().getRectangleById(this.columnId(position));
+      const start = this.stacked() ? ui.px2vp(column.windowOffset.y) : ui.px2vp(column.windowOffset.x);
+      const size = this.stacked() ? ui.px2vp(column.size.height) : ui.px2vp(column.size.width);
+      const coordinate = this.stacked() ? this.pointerY : this.pointerX;
+      return coordinate >= start && coordinate < start + size;
+    });
     this.dropIndex = index >= 0 && index < this.groups.length && !this.groups[index].sourceOnly ? index : -1;
   }
 
@@ -136,12 +151,15 @@ export struct TaskBoardView {
     }
     const ui = this.getUIContext();
     const area = ui.getComponentUtils().getRectangleById(BOARD_VIEWPORT_ID);
-    const x = this.pointerX - ui.px2vp(area.windowOffset.x);
-    const width = ui.px2vp(area.size.width);
-    const delta = x >= 0 && x < 34 ? -12 : (x < width && x > width - 34 ? 12 : 0);
+    const vertical = this.stacked();
+    const position = vertical ? this.pointerY - ui.px2vp(area.windowOffset.y) :
+      this.pointerX - ui.px2vp(area.windowOffset.x);
+    const extent = ui.px2vp(vertical ? area.size.height : area.size.width);
+    const delta = position >= 0 && position < 34 ? -12 : (position < extent && position > extent - 34 ? 12 : 0);
     if (delta !== 0) {
-      const offset = this.scroller.offset()?.xOffset ?? 0;
-      this.scroller.scrollTo({ xOffset: Math.max(0, offset + delta), yOffset: 0 });
+      const offset = this.scroller.offset();
+      const next = Math.max(0, (vertical ? offset?.yOffset ?? 0 : offset?.xOffset ?? 0) + delta);
+      this.scroller.scrollTo({ xOffset: vertical ? 0 : next, yOffset: vertical ? next : 0 });
       this.updateDrop();
     }
   }
@@ -192,6 +210,7 @@ export struct TaskBoardView {
       .width('100%')
       .alignItems(HorizontalAlign.Start)
       .padding(QhSpacing.xs)
+      .constraintSize({ minHeight: QhControl.minTouch })
       .onClick(() => { this.onOpenTask(task); })
       Row() {
         QhTextButton({
@@ -218,10 +237,28 @@ export struct TaskBoardView {
     }
     .width('100%')
     .padding(QhSpacing.xs)
-    .borderRadius(QhRadius.md)
+    .borderRadius(qhRole('work', 'card').radius)
     .backgroundColor(qhColors(this.dark).surface)
     .border({ width: QhBorder.hairline, color: qhColors(this.dark).interactiveOutline })
     .opacity(this.dragged?.id === task.id ? 0.5 : 1)
+  }
+
+  @Builder
+  cards(group: BoardGroup) {
+    Column({ space: qhRole('work', 'card').gap }) {
+      ForEach(group.tasks.slice(0, this.limit), (task: Task) => {
+        this.card(task)
+      }, (task: Task) => task.id)
+      if (group.tasks.length === 0) {
+        Text('暂无任务').fontSize(QhType.bodySmallSize).fontColor(qhColors(this.dark).mutedStrong)
+          .width('100%').padding(QhSpacing.xs)
+      }
+      if (group.tasks.length > this.limit) {
+        QhTextButton({ label: '显示更多任务', dark: this.dark, onTap: () => { this.limit += BOARD_BATCH_SIZE; } })
+      }
+      if (!this.stacked()) { Blank().height(QhSpacing.xxl) }
+    }
+    .width('100%')
   }
 
   @Builder
@@ -238,50 +275,43 @@ export struct TaskBoardView {
       .width('100%')
       .padding(QhSpacing.xs)
       .accessibilityText(`${group.column.name}，${group.tasks.length} 项`)
-      Scroll() {
-        Column({ space: QhSpacing.xs }) {
-          ForEach(group.tasks.slice(0, this.limit), (task: Task) => {
-            this.card(task)
-          }, (task: Task) => task.id)
-          if (group.tasks.length === 0) {
-            Text('暂无任务').fontSize(QhType.bodySmallSize).fontColor(qhColors(this.dark).mutedStrong)
-              .width('100%').padding(QhSpacing.xs)
-          }
-          if (group.tasks.length > this.limit) {
-            QhTextButton({ label: '显示更多任务', dark: this.dark, onTap: () => { this.limit += BOARD_BATCH_SIZE; } })
-          }
-          Row().height(QhSpacing.xxl)
-        }
-        .width('100%')
+      if (this.stacked()) {
+        this.cards(group)
+      } else {
+        Scroll() { this.cards(group) }
+          .width('100%')
+          .layoutWeight(1)
+          .enableScrollInteraction(this.dragged === undefined)
       }
-      .width('100%')
-      .layoutWeight(1)
-      .enableScrollInteraction(this.dragged === undefined)
     }
-    .width(BOARD_COLUMN_WIDTH)
-    .height('100%')
+    .id(this.columnId(index))
+    .width(this.stacked() ? '100%' : BOARD_COLUMN_WIDTH)
+    .height(this.stacked() ? undefined : '100%')
     .padding(QhSpacing.xs)
-    .backgroundColor(this.dropIndex === index ? qhColors(this.dark).primarySoft : qhColors(this.dark).canvas)
+    .backgroundColor(this.dropIndex === index ? qhRoleColors(this.dark, 'work', 'column').primarySoft : qhColors(this.dark).canvas)
     .border({ width: QhBorder.hairline, color: this.dropIndex === index ?
-      qhColors(this.dark).primary : qhColors(this.dark).line })
-    .borderRadius(QhRadius.lg)
+      qhRoleColors(this.dark, 'work', 'column').primary : qhColors(this.dark).line })
+    .borderRadius(qhRole('work', 'column').radius)
   }
 
   build() {
     Stack({ alignContent: Alignment.Center }) {
       Scroll(this.scroller) {
-        Row({ space: QhSpacing.sm }) {
+        Flex({ direction: this.stacked() ? FlexDirection.Column : FlexDirection.Row,
+          space: { main: LengthMetrics.vp(qhRole('work', 'column').gap) } }) {
           ForEach(this.groups, (group: BoardGroup, index: number) => {
             this.column(group, index)
           }, (group: BoardGroup) => `${group.column.id}-${this.revision}`)
+          if (this.stacked()) { Blank().height(84) }
         }
-        .height('100%')
+        .width(this.stacked() ? '100%' : undefined)
+        .height(this.stacked() ? undefined : '100%')
         .padding(QhSpacing.sm)
       }
       .id(BOARD_VIEWPORT_ID)
       .width('100%')
       .height('100%')
-      .scrollable(ScrollDirection.Horizontal)
+      .scrollable(this.stacked() ? ScrollDirection.Vertical : ScrollDirection.Horizontal)
       .enableScrollInteraction(this.dragged === undefined)
       .scrollBar(BarState.Auto)
       if (this.picked !== undefined) {

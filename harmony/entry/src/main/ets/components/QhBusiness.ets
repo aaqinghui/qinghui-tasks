@@ -1,3 +1,4 @@
+import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { QhBorder, QhControl, QhMotion, QhRadius, QhSpacing, QhType, QhWeights,
   qhColors, qhSecondaryContent } from '../theme/QinghuiTheme';
 import { GalleryEmpty, GallerySection, GalleryTask, GalleryTaskState } from '../data/GalleryData';
@@ -6,12 +7,14 @@ import { QhTaskCheckbox } from './QhPrimitives';
 
 @ComponentV2
 export struct QhSearchResultCard {
+  @Consumer('qhAppearancePage') appearancePage: string = '';
   @Param title: string = '';
   @Param subtitle: string = '';
   @Param completed: boolean = false;
   @Param dark: boolean = false;
   @Param largeFont: boolean = false;
   @Event onOpen: () => void = () => {};
+  @Local focused: boolean = false;
   @Local pressed: boolean = false;
 
   build() {
@@ -37,10 +40,10 @@ export struct QhSearchResultCard {
     }
     .width('100%')
     .constraintSize({ minHeight: QhControl.taskRowMinHeight })
-    .padding({ left: QhSpacing.sm, right: QhSpacing.sm, top: QhSpacing.xs, bottom: QhSpacing.xs })
+    .padding({ left: QhSpacing.sm, right: QhSpacing.sm, top: qhRole(this.appearancePage, 'row').gap, bottom: qhRole(this.appearancePage, 'row').gap })
     .backgroundColor(qhColors(this.dark).surface)
-    .border({ width: QhBorder.hairline, color: qhColors(this.dark).interactiveOutline })
-    .borderRadius(QhRadius.md)
+    .border({ width: this.focused ? QhBorder.focus : 0, color: qhRoleColors(this.dark, this.appearancePage, 'row').primary })
+    .borderRadius(qhRole(this.appearancePage, 'row').radius)
     .scale({ x: this.pressed ? QhMotion.pressedScale : 1, y: this.pressed ? QhMotion.pressedScale : 1 })
     .animation({ duration: QhMotion.pressMs })
     .onTouch((event: TouchEvent) => {
@@ -50,6 +53,8 @@ export struct QhSearchResultCard {
     })
     .onClick(() => { this.onOpen(); })
     .focusable(true)
+    .onFocus(() => { this.focused = true; })
+    .onBlur(() => { this.focused = false; })
     .accessibilityGroup(true)
     .accessibilityRole(AccessibilityRoleType.BUTTON)
     .accessibilityText(this.subtitle.length > 0 ? `${this.title}，${this.subtitle}` : this.title)
@@ -207,6 +212,7 @@ export struct QhGalleryTaskRow {
 
 @ComponentV2
 export struct QhSectionHeader {
+  @Consumer('qhAppearancePage') appearancePage: string = '';
   @Param title: string = GallerySection.title;
   @Param count: number = GallerySection.count;
   @Param accentTone: string = 'green';
@@ -219,7 +225,7 @@ export struct QhSectionHeader {
   @Local pressed: boolean = false;
 
   build() {
-    Row({ space: QhSpacing.xs }) {
+    Row({ space: qhRole(this.appearancePage, 'heading').gap }) {
       Row()
         .width(7)
         .height(7)
@@ -227,16 +233,18 @@ export struct QhSectionHeader {
         .backgroundColor(this.accentTone === 'red'
           ? qhColors(this.dark).highRed
           : (this.accentTone === 'blue'
-            ? qhColors(this.dark).primary
+            ? qhRoleColors(this.dark, this.appearancePage, 'heading').primary
             : qhColors(this.dark).green))
       Text(this.title)
         .fontSize(QhType.titleMediumSize)
         .lineHeight(QhType.titleMediumLine)
         .fontWeight(QhWeights.semibold)
         .fontColor(qhColors(this.dark).ink)
-      Text(`${this.count}`)
-        .fontSize(QhType.labelLargeSize)
-        .fontColor(qhColors(this.dark).muted)
+      if (this.count >= 0) {
+        Text(`${this.count}`)
+          .fontSize(QhType.labelLargeSize)
+          .fontColor(qhColors(this.dark).mutedStrong)
+      }
       Blank()
       if (this.actionLabel.length > 0) {
         Text(this.actionLabel)
@@ -244,7 +252,7 @@ export struct QhSectionHeader {
           .padding({ left: QhSpacing.xs, right: QhSpacing.xs })
           .fontSize(QhType.labelLargeSize)
           .fontWeight(QhWeights.semibold)
-          .fontColor(qhColors(this.dark).primary)
+          .fontColor(qhRoleColors(this.dark, this.appearancePage, 'heading').primary)
           .textAlign(TextAlign.Center)
           .onClick(() => {
             this.onAction();
@@ -263,10 +271,10 @@ export struct QhSectionHeader {
     .padding({
       left: QhSpacing.md,
       right: 10,
-      top: 13,
-      bottom: 11
+      top: qhRole(this.appearancePage, 'heading').gap,
+      bottom: qhRole(this.appearancePage, 'heading').gap
     })
-    .borderRadius(QhRadius.md)
+    .borderRadius(qhRole(this.appearancePage, 'heading').radius)
     .backgroundColor(this.pressed ? qhColors(this.dark).canvas : qhColors(this.dark).surface)
     .animation({ duration: QhMotion.quickMs })
     .onTouch((event: TouchEvent) => {
@@ -279,12 +287,14 @@ export struct QhSectionHeader {
     .onClick(() => {
       this.onToggle();
     })
-    .accessibilityText(`${this.title}，${this.count} 项`)
+    .constraintSize({ minHeight: this.collapsible ? QhControl.minTouch : 0 })
+    .accessibilityText(this.count >= 0 ? `${this.title}，${this.count} 项` : this.title)
   }
 }
 
 @ComponentV2
 export struct QhEmptyState {
+  @Consumer('qhAppearancePage') appearancePage: string = '';
   @Param dark: boolean = false;
   @Param title: string = GalleryEmpty.title;
   @Param body: string = GalleryEmpty.body;
@@ -298,20 +308,20 @@ export struct QhEmptyState {
   }
 
   build() {
-    Column({ space: QhSpacing.sm }) {
+    Column({ space: qhRole(this.appearancePage, 'empty').gap }) {
       Stack({ alignContent: Alignment.Center }) {
         Row()
           .width(72)
           .height(72)
-          .borderRadius(36)
+          .borderRadius(qhRole(this.appearancePage, 'empty').radius)
           .backgroundColor(this.tone === 'danger'
             ? qhColors(this.dark).redSoft
-            : qhColors(this.dark).primarySoft)
+            : qhRoleColors(this.dark, this.appearancePage, 'empty').primarySoft)
         QhIcon({
           name: this.resolvedIcon(),
           color: this.tone === 'danger'
             ? qhColors(this.dark).highRed
-            : qhColors(this.dark).primary,
+            : qhRoleColors(this.dark, this.appearancePage, 'empty').primary,
           iconSize: QhControl.iconXl
         })
       }

@@ -1,3 +1,5 @@
+import { appearanceTimelineHourHeight, appearanceTimelineMinute } from '../theme/AppearanceLayouts';
+import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { CalendarPlanningPicker, CalendarPlanningSheet } from './CalendarPlanningSheet';
 import {
   calendarScheduleConflicts, ScheduleEdit, ScheduleSlot, scheduleDuration, snapPlanningMinutes
@@ -41,11 +43,26 @@ import {
   QhFloatingActionButton, QhIconButton, QhTextButton
 } from './QhPrimitives';
 
-const HOUR_HEIGHT: number = 64;
 const TIME_LABEL_WIDTH: number = 64;
 
 @ComponentV2
 export struct QhCalendarAgenda {
+  private drawnHourHeight: number = 0;
+
+  private hourHeight(): number {
+    return appearanceTimelineHourHeight(qhAppearance('calendar').layout('timeline'));
+  }
+
+  private preserveVisibleTime(): void {
+    const height = this.hourHeight();
+    const previous = this.drawnHourHeight;
+    this.drawnHourHeight = height;
+    if (previous > 0 && previous !== height) {
+      const offset = this.scroller.offset()?.yOffset ?? 0;
+      this.scroller.scrollTo({ xOffset: 0, yOffset: appearanceTimelineMinute(offset, previous) / 60 * height });
+    }
+  }
+
   @Param tasks: Task[] = [];
   @Param externalEvents: ExternalCalendarEvent[] = [];
   @Param categories: TaskCategory[] = [];
@@ -212,7 +229,7 @@ export struct QhCalendarAgenda {
       this.onAddTask(date, `${this.pad2(hour)}:00`);
       return;
     }
-    const offsetInHour = Math.min(45, Math.max(0, Math.floor(event.y / HOUR_HEIGHT * 4) * 15));
+    const offsetInHour = Math.min(45, Math.max(0, Math.floor(appearanceTimelineMinute(event.y, this.hourHeight()) / 15) * 15));
     this.planningSlot = new ScheduleSlot(date, clockFromMinutes(hour * 60 + offsetInHour), this.chosenDuration);
   }
 
@@ -235,7 +252,7 @@ export struct QhCalendarAgenda {
     }
     const index = Math.min(this.dates.length - 1, Math.floor(x / width * this.dates.length));
     const offset = this.scroller.offset()?.yOffset ?? 0;
-    const time = clockFromMinutes(snapPlanningMinutes((y + offset) / HOUR_HEIGHT * 60));
+    const time = clockFromMinutes(snapPlanningMinutes(appearanceTimelineMinute(y + offset, this.hourHeight())));
     this.dragSlot = new ScheduleSlot(this.dates[index], time, this.dragDuration);
   }
 
@@ -348,7 +365,7 @@ export struct QhCalendarAgenda {
           }
           .layoutWeight(1)
           .padding(QhSpacing.xs)
-          .backgroundColor(qhColors(this.dark).primarySoft)
+          .backgroundColor(qhRoleColors(this.dark, 'calendar', 'time').primarySoft)
           .borderRadius(QhRadius.md)
           .accessibilityText(`拖动或点选时段：${this.planningTarget.title}`)
           .priorityGesture(
@@ -369,7 +386,7 @@ export struct QhCalendarAgenda {
 
   private initialScrollOffset(): number {
     if (this.dates.indexOf(this.today) >= 0) {
-      return Math.max(0, this.currentMinute / 60 * HOUR_HEIGHT - 180);
+      return Math.max(0, this.currentMinute / 60 * this.hourHeight() - 180);
     }
     const data = this.agenda();
     let earliest = 8 * 60;
@@ -386,7 +403,7 @@ export struct QhCalendarAgenda {
         earliest = Math.min(earliest, timed[0].startMinutes);
       }
     }
-    return Math.max(0, earliest / 60 * HOUR_HEIGHT - 120);
+    return Math.max(0, earliest / 60 * this.hourHeight() - 120);
   }
 
   private categoryColor(categoryId: string): string {
@@ -548,7 +565,7 @@ export struct QhCalendarAgenda {
     .layoutWeight(1)
     .height(40)
     .justifyContent(FlexAlign.Center)
-    .borderRadius(QhRadius.sm)
+    .borderRadius(qhRole('calendar', 'time').radius)
     .backgroundColor(day.isToday ? qhColors(this.dark).primarySoft : qhColors(this.dark).transparent)
     .onClick(() => {
       this.onSelectDate(day.date);
@@ -600,7 +617,7 @@ export struct QhCalendarAgenda {
     .padding({ left: 2, right: 2 })
     .backgroundColor(qhWithAlpha(this.categoryColor(task.categoryId), '18'))
     .border({ width: QhBorder.hairline, color: qhColors(this.dark).interactiveOutline })
-    .borderRadius(3)
+    .borderRadius(qhRole('calendar', 'event').radius)
     .position({
       x: `${this.allDayStartIndex(task) / Math.max(1, this.dates.length) * 100}%`,
       y: rowIndex * 20
@@ -682,7 +699,7 @@ export struct QhCalendarAgenda {
     .padding({ left: 2, right: 2 })
     .backgroundColor(qhWithAlpha(event.calendarColor, '18'))
     .border({ width: QhBorder.hairline, color: qhColors(this.dark).interactiveOutline })
-    .borderRadius(3)
+    .borderRadius(qhRole('calendar', 'event').radius)
     .position({
       x: `${this.externalAllDayStartIndex(event) / Math.max(1, this.dates.length) * 100}%`,
       y: rowIndex * 20
@@ -757,14 +774,14 @@ export struct QhCalendarAgenda {
     }
     .width('100%')
     .height(Math.max(this.dates.length > 3 ? 40 : 32,
-      (item.endMinutes - item.startMinutes) / 60 * HOUR_HEIGHT - 2))
+      (item.endMinutes - item.startMinutes) / 60 * this.hourHeight() - 2))
     .padding({ left: 2, right: 2, top: 3, bottom: 3 })
     .backgroundColor(qhWithAlpha(this.categoryColor(item.task.categoryId), '22'))
     .border({ width: QhBorder.hairline, color: qhColors(this.dark).interactiveOutline })
-    .borderRadius(5)
+    .borderRadius(qhRole('calendar', 'event').radius)
     .position({
       x: 0,
-      y: item.startMinutes / 60 * HOUR_HEIGHT
+      y: item.startMinutes / 60 * this.hourHeight()
     })
     .onClick(() => {
       this.onEditTask(item.task);
@@ -815,14 +832,14 @@ export struct QhCalendarAgenda {
     }
     .width('100%')
     .height(Math.max(this.dates.length > 3 ? 40 : 32,
-      (item.endMinutes - item.startMinutes) / 60 * HOUR_HEIGHT - 2))
+      (item.endMinutes - item.startMinutes) / 60 * this.hourHeight() - 2))
     .padding({ left: 2, right: 2, top: 3, bottom: 3 })
     .backgroundColor(qhWithAlpha(item.event.calendarColor, '18'))
     .border({ width: QhBorder.hairline, color: qhColors(this.dark).interactiveOutline })
-    .borderRadius(5)
+    .borderRadius(qhRole('calendar', 'event').radius)
     .position({
       x: 0,
-      y: item.startMinutes / 60 * HOUR_HEIGHT
+      y: item.startMinutes / 60 * this.hourHeight()
     })
     .onClick(() => {
       this.onOpenExternalEvent(item.event);
@@ -841,14 +858,14 @@ export struct QhCalendarAgenda {
           (hour: number) => {
             Row()
               .width('100%')
-              .height(HOUR_HEIGHT)
+              .height(this.hourHeight())
               .border({ width: { bottom: QhBorder.hairline }, color: qhColors(this.dark).line })
               .onClick((event: ClickEvent) => { this.tapSlot(day.date, hour, event); })
               .accessibilityText(`${day.date} ${this.pad2(hour)}点，${this.planningTarget !== undefined ? '安排任务' : '新建任务'}`)
           }, (hour: number) => `${day.date}-${hour}`)
       }
       .width('100%')
-      .height(24 * HOUR_HEIGHT)
+      .height(24 * this.hourHeight())
       ForEach(day.timedTasks, (item: CalendarAgendaTask) => {
         this.timedTask(day, item)
       }, (item: CalendarAgendaTask) => `${day.date}-${item.task.id}-${item.startMinutes}`)
@@ -864,10 +881,10 @@ export struct QhCalendarAgenda {
           .fontSize(QhType.labelMediumSize)
           .fontColor(qhColors(this.dark).ink)
           .textAlign(TextAlign.Center)
-          .backgroundColor(qhColors(this.dark).primarySoft)
+          .backgroundColor(qhRoleColors(this.dark, 'calendar', 'time').primarySoft)
           .border({ width: QhBorder.hairline, color: qhColors(this.dark).primary })
-          .borderRadius(QhRadius.sm)
-          .position({ x: 0, y: parseClockMinutes(this.dragSlot.time) / 60 * HOUR_HEIGHT })
+          .borderRadius(qhRole('calendar', 'time').radius)
+          .position({ x: 0, y: parseClockMinutes(this.dragSlot.time) / 60 * this.hourHeight() })
           .hitTestBehavior(HitTestMode.None)
       }
       if (day.isToday) {
@@ -875,7 +892,7 @@ export struct QhCalendarAgenda {
           Row()
             .width(6)
             .height(6)
-            .borderRadius(3)
+            .borderRadius(qhRole('calendar', 'event').radius)
             .backgroundColor(qhColors(this.dark).highRed)
           Row()
             .layoutWeight(1)
@@ -886,12 +903,12 @@ export struct QhCalendarAgenda {
         .height(8)
         .position({
           x: 0,
-          y: this.currentMinute / 60 * HOUR_HEIGHT
+          y: this.currentMinute / 60 * this.hourHeight()
         })
       }
     }
     .layoutWeight(1)
-    .height(24 * HOUR_HEIGHT)
+    .height(24 * this.hourHeight())
     .border({ width: { right: QhBorder.hairline }, color: qhColors(this.dark).line })
   }
 
@@ -902,7 +919,7 @@ export struct QhCalendarAgenda {
         (hour: number) => {
           Text(`${this.pad2(hour)}:00`)
             .width('100%')
-            .height(HOUR_HEIGHT)
+            .height(this.hourHeight())
             .fontSize(9)
             .fontColor(qhSecondaryContent(qhColors(this.dark), this.dark))
             .maxFontScale(1.6)
@@ -911,7 +928,8 @@ export struct QhCalendarAgenda {
         }, (hour: number) => `time-${hour}`)
     }
     .width(TIME_LABEL_WIDTH)
-    .height(24 * HOUR_HEIGHT)
+    .height(24 * this.hourHeight())
+    .onAreaChange(() => { this.preserveVisibleTime(); })
     .border({ width: { right: QhBorder.hairline }, color: qhColors(this.dark).line })
   }
 
@@ -925,7 +943,7 @@ export struct QhCalendarAgenda {
         }, (day: CalendarAgendaDay) => `grid-${day.date}`)
       }
       .width('100%')
-      .height(24 * HOUR_HEIGHT)
+      .height(24 * this.hourHeight())
     }
     .layoutWeight(1)
     .width('100%')
@@ -948,7 +966,7 @@ export struct QhCalendarAgenda {
       .height('100%')
       .padding({ left: QhSpacing.xs, right: QhSpacing.xs })
       .backgroundColor(qhColors(this.dark).surface)
-      .borderRadius(QhRadius.lg)
+      .borderRadius(qhRole('calendar', 'time').radius)
       .border({ width: QhBorder.hairline, color: qhColors(this.dark).line })
       .clip(true)
       .translate({ x: this.swipeOffset })

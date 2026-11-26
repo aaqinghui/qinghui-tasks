@@ -1,3 +1,4 @@
+import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import {
   QhBorder, QhColors, QhControl, QhOpacity, QhRadius, QhSpacing, QhType, QhWeights,
   qhAccentContent, qhColors
@@ -22,6 +23,8 @@ export interface QhMenuItem {
 
 @ComponentV2
 struct QhMenuRow {
+  @Param itemRadius: number = QhRadius.sm;
+  @Param itemGap: number = QhSpacing.xs;
   @Param focusId: string = '';
   @Param item: QhMenuItem = { id: '', label: '' };
   @Param colors: QhColors = qhColors(false);
@@ -50,7 +53,7 @@ struct QhMenuRow {
 
   build() {
     Button({ type: ButtonType.Normal, stateEffect: false }) {
-      Row({ space: QhSpacing.xs }) {
+      Row({ space: this.itemGap }) {
         if (this.item.icon !== undefined) {
           QhIcon({ name: this.item.icon, color: this.colors.mutedStrong, iconSize: QhControl.iconMd })
         }
@@ -81,7 +84,7 @@ struct QhMenuRow {
     .width('100%')
     .constraintSize({ minHeight: QhControl.minTouch })
     .padding({ left: QhSpacing.sm, right: QhSpacing.xs, top: QhSpacing.xs, bottom: QhSpacing.xs })
-    .borderRadius(QhRadius.sm)
+    .borderRadius(this.itemRadius)
     .backgroundColor(this.pressed || this.item.selected === true ? this.colors.primarySoft : this.colors.transparent)
     .opacity(this.item.enabled === false ? QhOpacity.disabled : 1)
     .enabled(this.item.enabled !== false)
@@ -106,6 +109,7 @@ struct QhMenuRow {
 
 @ComponentV2
 export struct QhMenu {
+  @Consumer('qhAppearancePage') appearancePage: string = '';
   @Param triggerId: string = '';
   @Param triggerLabel: string = '更多操作';
   @Param triggerIconSize: number = QhControl.iconMd;
@@ -121,6 +125,7 @@ export struct QhMenu {
   @Local inSubmenu: boolean = false;
   @Local preferredFocus: string = '';
   private afterDismiss: (() => void) | undefined = undefined;
+  private presented: boolean = false;
 
   aboutToDisappear(): void {
     this.afterDismiss = undefined;
@@ -130,7 +135,7 @@ export struct QhMenu {
   }
 
   private colors(): QhColors {
-    return qhColors(this.dark, this.palette);
+    return qhRoleColors(this.dark, this.appearancePage, 'menu', this.palette);
   }
 
   private rowId(itemId: string): string {
@@ -155,17 +160,26 @@ export struct QhMenu {
 
   private popupStateChanged(visible: boolean): void {
     if (visible) {
+      this.presented = true;
       if (this.preferredFocus.length > 0) {
         requestQhFocus(this.getUIContext(), this.rowId(this.preferredFocus));
       }
       return;
     }
+    if (!this.presented && this.afterDismiss === undefined) {
+      return;
+    }
+    this.presented = false;
     const action = this.afterDismiss;
     this.afterDismiss = undefined;
     if (this.open) {
       this.onVisibilityChange(false);
     }
-    action?.();
+    if (action !== undefined) {
+      action();
+    } else {
+      requestQhFocus(this.getUIContext(), this.triggerId);
+    }
   }
 
   private returnToMainMenu(): void {
@@ -196,6 +210,8 @@ export struct QhMenu {
             focusId: this.rowId('back'),
             item: { id: 'back', label: this.submenuTitle, icon: 'arrow_back' },
             colors: this.colors(),
+            itemRadius: qhRole(this.appearancePage, 'row').radius,
+            itemGap: qhRole(this.appearancePage, 'menu').gap,
             accent: qhAccentContent(this.colors(), this.dark),
             largeFont: this.largeFont,
             initialFocus: true,
@@ -221,6 +237,8 @@ export struct QhMenu {
             focusId: this.rowId(item.id),
             item: item,
             colors: this.colors(),
+            itemRadius: qhRole(this.appearancePage, 'row').radius,
+            itemGap: qhRole(this.appearancePage, 'menu').gap,
             accent: qhAccentContent(this.colors(), this.dark),
             largeFont: this.largeFont,
             initialFocus: item.id === this.preferredFocus,
@@ -234,7 +252,7 @@ export struct QhMenu {
       .padding(QhSpacing.xxs)
     }
     .width('100%')
-    .constraintSize({ maxHeight: '76%' })
+    .constraintSize({ maxHeight: this.largeFont ? 460 : 360 })
     .scrollBar(BarState.Auto)
   }
 
@@ -250,7 +268,7 @@ export struct QhMenu {
     .width('100%')
     .backgroundColor(this.colors().surface)
     .border({ width: QhBorder.hairline, color: this.colors().line })
-    .borderRadius(QhRadius.lg)
+    .borderRadius(qhRole(this.appearancePage, 'menu').radius)
     .clip(true)
   }
 
@@ -280,13 +298,13 @@ export struct QhMenu {
           .accessibilityLevel('no')
       }
     }
-    .bindPopup(this.open, {
+    .bindPopup(this.open && qhAppearance(this.appearancePage).layout('menupos') === 'anchor', {
       builder: this.popup,
       placement: Placement.BottomRight,
       width: this.largeFont ? QhControl.menuMaxWidth : QhControl.menuWidth,
       enableArrow: false,
       targetSpace: QhSpacing.xxs,
-      radius: QhRadius.lg,
+      radius: qhRole(this.appearancePage, 'menu').radius,
       popupColor: this.colors().surface,
       backgroundBlurStyle: BlurStyle.NONE,
       mask: { color: this.colors().transparent },
@@ -297,6 +315,24 @@ export struct QhMenu {
         this.popupStateChanged(event.isVisible);
       },
       onWillDismiss: (event: DismissPopupAction) => {
+        if (event.reason === DismissReason.PRESS_BACK && this.inSubmenu) {
+          this.returnToMainMenu();
+        } else {
+          this.dismiss();
+          event.dismiss();
+        }
+      }
+    })
+    .bindSheet(this.open && qhAppearance(this.appearancePage).layout('menupos') === 'bottom', this.popup, {
+      height: SheetSize.FIT_CONTENT,
+      preferType: SheetType.BOTTOM,
+      dragBar: true,
+      showClose: false,
+      backgroundColor: this.colors().surface,
+      maskColor: this.colors().scrim,
+      onAppear: () => { this.popupStateChanged(true); },
+      onDisappear: () => { this.popupStateChanged(false); },
+      onWillDismiss: (event: DismissSheetAction) => {
         if (event.reason === DismissReason.PRESS_BACK && this.inSubmenu) {
           this.returnToMainMenu();
         } else {

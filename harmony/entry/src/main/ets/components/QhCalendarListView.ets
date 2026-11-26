@@ -1,3 +1,4 @@
+import { qhOrder, qhRole } from '../theme/AppearanceTheme';
 import {
   QhBorder,
   QhMotion,
@@ -71,7 +72,8 @@ export struct QhCalendarListView {
     return dates.length > 0 ? dates[dates.length - 1] : this.selectedDate;
   }
 
-  private listData(): CalendarListData {
+  @Computed
+  get listData(): CalendarListData {
     return buildCalendarListData(
       this.tasks,
       this.startDate(),
@@ -81,8 +83,9 @@ export struct QhCalendarListView {
     );
   }
 
-  private groupDates(): string[] {
-    const data = this.listData();
+  @Computed
+  get groupDates(): string[] {
+    const data = this.listData;
     const dates: string[] = [];
     data.groups.forEach((group: CalendarListGroup) => {
       dates.push(group.date);
@@ -97,7 +100,7 @@ export struct QhCalendarListView {
   }
 
   private taskGroup(date: string): CalendarListGroup {
-    const found = this.listData().groups.find((group: CalendarListGroup) =>
+    const found = this.listData.groups.find((group: CalendarListGroup) =>
       group.date === date);
     if (found !== undefined) {
       return found;
@@ -136,7 +139,7 @@ export struct QhCalendarListView {
   }
 
   private hasTasksOnDate(date: string): boolean {
-    return this.listData().taskDates.indexOf(date) >= 0;
+    return this.listData.taskDates.indexOf(date) >= 0;
   }
 
   private groupCount(date: string): number {
@@ -275,7 +278,7 @@ export struct QhCalendarListView {
     Column() {
       QhSectionHeader({
         title: '已完成',
-        count: this.listData().completed.length,
+        count: this.listData.completed.length,
         accentTone: 'green',
         expanded: this.visibleCompleted(),
         collapsible: this.completedMode === CompletedTasksMode.collapse,
@@ -286,13 +289,13 @@ export struct QhCalendarListView {
       })
       if (this.visibleCompleted()) {
         Column() {
-          ForEach(this.listData().completed, (task: Task, index: number) => {
+          ForEach(this.listData.completed, (task: Task, index: number) => {
             QhTaskRow({
               task: task,
               categories: this.categories,
               today: this.today,
               dark: this.dark,
-              showDivider: index < this.listData().completed.length - 1,
+              showDivider: index < this.listData.completed.length - 1,
               onToggle: () => {
                 this.onToggleTask(task);
               },
@@ -315,18 +318,24 @@ export struct QhCalendarListView {
   listBody() {
     Scroll(this.scroller) {
       Column({ space: QhSpacing.sm }) {
-        ForEach(this.groupDates(), (date: string) => {
+        ForEach(this.groupDates.filter((date: string) => date < this.selectedDate), (date: string) => {
           this.groupCard(date)
         }, (date: string) => `${date}-${this.groupCount(date)}`)
-        if (this.listData().completed.length > 0 && this.completedMode !== CompletedTasksMode.hide) {
+        ForEach(qhOrder('agenda'), (slot: string) => {
+          ForEach(this.groupDates.filter((date: string) => slot === 'thursday' ? date === this.selectedDate :
+            date > this.selectedDate), (date: string) => {
+            this.groupCard(date)
+          }, (date: string) => `${date}-${this.groupCount(date)}`)
+        }, (slot: string) => slot)
+        if (this.listData.completed.length > 0 && this.completedMode !== CompletedTasksMode.hide) {
           this.completedSection()
         }
         Row().height(96)
       }
       .width('100%')
       .constraintSize({ minHeight: '100%' })
-      .justifyContent(this.groupDates().length === 0 &&
-        this.listData().completed.length === 0 ? FlexAlign.Center : FlexAlign.Start)
+      .justifyContent(this.groupDates.length === 0 &&
+        this.listData.completed.length === 0 ? FlexAlign.Center : FlexAlign.Start)
       .padding({
         left: QhSpacing.sm,
         right: QhSpacing.sm,
@@ -344,8 +353,8 @@ export struct QhCalendarListView {
     Stack({ alignContent: Alignment.BottomEnd }) {
       Column({ space: 0 }) {
         this.dateStrip()
-        if (this.groupDates().length === 0 &&
-          (this.listData().completed.length === 0 ||
+        if (this.groupDates.length === 0 &&
+          (this.listData.completed.length === 0 ||
             this.completedMode === CompletedTasksMode.hide)) {
           Column() {
             QhEmptyState({

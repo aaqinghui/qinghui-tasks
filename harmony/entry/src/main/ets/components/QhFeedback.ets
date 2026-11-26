@@ -1,9 +1,13 @@
+import { LengthMetrics } from '@kit.ArkUI';
+import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { QhControl, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { GalleryDialog, GalleryFields } from '../data/GalleryData';
 import { QhButton, QhIconButton, QhTextField } from './QhPrimitives';
 
 @ComponentV2
 export struct QhDialog {
+  @Consumer('qhAppearancePage') appearancePage: string = '';
+  @Param page: string = '';
   @Param dark: boolean = false;
   @Param title: string = GalleryDialog.title;
   @Param body: string = GalleryDialog.body;
@@ -13,14 +17,23 @@ export struct QhDialog {
   @Event onCancel: () => void = () => {};
   @Event onConfirm: () => void = () => {};
 
+  private scope(): string {
+    return this.page === '' ? this.appearancePage : this.page;
+  }
+
+  private stackActions(): boolean {
+    return qhAppearance(this.scope()).layout('dialog') === 'stack';
+  }
+
   build() {
-    Column({ space: QhSpacing.lg }) {
+    Column({ space: qhRole(this.scope(), 'dialog').gap + qhRole(this.scope(), 'dialog').gap }) {
       Column({ space: QhSpacing.xs }) {
         Text(this.title)
           .width('100%')
           .fontSize(QhType.headlineSize)
           .fontWeight(QhWeights.bold)
-          .fontColor(qhColors(this.dark).ink)
+          .fontColor(qhRole(this.scope(), 'dialog').accent === '' ? qhColors(this.dark).ink
+            : qhRoleColors(this.dark, this.scope(), 'dialog').primary)
         Text(this.body)
           .width('100%')
           .fontSize(QhType.bodyLargeSize)
@@ -29,7 +42,8 @@ export struct QhDialog {
       }
       .width('100%')
       .alignItems(HorizontalAlign.Start)
-      Row({ space: QhSpacing.xs }) {
+      Flex({ direction: this.stackActions() ? FlexDirection.ColumnReverse : FlexDirection.Row,
+        space: { main: LengthMetrics.vp(qhRole(this.scope(), 'dialog').gap) } }) {
         Row() {
           QhButton({
             label: this.cancelLabel,
@@ -41,7 +55,8 @@ export struct QhDialog {
             }
           })
         }
-        .layoutWeight(1)
+        .width(this.stackActions() ? '100%' : undefined)
+        .layoutWeight(this.stackActions() ? 0 : 1)
         Row() {
           QhButton({
             label: this.confirmLabel,
@@ -53,7 +68,8 @@ export struct QhDialog {
             }
           })
         }
-        .layoutWeight(1)
+        .width(this.stackActions() ? '100%' : undefined)
+        .layoutWeight(this.stackActions() ? 0 : 1)
       }
       .width('100%')
     }
@@ -61,13 +77,15 @@ export struct QhDialog {
     .constraintSize({ maxWidth: 340 })
     .padding(QhSpacing.xl)
     .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(QhRadius.xl)
+    .borderRadius(qhRole(this.scope(), 'dialog').radius)
     .shadow({ radius: 12, color: qhColors(this.dark).shadowStrong, offsetX: 0, offsetY: 6 })
   }
 }
 
 @ComponentV2
 export struct QhBottomSheet {
+  @Consumer('qhAppearancePage') appearancePage: string = '';
+  @Param page: string = '';
   @Param dark: boolean = false;
   @Param title: string = '快速录入';
   @Event onClose: () => void = () => {};
@@ -142,20 +160,27 @@ export struct QhBottomSheet {
       bottom: QhSpacing.xl
     })
     .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius({ topLeft: QhRadius.xl, topRight: QhRadius.xl })
+    .borderRadius({ topLeft: qhRole(this.appearancePage, 'sheet').radius,
+      topRight: qhRole(this.appearancePage, 'sheet').radius })
   }
 }
 
 @ComponentV2
 export struct QhSnackbar {
+  @Consumer('qhAppearancePage') appearancePage: string = '';
+  @Param page: string = '';
   @Param dark: boolean = false;
   @Param message: string = '';
   @Param detail: string = '';
   @Param action: string = '';
   @Event onAction: () => void = () => {};
 
+  private scope(): string {
+    return this.page === '' ? this.appearancePage : this.page;
+  }
+
   build() {
-    Row({ space: QhSpacing.sm }) {
+    Row({ space: qhRole(this.scope(), 'feedback').gap }) {
       Column({ space: QhSpacing.xxs }) {
         Text(this.message)
           .fontSize(QhType.bodyMediumSize)
@@ -175,7 +200,7 @@ export struct QhSnackbar {
           Text(this.action)
             .fontSize(QhType.labelLargeSize)
             .fontWeight(QhWeights.semibold)
-            .fontColor(qhColors(this.dark).primarySoft)
+            .fontColor(qhRoleColors(this.dark, this.scope(), 'feedback').primarySoft)
         }
         .height(QhControl.minTouch)
         .padding({ left: QhSpacing.sm, right: QhSpacing.sm })
@@ -190,7 +215,7 @@ export struct QhSnackbar {
     .constraintSize({ minHeight: 52 })
     .padding({ left: QhSpacing.md, right: QhSpacing.xs, top: QhSpacing.xs, bottom: QhSpacing.xs })
     .backgroundColor(qhColors(this.dark).ink)
-    .borderRadius(QhRadius.lg)
+    .borderRadius(qhRole(this.scope(), 'feedback').radius)
     .shadow({ radius: 8, color: qhColors(this.dark).shadowMedium, offsetX: 0, offsetY: 3 })
   }
 }

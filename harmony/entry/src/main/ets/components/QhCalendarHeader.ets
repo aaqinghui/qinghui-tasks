@@ -1,3 +1,4 @@
+import { qhAppearance, qhRole } from '../theme/AppearanceTheme';
 import {
   QhBorder,
   QhSpacing,
@@ -19,6 +20,7 @@ export const CALENDAR_MENU_TRIGGER: string = 'qh-calendar-menu';
 
 @ComponentV2
 export struct QhCalendarPageHeader {
+  @Provider('qhAppearancePage') appearancePage: string = 'calendar';
   @Param selectedDate: string = '';
   @Param viewMode: string = CalendarViewMode.month;
   @Param monthStyle: string = CalendarMonthStyle.schedule;
@@ -162,7 +164,7 @@ export struct QhCalendarPageHeader {
       this.navigationButton('chevron_left', '上一个时间段', () => {
         this.onPrevious();
       })
-      this.titleBlock(false)
+      this.titleBlock(qhAppearance('calendar').layout('title') === 'centre')
       this.navigationButton('chevron_right', '下一个时间段', () => {
         this.onNext();
       })
@@ -184,7 +186,7 @@ export struct QhCalendarPageHeader {
         this.navigationButton('chevron_left', '上一个时间段', () => {
           this.onPrevious();
         })
-        this.titleBlock(true)
+        this.titleBlock(qhAppearance('calendar').layout('title') === 'centre')
         this.navigationButton('chevron_right', '下一个时间段', () => {
           this.onNext();
         })
@@ -225,5 +227,6 @@ export struct QhCalendarPageHeader {
     }
     .width('100%')
     .backgroundColor(qhColors(this.dark).surface)
+    .borderRadius(qhRole('calendar', 'top').radius)
   }
 }

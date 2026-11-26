@@ -1,3 +1,5 @@
+import { qhAppearance, qhOrder, qhRole } from '../theme/AppearanceTheme';
+import { addDaysIso } from '../data/RepeatProjection';
 import { QhBorder, QhRadius, QhSpacing, QhType, qhColors } from '../theme/QinghuiTheme';
 import { GalleryEmpty } from '../data/GalleryData';
 import {
@@ -24,6 +26,12 @@ export class TaskListSelection {
 
 @ComponentV2
 export struct TaskListView {
+  @Param page: string = '';
+  @Provider('qhAppearancePage') appearancePage: string = '';
+
+  @Monitor('page')
+  updateAppearancePage(): void { this.appearancePage = this.page; }
+
   @Param data: TaskViewData = new TaskViewData();
   @Param categories: TaskCategory[] = [];
   @Param tags: TaskTag[] = [];
@@ -52,6 +60,7 @@ export struct TaskListView {
     (sourceId: string, targetId: string, before: boolean) => {};
 
   aboutToAppear(): void {
+    this.updateAppearancePage();
     this.shownData = this.data;
     this.reorder.connect(this.scroller, (id: string): TaskDragRect => {
       const context = this.getUIContext();
@@ -90,9 +99,103 @@ export struct TaskListView {
     return taskViewHasVisibleContent(this.shownData, this.completedMode);
   }
 
+  private futureSlot(group: FutureTaskGroup): string {
+    const day = new Date(`${group.date}T12:00:00`).getDay();
+    return group.date !== addDaysIso(this.today, 1) && (day === 0 || day === 6) ? 'weekend' : 'tomorrow';
+  }
+
+  @Computed
+  get scheduledToday(): Task[] {
+    return this.datedTasks(true);
+  }
+
+  @Computed
+  get later(): Task[] {
+    return this.datedTasks(false);
+  }
+
+  private datedTasks(today: boolean): Task[] {
+    // Keep an indented task with its visible parent when an entire group changes position.
+    let groupToday = false;
+    return this.shownData.current.filter((task: Task) => {
+      if ((this.shownData.taskDepths.get(task.id) ?? 0) === 0) {
+        groupToday = task.scheduleDate === this.today;
+      }
+      return groupToday === today;
+    });
+  }
+
+  @Builder
+  currentSection(title: string, tasks: Task[]) {
+    TaskSectionCard({
+      title: title,
+      count: tasks.length,
+      accent: 'blue',
+      tasks: tasks,
+      categories: this.categories,
+      tags: this.tags,
+      today: this.today,
+      dark: this.dark,
+      largeFont: this.largeFont,
+      revision: this.revision,
+      selection: this.selection,
+      reorder: this.reorder,
+      reorderEnabled: this.reorderEnabled,
+      orderData: this.shownData,
+      emptyText: title === '今天'
+        ? '这一天没有安排'
+        : '当前没有待办任务',
+      onToggleTask: (task: Task) => {
+        this.onToggleTask(task);
+      },
+      onEditTask: (task: Task) => {
+        this.onEditTask(task);
+      },
+      onQuickActions: (task: Task) => {
+        this.onQuickActions(task);
+      }
+    })
+  }
+
+  @Builder
+  completedSection() {
+    if (this.shownData.completed.length > 0 && this.completedMode !== CompletedTasksMode.hide) {
+      TaskSectionCard({
+        title: '已完成',
+        accent: 'green',
+        count: this.shownData.completed.length,
+        collapsed: this.completedMode === CompletedTasksMode.collapse && !this.completedExpanded,
+        collapsible: this.completedMode === CompletedTasksMode.collapse,
+        tasks: this.shownData.completed,
+        categories: this.categories,
+        tags: this.tags,
+        today: this.today,
+        dark: this.dark,
+        largeFont: this.largeFont,
+        revision: this.revision,
+        selection: this.selection,
+        reorder: this.reorder,
+        reorderEnabled: this.reorderEnabled,
+        orderData: this.shownData,
+        onToggle: () => {
+          this.onToggleCompleted();
+        },
+        onToggleTask: (task: Task) => {
+          this.onToggleTask(task);
+        },
+        onEditTask: (task: Task) => {
+          this.onEditTask(task);
+        },
+        onQuickActions: (task: Task) => {
+          this.onQuickActions(task);
+        }
+      })
+    }
+  }
+
   build() {
     Scroll(this.scroller) {
-      Column({ space: QhSpacing.sm }) {
+      Column({ space: qhRole(this.appearancePage, 'card').gap }) {
         if (!this.hasVisibleContent()) {
           QhEmptyState({
             dark: this.dark,
@@ -103,35 +206,37 @@ export struct TaskListView {
           })
             .margin({ bottom: 96 })
         } else if (this.shownData.futureGroups.length > 0) {
-          ForEach(this.shownData.futureGroups, (group: FutureTaskGroup) => {
-            if (group.active.length > 0 ||
-              (this.completedMode !== CompletedTasksMode.hide && group.completed.length > 0)) {
-              FutureGroupCard({
-                group: group,
-                categories: this.categories,
-                tags: this.tags,
-                today: this.today,
-                dark: this.dark,
-                largeFont: this.largeFont,
-                completedMode: this.completedMode,
-                completedExpanded: this.completedExpanded,
-                revision: this.revision,
-                selection: this.selection,
-                onToggleTask: (task: Task) => {
-                  this.onToggleTask(task);
-                },
-                onEditTask: (task: Task) => {
-                  this.onEditTask(task);
-                },
-                onQuickActions: (task: Task) => {
-                  this.onQuickActions(task);
-                },
-                onToggleCompleted: () => {
-                  this.onToggleCompleted();
-                }
-              })
-            }
-          }, (group: FutureTaskGroup) => `${group.date}-${this.revision}`)
+          ForEach(qhOrder('upcoming'), (slot: string) => {
+            ForEach(this.shownData.futureGroups.filter((group: FutureTaskGroup) => this.futureSlot(group) === slot), (group: FutureTaskGroup) => {
+              if (group.active.length > 0 ||
+                (this.completedMode !== CompletedTasksMode.hide && group.completed.length > 0)) {
+                FutureGroupCard({
+                  group: group,
+                  categories: this.categories,
+                  tags: this.tags,
+                  today: this.today,
+                  dark: this.dark,
+                  largeFont: this.largeFont,
+                  completedMode: this.completedMode,
+                  completedExpanded: this.completedExpanded,
+                  revision: this.revision,
+                  selection: this.selection,
+                  onToggleTask: (task: Task) => {
+                    this.onToggleTask(task);
+                  },
+                  onEditTask: (task: Task) => {
+                    this.onEditTask(task);
+                  },
+                  onQuickActions: (task: Task) => {
+                    this.onQuickActions(task);
+                  },
+                  onToggleCompleted: () => {
+                    this.onToggleCompleted();
+                  }
+                })
+              }
+            }, (group: FutureTaskGroup) => `${group.date}-${this.revision}`)
+          }, (slot: string) => slot)
         } else {
           if (this.shownData.overdue.length > 0) {
             TaskSectionCard({
@@ -162,66 +267,23 @@ export struct TaskListView {
             })
               .margin({ top: 6 })
           }
-          TaskSectionCard({
-            title: this.currentSectionTitle,
-            count: this.shownData.current.length,
-            accent: 'blue',
-            tasks: this.shownData.current,
-            categories: this.categories,
-            tags: this.tags,
-            today: this.today,
-            dark: this.dark,
-            largeFont: this.largeFont,
-            revision: this.revision,
-            selection: this.selection,
-            reorder: this.reorder,
-            reorderEnabled: this.reorderEnabled,
-            orderData: this.shownData,
-            emptyText: this.currentSectionTitle === '今天'
-              ? '这一天没有安排'
-              : '当前没有待办任务',
-            onToggleTask: (task: Task) => {
-              this.onToggleTask(task);
-            },
-            onEditTask: (task: Task) => {
-              this.onEditTask(task);
-            },
-            onQuickActions: (task: Task) => {
-              this.onQuickActions(task);
-            }
-          })
-          if (this.shownData.completed.length > 0 && this.completedMode !== CompletedTasksMode.hide) {
-            TaskSectionCard({
-              title: '已完成',
-              accent: 'green',
-              count: this.shownData.completed.length,
-              collapsed: this.completedMode === CompletedTasksMode.collapse && !this.completedExpanded,
-              collapsible: this.completedMode === CompletedTasksMode.collapse,
-              tasks: this.shownData.completed,
-              categories: this.categories,
-              tags: this.tags,
-              today: this.today,
-              dark: this.dark,
-              largeFont: this.largeFont,
-              revision: this.revision,
-              selection: this.selection,
-              reorder: this.reorder,
-              reorderEnabled: this.reorderEnabled,
-              orderData: this.shownData,
-              onToggle: () => {
-                this.onToggleCompleted();
-              },
-              onToggleTask: (task: Task) => {
-                this.onToggleTask(task);
-              },
-              onEditTask: (task: Task) => {
-                this.onEditTask(task);
-              },
-              onQuickActions: (task: Task) => {
-                this.onQuickActions(task);
+          ForEach(qhOrder(this.page), (slot: string) => {
+            if (this.page === 'work') {
+              if (slot === 'group1' && this.scheduledToday.length > 0) {
+                this.currentSection('今天', this.scheduledToday)
+              } else if (slot === 'group2' && (this.later.length > 0 || this.scheduledToday.length === 0)) {
+                this.currentSection('稍后', this.later)
               }
-            })
+            } else if (slot === 'open' || slot === 'group1') {
+              this.currentSection(this.currentSectionTitle, this.shownData.current)
+            } else {
+              this.completedSection()
+            }
+          }, (slot: string) => `${this.page}:${slot}`)
+          if (this.page === 'work') {
+            this.completedSection()
           }
+
         }
       }
       .width('100%')
@@ -248,6 +310,7 @@ export struct TaskListView {
 
 @ComponentV2
 struct TaskSectionCard {
+  @Consumer('qhAppearancePage') appearancePage: string = '';
   @Param reorder: TaskListReorder = new TaskListReorder();
   @Param reorderEnabled: boolean = false;
   @Param orderData: TaskViewData = new TaskViewData();
@@ -292,8 +355,7 @@ struct TaskSectionCard {
     .width('100%')
     .clip(true)
     .backgroundColor(qhColors(this.dark).surface)
-    .border({ width: QhBorder.hairline, color: qhColors(this.dark).line })
-    .borderRadius(QhRadius.card)
+    .borderRadius(qhRole(this.appearancePage, 'card').radius)
   }
 
   @Builder
@@ -356,6 +418,7 @@ struct TaskSectionCard {
 
 @ComponentV2
 struct FutureGroupCard {
+  @Consumer('qhAppearancePage') appearancePage: string = '';
   @Param group: FutureTaskGroup = new FutureTaskGroup('', '');
   @Param categories: TaskCategory[] = [];
   @Param tags: TaskTag[] = [];
@@ -459,7 +522,6 @@ struct FutureGroupCard {
     .width('100%')
     .clip(true)
     .backgroundColor(qhColors(this.dark).surface)
-    .border({ width: QhBorder.hairline, color: qhColors(this.dark).line })
-    .borderRadius(QhRadius.card)
+    .borderRadius(qhRole(this.appearancePage, 'card').radius)
   }
 }

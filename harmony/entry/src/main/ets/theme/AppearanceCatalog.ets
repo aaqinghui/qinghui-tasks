@@ -317,7 +317,7 @@ export const APPEARANCE_SCENES: Record<string, AppearanceScene> = {
     "label": "未来七天",
     "page": "upcoming",
     "slots": {
-      "tomorrow": "明天 · 周五",
+      "tomorrow": "明天",
       "weekend": "周末"
     }
   },
@@ -325,7 +325,7 @@ export const APPEARANCE_SCENES: Record<string, AppearanceScene> = {
     "label": "安排今天",
     "page": "plan",
     "slots": {
-      "planned": "已安排 · 2 项",
+      "planned": "已安排",
       "candidates": "候选任务"
     }
   },
@@ -415,8 +415,8 @@ export const APPEARANCE_SCENES: Record<string, AppearanceScene> = {
     "label": "日程列表",
     "page": "calendar",
     "slots": {
-      "thursday": "周四 · 11 月 26 日",
-      "friday": "周五 · 11 月 27 日"
+      "thursday": "所选日期",
+      "friday": "后续日程"
     }
   },
   "year": {
