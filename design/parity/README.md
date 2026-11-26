@@ -37,8 +37,7 @@
 - 浅色和深色主题各一组。
 - 每个平台保存原始截图和 390 宽归一化截图。
 - 文件名：`gallery-light.png`、`gallery-dark.png`、`gallery-states.png`。
-- 证据放在各平台自己的 `docs/<platform>/evidence/`，共享金标确认后再复制到
-  `design/parity/golden/`。
+- 原图、控件树和录屏留在本地或 CI 外部制品。仓库内的平台验收索引记录版本、设备、操作、结果和可定位的制品名。
 - 截图必须包含完整页面，不裁剪状态栏和底栏。
 
 并排比对可使用仓库脚本：
@@ -60,7 +59,7 @@ python3 tools/parity_compare.py android.png harmony.png out.png --diff
 4. 长按任务行打开快捷操作；
 5. 点击底栏切换主分区。
 
-录屏只用于比较节奏、方向和层级，不要求逐帧一致。
+按本批受影响的行为选对应片段。对直接操纵的月历和面板，要留一次手指按住时的位置，包含停住、反向拖回与松手后的落点。对二级页返回要核对取消后的页面、焦点与滚动位置。[交互组合](ANATOMY.md#shared-flows)
 
 ## 允许差异清单
 

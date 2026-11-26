@@ -9,8 +9,9 @@
 可以在「侧栏 → 管理 → 筛选器」统一管理系统与自定义筛选器。自定义筛选器可在结果页改名或修改条件，保存后继续查看这组任务。在「我的 → 外观」点选显示模式、字号和品牌色即可生效。已有 v2 主题可以先预览再应用。[安卓试用与验证记录](docs/DELIVERY.md)
 
 月视图沿用圆形选中日与淡周线。任务编辑与快速录入共用待办和日期时间面板。在任务、日历或矩阵里搜索时，切换「当前范围 / 全部清单」会在原页更新结果。安排今天按清单挑选任务。新增或修改页面时参照[文案与控件的项目规范](docs/DESIGN.md#ui-copy-and-interaction)和[安卓逐页设计方案](docs/DESIGN.md#android-ui-review-144)。
-交互与视觉重构的设计依据、组件规范和验收记录见 [docs/INTERACTION_REDESIGN.md](docs/INTERACTION_REDESIGN.md)。
+早期交互重构的设计取舍与验收记录见 [docs/INTERACTION_REDESIGN.md](docs/INTERACTION_REDESIGN.md)。
 新页面和组件开工前先看[界面设计手册](design/ui-guide.html)，旧主题兼容性可查[全局布局交互稿](design/layout-preview-v2.html)。第 10 页用「设置 → 外观」演示两页共同移动、沿原路返回和手势中途取消。十页图解也可直接阅读或转发。[PDF](design/清辉清单界面设计手册.pdf)
+三端已有的组件、安卓认可的操作和鸿蒙尚需对齐的地方，见[界面与组件复盘](docs/UI_REVIEW_2026-11-26.md)。设计下一个入口时可直接查[排期、详情、搜索、返回和翻月的组合](design/parity/ANATOMY.md#shared-flows)。
 常规交付验证本批功能。需求方明确发起性能专项时，测量范围和历史基线见[性能说明](docs/PERFORMANCE.md)。
 HarmonyOS NEXT 客户端位于 `harmony/`，使用 Stage 模型、ArkTS、ArkUI 和状态管理 V2；
 技术栈、组件与后续接口说明见 [docs/HARMONYOS.md](docs/HARMONYOS.md)。
