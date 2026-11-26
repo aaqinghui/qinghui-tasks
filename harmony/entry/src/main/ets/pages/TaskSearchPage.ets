@@ -1,5 +1,4 @@
-import { appearanceInlineSearch } from '../theme/AppearanceLayouts';
-import { LengthMetrics } from '@kit.ArkUI';
+import { appearanceInlineField } from '../theme/AppearanceLayouts';
 import { qhAppearance, qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import {
   CurrentTaskSearchScope, GlobalSearchResults, searchAllLists, searchExternalCalendarEvents
@@ -224,50 +223,55 @@ export struct TaskSearchPage {
   }
 
   @Builder
+  projectResults() {
+    if (this.groupResults.projects.length > 0) {
+      this.resultHeading('清单')
+      ForEach(this.groupResults.projects.slice(0, this.limit), (project: TaskProject) => {
+        QhSearchResultCard({
+          title: project.name,
+          subtitle: project.archived ? '已归档' : '',
+          dark: this.dark,
+          largeFont: this.largeFont,
+          onOpen: () => { this.onOpenList(project.id, '', this.scroller.offset()?.yOffset ?? 0); }
+        })
+      }, (project: TaskProject) => project.id)
+    }
+  }
+
+  @Builder
   globalResults() {
     Column({ space: qhRole('search', 'row').gap }) {
-      ForEach(qhOrder('search'), (slot: string) => {
+      ForEach(qhOrder('search'), (slot: string, index: number) => {
         if (slot === 'group1') {
-        if (this.results.length > 0) {
-          this.resultHeading('任务')
-          ForEach(this.results.slice(0, this.limit), (task: Task) => {
-            QhSearchResultCard({
-              title: task.title,
-              subtitle: this.projectName(task.projectId),
-              completed: task.completed,
-              dark: this.dark,
-              largeFont: this.largeFont,
-              onOpen: () => { this.onOpenTask(task.id, this.scroller.offset()?.yOffset ?? 0); }
-            })
-          }, (task: Task) => `${task.id}-${task.version}-${task.updatedAt}`)
-        }
+          if (this.results.length > 0) {
+            this.resultHeading('任务')
+            ForEach(this.results.slice(0, this.limit), (task: Task) => {
+              QhSearchResultCard({
+                title: task.title,
+                subtitle: this.projectName(task.projectId),
+                completed: task.completed,
+                dark: this.dark,
+                largeFont: this.largeFont,
+                onOpen: () => { this.onOpenTask(task.id, this.scroller.offset()?.yOffset ?? 0); }
+              })
+            }, (task: Task) => `${task.id}-${task.version}-${task.updatedAt}`)
+          }
         } else {
-        if (this.groupResults.tags.length > 0) {
-          this.resultHeading('标签')
-          ForEach(this.groupResults.tags.slice(0, this.limit), (tag: TaskTag) => {
-            QhSearchResultCard({
-              title: `#${tag.name}`,
-              subtitle: this.projectName(tag.projectId),
-              dark: this.dark,
-              largeFont: this.largeFont,
-              onOpen: () => { this.onOpenList(tag.projectId, tag.id, this.scroller.offset()?.yOffset ?? 0); }
-            })
-          }, (tag: TaskTag) => tag.id)
+          if (this.groupResults.tags.length > 0) {
+            this.resultHeading('标签')
+            ForEach(this.groupResults.tags.slice(0, this.limit), (tag: TaskTag) => {
+              QhSearchResultCard({
+                title: `#${tag.name}`,
+                subtitle: this.projectName(tag.projectId),
+                dark: this.dark,
+                largeFont: this.largeFont,
+                onOpen: () => { this.onOpenList(tag.projectId, tag.id, this.scroller.offset()?.yOffset ?? 0); }
+              })
+            }, (tag: TaskTag) => tag.id)
+          }
         }
-        }
-      }, (slot: string) => slot)
-      if (this.groupResults.projects.length > 0) {
-        this.resultHeading('清单')
-        ForEach(this.groupResults.projects.slice(0, this.limit), (project: TaskProject) => {
-          QhSearchResultCard({
-            title: project.name,
-            subtitle: project.archived ? '已归档' : '',
-            dark: this.dark,
-            largeFont: this.largeFont,
-            onOpen: () => { this.onOpenList(project.id, '', this.scroller.offset()?.yOffset ?? 0); }
-          })
-        }, (project: TaskProject) => project.id)
-      }
+        if (index === 0) { this.projectResults() }
+      }, (slot: string, index: number) => `${index}:${slot}`)
 
     }
     .width('100%')
@@ -305,7 +309,7 @@ export struct TaskSearchPage {
   }
 
   private inlineScope(): boolean {
-    return appearanceInlineSearch(qhAppearance('search').layout('search'), this.searchWidth, this.largeFont);
+    return appearanceInlineField(qhAppearance('search').layout('search'), this.searchWidth, this.largeFont);
   }
 
   @Builder
@@ -339,7 +343,8 @@ export struct TaskSearchPage {
     .width(inline ? undefined : '100%')
     .layoutWeight(inline ? 1 : 0)
     .borderRadius(qhRole('search', 'segment').radius)
-    .backgroundColor(qhRoleColors(this.dark, 'search', 'segment').canvas)
+    .backgroundColor(qhRole('search', 'segment').accent === '' ? qhColors(this.dark).canvas :
+      qhRoleColors(this.dark, 'search', 'segment').primarySoft)
     .padding(QhSpacing.xxs)
   }
 
@@ -358,14 +363,19 @@ export struct TaskSearchPage {
         }
       })
       Column({ space: QhSpacing.md }) {
-        Flex({ direction: this.inlineScope() ? FlexDirection.Row : FlexDirection.Column,
-          space: { main: LengthMetrics.vp(qhRole('search', 'segment').gap) } }) {
-          Column() { this.searchField() }
-            .width(this.inlineScope() ? undefined : '100%')
-            .layoutWeight(this.inlineScope() ? 1 : 0)
-          this.scopePicker(this.inlineScope())
+        if (this.inlineScope()) {
+          Row({ space: qhRole('search', 'segment').gap }) {
+            Column() { this.searchField() }.layoutWeight(1)
+            this.scopePicker(true)
+          }
+          .width('100%')
+        } else {
+          Column({ space: qhRole('search', 'segment').gap }) {
+            this.searchField()
+            this.scopePicker(false)
+          }
+          .width('100%')
         }
-        .width('100%')
         Scroll(this.scroller) {
           Column() {
             if (this.loadError.length > 0) {

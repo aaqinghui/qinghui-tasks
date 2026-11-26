@@ -199,7 +199,7 @@ export struct QhBottomBar {
         .margin(this.inline() ? { left: qhRole(this.page, 'nav').gap } : { top: QhSpacing.xxs })
     }
     .layoutWeight(1)
-    .constraintSize({ minHeight: QhControl.bottomBarHeight })
+    .height('100%')
     .padding({ top: QhSpacing.xxs, bottom: QhSpacing.xxs })
     .backgroundColor(this.selectedSection === section ? qhRoleColors(this.dark, this.page, 'nav').primarySoft
       : qhColors(this.dark).transparent)
@@ -223,6 +223,7 @@ export struct QhBottomBar {
           }, (section: string) => section)
         }
         .width('100%')
+        .height(this.largeFont ? 80 : QhControl.bottomBarHeight)
         .padding({ left: QhSpacing.xs, right: QhSpacing.xs })
       }
       .width('100%')

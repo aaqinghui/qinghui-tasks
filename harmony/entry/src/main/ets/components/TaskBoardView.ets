@@ -1,4 +1,3 @@
-import { LengthMetrics } from '@kit.ArkUI';
 import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { BoardColumn } from '../data/OrganizerModels';
 import { BoardEdit, BoardGroup, boardColumnId, buildBoardGroups, visibleBoardColumns } from '../data/TaskBoardLogic';
@@ -294,19 +293,30 @@ export struct TaskBoardView {
     .borderRadius(qhRole('work', 'column').radius)
   }
 
+  @Builder
+  columnsContent() {
+    ForEach(this.groups, (group: BoardGroup, index: number) => {
+      this.column(group, index)
+    }, (group: BoardGroup) => `${group.column.id}-${this.revision}`)
+  }
+
   build() {
     Stack({ alignContent: Alignment.Center }) {
       Scroll(this.scroller) {
-        Flex({ direction: this.stacked() ? FlexDirection.Column : FlexDirection.Row,
-          space: { main: LengthMetrics.vp(qhRole('work', 'column').gap) } }) {
-          ForEach(this.groups, (group: BoardGroup, index: number) => {
-            this.column(group, index)
-          }, (group: BoardGroup) => `${group.column.id}-${this.revision}`)
-          if (this.stacked()) { Blank().height(84) }
+        if (this.stacked()) {
+          Column({ space: qhRole('work', 'column').gap }) {
+            this.columnsContent()
+            Blank().height(84)
+          }
+          .width('100%')
+          .padding(QhSpacing.sm)
+        } else {
+          Row({ space: qhRole('work', 'column').gap }) {
+            this.columnsContent()
+          }
+          .height('100%')
+          .padding(QhSpacing.sm)
         }
-        .width(this.stacked() ? '100%' : undefined)
-        .height(this.stacked() ? undefined : '100%')
-        .padding(QhSpacing.sm)
       }
       .id(BOARD_VIEWPORT_ID)
       .width('100%')

@@ -1,4 +1,3 @@
-import { LengthMetrics } from '@kit.ArkUI';
 import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { QhControl, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { GalleryDialog, GalleryFields } from '../data/GalleryData';
@@ -25,6 +24,17 @@ export struct QhDialog {
     return qhAppearance(this.scope()).layout('dialog') === 'stack';
   }
 
+  @Builder
+  dialogAction(confirm: boolean) {
+    Column() {
+      QhButton({ label: confirm ? this.confirmLabel : this.cancelLabel, dark: this.dark,
+        tone: confirm ? this.confirmTone : 'secondary', stretch: true,
+        onTap: () => { if (confirm) { this.onConfirm(); } else { this.onCancel(); } } })
+    }
+    .width(this.stackActions() ? '100%' : undefined)
+    .layoutWeight(this.stackActions() ? 0 : 1)
+  }
+
   build() {
     Column({ space: qhRole(this.scope(), 'dialog').gap + qhRole(this.scope(), 'dialog').gap }) {
       Column({ space: QhSpacing.xs }) {
@@ -42,36 +52,19 @@ export struct QhDialog {
       }
       .width('100%')
       .alignItems(HorizontalAlign.Start)
-      Flex({ direction: this.stackActions() ? FlexDirection.ColumnReverse : FlexDirection.Row,
-        space: { main: LengthMetrics.vp(qhRole(this.scope(), 'dialog').gap) } }) {
-        Row() {
-          QhButton({
-            label: this.cancelLabel,
-            tone: 'secondary',
-            dark: this.dark,
-            stretch: true,
-            onTap: () => {
-              this.onCancel();
-            }
-          })
+      if (this.stackActions()) {
+        Column({ space: qhRole(this.scope(), 'dialog').gap }) {
+          this.dialogAction(true)
+          this.dialogAction(false)
         }
-        .width(this.stackActions() ? '100%' : undefined)
-        .layoutWeight(this.stackActions() ? 0 : 1)
-        Row() {
-          QhButton({
-            label: this.confirmLabel,
-            tone: this.confirmTone,
-            dark: this.dark,
-            stretch: true,
-            onTap: () => {
-              this.onConfirm();
-            }
-          })
+        .width('100%')
+      } else {
+        Row({ space: qhRole(this.scope(), 'dialog').gap }) {
+          this.dialogAction(false)
+          this.dialogAction(true)
         }
-        .width(this.stackActions() ? '100%' : undefined)
-        .layoutWeight(this.stackActions() ? 0 : 1)
+        .width('100%')
       }
-      .width('100%')
     }
     .width('86%')
     .constraintSize({ maxWidth: 340 })
