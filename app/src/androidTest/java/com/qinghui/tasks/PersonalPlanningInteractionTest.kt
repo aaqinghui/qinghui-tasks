@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -77,9 +78,12 @@ class PersonalPlanningInteractionTest {
         val context = compose.activity.applicationContext
         val projects = TaskProjectStore(context)
         val originalProjects = projects.all()
-        val source = TaskProject(UUID.randomUUID().toString(), "模板验收清单", "#4772FA", tags = listOf(ProjectTag(name = "验收专用")))
+        val fixture = UUID.randomUUID().toString()
+        val suffix = fixture.take(6)
+        val label = "验收专用$suffix"
+        val source = TaskProject(fixture, "模板验收清单$suffix", "#4772FA", tags = listOf(ProjectTag(name = label)))
         val original = Task(id = UUID.randomUUID().toString(), title = "模板验收任务", projectId = source.id)
-        val copyName = "套用后的验收清单"
+        val copyName = "套用后的验收清单$suffix"
         TaskDatabase(context).use { database ->
             try {
                 projects.save(originalProjects + source)
@@ -88,7 +92,7 @@ class PersonalPlanningInteractionTest {
                 today()
                 compose.onNode(hasContentDescription("搜索任务") and hasAnyAncestor(hasTestTag("main-page-Tasks"))).performClick()
                 compose.onNodeWithText("全部清单").performClick()
-                compose.onNodeWithTag("header-search-input").performTextReplacement("验收专用")
+                compose.onNodeWithTag("header-search-input").performTextReplacement(label)
                 val tag = "search-tag-${source.id}-${source.tags.single().id}"
                 compose.waitUntil(8_000) { compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag(tag).performClick()
@@ -102,7 +106,7 @@ class PersonalPlanningInteractionTest {
                 compose.onNodeWithText("保存为模板").performClick()
                 compose.onNodeWithText("确认").performClick()
                 compose.waitUntil(8_000) { compose.onAllNodes(hasText("套用模板")).fetchSemanticsNodes().isNotEmpty() }
-                compose.onNodeWithText("套用模板").performClick()
+                compose.onAllNodesWithText("套用模板").onLast().performClick()
                 compose.onNodeWithTag("template-name").performTextReplacement(copyName)
                 compose.onNodeWithText("确认").performClick()
                 compose.waitUntil(8_000) { projects.all().any { it.name == copyName } }
@@ -115,6 +119,15 @@ class PersonalPlanningInteractionTest {
                 assertNotNull(database.byId(created.id)?.completedAt)
             } finally {
                 database.delete(original.id)
+                val store = database.organizer()
+                val copies = store.rows(OrganizerKind.Project).filter { it.label == copyName }
+                copies.forEach { project ->
+                    database.activeProjectTasks(project.key.id).forEach { database.delete(it.id) }
+                    database.writableDatabase.delete("organizer", "kind = ? AND id = ?", arrayOf(project.key.kind.wire, project.key.id))
+                }
+                store.rows(OrganizerKind.ListTemplate).filter { it.label == source.name }.forEach {
+                    database.writableDatabase.delete("organizer", "kind = ? AND id = ?", arrayOf(it.key.kind.wire, it.key.id))
+                }
                 projects.save(originalProjects)
                 TaskEvents.notifyChanged(context)
             }

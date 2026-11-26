@@ -2,6 +2,7 @@ package com.qinghui.tasks
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.getValue
@@ -45,6 +46,7 @@ class CalendarPlanningInteractionTest {
         val context = compose.activity.applicationContext
         val repository = TaskRepository(context, dbName)
         val commands = TaskCommandCoordinator(context, repository)
+        val generation = TaskWorkspace.generation.value
         try {
             runBlocking { repository.save(task) }
             TaskDatabase(context, dbName).use { db ->
@@ -52,15 +54,15 @@ class CalendarPlanningInteractionTest {
                     TestTheme {
                         var current by remember { mutableStateOf(listOf(task)) }
                         val snackbar = remember { SnackbarHostState() }
-                        val scheduling = rememberCalendarScheduling(commands, TaskWorkspace.generation.value, snackbar, current, emptyList()) {
+                        val scheduling = rememberCalendarScheduling(commands, generation, snackbar, current, emptyList()) {
                             current = repository.all()
                         }
-                        Scaffold(snackbarHost = { QhSnackbarHost(snackbar) }) {
+                        Scaffold(snackbarHost = { QhSnackbarHost(snackbar) }) { padding ->
                             QhCalendarAgenda(
                                 selectedDate = monday.toString(), mode = CalendarViewMode.Week,
                                 tasks = current, onSelectDate = {}, onSwipeRange = {},
                                 onTaskClick = {}, onAddSlot = { _, _ -> },
-                                modifier = Modifier.fillMaxSize(), scheduling = scheduling,
+                                modifier = Modifier.fillMaxSize().padding(padding), scheduling = scheduling,
                                 unscheduled = current.filter { it.scheduleTime.isBlank() },
                             )
                             CalendarSchedulingDialogs(scheduling)
