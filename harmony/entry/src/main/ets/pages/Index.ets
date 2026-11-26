@@ -220,7 +220,8 @@ struct Index {
       }
     };
   private readonly noticeListener = (message: string): void => {
-    if (this.batchUndo !== undefined && this.snackbarVisible) {
+    if (this.snackbarVisible && (this.batchUndo !== undefined || this.pendingScheduleUndo !== undefined ||
+      this.pendingBoardUndo !== undefined)) {
       this.snackbarDetail = message;
     } else {
       this.showSnackbar(message, '', '');
