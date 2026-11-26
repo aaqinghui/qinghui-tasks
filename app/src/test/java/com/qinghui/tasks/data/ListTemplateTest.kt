@@ -34,4 +34,16 @@ class ListTemplateTest {
         assertNotEquals("check", first[0].checklistItems.single().id)
         assertNotEquals(first[0].id, second[0].id)
     }
+    @Test
+    fun portableBackupRoundTripsPlanningObjectsWithoutServerVersions() {
+        val dayPlan = BackupOrganizerEntry("dayPlan", "2026-11-26",
+            dayPlanJson(listOf(DayPlanItem("first"), DayPlanItem("series", "2026-11-26"))).toString())
+        val template = BackupOrganizerEntry("listTemplate", "template",
+            captureListTemplate("验收模板", listOf(Task(title = "检查")), LocalDate.parse("2026-11-26")).toJson().toString())
+        val columns = BackupOrganizerEntry("boardColumns", "list",
+            listOf(TaskKanbanStatus("waiting__review", "等审核", "#4772FA", sort = 20)).boardData().toString())
+        val entries = listOf(dayPlan, template, columns)
+        val bytes = TaskBackup.encode(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), organizer = entries)
+        assertEquals(entries, TaskBackup.decode(bytes).organizer)
+    }
 }
