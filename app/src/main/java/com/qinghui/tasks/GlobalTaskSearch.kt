@@ -177,10 +177,10 @@ internal fun SearchInputAndScope(
     allLists: Boolean,
     onQuery: (String) -> Unit,
     onScope: ((Boolean) -> Unit)?,
-) {
+) = QhAppearanceScene("search") {
     if (onScope == null) {
         HeaderSearchField(query, onQuery, hint = if (allLists) "任务、清单或标签" else "搜索当前范围", autoFocus = query.isBlank())
-        return
+        return@QhAppearanceScene
     }
     val preferInline = qhLayout(QhLayout.Search) == "inline"
     val largeFont = LocalDensity.current.fontScale >= 1.5f

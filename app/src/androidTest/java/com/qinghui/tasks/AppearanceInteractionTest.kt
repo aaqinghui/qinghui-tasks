@@ -12,6 +12,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.isDisplayed
@@ -126,6 +128,29 @@ class AppearanceInteractionTest {
 
         runBlocking { preferences.applyAppearance(AppearanceConfig(), previous.textSize, previous.dynamicColor) }
         compose.waitUntil(5_000) { compose.onNodeWithTag("matrix-board").isDisplayed() }
+    }
+
+    @Test
+    fun inlineSearchUsesItsOwnPageOverrideInBothScopes() {
+        compose.onNodeWithTag("nav-Matrix").performClick()
+        compose.onNode(hasContentDescription("搜索任务") and hasAnyAncestor(hasTestTag("main-page-Matrix"))).performClick()
+        val input = compose.onNodeWithTag("header-search-input")
+        val scope = compose.onNodeWithText("当前范围")
+        fun shareRow(): Boolean {
+            val field = input.fetchSemanticsNode().boundsInRoot
+            return scope.fetchSemanticsNode().boundsInRoot.center.y in field.top..field.bottom
+        }
+        assertEquals(false, shareRow())
+        val appearance = AppearanceConfig().editLayer("search") { layer ->
+            layer.copy(layout = mapOf("search" to "inline"))
+        }
+        runBlocking { preferences.applyAppearance(appearance, previous.textSize, previous.dynamicColor) }
+        compose.waitUntil(5_000) { shareRow() }
+        input.performTextReplacement("保持输入")
+        scope.performClick()
+        input.assertTextContains("保持输入")
+        assertEquals(true, shareRow())
+        compose.onNodeWithTag("nav-Matrix").assertIsDisplayed()
     }
 
     @Test
