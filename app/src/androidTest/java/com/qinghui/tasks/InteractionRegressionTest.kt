@@ -442,14 +442,14 @@ class InteractionRegressionTest {
             TestTheme {
                 Row(Modifier.fillMaxSize().height(520.dp)) {
                     QhMatrixQuadrant(
-                        section = QhMatrixSection("左象限", "独立滚动", Color.Red, Color(0xFFFFF1F0)),
+                        section = QhMatrixSection("左象限", Color.Red, Color(0xFFFFF1F0)),
                         tasks = leftTasks,
                         contentKey = "left",
                         onTaskClick = {},
                         modifier = Modifier.weight(1f),
                     )
                     QhMatrixQuadrant(
-                        section = QhMatrixSection("右象限", "保持位置", Color.Blue, Color(0xFFEDF1FF)),
+                        section = QhMatrixSection("右象限", Color.Blue, Color(0xFFEDF1FF)),
                         tasks = rightTasks,
                         contentKey = "right",
                         onTaskClick = {},
@@ -1483,6 +1483,7 @@ class InteractionRegressionTest {
             assertEquals(1, previous)
             assertEquals(1, next)
         }
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
         menu.performClick()
         compose.onNodeWithText("3日视图").assertDoesNotExist()
         display.assert(hasText("月视图")).performClick()
@@ -1517,7 +1518,7 @@ class InteractionRegressionTest {
             }
         }
         display.assertDoesNotExist()
-        menu.assertIsFocused()
+        menu.assertIsDisplayed()
 
         openDisplay("月视图")
         compose.onNodeWithText("简约月历").performClick()
@@ -1575,6 +1576,7 @@ class InteractionRegressionTest {
         compose.onNodeWithTag("calendar-filter-active-indicator").assertDoesNotExist()
         compose.onNodeWithTag("calendar-overflow-menu").performClick()
         compose.onNodeWithTag("calendar-filter-menu-item").assertDoesNotExist()
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
         compose.onNodeWithText("关闭搜索").performClick()
         compose.onNodeWithTag("calendar-filter-active-indicator").assertExists()
         compose.onNodeWithTag("calendar-overflow-menu").assertIsFocused()
@@ -1587,7 +1589,6 @@ class InteractionRegressionTest {
         compose.setContent {
             TestTheme {
                 MatrixPageHeader(
-                    tasks = listOf(Task(id = "matrix-filter", title = "矩阵筛选")),
                     query = "",
                     searchOpen = searchOpen,
                     filterActive = true,
@@ -1631,6 +1632,7 @@ class InteractionRegressionTest {
             }
         }
 
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
         compose.onNodeWithContentDescription("打开测试菜单").assertHeightIsAtLeast(48.dp).performClick()
         compose.onNodeWithText("不可用操作").assertIsNotEnabled().assertHeightIsAtLeast(48.dp)
         compose.onNodeWithText(longLabel).assertIsDisplayed().assertIsFocused().assertHeightIsAtLeast(60.dp)

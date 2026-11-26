@@ -96,6 +96,8 @@ internal fun AppearanceSettingsScreen(
     var page by rememberSaveable { mutableStateOf<String?>(null) }
     var role by rememberSaveable { mutableStateOf<String?>(null) }
     var previewScene by rememberSaveable { mutableStateOf("editor") }
+    var advancedExpanded by rememberSaveable { mutableStateOf(false) }
+    var rulesExpanded by rememberSaveable { mutableStateOf(false) }
     var preview by rememberSaveable { mutableStateOf(false) }
     var rulesText by rememberSaveable { mutableStateOf("") }
     var rulesTooLarge by rememberSaveable { mutableStateOf(false) }
@@ -154,8 +156,7 @@ internal fun AppearanceSettingsScreen(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = QhSpacing.md, vertical = QhSpacing.xxs),
                 horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs, Alignment.End),
             ) {
-                QhTextButton(onClick = onBack, enabled = !saving) { Text("取消") }
-                QhButton(onClick = { preview = true }, enabled = !saving, variant = QhButtonVariant.Secondary) {
+                QhTextButton(onClick = { preview = true }, enabled = !saving) {
                     Text("预览草稿")
                 }
                 QhButton(onClick = ::apply, enabled = hasChanges, loading = saving) { Text("应用") }
@@ -169,13 +170,16 @@ internal fun AppearanceSettingsScreen(
             Column {
                 QhTopAppBar(
                     title = { Text("外观", fontWeight = FontWeight.Bold) },
+                    actions = {
+                        if (actionsAtTop) QhTextButton(onClick = ::apply, enabled = hasChanges && !saving) { Text("应用") }
+                    },
                     navigationIcon = {
                         QhIconButton(onClick = onBack, enabled = !saving) {
                             QhIcon(QhIcons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                         }
                     },
                 )
-                if (actionsAtTop) actions()
+
             }
         },
         bottomBar = {
@@ -186,7 +190,9 @@ internal fun AppearanceSettingsScreen(
                     color = if (error) HighRed else MutedStrong,
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                if (!actionsAtTop) actions()
+                if (!actionsAtTop) actions() else QhTextButton(
+                    onClick = { preview = true }, enabled = !saving, modifier = Modifier.fillMaxWidth(),
+                ) { Text("预览草稿") }
             }
         },
     ) { padding ->
@@ -218,7 +224,6 @@ internal fun AppearanceSettingsScreen(
                             SettingsSectionTitle("显示")
                             SettingsSurface {
                                 Column(Modifier.padding(QhSpacing.sm), verticalArrangement = Arrangement.spacedBy(QhSpacing.xs)) {
-                                    Text("主题模式", style = MaterialTheme.typography.titleSmall)
                                     AppearancePick(
                                         "显示模式",
                                         draft.mode?.title ?: "沿用本机 · ${settings.themeMode.title}",
@@ -226,9 +231,8 @@ internal fun AppearanceSettingsScreen(
                                     ) { draft = draft.copy(mode = it) }
                                     Text("字体大小", style = MaterialTheme.typography.titleSmall)
                                     AppearanceChoices(AppTextSize.entries, textSize, AppTextSize::title) { textSize = it }
-                                    Text("品牌配色", style = MaterialTheme.typography.titleSmall)
                                     AppearancePick(
-                                        "配色",
+                                        "品牌配色",
                                         draft.brand?.title ?: "沿用本机 · ${settings.themePalette.title}",
                                         linkedMapOf<ThemePalette?, String>(null to "沿用本机") + ThemePalette.entries.associateWith { it.title },
                                     ) {
@@ -247,8 +251,12 @@ internal fun AppearanceSettingsScreen(
                             }
                         }
                         "group3" -> {
-                            SettingsSectionTitle("高级")
-                            AppearanceRuleEditor(
+                            SettingsSectionTitle("自定义")
+                            SettingsSurface {
+                                SettingsActionRow(QhIcons.Filled.SettingsSuggest, "页面与控件",
+                                    if (advancedExpanded) "收起" else "") { advancedExpanded = !advancedExpanded }
+                            }
+                            if (advancedExpanded) AppearanceRuleEditor(
                                 catalog, draft, page, role, { page = it }, { role = it }, { draft = it },
                             )
                         }
@@ -256,7 +264,12 @@ internal fun AppearanceSettingsScreen(
                 }
             }
             item("rules") {
-                SettingsSectionTitle("规则文本")
+                SettingsSurface {
+                    SettingsActionRow(QhIcons.Filled.Palette, "主题规则",
+                        if (rulesExpanded) "收起" else "导入或导出") { rulesExpanded = !rulesExpanded }
+                }
+            }
+            if (rulesExpanded) item("rules-editor") {
                 SettingsSurface {
                     Column(Modifier.padding(QhSpacing.sm), verticalArrangement = Arrangement.spacedBy(QhSpacing.xs)) {
                         QhOutlinedTextField(

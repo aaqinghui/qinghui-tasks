@@ -154,7 +154,7 @@ internal fun DayPlanScreen(state: PlanningUiState, tasks: List<Task>, projects: 
                 if (slot == "planned") {
                     item("planned-title") {
                         Text("已安排", color = Ink, style = MaterialTheme.typography.titleMedium)
-                        if (selected.isEmpty()) Text("请选择要加入今天的任务。", color = Muted)
+                        if (selected.isEmpty()) Text("暂无安排", color = Muted)
                     }
                     itemsIndexed(selected, key = { _, item -> "picked:${item.taskId}:${item.occurrenceDate}" }) { index, item ->
                         val task = item.resolve(byId)

@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import com.qinghui.tasks.design.QhSpacing
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -105,22 +107,9 @@ internal fun AppSettingsScreen(
                         }
                     }
                     item("calendarDisplay") {
-                        SettingsSectionTitle("日历显示")
+                        SettingsSectionTitle("月视图显示")
                         SettingsSurface {
                             Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    SettingsIcon(Icons.Filled.CalendarMonth)
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text("月视图任务", style = MaterialTheme.typography.titleSmall)
-                                        Text(
-                                            "控制每个日期格显示的任务数量、标题长度和字号",
-                                            color = MutedStrong,
-                                            style = MaterialTheme.typography.bodySmall,
-                                        )
-                                    }
-                                }
-                                Spacer(Modifier.height(10.dp))
                                 Text("每天最多任务", style = MaterialTheme.typography.titleSmall)
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -134,13 +123,8 @@ internal fun AppSettingsScreen(
                                         )
                                     }
                                 }
-                                HorizontalDivider(Modifier.padding(vertical = 14.dp))
+                                Spacer(Modifier.height(QhSpacing.md))
                                 Text("标题最多字数", style = MaterialTheme.typography.titleSmall)
-                                Text(
-                                    "超出后直接截断，完整标题仍会保存在任务里",
-                                    color = MutedStrong,
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
                                 Spacer(Modifier.height(8.dp))
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -154,13 +138,8 @@ internal fun AppSettingsScreen(
                                         )
                                     }
                                 }
-                                HorizontalDivider(Modifier.padding(vertical = 14.dp))
+                                Spacer(Modifier.height(QhSpacing.md))
                                 Text("月视图任务字号", style = MaterialTheme.typography.titleSmall)
-                                Text(
-                                    "只影响月历任务条，字号会与系统字体缩放叠加",
-                                    color = MutedStrong,
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
                                 Spacer(Modifier.height(8.dp))
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -187,11 +166,6 @@ internal fun AppSettingsScreen(
                                     Spacer(Modifier.width(12.dp))
                                     Column(Modifier.weight(1f)) {
                                         Text("底栏页面", style = MaterialTheme.typography.titleSmall)
-                                        Text(
-                                            "至少保留一个页面，可调整显示顺序",
-                                            color = MutedStrong,
-                                            style = MaterialTheme.typography.bodySmall,
-                                        )
                                     }
                                 }
                                 Spacer(Modifier.height(8.dp))
@@ -277,7 +251,6 @@ internal fun AppSettingsScreen(
                                 SettingsActionRow(
                                     icon = Icons.Filled.TaskAlt,
                                     title = "查看已完成任务",
-                                    description = "所有已完成任务都会保留在这里",
                                     onClick = onOpenCompletedTasks,
                                 )
                             }
@@ -292,21 +265,20 @@ internal fun AppSettingsScreen(
                                 SettingsActionRow(
                                     icon = Icons.Filled.CloudSync,
                                     title = "同步与备份",
-                                    description = "清辉服务器、思源、S3、冲突和本地备份",
                                     onClick = onOpenSync,
                                 )
                                 QhRowDivider()
                                 SettingsActionRow(
                                     icon = Icons.Filled.CalendarMonth,
                                     title = "外部日历订阅",
-                                    description = "通过 ICS / WebCal 或 CalDAV 订阅只读日程",
+                                    description = "只读",
                                     onClick = onOpenExternalCalendars,
                                 )
                                 QhRowDivider()
                                 SettingsActionRow(
                                     icon = Icons.Filled.Info,
                                     title = "关于清辉清单",
-                                    description = "版本 ${appVersionName(context)} · 多用户任务与日程",
+                                    description = "版本 ${appVersionName(context)}",
                                     onClick = onOpenAbout,
                                 )
                             }
@@ -390,7 +362,7 @@ private fun MainTabSettingRow(
 internal fun SettingsActionRow(
     icon: ImageVector,
     title: String,
-    description: String,
+    description: String = "",
     onClick: () -> Unit,
 ) {
     val style = qhStyle(QhRole.Row)
@@ -402,12 +374,13 @@ internal fun SettingsActionRow(
     ) {
         SettingsIcon(icon)
         Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+        if (description.isNotEmpty()) {
             Text(
                 description,
+                modifier = Modifier.widthIn(max = 150.dp).padding(horizontal = QhSpacing.xs),
                 color = MutedStrong,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
             )
         }
         Icon(

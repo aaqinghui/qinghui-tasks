@@ -3,6 +3,7 @@ package com.qinghui.tasks
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.isDisplayed
@@ -62,6 +63,8 @@ class AppearanceInteractionTest {
     fun importsLayoutOnlyRejectsBrokenRuleAndExportsWithoutDeviceColors() {
         openAppearance()
         val list = compose.onNodeWithTag("appearance-list")
+        list.performScrollToNode(hasText("主题规则"))
+        compose.onNodeWithText("主题规则").performClick()
         list.performScrollToNode(hasTestTag("appearance-rules"))
         val rules = compose.onNodeWithTag("appearance-rules")
         rules.performScrollTo().performTextReplacement("""{"version":2,"preset":"compact"}""")

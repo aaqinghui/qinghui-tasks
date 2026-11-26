@@ -18,6 +18,7 @@ import com.qinghui.tasks.design.QhIcon as Icon
 import com.qinghui.tasks.design.QhIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import com.qinghui.tasks.design.QhInfoButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,7 +33,6 @@ import com.qinghui.tasks.data.TaskKanbanStatus
 
 @Composable
 internal fun MatrixPageHeader(
-    tasks: List<Task>,
     query: String,
     searchOpen: Boolean,
     filterActive: Boolean,
@@ -52,14 +52,8 @@ internal fun MatrixPageHeader(
             }
             Column(Modifier.weight(1f)) {
                 Text("矩阵", Modifier.fillMaxWidth(), color = qhTopTitleColor(), textAlign = qhTopTitleAlign(), style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    "${tasks.size} 项待整理 · 高/中优先级重要 · 3 天内到期紧急",
-                    color = Muted,
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
+            QhInfoButton("象限划分", "高、中优先级归入重要象限。安排在今天起三天内或已过安排日的任务归入紧急象限。")
             IconButton(onClick = onToggleSearch) {
                 Icon(
                     if (searchOpen) Icons.Filled.Close else Icons.Filled.Search,

@@ -1,5 +1,7 @@
 package com.qinghui.tasks.design
 
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.LocalContentColor
 import com.qinghui.tasks.appearance.QhRole
 import com.qinghui.tasks.appearance.qhStyle
 import androidx.compose.animation.animateColorAsState
@@ -218,13 +220,13 @@ internal fun QhFilterChip(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val haptic = LocalHapticFeedback.current
-    val shape = RoundedCornerShape(QhRadius.chip)
+    val style = qhStyle(QhRole.Segment)
+    val shape = style.shape(QhRadius.chip)
     Box(
         modifier = modifier
             .defaultMinSize(minHeight = QhControl.minTouch)
             .alpha(if (enabled) 1f else QhOpacity.Disabled)
             .clip(shape)
-            .background(if (selected) BlueSoft else ControlSurface)
             .pressScale(interaction, pressedScale = 0.96f, enabled = enabled)
             .selectable(
                 selected = selected,
@@ -236,14 +238,18 @@ internal fun QhFilterChip(
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             },
+        contentAlignment = Alignment.Center,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = QhSpacing.sm + 2.dp, vertical = QhSpacing.xs),
+            modifier = Modifier.defaultMinSize(minWidth = QhControl.minTouch, minHeight = 36.dp)
+                .background(if (selected) style.accent?.soft ?: BlueSoft else ControlSurface, shape)
+                .padding(horizontal = QhSpacing.sm, vertical = QhSpacing.xxs),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(QhSpacing.xxs),
+            horizontalArrangement = Arrangement.spacedBy(QhSpacing.xxs, Alignment.CenterHorizontally),
         ) {
             androidx.compose.runtime.CompositionLocalProvider(
-                androidx.compose.material3.LocalContentColor provides if (selected) Blue else MutedStrong,
+                LocalContentColor provides if (selected) style.accent?.emphasis ?: Blue else MutedStrong,
+                LocalTextStyle provides MaterialTheme.typography.labelLarge,
             ) {
                 leadingIcon?.invoke()
                 label()

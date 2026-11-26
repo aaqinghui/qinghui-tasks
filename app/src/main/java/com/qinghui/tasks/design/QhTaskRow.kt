@@ -81,10 +81,16 @@ internal fun QhTaskRow(
     showDivider: Boolean = true,
     selected: Boolean = false,
     selectionChecked: Boolean? = null,
+    groupDate: String? = null,
 ) {
     val context = LocalContext.current
     val largeFont = LocalDensity.current.fontScale >= 1.5f
     val externalEvent = isExternalCalendarTask(task)
+    val scheduleDate = task.scheduleDate
+    val showSchedule = scheduleDate.isNotBlank() && (
+        scheduleDate != groupDate || task.scheduleTime.isNotBlank() ||
+            (task.endDate.isNotBlank() && task.endDate != scheduleDate)
+    )
     val checklistItems = remember(task.checklistItemsJson) { task.checklistItems }
     val taskTags = remember(task.projectId, task.tagIdsJson, projects) {
         val projectTags = projects.firstOrNull { it.id == task.projectId }?.tags.orEmpty().associateBy { it.id }
@@ -181,7 +187,7 @@ internal fun QhTaskRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (hasTaskMetadata(task, checklistItems.size, taskTags.size)) {
+                if (hasTaskMetadata(task, showSchedule, checklistItems.size, taskTags.size)) {
                     Spacer(Modifier.height(3.dp))
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
@@ -196,7 +202,7 @@ internal fun QhTaskRow(
                                 modifier = Modifier.size(12.dp),
                             )
                         }
-                        if (task.scheduleDate.isNotBlank()) {
+                        if (showSchedule) {
                             val scheduleEnd = task.endDate.ifBlank { task.scheduleDate }
                             Text(
                                 taskScheduleLabel(task, referenceDate),
@@ -409,10 +415,9 @@ internal fun QhSectionHeader(
     }
 }
 
-private fun hasTaskMetadata(task: Task, checklistCount: Int, tagCount: Int): Boolean =
+private fun hasTaskMetadata(task: Task, showSchedule: Boolean, checklistCount: Int, tagCount: Int): Boolean =
     task.pinned ||
-        task.scheduleDate.isNotBlank() ||
-        task.endDate.isNotBlank() ||
+        showSchedule ||
         task.deadlineDate.isNotBlank() ||
         task.priority != TaskPriority.NONE ||
         task.reminderTimesJson.isNotBlank() ||

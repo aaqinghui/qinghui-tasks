@@ -1,5 +1,6 @@
 package com.qinghui.tasks
 
+import com.qinghui.tasks.design.QhInfoButton
 import com.qinghui.tasks.appearance.QhAppearanceScene
 import com.qinghui.tasks.appearance.qhOrder
 import com.qinghui.tasks.appearance.QhRole
@@ -125,17 +126,14 @@ internal fun ExternalCalendarScreen(
                             color = card.accent?.soft ?: Surface,
                             shape = card.shape(18.dp),
                         ) {
-                            Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Filled.CloudSync, contentDescription = null, tint = Blue)
-                                    Spacer(Modifier.width(10.dp))
-                                    Text("订阅由清辉服务器抓取", fontWeight = FontWeight.SemiBold)
-                                }
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    "支持公开的 ICS / WebCal 地址和通用 CalDAV。外部日程只读显示在日历中，不会混入任务、逾期或完成统计。",
-                                    color = Ink,
-                                    style = MaterialTheme.typography.bodySmall,
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text("只读日历", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                                QhInfoButton(
+                                    "订阅格式",
+                                    "清辉服务器支持 ICS、WebCal 和 CalDAV。订阅的日程只在日历中显示。",
                                 )
                             }
                         }

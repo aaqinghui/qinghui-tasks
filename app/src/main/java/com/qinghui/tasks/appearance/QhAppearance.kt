@@ -73,6 +73,7 @@ internal data class QhControlAppearance(
     val radius: Dp? = null,
     val rhythm: AppearanceRhythm = AppearanceRhythm.Regular,
     val accent: QhAccent? = null,
+    val customRadius: Boolean = false,
     val gap: Dp = 10.dp,
     private val regularGap: Dp = gap,
 ) {
@@ -89,6 +90,7 @@ internal class QhPageAppearance(
     val styles: Map<QhRole, QhControlAppearance>,
     val layouts: Map<String, String>,
     val orders: Map<String, List<String>>,
+    val explicitMonthAlignment: String?,
 )
 
 @Immutable
@@ -109,6 +111,7 @@ internal class QhResolvedAppearance(
         styles = QhRole.entries.associateWith { role ->
             val style = config.style(page, role.id)
             QhControlAppearance(
+                customRadius = style.radius != null,
                 radius = catalog.tokens.radius(role.id, config.preset, style.radius).dp,
                 rhythm = style.rhythm ?: fallbackRhythm,
                 accent = style.accent.resolvedAccent(),
@@ -117,6 +120,7 @@ internal class QhResolvedAppearance(
             )
         },
         layouts = config.layout(catalog, page),
+        explicitMonthAlignment = config.pages[page]?.layout?.get("month") ?: config.global.layout["month"],
         orders = catalog.scenes.filterValues { it.page == page }
             .mapValues { (scene, _) -> config.order(catalog, scene) },
     )
@@ -190,6 +194,11 @@ internal fun QhAppearanceRoot(resolved: QhResolvedAppearance, content: @Composab
         content = content,
     )
 }
+
+@Composable
+@ReadOnlyComposable
+internal fun qhMonthDatesStartAligned(): Boolean =
+    (LocalQhPageAppearance.current ?: LocalQhResolvedAppearance.current?.global)?.explicitMonthAlignment == "left"
 
 @Composable
 internal fun qhMatrixUsesSections(): Boolean =

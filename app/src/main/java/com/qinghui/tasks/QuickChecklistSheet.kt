@@ -103,10 +103,10 @@ internal fun QuickChecklistSheet(
                     ) {
                         if (items.isEmpty()) {
                             Box(
-                                Modifier.fillMaxWidth().height(160.dp),
+                                Modifier.fillMaxWidth().height(64.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text("暂无待办，点击下方添加", color = Muted, style = MaterialTheme.typography.bodyMedium)
+                                Text("暂无待办", color = Muted, style = MaterialTheme.typography.bodyMedium)
                             }
                         } else {
                             items.forEach { item ->

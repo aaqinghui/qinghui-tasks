@@ -1,5 +1,6 @@
 package com.qinghui.tasks.design
 
+import com.qinghui.tasks.BluePressed
 import androidx.compose.foundation.border
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,6 +74,14 @@ internal fun qhControlOutline(fill: Color, adjacent: Color, preferred: Color = M
 @Composable
 @ReadOnlyComposable
 internal fun qhStructuralLine(): Color = lerp(Line, Muted, 0.4f)
+
+@Composable
+internal fun qhActionFill(): Color {
+    val brand = Blue
+    val pressed = BluePressed
+    return if (qhContrastRatio(Color.White, brand) < QhMinTextContrast &&
+        qhContrastRatio(Color.White, pressed) >= QhMinTextContrast) pressed else brand
+}
 
 @Composable
 internal fun qhAccentContentColor(accent: Color): Color {

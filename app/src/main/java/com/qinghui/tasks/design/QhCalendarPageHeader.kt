@@ -1,5 +1,6 @@
 package com.qinghui.tasks.design
 
+import com.qinghui.tasks.appearance.qhOrder
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,6 +51,8 @@ internal fun QhCalendarPageHeader(
     } else {
         calendarPageTitle(selectedDate, calendarViewMode)
     }
+    val inlineSummary = calendarViewMode != CalendarViewMode.Month ||
+        qhOrder("calendar", listOf("summary", "grid")).first() == "summary"
     val subtitle = if (largeFont) {
         "${calendarViewMode.title}视图 · $pendingCount 项"
     } else {
@@ -96,7 +99,7 @@ internal fun QhCalendarPageHeader(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 20.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (calendarViewMode != CalendarViewMode.Month) Text(
+                if (inlineSummary) Text(
                     subtitle,
                     modifier = Modifier.weight(1f),
                     color = Muted,
@@ -148,7 +151,7 @@ internal fun QhCalendarPageHeader(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (calendarViewMode != CalendarViewMode.Month) Text(
+                    if (inlineSummary) Text(
                         subtitle,
                         color = Muted,
                         style = MaterialTheme.typography.labelMedium,

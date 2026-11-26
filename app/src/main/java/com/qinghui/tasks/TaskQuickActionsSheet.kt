@@ -80,8 +80,8 @@ internal fun TaskQuickActionsSheet(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Text(
-                            if (task.repeatInstanceDate != null || task.isRepeating) "重复任务 · 长按快捷操作" else "任务快捷操作",
+                        if (task.repeatInstanceDate != null || task.isRepeating) Text(
+                            "重复任务",
                             color = Muted,
                             style = MaterialTheme.typography.labelMedium,
                         )

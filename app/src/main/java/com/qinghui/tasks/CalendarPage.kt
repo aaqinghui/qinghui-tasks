@@ -114,7 +114,7 @@ internal fun CalendarPageContent(
             when (calendarViewMode) {
                 CalendarViewMode.Month -> for (slot in monthOrder) {
                     androidx.compose.runtime.key(slot) {
-                        if (slot == "summary") {
+                        if (slot == "summary" && monthOrder.first() != "summary") {
                             val pending = remember(currentTasks) { currentTasks.count { !it.completed } }
                             val style = qhStyle(QhRole.Heading)
                             Text(
@@ -123,7 +123,7 @@ internal fun CalendarPageContent(
                                 color = style.accent?.emphasis ?: MutedStrong,
                                 style = MaterialTheme.typography.labelMedium,
                             )
-                        } else {
+                        } else if (slot == "grid") {
                             QhCalendarMonthPager(
                                 selectedDate = selectedDate,
                                 tasks = calendarScopedTasks,
@@ -219,7 +219,7 @@ internal fun CalendarPageContent(
                         CalendarViewMode.Month, CalendarViewMode.Day -> "这一天没有安排"
                         else -> "这段时间没有安排"
                     },
-                    subtitle = if (query.isNotBlank()) "换个关键词再试试" else "轻触右下角的 +，为日程留出时间",
+                    subtitle = if (query.isNotBlank()) "换个关键词再试试" else "",
                     icon = Icons.Filled.CalendarMonth,
                     modifier = Modifier.fillMaxSize(),
                 )

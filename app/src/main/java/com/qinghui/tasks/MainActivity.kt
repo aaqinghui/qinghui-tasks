@@ -1,5 +1,6 @@
 package com.qinghui.tasks
 
+import com.qinghui.tasks.design.qhFabShape
 import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Intent
@@ -1175,6 +1176,7 @@ private fun QinghuiApp(
         floatingActionButton = {
             if (!organization.selecting && (mainSection != MainSection.Calendar || !calendarDayExpanded)) {
                 QhAppearanceScene(sectionScene(mainSection)) { FloatingActionButton(
+                    shape = qhFabShape(mainSection == MainSection.Calendar && calendarViewMode == CalendarViewMode.Month),
                     onClick = {
                         quickAddTitle = ""
                         quickAddSaving = false
@@ -1306,7 +1308,6 @@ private fun QinghuiApp(
                     MainSection.Matrix -> {
                     Column(Modifier.fillMaxSize()) {
                         MatrixPageHeader(
-                            tasks = currentTasks,
                             query = searchText,
                             searchOpen = searchOpen && !globalSearchVisible && mainSection == activeSection && !drawerVisible,
                             filterActive = calendarFilterActive || matrixPriority != "全部",

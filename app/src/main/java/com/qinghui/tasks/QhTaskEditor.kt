@@ -1,5 +1,7 @@
 package com.qinghui.tasks
 
+import com.qinghui.tasks.design.QhSpacing
+import androidx.compose.foundation.layout.BoxWithConstraints
 import com.qinghui.tasks.appearance.QhAppearanceScene
 import com.qinghui.tasks.appearance.QhLayout
 import com.qinghui.tasks.appearance.QhRole
@@ -315,7 +317,7 @@ internal fun QhTaskEditor(
             QhButton(
                 onClick = ::save,
                 enabled = title.isNotBlank() && !saving && validRepeatEnd && validDateRange,
-                modifier = Modifier.testTag("editor-save-task"),
+                modifier = (if (actionsAtTop) Modifier else Modifier.fillMaxWidth()).testTag("editor-save-task"),
             ) { Text(if (saving) "保存中…" else "保存任务") }
         }
     }
@@ -325,18 +327,18 @@ internal fun QhTaskEditor(
         },
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Box(
+        BoxWithConstraints(
             Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)),
             contentAlignment = Alignment.BottomCenter,
         ) {
             Surface(
-                modifier = Modifier.fillMaxWidth().fillMaxHeight(0.95f)
+                modifier = Modifier.fillMaxWidth().heightIn(max = maxHeight * 0.95f)
                     .imePadding().navigationBarsPadding(),
                 shape = RoundedCornerShape(topStart = corner, topEnd = corner),
                 color = sheetStyle.accent?.soft ?: Surface,
                 tonalElevation = 0.dp,
             ) {
-                Column(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxWidth()) {
                     Box(
                         Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp),
                         contentAlignment = Alignment.Center,
@@ -416,7 +418,7 @@ internal fun QhTaskEditor(
                         )
                     } else {
                         Column(
-                            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                            Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState())
                                 .padding(horizontal = 18.dp, vertical = 4.dp),
                         ) {
                             BasicTextField(
@@ -464,7 +466,8 @@ internal fun QhTaskEditor(
                                     when (slot) {
                                         "checklist" -> {
                                             TextButton(onClick = ::addChecklistItem, modifier = Modifier.testTag("editor-add-checklist")) {
-                                                Icon(Icons.Filled.Checklist, contentDescription = "待办")
+                                                Icon(Icons.Filled.Checklist, contentDescription = null)
+                                                Spacer(Modifier.width(QhSpacing.xs))
                                                 Text(if (checklistItems.isEmpty()) "待办" else "待办 ${checklistItems.size}")
                                             }
                                             checklistItems.forEach { item ->
@@ -532,7 +535,8 @@ internal fun QhTaskEditor(
                                         }
                                         "tags" -> {
                                             TextButton(onClick = { showTagPicker = true }) {
-                                                Icon(Icons.Filled.Sell, contentDescription = "标签")
+                                                Icon(Icons.Filled.Sell, contentDescription = null)
+                                                Spacer(Modifier.width(QhSpacing.xs))
                                                 Text(if (tagIds.isEmpty()) "标签" else "标签 ${tagIds.size}")
                                             }
                                             FlowRow(

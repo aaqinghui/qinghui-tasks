@@ -38,6 +38,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -74,9 +76,10 @@ internal fun QhButton(
     val active = enabled && !loading
     val style = qhStyle(QhRole.Button)
     val accent = style.accent
-    val primary = accent?.fill ?: Blue
+    val primary = accent?.fill ?: qhActionFill()
     val secondary = accent?.soft ?: BlueSoft
-    val focused by interaction.collectIsFocusedAsState()
+    val interactionFocused by interaction.collectIsFocusedAsState()
+    val focused = interactionFocused && LocalInputModeManager.current.inputMode == InputMode.Keyboard
     val container = when (variant) {
         QhButtonVariant.Primary -> when {
             !active -> primary.copy(alpha = QhOpacity.Disabled)
@@ -164,7 +167,8 @@ internal fun QhTextButton(
     val interactionPressed by interaction.collectIsPressedAsState()
     val pressed = interactionPressed || forcePressed
     val style = qhStyle(QhRole.Button)
-    val focused by interaction.collectIsFocusedAsState()
+    val interactionFocused by interaction.collectIsFocusedAsState()
+    val focused = interactionFocused && LocalInputModeManager.current.inputMode == InputMode.Keyboard
     val shape = style.shape(QhRadius.button)
     val pressedBackground = when (variant) {
         QhTextButtonVariant.Default -> (style.accent?.soft ?: BlueSoft).copy(alpha = 0.7f)
@@ -232,7 +236,8 @@ internal fun QhIconButton(
     val interaction = remember { MutableInteractionSource() }
     val haptic = LocalHapticFeedback.current
     val style = qhStyle(QhRole.Icon)
-    val focused by interaction.collectIsFocusedAsState()
+    val interactionFocused by interaction.collectIsFocusedAsState()
+    val focused = interactionFocused && LocalInputModeManager.current.inputMode == InputMode.Keyboard
     val shape = style.radius?.let(::RoundedCornerShape) ?: CircleShape
     val tint = style.accent?.emphasis ?: Ink
     Box(
@@ -268,11 +273,17 @@ internal fun QhIconButton(
 }
 
 @Composable
+internal fun qhFabShape(calendarMonth: Boolean): Shape {
+    val style = qhStyle(QhRole.Fab)
+    return if (calendarMonth && !style.customRadius) CircleShape else style.shape(QhRadius.lg)
+}
+
+@Composable
 internal fun QhFloatingActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     shape: Shape = qhStyle(QhRole.Fab).shape(QhRadius.lg),
-    containerColor: Color = qhStyle(QhRole.Fab).accent?.fill ?: Blue,
+    containerColor: Color = qhStyle(QhRole.Fab).accent?.fill ?: qhActionFill(),
     contentColor: Color = qhAccentContentColor(containerColor),
     enabled: Boolean = true,
     forcePressed: Boolean = false,

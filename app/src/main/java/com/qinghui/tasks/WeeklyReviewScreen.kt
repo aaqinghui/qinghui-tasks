@@ -1,5 +1,7 @@
 package com.qinghui.tasks
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
 import com.qinghui.tasks.appearance.qhOrder
 import com.qinghui.tasks.appearance.QhRole
 import com.qinghui.tasks.appearance.qhStyle
@@ -40,15 +42,29 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.qinghui.tasks.design.QhIcon
+import com.qinghui.tasks.design.QhIcons
+import com.qinghui.tasks.design.QhIconSize
 import java.time.LocalDate
 import java.time.ZoneId
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TodayPlanningActions(state: PlanningUiState) {
-    FlowRow(Modifier.fillMaxWidth().padding(horizontal = QhSpacing.sm)) {
-        QhTextButton(onClick = { state.showTodayPlan = true }) { Text("安排今天") }
-        QhTextButton(onClick = { state.showWeeklyReview = true }) { Text("每周回顾") }
+    FlowRow(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = QhSpacing.md, vertical = QhSpacing.xxs),
+        horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs),
+    ) {
+        QhTextButton(onClick = { state.showTodayPlan = true }) {
+            QhIcon(QhIcons.Filled.Today, null, size = QhIconSize.sm)
+            Spacer(Modifier.width(QhSpacing.xs))
+            Text("安排今天")
+        }
+        QhTextButton(onClick = { state.showWeeklyReview = true }) {
+            QhIcon(QhIcons.Filled.CalendarMonth, null, size = QhIconSize.sm)
+            Spacer(Modifier.width(QhSpacing.xs))
+            Text("每周回顾")
+        }
     }
 }
 

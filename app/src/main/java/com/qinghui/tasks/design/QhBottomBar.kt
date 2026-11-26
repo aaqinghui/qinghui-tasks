@@ -69,7 +69,7 @@ internal fun <T> QhBottomBar(
     val largeFont = LocalDensity.current.fontScale >= 1.5f
     Surface(modifier = modifier.fillMaxWidth(), color = QinghuiSurface) {
         BoxWithConstraints {
-            val inline = preferInline && !largeFont && maxWidth >= 84.dp * items.size
+            val inline = preferInline && !largeFont && maxWidth >= 144.dp * items.size
             Column {
             Box(
                 Modifier.fillMaxWidth().height(0.75.dp)

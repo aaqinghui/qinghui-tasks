@@ -153,7 +153,7 @@ internal fun QhMenu(
     }
     LaunchedEffect(restoreButtonFocus) {
         if (restoreButtonFocus) {
-            if (enabled) buttonFocus.requestFocus()
+            if (enabled && keyboardMode) buttonFocus.requestFocus()
             restoreButtonFocus = false
         }
     }
@@ -162,8 +162,7 @@ internal fun QhMenu(
         QhIconButton(
             onClick = {
                 returnFromSubmenu = false
-                // Keep the anchor as the previous focus target when the popup window opens.
-                buttonFocus.requestFocus()
+                if (keyboardMode) buttonFocus.requestFocus()
                 level = QhMenuLevel.Primary
             },
             modifier = modifier
@@ -207,7 +206,7 @@ internal fun QhMenu(
             val menuContent: @Composable () -> Unit = {
                 CompositionLocalProvider(LocalDensity provides pageDensity) {
                     if (!bottom && Build.VERSION.SDK_INT >= 33) QhMenuSystemBackHandler(onBack = ::back)
-                    LaunchedEffect(openLevel) { focus.requestFocus() }
+                    LaunchedEffect(openLevel, keyboardMode) { if (keyboardMode) focus.requestFocus() }
                     if (visibleSubmenu != null) {
                         QhMenuRow(
                             option = QhMenuOption(visibleSubmenu.label, QhIcons.AutoMirrored.Filled.ArrowBack, onClick = ::back),

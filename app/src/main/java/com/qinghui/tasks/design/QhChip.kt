@@ -1,7 +1,10 @@
 package com.qinghui.tasks.design
 
+import androidx.compose.foundation.layout.Box
 import com.qinghui.tasks.appearance.QhRole
 import com.qinghui.tasks.appearance.qhStyle
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -79,7 +82,7 @@ internal fun QhChip(
         preferredForeground,
         background.compositeOver(adjacent),
     )
-    Surface(
+    Box(
         modifier = modifier
             .heightIn(min = QhControl.minTouch)
             .alpha(if (enabled) 1f else QhOpacity.Disabled)
@@ -100,18 +103,18 @@ internal fun QhChip(
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             },
-        color = background,
-        shape = shape,
+        propagateMinConstraints = singleChoice,
+        contentAlignment = Alignment.Center,
     ) {
         Row(
-            modifier = Modifier.padding(
+            modifier = Modifier.heightIn(min = 36.dp).background(background, shape).padding(
                 if (singleChoice) PaddingValues(horizontal = style.space(QhSpacing.xs), vertical = QhSpacing.xxs)
                 else PaddingValues(horizontal = style.space(QhSpacing.sm + 2.dp)),
             ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(
                 QhSpacing.xxs,
-                if (singleChoice) Alignment.CenterHorizontally else Alignment.Start,
+                if (singleChoice) Alignment.CenterHorizontally else Alignment.CenterHorizontally,
             ),
         ) {
             androidx.compose.runtime.CompositionLocalProvider(

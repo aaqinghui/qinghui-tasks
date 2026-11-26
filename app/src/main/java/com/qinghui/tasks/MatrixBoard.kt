@@ -6,6 +6,8 @@ import com.qinghui.tasks.appearance.qhStyle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -74,10 +76,10 @@ internal fun MatrixBoard(
         buckets
     }
     val sections = listOf(
-        QhMatrixSection("重要且紧急", "立即处理", HighRed, RedSoft),
-        QhMatrixSection("重要不紧急", "安排时间", Blue, BlueSoft),
-        QhMatrixSection("不重要但紧急", "尽快清理", Amber, AmberSoft),
-        QhMatrixSection("不重要不紧急", "稍后再看", Green, GreenSoft),
+        QhMatrixSection("重要且紧急", HighRed, RedSoft),
+        QhMatrixSection("重要不紧急", Blue, BlueSoft),
+        QhMatrixSection("不重要但紧急", Amber, AmberSoft),
+        QhMatrixSection("不重要不紧急", Green, GreenSoft),
     )
     if (qhMatrixUsesSections()) {
         val listState = rememberLazyListState()
@@ -105,7 +107,7 @@ internal fun MatrixBoard(
                 }
                 if (rows.isEmpty()) item("empty-$index") {
                     QhSurface(shape = bottomShape, color = section.background) {
-                        Text("暂无任务", Modifier.fillMaxWidth().padding(QhSpacing.sm), color = MutedStrong)
+                        Spacer(Modifier.fillMaxWidth().height(QhSpacing.xs))
                     }
                 }
                 itemsIndexed(rows, key = { _, task -> "task-$index-${task.id}" }, contentType = { _, _ -> "matrix-task" }) { position, task ->

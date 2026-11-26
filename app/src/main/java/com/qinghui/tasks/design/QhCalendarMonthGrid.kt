@@ -1,8 +1,7 @@
 package com.qinghui.tasks.design
 
-import com.qinghui.tasks.appearance.QhLayout
 import com.qinghui.tasks.appearance.QhRole
-import com.qinghui.tasks.appearance.qhLayout
+import com.qinghui.tasks.appearance.qhMonthDatesStartAligned
 import com.qinghui.tasks.appearance.qhStyle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -114,24 +113,12 @@ internal fun QhCalendarWeekRow(
     modifier: Modifier = Modifier,
     showTopDivider: Boolean = true,
 ) {
-    val lineColor = qhStyle(QhRole.Line).accent?.emphasis?.copy(alpha = 0.34f) ?: com.qinghui.tasks.Line
-    Row(
-        modifier.fillMaxWidth().drawWithCache {
-            val lineWidth = QhBorder.hairline.toPx()
-            onDrawBehind {
-                if (showTopDivider) {
-                    val top = lineWidth / 2f
-                    drawLine(lineColor, Offset(0f, top), Offset(size.width, top), lineWidth)
-                }
-                if (schedule) {
-                    for (column in 1 until week.size) {
-                        val x = size.width * column / week.size
-                        drawLine(lineColor, Offset(x, 0f), Offset(x, size.height), lineWidth)
-                    }
-                }
-            }
-        },
-    ) {
+    val weeklyRule = (qhStyle(QhRole.Line).accent?.emphasis ?: com.qinghui.tasks.Line).copy(alpha = 0.65f)
+    val rule = if (showTopDivider) Modifier.drawWithCache {
+        val stroke = 0.5.dp.toPx()
+        onDrawBehind { drawLine(weeklyRule, Offset.Zero, Offset(size.width, 0f), stroke) }
+    } else Modifier
+    Row(modifier.fillMaxWidth().then(rule)) {
         week.forEach { day ->
             QhCalendarDayCell(
                 date = day,
@@ -178,10 +165,14 @@ internal fun QhCalendarDayCell(
     onSelect: (String) -> Unit,
 ) {
     val dateStyle = qhStyle(QhRole.Date)
-    val left = qhLayout(QhLayout.Month) == "left"
-    val primary = dateStyle.accent?.fill ?: Blue
-    val pill = dateStyle.shape(24.dp)
-    val foreground = if (selected) qhAccentContentColor(primary) else if (inMonth) Ink else MutedStrong
+    val left = qhMonthDatesStartAligned()
+    val primary = dateStyle.accent?.fill ?: qhActionFill()
+    val pill = if (dateStyle.customRadius) dateStyle.shape(QhRadius.pill) else CircleShape
+    val foreground = when {
+        selected -> qhAccentContentColor(primary)
+        inMonth -> Ink
+        else -> Muted
+    }
     Column(
         modifier.testTag("month-day-$date").semantics(mergeDescendants = true) {
             this.selected = selected
@@ -204,7 +195,7 @@ internal fun QhCalendarDayCell(
                     .clip(pill)
                     .then(when {
                         selected -> Modifier.background(primary)
-                        today -> Modifier.border(QhBorder.focus, dateStyle.accent?.emphasis ?: Blue, pill)
+                        today -> Modifier.border(1.25.dp, dateStyle.accent?.emphasis ?: Blue, pill)
                         else -> Modifier
                     }),
                 contentAlignment = Alignment.Center,
@@ -243,7 +234,8 @@ internal fun QhCalendarTaskMarks(
     val ink = Ink
     val muted = MutedStrong
     val eventStyle = qhStyle(QhRole.Event)
-    val leftAligned = qhLayout(QhLayout.Month) == "left"
+    val corner = if (eventStyle.customRadius) eventStyle.corner(3.dp) else 3.dp
+    val leftAligned = qhMonthDatesStartAligned()
     val fallback = eventStyle.accent?.fill ?: Green
     val colors = remember(tasks, categories, fallback, eventStyle.accent) {
         val categoryColors = categories.associate { category ->
@@ -308,7 +300,7 @@ internal fun QhCalendarTaskMarks(
                         tint.copy(alpha = mix(0.13f, 1f, fraction) * opacity),
                         Offset(x, y),
                         Size(width, height),
-                        CornerRadius(eventStyle.corner(3.dp).toPx()),
+                        CornerRadius(if (fraction == 1f) dot / 2 else corner.toPx()),
                     )
                     if (fraction < 1f && index < rendered.size) {
                         drawRoundRect(

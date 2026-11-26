@@ -1,5 +1,8 @@
 package com.qinghui.tasks.appearance
 
+import com.qinghui.tasks.design.qhAccentContentColor
+import androidx.compose.foundation.shape.CircleShape
+import com.qinghui.tasks.design.qhActionFill
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -351,18 +354,19 @@ private fun DraftQuickAdd() {
             QhOutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("新增任务") })
             FlowRow(horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs)) {
                 QhIconButton({}) { QhIcon(QhIcons.Filled.CalendarMonth, "日期") }
-                if (!wide) add(Modifier)
                 QhIconButton({}) { QhIcon(QhIcons.Filled.FolderOpen, "清单") }
                 QhIconButton({}) { QhIcon(QhIcons.Filled.Flag, "优先级") }
             }
-            if (wide) add(Modifier.fillMaxWidth())
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                add(if (wide) Modifier.fillMaxWidth() else Modifier)
+            }
         }
     }
 }
 
 @Composable
 private fun DraftMonth(scene: String) {
-    val left = qhLayout(QhLayout.Month) == "left"
+    val left = qhMonthDatesStartAligned()
     val style = qhStyle(QhRole.Date)
     val order = qhOrder(scene).ifEmpty { listOf("grid") }
     for (slot in order) {
@@ -383,10 +387,10 @@ private fun DraftMonth(scene: String) {
                                 Text(
                                     date.toString(),
                                     Modifier.background(
-                                        if (date == 15) style.accent?.soft ?: com.qinghui.tasks.BlueSoft else Surface,
-                                        style.shape(QhRadius.chip),
+                                        if (date == 15) style.accent?.fill ?: qhActionFill() else Surface,
+                                        if (style.customRadius) style.shape(QhRadius.chip) else CircleShape,
                                     ).padding(QhSpacing.xxs),
-                                    color = style.accent?.emphasis ?: Ink,
+                                    color = if (date == 15) qhAccentContentColor(style.accent?.fill ?: qhActionFill()) else Ink,
                                 )
                             }
                         }

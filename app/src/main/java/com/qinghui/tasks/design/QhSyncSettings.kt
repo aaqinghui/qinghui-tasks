@@ -234,11 +234,7 @@ internal fun QhSyncServerSettings(
                                     modifier = Modifier.fillMaxWidth().testTag("qh-sync-password"),
                                     visualTransformation = secretTransformation(showPassword),
                                 )
-                                Text(
-                                    "密码只用于向你的清辉服务器登录；登录令牌使用 Android Keystore 加密保存。",
-                                    color = Muted,
-                                    fontSize = 11.sp,
-                                )
+                                QhInfoButton("账号凭据", "密码发送给你配置的清辉服务器。登录令牌在本机加密保存。")
                                 if (loggedIn) {
                                     QhTextButton(
                                         enabled = !syncing,
@@ -440,11 +436,7 @@ internal fun QhSyncSettings(
                                 modifier = Modifier.fillMaxWidth().testTag("qh-siyuan-token"),
                                 visualTransformation = secretTransformation(showToken),
                             )
-                            Text(
-                                "建议使用 HTTPS；Token 使用 Android Keystore 加密保存。",
-                                color = Muted,
-                                fontSize = 11.sp,
-                            )
+                            QhInfoButton("思源连接说明", "使用 HTTPS 连接思源。API Token 在本机加密保存。")
                             QhTextButton(
                                 onClick = onOpenS3,
                                 modifier = Modifier.align(Alignment.Start),
@@ -588,11 +580,7 @@ internal fun QhS3Settings(
                             modifier = Modifier.fillMaxWidth().testTag("qh-s3-secret"),
                             visualTransformation = secretTransformation(showSecret),
                         )
-                        Text(
-                            "密钥使用 Android Keystore 加密保存。自动同步开关在思源同步设置中；HTTP 仅建议用于本地 MinIO。",
-                            color = Muted,
-                            fontSize = 11.sp,
-                        )
+                        QhInfoButton("S3 连接说明", "密钥在本机加密保存。自动同步开关位于思源同步设置。仅本地 MinIO 测试使用 HTTP。")
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,

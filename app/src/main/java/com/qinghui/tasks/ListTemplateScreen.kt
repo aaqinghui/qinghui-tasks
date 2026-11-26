@@ -109,7 +109,7 @@ internal fun ListTemplateHost(
                 for (slot in order) {
                     if (slot == "mine") {
                         if (rows.isEmpty()) item {
-                            Text("在普通清单中点「保存为模板」，即可在这里套用。", color = Muted)
+                            Text("从清单菜单保存第一个模板。", color = Muted)
                         }
                         items(rows, key = { it.key.id }) { row ->
                             Surface(color = card.accent?.soft ?: Surface, shape = card.shape(QhRadius.lg)) {

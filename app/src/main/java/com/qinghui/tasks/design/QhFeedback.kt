@@ -191,9 +191,8 @@ internal fun QhEmptyState(
         }
         Spacer(Modifier.height(QhSpacing.sm))
         Text(title, color = Ink, style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(QhSpacing.xxs))
-        Text(
-            body,
+        if (body.isNotEmpty()) Text(
+            body, modifier = Modifier.padding(top = QhSpacing.xxs),
             color = Muted,
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,

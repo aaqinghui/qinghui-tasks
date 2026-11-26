@@ -49,7 +49,6 @@ import com.qinghui.tasks.taskScheduleLabel
 
 internal data class QhMatrixSection(
     val title: String,
-    val subtitle: String,
     val color: Color,
     val background: Color,
 )
@@ -78,15 +77,7 @@ internal fun QhMatrixQuadrant(
     ) {
         Column(Modifier.fillMaxSize()) {
             QhMatrixSectionHeading(section, tasks.size)
-            if (tasks.isEmpty()) {
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text(
-                        "暂无任务",
-                        color = qhReadableContentColor(MutedStrong, section.background),
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
-            } else {
+            if (tasks.isNotEmpty()) {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.weight(1f).fillMaxWidth().testTag("matrix-quadrant-${section.title}"),
@@ -112,24 +103,13 @@ internal fun QhMatrixSectionHeading(section: QhMatrixSection, count: Int) {
     val largeFont = LocalDensity.current.fontScale >= 1.5f
     Row(
         Modifier.fillMaxWidth().padding(horizontal = QhSpacing.sm, vertical = style.space(QhSpacing.sm)),
-        verticalAlignment = Alignment.Top,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                section.title,
-                color = style.accent?.emphasis ?: Ink,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = if (largeFont) 4 else 2,
-                overflow = TextOverflow.Clip,
-            )
-            Text(
-                section.subtitle,
-                color = qhReadableContentColor(section.color, section.background),
-                style = MaterialTheme.typography.labelSmall,
-                maxLines = if (largeFont) 3 else 2,
-                overflow = TextOverflow.Clip,
-            )
-        }
+        Text(
+            section.title, modifier = Modifier.weight(1f), color = style.accent?.emphasis ?: Ink,
+            style = MaterialTheme.typography.titleSmall, maxLines = if (largeFont) 4 else 2,
+            overflow = TextOverflow.Ellipsis,
+        )
         Spacer(Modifier.width(QhSpacing.xxs))
         Surface(color = QinghuiSurface, shape = CircleShape) {
             Text(

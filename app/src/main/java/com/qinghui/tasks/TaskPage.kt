@@ -278,10 +278,8 @@ internal fun TaskPageContent(
             subtitle = when {
                 query.isNotBlank() -> "换个关键词再试试"
                 filterActive -> "调整筛选条件后再试"
-                currentTasks.isNotEmpty() -> "已完成任务已收纳，可从侧栏进入归档查看"
-                currentTab == TaskTab.Today -> "先记下一件事，稍后再整理。"
-                currentTab == TaskTab.Inbox -> "先记下来，稍后再整理到合适的清单"
-                else -> "轻触右下角的 +，记下一件要做的事"
+                currentTasks.isNotEmpty() -> "可在已完成任务中查看"
+                else -> ""
             },
             icon = when (currentTab) {
                 TaskTab.Inbox -> Icons.Filled.Inbox
@@ -485,6 +483,9 @@ internal fun TaskPageContent(
                                 organization = organization,
                                 manualDrag = manualDrag,
                                 showDivider = index != groupRows.lastIndex,
+                                groupDate = actualToday.takeIf {
+                                    currentTab == TaskTab.Today && selectedDate == actualToday && query.isBlank()
+                                },
                             )
                         }
                     }
@@ -512,6 +513,7 @@ private fun TaskPageRow(
     actions: TaskPageRowActions,
     organization: TaskOrganizationState?,
     showDivider: Boolean,
+    groupDate: String? = null,
     manualDrag: TaskManualDragState? = null,
 ) {
     val selecting = organization?.selecting == true && !isExternalCalendarTask(task)
@@ -523,6 +525,7 @@ private fun TaskPageRow(
             projects = projects,
             kanbanStatuses = kanbanStatuses,
             referenceDate = referenceDate,
+            groupDate = groupDate,
             onToggle = { if (selecting) organization?.toggle(task) else actions.onToggle(task) },
             onEdit = activate,
             onSkipInstance = if (!selecting && !task.completed && task.repeatInstanceDate != null) {

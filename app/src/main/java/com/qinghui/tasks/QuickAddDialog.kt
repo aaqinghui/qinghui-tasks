@@ -340,7 +340,6 @@ internal fun QuickAddDialog(
                             keyboardController?.hide()
                             showDateTimeSheet = true
                         }
-                        if (!wideAction) addTask(Modifier)
                         Box {
                             QuickAddIconAction(
                                 icon = Icons.Filled.Flag,
@@ -484,7 +483,9 @@ internal fun QuickAddDialog(
                             }
                         }
                     }
-                    if (wideAction) addTask(Modifier.fillMaxWidth())
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        addTask(if (wideAction) Modifier.fillMaxWidth() else Modifier)
+                    }
                 }
             }
         }
