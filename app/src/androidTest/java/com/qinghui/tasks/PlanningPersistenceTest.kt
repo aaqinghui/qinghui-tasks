@@ -152,4 +152,26 @@ class PlanningPersistenceTest {
             context.deleteDatabase(name)
         }
     }
+    @Test
+    fun newerRemoteEditAfterLostRestoreResponseBecomesAConflict() {
+        val name = "planning-restore-conflict-${UUID.randomUUID()}.db"
+        try {
+            TaskDatabase(context, name).use { db ->
+                val deletedAt = 1_790_000_000_000L
+                db.save(Task(id = "restore", title = "本机快照", deleted = true, deletedAt = deletedAt,
+                    serverVersion = 2, dirty = false, httpRemoteJson = JSONObject().put("deletedAt", deletedAt).toString()))
+                val restored = db.restore("restore", TaskProject.defaultProjects.single())
+                val command = db.stageHttpMutation(restored, JSONObject()
+                    .put("mutationId", "synthetic-restore").put("op", "restore").put("baseVersion", 2))!!
+                val remote = JSONObject().put("id", "restore").put("title", "对端更新").put("version", 4)
+                db.acknowledgeHttpMutation(command, taskFromHttp(remote, 55))
+                val row = requireNotNull(db.byId("restore"))
+                assertEquals("本机快照", row.title)
+                assertTrue(row.hasHttpSyncConflict)
+                assertEquals(4L, JSONObject(row.httpConflictRemoteJson).getLong("version"))
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
 }
