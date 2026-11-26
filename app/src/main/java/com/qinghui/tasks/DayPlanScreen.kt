@@ -1,5 +1,10 @@
 package com.qinghui.tasks
 
+import com.qinghui.tasks.appearance.QhLayout
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhLayout
+import com.qinghui.tasks.appearance.qhOrder
+import com.qinghui.tasks.appearance.qhStyle
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -122,9 +127,20 @@ internal fun DayPlanScreen(state: PlanningUiState, tasks: List<Task>, projects: 
     fun move(index: Int, destination: Int) {
         selected = selected.toMutableList().apply { add(destination, removeAt(index)) }
     }
+    val order = qhOrder("plan", listOf("planned", "candidates"))
+    val top = qhLayout(QhLayout.Actions) == "top"
+    val card = qhStyle(QhRole.Card)
+    val save: @Composable () -> Unit = {
+        QhButton(
+            onClick = { state.save(onSaved = { state.showTodayPlan = false }) { saveDayPlan(state.generation, state.today, selected) } },
+            modifier = Modifier.fillMaxWidth().padding(QhSpacing.md).testTag("day-plan-save"),
+            enabled = state.overview != null && !state.saving,
+        ) { Text("保存安排") }
+    }
     BackHandler(onBack = close)
     Column(Modifier.fillMaxSize().blockPlanningPageBackground().background(Canvas).navigationBarsPadding().imePadding()) {
         PlanningTopBar("安排今天", close)
+        if (top) save()
         LazyColumn(
             Modifier.weight(1f),
             contentPadding = PaddingValues(QhSpacing.md),
@@ -133,54 +149,57 @@ internal fun DayPlanScreen(state: PlanningUiState, tasks: List<Task>, projects: 
             item {
                 Text(state.today.toString(), color = Muted, style = MaterialTheme.typography.bodyMedium)
                 saved?.let { pending -> OrganizerEditStatus(pending, { state.resolve(pending.key, it) }, showName = false) }
-                Text("已安排", color = Ink, style = MaterialTheme.typography.titleMedium)
-                if (selected.isEmpty()) Text("从下方挑选任务加入今天。", color = Muted)
             }
-            itemsIndexed(selected, key = { _, item -> "picked:${item.taskId}:${item.occurrenceDate}" }) { index, item ->
-                val task = item.resolve(byId)
-                Surface(color = Surface, shape = MaterialTheme.shapes.medium) {
-                    Column(Modifier.fillMaxWidth().padding(QhSpacing.sm)) {
-                        Text(task?.title ?: "任务不可用", color = Ink, style = MaterialTheme.typography.bodyLarge)
-                        item.occurrenceDate?.let { Text("原实例 $it", color = Muted) }
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs)) {
-                            QhTextButton(onClick = { move(index, index - 1) }, enabled = index > 0) { Text("上移") }
-                            QhTextButton(onClick = { move(index, index + 1) }, enabled = index < selected.lastIndex) { Text("下移") }
-                            QhTextButton(onClick = { selected = selected - item }) { Text("移出") }
+            for (slot in order) {
+                if (slot == "planned") {
+                    item("planned-title") {
+                        Text("已安排", color = Ink, style = MaterialTheme.typography.titleMedium)
+                        if (selected.isEmpty()) Text("请选择要加入今天的任务。", color = Muted)
+                    }
+                    itemsIndexed(selected, key = { _, item -> "picked:${item.taskId}:${item.occurrenceDate}" }) { index, item ->
+                        val task = item.resolve(byId)
+                        Surface(color = card.accent?.soft ?: Surface, shape = card.shape(com.qinghui.tasks.design.QhRadius.lg)) {
+                            Column(Modifier.fillMaxWidth().padding(QhSpacing.sm)) {
+                                Text(task?.title ?: "任务不可用", color = Ink, style = MaterialTheme.typography.bodyLarge)
+                                item.occurrenceDate?.let { Text("原实例 $it", color = Muted) }
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs)) {
+                                    QhTextButton(onClick = { move(index, index - 1) }, enabled = index > 0) { Text("上移") }
+                                    QhTextButton(onClick = { move(index, index + 1) }, enabled = index < selected.lastIndex) { Text("下移") }
+                                    QhTextButton(onClick = { selected = selected - item }) { Text("移出") }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    item {
+                        Text("挑选任务", color = Ink, style = MaterialTheme.typography.titleMedium)
+                        QhOutlinedTextField(
+                            value = query, onValueChange = { query = it.take(200) },
+                            label = { Text("搜索任务或清单") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (selectionError.isNotBlank()) Text(selectionError, color = HighRed)
+                        if (candidates.isEmpty()) Text("没有可加入的任务", color = Muted)
+                    }
+                    items(candidates, key = { "candidate:${it.id}" }) { task ->
+                        QhTextButton(
+                            modifier = Modifier.fillMaxWidth().testTag("day-plan-pick-${task.id}"),
+                            onClick = {
+                                if (task.supportsRepeatExpansion()) occurrenceTask = task
+                                else add(DayPlanItem(task.id))
+                            },
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(task.title)
+                                Text(validProjects[task.projectId]?.name.orEmpty(), color = Muted, style = MaterialTheme.typography.bodySmall)
+                            }
+                            Text(if (task.supportsRepeatExpansion()) "选实例" else "加入")
                         }
                     }
                 }
             }
-            item {
-                Text("挑选任务", color = Ink, style = MaterialTheme.typography.titleMedium)
-                QhOutlinedTextField(
-                    value = query, onValueChange = { query = it.take(200) },
-                    label = { Text("搜索任务或清单") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                )
-                if (selectionError.isNotBlank()) Text(selectionError, color = HighRed)
-                if (candidates.isEmpty()) Text("没有可加入的任务", color = Muted)
-            }
-            items(candidates, key = { "candidate:${it.id}" }) { task ->
-                QhTextButton(
-                    modifier = Modifier.fillMaxWidth().testTag("day-plan-pick-${task.id}"),
-                    onClick = {
-                        if (task.supportsRepeatExpansion()) occurrenceTask = task
-                        else add(DayPlanItem(task.id))
-                    },
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(task.title)
-                        Text(validProjects[task.projectId]?.name.orEmpty(), color = Muted, style = MaterialTheme.typography.bodySmall)
-                    }
-                    Text(if (task.supportsRepeatExpansion()) "选实例" else "加入")
-                }
-            }
         }
         if (state.error.isNotBlank()) Text(state.error, color = HighRed, modifier = Modifier.padding(horizontal = QhSpacing.md))
-        QhButton(
-            onClick = { state.save(onSaved = { state.showTodayPlan = false }) { saveDayPlan(state.generation, state.today, selected) } },
-            modifier = Modifier.fillMaxWidth().padding(QhSpacing.md).testTag("day-plan-save"),
-            enabled = state.overview != null && !state.saving,
-        ) { Text("保存安排") }
+        if (!top) save()
     }
 
     occurrenceTask?.let { task ->

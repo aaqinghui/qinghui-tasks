@@ -1,5 +1,6 @@
 package com.qinghui.tasks
 
+import com.qinghui.tasks.appearance.QhAppearanceScene
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -47,13 +48,13 @@ internal fun PlanningScreensHost(
     onTaskChanged: suspend (List<Task>) -> Unit,
 ) {
     if (templateNavigation.browsing || templateNavigation.sourceProject != null) {
-        ListTemplateHost(templateNavigation, state, tasks, onOpenProject, onReminderAccess, onSync)
+        QhAppearanceScene("templates") { ListTemplateHost(templateNavigation, state, tasks, onOpenProject, onReminderAccess, onSync) }
     }
-    PageTransition(visible = state.showTodayPlan) { DayPlanScreen(state, tasks, projects) }
+    PageTransition(visible = state.showTodayPlan) { QhAppearanceScene("plan") { DayPlanScreen(state, tasks, projects) } }
     PageTransition(visible = state.showWeeklyReview) {
-        WeeklyReviewScreen(state, tasks, projects, organizerRevision, commands, onTaskChanged)
+        QhAppearanceScene("review") { WeeklyReviewScreen(state, tasks, projects, organizerRevision, commands, onTaskChanged) }
     }
     PageTransition(visible = state.showRecentlyDeleted) {
-        RecentlyDeletedScreen(state, repository, projects, organizerRevision, commands, onTaskChanged)
+        QhAppearanceScene("trash") { RecentlyDeletedScreen(state, repository, projects, organizerRevision, commands, onTaskChanged) }
     }
 }

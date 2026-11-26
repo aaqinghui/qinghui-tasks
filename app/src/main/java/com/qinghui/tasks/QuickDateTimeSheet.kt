@@ -1,5 +1,6 @@
 package com.qinghui.tasks
 
+import com.qinghui.tasks.appearance.QhAppearanceScene
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -85,7 +86,7 @@ internal fun QuickDateTimeSheet(
     onDismiss: () -> Unit,
     onApply: (QuickDateTimeValue) -> Unit,
     onClear: () -> Unit,
-) {
+) = QhAppearanceScene("date") {
     var tab by rememberSaveable { mutableStateOf(initialTab.name) }
     var dateText by rememberSaveable(initialDate) {
         mutableStateOf(initialDate.ifBlank { LocalDate.now().toString() })

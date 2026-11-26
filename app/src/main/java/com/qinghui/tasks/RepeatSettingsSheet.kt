@@ -1,5 +1,6 @@
 package com.qinghui.tasks
 
+import com.qinghui.tasks.appearance.QhAppearanceScene
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -62,7 +63,7 @@ internal fun RepeatSettingsSheet(
     baseDate: String,
     onDismiss: () -> Unit,
     onApply: (String) -> Unit,
-) {
+) = QhAppearanceScene("repeat") {
     val base = remember(baseDate) {
         runCatching { LocalDate.parse(baseDate) }.getOrElse { LocalDate.now() }
     }

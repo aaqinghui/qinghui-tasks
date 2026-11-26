@@ -1,5 +1,6 @@
 package com.qinghui.tasks
 
+import com.qinghui.tasks.appearance.qhOrder
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.background
@@ -42,6 +43,11 @@ internal fun CompletedTasksArchiveScreen(
     onTaskQuickActions: (Task) -> Unit,
     onSkipOccurrence: (Task) -> Unit,
 ) {
+    val order = qhOrder("archive", listOf("current", "previous"))
+    val (thisWeek, earlier) = androidx.compose.runtime.remember(tasks) {
+        val first = reviewWeekStart(java.time.LocalDate.now()).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        tasks.partition { (it.completedAt ?: it.updatedAt) >= first }
+    }
     BackHandler(onBack = onBack)
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -83,19 +89,25 @@ internal fun CompletedTasksArchiveScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                items(tasks, key = { it.id }) { task ->
-                    QhTaskRow(
-                        task = task,
-                        categories = categories,
-                        projects = projects,
-                        kanbanStatuses = kanbanStatuses,
-                        referenceDate = Task.today(),
-                        onToggle = { onToggle(task) },
-                        onEdit = { onEdit(task) },
-                        onSkipInstance = task.repeatInstanceDate?.let { { onSkipOccurrence(task) } },
-                        onQuickActions = { onTaskQuickActions(task) },
-                        modifier = Modifier.animateItem(),
-                    )
+                for (slot in order) {
+                    val rows = if (slot == "current") thisWeek else earlier
+                    if (rows.isNotEmpty()) item("$slot-title") {
+                        SectionHeading(if (slot == "current") "本周" else "更早", rows.size, Green)
+                    }
+                    items(rows, key = { it.id }) { task ->
+                        QhTaskRow(
+                            task = task,
+                            categories = categories,
+                            projects = projects,
+                            kanbanStatuses = kanbanStatuses,
+                            referenceDate = Task.today(),
+                            onToggle = { onToggle(task) },
+                            onEdit = { onEdit(task) },
+                            onSkipInstance = task.repeatInstanceDate?.let { { onSkipOccurrence(task) } },
+                            onQuickActions = { onTaskQuickActions(task) },
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
                 }
             }
         }

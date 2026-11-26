@@ -1,5 +1,8 @@
 package com.qinghui.tasks
 
+import com.qinghui.tasks.appearance.qhOrder
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhStyle
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -73,6 +76,7 @@ internal fun WeeklyReviewScreen(
     }
     val projectById = remember(projects) { projects.associateBy { it.id } }
     val close = { state.showWeeklyReview = false }
+    val order = qhOrder("review", listOf("follow", "done"))
     BackHandler(onBack = close)
     Column(Modifier.fillMaxSize().blockPlanningPageBackground().background(Canvas).navigationBarsPadding()) {
         PlanningTopBar("每周回顾", close)
@@ -102,24 +106,29 @@ internal fun WeeklyReviewScreen(
                         color = Ink, style = MaterialTheme.typography.titleLarge,
                     )
                 }
-                if (group.completed.isNotEmpty()) {
-                    item("complete-title:${group.projectId}") { ReviewHeading("本周已完成", group.completed.size) }
-                    items(group.completed, key = { "complete:${it.id}" }) { task ->
-                        ReviewTask(task, "完成于 ${completionDateLabel(task)}")
-                    }
-                }
-                if (group.unfinished.isNotEmpty()) {
-                    item("pending-title:${group.projectId}") { ReviewHeading("周末未完成", group.unfinished.size) }
-                    items(group.unfinished, key = { "pending:${it.id}" }) { task ->
-                        val detail = if (task.completed) "随后完成于 ${completionDateLabel(task)}"
-                        else task.deadlineDate.takeIf(String::isNotBlank)?.let { "截止 $it" }.orEmpty()
-                        ReviewTask(task, detail, if (!task.completed && !saving) ({ replan = task }) else null)
-                    }
-                }
-                if (group.nextDeadlines.isNotEmpty()) {
-                    item("next-title:${group.projectId}") { ReviewHeading("下周到期", group.nextDeadlines.size) }
-                    items(group.nextDeadlines, key = { "next:${it.id}" }) { task ->
-                        ReviewTask(task, "截止 ${task.deadlineDate}")
+                for (slot in order) {
+                    if (slot == "done") {
+                        if (group.completed.isNotEmpty()) {
+                            item("complete-title:${group.projectId}") { ReviewHeading("本周已完成", group.completed.size) }
+                            items(group.completed, key = { "complete:${it.id}" }) { task ->
+                                ReviewTask(task, "完成于 ${completionDateLabel(task)}")
+                            }
+                        }
+                    } else {
+                        if (group.unfinished.isNotEmpty()) {
+                            item("pending-title:${group.projectId}") { ReviewHeading("周末未完成", group.unfinished.size) }
+                            items(group.unfinished, key = { "pending:${it.id}" }) { task ->
+                                val detail = if (task.completed) "随后完成于 ${completionDateLabel(task)}"
+                                else task.deadlineDate.takeIf(String::isNotBlank)?.let { "截止 $it" }.orEmpty()
+                                ReviewTask(task, detail, if (!task.completed && !saving) ({ replan = task }) else null)
+                            }
+                        }
+                        if (group.nextDeadlines.isNotEmpty()) {
+                            item("next-title:${group.projectId}") { ReviewHeading("下周到期", group.nextDeadlines.size) }
+                            items(group.nextDeadlines, key = { "next:${it.id}" }) { task ->
+                                ReviewTask(task, "截止 ${task.deadlineDate}")
+                            }
+                        }
                     }
                 }
             }
@@ -153,7 +162,8 @@ internal fun WeeklyReviewScreen(
 
 @Composable
 private fun ReviewHeading(title: String, count: Int) {
-    Text("$title · $count 项", modifier = Modifier.padding(top = QhSpacing.sm), color = MutedStrong, style = MaterialTheme.typography.labelLarge)
+    val style = qhStyle(QhRole.Heading)
+    Text("$title · $count 项", modifier = Modifier.padding(top = style.space(QhSpacing.sm)), color = style.accent?.emphasis ?: MutedStrong, style = MaterialTheme.typography.labelLarge)
 }
 
 @Composable

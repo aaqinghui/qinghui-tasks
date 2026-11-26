@@ -1,5 +1,7 @@
 package com.qinghui.tasks.design
 
+import com.qinghui.tasks.appearance.QhLayout
+import com.qinghui.tasks.appearance.qhLayout
 import com.qinghui.tasks.appearance.qhConfirmationUsesStack
 import com.qinghui.tasks.appearance.QhRole
 import com.qinghui.tasks.appearance.qhStyle
@@ -25,12 +27,14 @@ internal fun QhAlertDialog(
     title: (@Composable () -> Unit)? = null,
     text: (@Composable () -> Unit)? = null,
     properties: DialogProperties = DialogProperties(),
+    form: Boolean = false,
 ) {
     val style = qhStyle(QhRole.Dialog)
-    val stack = dismissButton != null && qhConfirmationUsesStack()
+    val topAction = form && qhLayout(QhLayout.Actions) == "top"
+    val stack = !topAction && dismissButton != null && qhConfirmationUsesStack()
     AlertDialog(
         onDismissRequest = onDismissRequest,
-        confirmButton = if (stack) ({
+        confirmButton = if (topAction) ({}) else if (stack) ({
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(style.space(QhSpacing.xs))) {
                 confirmButton()
                 dismissButton?.invoke()
@@ -38,7 +42,12 @@ internal fun QhAlertDialog(
         }) else confirmButton,
         modifier = modifier,
         dismissButton = dismissButton.takeUnless { stack },
-        title = title,
+        title = if (topAction) ({
+            Column(verticalArrangement = Arrangement.spacedBy(style.space(QhSpacing.xs))) {
+                title?.invoke()
+                confirmButton()
+            }
+        }) else title,
         text = text,
         shape = style.shape(QhRadius.lg),
         containerColor = style.accent?.soft ?: Surface,

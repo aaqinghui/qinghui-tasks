@@ -1,5 +1,9 @@
 package com.qinghui.tasks
 
+import com.qinghui.tasks.appearance.QhAppearanceScene
+import com.qinghui.tasks.appearance.qhOrder
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhStyle
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -71,9 +75,11 @@ internal fun ExternalCalendarScreen(
     onAdd: (ExternalCalendarDraft) -> Unit,
     onDelete: (ExternalCalendarSubscription) -> Unit,
     onRefresh: (ExternalCalendarSubscription) -> Unit,
-) {
+) = QhAppearanceScene("external") {
     var showAdd by rememberSaveable { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<ExternalCalendarSubscription?>(null) }
+    val order = qhOrder("external", listOf("detail", "subscriptions"))
+    val card = qhStyle(QhRole.Card)
     Scaffold(
         containerColor = Canvas,
         topBar = {
@@ -112,51 +118,56 @@ internal fun ExternalCalendarScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item {
-                Surface(
-                    color = Surface,
-                    shape = RoundedCornerShape(18.dp),
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.CloudSync, contentDescription = null, tint = Blue)
-                            Spacer(Modifier.width(10.dp))
-                            Text("订阅由清辉服务器抓取", fontWeight = FontWeight.SemiBold)
+            for (slot in order) {
+                if (slot == "detail") {
+                    item {
+                        Surface(
+                            color = card.accent?.soft ?: Surface,
+                            shape = card.shape(18.dp),
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Filled.CloudSync, contentDescription = null, tint = Blue)
+                                    Spacer(Modifier.width(10.dp))
+                                    Text("订阅由清辉服务器抓取", fontWeight = FontWeight.SemiBold)
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    "支持公开的 ICS / WebCal 地址和通用 CalDAV。外部日程只读显示在日历中，不会混入任务、逾期或完成统计。",
+                                    color = Ink,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
                         }
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            "支持公开的 ICS / WebCal 地址和通用 CalDAV。外部日程只读显示在日历中，不会混入任务、逾期或完成统计。",
-                            color = Ink,
-                            style = MaterialTheme.typography.bodySmall,
+                    }
+                } else {
+                    if (!serverConfigured) {
+                        item {
+                            Surface(
+                                color = RedSoft,
+                                shape = RoundedCornerShape(16.dp),
+                            ) {
+                                Text(
+                                    "请先在“同步与备份”中配置清辉服务器。外部日历凭据和拉取任务都由服务器统一处理。",
+                                    modifier = Modifier.padding(16.dp),
+                                    color = Ink,
+                                )
+                            }
+                        }
+                    } else if (subscriptions.isEmpty()) {
+                        item {
+                            EmptyExternalCalendars()
+                        }
+                    }
+                    items(subscriptions, key = { it.id }) { subscription ->
+                        ExternalCalendarCard(
+                            subscription = subscription,
+                            syncing = syncing,
+                            onRefresh = { onRefresh(subscription) },
+                            onDelete = { pendingDelete = subscription },
                         )
                     }
                 }
-            }
-            if (!serverConfigured) {
-                item {
-                    Surface(
-                        color = RedSoft,
-                        shape = RoundedCornerShape(16.dp),
-                    ) {
-                        Text(
-                            "请先在“同步与备份”中配置清辉服务器。外部日历凭据和拉取任务都由服务器统一处理。",
-                            modifier = Modifier.padding(16.dp),
-                            color = Ink,
-                        )
-                    }
-                }
-            } else if (subscriptions.isEmpty()) {
-                item {
-                    EmptyExternalCalendars()
-                }
-            }
-            items(subscriptions, key = { it.id }) { subscription ->
-                ExternalCalendarCard(
-                    subscription = subscription,
-                    syncing = syncing,
-                    onRefresh = { onRefresh(subscription) },
-                    onDelete = { pendingDelete = subscription },
-                )
             }
         }
     }
@@ -194,7 +205,7 @@ internal fun ExternalCalendarScreen(
 internal fun ExternalEventDetailDialog(
     event: ExternalEventOccurrence,
     onDismiss: () -> Unit,
-) {
+) = QhAppearanceScene("external") {
     val context = LocalContext.current
     AlertDialog(
         onDismissRequest = onDismiss,

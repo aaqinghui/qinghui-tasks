@@ -1,5 +1,10 @@
 package com.qinghui.tasks.design
 
+import com.qinghui.tasks.appearance.QhAppearanceScene
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhStyle
+import com.qinghui.tasks.appearance.QhLayout
+import com.qinghui.tasks.appearance.qhLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -82,7 +87,9 @@ internal fun QhDatePickerDialog(
     onClear: () -> Unit = {},
     shortcuts: List<QhDateShortcut> = emptyList(),
     focusOnOpen: Boolean = false,
-) {
+) = QhAppearanceScene("date") {
+    val style = qhStyle(QhRole.Date)
+    val shape = style.shape(QhRadius.xl)
     var selected by remember(initialDate) { mutableStateOf(initialDate) }
 
     Dialog(
@@ -93,14 +100,14 @@ internal fun QhDatePickerDialog(
         LaunchedEffect(focusOnOpen) { if (focusOnOpen) closeFocus.requestFocus() }
         Surface(
             modifier = Modifier.fillMaxWidth(0.94f).heightIn(max = 760.dp)
-                .clip(RoundedCornerShape(QhRadius.xl)),
-            color = QinghuiSurface,
-            shape = RoundedCornerShape(QhRadius.xl),
+                .clip(shape),
+            color = style.accent?.soft ?: QinghuiSurface,
+            shape = shape,
             tonalElevation = 0.dp,
         ) {
             Column(
                 Modifier.verticalScroll(rememberScrollState()).padding(QhSpacing.lg),
-                verticalArrangement = Arrangement.spacedBy(QhSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(style.space(QhSpacing.sm)),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -280,7 +287,9 @@ private fun DatePickerMonthPage(
     selected: LocalDate,
     today: LocalDate,
     onSelect: (LocalDate) -> Unit,
-) {
+) {    val style = qhStyle(QhRole.Date)
+    val left = qhLayout(QhLayout.Month) == "left"
+
     val firstDayOffset = month.atDay(1).dayOfWeek.value - 1
     val daysInMonth = month.lengthOfMonth()
     Column(Modifier.fillMaxWidth().testTag("date-picker-month-$month")) {
@@ -290,7 +299,7 @@ private fun DatePickerMonthPage(
                     val day = row * 7 + column - firstDayOffset + 1
                     Box(
                         modifier = Modifier.weight(1f).height(44.dp),
-                        contentAlignment = Alignment.Center,
+                        contentAlignment = if (left) Alignment.CenterStart else Alignment.Center,
                     ) {
                         if (day in 1..daysInMonth) {
                             val date = month.atDay(day)
@@ -387,7 +396,7 @@ internal fun QhTimePickerDialog(
     onSelect: (hour: Int, minute: Int) -> Unit,
     onDismiss: () -> Unit,
     title: String = "选择时间",
-) {
+) = QhAppearanceScene("time") {
     var hour by remember { mutableStateOf(initialHour.coerceIn(0, 23)) }
     var minute by remember { mutableStateOf(initialMinute.coerceIn(0, 59)) }
     Dialog(
@@ -466,7 +475,7 @@ internal fun QhTimeRangePickerDialog(
     initialEndMinute: Int,
     onSelect: (startHour: Int, startMinute: Int, endHour: Int, endMinute: Int) -> Unit,
     onDismiss: () -> Unit,
-) {
+) = QhAppearanceScene("time") {
     var startHour by remember { mutableStateOf(initialStartHour.coerceIn(0, 23)) }
     var startMinute by remember { mutableStateOf(initialStartMinute.coerceIn(0, 59)) }
     var endHour by remember { mutableStateOf(initialEndHour.coerceIn(0, 23)) }
@@ -595,6 +604,9 @@ internal fun QhWheelPicker(
     onValueChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val style = qhStyle(QhRole.Time)
+    val itemHeight = style.space(48.dp).coerceAtLeast(QhControl.minTouch)
+    val viewport = itemHeight * 5
     val initialPage = values.indexOf(initial).coerceAtLeast(0)
     val cycleCount = 2001
     val pageCount = values.size * cycleCount
@@ -604,18 +616,18 @@ internal fun QhWheelPicker(
         values.getOrNull(state.currentPage % values.size)?.let(onValueChange)
     }
     Box(
-        modifier = modifier.height(200.dp),
+        modifier = modifier.height(viewport),
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(QhRadius.md))
-                .background(BlueSoft.copy(alpha = 0.7f)),
+            Modifier.fillMaxWidth().height(itemHeight).clip(style.shape(QhRadius.md))
+                .background(style.accent?.soft ?: BlueSoft.copy(alpha = 0.7f)),
         )
         VerticalPager(
             state = state,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(vertical = 80.dp),
-            pageSize = PageSize.Fixed(44.dp),
+            contentPadding = PaddingValues(vertical = (viewport - itemHeight) / 2),
+            pageSize = PageSize.Fixed(itemHeight),
             pageSpacing = 0.dp,
             beyondViewportPageCount = 1,
             flingBehavior = PagerDefaults.flingBehavior(
@@ -624,10 +636,10 @@ internal fun QhWheelPicker(
             ),
         ) { page ->
             val valueIndex = page % values.size
-            Box(Modifier.fillMaxWidth().height(44.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().height(itemHeight), contentAlignment = Alignment.Center) {
                 Text(
                     values.getOrNull(valueIndex)?.toString()?.padStart(2, '0').orEmpty(),
-                    color = Ink,
+                    color = if (page == state.currentPage) style.accent?.emphasis ?: Ink else Ink,
                     style = MaterialTheme.typography.titleMedium,
                 )
             }

@@ -1,5 +1,8 @@
 package com.qinghui.tasks
 
+import com.qinghui.tasks.appearance.qhOrder
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhStyle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -267,25 +270,30 @@ private fun ManagementListSection(
     onArchiveToggle: (TaskProject) -> Unit,
     editStatus: @Composable (String) -> Unit,
 ) {
+    val order = qhOrder("manage", listOf("group1", "group2"))
+    val (active, archived) = remember(projects) { projects.filter { it.id != "inbox" }.partition { !it.archived } }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        item {
-            Text("清单", color = Muted, style = MaterialTheme.typography.labelMedium)
-        }
-        items(projects.filter { it.id != "inbox" }, key = { it.id }) { project ->
-            editStatus(project.id)
-            ManagementRow(
-                title = projectDisplayName(project),
-                subtitle = if (project.archived) "已归档" else "清单",
-                color = runCatching { Color(android.graphics.Color.parseColor(project.color)) }.getOrDefault(Blue),
-                icon = Icons.Filled.FolderOpen,
-            ) {
-                TextButton(onClick = { onEdit(project) }) { Text("编辑") }
-                TextButton(onClick = { onArchiveToggle(project) }) {
-                    Text(if (project.archived) "恢复" else "归档", color = if (project.archived) Blue else Muted)
+        for (slot in order) {
+            val rows = if (slot == "group1") active else archived
+            if (rows.isNotEmpty()) item("manage-$slot") {
+                Text(if (slot == "group1") "我的清单" else "归档", color = Muted, style = MaterialTheme.typography.labelMedium)
+            }
+            items(rows, key = { it.id }) { project ->
+                editStatus(project.id)
+                ManagementRow(
+                    title = projectDisplayName(project),
+                    subtitle = if (project.archived) "已归档" else "清单",
+                    color = runCatching { Color(android.graphics.Color.parseColor(project.color)) }.getOrDefault(Blue),
+                    icon = Icons.Filled.FolderOpen,
+                ) {
+                    TextButton(onClick = { onEdit(project) }) { Text("编辑") }
+                    TextButton(onClick = { onArchiveToggle(project) }) {
+                        Text(if (project.archived) "恢复" else "归档", color = if (project.archived) Blue else Muted)
+                    }
                 }
             }
         }
@@ -421,9 +429,10 @@ private fun ManagementRow(
     emoji: String? = null,
     actions: @Composable () -> Unit,
 ) {
+    val style = qhStyle(QhRole.Row)
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = Surface,
+        color = style.accent?.soft ?: Surface,
         shape = RoundedCornerShape(18.dp),
     ) {
         Row(
