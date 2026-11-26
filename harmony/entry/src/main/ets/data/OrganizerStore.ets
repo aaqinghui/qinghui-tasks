@@ -141,6 +141,10 @@ export class OrganizerStore {
     return true;
   }
 
+  static async readData(transaction: relationalStore.Transaction, kind: string, id: string): Promise<Object | undefined> {
+    return (await find(transaction, kind, id))?.data;
+  }
+
   static async read(store: relationalStore.RdbStore, kind: string, id: string = ''): Promise<OrganizerEntity[]> {
     const result = await store.querySql(
       `SELECT ${COLUMNS} FROM organizer_entities WHERE kind = ? AND (? = '' OR id = ?)

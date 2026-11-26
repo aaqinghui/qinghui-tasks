@@ -1,3 +1,4 @@
+import { OrganizerKind } from '../data/OrganizerModels';
 import { common } from '@kit.AbilityKit';
 import { QhBorder, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { QhTopBar, QhSegmented } from '../components/QhNavigation';
@@ -280,7 +281,9 @@ export struct SyncSettingsPage {
         await repository.getCategories(),
         await repository.getProjects(),
         await repository.getTags(),
-        await repository.getTaskFilters(true)
+        await repository.getTaskFilters(true),
+        await repository.organizerBackup(OrganizerKind.dayPlan),
+        await repository.organizerBackup(OrganizerKind.listTemplate)
       );
       const json = encodeTaskBackup(snapshot);
       const result = await exportBackupFile(context, json, backupFileName());

@@ -30,6 +30,7 @@ export struct TaskPageHeader {
   @Param dark: boolean = false;
   @Param largeFont: boolean = false;
   @Param palette: string | undefined = undefined;
+  @Param templateActions: boolean = false;
   @Param jumpActive: boolean = false;
   @Param actionsEnabled: boolean = true;
   @Param sortValue: string = '';
@@ -38,6 +39,8 @@ export struct TaskPageHeader {
   @Param selectionCount: number = 0;
   @Param busy: boolean = false;
   @Event onCancelSelection: () => void = () => {};
+  @Event onSaveTemplate: () => void = () => {};
+  @Event onApplyTemplate: () => void = () => {};
   @Event onBackToSearch: () => void = () => {};
   @Event onMenu: () => void = () => {};
   @Event onPlanToday: () => void = () => {};
@@ -56,6 +59,16 @@ export struct TaskPageHeader {
       items.push({
         id: 'sort', label: '排序方式', icon: 'sort', value: this.sortValue, sectionStart: true,
         enabled: this.actionsEnabled, transfersFocus: true, action: () => { this.onSort(); }
+      });
+    }
+    if (this.templateActions) {
+      items.push({
+        id: 'saveTemplate', label: '保存为模板', icon: 'list', enabled: this.actionsEnabled,
+        sectionStart: true, transfersFocus: true, action: this.onSaveTemplate
+      });
+      items.push({
+        id: 'applyTemplate', label: '套用模板', icon: 'folder_open', enabled: this.actionsEnabled,
+        transfersFocus: true, action: this.onApplyTemplate
       });
     }
     return items;

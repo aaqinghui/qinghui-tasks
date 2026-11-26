@@ -56,6 +56,11 @@ export interface OrganizerEntity {
   data: Object;
 }
 
+export interface OrganizerBackupEntry {
+  id: string;
+  data: Object;
+}
+
 export interface OrganizerChange {
   revision: number;
   entity: OrganizerEntity;
@@ -155,13 +160,15 @@ export function validListTemplate(data: ListTemplateData): boolean {
   }
   const keys = new Set<string>();
   return data.items.every((item: ListTemplateItem): boolean => {
-    if (item === null || typeof item.key !== 'string' || item.key.length === 0 || keys.has(item.key) ||
+    if (item === null || !validOrganizerId(item.key) || keys.has(item.key) ||
       (item.parentKey !== undefined && !keys.has(item.parentKey)) ||
       typeof item.title !== 'string' || item.title.trim().length === 0 || item.title.length > 500 ||
       (item.note !== undefined && typeof item.note !== 'string') ||
       (item.priority !== undefined && !['none', 'low', 'medium', 'high'].includes(item.priority)) ||
       !validOffset(item.startOffsetDays) || !validOffset(item.endOffsetDays) ||
       !validOffset(item.deadlineOffsetDays) ||
+      (item.startOffsetDays !== undefined && item.endOffsetDays !== undefined &&
+        item.startOffsetDays > item.endOffsetDays) ||
       (item.time !== undefined && !validOrganizerTime(item.time)) ||
       (item.endTime !== undefined && !validOrganizerTime(item.endTime)) ||
       (item.reminderTimes !== undefined && (!Array.isArray(item.reminderTimes) ||

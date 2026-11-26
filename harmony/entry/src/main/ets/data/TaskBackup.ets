@@ -1,3 +1,4 @@
+import { OrganizerBackupEntry, OrganizerKind, validOrganizerData } from './OrganizerModels';
 import { isValidIsoDate } from './RepeatProjection';
 import { cloneTask } from './TaskLogic';
 import {
@@ -59,19 +60,25 @@ export class BackupSnapshot {
   projects: TaskProject[];
   tags: TaskTag[];
   taskFilters: SavedTaskFilter[];
+  dayPlans: OrganizerBackupEntry[];
+  listTemplates: OrganizerBackupEntry[];
 
   constructor(
     tasks: Task[],
     categories: TaskCategory[],
     projects: TaskProject[],
     tags: TaskTag[],
-    taskFilters: SavedTaskFilter[]
+    taskFilters: SavedTaskFilter[],
+    dayPlans: OrganizerBackupEntry[] = [],
+    listTemplates: OrganizerBackupEntry[] = []
   ) {
     this.tasks = tasks;
     this.categories = categories;
     this.projects = projects;
     this.tags = tags;
     this.taskFilters = taskFilters;
+    this.dayPlans = dayPlans;
+    this.listTemplates = listTemplates;
   }
 }
 
@@ -82,6 +89,8 @@ export class BackupPayload {
   projects: BackupProject[];
   tags: TaskTag[];
   taskFilters: SavedTaskFilter[];
+  dayPlans: OrganizerBackupEntry[];
+  listTemplates: OrganizerBackupEntry[];
 
   constructor(
     exportedAt: string,
@@ -89,7 +98,9 @@ export class BackupPayload {
     categories: TaskCategory[],
     projects: BackupProject[],
     tags: TaskTag[],
-    taskFilters: SavedTaskFilter[]
+    taskFilters: SavedTaskFilter[],
+    dayPlans: OrganizerBackupEntry[] = [],
+    listTemplates: OrganizerBackupEntry[] = []
   ) {
     this.exportedAt = exportedAt;
     this.tasks = tasks;
@@ -97,6 +108,8 @@ export class BackupPayload {
     this.projects = projects;
     this.tags = tags;
     this.taskFilters = taskFilters;
+    this.dayPlans = dayPlans;
+    this.listTemplates = listTemplates;
   }
 
   counts(): string {
@@ -146,10 +159,10 @@ class BackupTagJson {
   color: string;
   projectId: string;
 
-  constructor(tag: TaskTag, color: string = DEFAULT_TAG_COLOR) {
+  constructor(tag: TaskTag) {
     this.id = tag.id;
     this.name = tag.name;
-    this.color = color;
+    this.color = tag.color || DEFAULT_TAG_COLOR;
     this.projectId = tag.projectId;
   }
 }
@@ -299,6 +312,8 @@ class BackupRootJson {
   kanbanStatuses: Object[];
   projectFolders: Object[];
   taskFilters: BackupFilterJson[];
+  dayPlans: OrganizerBackupEntry[];
+  listTemplates: OrganizerBackupEntry[];
 
   constructor(snapshot: BackupSnapshot, exportedAt: string) {
     const tagJson = snapshot.tags.map((tag: TaskTag) => new BackupTagJson(tag));
@@ -318,6 +333,8 @@ class BackupRootJson {
     this.tags = tagJson;
     this.kanbanStatuses = [];
     this.projectFolders = [];
+    this.dayPlans = snapshot.dayPlans;
+    this.listTemplates = snapshot.listTemplates;
     this.taskFilters = snapshot.taskFilters.map(
       (filter: SavedTaskFilter) => new BackupFilterJson(filter)
     );
@@ -576,7 +593,7 @@ function decodeProjectTag(
   }
   const id = stringValue(object, 'id', '', label).trim() ||
     `legacy_${projectId}_${index}`;
-  return new TaskTag(id, projectId, name);
+  return new TaskTag(id, projectId, name, stringValue(object, 'color', '', label));
 }
 
 function embeddedProjectTags(rawProject: Object, projectId: string): TaskTag[] {
@@ -603,7 +620,8 @@ function decodeTopLevelTag(raw: Object, index: number): TaskTag | undefined {
     requiredString(object, 'id', label),
     stringValue(object, 'projectId', DEFAULT_PROJECT_ID, label).trim() ||
       DEFAULT_PROJECT_ID,
-    name
+    name,
+    stringValue(object, 'color', '', label)
   );
 }
 
@@ -656,6 +674,22 @@ function uniqueIds(values: string[], message: string): void {
     }
     seen[id] = true;
   });
+}
+
+function decodeOrganizerBackup(root: Record<string, Object>, key: string, kind: string): OrganizerBackupEntry[] {
+  const values = optionalArray(root, key, '备份组织数据类型错误');
+  if (values.length > MAX_COLLECTION_ITEMS) {
+    throw new Error('备份组织数据数量超出支持范围');
+  }
+  const entries = values.map((value: Object): OrganizerBackupEntry => {
+    const entry = value as OrganizerBackupEntry;
+    if (entry === null || typeof entry.id !== 'string' || !validOrganizerData(kind, entry.id, entry.data)) {
+      throw new Error('备份中的组织数据不完整');
+    }
+    return entry;
+  });
+  uniqueIds(entries.map((entry: OrganizerBackupEntry) => entry.id), '备份中存在重复的组织数据 ID');
+  return entries;
 }
 
 export function decodeTaskBackup(text: string, byteLength: number = -1): BackupPayload {
@@ -743,7 +777,9 @@ export function decodeTaskBackup(text: string, byteLength: number = -1): BackupP
     categories,
     projects,
     tags,
-    filters
+    filters,
+    decodeOrganizerBackup(root, 'dayPlans', OrganizerKind.dayPlan),
+    decodeOrganizerBackup(root, 'listTemplates', OrganizerKind.listTemplate)
   );
 }
 

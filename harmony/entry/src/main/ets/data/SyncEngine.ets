@@ -1,3 +1,4 @@
+import { tasksWithParentsFirst } from './ListTemplateLogic';
 import { OrganizerSync, pendingNewIds } from './OrganizerSync';
 import { OrganizerKind, OrganizerPending } from './OrganizerModels';
 import { common } from '@kit.AbilityKit';
@@ -608,11 +609,17 @@ export class SyncEngine {
     const unsentProjects = pendingNewIds(pending, OrganizerKind.project);
     const unsentTags = pendingNewIds(pending, OrganizerKind.tag);
     let pushConflicts = 0;
-    const dirtyTasks = await this.repository.getDirtySyncTasks();
+    const dirtyTasks = tasksWithParentsFirst(await this.repository.getDirtySyncTasks());
+    const unconfirmedTasks = new Set<string>();
+    for (const task of dirtyTasks) {
+      if (task.serverVersion === 0) {
+        unconfirmedTasks.add(task.id);
+      }
+    }
     const deviceId = await this.settings.getDeviceId();
     for (let index = 0; index < dirtyTasks.length; index += 1) {
       const task = dirtyTasks[index];
-      if (!shouldPushTask(task) || unsentProjects.has(task.projectId) ||
+      if (!shouldPushTask(task) || unsentProjects.has(task.projectId) || unconfirmedTasks.has(task.parentId) ||
         task.tagIds.some((tagId: string) => unsentTags.has(tagId))) {
         continue;
       }
@@ -673,6 +680,7 @@ export class SyncEngine {
           response.revision,
           typeof entity.updatedBy === 'string' ? entity.updatedBy : account.userId
         );
+        unconfirmedTasks.delete(task.id);
         pushed += 1;
       } else {
         throw new HttpSyncError(

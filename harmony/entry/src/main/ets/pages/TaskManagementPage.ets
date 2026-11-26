@@ -44,6 +44,7 @@ import {
 @ComponentV2
 export struct TaskManagementPage {
   @Param dark: boolean = false;
+  @Event onOpenTemplates: () => void = () => {};
   @Event onClose: () => void = () => {};
   @Local section: string = ManagementSection.lists;
   @Local tasks: Task[] = [];
@@ -1040,6 +1041,7 @@ export struct TaskManagementPage {
               }
               this.organizationQueue()
               if (this.section === ManagementSection.lists) {
+                QhTextButton({ label: '清单模板', dark: this.dark, onTap: this.onOpenTemplates })
                 this.listsSection()
               } else if (this.section === ManagementSection.filters) {
                 this.filtersSection()

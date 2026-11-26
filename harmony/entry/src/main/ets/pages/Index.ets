@@ -1,3 +1,4 @@
+import { ListTemplatesPage } from './ListTemplatesPage';
 import { SearchJumpState } from '../data/GlobalSearchLogic';
 import { ScheduleEdit } from '../data/CalendarScheduleLogic';
 import { DayPlanPage } from './DayPlanPage';
@@ -2516,6 +2517,10 @@ struct Index {
         } else {
           TaskPageHeader({
             title: this.taskTitle(),
+            templateActions: this.selectedView.type === TaskView.project && this.activeFilterId.length === 0 &&
+              this.projects.some((project: TaskProject) => project.id === this.selectedView.projectId && !project.archived),
+            onSaveTemplate: () => { this.pathStack.pushPathByName('templates', this.selectedView.projectId, true); },
+            onApplyTemplate: () => { this.pathStack.pushPathByName('templates', '', true); },
             jumpActive: this.searchJumpActive,
             onBackToSearch: () => { this.returnFromSearchJump(); },
             dateLabel: formatLongDate(todayIso()),
@@ -3092,6 +3097,20 @@ struct Index {
         this.pathStack.pop();
         return true;
       })
+    } else if (name === 'templates') {
+      NavDestination() {
+        ListTemplatesPage({
+          dark: this.dark, tasks: this.tasks,
+          sourceProject: this.projects.find((project: TaskProject) => project.id === (param as string)),
+          onClose: () => { this.pathStack.pop(); },
+          onApplied: (project: TaskProject) => {
+            while (this.pathStack.size() > 0) { this.pathStack.pop(false); }
+            this.selectProject(project.id, project.name);
+            this.showSnackbar('已用模板创建清单', '', '');
+          }
+        })
+      }
+      .hideTitleBar(true)
     } else if (name === 'dayPlan') {
       NavDestination() {
         DayPlanPage({
@@ -3155,6 +3174,7 @@ struct Index {
       NavDestination() {
         TaskManagementPage({
           dark: this.dark,
+          onOpenTemplates: () => { this.pathStack.pushPathByName('templates', '', true); },
           onClose: () => {
             this.closeManagement();
           }

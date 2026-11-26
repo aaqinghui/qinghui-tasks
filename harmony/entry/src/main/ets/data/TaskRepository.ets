@@ -1,8 +1,10 @@
+import { util } from '@kit.ArkTS';
+import { buildListTemplate, instantiateListTemplate } from './ListTemplateLogic';
 import { ScheduleEdit, ScheduleSlot, sameSchedule, withCalendarSchedule } from './CalendarScheduleLogic';
 import { repeatOccurrence, RepeatInstanceEditScope, withRepeatInstanceEdits, withRepeatScheduleRestored } from './RepeatProjection';
 import {
-  DayPlanData, DayPlanItem, OrganizerChange, OrganizerCommand, OrganizerEntity, OrganizerKind,
-  OrganizerPending, ProjectOrganizerData, TagOrganizerData
+  DayPlanData, DayPlanItem, ListTemplateData, OrganizerBackupEntry, OrganizerChange, OrganizerCommand,
+  OrganizerEntity, OrganizerKind, OrganizerPending, ProjectOrganizerData, TagOrganizerData, validOrganizerData
 } from './OrganizerModels';
 import { OrganizerStore } from './OrganizerStore';
 import { common } from '@kit.AbilityKit';
@@ -859,6 +861,57 @@ export class TaskRepository {
     publishTaskChanged('', 'day-plan', false);
   }
 
+  async saveListTemplate(projectId: string, name: string, base: string, generation: number): Promise<void> {
+    await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
+      this.requireAccount(generation);
+      if (projectId === DEFAULT_PROJECT_ID) {
+        throw new Error('请选择普通清单');
+      }
+      await this.targetProjectTags(transaction, projectId);
+      const source = this.readTasks(await transaction.querySql(
+        `SELECT ${TASK_COLUMNS.join(', ')} FROM tasks WHERE project_id = ? AND deleted = 0
+         ORDER BY sort_order = 0, sort_order, id LIMIT 501`, [projectId]));
+      const template = buildListTemplate(name, base, source, projectId);
+      await OrganizerStore.queue(transaction, OrganizerKind.listTemplate, `template-${util.generateRandomUUID()}`, template);
+    });
+    publishTaskChanged('', 'template-save', false);
+  }
+
+  async applyListTemplate(templateId: string, name: string, base: string, generation: number): Promise<TaskProject> {
+    const project = new TaskProject(`project-${util.generateRandomUUID()}`, name.trim());
+    let hasReminder = false;
+    await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
+      this.requireAccount(generation);
+      const stored = await OrganizerStore.readData(transaction, OrganizerKind.listTemplate, templateId);
+      if (stored === undefined) {
+        throw new Error('模板已不存在');
+      }
+      const tasks = instantiateListTemplate(stored as ListTemplateData, project.id, base,
+        (): string => `task-${util.generateRandomUUID()}`, Date.now());
+      const duplicate = await transaction.querySql('SELECT 1 FROM projects WHERE name = ? COLLATE NOCASE', [project.name]);
+      try {
+        if (duplicate.goToNextRow()) {
+          throw new Error('已有同名清单，请换一个名称');
+        }
+      } finally {
+        duplicate.close();
+      }
+      const data: ProjectOrganizerData = { name: project.name };
+      await OrganizerStore.queue(transaction, OrganizerKind.project, project.id, data);
+      for (const task of tasks) {
+        await transaction.insert('tasks', this.toValues(task));
+        hasReminder ||= task.scheduleDate.length > 0 && (task.scheduleTime.length > 0 || task.remindersJson.length > 0);
+      }
+    });
+    publishTaskChanged('', 'template-apply', hasReminder);
+    return project;
+  }
+
+  async organizerBackup(kind: string): Promise<OrganizerBackupEntry[]> {
+    const entities = await OrganizerStore.read(this.requireStore(), kind);
+    return entities.map((entity: OrganizerEntity): OrganizerBackupEntry => ({ id: entity.id, data: entity.data }));
+  }
+
   async organizationCursor(): Promise<number> {
     return OrganizerStore.cursor(this.requireStore());
   }
@@ -940,6 +993,7 @@ export class TaskRepository {
   }
 
   async mergeBackup(payload: BackupPayload): Promise<BackupMergePlan> {
+    const generation = this.generation;
     const allTasks = await this.getAllTasks(true);
     const storedCategories = await this.getCategories();
     const storedProjects = await this.getProjects();
@@ -961,12 +1015,11 @@ export class TaskRepository {
     const availableTaskIds = allTasks.map((task: Task) => task.id)
       .concat(plan.tasks.map((task: Task) => task.id));
     const now = Date.now();
-    const store = this.requireStore();
-    store.beginTransaction();
-    try {
+    await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
+      this.requireAccount(generation);
       for (let index = 0; index < plan.projects.length; index += 1) {
         const project = plan.projects[index];
-        await store.executeSql(
+        await transaction.execute(
           `INSERT OR IGNORE INTO projects (id, name, archived, updated_at)
            VALUES (?, ?, ?, ?)`,
           [
@@ -976,10 +1029,14 @@ export class TaskRepository {
             project.updatedAt > 0 ? project.updatedAt : now
           ]
         );
+        const data: ProjectOrganizerData = { name: project.name };
+        if (project.id !== DEFAULT_PROJECT_ID && validOrganizerData(OrganizerKind.project, project.id, data)) {
+          await OrganizerStore.queue(transaction, OrganizerKind.project, project.id, data, undefined, true);
+        }
       }
       for (let index = 0; index < plan.categories.length; index += 1) {
         const category = plan.categories[index];
-        await store.executeSql(
+        await transaction.execute(
           `INSERT OR IGNORE INTO categories (id, name, color, icon, updated_at)
            VALUES (?, ?, ?, ?, ?)`,
           [
@@ -993,11 +1050,16 @@ export class TaskRepository {
       }
       for (let index = 0; index < plan.tags.length; index += 1) {
         const tag = plan.tags[index];
-        await store.executeSql(
-          `INSERT OR IGNORE INTO tags (id, project_id, name, updated_at)
-           VALUES (?, ?, ?, ?)`,
-          [tag.id, tag.projectId, tag.name, now]
+        await transaction.execute(
+          `INSERT OR IGNORE INTO tags (id, project_id, name, color, updated_at)
+           VALUES (?, ?, ?, ?, ?)`,
+          [tag.id, tag.projectId, tag.name, tag.color, now]
         );
+        const data: TagOrganizerData = { projectId: tag.projectId, name: tag.name, color: tag.color || undefined };
+        if (availableProjects.some((project: TaskProject) => project.id === tag.projectId) &&
+          validOrganizerData(OrganizerKind.tag, tag.id, data)) {
+          await OrganizerStore.queue(transaction, OrganizerKind.tag, tag.id, data, undefined, true);
+        }
       }
       for (let index = 0; index < plan.taskFilters.length; index += 1) {
         const filter = sanitizeImportedFilter(
@@ -1007,7 +1069,7 @@ export class TaskRepository {
           availableTags,
           now
         );
-        await store.executeSql(
+        await transaction.execute(
           `INSERT OR IGNORE INTO task_filters (
              id, name, criteria_json, version, updated_at, dirty, deleted
            )
@@ -1031,17 +1093,17 @@ export class TaskRepository {
           availableTaskIds,
           now
         );
-        await store.insert('tasks', this.toValues(task));
+        await transaction.insert('tasks', this.toValues(task));
       }
-      store.commit();
-    } catch (error) {
-      store.rollBack();
-      throw new Error('写入本机备份数据失败');
-    }
+      for (const entry of payload.dayPlans) {
+        await OrganizerStore.queue(transaction, OrganizerKind.dayPlan, entry.id, entry.data, undefined, true);
+      }
+      for (const entry of payload.listTemplates) {
+        await OrganizerStore.queue(transaction, OrganizerKind.listTemplate, entry.id, entry.data, undefined, true);
+      }
+    });
     const requestPermission = plan.tasks.some((task: Task) =>
-      !task.deleted &&
-      !task.completed &&
-      task.scheduleDate.length > 0 &&
+      !task.deleted && !task.completed && task.scheduleDate.length > 0 &&
       (task.scheduleTime.length > 0 || task.remindersJson.trim().length > 2));
     publishTaskChanged('', 'backup-import', requestPermission);
     return plan;
