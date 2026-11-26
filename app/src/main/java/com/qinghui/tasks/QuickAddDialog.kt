@@ -98,6 +98,7 @@ internal fun QuickAddDialog(
     var checklistItems by remember { mutableStateOf(emptyList<TaskChecklistItem>()) }
     var selectedDate by rememberSaveable(defaultDate) { mutableStateOf(defaultDate) }
     var selectedDueTime by rememberSaveable(defaultDate) { mutableStateOf("") }
+    var selectedEndDate by rememberSaveable(defaultDate) { mutableStateOf("") }
     var selectedEndTime by rememberSaveable(defaultDate) { mutableStateOf("") }
     var selectedAllDay by rememberSaveable(defaultDate) { mutableStateOf(false) }
     var selectedReminderTime by rememberSaveable(defaultDate) { mutableStateOf("") }
@@ -187,7 +188,7 @@ internal fun QuickAddDialog(
                 effectiveDueDate.isNotBlank() &&
                 (selectedAllDay || selectedEndTime.isNotBlank())
             ) {
-                effectiveDueDate
+                selectedEndDate.ifBlank { effectiveDueDate }.coerceAtLeast(effectiveDueDate)
             } else {
                 ""
             },
@@ -312,7 +313,7 @@ internal fun QuickAddDialog(
                         date = effectiveDueDate,
                         dueTime = selectedDueTime,
                         endTime = selectedEndTime,
-                        allDay = selectedAllDay,
+                        allDay = selectedAllDay, endDate = selectedEndDate,
                     )
                     val selectedTags = tagOptions.filter { it.id in tagIds }
                     FlowRow(
@@ -482,7 +483,7 @@ internal fun QuickAddDialog(
         QuickDateTimeSheet(
             initialDate = effectiveDueDate.ifBlank { Task.today() },
             initialDueTime = selectedDueTime,
-            initialEndDate = effectiveDueDate,
+            initialEndDate = selectedEndDate.ifBlank { effectiveDueDate },
             initialEndTime = selectedEndTime,
             initialReminderTime = effectiveReminderTime,
             initialRepeatJson = repeatJson,
@@ -496,6 +497,7 @@ internal fun QuickAddDialog(
             onApply = { value ->
                 selectedDate = value.date
                 selectedDueTime = value.dueTime
+                selectedEndDate = value.endDate
                 selectedEndTime = value.endTime
                 selectedReminderTime = value.reminderTime
                 repeatJson = value.repeatJson
@@ -507,6 +509,7 @@ internal fun QuickAddDialog(
             onClear = {
                 selectedDate = ""
                 selectedDueTime = ""
+                selectedEndDate = ""
                 selectedEndTime = ""
                 selectedReminderTime = ""
                 repeatJson = ""
@@ -648,20 +651,23 @@ internal fun TaskToolButton(
     }
 }
 
-private fun quickScheduleValue(
+internal fun quickScheduleValue(
     date: String,
     dueTime: String,
     endTime: String,
     allDay: Boolean,
+    endDate: String = "",
 ): String {
     val parsed = runCatching { LocalDate.parse(date) }.getOrNull()
     if (parsed == null) return dueTime
     val today = LocalDate.now()
-    val dateLabel = when (parsed) {
+    val startLabel = when (parsed) {
         today -> "今天"
         today.plusDays(1) -> "明天"
         else -> parsed.format(DateTimeFormatter.ofPattern("M月d日", Locale.CHINA))
     }
+    val end = runCatching { LocalDate.parse(endDate) }.getOrNull()
+    val dateLabel = if (end != null && end != parsed) "$startLabel–${end.monthValue}月${end.dayOfMonth}日" else startLabel
     return when {
         allDay -> "$dateLabel, 全天"
         dueTime.isBlank() -> dateLabel

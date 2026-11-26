@@ -4,17 +4,31 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
 
+private fun reminderTime(entry: Any?): String? = when (entry) {
+    is String -> entry
+    is JSONObject -> entry.optString("time", "")
+    else -> null
+}?.takeIf(String::isNotBlank)
+
+private fun JSONArray.reminderIndices() = (0 until length()).filter { reminderTime(opt(it)) != null }
+
 internal fun reminderTimeLabels(raw: String): List<String> = runCatching {
     val array = JSONArray(raw)
-    buildList {
-        for (index in 0 until array.length()) {
-            when (val item = array.opt(index)) {
-                is String -> if (item.isNotBlank()) add(item)
-                is JSONObject -> item.optString("time", "").takeIf { it.isNotBlank() }?.let(::add)
-            }
-        }
-    }
+    array.reminderIndices().mapNotNull { reminderTime(array.opt(it)) }
 }.getOrDefault(emptyList())
+
+internal fun replacePrimaryReminderTime(raw: String, time: String): String {
+    val array = runCatching { JSONArray(raw) }.getOrElse { JSONArray() }
+    val index = array.reminderIndices().firstOrNull() ?: return if (time.isBlank()) raw else array.put(time).toString()
+    val original = array.opt(index)
+    if (reminderTime(original) == time) return raw
+    when {
+        time.isBlank() -> array.remove(index)
+        original is JSONObject -> original.put("time", time)
+        else -> array.put(index, time)
+    }
+    return if (array.length() == 0) "" else array.toString()
+}
 
 internal fun repeatRuleLabel(raw: String): String {
     if (raw.isBlank()) return "不重复"
@@ -84,11 +98,8 @@ internal fun appendReminderTime(raw: String, time: String): String {
 }
 
 internal fun removeReminderTimeAt(raw: String, removeIndex: Int): String {
-    val source = runCatching { JSONArray(raw) }.getOrElse { return "" }
-    if (removeIndex !in 0 until source.length()) return raw
-    val remaining = JSONArray()
-    for (index in 0 until source.length()) {
-        if (index != removeIndex) remaining.put(source.opt(index))
-    }
-    return if (remaining.length() == 0) "" else remaining.toString()
+    val source = runCatching { JSONArray(raw) }.getOrElse { return raw }
+    val index = source.reminderIndices().getOrNull(removeIndex) ?: return raw
+    source.remove(index)
+    return if (source.length() == 0) "" else source.toString()
 }

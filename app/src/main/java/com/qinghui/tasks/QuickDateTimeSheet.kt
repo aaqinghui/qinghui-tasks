@@ -83,6 +83,7 @@ internal fun QuickDateTimeSheet(
     initialRepeatJson: String,
     initialAllDay: Boolean,
     initialTab: QuickDateTimeTab,
+    allowRepeat: Boolean = true,
     onDismiss: () -> Unit,
     onApply: (QuickDateTimeValue) -> Unit,
     onClear: () -> Unit,
@@ -91,17 +92,29 @@ internal fun QuickDateTimeSheet(
     var dateText by rememberSaveable(initialDate) {
         mutableStateOf(initialDate.ifBlank { LocalDate.now().toString() })
     }
+    var endDateText by rememberSaveable(initialDate, initialEndDate) {
+        mutableStateOf(initialEndDate.ifBlank { dateText })
+    }
+    fun selectStart(next: LocalDate) {
+        val nextDate = next.toString()
+        if (endDateText == dateText || endDateText < nextDate) endDateText = nextDate
+        dateText = nextDate
+    }
     var dueTime by rememberSaveable(initialDate) { mutableStateOf(initialDueTime) }
     var endTime by rememberSaveable(initialEndDate) { mutableStateOf(initialEndTime) }
     var reminderTime by rememberSaveable(initialDate) { mutableStateOf(initialReminderTime) }
     var repeatJson by rememberSaveable(initialDate) { mutableStateOf(initialRepeatJson) }
     var allDay by rememberSaveable(initialDate) { mutableStateOf(initialAllDay) }
-    var showDatePicker by remember { mutableStateOf(false) }
+    var showDatePicker by rememberSaveable { mutableStateOf(false) }
+    var pickEndDate by rememberSaveable { mutableStateOf(false) }
     var showPointTimePicker by remember { mutableStateOf(false) }
     var showRangeTimePicker by remember { mutableStateOf(false) }
     var showReminderTimePicker by remember { mutableStateOf(false) }
     var showRepeatSettings by remember { mutableStateOf(false) }
     val selectedDate = runCatching { LocalDate.parse(dateText) }.getOrElse { LocalDate.now() }
+    val endDay = runCatching { LocalDate.parse(endDateText) }.getOrDefault(selectedDate)
+    val spanDays = endDay.toEpochDay() - selectedDate.toEpochDay()
+    val validRange = spanDays >= 0 && (allDay || (dueTime.isNotBlank() && endTime.isNotBlank() && (spanDays > 0 || endTime > dueTime)))
     val today = LocalDate.now()
     val largeFont = LocalDensity.current.fontScale >= 1.5f
     val shortcuts = listOf(
@@ -126,7 +139,7 @@ internal fun QuickDateTimeSheet(
             QuickDateTimeValue(
                 date = dateText,
                 dueTime = start,
-                endDate = if (range) dateText else "",
+                endDate = if (range) endDateText else "",
                 endTime = end,
                 reminderTime = reminderTime,
                 repeatJson = repeatJson,
@@ -160,6 +173,7 @@ internal fun QuickDateTimeSheet(
                         onTab = ::selectTab,
                         onClose = onDismiss,
                         onDone = ::apply,
+                        confirmEnabled = tab != QuickDateTimeTab.Range.name || validRange,
                     )
                     Column(
                         Modifier.weight(1f).verticalScroll(rememberScrollState())
@@ -170,7 +184,7 @@ internal fun QuickDateTimeSheet(
                             QhDateCalendarPanel(
                                 initialDate = selectedDate,
                                 selectedDate = selectedDate,
-                                onSelect = { dateText = it.toString() },
+                                onSelect = ::selectStart,
                                 shortcuts = shortcuts,
                             )
                             QuickDateTimeOptionCard(
@@ -180,6 +194,7 @@ internal fun QuickDateTimeSheet(
                                 onTime = { showPointTimePicker = true },
                                 onReminder = { showReminderTimePicker = true },
                                 onRepeat = { showRepeatSettings = true },
+                                allowRepeat = allowRepeat,
                             )
                         } else {
                             if (largeFont) {
@@ -187,12 +202,12 @@ internal fun QuickDateTimeSheet(
                                     QuickRangeDateCard(
                                         date = selectedDate,
                                         modifier = Modifier.fillMaxWidth(),
-                                        onClick = { showDatePicker = true },
+                                        onClick = { pickEndDate = false; showDatePicker = true },
                                     )
                                     QuickRangeTimeCard(
                                         dueTime = dueTime,
                                         endTime = endTime,
-                                        allDay = allDay,
+                                        allDay = allDay, daySpan = spanDays,
                                         modifier = Modifier.fillMaxWidth(),
                                         onClick = {
                                             if (!allDay) showRangeTimePicker = true
@@ -207,12 +222,12 @@ internal fun QuickDateTimeSheet(
                                     QuickRangeDateCard(
                                         date = selectedDate,
                                         modifier = Modifier.weight(1f),
-                                        onClick = { showDatePicker = true },
+                                        onClick = { pickEndDate = false; showDatePicker = true },
                                     )
                                     QuickRangeTimeCard(
                                         dueTime = dueTime,
                                         endTime = endTime,
-                                        allDay = allDay,
+                                        allDay = allDay, daySpan = spanDays,
                                         modifier = Modifier.weight(1f),
                                         onClick = {
                                             if (!allDay) showRangeTimePicker = true
@@ -220,6 +235,11 @@ internal fun QuickDateTimeSheet(
                                     )
                                 }
                             }
+                            QuickDateTimeOptionRow(
+                                icon = QhIcons.Filled.CalendarMonth, label = "结束日期", value = endDateText,
+                                onClick = { pickEndDate = true; showDatePicker = true }, testTag = "quick-range-end-date",
+                            )
+                            if (!validRange) Text("结束须晚于开始", color = HighRed, style = MaterialTheme.typography.bodySmall)
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 color = ControlSurface,
@@ -255,6 +275,7 @@ internal fun QuickDateTimeSheet(
                                 onTime = {},
                                 onReminder = { showReminderTimePicker = true },
                                 onRepeat = { showRepeatSettings = true },
+                                allowRepeat = allowRepeat,
                             )
                         }
                     }
@@ -273,9 +294,10 @@ internal fun QuickDateTimeSheet(
 
     if (showDatePicker) {
         QhDatePickerDialog(
-            initialDate = selectedDate,
+            initialDate = if (pickEndDate) endDay else selectedDate,
+            title = if (pickEndDate) "结束日期" else "开始日期",
             onSelect = {
-                dateText = it.toString()
+                if (pickEndDate) endDateText = it.toString() else selectStart(it)
                 showDatePicker = false
             },
             onDismiss = { showDatePicker = false },
@@ -303,6 +325,7 @@ internal fun QuickDateTimeSheet(
             initialStartMinute = startMinute,
             initialEndHour = endHour,
             initialEndMinute = endMinute,
+            daySpan = spanDays,
             onSelect = { nextStartHour, nextStartMinute, nextEndHour, nextEndMinute ->
                 dueTime = formatTime(nextStartHour, nextStartMinute)
                 endTime = formatTime(nextEndHour, nextEndMinute)
@@ -343,6 +366,7 @@ private fun QuickDateTimeTopBar(
     onTab: (QuickDateTimeTab) -> Unit,
     onClose: () -> Unit,
     onDone: () -> Unit,
+    confirmEnabled: Boolean,
 ) {
     Row(
         Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 8.dp),
@@ -364,7 +388,7 @@ private fun QuickDateTimeTopBar(
                 )
             }
         }
-        QhIconButton(onClick = onDone) {
+        QhIconButton(enabled = confirmEnabled, onClick = onDone) {
             QhIcon(QhIcons.Filled.Check, contentDescription = "完成日期时间设置", tint = Blue)
         }
     }
@@ -433,6 +457,7 @@ private fun QuickRangeTimeCard(
     dueTime: String,
     endTime: String,
     allDay: Boolean,
+    daySpan: Long,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
@@ -441,7 +466,7 @@ private fun QuickRangeTimeCard(
         dueTime.isBlank() || endTime.isBlank() -> "开始–结束"
         else -> "$dueTime - $endTime"
     }
-    val duration = durationLabel(dueTime, endTime)
+    val duration = durationLabel(dueTime, endTime, daySpan)
     QuickRangeCard(
         modifier = modifier,
         enabled = !allDay,
@@ -488,6 +513,7 @@ private fun QuickDateTimeOptionCard(
     reminderTime: String,
     repeatJson: String,
     includeTime: Boolean = true,
+    allowRepeat: Boolean = true,
     onTime: () -> Unit,
     onReminder: () -> Unit,
     onRepeat: () -> Unit,
@@ -515,14 +541,16 @@ private fun QuickDateTimeOptionCard(
                 onClick = onReminder,
                 testTag = "quick-date-reminder-row",
             )
-            QhHorizontalDivider(color = Line.copy(alpha = 0.7f))
-            QuickDateTimeOptionRow(
-                icon = QhIcons.Filled.Repeat,
-                label = "重复",
-                value = repeatJsonSummary(repeatJson),
-                onClick = onRepeat,
-                testTag = "quick-date-repeat-row",
-            )
+            if (allowRepeat) {
+                QhHorizontalDivider(color = Line.copy(alpha = 0.7f))
+                QuickDateTimeOptionRow(
+                    icon = QhIcons.Filled.Repeat,
+                    label = "重复",
+                    value = repeatJsonSummary(repeatJson),
+                    onClick = onRepeat,
+                    testTag = "quick-date-repeat-row",
+                )
+            }
         }
     }
 }
@@ -536,7 +564,7 @@ private fun QuickDateTimeOptionRow(
     testTag: String,
 ) {
     Row(
-        Modifier.fillMaxWidth().height(54.dp).testTag(testTag).clickable(onClick = onClick)
+        Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag(testTag).clickable(onClick = onClick)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -559,12 +587,12 @@ private fun parseTime(value: String, fallbackHour: Int, fallbackMinute: Int): Pa
 
 private fun formatTime(hour: Int, minute: Int): String = "%02d:%02d".format(Locale.ROOT, hour, minute)
 
-private fun durationLabel(start: String, end: String): String {
+private fun durationLabel(start: String, end: String, daySpan: Long): String {
     val startMinutes = start.substringBefore(':').toIntOrNull()?.times(60)
         ?.plus(start.substringAfter(':', "0").toIntOrNull() ?: 0) ?: return "未设置时长"
     val endMinutes = end.substringBefore(':').toIntOrNull()?.times(60)
         ?.plus(end.substringAfter(':', "0").toIntOrNull() ?: 0) ?: return "未设置时长"
-    val total = endMinutes - startMinutes
+    val total = daySpan * 24 * 60 + endMinutes - startMinutes
     if (total <= 0) return "未设置时长"
     return "持续 ${total / 60}小时${total % 60}分钟"
 }

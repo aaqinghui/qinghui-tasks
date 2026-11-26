@@ -63,7 +63,9 @@ class PersonalPlanningInteractionTest {
                 compose.waitUntil(8_000) { compose.onAllNodes(taskPage and hasText(first.title)).fetchSemanticsNodes().size == 1 }
                 compose.onAllNodes(taskPage and hasText(second.title)).assertCountEquals(1)
                 compose.onNode(taskPage and hasText(first.title)).performClick()
-                compose.onNodeWithContentDescription("截止日").performClick()
+                compose.onNodeWithContentDescription("更多设置").performClick()
+                compose.onNodeWithText("更多属性").performClick()
+                compose.onNodeWithText("截止日").performClick()
                 compose.onNodeWithText("选择截止日").assertIsDisplayed()
                 compose.onNodeWithText("完成").performClick()
                 compose.onNodeWithTag("editor-save-task").performClick()

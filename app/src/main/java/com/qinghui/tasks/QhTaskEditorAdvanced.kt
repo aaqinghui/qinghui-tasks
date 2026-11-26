@@ -162,7 +162,6 @@ private fun ToolbarAction(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun QhTaskEditorAdvancedContent(
     modifier: Modifier,
@@ -172,153 +171,119 @@ internal fun QhTaskEditorAdvancedContent(
     selectedCategoryLabel: String,
     parentLabel: String,
     parentChoices: List<Task>,
-    parentMenuExpanded: Boolean,
-    categoryMenuExpanded: Boolean,
-    kanbanMenuExpanded: Boolean,
     kanbanStatus: String,
     kanbanStatuses: List<TaskKanbanStatus>,
     projectId: String,
-    endDate: String,
-    endTime: String,
-    validDateRange: Boolean,
+    deadlineDate: String,
     reminderTimesJson: String,
-    onCategoryMenuChange: (Boolean) -> Unit,
-    onSelectCategory: (String) -> Unit,
-    onParentMenuChange: (Boolean) -> Unit,
-    onSelectParent: (String) -> Unit,
-    onKanbanMenuChange: (Boolean) -> Unit,
-    onSelectKanban: (String) -> Unit,
-    onPickEndDate: () -> Unit,
-    onPickEndTime: () -> Unit,
-    onClearEnd: () -> Unit,
-    onRemoveReminder: (Int) -> Unit,
-    onAddReminder: () -> Unit,
     url: String,
+    onSelectCategory: (String) -> Unit,
+    onSelectParent: (String) -> Unit,
+    onSelectKanban: (String) -> Unit,
+    onPickDeadline: () -> Unit,
+    onAddReminder: () -> Unit,
+    onRemoveReminder: (Int) -> Unit,
     onUrlChange: (String) -> Unit,
     onDelete: () -> Unit,
 ) {
-    val extraReminderTimes = reminderTimeLabels(reminderTimesJson)
+    var showReminders by remember { mutableStateOf(false) }
+    var showLink by remember { mutableStateOf(false) }
+    val reminders = remember(reminderTimesJson) { reminderTimeLabels(reminderTimesJson) }
+    val hasParent = !isSingleOccurrence && !initialTask?.parentId.isNullOrBlank()
+    val hasColumn = kanbanStatus.isNotBlank() || !initialTask?.kanbanStatus.isNullOrBlank()
+    val hasLink = !initialTask?.url.isNullOrBlank()
     Column(
         modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = QhSpacing.md, vertical = QhSpacing.sm),
+        verticalArrangement = Arrangement.spacedBy(QhSpacing.md),
     ) {
-        EditorSelectRow(
-            label = "分类",
-            value = selectedCategoryLabel,
-            onClick = { onCategoryMenuChange(true) },
-            menuExpanded = categoryMenuExpanded,
-            onDismiss = { onCategoryMenuChange(false) },
-        ) {
-            categoryChoices.forEach { item ->
-                DropdownMenuItem(
-                    text = { Text(item.name) },
-                    onClick = { onSelectCategory(item.id) },
-                )
+        SettingsSurface {
+            Column {
+                AttributeChoiceRow(Icons.Filled.Sell, "分类", selectedCategoryLabel,
+                    categoryChoices.map { it.id to it.name }, onSelectCategory)
+                SettingsActionRow(Icons.Filled.CalendarMonth, "截止日", deadlineDate.ifBlank { "未设置" }, onPickDeadline)
+                SettingsActionRow(Icons.Filled.Notifications, "提醒", when (reminders.size) {
+                    0 -> "无"
+                    1 -> reminders.first()
+                    else -> "${reminders.size} 个提醒"
+                }) { showReminders = true }
             }
         }
-        if (!isSingleOccurrence) {
-            EditorSelectRow(
-                label = "上级任务",
-                value = parentLabel,
-                onClick = { onParentMenuChange(true) },
-                menuExpanded = parentMenuExpanded,
-                onDismiss = { onParentMenuChange(false) },
-            ) {
-                DropdownMenuItem(
-                    text = { Text("无上级任务") },
-                    onClick = { onSelectParent("") },
-                )
-                parentChoices.forEach { candidate ->
-                    DropdownMenuItem(
-                        text = { Text(candidate.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        onClick = { onSelectParent(candidate.id) },
-                    )
-                }
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            QuickAddActionChip(
-                label = if (endDate.isBlank()) "结束日期" else "至 $endDate",
-                selected = endDate.isNotBlank(),
-                icon = Icons.Filled.CalendarMonth,
-                onClick = onPickEndDate,
-            )
-            QuickAddActionChip(
-                label = if (endTime.isBlank()) "结束时间" else endTime,
-                selected = endTime.isNotBlank(),
-                icon = Icons.Filled.Notifications,
-                onClick = onPickEndTime,
-            )
-            if (endDate.isNotBlank() || endTime.isNotBlank()) {
-                TextButton(onClick = onClearEnd) { Text("清除") }
-            }
-        }
-        if (!validDateRange) {
-            Text("结束日期不能早于开始日期。", color = HighRed, fontSize = 11.sp)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("提醒", color = MutedStrong, style = MaterialTheme.typography.bodyMedium)
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = onAddReminder) { Text("添加") }
-        }
-        if (extraReminderTimes.isNotEmpty()) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                extraReminderTimes.forEachIndexed { index, value ->
-                    TextButton(onClick = { onRemoveReminder(index) }) {
-                        Text("$value ×", color = Blue, fontSize = 12.sp)
+        if (hasParent || hasColumn || hasLink) {
+            SettingsSectionTitle("关联信息")
+            SettingsSurface {
+                Column {
+                    if (hasParent) {
+                        AttributeChoiceRow(Icons.Filled.Checklist, "上级任务", parentLabel,
+                            listOf("" to "无上级任务") + parentChoices.map { it.id to it.title }, onSelectParent)
+                    }
+                    if (hasColumn) {
+                        AttributeChoiceRow(Icons.Filled.FolderOpen, "看板列",
+                            kanbanStatusLabel(kanbanStatus, kanbanStatuses, projectId),
+                            kanbanStatusChoices(kanbanStatus, kanbanStatuses, projectId), onSelectKanban)
+                    }
+                    if (hasLink) SettingsActionRow(Icons.Filled.Link, "网页链接", if (url.isBlank()) "未设置" else "编辑链接") {
+                        showLink = true
                     }
                 }
             }
         }
-        EditorSelectRow(
-            label = "看板",
-            value = kanbanStatusLabel(kanbanStatus, kanbanStatuses, projectId),
-            onClick = { onKanbanMenuChange(true) },
-            menuExpanded = kanbanMenuExpanded,
-            onDismiss = { onKanbanMenuChange(false) },
-        ) {
-            kanbanStatusChoices(kanbanStatus, kanbanStatuses, projectId).forEach { (value, label) ->
-                DropdownMenuItem(
-                    text = { Text(label) },
-                    onClick = { onSelectKanban(value) },
-                )
-            }
-        }
-        OutlinedTextField(
-            value = url,
-            onValueChange = onUrlChange,
-            label = { Text("网页链接") },
-            placeholder = { Text("https://example.com") },
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth(),
-        )
         if (initialTask != null) {
             TextButton(onClick = onDelete) {
                 Text(if (isSingleOccurrence) "跳过本次" else "删除任务", color = HighRed)
             }
         }
     }
+    if (showReminders) {
+        AlertDialog(
+            onDismissRequest = { showReminders = false },
+            title = { Text("提醒") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    reminders.forEachIndexed { index, value ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(value, Modifier.weight(1f))
+                            IconButton(onClick = { onRemoveReminder(index) }) {
+                                Icon(Icons.Filled.Close, contentDescription = "移除 $value 提醒")
+                            }
+                        }
+                    }
+                    TextButton(onClick = onAddReminder) { Text("添加提醒") }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showReminders = false }) { Text("完成") } },
+        )
+    }
+    if (showLink) {
+        var draft by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(url) }
+        AlertDialog(
+            onDismissRequest = { showLink = false },
+            title = { Text("网页链接") },
+            text = { OutlinedTextField(value = draft, onValueChange = { draft = it.take(2000) }, singleLine = true) },
+            dismissButton = { TextButton(onClick = { showLink = false }) { Text("取消") } },
+            confirmButton = { TextButton(onClick = { onUrlChange(draft); showLink = false }) { Text("确定") } },
+        )
+    }
 }
 
 @Composable
-private fun EditorSelectRow(
+private fun AttributeChoiceRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     value: String,
-    onClick: () -> Unit,
-    menuExpanded: Boolean,
-    onDismiss: () -> Unit,
-    content: @Composable () -> Unit,
+    choices: List<Pair<String, String>>,
+    onSelect: (String) -> Unit,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = MutedStrong, style = MaterialTheme.typography.bodyMedium)
-        Spacer(Modifier.width(12.dp))
-        Box {
-            TextButton(onClick = onClick) {
-                Text(value, color = Blue, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        SettingsActionRow(icon, label, value) { expanded = true }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            choices.forEach { (id, name) ->
+                DropdownMenuItem(text = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = {
+                    onSelect(id)
+                    expanded = false
+                })
             }
-            DropdownMenu(expanded = menuExpanded, onDismissRequest = onDismiss) { content() }
         }
     }
 }

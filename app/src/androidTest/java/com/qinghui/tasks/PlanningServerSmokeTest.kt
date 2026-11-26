@@ -115,7 +115,9 @@ class PlanningServerSmokeTest {
             compose.onNodeWithTag("quick-add-more").performClick()
             compose.onNodeWithText("详细设置").performClick()
             if (setDeadline) {
-                compose.onNodeWithContentDescription("截止日").performClick()
+                compose.onNodeWithContentDescription("更多设置").performClick()
+                compose.onNodeWithText("更多属性").performClick()
+                compose.onNodeWithText("截止日").performClick()
                 compose.onNodeWithText("完成").performClick()
             }
             compose.onNodeWithTag("editor-save-task").performClick()

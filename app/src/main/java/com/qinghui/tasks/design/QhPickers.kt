@@ -473,6 +473,7 @@ internal fun QhTimeRangePickerDialog(
     initialStartMinute: Int,
     initialEndHour: Int,
     initialEndMinute: Int,
+    daySpan: Long = 0,
     onSelect: (startHour: Int, startMinute: Int, endHour: Int, endMinute: Int) -> Unit,
     onDismiss: () -> Unit,
 ) = QhAppearanceScene("time") {
@@ -482,7 +483,7 @@ internal fun QhTimeRangePickerDialog(
     var endMinute by remember { mutableStateOf(initialEndMinute.coerceIn(0, 59)) }
     val startTotal = startHour * 60 + startMinute
     val endTotal = endHour * 60 + endMinute
-    val duration = endTotal - startTotal
+    val duration = daySpan * 1440 + endTotal - startTotal
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),

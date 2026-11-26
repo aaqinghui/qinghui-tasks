@@ -56,4 +56,17 @@ class TaskRepeatAndReminderTest {
         assertEquals(listOf("08:30", "09:15"), reminderTimeLabels(appendReminderTime(raw, "09:15")))
         assertEquals(listOf("08:30"), reminderTimeLabels(removeReminderTimeAt(raw, 1)))
     }
+
+    @Test
+    fun editingThePrimaryReminderKeepsUnknownEntriesAndAdditionalReminders() {
+        val raw = """[{"kind":"separate"},{"time":"08:30","source":"legacy"},"09:40"]"""
+        assertEquals(raw, replacePrimaryReminderTime(raw, "08:30"))
+        val changed = replacePrimaryReminderTime(raw, "07:15")
+        val entries = JSONArray(changed)
+        assertEquals("legacy", entries.getJSONObject(1).getString("source"))
+        assertEquals(listOf("07:15", "09:40"), reminderTimeLabels(changed))
+        assertEquals(listOf("09:40"), reminderTimeLabels(replacePrimaryReminderTime(changed, "")))
+        assertEquals("separate", JSONArray(removeReminderTimeAt(changed, 1)).getJSONObject(0).getString("kind"))
+        assertEquals(listOf("07:15"), reminderTimeLabels(removeReminderTimeAt(changed, 1)))
+    }
 }

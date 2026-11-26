@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -516,7 +517,8 @@ class InteractionRegressionTest {
                 )
             }
         }
-        compose.onNodeWithContentDescription("重复设置").performClick()
+        compose.onNodeWithTag("editor-schedule").performClick()
+        compose.onNodeWithTag("quick-date-repeat-row").performClick()
         compose.onNodeWithContentDescription("重复任务说明").performClick()
         compose.onNodeWithText("按日期动态生成，不会提前创建未来任务").assertIsDisplayed()
         compose.onNodeWithText("知道了").performClick()
@@ -664,6 +666,10 @@ class InteractionRegressionTest {
 
         compose.onNodeWithTag("editor-save-task").assertDoesNotExist()
         compose.onNodeWithTag("editor-title").performClick()
+        // The save bar enters with the operating system's IME inset animation.
+        compose.waitUntil(5_000) {
+            compose.onNodeWithTag("editor-save-task").isDisplayed()
+        }
         compose.onNodeWithTag("editor-save-task").assertIsDisplayed()
         compose.onNodeWithTag("editor-save-task").performClick()
         compose.runOnIdle {
@@ -678,6 +684,50 @@ class InteractionRegressionTest {
         compose.onNodeWithTag("editor-save-task").assertIsDisplayed()
         compose.onNodeWithText("跳过本次").performClick()
         compose.onNodeWithText("这只会跳过当前日期的一次重复任务，其他日期不受影响。").assertIsDisplayed()
+    }
+
+    @Test
+    fun editingAnOvernightTaskPreservesItsEndRemindersAndExistingLinks() {
+        val start = LocalDate.now()
+        val end = start.plusDays(1)
+        val task = Task(
+            title = "夜间值班", dueDate = start.toString(), dueTime = "23:15",
+            endDate = end.toString(), endTime = "06:30", deadlineDate = end.plusDays(2).toString(),
+            parentId = "parent", kanbanStatus = "doing", url = "https://example.test/note",
+            reminderTimesJson = """[{"time":"22:45","source":"legacy"},"23:00"]""",
+        )
+        var result: QhTaskEditorResult? = null
+        compose.setContent {
+            TestTheme {
+                QhTaskEditor(
+                    initialTask = task, saving = false, initialTitle = "", initialNote = "",
+                    categories = emptyList(), kanbanStatuses = emptyList(), projects = TaskProject.defaultProjects,
+                    taskOptions = listOf(Task(id = "parent", title = "主任务")), defaultProjectId = "inbox",
+                    defaultCategoryId = "life", defaultTagIdsJson = "", defaultPriority = TaskPriority.NONE,
+                    defaultDueDate = "", defaultDueTime = "", defaultReminderTimesJson = "",
+                    onDismiss = {}, onProjectTagsChanged = { _, _ -> }, onSave = { result = it }, onDelete = {},
+                )
+            }
+        }
+        compose.onNodeWithTag("editor-schedule").performClick()
+        compose.onNodeWithText("持续 7小时15分钟").assertIsDisplayed()
+        compose.onNodeWithText(end.toString()).assertIsDisplayed()
+        compose.onNodeWithContentDescription("完成日期时间设置").performClick()
+        compose.onNodeWithContentDescription("更多设置").performClick()
+        compose.onNodeWithText("更多属性").performClick()
+        listOf("上级任务", "看板列", "网页链接").forEach { compose.onNodeWithText(it).performScrollTo().assertIsDisplayed() }
+        compose.onNodeWithTag("editor-save-task").performClick()
+        compose.runOnIdle {
+            val saved = requireNotNull(result)
+            assertEquals(task.dueTime, saved.time)
+            assertEquals(task.endDate, saved.endDate)
+            assertEquals(task.endTime, saved.endTime)
+            assertEquals(task.deadlineDate, saved.deadlineDate)
+            assertEquals(task.reminderTimesJson, saved.reminderTimesJson)
+            assertEquals(task.parentId, saved.parentId)
+            assertEquals(task.url, saved.url)
+            assertEquals(task.kanbanStatus, saved.kanbanStatus)
+        }
     }
 
     @Test

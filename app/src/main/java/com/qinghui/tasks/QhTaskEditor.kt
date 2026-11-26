@@ -56,8 +56,6 @@ import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.TaskTagIds
 import org.json.JSONObject
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 internal data class QhTaskEditorResult(
     val title: String,
@@ -159,16 +157,9 @@ internal fun QhTaskEditor(
     var showDeleteConfirmation by remember { mutableStateOf(false) }
     var showDiscardConfirmation by remember { mutableStateOf(false) }
     var showTagPicker by remember { mutableStateOf(false) }
-    var categoryMenuExpanded by remember { mutableStateOf(false) }
-    var parentMenuExpanded by remember { mutableStateOf(false) }
-    var kanbanMenuExpanded by remember { mutableStateOf(false) }
-    var showRepeatSettings by remember { mutableStateOf(false) }
     var showChecklistEditor by rememberSaveable(initialTask?.id) { mutableStateOf(false) }
+    var showSchedule by rememberSaveable(initialTask?.id) { mutableStateOf(false) }
     var showDeadlinePicker by remember { mutableStateOf(false) }
-    var showStartDatePicker by remember { mutableStateOf(false) }
-    var showStartTimePicker by remember { mutableStateOf(false) }
-    var showEndDatePicker by remember { mutableStateOf(false) }
-    var showEndTimePicker by remember { mutableStateOf(false) }
     var showReminderTimePicker by remember { mutableStateOf(false) }
 
     var mode by rememberSaveable(initialTask?.id) {
@@ -209,7 +200,6 @@ internal fun QhTaskEditor(
         ?: if (parentId.isBlank()) "无" else "上级任务不可用"
     val isSingleOccurrence = initialTask?.repeatSeriesId != null && initialTask.repeatInstanceDate != null
     val isRepeatSeries = initialTask?.isRepeating == true && initialTask.repeatInstanceDate == null
-    val currentRepeatLabel = repeatRuleLabel(repeatJson)
     val repeatConfig = remember(repeatJson) {
         runCatching { JSONObject(repeatJson) }.getOrElse { JSONObject() }
     }
@@ -223,6 +213,7 @@ internal fun QhTaskEditor(
             else -> true
         }
     }.getOrDefault(false)
+    val rangeAllDay = endDate.isNotBlank() && time.isBlank() && endTime.isBlank()
     val validRepeatEnd = if (isSingleOccurrence) date.isNotBlank() else validRepeatConfig
     val validDateRange = date.isBlank() || endDate.isBlank() ||
         runCatching { LocalDate.parse(endDate) >= LocalDate.parse(date) }.getOrDefault(false)
@@ -303,7 +294,7 @@ internal fun QhTaskEditor(
         canExpand = initialTask != null,
         editing = editing,
         expanded = initialTask != null && mode != TaskDetailMode.Peek,
-        closing = closing, color = sheetStyle.accent?.soft ?: Surface, corner = corner,
+        closing = closing, color = if (showAdvanced) Canvas else sheetStyle.accent?.soft ?: Surface, corner = corner,
         onExpand = { if (mode == TaskDetailMode.Peek) mode = TaskDetailMode.Read },
         onBack = {
             when {
@@ -365,36 +356,18 @@ internal fun QhTaskEditor(
                 selectedCategoryLabel = selectedCategoryLabel,
                 parentLabel = parentLabel,
                 parentChoices = parentChoices,
-                parentMenuExpanded = parentMenuExpanded,
-                categoryMenuExpanded = categoryMenuExpanded,
-                kanbanMenuExpanded = kanbanMenuExpanded,
                 kanbanStatus = kanbanStatus,
                 kanbanStatuses = kanbanStatuses,
                 projectId = projectId,
-                endDate = endDate,
-                endTime = endTime,
-                validDateRange = validDateRange,
+                deadlineDate = deadlineDate,
                 reminderTimesJson = reminderTimesJson,
-                onCategoryMenuChange = { categoryMenuExpanded = it },
-                onSelectCategory = { category = it; categoryMenuExpanded = false },
-                onParentMenuChange = { parentMenuExpanded = it },
-                onSelectParent = { parentId = it; parentMenuExpanded = false },
-                onKanbanMenuChange = { kanbanMenuExpanded = it },
-                onSelectKanban = { kanbanStatus = it; kanbanMenuExpanded = false },
-                onPickEndDate = {
-                    showEndDatePicker = true
-                },
-                onPickEndTime = {
-                    showEndTimePicker = true
-                },
-                onClearEnd = { endDate = ""; endTime = "" },
-                onRemoveReminder = { index ->
-                    reminderTimesJson = removeReminderTimeAt(reminderTimesJson, index)
-                },
-                onAddReminder = {
-                    showReminderTimePicker = true
-                },
                 url = url,
+                onSelectCategory = { category = it },
+                onSelectParent = { parentId = it },
+                onSelectKanban = { kanbanStatus = it },
+                onPickDeadline = { showDeadlinePicker = true },
+                onAddReminder = { showReminderTimePicker = true },
+                onRemoveReminder = { reminderTimesJson = removeReminderTimeAt(reminderTimesJson, it) },
                 onUrlChange = { url = it.take(2000) },
                 onDelete = { showDeleteConfirmation = true },
             )
@@ -473,24 +446,14 @@ internal fun QhTaskEditor(
                 verticalArrangement = Arrangement.spacedBy(QhSpacing.xxs),
             ) {
                 for (slot in order) when (slot) {
-                    "schedule" -> {
-                        TaskToolButton(Icons.Filled.CalendarMonth, "设置日期",
-                            active = date.isNotBlank(), value = shortEditorDate(date)) { showStartDatePicker = true }
-                        TaskToolButton(Icons.Filled.AccessTime, "设置时间",
-                            active = time.isNotBlank(), value = time) {
-                            if (date.isBlank()) date = Task.today()
-                            showStartTimePicker = true
-                        }
-                        TaskToolButton(Icons.AutoMirrored.Filled.EventNote, "截止日",
-                            active = deadlineDate.isNotBlank(),
-                            value = if (deadlineDate.isBlank()) "" else "截止 ${shortEditorDate(deadlineDate)}") {
-                            showDeadlinePicker = true
-                        }
-                        if (!isSingleOccurrence) TaskToolButton(Icons.Filled.Repeat, "重复设置",
-                            active = repeatEnabled, value = if (repeatEnabled) currentRepeatLabel else "") {
-                            showRepeatSettings = true
-                        }
-                    }
+                    "schedule" -> TaskToolButton(
+                        Icons.Filled.CalendarMonth, "日期与时间",
+                        modifier = Modifier.testTag("editor-schedule"),
+                        active = date.isNotBlank(),
+                        value = quickScheduleValue(date, time, endTime, rangeAllDay, endDate)
+                            .ifBlank { "日期与时间" },
+                        onClick = { showSchedule = true },
+                    )
                     "checklist" -> TaskToolButton(Icons.Filled.Checklist, "添加待办",
                         modifier = Modifier.testTag("editor-add-checklist"),
                         value = if (checklistItems.isEmpty()) "" else checklistItems.size.toString(),
@@ -503,14 +466,36 @@ internal fun QhTaskEditor(
         if (!actionsAtTop && showSave) Box(Modifier.qhRevealHeight(saveReveal)) { saveAction() }
     }
 
-    if (showRepeatSettings) {
-        RepeatSettingsSheet(
-            currentJson = repeatJson,
-            baseDate = date.ifBlank { defaultDueDate.ifBlank { Task.today() } },
-            onDismiss = { showRepeatSettings = false },
-            onApply = {
-                repeatJson = it
-                showRepeatSettings = false
+    if (showSchedule) {
+        val hasRange = endDate.isNotBlank() || endTime.isNotBlank()
+        QuickDateTimeSheet(
+            initialDate = date,
+            initialDueTime = time,
+            initialEndDate = endDate,
+            initialEndTime = endTime,
+            initialAllDay = rangeAllDay,
+            initialReminderTime = reminderTimeLabels(reminderTimesJson).firstOrNull().orEmpty(),
+            initialRepeatJson = repeatJson,
+            initialTab = if (hasRange) QuickDateTimeTab.Range else QuickDateTimeTab.Date,
+            allowRepeat = !isSingleOccurrence,
+            onDismiss = { showSchedule = false },
+            onApply = { value ->
+                date = value.date
+                time = value.dueTime
+                endDate = value.endDate
+                endTime = value.endTime
+                reminderTimesJson = replacePrimaryReminderTime(reminderTimesJson, value.reminderTime)
+                if (!isSingleOccurrence) repeatJson = value.repeatJson
+                showSchedule = false
+            },
+            onClear = {
+                date = if (isSingleOccurrence) initialTask?.repeatInstanceDate.orEmpty() else ""
+                time = ""
+                endDate = ""
+                endTime = ""
+                reminderTimesJson = ""
+                if (!isSingleOccurrence) repeatJson = ""
+                showSchedule = false
             },
         )
     }
@@ -540,22 +525,6 @@ internal fun QhTaskEditor(
         )
     }
     QhTaskEditorDatePicker(
-        visible = showStartDatePicker,
-        selectedDate = date,
-        fallbackDate = defaultDueDate,
-        title = "选择日期",
-        fallbackWhenInvalid = true,
-        onSelect = {
-            date = it.toString()
-            showStartDatePicker = false
-        },
-        onDismiss = { showStartDatePicker = false },
-        onClear = {
-            date = ""
-            time = ""
-        },
-    )
-    QhTaskEditorDatePicker(
         visible = showDeadlinePicker,
         selectedDate = deadlineDate,
         fallbackDate = date,
@@ -569,44 +538,6 @@ internal fun QhTaskEditor(
             deadlineDate = ""
             showDeadlinePicker = false
         },
-    )
-    QhTaskEditorTimePicker(
-        visible = showStartTimePicker,
-        selectedTime = time,
-        fallbackHour = 9,
-        fallbackMinute = 0,
-        onSelect = { hour, minute ->
-            time = "%02d:%02d".format(hour, minute)
-            showStartTimePicker = false
-        },
-        onDismiss = { showStartTimePicker = false },
-    )
-    QhTaskEditorDatePicker(
-        visible = showEndDatePicker,
-        selectedDate = endDate,
-        fallbackDate = date.ifBlank { defaultDueDate },
-        title = "选择结束日期",
-        onSelect = {
-            endDate = it.toString()
-            showEndDatePicker = false
-        },
-        onDismiss = { showEndDatePicker = false },
-        onClear = {
-            endDate = ""
-            endTime = ""
-        },
-    )
-    QhTaskEditorTimePicker(
-        visible = showEndTimePicker,
-        selectedTime = endTime,
-        fallbackHour = 17,
-        fallbackMinute = 0,
-        title = "选择结束时间",
-        onSelect = { hour, minute ->
-            endTime = "%02d:%02d".format(hour, minute)
-            showEndTimePicker = false
-        },
-        onDismiss = { showEndTimePicker = false },
     )
     QhTaskEditorTimePicker(
         visible = showReminderTimePicker,
@@ -669,15 +600,5 @@ internal fun QhTaskEditor(
                 TextButton(onClick = { showDiscardConfirmation = false }) { Text("继续编辑") }
             },
         )
-    }
-}
-private fun shortEditorDate(raw: String): String {
-    if (raw.isBlank()) return ""
-    val date = runCatching { LocalDate.parse(raw) }.getOrNull() ?: return raw
-    val today = LocalDate.now()
-    return when (date) {
-        today -> "今天"
-        today.plusDays(1) -> "明天"
-        else -> date.format(DateTimeFormatter.ofPattern(if (date.year == today.year) "M月d日" else "yyyy年M月d日", Locale.CHINA))
     }
 }
