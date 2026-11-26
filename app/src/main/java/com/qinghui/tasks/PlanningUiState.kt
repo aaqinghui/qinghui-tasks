@@ -32,6 +32,8 @@ internal class PlanningUiState(
         private set
     var showTodayPlan by mutableStateOf(false)
     var showWeeklyReview by mutableStateOf(false)
+    var showRecentlyDeleted by mutableStateOf(false)
+    val hasOpenPage get() = showTodayPlan || showWeeklyReview || showRecentlyDeleted
     var saving by mutableStateOf(false)
         private set
     var error by mutableStateOf("")

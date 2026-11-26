@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,6 +74,7 @@ internal fun QhDrawer(
     onSelectFilter: (SavedTaskFilter) -> Unit,
     onShowCompleted: () -> Unit,
     onSettings: () -> Unit,
+    onShowRecentlyDeleted: (() -> Unit)? = null,
 ) {
     val today = Task.today()
     val todayDate = remember(today) { LocalDate.parse(today) }
@@ -159,6 +161,9 @@ internal fun QhDrawer(
                 onClick = onShowCompleted,
                 count = tasks.count { it.completed },
             )
+            if (onShowRecentlyDeleted != null) {
+                DrawerRouteItem("最近删除", QhIcons.Filled.DeleteOutline, selected = false, onClick = onShowRecentlyDeleted)
+            }
             QhHorizontalDivider(Modifier.padding(vertical = 6.dp), color = Line)
             if (savedFilters.isNotEmpty()) {
                 Text(
@@ -257,6 +262,7 @@ private fun DrawerRouteItem(
             .clip(RoundedCornerShape(QhRadius.md))
             .background(if (selected) Blue.copy(alpha = 0.11f) else Color.Transparent)
             .clickable(onClick = onClick)
+            .testTag("drawer-route-$label")
             .padding(horizontal = 13.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),

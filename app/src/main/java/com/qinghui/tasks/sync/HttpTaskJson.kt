@@ -114,7 +114,7 @@ internal fun taskFromHttp(json: JSONObject, fallbackRevision: Long, previous: Ta
     val status = json.optString("status", "open")
     val completed = json.optBoolean("completed", status == "completed")
     val updatedAt = taskTimestamp(json.opt("updatedAt")) ?: System.currentTimeMillis()
-    val deletedAt = json.optString("deletedAt", "")
+    val deletedAt = taskTimestamp(json.opt("deletedAt"))
     val columnRaw = json.optString("kanbanColumnId", "").takeUnless { it == "null" }.orEmpty()
     return Task(
         id = id,
@@ -142,7 +142,8 @@ internal fun taskFromHttp(json: JSONObject, fallbackRevision: Long, previous: Ta
         createdAt = json.optString("createdAt", Instant.now().toString()),
         updatedAt = updatedAt,
         dirty = false,
-        deleted = deletedAt.isNotBlank() && deletedAt != "null",
+        deleted = deletedAt != null,
+        deletedAt = deletedAt,
         serverVersion = json.optLong("version", 0L),
         serverRevision = fallbackRevision,
         httpRemoteJson = json.toString(),

@@ -136,7 +136,7 @@ class SiyuanSyncClient(context: Context) {
 
         local.filter { it.id !in remoteIds }.forEach { task ->
             if (task.deleted) {
-                // The remote copy is already gone, so a local tombstone can be discarded safely.
+                // Confirm the deletion while retaining the local recovery snapshot.
                 deleteIds += task.id
             } else if (task.dirty && task.baselineJson.isBlank()) {
                 finalRows[task.id] = task

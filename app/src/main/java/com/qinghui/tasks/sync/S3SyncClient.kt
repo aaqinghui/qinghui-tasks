@@ -102,8 +102,7 @@ class S3SyncClient(context: Context) {
             }
 
             val existingLocalIds = localTasks.mapTo(mutableSetOf()) { it.id }
-            // Keep remote tombstones in the shared object without recreating deleted rows locally.
-            val rowsForDatabase = mergedTasks.filterNot { it.deleted && it.id !in existingLocalIds }
+            val rowsForDatabase = mergedTasks
             database.applySyncResult(rowsForDatabase, localTasks, emptySet())
             categoryStore.save(mergedCategories)
             projectStore.save(mergedProjects)

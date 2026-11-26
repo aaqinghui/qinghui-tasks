@@ -51,15 +51,21 @@ class TaskRepository(
     }
 
     suspend fun delete(task: Task, preserveTombstone: Boolean = false) = withContext(Dispatchers.IO) {
-        if (!preserveTombstone && !task.hasRemoteCopy) database.delete(task.id)
-        else database.save(task.copy(deleted = true, dirty = true, updatedAt = System.currentTimeMillis()))
+        database.softDelete(task.id, preserveTombstone)
         TaskEvents.notifyChanged(appContext)
+    }
+
+    internal suspend fun recentlyDeleted(): List<Task> = withContext(Dispatchers.IO) { database.recentlyDeleted() }
+
+    internal suspend fun restore(id: String, project: TaskProject): Task = withContext(Dispatchers.IO) {
+        database.restore(id, project).also { TaskEvents.notifyChanged(appContext) }
     }
 
     suspend fun resolveConflict(task: Task, useSiyuanVersion: Boolean) = withContext(Dispatchers.IO) {
         if (useSiyuanVersion) {
             if (task.conflictRemoteDeleted) {
-                database.delete(task.id)
+                database.save(task.markDeleted(System.currentTimeMillis(), pending = false)
+                    .copy(conflictRemoteDeleted = false, conflictRemoteJson = "", baselineJson = ""))
             } else {
                 val remote = JSONObject(task.conflictRemoteJson)
                 database.save(Task.fromSiYuan(task.id, remote, task))

@@ -10,7 +10,7 @@ import org.json.JSONObject
 class TaskDatabase(
     context: Context,
     databaseName: String = "qinghui_tasks.db",
-) : SQLiteOpenHelper(context, databaseName, null, 16) {
+) : SQLiteOpenHelper(context, databaseName, null, 17) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TABLE tasks (
@@ -40,6 +40,8 @@ class TaskDatabase(
                 updated_at INTEGER NOT NULL,
                 dirty INTEGER NOT NULL DEFAULT 1,
                 deleted INTEGER NOT NULL DEFAULT 0,
+                deleted_at INTEGER,
+                restore_pending INTEGER NOT NULL DEFAULT 0,
                 conflict_remote_json TEXT NOT NULL DEFAULT '',
                 conflict_remote_deleted INTEGER NOT NULL DEFAULT 0,
                 remote_json TEXT NOT NULL DEFAULT '',
@@ -54,6 +56,7 @@ class TaskDatabase(
         db.execSQL("CREATE INDEX tasks_due_date_idx ON tasks(due_date, due_time)")
         db.execSQL("CREATE INDEX tasks_dirty_idx ON tasks(dirty)")
         OrganizerStore.createTables(db)
+        createTaskOutbox(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -227,6 +230,12 @@ class TaskDatabase(
             db.execSQL("ALTER TABLE tasks ADD COLUMN completed_at INTEGER")
             restoreKnownCompletionTimes(db)
         }
+        if (oldVersion < 17) {
+            db.execSQL("ALTER TABLE tasks ADD COLUMN deleted_at INTEGER")
+            db.execSQL("ALTER TABLE tasks ADD COLUMN restore_pending INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("UPDATE tasks SET deleted_at = updated_at WHERE deleted = 1 AND updated_at > 0")
+            createTaskOutbox(db)
+        }
     }
 
     internal fun organizer(): OrganizerStore = OrganizerStore(writableDatabase)
@@ -278,8 +287,116 @@ class TaskDatabase(
 
     fun byId(id: String): Task? = findById(readableDatabase, id)
 
-    fun save(task: Task) {
-        writableDatabase.insertWithOnConflict("tasks", null, task.toValues(), SQLiteDatabase.CONFLICT_REPLACE)
+    fun save(task: Task) = transaction { db ->
+        val current = findById(db, task.id)
+        val row = if (current == null || !task.dirty) task else {
+            val version = if (current.serverVersion > task.serverVersion) current else null
+            task.copy(
+                updatedAt = maxOf(task.updatedAt, current.updatedAt + 1),
+                httpConflictRemoteJson = version?.httpRemoteJson ?: task.httpConflictRemoteJson,
+                httpConflictRemoteDeleted = version?.remoteIsDeleted() ?: task.httpConflictRemoteDeleted,
+            )
+        }
+        putTask(db, row)
+    }
+
+    internal fun recentlyDeleted(): List<Task> =
+        readableDatabase.query("tasks", null, "deleted = 1", null, null, null, "deleted_at DESC, updated_at DESC, id")
+            .use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.toTask()) } }
+
+    internal fun softDelete(id: String, preserveForBackup: Boolean) = transaction { db ->
+        val current = findById(db, id)?.takeUnless { it.deleted } ?: return@transaction
+        val pending = outboxEntry(db, id) != null ||
+            (current.serverVersion > 0 && !current.remoteIsDeleted()) ||
+            current.baselineJson.isNotBlank() || preserveForBackup
+        putTask(db, current.markDeleted(System.currentTimeMillis(), pending))
+    }
+
+    internal fun restore(id: String, project: TaskProject): Task = transaction { db ->
+        val current = findById(db, id)?.takeIf { it.deleted && it.title.isNotBlank() }
+            ?: error("任务已恢复或没有可还原的内容")
+        current.restoreTo(project).also { putTask(db, it) }
+    }
+
+    internal fun pendingHttpMutations(): List<TaskOutboxEntry> =
+        readableDatabase.query("task_http_outbox", null, null, null, null, null, "rowid").use { cursor ->
+            buildList { while (cursor.moveToNext()) add(TaskOutboxEntry(cursor.getString(0), cursor.getLong(1), cursor.getString(2))) }
+        }
+
+    internal fun stageHttpMutation(task: Task, command: JSONObject): TaskOutboxEntry? = transaction { db ->
+        outboxEntry(db, task.id)?.let { return@transaction it }
+        if (findById(db, task.id) != task) return@transaction null
+        val entry = TaskOutboxEntry(task.id, task.updatedAt, command.toString())
+        db.insertOrThrow("task_http_outbox", null, ContentValues().apply {
+            put("task_id", entry.taskId)
+            put("edited_at", entry.editedAt)
+            put("command", entry.commandJson)
+        })
+        entry
+    }
+
+    internal fun acknowledgeHttpMutation(entry: TaskOutboxEntry, remote: Task) = transaction { db ->
+        if (outboxEntry(db, entry.taskId) != entry) return@transaction
+        check(remote.id == entry.taskId && remote.serverVersion > 0) { "任务同步回执与队列不匹配" }
+        val current = findById(db, entry.taskId)
+        if (current != null) {
+            val edited = current.updatedAt != entry.editedAt
+            val preserve = edited || remote.deleted ||
+                (entry.operation == "restore" && !current.sameRestoredContent(remote))
+            val row = when {
+                !preserve -> remote
+                (!current.deleted && remote.deleted && entry.operation != "delete") ||
+                    (edited && remote.serverVersion > entry.baseVersion + 1) ->
+                    current.copy(httpConflictRemoteJson = remote.httpRemoteJson, httpConflictRemoteDeleted = remote.deleted)
+                else -> current.copy(
+                    serverVersion = remote.serverVersion,
+                    serverRevision = remote.serverRevision,
+                    httpRemoteJson = remote.httpRemoteJson,
+                    deletedAt = if (current.deleted) remote.deletedAt ?: current.deletedAt else null,
+                    dirty = !current.deleted || !remote.deleted,
+                    restorePending = !current.deleted && remote.deleted,
+                    httpConflictRemoteJson = "",
+                    httpConflictRemoteDeleted = false,
+                )
+            }
+            putTask(db, row)
+        }
+        db.delete("task_http_outbox", "task_id = ?", arrayOf(entry.taskId))
+    }
+
+    internal fun rejectHttpMutation(entry: TaskOutboxEntry, remoteJson: String, remoteDeleted: Boolean) = transaction { db ->
+        if (outboxEntry(db, entry.taskId) != entry) return@transaction
+        findById(db, entry.taskId)?.let { current ->
+            putTask(db, current.copy(httpConflictRemoteJson = remoteJson, httpConflictRemoteDeleted = remoteDeleted))
+        }
+        db.delete("task_http_outbox", "task_id = ?", arrayOf(entry.taskId))
+    }
+
+    internal fun discardHttpMutation(entry: TaskOutboxEntry) = transaction { db ->
+        if (outboxEntry(db, entry.taskId) == entry) {
+            db.delete("task_http_outbox", "task_id = ?", arrayOf(entry.taskId))
+        }
+    }
+
+    private fun outboxEntry(db: SQLiteDatabase, id: String): TaskOutboxEntry? =
+        db.query("task_http_outbox", null, "task_id = ?", arrayOf(id), null, null, null).use { cursor ->
+            if (cursor.moveToFirst()) TaskOutboxEntry(id, cursor.getLong(1), cursor.getString(2)) else null
+        }
+
+    private fun putTask(db: SQLiteDatabase, task: Task) {
+        db.insertWithOnConflict("tasks", null, task.toValues(), SQLiteDatabase.CONFLICT_REPLACE).also {
+            check(it != -1L) { "保存任务失败，请重试" }
+        }
+    }
+
+    private inline fun <T> transaction(block: (SQLiteDatabase) -> T): T {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            return block(db).also { db.setTransactionSuccessful() }
+        } finally {
+            db.endTransaction()
+        }
     }
 
     fun upsertAll(tasks: List<Task>) {
@@ -414,8 +531,9 @@ class TaskDatabase(
             }
             deleteIds.forEach { id ->
                 val observed = observedById[id] ?: return@forEach
-                if (findById(writableDatabase, id) == observed) {
-                    writableDatabase.delete("tasks", "id = ?", arrayOf(id))
+                if (findById(writableDatabase, id) == observed && (!observed.deleted || observed.dirty)) {
+                    val deleted = observed.markDeleted(System.currentTimeMillis(), pending = false)
+                    putTask(writableDatabase, deleted.copy(baselineJson = ""))
                 }
             }
             writableDatabase.setTransactionSuccessful()
@@ -455,6 +573,8 @@ class TaskDatabase(
         put("updated_at", updatedAt)
         put("dirty", if (dirty) 1 else 0)
         put("deleted", if (deleted) 1 else 0)
+        put("deleted_at", deletedAt)
+        put("restore_pending", restorePending)
         put("conflict_remote_json", conflictRemoteJson)
         put("conflict_remote_deleted", if (conflictRemoteDeleted) 1 else 0)
         put("remote_json", remoteJson)
@@ -493,6 +613,8 @@ class TaskDatabase(
         updatedAt = getLong(getColumnIndexOrThrow("updated_at")),
         dirty = getInt(getColumnIndexOrThrow("dirty")) != 0,
         deleted = getInt(getColumnIndexOrThrow("deleted")) != 0,
+        deletedAt = getColumnIndexOrThrow("deleted_at").let { if (isNull(it)) null else getLong(it) },
+        restorePending = getInt(getColumnIndexOrThrow("restore_pending")) != 0,
         conflictRemoteJson = getString(getColumnIndexOrThrow("conflict_remote_json")),
         conflictRemoteDeleted = getInt(getColumnIndexOrThrow("conflict_remote_deleted")) != 0,
         remoteJson = getString(getColumnIndexOrThrow("remote_json")),

@@ -79,8 +79,8 @@ internal fun planTaskDeletion(
     val target = if (deleteSeries && series != null) series else task
     val message = when {
         target.baselineJson.isNotBlank() -> "已标记删除，下次同步时会从云端清单移除"
-        preserveDeleted -> "已删除，将在下次 S3 同步时清除云端副本"
-        else -> "任务已删除"
+        preserveDeleted -> "已移到最近删除，下次同步时也会备份删除记录"
+        else -> "已移到最近删除"
     }
     return TaskDeletePlan(
         updatedSeries = null,

@@ -3,6 +3,8 @@ package com.qinghui.tasks.sync
 import android.content.Context
 import com.qinghui.tasks.TaskFilterStore
 import com.qinghui.tasks.data.OrganizerKind
+import com.qinghui.tasks.data.markDeleted
+import com.qinghui.tasks.data.taskTimestamp
 import com.qinghui.tasks.data.ProjectFolder
 import com.qinghui.tasks.data.ProjectTag
 import com.qinghui.tasks.data.Task
@@ -14,7 +16,6 @@ import com.qinghui.tasks.data.TaskRepository
 import com.qinghui.tasks.data.mergeSavedFilters
 import com.qinghui.tasks.data.parseSavedTaskFilter
 import com.qinghui.tasks.data.toFilterJson
-import com.qinghui.tasks.data.tasksInParentOrder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -46,8 +47,6 @@ class HttpSyncClient(context: Context) {
         try {
             val config = settings.config() ?: error("请先登录清辉服务器")
             var pulled = 0
-            var pushed = 0
-            var duplicates = 0
             var conflicts = 0
 
             val organizer = HttpOrganizerSync(database.organizer(), config.deviceId) { method, path, body ->
@@ -66,6 +65,10 @@ class HttpSyncClient(context: Context) {
                 organizer.push(OrganizerKind.BoardColumns) { it !in unavailableProjects }
             }
             var revision = settings.lastRevision()
+            val taskPush = HttpTaskPush(database, config.deviceId) { body ->
+                request(config, "POST", "/v1/sync/push", body.put("baseRevision", revision))
+            }
+            taskPush.resume()
             while (true) {
                 val response = request(
                     config,
@@ -85,65 +88,9 @@ class HttpSyncClient(context: Context) {
             }
 
             val projectById = projectStore.all().associateBy { it.id }
-            val observed = repository.all(includeDeleted = true)
-            val mutations = JSONArray()
-            val pendingTasks = mutableListOf<Task>()
-            tasksInParentOrder(observed).filter { it.dirty }.forEach { task ->
-                if (task.hasHttpSyncConflict || task.projectId in unavailableProjects) return@forEach
-                pendingTasks += task
-                mutations.put(
-                    JSONObject()
-                        .put("mutationId", mutationId(config.deviceId, task))
-                        .put("entityType", "task")
-                        .put("entityId", task.id)
-                        .put("op", if (task.deleted) "delete" else "upsert")
-                        .put("baseVersion", task.serverVersion)
-                        .apply {
-                            if (!task.deleted) {
-                                put("entity", task.toHttpJson(projectById[task.projectId]))
-                            }
-                        },
-                )
-            }
-
-            if (mutations.length() > 0) {
-                val response = request(
-                    config,
-                    "POST",
-                    "/v1/sync/push",
-                    JSONObject()
-                        .put("baseRevision", revision)
-                        .put("deviceId", config.deviceId)
-                        .put("mutations", mutations),
-                )
-                val accepted = response.optJSONArray("accepted") ?: JSONArray()
-                val duplicateIds = response.optJSONArray("duplicates") ?: JSONArray()
-                pushed += accepted.length()
-                duplicates += duplicateIds.length()
-                val responseRevision = response.optLong("revision", revision)
-                val entities = response.optJSONArray("entities") ?: JSONArray()
-                val rows = mutableListOf<Task>()
-                val deleteIds = mutableSetOf<String>()
-                pendingTasks.forEachIndexed { index, local ->
-                    val entity = entities.optJSONObject(index) ?: return@forEachIndexed
-                    if (isDeleted(entity)) {
-                        deleteIds += local.id
-                    } else {
-                        rows += taskFromHttp(entity, responseRevision, local)
-                    }
-                }
-                val acknowledgedMutations = buildSet {
-                    for (receipts in listOf(accepted, duplicateIds)) {
-                        for (index in 0 until receipts.length()) add(receipts.optString(index))
-                    }
-                }
-                val acknowledgedIds = pendingTasks.filter { mutationId(config.deviceId, it) in acknowledgedMutations }
-                    .mapTo(hashSetOf()) { it.id }
-                repository.applySyncResult(rows, pendingTasks, deleteIds, acknowledgedIds)
-                revision = maxOf(revision, responseRevision)
-                settings.recordRevision(revision)
-            }
-
+            taskPush.stageAndSend(
+                repository.all(includeDeleted = true), projectById, if (organizerSupported) unavailableProjects else emptySet(),
+            )
             if (organizerSupported) {
                 organizer.push(OrganizerKind.DayPlan) { id -> (database.byId(id)?.serverVersion ?: 0L) > 0L }
                 organizer.push(OrganizerKind.ListTemplate)
@@ -152,7 +99,8 @@ class HttpSyncClient(context: Context) {
             val refreshedMetadata = request(config, "GET", "/v1/metadata")
             organizer.seedMetadata(refreshedMetadata, projectStore.legacy())
             applyMetadata(refreshedMetadata)
-            HttpSyncResult(pulled, pushed, duplicates, conflicts, revision)
+            if (taskPush.rejections.isNotEmpty()) throw IOException(taskPush.rejections.values.distinct().joinToString("；"))
+            HttpSyncResult(pulled, taskPush.pushed, taskPush.duplicates, conflicts + taskPush.conflicts, revision)
         } finally {
             database.close()
             repository.close()
@@ -165,9 +113,7 @@ class HttpSyncClient(context: Context) {
     private suspend fun applyPulledChanges(changes: JSONArray): Pair<Int, Int> {
         if (changes.length() == 0) return 0 to 0
         val rows = linkedMapOf<String, Task>()
-        val deletes = linkedSetOf<String>()
-        val observed = linkedMapOf<String, Task>()
-        var applied = 0
+        val observed = linkedMapOf<String, Task?>()
         var conflicts = 0
 
         for (index in 0 until changes.length()) {
@@ -176,45 +122,48 @@ class HttpSyncClient(context: Context) {
             val entity = change.optJSONObject("entity") ?: continue
             val id = change.optString("entityId", entity.optString("id", ""))
             if (id.isBlank()) continue
-            val current = observed[id] ?: database.byId(id)
-            if (current != null) observed[id] = current
+            val initial = if (observed.containsKey(id)) observed[id] else database.byId(id).also { observed[id] = it }
+            val current = rows[id] ?: initial
             val remoteVersion = entity.optLong("version", 0L)
-            val remoteDeleted = change.optString("operation") == "delete" || isDeleted(entity)
+            val remoteDeleted = change.optString("operation") == "delete" || entity.httpDeleted()
+            val revision = change.optLong("revision")
+            if (current != null && (remoteVersion < current.serverVersion ||
+                    (remoteVersion == current.serverVersion && current.dirty))) continue
 
-            if (current != null && current.dirty && remoteVersion > current.serverVersion) {
-                rows[id] = current.copy(
-                    httpConflictRemoteJson = entity.toString(),
-                    httpConflictRemoteDeleted = remoteDeleted,
-                )
-                deletes.remove(id)
-                conflicts++
-                continue
-            }
-            if (remoteDeleted) {
-                if (current != null) {
-                    rows.remove(id)
-                    deletes += id
-                    applied++
+            val knownConflict = current?.httpConflictRemoteJson?.let {
+                runCatching { JSONObject(it).optLong("version") }.getOrDefault(0)
+            } ?: 0
+            if (remoteVersion < knownConflict) continue
+
+            if (current != null && current.dirty && remoteVersion > current.serverVersion &&
+                (!remoteDeleted || !current.deleted)
+            ) {
+                if (remoteVersion > knownConflict) {
+                    rows[id] = current.copy(httpConflictRemoteJson = entity.toString(), httpConflictRemoteDeleted = remoteDeleted)
+                    conflicts++
                 }
                 continue
             }
-            if (current != null && current.dirty && remoteVersion <= current.serverVersion) {
-                continue
+            if (remoteDeleted) {
+                val deletedAt = taskTimestamp(entity.opt("deletedAt")) ?: System.currentTimeMillis()
+                val snapshot = if (entity.optString("title").takeUnless { it == "null" }?.isNotBlank() == true) {
+                    if (!entity.has("id")) entity.put("id", id)
+                    taskFromHttp(entity, revision, current)
+                } else current
+                if (snapshot != null) {
+                    rows[id] = (current?.takeIf { it.deleted } ?: snapshot).markDeleted(deletedAt, pending = false).copy(
+                        deletedAt = deletedAt, serverVersion = remoteVersion, serverRevision = revision,
+                        httpRemoteJson = entity.put("deletedAt", deletedAt).toString(),
+                        httpConflictRemoteJson = "", httpConflictRemoteDeleted = false,
+                    )
+                }
+            } else {
+                rows[id] = taskFromHttp(entity, revision, current)
             }
-            if (current != null && !current.dirty && remoteVersion < current.serverVersion) {
-                continue
-            }
-            rows[id] = taskFromHttp(entity, change.optLong("revision", 0L), rows[id] ?: current)
-            deletes.remove(id)
-            applied++
         }
 
-        repository.applySyncResult(
-            rows.values.toList(),
-            observed.values.toList(),
-            deletes,
-        )
-        return applied to conflicts
+        repository.applySyncResult(rows.values.toList(), observed.values.filterNotNull(), emptySet())
+        return rows.size to conflicts
     }
 
     private fun applyMetadata(root: JSONObject) {
@@ -385,9 +334,4 @@ class HttpSyncClient(context: Context) {
         }
     }
 
-    private fun isDeleted(entity: JSONObject): Boolean =
-        !entity.isNull("deletedAt") && entity.optString("deletedAt").isNotBlank()
-
-    private fun mutationId(deviceId: String, task: Task): String =
-        "and:$deviceId:${task.id}:${task.updatedAt}:${task.serverVersion}:${if (task.deleted) "d" else "u"}"
 }

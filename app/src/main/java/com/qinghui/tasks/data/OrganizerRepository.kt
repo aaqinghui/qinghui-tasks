@@ -25,6 +25,10 @@ internal class OrganizerRepository(context: Context) {
         )
     }
 
+    suspend fun hasPendingEdits(): Boolean = read { store ->
+        OrganizerKind.entries.any { kind -> store.rows(kind).any { it.dirty } }
+    }
+
     suspend fun dayPlans(start: LocalDate, count: Int): List<DayPlanItem> = read { store ->
         (0 until count).flatMap { offset ->
             val date = start.plusDays(offset.toLong())

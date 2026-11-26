@@ -184,17 +184,30 @@ internal class TaskCommandCoordinator(
         allTasks: List<Task>,
         deleteSeries: Boolean,
         preserveDeleted: Boolean,
-    ): TaskCommandOutcome {
+        generation: Long,
+    ): TaskCommandOutcome = TaskWorkspace.edit(generation) {
         val plan = planTaskDeletion(task, allTasks, deleteSeries, preserveDeleted)
         NotificationScheduler.cancel(appContext, plan.cancelTaskId)
         plan.updatedSeries?.let { repository.save(it) }
         plan.taskToDelete?.let { repository.delete(it, preserveTombstone = preserveDeleted) }
         plan.reminderTask?.let { NotificationScheduler.schedule(appContext, it) }
-        return TaskCommandOutcome(
+        TaskCommandOutcome(
             reminderAccessTasks = listOfNotNull(plan.reminderTask),
             message = plan.message,
         )
     }
+
+    suspend fun restoreTask(generation: Long, id: String, destination: String): TaskCommandOutcome =
+        TaskWorkspace.edit(generation) {
+            withContext(Dispatchers.IO) {
+                val project = TaskProjectStore(appContext).all().firstOrNull { it.id == destination && !it.archived }
+                    ?: error("请选择可用的清单")
+                val restored = repository.restore(id, project)
+                val reminders = listOfNotNull(restored.takeIf { !it.completed && it.hasReminderTimeConfiguration })
+                reminders.forEach { runCatching { NotificationScheduler.schedule(appContext, it) } }
+                TaskCommandOutcome(reminderAccessTasks = reminders)
+            }
+        }
 
     suspend fun moveOverdueTasks(
         overdueTasks: List<Task>,

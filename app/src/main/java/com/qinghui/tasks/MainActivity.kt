@@ -869,6 +869,7 @@ private fun QinghuiApp(
                     allTasks = tasks,
                     deleteSeries = deleteSeries,
                     preserveDeleted = s3Settings.isConfigured(),
+                    generation = workspaceGeneration,
                 )
                 requestReminderAccess(outcome.reminderAccessTasks)
                 if (closeEditor && editor.request?.task?.id == taskToDelete.id) editor.close()
@@ -1001,7 +1002,7 @@ private fun QinghuiApp(
         gesturesEnabled = !organization.selecting && !searchOpen &&
             !settingsShellState.navigation.isOpen &&
             !showCompletedTasks &&
-            !showManagement && !planning.showTodayPlan && !planning.showWeeklyReview && !templates.browsing,
+            !showManagement && !planning.hasOpenPage && !templates.browsing,
         drawerContent = {
             ModalDrawerSheet(
                 modifier = Modifier
@@ -1073,6 +1074,10 @@ private fun QinghuiApp(
                         showCompletedTasks = true
                         scope.launch { drawerState.close() }
                     },
+                    onShowRecentlyDeleted = {
+                        planning.showRecentlyDeleted = true
+                        scope.launch { drawerState.close() }
+                    },
                     onSettings = {
                         settingsShellState.dispatch(SettingsNavigationAction.OpenSettings)
                         scope.launch { drawerState.close() }
@@ -1139,7 +1144,7 @@ private fun QinghuiApp(
                 interactionsEnabled = !settingsShellState.navigation.isOpen &&
                     !showCompletedTasks &&
                     !showManagement &&
-                    !planning.showTodayPlan && !planning.showWeeklyReview && !templates.browsing &&
+                    !planning.hasOpenPage && !templates.browsing &&
                     !searchOpen &&
                     !drawerVisible,
             ) { activeSection ->
@@ -1507,7 +1512,7 @@ private fun QinghuiApp(
                 )
                 scope.launch {
                     try {
-                        val outcome = taskCommands.createTask(task)
+                        val outcome = TaskWorkspace.edit(workspaceGeneration) { taskCommands.createTask(task) }
                         requestReminderAccess(outcome.reminderAccessTasks)
                         refresh()
                         requestSync(manual = false)
@@ -1784,6 +1789,13 @@ private fun QinghuiApp(
     }
     PageTransition(visible = planning.showWeeklyReview) {
         WeeklyReviewScreen(planning, tasks, projects, organizerRefresh, taskCommands) {
+            requestReminderAccess(it)
+            refresh()
+            requestSync(manual = false)
+        }
+    }
+    PageTransition(visible = planning.showRecentlyDeleted) {
+        RecentlyDeletedScreen(planning, repository, projects, organizerRefresh, taskCommands) {
             requestReminderAccess(it)
             refresh()
             requestSync(manual = false)

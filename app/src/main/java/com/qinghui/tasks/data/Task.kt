@@ -51,6 +51,8 @@ data class Task(
     val repeatInstanceDate: String? = null,
     val deadlineDate: String = "",
     val completedAt: Long? = null,
+    val deletedAt: Long? = null,
+    val restorePending: Boolean = false,
 ) {
     private val decodedChecklistItems by lazy(LazyThreadSafetyMode.PUBLICATION) {
         TaskChecklistItems.decode(checklistItemsJson)
