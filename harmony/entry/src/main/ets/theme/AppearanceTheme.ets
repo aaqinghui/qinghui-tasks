@@ -8,11 +8,13 @@ class AppearanceSnapshot {
 
 const snapshot = new AppearanceSnapshot();
 let pages: Map<string, ResolvedAppearancePage> = new Map();
+const sceneOrders: Map<string, string[]> = new Map();
 const distinctColors: Map<string, QhColors> = new Map();
 
 export function setQhAppearance(rules: AppearanceRules): void {
   pages = new Map();
   distinctColors.clear();
+  sceneOrders.clear();
   snapshot.rules = rules;
 }
 
@@ -32,7 +34,13 @@ export function qhRole(page: string, role: string): AppearanceRole {
 }
 
 export function qhOrder(scene: string): string[] {
-  return appearanceOrder(snapshot.rules, scene);
+  const rules = snapshot.rules;
+  let value = sceneOrders.get(scene);
+  if (value === undefined) {
+    value = appearanceOrder(rules, scene);
+    sceneOrders.set(scene, value);
+  }
+  return value;
 }
 
 export function qhRoleColors(dark: boolean, page: string, role: string, palette: string = activePalette()): QhColors {

@@ -1,45 +1,19 @@
 import {
   APPEARANCE_LAYOUTS, APPEARANCE_PAGES, APPEARANCE_PRESETS, APPEARANCE_PRESET_ORDERS,
-  APPEARANCE_ROLES, APPEARANCE_SCENES
+  APPEARANCE_ROLES, APPEARANCE_SCENES, APPEARANCE_ROLE_RADIUS, APPEARANCE_RHYTHM_GAP,
+  APPEARANCE_COMPACT_RADIUS_REDUCTION
 } from './AppearanceCatalog';
 
 export const APPEARANCE_LIMIT: number = 64 * 1024;
 export const APPEARANCE_MODES: string[] = ['system', 'light', 'dark'];
 export const APPEARANCE_BRANDS: string[] = ['qinghui', 'ocean', 'amber', 'rose'];
-const RHYTHMS: string[] = ['compact', 'regular', 'roomy'];
+const RHYTHMS: string[] = Array.from(APPEARANCE_RHYTHM_GAP.keys());
 const STYLE_KEYS: string[] = ['radius', 'rhythm', 'accent'];
 const LAYER_KEYS: string[] = ['style', 'components', 'layout'];
 const ROOT_KEYS: string[] = ['version', 'preset', 'mode', 'brand', 'pages'].concat(LAYER_KEYS);
 const PAGE_KEYS: string[] = ['orders'].concat(LAYER_KEYS);
-const ROLE_RADIUS: Map<string, number> = new Map();
-ROLE_RADIUS.set('button', 12);
-ROLE_RADIUS.set('icon', 12);
-ROLE_RADIUS.set('fab', 18);
-ROLE_RADIUS.set('top', 0);
-ROLE_RADIUS.set('nav', 12);
-ROLE_RADIUS.set('heading', 0);
-ROLE_RADIUS.set('input', 12);
-ROLE_RADIUS.set('segment', 12);
-ROLE_RADIUS.set('chip', 10);
-ROLE_RADIUS.set('check', 7);
-ROLE_RADIUS.set('radio', 10);
-ROLE_RADIUS.set('toggle', 16);
-ROLE_RADIUS.set('card', 14);
-ROLE_RADIUS.set('row', 8);
-ROLE_RADIUS.set('menu', 16);
-ROLE_RADIUS.set('sheet', 22);
-ROLE_RADIUS.set('dialog', 20);
-ROLE_RADIUS.set('feedback', 10);
-ROLE_RADIUS.set('progress', 4);
-ROLE_RADIUS.set('empty', 10);
-ROLE_RADIUS.set('date', 8);
-ROLE_RADIUS.set('time', 10);
-ROLE_RADIUS.set('event', 5);
-ROLE_RADIUS.set('quadrant', 14);
-ROLE_RADIUS.set('column', 14);
-ROLE_RADIUS.set('drawer', 12);
-ROLE_RADIUS.set('widget', 16);
-ROLE_RADIUS.set('line', 2);
+const SCENE_KEYS: Set<string> = new Set(Object.keys(APPEARANCE_SCENES));
+
 
 export class AppearanceStyle {
   radius?: number;
@@ -312,7 +286,7 @@ export function restoreAppearanceRules(text: string): AppearanceRules {
 }
 
 export function appearancePageForScene(scene: string): string {
-  return Object.keys(APPEARANCE_SCENES).indexOf(scene) >= 0 ? APPEARANCE_SCENES[scene].page : '';
+  return SCENE_KEYS.has(scene) ? APPEARANCE_SCENES[scene].page : '';
 }
 
 export function appearanceOrder(rules: AppearanceRules, scene: string): string[] {
@@ -351,11 +325,11 @@ export class ResolvedAppearancePage {
     const component = this.rules.components?.[key];
     const global = this.rules.style;
     const radius = highest?.radius ?? page?.radius ?? component?.radius ?? global?.radius ??
-      Math.max(0, (ROLE_RADIUS.get(key) ?? 0) - (this.compact ? 4 : 0));
+      Math.max(0, (APPEARANCE_ROLE_RADIUS.get(key) ?? 0) - (this.compact ? APPEARANCE_COMPACT_RADIUS_REDUCTION : 0));
     const rhythm = highest?.rhythm ?? page?.rhythm ?? component?.rhythm ?? global?.rhythm ??
       (this.compact ? 'compact' : 'regular');
     const accent = highest?.accent ?? page?.accent ?? component?.accent ?? global?.accent ?? '';
-    const style = new AppearanceRole(radius, rhythm === 'compact' ? 6 : rhythm === 'roomy' ? 14 : 10, accent);
+    const style = new AppearanceRole(radius, APPEARANCE_RHYTHM_GAP.get(rhythm) ?? 10, accent);
     this.roles.set(key, style);
     return style;
   }
