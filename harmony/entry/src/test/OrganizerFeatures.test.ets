@@ -1,6 +1,11 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { BackupSnapshot, decodeTaskBackup, encodeTaskBackup } from '../main/ets/data/TaskBackup';
-import { searchAllLists } from '../main/ets/data/GlobalSearchLogic';
+import {
+  calendarSearchDates, CurrentTaskSearchScope, filterTaskListsAndTags, projectCalendarSearchTasks,
+  searchAllLists, searchExternalCalendarEvents
+} from '../main/ets/data/GlobalSearchLogic';
+import { CalendarViewMode } from '../main/ets/data/CalendarViewLogic';
+import { ExternalCalendarEvent, ExternalEventWindow } from '../main/ets/data/ExternalCalendarModels';
 import { buildListTemplate, defaultTemplateDate, instantiateListTemplate } from '../main/ets/data/ListTemplateLogic';
 import { DayPlanData, ListTemplateData, BoardColumnsData } from '../main/ets/data/OrganizerModels';
 import { withRepeatBoardChange, repeatOccurrence } from '../main/ets/data/RepeatProjection';
@@ -17,10 +22,48 @@ export default function organizerFeaturesTest() {
       const deleted = new Task('d', '出差已删除', '', work.id);
       deleted.deleted = true;
       const result = searchAllLists([active, deleted], [work],
-        [new TaskTag('one', work.id, '出差'), new TaskTag('gone', 'missing', '出差')], '出差');
+        [new TaskTag('one', work.id, '出差'), new TaskTag('gone', 'missing', '出差')], '　出差 ');
       expect(result.count()).assertEqual(3);
       expect(result.tasks[0].projectId).assertEqual(work.id);
       expect(result.tags[0].id).assertEqual('one');
+    });
+
+    it('keeps the opening calendar date and filters for scoped search', 0, () => {
+      const crossDay = new Task('cross', '青竹跨日任务', '', 'work', 'life', '2026-11-26');
+      crossDay.endDate = '2026-11-27';
+      crossDay.tagIds = ['field'];
+      const future = new Task('future', '青竹以后完成', '', 'work', 'life', '2026-12-08');
+      future.tagIds = ['field'];
+      const elsewhere = new Task('other', '青竹另一清单', '', 'inbox', 'life', '2026-11-27');
+      elsewhere.tagIds = ['field'];
+      const done = new Task('done', '青竹已完成', '', 'work', 'life', '2026-11-27');
+      done.tagIds = ['field'];
+      done.completed = true;
+      const dates = calendarSearchDates(CalendarViewMode.month, '2026-11-27', '2026-11', '2026-11-27');
+      const scope = new CurrentTaskSearchScope((tasks: Task[]): Task[] =>
+        projectCalendarSearchTasks(filterTaskListsAndTags(tasks, 'work', 'field'), dates, 'life', true));
+      const tasks = [crossDay, future, elsewhere, done];
+      const current = scope.match(scope.project(tasks, [], []), ' 青竹 ');
+      expect(current.map((task: Task) => task.id).join(',')).assertEqual('cross');
+      expect(searchAllLists(tasks, [], [], ' 青竹以后 ').tasks[0].id).assertEqual('future');
+      const week = calendarSearchDates(CalendarViewMode.week, '2026-11-26', '2026-11', '');
+      expect(week[0]).assertEqual('2026-11-23');
+      expect(week[week.length - 1]).assertEqual('2026-11-29');
+    });
+
+    it('matches a read-only calendar event by title, calendar and source inside the date window', 0, () => {
+      const event = new ExternalCalendarEvent();
+      event.title = '合成例会';
+      event.calendarName = '发布日历';
+      event.sourceName = '本地订阅';
+      event.startDate = '2026-11-25';
+      event.endDate = '2026-11-26';
+      const window = new ExternalEventWindow('2026-11-26', '2026-11-26');
+      expect(searchExternalCalendarEvents([event], window, ' 例会 ').length).assertEqual(1);
+      expect(searchExternalCalendarEvents([event], window, '发布').length).assertEqual(1);
+      expect(searchExternalCalendarEvents([event], window, '订阅').length).assertEqual(1);
+      expect(searchExternalCalendarEvents([event], new ExternalEventWindow('2026-11-27', '2026-11-27'),
+        '例会').length).assertEqual(0);
     });
 
     it('copies parent child tasks, checklist titles and relative days with new IDs on each apply', 0, () => {

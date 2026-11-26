@@ -12,7 +12,7 @@ import {
   buildMatrixBoard,
   MatrixBoardData,
   MatrixGroupData,
-  searchMatrixTasks
+  filterMatrixTasksByCategories
 } from '../data/CalendarMatrixLogic';
 import { Task, TaskPriority } from '../data/TaskModels';
 import { taskScheduleLabel } from '../data/TaskLogic';
@@ -187,16 +187,11 @@ export struct MatrixView {
   @Param dark: boolean = false;
   @Param largeFont: boolean = false;
   @Param selectedCategoryIds: string[] = [];
-  @Param query: string = '';
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
   @Event onAddTask: () => void = () => {};
 
-  private scopedTasks(): Task[] {
-    return searchMatrixTasks(this.tasks, this.selectedCategoryIds, this.query);
-  }
-
   private board(): MatrixBoardData {
-    return buildMatrixBoard(this.scopedTasks(), this.today);
+    return buildMatrixBoard(filterMatrixTasksByCategories(this.tasks, this.selectedCategoryIds), this.today);
   }
 
   private accent(groupId: string): string {

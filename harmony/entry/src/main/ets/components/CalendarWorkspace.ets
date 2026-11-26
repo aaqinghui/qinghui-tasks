@@ -38,7 +38,6 @@ export struct CalendarWorkspace {
   @Param weekGrid: boolean = true;
   @Param categoryId: string = 'all';
   @Param expandedDate: string = '';
-  @Param query: string = '';
   @Param completedMode: string = CompletedTasksMode.collapse;
   @Param maxTasksPerDay: number = 5;
   @Param maxTitleChars: number = 8;
@@ -184,7 +183,8 @@ export struct CalendarWorkspace {
   @Builder
   monthView() {
     CalendarMonthView({
-      tasks: this.tasks,
+      tasks: this.categoryId === 'all' ? this.tasks :
+        this.tasks.filter((task: Task) => task.categoryId === this.categoryId),
       externalEvents: this.externalEvents,
       categories: this.categories,
       month: this.month,

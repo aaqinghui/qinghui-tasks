@@ -13,10 +13,9 @@ import {
   CalendarViewMode
 } from '../data/CalendarViewLogic';
 import { QhMenu, QhMenuItem } from './QhMenu';
-import { QhIconButton, QhTextField } from './QhPrimitives';
+import { QhIconButton } from './QhPrimitives';
 
 export const CALENDAR_MENU_TRIGGER: string = 'qh-calendar-menu';
-export const CALENDAR_SEARCH_INPUT: string = 'qh-calendar-search';
 
 @ComponentV2
 export struct QhCalendarPageHeader {
@@ -25,8 +24,6 @@ export struct QhCalendarPageHeader {
   @Param monthStyle: string = CalendarMonthStyle.schedule;
   @Param weekGrid: boolean = true;
   @Param pendingCount: number = 0;
-  @Param searchOpen: boolean = false;
-  @Param query: string = '';
   @Param filterActive: boolean = false;
   @Param dark: boolean = false;
   @Param largeFont: boolean = false;
@@ -38,12 +35,11 @@ export struct QhCalendarPageHeader {
   @Event onMenuVisibilityChange: (visible: boolean) => void = () => {};
   @Event onToday: () => void = () => {};
   @Event onPickDate: () => void = () => {};
-  @Event onToggleSearch: () => void = () => {};
+  @Event onSearch: () => void = () => {};
   @Event onOpenFilter: () => void = () => {};
   @Event onSelectMode: (mode: string) => void = () => {};
   @Event onSelectMonthStyle: (style: string) => void = () => {};
   @Event onSelectWeekGrid: (grid: boolean) => void = () => {};
-  @Event onQueryChange: (query: string) => void = (query: string) => {};
 
   private title(): string {
     return calendarPageTitle(this.selectedDate, this.viewMode, this.largeFont);
@@ -61,20 +57,18 @@ export struct QhCalendarPageHeader {
         action: () => { this.onPickDate(); }
       },
       {
-        id: 'search', label: this.searchOpen ? '关闭搜索' : '搜索任务', icon: this.searchOpen ? 'close' : 'search',
-        transfersFocus: !this.searchOpen, action: () => { this.onToggleSearch(); }
-      }
-    ];
-    if (!this.searchOpen) {
-      items.push({
+        id: 'search', label: '搜索任务', icon: 'search', transfersFocus: true,
+        action: () => { this.onSearch(); }
+      },
+      {
         id: 'filter', label: '筛选', icon: 'filter', selected: this.filterActive, transfersFocus: true,
         action: () => { this.onOpenFilter(); }
-      });
-    }
-    items.push({
-      id: 'display', label: '视图与显示', icon: 'list', value: `${CalendarViewMode.label(this.viewMode)}视图`,
-      sectionStart: true, opensSubmenu: true
-    });
+      },
+      {
+        id: 'display', label: '视图与显示', icon: 'list', value: `${CalendarViewMode.label(this.viewMode)}视图`,
+        sectionStart: true, opensSubmenu: true
+      }
+    ];
     return items;
   }
 
@@ -217,37 +211,12 @@ export struct QhCalendarPageHeader {
     .width('100%')
   }
 
-  @Builder
-  searchField() {
-    Row() {
-      QhTextField({
-        value: this.query,
-        placeholder: '搜索日程',
-        focusId: CALENDAR_SEARCH_INPUT,
-        dark: this.dark,
-        onValueChange: (value: string) => {
-          this.onQueryChange(value);
-        }
-      })
-    }
-    .width('100%')
-    .padding({
-      left: QhSpacing.md,
-      right: QhSpacing.md,
-      top: QhSpacing.xs,
-      bottom: QhSpacing.xs
-    })
-  }
-
   build() {
     Column() {
       if (this.largeFont) {
         this.largeHeader()
       } else {
         this.normalHeader()
-      }
-      if (this.searchOpen) {
-        this.searchField()
       }
       Row()
         .width('100%')

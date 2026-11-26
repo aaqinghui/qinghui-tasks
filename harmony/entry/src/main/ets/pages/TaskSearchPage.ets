@@ -1,22 +1,20 @@
-import { GlobalSearchResults, searchAllLists } from '../data/GlobalSearchLogic';
+import {
+  CurrentTaskSearchScope, GlobalSearchResults, searchAllLists, searchExternalCalendarEvents
+} from '../data/GlobalSearchLogic';
+import { ExternalCalendarEvent } from '../data/ExternalCalendarModels';
 import { DayPlanItem } from '../data/OrganizerModels';
 import { QhSpacing, QhType, qhColors } from '../theme/QinghuiTheme';
 import {
-  CompletedTasksMode,
   Task,
   TaskCategory,
   TaskProject,
-  TaskTag,
-  TaskView
+  TaskTag
 } from '../data/TaskModels';
 import { TaskRepository } from '../data/TaskRepository';
 import { QhTopBar } from '../components/QhNavigation';
 import { QhTaskRow } from '../components/QhTaskRow';
+import { QhExternalEventDetailSheet, QhExternalEventRow } from '../components/QhExternalCalendar';
 import { QhChip, QhTextButton, QhTextField } from '../components/QhPrimitives';
-import {
-  searchTasksForView,
-  TaskFilterCriteria
-} from '../data/TaskFilterLogic';
 import {
   subscribeTaskChanged,
   TaskChangeEvent,
@@ -29,16 +27,25 @@ import { withRepeatInstanceCompleted } from '../data/RepeatProjection';
 export struct TaskSearchPage {
   private readonly taskChangeListener: TaskChangeListener =
     (event: TaskChangeEvent): void => {
-      this.load().catch(() => {
-        this.loadError = '搜索结果刷新失败，请重试。';
-      });
+      if (event.reason === 'account-data-cleared') {
+        this.query = '';
+        this.global = true;
+        this.tasks = [];
+        this.projects = [];
+        this.tags = [];
+        this.categories = [];
+        this.scopedTasks = undefined;
+        this.results = [];
+        this.groupResults = new GlobalSearchResults();
+      }
+      this.load();
     };
   @Param dark: boolean = false;
   @Param today: string = '';
-  @Param selectedView: TaskView = TaskView.todayView();
-  @Param criteria: TaskFilterCriteria = new TaskFilterCriteria();
-  @Param completedMode: string = CompletedTasksMode.collapse;
-  @Param initialGlobal: boolean = false;
+  @Param currentScope: CurrentTaskSearchScope | undefined = undefined;
+  @Param externalEvents: ExternalCalendarEvent[] = [];
+  @Param externalDetail: ExternalCalendarEvent | undefined = undefined;
+  @Param initialGlobal: boolean = true;
   @Param initialOffset: number = 0;
   @Param largeFont: boolean = false;
   @Param initialQuery: string = '';
@@ -46,15 +53,19 @@ export struct TaskSearchPage {
   @Event onOpenTask: (taskId: string, offset: number) => void = (taskId: string, offset: number) => {};
   @Event onOpenList: (projectId: string, tagId: string, offset: number) => void =
     (projectId: string, tagId: string, offset: number) => {};
+  @Event onExternalDetailChange: (event: ExternalCalendarEvent | undefined) => void =
+    (event: ExternalCalendarEvent | undefined) => {};
   @Event onScopeChange: (global: boolean) => void = (global: boolean) => {};
   @Event onQueryChange: (query: string) => void = (query: string) => {};
   @Local query: string = '';
-  @Local global: boolean = false;
+  @Local global: boolean = true;
   @Local groupResults: GlobalSearchResults = new GlobalSearchResults();
   @Local tasks: Task[] = [];
   @Local projects: TaskProject[] = [];
   @Local limit: number = 80;
   private dayPlan: DayPlanItem[] = [];
+  private scopedTasks: Task[] | undefined = undefined;
+  private loadId: number = 0;
   private scroller: Scroller = new Scroller();
   private scrollTimer: number = -1;
   private restored: boolean = false;
@@ -72,6 +83,7 @@ export struct TaskSearchPage {
   }
 
   aboutToDisappear(): void {
+    this.loadId += 1;
     if (this.scrollTimer >= 0) {
       clearTimeout(this.scrollTimer);
     }
@@ -79,29 +91,44 @@ export struct TaskSearchPage {
   }
 
   private async load(): Promise<void> {
+    const loadId = ++this.loadId;
+    const repository = TaskRepository.shared();
+    const generation = repository.accountGeneration;
     this.loading = true;
     this.loadError = '';
     try {
-      const repository = TaskRepository.shared();
-      this.tasks = await repository.getAllTasks();
-      this.projects = await repository.getProjects();
-      this.dayPlan = await repository.dayPlan(this.today);
-      this.categories = await repository.getCategories();
-      this.tags = await repository.getTags();
+      const tasks = await repository.getAllTasks();
+      const projects = await repository.getProjects();
+      const dayPlan = await repository.dayPlan(this.today);
+      const categories = await repository.getCategories();
+      const tags = await repository.getTags();
+      if (loadId !== this.loadId || generation !== repository.accountGeneration) {
+        return;
+      }
+      this.tasks = tasks;
+      this.projects = projects;
+      this.dayPlan = dayPlan;
+      this.categories = categories;
+      this.tags = tags;
+      this.scopedTasks = undefined;
       this.refreshResults();
     } catch (error) {
-      this.results = [];
-      this.groupResults = new GlobalSearchResults();
-      this.loadError = '搜索范围暂时无法读取，请重试。';
-    } finally {
-      this.loading = false;
-      if (!this.restored && this.initialOffset > 0) {
-        this.limit = Math.max(this.limit, Math.ceil(this.initialOffset / 36) + 80);
-        this.scrollTimer = setTimeout(() => {
-          this.scroller.scrollTo({ xOffset: 0, yOffset: this.initialOffset });
-        }, 40);
+      if (loadId === this.loadId && generation === repository.accountGeneration) {
+        this.results = [];
+        this.groupResults = new GlobalSearchResults();
+        this.loadError = '搜索范围暂时无法读取，请重试。';
       }
-      this.restored = true;
+    } finally {
+      if (loadId === this.loadId && generation === repository.accountGeneration) {
+        this.loading = false;
+        if (!this.restored && this.initialOffset > 0) {
+          this.limit = Math.max(this.limit, Math.ceil(this.initialOffset / 36) + 80);
+          this.scrollTimer = setTimeout(() => {
+            this.scroller.scrollTo({ xOffset: 0, yOffset: this.initialOffset });
+          }, 40);
+        }
+        this.restored = true;
+      }
     }
   }
 
@@ -121,16 +148,15 @@ export struct TaskSearchPage {
       this.results = this.groupResults.tasks;
       return;
     }
-    this.results = searchTasksForView(
-      this.tasks,
-      this.selectedView,
-      this.criteria,
-      this.completedMode,
-      this.query,
-      this.today,
-      this.projects,
-      this.dayPlan
-    );
+    const scope = this.currentScope;
+    if (scope === undefined) {
+      this.results = [];
+      return;
+    }
+    if (this.scopedTasks === undefined) {
+      this.scopedTasks = scope.project(this.tasks, this.projects, this.dayPlan);
+    }
+    this.results = scope.match(this.scopedTasks, this.query);
   }
 
   private async toggleTask(task: Task): Promise<void> {
@@ -156,7 +182,14 @@ export struct TaskSearchPage {
   }
 
   private resultCount(): number {
-    return this.global ? this.groupResults.count() : this.results.length;
+    return this.global ? this.groupResults.count() : this.results.length + this.externalResults.length;
+  }
+
+  @Computed
+  get externalResults(): ExternalCalendarEvent[] {
+    const window = this.currentScope?.calendarWindow;
+    return this.global || window === undefined ? [] :
+      searchExternalCalendarEvents(this.externalEvents, window, this.query);
   }
 
   private projectName(id: string): string {
@@ -168,7 +201,8 @@ export struct TaskSearchPage {
       return this.query.trim().length > 0 ? '全部清单中没有匹配的任务、清单或标签。' : '输入任务、清单或标签名称。';
     }
     if (this.query.trim().length > 0) {
-      return '没有找到标题或描述匹配的任务';
+      return this.currentScope?.calendarWindow === undefined
+        ? '没有找到标题或描述匹配的任务' : '没有找到匹配的任务或外部日程';
     }
     return '当前视图和筛选条件下没有任务';
   }
@@ -198,7 +232,8 @@ export struct TaskSearchPage {
     .onClick(() => { this.onOpenList(projectId, tagId, this.scroller.offset()?.yOffset ?? 0); })
   }
 
-  build() {
+  @Builder
+  searchContent() {
     Column() {
       QhTopBar({
         title: '搜索',
@@ -223,7 +258,8 @@ export struct TaskSearchPage {
         .width('100%')
         QhTextField({
           value: this.query,
-          placeholder: this.global ? '搜索任务、清单或标签' : '搜索标题或描述',
+          placeholder: this.global ? '搜索任务、清单或标签' :
+            (this.currentScope?.calendarWindow === undefined ? '搜索标题或描述' : '搜索任务或外部日程'),
           dark: this.dark,
           onValueChange: (value: string) => {
             this.query = value;
@@ -260,7 +296,7 @@ export struct TaskSearchPage {
                 .fontColor(qhColors(this.dark).muted)
                 .textAlign(TextAlign.Center)
             } else {
-              if (this.global && this.results.length > 0) {
+              if ((this.global || this.externalResults.length > 0) && this.results.length > 0) {
                 this.resultHeading('任务')
               }
               ForEach(this.results.slice(0, this.limit), (task: Task, index: number) => {
@@ -281,6 +317,17 @@ export struct TaskSearchPage {
                   }
                 })
               }, (task: Task) => `${task.id}-${task.version}-${task.updatedAt}`)
+              if (this.externalResults.length > 0) {
+                this.resultHeading('外部日程')
+                ForEach(this.externalResults.slice(0, this.limit), (event: ExternalCalendarEvent, index: number) => {
+                  QhExternalEventRow({
+                    event: event,
+                    dark: this.dark,
+                    showDivider: index < this.externalResults.length - 1,
+                    onTap: () => { this.onExternalDetailChange(event); }
+                  })
+                }, (event: ExternalCalendarEvent) => `${event.subscriptionId}-${event.calendarId}-${event.id}`)
+              }
               if (this.global && this.groupResults.projects.length > 0) {
                 this.resultHeading('清单')
                 ForEach(this.groupResults.projects.slice(0, this.limit), (project: TaskProject) => {
@@ -293,7 +340,7 @@ export struct TaskSearchPage {
                   this.organizationResult(`#${tag.name}`, this.projectName(tag.projectId), tag.projectId, tag.id)
                 }, (tag: TaskTag) => tag.id)
               }
-              if (this.results.length > this.limit || (this.global &&
+              if (this.results.length > this.limit || this.externalResults.length > this.limit || (this.global &&
                 (this.groupResults.projects.length > this.limit || this.groupResults.tags.length > this.limit))) {
                 QhTextButton({ label: '显示更多结果', dark: this.dark, onTap: () => { this.limit += 80; } })
               }
@@ -313,5 +360,20 @@ export struct TaskSearchPage {
     .width('100%')
     .height('100%')
     .backgroundColor(qhColors(this.dark).canvas)
+  }
+
+  build() {
+    Stack() {
+      this.searchContent()
+      if (this.externalDetail !== undefined) {
+        QhExternalEventDetailSheet({
+          event: this.externalDetail,
+          dark: this.dark,
+          onClose: () => { this.onExternalDetailChange(undefined); }
+        })
+      }
+    }
+    .width('100%')
+    .height('100%')
   }
 }

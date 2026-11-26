@@ -335,6 +335,7 @@ def verify_search_scope() -> dict[str, object]:
     create_category_only_filter("搜索范围", "工作分类", "工作分类")
     wait_meta_count(6)
     open_search()
+    base.click_label("当前范围")
     base.wait_label("6 个结果")
     assert_tree(
         ("提交周报", "回复合作方邮件", "会议纪要", "每日复盘"),

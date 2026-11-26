@@ -91,6 +91,7 @@ export struct QhTopBar {
         if (this.showSearch) {
           QhIconButton({
             icon: 'search',
+            label: '搜索任务',
             dark: this.dark,
             iconColor: this.iconColor,
             onTap: () => {

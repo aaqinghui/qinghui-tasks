@@ -47,7 +47,7 @@ Form Kit 约束见 `FORM_KIT.md`。
 | `entry/src/main/ets/entryability/` | Stage `UIAbility` 生命周期和页面装载 |
 | `entry/src/main/ets/pages/Index.ets` | 应用壳、三主区、抽屉、路由和快速录入 |
 | `entry/src/main/ets/pages/TaskEditorPage.ets` | 底部 Sheet、系列任务和单次实例编辑 |
-| `entry/src/main/ets/pages/TaskSearchPage.ets` | 本地任务搜索 |
+| `entry/src/main/ets/pages/TaskSearchPage.ets` | 通用搜索入口、范围切换、结果分组及只读外部日程详情 |
 | `entry/src/main/ets/pages/SettingsPlaceholderPage.ets` | 设置入口、外观与已完成策略 |
 | `entry/src/main/ets/pages/SyncSettingsPage.ets` | 清辉服务器账号、同步状态和冲突处理 |
 | `entry/src/main/ets/pages/ExternalCalendarPage.ets` | 外部日历订阅、错误状态和 CRUD 编排 |
@@ -69,6 +69,7 @@ Form Kit 约束见 `FORM_KIT.md`。
 | `entry/src/main/ets/data/RepeatProjection.ets` | 重复规则解析、窗口投影和实例覆盖 |
 | `entry/src/main/ets/data/CalendarMatrixLogic.ets` | 月网格、任务投影和矩阵分组 |
 | `entry/src/main/ets/data/CalendarViewLogic.ets` | 六视图范围、时间轴/列表/年数据、视图切换和计数 |
+| `entry/src/main/ets/data/GlobalSearchLogic.ets` | 本机工作区全局匹配、当前页面投影和外部日程筛选 |
 | `entry/src/main/ets/data/TaskRepository.ets` | `RelationalStore` 读写 |
 | `entry/src/main/ets/data/ReminderPlan.ets` | 多提醒、重复实例、固定时钟和数量上限纯逻辑 |
 | `entry/src/main/ets/data/ReminderRegistry.ets` | 系统 reminderId 到任务实例的持久映射 |

@@ -4,7 +4,14 @@ import { BoardEdit } from '../data/TaskBoardLogic';
 import { BoardColumn, BoardColumnsData, OrganizerEntity, OrganizerKind } from '../data/OrganizerModels';
 import { TaskBoardView } from '../components/TaskBoardView';
 import { ListTemplatesPage } from './ListTemplatesPage';
-import { SearchJumpState } from '../data/GlobalSearchLogic';
+import {
+  calendarSearchDates,
+  CurrentTaskSearchScope,
+  filterTaskListsAndTags,
+  matchMatrixSearchText,
+  projectCalendarSearchTasks,
+  SearchJumpState
+} from '../data/GlobalSearchLogic';
 import { ScheduleEdit } from '../data/CalendarScheduleLogic';
 import { DayPlanPage } from './DayPlanPage';
 import { DayPlanItem } from '../data/OrganizerModels';
@@ -17,10 +24,8 @@ import { QhBottomBar, QhTopBar } from '../components/QhNavigation';
 import {
   QhButton,
   QhFloatingActionButton,
-  QhIconButton,
-  QhTextField
+  QhIconButton
 } from '../components/QhPrimitives';
-import { QhIcon } from '../components/QhIcon';
 import { requestQhFocus } from '../components/QhFocus';
 import { QhEmptyState } from '../components/QhBusiness';
 import { QhDialog, QhSnackbar } from '../components/QhFeedback';
@@ -29,7 +34,6 @@ import { TaskQuickActionsSheet } from '../components/TaskQuickActionsSheet';
 import { CalendarWorkspace } from '../components/CalendarWorkspace';
 import {
   CALENDAR_MENU_TRIGGER,
-  CALENDAR_SEARCH_INPUT,
   QhCalendarPageHeader
 } from '../components/QhCalendarHeader';
 import { QhDatePickerDialog } from '../components/QhPickers';
@@ -58,6 +62,7 @@ import {
   countActiveTasks,
   countTodayTasks,
   formatLongDate,
+  sortTasks,
   todayIso
 } from '../data/TaskLogic';
 import {
@@ -67,6 +72,7 @@ import {
   SavedTaskFilter,
   sanitizeFilterCriteria,
   sanitizeSavedFilters,
+  searchTasksForView,
   TASK_FILTER_ALL,
   TaskFilterCriteria,
   TaskFilterDateScope,
@@ -108,7 +114,7 @@ import {
 } from '../data/FormLaunchIntents';
 import {
   buildMatrixBoard,
-  searchMatrixTasks,
+  filterMatrixTasksByCategories,
   shiftMonth,
   shiftSelectedDateMonth
 } from '../data/CalendarMatrixLogic';
@@ -116,7 +122,6 @@ import {
   CalendarMonthStyle,
   calendarHeaderPendingCount,
   CalendarViewMode,
-  filterCalendarTasksByQuery,
   isCalendarMonthStyle,
   isCalendarViewMode,
   normalizeCalendarSelection,
@@ -201,7 +206,13 @@ struct Index {
         this.searchJumpActive = false;
         this.searchOffset = 0;
         this.searchQuery = '';
-        this.searchGlobal = false;
+        this.searchGlobal = true;
+        this.searchScope = undefined;
+        this.searchExternalDetail = undefined;
+        this.externalEvents = [];
+        this.externalLoading = false;
+        this.externalMessage = '';
+        this.restoreSearchAfterEditor = false;
         this.boardShownFor = '';
         this.pendingBoardUndo = undefined;
         this.pendingScheduleUndo = undefined;
@@ -319,8 +330,11 @@ struct Index {
   @Local savedFilters: SavedTaskFilter[] = [];
   @Local taskFilterSheetOpen: boolean = false;
   @Local searchQuery: string = '';
-  @Local searchGlobal: boolean = false;
+  @Local searchGlobal: boolean = true;
   @Local searchJumpActive: boolean = false;
+  @Local searchExternalDetail: ExternalCalendarEvent | undefined = undefined;
+  private searchScope: CurrentTaskSearchScope | undefined = undefined;
+  private searchToday: string = todayIso();
   private searchOffset: number = 0;
   private searchJump: SearchJumpState | undefined = undefined;
   private taskViewScroller: Scroller = new Scroller();
@@ -334,15 +348,11 @@ struct Index {
   @Local calendarCategoryId: string = 'all';
   @Local calendarProjectId: string = 'all';
   @Local calendarTagId: string = 'all';
-  @Local calendarQuery: string = '';
-  @Local calendarSearchOpen: boolean = false;
   @Local calendarDatePickerOpen: boolean = false;
   @Local largeFont: boolean = false;
   @Local matrixCategoryIds: string[] = [];
   @Local matrixProjectId: string = 'all';
   @Local matrixTagId: string = 'all';
-  @Local matrixSearchOpen: boolean = false;
-  @Local matrixQuery: string = '';
   @Local contextFilterOpen: boolean = false;
   @Local contextFilterTarget: string = '';
   @Local cutoutTopInset: number = 0;
@@ -506,15 +516,6 @@ struct Index {
     }
     if (this.calendarDatePickerOpen) {
       this.closeCalendarDatePicker();
-      return true;
-    }
-    if (this.activeSection === MainSection.calendar && this.calendarSearchOpen) {
-      this.closeCalendarSearch();
-      requestQhFocus(this.getUIContext(), CALENDAR_MENU_TRIGGER);
-      return true;
-    }
-    if (this.activeSection === MainSection.matrix && this.matrixSearchOpen) {
-      this.closeMatrixSearch();
       return true;
     }
     if (this.taskFilterSheetOpen) {
@@ -1059,7 +1060,11 @@ struct Index {
       this.externalLoading = false;
       return;
     }
-    let session = await ExternalCalendarSession.load();
+    const generation = TaskRepository.shared().accountGeneration;
+    const session = await ExternalCalendarSession.load();
+    if (generation !== TaskRepository.shared().accountGeneration) {
+      return;
+    }
     if (!session.authenticated) {
       this.externalEvents = [];
       this.externalMessage = '';
@@ -1071,6 +1076,9 @@ struct Index {
         session.workspaceId,
         window
       );
+      if (generation !== TaskRepository.shared().accountGeneration) {
+        return;
+      }
       this.externalEvents = filterExternalEventsToWindow(cached, window);
       hilog.info(EXTERNAL_LOG_DOMAIN, 'QinghuiExternal',
         'events cache loaded count=%{public}d window=%{public}s..%{public}s',
@@ -1086,12 +1094,15 @@ struct Index {
     } catch (error) {
       // Network refresh can still recover when the optional cache is unavailable.
     }
-    await this.fetchExternalCalendarWindow(session, window);
+    if (generation === TaskRepository.shared().accountGeneration) {
+      await this.fetchExternalCalendarWindow(session, window, generation);
+    }
   }
 
   private async fetchExternalCalendarWindow(
     session: ExternalCalendarSessionState,
-    window: ExternalEventWindow
+    window: ExternalEventWindow,
+    generation: number
   ): Promise<void> {
     const key = `${session.workspaceId}:${window.key()}`;
     if (this.externalFetching !== undefined && this.externalFetchKey === key) {
@@ -1099,24 +1110,30 @@ struct Index {
       return;
     }
     this.externalFetchKey = key;
-    const run = this.runExternalCalendarFetch(session, window);
+    const run = this.runExternalCalendarFetch(session, window, generation);
     this.externalFetching = run;
     try {
       await run;
     } finally {
-      this.externalFetching = undefined;
+      if (this.externalFetching === run) {
+        this.externalFetching = undefined;
+      }
       this.externalFetchKey = '';
     }
   }
 
   private async runExternalCalendarFetch(
     session: ExternalCalendarSessionState,
-    window: ExternalEventWindow
+    window: ExternalEventWindow,
+    generation: number
   ): Promise<void> {
     this.externalLoading = true;
     try {
       const client = new ExternalCalendarHttpClient(session.serverUrl, session.deviceId);
       const remote = await client.listEvents(session.token, window);
+      if (generation !== TaskRepository.shared().accountGeneration) {
+        return;
+      }
       await ExternalCalendarCache.shared().replaceWindowEvents(
         session.workspaceId,
         window,
@@ -1126,6 +1143,9 @@ struct Index {
         session.workspaceId,
         window
       );
+      if (generation !== TaskRepository.shared().accountGeneration) {
+        return;
+      }
       this.externalEvents = filterExternalEventsToWindow(cached, window);
       hilog.info(EXTERNAL_LOG_DOMAIN, 'QinghuiExternal',
         'events fetch ok count=%{public}d window=%{public}s..%{public}s',
@@ -1135,6 +1155,9 @@ struct Index {
         : '';
       this.externalTone = remote.length >= 5000 ? 'warning' : 'muted';
     } catch (error) {
+      if (generation !== TaskRepository.shared().accountGeneration) {
+        return;
+      }
       if (externalHttpErrorKind(error) === ExternalErrorKind.unauthorized) {
         await SyncEngine.shared().invalidateExpiredSession();
         hilog.warn(EXTERNAL_LOG_DOMAIN, 'QinghuiExternal',
@@ -1150,7 +1173,9 @@ struct Index {
         this.externalTone = 'warning';
       }
     } finally {
-      this.externalLoading = false;
+      if (generation === TaskRepository.shared().accountGeneration) {
+        this.externalLoading = false;
+      }
     }
   }
 
@@ -1207,7 +1232,6 @@ struct Index {
     this.bottomSelected = Math.max(0, this.mainSections.indexOf(this.activeSection));
     this.drawerOpen = false;
     this.headerMenuOpen = false;
-    this.closeCalendarSearch();
     try {
       await this.reload();
     } catch (error) {
@@ -1255,32 +1279,14 @@ struct Index {
     this.openCompletedArchive();
   }
 
-  private matrixScopedTasks(): Task[] {
-    return searchMatrixTasks(
-      this.tasks.filter((task: Task) =>
-        (this.matrixProjectId === 'all' || task.projectId === this.matrixProjectId) &&
-        (this.matrixTagId === 'all' || task.tagIds.indexOf(this.matrixTagId) >= 0)),
-      this.matrixCategoryIds,
-      this.matrixQuery
-    );
+  private matrixListTasks(): Task[] {
+    return filterTaskListsAndTags(this.tasks, this.matrixProjectId, this.matrixTagId);
   }
 
   private matrixSubtitle(): string {
-    const count = buildMatrixBoard(this.matrixScopedTasks(), todayIso()).totalTasks;
+    const tasks = filterMatrixTasksByCategories(this.matrixListTasks(), this.matrixCategoryIds);
+    const count = buildMatrixBoard(tasks, todayIso()).totalTasks;
     return `${count} 项待整理 · 高/中优先级重要 · 3 天内到期紧急`;
-  }
-
-  private toggleMatrixSearch(): void {
-    if (this.matrixSearchOpen) {
-      this.closeMatrixSearch();
-      return;
-    }
-    this.matrixSearchOpen = true;
-  }
-
-  private closeMatrixSearch(): void {
-    this.matrixSearchOpen = false;
-    this.matrixQuery = '';
   }
 
   private calendarFilterActive(): boolean {
@@ -1778,36 +1784,8 @@ struct Index {
     requestQhFocus(this.getUIContext(), CALENDAR_MENU_TRIGGER);
   }
 
-  private toggleCalendarSearch(): void {
-    if (this.calendarSearchOpen) {
-      this.closeCalendarSearch();
-      return;
-    }
-    this.calendarSearchOpen = true;
-    requestQhFocus(this.getUIContext(), CALENDAR_SEARCH_INPUT);
-  }
-
-  private closeCalendarSearch(): void {
-    this.calendarSearchOpen = false;
-    this.calendarQuery = '';
-  }
-
   private calendarVisibleTasks(): Task[] {
-    const scoped = this.tasks.filter((task: Task) =>
-      (this.calendarProjectId === 'all' || task.projectId === this.calendarProjectId) &&
-      (this.calendarTagId === 'all' || task.tagIds.indexOf(this.calendarTagId) >= 0));
-    return filterCalendarTasksByQuery(scoped, this.calendarQuery);
-  }
-
-  private calendarVisibleExternalEvents(): ExternalCalendarEvent[] {
-    const query = this.calendarQuery.trim().toLocaleLowerCase();
-    if (query.length === 0) {
-      return this.externalEvents;
-    }
-    return this.externalEvents.filter((event: ExternalCalendarEvent) =>
-      event.title.toLocaleLowerCase().includes(query) ||
-      event.calendarName.toLocaleLowerCase().includes(query) ||
-      event.sourceName.toLocaleLowerCase().includes(query));
+    return filterTaskListsAndTags(this.tasks, this.calendarProjectId, this.calendarTagId);
   }
 
   private calendarPendingCount(): number {
@@ -2025,14 +2003,58 @@ struct Index {
     return found === undefined ? new SavedTaskFilter('', '') : found;
   }
 
+  private currentTaskSearchScope(today: string): CurrentTaskSearchScope {
+    const completedMode = this.completedMode;
+    if (this.activeSection === MainSection.calendar) {
+      const focusedDay = this.calendarViewMode === CalendarViewMode.month &&
+        this.calendarMonthStyle === CalendarMonthStyle.simple ? this.calendarSelectedDate : this.calendarExpandedDate;
+      const dates = calendarSearchDates(this.calendarViewMode, this.calendarSelectedDate, this.calendarMonth, focusedDay);
+      const projectId = this.calendarProjectId;
+      const tagId = this.calendarTagId;
+      const categoryId = this.calendarCategoryId;
+      const calendarWindow = new ExternalEventWindow(dates[0] ?? '', dates[dates.length - 1] ?? '');
+      return new CurrentTaskSearchScope((tasks: Task[]): Task[] =>
+        projectCalendarSearchTasks(filterTaskListsAndTags(tasks, projectId, tagId),
+          dates, categoryId, completedMode === CompletedTasksMode.hide), undefined, calendarWindow);
+    }
+    if (this.activeSection === MainSection.matrix) {
+      const projectId = this.matrixProjectId;
+      const tagId = this.matrixTagId;
+      const categoryIds = this.matrixCategoryIds.slice();
+      return new CurrentTaskSearchScope((tasks: Task[]): Task[] => {
+        const scoped = filterMatrixTasksByCategories(filterTaskListsAndTags(tasks, projectId, tagId), categoryIds);
+        return sortTasks(scoped.filter((task: Task) => !task.deleted && !task.completed), false);
+      }, matchMatrixSearchText);
+    }
+    const view = this.selectedView;
+    const criteria = this.taskFilterCriteria.clone();
+    return new CurrentTaskSearchScope((tasks: Task[], projects: TaskProject[], dayPlan: DayPlanItem[]): Task[] =>
+      searchTasksForView(tasks, view, criteria, completedMode, '', today, projects, dayPlan));
+  }
+
   private openTaskSearch(): void {
     this.headerMenuOpen = false;
     this.drawerOpen = false;
     this.searchQuery = '';
-    this.searchGlobal = false;
+    this.searchGlobal = true;
     this.searchOffset = 0;
+    this.searchExternalDetail = undefined;
+    this.searchToday = todayIso();
+    this.searchScope = this.currentTaskSearchScope(this.searchToday);
     this.restoreSearchAfterEditor = false;
     this.pathStack.pushPathByName('search', '', true);
+  }
+
+  private closeTaskSearch(): void {
+    if (this.searchExternalDetail !== undefined) {
+      this.searchExternalDetail = undefined;
+      return;
+    }
+    this.restoreSearchAfterEditor = false;
+    this.pathStack.pop();
+    if (this.activeSection === MainSection.calendar) {
+      requestQhFocus(this.getUIContext(), CALENDAR_MENU_TRIGGER);
+    }
   }
 
   private openSearchedTask(taskId: string, offset: number): void {
@@ -2258,52 +2280,13 @@ struct Index {
   }
 
   @Builder
-  matrixSearchField() {
-    Row({ space: QhSpacing.xs }) {
-      QhIcon({
-        name: 'search',
-        color: qhColors(this.dark).mutedStrong,
-        iconSize: 20
-      })
-      QhTextField({
-        value: this.matrixQuery,
-        placeholder: '搜索任务',
-        dark: this.dark,
-        onValueChange: (value: string) => {
-          this.matrixQuery = value;
-        }
-      })
-        .layoutWeight(1)
-      if (this.matrixQuery.length > 0) {
-        QhIconButton({
-          icon: 'close',
-          label: '清空搜索',
-          dark: this.dark,
-          onTap: () => {
-            this.matrixQuery = '';
-          }
-        })
-      }
-    }
-    .width('100%')
-    .height(64)
-    .padding({ left: QhSpacing.md, right: QhSpacing.xs, top: 6, bottom: 6 })
-    .backgroundColor(qhColors(this.dark).surface)
-    .border({
-      width: { bottom: QhBorder.hairline },
-      color: qhColors(this.dark).line
-    })
-  }
-
-  @Builder
   matrixPage() {
     MatrixView({
-      tasks: this.tasks,
+      tasks: this.matrixListTasks(),
       today: todayIso(),
       dark: this.dark,
       largeFont: this.largeFont,
       selectedCategoryIds: this.matrixCategoryIds,
-      query: this.matrixQuery,
       onEditTask: (task: Task) => {
         this.openEditor(task);
       },
@@ -2329,7 +2312,7 @@ struct Index {
           this.pendingScheduleUndo = edit;
         },
         onPlanningError: (message: string) => { this.showSnackbar(message, '', ''); },
-        externalEvents: this.calendarVisibleExternalEvents(),
+        externalEvents: this.externalEvents,
         externalLoading: this.externalLoading,
         externalMessage: this.externalMessage,
         externalTone: this.externalTone,
@@ -2346,7 +2329,6 @@ struct Index {
         calendarTaskFontScale: CalendarTaskTextSize.fontScale(this.calendarTaskTextSize),
         categoryId: this.calendarCategoryId,
         expandedDate: this.calendarExpandedDate,
-        query: this.calendarQuery,
         completedMode: this.completedMode,
         onSelectDate: (date: string) => {
           this.selectCalendarDate(date);
@@ -2488,22 +2470,20 @@ struct Index {
 
   @Builder
   matrixFilterButton() {
-    if (!this.matrixSearchOpen) {
-      QhIconButton({
-        focusId: MATRIX_FILTER_TRIGGER,
-        icon: 'filter',
-        label: this.matrixFilterActive() ? '筛选，已启用' : '筛选',
-        dark: this.dark,
-        palette: this.themePalette,
-        active: this.matrixFilterActive(),
-        iconColor: this.matrixFilterActive()
-          ? qhAccentContent(qhColors(this.dark, this.themePalette), this.dark)
-          : qhColors(this.dark).ink,
-        onTap: () => {
-          this.openContextFilter(MainSection.matrix);
-        }
-      })
-    }
+    QhIconButton({
+      focusId: MATRIX_FILTER_TRIGGER,
+      icon: 'filter',
+      label: this.matrixFilterActive() ? '筛选，已启用' : '筛选',
+      dark: this.dark,
+      palette: this.themePalette,
+      active: this.matrixFilterActive(),
+      iconColor: this.matrixFilterActive()
+        ? qhAccentContent(qhColors(this.dark, this.themePalette), this.dark)
+        : qhColors(this.dark).ink,
+      onTap: () => {
+        this.openContextFilter(MainSection.matrix);
+      }
+    })
   }
 
   @Builder
@@ -2517,8 +2497,6 @@ struct Index {
             monthStyle: this.calendarMonthStyle,
             weekGrid: this.calendarWeekGrid,
             pendingCount: this.calendarPendingCount(),
-            searchOpen: this.calendarSearchOpen,
-            query: this.calendarQuery,
             filterActive: this.calendarFilterActive(),
             dark: this.dark,
             largeFont: this.largeFont,
@@ -2542,8 +2520,8 @@ struct Index {
             onPickDate: () => {
               this.openCalendarDatePicker();
             },
-            onToggleSearch: () => {
-              this.toggleCalendarSearch();
+            onSearch: () => {
+              this.openTaskSearch();
             },
             onOpenFilter: () => {
               this.openContextFilter(MainSection.calendar);
@@ -2556,40 +2534,31 @@ struct Index {
             },
             onSelectWeekGrid: (grid: boolean) => {
               this.changeCalendarWeekGrid(grid);
-            },
-            onQueryChange: (query: string) => {
-              this.calendarQuery = query;
             }
           })
         } else if (this.activeSection === MainSection.matrix) {
-          Column() {
-            QhTopBar({
-              title: '矩阵',
-              subtitle: this.matrixSubtitle(),
-              dark: this.dark,
-              minHeight: QhControl.matrixHeaderHeight,
-              iconColor: qhColors(this.dark).ink,
-              boldTitle: true,
-              showDivider: false,
-              subtitleSmall: true,
-              showMenu: true,
-              showSearch: true,
-              showMore: false,
-              onMenu: () => {
-                this.drawerOpen = true;
-              },
-              onSearch: () => {
-                this.toggleMatrixSearch();
-              },
-              trailingAction: () => {
-                this.matrixFilterButton();
-              }
-            })
-            if (this.matrixSearchOpen) {
-              this.matrixSearchField()
+          QhTopBar({
+            title: '矩阵',
+            subtitle: this.matrixSubtitle(),
+            dark: this.dark,
+            minHeight: QhControl.matrixHeaderHeight,
+            iconColor: qhColors(this.dark).ink,
+            boldTitle: true,
+            showDivider: false,
+            subtitleSmall: true,
+            showMenu: true,
+            showSearch: true,
+            showMore: false,
+            onMenu: () => {
+              this.drawerOpen = true;
+            },
+            onSearch: () => {
+              this.openTaskSearch();
+            },
+            trailingAction: () => {
+              this.matrixFilterButton();
             }
-          }
-          .width('100%')
+          })
         } else {
           TaskPageHeader({
             title: this.taskTitle(),
@@ -2675,12 +2644,6 @@ struct Index {
               this.calendarDatePickerOpen = false;
               if (this.contextFilterOpen) {
                 this.closeContextFilter();
-              }
-              if (section !== MainSection.calendar) {
-                this.closeCalendarSearch();
-              }
-              if (section !== MainSection.matrix) {
-                this.closeMatrixSearch();
               }
               if (section === MainSection.calendar) {
                 this.ensureExternalCalendarWindow(false).catch(() => {
@@ -3225,10 +3188,10 @@ struct Index {
         NavDestination() {
           TaskSearchPage({
             dark: this.dark,
-            today: todayIso(),
-            selectedView: this.selectedView,
-            criteria: this.taskFilterCriteria,
-            completedMode: this.completedMode,
+            today: this.searchToday,
+            currentScope: this.searchScope,
+            externalEvents: this.externalEvents,
+            externalDetail: this.searchExternalDetail,
             initialQuery: this.searchQuery,
             initialGlobal: this.searchGlobal,
             initialOffset: this.searchOffset,
@@ -3237,9 +3200,11 @@ struct Index {
             onOpenList: (projectId: string, tagId: string, offset: number) => {
               this.jumpFromSearch(projectId, tagId, offset);
             },
+            onExternalDetailChange: (event: ExternalCalendarEvent | undefined) => {
+              this.searchExternalDetail = event;
+            },
             onClose: () => {
-              this.restoreSearchAfterEditor = false;
-              this.pathStack.pop();
+              this.closeTaskSearch();
             },
             onOpenTask: (taskId: string, offset: number) => {
               this.openSearchedTask(taskId, offset);
@@ -3251,7 +3216,7 @@ struct Index {
         }
       .hideTitleBar(true)
       .onBackPressed(() => {
-        this.pathStack.pop();
+        this.closeTaskSearch();
         return true;
       })
     } else if (name === 's3') {
