@@ -1,5 +1,6 @@
 package com.qinghui.tasks
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,7 +19,9 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface as MaterialSurface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,17 +33,28 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.LayoutDirection
 import com.qinghui.tasks.data.ProjectTag
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskFilterCriteria
 import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.isExternalCalendarTask
+import com.qinghui.tasks.design.QhBorder
 import com.qinghui.tasks.design.QhChip
 import com.qinghui.tasks.design.QhChipVariant
+import com.qinghui.tasks.design.QhIcon
+import com.qinghui.tasks.design.QhIconSize
+import com.qinghui.tasks.design.QhIcons
+import com.qinghui.tasks.design.QhRadius
 import com.qinghui.tasks.design.QhSpacing
 import com.qinghui.tasks.design.QhTextButton
+import com.qinghui.tasks.design.qhControlOutline
+import com.qinghui.tasks.design.qhReadableContentColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -169,6 +183,7 @@ internal fun GlobalTaskSearchScreen(
         }
     }
     val projectsById = remember(projects) { projects.associateBy { it.id } }
+    val resultBorder = BorderStroke(QhBorder.hairline, qhControlOutline(Surface, Canvas))
     Column(Modifier.fillMaxSize().blockPlanningPageBackground().background(Canvas).navigationBarsPadding().imePadding()) {
         PlanningTopBar("搜索", onBack)
         HeaderSearchField(query, onQuery, autoFocus = query.isBlank())
@@ -182,26 +197,40 @@ internal fun GlobalTaskSearchScreen(
             else -> LazyColumn(
                 state = state.listState,
                 contentPadding = PaddingValues(horizontal = QhSpacing.md, vertical = QhSpacing.xs),
-                modifier = Modifier.weight(1f).fillMaxWidth().background(Surface).testTag("global-search-results"),
+                verticalArrangement = Arrangement.spacedBy(QhSpacing.xs),
+                modifier = Modifier.weight(1f).fillMaxWidth().testTag("global-search-results"),
             ) {
                 if (current.tasks.isNotEmpty()) {
                     item("tasks") { SearchHeading("任务") }
                     items(current.tasks, key = { "task:${it.id}" }, contentType = { "result" }) { task ->
-                        SearchResultRow(task.title, projectsById[task.projectId]?.let(::projectDisplayName) ?: "未知清单", "search-task-${task.id}") {
-                            onTask(task)
-                        }
+                        SearchResultRow(
+                            title = task.title,
+                            subtitle = projectsById[task.projectId]?.let(::projectDisplayName) ?: "未知清单",
+                            tag = "search-task-${task.id}",
+                            border = resultBorder,
+                        ) { onTask(task) }
                     }
                 }
                 if (current.projects.isNotEmpty()) {
                     item("lists") { SearchHeading("清单") }
                     items(current.projects, key = { "project:${it.id}" }, contentType = { "result" }) { project ->
-                        SearchResultRow(projectDisplayName(project), if (project.archived) "已归档" else "", "search-project-${project.id}") { onProject(project, null) }
+                        SearchResultRow(
+                            title = projectDisplayName(project),
+                            subtitle = if (project.archived) "已归档" else "",
+                            tag = "search-project-${project.id}",
+                            border = resultBorder,
+                        ) { onProject(project, null) }
                     }
                 }
                 if (current.tags.isNotEmpty()) {
                     item("tags") { SearchHeading("标签") }
                     items(current.tags, key = { (project, tag) -> "tag:${project.id}:${tag.id}" }, contentType = { "result" }) { (project, tag) ->
-                        SearchResultRow("#${tag.name}", projectDisplayName(project), "search-tag-${project.id}-${tag.id}") { onProject(project, tag) }
+                        SearchResultRow(
+                            title = "#${tag.name}",
+                            subtitle = projectDisplayName(project),
+                            tag = "search-tag-${project.id}-${tag.id}",
+                            border = resultBorder,
+                        ) { onProject(project, tag) }
                     }
                 }
             }
@@ -211,20 +240,47 @@ internal fun GlobalTaskSearchScreen(
 
 @Composable
 private fun SearchHeading(title: String) {
-    Text(title, modifier = Modifier.padding(top = QhSpacing.md, bottom = QhSpacing.xs), color = Ink, style = MaterialTheme.typography.titleMedium)
+    Text(
+        title,
+        modifier = Modifier.padding(top = QhSpacing.xs).semantics { heading() },
+        color = Ink,
+        style = MaterialTheme.typography.titleMedium,
+    )
 }
 
 @Composable
 private fun SearchMessage(message: String) {
-    Text(message, color = MutedStrong, modifier = Modifier.padding(QhSpacing.md), style = MaterialTheme.typography.bodyMedium)
+    Text(
+        message,
+        color = qhReadableContentColor(MutedStrong, Canvas),
+        modifier = Modifier.padding(QhSpacing.md),
+        style = MaterialTheme.typography.bodyMedium,
+    )
 }
 
 @Composable
-private fun SearchResultRow(title: String, subtitle: String, tag: String, onClick: () -> Unit) {
-    QhTextButton(onClick = onClick, modifier = Modifier.fillMaxWidth().testTag(tag)) {
-        Column(Modifier.weight(1f)) {
-            Text(title, color = Ink, style = MaterialTheme.typography.bodyLarge)
-            if (subtitle.isNotBlank()) Text(subtitle, color = MutedStrong, style = MaterialTheme.typography.bodySmall)
+private fun SearchResultRow(title: String, subtitle: String, tag: String, border: BorderStroke, onClick: () -> Unit) {
+    val chevron = if (LocalLayoutDirection.current == LayoutDirection.Ltr) QhIcons.Filled.ChevronRight
+    else QhIcons.Filled.ChevronLeft
+    MaterialSurface(color = Surface, shape = RoundedCornerShape(QhRadius.button), border = border) {
+        QhTextButton(
+            onClick = onClick,
+            modifier = Modifier.fillMaxWidth().testTag(tag),
+            contentPadding = PaddingValues(horizontal = QhSpacing.md, vertical = QhSpacing.sm),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(QhSpacing.xxs)) {
+                Text(title, color = Ink, style = MaterialTheme.typography.titleSmall)
+                if (subtitle.isNotBlank()) {
+                    Text(subtitle, color = qhReadableContentColor(MutedStrong, Surface), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            QhIcon(
+                chevron,
+                contentDescription = null,
+                modifier = Modifier.padding(start = QhSpacing.xs),
+                tint = MutedStrong,
+                size = QhIconSize.sm,
+            )
         }
     }
 }
