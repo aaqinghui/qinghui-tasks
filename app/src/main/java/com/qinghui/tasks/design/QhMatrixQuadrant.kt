@@ -50,7 +50,7 @@ internal data class QhMatrixSection(
     val title: String,
     val subtitle: String,
     val color: Color,
-    val badgeBackground: Color,
+    val background: Color,
 )
 
 @Composable
@@ -64,6 +64,7 @@ internal fun QhMatrixQuadrant(
     val listState = rememberLazyListState()
     var previousKey by rememberSaveable { mutableStateOf(contentKey) }
     val largeFont = LocalDensity.current.fontScale >= 1.5f
+    val cardBorder = BorderStroke(QhBorder.hairline, qhControlOutline(QinghuiSurface, section.background))
     LaunchedEffect(contentKey) {
         if (previousKey != contentKey) {
             listState.scrollToItem(0)
@@ -72,7 +73,7 @@ internal fun QhMatrixQuadrant(
     }
     Surface(
         modifier = modifier,
-        color = QinghuiSurface,
+        color = section.background,
         shape = RoundedCornerShape(QhRadius.xl),
         border = BorderStroke(QhBorder.hairline, section.color.copy(alpha = 0.18f)),
     ) {
@@ -91,25 +92,29 @@ internal fun QhMatrixQuadrant(
                     )
                     Text(
                         section.subtitle,
-                        color = qhReadableContentColor(section.color, QinghuiSurface),
+                        color = qhReadableContentColor(section.color, section.background),
                         style = MaterialTheme.typography.labelSmall,
                         maxLines = if (largeFont) 3 else 2,
                         overflow = TextOverflow.Clip,
                     )
                 }
                 Spacer(Modifier.width(QhSpacing.xxs))
-                Surface(color = section.badgeBackground, shape = CircleShape) {
+                Surface(color = QinghuiSurface, shape = CircleShape) {
                     Text(
                         tasks.size.toString(),
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                        color = qhReadableContentColor(section.color, section.badgeBackground),
+                        color = qhReadableContentColor(section.color, QinghuiSurface),
                         style = MaterialTheme.typography.labelMedium,
                     )
                 }
             }
             if (tasks.isEmpty()) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text("暂无任务", color = MutedStrong, style = MaterialTheme.typography.labelMedium)
+                    Text(
+                        "暂无任务",
+                        color = qhReadableContentColor(MutedStrong, section.background),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
                 }
             } else {
                 LazyColumn(
@@ -123,7 +128,7 @@ internal fun QhMatrixQuadrant(
                     verticalArrangement = Arrangement.spacedBy(QhSpacing.xs),
                 ) {
                     items(tasks, key = { it.id }, contentType = { "matrix-task" }) { task ->
-                        QhMatrixTaskCard(task, section.color, onTaskClick)
+                        QhMatrixTaskCard(task, section.color, cardBorder, onTaskClick)
                     }
                 }
             }
@@ -132,9 +137,10 @@ internal fun QhMatrixQuadrant(
 }
 
 @Composable
-internal fun QhMatrixTaskCard(
+private fun QhMatrixTaskCard(
     task: Task,
     color: Color,
+    border: BorderStroke,
     onTaskClick: (Task) -> Unit,
 ) {
     val largeFont = LocalDensity.current.fontScale >= 1.5f
@@ -144,7 +150,7 @@ internal fun QhMatrixTaskCard(
         color = QinghuiSurface,
         contentColor = Ink,
         shape = RoundedCornerShape(QhRadius.md),
-        border = BorderStroke(QhBorder.hairline, color.copy(alpha = 0.26f)),
+        border = border,
         shadowElevation = QhElevation.card,
     ) {
         Row(Modifier.heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -182,7 +188,7 @@ internal fun QhMatrixTaskCard(
                     Text(
                         metadata,
                         modifier = Modifier.fillMaxWidth(),
-                        color = MutedStrong,
+                        color = qhReadableContentColor(MutedStrong, QinghuiSurface),
                         style = MaterialTheme.typography.labelSmall,
                         textAlign = TextAlign.Start,
                         maxLines = if (largeFont) 4 else 2,

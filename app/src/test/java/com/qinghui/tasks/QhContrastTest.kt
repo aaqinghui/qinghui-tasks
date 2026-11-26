@@ -1,8 +1,10 @@
 package com.qinghui.tasks
 
 import androidx.compose.ui.graphics.Color
+import com.qinghui.tasks.design.QhMinOutlineContrast
 import com.qinghui.tasks.design.QhMinTextContrast
 import com.qinghui.tasks.design.qhContrastRatio
+import com.qinghui.tasks.design.qhOutlineColor
 import com.qinghui.tasks.design.qhReadableColor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -55,5 +57,43 @@ class QhContrastTest {
         assertTrue(qhContrastRatio(selectedChip, blueSoftDark) >= QhMinTextContrast)
         assertTrue(qhContrastRatio(highRedDark, surfaceDark) >= QhMinTextContrast)
         assertTrue(qhContrastRatio(mutedStrongDark, surfaceDark) >= QhMinTextContrast)
+    }
+
+    @Test
+    fun interactiveOutlinesContrastWithTheFillAndTheAdjacentSurface() {
+        listOf(false, true).forEach { dark ->
+            ThemePalette.entries.forEach { palette ->
+                val scheme = themeColorScheme(palette, dark)
+                val muted = if (dark) Color(0xFF929CB1) else Color(0xFF8B93A7)
+                val candidates = listOf(
+                    Triple(scheme.surface, scheme.background, muted),
+                    Triple(scheme.primaryContainer, scheme.background, scheme.primary),
+                    Triple(scheme.primaryContainer, scheme.surface, scheme.primary),
+                    Triple(scheme.surface, scheme.errorContainer, muted),
+                    Triple(scheme.surface, scheme.primaryContainer, muted),
+                    Triple(scheme.surface, scheme.tertiaryContainer, muted),
+                    Triple(scheme.surface, scheme.secondaryContainer, muted),
+                )
+                candidates.forEach { (fill, adjacent, preferred) ->
+                    val outline = qhOutlineColor(preferred, fill, adjacent, scheme.onSurfaceVariant, scheme.onSurface)
+                    assertTrue("$palette dark=$dark outline against fill", qhContrastRatio(outline, fill) >= QhMinOutlineContrast)
+                    assertTrue("$palette dark=$dark outline against adjacent", qhContrastRatio(outline, adjacent) >= QhMinOutlineContrast)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun outlineChecksCompositedColorForTranslucentAccents() {
+        val mutedLight = Color(0xFF6F778A)
+        val outline = qhOutlineColor(
+            preferred = Color.Black.copy(alpha = 0.12f),
+            fill = surfaceLight,
+            adjacent = blueSoftLight,
+            muted = mutedLight,
+            ink = inkLight,
+        )
+
+        assertEquals(mutedLight, outline)
     }
 }

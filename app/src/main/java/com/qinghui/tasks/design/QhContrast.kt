@@ -4,12 +4,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import com.qinghui.tasks.Ink
+import com.qinghui.tasks.Muted
+import com.qinghui.tasks.MutedStrong
 import com.qinghui.tasks.Surface
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 
 internal const val QhMinTextContrast = 4.5f
+internal const val QhMinOutlineContrast = 3f
 
 internal fun qhContrastRatio(foreground: Color, background: Color): Float {
     val lighter = max(qhRelativeLuminance(foreground), qhRelativeLuminance(background))
@@ -28,6 +31,30 @@ internal fun qhReadableContentColor(
     preferred: Color,
     background: Color,
 ): Color = qhReadableColor(preferred, background, Ink)
+
+internal fun qhOutlineColor(
+    preferred: Color,
+    fill: Color,
+    adjacent: Color,
+    muted: Color,
+    ink: Color,
+): Color {
+    fun distinguishesBoth(outline: Color): Boolean =
+        qhContrastRatio(outline, fill) >= QhMinOutlineContrast &&
+            qhContrastRatio(outline, adjacent) >= QhMinOutlineContrast
+
+    // Resolve the edge against its fill before checking either side of the stroke.
+    val preferredOutline = preferred.compositeOver(fill)
+    return when {
+        distinguishesBoth(preferredOutline) -> preferredOutline
+        distinguishesBoth(muted) -> muted
+        else -> ink
+    }
+}
+
+@Composable
+internal fun qhControlOutline(fill: Color, adjacent: Color, preferred: Color = Muted): Color =
+    qhOutlineColor(preferred, fill, adjacent, MutedStrong, Ink)
 
 @Composable
 internal fun qhAccentContentColor(accent: Color): Color {
