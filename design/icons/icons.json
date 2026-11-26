@@ -13,6 +13,13 @@
   },
   "icons": [
     {
+      "semanticName": "person",
+      "file": "svg/person.svg",
+      "materialNames": ["person_outline"],
+      "usage": ["我的与账号"],
+      "status": "svg"
+    },
+    {
       "semanticName": "menu",
       "file": "svg/menu.svg",
       "materialNames": ["menu"],
