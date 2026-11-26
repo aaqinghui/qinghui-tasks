@@ -786,3 +786,19 @@ Debug、Trial、Release、Debug 器测、独立黑盒测试 APK 构建成功。J
 独立模拟器一轮 500 条任务 Release 基准未达到性能目标。主分区点击到可读内容中位 353.31 ms，最慢 454.03 ms。切换分区与展开月历的窗口帧 P95 分别为 136.98 ms 和 147.88 ms。快速录入三次键盘间隙为 0、0、0 px。
 
 项目目标为点击最慢低于 300 ms、窗口帧 P95 不超过 25 ms。该设备上 30 的同项记录为 966.83 ms、235.56 ms 和 253.35 ms。两版均超过目标。31 的交互记录和性能原始读数见版本归档的 `evidence/tier-a/interaction.log` 和 `evidence/tier-a/performance-frames.log`。
+
+## 安卓 1.6.0（32）筛选器与即时外观
+
+在独立 API 36 模拟器 `emulator-5588` 上，以同签名 APK 从已分发 31 覆盖至 32。首次安装时间与原自定义筛选器保留。原文件、设备安装文件与飞书附件的 SHA-256 均为 `b671e548cbc90f53ff96ef22c04c0fc99760365f3c55142f8f8617d5f2b3c831`。设备证据使用合成任务和筛选器，归档于 `<artifact-root>/android/artifacts/qinghui/1.6.0-32/evidence/`。
+
+| 路径 | 观察结果与复验材料 |
+| --- | --- |
+| 自定义结果 → 更多 → 编辑 | 在 31 将优先级由高改为低，标题跳到「清单」，从管理页重新打开仍为高。32 覆盖升级后修改同一对象的名称与优先级，仍在原结果页。再编辑后取消，返回管理页核对名称与低优先级。用系统返回键也回到管理页的筛选器标签，见 `system-back.json`。前后对照见 `before.json`、`named.json`、`device/04-after-save-still-named.png`。 |
+| 管理 → 筛选器 | 实际走通新建、改名、隐藏后查看结果及确认删除。系统行提供显示开关。关闭「今天」和一项自定义筛选器后重启，侧栏仍隐藏两项。在管理页重新打开，两项回到侧栏。见 `crud.json`、`visibility.json`。 |
+| 收集箱与空结果 | 「筛选 · 收集箱」一个控件直接进入当前范围。自定义结果无待办时可从「＋」新建。见 `device/11-inbox.png` 和 `device/02-named-empty.png`。 |
+| 我的 → 外观 | 从浅色、标准、清辉蓝依次切换到深色、大号、海松青。选项与页面当场变化，强停重启后保留。开启动态取色并重启，手选品牌后恢复品牌色。见 `signed-display-states.json`、`dynamic.json` 和 `device/15-display-after-restart.png`。 |
+| 大字号 | 调整为 200% 系统字号后打开管理和自定义结果，点返回箭头回到管理。复验结束恢复原系统字号。见 `large.json` 和 `device/21-manager-200.png`。 |
+
+构建点 `22eb90c`，筛选器实现 `4ceef68`，外观实现 `0a676ba`。Debug、Trial、Release 和两份测试 APK 均构建成功，JVM 141 项通过，Lint Debug 为 0 个错误、98 个警告及 11 条提示。设备交互 68 项通过。
+
+500 条任务的 Release 基准在独立模拟器上运行一轮。点击到内容可读中位 341.00 ms、最慢 408.62 ms。切换分区与展开月历的帧 P95 分别为 116.87 ms 和 142.05 ms，目标为 25 ms。快速录入三次键盘间隙为 0、0、0 px。本轮未达到项目性能目标。两项设备性能用例中，键盘贴合通过，导航用例因最慢点击超过 300 ms 失败。日志见 `tier-a/interaction.log` 和 `tier-a/performance-frames.log`。
