@@ -17,6 +17,7 @@ class BackgroundSyncWorker(
         val siyuanSettings = SiyuanSettingsStore(applicationContext)
         val httpSettings = HttpSettingsStore(applicationContext)
         val httpConfigured = httpSettings.isConfigured()
+        if (!httpConfigured && httpSettings.hasBoundAccount()) return Result.success()
         if (!httpConfigured && !siyuanSettings.autoSyncEnabled()) return Result.success()
         if (httpConfigured && !httpSettings.autoSyncEnabled()) return Result.success()
         val siyuanConfigured = siyuanSettings.baseUrl().isNotBlank() && siyuanSettings.token().isNotBlank()

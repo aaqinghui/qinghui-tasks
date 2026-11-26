@@ -19,14 +19,15 @@ object SyncWorkScheduler {
         val siyuan = SiyuanSettingsStore(appContext)
         val http = HttpSettingsStore(appContext)
         val legacyConfigured = (siyuan.baseUrl().isNotBlank() && siyuan.token().isNotBlank()) || S3SettingsStore(appContext).isConfigured()
-        val configured = if (http.isConfigured()) {
-            http.autoSyncEnabled()
+        val configured = if (http.hasBoundAccount() || http.isConfigured()) {
+            http.isConfigured() && http.autoSyncEnabled()
         } else {
             siyuan.autoSyncEnabled() && legacyConfigured
         }
         val workManager = WorkManager.getInstance(appContext)
         if (!configured) {
             workManager.cancelUniqueWork(WORK_NAME)
+            workManager.cancelUniqueWork(IMMEDIATE_WORK_NAME)
             return
         }
 
@@ -44,8 +45,8 @@ object SyncWorkScheduler {
         val appContext = context.applicationContext
         val siyuan = SiyuanSettingsStore(appContext)
         val http = HttpSettingsStore(appContext)
-        val configured = if (http.isConfigured()) {
-            http.autoSyncEnabled()
+        val configured = if (http.hasBoundAccount() || http.isConfigured()) {
+            http.isConfigured() && http.autoSyncEnabled()
         } else {
             siyuan.autoSyncEnabled() &&
                 ((siyuan.baseUrl().isNotBlank() && siyuan.token().isNotBlank()) || S3SettingsStore(appContext).isConfigured())

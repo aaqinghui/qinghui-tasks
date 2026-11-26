@@ -33,6 +33,8 @@ class HttpSettingsStore(context: Context) {
 
     fun workspaceId(): String = preferences.getString("workspace_id", "") ?: ""
 
+    fun hasBoundAccount(): Boolean = workspaceId().isNotBlank()
+
     fun sessionExpiresAt(): String = preferences.getString("session_expires_at", "") ?: ""
 
     fun autoSyncEnabled(): Boolean = preferences.getBoolean("auto_sync", true)
@@ -108,6 +110,9 @@ class HttpSettingsStore(context: Context) {
             "请输入有效的服务器地址"
         }
         require(token.isNotBlank()) { "登录令牌为空" }
+        val previousRevision = if (this.workspaceId() == workspaceId.trim() && baseUrl() == normalized &&
+            accountEmail().equals(email.trim(), ignoreCase = true)
+        ) lastRevision() else 0L
         preferences.edit()
             .putString("base_url", normalized)
             .putString("device_id", deviceId())
@@ -118,7 +123,7 @@ class HttpSettingsStore(context: Context) {
             .putString("workspace_name", workspaceName.trim())
             .putString("session_expires_at", expiresAt.trim())
             .remove("session_invalidated")
-            .putLong("last_revision", 0L)
+            .putLong("last_revision", previousRevision)
             .putLong("last_sync_at", 0L)
             .putString("last_sync_status", "")
             .apply()
@@ -129,10 +134,14 @@ class HttpSettingsStore(context: Context) {
             .putBoolean("session_invalidated", true)
             .remove("token")
             .remove("session_expires_at")
-            .remove("last_revision")
-            .remove("last_sync_at")
-            .remove("last_sync_status")
             .apply()
+    }
+
+    fun unbindAccount() {
+        preferences.edit().remove("token").remove("account_email").remove("account_display_name")
+            .remove("workspace_id").remove("workspace_name").remove("session_expires_at")
+            .remove("last_revision").remove("last_sync_at").remove("last_sync_status")
+            .remove("session_invalidated").commit()
     }
 
     fun consumeSessionInvalidation(): Boolean {
