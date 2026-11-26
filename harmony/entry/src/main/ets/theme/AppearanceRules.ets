@@ -44,7 +44,10 @@ export class AppearanceRole {
   readonly gap: number;
   readonly accent: string;
 
-  constructor(radius: number, gap: number, accent: string) {
+  readonly customRadius: boolean;
+
+  constructor(radius: number, gap: number, accent: string, customRadius: boolean = false) {
+    this.customRadius = customRadius;
     this.radius = radius;
     this.gap = gap;
     this.accent = accent;
@@ -316,6 +319,10 @@ export class ResolvedAppearancePage {
     this.page = rules.pages?.[page];
   }
 
+  explicitMonthLeft(): boolean {
+    return (this.page?.layout?.['month'] ?? this.rules.layout?.['month']) === 'left';
+  }
+
   layout(key: string): string {
     return this.page?.layout?.[key] ?? this.rules.layout?.[key] ?? APPEARANCE_PRESETS[this.rules.preset][key] ?? '';
   }
@@ -334,7 +341,8 @@ export class ResolvedAppearancePage {
     const rhythm = highest?.rhythm ?? page?.rhythm ?? component?.rhythm ?? global?.rhythm ??
       (this.compact ? 'compact' : 'regular');
     const accent = highest?.accent ?? page?.accent ?? component?.accent ?? global?.accent ?? '';
-    const style = new AppearanceRole(radius, APPEARANCE_RHYTHM_GAP.get(rhythm) ?? 10, accent);
+    const style = new AppearanceRole(radius, APPEARANCE_RHYTHM_GAP.get(rhythm) ?? 10, accent,
+      (highest?.radius ?? page?.radius ?? component?.radius ?? global?.radius) !== undefined);
     this.roles.set(key, style);
     return style;
   }

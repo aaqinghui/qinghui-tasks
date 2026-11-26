@@ -110,15 +110,17 @@ export class SearchJumpState {
   readonly scrollOffset: number;
   readonly completedExpanded: boolean;
   readonly section: string;
+  readonly categoryId: string;
 
   constructor(view: TaskView, criteria: TaskFilterCriteria, filterId: string, scrollOffset: number,
-    completedExpanded: boolean, section: string) {
+    completedExpanded: boolean, section: string, categoryId: string = '') {
     this.view = view;
     this.criteria = criteria;
     this.filterId = filterId;
     this.scrollOffset = scrollOffset;
     this.completedExpanded = completedExpanded;
     this.section = section;
+    this.categoryId = categoryId;
   }
 }
 

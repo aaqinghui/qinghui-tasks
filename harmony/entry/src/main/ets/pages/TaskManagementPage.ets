@@ -16,7 +16,7 @@ import { QhTopBar } from '../components/QhNavigation';
 import { QhDialog } from '../components/QhFeedback';
 import { ManagementEditorSheet } from '../components/ManagementEditorSheet';
 import { TaskFilterSheet } from '../components/TaskFilterSheet';
-import { QhChip, QhIconButton, QhTextButton } from '../components/QhPrimitives';
+import { QhChip, QhIconButton, QhSwitch, QhTextButton } from '../components/QhPrimitives';
 import { QhIcon } from '../components/QhIcon';
 import { Task, TaskCategory, TaskProject, TaskTag } from '../data/TaskModels';
 import { TaskRepository } from '../data/TaskRepository';
@@ -46,6 +46,10 @@ import {
 export struct TaskManagementPage {
   @Provider('qhAppearancePage') appearancePage: string = 'manage';
   @Param dark: boolean = false;
+  @Param initialSection: string = '';
+  @Param hidden: string[] = [];
+  @Event onVisibility: (key: string, visible: boolean) => void = (key: string, visible: boolean) => {};
+  @Event onShowFilter: (filter: SavedTaskFilter) => void = (filter: SavedTaskFilter) => {};
   @Event onOpenTemplates: () => void = () => {};
   @Event onClose: () => void = () => {};
   @Local section: string = ManagementSection.lists;
@@ -82,6 +86,7 @@ export struct TaskManagementPage {
   @Local filterEditing: SavedTaskFilter = new SavedTaskFilter('', '');
 
   aboutToAppear(): void {
+    if (ManagementSection.values().includes(this.initialSection)) { this.section = this.initialSection; }
     this.load();
   }
 
@@ -232,7 +237,7 @@ export struct TaskManagementPage {
       this.editorIcon = defaultCategoryIcon();
     }
     if (this.section === ManagementSection.tags) {
-      this.editorProjectId = this.projects.length > 0 ? this.projects[0].id : 'inbox';
+      this.editorProjectId = this.projects.find((project: TaskProject) => project.id !== 'inbox')?.id ?? 'inbox';
     }
     this.editorOpen = true;
   }
@@ -517,6 +522,17 @@ export struct TaskManagementPage {
   }
 
   @Builder
+  newAction() {
+    QhTextButton({
+      label: '新建',
+      dark: this.dark,
+      onTap: () => {
+        this.openCreate();
+      }
+    })
+  }
+
+  @Builder
   sectionHeader() {
     Column() {
       Row({ space: QhSpacing.xs }) {
@@ -539,13 +555,7 @@ export struct TaskManagementPage {
         .layoutWeight(1)
         .scrollable(ScrollDirection.Horizontal)
         .scrollBar(BarState.Off)
-        QhTextButton({
-          label: '新建',
-          dark: this.dark,
-          onTap: () => {
-            this.openCreate();
-          }
-        })
+        .align(Alignment.Start)
       }
       .width('100%')
       .padding({ left: QhSpacing.md, right: QhSpacing.xs, top: QhSpacing.xs, bottom: QhSpacing.xs })
@@ -697,16 +707,17 @@ export struct TaskManagementPage {
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
-      QhTextButton({
-        label: '编辑',
+      .onClick(() => { this.onShowFilter(filter); })
+      QhIconButton({
+        icon: 'edit', label: '编辑筛选器',
         dark: this.dark,
         onTap: () => {
           this.openEditFilter(filter);
         }
       })
-      QhTextButton({
-        label: '删除',
-        tone: 'danger',
+      this.visibilityToggle('custom:' + filter.id, filter.name)
+      QhIconButton({
+        label: '删除筛选器', icon: 'delete', iconColor: qhColors(this.dark).highRed,
         dark: this.dark,
         onTap: () => {
           this.pendingFilterId = filter.id;
@@ -721,22 +732,46 @@ export struct TaskManagementPage {
   }
 
   @Builder
+  visibilityToggle(key: string, title: string) {
+    QhSwitch({ checked: !this.hidden.includes(key), dark: this.dark, onCheckedChange: (value: boolean) => { this.onVisibility(key, value); } })
+      .accessibilityText(`在侧栏显示${title}`)
+  }
+
+  @Builder
+  systemRow(key: string, title: string, icon: string, emoji: string = '') {
+    Row({ space: QhSpacing.sm }) {
+      if (emoji) { Text(emoji) } else { QhIcon({ name: icon, color: qhColors(this.dark).primary }) }
+      Text(title).layoutWeight(1).fontColor(qhColors(this.dark).ink)
+      this.visibilityToggle(key, title)
+    }.width('100%').padding({ left: QhSpacing.md, right: QhSpacing.md }).constraintSize({ minHeight: 48 })
+  }
+
+  @Builder
+  groupLabel(value: string) {
+    Text(value).width('100%').padding(QhSpacing.sm).fontSize(QhType.labelLargeSize).fontColor(qhColors(this.dark).mutedStrong)
+  }
+
+  @Builder
   filtersSection() {
     Column() {
+      this.groupLabel('自定义筛选器')
       ForEach(this.filters, (filter: SavedTaskFilter, index: number) => {
         this.filterRow(filter)
-        if (index < this.filters.length - 1) {
-          Row()
-            .width('100%')
-            .height(QhBorder.hairline)
-            .backgroundColor(qhColors(this.dark).line)
-            .margin({ left: 66 })
-        }
       }, (filter: SavedTaskFilter) =>
         `${filter.id}-${filter.version}-${filter.updatedAt}-${filter.deleted}`)
       if (this.filters.length === 0) {
-        this.emptyHint('还没有筛选器，点上方“新建”组合条件并命名保存。')
+        this.emptyHint('还没有自定义筛选器')
       }
+      this.groupLabel('系统筛选器')
+      this.systemRow('system:all', '所有任务', 'tune')
+      this.systemRow('system:inbox', '收集箱', 'inbox')
+      this.systemRow('system:today', '今天', 'today')
+      this.systemRow('system:upcoming', '未来 7 天', 'event_note')
+      ForEach(this.categories, (category: TaskCategory) => {
+        this.systemRow('category:' + category.id, category.name, 'filter', category.icon)
+      }, (category: TaskCategory) => category.id)
+      this.groupLabel('历史记录')
+      this.systemRow('system:completed', '已完成', 'completed')
     }
     .width('100%')
     .clip(true)
@@ -1018,7 +1053,7 @@ export struct TaskManagementPage {
       Column() {
         QhTopBar({
           title: '管理',
-          subtitle: '清单、筛选器、分类和标签',
+          trailingAction: () => { this.newAction(); },
           dark: this.dark,
           showBack: true,
           showSearch: false,

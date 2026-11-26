@@ -1,3 +1,4 @@
+import androidParityTest from './AndroidParity.test';
 import localUnitTest from './LocalUnit.test';
 import repeatProjectionTest from './RepeatProjection.test';
 import calendarMatrixTest from './CalendarMatrix.test';
@@ -34,6 +35,7 @@ import reviewAndRestoreTest from './ReviewAndRestore.test';
 import appearanceRulesTests from './AppearanceRules.test';
 
 export default function testsuite() {
+  androidParityTest();
   appearanceRulesTests();
   localUnitTest();
   repeatProjectionTest();

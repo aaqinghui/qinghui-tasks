@@ -88,6 +88,8 @@ export struct TaskFilterSheet {
   @Param projects: TaskProject[] = [];
   @Param categories: TaskCategory[] = [];
   @Param tags: TaskTag[] = [];
+  @Param inboxOnly: boolean = false;
+  @Param showSave: boolean = true;
   @Param showApply: boolean = true;
   @Param initialName: string = '';
   @Event onClose: () => void = () => {};
@@ -112,7 +114,7 @@ export struct TaskFilterSheet {
   }
 
   private resetFromProps(): void {
-    this.projectId = this.criteria.projectId;
+    this.projectId = this.inboxOnly ? 'inbox' : this.criteria.projectId;
     this.categoryId = this.criteria.categoryId;
     this.tagId = this.criteria.tagId;
     this.priority = this.criteria.priority;
@@ -136,7 +138,7 @@ export struct TaskFilterSheet {
   }
 
   private resetCriteria(): void {
-    this.projectId = TASK_FILTER_ALL;
+    this.projectId = this.inboxOnly ? 'inbox' : TASK_FILTER_ALL;
     this.categoryId = TASK_FILTER_ALL;
     this.tagId = TASK_FILTER_ALL;
     this.priority = TASK_FILTER_ALL;
@@ -305,16 +307,18 @@ export struct TaskFilterSheet {
             }
           })
         }
-        Blank()
-        QhButton({
-          label: this.hasActiveFilter && !this.showApply ? '保存修改' : '保存筛选器',
-          tone: 'primary',
-          dark: this.dark,
-          isEnabled: this.name.trim().length > 0,
-          onTap: () => {
-            this.submitSave();
-          }
-        })
+        if (this.showSave) {
+          Blank()
+          QhButton({
+            label: this.hasActiveFilter && !this.showApply ? '保存修改' : '保存筛选器',
+            tone: 'primary',
+            dark: this.dark,
+            isEnabled: this.name.trim().length > 0,
+            onTap: () => {
+              this.submitSave();
+            }
+          })
+        }
       }
       .width('100%')
     }
@@ -362,20 +366,22 @@ export struct TaskFilterSheet {
         .margin({ bottom: QhSpacing.xs })
       Scroll() {
         Column({ space: QhSpacing.sm }) {
-          this.nameField()
-          Column({ space: QhSpacing.xxs }) {
-            this.filterTitle('清单')
-            TaskFilterOptions({
-              options: this.projectFilterOptions(),
-              selectedValue: this.projectId,
-              dark: this.dark,
-              onSelect: (value: string) => {
-                this.projectId = value;
-              }
-            })
+          if (this.showSave) { this.nameField() }
+          if (!this.inboxOnly) {
+            Column({ space: QhSpacing.xxs }) {
+              this.filterTitle('清单')
+              TaskFilterOptions({
+                options: this.projectFilterOptions(),
+                selectedValue: this.projectId,
+                dark: this.dark,
+                onSelect: (value: string) => {
+                  this.projectId = value;
+                }
+              })
+            }
+            .width('100%')
+            .alignItems(HorizontalAlign.Start)
           }
-          .width('100%')
-          .alignItems(HorizontalAlign.Start)
           Column({ space: QhSpacing.xxs }) {
             this.filterTitle('分类')
             TaskFilterOptions({

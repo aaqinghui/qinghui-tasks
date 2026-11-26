@@ -188,16 +188,8 @@ export struct AppearancePage {
   }
 
   @Builder
-  presetGroup() {
-    Column({ space: QhSpacing.xs }) {
-      QhSectionHeader({ title: '界面样式', count: -1, collapsible: false, dark: this.dark })
-      QhSegmented({
-        labels: ['清爽分组', '紧凑布局'], selected: this.draft.preset === 'compact' ? 1 : 0, dark: this.dark,
-        onSelect: (index: number) => { this.revise((next: AppearanceRules) => { next.preset = index === 0 ? 'calm' : 'compact'; }); }
-      })
-    }
-    .width('100%')
-    .alignItems(HorizontalAlign.Start)
+  sectionPicker() {
+    QhSectionHeader({ title: '页面设置', count: -1, collapsible: false, dark: this.dark })
   }
 
   @Builder
@@ -369,7 +361,7 @@ export struct AppearancePage {
 
   build() {
     Column() {
-      QhTopBar({ title: '外观', dark: this.dark, showBack: true, showSearch: false, showMore: false,
+      QhTopBar({ title: '页面与控件', dark: this.dark, showBack: true, showSearch: false, showMore: false,
         onBack: () => { if (!this.busy) { this.onClose(); } } })
       if (qhAppearance('appearance').layout('actions') === 'top') {
         this.footer()
@@ -378,7 +370,7 @@ export struct AppearancePage {
         Column({ space: qhRole('appearance', 'card').gap }) {
           ForEach(qhOrder('appearance'), (slot: string) => {
             if (slot === 'group1') {
-              this.presetGroup()
+              this.sectionPicker()
             } else if (slot === 'group2') {
               this.previewGroup()
             } else {

@@ -24,6 +24,7 @@ export const QH_PALETTE_SEEDS: QhPaletteSeed[] = [
 @ObservedV2
 class QhThemeState {
   @Trace palette: string = 'qinghui';
+  @Trace accent: string = '';
 }
 
 const themeState = new QhThemeState();
@@ -33,6 +34,9 @@ export function setThemePalette(palette: string): void {
     ? palette
     : 'qinghui';
 }
+
+export function setSystemAccent(accent: string): void { themeState.accent = accent; }
+export function activeSystemAccent(): string { return themeState.accent; }
 
 export function activePalette(): string {
   return themeState.palette;
@@ -120,7 +124,7 @@ export class QhColors {
 }
 
 export function qhColors(dark: boolean, palette?: string, accent: string = ''): QhColors {
-  return new QhColors(dark, palette, accent);
+  return new QhColors(dark, palette, accent || activeSystemAccent());
 }
 
 export function qhWithAlpha(color: string, alphaHex: string): string {
@@ -158,6 +162,16 @@ export function qhContrast(first: string, second: string): number {
   const a = qhLuminance(first);
   const b = qhLuminance(second);
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+export function qhSwitchTrack(accent: string): string {
+  if (qhContrast(accent, '#FFFFFF') >= 3) { return accent; }
+  const base = hexChannels(accent);
+  for (let step = 1; step <= 10; step++) {
+    const candidate = mixQhColor(base, '#000000', step / 10);
+    if (qhContrast(candidate, '#FFFFFF') >= 3) { return candidate; }
+  }
+  return '#000000';
 }
 
 function mixQhColor(base: number[], overlay: string, strength: number): string {

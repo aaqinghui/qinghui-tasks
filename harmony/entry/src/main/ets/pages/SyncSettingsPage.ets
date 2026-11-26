@@ -61,6 +61,8 @@ export struct SyncSettingsPage {
   @Provider('qhAppearancePage') appearancePage: string = 'sync';
   @Param dark: boolean = false;
   @Param modal: boolean = false;
+  @Param section: string = 'sync';
+  @Event onNavigate: (name: string) => void = (name: string) => {};
   @Event onClose: () => void = () => {};
   @Event onOpenS3: () => void = () => {};
   @Local account: SyncAccount | undefined = undefined;
@@ -681,7 +683,7 @@ export struct SyncSettingsPage {
             label: '登录',
             dark: this.dark,
             onTap: () => {
-              this.openLoginForm();
+              if (this.section === 'sync') { this.onNavigate('account'); } else { this.openLoginForm(); }
             }
           })
         }
@@ -1250,7 +1252,7 @@ export struct SyncSettingsPage {
             .backgroundColor(qhColors(this.dark).line)
         } else {
           QhTopBar({
-            title: '同步与备份',
+            title: this.section === 'account' ? '清辉服务器' : (this.section === 'conflicts' ? '同步冲突' : '同步与备份'),
             dark: this.dark,
             showBack: true,
             showSearch: false,
@@ -1263,32 +1265,26 @@ export struct SyncSettingsPage {
         }
         Scroll() {
           Column({ space: qhRole('sync', 'card').gap }) {
-            ForEach(qhOrder('sync'), (slot: string) => {
-              if (slot === 'status') {
-                this.settingsSectionTitle('同步状态')
-                this.statusCard()
-              } else if (slot === 'providers') {
-                this.settingsSectionTitle('数据来源')
-                QhAppearanceScope({ page: 'account' }) { this.accountArea() }
-                this.s3Row()
-              } else {
-                this.settingsSectionTitle('恢复')
-                QhAppearanceScope({ page: 'conflict' }) { this.conflictSection() }
-                QhAppearanceScope({ page: 'backup' }) { this.backupSection() }
-              }
-            }, (slot: string) => slot)
-            this.settingsSectionTitle('离线保护')
-            Column({ space: QhSpacing.xs }) {
-              Text('任务保存始终先写入本机。同步失败、网络超时或会话失效都不会删除本地任务；冲突必须由你选择保留本机或采用远端。')
-                .width('100%')
-                .fontSize(QhType.bodySmallSize)
-                .fontColor(qhColors(this.dark).muted)
-                .lineHeight(QhType.bodySmallLine)
+            if (this.section === 'account') {
+              QhAppearanceScope({ page: 'account' }) { this.accountArea() }
+            } else if (this.section === 'conflicts') {
+              QhAppearanceScope({ page: 'conflict' }) { this.conflictSection() }
+            } else {
+              ForEach(qhOrder('sync'), (slot: string) => {
+                if (slot === 'status') {
+                  this.statusCard()
+                } else if (slot === 'providers') {
+                  this.settingsSectionTitle('数据来源')
+                  QhButton({ label: '清辉服务器', tone: 'secondary', dark: this.dark, stretch: true,
+                    onTap: () => { this.onNavigate('account'); } })
+                  this.s3Row()
+                } else {
+                  QhButton({ label: `同步冲突（${this.conflicts.length}）`, tone: 'secondary', dark: this.dark, stretch: true,
+                    onTap: () => { this.onNavigate('conflicts'); } })
+                  QhAppearanceScope({ page: 'backup' }) { this.backupSection() }
+                }
+              }, (slot: string) => slot)
             }
-            .width('100%')
-            .padding(QhSpacing.md)
-            .backgroundColor(qhColors(this.dark).surface)
-            .borderRadius(qhRole('sync', 'card').radius)
           }
           .width('100%')
           .padding({

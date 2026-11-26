@@ -1,5 +1,5 @@
 import { AppearanceRole, AppearanceRules, ResolvedAppearancePage, appearanceOrder } from './AppearanceRules';
-import { QhColors, activePalette, qhColors } from './QinghuiTheme';
+import { QhColors, activePalette, activeSystemAccent, qhColors } from './QinghuiTheme';
 
 @ObservedV2
 class AppearanceSnapshot {
@@ -44,7 +44,7 @@ export function qhOrder(scene: string): string[] {
 }
 
 export function qhRoleColors(dark: boolean, page: string, role: string, palette: string = activePalette()): QhColors {
-  const accent = qhRole(page, role).accent;
+  const accent = qhRole(page, role).accent || activeSystemAccent();
   const key = `${dark}:${palette}:${accent}`;
   let value = distinctColors.get(key);
   if (value === undefined) {

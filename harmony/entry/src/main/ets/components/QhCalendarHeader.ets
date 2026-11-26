@@ -1,4 +1,4 @@
-import { qhAppearance, qhRole } from '../theme/AppearanceTheme';
+import { qhAppearance, qhOrder, qhRole } from '../theme/AppearanceTheme';
 import {
   QhBorder,
   QhSpacing,
@@ -45,6 +45,10 @@ export struct QhCalendarPageHeader {
 
   private title(): string {
     return calendarPageTitle(this.selectedDate, this.viewMode, this.largeFont);
+  }
+
+  private inlineSummary(): boolean {
+    return this.viewMode !== CalendarViewMode.month || qhOrder('calendar')[0] === 'summary';
   }
 
   private subtitle(): string {
@@ -114,7 +118,7 @@ export struct QhCalendarPageHeader {
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .textAlign(centered ? TextAlign.Center : TextAlign.Start)
-      if (!this.largeFont) {
+      if (!this.largeFont && this.inlineSummary()) {
         Text(this.subtitle())
           .width('100%')
           .fontSize(QhType.labelMediumSize)
@@ -196,13 +200,17 @@ export struct QhCalendarPageHeader {
       .padding({ left: QhSpacing.xxs, right: QhSpacing.xxs })
       .alignItems(VerticalAlign.Center)
       Row() {
-        Text(this.subtitle())
-          .layoutWeight(1)
-          .fontSize(QhType.labelMediumSize)
-          .lineHeight(QhType.labelMediumLine)
-          .fontColor(qhColors(this.dark).mutedStrong)
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
+        if (this.inlineSummary()) {
+          Text(this.subtitle())
+            .layoutWeight(1)
+            .fontSize(QhType.labelMediumSize)
+            .lineHeight(QhType.labelMediumLine)
+            .fontColor(qhColors(this.dark).mutedStrong)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+        } else {
+          Blank().layoutWeight(1)
+        }
         this.moreButton()
       }
       .width('100%')

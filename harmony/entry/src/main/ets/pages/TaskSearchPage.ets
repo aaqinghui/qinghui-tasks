@@ -13,7 +13,6 @@ import {
   TaskTag
 } from '../data/TaskModels';
 import { TaskRepository } from '../data/TaskRepository';
-import { QhTopBar } from '../components/QhNavigation';
 import { QhSearchResultCard } from '../components/QhBusiness';
 import { QhTaskRow } from '../components/QhTaskRow';
 import { QhExternalEventDetailSheet, QhExternalEventRow } from '../components/QhExternalCalendar';
@@ -79,6 +78,14 @@ export struct TaskSearchPage {
   @Local results: Task[] = [];
   @Local loading: boolean = true;
   @Local loadError: string = '';
+
+  @Monitor('initialQuery', 'initialGlobal')
+  onQueryChanged(): void {
+    this.query = this.initialQuery;
+    this.global = this.initialGlobal;
+    this.limit = 80; this.refreshResults();
+    if (this.restored) { this.scroller.scrollTo({ xOffset: 0, yOffset: 0 }); }
+  }
 
   aboutToAppear(): void {
     this.query = this.initialQuery;
@@ -308,74 +315,10 @@ export struct TaskSearchPage {
     }
   }
 
-  private inlineScope(): boolean {
-    return appearanceInlineField(qhAppearance('search').layout('search'), this.searchWidth, this.largeFont);
-  }
-
-  @Builder
-  searchField() {
-    QhTextField({
-      value: this.query,
-      placeholder: this.global ? '搜索任务、清单或标签' :
-        (this.currentScope?.calendarWindow === undefined ? '搜索标题或描述' : '搜索任务或外部日程'),
-      dark: this.dark,
-      onValueChange: (value: string) => {
-        this.query = value;
-        this.limit = 80;
-        this.onQueryChange(value);
-        this.refreshResults();
-      }
-    })
-  }
-
-  @Builder
-  scopePicker(inline: boolean) {
-    Row({ space: QhSpacing.xs }) {
-      QhChip({
-        label: '当前范围', selected: !this.global, dark: this.dark, outlined: true,
-        onTap: () => { this.setGlobal(false); }
-      }).layoutWeight(1)
-      QhChip({
-        label: '全部清单', selected: this.global, dark: this.dark, outlined: true,
-        onTap: () => { this.setGlobal(true); }
-      }).layoutWeight(1)
-    }
-    .width(inline ? undefined : '100%')
-    .layoutWeight(inline ? 1 : 0)
-    .borderRadius(qhRole('search', 'segment').radius)
-    .backgroundColor(qhRole('search', 'segment').accent === '' ? qhColors(this.dark).canvas :
-      qhRoleColors(this.dark, 'search', 'segment').primarySoft)
-    .padding(QhSpacing.xxs)
-  }
-
   @Builder
   searchContent() {
     Column() {
-      QhTopBar({
-        title: '搜索',
-        subtitle: this.loading ? '正在读取范围…' : `${this.resultCount()} 个结果`,
-        dark: this.dark,
-        showBack: true,
-        showSearch: false,
-        showMore: false,
-        onBack: () => {
-          this.onClose();
-        }
-      })
       Column({ space: QhSpacing.md }) {
-        if (this.inlineScope()) {
-          Row({ space: qhRole('search', 'segment').gap }) {
-            Column() { this.searchField() }.layoutWeight(1)
-            this.scopePicker(true)
-          }
-          .width('100%')
-        } else {
-          Column({ space: qhRole('search', 'segment').gap }) {
-            this.searchField()
-            this.scopePicker(false)
-          }
-          .width('100%')
-        }
         Scroll(this.scroller) {
           Column() {
             if (this.loadError.length > 0) {

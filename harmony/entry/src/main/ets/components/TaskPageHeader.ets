@@ -26,6 +26,9 @@ export struct TaskPageHeader {
   @Monitor('page')
   updateAppearancePage(): void { this.appearancePage = this.page; }
 
+  @Param searching: boolean = false;
+  @Param inboxRail: boolean = false;
+  @Param namedFilter: boolean = false;
   @Param title: string = '';
   @Param dateLabel: string = '';
   @Param pendingCount: number = 0;
@@ -40,7 +43,9 @@ export struct TaskPageHeader {
   @Param largeFont: boolean = false;
   @Param palette: string | undefined = undefined;
   @Param boardSelected: boolean = false;
+  @Param showTemplates: boolean = false;
   @Param templateActions: boolean = false;
+  @Param backLabel: string = '返回搜索';
   @Param jumpActive: boolean = false;
   @Param actionsEnabled: boolean = true;
   @Param sortValue: string = '';
@@ -67,6 +72,13 @@ export struct TaskPageHeader {
       id: 'select', label: '多选任务', icon: 'checklist', enabled: this.actionsEnabled,
       transfersFocus: true, action: () => { this.onSelectTasks(); }
     }];
+    if (this.showTodayMeta && !this.searching) {
+      items.unshift({ id: 'review', label: '每周回顾', icon: 'calendar', transfersFocus: true, action: this.onWeeklyReview });
+    }
+    if (this.showFilter && !this.searching) {
+      items.unshift({ id: 'filter', label: this.namedFilter ? '编辑筛选器' : '筛选', icon: 'filter',
+        transfersFocus: true, action: this.onOpenFilter });
+    }
     if (this.sortValue.length > 0) {
       items.push({
         id: 'sort', label: '排序方式', icon: 'sort', value: this.sortValue, sectionStart: true,
@@ -78,8 +90,10 @@ export struct TaskPageHeader {
         id: 'saveTemplate', label: '保存为模板', icon: 'list', enabled: this.actionsEnabled,
         sectionStart: true, transfersFocus: true, action: this.onSaveTemplate
       });
+    }
+    if (this.showTemplates) {
       items.push({
-        id: 'applyTemplate', label: '套用模板', icon: 'folder_open', enabled: this.actionsEnabled,
+        id: 'applyTemplate', label: '清单模板', icon: 'folder_open', enabled: this.actionsEnabled,
         transfersFocus: true, action: this.onApplyTemplate
       });
     }
@@ -123,7 +137,7 @@ export struct TaskPageHeader {
     Row() {
       QhIconButton({
         icon: this.jumpActive ? 'arrow_back' : 'menu',
-        label: this.jumpActive ? '返回搜索' : '打开清单导航',
+        label: this.jumpActive ? this.backLabel : '打开清单导航',
         dark: this.dark,
         iconColor: qhColors(this.dark).ink,
         iconSize: QhControl.iconLg,
@@ -141,8 +155,8 @@ export struct TaskPageHeader {
         .textAlign(qhAppearance(this.appearancePage).layout('title') === 'centre' ? TextAlign.Center : TextAlign.Start)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
       QhIconButton({
-        icon: 'search',
-        label: '搜索任务',
+        icon: this.searching ? 'close' : 'search',
+        label: this.searching ? '关闭搜索' : '搜索任务',
         dark: this.dark,
         iconColor: qhColors(this.dark).ink,
         iconSize: QhControl.iconLg,
@@ -165,7 +179,7 @@ export struct TaskPageHeader {
     .height(QhControl.topBarHeight)
     .padding({ left: QhSpacing.xxs, right: QhSpacing.xs })
     .alignItems(VerticalAlign.Center)
-    if (this.showTodayMeta) {
+    if (this.showTodayMeta && !this.searching) {
       Row() {
         Text(this.dateLabel)
           .fontSize(QhType.labelLargeSize)
@@ -178,6 +192,8 @@ export struct TaskPageHeader {
           .lineHeight(QhType.labelMediumLine)
           .fontColor(qhColors(this.dark).muted)
           .maxLines(1)
+        QhIconButton({ icon: 'event_note', label: '安排今天', dark: this.dark,
+          onTap: this.onPlanToday })
       }
       .width('100%')
       .padding({
@@ -186,12 +202,6 @@ export struct TaskPageHeader {
         bottom: 10
       })
       .alignItems(VerticalAlign.Center)
-      Flex({ wrap: FlexWrap.Wrap }) {
-        QhTextButton({ label: '安排今天', dark: this.dark, isEnabled: this.actionsEnabled, onTap: this.onPlanToday })
-        QhTextButton({ label: '每周回顾', dark: this.dark, isEnabled: this.actionsEnabled, onTap: this.onWeeklyReview })
-      }
-      .width('100%')
-      .padding({ left: QhSpacing.sm })
     }
     if (this.templateActions) {
       Flex({ wrap: FlexWrap.Wrap }) {
@@ -207,7 +217,7 @@ export struct TaskPageHeader {
       .width('100%')
       .padding({ left: QhSpacing.lg, bottom: QhSpacing.xs })
     }
-    if (this.showFilter) {
+    if (this.inboxRail && !this.searching) {
       TaskFilterBar({
         criteria: this.criteria,
         projects: this.projects,

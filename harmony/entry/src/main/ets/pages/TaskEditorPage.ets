@@ -1,3 +1,9 @@
+import { replacingFirstReminder } from '../data/TaskScheduleDraft';
+import { QhCaretDocument } from '../components/QhCaretDocument';
+import { QhChecklistSheet } from '../components/QhChecklistSheet';
+import { QhTaskDetailSheet } from '../components/QhTaskDetailSheet';
+import { QuickAddDateTimeSheet } from '../components/QuickAddDateTimeSheet';
+import { QhMenu, QhMenuItem } from '../components/QhMenu';
 import { QhProgress } from '../components/QhPrimitives';
 import { qhAppearance, qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { BoardColumn, BoardColumnsData, OrganizerEntity, OrganizerKind } from '../data/OrganizerModels';
@@ -17,7 +23,6 @@ import { canSaveTask, cloneTask, todayIso } from '../data/TaskLogic';
 import {
   buildEditorSignature,
   editorDateLabel,
-  endDateAfterReschedule,
   normalizeIdList,
   projectTagIds,
   withTaskProject
@@ -30,7 +35,6 @@ import {
   decodeReminderTimes,
   encodeChecklistItems,
   encodeReminderTimes,
-  newChecklistId,
   withoutReminderTime,
   withReminderTime
 } from '../data/TaskJson';
@@ -98,11 +102,7 @@ export struct TaskEditorPage {
   @Local tags: TaskTag[] = [];
   @Local boardLayouts: OrganizerEntity[] = [];
   @Local taskOptions: Task[] = [];
-  @Local showDatePicker: boolean = false;
   @Local showDeadlinePicker: boolean = false;
-  @Local showTimePicker: boolean = false;
-  @Local showEndDatePicker: boolean = false;
-  @Local showEndTimePicker: boolean = false;
   @Local showReminderPicker: boolean = false;
   @Local showProjectPicker: boolean = false;
   @Local showCategoryPicker: boolean = false;
@@ -110,16 +110,32 @@ export struct TaskEditorPage {
   @Local showParentPicker: boolean = false;
   @Local showKanbanPicker: boolean = false;
   @Local showTagPicker: boolean = false;
-  @Local showRepeatSheet: boolean = false;
   @Local showDeleteDialog: boolean = false;
   @Local showDiscardDialog: boolean = false;
   @Local saveError: string = '';
   @Local saving: boolean = false;
   @Local baselineSignature: string = '';
-  private lastDirty: boolean = false;
+  @Event onBindBack: (handler: () => void) => void = (handler: () => void) => {};
+  @Local editing: boolean = false;
+  @Local hardwareEditing: boolean = false;
+  @Local fullRead: boolean = false;
+  @Local atTop: boolean = true;
+  @Local bodyHeight: number = 128;
+  @Local headHeight: number = QhControl.topBarHeight;
+  @Local toolsHeight: number = QhControl.minTouch;
+  @Local saveHeight: number = 0;
+  @Local showSchedule: boolean = false;
+  @Local showChecklist: boolean = false;
+  @Local showMore: boolean = false;
+  @Local showReminders: boolean = false;
+  @Local showLink: boolean = false;
+  @Local linkDraft: string = '';
+  private docScroller: Scroller = new Scroller();
+  @Local lastDirty: boolean = false;
   private newDraft: boolean = false;
 
   aboutToAppear(): void {
+    this.onBindBack(() => { this.back(); });
     if (this.draftTask !== undefined) {
       this.loadDraft(this.draftTask);
     } else {
@@ -231,6 +247,7 @@ export struct TaskEditorPage {
       this.boardLayouts = await repository.organizerEntities(OrganizerKind.boardColumns);
       this.taskOptions = await repository.getAllTasks();
       this.newDraft = true;
+      this.editing = true;
       this.loaded = true;
       this.setFieldsFromTask(draft);
       this.baselineSignature = '';
@@ -302,8 +319,28 @@ export struct TaskEditorPage {
     this.onDeleted();
   }
 
+  private back(): void {
+    if (this.showDiscardDialog) { this.showDiscardDialog = false; return; }
+    if (this.showDeleteDialog) { this.showDeleteDialog = false; return; }
+    if (this.showDeadlinePicker) { this.showDeadlinePicker = false; return; }
+    if (this.showReminderPicker) { this.showReminderPicker = false; return; }
+    if (this.showProjectPicker) { this.showProjectPicker = false; return; }
+    if (this.showPriorityPicker) { this.showPriorityPicker = false; return; }
+    if (this.showParentPicker) { this.showParentPicker = false; return; }
+    if (this.showKanbanPicker) { this.showKanbanPicker = false; return; }
+    if (this.showCategoryPicker) { this.showCategoryPicker = false; return; }
+    if (this.showTagPicker) { this.showTagPicker = false; return; }
+    if (this.showChecklist) { this.showChecklist = false; return; }
+    if (this.showSchedule) { this.showSchedule = false; return; }
+    if (this.showMore) { this.showMore = false; return; }
+    if (this.showLink) { this.showLink = false; return; }
+    if (this.showReminders) { this.showReminders = false; return; }
+    if (this.advancedOpen) { this.toggleAdvanced(false); return; }
+    this.requestDismiss();
+  }
+
   private requestDismiss(): void {
-    if (this.signature() !== this.baselineSignature) {
+    if (this.loaded && this.signature() !== this.baselineSignature) {
       this.showDiscardDialog = true;
     } else {
       this.onClose();
@@ -447,27 +484,9 @@ export struct TaskEditorPage {
     return editorDateLabel(this.scheduleDate, todayIso());
   }
 
-  private addChecklistItem(): void {
-    this.checklistItems = this.checklistItems.concat([
-      new ChecklistItem(newChecklistId(), '', false)
-    ]);
-    this.notifyDirty();
-  }
-
-  private updateChecklistTitle(id: string, title: string): void {
-    this.checklistItems = this.checklistItems.map((item: ChecklistItem) =>
-      item.id === id ? new ChecklistItem(item.id, title, item.completed) : item);
-    this.notifyDirty();
-  }
-
   private toggleChecklist(id: string, completed: boolean): void {
     this.checklistItems = this.checklistItems.map((item: ChecklistItem) =>
       item.id === id ? new ChecklistItem(item.id, item.title, completed) : item);
-    this.notifyDirty();
-  }
-
-  private removeChecklist(id: string): void {
-    this.checklistItems = this.checklistItems.filter((item: ChecklistItem) => item.id !== id);
     this.notifyDirty();
   }
 
@@ -536,6 +555,14 @@ export struct TaskEditorPage {
     .accessibilityText(this.projectName())
   }
 
+  private moreItems(): QhMenuItem[] {
+    const items: QhMenuItem[] = [{ id: 'attributes', label: '更多属性', icon: 'tune', transfersFocus: true,
+      action: () => { this.toggleAdvanced(true); } }];
+    if (!this.newDraft) { items.push({ id: 'delete', label: this.isRepeatOccurrence && !this.editWholeSeries ? '跳过本次' : '删除任务', icon: 'delete',
+      transfersFocus: true, action: () => { this.showDeleteDialog = true; } }); }
+    return items;
+  }
+
   @Builder
   editorHeader() {
     Column() {
@@ -550,7 +577,7 @@ export struct TaskEditorPage {
               this.toggleAdvanced(false);
             }
           })
-          Text(this.isRepeatOccurrence ? '更多设置 · 本次' : '更多设置')
+          Text(this.isRepeatOccurrence ? '更多属性 · 本次' : '更多属性')
             .layoutWeight(1)
             .fontSize(QhType.titleMediumSize)
             .lineHeight(QhType.titleMediumLine)
@@ -565,7 +592,7 @@ export struct TaskEditorPage {
         Row({ space: 0 }) {
           QhIconButton({
             icon: 'arrow_back',
-            label: '返回编辑',
+            label: this.editing ? '返回编辑' : '关闭任务详情',
             dark: this.dark,
             iconColor: qhColors(this.dark).mutedStrong,
             onTap: () => {
@@ -582,15 +609,8 @@ export struct TaskEditorPage {
               this.showPriorityPicker = true;
             }
           })
-          QhIconButton({
-            icon: 'more_vertical',
-            label: '更多设置',
-            dark: this.dark,
-            iconColor: qhColors(this.dark).ink,
-            onTap: () => {
-              this.toggleAdvanced(true);
-            }
-          })
+          QhMenu({ dark: this.dark, triggerId: 'task-detail-more', triggerLabel: '更多操作',
+            open: this.showMore, items: this.moreItems(), onVisibilityChange: (open: boolean) => { this.showMore = open; } })
         }
         .width('100%')
         .height(QhControl.topBarHeight)
@@ -637,172 +657,17 @@ export struct TaskEditorPage {
   }
 
   @Builder
-  dateAndCompletion() {
-    Row({ space: QhSpacing.xs }) {
-      QhTaskCheckbox({
-        checked: this.completed,
-        dark: this.dark,
-        primary: true,
-        isEnabled: !this.newDraft,
-        onCheckedChange: (checked: boolean) => {
-          this.completed = checked;
-          this.notifyDirty();
-        }
-      })
-      Row() {
-        TaskEditorDatePill({
-          icon: 'calendar',
-          label: this.dateLabel(),
-          selected: this.scheduleDate.length > 0,
-          dark: this.dark,
-          stretch: true,
-          onTap: () => {
-            this.showDatePicker = true;
-          }
-        })
-      }
-      .layoutWeight(1)
-      Row() {
-        TaskEditorDatePill({
-          icon: 'time',
-          label: this.scheduleTime.length > 0 ? this.scheduleTime : '设时间',
-          selected: this.scheduleTime.length > 0,
-          dark: this.dark,
-          stretch: true,
-          onTap: () => {
-            if (this.scheduleDate.length === 0) {
-              this.scheduleDate = todayIso();
-              this.notifyDirty();
-            }
-            this.showTimePicker = true;
-          }
-        })
-      }
-      .width(108)
-    }
-    .width('100%')
-    .alignItems(VerticalAlign.Center)
-  }
-
-  @Builder
-  repeatEntry() {
-    if (!this.isRepeatOccurrence) {
-      TaskEditorDatePill({
-        icon: 'repeat',
-        label: repeatRuleLabel(this.repeatJson),
-        selected: decodeRepeatRule(this.repeatJson).enabled,
-        dark: this.dark,
-        onTap: () => { this.showRepeatSheet = true; }
-      })
-    }
-  }
-
-  @Builder
-  titleInput() {
-    TextArea({
-      text: this.title,
-      placeholder: '准备做什么？'
-    })
-      .width('100%')
-      .constraintSize({ minHeight: QhControl.minTouch, maxHeight: 118 })
-      .fontSize(QhType.titleLargeSize)
-      .lineHeight(QhType.titleLargeLine)
-      .fontWeight(QhWeights.bold)
-      .fontColor(qhColors(this.dark).ink)
-      .placeholderColor(qhColors(this.dark).mutedStrong)
-      .caretColor(qhRoleColors(this.dark, 'editor', 'input').primary)
-      .selectedBackgroundColor(qhRoleColors(this.dark, 'editor', 'input').primarySoft)
-      .backgroundColor(qhColors(this.dark).transparent)
-      .border({ width: 0 })
-      .padding(0)
-      .margin({ top: 6, bottom: 4 })
-      .maxLength(200)
-      .minLines(1)
-      .maxLines(4)
-      .defaultFocus(this.newDraft)
-      .onChange((value: string) => {
-        this.title = value;
-        this.notifyDirty();
-      })
-  }
-
-  @Builder
-  noteInput() {
-    TextArea({
-      text: this.note,
-      placeholder: '描述（可选）'
-    })
-      .width('100%')
-      .constraintSize({ minHeight: 48, maxHeight: 132 })
-      .fontSize(QhType.bodyMediumSize)
-      .lineHeight(QhType.bodyMediumLine)
-      .fontColor(qhColors(this.dark).ink)
-      .placeholderColor(qhColors(this.dark).mutedStrong)
-      .caretColor(qhRoleColors(this.dark, 'editor', 'input').primary)
-      .selectedBackgroundColor(qhRoleColors(this.dark, 'editor', 'input').primarySoft)
-      .backgroundColor(qhColors(this.dark).transparent)
-      .border({ width: 0 })
-      .padding(0)
-      .margin({ top: 2, bottom: 4 })
-      .maxLength(1000)
-      .minLines(2)
-      .maxLines(5)
-      .onChange((value: string) => {
-        this.note = value;
-        this.notifyDirty();
-      })
-  }
-
-  @Builder
   checklistRows() {
-    if (this.checklistItems.length > 0) {
-      Column() {
-        ForEach(this.checklistItems, (item: ChecklistItem) => {
-          Row({ space: 2 }) {
-            QhTaskCheckbox({
-              checked: item.completed,
-              dark: this.dark,
-              primary: true,
-              onCheckedChange: (checked: boolean) => {
-                this.toggleChecklist(item.id, checked);
-              }
-            })
-            TextInput({ text: item.title, placeholder: '待办事项' })
-              .layoutWeight(1)
-              .height(42)
-              .fontSize(QhType.bodyMediumSize)
-              .fontColor(item.completed
-                ? qhColors(this.dark).muted
-                : qhColors(this.dark).ink)
-              .placeholderColor(qhColors(this.dark).mutedStrong)
-              .caretColor(qhRoleColors(this.dark, 'editor', 'input').primary)
-              .selectedBackgroundColor(qhRoleColors(this.dark, 'editor', 'input').primarySoft)
-              .backgroundColor(qhColors(this.dark).transparent)
-              .border({ width: 0 })
-              .padding(0)
-              .maxLength(300)
-              .onChange((value: string) => {
-                this.updateChecklistTitle(item.id, value);
-              })
-            QhIconButton({
-              icon: 'close',
-              label: '删除检查项',
-              dark: this.dark,
-              buttonSize: 36,
-              iconSize: 17,
-              onTap: () => {
-                this.removeChecklist(item.id);
-              }
-            })
-          }
-          .width('100%')
-          .constraintSize({ minHeight: 42 })
-          .alignItems(VerticalAlign.Center)
-        }, (item: ChecklistItem) => item.id)
-      }
-      .width('100%')
-      .padding({ top: 2 })
-    }
+    ForEach(this.checklistItems, (item: ChecklistItem) => {
+      Row({ space: QhSpacing.xs }) {
+        QhTaskCheckbox({ checked: item.completed, dark: this.dark,
+          onCheckedChange: (checked: boolean) => { this.toggleChecklist(item.id, checked); } })
+        Text(item.title).layoutWeight(1).fontSize(QhType.bodyMediumSize)
+          .decoration({ type: item.completed ? TextDecorationType.LineThrough : TextDecorationType.None })
+          .fontColor(item.completed ? qhColors(this.dark).mutedStrong : qhColors(this.dark).ink)
+          .onClick(() => { this.showChecklist = true; })
+      }.width('100%')
+    }, (item: ChecklistItem) => JSON.stringify(item))
   }
 
   @Builder
@@ -823,7 +688,7 @@ export struct TaskEditorPage {
           .borderRadius(qhRole('editor', 'chip').radius)
           .margin({ right: QhSpacing.xs, bottom: QhSpacing.xs })
           .onClick(() => {
-            this.toggleTag(tagId);
+            if (this.editing) { this.toggleTag(tagId); } else { this.showTagPicker = true; }
           })
           .accessibilityText(`#${this.tagName(tagId)}`)
         }, (tagId: string) => tagId)
@@ -834,90 +699,32 @@ export struct TaskEditorPage {
   }
 
   @Builder
-  editorSectionHeading(label: string) {
-    Text(label)
-      .fontSize(QhType.titleSmallSize)
-      .fontWeight(QhWeights.semibold)
-      .fontColor(qhRole('editor', 'heading').accent === '' ? qhColors(this.dark).ink
-        : qhRoleColors(this.dark, 'editor', 'heading').primary)
-  }
-
-  @Builder
-  scheduleBlock() {
-    this.dateAndCompletion()
-    Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
-      this.repeatEntry()
-      TaskEditorDatePill({
-        icon: 'flag',
-        label: this.deadlineDate.length > 0 ? `截止 ${this.deadlineDate}` : '截止日',
-        selected: this.deadlineDate.length > 0,
-        dark: this.dark,
-        onTap: () => { this.showDeadlinePicker = true; }
-      })
-        .margin({ left: QhSpacing.xs })
-      if (this.deadlineDate.length > 0) {
-        QhTextButton({
-          label: '清除截止日',
-          dark: this.dark,
-          onTap: () => {
-            this.deadlineDate = '';
-            this.notifyDirty();
-          }
-        })
-      }
-    }
-    .width('100%')
-    .margin({ top: QhSpacing.xs })
-  }
-
-  @Builder
   editorBody() {
-    Scroll() {
-      Column({ space: qhRole('editor', 'card').gap }) {
+    Scroll(this.docScroller) {
+      Column({ space: QhSpacing.xs }) {
         this.scopeBanner()
-        this.titleInput()
-        this.noteInput()
-        ForEach(qhOrder('editor'), (slot: string) => {
-          Column({ space: qhRole('editor', 'card').gap }) {
-            if (slot === 'checklist') {
-              this.editorSectionHeading('待办')
-              if (this.checklistItems.length > 0) {
-                QhProgress({ value: this.checklistItems.filter((item: ChecklistItem) => item.completed).length /
-                  this.checklistItems.length * 100, dark: this.dark })
-              }
-              this.checklistRows()
-            } else if (slot === 'schedule') {
-              this.editorSectionHeading('安排与提醒')
-              this.scheduleBlock()
-            } else {
-              this.editorSectionHeading('标签与更多属性')
-              this.selectedTags()
-            }
+        Row() {
+          QhCaretDocument({ value: this.title, hint: '准备做什么？', titleField: true, dark: this.dark, limit: 300,
+            onEdit: () => { this.editing = true; }, onKeyInput: () => { this.hardwareEditing = true; },
+          onValue: (value: string) => { this.title = value; this.notifyDirty(); } }).layoutWeight(1)
+          if (!this.newDraft) {
+            QhTaskCheckbox({ checked: this.completed, dark: this.dark, accessibilityLabel: '标记完成',
+              onCheckedChange: (value: boolean) => { this.completed = value; this.notifyDirty(); } })
           }
-          .width('100%')
-          .padding(qhRole('editor', 'card').gap)
-          .backgroundColor(qhColors(this.dark).canvas)
-          .borderRadius(qhRole('editor', 'card').radius)
-          .alignItems(HorizontalAlign.Start)
+        }.width('100%').alignItems(VerticalAlign.Top)
+        QhCaretDocument({ value: this.note, hint: this.editing ? '描述' : '添加描述', dark: this.dark,
+          onEdit: () => { this.editing = true; }, onKeyInput: () => { this.hardwareEditing = true; },
+          onValue: (value: string) => { this.note = value; this.notifyDirty(); } })
+        ForEach(qhOrder('editor'), (slot: string) => {
+          if (slot === 'checklist') { this.checklistRows() }
+          if (slot === 'tags') { this.selectedTags() }
         }, (slot: string) => slot)
-        if (this.saveError.length > 0) {
-          Text(this.saveError)
-            .width('100%')
-            .margin({ top: 8 })
-            .fontSize(QhType.bodySmallSize)
-            .fontColor(qhColors(this.dark).highRed)
-        }
-        Row().height(QhSpacing.sm)
-      }
-      .width('100%')
-      .padding({ left: 18, right: 18, top: 4, bottom: 4 })
-      .alignItems(HorizontalAlign.Start)
-    }
-    .layoutWeight(1)
-    .width('100%')
-    .align(Alignment.TopStart)
-    .scrollBar(BarState.Off)
-    .edgeEffect(EdgeEffect.Spring)
+        if (this.saveError) { Text(this.saveError).fontColor(qhColors(this.dark).highRed) }
+      }.width('100%').padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.xs, bottom: QhSpacing.xs })
+      .alignItems(HorizontalAlign.Start).onAreaChange((_old: Area, area: Area) => { this.bodyHeight = Number(area.height); })
+    }.width('100%').layoutWeight(1).align(Alignment.TopStart).scrollBar(BarState.Off)
+    .enableScrollInteraction(this.editing || this.fullRead)
+    .onDidScroll(() => { this.atTop = this.docScroller.currentOffset().yOffset <= 0.5; })
   }
 
   @Builder
@@ -949,87 +756,20 @@ export struct TaskEditorPage {
         this.advancedSelectRow('分类', this.categoryName(), () => {
           this.showCategoryPicker = true;
         })
-        this.advancedSelectRow('上级任务', this.parentLabel(), () => {
-          this.showParentPicker = true;
-        })
-        Row({ space: QhSpacing.xs }) {
-          TaskEditorDatePill({
-            icon: 'calendar',
-            label: this.endDate.length > 0 ? `至 ${this.endDate}` : '结束日期',
-            selected: this.endDate.length > 0,
-            dark: this.dark,
-            onTap: () => {
-              this.showEndDatePicker = true;
-            }
-          })
-          TaskEditorDatePill({
-            icon: 'reminder',
-            label: this.endTime.length > 0 ? this.endTime : '结束时间',
-            selected: this.endTime.length > 0,
-            dark: this.dark,
-            onTap: () => {
-              this.showEndTimePicker = true;
-            }
-          })
-          if (this.endDate.length > 0 || this.endTime.length > 0) {
-            QhTextButton({
-              label: '清除',
-              dark: this.dark,
-              onTap: () => {
-                this.endDate = '';
-                this.endTime = '';
-                this.notifyDirty();
-              }
-            })
+        this.advancedSelectRow('截止日', this.deadlineDate || '未设置', () => { this.showDeadlinePicker = true; })
+        if (this.deadlineDate) { QhTextButton({ label: '清除截止日', dark: this.dark,
+          onTap: () => { this.deadlineDate = ''; this.notifyDirty(); } }) }
+        this.advancedSelectRow('提醒', this.reminderTimes.length > 1 ? `${this.reminderTimes.length} 个提醒` : (this.reminderTimes[0] || '无'),
+          () => { this.showReminders = true; })
+        if (this.task.parentId || this.task.kanbanStatus || this.task.url) {
+          Text('关联信息').fontColor(qhColors(this.dark).mutedStrong)
+          if (this.task.parentId && (!this.isRepeatOccurrence || this.editWholeSeries)) {
+            this.advancedSelectRow('上级任务', this.parentLabel(), () => { this.showParentPicker = true; })
           }
+          if (this.task.kanbanStatus) { this.advancedSelectRow('看板列', this.kanbanLabel(), () => { this.showKanbanPicker = true; }) }
+          if (this.task.url) { this.advancedSelectRow('网页链接', this.url ? '编辑链接' : '未设置',
+            () => { this.linkDraft = this.url; this.showLink = true; }) }
         }
-        .width('100%')
-        .padding({ top: 4, bottom: 4 })
-        Row() {
-          Text('提醒')
-            .fontSize(QhType.bodyMediumSize)
-            .fontColor(qhColors(this.dark).mutedStrong)
-          Blank()
-          QhTextButton({
-            label: '添加',
-            dark: this.dark,
-            onTap: () => {
-              this.showReminderPicker = true;
-            }
-          })
-        }
-        .width('100%')
-        .constraintSize({ minHeight: 44 })
-        .alignItems(VerticalAlign.Center)
-        if (this.reminderTimes.length > 0) {
-          Flex({ wrap: FlexWrap.Wrap }) {
-            ForEach(this.reminderTimes, (time: string) => {
-              Text(`${time} ×`)
-                .fontSize(QhType.bodySmallSize)
-                .fontColor(qhColors(this.dark).primary)
-                .padding({ left: 6, right: 6, top: 4, bottom: 4 })
-                .onClick(() => {
-                  this.reminderTimes = decodeReminderTimes(
-                    withoutReminderTime(encodeReminderTimes(this.reminderTimes), time)
-                  );
-                  this.notifyDirty();
-                })
-            }, (time: string) => time)
-          }
-          .width('100%')
-        }
-        this.advancedSelectRow('看板', this.kanbanLabel(), () => {
-          this.showKanbanPicker = true;
-        })
-        QhTextField({
-          value: this.url,
-          placeholder: '网页链接',
-          dark: this.dark,
-          onValueChange: (value: string) => {
-            this.url = value;
-            this.notifyDirty();
-          }
-        }).margin({ top: QhSpacing.xs })
         if (!this.newDraft) {
           Row() {
             QhTextButton({
@@ -1092,37 +832,14 @@ export struct TaskEditorPage {
 
   @Builder
   editorToolbar() {
-    Column() {
-      Row()
-        .width('100%')
-        .height(QhBorder.hairline)
-        .backgroundColor(qhColors(this.dark).line)
-      Row({ space: QhSpacing.sm }) {
-        Blank()
-        this.toolbarAction(
-          'tag',
-          this.tagIds.length > 0 ? `标签 ${this.tagIds.length}` : '标签',
-          () => {
-            this.showTagPicker = true;
-          }
-        )
-        this.toolbarAction(
-          'checklist',
-          this.checklistItems.length > 0
-            ? `待办 ${this.checklistItems.length}`
-            : '待办',
-          () => {
-            this.addChecklistItem();
-          }
-        )
-        Blank()
-      }
-      .width('100%')
-      .height(58)
-      .alignItems(VerticalAlign.Center)
-    }
-    .width('100%')
-    .backgroundColor(qhColors(this.dark).surface)
+    Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.SpaceAround }) {
+      ForEach(qhOrder('editor'), (slot: string) => {
+        if (slot === 'schedule') { this.toolbarAction('calendar', this.scheduleDate ? this.dateLabel() : '日期与时间', () => { this.showSchedule = true; }) }
+        if (slot === 'tags') { this.toolbarAction('tag', this.tagIds.length ? `标签 ${this.tagIds.length}` : '标签', () => { this.showTagPicker = true; }) }
+        if (slot === 'checklist') { this.toolbarAction('checklist', this.checklistItems.length ? `待办 ${this.checklistItems.length}` : '待办', () => { this.showChecklist = true; }) }
+      }, (slot: string) => slot)
+    }.width('100%').padding(QhSpacing.xxs)
+    .onAreaChange((_old: Area, area: Area) => { this.toolsHeight = Number(area.height); })
   }
 
   @Builder
@@ -1141,22 +858,9 @@ export struct TaskEditorPage {
       })
     }
     .width('100%')
-    .padding({ left: 18, right: 18, top: QhSpacing.xs, bottom: 12 })
+    .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.xs, bottom: QhSpacing.sm })
+    .onAreaChange((_old: Area, area: Area) => { this.saveHeight = Number(area.height); })
     .backgroundColor(qhColors(this.dark).surface)
-  }
-
-  @Builder
-  dragHandle() {
-    Row() {
-      Row()
-        .width(36)
-        .height(4)
-        .borderRadius(2)
-        .backgroundColor(qhColors(this.dark).line)
-    }
-    .width('100%')
-    .height(20)
-    .justifyContent(FlexAlign.Center)
   }
 
   @Builder
@@ -1241,8 +945,7 @@ export struct TaskEditorPage {
   @Builder
   editorPanel() {
     Column() {
-      this.dragHandle()
-      this.editorHeader()
+      Column() { this.editorHeader() }.width('100%').onAreaChange((_old: Area, area: Area) => { this.headHeight = Number(area.height); })
       if (!this.loaded && !this.loadFailed) {
         Column({ space: QhSpacing.sm }) {
           Text('正在读取任务…')
@@ -1267,7 +970,7 @@ export struct TaskEditorPage {
         .layoutWeight(1)
         .justifyContent(FlexAlign.Center)
       } else {
-        if (qhAppearance('editor').layout('actions') === 'top') {
+        if ((this.editing || this.advancedOpen || this.lastDirty) && qhAppearance('editor').layout('actions') === 'top') {
           this.editorSaveBar()
         }
         if (this.advancedOpen) {
@@ -1276,13 +979,13 @@ export struct TaskEditorPage {
           this.editorBody()
           this.editorToolbar()
         }
-        if (qhAppearance('editor').layout('actions') === 'bottom') {
+        if ((this.editing || this.advancedOpen || this.lastDirty) && qhAppearance('editor').layout('actions') === 'bottom') {
           this.editorSaveBar()
         }
       }
     }
     .width('100%')
-    .height('95%')
+    .layoutWeight(1)
     .backgroundColor(qhColors(this.dark).surface)
     .borderRadius({ topLeft: qhRole('editor', 'sheet').radius, topRight: qhRole('editor', 'sheet').radius })
     .clip(true)
@@ -1405,113 +1108,6 @@ export struct TaskEditorPage {
       .width('100%')
       .height('100%')
     }
-    if (this.showDatePicker) {
-      Stack({ alignContent: Alignment.Center }) {
-        Column()
-          .width('100%')
-          .height('100%')
-          .backgroundColor(qhColors(this.dark).scrim)
-          .onClick(() => {
-            this.showDatePicker = false;
-          })
-        QhDatePickerDialog({
-          dark: this.dark,
-          initialDate: this.scheduleDate.length > 0 ? this.scheduleDate : todayIso(),
-          onDismiss: () => {
-            this.showDatePicker = false;
-          },
-          onSelect: (date: string) => {
-            this.showDatePicker = false;
-            try {
-              this.endDate = endDateAfterReschedule(this.scheduleDate, this.endDate, date);
-              this.scheduleDate = date;
-              this.notifyDirty();
-            } catch (error) {
-              this.saveError = '结束日期超出可用范围，请另选开始日期。';
-            }
-          }
-        })
-      }
-      .width('100%')
-      .height('100%')
-    }
-    if (this.showTimePicker) {
-      Stack({ alignContent: Alignment.Center }) {
-        Column()
-          .width('100%')
-          .height('100%')
-          .backgroundColor(qhColors(this.dark).scrim)
-          .onClick(() => {
-            this.showTimePicker = false;
-          })
-        QhTimePickerDialog({
-          dark: this.dark,
-          initialTime: this.scheduleTime.length > 0 ? this.scheduleTime : '18:00',
-          onDismiss: () => {
-            this.showTimePicker = false;
-          },
-          onSelect: (time: string) => {
-            this.scheduleTime = time;
-            this.notifyDirty();
-            this.showTimePicker = false;
-          }
-        })
-      }
-      .width('100%')
-      .height('100%')
-    }
-    if (this.showEndDatePicker) {
-      Stack({ alignContent: Alignment.Center }) {
-        Column()
-          .width('100%')
-          .height('100%')
-          .backgroundColor(qhColors(this.dark).scrim)
-          .onClick(() => {
-            this.showEndDatePicker = false;
-          })
-        QhDatePickerDialog({
-          dark: this.dark,
-          initialDate: this.endDate.length > 0
-            ? this.endDate
-            : (this.scheduleDate.length > 0 ? this.scheduleDate : todayIso()),
-          onDismiss: () => {
-            this.showEndDatePicker = false;
-          },
-          onSelect: (date: string) => {
-            this.endDate = date;
-            this.notifyDirty();
-            this.showEndDatePicker = false;
-          }
-        })
-      }
-      .width('100%')
-      .height('100%')
-    }
-    if (this.showEndTimePicker) {
-      Stack({ alignContent: Alignment.Center }) {
-        Column()
-          .width('100%')
-          .height('100%')
-          .backgroundColor(qhColors(this.dark).scrim)
-          .onClick(() => {
-            this.showEndTimePicker = false;
-          })
-        QhTimePickerDialog({
-          dark: this.dark,
-          initialTime: this.endTime.length > 0 ? this.endTime : '17:00',
-          onDismiss: () => {
-            this.showEndTimePicker = false;
-          },
-          onSelect: (time: string) => {
-            this.endTime = time;
-            this.notifyDirty();
-            this.showEndTimePicker = false;
-          }
-        })
-      }
-      .width('100%')
-      .height('100%')
-    }
     if (this.showReminderPicker) {
       Stack({ alignContent: Alignment.Center }) {
         Column()
@@ -1604,37 +1200,52 @@ export struct TaskEditorPage {
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      Column()
-        .width('100%')
-        .height('100%')
-        .backgroundColor(qhColors(this.dark).scrim)
-        .onClick(() => {
-          if (this.advancedOpen) {
-            this.toggleAdvanced(false);
-          } else {
-            this.requestDismiss();
-          }
-        })
-      this.editorPanel()
+      QhTaskDetailSheet({ dark: this.dark, editing: this.editing || this.advancedOpen, atDocumentStart: this.atTop,
+        expandImmediately: this.advancedOpen || this.newDraft || this.hardwareEditing,
+        documentHeight: this.headHeight + this.bodyHeight + this.toolsHeight + (this.lastDirty ? this.saveHeight : 0),
+        onBack: () => { this.back(); }, onScrollable: (full: boolean) => { this.fullRead = full; },
+        content: () => { this.editorPanel() } })
+      if (this.showReminders || this.showLink) {
+        Stack({ alignContent: Alignment.Center }) {
+          Column().width('100%').height('100%').backgroundColor(qhColors(this.dark).scrim).onClick(() => { this.back(); })
+          Column({ space: QhSpacing.sm }) {
+            if (this.showReminders) {
+              Text('提醒').fontSize(QhType.titleMediumSize).fontColor(qhColors(this.dark).ink)
+              ForEach(this.reminderTimes, (time: string) => {
+                Row() { Text(time).layoutWeight(1).fontColor(qhColors(this.dark).ink)
+                  QhIconButton({ icon: 'close', label: `移除提醒 ${time}`, dark: this.dark, onTap: () => {
+                    this.reminderTimes = this.reminderTimes.filter((v: string) => v !== time); this.notifyDirty(); } })
+                }.width('100%')
+              }, (time: string) => time)
+              QhTextButton({ label: '添加提醒', dark: this.dark, onTap: () => { this.showReminderPicker = true; } })
+            } else {
+              QhTextField({ value: this.linkDraft, placeholder: '网页链接', dark: this.dark, onValueChange: (value: string) => { this.linkDraft = value; } })
+            }
+            QhTextButton({ label: '完成', dark: this.dark, onTap: () => {
+              if (this.showLink) { this.url = this.linkDraft; this.notifyDirty(); }
+              this.showLink = false; this.showReminders = false; } })
+          }.width('86%').constraintSize({ maxWidth: 400 }).padding(QhSpacing.md).borderRadius(QhRadius.lg).backgroundColor(qhColors(this.dark).surface)
+        }.width('100%').height('100%')
+      }
+      if (this.showSchedule) {
+        QuickAddDateTimeSheet({ dark: this.dark, initialDate: this.scheduleDate, initialTime: this.scheduleTime,
+          initialEndDate: this.endDate, initialEndTime: this.endTime, initialReminder: this.reminderTimes[0] || '', initialRepeatJson: this.repeatJson,
+          allowRepeat: !this.isRepeatOccurrence || this.editWholeSeries, initialAllDay: this.endDate.length > 0 && !this.scheduleTime && !this.endTime,
+          onClose: () => { this.showSchedule = false; },
+          onApply: (date: string, time: string, end: string, endTime: string, reminder: string, repeat: string, allDay: boolean) => {
+            this.scheduleDate = date; this.scheduleTime = time; this.endDate = end; this.endTime = endTime;
+            this.reminderTimes = replacingFirstReminder(this.reminderTimes, reminder);
+            if (!this.isRepeatOccurrence || this.editWholeSeries) { this.repeatJson = repeat; }
+            this.showSchedule = false; this.notifyDirty(); } })
+      }
+      if (this.showChecklist) {
+        QhChecklistSheet({ items: this.checklistItems, dark: this.dark, onClose: () => { this.showChecklist = false; },
+          onApply: (items: ChecklistItem[]) => { this.checklistItems = items; this.showChecklist = false; this.notifyDirty(); } })
+      }
       this.choiceOverlays()
       this.dateTimeOverlays()
       if (this.showTagPicker) {
         this.tagPicker()
-      }
-      if (this.showRepeatSheet) {
-        RepeatSettingsSheet({
-          baseDate: this.scheduleDate.length > 0 ? this.scheduleDate : todayIso(),
-          initialJson: this.repeatJson,
-          dark: this.dark,
-          onClose: () => {
-            this.showRepeatSheet = false;
-          },
-          onSave: (repeatJson: string) => {
-            this.repeatJson = repeatJson;
-            this.notifyDirty();
-            this.showRepeatSheet = false;
-          }
-        })
       }
       this.dialogs()
     }
@@ -1645,48 +1256,5 @@ export struct TaskEditorPage {
         .combine(TransitionEffect.translate({ y: 48 }))
         .animation({ duration: QhMotion.sheetMs, curve: Curve.FastOutSlowIn })
     )
-  }
-}
-
-@ComponentV2
-struct TaskEditorDatePill {
-  @Param icon: string = 'calendar';
-  @Param label: string = '';
-  @Param selected: boolean = false;
-  @Param dark: boolean = false;
-  @Param stretch: boolean = false;
-  @Event onTap: () => void = () => {};
-
-  build() {
-    Row({ space: 6 }) {
-      QhIcon({
-        name: this.icon,
-        color: this.selected
-          ? qhAccentContent(qhColors(this.dark), this.dark)
-          : qhColors(this.dark).mutedStrong,
-        iconSize: 17
-      })
-      Text(this.label)
-        .minFontSize(9)
-        .maxFontSize(QhType.labelLargeSize)
-        .lineHeight(QhType.labelLargeLine)
-        .fontWeight(QhWeights.medium)
-        .fontColor(this.selected
-          ? qhAccentContent(qhColors(this.dark), this.dark)
-          : qhColors(this.dark).mutedStrong)
-        .maxLines(2)
-    }
-    .width(this.stretch ? '100%' : undefined)
-    .constraintSize({ minHeight: QhControl.minTouch })
-    .padding({ left: 10, right: 10, top: 6, bottom: 6 })
-    .alignItems(VerticalAlign.Center)
-    .backgroundColor(this.selected
-      ? qhColors(this.dark).primarySoft
-      : qhColors(this.dark).canvas)
-    .borderRadius(QhRadius.md)
-    .onClick(() => {
-      this.onTap();
-    })
-    .accessibilityText(this.label)
   }
 }

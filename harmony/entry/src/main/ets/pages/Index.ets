@@ -1,3 +1,8 @@
+import { QhChildPage } from '../components/QhChildPage';
+import { QhInlineSearchBar } from '../components/QhInlineSearchBar';
+import { resolveTaskHome } from '../data/TaskHome';
+import { SyncSettingsPage } from './SyncSettingsPage';
+import { QhSettingsHome } from '../components/QhSettingsHome';
 import { AppearancePage } from './AppearancePage';
 import { AppearanceRules, appearanceDevicePreferences, parseAppearanceRules } from '../theme/AppearanceRules';
 import { persistAppearanceProfile, readAppearanceProfile } from '../theme/AppearancePreferences';
@@ -29,6 +34,7 @@ import { QhBottomBar, QhTopBar } from '../components/QhNavigation';
 import {
   QhButton,
   QhFloatingActionButton,
+  QhTextButton,
   QhIconButton
 } from '../components/QhPrimitives';
 import { requestQhFocus } from '../components/QhFocus';
@@ -118,7 +124,6 @@ import {
   FormLaunchTarget
 } from '../data/FormLaunchIntents';
 import {
-  buildMatrixBoard,
   filterMatrixTasksByCategories,
   shiftMonth,
   shiftSelectedDateMonth
@@ -173,12 +178,14 @@ import {
 import {
   QhBorder,
   QhColors,
+  QhRadius,
   QhControl,
   QhMotion,
   QhSpacing,
   QhType,
   qhAccentContent,
   qhColors,
+  setSystemAccent,
   setThemePalette
 } from '../theme/QinghuiTheme';
 
@@ -202,13 +209,26 @@ interface TaskBatchRequest {
 @Entry
 @ComponentV2
 struct Index {
+  private editorBack: (() => void) | undefined = undefined;
+  @Local hiddenFilters: string[] = [];
+  private homeWorkspace: string = '';
+  private homeGeneration: number = -1;
+  @Local homeCategory: string = '';
+  private drawerScrollY: number = 0;
+  @Local accountLabel: string = '';
+  @Local workspaceLabel: string = '';
   private pathStack: NavPathStack = new NavPathStack();
   private readonly taskChangeListener: TaskChangeListener =
     (event: TaskChangeEvent): void => {
       if (event.reason === 'account-data-cleared') {
         this.resetTaskSelection();
+        this.managerOrigin = undefined;
         this.searchJump = undefined;
         this.searchJumpActive = false;
+        this.searchOpen = false;
+        this.activeFilterId = '';
+        this.homeCategory = '';
+        this.taskFilterCriteria = new TaskFilterCriteria();
         this.searchOffset = 0;
         this.searchQuery = '';
         this.searchGlobal = true;
@@ -319,6 +339,8 @@ struct Index {
   @Local activeSection: string = MainSection.tasks;
   @Local mainSections: string[] = MainSection.defaults();
   @Local drawerOpen: boolean = false;
+  @Local drawerWidth: number = 328;
+  @Local managerOrigin: SearchJumpState | undefined = undefined;
   @Local drawerProgress: number = 0;
   @Local drawerDragging: boolean = false;
   @Local headerMenuOpen: boolean = false;
@@ -356,6 +378,7 @@ struct Index {
   @Local activeFilterId: string = '';
   @Local savedFilters: SavedTaskFilter[] = [];
   @Local taskFilterSheetOpen: boolean = false;
+  @Local searchOpen: boolean = false;
   @Local searchQuery: string = '';
   @Local searchGlobal: boolean = true;
   @Local searchJumpActive: boolean = false;
@@ -437,7 +460,11 @@ struct Index {
 
   @Monitor('drawerOpen')
   onDrawerOpenChanged(): void {
-    const target = this.drawerOpen ? 1 : 0;
+    this.settleDrawer(this.drawerOpen);
+  }
+
+  private settleDrawer(open: boolean): void {
+    const target = open ? 1 : 0;
     animateTo({
       duration: QhMotion.emphasizedMs,
       curve: Curve.FastOutSlowIn
@@ -447,7 +474,7 @@ struct Index {
   }
 
   private drawerCanStartFromEdge(): boolean {
-    return this.activeSection === MainSection.tasks &&
+    return !this.searchOpen && this.managerOrigin === undefined &&
       !this.drawerOpen &&
       !this.drawerDragging &&
       this.drawerProgress < 0.01 &&
@@ -473,7 +500,7 @@ struct Index {
     if (!this.drawerDragging) {
       return;
     }
-    this.drawerProgress = Math.max(0, Math.min(1, offsetX / 328));
+    this.drawerProgress = Math.max(0, Math.min(1, offsetX / this.drawerWidth));
   }
 
   private finishDrawerEdgeDrag(offsetX: number, velocityX: number): void {
@@ -482,11 +509,7 @@ struct Index {
     }
     this.drawerDragging = false;
     const open = offsetX >= 72 || velocityX >= 350;
-    if (open) {
-      this.drawerOpen = true;
-    } else {
-      this.drawerOpen = false;
-    }
+    if (open) { this.drawerOpen = true; } else { this.settleDrawer(false); }
   }
 
   private beginDrawerCloseDrag(): void {
@@ -497,10 +520,10 @@ struct Index {
   }
 
   private updateDrawerCloseDrag(offsetX: number): void {
-    if (!this.drawerDragging || offsetX > 0) {
+    if (!this.drawerDragging) {
       return;
     }
-    this.drawerProgress = Math.max(0, Math.min(1, 1 + offsetX / 328));
+    this.drawerProgress = Math.max(0, Math.min(1, 1 + offsetX / this.drawerWidth));
   }
 
   private finishDrawerCloseDrag(offsetX: number, velocityX: number): void {
@@ -513,12 +536,7 @@ struct Index {
       this.drawerOpen = false;
       return;
     }
-    animateTo({
-      duration: QhMotion.emphasizedMs,
-      curve: Curve.FastOutSlowIn
-    }, () => {
-      this.drawerProgress = 1;
-    });
+    this.settleDrawer(true);
   }
 
   onPageShow(): void {
@@ -574,20 +592,8 @@ struct Index {
       this.cancelTaskSelection();
       return true;
     }
-    if (this.editorDiscardOpen) {
-      this.editorDiscardOpen = false;
-      return true;
-    }
-    if (this.editorOpen && this.editorAdvancedOpen) {
-      this.editorAdvancedOpen = false;
-      return true;
-    }
     if (this.editorOpen) {
-      if (this.editorDirty) {
-        this.editorDiscardOpen = true;
-      } else {
-        this.closeEditor();
-      }
+      if (this.editorBack) { this.editorBack(); } else { this.closeEditor(); }
       return true;
     }
     if (this.quickAddOpen) {
@@ -595,7 +601,7 @@ struct Index {
       this.consumePendingLaunches();
       return true;
     }
-    if (this.activeSection === MainSection.calendar && this.calendarExpandedDate.length > 0) {
+    if (this.pathStack.size() === 0 && !this.drawerOpen && !this.searchOpen && this.activeSection === MainSection.calendar && this.calendarExpandedDate.length > 0) {
       this.updateCalendarExpanded('');
       return true;
     }
@@ -617,10 +623,12 @@ struct Index {
       this.pathStack.pop();
       return true;
     }
+    if (this.searchOpen) { this.closeTaskSearch(); return true; }
     if (this.searchJumpActive) {
       this.returnFromSearchJump();
       return true;
     }
+    if (this.managerOrigin !== undefined) { this.returnToFilterManager(); return true; }
     return false;
   }
 
@@ -689,7 +697,15 @@ struct Index {
     }
   }
 
+  private systemAccent(): string {
+    try {
+      const value = this.getUIContext().getHostContext()?.resourceManager.getColorSync($r('sys.color.ohos_id_color_activated').id);
+      return value === undefined ? '' : '#' + (value & 0xFFFFFF).toString(16).padStart(6, '0');
+    } catch (_) { return ''; }
+  }
+
   private applyAppearance(): void {
+    setSystemAccent(this.dynamicColor ? this.systemAccent() : '');
     this.dark = this.resolveDark(this.themeMode);
     const mode = this.themeMode === ThemeMode.system ? ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET :
       (this.dark ? ConfigurationConstant.ColorMode.COLOR_MODE_DARK : ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT);
@@ -968,6 +984,23 @@ struct Index {
       this.categories,
       this.tags
     );
+    const generation = repository.accountGeneration;
+    if (generation !== this.homeGeneration) {
+      const account = await HttpSettingsStore.shared().getAccount();
+      const workspace = account?.workspaceId ?? '';
+      const home = await AppPreferences.shared().taskHome(workspace);
+      const hidden = await AppPreferences.shared().hiddenDrawerFilters(workspace);
+      if (generation !== repository.accountGeneration) { return; }
+      this.homeGeneration = generation;
+      this.homeWorkspace = workspace;
+      this.accountLabel = account?.displayName || account?.email || '';
+      this.workspaceLabel = account?.workspaceName ?? '';
+      this.hiddenFilters = hidden;
+      this.restoreTaskHome(home);
+    } else if (!this.searchJumpActive && this.homeKey() !== '' && !this.validTaskHome()) {
+      this.restoreTaskHome('today');
+      this.rememberTaskHome();
+    }
     this.reconcileTaskFilter();
     if (this.calendarCategoryId !== 'all' &&
       !this.categories.some((category: TaskCategory) => category.id === this.calendarCategoryId)) {
@@ -1035,6 +1068,16 @@ struct Index {
     }
   }
 
+  private locallySearched(tasks: Task[]): Task[] {
+    const text = this.searchOpen && !this.searchGlobal ? this.searchQuery.trim().toLocaleLowerCase() : '';
+    return text ? tasks.filter((task: Task) => (task.title + '\n' + task.note).toLocaleLowerCase().includes(text)) : tasks;
+  }
+
+  private workspaceResults(): boolean {
+    return this.searchOpen && (this.searchGlobal || this.activeSection === MainSection.profile ||
+      (this.activeSection === MainSection.calendar && this.searchQuery.trim().length > 0));
+  }
+
   private projectCurrentTaskView(today: string): void {
     const pageCriteria = new TaskFilterCriteria(
       this.taskFilterCriteria.projectId,
@@ -1044,15 +1087,16 @@ struct Index {
       this.taskFilterCriteria.dateScope,
       this.activeFilterId.length === 0 ? true : this.taskFilterCriteria.includeCompleted
     );
+    const projectedTasks = this.locallySearched(this.tasks);
     const data = buildFilteredTaskPageViewData(
-      this.tasks,
+      projectedTasks,
       this.selectedView,
       pageCriteria,
       today
     );
     if (this.selectedView.type === TaskView.today && this.activeFilterId.length === 0 &&
       this.todayPlanDate === today) {
-      addHandPickedTasks(data, this.tasks, this.projects, this.todayPlan);
+      addHandPickedTasks(data, projectedTasks, this.projects, this.todayPlan);
     }
     if (this.taskOrderProjectId().length > 0) {
       applyTaskListSort(data, this.taskSortMode);
@@ -1284,11 +1328,52 @@ struct Index {
   }
 
   private persistTaskFilterState(): void {
+    if (this.searchJumpActive || this.managerOrigin !== undefined) { return; }
     AppPreferences.shared().setTaskFilterState(
       this.activeFilterId,
       this.taskFilterCriteria
     ).catch(() => {
       console.error('QH task filter state save failed');
+    });
+  }
+
+  private homeKey(): string {
+    if (this.activeFilterId) { return 'filter:' + this.activeFilterId; }
+    if (this.homeCategory) { return 'category:' + this.homeCategory; }
+    if (this.selectedView.type === TaskView.project) { return 'project:' + this.selectedView.projectId; }
+    return this.selectedView.type;
+  }
+
+  private validTaskHome(): boolean {
+    if (this.activeFilterId) { return this.savedFilters.some((f: SavedTaskFilter) => f.id === this.activeFilterId && !f.deleted); }
+    if (this.homeCategory) { return this.categories.some((c: TaskCategory) => c.id === this.homeCategory); }
+    return this.selectedView.type !== TaskView.project || this.projects.some((p: TaskProject) => p.id === this.selectedView.projectId && !p.archived);
+  }
+
+  private restoreTaskHome(key: string): void {
+    const resolved = resolveTaskHome(key, this.projects, this.categories, this.savedFilters);
+    this.selectedView = resolved.view;
+    this.homeCategory = resolved.categoryId;
+    this.activeFilterId = resolved.filterId;
+    this.taskFilterCriteria = resolved.criteria;
+    if (key !== '' || this.activeFilterId !== '') {
+      this.activeSection = MainSection.tasks;
+      this.bottomSelected = Math.max(0, this.mainSections.indexOf(this.activeSection));
+    }
+  }
+
+  private async setFilterVisibility(key: string, visible: boolean): Promise<void> {
+    const next = this.hiddenFilters.filter((value: string) => value !== key);
+    if (!visible) { next.push(key); }
+    this.hiddenFilters = next;
+    try { await AppPreferences.shared().setHiddenDrawerFilters(this.homeWorkspace, next); }
+    catch (_) { this.showSnackbar('侧栏设置保存失败', '', ''); }
+  }
+
+  private rememberTaskHome(): void {
+    if (this.homeGeneration !== TaskRepository.shared().accountGeneration || this.searchJumpActive || this.managerOrigin !== undefined) { return; }
+    AppPreferences.shared().setTaskHome(this.homeWorkspace, this.homeKey()).catch(() => {
+      this.showSnackbar('主页保存失败，请重新选择', '', '');
     });
   }
 
@@ -1305,6 +1390,7 @@ struct Index {
     this.bottomSelected = Math.max(0, this.mainSections.indexOf(this.activeSection));
     this.drawerOpen = false;
     this.headerMenuOpen = false;
+    this.rememberTaskHome();
     try {
       await this.reload();
     } catch (error) {
@@ -1344,7 +1430,8 @@ struct Index {
       false
     );
     this.persistTaskFilterState();
-    await this.selectView(TaskView.inboxView());
+    this.homeCategory = categoryId;
+    await this.selectView(TaskView.allView());
   }
 
   private openCompletedFromDrawer(): void {
@@ -1355,12 +1442,6 @@ struct Index {
   private matrixListTasks(): Task[] {
     const tasks = filterTaskListsAndTags(this.tasks, this.matrixProjectId, this.matrixTagId);
     return this.matrixPriority === 'all' ? tasks : tasks.filter((task: Task) => task.priority === this.matrixPriority);
-  }
-
-  private matrixSubtitle(): string {
-    const tasks = filterMatrixTasksByCategories(this.matrixListTasks(), this.matrixCategoryIds);
-    const count = buildMatrixBoard(tasks, todayIso()).totalTasks;
-    return `${count} 项待整理 · 高/中优先级重要 · 3 天内到期紧急`;
   }
 
   private calendarFilterActive(): boolean {
@@ -1771,6 +1852,9 @@ struct Index {
   }
 
   private closeEditor(): void {
+    const names = this.pathStack.getAllPathName();
+    if (names[names.length - 1] === 'taskDetail') { this.pathStack.pop(); }
+    this.editorBack = undefined;
     this.setEditorOpen(false);
     this.editorDraftTask = undefined;
     this.editorAdvancedOpen = false;
@@ -1778,7 +1862,7 @@ struct Index {
     this.editorDiscardOpen = false;
     if (this.restoreSearchAfterEditor) {
       this.restoreSearchAfterEditor = false;
-      this.pathStack.pushPathByName('search', '', true);
+      this.searchOpen = true;
     }
     this.consumePendingLaunches();
   }
@@ -1933,14 +2017,41 @@ struct Index {
     });
   }
 
+  private viewManagedFilter(filter: SavedTaskFilter): void {
+    this.managerOrigin = new SearchJumpState(this.selectedView, this.taskFilterCriteria.clone(), this.activeFilterId,
+      this.taskViewScroller.offset()?.yOffset ?? 0, this.completedExpanded, this.activeSection, this.homeCategory);
+    this.pathStack.pop(false);
+    this.applySavedTaskFilter(filter);
+  }
+
+  private restoreManagerOrigin(): void {
+    const origin = this.managerOrigin;
+    if (!origin) { return; }
+    this.managerOrigin = undefined;
+    this.selectedView = origin.view;
+    this.taskFilterCriteria = origin.criteria;
+    this.activeFilterId = origin.filterId;
+    this.homeCategory = origin.categoryId;
+    this.activeSection = origin.section;
+    this.bottomSelected = Math.max(0, this.mainSections.indexOf(origin.section));
+    this.completedExpanded = origin.completedExpanded;
+    this.reconcileTaskFilter();
+    this.projectCurrentTaskView(todayIso());
+    this.taskViewScroller.scrollTo({ xOffset: 0, yOffset: origin.scrollOffset });
+  }
+
+  private returnToFilterManager(): void {
+    this.restoreManagerOrigin();
+    this.pathStack.pushPathByName('management', 'filters', true);
+  }
+
   private openManagement(): void {
     this.drawerOpen = false;
     this.pathStack.pushPathByName('management', '', true);
   }
 
-  private closeManagement(): void {
-    this.pathStack.pop();
-    this.drawerOpen = true;
+  private closeManagement(animated: boolean = true): void {
+    this.pathStack.pop(animated);
     this.reload().catch(() => {
       this.showSnackbar('管理结果刷新失败，请重试。', '', '');
     });
@@ -1950,8 +2061,8 @@ struct Index {
     this.pathStack.pushPathByName('completed', '', true);
   }
 
-  private closeCompletedArchive(): void {
-    this.pathStack.pop();
+  private closeCompletedArchive(animated: boolean = true): void {
+    this.pathStack.pop(animated);
     this.reload().catch(() => {
       this.showSnackbar('已完成任务刷新失败，请重试。', '', '');
     });
@@ -1986,6 +2097,7 @@ struct Index {
   }
 
   private async applySavedTaskFilter(filter: SavedTaskFilter): Promise<void> {
+    this.homeCategory = '';
     this.activeFilterId = filter.id;
     this.taskFilterCriteria = sanitizeFilterCriteria(
       filter.criteria,
@@ -1997,6 +2109,7 @@ struct Index {
     this.activeSection = MainSection.tasks;
     this.bottomSelected = Math.max(0, this.mainSections.indexOf(this.activeSection));
     this.drawerOpen = false;
+    this.rememberTaskHome();
     this.persistTaskFilterState();
     try {
       await this.reload();
@@ -2042,7 +2155,10 @@ struct Index {
           false
         );
       const saved = await TaskRepository.shared().upsertTaskFilter(filter);
+      this.homeCategory = '';
+      this.selectedView = TaskView.allView();
       this.activeFilterId = saved.id;
+      this.rememberTaskHome();
       this.taskFilterCriteria = sanitizeFilterCriteria(
         saved.criteria,
         this.projects,
@@ -2064,7 +2180,7 @@ struct Index {
     }
     try {
       await TaskRepository.shared().deleteTaskFilter(this.activeFilterId);
-      this.activeFilterId = '';
+      this.restoreTaskHome('today'); this.rememberTaskHome();
       this.taskFilterCriteria = new TaskFilterCriteria();
       this.setTaskFilterOpen(false);
       this.persistTaskFilterState();
@@ -2110,7 +2226,13 @@ struct Index {
       searchTasksForView(tasks, view, criteria, completedMode, '', today, projects, dayPlan));
   }
 
+  private openChildTask(task: Task): void {
+    this.openEditorById(task.id);
+    this.pathStack.pushPathByName('taskDetail', task.id, true);
+  }
+
   private openTaskSearch(): void {
+    if (this.searchOpen) { this.closeTaskSearch(); return; }
     this.headerMenuOpen = false;
     this.drawerOpen = false;
     this.searchQuery = '';
@@ -2120,7 +2242,7 @@ struct Index {
     this.searchToday = todayIso();
     this.searchScope = this.currentTaskSearchScope(this.searchToday);
     this.restoreSearchAfterEditor = false;
-    this.pathStack.pushPathByName('search', '', true);
+    this.searchOpen = true;
   }
 
   private closeTaskSearch(): void {
@@ -2129,7 +2251,10 @@ struct Index {
       return;
     }
     this.restoreSearchAfterEditor = false;
-    this.pathStack.pop();
+    this.searchOpen = false;
+    this.searchQuery = '';
+    this.projectCurrentTaskView(todayIso());
+    this.searchOffset = 0;
     if (this.activeSection === MainSection.calendar) {
       requestQhFocus(this.getUIContext(), CALENDAR_MENU_TRIGGER);
     }
@@ -2138,9 +2263,6 @@ struct Index {
   private openSearchedTask(taskId: string, offset: number): void {
     this.searchOffset = offset;
     this.restoreSearchAfterEditor = true;
-    if (this.pathStack.size() > 0) {
-      this.pathStack.pop();
-    }
     this.openEditorById(taskId);
   }
 
@@ -2151,13 +2273,14 @@ struct Index {
     }
     if (!this.searchJumpActive) {
       this.searchJump = new SearchJumpState(this.selectedView, this.taskFilterCriteria, this.activeFilterId,
-        this.taskViewScroller.offset()?.yOffset ?? 0, this.completedExpanded, this.activeSection);
+        this.taskViewScroller.offset()?.yOffset ?? 0, this.completedExpanded, this.activeSection, this.homeCategory);
     }
     this.searchJumpActive = true;
+    this.homeCategory = '';
     this.searchOffset = offset;
     this.activeFilterId = '';
     this.taskFilterCriteria = new TaskFilterCriteria('all', 'all', tagId || 'all');
-    this.pathStack.pop();
+    this.searchOpen = false;
     await this.selectView(projectId === 'inbox' ? TaskView.inboxView() : TaskView.projectView(projectId, project.name));
     this.taskViewScroller.scrollTo({ xOffset: 0, yOffset: 0 });
   }
@@ -2165,13 +2288,14 @@ struct Index {
   private async returnFromSearchJump(): Promise<void> {
     const previous = this.searchJump;
     this.searchJump = undefined;
-    this.searchJumpActive = false;
     if (previous === undefined) {
       return;
     }
+    this.homeCategory = previous.categoryId;
     this.taskFilterCriteria = previous.criteria;
     this.completedExpanded = previous.completedExpanded;
     await this.selectView(previous.view);
+    this.searchJumpActive = false;
     this.activeFilterId = previous.filterId;
     this.activeSection = previous.section;
     this.bottomSelected = Math.max(0, this.mainSections.indexOf(this.activeSection));
@@ -2179,7 +2303,7 @@ struct Index {
     this.persistTaskFilterState();
     setTimeout(() => {
       this.taskViewScroller.scrollTo({ xOffset: 0, yOffset: previous.scrollOffset });
-      this.pathStack.pushPathByName('search', '', true);
+      this.searchOpen = true;
     }, 40);
   }
 
@@ -2206,7 +2330,8 @@ struct Index {
     if (this.activeFilterId.length > 0) {
       return this.activeTaskFilter().name;
     }
-    return this.selectedView.title;
+    const category = this.categories.find((c: TaskCategory) => c.id === this.homeCategory);
+    return category?.name ?? this.selectedView.title;
   }
 
   private taskAppearancePage(): string {
@@ -2374,7 +2499,7 @@ struct Index {
   @Builder
   matrixPage() {
     MatrixView({
-      tasks: this.matrixListTasks(),
+      tasks: this.locallySearched(this.matrixListTasks()),
       today: todayIso(),
       dark: this.dark,
       largeFont: this.largeFont,
@@ -2392,6 +2517,7 @@ struct Index {
   calendarPage() {
     Column() {
       CalendarWorkspace({
+        pendingCount: this.calendarPendingCount(),
         largeFont: this.largeFont,
         tasks: this.calendarVisibleTasks(),
         planningEnabled: true,
@@ -2472,6 +2598,62 @@ struct Index {
     .height('100%')
   }
 
+
+  @Builder
+  settingsHome(profile: boolean) {
+    QhSettingsHome({ profile: profile, dark: this.dark, largeFont: this.largeFont, account: this.accountLabel, workspace: this.workspaceLabel,
+      onNavigate: () => { if (profile) { this.drawerOpen = true; } else { this.pathStack.pop(); } },
+      onOpen: (route: string) => {
+        this.pathStack.pushPathByName(route, '', () => {
+          requestQhFocus(this.getUIContext(), `settings-home-${profile}-${route}`);
+        }, true);
+      } })
+  }
+
+  @Builder
+  aboutPopup() {
+    Stack() {
+      Column().width('100%').height('100%').onClick(() => { this.pathStack.pop(); })
+      Column({ space: QhSpacing.md }) {
+        Text('关于清辉清单').fontSize(QhType.titleLargeSize).fontColor(qhColors(this.dark).ink)
+        Text('清辉清单 · HarmonyOS').fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).mutedStrong)
+        QhTextButton({ label: '知道了', dark: this.dark, onTap: () => { this.pathStack.pop(); } })
+      }.width('84%').constraintSize({ maxWidth: 360 }).padding(QhSpacing.lg)
+      .borderRadius(QhRadius.lg).backgroundColor(qhColors(this.dark).surface)
+    }.width('100%').height('100%').backgroundColor(qhColors(this.dark).scrim)
+  }
+
+  @Builder
+  inlineSearch() {
+          TaskSearchPage({
+            dark: this.dark,
+            today: this.searchToday,
+            currentScope: this.searchScope,
+            externalEvents: this.externalEvents,
+            externalDetail: this.searchExternalDetail,
+            initialQuery: this.searchQuery,
+            initialGlobal: this.searchGlobal,
+            initialOffset: this.searchOffset,
+            largeFont: this.largeFont,
+            onScopeChange: (global: boolean) => { this.searchGlobal = global; },
+            onOpenList: (projectId: string, tagId: string, offset: number) => {
+              this.jumpFromSearch(projectId, tagId, offset);
+            },
+            onExternalDetailChange: (event: ExternalCalendarEvent | undefined) => {
+              this.searchExternalDetail = event;
+            },
+            onClose: () => {
+              this.closeTaskSearch();
+            },
+            onOpenTask: (taskId: string, offset: number) => {
+              this.openSearchedTask(taskId, offset);
+            },
+            onQueryChange: (query: string) => {
+              this.searchQuery = query;
+            }
+          })
+  }
+
   @Builder
   bodyContent() {
     if (this.loading) {
@@ -2521,6 +2703,9 @@ struct Index {
         .height('100%')
         .visibility(this.activeSection === MainSection.matrix ? Visibility.Visible : Visibility.None)
         .accessibilityLevel(this.activeSection === MainSection.matrix ? 'auto' : 'no-hide-descendants')
+        Column() { this.settingsHome(true) }.width('100%').height('100%')
+          .visibility(this.activeSection === MainSection.profile ? Visibility.Visible : Visibility.None)
+          .accessibilityLevel(this.activeSection === MainSection.profile ? 'auto' : 'no-hide-descendants')
         Column() {
           this.calendarPage()
         }
@@ -2555,7 +2740,7 @@ struct Index {
           })
           .onActionCancel(() => {
             this.drawerDragging = false;
-            this.drawerOpen = false;
+            this.settleDrawer(false);
           })
       )
       .accessibilityLevel('no')
@@ -2632,13 +2817,12 @@ struct Index {
         } else if (this.activeSection === MainSection.matrix) {
           QhTopBar({
             title: '矩阵', page: 'matrix',
-            subtitle: this.matrixSubtitle(),
+            searching: this.searchOpen,
             dark: this.dark,
             minHeight: QhControl.matrixHeaderHeight,
             iconColor: qhColors(this.dark).ink,
             boldTitle: true,
             showDivider: false,
-            subtitleSmall: true,
             showMenu: true,
             showSearch: true,
             showMore: false,
@@ -2649,25 +2833,29 @@ struct Index {
               this.openTaskSearch();
             },
             trailingAction: () => {
-              this.matrixFilterButton();
+              if (!this.searchOpen) { this.matrixFilterButton(); }
             }
           })
-        } else {
+        } else if (this.activeSection === MainSection.tasks) {
           TaskPageHeader({
             page: this.taskAppearancePage(),
             title: this.taskTitle(),
-            templateActions: this.ordinaryListSelected(),
+            showTemplates: !this.searchOpen && (this.selectedView.type === TaskView.inbox || this.ordinaryListSelected()),
+            templateActions: !this.searchOpen && this.ordinaryListSelected(),
+            searching: this.searchOpen,
+            inboxRail: this.selectedView.type === TaskView.inbox,
+            namedFilter: this.activeFilterId !== '',
             boardSelected: this.showingBoard(),
             onBoardSelected: (board: boolean) => { this.boardShownFor = board ? this.selectedView.projectId : ''; },
             onSaveTemplate: () => { this.pathStack.pushPathByName('templates', this.selectedView.projectId, true); },
             onApplyTemplate: () => { this.pathStack.pushPathByName('templates', '', true); },
-            jumpActive: this.searchJumpActive,
-            onBackToSearch: () => { this.returnFromSearchJump(); },
+            jumpActive: this.searchJumpActive || this.managerOrigin !== undefined,
+            backLabel: this.searchJumpActive ? '返回搜索' : '返回筛选器管理',
+            onBackToSearch: () => { if (this.searchJumpActive) { this.returnFromSearchJump(); } else { this.returnToFilterManager(); } },
             dateLabel: formatLongDate(todayIso()),
             pendingCount: this.viewData.activeCount(),
             showTodayMeta: this.selectedView.type === TaskView.today,
-            showFilter: this.selectedView.type === TaskView.inbox ||
-              this.selectedView.type === TaskView.project ||
+            showFilter: this.selectedView.type === TaskView.project ||
               this.selectedView.type === TaskView.all,
             filterActive: !this.taskFilterCriteria.isDefault() ||
               this.activeFilterId.length > 0,
@@ -2709,8 +2897,20 @@ struct Index {
             }
           })
         }
-        Column() {
-          this.bodyContent()
+        if (this.searchOpen) {
+          if (this.activeSection === MainSection.profile) {
+            QhTopBar({ title: '我的', dark: this.dark, showBack: true, showSearch: false, showMore: false, onBack: () => { this.closeTaskSearch(); } })
+          }
+          QhInlineSearchBar({ query: this.searchQuery, global: this.searchGlobal, dark: this.dark, largeFont: this.largeFont,
+            calendar: this.activeSection === MainSection.calendar,
+            onQueryChange: (value: string) => { this.searchQuery = value; this.searchOffset = 0; this.projectCurrentTaskView(todayIso()); },
+            onScopeChange: (global: boolean) => { this.searchGlobal = global; this.searchOffset = 0; this.projectCurrentTaskView(todayIso()); } })
+        }
+        Stack() {
+          Column() { this.bodyContent() }.width('100%').height('100%')
+            .visibility(this.workspaceResults() ? Visibility.None : Visibility.Visible)
+            .accessibilityLevel(this.workspaceResults() ? 'no-hide-descendants' : 'auto')
+          if (this.workspaceResults()) { this.inlineSearch() }
         }
         .layoutWeight(1)
         .width('100%')
@@ -2733,6 +2933,8 @@ struct Index {
             selectedSection: this.activeSection,
             dark: this.dark,
             onSelect: (section: string) => {
+              if (this.searchOpen) { this.closeTaskSearch(); }
+              if (section !== this.activeSection) { this.restoreManagerOrigin(); }
               this.activeSection = section;
               this.bottomSelected = Math.max(0, this.mainSections.indexOf(section));
               this.drawerOpen = false;
@@ -2751,12 +2953,16 @@ struct Index {
       }
       .width('100%')
       .height('100%')
+      .id('drawer-destination').translate({ x: this.drawerWidth * this.drawerProgress })
       .backgroundColor(qhColors(this.dark).canvas)
-      if (this.drawerCanStartFromEdge()) {
+      .onAreaChange((_old: Area, area: Area) => { this.drawerWidth = Math.min(328, Math.max(1, Number(area.width) - QhControl.minTouch)); })
+      .accessibilityLevel(this.drawerOpen ? 'no-hide-descendants' : 'auto')
+      if (this.drawerCanStartFromEdge() || (this.drawerDragging && !this.drawerOpen)) {
         this.drawerEdgeHandle()
       }
       if (this.drawerOpen || this.drawerDragging || this.drawerProgress > 0.001) {
         TaskDrawer({
+          hidden: this.hiddenFilters, homeCategory: this.homeCategory,
           projects: this.projects,
           categories: this.categories,
           tasks: this.tasks,
@@ -2771,7 +2977,8 @@ struct Index {
           today: todayIso(),
           dark: this.dark,
           largeFont: this.largeFont,
-          progress: this.drawerProgress,
+          progress: this.drawerProgress, drawerWidth: this.drawerWidth,
+          onDrawerDragCancel: () => { this.drawerDragging = false; this.settleDrawer(this.drawerOpen); },
           onClose: () => {
             this.drawerOpen = false;
           },
@@ -2784,7 +2991,13 @@ struct Index {
           onDrawerDragEnd: (offsetX: number, velocityX: number) => {
             this.finishDrawerCloseDrag(offsetX, velocityX);
           },
+          scrollY: this.drawerScrollY,
+          onScrollY: (y: number) => { this.drawerScrollY = y; },
           onSelectView: (view: TaskView) => {
+            this.homeCategory = '';
+            this.taskFilterCriteria = new TaskFilterCriteria();
+            this.activeFilterId = '';
+            this.persistTaskFilterState();
             if (view.type === TaskView.project) {
               this.selectProject(view.projectId, view.title);
             } else if (view.type === TaskView.all) {
@@ -2918,7 +3131,9 @@ struct Index {
           projects: this.projects,
           categories: this.categories,
           tags: this.tags,
-          showApply: true,
+          showApply: this.activeFilterId.length === 0,
+          showSave: this.activeFilterId.length > 0,
+          inboxOnly: this.activeFilterId.length === 0 && this.selectedView.type === TaskView.inbox,
           initialName: this.activeFilterId.length > 0
             ? this.activeTaskFilter().name
             : '',
@@ -2937,31 +3152,7 @@ struct Index {
           }
         })
       }
-      if (this.editorOpen) {
-        TaskEditorPage({
-          taskId: this.editorTaskId,
-          draftTask: this.editorDraftTask,
-          advancedOpen: this.editorAdvancedOpen,
-          dark: this.dark,
-          onClose: () => {
-            this.closeEditor();
-          },
-          onSaved: (task: Task) => {
-            this.closeEditor();
-            this.reload();
-          },
-          onDeleted: () => {
-            this.closeEditor();
-            this.reload();
-          },
-          onDirtyChange: (dirty: boolean) => {
-            this.editorDirty = dirty;
-          },
-          onAdvancedChange: (open: boolean) => {
-            this.editorAdvancedOpen = open;
-          }
-        })
-      }
+      if (this.editorOpen && this.pathStack.size() === 0) { this.taskDetail() }
       if (this.editorDiscardOpen) {
         Stack({ alignContent: Alignment.Center }) {
           Column()
@@ -3149,85 +3340,132 @@ struct Index {
   }
 
   @Builder
-  pageMap(name: string, param: Object) {
-    if (name === 'settings') {
-      NavDestination() {
-        SettingsPlaceholderPage({
+  taskDetail() {
+        TaskEditorPage({
+          onBindBack: (handler: () => void) => { this.editorBack = handler; },
+          taskId: this.editorTaskId,
+          draftTask: this.editorDraftTask,
+          advancedOpen: this.editorAdvancedOpen,
           dark: this.dark,
-          themeMode: this.themeMode,
-          themePalette: this.themePalette,
-          appTextSize: this.appTextSize,
-          dynamicColor: this.dynamicColor,
-          completedMode: this.completedMode,
-          calendarMaxTasks: this.calendarMaxTasks,
-          calendarTitleChars: this.calendarTitleChars,
-          calendarTaskTextSize: this.calendarTaskTextSize,
-          mainSections: this.mainSections,
-          syncOpen: this.settingsSyncOpen,
           onClose: () => {
-            this.settingsSyncOpen = false;
-            this.pathStack.pop();
+            this.closeEditor();
           },
-          onOpenAppearance: () => { this.pathStack.pushPathByName('appearance', '', true); },
-          onThemeModeChange: (mode: string) => {
-            this.changeThemeMode(mode);
+          onSaved: (task: Task) => {
+            this.closeEditor();
+            this.reload();
           },
-          onThemePaletteChange: (palette: string) => {
-            this.changeThemePalette(palette);
+          onDeleted: () => {
+            this.closeEditor();
+            this.reload();
           },
-          onAppTextSizeChange: (size: string) => {
-            this.changeAppTextSize(size);
+          onDirtyChange: (dirty: boolean) => {
+            this.editorDirty = dirty;
           },
-          onDynamicColorChange: (enabled: boolean) => {
-            if (enabled) {
-              this.showSnackbar('HarmonyOS 当前模拟器不提供动态取色，品牌配色仍会保留。', '', '');
-              return;
-            }
-            this.applyAppearanceRules(this.appliedAppearance, this.themeMode, this.themePalette, false);
-          },
-          onCompletedModeChange: (mode: string) => {
-            this.changeCompletedMode(mode);
-          },
-          onCalendarMaxTasksChange: (value: number) => {
-            this.calendarMaxTasks = value;
-            AppPreferences.shared().setCalendarMaxTasks(value).catch(() => {
-              console.error('QH calendar task limit save failed');
-            });
-          },
-          onCalendarTitleCharsChange: (value: number) => {
-            this.calendarTitleChars = value;
-            AppPreferences.shared().setCalendarTitleChars(value).catch(() => {
-              console.error('QH calendar title length save failed');
-            });
-          },
-          onCalendarTaskTextSizeChange: (value: string) => {
-            this.calendarTaskTextSize = value;
-            AppPreferences.shared().setCalendarTaskTextSize(value).catch(() => {
-              console.error('QH calendar text size save failed');
-            });
-          },
-          onMainSectionsChange: (sections: string[]) => {
-            this.changeMainSections(sections);
-          },
-          onOpenCompleted: () => {
-            this.openCompletedArchive();
-          },
-          onSyncOpenChange: (open: boolean) => {
-            if (open) {
-              this.settingsSyncOpen = true;
-            } else {
-              this.closeSettingsSync();
-            }
-          },
-          onOpenSyncS3: () => {
-            this.pathStack.pushPathByName('s3', '', true);
-          },
-          onOpenExternalCalendar: () => {
-            this.pathStack.pushPathByName('externalCalendar', '', true);
+          onAdvancedChange: (open: boolean) => {
+            this.editorAdvancedOpen = open;
           }
         })
+  }
+
+  @Builder
+  pageMap(name: string, param: Object) {
+    if (name === 'about') {
+      NavDestination() { this.aboutPopup() }.hideTitleBar(true).mode(NavDestinationMode.DIALOG)
+    } else if (name === 'taskDetail') {
+      NavDestination() { this.taskDetail() }.hideTitleBar(true).mode(NavDestinationMode.DIALOG)
+      .onBackPressed(() => { if (this.editorBack) { this.editorBack(); } return true; })
+    } else if (name === 'settings') {
+      NavDestination() {
+        QhChildPage({ dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.pathStack.pop(false); } }) {
+          this.settingsHome(false)
+        }
+      }.hideTitleBar(true).mode(NavDestinationMode.DIALOG).backgroundColor(Color.Transparent).systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
+    } else if (name === 'sync' || name === 'account' || name === 'conflicts') {
+      NavDestination() {
+        QhChildPage({ dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.pathStack.pop(false); } }) {
+          SyncSettingsPage({ section: name, dark: this.dark, onClose: () => { this.pathStack.pop(); },
+            onNavigate: (child: string) => { this.pathStack.pushPathByName(child, '', true); },
+            onOpenS3: () => { this.pathStack.pushPathByName('s3', '', true); } })
+        }
+      }.hideTitleBar(true).mode(NavDestinationMode.DIALOG).backgroundColor(Color.Transparent).systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
+    } else if (name === 'appearance' || name === 'tabs' || name === 'monthDisplay' || name === 'completedOptions') {
+      NavDestination() {
+        QhChildPage({ dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.pathStack.pop(false); } }) {
+          SettingsPlaceholderPage({
+            section: name,
+            dark: this.dark,
+            themeMode: this.themeMode,
+            themePalette: this.themePalette,
+            appTextSize: this.appTextSize,
+            dynamicColor: this.dynamicColor,
+            completedMode: this.completedMode,
+            calendarMaxTasks: this.calendarMaxTasks,
+            calendarTitleChars: this.calendarTitleChars,
+            calendarTaskTextSize: this.calendarTaskTextSize,
+            mainSections: this.mainSections,
+            syncOpen: this.settingsSyncOpen,
+            onClose: () => {
+              this.settingsSyncOpen = false;
+              this.pathStack.pop();
+            },
+            onOpenAppearance: () => { this.pathStack.pushPathByName('rules', '', true); },
+            onThemeModeChange: (mode: string) => {
+              this.changeThemeMode(mode);
+            },
+            onThemePaletteChange: (palette: string) => {
+              this.changeThemePalette(palette);
+            },
+            onAppTextSizeChange: (size: string) => {
+              this.changeAppTextSize(size);
+            },
+            onDynamicColorChange: (enabled: boolean) => {
+              if (enabled && !this.systemAccent()) { this.showSnackbar('此设备暂时无法读取系统强调色', '', ''); return; }
+              this.applyAppearanceRules(this.appliedAppearance, this.themeMode, this.themePalette, enabled);
+            },
+            onCompletedModeChange: (mode: string) => {
+              this.changeCompletedMode(mode);
+            },
+            onCalendarMaxTasksChange: (value: number) => {
+              this.calendarMaxTasks = value;
+              AppPreferences.shared().setCalendarMaxTasks(value).catch(() => {
+                console.error('QH calendar task limit save failed');
+              });
+            },
+            onCalendarTitleCharsChange: (value: number) => {
+              this.calendarTitleChars = value;
+              AppPreferences.shared().setCalendarTitleChars(value).catch(() => {
+                console.error('QH calendar title length save failed');
+              });
+            },
+            onCalendarTaskTextSizeChange: (value: string) => {
+              this.calendarTaskTextSize = value;
+              AppPreferences.shared().setCalendarTaskTextSize(value).catch(() => {
+                console.error('QH calendar text size save failed');
+              });
+            },
+            onMainSectionsChange: (sections: string[]) => {
+              this.changeMainSections(sections);
+            },
+            onOpenCompleted: () => {
+              this.openCompletedArchive();
+            },
+            onSyncOpenChange: (open: boolean) => {
+              if (open) {
+                this.settingsSyncOpen = true;
+              } else {
+                this.closeSettingsSync();
+              }
+            },
+            onOpenSyncS3: () => {
+              this.pathStack.pushPathByName('s3', '', true);
+            },
+            onOpenExternalCalendar: () => {
+              this.pathStack.pushPathByName('externalCalendar', '', true);
+            }
+          })
+        }
       }
-      .hideTitleBar(true)
+      .hideTitleBar(true).mode(NavDestinationMode.DIALOG).backgroundColor(Color.Transparent).systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
       .onBackPressed(() => {
         if (this.settingsSyncOpen) {
           this.closeSettingsSync();
@@ -3236,153 +3474,136 @@ struct Index {
         this.pathStack.pop();
         return true;
       })
-    } else if (name === 'appearance') {
+    } else if (name === 'rules') {
       NavDestination() {
-        AppearancePage({
-          dark: this.dark,
-          systemDark: this.resolveDark(ThemeMode.system),
-          largeFont: this.largeFont,
-          palette: this.themePalette,
-          active: this.appliedAppearance,
-          onClose: () => { this.pathStack.pop(); },
-          onApply: (rules: AppearanceRules): Promise<boolean> => this.applyAppearanceRules(rules)
-        })
+        QhChildPage({ dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.pathStack.pop(false); } }) {
+          AppearancePage({
+            dark: this.dark,
+            systemDark: this.resolveDark(ThemeMode.system),
+            largeFont: this.largeFont,
+            palette: this.themePalette,
+            active: this.appliedAppearance,
+            onClose: () => { this.pathStack.pop(); },
+            onApply: (rules: AppearanceRules): Promise<boolean> => this.applyAppearanceRules(rules)
+          })
+        }
       }
-      .hideTitleBar(true)
+      .hideTitleBar(true).mode(NavDestinationMode.DIALOG).backgroundColor(Color.Transparent).systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
       .onBackPressed(() => {
         if (!this.appearanceSaving) { this.pathStack.pop(); }
         return true;
       })
     } else if (name === 'externalCalendar') {
       NavDestination() {
-        ExternalCalendarPage({
-          dark: this.dark,
-          onClose: () => {
-            this.pathStack.pop();
-          }
-        })
+        QhChildPage({ dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.pathStack.pop(false); } }) {
+          ExternalCalendarPage({
+            dark: this.dark,
+            onClose: () => {
+              this.pathStack.pop();
+            }
+          })
+        }
       }
-      .hideTitleBar(true)
+      .hideTitleBar(true).mode(NavDestinationMode.DIALOG).backgroundColor(Color.Transparent).systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
       .onBackPressed(() => {
         this.pathStack.pop();
         return true;
       })
     } else if (name === 'templates') {
       NavDestination() {
-        ListTemplatesPage({
-          dark: this.dark, tasks: this.tasks,
-          sourceProject: this.projects.find((project: TaskProject) => project.id === (param as string)),
-          onClose: () => { this.pathStack.pop(); },
-          onApplied: (project: TaskProject) => {
-            while (this.pathStack.size() > 0) { this.pathStack.pop(false); }
-            this.selectProject(project.id, project.name);
-            this.showSnackbar('已用模板创建清单', '', '');
-          }
-        })
-      }
-      .hideTitleBar(true)
-    } else if (name === 'recentlyDeleted') {
-      NavDestination() {
-        RecentlyDeletedPage({ dark: this.dark, onClose: () => { this.pathStack.pop(); } })
-      }
-      .hideTitleBar(true)
-    } else if (name === 'weeklyReview') {
-      NavDestination() {
-        WeeklyReviewPage({ dark: this.dark, onClose: () => { this.pathStack.pop(); } })
-      }
-      .hideTitleBar(true)
-    } else if (name === 'dayPlan') {
-      NavDestination() {
-        DayPlanPage({
-          date: param as string, dark: this.dark, tasks: this.tasks, projects: this.projects,
-          onClose: () => { this.pathStack.pop(); },
-          onSaved: () => {
-            this.pathStack.pop();
-            this.showSnackbar('今天的计划已保存', '', '');
-          }
-        })
-      }
-      .hideTitleBar(true)
-    } else if (name === 'search') {
-        NavDestination() {
-          TaskSearchPage({
-            dark: this.dark,
-            today: this.searchToday,
-            currentScope: this.searchScope,
-            externalEvents: this.externalEvents,
-            externalDetail: this.searchExternalDetail,
-            initialQuery: this.searchQuery,
-            initialGlobal: this.searchGlobal,
-            initialOffset: this.searchOffset,
-            largeFont: this.largeFont,
-            onScopeChange: (global: boolean) => { this.searchGlobal = global; },
-            onOpenList: (projectId: string, tagId: string, offset: number) => {
-              this.jumpFromSearch(projectId, tagId, offset);
-            },
-            onExternalDetailChange: (event: ExternalCalendarEvent | undefined) => {
-              this.searchExternalDetail = event;
-            },
-            onClose: () => {
-              this.closeTaskSearch();
-            },
-            onOpenTask: (taskId: string, offset: number) => {
-              this.openSearchedTask(taskId, offset);
-            },
-            onQueryChange: (query: string) => {
-              this.searchQuery = query;
+        QhChildPage({ dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.pathStack.pop(false); } }) {
+          ListTemplatesPage({
+            dark: this.dark, tasks: this.tasks,
+            sourceProject: this.projects.find((project: TaskProject) => project.id === (param as string)),
+            onClose: () => { this.pathStack.pop(); },
+            onApplied: (project: TaskProject) => {
+              while (this.pathStack.size() > 0) { this.pathStack.pop(false); }
+              this.selectProject(project.id, project.name);
+              this.showSnackbar('已用模板创建清单', '', '');
             }
           })
         }
-      .hideTitleBar(true)
-      .onBackPressed(() => {
-        this.closeTaskSearch();
-        return true;
-      })
+      }
+      .hideTitleBar(true).mode(NavDestinationMode.DIALOG).backgroundColor(Color.Transparent).systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
+    } else if (name === 'recentlyDeleted') {
+      NavDestination() {
+        QhChildPage({ dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.pathStack.pop(false); } }) {
+          RecentlyDeletedPage({ dark: this.dark, onClose: () => { this.pathStack.pop(); } })
+        }
+      }
+      .hideTitleBar(true).mode(NavDestinationMode.DIALOG).backgroundColor(Color.Transparent).systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
+    } else if (name === 'weeklyReview') {
+      NavDestination() {
+        QhChildPage({ dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.pathStack.pop(false); } }) {
+          WeeklyReviewPage({ dark: this.dark, onClose: () => { this.pathStack.pop(); } })
+        }
+      }
+      .hideTitleBar(true).mode(NavDestinationMode.DIALOG).backgroundColor(Color.Transparent).systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
+    } else if (name === 'dayPlan') {
+      NavDestination() {
+        QhChildPage({ dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.pathStack.pop(false); } }) {
+          DayPlanPage({
+            date: param as string, dark: this.dark, tasks: this.tasks, projects: this.projects,
+            onClose: () => { this.pathStack.pop(); },
+            onSaved: () => {
+              this.pathStack.pop();
+              this.showSnackbar('今天的计划已保存', '', '');
+            }
+          })
+        }
+      }
+      .hideTitleBar(true).mode(NavDestinationMode.DIALOG).backgroundColor(Color.Transparent).systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
     } else if (name === 's3') {
       NavDestination() {
-        S3SettingsPage({
-          dark: this.dark,
-          onClose: () => {
-            this.pathStack.pop();
-          }
-        })
+        QhChildPage({ dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.pathStack.pop(false); } }) {
+          S3SettingsPage({
+            dark: this.dark,
+            onClose: () => {
+              this.pathStack.pop();
+            }
+          })
+        }
       }
-      .hideTitleBar(true)
+      .hideTitleBar(true).mode(NavDestinationMode.DIALOG).backgroundColor(Color.Transparent).systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
       .onBackPressed(() => {
         this.pathStack.pop();
         return true;
       })
     } else if (name === 'management') {
       NavDestination() {
-        TaskManagementPage({
-          dark: this.dark,
-          onOpenTemplates: () => { this.pathStack.pushPathByName('templates', '', true); },
-          onClose: () => {
-            this.closeManagement();
-          }
-        })
+        QhChildPage({ dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.closeManagement(false); } }) {
+          TaskManagementPage({
+            dark: this.dark, hidden: this.hiddenFilters,
+            initialSection: param as string,
+            onShowFilter: (filter: SavedTaskFilter) => { this.viewManagedFilter(filter); },
+            onVisibility: (key: string, visible: boolean) => { this.setFilterVisibility(key, visible); },
+            onOpenTemplates: () => { this.pathStack.pushPathByName('templates', '', true); },
+            onClose: () => {
+              this.closeManagement();
+            }
+          })
+        }
       }
-      .hideTitleBar(true)
+      .hideTitleBar(true).mode(NavDestinationMode.DIALOG).backgroundColor(Color.Transparent).systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
       .onBackPressed(() => {
         this.closeManagement();
         return true;
       })
     } else if (name === 'completed') {
       NavDestination() {
-        CompletedArchivePage({
-          dark: this.dark,
-          onClose: () => {
-            this.closeCompletedArchive();
-          },
-          onOpenTask: (task: Task) => {
-            while (this.pathStack.size() > 0) {
-              this.pathStack.pop(false);
+        QhChildPage({ dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.closeCompletedArchive(false); } }) {
+          CompletedArchivePage({
+            dark: this.dark,
+            onClose: () => {
+              this.closeCompletedArchive();
+            },
+            onOpenTask: (task: Task) => {
+              this.openChildTask(task);
             }
-            this.openEditorById(task.id);
-          }
-        })
+          })
+        }
       }
-      .hideTitleBar(true)
+      .hideTitleBar(true).mode(NavDestinationMode.DIALOG).backgroundColor(Color.Transparent).systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
       .onBackPressed(() => {
         this.closeCompletedArchive();
         return true;

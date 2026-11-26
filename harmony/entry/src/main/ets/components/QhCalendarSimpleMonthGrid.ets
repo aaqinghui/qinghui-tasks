@@ -28,9 +28,6 @@ export struct QhCalendarSimpleMonthGrid {
   @Param today: string = '';
   @Param dark: boolean = false;
   @Event onSelectDate: (date: string) => void = (date: string) => {};
-  @Event onShiftMonth: (delta: number) => void = (delta: number) => {};
-  @Local swipeOffset: number = 0;
-  @Local swipeActive: boolean = false;
 
   private categoryColor(categoryId: string): string {
     for (let index = 0; index < this.categories.length; index += 1) {
@@ -58,13 +55,7 @@ export struct QhCalendarSimpleMonthGrid {
     return buildCalendarMonth(this.tasks, this.month, this.selectedDate, this.today);
   }
 
-  private finishSwipe(offset: number): void {
-    this.swipeActive = false;
-    this.swipeOffset = 0;
-    if (Math.abs(offset) >= 54) {
-      this.onShiftMonth(offset < 0 ? 1 : -1);
-    }
-  }
+
 
   @Builder
   categoryDots(cell: CalendarCellData) {
@@ -107,8 +98,8 @@ export struct QhCalendarSimpleMonthGrid {
           .fontSize(QhType.labelMediumSize)
           .fontWeight(QhWeights.medium)
           .fontColor(qhColors(this.dark).mutedStrong)
-          .textAlign(qhAppearance('calendar').layout('month') === 'left' ? TextAlign.Start : TextAlign.Center)
-          .padding({ left: qhAppearance('calendar').layout('month') === 'left' ? QhSpacing.xxs : 0 })
+          .textAlign(qhAppearance('calendar').explicitMonthLeft() ? TextAlign.Start : TextAlign.Center)
+          .padding({ left: qhAppearance('calendar').explicitMonthLeft() ? QhSpacing.xxs : 0 })
       }, (label: string) => label)
     }
     .width('100%')
@@ -123,13 +114,13 @@ export struct QhCalendarSimpleMonthGrid {
           Row()
             .width(26)
             .height(26)
-            .borderRadius(qhRole('calendar', 'date').radius)
+            .borderRadius(qhRole('calendar', 'date').customRadius ? qhRole('calendar', 'date').radius : 13)
             .backgroundColor(qhRoleColors(this.dark, 'calendar', 'date').primary)
         } else if (cell.isToday) {
           Row()
             .width(26)
             .height(26)
-            .borderRadius(qhRole('calendar', 'date').radius)
+            .borderRadius(qhRole('calendar', 'date').customRadius ? qhRole('calendar', 'date').radius : 13)
             .border({ width: QhBorder.focus, color: qhRoleColors(this.dark, 'calendar', 'date').primary })
         }
         Text(`${cell.dayOfMonth}`)
@@ -147,13 +138,13 @@ export struct QhCalendarSimpleMonthGrid {
         Row().height(8)
       }
     }
-    .alignItems(qhAppearance('calendar').layout('month') === 'left' ? HorizontalAlign.Start : HorizontalAlign.Center)
+    .alignItems(qhAppearance('calendar').explicitMonthLeft() ? HorizontalAlign.Start : HorizontalAlign.Center)
     .layoutWeight(1)
     .height('100%')
     .padding(2)
     .backgroundColor(cell.isSelected ? qhColors(this.dark).primarySoft : qhColors(this.dark).surface)
     .border({
-      width: { bottom: QhBorder.hairline, right: QhBorder.hairline },
+      width: { bottom: QhBorder.hairline },
       color: qhColors(this.dark).line
     })
     .onClick(() => {
@@ -194,23 +185,6 @@ export struct QhCalendarSimpleMonthGrid {
     .borderRadius(qhRole('calendar', 'card').radius)
     .border({ width: QhBorder.hairline, color: qhColors(this.dark).line })
     .clip(true)
-    .translate({ x: this.swipeOffset })
-    .animation({ duration: this.swipeActive ? 0 : QhMotion.standardMs, curve: Curve.EaseOut })
-    .gesture(
-      PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 12 })
-        .onActionStart(() => {
-          this.swipeActive = true;
-        })
-        .onActionUpdate((event: GestureEvent) => {
-          this.swipeOffset = event.offsetX;
-        })
-        .onActionEnd((event: GestureEvent) => {
-          this.finishSwipe(event.offsetX);
-        })
-        .onActionCancel(() => {
-          this.swipeActive = false;
-          this.swipeOffset = 0;
-        })
-    )
+
   }
 }

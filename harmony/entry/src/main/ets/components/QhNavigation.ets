@@ -19,6 +19,7 @@ export struct QhTopBar {
   @Param dark: boolean = false;
   @Param showBack: boolean = false;
   @Param showMenu: boolean = false;
+  @Param searching: boolean = false;
   @Param showSearch: boolean = true;
   @Param showMore: boolean = true;
   @Param showAdd: boolean = false;
@@ -42,7 +43,7 @@ export struct QhTopBar {
       Row({ space: qhRole(this.scope(), 'top').gap }) {
         if (this.showBack) {
           QhIconButton({
-            icon: 'arrow_back',
+            icon: 'arrow_back', label: '返回',
             dark: this.dark,
             iconColor: this.iconColor,
             onTap: () => {
@@ -51,7 +52,7 @@ export struct QhTopBar {
           })
         } else if (this.showMenu) {
           QhIconButton({
-            icon: 'menu',
+            icon: 'menu', label: '打开清单导航',
             dark: this.dark,
             iconColor: this.iconColor,
             onTap: () => {
@@ -98,8 +99,8 @@ export struct QhTopBar {
         }
         if (this.showSearch) {
           QhIconButton({
-            icon: 'search',
-            label: '搜索任务',
+            icon: this.searching ? 'close' : 'search',
+            label: this.searching ? '关闭搜索' : '搜索任务',
             dark: this.dark,
             iconColor: this.iconColor,
             onTap: () => {
@@ -161,6 +162,7 @@ export struct QhBottomBar {
   @Event onSelect: (section: string) => void = (section: string) => {};
 
   private label(section: string): string {
+    if (section === 'profile') { return '我的'; }
     if (section === 'matrix') {
       return '矩阵';
     }
@@ -171,6 +173,7 @@ export struct QhBottomBar {
   }
 
   private icon(section: string): string {
+    if (section === 'profile') { return 'person'; }
     if (section === 'matrix') {
       return 'matrix';
     }

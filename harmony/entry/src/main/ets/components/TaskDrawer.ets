@@ -24,6 +24,11 @@ import { QhIconButton } from './QhPrimitives';
 @ComponentV2
 export struct TaskDrawer {
   @Provider('qhAppearancePage') appearancePage: string = 'drawer';
+  @Param scrollY: number = 0;
+  @Param hidden: string[] = [];
+  @Param homeCategory: string = '';
+  @Event onScrollY: (y: number) => void = (y: number) => {};
+  private scroller: Scroller = new Scroller();
   @Param projects: TaskProject[] = [];
   @Param categories: TaskCategory[] = [];
   @Param tasks: Task[] = [];
@@ -39,9 +44,11 @@ export struct TaskDrawer {
   @Param dark: boolean = false;
   @Param largeFont: boolean = false;
   @Param progress: number = 1;
+  @Param drawerWidth: number = 328;
   @Event onClose: () => void = () => {};
   @Event onDrawerDragStart: () => void = () => {};
   @Event onDrawerDragUpdate: (offsetX: number) => void = (offsetX: number) => {};
+  @Event onDrawerDragCancel: () => void = () => {};
   @Event onDrawerDragEnd: (offsetX: number, velocityX: number) => void =
     (offsetX: number, velocityX: number) => {};
   @Event onSelectView: (view: TaskView) => void = (view: TaskView) => {};
@@ -55,7 +62,7 @@ export struct TaskDrawer {
   @Event onOpenSettings: () => void = () => {};
 
   private isSelected(type: string, projectId: string = ''): boolean {
-    return this.selectedView.type === type &&
+    return this.activeFilterId === '' && this.selectedCategoryId === 'all' && this.selectedView.type === type &&
       (type !== TaskView.project || this.selectedView.projectId === projectId);
   }
 
@@ -75,7 +82,7 @@ export struct TaskDrawer {
   }
 
   private visibleFilters(): SavedTaskFilter[] {
-    return visibleTaskFilterSummaries(this.savedFilters);
+    return visibleTaskFilterSummaries(this.savedFilters).filter((f: SavedTaskFilter) => !this.hidden.includes('custom:' + f.id));
   }
 
   private categoryTint(color: string): string {
@@ -151,7 +158,7 @@ export struct TaskDrawer {
       Text(category.name)
         .fontSize(QhType.labelMediumSize)
         .lineHeight(QhType.labelMediumLine)
-        .fontColor(this.isSelected(TaskView.inbox) &&
+        .fontColor(this.homeCategory === category.id &&
           this.selectedCategoryId === category.id
           ? category.color
           : qhColors(this.dark).ink)
@@ -165,7 +172,7 @@ export struct TaskDrawer {
     .justifyContent(FlexAlign.Center)
     .alignItems(HorizontalAlign.Center)
     .borderRadius(QhRadius.input)
-    .backgroundColor(this.isSelected(TaskView.inbox) &&
+    .backgroundColor(this.homeCategory === category.id &&
       this.selectedCategoryId === category.id
       ? this.categoryTint(category.color)
       : qhColors(this.dark).canvas)
@@ -196,7 +203,7 @@ export struct TaskDrawer {
     .justifyContent(FlexAlign.Center)
     .alignItems(HorizontalAlign.Center)
     .borderRadius(QhRadius.input)
-    .backgroundColor(this.isSelected(TaskView.all)
+    .backgroundColor(this.isSelected(TaskView.all) && this.homeCategory === '' && this.activeFilterId === ''
       ? qhRoleColors(this.dark, 'drawer', 'drawer').primarySoft
       : qhColors(this.dark).canvas)
     .onClick(() => {
@@ -284,12 +291,17 @@ export struct TaskDrawer {
   @Builder
   taskViews() {
     this.divider()
+    if (!this.hidden.includes('system:inbox')) {
     this.navItem('inbox', '收集箱', this.inboxCount, this.isSelected(TaskView.inbox), (): void => {
       this.onSelectView(TaskView.inboxView());
     })
+    }
+    if (!this.hidden.includes('system:today')) {
     this.navItem('today', '今天', this.todayCount, this.isSelected(TaskView.today), (): void => {
       this.onSelectView(TaskView.todayView());
     })
+    }
+    if (!this.hidden.includes('system:upcoming')) {
     this.navItem(
       'event_note',
       '未来 7 天',
@@ -299,10 +311,13 @@ export struct TaskDrawer {
         this.onSelectView(TaskView.upcomingView());
       }
     )
+    }
+    this.sectionLabel('历史记录')
+    if (!this.hidden.includes('system:completed')) {
     this.navItem('completed', '已完成', this.completedCount, false, (): void => {
       this.onShowCompleted();
     })
-    this.navItem('event_note', '每周回顾', 0, false, this.onOpenReview)
+    }
     this.navItem('delete', '最近删除', 0, false, this.onOpenRecentlyDeleted)
   }
 
@@ -315,17 +330,10 @@ export struct TaskDrawer {
         this.savedFilterItem(filter)
       }, (filter: SavedTaskFilter) => filter.id)
     }
-    this.divider()
-    this.sectionLabel('我的清单')
-    ForEach(this.visibleProjects(), (project: TaskProject) => {
-      this.projectItem(project)
-    }, (project: TaskProject) => project.id)
-    if (this.visibleProjects().length === 0) {
-      Text('暂无自定义清单')
-        .width('100%')
-        .fontSize(QhType.bodySmallSize)
-        .fontColor(qhColors(this.dark).muted)
-        .padding({ left: 13, top: 4, bottom: 8 })
+    if (this.visibleProjects().length > 0) {
+      this.sectionLabel('我的清单')
+      ForEach(this.visibleProjects(), (project: TaskProject) => { this.projectItem(project) },
+        (project: TaskProject) => project.id)
     }
   }
 
@@ -340,7 +348,7 @@ export struct TaskDrawer {
           this.onClose();
         })
       Column() {
-        Scroll() {
+        Scroll(this.scroller) {
           Column({ space: 7 }) {
             Row({ space: QhSpacing.sm }) {
               Stack({ alignContent: Alignment.Center }) {
@@ -383,10 +391,10 @@ export struct TaskDrawer {
             .alignItems(VerticalAlign.Center)
             Scroll() {
               Row({ space: QhSpacing.xs }) {
-                ForEach(this.categories, (category: TaskCategory) => {
+                ForEach(this.categories.filter((c: TaskCategory) => !this.hidden.includes('category:' + c.id)), (category: TaskCategory) => {
                   this.categoryShortcut(category)
                 }, (category: TaskCategory) => category.id)
-                this.allShortcut()
+                if (!this.hidden.includes('system:all')) { this.allShortcut() }
               }
             }
             .width('100%')
@@ -409,6 +417,8 @@ export struct TaskDrawer {
           .padding({ left: 17, right: 17, top: 8 })
           .alignItems(HorizontalAlign.Start)
         }
+        .onAppear(() => { this.scroller.scrollTo({ xOffset: 0, yOffset: this.scrollY }); })
+        .onDidScroll(() => { this.onScrollY(this.scroller.offset()?.yOffset ?? 0); })
         .layoutWeight(1)
         .width('100%')
         .scrollBar(BarState.Off)
@@ -443,13 +453,13 @@ export struct TaskDrawer {
         .alignItems(VerticalAlign.Center)
         .justifyContent(FlexAlign.Center)
       }
-      .width(328)
+      .width(this.drawerWidth)
       .height('100%')
       .clip(true)
       .backgroundColor(qhColors(this.dark).surface)
       .borderRadius({ topRight: qhRole('drawer', 'drawer').radius, bottomRight: qhRole('drawer', 'drawer').radius })
       .shadow({ radius: 12, color: qhColors(this.dark).shadowStrong, offsetX: 4, offsetY: 0 })
-      .translate({ x: -328 * (1 - this.progress) })
+      .translate({ x: -this.drawerWidth * (1 - this.progress) })
     }
     .width('100%')
     .height('100%')
@@ -463,7 +473,7 @@ export struct TaskDrawer {
         })
         .onActionEnd((event: GestureEvent) => {
           this.onDrawerDragEnd(event.offsetX, event.velocityX);
-        })
+        }).onActionCancel(() => { this.onDrawerDragCancel(); })
     )
   }
 }

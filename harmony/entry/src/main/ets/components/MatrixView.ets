@@ -2,6 +2,7 @@ import { appearanceMatrixSections } from '../theme/AppearanceLayouts';
 import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import {
   QhBorder,
+  QhControl,
   QhMotion,
   QhRadius,
   QhSpacing,
@@ -76,11 +77,11 @@ struct MatrixQuadrantView {
         }
       }
       .layoutWeight(1)
-      .padding({ left: QhSpacing.xs, right: 10, top: 10, bottom: 10 })
+      .padding({ left: QhSpacing.xs, right: QhSpacing.xs, top: QhSpacing.xs, bottom: QhSpacing.xs })
       .alignItems(HorizontalAlign.Start)
     }
     .width('100%')
-    .constraintSize({ minHeight: 64 })
+    .constraintSize({ minHeight: QhControl.minTouch })
     .backgroundColor(this.pressedTaskId === task.id
       ? qhColors(this.dark).primarySoft
       : qhColors(this.dark).surface)
@@ -107,7 +108,7 @@ struct MatrixQuadrantView {
     })
     .accessibilityGroup(true)
     .accessibilityRole(AccessibilityRoleType.BUTTON)
-    .accessibilityText(`${task.title}，${this.metadata(task)}，打开任务编辑器`)
+    .accessibilityText(`${task.title}，${this.metadata(task)}，打开任务详情`)
   }
 
   @Builder
@@ -147,15 +148,6 @@ struct MatrixQuadrantView {
             .textAlign(TextAlign.Start)
             .maxLines(this.largeFont ? 4 : 2)
             .textOverflow({ overflow: TextOverflow.Clip })
-          Text(this.group.subtitle)
-            .width('100%')
-            .fontSize(QhType.labelMediumSize)
-            .lineHeight(QhType.labelMediumLine)
-            .fontColor(qhColors(this.dark).ink)
-            .textAlign(TextAlign.Start)
-            .maxLines(this.largeFont ? 3 : 2)
-            .textOverflow({ overflow: TextOverflow.Clip })
-            .margin({ top: 2 })
         }
         .layoutWeight(1)
         .alignItems(HorizontalAlign.Start)

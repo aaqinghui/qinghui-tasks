@@ -36,6 +36,7 @@ export struct CalendarWorkspace {
   @Param viewMode: string = CalendarViewMode.month;
   @Param selectedDate: string = '';
   @Param month: string = '';
+  @Param pendingCount: number = 0;
   @Param monthStyle: string = CalendarMonthStyle.schedule;
   @Param weekGrid: boolean = true;
   @Param categoryId: string = 'all';
@@ -185,6 +186,7 @@ export struct CalendarWorkspace {
   @Builder
   monthView() {
     CalendarMonthView({
+      pendingCount: this.pendingCount,
       tasks: this.categoryId === 'all' ? this.tasks :
         this.tasks.filter((task: Task) => task.categoryId === this.categoryId),
       externalEvents: this.externalEvents,

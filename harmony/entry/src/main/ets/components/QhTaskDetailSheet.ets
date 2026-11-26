@@ -1,0 +1,132 @@
+import { common } from '@kit.AbilityKit';
+import { window } from '@kit.ArkUI';
+import { dragFraction, editSheetHeight } from '../data/DirectManipulation';
+import { QhControl, QhMotion, QhSpacing, qhColors } from '../theme/QinghuiTheme';
+import { qhRole } from '../theme/AppearanceTheme';
+
+@ComponentV2
+export struct QhTaskDetailSheet {
+  @Param dark: boolean = false;
+  @Param editing: boolean = false;
+  @Param expandImmediately: boolean = false;
+  @Param documentHeight: number = 0;
+  @Param atDocumentStart: boolean = true;
+  @BuilderParam content: () => void;
+  @Event onBack: () => void = () => {};
+  @Event onScrollable: (canScroll: boolean) => void = (canScroll: boolean) => {};
+  @Local available: number = 0;
+  @Local chromeHeight: number = 0;
+  @Local fraction: number = 0;
+  @Local keyboardReveal: number = 0;
+  private readViewport: number = 0;
+  private readTop: number = 0;
+  private viewportBottom: number = 0;
+  private keyboardTravel: number = 0;
+  private mounted: boolean = false;
+  private hostWindow: window.Window | undefined = undefined;
+  private willShow = (info: window.KeyboardInfo): void => {
+    this.keyboardTravel = Math.max(0, this.viewportBottom - this.getUIContext().px2vp(info.endRect.top));
+    if (this.editing && (info.animated === false || this.keyboardTravel === 0)) { this.keyboardReveal = 1; }
+  };
+  private didShow = (): void => { if (this.editing) { this.keyboardReveal = 1; } };
+
+  async aboutToAppear(): Promise<void> {
+    this.mounted = true;
+    try {
+      const win = await window.getLastWindow(this.getUIContext().getHostContext() as common.UIAbilityContext);
+      if (!this.mounted) { return; }
+      this.hostWindow = win;
+      win.on('keyboardWillShow', this.willShow);
+      win.on('keyboardDidShow', this.didShow);
+    } catch (_) { /* Window resizing still drives caret avoidance on other window types. */ }
+  }
+
+  aboutToDisappear(): void {
+    this.mounted = false;
+    if (this.hostWindow) {
+      try { this.hostWindow.off('keyboardWillShow', this.willShow); } catch (_) {}
+      try { this.hostWindow.off('keyboardDidShow', this.didShow); } catch (_) {}
+    }
+  }
+
+  private resize(area: Area): void {
+    this.available = Number(area.height);
+    if (!this.editing) {
+      this.readViewport = this.available;
+      this.viewportBottom = Number(area.globalPosition.y) + this.available;
+      this.keyboardReveal = 0;
+    } else if (this.available < this.readViewport) {
+      const covered = this.readViewport - this.available;
+      const progress = this.keyboardTravel > 0 ? Math.min(1, covered / this.keyboardTravel) : 1;
+      this.keyboardReveal = Math.max(this.keyboardReveal, progress);
+    }
+  }
+
+  private startHeight: number = 0;
+  private dragging: boolean = false;
+
+  private peek(): number {
+    // The editor reports its measured document, header and toolbars in vp.
+    return Math.min(this.available * 0.78, Math.max(QhControl.minTouch * 2, this.documentHeight + this.chromeHeight));
+  }
+
+  private heightNow(): number {
+    if (this.expandImmediately) { return this.available; }
+    if (this.editing) { return editSheetHeight(this.available, this.readTop, this.keyboardReveal); }
+    return this.peek() + this.fraction * (this.available - this.peek());
+  }
+
+  private settle(full: boolean): void {
+    this.dragging = false;
+    this.getUIContext().animateTo({ duration: QhMotion.emphasizedMs, curve: Curve.EaseOut }, () => {
+      this.fraction = full ? 1 : 0;
+    });
+    this.onScrollable(full || this.editing);
+  }
+
+  private start(): void {
+    this.dragging = !this.editing && (this.fraction < 1 || this.atDocumentStart);
+    this.startHeight = this.heightNow();
+  }
+
+  private move(dy: number): void {
+    const travel = this.available - this.peek();
+    if (this.dragging && travel > 0) {
+      this.fraction = dragFraction((this.startHeight - this.peek()) / travel, -dy, travel);
+    }
+  }
+
+  build() {
+    Stack({ alignContent: Alignment.Bottom }) {
+      Column().width('100%').height('100%').backgroundColor(qhColors(this.dark).scrim)
+        .onClick(this.onBack).accessibilityLevel('no')
+      Column() {
+        Row() {
+          Row().width(36).height(4).borderRadius(2).backgroundColor(qhColors(this.dark).muted)
+        }.width('100%').height(QhSpacing.lg).justifyContent(FlexAlign.Center).focusable(true).defaultFocus(true)
+        .onAreaChange((_old: Area, area: Area) => { this.chromeHeight = Number(area.height); })
+        .onClick(() => { if (this.editing) { this.keyboardReveal = 1; } else { this.settle(this.fraction < 1); } })
+        .accessibilityText(this.fraction < 1 ? '全屏展开任务详情' : '收起任务详情')
+        this.content()
+      }.id('task-detail-panel').width('100%').height(this.available > 0 ? this.heightNow() : '78%')
+      .onAreaChange((_old: Area, area: Area) => {
+        if (!this.editing && this.available > 0) { this.readTop = Math.max(0, this.available - Number(area.height)); }
+      })
+      .clip(true).backgroundColor(qhColors(this.dark).surface)
+      .borderRadius({ topLeft: this.fraction === 1 || this.editing ? 0 : qhRole('editor', 'sheet').radius,
+        topRight: this.fraction === 1 || this.editing ? 0 : qhRole('editor', 'sheet').radius })
+      .parallelGesture(PanGesture({ direction: PanDirection.Vertical, distance: 4 })
+        .onActionStart(() => { this.start(); })
+        .onActionUpdate((event: GestureEvent) => { this.move(event.offsetY); })
+        .onActionEnd((event: GestureEvent) => {
+          if (this.dragging) {
+            const travel = this.available - this.peek();
+            this.settle(Math.abs(event.velocityY) >= 360 ? event.velocityY < 0 :
+              (this.startHeight >= this.available - 1 && event.offsetY > 0 ? event.offsetY < Math.min(36, travel / 2) :
+                this.fraction * travel >= Math.min(36, travel / 2)));
+          }
+        }).onActionCancel(() => { if (this.dragging) { this.settle(this.startHeight >= this.available - 1); } }))
+    }.width('100%').height('100%')
+    .onAreaChange((_old: Area, area: Area) => { this.resize(area); })
+  }
+}

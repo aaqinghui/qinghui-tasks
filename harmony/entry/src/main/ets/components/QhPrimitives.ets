@@ -1,6 +1,6 @@
 import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { QhBorder, QhColors, QhControl, QhMotion, QhOpacity, QhRadius, QhSpacing, QhType, QhWeights,
-  qhAccentContent, qhContrast } from '../theme/QinghuiTheme';
+  qhAccentContent, qhContrast, qhSwitchTrack } from '../theme/QinghuiTheme';
 import { QhIcon } from './QhIcon';
 
 @ComponentV2
@@ -533,12 +533,12 @@ export struct QhSwitch {
         .width(QhControl.minTouch)
         .height(28)
         .borderRadius(qhRole(this.appearancePage, 'toggle').radius)
-        .backgroundColor(this.checked ? qhRoleColors(this.dark, this.appearancePage, 'toggle').primary : qhRoleColors(this.dark, this.appearancePage, 'toggle').line)
+        .backgroundColor(this.checked ? qhSwitchTrack(qhRoleColors(this.dark, this.appearancePage, 'toggle').primary) : qhRoleColors(this.dark, this.appearancePage, 'toggle').line)
       Row()
         .width(22)
         .height(22)
         .borderRadius(11)
-        .backgroundColor(qhRoleColors(this.dark, this.appearancePage, 'toggle').surface)
+        .backgroundColor(this.checked ? Color.White : qhRoleColors(this.dark, this.appearancePage, 'toggle').mutedStrong)
         .offset({ x: this.checked ? 10 : -10 })
         .shadow({ radius: 2, color: qhRoleColors(this.dark, this.appearancePage, 'toggle').shadowSoft, offsetX: 0, offsetY: 1 })
         .animation({ duration: QhMotion.quickMs })

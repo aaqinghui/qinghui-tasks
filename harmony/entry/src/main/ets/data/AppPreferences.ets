@@ -112,11 +112,12 @@ export class CalendarTaskTextSize {
 
 export class MainSection {
   static readonly tasks: string = 'tasks';
+  static readonly profile: string = 'profile';
   static readonly matrix: string = 'matrix';
   static readonly calendar: string = 'calendar';
 
   static defaults(): string[] {
-    return [MainSection.tasks, MainSection.matrix, MainSection.calendar];
+    return [MainSection.tasks, MainSection.matrix, MainSection.calendar, MainSection.profile];
   }
 
   static isValid(value: string): boolean {
@@ -124,6 +125,7 @@ export class MainSection {
   }
 
   static label(value: string): string {
+    if (value === MainSection.profile) { return '我的'; }
     if (value === MainSection.matrix) {
       return '矩阵';
     }
@@ -409,6 +411,26 @@ export class AppPreferences {
       MAIN_SECTIONS_KEY,
       (unique.length > 0 ? unique : MainSection.defaults()).join(',')
     );
+  }
+
+  async hiddenDrawerFilters(workspace: string): Promise<string[]> {
+    const stored = await this.getString('drawer_hidden_' + JSON.stringify(workspace), '[]');
+    try {
+      const keys: string[] = JSON.parse(stored) as string[];
+      return Array.isArray(keys) ? keys.filter((key: string) => typeof key === 'string') : [];
+    } catch (_) { return []; }
+  }
+
+  async setHiddenDrawerFilters(workspace: string, keys: string[]): Promise<void> {
+    await this.setString('drawer_hidden_' + JSON.stringify(workspace), JSON.stringify(keys));
+  }
+
+  async taskHome(workspace: string): Promise<string> {
+    return this.getString('task_home_' + JSON.stringify(workspace), '');
+  }
+
+  async setTaskHome(workspace: string, key: string): Promise<void> {
+    await this.setString('task_home_' + JSON.stringify(workspace), key);
   }
 
   async getTaskSortMode(workspaceId: string, projectId: string): Promise<string> {

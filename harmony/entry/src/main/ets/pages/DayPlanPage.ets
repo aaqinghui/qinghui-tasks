@@ -1,3 +1,4 @@
+import { formatLongDate } from '../data/TaskLogic';
 import { qhAppearance, qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { QhTopBar } from '../components/QhNavigation';
 import { QhButton, QhIconButton, QhTextButton, QhTextField } from '../components/QhPrimitives';
@@ -109,7 +110,8 @@ export struct DayPlanPage {
     }
     this.taskMap = taskMap;
     this.eligible = eligible;
-    this.candidates = candidates;
+    this.candidates = candidates.sort((a: DayPlanCandidate, b: DayPlanCandidate) =>
+      (names.get(a.task.projectId) ?? '').localeCompare(names.get(b.task.projectId) ?? '') || a.task.projectId.localeCompare(b.task.projectId));
   }
 
   private plannedName(item: DayPlanItem): string {
@@ -212,6 +214,7 @@ export struct DayPlanPage {
       })
     }
     .width('100%')
+    .onClick(() => { if (!this.contains(candidate.task)) { this.add(candidate.task); } })
     .padding({ left: QhSpacing.sm })
     .backgroundColor(qhColors(this.dark).surface)
     .borderRadius(qhRole('plan', 'card').radius)
@@ -264,7 +267,13 @@ export struct DayPlanPage {
     Repeat(this.matchingCandidates)
       .each((entry: RepeatItem<DayPlanCandidate>) => {
         ListItem() {
-          this.candidateRow(entry.item)
+          Column({ space: QhSpacing.xs }) {
+            if (entry.index === 0 || this.matchingCandidates[entry.index - 1].task.projectId !== entry.item.task.projectId) {
+              Text(this.projects.find((p: TaskProject) => p.id === entry.item.task.projectId)?.name ?? '收集箱')
+                .fontSize(QhType.labelLargeSize).fontColor(qhColors(this.dark).mutedStrong)
+            }
+            this.candidateRow(entry.item)
+          }.width('100%').alignItems(HorizontalAlign.Start)
         }
       })
       .key((candidate: DayPlanCandidate) => candidate.task.id)
@@ -295,7 +304,7 @@ export struct DayPlanPage {
     Stack({ alignContent: Alignment.Center }) {
       Column() {
         QhTopBar({
-          title: '安排今天', subtitle: this.date, dark: this.dark, showBack: true,
+          title: '安排今天', subtitle: formatLongDate(this.date), dark: this.dark, showBack: true,
           showSearch: false, showMore: false, onBack: this.onClose
         })
         if (qhAppearance('plan').layout('actions') === 'top') { this.planActions() }
@@ -306,8 +315,9 @@ export struct DayPlanPage {
             }
           } else {
             ForEach(qhOrder('plan'), (slot: string) => {
-              if (slot === 'planned') { this.plannedSection() }
-              else { this.candidatesSection() }
+              if (slot === 'planned') {
+                if (this.selected.length > 0) { this.plannedSection() }
+              } else { this.candidatesSection() }
             }, (slot: string) => slot)
           }
         }

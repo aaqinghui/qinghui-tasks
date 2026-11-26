@@ -1,3 +1,4 @@
+import { scheduleRangeValid } from '../data/TaskScheduleDraft';
 import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import {
   QhBorder, QhControl,
@@ -10,7 +11,7 @@ import {
 } from '../theme/QinghuiTheme';
 import { todayIso } from '../data/TaskLogic';
 import { repeatRuleLabel } from '../data/RepeatProjection';
-import { QhDateCalendarView, QhTimePickerDialog } from './QhPickers';
+import { QhDateCalendarView, QhDatePickerDialog, QhTimePickerDialog } from './QhPickers';
 import { RepeatSettingsSheet } from './RepeatSettingsSheet';
 import { QhIcon } from './QhIcon';
 import { QhButton, QhIconButton, QhSwitch, QhTextButton } from './QhPrimitives';
@@ -25,6 +26,8 @@ export struct QuickAddDateTimeSheet {
   @Param initialEndTime: string = '';
   @Param initialReminder: string = '';
   @Param initialRepeatJson: string = '';
+  @Param allowRepeat: boolean = true;
+  @Local datePickerTarget: string = '';
   @Param initialAllDay: boolean = false;
   @Event onClose: () => void = () => {};
   @Event onApply: (
@@ -65,6 +68,7 @@ export struct QuickAddDateTimeSheet {
     this.reminder = this.initialReminder;
     this.repeatJson = this.initialRepeatJson;
     this.allDay = this.initialAllDay;
+    this.mode = this.initialEndDate || this.initialEndTime || this.initialAllDay ? 'range' : 'date';
   }
 
   private dateParts(): string[] {
@@ -96,12 +100,8 @@ export struct QuickAddDateTimeSheet {
   }
 
   private durationMinutes(): number {
-    if (this.allDay || this.time.length === 0 || this.endTime.length === 0) {
-      return 0;
-    }
-    const start = Number(this.time.substring(0, 2)) * 60 + Number(this.time.substring(3, 5));
-    const end = Number(this.endTime.substring(0, 2)) * 60 + Number(this.endTime.substring(3, 5));
-    return end >= start ? end - start : (24 * 60 - start + end);
+    if (!scheduleRangeValid(this.date, this.time, this.endDate, this.endTime, this.allDay) || this.allDay) { return 0; }
+    return (Date.parse(`${this.endDate}T${this.endTime}:00Z`) - Date.parse(`${this.date}T${this.time}:00Z`)) / 60000;
   }
 
   private durationLabel(): string {
@@ -145,21 +145,26 @@ export struct QuickAddDateTimeSheet {
   }
 
   private apply(): void {
-    const end = this.allDay
-      ? this.date
-      : (this.endDate.length > 0 ? this.endDate : this.date);
+    const range = this.mode === 'range';
+    if (range && !this.valid()) { return; }
+    const end = range ? this.endDate : '';
     this.onApply(
       this.date,
-      this.allDay ? '' : this.time,
+      range && this.allDay ? '' : this.time,
       end,
-      this.allDay ? '' : this.endTime,
+      range && !this.allDay ? this.endTime : '',
       this.reminder,
       this.repeatJson,
-      this.allDay
+      range && this.allDay
     );
   }
 
+  private valid(): boolean {
+    return this.mode !== 'range' || scheduleRangeValid(this.date, this.time, this.endDate, this.endTime, this.allDay);
+  }
+
   private clearAll(): void {
+    this.mode = 'date';
     this.date = '';
     this.time = '';
     this.endDate = '';
@@ -174,12 +179,12 @@ export struct QuickAddDateTimeSheet {
   }
 
   private pickEndTime(): void {
-    this.showEndTimePicker = true;
+    this.showEndTimePicker = this.mode === 'range';
   }
 
   private applyStartTime(value: string): void {
     this.time = value;
-    if (this.endTime.length === 0 || this.endTime <= this.time) {
+    if (this.endTime.length === 0 || (this.endDate === this.date && this.endTime <= this.time)) {
       const start = Number(value.substring(0, 2)) * 60 + Number(value.substring(3, 5));
       const end = Math.min(23 * 60 + 59, start + 60);
       const hour = Math.floor(end / 60);
@@ -188,7 +193,7 @@ export struct QuickAddDateTimeSheet {
         `${minute < 10 ? `0${minute}` : `${minute}`}`;
     }
     this.showStartTimePicker = false;
-    this.showEndTimePicker = true;
+    this.showEndTimePicker = this.mode === 'range';
   }
 
   @Builder
@@ -212,6 +217,10 @@ export struct QuickAddDateTimeSheet {
     .justifyContent(FlexAlign.Center)
     .onClick(() => {
       this.mode = value;
+      if (value === 'range') {
+        this.date = this.date || todayIso(); this.endDate = this.endDate || this.date;
+        if (!this.allDay) { this.time = this.time || '09:00'; this.endTime = this.endTime || '10:00'; }
+      }
     })
     .accessibilityText(label)
   }
@@ -234,7 +243,7 @@ export struct QuickAddDateTimeSheet {
       .layoutWeight(1)
       .justifyContent(FlexAlign.Center)
       if (qhAppearance('editor').layout('actions') === 'top') {
-        QhIconButton({ icon: 'check', label: '完成日期时间设置', dark: this.dark,
+        QhIconButton({ icon: 'check', label: '完成日期时间设置', dark: this.dark, isEnabled: this.valid(),
           onTap: () => { this.apply(); } })
       }
 
@@ -331,12 +340,14 @@ export struct QuickAddDateTimeSheet {
           .width('100%')
           .height(QhBorder.hairline)
           .backgroundColor(qhColors(this.dark).line)
-        this.settingRow('repeat', '重复',
+        if (this.allowRepeat) {
+          this.settingRow('repeat', '重复',
           this.repeatJson.length > 0 ? repeatRuleLabel(this.repeatJson) : '', () => {
           this.showRepeatSheet = true;
         }, () => {
           this.repeatJson = '';
-        })
+          })
+        }
       }
       .width('100%')
       .backgroundColor(qhColors(this.dark).surface)
@@ -373,7 +384,7 @@ export struct QuickAddDateTimeSheet {
     .backgroundColor(qhColors(this.dark).surface)
     .borderRadius(qhRole(this.appearancePage, 'card').radius)
     .onClick(() => {
-      this.mode = 'date';
+      this.datePickerTarget = 'start';
     })
     .accessibilityText(`日期，${this.date}`)
   }
@@ -414,6 +425,7 @@ export struct QuickAddDateTimeSheet {
   @Builder
   rangeTab() {
     Column({ space: QhSpacing.sm }) {
+      this.settingRow('calendar', '结束日期', this.endDate, () => { this.datePickerTarget = 'end'; })
       Row({ space: QhSpacing.sm }) {
         this.dateCard()
         this.timeRangeCard()
@@ -455,12 +467,14 @@ export struct QuickAddDateTimeSheet {
           .width('100%')
           .height(QhBorder.hairline)
           .backgroundColor(qhColors(this.dark).line)
-        this.settingRow('repeat', '重复',
+        if (this.allowRepeat) {
+          this.settingRow('repeat', '重复',
           this.repeatJson.length > 0 ? repeatRuleLabel(this.repeatJson) : '', () => {
           this.showRepeatSheet = true;
         }, () => {
           this.repeatJson = '';
-        })
+          })
+        }
       }
       .width('100%')
       .backgroundColor(qhColors(this.dark).surface)
@@ -500,7 +514,7 @@ export struct QuickAddDateTimeSheet {
           }
         })
         if (qhAppearance('editor').layout('actions') === 'bottom') {
-          QhButton({ label: '完成日期时间设置', dark: this.dark, onTap: () => { this.apply(); } })
+          QhButton({ label: '完成日期时间设置', dark: this.dark, isEnabled: this.valid(), onTap: () => { this.apply(); } })
         }
       }
       .width('100%')
@@ -531,6 +545,17 @@ export struct QuickAddDateTimeSheet {
           this.onClose();
         })
       this.sheetPanel()
+      if (this.datePickerTarget) {
+        Stack({ alignContent: Alignment.Center }) {
+          Column().width('100%').height('100%').backgroundColor(qhColors(this.dark).scrim).onClick(() => { this.datePickerTarget = ''; })
+          QhDatePickerDialog({ dark: this.dark, title: this.datePickerTarget === 'end' ? '结束日期' : '开始日期',
+            initialDate: this.datePickerTarget === 'end' ? this.endDate : this.date,
+            onDismiss: () => { this.datePickerTarget = ''; }, onSelect: (date: string) => {
+              if (this.datePickerTarget === 'end') { this.endDate = date; }
+              else { this.date = date; if (this.endDate < date) { this.endDate = date; } }
+              this.datePickerTarget = ''; } })
+        }.width('100%').height('100%')
+      }
       if (this.showStartTimePicker) {
         Stack({ alignContent: Alignment.Center }) {
           Column()

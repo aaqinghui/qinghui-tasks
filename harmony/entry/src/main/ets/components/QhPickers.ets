@@ -1,12 +1,13 @@
+import { monthPageDelta } from '../data/DirectManipulation';
 import { qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import {
-  QhMotion,
   QhRadius,
   QhSpacing,
   QhType,
   QhWeights,
   qhColors
 } from '../theme/QinghuiTheme';
+import { isValidIsoDate } from '../data/RepeatProjection';
 import { todayIso } from '../data/TaskLogic';
 import {
   normalizeWheelIndex,
@@ -21,7 +22,7 @@ export struct QhDatePickerDialog {
   @Param dark: boolean = false;
   @Param titleFocusId: string = '';
   @Param title: string = '选择日期';
-  @Param initialDate: string = '2026-11-17';
+  @Param initialDate: string = '';
   @Param today: string = todayIso();
   @Param showQuickDates: boolean = false;
   @Param allowClear: boolean = true;
@@ -30,134 +31,22 @@ export struct QhDatePickerDialog {
   @Local year: number = 2026;
   @Local month: number = 11;
   @Local selectedDay: number = 17;
-  @Local swipeOffset: number = 0;
-  @Local swipeActive: boolean = false;
-  @Local calendarWidth: number = 0;
-  @Local yearMonthOpen: boolean = false;
-  @Local quickYear: number = 2026;
-  private weekLabels: string[] = ['一', '二', '三', '四', '五', '六', '日'];
-
   aboutToAppear(): void {
-    const parts = this.initialDate.split('-');
-    if (parts.length === 3) {
-      const year = Number(parts[0]);
-      const month = Number(parts[1]);
-      const day = Number(parts[2]);
-      if (year > 2000 && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-        this.year = year;
-        this.month = month;
-        this.selectedDay = Math.min(day, this.daysInMonth(year, month));
-        this.quickYear = year;
-      }
-    }
+    const date = isValidIsoDate(this.initialDate) ? this.initialDate : (isValidIsoDate(this.today) ? this.today : todayIso());
+    const parts = date.split('-');
+    this.year = Number(parts[0]);
+    this.month = Number(parts[1]);
+    this.selectedDay = Number(parts[2]);
   }
 
   private daysInMonth(year: number, month: number): number {
     return new Date(year, month, 0).getDate();
   }
 
-  private calendarCells(year: number, month: number): string[] {
-    const firstWeekday = new Date(year, month - 1, 1).getDay();
-    const offset = (firstWeekday + 6) % 7;
-    const days = this.daysInMonth(year, month);
-    const cells: string[] = [];
-    for (let index = 0; index < 42; index += 1) {
-      const day = index - offset + 1;
-      cells.push(day >= 1 && day <= days ? `${day}` : '');
-    }
-    return cells;
-  }
-
-  private setMonth(year: number, month: number): void {
-    const normalized = year * 12 + month - 1;
-    const nextYear = Math.floor(normalized / 12);
-    const nextMonth = normalized - nextYear * 12 + 1;
-    this.year = nextYear;
-    this.month = nextMonth;
-    this.selectedDay = Math.min(this.selectedDay, this.daysInMonth(nextYear, nextMonth));
-  }
-
-  private previousMonth(): void {
-    this.setMonth(this.year, this.month - 1);
-  }
-
-  private nextMonth(): void {
-    this.setMonth(this.year, this.month + 1);
-  }
-
-  private finishSwipe(offset: number, velocity: number): void {
-    this.swipeActive = false;
-    const width = Math.max(1, this.calendarWidth);
-    const next = offset < -width * 0.22 || velocity < -300;
-    const previous = offset > width * 0.22 || velocity > 300;
-    const direction = next ? -1 : (previous ? 1 : 0);
-    animateTo({
-      duration: direction === 0 ? QhMotion.standardMs : QhMotion.emphasizedMs,
-      curve: Curve.FastOutSlowIn,
-      onFinish: () => {
-        if (direction < 0) {
-          this.nextMonth();
-        } else if (direction > 0) {
-          this.previousMonth();
-        }
-        this.swipeOffset = 0;
-      }
-    }, () => {
-      this.swipeOffset = direction * width;
-    });
-  }
-
   private formattedDate(): string {
     const month = this.month < 10 ? `0${this.month}` : `${this.month}`;
     const day = this.selectedDay < 10 ? `0${this.selectedDay}` : `${this.selectedDay}`;
     return `${this.year}-${month}-${day}`;
-  }
-
-  private isToday(day: number): boolean {
-    const parts = this.today.split('-');
-    return parts.length === 3 &&
-      Number(parts[0]) === this.year &&
-      Number(parts[1]) === this.month &&
-      Number(parts[2]) === day;
-  }
-
-  private isTodayInMonth(year: number, month: number, day: number): boolean {
-    const parts = this.today.split('-');
-    return parts.length === 3 &&
-      Number(parts[0]) === year &&
-      Number(parts[1]) === month &&
-      Number(parts[2]) === day;
-  }
-
-  private adjacentMonth(delta: number): number[] {
-    const index = this.year * 12 + this.month - 1 + delta;
-    const year = Math.floor(index / 12);
-    const month = index - year * 12 + 1;
-    return [year, month];
-  }
-
-  private monthValues(): number[] {
-    return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
-  }
-
-  private yearChoices(): number[] {
-    const values: number[] = [];
-    for (let year = this.quickYear - 6; year <= this.quickYear + 6; year += 1) {
-      values.push(year);
-    }
-    return values;
-  }
-
-  private openYearMonth(): void {
-    this.quickYear = this.year;
-    this.yearMonthOpen = true;
-  }
-
-  private chooseMonth(month: number): void {
-    this.year = this.quickYear;
-    this.month = month;
-    this.selectedDay = Math.min(this.selectedDay, this.daysInMonth(this.year, this.month));
-    this.yearMonthOpen = false;
   }
 
   private selectQuickDate(offset: number): void {
@@ -199,174 +88,6 @@ export struct QhDatePickerDialog {
           this.selectNextMonday();
         }
       })
-    }
-    .width('100%')
-  }
-
-  @Builder
-  calendarMonth() {
-    Column() {
-      Row() {
-        ForEach(this.weekLabels, (label: string) => {
-          Text(label)
-            .layoutWeight(1)
-            .fontSize(QhType.labelMediumSize)
-            .fontColor(qhColors(this.dark).muted)
-            .textAlign(TextAlign.Center)
-        }, (label: string) => label)
-      }
-      .width('100%')
-      Column() {
-        Row() {
-          QhDateMonthPage({
-            year: this.adjacentMonth(-1)[0],
-            month: this.adjacentMonth(-1)[1],
-            selectedDay: this.selectedDay,
-            today: this.today,
-            dark: this.dark,
-            pageWidth: this.calendarWidth,
-            onSelectDay: (day: number) => {
-              this.year = this.adjacentMonth(-1)[0];
-              this.month = this.adjacentMonth(-1)[1];
-              this.selectedDay = day;
-            }
-          })
-          QhDateMonthPage({
-            year: this.year,
-            month: this.month,
-            selectedDay: this.selectedDay,
-            today: this.today,
-            dark: this.dark,
-            pageWidth: this.calendarWidth,
-            onSelectDay: (day: number) => {
-              this.selectedDay = day;
-            }
-          })
-          QhDateMonthPage({
-            year: this.adjacentMonth(1)[0],
-            month: this.adjacentMonth(1)[1],
-            selectedDay: this.selectedDay,
-            today: this.today,
-            dark: this.dark,
-            pageWidth: this.calendarWidth,
-            onSelectDay: (day: number) => {
-              this.year = this.adjacentMonth(1)[0];
-              this.month = this.adjacentMonth(1)[1];
-              this.selectedDay = day;
-            }
-          })
-        }
-        .width(this.calendarWidth > 0 ? this.calendarWidth * 3 : 960)
-        .height(248)
-        .translate({
-          x: -(this.calendarWidth > 0 ? this.calendarWidth : 320) + this.swipeOffset
-        })
-      }
-      .width('100%')
-      .height(248)
-      .clip(true)
-      .onAreaChange((oldValue: Area, newValue: Area) => {
-        const width = Number(newValue.width);
-        if (width > 0 && Math.abs(width - this.calendarWidth) > 0.5) {
-          this.calendarWidth = width;
-        }
-      })
-      .gesture(
-        PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 12 })
-          .onActionStart(() => {
-            this.swipeActive = true;
-          })
-          .onActionUpdate((event: GestureEvent) => {
-            const width = Math.max(1, this.calendarWidth);
-            this.swipeOffset = Math.max(-width, Math.min(width, event.offsetX));
-          })
-          .onActionEnd((event: GestureEvent) => {
-            this.finishSwipe(event.offsetX, event.velocityX);
-          })
-          .onActionCancel(() => {
-            this.swipeActive = false;
-            animateTo({
-              duration: QhMotion.standardMs,
-              curve: Curve.FastOutSlowIn
-            }, () => {
-              this.swipeOffset = 0;
-            });
-          })
-      )
-    }
-    .width('100%')
-  }
-
-  @Builder
-  yearMonthPicker() {
-    Column({ space: QhSpacing.sm }) {
-      Row() {
-        QhTextButton({
-          label: '返回日历',
-          dark: this.dark,
-          onTap: () => {
-            this.yearMonthOpen = false;
-          }
-        })
-        Blank()
-        Text('选择年月')
-          .fontSize(QhType.titleSmallSize)
-          .fontWeight(QhWeights.semibold)
-          .fontColor(qhColors(this.dark).ink)
-      }
-      .width('100%')
-      .alignItems(VerticalAlign.Center)
-      Scroll() {
-        Row({ space: QhSpacing.xs }) {
-          ForEach(this.yearChoices(), (year: number) => {
-            Text(`${year}`)
-              .height(40)
-              .padding({ left: QhSpacing.sm, right: QhSpacing.sm })
-              .borderRadius(QhRadius.chip)
-              .backgroundColor(this.quickYear === year
-                ? qhRoleColors(this.dark, 'editor', 'date').primarySoft
-                : qhColors(this.dark).transparent)
-              .fontSize(QhType.labelLargeSize)
-              .fontColor(this.quickYear === year
-                ? qhRoleColors(this.dark, 'editor', 'date').primary
-                : qhColors(this.dark).mutedStrong)
-              .textAlign(TextAlign.Center)
-              .onClick(() => {
-                this.quickYear = year;
-              })
-          }, (year: number) => `${year}`)
-        }
-      }
-      .width('100%')
-      .height(48)
-      .scrollable(ScrollDirection.Horizontal)
-      .scrollBar(BarState.Off)
-      Grid() {
-        ForEach(this.monthValues(), (month: number) => {
-          GridItem() {
-            Text(`${month}月`)
-              .width('100%')
-              .height(44)
-              .borderRadius(QhRadius.md)
-              .backgroundColor(this.quickYear === this.year && month === this.month
-                ? qhRoleColors(this.dark, 'editor', 'date').primary
-                : qhColors(this.dark).canvas)
-              .fontSize(QhType.bodyMediumSize)
-              .fontColor(this.quickYear === this.year && month === this.month
-                ? qhRoleColors(this.dark, 'editor', 'date').onPrimary
-                : qhColors(this.dark).ink)
-              .textAlign(TextAlign.Center)
-              .onClick(() => {
-                this.chooseMonth(month);
-              })
-          }
-        }, (month: number) => `${month}`)
-      }
-      .columnsTemplate('1fr 1fr 1fr 1fr')
-      .rowsGap(8)
-      .columnsGap(8)
-      .height(220)
-      .width('100%')
     }
     .width('100%')
   }
@@ -458,7 +179,6 @@ struct QhDateMonthPage {
   @Param selectedDay: number = 1;
   @Param today: string = todayIso();
   @Param dark: boolean = false;
-  @Param pageWidth: number = 0;
   @Event onSelectDay: (day: number) => void = (day: number) => {};
 
   private daysInMonth(): number {
@@ -533,7 +253,7 @@ struct QhDateMonthPage {
     .rowsGap(4)
     .columnsGap(2)
     .height(248)
-    .width(this.pageWidth > 0 ? this.pageWidth : 320)
+    .width('100%')
   }
 }
 
@@ -548,9 +268,7 @@ export struct QhDateCalendarView {
   @Event onMonthChange: (year: number, month: number) => void =
     (year: number, month: number) => {};
   @Event onDaySelect: (day: number) => void = (day: number) => {};
-  @Local swipeOffset: number = 0;
-  @Local swipeActive: boolean = false;
-  @Local calendarWidth: number = 0;
+  @Local slot: number = 1;
   @Local yearMonthOpen: boolean = false;
   @Local quickYear: number = 2026;
   private weekLabels: string[] = ['一', '二', '三', '四', '五', '六', '日'];
@@ -576,27 +294,6 @@ export struct QhDateCalendarView {
       values.push(year);
     }
     return values;
-  }
-
-  private finishSwipe(offset: number, velocity: number): void {
-    this.swipeActive = false;
-    const width = Math.max(1, this.calendarWidth);
-    const next = offset < -width * 0.22 || velocity < -300;
-    const previous = offset > width * 0.22 || velocity > 300;
-    const direction = next ? -1 : (previous ? 1 : 0);
-    animateTo({
-      duration: direction === 0 ? QhMotion.standardMs : QhMotion.emphasizedMs,
-      curve: Curve.FastOutSlowIn,
-      onFinish: () => {
-        if (direction !== 0) {
-          const target = this.adjacentMonth(direction);
-          this.onMonthChange(target[0], target[1]);
-        }
-        this.swipeOffset = 0;
-      }
-    }, () => {
-      this.swipeOffset = direction * width;
-    });
   }
 
   @Builder
@@ -687,83 +384,26 @@ export struct QhDateCalendarView {
         }, (label: string) => label)
       }
       .width('100%')
-      Column() {
-        Row() {
+      Swiper() {
+        ForEach([0, 1, 2], (page: number) => {
           QhDateMonthPage({
-            year: this.adjacentMonth(-1)[0],
-            month: this.adjacentMonth(-1)[1],
-            selectedDay: this.selectedDay,
+            year: this.adjacentMonth(monthPageDelta(page, this.slot))[0],
+            month: this.adjacentMonth(monthPageDelta(page, this.slot))[1],
+            selectedDay: page === this.slot ? this.selectedDay : 0,
             today: this.today,
             dark: this.dark,
-            pageWidth: this.calendarWidth,
-            onSelectDay: (day: number) => {
-              const target = this.adjacentMonth(-1);
-              this.onMonthChange(target[0], target[1]);
-              this.onDaySelect(day);
-            }
+            onSelectDay: (day: number) => { if (page === this.slot) { this.onDaySelect(day); } }
           })
-          QhDateMonthPage({
-            year: this.year,
-            month: this.month,
-            selectedDay: this.selectedDay,
-            today: this.today,
-            dark: this.dark,
-            pageWidth: this.calendarWidth,
-            onSelectDay: (day: number) => {
-              this.onDaySelect(day);
-            }
-          })
-          QhDateMonthPage({
-            year: this.adjacentMonth(1)[0],
-            month: this.adjacentMonth(1)[1],
-            selectedDay: this.selectedDay,
-            today: this.today,
-            dark: this.dark,
-            pageWidth: this.calendarWidth,
-            onSelectDay: (day: number) => {
-              const target = this.adjacentMonth(1);
-              this.onMonthChange(target[0], target[1]);
-              this.onDaySelect(day);
-            }
-          })
-        }
-        .width(this.calendarWidth > 0 ? this.calendarWidth * 3 : 960)
-        .height(248)
-        .translate({
-          x: -(this.calendarWidth > 0 ? this.calendarWidth : 320) + this.swipeOffset
-        })
-      }
-      .width('100%')
-      .height(248)
-      .clip(true)
-      .onAreaChange((oldValue: Area, newValue: Area) => {
-        const width = Number(newValue.width);
-        if (width > 0 && Math.abs(width - this.calendarWidth) > 0.5) {
-          this.calendarWidth = width;
+        }, (page: number) => `${page}`)
+      }.id('schedule-month-pager').width('100%').height(248).index(this.slot).loop(true).indicator(false)
+      .displayCount(1).cachedCount(1).onChange((page: number) => {
+        const delta = monthPageDelta(page, this.slot);
+        if (delta !== 0) {
+          const month = this.adjacentMonth(delta);
+          this.slot = page;
+          this.onMonthChange(month[0], month[1]);
         }
       })
-      .gesture(
-        PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 12 })
-          .onActionStart(() => {
-            this.swipeActive = true;
-          })
-          .onActionUpdate((event: GestureEvent) => {
-            const width = Math.max(1, this.calendarWidth);
-            this.swipeOffset = Math.max(-width, Math.min(width, event.offsetX));
-          })
-          .onActionEnd((event: GestureEvent) => {
-            this.finishSwipe(event.offsetX, event.velocityX);
-          })
-          .onActionCancel(() => {
-            this.swipeActive = false;
-            animateTo({
-              duration: QhMotion.standardMs,
-              curve: Curve.FastOutSlowIn
-            }, () => {
-              this.swipeOffset = 0;
-            });
-          })
-      )
     }
     .width('100%')
   }

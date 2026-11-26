@@ -40,7 +40,6 @@ export struct QhCalendarMonthGrid {
   @Param maxTitleChars: number = 8;
   @Param calendarTaskFontScale: number = 1;
   @Event onSelectDate: (date: string) => void = (date: string) => {};
-  @Event onShiftMonth: (delta: number) => void = (delta: number) => {};
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
   @Event onToggleTask: (task: Task) => void = (task: Task) => {};
   @Event onSkipTask: (task: Task) => void = (task: Task) => {};
@@ -48,8 +47,6 @@ export struct QhCalendarMonthGrid {
   @Event onCloseExpanded: () => void = () => {};
   @Event onOpenExternalEvent: (event: ExternalCalendarEvent) => void =
     (event: ExternalCalendarEvent) => {};
-  @Local swipeOffset: number = 0;
-  @Local swipeActive: boolean = false;
   @Local completedExpanded: boolean = false;
   @Local cellHeight: number = 0;
 
@@ -119,13 +116,7 @@ export struct QhCalendarMonthGrid {
     return colors.slice(0, 3);
   }
 
-  private finishSwipe(offset: number): void {
-    this.swipeActive = false;
-    this.swipeOffset = 0;
-    if (Math.abs(offset) >= 54) {
-      this.onShiftMonth(offset < 0 ? 1 : -1);
-    }
-  }
+
 
   private selectedActiveTasks(): Task[] {
     return this.monthData.selectedTasks.filter((task: Task) => !task.completed);
@@ -162,8 +153,8 @@ export struct QhCalendarMonthGrid {
           .fontSize(QhType.labelMediumSize)
           .fontWeight(QhWeights.medium)
           .fontColor(qhColors(this.dark).mutedStrong)
-          .textAlign(qhAppearance('calendar').layout('month') === 'left' ? TextAlign.Start : TextAlign.Center)
-          .padding({ left: qhAppearance('calendar').layout('month') === 'left' ? QhSpacing.xxs : 0 })
+          .textAlign(qhAppearance('calendar').explicitMonthLeft() ? TextAlign.Start : TextAlign.Center)
+          .padding({ left: qhAppearance('calendar').explicitMonthLeft() ? QhSpacing.xxs : 0 })
       }, (label: string) => label)
     }
     .width('100%')
@@ -248,13 +239,13 @@ export struct QhCalendarMonthGrid {
           Row()
             .width(26)
             .height(26)
-            .borderRadius(qhRole('calendar', 'date').radius)
+            .borderRadius(qhRole('calendar', 'date').customRadius ? qhRole('calendar', 'date').radius : 13)
             .backgroundColor(qhRoleColors(this.dark, 'calendar', 'date').primary)
         } else if (cell.isToday) {
           Row()
             .width(26)
             .height(26)
-            .borderRadius(qhRole('calendar', 'date').radius)
+            .borderRadius(qhRole('calendar', 'date').customRadius ? qhRole('calendar', 'date').radius : 13)
             .border({ width: QhBorder.focus, color: qhRoleColors(this.dark, 'calendar', 'date').primary })
         }
         Text(`${cell.dayOfMonth}`)
@@ -267,7 +258,7 @@ export struct QhCalendarMonthGrid {
       .width(28)
       .height(28)
       if (cell.inMonth) {
-        this.categoryDots(cell)
+        if (!showTasks) { this.categoryDots(cell) }
         if (showTasks) {
           Column({ space: 2 }) {
             ForEach(this.visibleTasks(cell), (task: Task) => {
@@ -295,14 +286,14 @@ export struct QhCalendarMonthGrid {
         Blank()
       }
     }
-    .alignItems(qhAppearance('calendar').layout('month') === 'left' ? HorizontalAlign.Start : HorizontalAlign.Center)
+    .alignItems(qhAppearance('calendar').explicitMonthLeft() ? HorizontalAlign.Start : HorizontalAlign.Center)
     .layoutWeight(1)
     .height('100%')
     .padding({ left: 2, right: 2, top: 2, bottom: 2 })
     .backgroundColor(qhColors(this.dark).surface)
     .border({
-      width: { bottom: QhBorder.hairline, right: QhBorder.hairline },
-      color: qhColors(this.dark).line
+      width: { bottom: QhBorder.hairline },
+      color: qhWithAlpha(qhColors(this.dark).line, 'A6')
     })
     .onAreaChange((oldValue: Area, newValue: Area) => {
       const height = Number(newValue.height);
@@ -554,23 +545,6 @@ export struct QhCalendarMonthGrid {
     .height('100%')
     .backgroundColor(qhColors(this.dark).surface)
     .clip(true)
-    .translate({ x: this.swipeOffset })
-    .animation({ duration: this.swipeActive ? 0 : QhMotion.standardMs, curve: Curve.EaseOut })
-    .gesture(
-      PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 12 })
-        .onActionStart(() => {
-          this.swipeActive = true;
-        })
-        .onActionUpdate((event: GestureEvent) => {
-          this.swipeOffset = event.offsetX;
-        })
-        .onActionEnd((event: GestureEvent) => {
-          this.finishSwipe(event.offsetX);
-        })
-        .onActionCancel(() => {
-          this.swipeActive = false;
-          this.swipeOffset = 0;
-        })
-    )
+
   }
 }

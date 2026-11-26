@@ -17,6 +17,7 @@ import { SyncSettingsPage } from './SyncSettingsPage';
 @ComponentV2
 export struct SettingsPlaceholderPage {
   @Provider('qhAppearancePage') appearancePage: string = 'settings';
+  @Param section: string = 'appearance';
   @Event onOpenAppearance: () => void = () => {};
   @Param dark: boolean = false;
   @Param themeMode: string = ThemeMode.system;
@@ -241,7 +242,7 @@ export struct SettingsPlaceholderPage {
             qhColors(this.dark).primarySoft
           )
           Column({ space: 1 }) {
-            Text('主题模式')
+            Text('显示模式')
               .width('100%')
               .fontSize(QhType.titleSmallSize)
               .lineHeight(QhType.titleSmallLine)
@@ -894,7 +895,8 @@ export struct SettingsPlaceholderPage {
     Stack() {
       Column() {
         QhTopBar({
-          title: '设置',
+          title: this.section === 'appearance' ? '外观' : (this.section === 'tabs' ? '底栏页面' :
+            (this.section === 'monthDisplay' ? '月视图显示' : '已完成任务')),
           dark: this.dark,
           showBack: true,
           showSearch: false,
@@ -906,28 +908,13 @@ export struct SettingsPlaceholderPage {
         })
         Scroll() {
           Column({ space: 0 }) {
-            ForEach(qhOrder('settings'), (slot: string) => {
-              if (slot === 'display') {
-                this.sectionTitle('外观与导航')
-                Column() {
-                  this.actionRow('dark_mode', '外观', '布局预设、页面例外与规则文本', this.onOpenAppearance)
-                }
-                .width('100%')
-                .backgroundColor(qhColors(this.dark).surface)
-                .borderRadius(qhRole('settings', 'card').radius)
-                .margin({ bottom: qhRole('settings', 'card').gap })
-                this.appearanceCard()
-                this.sectionTitle('日历显示')
-                this.calendarCard()
-                this.sectionTitle('主导航')
-                this.mainNavigationCard()
-                this.sectionTitle('已完成任务')
-                this.completedCard()
-              } else {
-                this.sectionTitle('数据与服务')
-                this.dataCard()
-              }
-            }, (slot: string) => slot)
+            if (this.section === 'appearance') {
+              this.appearanceCard()
+              this.sectionTitle('自定义')
+              this.actionRow('settings_suggest', '页面与控件', '', this.onOpenAppearance)
+            } else if (this.section === 'monthDisplay') { this.calendarCard() }
+            else if (this.section === 'tabs') { this.mainNavigationCard() }
+            else { this.completedCard() }
             Row().height(QhSpacing.xxl)
           }
           .width('100%')

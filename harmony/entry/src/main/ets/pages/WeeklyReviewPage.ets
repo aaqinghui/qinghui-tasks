@@ -88,6 +88,13 @@ export struct WeeklyReviewPage {
     }
   }
 
+  private weekLabel(): string {
+    const dates = [this.week.start, this.week.end];
+    const includeYear = dates[0].slice(0, 4) !== dates[1].slice(0, 4);
+    return dates.map((date: string) => (includeYear ? date.slice(0, 4) + '年' : '') +
+      Number(date.slice(5, 7)) + '月' + Number(date.slice(8)) + '日').join(' 至 ');
+  }
+
   @Builder
   reviewRows(title: string, tasks: Task[], mode: string) {
     if (tasks.length > 0) {
@@ -120,6 +127,9 @@ export struct WeeklyReviewPage {
           }
         }
         .width('100%')
+        .onClick(() => {
+          if (mode === 'missed' && !task.completed && !isBatchSeries(task) && !this.moving) { this.chosen = task; }
+        })
       }, (task: Task) => `${task.id}-${task.version}-${task.updatedAt}`)
       if (tasks.length > this.limit) {
         QhTextButton({ label: '显示更多任务', dark: this.dark, onTap: () => { this.limit += 40; } })
@@ -136,7 +146,7 @@ export struct WeeklyReviewPage {
         })
         Row() {
           QhIconButton({ icon: 'chevron_left', label: '上一周', dark: this.dark, onTap: () => { this.shift(-1); } })
-          Text(`${this.week.start} 至 ${this.week.end}`)
+          Text(this.weekLabel())
             .layoutWeight(1).textAlign(TextAlign.Center)
             .fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).ink)
           QhIconButton({ icon: 'chevron_right', label: '下一周', dark: this.dark, onTap: () => { this.shift(1); } })

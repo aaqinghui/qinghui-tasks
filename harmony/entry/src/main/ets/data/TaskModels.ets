@@ -194,7 +194,7 @@ export class TaskView {
   }
 
   static allView(): TaskView {
-    return new TaskView(TaskView.all, '', '清单');
+    return new TaskView(TaskView.all, '', '所有任务');
   }
 
   static todayView(): TaskView {
