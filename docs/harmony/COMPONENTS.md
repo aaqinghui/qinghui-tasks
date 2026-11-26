@@ -6,16 +6,27 @@
 `design/tokens.json` 为准。业务截图数据来自 `design/parity/fixtures.json`。
 页面只使用项目自有 `Qh*` 组件，ArkUI 平台组件承担滚动、手势、输入和导航底层。
 
+新增页面时先选宿主，再选输入或操作组件。下表可直接用于页面设计与代码评审。对照安卓入口和设备证据见[本轮逐项记录](ANDROID_PARITY_1_7_7.md)。
+
+| 页面要完成的事 | 直接复用 | 调用方提供什么 |
+| --- | --- | --- |
+| 从任意来源打开全屏子页 | `QhChildPage` | 提供页面内容和确认返回的回调。页面接管两侧边缘，打开的表单先处理返回；键盘显示和任务主页使用系统返回。 |
+| 从不同入口显示同一组设置 | `QhSettingsHome` | 入口类型、账号和工作区、导航回调。分组和顺序只维护一处。 |
+| 在当前页查找内容，随时切换搜索范围 | `QhInlineSearchBar` + `TaskSearchPage` | 来源页、查询、范围、结果跳转与返回位置。标题和底栏由来源页持有。 |
+| 打开可上拖阅读的任务详情 | `QhTaskDetailSheet` + `QhCaretDocument` | 正文实测高度、编辑状态、正文是否到顶、关闭时如何处理修改。标题与描述用同一组原生文本控件。 |
+| 从录入或编辑修改排期和待办 | `QuickAddDateTimeSheet` / `QhChecklistSheet` | 传入草稿和确认、取消回调。页面在确认后接收起止时刻、提醒或待办条目。 |
+| 短菜单、选择面板、破坏性确认 | `QhMenu` / `QhBottomSheet` / `QhDialog` | 明确触发控件、当前选项、确认动作和关闭后的焦点。 |
+
 ## 2. 覆盖清单
 
 | 分类 | 组件 | 状态/说明 |
 | --- | --- | --- |
 | 基础 | `QhButton` | primary、secondary、danger、disabled、loading |
-| 图标 | `QhIcon` | 46 个共享 SVG 语义；支持主题色、24/28 尺寸和深色动态着色 |
+| 图标 | `QhIcon` | 47 个共享 SVG 语义；支持主题色、24/28 尺寸和深色动态着色 |
 | 基础 | `QhTextButton` | default、disabled、危险文字 |
 | 基础 | `QhIconButton` | default、disabled、48 触控、可访问名称 |
 | 基础 | `QhFloatingActionButton` | 56 圆形品牌按钮 |
-| 选择 | `QhChip` | selected、default、disabled，搜索范围使用带轮廓和勾选的样式，最小高度 48vp |
+| 选择 | `QhChip` | selected、default、disabled，原页搜索放在同一分段表面，选中项带勾 |
 | 选择 | `QhTaskCheckbox` | unchecked、checked、indeterminate、disabled |
 | 选择 | `QhCheckbox` | unchecked、checked |
 | 选择 | `QhSwitch` | on、off |
@@ -23,7 +34,7 @@
 | 输入 | `QhTextField` | 单行、多行、错误、禁用 |
 | 导航 | `QhTopBar` | 21/27 标题、13/18 或 11/15 mutedStrong 副标题 |
 | 导航 | `QhMenu` | 锚定短菜单、当前值、单选、禁用、一级与二级 |
-| 导航 | `QhBottomBar` | 任务、矩阵、日历 |
+| 导航 | `QhBottomBar` | 任务、矩阵、日历、我的，按底栏偏好显示 |
 | 导航 | `QhSegmented` | 列表/日/月底层分段 |
 | 反馈 | `QhDialog` / `QhSnackbar` | 确认、撤销和错误提示 |
 | 反馈 | `QhBottomSheet` | 快速录入、重复设置 |
@@ -36,7 +47,7 @@
 | 应用壳 | `TaskDrawer` | 328vp、分类快捷入口、计数、筛选器、清单、居中管理入口 |
 | 任务 | `TaskListView` | 18vp 区段卡、12 间距、今天/收集箱/未来 7 天/清单、已完成折叠 |
 | 任务 | `TaskQuickAddSheet` | 自然语言解析、可编辑/清除 chips、净标题 |
-| 任务 | `TaskEditorPage` | 95% 底部 Sheet、主区/高级字段、dirty 确认 |
+| 任务 | `TaskEditorPage` | 按内容展开阅读、跟手拖动、就地编辑、更多属性及未保存确认 |
 | 任务 | `RepeatSettingsSheet` | 日/周/月/年、间隔、星期、月日、结束 |
 | 日历 | `QhCalendarMonthGrid` | 7 列、今天/选中/非本月、圆点、标题条、`+N` |
 | 日历 | `QhCalendarSimpleMonthGrid` | 简约月历、分类圆点、选中日期下方任务列表 |
@@ -57,7 +68,7 @@
 ### 主题与中性表面
 
 - `Canvas` 用于页面外层、组间空隙与普通控件。主内容卡、顶栏、底栏、菜单、编辑器、录入及选择面板用 `Surface`。用 `Line`、阴影或遮罩表达层级。
-- `QhChip`、`QhFilterChip`、次按钮、抽屉快捷项及设置选项默认使用中性底。搜索范围按钮和次按钮有独立轮廓，搜索的选中项同时显示品牌浅底和勾选。输入框的底色和静止描边保持中性，聚焦边框、光标及文字选择响应当前品牌色。
+- `QhChip`、`QhFilterChip`、次按钮、抽屉快捷项及设置选项默认使用中性底。原页搜索选项共用分段底，选中项显示底色和勾选。输入框的底色和静止描边保持中性，聚焦边框、光标及文字选择响应当前品牌色。
 - 月历的展开面板和周时间轴（含全天行）共用当前主题的 `Surface`。矩阵的四格各用原有语义底色，任务卡使用 `Surface` 和同象限色条。日期选中、分类、优先级、已完成与当前时间线保留各自的语义色。
 - `QinghuiTheme` 用 ArkUI V2 可观察状态更新品牌色，四套配色共享 `Canvas`、`Surface` 和 `Line`。应用壳订阅系统色彩模式变化，处理「跟随系统」和显式偏好，同时刷新 ArkUI 模式与系统栏。系统深色使用 `dark/element/color.json` 的启动窗口背景。 [HarmonyOS ApplicationContext](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-references/js-apis-inner-application-applicationcontext/)
 
@@ -85,7 +96,9 @@
 底色截图、深色和品牌切换、系统主题实时跟随、冷启动首帧及实体机仍待复验。
 设置及其他次级页面以本次源码核对为记录。
 
-### 界面设计手册与 1.3.1 反馈
+### 界面设计手册与 1.3.1 反馈（历史记录）
+
+下表记录当时的轮廓修复。新增搜索、矩阵及看板界面取用本页开头的组件和当前产品样式。
 
 采用主分支 `44ffece` 的交互规范和 `ecee623` 的图解手册。三张反馈原图由派单话题转发，
 鸿蒙的旧搜索和日历界面用本机已有合成数据截图对照。
@@ -202,11 +215,11 @@ header 和任务体放在同一张 Surface 内，区段间距离为 12vp。
 ### TaskPageHeader / TaskDrawer
 
 - 今天页头为 56vp 标题行 + 日期/待完成行，不显示独立筛选栏；
-- 收集箱、清单和全部任务页头在同一 Surface 内放一条 46vp 筛选栏；
+- 收集箱把筛选栏放在页头。普通清单及全部任务的筛选入口在更多菜单，已保存的筛选器提供「编辑筛选器」。普通清单在页头切换列表与看板，从更多菜单打开模板。
 - 未来 7 天只显示 56vp 标题行；
 - 抽屉宽 328vp，右侧 24vp 圆角；品牌区 44vp logo、搜索/设置图标；
 - 分类快捷入口 68×72vp（大字号 104×92vp），横向滚动；
-- 路线项最小 48vp，计数右对齐；保存筛选器与清单分组显示；
+- 日程入口平级，保存筛选器与清单分组显示。「已完成」「最近删除」归入历史记录；
 - 底部只有一个居中的“管理”入口，tune 图标 18vp。
 
 ### TaskQuickAddSheet
@@ -222,14 +235,9 @@ header 和任务体放在同一张 Surface 内，区段间距离为 12vp。
 
 ### TaskEditorPage
 
-- 遮罩 + 95% 底部 Sheet，顶部 28 圆角、38×4 拖拽条；
-- 顶部图标工具位：关闭、清单、优先级、保存、高级；
-- 日期/时间 pill 48 高，自适应字号；完成状态为圆形 checkbox；
-- 主区：标题、描述、检查项、多提醒、标签；
-- 高级折叠：结束日期/时间、父任务、看板、链接、重复；
-- 重复实例顶部可选“仅本次 / 整个系列”；
-- 底部固定取消/保存，键盘弹出时贴 IME；
-- 背景点击、顶部关闭和系统返回都走 dirty 确认。
+- `QhTaskDetailSheet` 从内容高度打开。手指拖到中途停住时面板应停在同一位置，反向拖动时面板随之回移。
+- 标题和正文复用 `QhCaretDocument`；点进文字后原位编辑，键盘调整可用高度。日期、待办和标签各有入口，重复任务支持「仅本次 / 整个系列」。
+- `QuickAddDateTimeSheet` 同时用于快速录入和编辑。保存动作跟随当前外观预设，系统返回和遮罩关闭都走未保存修改判断。
 
 ### RepeatSettingsSheet
 
