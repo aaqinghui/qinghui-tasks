@@ -28,6 +28,7 @@ import com.qinghui.tasks.data.TaskEvents
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.dayPlanItems
 import com.qinghui.tasks.data.dayPlanJson
+import com.qinghui.tasks.sync.TaskCategoryStore
 import com.qinghui.tasks.sync.TaskProjectStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -297,6 +298,30 @@ class PersonalPlanningInteractionTest {
             today()
         } finally {
             store.delete(original)
+        }
+    }
+
+    @Test
+    fun creatingCategoryInManagementPreservesTaskHome() {
+        val store = TaskCategoryStore(compose.activity)
+        val name = "临时分类" + UUID.randomUUID().toString().take(6)
+        try {
+            today()
+            openDrawer()
+            compose.onNodeWithText("所有任务").performClick()
+            openDrawer()
+            compose.onNodeWithText("管理").performScrollTo().performClick()
+            compose.onNodeWithText("分类").performClick()
+            compose.onNodeWithText("新建").performClick()
+            compose.onNodeWithTag("qh-new-category-name").performTextReplacement(name)
+            compose.onNodeWithText("创建").performClick()
+            compose.waitUntil(8_000) { store.active().any { it.name == name } }
+            compose.onNodeWithContentDescription("返回").performClick()
+            val page = hasAnyAncestor(hasTestTag("main-page-Tasks"))
+            compose.onNode(page and hasText("所有任务")).assertIsDisplayed()
+            assertEquals("全部", TaskUiStateStore(compose.activity).load().selectedCategory)
+        } finally {
+            store.save(store.all().filterNot { it.name == name })
         }
     }
 

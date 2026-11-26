@@ -1733,8 +1733,6 @@ private fun QinghuiApp(
                     modifiedAt = System.currentTimeMillis(),
                 )
                 planning.save(onSaved = {
-                    selectedProjectId = project.id
-                    selectedFolderId = "全部"
                     showNewProject = false
                 }) { saveProject(workspaceGeneration, project) }
             },
@@ -1755,7 +1753,6 @@ private fun QinghuiApp(
                 val updatedCategories = categories + category
                 categories = updatedCategories
                 categoryStore.save(updatedCategories)
-                selectedCategory = category.id
                 requestSync(manual = false)
                 showNewCategory = false
                 Toast.makeText(context, "已创建分类：${category.name}", Toast.LENGTH_SHORT).show()
