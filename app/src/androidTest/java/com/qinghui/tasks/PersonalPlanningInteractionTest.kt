@@ -168,7 +168,7 @@ class PersonalPlanningInteractionTest {
                 compose.waitUntil(8_000) { compose.onAllNodes(distant).fetchSemanticsNodes().size == 1 }
                 compose.onNode(distant).performClick()
                 compose.onNodeWithTag("editor-title").assertIsDisplayed()
-                compose.onNode(hasContentDescription("返回编辑")).performClick()
+                compose.onNode(hasContentDescription("关闭任务详情")).performClick()
                 compose.onNodeWithText("全部清单").assertIsSelected()
                 compose.onNode(distant).assertIsDisplayed()
 
@@ -238,6 +238,8 @@ class PersonalPlanningInteractionTest {
                 database.softDelete(child.id, preserveForBackup = false)
                 TaskEvents.notifyChanged(context)
                 today()
+                compose.onNodeWithText("每周回顾").assertDoesNotExist()
+                compose.onNode(hasContentDescription("更多操作") and hasAnyAncestor(hasTestTag("main-page-Tasks"))).performClick()
                 compose.onNodeWithText("每周回顾").performClick()
                 compose.waitUntil(8_000) { compose.onAllNodes(hasText("待跟进", substring = true)).fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("review-reschedule-${task.id}").performClick()

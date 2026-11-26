@@ -546,6 +546,7 @@ class InteractionRegressionTest {
                 )
             }
         }
+        compose.onNodeWithTag("editor-title").performClick()
         compose.onNodeWithTag("editor-title").performTextReplacement("修改后的任务")
         compose.onNodeWithContentDescription("返回编辑").performClick()
         compose.onNodeWithText("放弃未保存的修改？").assertIsDisplayed()
@@ -654,6 +655,8 @@ class InteractionRegressionTest {
             }
         }
 
+        compose.onNodeWithTag("editor-save-task").assertDoesNotExist()
+        compose.onNodeWithTag("editor-title").performClick()
         compose.onNodeWithTag("editor-save-task").assertIsDisplayed()
         compose.onNodeWithTag("editor-save-task").performClick()
         compose.runOnIdle {
@@ -668,6 +671,38 @@ class InteractionRegressionTest {
         compose.onNodeWithTag("editor-save-task").assertIsDisplayed()
         compose.onNodeWithText("跳过本次").performClick()
         compose.onNodeWithText("这只会跳过当前日期的一次重复任务，其他日期不受影响。").assertIsDisplayed()
+    }
+
+    @Test
+    fun longDescriptionOpensForReadingAndSavesTheEntireEditedDocument() {
+        val note = (1..80).joinToString("\n") { "第 $it 段果园观察，记录成熟度与下一次到访日期。" }
+        val task = Task(id = "detail-reader", title = "果园观察", note = note)
+        var saved: QhTaskEditorResult? = null
+        compose.setContent {
+            TestTheme {
+                QhTaskEditor(
+                    initialTask = task, saving = false, initialTitle = "", initialNote = "",
+                    categories = emptyList(), kanbanStatuses = emptyList(), projects = TaskProject.defaultProjects,
+                    taskOptions = emptyList(), defaultProjectId = "inbox", defaultCategoryId = "life",
+                    defaultTagIdsJson = "", defaultPriority = TaskPriority.NONE, defaultDueDate = "",
+                    defaultDueTime = "", defaultReminderTimesJson = "", onDismiss = {},
+                    onProjectTagsChanged = { _, _ -> }, onSave = { saved = it }, onDelete = {},
+                )
+            }
+        }
+        compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
+        compose.onNodeWithTag("editor-save-task").assertDoesNotExist()
+        val sheet = compose.onNodeWithTag("editor-sheet")
+        val peek = sheet.getUnclippedBoundsInRoot().let { it.bottom - it.top }
+        sheet.performTouchInput { swipeUp(startY = height * 0.7f, endY = height * 0.3f) }
+        compose.onNodeWithContentDescription("全屏查看").assertDoesNotExist()
+        assertTrue(sheet.getUnclippedBoundsInRoot().let { it.bottom - it.top } > peek)
+        compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
+        compose.onNodeWithTag("editor-note").performClick()
+        val edited = note + "\n已复核末段。"
+        compose.onNodeWithTag("editor-note").assertIsFocused().performTextReplacement(edited)
+        compose.onNodeWithTag("editor-save-task").performClick()
+        compose.runOnIdle { assertEquals(edited, saved?.note) }
     }
 
     @Test

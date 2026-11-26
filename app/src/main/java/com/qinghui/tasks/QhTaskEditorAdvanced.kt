@@ -1,5 +1,7 @@
 package com.qinghui.tasks
 
+import com.qinghui.tasks.design.QhSpacing
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,6 +63,7 @@ internal fun QhTaskEditorChecklistRow(
     onChange: (String) -> Unit,
     onToggle: (Boolean) -> Unit,
     onRemove: () -> Unit,
+    editable: Boolean = true,
 ) {
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(autoFocus) {
@@ -74,32 +77,39 @@ internal fun QhTaskEditorChecklistRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Checkbox(checked = item.completed, onCheckedChange = onToggle, modifier = Modifier.size(42.dp))
-        BasicTextField(
-            value = item.title,
-            onValueChange = onChange,
-            modifier = Modifier.weight(1f).focusRequester(focusRequester),
-            textStyle = MaterialTheme.typography.bodyMedium.copy(
-                color = if (item.completed) Muted else Ink,
-                textDecoration = if (item.completed) TextDecoration.LineThrough else TextDecoration.None,
-            ),
-            cursorBrush = SolidColor(Blue),
-            singleLine = true,
-            decorationBox = { innerTextField ->
-                Box(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                    if (item.title.isBlank()) {
-                        Text("待办事项", color = Muted, style = MaterialTheme.typography.bodyMedium)
+        if (editable) {
+            BasicTextField(
+                value = item.title,
+                onValueChange = onChange,
+                modifier = Modifier.weight(1f).focusRequester(focusRequester),
+                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                    color = if (item.completed) Muted else Ink,
+                    textDecoration = if (item.completed) TextDecoration.LineThrough else TextDecoration.None,
+                ),
+                cursorBrush = SolidColor(Blue),
+                singleLine = true,
+                decorationBox = { innerTextField ->
+                    Box(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                        if (item.title.isBlank()) {
+                            Text("待办事项", color = Muted, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        innerTextField()
                     }
-                    innerTextField()
-                }
-            },
-        )
-        IconButton(onClick = onRemove, modifier = Modifier.size(36.dp)) {
-            Icon(
-                Icons.Filled.Close,
-                contentDescription = "删除待办事项",
-                tint = Muted,
-                modifier = Modifier.size(17.dp),
+                },
             )
+            IconButton(onClick = onRemove, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    Icons.Filled.Close,
+                    contentDescription = "删除待办事项",
+                    tint = Muted,
+                    modifier = Modifier.size(17.dp),
+                )
+            }
+        } else {
+            Text(item.title, modifier = Modifier.weight(1f).padding(vertical = QhSpacing.xs),
+                color = if (item.completed) MutedStrong else Ink,
+                style = MaterialTheme.typography.bodyLarge,
+                textDecoration = if (item.completed) TextDecoration.LineThrough else TextDecoration.None)
         }
     }
 }

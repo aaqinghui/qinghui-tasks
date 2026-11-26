@@ -47,6 +47,7 @@ internal fun QhTaskEditorHeader(
     onBoundsChange: (Rect) -> Unit,
     onMenuChange: (EditorMenu?) -> Unit,
     onClose: () -> Unit,
+    closeLabel: String = "返回编辑",
 ) {
     fun toggle(item: EditorMenu) = onMenuChange(item.takeUnless { it == menu })
     fun Modifier.menuState(item: EditorMenu) = focusRequester(anchorFocus.getValue(item)).semantics {
@@ -58,7 +59,7 @@ internal fun QhTaskEditorHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         QhIconButton(onClick = onClose, enabled = !saving) {
-            QhIcon(QhIcons.AutoMirrored.Filled.ArrowBack, "返回编辑", tint = MutedStrong)
+            QhIcon(QhIcons.AutoMirrored.Filled.ArrowBack, closeLabel, tint = MutedStrong)
         }
         Row(
             Modifier.weight(1f).heightIn(min = QhControl.minTouch).menuState(EditorMenu.Project).testTag("editor-list-anchor")
