@@ -701,3 +701,33 @@ Release APK SHA-256 为
 
 集中回归需用签名 APK 从 1.3.1 覆盖更新，核对任务仍可见。随后检查浅深色及 200% 字号的
 空象限、搜索空态、单条与跨组结果、范围切换、IME 和详情返回，并走查列表、看板、月历和日／周时间轴。
+
+
+## Android 1.4.3 (27) 全局外观与布局 v2
+
+同一轮使用独立无窗口 `qinghui_layout_v2_390`（`emulator-5588`、API 36、1170×2532、480dpi）。应用内容为合成测试数据。页面、控件和布局清单见 [安卓外观 v2](APPEARANCE_V2.md)。
+
+### 试用包与更新链
+
+- 版本码 24 的外观入口在 Android ICU 初始化旧规则正则时崩溃。证据为 `1.4.0-24/evidence/appearance/appearance-open-crash-24.log`。`d6abdd3` 改用显式花括号边界，25 在同一设备复验后保留为内部档。
+- 已分发 26 保留原文件及对应证据，SHA-256 为 `b496fc58bb05fc01e0ff708c20e9a6296095c180259c7239c886aaad0a9da240`。该包进入外观、应用和重启均有记录，深色预览的场景标题前景色错误在 27 修复。
+- 首轮设备验证使用 27 的 `2f41086`。该 APK 位于 `<artifact-root>/android/artifacts/qinghui/1.4.3-27/清辉清单试用-1.4.3-27.apk`，包名 `com.qinghui.tasks.trial`，大小 2,425,142 字节，APK SHA-256 为 `c8d44ebca8d1255bdb45606309ad6401ca851843dca4e1263977a936738379f6`。签名证书 SHA-256 为 `b07fd47119b5d7982fe100e34606fe5c14f42b7c3d90e6f186d86e12c2236924`。
+- 使用归档中的原 26 覆盖安装这一份 27，`adb install -r` 返回 Success，`am start -W` 返回 Status ok。合成任务 `V2SmokeTask` 在升级后仍可见。包元数据及安装记录位于制品的 `evidence/apk.json` 和 `evidence/upgrade-26-to-27.txt`。
+
+### 正常入口与规则
+
+- 从「侧栏 → 设置 → 外观」进入浅色实包，选择深色紧凑草稿预览四象限，完成取消和应用。深色预览的场景标题已恢复可读。任务卡保留侧色条，无常态描边或投影。
+- 用紧凑全局布局与单页例外，重启后矩阵保持两列，编辑保持「标签 → 安排 → 待办」并在底部显示保存。对应截图和控件树为 `evidence/appearance/05-27-matrix-page-exception-grid.*` 和 `06-27-editor-page-exception.*`，操作断言在 `checks.jsonl`。
+- 同一设备此前在 25 实测导入非法版本被拒绝、已应用规则保留、导出不补写 `mode`/`brand`。证据位于 `1.4.1-25/evidence/appearance/`。27 的规则代码在主机双向互导 5 份 v2/v1 主题，两份原生解析器均拒绝 10 份非法输入，结果见 `evidence/native-rule-roundtrip.log`。
+
+### 构建
+
+七个 Gradle 目标通过，原始日志为 `evidence/gradle-build.log`。JVM 136 项通过，Lint Debug 零错误。
+
+### 设备回归与移交
+
+- 27 首轮签名包通过真实任务搜索、日历底部操作表及二级返回、紧凑年历两列。系统字号 200% 时，矩阵转为纵组，外观保留预览及取消操作。走查后恢复设备原字号，证据见 `1.4.3-27/evidence/appearance/`。
+- 同源 Debug 的 `InteractionRegressionTest` 55 项及 `AppearanceInteractionTest` 3 项全部通过，合计 58 项，耗时 418.232 秒。日志位于 `1.4.3-27/evidence/tier-a/interaction.log`。
+- 年历截图暴露深色三点图标混入黑色默认值，以及切换预览时的系统栏着色差异。`34bda64` 修正图标与预览系统栏，七个 Gradle 目标通过。该提交的独立签名候选位于 `<artifact-root>/android/artifacts/qinghui/1.4.3-27-handoff/清辉清单试用-1.4.3-27-34bda64.apk`，SHA-256 为 `32e7b66b2ec517da8419b71356d2ab9a3d7cba829b46b1644040c4a94c35153d`。包名和签名证书沿用上表。
+- 移交时取消剩余安装和测试，候选 `34bda64` 的覆盖和画面复核待补。500 条任务的 Release 黑盒性能用例未启动，本轮没有点击延迟和帧 P95。看板、模板、恢复目标和桌面小组件的实机走查待补。
+- `emulator-5588` 保持运行，交还负责人控制。设备上仍是 SHA `c8d44ebc…` 的首轮 27，已无本轮控制脚本。

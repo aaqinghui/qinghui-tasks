@@ -37,9 +37,9 @@
 | `upcoming` | `upcoming` | 侧栏 → 未来 7 天，`TaskPageContent` 按真实日期处理明天和周末，其他日期继续可查 |
 | `plan` | `plan` | 今天 → 安排今天，`DayPlanScreen` 编排已安排和候选，保存位置可切换。验证加入、排序和保存 |
 | `review` | `review` | 今天 → 每周回顾，`WeeklyReviewScreen` 在各清单内编排待跟进和已完成。验证上一周/下一周及重新安排 |
-| `templates` | `templates` | 普通清单 → 清单模板／保存为模板，`ListTemplateHost` 与套用表单同作用域。选中模板后打开目标清单表单。列表与目标表单各在一个导航层，当前顺序覆盖未跨两个窗口移动 |
+| `templates` | `templates` | 普通清单 → 清单模板／保存为模板，`ListTemplateHost` 与套用表单同作用域。选中模板后在列表内显示目标表单。按区块规则定位并滚动至表单，返回先收起表单 |
 | `archive` | `archive` | 侧栏及设置 → 已完成，`CompletedTasksArchiveScreen` 分本周和更早日期。验证已有完成任务打开，取消完成仍可撤销 |
-| `trash` | `trash` | 侧栏 → 最近删除，`RecentlyDeletedScreen` 展示项目、来源及恢复。原清单不可用时打开恢复目标表单。列表与目标表单各在一个导航层，当前顺序覆盖未跨两个窗口移动 |
+| `trash` | `trash` | 侧栏 → 最近删除，`RecentlyDeletedScreen` 展示项目、来源及恢复。原清单不可用时在同一列表内显示恢复目标区块，按规则定位并滚动到目标，返回先收起选择 |
 | `settings` | `settings` | 侧栏 → 设置，`AppSettingsScreen` 编排外观与导航、账号与数据。验证子页返回原设置页面 |
 | `sync` | `sync` | 设置 → 同步与备份，`QhSyncSettings` 编排状态、服务与恢复。验证本地入口和弹层返回 |
 | `account` | `account` | 同步与备份 → 清辉服务器，`QhSyncServerSettings` 编排账号、服务器和本机自动同步。生产页无远端设备会话管理 |
