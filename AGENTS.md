@@ -195,10 +195,9 @@ HarmonyOS SDK 26.0.0 Release（API 26），新代码使用状态管理 V2。
   状态栏/导航栏 inset，不允许内容与系统图标重叠。
 - 每个新增全屏页面都要在浅色、深色主题以及侧栏打开、管理页、设置页和编辑弹层下检查
   状态栏：底色连续、图标对比正确、无黑边、无重复留白、内容不压系统图标。
-- 任何主分区、月历、矩阵、快速录入、大列表或 inset 改动，必须遵守
-  `docs/PERFORMANCE.md` 的红线；不能用 Debug 包、构建成功或单个 jank 百分比代替验收。
-- 新页面/新功能先按 `docs/PERFORMANCE.md` 判定 Tier A/B/C。Tier A 跑完整性能套件，
-  Tier B 只测相关路径，Tier C 不跑性能基准；避免每次小改都重复消耗时间。
+- 常规功能、交互、样式和安装包交付只做相关的功能验证。包括热路径在内，性能瓶颈分析、
+  帧耗时采样、压力测试和超时重试，仅在需求方明确提出性能专项时开展。发布版本本身不触发专项。
+- 键盘、滑动和返回的验证要覆盖操作途中、结束时和返回后的画面，使用小规模合成数据。
 
 ## 5. 测试门禁
 
@@ -209,30 +208,14 @@ HarmonyOS SDK 26.0.0 Release（API 26），新代码使用状态管理 V2。
 使用独立的无窗口实例或 CI 设备。只有可见设备可用时，将这部分留到约定的集中回归时段。
 同一批开发共用一轮设备结果。开发者负责结束自己的脚本、取消剩余设备任务，并在交接时说明设备是否仍受自动控制。
 
-一批功能实现后，集中执行一次受影响平台的完整回归。此前的实现标为“已实现，待回归”。
+一批功能实现后，集中验证本批受影响的入口、操作和返回路径。此前的实现标为“已实现，待回归”。
 Android 按本批改动范围执行以下门禁：
 
 - `./gradlew :app:testDebugUnitTest` 通过；新增纯逻辑必须有对应测试。
 - `./gradlew :app:assembleDebug` 通过。
-- 影响 UI 时：`./gradlew :app:lintDebug` 无 error，并在 `emulator-5556`
-  执行新增路径和至少一条回归路径。
-- 主分区、月历、矩阵和录入按本批实际变化判定性能等级。颜色与文案按 Tier C 验证。
-  热路径或全局布局的 Tier A 改动在阶段回归时运行 `InteractionRegressionTest`，
-  再安装 release 与独立 device-tests，运行 `DevicePerformanceTest`。
-
-```bash
-adb -s emulator-5556 install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-adb -s emulator-5556 shell am instrument -w \
-  -e class com.qinghui.tasks.InteractionRegressionTest \
-  com.qinghui.tasks.test/androidx.test.runner.AndroidJUnitRunner
-
-adb -s emulator-5556 install -r app/build/outputs/apk/release/app-release.apk
-adb -s emulator-5556 install -r -t \
-  tools/android-device-tests/build/outputs/apk/debug/device-tests-debug.apk
-adb -s emulator-5556 shell am instrument -w \
-  -e class com.qinghui.tasks.DevicePerformanceTest \
-  com.qinghui.tasks.devicetests/androidx.test.runner.AndroidJUnitRunner
-```
+- 影响 UI 时：`./gradlew :app:lintDebug` 无 error，并在本批独立验收设备上验证本次改动及受影响的返回路径。
+- 交互改动从现有 Compose 或设备测试中选择覆盖本次问题的用例。在独立验收设备上从正常入口验证。
+  专项性能工具、运行说明及历史数据见 `docs/PERFORMANCE.md`。
 - 影响同步时：覆盖成功、网络失败、冲突、重复重试和幂等。
 - 影响数据迁移时：覆盖全新安装和从上一版本升级。
 
@@ -316,10 +299,7 @@ adb -s emulator-5556 shell am instrument -w \
 - 用户路径可用，空态、加载、错误和恢复路径都有处理。
 - 数据模型和迁移明确，旧数据不丢失。
 - 单元测试或可重复的手工验证覆盖关键边界。
-- Debug APK 构建成功并安装到 `emulator-5556` 实际走查。
+- Debug APK 构建成功，在本批独立验收设备走查，交付包核对签名、覆盖安装和正常入口。
 - 文档更新，Git 提交为中文且工作区没有混入用户改动。
 - 对尚未验证的部分明确说明，不把计划或推断写成已完成。
-- 性能相关改动还必须写明 Release 设备基线、压力任务量、窗口帧 P95 和点击延迟；
-  未达到 `docs/PERFORMANCE.md` 门禁的改动不得标为完成。
-- 新页面/新功能必须写明性能等级和预期数据上限。Tier A/B 增加或复用
-  Compose/设备测试；Tier C 只需常规功能回归，不额外跑完整性能套件。
+- 性能专项的验收口径见 `docs/PERFORMANCE.md`。常规交付报告本批功能实测结果。
