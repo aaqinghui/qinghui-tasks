@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -20,6 +22,7 @@ import com.qinghui.tasks.data.OrganizerKey
 import com.qinghui.tasks.data.OrganizerKind
 import com.qinghui.tasks.data.ProjectTag
 import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.data.TaskFilterCriteria
 import com.qinghui.tasks.data.TaskDatabase
 import com.qinghui.tasks.data.TaskEvents
 import com.qinghui.tasks.data.TaskProject
@@ -258,6 +261,35 @@ class PersonalPlanningInteractionTest {
                 database.delete(child.id)
                 TaskEvents.notifyChanged(context)
             }
+        }
+    }
+
+    @Test
+    fun editingFromSavedFilterResultsKeepsItsIdAndNamedPage() {
+        val store = TaskFilterStore(compose.activity)
+        val name = "筛选验收" + UUID.randomUUID().toString().take(6)
+        val original = requireNotNull(store.storeDefinition(null, name, TaskFilterCriteria(priority = "high")))
+        val renamed = name + "改"
+        try {
+            compose.activityRule.scenario.recreate()
+            compose.onNodeWithTag("nav-Tasks").performClick()
+            openDrawer()
+            compose.onNodeWithText(name).performScrollTo().performClick()
+            val taskPage = hasAnyAncestor(hasTestTag("main-page-Tasks"))
+            compose.onNode(taskPage and hasContentDescription("更多操作")).performClick()
+            compose.onNodeWithText("编辑筛选器").performClick()
+            compose.onNode(hasSetTextAction()).performTextReplacement(renamed)
+            compose.onNodeWithText("低").performScrollTo().performClick()
+            compose.onNodeWithText("保存筛选器").performClick()
+
+            compose.onNode(taskPage and hasText(renamed)).assertIsDisplayed()
+            val saved = store.all().single { it.id == original.id }
+            assertEquals(renamed, saved.name)
+            assertEquals("low", saved.criteria.priority)
+            assertEquals(original.version + 1, saved.version)
+            today()
+        } finally {
+            store.delete(original)
         }
     }
 
