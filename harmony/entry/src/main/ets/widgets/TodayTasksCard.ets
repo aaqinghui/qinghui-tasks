@@ -1,3 +1,4 @@
+import { TaskFormAppearance, decodeTaskFormAppearance } from '../forms/TaskFormAppearance';
 import {
   decodeTaskFormSnapshot,
   emptyTaskFormSnapshot,
@@ -31,11 +32,23 @@ interface CardTaskActionParams {
 struct TodayTasksCard {
   @LocalStorageProp('snapshotJson') @Watch('onSnapshotChanged')
   snapshotJson: string = '';
+  @LocalStorageProp('appearanceJson') @Watch('onAppearanceChanged')
+  appearanceJson: string = '';
+  @State appearance: TaskFormAppearance = new TaskFormAppearance();
   @LocalStorageProp('dimension') dimension: string = '2*2';
   @State snapshot: TaskFormSnapshot = emptyTaskFormSnapshot();
 
   aboutToAppear(): void {
     this.applySnapshot();
+    this.onAppearanceChanged();
+  }
+
+  onAppearanceChanged(): void {
+    this.appearance = decodeTaskFormAppearance(this.appearanceJson);
+  }
+
+  private color(value: string, fallback: Resource): ResourceColor {
+    return value.length > 0 ? value : fallback;
   }
 
   onSnapshotChanged(): void {
@@ -90,12 +103,12 @@ struct TodayTasksCard {
       Row()
         .width(30)
         .height(30)
-        .borderRadius(15)
-        .backgroundColor($r('app.color.qh_form_primary_soft'))
+        .borderRadius(this.appearance.actionRadius)
+        .backgroundColor(this.color(this.appearance.actionSoft, $r('app.color.qh_form_primary_soft')))
       Image($r('app.media.qh_icon_add'))
         .width(18)
         .height(18)
-        .fillColor($r('app.color.qh_form_primary'))
+        .fillColor(this.color(this.appearance.action, $r('app.color.qh_form_primary')))
     }
     .width(48)
     .height(48)
@@ -114,14 +127,14 @@ struct TodayTasksCard {
         .height(22)
         .borderRadius(2)
         .backgroundColor(item.overdue
-          ? $r('app.color.qh_form_danger')
-          : $r('app.color.qh_form_primary'))
+          ? this.color(this.appearance.danger, $r('app.color.qh_form_danger'))
+          : this.color(this.appearance.action, $r('app.color.qh_form_primary')))
       Column({ space: 1 }) {
         Text(item.title)
           .fontSize(QhType.titleSmallSize)
           .lineHeight(QhType.titleSmallLine)
           .fontWeight(FontWeight.Medium)
-          .fontColor($r('app.color.qh_form_ink'))
+          .fontColor(this.color(this.appearance.ink, $r('app.color.qh_form_ink')))
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .width('100%')
@@ -129,8 +142,8 @@ struct TodayTasksCard {
           .fontSize(QhType.labelMediumSize)
           .lineHeight(QhType.labelMediumLine)
           .fontColor(item.overdue
-            ? $r('app.color.qh_form_danger')
-            : $r('app.color.qh_form_muted_strong'))
+            ? this.color(this.appearance.danger, $r('app.color.qh_form_danger'))
+            : this.color(this.appearance.mutedStrong, $r('app.color.qh_form_muted_strong')))
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .width('100%')
@@ -139,7 +152,8 @@ struct TodayTasksCard {
       .alignItems(HorizontalAlign.Start)
     }
     .width('100%')
-    .constraintSize({ minHeight: 34 })
+    .constraintSize({ minHeight: 48 })
+    .borderRadius(this.appearance.rowRadius)
     .onClick(() => {
       this.openTask(item);
     })
@@ -154,13 +168,13 @@ struct TodayTasksCard {
         .fontSize(QhType.titleSmallSize)
         .lineHeight(QhType.titleSmallLine)
         .fontWeight(FontWeight.Medium)
-        .fontColor($r('app.color.qh_form_ink'))
+        .fontColor(this.color(this.appearance.ink, $r('app.color.qh_form_ink')))
         .textAlign(TextAlign.Center)
         .maxLines(2)
       Text(this.snapshot.emptyBody)
         .fontSize(QhType.labelMediumSize)
         .lineHeight(QhType.labelMediumLine)
-        .fontColor($r('app.color.qh_form_muted'))
+        .fontColor(this.color(this.appearance.muted, $r('app.color.qh_form_muted')))
         .textAlign(TextAlign.Center)
         .maxLines(2)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -184,18 +198,19 @@ struct TodayTasksCard {
         })
       Column() {
         Row() {
+          if (this.appearance.quickFirst) { this.addButton() }
           Column({ space: 1 }) {
             Text(this.snapshot.title)
               .fontSize(QhType.titleMediumSize)
               .lineHeight(QhType.titleMediumLine)
               .fontWeight(FontWeight.Bold)
-              .fontColor($r('app.color.qh_form_ink'))
+              .fontColor(this.color(this.appearance.ink, $r('app.color.qh_form_ink')))
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
             Text(this.snapshot.countLabel)
               .fontSize(QhType.labelMediumSize)
               .lineHeight(QhType.labelMediumLine)
-              .fontColor($r('app.color.qh_form_muted_strong'))
+              .fontColor(this.color(this.appearance.mutedStrong, $r('app.color.qh_form_muted_strong')))
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
           }
@@ -205,16 +220,18 @@ struct TodayTasksCard {
             this.openToday();
           })
           .hitTestBehavior(HitTestMode.BLOCK_HIERARCHY)
-          this.addButton()
+          if (!this.appearance.quickFirst) { this.addButton() }
         }
         .width('100%')
         .constraintSize({ minHeight: 48 })
         .alignItems(VerticalAlign.Top)
 
-        Divider()
-          .strokeWidth(1)
-          .color($r('app.color.qh_form_line'))
-          .margin({ top: QhSpacing.xxs })
+        if (this.appearance.dividers) {
+          Divider()
+            .strokeWidth(1)
+            .color(this.color(this.appearance.line, $r('app.color.qh_form_line')))
+            .margin({ top: QhSpacing.xxs })
+        }
 
         if (this.snapshot.items.length === 0) {
           this.emptyContent()
@@ -235,13 +252,13 @@ struct TodayTasksCard {
       }
       .width('100%')
       .height('100%')
-      .padding(QhSpacing.sm)
+      .padding(this.appearance.gap)
       .hitTestBehavior(HitTestMode.None)
     }
     .width('100%')
     .height('100%')
-    .backgroundColor($r('app.color.qh_form_surface'))
-    .borderRadius(QhRadius.xl)
+    .backgroundColor(this.color(this.appearance.surface, $r('app.color.qh_form_surface')))
+    .borderRadius(this.appearance.radius)
     .clip(true)
   }
 }

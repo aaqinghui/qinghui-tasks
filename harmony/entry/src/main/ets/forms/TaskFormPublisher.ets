@@ -1,4 +1,4 @@
-import { common } from '@kit.AbilityKit';
+import { common, ConfigurationConstant } from '@kit.AbilityKit';
 import { formBindingData, formInfo, formProvider } from '@kit.FormKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
@@ -49,7 +49,8 @@ export class TaskFormPublisher {
       const fontScale = typeof context.config.fontSizeScale === 'number'
         ? context.config.fontSizeScale
         : 1;
-      snapshots[dimension] = await loadTaskFormSnapshot(context, dimension, fontScale);
+      snapshots[dimension] = await loadTaskFormSnapshot(context, dimension, fontScale,
+        context.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK);
     }
     for (let index = 0; index < targetInfos.length; index += 1) {
       const info = targetInfos[index];

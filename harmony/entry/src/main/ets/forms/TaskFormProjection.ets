@@ -1,3 +1,4 @@
+import { TaskFormAppearance } from './TaskFormAppearance';
 import { Task } from '../data/TaskModels';
 import {
   addDaysIso,
@@ -105,6 +106,7 @@ export class TaskFormSnapshot {
   totalCount: number = 0;
   visibleLimit: number = TASK_FORM_2X2_ITEM_LIMIT;
   items: TaskFormItem[] = [];
+  appearance: TaskFormAppearance = new TaskFormAppearance();
 
   constructor(
     accountScope: string = TASK_FORM_ACCOUNT_LOCAL,
@@ -146,6 +148,7 @@ export class TaskFormSnapshot {
       title: this.title,
       countLabel: this.countLabel,
       dimension: this.dimension,
+      appearanceJson: JSON.stringify(this.appearance),
       snapshotJson: this.toJson()
     };
   }
@@ -157,6 +160,7 @@ interface TaskFormBindingData {
   countLabel: string;
   dimension: string;
   snapshotJson: string;
+  appearanceJson: string;
 }
 
 interface TaskFormSnapshotJson {

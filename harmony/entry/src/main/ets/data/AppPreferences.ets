@@ -1,6 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
-import { CompletedTasksMode } from './TaskModels';
+import { CompletedTasksMode, TaskPriority } from './TaskModels';
 import { TaskSortMode } from './TaskOrderLogic';
 import {
   decodeTaskFilterState,
@@ -19,6 +19,7 @@ const CALENDAR_TAG_KEY: string = 'calendar_tag';
 const MATRIX_CATEGORIES_KEY: string = 'matrix_categories';
 const MATRIX_PROJECT_KEY: string = 'matrix_project';
 const MATRIX_TAG_KEY: string = 'matrix_tag';
+const MATRIX_PRIORITY_KEY: string = 'matrix_priority';
 const CALENDAR_MONTH_STYLE_KEY: string = 'calendar_month_style';
 const CALENDAR_WEEK_GRID_KEY: string = 'calendar_week_grid';
 const COMPLETED_TASKS_MODE_KEY: string = 'completed_tasks_mode';
@@ -144,7 +145,7 @@ export class AppPreferences {
     return AppPreferences.instance;
   }
 
-  async initialize(context: common.UIAbilityContext): Promise<void> {
+  async initialize(context: common.Context): Promise<void> {
     if (this.store !== undefined) {
       return;
     }
@@ -246,6 +247,15 @@ export class AppPreferences {
 
   async setMatrixTag(value: string): Promise<void> {
     await this.setString(MATRIX_TAG_KEY, value);
+  }
+
+  async getMatrixPriority(): Promise<string> {
+    const value = await this.getString(MATRIX_PRIORITY_KEY, 'all');
+    return [TaskPriority.none, TaskPriority.low, TaskPriority.medium, TaskPriority.high].includes(value) ? value : 'all';
+  }
+
+  async setMatrixPriority(value: string): Promise<void> {
+    await this.setString(MATRIX_PRIORITY_KEY, value);
   }
 
   async getCalendarMonthStyle(): Promise<string> {
