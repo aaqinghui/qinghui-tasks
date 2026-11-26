@@ -29,6 +29,7 @@ import timeWheelLogicTest from './TimeWheelLogic.test';
 import dayPlanLogicTest from './DayPlanLogic.test';
 import calendarScheduleLogicTest from './CalendarScheduleLogic.test';
 import organizerFeaturesTest from './OrganizerFeatures.test';
+import reviewAndRestoreTest from './ReviewAndRestore.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -62,4 +63,5 @@ export default function testsuite() {
   dayPlanLogicTest();
   calendarScheduleLogicTest();
   organizerFeaturesTest();
+  reviewAndRestoreTest();
 }

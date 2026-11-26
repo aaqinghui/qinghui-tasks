@@ -111,6 +111,9 @@ export function cloneTask(task: Task): Task {
   copy.updatedBy = task.updatedBy;
   copy.conflictJson = task.conflictJson;
   copy.deleted = task.deleted;
+  copy.deletedAt = task.deletedAt;
+  copy.serverDeleted = task.serverDeleted;
+  copy.restoreJson = task.restoreJson;
   copy.repeatSeriesId = task.repeatSeriesId;
   copy.repeatInstanceDate = task.repeatInstanceDate;
   return copy;
@@ -137,7 +140,8 @@ export function withCompleted(task: Task, completed: boolean, now: number = Date
 export function withDeleted(task: Task, now: number = Date.now()): Task {
   const copy = cloneTask(task);
   copy.deleted = true;
-  copy.updatedAt = now;
+  copy.deletedAt = now;
+  copy.updatedAt = Math.max(now, task.updatedAt + 1);
   copy.version = task.version + 1;
   copy.dirty = true;
   return copy;

@@ -1,3 +1,4 @@
+import { cloneTask } from './TaskLogic';
 import { canonicalBoardColumn } from './TaskBoardLogic';
 import { isValidIsoDate } from './RepeatProjection';
 import { ChecklistItem, decodeChecklistItems, decodeReminderTimes, encodeChecklistItems, encodeReminderTimes } from './TaskJson';
@@ -142,7 +143,7 @@ export function taskToApiJson(task: Task, tags: TaskTag[], deviceId: string): Ta
     sortOrder: normalizeTaskSortOrder(task.sortOrder),
     sortOrderExplicit: true,
     updatedAt: isoFromMillis(task.updatedAt),
-    deletedAt: task.deleted ? isoFromMillis(task.updatedAt) : null,
+    deletedAt: task.deleted ? isoFromMillis(task.deletedAt > 0 ? task.deletedAt : task.updatedAt) : null,
     version: task.version,
     updatedBy: deviceId,
     repeat: safeRepeatObject(task.repeatJson),
@@ -165,6 +166,22 @@ export function taskFromApiJson(
   const title = cleanString(dto.title, existing === undefined ? '' : existing.title).trim();
   if (id.length === 0 || title.length === 0) {
     return undefined;
+  }
+  const deleted = typeof dto.deletedAt === 'string' && dto.deletedAt.length > 0;
+  if (deleted && dto.title === undefined && existing !== undefined) {
+    const task = cloneTask(existing);
+    task.version = Math.max(1, cleanNumber(dto.version, existing.serverVersion));
+    task.serverVersion = task.version;
+    task.serverRevision = Math.max(0, serverRevision);
+    task.updatedAt = millisFromIso(dto.updatedAt, now);
+    task.updatedBy = cleanString(dto.updatedBy, '');
+    task.deleted = true;
+    task.deletedAt = millisFromIso(dto.deletedAt, task.updatedAt);
+    task.serverDeleted = true;
+    task.dirty = false;
+    task.restoreJson = '';
+    task.conflictJson = '';
+    return task;
   }
   const task = new Task(
     id,
@@ -212,7 +229,9 @@ export function taskFromApiJson(
   task.updatedBy = cleanString(dto.updatedBy, '');
   task.updatedAt = millisFromIso(dto.updatedAt, now);
   task.dirty = false;
-  task.deleted = dto.deletedAt !== undefined && dto.deletedAt !== null;
+  task.deleted = deleted;
+  task.deletedAt = task.deleted ? millisFromIso(dto.deletedAt, task.updatedAt) : 0;
+  task.serverDeleted = task.deleted;
   task.conflictJson = '';
   return task;
 }

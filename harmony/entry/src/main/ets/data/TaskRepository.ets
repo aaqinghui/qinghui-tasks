@@ -1,3 +1,6 @@
+import { parseStoredConflict } from './SyncConflictLogic';
+import { withTaskProject } from './TaskEditorLogic';
+import { readRestoreIntent, TaskRestoreIntent } from './TaskRestoreLogic';
 import { BoardEdit, BOARD_COMPLETED } from './TaskBoardLogic';
 import { withRepeatBoardChange } from './RepeatProjection';
 import { util } from '@kit.ArkTS';
@@ -48,7 +51,7 @@ import {
 import { planTaskReorder, sameTaskOrderGroup } from './TaskOrderLogic';
 
 const DATABASE_NAME: string = 'qinghui_tasks.db';
-const DATABASE_VERSION: number = 8;
+const DATABASE_VERSION: number = 9;
 const DEFAULT_PROJECT_ID: string = 'inbox';
 const DEFAULT_CATEGORY_ID: string = 'life';
 
@@ -82,7 +85,10 @@ const TASK_COLUMNS: string[] = [
   'server_revision',
   'updated_by',
   'conflict_json',
-  'deleted'
+  'deleted',
+  'deleted_at',
+  'server_deleted',
+  'restore_json'
 ];
 
 export class TaskRepository {
@@ -191,7 +197,10 @@ export class TaskRepository {
         server_revision INTEGER NOT NULL DEFAULT 0,
         updated_by TEXT NOT NULL DEFAULT '',
         conflict_json TEXT NOT NULL DEFAULT '',
-        deleted INTEGER NOT NULL DEFAULT 0
+        deleted INTEGER NOT NULL DEFAULT 0,
+        deleted_at INTEGER NOT NULL DEFAULT 0,
+        server_deleted INTEGER NOT NULL DEFAULT 0,
+        restore_json TEXT NOT NULL DEFAULT ''
       )`
     );
     await store.executeSql('CREATE INDEX IF NOT EXISTS idx_tasks_deleted ON tasks(deleted)');
@@ -251,6 +260,21 @@ export class TaskRepository {
       await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
         await this.addColumn(transaction, 'tasks', 'completed_at',
           'ALTER TABLE tasks ADD COLUMN completed_at INTEGER NOT NULL DEFAULT 0');
+      }, store);
+    }
+    if (store.version < 9) {
+      await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
+        await this.addColumn(transaction, 'tasks', 'deleted_at',
+          'ALTER TABLE tasks ADD COLUMN deleted_at INTEGER NOT NULL DEFAULT 0');
+        await this.addColumn(transaction, 'tasks', 'server_deleted',
+          'ALTER TABLE tasks ADD COLUMN server_deleted INTEGER NOT NULL DEFAULT 0');
+        await this.addColumn(transaction, 'tasks', 'restore_json',
+          "ALTER TABLE tasks ADD COLUMN restore_json TEXT NOT NULL DEFAULT ''");
+        await transaction.execute(
+          `UPDATE tasks SET deleted_at = updated_at,
+           server_deleted = CASE WHEN server_version > 0 AND dirty = 0 THEN 1 ELSE server_deleted END,
+           dirty = CASE WHEN server_version = 0 AND conflict_json = '' THEN 0 ELSE dirty END
+           WHERE deleted = 1 AND deleted_at = 0`);
       }, store);
     }
   }
@@ -338,7 +362,10 @@ export class TaskRepository {
       server_revision: task.serverRevision,
       updated_by: task.updatedBy,
       conflict_json: task.conflictJson,
-      deleted: task.deleted ? 1 : 0
+      deleted: task.deleted ? 1 : 0,
+      deleted_at: task.deletedAt,
+      server_deleted: task.serverDeleted ? 1 : 0,
+      restore_json: task.restoreJson
     };
   }
 
@@ -381,6 +408,9 @@ export class TaskRepository {
     task.updatedBy = result.getString(result.getColumnIndex('updated_by'));
     task.conflictJson = result.getString(result.getColumnIndex('conflict_json'));
     task.deleted = result.getLong(result.getColumnIndex('deleted')) === 1;
+    task.deletedAt = result.getLong(result.getColumnIndex('deleted_at'));
+    task.serverDeleted = result.getLong(result.getColumnIndex('server_deleted')) === 1;
+    task.restoreJson = result.getString(result.getColumnIndex('restore_json'));
     return task;
   }
 
@@ -758,46 +788,106 @@ export class TaskRepository {
     expectedLocalVersion: number,
     serverVersion: number,
     serverRevision: number,
-    updatedBy: string
+    updatedBy: string,
+    serverDeleted: boolean
   ): Promise<void> {
-    await this.requireStore().executeSql(
-      MARK_TASK_SYNCED_SQL,
-      markTaskSyncedBindings(
-        taskId,
-        expectedLocalVersion,
-        serverVersion,
-        serverRevision,
-        updatedBy
-      )
-    );
+    await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
+      await transaction.execute(MARK_TASK_SYNCED_SQL,
+        markTaskSyncedBindings(taskId, expectedLocalVersion, serverVersion, serverRevision, updatedBy));
+      await transaction.execute(
+        `UPDATE tasks SET server_deleted = ?, restore_json =
+         CASE WHEN dirty = 0 AND ? = 0 THEN '' ELSE restore_json END WHERE id = ?`,
+        [serverDeleted ? 1 : 0, serverDeleted ? 1 : 0, taskId]);
+    });
   }
 
   async acknowledgeSelfChange(
     taskId: string,
     remoteVersion: number,
     serverRevision: number,
-    updatedBy: string
+    updatedBy: string,
+    serverDeleted: boolean
   ): Promise<void> {
+    const deleted = serverDeleted ? 1 : 0;
     await this.requireStore().executeSql(
       `UPDATE tasks SET
        server_version = MAX(server_version, ?),
        server_revision = MAX(server_revision, ?),
+       server_deleted = ?,
        updated_by = ?,
-       dirty = CASE WHEN ? >= version THEN 0 ELSE dirty END,
-       conflict_json = CASE WHEN ? >= version THEN '' ELSE conflict_json END,
-       version = CASE WHEN ? >= version THEN ? ELSE version END
+       restore_json = CASE WHEN ? >= version AND ? = 0 THEN '' ELSE restore_json END,
+       dirty = CASE WHEN ? >= version AND deleted = ? THEN 0 ELSE dirty END,
+       conflict_json = CASE WHEN ? >= version AND deleted = ? THEN '' ELSE conflict_json END,
+       version = CASE WHEN ? >= version AND deleted = ? THEN ? ELSE version END
        WHERE id = ?`,
-      [
-        Math.max(0, remoteVersion),
-        Math.max(0, serverRevision),
-        updatedBy,
-        remoteVersion,
-        remoteVersion,
-        remoteVersion,
-        Math.max(1, remoteVersion),
-        taskId
-      ]
-    );
+      [Math.max(0, remoteVersion), Math.max(0, serverRevision), deleted, updatedBy,
+        remoteVersion, deleted, remoteVersion, deleted, remoteVersion, deleted,
+        remoteVersion, deleted, Math.max(1, remoteVersion), taskId]);
+  }
+
+  async pendingRestores(frozenOnly: boolean = false): Promise<Task[]> {
+    const tasks = await this.queryTasks(
+      `SELECT ${TASK_COLUMNS.join(', ')} FROM tasks WHERE restore_json <> '' ORDER BY updated_at ASC`);
+    return frozenOnly ? tasks.filter((task: Task) => task.conflictJson.length === 0 &&
+      (readRestoreIntent(task.restoreJson)?.baseVersion ?? 0) > 0) : tasks;
+  }
+
+  async observeDeletionForRestore(taskId: string, version: number, revision: number): Promise<boolean> {
+    if (version <= 0) {
+      return false;
+    }
+    return this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<boolean> => {
+      const stored = (await this.transactionTasksById(transaction, [taskId]))[0];
+      const pending = stored === undefined ? undefined : readRestoreIntent(stored.restoreJson);
+      if (stored === undefined || pending === undefined || pending.baseVersion > 0 || stored.serverRevision >= revision) {
+        return false;
+      }
+      await transaction.execute(
+        'UPDATE tasks SET server_version = ?, server_revision = ?, server_deleted = 1, dirty = 1 WHERE id = ?',
+        [version, revision, taskId]);
+      return true;
+    });
+  }
+
+  async prepareRestore(taskId: string): Promise<TaskRestoreIntent | undefined> {
+    return this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<TaskRestoreIntent | undefined> => {
+      const result = await transaction.querySql(
+        'SELECT restore_json, server_version, server_deleted, conflict_json FROM tasks WHERE id = ?', [taskId]);
+      let intent: TaskRestoreIntent | undefined = undefined;
+      try {
+        if (!result.goToNextRow() || result.getString(3).length > 0) {
+          return undefined;
+        }
+        intent = readRestoreIntent(result.getString(0));
+        if (intent === undefined || intent.baseVersion > 0) {
+          return intent;
+        }
+        if (result.getLong(2) === 0 || result.getLong(1) <= 0) {
+          return undefined;
+        }
+        intent.baseVersion = result.getLong(1);
+      } finally {
+        result.close();
+      }
+      await transaction.execute('UPDATE tasks SET restore_json = ? WHERE id = ?', [JSON.stringify(intent), taskId]);
+      return intent;
+    });
+  }
+
+  async settleRestore(taskId: string, intent: TaskRestoreIntent, remoteVersion: number,
+    remoteRevision: number, updatedBy: string): Promise<void> {
+    await this.requireStore().executeSql(
+      `UPDATE tasks SET server_version = ?, server_revision = ?, updated_by = ?, server_deleted = 0,
+       restore_json = '', dirty = 1, conflict_json = '' WHERE id = ? AND restore_json = ?`,
+      [remoteVersion, remoteRevision, updatedBy, taskId, JSON.stringify(intent)]);
+  }
+
+  async rejectRestoreDestination(taskId: string, intent: TaskRestoreIntent): Promise<void> {
+    await this.requireStore().executeSql(
+      `UPDATE tasks SET deleted = 1, deleted_at = ?, dirty = 0, restore_json = ''
+       WHERE id = ? AND restore_json = ?`,
+      [intent.deletedAt || Date.now(), taskId, JSON.stringify(intent)]);
+    publishTaskChanged(taskId, 'restore-destination-unavailable', false);
   }
 
   async applyRemoteTask(task: Task): Promise<void> {
@@ -830,26 +920,23 @@ export class TaskRepository {
   }
 
   async resolveConflictKeepLocal(
-    taskId: string,
+    task: Task,
     remoteVersion: number,
-    remoteRevision: number
+    remoteRevision: number,
+    remoteDeleted: boolean
   ): Promise<void> {
+    const pending = readRestoreIntent(task.restoreJson);
+    const intent: TaskRestoreIntent | undefined = remoteDeleted && !task.deleted ? {
+      mutationId: util.generateRandomUUID(), projectId: pending?.projectId ?? task.projectId,
+      deletedAt: pending?.deletedAt ?? Date.now(), baseVersion: 0
+    } : undefined;
+    const dirty = remoteDeleted && task.deleted ? 0 : 1;
     await this.requireStore().executeSql(
-      `UPDATE tasks SET
-       server_version = MAX(server_version, ?),
-       server_revision = MAX(server_revision, ?),
-       conflict_json = '',
-       dirty = 1,
-       updated_at = ?,
-       version = version + 1
-       WHERE id = ?`,
-      [
-        Math.max(0, remoteVersion),
-        Math.max(0, remoteRevision),
-        Date.now(),
-        taskId
-      ]
-    );
+      `UPDATE tasks SET server_version = MAX(server_version, ?), server_revision = MAX(server_revision, ?),
+       server_deleted = ?, restore_json = ?, conflict_json = '', dirty = ?, updated_at = ?,
+       version = version + 1 WHERE id = ? AND conflict_json = ?`,
+      [remoteVersion, remoteRevision, remoteDeleted ? 1 : 0, intent === undefined ? '' : JSON.stringify(intent), dirty,
+        Math.max(Date.now(), task.updatedAt + 1), task.id, task.conflictJson]);
   }
 
   async resolveConflictUseRemote(task: Task): Promise<void> {
@@ -1330,24 +1417,46 @@ export class TaskRepository {
   }
 
   async saveTask(task: Task, isNew: boolean): Promise<Task> {
-    const saved = withLocalTaskEdit(task, task);
     if (isNew) {
+      const saved = withLocalTaskEdit(task, task);
       saved.version = Math.max(1, task.version);
       saved.sortOrder = 0;
       await this.insertTask(saved);
-    } else {
-      await this.updateTask(saved);
+      return saved;
     }
+    const generation = this.generation;
+    const saved = await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<Task> => {
+      this.requireAccount(generation);
+      const current = (await this.transactionTasksById(transaction, [task.id]))[0];
+      if (current === undefined || current.version !== task.version || current.conflictJson !== task.conflictJson) {
+        throw new Error('任务已更新，请重新打开编辑');
+      }
+      const next = withLocalTaskEdit(task, current);
+      next.serverVersion = current.serverVersion;
+      next.serverRevision = current.serverRevision;
+      next.serverDeleted = current.serverDeleted;
+      next.restoreJson = current.restoreJson;
+      next.updatedBy = current.updatedBy;
+      await this.writeTaskChanges(transaction, [new TaskEditChange(current, next)]);
+      return next;
+    });
+    this.notifyChanged(saved, 'update');
     return saved;
   }
 
   async setTaskCompleted(taskId: string, completed: boolean): Promise<Task | undefined> {
-    const task = await this.getTask(taskId);
-    if (task === undefined) {
-      return undefined;
+    const updated = await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<Task | undefined> => {
+      const task = (await this.transactionTasksById(transaction, [taskId]))[0];
+      if (task === undefined) {
+        return undefined;
+      }
+      const next = withCompleted(task, completed);
+      await this.writeTaskChanges(transaction, [new TaskEditChange(task, next)]);
+      return next;
+    });
+    if (updated !== undefined) {
+      this.notifyChanged(updated, 'update');
     }
-    const updated = withCompleted(task, completed);
-    await this.updateTask(updated);
     return updated;
   }
 
@@ -1367,12 +1476,70 @@ export class TaskRepository {
   }
 
   async softDeleteTask(taskId: string): Promise<boolean> {
-    const task = await this.getTask(taskId);
-    if (task === undefined) {
-      return false;
+    const generation = this.generation;
+    const updated = await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<Task | undefined> => {
+      this.requireAccount(generation);
+      const task = (await this.transactionTasksById(transaction, [taskId]))[0];
+      if (task === undefined) {
+        return undefined;
+      }
+      const tombstone = withDeleted(task);
+      if ((readRestoreIntent(tombstone.restoreJson)?.baseVersion ?? 0) === 0) {
+        tombstone.restoreJson = '';
+      }
+      if (tombstone.restoreJson.length === 0 && (tombstone.serverVersion === 0 || tombstone.serverDeleted)) {
+        tombstone.dirty = false;
+      }
+      await this.writeTaskChanges(transaction, [new TaskEditChange(task, tombstone)]);
+      return tombstone;
+    });
+    if (updated !== undefined) {
+      this.notifyChanged(updated, 'delete');
     }
-    await this.updateTask(withDeleted(task));
-    return true;
+    return updated !== undefined;
+  }
+
+  async recentDeleted(): Promise<Task[]> {
+    return this.queryTasks(
+      `SELECT ${TASK_COLUMNS.join(', ')} FROM tasks WHERE deleted = 1 ORDER BY deleted_at DESC, id ASC`);
+  }
+
+  async restoreTask(taskId: string, projectId: string, generation: number): Promise<boolean> {
+    const restored = await this.taskTransaction(async (transaction: relationalStore.Transaction):
+      Promise<Task | undefined> => {
+      this.requireAccount(generation);
+      const values = await transaction.querySql(
+        `SELECT ${TASK_COLUMNS.join(', ')} FROM tasks WHERE id = ? AND deleted = 1`, [taskId]);
+      const task = this.readTasks(values)[0];
+      if (task === undefined || task.title.trim().length === 0) {
+        return undefined;
+      }
+      const tags = await this.targetProjectTags(transaction, projectId);
+      const active = withTaskProject(task, projectId, tags);
+      const next = withLocalTaskEdit(active, task);
+      next.deleted = false;
+      next.deletedAt = 0;
+      const snapshot = parseStoredConflict(task.conflictJson);
+      if (snapshot !== undefined && typeof snapshot.serverEntity.deletedAt === 'string' &&
+        snapshot.serverEntity.deletedAt.length > 0 && (snapshot.serverEntity.version ?? 0) > 0) {
+        next.serverDeleted = true;
+        next.serverVersion = snapshot.serverEntity.version ?? 0;
+        next.serverRevision = Math.max(next.serverRevision, snapshot.revision);
+        next.conflictJson = '';
+      }
+      if (next.serverVersion > 0 && readRestoreIntent(task.restoreJson) === undefined) {
+        const intent: TaskRestoreIntent = {
+          mutationId: util.generateRandomUUID(), projectId: projectId, baseVersion: 0, deletedAt: task.deletedAt
+        };
+        next.restoreJson = JSON.stringify(intent);
+      }
+      await this.writeTaskChanges(transaction, [new TaskEditChange(task, next)]);
+      return next;
+    });
+    if (restored !== undefined) {
+      this.notifyChanged(restored, 'restore');
+    }
+    return restored !== undefined;
   }
 
   async getProjects(): Promise<TaskProject[]> {

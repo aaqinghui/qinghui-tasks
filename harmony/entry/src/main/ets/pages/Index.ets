@@ -1,3 +1,4 @@
+import { RecentlyDeletedPage } from './RecentlyDeletedPage';
 import { WeeklyReviewPage } from './WeeklyReviewPage';
 import { BoardEdit } from '../data/TaskBoardLogic';
 import { BoardColumn, BoardColumnsData, OrganizerEntity, OrganizerKind } from '../data/OrganizerModels';
@@ -2740,6 +2741,10 @@ struct Index {
           onApplySaved: (filter: SavedTaskFilter) => {
             this.applySavedTaskFilter(filter);
           },
+          onOpenRecentlyDeleted: () => {
+            this.drawerOpen = false;
+            this.pathStack.pushPathByName('recentlyDeleted', '', true);
+          },
           onOpenReview: () => {
             this.drawerOpen = false;
             this.pathStack.pushPathByName('weeklyReview', '', true);
@@ -3191,6 +3196,11 @@ struct Index {
             this.showSnackbar('已用模板创建清单', '', '');
           }
         })
+      }
+      .hideTitleBar(true)
+    } else if (name === 'recentlyDeleted') {
+      NavDestination() {
+        RecentlyDeletedPage({ dark: this.dark, onClose: () => { this.pathStack.pop(); } })
       }
       .hideTitleBar(true)
     } else if (name === 'weeklyReview') {

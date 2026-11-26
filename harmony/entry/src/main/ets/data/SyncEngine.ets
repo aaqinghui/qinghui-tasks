@@ -1,3 +1,4 @@
+import { readRestoreIntent } from './TaskRestoreLogic';
 import { canonicalBoardColumn } from './TaskBoardLogic';
 import { tasksWithParentsFirst } from './ListTemplateLogic';
 import { OrganizerSync, pendingNewIds } from './OrganizerSync';
@@ -44,7 +45,6 @@ import {
   taskToApiJson
 } from './TaskHttpMapper';
 import {
-  conflictResolvedTask,
   parseStoredConflict,
   RemoteApplyDecision,
   remoteApplyDecision,
@@ -99,6 +99,22 @@ export class AuthOperationResult {
     this.outcome = outcome;
     this.message = message;
   }
+}
+
+class RestorePushResult {
+  readonly revision: number;
+  readonly restored: boolean;
+  readonly conflict: boolean;
+
+  constructor(revision: number, restored: boolean, conflict: boolean) {
+    this.revision = revision;
+    this.restored = restored;
+    this.conflict = conflict;
+  }
+}
+
+function taskDtoDeleted(dto: TaskApiJson): boolean {
+  return typeof dto.deletedAt === 'string' && dto.deletedAt.length > 0;
 }
 
 function finiteRevision(value: number | undefined): number {
@@ -553,6 +569,48 @@ export class SyncEngine {
     }
   }
 
+  private async pushRestore(
+    client: HttpSyncClient,
+    token: string,
+    taskId: string,
+    deviceId: string,
+    revision: number
+  ): Promise<RestorePushResult> {
+    const intent = await this.repository.prepareRestore(taskId);
+    if (intent === undefined || intent.baseVersion <= 0) {
+      return new RestorePushResult(revision, false, false);
+    }
+    const mutation: PushMutationJson = {
+      mutationId: intent.mutationId, entityType: 'task', entityId: taskId,
+      op: 'restore', baseVersion: intent.baseVersion, entity: { projectId: intent.projectId }
+    };
+    let response: PushHttpResult;
+    try {
+      response = await client.push(token, { baseRevision: revision, deviceId: deviceId, mutations: [mutation] });
+    } catch (error) {
+      const failure = asHttpError(error as Object);
+      if (failure?.status === 404 || failure?.status === 422 || failure?.status === 400) {
+        await this.repository.rejectRestoreDestination(taskId, intent);
+        throw new HttpSyncError(HttpErrorKind.validation, 'Restore destination refused', failure.status, failure.code,
+          '服务器无法还原到原目标。任务仍在最近删除，请重新选择可用清单。');
+      }
+      throw error as Error;
+    }
+    const entity = response.conflict ? this.firstConflict(response)?.serverEntity : this.acceptedEntity(taskId, response);
+    if (entity === undefined || !pushMutationCanSettle(entity.version)) {
+      throw new HttpSyncError(HttpErrorKind.protocol, 'Restore response misses task version', 0, '',
+        '还原回执缺少版本，联网后会确认同一次写入。');
+    }
+    const revisionAfter = Math.max(revision, response.revision);
+    if (response.conflict || taskDtoDeleted(entity)) {
+      await this.repository.saveConflictSnapshot(taskId, serializeConflict(new ConflictSnapshot(response.revision, entity)));
+      return new RestorePushResult(revisionAfter, false, true);
+    }
+    await this.repository.settleRestore(taskId, intent, finiteRevision(entity.version), response.revision,
+      typeof entity.updatedBy === 'string' ? entity.updatedBy : deviceId);
+    return new RestorePushResult(revisionAfter, true, false);
+  }
+
   private async executeSync(
     token: string,
     account: SyncAccount,
@@ -564,6 +622,17 @@ export class SyncEngine {
     const organizationPulled = await organizer.pull();
 
     let revision = await this.settings.getLastRevision();
+    const deviceId = await this.settings.getDeviceId();
+    let restoreRevision = revision;
+    let restoredCount = 0;
+    let restoreConflicts = 0;
+    // Confirm previously sent restore intents before evaluating any newer tombstones.
+    for (const task of await this.repository.pendingRestores(true)) {
+      const outcome = await this.pushRestore(client, token, task.id, deviceId, restoreRevision);
+      restoreRevision = outcome.revision;
+      restoredCount += outcome.restored ? 1 : 0;
+      restoreConflicts += outcome.conflict ? 1 : 0;
+    }
     let pulled = 0;
     const seenChanges: string[] = [];
     for (let page = 0; page < MAX_PULL_PAGES; page += 1) {
@@ -606,11 +675,12 @@ export class SyncEngine {
       publishTaskChanged('', 'sync-pull', false);
     }
 
-    let pushed = await organizer.push([OrganizerKind.project, OrganizerKind.tag, OrganizerKind.boardColumns]);
+    revision = Math.max(revision, restoreRevision);
+    let pushed = restoredCount + await organizer.push([OrganizerKind.project, OrganizerKind.tag, OrganizerKind.boardColumns]);
     const pending = await this.repository.pendingOrganization();
     const unsentProjects = pendingNewIds(pending, OrganizerKind.project);
     const unsentTags = pendingNewIds(pending, OrganizerKind.tag);
-    let pushConflicts = 0;
+    let pushConflicts = restoreConflicts;
     const dirtyTasks = tasksWithParentsFirst(await this.repository.getDirtySyncTasks());
     const unconfirmedTasks = new Set<string>();
     for (const task of dirtyTasks) {
@@ -618,12 +688,33 @@ export class SyncEngine {
         unconfirmedTasks.add(task.id);
       }
     }
-    const deviceId = await this.settings.getDeviceId();
-    for (let index = 0; index < dirtyTasks.length; index += 1) {
-      const task = dirtyTasks[index];
+    for (const snapshot of dirtyTasks) {
+      const latest = await this.repository.getTaskIncludingDeleted(snapshot.id);
+      if (latest === undefined || latest.version !== snapshot.version) {
+        continue;
+      }
+      let task = latest;
       if (!shouldPushTask(task) || unsentProjects.has(task.projectId) || unconfirmedTasks.has(task.parentId) ||
         task.tagIds.some((tagId: string) => unsentTags.has(tagId))) {
         continue;
+      }
+      const intent = readRestoreIntent(task.restoreJson);
+      if (intent !== undefined && (task.serverDeleted || intent.baseVersion > 0)) {
+        if (unsentProjects.has(intent.projectId)) {
+          continue;
+        }
+        const outcome = await this.pushRestore(client, token, task.id, deviceId, revision);
+        revision = outcome.revision;
+        if (!outcome.restored) {
+          pushConflicts += outcome.conflict ? 1 : 0;
+          continue;
+        }
+        pushed += 1;
+        const active = await this.repository.getTaskIncludingDeleted(task.id);
+        if (active === undefined || !shouldPushTask(active)) {
+          continue;
+        }
+        task = active;
       }
       const tags = await this.repository.getTags();
       const mutation: PushMutationJson = {
@@ -641,24 +732,18 @@ export class SyncEngine {
       };
       const response = await client.push(token, payload);
       if (response.conflict) {
-        const conflict = this.firstConflict(response);
-        if (conflict !== undefined) {
-          const serverEntity = conflict.serverEntity;
-          if (serverEntity !== undefined) {
-            await this.repository.saveConflictSnapshot(
-              task.id,
-              serializeConflict(new ConflictSnapshot(
-                response.revision,
-                serverEntity
-              ))
-            );
+        const serverEntity = this.firstConflict(response)?.serverEntity;
+        if (serverEntity !== undefined) {
+          const observed = !task.deleted && taskDtoDeleted(serverEntity) &&
+            await this.repository.observeDeletionForRestore(task.id, finiteRevision(serverEntity.version), response.revision);
+          if (!observed) {
+            await this.repository.saveConflictSnapshot(task.id,
+              serializeConflict(new ConflictSnapshot(response.revision, serverEntity)));
             pushConflicts += 1;
           }
         }
-        if (response.revision > revision) {
-          revision = response.revision;
-        }
-        break;
+        revision = Math.max(revision, response.revision);
+        continue;
       }
       const entity = this.acceptedEntity(task.id, response);
       if (entity !== undefined) {
@@ -680,7 +765,8 @@ export class SyncEngine {
           task.version,
           serverVersion,
           response.revision,
-          typeof entity.updatedBy === 'string' ? entity.updatedBy : account.userId
+          typeof entity.updatedBy === 'string' ? entity.updatedBy : account.userId,
+          taskDtoDeleted(entity)
         );
         unconfirmedTasks.delete(task.id);
         pushed += 1;
@@ -768,11 +854,18 @@ export class SyncEngine {
       return 0;
     }
     const entity = change.entity;
+    if (change.operation === 'delete' && !taskDtoDeleted(entity)) {
+      entity.deletedAt = entity.updatedAt ?? new Date().toISOString();
+    }
     const tags = await this.repository.getTags();
     const deviceId = await this.settings.getDeviceId();
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const existing = await this.repository.getTaskIncludingDeleted(change.entityId);
       if (existing !== undefined) {
+        if (taskDtoDeleted(entity) && !existing.deleted &&
+          await this.repository.observeDeletionForRestore(existing.id, finiteRevision(entity.version), changeRevision)) {
+          return 1;
+        }
         const decision = remoteApplyDecision(existing, entity, changeRevision, deviceId);
         if (decision === RemoteApplyDecision.ignore) {
           return 0;
@@ -782,7 +875,8 @@ export class SyncEngine {
             existing.id,
             finiteRevision(entity.version),
             changeRevision,
-            typeof entity.updatedBy === 'string' ? entity.updatedBy : ''
+            typeof entity.updatedBy === 'string' ? entity.updatedBy : '',
+            taskDtoDeleted(entity)
           );
           return 1;
         }
@@ -890,15 +984,12 @@ export class SyncEngine {
       throw new Error('Conflict snapshot is invalid');
     }
     if (keepLocal) {
-      const resolved = conflictResolvedTask(task, snapshot);
       await this.repository.resolveConflictKeepLocal(
-        task.id,
+        task,
         finiteRevision(snapshot.serverEntity.version),
-        snapshot.revision
+        snapshot.revision,
+        taskDtoDeleted(snapshot.serverEntity)
       );
-      if (resolved.id.length === 0) {
-        throw new Error('Conflict task is invalid');
-      }
     } else {
       const tags = await this.repository.getTags();
       const remote = remoteReplacementTask(task, snapshot, tags);

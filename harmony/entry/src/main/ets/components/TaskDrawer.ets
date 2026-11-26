@@ -46,6 +46,7 @@ export struct TaskDrawer {
   @Event onSelectView: (view: TaskView) => void = (view: TaskView) => {};
   @Event onSelectCategory: (categoryId: string) => void = (categoryId: string) => {};
   @Event onApplySaved: (filter: SavedTaskFilter) => void = (filter: SavedTaskFilter) => {};
+  @Event onOpenRecentlyDeleted: () => void = () => {};
   @Event onOpenReview: () => void = () => {};
   @Event onShowCompleted: () => void = () => {};
   @Event onOpenSearch: () => void = () => {};
@@ -373,6 +374,7 @@ export struct TaskDrawer {
               this.onShowCompleted();
             })
             this.navItem('event_note', '每周回顾', 0, false, this.onOpenReview)
+            this.navItem('delete', '最近删除', 0, false, this.onOpenRecentlyDeleted)
             if (this.visibleFilters().length > 0) {
               this.divider()
               this.sectionLabel('我的筛选器')

@@ -241,6 +241,7 @@ class BackupTaskJson {
   updatedAt: number;
   dirty: boolean;
   deleted: boolean;
+  deletedAt: number | null;
   conflictRemoteJson: string;
   conflictRemoteDeleted: boolean;
   remoteJson: string;
@@ -279,6 +280,7 @@ class BackupTaskJson {
     this.updatedAt = task.updatedAt;
     this.dirty = task.dirty;
     this.deleted = task.deleted;
+    this.deletedAt = task.deletedAt > 0 ? task.deletedAt : null;
     this.conflictRemoteJson = '';
     this.conflictRemoteDeleted = false;
     this.remoteJson = '';
@@ -573,6 +575,7 @@ function decodeTask(raw: Object, index: number): Task {
   task.deleted = booleanValue(object, 'deleted', false, label);
   task.version = Math.max(1, Math.floor(numberValue(object, 'version', 1, label)));
   task.updatedAt = Math.max(0, Math.floor(numberValue(object, 'updatedAt', 0, label)));
+  task.deletedAt = task.deleted ? (backupTimestamp(object['deletedAt']) || task.updatedAt) : 0;
   task.serverVersion = Math.max(
     0,
     Math.floor(numberValue(object, 'serverVersion', 0, label))
@@ -959,7 +962,9 @@ export function sanitizeImportedTask(
     : '';
   normalized.version = Math.max(1, normalized.version);
   normalized.updatedAt = normalized.updatedAt > 0 ? normalized.updatedAt : now;
-  normalized.dirty = true;
+  normalized.dirty = !normalized.deleted;
+  normalized.serverDeleted = false;
+  normalized.restoreJson = '';
   normalized.serverVersion = 0;
   normalized.serverRevision = 0;
   normalized.updatedBy = '';

@@ -49,7 +49,8 @@ export function pullAdvance(
 }
 
 export function shouldPushTask(task: Task): boolean {
-  return task.dirty && task.conflictJson.length === 0;
+  return task.dirty && task.conflictJson.length === 0 &&
+    (!task.deleted || task.serverVersion > 0 || task.restoreJson.length > 0);
 }
 
 export function pushMutationCanSettle(entityVersion: number | undefined): boolean {
