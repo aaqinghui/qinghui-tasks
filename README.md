@@ -2,11 +2,13 @@
 
 清辉清单是一个以 Android 原生体验为先、支持多用户的私有任务与日程应用。Android 使用 Kotlin、Jetpack Compose 和 SQLite；Go 后端负责账号、工作区隔离、多端同步、外部日历连接器与 Agent 写入；思源与 S3 保留为兼容同步/备份路线。页面结构参考成熟待办产品的常见流程，视觉、组件和资源均由本项目独立实现。
 
-安卓试用版 1.6.0 可以在「侧栏 → 管理 → 筛选器」统一管理系统与自定义筛选器。自定义筛选器可在结果页改名或修改条件，保存后继续查看这组任务。在「我的 → 外观」点选显示模式、字号和品牌色即可生效。已有 v2 主题可以先预览再应用。[安卓试用与验证记录](docs/DELIVERY.md)
+安卓试用版 1.7.0 打开已有任务时先显示阅读面板，描述越长，面板越高。上滑全屏阅读，点标题或正文进入编辑。今天页的「安排今天」在日期旁，「每周回顾」在更多菜单里。
+
+可以在「侧栏 → 管理 → 筛选器」统一管理系统与自定义筛选器。自定义筛选器可在结果页改名或修改条件，保存后继续查看这组任务。在「我的 → 外观」点选显示模式、字号和品牌色即可生效。已有 v2 主题可以先预览再应用。[安卓试用与验证记录](docs/DELIVERY.md)
 
 月视图沿用圆形选中日与淡周线。任务编辑与快速录入共用待办面板，安排今天按清单挑选任务。新增或修改页面时参照[文案与控件的项目规范](docs/DESIGN.md#ui-copy-and-interaction)和[安卓逐页设计方案](docs/DESIGN.md#android-ui-review-144)。
 交互与视觉重构的设计依据、组件规范和验收记录见 [docs/INTERACTION_REDESIGN.md](docs/INTERACTION_REDESIGN.md)。
-新页面和组件开工前先看[界面设计手册](design/ui-guide.html)，旧主题兼容性可查[全局布局交互稿](design/layout-preview-v2.html)。八页图解也可直接阅读或转发。[PDF](design/清辉清单界面设计手册.pdf)
+新页面和组件开工前先看[界面设计手册](design/ui-guide.html)，旧主题兼容性可查[全局布局交互稿](design/layout-preview-v2.html)。九页图解也可直接阅读或转发。[PDF](design/清辉清单界面设计手册.pdf)
 性能红线、Tier A/B/C 风险分级和按需设备测试要求见 [docs/PERFORMANCE.md](docs/PERFORMANCE.md)。
 HarmonyOS NEXT 客户端位于 `harmony/`，使用 Stage 模型、ArkTS、ArkUI 和状态管理 V2；
 技术栈、组件与后续接口说明见 [docs/HARMONYOS.md](docs/HARMONYOS.md)。
