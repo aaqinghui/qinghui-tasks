@@ -15,7 +15,7 @@
 | 基础 | `QhTextButton` | default、disabled、危险文字 |
 | 基础 | `QhIconButton` | default、disabled、48 触控、可访问名称 |
 | 基础 | `QhFloatingActionButton` | 56 圆形品牌按钮 |
-| 选择 | `QhChip` | selected、default、disabled、48 高 |
+| 选择 | `QhChip` | selected、default、disabled，搜索范围使用带轮廓和勾选的样式，最小高度 48vp |
 | 选择 | `QhTaskCheckbox` | unchecked、checked、indeterminate、disabled |
 | 选择 | `QhCheckbox` | unchecked、checked |
 | 选择 | `QhSwitch` | on、off |
@@ -28,6 +28,7 @@
 | 反馈 | `QhDialog` / `QhSnackbar` | 确认、撤销和错误提示 |
 | 反馈 | `QhBottomSheet` | 快速录入、重复设置 |
 | 业务 | `QhTaskRow` | normal、overdue、completed、tint 分类 badge、重复实例跳过 |
+| 业务 | `QhSearchResultCard` | 全局任务、清单和标签结果，整卡一个打开动作 |
 | 业务 | `QhSectionHeader` | expanded、collapsed、顺延动作 |
 | 业务 | `QhEmptyState` | `iconKind/icon` 语义图标、普通/错误 tone、72 圆底、28 图标 |
 | 日期 | `QhDatePickerDialog` / `QhTimePickerDialog` | 日期时间选择 |
@@ -56,19 +57,19 @@
 ### 主题与中性表面
 
 - `Canvas` 用于页面外层、组间空隙与普通控件。主内容卡、顶栏、底栏、菜单、编辑器、录入及选择面板用 `Surface`。用 `Line`、阴影或遮罩表达层级。
-- `QhChip`、`QhFilterChip`、次按钮、抽屉快捷项及设置选项默认使用中性底。选中项的品牌底色配可读的品牌文字，作用在对应控件上。输入框的底色和静止描边保持中性，聚焦边框、光标及文字选择响应当前品牌色。
-- 月历的展开面板和周时间轴（含全天行）共用当前主题的 `Surface`。矩阵象限使用 `Surface`，标题和任务卡上的色条标识象限。日期选中、分类、优先级、已完成与当前时间线保留各自的语义色。
+- `QhChip`、`QhFilterChip`、次按钮、抽屉快捷项及设置选项默认使用中性底。搜索范围按钮和次按钮有独立轮廓，搜索的选中项同时显示品牌浅底和勾选。输入框的底色和静止描边保持中性，聚焦边框、光标及文字选择响应当前品牌色。
+- 月历的展开面板和周时间轴（含全天行）共用当前主题的 `Surface`。矩阵的四格各用原有语义底色，任务卡使用 `Surface` 和同象限色条。日期选中、分类、优先级、已完成与当前时间线保留各自的语义色。
 - `QinghuiTheme` 用 ArkUI V2 可观察状态更新品牌色，四套配色共享 `Canvas`、`Surface` 和 `Line`。应用壳订阅系统色彩模式变化，处理「跟随系统」和显式偏好，同时刷新 ArkUI 模式与系统栏。系统深色使用 `dark/element/color.json` 的启动窗口背景。 [HarmonyOS ApplicationContext](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-references/js-apis-inner-application-applicationcontext/)
 
 | 生产入口 | 源码核对 |
 | --- | --- |
-| 任务、日历、矩阵和抽屉 | 任务分组、日历展开与时间轴、矩阵象限用 Surface。普通快捷项用 Canvas，选中日期、象限色条和分类标记有独立语义。 |
+| 任务、日历、矩阵和抽屉 | 任务分组、日历展开与时间轴、矩阵任务卡用 Surface。普通快捷项用 Canvas，选中日期、象限底色、象限色条和分类标记有独立语义。 |
 | 设置、同步与备份、S3、外部日历、管理 | 设置选项默认中性，S3 说明、外部日历状态和管理回执用中性卡片。错误继续用危险提示，外部来源继续显示来源色。 |
 | 任务编辑、快速录入、日期时间、重复、筛选 | 面板和操作栏用 Surface。空日期、未设时间、不重复、未选月份使用中性底，已有设置和实际选择保留品牌强调。 |
 | 今天的计划、清单模板、清单看板、每周回顾、最近删除和已完成归档 | 页面外层和内容卡已有 Canvas、Surface 分工，展现动作和编辑表单复用共用控件。 |
 | 菜单、确认弹窗、选择器、底部面板 | 正文用 Surface，选中和按压作用在对应行或控件上，遮罩和边界负责区分上下层。 |
 
-本轮使用 HarmonyOS 7.0.0 API 26 隔离模拟器 `qinghui_search_theme_390`
+`a016a73` 使用 HarmonyOS 7.0.0 API 26 隔离模拟器 `qinghui_search_theme_390`
 （`390×844`）以及合成任务。修前浅色截图显示，月视图展开面板带蓝色底，
 周时间网格和任务编辑正文已是白底。修后打开日历搜索结果时，已观察到编辑器
 正文和标题栏使用白底，「不重复」控件为中性底，已设置日期和时间保留品牌提示。
@@ -83,6 +84,31 @@
 2026-11-26 11:06（北京时间）按要求停止设备走查。修后月历展开与周时间轴的
 底色截图、深色和品牌切换、系统主题实时跟随、冷启动首帧及实体机仍待复验。
 设置及其他次级页面以本次源码核对为记录。
+
+### 界面设计手册与 1.3.1 反馈
+
+采用主分支 `44ffece` 的交互规范和 `ecee623` 的图解手册。三张反馈原图由派单话题转发，
+鸿蒙的旧搜索和日历界面用本机已有合成数据截图对照。
+
+| 位置 | 鸿蒙实现与根因 | 手册 |
+| --- | --- | --- |
+| 图一，矩阵四象限及各格任务卡 | `MatrixView` → `MatrixQuadrantView`。`a016a73` 把象限背景统一为 `Surface`，与任务卡同底。恢复浅深模式的 `redSoft`、`primarySoft`、`amberSoft`、`greenSoft`。卡片闭合描边，按原有色条与间距显示归属。 | [第 2 页 四象限](../../design/ui-guide.html#p2) |
+| 图二，搜索范围按钮 | `TaskSearchPage.searchContent` → `QhChip`。原样式按内容取宽，未选用 `Canvas` 与细 `Line`，选中只变颜色。现在先显示输入框，再显示 48vp 起、可增高的等宽按钮，两个状态均有轮廓，选中有勾和读屏状态。 | [第 3 页 搜索](../../design/ui-guide.html#p3) |
+| 图三，全局搜索任务命中行 | `TaskSearchPage.globalResults` → `QhSearchResultCard`。旧 `QhTaskRow` 无常态底，单条与末条没有行间线。任务标题和来源清单同卡，清单和标签也使用闭合卡片，各组标题留在卡外。整卡打开对应项，普通列表的完成控件用于「当前范围」。 | [第 3 页 搜索](../../design/ui-guide.html#p3) |
+| 按钮、任务列表与日历 | `QhButton` 的次操作、看板卡片、年历月卡和时间轴任务块使用可辨认轮廓。`QhTaskRow`、日历时间轴与两种月历的行列分隔用 1vp 中性线。分组和时段以留白及位置表达。 | [第 4 页 按钮与卡片](../../design/ui-guide.html#p4) |
+| 菜单和弹层 | `QhMenu` 锚定顶栏动作。`QhBottomSheet`、选择器、录入和编辑共用 Surface。`QhDialog` 承载确认，正文与操作在同一层。 | [第 5 页 弹层](../../design/ui-guide.html#p5) |
+
+`QinghuiTheme` 从既有中性色角色取交互轮廓，浅色辅助文字由 `MutedStrong` 向
+`Ink` 合成。普通行间线和网格线使用 `Line`。离线按四品牌、浅深两种模式验算，
+搜索按钮的轮廓至少 3.76:1，选中至少 4.62:1，全局结果卡至少 4.22:1，
+矩阵任务卡至少 3.94:1，时间轴卡的两种半透明填色至少 3.30:1。
+
+本批最终 `hvigorw assembleHap` Debug 组包通过，本机 Hypium 218/218，Gallery 检查通过。
+源码检查比对了四象限原映射、输入框与范围顺序、任务/清单/标签分组及完整结果轮廓。
+日志及复核脚本在本机 `harmony/build/verification/ui-boundaries/` 的
+`debug-final.log`、`local-test.log`、`offline-check.log` 和 `check-ui.mjs`。
+设备待集中回归，重点核对浅深色、200% 字号、键盘焦点、单条／末条及跨组结果、
+详情回退和日历列线。此次离线构建使用未签名调试配置。
 
 ### QhIcon
 
