@@ -25,6 +25,10 @@
       color: var(--ink);
       line-height: 1.48;
     }
+    .profile-demo,.swatch-demo { display:grid; grid-template-columns:1fr 1fr; gap:12px 6px; padding:8px 0; }
+    .profile-demo span,.swatch-demo span { display:flex; align-items:center; gap:5px; font-size:12px; }
+    .profile-demo img { width:17px; height:17px; }
+    .swatch-demo i { display:grid; place-items:center; width:19px; height:19px; color:white; border-radius:100%; font-style:normal; }
     * { box-sizing: border-box; }
     body { margin: 0; background: #e3e6ec; }
     .sheet {
@@ -196,7 +200,7 @@
   <header>
     <div class="mast"><span class="mark"><i>✓</i>清辉清单</span><span>产品设计 · 安卓与鸿蒙</span></div>
     <h1 id="p1">界面设计手册</h1>
-    <p>两套布局共用清辉组件。图中「今天」采用清爽分组；第 7 页对照紧凑布局和页面例外。<a href="layout-preview-v2.html">打开可操作设计稿</a>。</p>
+    <p>图中「今天」采用清爽分组，第 7 页展示安卓设置首页和品牌色选择。<a href="layout-preview-v2.html">打开可操作设计稿</a>。</p>
   </header>
   <main>
     <div class="pair">
@@ -240,7 +244,7 @@
   <main>
     <figure>
       <div class="surface">
-        <div class="bar"><img class="ic" src="icons/svg/menu.svg" alt="侧栏"><strong>矩阵</strong><img class="ic" src="icons/svg/info.svg" alt="象限划分"><img class="ic" src="icons/svg/search.svg" alt="搜索"><img class="ic" src="icons/svg/filter.svg" alt="筛选"></div>
+        <div class="bar"><img class="ic" src="icons/svg/menu.svg" alt="侧栏"><strong>矩阵</strong><img class="ic" src="icons/svg/search.svg" alt="搜索"><img class="ic" src="icons/svg/filter.svg" alt="筛选"></div>
         <div class="grid">
           <div class="quadrant red"><h3>重要且紧急 <span class="quantity">1</span></h3><div class="card quad-task"><div class="copy"><b>确认交付时间</b><small>今天</small></div></div></div>
           <div class="quadrant blue"><h3>重要不紧急 <span class="quantity">1</span></h3><div class="card quad-task"><div class="copy"><b>整理下周安排</b><small>下周一</small></div></div></div>
@@ -251,7 +255,7 @@
       <figcaption>默认清辉蓝。清爽布局用四格，紧凑布局纵向分组。点击任务卡打开详情。</figcaption>
     </figure>
     <div class="section pair equal">
-      <div><h2>象限与卡片</h2><p class="body-text">象限是分组容器，任务是可操作对象。组头集中显示组名和计数，划分规则可从信息按钮查看，白色或深灰任务卡放在组内。用卡面、色条和留白标明归属。</p></div>
+      <div><h2>象限与卡片</h2><p class="body-text">象限是分组容器，任务是可操作对象。组头显示组名和计数。短任务占一张 48dp 的卡，有排期时在标题下显示日期，大字体时卡片自然增高。用卡面、色条和留白标明归属。</p></div>
       <div><h2>换主题时</h2><p class="body-text">「重要不紧急」沿用当前品牌浅底，其余三格分别取红、琥珀和绿的明暗令牌。深色模式同步切换面板、卡片、文字和边界。</p></div>
     </div>
     <div class="section color-pair">
@@ -389,26 +393,25 @@
 <section class="sheet" aria-labelledby="p7">
   <header>
     <div class="mast"><span class="mark"><i>✓</i>清辉清单</span><span>全局布局 v2 / 外观设置</span></div>
-    <h1 id="p7">整套切换，页面可以例外</h1>
-    <p>同一个「编辑任务」入口可以改变保存位置和属性顺序。任务名称、数据和操作语义相同。</p>
+    <h1 id="p7">我的与外观</h1>
+    <p>底栏「我的」和侧栏「设置」打开同一组入口。在外观里直接比较选项、预览和应用。</p>
   </header>
   <main>
     <div class="pair equal">
-      <figure><div class="surface v2-demo"><div class="bar"><img class="ic" src="icons/svg/arrow_back.svg" alt="返回"><strong>工作清单</strong><img class="ic" src="icons/svg/flag.svg" alt="优先级"><img class="ic" src="icons/svg/more_vertical.svg" alt="更多属性"></div>
-        <h3>整理周会提纲</h3><div class="group-label">待办</div><div class="property">○　写下本周要讨论的问题</div>
-        <div class="property"><img class="ic" src="icons/svg/today.svg" alt="排期">　今天 09:30　<img class="ic" src="icons/svg/repeat.svg" alt="重复">　<img class="ic" src="icons/svg/checklist.svg" alt="待办"></div>
-        <div class="button primary action">保存任务</div></div><figcaption>清爽分组。先看待办，在底部保存。</figcaption></figure>
-      <figure><div class="surface v2-demo tight"><div class="bar"><img class="ic" src="icons/svg/arrow_back.svg" alt="返回"><strong>工作清单</strong><img class="ic" src="icons/svg/flag.svg" alt="优先级"><img class="ic" src="icons/svg/more_vertical.svg" alt="更多属性"><span class="button primary">保存任务</span></div>
-        <h3>整理周会提纲</h3><div class="property"><img class="ic" src="icons/svg/today.svg" alt="排期">　今天 09:30　<img class="ic" src="icons/svg/repeat.svg" alt="重复">　<img class="ic" src="icons/svg/checklist.svg" alt="待办"></div>
-        <div class="group-label">待办</div><div class="property">○　写下本周要讨论的问题</div></div><figcaption>紧凑布局。先看安排，在顶部保存。</figcaption></figure>
+      <figure><div class="surface v2-demo"><div class="bar"><strong>我的</strong></div><h3>本机工作区</h3><div class="group-label">偏好设置</div>
+        <div class="profile-demo"><span><img src="icons/svg/palette.svg" alt="">外观</span><span><img src="icons/svg/list.svg" alt="">底栏页面</span><span><img src="icons/svg/calendar.svg" alt="">月视图显示</span><span><img src="icons/svg/completed.svg" alt="">已完成任务</span></div>
+        <div class="group-label">账号与数据</div><div class="property">同步与备份　　外部日历订阅</div></div><figcaption>常用入口有图标和名称，具体设置在详情页。</figcaption></figure>
+      <figure><div class="surface v2-demo"><div class="bar"><strong>外观</strong></div><div class="group-label">显示模式</div><div class="property">✓ 跟随系统　　浅色　　深色</div><div class="group-label">字体大小</div><div class="property">紧凑　　✓ 标准　　大号</div><div class="group-label">品牌配色</div>
+        <div class="swatch-demo"><span><i style="background:#4d6ef5">✓</i>清辉蓝</span><span><i style="background:#0f7c83"></i>海松青</span><span><i style="background:#b86a18"></i>琥珀橙</span><span><i style="background:#c65567"></i>暮云红</span></div>
+        </div><figcaption>四种品牌沿用生产配色。勾选标明当前选择。</figcaption></figure>
     </div>
-    <div class="section"><h2>从设置到实际页面</h2><table class="guide-table">
-      <tr><th>改整套</th><td>从设置进入外观，预览并应用。编辑、菜单、搜索、日历、矩阵、设置和二级页一起继承。</td></tr>
-      <tr><th>改一类</th><td>例如将所有主次按钮改为较小圆角。颜色和间距按各自的控件用途生效。</td></tr>
-      <tr><th>改一页</th><td>例如仅将编辑页的保存移回底部。其他表单沿用全局，选回“继承”即可撤去这一项例外。</td></tr>
-      <tr><th>交换主题</th><td>两端识别同一份主题文件。先预览、再应用；导入错误时保留当前设置。</td></tr>
+    <div class="section"><h2>页面与规则</h2><table class="guide-table">
+      <tr><th>切换入口</th><td>底栏保留当前主分区。从侧栏进入时，退出设置回到侧栏原位置。</td></tr>
+      <tr><th>调节显示</th><td>三个显示模式、三个字号、四个品牌色样直接点选。大字号时选项换行。</td></tr>
+      <tr><th>调整布局</th><td>安卓内置清爽布局。现有页面例外和 v2 主题导入继续可用，文字大小独立设置。</td></tr>
+      <tr><th>交换主题</th><td>先导入草稿，可预览、应用或返回放弃。后续的规则目录与用户主题计划见路线图。</td></tr>
     </table></div>
-    <div class="section callout"><a href="layout-preview-v2.html">打开两套布局对照</a>。场景、控件与可移动区块的稳定名称见 <a href="layout-v2.json">布局目录</a>。</div>
+    <div class="section callout">场景、控件及可移动区块见 <a href="layout-v2.json">布局目录</a>。<a href="layout-preview-v2.html">历史主题规则对照</a>可用于检查旧主题。</div>
   </main>
   <footer><span>清辉清单 · 界面设计手册</span><span>全局外观　7 / 7</span></footer>
 </section>
