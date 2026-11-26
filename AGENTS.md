@@ -3,8 +3,12 @@
 本文件是仓库级执行约定。开始任何开发前，先读本文件、`README.md`、
 `docs/ROADMAP.md` 和 `docs/PERFORMANCE.md`；涉及数据或接口时同时读
 `docs/DATA_MODEL.md`、`docs/API.md` 和 `docs/USER_SYSTEM.md`；涉及鸿蒙端时
-先读 `docs/HARMONYOS.md` 和 `docs/HARMONYOS_SETUP.md`；涉及任何界面改动时先读
-`docs/CROSS_PLATFORM_UI.md` 和 `design/tokens.json`。
+先读 `docs/HARMONYOS.md` 和 `docs/HARMONYOS_SETUP.md`。
+涉及界面时，新会话先看[界面设计手册](design/ui-guide.html)，再读
+[页面规范](docs/DESIGN.md)、[跨端组件契约](docs/CROSS_PLATFORM_UI.md)及[设计令牌](design/tokens.json)。
+负责人先明确入口、布局、组件、交互状态与返回，再分派平台实现。既有设计直接引用手册页码与提交；
+新增页面或改变设计时，负责人先在 main 补上规则和可看的示意图，然后将同一版本交给两端。
+平台开发在自己的组件文档记录实现入口与差异，供下一次会话沿用。
 
 ## 1. 产品目标
 
