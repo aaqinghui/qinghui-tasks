@@ -114,9 +114,11 @@ private fun Modifier.dragDetail(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun QhTaskDetailSheet(
     canExpand: Boolean,
+    editing: Boolean = false,
     expanded: Boolean,
     closing: Boolean,
     color: Color,
@@ -141,7 +143,13 @@ internal fun QhTaskDetailSheet(
         LaunchedEffect(expanded, closing) {
             if (closing) expansion.interrupt() else if (expanded) expansion.settle(scope, open = true)
         }
-        val progress = expansion.fraction
+        val density = LocalDensity.current
+        val imeTarget = WindowInsets.imeAnimationTarget.getBottom(density)
+        val ime = WindowInsets.ime.getBottom(density)
+        // When a tap both expands the sheet and opens the keyboard, finish the reveal with the IME.
+        val progress = if (editing && expanded && imeTarget > 0) {
+            maxOf(expansion.fraction, (ime.toFloat() / imeTarget).coerceIn(0f, 1f))
+        } else expansion.fraction
         val backdrop = if (expanded) color else Color.Black.copy(alpha = 0.28f).compositeOver(Surface)
         QhInputSheetWindow(
             drawOwnScrim = true,
@@ -154,10 +162,9 @@ internal fun QhTaskDetailSheet(
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
                     onClickLabel = "关闭任务详情", onClick = onBack))
             BoxWithConstraints(
-                Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).imePadding(),
+                Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).qhInputSheetViewport(),
                 contentAlignment = Alignment.BottomCenter,
             ) {
-                val density = LocalDensity.current
                 val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
                 val compactCap = minOf(maxHeight * (if (canExpand) 0.78f else 0.95f), (maxHeight - status).coerceAtLeast(0.dp))
                 var peekPixels by remember { mutableIntStateOf(0) }

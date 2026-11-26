@@ -228,7 +228,7 @@ internal fun QuickAddDialog(
                 interactionSource = scrimInteraction,
                 indication = null,
                 onClick = onDismiss,
-            ).statusBarsPadding().imePadding().navigationBarsPadding()
+            ).statusBarsPadding().qhInputSheetViewport().navigationBarsPadding()
                 .testTag("quick-add-viewport"),
             contentAlignment = Alignment.BottomCenter,
         ) {

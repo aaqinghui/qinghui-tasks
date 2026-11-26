@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -17,7 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -40,7 +39,7 @@ internal fun QhTaskDetailText(
     text: String,
     editing: Boolean,
     requestedCaret: Int?,
-    viewportHeight: Int,
+    viewport: QhCaretViewport,
     style: TextStyle,
     cursorColor: Color,
     onChange: (String) -> Unit,
@@ -56,13 +55,20 @@ internal fun QhTaskDetailText(
     if (editing) {
         val focus = remember { FocusRequester() }
         val keyboard = LocalSoftwareKeyboardController.current
-        val relocation = remember { BringIntoViewRequester() }
+        val owner = remember { Any() }
+        var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+        DisposableEffect(viewport, owner) { onDispose { viewport.release(owner) } }
         var focused by remember { mutableStateOf(false) }
         var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
         var selectionStart by rememberSaveable { mutableIntStateOf(requestedCaret ?: 0) }
         var selectionEnd by rememberSaveable { mutableIntStateOf(selectionStart) }
         var value by remember {
             mutableStateOf(TextFieldValue(text, TextRange(selectionStart.coerceIn(0, text.length), selectionEnd.coerceIn(0, text.length))))
+        }
+        val caret = layout?.takeIf { it.layoutInput.text.text == value.text }?.getCursorRect(value.selection.end)
+        val margin = with(LocalDensity.current) { QhSpacing.xs.toPx() }
+        SideEffect {
+            if (focused) viewport.update(owner, coordinates, caret, margin) else viewport.release(owner)
         }
         BasicTextField(
             value = value,
@@ -79,23 +85,15 @@ internal fun QhTaskDetailText(
             textStyle = style.copy(color = Ink), cursorBrush = SolidColor(cursorColor),
             onTextLayout = { layout = it },
             decorationBox = { inner ->
-                Box(Modifier.fillMaxWidth().heightIn(min = 26.dp).bringIntoViewRequester(relocation)) {
+                Box(Modifier.fillMaxWidth().heightIn(min = 26.dp).onGloballyPositioned {
+                    coordinates = it
+                    if (focused) viewport.update(owner, it, caret, margin)
+                }) {
                     if (value.text.isEmpty()) Text(hint, color = MutedStrong, style = style)
                     inner()
                 }
             },
         )
-        val caret = if (focused && layout?.layoutInput?.text?.text == value.text) {
-            layout?.getCursorRect(value.selection.end)
-        } else null
-        val margin = with(LocalDensity.current) { QhSpacing.xs.toPx() }
-        // The keyboard and the fixed tools can resize the document after focus has already arrived.
-        LaunchedEffect(caret, viewportHeight, margin) {
-            if (caret != null && viewportHeight > 0) {
-                val space = minOf(margin, ((viewportHeight - caret.height) / 2).coerceAtLeast(0f))
-                relocation.bringIntoView(Rect(caret.left, caret.top - space, caret.right, caret.bottom + space))
-            }
-        }
         LaunchedEffect(requestedCaret) {
             if (requestedCaret != null) {
                 focus.requestFocus()

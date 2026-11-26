@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import com.qinghui.tasks.design.QhIcons as Icons
 import com.qinghui.tasks.design.QhAlertDialog as AlertDialog
 import com.qinghui.tasks.design.QhCheckbox as Checkbox
@@ -42,7 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.qinghui.tasks.data.ProjectTag
@@ -302,6 +299,7 @@ internal fun QhTaskEditor(
     val cursorColor = inputStyle.accent?.emphasis ?: Blue
     QhTaskDetailSheet(
         canExpand = initialTask != null,
+        editing = editing,
         expanded = initialTask != null && mode != TaskDetailMode.Peek,
         closing = closing, color = sheetStyle.accent?.soft ?: Surface, corner = corner,
         onExpand = { if (mode == TaskDetailMode.Peek) mode = TaskDetailMode.Read },
@@ -398,18 +396,15 @@ internal fun QhTaskEditor(
                 onDelete = { showDeleteConfirmation = true },
             )
         } else {
-            var documentHeight by remember { mutableIntStateOf(0) }
-            Column(
-                Modifier.weight(1f, fill = fillDocument).fillMaxWidth()
-                    .onSizeChanged { documentHeight = it.height }
-                    .verticalScroll(rememberScrollState(), enabled = mode != TaskDetailMode.Peek)
-                    .testTag("editor-document")
-                    .padding(horizontal = 18.dp, vertical = 4.dp),
-            ) {
+            QhCaretDocument(
+                modifier = Modifier.weight(1f, fill = fillDocument).fillMaxWidth(),
+                scrollable = mode != TaskDetailMode.Peek,
+                contentModifier = Modifier.testTag("editor-document").padding(horizontal = 18.dp, vertical = 4.dp),
+            ) { viewport ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                     QhTaskDetailText(TaskTextPart.Title, title, editing,
                         requestedCaret = caret.takeIf { focusPart == TaskTextPart.Title },
-                        viewportHeight = if (editing) documentHeight else 0,
+                        viewport = viewport,
                         style = MaterialTheme.typography.titleLarge, cursorColor = cursorColor,
                         onChange = { title = it }, onOpen = { edit(TaskTextPart.Title, it) },
                         onFocusHandled = { focusPart = null }, modifier = Modifier.weight(1f))
@@ -418,7 +413,7 @@ internal fun QhTaskEditor(
                 }
                 QhTaskDetailText(TaskTextPart.Note, note, editing,
                     requestedCaret = caret.takeIf { focusPart == TaskTextPart.Note },
-                    viewportHeight = if (editing) documentHeight else 0,
+                    viewport = viewport,
                     style = MaterialTheme.typography.bodyLarge, cursorColor = cursorColor,
                     onChange = { note = it }, onOpen = { edit(TaskTextPart.Note, it) },
                     onFocusHandled = { focusPart = null })

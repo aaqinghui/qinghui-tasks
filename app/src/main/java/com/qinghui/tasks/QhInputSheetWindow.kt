@@ -1,5 +1,7 @@
 package com.qinghui.tasks
 
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.ui.Modifier
 import android.view.WindowManager
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.window.DialogWindowProvider
@@ -20,3 +22,6 @@ internal fun QhInputSheetWindow(drawOwnScrim: Boolean = false, lightStatus: Bool
         if (drawOwnScrim) bars.isAppearanceLightNavigationBars = lightNavigation
     }
 }
+
+// Apply once to the outside of an input sheet so its controls share the keyboard geometry.
+internal fun Modifier.qhInputSheetViewport(): Modifier = imePadding()

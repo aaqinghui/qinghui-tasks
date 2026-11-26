@@ -734,10 +734,10 @@ class InteractionRegressionTest {
         val scroll = ScrollState(0)
         compose.setContent {
             TestTheme {
-                Column(Modifier.height(height).verticalScroll(scroll)) {
+                QhCaretDocument(Modifier.height(height), scrollable = true, scroll = scroll) { viewport ->
                     QhTaskDetailText(
                         TaskTextPart.Note, draft, editing, request,
-                        viewportHeight = with(LocalDensity.current) { height.roundToPx() },
+                        viewport = viewport,
                         style = MaterialTheme.typography.bodyLarge, cursorColor = Color.Blue,
                         onChange = { draft = it },
                         onOpen = {
@@ -770,13 +770,20 @@ class InteractionRegressionTest {
             assertEquals(offset, field.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange].end)
             val rect = layout().getCursorRect(offset)
             val visibleHeight = with(compose.density) { height.toPx() }
-            compose.waitUntil(timeoutMillis = 4_000) {
-                rect.top + pad >= scroll.value - 1 && rect.bottom + pad <= scroll.value + visibleHeight + 1
-            }
+            assertTrue("光标随当前键盘高度露出", rect.top + pad >= scroll.value - 1 &&
+                rect.bottom + pad <= scroll.value + visibleHeight + 1)
         }
         assertCaretVisible(intended)
-        compose.runOnIdle { height = 104.dp }
-        assertCaretVisible(intended)
+        compose.mainClock.autoAdvance = false
+        for (step in listOf(140, 128, 116, 104)) {
+            compose.runOnIdle { height = step.dp }
+            compose.mainClock.advanceTimeByFrame()
+            assertCaretVisible(intended)
+        }
+        val settledOffset = scroll.value
+        compose.mainClock.advanceTimeBy(600)
+        compose.runOnIdle { assertEquals("键盘静止后正文位置稳定", settledOffset, scroll.value) }
+        compose.mainClock.autoAdvance = true
         field.performTextInput("芽")
         assertCaretVisible(intended + 1)
         compose.runOnIdle { assertEquals(note.substring(0, intended) + "芽" + note.substring(intended), draft) }
