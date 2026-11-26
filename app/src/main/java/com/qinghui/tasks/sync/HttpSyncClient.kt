@@ -128,7 +128,7 @@ class HttpSyncClient(context: Context) {
             val remoteDeleted = change.optString("operation") == "delete" || entity.httpDeleted()
             val revision = change.optLong("revision")
             if (current != null && (remoteVersion < current.serverVersion ||
-                    (remoteVersion == current.serverVersion && current.dirty))) continue
+                    (remoteVersion == current.serverVersion && (current.dirty || current.httpRemoteJson.isNotBlank())))) continue
 
             val knownConflict = current?.httpConflictRemoteJson?.let {
                 runCatching { JSONObject(it).optLong("version") }.getOrDefault(0)

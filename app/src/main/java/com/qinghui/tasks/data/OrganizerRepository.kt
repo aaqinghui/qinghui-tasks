@@ -25,6 +25,19 @@ internal class OrganizerRepository(context: Context) {
         )
     }
 
+    suspend fun backupEntries(): List<BackupOrganizerEntry> = read { store ->
+        listOf(OrganizerKind.DayPlan, OrganizerKind.ListTemplate, OrganizerKind.BoardColumns).flatMap { kind ->
+            store.rows(kind).filterNot { it.hidden }.map { BackupOrganizerEntry(kind.wire, it.key.id, it.snapshot.data) }
+        }
+    }
+
+    suspend fun mergeBackup(entries: List<BackupOrganizerEntry>) = read { store ->
+        val imported = entries.mapNotNull { item ->
+            OrganizerKind.fromWire(item.kind)?.let { key -> OrganizerKey(key, item.id) to JSONObject(item.data) }
+        }.toMap()
+        store.importIfMissing(imported)
+    }
+
     suspend fun hasPendingEdits(): Boolean = read { store ->
         OrganizerKind.entries.any { kind -> store.rows(kind).any { it.dirty } }
     }

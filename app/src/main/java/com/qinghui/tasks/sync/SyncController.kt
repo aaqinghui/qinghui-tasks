@@ -449,6 +449,7 @@ internal class SyncController(
                         kanbanStatusStore.all(),
                         projectFolderStore.all(),
                         taskFilterStore.all(includeDeleted = true),
+                        OrganizerRepository(appContext).backupEntries(),
                     )
                     val output = appContext.contentResolver.openOutputStream(uri, "w")
                         ?: error("无法写入所选文件")
@@ -501,62 +502,71 @@ internal class SyncController(
     }
 
     fun mergeBackup(payload: TaskBackupPayload) {
+        val generation = TaskWorkspace.generation.value
         scope.launch {
             runCatching {
-                val existingIds = repository.all(includeDeleted = true)
-                    .mapTo(mutableSetOf()) { it.id }
-                val newTasks = payload.tasks.filter { it.id !in existingIds }
-                val importedTasks = repository.insertMissing(payload.tasks)
+                TaskWorkspace.edit(generation) {
+                    val existingIds = repository.all(includeDeleted = true)
+                        .mapTo(mutableSetOf()) { it.id }
+                    val newTasks = payload.tasks.filter { it.id !in existingIds }.map { task ->
+                        task.copy(
+                            dirty = !task.deleted, serverVersion = 0, serverRevision = 0, restorePending = false,
+                            httpRemoteJson = "", httpConflictRemoteJson = "", httpConflictRemoteDeleted = false,
+                        )
+                    }
+                    val importedTasks = repository.insertMissing(newTasks)
 
-                val storedCategories = categoryStore.all()
-                val existingCategoryIds = storedCategories.mapTo(mutableSetOf()) { it.id }
-                val newCategories = payload.categories.filter { it.id !in existingCategoryIds }
-                val mergedCategories = storedCategories + newCategories
-                categoryStore.save(mergedCategories)
+                    val storedCategories = categoryStore.all()
+                    val existingCategoryIds = storedCategories.mapTo(mutableSetOf()) { it.id }
+                    val newCategories = payload.categories.filter { it.id !in existingCategoryIds }
+                    val mergedCategories = storedCategories + newCategories
+                    categoryStore.save(mergedCategories)
 
-                val storedProjects = projectStore.all()
-                val existingProjectIds = storedProjects.mapTo(mutableSetOf()) { it.id }
-                val newProjects = payload.projects.filter { it.id !in existingProjectIds }
-                val mergedProjects = storedProjects + newProjects
-                projectStore.save(mergedProjects)
+                    val storedProjects = projectStore.all()
+                    val existingProjectIds = storedProjects.mapTo(mutableSetOf()) { it.id }
+                    val newProjects = payload.projects.filter { it.id !in existingProjectIds }
+                    val mergedProjects = storedProjects + newProjects
+                    projectStore.save(mergedProjects)
 
-                val storedStatuses = kanbanStatusStore.all()
-                val existingStatusIds = storedStatuses.mapTo(mutableSetOf()) { it.projectId to it.id }
-                val newStatuses = payload.kanbanStatuses.filter {
-                    (it.projectId to it.id) !in existingStatusIds
+                    val storedStatuses = kanbanStatusStore.all()
+                    val existingStatusIds = storedStatuses.mapTo(mutableSetOf()) { it.projectId to it.id }
+                    val newStatuses = payload.kanbanStatuses.filter {
+                        (it.projectId to it.id) !in existingStatusIds
+                    }
+                    val mergedStatuses = (storedStatuses + newStatuses)
+                        .sortedWith(compareBy<TaskKanbanStatus> { it.sort }.thenBy { it.id })
+                    kanbanStatusStore.save(mergedStatuses)
+
+                    val storedFolders = projectFolderStore.all()
+                    val existingFolderIds = storedFolders.mapTo(mutableSetOf()) { it.id }
+                    val newFolders = payload.projectFolders.filter { it.id !in existingFolderIds }
+                    projectFolderStore.save(storedFolders + newFolders)
+
+                    val storedFilters = taskFilterStore.all(includeDeleted = true)
+                    val newFilters = payload.taskFilters.filter { filter ->
+                        storedFilters.none { it.id == filter.id }
+                    }
+                    val mergedFilters = mergeSavedFilters(storedFilters, payload.taskFilters)
+                    taskFilterStore.save(mergedFilters)
+                    OrganizerRepository(appContext).mergeBackup(payload.organizer)
+
+                    mutableEvents.emit(SyncEvent.DataChanged)
+                    newTasks.filterNot { it.deleted }.forEach {
+                        NotificationScheduler.schedule(appContext, it)
+                    }
+                    newTasks.firstOrNull { !it.deleted && it.hasReminderTimeConfiguration }
+                        ?.let { mutableEvents.emit(SyncEvent.ReminderAccessRequested(it)) }
+                    requestSync(manual = false)
+
+                    BackupMergeSummary(
+                        importedTasks = importedTasks,
+                        categories = newCategories.size,
+                        projects = newProjects.size,
+                        kanbanStatuses = newStatuses.size,
+                        filters = newFilters.size,
+                        skippedTasks = payload.tasks.size - importedTasks,
+                    ).description()
                 }
-                val mergedStatuses = (storedStatuses + newStatuses)
-                    .sortedWith(compareBy<TaskKanbanStatus> { it.sort }.thenBy { it.id })
-                kanbanStatusStore.save(mergedStatuses)
-
-                val storedFolders = projectFolderStore.all()
-                val existingFolderIds = storedFolders.mapTo(mutableSetOf()) { it.id }
-                val newFolders = payload.projectFolders.filter { it.id !in existingFolderIds }
-                projectFolderStore.save(storedFolders + newFolders)
-
-                val storedFilters = taskFilterStore.all(includeDeleted = true)
-                val newFilters = payload.taskFilters.filter { filter ->
-                    storedFilters.none { it.id == filter.id }
-                }
-                val mergedFilters = mergeSavedFilters(storedFilters, payload.taskFilters)
-                taskFilterStore.save(mergedFilters)
-
-                mutableEvents.emit(SyncEvent.DataChanged)
-                newTasks.filterNot { it.deleted }.forEach {
-                    NotificationScheduler.schedule(appContext, it)
-                }
-                newTasks.firstOrNull { !it.deleted && it.hasReminderTimeConfiguration }
-                    ?.let { mutableEvents.emit(SyncEvent.ReminderAccessRequested(it)) }
-                requestSync(manual = false)
-
-                BackupMergeSummary(
-                    importedTasks = importedTasks,
-                    categories = newCategories.size,
-                    projects = newProjects.size,
-                    kanbanStatuses = newStatuses.size,
-                    filters = newFilters.size,
-                    skippedTasks = payload.tasks.size - importedTasks,
-                ).description()
             }.onSuccess { message ->
                 mutableEvents.emit(SyncEvent.Message(message, long = true))
             }.onFailure { error ->

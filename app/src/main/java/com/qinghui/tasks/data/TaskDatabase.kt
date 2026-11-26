@@ -352,7 +352,7 @@ class TaskDatabase(
                     serverVersion = remote.serverVersion,
                     serverRevision = remote.serverRevision,
                     httpRemoteJson = remote.httpRemoteJson,
-                    deletedAt = if (current.deleted) remote.deletedAt ?: current.deletedAt else null,
+                    deletedAt = if (current.deleted) current.deletedAt ?: remote.deletedAt else null,
                     dirty = !current.deleted || !remote.deleted,
                     restorePending = !current.deleted && remote.deleted,
                     httpConflictRemoteJson = "",

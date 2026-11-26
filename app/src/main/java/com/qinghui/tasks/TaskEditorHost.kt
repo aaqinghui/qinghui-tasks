@@ -143,7 +143,7 @@ private fun QhTaskEditorResult.editTask(existing: Task?, defaultDate: String): T
         kanbanStatus = kanbanStatus, categoryId = categoryId, projectId = projectId,
         sortOrder = if (projectId == existing?.projectId) task.sortOrder else 0,
         parentId = parentId.takeIf(String::isNotBlank),
-        completed = completed, completedAt = if (completed) task.completedAt ?: now else null,
+        completed = completed, completedAt = if (completed) task.completedAt ?: now.takeUnless { task.completed } else null,
         updatedAt = now, dirty = true,
     )
 }

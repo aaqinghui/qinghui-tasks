@@ -97,6 +97,6 @@ class BackgroundSyncWorker(
         applicationContext.sendBroadcast(
             Intent(MainActivity.ACTION_REMOTE_SYNC_COMPLETED).setPackage(applicationContext.packageName),
         )
-        return if (failures.isEmpty()) Result.success() else Result.retry()
+        return if (failures.isEmpty() || runAttemptCount >= 4) Result.success() else Result.retry()
     }
 }

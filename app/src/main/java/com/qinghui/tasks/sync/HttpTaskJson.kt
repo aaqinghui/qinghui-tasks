@@ -6,6 +6,7 @@ import com.qinghui.tasks.data.TaskChecklistItems
 import com.qinghui.tasks.data.TaskPriority
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.TaskTagIds
+import com.qinghui.tasks.data.keepLegacyInstanceDeadlines
 import com.qinghui.tasks.data.parseTaskSortOrder
 import com.qinghui.tasks.data.readDeadlineDate
 import com.qinghui.tasks.data.taskTimestamp
@@ -115,7 +116,7 @@ internal fun taskFromHttp(json: JSONObject, fallbackRevision: Long, previous: Ta
     val completed = json.optBoolean("completed", status == "completed")
     val updatedAt = taskTimestamp(json.opt("updatedAt")) ?: System.currentTimeMillis()
     val deletedAt = taskTimestamp(json.opt("deletedAt"))
-    val projectId = json.optString("projectId", "inbox").ifBlank { "inbox" }
+    val projectId = json.optString("projectId", "inbox").takeUnless { it.isBlank() || it == "null" } ?: "inbox"
     val columnRaw = json.optString("kanbanColumnId", "").takeUnless { it == "null" }.orEmpty()
     val columnId = columnRaw.removePrefix("${projectId}__")
     return Task(
@@ -131,7 +132,7 @@ internal fun taskFromHttp(json: JSONObject, fallbackRevision: Long, previous: Ta
         endTime = json.optString("endTime", "").takeUnless { it == "null" }.orEmpty(),
         url = json.optString("url", "").takeUnless { it == "null" }.orEmpty(),
         reminderTimesJson = if (reminderTimes.isEmpty()) "" else JSONArray(reminderTimes).toString(),
-        repeatJson = json.optJSONObject("repeat")?.toString().orEmpty(),
+        repeatJson = json.keepLegacyInstanceDeadlines(json.optJSONObject("repeat")?.toString().orEmpty(), previous),
         priority = TaskPriority.fromWire(json.optString("priority", "none")),
         kanbanStatus = columnId,
         categoryId = json.optString("categoryId", "life").takeUnless { it == "null" }.orEmpty().ifBlank { "life" },

@@ -97,7 +97,7 @@ data class Task(
 
     fun withCompletion(value: Boolean, now: Long = System.currentTimeMillis()): Task = copy(
         completed = value,
-        completedAt = if (value) completedAt ?: now else null,
+        completedAt = if (value) completedAt ?: now.takeUnless { completed } else null,
         updatedAt = now,
         dirty = true,
     )
@@ -218,7 +218,7 @@ data class Task(
                 endTime = json.optString("endTime", "").takeUnless { it == "null" }.orEmpty(),
                 url = json.optString("url", "").takeUnless { it == "null" }.orEmpty(),
                 reminderTimesJson = json.optJSONArray("reminderTimes")?.toString().orEmpty(),
-                repeatJson = json.optJSONObject("repeat")?.toString().orEmpty(),
+                repeatJson = json.keepLegacyInstanceDeadlines(json.optJSONObject("repeat")?.toString().orEmpty(), previous),
                 priority = TaskPriority.fromWire(json.optString("priority", "none")),
                 kanbanStatus = json.optString("kanbanStatus", "").takeUnless { it == "null" }.orEmpty(),
                 categoryId = json.optString("categoryId", "life").ifBlank { "life" },
