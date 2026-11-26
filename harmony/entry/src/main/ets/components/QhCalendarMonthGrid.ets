@@ -494,13 +494,10 @@ export struct QhCalendarMonthGrid {
     }
     .width('100%')
     .height('100%')
-    .backgroundColor(qhWithAlpha(
-      qhColors(this.dark).primary,
-      this.dark ? '20' : '0D'
-    ))
+    .backgroundColor(qhColors(this.dark).surface)
     .border({
       width: QhBorder.hairline,
-      color: qhWithAlpha(qhColors(this.dark).primary, this.dark ? '40' : '2E')
+      color: qhColors(this.dark).line
     })
     .borderRadius(QhRadius.lg)
     .transition(

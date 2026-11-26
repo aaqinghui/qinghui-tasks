@@ -8,6 +8,7 @@ import {
   QhSpacing,
   QhType,
   QhWeights,
+  qhAccentContent,
   qhColors
 } from '../theme/QinghuiTheme';
 import { canSaveTask, cloneTask, todayIso } from '../data/TaskLogic';
@@ -32,6 +33,7 @@ import {
   withReminderTime
 } from '../data/TaskJson';
 import {
+  decodeRepeatRule,
   repeatOccurrence,
   repeatRuleLabel,
   withRepeatInstanceEdits,
@@ -682,28 +684,13 @@ export struct TaskEditorPage {
   @Builder
   repeatEntry() {
     if (!this.isRepeatOccurrence) {
-      Row({ space: 6 }) {
-        QhIcon({
-          name: 'repeat',
-          color: qhColors(this.dark).primary,
-          iconSize: 18
-        })
-        Text(repeatRuleLabel(this.repeatJson))
-          .fontSize(QhType.labelLargeSize)
-          .lineHeight(QhType.labelLargeLine)
-          .fontWeight(QhWeights.medium)
-          .fontColor(qhColors(this.dark).primary)
-          .maxLines(2)
-      }
-      .constraintSize({ minHeight: 44 })
-      .padding({ left: 14, right: 14 })
-      .alignItems(VerticalAlign.Center)
-      .backgroundColor(qhColors(this.dark).primarySoft)
-      .borderRadius(QhRadius.pill)
-      .onClick(() => {
-        this.showRepeatSheet = true;
+      TaskEditorDatePill({
+        icon: 'repeat',
+        label: repeatRuleLabel(this.repeatJson),
+        selected: decodeRepeatRule(this.repeatJson).enabled,
+        dark: this.dark,
+        onTap: () => { this.showRepeatSheet = true; }
       })
-      .accessibilityText(repeatRuleLabel(this.repeatJson))
     }
   }
 
@@ -719,8 +706,9 @@ export struct TaskEditorPage {
       .lineHeight(QhType.titleLargeLine)
       .fontWeight(QhWeights.bold)
       .fontColor(qhColors(this.dark).ink)
-      .placeholderColor(qhColors(this.dark).muted)
+      .placeholderColor(qhColors(this.dark).mutedStrong)
       .caretColor(qhColors(this.dark).primary)
+      .selectedBackgroundColor(qhColors(this.dark).primary)
       .backgroundColor(qhColors(this.dark).transparent)
       .border({ width: 0 })
       .padding(0)
@@ -746,8 +734,9 @@ export struct TaskEditorPage {
       .fontSize(QhType.bodyMediumSize)
       .lineHeight(QhType.bodyMediumLine)
       .fontColor(qhColors(this.dark).ink)
-      .placeholderColor(qhColors(this.dark).muted)
+      .placeholderColor(qhColors(this.dark).mutedStrong)
       .caretColor(qhColors(this.dark).primary)
+      .selectedBackgroundColor(qhColors(this.dark).primary)
       .backgroundColor(qhColors(this.dark).transparent)
       .border({ width: 0 })
       .padding(0)
@@ -782,8 +771,9 @@ export struct TaskEditorPage {
               .fontColor(item.completed
                 ? qhColors(this.dark).muted
                 : qhColors(this.dark).ink)
-              .placeholderColor(qhColors(this.dark).muted)
+              .placeholderColor(qhColors(this.dark).mutedStrong)
               .caretColor(qhColors(this.dark).primary)
+              .selectedBackgroundColor(qhColors(this.dark).primary)
               .backgroundColor(qhColors(this.dark).transparent)
               .border({ width: 0 })
               .padding(0)
@@ -994,25 +984,15 @@ export struct TaskEditorPage {
         this.advancedSelectRow('看板', this.kanbanLabel(), () => {
           this.showKanbanPicker = true;
         })
-        TextInput({ text: this.url, placeholder: '网页链接' })
-          .width('100%')
-          .height(52)
-          .fontSize(QhType.bodyLargeSize)
-          .fontColor(qhColors(this.dark).ink)
-          .placeholderColor(qhColors(this.dark).muted)
-          .caretColor(qhColors(this.dark).primary)
-          .backgroundColor(qhColors(this.dark).surface)
-          .border({
-            width: QhBorder.hairline,
-            color: qhColors(this.dark).primarySoft
-          })
-          .borderRadius(QhRadius.input)
-          .padding({ left: 14, right: 14 })
-          .margin({ top: 8 })
-          .onChange((value: string) => {
+        QhTextField({
+          value: this.url,
+          placeholder: '网页链接',
+          dark: this.dark,
+          onValueChange: (value: string) => {
             this.url = value;
             this.notifyDirty();
-          })
+          }
+        }).margin({ top: QhSpacing.xs })
         if (!this.newDraft) {
           Row() {
             QhTextButton({
@@ -1639,7 +1619,7 @@ struct TaskEditorDatePill {
       QhIcon({
         name: this.icon,
         color: this.selected
-          ? qhColors(this.dark).primary
+          ? qhAccentContent(qhColors(this.dark), this.dark)
           : qhColors(this.dark).mutedStrong,
         iconSize: 17
       })
@@ -1649,7 +1629,7 @@ struct TaskEditorDatePill {
         .lineHeight(QhType.labelLargeLine)
         .fontWeight(QhWeights.medium)
         .fontColor(this.selected
-          ? qhColors(this.dark).primaryPressed
+          ? qhAccentContent(qhColors(this.dark), this.dark)
           : qhColors(this.dark).mutedStrong)
         .maxLines(2)
     }
@@ -1659,7 +1639,7 @@ struct TaskEditorDatePill {
     .alignItems(VerticalAlign.Center)
     .backgroundColor(this.selected
       ? qhColors(this.dark).primarySoft
-      : qhColors(this.dark).surface)
+      : qhColors(this.dark).canvas)
     .borderRadius(QhRadius.md)
     .onClick(() => {
       this.onTap();

@@ -778,8 +778,9 @@ export struct TaskQuickAddSheet {
                     .fontColor(item.completed
                       ? qhColors(this.dark).muted
                       : qhColors(this.dark).ink)
-                    .placeholderColor(qhColors(this.dark).muted)
+                    .placeholderColor(qhColors(this.dark).mutedStrong)
                     .caretColor(qhColors(this.dark).primary)
+                    .selectedBackgroundColor(qhColors(this.dark).primary)
                     .backgroundColor(qhColors(this.dark).transparent)
                     .border({ width: 0 })
                     .padding(0)
@@ -886,8 +887,9 @@ export struct TaskQuickAddSheet {
       .lineHeight(this.largeFont ? QhType.titleLargeLine : 23)
       .fontWeight(QhWeights.semibold)
       .fontColor(qhColors(this.dark).ink)
-      .placeholderColor(qhColors(this.dark).muted)
+      .placeholderColor(qhColors(this.dark).mutedStrong)
       .caretColor(qhColors(this.dark).primary)
+      .selectedBackgroundColor(qhColors(this.dark).primary)
       .backgroundColor(qhColors(this.dark).transparent)
       .border({ width: 0 })
       .padding(0)
@@ -912,8 +914,9 @@ export struct TaskQuickAddSheet {
       .fontSize(QhType.bodyMediumSize)
       .lineHeight(QhType.bodyMediumLine)
       .fontColor(qhColors(this.dark).ink)
-      .placeholderColor(qhColors(this.dark).muted)
+      .placeholderColor(qhColors(this.dark).mutedStrong)
       .caretColor(qhColors(this.dark).primary)
+      .selectedBackgroundColor(qhColors(this.dark).primary)
       .backgroundColor(qhColors(this.dark).transparent)
       .border({ width: 0 })
       .padding(0)
@@ -1276,7 +1279,7 @@ struct QuickAddPropertyChip {
     .alignItems(VerticalAlign.Center)
     .backgroundColor(this.selected
       ? qhColors(this.dark).primarySoft
-      : qhColors(this.dark).surface)
+      : qhColors(this.dark).canvas)
     .borderRadius(QhRadius.chip)
     .onClick(() => {
       this.onTap();

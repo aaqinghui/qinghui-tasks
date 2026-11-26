@@ -348,7 +348,7 @@ export struct QhDatePickerDialog {
               .borderRadius(QhRadius.md)
               .backgroundColor(this.quickYear === this.year && month === this.month
                 ? qhColors(this.dark).primary
-                : qhColors(this.dark).primarySoft)
+                : qhColors(this.dark).canvas)
               .fontSize(QhType.bodyMediumSize)
               .fontColor(this.quickYear === this.year && month === this.month
                 ? qhColors(this.dark).onPrimary
@@ -649,7 +649,7 @@ export struct QhDateCalendarView {
               .borderRadius(QhRadius.md)
               .backgroundColor(this.quickYear === this.year && month === this.month
                 ? qhColors(this.dark).primary
-                : qhColors(this.dark).primarySoft)
+                : qhColors(this.dark).canvas)
               .fontSize(QhType.bodyMediumSize)
               .fontColor(this.quickYear === this.year && month === this.month
                 ? qhColors(this.dark).onPrimary

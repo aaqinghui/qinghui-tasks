@@ -1,5 +1,5 @@
 import { common } from '@kit.AbilityKit';
-import { QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
+import { QhBorder, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { QhTopBar } from '../components/QhNavigation';
 import { QhButton, QhTextButton, QhTextField } from '../components/QhPrimitives';
 import { QhDialog } from '../components/QhFeedback';
@@ -119,7 +119,8 @@ export struct S3SettingsPage {
     }
     .width('100%')
     .padding(QhSpacing.md)
-    .backgroundColor(qhColors(this.dark).primarySoft)
+    .backgroundColor(qhColors(this.dark).surface)
+    .border({ width: QhBorder.hairline, color: qhColors(this.dark).line })
     .borderRadius(QhRadius.card)
   }
 

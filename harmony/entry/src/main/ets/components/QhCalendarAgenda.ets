@@ -646,7 +646,6 @@ export struct QhCalendarAgenda {
       .width('100%')
       .height(Math.max(28, this.allDayRangeTasks().length * 20 + 8))
       .padding({ left: 0, right: 0, bottom: 4 })
-      .backgroundColor(qhColors(this.dark).canvas)
       .border({ width: { bottom: QhBorder.hairline }, color: qhColors(this.dark).line })
     }
   }
@@ -717,7 +716,6 @@ export struct QhCalendarAgenda {
       .width('100%')
       .height(Math.max(28, this.externalAllDayEvents().length * 20 + 8))
       .padding({ left: 0, right: 0, bottom: 4 })
-      .backgroundColor(qhColors(this.dark).canvas)
       .border({ width: { bottom: QhBorder.hairline }, color: qhColors(this.dark).line })
     }
   }

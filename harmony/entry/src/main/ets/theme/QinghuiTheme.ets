@@ -21,16 +21,21 @@ export const QH_PALETTE_SEEDS: QhPaletteSeed[] = [
   new QhPaletteSeed('rose', '#C65567', '#A64050', '#FFECEF', '#3C2228')
 ];
 
-let activeThemePalette: string = 'qinghui';
+@ObservedV2
+class QhThemeState {
+  @Trace palette: string = 'qinghui';
+}
+
+const themeState = new QhThemeState();
 
 export function setThemePalette(palette: string): void {
-  activeThemePalette = QH_PALETTE_SEEDS.some((seed: QhPaletteSeed) => seed.key === palette)
+  themeState.palette = QH_PALETTE_SEEDS.some((seed: QhPaletteSeed) => seed.key === palette)
     ? palette
     : 'qinghui';
 }
 
 export function activePalette(): string {
-  return activeThemePalette;
+  return themeState.palette;
 }
 
 export function paletteSeed(key: string): QhPaletteSeed {
@@ -68,7 +73,7 @@ export class QhColors {
   drawerScrim: string;
   transparent: string;
 
-  constructor(dark: boolean, palette: string = activeThemePalette) {
+  constructor(dark: boolean, palette: string = activePalette()) {
     const seed = paletteSeed(palette);
     this.primary = seed.primary;
     this.primaryPressed = seed.pressed;
@@ -106,12 +111,6 @@ export function qhWithAlpha(color: string, alphaHex: string): string {
     return `#${alphaHex}${color.substring(1)}`;
   }
   return color;
-}
-
-export function qhTintedSurface(dark: boolean, strength: number = 0.36): string {
-  const surface = dark ? [23, 27, 36] : [255, 255, 255];
-  const seed = paletteSeed(activeThemePalette);
-  return mixQhColor(surface, dark ? seed.softDark : seed.softLight, strength);
 }
 
 export function qhAccentContent(colors: QhColors, dark: boolean): string {

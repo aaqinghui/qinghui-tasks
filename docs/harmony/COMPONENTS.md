@@ -53,6 +53,37 @@
 
 ## 3. 关键结构
 
+### 主题与中性表面
+
+- `Canvas` 用于页面外层、组间空隙与普通控件。主内容卡、顶栏、底栏、菜单、编辑器、录入及选择面板用 `Surface`。用 `Line`、阴影或遮罩表达层级。
+- `QhChip`、`QhFilterChip`、次按钮、抽屉快捷项及设置选项默认使用中性底。选中项的品牌底色配可读的品牌文字，作用在对应控件上。输入框的底色和静止描边保持中性，聚焦边框、光标及文字选择响应当前品牌色。
+- 月历的展开面板和周时间轴（含全天行）共用当前主题的 `Surface`。矩阵象限使用 `Surface`，标题和任务卡上的色条标识象限。日期选中、分类、优先级、已完成与当前时间线保留各自的语义色。
+- `QinghuiTheme` 用 ArkUI V2 可观察状态更新品牌色，四套配色共享 `Canvas`、`Surface` 和 `Line`。应用壳订阅系统色彩模式变化，处理「跟随系统」和显式偏好，同时刷新 ArkUI 模式与系统栏。系统深色使用 `dark/element/color.json` 的启动窗口背景。 [HarmonyOS ApplicationContext](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-references/js-apis-inner-application-applicationcontext/)
+
+| 生产入口 | 源码核对 |
+| --- | --- |
+| 任务、日历、矩阵和抽屉 | 任务分组、日历展开与时间轴、矩阵象限用 Surface。普通快捷项用 Canvas，选中日期、象限色条和分类标记有独立语义。 |
+| 设置、同步与备份、S3、外部日历、管理 | 设置选项默认中性，S3 说明、外部日历状态和管理回执用中性卡片。错误继续用危险提示，外部来源继续显示来源色。 |
+| 任务编辑、快速录入、日期时间、重复、筛选 | 面板和操作栏用 Surface。空日期、未设时间、不重复、未选月份使用中性底，已有设置和实际选择保留品牌强调。 |
+| 今天的计划、清单模板、清单看板、每周回顾、最近删除和已完成归档 | 页面外层和内容卡已有 Canvas、Surface 分工，展现动作和编辑表单复用共用控件。 |
+| 菜单、确认弹窗、选择器、底部面板 | 正文用 Surface，选中和按压作用在对应行或控件上，遮罩和边界负责区分上下层。 |
+
+本轮使用 HarmonyOS 7.0.0 API 26 隔离模拟器 `qinghui_search_theme_390`
+（`390×844`）以及合成任务。修前浅色截图显示，月视图展开面板带蓝色底，
+周时间网格和任务编辑正文已是白底。修后打开日历搜索结果时，已观察到编辑器
+正文和标题栏使用白底，「不重复」控件为中性底，已设置日期和时间保留品牌提示。
+浅色抽屉的普通快捷项与「今天」选中项也有实际截图。
+
+截图保存在本机 `harmony/build/verification/search-theme/` 下的
+`before/calendar-month-expanded-light.png`、`before/calendar-week-light.png`、
+`before/calendar-editor-light.png`、`after/calendar-search-editor.png` 和
+`after/drawer-light.png`。同目录的 `after/build.log`、`after/sign.log` 和
+`after/install.log` 记录 Hvigor Debug 组包、验签、安装及应用壳启动。
+
+2026-11-26 11:06（北京时间）按要求停止设备走查。修后月历展开与周时间轴的
+底色截图、深色和品牌切换、系统主题实时跟随、冷启动首帧及实体机仍待复验。
+设置及其他次级页面以本次源码核对为记录。
+
 ### QhIcon
 
 - 唯一页面图标入口；资源来自 `design/icons/svg`，详见 `ICON_SOURCES.md`；
@@ -67,7 +98,7 @@
 - 标准字号首选宽 216vp，大字号上限 304vp，分别读取 `QhControl.menuWidth` 和 `QhControl.menuMaxWidth`。面板圆角读取 `QhRadius.lg`（16vp）。
 - 使用页面 Surface、Ink、MutedStrong 和品牌色。浅色状态文字使用品牌按压色，深色状态文字用 Ink 提亮品牌色。
 - 每行最小高度 48vp，标签换行，大字号时当前值换到下一行。选中同时用勾选图标和无障碍状态表达，禁用由 ArkUI 停止响应。
-- 从二级返回时向一级入口请求焦点。外点或关闭一级时回到三点按钮。打开选择面板或搜索时，焦点交给对应标题或输入框。
+- 从二级返回时向一级入口请求焦点。外点或关闭一级时回到三点按钮。打开选择面板或搜索时，焦点转到目标面板或页面。
 - 调试 `GalleryAbility` 的“导航控件”展示动作、当前值、可选和禁用状态。用页顶浅/深开关、示例的清辉蓝/海松青切换和系统字号查看效果。
 
 ### QhCalendarMonthGrid

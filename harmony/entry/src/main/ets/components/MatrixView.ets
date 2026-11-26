@@ -25,7 +25,6 @@ struct MatrixQuadrantView {
   @Param dark: boolean = false;
   @Param largeFont: boolean = false;
   @Param accentColor: string = '';
-  @Param panelColor: string = '';
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
   @Local pressedTaskId: string = '';
   private scroller: Scroller = new Scroller();
@@ -108,6 +107,11 @@ struct MatrixQuadrantView {
   build() {
     Column() {
       Row({ space: QhSpacing.xxs }) {
+        Row()
+          .width(3)
+          .height(18)
+          .borderRadius(2)
+          .backgroundColor(this.accentColor)
         Column() {
           Text(this.group.title)
             .width('100%')
@@ -122,7 +126,7 @@ struct MatrixQuadrantView {
             .width('100%')
             .fontSize(QhType.labelMediumSize)
             .lineHeight(QhType.labelMediumLine)
-            .fontColor(this.accentColor)
+            .fontColor(qhColors(this.dark).mutedStrong)
             .textAlign(TextAlign.Start)
             .maxLines(this.largeFont ? 3 : 2)
             .textOverflow({ overflow: TextOverflow.Clip })
@@ -133,8 +137,8 @@ struct MatrixQuadrantView {
         Text(`${this.group.tasks.length}`)
           .minFontSize(10)
           .maxFontSize(QhType.labelMediumSize)
-          .fontColor(this.accentColor)
-          .backgroundColor(qhColors(this.dark).surface)
+          .fontColor(qhColors(this.dark).ink)
+          .backgroundColor(qhColors(this.dark).canvas)
           .borderRadius(10)
           .padding({ left: 7, right: 7, top: 3, bottom: 3 })
       }
@@ -169,10 +173,10 @@ struct MatrixQuadrantView {
     }
     .layoutWeight(1)
     .height('100%')
-    .backgroundColor(this.panelColor)
+    .backgroundColor(qhColors(this.dark).surface)
     .border({
       width: QhBorder.hairline,
-      color: qhWithAlpha(this.accentColor, '2E')
+      color: qhColors(this.dark).line
     })
     .borderRadius(QhRadius.xl)
     .clip(true)
@@ -207,19 +211,6 @@ export struct MatrixView {
     return qhColors(this.dark).green;
   }
 
-  private backgroundFor(groupId: string): string {
-    if (groupId === 'importantUrgent') {
-      return qhColors(this.dark).redSoft;
-    }
-    if (groupId === 'importantNotUrgent') {
-      return qhColors(this.dark).primarySoft;
-    }
-    if (groupId === 'notImportantUrgent') {
-      return qhColors(this.dark).amberSoft;
-    }
-    return qhColors(this.dark).greenSoft;
-  }
-
   @Builder
   quadrant(index: number) {
     MatrixQuadrantView({
@@ -228,7 +219,6 @@ export struct MatrixView {
       dark: this.dark,
       largeFont: this.largeFont,
       accentColor: this.accent(this.board().groups[index].id),
-      panelColor: this.backgroundFor(this.board().groups[index].id),
       onEditTask: (task: Task) => {
         this.onEditTask(task);
       }

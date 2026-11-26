@@ -1,5 +1,5 @@
 import { QhBorder, QhControl, QhRadius, QhSpacing, QhType, QhWeights,
-  paletteSeed, qhColors, qhTintedSurface } from '../theme/QinghuiTheme';
+  paletteSeed, qhAccentContent, qhColors } from '../theme/QinghuiTheme';
 import { QhTopBar } from '../components/QhNavigation';
 import { QhIconButton, QhSwitch, QhTextButton } from '../components/QhPrimitives';
 import { QhIcon } from '../components/QhIcon';
@@ -168,7 +168,7 @@ export struct SettingsPlaceholderPage {
         .fontSize(QhType.labelLargeSize)
         .lineHeight(QhType.labelLargeLine)
         .fontWeight(QhWeights.medium)
-        .fontColor(selected ? qhColors(this.dark).primary : qhColors(this.dark).mutedStrong)
+        .fontColor(selected ? qhAccentContent(qhColors(this.dark), this.dark) : qhColors(this.dark).mutedStrong)
         .maxLines(1)
         .minFontSize(10)
         .maxFontSize(QhType.labelLargeSize)
@@ -178,11 +178,13 @@ export struct SettingsPlaceholderPage {
     .justifyContent(FlexAlign.Center)
     .backgroundColor(selected
       ? qhColors(this.dark).primarySoft
-      : qhTintedSurface(this.dark, 0.2))
+      : qhColors(this.dark).canvas)
     .borderRadius(QhRadius.chip)
+    .border({ width: selected ? 0 : QhBorder.hairline, color: qhColors(this.dark).line })
     .margin({ right: QhSpacing.xs, bottom: 4 })
     .onClick(onTap)
     .accessibilityText(label)
+    .accessibilitySelected(selected)
   }
 
   @Builder
@@ -373,7 +375,7 @@ export struct SettingsPlaceholderPage {
                 .fontSize(11)
                 .lineHeight(15)
                 .fontColor(this.themePalette === palette
-                  ? qhColors(this.dark).primary
+                  ? qhAccentContent(qhColors(this.dark), this.dark)
                   : qhColors(this.dark).mutedStrong)
                 .textAlign(TextAlign.Center)
                 .maxLines(1)
@@ -580,11 +582,11 @@ export struct SettingsPlaceholderPage {
                 .width(28)
                 .height(28)
                 .borderRadius(14)
-                .backgroundColor(qhColors(this.dark).primarySoft)
+                .backgroundColor(qhColors(this.dark).canvas)
               Text(`${index + 1}`)
                 .fontSize(QhType.labelMediumSize)
                 .fontWeight(QhWeights.bold)
-                .fontColor(qhColors(this.dark).primary)
+                .fontColor(qhColors(this.dark).mutedStrong)
             }
             .width(28)
             .height(28)

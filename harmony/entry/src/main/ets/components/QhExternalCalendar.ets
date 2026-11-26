@@ -4,6 +4,7 @@ import {
   QhSpacing,
   QhType,
   QhWeights,
+  qhAccentContent,
   qhColors,
   qhWithAlpha
 } from '../theme/QinghuiTheme';
@@ -17,7 +18,6 @@ import {
 } from '../data/ExternalCalendarLogic';
 import { formatLongDate } from '../data/TaskLogic';
 import {
-  QhChip,
   QhIconButton,
   QhTextButton
 } from './QhPrimitives';
@@ -101,7 +101,7 @@ export struct QhExternalCalendarStatus {
       return qhColors(this.dark).highRed;
     }
     if (this.tone === 'primary') {
-      return qhColors(this.dark).primary;
+      return qhAccentContent(qhColors(this.dark), this.dark);
     }
     return qhColors(this.dark).mutedStrong;
   }
@@ -134,7 +134,8 @@ export struct QhExternalCalendarStatus {
       .padding({ left: QhSpacing.sm, right: QhSpacing.xs })
       .backgroundColor(this.tone === 'danger'
         ? qhColors(this.dark).redSoft
-        : qhColors(this.dark).primarySoft)
+        : qhColors(this.dark).surface)
+      .border({ width: QhBorder.hairline, color: qhColors(this.dark).line })
       .borderRadius(QhRadius.md)
       .margin({ left: QhSpacing.sm, right: QhSpacing.sm, bottom: QhSpacing.xs })
     }
@@ -146,6 +147,16 @@ export struct QhExternalEventDetailSheet {
   @Param event: ExternalCalendarEvent = new ExternalCalendarEvent();
   @Param dark: boolean = false;
   @Event onClose: () => void = () => {};
+
+  @Builder
+  detailBadge(label: string) {
+    Text(label)
+      .fontSize(QhType.labelLargeSize)
+      .fontColor(qhColors(this.dark).mutedStrong)
+      .padding({ left: QhSpacing.sm, right: QhSpacing.sm, top: QhSpacing.xs, bottom: QhSpacing.xs })
+      .backgroundColor(qhColors(this.dark).canvas)
+      .borderRadius(QhRadius.chip)
+  }
 
   @Builder
   detailLine(label: string, value: string) {
@@ -203,21 +214,9 @@ export struct QhExternalEventDetailSheet {
                 .height(28)
                 .borderRadius(2)
                 .backgroundColor(this.event.calendarColor)
-              QhChip({
-                label: '只读日程',
-                selected: true,
-                dark: this.dark,
-                onTap: () => {
-                }
-              })
+              this.detailBadge('只读日程')
               if (this.event.recurring) {
-                QhChip({
-                  label: '来自重复日程',
-                  selected: false,
-                  dark: this.dark,
-                  onTap: () => {
-                  }
-                })
+                this.detailBadge('来自重复日程')
               }
               Blank()
             }

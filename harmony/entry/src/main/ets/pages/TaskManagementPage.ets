@@ -1042,8 +1042,9 @@ export struct TaskManagementPage {
                   .width('100%')
                   .padding(QhSpacing.sm)
                   .fontSize(QhType.labelLargeSize)
-                  .fontColor(qhColors(this.dark).primary)
-                  .backgroundColor(qhColors(this.dark).primarySoft)
+                  .fontColor(qhColors(this.dark).ink)
+                  .backgroundColor(qhColors(this.dark).surface)
+                  .border({ width: QhBorder.hairline, color: qhColors(this.dark).line })
                   .borderRadius(QhRadius.md)
               }
               this.organizationQueue()

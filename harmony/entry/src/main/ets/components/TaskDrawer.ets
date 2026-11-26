@@ -4,8 +4,7 @@ import {
   QhSpacing,
   QhType,
   QhWeights,
-  qhColors,
-  qhTintedSurface
+  qhColors
 } from '../theme/QinghuiTheme';
 import {
   matchesTaskFilter,
@@ -167,7 +166,7 @@ export struct TaskDrawer {
     .backgroundColor(this.isSelected(TaskView.inbox) &&
       this.selectedCategoryId === category.id
       ? this.categoryTint(category.color)
-      : qhTintedSurface(this.dark))
+      : qhColors(this.dark).canvas)
     .onClick(() => {
       this.onSelectCategory(category.id);
     })
@@ -197,7 +196,7 @@ export struct TaskDrawer {
     .borderRadius(QhRadius.input)
     .backgroundColor(this.isSelected(TaskView.all)
       ? qhColors(this.dark).primarySoft
-      : qhTintedSurface(this.dark))
+      : qhColors(this.dark).canvas)
     .onClick(() => {
       this.onSelectView(TaskView.allView());
     })

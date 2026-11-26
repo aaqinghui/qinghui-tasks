@@ -1,5 +1,5 @@
 import { QhBorder, QhColors, QhControl, QhMotion, QhOpacity, QhRadius, QhSpacing, QhType, QhWeights,
-  qhColors, qhTintedSurface } from '../theme/QinghuiTheme';
+  qhAccentContent, qhColors } from '../theme/QinghuiTheme';
 import { QhIcon } from './QhIcon';
 
 @ComponentV2
@@ -25,7 +25,7 @@ export struct QhButton {
 
   private computeBackground(colors: QhColors): string {
     if (this.tone === 'secondary') {
-      return colors.primarySoft;
+      return this.pressed ? colors.line : colors.canvas;
     }
     if (this.tone === 'danger') {
       return colors.highRed;
@@ -60,7 +60,7 @@ export struct QhButton {
     .justifyContent(FlexAlign.Center)
     .backgroundColor(this.computeBackground(qhColors(this.dark)))
     .border({
-      width: this.tone === 'dangerOutline' ? QhBorder.hairline : 0,
+      width: this.tone === 'dangerOutline' || this.tone === 'secondary' ? QhBorder.hairline : 0,
       color: this.tone === 'dangerOutline' ? qhColors(this.dark).highRed : qhColors(this.dark).line
     })
     .borderRadius(QhRadius.button)
@@ -100,7 +100,8 @@ export struct QhTextButton {
       Text(this.label)
         .fontSize(QhType.labelLargeSize)
         .fontWeight(QhWeights.semibold)
-        .fontColor(this.tone === 'danger' ? qhColors(this.dark).highRed : qhColors(this.dark).primary)
+        .fontColor(this.tone === 'danger' ? qhColors(this.dark).highRed :
+          qhAccentContent(qhColors(this.dark), this.dark))
     }
     .height(QhControl.minTouch)
     .padding({ left: QhSpacing.sm, right: QhSpacing.sm })
@@ -239,7 +240,7 @@ export struct QhChip {
       Text(this.label)
         .fontSize(QhType.labelLargeSize)
         .fontWeight(QhWeights.medium)
-        .fontColor(this.selected ? qhColors(this.dark).primary : qhColors(this.dark).mutedStrong)
+        .fontColor(this.selected ? qhAccentContent(qhColors(this.dark), this.dark) : qhColors(this.dark).mutedStrong)
         .maxLines(1)
     }
     .height(QhControl.minTouch)
@@ -248,7 +249,7 @@ export struct QhChip {
     .borderRadius(QhRadius.chip)
     .backgroundColor(this.selected
       ? qhColors(this.dark).primarySoft
-      : qhTintedSurface(this.dark))
+      : qhColors(this.dark).canvas)
     .border({ width: this.selected ? 0 : QhBorder.hairline, color: qhColors(this.dark).line })
     .opacity(this.isEnabled ? 1 : QhOpacity.disabled)
     .scale({ x: this.pressed ? 0.96 : 1, y: this.pressed ? 0.96 : 1 })
@@ -269,6 +270,7 @@ export struct QhChip {
       }
     })
     .accessibilityText(this.label)
+    .accessibilitySelected(this.selected)
   }
 }
 
@@ -289,7 +291,7 @@ export struct QhFilterChip {
         QhIcon({
           name: this.leadingIcon,
           color: this.selected
-            ? qhColors(this.dark).primary
+            ? qhAccentContent(qhColors(this.dark), this.dark)
             : qhColors(this.dark).mutedStrong,
           iconSize: QhControl.iconSm
         })
@@ -298,7 +300,7 @@ export struct QhFilterChip {
         .fontSize(QhType.labelLargeSize)
         .fontWeight(QhWeights.medium)
         .fontColor(this.selected
-          ? qhColors(this.dark).primary
+          ? qhAccentContent(qhColors(this.dark), this.dark)
           : qhColors(this.dark).mutedStrong)
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -309,7 +311,7 @@ export struct QhFilterChip {
     .borderRadius(QhRadius.chip)
     .backgroundColor(this.selected
       ? qhColors(this.dark).primarySoft
-      : qhTintedSurface(this.dark))
+      : qhColors(this.dark).canvas)
     .border({
       width: this.selected ? 0 : QhBorder.hairline,
       color: qhColors(this.dark).line
@@ -336,6 +338,7 @@ export struct QhFilterChip {
       }
     })
     .accessibilityText(this.label)
+    .accessibilitySelected(this.selected)
   }
 }
 
@@ -560,8 +563,9 @@ export struct QhTextField {
             .height(96)
             .fontSize(QhType.bodyLargeSize)
             .fontColor(qhColors(this.dark).ink)
-            .placeholderColor(qhColors(this.dark).muted)
+            .placeholderColor(qhColors(this.dark).mutedStrong)
             .caretColor(qhColors(this.dark).primary)
+            .selectedBackgroundColor(qhColors(this.dark).primary)
             .backgroundColor(qhColors(this.dark).transparent)
             .border({ width: 0 })
             .padding(0)
@@ -585,8 +589,9 @@ export struct QhTextField {
             .enableAutoFill(false)
             .fontSize(QhType.bodyLargeSize)
             .fontColor(qhColors(this.dark).ink)
-            .placeholderColor(qhColors(this.dark).muted)
+            .placeholderColor(qhColors(this.dark).mutedStrong)
             .caretColor(qhColors(this.dark).primary)
+            .selectedBackgroundColor(qhColors(this.dark).primary)
             .showPasswordIcon(this.inputType === InputType.Password)
             .backgroundColor(qhColors(this.dark).transparent)
             .border({ width: 0 })
@@ -610,7 +615,7 @@ export struct QhTextField {
         top: this.multiline ? QhSpacing.sm : 0,
         bottom: this.multiline ? QhSpacing.sm : 0
       })
-      .backgroundColor(this.isEnabled ? qhColors(this.dark).surface : qhColors(this.dark).canvas)
+      .backgroundColor(qhColors(this.dark).canvas)
       .border({
         width: this.focused || this.isError ? QhBorder.focus : QhBorder.hairline,
         color: this.computeBorderColor()

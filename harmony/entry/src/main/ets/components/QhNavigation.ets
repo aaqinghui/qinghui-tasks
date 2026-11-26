@@ -1,5 +1,5 @@
 import { QhBorder, QhColors, QhControl, QhMotion, QhRadius, QhSpacing, QhType, QhWeights,
-  qhColors } from '../theme/QinghuiTheme';
+  qhAccentContent, qhColors } from '../theme/QinghuiTheme';
 import { QhIcon } from './QhIcon';
 import { QhIconButton } from './QhPrimitives';
 
@@ -190,7 +190,7 @@ export struct QhBottomBar {
                 })
               QhIcon({
                 name: this.icon(section),
-                color: qhColors(this.dark).muted,
+                color: qhColors(this.dark).mutedStrong,
                 iconSize: 22
               })
                 .opacity(this.selectedSection === section ? 0 : 1)
@@ -199,7 +199,7 @@ export struct QhBottomBar {
                 })
               QhIcon({
                 name: this.icon(section),
-                color: qhColors(this.dark).primary,
+                color: qhAccentContent(qhColors(this.dark), this.dark),
                 iconSize: 22
               })
                 .opacity(this.selectedSection === section ? 1 : 0)
@@ -215,8 +215,8 @@ export struct QhBottomBar {
                 ? QhWeights.semibold
                 : QhWeights.medium)
               .fontColor(this.selectedSection === section
-                ? qhColors(this.dark).primary
-                : qhColors(this.dark).muted)
+                ? qhAccentContent(qhColors(this.dark), this.dark)
+                : qhColors(this.dark).mutedStrong)
               .animation({
                 duration: this.selectedSection === section ? QhMotion.quickMs : 0
               })
@@ -228,6 +228,7 @@ export struct QhBottomBar {
             this.onSelect(section);
           })
           .accessibilityText(this.label(section))
+          .accessibilitySelected(this.selectedSection === section)
         }, (section: string) => section)
       }
       .width('100%')

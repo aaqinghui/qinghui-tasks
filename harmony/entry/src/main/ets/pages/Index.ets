@@ -16,7 +16,7 @@ import { ScheduleEdit } from '../data/CalendarScheduleLogic';
 import { DayPlanPage } from './DayPlanPage';
 import { DayPlanItem } from '../data/OrganizerModels';
 import { addHandPickedTasks } from '../data/DayPlanLogic';
-import { common, ConfigurationConstant } from '@kit.AbilityKit';
+import { common, ConfigurationConstant, systemConfiguration } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { KeyboardAvoidMode, uiAppearance, window } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
@@ -267,6 +267,18 @@ struct Index {
     });
   };
   private syncReady: boolean = false;
+  private appearanceContext: common.ApplicationContext | undefined = undefined;
+  private systemColorMode: ConfigurationConstant.ColorMode = ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT;
+  private readonly systemAppearanceListener: systemConfiguration.UpdatedCallback = {
+    onColorModeUpdated: (mode: ConfigurationConstant.ColorMode): void => {
+      this.systemColorMode = mode;
+      const dark = this.resolveDark(this.themeMode);
+      if (dark !== this.dark) {
+        this.dark = dark;
+        this.applySystemBars();
+      }
+    }
+  };
   private systemFontBaseScale: number = 1;
   private appFontMultiplier: number = 1;
   private systemFontBaseReady: boolean = false;
@@ -382,6 +394,7 @@ struct Index {
   aboutToAppear(): void {
     this.getUIContext().setKeyboardAvoidMode(KeyboardAvoidMode.RESIZE_WITH_CARET);
     this.largeFont = this.detectLargeFont();
+    this.observeSystemAppearance();
     this.dark = this.resolveDark(this.themeMode);
     this.applySystemBars();
     subscribeTaskChanged(this.taskChangeListener);
@@ -395,6 +408,8 @@ struct Index {
   }
 
   aboutToDisappear(): void {
+    this.appearanceContext?.offSystemConfigurationUpdated(this.systemAppearanceListener);
+    this.appearanceContext = undefined;
     unsubscribeTaskChanged(this.taskChangeListener);
     unsubscribeReminderNotice(this.noticeListener);
     unsubscribeReminderLaunch(this.launchListener);
@@ -646,12 +661,28 @@ struct Index {
     if (mode === ThemeMode.light) {
       return false;
     }
-    const hostContext = this.getUIContext().getHostContext();
-    if (hostContext === undefined) {
-      return false;
+    return this.systemColorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
+  }
+
+  private observeSystemAppearance(): void {
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+    if (context !== undefined) {
+      this.systemColorMode = context.config.colorMode ?? ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT;
+      this.appearanceContext = context.getApplicationContext();
+      this.appearanceContext.onSystemConfigurationUpdated(this.systemAppearanceListener);
     }
-    const abilityContext = hostContext as common.UIAbilityContext;
-    return abilityContext.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
+  }
+
+  private applyAppearance(): void {
+    this.dark = this.resolveDark(this.themeMode);
+    const mode = this.themeMode === ThemeMode.system ? ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET :
+      (this.dark ? ConfigurationConstant.ColorMode.COLOR_MODE_DARK : ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT);
+    try {
+      this.appearanceContext?.setColorMode(mode);
+    } catch (error) {
+      console.error('QH native color mode update failed');
+    }
+    this.applySystemBars();
   }
 
   private detectLargeFont(): boolean {
@@ -705,8 +736,7 @@ struct Index {
 
   private async changeThemeMode(mode: string): Promise<void> {
     this.themeMode = mode;
-    this.dark = this.resolveDark(mode);
-    this.applySystemBars();
+    this.applyAppearance();
     try {
       await AppPreferences.shared().setThemeMode(mode);
     } catch (error) {
@@ -787,7 +817,7 @@ struct Index {
       const filterState = await AppPreferences.shared().getTaskFilterState();
       this.activeFilterId = filterState.activeFilterId;
       this.taskFilterCriteria = filterState.criteria;
-      this.dark = this.resolveDark(this.themeMode);
+      this.applyAppearance();
       const savedView = await AppPreferences.shared().getCalendarView();
       const savedDate = await AppPreferences.shared().getCalendarSelectedDate();
       const savedStyle = await AppPreferences.shared().getCalendarMonthStyle();
@@ -808,7 +838,6 @@ struct Index {
       this.matrixCategoryIds = await AppPreferences.shared().getMatrixCategories();
       this.matrixProjectId = await AppPreferences.shared().getMatrixProject();
       this.matrixTagId = await AppPreferences.shared().getMatrixTag();
-      this.applySystemBars();
       await this.reload();
     } catch (error) {
       this.initError = '本地数据初始化失败，请重试。';

@@ -1,6 +1,10 @@
 {
   "color": [
     {
+      "name": "start_window_background",
+      "value": "#0E1118"
+    },
+    {
       "name": "qh_form_surface",
       "value": "#171B24"
     },
