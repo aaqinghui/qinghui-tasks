@@ -35,7 +35,7 @@
 - `app/src/main/java/com/qinghui/tasks/data/`：任务领域模型、SQLite、备份、重复规则。
 - `AppPreferences.kt`：主题、字号、动态取色、底栏顺序和已完成策略的 DataStore。
 - `DesignSystem.kt`：颜色、语义 token、字体、形状、动效和系统栏外观。
-- `AppSettingsScreen.kt` / `CompletedTasksArchiveScreen.kt`：全屏设置与已完成归档。
+- `SettingsHome.kt` 为安卓「我的」和侧栏「设置」共享的入口页。`AppSettingsScreen.kt` 与 `CompletedTasksArchiveScreen.kt` 承载设置详情和已完成归档。
 - `ExternalCalendarScreen.kt` / `ExternalCalendarSyncClient.kt`：外部日历订阅、只读详情与独立缓存。
 - `CategoryIconPicker.kt`：分类图标的内置 emoji 目录与选择面板；图标值必须保持跨端可序列化。
 - `CalendarMonthView.kt` / `CalendarProjection.kt`：月历网格、异步月份投影和展开布局。

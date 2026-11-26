@@ -12,7 +12,7 @@
 
 ```text
 MainActivity / MainShellState / Compose UI
-        +---- DesignSystem / AppSettingsScreen / CompletedTasksArchiveScreen
+        +---- DesignSystem / SettingsHome / SettingsShellHost / CompletedTasksArchiveScreen
         +---- AppPreferences (Preferences DataStore)
         +---- RetainedPageHost / CalendarMonthView / MatrixBoard / QuickAddDialog
         +---- commands/TaskCommandPlanner -> TaskCommandCoordinator
@@ -34,6 +34,8 @@ SyncCoordinator
 
 NotificationScheduler -> AlarmManager -> ReminderReceiver
 ```
+
+安卓底栏「我的」与侧栏「设置」使用同一个 `SettingsHome`。设置子页由 `SettingsNavigationState` 保存来源和返回路径，外观、导航、日历显示等偏好由 `AppPreferences` 写入 DataStore。
 
 ### 现有优点
 
