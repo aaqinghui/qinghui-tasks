@@ -310,7 +310,7 @@
     <div class="pair">
       <figure>
         <div class="surface">
-          <div class="bar"><img class="ic" src="icons/svg/arrow_back.svg" alt="返回"><strong>搜索</strong></div>
+          <div class="bar"><strong>今天</strong><img class="ic" src="icons/svg/close.svg" alt="关闭搜索"></div>
           <div class="content">
             <div class="search-field"><img class="ic" src="icons/svg/search.svg" alt=""><span class="term">周会</span><img class="ic" src="icons/svg/close.svg" alt="清空"></div>
             <div class="scope"><span>当前范围</span><span class="chosen"><img class="ic" src="icons/svg/check.svg" alt="已选">全部清单</span></div>
@@ -324,14 +324,14 @@
         <figcaption>标题和来源在同一触控区。分组标题左对齐，组间留白。</figcaption>
       </figure>
       <dl class="rules">
-        <div><dt>搜索范围</dt><dd>默认「全部清单」。两项共用浅底轨道，选中项加勾。紧凑模式可与输入同栏。切换时保留关键词。</dd></div>
+        <div><dt>搜索范围</dt><dd>默认「全部清单」。两项共用浅底轨道，选中项加勾。切换只更新下方结果，标题、输入框、光标和底栏留在原位。</dd></div>
         <div><dt>结果边界</dt><dd>同组结果共用表面。标题、次行来源和按压反馈属于同一个可点区域。</dd></div>
         <div><dt>搜索与返回</dt><dd>完整标题和连续片段均可查，忽略首尾空格。「当前范围」沿用进入时的筛选。从详情返回保留输入、范围和位置。</dd></div>
       </dl>
     </div>
     <div class="section pair equal">
       <div class="surface night"><div class="content"><div class="scope"><span>当前范围</span><span class="chosen"><img class="ic" src="icons/svg/check.svg" alt="已选">全部清单</span></div><div class="group-label">任务</div><div class="card"><div class="copy"><b>准备周会议程</b><small>工作清单</small></div></div></div></div>
-      <div><h2>空态与单条结果</h2><p class="body-text">输入框写明能查的对象。没有命中时显示结果状态，保留查询和范围。单条命中也显示标题和来源。</p></div>
+      <div><h2>空态与单条结果</h2><p class="body-text">输入框写明能查的对象。没有命中时在原位置显示空态，保留查询和范围。单条命中也显示标题和来源。</p></div>
     </div>
   </main>
   <footer><span>清辉清单 · 界面设计手册</span><span>搜索　3 / 10</span></footer>
@@ -411,7 +411,7 @@
     <div class="section example">
       <h3>页面评审 · 文案与返回</h3>
       <p class="body-text">空标签组收起。任务名、勾框和分类对齐。重复规则点信息按钮查看。编辑待办时，面板底缘贴键盘。</p>
-      <p class="body-text">侧栏点选后直接进入目标。设置、管理返回来源页，分类与筛选返回任务首页。二级菜单逐层退。</p>
+      <p class="body-text">今天、收集箱、分类和自定义筛选可作主页。生活 → 最近删除 → 返回生活 → 返回桌面。重开仍是生活。</p>
     </div>
     <div class="section">
       <h2>仓库中的长期入口</h2>
@@ -471,7 +471,7 @@
       </div><figcaption>筛选结果为空时，告诉用户眼下可以做什么。</figcaption></figure>
     </div>
     <div class="section"><h2>查看、编辑与返回</h2><table class="guide-table">
-      <tr><th>系统筛选器</th><td>今天、未来 7 天、已完成、收集箱、所有任务和分类快捷项都可隐藏或恢复。系统维护筛选条件。</td></tr>
+      <tr><th>系统筛选器</th><td>今天、未来 7 天、收集箱、所有任务和分类都可作主页。已完成、最近删除单列在「历史记录」。</td></tr>
       <tr><th>自定义筛选器</th><td>管理页支持新建、查看结果、改名、修改条件、隐藏和删除。删除前显示名称并请用户确认。</td></tr>
       <tr><th>从结果编辑</th><td>更多菜单内显示「编辑筛选器」及原条件。保存后在原页显示新名称和结果，取消则保留原值。</td></tr>
       <tr><th>临时筛选</th><td>在收集箱，把「筛选 · 收集箱」放在同一个可点控件里。普通清单从更多菜单调整临时条件。</td></tr>
@@ -484,13 +484,13 @@
     <h1 id="p9">点开先读，需要时再写</h1>
     <p>同一个入口，短任务扫一眼就能关上，长记录可以展开连续阅读。</p></header>
   <main><div class="pair equal">
-    <figure><div class="surface sheet-scene"><div class="bottom-sheet"><div class="handle"></div><div class="group-label">收集箱</div><h3>给阳台的薄荷浇水</h3><p class="body-text">等表土干了再浇透。</p></div></div><figcaption>短描述面板。点标题或正文，进入对应文字的编辑位置。</figcaption></figure>
+    <figure><div class="surface sheet-scene"><div class="bottom-sheet"><div class="handle"></div><div class="group-label">收集箱</div><h3>给阳台的薄荷浇水</h3><p class="body-text">等表土干了再浇透。</p><div class="group-label">待办　·　明天 09:00　·　标签</div></div></div><figcaption>短描述面板。点标题或正文，进入对应文字的编辑位置。</figcaption></figure>
     <figure><div class="surface v2-demo"><div class="bar"><strong>周末计划</strong><img src="icons/svg/more_vertical.svg" class="ic" alt="更多"></div><h3>果园观察记录</h3><p class="body-text">上午沿东侧小径查看了三棵果树。向阳的一侧已经转色，背阴处还需要些时间。</p><p class="body-text">下周再来时带上记录本，对照同一枝上的变化。</p><div class="group-label">待办</div><div class="form-line"><span class="check"></span>给东侧果树拍照</div></div><figcaption>向上拖，顶缘随手指移动。全屏后继续滚动正文，键盘保持收起。</figcaption></figure>
   </div><div class="section"><h2>动作与反馈</h2><table class="guide-table">
     <tr><th>打开任务</th><td>面板从底部滑入，按内容定高。上拖、停住、回拖时，顶缘跟随手指。松手后展开或收回，点把手也可全屏。</td></tr>
     <tr><th>修改与返回</th><td>点中哪一行，就在那一行编辑。键盘升起时，面板展开、保存栏出现、正文同步让位。键盘停住后，文字也停住。</td></tr>
-    <tr><th>今天的安排</th><td>日期与待完成数相邻，右侧直接安排今天。「每周回顾」进入更多菜单，任务列表紧接页头。</td></tr>
-    <tr><th>开关</th><td>开启时用品牌色轨道和浅色圆点，关闭时转为中性。开、关的位置和读屏状态同步变化。</td></tr>
+    <tr><th>日期与时间</th><td>新建和编辑共用同一面板。单点选时间，时间段选起止或全天，也可设提醒和重复。勾选带回草稿。</td></tr>
+    <tr><th>更多属性</th><td>分类、截止日及多条提醒沿用设置页分组。任务已有关联时才显示上级任务、看板列或网页链接。</td></tr>
   </table></div></main>
   <footer><span>清辉清单 · 界面设计手册</span><span>任务详情　9 / 10</span></footer>
 </section>
@@ -498,7 +498,7 @@
 <section class="sheet" aria-labelledby="p10">
   <header><div class="mast"><span class="mark"><i>✓</i>清辉清单</span><span>导航 / 页面转场</span></div>
     <h1 id="p10">页面怎样进入和返回</h1>
-    <p>以「设置 → 外观」为例。搜索、管理、计划和归档的整屏入口沿用相同的进退方式。</p></header>
+    <p>以「设置 → 外观」为例。管理、计划和归档沿用这组进退方式。切换搜索范围时，结果在原页更新。</p></header>
   <main>
     <div class="motion-sequence"><figure><div aria-hidden="true" class="motion-viewport motion-start"><div class="motion-parent motion-panel"><b>设置</b><span>外观</span><span>底栏页面</span></div><div class="motion-child motion-panel"><b>‹　外观</b><span>显示模式</span><span>品牌色</span></div></div><figcaption>起点 · 设置页</figcaption></figure><figure><div aria-hidden="true" class="motion-viewport motion-mid"><div class="motion-parent motion-panel"><b>设置</b><span>外观</span><span>底栏页面</span></div><div class="motion-child motion-panel"><b>‹　外观</b><span>显示模式</span><span>品牌色</span></div></div><figcaption>中间 · 两页同时移动</figcaption></figure><figure><div aria-hidden="true" class="motion-viewport motion-end"><div class="motion-parent motion-panel"><b>设置</b><span>外观</span><span>底栏页面</span></div><div class="motion-child motion-panel"><b>‹　外观</b><span>显示模式</span><span>品牌色</span></div></div><figcaption>终点 · 外观页</figcaption></figure></div>
     <div class="motion-live">
@@ -510,8 +510,8 @@
       <div><dt>手势与取消</dt><dd>支持系统边缘返回进度时，手指控制两页位置。中途撤回，原表单和滚动位置保留。关闭系统动画时直接抵达目的页。</dd></div>
     </dl></div>
     <div class="section"><h2>新页面如何选择</h2><table class="guide-table">
-      <tr><th>父子页</th><td>整屏子页水平推入，箭头和系统返回各退一级。侧栏选清单会替换当前列表。</td></tr>
-      <tr><th>主分区与日期</th><td>任务、矩阵等底栏分区即时切换。相邻月份借助跟手分页表示日期连续。</td></tr>
+      <tr><th>父子页</th><td>已完成、最近删除和设置从当前页进入，箭头或系统返回回到来源。</td></tr>
+      <tr><th>主分区与日期</th><td>侧栏所选日程主页直接返回桌面，再开恢复。底栏即时切换，日历按日期分页。</td></tr>
       <tr><th>详情与录入</th><td>面板从底部升起，关闭时向下退。可展开的任务详情支持停住、回拖和吸附。</td></tr>
       <tr><th>菜单与确认</th><td>菜单贴近发起按钮，确认框原位淡入淡出，关闭后焦点交回发起控件。</td></tr>
     </table></div>
