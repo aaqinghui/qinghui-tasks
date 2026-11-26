@@ -2,6 +2,7 @@ package com.qinghui.tasks
 
 internal enum class SettingsDestination {
     Root,
+    Appearance,
     SyncAndBackup,
     HttpServer,
     S3,
@@ -12,6 +13,7 @@ internal enum class SettingsDestination {
 internal sealed interface SettingsNavigationAction {
     data object OpenSettings : SettingsNavigationAction
     data object CloseSettings : SettingsNavigationAction
+    data object OpenAppearance : SettingsNavigationAction
     data object OpenSyncAndBackup : SettingsNavigationAction
     data object OpenHttpServer : SettingsNavigationAction
     data object OpenS3 : SettingsNavigationAction
@@ -56,6 +58,9 @@ internal data class SettingsNavigationState(
         SettingsNavigationAction.CloseSettings ->
             if (isOpen) SettingsNavigationState() else this
 
+        SettingsNavigationAction.OpenAppearance ->
+            openChild(SettingsDestination.Appearance)
+
         SettingsNavigationAction.OpenSyncAndBackup ->
             openChild(SettingsDestination.SyncAndBackup)
 
@@ -86,6 +91,7 @@ internal data class SettingsNavigationState(
 
     private fun openChild(destination: SettingsDestination): SettingsNavigationState {
         val canOpen = when (destination) {
+            SettingsDestination.Appearance,
             SettingsDestination.SyncAndBackup,
             SettingsDestination.ExternalCalendars,
             -> current == SettingsDestination.Root
@@ -118,6 +124,7 @@ internal fun restoredSettingsNavigation(names: List<String>): SettingsNavigation
 private val validSettingsPaths = setOf(
     emptyList(),
     listOf(SettingsDestination.Root),
+    listOf(SettingsDestination.Root, SettingsDestination.Appearance),
     listOf(SettingsDestination.Root, SettingsDestination.SyncAndBackup),
     listOf(SettingsDestination.Root, SettingsDestination.SyncAndBackup, SettingsDestination.HttpServer),
     listOf(SettingsDestination.Root, SettingsDestination.SyncAndBackup, SettingsDestination.S3),

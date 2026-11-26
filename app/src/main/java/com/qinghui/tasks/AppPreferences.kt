@@ -7,9 +7,15 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.qinghui.tasks.appearance.AppearanceCatalog
+import com.qinghui.tasks.appearance.AppearanceCodec
+import com.qinghui.tasks.appearance.AppearanceConfig
+import com.qinghui.tasks.appearance.AppearanceFormatException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import java.io.IOException
 
 internal enum class ThemeMode(val title: String) {
@@ -53,6 +59,7 @@ internal data class AppSettings(
     val calendarMaxTasksPerDay: Int = 5,
     val calendarTitleChars: Int = 8,
     val calendarTaskTextSize: CalendarTaskTextSize = CalendarTaskTextSize.Standard,
+    val appearance: AppearanceConfig = AppearanceConfig(),
 ) {
     val calendarDisplay: CalendarDisplaySettings
         get() = CalendarDisplaySettings(
@@ -76,18 +83,33 @@ internal fun decodeMainTabs(raw: String?): List<MainTabId> {
 private val Context.appSettingsDataStore by preferencesDataStore(name = "app_settings")
 
 internal class AppPreferences(context: Context) {
-    private val store = context.applicationContext.appSettingsDataStore
+    private val appContext = context.applicationContext
+    private val store = appContext.appSettingsDataStore
+    private val catalog by lazy { AppearanceCatalog.get(appContext) }
+    private val appearanceCodec by lazy { AppearanceCodec(catalog) }
+    private val defaultAppearance by lazy { AppearanceConfig(preset = catalog.defaultPreset) }
 
-    val settings: Flow<AppSettings> = store.data
-        .catch { error ->
+    val settings: Flow<AppSettings> = flow {
+        var lastAppearance: String? = null
+        var appearance = defaultAppearance
+        store.data.catch { error ->
             if (error is IOException) emit(emptyPreferences()) else throw error
-        }
-        .map { preferences ->
-            AppSettings(
-                themeMode = ThemeMode.entries.firstOrNull {
+        }.collect { preferences ->
+            val raw = preferences[Keys.APPLIED_APPEARANCE]
+            if (raw != lastAppearance) {
+                appearance = try {
+                    raw?.let(appearanceCodec::read) ?: defaultAppearance
+                } catch (_: AppearanceFormatException) {
+                    defaultAppearance
+                }
+                lastAppearance = raw
+            }
+            emit(AppSettings(
+                appearance = appearance,
+                themeMode = appearance.mode ?: ThemeMode.entries.firstOrNull {
                     it.name == preferences[Keys.THEME_MODE]
                 } ?: ThemeMode.System,
-                themePalette = ThemePalette.entries.firstOrNull {
+                themePalette = appearance.brand ?: ThemePalette.entries.firstOrNull {
                     it.name == preferences[Keys.THEME_PALETTE]
                 } ?: ThemePalette.Qinghui,
                 textSize = AppTextSize.entries.firstOrNull {
@@ -107,23 +129,18 @@ internal class AppPreferences(context: Context) {
                 calendarTaskTextSize = CalendarTaskTextSize.entries.firstOrNull {
                     it.name == preferences[Keys.CALENDAR_TASK_TEXT_SIZE]
                 } ?: CalendarTaskTextSize.Standard,
-            )
+            ))
         }
+    }.flowOn(Dispatchers.IO)
 
-    suspend fun setThemeMode(mode: ThemeMode) {
-        store.edit { it[Keys.THEME_MODE] = mode.name }
-    }
-
-    suspend fun setThemePalette(palette: ThemePalette) {
-        store.edit { it[Keys.THEME_PALETTE] = palette.name }
-    }
-
-    suspend fun setTextSize(textSize: AppTextSize) {
-        store.edit { it[Keys.TEXT_SIZE] = textSize.name }
-    }
-
-    suspend fun setDynamicColor(enabled: Boolean) {
-        store.edit { it[Keys.DYNAMIC_COLOR] = enabled }
+    suspend fun applyAppearance(config: AppearanceConfig, textSize: AppTextSize, dynamicColor: Boolean) {
+        store.edit { preferences ->
+            preferences[Keys.APPLIED_APPEARANCE] = appearanceCodec.write(config)
+            config.mode?.let { preferences[Keys.THEME_MODE] = it.name }
+            config.brand?.let { preferences[Keys.THEME_PALETTE] = it.name }
+            preferences[Keys.TEXT_SIZE] = textSize.name
+            preferences[Keys.DYNAMIC_COLOR] = dynamicColor
+        }
     }
 
     suspend fun setMainTabs(tabs: List<MainTabId>) {
@@ -148,6 +165,7 @@ internal class AppPreferences(context: Context) {
     }
 
     private object Keys {
+        val APPLIED_APPEARANCE = stringPreferencesKey("applied_appearance_v2")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val THEME_PALETTE = stringPreferencesKey("theme_palette")
         val TEXT_SIZE = stringPreferencesKey("text_size")

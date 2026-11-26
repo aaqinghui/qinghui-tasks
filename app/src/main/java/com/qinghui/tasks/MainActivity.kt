@@ -138,14 +138,14 @@ class MainActivity : ComponentActivity() {
         updatePendingTask(intent)
         val appPreferences = AppPreferences(applicationContext)
         setContent {
-            val appSettings by appPreferences.settings.collectAsStateWithLifecycle(
-                initialValue = AppSettings(),
-            )
+            val loadedSettings = appPreferences.settings.collectAsStateWithLifecycle(initialValue = null)
+            val appSettings = loadedSettings.value ?: return@setContent
             QinghuiTheme(
                 themeMode = appSettings.themeMode,
                 palette = appSettings.themePalette,
                 textSize = appSettings.textSize,
                 dynamicColor = appSettings.dynamicColor,
+                appearance = appSettings.appearance,
             ) {
                 QinghuiApp(
                     appPreferences = appPreferences,

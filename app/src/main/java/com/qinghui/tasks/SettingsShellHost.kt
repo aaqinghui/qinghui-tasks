@@ -20,6 +20,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.qinghui.tasks.appearance.AppearanceSettingsScreen
+import com.qinghui.tasks.appearance.QhAppearanceScene
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskBackup
 import com.qinghui.tasks.data.TaskBackupPayload
@@ -208,18 +210,10 @@ internal fun SettingsShellHost(
     }
 
     PageTransition(visible = navigation.rootVisible) {
-        AppSettingsScreen(
+        QhAppearanceScene("settings") { AppSettingsScreen(
             settings = appSettings,
             onBack = { state.dispatch(SettingsNavigationAction.CloseSettings) },
-            onThemeModeChanged = { scope.launch { appPreferences.setThemeMode(it) } },
-            onPaletteChanged = {
-                scope.launch {
-                    appPreferences.setThemePalette(it)
-                    if (appSettings.dynamicColor) appPreferences.setDynamicColor(false)
-                }
-            },
-            onTextSizeChanged = { scope.launch { appPreferences.setTextSize(it) } },
-            onDynamicColorChanged = { scope.launch { appPreferences.setDynamicColor(it) } },
+            onOpenAppearance = { state.dispatch(SettingsNavigationAction.OpenAppearance) },
             onMainTabsChanged = { scope.launch { appPreferences.setMainTabs(it) } },
             onCompletedModeChanged = {
                 scope.launch { appPreferences.setCompletedTasksMode(it) }
@@ -239,7 +233,17 @@ internal fun SettingsShellHost(
                 state.dispatch(SettingsNavigationAction.OpenExternalCalendars)
             },
             onOpenAbout = { showAboutDialog = true },
-        )
+        ) }
+    }
+
+    if (navigation.current == SettingsDestination.Appearance) {
+        QhAppearanceScene("appearance") {
+            AppearanceSettingsScreen(
+                settings = appSettings,
+                onBack = { state.dispatch(SettingsNavigationAction.Back) },
+                applyAppearance = appPreferences::applyAppearance,
+            )
+        }
     }
 
     ExternalCalendarPageHost(

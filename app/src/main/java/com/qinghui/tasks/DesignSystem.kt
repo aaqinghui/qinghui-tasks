@@ -23,7 +23,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -38,6 +38,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import com.qinghui.tasks.appearance.AppearanceCatalog
+import com.qinghui.tasks.appearance.AppearanceConfig
+import com.qinghui.tasks.appearance.QhAppearanceRoot
+import com.qinghui.tasks.appearance.QhResolvedAppearance
+import com.qinghui.tasks.appearance.withAppearance
 import com.qinghui.tasks.design.QhMotion
 import com.qinghui.tasks.design.QhRadius
 import com.qinghui.tasks.design.QhSpacing
@@ -97,7 +102,7 @@ private fun paletteSeed(palette: ThemePalette): PaletteSeed = when (palette) {
     )
 }
 
-private fun semanticColors(palette: ThemePalette, dark: Boolean): QinghuiColors {
+internal fun semanticColors(palette: ThemePalette, dark: Boolean): QinghuiColors {
     val seed = paletteSeed(palette)
     return if (dark) {
         QinghuiColors(
@@ -162,7 +167,7 @@ private fun QinghuiColors.withMaterialAccents(
     amberSoft = materialScheme.tertiaryContainer,
 )
 
-private val LocalQinghuiColors = staticCompositionLocalOf {
+internal val LocalQinghuiColors = compositionLocalOf {
     semanticColors(ThemePalette.Qinghui, dark = false)
 }
 
@@ -425,12 +430,16 @@ private val QinghuiShapes = Shapes(
     extraLarge = RoundedCornerShape(QhRadius.pill),
 )
 
+private val LocalQhUnscaledDensity = compositionLocalOf<Density?> { null }
+
 @Composable
 internal fun QinghuiTheme(
     themeMode: ThemeMode,
     palette: ThemePalette,
     textSize: AppTextSize,
     dynamicColor: Boolean,
+    appearance: AppearanceConfig = AppearanceConfig(),
+    preview: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -440,7 +449,7 @@ internal fun QinghuiTheme(
         ThemeMode.Dark -> true
     }
     val view = LocalView.current
-    if (!view.isInEditMode) {
+    if (!preview && !view.isInEditMode) {
         SideEffect {
             val window = (view.context as? Activity)?.window ?: return@SideEffect
             WindowCompat.getInsetsController(window, view).apply {
@@ -450,7 +459,7 @@ internal fun QinghuiTheme(
         }
     }
     val context = LocalContext.current
-    val density = LocalDensity.current
+    val density = LocalQhUnscaledDensity.current ?: LocalDensity.current
     val scaledDensity = remember(density, textSize) {
         Density(
             density = density.density,
@@ -458,25 +467,32 @@ internal fun QinghuiTheme(
         )
     }
     val supportDynamicColor = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val materialScheme = when {
-        supportDynamicColor && dark -> dynamicDarkColorScheme(context)
-        supportDynamicColor -> dynamicLightColorScheme(context)
-        dark -> themeColorScheme(palette, dark = true)
-        else -> themeColorScheme(palette, dark = false)
+    val materialScheme = remember(context, supportDynamicColor, dark, palette) {
+        when {
+            supportDynamicColor && dark -> dynamicDarkColorScheme(context)
+            supportDynamicColor -> dynamicLightColorScheme(context)
+            else -> themeColorScheme(palette, dark)
+        }
     }
-    val semantic = semanticColors(palette, dark).let { colors ->
-        if (supportDynamicColor) colors.withMaterialAccents(materialScheme) else colors
+    val baseColors = remember(palette, dark, supportDynamicColor, materialScheme) {
+        semanticColors(palette, dark).let { colors ->
+            if (supportDynamicColor) colors.withMaterialAccents(materialScheme) else colors
+        }
     }
+    val resolved = remember(context, appearance.global, appearance.pages, appearance.preset, baseColors, materialScheme) {
+        QhResolvedAppearance(appearance, AppearanceCatalog.get(context), baseColors, materialScheme)
+    }
+    val globalAccent = resolved.global.accent
+    val colors = remember(baseColors, globalAccent) { baseColors.withAppearance(globalAccent) }
+    val scheme = remember(materialScheme, globalAccent) { materialScheme.withAppearance(globalAccent) }
     CompositionLocalProvider(
-        LocalQinghuiColors provides semantic,
+        LocalQinghuiColors provides colors,
+        LocalQhUnscaledDensity provides density,
         LocalDensity provides scaledDensity,
     ) {
-        MaterialTheme(
-            colorScheme = materialScheme,
-            typography = QinghuiTypography,
-            shapes = QinghuiShapes,
-            content = content,
-        )
+        MaterialTheme(colorScheme = scheme, typography = QinghuiTypography, shapes = QinghuiShapes) {
+            QhAppearanceRoot(resolved, content)
+        }
     }
 }
 

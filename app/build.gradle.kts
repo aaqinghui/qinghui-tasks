@@ -50,9 +50,41 @@ kotlin {
     }
 }
 
+abstract class PackageAppearanceCatalog : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val source: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val assets: DirectoryProperty
+
+    @TaskAction
+    fun packageCatalog() {
+        source.get().asFile.copyTo(assets.file("layout-v2.json").get().asFile, overwrite = true)
+    }
+}
+
+val packageAppearanceCatalog by tasks.registering(PackageAppearanceCatalog::class) {
+    source.set(rootProject.layout.projectDirectory.file("design/layout-v2.json"))
+    assets.set(layout.buildDirectory.dir("generated/appearanceAssets"))
+}
+
+androidComponents.onVariants { variant ->
+    variant.sources.assets?.addGeneratedSourceDirectory(packageAppearanceCatalog, PackageAppearanceCatalog::assets)
+}
+
+tasks.withType<Test>().configureEach {
+    val catalog = rootProject.layout.projectDirectory.file("design/layout-v2.json").asFile
+    val cases = rootProject.layout.projectDirectory.file("design/parity/layout-v2-cases.json").asFile
+    inputs.files(catalog, cases).withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("qinghui.appearance.catalog", catalog.absolutePath)
+    systemProperty("qinghui.appearance.cases", cases.absolutePath)
+}
+
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2026.06.00")
     implementation(composeBom)
+    implementation("com.google.code.gson:gson:2.11.0")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.core:core-ktx:1.17.0")
     implementation("androidx.compose.ui:ui")
