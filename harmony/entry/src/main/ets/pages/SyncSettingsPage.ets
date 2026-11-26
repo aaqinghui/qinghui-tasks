@@ -281,16 +281,7 @@ export struct SyncSettingsPage {
     this.setBackupStatus('正在生成 JSON 备份…', 'muted');
     try {
       const repository = TaskRepository.shared();
-      const snapshot = new BackupSnapshot(
-        await repository.getAllTasks(true),
-        await repository.getCategories(),
-        await repository.getProjects(),
-        await repository.getTags(),
-        await repository.getTaskFilters(true),
-        await repository.organizerBackup(OrganizerKind.dayPlan),
-        await repository.organizerBackup(OrganizerKind.listTemplate),
-        await repository.organizerBackup(OrganizerKind.boardColumns)
-      );
+      const snapshot = await repository.backupSnapshot();
       const json = encodeTaskBackup(snapshot);
       const result = await exportBackupFile(context, json, backupFileName());
       this.applyExportResult(result, snapshot);
@@ -1019,7 +1010,7 @@ export struct SyncSettingsPage {
           .fontSize(QhType.titleSmallSize)
           .fontWeight(QhWeights.medium)
           .fontColor(qhColors(this.dark).ink)
-        Text('对象存储配置与本地界面设置')
+        Text('连接对象存储，同步任务与备份')
           .width('100%')
           .fontSize(QhType.bodySmallSize)
           .fontColor(qhColors(this.dark).mutedStrong)
@@ -1277,6 +1268,8 @@ export struct SyncSettingsPage {
                   this.settingsSectionTitle('数据来源')
                   QhButton({ label: '清辉服务器', tone: 'secondary', dark: this.dark, stretch: true,
                     onTap: () => { this.onNavigate('account'); } })
+                  QhButton({ label: '思源兼容同步', tone: 'secondary', dark: this.dark, stretch: true,
+                    onTap: () => { this.onNavigate('siyuan'); } })
                   this.s3Row()
                 } else {
                   QhButton({ label: `同步冲突（${this.conflicts.length}）`, tone: 'secondary', dark: this.dark, stretch: true,

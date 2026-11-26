@@ -1,3 +1,4 @@
+import remoteBackupMergeTest from './RemoteBackupMerge.test';
 import androidParityTest from './AndroidParity.test';
 import localUnitTest from './LocalUnit.test';
 import repeatProjectionTest from './RepeatProjection.test';
@@ -60,6 +61,7 @@ export default function testsuite() {
   externalCalendarLogicTest();
   shareLaunchLogicTest();
   taskBackupTest();
+  remoteBackupMergeTest();
   taskFormProjectionTest();
   formLaunchLogicTest();
   backgroundSyncPolicyTest();

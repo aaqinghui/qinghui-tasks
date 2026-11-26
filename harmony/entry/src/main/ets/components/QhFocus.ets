@@ -14,7 +14,8 @@ class QhFocusAfterLayout extends FrameCallback {
 
   onIdle(_timeLeftInNano: number): void {
     try {
-      this.uiContext.getFocusController().requestFocus(this.id);
+      const focus = this.uiContext.getFocusController();
+      if (focus.isActive()) { focus.requestFocus(this.id); }
     } catch (_) {
       // A newer navigation action can remove the target before this frame.
     }

@@ -2,7 +2,7 @@ import { ChildNavigation } from './QhChildNavigation';
 import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { QhControl, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { GalleryDialog, GalleryFields } from '../data/GalleryData';
-import { QhButton, QhIconButton, QhTextField } from './QhPrimitives';
+import { QhButton, QhIconButton, QhTextButton, QhTextField } from './QhPrimitives';
 
 @ComponentV2
 export struct QhDialog {
@@ -18,6 +18,7 @@ export struct QhDialog {
   @Param body: string = GalleryDialog.body;
   @Param confirmLabel: string = GalleryDialog.confirm;
   @Param cancelLabel: string = GalleryDialog.cancel;
+  @Param notice: boolean = false;
   @Param confirmTone: string = 'danger';
   @Event onCancel: () => void = () => {};
   @Event onConfirm: () => void = () => {};
@@ -58,7 +59,12 @@ export struct QhDialog {
       }
       .width('100%')
       .alignItems(HorizontalAlign.Start)
-      if (this.stackActions()) {
+      if (this.notice) {
+        Row() {
+          Blank()
+          QhTextButton({ label: this.confirmLabel, dark: this.dark, onTap: this.onConfirm })
+        }.width('100%')
+      } else if (this.stackActions()) {
         Column({ space: qhRole(this.scope(), 'dialog').gap }) {
           this.dialogAction(true)
           this.dialogAction(false)
@@ -72,7 +78,7 @@ export struct QhDialog {
         .width('100%')
       }
     }
-    .width('86%')
+    .width(this.notice ? '100%' : '86%')
     .constraintSize({ maxWidth: 340 })
     .padding(QhSpacing.xl)
     .backgroundColor(qhColors(this.dark).surface)

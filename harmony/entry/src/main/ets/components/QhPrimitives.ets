@@ -1,3 +1,4 @@
+import { ColorMetrics, LengthMetrics } from '@kit.ArkUI';
 import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { QhBorder, QhColors, QhControl, QhMotion, QhOpacity, QhRadius, QhSpacing, QhType, QhWeights,
   qhAccentContent, qhContrast, qhSwitchTrack } from '../theme/QinghuiTheme';
@@ -18,7 +19,6 @@ export struct QhButton {
   @Param stretch: boolean = false;
   @Event onTap: () => void = () => {};
   @Local pressed: boolean = false;
-  @Local focused: boolean = false;
 
   private computeForeground(colors: QhColors): string {
     if (this.tone === 'secondary') {
@@ -70,10 +70,7 @@ export struct QhButton {
       top: QhSpacing.xs, bottom: QhSpacing.xs })
     .justifyContent(FlexAlign.Center)
     .backgroundColor(this.computeBackground(qhRoleColors(this.dark, this.scope(), 'button')))
-    .border({
-      width: this.focused ? QhBorder.focus : 0,
-      color: this.tone === 'primary' ? qhRoleColors(this.dark, this.scope(), 'button').onPrimary : qhRoleColors(this.dark, this.scope(), 'button').primary
-    })
+    .focusBox({ strokeWidth: LengthMetrics.vp(QhBorder.focus), strokeColor: ColorMetrics.resourceColor(this.tone === 'primary' ? qhRoleColors(this.dark, this.scope(), 'button').onPrimary : qhRoleColors(this.dark, this.scope(), 'button').primary) })
     .borderRadius(qhRole(this.scope(), 'button').radius)
     .opacity(this.isEnabled && !this.loading ? 1 : QhOpacity.disabled)
     .scale({ x: this.pressed ? QhMotion.pressedScale : 1, y: this.pressed ? QhMotion.pressedScale : 1 })
@@ -94,8 +91,6 @@ export struct QhButton {
       }
     })
     .focusable(this.isEnabled)
-    .onFocus(() => { this.focused = true; })
-    .onBlur(() => { this.focused = false; })
     .accessibilityText(this.label)
   }
 }
@@ -109,7 +104,6 @@ export struct QhTextButton {
   @Param isEnabled: boolean = true;
   @Event onTap: () => void = () => {};
   @Local pressed: boolean = false;
-  @Local focused: boolean = false;
 
   build() {
     Row() {
@@ -124,7 +118,7 @@ export struct QhTextButton {
     .alignItems(VerticalAlign.Center)
     .justifyContent(FlexAlign.Center)
     .borderRadius(qhRole(this.appearancePage, 'button').radius)
-    .border({ width: this.focused ? QhBorder.focus : 0, color: qhRoleColors(this.dark, this.appearancePage, 'button').primary })
+    .focusBox({ strokeWidth: LengthMetrics.vp(QhBorder.focus), strokeColor: ColorMetrics.resourceColor(qhRoleColors(this.dark, this.appearancePage, 'button').primary) })
     .backgroundColor(this.pressed ? qhRoleColors(this.dark, this.appearancePage, 'button').primarySoft : qhRoleColors(this.dark, this.appearancePage, 'button').transparent)
     .opacity(this.isEnabled ? 1 : QhOpacity.disabled)
     .onTouch((event: TouchEvent) => {
@@ -143,8 +137,6 @@ export struct QhTextButton {
       }
     })
     .focusable(this.isEnabled)
-    .onFocus(() => { this.focused = true; })
-    .onBlur(() => { this.focused = false; })
     .accessibilityText(this.label)
   }
 }
@@ -168,7 +160,6 @@ export struct QhIconButton {
   @Param iconSize: number = QhControl.iconMd;
   @Event onTap: () => void = () => {};
   @Local pressed: boolean = false;
-  @Local focused: boolean = false;
 
   build() {
     Stack({ alignContent: Alignment.Center }) {
@@ -184,7 +175,7 @@ export struct QhIconButton {
     .width(Math.max(this.buttonSize, QhControl.minTouch))
     .height(Math.max(this.buttonSize, QhControl.minTouch))
     .borderRadius(qhRole(this.scope(), 'icon').radius)
-    .border({ width: this.focused ? QhBorder.focus : 0, color: qhRoleColors(this.dark, this.scope(), 'icon').primary })
+    .focusBox({ strokeWidth: LengthMetrics.vp(QhBorder.focus), strokeColor: ColorMetrics.resourceColor(qhRoleColors(this.dark, this.scope(), 'icon').primary) })
     .backgroundColor(this.pressed || this.active
       ? qhRoleColors(this.dark, this.scope(), 'icon', this.palette).primarySoft : qhRoleColors(this.dark, this.scope(), 'icon', this.palette).transparent)
     .opacity(this.isEnabled ? 1 : QhOpacity.disabled)
@@ -209,8 +200,6 @@ export struct QhIconButton {
       }
     })
     .focusable(this.isEnabled)
-    .onFocus(() => { this.focused = true; })
-    .onBlur(() => { this.focused = false; })
     .accessibilityGroup(true)
     .accessibilityRole(AccessibilityRoleType.BUTTON)
     .accessibilityText(this.label.length > 0 ? this.label : this.icon)
@@ -269,7 +258,6 @@ export struct QhChip {
   @Param outlined: boolean = false;
   @Event onTap: () => void = () => {};
   @Local pressed: boolean = false;
-  @Local focused: boolean = false;
 
   private chipBackground(colors: QhColors): string {
     if (this.selected) {
@@ -308,12 +296,12 @@ export struct QhChip {
     .borderRadius(qhRole(this.appearancePage, 'chip').radius)
     .backgroundColor(this.chipBackground(qhRoleColors(this.dark, this.appearancePage, 'chip')))
     .border({
-      width: this.focused ? QhBorder.focus : (this.selected && this.outlined ? QhBorder.hairline : 0),
+      width: this.selected && this.outlined ? QhBorder.hairline : 0,
       color: qhAccentContent(qhRoleColors(this.dark, this.appearancePage, 'chip'), this.dark)
     })
     .opacity(this.isEnabled ? 1 : QhOpacity.disabled)
     .scale({ x: this.pressed ? 0.96 : 1, y: this.pressed ? 0.96 : 1 })
-    .animation({ duration: QhMotion.pressMs })
+    .animation({ duration: this.selected ? QhMotion.pressMs : 0 })
     .onTouch((event: TouchEvent) => {
       if (!this.isEnabled) {
         return;
@@ -330,8 +318,6 @@ export struct QhChip {
       }
     })
     .focusable(this.isEnabled)
-    .onFocus(() => { this.focused = true; })
-    .onBlur(() => { this.focused = false; })
     .accessibilityGroup(true)
     .accessibilityRole(AccessibilityRoleType.BUTTON)
     .accessibilityText(this.label)
@@ -350,7 +336,6 @@ export struct QhFilterChip {
   @Param compact: boolean = false;
   @Event onTap: () => void = () => {};
   @Local pressed: boolean = false;
-  @Local focused: boolean = false;
 
   build() {
     Row({ space: 6 }) {
@@ -379,16 +364,13 @@ export struct QhFilterChip {
     .backgroundColor(this.selected
       ? qhRoleColors(this.dark, this.appearancePage, 'chip').primarySoft
       : qhRoleColors(this.dark, this.appearancePage, 'chip').canvas)
-    .border({
-      width: this.focused ? QhBorder.focus : 0,
-      color: qhRoleColors(this.dark, this.appearancePage, 'chip').primary
-    })
+    .focusBox({ strokeWidth: LengthMetrics.vp(QhBorder.focus), strokeColor: ColorMetrics.resourceColor(qhRoleColors(this.dark, this.appearancePage, 'chip').primary) })
     .opacity(this.isEnabled ? 1 : QhOpacity.disabled)
     .scale({
       x: this.pressed ? 0.96 : 1,
       y: this.pressed ? 0.96 : 1
     })
-    .animation({ duration: QhMotion.pressMs })
+    .animation({ duration: this.selected ? QhMotion.pressMs : 0 })
     .onTouch((event: TouchEvent) => {
       if (!this.isEnabled) {
         return;
@@ -405,8 +387,6 @@ export struct QhFilterChip {
       }
     })
     .focusable(this.isEnabled)
-    .onFocus(() => { this.focused = true; })
-    .onBlur(() => { this.focused = false; })
     .accessibilityText(this.label)
     .accessibilitySelected(this.selected)
   }

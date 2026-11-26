@@ -1,3 +1,4 @@
+import { remoteScope, sha256 } from './RemoteStoreTransport';
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 
@@ -10,6 +11,7 @@ const ACCESS_KEY_ID_KEY: string = 'access_key_id';
 
 export class S3Preferences {
   private static instance: S3Preferences | undefined = undefined;
+  private scope: string = '';
   private store: preferences.Preferences | undefined = undefined;
 
   static shared(): S3Preferences {
@@ -20,10 +22,12 @@ export class S3Preferences {
   }
 
   async initialize(context: common.Context): Promise<void> {
-    if (this.store !== undefined) {
+    const scope = await remoteScope();
+    if (this.store !== undefined && this.scope === scope) {
       return;
     }
-    this.store = await preferences.getPreferences(context, PREFERENCES_NAME);
+    this.store = await preferences.getPreferences(context, scope === 'local' ? PREFERENCES_NAME : `${PREFERENCES_NAME}_${await sha256(scope)}`);
+    this.scope = scope;
   }
 
   private async value(key: string, fallback: string): Promise<string> {

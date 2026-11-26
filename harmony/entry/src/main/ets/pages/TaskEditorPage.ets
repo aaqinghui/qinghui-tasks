@@ -1,3 +1,4 @@
+import { QhProjectTagsDialog } from '../components/QhProjectTagsDialog';
 import { replacingFirstReminder } from '../data/TaskScheduleDraft';
 import { QhCaretDocument } from '../components/QhCaretDocument';
 import { QhChecklistSheet } from '../components/QhChecklistSheet';
@@ -58,10 +59,10 @@ import {
   QhTextField,
   QhTextButton
 } from '../components/QhPrimitives';
-import { groupTagsByProject, ProjectTagGroup } from '../data/TaskManagementLogic';
 
 @ComponentV2
 export struct TaskEditorPage {
+  private scheduleBack: (() => void) | undefined = undefined;
   @Provider('qhAppearancePage') appearancePage: string = 'editor';
   @Param taskId: string = '';
   @Param draftTask: Task | undefined = undefined;
@@ -331,7 +332,7 @@ export struct TaskEditorPage {
     if (this.showCategoryPicker) { this.showCategoryPicker = false; return; }
     if (this.showTagPicker) { this.showTagPicker = false; return; }
     if (this.showChecklist) { this.showChecklist = false; return; }
-    if (this.showSchedule) { this.showSchedule = false; return; }
+    if (this.showSchedule) { if (this.scheduleBack) { this.scheduleBack(); } else { this.showSchedule = false; } return; }
     if (this.showMore) { this.showMore = false; return; }
     if (this.showLink) { this.showLink = false; return; }
     if (this.showReminders) { this.showReminders = false; return; }
@@ -387,22 +388,11 @@ export struct TaskEditorPage {
     return '生活';
   }
 
-  private projectOptions(): string[] {
-    return this.projects.map((project: TaskProject) => project.name);
-  }
 
   private categoryOptions(): string[] {
     return this.categories.map((category: TaskCategory) => category.name);
   }
 
-  private projectIndex(): number {
-    for (let index = 0; index < this.projects.length; index += 1) {
-      if (this.projects[index].id === this.projectId) {
-        return index;
-      }
-    }
-    return 0;
-  }
 
   private categoryIndex(): number {
     for (let index = 0; index < this.categories.length; index += 1) {
@@ -413,18 +403,6 @@ export struct TaskEditorPage {
     return 0;
   }
 
-  private priorityIndex(): number {
-    if (this.priority === TaskPriority.low) {
-      return 1;
-    }
-    if (this.priority === TaskPriority.medium) {
-      return 2;
-    }
-    if (this.priority === TaskPriority.high) {
-      return 3;
-    }
-    return 0;
-  }
 
   private parentChoices(): Task[] {
     return this.taskOptions.filter((task: Task) =>
@@ -523,36 +501,23 @@ export struct TaskEditorPage {
     this.onAdvancedChange(open);
   }
 
-  @Builder
-  projectTool() {
-    Row({ space: 6 }) {
-      QhIcon({
-        name: 'folder_open',
-        color: qhColors(this.dark).mutedStrong,
-        iconSize: 19
-      })
-      Text(this.projectName())
-        .constraintSize({ maxWidth: 138 })
-        .fontSize(QhType.titleMediumSize)
-        .lineHeight(QhType.titleMediumLine)
-        .fontWeight(QhWeights.medium)
-        .fontColor(qhColors(this.dark).ink)
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-      QhIcon({
-        name: 'chevron_down',
-        color: qhColors(this.dark).muted,
-        iconSize: 18
-      })
-    }
-    .layoutWeight(1)
-    .height(QhControl.minTouch)
-    .padding({ left: 16, right: 4 })
-    .alignItems(VerticalAlign.Center)
-    .onClick(() => {
-      this.showProjectPicker = true;
-    })
-    .accessibilityText(this.projectName())
+  private projectItems(): QhMenuItem[] {
+    return this.projects.map((project: TaskProject): QhMenuItem => ({
+      id: project.id, label: project.name, selected: this.projectId === project.id,
+      action: () => {
+        this.projectId = project.id;
+        const available = projectTagIds(this.tags, project.id);
+        this.tagIds = this.tagIds.filter((id: string) => available.has(id));
+        this.notifyDirty();
+      }
+    }));
+  }
+
+  private priorityItems(): QhMenuItem[] {
+    return [TaskPriority.high, TaskPriority.medium, TaskPriority.low, TaskPriority.none].map((value: string): QhMenuItem => ({
+      id: value, label: TaskPriority.label(value), selected: this.priority === value,
+      action: () => { this.priority = value; this.notifyDirty(); }
+    }));
   }
 
   private moreItems(): QhMenuItem[] {
@@ -599,16 +564,13 @@ export struct TaskEditorPage {
               this.requestDismiss();
             }
           })
-          this.projectTool()
-          QhIconButton({
-            icon: 'flag',
-            label: `优先级 ${TaskPriority.label(this.priority)}`,
-            dark: this.dark,
-            iconColor: this.priorityColor(),
-            onTap: () => {
-              this.showPriorityPicker = true;
-            }
-          })
+          QhMenu({ dark: this.dark, anchored: true, triggerId: 'task-detail-project', triggerLabel: '选择清单',
+            triggerText: this.projectName(), triggerIcon: 'folder_open', items: this.projectItems(), open: this.showProjectPicker,
+            onVisibilityChange: (open: boolean) => { this.showProjectPicker = open; } })
+          Blank()
+          QhMenu({ dark: this.dark, anchored: true, triggerId: 'task-detail-priority', triggerLabel: `优先级 ${TaskPriority.label(this.priority)}`,
+            triggerIcon: 'flag', triggerColor: this.priorityColor(), items: this.priorityItems(), open: this.showPriorityPicker,
+            onVisibilityChange: (open: boolean) => { this.showPriorityPicker = open; } })
           QhMenu({ dark: this.dark, triggerId: 'task-detail-more', triggerLabel: '更多操作',
             open: this.showMore, items: this.moreItems(), onVisibilityChange: (open: boolean) => { this.showMore = open; } })
         }
@@ -864,85 +826,6 @@ export struct TaskEditorPage {
   }
 
   @Builder
-  tagPicker() {
-    Stack({ alignContent: Alignment.Bottom }) {
-      Column()
-        .width('100%')
-        .height('100%')
-        .backgroundColor(qhColors(this.dark).scrim)
-        .onClick(() => {
-          this.showTagPicker = false;
-        })
-      Column() {
-        Row() {
-          Text('选择标签')
-            .layoutWeight(1)
-            .fontSize(QhType.titleMediumSize)
-            .fontWeight(QhWeights.semibold)
-            .fontColor(qhColors(this.dark).ink)
-          QhTextButton({
-            label: '完成',
-            dark: this.dark,
-            onTap: () => {
-              this.showTagPicker = false;
-            }
-          })
-        }
-        .width('100%')
-        .height(52)
-        Scroll() {
-          Column({ space: QhSpacing.sm }) {
-            ForEach(groupTagsByProject(this.projects, this.tags), (group: ProjectTagGroup) => {
-              Column({ space: QhSpacing.xs }) {
-                Text(group.project.id === 'inbox' ? '收集箱' : group.project.name)
-                  .width('100%')
-                  .fontSize(QhType.labelLargeSize)
-                  .fontColor(qhColors(this.dark).mutedStrong)
-                if (group.tags.length === 0) {
-                  Text('暂无标签')
-                    .width('100%')
-                    .fontSize(QhType.bodySmallSize)
-                    .fontColor(qhColors(this.dark).muted)
-                } else {
-                  Flex({ wrap: FlexWrap.Wrap }) {
-                    ForEach(group.tags, (tag: TaskTag) => {
-                      QhChip({
-                        label: `#${tag.name}`,
-                        selected: this.tagIds.indexOf(tag.id) >= 0,
-                        dark: this.dark,
-                        onTap: () => {
-                          this.toggleTag(tag.id);
-                        }
-                      })
-                        .margin({ right: QhSpacing.xs, bottom: QhSpacing.xs })
-                    }, (tag: TaskTag) => tag.id)
-                  }
-                  .width('100%')
-                }
-              }
-              .width('100%')
-              .alignItems(HorizontalAlign.Start)
-            }, (group: ProjectTagGroup) => group.project.id)
-          }
-          .width('100%')
-          .padding(16)
-          .alignItems(HorizontalAlign.Start)
-        }
-        .layoutWeight(1)
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
-      }
-      .width('100%')
-      .height('62%')
-      .padding({ top: 8 })
-      .backgroundColor(qhColors(this.dark).surface)
-      .borderRadius({ topLeft: qhRole('editor', 'sheet').radius, topRight: qhRole('editor', 'sheet').radius })
-    }
-    .width('100%')
-    .height('100%')
-  }
-
-  @Builder
   editorPanel() {
     Column() {
       Column() { this.editorHeader() }.width('100%').onAreaChange((_old: Area, area: Area) => { this.headHeight = Number(area.height); })
@@ -993,24 +876,6 @@ export struct TaskEditorPage {
 
   @Builder
   choiceOverlays() {
-    if (this.showProjectPicker) {
-      ChoiceSheet({
-        title: '选择清单',
-        options: this.projectOptions(),
-        selectedIndex: this.projectIndex(),
-        dark: this.dark,
-        onClose: () => {
-          this.showProjectPicker = false;
-        },
-        onSelect: (index: number) => {
-          if (index >= 0 && index < this.projects.length) {
-            this.projectId = this.projects[index].id;
-            this.notifyDirty();
-          }
-          this.showProjectPicker = false;
-        }
-      })
-    }
     if (this.showCategoryPicker) {
       ChoiceSheet({
         title: '选择分类',
@@ -1026,26 +891,6 @@ export struct TaskEditorPage {
             this.notifyDirty();
           }
           this.showCategoryPicker = false;
-        }
-      })
-    }
-    if (this.showPriorityPicker) {
-      ChoiceSheet({
-        title: '优先级',
-        options: ['无', '低', '中', '高'],
-        selectedIndex: this.priorityIndex(),
-        dark: this.dark,
-        onClose: () => {
-          this.showPriorityPicker = false;
-        },
-        onSelect: (index: number) => {
-          this.priority = index === 1
-            ? TaskPriority.low
-            : (index === 2
-              ? TaskPriority.medium
-              : (index === 3 ? TaskPriority.high : TaskPriority.none));
-          this.notifyDirty();
-          this.showPriorityPicker = false;
         }
       })
     }
@@ -1228,7 +1073,8 @@ export struct TaskEditorPage {
         }.width('100%').height('100%')
       }
       if (this.showSchedule) {
-        QuickAddDateTimeSheet({ dark: this.dark, initialDate: this.scheduleDate, initialTime: this.scheduleTime,
+        QuickAddDateTimeSheet({
+          onBindBack: (handler: () => void) => { this.scheduleBack = handler; }, dark: this.dark, initialDate: this.scheduleDate, initialTime: this.scheduleTime,
           initialEndDate: this.endDate, initialEndTime: this.endTime, initialReminder: this.reminderTimes[0] || '', initialRepeatJson: this.repeatJson,
           allowRepeat: !this.isRepeatOccurrence || this.editWholeSeries, initialAllDay: this.endDate.length > 0 && !this.scheduleTime && !this.endTime,
           onClose: () => { this.showSchedule = false; },
@@ -1245,7 +1091,12 @@ export struct TaskEditorPage {
       this.choiceOverlays()
       this.dateTimeOverlays()
       if (this.showTagPicker) {
-        this.tagPicker()
+        QhProjectTagsDialog({ projectId: this.projectId, tags: this.tags, selected: this.tagIds, dark: this.dark,
+          onClose: () => { this.showTagPicker = false; }, onToggle: (tag: TaskTag) => { this.toggleTag(tag.id); },
+          onCreated: (tag: TaskTag) => {
+            if (!this.tags.some((existing: TaskTag) => existing.id === tag.id)) { this.tags = this.tags.concat([tag]); }
+            if (!this.tagIds.includes(tag.id)) { this.toggleTag(tag.id); }
+          } })
       }
       this.dialogs()
     }

@@ -2,6 +2,7 @@ import { ChildNavigation } from './QhChildNavigation';
 import { monthPageDelta } from '../data/DirectManipulation';
 import { qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import {
+  QhMotion,
   QhRadius,
   QhSpacing,
   QhType,
@@ -36,6 +37,13 @@ export struct QhDatePickerDialog {
   @Local year: number = 2026;
   @Local month: number = 11;
   @Local selectedDay: number = 17;
+  @Local entrance: number = 0;
+
+  private reveal(): void {
+    if (this.entrance === 0) {
+      this.getUIContext().animateTo({ duration: QhMotion.standardMs, curve: Curve.EaseOut }, () => { this.entrance = 1; });
+    }
+  }
   aboutToAppear(): void {
     this.childNavigation.addLayer(this.closeLayer);
     const date = isValidIsoDate(this.initialDate) ? this.initialDate : (isValidIsoDate(this.today) ? this.today : todayIso());
@@ -126,6 +134,7 @@ export struct QhDatePickerDialog {
         selectedDay: this.selectedDay,
         today: this.today,
         dark: this.dark,
+        onReady: () => { this.reveal(); },
         onMonthChange: (year: number, month: number) => {
           this.year = year;
           this.month = month;
@@ -175,6 +184,7 @@ export struct QhDatePickerDialog {
     .backgroundColor(qhColors(this.dark).surface)
     .borderRadius(qhRole('editor', 'dialog').radius)
     .shadow({ radius: 12, color: qhColors(this.dark).shadowStrong, offsetX: 0, offsetY: 6 })
+    .renderGroup(true).opacity(this.entrance).scale({ x: 0.94 + 0.06 * this.entrance, y: 0.94 + 0.06 * this.entrance })
   }
 }
 
@@ -185,6 +195,7 @@ struct QhDateMonthPage {
   @Param selectedDay: number = 1;
   @Param today: string = todayIso();
   @Param dark: boolean = false;
+  @Event onReady: () => void = () => {};
   @Event onSelectDay: (day: number) => void = (day: number) => {};
 
   private daysInMonth(): number {
@@ -211,60 +222,65 @@ struct QhDateMonthPage {
       Number(parts[2]) === day;
   }
 
-  build() {
-    Grid() {
-      ForEach(this.cells(), (day: string, index: number) => {
-        GridItem() {
-          Row() {
-            Stack({ alignContent: Alignment.Center }) {
-              if (day.length > 0) {
-                Text(day)
-                  .fontSize(QhType.bodyMediumSize)
-                  .fontWeight(Number(day) === this.selectedDay
-                    ? QhWeights.semibold
-                    : QhWeights.regular)
-                  .fontColor(Number(day) === this.selectedDay
-                    ? qhRoleColors(this.dark, 'editor', 'date').onPrimary
-                    : qhColors(this.dark).ink)
-              }
-            }
-            .width(38)
-            .height(38)
-            .borderRadius(qhRole('editor', 'date').radius)
-            .backgroundColor(Number(day) === this.selectedDay && day.length > 0
-              ? qhRoleColors(this.dark, 'editor', 'date').primary
-              : qhColors(this.dark).transparent)
-            .border({
-              width: this.isToday(Number(day)) &&
-                day.length > 0 &&
-                Number(day) !== this.selectedDay ? 1 : 0,
-              color: qhRoleColors(this.dark, 'editor', 'date').primary
-            })
-            .onClick(() => {
-              if (day.length > 0) {
-                this.onSelectDay(Number(day));
-              }
-            })
-            .accessibilityText(day.length > 0
-              ? `${this.year}年${this.month}月${day}日`
-              : '')
-          }
-          .width('100%')
-          .height(38)
-          .justifyContent(FlexAlign.Center)
+  @Builder
+  cell(day: string) {
+    Row() {
+      Stack({ alignContent: Alignment.Center }) {
+        if (day.length > 0) {
+          Text(day)
+            .fontSize(QhType.bodyMediumSize)
+            .fontWeight(Number(day) === this.selectedDay
+              ? QhWeights.semibold
+              : QhWeights.regular)
+            .fontColor(Number(day) === this.selectedDay
+              ? qhRoleColors(this.dark, 'editor', 'date').onPrimary
+              : qhColors(this.dark).ink)
         }
-      }, (day: string, index: number) => `${this.year}-${this.month}-${index}-${day}`)
+      }
+      .width(38)
+      .height(38)
+      .borderRadius(qhRole('editor', 'date').radius)
+      .backgroundColor(Number(day) === this.selectedDay && day.length > 0
+        ? qhRoleColors(this.dark, 'editor', 'date').primary
+        : qhColors(this.dark).transparent)
+      .border({
+        width: this.isToday(Number(day)) &&
+          day.length > 0 &&
+          Number(day) !== this.selectedDay ? 1 : 0,
+        color: qhRoleColors(this.dark, 'editor', 'date').primary
+      })
+      .onClick(() => {
+        if (day.length > 0) {
+          this.onSelectDay(Number(day));
+        }
+      })
+      .accessibilityText(day.length > 0
+        ? `${this.year}年${this.month}月${day}日`
+        : '')
     }
-    .columnsTemplate('1fr 1fr 1fr 1fr 1fr 1fr 1fr')
-    .rowsGap(4)
-    .columnsGap(2)
-    .height(248)
-    .width('100%')
+    .layoutWeight(1)
+    .height(38)
+    .justifyContent(FlexAlign.Center)
+  }
+
+  build() {
+    Column({ space: 4 }) {
+      ForEach([0, 1, 2, 3, 4, 5], (week: number) => {
+        Row({ space: 2 }) {
+          ForEach(this.cells().slice(week * 7, week * 7 + 7), (day: string) => {
+            this.cell(day)
+          }, (day: string, column: number) => `${column}:${day}`)
+        }.width('100%')
+      }, (week: number) => `${week}`)
+    }.height(248).width('100%').onAreaChange((_old: Area, area: Area) => {
+      if (Number(area.height) > 0) { this.onReady(); }
+    })
   }
 }
 
 @ComponentV2
 export struct QhDateCalendarView {
+  @Event onReady: () => void = () => {};
   @Provider('qhAppearancePage') appearancePage: string = 'editor';
   @Param year: number = 2026;
   @Param month: number = 11;
@@ -393,6 +409,7 @@ export struct QhDateCalendarView {
       Swiper() {
         ForEach([0, 1, 2], (page: number) => {
           QhDateMonthPage({
+            onReady: () => { if (page === this.slot) { this.onReady(); } },
             year: this.adjacentMonth(monthPageDelta(page, this.slot))[0],
             month: this.adjacentMonth(monthPageDelta(page, this.slot))[1],
             selectedDay: page === this.slot ? this.selectedDay : 0,

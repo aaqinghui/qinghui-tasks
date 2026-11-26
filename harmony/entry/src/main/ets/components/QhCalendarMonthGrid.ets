@@ -48,7 +48,44 @@ export struct QhCalendarMonthGrid {
   @Event onOpenExternalEvent: (event: ExternalCalendarEvent) => void =
     (event: ExternalCalendarEvent) => {};
   @Local completedExpanded: boolean = false;
-  @Local cellHeight: number = 0;
+  @Local gridHeight: number = 0;
+  @Local panelDate: string = '';
+  @Local expansion: number = 0;
+
+  aboutToAppear(): void {
+    this.panelDate = this.expandedDate;
+    this.expansion = this.panelDate ? 1 : 0;
+  }
+
+  @Monitor('expandedDate')
+  animateSelection(): void {
+    if (this.expandedDate) { this.panelDate = this.expandedDate; }
+    this.getUIContext().animateTo({ duration: QhMotion.emphasizedMs, curve: Curve.FastOutSlowIn,
+      onFinish: () => { if (!this.expandedDate) { this.panelDate = ''; } }
+    }, () => { this.expansion = this.expandedDate ? 1 : 0; });
+  }
+
+  private rowHeight(): number { return this.gridHeight / Math.max(1, this.monthData.weeks.length); }
+  private compactHeight(): number { return Math.min(76, this.rowHeight()); }
+  private panelHeight(): number {
+    const retained = this.anchorWeekIndex() + 1 < this.monthData.weeks.length ? 2 : 1;
+    return Math.max(0, this.gridHeight - retained * this.compactHeight());
+  }
+
+  private weekY(index: number): number {
+    const anchor = this.anchorWeekIndex();
+    const row = this.rowHeight();
+    let end = 0;
+    if (index < anchor) { end = (index - anchor) * row; }
+    else if (index === anchor + 1) { end = this.compactHeight() + this.panelHeight(); }
+    else if (index > anchor + 1) { end = this.gridHeight + (index - anchor - 2) * row; }
+    return index * row + (end - index * row) * this.expansion;
+  }
+
+  private retained(index: number): boolean {
+    const anchor = this.anchorWeekIndex();
+    return index === anchor || index === anchor + 1;
+  }
 
   private categoryColor(categoryId: string): string {
     for (let index = 0; index < this.categories.length; index += 1) {
@@ -65,7 +102,7 @@ export struct QhCalendarMonthGrid {
 
   private cellCapacity(): number {
     return Math.min(this.maxTasksPerDay, calendarMonthCellTaskCapacity(
-      Math.max(0, this.cellHeight - 43),
+      Math.max(0, this.rowHeight() - 43),
       15,
       2,
       5
@@ -130,7 +167,7 @@ export struct QhCalendarMonthGrid {
     for (let weekIndex = 0; weekIndex < this.monthData.weeks.length; weekIndex += 1) {
       const cells = this.monthData.weeks[weekIndex].cells;
       for (let cellIndex = 0; cellIndex < cells.length; cellIndex += 1) {
-        if (cells[cellIndex].date === this.expandedDate) {
+        if (cells[cellIndex].date === this.panelDate) {
           return weekIndex;
         }
       }
@@ -232,7 +269,7 @@ export struct QhCalendarMonthGrid {
   }
 
   @Builder
-  monthCell(cell: CalendarCellData, showTasks: boolean = true) {
+  monthCell(cell: CalendarCellData) {
     Column({ space: 2 }) {
       Stack({ alignContent: Alignment.Center }) {
         if (this.isSelected(cell)) {
@@ -258,8 +295,8 @@ export struct QhCalendarMonthGrid {
       .width(28)
       .height(28)
       if (cell.inMonth) {
-        if (!showTasks) { this.categoryDots(cell) }
-        if (showTasks) {
+        Stack({ alignContent: Alignment.Top }) {
+          Row() { this.categoryDots(cell) }.opacity(this.expansion)
           Column({ space: 2 }) {
             ForEach(this.visibleTasks(cell), (task: Task) => {
               this.taskBar(task, cell.date)
@@ -278,10 +315,10 @@ export struct QhCalendarMonthGrid {
                 .padding({ left: 2 })
             }
           }
-          .width('100%')
-          .layoutWeight(1)
+          .width('100%').opacity(1 - this.expansion)
+          .hitTestBehavior(this.expansion >= 1 ? HitTestMode.None : HitTestMode.Default)
           .alignItems(HorizontalAlign.Start)
-        }
+        }.width('100%').layoutWeight(1)
       } else {
         Blank()
       }
@@ -295,12 +332,6 @@ export struct QhCalendarMonthGrid {
       width: { bottom: QhBorder.hairline },
       color: qhWithAlpha(qhColors(this.dark).line, 'A6')
     })
-    .onAreaChange((oldValue: Area, newValue: Area) => {
-      const height = Number(newValue.height);
-      if (height > 0 && Math.abs(height - this.cellHeight) > 0.5) {
-        this.cellHeight = height;
-      }
-    })
     .onClick(() => {
       this.onSelectDate(cell.date);
     })
@@ -311,36 +342,15 @@ export struct QhCalendarMonthGrid {
   }
 
   @Builder
-  weekRowFlex(week: CalendarWeekData, weekIndex: number) {
+  week(week: CalendarWeekData, index: number) {
     Row() {
-      ForEach(week.cells, (cell: CalendarCellData) => {
-        this.monthCell(cell, true)
-      }, (cell: CalendarCellData) => cell.date)
-    }
-    .width('100%')
-    .layoutWeight(1)
-  }
-
-  @Builder
-  weekRowFixed(week: CalendarWeekData, height: number) {
-    Row() {
-      ForEach(week.cells, (cell: CalendarCellData) => {
-        this.monthCell(cell, false)
-      }, (cell: CalendarCellData) => cell.date)
-    }
-    .width('100%')
-    .height(height)
-  }
-
-  @Builder
-  monthWeeks() {
-    Column() {
-      ForEach(this.monthData.weeks, (week: CalendarWeekData, weekIndex: number) => {
-        this.weekRowFlex(week, weekIndex)
-      }, (week: CalendarWeekData, index: number) => `${this.monthData.month}-${index}`)
-    }
-    .width('100%')
-    .layoutWeight(1)
+      ForEach(week.cells, (cell: CalendarCellData) => { this.monthCell(cell) }, (cell: CalendarCellData) => cell.date)
+    }.width('100%').height(this.retained(index)
+      ? this.rowHeight() + (this.compactHeight() - this.rowHeight()) * this.expansion : this.rowHeight())
+    .position({ x: 0, y: this.weekY(index) }).clip(true)
+    .opacity(this.retained(index) ? 1 : 1 - this.expansion)
+    .accessibilityLevel(this.expandedDate && !this.retained(index) ? 'no-hide-descendants' : 'auto')
+    .id(`month-week-${index}`)
   }
 
   @Builder
@@ -398,7 +408,7 @@ export struct QhCalendarMonthGrid {
     Column() {
       Row({ space: QhSpacing.xs }) {
         Column({ space: 1 }) {
-          Text(this.expandedDate === this.today ? '今天' : formatLongDate(this.expandedDate))
+          Text(this.panelDate === this.today ? '今天' : formatLongDate(this.panelDate))
             .fontSize(QhType.titleMediumSize)
             .fontWeight(QhWeights.semibold)
             .fontColor(qhColors(this.dark).ink)
@@ -419,7 +429,7 @@ export struct QhCalendarMonthGrid {
           label: '添加任务',
           dark: this.dark,
           onTap: () => {
-            this.onAddTask(this.expandedDate);
+            this.onAddTask(this.panelDate);
           }
         })
         QhIconButton({
@@ -437,7 +447,7 @@ export struct QhCalendarMonthGrid {
       .border({ width: { bottom: QhBorder.hairline }, color: qhColors(this.dark).line })
       if (this.selectedActiveTasks().length === 0 &&
         this.selectedCompletedTasks().length === 0 &&
-        this.externalForDate(this.expandedDate).length === 0) {
+        this.externalForDate(this.panelDate).length === 0) {
         Column({ space: QhSpacing.xs }) {
           Text('这一天还没有安排')
             .fontSize(QhType.bodyMediumSize)
@@ -446,7 +456,7 @@ export struct QhCalendarMonthGrid {
             label: '添加任务',
             dark: this.dark,
             onTap: () => {
-              this.onAddTask(this.expandedDate);
+              this.onAddTask(this.panelDate);
             }
           })
         }
@@ -459,12 +469,12 @@ export struct QhCalendarMonthGrid {
             ForEach(this.selectedActiveTasks(), (task: Task) => {
               this.taskRow(task)
             }, (task: Task) => `active-${task.id}-${task.completed}-${task.updatedAt}`)
-            ForEach(this.externalForDate(this.expandedDate),
+            ForEach(this.externalForDate(this.panelDate),
               (event: ExternalCalendarEvent, index: number) => {
                 QhExternalEventRow({
                   event: event,
                   dark: this.dark,
-                  showDivider: index < this.externalForDate(this.expandedDate).length - 1,
+                  showDivider: index < this.externalForDate(this.panelDate).length - 1,
                   onTap: () => {
                     this.onOpenExternalEvent(event);
                   }
@@ -496,55 +506,24 @@ export struct QhCalendarMonthGrid {
       color: qhColors(this.dark).line
     })
     .borderRadius(qhRole('calendar', 'card').radius)
-    .transition(
-      TransitionEffect.OPACITY
-        .combine(TransitionEffect.translate({ y: 12 }))
-        .animation({ duration: QhMotion.emphasizedMs, curve: Curve.FastOutSlowIn })
-    )
   }
 
   build() {
     Column() {
       this.weekdayHeader()
-      if (this.expandedDate.length > 0) {
-        Column() {
-          this.weekRowFixed(this.monthData.weeks[this.anchorWeekIndex()], 76)
+      Stack({ alignContent: Alignment.TopStart }) {
+        ForEach(this.monthData.weeks, (week: CalendarWeekData, index: number) => {
+          this.week(week, index)
+        }, (week: CalendarWeekData) => week.cells[0].date)
+        if (this.panelDate) {
+          Column() { this.expandedPanel() }.id('month-day-panel').width('100%')
+            .height(this.panelHeight() * this.expansion).clip(true).opacity(this.expansion)
+            .position({ x: 0, y: (this.anchorWeekIndex() + 1) * this.rowHeight() * (1 - this.expansion) +
+              this.compactHeight() * this.expansion })
+            .accessibilityLevel(this.expandedDate ? 'auto' : 'no-hide-descendants')
         }
-        .width('100%')
-        .transition(TransitionEffect.OPACITY.animation({
-          duration: QhMotion.emphasizedMs,
-          curve: Curve.FastOutSlowIn
-        }))
-        Column() {
-          this.expandedPanel()
-        }
-        .width('100%')
-        .layoutWeight(1)
-        .padding({
-          bottom: QhSpacing.xs
-        })
-        if (this.anchorWeekIndex() + 1 < this.monthData.weeks.length) {
-          Column() {
-            this.weekRowFixed(this.monthData.weeks[this.anchorWeekIndex() + 1], 76)
-          }
-          .width('100%')
-          .transition(TransitionEffect.OPACITY.animation({
-            duration: QhMotion.emphasizedMs,
-            curve: Curve.FastOutSlowIn
-          }))
-        }
-      } else {
-        Column() {
-          this.monthWeeks()
-        }
-        .width('100%')
-        .layoutWeight(1)
-      }
-    }
-    .width('100%')
-    .height('100%')
-    .backgroundColor(qhColors(this.dark).surface)
-    .clip(true)
-
+      }.width('100%').layoutWeight(1).clip(true)
+      .onAreaChange((_old: Area, area: Area) => { this.gridHeight = Number(area.height); })
+    }.width('100%').height('100%').backgroundColor(qhColors(this.dark).surface)
   }
 }

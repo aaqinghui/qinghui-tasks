@@ -1,5 +1,6 @@
+import { SiyuanSettingsPage } from './SiyuanSettingsPage';
+import { bundleManager } from '@kit.AbilityKit';
 import { ChildNavigation } from '../components/QhChildNavigation';
-import { QhChildPage } from '../components/QhChildPage';
 import { QhInlineSearchBar } from '../components/QhInlineSearchBar';
 import { resolveTaskHome } from '../data/TaskHome';
 import { SyncSettingsPage } from './SyncSettingsPage';
@@ -41,7 +42,7 @@ import {
 import { requestQhFocus } from '../components/QhFocus';
 import { QhEmptyState } from '../components/QhBusiness';
 import { QhDialog, QhSnackbar } from '../components/QhFeedback';
-import { TaskDrawer } from '../components/TaskDrawer';
+import { DRAWER_CATEGORY_ITEMS, DRAWER_CATEGORY_STRIP, TaskDrawer } from '../components/TaskDrawer';
 import { TaskQuickActionsSheet } from '../components/TaskQuickActionsSheet';
 import { CalendarWorkspace } from '../components/CalendarWorkspace';
 import {
@@ -210,6 +211,7 @@ interface TaskBatchRequest {
 @Entry
 @ComponentV2
 struct Index {
+  private quickAddBack: (() => void) | undefined = undefined;
   private editorBack: (() => void) | undefined = undefined;
   @Local hiddenFilters: string[] = [];
   private homeWorkspace: string = '';
@@ -337,7 +339,6 @@ struct Index {
   @Local todayCount: number = 0;
   @Local upcomingCount: number = 0;
   @Local completedCount: number = 0;
-  @Local bottomSelected: number = 0;
   @Local activeSection: string = MainSection.tasks;
   @Local mainSections: string[] = MainSection.defaults();
   @Local drawerOpen: boolean = false;
@@ -345,6 +346,9 @@ struct Index {
   @Local managerOrigin: SearchJumpState | undefined = undefined;
   @Local drawerProgress: number = 0;
   @Local drawerDragging: boolean = false;
+  @Local drawerMounted: boolean = false;
+  private drawerTransition: number = 0;
+  private drawerDragSign: number = 0;
   @Local headerMenuOpen: boolean = false;
   @Local taskSelection: TaskListSelection = new TaskListSelection();
   @Local batchAction: TaskBatchAction | undefined = undefined;
@@ -433,11 +437,9 @@ struct Index {
   @Local undoTaskId: string = '';
 
   aboutToAppear(): void {
-    this.pathStack.setInterception({ willShow: (_from: NavDestinationContext | NavBar, to: NavDestinationContext | NavBar) => {
+    this.pathStack.setInterception({ didShow: (_from: NavDestinationContext | NavBar, to: NavDestinationContext | NavBar) => {
       this.childNavigation.select(typeof to === 'string' ? '' : to.pathInfo.name);
     } });
-    const host = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
-    if (host) { this.childNavigation.attach(host); }
     this.getUIContext().setKeyboardAvoidMode(KeyboardAvoidMode.RESIZE_WITH_CARET);
     this.largeFont = this.detectLargeFont();
     this.observeSystemAppearance();
@@ -454,7 +456,6 @@ struct Index {
   }
 
   aboutToDisappear(): void {
-    this.childNavigation.detach();
     this.appearanceContext?.offSystemConfigurationUpdated(this.systemAppearanceListener);
     this.appearanceContext = undefined;
     unsubscribeTaskChanged(this.taskChangeListener);
@@ -473,9 +474,14 @@ struct Index {
 
   private settleDrawer(open: boolean): void {
     const target = open ? 1 : 0;
-    animateTo({
+    const transition = ++this.drawerTransition;
+    if (open) { this.drawerMounted = true; }
+    this.getUIContext().animateTo({
       duration: QhMotion.emphasizedMs,
-      curve: Curve.FastOutSlowIn
+      curve: Curve.FastOutSlowIn,
+      onFinish: () => {
+        if (transition === this.drawerTransition && !this.drawerOpen && !this.drawerDragging) { this.drawerMounted = false; }
+      }
     }, () => {
       this.drawerProgress = target;
     });
@@ -496,55 +502,50 @@ struct Index {
       this.pathStack.size() === 0;
   }
 
-  private beginDrawerEdgeDrag(): void {
-    if (!this.drawerCanStartFromEdge()) {
-      return;
+  private judgeDrawerPan(info: GestureInfo, event: BaseGestureEvent): GestureJudgeResult {
+    if (info.tag !== 'task-drawer-pan') { return GestureJudgeResult.CONTINUE; }
+    const dx = (event as PanGestureEvent).offsetX;
+    const startX = (event.fingerList[0]?.globalX ?? 0) - dx;
+    if (this.drawerOpen) {
+      const ui = this.getUIContext();
+      const strip = ui.getComponentUtils().getRectangleById(DRAWER_CATEGORY_STRIP);
+      const items = ui.getComponentUtils().getRectangleById(DRAWER_CATEGORY_ITEMS);
+      const y = event.fingerList[0]?.globalY ?? 0;
+      const inside = startX >= ui.px2vp(strip.windowOffset.x) && startX <= ui.px2vp(strip.windowOffset.x + strip.size.width)
+        && y >= ui.px2vp(strip.windowOffset.y) && y <= ui.px2vp(strip.windowOffset.y + strip.size.height);
+      return inside && items.size.width > strip.size.width ? GestureJudgeResult.REJECT : GestureJudgeResult.CONTINUE;
     }
+    const onTaskList = this.activeSection === MainSection.tasks && !this.showingBoard();
+    return this.drawerCanStartFromEdge() && dx > 0 && (onTaskList || startX <= 48)
+      ? GestureJudgeResult.CONTINUE : GestureJudgeResult.REJECT;
+  }
+
+  private beginDrawerPan(offsetX: number): void {
+    this.drawerTransition++;
+    this.drawerMounted = true;
     this.drawerDragging = true;
-    this.drawerProgress = 0;
+    this.drawerDragSign = 0;
+    this.moveDrawerPan(offsetX);
   }
 
-  private updateDrawerEdgeDrag(offsetX: number): void {
-    if (!this.drawerDragging) {
-      return;
+  private moveDrawerPan(offsetX: number): void {
+    if (!this.drawerDragging) { return; }
+    if (this.drawerDragSign === 0 && offsetX !== 0) {
+      // Lock the closing direction so moving the finger back retraces the same path.
+      this.drawerDragSign = this.drawerOpen && offsetX > 0 ? -1 : 1;
     }
-    this.drawerProgress = Math.max(0, Math.min(1, offsetX / this.drawerWidth));
+    const from = this.drawerOpen ? 1 : 0;
+    this.drawerProgress = Math.max(0, Math.min(1, from + this.drawerDragSign * offsetX / this.drawerWidth));
   }
 
-  private finishDrawerEdgeDrag(offsetX: number, velocityX: number): void {
-    if (!this.drawerDragging) {
-      return;
-    }
+  private endDrawerPan(velocityX: number): void {
+    if (!this.drawerDragging) { return; }
     this.drawerDragging = false;
-    const open = offsetX >= 72 || velocityX >= 350;
-    if (open) { this.drawerOpen = true; } else { this.settleDrawer(false); }
-  }
-
-  private beginDrawerCloseDrag(): void {
-    if (!this.drawerOpen) {
-      return;
-    }
-    this.drawerDragging = true;
-  }
-
-  private updateDrawerCloseDrag(offsetX: number): void {
-    if (!this.drawerDragging) {
-      return;
-    }
-    this.drawerProgress = Math.max(0, Math.min(1, 1 + offsetX / this.drawerWidth));
-  }
-
-  private finishDrawerCloseDrag(offsetX: number, velocityX: number): void {
-    if (!this.drawerDragging) {
-      return;
-    }
-    this.drawerDragging = false;
-    const close = offsetX <= -72 || velocityX <= -350;
-    if (close) {
-      this.drawerOpen = false;
-      return;
-    }
-    this.settleDrawer(true);
+    const velocity = this.drawerDragSign * velocityX;
+    const threshold = 72 / this.drawerWidth;
+    const openByDistance = this.drawerOpen ? this.drawerProgress > 1 - threshold : this.drawerProgress >= threshold;
+    const open = Math.abs(velocity) >= 350 ? velocity > 0 : openByDistance;
+    if (open === this.drawerOpen) { this.settleDrawer(open); } else { this.drawerOpen = open; }
   }
 
   onPageShow(): void {
@@ -605,8 +606,7 @@ struct Index {
       return true;
     }
     if (this.quickAddOpen) {
-      this.setQuickAddOpen(false);
-      this.consumePendingLaunches();
+      if (this.quickAddBack) { this.quickAddBack(); } else { this.setQuickAddOpen(false); }
       return true;
     }
     if (this.pathStack.size() === 0 && !this.drawerOpen && !this.searchOpen && this.activeSection === MainSection.calendar && this.calendarExpandedDate.length > 0) {
@@ -833,9 +833,6 @@ struct Index {
     this.mainSections = sections.slice();
     if (this.mainSections.indexOf(this.activeSection) < 0) {
       this.activeSection = this.mainSections[0];
-      this.bottomSelected = 0;
-    } else {
-      this.bottomSelected = this.mainSections.indexOf(this.activeSection);
     }
     try {
       await AppPreferences.shared().setMainSections(this.mainSections);
@@ -880,7 +877,6 @@ struct Index {
       if (this.mainSections.indexOf(this.activeSection) < 0) {
         this.activeSection = this.mainSections[0];
       }
-      this.bottomSelected = Math.max(0, this.mainSections.indexOf(this.activeSection));
       const filterState = await AppPreferences.shared().getTaskFilterState();
       this.activeFilterId = filterState.activeFilterId;
       this.taskFilterCriteria = filterState.criteria;
@@ -959,7 +955,6 @@ struct Index {
     this.drawerOpen = false;
     this.headerMenuOpen = false;
     this.activeSection = MainSection.tasks;
-    this.bottomSelected = Math.max(0, this.mainSections.indexOf(this.activeSection));
     this.selectView(TaskView.todayView()).catch(() => {
       this.showSnackbar('任务加载失败，请重试。', '', '');
     });
@@ -1366,7 +1361,6 @@ struct Index {
     this.taskFilterCriteria = resolved.criteria;
     if (key !== '' || this.activeFilterId !== '') {
       this.activeSection = MainSection.tasks;
-      this.bottomSelected = Math.max(0, this.mainSections.indexOf(this.activeSection));
     }
   }
 
@@ -1395,15 +1389,10 @@ struct Index {
       this.persistTaskFilterState();
     }
     this.activeSection = MainSection.tasks;
-    this.bottomSelected = Math.max(0, this.mainSections.indexOf(this.activeSection));
     this.drawerOpen = false;
     this.headerMenuOpen = false;
     this.rememberTaskHome();
-    try {
-      await this.reload();
-    } catch (error) {
-      this.showSnackbar('任务加载失败，请重试。', '', '');
-    }
+    this.projectCurrentTaskView(todayIso());
   }
 
   private async selectProject(projectId: string, projectName: string): Promise<void> {
@@ -1494,6 +1483,7 @@ struct Index {
       curve: Curve.FastOutSlowIn
     }, () => {
       this.quickAddOpen = open;
+      if (!open) { this.quickAddBack = undefined; }
     });
   }
 
@@ -2041,7 +2031,6 @@ struct Index {
     this.activeFilterId = origin.filterId;
     this.homeCategory = origin.categoryId;
     this.activeSection = origin.section;
-    this.bottomSelected = Math.max(0, this.mainSections.indexOf(origin.section));
     this.completedExpanded = origin.completedExpanded;
     this.reconcileTaskFilter();
     this.projectCurrentTaskView(todayIso());
@@ -2055,25 +2044,19 @@ struct Index {
 
   private openManagement(): void {
     this.drawerOpen = false;
-    this.pathStack.pushPathByName('management', '', true);
+    this.pathStack.pushPathByName('management', '', () => { this.reload().catch(() => { this.showSnackbar('管理结果刷新失败，请重试。', '', ''); }); }, true);
   }
 
   private closeManagement(animated: boolean = true): void {
     this.pathStack.pop(animated);
-    this.reload().catch(() => {
-      this.showSnackbar('管理结果刷新失败，请重试。', '', '');
-    });
   }
 
   private openCompletedArchive(): void {
-    this.pathStack.pushPathByName('completed', '', true);
+    this.pathStack.pushPathByName('completed', '', () => { this.reload().catch(() => { this.showSnackbar('已完成任务刷新失败，请重试。', '', ''); }); }, true);
   }
 
   private closeCompletedArchive(animated: boolean = true): void {
     this.pathStack.pop(animated);
-    this.reload().catch(() => {
-      this.showSnackbar('已完成任务刷新失败，请重试。', '', '');
-    });
   }
 
   private async changeCompletedMode(mode: string): Promise<void> {
@@ -2115,15 +2098,10 @@ struct Index {
     );
     this.selectedView = TaskView.allView();
     this.activeSection = MainSection.tasks;
-    this.bottomSelected = Math.max(0, this.mainSections.indexOf(this.activeSection));
     this.drawerOpen = false;
     this.rememberTaskHome();
     this.persistTaskFilterState();
-    try {
-      await this.reload();
-    } catch (error) {
-      this.showSnackbar('筛选器应用失败，请重试。', '', '');
-    }
+    this.projectCurrentTaskView(todayIso());
   }
 
   private async clearTaskFilter(): Promise<void> {
@@ -2306,7 +2284,6 @@ struct Index {
     this.searchJumpActive = false;
     this.activeFilterId = previous.filterId;
     this.activeSection = previous.section;
-    this.bottomSelected = Math.max(0, this.mainSections.indexOf(this.activeSection));
     this.projectCurrentTaskView(todayIso());
     this.persistTaskFilterState();
     setTimeout(() => {
@@ -2612,23 +2589,38 @@ struct Index {
     QhSettingsHome({ profile: profile, dark: this.dark, largeFont: this.largeFont, account: this.accountLabel, workspace: this.workspaceLabel,
       onNavigate: () => { if (profile) { this.drawerOpen = true; } else { this.pathStack.pop(); } },
       onOpen: (route: string) => {
+        if (route === 'about') { this.showAbout(); return; }
         this.pathStack.pushPathByName(route, '', () => {
           requestQhFocus(this.getUIContext(), `settings-home-${profile}-${route}`);
         }, true);
       } })
   }
 
+  private aboutDialogId: number = -1;
+
   @Builder
-  aboutPopup() {
-    Stack() {
-      Column().width('100%').height('100%').onClick(() => { this.pathStack.pop(); })
-      Column({ space: QhSpacing.md }) {
-        Text('关于清辉清单').fontSize(QhType.titleLargeSize).fontColor(qhColors(this.dark).ink)
-        Text('清辉清单 · HarmonyOS').fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).mutedStrong)
-        QhTextButton({ label: '知道了', dark: this.dark, onTap: () => { this.pathStack.pop(); } })
-      }.width('84%').constraintSize({ maxWidth: 360 }).padding(QhSpacing.lg)
-      .borderRadius(QhRadius.lg).backgroundColor(qhColors(this.dark).surface)
-    }.width('100%').height('100%').backgroundColor(qhColors(this.dark).scrim)
+  aboutNotice() {
+    Row() {
+      QhDialog({ page: 'settings', dark: this.dark, notice: true, title: '关于清辉清单', confirmLabel: '知道了',
+        body: `版本 ${bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT).versionName}\n\n本地优先的多用户任务与日程应用。任务保存在本机，可在设置中连接自己的清辉服务器，或配置思源和 S3 备份。`,
+        onConfirm: () => { this.closeAbout(); }, onCancel: () => { this.closeAbout(); } })
+    }.justifyContent(FlexAlign.Center).width('100%')
+  }
+
+  private closeAbout(): void {
+    if (this.aboutDialogId >= 0) { this.getUIContext().getPromptAction().closeCustomDialog(this.aboutDialogId); }
+  }
+
+  private async showAbout(): Promise<void> {
+    if (this.aboutDialogId !== -1) { return; }
+    this.aboutDialogId = -2;
+    try {
+      this.aboutDialogId = await this.getUIContext().getPromptAction().openCustomDialog({
+        builder: () => { this.aboutNotice(); }, alignment: DialogAlignment.Center, autoCancel: true,
+        width: '86%', backgroundColor: Color.Transparent, backgroundBlurStyle: BlurStyle.NONE, shadow: { radius: 0, color: Color.Transparent },
+        maskColor: qhColors(this.dark).scrim, onDidDisappear: () => { this.aboutDialogId = -1; }
+      });
+    } catch (_) { this.aboutDialogId = -1; }
   }
 
   @Builder
@@ -2728,33 +2720,6 @@ struct Index {
   }
 
   @Builder
-  drawerEdgeHandle() {
-    Row()
-      .width(24)
-      .height('100%')
-      .position({ x: 0, y: QhControl.topBarHeight })
-      .backgroundColor(qhColors(this.dark).transparent)
-      .zIndex(24)
-      .gesture(
-        PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 12 })
-          .onActionStart(() => {
-            this.beginDrawerEdgeDrag();
-          })
-          .onActionUpdate((event: GestureEvent) => {
-            this.updateDrawerEdgeDrag(event.offsetX);
-          })
-          .onActionEnd((event: GestureEvent) => {
-            this.finishDrawerEdgeDrag(event.offsetX, event.velocityX);
-          })
-          .onActionCancel(() => {
-            this.drawerDragging = false;
-            this.settleDrawer(false);
-          })
-      )
-      .accessibilityLevel('no')
-  }
-
-  @Builder
   matrixFilterButton() {
     QhIconButton({
       focusId: MATRIX_FILTER_TRIGGER,
@@ -2773,7 +2738,7 @@ struct Index {
   }
 
   @Builder
-  mainShell() {
+  homeWithDrawer() {
     Stack({ alignContent: Alignment.Center }) {
       Column() {
         if (this.activeSection === MainSection.calendar) {
@@ -2944,7 +2909,6 @@ struct Index {
               if (this.searchOpen) { this.closeTaskSearch(); }
               if (section !== this.activeSection) { this.restoreManagerOrigin(); }
               this.activeSection = section;
-              this.bottomSelected = Math.max(0, this.mainSections.indexOf(section));
               this.drawerOpen = false;
               this.headerMenuOpen = false;
               this.calendarDatePickerOpen = false;
@@ -2965,11 +2929,7 @@ struct Index {
       .backgroundColor(qhColors(this.dark).canvas)
       .onAreaChange((_old: Area, area: Area) => { this.drawerWidth = Math.min(328, Math.max(1, Number(area.width) - QhControl.minTouch)); })
       .accessibilityLevel(this.drawerOpen ? 'no-hide-descendants' : 'auto')
-      if (this.drawerCanStartFromEdge() || (this.drawerDragging && !this.drawerOpen)) {
-        this.drawerEdgeHandle()
-      }
-      if (this.drawerOpen || this.drawerDragging || this.drawerProgress > 0.001) {
-        TaskDrawer({
+      TaskDrawer({
           hidden: this.hiddenFilters, homeCategory: this.homeCategory,
           projects: this.projects,
           categories: this.categories,
@@ -2986,19 +2946,7 @@ struct Index {
           dark: this.dark,
           largeFont: this.largeFont,
           progress: this.drawerProgress, drawerWidth: this.drawerWidth,
-          onDrawerDragCancel: () => { this.drawerDragging = false; this.settleDrawer(this.drawerOpen); },
-          onClose: () => {
-            this.drawerOpen = false;
-          },
-          onDrawerDragStart: () => {
-            this.beginDrawerCloseDrag();
-          },
-          onDrawerDragUpdate: (offsetX: number) => {
-            this.updateDrawerCloseDrag(offsetX);
-          },
-          onDrawerDragEnd: (offsetX: number, velocityX: number) => {
-            this.finishDrawerCloseDrag(offsetX, velocityX);
-          },
+          onClose: () => { this.drawerOpen = false; },
           scrollY: this.drawerScrollY,
           onScrollY: (y: number) => { this.drawerScrollY = y; },
           onSelectView: (view: TaskView) => {
@@ -3043,8 +2991,25 @@ struct Index {
           onOpenSettings: () => {
             this.openSettings();
           }
-        })
-      }
+        }).visibility(this.drawerMounted || this.drawerOpen || this.drawerDragging ? Visibility.Visible : Visibility.Hidden)
+        .hitTestBehavior(this.drawerOpen ? HitTestMode.Default : HitTestMode.None)
+        .accessibilityLevel(this.drawerOpen ? 'auto' : 'no-hide-descendants')
+    }
+    .width('100%').height('100%')
+    .priorityGesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 8 }).tag('task-drawer-pan')
+      .onActionStart((event: GestureEvent) => { this.beginDrawerPan(event.offsetX); })
+      .onActionUpdate((event: GestureEvent) => { this.moveDrawerPan(event.offsetX); })
+      .onActionEnd((event: GestureEvent) => { this.endDrawerPan(event.velocityX); })
+      .onActionCancel(() => {
+        if (this.drawerDragging) { this.drawerDragging = false; this.settleDrawer(this.drawerOpen); }
+      }))
+    .onGestureJudgeBegin((info: GestureInfo, event: BaseGestureEvent): GestureJudgeResult => this.judgeDrawerPan(info, event))
+  }
+
+  @Builder
+  mainShell() {
+    Stack({ alignContent: Alignment.Center }) {
+      this.homeWithDrawer()
       if (this.quickActionTask !== undefined) {
         TaskQuickActionsSheet({
           page: this.taskAppearancePage(),
@@ -3106,6 +3071,7 @@ struct Index {
       }
       if (this.quickAddOpen) {
         TaskQuickAddSheet({
+          onBindBack: (handler: () => void) => { this.quickAddBack = handler; },
           projects: this.projects,
           categories: this.categories,
           tags: this.tags,
@@ -3375,239 +3341,176 @@ struct Index {
         })
   }
 
-  private backFromChild(name: string, animated: boolean): void {
-    if (this.childNavigation.dismissLayer(name) || this.appearanceSaving) { return; }
-    if (this.settingsSyncOpen) { this.closeSettingsSync(); return; }
-    if (name === 'management') { this.closeManagement(animated); }
-    else if (name === 'completed') { this.closeCompletedArchive(animated); }
-    else { this.pathStack.pop(animated); }
+  @Builder
+  pageMap(name: string, param: Object) {
+    if (name === 'taskDetail') {
+      NavDestination() { this.taskDetail() }.hideTitleBar(true).mode(NavDestinationMode.DIALOG)
+        .systemTransition(NavigationSystemTransitionType.NONE)
+        .onBackPressed(() => { if (this.editorBack) { this.editorBack(); } return true; })
+    } else {
+      NavDestination() { this.childContent(name, param) }
+        .hideTitleBar(true).mode(NavDestinationMode.STANDARD).backgroundColor(qhColors(this.dark).canvas)
+        .systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
+        .onBackPressed(() => {
+          if (this.childNavigation.dismissLayer(name) || this.appearanceSaving) { return true; }
+          if (this.settingsSyncOpen) { this.closeSettingsSync(); return true; }
+          return false;
+        })
+    }
   }
 
   @Builder
-  pageMap(name: string, param: Object) {
-    if (name === 'about') {
-      NavDestination() { this.aboutPopup() }.hideTitleBar(true).mode(NavDestinationMode.DIALOG)
-    } else if (name === 'taskDetail') {
-      NavDestination() { this.taskDetail() }.hideTitleBar(true).mode(NavDestinationMode.DIALOG)
-      .onBackPressed(() => { if (this.editorBack) { this.editorBack(); } return true; })
-    } else if (name === 'settings') {
-      NavDestination() {
-        QhChildPage({ route: name, dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.backFromChild(name, false); } }) {
-          this.settingsHome(false)
-        }
-      }.hideTitleBar(true).mode(NavDestinationMode.DIALOG).backgroundColor(Color.Transparent).systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
-      .onBackPressed(() => { this.backFromChild(name, true); return true; })
+  childContent(name: string, param: Object) {
+    if (name === 'settings') {
+      this.settingsHome(false)
     } else if (name === 'sync' || name === 'account' || name === 'conflicts') {
-      NavDestination() {
-        QhChildPage({ route: name, dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.backFromChild(name, false); } }) {
-          SyncSettingsPage({ section: name, dark: this.dark, onClose: () => { this.pathStack.pop(); },
-            onNavigate: (child: string) => { this.pathStack.pushPathByName(child, '', true); },
-            onOpenS3: () => { this.pathStack.pushPathByName('s3', '', true); } })
-        }
-      }.hideTitleBar(true).mode(NavDestinationMode.DIALOG).backgroundColor(Color.Transparent).systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
-      .onBackPressed(() => { this.backFromChild(name, true); return true; })
+      SyncSettingsPage({ section: name, dark: this.dark, onClose: () => { this.pathStack.pop(); },
+        onNavigate: (child: string) => { this.pathStack.pushPathByName(child, '', true); },
+        onOpenS3: () => { this.pathStack.pushPathByName('s3', '', true); } })
     } else if (name === 'appearance' || name === 'tabs' || name === 'monthDisplay' || name === 'completedOptions') {
-      NavDestination() {
-        QhChildPage({ route: name, dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.backFromChild(name, false); } }) {
-          SettingsPlaceholderPage({
-            section: name,
-            dark: this.dark,
-            themeMode: this.themeMode,
-            themePalette: this.themePalette,
-            appTextSize: this.appTextSize,
-            dynamicColor: this.dynamicColor,
-            completedMode: this.completedMode,
-            calendarMaxTasks: this.calendarMaxTasks,
-            calendarTitleChars: this.calendarTitleChars,
-            calendarTaskTextSize: this.calendarTaskTextSize,
-            mainSections: this.mainSections,
-            syncOpen: this.settingsSyncOpen,
-            onClose: () => {
-              this.settingsSyncOpen = false;
-              this.pathStack.pop();
-            },
-            onOpenAppearance: () => { this.pathStack.pushPathByName('rules', '', true); },
-            onThemeModeChange: (mode: string) => {
-              this.changeThemeMode(mode);
-            },
-            onThemePaletteChange: (palette: string) => {
-              this.changeThemePalette(palette);
-            },
-            onAppTextSizeChange: (size: string) => {
-              this.changeAppTextSize(size);
-            },
-            onDynamicColorChange: (enabled: boolean) => {
-              if (enabled && !this.systemAccent()) { this.showSnackbar('此设备暂时无法读取系统强调色', '', ''); return; }
-              this.applyAppearanceRules(this.appliedAppearance, this.themeMode, this.themePalette, enabled);
-            },
-            onCompletedModeChange: (mode: string) => {
-              this.changeCompletedMode(mode);
-            },
-            onCalendarMaxTasksChange: (value: number) => {
-              this.calendarMaxTasks = value;
-              AppPreferences.shared().setCalendarMaxTasks(value).catch(() => {
-                console.error('QH calendar task limit save failed');
-              });
-            },
-            onCalendarTitleCharsChange: (value: number) => {
-              this.calendarTitleChars = value;
-              AppPreferences.shared().setCalendarTitleChars(value).catch(() => {
-                console.error('QH calendar title length save failed');
-              });
-            },
-            onCalendarTaskTextSizeChange: (value: string) => {
-              this.calendarTaskTextSize = value;
-              AppPreferences.shared().setCalendarTaskTextSize(value).catch(() => {
-                console.error('QH calendar text size save failed');
-              });
-            },
-            onMainSectionsChange: (sections: string[]) => {
-              this.changeMainSections(sections);
-            },
-            onOpenCompleted: () => {
-              this.openCompletedArchive();
-            },
-            onSyncOpenChange: (open: boolean) => {
-              if (open) {
-                this.settingsSyncOpen = true;
-              } else {
-                this.closeSettingsSync();
-              }
-            },
-            onOpenSyncS3: () => {
-              this.pathStack.pushPathByName('s3', '', true);
-            },
-            onOpenExternalCalendar: () => {
-              this.pathStack.pushPathByName('externalCalendar', '', true);
-            }
-          })
+      SettingsPlaceholderPage({
+        section: name,
+        dark: this.dark,
+        themeMode: this.themeMode,
+        themePalette: this.themePalette,
+        appTextSize: this.appTextSize,
+        dynamicColor: this.dynamicColor,
+        completedMode: this.completedMode,
+        calendarMaxTasks: this.calendarMaxTasks,
+        calendarTitleChars: this.calendarTitleChars,
+        calendarTaskTextSize: this.calendarTaskTextSize,
+        mainSections: this.mainSections,
+        syncOpen: this.settingsSyncOpen,
+        onClose: () => {
+          this.settingsSyncOpen = false;
+          this.pathStack.pop();
+        },
+        onOpenAppearance: () => { this.pathStack.pushPathByName('rules', '', true); },
+        onThemeModeChange: (mode: string) => {
+          this.changeThemeMode(mode);
+        },
+        onThemePaletteChange: (palette: string) => {
+          this.changeThemePalette(palette);
+        },
+        onAppTextSizeChange: (size: string) => {
+          this.changeAppTextSize(size);
+        },
+        onDynamicColorChange: (enabled: boolean) => {
+          if (enabled && !this.systemAccent()) { this.showSnackbar('此设备暂时无法读取系统强调色', '', ''); return; }
+          this.applyAppearanceRules(this.appliedAppearance, this.themeMode, this.themePalette, enabled);
+        },
+        onCompletedModeChange: (mode: string) => {
+          this.changeCompletedMode(mode);
+        },
+        onCalendarMaxTasksChange: (value: number) => {
+          this.calendarMaxTasks = value;
+          AppPreferences.shared().setCalendarMaxTasks(value).catch(() => {
+            console.error('QH calendar task limit save failed');
+          });
+        },
+        onCalendarTitleCharsChange: (value: number) => {
+          this.calendarTitleChars = value;
+          AppPreferences.shared().setCalendarTitleChars(value).catch(() => {
+            console.error('QH calendar title length save failed');
+          });
+        },
+        onCalendarTaskTextSizeChange: (value: string) => {
+          this.calendarTaskTextSize = value;
+          AppPreferences.shared().setCalendarTaskTextSize(value).catch(() => {
+            console.error('QH calendar text size save failed');
+          });
+        },
+        onMainSectionsChange: (sections: string[]) => {
+          this.changeMainSections(sections);
+        },
+        onOpenCompleted: () => {
+          this.openCompletedArchive();
+        },
+        onSyncOpenChange: (open: boolean) => {
+          if (open) {
+            this.settingsSyncOpen = true;
+          } else {
+            this.closeSettingsSync();
+          }
+        },
+        onOpenSyncS3: () => {
+          this.pathStack.pushPathByName('s3', '', true);
+        },
+        onOpenExternalCalendar: () => {
+          this.pathStack.pushPathByName('externalCalendar', '', true);
         }
-      }
-      .hideTitleBar(true).mode(NavDestinationMode.DIALOG).backgroundColor(Color.Transparent).systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
-      .onBackPressed(() => { this.backFromChild(name, true); return true; })
+      })
     } else if (name === 'rules') {
-      NavDestination() {
-        QhChildPage({ route: name, dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.backFromChild(name, false); } }) {
-          AppearancePage({
-            dark: this.dark,
-            systemDark: this.resolveDark(ThemeMode.system),
-            largeFont: this.largeFont,
-            palette: this.themePalette,
-            active: this.appliedAppearance,
-            onClose: () => { this.pathStack.pop(); },
-            onApply: (rules: AppearanceRules): Promise<boolean> => this.applyAppearanceRules(rules)
-          })
-        }
-      }
-      .hideTitleBar(true).mode(NavDestinationMode.DIALOG).backgroundColor(Color.Transparent).systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
-      .onBackPressed(() => { this.backFromChild(name, true); return true; })
+      AppearancePage({
+        dark: this.dark,
+        systemDark: this.resolveDark(ThemeMode.system),
+        largeFont: this.largeFont,
+        palette: this.themePalette,
+        active: this.appliedAppearance,
+        onClose: () => { this.pathStack.pop(); },
+        onApply: (rules: AppearanceRules): Promise<boolean> => this.applyAppearanceRules(rules)
+      })
     } else if (name === 'externalCalendar') {
-      NavDestination() {
-        QhChildPage({ route: name, dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.backFromChild(name, false); } }) {
-          ExternalCalendarPage({
-            dark: this.dark,
-            onClose: () => {
-              this.pathStack.pop();
-            }
-          })
+      ExternalCalendarPage({
+        dark: this.dark,
+        onClose: () => {
+          this.pathStack.pop();
         }
-      }
-      .hideTitleBar(true).mode(NavDestinationMode.DIALOG).backgroundColor(Color.Transparent).systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
-      .onBackPressed(() => { this.backFromChild(name, true); return true; })
+      })
     } else if (name === 'templates') {
-      NavDestination() {
-        QhChildPage({ route: name, dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.backFromChild(name, false); } }) {
-          ListTemplatesPage({
-            dark: this.dark, tasks: this.tasks,
-            sourceProject: this.projects.find((project: TaskProject) => project.id === (param as string)),
-            onClose: () => { this.pathStack.pop(); },
-            onApplied: (project: TaskProject) => {
-              while (this.pathStack.size() > 0) { this.pathStack.pop(false); }
-              this.selectProject(project.id, project.name);
-              this.showSnackbar('已用模板创建清单', '', '');
-            }
-          })
+      ListTemplatesPage({
+        dark: this.dark, tasks: this.tasks,
+        sourceProject: this.projects.find((project: TaskProject) => project.id === (param as string)),
+        onClose: () => { this.pathStack.pop(); },
+        onApplied: (project: TaskProject) => {
+          while (this.pathStack.size() > 0) { this.pathStack.pop(false); }
+          this.selectProject(project.id, project.name);
+          this.showSnackbar('已用模板创建清单', '', '');
         }
-      }
-      .hideTitleBar(true).mode(NavDestinationMode.DIALOG).backgroundColor(Color.Transparent).systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
-      .onBackPressed(() => { this.backFromChild(name, true); return true; })
+      })
     } else if (name === 'recentlyDeleted') {
-      NavDestination() {
-        QhChildPage({ route: name, dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.backFromChild(name, false); } }) {
-          RecentlyDeletedPage({ dark: this.dark, onClose: () => { this.pathStack.pop(); } })
-        }
-      }
-      .hideTitleBar(true).mode(NavDestinationMode.DIALOG).backgroundColor(Color.Transparent).systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
-      .onBackPressed(() => { this.backFromChild(name, true); return true; })
+      RecentlyDeletedPage({ dark: this.dark, onClose: () => { this.pathStack.pop(); } })
     } else if (name === 'weeklyReview') {
-      NavDestination() {
-        QhChildPage({ route: name, dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.backFromChild(name, false); } }) {
-          WeeklyReviewPage({ dark: this.dark, onClose: () => { this.pathStack.pop(); } })
-        }
-      }
-      .hideTitleBar(true).mode(NavDestinationMode.DIALOG).backgroundColor(Color.Transparent).systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
-      .onBackPressed(() => { this.backFromChild(name, true); return true; })
+      WeeklyReviewPage({ dark: this.dark, onClose: () => { this.pathStack.pop(); } })
     } else if (name === 'dayPlan') {
-      NavDestination() {
-        QhChildPage({ route: name, dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.backFromChild(name, false); } }) {
-          DayPlanPage({
-            date: param as string, dark: this.dark, tasks: this.tasks, projects: this.projects,
-            onClose: () => { this.pathStack.pop(); },
-            onSaved: () => {
-              this.pathStack.pop();
-              this.showSnackbar('今天的计划已保存', '', '');
-            }
-          })
+      DayPlanPage({
+        date: param as string, dark: this.dark, tasks: this.tasks, projects: this.projects,
+        onClose: () => { this.pathStack.pop(); },
+        onSaved: () => {
+          this.pathStack.pop();
+          this.showSnackbar('今天的计划已保存', '', '');
         }
-      }
-      .hideTitleBar(true).mode(NavDestinationMode.DIALOG).backgroundColor(Color.Transparent).systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
-      .onBackPressed(() => { this.backFromChild(name, true); return true; })
+      })
+    } else if (name === 'siyuan') {
+      SiyuanSettingsPage({ dark: this.dark, onClose: () => { this.pathStack.pop(); } })
     } else if (name === 's3') {
-      NavDestination() {
-        QhChildPage({ route: name, dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.backFromChild(name, false); } }) {
-          S3SettingsPage({
-            dark: this.dark,
-            onClose: () => {
-              this.pathStack.pop();
-            }
-          })
+      S3SettingsPage({
+        dark: this.dark,
+        onClose: () => {
+          this.pathStack.pop();
         }
-      }
-      .hideTitleBar(true).mode(NavDestinationMode.DIALOG).backgroundColor(Color.Transparent).systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
-      .onBackPressed(() => { this.backFromChild(name, true); return true; })
+      })
     } else if (name === 'management') {
-      NavDestination() {
-        QhChildPage({ route: name, dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.backFromChild(name, false); } }) {
-          TaskManagementPage({
-            dark: this.dark, hidden: this.hiddenFilters,
-            initialSection: param as string,
-            onShowFilter: (filter: SavedTaskFilter) => { this.viewManagedFilter(filter); },
-            onVisibility: (key: string, visible: boolean) => { this.setFilterVisibility(key, visible); },
-            onOpenTemplates: () => { this.pathStack.pushPathByName('templates', '', true); },
-            onClose: () => {
-              this.closeManagement();
-            }
-          })
+      TaskManagementPage({
+        dark: this.dark, hidden: this.hiddenFilters,
+        initialSection: param as string,
+        onShowFilter: (filter: SavedTaskFilter) => { this.viewManagedFilter(filter); },
+        onVisibility: (key: string, visible: boolean) => { this.setFilterVisibility(key, visible); },
+        onOpenTemplates: () => { this.pathStack.pushPathByName('templates', '', true); },
+        onClose: () => {
+          this.closeManagement();
         }
-      }
-      .hideTitleBar(true).mode(NavDestinationMode.DIALOG).backgroundColor(Color.Transparent).systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
-      .onBackPressed(() => { this.backFromChild(name, true); return true; })
+      })
     } else if (name === 'completed') {
-      NavDestination() {
-        QhChildPage({ route: name, dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.backFromChild(name, false); } }) {
-          CompletedArchivePage({
-            dark: this.dark,
-            onClose: () => {
-              this.closeCompletedArchive();
-            },
-            onOpenTask: (task: Task) => {
-              this.openChildTask(task);
-            }
-          })
+      CompletedArchivePage({
+        dark: this.dark,
+        onClose: () => {
+          this.closeCompletedArchive();
+        },
+        onOpenTask: (task: Task) => {
+          this.openChildTask(task);
         }
-      }
-      .hideTitleBar(true).mode(NavDestinationMode.DIALOG).backgroundColor(Color.Transparent).systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
-      .onBackPressed(() => { this.backFromChild(name, true); return true; })
+      })
     }
   }
 

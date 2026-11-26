@@ -17,6 +17,7 @@ export interface QhMenuItem {
   sectionStart?: boolean;
   sectionTitle?: string;
   opensSubmenu?: boolean;
+  keepOpen?: boolean;
   transfersFocus?: boolean;
   action?: () => void;
 }
@@ -112,6 +113,10 @@ export struct QhMenu {
   @Consumer('qhAppearancePage') appearancePage: string = '';
   @Param triggerId: string = '';
   @Param triggerLabel: string = '更多操作';
+  @Param triggerIcon: string = 'more_vertical';
+  @Param triggerColor: string = '';
+  @Param triggerText: string = '';
+  @Param anchored: boolean = false;
   @Param triggerIconSize: number = QhControl.iconMd;
   @Param statusLabel: string = '';
   @Param dark: boolean = false;
@@ -196,6 +201,8 @@ export struct QhMenu {
       this.inSubmenu = true;
       this.preferredFocus = 'back';
       requestQhFocus(this.getUIContext(), this.rowId('back'));
+    } else if (item.keepOpen === true) {
+      item.action?.();
     } else {
       this.dismiss(item);
     }
@@ -274,19 +281,23 @@ export struct QhMenu {
 
   build() {
     Stack({ alignContent: Alignment.TopEnd }) {
-      QhIconButton({
-        focusId: this.triggerId,
-        icon: 'more_vertical',
-        label: this.statusLabel.length > 0 ? `${this.triggerLabel}，${this.statusLabel}` : this.triggerLabel,
-        dark: this.dark,
-        palette: this.palette,
-        active: this.open,
-        iconColor: this.open ? qhAccentContent(this.colors(), this.dark) : this.colors().ink,
-        iconSize: this.triggerIconSize,
-        onTap: () => {
-          this.openMenu();
-        }
-      })
+      if (this.triggerText) {
+        Row({ space: QhSpacing.xs }) {
+          QhIcon({ name: this.triggerIcon, color: this.colors().mutedStrong, iconSize: QhControl.iconMd })
+          Text(this.triggerText).constraintSize({ maxWidth: 138 }).maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis }).fontSize(QhType.titleMediumSize)
+            .fontColor(this.colors().ink).fontWeight(QhWeights.medium)
+          QhIcon({ name: 'chevron_down', color: this.colors().muted, iconSize: QhControl.iconSm })
+        }.id(this.triggerId).height(QhControl.minTouch).padding({ left: QhSpacing.xs, right: QhSpacing.xs })
+        .focusable(true).accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
+        .accessibilityText(`${this.triggerLabel}，${this.triggerText}`).onClick(() => { this.openMenu(); })
+      } else {
+        QhIconButton({ focusId: this.triggerId, icon: this.triggerIcon, dark: this.dark, palette: this.palette,
+          label: this.statusLabel ? `${this.triggerLabel}，${this.statusLabel}` : this.triggerLabel,
+          active: this.open, iconSize: this.triggerIconSize,
+          iconColor: this.triggerColor || (this.open ? qhAccentContent(this.colors(), this.dark) : this.colors().ink),
+          onTap: () => { this.openMenu(); } })
+      }
       if (this.statusLabel.length > 0) {
         Row()
           .width(QhSpacing.xs)
@@ -298,9 +309,9 @@ export struct QhMenu {
           .accessibilityLevel('no')
       }
     }
-    .bindPopup(this.open && qhAppearance(this.appearancePage).layout('menupos') === 'anchor', {
+    .bindPopup(this.open && (this.anchored || qhAppearance(this.appearancePage).layout('menupos') === 'anchor'), {
       builder: this.popup,
-      placement: Placement.BottomRight,
+      placement: this.triggerText ? Placement.BottomLeft : Placement.BottomRight,
       width: this.largeFont ? QhControl.menuMaxWidth : QhControl.menuWidth,
       enableArrow: false,
       targetSpace: QhSpacing.xxs,
@@ -323,7 +334,7 @@ export struct QhMenu {
         }
       }
     })
-    .bindSheet(this.open && qhAppearance(this.appearancePage).layout('menupos') === 'bottom', this.popup, {
+    .bindSheet(this.open && !this.anchored && qhAppearance(this.appearancePage).layout('menupos') === 'bottom', this.popup, {
       height: SheetSize.FIT_CONTENT,
       preferType: SheetType.BOTTOM,
       dragBar: true,

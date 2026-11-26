@@ -191,9 +191,13 @@ export struct QhBottomBar {
   item(section: string) {
     Flex({ direction: this.inline() ? FlexDirection.Row : FlexDirection.Column,
       alignItems: ItemAlign.Center, justifyContent: FlexAlign.Center }) {
-      QhIcon({ name: this.icon(section),
-        color: this.selectedSection === section ? qhAccentContent(qhRoleColors(this.dark, this.page, 'nav'), this.dark)
-          : qhColors(this.dark).mutedStrong, iconSize: 22 })
+      Stack() {
+        QhIcon({ name: this.icon(section), iconSize: 22,
+          color: this.selectedSection === section ? qhAccentContent(qhRoleColors(this.dark, this.page, 'nav'), this.dark)
+            : qhColors(this.dark).mutedStrong })
+      }.width(this.inline() ? 30 : 56).height(28).borderRadius(QhRadius.pill)
+      .backgroundColor(this.selectedSection === section ? qhRoleColors(this.dark, this.page, 'nav').primarySoft : Color.Transparent)
+      .animation({ duration: this.selectedSection === section ? QhMotion.standardMs : 0 })
       Text(this.label(section))
         .fontSize(QhType.labelMediumSize)
         .fontWeight(this.selectedSection === section ? QhWeights.semibold : QhWeights.medium)
@@ -204,12 +208,9 @@ export struct QhBottomBar {
     .layoutWeight(1)
     .height('100%')
     .padding({ top: QhSpacing.xxs, bottom: QhSpacing.xxs })
-    .backgroundColor(this.selectedSection === section ? qhRoleColors(this.dark, this.page, 'nav').primarySoft
-      : qhColors(this.dark).transparent)
-    .borderRadius(qhRole(this.page, 'nav').radius)
-    .animation({ duration: QhMotion.quickMs })
     .focusable(true)
-    .onClick(() => { this.onSelect(section); })
+    .id(`main-tab-${section}`).accessibilityRole(AccessibilityRoleType.BUTTON)
+    .onClick(() => { if (section !== this.selectedSection) { this.onSelect(section); } })
     .accessibilityText(this.label(section))
     .accessibilitySelected(this.selectedSection === section)
   }
@@ -262,7 +263,7 @@ export struct QhSegmented {
         .shadow(this.selected === index
           ? { radius: 4, color: qhColors(this.dark).shadowSoft, offsetX: 0, offsetY: 1 }
           : { radius: 0, color: qhColors(this.dark).transparent, offsetX: 0, offsetY: 0 })
-        .animation({ duration: QhMotion.quickMs })
+        .animation({ duration: this.selected === index ? QhMotion.quickMs : 0 })
         .focusable(true)
         .onClick(() => {
           this.onSelect(index);

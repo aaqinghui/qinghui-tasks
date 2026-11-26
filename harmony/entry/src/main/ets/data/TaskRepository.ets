@@ -31,10 +31,11 @@ import {
 import {
   categoryUsageCount,
   normalizeMetadataName,
-  removeTagFromTask
+  removeTagFromTask,
+  nextMetadataId
 } from './TaskManagementLogic';
 import {
-  BackupMergePlan,
+  BackupMergePlan, BackupSnapshot,
   BackupPayload,
   buildBackupMergePlan,
   sanitizeImportedFilter,
@@ -1176,9 +1177,24 @@ export class TaskRepository {
     publishTaskChanged('', 'account-data-cleared', false);
   }
 
-  async mergeBackup(payload: BackupPayload): Promise<BackupMergePlan> {
+  async backupSnapshot(): Promise<BackupSnapshot> {
     const generation = this.generation;
+    const snapshot = new BackupSnapshot(await this.getAllTasks(true), await this.getCategories(), await this.getProjects(),
+      await this.getTags(), await this.getTaskFilters(true), await this.organizerBackup(OrganizerKind.dayPlan),
+      await this.organizerBackup(OrganizerKind.listTemplate), await this.organizerBackup(OrganizerKind.boardColumns));
+    this.requireAccount(generation);
+    return snapshot;
+  }
+
+  async mergeBackup(payload: BackupPayload, updates: Task[] = [], expected?: Task[], generation: number = this.generation): Promise<BackupMergePlan> {
+    this.requireAccount(generation);
     const allTasks = await this.getAllTasks(true);
+    const originals = new Map<string, Task>();
+    for (const task of expected ?? []) { originals.set(task.id, task); }
+    if (expected !== undefined) {
+      const newlyCreated = new Set<string>(allTasks.filter((task: Task) => !originals.has(task.id)).map((task: Task) => task.id));
+      if (payload.tasks.some((task: Task) => newlyCreated.has(task.id))) { throw new Error('同步期间本机新增了同标识任务，请重试'); }
+    }
     const storedCategories = await this.getCategories();
     const storedProjects = await this.getProjects();
     const storedTags = await this.getTags();
@@ -1278,6 +1294,21 @@ export class TaskRepository {
           now
         );
         await transaction.insert('tasks', this.toValues(task));
+      }
+      for (const updated of updates) {
+        const original = originals.get(updated.id);
+        const current = this.readTasks(await transaction.querySql(`SELECT ${TASK_COLUMNS.join(', ')} FROM tasks WHERE id = ?`, [updated.id]))[0];
+        if (!original || !current || original.version !== current.version || original.updatedAt !== current.updatedAt || current.conflictJson) {
+          throw new Error('本机任务已更新或存在冲突，请处理后重试');
+        }
+        const task = cloneTask(updated);
+        task.version = current.version + 1;
+        task.serverVersion = current.serverVersion;
+        task.serverRevision = current.serverRevision;
+        task.serverDeleted = current.serverDeleted;
+        task.updatedBy = current.updatedBy;
+        task.dirty = true;
+        await transaction.update(this.toValues(task), new relationalStore.RdbPredicates('tasks').equalTo('id', task.id));
       }
       for (const entry of payload.dayPlans) {
         await OrganizerStore.queue(transaction, OrganizerKind.dayPlan, entry.id, entry.data, undefined, true);
@@ -1683,6 +1714,27 @@ export class TaskRepository {
       result.close();
     }
     return items;
+  }
+
+  async findOrCreateTag(projectId: string, rawName: string, generation: number = this.generation): Promise<TaskTag> {
+    const name = normalizeMetadataName(rawName.trim().slice(0, 40));
+    if (!name) { throw new Error('请输入标签名称'); }
+    let created = false;
+    const tag = await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<TaskTag> => {
+      this.requireAccount(generation);
+      await this.targetProjectTags(transaction, projectId);
+      const rows = await transaction.querySql('SELECT id, name, color FROM tags WHERE project_id = ? AND name = ? COLLATE NOCASE LIMIT 1', [projectId, name]);
+      try {
+        if (rows.goToNextRow()) { return new TaskTag(rows.getString(0), projectId, rows.getString(1), rows.getString(2)); }
+      } finally { rows.close(); }
+      const result = new TaskTag(nextMetadataId('tag'), projectId, name);
+      const data: TagOrganizerData = { projectId: projectId, name: name };
+      await OrganizerStore.queue(transaction, OrganizerKind.tag, result.id, data);
+      created = true;
+      return result;
+    });
+    if (created) { publishTaskChanged('', 'tag-edit', false); }
+    return tag;
   }
 
   async upsertTag(tag: TaskTag): Promise<void> {

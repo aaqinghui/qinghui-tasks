@@ -29,6 +29,7 @@ export struct QuickAddDateTimeSheet {
   @Param allowRepeat: boolean = true;
   @Local datePickerTarget: string = '';
   @Param initialAllDay: boolean = false;
+  @Event onBindBack: (handler: () => void) => void = () => {};
   @Event onClose: () => void = () => {};
   @Event onApply: (
     date: string,
@@ -48,6 +49,13 @@ export struct QuickAddDateTimeSheet {
     allDay: boolean
   ) => {};
   @Local mode: string = 'date';
+  @Local entrance: number = 0;
+
+  private reveal(): void {
+    if (this.entrance === 0) {
+      this.getUIContext().animateTo({ duration: QhMotion.sheetMs, curve: Curve.FastOutSlowIn }, () => { this.entrance = 1; });
+    }
+  }
   @Local date: string = '';
   @Local time: string = '';
   @Local endDate: string = '';
@@ -60,7 +68,17 @@ export struct QuickAddDateTimeSheet {
   @Local showReminderPicker: boolean = false;
   @Local showRepeatSheet: boolean = false;
 
+  private back(): void {
+    if (this.showStartTimePicker) { this.showStartTimePicker = false; }
+    else if (this.showEndTimePicker) { this.showEndTimePicker = false; }
+    else if (this.showReminderPicker) { this.showReminderPicker = false; }
+    else if (this.showRepeatSheet) { this.showRepeatSheet = false; }
+    else if (this.datePickerTarget) { this.datePickerTarget = ''; }
+    else { this.onClose(); }
+  }
+
   aboutToAppear(): void {
+    this.onBindBack(() => { this.back(); });
     this.date = this.initialDate.length > 0 ? this.initialDate : todayIso();
     this.time = this.initialTime;
     this.endDate = this.initialEndDate.length > 0 ? this.initialEndDate : this.date;
@@ -309,6 +327,7 @@ export struct QuickAddDateTimeSheet {
   dateTab() {
     Column({ space: QhSpacing.sm }) {
       QhDateCalendarView({
+        onReady: () => { this.reveal(); },
         year: this.selectedYear(),
         month: this.selectedMonth(),
         selectedDay: this.selectedDay(),
@@ -528,11 +547,9 @@ export struct QuickAddDateTimeSheet {
     .backgroundColor(qhColors(this.dark).canvas)
     .borderRadius({ topLeft: qhRole(this.appearancePage, 'sheet').radius,
       topRight: qhRole(this.appearancePage, 'sheet').radius })
-    .transition(
-      TransitionEffect.OPACITY
-        .combine(TransitionEffect.translate({ y: 48 }))
-        .animation({ duration: QhMotion.sheetMs, curve: Curve.FastOutSlowIn })
-    )
+    .renderGroup(true).opacity(this.entrance).translate({ y: 48 * (1 - this.entrance) })
+    .onAreaChange((_old: Area, area: Area) => { if (this.mode === 'range' && Number(area.height) > 0) { this.reveal(); } })
+
   }
 
   build() {
@@ -540,7 +557,7 @@ export struct QuickAddDateTimeSheet {
       Column()
         .width('100%')
         .height('100%')
-        .backgroundColor(qhColors(this.dark).scrim)
+        .backgroundColor(qhColors(this.dark).scrim).opacity(this.entrance)
         .onClick(() => {
           this.onClose();
         })

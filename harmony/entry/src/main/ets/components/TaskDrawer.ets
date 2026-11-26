@@ -21,6 +21,9 @@ import {
 import { QhIcon } from './QhIcon';
 import { QhIconButton } from './QhPrimitives';
 
+export const DRAWER_CATEGORY_STRIP: string = 'drawer-category-strip';
+export const DRAWER_CATEGORY_ITEMS: string = 'drawer-category-items';
+
 @ComponentV2
 export struct TaskDrawer {
   @Provider('qhAppearancePage') appearancePage: string = 'drawer';
@@ -46,11 +49,6 @@ export struct TaskDrawer {
   @Param progress: number = 1;
   @Param drawerWidth: number = 328;
   @Event onClose: () => void = () => {};
-  @Event onDrawerDragStart: () => void = () => {};
-  @Event onDrawerDragUpdate: (offsetX: number) => void = (offsetX: number) => {};
-  @Event onDrawerDragCancel: () => void = () => {};
-  @Event onDrawerDragEnd: (offsetX: number, velocityX: number) => void =
-    (offsetX: number, velocityX: number) => {};
   @Event onSelectView: (view: TaskView) => void = (view: TaskView) => {};
   @Event onSelectCategory: (categoryId: string) => void = (categoryId: string) => {};
   @Event onApplySaved: (filter: SavedTaskFilter) => void = (filter: SavedTaskFilter) => {};
@@ -395,8 +393,9 @@ export struct TaskDrawer {
                   this.categoryShortcut(category)
                 }, (category: TaskCategory) => category.id)
                 if (!this.hidden.includes('system:all')) { this.allShortcut() }
-              }
+              }.id(DRAWER_CATEGORY_ITEMS)
             }
+            .id(DRAWER_CATEGORY_STRIP)
             .width('100%')
             .height(this.largeFont ? 92 : 72)
             .scrollable(ScrollDirection.Horizontal)
@@ -463,17 +462,5 @@ export struct TaskDrawer {
     }
     .width('100%')
     .height('100%')
-    .gesture(
-      PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 12 })
-        .onActionStart(() => {
-          this.onDrawerDragStart();
-        })
-        .onActionUpdate((event: GestureEvent) => {
-          this.onDrawerDragUpdate(event.offsetX);
-        })
-        .onActionEnd((event: GestureEvent) => {
-          this.onDrawerDragEnd(event.offsetX, event.velocityX);
-        }).onActionCancel(() => { this.onDrawerDragCancel(); })
-    )
   }
 }

@@ -1,3 +1,6 @@
+import { remoteEndpoint, remoteSecret, S3Config } from '../data/RemoteStoreTransport';
+import { exchangeS3 } from '../data/S3BackupService';
+import { TaskRepository } from '../data/TaskRepository';
 import { qhAppearance, qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { common } from '@kit.AbilityKit';
 import { QhBorder, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
@@ -16,6 +19,8 @@ export struct S3SettingsPage {
   @Local bucket: string = '';
   @Local objectKey: string = 'qinghui/tasks.json';
   @Local region: string = 'us-east-1';
+  private generation: number = -1;
+  @Local secret: string = '';
   @Local accessKeyId: string = '';
   @Local status: string = '';
   @Local statusTone: string = 'muted';
@@ -23,6 +28,7 @@ export struct S3SettingsPage {
   @Local clearConfirmOpen: boolean = false;
 
   aboutToAppear(): void {
+    this.generation = TaskRepository.shared().accountGeneration;
     this.load();
   }
 
@@ -68,30 +74,34 @@ export struct S3SettingsPage {
       this.region.trim().length > 0;
   }
 
-  private async save(): Promise<void> {
-    if (!this.valid() || this.busy) {
-      return;
-    }
+  private async run(action: string): Promise<void> {
+    if (!this.valid() || this.busy) { return; }
     this.busy = true;
     try {
-      await S3Preferences.shared().save(
-        this.endpoint,
-        this.bucket,
-        this.objectKey,
-        this.region,
-        this.accessKeyId
-      );
-      this.setStatus('S3 界面配置已保存在本机；当前版本尚未接入 S3 传输。', 'success');
-    } catch (error) {
-      this.setStatus('保存失败，请重试。', 'danger');
-    } finally {
-      this.busy = false;
-    }
+      if (this.generation !== TaskRepository.shared().accountGeneration) { throw new Error('账号已切换，请重新打开'); }
+      const endpoint = remoteEndpoint(this.endpoint).href.replace(/\/+$/, '');
+      const store = await remoteSecret('s3', endpoint, this.accessKeyId.trim());
+      let secret = this.secret;
+      if (!secret) { secret = (await store.read()).token; }
+      if (!this.accessKeyId.trim() || !secret) { throw new Error('请填写 Access Key ID 和 Secret Access Key'); }
+      const config: S3Config = { endpoint: endpoint, bucket: this.bucket.trim(), key: this.objectKey.trim(), region: this.region.trim(), id: this.accessKeyId.trim(), secret: secret };
+      if (action === 'save') {
+        if (this.secret) { await store.save(secret); }
+        await S3Preferences.shared().save(endpoint, config.bucket, config.key, config.region, config.id);
+        this.secret = '';
+        this.setStatus('S3 连接已保存', 'success');
+      } else { this.setStatus(await exchangeS3(config, action === 'check'), 'success'); }
+    } catch (error) { this.setStatus((error as Error).message || '操作失败，请重试', 'danger'); }
+    finally { this.busy = false; }
   }
 
   private async clear(): Promise<void> {
     try {
-      await S3Preferences.shared().clear();
+      const prefs = S3Preferences.shared();
+      const endpoint = await prefs.getEndpoint();
+      if (endpoint) { await (await remoteSecret('s3', remoteEndpoint(endpoint).href.replace(/\/+$/, ''), await prefs.getAccessKeyId())).clear(); }
+      await prefs.clear();
+      this.secret = '';
       this.endpoint = '';
       this.bucket = '';
       this.objectKey = 'qinghui/tasks.json';
@@ -113,7 +123,7 @@ export struct S3SettingsPage {
         color: qhColors(this.dark).primary,
         iconSize: 20
       })
-      Text('HarmonyOS 当前版本尚未接入 S3 上传与下载。本页只对齐 Android 的设置层级，不会上传任务或保存 Secret Access Key。')
+      Text('任务、清单和分类存入同一个备份对象。同步会核对远端版本，密钥保存在系统保险库。')
         .layoutWeight(1)
         .fontSize(QhType.bodySmallSize)
         .lineHeight(QhType.bodySmallLine)
@@ -178,15 +188,18 @@ export struct S3SettingsPage {
         }
       })
       QhTextField({
-        value: '',
+        value: this.secret,
         label: 'Secret Access Key',
-        placeholder: '等待系统安全存储接入',
-        helper: '当前版本不会保存或传输 Secret Access Key',
+        placeholder: '输入密钥，已保存时可留空',
         dark: this.dark,
-        isEnabled: false,
+        isEnabled: !this.busy,
         inputType: InputType.Password,
-        onValueChange: (value: string) => {}
+        onValueChange: (value: string) => { this.secret = value; }
       })
+      Row({ space: QhSpacing.sm }) {
+        QhTextButton({ label: '测试连接', dark: this.dark, isEnabled: this.valid() && !this.busy, onTap: () => { this.run('check'); } })
+        QhButton({ label: '立即同步', dark: this.dark, isEnabled: this.valid() && !this.busy, onTap: () => { this.run('sync'); } })
+      }.width('100%')
       if (this.status.length > 0) {
         Text(this.status)
           .width('100%')
@@ -206,12 +219,12 @@ export struct S3SettingsPage {
         })
         Blank()
         QhButton({
-          label: this.busy ? '保存中…' : '保存配置',
+          label: '保存配置',
           tone: 'primary',
           dark: this.dark,
           isEnabled: this.valid() && !this.busy,
           onTap: () => {
-            this.save();
+            this.run('save');
           }
         })
       }
@@ -237,7 +250,7 @@ export struct S3SettingsPage {
       QhDialog({
         dark: this.dark,
         title: '清除 S3 配置？',
-        body: '将删除本机保存的 Endpoint、Bucket、对象路径、Region 和 Access Key ID。',
+        body: '将删除本机保存的 Endpoint、Bucket、对象路径、Region 和已保存的密钥。',
         confirmLabel: '清除',
         cancelLabel: '取消',
         confirmTone: 'danger',
