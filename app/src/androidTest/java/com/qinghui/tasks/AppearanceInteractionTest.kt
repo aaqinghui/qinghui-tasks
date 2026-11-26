@@ -1,5 +1,6 @@
 package com.qinghui.tasks
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.gson.JsonParser
@@ -71,7 +73,8 @@ class AppearanceInteractionTest {
         list.performScrollToNode(hasTestTag("appearance-rules"))
         val rules = compose.onNodeWithTag("appearance-rules")
         rules.performScrollTo().performTextReplacement("""{"version":2,"preset":"compact"}""")
-        compose.onNodeWithText("导入到草稿").performScrollTo().performClick()
+        compose.onNodeWithText("导入到草稿").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithTag("appearance-feedback").assertTextContains("规则已载入草稿。")
         compose.onNodeWithText("预览草稿").performClick()
         compose.onNodeWithTag("appearance-preview").assertIsDisplayed()
         compose.onNodeWithContentDescription("返回编辑外观").performClick()
@@ -86,11 +89,12 @@ class AppearanceInteractionTest {
 
         list.performScrollToNode(hasTestTag("appearance-rules"))
         rules.performScrollTo().performTextReplacement("""{"version":3,"preset":"calm"}""")
-        compose.onNodeWithText("导入到草稿").performScrollTo().performClick()
+        compose.onNodeWithText("导入到草稿").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
         compose.onNodeWithTag("appearance-feedback").assertTextContains("主题版本须为 2。")
         assertEquals("compact", readSettings().appearance.preset)
 
-        compose.onNodeWithText("导出草稿").performScrollTo().performClick()
+        compose.onNodeWithText("导出草稿").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithTag("appearance-feedback").assertTextContains("已生成草稿规则，可以复制。")
         val exported = rules.fetchSemanticsNode().config[SemanticsProperties.EditableText].text
         val json = JsonParser.parseString(exported).asJsonObject
         assertEquals("compact", json["preset"].asString)

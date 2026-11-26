@@ -1,5 +1,6 @@
 package com.qinghui.tasks
 
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
@@ -11,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -22,8 +24,11 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.qinghui.tasks.commands.TaskCommandCoordinator
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskDatabase
@@ -114,9 +119,11 @@ class TaskOrganizationInteractionTest {
 
             compose.onNodeWithText(first.title).performTouchInput { longClick() }
             compose.runOnIdle { assertEquals(1, quickActions) }
+            InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
             compose.onNodeWithContentDescription("更多操作").performClick()
-            compose.onNodeWithText("多选任务").assertIsFocused()
-            compose.onNodeWithText("排序方式").assert(hasText("手动")).performClick()
+            compose.onNodeWithText("筛选").assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+            compose.onNodeWithText("多选任务").assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+            compose.onNodeWithText("排序方式").assertIsFocused().assert(hasText("手动")).performClick()
             compose.onNodeWithText("手动排序").assertIsFocused()
             compose.onNodeWithText("优先级").performClick()
             compose.onNodeWithContentDescription("更多操作").performClick()
