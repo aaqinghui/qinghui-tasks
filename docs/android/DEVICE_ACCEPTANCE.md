@@ -604,3 +604,10 @@ Release APK SHA-256 为
 
 本批范围为 Debug 定向验收。旧版 Android、实体设备的 TalkBack 朗读、Release 和
 500 条任务性能基准未复测。前一批性能证据见本文件第 18.1 节。
+
+## 20. 个人计划与清单
+
+2026-11-26 在 `emulator-5556` 完成三批功能回归与隔离账号联调。Release 已核对鸿蒙
+任务和 dayPlan v2 的三项顺序。500 条任务收尾复测的点击最大耗时通过，Tab 和月历
+展开两项帧门禁待通过。各入口、SQLite 和同步架构、用例与主机负载见
+[Android 个人计划与清单](PERSONAL_PLANNING.md#验收记录)。

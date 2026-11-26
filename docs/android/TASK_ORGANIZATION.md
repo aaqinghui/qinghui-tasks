@@ -40,3 +40,6 @@ push 回执、pull 及冲突的 DTO 从 `sortOrder` 读取。HTTP 已接受的�
 
 排序属于 Tier A。普通浏览继续使用稳定任务 ID 和既有列表；只有手动模式建立可拖组。
 进入手动模式按任务数构建一次投影，拖动阶段只读取 LazyColumn 的可见条目。
+
+清单看板、每日安排、模板、按周回顾和恢复任务的持久化与命令边界见
+[Android 个人计划与清单](PERSONAL_PLANNING.md)。
