@@ -8,7 +8,7 @@
 
 月视图沿用圆形选中日与淡周线。任务编辑与快速录入共用待办面板，安排今天按清单挑选任务。新增或修改页面时参照[文案与控件的项目规范](docs/DESIGN.md#ui-copy-and-interaction)和[安卓逐页设计方案](docs/DESIGN.md#android-ui-review-144)。
 交互与视觉重构的设计依据、组件规范和验收记录见 [docs/INTERACTION_REDESIGN.md](docs/INTERACTION_REDESIGN.md)。
-新页面和组件开工前先看[界面设计手册](design/ui-guide.html)，旧主题兼容性可查[全局布局交互稿](design/layout-preview-v2.html)。第 10 页用「设置 → 外观」演示拟议的进入、返回和中途取消。十页图解也可直接阅读或转发。[PDF](design/清辉清单界面设计手册.pdf)
+新页面和组件开工前先看[界面设计手册](design/ui-guide.html)，旧主题兼容性可查[全局布局交互稿](design/layout-preview-v2.html)。第 10 页用「设置 → 外观」演示两页共同移动、沿原路返回和手势中途取消。十页图解也可直接阅读或转发。[PDF](design/清辉清单界面设计手册.pdf)
 性能红线、Tier A/B/C 风险分级和按需设备测试要求见 [docs/PERFORMANCE.md](docs/PERFORMANCE.md)。
 HarmonyOS NEXT 客户端位于 `harmony/`，使用 Stage 模型、ArkTS、ArkUI 和状态管理 V2；
 技术栈、组件与后续接口说明见 [docs/HARMONYOS.md](docs/HARMONYOS.md)。
