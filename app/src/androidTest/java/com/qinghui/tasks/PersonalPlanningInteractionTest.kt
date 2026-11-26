@@ -9,6 +9,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -57,7 +58,7 @@ class PersonalPlanningInteractionTest {
                 compose.waitUntil(8_000) { compose.onAllNodes(taskPage and hasText(first.title)).fetchSemanticsNodes().size == 1 }
                 compose.onAllNodes(taskPage and hasText(second.title)).assertCountEquals(1)
                 compose.onNode(taskPage and hasText(first.title)).performClick()
-                compose.onNodeWithText("截止日").performClick()
+                compose.onNodeWithContentDescription("截止日").performClick()
                 compose.onNodeWithText("选择截止日").assertIsDisplayed()
                 compose.onNodeWithText("完成").performClick()
                 compose.onNodeWithTag("editor-save-task").performClick()
@@ -179,7 +180,7 @@ class PersonalPlanningInteractionTest {
                 compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
                 compose.onNode(hasContentDescription("搜索任务") and hasAnyAncestor(hasTestTag("main-page-Tasks"))).performClick()
                 compose.onNodeWithText("全部清单").assertIsSelected()
-                compose.onNodeWithText("输入任务、清单或标签名称").assertIsDisplayed()
+                compose.onNodeWithText("任务、清单或标签").assertIsDisplayed()
             } finally {
                 listOf(upcoming, scheduled, overdue).forEach { database.delete(it.id) }
                 TaskEvents.notifyChanged(context)
@@ -233,8 +234,8 @@ class PersonalPlanningInteractionTest {
                 TaskEvents.notifyChanged(context)
                 today()
                 compose.onNodeWithText("每周回顾").performClick()
-                compose.waitUntil(8_000) { compose.onAllNodes(hasText("周末未完成", substring = true)).fetchSemanticsNodes().isNotEmpty() }
-                compose.onNodeWithText("重新安排").performClick()
+                compose.waitUntil(8_000) { compose.onAllNodes(hasText("待跟进", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithTag("review-reschedule-${task.id}").performClick()
                 compose.onNodeWithText("安排遗留任务").assertIsDisplayed()
                 compose.onNodeWithText("完成").performClick()
                 compose.waitUntil(8_000) { compose.onAllNodes(hasText("已安排到", substring = true)).fetchSemanticsNodes().isNotEmpty() }

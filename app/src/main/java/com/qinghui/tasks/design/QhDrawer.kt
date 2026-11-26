@@ -109,7 +109,6 @@ internal fun QhDrawer(
                 Spacer(Modifier.width(QhSpacing.sm))
                 Column(Modifier.weight(1f)) {
                     Text("清辉清单", color = Ink, style = MaterialTheme.typography.titleLarge)
-                    Text("任务与日程", color = Muted, style = MaterialTheme.typography.bodySmall)
                 }
                 QhIconButton(onClick = onSearch, modifier = Modifier.size(QhControl.minTouch)) {
                     QhIcon(QhIcons.Filled.Search, contentDescription = "搜索任务", tint = Muted, size = 21.dp)
@@ -198,28 +197,23 @@ internal fun QhDrawer(
                             }
                             QhHorizontalDivider(Modifier.padding(vertical = 6.dp), color = Line)
                         }
-                        Text(
-                            "我的清单",
-                            color = Muted,
-                            style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.padding(start = 11.dp, top = 2.dp),
-                        )
-                        projects.filter { it.id != "inbox" && !it.archived }.forEach { project ->
-                            DrawerProjectItem(
-                                project = project,
-                                selected = taskRoutesActive && selectedProjectId == project.id,
-                                count = activeTasks.count { it.projectId == project.id },
-                            ) {
-                                onSelectProject(project.id)
-                            }
-                        }
-                        if (projects.none { it.id != "inbox" && !it.archived }) {
+                        val visibleLists = projects.filter { it.id != "inbox" && !it.archived }
+                        if (visibleLists.isNotEmpty()) {
                             Text(
-                                "暂无自定义清单",
+                                "我的清单",
                                 color = Muted,
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(start = 13.dp, top = 4.dp, bottom = 8.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.padding(start = 11.dp, top = 2.dp),
                             )
+                            visibleLists.forEach { project ->
+                                DrawerProjectItem(
+                                    project = project,
+                                    selected = taskRoutesActive && selectedProjectId == project.id,
+                                    count = activeTasks.count { it.projectId == project.id },
+                                ) {
+                                    onSelectProject(project.id)
+                                }
+                            }
                         }
                     }
                     "prefs" -> {

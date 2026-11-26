@@ -17,7 +17,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.qinghui.tasks.design.QhControl
+import com.qinghui.tasks.design.QhIconButton
+import com.qinghui.tasks.design.QhRadius
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -96,20 +107,25 @@ internal fun WeeklyReviewScreen(
     BackHandler(onBack = close)
     Column(Modifier.fillMaxSize().blockPlanningPageBackground().background(Canvas).navigationBarsPadding()) {
         PlanningTopBar("每周回顾", close)
-        Surface(color = Surface) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = QhSpacing.md)) {
-                Text("$start 至 $end", color = Ink, style = MaterialTheme.typography.titleMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(QhSpacing.sm)) {
-                    QhTextButton(onClick = { monday = start.minusWeeks(1).toString(); message = "" }) { Text("上一周") }
-                    QhTextButton(onClick = { monday = start.plusWeeks(1).toString(); message = "" }) { Text("下一周") }
-                }
+        Row(
+            Modifier.fillMaxWidth().background(Surface).padding(horizontal = QhSpacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            QhIconButton(onClick = { monday = start.minusWeeks(1).toString(); message = "" }) {
+                QhIcon(QhIcons.Filled.ChevronLeft, "上一周", tint = MutedStrong)
+            }
+            Text(
+                reviewWeekLabel(start, end, state.today), modifier = Modifier.weight(1f),
+                color = Ink, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center,
+            )
+            QhIconButton(onClick = { monday = start.plusWeeks(1).toString(); message = "" }) {
+                QhIcon(QhIcons.Filled.ChevronRight, "下一周", tint = MutedStrong)
             }
         }
         if (message.isNotBlank()) Text(message, modifier = Modifier.padding(QhSpacing.md), color = MutedStrong)
         LazyColumn(
             modifier = Modifier.weight(1f).testTag("weekly-review-list"),
             contentPadding = PaddingValues(QhSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(QhSpacing.xs),
         ) {
             val current = groups
             if (current == null) item { Text("正在读取这周的安排…", color = Muted) }
@@ -118,7 +134,7 @@ internal fun WeeklyReviewScreen(
                 item("project:${group.projectId}") {
                     Text(
                         projectById[group.projectId]?.let(::projectDisplayName) ?: "未知清单",
-                        modifier = Modifier.padding(top = QhSpacing.sm),
+                        modifier = Modifier.padding(top = QhSpacing.md, bottom = QhSpacing.xxs),
                         color = Ink, style = MaterialTheme.typography.titleLarge,
                     )
                 }
@@ -126,23 +142,23 @@ internal fun WeeklyReviewScreen(
                     if (slot == "done") {
                         if (group.completed.isNotEmpty()) {
                             item("complete-title:${group.projectId}") { ReviewHeading("本周已完成", group.completed.size) }
-                            items(group.completed, key = { "complete:${it.id}" }) { task ->
-                                ReviewTask(task, "完成于 ${completionDateLabel(task)}")
+                            itemsIndexed(group.completed, key = { _, task -> "complete:${task.id}" }) { index, task ->
+                                ReviewTask(task, "完成于 ${reviewDate(completionDateLabel(task), start.year)}", index, group.completed.size)
                             }
                         }
                     } else {
                         if (group.unfinished.isNotEmpty()) {
-                            item("pending-title:${group.projectId}") { ReviewHeading("周末未完成", group.unfinished.size) }
-                            items(group.unfinished, key = { "pending:${it.id}" }) { task ->
-                                val detail = if (task.completed) "随后完成于 ${completionDateLabel(task)}"
-                                else task.deadlineDate.takeIf(String::isNotBlank)?.let { "截止 $it" }.orEmpty()
-                                ReviewTask(task, detail, if (!task.completed && !saving) ({ replan = task }) else null)
+                            item("pending-title:${group.projectId}") { ReviewHeading(if (state.today > end) "周末未完成" else "待跟进", group.unfinished.size) }
+                            itemsIndexed(group.unfinished, key = { _, task -> "pending:${task.id}" }) { index, task ->
+                                val detail = if (task.completed) "随后完成于 ${reviewDate(completionDateLabel(task), start.year)}"
+                                else task.deadlineDate.takeIf(String::isNotBlank)?.let { "截止 ${reviewDate(it, start.year)}" }.orEmpty()
+                                ReviewTask(task, detail, index, group.unfinished.size, if (!task.completed && !saving) ({ replan = task }) else null)
                             }
                         }
                         if (group.nextDeadlines.isNotEmpty()) {
                             item("next-title:${group.projectId}") { ReviewHeading("下周到期", group.nextDeadlines.size) }
-                            items(group.nextDeadlines, key = { "next:${it.id}" }) { task ->
-                                ReviewTask(task, "截止 ${task.deadlineDate}")
+                            itemsIndexed(group.nextDeadlines, key = { _, task -> "next:${task.id}" }) { index, task ->
+                                ReviewTask(task, "截止 ${reviewDate(task.deadlineDate, start.year)}", index, group.nextDeadlines.size)
                             }
                         }
                     }
@@ -161,7 +177,7 @@ internal fun WeeklyReviewScreen(
                     try {
                         val result = commands.changeSchedule(state.generation, task.selectionId(), date = date)
                         onChanged(result.reminderAccessTasks)
-                        message = "已安排到 $date"
+                        message = "已安排到 ${reviewDate(date.toString(), state.today.year)}"
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: Exception) {
@@ -176,19 +192,54 @@ internal fun WeeklyReviewScreen(
     }
 }
 
-@Composable
-private fun ReviewHeading(title: String, count: Int) {
-    val style = qhStyle(QhRole.Heading)
-    Text("$title · $count 项", modifier = Modifier.padding(top = style.space(QhSpacing.sm)), color = style.accent?.emphasis ?: MutedStrong, style = MaterialTheme.typography.labelLarge)
+internal fun reviewWeekLabel(start: LocalDate, end: LocalDate, today: LocalDate): String {
+    val first = reviewDate(start.toString(), today.year)
+    val last = when {
+        start.year != end.year -> "${end.year}年${end.monthValue}月${end.dayOfMonth}日"
+        start.month != end.month -> "${end.monthValue}月${end.dayOfMonth}日"
+        else -> "${end.dayOfMonth}日"
+    }
+    return "$first – $last"
+}
+
+private fun reviewDate(value: String, referenceYear: Int): String {
+    val date = runCatching { LocalDate.parse(value) }.getOrNull() ?: return value
+    val year = if (date.year == referenceYear) "" else "${date.year}年"
+    return "$year${date.monthValue}月${date.dayOfMonth}日"
 }
 
 @Composable
-private fun ReviewTask(task: Task, detail: String, onReplan: (() -> Unit)? = null) {
-    Surface(color = Surface, shape = MaterialTheme.shapes.medium) {
-        Column(Modifier.fillMaxWidth().padding(QhSpacing.sm)) {
-            Text(task.title, color = Ink, style = MaterialTheme.typography.bodyLarge)
-            if (detail.isNotBlank()) Text(detail, color = Muted, style = MaterialTheme.typography.bodySmall)
-            if (onReplan != null) QhTextButton(onClick = onReplan) { Text("重新安排") }
+private fun ReviewHeading(title: String, count: Int) {
+    val style = qhStyle(QhRole.Heading)
+    Row(
+        Modifier.fillMaxWidth().padding(start = QhSpacing.xs, end = QhSpacing.xs,
+            top = style.space(QhSpacing.sm), bottom = QhSpacing.xs),
+        horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, color = style.accent?.emphasis ?: MutedStrong, style = MaterialTheme.typography.titleSmall)
+        Text(count.toString(), color = Muted, style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+@Composable
+private fun ReviewTask(task: Task, detail: String, index: Int, count: Int, onReplan: (() -> Unit)? = null) {
+    val style = qhStyle(QhRole.Card)
+    val radius = style.radius ?: QhRadius.md
+    val top = if (index == 0) radius else 0.dp
+    val bottom = if (index == count - 1) radius else 0.dp
+    Surface(color = Surface, shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = QhControl.taskRowMinHeight)
+                .then(if (onReplan != null) Modifier.testTag("review-reschedule-${task.id}")
+                    .clickable(role = Role.Button, onClickLabel = "重新安排", onClick = onReplan) else Modifier)
+                .padding(horizontal = style.space(QhSpacing.md), vertical = style.space(QhSpacing.xs)),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(QhSpacing.sm),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(task.title, color = Ink, style = MaterialTheme.typography.bodyLarge)
+                if (detail.isNotBlank()) Text(detail, color = MutedStrong, style = MaterialTheme.typography.bodySmall)
+            }
+            if (onReplan != null) QhIcon(QhIcons.Filled.CalendarMonth, null, tint = Blue, size = QhIconSize.md)
         }
     }
 }

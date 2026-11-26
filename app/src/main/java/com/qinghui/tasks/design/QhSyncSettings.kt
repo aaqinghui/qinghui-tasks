@@ -535,7 +535,12 @@ internal fun QhS3Settings(
     QhAlertDialog(
         onDismissRequest = onDismiss,
         form = true,
-        title = { Text("S3 兼容存储", fontWeight = FontWeight.Bold) },
+        title = {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("S3 兼容存储", modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                QhInfoButton("S3 连接说明", "密钥在本机加密保存。自动同步开关位于思源同步设置。仅本地 MinIO 测试使用 HTTP。")
+            }
+        },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 570.dp)
@@ -580,7 +585,6 @@ internal fun QhS3Settings(
                             modifier = Modifier.fillMaxWidth().testTag("qh-s3-secret"),
                             visualTransformation = secretTransformation(showSecret),
                         )
-                        QhInfoButton("S3 连接说明", "密钥在本机加密保存。自动同步开关位于思源同步设置。仅本地 MinIO 测试使用 HTTP。")
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -595,14 +599,13 @@ internal fun QhS3Settings(
                             ) { Text("测试连接") }
                         }
                     } else {
-                        Text("最近备份", color = Ink, fontWeight = FontWeight.Medium)
+                        if (syncing || syncStatus.isNotBlank()) Text("最近备份", color = Ink, fontWeight = FontWeight.Medium)
                         SyncStatusLine(
                             syncing = syncing,
                             syncingMessage = syncingMessage,
                             syncStatus = syncStatus,
                             errorPrefixes = listOf("同步失败", "S3 连接失败"),
                         )
-                        if (!syncing && syncStatus.isBlank()) Text("暂无本次运行的备份结果", color = Muted)
                     }
                 }
             }

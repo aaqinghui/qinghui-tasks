@@ -101,34 +101,25 @@ internal fun QuickChecklistSheet(
                             .padding(horizontal = 18.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        if (items.isEmpty()) {
-                            Box(
-                                Modifier.fillMaxWidth().height(64.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text("暂无待办", color = Muted, style = MaterialTheme.typography.bodyMedium)
-                            }
-                        } else {
-                            items.forEach { item ->
-                                QhTaskEditorChecklistRow(
-                                    item = item,
-                                    autoFocus = pendingFocusId == item.id,
-                                    onFocused = { pendingFocusId = null },
-                                    onChange = { value ->
-                                        items = items.map {
-                                            if (it.id == item.id) it.copy(title = value.take(300)) else it
-                                        }
-                                    },
-                                    onToggle = { checked ->
-                                        items = items.map {
-                                            if (it.id == item.id) it.copy(completed = checked) else it
-                                        }
-                                    },
-                                    onRemove = {
-                                        items = items.filterNot { it.id == item.id }
-                                    },
-                                )
-                            }
+                        items.forEach { item ->
+                            QhTaskEditorChecklistRow(
+                                item = item,
+                                autoFocus = pendingFocusId == item.id,
+                                onFocused = { pendingFocusId = null },
+                                onChange = { value ->
+                                    items = items.map {
+                                        if (it.id == item.id) it.copy(title = value.take(300)) else it
+                                    }
+                                },
+                                onToggle = { checked ->
+                                    items = items.map {
+                                        if (it.id == item.id) it.copy(completed = checked) else it
+                                    }
+                                },
+                                onRemove = {
+                                    items = items.filterNot { it.id == item.id }
+                                },
+                            )
                         }
                     }
                     QhHorizontalDivider(color = Line)

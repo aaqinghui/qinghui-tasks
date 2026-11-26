@@ -34,7 +34,7 @@ internal fun QhDropdownMenu(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     offset: DpOffset = DpOffset.Zero,
-    properties: PopupProperties = PopupProperties(),
+    properties: PopupProperties = PopupProperties(focusable = true),
     border: BorderStroke? = null,
     scrollState: ScrollState = rememberScrollState(),
     content: @Composable ColumnScope.() -> Unit,

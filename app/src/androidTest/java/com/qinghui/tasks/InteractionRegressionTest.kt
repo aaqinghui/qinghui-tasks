@@ -217,6 +217,10 @@ class InteractionRegressionTest {
             }
         }
 
+        compose.onNodeWithTag("quick-add-tags").performClick()
+        compose.onNodeWithText("＋ 新建标签").performClick()
+        compose.onNodeWithText("新建标签").assertIsDisplayed()
+        compose.onNodeWithText("取消").performClick()
         compose.onNodeWithTag("quick-add-checklist").performClick()
         compose.onNodeWithTag("quick-checklist-sheet").assertIsDisplayed()
         compose.onNodeWithTag("quick-checklist-add").performClick()
@@ -260,7 +264,19 @@ class InteractionRegressionTest {
                 )
             }
         }
-        compose.onNodeWithContentDescription("待办").performClick()
+        val project = compose.onNodeWithTag("editor-list-anchor")
+        val priority = compose.onNodeWithTag("editor-priority-anchor")
+        val menu = compose.onNodeWithTag("editor-header-menu")
+        project.performClick()
+        menu.assertIsDisplayed()
+        priority.performClick()
+        compose.onNodeWithText("高").assertIsDisplayed()
+        priority.performClick()
+        menu.assertDoesNotExist()
+        project.performClick()
+        project.performClick()
+        menu.assertDoesNotExist()
+        compose.onNodeWithTag("editor-add-checklist").assertHasClickAction().performClick()
         compose.onNodeWithText("待办事项").assertIsDisplayed()
     }
 
@@ -491,8 +507,10 @@ class InteractionRegressionTest {
                 )
             }
         }
-        compose.onNodeWithText("不重复").performClick()
+        compose.onNodeWithContentDescription("重复设置").performClick()
+        compose.onNodeWithContentDescription("重复任务说明").performClick()
         compose.onNodeWithText("按日期动态生成，不会提前创建未来任务").assertIsDisplayed()
+        compose.onNodeWithText("知道了").performClick()
         compose.onNodeWithText("每周").performClick()
         compose.onNodeWithText("重复间隔").assertIsDisplayed()
         compose.onNodeWithText("星期").assertIsDisplayed()
@@ -643,7 +661,8 @@ class InteractionRegressionTest {
         }
 
         compose.onNodeWithContentDescription("更多设置").performClick()
-        compose.onNodeWithText("更多设置 · 本次").assertIsDisplayed()
+        compose.onNodeWithText("更多属性").performClick()
+        compose.onNodeWithText("本次任务属性").assertIsDisplayed()
         compose.onNodeWithTag("editor-save-task").assertIsDisplayed()
         compose.onNodeWithText("跳过本次").performClick()
         compose.onNodeWithText("这只会跳过当前日期的一次重复任务，其他日期不受影响。").assertIsDisplayed()
@@ -1036,7 +1055,7 @@ class InteractionRegressionTest {
         compose.onNodeWithText("Region").assertIsDisplayed()
         compose.onNodeWithText("Access Key ID").assertIsDisplayed()
         compose.onNodeWithText("Secret Access Key（留空保留已保存值）").assertIsDisplayed()
-        compose.onNodeWithText("清除配置").performClick()
+        compose.onNodeWithText("清除配置").performScrollTo().assertIsDisplayed().performClick()
         compose.onNodeWithText("清除 S3 配置？").assertIsDisplayed()
         compose.onNodeWithText("清除").performClick()
         compose.runOnIdle { assertEquals(1, cleared) }

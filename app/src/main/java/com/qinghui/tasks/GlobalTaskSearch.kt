@@ -180,7 +180,7 @@ internal fun SearchInputAndScope(
     onScope: ((Boolean) -> Unit)?,
 ) {
     if (onScope == null) {
-        HeaderSearchField(query, onQuery, autoFocus = query.isBlank())
+        HeaderSearchField(query, onQuery, hint = if (allLists) "任务、清单或标签" else "搜索当前范围", autoFocus = query.isBlank())
         return
     }
     val preferInline = qhLayout(QhLayout.Search) == "inline"
@@ -192,12 +192,12 @@ internal fun SearchInputAndScope(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs),
             ) {
-                HeaderSearchField(query, onQuery, autoFocus = query.isBlank(), modifier = Modifier.weight(1f), compact = true)
+                HeaderSearchField(query, onQuery, hint = if (allLists) "任务、清单或标签" else "搜索当前范围", autoFocus = query.isBlank(), modifier = Modifier.weight(1f), compact = true)
                 SearchScopeControl(allLists, Canvas, Modifier.width(154.dp), onScope)
             }
         } else {
             Column {
-                HeaderSearchField(query, onQuery, autoFocus = query.isBlank())
+                HeaderSearchField(query, onQuery, hint = if (allLists) "任务、清单或标签" else "搜索当前范围", autoFocus = query.isBlank())
                 SearchScopeControl(allLists, Canvas, Modifier.padding(horizontal = QhSpacing.md, vertical = QhSpacing.xs), onScope)
             }
         }
@@ -235,7 +235,7 @@ internal fun GlobalTaskSearchScreen(
         SearchInputAndScope(query, state.allLists, onQuery) { state.allLists = it }
         val current = result
         when {
-            query.isBlank() -> SearchMessage("输入任务、清单或标签名称")
+            query.isBlank() -> Unit
             current == null -> SearchMessage("正在查找…")
             current.tasks.isEmpty() && current.projects.isEmpty() && current.tags.isEmpty() ->
                 SearchMessage("没有找到结果")

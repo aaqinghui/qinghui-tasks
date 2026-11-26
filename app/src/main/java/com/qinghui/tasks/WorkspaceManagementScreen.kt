@@ -411,9 +411,6 @@ private fun ManagementTagSection(
                             }
                         }
                     }
-                    if (project.tags.isEmpty()) {
-                        Text("暂无标签", color = Muted, style = MaterialTheme.typography.bodySmall)
-                    }
                 }
             }
         }

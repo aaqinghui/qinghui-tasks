@@ -195,6 +195,7 @@ internal fun HeaderSearchField(
     autoFocus: Boolean = true,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    hint: String = "搜索任务",
 ) {
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
@@ -208,7 +209,7 @@ internal fun HeaderSearchField(
         onValueChange = onQueryChange,
         modifier = modifier.fillMaxWidth().padding(horizontal = if (compact) 0.dp else 16.dp, vertical = 8.dp)
             .focusRequester(focusRequester).testTag("header-search-input"),
-        placeholder = { Text("搜索任务") },
+        placeholder = { Text(hint) },
         leadingIcon = if (compact) null else ({ Icon(Icons.Filled.Search, contentDescription = null, tint = Muted) }),
         trailingIcon = if (query.isNotBlank()) {
             {

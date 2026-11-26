@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import com.qinghui.tasks.design.QhInfoButton
 import com.qinghui.tasks.design.QhIcons as Icons
 import com.qinghui.tasks.design.QhButton as Button
 import com.qinghui.tasks.design.QhDatePickerDialog
@@ -173,14 +174,8 @@ internal fun RepeatSettingsSheet(
                         Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("重复", color = Ink, style = MaterialTheme.typography.titleLarge)
-                            Text(
-                                "按日期动态生成，不会提前创建未来任务",
-                                color = Muted,
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                        }
+                        Text("重复", modifier = Modifier.weight(1f), color = Ink, style = MaterialTheme.typography.titleLarge)
+                        QhInfoButton("重复任务说明", "按日期动态生成，不会提前创建未来任务")
                         IconButton(onClick = onDismiss) {
                             Icon(Icons.Filled.Close, contentDescription = "关闭重复设置", tint = MutedStrong)
                         }

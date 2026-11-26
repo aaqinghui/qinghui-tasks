@@ -245,7 +245,7 @@ internal fun CalendarFilterSheet(
                                     )
                                 }
                             }
-                                    "tag" -> CalendarFilterSection("标签") {
+                                    "tag" -> if (tagOptions.isNotEmpty()) CalendarFilterSection("标签") {
                                 CalendarFilterChip(
                                     label = "全部标签",
                                     selected = tagId == "全部",
@@ -258,13 +258,6 @@ internal fun CalendarFilterSheet(
                                         selected = tagId == tag.id,
                                         onClick = { tagId = tag.id },
                                         modifier = Modifier.testTag("calendar-filter-tag-${tag.id}"),
-                                    )
-                                }
-                                if (tagOptions.isEmpty()) {
-                                    Text(
-                                        "当前清单暂无标签",
-                                        color = MutedStrong,
-                                        style = MaterialTheme.typography.bodySmall,
                                     )
                                 }
                             }

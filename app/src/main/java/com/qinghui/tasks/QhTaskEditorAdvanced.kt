@@ -329,13 +329,7 @@ internal fun QhTaskEditorTagDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val tags = project?.tags.orEmpty()
-                if (tags.isEmpty()) {
-                    Text(
-                        "当前清单还没有标签，可以在下面新建。",
-                        color = Muted,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                } else {
+                if (tags.isNotEmpty()) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),

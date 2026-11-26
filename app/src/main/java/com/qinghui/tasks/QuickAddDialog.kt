@@ -4,6 +4,7 @@ import com.qinghui.tasks.appearance.qhQuickUsesWideAction
 import com.qinghui.tasks.appearance.QhRole
 import com.qinghui.tasks.appearance.qhStyle
 import android.view.WindowManager
+import androidx.core.view.WindowCompat
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -16,6 +17,11 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import com.qinghui.tasks.design.QhIcons as Icons
 import com.qinghui.tasks.design.QhIcon as Icon
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -122,14 +128,6 @@ internal fun QuickAddDialog(
     val titleFocusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
-    val view = LocalView.current
-    DisposableEffect(view) {
-        (view.parent as? DialogWindowProvider)?.window?.apply {
-            setWindowAnimations(0)
-            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        }
-        onDispose { }
-    }
     val sheetOffset = remember { Animatable(24f) }
     LaunchedEffect(Unit) {
         titleFocusRequester.requestFocus()
@@ -228,6 +226,14 @@ internal fun QuickAddDialog(
             decorFitsSystemWindows = false,
         ),
     ) {
+        val dialogView = LocalView.current
+        SideEffect {
+            val window = (dialogView.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+            window.setWindowAnimations(0)
+            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            // The modal scrim darkens the status bar in both app themes.
+            WindowCompat.getInsetsController(window, dialogView).isAppearanceLightStatusBars = false
+        }
         Box(
             Modifier.fillMaxSize().background(Color(0x55000000)).clickable(
                 interactionSource = scrimInteraction,
@@ -242,7 +248,7 @@ internal fun QuickAddDialog(
                     .testTag("quick-add-sheet")
                     .graphicsLayer { translationY = sheetOffset.value.dp.toPx() }
                     .clickable(interactionSource = sheetInteraction, indication = null, onClick = {}),
-                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                shape = RoundedCornerShape(topStart = corner, topEnd = corner),
                 color = Surface,
                 shadowElevation = 2.dp,
             ) {
@@ -325,7 +331,7 @@ internal fun QuickAddDialog(
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        QuickAddIconAction(
+                        TaskToolButton(
                             icon = Icons.Filled.CalendarMonth,
                             value = scheduleValue,
                             contentDescription = if (scheduleValue.isBlank()) {
@@ -341,7 +347,7 @@ internal fun QuickAddDialog(
                             showDateTimeSheet = true
                         }
                         Box {
-                            QuickAddIconAction(
+                            TaskToolButton(
                                 icon = Icons.Filled.Flag,
                                 contentDescription = "优先级，${
                                     if (effectivePriority == TaskPriority.NONE) "未设置" else effectivePriority.label
@@ -370,7 +376,7 @@ internal fun QuickAddDialog(
                             }
                         }
                         Box {
-                            QuickAddIconAction(
+                            TaskToolButton(
                                 icon = Icons.AutoMirrored.Filled.Label,
                                 contentDescription = "标签，${
                                     selectedTags.joinToString("、") { it.name }.ifBlank { "未选择" }
@@ -384,32 +390,25 @@ internal fun QuickAddDialog(
                                 onDismissRequest = { tagMenuExpanded = false },
                                 modifier = Modifier.heightIn(max = 360.dp),
                             ) {
-                                if (tagOptions.isEmpty()) {
+                                tagOptions.forEach { tag ->
                                     DropdownMenuItem(
-                                        text = { Text("此清单还没有标签") },
-                                        onClick = { tagMenuExpanded = false; showNewTagDialog = true },
-                                    )
-                                } else {
-                                    tagOptions.forEach { tag ->
-                                        DropdownMenuItem(
-                                            text = { Text(if (tag.id in tagIds) "✓ #${tag.name}" else "#${tag.name}") },
-                                            onClick = {
-                                                suppressParsedTags = true
-                                                tagIdsJson = TaskTagIds.encode(
-                                                    if (tag.id in tagIds) tagIds - tag.id else tagIds + tag.id,
-                                                )
-                                            },
-                                        )
-                                    }
-                                    DropdownMenuItem(
-                                        text = { Text("＋ 新建标签") },
-                                        onClick = { tagMenuExpanded = false; showNewTagDialog = true },
+                                        text = { Text(if (tag.id in tagIds) "✓ #${tag.name}" else "#${tag.name}") },
+                                        onClick = {
+                                            suppressParsedTags = true
+                                            tagIdsJson = TaskTagIds.encode(
+                                                if (tag.id in tagIds) tagIds - tag.id else tagIds + tag.id,
+                                            )
+                                        },
                                     )
                                 }
+                                DropdownMenuItem(
+                                    text = { Text("＋ 新建标签") },
+                                    onClick = { tagMenuExpanded = false; showNewTagDialog = true },
+                                )
                             }
                         }
                         Box {
-                            QuickAddIconAction(
+                            TaskToolButton(
                                 icon = Icons.Filled.FolderOpen,
                                 contentDescription = "清单，${projectDisplayName(selectedProject)}",
                                 active = selectedProject.id != "inbox",
@@ -435,7 +434,7 @@ internal fun QuickAddDialog(
                                 }
                             }
                         }
-                        QuickAddIconAction(
+                        TaskToolButton(
                             icon = Icons.Filled.Checklist,
                             value = checklistItems.size.takeIf { it > 0 }?.toString().orEmpty(),
                             contentDescription = if (checklistItems.isEmpty()) {
@@ -448,7 +447,7 @@ internal fun QuickAddDialog(
                             onClick = { showChecklistEditor = true },
                         )
                         Box {
-                            QuickAddIconAction(
+                            TaskToolButton(
                                 icon = Icons.Filled.MoreVert,
                                 contentDescription = "更多属性",
                                 modifier = Modifier.testTag("quick-add-more"),
@@ -608,8 +607,9 @@ internal fun QuickAddActionChip(label: String, selected: Boolean, icon: ImageVec
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun QuickAddIconAction(
+internal fun TaskToolButton(
     icon: ImageVector,
     contentDescription: String,
     modifier: Modifier = Modifier,
@@ -620,34 +620,41 @@ private fun QuickAddIconAction(
 ) {
     val style = qhStyle(QhRole.Icon)
     val interactionSource = remember { MutableInteractionSource() }
-    Row(
-        modifier = modifier
-            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-            .clip(style.shape(14.dp))
-            .pressScale(interactionSource, pressedScale = 0.94f)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
-            )
-            .padding(horizontal = style.space(7.dp), vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+        tooltip = { PlainTooltip { Text(contentDescription) } },
+        state = rememberTooltipState(),
     ) {
-        Icon(
-            icon,
-            contentDescription = contentDescription,
-            tint = style.accent?.emphasis ?: tint ?: if (active) Blue else MutedStrong,
-            modifier = Modifier.size(22.dp),
-        )
-        if (value.isNotBlank()) {
-            Text(
-                value,
-                color = if (active) Blue else MutedStrong,
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        Row(
+            modifier = modifier
+                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                .clip(style.shape(14.dp))
+                .pressScale(interactionSource, pressedScale = 0.94f)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    role = androidx.compose.ui.semantics.Role.Button,
+                    onClick = onClick,
+                )
+                .padding(horizontal = style.space(7.dp), vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                icon,
+                contentDescription = contentDescription,
+                tint = style.accent?.emphasis ?: tint ?: if (active) Blue else MutedStrong,
+                modifier = Modifier.size(22.dp),
             )
+            if (value.isNotBlank()) {
+                Text(
+                    value,
+                    color = if (active) Blue else MutedStrong,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

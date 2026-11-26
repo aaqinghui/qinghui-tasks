@@ -16,6 +16,19 @@ import java.time.ZoneId
 
 class WeeklyReviewProjectionTest {
     @Test
+    fun weekLabelShowsOnlyTheDatePartsNeededToIdentifyBothEnds() {
+        val today = LocalDate.of(2026, 11, 26)
+        fun week(start: String): String {
+            val date = LocalDate.parse(start)
+            return reviewWeekLabel(date, date.plusDays(6), today)
+        }
+        assertEquals("11月23日 – 29日", week("2026-11-23"))
+        assertEquals("11月30日 – 12月6日", week("2026-11-30"))
+        assertEquals("12月28日 – 2027年1月3日", week("2026-12-28"))
+        assertEquals("2025年11月24日 – 30日", week("2025-11-24"))
+    }
+
+    @Test
     fun weekUsesCompletionTimeIncludingMovedRepeatInstancesAndPendingPlans() {
         val monday = LocalDate.parse("2026-11-23")
         val zone = ZoneId.of("Asia/Shanghai")
