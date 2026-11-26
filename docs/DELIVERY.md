@@ -1,5 +1,11 @@
 # 清辉清单交付说明
 
+## 安卓功能批次的试用包
+
+在 `android` 分支为本批递增版本码，把 `:app:assembleTrial` 加入本批 Gradle 构建。成品为
+`app/build/outputs/apk/trial/app-trial.apk`。沿用 `com.qinghui.tasks.trial` 和上一试用版签名，方便手机直接覆盖更新。
+负责人把同一成品命名为 `清辉清单试用-<版本号>-<版本码>.apk`，随功能结果附到原需求飞书话题，核对文件回执。
+
 ## Android 1.3.0 手机试用
 
 推荐试用包为 `清辉清单试用-1.3.0-21.apk`，版本 `1.3.0`、`versionCode 21`，支持 Android 8.0 及以上。包名为 `com.qinghui.tasks.trial`，可以和原版并存，两者分别保存本地任务。打开「今天 → 安排今天」可体验手选和排序。 [本批八项功能](adr/0002-personal-planning.md)
