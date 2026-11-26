@@ -7,6 +7,7 @@
 涉及界面时，新会话先看[全局布局 v2 交互稿](design/layout-preview-v2.html)和[界面设计手册](design/ui-guide.html)，再读
 [页面规范](docs/DESIGN.md)、[跨端组件契约](docs/CROSS_PLATFORM_UI.md)及[设计令牌](design/tokens.json)。
 新建、改版和评审页面都先读[文案、层级与弹出操作](docs/DESIGN.md#ui-copy-and-interaction)，再按受影响页面列出必留信息和重复提示。
+新增导航入口时，按[页面关系与转场](docs/DESIGN.md#navigation-motion)标明来源、呈现类型、进入和返回方式，记录返回中途取消后的页面、焦点和滚动位置。
 负责人先明确入口、布局、组件、交互状态与返回，再分派平台实现。既有设计直接引用手册页码与提交；
 新增页面或改变设计时，负责人先在 main 补上规则和可看的示意图，然后将同一版本交给两端。
 新增页面和组件在[外观目录](design/layout-v2.json)登记所属页面、可移动区块或控件角色，两端从已应用的主题读取样式和排布。检查整套切换、单页例外与恢复继承时使用实际产品入口。

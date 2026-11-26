@@ -189,6 +189,31 @@
     footer { border-top: 1px solid var(--line); padding-top: 8px; margin-top: auto; font-size: 11px; color: var(--caption); }
     main { margin-bottom: 17px; }
     a { color: #273f96; }
+
+    .motion-sequence { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:11px; }
+    .motion-viewport { position:relative; isolation:isolate; height:134px; overflow:hidden; border-radius:12px; background:var(--canvas); box-shadow:inset 0 0 0 1px var(--line); }
+    .motion-panel { position:absolute; inset:0; padding:12px; background:#edf1f9; }
+    .motion-panel > b { display:block; margin-bottom:10px; font-size:14px; }
+    .motion-panel > span { display:block; padding:6px 8px; margin-top:5px; background:white; border-radius:6px; font-size:11px; white-space:nowrap; }
+    .motion-child { background:#fff; box-shadow:-1px 0 0 var(--line); }
+    .motion-child > span { background:var(--canvas); }
+    .motion-start .motion-child { transform:translateX(100%); }
+    .motion-mid .motion-parent { transform:translateX(-13.75%); }
+    .motion-mid .motion-child { transform:translateX(45%); }
+    .motion-end .motion-parent { transform:translateX(-25%); }
+    .motion-live { display:grid; grid-template-columns:minmax(150px,1.1fr) 1fr; align-items:center; gap:16px; margin-top:15px; }
+    .motion-live .motion-viewport { touch-action:pan-y; user-select:none; }
+    .motion-live .motion-panel { transition:transform 260ms ease-in-out; }
+    .motion-live .dragging .motion-panel { transition:none; }
+    .motion-live button { font:inherit; font-size:13px; border:0; border-radius:8px; padding:9px 14px; color:white; background:#3857c9; cursor:pointer; }
+    .motion-live button:focus-visible { outline:3px solid var(--ink); outline-offset:3px; }
+    @media (prefers-reduced-motion:reduce) { .motion-live .motion-panel { transition:none; } }
+    @media print { .motion-live { display:none; } }
+    @media screen and (max-width:540px) {
+      .motion-sequence { gap:6px; }
+      .motion-panel { padding:8px 5px; }
+      .motion-panel > span { padding:5px 3px; }
+    }
     @page { size: 180mm 235mm; margin: 0; }
     @media print {
       html, body { background: white; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
@@ -241,7 +266,7 @@
       </table>
     </div>
   </main>
-  <footer><span>清辉清单 · 界面设计手册　2026.11.26</span><span>布局　1 / 9</span></footer>
+  <footer><span>清辉清单 · 界面设计手册　2026.11.26</span><span>布局　1 / 10</span></footer>
 </section>
 
 <section class="sheet" aria-labelledby="p2">
@@ -272,7 +297,7 @@
       <div class="night"><b>深色四象限</b><div class="swatches"><i style="background:var(--red-soft)"></i><i style="background:var(--brand-soft)"></i><i style="background:var(--amber-soft)"></i><i style="background:var(--green-soft)"></i></div></div>
     </div>
   </main>
-  <footer><span>清辉清单 · 界面设计手册</span><span>四象限　2 / 9</span></footer>
+  <footer><span>清辉清单 · 界面设计手册</span><span>四象限　2 / 10</span></footer>
 </section>
 
 <section class="sheet" aria-labelledby="p3">
@@ -309,7 +334,7 @@
       <div><h2>空态与单条结果</h2><p class="body-text">输入框写明能查的对象。没有命中时显示结果状态，保留查询和范围。单条命中也显示标题和来源。</p></div>
     </div>
   </main>
-  <footer><span>清辉清单 · 界面设计手册</span><span>搜索　3 / 9</span></footer>
+  <footer><span>清辉清单 · 界面设计手册</span><span>搜索　3 / 10</span></footer>
 </section>
 
 <section class="sheet" aria-labelledby="p4">
@@ -339,7 +364,7 @@
     </div>
     <div class="section callout">长标题和 200% 字号时先允许文字换行，再增高容器。操作名称和所属清单不能因固定高度而消失。</div>
   </main>
-  <footer><span>清辉清单 · 界面设计手册</span><span>组件状态　4 / 9</span></footer>
+  <footer><span>清辉清单 · 界面设计手册</span><span>组件状态　4 / 10</span></footer>
 </section>
 
 <section class="sheet" aria-labelledby="p5">
@@ -366,7 +391,7 @@
       <div class="card confirm"><div class="copy"><b>删除任务？</b><small>「准备周会」将移到最近删除。</small></div><span class="button secondary">取消</span><span class="button danger">删除任务</span></div>
     </div>
   </main>
-  <footer><span>清辉清单 · 界面设计手册</span><span>菜单与弹窗　5 / 9</span></footer>
+  <footer><span>清辉清单 · 界面设计手册</span><span>菜单与弹窗　5 / 10</span></footer>
 </section>
 
 <section class="sheet handoff" aria-labelledby="p6">
@@ -397,7 +422,7 @@
       </table>
     </div>
   </main>
-  <footer><span>清辉清单 · 界面设计手册</span><span>设计交接　6 / 9</span></footer>
+  <footer><span>清辉清单 · 界面设计手册</span><span>设计交接　6 / 10</span></footer>
 </section>
 <section class="sheet" aria-labelledby="p7">
   <header>
@@ -422,7 +447,7 @@
     </table></div>
     <div class="section callout">场景、控件及可移动区块见 <a href="layout-v2.json">布局目录</a>。<a href="layout-preview-v2.html">历史主题规则对照</a>可用于检查旧主题。</div>
   </main>
-  <footer><span>清辉清单 · 界面设计手册</span><span>全局外观　7 / 9</span></footer>
+  <footer><span>清辉清单 · 界面设计手册</span><span>全局外观　7 / 10</span></footer>
 </section>
 <section class="sheet" aria-labelledby="p8">
   <header>
@@ -452,7 +477,7 @@
       <tr><th>临时筛选</th><td>在收集箱，把「筛选 · 收集箱」放在同一个可点控件里。普通清单从更多菜单调整临时条件。</td></tr>
     </table></div>
   </main>
-  <footer><span>清辉清单 · 界面设计手册</span><span>筛选器管理　8 / 9</span></footer>
+  <footer><span>清辉清单 · 界面设计手册</span><span>筛选器管理　8 / 10</span></footer>
 </section>
 <section class="sheet" aria-labelledby="p9">
   <header><div class="mast"><span class="mark"><i>✓</i>清辉清单</span><span>任务 / 详情</span></div>
@@ -463,11 +488,74 @@
     <figure><div class="surface v2-demo"><div class="bar"><strong>周末计划</strong><img src="icons/svg/more_vertical.svg" class="ic" alt="更多"></div><h3>果园观察记录</h3><p class="body-text">上午沿东侧小径查看了三棵果树。向阳的一侧已经转色，背阴处还需要些时间。</p><p class="body-text">下周再来时带上记录本，对照同一枝上的变化。</p><div class="group-label">待办</div><div class="form-line"><span class="check"></span>给东侧果树拍照</div></div><figcaption>向上拖，顶缘随手指移动。全屏后继续滚动正文，键盘保持收起。</figcaption></figure>
   </div><div class="section"><h2>动作与反馈</h2><table class="guide-table">
     <tr><th>打开任务</th><td>面板从底部滑入，按内容定高。上拖、停住、回拖时，顶缘跟随手指。松手后展开或收回，点把手也可全屏。</td></tr>
-    <tr><th>修改与返回</th><td>点标题或正文才出现光标和键盘，保存回到来源。关闭已修改的任务时，可以继续编辑或放弃修改。</td></tr>
+    <tr><th>修改与返回</th><td>点中文字后保留选中的字符位置。键盘升起或改变高度时，让这一行完整露在工具栏上方。保存回到来源。关闭已修改的任务时，可以继续编辑或放弃修改。</td></tr>
     <tr><th>今天的安排</th><td>日期与待完成数相邻，右侧直接安排今天。「每周回顾」进入更多菜单，任务列表紧接页头。</td></tr>
     <tr><th>开关</th><td>开启时用品牌色轨道和浅色圆点，关闭时转为中性。开、关的位置和读屏状态同步变化。</td></tr>
   </table></div></main>
-  <footer><span>清辉清单 · 界面设计手册</span><span>任务详情　9 / 9</span></footer>
+  <footer><span>清辉清单 · 界面设计手册</span><span>任务详情　9 / 10</span></footer>
 </section>
+
+<section class="sheet" aria-labelledby="p10">
+  <header><div class="mast"><span class="mark"><i>✓</i>清辉清单</span><span>导航 / 页面转场</span></div>
+    <h1 id="p10">设置子页怎样进入和返回</h1>
+    <p>「设置 → 外观」和「设置 → 外部日历订阅」都是进入下一级。五个整屏子页共用这条进退路径。</p></header>
+  <main>
+    <div class="motion-sequence"><figure><div aria-hidden="true" class="motion-viewport motion-start"><div class="motion-parent motion-panel"><b>设置</b><span>外观</span><span>底栏页面</span></div><div class="motion-child motion-panel"><b>‹　外观</b><span>显示模式</span><span>品牌色</span></div></div><figcaption>起点 · 设置页</figcaption></figure><figure><div aria-hidden="true" class="motion-viewport motion-mid"><div class="motion-parent motion-panel"><b>设置</b><span>外观</span><span>底栏页面</span></div><div class="motion-child motion-panel"><b>‹　外观</b><span>显示模式</span><span>品牌色</span></div></div><figcaption>中间 · 两页同时移动</figcaption></figure><figure><div aria-hidden="true" class="motion-viewport motion-end"><div class="motion-parent motion-panel"><b>设置</b><span>外观</span><span>底栏页面</span></div><div class="motion-child motion-panel"><b>‹　外观</b><span>显示模式</span><span>品牌色</span></div></div><figcaption>终点 · 外观页</figcaption></figure></div>
+    <div class="motion-live">
+      <div id="motion-demo" class="motion-viewport" aria-hidden="true"><div class="motion-parent motion-panel"><b>设置</b><span>外观</span><span>底栏页面</span></div><div class="motion-child motion-panel"><b>‹　外观</b><span>显示模式</span><span>品牌色</span></div></div>
+      <div><button id="motion-action" type="button">打开外观</button><p class="body-text" style="margin-top:8px">也可以在外观页向右拖动，停在半途或拉回。</p></div>
+    </div>
+    <div class="section"><h2>两页如何一起移动</h2><dl class="rules">
+      <div><dt>进入与返回</dt><dd>子页从右侧进入，父页同时向左退让约四分之一屏。点返回时，两页沿原路复位。通过底栏「我的」进入时，返回「我的」。</dd></div>
+      <div><dt>手势与取消</dt><dd>支持系统边缘返回进度时，手指控制两页位置。中途撤回，原表单和滚动位置保留。关闭系统动画时直接抵达目的页。</dd></div>
+    </dl></div>
+    <div class="section"><h2>新页面如何选择</h2><table class="guide-table">
+      <tr><th>父子页</th><td>设置子页、管理详情使用水平推入。箭头返回与系统返回共用一次退栈。</td></tr>
+      <tr><th>主分区与日期</th><td>任务、矩阵等底栏分区即时切换。相邻月份借助跟手分页表示日期连续。</td></tr>
+      <tr><th>详情与录入</th><td>面板从底部升起，关闭时向下退。可展开的任务详情支持停住、回拖和吸附。</td></tr>
+      <tr><th>菜单与确认</th><td>菜单贴近发起按钮，确认框原位淡入淡出，关闭后焦点交回发起控件。</td></tr>
+    </table></div>
+  </main>
+  <footer><span>清辉清单 · 界面设计手册</span><span>设置子页转场　10 / 10</span></footer>
+</section>
+
+<script>
+(() => {
+  const demo = document.getElementById('motion-demo');
+  const action = document.getElementById('motion-action');
+  const parent = demo.querySelector('.motion-parent');
+  const child = demo.querySelector('.motion-child');
+  let shown = false, progress = 0, startX = null, startProgress = 0;
+  function render(value) {
+    progress = Math.max(0, Math.min(1, value));
+    parent.style.transform = 'translateX(' + (-25 * progress) + '%)';
+    child.style.transform = 'translateX(' + (100 * (1 - progress)) + '%)';
+  }
+  function settle(open) {
+    shown = open;
+    startX = null;
+    demo.classList.remove('dragging');
+    render(open ? 1 : 0);
+    action.textContent = open ? '返回设置' : '打开外观';
+  }
+  action.addEventListener('click', () => settle(!shown));
+  demo.addEventListener('pointerdown', (event) => {
+    if (!event.isPrimary || !shown || event.button !== 0) return;
+    startProgress = 1 - new DOMMatrixReadOnly(getComputedStyle(child).transform).m41 / demo.clientWidth;
+    startX = event.clientX;
+    demo.setPointerCapture(event.pointerId);
+    demo.classList.add('dragging');
+    render(startProgress);
+  });
+  demo.addEventListener('pointermove', (event) => {
+    if (event.isPrimary && startX !== null) render(startProgress - (event.clientX - startX) / demo.clientWidth);
+  });
+  demo.addEventListener('pointerup', (event) => {
+    if (event.isPrimary && startX !== null) settle(progress >= 0.5);
+  });
+  demo.addEventListener('pointercancel', () => { if (startX !== null) settle(true); });
+  settle(false);
+})();
+</script>
 </body>
 </html>
