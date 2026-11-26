@@ -2,6 +2,7 @@ package com.qinghui.tasks
 
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTestTag
@@ -47,6 +48,8 @@ class AppearanceInteractionTest {
     @After
     fun restorePreferences() {
         if (::previous.isInitialized) runBlocking {
+            preferences.applyAppearance(previous.appearance.copy(mode = previous.themeMode, brand = previous.themePalette),
+                previous.textSize, previous.dynamicColor)
             preferences.applyAppearance(previous.appearance, previous.textSize, previous.dynamicColor)
         }
     }
@@ -113,6 +116,25 @@ class AppearanceInteractionTest {
 
         runBlocking { preferences.applyAppearance(AppearanceConfig(), previous.textSize, previous.dynamicColor) }
         compose.waitUntil(5_000) { compose.onNodeWithTag("matrix-board").isDisplayed() }
+    }
+
+    @Test
+    fun profileShowsSettingsGridAndDirectAppearanceOptions() {
+        compose.onNodeWithTag("nav-Profile").performClick()
+        compose.onNodeWithText("月视图显示").assertIsDisplayed()
+        compose.onNodeWithText("外观").performClick()
+        compose.onNodeWithText("紧凑布局").assertDoesNotExist()
+        compose.onNodeWithText("深色").performClick().assertIsSelected()
+        compose.onNodeWithText("大号").performClick().assertIsSelected()
+        compose.onNodeWithText("海松青").performClick().assertIsSelected()
+        assertNull(readSettings().appearance.brand)
+        compose.onNodeWithText("应用").performClick()
+        compose.waitUntil(5_000) { readSettings().themePalette == ThemePalette.Ocean }
+        assertEquals(ThemeMode.Dark, readSettings().themeMode)
+        assertEquals(AppTextSize.Large, readSettings().textSize)
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.onNodeWithTag("nav-Profile").assertIsSelected()
+        compose.onNodeWithText("底栏页面").assertIsDisplayed()
     }
 
     private fun readSettings(): AppSettings = runBlocking { preferences.settings.first() }

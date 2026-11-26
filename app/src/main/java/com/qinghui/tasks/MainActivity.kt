@@ -1049,6 +1049,7 @@ private fun QinghuiApp(
         }
         MainSection.Matrix -> "matrix"
         MainSection.Calendar -> "calendar"
+        MainSection.Profile -> "settings"
     }
     DrawerNavigationHost(
         navigation = drawerNav,
@@ -1136,7 +1137,9 @@ private fun QinghuiApp(
         } },
     ) {
     Scaffold(
-        modifier = Modifier.hidePlanningPageBackground(planning.hasOpenPage || templates.browsing || globalSearchVisible),
+        modifier = Modifier.hidePlanningPageBackground(
+            planning.hasOpenPage || templates.browsing || globalSearchVisible || settingsShellState.navigation.isOpen || showCompletedTasks,
+        ),
         containerColor = Canvas,
         contentWindowInsets = if (visibleMainSections.size <= 1) {
             WindowInsets.navigationBars
@@ -1157,6 +1160,7 @@ private fun QinghuiApp(
                                 MainSection.Tasks -> Icons.Outlined.Checklist
                                 MainSection.Matrix -> Icons.Outlined.GridView
                                 MainSection.Calendar -> Icons.Outlined.CalendarMonth
+                                MainSection.Profile -> Icons.Outlined.Person
                             },
                             testTag = "nav-${section.name}",
                         )
@@ -1170,7 +1174,7 @@ private fun QinghuiApp(
             }
         },
         floatingActionButton = {
-            if (!organization.selecting && (mainSection != MainSection.Calendar || !calendarDayExpanded)) {
+            if (!organization.selecting && mainSection != MainSection.Profile && (mainSection != MainSection.Calendar || !calendarDayExpanded)) {
                 QhAppearanceScene(sectionScene(mainSection)) { FloatingActionButton(
                     shape = qhFabShape(mainSection == MainSection.Calendar && calendarViewMode == CalendarViewMode.Month),
                     onClick = {
@@ -1199,11 +1203,17 @@ private fun QinghuiApp(
                     !drawerVisible,
             ) { activeSection ->
                 val currentTasks = when (activeSection) {
+                    MainSection.Profile -> emptyList()
                     MainSection.Tasks -> scopedTaskPageTasks
                     MainSection.Matrix -> matrixPageTasks
                     MainSection.Calendar -> if (calendarQuery.isEmpty()) calendarPageTasks else calendarSearchResults.orEmpty()
                 }
                 QhAppearanceScene(sectionScene(activeSection)) { when (activeSection) {
+                    MainSection.Profile -> SettingsHome(
+                        profile = true, sync = syncUi,
+                        onNavigate = { scope.launch { drawerState.open() } },
+                        onOpen = { settingsShellState.dispatch(SettingsNavigationAction.OpenHomeItem(it, fromProfile = true)) },
+                    )
                     MainSection.Tasks -> {
                     Column(Modifier.fillMaxSize()) {
                         val ordinaryList = taskTab == TaskTab.Lists && !searchOpen && !organization.selecting && activeSavedFilter == null

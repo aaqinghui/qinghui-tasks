@@ -103,6 +103,8 @@ private fun paletteSeed(palette: ThemePalette): PaletteSeed = when (palette) {
     )
 }
 
+internal val ThemePalette.brandSwatch: Color get() = paletteSeed(this).primary
+
 internal fun semanticColors(palette: ThemePalette, dark: Boolean): QinghuiColors {
     val seed = paletteSeed(palette)
     return if (dark) {

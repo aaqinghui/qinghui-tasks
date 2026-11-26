@@ -66,6 +66,7 @@ internal object QhIcons {
     }
 
     object Outlined {
+        val Person: ImageVector = qhStrokeIcon("person", "M12 3.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7ZM4.5 20v-1a7.5 5.5 0 0 1 15 0v1")
         val CalendarMonth: ImageVector = QhCalendar
         val Checklist: ImageVector = QhList
         val GridView: ImageVector = QhMatrix

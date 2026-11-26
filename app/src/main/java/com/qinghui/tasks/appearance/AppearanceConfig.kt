@@ -46,6 +46,8 @@ internal data class AppearanceConfig(
     val global: AppearanceLayer = AppearanceLayer(),
     val pages: Map<String, AppearanceLayer> = emptyMap(),
 ) {
+    fun isBareCompactLayout() = preset == "compact" && global == AppearanceLayer() && pages.isEmpty()
+
     fun layer(page: String?) = if (page == null) global else pages[page] ?: AppearanceLayer()
 
     fun editLayer(page: String?, edit: (AppearanceLayer) -> AppearanceLayer): AppearanceConfig {

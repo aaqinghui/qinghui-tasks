@@ -1,6 +1,8 @@
 package com.qinghui.tasks
 
 import android.content.Context
+import androidx.datastore.core.DataMigration
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
@@ -41,6 +43,7 @@ internal enum class MainTabId(val title: String) {
     Tasks("任务"),
     Matrix("矩阵"),
     Calendar("日历"),
+    Profile("我的"),
 }
 
 internal enum class CompletedTasksMode(val title: String, val description: String) {
@@ -80,7 +83,43 @@ internal fun decodeMainTabs(raw: String?): List<MainTabId> {
     return tabs.ifEmpty { MainTabId.entries }
 }
 
-private val Context.appSettingsDataStore by preferencesDataStore(name = "app_settings")
+internal fun upgradeLegacyMainTabs(tabs: List<MainTabId>): List<MainTabId> {
+    val original = setOf(MainTabId.Tasks, MainTabId.Matrix, MainTabId.Calendar)
+    return if (tabs.toSet() == original) tabs + MainTabId.Profile else tabs
+}
+
+private class ProfileSettingsMigration(private val context: Context) : DataMigration<Preferences> {
+    private val migrated = booleanPreferencesKey("profile_home_migrated")
+
+    override suspend fun shouldMigrate(currentData: Preferences) = currentData[migrated] != true
+
+    override suspend fun migrate(currentData: Preferences): Preferences {
+        val next = currentData.toMutablePreferences()
+        currentData[Keys.MAIN_TABS]?.let { raw ->
+            next[Keys.MAIN_TABS] = upgradeLegacyMainTabs(decodeMainTabs(raw)).joinToString(",") { it.name }
+        }
+        currentData[Keys.APPLIED_APPEARANCE]?.let { raw ->
+            val codec = AppearanceCodec(AppearanceCatalog.get(context))
+            try {
+                val old = codec.read(raw)
+                if (old.isBareCompactLayout()) {
+                    next[Keys.APPLIED_APPEARANCE] = codec.write(old.copy(preset = "calm"))
+                }
+            } catch (_: AppearanceFormatException) {
+                // Preserve the original text. The usual reader supplies its fallback.
+            }
+        }
+        next[migrated] = true
+        return next
+    }
+
+    override suspend fun cleanUp() = Unit
+}
+
+private val Context.appSettingsDataStore by preferencesDataStore(
+    name = "app_settings",
+    produceMigrations = { listOf(ProfileSettingsMigration(it)) },
+)
 
 internal class AppPreferences(context: Context) {
     private val appContext = context.applicationContext
@@ -165,16 +204,17 @@ internal class AppPreferences(context: Context) {
         store.edit { it[Keys.CALENDAR_TASK_TEXT_SIZE] = value.name }
     }
 
-    private object Keys {
-        val APPLIED_APPEARANCE = stringPreferencesKey("applied_appearance_v2")
-        val THEME_MODE = stringPreferencesKey("theme_mode")
-        val THEME_PALETTE = stringPreferencesKey("theme_palette")
-        val TEXT_SIZE = stringPreferencesKey("text_size")
-        val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
-        val MAIN_TABS = stringPreferencesKey("main_tabs")
-        val COMPLETED_MODE = stringPreferencesKey("completed_tasks_mode")
-        val CALENDAR_MAX_TASKS_PER_DAY = intPreferencesKey("calendar_max_tasks_per_day")
-        val CALENDAR_TITLE_CHARS = intPreferencesKey("calendar_title_chars")
-        val CALENDAR_TASK_TEXT_SIZE = stringPreferencesKey("calendar_task_text_size")
-    }
+}
+
+private object Keys {
+    val APPLIED_APPEARANCE = stringPreferencesKey("applied_appearance_v2")
+    val THEME_MODE = stringPreferencesKey("theme_mode")
+    val THEME_PALETTE = stringPreferencesKey("theme_palette")
+    val TEXT_SIZE = stringPreferencesKey("text_size")
+    val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
+    val MAIN_TABS = stringPreferencesKey("main_tabs")
+    val COMPLETED_MODE = stringPreferencesKey("completed_tasks_mode")
+    val CALENDAR_MAX_TASKS_PER_DAY = intPreferencesKey("calendar_max_tasks_per_day")
+    val CALENDAR_TITLE_CHARS = intPreferencesKey("calendar_title_chars")
+    val CALENDAR_TASK_TEXT_SIZE = stringPreferencesKey("calendar_task_text_size")
 }

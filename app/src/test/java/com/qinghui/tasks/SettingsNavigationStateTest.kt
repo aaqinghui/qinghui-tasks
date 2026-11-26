@@ -153,4 +153,18 @@ class SettingsNavigationStateTest {
             restoredSettingsNavigation(listOf("SyncAndBackup")),
         )
     }
+
+    @Test
+    fun bothHomeEntrancesRestoreTheirOwnParentAfterNestedNavigation() {
+        for (profile in listOf(false, true)) {
+            val home = if (profile) SettingsNavigationState() else SettingsNavigationState().reduce(SettingsNavigationAction.OpenSettings)
+            val sync = home.reduce(SettingsNavigationAction.OpenHomeItem(SettingsDestination.SyncAndBackup, fromProfile = profile))
+            val http = sync.reduce(SettingsNavigationAction.OpenHttpServer)
+            assertEquals(http, restoredSettingsNavigation(http.stack.map { it.name }))
+            assertEquals(sync, http.reduce(SettingsNavigationAction.Back))
+            assertEquals(home, sync.reduce(SettingsNavigationAction.Back))
+            val account = home.reduce(SettingsNavigationAction.OpenHomeItem(SettingsDestination.HttpServer, fromProfile = profile))
+            assertEquals(home, account.reduce(SettingsNavigationAction.HttpAuthenticationCompleted))
+        }
+    }
 }

@@ -22,11 +22,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.qinghui.tasks.appearance.QhRole
-import com.qinghui.tasks.appearance.qhOrder
 import com.qinghui.tasks.appearance.qhStyle
 import com.qinghui.tasks.design.QhControl
 import com.qinghui.tasks.design.QhRadius
-import com.qinghui.tasks.design.QhRowDivider
 import com.qinghui.tasks.design.QhIcons as Icons
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.qinghui.tasks.design.QhFilterChip as FilterChip
@@ -44,7 +42,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -52,28 +49,24 @@ import androidx.compose.ui.unit.sp
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-internal fun AppSettingsScreen(
+internal fun SettingsOptionsScreen(
+    destination: SettingsDestination,
     settings: AppSettings,
     onBack: () -> Unit,
-    onOpenAppearance: () -> Unit,
     onMainTabsChanged: (List<MainTabId>) -> Unit,
     onCompletedModeChanged: (CompletedTasksMode) -> Unit,
     onCalendarMaxTasksChanged: (Int) -> Unit,
     onCalendarTitleCharsChanged: (Int) -> Unit,
     onCalendarTaskTextSizeChanged: (CalendarTaskTextSize) -> Unit,
     onOpenCompletedTasks: () -> Unit,
-    onOpenSync: () -> Unit,
-    onOpenExternalCalendars: () -> Unit,
-    onOpenAbout: () -> Unit,
 ) {
-    val context = LocalContext.current
-    val order = qhOrder("settings", listOf("display", "account"))
     Scaffold(
+        modifier = Modifier.blockPlanningPageBackground(),
         containerColor = Canvas,
         topBar = {
             QhTopAppBar(
                 title = {
-                    Text("设置", fontWeight = FontWeight.Bold)
+                    Text(destination.homeLabel, fontWeight = FontWeight.Bold)
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -93,21 +86,9 @@ internal fun AppSettingsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            for (group in order) {
-                if (group == "display") {
-                    item("appearance") {
-                        SettingsSectionTitle("外观与导航")
-                        SettingsSurface {
-                            SettingsActionRow(
-                                icon = Icons.Filled.Palette,
-                                title = "外观",
-                                description = if (settings.appearance.preset == "compact") "紧凑布局" else "清爽分组",
-                                onClick = onOpenAppearance,
-                            )
-                        }
-                    }
-                    item("calendarDisplay") {
-                        SettingsSectionTitle("月视图显示")
+            item {
+                when (destination) {
+                    SettingsDestination.CalendarDisplay -> {
                         SettingsSurface {
                             Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                                 Text("每天最多任务", style = MaterialTheme.typography.titleSmall)
@@ -156,9 +137,7 @@ internal fun AppSettingsScreen(
                             }
                         }
                     }
-
-                    item("navigation") {
-                        SettingsSectionTitle("主导航")
+                    SettingsDestination.MainTabs -> {
                         SettingsSurface {
                             Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -219,9 +198,7 @@ internal fun AppSettingsScreen(
                             }
                         }
                     }
-
-                    item("completed") {
-                        SettingsSectionTitle("已完成任务")
+                    SettingsDestination.CompletedOptions -> {
                         SettingsSurface {
                             Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                                 CompletedTasksMode.entries.forEach { mode ->
@@ -256,34 +233,7 @@ internal fun AppSettingsScreen(
                             }
                         }
                     }
-
-                } else {
-                    item("account") {
-                        SettingsSectionTitle("账号与数据")
-                        SettingsSurface {
-                            Column {
-                                SettingsActionRow(
-                                    icon = Icons.Filled.CloudSync,
-                                    title = "同步与备份",
-                                    onClick = onOpenSync,
-                                )
-                                QhRowDivider()
-                                SettingsActionRow(
-                                    icon = Icons.Filled.CalendarMonth,
-                                    title = "外部日历订阅",
-                                    description = "只读",
-                                    onClick = onOpenExternalCalendars,
-                                )
-                                QhRowDivider()
-                                SettingsActionRow(
-                                    icon = Icons.Filled.Info,
-                                    title = "关于清辉清单",
-                                    description = "版本 ${appVersionName(context)}",
-                                    onClick = onOpenAbout,
-                                )
-                            }
-                        }
-                    }
+                    else -> Unit
                 }
             }
         }

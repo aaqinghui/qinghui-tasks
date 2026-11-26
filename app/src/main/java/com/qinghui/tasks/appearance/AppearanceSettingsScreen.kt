@@ -4,6 +4,16 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.platform.LocalDensity
+import com.qinghui.tasks.blockPlanningPageBackground
+import com.qinghui.tasks.brandSwatch
+import com.qinghui.tasks.design.QhChipVariant
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -164,7 +174,7 @@ internal fun AppearanceSettingsScreen(
         }
     }
     Scaffold(
-        modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+        modifier = Modifier.fillMaxSize().blockPlanningPageBackground().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         containerColor = Canvas,
         topBar = {
             Column {
@@ -201,43 +211,29 @@ internal fun AppearanceSettingsScreen(
             contentPadding = androidx.compose.foundation.layout.PaddingValues(QhSpacing.md),
             verticalArrangement = Arrangement.spacedBy(QhSpacing.sm),
         ) {
-            for (group in groups) {
+            for (group in groups.filterNot { it == "group1" }) {
                 item(group) {
                     when (group) {
-                        "group1" -> {
-                            SettingsSectionTitle("界面样式")
-                            SettingsSurface {
-                                Column(Modifier.padding(QhSpacing.sm), verticalArrangement = Arrangement.spacedBy(QhSpacing.xxs)) {
-                                    AppearanceChoices(catalog.presets.keys.toList(), draft.preset, ::presetLabel) {
-                                        draft = draft.copy(preset = it)
-                                    }
-                                    QhTextButton(onClick = {
-                                        draft = AppearanceConfig(
-                                            preset = catalog.defaultPreset, mode = draft.mode, brand = draft.brand,
-                                        )
-                                        feedback("布局已恢复默认，请应用草稿。")
-                                    }) { Text("恢复布局默认") }
-                                }
-                            }
-                        }
                         "group2" -> {
                             SettingsSectionTitle("显示")
                             SettingsSurface {
                                 Column(Modifier.padding(QhSpacing.sm), verticalArrangement = Arrangement.spacedBy(QhSpacing.xs)) {
-                                    AppearancePick(
-                                        "显示模式",
-                                        draft.mode?.title ?: "沿用本机 · ${settings.themeMode.title}",
-                                        linkedMapOf<ThemeMode?, String>(null to "沿用本机") + ThemeMode.entries.associateWith { it.title },
-                                    ) { draft = draft.copy(mode = it) }
+                                    Text("显示模式", style = MaterialTheme.typography.titleSmall)
+                                    AppearanceChoices(ThemeMode.entries, draft.mode ?: settings.themeMode, ThemeMode::title) {
+                                        draft = draft.copy(mode = it)
+                                    }
                                     Text("字体大小", style = MaterialTheme.typography.titleSmall)
                                     AppearanceChoices(AppTextSize.entries, textSize, AppTextSize::title) { textSize = it }
-                                    AppearancePick(
-                                        "品牌配色",
-                                        draft.brand?.title ?: "沿用本机 · ${settings.themePalette.title}",
-                                        linkedMapOf<ThemePalette?, String>(null to "沿用本机") + ThemePalette.entries.associateWith { it.title },
+                                    Text("品牌配色", style = MaterialTheme.typography.titleSmall)
+                                    AppearanceChoices(
+                                        ThemePalette.entries, (draft.brand ?: settings.themePalette).takeUnless { dynamicColor }, ThemePalette::title,
+                                        maxColumns = 2,
+                                        leading = { palette ->
+                                            Box(Modifier.size(QhSpacing.lg).background(palette.brandSwatch, CircleShape))
+                                        },
                                     ) {
                                         draft = draft.copy(brand = it)
-                                        if (it != null) dynamicColor = false
+                                        dynamicColor = false
                                     }
                                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                         Text("动态取色", Modifier.weight(1f))
@@ -256,9 +252,15 @@ internal fun AppearanceSettingsScreen(
                                 SettingsActionRow(QhIcons.Filled.SettingsSuggest, "页面与控件",
                                     if (advancedExpanded) "收起" else "") { advancedExpanded = !advancedExpanded }
                             }
-                            if (advancedExpanded) AppearanceRuleEditor(
-                                catalog, draft, page, role, { page = it }, { role = it }, { draft = it },
-                            )
+                            if (advancedExpanded) {
+                                AppearanceRuleEditor(
+                                    catalog, draft, page, role, { page = it }, { role = it }, { draft = it },
+                                )
+                                QhTextButton(onClick = {
+                                    draft = AppearanceConfig(preset = catalog.defaultPreset, mode = draft.mode, brand = draft.brand)
+                                    feedback("布局已恢复默认，请应用草稿。")
+                                }) { Text("恢复布局默认") }
+                            }
                         }
                     }
                 }
@@ -287,6 +289,16 @@ internal fun AppearanceSettingsScreen(
                             minLines = 3,
                             maxLines = 7,
                         )
+                        if (draft.mode != null || draft.brand != null) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(QhSpacing.xxs)) {
+                                if (draft.mode != null) QhTextButton(onClick = { draft = draft.copy(mode = null) }) {
+                                    Text("规则沿用本机模式")
+                                }
+                                if (draft.brand != null) QhTextButton(onClick = { draft = draft.copy(brand = null) }) {
+                                    Text("规则沿用本机配色")
+                                }
+                            }
+                        }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(QhSpacing.xxs)) {
                             QhTextButton(onClick = ::import, enabled = !rulesTooLarge) { Text("导入到草稿") }
                             QhTextButton(onClick = ::export) { Text("导出草稿") }
@@ -307,17 +319,27 @@ internal fun AppearanceSettingsScreen(
     ) { preview = false }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun <T> AppearanceChoices(
+private fun <T> AppearanceChoices(
     values: List<T>,
     selected: T?,
     label: (T) -> String,
+    maxColumns: Int = 3,
+    leading: (@Composable (T) -> Unit)? = null,
     onChoice: (T) -> Unit,
 ) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs)) {
-        values.forEach { value ->
-            QhChip(label(value), selected = value == selected, onClick = { onChoice(value) })
+    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup()) {
+        val columns = (maxWidth / (88.dp * fontScale)).toInt().coerceIn(1, maxColumns)
+        Column {
+            for (line in values.chunked(columns)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(QhSpacing.xxs)) {
+                for (value in line) QhChip(
+                    label(value), selected = value == selected, onClick = { onChoice(value) },
+                    modifier = Modifier.weight(1f), variant = QhChipVariant.SingleChoice,
+                    leading = leading?.let { icon -> { icon(value) } }, allowWrap = true,
+                )
+                repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
+            }
         }
     }
 }

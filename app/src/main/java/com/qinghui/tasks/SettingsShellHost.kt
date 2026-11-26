@@ -17,6 +17,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -80,7 +81,6 @@ internal fun SettingsShellHost(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var pendingBackup by remember { mutableStateOf<TaskBackupPayload?>(null) }
-    var showAboutDialog by rememberSaveable { mutableStateOf(false) }
     val navigation = state.navigation
 
     val exportBackupLauncher = rememberLauncherForActivityResult(
@@ -210,30 +210,32 @@ internal fun SettingsShellHost(
     }
 
     PageTransition(visible = navigation.rootVisible) {
-        QhAppearanceScene("settings") { AppSettingsScreen(
-            settings = appSettings,
-            onBack = drawerPageBack(DrawerPage.Settings) { state.dispatch(SettingsNavigationAction.CloseSettings) },
-            onOpenAppearance = { state.dispatch(SettingsNavigationAction.OpenAppearance) },
-            onMainTabsChanged = { scope.launch { appPreferences.setMainTabs(it) } },
-            onCompletedModeChanged = {
-                scope.launch { appPreferences.setCompletedTasksMode(it) }
-            },
-            onCalendarMaxTasksChanged = {
-                scope.launch { appPreferences.setCalendarMaxTasksPerDay(it) }
-            },
-            onCalendarTitleCharsChanged = {
-                scope.launch { appPreferences.setCalendarTitleChars(it) }
-            },
-            onCalendarTaskTextSizeChanged = {
-                scope.launch { appPreferences.setCalendarTaskTextSize(it) }
-            },
-            onOpenCompletedTasks = onOpenCompletedTasks,
-            onOpenSync = { state.dispatch(SettingsNavigationAction.OpenSyncAndBackup) },
-            onOpenExternalCalendars = {
-                state.dispatch(SettingsNavigationAction.OpenExternalCalendars)
-            },
-            onOpenAbout = { showAboutDialog = true },
-        ) }
+        QhAppearanceScene("settings") {
+            SettingsHome(
+                profile = false, sync = syncUi,
+                modifier = Modifier.hidePlanningPageBackground(navigation.current != SettingsDestination.Root),
+                onNavigate = drawerPageBack(DrawerPage.Settings) { state.dispatch(SettingsNavigationAction.CloseSettings) },
+                onOpen = { state.dispatch(SettingsNavigationAction.OpenHomeItem(it)) },
+            )
+        }
+    }
+
+    val detail = navigation.current
+    if (detail == SettingsDestination.MainTabs || detail == SettingsDestination.CalendarDisplay ||
+        detail == SettingsDestination.CompletedOptions
+    ) {
+        QhAppearanceScene("settings") {
+            SettingsOptionsScreen(
+                destination = detail, settings = appSettings,
+                onBack = { state.dispatch(SettingsNavigationAction.Back) },
+                onMainTabsChanged = { scope.launch { appPreferences.setMainTabs(it) } },
+                onCompletedModeChanged = { scope.launch { appPreferences.setCompletedTasksMode(it) } },
+                onCalendarMaxTasksChanged = { scope.launch { appPreferences.setCalendarMaxTasksPerDay(it) } },
+                onCalendarTitleCharsChanged = { scope.launch { appPreferences.setCalendarTitleChars(it) } },
+                onCalendarTaskTextSizeChanged = { scope.launch { appPreferences.setCalendarTaskTextSize(it) } },
+                onOpenCompletedTasks = onOpenCompletedTasks,
+            )
+        }
     }
 
     if (navigation.current == SettingsDestination.Appearance) {
@@ -253,9 +255,9 @@ internal fun SettingsShellHost(
         onBack = { state.dispatch(SettingsNavigationAction.Back) },
     )
 
-    if (showAboutDialog) {
+    if (detail == SettingsDestination.About) {
         AlertDialog(
-            onDismissRequest = { showAboutDialog = false },
+            onDismissRequest = { state.dispatch(SettingsNavigationAction.Back) },
             title = { Text("关于清辉清单", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -277,7 +279,7 @@ internal fun SettingsShellHost(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showAboutDialog = false }) {
+                TextButton(onClick = { state.dispatch(SettingsNavigationAction.Back) }) {
                     Text("知道了")
                 }
             },
