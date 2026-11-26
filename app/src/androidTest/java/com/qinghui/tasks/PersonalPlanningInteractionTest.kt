@@ -292,7 +292,8 @@ class PersonalPlanningInteractionTest {
             assertEquals(original.version + 1, saved.version)
             openDrawer()
             compose.onNodeWithTag("drawer-route-已完成").performScrollTo().performClick()
-            compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+            compose.onNodeWithContentDescription("返回").assertIsDisplayed()
+            compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
             compose.onNode(taskPage and hasText(renamed)).assertIsDisplayed()
             assertEquals(original.id, TaskUiStateStore(compose.activity).load().activeFilterId)
             today()

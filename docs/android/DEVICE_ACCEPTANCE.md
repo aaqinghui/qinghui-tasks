@@ -877,3 +877,17 @@ Debug、Trial、Release、Debug 器测、独立黑盒测试 APK 构建成功。J
 | 定向功能回归 | 六个不同的设备用例覆盖设置前进和返回、反向布局及取消、侧栏转场、光标与键盘、详情拖住并反向、快速录入键盘贴合。最终光标改动另在新版 Debug 上复核。144 项 JVM 通过。Debug、Trial 和 Lint 通过，Lint 零错误、98 个警告、12 条提示。 |
 
 签名、覆盖安装、路由、合成样本录屏、逐帧位置和飞书文件回执在 `<artifact-root>/android/artifacts/qinghui/1.7.4-37/evidence/`。代码 `79f9d13`、`55684c8`、`0c7f5b8`，版本 `33c33a7`。本轮设备操作只验证上述功能。今后性能测试由需求方明确发起。[界面手册第 9 页](../../design/ui-guide.html#p9)　[第 10 页](../../design/ui-guide.html#p10)
+
+## 1.7.6（39）侧栏主页与历史记录
+
+独立 API 36 模拟器 `emulator-5588`，390 × 844 dp。使用已分发的 37 原包复现自定义筛选器返回至今天，再分别覆盖安装 38 与 39。首次安装时间一致。最终 APK 的 SHA-256 为 `851d281cbf3f852ee8f8785abf3f77767c326a4c711ad02d0a1b3c459f5f941c`，设备安装文件与原话题下载副本一致。
+
+| 用户操作 | 39 的实际结果 | 证据 |
+| --- | --- | --- |
+| 从已保存筛选器打开最近删除，返回后再做系统边缘返回 | 第一次回到筛选器，第二次由 Pixel Launcher 接管。 | `routes.json` 中的 `custom` 与 `device/new-filter-exit.txt` |
+| 在最近删除中进入系统最近任务，划掉清辉卡片，再点应用入口 | 该任务 ID 从系统最近任务列表移除，启动后恢复原筛选器。 | `routes.json` 中的 `removeFromRecents` 与 `device/new-after-remove.png` |
+| 按「生活」分类创建有匹配任务的自定义筛选器，再打开最近删除并返回 | 返回和重开后，筛选器标题与整组可见任务均与进入前一致。「生活」分类打开已完成再返回，也保留原列表。 | `living.log`、`device/custom-life-return.png`、`primary.log` |
+| 从「生活」进入管理，新建清单或分类 | 38 新建清单后标题变为新清单。39 两项操作返回后仍显示「生活」及相同的任务。主动点选新清单，再退出并冷启动才恢复为新清单。 | `list.log`、`category.log`、`views.log` |
+| 逐个从侧栏选收集箱、未来 7 天、今天、所有任务 | 在各页返回均交给桌面。终止进程并从正常入口重开后，各自恢复。 | `routes.json`、`views.log` |
+
+Debug、签名 Trial 和设备测试 APK 构建通过。JVM 144 项通过，Lint 零错误。4 项相关设备用例覆盖管理新建后的来源、命名筛选器编辑和归档返回、最近删除恢复及侧栏转场。本批证据目录为 `<artifact-root>/android/artifacts/qinghui/1.7.6-39/evidence/`。
