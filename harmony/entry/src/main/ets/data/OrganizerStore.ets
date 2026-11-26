@@ -160,10 +160,12 @@ export class OrganizerStore {
     return (await find(transaction, kind, id))?.data;
   }
 
-  static async read(store: relationalStore.RdbStore, kind: string, id: string = ''): Promise<OrganizerEntity[]> {
+  static async read(store: relationalStore.RdbStore, kind: string, id: string = '', from: string = '',
+    to: string = ''): Promise<OrganizerEntity[]> {
     const result = await store.querySql(
       `SELECT ${COLUMNS} FROM organizer_entities WHERE kind = ? AND (? = '' OR id = ?)
-       ORDER BY modified_at DESC, id ASC`, [kind, id, id]);
+       AND (? = '' OR id >= ?) AND (? = '' OR id <= ?)
+       ORDER BY modified_at DESC, id ASC`, [kind, id, id, from, from, to, to]);
     const entities: OrganizerEntity[] = [];
     try {
       while (result.goToNextRow()) {

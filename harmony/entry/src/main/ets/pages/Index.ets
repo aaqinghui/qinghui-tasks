@@ -1,3 +1,4 @@
+import { WeeklyReviewPage } from './WeeklyReviewPage';
 import { BoardEdit } from '../data/TaskBoardLogic';
 import { BoardColumn, BoardColumnsData, OrganizerEntity, OrganizerKind } from '../data/OrganizerModels';
 import { TaskBoardView } from '../components/TaskBoardView';
@@ -2627,6 +2628,7 @@ struct Index {
             onSearch: () => {
               this.openTaskSearch();
             },
+            onWeeklyReview: () => { this.pathStack.pushPathByName('weeklyReview', '', true); },
             onPlanToday: () => { this.pathStack.pushPathByName('dayPlan', todayIso(), true); },
             onSelectTasks: () => {
               this.startTaskSelection();
@@ -2737,6 +2739,10 @@ struct Index {
           },
           onApplySaved: (filter: SavedTaskFilter) => {
             this.applySavedTaskFilter(filter);
+          },
+          onOpenReview: () => {
+            this.drawerOpen = false;
+            this.pathStack.pushPathByName('weeklyReview', '', true);
           },
           onShowCompleted: () => {
             this.openCompletedFromDrawer();
@@ -3185,6 +3191,11 @@ struct Index {
             this.showSnackbar('已用模板创建清单', '', '');
           }
         })
+      }
+      .hideTitleBar(true)
+    } else if (name === 'weeklyReview') {
+      NavDestination() {
+        WeeklyReviewPage({ dark: this.dark, onClose: () => { this.pathStack.pop(); } })
       }
       .hideTitleBar(true)
     } else if (name === 'dayPlan') {

@@ -916,8 +916,8 @@ export class TaskRepository {
     });
   }
 
-  async organizerEntities(kind: string): Promise<OrganizerEntity[]> {
-    return OrganizerStore.read(this.requireStore(), kind);
+  async organizerEntities(kind: string, from: string = '', to: string = ''): Promise<OrganizerEntity[]> {
+    return OrganizerStore.read(this.requireStore(), kind, '', from, to);
   }
 
   async seedBoardMetadata(projectId: string, data: BoardColumnsData): Promise<void> {

@@ -1,0 +1,121 @@
+import { calendarTasksForRange } from './CalendarMatrixLogic';
+import { weekStart } from './CalendarViewLogic';
+import { resolvePlannedTask } from './DayPlanLogic';
+import { DayPlanData, OrganizerEntity } from './OrganizerModels';
+import { addDaysIso, completedRepeatOccurrences, repeatDeadlineOccurrences, supportsRepeatExpansion } from './RepeatProjection';
+import { updatedDateIso } from './TaskLogic';
+import { Task, TaskProject } from './TaskModels';
+
+export class ReviewWeek {
+  readonly start: string;
+  readonly end: string;
+  readonly nextStart: string;
+  readonly nextEnd: string;
+
+  constructor(anchor: string) {
+    this.start = weekStart(anchor);
+    this.end = addDaysIso(this.start, 6);
+    this.nextStart = addDaysIso(this.start, 7);
+    this.nextEnd = addDaysIso(this.start, 13);
+  }
+}
+
+export class ReviewList {
+  readonly id: string;
+  readonly name: string;
+  completed: Task[] = [];
+  missed: Task[] = [];
+  nextDue: Task[] = [];
+
+  constructor(id: string, name: string) {
+    this.id = id;
+    this.name = name;
+  }
+}
+
+function within(value: string, from: string, to: string): boolean {
+  return value >= from && value <= to;
+}
+
+function incompleteAt(task: Task, date: string): boolean {
+  return !task.completed || (task.completedAt > 0 && updatedDateIso(task.completedAt) > date);
+}
+
+export function weeklyReviewGroups(
+  tasks: Task[],
+  projects: TaskProject[],
+  plans: OrganizerEntity[],
+  week: ReviewWeek
+): ReviewList[] {
+  const lists = new Map<string, ReviewList>();
+  const ids = new Set<string>();
+  for (const project of projects) {
+    lists.set(project.id, new ReviewList(project.id, project.name));
+    ids.add(project.id);
+  }
+  const lookup = new Map<string, Task>();
+  const completed = new Map<string, Task>();
+  const missed = new Map<string, Task>();
+  const upcoming = new Map<string, Task>();
+  tasks.forEach((task: Task) => {
+    if (task.deleted) {
+      return;
+    }
+    lookup.set(task.id, task);
+    if (task.completed && task.completedAt > 0 &&
+      within(updatedDateIso(task.completedAt), week.start, week.end)) {
+      completed.set(task.id, task);
+    }
+    if (supportsRepeatExpansion(task)) {
+      for (const occurrence of completedRepeatOccurrences(task, week.start, week.end)) {
+        completed.set(occurrence.id, occurrence);
+      }
+      for (const occurrence of repeatDeadlineOccurrences(task, week.start, week.nextEnd)) {
+        if (within(occurrence.deadlineDate, week.start, week.end) && incompleteAt(occurrence, week.end)) {
+          missed.set(occurrence.id, occurrence);
+        } else if (within(occurrence.deadlineDate, week.nextStart, week.nextEnd) && !occurrence.completed) {
+          upcoming.set(occurrence.id, occurrence);
+        }
+      }
+    } else if (within(task.deadlineDate, week.start, week.end) && incompleteAt(task, week.end)) {
+      missed.set(task.id, task);
+    } else if (within(task.deadlineDate, week.nextStart, week.nextEnd) && !task.completed) {
+      upcoming.set(task.id, task);
+    }
+  });
+  for (const task of calendarTasksForRange(tasks, week.start, week.end)) {
+    if (incompleteAt(task, week.end)) {
+      missed.set(task.id, task);
+    }
+  }
+  for (const plan of plans) {
+    if (!within(plan.id, week.start, week.end)) {
+      continue;
+    }
+    for (const item of (plan.data as DayPlanData).items) {
+      const task = resolvePlannedTask(item, lookup, ids);
+      if (task !== undefined && incompleteAt(task, week.end)) {
+        missed.set(task.id, task);
+      }
+    }
+  }
+  const group = (task: Task): ReviewList => {
+    let list = lists.get(task.projectId);
+    if (list === undefined) {
+      list = new ReviewList(task.projectId, '原清单不可用');
+      lists.set(task.projectId, list);
+    }
+    return list;
+  };
+  completed.forEach((task: Task) => { group(task).completed.push(task); });
+  missed.forEach((task: Task) => { group(task).missed.push(task); });
+  upcoming.forEach((task: Task) => { group(task).nextDue.push(task); });
+  return Array.from(lists.values()).filter((list: ReviewList) =>
+    list.completed.length + list.missed.length + list.nextDue.length > 0).map((list: ReviewList) => {
+      list.completed.sort((left: Task, right: Task): number => right.completedAt - left.completedAt);
+      list.missed.sort((left: Task, right: Task): number =>
+        (left.deadlineDate || left.scheduleDate).localeCompare(right.deadlineDate || right.scheduleDate));
+      list.nextDue.sort((left: Task, right: Task): number => left.deadlineDate.localeCompare(right.deadlineDate));
+      return list;
+    });
+}

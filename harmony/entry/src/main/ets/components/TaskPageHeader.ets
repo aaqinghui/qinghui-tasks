@@ -45,6 +45,7 @@ export struct TaskPageHeader {
   @Event onApplyTemplate: () => void = () => {};
   @Event onBackToSearch: () => void = () => {};
   @Event onMenu: () => void = () => {};
+  @Event onWeeklyReview: () => void = () => {};
   @Event onPlanToday: () => void = () => {};
   @Event onSearch: () => void = () => {};
   @Event onSelectTasks: () => void = () => {};
@@ -174,8 +175,9 @@ export struct TaskPageHeader {
         bottom: 10
       })
       .alignItems(VerticalAlign.Center)
-      Row() {
+      Flex({ wrap: FlexWrap.Wrap }) {
         QhTextButton({ label: '安排今天', dark: this.dark, isEnabled: this.actionsEnabled, onTap: this.onPlanToday })
+        QhTextButton({ label: '每周回顾', dark: this.dark, isEnabled: this.actionsEnabled, onTap: this.onWeeklyReview })
       }
       .width('100%')
       .padding({ left: QhSpacing.sm })

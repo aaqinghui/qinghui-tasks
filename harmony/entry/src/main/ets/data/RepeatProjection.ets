@@ -654,6 +654,66 @@ function repeatOccurrenceFromConfig(task: Task, config: RepeatConfig, originalDa
   return occurrenceFromOriginal(task, config, baseDate, originalDate, occurrenceDate, state);
 }
 
+export function completedRepeatOccurrences(task: Task, from: string, to: string): Task[] {
+  const config = parseRepeatConfig(task.repeatJson);
+  if (!supportsRepeatExpansion(task) || config === undefined || config.instances === undefined ||
+    config.instances === null || !isValidIsoDate(from) || !isValidIsoDate(to) || from > to) {
+    return [];
+  }
+  const start = fromLocalDay(from);
+  const end = fromLocalDay(addDaysIso(to, 1));
+  const result: Task[] = [];
+  for (const original of Object.keys(config.instances)) {
+    const state = config.instances[original];
+    if (state?.completed === true && typeof state.completedTime === 'string') {
+      const time = Date.parse(state.completedTime);
+      if (isValidIsoDate(original) && Number.isFinite(time) && time >= start && time < end) {
+        const occurrence = repeatOccurrenceFromConfig(task, config, original);
+        if (occurrence !== undefined) {
+          result.push(occurrence);
+        }
+      }
+    }
+  }
+  return result;
+}
+
+function fromLocalDay(date: string): number {
+  return new Date(`${date}T00:00:00`).getTime();
+}
+
+export function repeatDeadlineOccurrences(task: Task, from: string, to: string): Task[] {
+  const config = parseRepeatConfig(task.repeatJson);
+  if (!supportsRepeatExpansion(task) || config === undefined || !isValidIsoDate(from) ||
+    !isValidIsoDate(to) || from > to) {
+    return [];
+  }
+  const dates = new Set<string>();
+  if (isValidIsoDate(task.deadlineDate)) {
+    const offset = daysBetweenIso(task.scheduleDate, task.deadlineDate);
+    let original = addDaysIso(from, -offset);
+    const end = addDaysIso(to, -offset);
+    while (isValidIsoDate(original) && original <= end) {
+      dates.add(original);
+      original = addDaysIso(original, 1);
+    }
+  }
+  for (const key of Object.keys(config.instances ?? emptyInstances())) {
+    const deadline = config.instances?.[key]?.deadlineDate;
+    if (isValidIsoDate(key) && typeof deadline === 'string' && isValidIsoDate(deadline) && deadline >= from && deadline <= to) {
+      dates.add(key);
+    }
+  }
+  const result: Task[] = [];
+  for (const original of dates) {
+    const occurrence = repeatOccurrenceFromConfig(task, config, original);
+    if (occurrence !== undefined && occurrence.deadlineDate >= from && occurrence.deadlineDate <= to) {
+      result.push(occurrence);
+    }
+  }
+  return result;
+}
+
 export function movedRepeatOccurrences(task: Task): Task[] {
   const config = parseRepeatConfig(task.repeatJson);
   if (config?.instances === undefined || !supportsRepeatExpansion(task)) {
