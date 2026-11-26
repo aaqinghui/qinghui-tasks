@@ -10,12 +10,14 @@
 
 | 页面要完成的事 | 直接复用 | 调用方提供什么 |
 | --- | --- | --- |
-| 从任意来源打开全屏子页 | `QhChildPage` | 提供页面内容和确认返回的回调。页面接管两侧边缘，打开的表单先处理返回；键盘显示和任务主页使用系统返回。 |
+| 从任意来源打开全屏子页 | `Index.pageMap` 中的标准 `NavDestination`、`NavPathStack` | 路由记录来源，系统绘制页面推入、退出与边缘返回。顶层表单可拦截一次返回。 |
 | 从不同入口显示同一组设置 | `QhSettingsHome` | 入口类型、账号和工作区、导航回调。分组和顺序只维护一处。 |
 | 在当前页查找内容，随时切换搜索范围 | `QhInlineSearchBar` + `TaskSearchPage` | 来源页、查询、范围、结果跳转与返回位置。标题和底栏由来源页持有。 |
 | 打开可上拖阅读的任务详情 | `QhTaskDetailSheet` + `QhCaretDocument` | 正文实测高度、编辑状态、正文是否到顶、关闭时如何处理修改。标题与描述用同一组原生文本控件。 |
 | 从录入或编辑修改排期和待办 | `QuickAddDateTimeSheet` / `QhChecklistSheet` | 传入草稿和确认、取消回调。页面在确认后接收起止时刻、提醒或待办条目。 |
 | 短菜单、选择面板、破坏性确认 | `QhMenu` / `QhBottomSheet` / `QhDialog` | 明确触发控件、当前选项、确认动作和关闭后的焦点。 |
+
+见[从安卓生产入口移植](UI_PARITY_0_2.md)中的组件选择、平台参考与同批验证。
 
 ## 2. 覆盖清单
 
@@ -147,8 +149,8 @@
 - 今天使用 1.5vp 描边圆，选中使用 Primary 实心圆；
 - 非本月日期弱化，且不显示任务标题；
 - 点击任意日期切换选中与展开；
-- 展开面板在月历卡片内部，固定 210vp，列表单独滚动；
-- 底部在没有展开时预留 56vp，避免 FAB 遮住最后一格；
+- 展开面板在所选周与下一周之间，按视口的剩余高度分配，面板正文单独滚动；
+- 未展开时六个周行分配完整网格高度，展开和收拢由同一进度控制日期行与任务面板；
 - 水平拖动实时位移，结束后超过 54vp 只触发一个月切换；取消则回弹。
 
 ### QhCalendarSimpleMonthGrid
@@ -387,7 +389,7 @@ M7 证据目录为 `docs/harmony/evidence/tasks-meta/`，覆盖未来页浅色/�
 | `templates` | 侧栏管理或普通清单三点菜单。`ListTemplatesPage` 调整模板库与套用表单。选择后可保留库和目标表单，上移/下移保存或创建操作沿用原校验。 | 入口与排布接线 |
 | `archive`, `trash` | 侧栏已完成、最近删除，设置也可打开已完成。`CompletedArchivePage` 排列本周和上周，更早项目仍可查看。`RecentlyDeletedPage` 调整每张卡片的任务资料及可点的还原位置，目标清单由独立选择面板提供。 | 入口与排布接线 |
 | `appearance`, `settings`, `drawer` | `AppearancePage` 调整界面样式、显示预览和高级规则。`SettingsPlaceholderPage` 调整外观与导航、账号与数据。`TaskDrawer` 调整任务视图、我的清单和偏好。管理保留独立底部入口。 | 草稿、设置、侧栏设备走查 |
-| `sync`, `account`, `backup`, `conflict` | 设置 → 同步与备份。`SyncSettingsPage` 调整状态、来源和恢复。账号使用原当前账号及服务器表单，设备会话管理暂无原生入口。冲突详情可调本机/远端版本展示顺序。S3 页面 `S3SettingsPage` 渲染实际对象存储设置和说明，S3 历史由宿主能力决定，现有本地备份导入导出在同步面板。 | 原生入口与宿主例外核对 |
+| `sync`, `account`, `backup`, `conflict` | 设置 → 同步与备份。`SyncSettingsPage` 调整状态、来源和恢复。账号使用原当前账号及服务器表单，设备会话管理暂无原生入口。冲突详情可调本机/远端版本展示顺序。`S3SettingsPage` 和 `SiyuanSettingsPage` 负责各自的手动连接、保存与交换。文件备份导入导出仍在同步页。 | 原生入口与宿主例外核对 |
 | `external` | 设置 → 外部日历订阅，以及日历/搜索打开的只读详情。`ExternalCalendarPage` 排列状态和订阅列表，`QhExternalEventDetailSheet` 应用 `external` 样式。订阅页和只读日程是两个独立原生入口。 | 订阅与只读详情接线 |
 | `controls`, `widget` | 控件状态由外观预览与各生产场景共同覆盖。`TodayTasksCard` 读取 Form Kit 绑定，今日正文、快速入口、主题颜色、圆角和间距由应用绘制。小尺寸卡片的快速入口随顺序出现在标题两侧。桌面外框和卡片宿主交互由系统提供。 | 控件接线、旧卡片绑定单测 |
 
