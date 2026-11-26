@@ -57,6 +57,7 @@ export class QhColors {
   muted: string;
   mutedStrong: string;
   line: string;
+  interactiveOutline: string;
   green: string;
   greenSoft: string;
   highRed: string;
@@ -84,6 +85,7 @@ export class QhColors {
     this.muted = dark ? '#929CB1' : '#8B93A7';
     this.mutedStrong = dark ? '#BCC5D5' : '#6F778A';
     this.line = dark ? '#2A3040' : '#E8EBF2';
+    this.interactiveOutline = dark ? this.muted : this.mutedStrong;
     this.green = dark ? '#66C7AB' : '#4FAF91';
     this.greenSoft = dark ? '#17362E' : '#EAF7F2';
     this.highRed = dark ? '#FF8F8C' : '#E26966';
@@ -118,6 +120,10 @@ export function qhAccentContent(colors: QhColors, dark: boolean): string {
     return colors.primaryPressed;
   }
   return mixQhColor(hexChannels(colors.primary), colors.ink, 0.35);
+}
+
+export function qhSecondaryContent(colors: QhColors, dark: boolean): string {
+  return dark ? colors.mutedStrong : mixQhColor(hexChannels(colors.mutedStrong), colors.ink, 0.14);
 }
 
 function hexChannels(color: string): number[] {

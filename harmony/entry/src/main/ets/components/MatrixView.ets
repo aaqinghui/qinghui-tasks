@@ -6,6 +6,7 @@ import {
   QhType,
   QhWeights,
   qhColors,
+  qhSecondaryContent,
   qhWithAlpha
 } from '../theme/QinghuiTheme';
 import {
@@ -25,6 +26,7 @@ struct MatrixQuadrantView {
   @Param dark: boolean = false;
   @Param largeFont: boolean = false;
   @Param accentColor: string = '';
+  @Param panelColor: string = '';
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
   @Local pressedTaskId: string = '';
   private scroller: Scroller = new Scroller();
@@ -64,7 +66,7 @@ struct MatrixQuadrantView {
             .width('100%')
             .fontSize(QhType.labelMediumSize)
             .lineHeight(QhType.labelMediumLine)
-            .fontColor(qhColors(this.dark).mutedStrong)
+            .fontColor(qhSecondaryContent(qhColors(this.dark), this.dark))
             .textAlign(TextAlign.Start)
             .maxLines(this.largeFont ? 4 : 2)
             .textOverflow({ overflow: TextOverflow.Clip })
@@ -81,7 +83,7 @@ struct MatrixQuadrantView {
       : qhColors(this.dark).surface)
     .border({
       width: QhBorder.hairline,
-      color: qhWithAlpha(this.accentColor, '42')
+      color: qhColors(this.dark).interactiveOutline
     })
     .borderRadius(QhRadius.md)
     .shadow({
@@ -101,6 +103,9 @@ struct MatrixQuadrantView {
     .onClick(() => {
       this.onEditTask(task);
     })
+    .focusable(true)
+    .accessibilityGroup(true)
+    .accessibilityRole(AccessibilityRoleType.BUTTON)
     .accessibilityText(`${task.title}，${this.metadata(task)}，打开任务编辑器`)
   }
 
@@ -126,7 +131,7 @@ struct MatrixQuadrantView {
             .width('100%')
             .fontSize(QhType.labelMediumSize)
             .lineHeight(QhType.labelMediumLine)
-            .fontColor(qhColors(this.dark).mutedStrong)
+            .fontColor(qhColors(this.dark).ink)
             .textAlign(TextAlign.Start)
             .maxLines(this.largeFont ? 3 : 2)
             .textOverflow({ overflow: TextOverflow.Clip })
@@ -138,7 +143,7 @@ struct MatrixQuadrantView {
           .minFontSize(10)
           .maxFontSize(QhType.labelMediumSize)
           .fontColor(qhColors(this.dark).ink)
-          .backgroundColor(qhColors(this.dark).canvas)
+          .backgroundColor(qhColors(this.dark).surface)
           .borderRadius(10)
           .padding({ left: 7, right: 7, top: 3, bottom: 3 })
       }
@@ -149,7 +154,7 @@ struct MatrixQuadrantView {
         Column() {
           Text('暂无任务')
             .fontSize(QhType.labelMediumSize)
-            .fontColor(qhColors(this.dark).mutedStrong)
+            .fontColor(qhColors(this.dark).ink)
         }
         .layoutWeight(1)
         .width('100%')
@@ -173,10 +178,10 @@ struct MatrixQuadrantView {
     }
     .layoutWeight(1)
     .height('100%')
-    .backgroundColor(qhColors(this.dark).surface)
+    .backgroundColor(this.panelColor)
     .border({
       width: QhBorder.hairline,
-      color: qhColors(this.dark).line
+      color: qhWithAlpha(this.accentColor, '2E')
     })
     .borderRadius(QhRadius.xl)
     .clip(true)
@@ -194,7 +199,8 @@ export struct MatrixView {
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
   @Event onAddTask: () => void = () => {};
 
-  private board(): MatrixBoardData {
+  @Computed
+  get board(): MatrixBoardData {
     return buildMatrixBoard(filterMatrixTasksByCategories(this.tasks, this.selectedCategoryIds), this.today);
   }
 
@@ -211,14 +217,29 @@ export struct MatrixView {
     return qhColors(this.dark).green;
   }
 
+  private backgroundFor(groupId: string): string {
+    const colors = qhColors(this.dark);
+    if (groupId === 'importantUrgent') {
+      return colors.redSoft;
+    }
+    if (groupId === 'importantNotUrgent') {
+      return colors.primarySoft;
+    }
+    if (groupId === 'notImportantUrgent') {
+      return colors.amberSoft;
+    }
+    return colors.greenSoft;
+  }
+
   @Builder
   quadrant(index: number) {
     MatrixQuadrantView({
-      group: this.board().groups[index],
+      group: this.board.groups[index],
       today: this.today,
       dark: this.dark,
       largeFont: this.largeFont,
-      accentColor: this.accent(this.board().groups[index].id),
+      accentColor: this.accent(this.board.groups[index].id),
+      panelColor: this.backgroundFor(this.board.groups[index].id),
       onEditTask: (task: Task) => {
         this.onEditTask(task);
       }
