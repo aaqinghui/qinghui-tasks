@@ -44,7 +44,6 @@ import com.qinghui.tasks.Blue
 import com.qinghui.tasks.CalendarDisplaySettings
 import com.qinghui.tasks.Green
 import com.qinghui.tasks.Ink
-import com.qinghui.tasks.Line
 import com.qinghui.tasks.Muted
 import com.qinghui.tasks.MutedStrong
 import com.qinghui.tasks.calendarTaskDisplayTitle
@@ -107,20 +106,23 @@ internal fun QhCalendarWeekRow(
     modifier: Modifier = Modifier,
     showTopDivider: Boolean = true,
 ) {
-    val lineColor = Line.copy(alpha = 0.65f)
-    val lineWidth = with(LocalDensity.current) { 0.5.dp.toPx() }
+    val lineColor = qhStructuralLine()
     Row(
-        modifier.fillMaxWidth().then(
-            if (showTopDivider) {
-                Modifier.drawWithCache {
-                    onDrawBehind {
-                        drawLine(lineColor, Offset.Zero, Offset(size.width, 0f), lineWidth)
+        modifier.fillMaxWidth().drawWithCache {
+            val lineWidth = QhBorder.hairline.toPx()
+            onDrawBehind {
+                if (showTopDivider) {
+                    val top = lineWidth / 2f
+                    drawLine(lineColor, Offset(0f, top), Offset(size.width, top), lineWidth)
+                }
+                if (schedule) {
+                    for (column in 1 until week.size) {
+                        val x = size.width * column / week.size
+                        drawLine(lineColor, Offset(x, 0f), Offset(x, size.height), lineWidth)
                     }
                 }
-            } else {
-                Modifier
-            },
-        ),
+            }
+        },
     ) {
         week.forEach { day ->
             QhCalendarDayCell(

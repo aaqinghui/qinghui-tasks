@@ -36,7 +36,6 @@ import com.qinghui.tasks.Blue
 import com.qinghui.tasks.CompletedTasksMode
 import com.qinghui.tasks.Green
 import com.qinghui.tasks.Ink
-import com.qinghui.tasks.Line
 import com.qinghui.tasks.MutedStrong
 import com.qinghui.tasks.calendarAgendaDateLabel
 import com.qinghui.tasks.data.Task
@@ -72,8 +71,8 @@ internal fun QhCalendarSelectedDayTasks(
     Surface(
         modifier = Modifier.fillMaxSize().testTag("month-day-panel"),
         color = QinghuiSurface,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(0.8.dp, Line),
+        shape = RoundedCornerShape(QhRadius.lg),
+        border = BorderStroke(QhBorder.hairline, qhStructuralLine()),
     ) {
         Column(Modifier.fillMaxSize()) {
             Row(
@@ -110,7 +109,7 @@ internal fun QhCalendarSelectedDayTasks(
                     )
                 }
             }
-            QhHorizontalDivider(color = Line)
+            QhHorizontalDivider(color = qhStructuralLine(), thickness = QhBorder.hairline)
             if (tasks.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text("当天没有安排", color = MutedStrong, style = MaterialTheme.typography.bodyMedium)

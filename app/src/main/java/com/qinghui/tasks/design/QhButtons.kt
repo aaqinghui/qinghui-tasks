@@ -3,6 +3,7 @@ package com.qinghui.tasks.design
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -41,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.qinghui.tasks.Blue
 import com.qinghui.tasks.BluePressed
 import com.qinghui.tasks.BlueSoft
+import com.qinghui.tasks.ControlSurface
 import com.qinghui.tasks.HighRed
 import com.qinghui.tasks.Ink
 import com.qinghui.tasks.Muted
@@ -73,11 +75,7 @@ internal fun QhButton(
             pressed -> BluePressed
             else -> Blue
         }
-        QhButtonVariant.Secondary -> when {
-            !active -> BlueSoft.copy(alpha = QhOpacity.Disabled)
-            pressed -> Blue.copy(alpha = 0.18f)
-            else -> BlueSoft
-        }
+        QhButtonVariant.Secondary -> if (active && pressed) ControlSurface else QinghuiSurface
         QhButtonVariant.Danger -> when {
             !active -> HighRed.copy(alpha = QhOpacity.Disabled)
             pressed -> HighRed.copy(alpha = 0.82f)
@@ -94,11 +92,18 @@ internal fun QhButton(
         QhButtonVariant.Danger,
         -> if (active) qhAccentContentColor(container) else Color.White.copy(alpha = 0.72f)
     }
+    val outline = if (variant == QhButtonVariant.Secondary) {
+        val stroke = qhControlOutline(container, QinghuiSurface)
+        Modifier.border(QhBorder.hairline, if (active) stroke else stroke.copy(alpha = QhOpacity.Disabled), shape)
+    } else {
+        Modifier
+    }
     Box(
         modifier = modifier
             .heightIn(min = QhControl.minTouch)
             .clip(shape)
             .background(container)
+            .then(outline)
             .graphicsLayer {
                 val scale = if (forcePressed) QhState.PressedScale else 1f
                 scaleX = scale

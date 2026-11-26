@@ -3,6 +3,7 @@ package com.qinghui.tasks.design
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
@@ -46,6 +47,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
@@ -57,6 +59,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qinghui.tasks.Amber
@@ -69,7 +72,6 @@ import com.qinghui.tasks.commands.scheduleClock
 import com.qinghui.tasks.Green
 import com.qinghui.tasks.HighRed
 import com.qinghui.tasks.Ink
-import com.qinghui.tasks.Line
 import com.qinghui.tasks.Muted
 import com.qinghui.tasks.MutedStrong
 import com.qinghui.tasks.Surface
@@ -131,11 +133,22 @@ internal fun QhCalendarAgenda(
             )
         }
         if (scheduling != null) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = QhSpacing.xs)) {
-                QhTextButton(onClick = { showWaiting = !showWaiting }, modifier = Modifier.weight(1f)) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = QhSpacing.xs, vertical = QhSpacing.xxs),
+                horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs),
+            ) {
+                QhButton(
+                    onClick = { showWaiting = !showWaiting },
+                    modifier = Modifier.weight(1f),
+                    variant = QhButtonVariant.Secondary,
+                ) {
                     Text(if (showWaiting) "收起待安排" else "待安排")
                 }
-                QhTextButton(onClick = { pickTiming = !pickTiming }, modifier = Modifier.weight(1f)) {
+                QhButton(
+                    onClick = { pickTiming = !pickTiming },
+                    modifier = Modifier.weight(1f),
+                    variant = QhButtonVariant.Secondary,
+                ) {
                     Text(if (pickTiming) "完成调整" else "调整排期")
                 }
             }
@@ -353,7 +366,7 @@ private fun QhCalendarTimeline(
     val verticalScrollState = rememberScrollState()
     val showNowIndicator = today in dates && now.hour in hours
     val timelineRed = HighRed
-    val timelineLine = Line
+    val timelineLine = qhControlOutline(Surface, Surface)
     val currentTimeOffset = if (showNowIndicator) {
         (if (dayCount > 1) dateHeaderHeight else 0.dp) +
             allDayHeight +
@@ -436,7 +449,12 @@ private fun QhCalendarTimeline(
                         dateTasks.partition { it.scheduleTime.isBlank() || it.scheduleDate != dateText }
                     }
                     val timedByHour = remember(timedTasks) { timedTasks.groupBy { it.scheduleTime.substringBefore(':').toIntOrNull() } }
-                    Column(if (fitColumns) Modifier.weight(1f) else Modifier.width(columnWidth)) {
+                    val columnModifier = if (fitColumns) Modifier.weight(1f) else Modifier.width(columnWidth)
+                    Column(columnModifier.drawBehind {
+                        val width = QhBorder.hairline.toPx()
+                        val start = if (layoutDirection == LayoutDirection.Ltr) width / 2f else size.width - width / 2f
+                        drawLine(timelineLine, Offset(start, 0f), Offset(start, size.height), width)
+                    }) {
                         if (dayCount > 1) {
                             Column(
                                 Modifier.fillMaxWidth().height(dateHeaderHeight),
@@ -453,12 +471,7 @@ private fun QhCalendarTimeline(
                         }
                         Column(
                             Modifier.fillMaxWidth().height(allDayHeight)
-                                .drawBehind {
-                                    drawLine(timelineLine, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
-                                    if (dayCount > 1) {
-                                        drawLine(timelineLine, Offset(size.width, 0f), Offset(size.width, size.height), 1.dp.toPx())
-                                    }
-                                }
+                                .timelineRowDivider(timelineLine)
                                 .padding(horizontal = 4.dp, vertical = 3.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
@@ -480,12 +493,7 @@ private fun QhCalendarTimeline(
                             Box(
                                 Modifier.fillMaxWidth().height(hourHeight)
                                     .testTag("agenda-slot-$dateText-%02d".format(hour))
-                                    .drawBehind {
-                                        drawLine(timelineLine, Offset(0f, 0f), Offset(size.width, 0f), 0.8.dp.toPx())
-                                        if (dayCount > 1) {
-                                            drawLine(timelineLine, Offset(size.width, 0f), Offset(size.width, size.height), 0.8.dp.toPx())
-                                        }
-                                    }
+                                    .timelineRowDivider(timelineLine)
                                     .clickable(
                                         interactionSource = remember { MutableInteractionSource() },
                                         indication = null,
@@ -521,6 +529,12 @@ private fun QhCalendarTimeline(
     }
 }
 
+private fun Modifier.timelineRowDivider(color: Color) = drawBehind {
+    val width = QhBorder.hairline.toPx()
+    val top = width / 2f
+    drawLine(color, Offset(0f, top), Offset(size.width, top), width)
+}
+
 @Composable
 private fun QhCalendarTaskChip(
     task: Task,
@@ -529,18 +543,23 @@ private fun QhCalendarTaskChip(
     drag: PlanningDrag,
     onDrop: ((Task, Offset) -> Unit)?,
 ) {
-    val color = if (isExternalCalendarTask(task)) Blue else when (task.priority) {
+    val external = isExternalCalendarTask(task)
+    val color = if (external) Blue else when (task.priority) {
         TaskPriority.HIGH -> HighRed
         TaskPriority.MEDIUM -> Amber
         TaskPriority.LOW -> Blue
         TaskPriority.NONE -> Green
     }
+    val shape = RoundedCornerShape(QhRadius.sm)
+    val background = color.copy(alpha = 0.14f).compositeOver(Surface)
+    val outline = qhControlOutline(background, Surface, color)
     Text(
         task.title,
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(QhRadius.sm))
+        modifier = Modifier.fillMaxWidth().clip(shape)
             .testTag("timeline-task-${task.id}")
-            .planningDrag(task, drag, onDrop.takeUnless { isExternalCalendarTask(task) })
-            .background(color.copy(alpha = 0.14f))
+            .planningDrag(task, drag, onDrop.takeUnless { external })
+            .background(background)
+            .border(QhBorder.hairline, outline, shape)
             .clickable { onClick(task) }
             .padding(horizontal = 5.dp, vertical = 4.dp),
         color = Ink,

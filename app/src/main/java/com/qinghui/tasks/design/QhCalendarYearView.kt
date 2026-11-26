@@ -1,5 +1,6 @@
 package com.qinghui.tasks.design
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.qinghui.tasks.Blue
 import com.qinghui.tasks.BlueSoft
+import com.qinghui.tasks.Canvas as QinghuiCanvas
 import com.qinghui.tasks.Surface as QinghuiSurface
 import com.qinghui.tasks.Ink
 import com.qinghui.tasks.Line
@@ -74,6 +76,7 @@ internal fun QhCalendarYearView(
         items((1..12).toList(), key = { it }) { month ->
             val monthValue = YearMonth.of(year, month)
             val selectedMonth = selected.year == year && selected.monthValue == month
+            val monthBackground = if (selectedMonth) BlueSoft else QinghuiSurface
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -88,8 +91,9 @@ internal fun QhCalendarYearView(
                             ).toString(),
                         )
                     },
-                color = if (selectedMonth) BlueSoft else QinghuiSurface,
-                shape = RoundedCornerShape(14.dp),
+                color = monthBackground,
+                shape = RoundedCornerShape(QhRadius.button),
+                border = BorderStroke(QhBorder.hairline, qhControlOutline(monthBackground, QinghuiCanvas)),
                 tonalElevation = 0.dp,
             ) {
                 Column(
