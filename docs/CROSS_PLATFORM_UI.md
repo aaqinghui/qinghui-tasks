@@ -2,6 +2,7 @@
 
 布局、按钮、卡片与弹窗的设计稿见[界面设计手册](../design/ui-guide.html)和[全局布局 v2 交互稿](../design/layout-preview-v2.html)。派单引用同一版设计，新增页面登记到[页面与控件目录](../design/layout-v2.json)。
 新页面按动作查各端真实组件、确认调用方式或判断是否补库，见[新页面设计与组件选用指南](UI_BUILD_GUIDE.md)。下文使用跨端契约名，平台调用名按指南查找。设计时按[文案、层级与弹出操作](DESIGN.md#ui-copy-and-interaction)审视首要动作与必要提示。
+两端复用组件时同时对齐选中状态、手势进度、返回落点和弹层呈现。每种动作的宿主与验收例见[交互选件表](UI_BUILD_GUIDE.md#interaction-ownership)。
 
 目标：Android、iOS、HarmonyOS 在页面结构、视觉层级、颜色、间距、圆角、
 控件状态和交互反馈上保持一致，同时保留各平台的返回手势、输入法、无障碍、
