@@ -98,6 +98,7 @@ internal fun AppearanceSettingsScreen(
     var previewScene by rememberSaveable { mutableStateOf("editor") }
     var preview by rememberSaveable { mutableStateOf(false) }
     var rulesText by rememberSaveable { mutableStateOf("") }
+    var rulesTooLarge by rememberSaveable { mutableStateOf(false) }
     var message by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
@@ -111,6 +112,7 @@ internal fun AppearanceSettingsScreen(
 
     fun export() {
         rulesText = codec.write(draft)
+        rulesTooLarge = false
         feedback("已生成草稿规则，可以复制。")
     }
 
@@ -260,7 +262,8 @@ internal fun AppearanceSettingsScreen(
                         QhOutlinedTextField(
                             value = rulesText,
                             onValueChange = {
-                                if (it.length > AppearanceMaxBytes || it.toByteArray().size > AppearanceMaxBytes) {
+                                rulesTooLarge = it.length > AppearanceMaxBytes || it.toByteArray().size > AppearanceMaxBytes
+                                if (rulesTooLarge) {
                                     feedback("主题文本超过 64 KiB。", true)
                                 } else {
                                     rulesText = it
@@ -272,7 +275,7 @@ internal fun AppearanceSettingsScreen(
                             maxLines = 7,
                         )
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(QhSpacing.xxs)) {
-                            QhTextButton(onClick = ::import) { Text("导入到草稿") }
+                            QhTextButton(onClick = ::import, enabled = !rulesTooLarge) { Text("导入到草稿") }
                             QhTextButton(onClick = ::export) { Text("导出草稿") }
                             QhTextButton(onClick = {
                                 val clipboard = context.getSystemService(ClipboardManager::class.java)

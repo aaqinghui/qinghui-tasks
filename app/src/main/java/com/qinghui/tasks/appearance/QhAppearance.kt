@@ -176,12 +176,9 @@ internal fun QhAppearancePage(page: String?, content: @Composable () -> Unit) {
         return
     }
     val colors = remember(resolved.baseColors, next.accent) { resolved.baseColors.withAppearance(next.accent) }
+    val scheme = remember(resolved.baseScheme, next.accent) { resolved.baseScheme.withAppearance(next.accent) }
     CompositionLocalProvider(LocalQhPageAppearance provides next, LocalQinghuiColors provides colors) {
-        if (next.accent == current.accent) {
-            content()
-        } else {
-            MaterialTheme(colorScheme = resolved.baseScheme.withAppearance(next.accent), content = content)
-        }
+        MaterialTheme(colorScheme = scheme, content = content)
     }
 }
 
