@@ -426,12 +426,16 @@ export struct TaskEditorPage {
   }
 
   private kanbanIndex(): number {
-    const id = this.completed ? BOARD_COMPLETED : canonicalBoardColumn(this.kanbanStatus, this.projectId);
-    return Math.max(0, this.kanbanColumns().findIndex((column: BoardColumn) => column.id === id));
+    const id = this.completed ? BOARD_COMPLETED : this.kanbanStatus;
+    const columns = this.kanbanColumns();
+    const exact = columns.findIndex((column: BoardColumn) => column.id === id);
+    return exact >= 0 ? exact : columns.findIndex((column: BoardColumn) =>
+      column.id === canonicalBoardColumn(id, this.projectId));
   }
 
   private kanbanLabel(): string {
-    return this.kanbanOptions()[this.kanbanIndex()];
+    const index = this.kanbanIndex();
+    return index >= 0 ? this.kanbanOptions()[index] : `来源列 · ${this.kanbanStatus}`;
   }
 
   private dateLabel(): string {

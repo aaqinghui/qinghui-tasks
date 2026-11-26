@@ -127,7 +127,7 @@ export struct TaskBoardView {
     }
     const offset = this.scroller.offset()?.xOffset ?? 0;
     const index = Math.floor((x + offset - QhSpacing.sm) / (BOARD_COLUMN_WIDTH + QhSpacing.sm));
-    this.dropIndex = index >= 0 && index < this.groups.length ? index : -1;
+    this.dropIndex = index >= 0 && index < this.groups.length && !this.groups[index].sourceOnly ? index : -1;
   }
 
   private scrollEdge(): void {

@@ -14,9 +14,11 @@ const FALLBACK_COLUMNS: BoardColumn[] = [
 export class BoardGroup {
   readonly column: BoardColumn;
   readonly tasks: Task[] = [];
+  readonly sourceOnly: boolean;
 
-  constructor(column: BoardColumn) {
+  constructor(column: BoardColumn, sourceOnly: boolean = false) {
     this.column = column;
+    this.sourceOnly = sourceOnly;
   }
 }
 
@@ -43,7 +45,7 @@ export function boardColumnId(task: Task): string {
   if (task.completed) {
     return BOARD_COMPLETED;
   }
-  const id = canonicalBoardColumn(task.kanbanStatus, task.projectId);
+  const id = task.kanbanStatus;
   return id === BOARD_COMPLETED ? '' : id;
 }
 
@@ -62,10 +64,22 @@ export function buildBoardGroups(tasks: Task[], columns: BoardColumn[]): BoardGr
   const byId = new Map<string, BoardGroup>();
   groups.forEach((group: BoardGroup) => { byId.set(group.column.id, group); });
   for (const task of tasks) {
-    if (!task.deleted) {
-      const group = byId.get(boardColumnId(task)) ?? groups[0];
-      group.tasks.push(task);
+    if (task.deleted) {
+      continue;
     }
+    const id = boardColumnId(task);
+    let group = byId.get(id);
+    if (group === undefined) {
+      const legacy = canonicalBoardColumn(id, task.projectId);
+      group = byId.get(legacy);
+    }
+    if (group === undefined) {
+      const source: BoardColumn = { id: id, name: `来源列 · ${id}`, color: '', icon: '', sort: 0, isFixed: false };
+      group = new BoardGroup(source, true);
+      byId.set(id, group);
+      groups.push(group);
+    }
+    group.tasks.push(task);
   }
   return groups;
 }

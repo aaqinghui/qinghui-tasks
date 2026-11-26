@@ -1,3 +1,4 @@
+import { canonicalBoardColumn } from './TaskBoardLogic';
 import { isValidIsoDate } from './RepeatProjection';
 import { ChecklistItem, decodeChecklistItems, decodeReminderTimes, encodeChecklistItems, encodeReminderTimes } from './TaskJson';
 import { normalizeTaskSortOrder, Task, TaskCategory, TaskTag } from './TaskModels';
@@ -202,7 +203,7 @@ export function taskFromApiJson(
       .filter((time: string) => typeof time === 'string' && /^\d{2}:\d{2}$/.test(time))
       .slice(0, 32));
   task.repeatJson = dto.repeat === undefined || dto.repeat === null ? '' : JSON.stringify(dto.repeat);
-  task.kanbanStatus = cleanString(dto.kanbanColumnId, '');
+  task.kanbanStatus = canonicalBoardColumn(cleanString(dto.kanbanColumnId, ''), task.projectId);
   const retainedOrder = existing?.projectId === task.projectId ? existing.sortOrder : 0;
   task.sortOrder = normalizeTaskSortOrder(dto.sortOrder ?? retainedOrder);
   task.version = Math.max(1, cleanNumber(dto.version, 1));
