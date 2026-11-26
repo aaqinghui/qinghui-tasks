@@ -9,6 +9,12 @@ import { Task, TaskProject } from '../data/TaskModels';
 import { TaskRepository } from '../data/TaskRepository';
 import { todayIso } from '../data/TaskLogic';
 
+interface DayPlanCandidate {
+  task: Task;
+  detail: string;
+  searchText: string;
+}
+
 @ComponentV2
 export struct DayPlanPage {
   @Param dark: boolean = false;
@@ -19,28 +25,40 @@ export struct DayPlanPage {
   @Event onSaved: () => void = () => {};
 
   @Local selected: DayPlanItem[] = [];
-  @Local candidates: Task[] = [];
+  @Local candidates: DayPlanCandidate[] = [];
   @Local query: string = '';
   @Local occurrenceDay: string = '';
   @Local datePickerOpen: boolean = false;
   @Local loading: boolean = true;
   @Local saving: boolean = false;
   @Local error: string = '';
-  @Local candidateLimit: number = 40;
+  @Local taskMap: Map<string, Task> = new Map<string, Task>();
+  @Local eligible: Set<string> = new Set<string>();
   private initial: DayPlanItem[] = [];
   private generation: number = -1;
-  private taskMap: Map<string, Task> = new Map<string, Task>();
-  private eligible: Set<string> = new Set<string>();
+
+  @Computed
+  get matchingCandidates(): DayPlanCandidate[] {
+    const query = this.query.trim().toLowerCase();
+    return query.length === 0 ? this.candidates :
+      this.candidates.filter((candidate: DayPlanCandidate) => candidate.searchText.includes(query));
+  }
+
+  @Computed
+  get selectedKeys(): Set<string> {
+    return new Set<string>(this.selected.map((item: DayPlanItem) => dayPlanKey(item)));
+  }
 
   aboutToAppear(): void {
     this.occurrenceDay = this.date;
-    this.buildCandidates();
     this.load();
   }
 
   @Monitor('tasks', 'projects')
   reloadCandidates(): void {
-    this.buildCandidates();
+    if (!this.loading) {
+      this.buildCandidates();
+    }
   }
 
   private async load(): Promise<void> {
@@ -55,32 +73,41 @@ export struct DayPlanPage {
       this.generation = -1;
       this.error = '无法读取当日计划，请重新打开。';
     } finally {
+      this.buildCandidates();
       this.loading = false;
     }
   }
 
   private buildCandidates(): void {
-    const query = this.query.trim().toLowerCase();
-    this.taskMap = new Map<string, Task>();
-    this.eligible = eligiblePlanProjects(this.projects);
+    const taskMap = new Map<string, Task>();
+    const eligible = eligiblePlanProjects(this.projects);
     const names = new Map<string, string>();
     this.projects.forEach((project: TaskProject) => { names.set(project.id, project.name); });
-    const filtered: Task[] = [];
+    const candidates: DayPlanCandidate[] = [];
+    const lastOccurrenceDate = addDaysIso(this.occurrenceDay, 90);
     for (const task of this.tasks) {
-      this.taskMap.set(task.id, task);
-      if (task.deleted || (query.length > 0 &&
-        !`${task.title} ${task.note} ${names.get(task.projectId) ?? ''}`.toLowerCase().includes(query))) {
+      taskMap.set(task.id, task);
+      if (task.deleted) {
         continue;
       }
       const occurrence = supportsRepeatExpansion(task)
         ? (repeatOccurrence(task, this.occurrenceDay) ??
-          repeatOccurrences(task, this.occurrenceDay, addDaysIso(this.occurrenceDay, 90), 1)[0])
+          repeatOccurrences(task, this.occurrenceDay, lastOccurrenceDate, 1)[0])
         : task;
-      if (occurrence !== undefined && !occurrence.completed && this.eligible.has(occurrence.projectId)) {
-        filtered.push(occurrence);
+      if (occurrence !== undefined && !occurrence.completed && eligible.has(occurrence.projectId)) {
+        const project = names.get(occurrence.projectId) ?? occurrence.projectId;
+        const instance = occurrence.repeatInstanceDate;
+        candidates.push({
+          task: occurrence,
+          detail: instance.length > 0 ? `${project} · 实例 ${instance}` : project,
+          searchText: `${task.title} ${task.note} ${names.get(task.projectId) ?? ''} ${occurrence.title} ${project}`
+            .toLowerCase()
+        });
       }
     }
-    this.candidates = filtered;
+    this.taskMap = taskMap;
+    this.eligible = eligible;
+    this.candidates = candidates;
   }
 
   private plannedName(item: DayPlanItem): string {
@@ -88,8 +115,7 @@ export struct DayPlanPage {
   }
 
   private contains(task: Task): boolean {
-    const key = dayPlanKey(dayPlanReference(task));
-    return this.selected.some((item: DayPlanItem) => dayPlanKey(item) === key);
+    return this.selectedKeys.has(dayPlanKey(dayPlanReference(task)));
   }
 
   private add(task: Task): void {
@@ -134,10 +160,10 @@ export struct DayPlanPage {
   }
 
   @Builder
-  plannedRow(item: DayPlanItem, index: number) {
+  plannedRow(item: DayPlanItem, index: number, name: string) {
     Row() {
       Column({ space: QhSpacing.xxs }) {
-        Text(this.plannedName(item))
+        Text(name)
           .fontSize(QhType.bodyMediumSize)
           .fontColor(qhColors(this.dark).ink)
         if (item.occurrenceDate !== undefined) {
@@ -149,18 +175,38 @@ export struct DayPlanPage {
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
       QhIconButton({
-        icon: 'arrow_up', label: `上移 ${this.plannedName(item)}`, dark: this.dark,
+        icon: 'arrow_up', label: `上移 ${name}`, dark: this.dark,
         isEnabled: index > 0, onTap: () => { this.move(index, -1); }
       })
       QhIconButton({
-        icon: 'arrow_down', label: `下移 ${this.plannedName(item)}`, dark: this.dark,
+        icon: 'arrow_down', label: `下移 ${name}`, dark: this.dark,
         isEnabled: index + 1 < this.selected.length, onTap: () => { this.move(index, 1); }
       })
       QhIconButton({
-        icon: 'remove', label: `移出 ${this.plannedName(item)}`, dark: this.dark,
+        icon: 'remove', label: `移出 ${name}`, dark: this.dark,
         onTap: () => {
           this.selected = this.selected.filter((value: DayPlanItem) => dayPlanKey(value) !== dayPlanKey(item));
         }
+      })
+    }
+    .width('100%')
+    .padding({ left: QhSpacing.sm })
+    .backgroundColor(qhColors(this.dark).surface)
+    .borderRadius(QhRadius.md)
+  }
+
+  @Builder
+  candidateRow(candidate: DayPlanCandidate) {
+    Row() {
+      Column({ space: QhSpacing.xxs }) {
+        Text(candidate.task.title).fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).ink)
+        Text(candidate.detail).fontSize(QhType.labelMediumSize).fontColor(qhColors(this.dark).mutedStrong)
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+      QhTextButton({
+        label: this.contains(candidate.task) ? '已添加' : '添加', dark: this.dark,
+        isEnabled: !this.contains(candidate.task), onTap: () => { this.add(candidate.task); }
       })
     }
     .width('100%')
@@ -176,72 +222,64 @@ export struct DayPlanPage {
           title: '安排今天', subtitle: this.date, dark: this.dark, showBack: true,
           showSearch: false, showMore: false, onBack: this.onClose
         })
-        Scroll() {
-          Column({ space: QhSpacing.sm }) {
-            if (this.loading) {
+        List({ space: QhSpacing.sm }) {
+          if (this.loading) {
+            ListItem() {
               Text('正在读取计划…').fontColor(qhColors(this.dark).mutedStrong)
-            } else {
-              Text(`已选 ${this.selected.length} 项`)
-                .fontSize(QhType.titleMediumSize)
-                .fontWeight(QhWeights.semibold)
-                .fontColor(qhColors(this.dark).ink)
-              if (this.selected.length === 0) {
-                Text('从下方挑选想在今天处理的任务。')
-                  .fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).mutedStrong)
-              }
-              ForEach(this.selected, (item: DayPlanItem, index: number) => {
-                this.plannedRow(item, index)
-              }, (item: DayPlanItem, index: number) => `${dayPlanKey(item)}-${index}`)
-              QhTextField({
-                value: this.query, placeholder: '搜索任务或清单', dark: this.dark,
-                onValueChange: (query: string) => {
-                  this.query = query;
-                  this.candidateLimit = 40;
-                  this.buildCandidates();
-                }
-              })
-              QhTextButton({
-                label: `选择重复实例日期 · ${this.occurrenceDay}`, dark: this.dark,
-                onTap: () => { this.datePickerOpen = true; }
-              })
-              if (this.candidates.length === 0) {
-                Text('这个范围内没有可以添加的待办。')
-                  .fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).mutedStrong)
-              }
-              ForEach(this.candidates.slice(0, this.candidateLimit), (task: Task) => {
-                Row() {
-                  Column({ space: QhSpacing.xxs }) {
-                    Text(task.title).fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).ink)
-                    Text((this.projects.find((project: TaskProject) => project.id === task.projectId)?.name ??
-                      task.projectId) + (task.repeatInstanceDate.length > 0 ? ` · 实例 ${task.repeatInstanceDate}` : ''))
-                      .fontSize(QhType.labelMediumSize).fontColor(qhColors(this.dark).mutedStrong)
-                  }
-                  .layoutWeight(1)
-                  .alignItems(HorizontalAlign.Start)
-                  QhTextButton({
-                    label: this.contains(task) ? '已添加' : '添加', dark: this.dark,
-                    isEnabled: !this.contains(task), onTap: () => { this.add(task); }
-                  })
-                }
-                .width('100%')
-                .padding({ left: QhSpacing.sm })
-                .backgroundColor(qhColors(this.dark).surface)
-                .borderRadius(QhRadius.md)
-              }, (task: Task) => task.id)
-              if (this.candidates.length > this.candidateLimit) {
-                QhTextButton({
-                  label: '显示更多任务', dark: this.dark,
-                  onTap: () => { this.candidateLimit += 40; }
-                })
-              }
             }
+          } else {
+            ListItem() {
+              Column({ space: QhSpacing.xs }) {
+                Text(`已选 ${this.selected.length} 项`)
+                  .fontSize(QhType.titleMediumSize)
+                  .fontWeight(QhWeights.semibold)
+                  .fontColor(qhColors(this.dark).ink)
+                if (this.selected.length === 0) {
+                  Text('从下方挑选想在今天处理的任务。')
+                    .fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).mutedStrong)
+                }
+              }
+              .width('100%').alignItems(HorizontalAlign.Start)
+            }
+            Repeat(this.selected)
+              .each((entry: RepeatItem<DayPlanItem>) => {
+                ListItem() {
+                  this.plannedRow(entry.item, entry.index, this.plannedName(entry.item))
+                }
+              })
+              .key((item: DayPlanItem) => dayPlanKey(item))
+              .virtualScroll()
+            ListItem() {
+              Column({ space: QhSpacing.sm }) {
+                QhTextField({
+                  value: this.query, placeholder: '搜索任务或清单', dark: this.dark,
+                  onValueChange: (query: string) => { this.query = query; }
+                })
+                QhTextButton({
+                  label: `选择重复实例日期 · ${this.occurrenceDay}`, dark: this.dark,
+                  onTap: () => { this.datePickerOpen = true; }
+                })
+                if (this.matchingCandidates.length === 0) {
+                  Text('这个范围内没有可以添加的待办。')
+                    .fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).mutedStrong)
+                }
+              }
+              .width('100%').alignItems(HorizontalAlign.Start)
+            }
+            Repeat(this.matchingCandidates)
+              .each((entry: RepeatItem<DayPlanCandidate>) => {
+                ListItem() {
+                  this.candidateRow(entry.item)
+                }
+              })
+              .key((candidate: DayPlanCandidate) => candidate.task.id)
+              .virtualScroll()
           }
-          .width('100%')
-          .padding(QhSpacing.md)
-          .alignItems(HorizontalAlign.Start)
         }
         .layoutWeight(1)
         .width('100%')
+        .padding(QhSpacing.md)
+        .cachedCount(2)
         Column({ space: QhSpacing.xs }) {
           if (this.error.length > 0) {
             Text(this.error)
