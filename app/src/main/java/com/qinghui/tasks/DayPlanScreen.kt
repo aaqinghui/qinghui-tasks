@@ -133,14 +133,14 @@ internal fun DayPlanScreen(state: PlanningUiState, tasks: List<Task>, projects: 
             item {
                 Text(state.today.toString(), color = Muted, style = MaterialTheme.typography.bodyMedium)
                 saved?.let { pending -> OrganizerEditStatus(pending, { state.resolve(pending.key, it) }, showName = false) }
-                Text("已安排", style = MaterialTheme.typography.titleMedium)
+                Text("已安排", color = Ink, style = MaterialTheme.typography.titleMedium)
                 if (selected.isEmpty()) Text("从下方挑选任务加入今天。", color = Muted)
             }
             itemsIndexed(selected, key = { _, item -> "picked:${item.taskId}:${item.occurrenceDate}" }) { index, item ->
                 val task = item.resolve(byId)
                 Surface(color = Surface, shape = MaterialTheme.shapes.medium) {
                     Column(Modifier.fillMaxWidth().padding(QhSpacing.sm)) {
-                        Text(task?.title ?: "任务不可用", style = MaterialTheme.typography.bodyLarge)
+                        Text(task?.title ?: "任务不可用", color = Ink, style = MaterialTheme.typography.bodyLarge)
                         item.occurrenceDate?.let { Text("原实例 $it", color = Muted) }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs)) {
                             QhTextButton(onClick = { move(index, index - 1) }, enabled = index > 0) { Text("上移") }
@@ -151,7 +151,7 @@ internal fun DayPlanScreen(state: PlanningUiState, tasks: List<Task>, projects: 
                 }
             }
             item {
-                Text("挑选任务", style = MaterialTheme.typography.titleMedium)
+                Text("挑选任务", color = Ink, style = MaterialTheme.typography.titleMedium)
                 QhOutlinedTextField(
                     value = query, onValueChange = { query = it.take(200) },
                     label = { Text("搜索任务或清单") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
