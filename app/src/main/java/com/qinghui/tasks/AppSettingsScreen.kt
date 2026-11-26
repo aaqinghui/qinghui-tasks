@@ -334,6 +334,7 @@ internal fun SettingsSurface(content: @Composable () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = style.accent?.soft ?: com.qinghui.tasks.Surface,
+        contentColor = Ink,
         shape = style.shape(QhRadius.lg),
         tonalElevation = 0.dp,
         content = content,

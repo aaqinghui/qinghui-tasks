@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Surface as QhSurface
 import androidx.compose.material3.Text
@@ -86,7 +88,9 @@ internal fun MatrixBoard(
                 previous = contentKey
             }
         }
-        val style = qhStyle(QhRole.Quadrant)
+        val radius = qhStyle(QhRole.Quadrant).corner(QhRadius.md)
+        val topShape = RoundedCornerShape(topStart = radius, topEnd = radius)
+        val bottomShape = RoundedCornerShape(bottomStart = radius, bottomEnd = radius)
         LazyColumn(
             state = listState,
             modifier = modifier.fillMaxSize().testTag("matrix-board-sections"),
@@ -95,17 +99,20 @@ internal fun MatrixBoard(
             sections.forEachIndexed { index, section ->
                 val rows = groups[index]
                 item("section-$index") {
-                    QhSurface(shape = style.shape(QhRadius.md), color = section.background) {
+                    QhSurface(shape = topShape, color = section.background) {
                         QhMatrixSectionHeading(section, rows.size)
                     }
                 }
                 if (rows.isEmpty()) item("empty-$index") {
-                    QhSurface(color = section.background) {
+                    QhSurface(shape = bottomShape, color = section.background) {
                         Text("暂无任务", Modifier.fillMaxWidth().padding(QhSpacing.sm), color = MutedStrong)
                     }
                 }
-                items(rows, key = { "task-$index-${it.id}" }, contentType = { "matrix-task" }) { task ->
-                    QhSurface(color = section.background) {
+                itemsIndexed(rows, key = { _, task -> "task-$index-${task.id}" }, contentType = { _, _ -> "matrix-task" }) { position, task ->
+                    QhSurface(
+                        shape = if (position == rows.lastIndex) bottomShape else RectangleShape,
+                        color = section.background,
+                    ) {
                         Box(Modifier.fillMaxWidth().padding(horizontal = QhSpacing.xs, vertical = QhSpacing.xxs)) {
                             QhMatrixTaskCard(task, section.color, onTaskClick)
                         }

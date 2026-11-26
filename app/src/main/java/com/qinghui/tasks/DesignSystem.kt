@@ -9,6 +9,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -487,6 +488,7 @@ internal fun QinghuiTheme(
     val scheme = remember(materialScheme, globalAccent) { materialScheme.withAppearance(globalAccent) }
     CompositionLocalProvider(
         LocalQinghuiColors provides colors,
+        LocalContentColor provides colors.ink,
         LocalQhUnscaledDensity provides density,
         LocalDensity provides scaledDensity,
     ) {
