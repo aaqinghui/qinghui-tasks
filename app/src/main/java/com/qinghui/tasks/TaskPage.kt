@@ -92,6 +92,8 @@ internal fun TaskPageHeader(
     onSaveTemplate: (() -> Unit)? = null,
     namedFilter: Boolean = false,
     onBackToManagement: (() -> Unit)? = null,
+    onPlanToday: (() -> Unit)? = null,
+    onWeeklyReview: (() -> Unit)? = null,
 ) {
     QhPageHeader {
         Row(
@@ -123,26 +125,12 @@ internal fun TaskPageHeader(
             TaskOverflowMenu(
                 sortMode, onShowSort, onStartSelection,
                 onFilter = onOpenFilter.takeIf { currentTab == TaskTab.Lists },
+                onWeeklyReview = onWeeklyReview.takeIf { currentTab == TaskTab.Today && !searchOpen },
                 filterSummary = filterSummary, onTemplates = onTemplates, onSaveTemplate = onSaveTemplate, namedFilter = namedFilter,
             )
         }
-        if (currentTab == TaskTab.Today && query.isBlank()) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    todayDisplay(Task.today()),
-                    color = MutedStrong,
-                    style = MaterialTheme.typography.labelLarge,
-                )
-                Text(
-                    "$pendingCount 项待完成",
-                    color = Muted,
-                    style = MaterialTheme.typography.labelMedium,
-                )
-            }
+        if (currentTab == TaskTab.Today && !searchOpen && query.isBlank()) {
+            TodayPlanningSummary(todayDisplay(Task.today()), pendingCount, onPlanToday)
         }
         if (!searchOpen && currentTab == TaskTab.Inbox) {
             TaskFilterRail(
@@ -167,10 +155,15 @@ private fun TaskOverflowMenu(
     onTemplates: (() -> Unit)?,
     onSaveTemplate: (() -> Unit)?,
     namedFilter: Boolean,
+    onWeeklyReview: (() -> Unit)?,
 ) {
     QhMenu(
         buttonDescription = "更多操作",
         sections = buildList {
+            if (onWeeklyReview != null) {
+                add(QhMenuSection(listOf(QhMenuOption("每周回顾", Icons.Filled.CalendarMonth,
+                    opensPanel = true, onClick = onWeeklyReview))))
+            }
             if (onFilter != null) {
                 add(QhMenuSection(buildList {
                     add(QhMenuOption(if (namedFilter) "编辑筛选器" else "筛选", Icons.Filled.FilterAlt, value = filterSummary, opensPanel = true, onClick = onFilter))

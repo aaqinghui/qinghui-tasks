@@ -1257,6 +1257,8 @@ private fun QinghuiApp(
                                 onOpenDrawer = { scope.launch { drawerState.open() } },
                                 onOpenFilter = { if (activeSavedFilter != null) editingFilter = activeSavedFilter else showTaskFilter = true },
                                 namedFilter = activeSavedFilter != null,
+                                onPlanToday = { planning.showTodayPlan = true },
+                                onWeeklyReview = { planning.showWeeklyReview = true },
                                 onBackToManagement = if (managedResult) ::returnToFilterManager else null,
                                 onTemplates = if (ordinaryList) ({ templates.browsing = true }) else null,
                                 onSaveTemplate = boardProject?.takeUnless { it.id == "inbox" }?.let { project ->
@@ -1274,9 +1276,6 @@ private fun QinghuiApp(
                                     organization.start()
                                 }) else null,
                             )
-                        }
-                        if (taskTab == TaskTab.Today && !searchOpen && !organization.selecting) {
-                            TodayPlanningActions(planning)
                         }
                         if (boardProject != null) {
                             ProjectModeControl(board) { show ->

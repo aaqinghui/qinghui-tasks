@@ -54,6 +54,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.qinghui.tasks.design.QhIcon
+import com.qinghui.tasks.design.qhReadableColor
 import com.qinghui.tasks.design.QhIcons
 import com.qinghui.tasks.design.QhIconSize
 import java.time.LocalDate
@@ -61,20 +62,23 @@ import java.time.ZoneId
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun TodayPlanningActions(state: PlanningUiState) {
-    FlowRow(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = QhSpacing.md, vertical = QhSpacing.xxs),
-        horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs),
+internal fun TodayPlanningSummary(date: String, pendingCount: Int, onPlan: (() -> Unit)?) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = QhSpacing.lg, end = QhSpacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        QhTextButton(onClick = { state.showTodayPlan = true }) {
-            QhIcon(QhIcons.Filled.Today, null, size = QhIconSize.sm)
-            Spacer(Modifier.width(QhSpacing.xs))
-            Text("安排今天")
+        FlowRow(
+            modifier = Modifier.weight(1f).padding(vertical = QhSpacing.xs),
+            horizontalArrangement = Arrangement.spacedBy(QhSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(QhSpacing.xxs),
+        ) {
+            Text(date, color = MutedStrong, style = MaterialTheme.typography.labelLarge)
+            Text("$pendingCount 项待完成", color = Muted, style = MaterialTheme.typography.labelMedium)
         }
-        QhTextButton(onClick = { state.showWeeklyReview = true }) {
-            QhIcon(QhIcons.Filled.CalendarMonth, null, size = QhIconSize.sm)
-            Spacer(Modifier.width(QhSpacing.xs))
-            Text("每周回顾")
+        if (onPlan != null) {
+            QhTextButton(onClick = onPlan) {
+                Text("安排今天", color = qhReadableColor(Blue, Surface, qhReadableColor(BluePressed, Surface, Ink)))
+            }
         }
     }
 }
