@@ -20,7 +20,7 @@ internal fun Task.toHttpJson(project: TaskProject?): JSONObject = JSONObject().a
     put("projectId", projectId)
     put("projectName", project?.name ?: if (projectId == "inbox") "收集箱" else projectId)
     put("categoryId", categoryId)
-    put("kanbanColumnId", if (kanbanStatus.isBlank()) JSONObject.NULL else "${projectId}__$kanbanStatus")
+    put("kanbanColumnId", if (kanbanStatus.isBlank()) JSONObject.NULL else kanbanStatus)
     put("title", title)
     put("note", note)
     if (url.isBlank()) put("url", JSONObject.NULL) else put("url", url)
@@ -115,7 +115,9 @@ internal fun taskFromHttp(json: JSONObject, fallbackRevision: Long, previous: Ta
     val completed = json.optBoolean("completed", status == "completed")
     val updatedAt = taskTimestamp(json.opt("updatedAt")) ?: System.currentTimeMillis()
     val deletedAt = taskTimestamp(json.opt("deletedAt"))
+    val projectId = json.optString("projectId", "inbox").ifBlank { "inbox" }
     val columnRaw = json.optString("kanbanColumnId", "").takeUnless { it == "null" }.orEmpty()
+    val columnId = columnRaw.removePrefix("${projectId}__")
     return Task(
         id = id,
         title = json.optString("title", "未命名任务"),
@@ -131,9 +133,9 @@ internal fun taskFromHttp(json: JSONObject, fallbackRevision: Long, previous: Ta
         reminderTimesJson = if (reminderTimes.isEmpty()) "" else JSONArray(reminderTimes).toString(),
         repeatJson = json.optJSONObject("repeat")?.toString().orEmpty(),
         priority = TaskPriority.fromWire(json.optString("priority", "none")),
-        kanbanStatus = columnRaw.substringAfterLast("__", columnRaw),
+        kanbanStatus = columnId,
         categoryId = json.optString("categoryId", "life").takeUnless { it == "null" }.orEmpty().ifBlank { "life" },
-        projectId = json.optString("projectId", "inbox").ifBlank { "inbox" },
+        projectId = projectId,
         parentId = json.optString("parentId", "").takeUnless { it == "null" || it.isBlank() },
         completed = completed,
         completedAt = if (completed) taskTimestamp(json.opt("completedAt")) ?: previous?.completedAt else null,
