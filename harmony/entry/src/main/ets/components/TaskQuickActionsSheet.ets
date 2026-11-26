@@ -13,7 +13,10 @@ import { QhIconButton } from './QhPrimitives';
 
 @ComponentV2
 export struct TaskQuickActionsSheet {
-  @Consumer('qhAppearancePage') appearancePage: string = '';
+  @Param page: string = '';
+  @Provider('qhAppearancePage') appearancePage: string = '';
+
+  aboutToAppear(): void { this.appearancePage = this.page; }
   @Param task: Task = new Task('', '');
   @Param dark: boolean = false;
   @Event onClose: () => void = () => {};
@@ -38,9 +41,10 @@ export struct TaskQuickActionsSheet {
         .maxLines(1)
     }
     .width('100%')
-    .height(50)
+    .constraintSize({ minHeight: 50 })
     .padding({ left: 14, right: 14 })
-    .borderRadius(QhRadius.md)
+    .borderRadius(qhRole(this.appearancePage, 'row').radius)
+    .focusable(true)
     .onClick(onTap)
     .accessibilityText(label)
   }
@@ -94,7 +98,7 @@ export struct TaskQuickActionsSheet {
           this.actionRow(
             'pin',
             this.task.pinned ? '取消置顶' : '置顶任务',
-            qhColors(this.dark).primary,
+            qhRoleColors(this.dark, this.appearancePage, 'row').primary,
             () => {
               this.onTogglePinned();
             }

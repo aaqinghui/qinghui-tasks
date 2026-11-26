@@ -27,7 +27,7 @@ export struct QhDialog {
   @Builder
   dialogAction(confirm: boolean) {
     Column() {
-      QhButton({ label: confirm ? this.confirmLabel : this.cancelLabel, dark: this.dark,
+      QhButton({ label: confirm ? this.confirmLabel : this.cancelLabel, dark: this.dark, page: this.scope(),
         tone: confirm ? this.confirmTone : 'secondary', stretch: true,
         onTap: () => { if (confirm) { this.onConfirm(); } else { this.onCancel(); } } })
     }

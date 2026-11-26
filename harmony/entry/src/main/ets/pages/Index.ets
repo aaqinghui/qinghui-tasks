@@ -2826,6 +2826,7 @@ struct Index {
       }
       if (this.quickActionTask !== undefined) {
         TaskQuickActionsSheet({
+          page: this.taskAppearancePage(),
           task: this.quickActionTask,
           dark: this.dark,
           onClose: () => {
@@ -2972,6 +2973,7 @@ struct Index {
             })
           QhDialog({
             dark: this.dark,
+            page: 'editor',
             title: '放弃未保存的修改？',
             body: '当前编辑内容还没有保存，关闭后会丢失。',
             confirmLabel: '放弃修改',
@@ -3027,6 +3029,7 @@ struct Index {
       }
       if (this.taskSortSheetOpen) {
         ChoiceSheet({
+          page: this.taskAppearancePage(),
           title: '排序方式',
           titleFocusId: TASK_SORT_HEADING,
           options: TaskSortMode.labels(),
@@ -3067,6 +3070,7 @@ struct Index {
       }
       if (this.batchAction === TaskBatchAction.move) {
         ChoiceSheet({
+          page: this.taskAppearancePage(),
           title: '移动到清单',
           options: this.batchProjects.map((project: TaskProject) => project.name),
           dark: this.dark,
@@ -3092,6 +3096,7 @@ struct Index {
             })
           QhDialog({
             dark: this.dark,
+            page: this.taskAppearancePage(),
             title: '修改整个系列？',
             body: `所选包含 ${this.batchSeriesConfirmation?.seriesIds.size ?? 0} 个重复系列。确认后将修改整个系列。所选单次事项仍只修改本次。`,
             confirmLabel: '确认修改',

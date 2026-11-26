@@ -1,4 +1,4 @@
-import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
+import { qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { QhIcon } from './QhIcon';
 import { QhIconButton } from './QhPrimitives';
@@ -6,6 +6,7 @@ import { QhIconButton } from './QhPrimitives';
 @ComponentV2
 export struct ChoiceSheet {
   @Consumer('qhAppearancePage') appearancePage: string = '';
+  @Param page: string = '';
   @Param title: string = '';
   @Param titleFocusId: string = '';
   @Param options: string[] = [];
@@ -13,6 +14,8 @@ export struct ChoiceSheet {
   @Param dark: boolean = false;
   @Event onSelect: (index: number) => void = (index: number) => {};
   @Event onClose: () => void = () => {};
+
+  private scope(): string { return this.page || this.appearancePage; }
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
@@ -23,7 +26,7 @@ export struct ChoiceSheet {
         .onClick(() => {
           this.onClose();
         })
-      Column({ space: QhSpacing.xs }) {
+      Column({ space: qhRole(this.scope(), 'sheet').gap }) {
         Row() {
           Row()
             .width(38)
@@ -32,7 +35,7 @@ export struct ChoiceSheet {
             .backgroundColor(qhColors(this.dark).line)
           Blank()
           QhIconButton({
-            icon: 'close',
+            icon: 'close', page: this.scope(),
             dark: this.dark,
             onTap: () => {
               this.onClose();
@@ -58,14 +61,16 @@ export struct ChoiceSheet {
                   .fontSize(QhType.bodyLargeSize)
                   .fontColor(qhColors(this.dark).ink)
                 if (index === this.selectedIndex) {
-                  QhIcon({ name: 'check', color: qhColors(this.dark).primary, iconSize: 18 })
+                  QhIcon({ name: 'check', color: qhRoleColors(this.dark, this.scope(), 'row').primary, iconSize: 18 })
                 }
               }
               .width('100%')
-              .height(52)
+              .constraintSize({ minHeight: 52 })
               .padding({ left: QhSpacing.md, right: QhSpacing.md })
-              .borderRadius(QhRadius.md)
-              .backgroundColor(index === this.selectedIndex ? qhColors(this.dark).primarySoft : qhColors(this.dark).transparent)
+              .borderRadius(qhRole(this.scope(), 'row').radius)
+              .backgroundColor(index === this.selectedIndex ? qhRoleColors(this.dark, this.scope(), 'row').primarySoft :
+                qhColors(this.dark).transparent)
+              .focusable(true)
               .onClick(() => {
                 this.onSelect(index);
               })
@@ -87,8 +92,8 @@ export struct ChoiceSheet {
         bottom: QhSpacing.sm
       })
       .backgroundColor(qhColors(this.dark).surface)
-      .borderRadius({ topLeft: qhRole(this.appearancePage, 'sheet').radius,
-      topRight: qhRole(this.appearancePage, 'sheet').radius })
+      .borderRadius({ topLeft: qhRole(this.scope(), 'sheet').radius,
+      topRight: qhRole(this.scope(), 'sheet').radius })
     }
     .width('100%')
     .height('100%')

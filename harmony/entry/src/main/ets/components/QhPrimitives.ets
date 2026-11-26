@@ -6,6 +6,10 @@ import { QhIcon } from './QhIcon';
 @ComponentV2
 export struct QhButton {
   @Consumer('qhAppearancePage') appearancePage: string = '';
+  @Param page: string = '';
+
+  private scope(): string { return this.page || this.appearancePage; }
+
   @Param label: string = '';
   @Param tone: string = 'primary';
   @Param dark: boolean = false;
@@ -47,30 +51,30 @@ export struct QhButton {
       if (this.loading) {
         Row({ space: 3 }) {
           Row().width(4).height(4).borderRadius(2)
-            .backgroundColor(this.computeForeground(qhRoleColors(this.dark, this.appearancePage, 'button')))
+            .backgroundColor(this.computeForeground(qhRoleColors(this.dark, this.scope(), 'button')))
           Row().width(4).height(4).borderRadius(2)
-            .backgroundColor(this.computeForeground(qhRoleColors(this.dark, this.appearancePage, 'button')))
+            .backgroundColor(this.computeForeground(qhRoleColors(this.dark, this.scope(), 'button')))
           Row().width(4).height(4).borderRadius(2)
-            .backgroundColor(this.computeForeground(qhRoleColors(this.dark, this.appearancePage, 'button')))
+            .backgroundColor(this.computeForeground(qhRoleColors(this.dark, this.scope(), 'button')))
         }
       }
       Text(this.label)
         .fontSize(QhType.labelLargeSize)
         .fontWeight(QhWeights.semibold)
-        .fontColor(this.computeForeground(qhRoleColors(this.dark, this.appearancePage, 'button')))
+        .fontColor(this.computeForeground(qhRoleColors(this.dark, this.scope(), 'button')))
         .textAlign(TextAlign.Center)
     }
     .constraintSize({ minHeight: QhControl.minTouch })
     .width(this.stretch ? '100%' : undefined)
-    .padding({ left: qhRole(this.appearancePage, 'button').gap + QhSpacing.xxs, right: qhRole(this.appearancePage, 'button').gap + QhSpacing.xxs,
+    .padding({ left: qhRole(this.scope(), 'button').gap + QhSpacing.xxs, right: qhRole(this.scope(), 'button').gap + QhSpacing.xxs,
       top: QhSpacing.xs, bottom: QhSpacing.xs })
     .justifyContent(FlexAlign.Center)
-    .backgroundColor(this.computeBackground(qhRoleColors(this.dark, this.appearancePage, 'button')))
+    .backgroundColor(this.computeBackground(qhRoleColors(this.dark, this.scope(), 'button')))
     .border({
       width: this.focused ? QhBorder.focus : 0,
-      color: this.tone === 'primary' ? qhRoleColors(this.dark, this.appearancePage, 'button').onPrimary : qhRoleColors(this.dark, this.appearancePage, 'button').primary
+      color: this.tone === 'primary' ? qhRoleColors(this.dark, this.scope(), 'button').onPrimary : qhRoleColors(this.dark, this.scope(), 'button').primary
     })
-    .borderRadius(qhRole(this.appearancePage, 'button').radius)
+    .borderRadius(qhRole(this.scope(), 'button').radius)
     .opacity(this.isEnabled && !this.loading ? 1 : QhOpacity.disabled)
     .scale({ x: this.pressed ? QhMotion.pressedScale : 1, y: this.pressed ? QhMotion.pressedScale : 1 })
     .animation({ duration: QhMotion.pressMs })
@@ -148,6 +152,10 @@ export struct QhTextButton {
 @ComponentV2
 export struct QhIconButton {
   @Consumer('qhAppearancePage') appearancePage: string = '';
+  @Param page: string = '';
+
+  private scope(): string { return this.page || this.appearancePage; }
+
   @Param icon: string = 'plus';
   @Param label: string = '';
   @Param focusId: string = '';
@@ -168,17 +176,17 @@ export struct QhIconButton {
         name: this.icon,
         color: this.iconColor.length > 0
           ? this.iconColor
-          : qhRoleColors(this.dark, this.appearancePage, 'icon', this.palette).mutedStrong,
+          : qhRoleColors(this.dark, this.scope(), 'icon', this.palette).mutedStrong,
         iconSize: this.iconSize
       })
     }
     .id(this.focusId)
     .width(Math.max(this.buttonSize, QhControl.minTouch))
     .height(Math.max(this.buttonSize, QhControl.minTouch))
-    .borderRadius(qhRole(this.appearancePage, 'icon').radius)
-    .border({ width: this.focused ? QhBorder.focus : 0, color: qhRoleColors(this.dark, this.appearancePage, 'icon').primary })
+    .borderRadius(qhRole(this.scope(), 'icon').radius)
+    .border({ width: this.focused ? QhBorder.focus : 0, color: qhRoleColors(this.dark, this.scope(), 'icon').primary })
     .backgroundColor(this.pressed || this.active
-      ? qhRoleColors(this.dark, this.appearancePage, 'icon', this.palette).primarySoft : qhRoleColors(this.dark, this.appearancePage, 'icon', this.palette).transparent)
+      ? qhRoleColors(this.dark, this.scope(), 'icon', this.palette).primarySoft : qhRoleColors(this.dark, this.scope(), 'icon', this.palette).transparent)
     .opacity(this.isEnabled ? 1 : QhOpacity.disabled)
     .scale({
       x: this.pressed ? QhMotion.iconPressedScale : 1,
