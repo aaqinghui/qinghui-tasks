@@ -18,7 +18,6 @@ import java.util.Locale
 internal const val AppearanceMaxBytes = 64 * 1024
 private const val MaxJsonDepth = 12
 private val HexColor = Regex("#[0-9a-fA-F]{6}")
-private val LegacyRoot = Regex(""":root\s*\{([^{}]*)}""")
 private val LegacyVariable = Regex("""--qh-([a-z-]+)\s*:\s*(.+)""")
 private val LegacyPixels = Regex("""([0-9]+)px""")
 private val ExportJson = GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create()
@@ -104,8 +103,12 @@ internal class AppearanceCodec(private val catalog: AppearanceCatalog) {
     }
 
     private fun readLegacy(text: String): AppearanceConfig {
-        val declarations = LegacyRoot.matchEntire(text)?.groupValues?.get(1)
-            ?: invalid("请填写 v2 JSON 或 v1 的 :root 变量。")
+        val opening = text.indexOf('{')
+        if (opening < 0 || text.substring(0, opening).trimEnd() != ":root" || text.last() != '}') {
+            invalid("请填写 v2 JSON 或 v1 的 :root 变量。")
+        }
+        val declarations = text.substring(opening + 1, text.lastIndex)
+        if (declarations.any { it == '{' || it == '}' }) invalid("v1 样式项无效。")
         var layer = AppearanceLayer()
         val seen = mutableSetOf<String>()
         for (declaration in declarations.split(';').map(String::trim).filter(String::isNotEmpty)) {
