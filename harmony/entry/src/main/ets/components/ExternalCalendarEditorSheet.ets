@@ -1,3 +1,4 @@
+import { ChildNavigation } from './QhChildNavigation';
 import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import {
   QhBorder,
@@ -24,6 +25,11 @@ import { normalizeExternalColor } from '../data/ExternalCalendarLogic';
 
 @ComponentV2
 export struct ExternalCalendarEditorSheet {
+  @Consumer('qhChildNavigation') childNavigation: ChildNavigation = new ChildNavigation();
+  private closeLayer: () => void = () => { this.onClose(); };
+  aboutToDisappear(): void { this.childNavigation.removeLayer(this.closeLayer); }
+  aboutToAppear(): void { this.childNavigation.addLayer(this.closeLayer); }
+
   @Provider('qhAppearancePage') appearancePage: string = 'external';
   @Param dark: boolean = false;
   @Param edit: boolean = false;

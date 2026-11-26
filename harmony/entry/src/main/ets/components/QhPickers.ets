@@ -1,3 +1,4 @@
+import { ChildNavigation } from './QhChildNavigation';
 import { monthPageDelta } from '../data/DirectManipulation';
 import { qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import {
@@ -18,6 +19,10 @@ import { QhButton, QhIconButton, QhTextButton } from './QhPrimitives';
 
 @ComponentV2
 export struct QhDatePickerDialog {
+  @Consumer('qhChildNavigation') childNavigation: ChildNavigation = new ChildNavigation();
+  private closeLayer: () => void = () => { this.onDismiss(); };
+  aboutToDisappear(): void { this.childNavigation.removeLayer(this.closeLayer); }
+
   @Provider('qhAppearancePage') appearancePage: string = 'editor';
   @Param dark: boolean = false;
   @Param titleFocusId: string = '';
@@ -32,6 +37,7 @@ export struct QhDatePickerDialog {
   @Local month: number = 11;
   @Local selectedDay: number = 17;
   aboutToAppear(): void {
+    this.childNavigation.addLayer(this.closeLayer);
     const date = isValidIsoDate(this.initialDate) ? this.initialDate : (isValidIsoDate(this.today) ? this.today : todayIso());
     const parts = date.split('-');
     this.year = Number(parts[0]);
@@ -563,6 +569,10 @@ struct QhTimeWheel {
 
 @ComponentV2
 export struct QhTimePickerDialog {
+  @Consumer('qhChildNavigation') childNavigation: ChildNavigation = new ChildNavigation();
+  private closeLayer: () => void = () => { this.onDismiss(); };
+  aboutToDisappear(): void { this.childNavigation.removeLayer(this.closeLayer); }
+
   @Provider('qhAppearancePage') appearancePage: string = 'editor';
   @Param dark: boolean = false;
   @Param initialTime: string = '18:30';
@@ -594,6 +604,7 @@ export struct QhTimePickerDialog {
   }
 
   aboutToAppear(): void {
+    this.childNavigation.addLayer(this.closeLayer);
     const parts = this.initialTime.split(':');
     if (parts.length === 2) {
       const hour = Number(parts[0]);

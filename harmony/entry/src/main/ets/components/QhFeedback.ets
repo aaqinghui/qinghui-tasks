@@ -1,3 +1,4 @@
+import { ChildNavigation } from './QhChildNavigation';
 import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { QhControl, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { GalleryDialog, GalleryFields } from '../data/GalleryData';
@@ -5,6 +6,11 @@ import { QhButton, QhIconButton, QhTextField } from './QhPrimitives';
 
 @ComponentV2
 export struct QhDialog {
+  @Consumer('qhChildNavigation') childNavigation: ChildNavigation = new ChildNavigation();
+  private closeLayer: () => void = () => { this.onCancel(); };
+  aboutToDisappear(): void { this.childNavigation.removeLayer(this.closeLayer); }
+  aboutToAppear(): void { this.childNavigation.addLayer(this.closeLayer); }
+
   @Consumer('qhAppearancePage') appearancePage: string = '';
   @Param page: string = '';
   @Param dark: boolean = false;

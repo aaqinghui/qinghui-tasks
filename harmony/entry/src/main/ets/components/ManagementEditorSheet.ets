@@ -1,3 +1,4 @@
+import { ChildNavigation } from './QhChildNavigation';
 import {
   QhBorder,
   QhRadius,
@@ -19,6 +20,10 @@ import { QhButton, QhChip, QhIconButton, QhTextField } from './QhPrimitives';
 
 @ComponentV2
 export struct ManagementEditorSheet {
+  @Consumer('qhChildNavigation') childNavigation: ChildNavigation = new ChildNavigation();
+  private closeLayer: () => void = () => { this.onClose(); };
+  aboutToDisappear(): void { this.childNavigation.removeLayer(this.closeLayer); }
+
   @Param dark: boolean = false;
   @Param section: string = ManagementSection.lists;
   @Param isNew: boolean = true;
@@ -38,6 +43,7 @@ export struct ManagementEditorSheet {
   @Local localError: string = '';
 
   aboutToAppear(): void {
+    this.childNavigation.addLayer(this.closeLayer);
     this.name = this.initialName;
     this.color = this.initialColor;
     this.icon = this.initialIcon;

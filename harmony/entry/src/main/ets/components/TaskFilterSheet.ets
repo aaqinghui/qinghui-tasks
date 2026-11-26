@@ -1,3 +1,4 @@
+import { ChildNavigation } from './QhChildNavigation';
 import { QhChip } from './QhPrimitives';
 import { qhAppearance, qhRole } from '../theme/AppearanceTheme';
 import {
@@ -79,6 +80,10 @@ struct TaskFilterOptions {
 
 @ComponentV2
 export struct TaskFilterSheet {
+  @Consumer('qhChildNavigation') childNavigation: ChildNavigation = new ChildNavigation();
+  private closeLayer: () => void = () => { this.onClose(); };
+  aboutToDisappear(): void { this.childNavigation.removeLayer(this.closeLayer); }
+
   @Param page: string = 'manage';
   @Provider('qhAppearancePage') appearancePage: string = 'manage';
   @Param dark: boolean = false;
@@ -109,6 +114,7 @@ export struct TaskFilterSheet {
   @Local confirmDelete: boolean = false;
 
   aboutToAppear(): void {
+    this.childNavigation.addLayer(this.closeLayer);
     this.appearancePage = this.page;
     this.resetFromProps();
   }

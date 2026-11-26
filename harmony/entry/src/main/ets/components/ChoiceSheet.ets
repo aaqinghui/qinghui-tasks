@@ -1,3 +1,4 @@
+import { ChildNavigation } from './QhChildNavigation';
 import { qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { QhIcon } from './QhIcon';
@@ -5,6 +6,11 @@ import { QhIconButton } from './QhPrimitives';
 
 @ComponentV2
 export struct ChoiceSheet {
+  @Consumer('qhChildNavigation') childNavigation: ChildNavigation = new ChildNavigation();
+  private closeLayer: () => void = () => { this.onClose(); };
+  aboutToDisappear(): void { this.childNavigation.removeLayer(this.closeLayer); }
+  aboutToAppear(): void { this.childNavigation.addLayer(this.closeLayer); }
+
   @Consumer('qhAppearancePage') appearancePage: string = '';
   @Param page: string = '';
   @Param title: string = '';

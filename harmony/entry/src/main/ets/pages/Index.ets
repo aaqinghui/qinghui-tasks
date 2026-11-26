@@ -1,3 +1,4 @@
+import { ChildNavigation } from '../components/QhChildNavigation';
 import { QhChildPage } from '../components/QhChildPage';
 import { QhInlineSearchBar } from '../components/QhInlineSearchBar';
 import { resolveTaskHome } from '../data/TaskHome';
@@ -217,6 +218,7 @@ struct Index {
   private drawerScrollY: number = 0;
   @Local accountLabel: string = '';
   @Local workspaceLabel: string = '';
+  @Provider('qhChildNavigation') childNavigation: ChildNavigation = new ChildNavigation();
   private pathStack: NavPathStack = new NavPathStack();
   private readonly taskChangeListener: TaskChangeListener =
     (event: TaskChangeEvent): void => {
@@ -317,7 +319,7 @@ struct Index {
   private systemFontBaseReady: boolean = false;
   @Local dark: boolean = false;
   @Local appliedAppearance: AppearanceRules = new AppearanceRules();
-  private appearanceSaving: boolean = false;
+  @Local appearanceSaving: boolean = false;
   @Local themeMode: string = ThemeMode.system;
   @Local themePalette: string = ThemePalette.qinghui;
   @Local appTextSize: string = AppTextSize.standard;
@@ -431,6 +433,11 @@ struct Index {
   @Local undoTaskId: string = '';
 
   aboutToAppear(): void {
+    this.pathStack.setInterception({ willShow: (_from: NavDestinationContext | NavBar, to: NavDestinationContext | NavBar) => {
+      this.childNavigation.select(typeof to === 'string' ? '' : to.pathInfo.name);
+    } });
+    const host = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+    if (host) { this.childNavigation.attach(host); }
     this.getUIContext().setKeyboardAvoidMode(KeyboardAvoidMode.RESIZE_WITH_CARET);
     this.largeFont = this.detectLargeFont();
     this.observeSystemAppearance();
@@ -447,6 +454,7 @@ struct Index {
   }
 
   aboutToDisappear(): void {
+    this.childNavigation.detach();
     this.appearanceContext?.offSystemConfigurationUpdated(this.systemAppearanceListener);
     this.appearanceContext = undefined;
     unsubscribeTaskChanged(this.taskChangeListener);
@@ -3367,6 +3375,14 @@ struct Index {
         })
   }
 
+  private backFromChild(name: string, animated: boolean): void {
+    if (this.childNavigation.dismissLayer(name) || this.appearanceSaving) { return; }
+    if (this.settingsSyncOpen) { this.closeSettingsSync(); return; }
+    if (name === 'management') { this.closeManagement(animated); }
+    else if (name === 'completed') { this.closeCompletedArchive(animated); }
+    else { this.pathStack.pop(animated); }
+  }
+
   @Builder
   pageMap(name: string, param: Object) {
     if (name === 'about') {
@@ -3376,21 +3392,23 @@ struct Index {
       .onBackPressed(() => { if (this.editorBack) { this.editorBack(); } return true; })
     } else if (name === 'settings') {
       NavDestination() {
-        QhChildPage({ dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.pathStack.pop(false); } }) {
+        QhChildPage({ route: name, dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.backFromChild(name, false); } }) {
           this.settingsHome(false)
         }
       }.hideTitleBar(true).mode(NavDestinationMode.DIALOG).backgroundColor(Color.Transparent).systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
+      .onBackPressed(() => { this.backFromChild(name, true); return true; })
     } else if (name === 'sync' || name === 'account' || name === 'conflicts') {
       NavDestination() {
-        QhChildPage({ dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.pathStack.pop(false); } }) {
+        QhChildPage({ route: name, dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.backFromChild(name, false); } }) {
           SyncSettingsPage({ section: name, dark: this.dark, onClose: () => { this.pathStack.pop(); },
             onNavigate: (child: string) => { this.pathStack.pushPathByName(child, '', true); },
             onOpenS3: () => { this.pathStack.pushPathByName('s3', '', true); } })
         }
       }.hideTitleBar(true).mode(NavDestinationMode.DIALOG).backgroundColor(Color.Transparent).systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
+      .onBackPressed(() => { this.backFromChild(name, true); return true; })
     } else if (name === 'appearance' || name === 'tabs' || name === 'monthDisplay' || name === 'completedOptions') {
       NavDestination() {
-        QhChildPage({ dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.pathStack.pop(false); } }) {
+        QhChildPage({ route: name, dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.backFromChild(name, false); } }) {
           SettingsPlaceholderPage({
             section: name,
             dark: this.dark,
@@ -3466,17 +3484,10 @@ struct Index {
         }
       }
       .hideTitleBar(true).mode(NavDestinationMode.DIALOG).backgroundColor(Color.Transparent).systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
-      .onBackPressed(() => {
-        if (this.settingsSyncOpen) {
-          this.closeSettingsSync();
-          return true;
-        }
-        this.pathStack.pop();
-        return true;
-      })
+      .onBackPressed(() => { this.backFromChild(name, true); return true; })
     } else if (name === 'rules') {
       NavDestination() {
-        QhChildPage({ dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.pathStack.pop(false); } }) {
+        QhChildPage({ route: name, dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.backFromChild(name, false); } }) {
           AppearancePage({
             dark: this.dark,
             systemDark: this.resolveDark(ThemeMode.system),
@@ -3489,13 +3500,10 @@ struct Index {
         }
       }
       .hideTitleBar(true).mode(NavDestinationMode.DIALOG).backgroundColor(Color.Transparent).systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
-      .onBackPressed(() => {
-        if (!this.appearanceSaving) { this.pathStack.pop(); }
-        return true;
-      })
+      .onBackPressed(() => { this.backFromChild(name, true); return true; })
     } else if (name === 'externalCalendar') {
       NavDestination() {
-        QhChildPage({ dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.pathStack.pop(false); } }) {
+        QhChildPage({ route: name, dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.backFromChild(name, false); } }) {
           ExternalCalendarPage({
             dark: this.dark,
             onClose: () => {
@@ -3505,13 +3513,10 @@ struct Index {
         }
       }
       .hideTitleBar(true).mode(NavDestinationMode.DIALOG).backgroundColor(Color.Transparent).systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
-      .onBackPressed(() => {
-        this.pathStack.pop();
-        return true;
-      })
+      .onBackPressed(() => { this.backFromChild(name, true); return true; })
     } else if (name === 'templates') {
       NavDestination() {
-        QhChildPage({ dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.pathStack.pop(false); } }) {
+        QhChildPage({ route: name, dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.backFromChild(name, false); } }) {
           ListTemplatesPage({
             dark: this.dark, tasks: this.tasks,
             sourceProject: this.projects.find((project: TaskProject) => project.id === (param as string)),
@@ -3525,23 +3530,26 @@ struct Index {
         }
       }
       .hideTitleBar(true).mode(NavDestinationMode.DIALOG).backgroundColor(Color.Transparent).systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
+      .onBackPressed(() => { this.backFromChild(name, true); return true; })
     } else if (name === 'recentlyDeleted') {
       NavDestination() {
-        QhChildPage({ dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.pathStack.pop(false); } }) {
+        QhChildPage({ route: name, dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.backFromChild(name, false); } }) {
           RecentlyDeletedPage({ dark: this.dark, onClose: () => { this.pathStack.pop(); } })
         }
       }
       .hideTitleBar(true).mode(NavDestinationMode.DIALOG).backgroundColor(Color.Transparent).systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
+      .onBackPressed(() => { this.backFromChild(name, true); return true; })
     } else if (name === 'weeklyReview') {
       NavDestination() {
-        QhChildPage({ dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.pathStack.pop(false); } }) {
+        QhChildPage({ route: name, dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.backFromChild(name, false); } }) {
           WeeklyReviewPage({ dark: this.dark, onClose: () => { this.pathStack.pop(); } })
         }
       }
       .hideTitleBar(true).mode(NavDestinationMode.DIALOG).backgroundColor(Color.Transparent).systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
+      .onBackPressed(() => { this.backFromChild(name, true); return true; })
     } else if (name === 'dayPlan') {
       NavDestination() {
-        QhChildPage({ dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.pathStack.pop(false); } }) {
+        QhChildPage({ route: name, dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.backFromChild(name, false); } }) {
           DayPlanPage({
             date: param as string, dark: this.dark, tasks: this.tasks, projects: this.projects,
             onClose: () => { this.pathStack.pop(); },
@@ -3553,9 +3561,10 @@ struct Index {
         }
       }
       .hideTitleBar(true).mode(NavDestinationMode.DIALOG).backgroundColor(Color.Transparent).systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
+      .onBackPressed(() => { this.backFromChild(name, true); return true; })
     } else if (name === 's3') {
       NavDestination() {
-        QhChildPage({ dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.pathStack.pop(false); } }) {
+        QhChildPage({ route: name, dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.backFromChild(name, false); } }) {
           S3SettingsPage({
             dark: this.dark,
             onClose: () => {
@@ -3565,13 +3574,10 @@ struct Index {
         }
       }
       .hideTitleBar(true).mode(NavDestinationMode.DIALOG).backgroundColor(Color.Transparent).systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
-      .onBackPressed(() => {
-        this.pathStack.pop();
-        return true;
-      })
+      .onBackPressed(() => { this.backFromChild(name, true); return true; })
     } else if (name === 'management') {
       NavDestination() {
-        QhChildPage({ dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.closeManagement(false); } }) {
+        QhChildPage({ route: name, dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.backFromChild(name, false); } }) {
           TaskManagementPage({
             dark: this.dark, hidden: this.hiddenFilters,
             initialSection: param as string,
@@ -3585,13 +3591,10 @@ struct Index {
         }
       }
       .hideTitleBar(true).mode(NavDestinationMode.DIALOG).backgroundColor(Color.Transparent).systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
-      .onBackPressed(() => {
-        this.closeManagement();
-        return true;
-      })
+      .onBackPressed(() => { this.backFromChild(name, true); return true; })
     } else if (name === 'completed') {
       NavDestination() {
-        QhChildPage({ dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.closeCompletedArchive(false); } }) {
+        QhChildPage({ route: name, dark: this.dark, gestureEnabled: !this.appearanceSaving, onCommitBack: () => { this.backFromChild(name, false); } }) {
           CompletedArchivePage({
             dark: this.dark,
             onClose: () => {
@@ -3604,16 +3607,14 @@ struct Index {
         }
       }
       .hideTitleBar(true).mode(NavDestinationMode.DIALOG).backgroundColor(Color.Transparent).systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
-      .onBackPressed(() => {
-        this.closeCompletedArchive();
-        return true;
-      })
+      .onBackPressed(() => { this.backFromChild(name, true); return true; })
     }
   }
 
   build() {
     Navigation(this.pathStack) {
-      this.mainShell()
+      Column() { this.mainShell() }.width('100%').height('100%')
+        .accessibilityLevel(this.childNavigation.route ? 'no-hide-descendants' : 'auto')
     }
     .width('100%')
     .height('100%')
