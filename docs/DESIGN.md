@@ -36,6 +36,8 @@
 系统动态色；此时 `MaterialTheme.colorScheme` 与 `LocalQinghuiColors` 同步更新，
 不允许只换 Material 主色而保留旧的蓝色语义 token。
 
+月历展开的当日任务面板、周时间网格与任务编辑面板共用当前主题的 `Surface` 作为大面积内容底色，标题和操作栏随面板衔接。用 `Line`、边界或弹层遮罩表达层级。日期选中、主要操作、任务分类和当前时间线保留各自的语义色。浅色、深色与切换品牌色时遵循同一规则。
+
 ### 2.2 字体与缩放
 
 - Material 字号层级：headline 21–28sp、title 14–19sp、body 12–15sp、
