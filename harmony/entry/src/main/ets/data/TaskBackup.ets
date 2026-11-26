@@ -1,4 +1,5 @@
-import { OrganizerBackupEntry, OrganizerKind, validOrganizerData } from './OrganizerModels';
+import { canonicalBoardColumn } from './TaskBoardLogic';
+import { BoardColumn, BoardColumnsData, OrganizerBackupEntry, OrganizerKind, validOrganizerData } from './OrganizerModels';
 import { isValidIsoDate } from './RepeatProjection';
 import { cloneTask } from './TaskLogic';
 import {
@@ -62,6 +63,7 @@ export class BackupSnapshot {
   taskFilters: SavedTaskFilter[];
   dayPlans: OrganizerBackupEntry[];
   listTemplates: OrganizerBackupEntry[];
+  boardColumns: OrganizerBackupEntry[];
 
   constructor(
     tasks: Task[],
@@ -70,7 +72,8 @@ export class BackupSnapshot {
     tags: TaskTag[],
     taskFilters: SavedTaskFilter[],
     dayPlans: OrganizerBackupEntry[] = [],
-    listTemplates: OrganizerBackupEntry[] = []
+    listTemplates: OrganizerBackupEntry[] = [],
+    boardColumns: OrganizerBackupEntry[] = []
   ) {
     this.tasks = tasks;
     this.categories = categories;
@@ -79,6 +82,7 @@ export class BackupSnapshot {
     this.taskFilters = taskFilters;
     this.dayPlans = dayPlans;
     this.listTemplates = listTemplates;
+    this.boardColumns = boardColumns;
   }
 }
 
@@ -91,6 +95,7 @@ export class BackupPayload {
   taskFilters: SavedTaskFilter[];
   dayPlans: OrganizerBackupEntry[];
   listTemplates: OrganizerBackupEntry[];
+  boardColumns: OrganizerBackupEntry[];
 
   constructor(
     exportedAt: string,
@@ -100,7 +105,8 @@ export class BackupPayload {
     tags: TaskTag[],
     taskFilters: SavedTaskFilter[],
     dayPlans: OrganizerBackupEntry[] = [],
-    listTemplates: OrganizerBackupEntry[] = []
+    listTemplates: OrganizerBackupEntry[] = [],
+    boardColumns: OrganizerBackupEntry[] = []
   ) {
     this.exportedAt = exportedAt;
     this.tasks = tasks;
@@ -110,6 +116,7 @@ export class BackupPayload {
     this.taskFilters = taskFilters;
     this.dayPlans = dayPlans;
     this.listTemplates = listTemplates;
+    this.boardColumns = boardColumns;
   }
 
   counts(): string {
@@ -228,6 +235,7 @@ class BackupTaskJson {
   projectId: string;
   parentId: string;
   completed: boolean;
+  completedAt: number | null;
   pinned: boolean;
   createdAt: string;
   updatedAt: number;
@@ -265,6 +273,7 @@ class BackupTaskJson {
     this.projectId = task.projectId;
     this.parentId = task.parentId;
     this.completed = task.completed;
+    this.completedAt = task.completedAt > 0 ? task.completedAt : null;
     this.pinned = task.pinned;
     this.createdAt = new Date(task.updatedAt > 0 ? task.updatedAt : Date.now()).toISOString();
     this.updatedAt = task.updatedAt;
@@ -301,6 +310,26 @@ class BackupFilterJson {
   }
 }
 
+class BackupBoardColumn {
+  projectId: string;
+  id: string;
+  name: string;
+  color: string;
+  icon: string;
+  sort: number;
+  isFixed: boolean;
+
+  constructor(projectId: string, column: BoardColumn) {
+    this.projectId = projectId;
+    this.id = column.id;
+    this.name = column.name;
+    this.color = column.color;
+    this.icon = column.icon;
+    this.sort = column.sort;
+    this.isFixed = column.isFixed;
+  }
+}
+
 class BackupRootJson {
   format: string;
   version: number;
@@ -314,6 +343,7 @@ class BackupRootJson {
   taskFilters: BackupFilterJson[];
   dayPlans: OrganizerBackupEntry[];
   listTemplates: OrganizerBackupEntry[];
+  boardColumns: OrganizerBackupEntry[];
 
   constructor(snapshot: BackupSnapshot, exportedAt: string) {
     const tagJson = snapshot.tags.map((tag: TaskTag) => new BackupTagJson(tag));
@@ -332,6 +362,12 @@ class BackupRootJson {
       ));
     this.tags = tagJson;
     this.kanbanStatuses = [];
+    for (const entry of snapshot.boardColumns) {
+      for (const column of (entry.data as BoardColumnsData).columns) {
+        this.kanbanStatuses.push(new BackupBoardColumn(entry.id, column));
+      }
+    }
+    this.boardColumns = snapshot.boardColumns;
     this.projectFolders = [];
     this.dayPlans = snapshot.dayPlans;
     this.listTemplates = snapshot.listTemplates;
@@ -483,6 +519,11 @@ function parseStringArray(raw: string): string[] {
   }
 }
 
+function backupTimestamp(raw: Object | undefined): number {
+  const value = typeof raw === 'number' ? raw : (typeof raw === 'string' ? Date.parse(raw) : 0);
+  return Number.isSafeInteger(value) && value >= 0 && value <= 8640000000000000 ? value : 0;
+}
+
 function decodeTask(raw: Object, index: number): Task {
   const label = `第 ${index + 1} 条任务`;
   const object = asObject(raw, `${label}数据格式错误`);
@@ -526,6 +567,7 @@ function decodeTask(raw: Object, index: number): Task {
   task.repeatJson = stringValue(object, 'repeatJson', '', label);
   task.parentId = stringValue(object, 'parentId', '', label);
   task.completed = booleanValue(object, 'completed', false, label);
+  task.completedAt = task.completed ? backupTimestamp(object['completedAt']) : 0;
   task.pinned = booleanValue(object, 'pinned', false, label);
   task.dirty = booleanValue(object, 'dirty', true, label);
   task.deleted = booleanValue(object, 'deleted', false, label);
@@ -692,6 +734,42 @@ function decodeOrganizerBackup(root: Record<string, Object>, key: string, kind: 
   return entries;
 }
 
+function decodeBackupBoards(root: Record<string, Object>): OrganizerBackupEntry[] {
+  const explicit = decodeOrganizerBackup(root, 'boardColumns', OrganizerKind.boardColumns);
+  const existing = new Set<string>(explicit.map((entry: OrganizerBackupEntry) => entry.id));
+  const grouped = new Map<string, BoardColumn[]>();
+  const rows = optionalArray(root, 'kanbanStatuses', '看板状态字段类型错误');
+  if (rows.length > MAX_TAGS) {
+    throw new Error('看板状态数量超出支持范围');
+  }
+  for (const value of rows) {
+    const row = asObject(value, '看板状态字段类型错误');
+    const projectId = stringValue(row, 'projectId', '', '看板状态');
+    if (projectId.length === 0 || existing.has(projectId)) {
+      continue;
+    }
+    const group = grouped.get(projectId) ?? [];
+    const column: BoardColumn = {
+      id: canonicalBoardColumn(requiredString(row, 'id', '看板状态'), projectId),
+      name: requiredString(row, 'name', '看板状态'),
+      color: stringValue(row, 'color', '', '看板状态'),
+      icon: stringValue(row, 'icon', '', '看板状态'),
+      sort: numberValue(row, 'sort', 0, '看板状态'),
+      isFixed: booleanValue(row, 'isFixed', false, '看板状态')
+    };
+    group.push(column);
+    grouped.set(projectId, group);
+  }
+  for (const projectId of grouped.keys()) {
+    const data: BoardColumnsData = { columns: grouped.get(projectId) ?? [] };
+    if (!validOrganizerData(OrganizerKind.boardColumns, projectId, data)) {
+      throw new Error('备份中的看板状态不完整');
+    }
+    explicit.push({ id: projectId, data: data });
+  }
+  return explicit;
+}
+
 export function decodeTaskBackup(text: string, byteLength: number = -1): BackupPayload {
   if (byteLength > BackupLimits.maxBytes || text.length > BackupLimits.maxBytes) {
     throw new Error('备份文件超过 25 MB');
@@ -779,7 +857,8 @@ export function decodeTaskBackup(text: string, byteLength: number = -1): BackupP
     tags,
     filters,
     decodeOrganizerBackup(root, 'dayPlans', OrganizerKind.dayPlan),
-    decodeOrganizerBackup(root, 'listTemplates', OrganizerKind.listTemplate)
+    decodeOrganizerBackup(root, 'listTemplates', OrganizerKind.listTemplate),
+    decodeBackupBoards(root)
   );
 }
 

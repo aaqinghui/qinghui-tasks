@@ -1,3 +1,6 @@
+import { BoardEdit } from '../data/TaskBoardLogic';
+import { BoardColumn, BoardColumnsData, OrganizerEntity, OrganizerKind } from '../data/OrganizerModels';
+import { TaskBoardView } from '../components/TaskBoardView';
 import { ListTemplatesPage } from './ListTemplatesPage';
 import { SearchJumpState } from '../data/GlobalSearchLogic';
 import { ScheduleEdit } from '../data/CalendarScheduleLogic';
@@ -197,6 +200,10 @@ struct Index {
         this.searchOffset = 0;
         this.searchQuery = '';
         this.searchGlobal = false;
+        this.boardShownFor = '';
+        this.pendingBoardUndo = undefined;
+        this.pendingScheduleUndo = undefined;
+        this.snackbarVisible = false;
         this.taskSortSheetOpen = false;
         this.taskSortMode = TaskSortMode.date;
         if (this.batchUndo !== undefined) {
@@ -344,6 +351,11 @@ struct Index {
   @Local externalTone: string = 'warning';
   private externalFetchKey: string = '';
   private externalFetching: Promise<void> | undefined = undefined;
+  @Local boardLayouts: OrganizerEntity[] = [];
+  @Local boardShownFor: string = '';
+  @Local boardDismissal: number = 0;
+  @Local boardOverlayOpen: boolean = false;
+  private pendingBoardUndo: BoardEdit | undefined = undefined;
   @Local planningDismissal: number = 0;
   private calendarPlanningOpen: boolean = false;
   private pendingScheduleUndo: ScheduleEdit | undefined = undefined;
@@ -475,6 +487,11 @@ struct Index {
   }
 
   onBackPress(): boolean {
+    if (this.boardOverlayOpen && this.activeSection === MainSection.tasks) {
+      this.boardDismissal += 1;
+      this.boardOverlayOpen = false;
+      return true;
+    }
     if (this.calendarPlanningOpen && this.activeSection === MainSection.calendar) {
       this.planningDismissal += 1;
       this.calendarPlanningOpen = false;
@@ -863,6 +880,7 @@ struct Index {
     this.categories = await repository.getCategories();
     this.tags = await repository.getTags();
     this.todayPlan = await repository.dayPlan(today);
+    this.boardLayouts = await repository.organizerEntities(OrganizerKind.boardColumns);
     this.todayPlanDate = today;
     const activeProjects = new Set<string>(this.projects.filter((project: TaskProject) => !project.archived)
       .map((project: TaskProject) => project.id));
@@ -1588,12 +1606,26 @@ struct Index {
     batchUndo: TaskBatchResult | undefined = undefined
   ): void {
     this.pendingScheduleUndo = undefined;
+    this.pendingBoardUndo = undefined;
     this.batchUndo = batchUndo;
     this.snackbarMessage = message;
     this.snackbarDetail = '';
     this.snackbarAction = action;
     this.undoTaskId = undoTaskId;
     this.snackbarVisible = true;
+  }
+
+  private async undoBoardMove(): Promise<void> {
+    const edit = this.pendingBoardUndo;
+    if (edit !== undefined) {
+      try {
+        const restored = await TaskRepository.shared().undoBoardMove(edit);
+        this.showSnackbar(restored ? '已撤销卡片移动' : '卡片已再次改变，无法撤销', '', '');
+      } catch (error) {
+        this.showSnackbar('撤销失败，请重试。', GallerySnackbar.action, '');
+        this.pendingBoardUndo = edit;
+      }
+    }
   }
 
   private async undoCalendarSchedule(): Promise<void> {
@@ -2094,88 +2126,129 @@ struct Index {
     return this.selectedView.type === TaskView.project ? this.selectedView.projectId : 'inbox';
   }
 
+  private ordinaryListSelected(): boolean {
+    return this.selectedView.type === TaskView.project && this.activeFilterId.length === 0 &&
+      this.projects.some((project: TaskProject) => project.id === this.selectedView.projectId && !project.archived);
+  }
+
+  private showingBoard(): boolean {
+    return !this.taskSelection.active && this.ordinaryListSelected() && this.boardShownFor === this.selectedView.projectId;
+  }
+
+  private visibleBoardColumns(): BoardColumn[] {
+    const layout = this.boardLayouts.find((entry: OrganizerEntity) => entry.id === this.selectedView.projectId);
+    return layout === undefined ? [] : (layout.data as BoardColumnsData).columns;
+  }
+
   @Builder
   taskPage() {
     Column() {
       Stack({ alignContent: Alignment.BottomEnd }) {
-        TaskListView({
-          data: this.viewData,
-          scroller: this.taskViewScroller,
-          categories: this.categories,
-          tags: this.tags,
-          today: todayIso(),
-          dark: this.dark,
-          largeFont: this.largeFont,
-          currentSectionTitle: this.taskSectionTitle(),
-          emptyIconKind: this.selectedView.type === TaskView.today
-            ? 'today'
-            : (this.selectedView.type === TaskView.inbox
-              ? 'inbox'
-              : (this.selectedView.type === TaskView.upcoming ? 'event_note' : 'tune')),
-          emptyTitle: this.selectedView.type === TaskView.today
-            ? '今天没有安排'
-            : (this.selectedView.type === TaskView.inbox
-              ? '收集箱是空的'
-              : (this.selectedView.type === TaskView.upcoming
-                ? '未来没有待办'
-                : (this.selectedView.type === TaskView.all
-                  ? '这里还没有任务'
-                  : '这份清单还没有任务'))),
-          emptyBody: this.selectedView.type === TaskView.today
-            ? '先记下一件事，稍后再整理。'
-            : (this.selectedView.type === TaskView.inbox
-              ? '先记下来，稍后再整理到合适的清单'
-              : (this.selectedView.type === TaskView.upcoming
-                ? '轻触右下角的 +，记下一件要做的事'
-                : (this.selectedView.type === TaskView.all
-                  ? '轻触右下角的 +，记下一件要做的事'
-                  : '轻触右下角的 +，记下一件要做的事'))),
-          completedMode: this.completedMode,
-          completedExpanded: this.completedExpanded,
-          revision: this.listRevision,
-          selection: this.taskSelection,
-          reorderEnabled: this.taskSortMode === TaskSortMode.manual && this.taskOrderProjectId().length > 0 &&
-            !this.reordering && !this.batchBusy,
-          onReorder: (sourceId: string, targetId: string, before: boolean) => {
-            this.reorderTasks(sourceId, targetId, before);
-          },
-          onToggleTask: (task: Task) => {
-            if (this.taskSelection.active) {
-              this.toggleTaskSelection(task);
-            } else {
-              this.toggleTask(task);
-            }
-          },
-          onEditTask: (task: Task) => {
-            if (this.taskSelection.active) {
-              this.toggleTaskSelection(task);
-            } else {
-              this.openEditor(task);
-            }
-          },
-          onQuickActions: (task: Task) => {
-            this.quickActionTask = task;
-          },
-          onToggleCompleted: () => {
-            this.completedExpanded = !this.completedExpanded;
-            this.reconcileTaskSelection();
-          },
-          onPostponeOverdue: () => {
-            this.postponeOverdue();
-          }
-        })
-        if (!this.taskSelection.active) {
-          QhFloatingActionButton({
-            dark: this.dark,
-            onTap: () => {
-              this.openQuickAdd(todayIso());
-            }
+        if (this.showingBoard()) {
+          TaskBoardView({
+            data: this.viewData, columns: this.visibleBoardColumns(), revision: this.listRevision,
+            generation: this.taskListGeneration, today: todayIso(), dark: this.dark, dismiss: this.boardDismissal,
+            onOpenTask: (task: Task) => { this.openEditor(task); },
+            onMoved: (edit: BoardEdit) => {
+              this.showSnackbar('已移动卡片', GallerySnackbar.action, '');
+              this.pendingBoardUndo = edit;
+            },
+            onError: (message: string) => { this.showSnackbar(message, '', ''); },
+            onOverlayChange: (visible: boolean) => { this.boardOverlayOpen = visible; }
           })
+        } else {
+          this.taskListContent()
+        }
+        if (this.showingBoard() && !this.boardOverlayOpen) {
+          QhFloatingActionButton({ dark: this.dark, onTap: () => { this.openQuickAdd(todayIso()); } })
             .margin({ right: QhSpacing.md, bottom: QhSpacing.md })
         }
       }
       .width('100%')
-      .layoutWeight(1)
+      .height('100%')
+    }
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder
+  taskListContent() {
+    Stack({ alignContent: Alignment.BottomEnd }) {
+      TaskListView({
+        data: this.viewData,
+        scroller: this.taskViewScroller,
+        categories: this.categories,
+        tags: this.tags,
+        today: todayIso(),
+        dark: this.dark,
+        largeFont: this.largeFont,
+        currentSectionTitle: this.taskSectionTitle(),
+        emptyIconKind: this.selectedView.type === TaskView.today
+          ? 'today'
+          : (this.selectedView.type === TaskView.inbox
+            ? 'inbox'
+            : (this.selectedView.type === TaskView.upcoming ? 'event_note' : 'tune')),
+        emptyTitle: this.selectedView.type === TaskView.today
+          ? '今天没有安排'
+          : (this.selectedView.type === TaskView.inbox
+            ? '收集箱是空的'
+            : (this.selectedView.type === TaskView.upcoming
+              ? '未来没有待办'
+              : (this.selectedView.type === TaskView.all
+                ? '这里还没有任务'
+                : '这份清单还没有任务'))),
+        emptyBody: this.selectedView.type === TaskView.today
+          ? '先记下一件事，稍后再整理。'
+          : (this.selectedView.type === TaskView.inbox
+            ? '先记下来，稍后再整理到合适的清单'
+            : (this.selectedView.type === TaskView.upcoming
+              ? '轻触右下角的 +，记下一件要做的事'
+              : (this.selectedView.type === TaskView.all
+                ? '轻触右下角的 +，记下一件要做的事'
+                : '轻触右下角的 +，记下一件要做的事'))),
+        completedMode: this.completedMode,
+        completedExpanded: this.completedExpanded,
+        revision: this.listRevision,
+        selection: this.taskSelection,
+        reorderEnabled: this.taskSortMode === TaskSortMode.manual && this.taskOrderProjectId().length > 0 &&
+          !this.reordering && !this.batchBusy,
+        onReorder: (sourceId: string, targetId: string, before: boolean) => {
+          this.reorderTasks(sourceId, targetId, before);
+        },
+        onToggleTask: (task: Task) => {
+          if (this.taskSelection.active) {
+            this.toggleTaskSelection(task);
+          } else {
+            this.toggleTask(task);
+          }
+        },
+        onEditTask: (task: Task) => {
+          if (this.taskSelection.active) {
+            this.toggleTaskSelection(task);
+          } else {
+            this.openEditor(task);
+          }
+        },
+        onQuickActions: (task: Task) => {
+          this.quickActionTask = task;
+        },
+        onToggleCompleted: () => {
+          this.completedExpanded = !this.completedExpanded;
+          this.reconcileTaskSelection();
+        },
+        onPostponeOverdue: () => {
+          this.postponeOverdue();
+        }
+      })
+      if (!this.taskSelection.active) {
+        QhFloatingActionButton({
+          dark: this.dark,
+          onTap: () => {
+            this.openQuickAdd(todayIso());
+          }
+        })
+          .margin({ right: QhSpacing.md, bottom: QhSpacing.md })
+      }
     }
     .width('100%')
     .height('100%')
@@ -2517,8 +2590,9 @@ struct Index {
         } else {
           TaskPageHeader({
             title: this.taskTitle(),
-            templateActions: this.selectedView.type === TaskView.project && this.activeFilterId.length === 0 &&
-              this.projects.some((project: TaskProject) => project.id === this.selectedView.projectId && !project.archived),
+            templateActions: this.ordinaryListSelected(),
+            boardSelected: this.showingBoard(),
+            onBoardSelected: (board: boolean) => { this.boardShownFor = board ? this.selectedView.projectId : ''; },
             onSaveTemplate: () => { this.pathStack.pushPathByName('templates', this.selectedView.projectId, true); },
             onApplyTemplate: () => { this.pathStack.pushPathByName('templates', '', true); },
             jumpActive: this.searchJumpActive,
@@ -2852,7 +2926,9 @@ struct Index {
               action: this.snackbarAction,
               onAction: () => {
                 if (this.snackbarAction === GallerySnackbar.action) {
-                  if (this.pendingScheduleUndo !== undefined) {
+                  if (this.pendingBoardUndo !== undefined) {
+                    this.undoBoardMove();
+                  } else if (this.pendingScheduleUndo !== undefined) {
                     this.undoCalendarSchedule();
                   } else if (this.batchUndo !== undefined) {
                     this.undoBatchEdit();

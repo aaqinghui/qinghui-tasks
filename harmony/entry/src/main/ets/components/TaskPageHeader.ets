@@ -8,7 +8,7 @@ import {
 } from '../theme/QinghuiTheme';
 import { TaskCategory, TaskProject, TaskTag } from '../data/TaskModels';
 import { TaskFilterCriteria } from '../data/TaskFilterLogic';
-import { QhIconButton, QhTextButton } from './QhPrimitives';
+import { QhChip, QhIconButton, QhTextButton } from './QhPrimitives';
 import { QhMenu, QhMenuItem } from './QhMenu';
 import { TaskFilterBar } from './TaskFilterBar';
 
@@ -30,6 +30,7 @@ export struct TaskPageHeader {
   @Param dark: boolean = false;
   @Param largeFont: boolean = false;
   @Param palette: string | undefined = undefined;
+  @Param boardSelected: boolean = false;
   @Param templateActions: boolean = false;
   @Param jumpActive: boolean = false;
   @Param actionsEnabled: boolean = true;
@@ -39,6 +40,7 @@ export struct TaskPageHeader {
   @Param selectionCount: number = 0;
   @Param busy: boolean = false;
   @Event onCancelSelection: () => void = () => {};
+  @Event onBoardSelected: (board: boolean) => void = (board: boolean) => {};
   @Event onSaveTemplate: () => void = () => {};
   @Event onApplyTemplate: () => void = () => {};
   @Event onBackToSearch: () => void = () => {};
@@ -177,6 +179,20 @@ export struct TaskPageHeader {
       }
       .width('100%')
       .padding({ left: QhSpacing.sm })
+    }
+    if (this.templateActions) {
+      Flex({ wrap: FlexWrap.Wrap }) {
+        QhChip({
+          label: '列表', dark: this.dark, selected: !this.boardSelected,
+          onTap: () => { this.onBoardSelected(false); }
+        }).margin({ right: QhSpacing.xs })
+        QhChip({
+          label: '看板', dark: this.dark, selected: this.boardSelected,
+          onTap: () => { this.onBoardSelected(true); }
+        })
+      }
+      .width('100%')
+      .padding({ left: QhSpacing.lg, bottom: QhSpacing.xs })
     }
     if (this.showFilter) {
       TaskFilterBar({

@@ -163,7 +163,7 @@ export function undoTaskEdit(change: TaskEditChange, current: Task, now: number)
     current.endDate !== after.endDate || current.endTime !== after.endTime ||
     current.deadlineDate !== after.deadlineDate ||
     current.url !== after.url || current.priority !== after.priority ||
-    current.completed !== after.completed || current.pinned !== after.pinned ||
+    current.completed !== after.completed || current.completedAt !== after.completedAt || current.pinned !== after.pinned ||
     current.parentId !== after.parentId || current.checklistJson !== after.checklistJson ||
     current.remindersJson !== after.remindersJson || current.repeatJson !== after.repeatJson ||
     current.kanbanStatus !== after.kanbanStatus || current.sortOrder !== after.sortOrder ||

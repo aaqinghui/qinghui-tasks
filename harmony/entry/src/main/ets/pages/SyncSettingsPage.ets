@@ -283,7 +283,8 @@ export struct SyncSettingsPage {
         await repository.getTags(),
         await repository.getTaskFilters(true),
         await repository.organizerBackup(OrganizerKind.dayPlan),
-        await repository.organizerBackup(OrganizerKind.listTemplate)
+        await repository.organizerBackup(OrganizerKind.listTemplate),
+        await repository.organizerBackup(OrganizerKind.boardColumns)
       );
       const json = encodeTaskBackup(snapshot);
       const result = await exportBackupFile(context, json, backupFileName());

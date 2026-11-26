@@ -1,9 +1,11 @@
+import { BoardEdit, BOARD_COMPLETED } from './TaskBoardLogic';
+import { withRepeatBoardChange } from './RepeatProjection';
 import { util } from '@kit.ArkTS';
 import { buildListTemplate, instantiateListTemplate } from './ListTemplateLogic';
 import { ScheduleEdit, ScheduleSlot, sameSchedule, withCalendarSchedule } from './CalendarScheduleLogic';
 import { repeatOccurrence, RepeatInstanceEditScope, withRepeatInstanceEdits, withRepeatScheduleRestored } from './RepeatProjection';
 import {
-  DayPlanData, DayPlanItem, ListTemplateData, OrganizerBackupEntry, OrganizerChange, OrganizerCommand,
+  BoardColumnsData, DayPlanData, DayPlanItem, ListTemplateData, OrganizerBackupEntry, OrganizerChange, OrganizerCommand,
   OrganizerEntity, OrganizerKind, OrganizerPending, ProjectOrganizerData, TagOrganizerData, validOrganizerData
 } from './OrganizerModels';
 import { OrganizerStore } from './OrganizerStore';
@@ -46,7 +48,7 @@ import {
 import { planTaskReorder, sameTaskOrderGroup } from './TaskOrderLogic';
 
 const DATABASE_NAME: string = 'qinghui_tasks.db';
-const DATABASE_VERSION: number = 7;
+const DATABASE_VERSION: number = 8;
 const DEFAULT_PROJECT_ID: string = 'inbox';
 const DEFAULT_CATEGORY_ID: string = 'life';
 
@@ -65,6 +67,7 @@ const TASK_COLUMNS: string[] = [
   'url',
   'priority',
   'completed',
+  'completed_at',
   'pinned',
   'parent_id',
   'checklist_json',
@@ -173,6 +176,7 @@ export class TaskRepository {
         url TEXT NOT NULL DEFAULT '',
         priority TEXT NOT NULL DEFAULT 'none',
         completed INTEGER NOT NULL DEFAULT 0,
+        completed_at INTEGER NOT NULL DEFAULT 0,
         pinned INTEGER NOT NULL DEFAULT 0,
         parent_id TEXT NOT NULL DEFAULT '',
         checklist_json TEXT NOT NULL DEFAULT '',
@@ -241,6 +245,12 @@ export class TaskRepository {
       await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
         await OrganizerStore.create(transaction);
         await this.addColumn(transaction, 'tags', 'color', "ALTER TABLE tags ADD COLUMN color TEXT NOT NULL DEFAULT ''");
+      }, store);
+    }
+    if (store.version < 8) {
+      await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
+        await this.addColumn(transaction, 'tasks', 'completed_at',
+          'ALTER TABLE tasks ADD COLUMN completed_at INTEGER NOT NULL DEFAULT 0');
       }, store);
     }
   }
@@ -313,6 +323,7 @@ export class TaskRepository {
       url: task.url,
       priority: task.priority,
       completed: task.completed ? 1 : 0,
+      completed_at: task.completedAt,
       pinned: task.pinned ? 1 : 0,
       parent_id: task.parentId,
       checklist_json: task.checklistJson,
@@ -354,6 +365,7 @@ export class TaskRepository {
     task.deadlineDate = result.getString(result.getColumnIndex('deadline_date'));
     task.url = result.getString(result.getColumnIndex('url'));
     task.completed = result.getLong(result.getColumnIndex('completed')) === 1;
+    task.completedAt = result.getLong(result.getColumnIndex('completed_at'));
     task.pinned = result.getLong(result.getColumnIndex('pinned')) === 1;
     task.parentId = result.getString(result.getColumnIndex('parent_id'));
     task.checklistJson = result.getString(result.getColumnIndex('checklist_json'));
@@ -618,6 +630,68 @@ export class TaskRepository {
     return false;
   }
 
+  async moveBoardTask(displayed: Task, columnId: string, generation: number): Promise<BoardEdit | undefined> {
+    const originalDate = displayed.repeatInstanceDate;
+    const edit = await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<BoardEdit | undefined> => {
+      this.requireAccount(generation);
+      const before = (await this.transactionTasksById(transaction, [displayed.repeatSeriesId || displayed.id]))[0];
+      const current = originalDate.length > 0 && before !== undefined ? repeatOccurrence(before, originalDate) : before;
+      if (current === undefined || before === undefined || current.projectId !== displayed.projectId ||
+        current.kanbanStatus !== displayed.kanbanStatus || current.completed !== displayed.completed) {
+        throw new Error('任务状态已变化，请重新选择');
+      }
+      const completed = columnId === BOARD_COMPLETED;
+      if (current.kanbanStatus === columnId && current.completed === completed) {
+        return undefined;
+      }
+      const now = Date.now();
+      const updated = originalDate.length > 0
+        ? withRepeatBoardChange(before, originalDate, columnId, completed, now) : withCompleted(current, completed, now);
+      if (originalDate.length === 0) {
+        updated.kanbanStatus = columnId;
+      }
+      const saved = withLocalTaskEdit(updated, before, now);
+      await this.writeTaskChanges(transaction, [new TaskEditChange(before, saved)]);
+      return new BoardEdit(before, saved, originalDate, generation);
+    });
+    if (edit !== undefined) {
+      this.notifyChanged(edit.after, 'board-move');
+    }
+    return edit;
+  }
+
+  async undoBoardMove(edit: BoardEdit): Promise<boolean> {
+    const saved = await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<Task | undefined> => {
+      this.requireAccount(edit.generation);
+      const latest = (await this.transactionTasksById(transaction, [edit.after.id]))[0];
+      if (latest === undefined) {
+        return undefined;
+      }
+      const repeating = edit.originalDate.length > 0;
+      const current = repeating ? repeatOccurrence(latest, edit.originalDate) : latest;
+      const after = repeating ? repeatOccurrence(edit.after, edit.originalDate) : edit.after;
+      if (current === undefined || after === undefined || current.projectId !== after.projectId ||
+        current.kanbanStatus !== after.kanbanStatus || current.completed !== after.completed ||
+        current.completedAt !== after.completedAt) {
+        return undefined;
+      }
+      const now = Date.now();
+      const next = repeating ? withRepeatBoardChange(latest, edit.originalDate, '', false, now, edit.before) : cloneTask(latest);
+      if (!repeating) {
+        next.kanbanStatus = edit.before.kanbanStatus;
+        next.completed = edit.before.completed;
+        next.completedAt = edit.before.completedAt;
+      }
+      const restored = withLocalTaskEdit(next, latest, now);
+      await this.writeTaskChanges(transaction, [new TaskEditChange(latest, restored)]);
+      return restored;
+    });
+    if (saved !== undefined) {
+      this.notifyChanged(saved, 'board-undo');
+    }
+    return saved !== undefined;
+  }
+
   async getAllTasks(includeDeleted: boolean = false): Promise<Task[]> {
     if (includeDeleted) {
       return this.queryTasks(
@@ -844,6 +918,14 @@ export class TaskRepository {
 
   async organizerEntities(kind: string): Promise<OrganizerEntity[]> {
     return OrganizerStore.read(this.requireStore(), kind);
+  }
+
+  async seedBoardMetadata(projectId: string, data: BoardColumnsData): Promise<void> {
+    const generation = this.generation;
+    await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
+      this.requireAccount(generation);
+      await OrganizerStore.seedBoardMetadata(transaction, projectId, data);
+    });
   }
 
   async dayPlan(date: string): Promise<DayPlanItem[]> {
@@ -1100,6 +1182,11 @@ export class TaskRepository {
       }
       for (const entry of payload.listTemplates) {
         await OrganizerStore.queue(transaction, OrganizerKind.listTemplate, entry.id, entry.data, undefined, true);
+      }
+      for (const entry of payload.boardColumns) {
+        if (availableProjects.some((project: TaskProject) => project.id === entry.id)) {
+          await OrganizerStore.queue(transaction, OrganizerKind.boardColumns, entry.id, entry.data, undefined, true);
+        }
       }
     });
     const requestPermission = plan.tasks.some((task: Task) =>

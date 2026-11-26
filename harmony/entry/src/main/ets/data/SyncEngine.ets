@@ -1,6 +1,7 @@
+import { canonicalBoardColumn } from './TaskBoardLogic';
 import { tasksWithParentsFirst } from './ListTemplateLogic';
 import { OrganizerSync, pendingNewIds } from './OrganizerSync';
-import { OrganizerKind, OrganizerPending } from './OrganizerModels';
+import { BoardColumn, BoardColumnsData, OrganizerKind, OrganizerPending } from './OrganizerModels';
 import { common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
@@ -13,6 +14,7 @@ import {
   ConflictSnapshot,
   FiltersRequestJson,
   MetadataResponseJson,
+  MetadataKanbanStatusJson,
   MetadataTagJson,
   PullChangeJson,
   PushConflictJson,
@@ -604,7 +606,7 @@ export class SyncEngine {
       publishTaskChanged('', 'sync-pull', false);
     }
 
-    let pushed = await organizer.push([OrganizerKind.project, OrganizerKind.tag]);
+    let pushed = await organizer.push([OrganizerKind.project, OrganizerKind.tag, OrganizerKind.boardColumns]);
     const pending = await this.repository.pendingOrganization();
     const unsentProjects = pendingNewIds(pending, OrganizerKind.project);
     const unsentTags = pendingNewIds(pending, OrganizerKind.tag);
@@ -833,6 +835,23 @@ export class SyncEngine {
         await this.repository.upsertSyncTag(new TaskTag(tag.id, id, tag.name.trim(), tag.color ?? ''),
           finiteRevision(tag.version), revision, finiteRevision(tag.modifiedAt));
       }
+    }
+    const columns = Array.isArray(metadata.kanbanStatuses) ? metadata.kanbanStatuses : [];
+    const byProject = new Map<string, BoardColumn[]>();
+    columns.forEach((column: MetadataKanbanStatusJson) => {
+      if (typeof column.projectId !== 'string' || typeof column.id !== 'string' || typeof column.name !== 'string') {
+        return;
+      }
+      const group = byProject.get(column.projectId) ?? [];
+      group.push({
+        id: canonicalBoardColumn(column.id, column.projectId), name: column.name,
+        color: column.color ?? '', icon: column.icon ?? '', sort: column.sort ?? 0, isFixed: column.isFixed === true
+      });
+      byProject.set(column.projectId, group);
+    });
+    for (const projectId of byProject.keys()) {
+      const data: BoardColumnsData = { columns: byProject.get(projectId) ?? [] };
+      await this.repository.seedBoardMetadata(projectId, data);
     }
     const categories = Array.isArray(metadata.categories) ? metadata.categories : [];
     for (let categoryIndex = 0; categoryIndex < categories.length; categoryIndex += 1) {

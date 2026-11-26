@@ -141,6 +141,21 @@ export class OrganizerStore {
     return true;
   }
 
+  static async seedBoardMetadata(transaction: relationalStore.Transaction, id: string, data: Object): Promise<void> {
+    if (!validOrganizerData(OrganizerKind.boardColumns, id, data)) {
+      return;
+    }
+    const current = await find(transaction, OrganizerKind.boardColumns, id);
+    if (current !== undefined && (current.version > 0 || current.mutationId.length > 0)) {
+      return;
+    }
+    const row = current ?? new OrganizerRow();
+    row.kind = OrganizerKind.boardColumns;
+    row.id = id;
+    row.data = data;
+    await write(transaction, row);
+  }
+
   static async readData(transaction: relationalStore.Transaction, kind: string, id: string): Promise<Object | undefined> {
     return (await find(transaction, kind, id))?.data;
   }
@@ -201,7 +216,8 @@ export class OrganizerStore {
       (row.remote !== undefined && entity.version <= row.remote.entity.version))) {
       return false;
     }
-    if (row !== undefined && row.mutationId.length > 0) {
+    const adoptRemoteBoard = entity.kind === OrganizerKind.boardColumns && row?.version === 0 && row.flight === undefined;
+    if (row !== undefined && row.mutationId.length > 0 && !adoptRemoteBoard) {
       row.remote = change;
       await write(transaction, row);
     } else {

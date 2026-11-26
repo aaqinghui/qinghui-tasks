@@ -1,5 +1,5 @@
 import {
-  DayPlanData, DayPlanItem, OrganizerKind, OrganizerPending, ProjectOrganizerData
+  BoardColumn, BoardColumnsData, DayPlanData, DayPlanItem, OrganizerKind, OrganizerPending, ProjectOrganizerData
 } from '../data/OrganizerModels';
 import { SyncEngine } from '../data/SyncEngine';
 import {
@@ -110,6 +110,9 @@ export struct TaskManagementPage {
     if (item.kind === OrganizerKind.dayPlan) {
       return `当日计划 · ${item.id}`;
     }
+    if (item.kind === OrganizerKind.boardColumns) {
+      return `看板列 · ${this.projects.find((project: TaskProject) => project.id === item.id)?.name ?? item.id}`;
+    }
     if (item.kind === OrganizerKind.listTemplate) {
       return '模板';
     }
@@ -124,6 +127,10 @@ export struct TaskManagementPage {
       return plan.items.length === 0 ? '空计划' : plan.items.map((item: DayPlanItem) =>
         (names.get(item.taskId) ?? '已移除的任务') +
         (item.occurrenceDate === undefined ? '' : `（${item.occurrenceDate}）`)).join(' → ');
+    }
+    if (kind === OrganizerKind.boardColumns) {
+      const columns = (data as BoardColumnsData).columns;
+      return columns.length === 0 ? '默认列' : columns.map((column: BoardColumn) => column.name).join(' → ');
     }
     return (data as ProjectOrganizerData).name;
   }

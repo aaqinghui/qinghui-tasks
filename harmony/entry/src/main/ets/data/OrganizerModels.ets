@@ -5,6 +5,7 @@ export class OrganizerKind {
   static readonly tag: string = 'tag';
   static readonly dayPlan: string = 'dayPlan';
   static readonly listTemplate: string = 'listTemplate';
+  static readonly boardColumns: string = 'boardColumns';
 }
 
 export const ORGANIZER_ITEM_LIMIT: number = 500;
@@ -46,6 +47,19 @@ export interface ListTemplateItem {
 export interface ListTemplateData {
   name: string;
   items: ListTemplateItem[];
+}
+
+export interface BoardColumn {
+  id: string;
+  name: string;
+  color: string;
+  icon: string;
+  sort: number;
+  isFixed: boolean;
+}
+
+export interface BoardColumnsData {
+  columns: BoardColumn[];
 }
 
 export interface OrganizerEntity {
@@ -182,6 +196,23 @@ export function validListTemplate(data: ListTemplateData): boolean {
   });
 }
 
+function validBoardColumns(data: BoardColumnsData): boolean {
+  if (!Array.isArray(data.columns) || data.columns.length > ORGANIZER_ITEM_LIMIT) {
+    return false;
+  }
+  const ids = new Set<string>();
+  return data.columns.every((column: BoardColumn): boolean => {
+    if (column === null || !validOrganizerId(column.id) || ids.has(column.id) || !validOrganizerName(column.name) ||
+      typeof column.color !== 'string' || (column.color !== '' && !/^#[a-fA-F0-9]{6}([a-fA-F0-9]{2})?$/.test(column.color)) ||
+      typeof column.icon !== 'string' || Array.from(column.icon).length > 16 ||
+      !Number.isSafeInteger(column.sort) || typeof column.isFixed !== 'boolean') {
+      return false;
+    }
+    ids.add(column.id);
+    return true;
+  });
+}
+
 export function validOrganizerData(kind: string, id: string, data: Object): boolean {
   if (data === null || typeof data !== 'object' || Array.isArray(data)) {
     return false;
@@ -199,6 +230,9 @@ export function validOrganizerData(kind: string, id: string, data: Object): bool
     const tag = data as TagOrganizerData;
     return validOrganizerId(tag.projectId) && validOrganizerName(tag.name) &&
       (tag.color === undefined || typeof tag.color === 'string');
+  }
+  if (kind === OrganizerKind.boardColumns) {
+    return validBoardColumns(data as BoardColumnsData);
   }
   return kind === OrganizerKind.listTemplate && validListTemplate(data as ListTemplateData);
 }

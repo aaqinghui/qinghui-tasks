@@ -39,6 +39,9 @@ export class OrganizerSync {
     if (item.kind === OrganizerKind.tag) {
       return !unsentProjects.has((item.data as TagOrganizerData).projectId);
     }
+    if (item.kind === OrganizerKind.boardColumns) {
+      return !unsentProjects.has(item.id);
+    }
     if (item.kind === OrganizerKind.dayPlan) {
       for (const reference of (item.data as DayPlanData).items) {
         const task = await this.repository.getTaskIncludingDeleted(reference.taskId);

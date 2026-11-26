@@ -1,3 +1,5 @@
+import { BoardColumn, BoardColumnsData, OrganizerEntity, OrganizerKind } from '../data/OrganizerModels';
+import { BOARD_COMPLETED, canonicalBoardColumn, visibleBoardColumns } from '../data/TaskBoardLogic';
 import {
   QhBorder,
   QhControl,
@@ -89,6 +91,7 @@ export struct TaskEditorPage {
   @Local projects: TaskProject[] = [];
   @Local categories: TaskCategory[] = [];
   @Local tags: TaskTag[] = [];
+  @Local boardLayouts: OrganizerEntity[] = [];
   @Local taskOptions: Task[] = [];
   @Local showDatePicker: boolean = false;
   @Local showDeadlinePicker: boolean = false;
@@ -201,6 +204,7 @@ export struct TaskEditorPage {
       this.projects = await repository.getProjects();
       this.categories = await repository.getCategories();
       this.tags = await repository.getTags();
+      this.boardLayouts = await repository.organizerEntities(OrganizerKind.boardColumns);
       this.taskOptions = await repository.getAllTasks();
       if (task === undefined) {
         this.loadFailed = true;
@@ -219,6 +223,7 @@ export struct TaskEditorPage {
       this.projects = await repository.getProjects();
       this.categories = await repository.getCategories();
       this.tags = await repository.getTags();
+      this.boardLayouts = await repository.organizerEntities(OrganizerKind.boardColumns);
       this.taskOptions = await repository.getAllTasks();
       this.newDraft = true;
       this.loaded = true;
@@ -249,6 +254,7 @@ export struct TaskEditorPage {
       updated.deadlineDate = this.deadlineDate;
       updated.priority = this.priority;
       updated.completed = this.completed;
+      updated.completedAt = this.completed ? (this.task.completed ? this.task.completedAt : Date.now()) : 0;
       updated.parentId = this.parentId;
       updated.kanbanStatus = this.kanbanStatus;
       updated.url = this.url.trim();
@@ -410,22 +416,18 @@ export struct TaskEditorPage {
     return this.parentId.length === 0 ? '无父任务' : '上级任务不可用';
   }
 
-  private kanbanOptions(): string[] {
-    return ['不设置', '进行中', '短期', '长期', '已完成', '放弃'];
+  private kanbanColumns(): BoardColumn[] {
+    const stored = this.boardLayouts.find((entry: OrganizerEntity) => entry.id === this.projectId);
+    return visibleBoardColumns(stored === undefined ? [] : (stored.data as BoardColumnsData).columns);
   }
 
-  private kanbanIds(): string[] {
-    return ['', 'doing', 'short_term', 'long_term', 'completed', 'abandoned'];
+  private kanbanOptions(): string[] {
+    return this.kanbanColumns().map((column: BoardColumn) => column.name);
   }
 
   private kanbanIndex(): number {
-    const ids = this.kanbanIds();
-    for (let index = 0; index < ids.length; index += 1) {
-      if (ids[index] === this.kanbanStatus) {
-        return index;
-      }
-    }
-    return 0;
+    const id = this.completed ? BOARD_COMPLETED : canonicalBoardColumn(this.kanbanStatus, this.projectId);
+    return Math.max(0, this.kanbanColumns().findIndex((column: BoardColumn) => column.id === id));
   }
 
   private kanbanLabel(): string {
@@ -1343,7 +1345,8 @@ export struct TaskEditorPage {
           this.showKanbanPicker = false;
         },
         onSelect: (index: number) => {
-          this.kanbanStatus = this.kanbanIds()[index];
+          this.kanbanStatus = this.kanbanColumns()[index]?.id ?? '';
+          this.completed = this.kanbanStatus === BOARD_COMPLETED;
           this.notifyDirty();
           this.showKanbanPicker = false;
         }

@@ -131,6 +131,7 @@ export function taskToApiJson(task: Task, tags: TaskTag[], deviceId: string): Ta
     pinned: task.pinned,
     status: task.completed ? 'completed' : 'open',
     completed: task.completed,
+    completedAt: task.completed && task.completedAt > 0 ? isoFromMillis(task.completedAt) : undefined,
     dueDate: task.scheduleDate.length > 0 ? task.scheduleDate : null,
     dueTime: task.scheduleTime.length > 0 ? task.scheduleTime : null,
     endDate: task.endDate.length > 0 ? task.endDate : null,
@@ -182,6 +183,9 @@ export function taskFromApiJson(
     (typeof deadline === 'string' && isValidIsoDate(deadline) ? deadline : existing?.deadlineDate ?? '');
   task.url = cleanString(dto.url, '');
   task.completed = dto.completed === true || dto.status === 'completed';
+  task.completedAt = task.completed
+    ? millisFromIso(dto.completedAt, dto.completedAt === undefined && existing?.completed === true ? existing.completedAt : 0)
+    : 0;
   task.pinned = dto.pinned === true;
   task.parentId = cleanString(dto.parentId, '');
   task.checklistJson = dto.checklistItems === undefined

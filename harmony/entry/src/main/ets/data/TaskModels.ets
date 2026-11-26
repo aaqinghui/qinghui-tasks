@@ -50,6 +50,7 @@ export class Task {
   url: string = '';
   priority: string = TaskPriority.none;
   completed: boolean = false;
+  completedAt: number = 0;
   pinned: boolean = false;
   parentId: string = '';
   checklistJson: string = '';

@@ -95,6 +95,7 @@ export function cloneTask(task: Task): Task {
   copy.deadlineDate = task.deadlineDate;
   copy.url = task.url;
   copy.completed = task.completed;
+  copy.completedAt = task.completedAt;
   copy.pinned = task.pinned;
   copy.parentId = task.parentId;
   copy.checklistJson = task.checklistJson;
@@ -126,7 +127,8 @@ export function withLocalTaskEdit(task: Task, previous: Task, now: number = Date
 export function withCompleted(task: Task, completed: boolean, now: number = Date.now()): Task {
   const copy = cloneTask(task);
   copy.completed = completed;
-  copy.updatedAt = now;
+  copy.completedAt = completed ? (task.completed ? task.completedAt : now) : 0;
+  copy.updatedAt = Math.max(now, task.updatedAt + 1);
   copy.version = task.version + 1;
   copy.dirty = true;
   return copy;
