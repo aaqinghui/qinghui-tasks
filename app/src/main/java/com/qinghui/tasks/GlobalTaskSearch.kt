@@ -3,10 +3,13 @@ package com.qinghui.tasks
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -14,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,6 +29,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import com.qinghui.tasks.data.ProjectTag
 import com.qinghui.tasks.data.Task
@@ -33,6 +38,7 @@ import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.isExternalCalendarTask
 import com.qinghui.tasks.design.QhChip
+import com.qinghui.tasks.design.QhChipVariant
 import com.qinghui.tasks.design.QhSpacing
 import com.qinghui.tasks.design.QhTextButton
 import kotlinx.coroutines.Dispatchers
@@ -111,13 +117,30 @@ internal fun searchTasksAndOrganization(
 }
 
 @Composable
-internal fun SearchScopeControl(allLists: Boolean, onChange: (Boolean) -> Unit) {
+internal fun SearchScopeControl(allLists: Boolean, adjacent: Color = Surface, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = QhSpacing.md, vertical = QhSpacing.xs),
+        Modifier.fillMaxWidth()
+            .padding(horizontal = QhSpacing.md, vertical = QhSpacing.xs)
+            .height(IntrinsicSize.Min)
+            .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs),
     ) {
-        QhChip("当前范围", !allLists, { onChange(false) }, modifier = Modifier.weight(1f))
-        QhChip("全部清单", allLists, { onChange(true) }, modifier = Modifier.weight(1f))
+        QhChip(
+            label = "当前范围",
+            selected = !allLists,
+            onClick = { onChange(false) },
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+            variant = QhChipVariant.SingleChoice,
+            adjacent = adjacent,
+        )
+        QhChip(
+            label = "全部清单",
+            selected = allLists,
+            onClick = { onChange(true) },
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+            variant = QhChipVariant.SingleChoice,
+            adjacent = adjacent,
+        )
     }
 }
 
@@ -149,7 +172,7 @@ internal fun GlobalTaskSearchScreen(
     Column(Modifier.fillMaxSize().blockPlanningPageBackground().background(Canvas).navigationBarsPadding().imePadding()) {
         PlanningTopBar("搜索", onBack)
         HeaderSearchField(query, onQuery, autoFocus = query.isBlank())
-        SearchScopeControl(allLists = state.allLists, onChange = { state.allLists = it })
+        SearchScopeControl(allLists = state.allLists, adjacent = Canvas, onChange = { state.allLists = it })
         val current = result
         when {
             query.isBlank() -> SearchMessage("输入任务、清单或标签名称")
