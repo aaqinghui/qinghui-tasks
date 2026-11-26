@@ -11,18 +11,16 @@
 3. Android 的 `dp`、iOS 的 `pt`、HarmonyOS 的 `vp` 都映射逻辑尺寸；
    Android 的 `sp`、HarmonyOS 的 `fp` 映射字体尺寸。
 4. 动态取色默认关闭。开启后属于平台个性化，不作为三端一致性验收基准。
-5. 图标必须来自同一套仓库 SVG 导出；Android 当前 Material 图标只作为临时源，
-   接入 iOS/HarmonyOS 前导出为同一套资源，不在产品界面改用 SF Symbols 或
-   HarmonyOS SymbolGlyph。
+5. 产品图标使用[语义清单与仓库 SVG](icons/README.md)。验收时核对语义名、路径与各端实际使用的映射。
 6. 高频日期/时间选择器优先自绘统一滚轮；系统权限、分享、文件选择等
    平台级 UI 保持原生，不属于品牌界面一致性范围。
 
-## 生成目标
+## 到平台查什么
 
-后续加入生成器后，至少产出：
+| 分支 | 入口与职责 |
+| --- | --- |
+| `android` | `app/src/main/java/com/qinghui/tasks/design/QinghuiTokens.kt` 映射基础令牌。`appearance/AppearanceCatalog.kt` 从随包的共享 JSON 读取 v2 角色圆角和间距。`design/QhButtons.kt` 等将角色应用到控件。 |
+| `harmony` | `harmony/entry/src/main/ets/theme/QinghuiTheme.ets` 适配基础主题。生成的 `theme/AppearanceCatalog.ets` 映射 v2 目录与令牌，由原生组件读取。 |
+| `main` 的 `ios/` | `ContentView.swift` 和 `TaskEditorView.swift` 是现有 SwiftUI 入口。原生品牌角色映射与相应组件待补。 |
 
-- Android：`app/src/main/java/com/qinghui/tasks/ui/design/QinghuiTokens.kt`
-- iOS：`ios/QinghuiTasks/Sources/QinghuiTasksApp/QinghuiTokens.swift`
-- HarmonyOS：`harmony/entry/src/main/ets/design/QinghuiTokens.ets`
-
-生成文件不得手改；CI 或本地检查应验证生成结果与 `tokens.json` 一致。
+页面组合、交互顺序和返回目的地见[组件组合与交互](parity/ANATOMY.md#shared-flows)。改动颜色或几何值查本目录，改动页面行为查[页面规范](../docs/DESIGN.md)。
