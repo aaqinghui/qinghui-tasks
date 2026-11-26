@@ -2,7 +2,7 @@
 
 清辉清单是一个以 Android 原生体验为先、支持多用户的私有任务与日程应用。Android 使用 Kotlin、Jetpack Compose 和 SQLite；Go 后端负责账号、工作区隔离、多端同步、外部日历连接器与 Agent 写入；思源与 S3 保留为兼容同步/备份路线。页面结构参考成熟待办产品的常见流程，视觉、组件和资源均由本项目独立实现。
 
-本次可交付内容、验收结果和部署前注意事项见 [docs/DELIVERY.md](docs/DELIVERY.md)。
+安卓开发分支的 1.3.0 试用包可与原版并存，桌面名称为「清辉清单试用」。本版支持手选今日计划、独立截止日、日周拖动排期、全局搜索、清单模板、清单看板、每周回顾和最近删除。安装包校验值、设备验证和部署说明见 [交付记录](docs/DELIVERY.md)。
 交互与视觉重构的设计依据、组件规范和验收记录见 [docs/INTERACTION_REDESIGN.md](docs/INTERACTION_REDESIGN.md)。
 性能红线、Tier A/B/C 风险分级和按需设备测试要求见 [docs/PERFORMANCE.md](docs/PERFORMANCE.md)。
 HarmonyOS NEXT 客户端位于 `harmony/`，使用 Stage 模型、ArkTS、ArkUI 和状态管理 V2；
