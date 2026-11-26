@@ -108,7 +108,7 @@ class S3SyncClient(context: Context) {
             projectStore.save(mergedProjects)
             kanbanStatusStore.save(mergedStatuses)
             projectFolderStore.save(mergedFolders)
-            filterStore.save(mergedFilters)
+            filterStore.merge(mergedFilters)
             val remoteIds = remote?.tasks?.mapTo(mutableSetOf()) { it.id }.orEmpty()
             val pulled = rowsForDatabase.count { it.id !in existingLocalIds && !it.deleted }
             val pushed = mergedTasks.count { it.id !in remoteIds || remote?.tasks?.firstOrNull { remoteTask -> remoteTask.id == it.id }?.let { remoteTask -> it.updatedAt > remoteTask.updatedAt } == true }

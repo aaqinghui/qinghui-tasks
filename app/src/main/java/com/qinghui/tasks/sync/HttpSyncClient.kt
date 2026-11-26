@@ -13,7 +13,6 @@ import com.qinghui.tasks.data.TaskDatabase
 import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.TaskRepository
-import com.qinghui.tasks.data.mergeSavedFilters
 import com.qinghui.tasks.data.parseSavedTaskFilter
 import com.qinghui.tasks.data.toFilterJson
 import kotlinx.coroutines.Dispatchers
@@ -191,8 +190,7 @@ class HttpSyncClient(context: Context) {
                 parseSavedTaskFilter(raw)?.let(::add)
             }
         }
-        val merged = mergeSavedFilters(filterStore.all(includeDeleted = true), remote)
-        filterStore.save(merged)
+        filterStore.merge(remote)
     }
 
     private fun mergeCategories(array: JSONArray) {

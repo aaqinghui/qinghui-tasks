@@ -260,7 +260,8 @@ private fun QinghuiApp(
     var projects by remember { mutableStateOf(TaskProject.defaultProjects) }
     var organizerRefresh by remember { mutableStateOf(0) }
     var projectFolders by remember { mutableStateOf(projectFolderStore.all()) }
-    var savedFilters by remember { mutableStateOf(taskFilterStore.all()) }
+    var savedFilters by remember(workspaceGeneration) { mutableStateOf(taskFilterStore.all()) }
+    var hiddenFilterKeys by remember(workspaceGeneration) { mutableStateOf(taskFilterStore.hiddenKeys()) }
     var kanbanStatuses by remember { mutableStateOf(TaskKanbanStatus.defaultStatuses) }
     var conflictTasks by remember { mutableStateOf<List<Task>>(emptyList()) }
     var taskTab by rememberSaveable {
@@ -305,7 +306,9 @@ private fun QinghuiApp(
     var quickActionTask by remember { mutableStateOf<Task?>(null) }
     var taskDeleteCandidate by remember { mutableStateOf<Task?>(null) }
     var deleteWholeSeries by remember { mutableStateOf(false) }
-    var showManagement by remember { mutableStateOf(false) }
+    var showManagement by rememberSaveable(workspaceGeneration) { mutableStateOf(false) }
+    var managementStart by rememberSaveable(workspaceGeneration) { mutableStateOf(ManagementSection.Lists) }
+    var managedResult by rememberSaveable(workspaceGeneration) { mutableStateOf(false) }
     var showCompletedTasks by rememberSaveable { mutableStateOf(false) }
     var showNewProject by remember { mutableStateOf(false) }
     var showNewCategory by remember { mutableStateOf(false) }
@@ -324,7 +327,7 @@ private fun QinghuiApp(
     var selectedPriority by rememberSaveable { mutableStateOf("全部") }
     var selectedDateScope by rememberSaveable { mutableStateOf(TaskFilterDateScope.All) }
     var includeCompletedFilter by rememberSaveable { mutableStateOf(false) }
-    var activeFilterId by rememberSaveable { mutableStateOf("") }
+    var activeFilterId by rememberSaveable(workspaceGeneration) { mutableStateOf(uiStateStore.load().activeFilterId) }
     var showTaskFilter by remember { mutableStateOf(false) }
     var showCalendarFilter by remember { mutableStateOf(false) }
     var showNewFilter by remember { mutableStateOf(false) }
@@ -356,6 +359,7 @@ private fun QinghuiApp(
         selectedTagId,
         selectedProjectId,
         selectedFolderId,
+        activeFilterId,
         calendarCategoryFilter,
         calendarProjectId,
         calendarTagId,
@@ -376,6 +380,7 @@ private fun QinghuiApp(
                 calendarCategoryFilter = calendarCategoryFilter,
                 calendarProjectId = calendarProjectId,
                 calendarTagId = calendarTagId,
+                activeFilterId = activeFilterId,
             ),
         )
     }
@@ -430,6 +435,7 @@ private fun QinghuiApp(
         kanbanStatuses = data.kanbanStatuses
         projectFolders = projectFolderStore.all()
         savedFilters = taskFilterStore.all()
+        hiddenFilterKeys = taskFilterStore.hiddenKeys()
         externalCalendarController.refresh()
     }
 
@@ -702,7 +708,7 @@ private fun QinghuiApp(
             .map { it.id to it.name }
     }
     val activeSavedFilter = savedFilters.firstOrNull { it.id == activeFilterId }
-    val currentFilterCriteria = TaskFilterCriteria(
+    val currentFilterCriteria = activeSavedFilter?.criteria ?: TaskFilterCriteria(
         projectId = selectedProjectId,
         categoryId = selectedCategory,
         tagId = selectedTagId,
@@ -953,10 +959,12 @@ private fun QinghuiApp(
 
     fun navigateToSection(section: MainSection) {
         if (searchOpen) closeSearch()
+        if (mainSection != section) managedResult = false
         mainSection = section
     }
 
     fun navigateToTaskTab(destination: TaskTab) {
+        managedResult = false
         if (searchOpen) closeSearch()
         activeFilterId = ""
         if (destination == TaskTab.Today) selectedDate = Task.today()
@@ -964,15 +972,39 @@ private fun QinghuiApp(
         mainSection = MainSection.Tasks
     }
 
-    fun openList(projectId: String, tagId: String = "全部") {
-        selectedProjectId = projectId
+    fun selectCriteria(criteria: TaskFilterCriteria) {
+        selectedProjectId = criteria.projectId
+        selectedCategory = criteria.categoryId
+        selectedTagId = criteria.tagId
+        selectedPriority = criteria.priority
+        selectedDateScope = criteria.dateScope
+        includeCompletedFilter = criteria.includeCompleted
         selectedFolderId = "全部"
-        selectedCategory = "全部"
-        selectedTagId = tagId
-        selectedPriority = "全部"
-        selectedDateScope = TaskFilterDateScope.All
-        includeCompletedFilter = false
+    }
+
+    fun openNamedFilter(filter: SavedTaskFilter) {
+        navigateToTaskTab(TaskTab.Lists)
+        selectCriteria(filter.criteria)
+        activeFilterId = filter.id
+    }
+
+    fun returnToFilterManager() {
+        managedResult = false
+        managementStart = ManagementSection.Filters
+        showManagement = true
+    }
+
+    fun openList(projectId: String, tagId: String = "全部") {
+        selectCriteria(TaskFilterCriteria(projectId = projectId, tagId = tagId))
         navigateToTaskTab(if (projectId == "inbox") TaskTab.Inbox else TaskTab.Lists)
+    }
+
+    fun deleteFilter(filter: SavedTaskFilter) {
+        taskFilterStore.delete(filter)
+        savedFilters = taskFilterStore.all()
+        hiddenFilterKeys = taskFilterStore.hiddenKeys()
+        if (activeFilterId == filter.id) openList("全部")
+        requestSync(manual = false)
     }
 
     val organization = rememberTaskOrganizationState(taskCommands, snackbarHostState, workspaceGeneration) {
@@ -1002,6 +1034,7 @@ private fun QinghuiApp(
         searchOpen = searchOpen,
         drawerVisible = drawerVisible,
         taskOpenedFromDrawer = drawerNav.page == DrawerPage.Tasks,
+        taskOpenedFromFilterManager = managedResult,
         mainSection = mainSection,
         rootMainSection = rootMainSection,
         taskTab = taskTab,
@@ -1015,6 +1048,7 @@ private fun QinghuiApp(
             }
             ShellBackAction.CloseManagement -> drawerNav.back(DrawerPage.Management) { showManagement = false }
             ShellBackAction.CloseSearch -> drawerNav.back(DrawerPage.Search, ::closeSearch)
+            ShellBackAction.ReturnToFilterManager -> returnToFilterManager()
             ShellBackAction.ReturnToDrawer -> drawerNav.back(DrawerPage.Tasks) {}
             ShellBackAction.CloseDrawer -> scope.launch { drawerState.close() }
             ShellBackAction.ReturnToRootSection -> mainSection = rootMainSection
@@ -1081,46 +1115,28 @@ private fun QinghuiApp(
                     selectedProjectId = selectedProjectId,
                     selectedTab = taskTab,
                     savedFilters = savedFilters,
+                    hiddenFilterKeys = hiddenFilterKeys,
                     activeFilterId = activeFilterId,
                     taskRoutesActive = mainSection == MainSection.Tasks,
                     onNavigate = { destination -> drawerNav.select(DrawerPage.Tasks) {
-                        if (destination == TaskTab.Lists) {
-                            selectedProjectId = "全部"
-                            selectedFolderId = "全部"
-                            selectedCategory = "全部"
-                            selectedTagId = "全部"
-                            selectedPriority = "全部"
-                            selectedDateScope = TaskFilterDateScope.All
-                            includeCompletedFilter = false
-                        }
+                        selectCriteria(TaskFilterCriteria())
                         navigateToTaskTab(destination)
                     } },
                     onSelectCategory = { categoryId -> drawerNav.select(DrawerPage.Tasks) {
-                        selectedCategory = categoryId
-                        selectedTagId = "全部"
-                        selectedProjectId = "全部"
-                        selectedPriority = "全部"
-                        selectedDateScope = TaskFilterDateScope.All
-                        includeCompletedFilter = false
-                        navigateToTaskTab(TaskTab.Inbox)
+                        selectCriteria(TaskFilterCriteria(categoryId = categoryId))
+                        navigateToTaskTab(TaskTab.Lists)
                     } },
                     onSelectProject = { projectId -> drawerNav.select(DrawerPage.Tasks) {
                         openList(projectId)
                     } },
                     onSearch = { drawerNav.select(DrawerPage.Search, ::openSearch) },
                     onManage = { drawerNav.select(DrawerPage.Management) {
+                        managementStart = ManagementSection.Lists
+                        managedResult = false
                         showManagement = true
                     } },
                     onSelectFilter = { filter -> drawerNav.select(DrawerPage.Tasks) {
-                        activeFilterId = filter.id
-                        selectedProjectId = filter.criteria.projectId
-                        selectedCategory = filter.criteria.categoryId
-                        selectedTagId = filter.criteria.tagId
-                        selectedPriority = filter.criteria.priority
-                        selectedDateScope = filter.criteria.dateScope
-                        includeCompletedFilter = filter.criteria.includeCompleted
-                        taskTab = TaskTab.Lists
-                        mainSection = MainSection.Tasks
+                        openNamedFilter(filter)
                     } },
                     onShowCompleted = { drawerNav.select(DrawerPage.Completed) {
                         showCompletedTasks = true
@@ -1228,19 +1244,20 @@ private fun QinghuiApp(
                                     "搜索"
                                 } else {
                                     activeSavedFilter?.name
-                                        ?: taskPageTitle(taskTab, selectedProjectId, projects)
+                                        ?: taskPageTitle(taskTab, selectedProjectId, projects, categories.firstOrNull { it.id == selectedCategory }?.name)
                                 },
                                 pendingCount = currentTasks.count { !it.completed } +
                                     if (taskTab == TaskTab.Today) todayOverdueTasks.size else 0,
-                                filterSummary = (activeSavedFilter?.criteria ?: currentFilterCriteria)
-                                    .summary(projects, categories, taskFilterTags),
+                                filterSummary = currentFilterCriteria.summary(projects, categories, taskFilterTags),
                                 filterActive = activeSavedFilter != null ||
                                     currentFilterCriteria != TaskFilterCriteria(),
                                 query = searchText,
                                 searchOpen = searchOpen && !globalSearchVisible && mainSection == activeSection && !drawerVisible,
                                 sortMode = taskPageSort.takeIf { manualSortProject != null },
                                 onOpenDrawer = { scope.launch { drawerState.open() } },
-                                onOpenFilter = { showTaskFilter = true },
+                                onOpenFilter = { if (activeSavedFilter != null) editingFilter = activeSavedFilter else showTaskFilter = true },
+                                namedFilter = activeSavedFilter != null,
+                                onBackToManagement = if (managedResult) ::returnToFilterManager else null,
                                 onTemplates = if (ordinaryList) ({ templates.browsing = true }) else null,
                                 onSaveTemplate = boardProject?.takeUnless { it.id == "inbox" }?.let { project ->
                                     { templates.sourceProject = project }
@@ -1613,52 +1630,35 @@ private fun QinghuiApp(
         onDelete = { deleteTaskNow(it, deleteSeries = false, closeEditor = true) },
     )
 
-    if (showTaskFilter) QhAppearanceScene(sectionScene(MainSection.Tasks)) {
+    if (showTaskFilter || showNewFilter || editingFilter != null) QhAppearanceScene("filter") {
+        val original = editingFilter
+        val named = original != null || showNewFilter
+        fun closeFilter() {
+            showTaskFilter = false
+            showNewFilter = false
+            editingFilter = null
+        }
         TaskFilterSheet(
-            criteria = currentFilterCriteria,
-            activeFilter = activeSavedFilter,
-            projects = projects,
-            categories = categories,
-            tagOptions = taskFilterTags,
-            showSave = false,
-            onDismiss = { showTaskFilter = false },
+            criteria = original?.criteria ?: if (showNewFilter) TaskFilterCriteria() else currentFilterCriteria,
+            activeFilter = original, projects = projects, categories = categories, tagOptions = taskFilterTags,
+            showSave = named, inboxOnly = !named && taskTab == TaskTab.Inbox,
+            onDismiss = ::closeFilter,
             onApply = { criteria ->
-                activeFilterId = ""
-                selectedProjectId = criteria.projectId
-                selectedCategory = criteria.categoryId
-                selectedTagId = criteria.tagId
-                selectedPriority = criteria.priority
-                selectedDateScope = criteria.dateScope
-                includeCompletedFilter = criteria.includeCompleted
-                showTaskFilter = false
+                selectCriteria(criteria)
+                closeFilter()
             },
             onSave = { name, criteria ->
-                val filter = SavedTaskFilter(name = name, criteria = criteria)
-                taskFilterStore.upsert(filter)
+                val updated = taskFilterStore.storeDefinition(original, name, criteria)
                 savedFilters = taskFilterStore.all()
-                activeFilterId = filter.id
-                selectedProjectId = criteria.projectId
-                selectedCategory = criteria.categoryId
-                selectedTagId = criteria.tagId
-                selectedPriority = criteria.priority
-                selectedDateScope = criteria.dateScope
-                includeCompletedFilter = criteria.includeCompleted
-                showTaskFilter = false
-            },
-            onDelete = activeSavedFilter?.let {
-                {
-                    taskFilterStore.delete(it)
-                    savedFilters = taskFilterStore.all()
-                    activeFilterId = ""
-                    selectedProjectId = "全部"
-                    selectedCategory = "全部"
-                    selectedTagId = "全部"
-                    selectedPriority = "全部"
-                    selectedDateScope = TaskFilterDateScope.All
-                    includeCompletedFilter = false
-                    showTaskFilter = false
+                if (updated == null) {
+                    Toast.makeText(context, "筛选器已变更，请重新打开后编辑。", Toast.LENGTH_LONG).show()
+                } else {
+                    if (activeFilterId == updated.id) selectCriteria(updated.criteria)
+                    requestSync(manual = false)
                 }
+                closeFilter()
             },
+            onDelete = original?.let { { deleteFilter(it); closeFilter() } },
         )
     }
     if (showCalendarFilter) QhAppearanceScene(if (mainSection == MainSection.Matrix) "filter" else "calendar") {
@@ -1684,64 +1684,6 @@ private fun QinghuiApp(
                 calendarProjectId = projectId
                 calendarTagId = tagId
                 showCalendarFilter = false
-            },
-        )
-    }
-    if (showNewFilter) QhAppearanceScene(sectionScene(MainSection.Tasks)) {
-        TaskFilterSheet(
-            criteria = TaskFilterCriteria(),
-            activeFilter = null,
-            projects = projects,
-            categories = categories,
-            tagOptions = taskFilterTags,
-            showSave = true,
-            onDismiss = { showNewFilter = false },
-            onApply = { },
-            onSave = { name, criteria ->
-                val filter = SavedTaskFilter(name = name, criteria = criteria)
-                taskFilterStore.upsert(filter)
-                savedFilters = taskFilterStore.all()
-                activeFilterId = filter.id
-                selectedProjectId = criteria.projectId
-                selectedCategory = criteria.categoryId
-                selectedTagId = criteria.tagId
-                selectedPriority = criteria.priority
-                selectedDateScope = criteria.dateScope
-                includeCompletedFilter = criteria.includeCompleted
-                taskTab = TaskTab.Lists
-                mainSection = MainSection.Tasks
-                showNewFilter = false
-            },
-            onDelete = null,
-        )
-    }
-    editingFilter?.let { filter ->
-        TaskFilterSheet(
-            criteria = filter.criteria,
-            activeFilter = filter,
-            projects = projects,
-            categories = categories,
-            tagOptions = taskFilterTags,
-            showSave = true,
-            onDismiss = { editingFilter = null },
-            onApply = { },
-            onSave = { name, criteria ->
-                val updated = filter.copy(
-                    name = name,
-                    criteria = criteria,
-                    updatedAt = System.currentTimeMillis(),
-                    version = filter.version + 1,
-                )
-                taskFilterStore.upsert(updated)
-                savedFilters = taskFilterStore.all()
-                if (activeFilterId == filter.id) activeFilterId = updated.id
-                editingFilter = null
-            },
-            onDelete = {
-                taskFilterStore.delete(filter)
-                savedFilters = taskFilterStore.all()
-                if (activeFilterId == filter.id) activeFilterId = ""
-                editingFilter = null
             },
         )
     }
@@ -1860,11 +1802,15 @@ private fun QinghuiApp(
             onArchiveProject = ::toggleProjectArchive,
             onCreateFilter = { showNewFilter = true },
             onEditFilter = { editingFilter = it },
-            onDeleteFilter = { filter ->
-                taskFilterStore.delete(filter)
-                savedFilters = taskFilterStore.all()
-                if (activeFilterId == filter.id) activeFilterId = ""
+            onDeleteFilter = ::deleteFilter,
+            initialSection = managementStart,
+            onViewFilter = { filter ->
+                openNamedFilter(filter)
+                showManagement = false
+                managedResult = true
             },
+            hiddenFilterKeys = hiddenFilterKeys,
+            onFilterVisibility = { key, visible -> hiddenFilterKeys = taskFilterStore.setVisible(key, visible) },
             onCreateCategory = { showNewCategory = true },
             onEditCategory = { editingCategory = it },
             onDeleteCategory = ::deleteCategory,

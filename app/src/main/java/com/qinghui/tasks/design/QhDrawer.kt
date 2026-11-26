@@ -48,6 +48,11 @@ import com.qinghui.tasks.Ink
 import com.qinghui.tasks.Line
 import com.qinghui.tasks.Muted
 import com.qinghui.tasks.TaskTab
+import com.qinghui.tasks.SystemFilterKind
+import com.qinghui.tasks.systemTaskFilters
+import com.qinghui.tasks.customTaskFilterKey
+import com.qinghui.tasks.icon
+import com.qinghui.tasks.data.occurrencesFor
 import com.qinghui.tasks.calendarTaskOverlaps
 import com.qinghui.tasks.data.SavedTaskFilter
 import com.qinghui.tasks.data.Task
@@ -78,10 +83,11 @@ internal fun QhDrawer(
     onShowCompleted: () -> Unit,
     onSettings: () -> Unit,
     onShowRecentlyDeleted: (() -> Unit)? = null,
+    hiddenFilterKeys: Set<String> = emptySet(),
 ) {
     val today = Task.today()
     val todayDate = remember(today) { LocalDate.parse(today) }
-    val activeTasks = remember(tasks) { tasks.filter { !it.completed && !it.isAbandoned } }
+    val activeTasks = remember(tasks) { tasks.filter { !it.deleted && !it.completed && !it.isAbandoned } }
     val inboxCount = activeTasks.count { it.projectId == "inbox" }
     val todayCount = activeTasks.count { it.scheduleDate.isNotBlank() && it.scheduleDate <= today }
     val upcomingStart = todayDate.plusDays(1)
@@ -89,6 +95,15 @@ internal fun QhDrawer(
     val upcomingCount = remember(tasks, upcomingStart, upcomingEnd) { tasks.filter { !it.completed && !it.deleted && !it.isAbandoned }.flatMap { task ->
         if (task.supportsRepeatExpansion()) task.repeatOccurrences(upcomingStart, upcomingEnd) else listOf(task)
     }.count { calendarTaskOverlaps(it, upcomingStart, upcomingEnd) } }
+    val system = remember(categories, hiddenFilterKeys) { systemTaskFilters(categories).filterNot { it.key in hiddenFilterKeys } }
+    val shortcuts = system.filter { it.shortcut }.sortedBy { it.kind == SystemFilterKind.All }
+    val custom = remember(savedFilters, hiddenFilterKeys) { savedFilters.filterNot { customTaskFilterKey(it.id) in hiddenFilterKeys } }
+    val customCounts = remember(tasks, custom, todayDate) {
+        custom.associate { filter -> filter.id to tasks.sumOf { task ->
+            filter.criteria.occurrencesFor(task, todayDate).count { filter.criteria.matches(it, todayDate) }
+        } }
+    }
+    val systemRouteActive = taskRoutesActive && activeFilterId.isEmpty()
     val largeFont = LocalDensity.current.fontScale >= 1.5f
     val shortcutWidth = if (largeFont) 104.dp else 68.dp
     val shortcutHeight = if (largeFont) 92.dp else 72.dp
@@ -118,58 +133,57 @@ internal fun QhDrawer(
             for (slot in order) {
                 when (slot) {
                     "views" -> {
-                        LazyRow(
-                            modifier = Modifier.fillMaxWidth().height(shortcutHeight),
-                            horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs),
-                        ) {
-                            items(categories, key = { "drawer-category-${it.id}" }) { category ->
-                                DrawerCategoryShortcut(
-                                    category = category,
-                                    selected = taskRoutesActive && selectedCategory == category.id,
-                                    width = shortcutWidth,
-                                    onClick = { onSelectCategory(category.id) },
-                                )
-                            }
-                            item {
-                                Surface(
-                                    modifier = Modifier.width(shortcutWidth).fillMaxHeight().clip(RoundedCornerShape(QhRadius.input))
-                                        .clickable { onNavigate(TaskTab.Lists) },
-                                    color = if (taskRoutesActive && selectedTab == TaskTab.Lists && selectedProjectId == "全部") {
-                                        BlueSoft
+                        if (shortcuts.isNotEmpty()) {
+                            LazyRow(
+                                modifier = Modifier.fillMaxWidth().height(shortcutHeight),
+                                horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs),
+                            ) {
+                                items(shortcuts, key = { it.key }) { item ->
+                                    val category = item.category
+                                    if (category != null) {
+                                        DrawerCategoryShortcut(category, systemRouteActive && selectedTab == TaskTab.Lists && selectedCategory == category.id,
+                                            shortcutWidth) { onSelectCategory(category.id) }
                                     } else {
-                                        ControlSurface
-                                    },
-                                    shape = RoundedCornerShape(QhRadius.input),
-                                ) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                        QhIcon(QhIcons.Filled.Tune, contentDescription = null, tint = Blue, size = 21.dp)
-                                        Spacer(Modifier.height(QhSpacing.xxs))
-                                        Text(
-                                            "所有任务",
-                                            color = Ink,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            maxLines = 2,
-                                            textAlign = TextAlign.Center,
-                                        )
+                                        val selected = systemRouteActive && selectedTab == TaskTab.Lists && selectedProjectId == "全部" && selectedCategory == "全部"
+                                        Surface(
+                                            modifier = Modifier.width(shortcutWidth).fillMaxHeight().clip(RoundedCornerShape(QhRadius.input))
+                                                .clickable { onNavigate(TaskTab.Lists) },
+                                            color = if (selected) BlueSoft else ControlSurface,
+                                            shape = RoundedCornerShape(QhRadius.input),
+                                        ) {
+                                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                                QhIcon(item.kind.icon, contentDescription = null, tint = Blue, size = 21.dp)
+                                                Spacer(Modifier.height(QhSpacing.xxs))
+                                                Text(item.title, color = Ink, style = MaterialTheme.typography.labelSmall, maxLines = 2, textAlign = TextAlign.Center)
+                                            }
+                                        }
                                     }
                                 }
                             }
+                            QhHorizontalDivider(Modifier.padding(vertical = 6.dp), color = Line)
                         }
-                        QhHorizontalDivider(Modifier.padding(vertical = 6.dp), color = Line)
-                        DrawerRouteItem("收集箱", QhIcons.Filled.Inbox, taskRoutesActive && selectedTab == TaskTab.Inbox, onClick = { onSelectProject("inbox") }, count = inboxCount)
-                        DrawerRouteItem(
-                            "今天", QhIcons.Filled.Today, taskRoutesActive && selectedTab == TaskTab.Today,
-                            onClick = { onNavigate(TaskTab.Today) }, count = todayCount,
-                            modifier = Modifier.testTag("drawer-route-今天"),
-                        )
-                        DrawerRouteItem("未来 7 天", QhIcons.AutoMirrored.Filled.EventNote, taskRoutesActive && selectedTab == TaskTab.Upcoming, onClick = { onNavigate(TaskTab.Upcoming) }, count = upcomingCount)
-                        DrawerRouteItem(
-                            "已完成",
-                            QhIcons.Filled.CheckCircle,
-                            selected = false,
-                            onClick = onShowCompleted,
-                            count = tasks.count { it.completed },
-                        )
+                        system.filterNot { it.shortcut }.forEach { item ->
+                            val tab = when (item.kind) {
+                                SystemFilterKind.Today -> TaskTab.Today
+                                SystemFilterKind.Upcoming -> TaskTab.Upcoming
+                                SystemFilterKind.Inbox -> TaskTab.Inbox
+                                else -> null
+                            }
+                            val count = when (item.kind) {
+                                SystemFilterKind.Inbox -> inboxCount
+                                SystemFilterKind.Today -> todayCount
+                                SystemFilterKind.Upcoming -> upcomingCount
+                                else -> tasks.count { it.completed && !it.deleted }
+                            }
+                            DrawerRouteItem(item.title, item.kind.icon, systemRouteActive && selectedTab == tab,
+                                onClick = {
+                                    when {
+                                        tab == TaskTab.Inbox -> onSelectProject("inbox")
+                                        tab != null -> onNavigate(tab)
+                                        else -> onShowCompleted()
+                                    }
+                                }, count = count, modifier = Modifier.testTag("drawer-route-${item.title}"))
+                        }
                         if (onShowRecentlyDeleted != null) {
                             DrawerRouteItem(
                                 "最近删除", QhIcons.Filled.DeleteOutline, selected = false,
@@ -179,20 +193,20 @@ internal fun QhDrawer(
                         QhHorizontalDivider(Modifier.padding(vertical = 6.dp), color = Line)
                     }
                     "lists" -> {
-                        if (savedFilters.isNotEmpty()) {
+                        if (custom.isNotEmpty()) {
                             Text(
                                 "我的筛选器",
                                 color = Muted,
                                 style = MaterialTheme.typography.labelMedium,
                                 modifier = Modifier.padding(start = 11.dp, top = 2.dp),
                             )
-                            savedFilters.forEach { filter ->
+                            custom.forEach { filter ->
                                 DrawerRouteItem(
                                     label = filter.name,
                                     icon = QhIcons.Filled.FilterAlt,
                                     selected = activeFilterId == filter.id && taskRoutesActive,
                                     onClick = { onSelectFilter(filter) },
-                                    count = activeTasks.count { filter.criteria.matches(it, todayDate) },
+                                    count = customCounts[filter.id],
                                 )
                             }
                             QhHorizontalDivider(Modifier.padding(vertical = 6.dp), color = Line)
@@ -208,7 +222,7 @@ internal fun QhDrawer(
                             visibleLists.forEach { project ->
                                 DrawerProjectItem(
                                     project = project,
-                                    selected = taskRoutesActive && selectedProjectId == project.id,
+                                    selected = systemRouteActive && selectedProjectId == project.id,
                                     count = activeTasks.count { it.projectId == project.id },
                                 ) {
                                     onSelectProject(project.id)

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -40,6 +41,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.qinghui.tasks.design.QhSwitch
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -85,8 +89,12 @@ internal fun WorkspaceManagementScreen(
     organizerError: String = "",
     onResolveOrganizer: (OrganizerKey, Boolean) -> Unit = { _, _ -> },
     onRetryOrganizer: () -> Unit = {},
+    initialSection: ManagementSection = ManagementSection.Lists,
+    onViewFilter: (SavedTaskFilter) -> Unit,
+    hiddenFilterKeys: Set<String> = emptySet(),
+    onFilterVisibility: (String, Boolean) -> Unit = { _, _ -> },
 ) {
-    var section by rememberSaveable { mutableStateOf(ManagementSection.Lists) }
+    var section by rememberSaveable { mutableStateOf(initialSection) }
     var editingTag by remember { mutableStateOf<Pair<TaskProject, ProjectTag>?>(null) }
     var addingTagProject by remember { mutableStateOf<TaskProject?>(null) }
     var pendingArchive by remember { mutableStateOf<TaskProject?>(null) }
@@ -156,8 +164,8 @@ internal fun WorkspaceManagementScreen(
                 filters = filters,
                 projects = projects,
                 categories = categories,
-                tagOptions = tagOptions,
-                onEdit = onEditFilter,
+                tagOptions = tagOptions, hidden = hiddenFilterKeys, onVisibility = onFilterVisibility,
+                onEdit = onEditFilter, onView = onViewFilter,
                 onDelete = { pendingFilterDelete = it },
             )
             ManagementSection.Categories -> ManagementCategorySection(
@@ -308,30 +316,50 @@ private fun ManagementFilterSection(
     projects: List<TaskProject>,
     categories: List<TaskCategory>,
     tagOptions: List<Pair<String, String>>,
+    hidden: Set<String>,
+    onVisibility: (String, Boolean) -> Unit,
+    onView: (SavedTaskFilter) -> Unit,
     onEdit: (SavedTaskFilter) -> Unit,
     onDelete: (SavedTaskFilter) -> Unit,
 ) {
+    val system = remember(categories) { systemTaskFilters(categories) }
+    @Composable fun visibility(key: String, title: String) {
+        QhSwitch(checked = key !in hidden, onCheckedChange = { onVisibility(key, it) },
+            modifier = Modifier.semantics { contentDescription = "在侧栏显示$title" })
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items(filters, key = { it.id }) { filter ->
+        item("visibility-caption") {
+            Text("开关控制侧栏显示，关闭后可在这里重新打开。", color = Muted, style = MaterialTheme.typography.bodySmall)
+        }
+        item("custom-heading") { SettingsSectionTitle("自定义筛选器") }
+        if (filters.isEmpty()) item { EmptyManagementHint("还没有自定义筛选器，点「新建」试试。") }
+        items(filters, key = { customTaskFilterKey(it.id) }) { filter ->
             ManagementRow(
                 title = filter.name,
                 subtitle = filter.criteria.summary(projects, categories, tagOptions),
                 color = Blue,
                 icon = Icons.Filled.FilterAlt,
+                open = { onView(filter) },
             ) {
                 IconButton(onClick = { onEdit(filter) }) {
                     Icon(Icons.Filled.Edit, contentDescription = "编辑筛选器", tint = Muted)
                 }
+                visibility(customTaskFilterKey(filter.id), filter.name)
                 IconButton(onClick = { onDelete(filter) }) {
                     Icon(Icons.Filled.DeleteOutline, contentDescription = "删除筛选器", tint = HighRed)
                 }
             }
         }
-        if (filters.isEmpty()) item { EmptyManagementHint("还没有筛选器，点右上角新建。") }
+        item("system-heading") { SettingsSectionTitle("系统筛选器") }
+        items(system, key = { it.key }) { filter ->
+            ManagementRow(title = filter.title, color = Blue, icon = filter.kind.icon, emoji = filter.category?.icon) {
+                visibility(filter.key, filter.title)
+            }
+        }
     }
 }
 
@@ -419,6 +447,7 @@ private fun ManagementRow(
     color: Color,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     emoji: String? = null,
+    open: (() -> Unit)? = null,
     actions: @Composable () -> Unit,
 ) {
     val style = qhStyle(QhRole.Row)
@@ -439,10 +468,12 @@ private fun ManagementRow(
                 }
             }
             Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, color = Ink, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.weight(1f).then(if (open != null) Modifier.clickable(onClickLabel = "查看任务", onClick = open)
+                .heightIn(min = com.qinghui.tasks.design.QhControl.minTouch) else Modifier),
+                verticalArrangement = Arrangement.Center) {
+                Text(title, color = Ink, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (!subtitle.isNullOrBlank()) {
-                    Text(subtitle, color = Muted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(subtitle, color = Muted, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
             actions()

@@ -74,23 +74,12 @@ internal fun TaskFilterRail(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Spacer(Modifier.width(12.dp))
-        Box {
-            FilterChip(
-                selected = filterActive,
-                onClick = onOpenFilter,
-                label = { Text("筛选") },
-                leadingIcon = {
-                    Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
-                },
-            )
-        }
-        Text(
-            summary,
-            color = MutedStrong,
-            style = MaterialTheme.typography.labelMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(end = 12.dp),
+        FilterChip(
+            selected = filterActive,
+            onClick = onOpenFilter,
+            label = { Text("筛选 · $summary", maxLines = 2, overflow = TextOverflow.Ellipsis) },
+            leadingIcon = { Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(16.dp)) },
+            modifier = Modifier.padding(end = 12.dp),
         )
     }
 }
@@ -108,8 +97,9 @@ internal fun TaskFilterSheet(
     onApply: (TaskFilterCriteria) -> Unit,
     onSave: (String, TaskFilterCriteria) -> Unit,
     onDelete: (() -> Unit)?,
+    inboxOnly: Boolean = false,
 ) {
-    var projectId by rememberSaveable(criteria) { mutableStateOf(criteria.projectId) }
+    var projectId by rememberSaveable(criteria) { mutableStateOf(if (inboxOnly) "inbox" else criteria.projectId) }
     var categoryId by rememberSaveable(criteria) { mutableStateOf(criteria.categoryId) }
     var tagId by rememberSaveable(criteria) { mutableStateOf(criteria.tagId) }
     var priority by rememberSaveable(criteria) { mutableStateOf(criteria.priority) }
@@ -137,7 +127,7 @@ internal fun TaskFilterSheet(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             TextButton(onClick = {
-                projectId = "全部"
+                projectId = if (inboxOnly) "inbox" else "全部"
                 categoryId = "全部"
                 tagId = "全部"
                 priority = "全部"
@@ -179,7 +169,7 @@ internal fun TaskFilterSheet(
                         Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("筛选任务", modifier = Modifier.weight(1f), color = Ink, style = MaterialTheme.typography.titleLarge)
+                        Text(if (activeFilter != null) "编辑筛选器" else if (showSave) "新建筛选器" else "筛选任务", modifier = Modifier.weight(1f), color = Ink, style = MaterialTheme.typography.titleLarge)
                         if (onDelete != null) {
                             IconButton(onClick = { confirmDelete = true }) {
                                 Icon(Icons.Filled.DeleteOutline, contentDescription = "删除筛选器", tint = HighRed)
@@ -205,8 +195,8 @@ internal fun TaskFilterSheet(
                             )
                         }
                         FilterSection("清单") {
-                            QhFilterOption("全部", projectId == "全部") { projectId = "全部" }
-                            projects.filterNot { it.archived }.forEach { project ->
+                            if (!inboxOnly) QhFilterOption("全部", projectId == "全部") { projectId = "全部" }
+                            projects.filter { !it.archived && (!inboxOnly || it.id == "inbox") }.forEach { project ->
                                 QhFilterOption(projectDisplayName(project), projectId == project.id) { projectId = project.id }
                             }
                         }
@@ -280,6 +270,7 @@ internal fun TaskFilterCriteria.summary(
             add(TaskPriority.entries.firstOrNull { it.wireValue == priority }?.label ?: priority)
         }
         if (dateScope != TaskFilterDateScope.All) add(dateScope.title)
+        if (includeCompleted) add("含已完成")
     }
     return parts.joinToString(" · ").ifBlank { "全部任务" }
 }

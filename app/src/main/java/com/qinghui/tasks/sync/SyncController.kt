@@ -547,7 +547,7 @@ internal class SyncController(
                         storedFilters.none { it.id == filter.id }
                     }
                     val mergedFilters = mergeSavedFilters(storedFilters, payload.taskFilters)
-                    taskFilterStore.save(mergedFilters)
+                    taskFilterStore.merge(mergedFilters)
                     OrganizerRepository(appContext).mergeBackup(payload.organizer)
 
                     mutableEvents.emit(SyncEvent.DataChanged)

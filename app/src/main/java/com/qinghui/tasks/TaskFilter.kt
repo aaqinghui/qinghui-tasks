@@ -2,6 +2,8 @@ package com.qinghui.tasks
 
 import android.content.Context
 import com.qinghui.tasks.data.SavedTaskFilter
+import com.qinghui.tasks.data.TaskFilterCriteria
+import com.qinghui.tasks.data.mergeSavedFilters
 import com.qinghui.tasks.data.parseSavedTaskFilter
 import com.qinghui.tasks.data.toFilterJson
 import org.json.JSONArray
@@ -23,33 +25,53 @@ internal class TaskFilterStore(context: Context) {
 
     fun hasSaved(): Boolean = preferences.contains(KEY_FILTERS)
 
-    fun upsert(filter: SavedTaskFilter) {
-        val updated = all(includeDeleted = true)
-            .filterNot { it.id == filter.id } + filter
-        save(updated)
+    fun hiddenKeys(): Set<String> = preferences.getStringSet(KEY_HIDDEN, emptySet()).orEmpty().toSet()
+
+    fun setVisible(key: String, visible: Boolean): Set<String> = synchronized(preferences) {
+        val next = if (visible) hiddenKeys() - key else hiddenKeys() + key
+        preferences.edit().putStringSet(KEY_HIDDEN, next).apply()
+        next
     }
 
-    fun delete(filter: SavedTaskFilter) {
-        val tombstone = filter.copy(
-            updatedAt = System.currentTimeMillis(),
-            version = filter.version + 1,
-            deleted = true,
-        )
-        val updated = all(includeDeleted = true)
-            .filterNot { it.id == filter.id } + tombstone
-        save(updated)
-    }
-
-    fun save(filters: List<SavedTaskFilter>) {
-        val array = JSONArray().apply {
-            filters.forEach { filter ->
-                put(filter.toFilterJson())
+    fun storeDefinition(original: SavedTaskFilter?, name: String, criteria: TaskFilterCriteria): SavedTaskFilter? =
+        synchronized(preferences) {
+            val rows = all(includeDeleted = true)
+            val next = if (original == null) {
+                SavedTaskFilter(name = name.trim(), criteria = criteria)
+            } else {
+                val current = rows.find { it.id == original.id && !it.deleted } ?: return@synchronized null
+                if (current != original) return@synchronized null
+                current.copy(name = name.trim(), criteria = criteria, version = current.version + 1,
+                    updatedAt = maxOf(System.currentTimeMillis(), current.updatedAt + 1))
             }
+            write(rows.filterNot { it.id == next.id } + next)
+            next
         }
+
+    fun delete(filter: SavedTaskFilter) = synchronized(preferences) {
+        val rows = all(includeDeleted = true)
+        val current = rows.find { it.id == filter.id && !it.deleted } ?: return@synchronized
+        val tombstone = current.copy(updatedAt = maxOf(System.currentTimeMillis(), current.updatedAt + 1),
+            version = current.version + 1, deleted = true)
+        write(rows.filterNot { it.id == current.id } + tombstone)
+        setVisible(customTaskFilterKey(current.id), true)
+        Unit
+    }
+
+    fun merge(filters: List<SavedTaskFilter>) = synchronized(preferences) {
+        write(mergeSavedFilters(all(includeDeleted = true), filters))
+    }
+
+    fun save(filters: List<SavedTaskFilter>) = synchronized(preferences) { write(filters) }
+
+    private fun write(filters: List<SavedTaskFilter>) {
+        val array = JSONArray()
+        filters.forEach { array.put(it.toFilterJson()) }
         preferences.edit().putString(KEY_FILTERS, array.toString()).apply()
     }
 
     private companion object {
+        const val KEY_HIDDEN = "hidden_navigation_filter_keys"
         const val KEY_FILTERS = "saved_filters_json"
     }
 }

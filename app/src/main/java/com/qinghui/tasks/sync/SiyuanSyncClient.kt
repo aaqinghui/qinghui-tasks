@@ -528,7 +528,7 @@ class SiyuanSyncClient(context: Context) {
             })
             changed = true
         }
-        filterStore.save(mergedFilters)
+        filterStore.merge(mergedFilters)
         projectData.keys().forEach { projectId ->
             val projectJson = projectData.optJSONObject(projectId) ?: return@forEach
             val localProject = localProjects[projectId]

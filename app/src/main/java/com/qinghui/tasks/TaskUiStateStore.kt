@@ -19,6 +19,7 @@ internal data class TaskUiState(
     val calendarCategoryFilter: String,
     val calendarProjectId: String,
     val calendarTagId: String,
+    val activeFilterId: String = "",
 )
 
 internal class TaskUiStateStore(context: Context) {
@@ -38,6 +39,7 @@ internal class TaskUiStateStore(context: Context) {
                 else -> "Tasks"
             }
         return TaskUiState(
+            activeFilterId = preferences.getString(KEY_ACTIVE_FILTER, "").orEmpty(),
             tab = taskTab,
             section = section,
             selectedDate = preferences.getString(KEY_DATE, Task.today()).orEmpty()
@@ -68,6 +70,7 @@ internal class TaskUiStateStore(context: Context) {
 
     fun save(state: TaskUiState) {
         preferences.edit()
+            .putString(KEY_ACTIVE_FILTER, state.activeFilterId)
             .putString(KEY_TAB, state.tab)
             .putString(KEY_MAIN_SECTION, state.section)
             .remove(KEY_LAST_TASK_TAB)
@@ -87,6 +90,7 @@ internal class TaskUiStateStore(context: Context) {
     }
 
     private companion object {
+        const val KEY_ACTIVE_FILTER = "active_filter_id"
         const val KEY_TAB = "tab"
         const val KEY_LAST_TASK_TAB = "last_task_tab"
         const val KEY_MAIN_SECTION = "main_section"
@@ -105,6 +109,6 @@ internal class TaskUiStateStore(context: Context) {
         const val KEY_CALENDAR_TAG = "calendar_tag"
 
         val taskTabNames = setOf("Inbox", "Today", "Upcoming", "Lists")
-        val mainSectionNames = setOf("Tasks", "Matrix", "Calendar")
+        val mainSectionNames = setOf("Tasks", "Matrix", "Calendar", "Profile")
     }
 }

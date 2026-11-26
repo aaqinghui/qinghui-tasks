@@ -90,14 +90,17 @@ internal fun TaskPageHeader(
     onGlobalSearch: (() -> Unit)? = null,
     onTemplates: (() -> Unit)? = null,
     onSaveTemplate: (() -> Unit)? = null,
+    namedFilter: Boolean = false,
+    onBackToManagement: (() -> Unit)? = null,
 ) {
     QhPageHeader {
         Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onOpenDrawer) {
-                Icon(Icons.Filled.Menu, contentDescription = "打开清单导航", tint = Ink)
+            IconButton(onClick = onBackToManagement ?: onOpenDrawer) {
+                if (onBackToManagement != null) Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回筛选器管理", tint = Ink)
+                else Icon(Icons.Filled.Menu, contentDescription = "打开清单导航", tint = Ink)
             }
             Column(Modifier.weight(1f)) {
                 Text(
@@ -120,7 +123,7 @@ internal fun TaskPageHeader(
             TaskOverflowMenu(
                 sortMode, onShowSort, onStartSelection,
                 onFilter = onOpenFilter.takeIf { currentTab == TaskTab.Lists },
-                filterSummary = filterSummary, onTemplates = onTemplates, onSaveTemplate = onSaveTemplate,
+                filterSummary = filterSummary, onTemplates = onTemplates, onSaveTemplate = onSaveTemplate, namedFilter = namedFilter,
             )
         }
         if (currentTab == TaskTab.Today && query.isBlank()) {
@@ -163,13 +166,14 @@ private fun TaskOverflowMenu(
     filterSummary: String,
     onTemplates: (() -> Unit)?,
     onSaveTemplate: (() -> Unit)?,
+    namedFilter: Boolean,
 ) {
     QhMenu(
         buttonDescription = "更多操作",
         sections = buildList {
             if (onFilter != null) {
                 add(QhMenuSection(buildList {
-                    add(QhMenuOption("筛选", Icons.Filled.FilterAlt, value = filterSummary, opensPanel = true, onClick = onFilter))
+                    add(QhMenuOption(if (namedFilter) "编辑筛选器" else "筛选", Icons.Filled.FilterAlt, value = filterSummary, opensPanel = true, onClick = onFilter))
                     if (onTemplates != null) add(QhMenuOption("清单模板", Icons.Filled.FolderOpen, opensPanel = true, onClick = onTemplates))
                     if (onSaveTemplate != null) add(QhMenuOption("保存为模板", Icons.Filled.Add, opensPanel = true, onClick = onSaveTemplate))
                 }))
@@ -280,10 +284,10 @@ internal fun TaskPageContent(
         EmptyState(
             title = if (query.isNotBlank()) {
                 "没有找到匹配任务"
-            } else if (filterActive) {
-                "没有符合筛选器的任务"
             } else if (currentTasks.isNotEmpty()) {
                 "待办都完成了"
+            } else if (filterActive) {
+                "这里暂时没有待办"
             } else {
                 when (currentTab) {
                     TaskTab.Today -> "今天没有安排"
@@ -295,8 +299,8 @@ internal fun TaskPageContent(
             },
             subtitle = when {
                 query.isNotBlank() -> "换个关键词再试试"
-                filterActive -> "调整筛选条件后再试"
                 currentTasks.isNotEmpty() -> "可在已完成任务中查看"
+                filterActive -> "点「＋」记一件事，或换个筛选条件看看。"
                 else -> ""
             },
             icon = when (currentTab) {

@@ -14,10 +14,12 @@ internal fun taskPageTitle(
     tab: TaskTab,
     selectedProjectId: String,
     projects: List<TaskProject>,
+    categoryName: String? = null,
 ): String = when {
     tab == TaskTab.Today -> "今天"
     tab == TaskTab.Lists && selectedProjectId != "全部" ->
         projects.firstOrNull { it.id == selectedProjectId }?.let(::projectDisplayName) ?: "清单"
+    tab == TaskTab.Lists && categoryName != null -> categoryName
     else -> tab.title
 }
 
