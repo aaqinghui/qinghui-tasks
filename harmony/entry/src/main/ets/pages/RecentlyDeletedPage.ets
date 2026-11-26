@@ -1,3 +1,4 @@
+import { qhAppearance, qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { ChoiceSheet } from '../components/ChoiceSheet';
 import { QhTopBar } from '../components/QhNavigation';
 import { QhTextButton } from '../components/QhPrimitives';
@@ -11,6 +12,7 @@ import { subscribeTaskChanged, TaskChangeEvent, TaskChangeListener, unsubscribeT
 
 @ComponentV2
 export struct RecentlyDeletedPage {
+  @Provider('qhAppearancePage') appearancePage: string = 'trash';
   @Param dark: boolean = false;
   @Event onClose: () => void = () => {};
 
@@ -121,35 +123,50 @@ export struct RecentlyDeletedPage {
   }
 
   @Builder
-  deletedRow(task: Task) {
-    Column({ space: QhSpacing.xs }) {
-      Text(task.title).width('100%').fontSize(QhType.bodyLargeSize).fontWeight(QhWeights.semibold)
-        .fontColor(qhColors(this.dark).ink)
-      if (task.note.length > 0) {
-        Text(task.note).width('100%').fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).ink)
-          .maxLines(4).textOverflow({ overflow: TextOverflow.Ellipsis })
-      }
-      Text(this.detail(task)).width('100%').fontSize(QhType.labelMediumSize).fontColor(qhColors(this.dark).mutedStrong)
-      if (task.title.trim().length > 0) {
-        Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.End }) {
-          if (this.originalAvailable(task.projectId)) {
-            QhTextButton({
-              label: '还原', dark: this.dark, isEnabled: !this.busy,
-              onTap: () => { this.restore(task, task.projectId); }
-            })
-          }
+  deletedDetails(task: Task) {
+    Text(task.title).width('100%').fontSize(QhType.bodyLargeSize).fontWeight(QhWeights.semibold)
+      .fontColor(qhColors(this.dark).ink)
+    if (task.note.length > 0) {
+      Text(task.note).width('100%').fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).ink)
+        .maxLines(4).textOverflow({ overflow: TextOverflow.Ellipsis })
+    }
+    Text(this.detail(task)).width('100%').fontSize(QhType.labelMediumSize).fontColor(qhColors(this.dark).mutedStrong)
+  }
+
+  @Builder
+  restoreLocation(task: Task) {
+    if (task.title.trim().length > 0) {
+      Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.End }) {
+        if (this.originalAvailable(task.projectId)) {
           QhTextButton({
-            label: '还原到其他清单', dark: this.dark, isEnabled: !this.busy,
-            onTap: () => { this.target = task; }
+            label: '还原', dark: this.dark, isEnabled: !this.busy,
+            onTap: () => { this.restore(task, task.projectId); }
           })
         }
-        .width('100%')
+        QhTextButton({
+          label: '还原到其他清单', dark: this.dark, isEnabled: !this.busy,
+          onTap: () => { this.target = task; }
+        })
       }
+      .width('100%')
+    }
+  }
+
+  @Builder
+  deletedRow(task: Task) {
+    Column({ space: QhSpacing.xs }) {
+      ForEach(qhOrder('trash'), (slot: string) => {
+        if (slot === 'items') {
+          this.deletedDetails(task)
+        } else {
+          this.restoreLocation(task)
+        }
+      }, (slot: string) => slot)
     }
     .width('100%')
     .padding(QhSpacing.md)
     .alignItems(HorizontalAlign.Start)
-    .borderRadius(QhRadius.md)
+    .borderRadius(qhRole('trash', 'card').radius)
     .backgroundColor(qhColors(this.dark).surface)
   }
 
@@ -161,7 +178,7 @@ export struct RecentlyDeletedPage {
           onBack: this.onClose
         })
         Scroll() {
-          Column({ space: QhSpacing.sm }) {
+          Column({ space: qhRole('trash', 'card').gap }) {
             if (this.status.length > 0) {
               Text(this.status).fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).primary)
             }

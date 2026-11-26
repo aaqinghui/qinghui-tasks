@@ -1,3 +1,4 @@
+import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { calendarScheduleConflicts, ScheduleSlot, SCHEDULE_MAX_MINUTES } from '../data/CalendarScheduleLogic';
 import { ExternalCalendarEvent } from '../data/ExternalCalendarModels';
 import { Task } from '../data/TaskModels';
@@ -7,6 +8,7 @@ import { QhButton, QhChip, QhIconButton, QhTextButton, QhTextField } from './QhP
 
 @ComponentV2
 export struct CalendarPlanningPicker {
+  @Provider('qhAppearancePage') appearancePage: string = 'calendar';
   @Param dark: boolean = false;
   @Param waiting: Task[] = [];
   @Param scheduled: Task[] = [];
@@ -85,7 +87,8 @@ export struct CalendarPlanningPicker {
       .width('100%')
       .padding(QhSpacing.lg)
       .backgroundColor(qhColors(this.dark).surface)
-      .borderRadius({ topLeft: QhRadius.xl, topRight: QhRadius.xl })
+      .borderRadius({ topLeft: qhRole(this.appearancePage, 'sheet').radius,
+      topRight: qhRole(this.appearancePage, 'sheet').radius })
     }
     .width('100%')
     .height('100%')
@@ -94,6 +97,7 @@ export struct CalendarPlanningPicker {
 
 @ComponentV2
 export struct CalendarPlanningSheet {
+  @Provider('qhAppearancePage') appearancePage: string = 'calendar';
   @Param dark: boolean = false;
   @Param task: Task = new Task('', '');
   @Param initial: ScheduleSlot = new ScheduleSlot('', '09:00', 30);
@@ -200,7 +204,8 @@ export struct CalendarPlanningSheet {
       .width('100%')
       .padding(QhSpacing.lg)
       .backgroundColor(qhColors(this.dark).surface)
-      .borderRadius({ topLeft: QhRadius.xl, topRight: QhRadius.xl })
+      .borderRadius({ topLeft: qhRole(this.appearancePage, 'sheet').radius,
+      topRight: qhRole(this.appearancePage, 'sheet').radius })
       if (this.picker.length > 0) {
         Stack({ alignContent: Alignment.Center }) {
           Column().width('100%').height('100%').backgroundColor(qhColors(this.dark).scrim)

@@ -1,3 +1,5 @@
+import { QhChip } from './QhPrimitives';
+import { qhAppearance, qhRole } from '../theme/AppearanceTheme';
 import {
   QhBorder,
   QhMotion,
@@ -43,6 +45,9 @@ export class TaskFilterOption {
 
 @ComponentV2
 struct TaskFilterOptions {
+  @Consumer('qhAppearancePage') appearancePage: string = '';
+
+  private rows(): boolean { return qhAppearance(this.appearancePage).layout('options') === 'rows'; }
   @Param options: TaskFilterOption[] = [];
   @Param selectedValue: string = '';
   @Param dark: boolean = false;
@@ -51,15 +56,21 @@ struct TaskFilterOptions {
   build() {
     Flex({ wrap: FlexWrap.Wrap }) {
       ForEach(this.options, (option: TaskFilterOption) => {
-        QhFilterChip({
-          label: option.label,
-          selected: this.selectedValue === option.value,
-          dark: this.dark,
-          onTap: () => {
-            this.onSelect(option.value);
-          }
-        })
-          .margin({ right: QhSpacing.xs, bottom: QhSpacing.xs })
+        if (this.rows()) {
+          QhChip({ label: option.label, selected: this.selectedValue === option.value, dark: this.dark,
+            outlined: true, onTap: () => { this.onSelect(option.value); } })
+            .margin({ bottom: QhSpacing.xxs })
+        } else {
+          QhFilterChip({
+            label: option.label,
+            selected: this.selectedValue === option.value,
+            dark: this.dark,
+            onTap: () => {
+              this.onSelect(option.value);
+            }
+          })
+            .margin({ right: QhSpacing.xs, bottom: QhSpacing.xs })
+        }
       }, (option: TaskFilterOption) => option.value)
     }
     .width('100%')
@@ -68,6 +79,8 @@ struct TaskFilterOptions {
 
 @ComponentV2
 export struct TaskFilterSheet {
+  @Param page: string = 'manage';
+  @Provider('qhAppearancePage') appearancePage: string = 'manage';
   @Param dark: boolean = false;
   @Param criteria: TaskFilterCriteria = new TaskFilterCriteria();
   @Param activeFilter: SavedTaskFilter = new SavedTaskFilter('', '');
@@ -94,6 +107,7 @@ export struct TaskFilterSheet {
   @Local confirmDelete: boolean = false;
 
   aboutToAppear(): void {
+    this.appearancePage = this.page;
     this.resetFromProps();
   }
 
@@ -439,7 +453,8 @@ export struct TaskFilterSheet {
       bottom: QhSpacing.sm
     })
     .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius({ topLeft: QhRadius.xl, topRight: QhRadius.xl })
+    .borderRadius({ topLeft: qhRole(this.appearancePage, 'sheet').radius,
+      topRight: qhRole(this.appearancePage, 'sheet').radius })
   }
 
   build() {

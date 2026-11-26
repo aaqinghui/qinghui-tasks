@@ -1,3 +1,4 @@
+import { qhAppearance, qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
@@ -50,6 +51,7 @@ const DOMAIN: number = 0x0000;
 
 @ComponentV2
 export struct ExternalCalendarPage {
+  @Provider('qhAppearancePage') appearancePage: string = 'external';
   @Param dark: boolean = false;
   @Event onClose: () => void = () => {};
   @Local subscriptions: ExternalCalendarSubscription[] = [];
@@ -619,7 +621,7 @@ export struct ExternalCalendarPage {
     .width('100%')
     .padding(QhSpacing.md)
     .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(QhRadius.lg)
+    .borderRadius(qhRole('external', 'card').radius)
   }
 
   @Builder
@@ -721,8 +723,10 @@ export struct ExternalCalendarPage {
   pageBody() {
     Scroll() {
       Column({ space: QhSpacing.sm }) {
-        this.statusCard()
-        this.subscriptionList()
+        ForEach(qhOrder('external'), (slot: string) => {
+          if (slot === 'detail') { this.statusCard() }
+          else { this.subscriptionList() }
+        }, (slot: string) => slot)
       }
       .width('100%')
       .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.xs, bottom: QhSpacing.xxl })

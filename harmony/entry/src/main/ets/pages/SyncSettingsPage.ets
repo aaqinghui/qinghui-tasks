@@ -1,3 +1,5 @@
+import { QhAppearanceScope } from '../components/QhAppearanceScope';
+import { qhAppearance, qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { OrganizerKind } from '../data/OrganizerModels';
 import { common } from '@kit.AbilityKit';
 import { QhBorder, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
@@ -56,6 +58,7 @@ import { BackgroundSyncScheduler } from '../workscheduler/BackgroundSyncSchedule
 
 @ComponentV2
 export struct SyncSettingsPage {
+  @Provider('qhAppearancePage') appearancePage: string = 'sync';
   @Param dark: boolean = false;
   @Param modal: boolean = false;
   @Event onClose: () => void = () => {};
@@ -722,7 +725,21 @@ export struct SyncSettingsPage {
     .width('100%')
     .padding(QhSpacing.md)
     .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(QhRadius.lg)
+    .borderRadius(qhRole('sync', 'card').radius)
+  }
+
+  @Builder
+  accountArea() {
+    Column({ space: qhRole('account', 'card').gap }) {
+      ForEach(qhOrder('account'), (slot: string) => {
+        if (slot === 'account') {
+          this.accountCard()
+        } else if (slot === 'server') {
+          this.authForm()
+        }
+      }, (slot: string) => slot)
+    }
+    .width('100%')
   }
 
   @Builder
@@ -793,7 +810,7 @@ export struct SyncSettingsPage {
       .width('100%')
       .padding(QhSpacing.md)
       .backgroundColor(qhColors(this.dark).surface)
-      .borderRadius(QhRadius.lg)
+      .borderRadius(qhRole('account', 'card').radius)
     }
   }
 
@@ -897,7 +914,7 @@ export struct SyncSettingsPage {
       .width('100%')
       .padding(QhSpacing.md)
       .backgroundColor(qhColors(this.dark).surface)
-      .borderRadius(QhRadius.lg)
+      .borderRadius(qhRole('account', 'card').radius)
     }
   }
 
@@ -974,7 +991,7 @@ export struct SyncSettingsPage {
     .width('100%')
     .padding(QhSpacing.md)
     .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(QhRadius.card)
+    .borderRadius(qhRole('backup', 'card').radius)
   }
 
   @Builder
@@ -1016,7 +1033,7 @@ export struct SyncSettingsPage {
     .width('100%')
     .padding(QhSpacing.md)
     .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(QhRadius.card)
+    .borderRadius(qhRole('sync', 'card').radius)
     .onClick(() => {
       this.onOpenS3();
     })
@@ -1086,16 +1103,14 @@ export struct SyncSettingsPage {
                     .fontSize(QhType.labelMediumSize)
                     .fontWeight(QhWeights.medium)
                     .fontColor(qhColors(this.dark).mutedStrong)
-                  Text(`本机：${row.localValue}`)
-                    .width('100%')
-                    .fontSize(QhType.bodySmallSize)
-                    .fontColor(qhColors(this.dark).ink)
-                    .maxLines(3)
-                  Text(`远端：${row.remoteValue}`)
-                    .width('100%')
-                    .fontSize(QhType.bodySmallSize)
-                    .fontColor(qhColors(this.dark).primary)
-                    .maxLines(3)
+                  ForEach(qhOrder('conflict'), (slot: string) => {
+                    Text(slot === 'device' ? `本机：${row.localValue}` : `远端：${row.remoteValue}`)
+                      .width('100%')
+                      .fontSize(QhType.bodySmallSize)
+                      .fontColor(slot === 'device' ? qhColors(this.dark).ink :
+                        qhRoleColors(this.dark, 'conflict', 'row').primary)
+                      .maxLines(3)
+                  }, (slot: string) => slot)
                 }
                 .width('100%')
                 .padding({ top: 6, bottom: 6 })
@@ -1127,7 +1142,7 @@ export struct SyncSettingsPage {
           .width('100%')
           .padding(QhSpacing.md)
           .backgroundColor(qhColors(this.dark).surface)
-          .borderRadius(QhRadius.lg)
+          .borderRadius(qhRole('conflict', 'card').radius)
         }, (task: Task) => task.id)
       }
     }
@@ -1139,6 +1154,7 @@ export struct SyncSettingsPage {
     if (this.switchConfirmOpen) {
       QhDialog({
         dark: this.dark,
+        page: 'account',
         title: '切换清辉账号？',
         body: '切换前会先同步当前账号；只有同步成功且没有冲突时才会清理本机旧账号数据。失败会取消切换并保留数据。',
         confirmLabel: '同步并切换',
@@ -1154,6 +1170,7 @@ export struct SyncSettingsPage {
     } else if (this.logoutConfirmOpen) {
       QhDialog({
         dark: this.dark,
+        page: 'account',
         title: '退出并清理本机数据？',
         body: '会先同步当前账号；成功后退出会话并清理本机旧账号任务、筛选器和元数据。同步失败或仍有冲突时会取消退出。',
         confirmLabel: '同步并退出',
@@ -1168,6 +1185,7 @@ export struct SyncSettingsPage {
     } else if (this.conflictActionOpen) {
       QhDialog({
         dark: this.dark,
+        page: 'conflict',
         title: this.conflictKeepLocal ? '保留本机版本？' : '采用远端版本？',
         body: this.conflictKeepLocal
           ? '本机修改会保留，并以下一个服务器版本重新推送。'
@@ -1185,6 +1203,7 @@ export struct SyncSettingsPage {
     } else if (this.backupConfirmOpen) {
       QhDialog({
         dark: this.dark,
+        page: 'backup',
         title: '合并导入备份？',
         body: this.pendingBackupSummary,
         confirmLabel: '合并恢复',
@@ -1207,6 +1226,7 @@ export struct SyncSettingsPage {
           Row({ space: QhSpacing.xs }) {
             Text('同步与备份')
               .layoutWeight(1)
+              .textAlign(qhAppearance('sync').layout('title') === 'centre' ? TextAlign.Center : TextAlign.Start)
               .fontSize(QhType.titleLargeSize)
               .lineHeight(QhType.titleLargeLine)
               .fontWeight(QhWeights.bold)
@@ -1242,15 +1262,21 @@ export struct SyncSettingsPage {
           })
         }
         Scroll() {
-          Column({ space: 10 }) {
-            this.settingsSectionTitle('服务器与同步')
-            this.statusCard()
-            this.accountCard()
-            this.authForm()
-            this.settingsSectionTitle('冲突与备份')
-            this.conflictSection()
-            this.backupSection()
-            this.s3Row()
+          Column({ space: qhRole('sync', 'card').gap }) {
+            ForEach(qhOrder('sync'), (slot: string) => {
+              if (slot === 'status') {
+                this.settingsSectionTitle('同步状态')
+                this.statusCard()
+              } else if (slot === 'providers') {
+                this.settingsSectionTitle('数据来源')
+                QhAppearanceScope({ page: 'account' }) { this.accountArea() }
+                this.s3Row()
+              } else {
+                this.settingsSectionTitle('恢复')
+                QhAppearanceScope({ page: 'conflict' }) { this.conflictSection() }
+                QhAppearanceScope({ page: 'backup' }) { this.backupSection() }
+              }
+            }, (slot: string) => slot)
             this.settingsSectionTitle('离线保护')
             Column({ space: QhSpacing.xs }) {
               Text('任务保存始终先写入本机。同步失败、网络超时或会话失效都不会删除本地任务；冲突必须由你选择保留本机或采用远端。')
@@ -1262,7 +1288,7 @@ export struct SyncSettingsPage {
             .width('100%')
             .padding(QhSpacing.md)
             .backgroundColor(qhColors(this.dark).surface)
-            .borderRadius(QhRadius.card)
+            .borderRadius(qhRole('sync', 'card').radius)
           }
           .width('100%')
           .padding({

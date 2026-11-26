@@ -1,3 +1,4 @@
+import { qhAppearance, qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { QhTopBar } from '../components/QhNavigation';
 import { QhDatePickerDialog } from '../components/QhPickers';
 import { QhButton, QhChip, QhTextButton, QhTextField } from '../components/QhPrimitives';
@@ -10,6 +11,7 @@ import { todayIso } from '../data/TaskLogic';
 
 @ComponentV2
 export struct ListTemplatesPage {
+  @Provider('qhAppearancePage') appearancePage: string = 'templates';
   @Param sourceProject: TaskProject | undefined = undefined;
   @Param tasks: Task[] = [];
   @Param dark: boolean = false;
@@ -96,8 +98,18 @@ export struct ListTemplatesPage {
   }
 
   @Builder
+  templateAction() {
+    QhButton({
+      label: this.savingTemplate ? '保存模板' : '创建清单', dark: this.dark, stretch: true,
+      loading: this.busy, isEnabled: !this.busy && validOrganizerName(this.name),
+      onTap: () => { this.submit(); }
+    })
+  }
+
+  @Builder
   templateForm() {
-    Column({ space: QhSpacing.md }) {
+    Column({ space: qhRole('templates', 'card').gap }) {
+      if (qhAppearance('templates').layout('actions') === 'top') { this.templateAction() }
       if (this.template !== undefined) {
         Text(`${(this.template.data as ListTemplateData).name} · ${(this.template.data as ListTemplateData).items.length} 项`)
           .width('100%').fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).mutedStrong)
@@ -109,11 +121,7 @@ export struct ListTemplatesPage {
       QhChip({
         label: `基准日 · ${this.date}`, dark: this.dark, onTap: () => { this.picker = true; }
       })
-      QhButton({
-        label: this.savingTemplate ? '保存模板' : '创建清单', dark: this.dark, stretch: true,
-        loading: this.busy, isEnabled: !this.busy && validOrganizerName(this.name),
-        onTap: () => { this.submit(); }
-      })
+      if (qhAppearance('templates').layout('actions') === 'bottom') { this.templateAction() }
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
@@ -137,13 +145,14 @@ export struct ListTemplatesPage {
         }
         .layoutWeight(1)
         .alignItems(HorizontalAlign.Start)
-        QhTextButton({ label: '套用', dark: this.dark, onTap: () => { this.beginApply(entry); } })
+        QhTextButton({ label: this.template?.id === entry.id ? '已选模板' : '套用', dark: this.dark,
+          isEnabled: this.template?.id !== entry.id && !this.busy, onTap: () => { this.beginApply(entry); } })
       }
       .width('100%')
       .constraintSize({ minHeight: QhControl.minTouch })
       .padding({ left: QhSpacing.md })
       .backgroundColor(qhColors(this.dark).surface)
-      .borderRadius(QhRadius.md)
+      .borderRadius(qhRole('templates', 'card').radius)
     }, (entry: OrganizerEntity) => `${entry.id}-${entry.modifiedAt}`)
   }
 
@@ -165,11 +174,13 @@ export struct ListTemplatesPage {
             } else if (this.message.length > 0) {
               Text(this.message).fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).primary)
             }
-            if (this.savingTemplate || this.template !== undefined) {
-              this.templateForm()
-            } else {
-              this.templateLibrary()
-            }
+            ForEach(qhOrder('templates'), (slot: string) => {
+              if (slot === 'mine' && !this.savingTemplate) {
+                this.templateLibrary()
+              } else if (slot === 'target' && (this.savingTemplate || this.template !== undefined)) {
+                this.templateForm()
+              }
+            }, (slot: string) => slot)
           }
           .width('100%')
           .alignItems(HorizontalAlign.Start)

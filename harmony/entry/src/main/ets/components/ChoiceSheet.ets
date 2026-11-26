@@ -1,9 +1,11 @@
+import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { QhIcon } from './QhIcon';
 import { QhIconButton } from './QhPrimitives';
 
 @ComponentV2
 export struct ChoiceSheet {
+  @Consumer('qhAppearancePage') appearancePage: string = '';
   @Param title: string = '';
   @Param titleFocusId: string = '';
   @Param options: string[] = [];
@@ -85,7 +87,8 @@ export struct ChoiceSheet {
         bottom: QhSpacing.sm
       })
       .backgroundColor(qhColors(this.dark).surface)
-      .borderRadius({ topLeft: QhRadius.xl, topRight: QhRadius.xl })
+      .borderRadius({ topLeft: qhRole(this.appearancePage, 'sheet').radius,
+      topRight: qhRole(this.appearancePage, 'sheet').radius })
     }
     .width('100%')
     .height('100%')

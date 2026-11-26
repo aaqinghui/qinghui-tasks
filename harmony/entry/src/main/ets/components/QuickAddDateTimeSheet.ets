@@ -1,5 +1,6 @@
+import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import {
-  QhBorder,
+  QhBorder, QhControl,
   QhMotion,
   QhRadius,
   QhSpacing,
@@ -16,6 +17,7 @@ import { QhButton, QhIconButton, QhSwitch, QhTextButton } from './QhPrimitives';
 
 @ComponentV2
 export struct QuickAddDateTimeSheet {
+  @Provider('qhAppearancePage') appearancePage: string = 'editor';
   @Param dark: boolean = false;
   @Param initialDate: string = '';
   @Param initialTime: string = '';
@@ -231,14 +233,11 @@ export struct QuickAddDateTimeSheet {
       }
       .layoutWeight(1)
       .justifyContent(FlexAlign.Center)
-      QhIconButton({
-        icon: 'check',
-        label: '完成日期时间设置',
-        dark: this.dark,
-        onTap: () => {
-          this.apply();
-        }
-      })
+      if (qhAppearance('editor').layout('actions') === 'top') {
+        QhIconButton({ icon: 'check', label: '完成日期时间设置', dark: this.dark,
+          onTap: () => { this.apply(); } })
+      }
+
     }
     .width('100%')
     .height(56)
@@ -341,7 +340,7 @@ export struct QuickAddDateTimeSheet {
       }
       .width('100%')
       .backgroundColor(qhColors(this.dark).surface)
-      .borderRadius(QhRadius.lg)
+      .borderRadius(qhRole(this.appearancePage, 'card').radius)
       .clip(true)
     }
     .width('100%')
@@ -372,7 +371,7 @@ export struct QuickAddDateTimeSheet {
     .padding(QhSpacing.md)
     .alignItems(HorizontalAlign.Start)
     .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(QhRadius.lg)
+    .borderRadius(qhRole(this.appearancePage, 'card').radius)
     .onClick(() => {
       this.mode = 'date';
     })
@@ -405,7 +404,7 @@ export struct QuickAddDateTimeSheet {
     .padding(QhSpacing.md)
     .alignItems(HorizontalAlign.Start)
     .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(QhRadius.lg)
+    .borderRadius(qhRole(this.appearancePage, 'card').radius)
     .onClick(() => {
       this.pickStartTime();
     })
@@ -444,7 +443,7 @@ export struct QuickAddDateTimeSheet {
       .constraintSize({ minHeight: 52 })
       .padding({ left: QhSpacing.md, right: QhSpacing.sm })
       .backgroundColor(qhColors(this.dark).surface)
-      .borderRadius(QhRadius.lg)
+      .borderRadius(qhRole(this.appearancePage, 'card').radius)
       .alignItems(VerticalAlign.Center)
       Column() {
         this.settingRow('reminder', '提醒', this.reminder, () => {
@@ -465,7 +464,7 @@ export struct QuickAddDateTimeSheet {
       }
       .width('100%')
       .backgroundColor(qhColors(this.dark).surface)
-      .borderRadius(QhRadius.lg)
+      .borderRadius(qhRole(this.appearancePage, 'card').radius)
       .clip(true)
     }
     .width('100%')
@@ -500,9 +499,12 @@ export struct QuickAddDateTimeSheet {
             this.clearAll();
           }
         })
+        if (qhAppearance('editor').layout('actions') === 'bottom') {
+          QhButton({ label: '完成日期时间设置', dark: this.dark, onTap: () => { this.apply(); } })
+        }
       }
       .width('100%')
-      .height(52)
+      .constraintSize({ minHeight: QhControl.minTouch })
       .justifyContent(FlexAlign.Center)
       .alignItems(VerticalAlign.Center)
     }
@@ -510,7 +512,8 @@ export struct QuickAddDateTimeSheet {
     .height('92%')
     .padding({ top: QhSpacing.xs })
     .backgroundColor(qhColors(this.dark).canvas)
-    .borderRadius({ topLeft: QhRadius.pill, topRight: QhRadius.pill })
+    .borderRadius({ topLeft: qhRole(this.appearancePage, 'sheet').radius,
+      topRight: qhRole(this.appearancePage, 'sheet').radius })
     .transition(
       TransitionEffect.OPACITY
         .combine(TransitionEffect.translate({ y: 48 }))

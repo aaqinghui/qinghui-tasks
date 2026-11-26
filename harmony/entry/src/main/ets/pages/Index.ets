@@ -380,6 +380,7 @@ struct Index {
   @Local matrixCategoryIds: string[] = [];
   @Local matrixProjectId: string = 'all';
   @Local matrixTagId: string = 'all';
+  @Local matrixPriority: string = 'all';
   @Local contextFilterOpen: boolean = false;
   @Local contextFilterTarget: string = '';
   @Local cutoutTopInset: number = 0;
@@ -880,6 +881,7 @@ struct Index {
       this.matrixCategoryIds = await AppPreferences.shared().getMatrixCategories();
       this.matrixProjectId = await AppPreferences.shared().getMatrixProject();
       this.matrixTagId = await AppPreferences.shared().getMatrixTag();
+      this.matrixPriority = await AppPreferences.shared().getMatrixPriority();
       await this.reload();
     } catch (error) {
       this.initError = '本地数据初始化失败，请重试。';
@@ -1351,7 +1353,8 @@ struct Index {
   }
 
   private matrixListTasks(): Task[] {
-    return filterTaskListsAndTags(this.tasks, this.matrixProjectId, this.matrixTagId);
+    const tasks = filterTaskListsAndTags(this.tasks, this.matrixProjectId, this.matrixTagId);
+    return this.matrixPriority === 'all' ? tasks : tasks.filter((task: Task) => task.priority === this.matrixPriority);
   }
 
   private matrixSubtitle(): string {
@@ -1369,7 +1372,7 @@ struct Index {
   private matrixFilterActive(): boolean {
     return this.matrixCategoryIds.length > 0 ||
       this.matrixProjectId !== 'all' ||
-      this.matrixTagId !== 'all';
+      this.matrixTagId !== 'all' || this.matrixPriority !== 'all';
   }
 
   private openContextFilter(target: string): void {
@@ -1444,6 +1447,10 @@ struct Index {
       this.matrixCategoryIds = selection.categoryIds.slice();
       this.matrixProjectId = selection.projectId;
       this.matrixTagId = selection.tagId;
+      this.matrixPriority = selection.priority;
+      AppPreferences.shared().setMatrixPriority(this.matrixPriority).catch(() => {
+        console.error('QH matrix priority preference save failed');
+      });
       AppPreferences.shared().setMatrixCategories(this.matrixCategoryIds).catch(() => {
         console.error('QH matrix categories preference save failed');
       });
@@ -2865,6 +2872,7 @@ struct Index {
             ? this.calendarTagId
             : this.matrixTagId,
           multiCategory: this.contextFilterTarget === MainSection.matrix,
+          selectedPriority: this.contextFilterTarget === MainSection.matrix ? this.matrixPriority : 'all',
           onClose: () => {
             this.closeContextFilter();
           },
@@ -2899,6 +2907,7 @@ struct Index {
       }
       if (this.taskFilterSheetOpen) {
         TaskFilterSheet({
+          page: this.taskAppearancePage(),
           dark: this.dark,
           criteria: this.taskFilterCriteria,
           activeFilter: this.activeFilterId.length > 0
@@ -3227,6 +3236,7 @@ struct Index {
         AppearancePage({
           dark: this.dark,
           systemDark: this.resolveDark(ThemeMode.system),
+          largeFont: this.largeFont,
           palette: this.themePalette,
           active: this.appliedAppearance,
           onClose: () => { this.pathStack.pop(); },

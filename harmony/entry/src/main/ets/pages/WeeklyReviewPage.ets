@@ -1,3 +1,4 @@
+import { qhAppearance, qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { QhTopBar } from '../components/QhNavigation';
 import { QhDatePickerDialog } from '../components/QhPickers';
 import { QhIconButton, QhTextButton } from '../components/QhPrimitives';
@@ -12,6 +13,7 @@ import { ReviewList, ReviewWeek, weeklyReviewGroups } from '../data/WeeklyReview
 
 @ComponentV2
 export struct WeeklyReviewPage {
+  @Provider('qhAppearancePage') appearancePage: string = 'review';
   @Param dark: boolean = false;
   @Event onClose: () => void = () => {};
   @Local week: ReviewWeek = new ReviewWeek(todayIso());
@@ -142,7 +144,7 @@ export struct WeeklyReviewPage {
         .width('100%')
         .backgroundColor(qhColors(this.dark).surface)
         Scroll() {
-          Column({ space: QhSpacing.sm }) {
+          Column({ space: qhRole('review', 'card').gap }) {
             if (this.loading) {
               Text('正在读取回顾…').fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).mutedStrong)
             }
@@ -158,15 +160,17 @@ export struct WeeklyReviewPage {
                 .fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).mutedStrong)
             }
             ForEach(this.groups, (group: ReviewList) => {
-              Column({ space: QhSpacing.sm }) {
+              Column({ space: qhRole('review', 'card').gap }) {
                 Text(group.name).width('100%')
                   .fontSize(QhType.titleMediumSize).fontWeight(QhWeights.semibold).fontColor(qhColors(this.dark).ink)
-                this.reviewRows('本周已完成', group.completed, 'completed')
-                this.reviewRows('本周遗留', group.missed, 'missed')
+                ForEach(qhOrder('review'), (slot: string) => {
+                  if (slot === 'done') { this.reviewRows('本周已完成', group.completed, 'completed') }
+                  else { this.reviewRows('本周待跟进', group.missed, 'missed') }
+                }, (slot: string) => slot)
                 this.reviewRows('下周到期', group.nextDue, 'due')
               }
               .width('100%').padding(QhSpacing.md).backgroundColor(qhColors(this.dark).surface)
-              .borderRadius(QhRadius.md).alignItems(HorizontalAlign.Start)
+              .borderRadius(qhRole('review', 'card').radius).alignItems(HorizontalAlign.Start)
             }, (group: ReviewList) => `${group.id}-${this.loadId}`)
           }
           .width('100%').padding(QhSpacing.md).alignItems(HorizontalAlign.Start)

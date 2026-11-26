@@ -1,3 +1,4 @@
+import { qhAppearance, qhRole } from '../theme/AppearanceTheme';
 import {
   QhBorder,
   QhRadius,
@@ -25,6 +26,7 @@ import { QhIcon } from './QhIcon';
 
 @ComponentV2
 export struct QhExternalEventRow {
+  @Consumer('qhAppearancePage') appearancePage: string = '';
   @Param event: ExternalCalendarEvent = new ExternalCalendarEvent();
   @Param dark: boolean = false;
   @Param showDivider: boolean = true;
@@ -61,7 +63,7 @@ export struct QhExternalEventRow {
           .fontSize(QhType.labelMediumSize)
           .fontColor(qhColors(this.dark).muted)
           .padding({ left: 6, right: 6, top: 2, bottom: 2 })
-          .borderRadius(QhRadius.sm)
+          .borderRadius(qhRole(this.appearancePage, 'event').radius)
           .backgroundColor(qhWithAlpha(this.event.calendarColor, '18'))
       }
       .width('100%')
@@ -76,7 +78,7 @@ export struct QhExternalEventRow {
           this.event.sourceName.length > 0 ? this.event.sourceName : this.event.calendarName
         }，只读外部日程`
       )
-      if (this.showDivider) {
+      if (this.showDivider && qhAppearance(this.appearancePage).layout('divider') === 'inset') {
         Row()
           .width('100%')
           .height(QhBorder.hairline)
@@ -144,6 +146,7 @@ export struct QhExternalCalendarStatus {
 
 @ComponentV2
 export struct QhExternalEventDetailSheet {
+  @Provider('qhAppearancePage') appearancePage: string = 'external';
   @Param event: ExternalCalendarEvent = new ExternalCalendarEvent();
   @Param dark: boolean = false;
   @Event onClose: () => void = () => {};
@@ -259,7 +262,7 @@ export struct QhExternalEventDetailSheet {
       .height('74%')
       .padding({ top: QhSpacing.xs })
       .backgroundColor(qhColors(this.dark).surface)
-      .borderRadius({ topLeft: QhRadius.xl, topRight: QhRadius.xl })
+      .borderRadius({ topLeft: qhRole('external', 'sheet').radius, topRight: qhRole('external', 'sheet').radius })
       .shadow({
         radius: 18,
         color: qhColors(this.dark).shadowStrong,

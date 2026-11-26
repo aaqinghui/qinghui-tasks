@@ -1,3 +1,4 @@
+import { qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import {
   QhMotion,
   QhRadius,
@@ -16,6 +17,7 @@ import { QhButton, QhIconButton, QhTextButton } from './QhPrimitives';
 
 @ComponentV2
 export struct QhDatePickerDialog {
+  @Provider('qhAppearancePage') appearancePage: string = 'editor';
   @Param dark: boolean = false;
   @Param titleFocusId: string = '';
   @Param title: string = '选择日期';
@@ -322,11 +324,11 @@ export struct QhDatePickerDialog {
               .padding({ left: QhSpacing.sm, right: QhSpacing.sm })
               .borderRadius(QhRadius.chip)
               .backgroundColor(this.quickYear === year
-                ? qhColors(this.dark).primarySoft
+                ? qhRoleColors(this.dark, 'editor', 'date').primarySoft
                 : qhColors(this.dark).transparent)
               .fontSize(QhType.labelLargeSize)
               .fontColor(this.quickYear === year
-                ? qhColors(this.dark).primary
+                ? qhRoleColors(this.dark, 'editor', 'date').primary
                 : qhColors(this.dark).mutedStrong)
               .textAlign(TextAlign.Center)
               .onClick(() => {
@@ -347,11 +349,11 @@ export struct QhDatePickerDialog {
               .height(44)
               .borderRadius(QhRadius.md)
               .backgroundColor(this.quickYear === this.year && month === this.month
-                ? qhColors(this.dark).primary
+                ? qhRoleColors(this.dark, 'editor', 'date').primary
                 : qhColors(this.dark).canvas)
               .fontSize(QhType.bodyMediumSize)
               .fontColor(this.quickYear === this.year && month === this.month
-                ? qhColors(this.dark).onPrimary
+                ? qhRoleColors(this.dark, 'editor', 'date').onPrimary
                 : qhColors(this.dark).ink)
               .textAlign(TextAlign.Center)
               .onClick(() => {
@@ -409,7 +411,7 @@ export struct QhDatePickerDialog {
       Text(this.formattedDate())
         .width('100%')
         .fontSize(QhType.bodySmallSize)
-        .fontColor(qhColors(this.dark).primary)
+        .fontColor(qhRoleColors(this.dark, 'editor', 'date').primary)
         .textAlign(TextAlign.Center)
       Row({ space: QhSpacing.xs }) {
         if (this.allowClear) {
@@ -444,7 +446,7 @@ export struct QhDatePickerDialog {
     .constraintSize({ maxWidth: 360 })
     .padding(QhSpacing.lg)
     .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(QhRadius.xl)
+    .borderRadius(qhRole('editor', 'dialog').radius)
     .shadow({ radius: 12, color: qhColors(this.dark).shadowStrong, offsetX: 0, offsetY: 6 })
   }
 }
@@ -496,21 +498,21 @@ struct QhDateMonthPage {
                     ? QhWeights.semibold
                     : QhWeights.regular)
                   .fontColor(Number(day) === this.selectedDay
-                    ? qhColors(this.dark).onPrimary
+                    ? qhRoleColors(this.dark, 'editor', 'date').onPrimary
                     : qhColors(this.dark).ink)
               }
             }
             .width(38)
             .height(38)
-            .borderRadius(19)
+            .borderRadius(qhRole('editor', 'date').radius)
             .backgroundColor(Number(day) === this.selectedDay && day.length > 0
-              ? qhColors(this.dark).primary
+              ? qhRoleColors(this.dark, 'editor', 'date').primary
               : qhColors(this.dark).transparent)
             .border({
               width: this.isToday(Number(day)) &&
                 day.length > 0 &&
                 Number(day) !== this.selectedDay ? 1 : 0,
-              color: qhColors(this.dark).primary
+              color: qhRoleColors(this.dark, 'editor', 'date').primary
             })
             .onClick(() => {
               if (day.length > 0) {
@@ -537,6 +539,7 @@ struct QhDateMonthPage {
 
 @ComponentV2
 export struct QhDateCalendarView {
+  @Provider('qhAppearancePage') appearancePage: string = 'editor';
   @Param year: number = 2026;
   @Param month: number = 11;
   @Param selectedDay: number = 1;
@@ -623,11 +626,11 @@ export struct QhDateCalendarView {
               .padding({ left: QhSpacing.sm, right: QhSpacing.sm })
               .borderRadius(QhRadius.chip)
               .backgroundColor(this.quickYear === year
-                ? qhColors(this.dark).primarySoft
+                ? qhRoleColors(this.dark, 'editor', 'date').primarySoft
                 : qhColors(this.dark).transparent)
               .fontSize(QhType.labelLargeSize)
               .fontColor(this.quickYear === year
-                ? qhColors(this.dark).primary
+                ? qhRoleColors(this.dark, 'editor', 'date').primary
                 : qhColors(this.dark).mutedStrong)
               .textAlign(TextAlign.Center)
               .onClick(() => {
@@ -648,11 +651,11 @@ export struct QhDateCalendarView {
               .height(44)
               .borderRadius(QhRadius.md)
               .backgroundColor(this.quickYear === this.year && month === this.month
-                ? qhColors(this.dark).primary
+                ? qhRoleColors(this.dark, 'editor', 'date').primary
                 : qhColors(this.dark).canvas)
               .fontSize(QhType.bodyMediumSize)
               .fontColor(this.quickYear === this.year && month === this.month
-                ? qhColors(this.dark).onPrimary
+                ? qhRoleColors(this.dark, 'editor', 'date').onPrimary
                 : qhColors(this.dark).ink)
               .textAlign(TextAlign.Center)
               .onClick(() => {
@@ -920,6 +923,7 @@ struct QhTimeWheel {
 
 @ComponentV2
 export struct QhTimePickerDialog {
+  @Provider('qhAppearancePage') appearancePage: string = 'editor';
   @Param dark: boolean = false;
   @Param initialTime: string = '18:30';
   @Event onDismiss: () => void = () => {};
@@ -985,8 +989,8 @@ export struct QhTimePickerDialog {
           Row()
             .width('100%')
             .height(44)
-            .borderRadius(QhRadius.md)
-            .backgroundColor(qhColors(this.dark).primarySoft)
+            .borderRadius(qhRole('editor', 'time').radius)
+            .backgroundColor(qhRoleColors(this.dark, 'editor', 'time').primarySoft)
           QhTimeWheel({
             values: this.hourValues(),
             selected: this.hourIndex,
@@ -1005,8 +1009,8 @@ export struct QhTimePickerDialog {
           Row()
             .width('100%')
             .height(44)
-            .borderRadius(QhRadius.md)
-            .backgroundColor(qhColors(this.dark).primarySoft)
+            .borderRadius(qhRole('editor', 'time').radius)
+            .backgroundColor(qhRoleColors(this.dark, 'editor', 'time').primarySoft)
           QhTimeWheel({
             values: this.minuteValues(),
             selected: this.minuteIndex,
@@ -1023,7 +1027,7 @@ export struct QhTimePickerDialog {
       Text(this.formattedTime())
         .fontSize(QhType.titleLargeSize)
         .fontWeight(QhWeights.semibold)
-        .fontColor(qhColors(this.dark).primary)
+        .fontColor(qhRoleColors(this.dark, 'editor', 'time').primary)
       Row({ space: QhSpacing.xs }) {
         Blank()
         QhTextButton({
@@ -1048,7 +1052,7 @@ export struct QhTimePickerDialog {
     .constraintSize({ maxWidth: 340 })
     .padding(QhSpacing.lg)
     .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(QhRadius.xl)
+    .borderRadius(qhRole('editor', 'dialog').radius)
     .shadow({ radius: 12, color: qhColors(this.dark).shadowStrong, offsetX: 0, offsetY: 6 })
   }
 }

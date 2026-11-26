@@ -1,3 +1,4 @@
+import { qhAppearance, qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { common } from '@kit.AbilityKit';
 import { QhBorder, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { QhTopBar } from '../components/QhNavigation';
@@ -8,6 +9,7 @@ import { S3Preferences } from '../data/S3Preferences';
 
 @ComponentV2
 export struct S3SettingsPage {
+  @Provider('qhAppearancePage') appearancePage: string = 'backup';
   @Param dark: boolean = false;
   @Event onClose: () => void = () => {};
   @Local endpoint: string = '';
@@ -121,7 +123,7 @@ export struct S3SettingsPage {
     .padding(QhSpacing.md)
     .backgroundColor(qhColors(this.dark).surface)
     .border({ width: QhBorder.hairline, color: qhColors(this.dark).line })
-    .borderRadius(QhRadius.card)
+    .borderRadius(qhRole('backup', 'card').radius)
   }
 
   @Builder
@@ -219,7 +221,7 @@ export struct S3SettingsPage {
     .width('100%')
     .padding(QhSpacing.md)
     .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(QhRadius.card)
+    .borderRadius(qhRole('backup', 'card').radius)
   }
 
   @Builder
@@ -273,8 +275,10 @@ export struct S3SettingsPage {
               .fontSize(QhType.labelLargeSize)
               .fontWeight(QhWeights.medium)
               .fontColor(qhColors(this.dark).mutedStrong)
-            this.warningCard()
-            this.formCard()
+            ForEach(qhOrder('backup'), (slot: string) => {
+              if (slot === 'remote') { this.formCard() }
+              else { this.warningCard() }
+            }, (slot: string) => slot)
             Row().height(QhSpacing.xxl)
           }
           .width('100%')

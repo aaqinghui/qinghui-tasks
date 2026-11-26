@@ -1,3 +1,4 @@
+import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import {
   QhControl,
   QhMotion,
@@ -24,6 +25,7 @@ import {
 
 @ComponentV2
 export struct RepeatSettingsSheet {
+  @Provider('qhAppearancePage') appearancePage: string = 'editor';
   @Param baseDate: string = '';
   @Param initialJson: string = '';
   @Param dark: boolean = false;
@@ -169,6 +171,29 @@ export struct RepeatSettingsSheet {
   }
 
   @Builder
+  repeatActions() {
+    Row({ space: QhSpacing.xs }) {
+      QhTextButton({
+        label: '取消',
+        dark: this.dark,
+        onTap: () => {
+          this.onClose();
+        }
+      })
+      Blank()
+      QhButton({
+        label: '保存重复',
+        dark: this.dark,
+        onTap: () => {
+          this.save();
+        }
+      })
+    }
+    .width('100%')
+    .height(64)
+  }
+
+  @Builder
   sheetPanel() {
     Column() {
       Row() {
@@ -201,6 +226,7 @@ export struct RepeatSettingsSheet {
           .fontSize(QhType.bodySmallSize)
           .fontColor(qhColors(this.dark).muted)
       }
+      if (qhAppearance('editor').layout('actions') === 'top') { this.repeatActions() }
       Scroll() {
         Column({ space: QhSpacing.md }) {
           this.sectionLabel('频率')
@@ -358,25 +384,7 @@ export struct RepeatSettingsSheet {
       .layoutWeight(1)
       .scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring)
-      Row({ space: QhSpacing.xs }) {
-        QhTextButton({
-          label: '取消',
-          dark: this.dark,
-          onTap: () => {
-            this.onClose();
-          }
-        })
-        Blank()
-        QhButton({
-          label: '保存重复',
-          dark: this.dark,
-          onTap: () => {
-            this.save();
-          }
-        })
-      }
-      .width('100%')
-      .height(64)
+      if (qhAppearance('editor').layout('actions') === 'bottom') { this.repeatActions() }
     }
     .width('100%')
     .height('84%')
@@ -387,7 +395,8 @@ export struct RepeatSettingsSheet {
       bottom: QhSpacing.xs
     })
     .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius({ topLeft: QhRadius.xl, topRight: QhRadius.xl })
+    .borderRadius({ topLeft: qhRole(this.appearancePage, 'sheet').radius,
+      topRight: qhRole(this.appearancePage, 'sheet').radius })
   }
 
   build() {

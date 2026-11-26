@@ -1,3 +1,4 @@
+import { qhAppearance, qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { QhTopBar } from '../components/QhNavigation';
 import { QhButton, QhIconButton, QhTextButton, QhTextField } from '../components/QhPrimitives';
 import { QhDatePickerDialog } from '../components/QhPickers';
@@ -17,6 +18,7 @@ interface DayPlanCandidate {
 
 @ComponentV2
 export struct DayPlanPage {
+  @Provider('qhAppearancePage') appearancePage: string = 'plan';
   @Param dark: boolean = false;
   @Param date: string = '';
   @Param tasks: Task[] = [];
@@ -192,7 +194,7 @@ export struct DayPlanPage {
     .width('100%')
     .padding({ left: QhSpacing.sm })
     .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(QhRadius.md)
+    .borderRadius(qhRole('plan', 'card').radius)
   }
 
   @Builder
@@ -212,7 +214,81 @@ export struct DayPlanPage {
     .width('100%')
     .padding({ left: QhSpacing.sm })
     .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(QhRadius.md)
+    .borderRadius(qhRole('plan', 'card').radius)
+  }
+
+  @Builder
+  plannedSection() {
+    ListItem() {
+      Column({ space: QhSpacing.xs }) {
+        Text(`已选 ${this.selected.length} 项`)
+          .fontSize(QhType.titleMediumSize)
+          .fontWeight(QhWeights.semibold)
+          .fontColor(qhColors(this.dark).ink)
+        if (this.selected.length === 0) {
+          Text('挑选想在今天处理的任务。')
+            .fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).mutedStrong)
+        }
+      }
+      .width('100%').alignItems(HorizontalAlign.Start)
+    }
+    Repeat(this.selected)
+      .each((entry: RepeatItem<DayPlanItem>) => {
+        ListItem() {
+          this.plannedRow(entry.item, entry.index, this.plannedName(entry.item))
+        }
+      })
+      .key((item: DayPlanItem) => dayPlanKey(item))
+      .virtualScroll()
+  }
+
+  @Builder
+  candidatesSection() {
+    ListItem() {
+      Column({ space: QhSpacing.sm }) {
+        QhTextField({
+          value: this.query, placeholder: '搜索任务或清单', dark: this.dark,
+          onValueChange: (query: string) => { this.query = query; }
+        })
+        QhTextButton({
+          label: `选择重复实例日期 · ${this.occurrenceDay}`, dark: this.dark,
+          onTap: () => { this.datePickerOpen = true; }
+        })
+        if (this.matchingCandidates.length === 0) {
+          Text('这个范围内没有可以添加的待办。')
+            .fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).mutedStrong)
+        }
+      }
+      .width('100%').alignItems(HorizontalAlign.Start)
+    }
+    Repeat(this.matchingCandidates)
+      .each((entry: RepeatItem<DayPlanCandidate>) => {
+        ListItem() {
+          this.candidateRow(entry.item)
+        }
+      })
+      .key((candidate: DayPlanCandidate) => candidate.task.id)
+      .virtualScroll()
+  }
+
+  @Builder
+  planActions() {
+    Column({ space: QhSpacing.xs }) {
+      if (this.error.length > 0) {
+        Text(this.error)
+          .fontSize(QhType.bodySmallSize)
+          .fontColor(qhColors(this.dark).highRed)
+        QhTextButton({ label: '重新读取', dark: this.dark, onTap: () => { this.load(); } })
+      }
+      QhButton({
+        label: '保存今日计划', dark: this.dark, stretch: true,
+        isEnabled: !this.loading && this.generation >= 0 && !this.saving, loading: this.saving,
+        onTap: () => { this.save(); }
+      })
+    }
+    .width('100%')
+    .padding(QhSpacing.md)
+    .backgroundColor(qhColors(this.dark).surface)
   }
 
   build() {
@@ -222,80 +298,24 @@ export struct DayPlanPage {
           title: '安排今天', subtitle: this.date, dark: this.dark, showBack: true,
           showSearch: false, showMore: false, onBack: this.onClose
         })
-        List({ space: QhSpacing.sm }) {
+        if (qhAppearance('plan').layout('actions') === 'top') { this.planActions() }
+        List({ space: qhRole('plan', 'card').gap }) {
           if (this.loading) {
             ListItem() {
               Text('正在读取计划…').fontColor(qhColors(this.dark).mutedStrong)
             }
           } else {
-            ListItem() {
-              Column({ space: QhSpacing.xs }) {
-                Text(`已选 ${this.selected.length} 项`)
-                  .fontSize(QhType.titleMediumSize)
-                  .fontWeight(QhWeights.semibold)
-                  .fontColor(qhColors(this.dark).ink)
-                if (this.selected.length === 0) {
-                  Text('从下方挑选想在今天处理的任务。')
-                    .fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).mutedStrong)
-                }
-              }
-              .width('100%').alignItems(HorizontalAlign.Start)
-            }
-            Repeat(this.selected)
-              .each((entry: RepeatItem<DayPlanItem>) => {
-                ListItem() {
-                  this.plannedRow(entry.item, entry.index, this.plannedName(entry.item))
-                }
-              })
-              .key((item: DayPlanItem) => dayPlanKey(item))
-              .virtualScroll()
-            ListItem() {
-              Column({ space: QhSpacing.sm }) {
-                QhTextField({
-                  value: this.query, placeholder: '搜索任务或清单', dark: this.dark,
-                  onValueChange: (query: string) => { this.query = query; }
-                })
-                QhTextButton({
-                  label: `选择重复实例日期 · ${this.occurrenceDay}`, dark: this.dark,
-                  onTap: () => { this.datePickerOpen = true; }
-                })
-                if (this.matchingCandidates.length === 0) {
-                  Text('这个范围内没有可以添加的待办。')
-                    .fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).mutedStrong)
-                }
-              }
-              .width('100%').alignItems(HorizontalAlign.Start)
-            }
-            Repeat(this.matchingCandidates)
-              .each((entry: RepeatItem<DayPlanCandidate>) => {
-                ListItem() {
-                  this.candidateRow(entry.item)
-                }
-              })
-              .key((candidate: DayPlanCandidate) => candidate.task.id)
-              .virtualScroll()
+            ForEach(qhOrder('plan'), (slot: string) => {
+              if (slot === 'planned') { this.plannedSection() }
+              else { this.candidatesSection() }
+            }, (slot: string) => slot)
           }
         }
         .layoutWeight(1)
         .width('100%')
         .padding(QhSpacing.md)
         .cachedCount(2)
-        Column({ space: QhSpacing.xs }) {
-          if (this.error.length > 0) {
-            Text(this.error)
-              .fontSize(QhType.bodySmallSize)
-              .fontColor(qhColors(this.dark).highRed)
-            QhTextButton({ label: '重新读取', dark: this.dark, onTap: () => { this.load(); } })
-          }
-          QhButton({
-            label: '保存今日计划', dark: this.dark, stretch: true,
-            isEnabled: !this.loading && this.generation >= 0 && !this.saving, loading: this.saving,
-            onTap: () => { this.save(); }
-          })
-        }
-        .width('100%')
-        .padding(QhSpacing.md)
-        .backgroundColor(qhColors(this.dark).surface)
+        if (qhAppearance('plan').layout('actions') === 'bottom') { this.planActions() }
       }
       .width('100%')
       .height('100%')

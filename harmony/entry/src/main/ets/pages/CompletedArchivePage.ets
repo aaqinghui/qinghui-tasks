@@ -1,4 +1,7 @@
-import { QhRadius, QhSpacing, QhType, qhColors } from '../theme/QinghuiTheme';
+import { addDaysIso } from '../data/RepeatProjection';
+import { updatedDateIso } from '../data/TaskLogic';
+import { qhAppearance, qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
+import { QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { QhTopBar } from '../components/QhNavigation';
 import { QhEmptyState } from '../components/QhBusiness';
 import { QhTaskRow } from '../components/QhTaskRow';
@@ -8,6 +11,7 @@ import { todayIso } from '../data/TaskLogic';
 
 @ComponentV2
 export struct CompletedArchivePage {
+  @Provider('qhAppearancePage') appearancePage: string = 'archive';
   @Param dark: boolean = false;
   @Event onClose: () => void = () => {};
   @Event onOpenTask: (task: Task) => void = (task: Task) => {};
@@ -53,6 +57,47 @@ export struct CompletedArchivePage {
       await this.load();
     } catch (error) {
       this.notice = '取消完成失败，请重试。';
+    }
+  }
+
+  @Computed
+  get archiveGroups(): Map<string, Task[]> {
+    const now = new Date();
+    const weekStart = addDaysIso(todayIso(), -((now.getDay() + 6) % 7));
+    const lastWeek = addDaysIso(weekStart, -7);
+    const groups: Map<string, Task[]> = new Map();
+    for (const task of this.tasks) {
+      const day = updatedDateIso(task.completedAt > 0 ? task.completedAt : task.updatedAt);
+      const key = day >= weekStart ? 'current' : day >= lastWeek ? 'previous' : 'older';
+      const items = groups.get(key) ?? [];
+      items.push(task);
+      groups.set(key, items);
+    }
+    return groups;
+  }
+
+  @Builder
+  completedGroup(title: string, tasks: Task[]) {
+    if (tasks.length > 0) {
+      Column() {
+        Text(`${title} · ${tasks.length} 项`)
+          .width('100%')
+          .fontSize(QhType.titleSmallSize)
+          .fontWeight(QhWeights.semibold)
+          .fontColor(qhColors(this.dark).ink)
+          .padding(qhRole('archive', 'heading').gap)
+        ForEach(tasks, (task: Task, index: number) => {
+          QhTaskRow({
+            task: task, categories: this.categories, tags: this.tags, today: todayIso(), dark: this.dark,
+            showDivider: index < tasks.length - 1,
+            onToggle: () => { this.uncomplete(task); }, onTap: () => { this.onOpenTask(task); }
+          })
+        }, (task: Task) => `${task.id}-${task.version}-${task.updatedAt}`)
+      }
+      .width('100%')
+      .clip(true)
+      .backgroundColor(qhColors(this.dark).surface)
+      .borderRadius(qhRole('archive', 'card').radius)
     }
   }
 
@@ -113,7 +158,7 @@ export struct CompletedArchivePage {
         .justifyContent(FlexAlign.Center)
       } else {
         Scroll() {
-          Column({ space: QhSpacing.xs }) {
+          Column({ space: qhRole('archive', 'card').gap }) {
             if (this.notice.length > 0) {
               Text(this.notice)
                 .width('100%')
@@ -121,29 +166,10 @@ export struct CompletedArchivePage {
                 .fontColor(qhColors(this.dark).primary)
                 .padding(QhSpacing.sm)
             }
-            Column() {
-              ForEach(this.tasks, (task: Task, index: number) => {
-                QhTaskRow({
-                  task: task,
-                  categories: this.categories,
-                  tags: this.tags,
-                  today: todayIso(),
-                  dark: this.dark,
-                  showDivider: index < this.tasks.length - 1,
-                  onToggle: () => {
-                    this.uncomplete(task);
-                  },
-                  onTap: () => {
-                    this.onOpenTask(task);
-                  }
-                })
-              }, (task: Task) => `${task.id}-${task.version}-${task.updatedAt}`)
-            }
-            .width('100%')
-            .clip(true)
-            .backgroundColor(qhColors(this.dark).surface)
-            .border({ width: 1, color: qhColors(this.dark).line })
-            .borderRadius(QhRadius.lg)
+            ForEach(qhOrder('archive'), (slot: string) => {
+              this.completedGroup(slot === 'current' ? '本周' : '上周', this.archiveGroups.get(slot) ?? [])
+            }, (slot: string) => slot)
+            this.completedGroup('更早完成', this.archiveGroups.get('older') ?? [])
             Row().height(QhSpacing.xxl)
           }
           .width('100%')

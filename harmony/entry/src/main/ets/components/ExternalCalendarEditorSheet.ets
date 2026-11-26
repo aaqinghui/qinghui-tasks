@@ -1,3 +1,4 @@
+import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import {
   QhBorder,
   QhRadius,
@@ -23,6 +24,7 @@ import { normalizeExternalColor } from '../data/ExternalCalendarLogic';
 
 @ComponentV2
 export struct ExternalCalendarEditorSheet {
+  @Provider('qhAppearancePage') appearancePage: string = 'external';
   @Param dark: boolean = false;
   @Param edit: boolean = false;
   @Param busy: boolean = false;
@@ -381,7 +383,8 @@ export struct ExternalCalendarEditorSheet {
         bottom: QhSpacing.xs
       })
       .backgroundColor(qhColors(this.dark).surface)
-      .borderRadius({ topLeft: QhRadius.xl, topRight: QhRadius.xl })
+      .borderRadius({ topLeft: qhRole(this.appearancePage, 'sheet').radius,
+      topRight: qhRole(this.appearancePage, 'sheet').radius })
     }
     .width('100%')
     .height('100%')

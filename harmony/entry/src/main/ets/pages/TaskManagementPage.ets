@@ -1,3 +1,4 @@
+import { qhAppearance, qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import {
   BoardColumn, BoardColumnsData, DayPlanData, DayPlanItem, OrganizerKind, OrganizerPending, ProjectOrganizerData
 } from '../data/OrganizerModels';
@@ -43,6 +44,7 @@ import {
 
 @ComponentV2
 export struct TaskManagementPage {
+  @Provider('qhAppearancePage') appearancePage: string = 'manage';
   @Param dark: boolean = false;
   @Event onOpenTemplates: () => void = () => {};
   @Event onClose: () => void = () => {};
@@ -204,7 +206,7 @@ export struct TaskManagementPage {
           .width('100%')
           .padding(QhSpacing.sm)
           .backgroundColor(qhColors(this.dark).surface)
-          .borderRadius(QhRadius.md)
+          .borderRadius(qhRole('manage', 'card').radius)
           .alignItems(HorizontalAlign.Start)
         }, (item: OrganizerPending) => JSON.stringify(item))
       }
@@ -574,7 +576,7 @@ export struct TaskManagementPage {
       }
       .width(38)
       .height(38)
-      .borderRadius(QhRadius.md)
+      .borderRadius(qhRole('manage', 'card').radius)
       .backgroundColor(project.archived
         ? qhColors(this.dark).canvas
         : qhColors(this.dark).primarySoft)
@@ -626,10 +628,25 @@ export struct TaskManagementPage {
 
   @Builder
   listsSection() {
+    Column({ space: qhRole('manage', 'card').gap }) {
+      ForEach(qhOrder('manage'), (slot: string) => {
+        this.projectGroup(slot, this.projects.filter((project: TaskProject) => project.archived === (slot === 'group2')))
+      }, (slot: string) => slot)
+    }
+    .width('100%')
+  }
+
+  @Builder
+  projectGroup(slot: string, projects: TaskProject[]) {
     Column() {
-      ForEach(this.projects, (project: TaskProject, index: number) => {
+      Text(slot === 'group1' ? '我的清单' : '已归档')
+        .width('100%')
+        .fontSize(QhType.titleSmallSize)
+        .fontColor(qhColors(this.dark).mutedStrong)
+        .padding(qhRole('manage', 'heading').gap)
+      ForEach(projects, (project: TaskProject, index: number) => {
         this.projectRow(project)
-        if (index < this.projects.length - 1) {
+        if (index < projects.length - 1 && qhAppearance('manage').layout('divider') === 'inset') {
           Row()
             .width('100%')
             .height(QhBorder.hairline)
@@ -637,14 +654,16 @@ export struct TaskManagementPage {
             .margin({ left: 66 })
         }
       }, (project: TaskProject) => `${project.id}-${project.archived}-${project.updatedAt}`)
-      if (this.projects.filter((project: TaskProject) => project.id !== 'inbox').length === 0) {
+      if (projects.length === 0) {
+        this.emptyHint(slot === 'group1' ? '还没有清单' : '没有已归档的清单')
+      } else if (slot === 'group1' && projects.every((project: TaskProject) => project.id === 'inbox')) {
         this.emptyHint('还没有自定义清单，点上方“新建”开始整理。')
       }
     }
     .width('100%')
     .clip(true)
     .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(QhRadius.lg)
+    .borderRadius(qhRole('manage', 'card').radius)
   }
 
   @Builder
@@ -659,7 +678,7 @@ export struct TaskManagementPage {
       }
       .width(38)
       .height(38)
-      .borderRadius(QhRadius.md)
+      .borderRadius(qhRole('manage', 'card').radius)
       .backgroundColor(qhColors(this.dark).primarySoft)
       Column({ space: 2 }) {
         Text(filter.name)
@@ -722,7 +741,7 @@ export struct TaskManagementPage {
     .width('100%')
     .clip(true)
     .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(QhRadius.lg)
+    .borderRadius(qhRole('manage', 'card').radius)
   }
 
   @Builder
@@ -796,7 +815,7 @@ export struct TaskManagementPage {
     .width('100%')
     .clip(true)
     .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(QhRadius.lg)
+    .borderRadius(qhRole('manage', 'card').radius)
   }
 
   @Builder
@@ -893,7 +912,7 @@ export struct TaskManagementPage {
     .width('100%')
     .clip(true)
     .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(QhRadius.lg)
+    .borderRadius(qhRole('manage', 'card').radius)
   }
 
   @Builder
@@ -1045,7 +1064,7 @@ export struct TaskManagementPage {
                   .fontColor(qhColors(this.dark).ink)
                   .backgroundColor(qhColors(this.dark).surface)
                   .border({ width: QhBorder.hairline, color: qhColors(this.dark).line })
-                  .borderRadius(QhRadius.md)
+                  .borderRadius(qhRole('manage', 'card').radius)
               }
               this.organizationQueue()
               if (this.section === ManagementSection.lists) {

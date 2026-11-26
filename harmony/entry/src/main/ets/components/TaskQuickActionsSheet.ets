@@ -1,3 +1,4 @@
+import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import {
   QhMotion,
   QhRadius,
@@ -12,6 +13,7 @@ import { QhIconButton } from './QhPrimitives';
 
 @ComponentV2
 export struct TaskQuickActionsSheet {
+  @Consumer('qhAppearancePage') appearancePage: string = '';
   @Param task: Task = new Task('', '');
   @Param dark: boolean = false;
   @Event onClose: () => void = () => {};
@@ -126,7 +128,8 @@ export struct TaskQuickActionsSheet {
         bottom: 8
       })
       .backgroundColor(qhColors(this.dark).surface)
-      .borderRadius({ topLeft: QhRadius.xl, topRight: QhRadius.xl })
+      .borderRadius({ topLeft: qhRole(this.appearancePage, 'sheet').radius,
+      topRight: qhRole(this.appearancePage, 'sheet').radius })
     }
     .width('100%')
     .height('100%')

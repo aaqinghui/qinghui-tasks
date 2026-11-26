@@ -180,7 +180,7 @@ export struct SettingsPlaceholderPage {
     .padding({ left: 14, right: 14 })
     .justifyContent(FlexAlign.Center)
     .backgroundColor(selected
-      ? qhColors(this.dark).primarySoft
+      ? qhRoleColors(this.dark, 'settings', 'chip').primarySoft
       : qhColors(this.dark).canvas)
     .borderRadius(qhRole('settings', 'chip').radius)
     .border({ width: selected ? 0 : QhBorder.hairline, color: qhColors(this.dark).line })
@@ -212,17 +212,17 @@ export struct SettingsPlaceholderPage {
         Row()
           .width(20)
           .height(20)
-          .borderRadius(10)
+          .borderRadius(qhRole('settings', 'radio').radius)
           .border({
             width: selected ? 2 : 1.5,
-            color: selected ? qhColors(this.dark).primary : qhColors(this.dark).line
+            color: selected ? qhRoleColors(this.dark, 'settings', 'radio').primary : qhColors(this.dark).line
           })
         if (selected) {
           Row()
             .width(10)
             .height(10)
             .borderRadius(5)
-            .backgroundColor(qhColors(this.dark).primary)
+            .backgroundColor(qhRoleColors(this.dark, 'settings', 'radio').primary)
         }
       }
       .width(QhControl.minTouch)

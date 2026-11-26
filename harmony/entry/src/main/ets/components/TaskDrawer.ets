@@ -1,3 +1,4 @@
+import { qhAppearance, qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import {
   QhControl,
   QhRadius,
@@ -22,6 +23,7 @@ import { QhIconButton } from './QhPrimitives';
 
 @ComponentV2
 export struct TaskDrawer {
+  @Provider('qhAppearancePage') appearancePage: string = 'drawer';
   @Param projects: TaskProject[] = [];
   @Param categories: TaskCategory[] = [];
   @Param tasks: Task[] = [];
@@ -78,7 +80,7 @@ export struct TaskDrawer {
 
   private categoryTint(color: string): string {
     const hex = color.startsWith('#') ? color.substring(1) : color;
-    return /^[0-9a-fA-F]{6}$/.test(hex) ? `#21${hex}` : qhColors(this.dark).primarySoft;
+    return /^[0-9a-fA-F]{6}$/.test(hex) ? `#21${hex}` : qhRoleColors(this.dark, 'drawer', 'drawer').primarySoft;
   }
 
   @Builder
@@ -92,7 +94,7 @@ export struct TaskDrawer {
     Row({ space: 14 }) {
       QhIcon({
         name: icon,
-        color: selected ? qhColors(this.dark).primary : qhColors(this.dark).muted,
+        color: selected ? qhRoleColors(this.dark, 'drawer', 'drawer').primary : qhColors(this.dark).muted,
         iconSize: QhControl.iconMd
       })
       Text(label)
@@ -100,7 +102,7 @@ export struct TaskDrawer {
         .fontSize(QhType.titleSmallSize)
         .lineHeight(QhType.titleSmallLine)
         .fontWeight(selected ? QhWeights.semibold : QhWeights.regular)
-        .fontColor(selected ? qhColors(this.dark).primary : qhColors(this.dark).ink)
+        .fontColor(selected ? qhRoleColors(this.dark, 'drawer', 'drawer').primary : qhColors(this.dark).ink)
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
       if (count > 0) {
@@ -114,8 +116,8 @@ export struct TaskDrawer {
     .width('100%')
     .constraintSize({ minHeight: QhControl.minTouch })
     .padding({ left: 13, right: 13, top: 11, bottom: 11 })
-    .borderRadius(QhRadius.md)
-    .backgroundColor(selected ? qhColors(this.dark).primarySoft : qhColors(this.dark).transparent)
+    .borderRadius(qhRole('drawer', 'row').radius)
+    .backgroundColor(selected ? qhRoleColors(this.dark, 'drawer', 'drawer').primarySoft : qhColors(this.dark).transparent)
     .onClick(onTap)
     .accessibilityText(`${label}${count > 0 ? `，${count} 项` : ''}`)
   }
@@ -178,7 +180,7 @@ export struct TaskDrawer {
     Column() {
       QhIcon({
         name: 'tune',
-        color: qhColors(this.dark).primary,
+        color: qhRoleColors(this.dark, 'drawer', 'drawer').primary,
         iconSize: 21
       })
       Text('所有任务')
@@ -195,7 +197,7 @@ export struct TaskDrawer {
     .alignItems(HorizontalAlign.Center)
     .borderRadius(QhRadius.input)
     .backgroundColor(this.isSelected(TaskView.all)
-      ? qhColors(this.dark).primarySoft
+      ? qhRoleColors(this.dark, 'drawer', 'drawer').primarySoft
       : qhColors(this.dark).canvas)
     .onClick(() => {
       this.onSelectView(TaskView.allView());
@@ -210,13 +212,13 @@ export struct TaskDrawer {
         .width(9)
         .height(9)
         .borderRadius(5)
-        .backgroundColor(qhColors(this.dark).primary)
+        .backgroundColor(qhRoleColors(this.dark, 'drawer', 'drawer').primary)
       Text(project.name)
         .layoutWeight(1)
         .fontSize(QhType.titleSmallSize)
         .lineHeight(QhType.titleSmallLine)
         .fontColor(this.isSelected(TaskView.project, project.id)
-          ? qhColors(this.dark).primary
+          ? qhRoleColors(this.dark, 'drawer', 'drawer').primary
           : qhColors(this.dark).ink)
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -230,9 +232,9 @@ export struct TaskDrawer {
     .width('100%')
     .constraintSize({ minHeight: QhControl.minTouch })
     .padding({ left: 14, right: 14, top: 11, bottom: 11 })
-    .borderRadius(QhRadius.md)
+    .borderRadius(qhRole('drawer', 'row').radius)
     .backgroundColor(this.isSelected(TaskView.project, project.id)
-      ? qhColors(this.dark).primarySoft
+      ? qhRoleColors(this.dark, 'drawer', 'drawer').primarySoft
       : qhColors(this.dark).transparent)
     .onClick(() => {
       this.onSelectView(TaskView.projectView(project.id, project.name));
@@ -246,7 +248,7 @@ export struct TaskDrawer {
       QhIcon({
         name: 'filter',
         color: this.activeFilterId === filter.id
-          ? qhColors(this.dark).primary
+          ? qhRoleColors(this.dark, 'drawer', 'drawer').primary
           : qhColors(this.dark).muted,
         iconSize: QhControl.iconMd
       })
@@ -255,7 +257,7 @@ export struct TaskDrawer {
         .fontSize(QhType.titleSmallSize)
         .lineHeight(QhType.titleSmallLine)
         .fontColor(this.activeFilterId === filter.id
-          ? qhColors(this.dark).primary
+          ? qhRoleColors(this.dark, 'drawer', 'drawer').primary
           : qhColors(this.dark).ink)
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -269,14 +271,62 @@ export struct TaskDrawer {
     .width('100%')
     .constraintSize({ minHeight: QhControl.minTouch })
     .padding({ left: 13, right: 13, top: 11, bottom: 11 })
-    .borderRadius(QhRadius.md)
+    .borderRadius(qhRole('drawer', 'row').radius)
     .backgroundColor(this.activeFilterId === filter.id
-      ? qhColors(this.dark).primarySoft
+      ? qhRoleColors(this.dark, 'drawer', 'drawer').primarySoft
       : qhColors(this.dark).transparent)
     .onClick(() => {
       this.onApplySaved(filter);
     })
     .accessibilityText(`${filter.name}，${this.savedFilterCount(filter)} 项`)
+  }
+
+  @Builder
+  taskViews() {
+    this.divider()
+    this.navItem('inbox', '收集箱', this.inboxCount, this.isSelected(TaskView.inbox), (): void => {
+      this.onSelectView(TaskView.inboxView());
+    })
+    this.navItem('today', '今天', this.todayCount, this.isSelected(TaskView.today), (): void => {
+      this.onSelectView(TaskView.todayView());
+    })
+    this.navItem(
+      'event_note',
+      '未来 7 天',
+      this.upcomingCount,
+      this.isSelected(TaskView.upcoming),
+      (): void => {
+        this.onSelectView(TaskView.upcomingView());
+      }
+    )
+    this.navItem('completed', '已完成', this.completedCount, false, (): void => {
+      this.onShowCompleted();
+    })
+    this.navItem('event_note', '每周回顾', 0, false, this.onOpenReview)
+    this.navItem('delete', '最近删除', 0, false, this.onOpenRecentlyDeleted)
+  }
+
+  @Builder
+  listViews() {
+    if (this.visibleFilters().length > 0) {
+      this.divider()
+      this.sectionLabel('我的筛选器')
+      ForEach(this.visibleFilters(), (filter: SavedTaskFilter) => {
+        this.savedFilterItem(filter)
+      }, (filter: SavedTaskFilter) => filter.id)
+    }
+    this.divider()
+    this.sectionLabel('我的清单')
+    ForEach(this.visibleProjects(), (project: TaskProject) => {
+      this.projectItem(project)
+    }, (project: TaskProject) => project.id)
+    if (this.visibleProjects().length === 0) {
+      Text('暂无自定义清单')
+        .width('100%')
+        .fontSize(QhType.bodySmallSize)
+        .fontColor(qhColors(this.dark).muted)
+        .padding({ left: 13, top: 4, bottom: 8 })
+    }
   }
 
   build() {
@@ -302,7 +352,7 @@ export struct TaskDrawer {
               .width(44)
               .height(44)
               .borderRadius(QhRadius.input)
-              .backgroundColor(qhColors(this.dark).primary)
+              .backgroundColor(qhRoleColors(this.dark, 'drawer', 'drawer').primary)
               Column({ space: 2 }) {
                 Text('清辉清单')
                   .fontSize(QhType.titleLargeSize)
@@ -326,16 +376,7 @@ export struct TaskDrawer {
                   this.onOpenSearch();
                 }
               })
-              QhIconButton({
-                icon: 'settings',
-                label: '设置',
-                dark: this.dark,
-                iconSize: 21,
-                buttonSize: 42,
-                onTap: () => {
-                  this.onOpenSettings();
-                }
-              })
+
             }
             .width('100%')
             .padding({ top: 10, bottom: 10 })
@@ -353,46 +394,14 @@ export struct TaskDrawer {
             .scrollable(ScrollDirection.Horizontal)
             .scrollBar(BarState.Off)
             .edgeEffect(EdgeEffect.Spring)
-            this.divider()
-            this.navItem('inbox', '收集箱', this.inboxCount, this.isSelected(TaskView.inbox), (): void => {
-              this.onSelectView(TaskView.inboxView());
-            })
-            this.navItem('today', '今天', this.todayCount, this.isSelected(TaskView.today), (): void => {
-              this.onSelectView(TaskView.todayView());
-            })
-            this.navItem(
-              'event_note',
-              '未来 7 天',
-              this.upcomingCount,
-              this.isSelected(TaskView.upcoming),
-              (): void => {
-                this.onSelectView(TaskView.upcomingView());
+            ForEach(qhOrder('drawer'), (slot: string) => {
+              if (slot === 'views') { this.taskViews() }
+              else if (slot === 'lists') { this.listViews() }
+              else {
+                this.divider()
+                this.navItem('settings', '设置', 0, false, this.onOpenSettings)
               }
-            )
-            this.navItem('completed', '已完成', this.completedCount, false, (): void => {
-              this.onShowCompleted();
-            })
-            this.navItem('event_note', '每周回顾', 0, false, this.onOpenReview)
-            this.navItem('delete', '最近删除', 0, false, this.onOpenRecentlyDeleted)
-            if (this.visibleFilters().length > 0) {
-              this.divider()
-              this.sectionLabel('我的筛选器')
-              ForEach(this.visibleFilters(), (filter: SavedTaskFilter) => {
-                this.savedFilterItem(filter)
-              }, (filter: SavedTaskFilter) => filter.id)
-            }
-            this.divider()
-            this.sectionLabel('我的清单')
-            ForEach(this.visibleProjects(), (project: TaskProject) => {
-              this.projectItem(project)
-            }, (project: TaskProject) => project.id)
-            if (this.visibleProjects().length === 0) {
-              Text('暂无自定义清单')
-                .width('100%')
-                .fontSize(QhType.bodySmallSize)
-                .fontColor(qhColors(this.dark).muted)
-                .padding({ left: 13, top: 4, bottom: 8 })
-            }
+            }, (slot: string) => slot)
             Row().height(QhSpacing.xs)
           }
           .width('100%')
@@ -412,13 +421,13 @@ export struct TaskDrawer {
           Row({ space: 7 }) {
             QhIcon({
               name: 'tune',
-              color: qhColors(this.dark).primary,
+              color: qhRoleColors(this.dark, 'drawer', 'drawer').primary,
               iconSize: 18
             })
             Text('管理')
               .fontSize(QhType.labelLargeSize)
               .fontWeight(QhWeights.semibold)
-              .fontColor(qhColors(this.dark).primary)
+              .fontColor(qhRoleColors(this.dark, 'drawer', 'drawer').primary)
           }
           .height(QhControl.minTouch)
           .padding({ left: QhSpacing.xs, right: QhSpacing.xs })
@@ -438,7 +447,7 @@ export struct TaskDrawer {
       .height('100%')
       .clip(true)
       .backgroundColor(qhColors(this.dark).surface)
-      .borderRadius({ topRight: 24, bottomRight: 24 })
+      .borderRadius({ topRight: qhRole('drawer', 'drawer').radius, bottomRight: qhRole('drawer', 'drawer').radius })
       .shadow({ radius: 12, color: qhColors(this.dark).shadowStrong, offsetX: 4, offsetY: 0 })
       .translate({ x: -328 * (1 - this.progress) })
     }

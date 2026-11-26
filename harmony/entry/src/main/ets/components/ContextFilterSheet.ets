@@ -1,3 +1,4 @@
+import { qhAppearance, qhOrder, qhRole } from '../theme/AppearanceTheme';
 import {
   QhBorder,
   QhMotion,
@@ -7,29 +8,39 @@ import {
   QhWeights,
   qhColors
 } from '../theme/QinghuiTheme';
-import { TaskCategory, TaskProject, TaskTag } from '../data/TaskModels';
-import { QhButton, QhFilterChip, QhIconButton, QhTextButton } from './QhPrimitives';
+import { TaskCategory, TaskPriority, TaskProject, TaskTag } from '../data/TaskModels';
+import { QhButton, QhChip, QhFilterChip, QhIconButton, QhTextButton } from './QhPrimitives';
 
 export class ContextFilterSelection {
   categoryIds: string[];
   projectId: string;
   tagId: string;
+  priority: string;
 
-  constructor(categoryIds: string[], projectId: string, tagId: string) {
+  constructor(categoryIds: string[], projectId: string, tagId: string, priority: string = 'all') {
     this.categoryIds = categoryIds.slice();
     this.projectId = projectId;
     this.tagId = tagId;
+    this.priority = priority;
   }
 
   isDefault(): boolean {
     return this.categoryIds.length === 0 &&
       this.projectId === 'all' &&
-      this.tagId === 'all';
+      this.tagId === 'all' && this.priority === 'all';
   }
 }
 
 @ComponentV2
 export struct ContextFilterSheet {
+  @Provider('qhAppearancePage') appearancePage: string = 'matrix';
+  @Param selectedPriority: string = 'all';
+  @Local priority: string = 'all';
+
+  private rows(): boolean {
+    return qhAppearance(this.appearancePage).layout('options') === 'rows';
+  }
+
   @Param titleFocusId: string = '';
   @Param dark: boolean = false;
   @Param largeFont: boolean = false;
@@ -48,6 +59,8 @@ export struct ContextFilterSheet {
   @Local tagId: string = 'all';
 
   aboutToAppear(): void {
+    this.appearancePage = this.multiCategory ? 'matrix' : 'calendar';
+    this.priority = this.selectedPriority;
     this.categoryIds = this.selectedCategoryIds.slice();
     this.projectId = this.selectedProjectId;
     this.tagId = this.selectedTagId;
@@ -69,13 +82,15 @@ export struct ContextFilterSheet {
     this.categoryIds = [];
     this.projectId = 'all';
     this.tagId = 'all';
+    this.priority = 'all';
   }
 
   private apply(): void {
     this.onApply(new ContextFilterSelection(
       this.categoryIds,
       this.projectId,
-      this.tagId
+      this.tagId,
+      this.priority
     ));
   }
 
@@ -99,13 +114,13 @@ export struct ContextFilterSheet {
 
   @Builder
   choiceChip(label: string, selected: boolean, onTap: () => void) {
-    QhFilterChip({
-      label: label,
-      selected: selected,
-      dark: this.dark,
-      onTap: onTap
-    })
-      .margin({ right: QhSpacing.xs, bottom: QhSpacing.xs })
+    if (this.rows()) {
+      QhChip({ label: label, selected: selected, dark: this.dark, outlined: true, onTap: onTap })
+        .margin({ bottom: QhSpacing.xxs })
+    } else {
+      QhFilterChip({ label: label, selected: selected, dark: this.dark, onTap: onTap })
+        .margin({ right: QhSpacing.xs, bottom: QhSpacing.xs })
+    }
   }
 
   @Builder
@@ -181,6 +196,21 @@ export struct ContextFilterSheet {
   }
 
   @Builder
+  prioritySection() {
+    Column({ space: QhSpacing.xxs }) {
+      this.sectionTitle('优先级')
+      Flex({ wrap: FlexWrap.Wrap }) {
+        this.choiceChip('全部优先级', this.priority === 'all', () => { this.priority = 'all'; })
+        ForEach([TaskPriority.high, TaskPriority.medium, TaskPriority.low, TaskPriority.none], (priority: string) => {
+          this.choiceChip(TaskPriority.label(priority), this.priority === priority, () => { this.priority = priority; })
+        }, (priority: string) => priority)
+      }
+      .width('100%')
+    }
+    .width('100%')
+  }
+
+  @Builder
   sheetPanel() {
     Column() {
       Row() {
@@ -212,7 +242,7 @@ export struct ContextFilterSheet {
         .fontColor(qhColors(this.dark).ink)
       Text(this.categoryIds.length > 0 ||
         this.projectId !== 'all' ||
-        this.tagId !== 'all'
+        this.tagId !== 'all' || this.priority !== 'all'
         ? `${this.categoryIds.length > 0 ? `${this.categoryIds.length} 个来源` : '全部来源'} · ${this.activeProjectName()}`
         : '全部来源 · 全部清单 · 全部标签')
         .width('100%')
@@ -223,16 +253,16 @@ export struct ContextFilterSheet {
       Scroll() {
         Column({ space: QhSpacing.md }) {
           this.categorySection()
-          Row()
-            .width('100%')
-            .height(QhBorder.hairline)
-            .backgroundColor(qhColors(this.dark).line)
-          this.projectSection()
-          Row()
-            .width('100%')
-            .height(QhBorder.hairline)
-            .backgroundColor(qhColors(this.dark).line)
-          this.tagSection()
+          if (this.multiCategory) {
+            ForEach(qhOrder('filter'), (slot: string) => {
+              if (slot === 'project') { this.projectSection() }
+              else if (slot === 'tag') { this.tagSection() }
+              else { this.prioritySection() }
+            }, (slot: string) => slot)
+          } else {
+            this.projectSection()
+            this.tagSection()
+          }
           Row().height(QhSpacing.xs)
         }
         .width('100%')
@@ -277,7 +307,8 @@ export struct ContextFilterSheet {
       bottom: QhSpacing.xxl
     })
     .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius({ topLeft: QhRadius.xl, topRight: QhRadius.xl })
+    .borderRadius({ topLeft: qhRole(this.appearancePage, 'sheet').radius,
+      topRight: qhRole(this.appearancePage, 'sheet').radius })
     .transition(
       TransitionEffect.OPACITY
         .combine(TransitionEffect.translate({ y: 48 }))

@@ -1,3 +1,4 @@
+import { QhProgress } from '../components/QhPrimitives';
 import { qhAppearance, qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { BoardColumn, BoardColumnsData, OrganizerEntity, OrganizerKind } from '../data/OrganizerModels';
 import { BOARD_COMPLETED, canonicalBoardColumn, visibleBoardColumns } from '../data/TaskBoardLogic';
@@ -880,6 +881,10 @@ export struct TaskEditorPage {
           Column({ space: qhRole('editor', 'card').gap }) {
             if (slot === 'checklist') {
               this.editorSectionHeading('待办')
+              if (this.checklistItems.length > 0) {
+                QhProgress({ value: this.checklistItems.filter((item: ChecklistItem) => item.completed).length /
+                  this.checklistItems.length * 100, dark: this.dark })
+              }
               this.checklistRows()
             } else if (slot === 'schedule') {
               this.editorSectionHeading('安排与提醒')
