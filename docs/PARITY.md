@@ -3,7 +3,7 @@
 状态说明：`DONE` 双端验收通过；`ANDROID` Android 可用、Harmony 未追平；
 `DOING` 正在实现；`TODO` 未开始；`BLOCKED` 缺外部条件。
 
-更新时间：2026-11-18。
+此表记录截至 2026-11-18 的里程碑。后续页面行为和双端落差见[2026-11-26 界面复盘](UI_REVIEW_2026-11-26.md)。
 
 细化到行为和验收口径的清单见 `docs/parity/FEATURES.md`。
 并排审计行动项见 `docs/parity/ACTION_ITEMS.md`。
@@ -202,7 +202,7 @@
 
 ## 规则
 
-- Android 追赶期冻结在 1.2.x，只修 bug 和共享契约，不新增大功能。
+- 这一轮追赶期的参照版本为 Android 1.2.x。后续试用版本见[交付记录](DELIVERY.md)。
 - 共享契约变更先进入 `main`，`android` 与 `harmony` 再从 `main` 合并。
 - 功能只有双端都通过同一组验收才可标记 `DONE`。
 - 平台独有能力可以保留，但必须在进度表中单独列出，不能假装已对齐。

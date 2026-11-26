@@ -4,7 +4,7 @@
 `docs/ROADMAP.md` 和 `docs/PERFORMANCE.md`；涉及数据或接口时同时读
 `docs/DATA_MODEL.md`、`docs/API.md` 和 `docs/USER_SYSTEM.md`；涉及鸿蒙端时
 先读 `docs/HARMONYOS.md` 和 `docs/HARMONYOS_SETUP.md`。
-涉及界面时，新会话先看[全局布局 v2 交互稿](design/layout-preview-v2.html)和[界面设计手册](design/ui-guide.html)，再读
+涉及界面时，先看[界面设计手册](design/ui-guide.html)和[可复用的交互](design/parity/ANATOMY.md#shared-flows)。[全局布局 v2 交互稿](design/layout-preview-v2.html)展示协议支持的预设，平台实际开放的入口以交付记录为准。再读
 [页面规范](docs/DESIGN.md)、[跨端组件契约](docs/CROSS_PLATFORM_UI.md)及[设计令牌](design/tokens.json)。
 新建、改版和评审页面都先读[文案、层级与弹出操作](docs/DESIGN.md#ui-copy-and-interaction)，再按受影响页面列出必留信息和重复提示。
 新增导航入口时，按[页面关系与转场](docs/DESIGN.md#navigation-motion)标明来源、呈现类型、进入和返回方式，记录返回中途取消后的页面、焦点和滚动位置。
@@ -50,7 +50,7 @@
 - `app/src/main/java/com/qinghui/tasks/notifications/`：提醒调度与通知动作。
 - `prototype/`：用于快速验证交互的 HTML 原型，不是生产数据源。
 - `ios/`：SwiftUI 客户端与跨端同步核心；未完成前不得声称 iOS 可交付。
-- `harmony/`：规划中的 HarmonyOS NEXT 客户端；技术栈和组件约束见 `docs/HARMONYOS.md`，环境未就绪前不创建空壳工程。
+- `harmony/`：HarmonyOS NEXT 的 ArkUI 客户端。查实现和构建请使用 `harmony` 分支的 `docs/harmony/ARCHITECTURE.md`、`BUILD.md` 与 `COMPONENTS.md`。`main` 保存共享契约和已集成的基线。
 - `docs/`：产品、设计、架构、数据模型、接口和路线图。
 - `docs/PERFORMANCE.md`：主分区、月历、矩阵、录入和大列表的性能红线与验收命令。
 
@@ -81,15 +81,13 @@ adb devices -l
 外部日历必须保持独立领域：服务器保存订阅与加密凭据，客户端只能读取标准化日程；
 不得把外部事件写入任务表、matrix/today 统计或任务同步 oplog。RRULE 只在查询窗口展开。
 
-Android 设计验收默认使用 `emulator-5556`，绝不要操作 `emulator-5554`。
-需要看真实视觉时优先使用有系统 UI 的 `qinghui_visual_api36` AVD；ATD
-镜像可能只能提供控件树，截图可能为黑帧。
+Android 自动走查使用本批独立验收设备，保留需求方的可见模拟器，绝不要操作 `emulator-5554`。先用 `adb devices -l` 确认独立实例的序列号，再将其赋给 `QH_TEST_SERIAL`。需要真实画面时选择带完整系统 UI 的镜像，ATD 可能只返回黑帧。
 
-安装并启动：
+在已确认的独立设备上安装并启动：
 
 ```bash
-adb -s emulator-5556 install -r app/build/outputs/apk/debug/app-debug.apk
-adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.MainActivity
+adb -s "${QH_TEST_SERIAL:?请指定独立验收设备}" install -r app/build/outputs/apk/debug/app-debug.apk
+adb -s "${QH_TEST_SERIAL:?请指定独立验收设备}" shell am start -W -n com.qinghui.tasks/.MainActivity
 ```
 
 APK 输出：`app/build/outputs/apk/debug/app-debug.apk`。
@@ -170,8 +168,7 @@ HarmonyOS SDK 26.0.0 Release（API 26），新代码使用状态管理 V2。
 - 品牌可见的按钮、任务行、顶栏、底栏、弹层、复选框、chip 和月历格必须使用项目自有 `Qh*` 组件；
   平台组件只能作为滚动、输入、手势、无障碍和导航能力的底层实现。
 - 动态取色默认关闭；开启时视为平台个性化，不作为三端一致性验收基准。
-- 产品图标必须来自同一套仓库 SVG 导出；Android 当前 Material 图标只作为临时源，
-  接入 iOS/HarmonyOS 前导出为同一套资源，禁止改用 SF Symbols 或 SymbolGlyph；
+- 产品图标统一使用[语义清单](design/icons/icons.json)与同名 SVG。Android 使用 `QhIcons`，鸿蒙使用对应 media 资源。iOS 迁移品牌界面时按同一语义接入。
   系统权限弹窗、分享面板、文件选择器和输入法键盘保持原生。
 - Android、iOS、HarmonyOS 的同一 UI 里程碑必须按同一组测试数据和逻辑尺寸保存视觉金标；
   未完成三端比对前不得声称界面已一致。
@@ -244,7 +241,7 @@ Android 按本批改动范围执行以下门禁：
 
 版本号写在 `app/build.gradle.kts` 的 `defaultConfig`：
 
-- 当前基线：`versionName = "1.2.0"`，`versionCode = 20`。
+- 集成基线与平台试用包分开记录。发包时以 `android` 分支的构建配置和[已分发试用包](docs/DELIVERY.md)为准。
 - `versionCode` 是发布计数器：每次对外分发 APK 至少递增 1；只改 `versionName` 不改
   `versionCode` 视为无效发布。内部调试构建可以不升，但不得作为对外更新包发送。
 - `versionName` 使用 `主版本.次版本.修订版本`，按兼容性而不是按提交数量递增。

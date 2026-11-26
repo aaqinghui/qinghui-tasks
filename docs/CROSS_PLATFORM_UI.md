@@ -58,14 +58,13 @@ HarmonyOS 是新建端，正好从共享设计系统开始，不复制平台默�
 
 ## 3. 当前差距
 
-- Android：已有 `DesignSystem.kt` 的颜色/字号/形状 token，但仍有 Material 默认
-  按钮、输入框、列表和弹层样式，需要逐步包成 `Qh*` 组件。
-- iOS：当前大量使用 `TabView`、`List`、`ContentUnavailableView`、系统
-  `DatePicker` 和 SF Symbols，属于系统默认风格，和 Android 清辉视觉差异明显。
-- HarmonyOS：尚未开工，应按共享 token 和组件契约从零实现 ArkUI 组件。
+| 平台 | 已有实现 | 下一处需要对齐的行为 |
+| --- | --- | --- |
+| Android | Compose `Qh*` 控件已接入业务页面。快速录入和编辑调用同一个 `QuickDateTimeSheet`。 | 作为当前参考，在新增入口验证取消、返回和草稿恢复。 |
+| HarmonyOS | ArkUI 已有 Gallery、业务控件、外观 v2、月历、任务编辑与设置。 | 编辑与快速录入仍使用不同排期入口。从侧栏进入管理后的返回也需与当前来源约定对齐。 |
+| iOS | SwiftUI 客户端已有任务和同步代码，主界面仍使用 `List`、`TabView` 和系统图标。 | 建立原生品牌组件后，先贯通任务列表、详情、排期与返回。 |
 
-因此三端一致性的第一步不是鸿蒙，而是把 Android 的现有设计语言抽成跨端契约，
-然后重做 iOS 的高频页面，最后让鸿蒙按同一契约实现。
+具体分支、构建证据及尚待设备对照的项目见[界面与组件复盘](UI_REVIEW_2026-11-26.md)。
 
 ## 4. 目录和单一事实源
 
@@ -116,6 +115,8 @@ docs/
 | `QhEmptyState` | empty/search-empty/error | 图标、标题、说明、主操作 |
 
 ### 全局外观和布局 v2
+
+下表描述主题协议可表达的两套布局。安卓试用入口默认清爽，显示模式、品牌色和字号点选即生效，导入的主题经过预览再应用。
 
 安卓 1.5 从底栏「我的」或侧栏「设置」进入同一分组首页。内置布局为清爽分组，原内置紧凑选择回到清爽，显式的页面和控件规则继续生效。v2 文件仍可引用紧凑基底，用户可导入、预览、应用。下表的两列描述交换格式及鸿蒙既有版本。安卓 1.6 的显示模式、字号、品牌色与动态取色点选后立即生效并保存。高级布局及导入规则可预览后应用。颜色搭配名称与勾选，文字可换行。「紧凑」字号与布局分别保存。
 
@@ -200,11 +201,9 @@ JSON 顶层 `version: 2`，其余字段可省略。`preset` 取 `calm` 或 `comp
 
 ### 图标
 
-- 仓库维护一套统一 SVG 图标源，统一 24×24 网格、线宽和圆角；
-- Android 导出 vector drawable，iOS 导出 asset catalog，HarmonyOS 导出 media 资源；
-- Android 当前 Material 图标作为临时源；接入 iOS/HarmonyOS 前导出为同一套 SVG，
-  不在产品 UI 改用 SF Symbols 或 SymbolGlyph；
-- 系统权限弹窗等不可控界面除外。
+- 产品图标来自[语义清单](../design/icons/icons.json)及同名 SVG，使用统一的 24×24 画布。
+- Android `QhIcons.kt` 从同一组路径构造 `ImageVector`。HarmonyOS 生成 media SVG 和 ArkTS 语义映射。iOS 品牌图标按同一来源迁移。
+- 核对平台导出时比较每个语义名和对应资源。系统权限、分享、键盘等界面由平台提供。
 
 ### 字体
 
@@ -218,7 +217,7 @@ JSON 顶层 `version: 2`，其余字段可省略。`preset` 取 `calm` 或 `comp
 
 - 底层：Compose 基础组件、`BasicTextField`、`Canvas`、`LazyColumn`、手势和
   WindowInsets；
-- 自有层：`ui/components/Qh*.kt`，只读取 `DesignSystem.kt` 生成的 token；
+- 安卓业务包 `com.qinghui.tasks` 组合任务与日历流程。其 `design` 子包提供基础控件，`appearance` 子包解析外观角色和覆盖。`DesignSystem.kt` 负责主题适配。
 - Material3 只作为主题宿主和少量无障碍语义，不作为视觉默认来源；
 - 禁止在页面直接使用 `Color(0x...)`、Material 默认按钮和默认 TopAppBar。
 
@@ -226,7 +225,7 @@ JSON 顶层 `version: 2`，其余字段可省略。`preset` 取 `calm` 或 `comp
 
 - 底层：SwiftUI 的 `Text`、`ScrollView`、`LazyVStack`、`Canvas`、`Shapes`、
   `TextField` 和手势；
-- 自有层：`QinghuiDesignSystem.swift` + `Qh*` View；
+- 待建设的自有层由 SwiftUI `Qh*` 视图和共享角色适配组成。现有入口是 `ContentView.swift` 与 `TaskEditorView.swift`。
 - 不再用默认 `List`、`TabView`、`NavigationStack` 的视觉皮肤承载主界面，
   只保留导航和可访问性能力；
 - SF Symbols 不在产品界面使用，改用同一套导出 SVG。
@@ -281,35 +280,11 @@ rg -n 'Color\(0x|\.blue\b|Color\.Blue|RoundedCornerShape\([0-9]' \
 - 颜色不是唯一状态表达；
 - TalkBack/VoiceOver/鸿蒙无障碍描述一致。
 
-## 9. 迁移顺序
+## 9. 对齐顺序
 
-### 阶段 A：契约
-
-- 冻结 `design/tokens.json`；
-- 定义 `Qh*` 组件清单、状态和尺寸；
-- 建立裸样式检查。
-
-### 阶段 B：三端基础组件
-
-- Android 抽出 `QhButton`、`QhCheckbox`、`QhTextField`、`QhChip`、`QhSheet`；
-- iOS 建立同名 SwiftUI 组件；
-- HarmonyOS 建立同名 ArkUI 组件；
-- 三端先做静态组件预览页比对。
-
-### 阶段 C：高频页面
-
-- 今天、收集箱、快速录入、任务编辑器、设置；
-- 完成 Android/iOS 视觉统一后，再把同一组件契约用于鸿蒙。
-
-### 阶段 D：日历和矩阵
-
-- 月历、周视图、四象限；
-- 重复任务投影和日期切换性能测试。
-
-### 阶段 E：平台能力
-
-- 通知、后台同步、桌面卡片、系统权限；
-- 只要求品牌视觉一致，不要求系统弹窗和键盘外观一致。
+1. 从已认可的安卓产品入口确定一条完整操作，记下信息、所用组件、拖动中间态、取消与返回位置，保存小样本证据。[组件组合与交互](../design/parity/ANATOMY.md#shared-flows)
+2. 鸿蒙复用已有原生控件，在真实入口比较同一操作。先处理排期、详情和返回，再扩至日历、矩阵和桌面卡片。
+3. iOS 先用同一条任务路径检验角色映射、交互和系统返回。通过后逐页推广。系统输入法、权限和分享继续采用各平台能力。
 
 ## 10. 禁止事项
 
@@ -320,7 +295,7 @@ rg -n 'Color\(0x|\.blue\b|Color\.Blue|RoundedCornerShape\([0-9]' \
 - 把系统状态栏、键盘、权限弹窗的外观当作品牌 UI 验收项；
 - 在未完成三端视觉金标前声称“界面已一致”。
 
-## 11. 当前进度
+## 11. 首轮迁移记录（2026-11-17）
 
 2026-11-17，Android 品牌组件层已完成第一轮基础落地，但页面层仍在收口：
 
