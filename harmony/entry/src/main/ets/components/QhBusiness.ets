@@ -1,8 +1,61 @@
 import { QhBorder, QhControl, QhMotion, QhRadius, QhSpacing, QhType, QhWeights,
-  qhColors } from '../theme/QinghuiTheme';
+  qhColors, qhSecondaryContent } from '../theme/QinghuiTheme';
 import { GalleryEmpty, GallerySection, GalleryTask, GalleryTaskState } from '../data/GalleryData';
 import { QhIcon } from './QhIcon';
 import { QhTaskCheckbox } from './QhPrimitives';
+
+@ComponentV2
+export struct QhSearchResultCard {
+  @Param title: string = '';
+  @Param subtitle: string = '';
+  @Param completed: boolean = false;
+  @Param dark: boolean = false;
+  @Param largeFont: boolean = false;
+  @Event onOpen: () => void = () => {};
+  @Local pressed: boolean = false;
+
+  build() {
+    Button({ type: ButtonType.Normal, stateEffect: false }) {
+      Column({ space: QhSpacing.xxs }) {
+        Text(this.title)
+          .fontSize(QhType.bodyLargeSize)
+          .fontWeight(QhWeights.medium)
+          .fontColor(qhColors(this.dark).ink)
+          .decoration({ type: this.completed ? TextDecorationType.LineThrough : TextDecorationType.None })
+          .maxLines(this.largeFont ? 4 : 2)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+        if (this.subtitle.length > 0) {
+          Text(this.subtitle)
+            .fontSize(QhType.bodySmallSize)
+            .fontColor(qhSecondaryContent(qhColors(this.dark), this.dark))
+            .maxLines(2)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+        }
+      }
+      .width('100%')
+      .alignItems(HorizontalAlign.Start)
+    }
+    .width('100%')
+    .constraintSize({ minHeight: QhControl.taskRowMinHeight })
+    .padding({ left: QhSpacing.sm, right: QhSpacing.sm, top: QhSpacing.xs, bottom: QhSpacing.xs })
+    .backgroundColor(qhColors(this.dark).surface)
+    .border({ width: QhBorder.hairline, color: qhColors(this.dark).interactiveOutline })
+    .borderRadius(QhRadius.md)
+    .scale({ x: this.pressed ? QhMotion.pressedScale : 1, y: this.pressed ? QhMotion.pressedScale : 1 })
+    .animation({ duration: QhMotion.pressMs })
+    .onTouch((event: TouchEvent) => {
+      if (event.type === TouchType.Down || event.type === TouchType.Up || event.type === TouchType.Cancel) {
+        this.pressed = event.type === TouchType.Down;
+      }
+    })
+    .onClick(() => { this.onOpen(); })
+    .focusable(true)
+    .accessibilityGroup(true)
+    .accessibilityRole(AccessibilityRoleType.BUTTON)
+    .accessibilityText(this.subtitle.length > 0 ? `${this.title}，${this.subtitle}` : this.title)
+    .accessibilityDescription(this.completed ? '已完成' : '')
+  }
+}
 
 @ComponentV2
 export struct QhGalleryTaskRow {

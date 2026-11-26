@@ -61,7 +61,7 @@ export struct QhButton {
     .backgroundColor(this.computeBackground(qhColors(this.dark)))
     .border({
       width: this.tone === 'dangerOutline' || this.tone === 'secondary' ? QhBorder.hairline : 0,
-      color: this.tone === 'dangerOutline' ? qhColors(this.dark).highRed : qhColors(this.dark).line
+      color: this.tone === 'dangerOutline' ? qhColors(this.dark).highRed : qhColors(this.dark).interactiveOutline
     })
     .borderRadius(QhRadius.button)
     .opacity(this.isEnabled && !this.loading ? 1 : QhOpacity.disabled)
@@ -232,25 +232,52 @@ export struct QhChip {
   @Param selected: boolean = false;
   @Param dark: boolean = false;
   @Param isEnabled: boolean = true;
+  @Param outlined: boolean = false;
   @Event onTap: () => void = () => {};
   @Local pressed: boolean = false;
 
+  private chipBackground(colors: QhColors): string {
+    if (this.selected) {
+      return colors.primarySoft;
+    }
+    if (this.outlined) {
+      return this.pressed ? colors.line : colors.surface;
+    }
+    return colors.canvas;
+  }
+
   build() {
-    Row() {
+    Row({ space: this.outlined ? QhSpacing.xxs : 0 }) {
       Text(this.label)
+        .layoutWeight(this.outlined ? 1 : 0)
         .fontSize(QhType.labelLargeSize)
         .fontWeight(QhWeights.medium)
-        .fontColor(this.selected ? qhAccentContent(qhColors(this.dark), this.dark) : qhColors(this.dark).mutedStrong)
-        .maxLines(1)
+        .fontColor(this.selected ? qhAccentContent(qhColors(this.dark), this.dark)
+          : (this.outlined ? qhColors(this.dark).ink : qhColors(this.dark).mutedStrong))
+        .maxLines(this.outlined ? 2 : 1)
+      if (this.outlined) {
+        QhIcon({ name: 'check', color: qhAccentContent(qhColors(this.dark), this.dark), iconSize: QhControl.iconSm })
+          .visibility(this.selected ? Visibility.Visible : Visibility.Hidden)
+      }
     }
-    .height(QhControl.minTouch)
-    .padding({ left: 14, right: 14 })
+    .width(this.outlined ? '100%' : undefined)
+    .height(this.outlined ? undefined : QhControl.minTouch)
+    .constraintSize({ minHeight: QhControl.minTouch })
+    .padding({
+      left: this.outlined ? QhSpacing.sm : 14,
+      right: this.outlined ? QhSpacing.sm : 14,
+      top: this.outlined ? QhSpacing.xs : 0,
+      bottom: this.outlined ? QhSpacing.xs : 0
+    })
     .alignItems(VerticalAlign.Center)
     .borderRadius(QhRadius.chip)
-    .backgroundColor(this.selected
-      ? qhColors(this.dark).primarySoft
-      : qhColors(this.dark).canvas)
-    .border({ width: this.selected ? 0 : QhBorder.hairline, color: qhColors(this.dark).line })
+    .backgroundColor(this.chipBackground(qhColors(this.dark)))
+    .border({
+      width: this.selected && !this.outlined ? 0 : QhBorder.hairline,
+      color: this.outlined
+        ? (this.selected ? qhAccentContent(qhColors(this.dark), this.dark) : qhColors(this.dark).interactiveOutline)
+        : qhColors(this.dark).line
+    })
     .opacity(this.isEnabled ? 1 : QhOpacity.disabled)
     .scale({ x: this.pressed ? 0.96 : 1, y: this.pressed ? 0.96 : 1 })
     .animation({ duration: QhMotion.pressMs })
@@ -269,6 +296,9 @@ export struct QhChip {
         this.onTap();
       }
     })
+    .focusable(this.isEnabled)
+    .accessibilityGroup(true)
+    .accessibilityRole(AccessibilityRoleType.BUTTON)
     .accessibilityText(this.label)
     .accessibilitySelected(this.selected)
   }

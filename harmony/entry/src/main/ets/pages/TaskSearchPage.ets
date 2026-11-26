@@ -3,7 +3,7 @@ import {
 } from '../data/GlobalSearchLogic';
 import { ExternalCalendarEvent } from '../data/ExternalCalendarModels';
 import { DayPlanItem } from '../data/OrganizerModels';
-import { QhSpacing, QhType, qhColors } from '../theme/QinghuiTheme';
+import { QhSpacing, QhType, QhWeights, qhColors, qhSecondaryContent } from '../theme/QinghuiTheme';
 import {
   Task,
   TaskCategory,
@@ -12,6 +12,7 @@ import {
 } from '../data/TaskModels';
 import { TaskRepository } from '../data/TaskRepository';
 import { QhTopBar } from '../components/QhNavigation';
+import { QhSearchResultCard } from '../components/QhBusiness';
 import { QhTaskRow } from '../components/QhTaskRow';
 import { QhExternalEventDetailSheet, QhExternalEventRow } from '../components/QhExternalCalendar';
 import { QhChip, QhTextButton, QhTextField } from '../components/QhPrimitives';
@@ -211,25 +212,85 @@ export struct TaskSearchPage {
   resultHeading(label: string) {
     Text(label)
       .width('100%')
-      .padding({ top: QhSpacing.sm, bottom: QhSpacing.xs })
+      .padding({ top: QhSpacing.xs })
       .fontSize(QhType.titleMediumSize)
-      .fontColor(qhColors(this.dark).mutedStrong)
+      .fontWeight(QhWeights.semibold)
+      .fontColor(qhColors(this.dark).ink)
   }
 
   @Builder
-  organizationResult(label: string, subtitle: string, projectId: string, tagId: string) {
-    Column({ space: QhSpacing.xxs }) {
-      Text(label).fontSize(QhType.bodyLargeSize).fontColor(qhColors(this.dark).ink)
-      if (subtitle.length > 0) {
-        Text(subtitle).fontSize(QhType.labelMediumSize).fontColor(qhColors(this.dark).mutedStrong)
+  globalResults() {
+    Column({ space: QhSpacing.xs }) {
+      if (this.results.length > 0) {
+        this.resultHeading('任务')
+        ForEach(this.results.slice(0, this.limit), (task: Task) => {
+          QhSearchResultCard({
+            title: task.title,
+            subtitle: this.projectName(task.projectId),
+            completed: task.completed,
+            dark: this.dark,
+            largeFont: this.largeFont,
+            onOpen: () => { this.onOpenTask(task.id, this.scroller.offset()?.yOffset ?? 0); }
+          })
+        }, (task: Task) => `${task.id}-${task.version}-${task.updatedAt}`)
+      }
+      if (this.groupResults.projects.length > 0) {
+        this.resultHeading('清单')
+        ForEach(this.groupResults.projects.slice(0, this.limit), (project: TaskProject) => {
+          QhSearchResultCard({
+            title: project.name,
+            subtitle: project.archived ? '已归档' : '',
+            dark: this.dark,
+            largeFont: this.largeFont,
+            onOpen: () => { this.onOpenList(project.id, '', this.scroller.offset()?.yOffset ?? 0); }
+          })
+        }, (project: TaskProject) => project.id)
+      }
+      if (this.groupResults.tags.length > 0) {
+        this.resultHeading('标签')
+        ForEach(this.groupResults.tags.slice(0, this.limit), (tag: TaskTag) => {
+          QhSearchResultCard({
+            title: `#${tag.name}`,
+            subtitle: this.projectName(tag.projectId),
+            dark: this.dark,
+            largeFont: this.largeFont,
+            onOpen: () => { this.onOpenList(tag.projectId, tag.id, this.scroller.offset()?.yOffset ?? 0); }
+          })
+        }, (tag: TaskTag) => tag.id)
       }
     }
-    .alignItems(HorizontalAlign.Start)
-    .justifyContent(FlexAlign.Center)
     .width('100%')
-    .constraintSize({ minHeight: 48 })
-    .padding({ left: QhSpacing.sm, right: QhSpacing.sm, top: QhSpacing.xs, bottom: QhSpacing.xs })
-    .onClick(() => { this.onOpenList(projectId, tagId, this.scroller.offset()?.yOffset ?? 0); })
+  }
+
+  @Builder
+  scopedResults() {
+    if (this.externalResults.length > 0 && this.results.length > 0) {
+      this.resultHeading('任务')
+    }
+    ForEach(this.results.slice(0, this.limit), (task: Task, index: number) => {
+      QhTaskRow({
+        task: task,
+        categories: this.categories,
+        tags: this.tags,
+        today: this.today,
+        dark: this.dark,
+        largeFont: this.largeFont,
+        showDivider: index < this.results.length - 1,
+        onToggle: () => { this.toggleTask(task); },
+        onTap: () => { this.onOpenTask(task.id, this.scroller.offset()?.yOffset ?? 0); }
+      })
+    }, (task: Task) => `${task.id}-${task.version}-${task.updatedAt}`)
+    if (this.externalResults.length > 0) {
+      this.resultHeading('外部日程')
+      ForEach(this.externalResults.slice(0, this.limit), (event: ExternalCalendarEvent, index: number) => {
+        QhExternalEventRow({
+          event: event,
+          dark: this.dark,
+          showDivider: index < this.externalResults.length - 1,
+          onTap: () => { this.onExternalDetailChange(event); }
+        })
+      }, (event: ExternalCalendarEvent) => `${event.subscriptionId}-${event.calendarId}-${event.id}`)
+    }
   }
 
   @Builder
@@ -247,15 +308,6 @@ export struct TaskSearchPage {
         }
       })
       Column({ space: QhSpacing.md }) {
-        Flex({ wrap: FlexWrap.Wrap }) {
-          QhChip({
-            label: '当前范围', selected: !this.global, dark: this.dark, onTap: () => { this.setGlobal(false); }
-          }).margin({ right: QhSpacing.xs })
-          QhChip({
-            label: '全部清单', selected: this.global, dark: this.dark, onTap: () => { this.setGlobal(true); }
-          })
-        }
-        .width('100%')
         QhTextField({
           value: this.query,
           placeholder: this.global ? '搜索任务、清单或标签' :
@@ -268,6 +320,17 @@ export struct TaskSearchPage {
             this.refreshResults();
           }
         })
+        Row({ space: QhSpacing.xs }) {
+          QhChip({
+            label: '当前范围', selected: !this.global, dark: this.dark, outlined: true,
+            onTap: () => { this.setGlobal(false); }
+          }).layoutWeight(1)
+          QhChip({
+            label: '全部清单', selected: this.global, dark: this.dark, outlined: true,
+            onTap: () => { this.setGlobal(true); }
+          }).layoutWeight(1)
+        }
+        .width('100%')
         Scroll(this.scroller) {
           Column() {
             if (this.loadError.length > 0) {
@@ -293,52 +356,13 @@ export struct TaskSearchPage {
                 .width('100%')
                 .padding({ top: 80 })
                 .fontSize(QhType.bodyMediumSize)
-                .fontColor(qhColors(this.dark).muted)
+                .fontColor(qhSecondaryContent(qhColors(this.dark), this.dark))
                 .textAlign(TextAlign.Center)
             } else {
-              if ((this.global || this.externalResults.length > 0) && this.results.length > 0) {
-                this.resultHeading('任务')
-              }
-              ForEach(this.results.slice(0, this.limit), (task: Task, index: number) => {
-                QhTaskRow({
-                  task: task,
-                  categories: this.categories,
-                  tags: this.tags,
-                  today: this.today,
-                  dark: this.dark,
-                  largeFont: this.largeFont,
-                  sourceLabel: this.global ? this.projectName(task.projectId) : '',
-                  showDivider: index < this.results.length - 1,
-                  onToggle: () => {
-                    this.toggleTask(task);
-                  },
-                  onTap: () => {
-                    this.onOpenTask(task.id, this.scroller.offset()?.yOffset ?? 0);
-                  }
-                })
-              }, (task: Task) => `${task.id}-${task.version}-${task.updatedAt}`)
-              if (this.externalResults.length > 0) {
-                this.resultHeading('外部日程')
-                ForEach(this.externalResults.slice(0, this.limit), (event: ExternalCalendarEvent, index: number) => {
-                  QhExternalEventRow({
-                    event: event,
-                    dark: this.dark,
-                    showDivider: index < this.externalResults.length - 1,
-                    onTap: () => { this.onExternalDetailChange(event); }
-                  })
-                }, (event: ExternalCalendarEvent) => `${event.subscriptionId}-${event.calendarId}-${event.id}`)
-              }
-              if (this.global && this.groupResults.projects.length > 0) {
-                this.resultHeading('清单')
-                ForEach(this.groupResults.projects.slice(0, this.limit), (project: TaskProject) => {
-                  this.organizationResult(project.name, project.archived ? '已归档' : '', project.id, '')
-                }, (project: TaskProject) => project.id)
-              }
-              if (this.global && this.groupResults.tags.length > 0) {
-                this.resultHeading('标签')
-                ForEach(this.groupResults.tags.slice(0, this.limit), (tag: TaskTag) => {
-                  this.organizationResult(`#${tag.name}`, this.projectName(tag.projectId), tag.projectId, tag.id)
-                }, (tag: TaskTag) => tag.id)
+              if (this.global) {
+                this.globalResults()
+              } else {
+                this.scopedResults()
               }
               if (this.results.length > this.limit || this.externalResults.length > this.limit || (this.global &&
                 (this.groupResults.projects.length > this.limit || this.groupResults.tags.length > this.limit))) {

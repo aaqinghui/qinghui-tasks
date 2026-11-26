@@ -23,7 +23,6 @@ export struct QhTaskRow {
   @Param today: string = '';
   @Param dark: boolean = false;
   @Param largeFont: boolean = false;
-  @Param sourceLabel: string = '';
   @Param showDivider: boolean = true;
   @Param repeatActionLabel: string = '';
   @Param selectionMode: boolean = false;
@@ -92,7 +91,7 @@ export struct QhTaskRow {
   }
 
   private hasMetadata(): boolean {
-    return this.sourceLabel.length > 0 || this.scheduleLabel().length > 0 || this.task.deadlineDate.length > 0 ||
+    return this.scheduleLabel().length > 0 || this.task.deadlineDate.length > 0 ||
       this.task.priority !== TaskPriority.none ||
       this.task.scheduleTime.length > 0 ||
       this.task.remindersJson.trim().length > 2 ||
@@ -193,9 +192,6 @@ export struct QhTaskRow {
             }
             if (this.hasMetadata()) {
               Flex({ wrap: FlexWrap.Wrap }) {
-                if (this.sourceLabel.length > 0) {
-                  this.metaText(this.sourceLabel, qhColors(this.dark).mutedStrong)
-                }
                 if (this.task.pinned) {
                   this.metaIcon('pin', qhColors(this.dark).primary, '已置顶')
                 }
@@ -333,9 +329,8 @@ export struct QhTaskRow {
       if (this.showDivider) {
         Row()
           .width('100%')
-          .height(0.7)
+          .height(QhBorder.hairline)
           .backgroundColor(qhColors(this.dark).line)
-          .opacity(0.58)
           .margin({ left: 52, right: QhSpacing.sm })
       }
     }
