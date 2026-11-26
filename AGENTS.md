@@ -196,6 +196,10 @@ HarmonyOS SDK 26.0.0 Release（API 26），新代码使用状态管理 V2。
 开发阶段连续推进同一批功能。遇到具体故障时，只验证受影响的路径。进度盘点复用已有
 提交和验收记录，负责人直接采用平台开发已核实的结果。
 
+需求方试用时保留其可见模拟器的操作权。Android 和鸿蒙的自动点击、切页和性能脚本
+使用独立的无窗口实例或 CI 设备。只有可见设备可用时，将这部分留到约定的集中回归时段。
+同一批开发共用一轮设备结果。开发者负责结束自己的脚本、取消剩余设备任务，并在交接时说明设备是否仍受自动控制。
+
 一批功能实现后，集中执行一次受影响平台的完整回归。此前的实现标为“已实现，待回归”。
 Android 按本批改动范围执行以下门禁：
 
@@ -203,8 +207,9 @@ Android 按本批改动范围执行以下门禁：
 - `./gradlew :app:assembleDebug` 通过。
 - 影响 UI 时：`./gradlew :app:lintDebug` 无 error，并在 `emulator-5556`
   执行新增路径和至少一条回归路径。
-- 主分区/月历/矩阵/录入改动：运行 `InteractionRegressionTest`，再安装
-  release 与独立 device-tests，运行 `DevicePerformanceTest`。
+- 主分区、月历、矩阵和录入按本批实际变化判定性能等级。颜色与文案按 Tier C 验证。
+  热路径或全局布局的 Tier A 改动在阶段回归时运行 `InteractionRegressionTest`，
+  再安装 release 与独立 device-tests，运行 `DevicePerformanceTest`。
 
 ```bash
 adb -s emulator-5556 install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
