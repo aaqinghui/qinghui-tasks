@@ -40,7 +40,7 @@ export struct TaskListView {
   @Param selection: TaskListSelection = new TaskListSelection();
   @Param reorderEnabled: boolean = false;
   @Local reorder: TaskListReorder = new TaskListReorder();
-  private scroller: Scroller = new Scroller();
+  @Param scroller: Scroller = new Scroller();
   @Local shownData: TaskViewData = new TaskViewData();
   @Local rebuildTick: number = 0;
   @Event onToggleTask: (task: Task) => void = (task: Task) => {};

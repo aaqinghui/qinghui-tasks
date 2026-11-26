@@ -30,6 +30,7 @@ export struct TaskPageHeader {
   @Param dark: boolean = false;
   @Param largeFont: boolean = false;
   @Param palette: string | undefined = undefined;
+  @Param jumpActive: boolean = false;
   @Param actionsEnabled: boolean = true;
   @Param sortValue: string = '';
   @Param menuOpen: boolean = false;
@@ -37,6 +38,7 @@ export struct TaskPageHeader {
   @Param selectionCount: number = 0;
   @Param busy: boolean = false;
   @Event onCancelSelection: () => void = () => {};
+  @Event onBackToSearch: () => void = () => {};
   @Event onMenu: () => void = () => {};
   @Event onPlanToday: () => void = () => {};
   @Event onSearch: () => void = () => {};
@@ -94,13 +96,13 @@ export struct TaskPageHeader {
   normalHeader() {
     Row() {
       QhIconButton({
-        icon: 'menu',
-        label: '打开清单导航',
+        icon: this.jumpActive ? 'arrow_back' : 'menu',
+        label: this.jumpActive ? '返回搜索' : '打开清单导航',
         dark: this.dark,
         iconColor: qhColors(this.dark).ink,
         iconSize: QhControl.iconLg,
         onTap: () => {
-          this.onMenu();
+          if (this.jumpActive) { this.onBackToSearch(); } else { this.onMenu(); }
         }
       })
       Text(this.title)

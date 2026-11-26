@@ -1,3 +1,4 @@
+import { SearchJumpState } from '../data/GlobalSearchLogic';
 import { ScheduleEdit } from '../data/CalendarScheduleLogic';
 import { DayPlanPage } from './DayPlanPage';
 import { DayPlanItem } from '../data/OrganizerModels';
@@ -190,6 +191,11 @@ struct Index {
     (event: TaskChangeEvent): void => {
       if (event.reason === 'account-data-cleared') {
         this.resetTaskSelection();
+        this.searchJump = undefined;
+        this.searchJumpActive = false;
+        this.searchOffset = 0;
+        this.searchQuery = '';
+        this.searchGlobal = false;
         this.taskSortSheetOpen = false;
         this.taskSortMode = TaskSortMode.date;
         if (this.batchUndo !== undefined) {
@@ -302,6 +308,11 @@ struct Index {
   @Local savedFilters: SavedTaskFilter[] = [];
   @Local taskFilterSheetOpen: boolean = false;
   @Local searchQuery: string = '';
+  @Local searchGlobal: boolean = false;
+  @Local searchJumpActive: boolean = false;
+  private searchOffset: number = 0;
+  private searchJump: SearchJumpState | undefined = undefined;
+  private taskViewScroller: Scroller = new Scroller();
   @Local restoreSearchAfterEditor: boolean = false;
   @Local calendarMonth: string = todayIso().substring(0, 7);
   @Local calendarSelectedDate: string = todayIso();
@@ -551,6 +562,10 @@ struct Index {
         return true;
       }
       this.pathStack.pop();
+      return true;
+    }
+    if (this.searchJumpActive) {
+      this.returnFromSearchJump();
       return true;
     }
     return false;
@@ -1978,16 +1993,58 @@ struct Index {
     this.headerMenuOpen = false;
     this.drawerOpen = false;
     this.searchQuery = '';
+    this.searchGlobal = false;
+    this.searchOffset = 0;
     this.restoreSearchAfterEditor = false;
     this.pathStack.pushPathByName('search', '', true);
   }
 
-  private openSearchedTask(taskId: string): void {
+  private openSearchedTask(taskId: string, offset: number): void {
+    this.searchOffset = offset;
     this.restoreSearchAfterEditor = true;
     if (this.pathStack.size() > 0) {
       this.pathStack.pop();
     }
     this.openEditorById(taskId);
+  }
+
+  private async jumpFromSearch(projectId: string, tagId: string, offset: number): Promise<void> {
+    const project = this.projects.find((item: TaskProject) => item.id === projectId);
+    if (project === undefined) {
+      return;
+    }
+    if (!this.searchJumpActive) {
+      this.searchJump = new SearchJumpState(this.selectedView, this.taskFilterCriteria, this.activeFilterId,
+        this.taskViewScroller.offset()?.yOffset ?? 0, this.completedExpanded, this.activeSection);
+    }
+    this.searchJumpActive = true;
+    this.searchOffset = offset;
+    this.activeFilterId = '';
+    this.taskFilterCriteria = new TaskFilterCriteria('all', 'all', tagId || 'all');
+    this.pathStack.pop();
+    await this.selectView(projectId === 'inbox' ? TaskView.inboxView() : TaskView.projectView(projectId, project.name));
+    this.taskViewScroller.scrollTo({ xOffset: 0, yOffset: 0 });
+  }
+
+  private async returnFromSearchJump(): Promise<void> {
+    const previous = this.searchJump;
+    this.searchJump = undefined;
+    this.searchJumpActive = false;
+    if (previous === undefined) {
+      return;
+    }
+    this.taskFilterCriteria = previous.criteria;
+    this.completedExpanded = previous.completedExpanded;
+    await this.selectView(previous.view);
+    this.activeFilterId = previous.filterId;
+    this.activeSection = previous.section;
+    this.bottomSelected = Math.max(0, this.mainSections.indexOf(this.activeSection));
+    this.projectCurrentTaskView(todayIso());
+    this.persistTaskFilterState();
+    setTimeout(() => {
+      this.taskViewScroller.scrollTo({ xOffset: 0, yOffset: previous.scrollOffset });
+      this.pathStack.pushPathByName('search', '', true);
+    }, 40);
   }
 
   private async saveQuickTask(task: Task): Promise<void> {
@@ -2042,6 +2099,7 @@ struct Index {
       Stack({ alignContent: Alignment.BottomEnd }) {
         TaskListView({
           data: this.viewData,
+          scroller: this.taskViewScroller,
           categories: this.categories,
           tags: this.tags,
           today: todayIso(),
@@ -2458,6 +2516,8 @@ struct Index {
         } else {
           TaskPageHeader({
             title: this.taskTitle(),
+            jumpActive: this.searchJumpActive,
+            onBackToSearch: () => { this.returnFromSearchJump(); },
             dateLabel: formatLongDate(todayIso()),
             pendingCount: this.viewData.activeCount(),
             showTodayMeta: this.selectedView.type === TaskView.today,
@@ -3053,12 +3113,19 @@ struct Index {
             criteria: this.taskFilterCriteria,
             completedMode: this.completedMode,
             initialQuery: this.searchQuery,
+            initialGlobal: this.searchGlobal,
+            initialOffset: this.searchOffset,
+            largeFont: this.largeFont,
+            onScopeChange: (global: boolean) => { this.searchGlobal = global; },
+            onOpenList: (projectId: string, tagId: string, offset: number) => {
+              this.jumpFromSearch(projectId, tagId, offset);
+            },
             onClose: () => {
               this.restoreSearchAfterEditor = false;
               this.pathStack.pop();
             },
-            onOpenTask: (taskId: string) => {
-              this.openSearchedTask(taskId);
+            onOpenTask: (taskId: string, offset: number) => {
+              this.openSearchedTask(taskId, offset);
             },
             onQueryChange: (query: string) => {
               this.searchQuery = query;

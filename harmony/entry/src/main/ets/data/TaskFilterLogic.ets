@@ -1,3 +1,5 @@
+import { DayPlanItem } from './OrganizerModels';
+import { addHandPickedTasks } from './DayPlanLogic';
 import {
   CompletedTasksMode,
   FutureTaskGroup,
@@ -682,9 +684,15 @@ export function searchTasksForView(
   criteria: TaskFilterCriteria,
   completedMode: string,
   query: string,
-  today: string
+  today: string,
+  projects: TaskProject[] = [],
+  dayPlan: DayPlanItem[] = []
 ): Task[] {
-  let scoped = flattenViewData(buildFilteredTaskPageViewData(tasks, view, criteria, today));
+  const data = buildFilteredTaskPageViewData(tasks, view, criteria, today);
+  if (view.type === TaskView.today && criteria.isDefault()) {
+    addHandPickedTasks(data, tasks, projects, dayPlan);
+  }
+  let scoped = flattenViewData(data);
   if (completedMode !== CompletedTasksMode.show) {
     scoped = scoped.filter((task: Task) => !task.completed);
   }
