@@ -1,5 +1,11 @@
 package com.qinghui.tasks
 
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assertIsFocused
+import android.view.KeyEvent
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
@@ -159,6 +165,21 @@ class AppearanceInteractionTest {
     }
 
     private fun readSettings(): AppSettings = runBlocking { preferences.settings.first() }
+
+    @Test
+    fun backingOutOfAppearanceRestoresKeyboardFocusToItsShortcut() {
+        compose.onNodeWithContentDescription("打开清单导航").performClick()
+        compose.onNodeWithText("设置").performScrollTo().performClick()
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
+        compose.waitForIdle()
+        val shortcut = compose.onNodeWithText("外观")
+        shortcut.performSemanticsAction(SemanticsActions.RequestFocus)
+        shortcut.assertIsFocused()
+        shortcut.performKeyInput { pressKey(Key.Enter) }
+        compose.onNodeWithTag("appearance-list").assertIsDisplayed()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        shortcut.assertIsFocused()
+    }
 
     private fun openAppearance() {
         compose.onNodeWithContentDescription("打开清单导航").performClick()
