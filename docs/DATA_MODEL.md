@@ -125,6 +125,8 @@ workspace -> sync_change (oplog)
 `id`, `workspace_id`, `name`, `criteria_json`, `version`, 时间戳。筛选器是命名查询条件，
 不是任务容器；删除使用 tombstone，客户端按 `updatedAt` 和 `version` 合并。
 
+安卓的系统视图由固定键或分类 ID 派生。命名筛选器的改名和条件更新沿用稳定 ID 并增加版本，删除继续写入 tombstone。侧栏显示偏好存于本地当前工作区，独立于同步的筛选条件。切换账号清理本地工作区时同时清理这些偏好。
+
 ### tag
 
 `id`, `workspace_id`, `project_id`, `name`, `color`, `version`, 时间戳。
