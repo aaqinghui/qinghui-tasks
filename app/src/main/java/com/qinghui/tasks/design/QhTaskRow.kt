@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -48,8 +49,8 @@ import com.qinghui.tasks.BlueSoft
 import com.qinghui.tasks.Green
 import com.qinghui.tasks.HighRed
 import com.qinghui.tasks.Ink
-import com.qinghui.tasks.Line
 import com.qinghui.tasks.Muted
+import com.qinghui.tasks.Surface
 import com.qinghui.tasks.TaskCategoryBadge
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskCategory
@@ -90,6 +91,7 @@ internal fun QhTaskRow(
     var actionsExpanded by remember(task.id) { mutableStateOf(false) }
     val rowInteraction = remember { MutableInteractionSource() }
     val rowBackground = if (selected || selectionChecked == true) BlueSoft.copy(alpha = 0.45f) else Color.Transparent
+    val checkboxBackground = rowBackground.compositeOver(Surface)
     Column(modifier.fillMaxWidth().padding(start = if (task.parentId.isNullOrBlank()) 0.dp else QhSpacing.lg)) {
         Row(
             modifier = Modifier.fillMaxWidth()
@@ -133,6 +135,7 @@ internal fun QhTaskRow(
                         tint = Blue,
                         onCheckedChange = { onToggle() },
                         contentDescription = if (selectionChecked) "取消选择：${task.title}" else "选择：${task.title}",
+                        adjacent = checkboxBackground,
                     )
                 } else {
                     QhTaskCheckbox(
@@ -140,6 +143,7 @@ internal fun QhTaskRow(
                         tint = Green,
                         onCheckedChange = { onToggle() },
                         contentDescription = if (task.completed) "取消完成：${task.title}" else "完成：${task.title}",
+                        adjacent = checkboxBackground,
                     )
                 }
             }
@@ -318,8 +322,8 @@ internal fun QhTaskRow(
         if (showDivider) {
             QhHorizontalDivider(
                 modifier = Modifier.padding(start = 52.dp, end = QhSpacing.sm),
-                color = Line.copy(alpha = 0.58f),
-                thickness = 0.7.dp,
+                color = qhStructuralLine(),
+                thickness = QhBorder.hairline,
             )
         }
     }

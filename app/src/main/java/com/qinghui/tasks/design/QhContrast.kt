@@ -1,9 +1,12 @@
 package com.qinghui.tasks.design
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 import com.qinghui.tasks.Ink
+import com.qinghui.tasks.Line
 import com.qinghui.tasks.Muted
 import com.qinghui.tasks.MutedStrong
 import com.qinghui.tasks.Surface
@@ -55,6 +58,10 @@ internal fun qhOutlineColor(
 @Composable
 internal fun qhControlOutline(fill: Color, adjacent: Color, preferred: Color = Muted): Color =
     qhOutlineColor(preferred, fill, adjacent, MutedStrong, Ink)
+
+@Composable
+@ReadOnlyComposable
+internal fun qhStructuralLine(): Color = lerp(Line, Muted, 0.4f)
 
 @Composable
 internal fun qhAccentContentColor(accent: Color): Color {

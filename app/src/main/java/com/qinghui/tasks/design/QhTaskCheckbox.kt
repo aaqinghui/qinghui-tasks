@@ -23,7 +23,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.qinghui.tasks.Green
-import com.qinghui.tasks.Line
+import com.qinghui.tasks.Surface
 import com.qinghui.tasks.pressScale
 
 @Composable
@@ -38,6 +38,7 @@ internal fun QhTaskCheckbox(
     innerSize: Dp = QhControl.taskCheckInner,
     indeterminate: Boolean = false,
     forcePressed: Boolean = false,
+    adjacent: Color = Surface,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val haptic = LocalHapticFeedback.current
@@ -72,8 +73,8 @@ internal fun QhTaskCheckbox(
                 .clip(CircleShape)
                 .background(if (checked || indeterminate) resolvedTint else Color.Transparent)
                 .border(
-                    width = if (checked || indeterminate) 0.dp else 1.5.dp,
-                    color = if (checked || indeterminate) resolvedTint else Line.copy(alpha = 0.78f),
+                    width = if (checked || indeterminate) 0.dp else QhBorder.focus,
+                    color = if (checked || indeterminate) resolvedTint else qhControlOutline(adjacent, adjacent),
                     shape = CircleShape,
                 ),
             contentAlignment = Alignment.Center,

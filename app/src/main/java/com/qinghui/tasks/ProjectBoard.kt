@@ -2,6 +2,7 @@ package com.qinghui.tasks
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import com.qinghui.tasks.design.QhAlertDialog as AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -53,11 +55,15 @@ import com.qinghui.tasks.data.repeatOccurrence
 import com.qinghui.tasks.data.supportsRepeatExpansion
 import com.qinghui.tasks.data.tasksInManualOrder
 import com.qinghui.tasks.design.QhChip
+import com.qinghui.tasks.design.QhChipVariant
 import com.qinghui.tasks.design.QhDatePickerDialog
 import com.qinghui.tasks.design.QhBorder
 import com.qinghui.tasks.design.QhSpacing
 import com.qinghui.tasks.design.QhTaskRow
 import com.qinghui.tasks.design.QhTextButton
+import com.qinghui.tasks.design.qhControlOutline
+import com.qinghui.tasks.design.qhReadableContentColor
+import com.qinghui.tasks.design.qhStructuralLine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -82,9 +88,9 @@ internal fun projectBoardColumns(
 
 @Composable
 internal fun ProjectModeControl(board: Boolean, onChange: (Boolean) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(QhSpacing.xxs)) {
-        QhChip("列表", !board, { onChange(false) })
-        QhChip("看板", board, { onChange(true) })
+    Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(QhSpacing.xxs)) {
+        QhChip("列表", !board, { onChange(false) }, variant = QhChipVariant.SingleChoice, adjacent = Canvas)
+        QhChip("看板", board, { onChange(true) }, variant = QhChipVariant.SingleChoice, adjacent = Canvas)
     }
 }
 
@@ -193,15 +199,23 @@ internal fun ProjectBoard(
                 val highlighted by remember(column, drag, targets) {
                     derivedStateOf { column.available && drag.point?.let { targets[column.id]?.contains(it) } == true }
                 }
+                val laneBackground = if (highlighted) BlueSoft else Surface
+                val laneShape = MaterialTheme.shapes.medium
+                val cardBorder = BorderStroke(QhBorder.hairline, qhControlOutline(Surface, laneBackground))
                 Column(
                     Modifier.width(224.dp).fillMaxHeight()
                         .onGloballyPositioned { targets[column.id] = it.boundsInRoot() }
-                        .background(if (highlighted) BlueSoft else Surface, MaterialTheme.shapes.medium)
+                        .background(laneBackground, laneShape)
+                        .border(QhBorder.hairline, qhStructuralLine(), laneShape)
                         .padding(QhSpacing.sm)
                         .testTag("board-column-${column.id}"),
                 ) {
                     Text(column.name, color = Ink, style = MaterialTheme.typography.titleMedium)
-                    Text("${cards.size} 项", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "${cards.size} 项",
+                        color = qhReadableContentColor(MutedStrong, laneBackground),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                     LazyColumn(
                         Modifier.weight(1f),
                         horizontalAlignment = androidx.compose.ui.Alignment.Start,
@@ -213,9 +227,9 @@ internal fun ProjectBoard(
                                 modifier = Modifier.testTag("board-card-${card.id}").planningDrag(card, drag) { task, point ->
                                     columns.firstOrNull { targets[it.id]?.contains(point) == true }?.let { move(task, it) }
                                 },
-                                shape = MaterialTheme.shapes.medium,
+                                shape = laneShape,
                                 color = Surface,
-                                border = BorderStroke(QhBorder.hairline, Line),
+                                border = cardBorder,
                             ) {
                                 Column {
                                     QhTaskRow(
