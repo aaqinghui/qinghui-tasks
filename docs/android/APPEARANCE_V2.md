@@ -40,7 +40,7 @@
 | `templates` | `templates` | 普通清单 → 清单模板／保存为模板，`ListTemplateHost` 与套用表单同作用域。选中模板后在列表内显示目标表单。按区块规则定位并滚动至表单，返回先收起表单 |
 | `archive` | `archive` | 侧栏及设置 → 已完成，`CompletedTasksArchiveScreen` 分本周和更早日期。验证已有完成任务打开，取消完成仍可撤销 |
 | `trash` | `trash` | 侧栏 → 最近删除，`RecentlyDeletedScreen` 展示项目、来源及恢复。原清单不可用时在同一列表内显示恢复目标区块，按规则定位并滚动到目标，返回先收起选择 |
-| `settings` | `settings` | 侧栏 → 设置，`AppSettingsScreen` 编排外观与导航、账号与数据。验证子页返回原设置页面 |
+| `settings` | `settings` | 底栏 → 我的或侧栏 → 设置，共享 `SettingsHome` 编排偏好设置、账号与数据。验证子页返回原入口 |
 | `sync` | `sync` | 设置 → 同步与备份，`QhSyncSettings` 编排状态、服务与恢复。验证本地入口和弹层返回 |
 | `account` | `account` | 同步与备份 → 清辉服务器，`QhSyncServerSettings` 编排账号、服务器和本机自动同步。生产页无远端设备会话管理 |
 | `backup` | `backup` | 同步与备份 → S3，`QhS3Settings` 编排远端字段和本次同步状态。备份文件选取由 Android 提供 |
