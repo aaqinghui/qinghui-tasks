@@ -44,9 +44,8 @@ class TaskRepository(
         rows: List<Task>,
         observedLocal: List<Task>,
         deleteIds: Set<String>,
-        acknowledgedHttpIds: Set<String> = emptySet(),
     ) = withContext(Dispatchers.IO) {
-        database.applySyncResult(rows, observedLocal, deleteIds, acknowledgedHttpIds)
+        database.applySyncResult(rows, observedLocal, deleteIds)
         if (rows.isNotEmpty() || deleteIds.isNotEmpty()) TaskEvents.notifyChanged(appContext)
     }
 

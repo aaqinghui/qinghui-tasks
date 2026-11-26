@@ -341,12 +341,12 @@ class TaskDatabase(
         val current = findById(db, entry.taskId)
         if (current != null) {
             val edited = current.updatedAt != entry.editedAt
-            val preserve = edited || remote.deleted ||
-                (entry.operation == "restore" && !current.sameRestoredContent(remote))
+            val hasPendingRestoreContent = entry.operation == "restore" && !current.sameRestoredContent(remote)
+            val preserve = edited || remote.deleted || hasPendingRestoreContent
             val row = when {
                 !preserve -> remote
                 (!current.deleted && remote.deleted && entry.operation != "delete") ||
-                    (edited && remote.serverVersion > entry.baseVersion + 1) ->
+                    ((edited || hasPendingRestoreContent) && remote.serverVersion > entry.baseVersion + 1) ->
                     current.copy(httpConflictRemoteJson = remote.httpRemoteJson, httpConflictRemoteDeleted = remote.deleted)
                 else -> current.copy(
                     serverVersion = remote.serverVersion,
@@ -504,7 +504,6 @@ class TaskDatabase(
         rows: List<Task>,
         observedLocal: List<Task>,
         deleteIds: Set<String>,
-        acknowledgedHttpIds: Set<String> = emptySet(),
     ) {
         val observedById = observedLocal.associateBy { it.id }
         writableDatabase.beginTransaction()
@@ -512,21 +511,7 @@ class TaskDatabase(
             rows.forEach { row ->
                 val observed = observedById[row.id]
                 val current = findById(writableDatabase, row.id)
-                // Keep edits made on this device while the network sync was in flight.
-                if (current != observed) {
-                    if (row.id in acknowledgedHttpIds && observed != null && current != null &&
-                        current.dirty && !current.hasHttpSyncConflict && current.serverVersion == observed.serverVersion &&
-                        row.serverVersion == observed.serverVersion + 1
-                    ) {
-                        val version = ContentValues().apply {
-                            put("server_version", row.serverVersion)
-                            put("server_revision", row.serverRevision)
-                            put("http_remote_json", row.httpRemoteJson)
-                        }
-                        writableDatabase.update("tasks", version, "id = ?", arrayOf(row.id))
-                    }
-                    return@forEach
-                }
+                if (current != observed) return@forEach
                 writableDatabase.insertWithOnConflict("tasks", null, row.toValues(), SQLiteDatabase.CONFLICT_REPLACE)
             }
             deleteIds.forEach { id ->

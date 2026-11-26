@@ -240,7 +240,9 @@ object TaskBackup {
             completed = optBoolean("completed", false),
             completedAt = if (optBoolean("completed", false)) {
                 if (has("completedAt")) taskTimestamp(opt("completedAt"))
-                else taskTimestamp(remote.opt("completedTime")) ?: taskTimestamp(baseline.opt("completedTime"))
+                else runCatching { JSONObject(optString("httpRemoteJson")).opt("completedAt") }
+                    .getOrNull().let(::taskTimestamp)
+                    ?: taskTimestamp(remote.opt("completedTime")) ?: taskTimestamp(baseline.opt("completedTime"))
             } else null,
             pinned = optBoolean("pinned", false),
             sortOrder = parseTaskSortOrder(opt("sortOrder")) ?: parseTaskSortOrder(opt("sort")) ?: 0L,

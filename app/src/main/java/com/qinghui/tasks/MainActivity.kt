@@ -1213,7 +1213,7 @@ private fun QinghuiApp(
                             taskTab.name, selectedProjectId, selectedCategory, selectedTagId, selectedFolderId,
                             selectedDate, activeFilterId, selectedPriority, selectedDateScope.name, query.isNotBlank().toString(),
                         ).joinToString("|")
-                        if (board && boardProject != null) {
+                        if (board) {
                             val pendingColumns = planning.overview?.metadataEdits?.firstOrNull {
                                 it.key.kind == com.qinghui.tasks.data.OrganizerKind.BoardColumns && it.key.id == boardProject.id
                             }
