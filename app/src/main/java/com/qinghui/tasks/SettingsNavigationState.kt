@@ -15,6 +15,15 @@ internal enum class SettingsDestination {
     ExternalCalendars,
 }
 
+internal data class SettingsChildPage(val parent: SettingsDestination, val child: SettingsDestination)
+
+internal val SettingsNavigationState.childPage: SettingsChildPage?
+    get() = when (val child = current) {
+        SettingsDestination.Appearance, SettingsDestination.MainTabs, SettingsDestination.CalendarDisplay,
+        SettingsDestination.CompletedOptions, SettingsDestination.ExternalCalendars -> SettingsChildPage(stack.first(), child)
+        else -> null
+    }
+
 internal sealed interface SettingsNavigationAction {
     data class OpenHomeItem(val destination: SettingsDestination, val fromProfile: Boolean = false) : SettingsNavigationAction
     data object OpenSettings : SettingsNavigationAction

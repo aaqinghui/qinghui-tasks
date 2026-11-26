@@ -27,6 +27,9 @@ import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskBackup
 import com.qinghui.tasks.data.TaskBackupPayload
 import com.qinghui.tasks.design.QhAlertDialog as AlertDialog
+import com.qinghui.tasks.design.QhChildPageHost
+import com.qinghui.tasks.design.QhChildPageMotion
+import com.qinghui.tasks.design.qhChildPageParent
 import com.qinghui.tasks.design.QhBackupMergeDialog
 import com.qinghui.tasks.design.QhS3Settings
 import com.qinghui.tasks.design.QhSyncConflictDialog
@@ -48,8 +51,13 @@ internal class SettingsShellHostState(
     var navigation by mutableStateOf(initialNavigation)
         private set
 
+    val childMotion = QhChildPageMotion(initialNavigation.childPage)
+
     fun dispatch(action: SettingsNavigationAction) {
-        navigation = navigation.reduce(action)
+        val next = navigation.reduce(action)
+        if (next == navigation) return
+        next.childPage?.let(childMotion::open)
+        navigation = next
     }
 }
 
@@ -75,6 +83,7 @@ internal fun SettingsShellHost(
     httpSettings: HttpSettingsStore,
     conflictTasks: List<Task>,
     externalCalendarController: ExternalCalendarController,
+    coveredByArchive: Boolean,
     onOpenCompletedTasks: () -> Unit,
     onRefreshConflicts: suspend () -> Unit,
 ) {
@@ -209,62 +218,67 @@ internal fun SettingsShellHost(
         )
     }
 
+    val motion = state.childMotion
     PageTransition(visible = navigation.rootVisible) {
         QhAppearanceScene("settings") {
             SettingsHome(
                 profile = false, sync = syncUi,
-                modifier = Modifier.hidePlanningPageBackground(navigation.current != SettingsDestination.Root),
+                modifier = Modifier.qhChildPageParent(motion, motion.displayed?.parent == SettingsDestination.Root)
+                    .hidePlanningPageBackground(navigation.current != SettingsDestination.Root),
+                restoreShortcut = motion.returnedFrom?.takeIf { it.parent == SettingsDestination.Root }?.child,
+                onFocusRestored = motion::focusRestored,
                 onNavigate = drawerPageBack(DrawerPage.Settings) { state.dispatch(SettingsNavigationAction.CloseSettings) },
                 onOpen = { state.dispatch(SettingsNavigationAction.OpenHomeItem(it)) },
             )
         }
     }
 
-    val detail = navigation.current
-    if (detail == SettingsDestination.MainTabs || detail == SettingsDestination.CalendarDisplay ||
-        detail == SettingsDestination.CompletedOptions
-    ) {
-        QhAppearanceScene("settings") {
-            SettingsOptionsScreen(
-                destination = detail, settings = appSettings,
-                onBack = { state.dispatch(SettingsNavigationAction.Back) },
-                onMainTabsChanged = { scope.launch { appPreferences.setMainTabs(it) } },
-                onCompletedModeChanged = { scope.launch { appPreferences.setCompletedTasksMode(it) } },
-                onCalendarMaxTasksChanged = { scope.launch { appPreferences.setCalendarMaxTasksPerDay(it) } },
-                onCalendarTitleCharsChanged = { scope.launch { appPreferences.setCalendarTitleChars(it) } },
-                onCalendarTaskTextSizeChanged = { scope.launch { appPreferences.setCalendarTaskTextSize(it) } },
-                onOpenCompletedTasks = onOpenCompletedTasks,
-            )
-        }
+    val goBack = {
+        if (state.navigation.childPage != null) state.dispatch(SettingsNavigationAction.Back)
     }
-
-    if (navigation.current == SettingsDestination.Appearance) {
-        QhAppearanceScene("appearance") {
-            AppearanceSettingsScreen(
-                settings = appSettings,
-                onBack = { state.dispatch(SettingsNavigationAction.Back) },
-                applyAppearance = appPreferences::applyAppearance,
-                saveDisplay = { change, onFailure ->
-                    scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
-                        try {
-                            appPreferences.updateDisplay(change)
-                        } catch (_: java.io.IOException) {
-                            onFailure()
+    QhChildPageHost(motion, navigation.childPage, handleBack = !coveredByArchive, onBack = goBack) { page ->
+        when (val detail = page.child) {
+            SettingsDestination.MainTabs, SettingsDestination.CalendarDisplay,
+            SettingsDestination.CompletedOptions -> QhAppearanceScene("settings") {
+                SettingsOptionsScreen(
+                    destination = detail, settings = appSettings,
+                    onBack = goBack,
+                    onMainTabsChanged = { scope.launch { appPreferences.setMainTabs(it) } },
+                    onCompletedModeChanged = { scope.launch { appPreferences.setCompletedTasksMode(it) } },
+                    onCalendarMaxTasksChanged = { scope.launch { appPreferences.setCalendarMaxTasksPerDay(it) } },
+                    onCalendarTitleCharsChanged = { scope.launch { appPreferences.setCalendarTitleChars(it) } },
+                    onCalendarTaskTextSizeChanged = { scope.launch { appPreferences.setCalendarTaskTextSize(it) } },
+                    onOpenCompletedTasks = onOpenCompletedTasks,
+                )
+            }
+            SettingsDestination.Appearance -> QhAppearanceScene("appearance") {
+                AppearanceSettingsScreen(
+                    settings = appSettings,
+                    onBack = goBack,
+                    applyAppearance = appPreferences::applyAppearance,
+                    saveDisplay = { change, onFailure ->
+                        scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                            try {
+                                appPreferences.updateDisplay(change)
+                            } catch (_: java.io.IOException) {
+                                onFailure()
+                            }
                         }
-                    }
-                },
+                    },
+                )
+            }
+            SettingsDestination.ExternalCalendars -> ExternalCalendarPageHost(
+                controller = externalCalendarController,
+                serverConfigured = httpSettings.isConfigured(),
+                onBack = goBack,
             )
+            else -> error("Unexpected full-screen settings child: $detail")
         }
     }
 
-    ExternalCalendarPageHost(
-        visible = navigation.externalCalendarsVisible,
-        controller = externalCalendarController,
-        serverConfigured = httpSettings.isConfigured(),
-        onBack = { state.dispatch(SettingsNavigationAction.Back) },
-    )
+    ExternalCalendarEventHost(externalCalendarController)
 
-    if (detail == SettingsDestination.About) {
+    if (navigation.current == SettingsDestination.About) {
         AlertDialog(
             onDismissRequest = { state.dispatch(SettingsNavigationAction.Back) },
             title = { Text("关于清辉清单", fontWeight = FontWeight.Bold) },

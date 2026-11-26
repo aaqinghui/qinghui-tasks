@@ -1,5 +1,6 @@
 package com.qinghui.tasks
 
+import com.qinghui.tasks.design.qhChildPageParent
 import com.qinghui.tasks.design.qhFabShape
 import android.Manifest
 import android.content.BroadcastReceiver
@@ -1153,7 +1154,7 @@ private fun QinghuiApp(
         } },
     ) {
     Scaffold(
-        modifier = Modifier.hidePlanningPageBackground(
+        modifier = Modifier.qhChildPageParent(settingsShellState.childMotion, settingsShellState.childMotion.displayed?.parent == SettingsDestination.Profile).hidePlanningPageBackground(
             planning.hasOpenPage || templates.browsing || globalSearchVisible || settingsShellState.navigation.isOpen || showCompletedTasks,
         ),
         containerColor = Canvas,
@@ -1227,6 +1228,8 @@ private fun QinghuiApp(
                 QhAppearanceScene(sectionScene(activeSection)) { when (activeSection) {
                     MainSection.Profile -> SettingsHome(
                         profile = true, sync = syncUi,
+                        restoreShortcut = settingsShellState.childMotion.returnedFrom?.takeIf { it.parent == SettingsDestination.Profile }?.child,
+                        onFocusRestored = settingsShellState.childMotion::focusRestored,
                         onNavigate = { scope.launch { drawerState.open() } },
                         onOpen = { settingsShellState.dispatch(SettingsNavigationAction.OpenHomeItem(it, fromProfile = true)) },
                     )
@@ -1697,7 +1700,7 @@ private fun QinghuiApp(
         httpSettings = httpSettings,
         conflictTasks = conflictTasks,
         externalCalendarController = externalCalendarController,
-        onOpenCompletedTasks = { showCompletedTasks = true },
+        coveredByArchive = showCompletedTasks, onOpenCompletedTasks = { showCompletedTasks = true },
         onRefreshConflicts = {
             conflictTasks = repository.all(includeDeleted = true).filter { it.hasAnySyncConflict }
         },

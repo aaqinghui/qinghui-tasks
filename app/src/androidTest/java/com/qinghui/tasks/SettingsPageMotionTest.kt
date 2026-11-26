@@ -1,0 +1,103 @@
+package com.qinghui.tasks
+
+import androidx.activity.BackEventCompat
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.qinghui.tasks.design.QhChildPageHost
+import com.qinghui.tasks.design.QhChildPageMotion
+import com.qinghui.tasks.design.qhChildPageParent
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class SettingsPageMotionTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun pushAndPredictiveReturnShareTheSameTwoPositions() = verify(LayoutDirection.Ltr)
+
+    @Test fun rightToLeftMirrorsBothPagesAndCancellationKeepsTheChild() = verify(LayoutDirection.Rtl)
+
+    private fun verify(direction: LayoutDirection) {
+        val motion = QhChildPageMotion<String>(null)
+        var destination by mutableStateOf<String?>(null)
+        var popped = 0
+        lateinit var parent: LayoutCoordinates
+        lateinit var child: LayoutCoordinates
+        compose.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize().qhChildPageParent(motion, motion.displayed != null)
+                        .onGloballyPositioned { parent = it })
+                    QhChildPageHost(motion, destination, handleBack = true, onBack = {
+                        popped++
+                        destination = null
+                    }) {
+                        Box(Modifier.fillMaxSize().onGloballyPositioned { child = it })
+                    }
+                }
+            }
+        }
+        val sign = if (direction == LayoutDirection.Ltr) 1f else -1f
+        fun assertLayers(progress: Float) = compose.runOnIdle {
+            val width = parent.size.width.toFloat()
+            assertEquals(-sign * width * progress / 4f, parent.localToRoot(Offset.Zero).x, 2f)
+            assertEquals(sign * width * (1f - progress), child.localToRoot(Offset.Zero).x, 2f)
+        }
+        val dispatcher = compose.activity.onBackPressedDispatcher
+        fun gesture(fraction: Float) = BackEventCompat(0f, 400f, fraction, BackEventCompat.EDGE_LEFT)
+
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { motion.open("child"); destination = "child" }
+        compose.mainClock.advanceTimeBy(96)
+        val partial = compose.runOnIdle { motion.progress.value }
+        assertTrue("Expected an intermediate push frame, got $partial", partial > 0f && partial < 1f)
+        assertLayers(partial)
+        compose.mainClock.advanceTimeBy(400)
+        assertLayers(1f)
+        compose.mainClock.autoAdvance = true
+        compose.runOnIdle { dispatcher.dispatchOnBackStarted(gesture(0f)) }
+        compose.runOnIdle { dispatcher.dispatchOnBackProgressed(gesture(0.6f)) }
+        compose.waitUntil(4_000) { kotlin.math.abs(motion.progress.value - 0.4f) < 0.005f }
+        assertLayers(0.4f)
+        compose.runOnIdle { dispatcher.dispatchOnBackProgressed(gesture(0.2f)) }
+        compose.waitUntil(4_000) { kotlin.math.abs(motion.progress.value - 0.8f) < 0.005f }
+        assertLayers(0.8f)
+        compose.runOnIdle { dispatcher.dispatchOnBackCancelled() }
+        compose.waitForIdle()
+        assertLayers(1f)
+        compose.runOnIdle { assertEquals(0, popped); assertEquals("child", destination) }
+
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { dispatcher.onBackPressed() }
+        compose.mainClock.advanceTimeBy(96)
+        val reverse = compose.runOnIdle { motion.progress.value }
+        assertTrue("Expected an intermediate return frame, got $reverse", reverse > 0f && reverse < 1f)
+        assertLayers(reverse)
+        compose.mainClock.advanceTimeBy(400)
+        compose.runOnIdle {
+            assertEquals(1, popped)
+            assertNull(motion.displayed)
+            assertNotNull(motion.returnedFrom)
+            assertEquals(0f, parent.localToRoot(Offset.Zero).x, 1f)
+        }
+        compose.mainClock.autoAdvance = true
+    }
+}

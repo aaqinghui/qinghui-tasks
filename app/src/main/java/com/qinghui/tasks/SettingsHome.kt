@@ -19,6 +19,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +76,8 @@ internal fun SettingsHome(
     onNavigate: () -> Unit,
     onOpen: (SettingsDestination) -> Unit,
     modifier: Modifier = Modifier,
+    restoreShortcut: SettingsDestination? = null,
+    onFocusRestored: () -> Unit = {},
 ) {
     val order = qhOrder("settings", listOf("display", "account"))
     val account = sync.accountDisplayName.ifBlank { sync.accountEmail }
@@ -117,14 +123,19 @@ internal fun SettingsHome(
             for (group in order) item(group) {
                 val preferences = group == "display"
                 SettingsSectionTitle(if (preferences) "偏好设置" else "账号与数据")
-                SettingsShortcutGrid(if (preferences) preferenceItems else dataItems, onOpen)
+                SettingsShortcutGrid(if (preferences) preferenceItems else dataItems, onOpen, restoreShortcut, onFocusRestored)
             }
         }
     }
 }
 
 @Composable
-private fun SettingsShortcutGrid(items: List<Pair<SettingsDestination, ImageVector>>, onOpen: (SettingsDestination) -> Unit) {
+private fun SettingsShortcutGrid(
+    items: List<Pair<SettingsDestination, ImageVector>>,
+    onOpen: (SettingsDestination) -> Unit,
+    restoreShortcut: SettingsDestination?,
+    onFocusRestored: () -> Unit,
+) {
     val rowStyle = qhStyle(QhRole.Row)
     val fontScale = LocalDensity.current.fontScale
     SettingsSurface {
@@ -134,9 +145,14 @@ private fun SettingsShortcutGrid(items: List<Pair<SettingsDestination, ImageVect
                 for (line in items.chunked(columns)) {
                     Row(Modifier.fillMaxWidth()) {
                         for ((destination, icon) in line) {
+                            val focus = remember(destination) { FocusRequester() }
+                            if (restoreShortcut == destination) LaunchedEffect(destination) {
+                                focus.requestFocus()
+                                onFocusRestored()
+                            }
                             Column(
                                 Modifier.weight(1f).heightIn(min = QhControl.minTouch)
-                                    .clip(rowStyle.shape(QhRadius.sm)).clickable(role = Role.Button) { onOpen(destination) }
+                                    .clip(rowStyle.shape(QhRadius.sm)).focusRequester(focus).clickable(role = Role.Button) { onOpen(destination) }
                                     .padding(horizontal = QhSpacing.xxs, vertical = rowStyle.space(QhSpacing.sm)),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(QhSpacing.xs),
