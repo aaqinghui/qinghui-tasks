@@ -55,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.text.KeyboardOptions
+import com.qinghui.tasks.DisplayChange
 import com.qinghui.tasks.AppSettings
 import com.qinghui.tasks.AppTextSize
 import com.qinghui.tasks.Canvas
@@ -92,6 +93,7 @@ internal fun AppearanceSettingsScreen(
     settings: AppSettings,
     onBack: () -> Unit,
     applyAppearance: suspend (AppearanceConfig, AppTextSize, Boolean) -> Unit,
+    saveDisplay: (DisplayChange, () -> Unit) -> Unit,
 ) {
     val context = LocalContext.current
     val catalog = remember(context) { AppearanceCatalog.get(context) }
@@ -101,8 +103,7 @@ internal fun AppearanceSettingsScreen(
     }
     val applied = settings.appearance
     var draft by rememberSaveable(stateSaver = draftSaver) { mutableStateOf(applied) }
-    var textSize by rememberSaveable { mutableStateOf(settings.textSize) }
-    var dynamicColor by rememberSaveable { mutableStateOf(settings.dynamicColor) }
+    var useImportedBrand by rememberSaveable { mutableStateOf(false) }
     var page by rememberSaveable { mutableStateOf<String?>(null) }
     var role by rememberSaveable { mutableStateOf<String?>(null) }
     var previewScene by rememberSaveable { mutableStateOf("editor") }
@@ -122,6 +123,14 @@ internal fun AppearanceSettingsScreen(
         error = failed
     }
 
+    fun changeDisplay(change: DisplayChange) {
+        message = ""
+        if (change.mode != null) draft = draft.copy(mode = change.mode)
+        if (change.brand != null) draft = draft.copy(brand = change.brand)
+        if (change.dynamicColor != null) useImportedBrand = false
+        saveDisplay(change) { feedback("未能保存外观，请重试。", true) }
+    }
+
     fun export() {
         rulesText = codec.write(draft)
         rulesTooLarge = false
@@ -132,7 +141,7 @@ internal fun AppearanceSettingsScreen(
         try {
             val imported = codec.read(rulesText)
             draft = imported
-            if (imported.brand != null) dynamicColor = false
+            useImportedBrand = imported.brand != null
             focus.clearFocus()
             feedback("规则已载入草稿。")
         } catch (invalid: AppearanceFormatException) {
@@ -146,7 +155,8 @@ internal fun AppearanceSettingsScreen(
         saving = true
         scope.launch {
             try {
-                applyAppearance(draft, textSize, dynamicColor)
+                applyAppearance(draft, settings.textSize, settings.dynamicColor && !useImportedBrand)
+                useImportedBrand = false
                 feedback("外观已应用。")
             } catch (_: IOException) {
                 feedback("未能保存外观，请重试。", true)
@@ -159,7 +169,8 @@ internal fun AppearanceSettingsScreen(
     BackHandler(enabled = saving) {}
     val actionsAtTop = qhLayout(QhLayout.Actions) == "top"
     val groups = qhOrder("appearance", listOf("group1", "group2", "group3"))
-    val hasChanges = draft != applied || textSize != settings.textSize || dynamicColor != settings.dynamicColor
+    val hasChanges = draft != applied || (useImportedBrand && settings.dynamicColor)
+    val showRuleActions = advancedExpanded || rulesExpanded
     val actions: @Composable () -> Unit = {
         Surface(color = com.qinghui.tasks.Surface) {
             FlowRow(
@@ -181,7 +192,7 @@ internal fun AppearanceSettingsScreen(
                 QhTopAppBar(
                     title = { Text("外观", fontWeight = FontWeight.Bold) },
                     actions = {
-                        if (actionsAtTop) QhTextButton(onClick = ::apply, enabled = hasChanges && !saving) { Text("应用") }
+                        if (showRuleActions && actionsAtTop) QhTextButton(onClick = ::apply, enabled = hasChanges && !saving) { Text("应用") }
                     },
                     navigationIcon = {
                         QhIconButton(onClick = onBack, enabled = !saving) {
@@ -200,7 +211,7 @@ internal fun AppearanceSettingsScreen(
                     color = if (error) HighRed else MutedStrong,
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                if (!actionsAtTop) actions() else QhTextButton(
+                if (showRuleActions && !actionsAtTop) actions() else if (showRuleActions) QhTextButton(
                     onClick = { preview = true }, enabled = !saving, modifier = Modifier.fillMaxWidth(),
                 ) { Text("预览草稿") }
             }
@@ -219,28 +230,27 @@ internal fun AppearanceSettingsScreen(
                             SettingsSurface {
                                 Column(Modifier.padding(QhSpacing.sm), verticalArrangement = Arrangement.spacedBy(QhSpacing.xs)) {
                                     Text("显示模式", style = MaterialTheme.typography.titleSmall)
-                                    AppearanceChoices(ThemeMode.entries, draft.mode ?: settings.themeMode, ThemeMode::title) {
-                                        draft = draft.copy(mode = it)
+                                    AppearanceChoices(ThemeMode.entries, settings.themeMode, ThemeMode::title) {
+                                        changeDisplay(DisplayChange(mode = it))
                                     }
                                     Text("字体大小", style = MaterialTheme.typography.titleSmall)
-                                    AppearanceChoices(AppTextSize.entries, textSize, AppTextSize::title) { textSize = it }
+                                    AppearanceChoices(AppTextSize.entries, settings.textSize, AppTextSize::title) { changeDisplay(DisplayChange(textSize = it)) }
                                     Text("品牌配色", style = MaterialTheme.typography.titleSmall)
                                     AppearanceChoices(
-                                        ThemePalette.entries, (draft.brand ?: settings.themePalette).takeUnless { dynamicColor }, ThemePalette::title,
+                                        ThemePalette.entries, settings.themePalette.takeUnless { settings.dynamicColor }, ThemePalette::title,
                                         maxColumns = 2,
                                         leading = { palette ->
                                             Box(Modifier.size(QhSpacing.lg).background(palette.brandSwatch, CircleShape))
                                         },
                                     ) {
-                                        draft = draft.copy(brand = it)
-                                        dynamicColor = false
+                                        changeDisplay(DisplayChange(brand = it, dynamicColor = false))
                                     }
                                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                         Text("动态取色", Modifier.weight(1f))
                                         QhSwitch(
-                                            checked = dynamicColor,
+                                            checked = settings.dynamicColor,
                                             enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
-                                            onCheckedChange = { dynamicColor = it },
+                                            onCheckedChange = { changeDisplay(DisplayChange(dynamicColor = it)) },
                                         )
                                     }
                                 }
@@ -294,7 +304,7 @@ internal fun AppearanceSettingsScreen(
                                 if (draft.mode != null) QhTextButton(onClick = { draft = draft.copy(mode = null) }) {
                                     Text("规则沿用本机模式")
                                 }
-                                if (draft.brand != null) QhTextButton(onClick = { draft = draft.copy(brand = null) }) {
+                                if (draft.brand != null) QhTextButton(onClick = { draft = draft.copy(brand = null); useImportedBrand = false }) {
                                     Text("规则沿用本机配色")
                                 }
                             }
@@ -314,7 +324,7 @@ internal fun AppearanceSettingsScreen(
         }
     }
     if (preview) AppearanceDraftPreview(
-        draft, settings.themeMode, settings.themePalette, textSize, dynamicColor,
+        draft, settings.themeMode, settings.themePalette, settings.textSize, settings.dynamicColor && !useImportedBrand,
         previewScene, { previewScene = it },
     ) { preview = false }
 }

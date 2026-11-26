@@ -131,14 +131,31 @@ class AppearanceInteractionTest {
         compose.onNodeWithText("深色").performClick().assertIsSelected()
         compose.onNodeWithText("大号").performClick().assertIsSelected()
         compose.onNodeWithText("海松青").performClick().assertIsSelected()
-        assertNull(readSettings().appearance.brand)
-        compose.onNodeWithText("应用").performClick()
+        compose.onNodeWithText("应用").assertDoesNotExist()
         compose.waitUntil(5_000) { readSettings().themePalette == ThemePalette.Ocean }
         assertEquals(ThemeMode.Dark, readSettings().themeMode)
         assertEquals(AppTextSize.Large, readSettings().textSize)
         compose.onNodeWithContentDescription("返回").performClick()
         compose.onNodeWithTag("nav-Profile").assertIsSelected()
         compose.onNodeWithText("底栏页面").assertIsDisplayed()
+    }
+
+    @Test
+    fun changingBasicAppearanceLeavesImportedLayoutInDraftUntilApplied() {
+        openAppearance()
+        val list = compose.onNodeWithTag("appearance-list")
+        list.performScrollToNode(hasText("主题规则"))
+        compose.onNodeWithText("主题规则").performClick()
+        list.performScrollToNode(hasTestTag("appearance-rules"))
+        compose.onNodeWithTag("appearance-rules").performTextReplacement("""{"version":2,"preset":"compact"}""")
+        compose.onNodeWithText("导入到草稿").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        list.performScrollToNode(hasText("深色"))
+        compose.onNodeWithText("深色").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntil(5_000) { readSettings().themeMode == ThemeMode.Dark }
+        assertEquals("calm", readSettings().appearance.preset)
+        compose.onNodeWithContentDescription("返回").performClick()
+        assertEquals("calm", readSettings().appearance.preset)
+        assertEquals(ThemeMode.Dark, readSettings().themeMode)
     }
 
     private fun readSettings(): AppSettings = runBlocking { preferences.settings.first() }

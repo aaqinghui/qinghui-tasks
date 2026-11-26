@@ -121,6 +121,13 @@ private val Context.appSettingsDataStore by preferencesDataStore(
     produceMigrations = { listOf(ProfileSettingsMigration(it)) },
 )
 
+internal data class DisplayChange(
+    val mode: ThemeMode? = null,
+    val brand: ThemePalette? = null,
+    val textSize: AppTextSize? = null,
+    val dynamicColor: Boolean? = null,
+)
+
 internal class AppPreferences(context: Context) {
     private val appContext = context.applicationContext
     private val store = appContext.appSettingsDataStore
@@ -171,6 +178,23 @@ internal class AppPreferences(context: Context) {
             ))
         }
     }.flowOn(Dispatchers.IO)
+
+    suspend fun updateDisplay(change: DisplayChange) {
+        store.edit { prefs ->
+            if (change.mode != null || change.brand != null) {
+                val existing = prefs[Keys.APPLIED_APPEARANCE]?.let { raw ->
+                    try { appearanceCodec.read(raw) } catch (_: AppearanceFormatException) { null }
+                } ?: defaultAppearance
+                val next = existing.copy(mode = change.mode ?: existing.mode, brand = change.brand ?: existing.brand)
+                prefs[Keys.APPLIED_APPEARANCE] = appearanceCodec.write(next)
+            }
+            change.mode?.let { prefs[Keys.THEME_MODE] = it.name }
+            change.brand?.let { prefs[Keys.THEME_PALETTE] = it.name }
+            change.textSize?.let { prefs[Keys.TEXT_SIZE] = it.name }
+            change.dynamicColor?.let { prefs[Keys.DYNAMIC_COLOR] = it }
+        }
+        refreshAppearanceWidgets(appContext)
+    }
 
     suspend fun applyAppearance(config: AppearanceConfig, textSize: AppTextSize, dynamicColor: Boolean) {
         store.edit { preferences ->

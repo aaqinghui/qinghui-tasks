@@ -244,6 +244,15 @@ internal fun SettingsShellHost(
                 settings = appSettings,
                 onBack = { state.dispatch(SettingsNavigationAction.Back) },
                 applyAppearance = appPreferences::applyAppearance,
+                saveDisplay = { change, onFailure ->
+                    scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                        try {
+                            appPreferences.updateDisplay(change)
+                        } catch (_: java.io.IOException) {
+                            onFailure()
+                        }
+                    }
+                },
             )
         }
     }
