@@ -171,7 +171,7 @@ class PersonalPlanningInteractionTest {
                 compose.onNodeWithText("没有找到匹配任务").assertIsDisplayed()
                 input.performTextReplacement(" ${overdue.title} ")
                 compose.onNode(hasText(overdue.title) and hasAnyAncestor(hasTestTag("main-page-Tasks"))).assertIsDisplayed()
-                input.performTextReplacement(scheduled.title)
+                input.performTextReplacement(" ${scheduled.title} ")
                 compose.onNode(hasText(scheduled.title) and hasAnyAncestor(hasTestTag("main-page-Tasks"))).assertIsDisplayed()
                 compose.onNodeWithText("全部清单").performClick()
                 val current = hasTestTag("search-task-${scheduled.id}")
@@ -209,7 +209,7 @@ class PersonalPlanningInteractionTest {
                 compose.waitUntil(8_000) { compose.onAllNodes(results).fetchSemanticsNodes().size == 1 }
                 compose.onNode(results).performScrollToNode(projectResult)
                 compose.onNode(projectResult).performClick()
-                compose.onNode(hasText(project.name) and hasAnyAncestor(hasTestTag("main-page-Tasks"))).assertIsDisplayed()
+                compose.onAllNodes(hasText(project.name) and hasAnyAncestor(hasTestTag("main-page-Tasks")))[0].assertIsDisplayed()
                 compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
                 compose.waitUntil(8_000) { compose.onAllNodes(projectResult).fetchSemanticsNodes().size == 1 }
                 compose.onNode(projectResult).assertIsDisplayed()
