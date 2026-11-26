@@ -731,3 +731,38 @@ Release APK SHA-256 为
 - 年历截图暴露深色三点图标混入黑色默认值，以及切换预览时的系统栏着色差异。`34bda64` 修正图标与预览系统栏，七个 Gradle 目标通过。该提交的独立签名候选位于 `<artifact-root>/android/artifacts/qinghui/1.4.3-27-handoff/清辉清单试用-1.4.3-27-34bda64.apk`，SHA-256 为 `32e7b66b2ec517da8419b71356d2ab9a3d7cba829b46b1644040c4a94c35153d`。包名和签名证书沿用上表。
 - 移交时取消剩余安装和测试，候选 `34bda64` 的覆盖和画面复核待补。500 条任务的 Release 黑盒性能用例未启动，本轮没有点击延迟和帧 P95。看板、模板、恢复目标和桌面小组件的实机走查待补。
 - `emulator-5588` 保持运行，交还负责人控制。设备上仍是 SHA `c8d44ebc…` 的首轮 27，已无本轮控制脚本。
+
+## Android 1.4.5（29）任务编辑、空分组和每周回顾
+
+试用包从界面提交 `499053c`、版本提交 `8ad483b` 构建。签名包、四页实装对照及设备原始记录在 `<artifact-root>/android/artifacts/qinghui/1.4.5-29/`。使用独立 `emulator-5588`（API 36，1170×2532，480 dpi，逻辑宽 390dp）和合成任务。以下是从签名试用包正常入口完成的检查。
+
+| 入口 | 实际结果 | 本地证据 |
+| --- | --- | --- |
+| 从已发的 28 号包覆盖安装 | 首次安装时间相同，原合成任务可打开。设备安装文件和回读的飞书附件均为 SHA-256 `71b0d7abdd2d6638f15cab4d756d935913d87d9282acdd17d275721177e7dcdc`。 | `evidence/upgrade.json`、`evidence/feishu-apk.json` |
+| 编辑、清单、旗标、更多 | 标准字号下六项常用工具在同一行。清单、优先级可原位再点收起，可在两者之间切换。更多先开小菜单，从菜单进入属性或删除确认，取消后可返回编辑。 | `evidence/editor-measurements.json`、`evidence/review-editor.png`、`evidence/review-more.png` |
+| 快速录入、矩阵筛选和侧栏 | 快速录入的清单、优先级和更多也可同位置点两次。无标签时筛选省去标签组，录入仍能打开首个标签的创建框。侧栏在无自建清单时直接显示管理入口。 | `evidence/quick-first-tag.png`、`evidence/quick-create-tag.png`、`evidence/review-filter.png`、`evidence/review-drawer.png` |
+| 今天与侧栏 → 每周回顾 | 星期范围按月日显示，可来回切换一周。点待跟进任务打开改期。跨月、跨年和完成日期另由 `WeeklyReviewProjectionTest` 覆盖。 | `evidence/review-weekly.png`、`evidence/review-reschedule.png` |
+| 搜索、重复规则、月历 | 搜索从空输入到命中合成任务，编辑返回后查询仍在。重复机制从说明按钮打开。浅色月视图沿用圆形选中日、轻周线、居中日期与月内展开。 | `evidence/route-search-empty.png`、`evidence/route-search-match.png`、`evidence/route-repeat-help.png`、`evidence/after-month.png` |
+| 外观与字号 | 浅色清爽、深色紧凑、200% 系统字号均检查编辑和快速录入。快速录入弹层覆盖系统栏时，浅色／深色的状态栏图标对比分别为 9.74∶1 和 20.15∶1。恢复了测试设备原字号。 | `evidence/status.json`、`evidence/compact-large-quick.png`、`evidence/compact-large-editor.png` |
+
+Debug、Trial、Release、应用器测 APK、独立黑盒测试 APK 构建通过。JVM 单测 137 项通过。Lint Debug 为 0 个错误、97 个警告和 11 条提示。页面盘点及未直接操作的范围见[安卓外观页目录](APPEARANCE_V2.md)。本轮的设备是模拟器，实体设备和实体机 TalkBack 待复核。
+
+1.4.5 的三组交互器测合计 62/63。矩阵筛选测试仍按旧提示「搜索任务」定位，实际已显示「搜索当前范围」。本版的 500 条性能基准未运行。
+
+## 1.4.6（30）反馈复验
+
+`com.qinghui.tasks.trial` 与已分发 29 同签名。在独立手势导航模拟器 `emulator-5588`（API 36、390dp 宽、3 倍像素密度）从 29 覆盖到 30。首次安装时间及合成任务保留。归档、设备安装文件与飞书收到的 APK 摘要同为 `402d9790e46135f0c58c5da77cc844af0d771a32f2467f03b0ca4da64de29451`。
+
+| 正常入口 | 在签名试用包上的观察 | 本机版本归档中的证据 |
+| --- | --- | --- |
+| 今天 → 一条任务 → 待办 | 打开已有条目后点添加才唤起输入法。标准字号下，键盘上缘与面板底缘都在 y=1623 px。完成带回草稿，关闭放弃面板内的修改。200% 字号下仍可输入、关闭和完成。 | `evidence/after-checklist-ime.png`、`evidence/after-checklist-200-ime.png`、`evidence/production-checks.json` |
+| 今天 → 普通任务行 | 同一任务的标题与勾选中心差从 48.5 px 降为 0.5 px，分类文字中心与勾选中心同高。 | `evidence/before-today.xml`、`evidence/after-today.xml` |
+| 日历 → 三点 → 视图与显示 | 从屏幕左边缘向内划一次回到一级菜单，再划一次回到月历；点菜单以外收起整组。 | `evidence/after-menu-child.png`、`evidence/after-menu-back.png`、`evidence/after-menu-closed.png` |
+| 今天 → 安排今天 | 日期本地化，候选项按清单显示。选入两条合成任务，把第二条上移并保存，重新进入后两条顺序一致，再逐条移出并保存。 | `evidence/after-plan.png`、`evidence/after-plan-order.png`、`evidence/plan-order.json` |
+| 侧栏 → 目的页 → 系统边缘返回 | 收集箱、今天、未来 7 天、已完成、最近删除、设置、管理、工作、学习、生活、所有任务、搜索共 12 个入口返回同一位置。搜索输入先退键盘。外观先退设置，再回侧栏。200% 字号下管理行返回同高。另在 390 × 504dp 窗口实际向下滚动了 398 px 才看到管理项，进入并返回后行上缘均为 y=1311 px。录屏包含管理页推进和侧栏推回的中间帧。 | `evidence/drawer-progress.json`、`evidence/drawer-scroll-200.json`、`evidence/drawer-scroll-position.json`、`evidence/drawer-motion.mp4` |
+
+本机归档在 `<artifact-root>/android/artifacts/qinghui/1.4.6-30/`。设计依据和后续页面开工的检查项见[侧栏、输入与任务行规则](../DESIGN.md#navigation-and-input-review)。设备使用合成数据，实体机及厂商自有手势仍待复验。
+
+Debug、Trial、Release、Debug 器测、独立黑盒测试 APK 构建成功。JVM 137/137，Lint Debug 为 0 个错误、97 个警告、11 条提示。三组设备交互回归为 63/63，包含矩阵筛选和标题范围提示。
+
+500 条同日任务的 Release 黑盒仅运行一轮。15 次主分区切换到内容可读的中位耗时 405.12 ms、最大 966.83 ms，门槛为最大低于 300 ms。Tab 和月历展开的窗口帧 P95 分别为 235.56 和 253.35 ms，门槛为 25 ms。两项黑盒用例中快速录入通过，三个输入焦点与键盘的间隙均为 0 px，主分区性能用例失败。该独立模拟器使用 SwiftShader；日志同时记录 Tab／展开的渲染提交阶段 P95 为 62.96／99.31 ms，布局阶段分别为 0.08／0.33 ms。实体机表现及卡顿的具体原因仍待验证。原始记录在 `evidence/tier-a/`。验收后测试设备恢复原分辨率与 100% 字号。
