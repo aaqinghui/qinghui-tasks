@@ -24,6 +24,7 @@ import com.qinghui.tasks.data.TaskRowEdit
 import com.qinghui.tasks.data.TaskWorkspace
 import com.qinghui.tasks.data.tasksInManualOrder
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -127,17 +128,24 @@ class TaskManualOrderDeviceTest {
             )
             TaskDatabase(context, name).use { it.upsertAll(listOf(old, oldSynced)) }
             SQLiteDatabase.openDatabase(context.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READWRITE).use {
-                it.execSQL("ALTER TABLE tasks DROP COLUMN sort_order")
+                for (column in listOf("sort_order", "deadline_date", "completed_at", "deleted_at", "restore_pending")) {
+                    it.execSQL("ALTER TABLE tasks DROP COLUMN $column")
+                }
+                for (table in listOf("organizer", "organizer_checkpoint", "task_http_outbox")) {
+                    it.execSQL("DROP TABLE $table")
+                }
                 it.version = 12
             }
             TaskDatabase(context, name).use { migrated ->
                 assertEquals(old, migrated.byId(old.id))
                 val sending = migrated.byId(oldSynced.id)!!
                 assertEquals(2048L, sending.sortOrder)
-                val local = sending.copy(sortOrder = 4096L, title = "后续编辑")
-                migrated.save(local)
+                val entry = requireNotNull(migrated.stageHttpMutation(sending, JSONObject()
+                    .put("mutationId", "manual-order-update").put("op", "upsert").put("baseVersion", 8)))
+                migrated.save(sending.copy(sortOrder = 4096L, title = "后续编辑"))
+                val local = requireNotNull(migrated.byId(sending.id))
                 val remote = sending.copy(dirty = false, serverVersion = 9, serverRevision = 33)
-                migrated.applySyncResult(listOf(remote), listOf(sending), emptySet(), setOf(sending.id))
+                migrated.acknowledgeHttpMutation(entry, remote)
                 assertEquals(local.copy(serverVersion = 9, serverRevision = 33), migrated.byId(sending.id))
 
                 // If a later write in the transaction fails, the preceding sort update rolls back.
