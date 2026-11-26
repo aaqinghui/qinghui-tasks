@@ -86,7 +86,7 @@ internal fun QhMatrixQuadrant(
                         end = QhSpacing.xs,
                         bottom = 84.dp,
                     ),
-                    verticalArrangement = Arrangement.spacedBy(QhSpacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(QhSpacing.xxs),
                 ) {
                     items(tasks, key = { it.id }, contentType = { "matrix-task" }) { task ->
                         QhMatrixTaskCard(task, section.color, onTaskClick)
@@ -102,7 +102,7 @@ internal fun QhMatrixSectionHeading(section: QhMatrixSection, count: Int) {
     val style = qhStyle(QhRole.Quadrant)
     val largeFont = LocalDensity.current.fontScale >= 1.5f
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = QhSpacing.sm, vertical = style.space(QhSpacing.sm)),
+        Modifier.fillMaxWidth().padding(horizontal = QhSpacing.sm, vertical = style.space(QhSpacing.xs)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -138,7 +138,7 @@ internal fun QhMatrixTaskCard(
         contentColor = Ink,
         shape = shape,
     ) {
-        Row(Modifier.heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.heightIn(min = QhControl.minTouch), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.padding(start = QhSpacing.xs).width(3.dp).height(30.dp)
                     .clip(RoundedCornerShape(2.dp)).background(color),
@@ -146,12 +146,12 @@ internal fun QhMatrixTaskCard(
             Column(
                 modifier = Modifier.weight(1f).padding(
                     start = QhSpacing.xs,
-                    end = 10.dp,
-                    top = 10.dp,
-                    bottom = 10.dp,
+                    end = QhSpacing.xs,
+                    top = QhSpacing.xxs,
+                    bottom = QhSpacing.xxs,
                 ),
                 horizontalAlignment = Alignment.Start,
-                verticalArrangement = Arrangement.spacedBy(QhSpacing.xxs),
+                verticalArrangement = Arrangement.Center,
             ) {
                 Text(
                     task.title,
