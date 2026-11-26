@@ -2,6 +2,8 @@
 
 更新时间：2026-11-26
 
+[全局外观 v2 的生产入口、控件与布局盘点](APPEARANCE_V2.md)
+
 ## 1. 单一来源
 
 - 颜色、间距、圆角、控件尺寸和动效：`design/tokens.json`。
@@ -38,12 +40,12 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 
 | 组件 | Android 实现 | 已覆盖状态 / 说明 |
 | --- | --- | --- |
-| `QhButton` | `QhButtons.kt` | primary 实心、secondary 中性底与描边，支持 danger、loading、pressed、disabled。统一 labelLarge，loading 保留内容宽度 |
+| `QhButton` | `QhButtons.kt` | primary 实心、secondary 品牌浅底，支持 danger、loading、pressed、disabled。统一 labelLarge，loading 保留内容宽度 |
 | `QhTextButton` | `QhButtons.kt` | default、danger、pressed、disabled；统一 labelLarge |
 | `QhIconButton` | `QhButtons.kt` | default、pressed、disabled，48dp 触控区 |
-| `QhMenu` | `QhMenu.kt`、`QhMenus.kt` | 顶栏锚定菜单，操作、当前值、选中、禁用与二级菜单，行最小 48dp，文字可换行 |
+| `QhMenu` | `QhMenu.kt`、`QhMenus.kt` | 锚定菜单与底部操作表，操作、当前值、选中、禁用与二级菜单，行最小 48dp，文字可换行 |
 | `QhFloatingActionButton` | `QhButtons.kt` | default、pressed、disabled，56dp |
-| `QhChip` | `QhChip.kt` | filter、category、priority、singleChoice。互斥选择有边框与选中勾，可换行 |
+| `QhChip` | `QhChip.kt` | filter、category、priority、singleChoice。互斥选择共用浅底轨道，有选中勾，可换行 |
 | `QhTaskCheckbox` | `QhTaskCheckbox.kt` | unchecked、checked、indeterminate、disabled、pressed |
 | `QhCheckbox` | `QhSelection.kt` | unchecked、checked、indeterminate、disabled |
 | `QhSwitch` | `QhSelection.kt` | off、on、disabled |
@@ -51,24 +53,24 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 | `QhTextField` | `QhInput.kt` | 单行、多行、focus、error、disabled |
 | `QhTopAppBar` | `QhTopAppBar.kt` | root、detail、search 槽位，可控制状态栏 inset |
 | `QhBottomBar` | `QhBottomBar.kt` | 2–5 项、选中、按压，可控制导航栏 inset |
-| `QhDrawer` | `QhDrawer.kt` | 品牌区、分类快捷卡、路线、筛选器、清单和底部管理入口 |
+| `QhDrawer` | `QhDrawer.kt` | 品牌区、分类快捷卡、路线、筛选器、清单和可移动偏好与管理区块 |
 | `QhPageHeader` | `QhPageHeader.kt` | 状态栏底色、顶部栏外壳和底部分隔线；页面只填槽位 |
 | `QhIcon` | `QhIcon.kt` | 统一默认 24dp、可覆盖尺寸、`LocalContentColor` tint 和 contentDescription |
 | `QhIcons` | `QhIcons.kt` | 46 个统一 SVG 语义图标，无临时 Material 映射 |
 | `QhDialog` | `QhDialogs.kt` | `QhAlertDialog`，info/confirm/danger 内容由槽位组合 |
-| `QhSheet` | `QhFeedback.kt` | 顶部 28dp 圆角、拖拽条、sheet 阴影 |
+| `QhSheet` | `QhFeedback.kt` | 共享圆角、拖拽条、sheet 阴影 |
 | `QhSnackbar` | `QhFeedback.kt` | message、action、深色反色容器 |
 | `QhProgress` | `QhProgress.kt` / `QhFeedback.kt` | circular、linear determinate、indeterminate |
 | `QhDivider` | `QhProgress.kt` | full、inset |
 | `QhTaskRow` | `QhTaskRow.kt` | normal、selected、overdue、completed、child、external；完成、点击编辑、长按快捷操作、重复实例菜单；无按压闪烁和长按震动 |
 | `QhSectionHeader` | `QhTaskRow.kt` | normal、completed、expanded、collapsed、action |
-| `QhMatrixQuadrant` | `QhMatrixQuadrant.kt` | 四象限卡片、独立滚动、左对齐任务卡和整卡详情入口 |
+| `QhMatrixQuadrant` | `QhMatrixQuadrant.kt` | 四象限卡片、独立滚动、左对齐任务卡和整卡详情入口。常态卡片用表面与色条分隔 |
 | `QhCalendarMonthGrid` | `QhCalendarMonthGrid.kt` | 7 列日期格、分类圆点、任务标题条、`+N`、日期点击和展开回调 |
 | `QhCalendarAgenda` | `QhCalendarAgenda.kt` | 日/3 日/周时间轴、日期条、当前时间线和自动滚动、跨日任务、空档创建、单次翻页 |
 | `CalendarFilterSheet` | `CalendarFilterSheet.kt` | 日历/矩阵共用底部筛选面板；内容自适应高度，大字号或长列表内部滚动；来源/分类、清单、标签、清除和应用由页面状态驱动 |
 | `QhCalendarMonthPager` | `QhCalendarMonthPager.kt` | 跟手翻月、单次最多一月、可中断、扩展状态和返回恢复；与月份标题/前后按钮同步 |
 | `QhCalendarMonthPage` | `QhCalendarMonthPage.kt` | 复用日期格/任务条的月页展开动画，不包含筛选或 Pager 状态 |
-| `QhCalendarYearView` | `QhCalendarYearView.kt` | 12 个月缩略日期点、月计数、月份点击和选中日保留 |
+| `QhCalendarYearView` | `QhCalendarYearView.kt` | 12 个月缩略日期点、月计数、月份点击和选中日保留。常态月卡以表面色分隔 |
 | `QhCalendarPageHeader` | `QhCalendarPageHeader.kt` | 抽屉、月份标题/副标题、前后月、搜索槽位和溢出菜单 |
 | `QhCalendarOverflowMenu` | `QhCalendarOverflowMenu.kt` | 一级日期、搜索、筛选与当前视图，二级六种视图及适用的月历、周显示选项 |
 | `QhCalendarSelectedDayTasks` | `QhCalendarSelectedDayTasks.kt` | 选中日标题、计数、添加/关闭、活动/已完成任务、空态和重复实例菜单 |
@@ -79,7 +81,7 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 | `QhBackupMergeDialog` | `QhBackupMergeDialog.kt` | 导出时间、任务/分类/清单/看板/筛选器摘要，合并恢复和取消 |
 | `QhManagementDialogs` | `QhManagementDialogs.kt` | 新建/编辑清单、新建/编辑分类、标签新建/重命名和通用确认弹窗 |
 | `QhTaskEditor` | `QhTaskEditor.kt` | 主状态、脏检查、保存/删除/重复范围、主字段和工具区编排 |
-| `QhTaskEditorTopBar` | `QhTaskEditorTopBar.kt` | 返回、清单、优先级、更多，以及高级页顶部栏；保存统一在底部 |
+| `QhTaskEditorTopBar` | `QhTaskEditorTopBar.kt` | 返回、清单、优先级、更多，以及高级页顶部栏；保存依外观布局移动到顶部或底部 |
 | `QhTaskEditorAdvanced` | `QhTaskEditorAdvanced.kt` | 分类、父任务、结束时间、提醒、看板、链接、删除、标签和检查项编辑 |
 | `QhTaskEditorPickers` | `QhTaskEditorPickers.kt` | 开始/结束日期、时间和提醒时间选择器组合 |
 | `QhEmptyState` | `QhFeedback.kt` | 72 圆底、28 图标、titleMedium/bodyMedium；今天通用页不再自绘空态 |

@@ -1,0 +1,96 @@
+# Android 全局外观与布局 v2
+
+从「侧栏 → 设置 → 外观」进入。默认「清爽分组」，可改为「紧凑布局」。本批共享基线为 `4f605c6`、`b0379e0`、`3680079`、`6425a8a` 和 `5c2150a`。
+
+## 配置和主题传递
+
+- Gradle 将 `design/layout-v2.json` 和 `design/tokens.json` 作为只读资产打包。Android 读取 38 个场景、24 个所属页面、28 个控件角色及 13 项布局。包内只解析声明数据。
+- `AppearanceCodec` 校验 UTF-8 64 KiB 上限、键与类型、枚举值、重复 JSON 键及区块完整排列。评审版六个 v1 变量转为 v2 字段。错误在草稿页显示，应用配置仍由 DataStore 提供。
+- `AppearanceSettingsScreen` 独立保存草稿。选择「应用」后，`AppPreferences` 在一次 DataStore 写入中更新主题文件和安卓字号、动态取色等偏好。导出只包含 v2 规则。布局文件省略 `mode` 或 `brand` 时，解析器保留缺省状态，显示沿用本机偏好，重新导出仍省略。显式模式和品牌可设置回「沿用本机」。
+- Compose 根部在读取偏好后创建页面。`QhResolvedAppearance` 按规则及色板变化解析一次，各原生入口通过 `QhAppearanceScene` 取得页面样式。无专属覆盖的页面继承全局，Dialog/Popup 使用当前页面的 CompositionLocal；日期、时间和重复选择器按共享目录进入编辑作用域。主区仍由 `RetainedPageHost` 保留组合与滚动状态。每个任务行只查已解析值。
+- 继承顺序为预设、全局、全局控件、页面、页面控件。布局继承预设、全局和页面。显式布局、控件属性及区块次序可逐项恢复继承。改变预设保留例外。圆角与参考间距使用共享 `appearanceV2`，普通按钮默认 12/8dp，显式覆盖优先。参考间距 6/10/14dp，组件按其原有内边距偏移，触控区独立计算。
+- 日期、时间、任务计数及清单内容来自生产状态。样例预览使用合成数据。外观只影响应用偏好和视图绘制，任务、账号和同步数据仍由原入口处理。
+
+## 生产场景盘点
+
+下表列出生产入口和相应验证方式。实测结果与证据见 [设备验收记录](DEVICE_ACCEPTANCE.md)。
+
+| 场景 | 所属页 | 生产入口、布局消费与验证 |
+| --- | --- | --- |
+| `editor` | `editor` | 点任务或快速录入 → 详细设置，`QhTaskEditor` 移动保存和三个属性区块。实机验证关闭、脏检查和保存 |
+| `today` | `today` | 侧栏 → 今天，`TaskPageContent` 编排今天和已完成，逾期与安排入口保留。测试打开、完成和撤销 |
+| `work` | `work` | 侧栏 → 普通清单，`TaskPageContent` 编排今天与其余待办。搜索和手动排序维持同一列表。验证查询和行点击 |
+| `quick` | `today` | 主区加号、桌面快捷入口，`QuickAddDialog` 将添加按钮独占一行或与日期并排。实测三种 IME 焦点 |
+| `search` | `search` | 任一主区放大镜或侧栏搜索，`GlobalTaskSearchScreen` 及 `SearchInputAndScope` 编排范围和结果。清单结果随任务组移动，三种结果独立可点击 |
+| `manage` | `manage` | 侧栏 → 管理，`WorkspaceManagementScreen` 的清单、分类、标签和筛选器。清单内正常与归档区块可换序 |
+| `board` | `work` | 普通清单 → 看板，`ProjectBoard` 横向列或纵向展开，沿用列 ID 与移卡入口。验证拖放、使用「移到」及撤销 |
+| `matrix` | `matrix` | 底栏矩阵，`MatrixBoard` 四格或连续四组，主题保留红、品牌、琥珀、绿的业务含义。验证点卡编辑及返回 |
+| `calendar` | `calendar` | 底栏日历 → 月历，`CalendarPageContent` 编排月历摘要和网格，`QhCalendarDayCell` 决定日期对齐。实测翻月、点日、展开和收起 |
+| `timeline` | `calendar` | 日历 → 日／三日／周网格，`QhCalendarAgenda` 共用小时高度与拖放坐标，定位线保留。间隔点按仍打开对应小时。验证既有日周拖放与三日点按 |
+| `menu` | `work` | 普通清单或收集箱三点，`QhMenu` 锚定/底表共享动作。验证多选、排序和触发按钮焦点 |
+| `todaymenu` | `today` | 今天三点，`TaskOverflowMenu` 复用 `QhMenu`。验证多选和按返回关闭 |
+| `calmenu` | `calendar` | 日历三点，`QhCalendarOverflowMenu` 复用 `QhMenu`。验证菜单位置与视图摘要 |
+| `caldisplay` | `calendar` | 日历三点 → 视图与显示，`QhMenu` 保留二级到一级的返回和焦点恢复 |
+| `filter` | `matrix` | 矩阵漏斗，`CalendarFilterSheet` 选项可用横标签或纵向列表。清单、标签、优先级可换序，分类固定在前。验证清除、应用、重开 |
+| `appearance` | `appearance` | 设置 → 外观，`AppearanceSettingsScreen` 编排界面样式、显示、高级。验证导入、预览、应用、取消、恢复及导出 |
+| `inbox` | `inbox` | 侧栏 → 收集箱，`TaskPageContent` 的待整理与已完成。验证任务、筛选与清单顺序 |
+| `upcoming` | `upcoming` | 侧栏 → 未来 7 天，`TaskPageContent` 按真实日期处理明天和周末，其他日期继续可查 |
+| `plan` | `plan` | 今天 → 安排今天，`DayPlanScreen` 编排已安排和候选，保存位置可切换。验证加入、排序和保存 |
+| `review` | `review` | 今天 → 每周回顾，`WeeklyReviewScreen` 在各清单内编排待跟进和已完成。验证上一周/下一周及重新安排 |
+| `templates` | `templates` | 普通清单 → 清单模板／保存为模板，`ListTemplateHost` 与套用表单同作用域。选中模板后打开目标清单表单。列表与目标表单各在一个导航层，当前顺序覆盖未跨两个窗口移动 |
+| `archive` | `archive` | 侧栏及设置 → 已完成，`CompletedTasksArchiveScreen` 分本周和更早日期。验证已有完成任务打开，取消完成仍可撤销 |
+| `trash` | `trash` | 侧栏 → 最近删除，`RecentlyDeletedScreen` 展示项目、来源及恢复。原清单不可用时打开恢复目标表单。列表与目标表单各在一个导航层，当前顺序覆盖未跨两个窗口移动 |
+| `settings` | `settings` | 侧栏 → 设置，`AppSettingsScreen` 编排外观与导航、账号与数据。验证子页返回原设置页面 |
+| `sync` | `sync` | 设置 → 同步与备份，`QhSyncSettings` 编排状态、服务与恢复。验证本地入口和弹层返回 |
+| `account` | `account` | 同步与备份 → 清辉服务器，`QhSyncServerSettings` 编排账号、服务器和本机自动同步。生产页无远端设备会话管理 |
+| `backup` | `backup` | 同步与备份 → S3，`QhS3Settings` 编排远端字段和本次同步状态。备份文件选取由 Android 提供 |
+| `conflict` | `conflict` | 同步与备份 → 处理同步冲突，`QhSyncConflictDialog` 为每个真实冲突编排手机与远端版本。无冲突时入口隐藏 |
+| `external` | `external` | 设置 → 外部日历订阅，`ExternalCalendarScreen` 编排说明与订阅；日历点外部条目进入只读详情。真实网络增删依赖测试服务器 |
+| `agenda` | `calendar` | 日历列表／周列表，`CalendarPageContent` 编排所选日期与其他日程。日期标题取任务实际日期 |
+| `year` | `calendar` | 日历 → 年，`QhCalendarYearView` 使用两列/三列并保留日点和月计数，大字体两列 |
+| `drawer` | `drawer` | 任一主区导航按钮，`QhDrawer` 编排任务视图、清单、偏好。验证路由和设置 |
+| `date` | `editor` | 编辑或快速录入 → 日期，`QhDatePickerDialog`/ `QuickDateTimeSheet`。验证选日、清除和返回 |
+| `time` | `editor` | 编辑／快速录入 → 时间，`QhTimePickerDialog`/ `QhWheelPicker`。验证小时分钟与选择结果 |
+| `repeat` | `editor` | 编辑、录入日期面板 → 重复设置，`RepeatSettingsSheet`。验证周期、取消和返回 |
+| `confirm` | `editor` | 编辑 → 更多设置 → 删除，`QhAlertDialog` 并排/上下排列。验证取消后恢复编辑 |
+| `controls` | `controls` | 生产各组件分别继承自身页面；组合状态可在外观草稿的「控件状态」查看。单选、复选、开关、输入错误和进度有原生消费者 |
+| `widget` | `widget` | Android 桌面 → 清辉今日／清辉快速添加，`WidgetAppearance` 从 DataStore 计算内容。清辉今日可将快速入口放在列表前/后。宿主负责外框、尺寸、系统交互，API 31 起支持正文运行时圆角 |
+
+系统状态栏图标、手势区、键盘、权限、分享和文件选择框延续 Android 宿主绘制。页面不进 Compose 树的部分以独立系统方式检查。排序仅针对目录列出的界面区块，保留组内业务顺序、日期顺序、矩阵语义和原有只读操作。
+
+矩阵任务卡、看板任务卡和年历月格通过表面色及间距分开，矩阵和时间轴保留语义色条。普通卡片使用零描边及零投影。得到键盘焦点时绘制焦点环，年历选中月份通过浅底与读屏状态识别。设置只在紧凑分隔规则下绘制普通行的缩进浅线。
+
+## 控件角色盘点
+
+| 角色 | 生效处 |
+| --- | --- |
+| `button`、`icon`、`fab` | `QhButtons.kt` 主次与文字按钮、编辑工具、浮动添加。圆角、选定状态、焦点和间距使用角色值 |
+| `top`、`nav`、`heading` | `QhTopAppBar`、`QhBottomBar`、`QhSectionHeader` 与设置分组。页头、选中条、组标题及行内对齐 |
+| `input`、`segment`、`chip` | `QhInput`、`QhChip`、`SearchScopeControl`。焦点强调色、搜索互斥组选中勾、筛选标签形状 |
+| `check`、`radio`、`toggle` | `QhTaskCheckbox`、`QhSelection`。修改标记和轨道的颜色、圆角和几何，点击区由触控下限控制 |
+| `card`、`row` | 任务分组、搜索结果、清单管理、设置、矩阵与看板的原生行卡和状态表面 |
+| `menu`、`sheet`、`dialog` | `QhMenu`、`QhDropdownMenu`、`QhSheetSurface`、`QhAlertDialog` 及录入和筛选面板 |
+| `feedback`、`progress`、`empty` | `QhSnackbar`、`QhProgress`、`QhEmptyState`。撤销动作、加载及空态的原生内容 |
+| `date`、`time`、`event` | 月/年历日期、日期面板、时间轮、日历标记和时间轴日程 |
+| `quadrant`、`column` | `QhMatrixQuadrant` 与 `ProjectBoard`。圆角、组间距和组头，矩阵语义底色独立保留 |
+| `drawer`、`widget`、`line` | 主侧栏、两类 RemoteViews 正文、`QhHorizontalDivider` 与各列表缩进浅线 |
+
+## 布局规则对应
+
+| 键 | 原生路径 |
+| --- | --- |
+| `title` | `QhTopAppBar` 和主区自定义页头的标题位置 |
+| `nav` | `QhBottomBar` 图标在上或图文并排，大字体与窄宽度可回到上下 |
+| `actions` | 任务编辑、外观、筛选、安排今天及同步表单的主操作位置 |
+| `menupos` | `QhMenu` 贴触发按钮的 Popup 或底部操作表 |
+| `options` | `QhFilterSection` 横向标签或纵向选项 |
+| `month` | `QhCalendarDayCell`、日期面板与 `QhCalendarYearView` |
+| `matrix` | `MatrixBoard` 四象限或按组纵向列表 |
+| `board` | `ProjectBoard` 横向列表或纵向分组 |
+| `search` | `SearchInputAndScope` 搜索输入与范围在同栏或两行 |
+| `timeline` | `QhCalendarAgenda` 日/周/三日的刻度点按、拖放坐标和定位线 |
+| `divider` | `QhRowDivider` 普通列表用留白或浅色缩进分隔 |
+| `dialog` | `QhAlertDialog` 普通确认操作并排或上下排列 |
+| `quick` | `QuickAddDialog` 主操作在独立行或与日期工具并排 |
+
+性能级别为 Tier A。Shared fixtures 由 `AppearanceCodecTest` 消费。设备使用同批 Debug 与 R8 Release 路径，500 条数据用合成任务。
