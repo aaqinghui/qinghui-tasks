@@ -127,6 +127,7 @@ internal fun QhMenu(
     val submenuBackFocus = remember { FocusRequester() }
     val openLevel = level.takeIf { enabled }
     val menuStyle = qhStyle(QhRole.Menu)
+    val iconColor = qhStyle(QhRole.Icon).accent?.emphasis ?: Ink
     val accent = qhMenuAccent(if (openLevel == null) Surface else menuStyle.accent?.soft ?: BlueSoft)
     val buttonShape = qhStyle(QhRole.Icon).shape(QhRadius.md)
     val pageDensity = LocalDensity.current
@@ -182,7 +183,7 @@ internal fun QhMenu(
             QhIcon(
                 QhIcons.Filled.MoreVert,
                 contentDescription = buttonDescription,
-                tint = if (openLevel != null) accent else Color.Unspecified,
+                tint = if (openLevel != null) accent else iconColor,
             )
         }
         badge()

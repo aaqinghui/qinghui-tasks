@@ -7,6 +7,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,11 +31,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import com.qinghui.tasks.AppTextSize
 import com.qinghui.tasks.Canvas
 import com.qinghui.tasks.ControlSurface
@@ -94,13 +104,26 @@ internal fun AppearanceDraftPreview(
         preview = true,
     ) {
         QhAppearanceScene(scene) {
-            Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Dialog(
+                onDismissRequest = onDismiss,
+                properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+            ) {
+                val view = LocalView.current
+                val light = Ink.luminance() < 0.5f
+                SideEffect {
+                    val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+                    WindowCompat.getInsetsController(window, view).apply {
+                        isAppearanceLightStatusBars = light
+                        isAppearanceLightNavigationBars = light
+                    }
+                }
                 Column(
-                    Modifier.fillMaxSize().background(Canvas).testTag("appearance-preview"),
+                    Modifier.fillMaxSize().background(Canvas)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                        .testTag("appearance-preview"),
                 ) {
                     QhTopAppBar(
                         title = { Text("草稿预览 · ${presetLabel(draft.preset)}") },
-                        includeStatusBarInset = false,
                         navigationIcon = {
                             QhIconButton(onClick = onDismiss) {
                                 QhIcon(QhIcons.AutoMirrored.Filled.ArrowBack, "返回编辑外观")
@@ -201,7 +224,7 @@ private fun DraftNavigation() {
             QhBottomBarItem("矩阵", "矩阵", QhIcons.Outlined.GridView),
             QhBottomBarItem("日历", "日历", QhIcons.Outlined.CalendarMonth),
         ),
-        selected, { selected = it }, includeNavigationBarInset = false,
+        selected, { selected = it },
     )
 }
 
