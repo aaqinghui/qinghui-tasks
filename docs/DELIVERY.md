@@ -1,6 +1,17 @@
 # 清辉清单交付说明
 
-## 1. 本次交付
+## Android 1.3.0 手机试用
+
+推荐试用包为 `清辉清单试用-1.3.0-21.apk`，版本 `1.3.0`、`versionCode 21`，支持 Android 8.0 及以上。包名为 `com.qinghui.tasks.trial`，可以和原版并存，两者分别保存本地任务。打开「今天 → 安排今天」可体验手选和排序。 [本批八项功能](adr/0002-personal-planning.md)
+
+在 `android` 分支的试用包提交 `4f18b36` 运行 `./gradlew :app:assembleTrial`，R8 优化包输出到 `app/build/outputs/apk/trial/app-trial.apk`。本地任务可离线使用。跨端同步今日计划、模板和看板列需使用包含 `06a0981` 的服务端版本。
+
+- APK 大小为 2,277,272 字节，SHA-256 为 `d384625706fc38581711da9eb66615400d707a6d3b8b3a8cb8d6a7f696218103`。
+- 试用包通过 APK Signature Scheme v2 验签，开发证书 SHA-256 为 `b07fd47119b5d7982fe100e34606fe5c14f42b7c3d90e6f186d86e12c2236924`。
+- 在 API 36 模拟器 `emulator-5556` 上，1.2.0 原版与 1.3.0 试用版同时安装。试用版启动进入主界面，设备上的 APK 与附件 SHA-256 一致，桌面「新任务」快捷方式指向试用版。
+- 本次复用八项功能的阶段回归记录。500 条任务下的切页和月历展开帧耗时仍需稳定设备复核。 [阶段结果](ROADMAP.md)
+
+## 1. 上一批集成交付（Android 1.2.0）
 
 - 推荐安装包（R8 优化，1.2.0 / versionCode 20）：`app/build/outputs/apk/release/app-release.apk`
 - Release 大小：`2,128,068` 字节（约 2.0 MiB）
