@@ -1,0 +1,1321 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>清辉清单 · 全局布局评审 v2</title><style>
+*{box-sizing:border-box}
+html,body{margin:0}body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans CJK SC","Microsoft Yahei",sans-serif;color:#182033;background:#e8ecf3;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+button,select{font:inherit;color:inherit}
+i.s{width:1em;height:1em;display:inline-flex;align-items:center;justify-content:center;flex:none;vertical-align:-.13em}i.s svg{width:100%;height:100%;display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.board{width:1100px;height:912px;background:#fbfcfe;position:relative;overflow:hidden;padding:31px 40px 42px;page-break-after:always;break-after:page}
+.board:last-child{page-break-after:auto;break-after:auto}
+.mast{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:540;letter-spacing:.06em;color:#606b82}
+.mast .stamp{display:flex;align-items:center;gap:9px;color:#42536f}.mark{width:20px;height:20px;display:inline-grid;place-items:center;border-radius:6px;background:#3d5ddc;color:white;font-size:13px}.mast .index{font-variant-numeric:tabular-nums;letter-spacing:.06em}
+.btitle{margin:13px 0 4px;font-size:36px;letter-spacing:-.055em;line-height:1.22;font-weight:660}
+.dek{margin:0;color:#53617a;font-size:15px;line-height:1.6;letter-spacing:.005em}
+.spread{display:grid;grid-template-columns:356px 356px minmax(0,1fr);column-gap:27px;align-items:start;margin-top:20px}
+.cap{display:flex;align-items:center;gap:9px;margin:0 0 10px;font-size:17px;line-height:24px;font-weight:620;color:#21304b}
+.cap small{font-weight:450;font-size:12px;color:#5d6e87;letter-spacing:.015em}.cap .sample{width:9px;height:9px;border-radius:50%;background:#4d6ef5}
+.side{padding:37px 0 0 8px}.side h3{font-size:17px;line-height:1.5;margin:0 0 23px;letter-spacing:-.02em}.note{margin:0 0 24px}.note h4{font-size:14px;line-height:1.5;color:#314f9a;font-weight:640;margin:0 0 5px}.note p{font-size:13.5px;line-height:1.78;color:#45516a;margin:0;text-wrap:pretty}
+.boardfoot{position:absolute;bottom:18px;left:40px;right:40px;display:flex;justify-content:space-between;color:#708097;font-size:11px;letter-spacing:.035em}
+.phone,.specimen{--canvas:#f7f8fb;--surface:#fff;--ink:#182033;--sub:#5c667b;--line:#e8ebf2;--hair:#eff1f5;--tick:#7d889b;--brand:#4d6ef5;--action:#3d5ddc;--on:#fff;--soft:#edf1ff;--red:#ae494c;--redsoft:#fff1f0;--gold:#8b641e;--goldsoft:#fff7e8;--green:#26775f;--greensoft:#eaf7f2;--violet:#6553ac;--violetsoft:#f1efff;--radius:16px;--sheet:22px;--btn:14px;color:var(--ink)}
+.phone[data-mode=dark],.specimen[data-mode=dark]{--canvas:#0e1118;--surface:#171b24;--ink:#e7ebf5;--sub:#bcc5d5;--line:#2a3040;--hair:#272d3a;--tick:#929cb1;--brand:#aab8ff;--action:#9dadff;--on:#142046;--soft:#232c4c;--red:#ffaaa5;--redsoft:#3b2022;--gold:#ecc27c;--goldsoft:#3b2e1a;--green:#82d1b8;--greensoft:#17362e;--violet:#baadfa;--violetsoft:#2d2943}
+[data-brand=ocean]{--brand:#0f7c83;--action:#08656b;--on:#fff;--soft:#e1f4f3}
+[data-brand=amber]{--brand:#ac641a;--action:#96530e;--on:#fff;--soft:#fff1df}
+[data-brand=rose]{--brand:#ba5064;--action:#a64050;--on:#fff;--soft:#ffecef}
+.phone[data-mode=dark][data-brand=ocean]{--brand:#80d9d2;--action:#8ddbd6;--on:#133735;--soft:#163434}
+.phone[data-mode=dark][data-brand=amber]{--brand:#edba7c;--action:#efc692;--on:#39291c;--soft:#3a2b1b}
+.phone[data-mode=dark][data-brand=rose]{--brand:#f4a8b4;--action:#f4b1bd;--on:#3b2029;--soft:#3c2228}
+.phone{width:356px;height:675px;display:flex;flex-direction:column;position:relative;isolation:isolate;overflow:hidden;border-radius:25px;background:var(--canvas);font-size:14px;line-height:1.45;box-shadow:0 0 0 1px #dce1eb,0 8px 20px #1726430b}
+.status{display:flex;height:28px;align-items:center;justify-content:space-between;padding:3px 19px 0;font-size:11px;font-weight:650;font-variant-numeric:tabular-nums;flex:none}.signals{display:flex;align-items:center;gap:5px}.sig{height:9px;display:flex;gap:1.3px;align-items:flex-end}.sig b{display:block;background:currentColor;width:2px;border-radius:1px}.battery{position:relative;width:16px;height:8px;outline:1px solid currentColor;border:1.45px solid var(--canvas);background:currentColor;border-radius:2px}.battery:after{content:"";position:absolute;right:-3.6px;top:1px;width:1.3px;height:3px;background:currentColor;border-radius:1px}.net{display:inline-block;width:10px;height:9px;border-top:2px solid;border-radius:50% 50% 0 0;font-size:0;position:relative;overflow:hidden}.net:after{content:"";position:absolute;left:3px;top:2px;border-top:3px solid currentColor;border-left:2px solid transparent;border-right:2px solid transparent}
+.system-home{height:14px;flex:none;display:flex;align-items:center;justify-content:center;background:var(--surface)}.system-home:after{content:"";width:67px;height:3px;border-radius:5px;background:var(--ink);opacity:.63}
+.top{height:50px;display:flex;flex:none;align-items:center;padding:0 10px;gap:2px}.top .head{font-size:21px;font-weight:650;letter-spacing:-.04em;flex:1;padding-left:5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.top .head.small{font-size:18px}.iconbtn{border:0;background:transparent;min-width:36px;height:42px;display:inline-grid;place-items:center;color:var(--sub);font-size:20px;padding:0 5px}.head-right{font-size:13px;color:var(--action);font-weight:550}
+.phone .body{flex:1;min-height:0;position:relative}.body.scroll{overflow:hidden}.sh-pad{padding:1px 16px 10px}.sh-pad.wide{padding:2px 19px 14px}
+.subdate{font-size:12px;color:var(--sub);margin:0 0 10px}.section-title{display:flex;align-items:center;gap:6px;justify-content:space-between;font-size:12px;color:var(--sub);font-weight:560;margin:15px 3px 7px}.section-title span.count{font-variant-numeric:tabular-nums;color:var(--sub);font-size:11px;font-weight:450}
+.panel{background:var(--surface);border-radius:var(--radius);overflow:hidden}.row{position:relative;display:flex;align-items:center;gap:11px;min-height:60px;padding:8px 13px}.rows>.row + .row:before,.settingsrows>.setting + .setting:before{content:"";position:absolute;height:1px;top:0;left:44px;right:12px;background:var(--hair)}.rowtext{min-width:0;flex:1}.rn{font-size:15px;line-height:1.38;letter-spacing:-.02em;font-weight:545;overflow-wrap:anywhere}.meta{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:11.3px;line-height:1.45;color:var(--sub);margin-top:4px}.dot{width:5px;height:5px;background:var(--brand);border-radius:50%;display:inline-block;flex:none}.dot.green{background:var(--green)}.dot.gold{background:var(--gold)}.dot.violet{background:var(--violet)}
+.checkball,.ring{width:19px;height:19px;flex:none;display:inline-grid;place-items:center;border:1.5px solid var(--tick);border-radius:50%;background:transparent}.checkball.done{color:var(--on);background:var(--action);border-color:var(--action);font-size:12px}.row.done .rn{color:var(--sub);text-decoration:line-through;text-decoration-color:var(--tick)}.row .time{font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums}.small-link{color:var(--action);font-size:12px;font-weight:580}
+.planlinks{display:flex;gap:20px;align-items:center;margin:2px 2px 7px}.planlinks span{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--action);font-weight:530}.planlinks i{font-size:15px}
+.nav{display:flex;height:55px;padding:3px 11px 0;justify-content:space-around;align-items:center;background:var(--surface);flex:none}.navitem{flex:1;display:flex;flex-direction:column;gap:2px;align-items:center;font-size:10px;color:var(--sub);padding:2px 0}.navitem i{font-size:20px}.navitem .np{width:45px;height:23px;display:grid;place-items:center;border-radius:16px}.navitem.on{color:var(--action);font-weight:600}.navitem.on .np{background:var(--soft)}.fab{position:absolute;right:17px;bottom:14px;width:47px;height:47px;display:grid;place-items:center;background:var(--action);color:var(--on);border-radius:16px;box-shadow:0 3px 9px #19295723;font-size:24px}
+.phone[data-preset=compact] .listpage .panel{background:transparent;border-radius:0}.phone[data-preset=compact] .listpage{background:var(--surface)}.phone[data-preset=compact] .listpage .row{min-height:48px;padding:5px 2px;gap:9px}.phone[data-preset=compact] .listpage .meta{display:inline-flex;margin:2px 0 0}.phone[data-preset=compact] .listpage .row+.row:before{left:30px;right:0}.phone[data-preset=compact] .listpage .section-title{margin:10px 2px 3px}.phone[data-preset=compact] .listpage .checkball{width:17px;height:17px}.phone[data-preset=compact] .listpage .row .time{align-self:center}
+.whitepage{background:var(--surface)}.app-foot{background:var(--surface);margin-top:auto;padding:8px 16px 7px;flex:none}.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0 16px;min-height:43px;border-radius:var(--btn);font-size:14px;line-height:1.45;font-weight:570;border:0}.primary{background:var(--action);color:var(--on)}.secondary{background:var(--soft);color:var(--action)}.neutral{background:var(--canvas);color:var(--ink)}.textbtn{background:transparent;color:var(--action)}.dangerbtn{color:var(--red);background:var(--redsoft)}.disabled{background:var(--line);color:var(--sub);opacity:.72}.full{width:100%}.chip{display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:5px 10px;border-radius:15px;background:var(--canvas);color:var(--sub);font-size:12px;line-height:18px}.chip.sel{background:var(--soft);color:var(--action);font-weight:620}.chip i{font-size:14px}
+.scope{display:flex;padding:3px;border-radius:13px;gap:3px;background:var(--line)}.scope span{flex:1;display:flex;align-items:center;justify-content:center;gap:5px;min-height:33px;font-size:12px;color:var(--sub)}.scope .on{background:var(--surface);color:var(--action);font-weight:600;border-radius:10px}.field{display:flex;align-items:center;gap:8px;background:var(--surface);min-height:44px;padding:8px 12px;border-radius:13px}.field .s{font-size:18px;color:var(--sub)}.field .x{margin-left:auto}.gap8{height:8px}.gap14{height:14px}
+.weeks{width:100%;display:flex;flex-direction:column;padding:0 9px;flex:1}.weekdays,.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}.weekdays{margin:5px 9px 6px}.weekdays span{text-align:center;font-size:11px;color:var(--sub)}.month{display:flex;flex-direction:column;padding-bottom:2px}.cal-info{display:flex;justify-content:space-between;align-items:center;margin:0 16px 7px;color:var(--sub);font-size:12px}.week{border-top:1px solid var(--hair);flex:1;align-items:start;min-height:0}.day{min-width:0;display:flex;align-items:center;flex-direction:column;padding-top:4px;gap:4px}.daynum{font-size:13px;width:25px;height:25px;display:grid;place-items:center;line-height:1;border-radius:50%;font-variant-numeric:tabular-nums}.daynum.sel{background:var(--action);color:var(--on);font-weight:600}.daynum.today{box-shadow:inset 0 0 0 1px var(--action);color:var(--action);font-weight:600}.event{align-self:stretch;margin:0 1px;font-size:9px;font-weight:560;line-height:15px;border-radius:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:3px;border-left:2px solid var(--brand);background:var(--soft);color:var(--action)}.event.green{border-color:var(--green);background:var(--greensoft);color:var(--green)}.event.amber{border-color:var(--gold);background:var(--goldsoft);color:var(--gold)}.month .fab{width:42px;height:42px;bottom:10px;right:12px;font-size:20px}
+.editor{padding:5px 17px 10px}.breadcrumb{font-size:12px;color:var(--sub);display:flex;align-items:center;gap:5px}.etitle{display:flex;align-items:baseline;gap:9px;margin:8px 0 5px}.etitle .checkball{align-self:flex-start;margin-top:5px}.etitle strong{font-size:24px;letter-spacing:-.055em;line-height:1.33}.desc{font-size:13.5px;line-height:1.65;color:var(--sub);margin:0 0 13px}.edit-block{margin:13px 0 17px}.edit-block h5,.sheet h5{font-size:12px;font-weight:560;color:var(--sub);margin:0 0 5px}.subtask{display:flex;gap:8px;min-height:32px;align-items:center;font-size:13px}.subtask i{font-size:14px;color:var(--sub)}.sq{border:1.4px solid var(--tick);width:14px;height:14px;border-radius:4px}.editgrp{background:var(--canvas);border-radius:14px;padding:1px 11px}.setting{position:relative;display:flex;align-items:center;gap:10px;min-height:46px;padding:6px 12px}.setting>i:first-child{font-size:17px;color:var(--sub)}.setting .value{margin-left:auto;color:var(--sub);font-size:12px;display:flex;align-items:center;gap:5px;text-align:right}.setting>span.label{font-size:13.5px;flex-shrink:0}.setting .value .s{font-size:13px}.editgrp .setting{padding:5px 0;min-height:42px}.editgrp>.setting+.setting:before{left:27px;right:0}.tagline{display:flex;align-items:center;gap:8px;margin:14px 0 3px}.tagline .chip{font-size:11px}
+.search-body .section-title{margin-top:14px}.search-body .row{min-height:52px}.searchicon{width:23px;display:grid;place-items:center;color:var(--sub);font-size:18px}.match{font-weight:660;color:var(--action)}
+.menu-float{position:absolute;right:12px;top:69px;width:203px;border-radius:16px;z-index:3;background:var(--surface);color:var(--ink);box-shadow:0 7px 28px #17223825,0 0 0 .6px #78839a27;padding:6px}.mitem{min-height:43px;display:flex;align-items:center;gap:10px;padding:7px 9px;color:var(--ink);font-size:13.5px}.mitem>i{color:var(--sub);font-size:16px}.mitem .value{color:var(--sub);font-size:11px;margin-left:auto;display:flex;align-items:center;gap:2px}.mdivide{height:1px;background:var(--hair);margin:4px 8px}.mitem.on{color:var(--action);background:var(--soft);border-radius:10px}
+.quads{height:100%;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:8px;padding:5px 10px 10px}.quad{border-radius:16px;background:var(--tint);padding:11px 9px;min-width:0}.qh{display:flex;align-items:center;justify-content:space-between;font-size:14px;letter-spacing:-.04em;font-weight:640}.qcnt{color:var(--qcol);font-size:11px;font-weight:600}.qcaption{font-size:11px;color:var(--qcol);margin:3px 0 10px}.qcard{border:0;background:var(--surface);border-radius:9px;padding:9px 6px 9px 11px;margin:7px 0;position:relative;font-size:12px;font-weight:540;overflow:hidden}.qcard:before{content:"";position:absolute;left:4px;top:9px;bottom:9px;width:2px;background:var(--qcol);border-radius:3px}.qcard small{display:block;color:var(--sub);font-weight:400;font-size:10px;margin-top:4px}.quad-empty{margin-top:23px;color:var(--sub);font-size:11px;text-align:center}
+.gridhead,.alltime{display:grid;grid-template-columns:35px repeat(3,1fr);font-size:12px;text-align:center;align-items:center}.gridhead{height:45px}.gridhead b{display:block;font-size:14px}.gridhead .active{color:var(--action)}.alltime{min-height:30px;margin:0 7px;border-bottom:1px solid var(--line)}.alltime span:first-child{color:var(--sub);font-size:9px}.alltime .event{grid-column:3;align-self:center;border-left-width:2px;text-align:left}.timeline{margin:7px 8px 0 4px;position:relative;height:395px;overflow:hidden}.hour{height:56px;display:flex;gap:5px;align-items:flex-start}.hour small{width:28px;text-align:right;color:var(--sub);font:10px/1.2 -apple-system,sans-serif}.hour em{height:1px;background:var(--hair);flex:1;margin-top:4px}.tcols{position:absolute;inset:4px 0 0 34px;display:grid;grid-template-columns:repeat(3,1fr)}.tcols>div+div{box-shadow:inset 1px 0 0 var(--hair)}.entry{position:absolute;background:var(--soft);color:var(--action);border-left:2px solid var(--action);border-radius:5px;padding:4px 5px;font-size:10.5px;line-height:1.35;}.entry small{display:block;font-size:9px;margin-top:3px}.entry.teal{background:var(--greensoft);color:var(--green);border-left-color:var(--green)}.now{position:absolute;left:calc(34px + (100% - 34px)/3);width:calc((100% - 34px)/3);height:1.5px;background:var(--red);top:78px}.now:before{content:"";position:absolute;left:0;top:-2px;width:5px;height:5px;border-radius:50%;background:var(--red)}
+.overlay{position:absolute;inset:0;background:#131c2d44;z-index:3;display:flex;align-items:flex-end}.sheet{width:100%;border-radius:var(--sheet) var(--sheet) 0 0;background:var(--surface);padding:8px 17px 13px}.handle{width:30px;height:3px;background:var(--line);border-radius:6px;margin:0 auto 10px}.sheet h3{margin:0;font-size:19px;letter-spacing:-.045em}.sheethead{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}.sheethead>i{color:var(--sub);font-size:18px}.chips{display:flex;gap:6px;flex-wrap:wrap;margin:5px 0 18px}.sheet-end{display:flex;align-items:center;gap:10px;margin-top:12px}.sheet-end .primary{flex:1}.sheet-home{width:65px;height:3px;border-radius:3px;margin:14px auto 0;background:var(--ink);opacity:.6}
+.quick-title{font-size:20px;font-weight:570;letter-spacing:-.035em;margin:5px 0 9px}.caret{border-right:2px solid var(--action);margin-left:2px}.quick-desc{color:var(--sub);font-size:13px}.quicktools{display:flex;align-items:center;gap:12px;margin:21px 0 4px;color:var(--sub);font-size:17px}.quicktools .btn{font-size:12px;min-height:35px;padding:3px 10px;margin-left:auto}
+.keyboard{background:#e8ebf0;color:#303849;padding:10px 5px 5px;width:calc(100% + 34px);margin:8px -17px -13px}.krow{display:flex;justify-content:center;gap:4px;margin-bottom:6px}.key{background:white;box-shadow:0 1px 0 #bfc5d1;border-radius:4px;min-width:8.3%;height:26px;padding:3px;text-align:center;font:13px/20px -apple-system,sans-serif}.key.bar{width:46%;color:#677383;font-size:11px}.key.mod{width:16%;background:#d3d9e2;color:#4c566d}.keyboard .sheet-home{margin:12px auto 3px;background:#4b5468}
+.appear .section-title{margin-top:11px}.appear .setting{min-height:41px}.choose{padding:8px;display:grid;grid-template-columns:1fr 1fr;gap:7px}.option{padding:8px 8px 7px;border-radius:11px;background:var(--canvas);font-size:12px;color:var(--sub);font-weight:550}.option.on{background:var(--soft);color:var(--action)}.option>span{display:flex;align-items:center;justify-content:space-between}.mini{height:35px;display:flex;flex-direction:column;justify-content:center;gap:4px;margin-bottom:7px;padding:4px 7px;background:var(--surface);border-radius:6px}.mini b{height:3px;width:65%;border-radius:3px;background:var(--line)}.mini b:nth-child(2){width:82%}.mini.dense{gap:3px;border-radius:2px}.mini.dense b{height:2px}.swatches{display:flex;gap:7px;align-items:center}.swatch{height:15px;width:15px;border-radius:50%;display:grid;place-items:center;color:white;font-size:10px}.theme-preview{margin-top:9px}.theme-preview .row{min-height:48px}.preview-note{font-size:11px;color:var(--sub);line-height:1.6;margin:9px 3px}
+
+
+.opt-check{display:none;font-style:normal}.option.on .opt-check{display:inline-flex}.phone .iconbtn{min-width:42px;height:48px}.btn{position:relative}.mitem{min-height:47px}.option-preview{height:32px}
+.lanes{display:flex;align-items:flex-start;gap:9px;padding:6px 0 12px 13px;height:100%;overflow:hidden}.lane{background:var(--line);border-radius:15px;width:205px;min-width:205px;height:90%;padding:9px 8px}.lane h5{margin:1px 2px 7px;display:flex;align-items:center;justify-content:space-between;font-size:14px;font-weight:600}.lane h5 small{font-size:11px;color:var(--sub);font-weight:400}.laneCard{background:var(--surface);border-radius:var(--task-radius,10px);padding:11px 9px;margin-bottom:7px;min-height:55px}.laneCard b{font-size:13px;font-weight:550}.laneCard small{display:block;font-size:11px;color:var(--sub);margin-top:5px}.boardmode{display:flex;align-items:center;justify-content:space-between;margin:2px 14px 9px}.boardmode .scope{width:148px}.boardmode>.small-link{display:flex;gap:4px;align-items:center}
+.qcard{border-radius:var(--task-radius,9px)}.phone[data-divider=none] .rows>.row+.row:before{display:none}.mgmt .setting{min-height:49px}.mgmt .panel .section-title{margin:0}.mgmt .scope{margin-bottom:14px}.mgmt .scope span{font-size:11px}.mgmt .field{background:var(--surface)}.listmark{width:22px;height:22px;background:var(--soft);color:var(--action);display:grid;place-items:center;border-radius:7px;font-size:14px}.mgmt .val{margin-left:auto;font-size:12px;color:var(--sub)}
+.spec-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,286px);gap:16px;margin-top:20px}.slab{border-radius:18px;background:#eff2f7;padding:17px 17px 14px;min-width:0}.slab h3{margin:0 0 6px;font-size:17px;line-height:1.32}.slab>p,.notefoot{color:#53617a;font-size:12.5px;line-height:1.65;margin:0}.slab .samplebox{margin-top:14px}.demoline{display:flex;align-items:center;gap:9px;margin:8px 0}.demoline .btn{min-height:35px;border-radius:10px;font-size:12px;padding:0 12px}.specimen .scope{margin-bottom:10px}.samplebox .field{min-height:36px;margin:4px 0 3px;font-size:12px;border-radius:8px}.field.focused,.focus-cue{outline:2px solid var(--action);outline-offset:2px}.field.invalid{box-shadow:inset 0 0 0 1px var(--red)}.err{font-size:11px;color:var(--red);line-height:1.4;margin:4px 0 8px}.switch{display:inline-flex;align-items:center;width:33px;height:20px;border-radius:15px;background:var(--tick);padding:3px}.switch b{width:14px;height:14px;border-radius:100%;background:white}.switch.on{background:var(--action);justify-content:flex-end}.tickline{display:flex;align-items:center;gap:8px;font-size:12px;min-height:31px}.tickline em{font-style:normal;margin-left:auto;color:var(--sub);font-size:11px}.snack{display:flex;align-items:center;justify-content:space-between;padding:9px 12px;border-radius:10px;background:#263247;color:#fff;font-size:12px}.snack strong{color:#c4d2ff;font-size:12px}
+.small-confirm{background:var(--surface);border-radius:15px;padding:12px}.small-confirm strong{font-size:15px}.small-confirm p{font-size:12px;line-height:1.6;color:var(--sub);margin:5px 0}.small-confirm .demoline{justify-content:flex-end;margin:6px 0 0}.small-confirm .btn{min-height:28px}.qprogress{height:4px;background:#dbe2f4;border-radius:5px;overflow:hidden;max-width:175px;margin:11px 0 5px}.qprogress:before{display:block;content:"";width:55%;height:100%;background:var(--action)}.small-muted{font-size:11px;color:var(--sub);line-height:1.65}.demoline.wrap{flex-wrap:wrap}
+.bottom-note{margin-top:19px;display:flex;gap:28px;align-items:flex-start}.bottom-note h4{margin:0;min-width:130px;color:#365598;font-size:14px}.bottom-note p{margin:0;font-size:13px;line-height:1.75;color:#46546c}
+.rules-layout{display:grid;grid-template-columns:1.05fr 1fr;gap:43px;margin-top:29px}.rules-layout h3,.scope-layout h3{font-size:19px;margin:0 0 10px;letter-spacing:-.03em}.rules-layout .intro{font-size:14px;line-height:1.75;color:#52617a;margin:0 0 15px}
+.codepanel{background:#182332;color:#deebf8;border-radius:17px;padding:20px 20px 20px;font:14px/1.95 ui-monospace,"SFMono-Regular",Menlo,monospace;white-space:pre-wrap;tab-size:2;margin:0 0 12px}.rules-example{display:flex;gap:12px}.example{flex:1;min-width:0;background:var(--canvas);border-radius:15px;padding:10px;display:flex;flex-direction:column;gap:9px}.example .rm{font-size:10px;color:var(--sub);font-weight:600}.example .row{padding:8px;min-height:46px;gap:6px}.example .row .rn{font-size:12px}.example .row .meta{font-size:10px}.example .checkball{width:14px;height:14px}.example .btn{min-height:32px;border-radius:10px;font-size:12px}.example-proof{margin-bottom:19px}.example-proof .note{margin:13px 0}.rules-layout .note h4{margin-bottom:2px}.rules-layout .note p{font-size:13.5px;line-height:1.65}.rules-layout .call{margin:12px 0;border-radius:11px;background:#edf1fc;padding:12px 14px;font-size:13px;color:#334b7c;line-height:1.65}
+.scope-layout{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:24px}.phase{display:grid;grid-template-columns:28px 1fr;gap:11px;margin:0 0 17px}.phase .id{color:#3d5ddc;background:#e8edfd;border-radius:8px;font:600 13px/28px -apple-system,sans-serif;text-align:center;height:28px}.phase h4,.map h4{margin:1px 0 3px;font-size:15px}.phase p,.map p{margin:0;color:#4b5970;font-size:13px;line-height:1.65}.map{margin:0 0 13px}.approval{margin-top:17px;border-radius:15px;background:#edf1ff;color:#263d70;padding:14px 18px;font-size:14px;line-height:1.7}.approval strong{color:#233d81}.smallsource{margin-top:13px;font-size:11px;line-height:1.55;color:#66738b}.smallsource a{color:#4062a2;text-decoration:underline}
+@page{size:1100px 912px;margin:0}
+@media print{html,body{background:white}.board{box-shadow:none}.board:last-child{break-after:auto}.boardfoot{position:absolute}}
+@media screen{.board{margin:18px auto;box-shadow:0 5px 22px #27344d19}}
+
+.phone .body:has(>.lanes){display:flex;flex-direction:column;overflow:hidden}.lanes{height:auto;min-height:0;flex:1}.boardmode{flex:none}.now{top:42px}.calendar-pop .mitem{min-height:44px}.example-proof .demoline{margin-top:5px}
+.phone[data-mode=dark] .keyboard{background:#292f3a;color:#ecf1f9}.phone[data-mode=dark] .key{background:#414a59;box-shadow:0 1px 0 #171c25}.phone[data-mode=dark] .key.mod{background:#363e4c;color:#dce6f4}.phone[data-mode=dark] .key.bar{color:#dce6f4}.phone[data-mode=dark] .keyboard .sheet-home{background:#dce6f4}
+.entry{z-index:2}.now{z-index:1}.nowtime{position:absolute;top:35px;left:1px;color:var(--red);background:var(--surface);font:600 9px/14px -apple-system,sans-serif}
+
+body.preview{background:#f0f3f8;color:#202c41}.demo-shell{max-width:956px;margin:0 auto;padding:25px 24px 34px}.demo-mast{display:flex;align-items:center;gap:9px;color:#495a75;font-size:13px;font-weight:600}.demo-head h1{margin:9px 0 4px;font-size:31px;line-height:1.2;letter-spacing:-.05em}.demo-head p{color:#576781;margin:0;font-size:14px;line-height:1.7}.demo-grid{display:grid;grid-template-columns:minmax(235px,1fr) minmax(358px,1fr);gap:27px;margin-top:21px;align-items:start}.demo-form{grid-column:1;grid-row:1;display:grid;gap:14px}.preview-panel{grid-column:2;grid-row:1 / 3;display:flex;justify-content:center;min-width:0}.wrap-form,.rules-ui{background:#fff;border-radius:17px;padding:16px}.demo-form label,.rules-ui label,.leg{font-size:13px;color:#394861;display:block;font-weight:600;margin:0 0 7px}.ctrl-select{background:#f3f5fa;color:#1c2a41;width:100%;border:0;border-radius:9px;min-height:40px;font-size:14px;padding:5px 8px}.fieldpair{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:13px}.switchbar{display:flex;gap:2px;padding:3px;background:#edf0f5;border-radius:12px}.switchbar button{border:0;flex:1;min-height:34px;color:#46556f;font-size:13px;background:transparent;border-radius:9px}.switchbar button[aria-pressed=true]{background:#fff;color:#344fb9;box-shadow:0 1px 4px #24335214;font-weight:650}.labelrow{margin-top:14px}.rules-ui{grid-column:1;grid-row:2}.rules-ui summary{cursor:pointer;font-size:14px;font-weight:600;color:#334d8c}.rules-ui .hint{font-size:12px;color:#51617c;line-height:1.7;margin:10px 0}.rules-ui textarea{width:100%;resize:vertical;background:#152538;color:#e8f1fa;border:0;border-radius:12px;padding:12px;font:12px/1.6 Menlo,Consolas,monospace;min-height:172px}.demo-actions{display:flex;gap:8px;margin-top:8px}.demo-actions button{border:0;border-radius:9px;padding:8px 13px;background:#e9edfa;color:#314e97;font-weight:580}.demo-actions button:first-child{background:#3d5ddc;color:white}.demo-result{margin:9px 0 0;font-size:12px;line-height:1.6;color:#39644f}.demo-result.problem{color:#a94348}.smallhelp{font-size:12px;line-height:1.6;color:#62718b;margin:12px 0 0}.demo-shell .phone{max-width:100%}.demo-foot{font-size:11.5px;color:#64718a;line-height:1.65;margin:15px 0 0}.demo-shell :focus-visible{outline:2px solid #496ad2;outline-offset:2px}.demo-shell [data-go],.demo-shell [data-choice]{cursor:pointer}.demo-shell .phone[data-mode=dark]:focus-visible{outline-color:#adbbff}.msg-status{min-height:17px;font-size:12px;color:#435b8d;margin-top:7px}.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media(max-width:720px){.demo-shell{padding:12px 9px 20px;max-width:475px}.demo-head h1{font-size:23px}.demo-head p{font-size:12px}.demo-grid{display:flex;flex-direction:column;gap:13px;margin-top:11px}.demo-form,.preview-panel,.rules-ui{width:100%}.demo-form{order:1}.preview-panel{order:2}.rules-ui{order:3}.wrap-form,.rules-ui{padding:10px 12px}.fieldpair{margin-top:8px;gap:8px}.labelrow{margin-top:8px}.smallhelp{margin-top:6px;font-size:11px}.wrap-form .ctrl-select{min-height:33px}.switchbar button{min-height:30px}.demo-head,.demo-mast{padding:0 3px}.demo-shell .phone{width:356px}.demo-foot{margin-top:10px}}@media(max-width:345px){.preview-panel .phone{width:100%}.iconbtn{min-width:34px}.top .head.small{font-size:16px}.sh-pad{padding-inline:12px}.quicktools{gap:8px}}
+
+
+body.v2{background:#f3f5f9;color:#192438}.studio{max-width:1210px;margin:auto;padding:24px 28px 32px}.lockup{display:flex;align-items:center;gap:7px;color:#394866;font-size:12px;font-weight:620}.lockup>span:last-child{color:#65728b;font-weight:450}.studio-head h1{font-size:30px;line-height:1.25;letter-spacing:-.055em;margin:10px 0 4px}.studio-head>p,.stage-footer,.micro{font-size:12.5px;line-height:1.65;color:#5b6780}.studio-head>p{margin:0}.studio-grid{display:grid;grid-template-columns:286px minmax(0,1fr);gap:26px;margin-top:18px;align-items:start}.tools{display:flex;flex-direction:column;gap:10px;min-width:0}.toolgroup{background:white;border-radius:16px;padding:13px 15px;min-width:0}.toolgroup summary{font-size:14px;font-weight:630;cursor:pointer;color:#344563}.toolgroup label,.toolgroup .tool-line>strong{display:block;font-size:12px;font-weight:590;color:#4d5b74;margin:7px 0 4px}.toolgroup select{appearance:auto;background:#f2f4f9;border:0;min-height:35px;width:100%;border-radius:8px;padding:4px 7px;color:#24344e;font-size:13px}.pills{display:flex;background:#eef1f6;border-radius:10px;padding:3px;gap:2px}.pills button,.mini-switches button,.small-actions button,.orderline button,.plain{border:0;cursor:pointer;background:transparent;border-radius:7px;font-size:12px;padding:6px 9px}.pills button{flex:1;min-height:32px}.pills button[aria-pressed=true]{background:white;color:#344fb6;font-weight:640;box-shadow:0 1px 3px #2939581a}.twocol{display:grid;grid-template-columns:1fr 1fr;gap:8px}.toolgroup .checkline{display:flex;align-items:center;gap:5px;font-weight:450;font-size:12px;margin:10px 0 0}.checkline input{accent-color:#415ed2}.inside{margin-top:10px}.inside summary{font-size:12px;color:#395996}.orderline{display:flex;gap:4px;align-items:center;min-height:30px;color:#47546b;font-size:12px}.orderline span{flex:1}.orderline button{background:#eff2f8;line-height:1;padding:5px 8px}.orderline button:disabled{opacity:.32;cursor:default}.toolgroup .plain{color:#395996;background:#f0f3f9;margin-top:5px}.micro{font-size:11.5px;margin:6px 0}.small-actions{display:flex;flex-wrap:wrap;gap:6px;margin:7px 0}.small-actions button{background:#edf0f8;color:#37538e}.small-actions .apply{background:#3d5ddc;color:#fff}.tools textarea{width:100%;border:0;border-radius:8px;padding:9px;background:#172538;color:#e9f1fa;font:11.5px/1.55 Menlo,monospace}.v2 .error{color:#a4424a}.v2 :focus-visible{outline:2px solid #4d6ef5;outline-offset:2px}.stage{min-width:0;position:sticky;top:12px}.stage-title{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 12px}.stage-title small{font-size:12px;color:#5b6981}.stage-title h2{font-size:23px;line-height:1.3;letter-spacing:-.045em;margin:2px 0 0}.mini-switches{display:flex;flex-wrap:wrap;gap:3px}.mini-switches button{color:#425473;background:#e8ecf4}.mini-switches button.on{color:#344fb6;background:#e1e7ff}.phones{display:flex;gap:16px}.phones figure{margin:0;min-width:0}.phones figcaption{font-size:12px;font-weight:550;color:#596983;margin:0 0 8px}.stage-note{background:white;border-radius:12px;margin:14px 0 0;padding:11px 15px;color:#394863;font-size:13px;line-height:1.7;max-width:730px}.stage-footer{margin:5px 3px;color:#67758b;font-size:11px}.phones .phone{width:350px;max-width:100%;height:650px}.phones figure[hidden]{display:none}.phones .phone .body.xbody{padding:0 var(--pagepad) 10px;overflow-y:auto}.sample-view{display:flex;justify-content:center}
+@media(min-width:900px) and (max-width:1120px){.studio-grid{grid-template-columns:235px minmax(0,1fr);gap:16px}.studio{padding-left:16px;padding-right:16px}.phones{gap:10px}.phones figure{flex:0 1 350px}}
+@media(max-width:899px){.studio{max-width:730px;padding:15px 12px}.studio-grid{display:flex;flex-direction:column;gap:12px}.tools{display:grid;grid-template-columns:1fr 1fr;align-items:start;width:100%}.stage{position:static;width:100%}.phones{gap:10px;flex-wrap:wrap}.stage-title h2{font-size:22px}.studio-head h1{font-size:26px}}
+@media(max-width:530px){.studio{padding:12px 9px}.tools{display:flex;gap:6px}.studio-grid{margin-top:10px}.toolgroup{padding:9px 12px}.stage-title{margin:0 0 7px}.stage-title h2{font-size:19px}.phones{display:flex;flex-direction:column;align-items:center}.phones figure{width:min(100%,350px)}.phones figcaption{margin-bottom:5px}.mini-switches button{padding:5px 7px}.stage-note{margin-top:9px}.studio-head h1{font-size:24px}.toolgroup select{min-height:32px}.studio-head>p{font-size:12px}}
+.phone.v2p{--pagepad:16px;--separation:14px;--surfblock:var(--surface);--calday:23px;background:var(--canvas);font-family:-apple-system,"PingFang SC",sans-serif}
+.phone.v2p[data-flow=compact]{--pagepad:12px;--separation:8px;--surfblock:transparent;--calday:21px}
+.v2p .section-title{margin:var(--separation) 3px 6px}.v2p .top{padding:0 7px;position:relative}.v2p .body.sh-pad,.v2p .editor{padding-inline:var(--pagepad)}.v2p .body{scrollbar-width:thin;scrollbar-color:var(--line) transparent}.v2p [data-q]{--r:12px;--g:10px}
+.v2p .panel,.v2p .editgrp,.v2p .quad,.v2p .qcard,.v2p .lane,.v2p .laneCard,.v2p .sheet,.v2p .dialog,.v2p .field,.v2p .chip,.v2p .btn,.v2p .menu-float,.v2p .fab,.v2p .scope,.v2p .option,.v2p .empty-state,.v2p .snack,.v2p .widget-face,.v2p .mini-month{border-radius:var(--r)}
+.v2p .sheet{border-radius:var(--r) var(--r) 0 0;padding-inline:calc(7px + var(--g))}.v2p .menu-float{padding:calc(var(--g)*.55);width:min(224px,80%)}.v2p .mitem{min-height:48px;padding:var(--g) calc(var(--g) + 2px)}.v2p .dialog{align-self:center;margin:auto;width:calc(100% - 42px);background:var(--surface);padding:calc(8px + var(--g));color:var(--ink)}.v2p .dialog .handle{display:none}.v2p .dialog p{font-size:14px;color:var(--sub);line-height:1.65}.v2p .dialog .sheet-end{justify-content:flex-end}.v2p .dialog .sheet-end>.btn{flex:0 1 auto;width:auto}.v2p .dialog .primary{background:var(--redsoft);color:var(--red)}.v2p .overlay{overflow:hidden}.v2p .sheet{max-height:91%;overflow:auto}.v2p .btn{min-height:48px;padding:4px calc(var(--g) + 6px)}.v2p .tagline,.v2p .planlinks,.v2p .quicktools{column-gap:var(--separation)}.v2p .chip{padding:calc(var(--g)*.5) var(--g)}.v2p .field{padding:var(--g);min-height:46px}.v2p .top .iconbtn{height:48px;min-width:42px;border-radius:var(--r);font-size:calc(11px + var(--g))}.v2p .fab{height:calc(39px + var(--g));width:calc(39px + var(--g));min-width:48px;min-height:48px}.v2p .top .head{padding-left:3px;min-width:0}.v2p[data-title=centre] .top .head{text-align:center}.v2p[data-title=leading] .top .head{text-align:left}
+.v2p .rows>.row,.v2p .settingsrows>.setting,.v2p .row,.v2p .setting{min-height:48px;padding:calc(var(--g)*.75) calc(var(--g) + 3px);gap:var(--g)}.v2p .editgrp>.setting{padding-inline:0}.v2p .row,.v2p .setting{border-radius:var(--r)}.v2p .rn{font-size:15px}.v2p .checkball{width:calc(10px + var(--g));height:calc(10px + var(--g));flex:none}.v2p .meta{margin-top:3px}.v2p .iconbtn>i,.v2p .navitem>i{flex:none}.v2p.top-tight .top{min-height:50px}
+.v2p[data-flow=compact] .listpage,.v2p[data-flow=compact] .search-body,.v2p[data-flow=compact] .appear,.v2p[data-flow=compact] .xbody,.v2p[data-flow=compact] .mgmt{background:var(--surface)}.v2p[data-flow=compact] .listpage>.panel,.v2p[data-flow=compact] .module>.panel,.v2p[data-flow=compact] .editgrp,.v2p[data-flow=compact] .appear .panel,.v2p[data-flow=compact] .mgmt .panel{background:transparent}.v2p[data-flow=compact] .row .rowtext{display:flex;align-items:center;justify-content:space-between;gap:5px}.v2p[data-flow=compact] .rowtext .rn{flex:1;min-width:0}.v2p[data-flow=compact] .rowtext .meta{max-width:41%;font-size:10px;line-height:1.4;margin-top:0;justify-content:flex-end;text-align:right}.v2p[data-flow=compact] .rowtext .meta .dot{display:none}.v2p[data-flow=compact] .appear .option{border-radius:6px}.v2p[data-flow=compact] .mini{height:23px}.v2p[data-flow=compact] .choose{padding:3px 0}.v2p[data-flow=compact] .edit-block{margin:8px 0 12px}.v2p[data-flow=compact] .subtask{min-height:27px}
+.v2p .rows>.row+.row:before,.v2p .settingsrows>.setting+.setting:before{left:calc(28px + var(--g));right:var(--g);background:var(--hair)}.v2p[data-divider=none] .rows>.row+.row:before,.v2p[data-divider=none] .settingsrows>.setting+.setting:before{display:none}
+.v2p[data-nav=inline] .navitem{flex-direction:row;justify-content:center;gap:3px;font-size:12px}.v2p[data-nav=inline] .navitem .np{width:27px;height:25px}.v2p .nav{height:calc(43px + var(--g));min-height:48px}.v2p .scope span{min-height:calc(25px + var(--g))}.v2p .nav .np{border-radius:var(--r)}.v2p .section-title{gap:var(--g);padding-left:calc(var(--g)*.22)}.v2p .drawer-sample{background:var(--surface)}.v2p .option.on .opt-check{display:inline-flex}.v2p .option:not(.on) .opt-check{display:none}
+.v2p[data-month=left] .day{align-items:flex-start;padding-left:2px;gap:1px}.v2p .daynum{width:var(--calday);height:var(--calday)}.v2p[data-month=left] .weekdays span{text-align:left;padding-left:6px}.v2p[data-month=left] .event{line-height:13px}.v2p .week{border-top:.5px solid var(--hair)}.v2p .day{padding-top:calc(var(--g)*.42)}.v2p .event,.v2p .entry{border-radius:var(--r);padding-left:calc(2px + var(--g)*.3)}.v2p .day .event{margin-right:1px}.v2p .month-pack{display:flex;flex-direction:column;flex:1;min-height:0}.v2p .year-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.v2p[data-month=left] .year-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}.mini-month{padding:6px;background:var(--surface)}.mini-month strong{display:block;font-size:12px;color:var(--action);margin-bottom:4px}.mini-month>div{display:grid;grid-template-columns:repeat(7,1fr)}.mini-month em{text-align:center;font:8px/1.35 -apple-system,sans-serif;font-style:normal}
+.v2p .quads{gap:calc(3px + var(--g)*.55)}.v2p .quad{padding:var(--g)}.v2p .qcard,.v2p .laneCard{padding-block:calc(4px + var(--g)*.48);margin-block:calc(2px + var(--g)*.4)}.v2p .lanes{gap:var(--separation)}.v2p[data-board=sections] .lanes{display:block;overflow-y:auto;padding-right:var(--pagepad)}.v2p[data-board=sections] .lane{width:100%;min-width:0;height:auto;margin-bottom:9px}.v2p[data-board=sections] .laneCard{display:flex;gap:5px;justify-content:space-between;align-items:center;min-height:44px}.v2p[data-matrix=sections] .quads{display:flex;flex-direction:column;overflow-y:auto;padding-bottom:64px}.v2p[data-matrix=sections] .quad{min-height:auto;flex:none}.v2p[data-matrix=sections] .qcaption{margin:0 0 5px}.v2p[data-matrix=sections] .qcard{display:flex;align-items:center;justify-content:space-between;min-height:37px}.v2p[data-matrix=sections] .qcard small{margin:0}
+.v2p[data-menupos=bottom] .menu-float{left:0;right:0;top:auto;bottom:0;width:100%;max-height:82%;overflow:auto;border-radius:var(--r) var(--r) 0 0;padding:8px 15px 15px;box-shadow:0 -4px 18px #17223816}.v2p .menu-scrim{position:absolute;inset:0;background:#17223835;z-index:2}.v2p .menu-float>.handle{margin-top:2px}.v2p .sheethead .save-top,.v2p .top .save-top{margin-left:auto;width:auto;min-height:36px;padding-inline:12px;flex:none;font-size:12px}.v2p .top .save-top{margin-right:3px}.v2p .sheethead{gap:9px}
+.v2p[data-options=rows] .sheet .chips{display:flex;flex-direction:column;align-items:stretch;gap:0;margin:2px 0 12px}.v2p[data-options=rows] .sheet .chip{display:flex;justify-content:space-between;background:transparent;min-height:37px;padding:4px 8px;border-radius:6px}.v2p[data-options=rows] .sheet .chip.sel{background:var(--soft)}.v2p[data-options=rows] .chip.sel .s{order:1}.v2p[data-options=rows] .quicktools .btn{margin-left:auto}.v2p .sheet .quicktools{flex-wrap:wrap}.v2p .quicktools.separate .btn{flex-basis:100%;min-height:42px;margin:6px 0 0}.v2p .sheet .kbd-wrap{min-height:0}.v2p .menu-float,.v2p .sheet{color:var(--ink)}
+.v2p .pickhead{display:flex;justify-content:space-between;align-items:center;font-size:15px;font-weight:600;margin:4px 0 10px}.v2p .pickgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:1px}.v2p .pickgrid span{min-height:28px;display:grid;place-items:center;font-size:12px}.v2p .pickgrid span.chosen{color:var(--on);background:var(--action);border-radius:12px}.v2p .timepick{display:flex;justify-content:center;align-items:center;gap:12px;margin:12px auto 22px}.v2p .timepick>b{background:var(--soft);color:var(--action);padding:9px 15px;border-radius:11px;font-size:28px;font-variant-numeric:tabular-nums}.v2p .pick-options>div{display:flex;gap:9px;align-items:center;min-height:42px}.v2p .radio,.v2p .boxcheck{width:calc(var(--g) + 10px);height:calc(var(--g) + 10px);flex:none;border:1.4px solid var(--tick);border-radius:50%;display:inline-grid;place-items:center}.v2p .radio.chosen:after{content:"";width:55%;height:55%;border-radius:50%;background:var(--action)}.v2p .boxcheck{border-radius:4px;color:var(--action)}.v2p .switch{width:calc(25px + var(--g));height:calc(13px + var(--g));align-items:center}.v2p .progress{height:calc(2px + var(--g)*.28);background:var(--line);margin:10px 0}.progress b{display:block;width:55%;height:100%;background:var(--action)}.empty-state,.widget-face{padding:var(--g);border-radius:var(--r);background:var(--surface);color:var(--sub);font-size:13px}.empty-state,.snack{display:flex;align-items:center;gap:var(--g)}.v2p .snack{padding:var(--g);background:var(--ink);color:var(--surface)}.v2p .snack strong{margin-left:auto;font-size:12px}.v2p .chips{gap:calc(var(--g)*.6)}.v2p .widget-face .row{min-height:42px}.v2p .calendar-pop .mitem{min-height:43px}
+.v2p [data-q][data-personal] .small-link,.v2p .iconbtn[data-personal],.v2p .section-title[data-personal],.v2p .empty-state[data-personal],.v2p .setting[data-personal]>.s,.v2p .row[data-personal] .time,.v2p .nav[data-personal] .on,.v2p .top[data-personal] .head{color:var(--action)}.v2p .checkball[data-personal],.v2p .radio[data-personal],.v2p .sq[data-personal],.v2p .boxcheck[data-personal]{border-color:var(--action)}.v2p .panel[data-personal],.v2p .laneCard[data-personal],.v2p .qcard[data-personal],.v2p .field[data-personal],.v2p .widget-face[data-personal]{background:var(--soft)}.v2p .menu-float[data-personal],.v2p .sheet[data-personal],.v2p .dialog[data-personal]{box-shadow:0 3px 20px #17223822,inset 0 3px var(--action)}.v2p .sheet .keyboard{font-variant-numeric:normal}
+.v2p .body.editor{overflow-y:auto}.v2p .menu-float{z-index:4}.v2p .app-foot{padding:8px var(--pagepad)}.v2p .overlay{z-index:5}.v2p .btn.primary:focus-visible{outline:2px solid var(--action)}
+
+.research{font-size:13px;line-height:1.7;color:#425169;max-width:730px;margin-top:9px;padding:9px 14px;background:#fff;border-radius:12px}.research>summary{cursor:pointer;font-weight:600}.research h3{font-size:15px;margin:14px 0 0;color:#1e2e47}.research p{margin:5px 0 10px}.source-links{display:flex;flex-wrap:wrap;gap:5px 16px}.source-links a{color:#3656ae}.v2p .field .inline-scope{flex:none;width:auto;margin:0 0 0 1px;padding:2px}.v2p .field .inline-scope span{white-space:nowrap;padding:0 5px;font-size:10px}.v2p .field .inline-scope .s{font-size:12px}.v2p .dialog .sheet-end{gap:5px}.v2p .dialog .sheet-end>.btn{min-height:44px}.v2p .dateveil,.v2p .timepick{gap:var(--g,10px)}.v2p .pickgrid .chosen,.v2p .timepick>b,.v2p .progress,.v2p .progress>b,.v2p .switch,.v2p .drawer-sample,.v2p .boxcheck,.v2p .sq{border-radius:var(--r,10px)}.v2p .pickgrid span{padding:calc(var(--g)*.18)}.v2p .mdivide{height:1px;margin-block:calc(var(--g)*.55);background:var(--hair)}.v2p .phone .top{min-height:48px}.v2p .btn:active,.v2p .mitem:active,.v2p .row:active{filter:brightness(.93)}.v2p .mitem+.mitem{border:0}.v2p .timepick>b{padding:var(--g) calc(var(--g) + 6px)}.v2p .nowtime{transform:translateY(-6px)}.v2p .drawersample{padding-inline:var(--g)}.v2p .drawer-sample{padding-inline:calc(6px + var(--g))}.v2p[data-options=rows] .sheethead{position:sticky;top:-1px;z-index:1;background:var(--surface);padding-bottom:7px}.v2p[data-options=rows] .sheet .chip{min-height:44px}.v2p .sheet .sheethead>i{flex:none}.v2p .month .cal-info{flex:none}.v2p .phone .body{min-width:0}
+</style></head><body class="v2">
+<main class="studio">
+  <header class="studio-head"><div class="lockup"><span class="mark"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M5 12.5 9.5 17 19 7"/>
+</svg></i></span>清辉清单 <span>／ 设计评审 v2</span></div><h1>全局布局预览</h1><p>先换整套布局，再给某类控件或某个页面设例外。屏内使用示例数据。</p></header>
+  <div class="studio-grid">
+    <aside class="tools">
+      <section class="toolgroup"><label for="scene">预览页面</label><select id="scene"><optgroup label="任务与计划"><option value="editor">任务编辑</option><option value="today">今天</option><option value="work">普通清单</option><option value="quick">快速录入</option><option value="inbox">收集箱</option><option value="upcoming">未来七天</option><option value="plan">安排今天</option><option value="review">每周回顾</option></optgroup><optgroup label="查找与整理"><option value="search">全局搜索</option><option value="manage">清单管理</option><option value="board">清单看板</option><option value="matrix">四象限</option><option value="templates">清单模板</option><option value="archive">已完成</option><option value="trash">最近删除</option></optgroup><optgroup label="日历"><option value="calendar">日程月历</option><option value="timeline">三日时间轴</option><option value="external">订阅与只读日程</option><option value="agenda">日程列表</option><option value="year">年历</option></optgroup><optgroup label="菜单与弹层"><option value="menu">清单三点菜单</option><option value="todaymenu">今天的更多操作</option><option value="calmenu">日历三点菜单</option><option value="caldisplay">日历二级菜单</option><option value="filter">矩阵筛选面板</option><option value="drawer">侧边栏</option><option value="date">选择日期</option><option value="time">选择时间</option><option value="repeat">重复设置</option><option value="confirm">删除任务</option></optgroup><optgroup label="设置与数据"><option value="appearance">外观设置</option><option value="settings">设置</option><option value="sync">同步与备份</option><option value="account">账号与服务器</option><option value="backup">S3 与备份</option><option value="conflict">同步冲突</option><option value="controls">控件状态</option><option value="widget">桌面小组件</option></optgroup></select>
+        <div class="tool-line"><strong>全局预设</strong><div id="presets" class="pills" role="group" aria-label="全局预设"><button type="button" data-p="calm">清爽分组</button><button type="button" data-p="compact">紧凑布局</button></div></div>
+        <div class="twocol"><div><label for="mode">显示模式</label><select id="mode"><option value="light">浅色</option><option value="dark">深色</option></select></div><div><label for="brand">品牌色</label><select id="brand"><option value="qinghui">清辉蓝</option><option value="ocean">海松青</option><option value="amber">琥珀橙</option><option value="rose">暮云红</option></select></div></div>
+        <label class="checkline"><input id="compare" type="checkbox"> 对照另一套预设的默认效果</label>
+      </section>
+      <details class="toolgroup" id="layout-panel" open><summary>页面排布</summary>
+        <label for="layout-scope">布局规则作用于</label><select id="layout-scope"><option value="app">全应用的同类区域</option><option value="page">只覆盖当前页面</option></select>
+        <div id="layout-fields"></div>
+        <details class="inside" id="order-panel"><summary>调整页面区块顺序</summary><div id="order"></div><button type="button" id="order-reset" class="plain">跟随预设顺序</button></details>
+      </details>
+      <details class="toolgroup" id="controls-panel"><summary>控件样式</summary>
+        <div class="twocol"><div><label for="cscope">作用域</label><select id="cscope"><option value="app">全应用</option><option value="page">仅此页面</option></select></div><div><label for="role">控件类型</label><select id="role"></select></div></div>
+        <div id="style-fields"></div><div id="here" class="micro"></div><p class="micro">优先使用更具体的设置。单项选“继承”即可跟随上一层。</p>
+      </details>
+      <details class="toolgroup" id="files-panel"><summary>主题文件与恢复</summary><p class="micro">可写全局样式、控件类型、页面布局和区块顺序。也可粘贴 v1 的 :root 样式变量。</p>
+        <div class="small-actions"><button id="export" type="button">读取当前配置</button><button id="example" type="button">载入示例文本</button></div>
+        <label for="json">样式与布局规则</label><textarea id="json" rows="8" spellcheck="false" maxlength="64000"></textarea>
+        <div class="small-actions"><button id="import" type="button" class="apply">应用到预览</button><button id="reset" type="button">恢复整套默认</button></div>
+        <p id="msg" role="status" class="micro"></p>
+      </details>
+    </aside>
+    <section class="stage" aria-label="布局对照"><div class="stage-title"><div><small id="stage-page">任务编辑</small><h2 id="stage-title">清爽分组</h2></div><div class="mini-switches" aria-label="快速切换预览页"><button type="button" data-scene-pick="editor">编辑</button><button type="button" data-scene-pick="calendar">月历</button><button type="button" data-scene-pick="filter">筛选</button><button type="button" data-scene-pick="menu">菜单</button></div></div>
+      <div class="phones"><figure><figcaption id="chosen-cap">当前设置</figcaption><div id="chosen"></div></figure><figure id="reference-fig" hidden><figcaption id="ref-cap">另一预设</figcaption><div id="reference"></div></figure></div>
+      <p id="explain" class="stage-note"></p><p class="stage-footer">离线交互稿。布局在此预览中生效，屏内示意业务操作使用合成数据。</p>
+      <details class="research"><summary>设计依据与拟改范围</summary>
+        <h3>清辉目前的规则</h3><p>共享手册要求搜索结果逐条成卡、次按钮使用轮廓。安卓的 SearchResultRow 和鸿蒙的 QhSearchResultCard 都给独立搜索结果加了边。重复出现的线有共同来源。v1 的紧凑样式也主要绑定在列表容器上。</p>
+        <h3>建议的默认外观</h3><p>任务名称与来源放在同一个点击区。组内靠行高、对齐和按下反馈，组间留出更大间距。主操作用实心品牌色，次操作用文字或淡底。三点菜单与触发按钮对齐，纵向按动作分组；含多个条件的筛选用底部面板。日历细线帮助定位时间，四象限保留色义和文字标签。</p>
+        <h3>两端如何共用</h3><p>规则按全局预设、整类控件、页面、页面内控件逐层覆盖。样式控制颜色、间距、圆角；页面登记的区块控制位置和顺序。合成数据的预览与正式应用分开，正式接入由 Compose 和 ArkUI 分别绘制。主题文件仅描述视觉与排布，任务内容、读屏语义和系统键盘各自保留原有职责。</p>
+        <p>确认方向后，先修订共享手册与主题字段，再接入两端组件库；随后逐页接入主分区、编辑、搜索、管理与设置，并列出仍沿用系统或桌面宿主样式的部分。账户、备份及同步业务流程沿用现有入口。</p>
+        <h3>本次参考</h3><p>UI Skills 的 Improve UI 用产品自身证据定位问题。Component Canvas 提供并列比较控件各状态的方法。Playbook 的间距分组和菜单锚点适合清辉；仓库中 baseline-ui 的 Tailwind、React 技术选型适用于网页。</p>
+        <p class="source-links"><a href="https://github.com/ibelick/ui-skills" target="_blank" rel="noreferrer">项目原文</a><a href="https://www.ui-skills.com/skills/ibelick/improve-ui" target="_blank" rel="noreferrer">Improve UI</a><a href="https://www.ui-skills.com/skills/ibelick/component-canvas" target="_blank" rel="noreferrer">Component Canvas</a><a href="https://www.ui-skills.com/playbook/group-with-space-not-lines" target="_blank" rel="noreferrer">间距分组</a><a href="https://www.ui-skills.com/playbook/anchor-popovers-to-triggers" target="_blank" rel="noreferrer">菜单锚点</a></p>
+      </details>
+    </section>
+  </div>
+</main>
+<template id="sc-editor"><div class="phone" data-preset="group" data-mode="light" data-brand="qinghui" data-scene="editor"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M20 12H5M11 6l-6 6 6 6"/>
+</svg></i></span><div class="head small">编辑任务</div><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 5v.01M12 12v.01M12 19v.01"/>
+</svg></i></span></div><div class="body editor whitepage"><div class="breadcrumb"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M3 6h7l2 2h9v11H3zM3 9h18"/>
+</svg></i>工作清单</div><div class="etitle"><span class="checkball"></span><strong>整理周会提纲</strong></div><p class="desc">把需要团队决定的事项列在最前面。</p><div class="edit-block"><h5>待办　1 / 2</h5><div class="subtask"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M8 12.5l2.5 2.5L16 9.5"/>
+</svg></i>汇总上周进展</div><div class="subtask"><span class="sq"></span>写下本周要讨论的问题</div></div><div class="editgrp settingsrows"><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6.5h16v14H4zM8 3.5v5M16 3.5v5M4 10.5h16"/>
+</svg></i><span class="label">安排</span><span class="value">今天 · 周四　09:30<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M5 21V4M5 4h12l-2 4 2 4H5"/>
+</svg></i><span class="label">截止日</span><span class="value">11 月 27 日 周五<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M18 9a6 6 0 0 0-12 0c0 6-2 7-2 9h16c0-2-2-3-2-9M10 21h4"/>
+</svg></i><span class="label">提醒</span><span class="value">提前 10 分钟<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M17 3l3 3-3 3M20 6H7a3 3 0 0 0-3 3v1M7 21l-3-3 3-3M4 18h13a3 3 0 0 0 3-3v-1"/>
+</svg></i><span class="label">重复</span><span class="value">每周四<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div></div><div class="tagline"><span class="chip "># 周会</span><span class="small-link">更多属性</span></div></div><div class="app-foot"><span class="btn primary full">保存任务</span></div><div class="system-home"></div></div></template><template id="sc-today"><div class="phone" data-preset="group" data-mode="light" data-brand="qinghui" data-scene="today"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 7h16M4 12h16M4 17h16"/>
+</svg></i></span><div class="head ">今天</div><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM16.5 16.5 21 21"/>
+</svg></i></span><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 5v.01M12 12v.01M12 19v.01"/>
+</svg></i></span></div><div class="body sh-pad listpage"><div class="subdate">11 月 26 日　星期四</div><div class="planlinks"><span><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6.5h16v14H4zM8 3.5v5M16 3.5v5M4 10.5h16M12 14a2 2 0 1 0 0 4 2 2 0 0 0 0-4"/>
+</svg></i>安排今天</span><span><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M5 4h14v16H5zM8 2.5v3M16 2.5v3M8 9h8M8 13h8M8 17h5"/>
+</svg></i>每周回顾</span></div><div class="section-title"><span>今天</span><span class="count">4 项</span></div><div class="panel rows"><div class="row "><span class="checkball"></span><div class="rowtext"><div class="rn">整理周会提纲</div><div class="meta"><em class="dot "></em>工作清单</div></div><span class="time">09:30</span></div><div class="row "><span class="checkball"></span><div class="rowtext"><div class="rn">核对月报数据</div><div class="meta"><em class="dot "></em>工作清单</div></div><span class="time">11:00</span></div><div class="row "><span class="checkball"></span><div class="rowtext"><div class="rn">寄出打印样张</div><div class="meta"><em class="dot gold"></em>工作清单</div></div><span class="time">15:00</span></div><div class="row "><span class="checkball"></span><div class="rowtext"><div class="rn">取修好的台灯</div><div class="meta"><em class="dot green"></em>生活清单</div></div><span class="time">18:30</span></div></div><div class="section-title"><span>已完成</span><span class="count">1 项</span></div><div class="panel rows"><div class="row done"><span class="checkball done"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M5 12.5 9.5 17 19 7"/>
+</svg></i></span><div class="rowtext"><div class="rn">归档上周笔记</div><div class="meta"><em class="dot "></em>工作清单</div></div><span class="time"></span></div></div><div class="fab"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 5v14M5 12h14"/>
+</svg></i></div></div><div class="nav"><div class="navitem on"><span class="np"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6v.01M4 12v.01M4 18v.01M8 6h12M8 12h12M8 18h12"/>
+</svg></i></span>任务</div><div class="navitem "><span class="np"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>
+</svg></i></span>矩阵</div><div class="navitem "><span class="np"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6.5h16v14H4zM8 3.5v5M16 3.5v5M4 10.5h16"/>
+</svg></i></span>日历</div></div><div class="system-home"></div></div></template><template id="sc-work"><div class="phone" data-preset="group" data-mode="light" data-brand="qinghui" data-scene="work"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 7h16M4 12h16M4 17h16"/>
+</svg></i></span><div class="head ">工作清单</div><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM16.5 16.5 21 21"/>
+</svg></i></span><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 5v.01M12 12v.01M12 19v.01"/>
+</svg></i></span></div><div class="body sh-pad listpage"><div class="planlinks"><span><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6v.01M4 12v.01M4 18v.01M8 6h12M8 12h12M8 18h12"/>
+</svg></i>列表</span><span><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>
+</svg></i>看板</span></div><div class="section-title"><span>今天</span><span class="count">3 项</span></div><div class="panel rows"><div class="row "><span class="checkball"></span><div class="rowtext"><div class="rn">整理周会提纲</div><div class="meta"><em class="dot "></em>工作清单</div></div><span class="time">09:30</span></div><div class="row "><span class="checkball"></span><div class="rowtext"><div class="rn">核对月报数据</div><div class="meta"><em class="dot "></em>工作清单</div></div><span class="time">11:00</span></div><div class="row "><span class="checkball"></span><div class="rowtext"><div class="rn">寄出打印样张</div><div class="meta"><em class="dot gold"></em>工作清单</div></div><span class="time">15:00</span></div></div><div class="section-title"><span>稍后</span><span class="count">1 项</span></div><div class="panel rows"><div class="row "><span class="checkball"></span><div class="rowtext"><div class="rn">周会跟进事项</div><div class="meta"><em class="dot "></em>工作清单</div></div><span class="time">明天</span></div></div><div class="fab"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 5v14M5 12h14"/>
+</svg></i></div></div><div class="nav"><div class="navitem on"><span class="np"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6v.01M4 12v.01M4 18v.01M8 6h12M8 12h12M8 18h12"/>
+</svg></i></span>任务</div><div class="navitem "><span class="np"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>
+</svg></i></span>矩阵</div><div class="navitem "><span class="np"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6.5h16v14H4zM8 3.5v5M16 3.5v5M4 10.5h16"/>
+</svg></i></span>日历</div></div><div class="system-home"></div></div></template><template id="sc-quick"><div class="phone" data-preset="group" data-mode="light" data-brand="qinghui" data-scene="quick"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 7h16M4 12h16M4 17h16"/>
+</svg></i></span><div class="head ">今天</div><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM16.5 16.5 21 21"/>
+</svg></i></span><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 5v.01M12 12v.01M12 19v.01"/>
+</svg></i></span></div><div class="body sh-pad listpage"><div class="subdate">11 月 26 日　星期四</div><div class="planlinks"><span><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6.5h16v14H4zM8 3.5v5M16 3.5v5M4 10.5h16M12 14a2 2 0 1 0 0 4 2 2 0 0 0 0-4"/>
+</svg></i>安排今天</span><span><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M5 4h14v16H5zM8 2.5v3M16 2.5v3M8 9h8M8 13h8M8 17h5"/>
+</svg></i>每周回顾</span></div><div class="section-title"><span>今天</span><span class="count">4 项</span></div><div class="panel rows"><div class="row "><span class="checkball"></span><div class="rowtext"><div class="rn">整理周会提纲</div><div class="meta"><em class="dot "></em>工作清单</div></div><span class="time">09:30</span></div><div class="row "><span class="checkball"></span><div class="rowtext"><div class="rn">核对月报数据</div><div class="meta"><em class="dot "></em>工作清单</div></div><span class="time">11:00</span></div><div class="row "><span class="checkball"></span><div class="rowtext"><div class="rn">寄出打印样张</div><div class="meta"><em class="dot gold"></em>工作清单</div></div><span class="time">15:00</span></div><div class="row "><span class="checkball"></span><div class="rowtext"><div class="rn">取修好的台灯</div><div class="meta"><em class="dot green"></em>生活清单</div></div><span class="time">18:30</span></div></div><div class="section-title"><span>已完成</span><span class="count">1 项</span></div><div class="panel rows"><div class="row done"><span class="checkball done"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M5 12.5 9.5 17 19 7"/>
+</svg></i></span><div class="rowtext"><div class="rn">归档上周笔记</div><div class="meta"><em class="dot "></em>工作清单</div></div><span class="time"></span></div></div><div class="fab"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 5v14M5 12h14"/>
+</svg></i></div></div><div class="nav"><div class="navitem on"><span class="np"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6v.01M4 12v.01M4 18v.01M8 6h12M8 12h12M8 18h12"/>
+</svg></i></span>任务</div><div class="navitem "><span class="np"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>
+</svg></i></span>矩阵</div><div class="navitem "><span class="np"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6.5h16v14H4zM8 3.5v5M16 3.5v5M4 10.5h16"/>
+</svg></i></span>日历</div></div><div class="system-home"></div><div class="overlay"><div class="sheet"><div class="handle"></div><div class="quick-title">准备演示素材<span class="caret"></span></div><div class="quick-desc">添加描述</div><div class="quicktools"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6.5h16v14H4zM8 3.5v5M16 3.5v5M4 10.5h16M12 14a2 2 0 1 0 0 4 2 2 0 0 0 0-4"/>
+</svg></i><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M5 21V4M5 4h12l-2 4 2 4H5"/>
+</svg></i><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M20 12l-8 8-8-8V4h8l8 8zM7.5 7.5v.01"/>
+</svg></i><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M3 6h7l2 2h9v11H3zM3 9h18"/>
+</svg></i><span class="btn primary ">添加任务</span></div><div class="keyboard"><div class="krow"><span class="key">Q</span><span class="key">W</span><span class="key">E</span><span class="key">R</span><span class="key">T</span><span class="key">Y</span><span class="key">U</span><span class="key">I</span><span class="key">O</span><span class="key">P</span></div><div class="krow"><span class="key">A</span><span class="key">S</span><span class="key">D</span><span class="key">F</span><span class="key">G</span><span class="key">H</span><span class="key">J</span><span class="key">K</span><span class="key">L</span></div><div class="krow"><span class="key">Z</span><span class="key">X</span><span class="key">C</span><span class="key">V</span><span class="key">B</span><span class="key">N</span><span class="key">M</span></div><div class="krow"><span class="key mod">123</span><span class="key bar">空格</span><span class="key mod">换行</span></div><div class="sheet-home"></div></div></div></div></div></template><template id="sc-search"><div class="phone" data-preset="group" data-mode="light" data-brand="qinghui" data-scene="search"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M20 12H5M11 6l-6 6 6 6"/>
+</svg></i></span><div class="head ">搜索</div></div><div class="body sh-pad search-body"><div class="field"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM16.5 16.5 21 21"/>
+</svg></i>周会<span class="x"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M6 6l12 12M18 6 6 18"/>
+</svg></i></span></div><div class="gap8"></div><div class="scope"><span>当前范围</span><span class="on"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M5 12.5 9.5 17 19 7"/>
+</svg></i>全部清单</span></div><div class="section-title"><span>任务</span><span class="count">2 项</span></div><div class="panel rows"><div class="row "><span class="searchicon"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M5 4h14v16H5zM8 2.5v3M16 2.5v3M8 9h8M8 13h8M8 17h5"/>
+</svg></i></span><div class="rowtext"><div class="rn">整理<span class="match">周会</span>提纲</div><div class="meta"><em class="dot "></em>工作清单</div></div><span class="time">今天</span></div><div class="row "><span class="searchicon"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M5 4h14v16H5zM8 2.5v3M16 2.5v3M8 9h8M8 13h8M8 17h5"/>
+</svg></i></span><div class="rowtext"><div class="rn"><span class="match">周会</span>跟进事项</div><div class="meta"><em class="dot "></em>收集箱</div></div><span class="time">明天</span></div></div><div class="section-title"><span>标签</span><span class="count">1 项</span></div><div class="panel rows"><div class="row "><span class="searchicon"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M20 12l-8 8-8-8V4h8l8 8zM7.5 7.5v.01"/>
+</svg></i></span><div class="rowtext"><div class="rn"><span class="match">周会</span></div><div class="meta"><em class="dot "></em>工作区标签</div></div><span class="time"></span></div></div></div><div class="system-home"></div></div></template><template id="sc-manage"><div class="phone" data-preset="group" data-mode="light" data-brand="qinghui" data-scene="manage"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M20 12H5M11 6l-6 6 6 6"/>
+</svg></i></span><div class="head ">管理</div><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 5v14M5 12h14"/>
+</svg></i></span></div><div class="body sh-pad mgmt"><div class="scope"><span class="on">清单</span><span>筛选器</span><span>分类</span><span>标签</span></div><div class="section-title"><span>我的清单</span><span class="count">4 个</span></div><div class="panel settingsrows"><div class="setting"><span class="listmark"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M3 6h7l2 2h9v11H3zM3 9h18"/>
+</svg></i></span><span class="label">工作清单</span><span class="val">12</span><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></div><div class="setting"><span class="listmark"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M3 6h7l2 2h9v11H3zM3 9h18"/>
+</svg></i></span><span class="label">个人计划</span><span class="val">8</span><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></div><div class="setting"><span class="listmark"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M3 6h7l2 2h9v11H3zM3 9h18"/>
+</svg></i></span><span class="label">生活清单</span><span class="val">6</span><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></div><div class="setting"><span class="listmark"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M3 6h7l2 2h9v11H3zM3 9h18"/>
+</svg></i></span><span class="label">读书清单</span><span class="val">3</span><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></div></div><div class="section-title"><span>归档</span><span class="count"></span></div><div class="panel settingsrows"><div class="setting"><span class="listmark"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M3 6h7l2 2h9v11H3zM3 9h18"/>
+</svg></i></span><span class="label">已归档清单</span><span class="val">2</span><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></div></div></div><div class="system-home"></div></div></template><template id="sc-board"><div class="phone" data-preset="group" data-mode="light" data-brand="qinghui" data-scene="board"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 7h16M4 12h16M4 17h16"/>
+</svg></i></span><div class="head ">工作清单</div><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM16.5 16.5 21 21"/>
+</svg></i></span><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 5v.01M12 12v.01M12 19v.01"/>
+</svg></i></span></div><div class="body"><div class="boardmode"><div class="scope"><span>列表</span><span class="on">看板</span></div><span class="small-link"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 5h16l-6.2 7.2V18l-3.6 2v-7.8L4 5z"/>
+</svg></i>筛选</span></div><div class="lanes"><div class="lane"><h5>待办<small>3 项</small></h5><div class="laneCard"><b>整理周会提纲</b><small>今天 09:30</small></div><div class="laneCard"><b>核对月报数据</b><small>今天 11:00</small></div><div class="laneCard"><b>准备演示素材</b><small>下周一</small></div></div><div class="lane"><h5>进行中<small>2 项</small></h5><div class="laneCard"><b>确认印样</b><small>今天 14:00</small></div><div class="laneCard"><b>更新清单模板</b><small>明天</small></div></div></div><div class="fab"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 5v14M5 12h14"/>
+</svg></i></div></div><div class="nav"><div class="navitem on"><span class="np"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6v.01M4 12v.01M4 18v.01M8 6h12M8 12h12M8 18h12"/>
+</svg></i></span>任务</div><div class="navitem "><span class="np"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>
+</svg></i></span>矩阵</div><div class="navitem "><span class="np"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6.5h16v14H4zM8 3.5v5M16 3.5v5M4 10.5h16"/>
+</svg></i></span>日历</div></div><div class="system-home"></div></div></template><template id="sc-matrix"><div class="phone" data-preset="group" data-mode="light" data-brand="qinghui" data-scene="matrix"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 7h16M4 12h16M4 17h16"/>
+</svg></i></span><div class="head ">矩阵</div><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM16.5 16.5 21 21"/>
+</svg></i></span><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 5h16l-6.2 7.2V18l-3.6 2v-7.8L4 5z"/>
+</svg></i></span></div><div class="body"><div class="quads"><div class="quad" style="--qcol:var(--red);--tint:var(--redsoft)"><div class="qh">重要且紧急<span class="qcnt">2</span></div><div class="qcaption">立即处理</div><div class="qcard">整理周会提纲<small>今天 09:30</small></div><div class="qcard">核对月报数据<small>今天 11:00</small></div></div><div class="quad" style="--qcol:var(--action);--tint:var(--soft)"><div class="qh">重要不紧急<span class="qcnt">1</span></div><div class="qcaption">安排时间</div><div class="qcard">准备演示素材<small>下周一</small></div></div><div class="quad" style="--qcol:var(--gold);--tint:var(--goldsoft)"><div class="qh">不重要但紧急<span class="qcnt">1</span></div><div class="qcaption">尽快清理</div><div class="qcard">寄出打印样张<small>今天 15:00</small></div></div><div class="quad" style="--qcol:var(--green);--tint:var(--greensoft)"><div class="qh">不重要不紧急<span class="qcnt">1</span></div><div class="qcaption">稍后再看</div><div class="qcard">整理参考书目<small>生活清单</small></div></div></div><div class="fab"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 5v14M5 12h14"/>
+</svg></i></div></div><div class="nav"><div class="navitem "><span class="np"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6v.01M4 12v.01M4 18v.01M8 6h12M8 12h12M8 18h12"/>
+</svg></i></span>任务</div><div class="navitem on"><span class="np"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>
+</svg></i></span>矩阵</div><div class="navitem "><span class="np"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6.5h16v14H4zM8 3.5v5M16 3.5v5M4 10.5h16"/>
+</svg></i></span>日历</div></div><div class="system-home"></div></div></template><template id="sc-calendar"><div class="phone" data-preset="group" data-mode="light" data-brand="qinghui" data-scene="calendar"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 7h16M4 12h16M4 17h16"/>
+</svg></i></span><div class="head small">2026 年 11 月</div><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M15 5l-7 7 7 7"/>
+</svg></i></span><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 5v.01M12 12v.01M12 19v.01"/>
+</svg></i></span></div><div class="body month whitepage"><div class="cal-info"><span>日程月历</span><span>今天 26 日</span></div><div class="weekdays"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div><div class="weeks"><div class="week"><div class="day"><span class="daynum "></span></div><div class="day"><span class="daynum "></span></div><div class="day"><span class="daynum "></span></div><div class="day"><span class="daynum "></span></div><div class="day"><span class="daynum "></span></div><div class="day"><span class="daynum "></span></div><div class="day"><span class="daynum ">1</span></div></div><div class="week"><div class="day"><span class="daynum ">2</span></div><div class="day"><span class="daynum ">3</span><span class="event ">对稿</span></div><div class="day"><span class="daynum ">4</span></div><div class="day"><span class="daynum ">5</span></div><div class="day"><span class="daynum ">6</span></div><div class="day"><span class="daynum ">7</span><span class="event green">逛花市</span></div><div class="day"><span class="daynum ">8</span></div></div><div class="week"><div class="day"><span class="daynum ">9</span></div><div class="day"><span class="daynum ">10</span></div><div class="day"><span class="daynum ">11</span><span class="event amber">月报</span></div><div class="day"><span class="daynum ">12</span></div><div class="day"><span class="daynum ">13</span><span class="event ">寄样</span></div><div class="day"><span class="daynum ">14</span></div><div class="day"><span class="daynum ">15</span></div></div><div class="week"><div class="day"><span class="daynum ">16</span></div><div class="day"><span class="daynum ">17</span><span class="event green">读书会</span></div><div class="day"><span class="daynum sel">18</span><span class="event ">周会</span></div><div class="day"><span class="daynum ">19</span></div><div class="day"><span class="daynum ">20</span></div><div class="day"><span class="daynum ">21</span></div><div class="day"><span class="daynum ">22</span></div></div><div class="week"><div class="day"><span class="daynum ">23</span><span class="event ">初稿</span></div><div class="day"><span class="daynum ">24</span></div><div class="day"><span class="daynum ">25</span><span class="event amber">对稿</span></div><div class="day"><span class="daynum today">26</span><span class="event ">周会提纲</span><span class="event amber">核月报</span></div><div class="day"><span class="daynum ">27</span></div><div class="day"><span class="daynum ">28</span><span class="event green">去花市</span></div><div class="day"><span class="daynum ">29</span></div></div><div class="week"><div class="day"><span class="daynum ">30</span></div><div class="day"><span class="daynum "></span></div><div class="day"><span class="daynum "></span></div><div class="day"><span class="daynum "></span></div><div class="day"><span class="daynum "></span></div><div class="day"><span class="daynum "></span></div><div class="day"><span class="daynum "></span></div></div></div><div class="fab"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 5v14M5 12h14"/>
+</svg></i></div></div><div class="nav"><div class="navitem "><span class="np"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6v.01M4 12v.01M4 18v.01M8 6h12M8 12h12M8 18h12"/>
+</svg></i></span>任务</div><div class="navitem "><span class="np"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>
+</svg></i></span>矩阵</div><div class="navitem on"><span class="np"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6.5h16v14H4zM8 3.5v5M16 3.5v5M4 10.5h16"/>
+</svg></i></span>日历</div></div><div class="system-home"></div></div></template><template id="sc-timeline"><div class="phone" data-preset="group" data-mode="light" data-brand="qinghui" data-scene="timeline"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 7h16M4 12h16M4 17h16"/>
+</svg></i></span><div class="head small">11 月 25 – 27 日</div><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 5v.01M12 12v.01M12 19v.01"/>
+</svg></i></span></div><div class="body sh-pad whitepage"><div class="subdate">三日视图</div><div class="gridhead"><span></span><span>周三<b>25</b></span><span class="active">周四<b>26</b></span><span>周五<b>27</b></span></div><div class="alltime"><span>全天</span><span class="event">准备周会</span></div><div class="timeline"><div class="hour"><small>09:00</small><em></em></div><div class="hour"><small>10:00</small><em></em></div><div class="hour"><small>11:00</small><em></em></div><div class="hour"><small>12:00</small><em></em></div><div class="hour"><small>13:00</small><em></em></div><div class="hour"><small>14:00</small><em></em></div><div class="hour"><small>15:00</small><em></em></div><div class="tcols"><div></div><div></div><div></div></div><div class="entry " style="left:calc(37px + (100% - 34px) * 0/3);width:calc((100% - 34px)/3 - 5px);top:41.3px;height:60.7px">确认印样<small>09:40</small></div><div class="entry " style="left:calc(37px + (100% - 34px) * 1/3);width:calc((100% - 34px)/3 - 5px);top:32.0px;height:46.7px">整理周会提纲<small>09:30</small></div><div class="entry teal" style="left:calc(37px + (100% - 34px) * 1/3);width:calc((100% - 34px)/3 - 5px);top:116.0px;height:56.0px">核对月报<small>11:00</small></div><div class="entry " style="left:calc(37px + (100% - 34px) * 2/3);width:calc((100% - 34px)/3 - 5px);top:181.3px;height:70.0px">校对初稿<small>12:10</small></div><div class="now"></div><small class="nowtime">09:41</small></div><div class="fab"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 5v14M5 12h14"/>
+</svg></i></div></div><div class="nav"><div class="navitem "><span class="np"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6v.01M4 12v.01M4 18v.01M8 6h12M8 12h12M8 18h12"/>
+</svg></i></span>任务</div><div class="navitem "><span class="np"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>
+</svg></i></span>矩阵</div><div class="navitem on"><span class="np"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6.5h16v14H4zM8 3.5v5M16 3.5v5M4 10.5h16"/>
+</svg></i></span>日历</div></div><div class="system-home"></div></div></template><template id="sc-menu"><div class="phone" data-preset="group" data-mode="light" data-brand="qinghui" data-scene="menu"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 7h16M4 12h16M4 17h16"/>
+</svg></i></span><div class="head ">工作清单</div><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM16.5 16.5 21 21"/>
+</svg></i></span><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 5v.01M12 12v.01M12 19v.01"/>
+</svg></i></span></div><div class="body sh-pad listpage"><div class="planlinks"><span><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6v.01M4 12v.01M4 18v.01M8 6h12M8 12h12M8 18h12"/>
+</svg></i>列表</span><span><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>
+</svg></i>看板</span></div><div class="section-title"><span>今天</span><span class="count">3 项</span></div><div class="panel rows"><div class="row "><span class="checkball"></span><div class="rowtext"><div class="rn">整理周会提纲</div><div class="meta"><em class="dot "></em>工作清单</div></div><span class="time">09:30</span></div><div class="row "><span class="checkball"></span><div class="rowtext"><div class="rn">核对月报数据</div><div class="meta"><em class="dot "></em>工作清单</div></div><span class="time">11:00</span></div><div class="row "><span class="checkball"></span><div class="rowtext"><div class="rn">寄出打印样张</div><div class="meta"><em class="dot gold"></em>工作清单</div></div><span class="time">15:00</span></div></div><div class="section-title"><span>稍后</span><span class="count">1 项</span></div><div class="panel rows"><div class="row "><span class="checkball"></span><div class="rowtext"><div class="rn">周会跟进事项</div><div class="meta"><em class="dot "></em>工作清单</div></div><span class="time">明天</span></div></div><div class="fab"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 5v14M5 12h14"/>
+</svg></i></div></div><div class="nav"><div class="navitem on"><span class="np"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6v.01M4 12v.01M4 18v.01M8 6h12M8 12h12M8 18h12"/>
+</svg></i></span>任务</div><div class="navitem "><span class="np"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>
+</svg></i></span>矩阵</div><div class="navitem "><span class="np"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6.5h16v14H4zM8 3.5v5M16 3.5v5M4 10.5h16"/>
+</svg></i></span>日历</div></div><div class="system-home"></div><div class="menu-float"><div class="mitem"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M3 6l2 2 4-4M12 6h9M3 14l2 2 4-4M12 14h9"/>
+</svg></i><span>多选任务</span><span class="value"></span></div><div class="mitem"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6h10M4 12h7M4 18h4M17 5v14M14 16l3 3 3-3"/>
+</svg></i><span>排序方式</span><span class="value">手动 <i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div><div class="mdivide"></div><div class="mitem"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6v.01M4 12v.01M4 18v.01M8 6h12M8 12h12M8 18h12"/>
+</svg></i><span>清单模板</span><span class="value"> <i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div></div></div></template><template id="sc-todaymenu"><div class="phone" data-preset="group" data-mode="light" data-brand="qinghui" data-scene="todaymenu"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 7h16M4 12h16M4 17h16"/>
+</svg></i></span><div class="head ">今天</div><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM16.5 16.5 21 21"/>
+</svg></i></span><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 5v.01M12 12v.01M12 19v.01"/>
+</svg></i></span></div><div class="body sh-pad listpage"><div class="subdate">11 月 26 日　星期四</div><div class="planlinks"><span><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6.5h16v14H4zM8 3.5v5M16 3.5v5M4 10.5h16M12 14a2 2 0 1 0 0 4 2 2 0 0 0 0-4"/>
+</svg></i>安排今天</span><span><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M5 4h14v16H5zM8 2.5v3M16 2.5v3M8 9h8M8 13h8M8 17h5"/>
+</svg></i>每周回顾</span></div><div class="section-title"><span>今天</span><span class="count">4 项</span></div><div class="panel rows"><div class="row "><span class="checkball"></span><div class="rowtext"><div class="rn">整理周会提纲</div><div class="meta"><em class="dot "></em>工作清单</div></div><span class="time">09:30</span></div><div class="row "><span class="checkball"></span><div class="rowtext"><div class="rn">核对月报数据</div><div class="meta"><em class="dot "></em>工作清单</div></div><span class="time">11:00</span></div><div class="row "><span class="checkball"></span><div class="rowtext"><div class="rn">寄出打印样张</div><div class="meta"><em class="dot gold"></em>工作清单</div></div><span class="time">15:00</span></div><div class="row "><span class="checkball"></span><div class="rowtext"><div class="rn">取修好的台灯</div><div class="meta"><em class="dot green"></em>生活清单</div></div><span class="time">18:30</span></div></div><div class="section-title"><span>已完成</span><span class="count">1 项</span></div><div class="panel rows"><div class="row done"><span class="checkball done"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M5 12.5 9.5 17 19 7"/>
+</svg></i></span><div class="rowtext"><div class="rn">归档上周笔记</div><div class="meta"><em class="dot "></em>工作清单</div></div><span class="time"></span></div></div><div class="fab"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 5v14M5 12h14"/>
+</svg></i></div></div><div class="nav"><div class="navitem on"><span class="np"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6v.01M4 12v.01M4 18v.01M8 6h12M8 12h12M8 18h12"/>
+</svg></i></span>任务</div><div class="navitem "><span class="np"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>
+</svg></i></span>矩阵</div><div class="navitem "><span class="np"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6.5h16v14H4zM8 3.5v5M16 3.5v5M4 10.5h16"/>
+</svg></i></span>日历</div></div><div class="system-home"></div><div class="menu-float today-pop"><div class="mitem"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M3 6l2 2 4-4M12 6h9M3 14l2 2 4-4M12 14h9"/>
+</svg></i><span>多选任务</span><span class="value"></span></div></div></div></template><template id="sc-calmenu"><div class="phone" data-preset="group" data-mode="light" data-brand="qinghui" data-scene="calmenu"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 7h16M4 12h16M4 17h16"/>
+</svg></i></span><div class="head small">2026 年 11 月</div><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M15 5l-7 7 7 7"/>
+</svg></i></span><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 5v.01M12 12v.01M12 19v.01"/>
+</svg></i></span></div><div class="body month whitepage"><div class="cal-info"><span>日程月历</span><span>今天 26 日</span></div><div class="weekdays"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div><div class="weeks"><div class="week"><div class="day"><span class="daynum "></span></div><div class="day"><span class="daynum "></span></div><div class="day"><span class="daynum "></span></div><div class="day"><span class="daynum "></span></div><div class="day"><span class="daynum "></span></div><div class="day"><span class="daynum "></span></div><div class="day"><span class="daynum ">1</span></div></div><div class="week"><div class="day"><span class="daynum ">2</span></div><div class="day"><span class="daynum ">3</span><span class="event ">对稿</span></div><div class="day"><span class="daynum ">4</span></div><div class="day"><span class="daynum ">5</span></div><div class="day"><span class="daynum ">6</span></div><div class="day"><span class="daynum ">7</span><span class="event green">逛花市</span></div><div class="day"><span class="daynum ">8</span></div></div><div class="week"><div class="day"><span class="daynum ">9</span></div><div class="day"><span class="daynum ">10</span></div><div class="day"><span class="daynum ">11</span><span class="event amber">月报</span></div><div class="day"><span class="daynum ">12</span></div><div class="day"><span class="daynum ">13</span><span class="event ">寄样</span></div><div class="day"><span class="daynum ">14</span></div><div class="day"><span class="daynum ">15</span></div></div><div class="week"><div class="day"><span class="daynum ">16</span></div><div class="day"><span class="daynum ">17</span><span class="event green">读书会</span></div><div class="day"><span class="daynum sel">18</span><span class="event ">周会</span></div><div class="day"><span class="daynum ">19</span></div><div class="day"><span class="daynum ">20</span></div><div class="day"><span class="daynum ">21</span></div><div class="day"><span class="daynum ">22</span></div></div><div class="week"><div class="day"><span class="daynum ">23</span><span class="event ">初稿</span></div><div class="day"><span class="daynum ">24</span></div><div class="day"><span class="daynum ">25</span><span class="event amber">对稿</span></div><div class="day"><span class="daynum today">26</span><span class="event ">周会提纲</span><span class="event amber">核月报</span></div><div class="day"><span class="daynum ">27</span></div><div class="day"><span class="daynum ">28</span><span class="event green">去花市</span></div><div class="day"><span class="daynum ">29</span></div></div><div class="week"><div class="day"><span class="daynum ">30</span></div><div class="day"><span class="daynum "></span></div><div class="day"><span class="daynum "></span></div><div class="day"><span class="daynum "></span></div><div class="day"><span class="daynum "></span></div><div class="day"><span class="daynum "></span></div><div class="day"><span class="daynum "></span></div></div></div><div class="fab"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 5v14M5 12h14"/>
+</svg></i></div></div><div class="nav"><div class="navitem "><span class="np"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6v.01M4 12v.01M4 18v.01M8 6h12M8 12h12M8 18h12"/>
+</svg></i></span>任务</div><div class="navitem "><span class="np"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>
+</svg></i></span>矩阵</div><div class="navitem on"><span class="np"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6.5h16v14H4zM8 3.5v5M16 3.5v5M4 10.5h16"/>
+</svg></i></span>日历</div></div><div class="system-home"></div><div class="menu-float calendar-pop"><div class="mitem"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6.5h16v14H4zM8 3.5v5M16 3.5v5M4 10.5h16M12 14a2 2 0 1 0 0 4 2 2 0 0 0 0-4"/>
+</svg></i><span>回到今天</span><span class="value"></span></div><div class="mitem"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6.5h16v14H4zM8 3.5v5M16 3.5v5M4 10.5h16"/>
+</svg></i><span>选择日期</span><span class="value"></span></div><div class="mitem"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM16.5 16.5 21 21"/>
+</svg></i><span>搜索任务</span><span class="value"></span></div><div class="mitem"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 5h16l-6.2 7.2V18l-3.6 2v-7.8L4 5z"/>
+</svg></i><span>筛选</span><span class="value"></span></div><div class="mdivide"></div><div class="mitem"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6h5M11 6h9M4 12h9M17 12h3M4 18h3M11 18h9M9 3v6M15 9v6M7 15v6"/>
+</svg></i><span>视图与显示</span><span class="value">月视图 <i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div></div></div></template><template id="sc-caldisplay"><div class="phone" data-preset="group" data-mode="light" data-brand="qinghui" data-scene="caldisplay"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 7h16M4 12h16M4 17h16"/>
+</svg></i></span><div class="head small">2026 年 11 月</div><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M15 5l-7 7 7 7"/>
+</svg></i></span><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 5v.01M12 12v.01M12 19v.01"/>
+</svg></i></span></div><div class="body month whitepage"><div class="cal-info"><span>日程月历</span><span>今天 26 日</span></div><div class="weekdays"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div><div class="weeks"><div class="week"><div class="day"><span class="daynum "></span></div><div class="day"><span class="daynum "></span></div><div class="day"><span class="daynum "></span></div><div class="day"><span class="daynum "></span></div><div class="day"><span class="daynum "></span></div><div class="day"><span class="daynum "></span></div><div class="day"><span class="daynum ">1</span></div></div><div class="week"><div class="day"><span class="daynum ">2</span></div><div class="day"><span class="daynum ">3</span><span class="event ">对稿</span></div><div class="day"><span class="daynum ">4</span></div><div class="day"><span class="daynum ">5</span></div><div class="day"><span class="daynum ">6</span></div><div class="day"><span class="daynum ">7</span><span class="event green">逛花市</span></div><div class="day"><span class="daynum ">8</span></div></div><div class="week"><div class="day"><span class="daynum ">9</span></div><div class="day"><span class="daynum ">10</span></div><div class="day"><span class="daynum ">11</span><span class="event amber">月报</span></div><div class="day"><span class="daynum ">12</span></div><div class="day"><span class="daynum ">13</span><span class="event ">寄样</span></div><div class="day"><span class="daynum ">14</span></div><div class="day"><span class="daynum ">15</span></div></div><div class="week"><div class="day"><span class="daynum ">16</span></div><div class="day"><span class="daynum ">17</span><span class="event green">读书会</span></div><div class="day"><span class="daynum sel">18</span><span class="event ">周会</span></div><div class="day"><span class="daynum ">19</span></div><div class="day"><span class="daynum ">20</span></div><div class="day"><span class="daynum ">21</span></div><div class="day"><span class="daynum ">22</span></div></div><div class="week"><div class="day"><span class="daynum ">23</span><span class="event ">初稿</span></div><div class="day"><span class="daynum ">24</span></div><div class="day"><span class="daynum ">25</span><span class="event amber">对稿</span></div><div class="day"><span class="daynum today">26</span><span class="event ">周会提纲</span><span class="event amber">核月报</span></div><div class="day"><span class="daynum ">27</span></div><div class="day"><span class="daynum ">28</span><span class="event green">去花市</span></div><div class="day"><span class="daynum ">29</span></div></div><div class="week"><div class="day"><span class="daynum ">30</span></div><div class="day"><span class="daynum "></span></div><div class="day"><span class="daynum "></span></div><div class="day"><span class="daynum "></span></div><div class="day"><span class="daynum "></span></div><div class="day"><span class="daynum "></span></div><div class="day"><span class="daynum "></span></div></div></div><div class="fab"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 5v14M5 12h14"/>
+</svg></i></div></div><div class="nav"><div class="navitem "><span class="np"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6v.01M4 12v.01M4 18v.01M8 6h12M8 12h12M8 18h12"/>
+</svg></i></span>任务</div><div class="navitem "><span class="np"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>
+</svg></i></span>矩阵</div><div class="navitem on"><span class="np"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6.5h16v14H4zM8 3.5v5M16 3.5v5M4 10.5h16"/>
+</svg></i></span>日历</div></div><div class="system-home"></div><div class="menu-float calendar-pop"><div class="mitem"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M20 12H5M11 6l-6 6 6 6"/>
+</svg></i><span>视图与显示</span><span class="value"></span></div><div class="mdivide"></div><div class="mitem">列表视图</div><div class="mitem">年视图</div><div class="mitem on">月视图<span class="value"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M5 12.5 9.5 17 19 7"/>
+</svg></i></span></div><div class="mitem">周视图</div><div class="mitem">三日视图</div><div class="mitem">日视图</div><div class="mdivide"></div><div class="mitem">简约月历</div><div class="mitem on">日程月历<span class="value"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M5 12.5 9.5 17 19 7"/>
+</svg></i></span></div></div></div></template><template id="sc-filter"><div class="phone" data-preset="group" data-mode="light" data-brand="qinghui" data-scene="filter"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 7h16M4 12h16M4 17h16"/>
+</svg></i></span><div class="head ">矩阵</div><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM16.5 16.5 21 21"/>
+</svg></i></span><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 5h16l-6.2 7.2V18l-3.6 2v-7.8L4 5z"/>
+</svg></i></span></div><div class="body"><div class="quads"><div class="quad" style="--qcol:var(--red);--tint:var(--redsoft)"><div class="qh">重要且紧急<span class="qcnt">2</span></div><div class="qcaption">立即处理</div><div class="qcard">整理周会提纲<small>今天 09:30</small></div><div class="qcard">核对月报数据<small>今天 11:00</small></div></div><div class="quad" style="--qcol:var(--action);--tint:var(--soft)"><div class="qh">重要不紧急<span class="qcnt">1</span></div><div class="qcaption">安排时间</div><div class="qcard">准备演示素材<small>下周一</small></div></div><div class="quad" style="--qcol:var(--gold);--tint:var(--goldsoft)"><div class="qh">不重要但紧急<span class="qcnt">1</span></div><div class="qcaption">尽快清理</div><div class="qcard">寄出打印样张<small>今天 15:00</small></div></div><div class="quad" style="--qcol:var(--green);--tint:var(--greensoft)"><div class="qh">不重要不紧急<span class="qcnt">1</span></div><div class="qcaption">稍后再看</div><div class="qcard">整理参考书目<small>生活清单</small></div></div></div><div class="fab"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 5v14M5 12h14"/>
+</svg></i></div></div><div class="nav"><div class="navitem "><span class="np"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6v.01M4 12v.01M4 18v.01M8 6h12M8 12h12M8 18h12"/>
+</svg></i></span>任务</div><div class="navitem on"><span class="np"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>
+</svg></i></span>矩阵</div><div class="navitem "><span class="np"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6.5h16v14H4zM8 3.5v5M16 3.5v5M4 10.5h16"/>
+</svg></i></span>日历</div></div><div class="system-home"></div><div class="overlay"><div class="sheet"><div class="handle"></div><div class="sheethead"><h3>筛选任务</h3><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M6 6l12 12M18 6 6 18"/>
+</svg></i></div><h5>清单</h5><div class="chips"><span class="chip ">全部清单</span><span class="chip sel"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M5 12.5 9.5 17 19 7"/>
+</svg></i>工作清单</span><span class="chip ">生活清单</span></div><h5>标签</h5><div class="chips"><span class="chip sel"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M5 12.5 9.5 17 19 7"/>
+</svg></i>全部标签</span><span class="chip ">周会</span><span class="chip ">采购</span></div><h5>优先级</h5><div class="chips"><span class="chip sel"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M5 12.5 9.5 17 19 7"/>
+</svg></i>不限</span><span class="chip ">高</span><span class="chip ">中</span><span class="chip ">低</span></div><div class="sheet-end"><span class="btn textbtn ">清除</span><span class="btn primary ">应用筛选</span></div><div class="sheet-home"></div></div></div></div></template><template id="sc-appearance"><div class="phone" data-preset="group" data-mode="light" data-brand="qinghui" data-scene="appearance"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M20 12H5M11 6l-6 6 6 6"/>
+</svg></i></span><div class="head ">外观</div></div><div class="body sh-pad appear"><div class="section-title"><span>界面样式</span><span class="count"></span></div><div class="panel choose"><div class="option on" data-choice="group"><div class="mini "><b></b><b></b><b></b></div><span>清爽分组<i class="opt-check"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M5 12.5 9.5 17 19 7"/>
+</svg></i></i></span></div><div class="option " data-choice="compact"><div class="mini dense"><b></b><b></b><b></b></div><span>紧凑列表<i class="opt-check"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M5 12.5 9.5 17 19 7"/>
+</svg></i></i></span></div></div><div class="theme-preview"><div class="section-title"><span>效果预览</span><span class="count"></span></div><div class="panel rows"><div class="row "><span class="checkball"></span><div class="rowtext"><div class="rn">整理周会提纲</div><div class="meta"><em class="dot "></em>工作清单</div></div><span class="time">09:30</span></div></div></div><div class="section-title"><span>显示</span><span class="count"></span></div><div class="panel settingsrows"><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M20 14.5A8 8 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>
+</svg></i><span class="label">外观模式</span><span class="value">跟随系统<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 3a9 9 0 1 0 0 18h1.5a2.5 2.5 0 0 0 0-5H13a2 2 0 0 1 0-4h3.5A4.5 4.5 0 0 0 21 7.5 9 9 0 0 0 12 3zM7.5 9.5v.01M9.5 6.5v.01M14 6.5v.01"/>
+</svg></i><span class="label">主题色</span><span class="value"><span class="swatches"><i class="swatch" style="background:#4D6EF5"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M5 12.5 9.5 17 19 7"/>
+</svg></i></i><i class="swatch" style="background:#0F7C83"></i><i class="swatch" style="background:#B86A18"></i><i class="swatch" style="background:#C65567"></i></span><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6h5M11 6h9M4 12h9M17 12h3M4 18h3M11 18h9M9 3v6M15 9v6M7 15v6"/>
+</svg></i><span class="label">字号</span><span class="value">标准<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div></div><div class="section-title"><span>高级</span><span class="count"></span></div><div class="panel settingsrows"><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M3 6h7l2 2h9v11H3zM3 9h18"/>
+</svg></i><span class="label">导入主题文件</span><span class="value"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M20 11a8 8 0 1 0-2.3 6.7M20 4v7h-7"/>
+</svg></i><span class="label">恢复默认外观</span><span class="value"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div></div><p class="preview-note">预览满意后应用到当前设备。</p></div><div class="app-foot"><span class="btn primary full">应用外观</span></div><div class="system-home"></div></div></template><template id="sc-inbox"><div class="phone" data-scene="inbox" data-mode="light" data-brand="qinghui" data-preset="group"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M20 12H5M11 6l-6 6 6 6"/>
+</svg></i></span><div class="head">收集箱</div></div><div class="body xbody listpage"><section class="module" data-slot="open" data-label="待整理"><div class="section-title">待整理</div><div class="panel rows"><div class="row"><span class="checkball"></span><div class="rowtext"><div class="rn">确认印样</div><div class="meta">工作清单</div></div><span class="time">14:00</span></div><div class="row"><span class="checkball"></span><div class="rowtext"><div class="rn">整理参考书目</div><div class="meta">阅读</div></div><span class="time">周五</span></div></div></section><section class="module" data-slot="done" data-label="已完成"><div class="section-title">已完成</div><div class="panel rows"><div class="row"><span class="checkball"></span><div class="rowtext"><div class="rn">核对快递单</div><div class="meta">生活清单</div></div><span class="time">昨天</span></div></div></section></div><div class="system-home"></div></div></template><template id="sc-upcoming"><div class="phone" data-scene="upcoming" data-mode="light" data-brand="qinghui" data-preset="group"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M20 12H5M11 6l-6 6 6 6"/>
+</svg></i></span><div class="head">未来七天</div></div><div class="body xbody listpage"><section class="module" data-slot="tomorrow" data-label="明天 · 周五"><div class="section-title">明天 · 周五</div><div class="panel rows"><div class="row"><span class="checkball"></span><div class="rowtext"><div class="rn">寄出打印样张</div><div class="meta">工作清单</div></div><span class="time">15:00</span></div></div></section><section class="module" data-slot="weekend" data-label="周末"><div class="section-title">周末</div><div class="panel rows"><div class="row"><span class="checkball"></span><div class="rowtext"><div class="rn">去花市</div><div class="meta">生活清单</div></div><span class="time">周六</span></div><div class="row"><span class="checkball"></span><div class="rowtext"><div class="rn">归还图书</div><div class="meta">阅读</div></div><span class="time">周日</span></div></div></section></div><div class="system-home"></div></div></template><template id="sc-plan"><div class="phone" data-scene="plan" data-mode="light" data-brand="qinghui" data-preset="group"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M20 12H5M11 6l-6 6 6 6"/>
+</svg></i></span><div class="head">安排今天</div></div><div class="body xbody listpage"><section class="module" data-slot="planned" data-label="已安排 · 2 项"><div class="section-title">已安排 · 2 项</div><div class="panel rows"><div class="row"><span class="checkball"></span><div class="rowtext"><div class="rn">整理周会提纲</div><div class="meta">工作清单</div></div><span class="time">01</span></div><div class="row"><span class="checkball"></span><div class="rowtext"><div class="rn">核对月报数据</div><div class="meta">工作清单</div></div><span class="time">02</span></div></div></section><section class="module" data-slot="candidates" data-label="候选任务"><div class="section-title">候选任务</div><div class="panel rows"><div class="row"><span class="checkball"></span><div class="rowtext"><div class="rn">准备演示素材</div><div class="meta">工作清单</div></div><span class="time">添加</span></div></div></section></div><div class="app-foot"><span class="btn primary full">保存今日计划</span></div><div class="system-home"></div></div></template><template id="sc-review"><div class="phone" data-scene="review" data-mode="light" data-brand="qinghui" data-preset="group"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M20 12H5M11 6l-6 6 6 6"/>
+</svg></i></span><div class="head">每周回顾</div></div><div class="body xbody "><p class="subdate">11 月 23 日至 29 日</p><section class="module" data-slot="follow" data-label="本周待跟进"><div class="section-title">本周待跟进</div><div class="panel rows"><div class="row"><span class="checkball"></span><div class="rowtext"><div class="rn">确认印样</div><div class="meta">工作清单</div></div><span class="time">改期</span></div></div></section><section class="module" data-slot="done" data-label="本周已完成"><div class="section-title">本周已完成</div><div class="panel rows"><div class="row"><span class="checkball"></span><div class="rowtext"><div class="rn">归档上周笔记</div><div class="meta">工作清单</div></div><span class="time">周二</span></div></div></section></div><div class="system-home"></div></div></template><template id="sc-templates"><div class="phone" data-scene="templates" data-mode="light" data-brand="qinghui" data-preset="group"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M20 12H5M11 6l-6 6 6 6"/>
+</svg></i></span><div class="head">清单模板</div></div><div class="body xbody "><section class="module" data-slot="mine" data-label="我的模板"><div class="section-title">我的模板</div><div class="panel settingsrows"><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M3 6l2 2 4-4M12 6h9M3 14l2 2 4-4M12 14h9"/>
+</svg></i><span class="label">周会准备</span><span class="value">4 项任务<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M3 6h7l2 2h9v11H3zM3 9h18"/>
+</svg></i><span class="label">项目启动</span><span class="value">6 项任务<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div></div></section><section class="module" data-slot="target" data-label="套用到"><div class="section-title">套用到</div><div class="panel settingsrows"><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6v.01M4 12v.01M4 18v.01M8 6h12M8 12h12M8 18h12"/>
+</svg></i><span class="label">目标清单</span><span class="value">工作清单<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6.5h16v14H4zM8 3.5v5M16 3.5v5M4 10.5h16"/>
+</svg></i><span class="label">基准日</span><span class="value">11 月 26 日<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div></div></section></div><div class="app-foot"><span class="btn primary full">套用模板</span></div><div class="system-home"></div></div></template><template id="sc-archive"><div class="phone" data-scene="archive" data-mode="light" data-brand="qinghui" data-preset="group"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M20 12H5M11 6l-6 6 6 6"/>
+</svg></i></span><div class="head">已完成</div></div><div class="body xbody listpage"><section class="module" data-slot="current" data-label="本周"><div class="section-title">本周</div><div class="panel rows"><div class="row"><span class="checkball"></span><div class="rowtext"><div class="rn">归档上周笔记</div><div class="meta">工作清单</div></div><span class="time">周二</span></div></div></section><section class="module" data-slot="previous" data-label="上周"><div class="section-title">上周</div><div class="panel rows"><div class="row"><span class="checkball"></span><div class="rowtext"><div class="rn">校对月报</div><div class="meta">工作清单</div></div><span class="time">周五</span></div></div></section></div><div class="system-home"></div></div></template><template id="sc-trash"><div class="phone" data-scene="trash" data-mode="light" data-brand="qinghui" data-preset="group"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M20 12H5M11 6l-6 6 6 6"/>
+</svg></i></span><div class="head">最近删除</div></div><div class="body xbody "><section class="module" data-slot="items" data-label="可还原的任务"><div class="section-title">可还原的任务</div><div class="panel settingsrows"><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/>
+</svg></i><span class="label">周会跟进事项</span><span class="value">昨天删除<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/>
+</svg></i><span class="label">预订会议室</span><span class="value">周一删除<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div></div></section><section class="module" data-slot="dest" data-label="还原位置"><div class="section-title">还原位置</div><div class="panel settingsrows"><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M3 6h7l2 2h9v11H3zM3 9h18"/>
+</svg></i><span class="label">原清单</span><span class="value">工作清单<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div></div></section></div><div class="system-home"></div></div></template><template id="sc-settings"><div class="phone" data-scene="settings" data-mode="light" data-brand="qinghui" data-preset="group"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M20 12H5M11 6l-6 6 6 6"/>
+</svg></i></span><div class="head">设置</div></div><div class="body xbody "><section class="module" data-slot="display" data-label="外观与导航"><div class="section-title">外观与导航</div><div class="panel settingsrows"><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 3a9 9 0 1 0 0 18h1.5a2.5 2.5 0 0 0 0-5H13a2 2 0 0 1 0-4h3.5A4.5 4.5 0 0 0 21 7.5 9 9 0 0 0 12 3zM7.5 9.5v.01M9.5 6.5v.01M14 6.5v.01"/>
+</svg></i><span class="label">外观</span><span class="value">清辉蓝<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6v.01M4 12v.01M4 18v.01M8 6h12M8 12h12M8 18h12"/>
+</svg></i><span class="label">底栏顺序</span><span class="value">任务、矩阵、日历<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div></div></section><section class="module" data-slot="account" data-label="账号与数据"><div class="section-title">账号与数据</div><div class="panel settingsrows"><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9.5 3.5h5l.6 2.1 1.9.8 1.8-1.1 2.5 4.3-1.6 1.4v2l1.6 1.4-2.5 4.3-1.8-1.1-1.9.8-.6 2.1h-5l-.6-2.1-1.9-.8-1.8 1.1-2.5-4.3 1.6-1.4v-2L2.7 9.6l2.5-4.3 1.8 1.1 1.9-.8.6-2.1zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/>
+</svg></i><span class="label">账号</span><span class="value">已登录<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M7 18h10a4 4 0 0 0 .7-7.94A6 6 0 0 0 6.2 9.5 4.5 4.5 0 0 0 7 18zM9 13h6M11 11l-2 2 2 2M13 15l2-2-2-2"/>
+</svg></i><span class="label">同步与备份</span><span class="value">刚刚同步<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6.5h16v14H4zM8 3.5v5M16 3.5v5M4 10.5h16"/>
+</svg></i><span class="label">外部日历</span><span class="value">1 个订阅<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div></div></section></div><div class="system-home"></div></div></template><template id="sc-sync"><div class="phone" data-scene="sync" data-mode="light" data-brand="qinghui" data-preset="group"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M20 12H5M11 6l-6 6 6 6"/>
+</svg></i></span><div class="head">同步与备份</div></div><div class="body xbody "><section class="module" data-slot="status" data-label="同步状态"><div class="section-title">同步状态</div><div class="panel settingsrows"><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M7 18h10a4 4 0 0 0 .7-7.94A6 6 0 0 0 6.2 9.5 4.5 4.5 0 0 0 7 18zM9 13h6M11 11l-2 2 2 2M13 15l2-2-2-2"/>
+</svg></i><span class="label">上次同步</span><span class="value">09:30<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div></div></section><section class="module" data-slot="providers" data-label="数据来源"><div class="section-title">数据来源</div><div class="panel settingsrows"><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M10.5 13.5a4 4 0 0 0 5.7 0l2.3-2.3a4 4 0 0 0-5.7-5.7l-1.2 1.2M13.5 10.5a4 4 0 0 0-5.7 0l-2.3 2.3a4 4 0 0 0 5.7 5.7l1.2-1.2"/>
+</svg></i><span class="label">清辉服务器</span><span class="value">已连接<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M3 6h7l2 2h9v11H3zM3 9h18"/>
+</svg></i><span class="label">S3 备份</span><span class="value">按需备份<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div></div></section><section class="module" data-slot="recover" data-label="恢复"><div class="section-title">恢复</div><div class="panel settingsrows"><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5M12 8v.01"/>
+</svg></i><span class="label">查看冲突</span><span class="value">1 项待处理<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div></div></section></div><div class="app-foot"><span class="btn primary full">立即同步</span></div><div class="system-home"></div></div></template><template id="sc-account"><div class="phone" data-scene="account" data-mode="light" data-brand="qinghui" data-preset="group"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M20 12H5M11 6l-6 6 6 6"/>
+</svg></i></span><div class="head">账号与服务器</div></div><div class="body xbody "><section class="module" data-slot="account" data-label="当前账号"><div class="section-title">当前账号</div><div class="panel settingsrows"><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9.5 3.5h5l.6 2.1 1.9.8 1.8-1.1 2.5 4.3-1.6 1.4v2l1.6 1.4-2.5 4.3-1.8-1.1-1.9.8-.6 2.1h-5l-.6-2.1-1.9-.8-1.8 1.1-2.5-4.3 1.6-1.4v-2L2.7 9.6l2.5-4.3 1.8 1.1 1.9-.8.6-2.1zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/>
+</svg></i><span class="label">示例工作区</span><span class="value">已登录<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div></div></section><section class="module" data-slot="server" data-label="服务器"><div class="section-title">服务器</div><div class="field"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M10.5 13.5a4 4 0 0 0 5.7 0l2.3-2.3a4 4 0 0 0-5.7-5.7l-1.2 1.2M13.5 10.5a4 4 0 0 0-5.7 0l-2.3 2.3a4 4 0 0 0 5.7 5.7l1.2-1.2"/>
+</svg></i>https://qinghui.example</div></section><section class="module" data-slot="sessions" data-label="设备"><div class="section-title">设备</div><div class="panel settingsrows"><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5M12 8v.01"/>
+</svg></i><span class="label">当前设备</span><span class="value">会话有效<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div></div></section></div><div class="app-foot"><span class="btn primary full">保存设置</span></div><div class="system-home"></div></div></template><template id="sc-backup"><div class="phone" data-scene="backup" data-mode="light" data-brand="qinghui" data-preset="group"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M20 12H5M11 6l-6 6 6 6"/>
+</svg></i></span><div class="head">S3 与备份</div></div><div class="body xbody "><section class="module" data-slot="remote" data-label="备份位置"><div class="section-title">备份位置</div><div class="panel settingsrows"><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M3 6h7l2 2h9v11H3zM3 9h18"/>
+</svg></i><span class="label">存储桶</span><span class="value">示例备份<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M10.5 13.5a4 4 0 0 0 5.7 0l2.3-2.3a4 4 0 0 0-5.7-5.7l-1.2 1.2M13.5 10.5a4 4 0 0 0-5.7 0l-2.3 2.3a4 4 0 0 0 5.7 5.7l1.2-1.2"/>
+</svg></i><span class="label">连接</span><span class="value">已配置<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div></div></section><section class="module" data-slot="history" data-label="最近备份"><div class="section-title">最近备份</div><div class="panel settingsrows"><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7v5l3 2"/>
+</svg></i><span class="label">设备备份</span><span class="value">昨天 20:15<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div></div></section></div><div class="app-foot"><span class="btn primary full">立即备份</span></div><div class="system-home"></div></div></template><template id="sc-conflict"><div class="phone" data-scene="conflict" data-mode="light" data-brand="qinghui" data-preset="group"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M20 12H5M11 6l-6 6 6 6"/>
+</svg></i></span><div class="head">同步冲突</div></div><div class="body xbody "><section class="module" data-slot="device" data-label="本机版本"><div class="section-title">本机版本</div><div class="panel settingsrows"><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 20l4.5-1L20 7.5 16.5 4 5 15.5 4 20zM14.5 6l3.5 3.5"/>
+</svg></i><span class="label">整理周会提纲</span><span class="value">09:35 修改<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div></div></section><section class="module" data-slot="cloud" data-label="云端版本"><div class="section-title">云端版本</div><div class="panel settingsrows"><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M7 18h10a4 4 0 0 0 .7-7.94A6 6 0 0 0 6.2 9.5 4.5 4.5 0 0 0 7 18zM9 13h6M11 11l-2 2 2 2M13 15l2-2-2-2"/>
+</svg></i><span class="label">整理周会提纲（第二版）</span><span class="value">09:37 修改<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div></div></section></div><div class="system-home"></div></div></template><template id="sc-external"><div class="phone" data-scene="external" data-mode="light" data-brand="qinghui" data-preset="group"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M20 12H5M11 6l-6 6 6 6"/>
+</svg></i></span><div class="head">订阅与只读日程</div></div><div class="body xbody "><section class="module" data-slot="detail" data-label="日程"><div class="section-title">日程</div><div class="panel settingsrows"><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6.5h16v14H4zM8 3.5v5M16 3.5v5M4 10.5h16"/>
+</svg></i><span class="label">设计例会</span><span class="value">周四 14:00<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M10.5 13.5a4 4 0 0 0 5.7 0l2.3-2.3a4 4 0 0 0-5.7-5.7l-1.2 1.2M13.5 10.5a4 4 0 0 0-5.7 0l-2.3 2.3a4 4 0 0 0 5.7 5.7l1.2-1.2"/>
+</svg></i><span class="label">来源</span><span class="value">团队日历 · 只读<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div></div></section><section class="module" data-slot="subscriptions" data-label="外部订阅"><div class="section-title">外部订阅</div><div class="panel settingsrows"><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M20 11a8 8 0 1 0-2.3 6.7M20 4v7h-7"/>
+</svg></i><span class="label">团队日历</span><span class="value">09:25 更新<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div></div></section></div><div class="system-home"></div></div></template><template id="sc-agenda"><div class="phone" data-scene="agenda" data-mode="light" data-brand="qinghui" data-preset="group"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M20 12H5M11 6l-6 6 6 6"/>
+</svg></i></span><div class="head">日程列表</div></div><div class="body xbody "><section class="module" data-slot="thursday" data-label="周四 · 11 月 26 日"><div class="section-title">周四 · 11 月 26 日</div><div class="panel rows"><div class="row"><span class="checkball"></span><div class="rowtext"><div class="rn">整理周会提纲</div><div class="meta">工作清单</div></div><span class="time">09:30</span></div><div class="row"><span class="checkball"></span><div class="rowtext"><div class="rn">设计例会</div><div class="meta">团队日历 · 只读</div></div><span class="time">14:00</span></div></div></section><section class="module" data-slot="friday" data-label="周五 · 11 月 27 日"><div class="section-title">周五 · 11 月 27 日</div><div class="panel rows"><div class="row"><span class="checkball"></span><div class="rowtext"><div class="rn">确认印样</div><div class="meta">工作清单</div></div><span class="time">10:00</span></div></div></section></div><div class="system-home"></div></div></template><template id="sc-year"><div class="phone" data-scene="year" data-mode="light" data-brand="qinghui" data-preset="group"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M20 12H5M11 6l-6 6 6 6"/>
+</svg></i></span><div class="head">年历</div></div><div class="body xbody "><div class="year-grid"><div class="mini-month"><strong>1 月</strong><div><em></em><em></em><em></em><em>1</em><em>2</em><em>3</em><em>4</em><em>5</em><em>6</em><em>7</em><em>8</em><em>9</em><em>10</em><em>11</em><em>12</em><em>13</em><em>14</em><em>15</em><em>16</em><em>17</em><em>18</em><em>19</em><em>20</em><em>21</em><em>22</em><em>23</em><em>24</em><em>25</em><em>26</em><em>27</em><em>28</em><em>29</em><em>30</em><em>31</em><em></em></div></div><div class="mini-month"><strong>2 月</strong><div><em></em><em></em><em></em><em></em><em></em><em></em><em>1</em><em>2</em><em>3</em><em>4</em><em>5</em><em>6</em><em>7</em><em>8</em><em>9</em><em>10</em><em>11</em><em>12</em><em>13</em><em>14</em><em>15</em><em>16</em><em>17</em><em>18</em><em>19</em><em>20</em><em>21</em><em>22</em><em>23</em><em>24</em><em>25</em><em>26</em><em>27</em><em>28</em><em></em></div></div><div class="mini-month"><strong>3 月</strong><div><em></em><em></em><em></em><em></em><em></em><em></em><em>1</em><em>2</em><em>3</em><em>4</em><em>5</em><em>6</em><em>7</em><em>8</em><em>9</em><em>10</em><em>11</em><em>12</em><em>13</em><em>14</em><em>15</em><em>16</em><em>17</em><em>18</em><em>19</em><em>20</em><em>21</em><em>22</em><em>23</em><em>24</em><em>25</em><em>26</em><em>27</em><em>28</em><em>29</em><em>30</em><em>31</em><em></em><em></em><em></em><em></em><em></em></div></div><div class="mini-month"><strong>4 月</strong><div><em></em><em></em><em>1</em><em>2</em><em>3</em><em>4</em><em>5</em><em>6</em><em>7</em><em>8</em><em>9</em><em>10</em><em>11</em><em>12</em><em>13</em><em>14</em><em>15</em><em>16</em><em>17</em><em>18</em><em>19</em><em>20</em><em>21</em><em>22</em><em>23</em><em>24</em><em>25</em><em>26</em><em>27</em><em>28</em><em>29</em><em>30</em><em></em><em></em><em></em></div></div><div class="mini-month"><strong>5 月</strong><div><em></em><em></em><em></em><em></em><em>1</em><em>2</em><em>3</em><em>4</em><em>5</em><em>6</em><em>7</em><em>8</em><em>9</em><em>10</em><em>11</em><em>12</em><em>13</em><em>14</em><em>15</em><em>16</em><em>17</em><em>18</em><em>19</em><em>20</em><em>21</em><em>22</em><em>23</em><em>24</em><em>25</em><em>26</em><em>27</em><em>28</em><em>29</em><em>30</em><em>31</em></div></div><div class="mini-month"><strong>6 月</strong><div><em>1</em><em>2</em><em>3</em><em>4</em><em>5</em><em>6</em><em>7</em><em>8</em><em>9</em><em>10</em><em>11</em><em>12</em><em>13</em><em>14</em><em>15</em><em>16</em><em>17</em><em>18</em><em>19</em><em>20</em><em>21</em><em>22</em><em>23</em><em>24</em><em>25</em><em>26</em><em>27</em><em>28</em><em>29</em><em>30</em><em></em><em></em><em></em><em></em><em></em></div></div><div class="mini-month"><strong>7 月</strong><div><em></em><em></em><em>1</em><em>2</em><em>3</em><em>4</em><em>5</em><em>6</em><em>7</em><em>8</em><em>9</em><em>10</em><em>11</em><em>12</em><em>13</em><em>14</em><em>15</em><em>16</em><em>17</em><em>18</em><em>19</em><em>20</em><em>21</em><em>22</em><em>23</em><em>24</em><em>25</em><em>26</em><em>27</em><em>28</em><em>29</em><em>30</em><em>31</em><em></em><em></em></div></div><div class="mini-month"><strong>8 月</strong><div><em></em><em></em><em></em><em></em><em></em><em>1</em><em>2</em><em>3</em><em>4</em><em>5</em><em>6</em><em>7</em><em>8</em><em>9</em><em>10</em><em>11</em><em>12</em><em>13</em><em>14</em><em>15</em><em>16</em><em>17</em><em>18</em><em>19</em><em>20</em><em>21</em><em>22</em><em>23</em><em>24</em><em>25</em><em>26</em><em>27</em><em>28</em><em>29</em><em>30</em><em>31</em><em></em><em></em><em></em><em></em><em></em><em></em></div></div><div class="mini-month"><strong>9 月</strong><div><em></em><em>1</em><em>2</em><em>3</em><em>4</em><em>5</em><em>6</em><em>7</em><em>8</em><em>9</em><em>10</em><em>11</em><em>12</em><em>13</em><em>14</em><em>15</em><em>16</em><em>17</em><em>18</em><em>19</em><em>20</em><em>21</em><em>22</em><em>23</em><em>24</em><em>25</em><em>26</em><em>27</em><em>28</em><em>29</em><em>30</em><em></em><em></em><em></em><em></em></div></div><div class="mini-month"><strong>10 月</strong><div><em></em><em></em><em></em><em>1</em><em>2</em><em>3</em><em>4</em><em>5</em><em>6</em><em>7</em><em>8</em><em>9</em><em>10</em><em>11</em><em>12</em><em>13</em><em>14</em><em>15</em><em>16</em><em>17</em><em>18</em><em>19</em><em>20</em><em>21</em><em>22</em><em>23</em><em>24</em><em>25</em><em>26</em><em>27</em><em>28</em><em>29</em><em>30</em><em>31</em><em></em></div></div><div class="mini-month"><strong>11 月</strong><div><em></em><em></em><em></em><em></em><em></em><em></em><em>1</em><em>2</em><em>3</em><em>4</em><em>5</em><em>6</em><em>7</em><em>8</em><em>9</em><em>10</em><em>11</em><em>12</em><em>13</em><em>14</em><em>15</em><em>16</em><em>17</em><em>18</em><em>19</em><em>20</em><em>21</em><em>22</em><em>23</em><em>24</em><em>25</em><em>26</em><em>27</em><em>28</em><em>29</em><em>30</em><em></em><em></em><em></em><em></em><em></em><em></em></div></div><div class="mini-month"><strong>12 月</strong><div><em></em><em>1</em><em>2</em><em>3</em><em>4</em><em>5</em><em>6</em><em>7</em><em>8</em><em>9</em><em>10</em><em>11</em><em>12</em><em>13</em><em>14</em><em>15</em><em>16</em><em>17</em><em>18</em><em>19</em><em>20</em><em>21</em><em>22</em><em>23</em><em>24</em><em>25</em><em>26</em><em>27</em><em>28</em><em>29</em><em>30</em><em>31</em><em></em><em></em><em></em></div></div></div></div><div class="system-home"></div></div></template><template id="sc-drawer"><div class="phone" data-scene="drawer" data-mode="light" data-brand="qinghui" data-preset="group"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M20 12H5M11 6l-6 6 6 6"/>
+</svg></i></span><div class="head">侧边栏</div></div><div class="body xbody drawer-sample"><section class="module" data-slot="views" data-label="任务视图"><div class="section-title">任务视图</div><div class="panel settingsrows"><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 4.5h16v15H4zM4 14h5l1.5 2h3l1.5-2h5"/>
+</svg></i><span class="label">收集箱</span><span class="value">2<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6.5h16v14H4zM8 3.5v5M16 3.5v5M4 10.5h16M12 14a2 2 0 1 0 0 4 2 2 0 0 0 0-4"/>
+</svg></i><span class="label">今天</span><span class="value">4<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6.5h16v14H4zM8 3.5v5M16 3.5v5M4 10.5h16"/>
+</svg></i><span class="label">未来七天</span><span class="value">6<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div></div></section><section class="module" data-slot="lists" data-label="我的清单"><div class="section-title">我的清单</div><div class="panel settingsrows"><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M3 6h7l2 2h9v11H3zM3 9h18"/>
+</svg></i><span class="label">工作清单</span><span class="value">12<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M3 6h7l2 2h9v11H3zM3 9h18"/>
+</svg></i><span class="label">生活清单</span><span class="value">6<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div></div></section><section class="module" data-slot="prefs" data-label="偏好"><div class="section-title">偏好</div><div class="panel settingsrows"><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9.5 3.5h5l.6 2.1 1.9.8 1.8-1.1 2.5 4.3-1.6 1.4v2l1.6 1.4-2.5 4.3-1.8-1.1-1.9.8-.6 2.1h-5l-.6-2.1-1.9-.8-1.8 1.1-2.5-4.3 1.6-1.4v-2L2.7 9.6l2.5-4.3 1.8 1.1 1.9-.8.6-2.1zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/>
+</svg></i><span class="label">设置与同步</span><span class="value"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div></div></section></div><div class="system-home"></div></div></template><template id="sc-date"><div class="phone" data-preset="group" data-mode="light" data-brand="qinghui" data-scene="date"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M20 12H5M11 6l-6 6 6 6"/>
+</svg></i></span><div class="head small">编辑任务</div><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 5v.01M12 12v.01M12 19v.01"/>
+</svg></i></span></div><div class="body editor whitepage"><div class="breadcrumb"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M3 6h7l2 2h9v11H3zM3 9h18"/>
+</svg></i>工作清单</div><div class="etitle"><span class="checkball"></span><strong>整理周会提纲</strong></div><p class="desc">把需要团队决定的事项列在最前面。</p><div class="edit-block"><h5>待办　1 / 2</h5><div class="subtask"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M8 12.5l2.5 2.5L16 9.5"/>
+</svg></i>汇总上周进展</div><div class="subtask"><span class="sq"></span>写下本周要讨论的问题</div></div><div class="editgrp settingsrows"><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6.5h16v14H4zM8 3.5v5M16 3.5v5M4 10.5h16"/>
+</svg></i><span class="label">安排</span><span class="value">今天 · 周四　09:30<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M5 21V4M5 4h12l-2 4 2 4H5"/>
+</svg></i><span class="label">截止日</span><span class="value">11 月 27 日 周五<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M18 9a6 6 0 0 0-12 0c0 6-2 7-2 9h16c0-2-2-3-2-9M10 21h4"/>
+</svg></i><span class="label">提醒</span><span class="value">提前 10 分钟<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M17 3l3 3-3 3M20 6H7a3 3 0 0 0-3 3v1M7 21l-3-3 3-3M4 18h13a3 3 0 0 0 3-3v-1"/>
+</svg></i><span class="label">重复</span><span class="value">每周四<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div></div><div class="tagline"><span class="chip "># 周会</span><span class="small-link">更多属性</span></div></div><div class="app-foot"><span class="btn primary full">保存任务</span></div><div class="system-home"></div><div class="overlay sheet-veil"><div class="sheet v2overlay"><div class="handle"></div><div class="sheethead"><h3>选择日期</h3><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M6 6l12 12M18 6 6 18"/>
+</svg></i></div><div class="pickhead"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M15 5l-7 7 7 7"/>
+</svg></i>2026 年 11 月<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></div><div class="pickgrid"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span><span class=""></span><span class=""></span><span class=""></span><span class=""></span><span class=""></span><span class=""></span><span class="">1</span><span class="">2</span><span class="">3</span><span class="">4</span><span class="">5</span><span class="">6</span><span class="">7</span><span class="">8</span><span class="">9</span><span class="">10</span><span class="">11</span><span class="">12</span><span class="">13</span><span class="">14</span><span class="">15</span><span class="">16</span><span class="">17</span><span class="">18</span><span class="">19</span><span class="">20</span><span class="">21</span><span class="">22</span><span class="">23</span><span class="">24</span><span class="">25</span><span class="chosen">26</span><span class="">27</span><span class="">28</span><span class="">29</span><span class="">30</span><span class=""></span><span class=""></span><span class=""></span><span class=""></span><span class=""></span><span class=""></span></div><div class="sheet-end"><span class="btn textbtn">取消</span><span class="btn primary full">使用这个日期</span></div></div></div></div></template><template id="sc-time"><div class="phone" data-preset="group" data-mode="light" data-brand="qinghui" data-scene="time"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M20 12H5M11 6l-6 6 6 6"/>
+</svg></i></span><div class="head small">编辑任务</div><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 5v.01M12 12v.01M12 19v.01"/>
+</svg></i></span></div><div class="body editor whitepage"><div class="breadcrumb"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M3 6h7l2 2h9v11H3zM3 9h18"/>
+</svg></i>工作清单</div><div class="etitle"><span class="checkball"></span><strong>整理周会提纲</strong></div><p class="desc">把需要团队决定的事项列在最前面。</p><div class="edit-block"><h5>待办　1 / 2</h5><div class="subtask"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M8 12.5l2.5 2.5L16 9.5"/>
+</svg></i>汇总上周进展</div><div class="subtask"><span class="sq"></span>写下本周要讨论的问题</div></div><div class="editgrp settingsrows"><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6.5h16v14H4zM8 3.5v5M16 3.5v5M4 10.5h16"/>
+</svg></i><span class="label">安排</span><span class="value">今天 · 周四　09:30<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M5 21V4M5 4h12l-2 4 2 4H5"/>
+</svg></i><span class="label">截止日</span><span class="value">11 月 27 日 周五<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M18 9a6 6 0 0 0-12 0c0 6-2 7-2 9h16c0-2-2-3-2-9M10 21h4"/>
+</svg></i><span class="label">提醒</span><span class="value">提前 10 分钟<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M17 3l3 3-3 3M20 6H7a3 3 0 0 0-3 3v1M7 21l-3-3 3-3M4 18h13a3 3 0 0 0 3-3v-1"/>
+</svg></i><span class="label">重复</span><span class="value">每周四<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div></div><div class="tagline"><span class="chip "># 周会</span><span class="small-link">更多属性</span></div></div><div class="app-foot"><span class="btn primary full">保存任务</span></div><div class="system-home"></div><div class="overlay sheet-veil"><div class="sheet v2overlay"><div class="handle"></div><div class="sheethead"><h3>选择时间</h3><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M6 6l12 12M18 6 6 18"/>
+</svg></i></div><div class="timepick"><b>09</b><span>:</span><b>30</b></div><div class="sheet-end"><span class="btn textbtn">取消</span><span class="btn primary full">使用这个时间</span></div></div></div></div></template><template id="sc-repeat"><div class="phone" data-preset="group" data-mode="light" data-brand="qinghui" data-scene="repeat"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M20 12H5M11 6l-6 6 6 6"/>
+</svg></i></span><div class="head small">编辑任务</div><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 5v.01M12 12v.01M12 19v.01"/>
+</svg></i></span></div><div class="body editor whitepage"><div class="breadcrumb"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M3 6h7l2 2h9v11H3zM3 9h18"/>
+</svg></i>工作清单</div><div class="etitle"><span class="checkball"></span><strong>整理周会提纲</strong></div><p class="desc">把需要团队决定的事项列在最前面。</p><div class="edit-block"><h5>待办　1 / 2</h5><div class="subtask"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M8 12.5l2.5 2.5L16 9.5"/>
+</svg></i>汇总上周进展</div><div class="subtask"><span class="sq"></span>写下本周要讨论的问题</div></div><div class="editgrp settingsrows"><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6.5h16v14H4zM8 3.5v5M16 3.5v5M4 10.5h16"/>
+</svg></i><span class="label">安排</span><span class="value">今天 · 周四　09:30<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M5 21V4M5 4h12l-2 4 2 4H5"/>
+</svg></i><span class="label">截止日</span><span class="value">11 月 27 日 周五<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M18 9a6 6 0 0 0-12 0c0 6-2 7-2 9h16c0-2-2-3-2-9M10 21h4"/>
+</svg></i><span class="label">提醒</span><span class="value">提前 10 分钟<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M17 3l3 3-3 3M20 6H7a3 3 0 0 0-3 3v1M7 21l-3-3 3-3M4 18h13a3 3 0 0 0 3-3v-1"/>
+</svg></i><span class="label">重复</span><span class="value">每周四<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div></div><div class="tagline"><span class="chip "># 周会</span><span class="small-link">更多属性</span></div></div><div class="app-foot"><span class="btn primary full">保存任务</span></div><div class="system-home"></div><div class="overlay sheet-veil"><div class="sheet v2overlay"><div class="handle"></div><div class="sheethead"><h3>重复设置</h3><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M6 6l12 12M18 6 6 18"/>
+</svg></i></div><div class="pick-options"><div><i class="radio"></i>不重复</div><div><i class="radio"></i>每天</div><div><i class="radio chosen"></i>每周</div><div><i class="radio"></i>每月</div></div><div class="sheet-end"><span class="btn textbtn">取消</span><span class="btn primary full">应用重复设置</span></div></div></div></div></template><template id="sc-confirm"><div class="phone" data-preset="group" data-mode="light" data-brand="qinghui" data-scene="confirm"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M20 12H5M11 6l-6 6 6 6"/>
+</svg></i></span><div class="head small">编辑任务</div><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 5v.01M12 12v.01M12 19v.01"/>
+</svg></i></span></div><div class="body editor whitepage"><div class="breadcrumb"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M3 6h7l2 2h9v11H3zM3 9h18"/>
+</svg></i>工作清单</div><div class="etitle"><span class="checkball"></span><strong>整理周会提纲</strong></div><p class="desc">把需要团队决定的事项列在最前面。</p><div class="edit-block"><h5>待办　1 / 2</h5><div class="subtask"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M8 12.5l2.5 2.5L16 9.5"/>
+</svg></i>汇总上周进展</div><div class="subtask"><span class="sq"></span>写下本周要讨论的问题</div></div><div class="editgrp settingsrows"><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M4 6.5h16v14H4zM8 3.5v5M16 3.5v5M4 10.5h16"/>
+</svg></i><span class="label">安排</span><span class="value">今天 · 周四　09:30<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M5 21V4M5 4h12l-2 4 2 4H5"/>
+</svg></i><span class="label">截止日</span><span class="value">11 月 27 日 周五<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M18 9a6 6 0 0 0-12 0c0 6-2 7-2 9h16c0-2-2-3-2-9M10 21h4"/>
+</svg></i><span class="label">提醒</span><span class="value">提前 10 分钟<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M17 3l3 3-3 3M20 6H7a3 3 0 0 0-3 3v1M7 21l-3-3 3-3M4 18h13a3 3 0 0 0 3-3v-1"/>
+</svg></i><span class="label">重复</span><span class="value">每周四<i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M9 5l7 7-7 7"/>
+</svg></i></span></div></div><div class="tagline"><span class="chip "># 周会</span><span class="small-link">更多属性</span></div></div><div class="app-foot"><span class="btn primary full">保存任务</span></div><div class="system-home"></div><div class="overlay dialog-veil"><div class="dialog v2overlay"><div class="handle"></div><div class="sheethead"><h3>删除任务</h3><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M6 6l12 12M18 6 6 18"/>
+</svg></i></div><p>“整理周会提纲”将移到最近删除，可从原清单还原。</p><div class="sheet-end"><span class="btn textbtn">取消</span><span class="btn primary full">删除任务</span></div></div></div></div></template><template id="sc-controls"><div class="phone" data-scene="controls" data-mode="light" data-brand="qinghui" data-preset="group"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M20 12H5M11 6l-6 6 6 6"/>
+</svg></i></span><div class="head">控件状态</div></div><div class="body xbody "><section class="module" data-slot="choices" data-label="选择"><div class="section-title">选择</div><div class="panel sampler"><div class="setting"><span class="switch on"><b></b></span>显示已完成</div><div class="setting"><i class="radio chosen"></i>按日期排序</div><div class="setting"><i class="boxcheck">✓</i>选择此项</div></div></section><section class="module" data-slot="feedback" data-label="反馈"><div class="section-title">反馈</div><div class="snack">任务已完成 <strong>撤销</strong></div><div class="progress"><b></b></div><div class="empty-state"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM16.5 16.5 21 21"/>
+</svg></i>当前范围没有匹配项</div></section><section class="module" data-slot="input" data-label="输入与状态"><div class="section-title">输入与状态</div><div class="field focused"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M20 12l-8 8-8-8V4h8l8 8zM7.5 7.5v.01"/>
+</svg></i>工作清单</div></section></div><div class="system-home"></div></div></template><template id="sc-widget"><div class="phone" data-scene="widget" data-mode="light" data-brand="qinghui" data-preset="group"><div class="status"><span>09:41</span><div class="signals"><span class="sig"><b style="height:3px"></b><b style="height:5px"></b><b style="height:7px"></b><b style="height:9px"></b></span><span class="net"></span><span class="battery"></span></div></div><div class="top"><span class="iconbtn"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M20 12H5M11 6l-6 6 6 6"/>
+</svg></i></span><div class="head">桌面小组件</div></div><div class="body xbody "><section class="module" data-slot="tasks" data-label="今天"><div class="section-title">今天</div><div class="widget-face"><div class="row"><span class="checkball"></span><div class="rowtext"><div class="rn">整理周会提纲</div><div class="meta">工作清单</div></div><span class="time">09:30</span></div><div class="row"><span class="checkball"></span><div class="rowtext"><div class="rn">寄出打印样张</div><div class="meta">工作清单</div></div><span class="time">15:00</span></div></div></section><section class="module" data-slot="quick" data-label="快速入口"><div class="section-title">快速入口</div><div class="panel"><div class="setting"><i class="s" aria-hidden="true"><svg viewBox="0 0 24 24">
+
+  <path d="M12 5v14M5 12h14"/>
+</svg></i>添加任务</div></div></section></div><div class="system-home"></div></div></template><script>(() => {
+'use strict';
+const catalog={"editor": {"name": "任务编辑", "group": "任务与计划", "page": "editor"}, "today": {"name": "今天", "group": "任务与计划", "page": "today"}, "work": {"name": "普通清单", "group": "任务与计划", "page": "work"}, "quick": {"name": "快速录入", "group": "任务与计划", "page": "today"}, "search": {"name": "全局搜索", "group": "查找与整理", "page": "search"}, "manage": {"name": "清单管理", "group": "查找与整理", "page": "manage"}, "board": {"name": "清单看板", "group": "查找与整理", "page": "work"}, "matrix": {"name": "四象限", "group": "查找与整理", "page": "matrix"}, "calendar": {"name": "日程月历", "group": "日历", "page": "calendar"}, "timeline": {"name": "三日时间轴", "group": "日历", "page": "calendar"}, "menu": {"name": "清单三点菜单", "group": "菜单与弹层", "page": "work"}, "todaymenu": {"name": "今天的更多操作", "group": "菜单与弹层", "page": "today"}, "calmenu": {"name": "日历三点菜单", "group": "菜单与弹层", "page": "calendar"}, "caldisplay": {"name": "日历二级菜单", "group": "菜单与弹层", "page": "calendar"}, "filter": {"name": "矩阵筛选面板", "group": "菜单与弹层", "page": "matrix"}, "appearance": {"name": "外观设置", "group": "设置与数据", "page": "appearance"}, "inbox": {"name": "收集箱", "group": "任务与计划", "page": "inbox"}, "upcoming": {"name": "未来七天", "group": "任务与计划", "page": "upcoming"}, "plan": {"name": "安排今天", "group": "任务与计划", "page": "plan"}, "review": {"name": "每周回顾", "group": "任务与计划", "page": "review"}, "templates": {"name": "清单模板", "group": "查找与整理", "page": "templates"}, "archive": {"name": "已完成", "group": "查找与整理", "page": "archive"}, "trash": {"name": "最近删除", "group": "查找与整理", "page": "trash"}, "settings": {"name": "设置", "group": "设置与数据", "page": "settings"}, "sync": {"name": "同步与备份", "group": "设置与数据", "page": "sync"}, "account": {"name": "账号与服务器", "group": "设置与数据", "page": "account"}, "backup": {"name": "S3 与备份", "group": "设置与数据", "page": "backup"}, "conflict": {"name": "同步冲突", "group": "设置与数据", "page": "conflict"}, "external": {"name": "订阅与只读日程", "group": "日历", "page": "external"}, "agenda": {"name": "日程列表", "group": "日历", "page": "calendar"}, "year": {"name": "年历", "group": "日历", "page": "calendar"}, "drawer": {"name": "侧边栏", "group": "菜单与弹层", "page": "drawer"}, "date": {"name": "选择日期", "group": "菜单与弹层", "page": "editor"}, "time": {"name": "选择时间", "group": "菜单与弹层", "page": "editor"}, "repeat": {"name": "重复设置", "group": "菜单与弹层", "page": "editor"}, "confirm": {"name": "删除任务", "group": "菜单与弹层", "page": "editor"}, "controls": {"name": "控件状态", "group": "设置与数据", "page": "controls"}, "widget": {"name": "桌面小组件", "group": "设置与数据", "page": "widget"}}, titles={"editor": "任务编辑", "work": "普通清单", "calendar": "日历", "today": "今天", "matrix": "矩阵", "search": "全局搜索", "manage": "清单管理", "appearance": "外观设置", "inbox": "收集箱", "upcoming": "未来七天", "plan": "安排今天", "review": "每周回顾", "templates": "清单模板", "archive": "已完成", "trash": "最近删除", "settings": "设置", "sync": "同步与备份", "account": "账号与服务器", "backup": "S3 与备份", "conflict": "同步冲突", "external": "订阅与只读日程", "drawer": "侧边栏", "controls": "控件状态", "widget": "桌面小组件"};
+const $=s=>document.querySelector(s), all=(root,s)=>Array.from(root.querySelectorAll(s));
+const named={calm:'清爽分组',compact:'紧凑布局'};
+const fresh=()=>({version:2,preset:'calm',mode:'light',brand:'qinghui',style:{},components:{},layout:{},pages:{}});
+const blankPage=()=>({style:{},components:{},layout:{},orders:{}});
+let config=fresh();
+const rules={
+ title:['页头标题','.top',{leading:'左对齐',centre:'居中'}],
+ nav:['底栏图文','.nav',{stack:'图标在上',inline:'图文并排'}],
+ actions:['表单主操作','.app-foot,.sheet-end',{bottom:'底部',top:'顶部'}],
+ menupos:['更多操作','.menu-float',{anchor:'跟随三点按钮',bottom:'底部操作表'}],
+ options:['筛选选项','.sheet .chips',{chips:'横向标签',rows:'纵向选项'}],
+ month:['日期对齐与年历列数','.month,.year-grid',{centre:'居中 · 年历三列',left:'左对齐 · 年历两列'}],
+ matrix:['象限布局','.quads',{grid:'两行两列',sections:'纵向四组'}],
+ board:['看板列','.lanes',{lanes:'横向并列',sections:'纵向分组'}],
+ search:['搜索范围','.search-body',{tabs:'独立一行',inline:'放入搜索栏'}],
+ timeline:['时间轴刻度','.timeline',{regular:'标准间隔',dense:'紧凑间隔'}],
+ divider:['普通行分隔','.rows,.settingsrows',{none:'用间距分组',inset:'缩进浅细线'}],
+ dialog:['确认弹窗操作','.dialog',{inline:'并排',stack:'上下排列'}],
+ quick:['录入与添加','.quicktools',{wide:'独立一行',inline:'与工具并排'}]
+};
+const presets={
+ calm:{title:'leading',nav:'stack',actions:'bottom',menupos:'anchor',options:'chips',month:'centre',matrix:'grid',board:'lanes',search:'tabs',timeline:'regular',divider:'none',dialog:'inline',quick:'wide'},
+ compact:{title:'centre',nav:'inline',actions:'top',menupos:'bottom',options:'rows',month:'left',matrix:'sections',board:'sections',search:'inline',timeline:'dense',divider:'inset',dialog:'stack',quick:'inline'}
+};
+const roles={
+ button:['操作按钮','.btn,.small-link',12], icon:['图标按钮','.iconbtn',12],fab:['悬浮按钮','.fab',18],
+ top:['顶栏','.top',0],nav:['底栏','.nav',12],heading:['组标题','.section-title',0],
+ input:['输入框','.field',12],segment:['分段选项','.scope',12],chip:['标签与筛选项','.chip',10],
+ check:['复选框','.checkball,.boxcheck,.sq',7],radio:['单选框','.radio',10],toggle:['开关','.switch',16],
+ card:['卡片与分组','.panel,.qcard,.laneCard,.editgrp,.mini-month,.option',14],row:['任务行与设置行','.row,.setting,.mitem,.subtask',8],
+ menu:['下拉菜单','.menu-float',16],sheet:['底部面板','.sheet',22],dialog:['确认弹窗','.dialog',20],
+ feedback:['撤销提示','.snack',10],progress:['进度条','.progress',4],empty:['空状态','.empty-state',10],
+ date:['日期格','.day,.pickgrid',8],time:['时间选择与刻度','.timepick,.timeline',10],
+ event:['日程条','.event,.entry',5],quadrant:['象限面板','.quad',14],column:['看板列','.lane',14],
+ drawer:['侧边栏','.drawer-sample',12],widget:['桌面小组件正文','.widget-face',16],line:['组间分隔','.mdivide',2]
+};
+const example={version:2,preset:'calm',style:{rhythm:'regular'},components:{button:{radius:8}},pages:{editor:{layout:{actions:'top'},components:{button:{radius:20}},orders:{editor:['schedule','checklist','tags']}}}};
+const sceneBox=$('#scene');
+const scene=()=>sceneBox.value, owner=()=>catalog[scene()].page;
+const getPage=(c,key)=>c.pages[key]||blankPage();
+const editablePage=()=>config.pages[owner()]||(config.pages[owner()]=blankPage());
+function cloneScene(key){
+ const phone=document.getElementById('sc-'+key).content.firstElementChild.cloneNode(true);
+ phone.classList.add('v2p');phone.dataset.scene=key;return phone;
+}
+function mark(node,key,label){if(node){node.dataset.slot=key;node.dataset.label=label;}return node;}
+function wrapPair(a,b,key,label,cls='module'){
+ const section=document.createElement('section');section.className=cls;a.before(section);section.append(a,b);mark(section,key,label);
+}
+function slots(phone,key){
+ const overlay=phone.querySelector('.overlay'),menu=phone.querySelector('.menu-float');
+ if(menu)return [];
+ const area=overlay||phone.querySelector('.body');
+ if(key==='editor'){
+  mark(area.querySelector('.edit-block'),'checklist','待办');
+  mark(area.querySelector('.editgrp'),'schedule','安排与提醒');
+  mark(area.querySelector('.tagline'),'tags','标签及更多属性');
+ }else if(key==='filter'){
+  all(area,'h5').forEach((h,i)=>{if(h.nextElementSibling?.matches('.chips'))wrapPair(h,h.nextElementSibling,['project','tag','priority'][i],h.textContent,'choice-group');});
+ }else if(key==='calendar'){
+  mark(area.querySelector('.cal-info'),'summary','月历摘要');
+  const w=area.querySelector('.weekdays');if(w)wrapPair(w,w.nextElementSibling,'grid','日期网格','month-pack');
+ }else if(!area.querySelector('[data-slot]')&&!overlay){
+  all(area,':scope > .section-title').forEach((h,i)=>{
+   const next=h.nextElementSibling;if(next?.matches('.panel'))wrapPair(h,next,'group'+(i+1),h.firstElementChild?.textContent||h.textContent);
+  });
+ }
+ return all(area,'[data-slot]');
+}
+function orderSlots(list,sequence){
+ if(!list.length||!sequence)return;
+ const nodes=new Map(list.map(n=>[n.dataset.slot,n]));
+ if(sequence.length!==nodes.size||!sequence.every(k=>nodes.has(k)))return;
+ const anchor=document.createComment('sections');list[0].before(anchor);
+ sequence.forEach(k=>anchor.before(nodes.get(k)));anchor.remove();
+}
+const mix=(a,b,t)=>a.map((v,i)=>Math.round(v*(1-t)+b[i]*t));
+const rgb=s=>[1,3,5].map(i=>parseInt(s.slice(i,i+2),16));
+const hex=a=>'#'+a.map(i=>i.toString(16).padStart(2,'0')).join('');
+function luminance(rgb){const cs=rgb.map(i=>{const c=i/255;return c<=.04045?c/12.92:((c+.055)/1.055)**2.4;});return .2126*cs[0]+.7152*cs[1]+.0722*cs[2];}
+function contrast(a,b){const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);}
+const palettes=new Map();
+function palette(seed,mode){
+ const key=seed+mode;if(palettes.has(key))return palettes.get(key);
+ const dark=mode==='dark',base=rgb(seed),surface=rgb(dark?'#171b24':'#ffffff'),ink=rgb(dark?'#e7ebf5':'#182033');
+ const soft=mix(surface,base,dark?.24:.12);let action=base;
+ for(let i=0;i<=100&&Math.min(contrast(action,soft),contrast(action,surface))<4.5;i++)action=mix(base,ink,i/100);
+ const light=rgb('#ffffff'),deep=rgb('#101827');
+ const value={'--action':hex(action),'--brand':hex(action),'--soft':hex(soft),'--on':hex(contrast(light,action)>contrast(deep,action)?light:deep)};
+ palettes.set(key,value);return value;
+}
+function styleNodes(phone,c,page){
+ for(const [role,[,selector,radius]] of Object.entries(roles)){
+  const style=Object.assign({},c.style,c.components[role],page.style,page.components[role]);
+  const gap={compact:6,regular:10,roomy:14}[style.rhythm]||(c.preset==='calm'?10:6);
+  for(const node of all(phone,selector)){
+   if(node.dataset.q)continue;node.dataset.q=role;
+   node.style.setProperty('--r',(style.radius??(c.preset==='calm'?radius:Math.max(0,radius-4)))+'px');
+   node.style.setProperty('--g',gap+'px');
+   if(style.accent){node.dataset.personal='1';Object.entries(palette(style.accent,c.mode)).forEach(([k,v])=>node.style.setProperty(k,v));}
+  }
+ }
+}
+function layoutFor(c,key){return {...presets[c.preset],...c.layout,...getPage(c,catalog[key].page).layout};}
+function draw(target,key,c){
+ const p=cloneScene(key);const page=getPage(c,catalog[key].page),l=layoutFor(c,key);
+ Object.assign(p.dataset,l,{mode:c.mode,brand:c.brand,flow:c.preset,preset:'group'});
+ const sections=slots(p,key);
+ const seq=page.orders[key]||(c.preset==='compact'&&key==='editor'?['schedule','checklist','tags']:null);
+ orderSlots(sections,seq);
+ if(l.actions==='top'){
+  const sheet=p.querySelector('.overlay .sheet');
+  const scope=sheet||p;
+  const action=sheet?sheet.querySelector('.sheet-end .primary'):!p.querySelector('.overlay')&&p.querySelector('.app-foot .primary');
+  if(action){const head=scope.querySelector(sheet?'.sheethead':'.top');action.classList.remove('full');action.classList.add('save-top');head.append(action);if(!sheet)p.querySelector('.app-foot')?.remove();}
+ }
+ const floating=p.querySelector('.menu-float');
+ if(floating&&l.menupos==='bottom'){const scrim=document.createElement('div');scrim.className='menu-scrim';floating.before(scrim);const handle=document.createElement('div');handle.className='handle';floating.prepend(handle);}
+ p.querySelector('.quicktools')?.classList.toggle('separate',l.quick==='wide');
+ const dialogEnd=p.querySelector('.dialog .sheet-end');if(dialogEnd)dialogEnd.style.flexDirection=l.dialog==='stack'?'column-reverse':'row';
+ if(l.search==='inline'){
+  const field=p.querySelector('.search-body .field'),scope=p.querySelector('.search-body .scope');
+  if(field&&scope){scope.classList.add('inline-scope');field.append(scope);p.querySelector('.search-body .gap8')?.remove();}
+ }
+ if(l.timeline==='dense'){
+  const timeline=p.querySelector('.timeline');if(timeline){
+   timeline.style.height='315px';all(timeline,'.hour').forEach(n=>n.style.height='45px');
+   all(timeline,'.entry').forEach(n=>{n.style.top=(parseFloat(n.style.top)*45/56)+'px';n.style.height=(parseFloat(n.style.height)*45/56)+'px';});
+   all(timeline,'.now,.nowtime').forEach(n=>{n.style.top=(4+41*45/60)+'px';});
+  }
+ }
+ all(p,'.appear .option').forEach(n=>{n.classList.toggle('on',n.dataset.choice===(c.preset==='calm'?'group':'compact'));if(n.dataset.choice==='compact'){const span=n.querySelector(':scope > span');if(span?.firstChild)span.firstChild.nodeValue='紧凑布局';}});
+ styleNodes(p,c,page);
+ target.replaceChildren(p);
+ return p;
+}
+function field(parent,id,label,options,val,follow,handler){
+ const lab=document.createElement('label');lab.htmlFor=id;lab.textContent=label;
+ const sel=document.createElement('select');sel.id=id;
+ sel.add(new Option('继承'+(follow?' · '+follow:''),''));for(const [k,v] of Object.entries(options))sel.add(new Option(v,k));
+ if(val!==undefined&&!Array.from(sel.options).some(o=>o.value===String(val)))sel.add(new Option(String(val),String(val)));
+ sel.value=val===undefined?'':String(val);sel.onchange=()=>handler(sel.value);
+ parent.append(lab,sel);
+}
+function set(obj,key,val){if(val==='')delete obj[key];else obj[key]=val;}
+function layoutFields(phone){
+ const isPage=$('#layout-scope').value==='page',key=scene(),page=getPage(config,owner());
+ const overrides=isPage?page.layout:config.layout,defaults={...presets[config.preset],...(isPage?config.layout:{})};
+ const box=$('#layout-fields');box.replaceChildren();const front=phone.querySelector('.overlay,.menu-float');
+ const scope=front||phone;
+ for(const [k,[name,sel,values]] of Object.entries(rules)){
+  if(!(scope.matches(sel)||scope.querySelector(sel)))continue;
+  if(k==='actions'&&front&&!front.querySelector('.sheethead'))continue;
+  if(k==='actions'&&front?.querySelector('.dialog'))continue;
+  field(box,'lay-'+k,name,values,overrides[k],values[defaults[k]],v=>{set(isPage?editablePage().layout:config.layout,k,v);render();});
+ }
+ if(!front&&!$('#lay-actions')&&phone.querySelector('.save-top'))field(box,'lay-actions',rules.actions[0],rules.actions[2],overrides.actions,rules.actions[2][defaults.actions],v=>{set(isPage?editablePage().layout:config.layout,'actions',v);render();});
+ const nodes=all(scope,'[data-slot]'),orders=$('#order');orders.replaceChildren();
+ const seq=nodes.map(n=>n.dataset.slot);
+ if(nodes.length<2){orders.textContent='此画面没有可互换的内容区块。';}
+ else nodes.forEach((node,i)=>{
+  const row=document.createElement('div');row.className='orderline';const name=document.createElement('span');name.textContent=node.dataset.label;row.append(name);
+  [-1,1].forEach(dir=>{const b=document.createElement('button');b.type='button';b.textContent=dir<0?'↑':'↓';b.setAttribute('aria-label',(dir<0?'上移':'下移')+name.textContent);b.disabled=i+dir<0||i+dir>=seq.length;b.onclick=()=>{const next=[...seq];[next[i],next[i+dir]]=[next[i+dir],next[i]];editablePage().orders[key]=next;render();};row.append(b);});orders.append(row);
+ });
+ $('#order-reset').hidden=!page.orders[key];$('#order-reset').onclick=()=>{delete editablePage().orders[key];render();};
+}
+function styleFields(phone){
+ const box=$('#style-fields');box.replaceChildren();const role=$('#role').value,isPage=$('#cscope').value==='page',page=getPage(config,owner());
+ const layer=isPage?page:config,existing=role==='all'?layer.style:(layer.components[role]||{});
+ const fallback=role==='all'?(isPage?config.style:{}):Object.assign({},config.style,isPage?config.components[role]:{},isPage?page.style:{});
+ const options={radius:['圆角',Object.fromEntries([0,4,8,12,16,20,24,30].map(i=>[i,i+' 单位']))],rhythm:['间距',{compact:'紧凑',regular:'常规',roomy:'宽松'}],accent:['强调色',{'#4d6ef5':'清辉蓝','#0f7c83':'青绿','#965600':'琥珀','#9c4561':'玫瑰'}]};
+ for(const [k,[label,opts]] of Object.entries(options)){
+  field(box,'style-'+k,label,opts,existing[k],opts[fallback[k]]||fallback[k]||'预设',v=>{
+   const dst=isPage?editablePage():config,obj=role==='all'?dst.style:(dst.components[role]||(dst.components[role]={}));
+   set(obj,k,v!==''&&k==='radius'?Number(v):v);render();
+  });
+ }
+ const visible=phone.querySelector('.overlay,.menu-float')||phone;
+ const n=all(visible,role==='all'?'[data-q]':'[data-q="'+role+'"]').length+(visible.dataset.q===role?1:0);
+ $('#here').textContent='当前画面使用了 '+n+' 个'+(role==='all'?'已登记控件':roles[role][0])+'。';
+}
+const notes={
+ editor:'看“保存任务”的位置，再看“待办”和“安排”的先后。区块可通过左侧上下箭头单独换序。',
+ calendar:'两套布局对日期和日程条使用不同对齐方式。月历保留七列，星期与日期始终对应。',
+ menu:'同一组清单操作可跟随右上角三点，也可作为底部操作表出现。排序摘要与操作文字维持在同一行。',
+ filter:'清单、标签、优先级可显示为横向标签或纵向选项。主操作可放在面板顶部或底部。',
+ matrix:'四种颜色及标题始终标识重要性与紧急性。可切换两行两列或四个纵向分组。',
+ search:'范围选择可占一行或与搜索词并排。任务标题和来源放在同一条结果里。',
+ board:'同一批任务可按横向看板列或纵向分组阅读。列名、任务和所属关系一起移动。',
+ timeline:'缩小时段间隔会同时移动时间标记与日程条。日期列和小时线作为排期坐标保留。',
+ confirm:'删除说明和操作保留在同一个确认框。操作可并排或上下排列。',
+ quick:'添加操作可以独立一行，也可以与日期、清单并排。下方键盘只示意系统区域。'
+};
+function render(){
+ const key=scene(),info=catalog[key],other=config.preset==='calm'?'compact':'calm';
+ const focus=document.activeElement?.id,phone=draw($('#chosen'),key,config);
+ $('#stage-page').textContent=info.group+' ／ '+info.name;$('#stage-title').textContent=info.name+' · 布局对照';
+ $('#chosen-cap').textContent=named[config.preset]+' · 当前设置';$('#ref-cap').textContent=named[other]+' · 默认预设';
+ const compare=$('#compare').checked;$('#reference-fig').hidden=!compare;
+ if(compare)draw($('#reference'),key,{...fresh(),preset:other,mode:config.mode,brand:config.brand});else $('#reference').replaceChildren();
+ $('#explain').textContent=notes[key]||((info.page==='calendar'&&key.includes('cal'))?notes.menu:'在同一份内容上切换预设，比较标题、行内信息与操作位置。可以仅为“'+titles[info.page]+'”保留自己的设置。');
+ $('#mode').value=config.mode;$('#brand').value=config.brand;all(document,'[data-p]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.p===config.preset)));
+ all(document,'[data-scene-pick]').forEach(b=>b.classList.toggle('on',b.dataset.scenePick===key));
+ layoutFields(phone);styleFields(phone);if(focus&&document.activeElement===document.body)document.getElementById(focus)?.focus({preventScroll:true});
+}
+function object(x,label){if(!x||typeof x!=='object'||Array.isArray(x))throw Error(label+' 应是一个对象。');return x;}
+function keys(x,allowed,label){for(const k of Object.keys(object(x,label)))if(!allowed.includes(k))throw Error(label+' 有未登记的项目 '+k+'。');}
+function styleCheck(s){
+ keys(s,['radius','rhythm','accent'],'控件样式');
+ if('radius'in s&&(!Number.isInteger(s.radius)||s.radius<0||s.radius>32))throw Error('圆角范围为 0 至 32 的整数。');
+ if('rhythm'in s&&!['compact','regular','roomy'].includes(s.rhythm))throw Error('间距值无效。');
+ if('accent'in s&&(typeof s.accent!=='string'||!/^#[a-f0-9]{6}$/i.test(s.accent)))throw Error('强调色需填写六位色值。');
+}
+function layerCheck(l){
+ if(l.style!==undefined)styleCheck(l.style);
+ if(l.components!==undefined){keys(l.components,Object.keys(roles),'控件类型');for(const v of Object.values(l.components))styleCheck(v);}
+ if(l.layout!==undefined){keys(l.layout,Object.keys(rules),'页面排布');for(const [k,v] of Object.entries(l.layout))if(typeof v!=='string'||!Object.hasOwn(rules[k][2],v))throw Error('不支持的排布 '+k+'。');}
+}
+function parseJson(text){
+ const raw=JSON.parse(text);keys(raw,['version','preset','brand','mode','style','components','layout','pages'],'主题');
+ if(raw.version!==2)throw Error('规则版本应为 2。');
+ const c={...fresh(),...raw};if(!Object.hasOwn(named,c.preset)||!['light','dark'].includes(c.mode)||!['qinghui','ocean','amber','rose'].includes(c.brand))throw Error('预设、显示模式或品牌无效。');layerCheck(c);
+ keys(c.pages,Object.keys(titles),'页面');for(const [id,v] of Object.entries(c.pages)){
+  keys(v,['style','components','layout','orders'],'页面规则');layerCheck(v);const page={...blankPage(),...v};
+  keys(page.orders,Object.keys(catalog).filter(k=>catalog[k].page===id),'页面区块');
+  for(const [k,order] of Object.entries(page.orders)){
+   const legal=slots(cloneScene(k),k).map(n=>n.dataset.slot);
+   if(!Array.isArray(order)||new Set(order).size!==legal.length||order.length!==legal.length||!order.every(x=>legal.includes(x)))throw Error('区块顺序必须包含该画面的每个区块一次。');
+  }
+  c.pages[id]=page;
+ }return c;
+}
+function parseV1(s){
+ const match=/^\s*:root\s*\{([^{}]*)\}\s*$/.exec(s);if(!match)throw Error('请填写 v2 JSON 或 v1 的 :root 变量。');
+ const c=fresh(),seen=new Set();
+ for(const line of match[1].split(';').map(v=>v.trim()).filter(Boolean)){
+  const m=/^--qh-([\w-]+)\s*:\s*(.+)$/.exec(line);if(!m||seen.has(m[1]))throw Error('样式项无效或重复。');
+  const [,k,v]=m;seen.add(k);
+  if(k==='accent')c.style.accent=v;
+  else if(k==='row-density'&&['comfortable','compact'].includes(v))c.style.rhythm=v==='compact'?'compact':'regular';
+  else if(k==='list-divider')c.layout.divider=v;
+  else if(['card-radius','button-radius','sheet-radius'].includes(k)&&/^\d+px$/.test(v))c.components[k.split('-')[0]]={radius:parseInt(v)};
+  else throw Error('不支持的样式 '+k+'。');
+ }return parseJson(JSON.stringify(c));
+}
+function msg(s,bad=false){$('#msg').textContent=s;$('#msg').classList.toggle('error',bad);}
+$('#role').add(new Option('所有控件','all'));Object.entries(roles).forEach(([id,r])=>$('#role').add(new Option(r[0],id)));
+all(document,'[data-p]').forEach(b=>b.onclick=()=>{config.preset=b.dataset.p;render();});
+all(document,'[data-scene-pick]').forEach(b=>b.onclick=()=>{sceneBox.value=b.dataset.scenePick;render();});
+for(const id of ['scene','compare','layout-scope','cscope','role'])$('#'+id).onchange=render;
+for(const id of ['brand','mode'])$('#'+id).onchange=e=>{config[id]=e.target.value;render();};
+$('#export').onclick=()=>{$('#json').value=JSON.stringify(config,null,2);msg('当前配置已放入文本框，可复制保存。');};
+$('#example').onclick=()=>{$('#json').value=JSON.stringify(example,null,2);msg('示例已放入文本框，应用后可在编辑页看到页面例外。');};
+$('#import').onclick=()=>{try{const text=$('#json').value.trim(),next=text.startsWith(':root')?parseV1(text):parseJson(text);config=next;render();msg('已应用到预览。');}catch(e){msg('未应用。'+(e instanceof SyntaxError?'请检查 JSON 的括号、逗号和双引号。':e.message),true);}};
+$('#reset').onclick=()=>{config=fresh();$('#json').value='';render();msg('已恢复整套默认。');};
+$('#compare').checked=window.innerWidth>=1000;if(window.innerWidth<700)$('#layout-panel').open=false;
+render();
+})();
+</script></body></html>

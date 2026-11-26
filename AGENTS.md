@@ -4,10 +4,11 @@
 `docs/ROADMAP.md` 和 `docs/PERFORMANCE.md`；涉及数据或接口时同时读
 `docs/DATA_MODEL.md`、`docs/API.md` 和 `docs/USER_SYSTEM.md`；涉及鸿蒙端时
 先读 `docs/HARMONYOS.md` 和 `docs/HARMONYOS_SETUP.md`。
-涉及界面时，新会话先看[界面设计手册](design/ui-guide.html)，再读
+涉及界面时，新会话先看[全局布局 v2 交互稿](design/layout-preview-v2.html)和[界面设计手册](design/ui-guide.html)，再读
 [页面规范](docs/DESIGN.md)、[跨端组件契约](docs/CROSS_PLATFORM_UI.md)及[设计令牌](design/tokens.json)。
 负责人先明确入口、布局、组件、交互状态与返回，再分派平台实现。既有设计直接引用手册页码与提交；
 新增页面或改变设计时，负责人先在 main 补上规则和可看的示意图，然后将同一版本交给两端。
+新增页面和组件在[外观目录](design/layout-v2.json)登记所属页面、可移动区块或控件角色，两端从已应用的主题读取样式和排布。检查整套切换、单页例外与恢复继承时使用实际产品入口。
 交付时，两端在各自的组件文档标注实现入口与差异。负责人对照实际实现核对设计稿，
 把最终采用的调整同步到图解和 PDF，并在[交付记录](docs/DELIVERY.md)关联设计版本、安装包和待验证项。
 
