@@ -68,7 +68,7 @@ internal fun QhCalendarPageHeader(
                         tint = Ink,
                     )
                 }
-                QhIconButton(onClick = onPrevious) {
+                QhIconButton(onClick = onPrevious, enabled = !searchOpen) {
                     QhIcon(
                         QhIcons.Filled.ChevronLeft,
                         contentDescription = "上一个时间段",
@@ -84,7 +84,7 @@ internal fun QhCalendarPageHeader(
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
                 )
-                QhIconButton(onClick = onNext) {
+                QhIconButton(onClick = onNext, enabled = !searchOpen) {
                     QhIcon(
                         QhIcons.Filled.ChevronRight,
                         contentDescription = "下一个时间段",
@@ -131,7 +131,7 @@ internal fun QhCalendarPageHeader(
                         tint = Ink,
                     )
                 }
-                QhIconButton(onClick = onPrevious) {
+                QhIconButton(onClick = onPrevious, enabled = !searchOpen) {
                     QhIcon(
                         QhIcons.Filled.ChevronLeft,
                         contentDescription = "上一个时间段",
@@ -152,7 +152,7 @@ internal fun QhCalendarPageHeader(
                         style = MaterialTheme.typography.labelMedium,
                     )
                 }
-                QhIconButton(onClick = onNext) {
+                QhIconButton(onClick = onNext, enabled = !searchOpen) {
                     QhIcon(
                         QhIcons.Filled.ChevronRight,
                         contentDescription = "下一个时间段",

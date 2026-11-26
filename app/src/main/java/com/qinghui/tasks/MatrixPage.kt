@@ -61,7 +61,7 @@ internal fun MatrixPageHeader(
             IconButton(onClick = onToggleSearch) {
                 Icon(
                     if (searchOpen) Icons.Filled.Close else Icons.Filled.Search,
-                    contentDescription = if (searchOpen) "关闭搜索" else "搜索",
+                    contentDescription = if (searchOpen) "关闭搜索" else "搜索任务",
                     tint = Ink,
                 )
             }
@@ -97,7 +97,7 @@ internal fun MatrixPageHeader(
             }
         }
         if (searchOpen) {
-            HeaderSearchField(query = query, onQueryChange = onQueryChange)
+            HeaderSearchField(query, onQueryChange, autoFocus = query.isBlank())
             onGlobalSearch?.let { action -> SearchScopeControl(allLists = false) { if (it) action() } }
         }
     }

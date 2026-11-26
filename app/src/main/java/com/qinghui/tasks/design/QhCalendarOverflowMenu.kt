@@ -36,8 +36,10 @@ internal fun QhCalendarOverflowMenu(
         sections = listOf(
             QhMenuSection(
                 buildList {
-                    add(QhMenuOption("回到今天", QhIcons.Filled.Today, onClick = onToday))
-                    add(QhMenuOption("选择日期", QhIcons.Filled.CalendarMonth, opensPanel = true, onClick = onPickDate))
+                    if (!searchOpen) {
+                        add(QhMenuOption("回到今天", QhIcons.Filled.Today, onClick = onToday))
+                        add(QhMenuOption("选择日期", QhIcons.Filled.CalendarMonth, opensPanel = true, onClick = onPickDate))
+                    }
                     add(
                         QhMenuOption(
                             label = if (searchOpen) "关闭搜索" else "搜索任务",
@@ -61,7 +63,7 @@ internal fun QhCalendarOverflowMenu(
                 },
             ),
         ),
-        submenu = QhMenuSubmenu(
+        submenu = if (searchOpen) null else QhMenuSubmenu(
             label = "视图与显示",
             icon = QhIcons.Filled.Tune,
             value = "${calendarViewMode.title}视图",

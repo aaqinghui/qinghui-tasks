@@ -85,12 +85,7 @@ internal fun visibleTasksForPage(
                         criteria.dateScope.matches(task, actualTodayDate)
                     )
         }
-        .filter {
-            query.isBlank() || it.title.contains(query, true) || it.note.contains(query, true) || it.url.contains(query, true) ||
-                it.checklistItems.any { checklistItem -> checklistItem.title.contains(query, true) } ||
-                it.tagIds.any { tagId -> projectById[it.projectId]?.tags?.firstOrNull { tag -> tag.id == tagId }?.name?.contains(query, true) == true } ||
-                kanbanStatusLabel(it.kanbanStatus, kanbanStatuses, it.projectId).contains(query, true)
-        }
+        .filter { it.matchesTaskQuery(query, projectById, kanbanStatuses) }
         .toList()
     val mode = if (targetTab == TaskTab.Inbox || targetTab == TaskTab.Lists) taskSortMode else TaskSortMode.Date
     val project = manualSortProjectId(targetTab, criteria.projectId, fromSavedFilter = false)
@@ -113,32 +108,28 @@ internal fun visibleTasksForSavedFilter(
     taskSortMode: TaskSortMode,
 ): List<Task> {
     val today = LocalDate.now()
+    val projectsById = projects.associateBy { it.id }
     return tasks.flatMap { task ->
         criteria.occurrencesFor(task, today)
     }
-        .filter { task ->
-            criteria.matches(task, today) &&
-                (
-                    query.isBlank() ||
-                        task.title.contains(query, true) ||
-                        task.note.contains(query, true) ||
-                        task.url.contains(query, true) ||
-                        task.checklistItems.any { it.title.contains(query, true) } ||
-                        task.tagIds.any { tagId ->
-                            projects.firstOrNull { it.id == task.projectId }
-                                ?.tags
-                                ?.firstOrNull { it.id == tagId }
-                                ?.name
-                                ?.contains(query, true) == true
-                        } ||
-                        kanbanStatusLabel(task.kanbanStatus, kanbanStatuses, task.projectId)
-                            .contains(query, true)
-                    )
-        }
+        .filter { it.matchesTaskQuery(query, projectsById, kanbanStatuses) && criteria.matches(it, today) }
         .sortedWith(
             taskListComparator(
                 if (criteria.projectId == "全部") TaskSortMode.Date else taskSortMode,
                 tasks.associateBy { it.id },
             ),
         )
+}
+
+internal fun Task.matchesTaskQuery(
+    query: String,
+    projectsById: Map<String, TaskProject>,
+    statuses: List<TaskKanbanStatus>,
+): Boolean {
+    if (query.isEmpty()) return true
+    fun String.matches() = contains(query, ignoreCase = true)
+    return title.matches() || note.matches() || url.matches() ||
+        checklistItems.any { it.title.matches() } ||
+        projectsById[projectId]?.tags?.any { it.id in tagIds && it.name.matches() } == true ||
+        kanbanStatusLabel(kanbanStatus, statuses, projectId).matches()
 }

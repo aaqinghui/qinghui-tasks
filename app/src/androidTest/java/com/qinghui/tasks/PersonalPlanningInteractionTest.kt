@@ -2,6 +2,7 @@ package com.qinghui.tasks
 
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.qinghui.tasks.data.OrganizerKey
@@ -91,7 +93,7 @@ class PersonalPlanningInteractionTest {
                 TaskEvents.notifyChanged(context)
                 today()
                 compose.onNode(hasContentDescription("搜索任务") and hasAnyAncestor(hasTestTag("main-page-Tasks"))).performClick()
-                compose.onNodeWithText("全部清单").performClick()
+                compose.onNodeWithText("全部清单").assertIsSelected()
                 compose.onNodeWithTag("header-search-input").performTextReplacement(label)
                 val tag = "search-tag-${source.id}-${source.tags.single().id}"
                 compose.waitUntil(8_000) { compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty() }
@@ -129,6 +131,90 @@ class PersonalPlanningInteractionTest {
                 store.rows(OrganizerKind.ListTemplate).filter { it.label == source.name }.forEach {
                     database.writableDatabase.delete("organizer", "kind = ? AND id = ?", arrayOf(it.key.kind.wire, it.key.id))
                 }
+                projects.save(originalProjects)
+                TaskEvents.notifyChanged(context)
+            }
+        }
+    }
+
+    @Test
+    fun commonSearchDefaultsToWorkspaceAndRetainsQueryWhenNarrowing() {
+        val context = compose.activity.applicationContext
+        val today = LocalDate.now()
+        val upcoming = Task(
+            id = UUID.randomUUID().toString(),
+            title = "跨日期验收合成任务",
+            dueDate = today.plusDays(42).toString(),
+        )
+        val scheduled = Task(id = UUID.randomUUID().toString(), title = "今天验收合成任务", dueDate = today.toString())
+        val overdue = Task(id = UUID.randomUUID().toString(), title = "逾期验收合成任务", dueDate = today.minusDays(2).toString())
+
+        TaskDatabase(context).use { database ->
+            try {
+                database.upsertAll(listOf(upcoming, scheduled, overdue))
+                TaskEvents.notifyChanged(context)
+                today()
+                compose.onNode(hasContentDescription("搜索任务") and hasAnyAncestor(hasTestTag("main-page-Tasks"))).performClick()
+                compose.onNodeWithText("全部清单").assertIsSelected()
+                val input = compose.onNodeWithTag("header-search-input")
+                input.performTextReplacement("  ${upcoming.title}  ")
+                val distant = hasTestTag("search-task-${upcoming.id}")
+                compose.waitUntil(8_000) { compose.onAllNodes(distant).fetchSemanticsNodes().size == 1 }
+                compose.onNode(distant).performClick()
+                compose.onNodeWithTag("editor-title").assertIsDisplayed()
+                compose.onNode(hasContentDescription("返回编辑")).performClick()
+                compose.onNodeWithText("全部清单").assertIsSelected()
+                compose.onNode(distant).assertIsDisplayed()
+
+                compose.onNodeWithText("当前范围").performClick()
+                compose.onNodeWithText("当前范围").assertIsSelected()
+                compose.onNodeWithText("没有找到匹配任务").assertIsDisplayed()
+                input.performTextReplacement(" ${overdue.title} ")
+                compose.onNode(hasText(overdue.title) and hasAnyAncestor(hasTestTag("main-page-Tasks"))).assertIsDisplayed()
+                input.performTextReplacement(scheduled.title)
+                compose.onNode(hasText(scheduled.title) and hasAnyAncestor(hasTestTag("main-page-Tasks"))).assertIsDisplayed()
+                compose.onNodeWithText("全部清单").performClick()
+                val current = hasTestTag("search-task-${scheduled.id}")
+                compose.waitUntil(8_000) { compose.onAllNodes(current).fetchSemanticsNodes().size == 1 }
+                compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+                compose.onNode(hasContentDescription("搜索任务") and hasAnyAncestor(hasTestTag("main-page-Tasks"))).performClick()
+                compose.onNodeWithText("全部清单").assertIsSelected()
+                compose.onNodeWithText("输入任务、清单或标签名称").assertIsDisplayed()
+            } finally {
+                listOf(upcoming, scheduled, overdue).forEach { database.delete(it.id) }
+                TaskEvents.notifyChanged(context)
+            }
+        }
+    }
+
+    @Test
+    fun returningFromListResultKeepsTheWorkspaceResultPosition() {
+        val context = compose.activity.applicationContext
+        val projects = TaskProjectStore(context)
+        val originalProjects = projects.all()
+        val keyword = "位置验收" + UUID.randomUUID().toString().take(6)
+        val project = TaskProject(id = UUID.randomUUID().toString(), name = "${keyword}清单", color = "#4D6EF5")
+        val filler = List(32) { index -> Task(title = "${keyword}任务$index") }
+
+        TaskDatabase(context).use { database ->
+            try {
+                projects.save(originalProjects + project)
+                database.upsertAll(filler)
+                TaskEvents.notifyChanged(context)
+                today()
+                compose.onNode(hasContentDescription("搜索任务") and hasAnyAncestor(hasTestTag("main-page-Tasks"))).performClick()
+                compose.onNodeWithTag("header-search-input").performTextReplacement(keyword)
+                val results = hasTestTag("global-search-results")
+                val projectResult = hasTestTag("search-project-${project.id}")
+                compose.waitUntil(8_000) { compose.onAllNodes(results).fetchSemanticsNodes().size == 1 }
+                compose.onNode(results).performScrollToNode(projectResult)
+                compose.onNode(projectResult).performClick()
+                compose.onNode(hasText(project.name) and hasAnyAncestor(hasTestTag("main-page-Tasks"))).assertIsDisplayed()
+                compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+                compose.waitUntil(8_000) { compose.onAllNodes(projectResult).fetchSemanticsNodes().size == 1 }
+                compose.onNode(projectResult).assertIsDisplayed()
+            } finally {
+                filler.forEach { database.delete(it.id) }
                 projects.save(originalProjects)
                 TaskEvents.notifyChanged(context)
             }

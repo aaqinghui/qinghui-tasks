@@ -17,10 +17,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -37,6 +38,7 @@ import com.qinghui.tasks.design.QhTextButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 
 internal data class SearchOrigin(
     val section: MainSection,
@@ -48,20 +50,30 @@ internal data class SearchOrigin(
 
 @Stable
 internal class GlobalTaskSearchState(val listState: LazyListState) {
-    var allLists by mutableStateOf(false)
+    var allLists by mutableStateOf(true)
     var origin by mutableStateOf<SearchOrigin?>(null)
-    var resultQuery = ""
+    var calendarRange: Pair<LocalDate, LocalDate>? = null
+    private var keyword = ""
+
+    fun updateKeyword(value: String) {
+        if (keyword != value) {
+            keyword = value
+            listState.requestScrollToItem(0)
+        }
+    }
+
     fun close() {
-        allLists = false
+        allLists = true
         origin = null
-        resultQuery = ""
+        calendarRange = null
+        keyword = ""
         listState.requestScrollToItem(0)
     }
 }
 
 @Composable
 internal fun rememberGlobalTaskSearch(generation: Long): GlobalTaskSearchState =
-    androidx.compose.runtime.key(generation) {
+    key(generation) {
         val listState = rememberLazyListState()
         remember(listState) { GlobalTaskSearchState(listState) }
     }
@@ -121,24 +133,23 @@ internal fun GlobalTaskSearchScreen(
     onTask: (Task) -> Unit,
     onProject: (TaskProject, ProjectTag?) -> Unit,
 ) {
-    val result by produceState<GlobalTaskSearchResults?>(null, query, tasks, projects, statuses) {
-        if (state.resultQuery != query) {
-            state.resultQuery = query
-            state.listState.requestScrollToItem(0)
-            value = null
-        }
-        if (query.isBlank()) {
-            value = GlobalTaskSearchResults()
-        } else {
+    val keyword = query.trim()
+    var result by remember(keyword, tasks, projects, statuses) {
+        mutableStateOf<GlobalTaskSearchResults?>(null)
+    }
+    LaunchedEffect(keyword, tasks, projects, statuses) {
+        if (keyword.isNotEmpty()) {
             delay(130)
-            value = withContext(Dispatchers.Default) { searchTasksAndOrganization(query, tasks, projects, statuses) }
+            result = withContext(Dispatchers.Default) {
+                searchTasksAndOrganization(keyword, tasks, projects, statuses)
+            }
         }
     }
     val projectsById = remember(projects) { projects.associateBy { it.id } }
     Column(Modifier.fillMaxSize().blockPlanningPageBackground().background(Canvas).navigationBarsPadding().imePadding()) {
         PlanningTopBar("搜索", onBack)
         HeaderSearchField(query, onQuery, autoFocus = query.isBlank())
-        SearchScopeControl(allLists = true, onChange = { state.allLists = it })
+        SearchScopeControl(allLists = state.allLists, onChange = { state.allLists = it })
         val current = result
         when {
             query.isBlank() -> SearchMessage("输入任务、清单或标签名称")

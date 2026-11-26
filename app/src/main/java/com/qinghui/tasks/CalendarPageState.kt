@@ -18,6 +18,23 @@ internal fun calendarVisibleRange(selectedDate: String, mode: CalendarViewMode):
     }
 }
 
+internal fun calendarSearchRange(
+    visibleRange: Pair<LocalDate, LocalDate>,
+    mode: CalendarViewMode,
+    monthStyle: CalendarMonthStyle,
+    dayExpanded: Boolean,
+): Pair<LocalDate, LocalDate> {
+    val date = visibleRange.first
+    return when {
+        mode == CalendarViewMode.Year -> date.withDayOfYear(1) to date.withDayOfYear(date.lengthOfYear())
+        mode == CalendarViewMode.Month && monthStyle == CalendarMonthStyle.Schedule && !dayExpanded -> {
+            val month = YearMonth.from(date)
+            month.atDay(1) to month.atEndOfMonth()
+        }
+        else -> visibleRange
+    }
+}
+
 internal fun calendarStep(selectedDate: String, mode: CalendarViewMode, direction: Long): String {
     val selected = runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() }
     return when (mode) {

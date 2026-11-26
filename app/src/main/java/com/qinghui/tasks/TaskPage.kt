@@ -126,7 +126,7 @@ internal fun TaskPageHeader(
                 )
             }
         }
-        if ((currentTab == TaskTab.Inbox || currentTab == TaskTab.Lists) && query.isBlank()) {
+        if (!searchOpen && (currentTab == TaskTab.Inbox || currentTab == TaskTab.Lists)) {
             TaskFilterRail(
                 summary = filterSummary,
                 filterActive = filterActive,
@@ -134,7 +134,7 @@ internal fun TaskPageHeader(
             )
         }
         if (searchOpen) {
-            HeaderSearchField(query = query, onQueryChange = onQueryChange)
+            HeaderSearchField(query, onQueryChange, autoFocus = query.isBlank())
             onGlobalSearch?.let { action -> SearchScopeControl(allLists = false) { if (it) action() } }
         }
     }
@@ -247,14 +247,7 @@ internal fun TaskPageContent(
     val (active, completed) = remember(currentTasks) {
         currentTasks.filterNot { it.completed } to currentTasks.filter { it.completed }
     }
-    val overdue = if (
-        currentTab == TaskTab.Today &&
-        query.isBlank()
-    ) {
-        overdueTasks
-    } else {
-        emptyList()
-    }
+    val overdue = if (currentTab == TaskTab.Today && query.isBlank()) overdueTasks else emptyList()
     val hasVisibleActiveTask = active.isNotEmpty()
     if ((currentTasks.isEmpty() && overdue.isEmpty()) || (completedMode == CompletedTasksMode.Hide && !hasVisibleActiveTask && overdue.isEmpty())) {
         EmptyState(

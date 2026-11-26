@@ -107,7 +107,7 @@ internal fun QhDrawer(
                     Text("任务与日程", color = Muted, style = MaterialTheme.typography.bodySmall)
                 }
                 QhIconButton(onClick = onSearch, modifier = Modifier.size(42.dp)) {
-                    QhIcon(QhIcons.Filled.Search, contentDescription = "搜索", tint = Muted, size = 21.dp)
+                    QhIcon(QhIcons.Filled.Search, contentDescription = "搜索任务", tint = Muted, size = 21.dp)
                 }
                 QhIconButton(onClick = onSettings, modifier = Modifier.size(42.dp)) {
                     QhIcon(QhIcons.Filled.Settings, contentDescription = "设置", tint = Muted, size = 21.dp)

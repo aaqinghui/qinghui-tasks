@@ -11,6 +11,23 @@ class CalendarProjectionTest {
     private val month = YearMonth.of(2026, 11)
 
     @Test
+    fun calendarSearchUsesTheDisplayedPeriodOrExpandedDay() {
+        val date = LocalDate.of(2026, 11, 26)
+        val day = date to date
+        assertEquals(
+            LocalDate.of(2026, 1, 1) to LocalDate.of(2026, 12, 31),
+            calendarSearchRange(day, CalendarViewMode.Year, CalendarMonthStyle.Schedule, dayExpanded = false),
+        )
+        assertEquals(
+            month.atDay(1) to month.atEndOfMonth(),
+            calendarSearchRange(day, CalendarViewMode.Month, CalendarMonthStyle.Schedule, dayExpanded = false),
+        )
+        assertEquals(day, calendarSearchRange(day, CalendarViewMode.Month, CalendarMonthStyle.Schedule, dayExpanded = true))
+        val week = calendarVisibleRange(date.toString(), CalendarViewMode.Week)
+        assertEquals(week, calendarSearchRange(week, CalendarViewMode.Week, CalendarMonthStyle.Schedule, dayExpanded = false))
+    }
+
+    @Test
     fun sixWeekMonthIncludesLeadingAndTrailingDates() {
         val dates = monthGridDates(month)
         assertEquals(42, dates.size)
