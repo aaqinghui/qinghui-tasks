@@ -35,6 +35,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -46,6 +48,11 @@ import com.qinghui.tasks.Line
 import com.qinghui.tasks.MutedStrong
 import com.qinghui.tasks.pressScale
 import com.qinghui.tasks.ControlSurface
+
+internal fun qhSwitchOnTrack(accent: Color, surface: Color): Color {
+    val fill = accent.compositeOver(surface)
+    return if (qhContrastRatio(Color.White, fill) >= QhMinOutlineContrast) fill else lerp(fill, Color.Black, 0.5f)
+}
 
 @Composable
 internal fun QhSwitch(
@@ -59,13 +66,17 @@ internal fun QhSwitch(
     val haptic = LocalHapticFeedback.current
     val style = qhStyle(QhRole.Toggle)
     val accent = style.accent?.fill ?: Blue
+    val trackWidth = 44.dp
+    val trackHeight = style.space(26.dp)
+    val thumbSize = minOf(20.dp, trackHeight - 4.dp)
+    val inset = 3.dp
     val trackColor by animateColorAsState(
-        targetValue = if (checked) accent else Line,
+        targetValue = if (checked) qhSwitchOnTrack(accent, com.qinghui.tasks.Surface) else Line,
         animationSpec = tween(QhMotion.Quick),
         label = "qh-switch-track",
     )
     val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 20.dp else 0.dp,
+        targetValue = if (checked) trackWidth - inset * 2 - thumbSize else 0.dp,
         animationSpec = tween(QhMotion.Quick),
         label = "qh-switch-thumb",
     )
@@ -92,14 +103,13 @@ internal fun QhSwitch(
     ) {
         val shape = style.shape(QhRadius.pill)
         Box(
-            Modifier.width(48.dp).height(style.space(28.dp))
-                .clip(shape).background(trackColor).border(QhBorder.hairline, trackColor, shape)
-                .padding(horizontal = 3.dp),
+            Modifier.width(trackWidth).height(trackHeight)
+                .clip(shape).background(trackColor).padding(horizontal = inset),
             contentAlignment = Alignment.CenterStart,
         ) {
             Box(
-                Modifier.offset(x = thumbOffset).size(20.dp).clip(CircleShape)
-                    .background(if (checked) qhAccentContentColor(accent) else MutedStrong),
+                Modifier.offset(x = thumbOffset).size(thumbSize).clip(CircleShape)
+                    .background(if (checked) Color.White else MutedStrong),
             )
         }
     }

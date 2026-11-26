@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import com.qinghui.tasks.design.QhMinOutlineContrast
 import com.qinghui.tasks.design.QhMinTextContrast
 import com.qinghui.tasks.design.qhContrastRatio
+import com.qinghui.tasks.design.qhSwitchOnTrack
 import com.qinghui.tasks.design.qhOutlineColor
 import com.qinghui.tasks.design.qhReadableColor
 import org.junit.Assert.assertEquals
@@ -20,6 +21,20 @@ class QhContrastTest {
     private val surfaceDark = Color(0xFF171B24)
     private val highRedDark = Color(0xFFFF8F8C)
     private val mutedStrongDark = Color(0xFFBCC5D5)
+
+    @Test
+    fun switchWhiteThumbRemainsVisibleOnBrandAndCustomTracks() {
+        for (dark in listOf(false, true)) {
+            for (brand in ThemePalette.entries) {
+                val scheme = themeColorScheme(brand, dark)
+                for (accent in listOf(scheme.primary, Color.White, Color.Yellow.copy(alpha = 0.35f))) {
+                    val track = qhSwitchOnTrack(accent, scheme.surface)
+                    assertTrue(qhContrastRatio(Color.White, track) >= QhMinOutlineContrast)
+                }
+            }
+        }
+        assertEquals(blue, qhSwitchOnTrack(blue, surfaceLight))
+    }
 
     @Test
     fun secondaryButtonUsesReadableInkInBothThemes() {
