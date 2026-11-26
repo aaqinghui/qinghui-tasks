@@ -24,7 +24,7 @@ import java.util.UUID
 @RunWith(AndroidJUnit4::class)
 class PlanningMetadataSmokeTest {
     @Test
-    fun emptyProjectAndTagKeepStableIdsThroughRename() = runBlocking {
+    fun emptyProjectAndTagKeepStableIdsThroughRename(): Unit = runBlocking {
         val fixture = InstrumentationRegistry.getArguments().getString("fixtureUrl", "")
         assumeTrue(fixture == "http://127.0.0.1:18436")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
