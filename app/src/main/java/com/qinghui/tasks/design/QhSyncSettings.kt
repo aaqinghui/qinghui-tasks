@@ -29,7 +29,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qinghui.tasks.Blue
-import com.qinghui.tasks.BlueSoft
+import com.qinghui.tasks.ControlSurface
 import com.qinghui.tasks.Canvas
 import com.qinghui.tasks.Green
 import com.qinghui.tasks.HighRed
@@ -155,7 +155,7 @@ internal fun QhSyncServerSettings(
                     fontSize = 12.sp,
                 )
                 if (loggedIn && !showForm) {
-                    Surface(color = BlueSoft, shape = RoundedCornerShape(14.dp)) {
+                    Surface(color = ControlSurface, shape = RoundedCornerShape(14.dp)) {
                         Column(Modifier.fillMaxWidth().padding(14.dp)) {
                             Text(
                                 accountDisplayName.ifBlank { accountEmail },

@@ -62,7 +62,7 @@ internal fun QuickChecklistSheet(
                 modifier = Modifier.fillMaxWidth().fillMaxHeight(0.82f).imePadding()
                     .testTag("quick-checklist-sheet"),
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                color = themeTintedSurface(0.5f),
+                color = Surface,
                 tonalElevation = 0.dp,
             ) {
                 Column(Modifier.fillMaxSize().navigationBarsPadding()) {

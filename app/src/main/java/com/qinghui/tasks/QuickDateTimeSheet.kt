@@ -146,7 +146,7 @@ internal fun QuickDateTimeSheet(
                 modifier = Modifier.fillMaxWidth().fillMaxHeight(0.93f)
                     .testTag("quick-date-time-sheet"),
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                color = themeTintedSurface(0.42f),
+                color = Surface,
                 tonalElevation = 0.dp,
             ) {
                 Column(Modifier.fillMaxSize().navigationBarsPadding()) {
@@ -221,7 +221,7 @@ internal fun QuickDateTimeSheet(
                             }
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
-                                color = Surface,
+                                color = ControlSurface,
                                 shape = RoundedCornerShape(18.dp),
                             ) {
                                 Row(
@@ -474,7 +474,7 @@ private fun QuickRangeCard(
 ) {
     Surface(
         modifier = modifier.heightIn(min = 126.dp).testTag(tag).clickable(enabled = enabled, onClick = onClick),
-        color = Surface,
+        color = ControlSurface,
         shape = RoundedCornerShape(18.dp),
     ) {
         Column(Modifier.fillMaxWidth().padding(14.dp), content = content)
@@ -493,7 +493,7 @@ private fun QuickDateTimeOptionCard(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = Surface,
+        color = ControlSurface,
         shape = RoundedCornerShape(18.dp),
     ) {
         Column(Modifier.fillMaxWidth()) {

@@ -37,13 +37,13 @@ import com.qinghui.tasks.CompletedTasksMode
 import com.qinghui.tasks.Green
 import com.qinghui.tasks.Ink
 import com.qinghui.tasks.Line
-import com.qinghui.tasks.Muted
+import com.qinghui.tasks.MutedStrong
 import com.qinghui.tasks.calendarAgendaDateLabel
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskProject
-import com.qinghui.tasks.themeTintedSurface
+import com.qinghui.tasks.Surface as QinghuiSurface
 import java.time.LocalDate
 
 @Composable
@@ -71,7 +71,7 @@ internal fun QhCalendarSelectedDayTasks(
     }
     Surface(
         modifier = Modifier.fillMaxSize().testTag("month-day-panel"),
-        color = themeTintedSurface(0.58f),
+        color = QinghuiSurface,
         shape = RoundedCornerShape(16.dp),
         border = BorderStroke(0.8.dp, Line),
     ) {
@@ -89,7 +89,7 @@ internal fun QhCalendarSelectedDayTasks(
                     )
                     Text(
                         "${active.size} 项待完成",
-                        color = Muted,
+                        color = MutedStrong,
                         style = MaterialTheme.typography.labelMedium,
                     )
                 }
@@ -105,7 +105,7 @@ internal fun QhCalendarSelectedDayTasks(
                     QhIcon(
                         QhIcons.Filled.Close,
                         contentDescription = "收起当天日程",
-                        tint = Muted,
+                        tint = MutedStrong,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -113,7 +113,7 @@ internal fun QhCalendarSelectedDayTasks(
             QhHorizontalDivider(color = Line)
             if (tasks.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("当天没有安排", color = Muted, style = MaterialTheme.typography.bodyMedium)
+                    Text("当天没有安排", color = MutedStrong, style = MaterialTheme.typography.bodyMedium)
                 }
             } else {
                 LazyColumn(
@@ -183,18 +183,18 @@ private fun SelectedDayCompletedHeader(
         Spacer(Modifier.width(8.dp))
         Text("已完成", color = Ink, style = MaterialTheme.typography.titleSmall)
         Spacer(Modifier.width(6.dp))
-        Text(count.toString(), color = Muted, style = MaterialTheme.typography.labelMedium)
+        Text(count.toString(), color = MutedStrong, style = MaterialTheme.typography.labelMedium)
         Spacer(Modifier.weight(1f))
         if (collapsible) {
             Text(
                 if (expanded) "收起" else "展开",
-                color = Muted,
+                color = MutedStrong,
                 style = MaterialTheme.typography.labelMedium,
             )
             QhIcon(
                 if (expanded) QhIcons.Filled.KeyboardArrowUp else QhIcons.Filled.KeyboardArrowDown,
                 contentDescription = if (expanded) "收起已完成任务" else "展开已完成任务",
-                tint = Muted,
+                tint = MutedStrong,
                 modifier = Modifier.size(18.dp),
             )
         }

@@ -131,7 +131,7 @@ internal fun TaskFilterSheet(
             Surface(
                 Modifier.fillMaxWidth().fillMaxHeight(0.84f).imePadding(),
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                color = themeTintedSurface(0.5f),
+                color = Surface,
                 tonalElevation = 0.dp,
             ) {
                 Column(Modifier.fillMaxSize()) {

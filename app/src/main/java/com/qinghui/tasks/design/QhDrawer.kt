@@ -52,7 +52,7 @@ import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.repeatOccurrences
 import com.qinghui.tasks.data.supportsRepeatExpansion
-import com.qinghui.tasks.themeTintedSurface
+import com.qinghui.tasks.ControlSurface
 import java.time.LocalDate
 
 @Composable
@@ -132,7 +132,7 @@ internal fun QhDrawer(
                         color = if (taskRoutesActive && selectedTab == TaskTab.Lists && selectedProjectId == "全部") {
                             BlueSoft
                         } else {
-                            themeTintedSurface(0.36f)
+                            ControlSurface
                         },
                         shape = RoundedCornerShape(QhRadius.input),
                     ) {
@@ -238,7 +238,7 @@ private fun DrawerCategoryShortcut(
     val color = runCatching { Color(android.graphics.Color.parseColor(category.color)) }.getOrDefault(Blue)
     Surface(
         modifier = Modifier.width(width).fillMaxHeight().clip(RoundedCornerShape(QhRadius.input)).clickable(onClick = onClick),
-        color = if (selected) color.copy(alpha = 0.13f) else themeTintedSurface(0.36f),
+        color = if (selected) color.copy(alpha = 0.13f) else ControlSurface,
         shape = RoundedCornerShape(QhRadius.input),
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {

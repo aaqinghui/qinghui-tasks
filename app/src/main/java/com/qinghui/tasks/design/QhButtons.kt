@@ -92,7 +92,7 @@ internal fun QhButton(
         }
         QhButtonVariant.Primary,
         QhButtonVariant.Danger,
-        -> if (active) Color.White else Color.White.copy(alpha = 0.72f)
+        -> if (active) qhAccentContentColor(container) else Color.White.copy(alpha = 0.72f)
     }
     Box(
         modifier = modifier
@@ -254,7 +254,7 @@ internal fun QhFloatingActionButton(
     modifier: Modifier = Modifier,
     shape: Shape = CircleShape,
     containerColor: Color = Blue,
-    contentColor: Color = Color.White,
+    contentColor: Color = qhAccentContentColor(containerColor),
     enabled: Boolean = true,
     forcePressed: Boolean = false,
     content: @Composable BoxScope.() -> Unit,

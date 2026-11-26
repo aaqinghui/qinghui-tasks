@@ -1,5 +1,6 @@
 package com.qinghui.tasks
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -53,6 +54,7 @@ import com.qinghui.tasks.data.supportsRepeatExpansion
 import com.qinghui.tasks.data.tasksInManualOrder
 import com.qinghui.tasks.design.QhChip
 import com.qinghui.tasks.design.QhDatePickerDialog
+import com.qinghui.tasks.design.QhBorder
 import com.qinghui.tasks.design.QhSpacing
 import com.qinghui.tasks.design.QhTaskRow
 import com.qinghui.tasks.design.QhTextButton
@@ -212,7 +214,8 @@ internal fun ProjectBoard(
                                     columns.firstOrNull { targets[it.id]?.contains(point) == true }?.let { move(task, it) }
                                 },
                                 shape = MaterialTheme.shapes.medium,
-                                color = Canvas,
+                                color = Surface,
+                                border = BorderStroke(QhBorder.hairline, Line),
                             ) {
                                 Column {
                                     QhTaskRow(

@@ -152,7 +152,7 @@ internal fun RepeatSettingsSheet(
                 )
                     .clickable(interactionSource = sheetInteraction, indication = null, onClick = {})
                     .imePadding(),
-                color = themeTintedSurface(0.78f),
+                color = Surface,
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(
                     topStart = 28.dp,
                     topEnd = 28.dp,
@@ -208,11 +208,11 @@ internal fun RepeatSettingsSheet(
                             }
                         }
                         if (enabled && type !in setOf("daily", "weekly", "monthly", "yearly")) {
-                            Surface(color = BlueSoft, shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) {
+                            Surface(color = ControlSurface, shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) {
                                 Text(
                                     "当前规则：${repeatRuleLabel(draftJson)}。选择上方频率可改为常用规则。",
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                    color = BluePressed,
+                                    color = MutedStrong,
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             }
@@ -399,7 +399,7 @@ internal fun RepeatSettingsSheet(
                         }
                         if (enabled) {
                             Surface(
-                                color = themeTintedSurface(0.36f),
+                                color = ControlSurface,
                                 shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
                             ) {
                                 Text(

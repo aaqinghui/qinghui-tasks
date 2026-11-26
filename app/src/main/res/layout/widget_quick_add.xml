@@ -14,7 +14,7 @@
         android:background="@drawable/widget_quick_add_circle"
         android:gravity="center"
         android:text="+"
-        android:textColor="#FFFFFFFF"
+        android:textColor="@color/qh_widget_on_action"
         android:textSize="26sp"
         android:textStyle="bold" />
 
@@ -29,7 +29,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="清辉清单"
-            android:textColor="#FF1D2941"
+            android:textColor="@color/qh_platform_ink"
             android:textSize="14sp"
             android:textStyle="bold" />
 
@@ -38,7 +38,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:text="快速记录一件事"
-            android:textColor="#FF8A93A5"
+            android:textColor="@color/qh_platform_muted_strong"
             android:textSize="12sp" />
     </LinearLayout>
 </LinearLayout>

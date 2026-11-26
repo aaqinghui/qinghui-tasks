@@ -82,7 +82,7 @@ internal fun QhTaskCheckbox(
                 QhIcon(
                     if (indeterminate) QhIcons.Filled.Remove else QhIcons.Filled.Check,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = qhAccentContentColor(resolvedTint),
                     modifier = Modifier.size(innerSize * 0.64f),
                 )
             }

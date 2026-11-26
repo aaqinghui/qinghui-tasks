@@ -34,6 +34,7 @@ import com.qinghui.tasks.design.QhSwitch as Switch
 import androidx.compose.material3.Text
 import com.qinghui.tasks.design.QhTopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -425,10 +426,10 @@ private fun SettingsSurface(content: @Composable () -> Unit) {
 private fun SettingsIcon(icon: ImageVector) {
     Box(
         Modifier.size(34.dp).clip(RoundedCornerShape(11.dp))
-            .background(BlueSoft),
+            .background(ControlSurface),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = Blue, modifier = Modifier.size(19.dp))
+        Icon(icon, contentDescription = null, tint = MutedStrong, modifier = Modifier.size(19.dp))
     }
 }
 
@@ -438,12 +439,7 @@ private fun PaletteChoice(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val color = when (palette) {
-        ThemePalette.Qinghui -> Color(0xFF4D6EF5)
-        ThemePalette.Ocean -> Color(0xFF0F7C83)
-        ThemePalette.Amber -> Color(0xFFB86A18)
-        ThemePalette.Rose -> Color(0xFFC65567)
-    }
+    val color = remember(palette) { themeColorScheme(palette, dark = false).primary }
     Column(
         modifier = Modifier.width(66.dp)
             .clip(RoundedCornerShape(12.dp))
@@ -514,10 +510,10 @@ private fun MainTabSettingRow(
     ) {
         Box(
             Modifier.size(28.dp).clip(CircleShape)
-                .background(BlueSoft),
+                .background(ControlSurface),
             contentAlignment = Alignment.Center,
         ) {
-            Text("${index + 1}", color = Blue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text("${index + 1}", color = MutedStrong, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.width(10.dp))
         Text(tab.title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)

@@ -93,7 +93,7 @@ internal fun CalendarFilterSheet(
             Surface(
                 modifier = Modifier.fillMaxWidth().imePadding().testTag("calendar-filter-sheet"),
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                color = themeTintedSurface(0.5f),
+                color = Surface,
                 tonalElevation = 0.dp,
             ) {
                 SubcomposeLayout(Modifier.fillMaxWidth()) { constraints ->

@@ -40,7 +40,7 @@ import com.qinghui.tasks.BlueSoft
 import com.qinghui.tasks.Line
 import com.qinghui.tasks.MutedStrong
 import com.qinghui.tasks.pressScale
-import com.qinghui.tasks.themeTintedSurface
+import com.qinghui.tasks.ControlSurface
 
 @Composable
 internal fun QhSwitch(
@@ -93,7 +93,7 @@ internal fun QhSwitch(
                 .offset(x = thumbOffset)
                 .size(22.dp)
                 .clip(CircleShape)
-                .background(Color.White),
+                .background(if (checked) qhAccentContentColor(Blue) else MutedStrong),
         )
     }
 }
@@ -142,7 +142,7 @@ internal fun QhCheckbox(
                 QhIcon(
                     if (indeterminate) QhIcons.Filled.Remove else QhIcons.Filled.Check,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = qhAccentContentColor(Blue),
                     modifier = Modifier.size(14.dp),
                 )
             }
@@ -212,7 +212,7 @@ internal fun QhFilterChip(
             .defaultMinSize(minHeight = QhControl.minTouch)
             .alpha(if (enabled) 1f else QhOpacity.Disabled)
             .clip(shape)
-            .background(if (selected) BlueSoft else themeTintedSurface(0.36f))
+            .background(if (selected) BlueSoft else ControlSurface)
             .pressScale(interaction, pressedScale = 0.96f, enabled = enabled)
             .selectable(
                 selected = selected,

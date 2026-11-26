@@ -28,7 +28,7 @@ import com.qinghui.tasks.BlueSoft
 import com.qinghui.tasks.HighRed
 import com.qinghui.tasks.MutedStrong
 import com.qinghui.tasks.pressScale
-import com.qinghui.tasks.themeTintedSurface
+import com.qinghui.tasks.ControlSurface
 
 internal enum class QhChipVariant { Filter, Category, Priority }
 
@@ -56,7 +56,7 @@ internal fun QhChip(
         QhChipVariant.Category -> accentColor.copy(alpha = 0.13f)
         QhChipVariant.Priority -> accentColor.copy(alpha = 0.12f)
     }
-    val background = if (selected) selectedBackground else themeTintedSurface(0.36f)
+    val background = if (selected) selectedBackground else ControlSurface
     val preferredForeground = when {
         selected -> accentColor
         variant == QhChipVariant.Priority -> HighRed.copy(alpha = 0.78f)

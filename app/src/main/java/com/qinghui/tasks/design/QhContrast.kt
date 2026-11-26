@@ -2,7 +2,9 @@ package com.qinghui.tasks.design
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import com.qinghui.tasks.Ink
+import com.qinghui.tasks.Surface
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -26,6 +28,12 @@ internal fun qhReadableContentColor(
     preferred: Color,
     background: Color,
 ): Color = qhReadableColor(preferred, background, Ink)
+
+@Composable
+internal fun qhAccentContentColor(accent: Color): Color {
+    val background = accent.compositeOver(Surface)
+    return qhReadableColor(Color.White, background, Color.Black)
+}
 
 private fun qhRelativeLuminance(color: Color): Float {
     fun channel(value: Float): Float = if (value <= 0.03928f) {

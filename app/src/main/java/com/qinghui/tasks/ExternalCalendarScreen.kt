@@ -114,7 +114,7 @@ internal fun ExternalCalendarScreen(
         ) {
             item {
                 Surface(
-                    color = BlueSoft,
+                    color = Surface,
                     shape = RoundedCornerShape(18.dp),
                 ) {
                     Column(Modifier.fillMaxWidth().padding(16.dp)) {

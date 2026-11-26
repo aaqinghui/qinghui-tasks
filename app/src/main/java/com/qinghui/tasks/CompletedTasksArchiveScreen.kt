@@ -2,6 +2,7 @@ package com.qinghui.tasks
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -73,7 +74,7 @@ internal fun CompletedTasksArchiveScreen(
             }
         } else {
             LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding),
+                modifier = Modifier.fillMaxSize().padding(padding).background(Surface),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
                     start = 14.dp,
                     end = 14.dp,

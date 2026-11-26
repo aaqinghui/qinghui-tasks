@@ -163,7 +163,7 @@ internal fun CategoryIconPicker(
             modifier = Modifier
                 .size(38.dp)
                 .clip(CircleShape)
-                .background(themeTintedSurface(0.36f))
+                .background(ControlSurface)
                 .border(
                     width = if (selectedIcon.isBlank()) 2.dp else 1.dp,
                     color = if (selectedIcon.isBlank()) Blue else Line,
@@ -191,7 +191,7 @@ private fun CategoryIconCell(
             .clip(RoundedCornerShape(12.dp))
             .background(
                 if (selected) BlueSoft
-                else themeTintedSurface(0.36f),
+                else ControlSurface,
             )
             .border(
                 width = if (selected) 2.dp else 1.dp,

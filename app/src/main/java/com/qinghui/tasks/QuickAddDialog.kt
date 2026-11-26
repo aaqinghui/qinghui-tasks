@@ -44,6 +44,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.qinghui.tasks.design.qhReadableContentColor
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -564,6 +565,8 @@ internal fun QuickAddDialog(
 
 @Composable
 internal fun QuickAddActionChip(label: String, selected: Boolean, icon: ImageVector? = null, onClick: () -> Unit) {
+    val background = if (selected) BlueSoft else ControlSurface
+    val foreground = qhReadableContentColor(if (selected) BluePressed else MutedStrong, background)
     val interactionSource = remember { MutableInteractionSource() }
     val haptic = LocalHapticFeedback.current
     Surface(
@@ -578,7 +581,7 @@ internal fun QuickAddActionChip(label: String, selected: Boolean, icon: ImageVec
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             },
-        color = if (selected) BlueSoft else themeTintedSurface(0.36f),
+        color = background,
         shape = RoundedCornerShape(20.dp),
     ) {
         Row(
@@ -586,8 +589,8 @@ internal fun QuickAddActionChip(label: String, selected: Boolean, icon: ImageVec
             horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (icon != null) Icon(icon, contentDescription = null, tint = if (selected) Blue else Muted, modifier = Modifier.size(16.dp))
-            Text(label, color = if (selected) Blue else MutedStrong, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            if (icon != null) Icon(icon, contentDescription = null, tint = foreground, modifier = Modifier.size(16.dp))
+            Text(label, color = foreground, style = MaterialTheme.typography.labelLarge, maxLines = 1)
         }
     }
 }

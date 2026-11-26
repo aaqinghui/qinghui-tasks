@@ -71,6 +71,7 @@ import com.qinghui.tasks.HighRed
 import com.qinghui.tasks.Ink
 import com.qinghui.tasks.Line
 import com.qinghui.tasks.Muted
+import com.qinghui.tasks.MutedStrong
 import com.qinghui.tasks.Surface
 import com.qinghui.tasks.calendarRepeatOccurrences
 import com.qinghui.tasks.calendarTaskCoversDate
@@ -230,6 +231,7 @@ internal fun QhCalendarDateStrip(
             if (task.supportsRepeatExpansion()) calendarRepeatOccurrences(task, start, rangeEnd) else listOf(task)
         }
     }
+    val selectedInk = qhAccentContentColor(Blue)
     val weekdays = listOf("一", "二", "三", "四", "五", "六", "日")
     val largeFont = LocalDensity.current.fontScale >= 1.5f
     val swipeThreshold = with(LocalDensity.current) { 46.dp.toPx() }
@@ -267,7 +269,7 @@ internal fun QhCalendarDateStrip(
             val dot by animateColorAsState(
                 targetValue = when {
                     !hasTasks -> Color.Transparent
-                    active -> Color.White
+                    active -> selectedInk
                     else -> Blue
                 },
                 animationSpec = tween(QhMotion.Standard),
@@ -295,13 +297,13 @@ internal fun QhCalendarDateStrip(
             ) {
                 Text(
                     weekdays[date.dayOfWeek.value - 1],
-                    color = if (active) Color.White.copy(alpha = 0.8f) else Muted,
+                    color = if (active) selectedInk else MutedStrong,
                     style = MaterialTheme.typography.labelMedium,
                     maxLines = 1,
                 )
                 Text(
                     date.dayOfMonth.toString(),
-                    color = if (active) Color.White else Ink,
+                    color = if (active) selectedInk else Ink,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -400,7 +402,7 @@ private fun QhCalendarTimeline(
             Column(Modifier.width(labelWidth)) {
                 if (dayCount > 1) Spacer(Modifier.height(dateHeaderHeight))
                 Box(Modifier.fillMaxWidth().height(allDayHeight), contentAlignment = Alignment.Center) {
-                    Text("全天", color = Muted, style = MaterialTheme.typography.labelSmall)
+                    Text("全天", color = MutedStrong, style = MaterialTheme.typography.labelSmall)
                 }
                 hours.forEach { hour ->
                     Box(
@@ -408,7 +410,7 @@ private fun QhCalendarTimeline(
                             .padding(top = 4.dp, end = 7.dp),
                         contentAlignment = Alignment.TopEnd,
                     ) {
-                        Text("%02d:00".format(hour), color = Muted, style = MaterialTheme.typography.labelSmall)
+                        Text("%02d:00".format(hour), color = MutedStrong, style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }

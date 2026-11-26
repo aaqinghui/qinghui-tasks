@@ -7,6 +7,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -222,7 +223,7 @@ internal fun CalendarPageContent(
                 }
                 LazyColumn(
                     state = agendaListState,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().background(Surface),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(
                         start = 14.dp,
                         end = 14.dp,

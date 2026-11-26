@@ -60,7 +60,7 @@ internal fun TaskQuickActionsSheet(
             Surface(
                 modifier = Modifier.fillMaxWidth()
                     .clickable(interactionSource = sheetInteraction, indication = null, onClick = {}),
-                color = themeTintedSurface(0.86f),
+                color = Surface,
                 shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
             ) {
                 Column(

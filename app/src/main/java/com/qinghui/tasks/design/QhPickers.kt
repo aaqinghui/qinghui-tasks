@@ -315,7 +315,7 @@ private fun DatePickerMonthPage(
                             ) {
                                 Text(
                                     day.toString(),
-                                    color = if (selectedDay) Color.White else Ink,
+                                    color = if (selectedDay) qhAccentContentColor(Blue) else Ink,
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = if (selectedDay) FontWeight.SemiBold else FontWeight.Normal,
                                 )

@@ -316,3 +316,26 @@ tools/android_main_activity_audit.sh
 本轮并排前先修 Android 自身三处偏离：空态统一到 `QhEmptyState`、按钮统一
 `labelLarge` 且 loading 保持宽度、任务行 `AccessTime/Repeat/Checklist`
 改回 QhIcon。Harmony 工作树只读，未在本轮修改。
+
+## 8. Android 1.3.1 表面与状态用色
+
+四套品牌共用设计令牌的 `Canvas`、`Surface` 和 `Line`。根页面外围及分组间隙使用
+`Canvas`，内容卡、顶栏、抽屉和浮层使用 `Surface`。Android 自绘的普通控件统一取
+`ControlSurface`，它对应 Material 的 `surfaceContainerHigh`。静态主题的
+Material 容器从 Surface 和 Line 生成中性层次，动态取色直接使用系统的中性和强调角色。
+保留用户已选的主题模式、品牌及动态取色开关。
+
+| 路由或部件 | 底色与状态 |
+| --- | --- |
+| 今天、收集箱、未来、清单及保存的筛选器 | 分区卡与页头沿用 Surface。任务筛选面板和长按快捷操作改用 Surface。任务完成、分类、标签与拖动预览沿用语义色。 |
+| 日历月、年、列表、日、3 日、周 | 月历展开、周时间轴和编辑器共用 Surface。列表内容与年历普通月份卡使用 Surface。选中月份、日期、外部日程、时间线和优先级仍有独立状态色。日历和矩阵复用同一筛选面板。 |
+| 矩阵与清单看板 | 矩阵四个象限和行卡均用 Surface，语义色保留在数量标记、边线和任务色条。看板任务卡为 Surface 加 Line，拖动目标保留品牌强调。 |
+| 抽屉、设置、管理、同步与备份 | 抽屉、管理卡片、设置卡片、Qh 菜单和弹窗用 Surface，轮廓、阴影或遮罩表示层级。抽屉未选中快捷卡、设置普通图标底、同步工作区摘要改用中性控件层。管理的清单、分类、主题与图标颜色预览保留选中的颜色。 |
+| 快速录入、编辑、日期、重复、待办 | 面板统一用 Surface，保留各自遮罩、分隔和输入法避让。普通日期/时间组、重复规则说明、图标选择和未选胶囊使用中性控件层，已配置的日期、提醒、循环和主要动作保留品牌色。 |
+| 安排今天、清单模板、每周回顾、最近删除、已完成、外部日历与搜索 | 外围沿用 Canvas，主卡、结果列表内容和 Qh 弹层用 Surface。外部日历普通说明卡用 Surface，配置缺失提示仍用错误角色。 |
+| Qh 共用控件 | 输入框、筛选 chip 和未选中的胶囊使用中性层，选中、焦点、告警和禁用各自有独立样式。填充按钮、勾选和日历日期根据实际底色取可读的前景。 |
+| 启动窗口与桌面组件 | Android 日夜资源为启动底色、栏图标和两类桌面组件配对使用 Surface、Ink、MutedStrong 和 Line。进入 Compose 后系统栏图标随应用主题偏好更新，桌面组件由启动器按系统的日夜状态渲染。 |
+
+检查从应用清单中的 Activity 与两个小组件开始，沿 `MainActivity`、`SettingsShellHost`、
+`PlanningScreensHost` 和各个二级页检查 Surface、绘制背景、Material 容器及 XML
+背景资源。设备覆盖和待验证项记录在 [Android 设备验收](DEVICE_ACCEPTANCE.md)。

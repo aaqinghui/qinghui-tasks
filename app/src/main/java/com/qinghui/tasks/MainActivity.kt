@@ -70,7 +70,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -1046,6 +1045,7 @@ private fun QinghuiApp(
                 windowInsets = WindowInsets(0, 0, 0, 0),
                 drawerContainerColor = Surface,
                 drawerContentColor = Ink,
+                drawerTonalElevation = 0.dp,
                 drawerShape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
             ) {
                 Column(
@@ -1162,7 +1162,6 @@ private fun QinghuiApp(
                         showQuickAdd = true
                     },
                     containerColor = Blue,
-                    contentColor = Color.White,
                     shape = CircleShape,
                 ) {
                     Icon(Icons.Filled.Add, contentDescription = "添加任务")

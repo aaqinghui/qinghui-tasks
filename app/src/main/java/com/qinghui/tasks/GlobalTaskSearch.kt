@@ -159,7 +159,7 @@ internal fun GlobalTaskSearchScreen(
             else -> LazyColumn(
                 state = state.listState,
                 contentPadding = PaddingValues(horizontal = QhSpacing.md, vertical = QhSpacing.xs),
-                modifier = Modifier.weight(1f).testTag("global-search-results"),
+                modifier = Modifier.weight(1f).fillMaxWidth().background(Surface).testTag("global-search-results"),
             ) {
                 if (current.tasks.isNotEmpty()) {
                     item("tasks") { SearchHeading("任务") }
@@ -193,7 +193,7 @@ private fun SearchHeading(title: String) {
 
 @Composable
 private fun SearchMessage(message: String) {
-    Text(message, color = Muted, modifier = Modifier.padding(QhSpacing.md), style = MaterialTheme.typography.bodyMedium)
+    Text(message, color = MutedStrong, modifier = Modifier.padding(QhSpacing.md), style = MaterialTheme.typography.bodyMedium)
 }
 
 @Composable
@@ -201,7 +201,7 @@ private fun SearchResultRow(title: String, subtitle: String, tag: String, onClic
     QhTextButton(onClick = onClick, modifier = Modifier.fillMaxWidth().testTag(tag)) {
         Column(Modifier.weight(1f)) {
             Text(title, color = Ink, style = MaterialTheme.typography.bodyLarge)
-            if (subtitle.isNotBlank()) Text(subtitle, color = Muted, style = MaterialTheme.typography.bodySmall)
+            if (subtitle.isNotBlank()) Text(subtitle, color = MutedStrong, style = MaterialTheme.typography.bodySmall)
         }
     }
 }

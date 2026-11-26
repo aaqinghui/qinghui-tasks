@@ -50,7 +50,7 @@ internal data class QhMatrixSection(
     val title: String,
     val subtitle: String,
     val color: Color,
-    val background: Color,
+    val badgeBackground: Color,
 )
 
 @Composable
@@ -72,7 +72,7 @@ internal fun QhMatrixQuadrant(
     }
     Surface(
         modifier = modifier,
-        color = section.background,
+        color = QinghuiSurface,
         shape = RoundedCornerShape(QhRadius.xl),
         border = BorderStroke(QhBorder.hairline, section.color.copy(alpha = 0.18f)),
     ) {
@@ -91,18 +91,18 @@ internal fun QhMatrixQuadrant(
                     )
                     Text(
                         section.subtitle,
-                        color = section.color,
+                        color = qhReadableContentColor(section.color, QinghuiSurface),
                         style = MaterialTheme.typography.labelSmall,
                         maxLines = if (largeFont) 3 else 2,
                         overflow = TextOverflow.Clip,
                     )
                 }
                 Spacer(Modifier.width(QhSpacing.xxs))
-                Surface(color = QinghuiSurface, shape = CircleShape) {
+                Surface(color = section.badgeBackground, shape = CircleShape) {
                     Text(
                         tasks.size.toString(),
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                        color = section.color,
+                        color = qhReadableContentColor(section.color, section.badgeBackground),
                         style = MaterialTheme.typography.labelMedium,
                     )
                 }

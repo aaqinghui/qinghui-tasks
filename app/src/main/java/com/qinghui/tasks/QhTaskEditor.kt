@@ -60,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.qinghui.tasks.design.qhReadableContentColor
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -309,7 +310,7 @@ internal fun QhTaskEditor(
                 modifier = Modifier.fillMaxWidth().fillMaxHeight(0.95f)
                     .imePadding().navigationBarsPadding(),
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                color = themeTintedSurface(0.5f),
+                color = Surface,
                 tonalElevation = 0.dp,
             ) {
                 Column(Modifier.fillMaxSize()) {
@@ -446,7 +447,7 @@ internal fun QhTaskEditor(
                                         if (title.isBlank()) {
                                             Text(
                                                 "准备做什么？",
-                                                color = Muted,
+                                                color = MutedStrong,
                                                 style = MaterialTheme.typography.titleLarge,
                                             )
                                         }
@@ -465,7 +466,7 @@ internal fun QhTaskEditor(
                                 decorationBox = { innerTextField ->
                                     Box(Modifier.fillMaxWidth().heightIn(min = 42.dp)) {
                                         if (note.isBlank()) {
-                                            Text("描述（可选）", color = Muted, style = MaterialTheme.typography.bodyMedium)
+                                            Text("描述（可选）", color = MutedStrong, style = MaterialTheme.typography.bodyMedium)
                                         }
                                         innerTextField()
                                     }
@@ -759,9 +760,11 @@ private fun DateTimePill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val background = if (selected) BlueSoft else ControlSurface
+    val foreground = qhReadableContentColor(if (selected && !muted) BluePressed else MutedStrong, background)
     Surface(
         modifier = modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick),
-        color = if (selected) BlueSoft.copy(alpha = 0.7f) else themeTintedSurface(0.36f),
+        color = background,
         shape = RoundedCornerShape(12.dp),
     ) {
         Row(
@@ -772,12 +775,12 @@ private fun DateTimePill(
             Icon(
                 icon,
                 contentDescription = null,
-                tint = if (muted) Muted else if (selected) Blue else MutedStrong,
+                tint = foreground,
                 modifier = Modifier.size(17.dp),
             )
             Text(
                 label,
-                color = if (muted) Muted else if (selected) BluePressed else MutedStrong,
+                color = foreground,
                 style = MaterialTheme.typography.labelLarge,
                 maxLines = 2,
             )

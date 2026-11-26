@@ -168,7 +168,7 @@ internal fun QhCalendarDayCell(
     onSelect: (String) -> Unit,
 ) {
     val primary = Blue
-    val foreground = if (selected) Color.White else if (inMonth) Ink else Muted.copy(alpha = 0.55f)
+    val foreground = if (selected) qhAccentContentColor(primary) else if (inMonth) Ink else MutedStrong
     Column(
         modifier.testTag("month-day-$date").semantics(mergeDescendants = true) {
             this.selected = selected

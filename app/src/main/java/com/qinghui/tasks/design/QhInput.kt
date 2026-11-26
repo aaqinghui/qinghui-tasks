@@ -17,7 +17,7 @@ import com.qinghui.tasks.Line
 import com.qinghui.tasks.Muted
 import com.qinghui.tasks.MutedStrong
 import com.qinghui.tasks.RedSoft
-import com.qinghui.tasks.Surface
+import com.qinghui.tasks.ControlSurface
 
 @Composable
 internal fun QhOutlinedTextField(
@@ -64,16 +64,18 @@ internal fun QhOutlinedTextField(
             focusedTextColor = Ink,
             unfocusedTextColor = Ink,
             disabledTextColor = Muted,
-            focusedContainerColor = Surface,
-            unfocusedContainerColor = Surface,
-            disabledContainerColor = Surface.copy(alpha = 0.72f),
+            focusedContainerColor = ControlSurface,
+            unfocusedContainerColor = ControlSurface,
+            disabledContainerColor = ControlSurface.copy(alpha = 0.72f),
             cursorColor = Blue,
             focusedBorderColor = Blue,
             unfocusedBorderColor = Line.copy(alpha = 0.9f),
             disabledBorderColor = Line.copy(alpha = 0.55f),
             errorBorderColor = HighRed,
-            focusedLabelColor = Blue,
+            focusedLabelColor = qhReadableContentColor(Blue, ControlSurface),
             unfocusedLabelColor = MutedStrong,
+            focusedPlaceholderColor = MutedStrong,
+            unfocusedPlaceholderColor = MutedStrong,
             disabledLabelColor = Muted,
             errorLabelColor = HighRed,
             focusedLeadingIconColor = MutedStrong,

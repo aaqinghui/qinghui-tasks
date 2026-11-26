@@ -30,10 +30,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.qinghui.tasks.Blue
 import com.qinghui.tasks.BlueSoft
-import com.qinghui.tasks.Canvas as CanvasColor
+import com.qinghui.tasks.Surface as QinghuiSurface
 import com.qinghui.tasks.Ink
 import com.qinghui.tasks.Line
-import com.qinghui.tasks.Muted
+import com.qinghui.tasks.MutedStrong
 import com.qinghui.tasks.calendarRepeatOccurrences
 import com.qinghui.tasks.calendarTaskEnd
 import com.qinghui.tasks.calendarTaskStart
@@ -88,7 +88,7 @@ internal fun QhCalendarYearView(
                             ).toString(),
                         )
                     },
-                color = if (selectedMonth) BlueSoft.copy(alpha = 0.72f) else CanvasColor,
+                color = if (selectedMonth) BlueSoft else QinghuiSurface,
                 shape = RoundedCornerShape(14.dp),
                 tonalElevation = 0.dp,
             ) {
@@ -98,7 +98,7 @@ internal fun QhCalendarYearView(
                 ) {
                     Text(
                         "${month}月",
-                        color = if (selectedMonth) Blue else Ink,
+                        color = if (selectedMonth) qhReadableContentColor(Blue, BlueSoft) else Ink,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -106,7 +106,7 @@ internal fun QhCalendarYearView(
                     )
                     Text(
                         "${projection.monthCounts[month]} 项",
-                        color = if (selectedMonth) Blue else Muted,
+                        color = if (selectedMonth) qhReadableContentColor(Blue, BlueSoft) else MutedStrong,
                         style = MaterialTheme.typography.labelSmall,
                         maxLines = 1,
                     )

@@ -13,7 +13,7 @@
         android:layout_height="match_parent"
         android:gravity="center_vertical"
         android:text="○"
-        android:textColor="#FF4772FA"
+        android:textColor="@color/qh_platform_accent"
         android:textSize="19sp" />
 
     <LinearLayout
@@ -28,7 +28,7 @@
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="#FF1D2941"
+            android:textColor="@color/qh_platform_ink"
             android:textSize="13sp" />
 
         <TextView
@@ -37,7 +37,7 @@
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="#FF8A93A5"
+            android:textColor="@color/qh_platform_muted_strong"
             android:textSize="11sp" />
     </LinearLayout>
 </LinearLayout>
