@@ -152,7 +152,11 @@ internal fun QhDrawer(
             }
             QhHorizontalDivider(Modifier.padding(vertical = 6.dp), color = Line)
             DrawerRouteItem("收集箱", QhIcons.Filled.Inbox, taskRoutesActive && selectedTab == TaskTab.Inbox, onClick = { onSelectProject("inbox") }, count = inboxCount)
-            DrawerRouteItem("今天", QhIcons.Filled.Today, taskRoutesActive && selectedTab == TaskTab.Today, onClick = { onNavigate(TaskTab.Today) }, count = todayCount)
+            DrawerRouteItem(
+                "今天", QhIcons.Filled.Today, taskRoutesActive && selectedTab == TaskTab.Today,
+                onClick = { onNavigate(TaskTab.Today) }, count = todayCount,
+                modifier = Modifier.testTag("drawer-route-今天"),
+            )
             DrawerRouteItem("未来 7 天", QhIcons.AutoMirrored.Filled.EventNote, taskRoutesActive && selectedTab == TaskTab.Upcoming, onClick = { onNavigate(TaskTab.Upcoming) }, count = upcomingCount)
             DrawerRouteItem(
                 "已完成",
@@ -162,7 +166,10 @@ internal fun QhDrawer(
                 count = tasks.count { it.completed },
             )
             if (onShowRecentlyDeleted != null) {
-                DrawerRouteItem("最近删除", QhIcons.Filled.DeleteOutline, selected = false, onClick = onShowRecentlyDeleted)
+                DrawerRouteItem(
+                    "最近删除", QhIcons.Filled.DeleteOutline, selected = false,
+                    onClick = onShowRecentlyDeleted, modifier = Modifier.testTag("drawer-route-最近删除"),
+                )
             }
             QhHorizontalDivider(Modifier.padding(vertical = 6.dp), color = Line)
             if (savedFilters.isNotEmpty()) {
@@ -256,13 +263,13 @@ private fun DrawerRouteItem(
     selected: Boolean,
     onClick: () -> Unit,
     count: Int? = null,
+    modifier: Modifier = Modifier,
 ) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = QhControl.minTouch)
+        modifier.fillMaxWidth().heightIn(min = QhControl.minTouch)
             .clip(RoundedCornerShape(QhRadius.md))
             .background(if (selected) Blue.copy(alpha = 0.11f) else Color.Transparent)
             .clickable(onClick = onClick)
-            .testTag("drawer-route-$label")
             .padding(horizontal = 13.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),

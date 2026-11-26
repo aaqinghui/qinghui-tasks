@@ -1,9 +1,18 @@
 package com.qinghui.tasks.data
 
 import android.content.Context
+import com.qinghui.tasks.sync.TaskKanbanStatusStore
+import com.qinghui.tasks.sync.TaskProjectStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+
+internal data class TaskScreenData(
+    val tasks: List<Task>,
+    val conflicts: List<Task>,
+    val projects: List<TaskProject>,
+    val kanbanStatuses: List<TaskKanbanStatus>,
+)
 
 class TaskRepository(
     context: Context,
@@ -13,6 +22,20 @@ class TaskRepository(
     private val database = TaskDatabase(appContext, databaseName)
 
     suspend fun all(includeDeleted: Boolean = false): List<Task> = withContext(Dispatchers.IO) { database.all(includeDeleted) }
+
+    internal suspend fun loadScreenData(
+        projects: TaskProjectStore,
+        statuses: TaskKanbanStatusStore,
+    ): TaskScreenData = withContext(Dispatchers.IO) {
+        val rows = database.all(includeDeleted = true)
+        val organizer = database.organizer()
+        TaskScreenData(
+            tasks = rows.filterNot { it.deleted },
+            conflicts = rows.filter { it.hasAnySyncConflict },
+            projects = organizer.projectOverlay(projects.legacy()),
+            kanbanStatuses = organizer.boardColumnOverlay(statuses.legacy()),
+        )
+    }
 
     suspend fun save(task: Task) = withContext(Dispatchers.IO) {
         database.save(task)

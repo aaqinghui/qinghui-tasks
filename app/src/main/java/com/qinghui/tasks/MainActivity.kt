@@ -82,7 +82,6 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qinghui.tasks.data.Task
-import com.qinghui.tasks.data.dayPlanItems
 import com.qinghui.tasks.data.SavedTaskFilter
 import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskKanbanStatus
@@ -116,10 +115,7 @@ import com.qinghui.tasks.sync.TaskProjectStore
 import com.qinghui.tasks.sync.ProjectFolderStore
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.json.JSONArray
-import org.json.JSONObject
 import java.time.LocalDate
 import java.util.Locale
 
@@ -420,13 +416,12 @@ private fun QinghuiApp(
     }
 
     suspend fun refresh() {
-        val rows = repository.all(includeDeleted = true)
-        tasks = rows.filterNot { it.deleted }
-        conflictTasks = rows.filter { it.hasAnySyncConflict }
+        val data = repository.loadScreenData(projectStore, kanbanStatusStore)
+        tasks = data.tasks
+        conflictTasks = data.conflicts
         categories = categoryStore.active()
-        val (workProjects, workColumns) = withContext(Dispatchers.IO) { projectStore.all() to kanbanStatusStore.all() }
-        projects = workProjects
-        kanbanStatuses = workColumns
+        projects = data.projects
+        kanbanStatuses = data.kanbanStatuses
         projectFolders = projectFolderStore.all()
         savedFilters = taskFilterStore.all()
         externalCalendarController.refresh()
@@ -711,22 +706,17 @@ private fun QinghuiApp(
     )
     val manualSortProject = manualSortProjectId(taskTab, selectedProjectId, activeSavedFilter != null)
     val taskPageSort = if (manualSortProject != null && manualSortProject in manualSortProjects) TaskSortMode.Manual else taskSortMode
-    val todayPlanData = planning.overview?.dayPlan?.snapshot?.data
-    val todayPlanTasks = remember(tasks, todayPlanData) {
-        val items = todayPlanData?.let { JSONObject(it).dayPlanItems() }.orEmpty()
-        if (items.isEmpty()) emptyList() else {
-            val taskById = tasks.associateBy { it.id }
-            items.mapNotNull { it.resolve(taskById) }
-        }
-    }
+    val today = planning.today
+    val todayPlanTasks = rememberTodayPlanTasks(planning, tasks, taskTab == TaskTab.Today)
     fun computeVisibleTasks(targetTab: TaskTab, sort: TaskSortMode = TaskSortMode.Date): List<Task> = visibleTasksForPage(
         targetTab, tasks, projects, kanbanStatuses, currentFilterCriteria, query, sort,
         calendarRange, calendarCategoryIds, calendarProjectId, calendarTagId, externalCalendarTasks, todayPlanTasks,
+        actualTodayDate = today,
     )
     val taskPageTasks = remember(
         tasks,
         todayPlanTasks,
-        planning.today,
+        today,
         taskTab,
         query,
         selectedCategory,
@@ -736,15 +726,10 @@ private fun QinghuiApp(
         selectedDateScope,
         includeCompletedFilter,
         activeSavedFilter,
-        selectedFolderId,
-        selectedDate,
-        calendarViewMode,
         taskSortMode,
         taskPageSort,
         projects,
-        projectFolders,
         kanbanStatuses,
-        categories,
     ) {
         if (activeSavedFilter != null) {
             visibleTasksForSavedFilter(tasks, projects, kanbanStatuses, activeSavedFilter.criteria, query, taskSortMode)
@@ -752,10 +737,9 @@ private fun QinghuiApp(
             computeVisibleTasks(taskTab, taskPageSort)
         }
     }
-    val actualToday = planning.today.toString()
-    val todayOverdueTasks = remember(
+    val todayOverdueTasks = if (taskTab != TaskTab.Today) emptyList() else remember(
         tasks,
-        actualToday,
+        today,
         selectedCategory,
         selectedProjectId,
         selectedTagId,
@@ -764,9 +748,8 @@ private fun QinghuiApp(
         activeSavedFilter,
         todayPlanTasks,
     ) {
-        val today = LocalDate.parse(actualToday)
         val plannedIds = todayPlanTasks.mapTo(hashSetOf()) { it.id }
-        overdueTaskOccurrences(tasks, actualToday).filter { task ->
+        overdueTaskOccurrences(tasks, today.toString()).filter { task ->
             task.id !in plannedIds && (selectedCategory == "全部" || task.categoryId == selectedCategory) &&
                 (selectedProjectId == "全部" || task.projectId == selectedProjectId) &&
                 (selectedTagId == "全部" || selectedTagId in task.tagIds) &&
@@ -1209,9 +1192,10 @@ private fun QinghuiApp(
                                 }
                             }
                         }
+                        val listDate = if (taskTab == TaskTab.Today || taskTab == TaskTab.Upcoming) today.toString() else ""
                         val positionKey = listOf(
                             taskTab.name, selectedProjectId, selectedCategory, selectedTagId, selectedFolderId,
-                            selectedDate, activeFilterId, selectedPriority, selectedDateScope.name, query.isNotBlank().toString(),
+                            listDate, activeFilterId, selectedPriority, selectedDateScope.name, query.isNotBlank().toString(),
                         ).joinToString("|")
                         if (board) {
                             val pendingColumns = planning.overview?.metadataEdits?.firstOrNull {
@@ -1229,7 +1213,7 @@ private fun QinghuiApp(
                                 currentTab = taskTab,
                                 currentTasks = currentTasks,
                                 overdueTasks = if (taskTab == TaskTab.Today) todayOverdueTasks else emptyList(),
-                                selectedDate = selectedDate,
+                                selectedDate = listDate,
                                 categories = categories,
                                 projects = projects,
                                 kanbanStatuses = kanbanStatuses,

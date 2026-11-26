@@ -26,13 +26,15 @@ internal fun visibleTasksForPage(
     calendarTagId: String,
     externalCalendarTasks: List<Task>,
     todayPlanTasks: List<Task> = emptyList(),
+    actualTodayDate: LocalDate = LocalDate.now(),
 ): List<Task> {
-    val today = Task.today()
-    val actualTodayDate = LocalDate.parse(today)
     val upcomingEnd = actualTodayDate.plusDays(7)
     val plannedIds = if (targetTab == TaskTab.Today) todayPlanTasks.mapTo(hashSetOf()) { it.id } else emptySet()
     val candidates = when (targetTab) {
-        TaskTab.Today -> (todayPlanTasks + todayTaskOccurrences(tasks, actualTodayDate)).distinctBy { it.id }
+        TaskTab.Today -> {
+            val scheduled = todayTaskOccurrences(tasks, actualTodayDate)
+            if (todayPlanTasks.isEmpty()) scheduled else (todayPlanTasks + scheduled).distinctBy { it.id }
+        }
         TaskTab.Upcoming -> tasks.flatMap { task ->
             if (task.supportsRepeatExpansion()) task.repeatOccurrences(actualTodayDate.plusDays(1), upcomingEnd) else listOf(task)
         }
@@ -48,8 +50,7 @@ internal fun visibleTasksForPage(
                 TaskTab.Inbox -> task.projectId == "inbox" &&
                     (criteria.categoryId == "全部" || task.categoryId == criteria.categoryId) &&
                     (criteria.tagId == "全部" || criteria.tagId in task.tagIds)
-                TaskTab.Today -> !task.isAbandoned &&
-                    (task.id in plannedIds || calendarTaskCoversDate(task, actualTodayDate))
+                TaskTab.Today -> !task.isAbandoned
                 TaskTab.Upcoming -> !task.isAbandoned &&
                     calendarTaskOverlaps(task, actualTodayDate.plusDays(1), upcomingEnd)
                 TaskTab.Calendar -> {
