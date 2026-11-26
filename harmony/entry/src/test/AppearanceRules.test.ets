@@ -1,7 +1,12 @@
+import {
+  appearanceInlineField, appearanceMatrixSections, appearanceTimelineHourHeight, appearanceTimelineMinute,
+  appearanceYearColumns
+} from '../main/ets/theme/AppearanceLayouts';
+import { decodeTaskFormAppearance } from '../main/ets/forms/TaskFormAppearance';
 import { describe, expect, it } from '@ohos/hypium';
 import {
   APPEARANCE_LIMIT, AppearanceRules, AppearanceStyle, ResolvedAppearancePage, appearanceDevicePreferences,
-  appearanceOrder, appearancePageForScene, parseAppearanceRules, restoreAppearanceRules
+  appearanceOrder, appearancePageForScene, exportAppearanceRules, parseAppearanceRules, restoreAppearanceRules
 } from '../main/ets/theme/AppearanceRules';
 import { APPEARANCE_LAYOUTS, APPEARANCE_PAGES, APPEARANCE_ROLES, APPEARANCE_SCENES } from
   '../main/ets/theme/AppearanceCatalog';
@@ -138,6 +143,50 @@ export default function appearanceRulesTests(): void {
       rules.preset = 'compact';
       expect(new ResolvedAppearancePage(rules, 'editor').role('button').radius).assertEqual(24);
       expect(appearanceOrder(rules, 'editor').join(',')).assertEqual('schedule,checklist,tags');
+    });
+
+    it('keeps_device_mode_and_brand_out_of_a_layout_only_export', 0, () => {
+      const rules = parseAppearanceRules('{"version":2,"preset":"compact","pages":{"editor":{"layout":{"actions":"bottom"}}}}');
+      const display = appearanceDevicePreferences(rules, 'dark', 'ocean', true);
+      const exported = exportAppearanceRules(rules);
+      expect(exported.includes('"mode"')).assertFalse();
+      expect(exported.includes('"brand"')).assertFalse();
+      expect(display.mode).assertEqual('dark');
+      expect(display.brand).assertEqual('ocean');
+      expect(new ResolvedAppearancePage(parseAppearanceRules(exported), 'editor').layout('actions')).assertEqual('bottom');
+    });
+
+    it('uses_shared_default_radii_spacing_and_explicit_radius', 0, () => {
+      const calm = new ResolvedAppearancePage(new AppearanceRules(), 'editor');
+      const compact = new ResolvedAppearancePage(parseAppearanceRules('{"version":2,"preset":"compact"}'), 'editor');
+      expect(calm.role('button').radius).assertEqual(12);
+      expect(compact.role('button').radius).assertEqual(8);
+      expect(calm.role('row').gap).assertEqual(10);
+      expect(compact.role('row').gap).assertEqual(6);
+      for (const preset of ['calm', 'compact']) {
+        const rules = parseAppearanceRules(`{"version":2,"preset":"${preset}","style":{"radius":20,"rhythm":"roomy"}}`);
+        expect(new ResolvedAppearancePage(rules, 'editor').role('button').radius).assertEqual(20);
+        expect(new ResolvedAppearancePage(rules, 'editor').role('row').gap).assertEqual(14);
+      }
+    });
+
+    it('uses_the_same_time_coordinates_and_reflows_narrow_or_large_text', 0, () => {
+      for (const size of ['regular', 'dense']) {
+        const height = appearanceTimelineHourHeight(size);
+        expect(height >= 48).assertTrue();
+        expect(appearanceTimelineMinute(9.25 * height, height)).assertEqual(9 * 60 + 15);
+      }
+      expect(appearanceYearColumns('centre', 390, false)).assertEqual(3);
+      expect(appearanceYearColumns('left', 390, false)).assertEqual(2);
+      expect(appearanceInlineField('inline', 320, false)).assertFalse();
+      expect(appearanceInlineField('inline', 390, true)).assertFalse();
+      expect(appearanceMatrixSections('grid', 390, true)).assertTrue();
+    });
+
+    it('retains_form_host_fallback_for_old_or_broken_bindings', 0, () => {
+      expect(decodeTaskFormAppearance('').surface).assertEqual('');
+      expect(decodeTaskFormAppearance('{}').radius).assertEqual(16);
+      expect(decodeTaskFormAppearance('{"surface":"#FFFFFF","gap":200}').gap).assertEqual(10);
     });
 
     it('matches_catalog_and_defaults_every_scene', 0, () => {

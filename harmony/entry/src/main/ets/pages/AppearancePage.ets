@@ -9,7 +9,7 @@ import {
 import { qhAppearance, qhOrder, qhRole } from '../theme/AppearanceTheme';
 import {
   AppearanceLayer, AppearancePageRules, AppearanceRules, AppearanceStyle, ResolvedAppearancePage,
-  appearanceOrder, appearancePageForScene, parseAppearanceRules, validAppearanceAccent
+  appearanceOrder, appearancePageForScene, exportAppearanceRules, parseAppearanceRules, validAppearanceAccent
 } from '../theme/AppearanceRules';
 import { QhControl, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 
@@ -146,7 +146,7 @@ export struct AppearancePage {
   }
 
   private async exportRules(): Promise<void> {
-    this.rulesText = JSON.stringify(this.draft, null, 2);
+    this.rulesText = exportAppearanceRules(this.draft);
     try {
       await pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, this.rulesText));
       this.status = '已把草稿规则复制到剪贴板。';
@@ -397,6 +397,7 @@ export struct AppearancePage {
           .width('100%')
           .padding(QhSpacing.sm)
           .fontSize(QhType.bodySmallSize)
+          .maxLines(3)
           .fontColor(this.invalid ? qhColors(this.dark).highRed : qhColors(this.dark).ink)
           .accessibilityGroup(true)
       }

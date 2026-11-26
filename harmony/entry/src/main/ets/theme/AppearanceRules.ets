@@ -97,7 +97,7 @@ function checkedObject(value: Object, allowed: string[], label: string): Record<
   }
   for (const key of Object.keys(value)) {
     if (allowed.indexOf(key) < 0) {
-      throw new Error(`${label}有未登记的键 ${key}。`);
+      throw new Error(`${label}有未登记的键 ${key.slice(0, 48)}。`);
     }
   }
   return value as Record<string, Object>;
@@ -275,6 +275,11 @@ export function parseAppearanceRules(text: string): AppearanceRules {
     throw new Error('JSON 无效，请检查括号、逗号和双引号。');
   }
   return checkedRules(value);
+}
+
+export function exportAppearanceRules(rules: AppearanceRules): string {
+  const indented = JSON.stringify(rules, null, 2);
+  return utf8Size(indented) > APPEARANCE_LIMIT ? JSON.stringify(rules) : indented;
 }
 
 export function restoreAppearanceRules(text: string): AppearanceRules {
