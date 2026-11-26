@@ -1,0 +1,17 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_quick_add"
+        android:shortcutId="quick_add_task"
+        android:shortcutLongLabel="@string/shortcut_quick_add_long"
+        android:shortcutShortLabel="@string/shortcut_quick_add_short">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:targetClass="com.qinghui.tasks.MainActivity"
+            android:targetPackage="com.qinghui.tasks.trial">
+            <extra
+                android:name="open_quick_add"
+                android:value="true" />
+        </intent>
+    </shortcut>
+</shortcuts>

@@ -16,8 +16,8 @@ android {
         minSdk = 26
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 20
-        versionName = "1.2.0"
+        versionCode = 21
+        versionName = "1.3.0"
     }
 
     compileOptions {
@@ -35,6 +35,11 @@ android {
             isShrinkResources = true
             signingConfig = signingConfigs.getByName("debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+        }
+        create("trial") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".trial"
+            matchingFallbacks += "release"
         }
     }
 }
