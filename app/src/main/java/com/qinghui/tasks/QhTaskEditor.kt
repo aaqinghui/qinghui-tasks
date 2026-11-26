@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
@@ -41,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.qinghui.tasks.data.ProjectTag
@@ -396,8 +398,10 @@ internal fun QhTaskEditor(
                 onDelete = { showDeleteConfirmation = true },
             )
         } else {
+            var documentHeight by remember { mutableIntStateOf(0) }
             Column(
                 Modifier.weight(1f, fill = fillDocument).fillMaxWidth()
+                    .onSizeChanged { documentHeight = it.height }
                     .verticalScroll(rememberScrollState(), enabled = mode != TaskDetailMode.Peek)
                     .testTag("editor-document")
                     .padding(horizontal = 18.dp, vertical = 4.dp),
@@ -405,6 +409,7 @@ internal fun QhTaskEditor(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                     QhTaskDetailText(TaskTextPart.Title, title, editing,
                         requestedCaret = caret.takeIf { focusPart == TaskTextPart.Title },
+                        viewportHeight = if (editing) documentHeight else 0,
                         style = MaterialTheme.typography.titleLarge, cursorColor = cursorColor,
                         onChange = { title = it }, onOpen = { edit(TaskTextPart.Title, it) },
                         onFocusHandled = { focusPart = null }, modifier = Modifier.weight(1f))
@@ -413,6 +418,7 @@ internal fun QhTaskEditor(
                 }
                 QhTaskDetailText(TaskTextPart.Note, note, editing,
                     requestedCaret = caret.takeIf { focusPart == TaskTextPart.Note },
+                    viewportHeight = if (editing) documentHeight else 0,
                     style = MaterialTheme.typography.bodyLarge, cursorColor = cursorColor,
                     onChange = { note = it }, onOpen = { edit(TaskTextPart.Note, it) },
                     onFocusHandled = { focusPart = null })

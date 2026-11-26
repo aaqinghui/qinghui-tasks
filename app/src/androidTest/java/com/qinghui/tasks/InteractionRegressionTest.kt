@@ -10,8 +10,11 @@ import android.view.accessibility.AccessibilityWindowInfo
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -22,6 +25,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -62,6 +68,7 @@ import com.qinghui.tasks.design.QhOutlinedTextField
 import com.qinghui.tasks.design.QhRadioButton
 import com.qinghui.tasks.design.QhS3Settings
 import com.qinghui.tasks.design.QhSwitch
+import com.qinghui.tasks.design.QhSpacing
 import com.qinghui.tasks.design.QhSyncConflictDialog
 import com.qinghui.tasks.design.QhSyncServerSettings
 import com.qinghui.tasks.design.QhSyncSettings
@@ -714,6 +721,65 @@ class InteractionRegressionTest {
         }
         assertEquals("短拉松手收回", initial, top(), 1f)
         assertFalse(full)
+    }
+
+    @Test
+    fun detailCaretStaysOnTheTappedLineWhenTheKeyboardShrinksTheDocument() {
+        val note = (1..60).joinToString("\n") { "第 $it 行，记录果树。" }
+        var draft by mutableStateOf(note)
+        var editing by mutableStateOf(false)
+        var tapped: Int? = null
+        var request by mutableStateOf<Int?>(null)
+        var height by mutableStateOf(360.dp)
+        val scroll = ScrollState(0)
+        compose.setContent {
+            TestTheme {
+                Column(Modifier.height(height).verticalScroll(scroll)) {
+                    QhTaskDetailText(
+                        TaskTextPart.Note, draft, editing, request,
+                        viewportHeight = with(LocalDensity.current) { height.roundToPx() },
+                        style = MaterialTheme.typography.bodyLarge, cursorColor = Color.Blue,
+                        onChange = { draft = it },
+                        onOpen = {
+                            tapped = it
+                            request = it
+                            editing = true
+                        },
+                        onFocusHandled = { request = null },
+                    )
+                }
+            }
+        }
+        val field = compose.onNodeWithTag("editor-note")
+        fun layout(): TextLayoutResult {
+            val results = mutableListOf<TextLayoutResult>()
+            field.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+            return results.single()
+        }
+        val pad = with(compose.density) { QhSpacing.xs.toPx() }
+        val intended = note.indexOf("第 10 行") + 2
+        val before = layout().getCursorRect(intended)
+        field.performTouchInput { click(Offset(before.left + 1f, before.center.y + pad)) }
+        field.assertIsFocused()
+        compose.runOnIdle {
+            assertEquals(intended, tapped)
+            height = 152.dp
+        }
+        fun assertCaretVisible(offset: Int) {
+            compose.waitForIdle()
+            assertEquals(offset, field.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange].end)
+            val rect = layout().getCursorRect(offset)
+            val visibleHeight = with(compose.density) { height.toPx() }
+            compose.waitUntil(timeoutMillis = 4_000) {
+                rect.top + pad >= scroll.value - 1 && rect.bottom + pad <= scroll.value + visibleHeight + 1
+            }
+        }
+        assertCaretVisible(intended)
+        compose.runOnIdle { height = 104.dp }
+        assertCaretVisible(intended)
+        field.performTextInput("芽")
+        assertCaretVisible(intended + 1)
+        compose.runOnIdle { assertEquals(note.substring(0, intended) + "芽" + note.substring(intended), draft) }
     }
 
     @Test
