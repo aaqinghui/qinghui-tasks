@@ -106,7 +106,8 @@ class PersonalPlanningInteractionTest {
                 compose.onNodeWithText("保存为模板").performClick()
                 compose.onNodeWithText("确认").performClick()
                 compose.waitUntil(8_000) { compose.onAllNodes(hasText("套用模板")).fetchSemanticsNodes().isNotEmpty() }
-                compose.onAllNodesWithText("套用模板").onLast().performClick()
+                val templates = compose.onAllNodesWithText("套用模板")
+                templates[templates.fetchSemanticsNodes().lastIndex].performClick()
                 compose.onNodeWithTag("template-name").performTextReplacement(copyName)
                 compose.onNodeWithText("确认").performClick()
                 compose.waitUntil(8_000) { projects.all().any { it.name == copyName } }
