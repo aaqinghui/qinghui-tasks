@@ -97,6 +97,7 @@ internal fun QhDrawer(
     }.count { calendarTaskOverlaps(it, upcomingStart, upcomingEnd) } }
     val system = remember(categories, hiddenFilterKeys) { systemTaskFilters(categories).filterNot { it.key in hiddenFilterKeys } }
     val shortcuts = system.filter { it.shortcut }.sortedBy { it.kind == SystemFilterKind.All }
+    val completedArchive = system.firstOrNull { it.kind == SystemFilterKind.Completed }
     val custom = remember(savedFilters, hiddenFilterKeys) { savedFilters.filterNot { customTaskFilterKey(it.id) in hiddenFilterKeys } }
     val customCounts = remember(tasks, custom, todayDate) {
         custom.associate { filter -> filter.id to tasks.sumOf { task ->
@@ -162,44 +163,27 @@ internal fun QhDrawer(
                             }
                             QhHorizontalDivider(Modifier.padding(vertical = 6.dp), color = Line)
                         }
-                        system.filterNot { it.shortcut }.forEach { item ->
+                        system.forEach { item ->
                             val tab = when (item.kind) {
+                                SystemFilterKind.Inbox -> TaskTab.Inbox
                                 SystemFilterKind.Today -> TaskTab.Today
                                 SystemFilterKind.Upcoming -> TaskTab.Upcoming
-                                SystemFilterKind.Inbox -> TaskTab.Inbox
-                                else -> null
+                                else -> return@forEach
                             }
-                            val count = when (item.kind) {
-                                SystemFilterKind.Inbox -> inboxCount
-                                SystemFilterKind.Today -> todayCount
-                                SystemFilterKind.Upcoming -> upcomingCount
-                                else -> tasks.count { it.completed && !it.deleted }
+                            val count = when (tab) {
+                                TaskTab.Today -> todayCount
+                                TaskTab.Upcoming -> upcomingCount
+                                else -> inboxCount
                             }
                             DrawerRouteItem(item.title, item.kind.icon, systemRouteActive && selectedTab == tab,
-                                onClick = {
-                                    when {
-                                        tab == TaskTab.Inbox -> onSelectProject("inbox")
-                                        tab != null -> onNavigate(tab)
-                                        else -> onShowCompleted()
-                                    }
-                                }, count = count, modifier = Modifier.testTag("drawer-route-${item.title}"))
-                        }
-                        if (onShowRecentlyDeleted != null) {
-                            DrawerRouteItem(
-                                "最近删除", QhIcons.Filled.DeleteOutline, selected = false,
-                                onClick = onShowRecentlyDeleted, modifier = Modifier.testTag("drawer-route-最近删除"),
-                            )
+                                onClick = { if (tab == TaskTab.Inbox) onSelectProject("inbox") else onNavigate(tab) },
+                                count = count, modifier = Modifier.testTag("drawer-route-${item.title}"))
                         }
                         QhHorizontalDivider(Modifier.padding(vertical = 6.dp), color = Line)
                     }
                     "lists" -> {
                         if (custom.isNotEmpty()) {
-                            Text(
-                                "我的筛选器",
-                                color = Muted,
-                                style = MaterialTheme.typography.labelMedium,
-                                modifier = Modifier.padding(start = 11.dp, top = 2.dp),
-                            )
+                            DrawerSectionLabel("我的筛选器")
                             custom.forEach { filter ->
                                 DrawerRouteItem(
                                     label = filter.name,
@@ -213,12 +197,7 @@ internal fun QhDrawer(
                         }
                         val visibleLists = projects.filter { it.id != "inbox" && !it.archived }
                         if (visibleLists.isNotEmpty()) {
-                            Text(
-                                "我的清单",
-                                color = Muted,
-                                style = MaterialTheme.typography.labelMedium,
-                                modifier = Modifier.padding(start = 11.dp, top = 2.dp),
-                            )
+                            DrawerSectionLabel("我的清单")
                             visibleLists.forEach { project ->
                                 DrawerProjectItem(
                                     project = project,
@@ -231,6 +210,19 @@ internal fun QhDrawer(
                         }
                     }
                     "prefs" -> {
+                        if (completedArchive != null || onShowRecentlyDeleted != null) {
+                            DrawerSectionLabel("历史记录")
+                            if (completedArchive != null) DrawerRouteItem(
+                                completedArchive.title, completedArchive.kind.icon, selected = false,
+                                onClick = onShowCompleted, count = tasks.count { it.completed && !it.deleted },
+                                modifier = Modifier.testTag("drawer-route-已完成"),
+                            )
+                            if (onShowRecentlyDeleted != null) DrawerRouteItem(
+                                "最近删除", QhIcons.Filled.DeleteOutline, selected = false,
+                                onClick = onShowRecentlyDeleted, modifier = Modifier.testTag("drawer-route-最近删除"),
+                            )
+                            QhHorizontalDivider(Modifier.padding(vertical = 6.dp), color = Line)
+                        }
                         DrawerRouteItem("设置", QhIcons.Filled.Settings, selected = false, onClick = onSettings)
                         DrawerRouteItem("管理", QhIcons.Filled.Tune, selected = false, onClick = onManage)
                     }
@@ -238,6 +230,12 @@ internal fun QhDrawer(
             }
         }
     }
+}
+
+@Composable
+private fun DrawerSectionLabel(label: String) {
+    Text(label, color = Muted, style = MaterialTheme.typography.labelMedium,
+        modifier = Modifier.padding(start = 11.dp, top = 2.dp))
 }
 
 @Composable

@@ -31,7 +31,10 @@ internal fun rootMainSection(visibleSections: List<MainSection>): MainSection =
 internal fun normalizedMainSection(
     current: MainSection,
     visibleSections: List<MainSection>,
-): MainSection = if (current in visibleSections) current else rootMainSection(visibleSections)
+    drawerHomeSelected: Boolean = false,
+): MainSection = if (current in visibleSections || (current == MainSection.Tasks && drawerHomeSelected)) {
+    current
+} else rootMainSection(visibleSections)
 
 internal enum class ShellBackAction {
     CloseCompletedTasks,
@@ -41,7 +44,6 @@ internal enum class ShellBackAction {
     CloseDrawer,
     ReturnToFilterManager,
     ReturnToRootSection,
-    ResetTaskTab,
 }
 
 internal data class ShellBackState(
@@ -52,14 +54,8 @@ internal data class ShellBackState(
     val drawerVisible: Boolean,
     val mainSection: MainSection,
     val rootMainSection: MainSection,
-    val taskTab: TaskTab,
     val taskOpenedFromFilterManager: Boolean = false,
 ) {
-    val canResetTaskTab: Boolean
-        get() = mainSection == MainSection.Tasks &&
-            mainSection == rootMainSection &&
-            taskTab != TaskTab.Today
-
     val backAction: ShellBackAction?
         get() = when {
             showCompletedTasks -> ShellBackAction.CloseCompletedTasks
@@ -68,8 +64,7 @@ internal data class ShellBackState(
             searchOpen -> ShellBackAction.CloseSearch
             drawerVisible -> ShellBackAction.CloseDrawer
             taskOpenedFromFilterManager -> ShellBackAction.ReturnToFilterManager
-            mainSection != rootMainSection -> ShellBackAction.ReturnToRootSection
-            canResetTaskTab -> ShellBackAction.ResetTaskTab
+            mainSection != MainSection.Tasks && mainSection != rootMainSection -> ShellBackAction.ReturnToRootSection
             else -> null
         }
 

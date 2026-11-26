@@ -252,7 +252,7 @@ class PersonalPlanningInteractionTest {
                 database.softDelete(task.id, preserveForBackup = false)
                 TaskEvents.notifyChanged(context)
                 openDrawer()
-                compose.onNodeWithTag("drawer-route-最近删除").performClick()
+                compose.onNodeWithTag("drawer-route-最近删除").performScrollTo().performClick()
                 compose.onNodeWithTag("restore-task-${task.id}").performClick()
                 compose.waitUntil(8_000) { database.byId(task.id)?.deleted == false }
                 assertEquals(task.id, database.byId(child.id)?.parentId)
@@ -289,6 +289,11 @@ class PersonalPlanningInteractionTest {
             assertEquals(renamed, saved.name)
             assertEquals("low", saved.criteria.priority)
             assertEquals(original.version + 1, saved.version)
+            openDrawer()
+            compose.onNodeWithTag("drawer-route-已完成").performScrollTo().performClick()
+            compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+            compose.onNode(taskPage and hasText(renamed)).assertIsDisplayed()
+            assertEquals(original.id, TaskUiStateStore(compose.activity).load().activeFilterId)
             today()
         } finally {
             store.delete(original)

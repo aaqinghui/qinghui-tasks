@@ -354,10 +354,15 @@ private fun ManagementFilterSection(
                 }
             }
         }
-        item("system-heading") { SettingsSectionTitle("系统筛选器") }
-        items(system, key = { it.key }) { filter ->
-            ManagementRow(title = filter.title, color = Blue, icon = filter.kind.icon, emoji = filter.category?.icon) {
-                visibility(filter.key, filter.title)
+        for ((heading, rows) in listOf(
+            "系统筛选器" to system.filterNot { it.kind == SystemFilterKind.Completed },
+            "历史记录" to system.filter { it.kind == SystemFilterKind.Completed },
+        )) {
+            item(heading) { SettingsSectionTitle(heading) }
+            items(rows, key = { it.key }) { filter ->
+                ManagementRow(title = filter.title, color = Blue, icon = filter.kind.icon, emoji = filter.category?.icon) {
+                    visibility(filter.key, filter.title)
+                }
             }
         }
     }

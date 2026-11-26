@@ -19,7 +19,7 @@ internal fun taskPageTitle(
     tab == TaskTab.Today -> "今天"
     tab == TaskTab.Lists && selectedProjectId != "全部" ->
         projects.firstOrNull { it.id == selectedProjectId }?.let(::projectDisplayName) ?: "清单"
-    tab == TaskTab.Lists && categoryName != null -> categoryName
+    tab == TaskTab.Lists -> categoryName ?: "所有任务"
     else -> tab.title
 }
 

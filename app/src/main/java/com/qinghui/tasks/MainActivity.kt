@@ -210,8 +210,9 @@ private fun QinghuiApp(
     val haptic = LocalHapticFeedback.current
     val activity = context as? MainActivity
     val uiStateStore = remember { TaskUiStateStore(context) }
-    val initialUiState = remember { uiStateStore.load() }
     val workspaceGeneration by TaskWorkspace.generation.collectAsStateWithLifecycle()
+    val initialUiState = remember(workspaceGeneration) { uiStateStore.load() }
+    var drawerHomeSelected by rememberSaveable(workspaceGeneration) { mutableStateOf(initialUiState.drawerHomeSelected) }
     val repository = remember { TaskRepository(context) }
     val taskCommands = remember(repository) { TaskCommandCoordinator(context, repository) }
     val settings = remember { SiyuanSettingsStore(context) }
@@ -257,25 +258,26 @@ private fun QinghuiApp(
     val scope = rememberCoroutineScope()
     var tasks by remember { mutableStateOf<List<Task>>(emptyList()) }
     var categories by remember { mutableStateOf(categoryStore.active()) }
-    var projects by remember { mutableStateOf(TaskProject.defaultProjects) }
+    var projects by remember(workspaceGeneration) { mutableStateOf(TaskProject.defaultProjects) }
+    var projectsLoaded by remember(workspaceGeneration) { mutableStateOf(false) }
     var organizerRefresh by remember { mutableStateOf(0) }
     var projectFolders by remember { mutableStateOf(projectFolderStore.all()) }
     var savedFilters by remember(workspaceGeneration) { mutableStateOf(taskFilterStore.all()) }
     var hiddenFilterKeys by remember(workspaceGeneration) { mutableStateOf(taskFilterStore.hiddenKeys()) }
     var kanbanStatuses by remember { mutableStateOf(TaskKanbanStatus.defaultStatuses) }
     var conflictTasks by remember { mutableStateOf<List<Task>>(emptyList()) }
-    var taskTab by rememberSaveable {
+    var taskTab by rememberSaveable(workspaceGeneration) {
         mutableStateOf(restoredTaskTab(initialUiState.tab))
     }
-    var mainSection by rememberSaveable {
+    var mainSection by rememberSaveable(workspaceGeneration) {
         mutableStateOf(restoredMainSection(initialUiState.section))
     }
     val visibleMainSections = remember(appSettings.mainTabs) {
         visibleMainSections(appSettings.mainTabs)
     }
     val rootMainSection = rootMainSection(visibleMainSections)
-    LaunchedEffect(visibleMainSections) {
-        mainSection = normalizedMainSection(mainSection, visibleMainSections)
+    LaunchedEffect(visibleMainSections, workspaceGeneration) {
+        mainSection = normalizedMainSection(mainSection, visibleMainSections, drawerHomeSelected)
     }
     var selectedDate by rememberSaveable { mutableStateOf(initialUiState.selectedDate) }
     var showCalendarDatePicker by remember { mutableStateOf(false) }
@@ -309,7 +311,7 @@ private fun QinghuiApp(
     var showManagement by rememberSaveable(workspaceGeneration) { mutableStateOf(false) }
     var managementStart by rememberSaveable(workspaceGeneration) { mutableStateOf(ManagementSection.Lists) }
     var managedResult by rememberSaveable(workspaceGeneration) { mutableStateOf(false) }
-    var showCompletedTasks by rememberSaveable { mutableStateOf(false) }
+    var showCompletedTasks by rememberSaveable(workspaceGeneration) { mutableStateOf(false) }
     var showNewProject by remember { mutableStateOf(false) }
     var showNewCategory by remember { mutableStateOf(false) }
     var editingProject by remember { mutableStateOf<TaskProject?>(null) }
@@ -320,14 +322,14 @@ private fun QinghuiApp(
     val globalSearchVisible = searchOpen && globalSearch.allLists
     val query = searchText.trim().takeIf { searchOpen && !globalSearchVisible }.orEmpty()
     val pagePositions = key(workspaceGeneration) { rememberSaveableStateHolder() }
-    var selectedCategory by rememberSaveable { mutableStateOf(initialUiState.selectedCategory) }
-    var selectedTagId by rememberSaveable { mutableStateOf(initialUiState.selectedTagId) }
-    var selectedProjectId by rememberSaveable { mutableStateOf(initialUiState.selectedProjectId) }
-    var selectedFolderId by rememberSaveable { mutableStateOf(initialUiState.selectedFolderId) }
-    var selectedPriority by rememberSaveable { mutableStateOf("全部") }
-    var selectedDateScope by rememberSaveable { mutableStateOf(TaskFilterDateScope.All) }
-    var includeCompletedFilter by rememberSaveable { mutableStateOf(false) }
-    var activeFilterId by rememberSaveable(workspaceGeneration) { mutableStateOf(uiStateStore.load().activeFilterId) }
+    var selectedCategory by rememberSaveable(workspaceGeneration) { mutableStateOf(initialUiState.selectedCategory) }
+    var selectedTagId by rememberSaveable(workspaceGeneration) { mutableStateOf(initialUiState.selectedTagId) }
+    var selectedProjectId by rememberSaveable(workspaceGeneration) { mutableStateOf(initialUiState.selectedProjectId) }
+    var selectedFolderId by rememberSaveable(workspaceGeneration) { mutableStateOf(initialUiState.selectedFolderId) }
+    var selectedPriority by rememberSaveable(workspaceGeneration) { mutableStateOf(initialUiState.selectedPriority) }
+    var selectedDateScope by rememberSaveable(workspaceGeneration) { mutableStateOf(initialUiState.selectedDateScope) }
+    var includeCompletedFilter by rememberSaveable(workspaceGeneration) { mutableStateOf(initialUiState.includeCompleted) }
+    var activeFilterId by rememberSaveable(workspaceGeneration) { mutableStateOf(initialUiState.activeFilterId) }
     var showTaskFilter by remember { mutableStateOf(false) }
     var showCalendarFilter by remember { mutableStateOf(false) }
     var showNewFilter by remember { mutableStateOf(false) }
@@ -362,8 +364,10 @@ private fun QinghuiApp(
         activeFilterId,
         calendarCategoryFilter,
         calendarProjectId,
-        calendarTagId,
+        calendarTagId, selectedPriority, selectedDateScope, includeCompletedFilter,
+        drawerHomeSelected, managedResult, globalSearch.origin, workspaceGeneration,
     ) {
+        if (managedResult || globalSearch.origin != null) return@LaunchedEffect
         uiStateStore.save(
             TaskUiState(
                 tab = taskTab.name,
@@ -380,14 +384,17 @@ private fun QinghuiApp(
                 calendarCategoryFilter = calendarCategoryFilter,
                 calendarProjectId = calendarProjectId,
                 calendarTagId = calendarTagId,
-                activeFilterId = activeFilterId,
+                activeFilterId = activeFilterId, selectedPriority = selectedPriority,
+                selectedDateScope = selectedDateScope, includeCompleted = includeCompletedFilter,
+                drawerHomeSelected = drawerHomeSelected,
             ),
         )
     }
 
-    LaunchedEffect(taskTab, categories, projects, projectFolders, selectedCategory, selectedTagId, selectedProjectId, selectedFolderId) {
+    LaunchedEffect(taskTab, categories, projects, projectsLoaded, projectFolders, selectedCategory, selectedTagId, selectedProjectId, selectedFolderId) {
+        if (!projectsLoaded) return@LaunchedEffect
         if (selectedCategory != "全部" && categories.none { it.id == selectedCategory }) selectedCategory = "全部"
-        if (selectedProjectId != "全部" && projects.none { it.id == selectedProjectId }) selectedProjectId = "全部"
+        if (selectedProjectId != "全部" && projects.none { it.id == selectedProjectId && !it.archived }) selectedProjectId = "全部"
         if (selectedFolderId !in setOf("全部", "未分组") && projectFolders.none { it.id == selectedFolderId }) {
             selectedFolderId = "全部"
         }
@@ -411,7 +418,8 @@ private fun QinghuiApp(
     val calendarFilterActive = calendarCategoryIds.isNotEmpty() ||
         calendarProjectId != "全部" ||
         calendarTagId != "全部"
-    LaunchedEffect(categories, projects, calendarCategoryFilter, calendarProjectId, calendarTagId) {
+    LaunchedEffect(categories, projects, projectsLoaded, calendarCategoryFilter, calendarProjectId, calendarTagId) {
+        if (!projectsLoaded) return@LaunchedEffect
         val validCategoryIds = categories.mapTo(hashSetOf()) { it.id }
         val normalizedCategories = calendarCategoryIds.filter { it in validCategoryIds }
         if (normalizedCategories.size != calendarCategoryIds.size) {
@@ -427,11 +435,14 @@ private fun QinghuiApp(
     }
 
     suspend fun refresh() {
+        val generation = TaskWorkspace.generation.value
         val data = repository.loadScreenData(projectStore, kanbanStatusStore)
+        if (TaskWorkspace.generation.value != generation) return
         tasks = data.tasks
         conflictTasks = data.conflicts
         categories = categoryStore.active()
         projects = data.projects
+        projectsLoaded = true
         kanbanStatuses = data.kanbanStatuses
         projectFolders = projectFolderStore.all()
         savedFilters = taskFilterStore.all()
@@ -455,7 +466,7 @@ private fun QinghuiApp(
         }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(workspaceGeneration) {
         syncController.clearInvalidatedSessionIfNeeded()
         refresh()
         SyncWorkScheduler.refresh(context)
@@ -478,7 +489,7 @@ private fun QinghuiApp(
             }
         }
     }
-    DisposableEffect(context) {
+    DisposableEffect(context, workspaceGeneration) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(receiverContext: android.content.Context?, intent: Intent?) {
                 scope.launch {
@@ -541,7 +552,7 @@ private fun QinghuiApp(
         tasks.forEach(::requestReminderAccess)
     }
 
-    LaunchedEffect(syncController) {
+    LaunchedEffect(syncController, workspaceGeneration) {
         syncController.events.collect { event ->
             when (event) {
                 SyncEvent.DataChanged -> {
@@ -982,13 +993,34 @@ private fun QinghuiApp(
         selectedFolderId = "全部"
     }
 
+    fun selectDrawerHome(select: () -> Unit) = drawerNav.select {
+        drawerHomeSelected = true
+        select()
+    }
+
+    LaunchedEffect(activeFilterId, savedFilters) {
+        if (activeFilterId.isNotEmpty() && savedFilters.none { it.id == activeFilterId }) {
+            selectCriteria(TaskFilterCriteria())
+            activeFilterId = ""
+        }
+    }
+
     fun openNamedFilter(filter: SavedTaskFilter) {
         navigateToTaskTab(TaskTab.Lists)
         selectCriteria(filter.criteria)
         activeFilterId = filter.id
     }
 
+    fun restoreTaskView(origin: SearchOrigin) {
+        mainSection = origin.section
+        taskTab = origin.tab
+        selectCriteria(origin.criteria)
+        selectedFolderId = origin.folderId
+        activeFilterId = origin.filterId
+    }
+
     fun returnToFilterManager() {
+        restoreTaskView(uiStateStore.load().navigationOrigin())
         managedResult = false
         managementStart = ManagementSection.Filters
         showManagement = true
@@ -1036,7 +1068,6 @@ private fun QinghuiApp(
         taskOpenedFromFilterManager = managedResult,
         mainSection = mainSection,
         rootMainSection = rootMainSection,
-        taskTab = taskTab,
     )
     BackHandler(enabled = backState.hasNestedNavigation) {
         when (backState.backAction) {
@@ -1047,26 +1078,13 @@ private fun QinghuiApp(
             ShellBackAction.ReturnToFilterManager -> returnToFilterManager()
             ShellBackAction.CloseDrawer -> drawerNav.close()
             ShellBackAction.ReturnToRootSection -> navigateToSection(rootMainSection)
-            ShellBackAction.ResetTaskTab -> {
-                selectCriteria(TaskFilterCriteria())
-                navigateToTaskTab(TaskTab.Today)
-            }
             null -> Unit
         }
     }
     BackHandler(enabled = globalSearch.origin != null && !searchOpen && !drawerVisible &&
         !organization.selecting && !showManagement && !settingsShellState.navigation.isOpen && !showCompletedTasks) {
         globalSearch.origin?.let { origin ->
-            mainSection = origin.section
-            taskTab = origin.tab
-            selectedProjectId = origin.criteria.projectId
-            selectedCategory = origin.criteria.categoryId
-            selectedTagId = origin.criteria.tagId
-            selectedPriority = origin.criteria.priority
-            selectedDateScope = origin.criteria.dateScope
-            includeCompletedFilter = origin.criteria.includeCompleted
-            selectedFolderId = origin.folderId
-            activeFilterId = origin.filterId
+            restoreTaskView(origin)
             globalSearch.origin = null
             searchOpen = true
         }
@@ -1116,15 +1134,15 @@ private fun QinghuiApp(
                     hiddenFilterKeys = hiddenFilterKeys,
                     activeFilterId = activeFilterId,
                     taskRoutesActive = mainSection == MainSection.Tasks,
-                    onNavigate = { destination -> drawerNav.select {
+                    onNavigate = { destination -> selectDrawerHome {
                         selectCriteria(TaskFilterCriteria())
                         navigateToTaskTab(destination)
                     } },
-                    onSelectCategory = { categoryId -> drawerNav.select {
+                    onSelectCategory = { categoryId -> selectDrawerHome {
                         selectCriteria(TaskFilterCriteria(categoryId = categoryId))
                         navigateToTaskTab(TaskTab.Lists)
                     } },
-                    onSelectProject = { projectId -> drawerNav.select {
+                    onSelectProject = { projectId -> selectDrawerHome {
                         openList(projectId)
                     } },
                     onSearch = { drawerNav.select(::openSearch) },
@@ -1133,7 +1151,7 @@ private fun QinghuiApp(
                         managedResult = false
                         showManagement = true
                     } },
-                    onSelectFilter = { filter -> drawerNav.select {
+                    onSelectFilter = { filter -> selectDrawerHome {
                         openNamedFilter(filter)
                     } },
                     onShowCompleted = { drawerNav.select {
@@ -1829,7 +1847,7 @@ private fun QinghuiApp(
             onRetryOrganizer = { requestSync(manual = true) },
         )
     } }
-    PageTransition(visible = showCompletedTasks) { QhAppearanceScene("archive") {
+    PageTransition(visible = showCompletedTasks, onBack = { showCompletedTasks = false }) { QhAppearanceScene("archive") {
         CompletedTasksArchiveScreen(
             tasks = tasks.filter { it.completed }.sortedByDescending { it.updatedAt },
             categories = categories,

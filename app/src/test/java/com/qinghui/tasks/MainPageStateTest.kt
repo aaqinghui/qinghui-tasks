@@ -13,6 +13,8 @@ class MainPageStateTest {
         assertEquals("今天", taskPageTitle(TaskTab.Today, "全部", listOf(work)))
         assertEquals("工作", taskPageTitle(TaskTab.Lists, "work", listOf(work)))
         assertEquals("收集箱", taskPageTitle(TaskTab.Inbox, "全部", listOf(work)))
+        assertEquals("所有任务", taskPageTitle(TaskTab.Lists, "全部", listOf(work)))
+        assertEquals("生活", taskPageTitle(TaskTab.Lists, "全部", listOf(work), "生活"))
     }
 
     @Test

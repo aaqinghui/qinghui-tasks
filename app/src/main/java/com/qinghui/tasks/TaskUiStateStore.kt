@@ -2,6 +2,8 @@ package com.qinghui.tasks
 
 import android.content.Context
 import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.data.TaskFilterCriteria
+import com.qinghui.tasks.data.TaskFilterDateScope
 import java.time.LocalDate
 
 internal data class TaskUiState(
@@ -20,7 +22,17 @@ internal data class TaskUiState(
     val calendarProjectId: String,
     val calendarTagId: String,
     val activeFilterId: String = "",
-)
+    val selectedPriority: String = "全部",
+    val selectedDateScope: TaskFilterDateScope = TaskFilterDateScope.All,
+    val includeCompleted: Boolean = false,
+    val drawerHomeSelected: Boolean = false,
+) {
+    fun navigationOrigin() = SearchOrigin(
+        restoredMainSection(section), restoredTaskTab(tab),
+        TaskFilterCriteria(selectedProjectId, selectedCategory, selectedTagId, selectedPriority, selectedDateScope, includeCompleted),
+        selectedFolderId, activeFilterId,
+    )
+}
 
 internal class TaskUiStateStore(context: Context) {
     private val preferences = context.applicationContext.getSharedPreferences("task_ui_state", Context.MODE_PRIVATE)
@@ -43,8 +55,13 @@ internal class TaskUiStateStore(context: Context) {
         val staleNamedFilter = taskTab != TaskTab.Lists.name && savedFilter.isNotEmpty()
         fun criterion(key: String) =
             if (staleNamedFilter) "全部" else preferences.getString(key, "全部").orEmpty()
+        val dateScope = criterion(KEY_DATE_SCOPE)
         return TaskUiState(
             activeFilterId = if (staleNamedFilter) "" else savedFilter,
+            selectedPriority = criterion(KEY_PRIORITY),
+            selectedDateScope = TaskFilterDateScope.entries.firstOrNull { it.name == dateScope } ?: TaskFilterDateScope.All,
+            includeCompleted = !staleNamedFilter && preferences.getBoolean(KEY_INCLUDE_COMPLETED, false),
+            drawerHomeSelected = preferences.getBoolean(KEY_DRAWER_HOME, false),
             tab = taskTab,
             section = section,
             selectedDate = preferences.getString(KEY_DATE, Task.today()).orEmpty()
@@ -76,6 +93,10 @@ internal class TaskUiStateStore(context: Context) {
     fun save(state: TaskUiState) {
         preferences.edit()
             .putString(KEY_ACTIVE_FILTER, state.activeFilterId)
+            .putString(KEY_PRIORITY, state.selectedPriority)
+            .putString(KEY_DATE_SCOPE, state.selectedDateScope.name)
+            .putBoolean(KEY_INCLUDE_COMPLETED, state.includeCompleted)
+            .putBoolean(KEY_DRAWER_HOME, state.drawerHomeSelected)
             .putString(KEY_TAB, state.tab)
             .putString(KEY_MAIN_SECTION, state.section)
             .remove(KEY_LAST_TASK_TAB)
@@ -95,6 +116,10 @@ internal class TaskUiStateStore(context: Context) {
     }
 
     private companion object {
+        const val KEY_PRIORITY = "selected_priority"
+        const val KEY_DATE_SCOPE = "selected_date_scope"
+        const val KEY_INCLUDE_COMPLETED = "include_completed_filter"
+        const val KEY_DRAWER_HOME = "drawer_task_home"
         const val KEY_ACTIVE_FILTER = "active_filter_id"
         const val KEY_TAB = "tab"
         const val KEY_LAST_TASK_TAB = "last_task_tab"
