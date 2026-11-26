@@ -11,10 +11,13 @@ import {
   ThemePalette
 } from '../data/AppPreferences';
 import { CompletedTasksMode } from '../data/TaskModels';
+import { qhAppearance, qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { SyncSettingsPage } from './SyncSettingsPage';
 
 @ComponentV2
 export struct SettingsPlaceholderPage {
+  @Provider('qhAppearancePage') appearancePage: string = 'settings';
+  @Event onOpenAppearance: () => void = () => {};
   @Param dark: boolean = false;
   @Param themeMode: string = ThemeMode.system;
   @Param themePalette: string = ThemePalette.qinghui;
@@ -168,7 +171,7 @@ export struct SettingsPlaceholderPage {
         .fontSize(QhType.labelLargeSize)
         .lineHeight(QhType.labelLargeLine)
         .fontWeight(QhWeights.medium)
-        .fontColor(selected ? qhAccentContent(qhColors(this.dark), this.dark) : qhColors(this.dark).mutedStrong)
+        .fontColor(selected ? qhAccentContent(qhRoleColors(this.dark, 'settings', 'chip'), this.dark) : qhColors(this.dark).mutedStrong)
         .maxLines(1)
         .minFontSize(10)
         .maxFontSize(QhType.labelLargeSize)
@@ -179,7 +182,7 @@ export struct SettingsPlaceholderPage {
     .backgroundColor(selected
       ? qhColors(this.dark).primarySoft
       : qhColors(this.dark).canvas)
-    .borderRadius(QhRadius.chip)
+    .borderRadius(qhRole('settings', 'chip').radius)
     .border({ width: selected ? 0 : QhBorder.hairline, color: qhColors(this.dark).line })
     .margin({ right: QhSpacing.xs, bottom: 4 })
     .onClick(onTap)
@@ -233,11 +236,16 @@ export struct SettingsPlaceholderPage {
 
   @Builder
   divider(inset: number) {
-    Row()
-      .width('100%')
-      .height(QhBorder.hairline)
-      .backgroundColor(qhColors(this.dark).line)
-      .margin({ left: inset, right: inset, top: 10, bottom: 10 })
+    if (qhAppearance('settings').layout('divider') === 'inset') {
+      Row()
+        .width('100%')
+        .height(QhBorder.hairline)
+        .borderRadius(qhRole('settings', 'line').radius)
+        .backgroundColor(qhColors(this.dark).line)
+        .margin({ left: inset, right: inset, top: QhSpacing.xs, bottom: QhSpacing.xs })
+    } else {
+      Blank().height(qhRole('settings', 'row').gap)
+    }
   }
 
   @Builder
@@ -431,7 +439,7 @@ export struct SettingsPlaceholderPage {
     }
     .width('100%')
     .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(QhRadius.card)
+    .borderRadius(qhRole('settings', 'card').radius)
     .clip(true)
   }
 
@@ -543,7 +551,7 @@ export struct SettingsPlaceholderPage {
     }
     .width('100%')
     .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(QhRadius.card)
+    .borderRadius(qhRole('settings', 'card').radius)
     .clip(true)
   }
 
@@ -668,7 +676,7 @@ export struct SettingsPlaceholderPage {
     }
     .width('100%')
     .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(QhRadius.card)
+    .borderRadius(qhRole('settings', 'card').radius)
     .clip(true)
   }
 
@@ -726,7 +734,7 @@ export struct SettingsPlaceholderPage {
     }
     .width('100%')
     .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(QhRadius.card)
+    .borderRadius(qhRole('settings', 'card').radius)
     .clip(true)
   }
 
@@ -800,7 +808,7 @@ export struct SettingsPlaceholderPage {
     }
     .width('100%')
     .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(QhRadius.card)
+    .borderRadius(qhRole('settings', 'card').radius)
     .clip(true)
   }
 
@@ -915,16 +923,28 @@ export struct SettingsPlaceholderPage {
         })
         Scroll() {
           Column({ space: 0 }) {
-            this.sectionTitle('外观')
-            this.appearanceCard()
-            this.sectionTitle('日历显示')
-            this.calendarCard()
-            this.sectionTitle('主导航')
-            this.mainNavigationCard()
-            this.sectionTitle('已完成任务')
-            this.completedCard()
-            this.sectionTitle('数据与服务')
-            this.dataCard()
+            ForEach(qhOrder('settings'), (slot: string) => {
+              if (slot === 'display') {
+                this.sectionTitle('外观与导航')
+                Column() {
+                  this.actionRow('dark_mode', '外观', '布局预设、页面例外与规则文本', this.onOpenAppearance)
+                }
+                .width('100%')
+                .backgroundColor(qhColors(this.dark).surface)
+                .borderRadius(qhRole('settings', 'card').radius)
+                .margin({ bottom: qhRole('settings', 'card').gap })
+                this.appearanceCard()
+                this.sectionTitle('日历显示')
+                this.calendarCard()
+                this.sectionTitle('主导航')
+                this.mainNavigationCard()
+                this.sectionTitle('已完成任务')
+                this.completedCard()
+              } else {
+                this.sectionTitle('数据与服务')
+                this.dataCard()
+              }
+            }, (slot: string) => slot)
             Row().height(QhSpacing.xxl)
           }
           .width('100%')

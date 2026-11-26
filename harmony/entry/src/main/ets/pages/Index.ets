@@ -1,3 +1,8 @@
+import { AppearancePage } from './AppearancePage';
+import { AppearanceRules, appearanceDevicePreferences, parseAppearanceRules } from '../theme/AppearanceRules';
+import { persistAppearanceRules, readAppearanceRules } from '../theme/AppearancePreferences';
+import { setQhAppearance } from '../theme/AppearanceTheme';
+import { TaskFormPublisher } from '../forms/TaskFormPublisher';
 import { RecentlyDeletedPage } from './RecentlyDeletedPage';
 import { WeeklyReviewPage } from './WeeklyReviewPage';
 import { BoardEdit } from '../data/TaskBoardLogic';
@@ -283,6 +288,8 @@ struct Index {
   private appFontMultiplier: number = 1;
   private systemFontBaseReady: boolean = false;
   @Local dark: boolean = false;
+  @Local appliedAppearance: AppearanceRules = new AppearanceRules();
+  private appearanceSaving: boolean = false;
   @Local themeMode: string = ThemeMode.system;
   @Local themePalette: string = ThemePalette.qinghui;
   @Local appTextSize: string = AppTextSize.standard;
@@ -734,27 +741,48 @@ struct Index {
     this.largeFont = this.detectLargeFont();
   }
 
-  private async changeThemeMode(mode: string): Promise<void> {
-    this.themeMode = mode;
-    this.applyAppearance();
+  private async applyAppearanceRules(draft: AppearanceRules): Promise<boolean> {
+    const context = this.getUIContext().getHostContext();
+    if (context === undefined || this.appearanceSaving) {
+      return false;
+    }
+    this.appearanceSaving = true;
     try {
-      await AppPreferences.shared().setThemeMode(mode);
+      const next = parseAppearanceRules(JSON.stringify(draft));
+      next.mode = next.mode ?? this.appliedAppearance.mode;
+      next.brand = next.brand ?? this.appliedAppearance.brand;
+      const saved = await persistAppearanceRules(context as common.UIAbilityContext, next);
+      this.appliedAppearance = saved;
+      const display = appearanceDevicePreferences(saved, this.themeMode, this.themePalette, this.dynamicColor);
+      this.themeMode = display.mode;
+      this.themePalette = display.brand;
+      this.dynamicColor = display.dynamic;
+      setThemePalette(display.brand);
+      setQhAppearance(saved);
+      this.applyAppearance();
+      TaskFormPublisher.request(context as common.UIAbilityContext);
+      return true;
     } catch (error) {
-      console.error('QH theme preference save failed');
+      console.error('QH appearance rule save failed');
+      return false;
+    } finally {
+      this.appearanceSaving = false;
+    }
+  }
+
+  private async changeThemeMode(mode: string): Promise<void> {
+    const next = parseAppearanceRules(JSON.stringify(this.appliedAppearance));
+    next.mode = mode;
+    if (!await this.applyAppearanceRules(next)) {
+      this.showSnackbar('主题模式保存失败', '', '');
     }
   }
 
   private async changeThemePalette(palette: string): Promise<void> {
-    this.themePalette = palette;
-    setThemePalette(palette);
-    try {
-      await AppPreferences.shared().setThemePalette(palette);
-      if (this.dynamicColor) {
-        this.dynamicColor = false;
-        await AppPreferences.shared().setDynamicColor(false);
-      }
-    } catch (error) {
-      console.error('QH theme palette save failed');
+    const next = parseAppearanceRules(JSON.stringify(this.appliedAppearance));
+    next.brand = palette;
+    if (!await this.applyAppearanceRules(next)) {
+      this.showSnackbar('品牌配色保存失败', '', '');
     }
   }
 
@@ -799,12 +827,20 @@ struct Index {
       await SyncEngine.shared().initialize(hostContext as common.UIAbilityContext);
       await ExternalCalendarCache.shared().initialize(hostContext as common.UIAbilityContext);
       this.syncReady = true;
-      this.themeMode = await AppPreferences.shared().getThemeMode();
-      this.themePalette = await AppPreferences.shared().getThemePalette();
-      setThemePalette(this.themePalette);
+      this.appliedAppearance = await readAppearanceRules(hostContext as common.UIAbilityContext);
+      const display = appearanceDevicePreferences(
+        this.appliedAppearance,
+        await AppPreferences.shared().getThemeMode(),
+        await AppPreferences.shared().getThemePalette(),
+        await AppPreferences.shared().getDynamicColor()
+      );
+      this.themeMode = display.mode;
+      this.themePalette = display.brand;
+      this.dynamicColor = display.dynamic;
+      setThemePalette(display.brand);
+      setQhAppearance(this.appliedAppearance);
       this.appTextSize = await AppPreferences.shared().getAppTextSize();
       this.applyAppTextSize(this.appTextSize);
-      this.dynamicColor = await AppPreferences.shared().getDynamicColor();
       this.completedMode = await AppPreferences.shared().getCompletedTasksMode();
       this.calendarMaxTasks = await AppPreferences.shared().getCalendarMaxTasks();
       this.calendarTitleChars = await AppPreferences.shared().getCalendarTitleChars();
@@ -3093,6 +3129,7 @@ struct Index {
             this.settingsSyncOpen = false;
             this.pathStack.pop();
           },
+          onOpenAppearance: () => { this.pathStack.pushPathByName('appearance', '', true); },
           onThemeModeChange: (mode: string) => {
             this.changeThemeMode(mode);
           },
@@ -3161,6 +3198,22 @@ struct Index {
           return true;
         }
         this.pathStack.pop();
+        return true;
+      })
+    } else if (name === 'appearance') {
+      NavDestination() {
+        AppearancePage({
+          dark: this.dark,
+          systemDark: this.resolveDark(ThemeMode.system),
+          palette: this.themePalette,
+          active: this.appliedAppearance,
+          onClose: () => { this.pathStack.pop(); },
+          onApply: (rules: AppearanceRules): Promise<boolean> => this.applyAppearanceRules(rules)
+        })
+      }
+      .hideTitleBar(true)
+      .onBackPressed(() => {
+        if (!this.appearanceSaving) { this.pathStack.pop(); }
         return true;
       })
     } else if (name === 'externalCalendar') {

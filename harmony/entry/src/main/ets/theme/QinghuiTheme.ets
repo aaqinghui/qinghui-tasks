@@ -74,7 +74,7 @@ export class QhColors {
   drawerScrim: string;
   transparent: string;
 
-  constructor(dark: boolean, palette: string = activePalette()) {
+  constructor(dark: boolean, palette: string = activePalette(), accent: string = '') {
     const seed = paletteSeed(palette);
     this.primary = seed.primary;
     this.primaryPressed = seed.pressed;
@@ -101,11 +101,26 @@ export class QhColors {
     this.shadowStrong = dark ? 'rgba(0, 0, 0, 0.44)' : 'rgba(0, 0, 0, 0.18)';
     this.drawerScrim = 'rgba(0, 0, 0, 0.32)';
     this.transparent = '#00000000';
+    if (accent.length > 0) {
+      const seedChannels = hexChannels(accent);
+      this.primarySoft = mixQhColor(hexChannels(this.surface), accent, dark ? 0.24 : 0.12);
+      this.primary = accent;
+      // Use the first shade that is legible on both the default and selected surface.
+      for (let step = 0; step <= 100; step++) {
+        this.primary = mixQhColor(seedChannels, this.ink, step / 100);
+        if (Math.min(qhContrast(this.primary, this.surface), qhContrast(this.primary, this.primarySoft)) >= 4.5) {
+          break;
+        }
+      }
+      this.primaryPressed = mixQhColor(hexChannels(this.primary), this.ink, 0.12);
+      this.onPrimary = qhContrast('#FFFFFF', this.primary) >= qhContrast('#101827', this.primary)
+        ? '#FFFFFF' : '#101827';
+    }
   }
 }
 
-export function qhColors(dark: boolean, palette?: string): QhColors {
-  return new QhColors(dark, palette);
+export function qhColors(dark: boolean, palette?: string, accent: string = ''): QhColors {
+  return new QhColors(dark, palette, accent);
 }
 
 export function qhWithAlpha(color: string, alphaHex: string): string {
@@ -129,6 +144,20 @@ export function qhSecondaryContent(colors: QhColors, dark: boolean): string {
 function hexChannels(color: string): number[] {
   return [parseInt(color.substring(1, 3), 16), parseInt(color.substring(3, 5), 16),
     parseInt(color.substring(5, 7), 16)];
+}
+
+function qhLuminance(color: string): number {
+  const values = hexChannels(color).map((value: number) => {
+    const channel = value / 255;
+    return channel <= 0.04045 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * values[0] + 0.7152 * values[1] + 0.0722 * values[2];
+}
+
+export function qhContrast(first: string, second: string): number {
+  const a = qhLuminance(first);
+  const b = qhLuminance(second);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
 
 function mixQhColor(base: number[], overlay: string, strength: number): string {
