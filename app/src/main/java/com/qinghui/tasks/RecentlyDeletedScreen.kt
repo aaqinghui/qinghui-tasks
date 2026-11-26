@@ -59,9 +59,10 @@ internal fun RecentlyDeletedScreen(
     var choosing by remember { mutableStateOf<Task?>(null) }
     var inFlight by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf("") }
+    val leave = drawerPageBack(DrawerPage.Trash) { state.showRecentlyDeleted = false }
     val close = {
         if (inFlight == null) {
-            if (choosing != null) choosing = null else state.showRecentlyDeleted = false
+            if (choosing != null) choosing = null else leave()
         }
     }
     val rows = deleted

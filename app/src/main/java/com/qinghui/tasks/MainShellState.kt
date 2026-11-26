@@ -37,6 +37,7 @@ internal enum class ShellBackAction {
     CloseManagement,
     CloseSearch,
     CloseDrawer,
+    ReturnToDrawer,
     ReturnToRootSection,
     ResetTaskTab,
 }
@@ -50,6 +51,7 @@ internal data class ShellBackState(
     val mainSection: MainSection,
     val rootMainSection: MainSection,
     val taskTab: TaskTab,
+    val taskOpenedFromDrawer: Boolean = false,
 ) {
     val canResetTaskTab: Boolean
         get() = mainSection == MainSection.Tasks &&
@@ -63,6 +65,7 @@ internal data class ShellBackState(
             showManagement -> ShellBackAction.CloseManagement
             searchOpen -> ShellBackAction.CloseSearch
             drawerVisible -> ShellBackAction.CloseDrawer
+            taskOpenedFromDrawer -> ShellBackAction.ReturnToDrawer
             mainSection != rootMainSection -> ShellBackAction.ReturnToRootSection
             canResetTaskTab -> ShellBackAction.ResetTaskTab
             else -> null

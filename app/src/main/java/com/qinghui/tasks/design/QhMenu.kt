@@ -3,9 +3,6 @@ package com.qinghui.tasks.design
 import com.qinghui.tasks.appearance.qhMenuUsesBottom
 import com.qinghui.tasks.appearance.QhRole
 import com.qinghui.tasks.appearance.qhStyle
-import android.os.Build
-import android.window.OnBackInvokedCallback
-import android.window.OnBackInvokedDispatcher
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -17,8 +14,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.awaitCancellation
-import androidx.annotation.RequiresApi
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -40,16 +35,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -67,7 +62,6 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -76,10 +70,8 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.PopupProperties
 import com.qinghui.tasks.Blue
 import com.qinghui.tasks.BlueSoft
 import com.qinghui.tasks.Ink
@@ -118,6 +110,7 @@ internal fun QhMenu(
     submenu: QhMenuSubmenu? = null,
     badge: @Composable BoxScope.() -> Unit = {},
 ) {
+    var anchor by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     var level by remember { mutableStateOf<QhMenuLevel?>(null) }
     var restoreButtonFocus by remember { mutableStateOf(false) }
     var returnFromSubmenu by remember { mutableStateOf(false) }
@@ -163,9 +156,9 @@ internal fun QhMenu(
             onClick = {
                 returnFromSubmenu = false
                 if (keyboardMode) buttonFocus.requestFocus()
-                level = QhMenuLevel.Primary
+                if (level == null) level = QhMenuLevel.Primary else close(restoreFocus = true)
             },
-            modifier = modifier
+            modifier = modifier.onGloballyPositioned { anchor = it.boundsInWindow() }
                 .focusRequester(buttonFocus)
                 .focusProperties { canFocus = enabled }
                 .onFocusChanged { buttonFocused = it.isFocused }
@@ -198,14 +191,13 @@ internal fun QhMenu(
             val containerFocus = firstOption == null && submenu == null
             val scrollState = key(openLevel) { rememberScrollState() }
             val pageKeys = Modifier.onPreviewKeyEvent {
-                val isBack = it.key == Key.Escape || (Build.VERSION.SDK_INT < 33 && it.key == Key.Back)
+                val isBack = it.key == Key.Escape
                 if (isBack && it.type == KeyEventType.KeyUp) back()
                 isBack
             }.then(if (containerFocus) Modifier.focusRequester(focus).focusable() else Modifier)
             val bottom = qhMenuUsesBottom()
             val menuContent: @Composable () -> Unit = {
                 CompositionLocalProvider(LocalDensity provides pageDensity) {
-                    if (!bottom && Build.VERSION.SDK_INT >= 33) QhMenuSystemBackHandler(onBack = ::back)
                     LaunchedEffect(openLevel, keyboardMode) { if (keyboardMode) focus.requestFocus() }
                     if (visibleSubmenu != null) {
                         QhMenuRow(
@@ -253,15 +245,12 @@ internal fun QhMenu(
                     }
                 }
             } else {
-                QhDropdownMenu(
-                    expanded = true,
-                    onDismissRequest = { close(restoreFocus = true) },
-                    offset = DpOffset(-QhSpacing.xxs, QhSpacing.xxs),
-                    border = BorderStroke(QhBorder.hairline, Line),
+                QhAnchoredMenuWindow(
+                    anchor = anchor,
                     scrollState = scrollState,
-                    properties = MenuPopupProperties,
-                    modifier = Modifier.widthIn(min = QhControl.menuWidth, max = QhControl.menuMaxWidth)
-                        .then(pageKeys).testTag("qh-menu-anchor"),
+                    onBack = ::back,
+                    onOutside = { close(restoreFocus = true) },
+                    modifier = pageKeys.testTag("qh-menu-anchor"),
                 ) { menuContent() }
             }
 
@@ -402,23 +391,4 @@ private fun QhMenuDivider() {
     QhHorizontalDivider(Modifier.fillMaxWidth().padding(horizontal = QhSpacing.xs))
 }
 
-// Popup's dismissal callback is reserved for outside touches. Back steps through menu levels.
-@RequiresApi(33)
-@Composable
-private fun QhMenuSystemBackHandler(onBack: () -> Unit) {
-    val view = LocalView.current
-    val currentBack by rememberUpdatedState(onBack)
-    DisposableEffect(view) {
-        val dispatcher = view.findOnBackInvokedDispatcher()
-        val callback = OnBackInvokedCallback { currentBack() }
-        dispatcher?.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback)
-        onDispose { dispatcher?.unregisterOnBackInvokedCallback(callback) }
-    }
-}
-
-private val MenuPopupProperties = PopupProperties(
-    focusable = true,
-    dismissOnBackPress = false,
-    excludeFromSystemGesture = false,
-)
 private val MenuValueMaxWidth = 104.dp

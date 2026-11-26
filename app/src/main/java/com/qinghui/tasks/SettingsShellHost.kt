@@ -212,7 +212,7 @@ internal fun SettingsShellHost(
     PageTransition(visible = navigation.rootVisible) {
         QhAppearanceScene("settings") { AppSettingsScreen(
             settings = appSettings,
-            onBack = { state.dispatch(SettingsNavigationAction.CloseSettings) },
+            onBack = drawerPageBack(DrawerPage.Settings) { state.dispatch(SettingsNavigationAction.CloseSettings) },
             onOpenAppearance = { state.dispatch(SettingsNavigationAction.OpenAppearance) },
             onMainTabsChanged = { scope.launch { appPreferences.setMainTabs(it) } },
             onCompletedModeChanged = {

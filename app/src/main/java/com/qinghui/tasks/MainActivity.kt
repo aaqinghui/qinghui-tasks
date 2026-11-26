@@ -58,7 +58,6 @@ import com.qinghui.tasks.design.QhTextButton as TextButton
 import com.qinghui.tasks.design.QhSnackbarHost
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -297,6 +296,7 @@ private fun QinghuiApp(
     var calendarModeMenuExpanded by remember { mutableStateOf(false) }
     var showSortOptions by remember { mutableStateOf(false) }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val drawerNav = rememberDrawerNavigation(drawerState)
     var showQuickAdd by remember { mutableStateOf(false) }
     var quickAddSaving by remember { mutableStateOf(false) }
     var quickAddTitle by rememberSaveable { mutableStateOf("") }
@@ -1001,20 +1001,21 @@ private fun QinghuiApp(
         showManagement = showManagement,
         searchOpen = searchOpen,
         drawerVisible = drawerVisible,
+        taskOpenedFromDrawer = drawerNav.page == DrawerPage.Tasks,
         mainSection = mainSection,
         rootMainSection = rootMainSection,
         taskTab = taskTab,
     )
     BackHandler(enabled = backState.hasNestedNavigation) {
         when (backState.backAction) {
-            ShellBackAction.CloseCompletedTasks -> showCompletedTasks = false
-            ShellBackAction.NavigateSettingsBack ->
-                settingsShellState.dispatch(SettingsNavigationAction.Back)
-            ShellBackAction.CloseManagement -> {
-                showManagement = false
-                scope.launch { drawerState.open() }
+            ShellBackAction.CloseCompletedTasks -> drawerNav.back(DrawerPage.Completed) { showCompletedTasks = false }
+            ShellBackAction.NavigateSettingsBack -> {
+                val back = { settingsShellState.dispatch(SettingsNavigationAction.Back) }
+                if (settingsShellState.navigation.stack.size == 1) drawerNav.back(DrawerPage.Settings, back) else back()
             }
-            ShellBackAction.CloseSearch -> closeSearch()
+            ShellBackAction.CloseManagement -> drawerNav.back(DrawerPage.Management) { showManagement = false }
+            ShellBackAction.CloseSearch -> drawerNav.back(DrawerPage.Search, ::closeSearch)
+            ShellBackAction.ReturnToDrawer -> drawerNav.back(DrawerPage.Tasks) {}
             ShellBackAction.CloseDrawer -> scope.launch { drawerState.close() }
             ShellBackAction.ReturnToRootSection -> mainSection = rootMainSection
             ShellBackAction.ResetTaskTab -> taskTab = TaskTab.Today
@@ -1049,8 +1050,8 @@ private fun QinghuiApp(
         MainSection.Matrix -> "matrix"
         MainSection.Calendar -> "calendar"
     }
-    ModalNavigationDrawer(
-        drawerState = drawerState,
+    DrawerNavigationHost(
+        navigation = drawerNav,
         gesturesEnabled = !organization.selecting && !searchOpen &&
             !settingsShellState.navigation.isOpen &&
             !showCompletedTasks &&
@@ -1081,7 +1082,7 @@ private fun QinghuiApp(
                     savedFilters = savedFilters,
                     activeFilterId = activeFilterId,
                     taskRoutesActive = mainSection == MainSection.Tasks,
-                    onNavigate = { destination ->
+                    onNavigate = { destination -> drawerNav.select(DrawerPage.Tasks) {
                         if (destination == TaskTab.Lists) {
                             selectedProjectId = "全部"
                             selectedFolderId = "全部"
@@ -1092,9 +1093,8 @@ private fun QinghuiApp(
                             includeCompletedFilter = false
                         }
                         navigateToTaskTab(destination)
-                        scope.launch { drawerState.close() }
-                    },
-                    onSelectCategory = { categoryId ->
+                    } },
+                    onSelectCategory = { categoryId -> drawerNav.select(DrawerPage.Tasks) {
                         selectedCategory = categoryId
                         selectedTagId = "全部"
                         selectedProjectId = "全部"
@@ -1102,18 +1102,15 @@ private fun QinghuiApp(
                         selectedDateScope = TaskFilterDateScope.All
                         includeCompletedFilter = false
                         navigateToTaskTab(TaskTab.Inbox)
-                        scope.launch { drawerState.close() }
-                    },
-                    onSelectProject = { projectId ->
+                    } },
+                    onSelectProject = { projectId -> drawerNav.select(DrawerPage.Tasks) {
                         openList(projectId)
-                        scope.launch { drawerState.close() }
-                    },
-                    onSearch = { openSearch(); scope.launch { drawerState.close() } },
-                    onManage = {
+                    } },
+                    onSearch = { drawerNav.select(DrawerPage.Search, ::openSearch) },
+                    onManage = { drawerNav.select(DrawerPage.Management) {
                         showManagement = true
-                        scope.launch { drawerState.close() }
-                    },
-                    onSelectFilter = { filter ->
+                    } },
+                    onSelectFilter = { filter -> drawerNav.select(DrawerPage.Tasks) {
                         activeFilterId = filter.id
                         selectedProjectId = filter.criteria.projectId
                         selectedCategory = filter.criteria.categoryId
@@ -1123,20 +1120,16 @@ private fun QinghuiApp(
                         includeCompletedFilter = filter.criteria.includeCompleted
                         taskTab = TaskTab.Lists
                         mainSection = MainSection.Tasks
-                        scope.launch { drawerState.close() }
-                    },
-                    onShowCompleted = {
+                    } },
+                    onShowCompleted = { drawerNav.select(DrawerPage.Completed) {
                         showCompletedTasks = true
-                        scope.launch { drawerState.close() }
-                    },
-                    onShowRecentlyDeleted = {
+                    } },
+                    onShowRecentlyDeleted = { drawerNav.select(DrawerPage.Trash) {
                         planning.showRecentlyDeleted = true
-                        scope.launch { drawerState.close() }
-                    },
-                    onSettings = {
+                    } },
+                    onSettings = { drawerNav.select(DrawerPage.Settings) {
                         settingsShellState.dispatch(SettingsNavigationAction.OpenSettings)
-                        scope.launch { drawerState.close() }
-                    },
+                    } },
                     )
                 }
             }
@@ -1169,7 +1162,10 @@ private fun QinghuiApp(
                         )
                     },
                     selected = mainSection,
-                    onSelect = ::navigateToSection,
+                    onSelect = { section ->
+                        if (mainSection != section) drawerNav.leaveTaskRoute()
+                        navigateToSection(section)
+                    },
                 ) }
             }
         },
@@ -1422,10 +1418,9 @@ private fun QinghuiApp(
             focusOnOpen = true,
         )
     }
-    }
 
     if (globalSearchVisible) {
-        GlobalTaskSearchScreen(globalSearch, searchText, tasks, projects, kanbanStatuses, ::updateSearchText, ::closeSearch,
+        GlobalTaskSearchScreen(globalSearch, searchText, tasks, projects, kanbanStatuses, ::updateSearchText, drawerPageBack(DrawerPage.Search, ::closeSearch),
             onTask = ::requestTaskEdit,
             onProject = { project, tag ->
                 val origin = SearchOrigin(mainSection, taskTab, currentFilterCriteria, selectedFolderId, activeFilterId)
@@ -1849,10 +1844,7 @@ private fun QinghuiApp(
             categories = categories,
             filters = savedFilters,
             tasks = tasks,
-            onBack = {
-                showManagement = false
-                scope.launch { drawerState.open() }
-            },
+            onBack = drawerPageBack(DrawerPage.Management) { showManagement = false },
             onCreateProject = { showNewProject = true },
             onEditProject = { editingProject = it },
             onArchiveProject = ::toggleProjectArchive,
@@ -1889,7 +1881,7 @@ private fun QinghuiApp(
             categories = categories,
             projects = projects,
             kanbanStatuses = kanbanStatuses,
-            onBack = { showCompletedTasks = false },
+            onBack = drawerPageBack(DrawerPage.Completed) { showCompletedTasks = false },
             onToggle = ::toggleTaskCompletion,
             onEdit = ::requestTaskEdit,
             onTaskQuickActions = ::requestTaskQuickActions,
@@ -1897,4 +1889,5 @@ private fun QinghuiApp(
         )
     }
     } }
+    }
 }

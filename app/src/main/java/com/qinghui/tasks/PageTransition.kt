@@ -1,5 +1,7 @@
 package com.qinghui.tasks
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -15,11 +17,12 @@ internal fun PageTransition(
     visible: Boolean,
     content: @Composable () -> Unit,
 ) {
+    val pushedByDrawer = LocalDrawerMoving.current
     AnimatedVisibility(
         visible = visible,
         modifier = Modifier.fillMaxSize(),
-        enter = fadeIn(tween(160)) + slideInHorizontally(tween(220)) { it / 12 },
-        exit = fadeOut(tween(100)) + slideOutHorizontally(tween(150)) { -it / 14 },
+        enter = if (pushedByDrawer) EnterTransition.None else fadeIn(tween(160)) + slideInHorizontally(tween(220)) { it / 12 },
+        exit = if (pushedByDrawer) ExitTransition.None else fadeOut(tween(100)) + slideOutHorizontally(tween(150)) { -it / 14 },
     ) {
         content()
     }
