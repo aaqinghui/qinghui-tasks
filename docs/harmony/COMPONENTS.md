@@ -360,3 +360,39 @@ Gallery 与 M2 任务证据仍在 `docs/harmony/evidence/` 和
 M7 证据目录为 `docs/harmony/evidence/tasks-meta/`，覆盖未来页浅色/深色/200% 字号、
 已完成折叠/展开、归档、设置入口和三类管理页。原图为 `1170×2532`，归一化图为
 `390×844`。
+
+## 全局外观 v2 生产入口
+
+本节对应共享目录 `design/layout-v2.json` 的 38 个场景和 24 个页面作用域。区块名用于外观编辑器，生产页面继续读取实际日期、数量和数据。每个原生入口使用所属页面的作用域。实际走查和其余源码核对见[本批证据](evidence/appearance-v2/README.md)。
+
+| 场景与所属页面 | 原生入口与区块行为 | 核对类型 |
+| --- | --- | --- |
+| `editor`, `confirm`, `date`, `time`, `repeat` → `editor` | 点任务进入 `TaskEditorPage`，高级设置的删除用 `QhDialog`。正文在标题和描述后排列待办、安排、标签。保存根据 `actions` 在表单顶或底。日期、时间和重复分别走 `QhPickers`、`QuickAddDateTimeSheet` 与 `RepeatSettingsSheet`。 | 编辑设备走查、控件接线 |
+| `today`, `todaymenu`, `quick` → `today` | 侧栏今天、页头三点、悬浮加号。`TaskListView` 把逾期置于业务固定位置并排列今天与已完成。`TaskPageHeader` 使用 `QhMenu`，`TaskQuickAddSheet` 调整工具与添加的位置。 | 今天设备走查、菜单与录入接线 |
+| `work`, `board`, `menu` → `work` | 侧栏普通清单，页头列表/看板及三点。`TaskListView` 保留逾期与已完成的独立行为，活跃任务按照今天与稍后展示并保留父子任务一起。`TaskBoardView` 用横向列或纵向组，移动菜单和拖放都使用同一业务入口。 | 清单和看板设备走查、三点菜单接线 |
+| `inbox`, `upcoming` | 侧栏收集箱与未来七天。收集箱可排待整理和已完成。未来七天按现有日期组投影到可移动区块，明日及其他工作日内部按日期展示，周末区块使用实际周末日期。 | 入口与数据分组接线 |
+| `matrix`, `filter` → `matrix` | 底栏矩阵 → 筛选。`MatrixView` 的四象限两行两列或纵向；四种语义和打开详情保留。`ContextFilterSheet` 中来源/分类留在固定位置，清单、标签、优先级可移动与切换横向标签/纵向选项。 | 矩阵设备走查、筛选接线 |
+| `calendar`, `timeline`, `year`, `agenda`, `calmenu`, `caldisplay` → `calendar` | 底栏日历 → 三点 → 视图与显示。`CalendarWorkspace` 承载两种月历、年历、日/三日/周时间轴与日程列表。月历可调整摘要和日期网格，日期顺序保持。日程列表保留更早日期，所选日期及后续日程可调组序。年历三/两列，时间轴采用 64/48vp 小时间距。`QhMenu` 两级复用同一命令与焦点返回。 | 年历和两级菜单设备走查、其余视图接线与坐标单测 |
+| `search` | 页头或侧栏搜索。`TaskSearchPage` 调整范围与输入框关系及任务、标签两个区块。清单结果有独立固定入口。已有任务、清单和标签回跳与当前范围日历只读日程保留。 | 三种结果入口与排布接线 |
+| `manage` | 侧栏管理 → 清单。`TaskManagementPage` 调整当前清单和归档清单，筛选器、分类和按清单分组的标签页继续通过各自标签打开。 | 入口与排布接线 |
+| `plan`, `review` | 今天页头安排今天、今天或侧栏每周回顾。`DayPlanPage` 排列已安排与候选，沿用虚拟列表和保存计划。`WeeklyReviewPage` 排列跟进与已完成，下周到期是固定内容。 | 入口与排布接线 |
+| `templates` | 侧栏管理或普通清单三点菜单。`ListTemplatesPage` 调整模板库与套用表单。选择后可保留库和目标表单，上移/下移保存或创建操作沿用原校验。 | 入口与排布接线 |
+| `archive`, `trash` | 侧栏已完成、最近删除，设置也可打开已完成。`CompletedArchivePage` 排列本周和上周，更早项目仍可查看。`RecentlyDeletedPage` 调整每张卡片的任务资料及可点的还原位置，目标清单由独立选择面板提供。 | 入口与排布接线 |
+| `appearance`, `settings`, `drawer` | `AppearancePage` 调整界面样式、显示预览和高级规则。`SettingsPlaceholderPage` 调整外观与导航、账号与数据。`TaskDrawer` 调整任务视图、我的清单和偏好。管理保留独立底部入口。 | 草稿、设置、侧栏设备走查 |
+| `sync`, `account`, `backup`, `conflict` | 设置 → 同步与备份。`SyncSettingsPage` 调整状态、来源和恢复。账号使用原当前账号及服务器表单，设备会话管理暂无原生入口。冲突详情可调本机/远端版本展示顺序。S3 页面 `S3SettingsPage` 渲染实际对象存储设置和说明，S3 历史由宿主能力决定，现有本地备份导入导出在同步面板。 | 原生入口与宿主例外核对 |
+| `external` | 设置 → 外部日历订阅，以及日历/搜索打开的只读详情。`ExternalCalendarPage` 排列状态和订阅列表，`QhExternalEventDetailSheet` 应用 `external` 样式。订阅页和只读日程是两个独立原生入口。 | 订阅与只读详情接线 |
+| `controls`, `widget` | 控件状态由外观预览与各生产场景共同覆盖。`TodayTasksCard` 读取 Form Kit 绑定，今日正文、快速入口、主题颜色、圆角和间距由应用绘制。小尺寸卡片的快速入口随顺序出现在标题两侧。桌面外框和卡片宿主交互由系统提供。 | 控件接线、旧卡片绑定单测 |
+
+| 角色 | 样式消费位置 |
+| --- | --- |
+| `button`, `icon`, `fab`, `input` | `QhButton`、`QhTextButton`、`QhIconButton`、`QhFloatingActionButton`、`QhTextField`。编辑器和录入的原生文本框也消费 `input` 焦点色。 |
+| `top`, `nav`, `heading`, `segment`, `chip` | `QhTopBar`、主分区页头、`QhBottomBar`、`QhSectionHeader`、`QhSegmented`、`QhChip` 和 `QhFilterChip`。 |
+| `check`, `radio`, `toggle`, `progress` | 任务行及编辑待办的 `QhTaskCheckbox`、批量选择、设置单选行和 `QhSwitch`、编辑待办的 `QhProgress`。 |
+| `card`, `row`, `line`, `empty` | 任务卡、搜索结果、设置、管理与各业务分组。`QhTaskRow` 按页面分隔规则绘制，`QhDivider` 和 `QhEmptyState` 消费各自角色。 |
+| `menu`, `sheet`, `dialog`, `feedback` | `QhMenu` 主/二级菜单、各原生业务底部面板、`QhDialog`、`QhSnackbar` 的撤销/回执。 |
+| `date`, `time`, `event`, `quadrant`, `column` | 选择日期、月历日期、时间选择与时间轴、日程条、矩阵象限和看板列。语义色保留逾期、今天定位线及各象限归属。 |
+| `drawer`, `widget` | 原生侧边栏表面与选中行，Form Kit 自有正文。 |
+
+十三项布局键的宿主分别是页头 `title`、底栏 `nav`、表单 `actions`、短菜单 `menupos`、筛选 `options`、月/年历 `month`、矩阵 `matrix`、看板 `board`、搜索 `search`、时轴 `timeline`、普通行 `divider`、确认 `dialog` 和录入 `quick`。窄屏或系统大字号可重排矩阵、年历、搜索和录入。日期网格按七列日期语义排布。系统键盘、系统权限、分享面板和桌面宿主沿用平台行为。
+
+`5c2150a` 后的两套布局用表面与留白分隔矩阵、看板和年历卡片。矩阵色条、年历选中浅底与日程点仍可识别。矩阵任务、看板标题和月份由键盘焦点状态单独绘制轮廓。搜索结果沿用焦点描边，设置选项使用共用标签或单选控件。

@@ -412,3 +412,17 @@ v1 至 v4 升级和已提交加列时的迁移重试。
 - `OrganizerStore` 存储本机编辑、已确认版本、待确认请求和冲突快照。`OrganizerSync` 通过现有前后台同步互斥路径处理组织页与写入。任务和组织拉取各自维护消费位置。
 - 日周排期的事务只更新时段与实例局部覆盖。撤销只在当前时段仍匹配上次提交时恢复旧时段。看板的移动与撤销采用同样的字段范围，额外保留真实完成时间。
 - 周回顾通过任务快照、实例实际完成时间和当周计划条目进行本地投影。最近删除基于软删除行读取可恢复快照。服务器墓碑还原首先确认已冻结的请求，再刷新任务快照并推送保留的本机编辑。
+
+## 17. 全局外观与布局 v2
+
+入口为侧栏 → 设置 → 外观。`AppearancePage` 的草稿、预览场景和导入文本属于此页面。`AppearanceDraftPreview` 使用合成数据和生产端相同的排布判断，直接绘制 ArkUI 控件。应用成功后，`Index.applyAppearanceRules` 才更新已应用快照。返回或取消会退出草稿。
+
+`AppearanceCatalog` 由 `design/layout-v2.json` 和 `design/tokens.json` 生成。`AppearanceRules` 对未知字段、取值范围、UTF-8 长度及场景区块排列做完整校验。v1 只接受评审稿的六项 `:root` 声明。导出的 v2 规则保留用户明确指定的模式和品牌。只带布局的文件应用后，首选模式和品牌沿用设备偏好，导出规则仍省略这两项。`AppearancePreferences` 在独立的 GSKV Preferences 中一次写入规则及设备显示回退。升级时，原 `qinghui_settings` 的模式、品牌、动态取色、字号和底栏偏好可继续读取。[HarmonyOS Preferences](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-references/js-apis-data-preferences/)
+
+`AppearanceTheme` 的已应用快照负责 ArkUI V2 订阅。页和独立浮层以 `qhAppearancePage` 提供作用域，共用 Qh 控件以空作用域作为全局回退。规则允许分别继承圆角、间距和强调色。应用时使页面、角色颜色和场景顺序缓存失效一次。列表任务行消费已解析的角色数据。已访问的主分区保留原持有方式，主题切换只更新相关属性和发生排布变化的子树。新增场景在共享目录登记后可以复用已有角色，页面专属作用域在生产入口提供。
+
+编辑保存、搜索范围、月历、矩阵、看板和短菜单切换 ArkUI 结构。日、三日和周时间网格用同一小时高度换算绘制、滚动位置、点击、拖动目标和当前时间线。分组调整只处理可移动区块，区块内部继续使用现有任务顺序。复杂筛选保持底部面板。系统 IME、权限、分享和桌面卡片宿主继续使用系统界面。
+
+Form Kit 由 `TaskFormData` 读取同一外观快照，`TaskFormPublisher` 在应用与系统色彩变化后请求刷新已发布卡片。`EntryFormAbility` 在系统刷新、尺寸和配置变化时读取持久化值。`TodayTasksCard` 只消费正文使用的颜色、圆角、间距和快速入口顺序。卡片本身的尺寸、裁剪和桌面行为由 Form Kit 与桌面宿主管理。
+
+页面与角色入口见[组件文档](COMPONENTS.md#全局外观-v2-生产入口)。设备、对照及验证范围见[本批证据](evidence/appearance-v2/README.md)。
