@@ -84,10 +84,22 @@
     .content { padding: 12px; }
     .group-label { margin: 7px 0 6px; font-size: 13px; font-weight: 650; color: var(--ink); }
     .card {
-      background: var(--surface); border: 1px solid var(--outline); border-radius: 11px;
+      background: var(--surface); border-radius: 11px;
       padding: 10px 12px; color: var(--ink);
     }
-    .card + .card { margin-top: 7px; }
+    .content .card.row { border-radius: 0; }
+    .content .card.row:has(+ .card.row) { border-radius: 11px 11px 0 0; }
+    .content .card.row:last-child, .content .card.row + .card.row { border-radius: 0 0 11px 11px; }
+    .content .card.row + .group-label { margin-top: 15px; }
+    .v2-demo { padding: 12px 14px; }
+    .v2-demo .bar { gap: 6px; margin: -12px -14px 12px; }
+    .v2-demo .bar .button { min-height: 30px; font-size: 11px; }
+    .v2-demo h3 { font-size: 15px; }
+    .v2-demo p { margin: 5px 0 10px; font-size: 12px; color: var(--caption); }
+    .v2-demo .property { padding: 8px 0; font-size: 12px; color: var(--ink); }
+    .v2-demo .action { margin-top: 12px; }
+    .v2-demo .summary { background: var(--surface); padding: 8px 11px; border-radius: 10px; }
+    .v2-demo.tight .property + .property { border-top: 1px solid var(--line); }
     .row { display: flex; gap: 9px; align-items: center; }
     .row .copy { flex: 1; min-width: 0; }
     .copy b, .copy small { display: block; }
@@ -116,13 +128,13 @@
     .search-field, .button, .scope > span { display: flex; align-items: center; gap: 6px; font-size: 13px; }
     .search-field { background: var(--surface); border: 1.5px solid var(--brand); border-radius: 12px; padding: 10px; }
     .search-field .term { flex: 1; }
-    .scope { display: flex; gap: 6px; margin: 9px 0 12px; }
-    .scope > span { flex: 1; min-height: 35px; justify-content: center; padding: 5px; border-radius: 10px; border: 1px solid var(--outline); background: var(--surface); }
-    .scope .chosen { font-weight: 650; background: var(--brand-soft); border: 2px solid var(--brand); }
+    .scope { display: flex; gap: 3px; padding: 3px; margin: 9px 0 12px; border-radius: 12px; background: var(--line); }
+    .scope > span { flex: 1; min-height: 35px; justify-content: center; padding: 5px; border-radius: 10px; background: transparent; }
+    .scope .chosen { font-weight: 650; background: var(--surface); color: var(--ink); }
     .scope .ic { width: 14px; height: 14px; }
     .button { justify-content: center; min-height: 36px; font-weight: 600; border-radius: 10px; padding: 6px 12px; white-space: nowrap; }
-    .primary { background: var(--brand); color: #0d1220; border: 1px solid var(--brand); }
-    .secondary { background: var(--surface); color: var(--ink); border: 1px solid var(--outline); }
+    .primary { background: #3d5ddc; color: white; border: 0; }
+    .secondary { background: transparent; color: var(--caption); }
     .link { color: #344faa; }
     .focus { outline: 2px solid var(--brand); outline-offset: 2px; }
     .disabled { background: #e8ebf2; color: #687389; border: 1px solid #c5cad4; }
@@ -142,7 +154,7 @@
     .menu-area { min-height: 231px; }
     .menu {
       margin: 4px 11px 14px auto; max-width: 190px; padding: 5px;
-      border: 1px solid var(--outline); border-radius: 14px; background: var(--surface); box-shadow: 0 4px 12px #18203315;
+      border-radius: 14px; background: var(--surface); box-shadow: 0 5px 18px #18203323;
     }
     .menu div { display: flex; align-items: center; justify-content: space-between; min-height: 34px; padding: 5px 8px; color: var(--ink); font-size: 13px; border-radius: 7px; }
     .menu .active { background: var(--brand-soft); }
@@ -157,7 +169,7 @@
     .sheet-actions .button { flex: 1; }
     .confirm { display: flex; align-items: center; gap: 8px; padding: 10px 12px; margin-top: 12px; }
     .confirm .copy { flex: 1; }
-    .confirm .danger { color: #8c302e; border: 1px solid #8c302e; background: white; }
+    .confirm .danger { color: #8c302e; background: var(--red-soft); }
     .handoff .guide-table th, .handoff .guide-table td { padding-top: 6px; padding-bottom: 6px; }
     .handoff .section { margin-top: 14px; }
     .stamp { padding-left: 8px; border-left: 3px solid var(--brand); font-size: 12px; color: var(--caption); }
@@ -184,7 +196,7 @@
   <header>
     <div class="mast"><span class="mark"><i>✓</i>清辉清单</span><span>产品设计 · 安卓与鸿蒙</span></div>
     <h1 id="p1">界面设计手册</h1>
-    <p>以「今天」为例，页面先交代位置，再给出当前可做的事。标题、任务和操作分别占据稳定的区域。</p>
+    <p>两套布局共用清辉组件。图中「今天」采用清爽分组；第 7 页对照紧凑布局和页面例外。<a href="layout-preview-v2.html">打开可操作设计稿</a>。</p>
   </header>
   <main>
     <div class="pair">
@@ -202,8 +214,8 @@
         <figcaption>页面结构示意。示例任务均为合成数据。</figcaption>
       </figure>
       <dl class="rules">
-        <div><dt>顶栏归属当前页</dt><dd>标题左对齐，最多保留少量高频操作。工具栏与状态栏底色连续，按钮避开系统图标。</dd></div>
-        <div><dt>内容按关系分组</dt><dd>标题和来源归同一行。组间留空，组内用间距、分隔或边框区分相邻条目。</dd></div>
+        <div><dt>顶栏归属当前页</dt><dd>清爽布局标题靠左，紧凑布局标题居中。工具栏与状态栏底色连续，按钮避开系统图标。</dd></div>
+        <div><dt>内容按关系分组</dt><dd>标题和来源归同一行。用一致的对齐和行距组织同组条目，换组时拉开间距。</dd></div>
         <div><dt>导航与主操作分开</dt><dd>底栏负责换分区，加号负责新建。最后一条内容、键盘和底部操作之间均留出空间。</dd></div>
       </dl>
     </div>
@@ -216,7 +228,7 @@
       </table>
     </div>
   </main>
-  <footer><span>清辉清单 · 界面设计手册　2026.11.26</span><span>布局　1 / 6</span></footer>
+  <footer><span>清辉清单 · 界面设计手册　2026.11.26</span><span>布局　1 / 7</span></footer>
 </section>
 
 <section class="sheet" aria-labelledby="p2">
@@ -236,10 +248,10 @@
           <div class="quadrant green"><h3>不重要不紧急 <span class="quantity">0</span></h3><p>稍后再看</p><div class="empty">暂无任务</div></div>
         </div>
       </div>
-      <figcaption>默认清辉蓝。四格位置固定，每格独立滚动，点击任务卡打开详情。</figcaption>
+      <figcaption>默认清辉蓝。清爽布局用四格，紧凑布局纵向分组。点击任务卡打开详情。</figcaption>
     </figure>
     <div class="section pair equal">
-      <div><h2>象限与卡片</h2><p class="body-text">象限是分组容器，任务是可操作对象。组名、操作提示和计数留在组头，白色或深灰任务卡放在组内。色条、完整轮廓和卡间距标明归属。</p></div>
+      <div><h2>象限与卡片</h2><p class="body-text">象限是分组容器，任务是可操作对象。组名、操作提示和计数留在组头，白色或深灰任务卡放在组内。用卡面、色条和留白标明归属。</p></div>
       <div><h2>换主题时</h2><p class="body-text">「安排时间」沿用当前品牌浅底，其余三格分别取红、琥珀和绿的明暗令牌。深色模式同步切换面板、卡片、文字和边界。</p></div>
     </div>
     <div class="section color-pair">
@@ -247,13 +259,13 @@
       <div class="night"><b>深色四象限</b><div class="swatches"><i style="background:var(--red-soft)"></i><i style="background:var(--brand-soft)"></i><i style="background:var(--amber-soft)"></i><i style="background:var(--green-soft)"></i></div></div>
     </div>
   </main>
-  <footer><span>清辉清单 · 界面设计手册</span><span>四象限　2 / 6</span></footer>
+  <footer><span>清辉清单 · 界面设计手册</span><span>四象限　2 / 7</span></footer>
 </section>
 
 <section class="sheet" aria-labelledby="p3">
   <header>
     <div class="mast"><span class="mark"><i>✓</i>清辉清单</span><span>页面设计 / 搜索</span></div>
-    <h1 id="p3">范围能选，结果成卡</h1>
+    <h1 id="p3">搜索范围与分组结果</h1>
     <p>搜索词、查找范围和结果有不同的操作。用户能看出当前选中了什么，也能看出哪段文字属于同一条任务。</p>
   </header>
   <main>
@@ -271,20 +283,20 @@
             <div class="card row"><div class="copy"><b>周会跟进</b></div></div>
           </div>
         </div>
-        <figcaption>多条与跨组。标题和来源在同一触控区，组名放在卡片外。</figcaption>
+        <figcaption>标题和来源在同一触控区。分组标题左对齐，组间留白。</figcaption>
       </figure>
       <dl class="rules">
-        <div><dt>搜索范围</dt><dd>默认「全部清单」。两项等宽，每项都有轮廓；当前选项再显示勾选和品牌强调。切换时保留关键词。</dd></div>
-        <div><dt>结果边界</dt><dd>每条单独成卡，用中性表面、完整轮廓和间距分开。仅一条时也保留边框。次行文字只解释本条结果。</dd></div>
+        <div><dt>搜索范围</dt><dd>默认「全部清单」。两项共用浅底轨道，选中项加勾。紧凑模式可与输入同栏。切换时保留关键词。</dd></div>
+        <div><dt>结果边界</dt><dd>同组结果共用表面。标题、次行来源和按压反馈属于同一个可点区域。</dd></div>
         <div><dt>搜索与返回</dt><dd>完整标题和连续片段均可查，忽略首尾空格。「当前范围」沿用进入时的筛选。从详情返回保留输入、范围和位置。</dd></div>
       </dl>
     </div>
     <div class="section pair equal">
       <div class="surface night"><div class="content"><div class="scope"><span>当前范围</span><span class="chosen"><img class="ic" src="icons/svg/check.svg" alt="已选">全部清单</span></div><div class="group-label">任务</div><div class="card"><div class="copy"><b>准备周会议程</b><small>工作清单</small></div></div></div></div>
-      <div><h2>空态与单条结果</h2><p class="body-text">未输入时说明能查什么；没有命中时保留输入和范围操作。有结果后页面外围仍是同一画布，深色和大字号也要保留卡片轮廓。</p></div>
+      <div><h2>空态与单条结果</h2><p class="body-text">未输入时说明能查什么；没有命中时保留输入和范围操作。出现单条结果时仍显示来源和组名；焦点可见，大字号能换行。</p></div>
     </div>
   </main>
-  <footer><span>清辉清单 · 界面设计手册</span><span>搜索　3 / 6</span></footer>
+  <footer><span>清辉清单 · 界面设计手册</span><span>搜索　3 / 7</span></footer>
 </section>
 
 <section class="sheet" aria-labelledby="p4">
@@ -297,24 +309,24 @@
     <h2>操作层级与状态</h2>
     <div class="state-board">
       <div class="state"><span class="button primary">保存任务</span><small>主操作<br>同一表单一个主要提交动作。</small></div>
-      <div class="state"><span class="button secondary">取消</span><small>次操作<br>中性表面，边界完整。</small></div>
+      <div class="state"><span class="button link">取消</span><small>次操作<br>取消用文字，必要时可用淡底。</small></div>
       <div class="state"><span class="button link">查看详情</span><small>文字操作<br>用于上下文明确的辅助动作。</small></div>
       <div class="state"><span class="button secondary focus">搜索任务</span><small>键盘焦点<br>外圈与选中状态可同时识别。</small></div>
-      <div class="state"><span class="button secondary" style="background:var(--brand-soft);border:2px solid var(--brand)"><img class="ic" src="icons/svg/check.svg" alt="">全部清单</span><small>选中<br>勾选、文字与强调底共同表达。</small></div>
+      <div class="state"><span class="button secondary" style="background:var(--brand-soft)"><img class="ic" src="icons/svg/check.svg" alt="">全部清单</span><small>选中<br>勾选、文字与强调底共同表达。</small></div>
       <div class="state"><span class="button disabled">保存任务</span><small>不可用<br>空标题时禁用提交并给出原因。</small></div>
     </div>
     <div class="section">
       <h2>边界与手势</h2>
       <table class="guide-table">
-        <tr><th>任务与卡片</th><td>同一对象的标题、来源与状态放进同一触控区。独立结果卡有四周边界；紧凑分组列表用外容器、行间线及左右对齐说明归属。</td></tr>
-        <tr><th>输入框</th><td>常态有可见轮廓，聚焦时显示品牌描边和光标。错误时写出原因。清空输入与返回是两个独立动作。</td></tr>
+        <tr><th>任务与卡片</th><td>同一对象的标题、来源与状态放进同一触控区。同组行对齐，组间留白。紧凑布局需要时可用缩进浅线。</td></tr>
+        <tr><th>输入框</th><td>常态以中性背景标出输入区，聚焦时显示品牌轮廓和光标。错误时写出原因。清空输入与返回是两个独立动作。</td></tr>
         <tr><th>反馈</th><td>按下只改变当前控件；抬起后恢复或进入选中态。切换、删除和保存保留读屏名称、状态、键盘或返回焦点。</td></tr>
         <tr><th>触控与对比</th><td>主操作触控区至少 48 × 48 个逻辑单位。普通文字对背景至少 4.5:1，识别可点击区域所依赖的轮廓至少 3:1。按实际明暗底色核对。</td></tr>
       </table>
     </div>
     <div class="section callout">长标题和 200% 字号时先允许文字换行，再增高容器。操作名称和所属清单不能因固定高度而消失。</div>
   </main>
-  <footer><span>清辉清单 · 界面设计手册</span><span>组件状态　4 / 6</span></footer>
+  <footer><span>清辉清单 · 界面设计手册</span><span>组件状态　4 / 7</span></footer>
 </section>
 
 <section class="sheet" aria-labelledby="p5">
@@ -333,7 +345,7 @@
     </div>
     <div class="section">
       <table class="guide-table">
-        <tr><th>三点菜单</th><td>短命令锚定在触发器附近。常规宽 216，窄屏或大字号按可用空间调整至最高 304。菜单用当前表面色、描边与阴影，每行触控至少 48。</td></tr>
+        <tr><th>三点菜单</th><td>清爽布局锚定在触发器旁，常规宽 216、最高 304。紧凑布局用底部操作表。两种都保留命令分组、逐级返回和至少 48 的行触控区。</td></tr>
         <tr><th>底部面板</th><td>筛选、录入、编辑日期使用底部面板。标题、正文、提交栏属于同一表面；键盘出现时正文可滚动，提交动作始终可达。</td></tr>
         <tr><th>确认对话框</th><td>删除、修改整个重复系列或发生冲突时说明对象与后果。按钮写实际动作，如「取消」「删除任务」。完成后按功能提供撤销或恢复。</td></tr>
         <tr><th>返回与读屏</th><td>先退子菜单或最上层弹窗，再回来源页面。关闭后焦点回到触发处；菜单打开筛选或编辑时，焦点交给新面板的标题或首个字段。</td></tr>
@@ -341,7 +353,7 @@
       <div class="card confirm"><div class="copy"><b>删除任务？</b><small>「准备周会」将移到最近删除。</small></div><span class="button secondary">取消</span><span class="button danger">删除任务</span></div>
     </div>
   </main>
-  <footer><span>清辉清单 · 界面设计手册</span><span>菜单与弹窗　5 / 6</span></footer>
+  <footer><span>清辉清单 · 界面设计手册</span><span>菜单与弹窗　5 / 7</span></footer>
 </section>
 
 <section class="sheet handoff" aria-labelledby="p6">
@@ -354,13 +366,13 @@
     <h2>一张设计说明要写清什么</h2>
     <table class="guide-table">
       <tr><th>入口与退出</th><td>从哪里打开、主操作是什么、关闭回到哪里，需要恢复哪些筛选与滚动位置。</td></tr>
-      <tr><th>页面与组件</th><td>画出页头、分组、操作区与浮层。列出复用的组件、颜色角色，以及一条数据示例。</td></tr>
+      <tr><th>页面与组件</th><td>画出页头、分组、操作区与浮层。登记所属页面、可移动区块、控件角色和合成数据示例。</td></tr>
       <tr><th>状态与边界</th><td>列出适用的空、单条、多条、选中、按压、聚焦、禁用、错误与恢复状态，标明字号、深色和键盘行为。</td></tr>
       <tr><th>实现与交付</th><td>派单写明设计提交和小节。两端回报入口、组件、实现提交，以及已核对和有待观察的状态。</td></tr>
     </table>
     <div class="section example">
       <h3>本批示范 · 搜索结果</h3>
-      <p class="body-text">四个搜索入口共用输入框、范围按钮和分组结果。即使只命中一条，标题与来源也位于同一张带边框的卡片。</p>
+      <p class="body-text">四个搜索入口共用输入框、范围按钮和分组结果。只有一条结果时，标题和来源也属于同一触控区。</p>
       <p class="body-text">派单引用本手册第 3、4 页及跨端契约的「搜索任务」，交付时附两端组件与提交。</p>
     </div>
     <div class="section">
@@ -372,7 +384,33 @@
       </table>
     </div>
   </main>
-  <footer><span>清辉清单 · 界面设计手册</span><span>设计交接　6 / 6</span></footer>
+  <footer><span>清辉清单 · 界面设计手册</span><span>设计交接　6 / 7</span></footer>
+</section>
+<section class="sheet" aria-labelledby="p7">
+  <header>
+    <div class="mast"><span class="mark"><i>✓</i>清辉清单</span><span>全局布局 v2 / 外观设置</span></div>
+    <h1 id="p7">整套切换，页面可以例外</h1>
+    <p>同一个「编辑任务」入口可以改变保存位置和属性顺序。任务名称、数据和操作语义相同。</p>
+  </header>
+  <main>
+    <div class="pair equal">
+      <figure><div class="surface v2-demo"><div class="bar"><img class="ic" src="icons/svg/arrow_back.svg" alt="返回"><strong>编辑任务</strong></div>
+        <h3>整理周会提纲</h3><p>工作清单</p><div class="group-label">待办</div><div class="property">○　写下本周要讨论的问题</div>
+        <div class="summary"><div class="property">安排　今天 09:30</div><div class="property">提醒　提前 10 分钟</div></div>
+        <div class="button primary action">保存任务</div></div><figcaption>清爽分组。先看待办，在底部保存。</figcaption></figure>
+      <figure><div class="surface v2-demo tight"><div class="bar"><img class="ic" src="icons/svg/arrow_back.svg" alt="返回"><strong>编辑任务</strong><span class="button primary">保存任务</span></div>
+        <h3>整理周会提纲</h3><p>工作清单</p><div class="summary"><div class="property">安排　今天 09:30</div><div class="property">提醒　提前 10 分钟</div></div>
+        <div class="group-label">待办</div><div class="property">○　写下本周要讨论的问题</div></div><figcaption>紧凑布局。先看安排，在顶部保存。</figcaption></figure>
+    </div>
+    <div class="section"><h2>从设置到实际页面</h2><table class="guide-table">
+      <tr><th>改整套</th><td>从设置进入外观，预览并应用。编辑、菜单、搜索、日历、矩阵、设置和二级页一起继承。</td></tr>
+      <tr><th>改一类</th><td>例如将所有主次按钮改为较小圆角。颜色和间距按各自的控件用途生效。</td></tr>
+      <tr><th>改一页</th><td>例如仅将编辑页的保存移回底部。其他表单沿用全局，选回“继承”即可撤去这一项例外。</td></tr>
+      <tr><th>交换主题</th><td>两端识别同一份主题文件。先预览、再应用；导入错误时保留当前设置。</td></tr>
+    </table></div>
+    <div class="section callout"><a href="layout-preview-v2.html">打开两套布局对照</a>。场景、控件与可移动区块的稳定名称见 <a href="layout-v2.json">布局目录</a>。</div>
+  </main>
+  <footer><span>清辉清单 · 界面设计手册</span><span>全局外观　7 / 7</span></footer>
 </section>
 </body>
 </html>
