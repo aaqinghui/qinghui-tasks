@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -187,7 +188,9 @@ internal fun ProjectBoard(
             items(columns, key = { it.id }) { column ->
                 DisposableEffect(column.id, targets) { onDispose { targets.remove(column.id) } }
                 val cards = byColumn[column.id].orEmpty()
-                val highlighted = column.available && drag.point?.let { targets[column.id]?.contains(it) } == true
+                val highlighted by remember(column, drag, targets) {
+                    derivedStateOf { column.available && drag.point?.let { targets[column.id]?.contains(it) } == true }
+                }
                 Column(
                     Modifier.width(224.dp).fillMaxHeight()
                         .onGloballyPositioned { targets[column.id] = it.boundsInRoot() }

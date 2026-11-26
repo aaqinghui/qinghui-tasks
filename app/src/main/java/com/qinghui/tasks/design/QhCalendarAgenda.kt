@@ -32,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -368,7 +369,7 @@ private fun QhCalendarTimeline(
             verticalScrollState.scrollTo(targetOffset)
         }
     }
-    val dragging = drag.point != null
+    val dragging by remember(drag) { derivedStateOf { drag.point != null } }
     val scrollEdge = with(density) { 36.dp.toPx() }
     LaunchedEffect(dragging, fitColumns) {
         if (!dragging) return@LaunchedEffect
