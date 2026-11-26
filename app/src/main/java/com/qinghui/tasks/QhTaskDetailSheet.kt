@@ -2,13 +2,12 @@ package com.qinghui.tasks
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,6 +17,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
@@ -37,9 +39,80 @@ import androidx.compose.ui.window.DialogProperties
 import com.qinghui.tasks.design.QhMotion
 import com.qinghui.tasks.design.QhRadius
 import com.qinghui.tasks.design.qhContrastRatio
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlin.math.min
 
 internal enum class TaskDetailMode { Peek, Read, Edit }
 internal enum class TaskTextPart { Title, Note }
+
+@Stable
+private class DetailExpansion(expanded: Boolean) {
+    var fraction by mutableFloatStateOf(if (expanded) 1f else 0f)
+        private set
+    private var settling: Job? = null
+    val isSettling get() = settling?.isActive == true
+
+    fun interrupt() {
+        settling?.cancel()
+    }
+
+    fun dragBy(deltaY: Float, travel: Float) {
+        fraction = (fraction - deltaY / travel).coerceIn(0f, 1f)
+    }
+
+    fun settle(scope: CoroutineScope, open: Boolean, onSettled: () -> Unit = {}) {
+        interrupt()
+        val target = if (open) 1f else 0f
+        settling = scope.launch {
+            if (fraction != target) {
+                animate(fraction, target, animationSpec = tween(QhMotion.Emphasized)) { value, _ -> fraction = value }
+            }
+            onSettled()
+        }
+    }
+}
+
+private fun Modifier.dragDetail(
+    enabled: Boolean,
+    expansion: DetailExpansion,
+    travel: Float,
+    scope: CoroutineScope,
+    onFull: () -> Unit,
+): Modifier = pointerInput(enabled, travel, expansion, scope) {
+    if (!enabled || travel <= 0f) return@pointerInput
+    val threshold = min(36.dp.toPx(), travel / 2)
+    val flingSpeed = 360.dp.toPx()
+    val velocity = VelocityTracker()
+    var displacement = 0f
+    detectDragGestures(
+        orientationLock = Orientation.Vertical,
+        shouldAwaitTouchSlop = { !expansion.isSettling },
+        onDragStart = { down, _, _ ->
+            expansion.interrupt()
+            velocity.resetTracking()
+            velocity.addPosition(down.uptimeMillis, Offset.Zero)
+            displacement = 0f
+        },
+        onDrag = { change, delta ->
+            displacement += delta.y
+            velocity.addPosition(change.uptimeMillis, Offset(0f, displacement))
+            expansion.dragBy(delta.y, travel)
+        },
+        onDragEnd = { up ->
+            velocity.addPosition(up.uptimeMillis, Offset(0f, displacement))
+            val speed = velocity.calculateVelocity().y
+            val open = when {
+                speed <= -flingSpeed -> true
+                speed >= flingSpeed -> false
+                else -> expansion.fraction * travel >= threshold
+            }
+            expansion.settle(scope, open) { if (open) onFull() }
+        },
+        onDragCancel = { expansion.settle(scope, open = false) },
+    )
+}
 
 @Composable
 internal fun QhTaskDetailSheet(
@@ -52,7 +125,7 @@ internal fun QhTaskDetailSheet(
     onBack: () -> Unit,
     onClosed: () -> Unit,
     overlay: @Composable BoxScope.(rootTop: Float) -> Unit,
-    content: @Composable ColumnScope.() -> Unit,
+    content: @Composable ColumnScope.(fillDocument: Boolean) -> Unit,
 ) {
     val latestClosed by rememberUpdatedState(onClosed)
     Dialog(onDismissRequest = onBack,
@@ -62,7 +135,13 @@ internal fun QhTaskDetailSheet(
             reveal.animateTo(if (closing) 0f else 1f, tween(QhMotion.Sheet, easing = FastOutSlowInEasing))
             if (closing) latestClosed()
         }
-        val expansion by animateFloatAsState(if (expanded) 1f else 0f, tween(QhMotion.Emphasized), label = "任务详情高度")
+        val expansion = remember { DetailExpansion(expanded) }
+        val scope = rememberCoroutineScope()
+        val latestExpand by rememberUpdatedState(onExpand)
+        LaunchedEffect(expanded, closing) {
+            if (closing) expansion.interrupt() else if (expanded) expansion.settle(scope, open = true)
+        }
+        val progress = expansion.fraction
         val backdrop = if (expanded) color else Color.Black.copy(alpha = 0.28f).compositeOver(Surface)
         QhInputSheetWindow(
             drawOwnScrim = true,
@@ -71,7 +150,7 @@ internal fun QhTaskDetailSheet(
         )
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.matchParentSize()
-                .drawBehind { drawRect(Color.Black.copy(alpha = 0.28f * reveal.value * (1f - expansion))) }
+                .drawBehind { drawRect(Color.Black.copy(alpha = 0.28f * reveal.value * (1f - progress))) }
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
                     onClickLabel = "关闭任务详情", onClick = onBack))
             BoxWithConstraints(
@@ -82,38 +161,37 @@ internal fun QhTaskDetailSheet(
                 val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
                 val compactCap = minOf(maxHeight * (if (canExpand) 0.78f else 0.95f), (maxHeight - status).coerceAtLeast(0.dp))
                 var peekPixels by remember { mutableIntStateOf(0) }
-                var dragPixels by remember { mutableFloatStateOf(0f) }
                 var rootTop by remember { mutableFloatStateOf(0f) }
-                val threshold = with(density) { 36.dp.toPx() }
-                val drag = rememberDraggableState { delta -> dragPixels = (dragPixels - delta).coerceAtLeast(0f) }
-                val peek = with(density) { peekPixels.toDp() }.coerceIn(0.dp, maxHeight)
-                val height = if (expanded) Modifier.height(lerp(if (peekPixels == 0) maxHeight else peek, maxHeight, expansion))
-                    else Modifier.heightIn(min = if (canExpand) minOf(216.dp, compactCap) else 0.dp, max = compactCap)
+                val fullPx = constraints.maxHeight
+                val peek = with(density) { peekPixels.coerceIn(0, fullPx).toDp() }
+                val travel = (fullPx - peekPixels).coerceAtLeast(0).toFloat()
+                val fillDocument = expanded || progress > 0f
+                val height = if (fillDocument) {
+                    Modifier.height(if (peekPixels == 0) maxHeight else lerp(peek, maxHeight, progress))
+                } else {
+                    Modifier.heightIn(min = if (canExpand) minOf(216.dp, compactCap) else 0.dp, max = compactCap)
+                }
                 Box(Modifier.matchParentSize().onGloballyPositioned { rootTop = it.positionInWindow().y })
                 MaterialSurface(
-                    modifier = Modifier.fillMaxWidth().then(height).onSizeChanged { if (!expanded) peekPixels = it.height }
+                    modifier = Modifier.fillMaxWidth().then(height)
+                        .onSizeChanged { if (!fillDocument) peekPixels = it.height }
                         .graphicsLayer { translationY = (1f - reveal.value) * size.height }
-                        .draggable(state = drag, orientation = Orientation.Vertical, enabled = canExpand && !expanded && !closing,
-                            onDragStarted = { dragPixels = 0f },
-                            onDragStopped = { velocity ->
-                                if (dragPixels >= threshold || velocity < -threshold * 10) onExpand()
-                                dragPixels = 0f
-                            })
+                        .dragDetail(canExpand && !expanded && !closing && peekPixels > 0, expansion, travel, scope) { latestExpand() }
                         .testTag("editor-sheet"),
-                    shape = RoundedCornerShape(topStart = corner * (1f - expansion), topEnd = corner * (1f - expansion)),
+                    shape = RoundedCornerShape(topStart = corner * (1f - progress), topEnd = corner * (1f - progress)),
                     color = color,
                 ) {
-                    Column((if (expanded) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
-                        .padding(top = status * expansion).navigationBarsPadding()) {
-                        if (!expanded) {
-                            val handle = if (canExpand) Modifier.height(32.dp)
+                    Column((if (fillDocument) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
+                        .padding(top = status * progress).navigationBarsPadding()) {
+                        if (progress < 1f) {
+                            val handle = if (canExpand) Modifier.height(32.dp * (1f - progress))
                                 .semantics { contentDescription = "全屏查看" }
                                 .clickable(role = Role.Button, onClick = onExpand) else Modifier.height(14.dp)
                             Box(Modifier.fillMaxWidth().then(handle), contentAlignment = Alignment.Center) {
                                 Box(Modifier.width(36.dp).height(4.dp).clip(RoundedCornerShape(QhRadius.pill)).background(Line))
                             }
                         }
-                        content()
+                        content(fillDocument)
                     }
                 }
                 overlay(rootTop)

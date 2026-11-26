@@ -674,6 +674,49 @@ class InteractionRegressionTest {
     }
 
     @Test
+    fun detailSheetTracksTheHeldPointerAndReversesBeforeRelease() {
+        var full by mutableStateOf(false)
+        compose.setContent {
+            TestTheme {
+                QhTaskDetailSheet(
+                    canExpand = true, expanded = full, closing = false,
+                    color = MaterialTheme.colorScheme.surface, corner = 24.dp,
+                    onExpand = { full = true }, onBack = {}, onClosed = {}, overlay = {},
+                ) { Text("短任务") }
+            }
+        }
+        val sheet = compose.onNodeWithTag("editor-sheet")
+        fun top() = sheet.getUnclippedBoundsInRoot().top.value
+        val initial = top()
+        sheet.performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -24.dp.toPx()))
+        }
+        val first = top()
+        assertTrue("顶缘应在松手前随指上移", initial - first > 4f)
+        sheet.performTouchInput { moveBy(Offset(0f, -72.dp.toPx())) }
+        val held = top()
+        assertEquals("越过触摸识别距离后应等距移动", 72f, first - held, 1f)
+        compose.mainClock.advanceTimeBy(400)
+        assertEquals("按住时位置稳定", held, top(), 1f)
+        sheet.performTouchInput { moveBy(Offset(0f, 30.dp.toPx())) }
+        assertEquals("回拖立即反向", 30f, top() - held, 1f)
+        assertFalse(full)
+        sheet.performTouchInput { cancel() }
+        assertEquals("取消后回到原先的面板高度", initial, top(), 1f)
+        assertFalse(full)
+
+        sheet.performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -20.dp.toPx()))
+            advanceEventTime(250)
+            up()
+        }
+        assertEquals("短拉松手收回", initial, top(), 1f)
+        assertFalse(full)
+    }
+
+    @Test
     fun longDescriptionOpensForReadingAndSavesTheEntireEditedDocument() {
         val note = (1..80).joinToString("\n") { "第 $it 段果园观察，记录成熟度与下一次到访日期。" }
         val task = Task(id = "detail-reader", title = "果园观察", note = note)

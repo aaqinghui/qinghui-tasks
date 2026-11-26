@@ -333,7 +333,7 @@ internal fun QhTaskEditor(
                 )
             }
         },
-    ) {
+    ) { fillDocument ->
         if (showAdvanced) {
             QhTaskEditorAdvancedHeader(
                 isSingleOccurrence = isSingleOccurrence,
@@ -397,7 +397,7 @@ internal fun QhTaskEditor(
             )
         } else {
             Column(
-                Modifier.weight(1f, fill = mode != TaskDetailMode.Peek && initialTask != null).fillMaxWidth()
+                Modifier.weight(1f, fill = fillDocument).fillMaxWidth()
                     .verticalScroll(rememberScrollState(), enabled = mode != TaskDetailMode.Peek)
                     .testTag("editor-document")
                     .padding(horizontal = 18.dp, vertical = 4.dp),
