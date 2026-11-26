@@ -27,7 +27,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.qinghui.tasks.appearance.QhRole
@@ -79,7 +78,7 @@ internal fun SettingsHome(
     val title = if (profile) "我的" else "设置"
     Column(modifier.fillMaxSize().blockPlanningPageBackground().background(Canvas)) {
         QhTopAppBar(
-            title = { Text(title, fontWeight = FontWeight.Bold) },
+            title = { Text(title, color = Ink, style = MaterialTheme.typography.headlineSmall) },
             navigationIcon = {
                 QhIconButton(onClick = onNavigate) {
                     QhIcon(
@@ -130,7 +129,7 @@ private fun SettingsShortcutGrid(items: List<Pair<SettingsDestination, ImageVect
     val fontScale = LocalDensity.current.fontScale
     SettingsSurface {
         BoxWithConstraints(Modifier.fillMaxWidth().padding(QhSpacing.xs)) {
-            val columns = (maxWidth / (80.dp * fontScale.coerceAtLeast(1f))).toInt().coerceIn(1, 4)
+            val columns = (maxWidth / (80.dp * fontScale.coerceAtLeast(1f))).toInt().coerceIn(1, minOf(4, items.size))
             Column {
                 for (line in items.chunked(columns)) {
                     Row(Modifier.fillMaxWidth()) {
