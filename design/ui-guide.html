@@ -183,8 +183,35 @@
     .confirm { display: flex; align-items: center; gap: 8px; padding: 10px 12px; margin-top: 12px; }
     .confirm .copy { flex: 1; }
     .confirm .danger { color: #8c302e; background: var(--red-soft); }
-    .handoff .guide-table th, .handoff .guide-table td { padding-top: 6px; padding-bottom: 6px; }
-    .handoff .section { margin-top: 14px; }
+    .handoff-journey { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .handoff-screen, .handoff-dialog-scene { min-height: 143px; border-radius: 13px; overflow: hidden; }
+    .handoff-screen { background: var(--canvas); padding: 5px 12px 10px; }
+    .handoff-bar, .handoff-place { display: flex; align-items: center; gap: 8px; }
+    .handoff-bar { min-height: 38px; }
+    .handoff-bar strong, .handoff-place span { flex: 1; }
+    .handoff-bar b { color: #344faa; font-size: 12px; }
+    .handoff-place { padding: 7px 10px; background: var(--surface); font-weight: 600; font-size: 13px; }
+    .handoff-place:nth-child(2) { border-radius: 9px 9px 0 0; }
+    .handoff-place:last-child { border-radius: 0 0 9px 9px; }
+    .handoff-place small { display: block; color: var(--caption); font-weight: 400; font-size: 11px; }
+    .handoff-dialog-scene { display: grid; place-items: center; background: #e4e7ee; padding: 12px; }
+    .handoff-dialog { width: 94%; padding: 12px 14px; background: var(--surface); border-radius: 14px; }
+    .handoff-dialog p { font-size: 12px; color: var(--caption); margin: 4px 0 12px; }
+    .handoff-dialog div { display: flex; justify-content: flex-end; gap: 22px; font-size: 12px; }
+    .handoff-dialog b { color: #963c38; }
+    .handoff .section { margin-top: 17px; }
+    .handoff .guide-table th, .handoff .guide-table td { width: auto; padding: 6px 4px 6px 0; }
+    .handoff .guide-table thead th { color: var(--caption); font-weight: 500; }
+    .handoff .guide-table code { font-size: 12px; }
+    .handoff-decisions { margin: 0; }
+    .handoff-decisions div { display: grid; grid-template-columns: 88px 1fr; gap: 8px; margin: 7px 0; }
+    .handoff-decisions dt { font-weight: 650; font-size: 13px; }
+    .handoff-decisions dd, .handoff-source { color: var(--caption); font-size: 13px; margin: 0; }
+    .handoff-source { margin-top: 14px; }
+    @media screen and (max-width: 540px) {
+      .handoff-journey { grid-template-columns: 1fr; }
+      .handoff .guide-table code { overflow-wrap: anywhere; }
+    }
     .stamp { padding-left: 8px; border-left: 3px solid var(--brand); font-size: 12px; color: var(--caption); }
     footer { border-top: 1px solid var(--line); padding-top: 8px; margin-top: auto; font-size: 11px; color: var(--caption); }
     main { margin-bottom: 17px; }
@@ -396,33 +423,46 @@
 
 <section class="sheet handoff" aria-labelledby="p6">
   <header>
-    <div class="mast"><span class="mark"><i>✓</i>清辉清单</span><span>跨端设计 / 开发交接</span></div>
-    <h1 id="p6">下一次派单从这里开始</h1>
-    <p>新增、改版和评审页面，先读<a href="../docs/DESIGN.md#ui-copy-and-interaction">文案、层级与弹出操作</a>，再列出页面对象、首要动作与必须保留的信息。</p>
+    <div class="mast"><span class="mark"><i>✓</i>清辉清单</span><span>跨端设计 / 新页面开工</span></div>
+    <h1 id="p6">新页面，先选哪块组件？</h1>
+    <p>假设要做一个「常用地点」。用户从「我的」进入，能添加、编辑和移除地点。同一条路径可以用现有组件搭出来。</p>
   </header>
   <main>
-    <h2>一张设计说明要写清什么</h2>
-    <table class="guide-table">
-      <tr><th>入口与退出</th><td>从哪里打开、主操作是什么、关闭回到哪里，需要恢复哪些筛选与滚动位置。</td></tr>
-      <tr><th>页面与组件</th><td>用对齐和间距区分页头、分组与操作。短任务按内容撑开，常用工具可直接点，已选值就近显示。</td></tr>
-      <tr><th>状态与边界</th><td>列出适用的空、单条、多条、选中、按压、聚焦、禁用、错误与恢复状态，标明字号、深色和键盘行为。</td></tr>
-      <tr><th>实现与交付</th><td>派单写明设计提交和小节。两端回报入口、组件、实现提交，以及已核对和有待观察的状态。</td></tr>
-    </table>
-    <div class="section example">
-      <h3>页面评审 · 文案与返回</h3>
-      <p class="body-text">空标签组收起。任务名、勾框和分类对齐。重复规则点信息按钮查看。编辑待办时，面板底缘贴键盘。</p>
-      <p class="body-text">今天、收集箱、分类和自定义筛选可作主页。生活 → 最近删除 → 返回生活 → 返回桌面。重开仍是生活。</p>
+    <div class="handoff-journey">
+      <figure>
+        <div class="handoff-screen">
+          <div class="handoff-bar"><img class="ic" src="icons/svg/arrow_back.svg" alt="返回"><strong>常用地点</strong><b>添加</b></div>
+          <div class="handoff-place"><span>办公室<small>科创路 12 号</small></span><img class="ic" src="icons/svg/more_vertical.svg" alt="办公室的更多操作"></div>
+          <div class="handoff-place"><span>图书馆<small>书院路 8 号</small></span><img class="ic" src="icons/svg/more_vertical.svg" alt="图书馆的更多操作"></div>
+        </div>
+        <figcaption>点整行进入编辑，点更多只操作这一条。</figcaption>
+      </figure>
+      <figure>
+        <div class="handoff-dialog-scene">
+          <div class="handoff-dialog"><strong>移除办公室？</strong><p>将从常用地点列表移除「办公室」。</p><div><span>取消</span><b>移除</b></div></div>
+        </div>
+        <figcaption>点菜单里的「移除」才显示确认框。</figcaption>
+      </figure>
     </div>
-    <div class="section">
-      <h2>仓库中的长期入口</h2>
-      <table class="guide-table">
-        <tr><th>看示例</th><td><code>design/ui-guide.html</code> 是可编辑图解，浏览器打印可生成同版 PDF。</td></tr>
-        <tr><th>看规则、取值</th><td><code>docs/DESIGN.md</code> 说明页面决策，<code>docs/CROSS_PLATFORM_UI.md</code> 规定跨端行为，<code>design/tokens.json</code> 提供取值。</td></tr>
-        <tr><th>找实现</th><td>从 AGENTS.md 进入本版设计。安卓和鸿蒙的实现与差异各自记录在 docs/android/COMPONENTS.md 和 docs/harmony/COMPONENTS.md。</td></tr>
-      </table>
-    </div>
+    <section class="section">
+      <h2>把三个动作翻译成组件</h2>
+      <table class="guide-table"><thead><tr><th>用户动作</th><th>Android</th><th>HarmonyOS</th></tr></thead><tbody>
+        <tr><th>编辑名称、地址</th><td><code>QhOutlinedTextField</code></td><td><code>QhTextField</code></td></tr>
+        <tr><th>打开一条记录的菜单</th><td><code>QhMenu</code></td><td><code>QhMenu</code></td></tr>
+        <tr><th>确认移除</th><td><code>QhConfirmDialog</code></td><td><code>QhDialog</code></td></tr>
+      </tbody></table>
+    </section>
+    <section class="section">
+      <h2>缺的是组件，还是页面里的组合？</h2>
+      <dl class="handoff-decisions">
+        <div><dt>直接取用</dt><dd>输入、菜单、确认框已有实现。页面传地点、文案与回调，取消回到触发它的那一行。</dd></div>
+        <div><dt>本页组合</dt><dd>地点行把名称、地址和更多按钮排在一起。先放在地点功能里，行和菜单有各自的点击目标。</dd></div>
+        <div><dt>补进公共库</dt><dd>多个入口要用同一种新交互时，先定内容槽、状态与返回行为，再补公共实现、展示样例和生产调用。</dd></div>
+      </dl>
+    </section>
+    <p class="handoff-source">完整的选件表、确认框调用示例和可复制的开工单见 <a href="../docs/UI_BUILD_GUIDE.md">docs/UI_BUILD_GUIDE.md</a>。</p>
   </main>
-  <footer><span>清辉清单 · 界面设计手册</span><span>设计交接　6 / 10</span></footer>
+  <footer><span>清辉清单 · 界面设计手册</span><span>新页面选件　6 / 10</span></footer>
 </section>
 <section class="sheet" aria-labelledby="p7">
   <header>

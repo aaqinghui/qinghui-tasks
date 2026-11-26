@@ -1,0 +1,118 @@
+# 新页面设计与组件选用指南
+
+拿到一个新功能，先写出「谁从哪里进来，要对什么对象做什么」。例如「从我的进入，保存经常使用的地点，之后能找到并修改」。拿这句话选页面、选组件，再画正常状态和最容易出错的一步。[手册第 6 页有这条路径的图解](../design/ui-guide.html#p6)。
+
+## 1. 先选页面，再选控件
+
+| 用户要做的事 | 优先采用 | 开工前要决定 |
+| --- | --- | --- |
+| 反复切换一组同级内容 | 主页面或同页分段选择 | 平级且高频的目的地可占主导航。注明选中项、返回和重新打开的落点。 |
+| 浏览一批记录、看详情、编辑多项资料 | 可返回的整屏子页 | 顶栏标对象和动作，列表保留滚动位置。保存成功回来源，失败留在原处继续改。 |
+| 对当前对象选一个命令 | 按钮旁的菜单 | 触发器要指向具体对象。可直接完成的动作当场执行，需填写资料的动作再进入编辑。 |
+| 在当前上下文改少量相关值 | 短表单面板 | 初始值来自对象，输入先写草稿。约定应用、取消、系统返回、键盘出现时各发生什么。 |
+| 决定一件有明确后果的事情 | 确认弹窗 | 写清对象和后果，按钮用「移除」「放弃修改」这类动词。普通勾选和可立即撤销的操作优先就地反馈。 |
+| 切一个独立开关、确认轻量结果 | 行内开关、行内提示或 Snackbar | 即时生效的开关直接操作。能撤销的动作给撤销入口，输入错误留在对应字段旁。 |
+
+页面草图标出标题、内容组、首要动作和必要的次要动作。同类行以标题和摘要的对齐方式组织，按下时给出反馈。同组行共用一个表面，用组间距分开不同内容。若用户要拖动整块内容或在一条记录内操作多个字段，可让它成为独立卡片。独立主按钮用填充和动词，次要命令用文字或带动作名的图标。键盘焦点出现时再显示清晰的焦点轮廓。正文只解释用户此刻需要做的决定。[视觉层级与文案](DESIGN.md#ui-copy-and-interaction) · [返回与转场](DESIGN.md#navigation-motion)
+
+<a id="component-lookup"></a>
+
+## 2. 按用途找现成组件
+
+清辉已有自己的 `Qh` 组件库，安卓基于 Compose，鸿蒙基于 ArkUI。品牌按钮、菜单和弹窗从下表取。键盘、系统权限和文件选择由系统呈现。表内是功能分支的**实际声明名**。安卓文件从 `app/src/main/java/com/qinghui/tasks/design/` 找，鸿蒙文件从 `harmony/entry/src/main/ets/components/` 找。页面层组合已有组件，状态和事件由调用方传入。
+
+iOS 的[现有编辑页](../ios/QinghuiTasks/Sources/QinghuiTasksApp/TaskEditorView.swift)使用 SwiftUI 确认对话框。第一次接新功能时，只移植这条路径用到的品牌组件。沿用相同的文案、取消规则、焦点与状态规格，完成后补上 iOS 调用名。
+
+| 需要的界面元素 | Android · Compose | HarmonyOS · ArkUI | 使用要点 |
+| --- | --- | --- | --- |
+| 提交、次操作、纯图标入口 | `QhButtons.kt` 中的 `QhButton`、`QhTextButton`、`QhIconButton` | `QhPrimitives.ets` 中的同名组件 | 主按钮给当前主要动作，取消可用文字按钮。纯图标要有可读动作名。 |
+| 可输入的名称、说明或地址 | `QhInput.kt` 中的 `QhOutlinedTextField` | `QhPrimitives.ets` 中的 `QhTextField` | 传入当前值和变更回调。调用方持有草稿，字段就近展示校验失败原因。 |
+| 开关、多选、单选、可选标签 | `QhSelection.kt` 中的 `QhSwitch`、`QhCheckbox`、`QhRadioButton`、`QhFilterChip` | `QhPrimitives.ets` 中的同名组件 | 独立开关用 Switch，选一个用 Radio，多选用 Checkbox，短筛选项可用 Chip。选中态要能看见、能读出。 |
+| 标题、子页的进入与返回 | `QhTopAppBar.kt` 的 `QhTopAppBar`，`QhChildPageHost.kt` 的 `QhChildPageHost` | `QhNavigation.ets` 的 `QhTopBar`，路由沿用 `pages/Index.ets` 的 `Navigation` / `NavPathStack` | 顶栏返回与系统返回走同一来源。中途取消返回，应停在当前页。 |
+| 记录列表、分组、空态 | `QhTaskRow.kt` 的 `QhSectionHeader`，`QhFeedback.kt` 的 `QhEmptyState` | `QhBusiness.ets` 中的同名组件 | 任务才使用 `QhTaskRow`。普通记录用标题、摘要、尾部操作组合，空态有明确的下一步。 |
+| 设置入口或带选中态的选项行 | `AppSettingsScreen.kt` 的 `SettingsActionRow`（位于 `tasks/` 根目录） | `pages/SettingsPlaceholderPage.ets` 的页内 `optionRow` 用于选项 | 打开子页的行与当场选择的行分别标明行为。其他记录可在功能内组合名称、摘要和尾部操作。 |
+| 当前对象的更多操作 | `QhMenu.kt` 的 `QhMenu` | `QhMenu.ets` 的 `QhMenu` | 把命令与目标记录绑定。打开菜单时保留当前选择，关闭后焦点回触发器。 |
+| 移除、放弃等二选一确认 | `QhManagementDialogs.kt` 的 `QhConfirmDialog`。需要自定义内容可查 `QhDialogs.kt` 的 `QhAlertDialog` | `QhFeedback.ets` 的 `QhDialog` | 组件接收文案和回调，页面决定是否显示、取消与提交。鸿蒙由宿主负责模态遮罩与返回。 |
+| 选日期或时间 | `QhPickers.kt` 的 `QhDatePickerDialog`、`QhTimePickerDialog` | `QhPickers.ets` 中的同名组件 | 传已有值，只在确认后写回。取消回到原字段。 |
+| 短操作反馈、忙碌中 | `QhFeedback.kt` 的 `QhSnackbar`，`QhSnackbar.kt` 的 `QhSnackbarHost`。`QhProgress.kt` 的 `QhCircularProgressIndicator` | `QhFeedback.ets` 的 `QhSnackbar`，`QhPrimitives.ets` 的 `QhProgress` | 正在提交时防止重复触发。结果可撤销时，把对应操作接到提示上。 |
+| 自定义表单底部面板 | `QhFeedback.kt` 的 `QhSheetSurface` 提供外观和内容槽，呈现、返回和键盘由宿主处理 | `QhFeedback.ets` 的 `QhBottomSheet` 内置固定录入内容。可参考 `ManagementEditorSheet.ets` 的业务接法 | 新表单若需要任意内容和底部操作，先确认宿主能否承载。通用内容槽仍是库缺口。 |
+
+**点击与滑动也随组件复用。** 按钮交给现有组件处理按压、松手和禁用。长列表交给平台滚动容器，子页交给对应导航宿主，返回时恢复原行位置。只有新增直接拖动的对象才另定拖动轴、边界和松手落点，并观察手指按住时的画面。
+
+查实际调用时，从任一工作树执行以下命令。前两行能看到定义和生产调用方，后两行指向平台组件展示页，便于核对适用的状态。
+
+```sh
+git grep -n 'QhConfirmDialog(' android -- app/src/main
+git grep -n 'QhDialog({' harmony -- harmony/entry/src/main/ets/pages
+git ls-tree -r --name-only android -- app/src/debug/java/com/qinghui/tasks/QhGalleryActivity.kt
+git ls-tree -r --name-only harmony -- harmony/entry/src/main/ets/pages/Gallery.ets
+```
+
+<a id="reuse-or-add"></a>
+
+## 3. 找不到完全合适的组件怎么办
+
+| 遇到的情况 | 具体做法 | 下一位开发者在哪里找到它 |
+| --- | --- | --- |
+| 语义、操作和状态都相同 | 直接使用现有组件。文案、数据、启用状态和回调由页面提供。 | 上表中的声明与现有调用点。 |
+| 行为相同，只缺一种确有用途的表现 | 先查已有变体与主题角色，例如危险按钮。确实缺少时才给原组件补一个命名变体，已有调用保留原默认值。 | 原组件 API、组件状态清单和 Gallery 中同一组示例。 |
+| 只有本功能需要这种内容排列 | 在功能目录组合一个局部组件，使用业务名称，如 `PlaceRow`。让标题、地址、点击行和点菜单能独立验证。 | 功能页面和本端组件文档。 |
+| 多处需要同一行为，或首次就需要两端统一的新交互 | 先确定真实调用方。另一端已有同用途契约就按原契约移植。遇到新的共同需求，把输入、内容槽、事件、状态归属和读屏行为写清，建立一个公共组件并接回真实调用处。 | 共享契约、组件目录、两端平台文档及 Gallery。组件只暴露值与事件，数据读写留在功能中。 |
+
+**可编辑面板的公共接口**　若两个入口都需要承载不同表单，可共用标题、正文槽和底部操作槽。业务页保管草稿和验证结果，公共宿主管打开、关闭、返回、焦点回送和键盘避让。将按住拖到一半、反向拖回、松手吸附写成行为，再让两个入口使用同一实现。一个平台只有同名演示件时，先补齐这些能力，再列为可复用。
+
+例如扩展公共按钮，两端分别在 `design/QhButtons.kt` 和 `components/QhPrimitives.ets` 补实现。新建有状态的公共容器时，在两端的 `design/` 和 `components/` 建独立文件，对外使用契约约定的事件。
+
+**登记位置**　新共享控件在 [组件目录](../design/parity/components.json)登记标识、变体与适用状态，在[结构与交互](../design/parity/ANATOMY.md)描述槽位和事件。现有 `button`、`row`、`dialog` 等外观角色直接继承。新页面、场景或确需新增的角色登记在[外观目录](../design/layout-v2.json)，共用取值查[设计令牌](../design/tokens.json)。平台实现入口分别写在 `android` 的 `docs/android/COMPONENTS.md` 和 `harmony` 的 `docs/harmony/COMPONENTS.md`。一个普通按钮调用无需新建目录项。
+
+<a id="worked-example"></a>
+
+## 4. 从零搭一个「常用地点」页面
+
+以下为新功能示例，图中的地点均为示例数据。设定为「我的」下可重复打开的地点簿。列表有一个「添加」入口，每行显示名称和地址。点整行打开编辑，点该行的更多菜单只操作这一条。
+
+| 从哪里做到哪里 | 怎样组合 | 在正常入口应看到什么 |
+| --- | --- | --- |
+| 我的 → 地点簿 | 子页宿主 + 顶栏 + 局部地点行。菜单给「移除」，地址放在名称下。 | 首次的空态与已有记录共用顶栏「添加」。多条连续排列，列表返回「我的」。 |
+| 添加或点行 → 编辑 → 保存 | 子页内组合两个项目输入框，分别标「名称」「地址」。顶栏放保存。编辑用本页草稿。 | 保存成功回原列表并显示新值。保存失败保留输入，取消保留原值。 |
+| 办公室 → 更多 → 移除 | 用下方两端已有的确认框，传入同一对象、后果和动作名。 | 取消回原行，记录仍在。确认只移除「办公室」，保留其他地点。 |
+
+两段示例都放在确认框的内容构建处。`place` 是打开菜单时选定的记录，含 `id` 和 `name`。页面提供关闭和移除回调，成功后更新列表，失败时保留记录。
+
+```kotlin
+QhConfirmDialog(
+    title = "移除${place.name}？",
+    message = "将从常用地点列表移除「${place.name}」。",
+    confirmLabel = "移除",
+    destructive = true,
+    onDismiss = closeDialog,
+    onConfirm = { removePlace(place.id) },
+)
+```
+
+```typescript
+QhDialog({
+  dark: this.dark,
+  title: `移除${place.name}？`,
+  body: `将从常用地点列表移除「${place.name}」。`,
+  confirmLabel: '移除', cancelLabel: '取消', confirmTone: 'danger',
+  onCancel: () => this.closeRemoveDialog(),
+  onConfirm: () => this.removePlace(place.id)
+})
+```
+
+<a id="page-brief"></a>
+
+## 5. 下一个需求可以直接填这张开工单
+
+```text
+用户从 ______ 进入，要对 ______ 完成 ______。
+页面形式 ______。进入方式 ______，返回落点 ______，要恢复的状态 ______。
+从上到下的区域 ______。首要动作 ______，次要动作放 ______。
+每个动作选什么组件（本次涉及的平台）______。
+直接复用 ______，局部组合 ______，需补库的能力及真实调用方 ______。
+数据由 ______ 持有。保存成功 ______，取消 ______，出错后 ______。
+从正常入口验证 ______。需要观察的按住、松手、键盘或返回中间状态 ______。
+```
+
+负责人把填好的开工单、正常状态和关键交互的示意图放在同一版设计中。实现时先打开列出的组件声明与调用点。验收以本次实际受影响的用户操作为单位，使用少量合成数据检查，再把可复用的新能力写回这里。

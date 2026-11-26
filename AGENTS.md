@@ -4,7 +4,8 @@
 `docs/ROADMAP.md` 和 `docs/PERFORMANCE.md`；涉及数据或接口时同时读
 `docs/DATA_MODEL.md`、`docs/API.md` 和 `docs/USER_SYSTEM.md`；涉及鸿蒙端时
 先读 `docs/HARMONYOS.md` 和 `docs/HARMONYOS_SETUP.md`。
-涉及界面时，先看[界面设计手册](design/ui-guide.html)和[可复用的交互](design/parity/ANATOMY.md#shared-flows)。[全局布局 v2 交互稿](design/layout-preview-v2.html)展示协议支持的预设，平台实际开放的入口以交付记录为准。再读
+新增、改版或评审界面，从[新页面设计与组件选用指南](docs/UI_BUILD_GUIDE.md)开始。负责人按用户动作选页面和真实组件，填写开工单。组件有缺口时标明采用已有变体、页面内组合或补公共库。项目 UI Skill 的入口是 [`qinghui-ui`](.agents/skills/qinghui-ui/SKILL.md)。
+查看[手册第 6 页的通用示例](design/ui-guide.html#p6)，按需要查[已有交互组合](design/parity/ANATOMY.md#shared-flows)。[全局布局 v2 交互稿](design/layout-preview-v2.html)展示协议支持的预设，平台实际开放的入口以交付记录为准。再读
 [页面规范](docs/DESIGN.md)、[跨端组件契约](docs/CROSS_PLATFORM_UI.md)及[设计令牌](design/tokens.json)。
 新建、改版和评审页面都先读[文案、层级与弹出操作](docs/DESIGN.md#ui-copy-and-interaction)，再按受影响页面列出必留信息和重复提示。
 新增导航入口时，按[页面关系与转场](docs/DESIGN.md#navigation-motion)标明来源、呈现类型、进入和返回方式，记录返回中途取消后的页面、焦点和滚动位置。
