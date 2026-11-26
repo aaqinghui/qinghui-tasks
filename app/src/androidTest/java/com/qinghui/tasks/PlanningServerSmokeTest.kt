@@ -6,12 +6,14 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.qinghui.tasks.data.OrganizerKey
@@ -83,7 +85,27 @@ class PlanningServerSmokeTest {
                 "androidMarkerVersion=${marker.serverVersion} deadline=${marker.deadlineDate} dayPlanVersion=${day.snapshot.version} " +
                     "dayPlanCount=${ids.size} organizerCursor=${db.organizer().cursor()} " +
                     "harmonyMarkerRead=${harmony != null} harmonyDeadline=${harmony?.deadlineDate.orEmpty()}")
+            verifyRestore(db)
         }
+    }
+
+    private fun verifyRestore(db: TaskDatabase) {
+        val task = ensureCloudTask(db, "联调·安卓恢复样本")
+        compose.onNode(hasText(task.title) and hasAnyAncestor(hasTestTag("main-page-Tasks")))
+            .performTouchInput { longClick() }
+        compose.onNodeWithText("删除任务").performClick()
+        compose.onNodeWithText("删除").performClick()
+        compose.waitUntil(25_000) {
+            db.byId(task.id)?.let { it.deleted && !it.dirty && it.serverVersion > task.serverVersion } == true
+        }
+        val deletedVersion = checkNotNull(db.byId(task.id)).serverVersion
+        openDrawer()
+        compose.onNodeWithTag("drawer-route-最近删除").performClick()
+        compose.onNodeWithTag("restore-task-${task.id}").performClick()
+        compose.waitUntil(25_000) {
+            db.byId(task.id)?.let { !it.deleted && !it.dirty && it.serverVersion > deletedVersion } == true
+        }
+        Log.i("QinghuiPlanningQA", "remoteRestoreDeletedVersion=$deletedVersion restoredVersion=${db.byId(task.id)?.serverVersion}")
     }
 
     private fun ensureCloudTask(db: TaskDatabase, title: String, setDeadline: Boolean = false): Task {
@@ -91,6 +113,7 @@ class PlanningServerSmokeTest {
             compose.onNodeWithContentDescription("添加任务").performClick()
             compose.onNodeWithTag("quick-add-title").performTextReplacement(title)
             compose.onNodeWithTag("quick-add-more").performClick()
+            compose.onNodeWithText("详细设置").performClick()
             if (setDeadline) {
                 compose.onNodeWithText("截止日").performClick()
                 compose.onNodeWithText("完成").performClick()
