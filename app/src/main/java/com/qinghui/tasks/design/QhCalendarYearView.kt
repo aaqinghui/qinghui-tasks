@@ -90,7 +90,7 @@ internal fun QhCalendarYearView(
                     .testTag("calendar-year-month-$month")
                     .semantics {
                         contentDescription = "${year}年${month}月，${projection.monthCounts[month]} 项"
-                        selected = selectedMonth
+                        this.selected = selectedMonth
                     }
                     .qhKeyboardFocusRing(shape, monthBackground)
                     .clickable(role = Role.Button) {
