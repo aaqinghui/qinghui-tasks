@@ -7,18 +7,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import com.qinghui.tasks.design.QhAlertDialog as AlertDialog
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -28,6 +26,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhOrder
+import com.qinghui.tasks.appearance.qhStyle
+import com.qinghui.tasks.design.QhRadius
 import com.qinghui.tasks.commands.TaskCommandCoordinator
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskProject
@@ -57,7 +59,18 @@ internal fun RecentlyDeletedScreen(
     var choosing by remember { mutableStateOf<Task?>(null) }
     var inFlight by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf("") }
-    val close = { if (inFlight == null) state.showRecentlyDeleted = false }
+    val close = {
+        if (inFlight == null) {
+            if (choosing != null) choosing = null else state.showRecentlyDeleted = false
+        }
+    }
+    val rows = deleted
+    val order = qhOrder("trash", listOf("items", "dest"))
+    val listState = rememberLazyListState()
+    val card = qhStyle(QhRole.Card)
+    LaunchedEffect(choosing?.id) {
+        if (choosing != null) listState.animateScrollToItem(if (order.first() == "dest") 0 else rows.orEmpty().size)
+    }
 
     fun restore(task: Task, target: TaskProject) {
         if (inFlight != null) return
@@ -89,48 +102,50 @@ internal fun RecentlyDeletedScreen(
             contentPadding = PaddingValues(QhSpacing.md),
             verticalArrangement = Arrangement.spacedBy(QhSpacing.sm),
         ) {
-            val rows = deleted
-            if (rows == null) item { Text("正在读取删除记录…", color = Muted) }
-            else if (rows.isEmpty()) item { Text("没有最近删除的任务。", color = Muted) }
-            items(rows.orEmpty(), key = { it.id }) { task ->
-                Surface(color = Surface, shape = MaterialTheme.shapes.medium) {
-                    Column(Modifier.fillMaxWidth().padding(QhSpacing.sm)) {
-                        Text(task.title, color = Ink, style = MaterialTheme.typography.titleMedium)
-                        val original = projectById[task.projectId]
-                        val label = original?.let(::projectDisplayName) ?: "原清单已移除"
-                        val date = task.deletedAt?.let(::formatDeletionDate)
-                        Text(listOfNotNull(label, date).joinToString(" · "), color = Muted, style = MaterialTheme.typography.bodySmall)
-                        if (task.note.isNotBlank()) Text(task.note, color = Muted, maxLines = 3)
-                        if (task.checklistItems.isNotEmpty()) Text("${task.checklistItems.size} 项检查项", color = Muted)
-                        QhTextButton(
-                            onClick = {
-                                if (original == null || original.archived) choosing = task else restore(task, original)
-                            },
-                            enabled = inFlight == null && task.title.isNotBlank(),
-                            modifier = Modifier.testTag("restore-task-${task.id}"),
-                        ) { Text(if (inFlight == task.id) "恢复中…" else "恢复") }
+            for (slot in order) {
+                if (slot == "items") {
+                    if (rows == null) item { Text("正在读取删除记录…", color = Muted) }
+                    else if (rows.isEmpty()) item { Text("没有最近删除的任务。", color = Muted) }
+                    items(rows.orEmpty(), key = { it.id }) { task ->
+                        Surface(color = card.accent?.soft ?: Surface, shape = card.shape(QhRadius.lg)) {
+                            Column(Modifier.fillMaxWidth().padding(QhSpacing.sm)) {
+                                Text(task.title, color = Ink, style = MaterialTheme.typography.titleMedium)
+                                val original = projectById[task.projectId]
+                                val label = original?.let(::projectDisplayName) ?: "原清单已移除"
+                                val date = task.deletedAt?.let(::formatDeletionDate)
+                                Text(listOfNotNull(label, date).joinToString(" · "), color = Muted, style = MaterialTheme.typography.bodySmall)
+                                if (task.note.isNotBlank()) Text(task.note, color = Muted, maxLines = 3)
+                                if (task.checklistItems.isNotEmpty()) Text("${task.checklistItems.size} 项检查项", color = Muted)
+                                QhTextButton(
+                                    onClick = {
+                                        if (original == null || original.archived) choosing = task else restore(task, original)
+                                    },
+                                    enabled = inFlight == null && task.title.isNotBlank(),
+                                    modifier = Modifier.testTag("restore-task-${task.id}"),
+                                ) { Text(if (inFlight == task.id) "恢复中…" else "恢复") }
+                            }
+                        }
+                    }
+                } else {
+                    choosing?.let { task ->
+                        item("dest:${task.id}") {
+                            Surface(color = card.accent?.soft ?: Surface, shape = card.shape(QhRadius.lg)) {
+                                Column(Modifier.fillMaxWidth().padding(card.space(QhSpacing.sm))) {
+                                    Text("选择恢复到的清单", color = Ink, style = MaterialTheme.typography.titleMedium)
+                                    Text(task.title, color = MutedStrong)
+                                    validProjects.forEach { project ->
+                                        QhTextButton(onClick = { restore(task, project) }, modifier = Modifier.fillMaxWidth()) {
+                                            Text(projectDisplayName(project))
+                                        }
+                                    }
+                                    QhTextButton(onClick = { choosing = null }) { Text("取消") }
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
-    }
-
-    choosing?.let { task ->
-        AlertDialog(
-            onDismissRequest = { choosing = null },
-            title = { Text("选择恢复到的清单") },
-            text = {
-                Column(Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState())) {
-                    Text("原清单已归档或移除。", color = Muted)
-                    validProjects.forEach { project ->
-                        QhTextButton(onClick = { restore(task, project) }, modifier = Modifier.fillMaxWidth()) {
-                            Text(projectDisplayName(project))
-                        }
-                    }
-                }
-            },
-            confirmButton = { QhTextButton(onClick = { choosing = null }) { Text("取消") } },
-        )
     }
 }
 
