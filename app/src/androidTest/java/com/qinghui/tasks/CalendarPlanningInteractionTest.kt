@@ -1,5 +1,9 @@
 package com.qinghui.tasks
 
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -16,7 +20,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTouchInput
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.qinghui.tasks.commands.TaskCommandCoordinator
 import com.qinghui.tasks.data.Task
@@ -71,18 +75,21 @@ class CalendarPlanningInteractionTest {
                 }
                 compose.onNodeWithText("待安排").performClick()
                 val card = compose.onNodeWithTag("waiting-task-${task.id}")
-                val source = card.fetchSemanticsNode().boundsInRoot.topLeft
                 val slot = compose.onNodeWithTag("agenda-slot-${monday.plusDays(1)}-09")
                 slot.performScrollTo()
-                val target = slot.fetchSemanticsNode().boundsInRoot
-                card.performTouchInput { down(center); advanceEventTime(750) }
-                Thread.sleep(650)
-                card.performTouchInput {
-                    moveTo(Offset(target.center.x - source.x, target.top + target.height * 0.28f - source.y), 80)
-                    up()
+                val screenOffset = compose.runOnUiThread {
+                    val decor = compose.activity.window.decorView
+                    val screen = IntArray(2).also(decor::getLocationOnScreen)
+                    val window = IntArray(2).also(decor::getLocationInWindow)
+                    Offset((screen[0] - window[0]).toFloat(), (screen[1] - window[1]).toFloat())
                 }
-                compose.waitUntil(8_000) { db.byId(task.id)?.dueTime == "09:15" }
+                val source = card.fetchSemanticsNode().boundsInWindow.center + screenOffset
+                val target = slot.fetchSemanticsNode().boundsInWindow
+                val destination = Offset(target.center.x, target.top + target.height * 0.28f) + screenOffset
+                dragThroughAndroid(source, destination)
+                compose.waitUntil(8_000) { db.byId(task.id)?.dueTime?.isNotBlank() == true }
                 val scheduled = requireNotNull(db.byId(task.id))
+                assertEquals("09:15", scheduled.dueTime)
                 assertEquals(monday.plusDays(1).toString(), scheduled.dueDate)
                 assertEquals(monday.plusDays(2).toString(), scheduled.endDate)
                 assertEquals("09:45", scheduled.endTime)
@@ -97,5 +104,28 @@ class CalendarPlanningInteractionTest {
             runBlocking { repository.close() }
             context.deleteDatabase(dbName)
         }
+    }
+
+    private fun dragThroughAndroid(start: Offset, end: Offset) {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val down = SystemClock.uptimeMillis()
+        fun send(action: Int, point: Offset) {
+            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, point.x, point.y, 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            try {
+                instrumentation.sendPointerSync(event)
+            } finally {
+                event.recycle()
+            }
+        }
+        send(MotionEvent.ACTION_DOWN, start)
+        val longPress = ViewConfiguration.getLongPressTimeout().toLong() + 200
+        compose.mainClock.advanceTimeBy(longPress)
+        SystemClock.sleep(longPress)
+        for (step in 1..8) {
+            send(MotionEvent.ACTION_MOVE, start + (end - start) * (step / 8f))
+            SystemClock.sleep(24)
+        }
+        send(MotionEvent.ACTION_UP, end)
     }
 }
