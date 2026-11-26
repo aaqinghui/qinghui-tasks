@@ -55,17 +55,23 @@ abstract class PackageAppearanceCatalog : DefaultTask() {
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val source: RegularFileProperty
 
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val tokens: RegularFileProperty
+
     @get:OutputDirectory
     abstract val assets: DirectoryProperty
 
     @TaskAction
     fun packageCatalog() {
         source.get().asFile.copyTo(assets.file("layout-v2.json").get().asFile, overwrite = true)
+        tokens.get().asFile.copyTo(assets.file("appearance-tokens.json").get().asFile, overwrite = true)
     }
 }
 
 val packageAppearanceCatalog by tasks.registering(PackageAppearanceCatalog::class) {
     source.set(rootProject.layout.projectDirectory.file("design/layout-v2.json"))
+    tokens.set(rootProject.layout.projectDirectory.file("design/tokens.json"))
     assets.set(layout.buildDirectory.dir("generated/appearanceAssets"))
 }
 
@@ -76,9 +82,11 @@ androidComponents.onVariants { variant ->
 tasks.withType<Test>().configureEach {
     val catalog = rootProject.layout.projectDirectory.file("design/layout-v2.json").asFile
     val cases = rootProject.layout.projectDirectory.file("design/parity/layout-v2-cases.json").asFile
-    inputs.files(catalog, cases).withPathSensitivity(PathSensitivity.RELATIVE)
+    val tokens = rootProject.layout.projectDirectory.file("design/tokens.json").asFile
+    inputs.files(catalog, cases, tokens).withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("qinghui.appearance.catalog", catalog.absolutePath)
     systemProperty("qinghui.appearance.cases", cases.absolutePath)
+    systemProperty("qinghui.appearance.tokens", tokens.absolutePath)
 }
 
 dependencies {

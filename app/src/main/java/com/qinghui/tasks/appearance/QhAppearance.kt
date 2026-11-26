@@ -73,16 +73,14 @@ internal data class QhControlAppearance(
     val radius: Dp? = null,
     val rhythm: AppearanceRhythm = AppearanceRhythm.Regular,
     val accent: QhAccent? = null,
-    private val compactPreset: Boolean = false,
+    val gap: Dp = 10.dp,
+    private val regularGap: Dp = gap,
 ) {
-    fun shape(default: Dp): RoundedCornerShape =
-        RoundedCornerShape(radius ?: if (compactPreset) (default - QhSpacing.xxs).coerceAtLeast(0.dp) else default)
+    fun corner(default: Dp): Dp = radius ?: default
 
-    fun space(default: Dp): Dp = when (rhythm) {
-        AppearanceRhythm.Compact -> (default - QhSpacing.xxs).coerceAtLeast(0.dp)
-        AppearanceRhythm.Regular -> default
-        AppearanceRhythm.Roomy -> default + QhSpacing.xxs
-    }
+    fun shape(default: Dp): RoundedCornerShape = RoundedCornerShape(corner(default))
+
+    fun space(default: Dp): Dp = (default + gap - regularGap).coerceAtLeast(0.dp)
 }
 
 @Immutable
@@ -110,7 +108,13 @@ internal class QhResolvedAppearance(
         accent = config.style(page).accent.resolvedAccent(),
         styles = QhRole.entries.associateWith { role ->
             val style = config.style(page, role.id)
-            QhControlAppearance(style.radius?.dp, style.rhythm ?: fallbackRhythm, style.accent.resolvedAccent(), compact)
+            QhControlAppearance(
+                radius = catalog.tokens.radius(role.id, config.preset, style.radius).dp,
+                rhythm = style.rhythm ?: fallbackRhythm,
+                accent = style.accent.resolvedAccent(),
+                gap = catalog.tokens.gap(config.preset, style.rhythm).dp,
+                regularGap = catalog.tokens.rhythmGap.getValue(AppearanceRhythm.Regular.id).dp,
+            )
         },
         layouts = config.layout(catalog, page),
         orders = catalog.scenes.filterValues { it.page == page }
@@ -189,3 +193,25 @@ internal fun QhAppearanceRoot(resolved: QhResolvedAppearance, content: @Composab
         content = content,
     )
 }
+
+@Composable
+internal fun qhMatrixUsesSections(): Boolean =
+    qhLayout(QhLayout.Matrix) == "sections" || androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.75f
+
+@Composable
+internal fun qhYearColumns(): Int =
+    if (qhLayout(QhLayout.Month) == "left" || androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f) 2 else 3
+
+@Composable
+internal fun qhBoardUsesSections(): Boolean = qhLayout(QhLayout.Board) == "sections"
+
+@Composable
+internal fun qhQuickUsesWideAction(): Boolean =
+    qhLayout(QhLayout.Quick) == "wide" || androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f
+
+@Composable
+internal fun qhConfirmationUsesStack(): Boolean =
+    qhLayout(QhLayout.Dialog) == "stack" || androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f
+
+@Composable
+internal fun qhMenuUsesBottom(): Boolean = qhLayout(QhLayout.Menupos) == "bottom"

@@ -1,5 +1,8 @@
 package com.qinghui.tasks
 
+import com.qinghui.tasks.appearance.qhQuickUsesWideAction
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhStyle
 import android.view.WindowManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -71,6 +74,7 @@ internal data class QuickAddDraft(
     val tagIdsJson: String,
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun QuickAddDialog(
     title: String,
@@ -206,6 +210,17 @@ internal fun QuickAddDialog(
         )
     }
 
+    val wideAction = qhQuickUsesWideAction()
+    val sheetStyle = qhStyle(QhRole.Sheet)
+    val inputStyle = qhStyle(QhRole.Input)
+    val corner = sheetStyle.corner(28.dp)
+    val addTask: @Composable (Modifier) -> Unit = { modifier ->
+        Button(
+            enabled = parsedTitle.title.isNotBlank() && !saving,
+            onClick = { onQuickAdd(buildDraft(createParsedTags = true)) },
+            modifier = modifier.testTag("quick-add-submit"),
+        ) { Text(if (saving) "添加中…" else "添加任务") }
+    }
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -233,7 +248,7 @@ internal fun QuickAddDialog(
             ) {
                 Column(
                     Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(sheetStyle.space(8.dp)),
                 ) {
                     Box(
                         Modifier.align(Alignment.CenterHorizontally).width(38.dp).height(4.dp)
@@ -252,7 +267,7 @@ internal fun QuickAddDialog(
                         singleLine = !largeFont,
                         minLines = 1,
                         maxLines = if (largeFont) 4 else 1,
-                        cursorBrush = SolidColor(Blue),
+                        cursorBrush = SolidColor(inputStyle.accent?.emphasis ?: Blue),
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 7.dp)
                             .testTag("quick-add-title")
                             .focusRequester(titleFocusRequester),
@@ -286,7 +301,7 @@ internal fun QuickAddDialog(
                         value = note,
                         onValueChange = { note = it.take(1000) },
                         textStyle = MaterialTheme.typography.bodyMedium.copy(color = Ink),
-                        cursorBrush = SolidColor(Blue),
+                        cursorBrush = SolidColor(inputStyle.accent?.emphasis ?: Blue),
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 5.dp)
                             .testTag("quick-add-description"),
                         minLines = 2,
@@ -305,10 +320,10 @@ internal fun QuickAddDialog(
                         allDay = selectedAllDay,
                     )
                     val selectedTags = tagOptions.filter { it.id in tagIds }
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalArrangement = Arrangement.Center,
                     ) {
                         QuickAddIconAction(
                             icon = Icons.Filled.CalendarMonth,
@@ -319,12 +334,13 @@ internal fun QuickAddDialog(
                                 "日程：$scheduleValue"
                             },
                             active = scheduleValue.isNotBlank(),
-                            modifier = Modifier.weight(1f).testTag("quick-add-schedule"),
+                            modifier = Modifier.widthIn(max = 132.dp).testTag("quick-add-schedule"),
                         ) {
                             focusManager.clearFocus(force = true)
                             keyboardController?.hide()
                             showDateTimeSheet = true
                         }
+                        if (!wideAction) addTask(Modifier)
                         Box {
                             QuickAddIconAction(
                                 icon = Icons.Filled.Flag,
@@ -468,13 +484,7 @@ internal fun QuickAddDialog(
                             }
                         }
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        Button(
-                            enabled = parsedTitle.title.isNotBlank() && !saving,
-                            onClick = { onQuickAdd(buildDraft(createParsedTags = true)) },
-                            shape = RoundedCornerShape(14.dp),
-                        ) { Text(if (saving) "添加中…" else "添加任务") }
-                    }
+                    if (wideAction) addTask(Modifier.fillMaxWidth())
                 }
             }
         }
@@ -565,14 +575,16 @@ internal fun QuickAddDialog(
 
 @Composable
 internal fun QuickAddActionChip(label: String, selected: Boolean, icon: ImageVector? = null, onClick: () -> Unit) {
-    val background = if (selected) BlueSoft else ControlSurface
-    val foreground = qhReadableContentColor(if (selected) BluePressed else MutedStrong, background)
+    val control = qhStyle(QhRole.Chip)
+    val shape = control.shape(20.dp)
+    val background = if (selected) control.accent?.soft ?: BlueSoft else ControlSurface
+    val foreground = qhReadableContentColor(if (selected) control.accent?.emphasis ?: BluePressed else MutedStrong, background)
     val interactionSource = remember { MutableInteractionSource() }
     val haptic = LocalHapticFeedback.current
     Surface(
         modifier = Modifier
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .clip(shape)
             .pressScale(interactionSource, pressedScale = 0.96f)
             .clickable(
                 interactionSource = interactionSource,
@@ -582,10 +594,10 @@ internal fun QuickAddActionChip(label: String, selected: Boolean, icon: ImageVec
                 onClick()
             },
         color = background,
-        shape = RoundedCornerShape(20.dp),
+        shape = shape,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = control.space(12.dp), vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -605,25 +617,26 @@ private fun QuickAddIconAction(
     value: String = "",
     onClick: () -> Unit,
 ) {
+    val style = qhStyle(QhRole.Icon)
     val interactionSource = remember { MutableInteractionSource() }
     Row(
         modifier = modifier
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+            .clip(style.shape(14.dp))
             .pressScale(interactionSource, pressedScale = 0.94f)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 onClick = onClick,
             )
-            .padding(horizontal = 7.dp, vertical = 8.dp),
+            .padding(horizontal = style.space(7.dp), vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             icon,
             contentDescription = contentDescription,
-            tint = tint ?: if (active) Blue else MutedStrong,
+            tint = style.accent?.emphasis ?: tint ?: if (active) Blue else MutedStrong,
             modifier = Modifier.size(22.dp),
         )
         if (value.isNotBlank()) {

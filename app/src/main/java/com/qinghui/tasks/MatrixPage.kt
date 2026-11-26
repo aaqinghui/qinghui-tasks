@@ -25,6 +25,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.qinghui.tasks.design.qhTopTitleAlign
+import com.qinghui.tasks.design.qhTopTitleColor
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskKanbanStatus
 
@@ -49,7 +51,7 @@ internal fun MatrixPageHeader(
                 Icon(Icons.Filled.Menu, contentDescription = "打开清单导航", tint = Ink)
             }
             Column(Modifier.weight(1f)) {
-                Text("矩阵", color = Ink, style = MaterialTheme.typography.headlineSmall)
+                Text("矩阵", Modifier.fillMaxWidth(), color = qhTopTitleColor(), textAlign = qhTopTitleAlign(), style = MaterialTheme.typography.headlineSmall)
                 Text(
                     "${tasks.size} 项待整理 · 高/中优先级重要 · 3 天内到期紧急",
                     color = Muted,
@@ -97,8 +99,7 @@ internal fun MatrixPageHeader(
             }
         }
         if (searchOpen) {
-            HeaderSearchField(query, onQueryChange, autoFocus = query.isBlank())
-            onGlobalSearch?.let { action -> SearchScopeControl(allLists = false) { if (it) action() } }
+            SearchInputAndScope(query, false, onQueryChange, onGlobalSearch?.let { action -> { all -> if (all) action() } })
         }
     }
 }

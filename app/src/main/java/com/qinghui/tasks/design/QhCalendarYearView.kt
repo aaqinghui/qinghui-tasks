@@ -1,5 +1,10 @@
 package com.qinghui.tasks.design
 
+import com.qinghui.tasks.appearance.qhYearColumns
+import com.qinghui.tasks.appearance.QhLayout
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhLayout
+import com.qinghui.tasks.appearance.qhStyle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -66,17 +71,19 @@ internal fun QhCalendarYearView(
     }
     val projection = remember(year, tasks) { projectYear(year, tasks) }
     val largeFont = LocalDensity.current.fontScale >= 1.5f
+    val dateStyle = qhStyle(QhRole.Date)
+    val left = qhLayout(QhLayout.Month) == "left"
     LazyVerticalGrid(
-        columns = GridCells.Fixed(if (largeFont) 2 else 3),
+        columns = GridCells.Fixed(qhYearColumns()),
         modifier = modifier.fillMaxSize().testTag("calendar-year-view"),
-        contentPadding = PaddingValues(horizontal = 13.dp, vertical = 7.dp),
+        contentPadding = PaddingValues(horizontal = 13.dp, vertical = dateStyle.space(7.dp)),
         horizontalArrangement = Arrangement.spacedBy(7.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         items((1..12).toList(), key = { it }) { month ->
             val monthValue = YearMonth.of(year, month)
             val selectedMonth = selected.year == year && selected.monthValue == month
-            val monthBackground = if (selectedMonth) BlueSoft else QinghuiSurface
+            val monthBackground = if (selectedMonth) dateStyle.accent?.soft ?: BlueSoft else QinghuiSurface
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -92,17 +99,18 @@ internal fun QhCalendarYearView(
                         )
                     },
                 color = monthBackground,
-                shape = RoundedCornerShape(QhRadius.button),
+                shape = dateStyle.shape(QhRadius.button),
                 border = BorderStroke(QhBorder.hairline, qhControlOutline(monthBackground, QinghuiCanvas)),
                 tonalElevation = 0.dp,
             ) {
                 Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 7.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = dateStyle.space(7.dp)),
                     verticalArrangement = Arrangement.spacedBy(3.dp),
+                    horizontalAlignment = if (left) androidx.compose.ui.Alignment.Start else androidx.compose.ui.Alignment.CenterHorizontally,
                 ) {
                     Text(
                         "${month}月",
-                        color = if (selectedMonth) qhReadableContentColor(Blue, BlueSoft) else Ink,
+                        color = if (selectedMonth) qhReadableContentColor(dateStyle.accent?.emphasis ?: Blue, monthBackground) else Ink,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -110,7 +118,7 @@ internal fun QhCalendarYearView(
                     )
                     Text(
                         "${projection.monthCounts[month]} 项",
-                        color = if (selectedMonth) qhReadableContentColor(Blue, BlueSoft) else MutedStrong,
+                        color = if (selectedMonth) qhReadableContentColor(dateStyle.accent?.emphasis ?: Blue, monthBackground) else MutedStrong,
                         style = MaterialTheme.typography.labelSmall,
                         maxLines = 1,
                     )

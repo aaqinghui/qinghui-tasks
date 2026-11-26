@@ -1,5 +1,9 @@
 package com.qinghui.tasks.design
 
+import com.qinghui.tasks.appearance.QhLayout
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhLayout
+import com.qinghui.tasks.appearance.qhStyle
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -7,6 +11,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -57,8 +64,13 @@ internal fun <T> QhBottomBar(
     includeNavigationBarInset: Boolean = true,
 ) {
     val haptic = LocalHapticFeedback.current
+    val style = qhStyle(QhRole.Nav)
+    val preferInline = qhLayout(QhLayout.Nav) == "inline"
+    val largeFont = LocalDensity.current.fontScale >= 1.5f
     Surface(modifier = modifier.fillMaxWidth(), color = QinghuiSurface) {
-        Column {
+        BoxWithConstraints {
+            val inline = preferInline && !largeFont && maxWidth >= 84.dp * items.size
+            Column {
             Box(
                 Modifier.fillMaxWidth().height(0.75.dp)
                     .background(Line.copy(alpha = 0.55f)),
@@ -66,7 +78,7 @@ internal fun <T> QhBottomBar(
             Row(
                 Modifier.fillMaxWidth()
                     .then(if (includeNavigationBarInset) Modifier.navigationBarsPadding() else Modifier)
-                    .height(QhControl.bottomBarHeight),
+                    .heightIn(min = QhControl.bottomBarHeight),
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
                 items.forEach { item ->
@@ -74,65 +86,63 @@ internal fun <T> QhBottomBar(
                     val interaction = remember(item.value) { MutableInteractionSource() }
                     val selectionSpec = if (isSelected) {
                         tween<Color>(QhMotion.Standard)
-                    } else {
+                      } else {
                         snap<Color>()
-                    }
+                      }
                     val indicator by animateColorAsState(
-                        targetValue = if (isSelected) BlueSoft else Color.Transparent,
+                        targetValue = if (isSelected) (style.accent?.soft ?: BlueSoft) else Color.Transparent,
                         animationSpec = selectionSpec,
                         label = "qh-bottom-indicator",
                     )
                     val foreground by animateColorAsState(
-                        targetValue = if (isSelected) Blue else Muted,
+                        targetValue = if (isSelected) (style.accent?.emphasis ?: Blue) else Muted,
                         animationSpec = selectionSpec,
                         label = "qh-bottom-foreground",
                     )
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .pressScale(interaction, pressedScale = 0.97f)
-                            .selectable(
-                                selected = isSelected,
-                                interactionSource = interaction,
-                                indication = null,
-                                role = Role.Tab,
-                            ) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onSelect(item.value)
-                            }
-                            .then(
-                                if (item.testTag.isNullOrBlank()) Modifier
-                                else Modifier.testTag(item.testTag),
-                            ),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
+                    val control = Modifier.weight(1f).heightIn(min = QhControl.bottomBarHeight)
+                        .pressScale(interaction, pressedScale = 0.97f)
+                        .selectable(isSelected, interactionSource = interaction, indication = null, role = Role.Tab) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelect(item.value)
+                          }
+                        .then(if (item.testTag.isNullOrBlank()) Modifier else Modifier.testTag(item.testTag))
+                    val label: @Composable () -> Unit = {
+                        Text(
+                            item.label, color = foreground, style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        )
+                      }
+                    val icon: @Composable () -> Unit = {
                         Box(
-                            modifier = Modifier
-                                .width(56.dp)
-                                .height(28.dp)
-                                .clip(RoundedCornerShape(QhRadius.pill))
-                                .background(indicator),
+                            Modifier.width(if (inline) 30.dp else 56.dp).height(28.dp)
+                                .clip(style.shape(QhRadius.pill)).background(indicator),
                             contentAlignment = Alignment.Center,
                         ) {
                             QhIcon(
-                                item.icon,
-                                contentDescription = item.label,
-                                tint = foreground,
+                                item.icon, contentDescription = null, tint = foreground,
                                 modifier = Modifier.width(22.dp).height(22.dp),
                             )
-                        }
-                        Spacer(Modifier.height(QhSpacing.xxs))
-                        Text(
-                            item.label,
-                            color = foreground,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            maxLines = 1,
-                        )
-                    }
-                }
+                          }
+                      }
+                    if (inline) {
+                        Row(
+                            control, horizontalArrangement = Arrangement.spacedBy(style.space(QhSpacing.xs), Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            icon()
+                            label()
+                          }
+                      } else {
+                        Column(
+                            control, horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(style.space(QhSpacing.xxs), Alignment.CenterVertically),
+                        ) {
+                            icon()
+                            label()
+                          }
+                      }
+                  }
+              }
             }
         }
     }

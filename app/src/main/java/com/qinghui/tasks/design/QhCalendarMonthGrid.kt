@@ -1,6 +1,14 @@
 package com.qinghui.tasks.design
 
+import com.qinghui.tasks.appearance.QhLayout
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhLayout
+import com.qinghui.tasks.appearance.qhStyle
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -169,7 +177,10 @@ internal fun QhCalendarDayCell(
     modifier: Modifier,
     onSelect: (String) -> Unit,
 ) {
-    val primary = Blue
+    val dateStyle = qhStyle(QhRole.Date)
+    val left = qhLayout(QhLayout.Month) == "left"
+    val primary = dateStyle.accent?.fill ?: Blue
+    val pill = dateStyle.shape(24.dp)
     val foreground = if (selected) qhAccentContentColor(primary) else if (inMonth) Ink else MutedStrong
     Column(
         modifier.testTag("month-day-$date").semantics(mergeDescendants = true) {
@@ -184,17 +195,18 @@ internal fun QhCalendarDayCell(
         ),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.fillMaxWidth().height(headingHeight), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.fillMaxWidth().height(headingHeight).padding(start = if (left) QhSpacing.xxs else 0.dp),
+            contentAlignment = if (left) Alignment.CenterStart else Alignment.Center,
+        ) {
             Box(
-                Modifier.size(if (headingHeight > 40.dp) 40.dp else 30.dp).drawWithCache {
-                    onDrawBehind {
-                        if (selected) {
-                            drawCircle(primary)
-                        } else if (today) {
-                            drawCircle(primary, style = androidx.compose.ui.graphics.drawscope.Stroke(1.25.dp.toPx()))
-                        }
-                    }
-                },
+                Modifier.size(dateStyle.space(if (headingHeight > 40.dp) 40.dp else 30.dp))
+                    .clip(pill)
+                    .then(when {
+                        selected -> Modifier.background(primary)
+                        today -> Modifier.border(QhBorder.focus, dateStyle.accent?.emphasis ?: Blue, pill)
+                        else -> Modifier
+                    }),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -230,18 +242,20 @@ internal fun QhCalendarTaskMarks(
     val largeFont = density.fontScale >= 1.5f
     val ink = Ink
     val muted = MutedStrong
-    val fallback = Green
-    val colors = remember(tasks, categories, fallback) {
+    val eventStyle = qhStyle(QhRole.Event)
+    val leftAligned = qhLayout(QhLayout.Month) == "left"
+    val fallback = eventStyle.accent?.fill ?: Green
+    val colors = remember(tasks, categories, fallback, eventStyle.accent) {
         val categoryColors = categories.associate { category ->
             category.id to runCatching {
                 Color(android.graphics.Color.parseColor(category.color))
             }.getOrDefault(fallback)
         }
-        tasks.map { categoryColors[it.categoryId] ?: fallback }
+        tasks.map { eventStyle.accent?.fill ?: categoryColors[it.categoryId] ?: fallback }
     }
     Box(modifier.clipToBounds().drawWithCache {
-        val gap = 0.75.dp.toPx()
-        val left = 1.dp.toPx()
+        val gap = eventStyle.space(QhSpacing.xxs).toPx() * 0.3f
+        val left = (if (leftAligned) QhSpacing.xxs else 1.dp).toPx()
         val barWidth = (size.width - 2 * left).coerceAtLeast(1f)
         val textSize = display.taskTextSize.sp.sp
         val lineHeight = (display.taskTextSize.sp + 1.5f).sp
@@ -278,7 +292,7 @@ internal fun QhCalendarTaskMarks(
                 repeat(if (schedule) maxOf(rendered.size, minOf(3, tasks.size)) else minOf(3, tasks.size)) { index ->
                     val tint = colors[index]
                     val dot = 5.dp.toPx()
-                    val dotX = size.width / 2 +
+                    val dotX = if (leftAligned) left + index * 9.dp.toPx() else size.width / 2 +
                         (index - (minOf(3, tasks.size) - 1) / 2f) * 9.dp.toPx() -
                         dot / 2
                     val x = mix(left, dotX, fraction)
@@ -294,7 +308,7 @@ internal fun QhCalendarTaskMarks(
                         tint.copy(alpha = mix(0.13f, 1f, fraction) * opacity),
                         Offset(x, y),
                         Size(width, height),
-                        CornerRadius(3.dp.toPx()),
+                        CornerRadius(eventStyle.corner(3.dp).toPx()),
                     )
                     if (fraction < 1f && index < rendered.size) {
                         drawRoundRect(

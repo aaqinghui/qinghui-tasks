@@ -10,7 +10,8 @@ import java.io.File
 
 class AppearanceCodecTest {
     private val catalogJson = File(requireNotNull(System.getProperty("qinghui.appearance.catalog"))).readText()
-    private val catalog = AppearanceCatalog.fromJson(catalogJson)
+    private val tokenJson = File(requireNotNull(System.getProperty("qinghui.appearance.tokens"))).readText()
+    private val catalog = AppearanceCatalog.fromJson(catalogJson, tokenJson)
     private val codec = AppearanceCodec(catalog)
     private val cases = JsonParser.parseString(File(requireNotNull(System.getProperty("qinghui.appearance.cases"))).readText()).asJsonObject
 
@@ -94,6 +95,18 @@ class AppearanceCodecTest {
         val example = JsonParser.parseString(catalogJson).asJsonObject["example"]
         assertEquals(20, codec.read(example.toString()).style("editor", "button").radius)
         assertTrue(catalog.scenes.values.all { it.page in catalog.pages })
+    }
+
+    @Test
+    fun sharedAppearanceTokensApplyPresetAndExplicitGeometry() {
+        assertEquals(catalog.roles.keys, catalog.tokens.roleRadius.keys)
+        assertEquals(12, catalog.tokens.radius("button", "calm"))
+        assertEquals(8, catalog.tokens.radius("button", "compact"))
+        assertEquals(20, catalog.tokens.radius("button", "calm", explicit = 20))
+        assertEquals(20, catalog.tokens.radius("button", "compact", explicit = 20))
+        assertEquals(6, catalog.tokens.gap("compact"))
+        assertEquals(10, catalog.tokens.gap("calm"))
+        assertEquals(14, catalog.tokens.gap("compact", AppearanceRhythm.Roomy))
     }
 
     @Test

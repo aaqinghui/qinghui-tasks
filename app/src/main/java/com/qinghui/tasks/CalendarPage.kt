@@ -1,5 +1,8 @@
 package com.qinghui.tasks
 
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhOrder
+import com.qinghui.tasks.appearance.qhStyle
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -26,6 +29,7 @@ import com.qinghui.tasks.design.QhCalendarMonthPager
 import com.qinghui.tasks.design.QhCalendarYearView
 import com.qinghui.tasks.design.QhTaskRow
 import com.qinghui.tasks.design.QhHorizontalDivider as HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -103,27 +107,44 @@ internal fun CalendarPageContent(
             previousAgendaContentKey = agendaContentKey
         }
     }
+    val monthOrder = qhOrder("calendar", listOf("summary", "grid"))
+    val agendaOrder = qhOrder("agenda", listOf("thursday", "friday"))
     Column(modifier.fillMaxSize()) {
         if (query.isBlank()) {
             when (calendarViewMode) {
-                CalendarViewMode.Month -> QhCalendarMonthPager(
-                    selectedDate = selectedDate,
-                    tasks = calendarScopedTasks,
-                    categories = categories,
-                    projects = projects,
-                    kanbanStatuses = kanbanStatuses,
-                    monthStyle = calendarMonthStyle,
-                    calendarDisplay = calendarDisplay,
-                    completedMode = completedMode,
-                    modifier = if (scheduleMonthMode) Modifier.weight(1f) else Modifier,
-                    onAddTask = onAddSlot,
-                    onExpansionChanged = onMonthDayExpansionChanged,
-                    onSelect = onDateSelect,
-                    onTaskToggle = onTaskToggle,
-                    onTaskEdit = onTaskEdit,
-                    onTaskQuickActions = onTaskQuickActions,
-                    onSkipOccurrence = onSkipOccurrence,
-                )
+                CalendarViewMode.Month -> for (slot in monthOrder) {
+                    androidx.compose.runtime.key(slot) {
+                        if (slot == "summary") {
+                            val pending = remember(currentTasks) { currentTasks.count { !it.completed } }
+                            val style = qhStyle(QhRole.Heading)
+                            Text(
+                                (if (scheduleMonthMode) "日程月历" else "简约月历") + " · $pending 项待完成",
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = style.space(6.dp)),
+                                color = style.accent?.emphasis ?: MutedStrong,
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        } else {
+                            QhCalendarMonthPager(
+                                selectedDate = selectedDate,
+                                tasks = calendarScopedTasks,
+                                categories = categories,
+                                projects = projects,
+                                kanbanStatuses = kanbanStatuses,
+                                monthStyle = calendarMonthStyle,
+                                calendarDisplay = calendarDisplay,
+                                completedMode = completedMode,
+                                modifier = if (scheduleMonthMode) Modifier.weight(1f) else Modifier,
+                                onAddTask = onAddSlot,
+                                onExpansionChanged = onMonthDayExpansionChanged,
+                                onSelect = onDateSelect,
+                                onTaskToggle = onTaskToggle,
+                                onTaskEdit = onTaskEdit,
+                                onTaskQuickActions = onTaskQuickActions,
+                                onSkipOccurrence = onSkipOccurrence,
+                            )
+                        }
+                    }
+                }
                 CalendarViewMode.Year -> AnimatedContent(
                     targetState = selectedDate.take(4),
                     modifier = Modifier.weight(1f),
@@ -221,6 +242,15 @@ internal fun CalendarPageContent(
                         }.eachCount(),
                     )
                 }
+                val shownActive = remember(active, agendaOrder, agendaMode, selectedDate, calendarRange.first) {
+                    if (!agendaMode || agendaOrder.first() == "thursday") active
+                    else {
+                        val (selected, other) = active.partition {
+                            calendarAgendaDate(it, calendarRange.first)?.toString() == selectedDate
+                        }
+                        other + selected
+                    }
+                }
                 LazyColumn(
                     state = agendaListState,
                     modifier = Modifier.fillMaxSize().background(Surface),
@@ -234,10 +264,10 @@ internal fun CalendarPageContent(
                     if (!agendaMode && active.isNotEmpty()) {
                         item { SectionHeading(calendarAgendaDateLabel(selectedDate), active.size, Blue) }
                     }
-                    itemsIndexed(active, key = { _, task -> task.id }) { index, task ->
+                    itemsIndexed(shownActive, key = { _, task -> task.id }) { index, task ->
                         if (agendaMode) {
                             val agendaDate = calendarAgendaDate(task, calendarRange.first)?.toString().orEmpty()
-                            val previousDate = active.getOrNull(index - 1)?.let {
+                            val previousDate = shownActive.getOrNull(index - 1)?.let {
                                 calendarAgendaDate(it, calendarRange.first)?.toString().orEmpty()
                             }
                             if (agendaDate != previousDate) {

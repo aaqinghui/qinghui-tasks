@@ -1,5 +1,7 @@
 package com.qinghui.tasks.design
 
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhStyle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -7,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -42,10 +45,13 @@ internal fun QhTaskCheckbox(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val haptic = LocalHapticFeedback.current
-    val resolvedTint = tint ?: Green
+    val style = qhStyle(QhRole.Check)
+    val shape = style.radius?.let(::RoundedCornerShape) ?: CircleShape
+    val resolvedTint = style.accent?.fill ?: tint ?: Green
+    val indicatorSize = style.space(innerSize)
     Box(
         modifier = modifier
-            .size(outerSize)
+            .size(outerSize.coerceAtLeast(QhControl.minTouch))
             .alpha(if (enabled) 1f else QhOpacity.Disabled)
             .graphicsLayer {
                 val scale = if (forcePressed) 0.82f else 1f
@@ -53,7 +59,7 @@ internal fun QhTaskCheckbox(
                 scaleY = scale
             }
             .pressScale(interaction, pressedScale = 0.82f, enabled = enabled)
-            .clip(CircleShape)
+            .clip(shape)
             .semantics { this.contentDescription = contentDescription }
             .toggleable(
                 value = checked,
@@ -69,13 +75,13 @@ internal fun QhTaskCheckbox(
     ) {
         Box(
             modifier = Modifier
-                .size(innerSize)
-                .clip(CircleShape)
+                .size(indicatorSize)
+                .clip(shape)
                 .background(if (checked || indeterminate) resolvedTint else Color.Transparent)
                 .border(
                     width = if (checked || indeterminate) 0.dp else QhBorder.focus,
                     color = if (checked || indeterminate) resolvedTint else qhControlOutline(adjacent, adjacent),
-                    shape = CircleShape,
+                    shape = shape,
                 ),
             contentAlignment = Alignment.Center,
         ) {
@@ -84,7 +90,7 @@ internal fun QhTaskCheckbox(
                     if (indeterminate) QhIcons.Filled.Remove else QhIcons.Filled.Check,
                     contentDescription = null,
                     tint = qhAccentContentColor(resolvedTint),
-                    modifier = Modifier.size(innerSize * 0.64f),
+                    modifier = Modifier.size(indicatorSize * 0.64f),
                 )
             }
         }

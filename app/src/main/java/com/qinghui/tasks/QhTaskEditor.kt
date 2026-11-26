@@ -1,5 +1,11 @@
 package com.qinghui.tasks
 
+import com.qinghui.tasks.appearance.QhAppearanceScene
+import com.qinghui.tasks.appearance.QhLayout
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhLayout
+import com.qinghui.tasks.appearance.qhOrder
+import com.qinghui.tasks.appearance.qhStyle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -127,7 +133,7 @@ internal fun QhTaskEditor(
     onProjectTagsChanged: (String, List<ProjectTag>) -> Unit,
     onSave: (QhTaskEditorResult) -> Unit,
     onDelete: (Task) -> Unit,
-) {
+) = QhAppearanceScene("editor") {
     var title by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.title ?: initialTitle) }
     var note by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.note ?: initialNote) }
     var checklistItems by remember(initialTask?.id) {
@@ -296,6 +302,23 @@ internal fun QhTaskEditor(
         )
     }
 
+    val actionsAtTop = qhLayout(QhLayout.Actions) == "top"
+    val order = qhOrder("editor", listOf("checklist", "schedule", "tags"))
+    val sheetStyle = qhStyle(QhRole.Sheet)
+    val inputStyle = qhStyle(QhRole.Input)
+    val corner = sheetStyle.corner(28.dp)
+    val saveAction: @Composable () -> Unit = {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            QhButton(
+                onClick = ::save,
+                enabled = title.isNotBlank() && !saving && validRepeatEnd && validDateRange,
+                modifier = Modifier.testTag("editor-save-task"),
+            ) { Text(if (saving) "保存中…" else "保存任务") }
+        }
+    }
     Dialog(
         onDismissRequest = {
             if (showAdvanced) showAdvanced = false else requestDismiss()
@@ -309,8 +332,8 @@ internal fun QhTaskEditor(
             Surface(
                 modifier = Modifier.fillMaxWidth().fillMaxHeight(0.95f)
                     .imePadding().navigationBarsPadding(),
-                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                color = Surface,
+                shape = RoundedCornerShape(topStart = corner, topEnd = corner),
+                color = sheetStyle.accent?.soft ?: Surface,
                 tonalElevation = 0.dp,
             ) {
                 Column(Modifier.fillMaxSize()) {
@@ -348,7 +371,7 @@ internal fun QhTaskEditor(
                             onAdvanced = { showAdvanced = true },
                         )
                     }
-                    HorizontalDivider(color = Line)
+                    if (actionsAtTop) saveAction()
                     if (showAdvanced) {
                         QhTaskEditorAdvancedContent(
                             modifier = Modifier.weight(1f),
@@ -396,50 +419,14 @@ internal fun QhTaskEditor(
                             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                                 .padding(horizontal = 18.dp, vertical = 4.dp),
                         ) {
-                            DateAndCompletionRow(
-                                completed = completed,
-                                canToggleCompletion = initialTask != null,
-                                date = date,
-                                time = time,
-                                dateLabel = editorDateLabel,
-                                timeLabel = timeLabel,
-                                onCompletedChange = { completed = it },
-                                onPickDate = {
-                                    showStartDatePicker = true
-                                },
-                                onPickTime = {
-                                    if (date.isBlank()) date = Task.today()
-                                    showStartTimePicker = true
-                                },
-                            )
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                QuickAddActionChip(
-                                    label = if (deadlineDate.isBlank()) "截止日" else "截止 ${editorDateLabel(deadlineDate)}",
-                                    selected = deadlineDate.isNotBlank(),
-                                    icon = Icons.Filled.CalendarMonth,
-                                    onClick = { showDeadlinePicker = true },
-                                )
-                                if (!isSingleOccurrence) {
-                                    QuickAddActionChip(
-                                        label = currentRepeatLabel,
-                                        selected = repeatEnabled,
-                                        icon = Icons.Filled.Repeat,
-                                        onClick = { showRepeatSettings = true },
-                                    )
-                                }
-                            }
                             BasicTextField(
                                 value = title,
                                 onValueChange = { title = it.take(200) },
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
+                                modifier = Modifier.fillMaxWidth().padding(vertical = inputStyle.space(6.dp))
                                     .focusRequester(titleFocusRequester)
                                     .testTag("editor-title"),
                                 textStyle = MaterialTheme.typography.titleLarge.copy(color = Ink),
-                                cursorBrush = SolidColor(Blue),
+                                cursorBrush = SolidColor(inputStyle.accent?.emphasis ?: Blue),
                                 minLines = 1,
                                 maxLines = 4,
                                 decorationBox = { innerTextField ->
@@ -458,9 +445,9 @@ internal fun QhTaskEditor(
                             BasicTextField(
                                 value = note,
                                 onValueChange = { note = it.take(1000) },
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                modifier = Modifier.fillMaxWidth().padding(vertical = inputStyle.space(6.dp)),
                                 textStyle = MaterialTheme.typography.bodyMedium.copy(color = Ink),
-                                cursorBrush = SolidColor(Blue),
+                                cursorBrush = SolidColor(inputStyle.accent?.emphasis ?: Blue),
                                 minLines = 2,
                                 maxLines = 5,
                                 decorationBox = { innerTextField ->
@@ -472,70 +459,102 @@ internal fun QhTaskEditor(
                                     }
                                 },
                             )
-                            if (checklistItems.isNotEmpty()) {
-                                Spacer(Modifier.height(6.dp))
-                                checklistItems.forEach { item ->
-                                    QhTaskEditorChecklistRow(
-                                        item = item,
-                                        autoFocus = pendingChecklistFocusId == item.id,
-                                        onFocused = { pendingChecklistFocusId = null },
-                                        onChange = { value ->
-                                            updateChecklist(
-                                                checklistItems.map {
-                                                    if (it.id == item.id) it.copy(title = value.take(300)) else it
+                            order.forEach { slot ->
+                                androidx.compose.runtime.key(slot) {
+                                    when (slot) {
+                                        "checklist" -> {
+                                            TextButton(onClick = ::addChecklistItem, modifier = Modifier.testTag("editor-add-checklist")) {
+                                                Icon(Icons.Filled.Checklist, contentDescription = "待办")
+                                                Text(if (checklistItems.isEmpty()) "待办" else "待办 ${checklistItems.size}")
+                                            }
+                                            checklistItems.forEach { item ->
+                                                QhTaskEditorChecklistRow(
+                                                    item = item,
+                                                    autoFocus = pendingChecklistFocusId == item.id,
+                                                    onFocused = { pendingChecklistFocusId = null },
+                                                    onChange = { value ->
+                                                        updateChecklist(
+                                                            checklistItems.map {
+                                                                if (it.id == item.id) it.copy(title = value.take(300)) else it
+                                                            },
+                                                        )
+                                                    },
+                                                    onToggle = { checked ->
+                                                        updateChecklist(
+                                                            checklistItems.map {
+                                                                if (it.id == item.id) it.copy(completed = checked) else it
+                                                            },
+                                                        )
+                                                    },
+                                                    onRemove = {
+                                                        updateChecklist(checklistItems.filterNot { it.id == item.id })
+                                                    },
+                                                )
+                                            }
+                                        }
+                                        "schedule" -> {
+                                            DateAndCompletionRow(
+                                                completed = completed,
+                                                canToggleCompletion = initialTask != null,
+                                                date = date,
+                                                time = time,
+                                                dateLabel = editorDateLabel,
+                                                timeLabel = timeLabel,
+                                                onCompletedChange = { completed = it },
+                                                onPickDate = {
+                                                    showStartDatePicker = true
+                                                },
+                                                onPickTime = {
+                                                    if (date.isBlank()) date = Task.today()
+                                                    showStartTimePicker = true
                                                 },
                                             )
-                                        },
-                                        onToggle = { checked ->
-                                            updateChecklist(
-                                                checklistItems.map {
-                                                    if (it.id == item.id) it.copy(completed = checked) else it
-                                                },
-                                            )
-                                        },
-                                        onRemove = {
-                                            updateChecklist(checklistItems.filterNot { it.id == item.id })
-                                        },
-                                    )
-                                }
-                            }
-                            if (tagIds.isNotEmpty()) {
-                                Spacer(Modifier.height(8.dp))
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    val selectedTags = selectedProject?.tags.orEmpty()
-                                    tagIds.forEach { tagId ->
-                                        val name = selectedTags.firstOrNull { it.id == tagId }?.name ?: tagId
-                                        CategoryChip("#$name", true) {
-                                            updateTagIds(tagIds - tagId)
+                                            FlowRow(
+                                                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                QuickAddActionChip(
+                                                    label = if (deadlineDate.isBlank()) "截止日" else "截止 ${editorDateLabel(deadlineDate)}",
+                                                    selected = deadlineDate.isNotBlank(),
+                                                    icon = Icons.Filled.CalendarMonth,
+                                                    onClick = { showDeadlinePicker = true },
+                                                )
+                                                if (!isSingleOccurrence) {
+                                                    QuickAddActionChip(
+                                                        label = currentRepeatLabel,
+                                                        selected = repeatEnabled,
+                                                        icon = Icons.Filled.Repeat,
+                                                        onClick = { showRepeatSettings = true },
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        "tags" -> {
+                                            TextButton(onClick = { showTagPicker = true }) {
+                                                Icon(Icons.Filled.Sell, contentDescription = "标签")
+                                                Text(if (tagIds.isEmpty()) "标签" else "标签 ${tagIds.size}")
+                                            }
+                                            FlowRow(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                            ) {
+                                                val selectedTags = selectedProject?.tags.orEmpty()
+                                                tagIds.forEach { tagId ->
+                                                    val name = selectedTags.firstOrNull { it.id == tagId }?.name ?: tagId
+                                                    CategoryChip("#$name", true) {
+                                                        updateTagIds(tagIds - tagId)
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
                             Spacer(Modifier.height(8.dp))
                         }
-                        QhTaskEditorToolbar(
-                            tagCount = tagIds.size,
-                            checklistCount = checklistItems.size,
-                            onTagClick = { showTagPicker = true },
-                            onChecklistClick = ::addChecklistItem,
-                        )
                     }
-                    HorizontalDivider(color = Line)
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.End,
-                    ) {
-                        QhButton(
-                            onClick = ::save,
-                            enabled = title.isNotBlank() && !saving,
-                            modifier = Modifier.testTag("editor-save-task"),
-                        ) {
-                            Text(if (saving) "保存中…" else "保存任务")
-                        }
-                    }
+                    if (!actionsAtTop) saveAction()
                 }
             }
         }

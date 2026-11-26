@@ -35,6 +35,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import com.qinghui.tasks.design.QhIcons as Icons
 import com.qinghui.tasks.design.QhAlertDialog as AlertDialog
 import com.qinghui.tasks.design.QhButton as Button
+import com.qinghui.tasks.appearance.QhAppearanceScene
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhStyle
 import com.qinghui.tasks.design.QhDrawer
 import com.qinghui.tasks.design.QhCalendarPageHeader
 import com.qinghui.tasks.design.QhEditCategoryDialog
@@ -398,6 +401,7 @@ private fun QinghuiApp(
     val calendarCategoryIds = remember(calendarCategoryFilter) {
         calendarCategoryFilter.split(',').map(String::trim).filter(String::isNotBlank).toSet()
     }
+    var matrixPriority by rememberSaveable { mutableStateOf("全部") }
     val calendarFilterActive = calendarCategoryIds.isNotEmpty() ||
         calendarProjectId != "全部" ||
         calendarTagId != "全部"
@@ -787,8 +791,11 @@ private fun QinghuiApp(
         calendarCategoryIds,
         calendarProjectId,
         calendarTagId,
+        matrixPriority,
     ) {
-        computeVisibleTasks(TaskTab.Matrix, matrixQuery)
+        computeVisibleTasks(TaskTab.Matrix, matrixQuery).let { visible ->
+            if (matrixPriority == "全部") visible else visible.filter { it.priority.wireValue == matrixPriority }
+        }
     }
     val calendarPageTasks = remember(
         tasks,
@@ -1031,22 +1038,34 @@ private fun QinghuiApp(
         }
     }
     BackHandler(enabled = organization.selecting, onBack = organization::exit)
+    fun sectionScene(section: MainSection): String = when (section) {
+        MainSection.Tasks -> when (taskTab) {
+            TaskTab.Today -> "today"
+            TaskTab.Inbox -> "inbox"
+            TaskTab.Upcoming -> "upcoming"
+            else -> "work"
+        }
+        MainSection.Matrix -> "matrix"
+        MainSection.Calendar -> "calendar"
+    }
     ModalNavigationDrawer(
         drawerState = drawerState,
         gesturesEnabled = !organization.selecting && !searchOpen &&
             !settingsShellState.navigation.isOpen &&
             !showCompletedTasks &&
             !showManagement && !planning.hasOpenPage && !templates.browsing,
-        drawerContent = {
+        drawerContent = { QhAppearanceScene("drawer") {
+            val style = qhStyle(QhRole.Drawer)
+            val corner = style.corner(24.dp)
             ModalDrawerSheet(
                 modifier = Modifier
                     .width(328.dp)
                     .fillMaxHeight(),
                 windowInsets = WindowInsets(0, 0, 0, 0),
-                drawerContainerColor = Surface,
+                drawerContainerColor = style.accent?.soft ?: Surface,
                 drawerContentColor = Ink,
                 drawerTonalElevation = 0.dp,
-                drawerShape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
+                drawerShape = RoundedCornerShape(topEnd = corner, bottomEnd = corner),
             ) {
                 Column(
                     Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
@@ -1120,7 +1139,7 @@ private fun QinghuiApp(
                     )
                 }
             }
-        },
+        } },
     ) {
     Scaffold(
         modifier = Modifier.hidePlanningPageBackground(planning.hasOpenPage || templates.browsing || globalSearchVisible),
@@ -1135,7 +1154,7 @@ private fun QinghuiApp(
             if (organization.selecting) {
                 TaskOrganizationActions(organization)
             } else if (visibleMainSections.size > 1) {
-                QhBottomBar(
+                QhAppearanceScene(sectionScene(mainSection)) { QhBottomBar(
                     items = visibleMainSections.map { section ->
                         QhBottomBarItem(
                             value = section,
@@ -1150,22 +1169,20 @@ private fun QinghuiApp(
                     },
                     selected = mainSection,
                     onSelect = ::navigateToSection,
-                )
+                ) }
             }
         },
         floatingActionButton = {
             if (!organization.selecting && (mainSection != MainSection.Calendar || !calendarDayExpanded)) {
-                FloatingActionButton(
+                QhAppearanceScene(sectionScene(mainSection)) { FloatingActionButton(
                     onClick = {
                         quickAddTitle = ""
                         quickAddSaving = false
                         showQuickAdd = true
                     },
-                    containerColor = Blue,
-                    shape = CircleShape,
                 ) {
                     Icon(Icons.Filled.Add, contentDescription = "添加任务")
-                }
+                } }
             }
         },
     ) { innerPadding ->
@@ -1188,7 +1205,7 @@ private fun QinghuiApp(
                     MainSection.Matrix -> matrixPageTasks
                     MainSection.Calendar -> if (calendarQuery.isEmpty()) calendarPageTasks else calendarSearchResults.orEmpty()
                 }
-                when (activeSection) {
+                QhAppearanceScene(sectionScene(activeSection)) { when (activeSection) {
                     MainSection.Tasks -> {
                     Column(Modifier.fillMaxSize()) {
                         if (organization.selecting) {
@@ -1292,7 +1309,7 @@ private fun QinghuiApp(
                             tasks = currentTasks,
                             query = searchText,
                             searchOpen = searchOpen && !globalSearchVisible && mainSection == activeSection && !drawerVisible,
-                            filterActive = calendarFilterActive,
+                            filterActive = calendarFilterActive || matrixPriority != "全部",
                             onOpenDrawer = { scope.launch { drawerState.open() } },
                             onToggleSearch = ::toggleSearch,
                             onQueryChange = ::updateSearchText,
@@ -1302,7 +1319,7 @@ private fun QinghuiApp(
                         pagePositions.SaveableStateProvider("matrix|${query.isNotBlank()}") {
                             MatrixBoard(
                                 tasks = currentTasks,
-                                contentKey = "$query|$calendarCategoryFilter|$calendarProjectId|$calendarTagId",
+                                contentKey = "$query|$calendarCategoryFilter|$calendarProjectId|$calendarTagId|$matrixPriority",
                                 onTaskClick = { requestTaskEdit(it) },
                                 modifier = Modifier.weight(1f),
                             )
@@ -1331,12 +1348,9 @@ private fun QinghuiApp(
                             onOpenDrawer = { scope.launch { drawerState.open() } },
                             onToggleSearch = ::toggleSearch,
                             searchContent = {
-                                HeaderSearchField(
-                                    query = searchText,
-                                    onQueryChange = ::updateSearchText,
-                                    autoFocus = searchText.isBlank(),
-                                )
-                                SearchScopeControl(allLists = false) { if (it) globalSearch.allLists = true }
+                                SearchInputAndScope(searchText, false, ::updateSearchText) { all ->
+                                    if (all) globalSearch.allLists = true
+                                }
                             },
                         )
                         pagePositions.SaveableStateProvider("calendar|$scopedSearch") {
@@ -1376,13 +1390,13 @@ private fun QinghuiApp(
                         }
                     }
                     }
-                }
+                } }
             }
         }
     }
     TaskOrganizationDialogs(organization, taskPageTasks, projects)
-    CalendarSchedulingDialogs(calendarScheduling)
-    if (showSortOptions) {
+    QhAppearanceScene("timeline") { CalendarSchedulingDialogs(calendarScheduling) }
+    if (showSortOptions) QhAppearanceScene(sectionScene(MainSection.Tasks)) {
         TaskSortDialog(
             selected = taskPageSort,
             allowManual = manualSortProject != null,
@@ -1395,7 +1409,7 @@ private fun QinghuiApp(
             onDismiss = { showSortOptions = false },
         )
     }
-    if (showCalendarDatePicker) {
+    if (showCalendarDatePicker) QhAppearanceScene("calendar") {
         val initial = runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() }
         QhDatePickerDialog(
             initialDate = initial,
@@ -1493,7 +1507,7 @@ private fun QinghuiApp(
         )
     }
 
-    if (showQuickAdd) {
+    if (showQuickAdd) QhAppearanceScene("quick") {
         QuickAddDialog(
             title = quickAddTitle,
             saving = quickAddSaving,
@@ -1593,7 +1607,7 @@ private fun QinghuiApp(
         onDelete = { deleteTaskNow(it, deleteSeries = false, closeEditor = true) },
     )
 
-    if (showTaskFilter) {
+    if (showTaskFilter) QhAppearanceScene(sectionScene(MainSection.Tasks)) {
         TaskFilterSheet(
             criteria = currentFilterCriteria,
             activeFilter = activeSavedFilter,
@@ -1641,13 +1655,15 @@ private fun QinghuiApp(
             },
         )
     }
-    if (showCalendarFilter) {
+    if (showCalendarFilter) QhAppearanceScene(if (mainSection == MainSection.Matrix) "filter" else "calendar") {
         CalendarFilterSheet(
             categories = categories,
             projects = projects,
             selectedCategoryIds = calendarCategoryIds,
             selectedProjectId = calendarProjectId,
             selectedTagId = calendarTagId,
+            matrixPriority = matrixPriority.takeIf { mainSection == MainSection.Matrix },
+            onPriorityApplied = { matrixPriority = it },
             onDismiss = { showCalendarFilter = false },
             onApply = { categoryIds, projectId, tagId ->
                 val normalizedCategories = if (
@@ -1665,7 +1681,7 @@ private fun QinghuiApp(
             },
         )
     }
-    if (showNewFilter) {
+    if (showNewFilter) QhAppearanceScene(sectionScene(MainSection.Tasks)) {
         TaskFilterSheet(
             criteria = TaskFilterCriteria(),
             activeFilter = null,
@@ -1826,7 +1842,7 @@ private fun QinghuiApp(
         refresh()
         requestSync(manual = false)
     }
-    PageTransition(visible = showManagement) {
+    PageTransition(visible = showManagement) { QhAppearanceScene("manage") {
         WorkspaceManagementScreen(
             projects = projects,
             categories = categories,
@@ -1865,8 +1881,8 @@ private fun QinghuiApp(
             onResolveOrganizer = planning::resolve,
             onRetryOrganizer = { requestSync(manual = true) },
         )
-    }
-    PageTransition(visible = showCompletedTasks) {
+    } }
+    PageTransition(visible = showCompletedTasks) { QhAppearanceScene("archive") {
         CompletedTasksArchiveScreen(
             tasks = tasks.filter { it.completed }.sortedByDescending { it.updatedAt },
             categories = categories,
@@ -1879,5 +1895,5 @@ private fun QinghuiApp(
             onSkipOccurrence = ::skipRepeatOccurrence,
         )
     }
-    }
+    } }
 }

@@ -1,10 +1,16 @@
 package com.qinghui.tasks
 
+import androidx.compose.ui.graphics.Color
+import com.qinghui.tasks.design.QhRadius
+import com.qinghui.tasks.appearance.qhBoardUsesSections
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhStyle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -171,7 +177,14 @@ internal fun ProjectBoard(
     val columns = remember(project.id, tasks, statuses) { projectBoardColumns(project.id, statuses, tasks) }
     val byColumn = remember(tasks) { tasksInManualOrder(tasks).groupBy { it.boardColumn() } }
     val drag = remember(project.id) { PlanningDrag() }
-    val targets = remember(project.id, columns) { mutableMapOf<String, Rect>() }
+    val sections = qhBoardUsesSections()
+    val targets = remember(project.id, columns, sections) { mutableMapOf<Pair<String, String?>, Rect>() }
+    val columnStyle = qhStyle(QhRole.Column)
+    val cardStyle = qhStyle(QhRole.Card)
+    val heading = qhStyle(QhRole.Heading)
+    val shape = columnStyle.shape(QhRadius.lg)
+    val cardShape = cardStyle.shape(QhRadius.lg)
+    val laneColor = columnStyle.accent?.soft ?: Surface
     var choosing by remember(project.id) { mutableStateOf<Task?>(null) }
     var repeating by remember(project.id) { mutableStateOf<Pair<Task, ProjectBoardColumn>?>(null) }
     var occurrenceDate by remember(project.id) { mutableStateOf<Pair<Task, ProjectBoardColumn>?>(null) }
@@ -182,66 +195,99 @@ internal fun ProjectBoard(
         else state.move(task, project.id, column)
     }
 
+    val card: @Composable (Task, Color) -> Unit = { task, adjacent ->
+        val background = cardStyle.accent?.soft ?: Surface
+        Surface(
+            modifier = Modifier.testTag("board-card-${task.id}").planningDrag(task, drag) { dragged, point ->
+                val occupied = targets.entries.firstOrNull { it.value.contains(point) }?.key?.first
+                columns.firstOrNull { it.id == occupied }?.let { move(dragged, it) }
+            },
+            shape = cardShape,
+            color = background,
+            border = BorderStroke(QhBorder.hairline, qhControlOutline(background, adjacent)),
+        ) {
+            Column {
+                QhTaskRow(
+                    task = task, categories = categories, projects = listOf(project), kanbanStatuses = statuses,
+                    referenceDate = Task.today(), onToggle = {
+                        val target = if (task.completed) "" else completedBoardColumn
+                        columns.firstOrNull { it.id == target }?.let { move(task, it) }
+                    },
+                    onEdit = { onTaskEdit(task) }, onSkipInstance = null, showDivider = false,
+                )
+                QhTextButton(onClick = { choosing = task }, enabled = !state.busy) { Text("移到…") }
+            }
+        }
+    }
+    val columnTitle: @Composable (ProjectBoardColumn, Color) -> Unit = { column, background ->
+        Text(column.name, color = heading.accent?.emphasis ?: Ink, style = MaterialTheme.typography.titleMedium)
+        Text(
+            "${byColumn[column.id].orEmpty().size} 项",
+            color = qhReadableContentColor(MutedStrong, background),
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+
     Column(modifier.fillMaxWidth()) {
         if (pendingColumns?.key?.kind == OrganizerKind.BoardColumns &&
             (pendingColumns.failure.isNotBlank() || pendingColumns.conflict != null)
         ) {
             OrganizerEditStatus(pendingColumns, onResolveColumns, showName = false)
         }
-        LazyRow(
-            modifier = Modifier.weight(1f).fillMaxWidth().testTag("project-board"),
-            contentPadding = PaddingValues(QhSpacing.sm),
-            horizontalArrangement = Arrangement.spacedBy(QhSpacing.sm),
-        ) {
-            items(columns, key = { it.id }) { column ->
-                DisposableEffect(column.id, targets) { onDispose { targets.remove(column.id) } }
-                val cards = byColumn[column.id].orEmpty()
-                val highlighted by remember(column, drag, targets) {
-                    derivedStateOf { column.available && drag.point?.let { targets[column.id]?.contains(it) } == true }
+        if (sections) {
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth().testTag("project-board"),
+                contentPadding = PaddingValues(QhSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(columnStyle.space(QhSpacing.xs)),
+            ) {
+                columns.forEach { column ->
+                    val cards = byColumn[column.id].orEmpty()
+                    item("column:${column.id}") {
+                        val target = column.id to null
+                        DisposableEffect(target) { onDispose { targets.remove(target) } }
+                        Column(
+                            Modifier.fillMaxWidth().onGloballyPositioned { targets[target] = it.boundsInRoot() }
+                                .background(laneColor, shape).padding(columnStyle.space(QhSpacing.sm))
+                                .testTag("board-column-${column.id}"),
+                        ) { columnTitle(column, laneColor) }
+                    }
+                    items(cards, key = { "card:${it.id}" }, contentType = { "card" }) { task ->
+                        val target = column.id to task.id
+                        DisposableEffect(target) { onDispose { targets.remove(target) } }
+                        Box(Modifier.fillMaxWidth().onGloballyPositioned { targets[target] = it.boundsInRoot() }) {
+                            card(task, laneColor)
+                        }
+                    }
                 }
-                val laneBackground = if (highlighted) BlueSoft else Surface
-                val laneShape = MaterialTheme.shapes.medium
-                val cardBorder = BorderStroke(QhBorder.hairline, qhControlOutline(Surface, laneBackground))
-                Column(
-                    Modifier.width(224.dp).fillMaxHeight()
-                        .onGloballyPositioned { targets[column.id] = it.boundsInRoot() }
-                        .background(laneBackground, laneShape)
-                        .border(QhBorder.hairline, qhStructuralLine(), laneShape)
-                        .padding(QhSpacing.sm)
-                        .testTag("board-column-${column.id}"),
-                ) {
-                    Text(column.name, color = Ink, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "${cards.size} 项",
-                        color = qhReadableContentColor(MutedStrong, laneBackground),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    LazyColumn(
-                        Modifier.weight(1f),
-                        horizontalAlignment = androidx.compose.ui.Alignment.Start,
-                        contentPadding = PaddingValues(top = QhSpacing.sm, bottom = QhSpacing.xl),
-                        verticalArrangement = Arrangement.spacedBy(QhSpacing.sm),
+            }
+        } else {
+            LazyRow(
+                modifier = Modifier.weight(1f).fillMaxWidth().testTag("project-board"),
+                contentPadding = PaddingValues(QhSpacing.sm),
+                horizontalArrangement = Arrangement.spacedBy(columnStyle.space(QhSpacing.sm)),
+            ) {
+                items(columns, key = { it.id }) { column ->
+                    val target = column.id to null
+                    DisposableEffect(target, targets) { onDispose { targets.remove(target) } }
+                    val highlighted by remember(column, drag, targets) {
+                        derivedStateOf { column.available && drag.point?.let { targets[target]?.contains(it) } == true }
+                    }
+                    val laneBackground = if (highlighted) columnStyle.accent?.soft ?: BlueSoft else laneColor
+                    Column(
+                        Modifier.width(224.dp).fillMaxHeight()
+                            .onGloballyPositioned { targets[target] = it.boundsInRoot() }
+                            .background(laneBackground, shape)
+                            .padding(columnStyle.space(QhSpacing.sm))
+                            .testTag("board-column-${column.id}"),
                     ) {
-                        items(cards, key = { it.id }) { card ->
-                            Surface(
-                                modifier = Modifier.testTag("board-card-${card.id}").planningDrag(card, drag) { task, point ->
-                                    columns.firstOrNull { targets[it.id]?.contains(point) == true }?.let { move(task, it) }
-                                },
-                                shape = laneShape,
-                                color = Surface,
-                                border = cardBorder,
-                            ) {
-                                Column {
-                                    QhTaskRow(
-                                        task = card, categories = categories, projects = listOf(project), kanbanStatuses = statuses,
-                                        referenceDate = Task.today(), onToggle = {
-                                            val target = if (card.completed) "" else completedBoardColumn
-                                            columns.firstOrNull { it.id == target }?.let { move(card, it) }
-                                        },
-                                        onEdit = { onTaskEdit(card) }, onSkipInstance = null, showDivider = false,
-                                    )
-                                    QhTextButton(onClick = { choosing = card }, enabled = !state.busy) { Text("移到…") }
-                                }
+                        columnTitle(column, laneBackground)
+                        LazyColumn(
+                            Modifier.weight(1f),
+                            contentPadding = PaddingValues(top = QhSpacing.sm, bottom = QhSpacing.xl),
+                            verticalArrangement = Arrangement.spacedBy(QhSpacing.sm),
+                        ) {
+                            items(byColumn[column.id].orEmpty(), key = { it.id }) { task ->
+                                card(task, laneBackground)
                             }
                         }
                     }

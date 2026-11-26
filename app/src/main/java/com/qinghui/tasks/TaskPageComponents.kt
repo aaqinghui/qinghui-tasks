@@ -1,5 +1,7 @@
 package com.qinghui.tasks
 
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhStyle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -130,11 +132,13 @@ internal fun TaskSectionRow(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    val style = qhStyle(QhRole.Card)
+    val radius = style.corner(18.dp)
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = Surface,
+        color = style.accent?.soft ?: Surface,
         shape = if (isLast) {
-            RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp)
+            RoundedCornerShape(bottomStart = radius, bottomEnd = radius)
         } else {
             RectangleShape
         },
@@ -144,12 +148,14 @@ internal fun TaskSectionRow(
 
 @Composable
 internal fun TaskSectionEmptyRow(text: String, modifier: Modifier = Modifier) {
+    val style = qhStyle(QhRole.Card)
+    val radius = style.corner(18.dp)
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = Surface,
-        shape = RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp),
+        color = style.accent?.soft ?: Surface,
+        shape = RoundedCornerShape(bottomStart = radius, bottomEnd = radius),
     ) {
-        Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 22.dp)) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = style.space(22.dp))) {
             Text(text, color = MutedStrong, style = MaterialTheme.typography.bodyMedium)
         }
     }

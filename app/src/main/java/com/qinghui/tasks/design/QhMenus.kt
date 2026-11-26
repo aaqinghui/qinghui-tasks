@@ -1,5 +1,7 @@
 package com.qinghui.tasks.design
 
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhStyle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Indication
 import androidx.compose.foundation.LocalIndication
@@ -45,8 +47,8 @@ internal fun QhDropdownMenu(
         properties = properties,
         border = border,
         scrollState = scrollState,
-        shape = RoundedCornerShape(QhRadius.lg),
-        containerColor = Surface,
+        shape = qhStyle(QhRole.Menu).shape(QhRadius.lg),
+        containerColor = qhStyle(QhRole.Menu).accent?.soft ?: Surface,
         tonalElevation = 0.dp,
         shadowElevation = 10.dp,
     ) {
@@ -65,18 +67,19 @@ internal fun QhDropdownMenuItem(
     interactionSource: MutableInteractionSource? = null,
     indication: Indication? = LocalIndication.current,
 ) {
+    val style = qhStyle(QhRole.Menu)
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 44.dp)
-            .clip(RoundedCornerShape(QhRadius.sm))
+            .heightIn(min = QhControl.minTouch)
+            .clip(style.shape(QhRadius.sm))
             .clickable(
                 interactionSource = interactionSource,
                 indication = indication,
                 enabled = enabled,
                 onClick = onClick,
             )
-            .padding(horizontal = QhSpacing.sm, vertical = QhSpacing.xs),
+            .padding(horizontal = QhSpacing.sm, vertical = style.space(QhSpacing.xs)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs),
     ) {

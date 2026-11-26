@@ -1,8 +1,22 @@
 package com.qinghui.tasks.design
 
+import com.qinghui.tasks.appearance.qhMenuUsesBottom
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhStyle
 import android.os.Build
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.awaitCancellation
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -112,8 +126,9 @@ internal fun QhMenu(
     val submenuEntryFocus = remember { FocusRequester() }
     val submenuBackFocus = remember { FocusRequester() }
     val openLevel = level.takeIf { enabled }
-    val accent = qhMenuAccent(if (openLevel == null) Surface else BlueSoft)
-    val buttonShape = RoundedCornerShape(QhRadius.md)
+    val menuStyle = qhStyle(QhRole.Menu)
+    val accent = qhMenuAccent(if (openLevel == null) Surface else menuStyle.accent?.soft ?: BlueSoft)
+    val buttonShape = qhStyle(QhRole.Icon).shape(QhRadius.md)
     val pageDensity = LocalDensity.current
     var buttonFocused by remember { mutableStateOf(false) }
     val keyboardMode = LocalInputModeManager.current.inputMode == InputMode.Keyboard
@@ -156,7 +171,7 @@ internal fun QhMenu(
                 .onFocusChanged { buttonFocused = it.isFocused }
                 .then(
                     when {
-                        openLevel != null -> Modifier.background(BlueSoft, buttonShape)
+                        openLevel != null -> Modifier.background(menuStyle.accent?.soft ?: BlueSoft, buttonShape)
                         keyboardMode && buttonFocused -> Modifier.border(QhBorder.focus, accent, buttonShape)
                         else -> Modifier
                     },
@@ -182,24 +197,15 @@ internal fun QhMenu(
             }
             val containerFocus = firstOption == null && submenu == null
             val scrollState = key(openLevel) { rememberScrollState() }
-            QhDropdownMenu(
-                expanded = true,
-                onDismissRequest = { close(restoreFocus = true) },
-                offset = DpOffset(-QhSpacing.xxs, QhSpacing.xxs),
-                border = BorderStroke(QhBorder.hairline, Line),
-                scrollState = scrollState,
-                properties = MenuPopupProperties,
-                modifier = Modifier
-                    .widthIn(min = QhControl.menuWidth, max = QhControl.menuMaxWidth)
-                    .onPreviewKeyEvent {
-                        val isBack = it.key == Key.Escape || (Build.VERSION.SDK_INT < 33 && it.key == Key.Back)
-                        if (isBack && it.type == KeyEventType.KeyUp) back()
-                        isBack
-                    }
-                    .then(if (containerFocus) Modifier.focusRequester(focus).focusable() else Modifier),
-            ) {
+            val pageKeys = Modifier.onPreviewKeyEvent {
+                val isBack = it.key == Key.Escape || (Build.VERSION.SDK_INT < 33 && it.key == Key.Back)
+                if (isBack && it.type == KeyEventType.KeyUp) back()
+                isBack
+            }.then(if (containerFocus) Modifier.focusRequester(focus).focusable() else Modifier)
+            val bottom = qhMenuUsesBottom()
+            val menuContent: @Composable () -> Unit = {
                 CompositionLocalProvider(LocalDensity provides pageDensity) {
-                    if (Build.VERSION.SDK_INT >= 33) QhMenuSystemBackHandler(onBack = ::back)
+                    if (!bottom && Build.VERSION.SDK_INT >= 33) QhMenuSystemBackHandler(onBack = ::back)
                     LaunchedEffect(openLevel) { focus.requestFocus() }
                     if (visibleSubmenu != null) {
                         QhMenuRow(
@@ -223,6 +229,42 @@ internal fun QhMenu(
                     }
                 }
             }
+            if (bottom) {
+                Dialog(
+                    onDismissRequest = ::back,
+                    properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+                ) {
+                    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                        Box(
+                            Modifier.matchParentSize().clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null, onClick = { close(restoreFocus = true) },
+                            ),
+                        )
+                        QhSheetSurface(
+                            Modifier.fillMaxWidth().heightIn(max = maxHeight * 0.86f)
+                                .navigationBarsPadding().pointerInput(Unit) { awaitCancellation() }
+                                .then(pageKeys).testTag("qh-menu-bottom"),
+                        ) {
+                            Column(Modifier.verticalScroll(scrollState).padding(horizontal = menuStyle.space(QhSpacing.xs))) {
+                                menuContent()
+                            }
+                        }
+                    }
+                }
+            } else {
+                QhDropdownMenu(
+                    expanded = true,
+                    onDismissRequest = { close(restoreFocus = true) },
+                    offset = DpOffset(-QhSpacing.xxs, QhSpacing.xxs),
+                    border = BorderStroke(QhBorder.hairline, Line),
+                    scrollState = scrollState,
+                    properties = MenuPopupProperties,
+                    modifier = Modifier.widthIn(min = QhControl.menuWidth, max = QhControl.menuMaxWidth)
+                        .then(pageKeys).testTag("qh-menu-anchor"),
+                ) { menuContent() }
+            }
+
         }
     }
 }
@@ -271,15 +313,17 @@ private fun QhMenuRow(
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
     val keyboardMode = LocalInputModeManager.current.inputMode == InputMode.Keyboard
-    val rowShape = RoundedCornerShape(QhRadius.sm)
+    val style = qhStyle(QhRole.Menu)
+    val soft = style.accent?.soft ?: BlueSoft
+    val rowShape = style.shape(QhRadius.sm)
     val showCheck = option.selected == true
     val showChevron = option.opensPanel && option.value != null
     val rowBackground = when {
-        pressed && showCheck -> Blue.copy(alpha = QhOpacity.Pressed).compositeOver(BlueSoft)
-        pressed || showCheck -> BlueSoft
-        else -> Surface
+        pressed && showCheck -> (style.accent?.fill ?: Blue).copy(alpha = QhOpacity.Pressed).compositeOver(soft)
+        pressed || showCheck -> soft
+        else -> Color.Transparent
     }
-    val accent = if (option.enabled) qhMenuAccent(rowBackground) else foreground
+    val accent = if (option.enabled) qhMenuAccent(rowBackground.compositeOver(Surface)) else foreground
     val chevron = if (LocalLayoutDirection.current == LayoutDirection.Ltr) {
         QhIcons.Filled.ChevronRight
     } else {
@@ -348,7 +392,7 @@ private fun QhMenuRow(
 
 @Composable
 private fun qhMenuAccent(background: Color): Color {
-    val brand = Blue.compositeOver(background)
+    val brand = (qhStyle(QhRole.Menu).accent?.emphasis ?: Blue).compositeOver(background)
     val tonedBrand = lerp(brand, Ink, 0.4f)
     return qhReadableColor(brand, background, qhReadableContentColor(tonedBrand, background))
 }

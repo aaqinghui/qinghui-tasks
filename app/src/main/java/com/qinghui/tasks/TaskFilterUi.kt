@@ -1,5 +1,11 @@
 package com.qinghui.tasks
 
+import com.qinghui.tasks.appearance.QhLayout
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhLayout
+import com.qinghui.tasks.appearance.qhStyle
+import com.qinghui.tasks.design.QhFilterSection as FilterSection
+import com.qinghui.tasks.design.QhFilterOption
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -120,6 +126,37 @@ internal fun TaskFilterSheet(
         includeCompleted = includeCompleted,
     )
 
+    val sheet = qhStyle(QhRole.Sheet)
+    val corner = sheet.corner(28.dp)
+    val atTop = qhLayout(QhLayout.Actions) == "top"
+    val actions: @Composable () -> Unit = {
+        HorizontalDivider(color = Line)
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            TextButton(onClick = {
+                projectId = "全部"
+                categoryId = "全部"
+                tagId = "全部"
+                priority = "全部"
+                dateScope = TaskFilterDateScope.All
+                includeCompleted = false
+            }) { Text("重置") }
+            Spacer(Modifier.weight(1f))
+            if (showSave) {
+                TextButton(onClick = onDismiss) { Text("取消") }
+                Button(
+                    enabled = name.isNotBlank(),
+                    onClick = { onSave(name.trim(), currentCriteria()) },
+                ) { Text("保存筛选器") }
+            } else {
+                TextButton(onClick = onDismiss) { Text("取消") }
+                Button(onClick = { onApply(currentCriteria()) }) { Text("应用") }
+            }
+        }
+    }
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -130,8 +167,8 @@ internal fun TaskFilterSheet(
         ) {
             Surface(
                 Modifier.fillMaxWidth().fillMaxHeight(0.84f).imePadding(),
-                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                color = Surface,
+                shape = RoundedCornerShape(topStart = corner, topEnd = corner),
+                color = sheet.accent?.soft ?: Surface,
                 tonalElevation = 0.dp,
             ) {
                 Column(Modifier.fillMaxSize()) {
@@ -152,7 +189,7 @@ internal fun TaskFilterSheet(
                             Icon(Icons.Filled.Close, contentDescription = "关闭筛选", tint = MutedStrong)
                         }
                     }
-                    HorizontalDivider(color = Line)
+                    if (atTop) actions()
                     Column(
                         Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -168,35 +205,35 @@ internal fun TaskFilterSheet(
                             )
                         }
                         FilterSection("清单") {
-                            CategoryChip("全部", projectId == "全部") { projectId = "全部" }
+                            QhFilterOption("全部", projectId == "全部") { projectId = "全部" }
                             projects.filterNot { it.archived }.forEach { project ->
-                                CategoryChip(projectDisplayName(project), projectId == project.id) { projectId = project.id }
+                                QhFilterOption(projectDisplayName(project), projectId == project.id) { projectId = project.id }
                             }
                         }
                         FilterSection("分类") {
-                            CategoryChip("全部", categoryId == "全部") { categoryId = "全部" }
+                            QhFilterOption("全部", categoryId == "全部") { categoryId = "全部" }
                             categories.forEach { category ->
-                                CategoryChip(category.name, categoryId == category.id) { categoryId = category.id }
+                                QhFilterOption(category.name, categoryId == category.id) { categoryId = category.id }
                             }
                         }
                         FilterSection("标签") {
-                            CategoryChip("全部", tagId == "全部") { tagId = "全部" }
+                            QhFilterOption("全部", tagId == "全部") { tagId = "全部" }
                             tagOptions.forEach { (id, label) ->
-                                CategoryChip("#$label", tagId == id) { tagId = id }
+                                QhFilterOption("#$label", tagId == id) { tagId = id }
                             }
                         }
                         FilterSection("优先级") {
-                            CategoryChip("全部", priority == "全部") { priority = "全部" }
+                            QhFilterOption("全部", priority == "全部") { priority = "全部" }
                             TaskPriority.entries.forEach { item ->
-                                CategoryChip(item.label, priority == item.wireValue) { priority = item.wireValue }
+                                QhFilterOption(item.label, priority == item.wireValue) { priority = item.wireValue }
                             }
                         }
                         FilterSection("日期") {
-                            CategoryChip("全部", dateScope == TaskFilterDateScope.All) {
+                            QhFilterOption("全部", dateScope == TaskFilterDateScope.All) {
                                 dateScope = TaskFilterDateScope.All
                             }
                             TaskFilterDateScope.entries.filterNot { it == TaskFilterDateScope.All }.forEach { scope ->
-                                CategoryChip(scope.title, dateScope == scope) { dateScope = scope }
+                                QhFilterOption(scope.title, dateScope == scope) { dateScope = scope }
                             }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -207,32 +244,7 @@ internal fun TaskFilterSheet(
                             Switch(checked = includeCompleted, onCheckedChange = { includeCompleted = it })
                         }
                     }
-                    HorizontalDivider(color = Line)
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        TextButton(onClick = {
-                            projectId = "全部"
-                            categoryId = "全部"
-                            tagId = "全部"
-                            priority = "全部"
-                            dateScope = TaskFilterDateScope.All
-                            includeCompleted = false
-                        }) { Text("重置") }
-                        Spacer(Modifier.weight(1f))
-                        if (showSave) {
-                            TextButton(onClick = onDismiss) { Text("取消") }
-                            Button(
-                                enabled = name.isNotBlank(),
-                                onClick = { onSave(name.trim(), currentCriteria()) },
-                            ) { Text("保存筛选器") }
-                        } else {
-                            TextButton(onClick = onDismiss) { Text("取消") }
-                            Button(onClick = { onApply(currentCriteria()) }) { Text("应用") }
-                        }
-                    }
+                    if (!atTop) actions()
                 }
             }
         }
@@ -249,20 +261,6 @@ internal fun TaskFilterSheet(
             },
             onDismiss = { confirmDelete = false },
         )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun FilterSection(title: String, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title, color = MutedStrong, style = MaterialTheme.typography.labelLarge)
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            content()
-        }
     }
 }
 

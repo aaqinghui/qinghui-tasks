@@ -42,6 +42,14 @@ import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.design.QhButton
 import com.qinghui.tasks.design.QhChip
+import com.qinghui.tasks.appearance.QhLayout
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhLayout
+import com.qinghui.tasks.appearance.qhOrder
+import com.qinghui.tasks.appearance.qhStyle
+import com.qinghui.tasks.data.TaskPriority
+import com.qinghui.tasks.design.QhFilterOption
+import com.qinghui.tasks.design.QhFilterSection as CalendarFilterSection
 import com.qinghui.tasks.design.QhHorizontalDivider
 import com.qinghui.tasks.design.QhIcon
 import com.qinghui.tasks.design.QhIconButton
@@ -60,10 +68,17 @@ internal fun CalendarFilterSheet(
     selectedTagId: String,
     onDismiss: () -> Unit,
     onApply: (Set<String>, String, String) -> Unit,
+    matrixPriority: String? = null,
+    onPriorityApplied: (String) -> Unit = {},
 ) {
     var categoryIds by remember(selectedCategoryIds) { mutableStateOf(selectedCategoryIds) }
     var projectId by remember(selectedProjectId) { mutableStateOf(selectedProjectId) }
     var tagId by remember(selectedTagId) { mutableStateOf(selectedTagId) }
+    var priority by remember(matrixPriority) { mutableStateOf(matrixPriority ?: "全部") }
+    val style = qhStyle(QhRole.Sheet)
+    val corner = style.corner(28.dp)
+    val atTop = qhLayout(QhLayout.Actions) == "top"
+    val order = qhOrder("filter", listOf("project", "tag", "priority"))
     val tagProjects = remember(projects, projectId) {
         if (projectId == "全部") projects else projects.filter { it.id == projectId }
     }
@@ -80,6 +95,7 @@ internal fun CalendarFilterSheet(
         categoryIds = emptySet()
         projectId = "全部"
         tagId = "全部"
+        priority = "全部"
     }
 
     Dialog(
@@ -92,8 +108,8 @@ internal fun CalendarFilterSheet(
         ) {
             Surface(
                 modifier = Modifier.fillMaxWidth().imePadding().testTag("calendar-filter-sheet"),
-                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                color = Surface,
+                shape = RoundedCornerShape(topStart = corner, topEnd = corner),
+                color = style.accent?.soft ?: Surface,
                 tonalElevation = 0.dp,
             ) {
                 SubcomposeLayout(Modifier.fillMaxWidth()) { constraints ->
@@ -154,7 +170,10 @@ internal fun CalendarFilterSheet(
                                 }
                                 Spacer(Modifier.weight(1f))
                                 QhButton(
-                                    onClick = { onApply(categoryIds, projectId, tagId) },
+                                    onClick = {
+                                        if (matrixPriority != null) onPriorityApplied(priority)
+                                        onApply(categoryIds, projectId, tagId)
+                                    },
                                     modifier = Modifier.testTag("calendar-filter-apply"),
                                 ) {
                                     Text("应用")
@@ -200,7 +219,9 @@ internal fun CalendarFilterSheet(
                                     )
                                 }
                             }
-                            CalendarFilterSection("清单") {
+                            for (slot in order) {
+                                when (slot) {
+                                    "project" -> CalendarFilterSection("清单") {
                                 CalendarFilterChip(
                                     label = "全部清单",
                                     selected = projectId == "全部",
@@ -224,7 +245,7 @@ internal fun CalendarFilterSheet(
                                     )
                                 }
                             }
-                            CalendarFilterSection("标签") {
+                                    "tag" -> CalendarFilterSection("标签") {
                                 CalendarFilterChip(
                                     label = "全部标签",
                                     selected = tagId == "全部",
@@ -247,31 +268,30 @@ internal fun CalendarFilterSheet(
                                     )
                                 }
                             }
+                                    "priority" -> if (matrixPriority != null) CalendarFilterSection("优先级") {
+                                        CalendarFilterChip("全部优先级", priority == "全部", { priority = "全部" })
+                                        TaskPriority.entries.forEach { option ->
+                                            CalendarFilterChip(option.label, priority == option.wireValue, { priority = option.wireValue })
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }.first().measure(Constraints(maxWidth = width, maxHeight = maxBodyHeight))
                     val sheetHeight = (header.height + body.height + footer.height)
                         .coerceAtMost(maxSheetHeight)
                     layout(width, sheetHeight) {
                         header.placeRelative(0, 0)
-                        body.placeRelative(0, header.height)
-                        footer.placeRelative(0, sheetHeight - footer.height)
+                        if (atTop) {
+                            footer.placeRelative(0, header.height)
+                            body.placeRelative(0, header.height + footer.height)
+                        } else {
+                            body.placeRelative(0, header.height)
+                            footer.placeRelative(0, sheetHeight - footer.height)
+                        }
                     }
                 }
             }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun CalendarFilterSection(title: String, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        Text(title, color = MutedStrong, style = MaterialTheme.typography.labelLarge)
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            content()
         }
     }
 }
@@ -283,10 +303,5 @@ private fun CalendarFilterChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    QhChip(
-        label = label,
-        selected = selected,
-        onClick = onClick,
-        modifier = modifier,
-    )
+    QhFilterOption(label, selected, modifier, onClick)
 }

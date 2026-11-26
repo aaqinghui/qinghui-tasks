@@ -1,5 +1,13 @@
 package com.qinghui.tasks
 
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import com.qinghui.tasks.appearance.QhAppearanceScene
+import com.qinghui.tasks.appearance.QhLayout
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhLayout
+import com.qinghui.tasks.appearance.qhOrder
+import com.qinghui.tasks.appearance.qhStyle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -7,6 +15,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -131,10 +142,17 @@ internal fun searchTasksAndOrganization(
 }
 
 @Composable
-internal fun SearchScopeControl(allLists: Boolean, adjacent: Color = Surface, onChange: (Boolean) -> Unit) {
+internal fun SearchScopeControl(
+    allLists: Boolean,
+    adjacent: Color = Surface,
+    modifier: Modifier = Modifier,
+    onChange: (Boolean) -> Unit,
+) {
+    val style = qhStyle(QhRole.Segment)
     Row(
-        Modifier.fillMaxWidth()
-            .padding(horizontal = QhSpacing.md, vertical = QhSpacing.xs)
+        modifier.fillMaxWidth()
+            .background(style.accent?.soft ?: ControlSurface, style.shape(QhRadius.md))
+            .padding(style.space(QhSpacing.xxs))
             .height(IntrinsicSize.Min)
             .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs),
@@ -159,6 +177,38 @@ internal fun SearchScopeControl(allLists: Boolean, adjacent: Color = Surface, on
 }
 
 @Composable
+internal fun SearchInputAndScope(
+    query: String,
+    allLists: Boolean,
+    onQuery: (String) -> Unit,
+    onScope: ((Boolean) -> Unit)?,
+) {
+    if (onScope == null) {
+        HeaderSearchField(query, onQuery, autoFocus = query.isBlank())
+        return
+    }
+    val preferInline = qhLayout(QhLayout.Search) == "inline"
+    val largeFont = LocalDensity.current.fontScale >= 1.5f
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (preferInline && !largeFont && maxWidth >= 350.dp) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = QhSpacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs),
+            ) {
+                HeaderSearchField(query, onQuery, autoFocus = query.isBlank(), modifier = Modifier.weight(1f), compact = true)
+                SearchScopeControl(allLists, Canvas, Modifier.width(154.dp), onScope)
+            }
+        } else {
+            Column {
+                HeaderSearchField(query, onQuery, autoFocus = query.isBlank())
+                SearchScopeControl(allLists, Canvas, Modifier.padding(horizontal = QhSpacing.md, vertical = QhSpacing.xs), onScope)
+            }
+        }
+    }
+}
+
+@Composable
 internal fun GlobalTaskSearchScreen(
     state: GlobalTaskSearchState,
     query: String,
@@ -169,7 +219,7 @@ internal fun GlobalTaskSearchScreen(
     onBack: () -> Unit,
     onTask: (Task) -> Unit,
     onProject: (TaskProject, ProjectTag?) -> Unit,
-) {
+) = QhAppearanceScene("search") {
     val keyword = query.trim()
     var result by remember(keyword, tasks, projects, statuses) {
         mutableStateOf<GlobalTaskSearchResults?>(null)
@@ -183,11 +233,10 @@ internal fun GlobalTaskSearchScreen(
         }
     }
     val projectsById = remember(projects) { projects.associateBy { it.id } }
-    val resultBorder = BorderStroke(QhBorder.hairline, qhControlOutline(Surface, Canvas))
+    val order = qhOrder("search", listOf("group1", "group2"))
     Column(Modifier.fillMaxSize().blockPlanningPageBackground().background(Canvas).navigationBarsPadding().imePadding()) {
         PlanningTopBar("搜索", onBack)
-        HeaderSearchField(query, onQuery, autoFocus = query.isBlank())
-        SearchScopeControl(allLists = state.allLists, adjacent = Canvas, onChange = { state.allLists = it })
+        SearchInputAndScope(query, state.allLists, onQuery) { state.allLists = it }
         val current = result
         when {
             query.isBlank() -> SearchMessage("输入任务、清单或标签名称")
@@ -200,37 +249,39 @@ internal fun GlobalTaskSearchScreen(
                 verticalArrangement = Arrangement.spacedBy(QhSpacing.xs),
                 modifier = Modifier.weight(1f).fillMaxWidth().testTag("global-search-results"),
             ) {
-                if (current.tasks.isNotEmpty()) {
-                    item("tasks") { SearchHeading("任务") }
-                    items(current.tasks, key = { "task:${it.id}" }, contentType = { "result" }) { task ->
-                        SearchResultRow(
-                            title = task.title,
-                            subtitle = projectsById[task.projectId]?.let(::projectDisplayName) ?: "未知清单",
-                            tag = "search-task-${task.id}",
-                            border = resultBorder,
-                        ) { onTask(task) }
-                    }
-                }
-                if (current.projects.isNotEmpty()) {
-                    item("lists") { SearchHeading("清单") }
-                    items(current.projects, key = { "project:${it.id}" }, contentType = { "result" }) { project ->
-                        SearchResultRow(
-                            title = projectDisplayName(project),
-                            subtitle = if (project.archived) "已归档" else "",
-                            tag = "search-project-${project.id}",
-                            border = resultBorder,
-                        ) { onProject(project, null) }
-                    }
-                }
-                if (current.tags.isNotEmpty()) {
-                    item("tags") { SearchHeading("标签") }
-                    items(current.tags, key = { (project, tag) -> "tag:${project.id}:${tag.id}" }, contentType = { "result" }) { (project, tag) ->
-                        SearchResultRow(
-                            title = "#${tag.name}",
-                            subtitle = projectDisplayName(project),
-                            tag = "search-tag-${project.id}-${tag.id}",
-                            border = resultBorder,
-                        ) { onProject(project, tag) }
+                for (slot in order) {
+                    if (slot == "group1") {
+                        if (current.tasks.isNotEmpty()) {
+                            item("tasks") { SearchHeading("任务") }
+                            items(current.tasks, key = { "task:${it.id}" }, contentType = { "result" }) { task ->
+                                SearchResultRow(
+                                    title = task.title,
+                                    subtitle = projectsById[task.projectId]?.let(::projectDisplayName) ?: "未知清单",
+                                    tag = "search-task-${task.id}",
+                                ) { onTask(task) }
+                            }
+                        }
+                        if (current.projects.isNotEmpty()) {
+                            item("lists") { SearchHeading("清单") }
+                            items(current.projects, key = { "project:${it.id}" }, contentType = { "result" }) { project ->
+                                SearchResultRow(
+                                    title = projectDisplayName(project),
+                                    subtitle = if (project.archived) "已归档" else "",
+                                    tag = "search-project-${project.id}",
+                                ) { onProject(project, null) }
+                            }
+                        }
+                    } else {
+                        if (current.tags.isNotEmpty()) {
+                            item("tags") { SearchHeading("标签") }
+                            items(current.tags, key = { (project, tag) -> "tag:${project.id}:${tag.id}" }, contentType = { "result" }) { (project, tag) ->
+                                SearchResultRow(
+                                    title = "#${tag.name}",
+                                    subtitle = projectDisplayName(project),
+                                    tag = "search-tag-${project.id}-${tag.id}",
+                                ) { onProject(project, tag) }
+                            }
+                        }
                     }
                 }
             }
@@ -242,8 +293,8 @@ internal fun GlobalTaskSearchScreen(
 private fun SearchHeading(title: String) {
     Text(
         title,
-        modifier = Modifier.padding(top = QhSpacing.xs).semantics { heading() },
-        color = Ink,
+        modifier = Modifier.padding(top = qhStyle(QhRole.Heading).space(QhSpacing.xs)).semantics { heading() },
+        color = qhStyle(QhRole.Heading).accent?.emphasis ?: Ink,
         style = MaterialTheme.typography.titleMedium,
     )
 }
@@ -259,14 +310,16 @@ private fun SearchMessage(message: String) {
 }
 
 @Composable
-private fun SearchResultRow(title: String, subtitle: String, tag: String, border: BorderStroke, onClick: () -> Unit) {
+private fun SearchResultRow(title: String, subtitle: String, tag: String, onClick: () -> Unit) {
+    val card = qhStyle(QhRole.Card)
+    val row = qhStyle(QhRole.Row)
     val chevron = if (LocalLayoutDirection.current == LayoutDirection.Ltr) QhIcons.Filled.ChevronRight
     else QhIcons.Filled.ChevronLeft
-    MaterialSurface(color = Surface, shape = RoundedCornerShape(QhRadius.button), border = border) {
+    MaterialSurface(color = card.accent?.soft ?: Surface, shape = card.shape(QhRadius.button)) {
         QhTextButton(
             onClick = onClick,
             modifier = Modifier.fillMaxWidth().testTag(tag),
-            contentPadding = PaddingValues(horizontal = QhSpacing.md, vertical = QhSpacing.sm),
+            contentPadding = PaddingValues(horizontal = QhSpacing.md, vertical = row.space(QhSpacing.sm)),
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(QhSpacing.xxs)) {
                 Text(title, color = Ink, style = MaterialTheme.typography.titleSmall)
@@ -278,7 +331,7 @@ private fun SearchResultRow(title: String, subtitle: String, tag: String, border
                 chevron,
                 contentDescription = null,
                 modifier = Modifier.padding(start = QhSpacing.xs),
-                tint = MutedStrong,
+                tint = row.accent?.emphasis ?: MutedStrong,
                 size = QhIconSize.sm,
             )
         }

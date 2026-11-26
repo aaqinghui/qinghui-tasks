@@ -1,5 +1,8 @@
 package com.qinghui.tasks
 
+import com.qinghui.tasks.appearance.qhOrder
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhStyle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -62,6 +65,9 @@ import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.TaskReorder
+import com.qinghui.tasks.design.qhTopTitleAlign
+import com.qinghui.tasks.design.qhTopTitleColor
+import com.qinghui.tasks.design.QhRowDivider
 import com.qinghui.tasks.data.isExternalCalendarTask
 
 @Composable
@@ -93,7 +99,9 @@ internal fun TaskPageHeader(
             Column(Modifier.weight(1f)) {
                 Text(
                     title,
-                    color = Ink,
+                    modifier = Modifier.fillMaxWidth(),
+                    color = qhTopTitleColor(),
+                    textAlign = qhTopTitleAlign(),
                     style = MaterialTheme.typography.headlineSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -134,8 +142,7 @@ internal fun TaskPageHeader(
             )
         }
         if (searchOpen) {
-            HeaderSearchField(query, onQueryChange, autoFocus = query.isBlank())
-            onGlobalSearch?.let { action -> SearchScopeControl(allLists = false) { if (it) action() } }
+            SearchInputAndScope(query, false, onQueryChange, onGlobalSearch?.let { action -> { all -> if (all) action() } })
         }
     }
 }
@@ -185,6 +192,8 @@ internal fun HeaderSearchField(
     query: String,
     onQueryChange: (String) -> Unit,
     autoFocus: Boolean = true,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
@@ -196,10 +205,10 @@ internal fun HeaderSearchField(
     OutlinedTextField(
         value = query,
         onValueChange = onQueryChange,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+        modifier = modifier.fillMaxWidth().padding(horizontal = if (compact) 0.dp else 16.dp, vertical = 8.dp)
             .focusRequester(focusRequester).testTag("header-search-input"),
         placeholder = { Text("搜索任务") },
-        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Muted) },
+        leadingIcon = if (compact) null else ({ Icon(Icons.Filled.Search, contentDescription = null, tint = Muted) }),
         trailingIcon = if (query.isNotBlank()) {
             {
                 IconButton(onClick = { onQueryChange("") }) {
@@ -217,7 +226,6 @@ internal fun HeaderSearchField(
                 keyboardController?.hide()
             },
         ),
-        shape = RoundedCornerShape(14.dp),
     )
 }
 
@@ -317,6 +325,44 @@ internal fun TaskPageContent(
             previousQuery = query
         }
     }
+    val scene = when (currentTab) {
+        TaskTab.Today -> "today"
+        TaskTab.Inbox -> "inbox"
+        TaskTab.Upcoming -> "upcoming"
+        else -> "work"
+    }
+    val order = qhOrder(scene, when (scene) {
+        "upcoming" -> listOf("tomorrow", "weekend")
+        "inbox" -> listOf("open", "done")
+        else -> listOf("group1", "group2")
+    })
+    val todayDate = remember(actualToday) { LocalDate.parse(actualToday) }
+    val activeSlots = remember(active, scene, todayDate, query, order, onManualReorder != null) {
+        when {
+            query.isNotBlank() || onManualReorder != null ->
+                mapOf(order.first { it != "done" && (scene != "today" || it != "group2") } to active)
+            scene == "work" -> {
+                val (todayRows, later) = active.partition { it.scheduleDate == actualToday }
+                mapOf("group1" to todayRows, "group2" to later)
+            }
+            scene == "upcoming" -> {
+                val tomorrow = todayDate.plusDays(1).toString()
+                active.groupBy { task ->
+                    val date = runCatching { LocalDate.parse(task.scheduleDate) }.getOrNull()
+                    when {
+                        task.scheduleDate == tomorrow -> "tomorrow"
+                        date?.dayOfWeek?.value in 6..7 -> "weekend"
+                        else -> "other"
+                    }
+                }
+            }
+            scene == "inbox" -> mapOf("open" to active)
+            else -> mapOf("group1" to active)
+        }
+    }
+    val completedSlot = when (scene) { "today" -> "group2"; "inbox" -> "done"; else -> "completed" }
+    val allSlots = order + (if (scene == "upcoming") listOf("other") else emptyList()) +
+        (if (completedSlot == "completed") listOf(completedSlot) else emptyList())
     Box(modifier.fillMaxWidth().clipToBounds()) {
         LazyColumn(
             state = listState,
@@ -360,57 +406,72 @@ internal fun TaskPageContent(
                 }
                 item { Spacer(Modifier.height(12.dp)) }
             }
-            item {
-                TaskSectionHeader(
-                    title = sectionTitle,
-                    count = active.size,
-                    accentColor = Blue,
-                    hasRowsBelow = active.isNotEmpty(),
-                )
-            }
-            if (active.isEmpty()) {
-                item {
-                    TaskSectionEmptyRow(
-                        text = if (currentTab == TaskTab.Today) "这一天没有安排" else "当前没有待办任务",
-                    )
-                }
-            }
-            itemsIndexed(active, key = { _, task -> task.id }) { index, task ->
-                TaskSectionRow(
-                    isLast = index == active.lastIndex,
-                    modifier = Modifier.animateItem(),
-                ) {
-                    TaskPageRow(
-                        task = task,
-                        categories = categories,
-                        projects = projects,
-                        kanbanStatuses = kanbanStatuses,
-                        referenceDate = actualToday,
-                        actions = rowActions,
-                        organization = organization,
-                        manualDrag = manualDrag,
-                        showDivider = index != active.lastIndex,
-                    )
-                }
-            }
-            if (completed.isNotEmpty() && completedMode != CompletedTasksMode.Hide) {
-                item { Spacer(Modifier.height(12.dp)) }
-                val completedCollapsible = completedMode == CompletedTasksMode.Collapse
-                val showCompleted = completedExpanded || completedMode == CompletedTasksMode.Show
-                item {
-                    TaskSectionHeader(
-                        title = "已完成",
-                        count = completed.size,
-                        accentColor = Green,
-                        expanded = if (completedCollapsible) completedExpanded else null,
-                        onToggle = if (completedCollapsible) ({ completedExpanded = !completedExpanded }) else null,
-                        hasRowsBelow = showCompleted,
-                    )
-                }
-                if (showCompleted) {
-                    itemsIndexed(completed, key = { _, task -> task.id }) { index, task ->
+            for (slot in allSlots) {
+                if (slot == completedSlot) {
+                    if (completed.isNotEmpty() && completedMode != CompletedTasksMode.Hide) {
+                        item("completed-space") { Spacer(Modifier.height(12.dp)) }
+                        val completedCollapsible = completedMode == CompletedTasksMode.Collapse
+                        val showCompleted = completedExpanded || completedMode == CompletedTasksMode.Show
+                        item {
+                            TaskSectionHeader(
+                                title = "已完成",
+                                count = completed.size,
+                                accentColor = Green,
+                                expanded = if (completedCollapsible) completedExpanded else null,
+                                onToggle = if (completedCollapsible) ({ completedExpanded = !completedExpanded }) else null,
+                                hasRowsBelow = showCompleted,
+                            )
+                        }
+                        if (showCompleted) {
+                            itemsIndexed(completed, key = { _, task -> task.id }) { index, task ->
+                                TaskSectionRow(
+                                    isLast = index == completed.lastIndex,
+                                    modifier = Modifier.animateItem(),
+                                ) {
+                                    TaskPageRow(
+                                        task = task,
+                                        categories = categories,
+                                        projects = projects,
+                                        kanbanStatuses = kanbanStatuses,
+                                        referenceDate = actualToday,
+                                        actions = rowActions,
+                                        organization = organization,
+                                        manualDrag = manualDrag,
+                                        showDivider = index != completed.lastIndex,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    val groupRows = activeSlots[slot].orEmpty()
+                    if (groupRows.isEmpty() && !(scene == "today" && slot == "group1")) continue
+                    val groupTitle = when {
+                        query.isNotBlank() || onManualReorder != null -> sectionTitle
+                        scene == "work" && slot == "group1" -> "今天"
+                        scene == "work" && slot == "group2" -> "稍后"
+                        scene == "upcoming" && slot == "tomorrow" -> calendarAgendaDateLabel(todayDate.plusDays(1).toString())
+                        scene == "upcoming" && slot == "weekend" -> "周末"
+                        else -> sectionTitle
+                    }
+                    item("active-header-$slot") {
+                        TaskSectionHeader(
+                            title = groupTitle,
+                            count = groupRows.size,
+                            accentColor = Blue,
+                            hasRowsBelow = groupRows.isNotEmpty(),
+                        )
+                    }
+                    if (groupRows.isEmpty()) {
+                        item {
+                            TaskSectionEmptyRow(
+                                text = if (currentTab == TaskTab.Today) "这一天没有安排" else "当前没有待办任务",
+                            )
+                        }
+                    }
+                    itemsIndexed(groupRows, key = { _, task -> task.id }) { index, task ->
                         TaskSectionRow(
-                            isLast = index == completed.lastIndex,
+                            isLast = index == groupRows.lastIndex,
                             modifier = Modifier.animateItem(),
                         ) {
                             TaskPageRow(
@@ -422,7 +483,7 @@ internal fun TaskPageContent(
                                 actions = rowActions,
                                 organization = organization,
                                 manualDrag = manualDrag,
-                                showDivider = index != completed.lastIndex,
+                                showDivider = index != groupRows.lastIndex,
                             )
                         }
                     }
@@ -480,7 +541,7 @@ private fun TaskPageRow(
                 row(Modifier.weight(1f), false)
                 TaskManualDragHandle(task, manualDrag)
             }
-            if (showDivider) HorizontalDivider()
+            if (showDivider) QhRowDivider()
         }
     }
 }

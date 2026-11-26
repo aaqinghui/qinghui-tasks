@@ -1,6 +1,8 @@
 package com.qinghui.tasks.design
 
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhStyle
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
@@ -38,12 +40,15 @@ internal fun QhOutlinedTextField(
     singleLine: Boolean = false,
     minLines: Int = 1,
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
-    shape: Shape = RoundedCornerShape(QhRadius.input),
+    shape: Shape = qhStyle(QhRole.Input).shape(QhRadius.input),
 ) {
+    val style = qhStyle(QhRole.Input)
+    val accent = style.accent?.emphasis ?: Blue
+    val field = style.accent?.soft ?: ControlSurface
     androidx.compose.material3.OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier,
+        modifier = modifier.heightIn(min = style.space(56.dp)),
         enabled = enabled,
         readOnly = readOnly,
         textStyle = MaterialTheme.typography.bodyLarge,
@@ -64,15 +69,15 @@ internal fun QhOutlinedTextField(
             focusedTextColor = Ink,
             unfocusedTextColor = Ink,
             disabledTextColor = Muted,
-            focusedContainerColor = ControlSurface,
-            unfocusedContainerColor = ControlSurface,
+            focusedContainerColor = field,
+            unfocusedContainerColor = field,
             disabledContainerColor = ControlSurface.copy(alpha = 0.72f),
-            cursorColor = Blue,
-            focusedBorderColor = Blue,
-            unfocusedBorderColor = Line.copy(alpha = 0.9f),
+            cursorColor = accent,
+            focusedBorderColor = accent,
+            unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
             disabledBorderColor = Line.copy(alpha = 0.55f),
             errorBorderColor = HighRed,
-            focusedLabelColor = qhReadableContentColor(Blue, ControlSurface),
+            focusedLabelColor = qhReadableContentColor(accent, field),
             unfocusedLabelColor = MutedStrong,
             focusedPlaceholderColor = MutedStrong,
             unfocusedPlaceholderColor = MutedStrong,

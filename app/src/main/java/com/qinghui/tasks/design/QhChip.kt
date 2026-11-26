@@ -1,6 +1,7 @@
 package com.qinghui.tasks.design
 
-import androidx.compose.foundation.BorderStroke
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhStyle
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -51,37 +52,33 @@ internal fun QhChip(
     forcePressed: Boolean = false,
     adjacent: Color = QinghuiSurface,
     leading: (@Composable () -> Unit)? = null,
+    allowWrap: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val haptic = LocalHapticFeedback.current
-    val shape = RoundedCornerShape(QhRadius.chip)
     val singleChoice = variant == QhChipVariant.SingleChoice
-    val selectedBackground = when (variant) {
+    val style = qhStyle(if (singleChoice) QhRole.Segment else QhRole.Chip)
+    val shape = style.shape(QhRadius.chip)
+    val accent = style.accent?.emphasis ?: accentColor
+    val selectedBackground = style.accent?.soft ?: when (variant) {
         QhChipVariant.Filter, QhChipVariant.SingleChoice -> BlueSoft
         QhChipVariant.Category -> accentColor.copy(alpha = 0.13f)
         QhChipVariant.Priority -> accentColor.copy(alpha = 0.12f)
     }
     val background = when {
         selected -> selectedBackground
-        singleChoice -> QinghuiSurface
+        singleChoice -> Color.Transparent
         else -> ControlSurface
     }
     val preferredForeground = when {
-        selected -> accentColor
+        selected -> accent
         variant == QhChipVariant.Priority -> HighRed.copy(alpha = 0.78f)
         else -> MutedStrong
     }
     val foreground = qhReadableContentColor(
-        if (singleChoice) preferredForeground.compositeOver(background) else preferredForeground,
-        background,
+        preferredForeground,
+        background.compositeOver(adjacent),
     )
-    val border = if (singleChoice) {
-        val outline = if (selected) qhControlOutline(background, adjacent, accentColor)
-        else qhControlOutline(background, adjacent)
-        BorderStroke(if (selected) QhBorder.selected else QhBorder.hairline, outline)
-    } else {
-        null
-    }
     Surface(
         modifier = modifier
             .heightIn(min = QhControl.minTouch)
@@ -105,12 +102,11 @@ internal fun QhChip(
             },
         color = background,
         shape = shape,
-        border = border,
     ) {
         Row(
             modifier = Modifier.padding(
-                if (singleChoice) PaddingValues(horizontal = QhSpacing.xs, vertical = QhSpacing.xxs)
-                else PaddingValues(horizontal = QhSpacing.sm + 2.dp),
+                if (singleChoice) PaddingValues(horizontal = style.space(QhSpacing.xs), vertical = QhSpacing.xxs)
+                else PaddingValues(horizontal = style.space(QhSpacing.sm + 2.dp)),
             ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(
@@ -130,7 +126,7 @@ internal fun QhChip(
                     color = foreground,
                     style = MaterialTheme.typography.labelLarge,
                     textAlign = if (singleChoice) TextAlign.Center else TextAlign.Start,
-                    maxLines = if (singleChoice) Int.MAX_VALUE else 1,
+                    maxLines = if (singleChoice || allowWrap) Int.MAX_VALUE else 2,
                 )
             }
         }

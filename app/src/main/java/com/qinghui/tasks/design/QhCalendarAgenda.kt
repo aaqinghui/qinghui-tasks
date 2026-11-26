@@ -1,5 +1,10 @@
 package com.qinghui.tasks.design
 
+import com.qinghui.tasks.Line
+import com.qinghui.tasks.appearance.QhLayout
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhLayout
+import com.qinghui.tasks.appearance.qhStyle
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -44,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -352,7 +358,8 @@ private fun QhCalendarTimeline(
         mutableStateOf(LocalTime.now().hour !in 7..20)
     }
     val hours = if (showFullDay) 0..23 else 7..20
-    val hourHeight = if (largeFont) 96.dp else 54.dp
+    val timeStyle = qhStyle(QhRole.Time)
+    val hourHeight = qhTimelineHourHeight(largeFont)
     val allDayHeight = if (largeFont) 120.dp else 76.dp
     val dateHeaderHeight = if (largeFont) 44.dp else 32.dp
     val labelWidth = if (largeFont) 70.dp else 54.dp
@@ -365,8 +372,8 @@ private fun QhCalendarTimeline(
     val horizontalScrollState = rememberScrollState()
     val verticalScrollState = rememberScrollState()
     val showNowIndicator = today in dates && now.hour in hours
-    val timelineRed = HighRed
-    val timelineLine = qhControlOutline(Surface, Surface)
+    val timelineRed = timeStyle.accent?.emphasis ?: HighRed
+    val timelineLine = qhStyle(QhRole.Line).accent?.emphasis?.copy(alpha = 0.4f) ?: Line
     val currentTimeOffset = if (showNowIndicator) {
         (if (dayCount > 1) dateHeaderHeight else 0.dp) +
             allDayHeight +
@@ -376,7 +383,7 @@ private fun QhCalendarTimeline(
         0.dp
     }
     val density = LocalDensity.current
-    LaunchedEffect(startDate, dayCount, showNowIndicator) {
+    LaunchedEffect(startDate, dayCount, showNowIndicator, hourHeight) {
         if (showNowIndicator) {
             val targetOffset = with(density) {
                 (currentTimeOffset - 120.dp).coerceAtLeast(0.dp).roundToPx()
@@ -423,7 +430,7 @@ private fun QhCalendarTimeline(
                             .padding(top = 4.dp, end = 7.dp),
                         contentAlignment = Alignment.TopEnd,
                     ) {
-                        Text("%02d:00".format(hour), color = MutedStrong, style = MaterialTheme.typography.labelSmall)
+                        Text("%02d:00".format(hour), color = timeStyle.accent?.emphasis ?: MutedStrong, style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
@@ -432,7 +439,8 @@ private fun QhCalendarTimeline(
                     if (fitColumns) Modifier else Modifier.horizontalScroll(horizontalScrollState),
                 ).then(
                     if (showNowIndicator) {
-                        Modifier.drawBehind {
+                        Modifier.drawWithContent {
+                            drawContent()
                             val y = currentTimeOffset.toPx()
                             drawLine(timelineRed, Offset(0f, y), Offset(size.width, y), 1.2.dp.toPx())
                             drawCircle(timelineRed, radius = 3.5.dp.toPx(), center = Offset(3.5.dp.toPx(), y))
@@ -550,9 +558,11 @@ private fun QhCalendarTaskChip(
         TaskPriority.LOW -> Blue
         TaskPriority.NONE -> Green
     }
-    val shape = RoundedCornerShape(QhRadius.sm)
-    val background = color.copy(alpha = 0.14f).compositeOver(Surface)
-    val outline = qhControlOutline(background, Surface, color)
+    val style = qhStyle(QhRole.Event)
+    val tint = style.accent?.fill ?: color
+    val shape = style.shape(QhRadius.sm)
+    val background = tint.copy(alpha = 0.14f).compositeOver(Surface)
+    val outline = qhControlOutline(background, Surface, tint)
     Text(
         task.title,
         modifier = Modifier.fillMaxWidth().clip(shape)
@@ -561,7 +571,7 @@ private fun QhCalendarTaskChip(
             .background(background)
             .border(QhBorder.hairline, outline, shape)
             .clickable { onClick(task) }
-            .padding(horizontal = 5.dp, vertical = 4.dp),
+            .padding(horizontal = style.space(5.dp), vertical = 4.dp),
         color = Ink,
         fontSize = if (largeFont) 12.sp else 11.sp,
         lineHeight = if (largeFont) 16.sp else 13.sp,
@@ -607,5 +617,16 @@ private fun CalendarDropPreview(drag: PlanningDrag, target: TimelineDropTarget, 
             "安排到 ${destination.toLocalDate()} ${destination.format(scheduleClock)}",
             color = Blue, modifier = Modifier.padding(QhSpacing.sm),
         )
+    }
+}
+
+@Composable
+internal fun qhTimelineHourHeight(largeFont: Boolean): androidx.compose.ui.unit.Dp {
+    val dense = qhLayout(QhLayout.Timeline) == "dense"
+    return when {
+        largeFont && dense -> 76.dp
+        largeFont -> 96.dp
+        dense -> 48.dp
+        else -> 60.dp
     }
 }

@@ -1,6 +1,12 @@
 package com.qinghui.tasks.design
 
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.qinghui.tasks.appearance.qhConfirmationUsesStack
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhStyle
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -20,15 +26,22 @@ internal fun QhAlertDialog(
     text: (@Composable () -> Unit)? = null,
     properties: DialogProperties = DialogProperties(),
 ) {
+    val style = qhStyle(QhRole.Dialog)
+    val stack = dismissButton != null && qhConfirmationUsesStack()
     AlertDialog(
         onDismissRequest = onDismissRequest,
-        confirmButton = confirmButton,
+        confirmButton = if (stack) ({
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(style.space(QhSpacing.xs))) {
+                confirmButton()
+                dismissButton?.invoke()
+            }
+        }) else confirmButton,
         modifier = modifier,
-        dismissButton = dismissButton,
+        dismissButton = dismissButton.takeUnless { stack },
         title = title,
         text = text,
-        shape = RoundedCornerShape(QhRadius.lg),
-        containerColor = Surface,
+        shape = style.shape(QhRadius.lg),
+        containerColor = style.accent?.soft ?: Surface,
         titleContentColor = Ink,
         textContentColor = MutedStrong,
         tonalElevation = 0.dp,

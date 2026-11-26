@@ -1,5 +1,7 @@
 package com.qinghui.tasks.design
 
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhStyle
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -90,13 +92,18 @@ internal fun QhTaskRow(
     }
     var actionsExpanded by remember(task.id) { mutableStateOf(false) }
     val rowInteraction = remember { MutableInteractionSource() }
-    val rowBackground = if (selected || selectionChecked == true) BlueSoft.copy(alpha = 0.45f) else Color.Transparent
+    val style = qhStyle(QhRole.Row)
+    val rowBackground = when {
+        selected || selectionChecked == true -> (style.accent?.soft ?: BlueSoft).copy(alpha = 0.75f)
+        style.accent != null -> style.accent.soft.copy(alpha = 0.42f)
+        else -> Color.Transparent
+    }
     val checkboxBackground = rowBackground.compositeOver(Surface)
     Column(modifier.fillMaxWidth().padding(start = if (task.parentId.isNullOrBlank()) 0.dp else QhSpacing.lg)) {
         Row(
             modifier = Modifier.fillMaxWidth()
                 .heightIn(min = QhControl.taskRowMinHeight)
-                .clip(RoundedCornerShape(QhRadius.input))
+                .clip(style.shape(QhRadius.input))
                 .background(rowBackground)
                 .combinedClickable(
                     interactionSource = rowInteraction,
@@ -111,7 +118,7 @@ internal fun QhTaskRow(
                         }
                     },
                 )
-                .padding(horizontal = QhSpacing.sm, vertical = QhSpacing.sm),
+                .padding(horizontal = QhSpacing.sm, vertical = style.space(QhSpacing.xs)),
             verticalAlignment = Alignment.Top,
         ) {
             Box(Modifier.padding(top = 1.dp)) {
@@ -319,13 +326,7 @@ internal fun QhTaskRow(
                 }
             }
         }
-        if (showDivider) {
-            QhHorizontalDivider(
-                modifier = Modifier.padding(start = 52.dp, end = QhSpacing.sm),
-                color = qhStructuralLine(),
-                thickness = QhBorder.hairline,
-            )
-        }
+        if (showDivider) QhRowDivider()
     }
 }
 
@@ -341,36 +342,38 @@ internal fun QhSectionHeader(
     onToggle: (() -> Unit)? = null,
     hasRowsBelow: Boolean = true,
 ) {
+    val style = qhStyle(QhRole.Heading)
+    val radius = qhStyle(QhRole.Card).corner(QhRadius.lg)
     val shape = RoundedCornerShape(
-        topStart = 18.dp,
-        topEnd = 18.dp,
-        bottomStart = if (hasRowsBelow) 0.dp else 18.dp,
-        bottomEnd = if (hasRowsBelow) 0.dp else 18.dp,
+        topStart = radius, topEnd = radius,
+        bottomStart = if (hasRowsBelow) 0.dp else radius,
+        bottomEnd = if (hasRowsBelow) 0.dp else radius,
     )
     androidx.compose.material3.Surface(
         modifier = modifier.fillMaxWidth().then(
             if (onToggle != null) Modifier.clickable(onClick = onToggle) else Modifier,
         ),
-        color = com.qinghui.tasks.Surface,
+        color = qhStyle(QhRole.Card).accent?.soft ?: Surface,
         shape = shape,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(
                 start = QhSpacing.md,
                 end = 10.dp,
-                top = 13.dp,
-                bottom = 11.dp,
+                top = style.space(13.dp),
+                bottom = style.space(11.dp),
             ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(7.dp).clip(CircleShape).background(accentColor))
+            Box(Modifier.size(7.dp).clip(CircleShape).background(style.accent?.fill ?: accentColor))
             Spacer(Modifier.width(QhSpacing.xs))
             Text(
                 title,
-                color = Ink,
+                color = style.accent?.emphasis ?: Ink,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
+                modifier = Modifier.weight(1f, fill = false),
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.width(7.dp))

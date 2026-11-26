@@ -78,11 +78,11 @@ internal fun QhCalendarPageHeader(
                 Text(
                     title,
                     modifier = Modifier.weight(1f),
-                    color = Ink,
+                    color = qhTopTitleColor(),
                     style = MaterialTheme.typography.headlineSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
+                    textAlign = qhTopTitleAlign(),
                 )
                 QhIconButton(onClick = onNext, enabled = !searchOpen) {
                     QhIcon(
@@ -96,7 +96,7 @@ internal fun QhCalendarPageHeader(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 20.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
+                if (calendarViewMode != CalendarViewMode.Month) Text(
                     subtitle,
                     modifier = Modifier.weight(1f),
                     color = Muted,
@@ -141,12 +141,14 @@ internal fun QhCalendarPageHeader(
                 Column(Modifier.weight(1f)) {
                     Text(
                         title,
-                        color = Ink,
+                        color = qhTopTitleColor(),
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = qhTopTitleAlign(),
                         style = MaterialTheme.typography.headlineSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text(
+                    if (calendarViewMode != CalendarViewMode.Month) Text(
                         subtitle,
                         color = Muted,
                         style = MaterialTheme.typography.labelMedium,

@@ -1,5 +1,7 @@
 package com.qinghui.tasks.design
 
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhStyle
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -52,8 +55,10 @@ internal fun QhSwitch(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val haptic = LocalHapticFeedback.current
+    val style = qhStyle(QhRole.Toggle)
+    val accent = style.accent?.fill ?: Blue
     val trackColor by animateColorAsState(
-        targetValue = if (checked) Blue else Line,
+        targetValue = if (checked) accent else Line,
         animationSpec = tween(QhMotion.Quick),
         label = "qh-switch-track",
     )
@@ -64,17 +69,13 @@ internal fun QhSwitch(
     )
     Box(
         modifier = modifier
-            .width(48.dp)
-            .height(28.dp)
+            .sizeIn(minWidth = QhControl.minTouch, minHeight = QhControl.minTouch)
             .alpha(if (enabled) 1f else QhOpacity.Disabled)
             .graphicsLayer {
                 val scale = if (forcePressed) 0.97f else 1f
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(RoundedCornerShape(QhRadius.pill))
-            .background(trackColor)
-            .border(1.dp, if (checked) Blue else Line, RoundedCornerShape(QhRadius.pill))
             .toggleable(
                 value = checked,
                 enabled = enabled,
@@ -84,17 +85,21 @@ internal fun QhSwitch(
             ) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onCheckedChange(!checked)
-            }
-            .padding(3.dp),
-        contentAlignment = Alignment.CenterStart,
+            },
+        contentAlignment = Alignment.Center,
     ) {
+        val shape = style.shape(QhRadius.pill)
         Box(
-            Modifier
-                .offset(x = thumbOffset)
-                .size(22.dp)
-                .clip(CircleShape)
-                .background(if (checked) qhAccentContentColor(Blue) else MutedStrong),
-        )
+            Modifier.width(48.dp).height(style.space(28.dp))
+                .clip(shape).background(trackColor).border(QhBorder.hairline, trackColor, shape)
+                .padding(horizontal = 3.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Box(
+                Modifier.offset(x = thumbOffset).size(20.dp).clip(CircleShape)
+                    .background(if (checked) qhAccentContentColor(accent) else MutedStrong),
+            )
+        }
     }
 }
 
@@ -109,9 +114,13 @@ internal fun QhCheckbox(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val haptic = LocalHapticFeedback.current
+    val style = qhStyle(QhRole.Check)
+    val accent = style.accent?.fill ?: Blue
+    val shape = style.shape(6.dp)
+    val marked = checked || indeterminate
     Box(
         modifier = modifier
-            .defaultMinSize(minWidth = 40.dp, minHeight = 40.dp)
+            .defaultMinSize(minWidth = QhControl.minTouch, minHeight = QhControl.minTouch)
             .alpha(if (enabled) 1f else QhOpacity.Disabled)
             .graphicsLayer {
                 val scale = if (forcePressed) 0.9f else 1f
@@ -132,17 +141,17 @@ internal fun QhCheckbox(
     ) {
         Box(
             Modifier
-                .size(20.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(if (checked) Blue else Color.Transparent)
-                .border(1.5.dp, if (checked) Blue else Line, RoundedCornerShape(6.dp)),
+                .size(style.space(20.dp))
+                .clip(shape)
+                .background(if (marked) accent else Color.Transparent)
+                .border(1.5.dp, if (marked) accent else qhControlOutline(ControlSurface, ControlSurface), shape),
             contentAlignment = Alignment.Center,
         ) {
             if (checked || indeterminate) {
                 QhIcon(
                     if (indeterminate) QhIcons.Filled.Remove else QhIcons.Filled.Check,
                     contentDescription = null,
-                    tint = qhAccentContentColor(Blue),
+                    tint = qhAccentContentColor(accent),
                     modifier = Modifier.size(14.dp),
                 )
             }
@@ -160,9 +169,12 @@ internal fun QhRadioButton(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val haptic = LocalHapticFeedback.current
+    val style = qhStyle(QhRole.Radio)
+    val accent = style.accent?.emphasis ?: Blue
+    val shape = style.radius?.let(::RoundedCornerShape) ?: CircleShape
     Box(
         modifier = modifier
-            .defaultMinSize(minWidth = 40.dp, minHeight = 40.dp)
+            .defaultMinSize(minWidth = QhControl.minTouch, minHeight = QhControl.minTouch)
             .alpha(if (enabled) 1f else QhOpacity.Disabled)
             .graphicsLayer {
                 val scale = if (forcePressed) 0.9f else 1f
@@ -183,13 +195,13 @@ internal fun QhRadioButton(
     ) {
         Box(
             Modifier
-                .size(20.dp)
-                .clip(CircleShape)
-                .border(2.dp, if (selected) Blue else Line, CircleShape),
+                .size(style.space(20.dp))
+                .clip(shape)
+                .border(2.dp, if (selected) accent else qhControlOutline(ControlSurface, ControlSurface), shape),
             contentAlignment = Alignment.Center,
         ) {
             if (selected) {
-                Box(Modifier.size(10.dp).clip(CircleShape).background(Blue))
+                Box(Modifier.size(10.dp).clip(CircleShape).background(accent))
             }
         }
     }
