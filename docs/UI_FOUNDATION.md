@@ -4,7 +4,7 @@
 
 ## 安卓参照
 
-当前参照 Android 1.7.11（44），实现提交 `1267182`。安装包摘要见[交付记录](DELIVERY.md#共享排期摘要--安卓-171144)，程序可读的版本在 [interaction-journeys.json](../design/parity/interaction-journeys.json)。选择需要追平的产品动作时，先运行参考包，从真实页面进入，再用对应代码、控件树和画面定位决定。历史证据保留实际验收时使用的安装包和源码版本。新的设计确认后更新该功能的参照提交、试用包和实际动作。Gallery 可以核查控件状态。
+当前参照 Android 1.7.12（45），实现提交 `32d7d29`。安装包摘要见[交付记录](DELIVERY.md)，程序可读的版本在 [interaction-journeys.json](../design/parity/interaction-journeys.json)。选择需要追平的产品动作时，先运行参考包，从真实页面进入，再用对应代码、控件树和画面定位决定。历史证据保留实际验收时使用的安装包和源码版本。新的设计确认后更新该功能的参照提交、试用包和实际动作。Gallery 可以核查控件状态。
 
 ## 四层责任
 
