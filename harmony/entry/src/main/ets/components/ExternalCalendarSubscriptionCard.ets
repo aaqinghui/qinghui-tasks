@@ -10,6 +10,7 @@ export struct ExternalCalendarSubscriptionCard {
   @Param subscription: ExternalCalendarSubscription = new ExternalCalendarSubscription();
   @Param dark: boolean = false;
   @Param busy: boolean = false;
+  @Event onEdit: () => void = () => {};
   @Event onRefresh: () => void = () => {};
   @Event onDelete: () => void = () => {};
 
@@ -24,6 +25,8 @@ export struct ExternalCalendarSubscriptionCard {
           Text(this.subscription.kind === 'caldav' ? 'CalDAV' : 'ICS / WebCal')
             .fontSize(QhType.labelMediumSize).fontColor(qhColors(this.dark).mutedStrong)
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+        QhIconButton({ icon: 'edit', label: '编辑订阅颜色', dark: this.dark,
+          isEnabled: !this.busy, onTap: this.onEdit })
         QhIconButton({ icon: 'refresh', label: '立即刷新', dark: this.dark, isEnabled: !this.busy, onTap: this.onRefresh })
         QhIconButton({ icon: 'delete', label: '删除订阅', dark: this.dark, iconColor: qhColors(this.dark).highRed,
           isEnabled: !this.busy, onTap: this.onDelete })

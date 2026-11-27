@@ -14,6 +14,7 @@ import {
 } from '../components/QhPrimitives';
 import { QhContentDialog } from '../components/QhContentDialog';
 import { QhEmptyState } from '../components/QhBusiness';
+import { QhIcon } from '../components/QhIcon';
 import {
   ExternalCalendarSessionState,
   ExternalCalendarSubscription,
@@ -40,6 +41,7 @@ import { SyncEngine } from '../data/SyncEngine';
 import { ExternalCalendarCreateDialog } from '../components/ExternalCalendarCreateDialog';
 import { ExternalCalendarSubscriptionCard } from '../components/ExternalCalendarSubscriptionCard';
 import { QhInteractionRules } from '../interaction/QhInteractionRules';
+import { QH_EXTERNAL_CALENDAR_COLORS } from '../data/ColorPalettes';
 
 const DOMAIN: number = 0x0000;
 
@@ -64,6 +66,7 @@ export struct ExternalCalendarPage {
   @Local confirmOpen: boolean = false;
   @Local confirmTargetId: string = '';
   @Local confirmTargetName: string = '';
+  @Local colorEditTarget: ExternalCalendarSubscription | undefined = undefined;
 
   aboutToAppear(): void {
     this.initialize();
@@ -146,6 +149,8 @@ export struct ExternalCalendarPage {
     this.subscriptions = [];
     this.editorOpen = false;
     this.confirmOpen = false;
+    this.infoOpen = false;
+    this.colorEditTarget = undefined;
     this.session = await ExternalCalendarSession.load();
     this.statusMessage = '登录已失效，请返回“同步与备份”重新登录。';
     this.statusTone = 'danger';
@@ -326,6 +331,40 @@ export struct ExternalCalendarPage {
     this.confirmOpen = true;
   }
 
+  private async updateSubscriptionColor(color: string): Promise<void> {
+    const subscription = this.colorEditTarget;
+    if (subscription === undefined || this.isBusy()) {
+      return;
+    }
+    this.busySubscriptionId = subscription.id;
+    const session = this.session;
+    try {
+      const saved = await this.client(session).patchSubscription(
+        session.token,
+        subscription.id,
+        { color: normalizeExternalColor(color) }
+      );
+      await ExternalCalendarCache.shared().upsertSubscription(
+        session.workspaceId,
+        saved
+      );
+      this.subscriptions = upsertExternalSubscription(this.subscriptions, saved);
+      this.colorEditTarget = undefined;
+      this.statusMessage = `已更新「${saved.name}」的日历颜色。`;
+      this.statusTone = 'success';
+      publishExternalCalendarChanged();
+    } catch (error) {
+      if (externalHttpErrorKind(error) === ExternalErrorKind.unauthorized) {
+        await this.handleUnauthorized(session);
+      } else {
+        this.statusMessage = externalHttpErrorUserMessage(error, '更新订阅颜色');
+        this.statusTone = 'danger';
+      }
+    } finally {
+      this.busySubscriptionId = '';
+    }
+  }
+
   private confirmDelete(): void {
     this.confirmOpen = false;
     this.deleteSubscription(this.confirmTargetId, this.confirmTargetName);
@@ -422,6 +461,7 @@ export struct ExternalCalendarPage {
             subscription: subscription,
             dark: this.dark,
             busy: this.isBusy(),
+            onEdit: () => { this.colorEditTarget = subscription; },
             onRefresh: () => { this.refreshSubscription(subscription); },
             onDelete: () => { this.requestDelete(subscription); }
           })
@@ -493,6 +533,17 @@ export struct ExternalCalendarPage {
         QhContentDialog({ page: 'external', title: '只读日历', dark: this.dark, body: () => { this.infoBody() },
           onPrimary: () => { this.infoOpen = false; }, onDismiss: () => { this.infoOpen = false; } })
       }
+      if (this.colorEditTarget !== undefined) {
+        QhContentDialog({
+          page: 'external',
+          title: '编辑日历颜色',
+          dark: this.dark,
+          primaryLabel: '取消',
+          body: () => { this.colorEditorBody() },
+          onPrimary: () => { this.colorEditTarget = undefined; },
+          onDismiss: () => { this.colorEditTarget = undefined; }
+        })
+      }
       if (this.editorOpen) {
         ExternalCalendarCreateDialog({
           dark: this.dark,
@@ -522,5 +573,31 @@ export struct ExternalCalendarPage {
     .width('100%')
     .height('100%')
     .backgroundColor(qhColors(this.dark).canvas)
+  }
+
+  @Builder
+  colorEditorBody() {
+    Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
+      ForEach(QH_EXTERNAL_CALENDAR_COLORS, (color: string) => {
+        Stack({ alignContent: Alignment.Center }) {
+          Row()
+            .width(44)
+            .height(44)
+            .borderRadius(22)
+            .backgroundColor(color)
+          if (this.colorEditTarget !== undefined &&
+            normalizeExternalColor(this.colorEditTarget.color) === color) {
+            QhIcon({ name: 'check', color: qhColors(this.dark).onPrimary, iconSize: 18 })
+          }
+        }
+        .width(52)
+        .height(52)
+        .margin({ right: QhSpacing.xs, bottom: QhSpacing.xs })
+        .focusable(true)
+        .onClick(() => { this.updateSubscriptionColor(color); })
+        .accessibilityText(`选择颜色 ${color}`)
+      }, (color: string) => color)
+    }
+    .width('100%')
   }
 }

@@ -147,6 +147,41 @@ export default function calendarViewLogicTest() {
         .assertEqual(2);
     });
 
+    it('countsReadOnlyCalendarEventsOnceInVisibleHeaderRanges', 0, () => {
+      const first = task('first', '今天第一项', '2026-11-18', '15:00');
+      const external = new ExternalCalendarEvent();
+      external.subscriptionId = 'sub';
+      external.calendarId = 'cal';
+      external.id = 'external-18';
+      external.startDate = '2026-11-18';
+      external.endDate = '2026-11-18';
+      external.startTime = '10:00';
+      const duplicate = new ExternalCalendarEvent();
+      duplicate.subscriptionId = external.subscriptionId;
+      duplicate.calendarId = external.calendarId;
+      duplicate.id = external.id;
+      duplicate.startDate = external.startDate;
+      duplicate.endDate = external.endDate;
+      duplicate.startTime = external.startTime;
+      const next = new ExternalCalendarEvent();
+      next.subscriptionId = 'sub';
+      next.calendarId = 'cal';
+      next.id = 'external-19';
+      next.startDate = '2026-11-19';
+      next.endDate = '2026-11-19';
+      const events = [external, duplicate, next];
+
+      expect(calendarHeaderPendingCount(
+        [first], CalendarViewMode.day, '2026-11-18', 'all', events
+      )).assertEqual(2);
+      expect(calendarHeaderPendingCount(
+        [first], CalendarViewMode.week, '2026-11-18', 'all', events
+      )).assertEqual(3);
+      expect(calendarHeaderPendingCount(
+        [first], CalendarViewMode.list, '2026-11-18', 'all', events
+      )).assertEqual(3);
+    });
+
     it('limitsMonthTitlesAndFillsTasksByCellHeight', 0, () => {
       expect(calendarMonthTaskTitle('整理本周项目计划书', 8))
         .assertEqual('整理本周项目计划');

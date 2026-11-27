@@ -555,28 +555,36 @@ export struct QhCalendarAgenda {
     return value < 10 ? `0${value}` : `${value}`;
   }
 
+  private columnWidth(): number {
+    if (this.dates.length === 1) {
+      return 320;
+    }
+    return this.dates.length === 3 ? 120 : 84;
+  }
+
   @Builder
   dayHeader(day: CalendarAgendaDay) {
     Column({ space: 1 }) {
       Text(day.weekdayLabel)
-        .fontSize(9)
+        .fontSize(QhType.labelMediumSize)
         .fontWeight(QhWeights.medium)
-        .fontColor(day.isToday ? qhAccentContent(qhColors(this.dark), this.dark)
+        .fontColor(day.isToday ? qhAccentContent(qhRoleColors(this.dark, 'calendar', 'date'), this.dark)
           : qhSecondaryContent(qhColors(this.dark), this.dark))
         .maxFontScale(1.5)
         .maxLines(1)
       Text(day.label)
-        .fontSize(QhType.labelLargeSize)
+        .fontSize(QhType.titleSmallSize)
         .fontWeight(day.isToday ? QhWeights.semibold : QhWeights.medium)
-        .fontColor(day.isToday ? qhAccentContent(qhColors(this.dark), this.dark) : qhColors(this.dark).ink)
+        .fontColor(day.isToday ? qhAccentContent(qhRoleColors(this.dark, 'calendar', 'date'), this.dark)
+          : qhColors(this.dark).ink)
         .maxFontScale(1.5)
         .maxLines(1)
     }
-    .layoutWeight(1)
-    .height(40)
+    .width(this.columnWidth())
+    .height(52)
     .justifyContent(FlexAlign.Center)
-    .borderRadius(qhRole('calendar', 'time').radius)
-    .backgroundColor(day.isToday ? qhColors(this.dark).primarySoft : qhColors(this.dark).transparent)
+    .borderRadius(qhRole('calendar', 'date').radius)
+    .backgroundColor(day.isToday ? qhColors(this.dark).primary : qhColors(this.dark).transparent)
     .onClick(() => {
       this.onSelectDate(day.date);
     })
@@ -586,21 +594,22 @@ export struct QhCalendarAgenda {
   @Builder
   dayHeaders() {
     Row() {
-      Column() {
-        Text('日期')
-          .fontSize(9)
-          .fontColor(qhColors(this.dark).muted)
-          .maxFontScale(1.5)
+      Column().width(TIME_LABEL_WIDTH).height(52)
+      Scroll() {
+        Row() {
+          ForEach(this.agenda().days, (day: CalendarAgendaDay) => {
+            this.dayHeader(day)
+          }, (day: CalendarAgendaDay) => day.date)
+        }
+        .width(this.columnWidth() * Math.max(1, this.dates.length))
+        .height(52)
       }
-      .width(TIME_LABEL_WIDTH)
-      .height(40)
-      .justifyContent(FlexAlign.Center)
-      ForEach(this.agenda().days, (day: CalendarAgendaDay) => {
-        this.dayHeader(day)
-      }, (day: CalendarAgendaDay) => day.date)
+      .layoutWeight(1)
+      .scrollable(ScrollDirection.Horizontal)
+      .scrollBar(BarState.Off)
     }
     .width('100%')
-    .height(44)
+    .height(52)
     .padding({ top: 2, bottom: 2 })
     .border({ width: { bottom: QhBorder.hairline }, color: qhColors(this.dark).line })
   }
@@ -923,7 +932,7 @@ export struct QhCalendarAgenda {
         })
       }
     }
-    .layoutWeight(1)
+    .width(this.columnWidth())
     .height(24 * this.hourHeight())
     .border({ width: { right: QhBorder.hairline }, color: qhColors(this.dark).line })
   }
@@ -952,13 +961,18 @@ export struct QhCalendarAgenda {
   @Builder
   timeline() {
     Scroll(this.scroller) {
-      Row() {
-        this.timeLabels()
-        ForEach(this.agenda().days, (day: CalendarAgendaDay) => {
-          this.dayGrid(day)
-        }, (day: CalendarAgendaDay) => `grid-${day.date}`)
+      Scroll() {
+        Row() {
+          this.timeLabels()
+          ForEach(this.agenda().days, (day: CalendarAgendaDay) => {
+            this.dayGrid(day)
+          }, (day: CalendarAgendaDay) => `grid-${day.date}`)
+        }
+        .width(TIME_LABEL_WIDTH + this.columnWidth() * Math.max(1, this.dates.length))
+        .height(24 * this.hourHeight())
       }
-      .width('100%')
+      .scrollable(ScrollDirection.Horizontal)
+      .scrollBar(BarState.Off)
       .height(24 * this.hourHeight())
     }
     .layoutWeight(1)
@@ -972,7 +986,9 @@ export struct QhCalendarAgenda {
   build() {
     Stack({ alignContent: Alignment.BottomEnd }) {
       Column() {
-        this.dayHeaders()
+        if (this.dates.length > 1) {
+          this.dayHeaders()
+        }
         this.planningControls()
         this.allDayRow()
         this.externalAllDayRow()

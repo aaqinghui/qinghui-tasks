@@ -8,9 +8,10 @@ import {
   pushMutationCanSettle,
   shouldApplyPullChange,
   shouldPushTask,
-  stableMutationId
+  stableMutationId,
+  syncSummaryText
 } from '../main/ets/data/SyncCursorLogic';
-import { PullChangeJson } from '../main/ets/data/HttpSyncModels';
+import { PullChangeJson, SyncTaskStatus } from '../main/ets/data/HttpSyncModels';
 
 export default function syncCursorLogicTest() {
   describe('SyncCursorLogic', () => {
@@ -58,6 +59,15 @@ export default function syncCursorLogicTest() {
       expect(pushMutationCanSettle(1)).assertTrue();
       expect(pushMutationCanSettle(undefined)).assertFalse();
       expect(pushMutationCanSettle(0)).assertFalse();
+    });
+
+    it('buildsReadablePersistedSyncSummaries', 0, () => {
+      expect(syncSummaryText(SyncTaskStatus.success, '', 4, 2, 0))
+        .assertEqual('同步完成：服务器拉取 4、推送 2');
+      expect(syncSummaryText(SyncTaskStatus.conflict, '', 4, 2, 1))
+        .assertEqual('同步完成：服务器拉取 4、推送 2；1 个冲突待处理');
+      expect(syncSummaryText(SyncTaskStatus.failed, '网络不可用', 0, 0, 0))
+        .assertEqual('同步失败：网络不可用');
     });
 
     it('keepsMutationIdStableForRetryAndChangesAfterLocalEdit', 0, () => {

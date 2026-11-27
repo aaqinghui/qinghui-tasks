@@ -38,16 +38,18 @@ export struct ExternalCalendarCreateDialog {
         QhChip({ label: 'CalDAV', dark: this.dark, selected: this.form.kind === 'caldav', isEnabled: !this.busy,
           onTap: () => { this.update('kind', 'caldav'); } })
       }
-      QhTextField({ label: '显示名称', value: this.form.name, dark: this.dark, isEnabled: !this.busy, maxLength: 120,
+      QhTextField({ label: '显示名称', labelInside: true, value: this.form.name, dark: this.dark, isEnabled: !this.busy, maxLength: 120,
         onValueChange: (value: string) => { this.update('name', value); } })
-      QhTextField({ label: this.form.kind === 'caldav' ? 'CalDAV 服务器地址' : 'ICS / WebCal 地址',
+      QhTextField({ label: this.form.kind === 'caldav' ? 'CalDAV 服务器地址' : 'ICS / WebCal 地址', labelInside: true,
         placeholder: this.form.kind === 'caldav' ? 'https://dav.example.com' : 'https://example.com/calendar.ics',
         value: this.form.url,
         dark: this.dark, isEnabled: !this.busy, helper: this.formErrors.url, isError: this.formErrors.url.length > 0,
         onValueChange: (value: string) => { this.update('url', value); } })
-      QhTextField({ label: this.form.kind === 'caldav' ? '用户名' : '用户名（可选）', value: this.form.username,
+      QhTextField({ label: this.form.kind === 'caldav' ? '用户名' : '用户名（可选）', labelInside: true,
+        value: this.form.username,
         dark: this.dark, isEnabled: !this.busy, maxLength: 255, onValueChange: (value: string) => { this.update('username', value); } })
-      QhTextField({ label: this.form.kind === 'caldav' ? '密码 / 应用专用密码' : '密码（可选）', value: this.form.password,
+      QhTextField({ label: this.form.kind === 'caldav' ? '密码 / 应用专用密码' : '密码（可选）', labelInside: true,
+        value: this.form.password,
         inputType: InputType.Password, dark: this.dark, isEnabled: !this.busy, maxLength: 512,
         onValueChange: (value: string) => { this.update('password', value); } })
       if (this.errorText) {

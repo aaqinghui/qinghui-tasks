@@ -1,6 +1,5 @@
 import { subscribeTaskChanged, TaskChangeEvent, TaskChangeListener, unsubscribeTaskChanged } from '../data/TaskChangeBus';
 import { addDaysIso } from '../data/RepeatProjection';
-import { updatedDateIso } from '../data/TaskLogic';
 import { qhOrder } from '../theme/AppearanceTheme';
 import { QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { QhTopBar } from '../components/QhNavigation';
@@ -9,6 +8,7 @@ import { QhTaskRow } from '../components/QhTaskRow';
 import { Task, TaskCategory, TaskTag } from '../data/TaskModels';
 import { TaskRepository } from '../data/TaskRepository';
 import { todayIso } from '../data/TaskLogic';
+import { QhInteractionRules } from '../interaction/QhInteractionRules';
 
 @ComponentV2
 export struct CompletedArchivePage {
@@ -67,10 +67,12 @@ export struct CompletedArchivePage {
   get archiveGroups(): Map<string, Task[]> {
     const now = new Date();
     const weekStart = addDaysIso(todayIso(), -((now.getDay() + 6) % 7));
+    const weekStartMillis = new Date(`${weekStart}T00:00:00`).getTime();
     const groups: Map<string, Task[]> = new Map();
     for (const task of this.tasks) {
-      const day = updatedDateIso(task.completedAt > 0 ? task.completedAt : task.updatedAt);
-      const key = day >= weekStart ? 'current' : 'previous';
+      const completedAt = task.completedAt > 0 ? task.completedAt : task.updatedAt;
+      const key = QhInteractionRules.completedInCurrentWeek(completedAt, weekStartMillis)
+        ? 'current' : 'previous';
       const items = groups.get(key) ?? [];
       items.push(task);
       groups.set(key, items);

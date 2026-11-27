@@ -99,11 +99,12 @@ export struct SiyuanConnectionFields {
     Column({ space: QhSpacing.sm }) {
       Text('思源兼容同步（可选）').fontSize(QhType.titleSmallSize).fontWeight(FontWeight.Medium)
         .fontColor(qhColors(this.dark).ink)
-      QhTextField({ label: '思源服务器地址', value: this.connection.address, placeholder: 'https://notes.example.com',
+      QhTextField({ label: '思源服务器地址', labelInside: true, value: this.connection.address,
         dark: this.dark,
         isEnabled: !this.connection.busy, onValueChange: (value: string) => { this.connection.address = value; } })
       QhTextField({
         label: `API Token${this.connection.tokenSaved ? '（留空保留已保存值）' : ''}`,
+        labelInside: true,
         value: this.connection.token,
         dark: this.dark, inputType: InputType.Password, isEnabled: !this.connection.busy,
         onValueChange: (value: string) => { this.connection.token = value; }

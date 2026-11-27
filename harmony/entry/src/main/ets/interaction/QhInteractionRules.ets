@@ -80,6 +80,10 @@ export class QhInteractionRules {
     }
   }
 
+  static completedInCurrentWeek(timestampMillis: number, weekStartMillis: number): boolean {
+    return timestampMillis >= weekStartMillis;
+  }
+
   static scheduleEndAfterStart(previousStart: string, previousEnd: string, nextStart: string): string {
     return (QhInteractionRules.moveSameDayEndWithStart && previousStart === previousEnd) || previousEnd < nextStart
       ? nextStart : previousEnd;

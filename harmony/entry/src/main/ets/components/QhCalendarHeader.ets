@@ -154,8 +154,12 @@ export struct QhCalendarPageHeader {
         .minFontSize(15)
         .maxFontSize(QhType.headlineSize)
         .heightAdaptivePolicy(TextHeightAdaptivePolicy.MIN_FONT_SIZE_FIRST)
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .maxLines(this.viewMode === CalendarViewMode.week ? 2 : 1)
+        .textOverflow({
+          overflow: this.viewMode === CalendarViewMode.week
+            ? TextOverflow.Clip
+            : TextOverflow.Ellipsis
+        })
         .textAlign(centered ? TextAlign.Center : TextAlign.Start)
       if (!this.largeFont) {
         this.subtitleLine()
@@ -208,7 +212,7 @@ export struct QhCalendarPageHeader {
       this.moreButton()
     }
     .width('100%')
-    .height(64)
+    .height(this.viewMode === CalendarViewMode.week ? 80 : 64)
     .padding({ left: QhSpacing.xxs, right: QhSpacing.xxs })
     .alignItems(VerticalAlign.Center)
   }

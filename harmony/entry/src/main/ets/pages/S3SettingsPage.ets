@@ -133,6 +133,7 @@ export struct S3SettingsPage {
         QhTextField({
           value: this.endpoint,
           label: 'Endpoint',
+          labelInside: true,
           placeholder: 'https://s3.example.com',
           dark: this.dark,
           isEnabled: !this.busy,
@@ -144,6 +145,7 @@ export struct S3SettingsPage {
         QhTextField({
           value: this.bucket,
           label: 'Bucket',
+          labelInside: true,
           dark: this.dark,
           isEnabled: !this.busy,
           onValueChange: (value: string) => {
@@ -153,6 +155,7 @@ export struct S3SettingsPage {
         QhTextField({
           value: this.objectKey,
           label: '对象路径',
+          labelInside: true,
           placeholder: 'qinghui/tasks.json',
           dark: this.dark,
           isEnabled: !this.busy,
@@ -163,6 +166,7 @@ export struct S3SettingsPage {
         QhTextField({
           value: this.region,
           label: 'Region',
+          labelInside: true,
           dark: this.dark,
           isEnabled: !this.busy,
           onValueChange: (value: string) => {
@@ -172,6 +176,7 @@ export struct S3SettingsPage {
         QhTextField({
           value: this.accessKeyId,
           label: 'Access Key ID',
+          labelInside: true,
           dark: this.dark,
           isEnabled: !this.busy,
           onValueChange: (value: string) => {
@@ -183,6 +188,7 @@ export struct S3SettingsPage {
           label: this.savedSecretAvailable
             ? 'Secret Access Key（留空保留已保存值）'
             : 'Secret Access Key',
+          labelInside: true,
           dark: this.dark,
           isEnabled: !this.busy,
           inputType: InputType.Password,

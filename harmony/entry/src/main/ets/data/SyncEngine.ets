@@ -58,7 +58,8 @@ import {
   pushMutationCanSettle,
   shouldApplyPullChange,
   shouldPushTask,
-  stableMutationId
+  stableMutationId,
+  syncSummaryText
 } from './SyncCursorLogic';
 import { TaskProject, TaskTag } from './TaskModels';
 import { TaskRepository } from './TaskRepository';
@@ -197,8 +198,25 @@ export class SyncEngine {
   }
 
   private publish(outcome: SyncOutcome): void {
+    this.persistSyncSummary(outcome).catch(() => {});
     const listeners = this.listeners.slice();
     listeners.forEach((listener: SyncStatusListener) => listener(outcome));
+  }
+
+  private async persistSyncSummary(outcome: SyncOutcome): Promise<void> {
+    if ([SyncTaskStatus.success, SyncTaskStatus.conflict, SyncTaskStatus.offline,
+      SyncTaskStatus.failed].indexOf(outcome.status) < 0) {
+      return;
+    }
+    const at = Date.now();
+    await this.settings.setLastSyncStatus(syncSummaryText(
+      outcome.status,
+      outcome.message,
+      outcome.pulled,
+      outcome.pushed,
+      outcome.conflicts
+    ));
+    await this.settings.setLastSyncAt(at);
   }
 
   private requireContext(): common.Context {
@@ -894,10 +912,8 @@ export class SyncEngine {
     pushed += categoryPushed;
     pulled += organizationPulled;
     const message = conflictCount > 0
-      ? `同步完成，${conflictCount} 个冲突待处理。`
-      : (foregroundOnly
-        ? `同步完成：拉取 ${pulled}，推送 ${pushed}。`
-        : `同步成功：拉取 ${pulled}，推送 ${pushed}。`);
+      ? `同步完成：服务器拉取 ${pulled}、推送 ${pushed}；${conflictCount} 个冲突待处理`
+      : `同步完成：服务器拉取 ${pulled}、推送 ${pushed}`;
     const outcome = new SyncOutcome(
       conflictCount > 0 ? SyncTaskStatus.conflict : SyncTaskStatus.success,
       (remainingDirty > 0 || remainingOrganization.length > 0) && conflictCount === 0

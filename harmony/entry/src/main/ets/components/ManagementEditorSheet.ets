@@ -16,6 +16,7 @@ import {
   CategoryIconOption,
   ManagementSection
 } from '../data/TaskManagementLogic';
+import { QH_PROJECT_COLORS } from '../data/ColorPalettes';
 import { QhChip, QhTextField } from './QhPrimitives';
 
 @ComponentV2
@@ -215,7 +216,7 @@ export struct ManagementEditorSheet {
       if (this.section === ManagementSection.categories) {
         this.categoryFields()
       } else if (this.section === ManagementSection.lists && !this.isNew) {
-        this.colorFields(['#5479D4', '#61B69E', '#E26D68', '#E3A645', '#8A6FD1', '#3A9C8E'])
+        this.colorFields(QH_PROJECT_COLORS)
       } else if (this.section === ManagementSection.tags && this.isNew) {
         this.tagProjectFields()
       }

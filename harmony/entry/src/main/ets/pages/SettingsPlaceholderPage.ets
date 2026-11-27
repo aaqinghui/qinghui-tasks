@@ -1,10 +1,11 @@
 import { QhBorder, QhControl, QhRadius, QhSpacing, QhType, QhWeights,
-  paletteSeed, qhAccentContent, qhColors } from '../theme/QinghuiTheme';
+  paletteSeed, qhColors } from '../theme/QinghuiTheme';
 import { QhTopBar } from '../components/QhNavigation';
-import { QhChip, QhIconButton, QhRadioButton, QhSwitch } from '../components/QhPrimitives';
+import { QhIconButton, QhRadioButton, QhSwitch } from '../components/QhPrimitives';
 import { QhIcon } from '../components/QhIcon';
 import {
   QhSettingsActionRow,
+  QhSettingsChoiceGrid,
   QhSettingsIconTile,
   QhSettingsSectionTitle,
   QhSettingsSurface
@@ -93,6 +94,19 @@ export struct SettingsPlaceholderPage {
     return '标准';
   }
 
+  private selectedThemeModeIndex(): number {
+    const values: string[] = [ThemeMode.system, ThemeMode.light, ThemeMode.dark];
+    return values.indexOf(this.themeMode);
+  }
+
+  private selectedTextSizeIndex(): number {
+    return AppTextSize.values().indexOf(this.appTextSize);
+  }
+
+  private selectedThemePaletteIndex(): number {
+    return this.dynamicColor ? -1 : ThemePalette.values().indexOf(this.themePalette);
+  }
+
   private completedLabel(mode: string): string {
     return QhInteractionRules.settingsCompletedModeTitle(mode);
   }
@@ -135,13 +149,6 @@ export struct SettingsPlaceholderPage {
     this.onMainSectionsChange(
       this.mainSections.filter((item: string) => item !== section)
     );
-  }
-
-  @Builder
-  choicePill(label: string, selected: () => boolean, checked: boolean, onTap: () => void) {
-    QhChip({ label: (checked && selected() ? '✓  ' : '') + label, selected: selected(),
-      dark: this.dark, onTap: onTap })
-      .margin({ right: QhSpacing.xs, bottom: QhSpacing.xxs })
   }
 
   @Builder
@@ -197,44 +204,46 @@ export struct SettingsPlaceholderPage {
         Column({ space: QhSpacing.xs }) {
           Text('显示模式').width('100%').fontSize(QhType.titleSmallSize)
             .fontWeight(QhWeights.medium).fontColor(qhColors(this.dark).ink)
-          Flex({ wrap: FlexWrap.Wrap }) {
-            ForEach([ThemeMode.system, ThemeMode.light, ThemeMode.dark], (mode: string) => {
-              this.choicePill(this.themeLabel(mode), () => this.themeMode === mode, false,
-                () => { this.onThemeModeChange(mode); })
-            }, (mode: string) => mode)
-          }.width('100%')
+          QhSettingsChoiceGrid({
+            page: 'appearance',
+            values: [ThemeMode.system, ThemeMode.light, ThemeMode.dark],
+            labels: [this.themeLabel(ThemeMode.system), this.themeLabel(ThemeMode.light),
+              this.themeLabel(ThemeMode.dark)],
+            selectedIndex: this.selectedThemeModeIndex(),
+            columns: 3,
+            dark: this.dark,
+            onSelect: (index: number) => {
+              const values: string[] = [ThemeMode.system, ThemeMode.light, ThemeMode.dark];
+              this.onThemeModeChange(values[index]);
+            }
+          })
           Text('字体大小').width('100%').fontSize(QhType.titleSmallSize)
             .fontWeight(QhWeights.medium).fontColor(qhColors(this.dark).ink)
-          Flex({ wrap: FlexWrap.Wrap }) {
-            ForEach(AppTextSize.values(), (size: string) => {
-              this.choicePill(this.textSizeLabel(size), () => this.appTextSize === size, false,
-                () => { this.onAppTextSizeChange(size); })
-            }, (size: string) => size)
-          }.width('100%')
+          QhSettingsChoiceGrid({
+            page: 'appearance',
+            values: AppTextSize.values(),
+            labels: AppTextSize.values().map((size: string) => this.textSizeLabel(size)),
+            selectedIndex: this.selectedTextSizeIndex(),
+            columns: 3,
+            dark: this.dark,
+            onSelect: (index: number) => {
+              this.onAppTextSizeChange(AppTextSize.values()[index]);
+            }
+          })
           Text('品牌配色').width('100%').fontSize(QhType.titleSmallSize)
             .fontWeight(QhWeights.medium).fontColor(qhColors(this.dark).ink)
-          Row() {
-            ForEach(ThemePalette.values(), (palette: string) => {
-              Column({ space: 4 }) {
-                Stack({ alignContent: Alignment.Center }) {
-                  Row().width(30).height(30).borderRadius(15).backgroundColor(paletteSeed(palette).primary)
-                  if (this.themePalette === palette) {
-                    QhIcon({ name: 'check', color: qhColors(this.dark).onPrimary, iconSize: 17 })
-                  }
-                }.width(30).height(30)
-                Text(this.paletteLabel(palette)).width('100%').fontSize(QhType.labelMediumSize)
-                  .lineHeight(QhType.labelMediumLine)
-                  .fontColor(this.themePalette === palette
-                    ? qhAccentContent(qhColors(this.dark), this.dark)
-                    : qhColors(this.dark).mutedStrong)
-                  .textAlign(TextAlign.Center).maxLines(1)
-              }
-              .width(66).padding({ top: 4, bottom: 4 }).borderRadius(QhRadius.md)
-              .onClick(() => { this.onThemePaletteChange(palette); })
-              .accessibilityText(this.paletteLabel(palette))
-            }, (palette: string) => palette)
-            Blank()
-          }.width('100%')
+          QhSettingsChoiceGrid({
+            page: 'appearance',
+            values: ThemePalette.values(),
+            labels: ThemePalette.values().map((palette: string) => this.paletteLabel(palette)),
+            leadingColors: ThemePalette.values().map((palette: string) => paletteSeed(palette).primary),
+            selectedIndex: this.selectedThemePaletteIndex(),
+            columns: 2,
+            dark: this.dark,
+            onSelect: (index: number) => {
+              this.onThemePaletteChange(ThemePalette.values()[index]);
+            }
+          })
           Row({ space: QhSpacing.sm }) {
             Text('动态取色').layoutWeight(1).fontSize(QhType.titleSmallSize)
               .fontWeight(QhWeights.medium).fontColor(qhColors(this.dark).ink)
@@ -258,32 +267,45 @@ export struct SettingsPlaceholderPage {
       Column() {
         Text('每天最多任务').width('100%').fontSize(QhType.titleSmallSize)
           .fontWeight(QhWeights.medium).fontColor(qhColors(this.dark).ink)
-        Flex({ wrap: FlexWrap.Wrap }) {
-          ForEach([3, 4, 5, 6], (value: number) => {
-            this.choicePill(`${value} 项`, () => this.calendarMaxTasks === value, false,
-              () => { this.onCalendarMaxTasksChange(value); })
-          }, (value: number) => value.toString())
-        }.width('100%').margin({ top: 4 })
-        Row().height(QhSpacing.md)
+        QhSettingsChoiceGrid({
+          page: 'settings',
+          values: ['3', '4', '5', '6'],
+          labels: ['3 项', '4 项', '5 项', '6 项'],
+          selectedIndex: [3, 4, 5, 6].indexOf(this.calendarMaxTasks),
+          columns: 4,
+          dark: this.dark,
+          onSelect: (index: number) => {
+            this.onCalendarMaxTasksChange([3, 4, 5, 6][index]);
+          }
+        })
+        Row().height(QhSpacing.xs)
         Text('标题最多字数').width('100%').fontSize(QhType.titleSmallSize)
           .fontWeight(QhWeights.medium).fontColor(qhColors(this.dark).ink)
+        QhSettingsChoiceGrid({
+          page: 'settings',
+          values: ['4', '6', '8', '10', '12', '16'],
+          labels: ['4 字', '6 字', '8 字', '10 字', '12 字', '16 字'],
+          selectedIndex: [4, 6, 8, 10, 12, 16].indexOf(this.calendarTitleChars),
+          columns: 3,
+          dark: this.dark,
+          onSelect: (index: number) => {
+            this.onCalendarTitleCharsChange([4, 6, 8, 10, 12, 16][index]);
+          }
+        })
         Row().height(QhSpacing.xs)
-        Flex({ wrap: FlexWrap.Wrap }) {
-          ForEach([4, 6, 8, 10, 12, 16], (value: number) => {
-            this.choicePill(`${value} 字`, () => this.calendarTitleChars === value, false,
-              () => { this.onCalendarTitleCharsChange(value); })
-          }, (value: number) => value.toString())
-        }.width('100%')
-        Row().height(QhSpacing.md)
         Text('月视图任务字号').width('100%').fontSize(QhType.titleSmallSize)
           .fontWeight(QhWeights.medium).fontColor(qhColors(this.dark).ink)
-        Row().height(QhSpacing.xs)
-        Flex({ wrap: FlexWrap.Wrap }) {
-          ForEach(CalendarTaskTextSize.values(), (value: string) => {
-            this.choicePill(this.calendarTextSizeLabel(value), () => this.calendarTaskTextSize === value, false,
-              () => { this.onCalendarTaskTextSizeChange(value); })
-          }, (value: string) => value)
-        }.width('100%')
+        QhSettingsChoiceGrid({
+          page: 'settings',
+          values: CalendarTaskTextSize.values(),
+          labels: CalendarTaskTextSize.values().map((value: string) => this.calendarTextSizeLabel(value)),
+          selectedIndex: CalendarTaskTextSize.values().indexOf(this.calendarTaskTextSize),
+          columns: 4,
+          dark: this.dark,
+          onSelect: (index: number) => {
+            this.onCalendarTaskTextSizeChange(CalendarTaskTextSize.values()[index]);
+          }
+        })
       }
       .width('100%')
       .padding({ left: QhSpacing.md, right: QhSpacing.md, top: 14, bottom: 14 })

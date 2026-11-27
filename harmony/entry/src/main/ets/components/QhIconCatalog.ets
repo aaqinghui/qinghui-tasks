@@ -35,6 +35,8 @@ export function qhIconResource(name: string): Resource {
   if (name === 'flag') { return $r('app.media.qh_icon_flag'); }
   if (name === 'folder_open') { return $r('app.media.qh_icon_folder_open'); }
   if (name === 'info') { return $r('app.media.qh_icon_info'); }
+  if (name === 'visibility') { return $r('app.media.qh_icon_visibility'); }
+  if (name === 'visibility_off') { return $r('app.media.qh_icon_visibility_off'); }
   if (name === 'chevron_down') { return $r('app.media.qh_icon_chevron_down'); }
   if (name === 'chevron_up') { return $r('app.media.qh_icon_chevron_up'); }
   if (name === 'light_mode') { return $r('app.media.qh_icon_light_mode'); }

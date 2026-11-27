@@ -20,6 +20,7 @@ export struct QhFormHost {
   @Param primaryLabel: string = '保存';
   @Param secondaryLabel: string = '取消';
   @Param primaryEnabled: boolean = true;
+  @Param primaryFilled: boolean = true;
   @Param customPanel: boolean = false;
   @Param initialFocusId: string = '';
   @Param returnFocusId: string = '';
@@ -66,7 +67,7 @@ export struct QhFormHost {
       QhContentDialog({ dark: this.dark, ready: this.ready, dismissOnBackdrop: this.dismissOnBackdrop, page: this.page || this.appearancePage, title: this.title,
         titleActionIcon: this.titleActionIcon, titleActionLabel: this.titleActionLabel,
         primaryLabel: this.primaryLabel, secondaryLabel: this.secondaryLabel, primaryEnabled: this.primaryEnabled,
-        primaryFilled: true,
+        primaryFilled: this.primaryFilled,
         onTitleAction: this.onTitleAction,
         onPrimary: this.onPrimary, onSecondary: this.onSecondary, onDismiss: this.onDismiss,
         body: () => { this.body() } })

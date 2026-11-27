@@ -13,7 +13,7 @@ revision、冲突规则和 `SyncEngine`，不改变任务、重复、提醒和�
 | 模块 | 职责 |
 | --- | --- |
 | `data/AuthFormLogic.ets` | 服务器 URL、邮箱、密码字节长度、注册显示名称和错误文案 |
-| `data/HttpSettingsStore.ets` | 服务器、稳定设备 ID、设备名、账号展示信息、revision |
+| `data/HttpSettingsStore.ets` | 服务器、稳定设备 ID、设备名、账号展示信息、revision、最近同步时间和可读摘要 |
 | `data/SecureSessionStore.ets` | 通过 `@kit.AssetStoreKit` 保存和读取会话令牌 |
 | `data/HttpSyncClient.ets` | `@kit.NetworkKit` 请求、超时、401/409 和协议错误分类 |
 | `data/TaskHttpMapper.ets` | 本地 `Task` 与服务器 Task DTO 双向映射 |
@@ -110,7 +110,9 @@ push 成功后会立即采用响应 revision 推进本地游标，避免下一�
   取消旧账号后台工作，重置 revision，并为新账号重新登记后台工作。
 - 会话已失效时无法安全同步旧账号，因此拒绝直接切换；重新登录原账号后才允许继续。
 - 退出登录同样先同步；成功后清理本机旧账号任务、外部日历缓存和会话。
-- 登录或重启后恢复账号卡片和 `lastRevision`，并从保存的 revision 继续增量拉取。
+- 登录或重启后先恢复账号卡片、成功摘要和 `lastRevision`，再从保存的 revision 继续增量拉取。
+- 账号身份卡、切换/退出动作行、服务器与自动同步卡、同步摘要分区显示。两个账号动作都从左侧开始。
+- `SyncCursorLogic.syncSummaryText` 从终态、拉取数、推送数和冲突数生成持久摘要，统一显示“同步完成：服务器拉取 N、推送 N”。页面不再用 revision 文案代替用户可理解的同步结果。
 
 ## 8. 自动同步与后台工作
 

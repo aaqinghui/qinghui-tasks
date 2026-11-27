@@ -20,6 +20,7 @@ import { QhChip, QhIconButton, QhSwitch, QhTextButton } from '../components/QhPr
 import { QhIcon } from '../components/QhIcon';
 import { Task, TaskCategory, TaskProject, TaskTag } from '../data/TaskModels';
 import { TaskRepository } from '../data/TaskRepository';
+import { QH_DEFAULT_CATEGORY_COLOR } from '../data/ColorPalettes';
 import {
   filterCriteriaSummary,
   isValidFilterName,
@@ -236,7 +237,7 @@ export struct TaskManagementPage {
     this.editorError = '';
     this.notice = '';
     if (this.section === ManagementSection.categories) {
-      this.editorColor = '#27AE60';
+      this.editorColor = QH_DEFAULT_CATEGORY_COLOR;
       this.editorIcon = '🏷️';
     }
     if (this.section === ManagementSection.tags) {
@@ -1017,7 +1018,7 @@ export struct TaskManagementPage {
             this.pendingCategoryName}”，请先把它们改到其他分类。`
           : `将删除“${this.pendingCategoryName}”。已有任务不会被删除。`,
         confirmLabel: this.pendingCategoryUsage > 0 ? '知道了' : '删除',
-        cancelLabel: '取消',
+        cancelLabel: this.pendingCategoryUsage > 0 ? '' : '取消',
         onCancel: () => {
           this.pendingCategoryId = '';
           this.pendingCategoryName = '';

@@ -164,5 +164,14 @@ export default function interactionRulesTest() {
     it("account section title", 0, () => {
       expect(QhInteractionRules.settingsHomeSectionTitle("account")).assertEqual("账号与数据");
     });
+    it("completion at week start belongs to current week", 0, () => {
+      expect(QhInteractionRules.completedInCurrentWeek(1764000000000, 1764000000000)).assertEqual(true);
+    });
+    it("completion after week start belongs to current week", 0, () => {
+      expect(QhInteractionRules.completedInCurrentWeek(1764086400000, 1764000000000)).assertEqual(true);
+    });
+    it("completion before week start belongs to earlier", 0, () => {
+      expect(QhInteractionRules.completedInCurrentWeek(1763913600000, 1764000000000)).assertEqual(false);
+    });
   });
 }

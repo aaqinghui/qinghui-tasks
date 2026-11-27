@@ -38,6 +38,7 @@ export struct QhChoiceDialog {
 
   build() {
     QhFormHost({ presentation: 'dialog', dark: this.dark, page: this.page || this.appearancePage, title: this.title,
+      primaryFilled: false,
       primaryLabel: this.closeLabel, secondaryLabel: '', onPrimary: this.onClose, onDismiss: this.onClose,
       initialFocusId: this.titleFocusId && this.selectedIndex >= 0 ? this.titleFocusId + '-' + this.selectedIndex : '',
       body: () => { this.optionsList() } })

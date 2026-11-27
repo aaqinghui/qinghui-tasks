@@ -22,6 +22,7 @@ M10 在 HarmonyOS 设置页提供单一“外部日历”入口，支持服务�
 | `entry/src/main/ets/data/ExternalCalendarHttp.ets` | 会话读取、NetworkKit HTTP 和稳定错误分类 |
 | `entry/src/main/ets/data/ExternalCalendarCache.ets` | 独立 RelationalStore 缓存 |
 | `entry/src/main/ets/data/ExternalCalendarChangeBus.ets` | 设置页变更后通知主日历刷新 |
+| `entry/src/main/ets/data/ColorPalettes.ets` | 订阅、清单和分类共用的来源色选项与默认值 |
 | `entry/src/main/ets/pages/ExternalCalendarPage.ets` | 订阅列表、空态、错误、确认和保存编排 |
 | `entry/src/main/ets/components/ExternalCalendarCreateDialog.ets` | 新增订阅的居中表单，草稿和提交状态由订阅页持有 |
 | `entry/src/main/ets/components/ExternalCalendarSubscriptionCard.ets` | 当前来源的刷新、删除和子日历状态 |

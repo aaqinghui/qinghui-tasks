@@ -382,7 +382,8 @@ export function calendarHeaderPendingCount(
   tasks: Task[],
   mode: string,
   selectedDate: string,
-  categoryId: string = 'all'
+  categoryId: string = 'all',
+  externalEvents: ExternalCalendarEvent[] = []
 ): number {
   const dates = calendarHeaderCountDates(mode, selectedDate);
   if (dates.length === 0) {
@@ -392,7 +393,19 @@ export function calendarHeaderPendingCount(
   const start = dates[0];
   const end = dates[dates.length - 1];
   const buckets = buildCalendarTaskBuckets(scoped, start, end, true);
-  return countBuckets(buckets, start, end);
+  let count = countBuckets(buckets, start, end);
+  const seen: Set<string> = new Set<string>();
+  for (const event of externalEvents) {
+    if (event.startDate > end || event.endDate < start) {
+      continue;
+    }
+    const key = `${event.subscriptionId}|${event.calendarId}|${event.id}|${event.startDate}|${event.startTime}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      count += 1;
+    }
+  }
+  return count;
 }
 
 export function parseClockMinutes(value: string): number {
@@ -439,7 +452,7 @@ export class CalendarAgendaData {
 }
 
 function weekdayShort(isoDate: string): string {
-  const labels: string[] = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+  const labels: string[] = ['日', '一', '二', '三', '四', '五', '六'];
   const date = new Date(`${isoDate}T12:00:00Z`);
   return labels[date.getUTCDay()];
 }

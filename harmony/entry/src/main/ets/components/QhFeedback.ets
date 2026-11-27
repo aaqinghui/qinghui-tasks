@@ -62,7 +62,7 @@ export struct QhDialog {
       }
       .width('100%')
       .alignItems(HorizontalAlign.Start)
-      if (this.notice) {
+      if (this.notice || this.cancelLabel.length === 0) {
         Row() {
           Blank()
           QhTextButton({ label: this.confirmLabel, dark: this.dark, onTap: this.onConfirm })

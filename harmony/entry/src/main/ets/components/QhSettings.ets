@@ -1,6 +1,7 @@
 import { qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { QhControl, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { QhIcon } from './QhIcon';
+import { QhChip } from './QhPrimitives';
 
 @ComponentV2
 export struct QhSettingsSectionTitle {
@@ -106,5 +107,35 @@ export struct QhSettingsActionRow {
     })
     .accessibilityGroup(true)
     .accessibilityText(this.description.length > 0 ? `${this.title}，${this.description}` : this.title)
+  }
+}
+
+@ComponentV2
+export struct QhSettingsChoiceGrid {
+  @Param page: string = 'settings';
+  @Param values: string[] = [];
+  @Param labels: string[] = [];
+  @Param leadingColors: string[] = [];
+  @Param selectedIndex: number = -1;
+  @Param columns: number = 3;
+  @Param dark: boolean = false;
+  @Event onSelect: (index: number) => void = (_index: number) => {};
+
+  build() {
+    GridRow({ columns: Math.max(1, Math.min(this.columns, this.values.length)) }) {
+      ForEach(this.values, (value: string, index: number) => {
+        GridCol() {
+          QhChip({
+            label: this.labels[index] ?? value,
+            selected: this.selectedIndex === index,
+            segment: true,
+            leadingColor: this.leadingColors[index] ?? '',
+            dark: this.dark,
+            onTap: () => { this.onSelect(index); }
+          }).padding(QhSpacing.xxs)
+        }
+      }, (value: string, index: number) => `${index}:${value}`)
+    }
+    .width('100%')
   }
 }

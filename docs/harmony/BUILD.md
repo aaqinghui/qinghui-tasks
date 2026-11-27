@@ -130,7 +130,7 @@ python3 -m py_compile \
 检查：
 
 - Gallery 固定文案和颜色 token 未漂移；
-- 46 个共享 SVG 与 media 资源、语义名清单和 `QhIcon` 映射一致；
+- 49 个共享 SVG 与 media 资源、语义名清单和 `QhIcon` 映射一致；
 - 页面和组件没有回归到直接调用 `QhGlyph`；
 - 签名脚本语法有效；
 - 设备脚本和 fixture seeder Python 语法有效。
@@ -143,7 +143,7 @@ ohpm install
 hvigorw test --mode module -p product=default -p module=entry@default --no-daemon
 ```
 
-当前 `hvigorw test` 报告 177 个 Hypium 用例、0 失败，覆盖任务、重复、日历、
+当前 `hvigorw test` 报告 327 个 Hypium 用例、0 失败，覆盖任务、重复、日历、
 矩阵、图标、快速录入、编辑器、提醒、同步、外部日历缓存裁剪和任务备份隔离。
 
 如已在新建的隔离模拟器安装本次调试 HAP，可用同一安装验证 RDB 迁移。

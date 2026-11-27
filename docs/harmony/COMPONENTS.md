@@ -44,16 +44,16 @@ SDK 声明和生产入口，并按对应动作验收。
 | 分类 | 组件 | 状态/说明 |
 | --- | --- | --- |
 | 基础 | `QhButton` | primary、secondary、danger、disabled、loading |
-| 图标 | `QhIcon` | 47 个共享 SVG 语义；支持主题色、24/28 尺寸和深色动态着色 |
+| 图标 | `QhIcon` | 49 个共享 SVG 语义；支持主题色、24/28 尺寸和深色动态着色 |
 | 基础 | `QhTextButton` | default、disabled、危险文字 |
 | 基础 | `QhIconButton` | default、disabled、48 触控、可访问名称 |
 | 基础 | `QhFloatingActionButton` | 56 圆形品牌按钮 |
-| 选择 | `QhChip` | selected、default、disabled，原页搜索放在同一分段表面，选中项带勾 |
+| 选择 | `QhChip` | filter/category/priority/singleChoice；singleChoice 未选项透明，可见高 36、触控高 48，可显示前置色样和选中勾 |
 | 选择 | `QhTaskCheckbox` | unchecked、checked、indeterminate、disabled |
 | 选择 | `QhCheckbox` | unchecked、checked |
 | 选择 | `QhSwitch` | on、off |
 | 选择 | `QhRadioButton` | selected |
-| 输入 | `QhTextField` | 单行、多行、错误、禁用 |
+| 输入 | `QhTextField` | 单行、多行、内嵌标签、错误、禁用；密码字段由平台安全输入提供眼睛显隐 |
 | 导航 | `QhTopBar` | 21/27 标题、13/18 或 11/15 mutedStrong 副标题 |
 | 导航 | `QhMenu` | 锚定短菜单、当前值、单选、禁用、一级与二级 |
 | 导航 | `QhBottomBar` | 任务、矩阵、日历、我的，按底栏偏好显示 |
@@ -82,6 +82,7 @@ SDK 声明和生产入口，并按对应动作验收。
 | 矩阵 | `MatrixQuadrantView` | 象限标题、计数、独立 `Scroll` |
 | 矩阵 | 任务卡 | 左对齐、左色条、整卡编辑、无完成入口 |
 | 设置 | `QhSettingsHome` + `QhSettingsSectionTitle` / `QhSettingsSurface` / `QhSettingsActionRow` | 两组入口固定读取共享 3 列决策；分区标题、入口名称、已完成模式文案和页面标题来自 `interaction/QhInteractionRules.ets` |
+| 设置 | `QhSettingsChoiceGrid` | 等宽单选网格；文本或前置色样，未选项透明，选中品牌浅底，36 可见高与 48 触控高 |
 | 验收 | `GalleryAbility` | 独立组件目录；无产品底栏/品牌 hero；组件、图标两种视图 |
 | 卡片 | `TodayTasksCard` | 2×2/4×4、只读任务行、标题/计数、空态、深链和系统深浅色 |
 
@@ -108,9 +109,12 @@ SDK 声明和生产入口，并按对应动作验收。
 - `SettingsPlaceholderPage`、`AppearancePage`、外观草稿预览及依赖设置行样式的管理页面共用 `QhSettingsSectionTitle`、`QhSettingsSurface`、`QhSettingsIconTile` 和 `QhSettingsActionRow`。
 - 设置卡外才放分区标题。卡片中不添加 Android 没有的副标题、说明段或额外帮助卡；字段解释由标题旁信息按钮打开。
 - “月视图显示”只有每天最多任务、标题最多字数和月视图任务字号三组。“已完成任务”的三个模式标题和说明只能来自共享生成规则。
+- 显示模式、字体大小、品牌配色和月历选项统一使用 `QhSettingsChoiceGrid`。品牌色样通过 `leadingColors` 传给 `QhChip`，页面不再自画选项背景、色样或勾选。
+- 设置、账号和备份字段使用 `QhTextField(labelInside: true)`；无次动作的信息弹窗省略空按钮。
 - 设置、同步与备份、S3、外部日历以及它们打开的滚动正文均隐藏可见滚动条。`QhContentDialog` 固定标题和操作区，只让正文滚动。
 - “导出备份”和“导入备份”都使用 `QhTextButton`。同步与备份的底部主动作使用填充按钮，关闭与取消使用文字按钮。
 - 思源自动同步开关写入当前工作区偏好。`data/SiyuanAutoSync.ets` 在应用恢复和本机任务变更后合并为一次延迟执行，运行中不再次排队，读取当前工作区安全存储里的 Token，并以思源文件原有冲突校验保护两端数据。
+- 已登录账号页依次显示账号身份卡、左侧账号动作、服务器与自动同步卡、同步摘要。成功摘要持久化“同步完成：服务器拉取 N、推送 N”，重开页面不靠 revision 或临时状态重建。
 
 `a016a73` 使用 HarmonyOS 7.0.0 API 26 隔离模拟器 `qinghui_search_theme_390`
 （`390×844`）以及合成任务。修前浅色截图显示，月视图展开面板带蓝色底，
@@ -201,15 +205,16 @@ SDK 声明和生产入口，并按对应动作验收。
 - 当天红色时间线和 6vp 圆点叠在时间网格上；
 - 首次出现按当前时间向前 180vp 自动滚动，非当天则滚动到最早任务或 08:00；
 - 空白小时整行点击回传 `date + HH:00`，快速录入直接显示日期和时间；
-- 全天区使用连续跨日条，定时任务在对应小时位置绘制任务块；
+- 全天区使用连续跨日条；定时任务按开始分钟定位，并按结束时间占实际时长，跨出可视时段的区域由同一窗口函数裁剪；
 - 周视图隐藏任务块时间文本，优先保留标题与点击面积；
 - 外层水平手势每次只提交一页，取消时偏移回零。
 
 ### QhCalendarListView
 
-- 当前月份从 1 日到月末按日期分组；
-- 组头为“日期 + 星期 + 任务数”；
+- 列表视图使用从选中日开始的 7 天窗口；周列表使用所选 ISO 周，并按有内容的日期分组；
+- 组头为“日期 + 星期 + 任务数”，不显示绿色装饰点；
 - 任务行复用 `QhTaskRow`，显示完成框、标题、备注、时间、分类 tint badge；
+- 同组还显示只读外部日程，列表页头与组计数使用同一窗口；
 - 跨日任务在每个覆盖日期出现；
 - 空月份显示 `这个月没有安排`；
 - 前后月按钮和横滑均只翻一个月，滚动位置由常驻组件保留。
@@ -231,6 +236,7 @@ SDK 声明和生产入口，并按对应动作验收。
 - 切换视图、切 Tab 不销毁列表/时间轴滚动；
 - 月视图样式、选中日期、分类和视图模式均持久化；
 - 页头计数按当前视图、日期范围和分类筛选计算。
+- 页头与列表的待完成数量包含只读外部日程；“待安排”“调整排期”等 secondary 按钮读取主题浅底和强调文字。
 
 ### QhTaskRow
 
@@ -346,7 +352,7 @@ header 和任务体放在同一张 Surface 内，区段间距离为 12vp。
 | --- | --- |
 | `gallery-light-top/middle/bottom/end` | 浅色 Gallery 的 01–07 组件分段与末段空态 |
 | `gallery-dark-top/middle/bottom/end` | 深色 Gallery 对应分段 |
-| `icons/shared-icons-light` | 46/46 共享 SVG 图标总览 |
+| `icons/shared-icons-light` | 49/49 共享 SVG 图标总览 |
 | `icons/shared-icons-dark` | 深色图标着色 |
 | `today-light/dark` | 今天区段卡、页头字号、分类 tint badge |
 | `quick-add-light/dark` | 快速录入解析 chips 与固定 fixture |

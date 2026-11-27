@@ -22,7 +22,7 @@ export struct QhButton {
 
   private computeForeground(colors: QhColors): string {
     if (this.tone === 'secondary') {
-      return colors.ink;
+      return qhAccentContent(qhRoleColors(this.dark, this.scope(), 'button'), this.dark);
     }
     if (this.tone === 'dangerOutline') {
       return colors.highRed;
@@ -35,7 +35,7 @@ export struct QhButton {
 
   private computeBackground(colors: QhColors): string {
     if (this.tone === 'secondary') {
-      return this.pressed ? colors.line : colors.canvas;
+      return this.pressed ? colors.canvas : qhRoleColors(this.dark, this.scope(), 'button').primarySoft;
     }
     if (this.tone === 'danger') {
       return colors.highRed;
@@ -256,6 +256,7 @@ export struct QhChip {
   @Consumer('qhAppearancePage') appearancePage: string = '';
   @Param label: string = '';
   @Param selected: boolean = false;
+  @Param leadingColor: string = '';
   @Param dark: boolean = false;
   @Param isEnabled: boolean = true;
   @Param outlined: boolean = false;
@@ -267,6 +268,9 @@ export struct QhChip {
     if (this.selected) {
       return colors.primarySoft;
     }
+    if (this.segment) {
+      return colors.transparent;
+    }
     if (this.outlined) {
       return this.pressed ? colors.line : colors.canvas;
     }
@@ -274,38 +278,51 @@ export struct QhChip {
   }
 
   build() {
-    Row({ space: this.outlined || this.segment ? QhSpacing.xxs : 0 }) {
-      if (this.segment && this.selected) {
-        QhIcon({ name: 'check', color: qhAccentContent(qhRoleColors(this.dark, this.appearancePage, 'chip'), this.dark), iconSize: QhControl.iconSm })
+    Stack({ alignContent: Alignment.Center }) {
+      Row({ space: this.outlined || this.segment ? QhSpacing.xxs : 0 }) {
+        if (this.leadingColor.length > 0) {
+          Row()
+            .width(QhSpacing.lg)
+            .height(QhSpacing.lg)
+            .borderRadius(QhSpacing.lg / 2)
+            .backgroundColor(this.leadingColor)
+        }
+        if (this.segment && this.selected) {
+          QhIcon({ name: 'check', color: qhAccentContent(qhRoleColors(this.dark, this.appearancePage, 'chip'), this.dark), iconSize: QhControl.iconSm })
+        }
+        Text(this.label)
+          .layoutWeight(this.outlined || this.segment ? 1 : 0)
+          .fontSize(QhType.labelLargeSize)
+          .fontWeight(QhWeights.medium)
+          .fontColor(this.selected ? qhAccentContent(qhRoleColors(this.dark, this.appearancePage, 'chip'), this.dark)
+            : (this.outlined ? qhRoleColors(this.dark, this.appearancePage, 'chip').ink : qhRoleColors(this.dark, this.appearancePage, 'chip').mutedStrong))
+          .textAlign(this.outlined || this.segment ? TextAlign.Center : TextAlign.Start)
+          .maxLines(this.outlined ? 2 : 1)
+        if (this.outlined) {
+          QhIcon({ name: 'check', color: qhAccentContent(qhRoleColors(this.dark, this.appearancePage, 'chip'), this.dark), iconSize: QhControl.iconSm })
+            .visibility(this.selected ? Visibility.Visible : Visibility.Hidden)
+        }
       }
-      Text(this.label)
-        .layoutWeight(this.outlined ? 1 : 0)
-        .fontSize(QhType.labelLargeSize)
-        .fontWeight(QhWeights.medium)
-        .fontColor(this.selected ? qhAccentContent(qhRoleColors(this.dark, this.appearancePage, 'chip'), this.dark)
-          : (this.outlined ? qhRoleColors(this.dark, this.appearancePage, 'chip').ink : qhRoleColors(this.dark, this.appearancePage, 'chip').mutedStrong))
-        .maxLines(this.outlined ? 2 : 1)
-      if (this.outlined) {
-        QhIcon({ name: 'check', color: qhAccentContent(qhRoleColors(this.dark, this.appearancePage, 'chip'), this.dark), iconSize: QhControl.iconSm })
-          .visibility(this.selected ? Visibility.Visible : Visibility.Hidden)
-      }
+      .width(this.outlined || this.segment ? '100%' : undefined)
+      .justifyContent(this.segment ? FlexAlign.Center : FlexAlign.Start)
+      .constraintSize({ minHeight: 36 })
+      .padding({
+        left: qhRole(this.appearancePage, 'chip').gap,
+        right: qhRole(this.appearancePage, 'chip').gap,
+        top: QhSpacing.xxs,
+        bottom: QhSpacing.xxs
+      })
+      .alignItems(VerticalAlign.Center)
+      .borderRadius(qhRole(this.appearancePage, 'chip').radius)
+      .backgroundColor(this.chipBackground(qhRoleColors(this.dark, this.appearancePage, 'chip')))
+      .border({
+        width: this.selected && this.outlined ? QhBorder.hairline : 0,
+        color: qhAccentContent(qhRoleColors(this.dark, this.appearancePage, 'chip'), this.dark)
+      })
     }
     .width(this.outlined || this.segment ? '100%' : undefined)
-    .justifyContent(this.segment ? FlexAlign.Center : FlexAlign.Start)
     .constraintSize({ minHeight: QhControl.minTouch })
-    .padding({
-      left: qhRole(this.appearancePage, 'chip').gap,
-      right: qhRole(this.appearancePage, 'chip').gap,
-      top: this.outlined ? QhSpacing.xs : 0,
-      bottom: this.outlined ? QhSpacing.xs : 0
-    })
-    .alignItems(VerticalAlign.Center)
     .borderRadius(qhRole(this.appearancePage, 'chip').radius)
-    .backgroundColor(this.chipBackground(qhRoleColors(this.dark, this.appearancePage, 'chip')))
-    .border({
-      width: this.selected && this.outlined ? QhBorder.hairline : 0,
-      color: qhAccentContent(qhRoleColors(this.dark, this.appearancePage, 'chip'), this.dark)
-    })
     .opacity(this.isEnabled ? 1 : QhOpacity.disabled)
     .scale({ x: this.pressed ? 0.96 : 1, y: this.pressed ? 0.96 : 1 })
     .animation({ duration: this.selected ? QhMotion.pressMs : 0 })
@@ -592,6 +609,7 @@ export struct QhTextField {
   @Param dark: boolean = false;
   @Param isEnabled: boolean = true;
   @Param multiline: boolean = false;
+  @Param labelInside: boolean = false;
   @Param isError: boolean = false;
   @Param inputType: InputType = InputType.Normal;
   @Param maxLength: number = 100000;
@@ -610,7 +628,7 @@ export struct QhTextField {
 
   build() {
     Column({ space: QhSpacing.xs }) {
-      if (this.label.length > 0) {
+      if (this.label.length > 0 && !this.labelInside) {
         Text(this.label)
           .width('100%')
           .fontSize(QhType.labelLargeSize)
@@ -618,11 +636,19 @@ export struct QhTextField {
           .fontColor(this.isError ? qhRoleColors(this.dark, this.appearancePage, 'input').highRed : qhRoleColors(this.dark, this.appearancePage, 'input').mutedStrong)
       }
       Column() {
+        if (this.label.length > 0 && this.labelInside) {
+          Text(this.label)
+            .width('100%')
+            .fontSize(QhType.labelMediumSize)
+            .fontWeight(QhWeights.medium)
+            .fontColor(this.isError ? qhRoleColors(this.dark, this.appearancePage, 'input').highRed
+              : qhRoleColors(this.dark, this.appearancePage, 'input').mutedStrong)
+        }
         if (this.multiline) {
           TextArea({ text: this.value, placeholder: this.placeholder })
             .id(this.focusId)
             .width('100%')
-            .height(96)
+            .height(this.labelInside ? 78 : 96)
             .fontSize(QhType.bodyLargeSize)
             .fontColor(qhRoleColors(this.dark, this.appearancePage, 'input').ink)
             .placeholderColor(qhRoleColors(this.dark, this.appearancePage, 'input').mutedStrong)
@@ -645,7 +671,7 @@ export struct QhTextField {
           TextInput({ text: this.value, placeholder: this.placeholder })
             .id(this.focusId)
             .width('100%')
-            .height(52)
+            .height(this.labelInside ? 32 : 52)
             .type(this.inputType)
             .maxLength(this.maxLength)
             .enableAutoFill(false)
@@ -674,8 +700,8 @@ export struct QhTextField {
       .padding({
         left: qhRole(this.appearancePage, 'input').gap,
         right: qhRole(this.appearancePage, 'input').gap,
-        top: this.multiline ? QhSpacing.sm : 0,
-        bottom: this.multiline ? QhSpacing.sm : 0
+        top: this.labelInside ? 4 : (this.multiline ? QhSpacing.sm : 0),
+        bottom: this.labelInside ? (this.multiline ? QhSpacing.xs : 2) : (this.multiline ? QhSpacing.sm : 0)
       })
       .backgroundColor(qhRoleColors(this.dark, this.appearancePage, 'input').canvas)
       .border({

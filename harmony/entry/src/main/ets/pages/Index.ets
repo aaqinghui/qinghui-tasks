@@ -2033,13 +2033,21 @@ struct Index {
     if (this.calendarViewMode === CalendarViewMode.month) {
       const projection = this.calendarMonthCache.get(this.calendarVisibleTasks, this.calendarMonth, todayIso(),
         this.completedMode === CompletedTasksMode.hide);
-      return calendarMonthTasksOnDate(projection, this.calendarSelectedDate).filter((task: Task) => !task.completed).length;
+      const taskCount = calendarMonthTasksOnDate(
+        projection,
+        this.calendarSelectedDate
+      ).filter((task: Task) => !task.completed).length;
+      const externalCount = this.externalEvents.filter((event: ExternalCalendarEvent) =>
+        event.startDate <= this.calendarSelectedDate &&
+        event.endDate >= this.calendarSelectedDate).length;
+      return taskCount + externalCount;
     }
     return calendarHeaderPendingCount(
       this.calendarVisibleTasks,
       this.calendarViewMode,
       this.calendarSelectedDate,
-      'all'
+      'all',
+      this.externalEvents
     );
   }
 
@@ -3470,7 +3478,8 @@ struct Index {
   @Builder
   pageMap(name: string, param: Object) {
     if (name === 'taskDetail') {
-      NavDestination() { this.taskDetail() }.hideTitleBar(true).mode(NavDestinationMode.DIALOG)
+      NavDestination() { this.taskDetail() }.hideTitleBar(true).mode(NavDestinationMode.STANDARD)
+        .backgroundColor(qhColors(this.dark).transparent)
         .systemTransition(NavigationSystemTransitionType.NONE)
         .onBackPressed(() => { if (this.childNavigation.dismissLayer('taskDetail')) { return true; } if (this.editorBack) { this.editorBack(); } return true; })
     } else {

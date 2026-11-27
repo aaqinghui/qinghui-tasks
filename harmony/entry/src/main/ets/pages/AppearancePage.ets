@@ -2,10 +2,12 @@ import { QhModalFrame } from '../components/QhModalFrame';
 import { AppearanceDraftPreview } from '../components/AppearanceDraftPreview';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { QhButton, QhIconButton, QhTextButton, QhTextField } from '../components/QhPrimitives';
-import { QhSegmented, QhTopBar } from '../components/QhNavigation';
+import { QhTopBar } from '../components/QhNavigation';
 import { QhSettingsActionRow, QhSettingsSectionTitle, QhSettingsSurface } from '../components/QhSettings';
+import { QhChoiceDialog } from '../components/QhChoiceDialog';
+import { QhFormHost } from '../components/QhFormHost';
 import {
-  APPEARANCE_LAYOUTS, APPEARANCE_PAGES, APPEARANCE_ROLES, APPEARANCE_SCENES
+  APPEARANCE_LAYOUTS, APPEARANCE_PAGES, APPEARANCE_PRESETS, APPEARANCE_ROLES, APPEARANCE_SCENES
 } from '../theme/AppearanceCatalog';
 import { qhAppearance, qhOrder, qhRole } from '../theme/AppearanceTheme';
 import {
@@ -35,6 +37,7 @@ export struct AppearancePage {
   @Event onApply: (rules: AppearanceRules) => Promise<boolean> = async (_: AppearanceRules) => false;
   @Local draft: AppearanceRules = new AppearanceRules();
   @Local scene: string = 'editor';
+  @Local previewScene: string = 'editor';
   @Local scope: string = '';
   @Local role: string = '';
   @Local layoutKey: string = 'actions';
@@ -47,6 +50,10 @@ export struct AppearancePage {
   @Local advanced: boolean = false;
   @Local rulesExpanded: boolean = false;
   @Local busy: boolean = false;
+  @Local pickerKind: string = '';
+  @Local pickerLayoutKey: string = 'actions';
+  @Local accentEditorOpen: boolean = false;
+  @Local accentInvalid: boolean = false;
 
   aboutToAppear(): void {
     this.draft = parseAppearanceRules(JSON.stringify(this.active));
@@ -55,6 +62,162 @@ export struct AppearancePage {
   private currentStyle(): AppearanceStyle | undefined {
     const layer: AppearanceLayer | undefined = this.scope === '' ? this.draft : this.draft.pages?.[this.scope];
     return this.role === '' ? layer?.style : layer?.components?.[this.role];
+  }
+
+  private orderableScenes(): string[] {
+    return SCENE_KEYS.filter((key: string) => {
+      const definition = APPEARANCE_SCENES[key];
+      return Object.keys(definition.slots).length > 1 &&
+        (this.scope === '' || definition.page === this.scope);
+    });
+  }
+
+  private currentLayoutValue(key: string): string {
+    const layer: AppearanceLayer | undefined =
+      this.scope === '' ? this.draft : this.draft.pages?.[this.scope];
+    const value = layer?.layout?.[key] ?? '';
+    if (value.length > 0) {
+      return APPEARANCE_LAYOUTS[key].choices[value] ?? value;
+    }
+    const presetValue = APPEARANCE_PRESETS[this.draft.preset]?.[key] ??
+      Object.keys(APPEARANCE_LAYOUTS[key].choices)[0];
+    return `继承 · ${APPEARANCE_LAYOUTS[key].choices[presetValue] ?? presetValue}`;
+  }
+
+  private effectiveAccent(): string {
+    return new ResolvedAppearancePage(this.draft, this.scope).role(this.role).accent;
+  }
+
+  private accentDescription(): string {
+    const explicit = this.currentStyle()?.accent;
+    if (explicit !== undefined && explicit.length > 0) {
+      return explicit;
+    }
+    const effective = this.effectiveAccent();
+    return effective.length > 0 ? `继承 · ${effective}` : '继承';
+  }
+
+  private hasSceneOrderOverride(): boolean {
+    const page = this.draft.pages?.[appearancePageForScene(this.scene)];
+    return page?.orders?.[this.scene] !== undefined;
+  }
+
+  private pickerOptions(): string[] {
+    if (this.pickerKind === 'scope') {
+      return ['全局'].concat(PAGE_KEYS.map((key: string) => APPEARANCE_PAGES[key]));
+    }
+    if (this.pickerKind === 'role') {
+      return ['所有控件'].concat(ROLE_KEYS.map((key: string) => APPEARANCE_ROLES[key]));
+    }
+    if (this.pickerKind === 'radius') {
+      return ['继承'].concat(RADIUS_VALUES);
+    }
+    if (this.pickerKind === 'rhythm') {
+      return ['继承'].concat(RHYTHM_NAMES);
+    }
+    if (this.pickerKind === 'layout') {
+      return LAYOUT_KEYS.map((key: string) => APPEARANCE_LAYOUTS[key].label);
+    }
+    if (this.pickerKind === 'layoutValue') {
+      return ['继承'].concat(Object.values(APPEARANCE_LAYOUTS[this.pickerLayoutKey].choices));
+    }
+    if (this.pickerKind === 'scene') {
+      return this.orderableScenes().map((key: string) => APPEARANCE_SCENES[key].label);
+    }
+    if (this.pickerKind === 'previewScene') {
+      return SCENE_KEYS.map((key: string) => APPEARANCE_SCENES[key].label);
+    }
+    return [];
+  }
+
+  private pickerSelectedIndex(): number {
+    if (this.pickerKind === 'scope') {
+      return this.scope === '' ? 0 : PAGE_KEYS.indexOf(this.scope) + 1;
+    }
+    if (this.pickerKind === 'role') {
+      return this.role === '' ? 0 : ROLE_KEYS.indexOf(this.role) + 1;
+    }
+    if (this.pickerKind === 'radius') {
+      const radius = this.currentStyle()?.radius;
+      return radius === undefined ? 0 : Math.max(0, Math.min(32, radius)) + 1;
+    }
+    if (this.pickerKind === 'rhythm') {
+      const rhythm = this.currentStyle()?.rhythm ?? '';
+      return Math.max(0, RHYTHM_KEYS.indexOf(rhythm) + 1);
+    }
+    if (this.pickerKind === 'layout') {
+      return Math.max(0, LAYOUT_KEYS.indexOf(this.pickerLayoutKey));
+    }
+    if (this.pickerKind === 'layoutValue') {
+      const layer: AppearanceLayer | undefined =
+        this.scope === '' ? this.draft : this.draft.pages?.[this.scope];
+      const selected = layer?.layout?.[this.pickerLayoutKey] ?? '';
+      return selected.length === 0
+        ? 0
+        : Object.keys(APPEARANCE_LAYOUTS[this.pickerLayoutKey].choices).indexOf(selected) + 1;
+    }
+    if (this.pickerKind === 'scene') {
+      return Math.max(0, this.orderableScenes().indexOf(this.scene));
+    }
+    if (this.pickerKind === 'previewScene') {
+      return Math.max(0, SCENE_KEYS.indexOf(this.previewScene));
+    }
+    return -1;
+  }
+
+  private pickerTitle(): string {
+    if (this.pickerKind === 'scope') { return '作用范围'; }
+    if (this.pickerKind === 'role') { return '控件类型'; }
+    if (this.pickerKind === 'radius') { return '圆角'; }
+    if (this.pickerKind === 'rhythm') { return '间距'; }
+    if (this.pickerKind === 'layout') { return '布局项目'; }
+    if (this.pickerKind === 'layoutValue') {
+      return APPEARANCE_LAYOUTS[this.pickerLayoutKey].label;
+    }
+    if (this.pickerKind === 'previewScene') {
+      return '预览场景';
+    }
+    return '区块所属场景';
+  }
+
+  private applyPicker(index: number): void {
+    if (this.pickerKind === 'scope') {
+      this.changeScope(index);
+    } else if (this.pickerKind === 'role') {
+      this.role = index === 0 ? '' : ROLE_KEYS[index - 1];
+      this.accent = this.currentStyle()?.accent ?? '';
+    } else if (this.pickerKind === 'radius') {
+      this.reviseStyle((style: AppearanceStyle) => {
+        style.radius = index === 0 ? undefined : index - 1;
+      });
+    } else if (this.pickerKind === 'rhythm') {
+      this.reviseStyle((style: AppearanceStyle) => {
+        style.rhythm = index === 0 ? undefined : RHYTHM_KEYS[index - 1];
+      });
+    } else if (this.pickerKind === 'layout') {
+      this.pickerLayoutKey = LAYOUT_KEYS[index];
+    } else if (this.pickerKind === 'layoutValue') {
+      this.revise((next: AppearanceRules) => {
+        const layer = this.layer(next);
+        const current = layer.layout ?? {} as Record<string, string>;
+        const layout: Record<string, string> = {};
+        for (const key of Object.keys(current)) {
+          if (key !== this.pickerLayoutKey) {
+            layout[key] = current[key];
+          }
+        }
+        if (index > 0) {
+          layout[this.pickerLayoutKey] =
+            Object.keys(APPEARANCE_LAYOUTS[this.pickerLayoutKey].choices)[index - 1];
+        }
+        layer.layout = layout;
+      });
+    } else if (this.pickerKind === 'scene') {
+      this.scene = this.orderableScenes()[index];
+    } else if (this.pickerKind === 'previewScene') {
+      this.previewScene = SCENE_KEYS[index];
+    }
+    this.pickerKind = '';
   }
 
   private layer(draft: AppearanceRules): AppearanceLayer {
@@ -98,9 +261,7 @@ export struct AppearancePage {
 
   private changeScope(index: number): void {
     this.scope = index === 0 ? '' : PAGE_KEYS[index - 1];
-    if (this.scope !== '') {
-      this.scene = SCENE_KEYS.find((key: string) => APPEARANCE_SCENES[key].page === this.scope) ?? 'editor';
-    }
+    this.scene = this.orderableScenes()[0] ?? SCENE_KEYS[0];
     this.accent = this.currentStyle()?.accent ?? '';
   }
 
@@ -161,6 +322,19 @@ export struct AppearancePage {
     this.invalid = false;
   }
 
+  private async copyRules(): Promise<void> {
+    this.rulesText = exportAppearanceRules(this.draft);
+    try {
+      await pasteboard.getSystemPasteboard().setData(
+        pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, this.rulesText)
+      );
+      this.status = '已复制草稿规则。';
+    } catch (error) {
+      this.status = '规则已填入文本框，可选中并复制。';
+    }
+    this.invalid = false;
+  }
+
   private async apply(): Promise<void> {
     if (this.busy) {
       return;
@@ -179,13 +353,9 @@ export struct AppearancePage {
     }
   }
 
-  private options(labels: string[]): SelectOption[] {
-    return labels.map((label: string): SelectOption => ({ value: label }));
-  }
-
   @Computed
   get preview(): ResolvedAppearancePage {
-    return new ResolvedAppearancePage(this.draft, appearancePageForScene(this.scene));
+    return new ResolvedAppearancePage(this.draft, appearancePageForScene(this.previewScene));
   }
 
   private previewDark(): boolean {
@@ -196,114 +366,17 @@ export struct AppearancePage {
   @Builder
   previewGroup() {
     Column({ space: QhSpacing.xs }) {
-      Select(this.options(SCENE_KEYS.map((key: string) => APPEARANCE_SCENES[key].label)))
-        .selected(SCENE_KEYS.indexOf(this.scene))
-        .value(APPEARANCE_SCENES[this.scene].label)
-        .constraintSize({ minHeight: QhControl.minTouch })
-        .accessibilityDescription('预览场景')
-        .onSelect((index: number) => { this.scene = SCENE_KEYS[index]; })
-      AppearanceDraftPreview({ scene: this.scene, order: appearanceOrder(this.draft, this.scene),
+      QhSettingsActionRow({
+        page: 'appearance',
+        dark: this.dark,
+        icon: 'settings_suggest',
+        title: '预览场景',
+        description: APPEARANCE_SCENES[this.previewScene].label,
+        onTap: () => { this.pickerKind = 'previewScene'; }
+      })
+      AppearanceDraftPreview({ scene: this.previewScene, order: appearanceOrder(this.draft, this.previewScene),
         resolved: this.preview, dark: this.previewDark(), palette: this.draft.brand ?? this.palette,
         largeFont: this.largeFont })
-    }
-    .width('100%')
-    .alignItems(HorizontalAlign.Start)
-  }
-
-  @Builder
-  layoutEditor() {
-    Column({ space: QhSpacing.xs }) {
-      Text('排布').fontSize(QhType.titleSmallSize).fontColor(qhColors(this.dark).ink)
-      Select(this.options(LAYOUT_KEYS.map((key: string) => APPEARANCE_LAYOUTS[key].label)))
-        .selected(LAYOUT_KEYS.indexOf(this.layoutKey))
-        .value(APPEARANCE_LAYOUTS[this.layoutKey].label)
-        .constraintSize({ minHeight: QhControl.minTouch })
-        .accessibilityDescription('布局项目')
-        .onSelect((index: number) => { this.layoutKey = LAYOUT_KEYS[index]; })
-      Select(this.options(['继承'].concat(Object.values(APPEARANCE_LAYOUTS[this.layoutKey].choices))))
-        .value(APPEARANCE_LAYOUTS[this.layoutKey].choices[
-          (this.scope === '' ? this.draft : this.draft.pages?.[this.scope])?.layout?.[this.layoutKey] ?? ''] ?? '继承')
-        .constraintSize({ minHeight: QhControl.minTouch })
-        .accessibilityDescription('排布取值')
-        .onSelect((index: number) => {
-          this.revise((next: AppearanceRules) => {
-            const layer = this.layer(next);
-            const current = layer.layout ?? {} as Record<string, string>;
-            const layout: Record<string, string> = {};
-            for (const key of Object.keys(current)) {
-              if (key !== this.layoutKey) {
-                layout[key] = current[key];
-              }
-            }
-            if (index > 0) {
-              layout[this.layoutKey] = Object.keys(APPEARANCE_LAYOUTS[this.layoutKey].choices)[index - 1];
-            }
-            layer.layout = layout;
-          });
-        })
-    }
-    .width('100%')
-    .alignItems(HorizontalAlign.Start)
-  }
-
-  @Builder
-  styleEditor() {
-    Column({ space: QhSpacing.xs }) {
-      Text('控件样式').fontSize(QhType.titleSmallSize).fontColor(qhColors(this.dark).ink)
-      Select(this.options(['全部控件'].concat(ROLE_KEYS.map((key: string) => APPEARANCE_ROLES[key]))))
-        .value(APPEARANCE_ROLES[this.role] ?? '全部控件')
-        .constraintSize({ minHeight: QhControl.minTouch })
-        .accessibilityDescription('控件类型')
-        .onSelect((index: number) => {
-          this.role = index === 0 ? '' : ROLE_KEYS[index - 1];
-          this.accent = this.currentStyle()?.accent ?? '';
-        })
-      Flex({ wrap: FlexWrap.Wrap }) {
-        Select(this.options(['圆角 · 继承'].concat(RADIUS_VALUES)))
-          .value(this.currentStyle()?.radius === undefined ? '圆角 · 继承' : `圆角 · ${this.currentStyle()?.radius}`)
-          .constraintSize({ minHeight: QhControl.minTouch })
-          .accessibilityDescription('圆角')
-          .onSelect((index: number) => {
-            this.reviseStyle((style: AppearanceStyle) => { style.radius = index === 0 ? undefined : index - 1; });
-          })
-        Select(this.options(['间距 · 继承'].concat(RHYTHM_NAMES)))
-          .value(`间距 · ${RHYTHM_NAMES[RHYTHM_KEYS.indexOf(this.currentStyle()?.rhythm ?? '')] ?? '继承'}`)
-          .constraintSize({ minHeight: QhControl.minTouch })
-          .accessibilityDescription('间距')
-          .onSelect((index: number) => {
-            this.reviseStyle((style: AppearanceStyle) => { style.rhythm = RHYTHM_KEYS[index - 1]; });
-          })
-      }
-      QhTextField({ label: '强调色', value: this.accent, placeholder: '#RRGGBB', dark: this.dark,
-        onValueChange: (text: string) => { this.accent = text; } })
-      Flex({ wrap: FlexWrap.Wrap }) {
-        QhTextButton({ label: '设置强调色', dark: this.dark, isEnabled: validAppearanceAccent(this.accent),
-          onTap: () => { this.reviseStyle((style: AppearanceStyle) => { style.accent = this.accent.toUpperCase(); }); } })
-        QhTextButton({ label: '强调色恢复继承', dark: this.dark,
-          onTap: () => { this.reviseStyle((style: AppearanceStyle) => { style.accent = undefined; }); this.accent = ''; } })
-      }
-    }
-    .width('100%')
-    .alignItems(HorizontalAlign.Start)
-  }
-
-  @Builder
-  ordersEditor() {
-    Column() {
-      Text(`${APPEARANCE_SCENES[this.scene].label} · 区块次序`).fontSize(QhType.titleSmallSize)
-        .fontColor(qhColors(this.dark).ink)
-      ForEach(appearanceOrder(this.draft, this.scene), (slot: string, index: number) => {
-        Row() {
-          Text(APPEARANCE_SCENES[this.scene].slots[slot]).layoutWeight(1).fontColor(qhColors(this.dark).ink)
-          QhIconButton({ icon: 'chevron_up', label: `上移${APPEARANCE_SCENES[this.scene].slots[slot]}`, dark: this.dark,
-            isEnabled: index > 0, onTap: () => { this.order(-1, slot); } })
-          QhIconButton({ icon: 'chevron_down', label: `下移${APPEARANCE_SCENES[this.scene].slots[slot]}`, dark: this.dark,
-            isEnabled: index + 1 < appearanceOrder(this.draft, this.scene).length,
-            onTap: () => { this.order(1, slot); } })
-        }
-        .width('100%')
-      }, (slot: string, index: number) => `${index}:${slot}`)
-      QhTextButton({ label: '区块次序恢复继承', dark: this.dark, onTap: () => { this.resetOrder(); } })
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
@@ -321,18 +394,89 @@ export struct AppearancePage {
       }
       if (this.advanced) {
         QhSettingsSurface({ page: 'appearance', dark: this.dark }) {
-          Column({ space: QhSpacing.xs }) {
-            Select(this.options(['全应用'].concat(PAGE_KEYS.map((key: string) => APPEARANCE_PAGES[key]))))
-              .value(APPEARANCE_PAGES[this.scope] ?? '全应用')
-              .constraintSize({ minHeight: QhControl.minTouch })
-              .accessibilityDescription('规则作用域')
-              .onSelect((index: number) => { this.changeScope(index); })
-            this.layoutEditor()
-            this.styleEditor()
-            if (appearanceOrder(this.draft, this.scene).length > 0) {
-              this.ordersEditor()
+          Column() {
+            QhSettingsActionRow({
+              page: 'appearance', dark: this.dark, icon: 'settings_suggest', title: '作用范围',
+              description: APPEARANCE_PAGES[this.scope] ?? '全局',
+              onTap: () => { this.pickerKind = 'scope'; }
+            })
+            QhSettingsActionRow({
+              page: 'appearance', dark: this.dark, icon: 'settings_suggest', title: '控件类型',
+              description: APPEARANCE_ROLES[this.role] ?? '所有控件',
+              onTap: () => { this.pickerKind = 'role'; }
+            })
+            QhSettingsActionRow({
+              page: 'appearance', dark: this.dark, icon: 'settings_suggest', title: '圆角',
+              description: this.currentStyle()?.radius === undefined
+                ? '继承' : `${this.currentStyle()?.radius}`,
+              onTap: () => { this.pickerKind = 'radius'; }
+            })
+            QhSettingsActionRow({
+              page: 'appearance', dark: this.dark, icon: 'settings_suggest', title: '间距',
+              description: RHYTHM_NAMES[RHYTHM_KEYS.indexOf(this.currentStyle()?.rhythm ?? '')] ?? '继承',
+              onTap: () => { this.pickerKind = 'rhythm'; }
+            })
+            QhSettingsActionRow({
+              page: 'appearance', dark: this.dark, icon: 'palette', title: '强调色',
+              description: this.accentDescription(),
+              onTap: () => {
+                this.accent = this.currentStyle()?.accent ?? '';
+                this.accentInvalid = false;
+                this.accentEditorOpen = true;
+              }
+            })
+            QhSettingsActionRow({
+              page: 'appearance', dark: this.dark, icon: 'settings_suggest', title: '布局项目',
+              description: APPEARANCE_LAYOUTS[this.pickerLayoutKey].label,
+              onTap: () => { this.pickerKind = 'layout'; }
+            })
+            QhSettingsActionRow({
+              page: 'appearance', dark: this.dark, icon: 'settings_suggest',
+              title: APPEARANCE_LAYOUTS[this.pickerLayoutKey].label,
+              description: this.currentLayoutValue(this.pickerLayoutKey),
+              onTap: () => { this.pickerKind = 'layoutValue'; }
+            })
+            if (this.orderableScenes().length > 0) {
+              QhSettingsActionRow({
+                page: 'appearance', dark: this.dark, icon: 'calendar', title: '区块所属场景',
+                description: APPEARANCE_SCENES[this.scene].label,
+                onTap: () => { this.pickerKind = 'scene'; }
+              })
+              ForEach(appearanceOrder(this.draft, this.scene), (slot: string, index: number) => {
+                Row() {
+                  Text(APPEARANCE_SCENES[this.scene].slots[slot])
+                    .layoutWeight(1)
+                    .fontSize(QhType.titleSmallSize)
+                    .fontColor(qhColors(this.dark).ink)
+                  QhIconButton({
+                    icon: 'chevron_up',
+                    label: `上移${APPEARANCE_SCENES[this.scene].slots[slot]}`,
+                    dark: this.dark,
+                    isEnabled: index > 0,
+                    onTap: () => { this.order(-1, slot); }
+                  })
+                  QhIconButton({
+                    icon: 'chevron_down',
+                    label: `下移${APPEARANCE_SCENES[this.scene].slots[slot]}`,
+                    dark: this.dark,
+                    isEnabled: index + 1 < appearanceOrder(this.draft, this.scene).length,
+                    onTap: () => { this.order(1, slot); }
+                  })
+                }
+                .width('100%')
+                .constraintSize({ minHeight: QhControl.minTouch })
+                .padding({ left: QhSpacing.md, right: QhSpacing.xs })
+              }, (slot: string, index: number) => `${index}:${slot}`)
+              Row() {
+                QhTextButton({
+                  label: '恢复区块继承',
+                  dark: this.dark,
+                  isEnabled: this.hasSceneOrderOverride(),
+                  onTap: () => { this.resetOrder(); }
+                })
+              }.width('100%')
             }
-          }.width('100%').padding(QhSpacing.sm).alignItems(HorizontalAlign.Start)
+          }.width('100%').alignItems(HorizontalAlign.Start)
         }
         QhTextButton({ label: '恢复布局默认', dark: this.dark, onTap: () => {
           this.revise((next: AppearanceRules) => {
@@ -363,11 +507,36 @@ export struct AppearancePage {
       if (this.rulesExpanded) {
         QhSettingsSurface({ page: 'appearance', dark: this.dark }) {
           Column({ space: QhSpacing.xs }) {
-            QhTextField({ label: '规则文本', value: this.rulesText, placeholder: '粘贴 v2 JSON 或 v1 :root 声明',
-              dark: this.dark, multiline: true, onValueChange: (value: string) => { this.rulesText = value; } })
+            QhTextField({
+              label: '主题 JSON 或 v1 变量',
+              labelInside: true,
+              value: this.rulesText,
+              dark: this.dark,
+              multiline: true,
+              onValueChange: (value: string) => { this.rulesText = value; }
+            })
             Flex({ wrap: FlexWrap.Wrap }) {
-              QhTextButton({ label: '导入到预览', dark: this.dark, onTap: () => { this.importRules(); } })
-              QhTextButton({ label: '导出草稿规则', dark: this.dark, onTap: () => { this.exportRules(); } })
+              if (this.draft.mode !== undefined) {
+                QhTextButton({
+                  label: '规则沿用本机模式',
+                  dark: this.dark,
+                  onTap: () => {
+                    this.revise((next: AppearanceRules) => { next.mode = undefined; });
+                  }
+                })
+              }
+              if (this.draft.brand !== undefined) {
+                QhTextButton({
+                  label: '规则沿用本机配色',
+                  dark: this.dark,
+                  onTap: () => {
+                    this.revise((next: AppearanceRules) => { next.brand = undefined; });
+                  }
+                })
+              }
+              QhTextButton({ label: '导入到草稿', dark: this.dark, onTap: () => { this.importRules(); } })
+              QhTextButton({ label: '导出草稿', dark: this.dark, onTap: () => { this.exportRules(); } })
+              QhTextButton({ label: '复制规则', dark: this.dark, onTap: () => { this.copyRules(); } })
             }
           }.width('100%').padding(QhSpacing.sm).alignItems(HorizontalAlign.Start)
         }
@@ -381,13 +550,62 @@ export struct AppearancePage {
   footer() {
     if (this.advanced || this.rulesExpanded) {
       Row({ space: QhSpacing.xs }) {
+        Blank()
         QhTextButton({ label: '预览草稿', dark: this.dark, isEnabled: !this.busy,
           onTap: () => { this.previewOpen = true; } })
-        Blank()
         QhButton({ label: '应用', dark: this.dark, isEnabled: this.hasChanges() && !this.busy,
           loading: this.busy, onTap: () => { this.apply(); } })
       }.width('100%').padding({ left: QhSpacing.md, right: QhSpacing.md }).backgroundColor(qhColors(this.dark).surface)
     }
+  }
+
+  @Builder
+  accentEditorFields() {
+    Column({ space: QhSpacing.xs }) {
+      QhTextField({
+        label: '#RRGGBB',
+        labelInside: true,
+        value: this.accent,
+        dark: this.dark,
+        isError: this.accentInvalid,
+        helper: this.accentInvalid ? '请输入六位色值' : '',
+        onValueChange: (value: string) => {
+          this.accent = value.substring(0, 7);
+          this.accentInvalid = false;
+        }
+      })
+    }.width('100%')
+  }
+
+  @Builder
+  accentEditor() {
+    QhFormHost({
+      presentation: 'dialog',
+      page: 'appearance',
+      title: '强调色',
+      dark: this.dark,
+      primaryLabel: '设为例外',
+      secondaryLabel: '恢复继承',
+      onSecondary: () => {
+        this.reviseStyle((style: AppearanceStyle) => {
+          style.accent = undefined;
+        });
+        this.accent = '';
+        this.accentEditorOpen = false;
+      },
+      onDismiss: () => { this.accentEditorOpen = false; },
+      onPrimary: () => {
+        if (!validAppearanceAccent(this.accent)) {
+          this.accentInvalid = true;
+          return;
+        }
+        this.reviseStyle((style: AppearanceStyle) => {
+          style.accent = this.accent.toUpperCase();
+        });
+        this.accentEditorOpen = false;
+      },
+      body: () => { this.accentEditorFields() }
+    })
   }
 
   @Builder
@@ -422,7 +640,8 @@ export struct AppearancePage {
         Text(this.status)
           .width('100%')
           .padding(QhSpacing.sm)
-          .fontSize(QhType.bodySmallSize)
+          .fontSize(QhType.bodyMediumSize)
+          .lineHeight(QhType.bodyMediumLine)
           .maxLines(3)
           .fontColor(this.invalid ? qhColors(this.dark).highRed : qhColors(this.dark).ink)
           .accessibilityGroup(true)
@@ -452,6 +671,21 @@ export struct AppearancePage {
         .accessibilityLevel(this.previewOpen ? 'no-hide-descendants' : 'auto')
       if (this.previewOpen) {
         QhModalFrame({ dark: this.previewDark(), onDismiss: () => { this.previewOpen = false; }, panel: () => { this.previewPanel() } })
+      }
+      if (this.pickerKind.length > 0) {
+        QhChoiceDialog({
+          page: 'appearance',
+          title: this.pickerTitle(),
+          options: this.pickerOptions(),
+          selectedIndex: this.pickerSelectedIndex(),
+          dark: this.dark,
+          closeLabel: '返回',
+          onSelect: (index: number) => { this.applyPicker(index); },
+          onClose: () => { this.pickerKind = ''; }
+        })
+      }
+      if (this.accentEditorOpen) {
+        this.accentEditor()
       }
     }.width('100%').height('100%')
   }
