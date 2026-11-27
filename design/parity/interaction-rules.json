@@ -10,6 +10,15 @@
   "feedback": {
     "shortMillis": 4000
   },
+  "forbiddenCalls": {
+    "harmony": [
+      [
+        "components/QhNavigation.ets#QhBottomBar.item",
+        ".animation(",
+        ".animateTo("
+      ]
+    ]
+  },
   "consumers": {
     "android": [
       [
@@ -22,6 +31,14 @@
         "QhInteractionRules.scheduleRangeAllowed(",
         "onSelect = ::selectStart",
         "else selectStart(it)"
+      ],
+      [
+        "QuickAddDialog.kt#quickScheduleValue",
+        "QhInteractionRules.scheduleToolLabel("
+      ],
+      [
+        "QhTaskEditor.kt#QhTaskEditor",
+        "value = quickScheduleValue(date, time, endTime, rangeAllDay, endDate)"
       ],
       [
         "design/QhCalendarMonthPager.kt#QhCalendarMonthPager",
@@ -38,6 +55,10 @@
       ]
     ],
     "harmony": [
+      [
+        "components/QhNavigation.ets#QhBottomBar.item",
+        "QhBottomSelection("
+      ],
       [
         "components/QhTaskDetailSheet.ets#QhTaskDetailSheet.detailScrimAlpha",
         "QhInteractionRules.taskDetailScrimAlpha("
@@ -69,6 +90,20 @@
       [
         "data/TaskScheduleDraft.ets",
         "QhInteractionRules.scheduleRangeAllowed("
+      ],
+      [
+        "data/TaskScheduleDraft.ets",
+        "QhInteractionRules.scheduleToolLabel("
+      ],
+      [
+        "pages/TaskEditorPage.ets#TaskEditorPage.editorToolbar",
+        "QhTaskToolButton(",
+        "this.scheduleToolValue"
+      ],
+      [
+        "components/TaskQuickAddSheet.ets#TaskQuickAddSheet.toolRow",
+        "QhTaskToolButton(",
+        "this.dateTimeToolLabel"
       ],
       [
         "pages/Index.ets#Index.selectCalendarDate",

@@ -108,6 +108,26 @@ internal object QhInteractionRules {
         {rangeDate} && (allDay || {rangeClock} &&
             {clockOrder}))
 
+    fun scheduleToolLabel(startDate: String, startTime: String, endDate: String, endTime: String,
+        allDay: Boolean, today: String, tomorrow: String): String {
+        if (startDate.isEmpty()) return startTime
+        val start = when (startDate) {
+            today -> "今天"
+            tomorrow -> "明天"
+            else -> monthDay(startDate)
+        }
+        val dateLabel = if (endDate.isNotEmpty() && endDate != startDate) "$start–${monthDay(endDate)}" else start
+        return when {
+            allDay -> "$dateLabel, 全天"
+            startTime.isBlank() -> dateLabel
+            endTime.isNotBlank() -> "$dateLabel, $startTime-$endTime"
+            else -> "$dateLabel, $startTime"
+        }
+    }
+
+    private fun monthDay(day: String): String =
+        "${day.takeLast(5).take(2).toInt()}月${day.takeLast(2).toInt()}日"
+
     fun expandedMonthDate(visibleMonth: String, currentExpandedDate: String, nextDate: String, schedule: Boolean): String =
         if ({toggleDay} &&
             {weekday}) nextDate else ""
@@ -151,6 +171,21 @@ export class QhInteractionRules {
       {clockOrder}));
   }
 
+  static scheduleToolLabel(startDate: string, startTime: string, endDate: string, endTime: string,
+    allDay: boolean, today: string, tomorrow: string): string {
+    if (startDate.length === 0) { return startTime; }
+    const start = startDate === today ? '今天' : startDate === tomorrow ? '明天' : QhInteractionRules.monthDay(startDate);
+    const dateLabel = endDate.length > 0 && endDate !== startDate
+      ? `${start}–${QhInteractionRules.monthDay(endDate)}` : start;
+    if (allDay) { return `${dateLabel}, 全天`; }
+    if (startTime.trim().length === 0) { return dateLabel; }
+    return endTime.trim().length > 0 ? `${dateLabel}, ${startTime}-${endTime}` : `${dateLabel}, ${startTime}`;
+  }
+
+  private static monthDay(day: string): string {
+    return `${Number(day.slice(-5, -3))}月${Number(day.slice(-2))}日`;
+  }
+
   static expandedMonthDate(visibleMonth: string, currentExpandedDate: string, nextDate: string, schedule: boolean): string {
     return {toggleDay} &&
       {weekday} ? nextDate : '';
@@ -173,7 +208,7 @@ def outputs(platform, design):
     flags, timings, task_detail_scrim, cases = definitions(design)
     functions = {
         "scheduleEndAfterStart", "scheduleRangeAllowed", "expandedMonthDate",
-        "monthExpansionAnchor", "completionTarget", "taskDetailScrimAlpha",
+        "monthExpansionAnchor", "completionTarget", "taskDetailScrimAlpha", "scheduleToolLabel",
     }
     if set(cases) != functions:
         raise ValueError("交互用例须覆盖全部公开决策")
@@ -239,18 +274,23 @@ def verify(platform, root, design):
         for relative, expected in outputs(platform, design).items()
         if not (root / relative).is_file() or (root / relative).read_text(encoding="utf-8") != expected
     ]
-    consumers = read(design / "parity/interaction-rules.json")["consumers"][platform]
+    rules = read(design / "parity/interaction-rules.json")
     base = root / SOURCE_DIRS[platform]
-    for scope, *required in consumers:
-        relative, sep, function = scope.partition("#")
-        path = base / relative
-        try:
-            source = function_body(path, function) if sep else tokens(path.read_text(encoding="utf-8"))
-            for call in required:
-                if not locations(source, call):
-                    errors.append(f"{scope} 未接入共享决策 {call}")
-        except (ValueError, OSError) as error:
-            errors.append(f"{scope}：{error}")
+    consumer_checks = (
+        (rules["consumers"][platform], True, "未接入共享决策"),
+        (rules.get("forbiddenCalls", {}).get(platform, []), False, "禁止触发隐式布局动效"),
+    )
+    for entries, required, description in consumer_checks:
+        for scope, *calls in entries:
+            relative, sep, function = scope.partition("#")
+            path = base / relative
+            try:
+                source = function_body(path, function) if sep else tokens(path.read_text(encoding="utf-8"))
+                for call in calls:
+                    if bool(locations(source, call)) != required:
+                        errors.append(f"{scope} {description} {call}")
+            except (ValueError, OSError) as error:
+                errors.append(f"{scope}：{error}")
     return errors
 
 
