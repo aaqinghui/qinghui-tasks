@@ -27,5 +27,12 @@
   "completionTarget": [
     ["normal task targets its id", ["task-a", "", ""], ["task-a", ""]],
     ["repeat occurrence targets its original date", ["task-a-2026-11-26", "task-a", "2026-11-26"], ["task-a", "2026-11-26"]]
+  ],
+  "taskDetailScrimAlpha": [
+    ["closed detail leaves the source unchanged", [0.0, 0.0], 0.0],
+    ["settled reading sheet uses the Android reference shade", [1.0, 0.0], 0.28],
+    ["halfway entrance uses half the shade", [0.5, 0.0], 0.14],
+    ["halfway expanded reading sheet reveals the background", [1.0, 0.5], 0.14],
+    ["fullscreen leaves no scrim", [1.0, 1.0], 0.0]
   ]
 }

@@ -23,7 +23,9 @@ def literal(value):
 def definitions(design):
     parity = design / "parity"
     rules = read(parity / "interaction-rules.json")
-    motion = read(design / "tokens.json")["motion"]
+    design_tokens = read(design / "tokens.json")
+    motion = design_tokens["motion"]
+    task_detail_scrim = design_tokens["opacity"]["taskDetailScrim"]
     if rules["version"] != 1:
         raise ValueError("未知交互规则版本")
     flags = {
@@ -40,7 +42,9 @@ def definitions(design):
         raise ValueError("排期与月历规则应为布尔值")
     if not all(type(value) is int and 0 < value <= 30000 for value in timings.values()):
         raise ValueError("交互动效和提示时长应在 1–30000 毫秒")
-    return flags, timings, read(parity / "interaction-cases.json")
+    if type(task_detail_scrim) not in (int, float) or not 0 <= task_detail_scrim <= 1:
+        raise ValueError("任务详情遮罩不透明度应在 0–1")
+    return flags, timings, task_detail_scrim, read(parity / "interaction-cases.json")
 
 
 # These decisions are emitted in both native languages. Date and time inputs are
@@ -93,6 +97,9 @@ internal data class CompletionTarget(val id: String, val occurrenceDate: String)
 internal object QhInteractionRules {
 {constants}
 
+    fun taskDetailScrimAlpha(reveal: Float, expansion: Float): Float =
+        taskDetailScrim * reveal * (1f - expansion)
+
     fun scheduleEndAfterStart(previousStart: String, previousEnd: String, nextStart: String): String =
         if ({moveEnd}) nextStart else previousEnd
 
@@ -129,6 +136,10 @@ export class CompletionTarget {
 export class QhInteractionRules {
 {constants}
 
+  static taskDetailScrimAlpha(reveal: number, expansion: number): number {
+    return QhInteractionRules.taskDetailScrim * reveal * (1 - expansion);
+  }
+
   static scheduleEndAfterStart(previousStart: string, previousEnd: string, nextStart: string): string {
     return {moveEnd}
       ? nextStart : previousEnd;
@@ -159,8 +170,11 @@ export class QhInteractionRules {
 
 
 def outputs(platform, design):
-    flags, timings, cases = definitions(design)
-    functions = {"scheduleEndAfterStart", "scheduleRangeAllowed", "expandedMonthDate", "monthExpansionAnchor", "completionTarget"}
+    flags, timings, task_detail_scrim, cases = definitions(design)
+    functions = {
+        "scheduleEndAfterStart", "scheduleRangeAllowed", "expandedMonthDate",
+        "monthExpansionAnchor", "completionTarget", "taskDetailScrimAlpha",
+    }
     if set(cases) != functions:
         raise ValueError("交互用例须覆盖全部公开决策")
     android = platform == "android"
@@ -170,12 +184,16 @@ def outputs(platform, design):
         if not examples:
             raise ValueError(f"{name} 缺少用例")
         for case, args, expected in examples:
-            call = f"QhInteractionRules.{name}({', '.join(map(literal, args))})"
+            arguments = [f"{value}f" for value in args] if android and name == "taskDetailScrimAlpha" else list(map(literal, args))
+            call = f"QhInteractionRules.{name}({', '.join(arguments)})"
             expected_kotlin = literal(expected)
             if name == "completionTarget":
                 expected_kotlin = f"CompletionTarget({', '.join(map(literal, expected))})"
             if android:
-                checks.append(f"        assertEquals({literal(case)}, {expected_kotlin}, {call})")
+                if name == "taskDetailScrimAlpha":
+                    checks.append(f"        assertEquals({literal(case)}, {expected}f, {call}, 0.0001f)")
+                else:
+                    checks.append(f"        assertEquals({literal(case)}, {expected_kotlin}, {call})")
             else:
                 checks.append(f"    it({literal(case)}, 0, () => {{")
                 if name == "completionTarget":
@@ -188,7 +206,8 @@ def outputs(platform, design):
     if android:
         constants = "\n".join(
             [f"    private const val {key} = {literal(value)}" for key, value in flags.items()] +
-            [f"    const val {key} = {value}" for key, value in timings.items()]
+            [f"    const val {key} = {value}" for key, value in timings.items()] +
+            [f"    private const val taskDetailScrim = {float(task_detail_scrim)}f"]
         )
         test = prefix + """package com.qinghui.tasks.interaction
 
@@ -202,7 +221,8 @@ class QhInteractionRulesTest {
         return {ANDROID: generate_rule_source(KOTLIN, constants, flags, android), ANDROID_TEST: test}
     constants = "\n".join(
         [f"  private static readonly {key}: boolean = {literal(value)};" for key, value in flags.items()] +
-        [f"  static readonly {key}: number = {value};" for key, value in timings.items()]
+        [f"  static readonly {key}: number = {value};" for key, value in timings.items()] +
+        [f"  private static readonly taskDetailScrim: number = {task_detail_scrim};"]
     )
     test = prefix + """import { describe, expect, it } from '@ohos/hypium';
 import { QhInteractionRules } from '../main/ets/interaction/QhInteractionRules';
