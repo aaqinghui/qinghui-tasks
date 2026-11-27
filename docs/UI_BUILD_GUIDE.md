@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | 点一个对象可以做什么 | 领域层区分可写任务、只读外部日程、配置和历史记录。页面传对象或稳定 ID | 搜索、日历列表和时间轴选同一只读日程，都交给应用级事件详情宿主。正文、来源、打开链接和关闭行为只实现一次。 |
 | 视图从哪里进、回到哪里 | 壳层保存日程主页、主分区和来源栈。编辑草稿由会话持有 | 按 `taskHome`、`mainTab`、`childPage`、`taskDetail` 或 `inlineSearch` 选入口。多来源复用同一目的地，关闭时将滚动、查询和焦点交还实际来源。 |
-| 弹层如何进入和关闭 | 平台的窗口或模态宿主拥有唯一遮罩、返回和入场进度 | 带正文、字段或多项动作的居中弹窗，安卓用 `QhAlertDialog` 内容槽，鸿蒙用 `QhContentDialog`。简单确认用 `QhConfirmDialog` / `QhDialog`。选择日期与时间用库里的选择器。业务只提供标题、内容和动作。鸿蒙页内面板通过 `QhModalBackdrop` 接收空白点击，系统窗口和系统菜单由系统绘制遮罩。 |
+| 弹层如何进入和关闭 | 平台的窗口或模态宿主拥有唯一遮罩、返回和入场进度 | 居中可编辑表单在安卓用 `QhAlertDialog` 内容槽，在鸿蒙用 `QhFormHost` 的 dialog 形式；鸿蒙只读全文使用 `QhContentDialog`。简单确认用 `QhConfirmDialog` / `QhDialog`。选择日期与时间用库里的选择器。业务只提供标题、内容和动作。鸿蒙表单由公共宿主接收空白点击，系统窗口和系统菜单由系统绘制遮罩。 |
 | 菜单位置、手势和点击反馈 | 锚定命令由菜单取得触发器位置，拖动由组件单独持有当前进度 | 表面、遮罩、标题随同一进度变化。手指接管时打断吸附，从当前可见位置继续。点击确认、真正拖动、松手吸附各自有可观察的结果。 |
 | 哪些状态在别的设备出现 | 数据协议区分工作区记录、设备偏好及临时草稿 | 分类和名称属于工作区，同步要覆盖新建、改名、删除和旧服务端。抽屉开合、上次选中的主页和外观偏好属于本机。 |
 
@@ -73,7 +73,7 @@ iOS 的[现有编辑页](../ios/QinghuiTasks/Sources/QinghuiTasksApp/TaskEditorV
 | 设置入口或带选中态的选项行 | `AppSettingsScreen.kt` 的 `SettingsActionRow`（位于 `tasks/` 根目录） | `pages/SettingsPlaceholderPage.ets` 的页内 `optionRow` 用于选项 | 打开子页的行与当场选择的行分别标明行为。其他记录可在功能内组合名称、摘要和尾部操作。 |
 | 当前对象的更多操作 | `QhMenu.kt` 的 `QhMenu` | `QhMenu.ets` 的 `QhMenu` | 把命令与目标记录绑定。打开菜单时保留当前选择，关闭后焦点回触发器。 |
 | 移除、放弃等二选一确认 | `QhManagementDialogs.kt` 的 `QhConfirmDialog`。需要自定义内容可查 `QhDialogs.kt` 的 `QhAlertDialog` | `QhFeedback.ets` 的 `QhDialog` | 组件接收文案和回调，页面决定是否显示、取消与提交。鸿蒙由宿主负责模态遮罩与返回。 |
-| 打开可滚动的只读详情，或编辑几个有关字段 | `QhAlertDialog` 提供正文，外部事件统一由 `ExternalCalendarPageHost` 展示 | `QhContentDialog` 提供正文槽和底部动作，外部事件由 `Index` 调用 `QhExternalEventDialog`，订阅表单用 `ExternalCalendarCreateDialog` | 列表和搜索把同一记录交给公共入口。关闭时回原列表项或原查询，较长正文独立滚动。 |
+| 打开可滚动的只读详情 | `QhAlertDialog` 提供正文，外部事件统一由 `ExternalCalendarPageHost` 展示 | `QhContentDialog` 提供正文槽和底部动作，外部事件由 `Index` 调用 `QhExternalEventDialog`。订阅的新增表单另经 `ExternalCalendarCreateDialog` 进入 `QhFormHost` | 列表和搜索把同一记录交给公共入口。关闭时回原列表项或原查询，较长正文独立滚动。 |
 | 选日期或时间 | `QhPickers.kt` 的 `QhDatePickerDialog`、`QhTimePickerDialog` | `QhPickers.ets` 中的同名组件 | 传已有值，只在确认后写回。取消回到原字段。 |
 | 短操作反馈、忙碌中 | `QhFeedback.kt` 的 `QhSnackbar`，`QhSnackbar.kt` 的 `QhSnackbarHost`。`QhProgress.kt` 的 `QhCircularProgressIndicator` | `QhFeedback.ets` 的 `QhSnackbar`，`QhPrimitives.ets` 的 `QhProgress` | 正在提交时防止重复触发。结果可撤销时，把对应操作接到提示上。 |
 | 自定义表单底部面板 | `QhFeedback.kt` 的 `QhSheetSurface` 提供外观和内容槽，呈现、返回和键盘由宿主处理 | `QhFormHost.ets` 的 `QhFormHost` 提供内容槽、主次动作和模态返回，支持底部与居中形式 | 选择安卓相同动作的实际宿主。在业务组件内保管草稿，复用宿主遮罩与转场。 |
