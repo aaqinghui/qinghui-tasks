@@ -1,0 +1,27 @@
+{
+  "fixture": "search-task-metadata-v1",
+  "project": {"id": "qh-search-meta-qa-project", "name": "QhSearchMetaCollection"},
+  "tag": {"id": "qh-search-meta-qa-tag", "name": "qhxtagunique"},
+  "boardColumn": {"id": "qh-search-meta-qa-column", "name": "qhxstatusunique", "color": "", "icon": "", "sort": 10, "isFixed": false},
+  "task": {
+    "id": "qh-search-meta-qa-task",
+    "title": "QhSearchMetaTask",
+    "url": "https://example.invalid/qhxurlunique",
+    "checklistItems": [{"id": "qh-search-meta-qa-check", "title": "qhxcheckunique", "completed": false}]
+  },
+  "queries": {
+    "url": "qhxurlunique",
+    "checklist": "qhxcheckunique",
+    "tag": "qhxtagunique",
+    "status": "qhxstatusunique"
+  },
+  "ordering": {
+    "query": "qhxorderunique",
+    "rows": [
+      {"id": "qh-search-meta-qa-new", "title": "QhSearchOrderNew", "completed": false, "updatedAt": 1795737600002, "scheduleDate": ""},
+      {"id": "qh-search-meta-qa-old", "title": "QhSearchOrderOld", "completed": false, "updatedAt": 1795737600001, "scheduleDate": "2026-11-26"},
+      {"id": "qh-search-meta-qa-done", "title": "QhSearchOrderDone", "completed": true, "updatedAt": 1795737600003, "scheduleDate": "2026-11-25"}
+    ],
+    "expectedTitles": ["QhSearchOrderNew", "QhSearchOrderOld", "QhSearchOrderDone"]
+  }
+}
