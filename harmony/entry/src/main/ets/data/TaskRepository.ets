@@ -1196,10 +1196,21 @@ export class TaskRepository {
     publishTaskChanged('', 'organizer-resolve', false);
   }
 
-  async clearAllLocalAccountData(): Promise<void> {
-    this.generation += 1;
+  async clearAllLocalAccountData(requireSynced: boolean = false): Promise<boolean> {
     const now = Date.now();
-    await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
+    const cleared = await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<boolean> => {
+      if (requireSynced) {
+        const pending = await transaction.querySql(
+          `SELECT 1 WHERE EXISTS (SELECT 1 FROM tasks WHERE dirty = 1 OR conflict_json <> '')
+           OR EXISTS (SELECT 1 FROM organizer_entities WHERE mutation_id <> '')`
+        );
+        try {
+          if (pending.goToNextRow()) { return false; }
+        } finally {
+          pending.close();
+        }
+      }
+      this.generation += 1;
       await transaction.execute('DELETE FROM organizer_entities');
       await transaction.execute('DELETE FROM organizer_cursor');
       await transaction.execute('DELETE FROM task_filters');
@@ -1217,8 +1228,10 @@ export class TaskRepository {
          VALUES (?, ?, ?, ?, ?)`,
         [DEFAULT_CATEGORY_ID, '生活', '#4FAF91', '☘️', 0]
       );
+      return true;
     });
-    publishTaskChanged('', 'account-data-cleared', false);
+    if (cleared) { publishTaskChanged('', 'account-data-cleared', false); }
+    return cleared;
   }
 
   async backupSnapshot(): Promise<BackupSnapshot> {

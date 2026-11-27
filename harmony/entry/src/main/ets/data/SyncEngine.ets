@@ -417,11 +417,14 @@ export class SyncEngine {
 
     try {
       await this.writeSession(async () => {
+        if (changesAccount && !await this.repository.clearAllLocalAccountData(true)) {
+          throw new HttpSyncError(HttpErrorKind.network, 'Local changes after account sync', 0, '',
+            '旧账号刚有新改动，请同步后再切换。');
+        }
         // Never leave an old credential active when moving to a different server.
         await this.settings.markSessionExpired();
         if (changesAccount) {
           this.backgroundScheduler.cancel();
-          await this.repository.clearAllLocalAccountData();
           await this.externalCache.clearAll();
           hilog.info(EXTERNAL_LOG_DOMAIN, 'QinghuiExternal', 'external cache cleared reason=account-switch');
           publishExternalCalendarChanged();
@@ -462,7 +465,8 @@ export class SyncEngine {
       return new AuthOperationResult(false, false, new SyncOutcome(SyncTaskStatus.success, '已退出登录'));
     }
     let token: string = '';
-    if (await this.settings.isAuthenticated()) {
+    const authenticated = await this.settings.isAuthenticated();
+    if (authenticated) {
       const outcome = await this.syncNow(false);
       if (outcome.status !== SyncTaskStatus.success ||
         outcome.conflicts > 0 ||
@@ -480,10 +484,13 @@ export class SyncEngine {
     }
     const oldClient = await this.client();
     await this.writeSession(async () => {
+      if (!await this.repository.clearAllLocalAccountData(authenticated)) {
+        throw new HttpSyncError(HttpErrorKind.network, 'Local changes after logout sync', 0, '',
+          '刚有新改动，请同步后再退出。');
+      }
       this.backgroundScheduler.cancel();
       await this.settings.markSessionExpired();
       await this.secure.clear();
-      await this.repository.clearAllLocalAccountData();
       await this.externalCache.clearAll();
       hilog.info(EXTERNAL_LOG_DOMAIN, 'QinghuiExternal',
         'external cache cleared reason=logout');
