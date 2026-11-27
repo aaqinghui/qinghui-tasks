@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from check_ui_presentations import DUPLICATE_MASK, verify
+from check_ui_presentations import DUPLICATE_MASK, unbound_content_builders, verify
 
 
 class WiringRegression(unittest.TestCase):
@@ -16,6 +16,12 @@ class WiringRegression(unittest.TestCase):
                         'owners': {'android': {'Detail': ['main/Shell.kt']}},
                         'singleInstances': {'android': ['Detail']}}
             self.assertTrue(any('实际 2' in error for error in verify(root, 'android', {'scenes': {}}, contract)))
+
+    def test_custom_builder_uses_callers_state(self):
+        declaration = '@Builder\ncard() { this.fields() }\n'
+        self.assertEqual(unbound_content_builders(declaration + 'Frame({ panel: this.card })'), ['card'])
+        self.assertEqual(unbound_content_builders(declaration + 'Frame({ panel: () => { this.card() } })'), [])
+        self.assertEqual(unbound_content_builders(declaration + 'Notice({ body: this.message })'), [])
 
     def test_manually_painting_a_second_modal_mask(self):
         sibling = 'Column().width("100%").backgroundColor(qhColors(this.dark).scrim)'
