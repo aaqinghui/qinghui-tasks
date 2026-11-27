@@ -4,6 +4,10 @@ import {
   buildCalendarMonth,
   buildMatrixBoard,
   buildMonthGridDates,
+  calendarMonthForPage,
+  calendarMonthPageIndex,
+  calendarMonthTasksOnDate,
+  CalendarMonthProjectionCache,
   filterMatrixTasksByCategories,
   matrixQuadrant,
   searchMatrixTasks,
@@ -35,6 +39,26 @@ export default function calendarMatrixTest() {
       expect(shiftMonth('2026-12', 1)).assertEqual('2027-01');
       expect(shiftSelectedDateMonth('2026-01-31', 1)).assertEqual('2026-02-28');
       expect(shiftSelectedDateMonth('2026-03-31', 1)).assertEqual('2026-04-30');
+    });
+
+    it('retains absolute monthly pages and shares their date projections', 0, () => {
+      const october = calendarMonthPageIndex('2026-10');
+      expect(calendarMonthForPage(october - 1)).assertEqual('2026-09');
+      expect(calendarMonthForPage(october + 1)).assertEqual('2026-11');
+      expect(calendarMonthForPage(october + 3)).assertEqual('2027-01');
+
+      const tasks = [task('one', '月末任务', '2026-10-31')];
+      const cache = new CalendarMonthProjectionCache();
+      const previous = cache.get(tasks, '2026-09', '2026-11-17');
+      const current = cache.get(tasks, '2026-10', '2026-11-17');
+      const next = cache.get(tasks, '2026-11', '2026-11-17');
+      expect(previous.weeks.length).assertEqual(5);
+      expect(current.weeks.length).assertEqual(5);
+      expect(next.weeks.length).assertEqual(6);
+      expect(calendarMonthTasksOnDate(current, '2026-10-30').length).assertEqual(0);
+      expect(calendarMonthTasksOnDate(current, '2026-10-31')[0].id).assertEqual('one');
+      expect(cache.get(tasks, '2026-10', '2026-11-17') === current).assertTrue();
+      expect(cache.get([], '2026-10', '2026-11-17').totalTasks).assertEqual(0);
     });
 
     it('projectsRepeatedTasksAcrossMonthGrid', 0, () => {

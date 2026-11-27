@@ -128,6 +128,8 @@ import {
   FormLaunchTarget
 } from '../data/FormLaunchIntents';
 import {
+  CalendarMonthProjectionCache,
+  calendarMonthTasksOnDate,
   filterMatrixTasksByCategories,
   shiftMonth,
   shiftSelectedDateMonth
@@ -390,6 +392,7 @@ struct Index {
   private taskViewScroller: Scroller = new Scroller();
   @Local restoreSearchAfterEditor: boolean = false;
   @Local calendarMonth: string = todayIso().substring(0, 7);
+  private readonly calendarMonthCache: CalendarMonthProjectionCache = new CalendarMonthProjectionCache();
   @Local calendarSelectedDate: string = todayIso();
   @Local calendarExpandedDate: string = '';
   @Local calendarViewMode: string = CalendarViewMode.month;
@@ -1808,25 +1811,34 @@ struct Index {
   }
 
   private selectCalendarDate(date: string): void {
+    const shouldRefresh = this.calendarViewMode !== CalendarViewMode.month || date.substring(0, 7) !== this.calendarMonth;
+    const dateChanged = this.calendarSelectedDate !== date;
     this.calendarSelectedDate = date;
     this.calendarMonth = date.substring(0, 7);
     this.updateCalendarExpanded(this.calendarExpandedDate === date ? '' : date);
-    AppPreferences.shared().setCalendarSelectedDate(date).catch(() => {
-      console.error('QH calendar date preference save failed');
-    });
-    this.ensureExternalCalendarWindow(false).catch(() => {
-    });
+    if (dateChanged) {
+      AppPreferences.shared().setCalendarSelectedDate(date).catch(() => {
+        console.error('QH calendar date preference save failed');
+      });
+    }
+    if (shouldRefresh) {
+      this.ensureExternalCalendarWindow(false).catch(() => {
+      });
+    }
   }
 
   private anchorCalendarDate(date: string): void {
+    const shouldRefresh = this.calendarViewMode !== CalendarViewMode.month || date.substring(0, 7) !== this.calendarMonth;
     this.calendarSelectedDate = date;
     this.calendarMonth = date.substring(0, 7);
     this.updateCalendarExpanded('');
     AppPreferences.shared().setCalendarSelectedDate(date).catch(() => {
       console.error('QH calendar date preference save failed');
     });
-    this.ensureExternalCalendarWindow(false).catch(() => {
-    });
+    if (shouldRefresh) {
+      this.ensureExternalCalendarWindow(false).catch(() => {
+      });
+    }
   }
 
   private changeCalendarView(mode: string): void {
@@ -1866,14 +1878,20 @@ struct Index {
     requestQhFocus(this.getUIContext(), CALENDAR_MENU_TRIGGER);
   }
 
-  private calendarVisibleTasks(): Task[] {
+  @Computed
+  get calendarVisibleTasks(): Task[] {
     return filterMatrixTasksByCategories(filterTaskListsAndTags(this.tasks, this.calendarProjectId, this.calendarTagId),
       this.calendarCategoryIds);
   }
 
-  private calendarPendingCount(): number {
+  @Computed
+  get calendarPendingCount(): number {
+    if (this.calendarViewMode === CalendarViewMode.month) {
+      const projection = this.calendarMonthCache.get(this.calendarVisibleTasks, this.calendarMonth, todayIso());
+      return calendarMonthTasksOnDate(projection, this.calendarSelectedDate).filter((task: Task) => !task.completed).length;
+    }
     return calendarHeaderPendingCount(
-      this.calendarVisibleTasks(),
+      this.calendarVisibleTasks,
       this.calendarViewMode,
       this.calendarSelectedDate,
       'all'
@@ -2408,9 +2426,10 @@ struct Index {
       CalendarWorkspace({
         onQuickActions: (task: Task) => { this.quickActionTask = task; },
         onOpenExternalEvent: (event: ExternalCalendarEvent) => { this.externalDetail = event; },
-        pendingCount: this.calendarPendingCount(),
+        pendingCount: this.calendarPendingCount,
+        monthCache: this.calendarMonthCache,
         largeFont: this.largeFont,
-        tasks: this.calendarVisibleTasks(),
+        tasks: this.calendarVisibleTasks,
         planningEnabled: true,
         planningTasks: this.calendarPlanningTasks,
         conflictTasks: this.tasks,
@@ -2669,7 +2688,13 @@ struct Index {
           viewMode: this.calendarViewMode,
           monthStyle: this.calendarMonthStyle,
           weekGrid: this.calendarWeekGrid,
-          pendingCount: this.calendarPendingCount(),
+          pendingCount: this.calendarPendingCount,
+          externalLoading: this.externalLoading,
+          externalMessage: this.externalMessage,
+          onRetryExternal: () => {
+            this.ensureExternalCalendarWindow(true).catch(() => {
+            });
+          },
           filterActive: this.calendarFilterActive(),
           dark: this.dark,
           largeFont: this.largeFont,

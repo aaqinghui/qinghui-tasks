@@ -9,7 +9,6 @@ import {
   qhColors
 } from '../theme/QinghuiTheme';
 import {
-  buildCalendarMonth,
   CalendarCellData,
   CalendarMonthData,
   CalendarWeekData
@@ -20,12 +19,10 @@ import { externalEventsForDate } from '../data/ExternalCalendarLogic';
 
 @ComponentV2
 export struct QhCalendarSimpleMonthGrid {
-  @Param tasks: Task[] = [];
+  @Param monthData: CalendarMonthData = new CalendarMonthData();
   @Param externalEvents: ExternalCalendarEvent[] = [];
   @Param categories: TaskCategory[] = [];
-  @Param month: string = '';
   @Param selectedDate: string = '';
-  @Param today: string = '';
   @Param dark: boolean = false;
   @Event onSelectDate: (date: string) => void = (date: string) => {};
 
@@ -50,12 +47,6 @@ export struct QhCalendarSimpleMonthGrid {
     );
     return colors.slice(0, 3);
   }
-
-  private monthData(): CalendarMonthData {
-    return buildCalendarMonth(this.tasks, this.month, this.selectedDate, this.today);
-  }
-
-
 
   @Builder
   categoryDots(cell: CalendarCellData) {
@@ -110,7 +101,7 @@ export struct QhCalendarSimpleMonthGrid {
   monthCell(cell: CalendarCellData) {
     Column({ space: 2 }) {
       Stack({ alignContent: Alignment.Center }) {
-        if (cell.isSelected) {
+        if (cell.date === this.selectedDate) {
           Row()
             .width(26)
             .height(26)
@@ -125,8 +116,8 @@ export struct QhCalendarSimpleMonthGrid {
         }
         Text(`${cell.dayOfMonth}`)
           .fontSize(QhType.labelLargeSize)
-          .fontWeight(cell.isSelected || cell.isToday ? QhWeights.semibold : QhWeights.regular)
-          .fontColor(cell.isSelected
+          .fontWeight(cell.date === this.selectedDate || cell.isToday ? QhWeights.semibold : QhWeights.regular)
+          .fontColor(cell.date === this.selectedDate
             ? qhRoleColors(this.dark, 'calendar', 'date').onPrimary
             : (cell.inMonth ? qhColors(this.dark).ink : qhColors(this.dark).muted))
       }
@@ -142,7 +133,7 @@ export struct QhCalendarSimpleMonthGrid {
     .layoutWeight(1)
     .height('100%')
     .padding(2)
-    .backgroundColor(cell.isSelected ? qhColors(this.dark).primarySoft : qhColors(this.dark).surface)
+    .backgroundColor(cell.date === this.selectedDate ? qhColors(this.dark).primarySoft : qhColors(this.dark).surface)
     .border({
       width: { bottom: QhBorder.hairline },
       color: qhColors(this.dark).line
@@ -159,7 +150,7 @@ export struct QhCalendarSimpleMonthGrid {
   @Builder
   weeks() {
     Column() {
-      ForEach(this.monthData().weeks, (week: CalendarWeekData, weekIndex: number) => {
+      ForEach(this.monthData.weeks, (week: CalendarWeekData, weekIndex: number) => {
         Row() {
           ForEach(week.cells, (cell: CalendarCellData) => {
             this.monthCell(cell)
@@ -167,7 +158,7 @@ export struct QhCalendarSimpleMonthGrid {
         }
         .width('100%')
         .layoutWeight(1)
-      }, (week: CalendarWeekData, index: number) => `simple-${this.monthData().month}-${index}`)
+      }, (week: CalendarWeekData, index: number) => `simple-${this.monthData.month}-${index}`)
     }
     .width('100%')
     .layoutWeight(1)

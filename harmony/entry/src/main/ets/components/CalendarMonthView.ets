@@ -1,4 +1,3 @@
-import { monthPageDelta } from '../data/DirectManipulation';
 import { qhOrder, qhRole } from '../theme/AppearanceTheme';
 import {
   QhControl,
@@ -9,7 +8,11 @@ import {
   qhColors
 } from '../theme/QinghuiTheme';
 import {
-  buildCalendarMonth, shiftMonth,
+  CALENDAR_MONTH_PAGE_COUNT,
+  calendarMonthForPage,
+  calendarMonthPageIndex,
+  calendarMonthTasksOnDate,
+  CalendarMonthProjectionCache,
   CalendarMonthData
 } from '../data/CalendarMatrixLogic';
 import { CalendarMonthStyle } from '../data/CalendarViewLogic';
@@ -25,9 +28,17 @@ import { QhTaskRow } from './QhTaskRow';
 import { formatLongDate } from '../data/TaskLogic';
 import { QhExternalEventRow } from './QhExternalCalendar';
 
+class CalendarMonthPages implements IDataSource {
+  totalCount(): number { return CALENDAR_MONTH_PAGE_COUNT; }
+  getData(index: number): number { return index; }
+  registerDataChangeListener(_listener: DataChangeListener): void {}
+  unregisterDataChangeListener(_listener: DataChangeListener): void {}
+}
+
 @ComponentV2
 export struct CalendarMonthView {
   @Param tasks: Task[] = [];
+  @Param monthCache: CalendarMonthProjectionCache = new CalendarMonthProjectionCache();
   @Param externalEvents: ExternalCalendarEvent[] = [];
   @Param categories: TaskCategory[] = [];
   @Param month: string = '';
@@ -54,30 +65,25 @@ export struct CalendarMonthView {
   @Event onOpenExternalEvent: (event: ExternalCalendarEvent) => void =
     (event: ExternalCalendarEvent) => {};
 
-  @Local monthSlot: number = 1;
-
-  @Computed
-  get previousMonth(): CalendarMonthData { return buildCalendarMonth(this.tasks, shiftMonth(this.month, -1), '', this.today); }
-
-  @Computed
-  get nextMonth(): CalendarMonthData { return buildCalendarMonth(this.tasks, shiftMonth(this.month, 1), '', this.today); }
+  @Local scheduleViewportHeight: number = 0;
+  private readonly monthPages: CalendarMonthPages = new CalendarMonthPages();
 
   private pageData(slot: number): CalendarMonthData {
-    const delta = monthPageDelta(slot, this.monthSlot);
-    return delta === 0 ? this.monthSnapshot : (delta < 0 ? this.previousMonth : this.nextMonth);
+    return this.monthCache.get(this.tasks, calendarMonthForPage(slot), this.today);
   }
 
   @Computed
-  get monthSnapshot(): CalendarMonthData {
-    return buildCalendarMonth(this.tasks, this.month, this.selectedDate, this.today);
+  get selectedTasks(): Task[] {
+    return calendarMonthTasksOnDate(this.pageData(calendarMonthPageIndex(this.month)), this.selectedDate);
   }
 
-  private selectedExternalEvents(): ExternalCalendarEvent[] {
+  @Computed
+  get selectedExternalEvents(): ExternalCalendarEvent[] {
     return externalEventsForDate(this.externalEvents, this.selectedDate);
   }
 
   private selectedItemCount(): number {
-    return this.monthSnapshot.selectedTasks.length + this.selectedExternalEvents().length;
+    return this.selectedTasks.length + this.selectedExternalEvents.length;
   }
 
   @Builder
@@ -130,7 +136,7 @@ export struct CalendarMonthView {
       } else {
         Scroll() {
           Column() {
-            ForEach(this.monthSnapshot.selectedTasks, (task: Task) => {
+            ForEach(this.selectedTasks, (task: Task) => {
               QhTaskRow({
                 onQuickActions: () => { this.onQuickActions(task); },
                 task: task,
@@ -149,11 +155,11 @@ export struct CalendarMonthView {
                 }
               })
             }, (task: Task) => `simple-${task.id}-${task.completed}-${task.updatedAt}`)
-            ForEach(this.selectedExternalEvents(), (event: ExternalCalendarEvent, index: number) => {
+            ForEach(this.selectedExternalEvents, (event: ExternalCalendarEvent, index: number) => {
               QhExternalEventRow({
                 event: event,
                 dark: this.dark,
-                showDivider: index < this.selectedExternalEvents().length - 1,
+                showDivider: index < this.selectedExternalEvents.length - 1,
                 onTap: () => {
                   this.onOpenExternalEvent(event);
                 }
@@ -178,64 +184,71 @@ export struct CalendarMonthView {
   @Builder
   monthPager(simple: boolean) {
     Swiper() {
-      ForEach([0, 1, 2], (slot: number) => {
+      LazyForEach(this.monthPages, (slot: number) => {
         Column() {
           if (simple) {
-        QhCalendarSimpleMonthGrid({
-          tasks: this.tasks,
-          externalEvents: this.externalEvents,
-          categories: this.categories,
-          month: this.pageData(slot).month,
-          selectedDate: this.selectedDate,
-          today: this.today,
-          dark: this.dark,
-          onSelectDate: (date: string) => {
-            this.onAnchorDateChange(date);
-          }
-        })
+            QhCalendarSimpleMonthGrid({
+              monthData: this.pageData(slot),
+              externalEvents: this.externalEvents,
+              categories: this.categories,
+              selectedDate: this.selectedDate,
+              dark: this.dark,
+              onSelectDate: (date: string) => {
+                this.onAnchorDateChange(date);
+              }
+            })
           } else {
-        QhCalendarMonthGrid({
-          monthData: this.pageData(slot),
-          externalEvents: this.externalEvents,
-          categories: this.categories,
-          dark: this.dark,
-          today: this.today,
-          selectedDate: this.selectedDate,
-          expandedDate: slot === this.monthSlot ? this.expandedDate : '',
-          maxTasksPerDay: this.maxTasksPerDay,
-          maxTitleChars: this.maxTitleChars,
-          calendarTaskFontScale: this.calendarTaskFontScale,
-          onSelectDate: (date: string) => {
-            this.onSelectDate(date);
-          },
-          onEditTask: (task: Task) => {
-            this.onEditTask(task);
-          },
-          onToggleTask: (task: Task) => {
-            this.onToggleTask(task);
-          },
-          onQuickActions: this.onQuickActions,
-          onSkipTask: (task: Task) => {
-            this.onSkipTask(task);
-          },
-          onOpenExternalEvent: (event: ExternalCalendarEvent) => {
-            this.onOpenExternalEvent(event);
-          },
-          onAddTask: (date: string) => {
-            this.onAddTask(date);
-          },
-          onCloseExpanded: () => {
-            this.onCloseExpanded();
-          }
-        })
+            QhCalendarMonthGrid({
+              monthData: this.pageData(slot),
+              viewportHeight: this.scheduleViewportHeight,
+              externalEvents: this.externalEvents,
+              categories: this.categories,
+              dark: this.dark,
+              today: this.today,
+              selectedDate: this.selectedDate,
+              expandedDate: slot === calendarMonthPageIndex(this.month) ? this.expandedDate : '',
+              maxTasksPerDay: this.maxTasksPerDay,
+              maxTitleChars: this.maxTitleChars,
+              calendarTaskFontScale: this.calendarTaskFontScale,
+              onSelectDate: (date: string) => {
+                this.onSelectDate(date);
+              },
+              onEditTask: (task: Task) => {
+                this.onEditTask(task);
+              },
+              onToggleTask: (task: Task) => {
+                this.onToggleTask(task);
+              },
+              onQuickActions: this.onQuickActions,
+              onSkipTask: (task: Task) => {
+                this.onSkipTask(task);
+              },
+              onOpenExternalEvent: (event: ExternalCalendarEvent) => {
+                this.onOpenExternalEvent(event);
+              },
+              onAddTask: (date: string) => {
+                this.onAddTask(date);
+              },
+              onCloseExpanded: () => {
+                this.onCloseExpanded();
+              }
+            })
           }
         }.width('100%').height('100%')
       }, (slot: number) => slot.toString())
-    }.id('calendar-month-pager').width('100%').height('100%').index(this.monthSlot).loop(true).indicator(false)
+    }
+    .id('calendar-month-pager')
+    .width('100%')
+    .height('100%')
+    .index(calendarMonthPageIndex(this.month))
+    .loop(false)
+    .indicator(false)
     .disableSwipe(!simple && this.expandedDate.length > 0)
-    .displayCount(1).cachedCount(1).onChange((slot: number) => {
-      const delta = monthPageDelta(slot, this.monthSlot);
-      if (delta !== 0) { this.monthSlot = slot; this.onShiftMonth(delta); }
+    .displayCount(1)
+    .cachedCount(1)
+    .onChange((slot: number) => {
+      const delta = slot - calendarMonthPageIndex(this.month);
+      if (delta !== 0) { this.onShiftMonth(delta); }
     })
   }
 
@@ -272,6 +285,12 @@ export struct CalendarMonthView {
       }
       .layoutWeight(1)
       .width('100%')
+      .onAreaChange((_previous: Area, area: Area) => {
+        const height = Number(area.height);
+        if (height > 0 && this.scheduleViewportHeight !== height) {
+          this.scheduleViewportHeight = height;
+        }
+      })
     }
   }
 

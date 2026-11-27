@@ -4,6 +4,7 @@ import {
   QhSpacing,
   QhType,
   QhWeights,
+  qhAccentContent,
   qhColors
 } from '../theme/QinghuiTheme';
 import {
@@ -31,6 +32,9 @@ export struct QhCalendarPageHeader {
   @Param largeFont: boolean = false;
   @Param palette: string | undefined = undefined;
   @Param menuOpen: boolean = false;
+  @Param externalLoading: boolean = false;
+  @Param externalMessage: string = '';
+  @Event onRetryExternal: () => void = () => {};
   @Event onMenu: () => void = () => {};
   @Event onPrevious: () => void = () => {};
   @Event onNext: () => void = () => {};
@@ -55,6 +59,10 @@ export struct QhCalendarPageHeader {
     return calendarPageSubtitle(this.viewMode, this.pendingCount, this.largeFont);
   }
 
+  private showExternalStatus(): boolean {
+    return this.viewMode === CalendarViewMode.month && (this.externalLoading || this.externalMessage.length > 0);
+  }
+
   private menuItems(): QhMenuItem[] {
     const items: QhMenuItem[] = [
       { id: 'today', label: '回到今天', icon: 'today', action: () => { this.onToday(); } },
@@ -75,6 +83,12 @@ export struct QhCalendarPageHeader {
         sectionStart: true, opensSubmenu: true
       }
     ];
+    if (this.showExternalStatus() && !this.externalLoading) {
+      items.push({
+        id: 'retry-external', label: '重试外部日历', icon: 'refresh', sectionTitle: this.externalMessage,
+        action: this.onRetryExternal
+      });
+    }
     return items;
   }
 
@@ -104,6 +118,31 @@ export struct QhCalendarPageHeader {
   }
 
   @Builder
+  subtitleLine() {
+    if (this.showExternalStatus() && !this.externalLoading) {
+      Text('外部日历 · 重试')
+        .width('100%')
+        .fontSize(QhType.labelMediumSize)
+        .lineHeight(QhType.labelMediumLine)
+        .fontColor(qhAccentContent(qhColors(this.dark), this.dark))
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .focusable(true)
+        .accessibilityRole(AccessibilityRoleType.BUTTON)
+        .accessibilityText(`${this.externalMessage}，重试外部日历`)
+        .onClick(this.onRetryExternal)
+    } else if (this.showExternalStatus() || this.inlineSummary()) {
+      Text(this.showExternalStatus() ? '正在更新外部日历…' : this.subtitle())
+        .width('100%')
+        .fontSize(QhType.labelMediumSize)
+        .lineHeight(QhType.labelMediumLine)
+        .fontColor(qhColors(this.dark).mutedStrong)
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+    }
+  }
+
+  @Builder
   titleBlock(centered: boolean) {
     Column({ space: 1 }) {
       Text(this.title())
@@ -118,14 +157,8 @@ export struct QhCalendarPageHeader {
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .textAlign(centered ? TextAlign.Center : TextAlign.Start)
-      if (!this.largeFont && this.inlineSummary()) {
-        Text(this.subtitle())
-          .width('100%')
-          .fontSize(QhType.labelMediumSize)
-          .lineHeight(QhType.labelMediumLine)
-          .fontColor(qhColors(this.dark).mutedStrong)
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      if (!this.largeFont) {
+        this.subtitleLine()
       }
     }
     .layoutWeight(1)
@@ -200,17 +233,11 @@ export struct QhCalendarPageHeader {
       .padding({ left: QhSpacing.xxs, right: QhSpacing.xxs })
       .alignItems(VerticalAlign.Center)
       Row() {
-        if (this.inlineSummary()) {
-          Text(this.subtitle())
-            .layoutWeight(1)
-            .fontSize(QhType.labelMediumSize)
-            .lineHeight(QhType.labelMediumLine)
-            .fontColor(qhColors(this.dark).mutedStrong)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-        } else {
-          Blank().layoutWeight(1)
+        Column() {
+          this.subtitleLine()
         }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
         this.moreButton()
       }
       .width('100%')

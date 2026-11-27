@@ -1,3 +1,4 @@
+import { CalendarMonthProjectionCache } from '../data/CalendarMatrixLogic';
 import { ScheduleEdit } from '../data/CalendarScheduleLogic';
 import { qhColors } from '../theme/QinghuiTheme';
 import {
@@ -21,6 +22,7 @@ export struct CalendarWorkspace {
   @Provider('qhAppearancePage') appearancePage: string = 'calendar';
   @Param largeFont: boolean = false;
   @Param tasks: Task[] = [];
+  @Param monthCache: CalendarMonthProjectionCache = new CalendarMonthProjectionCache();
   @Param planningEnabled: boolean = false;
   @Param planningTasks: Task[] = [];
   @Param conflictTasks: Task[] = [];
@@ -183,6 +185,7 @@ export struct CalendarWorkspace {
   monthView() {
     CalendarMonthView({
       pendingCount: this.pendingCount,
+      monthCache: this.monthCache,
       tasks: this.categoryId === 'all' ? this.tasks :
         this.tasks.filter((task: Task) => task.categoryId === this.categoryId),
       externalEvents: this.externalEvents,
@@ -335,18 +338,23 @@ export struct CalendarWorkspace {
       : 'no-hide-descendants')
   }
 
+  @Builder
+  externalStatus() {
+    QhExternalCalendarStatus({
+      dark: this.dark,
+      loading: this.externalLoading,
+      message: this.externalMessage,
+      tone: this.externalTone,
+      onRetry: this.onRetryExternal
+    })
+  }
+
   build() {
     Stack() {
       Column() {
-        QhExternalCalendarStatus({
-          dark: this.dark,
-          loading: this.externalLoading,
-          message: this.externalMessage,
-          tone: this.externalTone,
-          onRetry: () => {
-            this.onRetryExternal();
-          }
-        })
+        if (this.viewMode !== CalendarViewMode.month) {
+          this.externalStatus()
+        }
         Stack() {
           this.retainedModes()
         }
