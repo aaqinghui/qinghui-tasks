@@ -65,10 +65,22 @@ else
 fi
 
 printf '正在覆盖安装清辉清单 %s …\n' "$version"
-output=$("$hdc" -t "$target" install -r "$hap" 2>&1) || {
-  printf '%s\n' "$output" >&2
-  fail 'HDC 覆盖安装失败。'
+output=
+for attempt in 1 2 3 4 5; do
+  output=$("$hdc" -t "$target" install -r "$hap" 2>&1) || true
+  [[ $output == *'install bundle successfully'* ]] && break
+  if [[ $output != *'[E000004]'* && $output != *'communication channel is being established'* ]]; then
+    break
+  fi
+  (( attempt == 5 )) || {
+    printf 'HDC 通信通道尚未就绪，等待后重试 %s/5…\n' "$((attempt + 1))" >&2
+    "$hdc" -t "$target" wait >/dev/null 2>&1 || true
+    sleep 2
+  }
+done
+printf '%s\n' "$output" >&2
+[[ $output == *'install bundle successfully'* ]] || {
+  printf '当前 HDC 目标：\n%s\n' "$usb_targets" >&2
+  fail 'HDC 通信通道未就绪。请解锁手机、确认 USB 调试已授权，再重新运行本脚本。'
 }
-printf '%s\n' "$output"
-[[ $output == *'install bundle successfully'* ]] || fail 'HDC 未确认安装成功。请查看上方原因。'
 printf '清辉清单 %s 已覆盖安装。\n' "$version"
