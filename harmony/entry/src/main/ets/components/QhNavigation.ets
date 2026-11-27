@@ -3,6 +3,7 @@ import { QhBorder, QhColors, QhControl, QhMotion, QhRadius, QhSpacing, QhType, Q
   qhAccentContent, qhColors } from '../theme/QinghuiTheme';
 import { QhIcon } from './QhIcon';
 import { QhIconButton } from './QhPrimitives';
+import { QhProgressMotion } from './QhProgressMotion';
 
 @ComponentV2
 export struct QhTopBar {
@@ -153,6 +154,35 @@ export struct QhTopBar {
 }
 
 @ComponentV2
+struct QhBottomSelection {
+  @Param selected: boolean = false;
+  @Param fill: string = '';
+  @Local progress: number = 0;
+  private motion: QhProgressMotion = new QhProgressMotion();
+
+  aboutToAppear(): void { this.progress = this.selected ? 1 : 0; }
+  aboutToDisappear(): void { this.motion.cancel(); }
+
+  @Monitor('selected')
+  updateSelection(): void {
+    // A tab change also invalidates the displayed page. Only animate this indicator's opacity.
+    this.motion.settle(this.getUIContext(), this.progress, this.selected ? 1 : 0,
+      this.selected ? QhMotion.standardMs : 0, 'ease-in-out', (value: number) => { this.progress = value; });
+  }
+
+  build() {
+    Row()
+      .width('100%')
+      .height('100%')
+      .backgroundColor(this.fill)
+      .borderRadius(QhRadius.pill)
+      .opacity(this.progress)
+      .accessibilityLevel('no')
+      .hitTestBehavior(HitTestMode.None)
+  }
+}
+
+@ComponentV2
 export struct QhBottomBar {
   @Param sections: string[] = ['tasks', 'matrix', 'calendar'];
   @Param selectedSection: string = 'tasks';
@@ -192,12 +222,12 @@ export struct QhBottomBar {
     Flex({ direction: this.inline() ? FlexDirection.Row : FlexDirection.Column,
       alignItems: ItemAlign.Center, justifyContent: FlexAlign.Center }) {
       Stack() {
+        QhBottomSelection({ selected: this.selectedSection === section,
+          fill: qhRoleColors(this.dark, this.page, 'nav').primarySoft })
         QhIcon({ name: this.icon(section), iconSize: 22,
           color: this.selectedSection === section ? qhAccentContent(qhRoleColors(this.dark, this.page, 'nav'), this.dark)
             : qhColors(this.dark).mutedStrong })
-      }.width(this.inline() ? 30 : 56).height(28).borderRadius(QhRadius.pill)
-      .backgroundColor(this.selectedSection === section ? qhRoleColors(this.dark, this.page, 'nav').primarySoft : Color.Transparent)
-      .animation({ duration: this.selectedSection === section ? QhMotion.standardMs : 0 })
+      }.width(this.inline() ? 30 : 56).height(28)
       Text(this.label(section))
         .fontSize(QhType.labelMediumSize)
         .fontWeight(this.selectedSection === section ? QhWeights.semibold : QhWeights.medium)
