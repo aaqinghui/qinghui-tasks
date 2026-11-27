@@ -65,5 +65,20 @@ export default function interactionRulesTest() {
       expect(target.id).assertEqual("task-a");
       expect(target.occurrenceDate).assertEqual("2026-11-26");
     });
+    it("closed detail leaves the source unchanged", 0, () => {
+      expect(QhInteractionRules.taskDetailScrimAlpha(0.0, 0.0)).assertEqual(0.0);
+    });
+    it("settled reading sheet uses the Android reference shade", 0, () => {
+      expect(QhInteractionRules.taskDetailScrimAlpha(1.0, 0.0)).assertEqual(0.28);
+    });
+    it("halfway entrance uses half the shade", 0, () => {
+      expect(QhInteractionRules.taskDetailScrimAlpha(0.5, 0.0)).assertEqual(0.14);
+    });
+    it("halfway expanded reading sheet reveals the background", 0, () => {
+      expect(QhInteractionRules.taskDetailScrimAlpha(1.0, 0.5)).assertEqual(0.14);
+    });
+    it("fullscreen leaves no scrim", 0, () => {
+      expect(QhInteractionRules.taskDetailScrimAlpha(1.0, 1.0)).assertEqual(0.0);
+    });
   });
 }

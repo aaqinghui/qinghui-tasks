@@ -16,6 +16,11 @@ export class QhInteractionRules {
   static readonly sheetMillis: number = 280;
   static readonly standardMillis: number = 180;
   static readonly shortFeedbackMillis: number = 4000;
+  private static readonly taskDetailScrim: number = 0.28;
+
+  static taskDetailScrimAlpha(reveal: number, expansion: number): number {
+    return QhInteractionRules.taskDetailScrim * reveal * (1 - expansion);
+  }
 
   static scheduleEndAfterStart(previousStart: string, previousEnd: string, nextStart: string): string {
     return (QhInteractionRules.moveSameDayEndWithStart && previousStart === previousEnd) || previousEnd < nextStart

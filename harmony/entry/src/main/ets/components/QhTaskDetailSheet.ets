@@ -3,6 +3,7 @@ import { QhProgressMotion } from './QhProgressMotion';
 import { common } from '@kit.AbilityKit';
 import { FrameCallback, window } from '@kit.ArkUI';
 import { dragFraction, editSheetHeight } from '../data/DirectManipulation';
+import { QhInteractionRules } from '../interaction/QhInteractionRules';
 import { QhControl, QhMotion, QhSpacing, qhColors } from '../theme/QinghuiTheme';
 import { qhRole } from '../theme/AppearanceTheme';
 
@@ -140,11 +141,17 @@ export struct QhTaskDetailSheet {
     }
   }
 
+  private detailScrimAlpha(): number {
+    const expansion = this.expanded || this.expandImmediately ? 1 :
+      (this.editing ? Math.max(this.fraction, this.keyboardReveal) : this.fraction);
+    return QhInteractionRules.taskDetailScrimAlpha(this.revealed ? 1 : 0, expansion);
+  }
+
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
       Stack() {
-        QhModalBackdrop({ dark: this.dark, onDismiss: this.onBack })
-      }.width('100%').height('100%').opacity(this.revealed ? 1 : 0)
+        QhModalBackdrop({ dark: this.dark, fill: Color.Black, onDismiss: this.onBack })
+      }.width('100%').height('100%').opacity(this.detailScrimAlpha())
       Column() {
         Row() {
           Row().width(36).height(4).borderRadius(2).backgroundColor(qhColors(this.dark).muted)
