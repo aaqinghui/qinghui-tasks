@@ -37,6 +37,10 @@
         "QhInteractionRules.scheduleToolLabel("
       ],
       [
+        "QuickAddDialog.kt#QuickAddDialog",
+        "Modifier.widthIn(max = QhControl.taskScheduleToolMaxWidth)"
+      ],
+      [
         "QhTaskEditor.kt#QhTaskEditor",
         "value = quickScheduleValue(date, time, endTime, rangeAllDay, endDate)"
       ],
@@ -103,7 +107,9 @@
       [
         "components/TaskQuickAddSheet.ets#TaskQuickAddSheet.toolRow",
         "QhTaskToolButton(",
-        "this.dateTimeToolLabel"
+        "this.dateTimeToolLabel",
+        "maxWidth: QhControl.taskScheduleToolMaxWidth",
+        "FlexWrap.Wrap"
       ],
       [
         "pages/Index.ets#Index.selectCalendarDate",
