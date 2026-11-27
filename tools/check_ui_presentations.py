@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""Check that registered UI scenes point to real callers and shared hosts stay single-owner."""
+import argparse
+import json
+import re
+import sys
+from functools import lru_cache
+from pathlib import Path
+
+PLATFORMS = {'android': 'app/src', 'harmony': 'harmony/entry/src/main/ets'}
+# Keep strings intact: URLs and widget paths may contain comment punctuation.
+LEXEMES = re.compile(r'''"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|//[^\n]*|/\*[\s\S]*?\*/''')
+
+
+@lru_cache(maxsize=None)
+def code(path):
+    text = LEXEMES.sub(lambda m: ' ' if m[0].startswith(('//', '/*')) else m[0], path.read_text())
+    return re.sub(r'\b(?:fun\s+(?:<[^>]+>\s*)?(?:\w+\.)?|struct\s+)\w+\s*(?:\(|\{)', ' ', text)
+
+
+def invokes(source, symbol):
+    return re.search(r'\b' + re.escape(symbol) + r'\s*(?:<[^<>\n]+>\s*)?[({]', source) is not None
+
+
+def verify(root, platform, catalog, contract):
+    errors = []
+    base = root / PLATFORMS[platform]
+    scenes = contract['scenes']
+    if set(scenes) != set(catalog['scenes']):
+        errors.append(f"外观场景与交互登记不同：{sorted(set(scenes) ^ set(catalog['scenes']))}")
+    all_entries = {**scenes, **contract['additional']}
+    for name, entry in all_entries.items():
+        if entry['presentation'] not in contract['presentations']:
+            errors.append(f'{name} 缺少呈现方式')
+        relative, symbol = entry[platform]
+        path = base / relative
+        if not path.is_file():
+            errors.append(f'{name} 缺少 {relative}')
+            continue
+        if path.suffix in ('.xml', '.json'):
+            found = f'"{symbol}"' in path.read_text()
+        else:
+            found = invokes(code(path), symbol)
+        if not found:
+            errors.append(f'{name} 的 {relative} 没有调用 {symbol}')
+
+    if platform == 'harmony':
+        pages = {f.name for f in (base / 'pages').glob('*.ets')}
+        page_owners = contract['harmonyPageOwners']
+        if pages != set(page_owners):
+            errors.append(f'生产页或 Gallery 尚未归类：{sorted(pages ^ set(page_owners))}')
+        routes = code(base / 'pages/Index.ets').split('pageMap(name: string, param: Object)', 1)[-1]
+        destinations = set(re.findall(r"\bname\s*===\s*'([A-Za-z0-9]+)'", routes))
+        registered = contract['nativeDestinations']
+        if destinations != set(registered):
+            errors.append(f'导航栈与登记的目的地不同：{sorted(destinations ^ set(registered))}')
+        for item in [*page_owners.values(), *registered.values()]:
+            if item not in all_entries:
+                errors.append(f'页面或目的地指向未知场景 {item}')
+
+    suffix = '*.ets' if platform == 'harmony' else '*.kt'
+    production = base if platform == 'harmony' else base / 'main'
+    sources = list(production.rglob(suffix))
+    for symbol, allowed in contract['owners'][platform].items():
+        actual = {p.relative_to(base).as_posix() for p in sources if invokes(code(p), symbol)}
+        if actual != set(allowed):
+            errors.append(f'{symbol} 宿主接线不同，预期 {allowed}，实际 {sorted(actual)}')
+    return errors
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('platform', choices=PLATFORMS)
+    parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parents[1], help='platform worktree')
+    parser.add_argument('--design-root', type=Path, help='shared contract worktree (default: --root)')
+    args = parser.parse_args()
+    design = (args.design_root or args.root) / 'design'
+    catalog = json.loads((design / 'layout-v2.json').read_text())
+    contract = json.loads((design / 'parity/presentations.json').read_text())
+    errors = verify(args.root, args.platform, catalog, contract)
+    if errors:
+        print('\n'.join(errors), file=sys.stderr)
+        return 1
+    print(f"{args.platform}: {len(contract['scenes'])} scenes, {len(contract['additional'])} additional entries, "
+          f"{len(contract['owners'][args.platform])} ownership rules verified in source")
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
