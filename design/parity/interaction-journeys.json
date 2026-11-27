@@ -22,6 +22,16 @@
     "systemWidget": {"source": "系统卡片入口与对象", "settled": "已到达对应任务或快速录入", "returned": "按平台返回约定结束"}
   },
   "examples": {
+    "account": {
+      "scene": "account",
+      "actions": ["settings.account", "settings.sync"],
+      "observations": ["已登录时等待服务器校验期间仍显示当前账号", "旧账号的迟到响应不能修改新会话", "关闭后回实际来源"]
+    },
+    "detail": {
+      "scene": "editor",
+      "actions": ["task.edit.schedule", "task.edit.checklist", "task.edit.tags"],
+      "observations": ["日历、搜索和归档打开同一任务", "背景原位变暗白卡独立上移", "子表单优先返回并恢复原来源"]
+    },
     "schedule": {
       "scene": "quick",
       "actions": ["task.create.schedule", "task.edit.schedule", "schedule.date"],
