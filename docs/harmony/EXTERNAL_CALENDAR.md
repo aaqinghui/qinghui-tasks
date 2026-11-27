@@ -23,9 +23,9 @@ M10 在 HarmonyOS 设置页提供单一“外部日历”入口，支持服务�
 | `entry/src/main/ets/data/ExternalCalendarCache.ets` | 独立 RelationalStore 缓存 |
 | `entry/src/main/ets/data/ExternalCalendarChangeBus.ets` | 设置页变更后通知主日历刷新 |
 | `entry/src/main/ets/pages/ExternalCalendarPage.ets` | 订阅列表、空态、错误、确认和保存编排 |
-| `entry/src/main/ets/components/ExternalCalendarEditorSheet.ets` | 新增/编辑 Sheet、密码显隐和 IME 贴合 |
-| `entry/src/main/ets/components/ExternalCalendarSubscriptionCard.ets` | 订阅卡片、日历数和子日历显隐 |
-| `entry/src/main/ets/components/QhExternalCalendar.ets` | 只读事件行、状态条和详情 Sheet |
+| `entry/src/main/ets/components/ExternalCalendarCreateDialog.ets` | 新增订阅的居中表单，草稿和提交状态由订阅页持有 |
+| `entry/src/main/ets/components/ExternalCalendarSubscriptionCard.ets` | 当前来源的刷新、删除和子日历状态 |
+| `entry/src/main/ets/components/QhExternalCalendar.ets` | 只读事件行、状态条及 `QhExternalEventDialog`。月历和搜索统一经 `Index` 打开 |
 | `scripts/verify-external-calendar.py` | 临时服务器、合成 ICS 和 `emulator-5556` 端到端验收 |
 
 ## 3. API
@@ -63,6 +63,8 @@ M10 在 HarmonyOS 设置页提供单一“外部日历”入口，支持服务�
 工作区变化时会在首次访问前清空整个外部缓存。退出、账号切换和 401 会话失效由
 `SyncEngine` 调用同一清理入口；任务与外部事件不会互相清理或混写。
 
+0.2.2 打开 v1 独立缓存时检查 `external_events.source_url`，在同一事务中补列并迁至 v2；新列的空串默认值兼容旧事件。服务器明确返回 `events: null` 时按旧版空窗口处理，缺少 `events` 或结构有误仍进入错误状态。实际覆盖保留了原缓存窗口和已有订阅，刷新后读到 5 条合成日程。
+
 缓存策略：
 
 - 请求窗口只覆盖当前月、周、三日或日视图，最多 3660 天；
@@ -77,45 +79,28 @@ M10 在 HarmonyOS 设置页提供单一“外部日历”入口，支持服务�
 
 设置页只保留一个“外部日历”入口。订阅页显示：
 
-- 名称、ICS / WebCal 或 CalDAV 类型、日历数量；
-- 最近成功同步时间和同步状态；
-- 启用开关、子日历显隐、立即刷新、编辑和删除；
+- 名称、ICS / WebCal 或 CalDAV 类型、子日历的只读或隐藏状态；
+- 来源行上的刷新和删除，以及添加订阅的悬浮按钮；
 - 加载、空态、登录失效、网络失败和单订阅刷新失败；
-- 删除/停用二次确认，并明确不会删除远端日历。
+- 删除前二次确认，说明只移除订阅和本机缓存。
 
 月、周、三日、日和列表视图读取 `ExternalCalendarEvent[]`，使用来源色和“只读”
-标识。点击事件只打开只读详情，展示日期、时间、来源、地点、状态和说明。
+标识。点击事件只打开只读详情，展示日期、时间、来源、地点和说明，来源有可打开的网页链接时显示「打开来源」。
 
 年视图不请求外部事件。这是当前产品边界，避免一次拉取全年数据；切回月/周/日
 后按窗口缓存恢复。
 
 ## 6. 验收
 
+0.2.2 使用独立 API 26 模拟器和临时工作区。由真实 HTTP 服务拉取本地 ICS，点来源行刷新，核对服务器的刷新时间前移。打开添加表单再取消，原订阅仍显示。月历展开和日历搜索分别打开同一条事件，关闭后仍然定位在当日或原查询。保存两份 `uitest dumpLayout` 结果后，在 `harmony/` 下复用这项检查：
+
 ```bash
-cd harmony
-node scripts/check-gallery.mjs
-./scripts/verify-behavior-vectors.sh
-hvigorw test --mode module -p product=default \
-  -p module=entry@default --no-daemon
-./scripts/build-sign-install.sh
-python3 scripts/verify-external-calendar.py
-python3 scripts/verify-external-calendar-caldav.py
-python3 scripts/assemble-caldav-evidence.py
+python3 scripts/check-external-detail-sources.py \
+  build/parity-022/device/external-calendar-detail.json \
+  build/parity-022/device/external-search-detail.json
 ```
 
-`verify-external-calendar.py` 会：
-
-1. 在隔离端口启动 SQLite 临时服务器和本地合成 ICS；
-2. 在 `emulator-5556` 登录临时账号，新增订阅并刷新；
-3. 验证月/日/三日/周/列表和只读详情；
-4. 验证今天/矩阵计数保持 0；
-5. 制造不可达 URL，确认中文可操作错误和旧缓存保留；
-6. 修改颜色、删除错误订阅；
-7. 停止服务器并重启客户端，确认缓存恢复；
-8. 退出账号并确认外部缓存表清空、任务表未混入外部事件；
-9. 保存浅色/深色 390×844 截图和 `verification.json`。
-
-证据目录为 `docs/harmony/evidence/external-calendar/`。
+旧版 M10 的独立测试服务器和 ICS 夹具在 `scripts/verify-external-calendar.py`。它的完整设备脚本依赖当时的颜色编辑等旧入口。历史设备结果在 `docs/harmony/evidence/external-calendar/`。
 
 ### CalDAV 真实服务端验收
 

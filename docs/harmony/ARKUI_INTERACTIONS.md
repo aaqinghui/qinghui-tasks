@@ -1,7 +1,7 @@
 # HarmonyOS ArkUI 交互 API
 
 2026-11-27 核对。工程的 `compatibleSdkVersion` 和 `targetSdkVersion` 均为 `26.0.0`（API 26），
-本机 ETS SDK 为 `26.0.0.105`。0.2.0 的查证基线为 `c7942a7`，下列入口已按 0.2.1 修订。
+本机 ETS SDK 为 `26.0.0.105`。0.2.0 的查证基线为 `c7942a7`，0.2.2 补入弹层状态归属、动画中断和跨来源验收。
 [工程配置](../../harmony/build-profile.json5) · [华为开发者文档中心](https://developer.huawei.com/consumer/cn/doc/doccenter)
 
 ## 修改交互前怎么查
@@ -23,6 +23,18 @@
 3. 改动后用 `hvigorw` 构建，`hdc` 在独立设备上安装、启动并看日志。从生产入口复验受影响的
    操作。遇到新的平台约束，在本页补上官方原文链接、SDK 版本、使用位置和可复现的验证步骤，
    把设备、包版本、实际表现及待验证的情况记入相应的[验收记录](evidence/README.md)。
+
+<a id="dialog-ownership"></a>
+
+## 新功能如何接入弹窗和动效
+
+从业务对象确定打开哪个视图。同一条只读记录可能从日期、搜索或通知进入，让入口只上报记录；在能够同时看到这些入口的宿主保存对象和关闭动作。例如 `Index` 只挂载一次 `QhExternalEventDialog`。各来源自己保留选中日期、原查询和滚动。需要短确认直接用 `QhDialog`，需要长正文或几个输入字段用 `QhContentDialog`。正文滚动、操作区、遮罩和返回均由组件接管。目标是系统独立窗口时用 `QhDialogWindow`，内容使用 `windowHosted`，遮罩由系统画一次。
+
+`@BuilderParam` 传读写页面状态的正文时用 `body: () => { this.fields() }`。直接传 `this.fields` 会让 `this` 指向接收组件；嵌套内容可以编译通过，打开时才出错。表单数据或网格需预排版时，将就绪状态传给 `QhModalFrame`，让整个内容一起显现。检查器在 Hvigor 配置阶段检查正文和面板的绑定。[华为 @BuilderParam](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/arkts-builderparam/) · [生产表单](../../harmony/entry/src/main/ets/components/ExternalCalendarCreateDialog.ets)
+
+中途可暂停或反向的位移只保存一个可见进度。拖动直接写入；松手时调用 `QhProgressMotion.settle`。ArkUI 的 `cancel()` 会额外送出一次终点帧，组件接管下一段动画前先让旧实例失效。否则用户刚回拖，上一段动画的末帧就会把页面拉回终点。月历的周行和当日内容按同一进度分配高度。[华为 Animator](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-references/js-apis-animator/) · [公共进度实现](../../harmony/entry/src/main/ets/components/QhProgressMotion.ets)
+
+改动涉及同一个详情的多个入口时，用同一条合成记录、主题和逻辑尺寸，从每个入口点到详情再返回。打开后的控件树可直接比较正文、动作和实际位置。在 `harmony/` 下用 `python3 scripts/check-external-detail-sources.py 月历详情.json 搜索详情.json`。0.2.2 的原始两份控件树和月历展开、收起画面存于本机 `build/parity-022/device/`。组装新页面时查[实际组件和调用方](COMPONENTS.md)。
 
 ## 抽屉、日历与系统返回
 
@@ -106,3 +118,19 @@
 | 保存合成任务并重新打开 | 默认底部布局的可点击横向范围为 x=48 至 1122px，点左边距内 15px 即可保存。重新打开同一任务，优先级正确。另走通选用顶部操作布局时的保存。 |
 
 复现日历、搜索和设置路径可运行 `scripts/verify-calendar-search-settings.py`，抽屉用 `scripts/verify-drawer-drag.py`。同批 `hvigorw` 构建和 Hypium 的 252 项测试通过。手机与模拟器使用同一份未签名 HAP 的 59 项原始内容，分别使用对应设备描述文件签名。原始日志、截图与手机包并置于本机构建目录 `harmony/build/interaction-021/`。
+
+## 0.2.2 集中验证记录
+
+独立 API 26 模拟器的视口为 390 × 844 vp。`harmony/build/parity-022/` 中保留本批实际截图、控件树、安装与验签日志。SHA-256 在该目录的 `payload-verification.txt`。系统动画和物理机手势图标仍需在对应设备上观察。
+
+| 从哪里操作 | 实际观察 | 本地证据（`device/`） |
+| --- | --- | --- |
+| 任务主页，拖住侧栏后再松手 | 手指移动 293 px，打开时侧栏也走了 293 px；关闭时从 984 px 移到 691 px，再吸附。 | `held-drawer.log` |
+| 日历→日视图；搜索→两个范围；我的→四个偏好页 | 左右翻日和短拖后进程仍在；两个范围各宽 525 px，中线两侧均可点。四个偏好页的首项靠近页头。 | `day-search-settings.log` |
+| 月历→选日→收起 | 在点选前、展开途中、展开后及收起途中保存画面。当天任务与只读日程在面板顶部，收起后恢复整个同月。 | `expand.png`、`collapse.png`、`month-expanded.json` |
+| 月历展开、日历搜索→外部日程 | 同一条记录的八项文字和动作位置均一致。系统返回分别恢复日期和原查询。 | `dialog-comparison.txt`、`external-calendar-detail.json`、`external-search-detail.json` |
+| 我的→外部日历订阅，点击刷新、添加和取消 | 实际 ICS 来源刷新时间更新；添加时可选 ICS 或 CalDAV，取消回到原订阅。旧版缓存迁移后保留原窗口。 | `subscription-refresh.log`、`schema-before.txt`、`schema-after.txt` |
+| 任务→更多→删除；生活→最近删除→恢复 | 一次点击恢复到原收集箱。返回仍在生活分类，退出并冷启动继续显示生活。随后从应用的同步入口拉到了独立客户端写入的分类。 | `trash-sync.log`、`trash-before-restore.json`、`category-home-after-trash.json` |
+| 我的→关于清辉清单 | 居中弹窗一次出现，点「知道了」回原设置入口。 | `about-single-dialog.jpeg`、`about-single-dialog.json` |
+| 任务详情→清单、更多和红旗，标签与保存 | 三个菜单全部位于触发按钮下方。标签输入和添加同行。保存控件宽 1074 px，点其左侧后重新打开任务，修改后的优先级已保留。 | `editor-final.log`、`editor-priority.jpeg`、`editor-tags.jpeg`、`editor-save.jpeg` |
+| 安卓与鸿蒙→管理→分类→同步与备份 | 安卓将同一分类改名后，鸿蒙显示新名且 ID 相同。鸿蒙新建另一分类，安卓拉取后在管理页显示它。使用同一隔离工作区。 | `android-to-harmony.log`、`category-from-android.json`、`harmony-to-android.log`，安卓包归档中的 `evidence/category-from-harmony.xml` |

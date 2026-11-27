@@ -26,7 +26,7 @@
 - WorkScheduler 后台增量同步、2 小时重复下限、跨进程同步互斥和自动同步开关；
 - 服务器端 ICS / WebCal 与 CalDAV 外部日历订阅、独立 RelationalStore 缓存；
 - 月/周/三日/日和列表视图的只读外部事件、来源色、详情和窗口级去重；
-- 订阅新增、编辑、启停、删除、刷新、子日历显隐和可操作中文错误；
+- 订阅页按安卓现行入口提供添加、刷新和删除，卡片显示来源、子日历状态和可操作的错误；
 - 退出、账号切换和 401 时的外部日历缓存清理。
 - 外部分享纯文本到快速录入、300 字标题边界、完整链接描述和独立启动队列；
 - S3 兼容对象存储支持 SigV4 和 ETag 条件写入；思源支持主动同步插件任务。两个来源的口令由 Asset Store 按账号与端点分开保存。
@@ -40,6 +40,8 @@ Form Kit 约束见 `FORM_KIT.md`。
 
 设置、任务编辑器和快速录入的 M15 对齐结果见
 `M15_SETTINGS_EDITOR_QUICK_ADD.md`。
+
+页面的具体调用点登记在[两端呈现目录](../../design/parity/presentations.json)。`Index` 保存任务或外部日程的稳定身份，列表和搜索共用一次详情呈现。系统导航管理整屏页面的返回，`QhModalFrame` 管居中弹层的遮罩和返回顺序，`QhProgressMotion` 管取消与接续。月历自己决定选哪一天，抽屉自己决定停在哪一侧。新页面可按操作查[组件入口](COMPONENTS.md)和[ArkUI 接入实例](ARKUI_INTERACTIONS.md#dialog-ownership)。
 
 ## 2. 目录
 
