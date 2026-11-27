@@ -181,6 +181,15 @@ export struct QhDatePickerDialog {
   }
 }
 
+// The slots are permanent; the Swiper advances the active month for each slot.
+// LazyForEach lets ArkUI prepare adjacent grids after the visible month is laid out.
+class DateMonthSlots implements IDataSource {
+  totalCount(): number { return 3; }
+  getData(index: number): number { return index; }
+  registerDataChangeListener(_listener: DataChangeListener): void {}
+  unregisterDataChangeListener(_listener: DataChangeListener): void {}
+}
+
 @ComponentV2
 struct QhDateMonthPage {
   @Param year: number = 2026;
@@ -191,11 +200,14 @@ struct QhDateMonthPage {
   @Event onReady: () => void = () => {};
   @Event onSelectDay: (day: number) => void = (day: number) => {};
 
+  private reportedReady: boolean = false;
+
   private daysInMonth(): number {
     return new Date(this.year, this.month, 0).getDate();
   }
 
-  private cells(): string[] {
+  @Computed
+  get cells(): string[] {
     const firstWeekday = new Date(this.year, this.month - 1, 1).getDay();
     const offset = (firstWeekday + 6) % 7;
     const days = this.daysInMonth();
@@ -227,7 +239,7 @@ struct QhDateMonthPage {
               : QhWeights.regular)
             .fontColor(Number(day) === this.selectedDay
               ? qhRoleColors(this.dark, 'editor', 'date').onPrimary
-              : qhColors(this.dark).ink)
+              : qhRoleColors(this.dark, 'editor', 'date').ink)
         }
       }
       .width(38)
@@ -235,7 +247,7 @@ struct QhDateMonthPage {
       .borderRadius(qhRole('editor', 'date').radius)
       .backgroundColor(Number(day) === this.selectedDay && day.length > 0
         ? qhRoleColors(this.dark, 'editor', 'date').primary
-        : qhColors(this.dark).transparent)
+        : qhRoleColors(this.dark, 'editor', 'date').transparent)
       .border({
         width: this.isToday(Number(day)) &&
           day.length > 0 &&
@@ -260,13 +272,16 @@ struct QhDateMonthPage {
     Column({ space: 4 }) {
       ForEach([0, 1, 2, 3, 4, 5], (week: number) => {
         Row({ space: 2 }) {
-          ForEach(this.cells().slice(week * 7, week * 7 + 7), (day: string) => {
+          ForEach(this.cells.slice(week * 7, week * 7 + 7), (day: string) => {
             this.cell(day)
           }, (day: string, column: number) => `${column}:${day}`)
         }.width('100%')
       }, (week: number) => `${week}`)
-    }.height(248).width('100%').onAreaChange((_old: Area, area: Area) => {
-      if (Number(area.height) > 0) { this.onReady(); }
+    }.height(248).width('100%').onSizeChange((_before, size) => {
+      if (!this.reportedReady && Number(size.height) > 0) {
+        this.reportedReady = true;
+        this.onReady();
+      }
     })
   }
 }
@@ -283,6 +298,7 @@ export struct QhDateCalendarView {
   @Event onMonthChange: (year: number, month: number) => void =
     (year: number, month: number) => {};
   @Event onDaySelect: (day: number) => void = (day: number) => {};
+  private monthSlots: DateMonthSlots = new DateMonthSlots();
   @Local slot: number = 1;
   @Local yearMonthOpen: boolean = false;
   @Local quickYear: number = 2026;
@@ -400,7 +416,7 @@ export struct QhDateCalendarView {
       }
       .width('100%')
       Swiper() {
-        ForEach([0, 1, 2], (page: number) => {
+        LazyForEach(this.monthSlots, (page: number) => {
           QhDateMonthPage({
             onReady: () => { if (page === this.slot) { this.onReady(); } },
             year: this.adjacentMonth(monthPageDelta(page, this.slot))[0],

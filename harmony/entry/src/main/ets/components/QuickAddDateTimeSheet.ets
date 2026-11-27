@@ -526,7 +526,9 @@ export struct QuickAddDateTimeSheet {
     .backgroundColor(qhColors(this.dark).canvas)
     .borderRadius({ topLeft: qhRole(this.appearancePage, 'sheet').radius,
       topRight: qhRole(this.appearancePage, 'sheet').radius })
-    .onAreaChange((_old: Area, area: Area) => { if (this.mode === 'range' && Number(area.height) > 0) { this.readyToShow = true; } })
+    .onSizeChange((_before, size) => {
+      if (!this.readyToShow && this.mode === 'range' && Number(size.height) > 0) { this.readyToShow = true; }
+    })
 
   }
 

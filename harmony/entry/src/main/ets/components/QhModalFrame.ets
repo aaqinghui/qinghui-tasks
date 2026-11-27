@@ -1,7 +1,15 @@
 import { QhModalBackdrop } from './QhModalBackdrop';
 import { ChildNavigation } from './QhChildNavigation';
-import { QhMotion, qhColors } from '../theme/QinghuiTheme';
-import { QhProgressMotion } from './QhProgressMotion';
+import { QhMotion } from '../theme/QinghuiTheme';
+import { FrameCallback } from '@kit.ArkUI';
+
+class ModalRevealFrame extends FrameCallback {
+  private enter: () => void;
+
+  constructor(enter: () => void) { super(); this.enter = enter; }
+  onFrame(_time: number): void { this.enter(); }
+  onIdle(_remaining: number): void {}
+}
 
 @ComponentV2
 export struct QhModalFrame {
@@ -12,26 +20,31 @@ export struct QhModalFrame {
   @Param dark: boolean = false;
   @Event onDismiss: () => void = () => {};
   @BuilderParam panel: () => void;
-  @Local progress: number = 0;
-  private motion: QhProgressMotion = new QhProgressMotion();
+  @Local shown: boolean = false;
+  private mounted: boolean = false;
   private measured: boolean = false;
-  private started: boolean = false;
+  private enterQueued: boolean = false;
   private closeLayer: () => void = () => { this.onDismiss(); };
 
   aboutToAppear(): void {
+    this.mounted = true;
     this.navigation.addLayer(this.closeLayer);
   }
 
+  // A date grid can become ready during ArkUI's layout/monitor flush. Only queue
+  // the reveal here. Native property animations do not dirty its children on every frame.
   @Monitor('ready')
-  reveal(): void {
-    if (!this.ready || !this.measured || this.started) { return; }
-    this.started = true;
-    this.motion.settle(this.getUIContext(), 0, 1, QhMotion.standardMs, 'ease-out',
-      (value: number) => { this.progress = value; });
+  scheduleReveal(): void {
+    if (!this.mounted || !this.measured || !this.ready || this.enterQueued || this.shown) { return; }
+    this.enterQueued = true;
+    this.getUIContext().postFrameCallback(new ModalRevealFrame(() => {
+      this.enterQueued = false;
+      if (this.mounted && this.ready && this.measured) { this.shown = true; }
+    }));
   }
 
   aboutToDisappear(): void {
-    this.motion.cancel();
+    this.mounted = false;
     this.navigation.removeLayer(this.closeLayer);
   }
 
@@ -41,9 +54,11 @@ export struct QhModalFrame {
         if (this.dismissOnBackdrop) { this.onDismiss(); }
       } })
       if (this.bottom) {
-        Column() { this.panel() }.id('qh-sheet-panel').width('100%').translate({ y: (1 - this.progress) * 40 })
+        Column() { this.panel() }.id('qh-sheet-panel').width('100%').translate({ y: this.shown ? 0 : 40 })
+          .animation({ duration: QhMotion.sheetMs, curve: Curve.EaseOut })
       } else { this.panel() }
-    }.width('100%').height('100%').renderGroup(true).opacity(this.progress)
-      .onSizeChange((_before, size) => { this.measured = Number(size.height) > 0; this.reveal(); })
+    }.width('100%').height('100%').renderGroup(true).opacity(this.shown ? 1 : 0)
+      .animation({ duration: this.bottom ? QhMotion.sheetMs : QhMotion.standardMs, curve: Curve.EaseOut })
+      .onSizeChange((_before, size) => { this.measured = Number(size.height) > 0; this.scheduleReveal(); })
   }
 }
