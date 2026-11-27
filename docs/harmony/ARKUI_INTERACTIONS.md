@@ -44,7 +44,7 @@
 - **日历日／三日／周视图**从 `CalendarWorkspace.agendaView` 进入 `QhCalendarAgenda`，回调
   `onShiftPage` 把翻页交回日历宿主。保持识别手势的外层稳定，拖动只更新显示位置，松手一次只翻
   一页，取消恢复。接入 `Swiper` 时，`onGestureSwipe`（API 10+）可读跟手位移，选定页用
-  `onChange`；当前时间轴的入口是 `PanGesture`。在日视图的非边缘空档验证左右各翻一次、短拖
+  `onChange`。当前时间轴的入口是 `PanGesture`。在日视图的非边缘空档验证左右各翻一次、短拖
   取消、再纵滚和长按排期。若闪退，记录滑动起区、方向、当时日期、设备版本和对应的 `hilog` 崩溃栈。
   [时间轴源码](../../harmony/entry/src/main/ets/components/QhCalendarAgenda.ets) · [日历宿主](../../harmony/entry/src/main/ets/components/CalendarWorkspace.ets) · [Swiper](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/ts-container-swiper/)
 
@@ -93,3 +93,13 @@
   在页面边距内铺满操作行，详情宿主管理固定操作区的可用高度和安全区。点按钮左右空白应与点文字
   一样生效。分别核对键盘开关、长描述滚动、空标题禁用和保存中的防重复提交。
   [编辑器源码](../../harmony/entry/src/main/ets/pages/TaskEditorPage.ets) · [按钮源码](../../harmony/entry/src/main/ets/components/QhPrimitives.ets) · [安全区](https://developer.huawei.com/consumer/en/doc/harmonyos-references/ts-universal-attributes-expand-safe-area/)
+
+## 基线复验
+
+2026-11-27 在独立 HarmonyOS 7.0.0（API 26）模拟器复验 `0.2.0 (2)`。本次重建时
+`restool` 启动超时，设备验证采用此前经 `hvigorw` 构建、与 `c7942a7` 构建输入一致的
+归档包。按独立模拟器重新签名并验签，`hdc` 安装、启动成功，`hilog` 读到 `EntryAbility created`。
+[原构建记录](UI_PARITY_0_2.md#集中验证)
+
+打开任务首页，将 `QH_HDC_TARGET` 指向本批独立设备，在 `harmony/` 下运行 `python3 scripts/verify-drawer-drag.py`。
+打开和关闭时，手指按住横移 330px，正文在松手前各随动 330px，松手后分别停在全开和全关位置。
