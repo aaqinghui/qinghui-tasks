@@ -274,18 +274,23 @@ def verify(platform, root, design):
         for relative, expected in outputs(platform, design).items()
         if not (root / relative).is_file() or (root / relative).read_text(encoding="utf-8") != expected
     ]
-    consumers = read(design / "parity/interaction-rules.json")["consumers"][platform]
+    rules = read(design / "parity/interaction-rules.json")
     base = root / SOURCE_DIRS[platform]
-    for scope, *required in consumers:
-        relative, sep, function = scope.partition("#")
-        path = base / relative
-        try:
-            source = function_body(path, function) if sep else tokens(path.read_text(encoding="utf-8"))
-            for call in required:
-                if not locations(source, call):
-                    errors.append(f"{scope} 未接入共享决策 {call}")
-        except (ValueError, OSError) as error:
-            errors.append(f"{scope}：{error}")
+    consumer_checks = (
+        (rules["consumers"][platform], True, "未接入共享决策"),
+        (rules.get("forbiddenCalls", {}).get(platform, []), False, "禁止触发隐式布局动效"),
+    )
+    for entries, required, description in consumer_checks:
+        for scope, *calls in entries:
+            relative, sep, function = scope.partition("#")
+            path = base / relative
+            try:
+                source = function_body(path, function) if sep else tokens(path.read_text(encoding="utf-8"))
+                for call in calls:
+                    if bool(locations(source, call)) != required:
+                        errors.append(f"{scope} {description} {call}")
+            except (ValueError, OSError) as error:
+                errors.append(f"{scope}：{error}")
     return errors
 
 
