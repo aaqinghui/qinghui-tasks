@@ -14,6 +14,8 @@ export struct QhTaskToolButton {
   @Param focusId: string = '';
   @Event onTap: () => void = () => {};
   @Local pressed: boolean = false;
+  private readonly iconSize: number = 22;
+  private readonly iconGap: number = 5;
 
   private tone(): string {
     const colors = qhRoleColors(this.dark, this.appearancePage, 'icon');
@@ -21,12 +23,14 @@ export struct QhTaskToolButton {
   }
 
   build() {
-    Row({ space: 5 }) {
-      QhIcon({ name: this.icon, color: this.tone(), iconSize: 22 })
+    Row({ space: this.iconGap }) {
+      QhIcon({ name: this.icon, color: this.tone(), iconSize: this.iconSize })
       if (this.value.length > 0) {
         Text(this.value)
-          .minFontSize(10)
-          .maxFontSize(QhType.labelLargeSize)
+          .constraintSize({ maxWidth: this.maxWidth === undefined ? undefined
+            : Math.max(0, this.maxWidth - this.iconSize - this.iconGap - 2 * QhSpacing.xs) })
+          .flexShrink(1)
+          .fontSize(QhType.labelLargeSize)
           .lineHeight(QhType.labelLargeLine)
           .fontWeight(QhWeights.medium)
           .fontColor(this.tone())
@@ -38,6 +42,7 @@ export struct QhTaskToolButton {
     .padding({ left: QhSpacing.xs, right: QhSpacing.xs })
     .alignItems(VerticalAlign.Center)
     .borderRadius(qhRole(this.appearancePage, 'icon').radius)
+    .clip(true)
     .scale({ x: this.pressed ? QhMotion.iconPressedScale : 1, y: this.pressed ? QhMotion.iconPressedScale : 1 })
     .animation({ duration: QhMotion.pressMs })
     .onTouch((event: TouchEvent) => {

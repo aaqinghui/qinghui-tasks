@@ -389,7 +389,7 @@ export struct TaskQuickAddSheet {
           this.showChecklistEditor = true;
         }
       })
-      QhMenu({ triggerId: 'quick-add-more', triggerIcon: 'more_horiz', triggerLabel: '更多属性', dark: this.dark, anchored: true,
+      QhMenu({ triggerId: 'quick-add-more', triggerLabel: '更多属性', dark: this.dark, anchored: true,
         open: this.showCategoryPicker, items: this.moreItems(), onVisibilityChange: (open: boolean) => { this.showCategoryPicker = open; } })
     }
     .width(wrapping ? '100%' : 'auto')
