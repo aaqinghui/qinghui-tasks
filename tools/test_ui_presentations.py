@@ -2,10 +2,26 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from check_ui_presentations import verify
+from check_ui_presentations import DUPLICATE_MASK, verify
 
 
 class WiringRegression(unittest.TestCase):
+    def test_same_file_can_only_mount_one_external_detail(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            main = root / 'app/src/main'
+            main.mkdir(parents=True)
+            (main / 'Shell.kt').write_text('fun Shell() { Detail(eventA) }\nfun Search() { Detail(eventB) }')
+            contract = {'scenes': {}, 'additional': {}, 'presentations': {},
+                        'owners': {'android': {'Detail': ['main/Shell.kt']}},
+                        'singleInstances': {'android': ['Detail']}}
+            self.assertTrue(any('实际 2' in error for error in verify(root, 'android', {'scenes': {}}, contract)))
+
+    def test_manually_painting_a_second_modal_mask(self):
+        sibling = 'Column().width("100%").backgroundColor(qhColors(this.dark).scrim)'
+        self.assertIsNotNone(DUPLICATE_MASK.search(sibling + '\n.onClick(() => { this.close(); })\nQhDatePickerDialog({'))
+        self.assertIsNone(DUPLICATE_MASK.search(sibling + '\nBottomSheetContent({'))
+
     def test_new_scene_missing_production_calls_and_duplicate_host(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
