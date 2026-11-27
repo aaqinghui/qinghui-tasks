@@ -95,6 +95,23 @@ def form_arguments(words):
         yield words[brace + 1:close_at(words, brace)]
 
 
+def verify_backdrop(platform, source, value):
+    if platform == 'harmony':
+        marker = 'dismissOnBackdrop: ' + str(value).lower()
+        if any(locations(args, marker) for args in form_arguments(source)):
+            return
+    else:
+        viewports = []
+        for component in ('Box(', 'BoxWithConstraints('):
+            for index in locations(source, component):
+                arguments = source[index + 2:close_at(source, index + 1)]
+                if locations(arguments, 'contentAlignment = Alignment.BottomCenter') and locations(arguments, 'Modifier.fillMaxSize()'):
+                    viewports.append(arguments)
+        if len(viewports) == 1 and bool(locations(viewports[0], 'onClick = onDismiss')) == value:
+            return
+    raise ValueError(f'点击表单以外的空白处，预期关闭={value}')
+
+
 def verify_actions(root, platform, presentations, spec):
     errors = []
     base = root / SOURCE_DIRS[platform]
@@ -126,6 +143,8 @@ def verify_actions(root, platform, presentations, spec):
                     raise ValueError(f'{unit} 的 {scopes or [name]} 未接到 {expected}')
             # A declared presentation must terminate at a supported platform implementation.
             # For parameterized hosts the marker includes its explicit presentation argument.
+            if 'dismissOnBackdrop' in action:
+                verify_backdrop(platform, function_body(base / filename, name), action['dismissOnBackdrop'])
             hosts = spec['hosts'][kind][platform]
             terminal = ''.join(scopes[-1:]) + expected
             if platform == 'harmony' and FORM in terminal:

@@ -231,6 +231,7 @@
       ]
     },
     "task.create.schedule": {
+      "dismissOnBackdrop": false,
       "label": "快速录入 → 安排日期和时间",
       "scene": "quick",
       "presentation": "inputSheet",
@@ -244,6 +245,7 @@
       ]
     },
     "task.edit.schedule": {
+      "dismissOnBackdrop": false,
       "label": "编辑 → 安排日期和时间",
       "scene": "editor",
       "presentation": "inputSheet",
@@ -257,6 +259,7 @@
       ]
     },
     "task.create.checklist": {
+      "dismissOnBackdrop": false,
       "label": "快速录入 → 待办",
       "scene": "quick",
       "presentation": "inputSheet",
@@ -270,6 +273,7 @@
       ]
     },
     "task.edit.checklist": {
+      "dismissOnBackdrop": false,
       "label": "编辑 → 待办",
       "scene": "editor",
       "presentation": "inputSheet",
@@ -283,6 +287,7 @@
       ]
     },
     "task.filter": {
+      "dismissOnBackdrop": false,
       "label": "任务筛选",
       "scene": "filter",
       "presentation": "inputSheet",
@@ -296,6 +301,7 @@
       ]
     },
     "calendar.filter": {
+      "dismissOnBackdrop": false,
       "label": "日历与矩阵筛选",
       "scene": "filter",
       "presentation": "inputSheet",
@@ -309,6 +315,7 @@
       ]
     },
     "task.quickActions": {
+      "dismissOnBackdrop": true,
       "label": "长按任务 → 快捷操作",
       "scene": "work",
       "presentation": "inputSheet",
@@ -322,6 +329,7 @@
       ]
     },
     "date.repeat": {
+      "dismissOnBackdrop": true,
       "label": "日期面板 → 重复",
       "scene": "repeat",
       "presentation": "inputSheet",
@@ -432,6 +440,7 @@
       ]
     },
     "task.new": {
+      "dismissOnBackdrop": true,
       "label": "任务／日历／快捷入口 → 快速录入",
       "scene": "quick",
       "presentation": "inputSheet",
@@ -575,6 +584,7 @@
       ]
     },
     "task.archive.quickActions": {
+      "dismissOnBackdrop": true,
       "label": "已完成归档 → 长按快捷操作",
       "scene": "archive",
       "presentation": "inputSheet",
