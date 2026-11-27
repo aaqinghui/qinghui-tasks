@@ -110,5 +110,59 @@ export default function interactionRulesTest() {
     it("status bar occupies the available window", 0, () => {
       expect(Math.abs(QhInteractionRules.taskDetailCompactCap(40, 44, true) - 0) < 0.0001).assertTrue();
     });
+    it("show title", 0, () => {
+      expect(QhInteractionRules.settingsCompletedModeTitle("show")).assertEqual("展开");
+    });
+    it("collapse title", 0, () => {
+      expect(QhInteractionRules.settingsCompletedModeTitle("collapse")).assertEqual("折叠");
+    });
+    it("hide title", 0, () => {
+      expect(QhInteractionRules.settingsCompletedModeTitle("hide")).assertEqual("隐藏");
+    });
+    it("show copy", 0, () => {
+      expect(QhInteractionRules.settingsCompletedModeDescription("show")).assertEqual("已完成任务始终显示在列表中");
+    });
+    it("collapse copy", 0, () => {
+      expect(QhInteractionRules.settingsCompletedModeDescription("collapse")).assertEqual("仅显示已完成数量，点击后展开");
+    });
+    it("hide copy", 0, () => {
+      expect(QhInteractionRules.settingsCompletedModeDescription("hide")).assertEqual("从任务和日历列表中隐藏，数据仍然保留");
+    });
+    it("preference shortcuts use three columns", 0, () => {
+      expect(QhInteractionRules.settingsShortcutGridColumns(4)).assertEqual(3);
+    });
+    it("account shortcuts use three columns", 0, () => {
+      expect(QhInteractionRules.settingsShortcutGridColumns(3)).assertEqual(3);
+    });
+    it("incomplete final row keeps its available cells", 0, () => {
+      expect(QhInteractionRules.settingsShortcutGridColumns(2)).assertEqual(2);
+    });
+    it("appearance page label", 0, () => {
+      expect(QhInteractionRules.settingsHomeLabel("appearance")).assertEqual("外观");
+    });
+    it("bottom tab page label", 0, () => {
+      expect(QhInteractionRules.settingsHomeLabel("mainTabs")).assertEqual("底栏页面");
+    });
+    it("month display page label", 0, () => {
+      expect(QhInteractionRules.settingsHomeLabel("calendarDisplay")).assertEqual("月视图显示");
+    });
+    it("completed options page label", 0, () => {
+      expect(QhInteractionRules.settingsHomeLabel("completedOptions")).assertEqual("已完成任务");
+    });
+    it("sync page label", 0, () => {
+      expect(QhInteractionRules.settingsHomeLabel("sync")).assertEqual("同步与备份");
+    });
+    it("external calendar page label", 0, () => {
+      expect(QhInteractionRules.settingsHomeLabel("externalCalendars")).assertEqual("外部日历订阅");
+    });
+    it("about page label", 0, () => {
+      expect(QhInteractionRules.settingsHomeLabel("about")).assertEqual("关于清辉清单");
+    });
+    it("preferences section title", 0, () => {
+      expect(QhInteractionRules.settingsHomeSectionTitle("display")).assertEqual("偏好设置");
+    });
+    it("account section title", 0, () => {
+      expect(QhInteractionRules.settingsHomeSectionTitle("account")).assertEqual("账号与数据");
+    });
   });
 }

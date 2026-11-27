@@ -2,14 +2,15 @@ import { QhFormHost } from '../components/QhFormHost';
 import { S3SettingsPage } from './S3SettingsPage';
 import { SiyuanConnection, SiyuanConnectionFields } from './SiyuanSettingsPage';
 import { QhAppearanceScope } from '../components/QhAppearanceScope';
-import { qhAppearance, qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
+import { qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { OrganizerKind } from '../data/OrganizerModels';
 import { common } from '@kit.AbilityKit';
-import { QhBorder, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
-import { QhSegmented } from '../components/QhNavigation';
+import { QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import {
   QhButton,
+  QhChip,
   QhDivider,
+  QhIconButton,
   QhSwitch,
   QhTextButton,
   QhTextField
@@ -57,6 +58,7 @@ import {
   selectBackupFile
 } from '../data/BackupFileService';
 import { BackgroundSyncScheduler } from '../workscheduler/BackgroundSyncScheduler';
+import { QhInteractionRules } from '../interaction/QhInteractionRules';
 
 @ComponentV2
 export struct SyncSettingsPage {
@@ -99,6 +101,9 @@ export struct SyncSettingsPage {
   @Local autoSyncEnabled: boolean = true;
   @Local autoSyncBusy: boolean = false;
   @Local backgroundSyncStatus: string = '';
+  @Local syncHelpOpen: boolean = false;
+  @Local accountHelpOpen: boolean = false;
+  @Local siyuanHelpOpen: boolean = false;
 
   private readonly syncListener: SyncStatusListener = (outcome: SyncOutcome): void => {
     if (!this.mounted) { return; }
@@ -624,122 +629,55 @@ export struct SyncSettingsPage {
     }
   }
 
-  @Builder
-  settingsSectionTitle(title: string) {
-    Text(title)
-      .width('100%')
-      .padding({ left: QhSpacing.xxs, top: QhSpacing.sm, bottom: 3 })
-      .fontSize(QhType.labelLargeSize)
-      .fontWeight(QhWeights.medium)
-      .fontColor(qhColors(this.dark).mutedStrong)
+  private serverHost(): string {
+    return this.serverUrl
+      .replace(/^https?:\/\//i, '')
+      .split('/')[0];
   }
 
   @Builder
-  statusCard() {
-    Column({ space: QhSpacing.sm }) {
-      Row({ space: QhSpacing.sm }) {
-        Stack({ alignContent: Alignment.Center }) {
-          Row()
-            .width(42)
-            .height(42)
-            .borderRadius(14)
-            .backgroundColor(this.statusTone === 'danger'
-              ? qhColors(this.dark).redSoft
-              : qhColors(this.dark).primarySoft)
-          QhIcon({
-            name: this.busy ? 'refresh' : 'cloud_sync',
-            color: this.statusColor(),
-            iconSize: 23
-          })
-        }
-        Column({ space: 2 }) {
-          Text(this.busy ? '同步进行中' : (this.authenticated ? '清辉服务器已连接' : '尚未登录'))
-            .width('100%')
-            .fontSize(QhType.titleMediumSize)
-            .fontWeight(QhWeights.semibold)
-            .fontColor(qhColors(this.dark).ink)
-          Text(this.statusMessage.length > 0
-            ? this.statusMessage
-            : '登录后可手动同步；自动同步由本页开关控制。')
-            .width('100%')
-            .fontSize(QhType.bodySmallSize)
-            .fontColor(this.statusColor())
-            .lineHeight(QhType.bodySmallLine)
-        }
-        .layoutWeight(1)
-        .alignItems(HorizontalAlign.Start)
-      }
-      .width('100%')
-      if (this.recoveryHint.length > 0) {
-        Text(this.recoveryHint)
-          .width('100%')
-          .fontSize(QhType.bodySmallSize)
+  accountAutoSyncRow() {
+    Row({ space: QhSpacing.sm }) {
+      Column({ space: 2 }) {
+        Text('自动同步').fontSize(QhType.bodyMediumSize).fontWeight(QhWeights.semibold)
+          .fontColor(qhColors(this.dark).ink)
+        Text('启动、任务变更和后台联网时同步').fontSize(QhType.labelMediumSize)
           .fontColor(qhColors(this.dark).mutedStrong)
-      }
+      }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+      QhSwitch({
+        checked: this.autoSyncEnabled,
+        dark: this.dark,
+        isEnabled: !this.busy && !this.autoSyncBusy,
+        onCheckedChange: (enabled: boolean) => { this.changeAutoSync(enabled); }
+      })
+    }.width('100%')
+  }
+
+  @Builder
+  syncStatus() {
+    if (this.busy) {
       Row({ space: QhSpacing.xs }) {
-        Text(`同步游标 revision ${this.lastRevision}`)
-          .layoutWeight(1)
-          .fontSize(QhType.labelMediumSize)
-          .fontColor(qhColors(this.dark).muted)
-        if (this.authenticated) {
-          QhTextButton({
-            label: this.busy ? '同步中' : '立即同步',
-            dark: this.dark,
-            isEnabled: !this.busy,
-            onTap: () => {
-              this.manualSync();
-            }
-          })
-        } else {
-          QhTextButton({
-            label: '登录',
-            dark: this.dark,
-            onTap: () => {
-              if (this.section === 'sync') { this.section = 'account'; } else { this.openLoginForm(); }
-            }
-          })
-        }
-      }
-      .width('100%')
-      QhDivider({ dark: this.dark })
-      Row({ space: QhSpacing.sm }) {
-        Column({ space: 2 }) {
-          Text('自动同步')
-            .width('100%')
-            .fontSize(QhType.titleSmallSize)
-            .fontWeight(QhWeights.medium)
-            .fontColor(qhColors(this.dark).ink)
-          Text('登录后使用系统延迟任务，每 2 小时最早尝试一次，不保证准时。')
-            .width('100%')
-            .fontSize(QhType.bodySmallSize)
-            .lineHeight(QhType.bodySmallLine)
-            .fontColor(qhColors(this.dark).mutedStrong)
-          if (this.backgroundSyncStatus.length > 0) {
-            Text(this.backgroundSyncStatus)
-              .width('100%')
-              .fontSize(QhType.labelMediumSize)
-              .lineHeight(QhType.labelMediumLine)
-              .fontColor(qhColors(this.dark).muted)
-          }
-        }
-        .layoutWeight(1)
-        .alignItems(HorizontalAlign.Start)
-        QhSwitch({
-          checked: this.autoSyncEnabled,
-          dark: this.dark,
-          isEnabled: this.authenticated && !this.busy && !this.autoSyncBusy,
-          onCheckedChange: (enabled: boolean) => {
-            this.changeAutoSync(enabled);
-          }
-        })
-      }
-      .width('100%')
-      .accessibilityText('自动同步')
+        QhIcon({ name: 'refresh', color: qhColors(this.dark).primary, iconSize: 18 })
+        Text(this.statusMessage || '正在同步任务与元数据…')
+          .fontSize(QhType.bodySmallSize)
+          .fontColor(qhColors(this.dark).primary)
+      }.width('100%')
+    } else if (this.statusMessage.length > 0) {
+      Text(this.statusMessage)
+        .width('100%')
+        .fontSize(QhType.bodySmallSize)
+        .lineHeight(QhType.bodySmallLine)
+        .fontColor(this.statusColor())
+    } else {
+      Text(this.lastRevision > 0 ? `同步完成 · revision ${this.lastRevision}` : '尚未同步')
+        .width('100%')
+        .fontSize(QhType.bodySmallSize)
+        .fontColor(qhColors(this.dark).muted)
     }
-    .width('100%')
-    .padding(QhSpacing.md)
-    .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(qhRole('sync', 'card').radius)
+    if (this.recoveryHint.length > 0) {
+      Text(this.recoveryHint).width('100%').fontSize(QhType.bodySmallSize)
+        .fontColor(qhColors(this.dark).mutedStrong)
+    }
   }
 
   @Builder
@@ -758,55 +696,29 @@ export struct SyncSettingsPage {
 
   @Builder
   accountCard() {
-    if (this.account !== undefined) {
+    if (this.account !== undefined && !this.showAuthForm) {
       Column({ space: QhSpacing.sm }) {
-        Row({ space: QhSpacing.sm }) {
-          Stack({ alignContent: Alignment.Center }) {
-            Row()
-              .width(42)
-              .height(42)
-              .borderRadius(21)
-              .backgroundColor(qhColors(this.dark).primarySoft)
-            Text(this.account.displayName.length > 0
-              ? this.account.displayName.substring(0, 1).toUpperCase()
-              : 'Q')
-              .fontSize(QhType.titleMediumSize)
-              .fontWeight(QhWeights.bold)
-              .fontColor(qhColors(this.dark).primary)
-          }
-          Column({ space: 2 }) {
-            Text(this.account.displayName.length > 0 ? this.account.displayName : '清辉账号')
-              .width('100%')
-              .fontSize(QhType.titleSmallSize)
-              .fontWeight(QhWeights.semibold)
-              .fontColor(qhColors(this.dark).ink)
-            Text(this.account.email)
-              .width('100%')
-              .fontSize(QhType.bodySmallSize)
-              .fontColor(qhColors(this.dark).mutedStrong)
-            Text(this.account.workspaceName.length > 0
-              ? this.account.workspaceName
-              : this.account.workspaceId)
-              .width('100%')
-              .fontSize(QhType.labelMediumSize)
-              .fontColor(qhColors(this.dark).muted)
-          }
-          .layoutWeight(1)
-          .alignItems(HorizontalAlign.Start)
+        Column({ space: 2 }) {
+          Text(this.account.displayName.length > 0 ? this.account.displayName : '清辉账号')
+            .width('100%')
+            .fontWeight(QhWeights.semibold)
+            .fontColor(qhColors(this.dark).ink)
+          Text(this.account.email)
+            .width('100%')
+            .fontSize(QhType.bodySmallSize)
+            .fontColor(qhColors(this.dark).mutedStrong)
+          Text(`工作区：${this.account.workspaceName.length > 0
+            ? this.account.workspaceName : this.account.workspaceId}`)
+            .width('100%')
+            .fontSize(QhType.bodySmallSize)
+            .fontColor(qhColors(this.dark).mutedStrong)
         }
-        .width('100%')
-        QhDivider({ dark: this.dark })
+        .width('100%').alignItems(HorizontalAlign.Start)
         Row({ space: QhSpacing.xs }) {
           QhTextButton({
-            label: this.showAuthForm ? '收起登录表单' : '切换账号',
+            label: '切换账号',
             dark: this.dark,
-            onTap: () => {
-              if (this.showAuthForm) {
-                this.showAuthForm = false;
-              } else {
-                this.openSwitchForm();
-              }
-            }
+            onTap: () => { this.openSwitchForm(); }
           })
           Blank()
           QhTextButton({
@@ -820,10 +732,14 @@ export struct SyncSettingsPage {
           })
         }
         .width('100%')
+        Text('服务器').width('100%').fontWeight(QhWeights.semibold).fontColor(qhColors(this.dark).ink)
+        Text(this.serverHost() || this.serverUrl).width('100%').fontSize(QhType.bodyMediumSize)
+          .fontColor(qhColors(this.dark).mutedStrong)
+        this.accountAutoSyncRow()
       }
       .width('100%')
-      .padding(QhSpacing.md)
-      .backgroundColor(qhColors(this.dark).surface)
+      .padding(14)
+      .backgroundColor(qhColors(this.dark).canvas)
       .borderRadius(qhRole('account', 'card').radius)
     }
   }
@@ -831,47 +747,38 @@ export struct SyncSettingsPage {
   @Builder
   authForm() {
     if (this.showAuthForm) {
-      Column({ space: QhSpacing.md }) {
-        Column({ space: QhSpacing.xs }) {
-          Text(this.account === undefined ? '连接清辉服务器' : '登录其他账号')
-            .width('100%')
-            .fontSize(QhType.titleMediumSize)
-            .fontWeight(QhWeights.semibold)
-            .fontColor(qhColors(this.dark).ink)
-          Text('会话令牌写入系统安全存储，不写入普通偏好设置，也不会出现在日志中。')
-            .width('100%')
-            .fontSize(QhType.bodySmallSize)
-            .fontColor(qhColors(this.dark).muted)
+      Column({ space: QhSpacing.sm }) {
+        Row({ space: QhSpacing.xs }) {
+          QhChip({
+            label: '登录',
+            selected: this.formMode === AuthFormMode.login,
+            dark: this.dark,
+            onTap: () => { this.changeMode(0); }
+          })
+          QhChip({
+            label: '注册',
+            selected: this.formMode === AuthFormMode.register,
+            dark: this.dark,
+            onTap: () => { this.changeMode(1); }
+          })
         }
-        .width('100%')
-        .alignItems(HorizontalAlign.Start)
-        QhSegmented({
-          labels: ['登录', '注册'],
-          selected: this.modeIndex(),
-          dark: this.dark,
-          onSelect: (index: number) => {
-            this.changeMode(index);
-          }
-        })
-        QhTextField({
-          value: this.serverUrl,
-          label: '服务器地址',
-          placeholder: 'https://tasks.example.com',
-          helper: this.formErrors.serverUrl.length > 0
-            ? this.formErrors.serverUrl
-            : '只接受 http:// 或 https:// 地址',
-          isError: this.formErrors.serverUrl.length > 0,
-          dark: this.dark,
-          isEnabled: !this.busy,
-          inputType: InputType.URL,
-          onValueChange: (value: string) => {
-            this.serverUrl = value;
-          }
-        })
+        if (this.formMode === AuthFormMode.register) {
+          QhTextField({
+            value: this.displayName,
+            label: '显示名称',
+            helper: this.formErrors.displayName,
+            isError: this.formErrors.displayName.length > 0,
+            dark: this.dark,
+            isEnabled: !this.busy,
+            maxLength: 80,
+            onValueChange: (value: string) => {
+              this.displayName = value;
+            }
+          })
+        }
         QhTextField({
           value: this.email,
           label: '邮箱',
-          placeholder: 'name@example.com',
           helper: this.formErrors.email,
           isError: this.formErrors.email.length > 0,
           dark: this.dark,
@@ -885,8 +792,7 @@ export struct SyncSettingsPage {
         QhTextField({
           value: this.password,
           label: '密码',
-          placeholder: '至少 8 字节，最多 72 字节',
-          helper: this.formErrors.password,
+          helper: this.formErrors.password.length > 0 ? this.formErrors.password : '至少 8 个字符',
           isError: this.formErrors.password.length > 0,
           dark: this.dark,
           isEnabled: !this.busy,
@@ -896,81 +802,66 @@ export struct SyncSettingsPage {
             this.password = value;
           }
         })
-        if (this.formMode === AuthFormMode.register) {
-          QhTextField({
-            value: this.displayName,
-            label: '显示名称',
-            placeholder: '例如：小林',
-            helper: this.formErrors.displayName,
-            isError: this.formErrors.displayName.length > 0,
+        Row() {
+          QhIconButton({
+            icon: 'info',
+            label: '账号凭据',
             dark: this.dark,
-            isEnabled: !this.busy,
-            maxLength: 80,
-            onValueChange: (value: string) => {
-              this.displayName = value;
-            }
+            onTap: () => { this.accountHelpOpen = true; }
           })
+        }.width('100%')
+        if (this.authenticated) {
+          Row() {
+            QhTextButton({
+              label: '取消切换',
+              dark: this.dark,
+              onTap: () => { this.showAuthForm = false; }
+            })
+          }.width('100%')
         }
-
+        QhTextField({
+          value: this.serverUrl,
+          label: '服务器地址',
+          placeholder: 'https://tasks.example.com',
+          helper: this.formErrors.serverUrl,
+          isError: this.formErrors.serverUrl.length > 0,
+          dark: this.dark,
+          isEnabled: !this.busy,
+          inputType: InputType.URL,
+          onValueChange: (value: string) => {
+            this.serverUrl = value;
+          }
+        })
+        this.accountAutoSyncRow()
       }
       .width('100%')
-      .padding(QhSpacing.md)
-      .backgroundColor(qhColors(this.dark).surface)
-      .borderRadius(qhRole('account', 'card').radius)
     }
   }
 
   @Builder
   backupSection() {
-    Column({ space: QhSpacing.sm }) {
-      Row({ space: QhSpacing.sm }) {
-        Stack({ alignContent: Alignment.Center }) {
-          Row()
-            .width(34)
-            .height(34)
-            .borderRadius(11)
-            .backgroundColor(qhColors(this.dark).primarySoft)
-          QhIcon({
-            name: 'system_update',
-            color: qhColors(this.dark).primary,
-            iconSize: 19
-          })
-        }
-        .width(34)
-        .height(34)
-        Column({ space: 1 }) {
-          Text('本地 JSON 备份')
-            .width('100%')
-            .fontSize(QhType.titleSmallSize)
-            .fontWeight(QhWeights.medium)
-            .fontColor(qhColors(this.dark).ink)
-          Text('任务、重复实例、提醒、检查项、标签、分类、清单和筛选器')
-            .width('100%')
-            .fontSize(QhType.bodySmallSize)
-            .lineHeight(QhType.bodySmallLine)
-            .fontColor(qhColors(this.dark).mutedStrong)
-        }
-        .layoutWeight(1)
-        .alignItems(HorizontalAlign.Start)
-      }
-      .width('100%')
+    Column({ space: QhSpacing.xs }) {
+      QhDivider({ dark: this.dark })
+      Text('本地 JSON 备份').width('100%').fontSize(QhType.titleSmallSize)
+        .fontWeight(QhWeights.medium).fontColor(qhColors(this.dark).ink)
+      Text('备份任务、分类、项目及思源同步状态，不包含服务器地址和 Token。恢复时只添加本机没有的数据。')
+        .width('100%')
+        .fontSize(QhType.bodySmallSize)
+        .lineHeight(QhType.bodySmallLine)
+        .fontColor(qhColors(this.dark).muted)
       Row({ space: QhSpacing.xs }) {
-        QhButton({
+        QhTextButton({
           label: '导出备份',
-          tone: 'primary',
           dark: this.dark,
           isEnabled: !this.backupBusy,
-          loading: this.backupBusy && this.backupAction === 'export',
           onTap: () => {
             this.exportBackup();
           }
         })
-        QhButton({
+        QhTextButton({
           label: '导入备份',
-          tone: 'secondary',
           dark: this.dark,
           isEnabled: !this.backupBusy,
-          loading: this.backupBusy && this.backupAction === 'import',
           onTap: () => {
             this.chooseBackup();
           }
@@ -984,62 +875,7 @@ export struct SyncSettingsPage {
           .lineHeight(QhType.bodySmallLine)
           .fontColor(this.backupStatusColor())
       }
-      Text('导入只补入本机缺少的 ID，不覆盖已有数据；备份不包含服务器 Token 或密码。')
-        .width('100%')
-        .fontSize(QhType.labelMediumSize)
-        .lineHeight(QhType.labelMediumLine)
-        .fontColor(qhColors(this.dark).muted)
-    }
-    .width('100%')
-    .padding(QhSpacing.md)
-    .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(qhRole('backup', 'card').radius)
-  }
-
-  @Builder
-  s3Row() {
-    Row({ space: QhSpacing.sm }) {
-      Stack({ alignContent: Alignment.Center }) {
-        Row()
-          .width(34)
-          .height(34)
-          .borderRadius(11)
-          .backgroundColor(qhColors(this.dark).primarySoft)
-        QhIcon({
-          name: 'folder_open',
-          color: qhColors(this.dark).primary,
-          iconSize: 19
-        })
-      }
-      .width(34)
-      .height(34)
-      Column({ space: 1 }) {
-        Text('S3 兼容存储')
-          .width('100%')
-          .fontSize(QhType.titleSmallSize)
-          .fontWeight(QhWeights.medium)
-          .fontColor(qhColors(this.dark).ink)
-        Text('连接对象存储，同步任务与备份')
-          .width('100%')
-          .fontSize(QhType.bodySmallSize)
-          .fontColor(qhColors(this.dark).mutedStrong)
-      }
-      .layoutWeight(1)
-      .alignItems(HorizontalAlign.Start)
-      QhIcon({
-        name: 'chevron_right',
-        color: qhColors(this.dark).mutedStrong,
-        iconSize: 16
-      })
-    }
-    .width('100%')
-    .padding(QhSpacing.md)
-    .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(qhRole('sync', 'card').radius)
-    .onClick(() => {
-      this.section = 's3';
-    })
-    .accessibilityText('S3 兼容存储')
+    }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
   @Builder
@@ -1213,17 +1049,80 @@ export struct SyncSettingsPage {
 
   @Builder
   providers() {
-    QhButton({ label: this.authenticated ? '管理清辉服务器' : '配置清辉服务器', tone: 'secondary',
-      dark: this.dark, stretch: true, onTap: () => { this.section = 'account'; } })
-    SiyuanConnectionFields({ connection: this.siyuan, dark: this.dark })
-    this.s3Row()
+    Text('清辉服务器').width('100%').fontSize(QhType.titleSmallSize)
+      .fontWeight(QhWeights.semibold).fontColor(qhColors(this.dark).ink)
+    Row({ space: QhSpacing.xs }) {
+      Text(this.authenticated ? '服务器已配置' : '尚未配置服务器')
+        .layoutWeight(1)
+        .fontSize(QhType.bodyMediumSize)
+        .fontColor(this.authenticated ? qhColors(this.dark).green : qhColors(this.dark).muted)
+      QhTextButton({
+        label: this.authenticated ? '管理' : '配置',
+        dark: this.dark,
+        onTap: () => { this.section = 'account'; }
+      })
+    }.width('100%')
+    if (this.authenticated) {
+      Row({ space: QhSpacing.sm }) {
+        Text('启动与任务变更时自动同步').layoutWeight(1)
+          .fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).ink)
+        QhSwitch({
+          checked: this.autoSyncEnabled,
+          dark: this.dark,
+          isEnabled: !this.busy && !this.autoSyncBusy,
+          onCheckedChange: (enabled: boolean) => { this.changeAutoSync(enabled); }
+        })
+      }.width('100%')
+    }
+    QhDivider({ dark: this.dark })
+    SiyuanConnectionFields({
+      connection: this.siyuan,
+      dark: this.dark,
+      showHelpButton: true,
+      showTestButton: false,
+      onHelp: () => { this.siyuanHelpOpen = true; }
+    })
+    QhTextButton({
+      label: '配置 S3 兼容存储同步',
+      dark: this.dark,
+      onTap: () => { this.section = 's3'; }
+    })
+    Row({ space: QhSpacing.sm }) {
+      Column({ space: 2 }) {
+        Text('自动同步').fontSize(QhType.bodyMediumSize).fontWeight(QhWeights.semibold)
+          .fontColor(qhColors(this.dark).ink)
+        Text('应用启动和本机任务变更时同步').fontSize(QhType.labelMediumSize)
+          .fontColor(qhColors(this.dark).mutedStrong)
+      }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+      QhSwitch({
+        checked: this.siyuan.autoSyncEnabled,
+        dark: this.dark,
+        isEnabled: !this.siyuan.busy,
+        onCheckedChange: (enabled: boolean) => {
+          this.siyuan.setAutoSync(
+            this.getUIContext().getHostContext() as common.UIAbilityContext,
+            enabled
+          );
+        }
+      })
+    }.width('100%')
+    Row() {
+      QhTextButton({
+        label: '测试连接',
+        dark: this.dark,
+        isEnabled: !this.siyuan.busy && this.siyuan.address.trim().length > 0,
+        onTap: () => {
+          this.siyuan.run(this.getUIContext().getHostContext() as common.UIAbilityContext, 'check');
+        }
+      })
+    }.width('100%')
   }
 
   @Builder
   syncFields() {
     ForEach(qhOrder('sync'), (slot: string) => {
       if (slot === 'status') {
-        this.statusCard()
+        this.syncStatus()
       } else if (slot === 'providers') {
         this.providers()
       } else {
@@ -1265,7 +1164,40 @@ export struct SyncSettingsPage {
   }
 
   build() {
-    if (this.switchConfirmOpen || this.logoutConfirmOpen || this.backupConfirmOpen) {
+    if (this.syncHelpOpen) {
+      QhDialog({
+        dark: this.dark,
+        page: 'sync',
+        title: '同步方式说明',
+        body: '登录清辉服务器后，同一账号的设备通过服务器同步。思源和 S3 仍可作备份。未配置清辉服务器时，可使用思源或 S3 同步。',
+        confirmLabel: '知道了',
+        cancelLabel: '',
+        onCancel: () => { this.syncHelpOpen = false; },
+        onConfirm: () => { this.syncHelpOpen = false; }
+      })
+    } else if (this.siyuanHelpOpen) {
+      QhDialog({
+        dark: this.dark,
+        page: 'sync',
+        title: '思源连接说明',
+        body: '通过 HTTPS 同步思源的提醒、清单和分类。API Token 在本机加密保存。',
+        confirmLabel: '知道了',
+        cancelLabel: '',
+        onCancel: () => { this.siyuanHelpOpen = false; },
+        onConfirm: () => { this.siyuanHelpOpen = false; }
+      })
+    } else if (this.accountHelpOpen) {
+      QhDialog({
+        dark: this.dark,
+        page: 'account',
+        title: '账号凭据',
+        body: '密码发送给你配置的清辉服务器。登录令牌在本机加密保存。',
+        confirmLabel: '知道了',
+        cancelLabel: '',
+        onCancel: () => { this.accountHelpOpen = false; },
+        onConfirm: () => { this.accountHelpOpen = false; }
+      })
+    } else if (this.switchConfirmOpen || this.logoutConfirmOpen || this.backupConfirmOpen) {
       this.dialogs()
     } else if (this.section === 's3') {
       S3SettingsPage({ dark: this.dark, onClose: () => { this.closeSection(); } })
@@ -1283,7 +1215,10 @@ export struct SyncSettingsPage {
         primaryLabel: '完成', secondaryLabel: '', onPrimary: () => { this.closeSection(); }, onDismiss: () => { this.closeSection(); },
         body: () => { this.conflictSection() } })
     } else if (this.section === 'sync') {
-      QhFormHost({ presentation: 'dialog', page: 'sync', title: '同步与备份', dark: this.dark,
+      QhFormHost({ presentation: 'dialog', page: 'sync',
+        title: QhInteractionRules.settingsHomeLabel('sync'), dark: this.dark,
+        titleActionIcon: 'info', titleActionLabel: '同步方式说明',
+        onTitleAction: () => { this.syncHelpOpen = true; },
         ready: this.sessionReady, secondaryLabel: '关闭',
         primaryLabel: this.sessionLoadFailed ? '重试' : this.busy || this.siyuan.busy ? '同步中…' : '保存并同步',
         primaryEnabled: this.sessionReady && (this.sessionLoadFailed || (!this.busy && !this.siyuan.busy)),

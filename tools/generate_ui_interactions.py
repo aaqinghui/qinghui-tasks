@@ -26,10 +26,13 @@ def definitions(design):
     design_tokens = read(design / "tokens.json")
     motion = design_tokens["motion"]
     task_detail_scrim = design_tokens["opacity"]["taskDetailScrim"]
+    settings_shortcut_columns = design_tokens["control"]["settingsShortcutColumns"]
     detail_ratios = {
         "taskDetailReadingCap": rules["taskDetail"]["readingCap"],
         "taskDetailDraftCap": rules["taskDetail"]["draftCap"],
     }
+    settings_home = rules["settings"]["home"]
+    completed_modes = rules["settings"]["completedModes"]
     if rules["version"] != 1:
         raise ValueError("未知交互规则版本")
     flags = {
@@ -50,8 +53,38 @@ def definitions(design):
         raise ValueError("任务详情遮罩不透明度应在 0–1")
     if not all(type(value) in (int, float) and 0 < value <= 1 for value in detail_ratios.values()):
         raise ValueError("任务详情收起上限须为 0 到 1 的比例")
+    if type(settings_shortcut_columns) is not int or not 1 <= settings_shortcut_columns <= 4:
+        raise ValueError("设置首页快捷入口列数应为 1–4")
+    if set(completed_modes) != {"show", "collapse", "hide"}:
+        raise ValueError("已完成任务设置须覆盖展开、折叠和隐藏")
+    for mode in completed_modes.values():
+        if set(mode) != {"title", "description"} or not all(
+            type(value) is str and value.strip() for value in mode.values()
+        ):
+            raise ValueError("已完成任务设置的标题和说明须为非空文本")
+    if set(settings_home) != {"preferencesTitle", "dataTitle", "pages"}:
+        raise ValueError("设置首页须包含两个分区标题和页面名称")
+    if set(settings_home["pages"]) != {
+        "appearance", "mainTabs", "calendarDisplay", "completedOptions",
+        "sync", "externalCalendars", "about",
+    }:
+        raise ValueError("设置首页页面名称须覆盖全部生产入口")
+    settings_copy = [settings_home["preferencesTitle"], settings_home["dataTitle"]] + \
+        list(settings_home["pages"].values())
+    if not all(type(value) is str and value.strip() for value in settings_copy):
+        raise ValueError("设置首页标题须为非空文本")
     detail_constants = {"taskDetailScrim": task_detail_scrim, **detail_ratios}
-    return flags, timings, detail_constants, read(parity / "interaction-cases.json")
+    settings_constants = {"settingsShortcutColumns": settings_shortcut_columns}
+    for mode, copy in completed_modes.items():
+        suffix = mode[0].upper() + mode[1:]
+        settings_constants[f"settingsCompleted{suffix}Title"] = copy["title"]
+        settings_constants[f"settingsCompleted{suffix}Description"] = copy["description"]
+    settings_constants["settingsPreferencesTitle"] = settings_home["preferencesTitle"]
+    settings_constants["settingsDataTitle"] = settings_home["dataTitle"]
+    for route, label in settings_home["pages"].items():
+        suffix = route[0].upper() + route[1:]
+        settings_constants[f"settingsPage{suffix}Title"] = label
+    return flags, timings, detail_constants, settings_constants, read(parity / "interaction-cases.json")
 
 
 # These decisions are emitted in both native languages. Date and time inputs are
@@ -110,6 +143,35 @@ internal object QhInteractionRules {
     fun taskDetailCompactCap(windowHeight: Float, statusTop: Float, canExpand: Boolean): Float =
         minOf(windowHeight * (if (canExpand) taskDetailReadingCap else taskDetailDraftCap),
             (windowHeight - statusTop).coerceAtLeast(0f))
+
+    fun settingsCompletedModeTitle(mode: String): String = when (mode) {
+        "show" -> settingsCompletedShowTitle
+        "hide" -> settingsCompletedHideTitle
+        else -> settingsCompletedCollapseTitle
+    }
+
+    fun settingsCompletedModeDescription(mode: String): String = when (mode) {
+        "show" -> settingsCompletedShowDescription
+        "hide" -> settingsCompletedHideDescription
+        else -> settingsCompletedCollapseDescription
+    }
+
+    fun settingsShortcutGridColumns(itemCount: Int): Int =
+        minOf(settingsShortcutColumns, itemCount).coerceAtLeast(1)
+
+    fun settingsHomeSectionTitle(group: String): String =
+        if (group == "display") settingsPreferencesTitle else settingsDataTitle
+
+    fun settingsHomeLabel(route: String): String = when (route) {
+        "appearance" -> settingsPageAppearanceTitle
+        "mainTabs" -> settingsPageMainTabsTitle
+        "calendarDisplay" -> settingsPageCalendarDisplayTitle
+        "completedOptions" -> settingsPageCompletedOptionsTitle
+        "sync" -> settingsPageSyncTitle
+        "externalCalendars" -> settingsPageExternalCalendarsTitle
+        "about" -> settingsPageAboutTitle
+        else -> route
+    }
 
     fun scheduleEndAfterStart(previousStart: String, previousEnd: String, nextStart: String): String =
         if ({moveEnd}) nextStart else previousEnd
@@ -176,6 +238,41 @@ export class QhInteractionRules {
     return Math.min(windowHeight * ratio, Math.max(0, windowHeight - statusTop));
   }
 
+  static settingsCompletedModeTitle(mode: string): string {
+    return mode === 'show' ? QhInteractionRules.settingsCompletedShowTitle
+      : mode === 'hide' ? QhInteractionRules.settingsCompletedHideTitle
+        : QhInteractionRules.settingsCompletedCollapseTitle;
+  }
+
+  static settingsCompletedModeDescription(mode: string): string {
+    return mode === 'show' ? QhInteractionRules.settingsCompletedShowDescription
+      : mode === 'hide' ? QhInteractionRules.settingsCompletedHideDescription
+        : QhInteractionRules.settingsCompletedCollapseDescription;
+  }
+
+  static settingsShortcutGridColumns(itemCount: number): number {
+    return Math.max(1, Math.min(QhInteractionRules.settingsShortcutColumns, itemCount));
+  }
+
+  static settingsHomeSectionTitle(group: string): string {
+    return group === 'display'
+      ? QhInteractionRules.settingsPreferencesTitle
+      : QhInteractionRules.settingsDataTitle;
+  }
+
+  static settingsHomeLabel(route: string): string {
+    switch (route) {
+      case 'appearance': return QhInteractionRules.settingsPageAppearanceTitle;
+      case 'mainTabs': return QhInteractionRules.settingsPageMainTabsTitle;
+      case 'calendarDisplay': return QhInteractionRules.settingsPageCalendarDisplayTitle;
+      case 'completedOptions': return QhInteractionRules.settingsPageCompletedOptionsTitle;
+      case 'sync': return QhInteractionRules.settingsPageSyncTitle;
+      case 'externalCalendars': return QhInteractionRules.settingsPageExternalCalendarsTitle;
+      case 'about': return QhInteractionRules.settingsPageAboutTitle;
+      default: return route;
+    }
+  }
+
   static scheduleEndAfterStart(previousStart: string, previousEnd: string, nextStart: string): string {
     return {moveEnd}
       ? nextStart : previousEnd;
@@ -221,10 +318,12 @@ export class QhInteractionRules {
 
 
 def outputs(platform, design):
-    flags, timings, detail_constants, cases = definitions(design)
+    flags, timings, detail_constants, settings_constants, cases = definitions(design)
     functions = {
         "scheduleEndAfterStart", "scheduleRangeAllowed", "expandedMonthDate",
         "monthExpansionAnchor", "completionTarget", "taskDetailScrimAlpha", "taskDetailCompactCap", "scheduleToolLabel",
+        "settingsCompletedModeTitle", "settingsCompletedModeDescription", "settingsShortcutGridColumns",
+        "settingsHomeLabel", "settingsHomeSectionTitle",
     }
     if set(cases) != functions:
         raise ValueError("交互用例须覆盖全部公开决策")
@@ -264,7 +363,12 @@ def outputs(platform, design):
         constants = "\n".join(
             [f"    private const val {key} = {literal(value)}" for key, value in flags.items()] +
             [f"    const val {key} = {value}" for key, value in timings.items()] +
-            [f"    private const val {key} = {float(value)}f" for key, value in detail_constants.items()]
+            [f"    private const val {key} = {float(value)}f" for key, value in detail_constants.items()] +
+            [
+                f"    const val {key} = {value}" if type(value) is int
+                else f"    private const val {key} = {literal(value)}"
+                for key, value in settings_constants.items()
+            ]
         )
         test = prefix + """package com.qinghui.tasks.interaction
 
@@ -279,7 +383,12 @@ class QhInteractionRulesTest {
     constants = "\n".join(
         [f"  private static readonly {key}: boolean = {literal(value)};" for key, value in flags.items()] +
         [f"  static readonly {key}: number = {value};" for key, value in timings.items()] +
-        [f"  private static readonly {key}: number = {value};" for key, value in detail_constants.items()]
+        [f"  private static readonly {key}: number = {value};" for key, value in detail_constants.items()] +
+        [
+            f"  static readonly {key}: number = {value};" if type(value) is int
+            else f"  private static readonly {key}: string = {literal(value)};"
+            for key, value in settings_constants.items()
+        ]
     )
     test = prefix + """import { describe, expect, it } from '@ohos/hypium';
 import { QhInteractionRules } from '../main/ets/interaction/QhInteractionRules';

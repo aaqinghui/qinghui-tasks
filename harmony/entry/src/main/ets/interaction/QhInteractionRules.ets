@@ -19,6 +19,22 @@ export class QhInteractionRules {
   private static readonly taskDetailScrim: number = 0.28;
   private static readonly taskDetailReadingCap: number = 0.78;
   private static readonly taskDetailDraftCap: number = 0.95;
+  static readonly settingsShortcutColumns: number = 3;
+  private static readonly settingsCompletedShowTitle: string = "展开";
+  private static readonly settingsCompletedShowDescription: string = "已完成任务始终显示在列表中";
+  private static readonly settingsCompletedCollapseTitle: string = "折叠";
+  private static readonly settingsCompletedCollapseDescription: string = "仅显示已完成数量，点击后展开";
+  private static readonly settingsCompletedHideTitle: string = "隐藏";
+  private static readonly settingsCompletedHideDescription: string = "从任务和日历列表中隐藏，数据仍然保留";
+  private static readonly settingsPreferencesTitle: string = "偏好设置";
+  private static readonly settingsDataTitle: string = "账号与数据";
+  private static readonly settingsPageAppearanceTitle: string = "外观";
+  private static readonly settingsPageMainTabsTitle: string = "底栏页面";
+  private static readonly settingsPageCalendarDisplayTitle: string = "月视图显示";
+  private static readonly settingsPageCompletedOptionsTitle: string = "已完成任务";
+  private static readonly settingsPageSyncTitle: string = "同步与备份";
+  private static readonly settingsPageExternalCalendarsTitle: string = "外部日历订阅";
+  private static readonly settingsPageAboutTitle: string = "关于清辉清单";
 
   static taskDetailScrimAlpha(reveal: number, expansion: number): number {
     return QhInteractionRules.taskDetailScrim * reveal * (1 - expansion);
@@ -27,6 +43,41 @@ export class QhInteractionRules {
   static taskDetailCompactCap(windowHeight: number, statusTop: number, canExpand: boolean): number {
     const ratio = canExpand ? QhInteractionRules.taskDetailReadingCap : QhInteractionRules.taskDetailDraftCap;
     return Math.min(windowHeight * ratio, Math.max(0, windowHeight - statusTop));
+  }
+
+  static settingsCompletedModeTitle(mode: string): string {
+    return mode === 'show' ? QhInteractionRules.settingsCompletedShowTitle
+      : mode === 'hide' ? QhInteractionRules.settingsCompletedHideTitle
+        : QhInteractionRules.settingsCompletedCollapseTitle;
+  }
+
+  static settingsCompletedModeDescription(mode: string): string {
+    return mode === 'show' ? QhInteractionRules.settingsCompletedShowDescription
+      : mode === 'hide' ? QhInteractionRules.settingsCompletedHideDescription
+        : QhInteractionRules.settingsCompletedCollapseDescription;
+  }
+
+  static settingsShortcutGridColumns(itemCount: number): number {
+    return Math.max(1, Math.min(QhInteractionRules.settingsShortcutColumns, itemCount));
+  }
+
+  static settingsHomeSectionTitle(group: string): string {
+    return group === 'display'
+      ? QhInteractionRules.settingsPreferencesTitle
+      : QhInteractionRules.settingsDataTitle;
+  }
+
+  static settingsHomeLabel(route: string): string {
+    switch (route) {
+      case 'appearance': return QhInteractionRules.settingsPageAppearanceTitle;
+      case 'mainTabs': return QhInteractionRules.settingsPageMainTabsTitle;
+      case 'calendarDisplay': return QhInteractionRules.settingsPageCalendarDisplayTitle;
+      case 'completedOptions': return QhInteractionRules.settingsPageCompletedOptionsTitle;
+      case 'sync': return QhInteractionRules.settingsPageSyncTitle;
+      case 'externalCalendars': return QhInteractionRules.settingsPageExternalCalendarsTitle;
+      case 'about': return QhInteractionRules.settingsPageAboutTitle;
+      default: return route;
+    }
   }
 
   static scheduleEndAfterStart(previousStart: string, previousEnd: string, nextStart: string): string {

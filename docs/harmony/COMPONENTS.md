@@ -81,7 +81,7 @@ SDK 声明和生产入口，并按对应动作验收。
 | 矩阵 | `MatrixView` | 全部来源/多分类筛选、2×2 象限、顶部 12vp 间距、独立滚动 |
 | 矩阵 | `MatrixQuadrantView` | 象限标题、计数、独立 `Scroll` |
 | 矩阵 | 任务卡 | 左对齐、左色条、整卡编辑、无完成入口 |
-| 设置 | `SettingsPlaceholderPage` | 跟随系统/浅色/深色 |
+| 设置 | `QhSettingsHome` + `QhSettingsSectionTitle` / `QhSettingsSurface` / `QhSettingsActionRow` | 两组入口固定读取共享 3 列决策；分区标题、入口名称、已完成模式文案和页面标题来自 `interaction/QhInteractionRules.ets` |
 | 验收 | `GalleryAbility` | 独立组件目录；无产品底栏/品牌 hero；组件、图标两种视图 |
 | 卡片 | `TodayTasksCard` | 2×2/4×4、只读任务行、标题/计数、空态、深链和系统深浅色 |
 
@@ -101,6 +101,16 @@ SDK 声明和生产入口，并按对应动作验收。
 | 任务编辑、快速录入、日期时间、重复、筛选 | 面板和操作栏用 Surface。空日期、未设时间、不重复、未选月份使用中性底，已有设置和实际选择保留品牌强调。 |
 | 今天的计划、清单模板、清单看板、每周回顾、最近删除和已完成归档 | 页面外层和内容卡已有 Canvas、Surface 分工，展现动作和编辑表单复用共用控件。 |
 | 菜单、确认弹窗、选择器、底部面板 | 正文用 Surface，选中和按压作用在对应行或控件上，遮罩和边界负责区分上下层。 |
+
+### QhSettings
+
+- `QhSettingsHome` 只映射内部路由，分区标题和页面名称从共享规则读取。两组入口各为 3 列，四项的“偏好设置”排成 3+1，不随宽度或字号在本端自行改成 2 列。
+- `SettingsPlaceholderPage`、`AppearancePage`、外观草稿预览及依赖设置行样式的管理页面共用 `QhSettingsSectionTitle`、`QhSettingsSurface`、`QhSettingsIconTile` 和 `QhSettingsActionRow`。
+- 设置卡外才放分区标题。卡片中不添加 Android 没有的副标题、说明段或额外帮助卡；字段解释由标题旁信息按钮打开。
+- “月视图显示”只有每天最多任务、标题最多字数和月视图任务字号三组。“已完成任务”的三个模式标题和说明只能来自共享生成规则。
+- 设置、同步与备份、S3、外部日历以及它们打开的滚动正文均隐藏可见滚动条。`QhContentDialog` 固定标题和操作区，只让正文滚动。
+- “导出备份”和“导入备份”都使用 `QhTextButton`。同步与备份的底部主动作使用填充按钮，关闭与取消使用文字按钮。
+- 思源自动同步开关写入当前工作区偏好。`data/SiyuanAutoSync.ets` 在应用恢复和本机任务变更后合并为一次延迟执行，运行中不再次排队，读取当前工作区安全存储里的 Token，并以思源文件原有冲突校验保护两端数据。
 
 `a016a73` 使用 HarmonyOS 7.0.0 API 26 隔离模拟器 `qinghui_search_theme_390`
 （`390×844`）以及合成任务。修前浅色截图显示，月视图展开面板带蓝色底，

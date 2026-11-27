@@ -1,13 +1,12 @@
 import { remoteEndpoint, remoteSecret, S3Config } from '../data/RemoteStoreTransport';
 import { exchangeS3 } from '../data/S3BackupService';
 import { TaskRepository } from '../data/TaskRepository';
-import { qhAppearance, qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { common } from '@kit.AbilityKit';
-import { QhBorder, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
+import { QhSpacing, QhType, qhColors } from '../theme/QinghuiTheme';
 import { QhFormHost } from '../components/QhFormHost';
 import { QhTextButton, QhTextField } from '../components/QhPrimitives';
 import { QhDialog } from '../components/QhFeedback';
-import { QhIcon } from '../components/QhIcon';
+import { QhSettingsSurface } from '../components/QhSettings';
 import { S3Preferences } from '../data/S3Preferences';
 
 @ComponentV2
@@ -22,10 +21,12 @@ export struct S3SettingsPage {
   private generation: number = -1;
   @Local secret: string = '';
   @Local accessKeyId: string = '';
+  @Local savedSecretAvailable: boolean = false;
   @Local status: string = '';
   @Local statusTone: string = 'muted';
   @Local busy: boolean = false;
   @Local clearConfirmOpen: boolean = false;
+  @Local helpOpen: boolean = false;
 
   aboutToAppear(): void {
     this.generation = TaskRepository.shared().accountGeneration;
@@ -46,6 +47,16 @@ export struct S3SettingsPage {
       this.objectKey = await store.getObjectKey();
       this.region = await store.getRegion();
       this.accessKeyId = await store.getAccessKeyId();
+      if (this.endpoint.trim() && this.accessKeyId.trim()) {
+        const saved = await (await remoteSecret(
+          's3',
+          remoteEndpoint(this.endpoint).href.replace(/\/+$/, ''),
+          this.accessKeyId.trim()
+        )).read();
+        this.savedSecretAvailable = saved.found && saved.error.length === 0;
+      } else {
+        this.savedSecretAvailable = false;
+      }
     } catch (error) {
       this.setStatus('读取 S3 界面配置失败。', 'danger');
     }
@@ -86,6 +97,7 @@ export struct S3SettingsPage {
       if (!this.accessKeyId.trim() || !secret) { throw new Error('请填写 Access Key ID 和 Secret Access Key'); }
       const config: S3Config = { endpoint: endpoint, bucket: this.bucket.trim(), key: this.objectKey.trim(), region: this.region.trim(), id: this.accessKeyId.trim(), secret: secret };
       if (this.secret) { await store.save(secret); }
+      this.savedSecretAvailable = true;
       await S3Preferences.shared().save(endpoint, config.bucket, config.key, config.region, config.id);
       this.secret = '';
       this.setStatus(await exchangeS3(config, action === 'check'), 'success');
@@ -105,6 +117,7 @@ export struct S3SettingsPage {
       this.objectKey = 'qinghui/tasks.json';
       this.region = 'us-east-1';
       this.accessKeyId = '';
+      this.savedSecretAvailable = false;
       this.setStatus('已清除本机 S3 界面配置。', 'muted');
     } catch (error) {
       this.setStatus('清除失败，请重试。', 'danger');
@@ -114,114 +127,97 @@ export struct S3SettingsPage {
   }
 
   @Builder
-  warningCard() {
-    Row({ space: QhSpacing.sm }) {
-      QhIcon({
-        name: 'info',
-        color: qhColors(this.dark).primary,
-        iconSize: 20
-      })
-      Text('任务、清单和分类存入同一个备份对象。同步会核对远端版本，密钥保存在系统保险库。')
-        .layoutWeight(1)
-        .fontSize(QhType.bodySmallSize)
-        .lineHeight(QhType.bodySmallLine)
-        .fontColor(qhColors(this.dark).mutedStrong)
-    }
-    .width('100%')
-    .padding(QhSpacing.md)
-    .backgroundColor(qhColors(this.dark).surface)
-    .border({ width: QhBorder.hairline, color: qhColors(this.dark).line })
-    .borderRadius(qhRole('backup', 'card').radius)
-  }
-
-  @Builder
   formCard() {
-    Column({ space: QhSpacing.sm }) {
-      QhTextField({
-        value: this.endpoint,
-        label: 'Endpoint',
-        placeholder: 'https://s3.example.com',
-        dark: this.dark,
-        isEnabled: !this.busy,
-        inputType: InputType.URL,
-        onValueChange: (value: string) => {
-          this.endpoint = value;
-        }
-      })
-      QhTextField({
-        value: this.bucket,
-        label: 'Bucket',
-        dark: this.dark,
-        isEnabled: !this.busy,
-        onValueChange: (value: string) => {
-          this.bucket = value;
-        }
-      })
-      QhTextField({
-        value: this.objectKey,
-        label: '对象路径',
-        placeholder: 'qinghui/tasks.json',
-        dark: this.dark,
-        isEnabled: !this.busy,
-        onValueChange: (value: string) => {
-          this.objectKey = value;
-        }
-      })
-      QhTextField({
-        value: this.region,
-        label: 'Region',
-        dark: this.dark,
-        isEnabled: !this.busy,
-        onValueChange: (value: string) => {
-          this.region = value;
-        }
-      })
-      QhTextField({
-        value: this.accessKeyId,
-        label: 'Access Key ID',
-        dark: this.dark,
-        isEnabled: !this.busy,
-        onValueChange: (value: string) => {
-          this.accessKeyId = value;
-        }
-      })
-      QhTextField({
-        value: this.secret,
-        label: 'Secret Access Key',
-        placeholder: '输入密钥，已保存时可留空',
-        dark: this.dark,
-        isEnabled: !this.busy,
-        inputType: InputType.Password,
-        onValueChange: (value: string) => { this.secret = value; }
-      })
-      Row({ space: QhSpacing.sm }) {
-        QhTextButton({ label: '测试连接', dark: this.dark, isEnabled: this.valid() && !this.busy, onTap: () => { this.run('check'); } })
-      }.width('100%')
-      if (this.status.length > 0) {
-        Text(this.status)
-          .width('100%')
-          .fontSize(QhType.bodySmallSize)
-          .lineHeight(QhType.bodySmallLine)
-          .fontColor(this.statusColor())
-      }
-      Row() {
-        QhTextButton({
-          label: '清除配置',
-          tone: 'danger',
+    QhSettingsSurface({ page: 'backup', dark: this.dark }) {
+      Column({ space: QhSpacing.sm }) {
+        QhTextField({
+          value: this.endpoint,
+          label: 'Endpoint',
+          placeholder: 'https://s3.example.com',
           dark: this.dark,
           isEnabled: !this.busy,
-          onTap: () => {
-            this.clearConfirmOpen = true;
+          inputType: InputType.URL,
+          onValueChange: (value: string) => {
+            this.endpoint = value;
           }
         })
+        QhTextField({
+          value: this.bucket,
+          label: 'Bucket',
+          dark: this.dark,
+          isEnabled: !this.busy,
+          onValueChange: (value: string) => {
+            this.bucket = value;
+          }
+        })
+        QhTextField({
+          value: this.objectKey,
+          label: '对象路径',
+          placeholder: 'qinghui/tasks.json',
+          dark: this.dark,
+          isEnabled: !this.busy,
+          onValueChange: (value: string) => {
+            this.objectKey = value;
+          }
+        })
+        QhTextField({
+          value: this.region,
+          label: 'Region',
+          dark: this.dark,
+          isEnabled: !this.busy,
+          onValueChange: (value: string) => {
+            this.region = value;
+          }
+        })
+        QhTextField({
+          value: this.accessKeyId,
+          label: 'Access Key ID',
+          dark: this.dark,
+          isEnabled: !this.busy,
+          onValueChange: (value: string) => {
+            this.accessKeyId = value;
+          }
+        })
+        QhTextField({
+          value: this.secret,
+          label: this.savedSecretAvailable
+            ? 'Secret Access Key（留空保留已保存值）'
+            : 'Secret Access Key',
+          dark: this.dark,
+          isEnabled: !this.busy,
+          inputType: InputType.Password,
+          onValueChange: (value: string) => { this.secret = value; }
+        })
+        Row() {
+          QhTextButton({
+            label: '清除配置',
+            tone: 'danger',
+            dark: this.dark,
+            isEnabled: !this.busy,
+            onTap: () => {
+              this.clearConfirmOpen = true;
+            }
+          })
+          Blank()
+          QhTextButton({
+            label: '测试连接',
+            dark: this.dark,
+            isEnabled: this.valid() && !this.busy,
+            onTap: () => { this.run('check'); }
+          })
+        }.width('100%').alignItems(VerticalAlign.Center)
+        if (this.status.length > 0) {
+          Text(this.status)
+            .width('100%')
+            .fontSize(QhType.bodySmallSize)
+            .lineHeight(QhType.bodySmallLine)
+            .fontColor(this.statusColor())
+        }
       }
       .width('100%')
-      .alignItems(VerticalAlign.Center)
+      .padding(QhSpacing.md)
+      .alignItems(HorizontalAlign.Start)
     }
-    .width('100%')
-    .padding(QhSpacing.md)
-    .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(qhRole('backup', 'card').radius)
   }
 
   @Builder
@@ -230,7 +226,7 @@ export struct S3SettingsPage {
       QhDialog({
         dark: this.dark,
         title: '清除 S3 配置？',
-        body: '将删除本机保存的 Endpoint、Bucket、对象路径、Region 和已保存的密钥。',
+        body: '将删除本机保存的 Endpoint、Bucket、Access Key 和加密密钥。已上传的云端对象不会被删除。',
         confirmLabel: '清除',
         cancelLabel: '取消',
         confirmTone: 'danger',
@@ -248,16 +244,27 @@ export struct S3SettingsPage {
 
   @Builder
   fields() {
-    ForEach(qhOrder('backup'), (slot: string) => {
-      if (slot === 'remote') { this.formCard() } else { this.warningCard() }
-    }, (slot: string) => slot)
+    this.formCard()
   }
 
   build() {
-    if (this.clearConfirmOpen) {
+    if (this.helpOpen) {
+      QhDialog({
+        dark: this.dark,
+        page: 'backup',
+        title: 'S3 连接说明',
+        body: '任务、分类、清单和看板以一个 JSON 对象保存。存储服务需支持 SigV4 条件写入。密钥在本机加密保存。自动同步可在思源同步设置中开启。仅本地 MinIO 测试使用 HTTP。',
+        confirmLabel: '知道了',
+        cancelLabel: '',
+        onCancel: () => { this.helpOpen = false; },
+        onConfirm: () => { this.helpOpen = false; }
+      })
+    } else if (this.clearConfirmOpen) {
       this.clearDialog()
     } else {
-      QhFormHost({ presentation: 'dialog', page: 'backup', title: 'S3 兼容存储同步', dark: this.dark,
+      QhFormHost({ presentation: 'dialog', page: 'backup', title: 'S3 兼容存储', dark: this.dark,
+        titleActionIcon: 'info', titleActionLabel: 'S3 连接说明',
+        onTitleAction: () => { this.helpOpen = true; },
         primaryLabel: this.busy ? '同步中…' : '保存并同步', primaryEnabled: this.valid() && !this.busy,
         secondaryLabel: '关闭', onPrimary: () => { this.run('sync'); }, onDismiss: this.onClose,
         body: () => { this.fields() } })

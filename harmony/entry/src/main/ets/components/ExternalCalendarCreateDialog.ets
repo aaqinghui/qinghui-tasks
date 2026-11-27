@@ -38,9 +38,11 @@ export struct ExternalCalendarCreateDialog {
         QhChip({ label: 'CalDAV', dark: this.dark, selected: this.form.kind === 'caldav', isEnabled: !this.busy,
           onTap: () => { this.update('kind', 'caldav'); } })
       }
-      QhTextField({ label: '名称（可选）', value: this.form.name, dark: this.dark, isEnabled: !this.busy, maxLength: 120,
+      QhTextField({ label: '显示名称', value: this.form.name, dark: this.dark, isEnabled: !this.busy, maxLength: 120,
         onValueChange: (value: string) => { this.update('name', value); } })
-      QhTextField({ label: this.form.kind === 'caldav' ? '服务器地址' : 'ICS / WebCal 地址', value: this.form.url,
+      QhTextField({ label: this.form.kind === 'caldav' ? 'CalDAV 服务器地址' : 'ICS / WebCal 地址',
+        placeholder: this.form.kind === 'caldav' ? 'https://dav.example.com' : 'https://example.com/calendar.ics',
+        value: this.form.url,
         dark: this.dark, isEnabled: !this.busy, helper: this.formErrors.url, isError: this.formErrors.url.length > 0,
         onValueChange: (value: string) => { this.update('url', value); } })
       QhTextField({ label: this.form.kind === 'caldav' ? '用户名' : '用户名（可选）', value: this.form.username,
@@ -51,6 +53,11 @@ export struct ExternalCalendarCreateDialog {
       if (this.errorText) {
         Text(this.errorText).width('100%').fontSize(QhType.bodySmallSize).fontColor(qhColors(this.dark).highRed)
       }
+      Text('凭据只提交给清辉服务器并加密保存，不会写进任务数据库或日志。')
+        .width('100%')
+        .fontSize(QhType.labelMediumSize)
+        .lineHeight(QhType.labelMediumLine)
+        .fontColor(qhColors(this.dark).mutedStrong)
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
 

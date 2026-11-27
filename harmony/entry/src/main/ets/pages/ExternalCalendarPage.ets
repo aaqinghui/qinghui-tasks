@@ -39,6 +39,7 @@ import { publishExternalCalendarChanged } from '../data/ExternalCalendarChangeBu
 import { SyncEngine } from '../data/SyncEngine';
 import { ExternalCalendarCreateDialog } from '../components/ExternalCalendarCreateDialog';
 import { ExternalCalendarSubscriptionCard } from '../components/ExternalCalendarSubscriptionCard';
+import { QhInteractionRules } from '../interaction/QhInteractionRules';
 
 const DOMAIN: number = 0x0000;
 
@@ -380,14 +381,14 @@ export struct ExternalCalendarPage {
   emptyState() {
     Column() {
       if (!this.session.authenticated) {
-        QhEmptyState({
-          dark: this.dark,
-          title: '需要登录清辉服务器',
-          body: '请返回设置，在“同步与备份”登录后再添加外部日历。',
-          iconKind: 'cloud_sync',
-          emptyHeight: 240,
-          tone: 'danger'
-        })
+        Text('请先在“同步与备份”中配置清辉服务器。外部日历凭据和拉取任务都由服务器统一处理。')
+          .width('100%')
+          .padding(QhSpacing.md)
+          .fontSize(QhType.bodyMediumSize)
+          .lineHeight(QhType.bodyMediumLine)
+          .fontColor(qhColors(this.dark).ink)
+          .backgroundColor(qhColors(this.dark).redSoft)
+          .borderRadius(16)
       } else if (this.loading || this.remoteLoading) {
         QhEmptyState({
           dark: this.dark,
@@ -400,7 +401,7 @@ export struct ExternalCalendarPage {
         QhEmptyState({
           dark: this.dark,
           title: '还没有外部日历',
-          body: '可添加公开 ICS / WebCal 地址，或使用 CalDAV 账号连接服务器日历。',
+          body: '添加公开 ICS 链接，或连接支持 CalDAV 的日历账户。',
           iconKind: 'calendar',
           emptyHeight: 240
         })
@@ -454,13 +455,13 @@ export struct ExternalCalendarPage {
 
   @Builder
   infoBody() {
-    Text('外部日程只在日历中显示。你可以刷新订阅或移除来源；编辑日程请前往原日历。')
+    Text('清辉服务器支持 ICS、WebCal 和 CalDAV。订阅的日程只在日历中显示。')
       .width('100%').fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).mutedStrong)
   }
 
   @Builder
   confirmBody() {
-    Text(`将移除「${this.confirmTargetName}」及其本机日历缓存。原日历中的日程仍会保留。`)
+    Text(`删除“${this.confirmTargetName}”及其本机缓存。不会修改远端日历。`)
       .width('100%').fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).ink)
   }
 
@@ -468,7 +469,7 @@ export struct ExternalCalendarPage {
     Stack({ alignContent: Alignment.BottomEnd }) {
       Column() {
         QhTopBar({
-          title: '外部日历订阅',
+          title: QhInteractionRules.settingsHomeLabel('externalCalendars'),
           dark: this.dark,
           showBack: true,
           showSearch: false,
@@ -514,7 +515,7 @@ export struct ExternalCalendarPage {
       }
       if (this.confirmOpen) {
         QhContentDialog({ page: 'external', title: '删除外部日历订阅？', dark: this.dark, body: () => { this.confirmBody() },
-          primaryLabel: '删除订阅', secondaryLabel: '取消', onPrimary: () => { this.confirmDelete(); },
+          primaryLabel: '删除', primaryTone: 'danger', secondaryLabel: '取消', onPrimary: () => { this.confirmDelete(); },
           onSecondary: () => { this.confirmOpen = false; }, onDismiss: () => { this.confirmOpen = false; } })
       }
     }

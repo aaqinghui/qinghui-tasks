@@ -1,8 +1,15 @@
 import { QhBorder, QhControl, QhRadius, QhSpacing, QhType, QhWeights,
   paletteSeed, qhAccentContent, qhColors } from '../theme/QinghuiTheme';
 import { QhTopBar } from '../components/QhNavigation';
-import { QhChip, QhIconButton, QhSwitch, QhTextButton } from '../components/QhPrimitives';
+import { QhChip, QhIconButton, QhRadioButton, QhSwitch } from '../components/QhPrimitives';
 import { QhIcon } from '../components/QhIcon';
+import {
+  QhSettingsActionRow,
+  QhSettingsIconTile,
+  QhSettingsSectionTitle,
+  QhSettingsSurface
+} from '../components/QhSettings';
+import { QhInteractionRules } from '../interaction/QhInteractionRules';
 import {
   AppTextSize,
   CalendarTaskTextSize,
@@ -11,7 +18,7 @@ import {
   ThemePalette
 } from '../data/AppPreferences';
 import { CompletedTasksMode } from '../data/TaskModels';
-import { qhAppearance, qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
+import { qhAppearance, qhRole } from '../theme/AppearanceTheme';
 
 @ComponentV2
 export struct SettingsPlaceholderPage {
@@ -87,28 +94,26 @@ export struct SettingsPlaceholderPage {
   }
 
   private completedLabel(mode: string): string {
-    if (mode === CompletedTasksMode.show) {
-      return '展开';
-    }
-    if (mode === CompletedTasksMode.hide) {
-      return '隐藏';
-    }
-    return '折叠';
+    return QhInteractionRules.settingsCompletedModeTitle(mode);
   }
 
   private completedDescription(mode: string): string {
-    if (mode === CompletedTasksMode.show) {
-      return '已完成任务持续显示在列表中';
-    }
-    if (mode === CompletedTasksMode.hide) {
-      return '只隐藏列表中的已完成任务，数据仍会保留';
-    }
-    return '只显示“已完成 N”，点击后展开';
+    return QhInteractionRules.settingsCompletedModeDescription(mode);
   }
 
   private hiddenSections(): string[] {
     return MainSection.defaults().filter((section: string) =>
       this.mainSections.indexOf(section) < 0);
+  }
+
+  private optionsPageTitle(): string {
+    if (this.section === 'tabs') {
+      return QhInteractionRules.settingsHomeLabel('mainTabs');
+    }
+    if (this.section === 'monthDisplay') {
+      return QhInteractionRules.settingsHomeLabel('calendarDisplay');
+    }
+    return QhInteractionRules.settingsHomeLabel('completedOptions');
   }
 
   private moveSection(index: number, delta: number): void {
@@ -133,31 +138,6 @@ export struct SettingsPlaceholderPage {
   }
 
   @Builder
-  sectionTitle(title: string) {
-    Text(title)
-      .width('100%')
-      .padding({ left: QhSpacing.xxs, top: QhSpacing.sm + 4, bottom: 7 })
-      .fontSize(QhType.labelLargeSize)
-      .lineHeight(QhType.labelLargeLine)
-      .fontWeight(QhWeights.medium)
-      .fontColor(qhColors(this.dark).mutedStrong)
-  }
-
-  @Builder
-  iconTile(icon: string, color: string, background: string) {
-    Stack({ alignContent: Alignment.Center }) {
-      Row()
-        .width(34)
-        .height(34)
-        .borderRadius(11)
-        .backgroundColor(background)
-      QhIcon({ name: icon, color: color, iconSize: 19 })
-    }
-    .width(34)
-    .height(34)
-  }
-
-  @Builder
   choicePill(label: string, selected: () => boolean, checked: boolean, onTap: () => void) {
     QhChip({ label: (checked && selected() ? '✓  ' : '') + label, selected: selected(),
       dark: this.dark, onTap: onTap })
@@ -167,7 +147,12 @@ export struct SettingsPlaceholderPage {
   @Builder
   optionRow(title: string, description: string, selected: () => boolean, onTap: () => void) {
     Row({ space: QhSpacing.xs }) {
-      Column({ space: 1 }) {
+      QhRadioButton({
+        selected: selected(),
+        dark: this.dark,
+        onTap: onTap
+      })
+      Column({ space: 2 }) {
         Text(title)
           .width('100%')
           .fontSize(QhType.titleSmallSize)
@@ -182,28 +167,9 @@ export struct SettingsPlaceholderPage {
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
-      Stack({ alignContent: Alignment.Center }) {
-        Row()
-          .width(20)
-          .height(20)
-          .borderRadius(qhRole('settings', 'radio').radius)
-          .border({
-            width: selected() ? 2 : 1.5,
-            color: selected() ? qhRoleColors(this.dark, 'settings', 'radio').primary : qhColors(this.dark).line
-          })
-        if (selected()) {
-          Row()
-            .width(10)
-            .height(10)
-            .borderRadius(5)
-            .backgroundColor(qhRoleColors(this.dark, 'settings', 'radio').primary)
-        }
-      }
-      .width(QhControl.minTouch)
-      .height(QhControl.minTouch)
     }
     .width('100%')
-    .padding({ left: QhSpacing.xs, right: 0, top: 2, bottom: 2 })
+    .padding({ left: 6, right: 6, top: 10, bottom: 10 })
     .focusable(true)
     .onClick(onTap)
     .accessibilityText(`${title}，${selected() ? '已选中' : '未选中'}`)
@@ -226,320 +192,111 @@ export struct SettingsPlaceholderPage {
   @Builder
   appearanceCard() {
     Column() {
-      Column() {
-        Row({ space: QhSpacing.sm }) {
-          this.iconTile(
-            'dark_mode',
-            qhColors(this.dark).primary,
-            qhColors(this.dark).primarySoft
-          )
-          Column({ space: 1 }) {
-            Text('显示模式')
-              .width('100%')
-              .fontSize(QhType.titleSmallSize)
-              .lineHeight(QhType.titleSmallLine)
-              .fontWeight(QhWeights.medium)
-              .fontColor(qhColors(this.dark).ink)
-            Text('跟随系统时会自动切换浅色和深色')
-              .width('100%')
-              .fontSize(QhType.bodySmallSize)
-              .lineHeight(QhType.bodySmallLine)
-              .fontColor(qhColors(this.dark).mutedStrong)
-          }
-          .layoutWeight(1)
-          .alignItems(HorizontalAlign.Start)
-        }
-        .width('100%')
-        Flex({ wrap: FlexWrap.Wrap }) {
-          this.choicePill(
-            this.themeLabel(ThemeMode.system),
-            () => this.themeMode === ThemeMode.system,
-            true,
-            () => {
-              this.onThemeModeChange(ThemeMode.system);
-            }
-          )
-          this.choicePill(
-            this.themeLabel(ThemeMode.light),
-            () => this.themeMode === ThemeMode.light,
-            true,
-            () => {
-              this.onThemeModeChange(ThemeMode.light);
-            }
-          )
-          this.choicePill(
-            this.themeLabel(ThemeMode.dark),
-            () => this.themeMode === ThemeMode.dark,
-            true,
-            () => {
-              this.onThemeModeChange(ThemeMode.dark);
-            }
-          )
-        }
-        .width('100%')
-        .margin({ top: 8 })
-        this.divider(0)
-        Column({ space: 1 }) {
-          Text('字体大小')
-            .width('100%')
-            .fontSize(QhType.titleSmallSize)
-            .lineHeight(QhType.titleSmallLine)
-            .fontWeight(QhWeights.medium)
-            .fontColor(qhColors(this.dark).ink)
-          Text('应用内字号会与系统字体缩放叠加')
-            .width('100%')
-            .fontSize(QhType.bodySmallSize)
-            .lineHeight(QhType.bodySmallLine)
-            .fontColor(qhColors(this.dark).mutedStrong)
-        }
-        .width('100%')
-        .alignItems(HorizontalAlign.Start)
-        Flex({ wrap: FlexWrap.Wrap }) {
-          ForEach(AppTextSize.values(), (size: string) => {
-            this.choicePill(
-              this.textSizeLabel(size),
-              () => this.appTextSize === size,
-              false,
-              () => {
-                this.onAppTextSizeChange(size);
+      QhSettingsSectionTitle({ title: '显示', page: 'appearance', dark: this.dark })
+      QhSettingsSurface({ page: 'appearance', dark: this.dark }) {
+        Column({ space: QhSpacing.xs }) {
+          Text('显示模式').width('100%').fontSize(QhType.titleSmallSize)
+            .fontWeight(QhWeights.medium).fontColor(qhColors(this.dark).ink)
+          Flex({ wrap: FlexWrap.Wrap }) {
+            ForEach([ThemeMode.system, ThemeMode.light, ThemeMode.dark], (mode: string) => {
+              this.choicePill(this.themeLabel(mode), () => this.themeMode === mode, false,
+                () => { this.onThemeModeChange(mode); })
+            }, (mode: string) => mode)
+          }.width('100%')
+          Text('字体大小').width('100%').fontSize(QhType.titleSmallSize)
+            .fontWeight(QhWeights.medium).fontColor(qhColors(this.dark).ink)
+          Flex({ wrap: FlexWrap.Wrap }) {
+            ForEach(AppTextSize.values(), (size: string) => {
+              this.choicePill(this.textSizeLabel(size), () => this.appTextSize === size, false,
+                () => { this.onAppTextSizeChange(size); })
+            }, (size: string) => size)
+          }.width('100%')
+          Text('品牌配色').width('100%').fontSize(QhType.titleSmallSize)
+            .fontWeight(QhWeights.medium).fontColor(qhColors(this.dark).ink)
+          Row() {
+            ForEach(ThemePalette.values(), (palette: string) => {
+              Column({ space: 4 }) {
+                Stack({ alignContent: Alignment.Center }) {
+                  Row().width(30).height(30).borderRadius(15).backgroundColor(paletteSeed(palette).primary)
+                  if (this.themePalette === palette) {
+                    QhIcon({ name: 'check', color: qhColors(this.dark).onPrimary, iconSize: 17 })
+                  }
+                }.width(30).height(30)
+                Text(this.paletteLabel(palette)).width('100%').fontSize(QhType.labelMediumSize)
+                  .lineHeight(QhType.labelMediumLine)
+                  .fontColor(this.themePalette === palette
+                    ? qhAccentContent(qhColors(this.dark), this.dark)
+                    : qhColors(this.dark).mutedStrong)
+                  .textAlign(TextAlign.Center).maxLines(1)
               }
-            )
-          }, (size: string) => size)
-        }
-        .width('100%')
-        .margin({ top: 8 })
-        this.divider(0)
-        Row({ space: QhSpacing.sm }) {
-          this.iconTile(
-            'palette',
-            qhColors(this.dark).primary,
-            qhColors(this.dark).primarySoft
-          )
-          Column({ space: 1 }) {
-            Text('品牌配色')
-              .width('100%')
-              .fontSize(QhType.titleSmallSize)
-              .lineHeight(QhType.titleSmallLine)
-              .fontWeight(QhWeights.medium)
-              .fontColor(qhColors(this.dark).ink)
-            Text(this.dynamicColor
-              ? '动态取色已开启；选择品牌配色会关闭动态取色'
-              : '主色会应用到导航、按钮和选中状态')
-              .width('100%')
-              .fontSize(QhType.bodySmallSize)
-              .lineHeight(QhType.bodySmallLine)
-              .fontColor(qhColors(this.dark).mutedStrong)
-          }
-          .layoutWeight(1)
-          .alignItems(HorizontalAlign.Start)
-        }
-        .width('100%')
-        Row() {
-          ForEach(ThemePalette.values(), (palette: string) => {
-            Column({ space: 4 }) {
-              Stack({ alignContent: Alignment.Center }) {
-                Row()
-                  .width(30)
-                  .height(30)
-                  .borderRadius(15)
-                  .backgroundColor(paletteSeed(palette).primary)
-                if (this.themePalette === palette) {
-                  QhIcon({
-                    name: 'check',
-                    color: qhColors(this.dark).onPrimary,
-                    iconSize: 17
-                  })
-                }
-              }
-              .width(30)
-              .height(30)
-              Text(this.paletteLabel(palette))
-                .width('100%')
-                .fontSize(11)
-                .lineHeight(15)
-                .fontColor(this.themePalette === palette
-                  ? qhAccentContent(qhColors(this.dark), this.dark)
-                  : qhColors(this.dark).mutedStrong)
-                .textAlign(TextAlign.Center)
-                .maxLines(1)
-            }
-            .width(66)
-            .padding({ top: 6, bottom: 6 })
-            .borderRadius(QhRadius.md)
-            .onClick(() => {
-              this.onThemePaletteChange(palette);
+              .width(66).padding({ top: 4, bottom: 4 }).borderRadius(QhRadius.md)
+              .onClick(() => { this.onThemePaletteChange(palette); })
+              .accessibilityText(this.paletteLabel(palette))
+            }, (palette: string) => palette)
+            Blank()
+          }.width('100%')
+          Row({ space: QhSpacing.sm }) {
+            Text('动态取色').layoutWeight(1).fontSize(QhType.titleSmallSize)
+              .fontWeight(QhWeights.medium).fontColor(qhColors(this.dark).ink)
+            QhSwitch({
+              checked: this.dynamicColor,
+              dark: this.dark,
+              onCheckedChange: (enabled: boolean) => { this.onDynamicColorChange(enabled); }
             })
-            .accessibilityText(this.paletteLabel(palette))
-          }, (palette: string) => palette)
-          Blank()
+          }.width('100%')
         }
         .width('100%')
-        .margin({ top: 10 })
-        this.divider(0)
-        Row({ space: QhSpacing.sm }) {
-          this.iconTile(
-            'system_update',
-            qhColors(this.dark).primary,
-            qhColors(this.dark).primarySoft
-          )
-          Column({ space: 1 }) {
-            Text('动态取色')
-              .width('100%')
-              .fontSize(QhType.titleSmallSize)
-              .lineHeight(QhType.titleSmallLine)
-              .fontWeight(QhWeights.medium)
-              .fontColor(qhColors(this.dark).ink)
-            Text('使用 HarmonyOS 系统取色；关闭时使用清辉品牌配色')
-              .width('100%')
-              .fontSize(QhType.bodySmallSize)
-              .lineHeight(QhType.bodySmallLine)
-              .fontColor(qhColors(this.dark).mutedStrong)
-          }
-          .layoutWeight(1)
-          .alignItems(HorizontalAlign.Start)
-          QhSwitch({
-            checked: this.dynamicColor,
-            dark: this.dark,
-            onCheckedChange: (enabled: boolean) => {
-              this.onDynamicColorChange(enabled);
-            }
-          })
-        }
-        .width('100%')
-        .margin({ top: 2 })
+        .padding({ left: QhSpacing.sm, right: QhSpacing.sm, top: QhSpacing.sm, bottom: QhSpacing.sm })
+        .alignItems(HorizontalAlign.Start)
       }
-      .width('100%')
-      .padding({ left: QhSpacing.md, right: QhSpacing.md, top: 14, bottom: 14 })
-      .alignItems(HorizontalAlign.Start)
-    }
-    .width('100%')
-    .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(qhRole('settings', 'card').radius)
-    .clip(true)
+    }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
   @Builder
   calendarCard() {
-    Column() {
+    QhSettingsSurface({ page: 'settings', dark: this.dark }) {
       Column() {
-        Row({ space: QhSpacing.sm }) {
-          this.iconTile(
-            'calendar',
-            qhColors(this.dark).primary,
-            qhColors(this.dark).primarySoft
-          )
-          Column({ space: 1 }) {
-            Text('月视图任务')
-              .width('100%')
-              .fontSize(QhType.titleSmallSize)
-              .lineHeight(QhType.titleSmallLine)
-              .fontWeight(QhWeights.medium)
-              .fontColor(qhColors(this.dark).ink)
-            Text('控制每个日期格显示的任务数量、标题长度和字号')
-              .width('100%')
-              .fontSize(QhType.bodySmallSize)
-              .lineHeight(QhType.bodySmallLine)
-              .fontColor(qhColors(this.dark).mutedStrong)
-          }
-          .layoutWeight(1)
-          .alignItems(HorizontalAlign.Start)
-        }
-        .width('100%')
-        Text('每天最多任务')
-          .width('100%')
-          .margin({ top: 10, bottom: 4 })
-          .fontSize(QhType.titleSmallSize)
-          .lineHeight(QhType.titleSmallLine)
-          .fontWeight(QhWeights.medium)
-          .fontColor(qhColors(this.dark).ink)
+        Text('每天最多任务').width('100%').fontSize(QhType.titleSmallSize)
+          .fontWeight(QhWeights.medium).fontColor(qhColors(this.dark).ink)
         Flex({ wrap: FlexWrap.Wrap }) {
           ForEach([3, 4, 5, 6], (value: number) => {
-            this.choicePill(
-              `${value} 项`,
-              () => this.calendarMaxTasks === value,
-              false,
-              () => {
-                this.onCalendarMaxTasksChange(value);
-              }
-            )
+            this.choicePill(`${value} 项`, () => this.calendarMaxTasks === value, false,
+              () => { this.onCalendarMaxTasksChange(value); })
           }, (value: number) => value.toString())
-        }
-        .width('100%')
-        this.divider(0)
-        Text('标题最多字数')
-          .width('100%')
-          .margin({ top: 10, bottom: 1 })
-          .fontSize(QhType.titleSmallSize)
-          .lineHeight(QhType.titleSmallLine)
-          .fontWeight(QhWeights.medium)
-          .fontColor(qhColors(this.dark).ink)
-        Text('超出后直接截断，完整标题仍会保存在任务里')
-          .width('100%')
-          .margin({ bottom: 6 })
-          .fontSize(QhType.bodySmallSize)
-          .lineHeight(QhType.bodySmallLine)
-          .fontColor(qhColors(this.dark).mutedStrong)
+        }.width('100%').margin({ top: 4 })
+        Row().height(QhSpacing.md)
+        Text('标题最多字数').width('100%').fontSize(QhType.titleSmallSize)
+          .fontWeight(QhWeights.medium).fontColor(qhColors(this.dark).ink)
+        Row().height(QhSpacing.xs)
         Flex({ wrap: FlexWrap.Wrap }) {
           ForEach([4, 6, 8, 10, 12, 16], (value: number) => {
-            this.choicePill(
-              `${value} 字`,
-              () => this.calendarTitleChars === value,
-              false,
-              () => {
-                this.onCalendarTitleCharsChange(value);
-              }
-            )
+            this.choicePill(`${value} 字`, () => this.calendarTitleChars === value, false,
+              () => { this.onCalendarTitleCharsChange(value); })
           }, (value: number) => value.toString())
-        }
-        .width('100%')
-        this.divider(0)
-        Text('月视图任务字号')
-          .width('100%')
-          .margin({ top: 10, bottom: 1 })
-          .fontSize(QhType.titleSmallSize)
-          .lineHeight(QhType.titleSmallLine)
-          .fontWeight(QhWeights.medium)
-          .fontColor(qhColors(this.dark).ink)
-        Text('只影响月历任务条，字号会与系统字体缩放叠加')
-          .width('100%')
-          .margin({ bottom: 6 })
-          .fontSize(QhType.bodySmallSize)
-          .lineHeight(QhType.bodySmallLine)
-          .fontColor(qhColors(this.dark).mutedStrong)
+        }.width('100%')
+        Row().height(QhSpacing.md)
+        Text('月视图任务字号').width('100%').fontSize(QhType.titleSmallSize)
+          .fontWeight(QhWeights.medium).fontColor(qhColors(this.dark).ink)
+        Row().height(QhSpacing.xs)
         Flex({ wrap: FlexWrap.Wrap }) {
           ForEach(CalendarTaskTextSize.values(), (value: string) => {
-            this.choicePill(
-              this.calendarTextSizeLabel(value),
-              () => this.calendarTaskTextSize === value,
-              false,
-              () => {
-                this.onCalendarTaskTextSizeChange(value);
-              }
-            )
+            this.choicePill(this.calendarTextSizeLabel(value), () => this.calendarTaskTextSize === value, false,
+              () => { this.onCalendarTaskTextSizeChange(value); })
           }, (value: string) => value)
-        }
-        .width('100%')
+        }.width('100%')
       }
       .width('100%')
       .padding({ left: QhSpacing.md, right: QhSpacing.md, top: 14, bottom: 14 })
       .alignItems(HorizontalAlign.Start)
     }
-    .width('100%')
-    .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(qhRole('settings', 'card').radius)
-    .clip(true)
   }
 
   @Builder
   mainNavigationCard() {
-    Column() {
+    QhSettingsSurface({ page: 'settings', dark: this.dark }) {
       Column() {
         Row({ space: QhSpacing.sm }) {
-          this.iconTile(
-            'settings_suggest',
-            qhColors(this.dark).primary,
-            qhColors(this.dark).primarySoft
-          )
+          QhSettingsIconTile({ icon: 'settings_suggest', dark: this.dark })
           Column({ space: 1 }) {
             Text('底栏页面')
               .width('100%')
@@ -547,11 +304,6 @@ export struct SettingsPlaceholderPage {
               .lineHeight(QhType.titleSmallLine)
               .fontWeight(QhWeights.medium)
               .fontColor(qhColors(this.dark).ink)
-            Text('至少保留一个页面，可调整显示顺序')
-              .width('100%')
-              .fontSize(QhType.bodySmallSize)
-              .lineHeight(QhType.bodySmallLine)
-              .fontColor(qhColors(this.dark).mutedStrong)
           }
           .layoutWeight(1)
           .alignItems(HorizontalAlign.Start)
@@ -649,15 +401,11 @@ export struct SettingsPlaceholderPage {
       .padding({ left: QhSpacing.md, right: QhSpacing.md, top: 14, bottom: 14 })
       .alignItems(HorizontalAlign.Start)
     }
-    .width('100%')
-    .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(qhRole('settings', 'card').radius)
-    .clip(true)
   }
 
   @Builder
   completedCard() {
-    Column() {
+    QhSettingsSurface({ page: 'settings', dark: this.dark }) {
       Column() {
         ForEach(CompletedTasksMode.values(), (mode: string) => {
           this.optionRow(
@@ -670,83 +418,17 @@ export struct SettingsPlaceholderPage {
           )
         }, (mode: string) => mode)
         this.divider(0)
-        Row({ space: QhSpacing.sm }) {
-          this.iconTile(
-            'task_alt',
-            qhColors(this.dark).primary,
-            qhColors(this.dark).primarySoft
-          )
-          Column({ space: 1 }) {
-            Text('查看已完成任务')
-              .width('100%')
-              .fontSize(QhType.titleSmallSize)
-              .lineHeight(QhType.titleSmallLine)
-              .fontWeight(QhWeights.medium)
-              .fontColor(qhColors(this.dark).ink)
-            Text('所有已完成任务都会保留在这里')
-              .width('100%')
-              .fontSize(QhType.bodySmallSize)
-              .lineHeight(QhType.bodySmallLine)
-              .fontColor(qhColors(this.dark).mutedStrong)
-          }
-          .layoutWeight(1)
-          .alignItems(HorizontalAlign.Start)
-          QhIcon({
-            name: 'chevron_right',
-            color: qhColors(this.dark).mutedStrong,
-            iconSize: 16
-          })
-        }
-        .width('100%')
-        .padding({ left: QhSpacing.md, right: QhSpacing.md, top: 12, bottom: 12 })
-        .onClick(() => {
-          this.onOpenCompleted();
+        QhSettingsActionRow({
+          page: 'settings',
+          dark: this.dark,
+          icon: 'task_alt',
+          title: '查看已完成任务',
+          onTap: this.onOpenCompleted
         })
-        .accessibilityText('查看已完成任务')
       }
       .width('100%')
       .padding({ left: 6, right: 0, top: 12, bottom: 0 })
     }
-    .width('100%')
-    .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(qhRole('settings', 'card').radius)
-    .clip(true)
-  }
-
-  @Builder
-  actionRow(icon: string, title: string, description: string, onTap: () => void) {
-    Row({ space: QhSpacing.sm }) {
-      this.iconTile(
-        icon,
-        qhColors(this.dark).primary,
-        qhColors(this.dark).primarySoft
-      )
-      Column({ space: 1 }) {
-        Text(title)
-          .width('100%')
-          .fontSize(QhType.titleSmallSize)
-          .lineHeight(QhType.titleSmallLine)
-          .fontWeight(QhWeights.medium)
-          .fontColor(qhColors(this.dark).ink)
-        Text(description)
-          .width('100%')
-          .fontSize(QhType.bodySmallSize)
-          .lineHeight(QhType.bodySmallLine)
-          .fontColor(qhColors(this.dark).mutedStrong)
-      }
-      .layoutWeight(1)
-      .alignItems(HorizontalAlign.Start)
-      QhIcon({
-        name: 'chevron_right',
-        color: qhColors(this.dark).mutedStrong,
-        iconSize: 16
-      })
-    }
-    .width('100%')
-    .padding({ left: QhSpacing.md, right: QhSpacing.md, top: 14, bottom: 14 })
-    .focusable(true)
-    .onClick(onTap)
-    .accessibilityText(title)
   }
 
   @Builder
@@ -754,8 +436,7 @@ export struct SettingsPlaceholderPage {
     Stack() {
       Column() {
         QhTopBar({
-          title: this.section === 'appearance' ? '外观' : (this.section === 'tabs' ? '底栏页面' :
-            (this.section === 'monthDisplay' ? '月视图显示' : '已完成任务')),
+          title: this.optionsPageTitle(),
           dark: this.dark,
           showBack: true,
           showSearch: false,

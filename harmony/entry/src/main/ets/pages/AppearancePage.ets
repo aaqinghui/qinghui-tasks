@@ -3,6 +3,7 @@ import { AppearanceDraftPreview } from '../components/AppearanceDraftPreview';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { QhButton, QhIconButton, QhTextButton, QhTextField } from '../components/QhPrimitives';
 import { QhSegmented, QhTopBar } from '../components/QhNavigation';
+import { QhSettingsActionRow, QhSettingsSectionTitle, QhSettingsSurface } from '../components/QhSettings';
 import {
   APPEARANCE_LAYOUTS, APPEARANCE_PAGES, APPEARANCE_ROLES, APPEARANCE_SCENES
 } from '../theme/AppearanceCatalog';
@@ -12,6 +13,7 @@ import {
   appearanceOrder, appearancePageForScene, exportAppearanceRules, parseAppearanceRules, validAppearanceAccent
 } from '../theme/AppearanceRules';
 import { QhControl, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
+import { QhInteractionRules } from '../interaction/QhInteractionRules';
 
 const PAGE_KEYS: string[] = Object.keys(APPEARANCE_PAGES);
 const SCENE_KEYS: string[] = Object.keys(APPEARANCE_SCENES);
@@ -310,18 +312,27 @@ export struct AppearancePage {
   @Builder
   advancedGroup() {
     Column({ space: QhSpacing.xs }) {
-      QhTextButton({ label: this.advanced ? '收起页面与控件' : '页面与控件', dark: this.dark,
-        onTap: () => { this.advanced = !this.advanced; } })
+      QhSettingsSectionTitle({ title: '自定义', page: 'appearance', dark: this.dark })
+      QhSettingsSurface({ page: 'appearance', dark: this.dark }) {
+        QhSettingsActionRow({
+          page: 'appearance', dark: this.dark, icon: 'settings_suggest', title: '页面与控件',
+          description: this.advanced ? '收起' : '', onTap: () => { this.advanced = !this.advanced; }
+        })
+      }
       if (this.advanced) {
-        Select(this.options(['全应用'].concat(PAGE_KEYS.map((key: string) => APPEARANCE_PAGES[key]))))
-          .value(APPEARANCE_PAGES[this.scope] ?? '全应用')
-          .constraintSize({ minHeight: QhControl.minTouch })
-          .accessibilityDescription('规则作用域')
-          .onSelect((index: number) => { this.changeScope(index); })
-        this.layoutEditor()
-        this.styleEditor()
-        if (appearanceOrder(this.draft, this.scene).length > 0) {
-          this.ordersEditor()
+        QhSettingsSurface({ page: 'appearance', dark: this.dark }) {
+          Column({ space: QhSpacing.xs }) {
+            Select(this.options(['全应用'].concat(PAGE_KEYS.map((key: string) => APPEARANCE_PAGES[key]))))
+              .value(APPEARANCE_PAGES[this.scope] ?? '全应用')
+              .constraintSize({ minHeight: QhControl.minTouch })
+              .accessibilityDescription('规则作用域')
+              .onSelect((index: number) => { this.changeScope(index); })
+            this.layoutEditor()
+            this.styleEditor()
+            if (appearanceOrder(this.draft, this.scene).length > 0) {
+              this.ordersEditor()
+            }
+          }.width('100%').padding(QhSpacing.sm).alignItems(HorizontalAlign.Start)
         }
         QhTextButton({ label: '恢复布局默认', dark: this.dark, onTap: () => {
           this.revise((next: AppearanceRules) => {
@@ -342,14 +353,23 @@ export struct AppearancePage {
   @Builder
   themeRules() {
     Column({ space: QhSpacing.xs }) {
-      QhTextButton({ label: this.rulesExpanded ? '收起主题规则' : '主题规则 · 导入或导出', dark: this.dark,
-        onTap: () => { this.rulesExpanded = !this.rulesExpanded; } })
+      QhSettingsSurface({ page: 'appearance', dark: this.dark }) {
+        QhSettingsActionRow({
+          page: 'appearance', dark: this.dark, icon: 'palette', title: '主题规则',
+          description: this.rulesExpanded ? '收起' : '导入或导出',
+          onTap: () => { this.rulesExpanded = !this.rulesExpanded; }
+        })
+      }
       if (this.rulesExpanded) {
-        QhTextField({ label: '规则文本', value: this.rulesText, placeholder: '粘贴 v2 JSON 或 v1 :root 声明',
-          dark: this.dark, multiline: true, onValueChange: (value: string) => { this.rulesText = value; } })
-        Flex({ wrap: FlexWrap.Wrap }) {
-          QhTextButton({ label: '导入到预览', dark: this.dark, onTap: () => { this.importRules(); } })
-          QhTextButton({ label: '导出草稿规则', dark: this.dark, onTap: () => { this.exportRules(); } })
+        QhSettingsSurface({ page: 'appearance', dark: this.dark }) {
+          Column({ space: QhSpacing.xs }) {
+            QhTextField({ label: '规则文本', value: this.rulesText, placeholder: '粘贴 v2 JSON 或 v1 :root 声明',
+              dark: this.dark, multiline: true, onValueChange: (value: string) => { this.rulesText = value; } })
+            Flex({ wrap: FlexWrap.Wrap }) {
+              QhTextButton({ label: '导入到预览', dark: this.dark, onTap: () => { this.importRules(); } })
+              QhTextButton({ label: '导出草稿规则', dark: this.dark, onTap: () => { this.exportRules(); } })
+            }
+          }.width('100%').padding(QhSpacing.sm).alignItems(HorizontalAlign.Start)
         }
       }
     }.width('100%').alignItems(HorizontalAlign.Start)
@@ -373,7 +393,8 @@ export struct AppearancePage {
   @Builder
   settings() {
     Column() {
-      QhTopBar({ title: '外观', dark: this.dark, showBack: true, showSearch: false, showMore: false,
+      QhTopBar({ title: QhInteractionRules.settingsHomeLabel('appearance'), dark: this.dark,
+        showBack: true, showSearch: false, showMore: false,
         onBack: () => { if (!this.busy) { this.onClose(); } } })
       if (qhAppearance('appearance').layout('actions') === 'top') {
         this.footer()
@@ -396,6 +417,7 @@ export struct AppearancePage {
       .width('100%')
       .layoutWeight(1)
       .align(Alignment.TopStart)
+      .scrollBar(BarState.Off)
       if (this.status !== '') {
         Text(this.status)
           .width('100%')
@@ -419,7 +441,8 @@ export struct AppearancePage {
     Column() {
       QhTopBar({ title: '草稿预览', dark: this.previewDark(), showBack: true, showSearch: false, showMore: false,
         onBack: () => { this.previewOpen = false; } })
-      Scroll() { this.previewGroup() }.width('100%').layoutWeight(1).align(Alignment.TopStart).padding(QhSpacing.sm)
+      Scroll() { this.previewGroup() }.width('100%').layoutWeight(1).align(Alignment.TopStart)
+        .padding(QhSpacing.sm).scrollBar(BarState.Off)
     }.width('100%').height('100%').backgroundColor(qhColors(this.previewDark()).canvas)
   }
 

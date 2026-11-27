@@ -15,6 +15,8 @@ export struct QhFormHost {
   @Param page: string = '';
   @Param dark: boolean = false;
   @Param title: string = '';
+  @Param titleActionIcon: string = '';
+  @Param titleActionLabel: string = '';
   @Param primaryLabel: string = '保存';
   @Param secondaryLabel: string = '取消';
   @Param primaryEnabled: boolean = true;
@@ -22,6 +24,7 @@ export struct QhFormHost {
   @Param initialFocusId: string = '';
   @Param returnFocusId: string = '';
   @Event onDismiss: () => void = () => {};
+  @Event onTitleAction: () => void = () => {};
   @Event onPrimary: () => void = () => {};
   @Event onSecondary: () => void = () => { this.onDismiss(); };
   @BuilderParam body: () => void;
@@ -42,7 +45,7 @@ export struct QhFormHost {
           .fontColor(qhColors(this.dark).ink).width('100%').flexShrink(0)
         Scroll() {
           Column({ space: QhSpacing.sm }) { this.body() }.alignItems(HorizontalAlign.Start).width('100%')
-        }.width('100%').flexShrink(1)
+        }.width('100%').flexShrink(1).scrollBar(BarState.Off)
         Row({ space: QhSpacing.xs }) {
           if (this.secondaryLabel) { QhTextButton({ dark: this.dark, label: this.secondaryLabel, onTap: this.onSecondary }) }
           Blank()
@@ -61,7 +64,10 @@ export struct QhFormHost {
         onDismiss: this.onDismiss, panel: () => { this.sheet() } })
     } else {
       QhContentDialog({ dark: this.dark, ready: this.ready, dismissOnBackdrop: this.dismissOnBackdrop, page: this.page || this.appearancePage, title: this.title,
+        titleActionIcon: this.titleActionIcon, titleActionLabel: this.titleActionLabel,
         primaryLabel: this.primaryLabel, secondaryLabel: this.secondaryLabel, primaryEnabled: this.primaryEnabled,
+        primaryFilled: true,
+        onTitleAction: this.onTitleAction,
         onPrimary: this.onPrimary, onSecondary: this.onSecondary, onDismiss: this.onDismiss,
         body: () => { this.body() } })
     }

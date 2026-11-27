@@ -1,7 +1,7 @@
 import { subscribeTaskChanged, TaskChangeEvent, TaskChangeListener, unsubscribeTaskChanged } from '../data/TaskChangeBus';
 import { addDaysIso } from '../data/RepeatProjection';
 import { updatedDateIso } from '../data/TaskLogic';
-import { qhAppearance, qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
+import { qhOrder } from '../theme/AppearanceTheme';
 import { QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { QhTopBar } from '../components/QhNavigation';
 import { QhEmptyState } from '../components/QhBusiness';
@@ -83,37 +83,24 @@ export struct CompletedArchivePage {
   }
 
   @Builder
-  completedGroup(slot: string) {
-    if (this.completedTasks(slot).length > 0) {
-      Column() {
-        Text(`${slot === 'current' ? '本周' : '更早'} · ${this.completedTasks(slot).length} 项`)
-          .width('100%')
-          .fontSize(QhType.titleSmallSize)
-          .fontWeight(QhWeights.semibold)
-          .fontColor(qhColors(this.dark).ink)
-          .padding(qhRole('archive', 'heading').gap)
-        ForEach(this.completedTasks(slot), (task: Task, index: number) => {
-          QhTaskRow({
-            task: task, categories: this.categories, tags: this.tags, today: todayIso(), dark: this.dark,
-            showDivider: index < this.completedTasks(slot).length - 1,
-            onToggle: () => { this.onToggleTask(task); }, onTap: () => { this.onOpenTask(task); },
-            onQuickActions: () => { this.onQuickActions(task); }
-          })
-        }, (task: Task) => `${task.id}-${task.version}-${task.updatedAt}`)
-      }
-      .width('100%')
-      .clip(true)
-      .backgroundColor(qhColors(this.dark).surface)
-      .borderRadius(qhRole('archive', 'card').radius)
+  sectionHeading(title: string, count: number) {
+    Row({ space: QhSpacing.xs }) {
+      Row().width(7).height(7).borderRadius(4).backgroundColor(qhColors(this.dark).green)
+      Text(title).fontSize(QhType.titleSmallSize).fontWeight(QhWeights.semibold)
+        .fontColor(qhColors(this.dark).ink)
+      Text(`${count}`).fontSize(QhType.labelMediumSize).fontColor(qhColors(this.dark).mutedStrong)
     }
+    .width('100%')
+    .padding({ left: 7, top: 20, bottom: 7 })
+    .alignItems(VerticalAlign.Center)
   }
 
   build() {
     Column() {
       QhTopBar({
         title: '已完成',
-        subtitle: this.loading ? '正在读取…' : `${this.tasks.length} 项已归档`,
         dark: this.dark,
+        boldTitle: true,
         showBack: true,
         showSearch: false,
         showMore: false,
@@ -152,24 +139,29 @@ export struct CompletedArchivePage {
         .justifyContent(FlexAlign.Center)
       } else if (this.tasks.length === 0) {
         Column() {
-          QhEmptyState({
-            dark: this.dark,
-            title: '还没有已完成任务',
-            body: '完成任务后会保留在这里，取消完成即可回到待办',
-            iconKind: 'completed',
-            emptyHeight: 260
-          })
+          Text('还没有已完成任务').fontSize(QhType.titleMediumSize).fontColor(qhColors(this.dark).ink)
+          Text('完成任务后会自动收纳到这里').padding({ top: 6 })
+            .fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).mutedStrong)
         }
         .width('100%')
         .layoutWeight(1)
         .justifyContent(FlexAlign.Center)
       } else {
         Scroll() {
-          Column({ space: qhRole('archive', 'card').gap }) {
+          Column({ space: 2 }) {
             ForEach(qhOrder('archive'), (slot: string) => {
-              this.completedGroup(slot)
+              if (this.completedTasks(slot).length > 0) {
+                this.sectionHeading(slot === 'current' ? '本周' : '更早', this.completedTasks(slot).length)
+                ForEach(this.completedTasks(slot), (task: Task, index: number) => {
+                  QhTaskRow({
+                    task: task, categories: this.categories, tags: this.tags, today: todayIso(), dark: this.dark,
+                    showDivider: index < this.completedTasks(slot).length - 1,
+                    onToggle: () => { this.onToggleTask(task); }, onTap: () => { this.onOpenTask(task); },
+                    onQuickActions: () => { this.onQuickActions(task); }
+                  })
+                }, (task: Task) => `${task.id}-${task.version}-${task.updatedAt}`)
+              }
             }, (slot: string) => slot)
-            Row().height(QhSpacing.xxl)
           }
           .width('100%')
           .constraintSize({ minHeight: '100%' })
@@ -177,12 +169,13 @@ export struct CompletedArchivePage {
           .padding({
             left: 14,
             right: 14,
-            top: QhSpacing.sm,
-            bottom: QhSpacing.md
+            top: QhSpacing.xs,
+            bottom: QhSpacing.xxl
           })
         }
         .layoutWeight(1)
         .width('100%')
+        .backgroundColor(qhColors(this.dark).surface)
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
       }

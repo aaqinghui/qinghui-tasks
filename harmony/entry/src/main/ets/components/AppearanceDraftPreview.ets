@@ -157,7 +157,7 @@ export struct AppearanceDraftPreview {
     }
     .width('100%')
     .scrollable(this.layout('board') === 'sections' ? ScrollDirection.None : ScrollDirection.Horizontal)
-    .scrollBar(BarState.Auto)
+    .scrollBar(BarState.Off)
   }
 
   @Builder
