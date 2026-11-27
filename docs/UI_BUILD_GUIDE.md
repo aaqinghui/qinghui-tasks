@@ -72,7 +72,7 @@ iOS 的[现有编辑页](../ios/QinghuiTasks/Sources/QinghuiTasksApp/TaskEditorV
 | 开关、多选、单选、可选标签 | `QhSelection.kt` 中的 `QhSwitch`、`QhCheckbox`、`QhRadioButton`、`QhFilterChip` | `QhPrimitives.ets` 中的同名组件 | 独立开关用 Switch，选一个用 Radio，多选用 Checkbox，短筛选项可用 Chip。选中态要能看见、能读出。 |
 | 标题、子页的进入与返回 | `QhTopAppBar.kt` 的 `QhTopAppBar`，`QhChildPageHost.kt` 的 `QhChildPageHost` | `QhNavigation.ets` 的 `QhTopBar`，路由沿用 `pages/Index.ets` 的 `Navigation` / `NavPathStack` | 顶栏返回与系统返回走同一来源。中途取消返回，应停在当前页。 |
 | 记录列表、分组、空态 | `QhTaskRow.kt` 的 `QhSectionHeader`，`QhFeedback.kt` 的 `QhEmptyState` | `QhBusiness.ets` 中的同名组件 | 任务才使用 `QhTaskRow`。普通记录用标题、摘要、尾部操作组合，空态有明确的下一步。 |
-| 设置入口或带选中态的选项行 | `AppSettingsScreen.kt` 的 `SettingsActionRow`（位于 `tasks/` 根目录） | `pages/SettingsPlaceholderPage.ets` 的页内 `optionRow` 用于选项 | 打开子页的行与当场选择的行分别标明行为。其他记录可在功能内组合名称、摘要和尾部操作。 |
+| 设置分区、卡片、入口行和当场选择行 | `design/QhSettings.kt` 的 `QhSettingsSectionTitle`、`QhSettingsSurface`、`QhSettingsIconTile`、`QhSettingsActionRow` | `components/QhSettings.ets` 的同名组件 | 设置首页两组入口一律读取 `QhInteractionRules.settingsShortcutGridColumns`。当场选择行可用本页数据组合单选项和所选组件，不带 Android 页面没有的标题、说明或卡片外框。 |
 | 当前对象的更多操作 | `QhMenu.kt` 的 `QhMenu` | `QhMenu.ets` 的 `QhMenu` | 把命令与目标记录绑定。打开菜单时保留当前选择，关闭后焦点回触发器。 |
 | 移除、放弃等二选一确认 | `QhManagementDialogs.kt` 的 `QhConfirmDialog`。需要自定义内容可查 `QhDialogs.kt` 的 `QhAlertDialog` | `QhFeedback.ets` 的 `QhDialog` | 组件接收文案和回调，页面决定是否显示、取消与提交。鸿蒙由宿主负责模态遮罩与返回。 |
 | 打开可滚动的只读详情 | `QhAlertDialog` 提供正文，外部事件统一由 `ExternalCalendarPageHost` 展示 | `QhContentDialog` 提供正文槽和底部动作，外部事件由 `Index` 调用 `QhExternalEventDialog`。订阅的新增表单另经 `ExternalCalendarCreateDialog` 进入 `QhFormHost` | 列表和搜索把同一记录交给公共入口。关闭时回原列表项或原查询，较长正文独立滚动。 |
@@ -81,6 +81,16 @@ iOS 的[现有编辑页](../ios/QinghuiTasks/Sources/QinghuiTasksApp/TaskEditorV
 | 自定义表单底部面板 | `QhFeedback.kt` 的 `QhSheetSurface` 提供外观和内容槽，呈现、返回和键盘由宿主处理 | `QhFormHost.ets` 的 `QhFormHost` 提供内容槽、主次动作和模态返回，支持底部与居中形式 | 选择安卓相同动作的实际宿主。在业务组件内保管草稿，复用宿主遮罩与转场。 |
 
 **点击与滑动也随组件复用。** 按钮交给现有组件处理按压、松手和禁用。长列表交给平台滚动容器，子页交给对应导航宿主，返回时恢复原行位置。只有新增直接拖动的对象才另定拖动轴、边界和松手落点，并观察手指按住时的画面。
+
+**设置页面复用规则。**
+
+- 设置首页和设置子页先复用 `QhSettings*`。页面层只提供数据、选中态和事件，不重画分区标题、卡片圆角、图标底、操作行或尾部箭头。
+- 设置入口列数由 `design/tokens.json` 的 `control.settingsShortcutColumns` 决定，并两端通过 `QhInteractionRules.settingsShortcutGridColumns(itemCount)` 计算。当前固定为 3 列，四项目录排成三列加一项。
+- 设置首页两个分区标题和全部生产入口名称由 `design/parity/interaction-rules.json` 的 `settings.home` 生成。页面内部路由可以不同，显示名称统一调用 `QhInteractionRules.settingsHomeSectionTitle` 和 `settingsHomeLabel`。
+- 说明文字以 Android 生产界面为准。只有同一选项在 Android 已存在的说明才能显示，不能因为字段难理解而另加页内副标题、卡片头或帮助段。操作解释放入标题旁的信息按钮。
+- 居中表单和正文弹层复用各自公共宿主。鸿蒙的 `QhContentDialog`、`QhFormHost` 滚动区固定关闭可见滚动条，页面不得重新打开 `BarState.Auto`。
+- 同一组次要动作使用同一按钮变体。同步页的“导出备份”和“导入备份”都使用文字按钮，不把其中一个改成填充按钮或输入框底色。
+- 已完成模式的标题和说明只从 `design/parity/interaction-rules.json` 的 `settings.completedModes` 生成，页面不得复制中文文案。
 
 查实际调用时，从任一工作树执行以下命令。前两行能看到定义和生产调用方，后两行指向平台组件展示页，便于核对适用的状态。
 

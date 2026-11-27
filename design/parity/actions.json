@@ -124,7 +124,7 @@
       ],
       "harmony": [
         ["pages/Index.ets#Index.settingsHome", "if (route === 'sync' || route === 'account') {", "this.settingsForm = route"],
-        ["pages/SyncSettingsPage.ets#SyncSettingsPage.s3Row", "this.section = 's3'"],
+        ["pages/SyncSettingsPage.ets#SyncSettingsPage.providers", "this.section = 's3'"],
         ["pages/Index.ets#Index.build", "if (this.settingsForm.length > 0) {", "SyncSettingsPage("],
         ["pages/SyncSettingsPage.ets#SyncSettingsPage.build", "if (this.section === 's3') {", "S3SettingsPage("],
         ["pages/S3SettingsPage.ets#S3SettingsPage.build", "QhFormHost({", "presentation: 'dialog'"]
@@ -617,7 +617,7 @@
         ["TaskQuickActionsSheet.kt#TaskQuickActionsSheet", "QhBottomFormHost("]
       ],
       "harmony": [
-        ["pages/CompletedArchivePage.ets#CompletedArchivePage.completedGroup", "onQuickActions:"],
+        ["pages/CompletedArchivePage.ets#CompletedArchivePage.build", "onQuickActions:"],
         ["pages/Index.ets#Index.quickActions", "TaskQuickActionsSheet("],
         ["components/TaskQuickActionsSheet.ets#TaskQuickActionsSheet.build", "QhFormHost({", "presentation: 'sheet'"]
       ]

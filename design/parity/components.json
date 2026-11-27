@@ -69,6 +69,28 @@
       "minTouch": 48
     },
     {
+      "name": "QhSettingsSurface",
+      "variants": ["settings", "appearance", "backup"],
+      "states": ["default"],
+      "radius": 16
+    },
+    {
+      "name": "QhSettingsSectionTitle",
+      "variants": ["settings"],
+      "states": ["default"]
+    },
+    {
+      "name": "QhSettingsIconTile",
+      "variants": ["settings"],
+      "states": ["default"]
+    },
+    {
+      "name": "QhSettingsActionRow",
+      "variants": ["action", "currentValue"],
+      "states": ["default", "pressed", "disabled"],
+      "minHeight": 48
+    },
+    {
       "name": "QhTextField",
       "variants": ["singleLine", "multiLine"],
       "states": ["default", "focused", "error", "disabled"],

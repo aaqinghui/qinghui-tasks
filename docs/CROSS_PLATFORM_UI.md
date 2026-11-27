@@ -94,6 +94,7 @@ docs/
 | --- | --- | --- |
 | `QhButton` | default/pressed/disabled/loading | 主按钮、次按钮、文字按钮、危险按钮 |
 | `QhIconButton` | default/pressed/disabled | 最小触控区 48 |
+| `QhSettingsSectionTitle` / `QhSettingsSurface` / `QhSettingsActionRow` | default/pressed/disabled/currentValue | 设置分区、设置卡、入口行；入口列数由共享交互规则计算 |
 | `QhCheckbox` | unchecked/checked/indeterminate/disabled | 圆形任务完成框，禁止矩形 ripple |
 | `QhSwitch` | on/off/disabled | 设置页使用 |
 | `QhChip` | default/selected/pressed | 筛选、分类、优先级 |
