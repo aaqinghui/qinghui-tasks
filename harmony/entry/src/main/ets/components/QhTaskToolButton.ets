@@ -9,7 +9,7 @@ export struct QhTaskToolButton {
   @Param value: string = '';
   @Param selected: boolean = false;
   @Param dark: boolean = false;
-  @Param wide: boolean = false;
+  @Param maxWidth: number | undefined = undefined;
   @Param label: string = '';
   @Param focusId: string = '';
   @Event onTap: () => void = () => {};
@@ -34,8 +34,7 @@ export struct QhTaskToolButton {
           .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
     }
-    .layoutWeight(this.wide ? 1 : 0)
-    .constraintSize({ minWidth: QhControl.minTouch, minHeight: QhControl.minTouch })
+    .constraintSize({ minWidth: QhControl.minTouch, maxWidth: this.maxWidth, minHeight: QhControl.minTouch })
     .padding({ left: QhSpacing.xs, right: QhSpacing.xs })
     .alignItems(VerticalAlign.Center)
     .borderRadius(qhRole(this.appearancePage, 'icon').radius)

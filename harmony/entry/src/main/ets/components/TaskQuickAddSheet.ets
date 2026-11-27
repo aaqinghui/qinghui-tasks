@@ -4,7 +4,7 @@ import { QhCaretDocument } from './QhCaretDocument';
 import { QhChecklistSheet } from './QhChecklistSheet';
 import { appearanceInlineField } from '../theme/AppearanceLayouts';
 import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
-import { uiAppearance } from '@kit.ArkUI';
+import { LengthMetrics, uiAppearance } from '@kit.ArkUI';
 import {
   QhControl,
   QhSpacing,
@@ -351,15 +351,16 @@ export struct TaskQuickAddSheet {
   }
 
   @Builder
-  toolRow() {
-    Row({ space: QhSpacing.xxs }) {
+  toolRow(wrapping: boolean) {
+    Flex({ wrap: wrapping ? FlexWrap.Wrap : FlexWrap.NoWrap, alignItems: ItemAlign.Center,
+      space: { main: LengthMetrics.vp(QhSpacing.xxs / 2) } }) {
       QhTaskToolButton({
         icon: 'calendar',
         focusId: 'quick-schedule-trigger',
         value: this.dateTimeToolLabel,
         selected: this.dateTimeToolLabel.length > 0,
         dark: this.dark,
-        wide: true,
+        maxWidth: QhControl.taskScheduleToolMaxWidth,
         label: this.dateTimeToolLabel.length > 0
           ? `日期时间，${this.dateTimeToolLabel}`
           : '设置日期和时间',
@@ -372,6 +373,8 @@ export struct TaskQuickAddSheet {
         open: this.showPriorityPicker, items: this.priorityItems(), onVisibilityChange: (open: boolean) => { this.showPriorityPicker = open; } })
       QhMenu({ triggerId: 'quick-add-tags', triggerIcon: 'tag', triggerLabel: this.effectiveTagIds().length ? `标签，已选 ${this.effectiveTagIds().length} 项` : '标签', triggerColor: this.effectiveTagIds().length ? qhColors(this.dark).primary : undefined, dark: this.dark, anchored: true,
         open: this.tagMenuOpen, items: this.tagItems(), onVisibilityChange: (open: boolean) => { this.tagMenuOpen = open; } })
+      QhMenu({ triggerId: 'quick-add-project', triggerIcon: 'folder_open', triggerLabel: `选择清单，${this.selectedProjectName()}`, dark: this.dark, anchored: true,
+        open: this.showProjectPicker, items: this.projectItems(), onVisibilityChange: (open: boolean) => { this.showProjectPicker = open; } })
       QhTaskToolButton({
         icon: 'checklist',
         focusId: 'quick-tool-checklist',
@@ -386,14 +389,11 @@ export struct TaskQuickAddSheet {
           this.showChecklistEditor = true;
         }
       })
-      QhMenu({ triggerId: 'quick-add-project', triggerIcon: 'folder_open', triggerLabel: `选择清单，${this.selectedProjectName()}`, dark: this.dark, anchored: true,
-        open: this.showProjectPicker, items: this.projectItems(), onVisibilityChange: (open: boolean) => { this.showProjectPicker = open; } })
       QhMenu({ triggerId: 'quick-add-more', triggerIcon: 'more_horiz', triggerLabel: '更多属性', dark: this.dark, anchored: true,
         open: this.showCategoryPicker, items: this.moreItems(), onVisibilityChange: (open: boolean) => { this.showCategoryPicker = open; } })
     }
-    .width('100%')
-    .height(QhControl.minTouch)
-    .alignItems(VerticalAlign.Center)
+    .width(wrapping ? '100%' : 'auto')
+    .constraintSize({ minHeight: QhControl.minTouch })
   }
 
   @Builder
@@ -466,7 +466,7 @@ export struct TaskQuickAddSheet {
       Column({ space: qhRole('today', 'sheet').gap }) {
         if (this.inlineAdd()) {
           Row({ space: QhSpacing.xs }) {
-            Scroll() { this.toolRow() }
+            Scroll() { this.toolRow(false) }
               .scrollable(ScrollDirection.Horizontal)
               .scrollBar(BarState.Off)
               .layoutWeight(1)
@@ -474,10 +474,7 @@ export struct TaskQuickAddSheet {
           }
           .width('100%')
         } else {
-          Scroll() { this.toolRow() }
-            .width('100%')
-            .scrollable(ScrollDirection.Horizontal)
-            .scrollBar(BarState.Off)
+          this.toolRow(true)
           this.addAction(true)
         }
       }
