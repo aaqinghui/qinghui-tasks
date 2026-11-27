@@ -22,14 +22,31 @@ export struct QhTaskToolButton {
     return this.selected ? colors.primary : colors.mutedStrong;
   }
 
+  private labelChrome(): number {
+    return this.iconSize + this.iconGap + 2 * QhSpacing.xs;
+  }
+
+  @Computed
+  get labelWidth(): Length {
+    if (this.maxWidth === undefined) { return 'auto'; }
+    const context = this.getUIContext();
+    const measured = context.getMeasureUtils().measureText({
+      textContent: this.value, fontSize: QhType.labelLargeSize, fontWeight: QhWeights.medium
+    });
+    return Math.min(Math.ceil(context.px2vp(measured)), Math.max(0, this.maxWidth - this.labelChrome()));
+  }
+
+  private buttonWidth(): Length {
+    if (this.value.length === 0) { return QhControl.minTouch; }
+    return typeof this.labelWidth === 'number' ? Math.max(QhControl.minTouch, this.labelWidth + this.labelChrome()) : 'auto';
+  }
+
   build() {
     Row({ space: this.iconGap }) {
       QhIcon({ name: this.icon, color: this.tone(), iconSize: this.iconSize })
       if (this.value.length > 0) {
         Text(this.value)
-          .constraintSize({ maxWidth: this.maxWidth === undefined ? undefined
-            : Math.max(0, this.maxWidth - this.iconSize - this.iconGap - 2 * QhSpacing.xs) })
-          .flexShrink(1)
+          .width(this.labelWidth)
           .fontSize(QhType.labelLargeSize)
           .lineHeight(QhType.labelLargeLine)
           .fontWeight(QhWeights.medium)
@@ -38,6 +55,7 @@ export struct QhTaskToolButton {
           .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
     }
+    .width(this.buttonWidth())
     .constraintSize({ minWidth: QhControl.minTouch, maxWidth: this.maxWidth, minHeight: QhControl.minTouch })
     .padding({ left: QhSpacing.xs, right: QhSpacing.xs })
     .alignItems(VerticalAlign.Center)
