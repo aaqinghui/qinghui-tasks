@@ -97,6 +97,17 @@ class InteractionFoundationTest(unittest.TestCase):
             self.assertTrue(any("共享交互规则不同" in error for error in errors))
             self.assertTrue(any("QuickDateTimeSheet" in error for error in errors))
 
+    def test_harmony_bottom_tab_does_not_open_an_implicit_layout_animation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, animation in (("implicit", ".animation({ duration: 0 })"), ("local", "")):
+                root = Path(tmp) / name
+                path = root / "harmony/entry/src/main/ets/components/QhNavigation.ets"
+                path.parent.mkdir(parents=True)
+                path.write_text("export struct QhBottomBar { item() { QhBottomSelection({})" + animation + " } }")
+                errors = [error for error in verify("harmony", root, DESIGN) if "QhBottomBar.item" in error]
+                self.assertEqual(bool(animation), bool(errors))
+                self.assertTrue(all("禁止触发隐式布局动效" in error for error in errors))
+
 
 if __name__ == "__main__":
     unittest.main()
