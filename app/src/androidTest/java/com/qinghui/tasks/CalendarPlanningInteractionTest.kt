@@ -15,6 +15,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -51,13 +55,13 @@ class CalendarPlanningInteractionTest {
         val repository = TaskRepository(context, dbName)
         val commands = TaskCommandCoordinator(context, repository)
         val generation = TaskWorkspace.generation.value
+        val snackbar = SnackbarHostState()
         try {
             runBlocking { repository.save(task) }
             TaskDatabase(context, dbName).use { db ->
                 compose.setContent {
                     TestTheme {
                         var current by remember { mutableStateOf(listOf(task)) }
-                        val snackbar = remember { SnackbarHostState() }
                         val scheduling = rememberCalendarScheduling(commands, generation, snackbar, current, emptyList()) {
                             current = repository.all()
                         }
@@ -94,8 +98,20 @@ class CalendarPlanningInteractionTest {
                 assertEquals(monday.plusDays(2).toString(), scheduled.endDate)
                 assertEquals("09:45", scheduled.endTime)
                 assertEquals(task.deadlineDate, scheduled.deadlineDate)
+                val undo = compose.onNode(hasText("撤销") and hasClickAction())
+                val expectedMessage = "已安排「${task.title}」"
+                var lastSnackbar: String? = null
+                try {
+                    compose.waitUntil(8_000) {
+                        val visual = snackbar.currentSnackbarData?.visuals ?: return@waitUntil false
+                        lastSnackbar = "${visual.message} [${visual.actionLabel}]"
+                        visual.message == expectedMessage && visual.actionLabel == "撤销" && undo.isDisplayed()
+                    }
+                } catch (timeout: ComposeTimeoutException) {
+                    throw AssertionError("排期已写入，但未见可撤销反馈。最后一次提示：$lastSnackbar", timeout)
+                }
                 db.save(scheduled.copy(note = "排期后新增备注"))
-                compose.onNodeWithText("撤销").performClick()
+                undo.performClick()
                 compose.waitUntil(8_000) { db.byId(task.id)?.dueTime == "" }
                 assertEquals(task.dueDate, db.byId(task.id)?.dueDate)
                 assertEquals("排期后新增备注", db.byId(task.id)?.note)

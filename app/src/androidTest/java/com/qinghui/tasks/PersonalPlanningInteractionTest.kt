@@ -5,10 +5,12 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -125,8 +127,16 @@ class PersonalPlanningInteractionTest {
                 compose.waitUntil(8_000) { projects.all().any { it.name == copyName } }
                 val projectId = projects.all().single { it.name == copyName }.id
                 val created = database.activeProjectTasks(projectId).single()
-                compose.onNodeWithText("看板").performClick()
-                compose.onNode(hasText("移到…") and hasAnyAncestor(hasTestTag("board-card-${created.id}"))).performClick()
+                val taskHome = hasAnyAncestor(hasTestTag("main-page-Tasks"))
+                val destination = compose.onNode(hasText(copyName) and taskHome)
+                val boardControl = compose.onNode(hasText("看板") and hasClickAction() and taskHome)
+                compose.waitUntil(8_000) {
+                    !compose.onNodeWithText("清单模板").isDisplayed() && destination.isDisplayed() && boardControl.isDisplayed()
+                }
+                boardControl.performClick()
+                val moveCard = compose.onNode(hasText("移到…") and hasAnyAncestor(hasTestTag("board-card-${created.id}")))
+                compose.waitUntil(8_000) { moveCard.isDisplayed() }
+                moveCard.performClick()
                 compose.onNodeWithTag("move-to-column-completed").performClick()
                 compose.waitUntil(8_000) { database.byId(created.id)?.completed == true }
                 assertNotNull(database.byId(created.id)?.completedAt)
