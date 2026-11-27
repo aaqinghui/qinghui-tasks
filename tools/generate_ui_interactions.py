@@ -26,6 +26,10 @@ def definitions(design):
     design_tokens = read(design / "tokens.json")
     motion = design_tokens["motion"]
     task_detail_scrim = design_tokens["opacity"]["taskDetailScrim"]
+    detail_ratios = {
+        "taskDetailReadingCap": rules["taskDetail"]["readingCap"],
+        "taskDetailDraftCap": rules["taskDetail"]["draftCap"],
+    }
     if rules["version"] != 1:
         raise ValueError("未知交互规则版本")
     flags = {
@@ -44,7 +48,10 @@ def definitions(design):
         raise ValueError("交互动效和提示时长应在 1–30000 毫秒")
     if type(task_detail_scrim) not in (int, float) or not 0 <= task_detail_scrim <= 1:
         raise ValueError("任务详情遮罩不透明度应在 0–1")
-    return flags, timings, task_detail_scrim, read(parity / "interaction-cases.json")
+    if not all(type(value) in (int, float) and 0 < value <= 1 for value in detail_ratios.values()):
+        raise ValueError("任务详情收起上限须为 0 到 1 的比例")
+    detail_constants = {"taskDetailScrim": task_detail_scrim, **detail_ratios}
+    return flags, timings, detail_constants, read(parity / "interaction-cases.json")
 
 
 # These decisions are emitted in both native languages. Date and time inputs are
@@ -99,6 +106,10 @@ internal object QhInteractionRules {
 
     fun taskDetailScrimAlpha(reveal: Float, expansion: Float): Float =
         taskDetailScrim * reveal * (1f - expansion)
+
+    fun taskDetailCompactCap(windowHeight: Float, statusTop: Float, canExpand: Boolean): Float =
+        minOf(windowHeight * (if (canExpand) taskDetailReadingCap else taskDetailDraftCap),
+            (windowHeight - statusTop).coerceAtLeast(0f))
 
     fun scheduleEndAfterStart(previousStart: String, previousEnd: String, nextStart: String): String =
         if ({moveEnd}) nextStart else previousEnd
@@ -160,6 +171,11 @@ export class QhInteractionRules {
     return QhInteractionRules.taskDetailScrim * reveal * (1 - expansion);
   }
 
+  static taskDetailCompactCap(windowHeight: number, statusTop: number, canExpand: boolean): number {
+    const ratio = canExpand ? QhInteractionRules.taskDetailReadingCap : QhInteractionRules.taskDetailDraftCap;
+    return Math.min(windowHeight * ratio, Math.max(0, windowHeight - statusTop));
+  }
+
   static scheduleEndAfterStart(previousStart: string, previousEnd: string, nextStart: string): string {
     return {moveEnd}
       ? nextStart : previousEnd;
@@ -205,10 +221,10 @@ export class QhInteractionRules {
 
 
 def outputs(platform, design):
-    flags, timings, task_detail_scrim, cases = definitions(design)
+    flags, timings, detail_constants, cases = definitions(design)
     functions = {
         "scheduleEndAfterStart", "scheduleRangeAllowed", "expandedMonthDate",
-        "monthExpansionAnchor", "completionTarget", "taskDetailScrimAlpha", "scheduleToolLabel",
+        "monthExpansionAnchor", "completionTarget", "taskDetailScrimAlpha", "taskDetailCompactCap", "scheduleToolLabel",
     }
     if set(cases) != functions:
         raise ValueError("交互用例须覆盖全部公开决策")
@@ -219,14 +235,18 @@ def outputs(platform, design):
         if not examples:
             raise ValueError(f"{name} 缺少用例")
         for case, args, expected in examples:
-            arguments = [f"{value}f" for value in args] if android and name == "taskDetailScrimAlpha" else list(map(literal, args))
+            float_result = name in {"taskDetailScrimAlpha", "taskDetailCompactCap"}
+            arguments = [
+                f"{float(value)}f" if android and float_result and type(value) in (float, int) else literal(value)
+                for value in args
+            ]
             call = f"QhInteractionRules.{name}({', '.join(arguments)})"
             expected_kotlin = literal(expected)
             if name == "completionTarget":
                 expected_kotlin = f"CompletionTarget({', '.join(map(literal, expected))})"
             if android:
-                if name == "taskDetailScrimAlpha":
-                    checks.append(f"        assertEquals({literal(case)}, {expected}f, {call}, 0.0001f)")
+                if float_result:
+                    checks.append(f"        assertEquals({literal(case)}, {float(expected)}f, {call}, 0.0001f)")
                 else:
                     checks.append(f"        assertEquals({literal(case)}, {expected_kotlin}, {call})")
             else:
@@ -235,6 +255,8 @@ def outputs(platform, design):
                     checks.append(f"      const target = {call};")
                     checks.append(f"      expect(target.id).assertEqual({literal(expected[0])});")
                     checks.append(f"      expect(target.occurrenceDate).assertEqual({literal(expected[1])});")
+                elif float_result:
+                    checks.append(f"      expect(Math.abs({call} - {expected}) < 0.0001).assertTrue();")
                 else:
                     checks.append(f"      expect({call}).assertEqual({literal(expected)});")
                 checks.append("    });")
@@ -242,7 +264,7 @@ def outputs(platform, design):
         constants = "\n".join(
             [f"    private const val {key} = {literal(value)}" for key, value in flags.items()] +
             [f"    const val {key} = {value}" for key, value in timings.items()] +
-            [f"    private const val taskDetailScrim = {float(task_detail_scrim)}f"]
+            [f"    private const val {key} = {float(value)}f" for key, value in detail_constants.items()]
         )
         test = prefix + """package com.qinghui.tasks.interaction
 
@@ -257,7 +279,7 @@ class QhInteractionRulesTest {
     constants = "\n".join(
         [f"  private static readonly {key}: boolean = {literal(value)};" for key, value in flags.items()] +
         [f"  static readonly {key}: number = {value};" for key, value in timings.items()] +
-        [f"  private static readonly taskDetailScrim: number = {task_detail_scrim};"]
+        [f"  private static readonly {key}: number = {value};" for key, value in detail_constants.items()]
     )
     test = prefix + """import { describe, expect, it } from '@ohos/hypium';
 import { QhInteractionRules } from '../main/ets/interaction/QhInteractionRules';
