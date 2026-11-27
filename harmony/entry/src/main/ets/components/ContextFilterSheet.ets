@@ -1,4 +1,5 @@
 import { QhFormHost } from './QhFormHost';
+import { qhFormColumn } from './QhFormLayout';
 import { qhAppearance, qhOrder, qhRole } from '../theme/AppearanceTheme';
 import {
   QhBorder,
@@ -224,12 +225,12 @@ export struct ContextFilterSheet {
       .width('100%')
       .padding({ top: QhSpacing.sm })
       .alignItems(VerticalAlign.Center)
-    }.width('100%')
+    }.width('100%').flexShrink(0)
   }
 
   @Builder
   sheetPanel() {
-    Column() {
+    Flex(qhFormColumn()) {
       Row() {
         Row()
           .width(38)
@@ -248,11 +249,13 @@ export struct ContextFilterSheet {
       }
       .width('100%')
       .height(44)
+      .flexShrink(0)
       .alignItems(VerticalAlign.Center)
       Text('筛选')
         .id(this.titleFocusId)
         .focusable(this.titleFocusId.length > 0)
         .width('100%')
+        .flexShrink(0)
         .fontSize(QhType.titleLargeSize)
         .lineHeight(QhType.titleLargeLine)
         .fontWeight(QhWeights.bold)
@@ -278,6 +281,7 @@ export struct ContextFilterSheet {
       if (qhAppearance(this.appearancePage).layout('actions') !== 'top') { this.filterActions() }
     }
     .width('100%')
+    .height('auto')
     .constraintSize({ maxHeight: '84%' })
     .padding({
       left: QhSpacing.lg,

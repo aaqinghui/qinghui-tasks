@@ -1,4 +1,5 @@
 import { QhContentDialog } from './QhContentDialog';
+import { qhFormColumn } from './QhFormLayout';
 import { requestQhFocus } from './QhFocus';
 import { QhModalFrame } from './QhModalFrame';
 import { QhButton, QhTextButton } from './QhPrimitives';
@@ -36,9 +37,9 @@ export struct QhFormHost {
   @Builder
   sheet() {
     if (this.customPanel) { this.body() } else {
-      Column({ space: QhSpacing.sm }) {
+      Flex(qhFormColumn(QhSpacing.sm)) {
         Text(this.title).fontSize(QhType.titleLargeSize).fontWeight(QhWeights.semibold)
-          .fontColor(qhColors(this.dark).ink).width('100%')
+          .fontColor(qhColors(this.dark).ink).width('100%').flexShrink(0)
         Scroll() {
           Column({ space: QhSpacing.sm }) { this.body() }.alignItems(HorizontalAlign.Start).width('100%')
         }.width('100%').flexShrink(1)
@@ -46,8 +47,8 @@ export struct QhFormHost {
           if (this.secondaryLabel) { QhTextButton({ dark: this.dark, label: this.secondaryLabel, onTap: this.onSecondary }) }
           Blank()
           QhButton({ dark: this.dark, label: this.primaryLabel, isEnabled: this.primaryEnabled, onTap: this.onPrimary })
-        }.width('100%')
-      }.width('100%').constraintSize({ maxHeight: '92%' }).padding(QhSpacing.lg)
+        }.width('100%').flexShrink(0)
+      }.width('100%').height('auto').constraintSize({ maxHeight: '92%' }).padding(QhSpacing.lg)
         .backgroundColor(qhColors(this.dark).surface)
         .borderRadius({ topLeft: qhRole(this.page || this.appearancePage, 'sheet').radius,
           topRight: qhRole(this.page || this.appearancePage, 'sheet').radius })

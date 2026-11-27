@@ -1,4 +1,5 @@
 import { QhFormHost } from './QhFormHost';
+import { qhFormColumn } from './QhFormLayout';
 import { qhRole } from '../theme/AppearanceTheme';
 import {
   QhControl,
@@ -203,7 +204,7 @@ export struct RepeatSettingsSheet {
 
   @Builder
   sheetPanel() {
-    Column() {
+    Flex(qhFormColumn()) {
       Row() {
         Row()
           .width(38)
@@ -222,6 +223,7 @@ export struct RepeatSettingsSheet {
       }
       .width('100%')
       .height(48)
+      .flexShrink(0)
       .alignItems(VerticalAlign.Center)
       Column({ space: 2 }) {
         Text('重复')
@@ -233,7 +235,7 @@ export struct RepeatSettingsSheet {
           .width('100%')
           .fontSize(QhType.bodySmallSize)
           .fontColor(qhColors(this.dark).muted)
-      }
+      }.width('100%').flexShrink(0)
       Scroll() {
         Column({ space: QhSpacing.md }) {
           this.sectionLabel('频率')
@@ -411,10 +413,10 @@ export struct RepeatSettingsSheet {
       .flexShrink(1)
       .scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring)
-      this.repeatActions()
+      Column() { this.repeatActions() }.width('100%').flexShrink(0)
     }
     .width('100%')
-    .height(this.ruleType ? '90%' : undefined)
+    .height(this.ruleType ? '90%' : 'auto')
     .constraintSize({ maxHeight: this.ruleType ? '90%' : 360 })
     .padding({
       left: QhSpacing.lg,

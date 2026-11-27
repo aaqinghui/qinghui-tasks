@@ -1,4 +1,5 @@
 import { QhModalFrame } from './QhModalFrame';
+import { qhFormColumn } from './QhFormLayout';
 import { qhRole } from '../theme/AppearanceTheme';
 import { QhControl, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { QhTextButton } from './QhPrimitives';
@@ -26,7 +27,7 @@ export struct QhContentDialog {
 
   @Builder
   card() {
-    Column({ space: QhSpacing.sm }) {
+    Flex(qhFormColumn(QhSpacing.sm)) {
       Scroll() {
         Column({ space: QhSpacing.sm }) {
           Text(this.title).copyOption(CopyOptions.LocalDevice).width('100%').fontSize(QhType.headlineSize).fontWeight(QhWeights.semibold)
@@ -42,7 +43,8 @@ export struct QhContentDialog {
         if (this.secondaryLabel) { QhTextButton({ label: this.secondaryLabel, dark: this.dark, onTap: this.onSecondary }) }
         QhTextButton({ label: this.primaryLabel, dark: this.dark, isEnabled: this.primaryEnabled, onTap: this.onPrimary })
       }.width('100%').constraintSize({ minHeight: QhControl.minTouch }).flexShrink(0)
-    }.id('qh-dialog-panel').width('90%').constraintSize({ maxWidth: 440, maxHeight: '92%' }).padding(QhSpacing.lg)
+    }.id('qh-dialog-panel').width('90%').height('auto')
+      .constraintSize({ maxWidth: 440, maxHeight: '92%' }).padding(QhSpacing.lg)
       .borderRadius(qhRole(this.page, 'dialog').radius).backgroundColor(qhColors(this.dark).surface)
   }
 }

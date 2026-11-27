@@ -1,4 +1,5 @@
 import { QhFormHost } from './QhFormHost';
+import { qhFormColumn } from './QhFormLayout';
 import { QhCaretDocument } from './QhCaretDocument';
 import { QhChecklistSheet } from './QhChecklistSheet';
 import { appearanceInlineField } from '../theme/AppearanceLayouts';
@@ -466,13 +467,14 @@ export struct TaskQuickAddSheet {
 
   @Builder
   sheetPanel() {
-    Column() {
+    Flex(qhFormColumn()) {
       Row()
         .width(38)
         .height(4)
         .borderRadius(2)
         .backgroundColor(qhColors(this.dark).line)
         .margin({ top: 10, bottom: 2 })
+        .flexShrink(0)
       Scroll() {
         Column({ space: QhSpacing.xxs }) {
           this.titleInput()
@@ -506,8 +508,10 @@ export struct TaskQuickAddSheet {
       }
       .width('100%')
       .padding({ left: 14, right: 16, top: 4, bottom: 10 })
+      .flexShrink(0)
     }
     .width('100%')
+    .height('auto')
     .constraintSize({ maxHeight: this.largeFont ? 740 : 560 })
     .backgroundColor(qhColors(this.dark).surface)
     .borderRadius({ topLeft: qhRole('today', 'sheet').radius, topRight: qhRole('today', 'sheet').radius })
