@@ -39,8 +39,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.qinghui.tasks.design.QhDateCalendarPanel
 import com.qinghui.tasks.design.QhDatePickerDialog
 import com.qinghui.tasks.design.QhDateShortcut
@@ -53,6 +51,7 @@ import com.qinghui.tasks.design.QhTextButton
 import com.qinghui.tasks.design.QhTimePickerDialog
 import com.qinghui.tasks.design.QhTimeRangePickerDialog
 import com.qinghui.tasks.design.QhTextButtonVariant
+import com.qinghui.tasks.interaction.QhInteractionRules
 import org.json.JSONObject
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -97,7 +96,7 @@ internal fun QuickDateTimeSheet(
     }
     fun selectStart(next: LocalDate) {
         val nextDate = next.toString()
-        if (endDateText == dateText || endDateText < nextDate) endDateText = nextDate
+        endDateText = QhInteractionRules.scheduleEndAfterStart(dateText, endDateText, nextDate)
         dateText = nextDate
     }
     var dueTime by rememberSaveable(initialDate) { mutableStateOf(initialDueTime) }
@@ -114,7 +113,8 @@ internal fun QuickDateTimeSheet(
     val selectedDate = runCatching { LocalDate.parse(dateText) }.getOrElse { LocalDate.now() }
     val endDay = runCatching { LocalDate.parse(endDateText) }.getOrDefault(selectedDate)
     val spanDays = endDay.toEpochDay() - selectedDate.toEpochDay()
-    val validRange = spanDays >= 0 && (allDay || (dueTime.isNotBlank() && endTime.isNotBlank() && (spanDays > 0 || endTime > dueTime)))
+    val validRange = (allDay || (dueTime.isNotBlank() && endTime.isNotBlank())) &&
+        QhInteractionRules.scheduleRangeAllowed(selectedDate.toString(), dueTime, endDay.toString(), endTime, allDay)
     val today = LocalDate.now()
     val largeFont = LocalDensity.current.fontScale >= 1.5f
     val shortcuts = listOf(
@@ -148,146 +148,137 @@ internal fun QuickDateTimeSheet(
         )
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+    QhBottomFormHost(
+        onDismiss = onDismiss,
+        dismissOnBackdrop = false,
+        backdrop = Color.Black.copy(alpha = 0.34f),
+        color = Surface,
+        panelModifier = Modifier.fillMaxWidth().fillMaxHeight(0.93f).testTag("quick-date-time-sheet"),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
-        Box(
-            Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.34f)),
-            contentAlignment = Alignment.BottomCenter,
-        ) {
-            Surface(
-                modifier = Modifier.fillMaxWidth().fillMaxHeight(0.93f)
-                    .testTag("quick-date-time-sheet"),
-                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                color = Surface,
-                tonalElevation = 0.dp,
+        Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+            QuickDateTimeTopBar(
+                tab = if (tab == QuickDateTimeTab.Range.name) {
+                    QuickDateTimeTab.Range
+                } else {
+                    QuickDateTimeTab.Date
+                },
+                onTab = ::selectTab,
+                onClose = onDismiss,
+                onDone = ::apply,
+                confirmEnabled = tab != QuickDateTimeTab.Range.name || validRange,
+            )
+            Column(
+                Modifier.weight(1f).verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-                    QuickDateTimeTopBar(
-                        tab = if (tab == QuickDateTimeTab.Range.name) {
-                            QuickDateTimeTab.Range
-                        } else {
-                            QuickDateTimeTab.Date
-                        },
-                        onTab = ::selectTab,
-                        onClose = onDismiss,
-                        onDone = ::apply,
-                        confirmEnabled = tab != QuickDateTimeTab.Range.name || validRange,
+                if (tab == QuickDateTimeTab.Date.name) {
+                    QhDateCalendarPanel(
+                        initialDate = selectedDate,
+                        selectedDate = selectedDate,
+                        onSelect = ::selectStart,
+                        shortcuts = shortcuts,
                     )
-                    Column(
-                        Modifier.weight(1f).verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        if (tab == QuickDateTimeTab.Date.name) {
-                            QhDateCalendarPanel(
-                                initialDate = selectedDate,
-                                selectedDate = selectedDate,
-                                onSelect = ::selectStart,
-                                shortcuts = shortcuts,
-                            )
-                            QuickDateTimeOptionCard(
-                                dueTime = dueTime,
-                                reminderTime = reminderTime,
-                                repeatJson = repeatJson,
-                                onTime = { showPointTimePicker = true },
-                                onReminder = { showReminderTimePicker = true },
-                                onRepeat = { showRepeatSettings = true },
-                                allowRepeat = allowRepeat,
-                            )
-                        } else {
-                            if (largeFont) {
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    QuickRangeDateCard(
-                                        date = selectedDate,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        onClick = { pickEndDate = false; showDatePicker = true },
-                                    )
-                                    QuickRangeTimeCard(
-                                        dueTime = dueTime,
-                                        endTime = endTime,
-                                        allDay = allDay, daySpan = spanDays,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        onClick = {
-                                            if (!allDay) showRangeTimePicker = true
-                                        },
-                                    )
-                                }
-                            } else {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    QuickRangeDateCard(
-                                        date = selectedDate,
-                                        modifier = Modifier.weight(1f),
-                                        onClick = { pickEndDate = false; showDatePicker = true },
-                                    )
-                                    QuickRangeTimeCard(
-                                        dueTime = dueTime,
-                                        endTime = endTime,
-                                        allDay = allDay, daySpan = spanDays,
-                                        modifier = Modifier.weight(1f),
-                                        onClick = {
-                                            if (!allDay) showRangeTimePicker = true
-                                        },
-                                    )
-                                }
-                            }
-                            QuickDateTimeOptionRow(
-                                icon = QhIcons.Filled.CalendarMonth, label = "结束日期", value = endDateText,
-                                onClick = { pickEndDate = true; showDatePicker = true }, testTag = "quick-range-end-date",
-                            )
-                            if (!validRange) Text("结束须晚于开始", color = HighRed, style = MaterialTheme.typography.bodySmall)
-                            Surface(
+                    QuickDateTimeOptionCard(
+                        dueTime = dueTime,
+                        reminderTime = reminderTime,
+                        repeatJson = repeatJson,
+                        onTime = { showPointTimePicker = true },
+                        onReminder = { showReminderTimePicker = true },
+                        onRepeat = { showRepeatSettings = true },
+                        allowRepeat = allowRepeat,
+                    )
+                } else {
+                    if (largeFont) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            QuickRangeDateCard(
+                                date = selectedDate,
                                 modifier = Modifier.fillMaxWidth(),
-                                color = ControlSurface,
-                                shape = RoundedCornerShape(18.dp),
-                            ) {
-                                Row(
-                                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        "全天",
-                                        modifier = Modifier.weight(1f),
-                                        color = if (allDay) Blue else Ink,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                    )
-                                    QhSwitch(
-                                        checked = allDay,
-                                        onCheckedChange = { enabled ->
-                                            allDay = enabled
-                                            if (!enabled) {
-                                                if (dueTime.isBlank()) dueTime = "09:00"
-                                                if (endTime.isBlank()) endTime = "10:00"
-                                            }
-                                        },
-                                    )
-                                }
-                            }
-                            QuickDateTimeOptionCard(
+                                onClick = { pickEndDate = false; showDatePicker = true },
+                            )
+                            QuickRangeTimeCard(
                                 dueTime = dueTime,
-                                reminderTime = reminderTime,
-                                repeatJson = repeatJson,
-                                includeTime = false,
-                                onTime = {},
-                                onReminder = { showReminderTimePicker = true },
-                                onRepeat = { showRepeatSettings = true },
-                                allowRepeat = allowRepeat,
+                                endTime = endTime,
+                                allDay = allDay, daySpan = spanDays,
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = {
+                                    if (!allDay) showRangeTimePicker = true
+                                },
+                            )
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            QuickRangeDateCard(
+                                date = selectedDate,
+                                modifier = Modifier.weight(1f),
+                                onClick = { pickEndDate = false; showDatePicker = true },
+                            )
+                            QuickRangeTimeCard(
+                                dueTime = dueTime,
+                                endTime = endTime,
+                                allDay = allDay, daySpan = spanDays,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    if (!allDay) showRangeTimePicker = true
+                                },
                             )
                         }
                     }
-                    QhHorizontalDivider(color = Line)
-                    QhTextButton(
-                        onClick = onClear,
-                        modifier = Modifier.fillMaxWidth().testTag("quick-date-time-clear"),
-                        variant = QhTextButtonVariant.Danger,
+                    QuickDateTimeOptionRow(
+                        icon = QhIcons.Filled.CalendarMonth, label = "结束日期", value = endDateText,
+                        onClick = { pickEndDate = true; showDatePicker = true }, testTag = "quick-range-end-date",
+                    )
+                    if (!validRange) Text("结束须晚于开始", color = HighRed, style = MaterialTheme.typography.bodySmall)
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = ControlSurface,
+                        shape = RoundedCornerShape(18.dp),
                     ) {
-                        Text("清除", color = HighRed)
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "全天",
+                                modifier = Modifier.weight(1f),
+                                color = if (allDay) Blue else Ink,
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            QhSwitch(
+                                checked = allDay,
+                                onCheckedChange = { enabled ->
+                                    allDay = enabled
+                                    if (!enabled) {
+                                        if (dueTime.isBlank()) dueTime = "09:00"
+                                        if (endTime.isBlank()) endTime = "10:00"
+                                    }
+                                },
+                            )
+                        }
                     }
+                    QuickDateTimeOptionCard(
+                        dueTime = dueTime,
+                        reminderTime = reminderTime,
+                        repeatJson = repeatJson,
+                        includeTime = false,
+                        onTime = {},
+                        onReminder = { showReminderTimePicker = true },
+                        onRepeat = { showRepeatSettings = true },
+                        allowRepeat = allowRepeat,
+                    )
                 }
+            }
+            QhHorizontalDivider(color = Line)
+            QhTextButton(
+                onClick = onClear,
+                modifier = Modifier.fillMaxWidth().testTag("quick-date-time-clear"),
+                variant = QhTextButtonVariant.Danger,
+            ) {
+                Text("清除", color = HighRed)
             }
         }
     }

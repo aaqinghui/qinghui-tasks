@@ -1,5 +1,7 @@
 # Android Qh 组件基线与欠账
 
+Android 快速录入和排期统一进入 `QhBottomFormHost`。快录保留边到边键盘避让、正文焦点和点空白退回，排期保留子选择器与逐层返回。面板高度、任务详情和手势采用当前 Compose 实现。月历和排期的共享决定位于 `interaction/QhInteractionRules.kt`，从[双端界面基础](../UI_FOUNDATION.md)查规则与走查入口。
+
 更新时间：2026-11-26
 
 [全局外观 v2 的生产入口、控件与布局盘点](APPEARANCE_V2.md)

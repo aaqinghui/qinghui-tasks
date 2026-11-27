@@ -2,6 +2,7 @@ package com.qinghui.tasks.commands
 
 import com.qinghui.tasks.calendarTaskStart
 import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.interaction.QhInteractionRules
 import java.time.LocalDate
 
 internal data class TaskCompletionPlan(
@@ -12,9 +13,10 @@ internal data class TaskCompletionPlan(
 )
 
 internal fun planTaskCompletion(task: Task, allTasks: List<Task>): TaskCompletionPlan {
-    val series = task.repeatSeriesId?.let { seriesId -> allTasks.firstOrNull { it.id == seriesId } }
-    if (series != null && task.repeatInstanceDate != null) {
-        val updated = series.withRepeatInstanceCompletion(task.repeatInstanceDate, !task.completed)
+    val target = QhInteractionRules.completionTarget(task.id, task.repeatSeriesId.orEmpty(), task.repeatInstanceDate.orEmpty())
+    val series = allTasks.firstOrNull { target.occurrenceDate.isNotEmpty() && it.id == target.id }
+    if (series != null) {
+        val updated = series.withRepeatInstanceCompletion(target.occurrenceDate, !task.completed)
         return TaskCompletionPlan(
             updatedTask = updated,
             cancelTaskId = null,
