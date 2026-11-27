@@ -17,7 +17,6 @@ import { qhAppearance, qhOrder, qhRole, qhRoleColors } from '../theme/Appearance
 export struct SettingsPlaceholderPage {
   @Provider('qhAppearancePage') appearancePage: string = 'settings';
   @Param section: string = 'appearance';
-  @Event onOpenAppearance: () => void = () => {};
   @Param dark: boolean = false;
   @Param themeMode: string = ThemeMode.system;
   @Param themePalette: string = ThemePalette.qinghui;
@@ -750,7 +749,8 @@ export struct SettingsPlaceholderPage {
     .accessibilityText(title)
   }
 
-  build() {
+  @Builder
+  optionsPage() {
     Stack() {
       Column() {
         QhTopBar({
@@ -767,11 +767,7 @@ export struct SettingsPlaceholderPage {
         })
         Scroll() {
           Column({ space: 0 }) {
-            if (this.section === 'appearance') {
-              this.appearanceCard()
-              this.sectionTitle('自定义')
-              this.actionRow('settings_suggest', '页面与控件', '', this.onOpenAppearance)
-            } else if (this.section === 'monthDisplay') { this.calendarCard() }
+            if (this.section === 'monthDisplay') { this.calendarCard() }
             else if (this.section === 'tabs') { this.mainNavigationCard() }
             else { this.completedCard() }
             Row().height(QhSpacing.xxl)
@@ -794,4 +790,8 @@ export struct SettingsPlaceholderPage {
     .height('100%')
     .backgroundColor(qhColors(this.dark).canvas)
   }
+  build() {
+    if (this.section === 'appearance') { this.appearanceCard() } else { this.optionsPage() }
+  }
+
 }

@@ -27,6 +27,15 @@ SDK 声明和生产入口，并按对应动作验收。
 
 见[从安卓生产入口移植](UI_PARITY_0_2.md)中的组件选择、平台参考与同批验证。
 
+### 安卓动作对应的公共表单
+
+生产表单通过 `components/QhFormHost.ets` 接受内容、主要动作、取消、返回焦点与可提交状态。明确传 `presentation: 'dialog'` 或 `'sheet'`。底部表单另外传 `dismissOnBackdrop`；点遮罩和系统返回有各自的行为。默认表单使用宿主标题、可滚动正文与操作区，自带键盘工具栏的表单用 `customPanel` 传布局。嵌套日期选择器单独挂在外层表单之上，系统返回由当前最上层接收。
+
+- 管理清单、分类和标签的表单通过 `ManagementEditorSheet` 打开居中宿主；从清单「保存为模板」通过 `SaveTemplateDialog` 居中填写，模板库保留整页导航。
+- 任务排序和批量移清单用 `QhChoiceDialog`。字段级选项复用锚定 `QhMenu`。已有任务和快速新增在两端分别共用排期与待办面板。
+- `Index.settingsHome` 同时承接「我的」与侧栏的设置入口。同步、清辉账号、S3 和冲突使用表单；账号返回后恢复实际来源。预览使用全屏宿主。
+- 页面、触发回调与调用位置登记在[操作接线表](../../design/parity/actions.json)。外部日程只读详情由同一宿主显示完整正文；新订阅表单单独登记。
+
 ## 2. 覆盖清单
 
 | 分类 | 组件 | 状态/说明 |
@@ -395,9 +404,9 @@ M7 证据目录为 `docs/harmony/evidence/tasks-meta/`，覆盖未来页浅色/�
 | `manage` | 侧栏管理 → 清单。`TaskManagementPage` 调整当前清单和归档清单，筛选器、分类和按清单分组的标签页继续通过各自标签打开。 | 入口与排布接线 |
 | `plan`, `review` | 今天页头安排今天、今天或侧栏每周回顾。`DayPlanPage` 排列已安排与候选，沿用虚拟列表和保存计划。`WeeklyReviewPage` 排列跟进与已完成，下周到期是固定内容。 | 入口与排布接线 |
 | `templates` | 侧栏管理或普通清单三点菜单。`ListTemplatesPage` 调整模板库与套用表单。选择后可保留库和目标表单，上移/下移保存或创建操作沿用原校验。 | 入口与排布接线 |
-| `archive`, `trash` | 侧栏已完成、最近删除，设置也可打开已完成。`CompletedArchivePage` 排列本周和上周，更早项目仍可查看。`RecentlyDeletedPage` 将任务资料与恢复操作分开。原清单可用时一点即恢复，原清单缺失或已归档时在当前记录选择目标。 | 入口与排布接线 |
-| `appearance`, `settings`, `drawer` | `AppearancePage` 调整界面样式、显示预览和高级规则。`SettingsPlaceholderPage` 调整外观与导航、账号与数据。`TaskDrawer` 调整任务视图、我的清单和偏好。管理保留独立底部入口。 | 草稿、设置、侧栏设备走查 |
-| `sync`, `account`, `backup`, `conflict` | 设置 → 同步与备份。`SyncSettingsPage` 调整状态、来源和恢复。账号使用原当前账号及服务器表单，设备会话管理暂无原生入口。冲突详情可调本机/远端版本展示顺序。`S3SettingsPage` 和 `SiyuanSettingsPage` 负责各自的手动连接、保存与交换。文件备份导入导出仍在同步页。 | 原生入口与宿主例外核对 |
+| `archive`, `trash` | 「已完成」从侧栏或设置进入，按本周和更早分组。长按与任务主页共用 `Index.quickActions`；点行进详情，关闭回原归档。「最近删除」恢复原清单或选择可用目的地。 | 入口、回调、分组源码接线 |
+| `appearance`, `settings`, `drawer` | 「我的」与侧栏设置复用 `QhSettingsHome`。点外观直接进入 `AppearancePage`，显示模式、配色、字号当页生效。「页面与控件」与「主题规则」各自展开，草稿预览占满窗口，返回继续改同一份草稿。 | 真实路由与草稿接线 |
+| `sync`, `account`, `backup`, `conflict` | 从「我的」或侧栏设置点账号、同步与备份，`Index` 将表单叠在发起页上。`SyncSettingsPage` 使用 `QhFormHost` 的居中表单，思源地址与 Token 在同步表单内填写。清辉账号、S3 和冲突从同步打开后返回该表单。导入、退出和清除 S3 会在最上层确认。 | 最终宿主和返回接线 |
 | `external` | 设置 → 外部日历订阅，以及日历/搜索打开的只读详情。`ExternalCalendarPage` 排列状态和订阅列表，月历和搜索把日程交给 `Index` 的 `QhExternalEventDialog`。订阅页的添加表单与该详情都使用 `QhContentDialog`。 | 订阅与只读详情接线 |
 | `controls`, `widget` | 控件状态由外观预览与各生产场景共同覆盖。`TodayTasksCard` 读取 Form Kit 绑定，今日正文、快速入口、主题颜色、圆角和间距由应用绘制。小尺寸卡片的快速入口随顺序出现在标题两侧。桌面外框和卡片宿主交互由系统提供。 | 控件接线、旧卡片绑定单测 |
 

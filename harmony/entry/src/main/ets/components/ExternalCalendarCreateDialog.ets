@@ -1,7 +1,7 @@
 import { ExternalSubscriptionForm, ExternalSubscriptionFormErrors } from '../data/ExternalCalendarModels';
 import { QhSpacing, QhType, qhColors } from '../theme/QinghuiTheme';
 import { QhChip, QhTextField } from './QhPrimitives';
-import { QhContentDialog } from './QhContentDialog';
+import { QhFormHost } from './QhFormHost';
 
 @ComponentV2
 export struct ExternalCalendarCreateDialog {
@@ -55,7 +55,7 @@ export struct ExternalCalendarCreateDialog {
   }
 
   build() {
-    QhContentDialog({ page: 'external', title: '添加外部日历', dark: this.dark, body: () => { this.fields() },
+    QhFormHost({ presentation: 'dialog', page: 'external', title: '添加外部日历', dark: this.dark, body: () => { this.fields() },
       primaryLabel: this.busy ? '保存中…' : '保存并同步', primaryEnabled: this.canSave && !this.busy,
       secondaryLabel: '取消', onPrimary: this.onSave, onSecondary: this.onClose, onDismiss: this.onClose })
   }

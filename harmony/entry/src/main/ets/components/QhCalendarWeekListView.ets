@@ -34,6 +34,7 @@ export struct QhCalendarWeekListView {
     (date: string, time: string) => {};
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
   @Event onToggleTask: (task: Task) => void = (task: Task) => {};
+  @Event onQuickActions: (task: Task) => void = (_task: Task) => {};
   @Event onSkipTask: (task: Task) => void = (task: Task) => {};
   @Event onOpenExternalEvent: (event: ExternalCalendarEvent) => void =
     (event: ExternalCalendarEvent) => {};
@@ -112,6 +113,7 @@ export struct QhCalendarWeekListView {
         .backgroundColor(qhColors(this.dark).line)
       ForEach(this.dayTasks(day), (task: Task) => {
         QhTaskRow({
+          onQuickActions: () => { this.onQuickActions(task); },
           task: task,
           categories: this.categories,
           today: this.today,

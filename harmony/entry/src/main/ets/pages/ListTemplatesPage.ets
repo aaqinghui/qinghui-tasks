@@ -1,7 +1,9 @@
 import { qhAppearance, qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
+import { ChildNavigation } from '../components/QhChildNavigation';
+import { QhFormHost } from '../components/QhFormHost';
 import { QhTopBar } from '../components/QhNavigation';
 import { QhDatePickerDialog } from '../components/QhPickers';
-import { QhButton, QhChip, QhTextButton, QhTextField } from '../components/QhPrimitives';
+import { QhButton, QhTextButton, QhTextField } from '../components/QhPrimitives';
 import { QhControl, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { defaultTemplateDate } from '../data/ListTemplateLogic';
 import { ListTemplateData, OrganizerEntity, OrganizerKind, validOrganizerName } from '../data/OrganizerModels';
@@ -12,37 +14,32 @@ import { todayIso } from '../data/TaskLogic';
 @ComponentV2
 export struct ListTemplatesPage {
   @Provider('qhAppearancePage') appearancePage: string = 'templates';
-  @Param sourceProject: TaskProject | undefined = undefined;
-  @Param tasks: Task[] = [];
+  @Consumer('qhChildNavigation') navigation: ChildNavigation = new ChildNavigation();
+  private closeForm: () => void = () => { if (!this.busy) { this.cancelForm(); } };
+  aboutToDisappear(): void { this.navigation.removeLayer(this.closeForm); }
   @Param dark: boolean = false;
   @Event onClose: () => void = () => {};
   @Event onApplied: (project: TaskProject) => void = (project: TaskProject) => {};
 
   @Local templates: OrganizerEntity[] = [];
+  private listScroller: Scroller = new Scroller();
   @Local template: OrganizerEntity | undefined = undefined;
   @Local name: string = '';
   @Local date: string = '';
   @Local picker: boolean = false;
-  @Local savingTemplate: boolean = false;
   @Local loading: boolean = true;
   @Local busy: boolean = false;
-  @Local message: string = '';
   @Local error: string = '';
   private generation: number = -1;
 
   aboutToAppear(): void {
     this.generation = TaskRepository.shared().accountGeneration;
-    const source = this.sourceProject;
-    if (source !== undefined) {
-      this.savingTemplate = true;
-      this.name = source.name;
-      this.date = defaultTemplateDate(this.tasks, source.id, todayIso());
-    }
     this.load();
   }
 
   private async load(): Promise<void> {
     this.loading = true;
+    this.error = '';
     try {
       this.templates = await TaskRepository.shared().organizerEntities(OrganizerKind.listTemplate);
     } catch (error) {
@@ -53,20 +50,17 @@ export struct ListTemplatesPage {
   }
 
   private beginApply(template: OrganizerEntity): void {
+    this.navigation.addLayer(this.closeForm);
     this.template = template;
     this.name = (template.data as ListTemplateData).name;
     this.date = todayIso();
-    this.message = '';
     this.error = '';
   }
 
   private cancelForm(): void {
-    if (this.savingTemplate) {
-      this.onClose();
-    } else {
-      this.template = undefined;
-      this.error = '';
-    }
+    this.navigation.removeLayer(this.closeForm);
+    this.template = undefined;
+    this.error = '';
   }
 
   private async submit(): Promise<void> {
@@ -76,14 +70,8 @@ export struct ListTemplatesPage {
     this.busy = true;
     this.error = '';
     const repository = TaskRepository.shared();
-    const source = this.sourceProject;
     try {
-      if (this.savingTemplate && source !== undefined) {
-        await repository.saveListTemplate(source.id, this.name, this.date, this.generation);
-        this.savingTemplate = false;
-        this.message = `模板「${this.name.trim()}」已保存`;
-        await this.load();
-      } else if (this.template !== undefined) {
+      if (this.template !== undefined) {
         const project = await repository.applyListTemplate(this.template.id, this.name, this.date, this.generation);
         this.onApplied(project);
       }
@@ -99,32 +87,31 @@ export struct ListTemplatesPage {
 
   @Builder
   templateAction() {
-    QhButton({
-      label: this.savingTemplate ? '保存模板' : '创建清单', dark: this.dark, stretch: true,
-      loading: this.busy, isEnabled: !this.busy && validOrganizerName(this.name),
-      onTap: () => { this.submit(); }
-    })
+    Flex({ wrap: FlexWrap.Wrap }) {
+      QhTextButton({ label: '取消', dark: this.dark, isEnabled: !this.busy, onTap: () => { this.closeForm(); } })
+      QhButton({ label: '确认', dark: this.dark, loading: this.busy, isEnabled: !this.busy && validOrganizerName(this.name),
+        onTap: () => { this.submit(); } })
+    }.width('100%')
   }
 
   @Builder
   templateForm() {
     Column({ space: qhRole('templates', 'card').gap }) {
+      Text('套用到新清单').fontSize(QhType.titleMediumSize).fontColor(qhColors(this.dark).ink)
       if (qhAppearance('templates').layout('actions') === 'top') { this.templateAction() }
-      if (this.template !== undefined) {
-        Text(`${(this.template.data as ListTemplateData).name} · ${(this.template.data as ListTemplateData).items.length} 项`)
-          .width('100%').fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).mutedStrong)
-      }
-      QhTextField({
-        label: this.savingTemplate ? '模板名称' : '新清单名称', value: this.name, dark: this.dark, maxLength: 120,
-        onValueChange: (value: string) => { this.name = value; }
-      })
-      QhChip({
-        label: `基准日 · ${this.date}`, dark: this.dark, onTap: () => { this.picker = true; }
-      })
+      QhTextField({ label: '新清单名称', value: this.name, dark: this.dark, maxLength: 120,
+        onValueChange: (value: string) => { this.name = value; } })
+      QhTextButton({ label: `基准日 ${this.date}`, dark: this.dark, isEnabled: !this.busy,
+        onTap: () => { this.picker = true; } })
+      if (this.error) { Text(this.error).fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).highRed) }
       if (qhAppearance('templates').layout('actions') === 'bottom') { this.templateAction() }
-    }
-    .width('100%')
-    .alignItems(HorizontalAlign.Start)
+    }.width('100%').alignItems(HorizontalAlign.Start).padding(QhSpacing.sm)
+      .backgroundColor(qhColors(this.dark).surface).borderRadius(qhRole('templates', 'card').radius)
+      .onSizeChange((previous, current) => {
+        if (Number(previous.height) === 0 && Number(current.height) > 0) {
+          this.listScroller.scrollEdge(qhOrder('templates')[0] === 'target' ? Edge.Top : Edge.Bottom);
+        }
+      })
   }
 
   @Builder
@@ -160,24 +147,21 @@ export struct ListTemplatesPage {
     Stack({ alignContent: Alignment.Center }) {
       Column() {
         QhTopBar({
-          title: this.savingTemplate ? '保存为模板' : (this.template !== undefined ? '套用模板' : '清单模板'),
+          title: '清单模板',
           dark: this.dark, showBack: true, showMore: false, showSearch: false,
-          onBack: () => { this.template !== undefined || this.savingTemplate ? this.cancelForm() : this.onClose(); }
+          onBack: () => { if (this.template !== undefined) { this.closeForm(); } else { this.onClose(); } }
         })
-        Scroll() {
+        Scroll(this.listScroller) {
           Column({ space: QhSpacing.md }) {
-            if (this.error.length > 0) {
+            if (this.error.length > 0 && this.template === undefined) {
               Text(this.error).fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).highRed)
-              if (this.template === undefined && !this.savingTemplate) {
-                QhTextButton({ label: '重试', dark: this.dark, onTap: () => { this.load(); } })
-              }
-            } else if (this.message.length > 0) {
-              Text(this.message).fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).primary)
+              QhTextButton({ label: '重试', dark: this.dark, onTap: () => { this.load(); } })
+
             }
             ForEach(qhOrder('templates'), (slot: string) => {
-              if (slot === 'mine' && !this.savingTemplate) {
+              if (slot === 'mine') {
                 this.templateLibrary()
-              } else if (slot === 'target' && (this.savingTemplate || this.template !== undefined)) {
+              } else if (slot === 'target' && this.template !== undefined) {
                 this.templateForm()
               }
             }, (slot: string) => slot)
@@ -205,5 +189,62 @@ export struct ListTemplatesPage {
     }
     .width('100%')
     .height('100%')
+  }
+}
+
+
+@ComponentV2
+export struct SaveTemplateDialog {
+  @Param project: TaskProject = new TaskProject('', '');
+  @Param tasks: Task[] = [];
+  @Param dark: boolean = false;
+  @Event onClose: () => void = () => {};
+  @Event onSaved: () => void = () => {};
+  @Local name: string = '';
+  @Local date: string = '';
+  @Local pickingDate: boolean = false;
+  @Local busy: boolean = false;
+  @Local error: string = '';
+  private generation: number = -1;
+
+  aboutToAppear(): void {
+    this.generation = TaskRepository.shared().accountGeneration;
+    this.name = this.project.name;
+    this.date = defaultTemplateDate(this.tasks, this.project.id, todayIso());
+  }
+
+  private async save(): Promise<void> {
+    if (this.busy || !validOrganizerName(this.name)) { return; }
+    this.busy = true;
+    try {
+      await TaskRepository.shared().saveListTemplate(this.project.id, this.name.trim(), this.date, this.generation);
+      this.onSaved();
+    } catch (cause) {
+      this.error = '无法保存模板，请确认清单仍可用，任务未超过 500 项。';
+    } finally { this.busy = false; }
+  }
+
+  @Builder
+  fields() {
+    Column({ space: QhSpacing.sm }) {
+      QhTextField({ focusId: 'save-template-name', label: '模板名称', value: this.name, dark: this.dark,
+        maxLength: 120, onValueChange: (name: string) => { this.name = name; } })
+      QhTextButton({ label: `基准日 ${this.date}`, dark: this.dark, onTap: () => { this.pickingDate = true; } })
+      if (this.error) { Text(this.error).fontColor(qhColors(this.dark).highRed) }
+    }.width('100%').alignItems(HorizontalAlign.Start)
+  }
+
+  build() {
+    Stack({ alignContent: Alignment.Center }) {
+      QhFormHost({ presentation: 'dialog', page: 'templates', title: '保存为模板', primaryLabel: '确认', dark: this.dark,
+        primaryEnabled: validOrganizerName(this.name) && !this.busy, initialFocusId: 'save-template-name',
+        onPrimary: () => { this.save(); }, onDismiss: () => { if (!this.busy) { this.onClose(); } },
+        body: () => { this.fields() } })
+      if (this.pickingDate) {
+        QhDatePickerDialog({ title: '选择基准日', dark: this.dark, initialDate: this.date, allowClear: false,
+          onDismiss: () => { this.pickingDate = false; },
+          onSelect: (date: string) => { this.date = date; this.pickingDate = false; } })
+      }
+    }.width('100%').height('100%')
   }
 }

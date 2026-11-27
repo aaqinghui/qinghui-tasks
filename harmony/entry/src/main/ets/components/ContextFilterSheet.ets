@@ -1,9 +1,7 @@
-import { QhModalBackdrop } from './QhModalBackdrop';
+import { QhFormHost } from './QhFormHost';
 import { qhAppearance, qhOrder, qhRole } from '../theme/AppearanceTheme';
 import {
   QhBorder,
-  QhMotion,
-  QhRadius,
   QhSpacing,
   QhType,
   QhWeights,
@@ -51,7 +49,7 @@ export struct ContextFilterSheet {
   @Param selectedCategoryIds: string[] = [];
   @Param selectedProjectId: string = 'all';
   @Param selectedTagId: string = 'all';
-  @Param multiCategory: boolean = true;
+  @Param showPriority: boolean = true;
   @Event onClose: () => void = () => {};
   @Event onApply: (selection: ContextFilterSelection) => void =
     (selection: ContextFilterSelection) => {};
@@ -60,7 +58,7 @@ export struct ContextFilterSheet {
   @Local tagId: string = 'all';
 
   aboutToAppear(): void {
-    this.appearancePage = this.multiCategory ? 'matrix' : 'calendar';
+    this.appearancePage = this.showPriority ? 'matrix' : 'calendar';
     this.priority = this.selectedPriority;
     this.categoryIds = this.selectedCategoryIds.slice();
     this.projectId = this.selectedProjectId;
@@ -68,15 +66,10 @@ export struct ContextFilterSheet {
   }
 
   private toggleCategory(categoryId: string): void {
-    if (!this.multiCategory) {
-      this.categoryIds = this.categoryIds.length === 1 && this.categoryIds[0] === categoryId
-        ? []
-        : [categoryId];
-      return;
-    }
-    this.categoryIds = this.categoryIds.indexOf(categoryId) >= 0
-      ? this.categoryIds.filter((id: string) => id !== categoryId)
-      : this.categoryIds.concat([categoryId]);
+    const next = this.categoryIds.includes(categoryId)
+      ? this.categoryIds.filter((id: string) => id !== categoryId) : this.categoryIds.concat([categoryId]);
+    this.categoryIds = this.categories.length > 0 && this.categories.every((category: TaskCategory) => next.includes(category.id))
+      ? [] : next;
   }
 
   private clearAll(): void {
@@ -93,14 +86,6 @@ export struct ContextFilterSheet {
       this.tagId,
       this.priority
     ));
-  }
-
-  private activeProjectName(): string {
-    if (this.projectId === 'all') {
-      return '全部清单';
-    }
-    const found = this.projects.find((project: TaskProject) => project.id === this.projectId);
-    return found === undefined ? '全部清单' : found.name;
   }
 
   @Builder
@@ -212,6 +197,37 @@ export struct ContextFilterSheet {
   }
 
   @Builder
+  filterActions() {
+    Column() {
+      Row()
+        .width('100%')
+        .height(QhBorder.hairline)
+        .backgroundColor(qhColors(this.dark).line)
+      Row({ space: QhSpacing.xs }) {
+        QhTextButton({
+          label: '清除筛选',
+          dark: this.dark,
+          onTap: () => {
+            this.clearAll();
+          }
+        })
+        Blank()
+        QhButton({
+          label: '应用',
+          tone: 'primary',
+          dark: this.dark,
+          onTap: () => {
+            this.apply();
+          }
+        })
+      }
+      .width('100%')
+      .padding({ top: QhSpacing.sm })
+      .alignItems(VerticalAlign.Center)
+    }.width('100%')
+  }
+
+  @Builder
   sheetPanel() {
     Column() {
       Row() {
@@ -241,66 +257,28 @@ export struct ContextFilterSheet {
         .lineHeight(QhType.titleLargeLine)
         .fontWeight(QhWeights.bold)
         .fontColor(qhColors(this.dark).ink)
-      Text(this.categoryIds.length > 0 ||
-        this.projectId !== 'all' ||
-        this.tagId !== 'all' || this.priority !== 'all'
-        ? `${this.categoryIds.length > 0 ? `${this.categoryIds.length} 个来源` : '全部来源'} · ${this.activeProjectName()}`
-        : '全部来源 · 全部清单 · 全部标签')
-        .width('100%')
-        .fontSize(QhType.bodySmallSize)
-        .lineHeight(QhType.bodySmallLine)
-        .fontColor(qhColors(this.dark).muted)
-        .margin({ top: 2, bottom: QhSpacing.sm })
+      if (qhAppearance(this.appearancePage).layout('actions') === 'top') { this.filterActions() }
       Scroll() {
         Column({ space: QhSpacing.md }) {
           this.categorySection()
-          if (this.multiCategory) {
-            ForEach(qhOrder('filter'), (slot: string) => {
-              if (slot === 'project') { this.projectSection() }
-              else if (slot === 'tag') { this.tagSection() }
-              else { this.prioritySection() }
-            }, (slot: string) => slot)
-          } else {
-            this.projectSection()
-            this.tagSection()
-          }
+          ForEach(qhOrder('filter'), (slot: string) => {
+            if (slot === 'project') { this.projectSection() }
+            else if (slot === 'tag') { this.tagSection() }
+            else if (slot === 'priority' && this.showPriority) { this.prioritySection() }
+          }, (slot: string) => slot)
           Row().height(QhSpacing.xs)
         }
         .width('100%')
         .alignItems(HorizontalAlign.Start)
       }
-      .constraintSize({ maxHeight: this.largeFont ? 420 : 340 })
+      .flexShrink(1)
       .width('100%')
       .scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring)
-      Row()
-        .width('100%')
-        .height(QhBorder.hairline)
-        .backgroundColor(qhColors(this.dark).line)
-      Row({ space: QhSpacing.xs }) {
-        QhTextButton({
-          label: '清除筛选',
-          dark: this.dark,
-          onTap: () => {
-            this.clearAll();
-          }
-        })
-        Blank()
-        QhButton({
-          label: '应用',
-          tone: 'primary',
-          dark: this.dark,
-          onTap: () => {
-            this.apply();
-          }
-        })
-      }
-      .width('100%')
-      .padding({ top: QhSpacing.sm })
-      .alignItems(VerticalAlign.Center)
+      if (qhAppearance(this.appearancePage).layout('actions') !== 'top') { this.filterActions() }
     }
     .width('100%')
-    .constraintSize({ maxHeight: '85%' })
+    .constraintSize({ maxHeight: '84%' })
     .padding({
       left: QhSpacing.lg,
       right: QhSpacing.lg,
@@ -310,21 +288,12 @@ export struct ContextFilterSheet {
     .backgroundColor(qhColors(this.dark).surface)
     .borderRadius({ topLeft: qhRole(this.appearancePage, 'sheet').radius,
       topRight: qhRole(this.appearancePage, 'sheet').radius })
-    .transition(
-      TransitionEffect.OPACITY
-        .combine(TransitionEffect.translate({ y: 48 }))
-        .animation({ duration: QhMotion.sheetMs, curve: Curve.FastOutSlowIn })
-    )
   }
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      QhModalBackdrop({ dark: this.dark, onDismiss: this.onClose })
-        .transition(TransitionEffect.OPACITY.animation({
-          duration: QhMotion.standardMs,
-          curve: Curve.EaseOut
-        }))
-      this.sheetPanel()
+      QhFormHost({ presentation: 'sheet', dismissOnBackdrop: false, page: this.appearancePage, dark: this.dark, customPanel: true,
+        initialFocusId: this.titleFocusId, onDismiss: this.onClose, body: () => { this.sheetPanel() } })
     }
     .width('100%')
     .height('100%')

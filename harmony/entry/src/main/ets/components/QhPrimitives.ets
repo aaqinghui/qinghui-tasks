@@ -98,6 +98,7 @@ export struct QhButton {
 @ComponentV2
 export struct QhTextButton {
   @Consumer('qhAppearancePage') appearancePage: string = '';
+  @Param focusId: string = '';
   @Param label: string = '';
   @Param tone: string = 'default';
   @Param dark: boolean = false;
@@ -136,6 +137,7 @@ export struct QhTextButton {
         this.onTap();
       }
     })
+    .id(this.focusId)
     .focusable(this.isEnabled)
     .accessibilityText(this.label)
   }

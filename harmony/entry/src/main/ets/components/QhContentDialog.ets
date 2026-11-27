@@ -6,6 +6,8 @@ import { QhTextButton } from './QhPrimitives';
 // The page host owns presentation and Back. This surface owns one scrim, scrolling and actions.
 @ComponentV2
 export struct QhContentDialog {
+  @Param ready: boolean = true;
+  @Param dismissOnBackdrop: boolean = true;
   @Param page: string = '';
   @Param title: string = '';
   @Param subtitle: string = '';
@@ -19,7 +21,7 @@ export struct QhContentDialog {
   @BuilderParam body: () => void;
 
   build() {
-    QhModalFrame({ dark: this.dark, onDismiss: this.onDismiss, panel: () => { this.card() } })
+    QhModalFrame({ dark: this.dark, ready: this.ready, dismissOnBackdrop: this.dismissOnBackdrop, onDismiss: this.onDismiss, panel: () => { this.card() } })
   }
 
   @Builder
@@ -40,7 +42,7 @@ export struct QhContentDialog {
         if (this.secondaryLabel) { QhTextButton({ label: this.secondaryLabel, dark: this.dark, onTap: this.onSecondary }) }
         QhTextButton({ label: this.primaryLabel, dark: this.dark, isEnabled: this.primaryEnabled, onTap: this.onPrimary })
       }.width('100%').constraintSize({ minHeight: QhControl.minTouch }).flexShrink(0)
-    }.width('90%').constraintSize({ maxWidth: 440, maxHeight: '92%' }).padding(QhSpacing.lg)
+    }.id('qh-dialog-panel').width('90%').constraintSize({ maxWidth: 440, maxHeight: '92%' }).padding(QhSpacing.lg)
       .borderRadius(qhRole(this.page, 'dialog').radius).backgroundColor(qhColors(this.dark).surface)
   }
 }

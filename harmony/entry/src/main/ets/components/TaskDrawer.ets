@@ -219,7 +219,7 @@ export struct TaskDrawer {
         .width(9)
         .height(9)
         .borderRadius(5)
-        .backgroundColor(qhRoleColors(this.dark, 'drawer', 'drawer').primary)
+        .backgroundColor(project.color)
       Text(project.name)
         .layoutWeight(1)
         .fontSize(QhType.titleSmallSize)

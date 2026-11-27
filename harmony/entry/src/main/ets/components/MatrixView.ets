@@ -84,7 +84,7 @@ struct MatrixQuadrantView {
     .constraintSize({ minHeight: QhControl.minTouch })
     .backgroundColor(this.pressedTaskId === task.id
       ? qhColors(this.dark).primarySoft
-      : qhColors(this.dark).surface)
+      : (qhRole('matrix', 'card').accent ? qhRoleColors(this.dark, 'matrix', 'card').primarySoft : qhColors(this.dark).surface))
     .border({
       width: this.focusedTaskId === task.id ? QhBorder.focus : 0,
       color: qhRoleColors(this.dark, 'matrix', 'card').primary
@@ -114,12 +114,7 @@ struct MatrixQuadrantView {
   @Builder
   tasksContent(reserveSpace: boolean) {
     Column({ space: qhRole('matrix', 'card').gap }) {
-      if (this.group.tasks.length === 0) {
-        Text('暂无任务')
-          .fontSize(QhType.labelMediumSize)
-          .fontColor(qhColors(this.dark).ink)
-          .padding({ top: QhSpacing.xs, bottom: QhSpacing.sm })
-      } else {
+      if (this.group.tasks.length > 0) {
         ForEach(this.group.tasks, (task: Task) => {
           this.taskCard(task)
         }, (task: Task) => `${task.id}-${task.version}-${task.updatedAt}`)

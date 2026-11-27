@@ -6,7 +6,9 @@ import { QhProgressMotion } from './QhProgressMotion';
 @ComponentV2
 export struct QhModalFrame {
   @Consumer('qhChildNavigation') navigation: ChildNavigation = new ChildNavigation();
+  @Param bottom: boolean = false;
   @Param ready: boolean = true;
+  @Param dismissOnBackdrop: boolean = true;
   @Param dark: boolean = false;
   @Event onDismiss: () => void = () => {};
   @BuilderParam panel: () => void;
@@ -34,9 +36,13 @@ export struct QhModalFrame {
   }
 
   build() {
-    Stack({ alignContent: Alignment.Center }) {
-      QhModalBackdrop({ dark: this.dark, onDismiss: this.onDismiss })
-      this.panel()
+    Stack({ alignContent: this.bottom ? Alignment.Bottom : Alignment.Center }) {
+      QhModalBackdrop({ dark: this.dark, onDismiss: () => {
+        if (this.dismissOnBackdrop) { this.onDismiss(); }
+      } })
+      if (this.bottom) {
+        Column() { this.panel() }.id('qh-sheet-panel').width('100%').translate({ y: (1 - this.progress) * 40 })
+      } else { this.panel() }
     }.width('100%').height('100%').renderGroup(true).opacity(this.progress)
       .onSizeChange((_before, size) => { this.measured = Number(size.height) > 0; this.reveal(); })
   }

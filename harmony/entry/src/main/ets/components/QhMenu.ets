@@ -116,6 +116,7 @@ export struct QhMenuTrigger {
   @Param triggerIcon: string = 'more_vertical';
   @Param triggerColor: string = '';
   @Param triggerText: string = '';
+  @Param fieldValue: string | undefined = undefined;
   @Param triggerIconSize: number = QhControl.iconMd;
   @Param statusLabel: string = '';
   @Param dark: boolean = false;
@@ -127,7 +128,17 @@ export struct QhMenuTrigger {
 
   build() {
     Stack({ alignContent: Alignment.TopEnd }) {
-      if (this.triggerText) {
+      if (this.fieldValue !== undefined) {
+        Row({ space: QhSpacing.sm }) {
+          QhIcon({ name: this.triggerIcon, color: this.colors().mutedStrong, iconSize: QhControl.iconMd })
+          Text(this.triggerLabel).fontSize(QhType.bodyLargeSize).fontColor(this.colors().ink)
+          Text(this.fieldValue).layoutWeight(1).textAlign(TextAlign.End).maxLines(2)
+            .fontSize(QhType.bodyMediumSize).fontColor(this.colors().mutedStrong)
+          QhIcon({ name: 'chevron_down', color: this.colors().mutedStrong, iconSize: QhControl.iconSm })
+        }.width('100%').id(this.triggerId).constraintSize({ minHeight: QhControl.minTouch })
+        .focusable(true).accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
+        .accessibilityText(`${this.triggerLabel}，${this.fieldValue}`).onClick(() => { this.onTap(); })
+      } else if (this.triggerText) {
         Row({ space: QhSpacing.xs }) {
           QhIcon({ name: this.triggerIcon, color: this.colors().mutedStrong, iconSize: QhControl.iconMd })
           Text(this.triggerText).constraintSize({ maxWidth: 138 }).maxLines(1)
@@ -199,6 +210,7 @@ export struct QhMenu {
   @Param triggerIcon: string = 'more_vertical';
   @Param triggerColor: string = '';
   @Param triggerText: string = '';
+  @Param fieldValue: string | undefined = undefined;
   @Param anchored: boolean = false;
   @Param triggerIconSize: number = QhControl.iconMd;
   @Param statusLabel: string = '';
@@ -364,12 +376,12 @@ export struct QhMenu {
 
   build() {
     QhMenuTrigger({ triggerId: this.triggerId, triggerLabel: this.triggerLabel, triggerIcon: this.triggerIcon,
-      triggerText: this.triggerText, triggerColor: this.triggerColor, triggerIconSize: this.triggerIconSize,
+      triggerText: this.triggerText, fieldValue: this.fieldValue, triggerColor: this.triggerColor, triggerIconSize: this.triggerIconSize,
       statusLabel: this.statusLabel, open: this.open, dark: this.dark, palette: this.palette,
       onTap: () => { this.openMenu(); } })
     .bindPopup(this.open && (this.anchored || qhAppearance(this.appearancePage).layout('menupos') === 'anchor'), {
       builder: this.popup,
-      placement: this.triggerText ? Placement.BottomLeft : Placement.BottomRight,
+      placement: this.triggerText || this.fieldValue !== undefined ? Placement.BottomLeft : Placement.BottomRight,
       width: this.largeFont ? QhControl.menuMaxWidth : QhControl.menuWidth,
       enableArrow: false,
       targetSpace: QhSpacing.xxs,

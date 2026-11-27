@@ -1,10 +1,9 @@
-import { QhModalBackdrop } from './QhModalBackdrop';
+import { QhFormHost } from './QhFormHost';
 import { scheduleRangeValid } from '../data/TaskScheduleDraft';
-import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
+import { qhRole } from '../theme/AppearanceTheme';
 import {
-  QhBorder, QhControl,
-  QhMotion,
-  QhRadius,
+  QhBorder,
+  QhControl,
   QhSpacing,
   QhType,
   QhWeights,
@@ -15,7 +14,7 @@ import { repeatRuleLabel } from '../data/RepeatProjection';
 import { QhDateCalendarView, QhDatePickerDialog, QhTimePickerDialog } from './QhPickers';
 import { RepeatSettingsSheet } from './RepeatSettingsSheet';
 import { QhIcon } from './QhIcon';
-import { QhButton, QhIconButton, QhSwitch, QhTextButton } from './QhPrimitives';
+import { QhIconButton, QhSwitch, QhTextButton } from './QhPrimitives';
 
 @ComponentV2
 export struct QuickAddDateTimeSheet {
@@ -32,6 +31,7 @@ export struct QuickAddDateTimeSheet {
   @Param initialAllDay: boolean = false;
   @Event onBindBack: (handler: () => void) => void = () => {};
   @Event onClose: () => void = () => {};
+  @Event onClear: () => void = () => { this.onApply('', '', '', '', '', '', false); };
   @Event onApply: (
     date: string,
     time: string,
@@ -50,13 +50,7 @@ export struct QuickAddDateTimeSheet {
     allDay: boolean
   ) => {};
   @Local mode: string = 'date';
-  @Local entrance: number = 0;
-
-  private reveal(): void {
-    if (this.entrance === 0) {
-      this.getUIContext().animateTo({ duration: QhMotion.sheetMs, curve: Curve.FastOutSlowIn }, () => { this.entrance = 1; });
-    }
-  }
+  @Local readyToShow: boolean = false;
   @Local date: string = '';
   @Local time: string = '';
   @Local endDate: string = '';
@@ -182,17 +176,6 @@ export struct QuickAddDateTimeSheet {
     return this.mode !== 'range' || scheduleRangeValid(this.date, this.time, this.endDate, this.endTime, this.allDay);
   }
 
-  private clearAll(): void {
-    this.mode = 'date';
-    this.date = '';
-    this.time = '';
-    this.endDate = '';
-    this.endTime = '';
-    this.reminder = '';
-    this.repeatJson = '';
-    this.allDay = false;
-  }
-
   private pickStartTime(): void {
     this.showStartTimePicker = true;
   }
@@ -261,10 +244,8 @@ export struct QuickAddDateTimeSheet {
       }
       .layoutWeight(1)
       .justifyContent(FlexAlign.Center)
-      if (qhAppearance('editor').layout('actions') === 'top') {
-        QhIconButton({ icon: 'check', label: '完成日期时间设置', dark: this.dark, isEnabled: this.valid(),
-          onTap: () => { this.apply(); } })
-      }
+      QhIconButton({ icon: 'check', label: '完成日期时间设置', dark: this.dark, isEnabled: this.valid(),
+        onTap: () => { this.apply(); } })
 
     }
     .width('100%')
@@ -328,7 +309,7 @@ export struct QuickAddDateTimeSheet {
   dateTab() {
     Column({ space: QhSpacing.sm }) {
       QhDateCalendarView({
-        onReady: () => { this.reveal(); },
+        onReady: () => { this.readyToShow = true; },
         year: this.selectedYear(),
         month: this.selectedMonth(),
         selectedDay: this.selectedDay(),
@@ -530,12 +511,9 @@ export struct QuickAddDateTimeSheet {
           label: '清除',
           dark: this.dark,
           onTap: () => {
-            this.clearAll();
+            this.onClear();
           }
         })
-        if (qhAppearance('editor').layout('actions') === 'bottom') {
-          QhButton({ label: '完成日期时间设置', dark: this.dark, isEnabled: this.valid(), onTap: () => { this.apply(); } })
-        }
       }
       .width('100%')
       .constraintSize({ minHeight: QhControl.minTouch })
@@ -543,20 +521,19 @@ export struct QuickAddDateTimeSheet {
       .alignItems(VerticalAlign.Center)
     }
     .width('100%')
-    .height('92%')
+    .height('93%')
     .padding({ top: QhSpacing.xs })
     .backgroundColor(qhColors(this.dark).canvas)
     .borderRadius({ topLeft: qhRole(this.appearancePage, 'sheet').radius,
       topRight: qhRole(this.appearancePage, 'sheet').radius })
-    .renderGroup(true).opacity(this.entrance).translate({ y: 48 * (1 - this.entrance) })
-    .onAreaChange((_old: Area, area: Area) => { if (this.mode === 'range' && Number(area.height) > 0) { this.reveal(); } })
+    .onAreaChange((_old: Area, area: Area) => { if (this.mode === 'range' && Number(area.height) > 0) { this.readyToShow = true; } })
 
   }
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      QhModalBackdrop({ dark: this.dark, progress: this.entrance, onDismiss: this.onClose })
-      this.sheetPanel()
+      QhFormHost({ presentation: 'sheet', dismissOnBackdrop: false, page: this.appearancePage, dark: this.dark, customPanel: true,
+        onDismiss: this.onClose, ready: this.readyToShow, body: () => { this.sheetPanel() } })
       if (this.datePickerTarget) {
         Stack({ alignContent: Alignment.Center }) {
           QhDatePickerDialog({ dark: this.dark, title: this.datePickerTarget === 'end' ? '结束日期' : '开始日期',

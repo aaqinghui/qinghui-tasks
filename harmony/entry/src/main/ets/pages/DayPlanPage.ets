@@ -6,7 +6,7 @@ import { QhDatePickerDialog } from '../components/QhPickers';
 import { QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { dayPlanReference, eligiblePlanProjects, resolvePlannedTask } from '../data/DayPlanLogic';
 import { DayPlanItem, dayPlanKey, ORGANIZER_ITEM_LIMIT } from '../data/OrganizerModels';
-import { addDaysIso, repeatOccurrence, repeatOccurrences, supportsRepeatExpansion } from '../data/RepeatProjection';
+import { repeatOccurrence, supportsRepeatExpansion } from '../data/RepeatProjection';
 import { Task, TaskProject } from '../data/TaskModels';
 import { TaskRepository } from '../data/TaskRepository';
 import { todayIso } from '../data/TaskLogic';
@@ -30,8 +30,7 @@ export struct DayPlanPage {
   @Local selected: DayPlanItem[] = [];
   @Local candidates: DayPlanCandidate[] = [];
   @Local query: string = '';
-  @Local occurrenceDay: string = '';
-  @Local datePickerOpen: boolean = false;
+  @Local choosingSeries: Task | undefined = undefined;
   @Local loading: boolean = true;
   @Local saving: boolean = false;
   @Local error: string = '';
@@ -53,7 +52,6 @@ export struct DayPlanPage {
   }
 
   aboutToAppear(): void {
-    this.occurrenceDay = this.date;
     this.load();
   }
 
@@ -87,24 +85,15 @@ export struct DayPlanPage {
     const names = new Map<string, string>();
     this.projects.forEach((project: TaskProject) => { names.set(project.id, project.name); });
     const candidates: DayPlanCandidate[] = [];
-    const lastOccurrenceDate = addDaysIso(this.occurrenceDay, 90);
     for (const task of this.tasks) {
       taskMap.set(task.id, task);
       if (task.deleted) {
         continue;
       }
-      const occurrence = supportsRepeatExpansion(task)
-        ? (repeatOccurrence(task, this.occurrenceDay) ??
-          repeatOccurrences(task, this.occurrenceDay, lastOccurrenceDate, 1)[0])
-        : task;
-      if (occurrence !== undefined && !occurrence.completed && eligible.has(occurrence.projectId)) {
-        const project = names.get(occurrence.projectId) ?? occurrence.projectId;
-        const instance = occurrence.repeatInstanceDate;
+      if (!task.completed && task.kanbanStatus !== 'abandoned' && eligible.has(task.projectId)) {
+        const project = names.get(task.projectId) ?? task.projectId;
         candidates.push({
-          task: occurrence,
-          detail: instance.length > 0 ? `${project} · 实例 ${instance}` : project,
-          searchText: `${task.title} ${task.note} ${names.get(task.projectId) ?? ''} ${occurrence.title} ${project}`
-            .toLowerCase()
+          task: task, detail: project, searchText: `${task.title} ${task.note} ${project}`.toLowerCase()
         });
       }
     }
@@ -120,6 +109,21 @@ export struct DayPlanPage {
 
   private contains(task: Task): boolean {
     return this.selectedKeys.has(dayPlanKey(dayPlanReference(task)));
+  }
+
+  private choose(task: Task): void {
+    if (supportsRepeatExpansion(task)) { this.choosingSeries = task; }
+    else { this.add(task); }
+  }
+
+  private chooseDate(date: string): void {
+    const series = this.choosingSeries;
+    this.choosingSeries = undefined;
+    if (!series) { return; }
+    const occurrence = repeatOccurrence(series, date);
+    if (!occurrence || occurrence.completed || occurrence.kanbanStatus === 'abandoned' || !this.eligible.has(occurrence.projectId)) {
+      this.error = '这一天没有可加入的重复实例';
+    } else { this.add(occurrence); }
   }
 
   private add(task: Task): void {
@@ -209,12 +213,12 @@ export struct DayPlanPage {
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
       QhTextButton({
-        label: this.contains(candidate.task) ? '已添加' : '添加', dark: this.dark,
-        isEnabled: !this.contains(candidate.task), onTap: () => { this.add(candidate.task); }
+        label: supportsRepeatExpansion(candidate.task) ? '选择重复日期' : (this.contains(candidate.task) ? '已添加' : '添加'), dark: this.dark,
+        isEnabled: !this.contains(candidate.task), onTap: () => { this.choose(candidate.task); }
       })
     }
     .width('100%')
-    .onClick(() => { if (!this.contains(candidate.task)) { this.add(candidate.task); } })
+    .onClick(() => { if (!this.contains(candidate.task)) { this.choose(candidate.task); } })
     .padding({ left: QhSpacing.sm })
     .backgroundColor(qhColors(this.dark).surface)
     .borderRadius(qhRole('plan', 'card').radius)
@@ -252,10 +256,6 @@ export struct DayPlanPage {
         QhTextField({
           value: this.query, placeholder: '搜索任务或清单', dark: this.dark,
           onValueChange: (query: string) => { this.query = query; }
-        })
-        QhTextButton({
-          label: `选择重复实例日期 · ${this.occurrenceDay}`, dark: this.dark,
-          onTap: () => { this.datePickerOpen = true; }
         })
         if (this.matchingCandidates.length === 0) {
           Text('这个范围内没有可以添加的待办。')
@@ -330,15 +330,11 @@ export struct DayPlanPage {
       .width('100%')
       .height('100%')
       .backgroundColor(qhColors(this.dark).canvas)
-      if (this.datePickerOpen) {
+      if (this.choosingSeries !== undefined) {
         QhDatePickerDialog({
-          dark: this.dark, title: '选择重复实例日期', initialDate: this.occurrenceDay, allowClear: false,
-          onDismiss: () => { this.datePickerOpen = false; },
-          onSelect: (date: string) => {
-            this.occurrenceDay = date;
-            this.datePickerOpen = false;
-            this.buildCandidates();
-          }
+          dark: this.dark, title: '选择重复实例的原日期', initialDate: this.date, allowClear: false,
+          onDismiss: () => { this.choosingSeries = undefined; },
+          onSelect: (date: string) => { this.chooseDate(date); }
         })
       }
     }

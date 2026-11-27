@@ -1,14 +1,14 @@
 import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { BoardColumn } from '../data/OrganizerModels';
-import { BoardEdit, BoardGroup, boardColumnId, buildBoardGroups, visibleBoardColumns } from '../data/TaskBoardLogic';
+import { BOARD_COMPLETED, BoardEdit, BoardGroup, boardColumnId, buildBoardGroups, visibleBoardColumns } from '../data/TaskBoardLogic';
 import { isBatchSeries } from '../data/TaskBatchLogic';
-import { taskScheduleLabel } from '../data/TaskLogic';
-import { Task, TaskViewData } from '../data/TaskModels';
+import { Task, TaskCategory, TaskTag, TaskViewData } from '../data/TaskModels';
 import { TaskRepository } from '../data/TaskRepository';
 import { QhBorder, QhControl, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
-import { ChoiceSheet } from './ChoiceSheet';
-import { QhDialog } from './QhFeedback';
-import { QhIcon } from './QhIcon';
+import { QhFormHost } from './QhFormHost';
+import { QhDatePickerDialog } from './QhPickers';
+import { QhTaskRow } from './QhTaskRow';
+import { repeatOccurrence } from '../data/RepeatProjection';
 import { QhTextButton } from './QhPrimitives';
 
 const BOARD_VIEWPORT_ID: string = 'qh-list-board';
@@ -26,6 +26,8 @@ export struct TaskBoardView {
 
   private columnId(index: number): string { return `qh-board-column-${index}`; }
   @Param data: TaskViewData = new TaskViewData();
+  @Param categories: TaskCategory[] = [];
+  @Param tags: TaskTag[] = [];
   @Param columns: BoardColumn[] = [];
   @Param revision: number = 0;
   @Param generation: number = 0;
@@ -37,9 +39,9 @@ export struct TaskBoardView {
   @Event onError: (message: string) => void = (message: string) => {};
   @Event onOverlayChange: (visible: boolean) => void = (visible: boolean) => {};
   @Local groups: BoardGroup[] = [];
-  @Local focusedCardId: string = '';
   @Local picked: Task | undefined = undefined;
   @Local confirming: Task | undefined = undefined;
+  @Local chooseDate: boolean = false;
   @Local confirmingColumn: string = '';
   @Local dragged: Task | undefined = undefined;
   @Local dropIndex: number = -1;
@@ -71,6 +73,7 @@ export struct TaskBoardView {
     }
     this.picked = undefined;
     this.confirming = undefined;
+    this.chooseDate = false;
     this.onOverlayChange(false);
   }
 
@@ -186,66 +189,27 @@ export struct TaskBoardView {
   @Builder
   card(task: Task) {
     Column({ space: QhSpacing.xs }) {
-      Column({ space: QhSpacing.xxs }) {
-        Text(task.title)
-          .width('100%').fontSize(QhType.bodyLargeSize).fontWeight(QhWeights.medium)
-          .fontColor(qhColors(this.dark).ink)
-          .maxLines(3).textOverflow({ overflow: TextOverflow.Ellipsis })
-        if (task.repeatInstanceDate.length > 0) {
-          Text(`仅本次 · ${task.repeatInstanceDate}`)
-            .fontSize(QhType.labelMediumSize).fontColor(qhColors(this.dark).mutedStrong)
-        } else if (task.repeatJson.length > 0) {
-          Text('重复系列').fontSize(QhType.labelMediumSize).fontColor(qhColors(this.dark).mutedStrong)
-        }
-        if (task.scheduleDate.length > 0) {
-          Text(taskScheduleLabel(task, this.today))
-            .fontSize(QhType.labelMediumSize).fontColor(qhColors(this.dark).mutedStrong)
-        }
-        if (task.deadlineDate.length > 0) {
-          Text(`截止 ${task.deadlineDate}`).fontSize(QhType.labelMediumSize)
-            .fontColor(!task.completed && task.deadlineDate < this.today
-              ? qhColors(this.dark).highRed : qhColors(this.dark).mutedStrong)
-        }
-      }
-      .width('100%')
-      .alignItems(HorizontalAlign.Start)
-      .padding(QhSpacing.xs)
-      .constraintSize({ minHeight: QhControl.minTouch })
-      .focusable(true)
-      .onFocus(() => { this.focusedCardId = task.id; })
-      .onBlur(() => {
-        if (this.focusedCardId === task.id) { this.focusedCardId = ''; }
-      })
-      .onClick(() => { this.onOpenTask(task); })
-      Row() {
-        QhTextButton({
-          label: '移动列', dark: this.dark, isEnabled: !this.moving,
-          onTap: () => { this.picked = task; this.onOverlayChange(true); }
-        })
-        Blank()
-        Row() {
-          QhIcon({ name: 'sort', color: qhColors(this.dark).mutedStrong, iconSize: 22 })
-        }
-        .width(QhControl.minTouch)
-        .height(QhControl.minTouch)
-        .justifyContent(FlexAlign.Center)
-        .accessibilityText(`拖动卡片：${task.title}`)
-        .priorityGesture(
-          PanGesture({ fingers: 1, direction: PanDirection.All, distance: 4 })
-            .onActionStart((event: GestureEvent) => { this.startDrag(task, event); })
-            .onActionUpdate((event: GestureEvent) => { this.drag(event); })
-            .onActionEnd((event: GestureEvent) => { this.finishDrag(event); })
-            .onActionCancel(() => { this.cancelDrag(); })
-        )
-      }
-      .width('100%')
+      QhTaskRow({ task: task, today: this.today, categories: this.categories, tags: this.tags,
+        dark: this.dark, largeFont: this.largeFont, showDivider: false,
+        onToggle: () => { this.chooseColumn(task, task.completed ? '' : BOARD_COMPLETED); },
+        onTap: () => { this.onOpenTask(task); } })
+      QhTextButton({ label: '移到…', dark: this.dark, isEnabled: !this.moving,
+        onTap: () => { this.picked = task; this.onOverlayChange(true); } })
     }
+    .priorityGesture(
+      GestureGroup(GestureMode.Sequence,
+        LongPressGesture({ fingers: 1, duration: 500 }),
+        PanGesture({ fingers: 1, direction: PanDirection.All, distance: QhSpacing.xxs })
+          .onActionStart((event: GestureEvent) => { this.startDrag(task, event); })
+          .onActionUpdate((event: GestureEvent) => { this.drag(event); })
+          .onActionEnd((event: GestureEvent) => { this.finishDrag(event); })
+          .onActionCancel(() => { this.cancelDrag(); })
+      )
+    )
     .width('100%')
     .padding(QhSpacing.xs)
     .borderRadius(qhRole('work', 'card').radius)
     .backgroundColor(qhColors(this.dark).surface)
-    .border({ width: this.focusedCardId === task.id ? QhBorder.focus : 0,
-      color: qhRoleColors(this.dark, 'work', 'card').primary })
     .opacity(this.dragged?.id === task.id ? 0.5 : 1)
   }
 
@@ -307,6 +271,40 @@ export struct TaskBoardView {
     }, (group: BoardGroup) => `${group.column.id}-${this.revision}`)
   }
 
+  @Builder
+  columnChoices() {
+    Column({ space: QhSpacing.xs }) {
+      ForEach(visibleBoardColumns(this.columns), (column: BoardColumn) => {
+        if (this.picked && column.id !== boardColumnId(this.picked)) {
+          QhTextButton({ label: column.name, dark: this.dark,
+            onTap: () => { if (this.picked) { this.chooseColumn(this.picked, column.id); } } }).width('100%')
+        }
+      }, (column: BoardColumn) => column.id)
+    }.width('100%')
+  }
+
+  @Builder
+  seriesChoices() {
+    Column() {
+      QhTextButton({ label: '选择本次实例', dark: this.dark, onTap: () => { this.chooseDate = true; } })
+      QhTextButton({ label: '整个系列', dark: this.dark, onTap: () => {
+        const task = this.confirming;
+        const column = this.confirmingColumn;
+        this.closeOverlays();
+        if (task) { this.move(task, column); }
+      } })
+    }
+  }
+
+  private moveOccurrence(date: string): void {
+    const task = this.confirming;
+    const column = this.confirmingColumn;
+    this.closeOverlays();
+    const occurrence = task ? repeatOccurrence(task, date) : undefined;
+    if (occurrence && task && occurrence.projectId === task.projectId) { this.move(occurrence, column); }
+    else { this.onError('这一天没有可移动的重复实例'); }
+  }
+
   build() {
     Stack({ alignContent: Alignment.Center }) {
       Scroll(this.scroller) {
@@ -332,36 +330,18 @@ export struct TaskBoardView {
       .enableScrollInteraction(this.dragged === undefined)
       .scrollBar(BarState.Auto)
       if (this.picked !== undefined) {
-        ChoiceSheet({
-          title: '移动到看板列', dark: this.dark,
-          options: visibleBoardColumns(this.columns).map((column: BoardColumn) => column.name),
-          selectedIndex: visibleBoardColumns(this.columns).findIndex((column: BoardColumn) =>
-            this.picked !== undefined && column.id === boardColumnId(this.picked)),
-          onClose: () => { this.closeOverlays(); },
-          onSelect: (index: number) => {
-            const task = this.picked;
-            const column = visibleBoardColumns(this.columns)[index];
-            if (task !== undefined && column !== undefined) {
-              this.chooseColumn(task, column.id);
-            }
-          }
-        })
+        QhFormHost({ presentation: 'dialog', page: 'work', dark: this.dark, title: `移动「${this.picked.title}」`,
+          primaryLabel: '取消', secondaryLabel: '', onPrimary: () => { this.closeOverlays(); },
+          onDismiss: () => { this.closeOverlays(); }, body: () => { this.columnChoices() } })
       }
-      if (this.confirming !== undefined) {
-        QhDialog({
-          title: '移动整个重复系列？', dark: this.dark,
-          body: `将移动「${this.confirming.title}」系列。单次实例已有的覆盖仍会保留。`,
-          confirmLabel: '移动系列', cancelLabel: '取消',
-          onCancel: () => { this.closeOverlays(); },
-          onConfirm: () => {
-            const task = this.confirming;
-            const column = this.confirmingColumn;
-            this.closeOverlays();
-            if (task !== undefined) {
-              this.move(task, column);
-            }
-          }
-        })
+      if (this.confirming !== undefined && !this.chooseDate) {
+        QhFormHost({ presentation: 'dialog', page: 'work', dark: this.dark, title: '移动重复任务', primaryLabel: '取消', secondaryLabel: '',
+          onPrimary: () => { this.closeOverlays(); }, onDismiss: () => { this.closeOverlays(); },
+          body: () => { this.seriesChoices() } })
+      }
+      if (this.confirming !== undefined && this.chooseDate) {
+        QhDatePickerDialog({ dark: this.dark, initialDate: this.today, title: '选择重复实例的原日期', allowClear: false,
+          onDismiss: () => { this.closeOverlays(); }, onSelect: (date: string) => { this.moveOccurrence(date); } })
       }
     }
     .width('100%')

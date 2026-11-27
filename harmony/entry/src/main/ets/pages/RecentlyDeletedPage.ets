@@ -1,3 +1,4 @@
+import { ChildNavigation } from '../components/QhChildNavigation';
 import { qhAppearance, qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { QhTopBar } from '../components/QhNavigation';
 import { QhTextButton } from '../components/QhPrimitives';
@@ -11,10 +12,19 @@ import { subscribeTaskChanged, TaskChangeEvent, TaskChangeListener, unsubscribeT
 
 @ComponentV2
 export struct RecentlyDeletedPage {
+  @Consumer('qhChildNavigation') navigation: ChildNavigation = new ChildNavigation();
+  private dismissTarget: () => void = () => { if (!this.busy) { this.target = undefined; } };
+  @Monitor('target', 'busy')
+  targetChanged(): void {
+    if (this.target || this.busy) { this.navigation.addLayer(this.dismissTarget); }
+    else { this.navigation.removeLayer(this.dismissTarget); }
+  }
+
   @Provider('qhAppearancePage') appearancePage: string = 'trash';
   @Param dark: boolean = false;
   @Event onClose: () => void = () => {};
 
+  private listScroller: Scroller = new Scroller();
   @Local tasks: Task[] = [];
   @Local projects: TaskProject[] = [];
   @Local pendingCount: number = 0;
@@ -37,6 +47,7 @@ export struct RecentlyDeletedPage {
   }
 
   aboutToDisappear(): void {
+    this.navigation.removeLayer(this.dismissTarget);
     unsubscribeTaskChanged(this.listener);
   }
 
@@ -152,6 +163,11 @@ export struct RecentlyDeletedPage {
       }, (project: TaskProject) => project.id)
       QhTextButton({ label: '取消', dark: this.dark, onTap: () => { this.target = undefined; } })
     }.width('100%').padding(QhSpacing.md).alignItems(HorizontalAlign.Start)
+      .onSizeChange((_previous, current) => {
+        if (this.target && Number(current.height) > 0) {
+          this.listScroller.scrollEdge(qhOrder('trash')[0] === 'dest' ? Edge.Top : Edge.Bottom);
+        }
+      })
       .backgroundColor(qhColors(this.dark).surface).borderRadius(qhRole('trash', 'card').radius)
   }
 
@@ -178,9 +194,9 @@ export struct RecentlyDeletedPage {
       Column() {
         QhTopBar({
           title: '最近删除', dark: this.dark, showBack: true, showSearch: false, showMore: false,
-          onBack: this.onClose
+          onBack: () => { if (this.target) { this.dismissTarget(); } else if (!this.busy) { this.onClose(); } }
         })
-        Scroll() {
+        Scroll(this.listScroller) {
           Column({ space: qhRole('trash', 'card').gap }) {
             if (this.status.length > 0) {
               Text(this.status).fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).primary)
@@ -203,16 +219,14 @@ export struct RecentlyDeletedPage {
               Text(this.loading ? '正在读取最近删除…' : '没有最近删除的任务。')
                 .fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).mutedStrong)
             }
-            if (this.target !== undefined) {
-              this.targetPicker(this.target)
-            } else {
+            if (this.target !== undefined && qhOrder('trash')[0] === 'dest') { this.targetPicker(this.target) }
             ForEach(this.tasks.slice(0, this.limit), (task: Task) => {
               this.deletedRow(task)
             }, (task: Task) => `${task.id}-${task.deletedAt}-${task.version}`)
             if (this.tasks.length > this.limit) {
               QhTextButton({ label: '显示更多', dark: this.dark, onTap: () => { this.limit += 50; } })
             }
-            }
+            if (this.target !== undefined && qhOrder('trash')[0] !== 'dest') { this.targetPicker(this.target) }
           }
           .width('100%').alignItems(HorizontalAlign.Start).padding(QhSpacing.md)
         }

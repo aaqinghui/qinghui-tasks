@@ -1,9 +1,9 @@
+import { ExternalCalendarEvent } from '../data/ExternalCalendarModels';
 import { appearanceYearColumns } from '../theme/AppearanceLayouts';
 import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import {
   QhBorder,
   QhMotion,
-  QhRadius,
   QhSpacing,
   QhType,
   QhWeights,
@@ -20,7 +20,6 @@ import {
   CalendarYearMonth
 } from '../data/CalendarViewLogic';
 import { Task, TaskCategory } from '../data/TaskModels';
-import { QhEmptyState } from './QhBusiness';
 
 @ComponentV2
 export struct QhCalendarYearView {
@@ -33,6 +32,7 @@ export struct QhCalendarYearView {
       ? '1fr 1fr' : '1fr 1fr 1fr';
   }
   @Param tasks: Task[] = [];
+  @Param externalEvents: ExternalCalendarEvent[] = [];
   @Param categories: TaskCategory[] = [];
   @Param selectedDate: string = '';
   @Param today: string = '';
@@ -50,7 +50,7 @@ export struct QhCalendarYearView {
 
   @Computed
   get yearData(): CalendarYearData {
-    return buildCalendarYear(this.tasks, this.yearNumber(), this.categoryId, true);
+    return buildCalendarYear(this.tasks, this.yearNumber(), this.categoryId, true, this.externalEvents);
   }
 
   private monthCells(month: CalendarYearMonth): string[] {

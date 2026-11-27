@@ -60,6 +60,7 @@ export struct CalendarWorkspace {
     (date: string, time: string) => {};
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
   @Event onToggleTask: (task: Task) => void = (task: Task) => {};
+  @Event onQuickActions: (task: Task) => void = (_task: Task) => {};
   @Event onSkipTask: (task: Task) => void = (task: Task) => {};
   @Event onCloseExpanded: () => void = () => {};
   @Event onRetryExternal: () => void = () => {};
@@ -94,6 +95,7 @@ export struct CalendarWorkspace {
       onToggleTask: (task: Task) => {
         this.onToggleTask(task);
       },
+      onQuickActions: this.onQuickActions,
       onSkipTask: (task: Task) => {
         this.onSkipTask(task);
       },
@@ -169,6 +171,7 @@ export struct CalendarWorkspace {
       onToggleTask: (task: Task) => {
         this.onToggleTask(task);
       },
+      onQuickActions: this.onQuickActions,
       onSkipTask: (task: Task) => {
         this.onSkipTask(task);
       },
@@ -220,6 +223,7 @@ export struct CalendarWorkspace {
       onToggleTask: (task: Task) => {
         this.onToggleTask(task);
       },
+      onQuickActions: this.onQuickActions,
       onSkipTask: (task: Task) => {
         this.onSkipTask(task);
       },
@@ -230,6 +234,7 @@ export struct CalendarWorkspace {
   @Builder
   yearView() {
     QhCalendarYearView({
+      externalEvents: this.externalEvents,
       largeFont: this.largeFont,
       tasks: this.tasks,
       categories: this.categories,

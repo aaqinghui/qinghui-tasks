@@ -39,6 +39,7 @@ export struct QhCalendarListView {
   @Event onAddTask: (date: string) => void = (date: string) => {};
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
   @Event onToggleTask: (task: Task) => void = (task: Task) => {};
+  @Event onQuickActions: (task: Task) => void = (_task: Task) => {};
   @Event onSkipTask: (task: Task) => void = (task: Task) => {};
   @Event onOpenExternalEvent: (event: ExternalCalendarEvent) => void =
     (event: ExternalCalendarEvent) => {};
@@ -237,6 +238,7 @@ export struct QhCalendarListView {
         .backgroundColor(qhColors(this.dark).line)
       ForEach(this.taskGroup(date).tasks, (task: Task) => {
         QhTaskRow({
+          onQuickActions: () => { this.onQuickActions(task); },
           task: task,
           categories: this.categories,
           today: this.today,
@@ -291,6 +293,7 @@ export struct QhCalendarListView {
         Column() {
           ForEach(this.listData.completed, (task: Task, index: number) => {
             QhTaskRow({
+              onQuickActions: () => { this.onQuickActions(task); },
               task: task,
               categories: this.categories,
               today: this.today,

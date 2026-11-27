@@ -1,4 +1,4 @@
-import { QhModalBackdrop } from './QhModalBackdrop';
+import { QhFormHost } from './QhFormHost';
 import { QhCaretDocument } from './QhCaretDocument';
 import { QhChecklistSheet } from './QhChecklistSheet';
 import { appearanceInlineField } from '../theme/AppearanceLayouts';
@@ -6,8 +6,6 @@ import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { uiAppearance } from '@kit.ArkUI';
 import {
   QhControl,
-  QhMotion,
-  QhRadius,
   QhSpacing,
   QhType,
   QhWeights,
@@ -19,7 +17,7 @@ import { formatLongDate, makeNewTask, todayIso } from '../data/TaskLogic';
 import {
   ChecklistItem,
   encodeChecklistItems,
-  encodeReminderTimes,
+  encodeReminderTimes
 } from '../data/TaskJson';
 import {
   ParsedQuickAdd,
@@ -32,8 +30,7 @@ import { QuickAddDateTimeSheet } from './QuickAddDateTimeSheet';
 import { QhIcon } from './QhIcon';
 import { QhDatePickerDialog, QhTimePickerDialog } from './QhPickers';
 import {
-  QhButton,
-  QhIconButton,
+  QhButton
 } from './QhPrimitives';
 
 @ComponentV2
@@ -104,7 +101,7 @@ export struct TaskQuickAddSheet {
   aboutToAppear(): void {
     this.onBindBack(() => { this.back(); });
     try {
-      this.largeFont = uiAppearance.getFontScale() >= 1.4;
+      this.largeFont = uiAppearance.getFontScale() >= 1.5;
     } catch (error) {
       this.largeFont = false;
     }
@@ -483,7 +480,7 @@ export struct TaskQuickAddSheet {
         .alignItems(HorizontalAlign.Start)
       }
       .width('100%')
-      .constraintSize({ maxHeight: '65%' })
+      .flexShrink(1)
       Column({ space: qhRole('today', 'sheet').gap }) {
         if (this.inlineAdd()) {
           Row({ space: QhSpacing.xs }) {
@@ -506,6 +503,7 @@ export struct TaskQuickAddSheet {
       .padding({ left: 14, right: 16, top: 4, bottom: 10 })
     }
     .width('100%')
+    .constraintSize({ maxHeight: this.largeFont ? 740 : 560 })
     .backgroundColor(qhColors(this.dark).surface)
     .borderRadius({ topLeft: qhRole('today', 'sheet').radius, topRight: qhRole('today', 'sheet').radius })
     .onAreaChange((_old: Area, area: Area) => { this.panelWidth = Number(area.width); })
@@ -522,8 +520,8 @@ export struct TaskQuickAddSheet {
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      QhModalBackdrop({ dark: this.dark, onDismiss: this.onClose })
-      this.sheetPanel()
+      QhFormHost({ presentation: 'sheet', dismissOnBackdrop: true, page: 'today', dark: this.dark, customPanel: true,
+        onDismiss: this.onClose, body: () => { this.sheetPanel() } })
       if (this.showChecklistEditor) {
         QhChecklistSheet({ items: this.checklistItems, dark: this.dark, onClose: () => { this.showChecklistEditor = false; },
           onApply: (items: ChecklistItem[]) => { this.checklistItems = items; this.showChecklistEditor = false; } })
@@ -632,11 +630,6 @@ export struct TaskQuickAddSheet {
     }
     .width('100%')
     .height('100%')
-    .transition(
-      TransitionEffect.OPACITY
-        .combine(TransitionEffect.translate({ y: 40 }))
-        .animation({ duration: QhMotion.sheetMs, curve: Curve.FastOutSlowIn })
-    )
   }
 }
 
@@ -677,6 +670,7 @@ struct QuickAddToolButton {
     .padding({ left: 8, right: 8 })
     .alignItems(VerticalAlign.Center)
     .backgroundColor(qhColors(this.dark).transparent)
+    .id(this.icon === 'calendar' ? 'quick-schedule-trigger' : 'quick-tool-' + this.icon)
     .onClick(() => {
       this.onTap();
     })

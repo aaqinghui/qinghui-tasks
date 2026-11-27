@@ -1,13 +1,15 @@
+import { QhFormHost } from '../components/QhFormHost';
+import { S3SettingsPage } from './S3SettingsPage';
+import { SiyuanConnection, SiyuanConnectionFields } from './SiyuanSettingsPage';
 import { QhAppearanceScope } from '../components/QhAppearanceScope';
 import { qhAppearance, qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { OrganizerKind } from '../data/OrganizerModels';
 import { common } from '@kit.AbilityKit';
 import { QhBorder, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
-import { QhTopBar, QhSegmented } from '../components/QhNavigation';
+import { QhSegmented } from '../components/QhNavigation';
 import {
   QhButton,
   QhDivider,
-  QhIconButton,
   QhSwitch,
   QhTextButton,
   QhTextField
@@ -60,11 +62,10 @@ import { BackgroundSyncScheduler } from '../workscheduler/BackgroundSyncSchedule
 export struct SyncSettingsPage {
   @Provider('qhAppearancePage') appearancePage: string = 'sync';
   @Param dark: boolean = false;
-  @Param modal: boolean = false;
-  @Param section: string = 'sync';
-  @Event onNavigate: (name: string) => void = (name: string) => {};
+  @Param entry: string = 'sync';
+  @Local section: string = 'sync';
+  @Local siyuan: SiyuanConnection = new SiyuanConnection();
   @Event onClose: () => void = () => {};
-  @Event onOpenS3: () => void = () => {};
   @Local account: SyncAccount | undefined = undefined;
   @Local serverUrl: string = '';
   @Local email: string = '';
@@ -83,9 +84,6 @@ export struct SyncSettingsPage {
   @Local pendingAuthInput: AuthFormInput | undefined = undefined;
   @Local switchConfirmOpen: boolean = false;
   @Local logoutConfirmOpen: boolean = false;
-  @Local conflictActionOpen: boolean = false;
-  @Local conflictTaskId: string = '';
-  @Local conflictKeepLocal: boolean = false;
   @Local recoveryHint: string = '';
   @Local backupBusy: boolean = false;
   @Local backupAction: string = '';
@@ -119,6 +117,7 @@ export struct SyncSettingsPage {
   };
 
   aboutToAppear(): void {
+    this.section = this.entry;
     SyncEngine.shared().subscribe(this.syncListener);
     this.initialize();
   }
@@ -146,6 +145,7 @@ export struct SyncSettingsPage {
     this.account = state.account;
     this.authenticated = state.authenticated;
     this.showAuthForm = !state.authenticated;
+    this.reloadSiyuan();
     this.recoveryHint = state.tokenRecoveryError;
     if (state.account !== undefined) {
       this.email = state.account.email;
@@ -458,6 +458,7 @@ export struct SyncSettingsPage {
     this.statusMessage = result.outcome.message;
     this.statusTone = this.toneForStatus(result.outcome.status);
     this.refreshAccount();
+    this.reloadSiyuan();
     this.refreshBackgroundSyncStatus(true);
     this.loadLocalState();
   }
@@ -521,6 +522,7 @@ export struct SyncSettingsPage {
       this.conflicts = [];
       this.statusMessage = result.outcome.message;
       this.statusTone = 'success';
+      this.reloadSiyuan();
       this.refreshBackgroundSyncStatus(false);
     } catch (error) {
       this.showError(error);
@@ -529,28 +531,18 @@ export struct SyncSettingsPage {
     }
   }
 
-  private requestConflictResolution(taskId: string, keepLocal: boolean): void {
-    this.conflictTaskId = taskId;
-    this.conflictKeepLocal = keepLocal;
-    this.conflictActionOpen = true;
-  }
-
-  private async applyConflictResolution(): Promise<void> {
-    this.conflictActionOpen = false;
-    if (this.busy || this.conflictTaskId.length === 0) {
-      return;
-    }
+  private async requestConflictResolution(taskId: string, keepLocal: boolean): Promise<void> {
+    if (this.busy) { return; }
     this.busy = true;
-    this.statusMessage = this.conflictKeepLocal ? '正在保留本机版本…' : '正在采用远端版本…';
+    this.statusMessage = keepLocal ? '正在保留本机版本…' : '正在采用远端版本…';
     this.statusTone = 'primary';
     try {
       const outcome = await SyncEngine.shared().resolveConflict(
-        this.conflictTaskId,
-        this.conflictKeepLocal
+        taskId,
+        keepLocal
       );
       this.statusMessage = outcome.message;
       this.statusTone = this.toneForStatus(outcome.status);
-      this.conflictTaskId = '';
       await this.loadLocalState();
     } catch (error) {
       this.showError(error);
@@ -674,7 +666,7 @@ export struct SyncSettingsPage {
             label: '登录',
             dark: this.dark,
             onTap: () => {
-              if (this.section === 'sync') { this.onNavigate('account'); } else { this.openLoginForm(); }
+              if (this.section === 'sync') { this.section = 'account'; } else { this.openLoginForm(); }
             }
           })
         }
@@ -890,19 +882,7 @@ export struct SyncSettingsPage {
             }
           })
         }
-        QhButton({
-          label: this.busy
-            ? '请稍候'
-            : (this.formMode === AuthFormMode.register ? '注册并同步' : '登录并同步'),
-          tone: 'primary',
-          dark: this.dark,
-          isEnabled: !this.busy,
-          loading: this.busy,
-          stretch: true,
-          onTap: () => {
-            this.submitAuth(false);
-          }
-        })
+
       }
       .width('100%')
       .padding(QhSpacing.md)
@@ -1028,7 +1008,7 @@ export struct SyncSettingsPage {
     .backgroundColor(qhColors(this.dark).surface)
     .borderRadius(qhRole('sync', 'card').radius)
     .onClick(() => {
-      this.onOpenS3();
+      this.section = 's3';
     })
     .accessibilityText('S3 兼容存储')
   }
@@ -1036,20 +1016,6 @@ export struct SyncSettingsPage {
   @Builder
   conflictSection() {
     Column({ space: QhSpacing.sm }) {
-      Row({ space: QhSpacing.xs }) {
-        Text('同步冲突')
-          .layoutWeight(1)
-          .fontSize(QhType.titleMediumSize)
-          .fontWeight(QhWeights.semibold)
-          .fontColor(qhColors(this.dark).ink)
-        Text(`${this.conflicts.length}`)
-          .fontSize(QhType.labelLargeSize)
-          .fontWeight(QhWeights.semibold)
-          .fontColor(this.conflicts.length > 0
-            ? qhColors(this.dark).highRed
-            : qhColors(this.dark).muted)
-      }
-      .width('100%')
       if (this.conflicts.length === 0) {
         QhEmptyState({
           dark: this.dark,
@@ -1175,24 +1141,6 @@ export struct SyncSettingsPage {
           this.confirmLogout();
         }
       })
-    } else if (this.conflictActionOpen) {
-      QhDialog({
-        dark: this.dark,
-        page: 'conflict',
-        title: this.conflictKeepLocal ? '保留本机版本？' : '采用远端版本？',
-        body: this.conflictKeepLocal
-          ? '本机修改会保留，并以下一个服务器版本重新推送。'
-          : '本机未同步修改会被远端版本替换。操作后仍会继续同步。',
-        confirmLabel: this.conflictKeepLocal ? '保留本机' : '采用远端',
-        cancelLabel: '取消',
-        onCancel: () => {
-          this.conflictActionOpen = false;
-          this.conflictTaskId = '';
-        },
-        onConfirm: () => {
-          this.applyConflictResolution();
-        }
-      })
     } else if (this.backupConfirmOpen) {
       QhDialog({
         dark: this.dark,
@@ -1212,99 +1160,82 @@ export struct SyncSettingsPage {
     }
   }
 
-  build() {
-    Stack({ alignContent: Alignment.Center }) {
-      Column() {
-        if (this.modal) {
-          Row({ space: QhSpacing.xs }) {
-            Text('同步与备份')
-              .layoutWeight(1)
-              .textAlign(qhAppearance('sync').layout('title') === 'centre' ? TextAlign.Center : TextAlign.Start)
-              .fontSize(QhType.titleLargeSize)
-              .lineHeight(QhType.titleLargeLine)
-              .fontWeight(QhWeights.bold)
-              .fontColor(qhColors(this.dark).ink)
-            QhIconButton({
-              icon: 'close',
-              label: '关闭同步与备份',
-              dark: this.dark,
-              onTap: () => {
-                this.onClose();
-              }
-            })
-          }
-          .width('100%')
-          .height(56)
-          .padding({ left: QhSpacing.md, right: QhSpacing.xs })
-          .alignItems(VerticalAlign.Center)
-          Row()
-            .width('100%')
-            .height(QhBorder.hairline)
-            .backgroundColor(qhColors(this.dark).line)
-        } else {
-          QhTopBar({
-            title: this.section === 'account' ? '清辉服务器' : (this.section === 'conflicts' ? '同步冲突' : '同步与备份'),
-            dark: this.dark,
-            showBack: true,
-            showSearch: false,
-            showMore: false,
-            boldTitle: true,
-            onBack: () => {
-              this.onClose();
-            }
-          })
-        }
-        Scroll() {
-          Column({ space: qhRole('sync', 'card').gap }) {
-            if (this.section === 'account') {
-              QhAppearanceScope({ page: 'account' }) { this.accountArea() }
-            } else if (this.section === 'conflicts') {
-              QhAppearanceScope({ page: 'conflict' }) { this.conflictSection() }
-            } else {
-              ForEach(qhOrder('sync'), (slot: string) => {
-                if (slot === 'status') {
-                  this.statusCard()
-                } else if (slot === 'providers') {
-                  this.settingsSectionTitle('数据来源')
-                  QhButton({ label: '清辉服务器', tone: 'secondary', dark: this.dark, stretch: true,
-                    onTap: () => { this.onNavigate('account'); } })
-                  QhButton({ label: '思源兼容同步', tone: 'secondary', dark: this.dark, stretch: true,
-                    onTap: () => { this.onNavigate('siyuan'); } })
-                  this.s3Row()
-                } else {
-                  QhButton({ label: `同步冲突（${this.conflicts.length}）`, tone: 'secondary', dark: this.dark, stretch: true,
-                    onTap: () => { this.onNavigate('conflicts'); } })
-                  QhAppearanceScope({ page: 'backup' }) { this.backupSection() }
-                }
-              }, (slot: string) => slot)
-            }
-          }
-          .width('100%')
-          .padding({
-            left: QhSpacing.md,
-            right: QhSpacing.md,
-            top: QhSpacing.xs,
-            bottom: QhSpacing.xxl
-          })
-          .alignItems(HorizontalAlign.Start)
-        }
-        .layoutWeight(1)
-        .width('100%')
-        .align(Alignment.TopStart)
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
-      }
-      .width('100%')
-      .height('100%')
-      .backgroundColor(this.modal
-        ? qhColors(this.dark).surface
-        : qhColors(this.dark).canvas)
-      if (this.switchConfirmOpen || this.logoutConfirmOpen ||
-        this.conflictActionOpen || this.backupConfirmOpen) {
-        this.dialogs()
-      }
+  private closeSection(): void {
+    if (this.section === this.entry) { this.onClose(); } else { this.section = this.entry; }
+  }
+
+  private reloadSiyuan(): void {
+    const context = this.getUIContext().getHostContext();
+    if (this.entry === 'sync' && context !== undefined) { this.siyuan.load(context as common.UIAbilityContext); }
+  }
+
+  private async saveAndSync(): Promise<void> {
+    if (this.siyuan.address.trim()) {
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      if (!await this.siyuan.run(context, this.authenticated ? 'save' : 'sync')) { return; }
     }
-    .width('100%')
-    .height('100%')
+    if (this.authenticated) {
+      await this.manualSync();
+    } else if (!this.siyuan.address.trim()) {
+      this.statusTone = 'warning';
+      this.statusMessage = '请配置清辉服务器或思源连接后再同步。';
+    }
+  }
+
+  @Builder
+  providers() {
+    QhButton({ label: this.authenticated ? '管理清辉服务器' : '配置清辉服务器', tone: 'secondary',
+      dark: this.dark, stretch: true, onTap: () => { this.section = 'account'; } })
+    SiyuanConnectionFields({ connection: this.siyuan, dark: this.dark })
+    this.s3Row()
+  }
+
+  @Builder
+  syncFields() {
+    ForEach(qhOrder('sync'), (slot: string) => {
+      if (slot === 'status') {
+        this.statusCard()
+      } else if (slot === 'providers') {
+        this.providers()
+      } else {
+        QhAppearanceScope({ page: 'backup' }) { this.backupSection() }
+        if (this.conflicts.length > 0) {
+          QhTextButton({ label: `处理同步冲突（${this.conflicts.length}）`, dark: this.dark,
+            onTap: () => { this.section = 'conflicts'; } })
+        }
+      }
+    }, (slot: string) => slot)
+  }
+
+  @Builder
+  accountFields() {
+    QhAppearanceScope({ page: 'account' }) { this.accountArea() }
+    if (this.statusMessage) {
+      Text(this.statusMessage).width('100%').fontSize(QhType.bodySmallSize).fontColor(this.statusColor())
+    }
+  }
+
+  build() {
+    if (this.switchConfirmOpen || this.logoutConfirmOpen || this.backupConfirmOpen) {
+      this.dialogs()
+    } else if (this.section === 's3') {
+      S3SettingsPage({ dark: this.dark, onClose: () => { this.closeSection(); } })
+    } else if (this.section === 'account') {
+      QhFormHost({ presentation: 'dialog', page: 'account', title: '清辉服务器', dark: this.dark,
+        primaryLabel: this.showAuthForm ? (this.formMode === AuthFormMode.register ? '注册并同步' : '登录并同步') : '完成',
+        primaryEnabled: !this.busy && (!this.showAuthForm || !validateAuthForm(this.formMode, this.formInput()).hasError()),
+        secondaryLabel: '取消', onPrimary: () => {
+          if (this.showAuthForm) { this.submitAuth(); } else { this.closeSection(); }
+        }, onDismiss: () => { this.closeSection(); }, body: () => { this.accountFields() } })
+    } else if (this.section === 'conflicts') {
+      QhFormHost({ presentation: 'dialog', page: 'conflict', title: `同步冲突（${this.conflicts.length}）`, dark: this.dark,
+        primaryLabel: '完成', secondaryLabel: '', onPrimary: () => { this.closeSection(); }, onDismiss: () => { this.closeSection(); },
+        body: () => { this.conflictSection() } })
+    } else {
+      QhFormHost({ presentation: 'dialog', page: 'sync', title: '同步与备份', dark: this.dark, secondaryLabel: '关闭',
+        primaryLabel: this.busy || this.siyuan.busy ? '同步中…' : '保存并同步',
+        primaryEnabled: !this.busy && !this.siyuan.busy, onPrimary: () => { this.saveAndSync(); },
+        onDismiss: () => { this.closeSection(); }, body: () => { this.syncFields() } })
+    }
   }
 }

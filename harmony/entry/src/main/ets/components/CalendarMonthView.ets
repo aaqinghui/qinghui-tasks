@@ -49,6 +49,7 @@ export struct CalendarMonthView {
   @Event onAddTask: (date: string) => void = (date: string) => {};
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
   @Event onToggleTask: (task: Task) => void = (task: Task) => {};
+  @Event onQuickActions: (task: Task) => void = (_task: Task) => {};
   @Event onSkipTask: (task: Task) => void = (task: Task) => {};
   @Event onOpenExternalEvent: (event: ExternalCalendarEvent) => void =
     (event: ExternalCalendarEvent) => {};
@@ -131,6 +132,7 @@ export struct CalendarMonthView {
           Column() {
             ForEach(this.monthSnapshot.selectedTasks, (task: Task) => {
               QhTaskRow({
+                onQuickActions: () => { this.onQuickActions(task); },
                 task: task,
                 categories: this.categories,
                 today: this.today,
@@ -212,6 +214,7 @@ export struct CalendarMonthView {
           onToggleTask: (task: Task) => {
             this.onToggleTask(task);
           },
+          onQuickActions: this.onQuickActions,
           onSkipTask: (task: Task) => {
             this.onSkipTask(task);
           },
@@ -229,6 +232,7 @@ export struct CalendarMonthView {
         }.width('100%').height('100%')
       }, (slot: number) => slot.toString())
     }.id('calendar-month-pager').width('100%').height('100%').index(this.monthSlot).loop(true).indicator(false)
+    .disableSwipe(!simple && this.expandedDate.length > 0)
     .displayCount(1).cachedCount(1).onChange((slot: number) => {
       const delta = monthPageDelta(slot, this.monthSlot);
       if (delta !== 0) { this.monthSlot = slot; this.onShiftMonth(delta); }

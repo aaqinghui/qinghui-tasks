@@ -27,7 +27,8 @@ export struct QhSettingsHome {
   @Param account: string = '';
   @Param workspace: string = '';
   @Param dark: boolean = false;
-  @Param largeFont: boolean = false;
+  @Param fontScale: number = 1;
+  @Local gridWidth: number = 0;
   @Event onNavigate: () => void = () => {};
   @Event onOpen: (name: string) => void = (name: string) => {};
 
@@ -35,7 +36,7 @@ export struct QhSettingsHome {
   group(title: string, entries: SettingsItem[]) {
     Column({ space: QhSpacing.sm }) {
       Text(title).fontSize(QhType.titleSmallSize).fontColor(qhColors(this.dark).mutedStrong)
-      GridRow({ columns: this.largeFont ? 2 : entries.length }) {
+      GridRow({ columns: Math.max(1, Math.min(4, entries.length, Math.floor(this.gridWidth / (80 * Math.max(1, this.fontScale))))) }) {
         ForEach(entries, (item: SettingsItem) => {
           GridCol() {
             Column({ space: QhSpacing.xs }) {
@@ -47,7 +48,8 @@ export struct QhSettingsHome {
             .id(`settings-home-${this.profile}-${item.route}`).accessibilityGroup(true).accessibilityText(item.label)
           }
         }, (item: SettingsItem) => item.route)
-      }.width('100%').padding({ top: QhSpacing.sm, bottom: QhSpacing.sm })
+      }.width('100%').onSizeChange((_before, size) => { this.gridWidth = Number(size.width); })
+      .padding({ top: QhSpacing.sm, bottom: QhSpacing.sm })
       .backgroundColor(qhColors(this.dark).surface).borderRadius(qhRole('settings', 'card').radius)
     }.width('100%').alignItems(HorizontalAlign.Start)
   }

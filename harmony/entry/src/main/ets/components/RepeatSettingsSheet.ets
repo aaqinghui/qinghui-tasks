@@ -1,8 +1,7 @@
-import { QhModalBackdrop } from './QhModalBackdrop';
-import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
+import { QhFormHost } from './QhFormHost';
+import { qhRole } from '../theme/AppearanceTheme';
 import {
   QhControl,
-  QhMotion,
   QhRadius,
   QhSpacing,
   QhType,
@@ -227,7 +226,6 @@ export struct RepeatSettingsSheet {
           .fontSize(QhType.bodySmallSize)
           .fontColor(qhColors(this.dark).muted)
       }
-      if (qhAppearance('editor').layout('actions') === 'top') { this.repeatActions() }
       Scroll() {
         Column({ space: QhSpacing.md }) {
           this.sectionLabel('频率')
@@ -382,13 +380,15 @@ export struct RepeatSettingsSheet {
         .width('100%')
         .alignItems(HorizontalAlign.Start)
       }
-      .layoutWeight(1)
+      .layoutWeight(this.ruleType ? 1 : 0)
+      .flexShrink(1)
       .scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring)
-      if (qhAppearance('editor').layout('actions') === 'bottom') { this.repeatActions() }
+      this.repeatActions()
     }
     .width('100%')
-    .height('84%')
+    .height(this.ruleType ? '90%' : undefined)
+    .constraintSize({ maxHeight: this.ruleType ? '90%' : 360 })
     .padding({
       left: QhSpacing.lg,
       right: QhSpacing.lg,
@@ -402,8 +402,8 @@ export struct RepeatSettingsSheet {
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      QhModalBackdrop({ dark: this.dark, onDismiss: this.onClose })
-      this.sheetPanel()
+      QhFormHost({ presentation: 'sheet', dismissOnBackdrop: true, page: this.appearancePage, dark: this.dark, customPanel: true,
+        onDismiss: this.onClose, body: () => { this.sheetPanel() } })
       if (this.showEndDatePicker) {
         Stack({ alignContent: Alignment.Center }) {
           QhDatePickerDialog({
@@ -424,10 +424,5 @@ export struct RepeatSettingsSheet {
     }
     .width('100%')
     .height('100%')
-    .transition(
-      TransitionEffect.OPACITY
-        .combine(TransitionEffect.translate({ y: 40 }))
-        .animation({ duration: QhMotion.sheetMs, curve: Curve.FastOutSlowIn })
-    )
   }
 }

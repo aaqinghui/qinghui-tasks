@@ -1,5 +1,4 @@
 import { QhDialogWindow } from '../components/QhDialogWindow';
-import { SiyuanSettingsPage } from './SiyuanSettingsPage';
 import { bundleManager } from '@kit.AbilityKit';
 import { ChildNavigation } from '../components/QhChildNavigation';
 import { QhInlineSearchBar } from '../components/QhInlineSearchBar';
@@ -16,7 +15,7 @@ import { WeeklyReviewPage } from './WeeklyReviewPage';
 import { BoardEdit } from '../data/TaskBoardLogic';
 import { BoardColumn, BoardColumnsData, OrganizerEntity, OrganizerKind } from '../data/OrganizerModels';
 import { TaskBoardView } from '../components/TaskBoardView';
-import { ListTemplatesPage } from './ListTemplatesPage';
+import { ListTemplatesPage, SaveTemplateDialog } from './ListTemplatesPage';
 import {
   calendarSearchDates,
   CurrentTaskSearchScope,
@@ -60,7 +59,7 @@ import {
 } from '../components/ContextFilterSheet';
 import { TaskListSelection, TaskListView } from '../components/TaskListView';
 import { QhTaskBatchBar } from '../components/QhTaskBatchBar';
-import { ChoiceSheet } from '../components/ChoiceSheet';
+import { QhChoiceDialog } from '../components/QhChoiceDialog';
 import { TASK_MENU_TRIGGER, TASK_SELECTION_HEADING, TaskPageHeader } from '../components/TaskPageHeader';
 import { TaskFilterSheet } from '../components/TaskFilterSheet';
 import { TaskQuickAddSheet } from '../components/TaskQuickAddSheet';
@@ -153,7 +152,6 @@ import { TaskEditorPage } from './TaskEditorPage';
 import { TaskSearchPage } from './TaskSearchPage';
 import { TaskManagementPage } from './TaskManagementPage';
 import { CompletedArchivePage } from './CompletedArchivePage';
-import { S3SettingsPage } from './S3SettingsPage';
 import { ExternalCalendarPage } from './ExternalCalendarPage';
 import { SyncEngine, SyncStatusListener } from '../data/SyncEngine';
 import { SyncOutcome, SyncTaskStatus } from '../data/HttpSyncModels';
@@ -228,6 +226,7 @@ struct Index {
   private readonly taskChangeListener: TaskChangeListener =
     (event: TaskChangeEvent): void => {
       if (event.reason === 'account-data-cleared') {
+        this.quickActionTask = undefined;
         this.resetTaskSelection();
         this.managerOrigin = undefined;
         this.searchJump = undefined;
@@ -319,7 +318,7 @@ struct Index {
       if (this.appTextSize !== AppTextSize.standard) { this.applyAppTextSize(this.appTextSize); }
     }
   };
-  private systemFontBaseScale: number = 1;
+  @Local systemFontBaseScale: number = 1;
   private appFontMultiplier: number = 1;
   private systemFontBaseReady: boolean = false;
   @Local dark: boolean = false;
@@ -396,7 +395,7 @@ struct Index {
   @Local calendarViewMode: string = CalendarViewMode.month;
   @Local calendarMonthStyle: string = CalendarMonthStyle.schedule;
   @Local calendarWeekGrid: boolean = true;
-  @Local calendarCategoryId: string = 'all';
+  @Local calendarCategoryIds: string[] = [];
   @Local calendarProjectId: string = 'all';
   @Local calendarTagId: string = 'all';
   @Local calendarDatePickerOpen: boolean = false;
@@ -421,6 +420,7 @@ struct Index {
   @Local boardLayouts: OrganizerEntity[] = [];
   @Local boardShownFor: string = '';
   @Local boardDismissal: number = 0;
+  @Local saveTemplateProject: TaskProject | undefined = undefined;
   @Local boardOverlayOpen: boolean = false;
   private pendingBoardUndo: BoardEdit | undefined = undefined;
   @Local planningDismissal: number = 0;
@@ -816,7 +816,7 @@ struct Index {
       const savedView = await AppPreferences.shared().getCalendarView();
       const savedDate = await AppPreferences.shared().getCalendarSelectedDate();
       const savedStyle = await AppPreferences.shared().getCalendarMonthStyle();
-      const savedCategory = await AppPreferences.shared().getCalendarCategory();
+      const savedCategories = await AppPreferences.shared().getCalendarCategories();
       const savedProject = await AppPreferences.shared().getCalendarProject();
       const savedTag = await AppPreferences.shared().getCalendarTag();
       const savedWeekGrid = await AppPreferences.shared().getCalendarWeekGrid();
@@ -827,7 +827,7 @@ struct Index {
         ? savedStyle
         : CalendarMonthStyle.schedule;
       this.calendarWeekGrid = savedWeekGrid;
-      this.calendarCategoryId = savedCategory.length > 0 ? savedCategory : 'all';
+      this.calendarCategoryIds = savedCategories;
       this.calendarProjectId = savedProject.length > 0 ? savedProject : 'all';
       this.calendarTagId = savedTag.length > 0 ? savedTag : 'all';
       this.matrixCategoryIds = await AppPreferences.shared().getMatrixCategories();
@@ -937,10 +937,8 @@ struct Index {
       this.rememberTaskHome();
     }
     this.reconcileTaskFilter();
-    if (this.calendarCategoryId !== 'all' &&
-      !this.categories.some((category: TaskCategory) => category.id === this.calendarCategoryId)) {
-      this.calendarCategoryId = 'all';
-    }
+    this.calendarCategoryIds = this.calendarCategoryIds.filter((id: string) =>
+      this.categories.some((category: TaskCategory) => category.id === id));
     if (this.calendarProjectId !== 'all' &&
       !this.projects.some((project: TaskProject) => project.id === this.calendarProjectId)) {
       this.calendarProjectId = 'all';
@@ -1050,7 +1048,6 @@ struct Index {
 
   private openTaskSortSheet(): void {
     this.taskSortSheetOpen = true;
-    requestQhFocus(this.getUIContext(), TASK_SORT_HEADING);
   }
 
   private closeTaskSortSheet(): void {
@@ -1377,7 +1374,7 @@ struct Index {
   }
 
   private calendarFilterActive(): boolean {
-    return this.calendarCategoryId !== 'all' ||
+    return this.calendarCategoryIds.length > 0 ||
       this.calendarProjectId !== 'all' ||
       this.calendarTagId !== 'all';
   }
@@ -1442,13 +1439,11 @@ struct Index {
 
   private applyContextFilter(selection: ContextFilterSelection): void {
     if (this.contextFilterTarget === MainSection.calendar) {
-      this.calendarCategoryId = selection.categoryIds.length > 0
-        ? selection.categoryIds[0]
-        : 'all';
+      this.calendarCategoryIds = selection.categoryIds.slice();
       this.calendarProjectId = selection.projectId;
       this.calendarTagId = selection.tagId;
       this.calendarExpandedDate = '';
-      AppPreferences.shared().setCalendarCategory(this.calendarCategoryId).catch(() => {
+      AppPreferences.shared().setCalendarCategories(this.calendarCategoryIds).catch(() => {
         console.error('QH calendar category preference save failed');
       });
       AppPreferences.shared().setCalendarProject(this.calendarProjectId).catch(() => {
@@ -1872,7 +1867,8 @@ struct Index {
   }
 
   private calendarVisibleTasks(): Task[] {
-    return filterTaskListsAndTags(this.tasks, this.calendarProjectId, this.calendarTagId);
+    return filterMatrixTasksByCategories(filterTaskListsAndTags(this.tasks, this.calendarProjectId, this.calendarTagId),
+      this.calendarCategoryIds);
   }
 
   private calendarPendingCount(): number {
@@ -1880,16 +1876,8 @@ struct Index {
       this.calendarVisibleTasks(),
       this.calendarViewMode,
       this.calendarSelectedDate,
-      this.calendarCategoryId
+      'all'
     );
-  }
-
-  private changeCalendarCategory(categoryId: string): void {
-    this.calendarCategoryId = categoryId;
-    this.calendarExpandedDate = '';
-    AppPreferences.shared().setCalendarCategory(categoryId).catch(() => {
-      console.error('QH calendar category preference save failed');
-    });
   }
 
   private shiftCalendarMonth(delta: number): void {
@@ -2110,11 +2098,11 @@ struct Index {
       const dates = calendarSearchDates(this.calendarViewMode, this.calendarSelectedDate, this.calendarMonth, focusedDay);
       const projectId = this.calendarProjectId;
       const tagId = this.calendarTagId;
-      const categoryId = this.calendarCategoryId;
+      const categoryIds = this.calendarCategoryIds.slice();
       const calendarWindow = new ExternalEventWindow(dates[0] ?? '', dates[dates.length - 1] ?? '');
       return new CurrentTaskSearchScope((tasks: Task[]): Task[] =>
-        projectCalendarSearchTasks(filterTaskListsAndTags(tasks, projectId, tagId),
-          dates, categoryId, completedMode === CompletedTasksMode.hide), undefined, calendarWindow);
+        projectCalendarSearchTasks(filterMatrixTasksByCategories(filterTaskListsAndTags(tasks, projectId, tagId), categoryIds),
+          dates, 'all', completedMode === CompletedTasksMode.hide), undefined, calendarWindow);
     }
     if (this.activeSection === MainSection.matrix) {
       const projectId = this.matrixProjectId;
@@ -2287,6 +2275,7 @@ struct Index {
         if (this.showingBoard()) {
           TaskBoardView({
             data: this.viewData, columns: this.visibleBoardColumns(), revision: this.listRevision,
+            categories: this.categories, tags: this.tags,
             generation: this.taskListGeneration, today: todayIso(), dark: this.dark, largeFont: this.largeFont, dismiss: this.boardDismissal,
             onOpenTask: (task: Task) => { this.openEditor(task); },
             onMoved: (edit: BoardEdit) => {
@@ -2417,6 +2406,7 @@ struct Index {
   calendarPage() {
     Column() {
       CalendarWorkspace({
+        onQuickActions: (task: Task) => { this.quickActionTask = task; },
         onOpenExternalEvent: (event: ExternalCalendarEvent) => { this.externalDetail = event; },
         pendingCount: this.calendarPendingCount(),
         largeFont: this.largeFont,
@@ -2447,7 +2437,6 @@ struct Index {
         maxTasksPerDay: this.calendarMaxTasks,
         maxTitleChars: this.calendarTitleChars,
         calendarTaskFontScale: CalendarTaskTextSize.fontScale(this.calendarTaskTextSize),
-        categoryId: this.calendarCategoryId,
         expandedDate: this.calendarExpandedDate,
         completedMode: this.completedMode,
         onSelectDate: (date: string) => {
@@ -2501,15 +2490,48 @@ struct Index {
 
 
   @Builder
+  displayPreferences() {
+    SettingsPlaceholderPage({ section: 'appearance', dark: this.dark, themeMode: this.themeMode,
+      themePalette: this.themePalette, appTextSize: this.appTextSize, dynamicColor: this.dynamicColor,
+      onThemeModeChange: (mode: string) => {
+        this.changeThemeMode(mode);
+      },
+      onThemePaletteChange: (palette: string) => {
+        this.changeThemePalette(palette);
+      },
+      onAppTextSizeChange: (size: string) => {
+        this.changeAppTextSize(size);
+      },
+      onDynamicColorChange: (enabled: boolean) => {
+        if (enabled && !this.systemAccent()) { this.showSnackbar('此设备暂时无法读取系统强调色', '', ''); return; }
+        this.applyAppearanceRules(this.appliedAppearance, this.themeMode, this.themePalette, enabled);
+      }
+    })
+  }
+
+  @Builder
   settingsHome(profile: boolean) {
-    QhSettingsHome({ profile: profile, dark: this.dark, largeFont: this.largeFont, account: this.accountLabel, workspace: this.workspaceLabel,
+    QhSettingsHome({ profile: profile, dark: this.dark, fontScale: this.systemFontBaseScale * AppTextSize.scale(this.appTextSize), account: this.accountLabel, workspace: this.workspaceLabel,
       onNavigate: () => { if (profile) { this.drawerOpen = true; } else { this.pathStack.pop(); } },
       onOpen: (route: string) => {
         if (route === 'about') { this.showAbout(); return; }
+        if (route === 'sync' || route === 'account') {
+          this.settingsFormTrigger = `settings-home-${profile}-${route}`;
+          this.settingsForm = route;
+          return;
+        }
         this.pathStack.pushPathByName(route, '', () => {
           requestQhFocus(this.getUIContext(), `settings-home-${profile}-${route}`);
         }, true);
       } })
+  }
+
+  @Local settingsForm: string = '';
+  private settingsFormTrigger: string = '';
+
+  private closeSettingsForm(): void {
+    this.settingsForm = '';
+    if (this.settingsFormTrigger) { requestQhFocus(this.getUIContext(), this.settingsFormTrigger); }
   }
 
   private noticeWindow: QhDialogWindow = new QhDialogWindow();
@@ -2720,7 +2742,7 @@ struct Index {
           namedFilter: this.activeFilterId !== '',
           boardSelected: this.showingBoard(),
           onBoardSelected: (board: boolean) => { this.boardShownFor = board ? this.selectedView.projectId : ''; },
-          onSaveTemplate: () => { this.pathStack.pushPathByName('templates', this.selectedView.projectId, true); },
+          onSaveTemplate: () => { this.saveTemplateProject = this.projects.find((p: TaskProject) => p.id === this.selectedView.projectId); },
           onApplyTemplate: () => { this.pathStack.pushPathByName('templates', '', true); },
           jumpActive: this.searchJumpActive || this.managerOrigin !== undefined,
           backLabel: this.searchJumpActive ? '返回搜索' : '返回筛选器管理',
@@ -2774,7 +2796,8 @@ struct Index {
         if (this.activeSection === MainSection.profile) {
           QhTopBar({ title: '我的', dark: this.dark, showBack: true, showSearch: false, showMore: false, onBack: () => { this.closeTaskSearch(); } })
         }
-        QhInlineSearchBar({ query: this.searchQuery, global: this.searchGlobal, dark: this.dark, largeFont: this.largeFont,
+        QhInlineSearchBar({ query: this.searchQuery, global: this.searchGlobal, dark: this.dark,
+          fontScale: this.systemFontBaseScale * AppTextSize.scale(this.appTextSize),
           calendar: this.activeSection === MainSection.calendar,
           onQueryChange: (value: string) => { this.searchQuery = value; this.searchOffset = 0; this.projectCurrentTaskView(todayIso()); },
           onScopeChange: (global: boolean) => { this.searchGlobal = global; this.searchOffset = 0; this.projectCurrentTaskView(todayIso()); } })
@@ -2900,40 +2923,63 @@ struct Index {
       panel: () => { this.drawerPanel() }, destination: () => { this.homeDestination() } })
   }
 
+  private async deleteQuickActionTask(task: Task): Promise<void> {
+    this.quickActionTask = undefined;
+    try {
+      if (!await TaskRepository.shared().softDeleteTask(task.repeatSeriesId || task.id)) {
+        throw new Error('Task was removed');
+      }
+      await this.reload();
+      this.getUIContext().getPromptAction().showToast({ message: '任务已移至最近删除' });
+    } catch (error) {
+      this.getUIContext().getPromptAction().showToast({ message: '删除失败，请重试' });
+    }
+  }
+
+  @Builder
+  quickActions() {
+    if (this.quickActionTask !== undefined) {
+      TaskQuickActionsSheet({
+        page: this.childNavigation.route === 'completed' ? 'archive' : this.taskAppearancePage(),
+        task: this.quickActionTask,
+        dark: this.dark,
+        onClose: () => {
+          this.quickActionTask = undefined;
+        },
+        onTogglePinned: () => {
+          const task = this.quickActionTask;
+          this.quickActionTask = undefined;
+          if (task !== undefined) {
+            this.toggleTaskPinned(task);
+          }
+        },
+        onEdit: () => {
+          const task = this.quickActionTask;
+          this.quickActionTask = undefined;
+          if (task !== undefined) {
+            if (this.pathStack.size() > 0) { this.openChildTask(task); } else { this.openEditor(task); }
+          }
+        },
+        onDelete: (target: Task) => { this.deleteQuickActionTask(target); },
+        onSkipOccurrence: () => {
+          const task = this.quickActionTask;
+          this.quickActionTask = undefined;
+          if (task !== undefined) {
+            this.skipRepeatOccurrence(task);
+          }
+        }
+      })
+    }
+  }
+
   @Builder
   mainShell() {
     Stack({ alignContent: Alignment.Center }) {
       this.homeWithDrawer()
-      if (this.quickActionTask !== undefined) {
-        TaskQuickActionsSheet({
-          page: this.taskAppearancePage(),
-          task: this.quickActionTask,
-          dark: this.dark,
-          onClose: () => {
-            this.quickActionTask = undefined;
-          },
-          onTogglePinned: () => {
-            const task = this.quickActionTask;
-            this.quickActionTask = undefined;
-            if (task !== undefined) {
-              this.toggleTaskPinned(task);
-            }
-          },
-          onEdit: () => {
-            const task = this.quickActionTask;
-            this.quickActionTask = undefined;
-            if (task !== undefined) {
-              this.openEditor(task);
-            }
-          },
-          onSkipOccurrence: () => {
-            const task = this.quickActionTask;
-            this.quickActionTask = undefined;
-            if (task !== undefined) {
-              this.skipRepeatOccurrence(task);
-            }
-          }
-        })
+      if (this.saveTemplateProject !== undefined) {
+        SaveTemplateDialog({ project: this.saveTemplateProject, tasks: this.tasks, dark: this.dark,
+          onClose: () => { this.saveTemplateProject = undefined; requestQhFocus(this.getUIContext(), TASK_MENU_TRIGGER); },
+          onSaved: () => { this.saveTemplateProject = undefined; this.pathStack.pushPathByName('templates', '', true); } })
       }
       if (this.contextFilterOpen) {
         ContextFilterSheet({
@@ -2944,7 +2990,7 @@ struct Index {
           projects: this.projects,
           tags: this.tags,
           selectedCategoryIds: this.contextFilterTarget === MainSection.calendar
-            ? (this.calendarCategoryId === 'all' ? [] : [this.calendarCategoryId])
+            ? this.calendarCategoryIds
             : this.matrixCategoryIds,
           selectedProjectId: this.contextFilterTarget === MainSection.calendar
             ? this.calendarProjectId
@@ -2952,7 +2998,7 @@ struct Index {
           selectedTagId: this.contextFilterTarget === MainSection.calendar
             ? this.calendarTagId
             : this.matrixTagId,
-          multiCategory: this.contextFilterTarget === MainSection.matrix,
+          showPriority: this.contextFilterTarget === MainSection.matrix,
           selectedPriority: this.contextFilterTarget === MainSection.matrix ? this.matrixPriority : 'all',
           onClose: () => {
             this.closeContextFilter();
@@ -3065,7 +3111,8 @@ struct Index {
                   }
                 } else if (this.snackbarAction === '同步设置') {
                   this.snackbarVisible = false;
-                  this.openSettings();
+                  this.settingsFormTrigger = '';
+                  this.settingsForm = 'sync';
                 } else {
                   this.snackbarVisible = false;
                 }
@@ -3080,9 +3127,9 @@ struct Index {
         .hitTestBehavior(HitTestMode.Transparent)
       }
       if (this.taskSortSheetOpen) {
-        ChoiceSheet({
+        QhChoiceDialog({
           page: this.taskAppearancePage(),
-          title: '排序方式',
+          title: '排序方式', closeLabel: '完成',
           titleFocusId: TASK_SORT_HEADING,
           options: TaskSortMode.labels(),
           selectedIndex: TaskSortMode.values().indexOf(this.taskSortMode),
@@ -3114,7 +3161,7 @@ struct Index {
         .height('100%')
       }
       if (this.batchAction === TaskBatchAction.move) {
-        ChoiceSheet({
+        QhChoiceDialog({
           page: this.taskAppearancePage(),
           title: '移动到清单',
           options: this.batchProjects.map((project: TaskProject) => project.name),
@@ -3232,11 +3279,7 @@ struct Index {
   childContent(name: string, param: Object) {
     if (name === 'settings') {
       this.settingsHome(false)
-    } else if (name === 'sync' || name === 'account' || name === 'conflicts') {
-      SyncSettingsPage({ section: name, dark: this.dark, onClose: () => { this.pathStack.pop(); },
-        onNavigate: (child: string) => { this.pathStack.pushPathByName(child, '', true); },
-        onOpenS3: () => { this.pathStack.pushPathByName('s3', '', true); } })
-    } else if (name === 'appearance' || name === 'tabs' || name === 'monthDisplay' || name === 'completedOptions') {
+    } else if (name === 'tabs' || name === 'monthDisplay' || name === 'completedOptions') {
       SettingsPlaceholderPage({
         section: name,
         dark: this.dark,
@@ -3251,20 +3294,6 @@ struct Index {
         mainSections: this.mainSections,
         onClose: () => {
           this.pathStack.pop();
-        },
-        onOpenAppearance: () => { this.pathStack.pushPathByName('rules', '', true); },
-        onThemeModeChange: (mode: string) => {
-          this.changeThemeMode(mode);
-        },
-        onThemePaletteChange: (palette: string) => {
-          this.changeThemePalette(palette);
-        },
-        onAppTextSizeChange: (size: string) => {
-          this.changeAppTextSize(size);
-        },
-        onDynamicColorChange: (enabled: boolean) => {
-          if (enabled && !this.systemAccent()) { this.showSnackbar('此设备暂时无法读取系统强调色', '', ''); return; }
-          this.applyAppearanceRules(this.appliedAppearance, this.themeMode, this.themePalette, enabled);
         },
         onCompletedModeChange: (mode: string) => {
           this.changeCompletedMode(mode);
@@ -3294,7 +3323,7 @@ struct Index {
           this.openCompletedArchive();
         }
       })
-    } else if (name === 'rules') {
+    } else if (name === 'appearance') {
       AppearancePage({
         dark: this.dark,
         systemDark: this.resolveDark(ThemeMode.system),
@@ -3302,6 +3331,7 @@ struct Index {
         palette: this.themePalette,
         active: this.appliedAppearance,
         onClose: () => { this.pathStack.pop(); },
+        displayContent: () => { this.displayPreferences() },
         onApply: (rules: AppearanceRules): Promise<boolean> => this.applyAppearanceRules(rules)
       })
     } else if (name === 'externalCalendar') {
@@ -3313,8 +3343,7 @@ struct Index {
       })
     } else if (name === 'templates') {
       ListTemplatesPage({
-        dark: this.dark, tasks: this.tasks,
-        sourceProject: this.projects.find((project: TaskProject) => project.id === (param as string)),
+        dark: this.dark,
         onClose: () => { this.pathStack.pop(); },
         onApplied: (project: TaskProject) => {
           while (this.pathStack.size() > 0) { this.pathStack.pop(false); }
@@ -3335,15 +3364,6 @@ struct Index {
           this.showSnackbar('今天的计划已保存', '', '');
         }
       })
-    } else if (name === 'siyuan') {
-      SiyuanSettingsPage({ dark: this.dark, onClose: () => { this.pathStack.pop(); } })
-    } else if (name === 's3') {
-      S3SettingsPage({
-        dark: this.dark,
-        onClose: () => {
-          this.pathStack.pop();
-        }
-      })
     } else if (name === 'management') {
       TaskManagementPage({
         dark: this.dark, hidden: this.hiddenFilters,
@@ -3358,6 +3378,7 @@ struct Index {
     } else if (name === 'completed') {
       CompletedArchivePage({
         dark: this.dark,
+        onQuickActions: (task: Task) => { this.quickActionTask = task; },
         onClose: () => {
           this.closeCompletedArchive();
         },
@@ -3368,7 +3389,8 @@ struct Index {
     }
   }
 
-  build() {
+  @Builder
+  appNavigation() {
     Navigation(this.pathStack) {
       Column() { this.mainShell() }.width('100%').height('100%')
         .accessibilityLevel(this.childNavigation.route ? 'no-hide-descendants' : 'auto')
@@ -3384,5 +3406,16 @@ struct Index {
     .hideToolBar(true)
     .mode(NavigationMode.Stack)
     .navDestination(this.pageMap)
+  }
+
+  build() {
+    Stack() {
+      Column() { this.appNavigation() }.width('100%').height('100%')
+        .accessibilityLevel(this.settingsForm.length > 0 || this.quickActionTask !== undefined ? 'no-hide-descendants' : 'auto')
+      if (this.settingsForm.length > 0) {
+        SyncSettingsPage({ entry: this.settingsForm, dark: this.dark, onClose: () => { this.closeSettingsForm(); } })
+      }
+      this.quickActions()
+    }.width('100%').height('100%')
   }
 }

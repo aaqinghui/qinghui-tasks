@@ -500,19 +500,24 @@ def verify_management() -> dict:
     base.wait_label("新建清单")
     input_editor_name("验收清单")
     base.key_back()
-    base.click_label("保存")
+    base.click_label("创建")
     base.wait_label("验收清单")
     project_id = sql("SELECT id FROM projects WHERE name='验收清单';")
     if not project_id:
         raise AssertionError("project creation did not persist")
     nearest_action("验收清单", "编辑")
-    base.wait_label("重命名清单")
+    base.wait_label("编辑清单")
     input_editor_name("-改", append=True)
     base.key_back()
+    base.click_label("选择清单颜色 #E26D68")
     base.click_label("保存")
     base.wait_label("验收清单-改")
     if not sql("SELECT id FROM projects WHERE name='验收清单-改';"):
         raise AssertionError("project rename did not persist")
+
+    actual_color = sql("SELECT color FROM projects WHERE name='验收清单-改';")
+    if actual_color != "#E26D68":
+        raise AssertionError(f"project edit did not retain its colour: {actual_color}")
 
     base.click_label("分类")
     click_create()
@@ -521,7 +526,7 @@ def verify_management() -> dict:
     base.key_back()
     choose_second_category_color()
     click_category_icon("📊")
-    base.click_label("保存")
+    base.click_label("创建")
     base.wait_label("验收分类")
     category_row = sql(
         "SELECT color || '|' || icon FROM categories WHERE name='验收分类';"
@@ -557,7 +562,7 @@ def verify_management() -> dict:
     base.wait_label("新建标签")
     input_editor_name("验收标签")
     base.key_back()
-    base.click_label("保存")
+    base.click_label("创建")
     base.wait_label("验收标签")
     if sql("SELECT project_id FROM tags WHERE name='验收标签';") != "project-work":
         raise AssertionError("tag was not grouped under work project")

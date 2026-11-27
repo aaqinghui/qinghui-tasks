@@ -368,6 +368,10 @@ export function externalCalendarWindow(
   selectedDate: string,
   month: string
 ): ExternalEventWindow {
+  if (mode === CalendarViewMode.year && isValidIsoDate(selectedDate)) {
+    const year = selectedDate.substring(0, 4);
+    return new ExternalEventWindow(year + '-01-01', year + '-12-31');
+  }
   if (mode === CalendarViewMode.month) {
     const from = monthStart(month);
     const to = monthEnd(month);

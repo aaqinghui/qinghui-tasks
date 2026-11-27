@@ -1,4 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
+import { ExternalCalendarEvent } from '../main/ets/data/ExternalCalendarModels';
 import { Task } from '../main/ets/data/TaskModels';
 import {
   buildCalendarAgenda,
@@ -223,6 +224,18 @@ export default function calendarViewLogicTest() {
       expect(data.taskDates.indexOf('2026-11-19') >= 0).assertTrue();
       expect(data.taskDates.indexOf('2026-11-24') >= 0).assertTrue();
       expect(data.totalActive).assertEqual(3);
+    });
+
+    it('countsAnOccurrenceOncePerMonthAndIncludesReadOnlyEvents', 0, () => {
+      const spanning = task('span', '跨日任务', '2026-11-28', '', '2026-12-01');
+      const external = new ExternalCalendarEvent();
+      external.startDate = '2026-11-29';
+      external.endDate = '2026-12-02';
+      const year = buildCalendarYear([spanning], 2026, 'all', true, [external]);
+      expect(year.months[10].taskCount).assertEqual(2);
+      expect(year.months[11].taskCount).assertEqual(2);
+      expect(year.months[11].taskDays[1]).assertTrue();
+      expect(year.months[11].taskDays[2]).assertFalse();
     });
 
     it('buildsYearCountsByMonth', 0, () => {

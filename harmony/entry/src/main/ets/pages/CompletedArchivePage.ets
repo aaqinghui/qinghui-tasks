@@ -1,3 +1,4 @@
+import { subscribeTaskChanged, TaskChangeEvent, TaskChangeListener, unsubscribeTaskChanged } from '../data/TaskChangeBus';
 import { addDaysIso } from '../data/RepeatProjection';
 import { updatedDateIso } from '../data/TaskLogic';
 import { qhAppearance, qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
@@ -15,6 +16,9 @@ export struct CompletedArchivePage {
   @Param dark: boolean = false;
   @Event onClose: () => void = () => {};
   @Event onOpenTask: (task: Task) => void = (task: Task) => {};
+  @Event onQuickActions: (task: Task) => void = (task: Task) => {};
+  private requestId: number = 0;
+  private listener: TaskChangeListener = (_event: TaskChangeEvent): void => { this.load(); };
   @Local tasks: Task[] = [];
   @Local categories: TaskCategory[] = [];
   @Local tags: TaskTag[] = [];
@@ -23,15 +27,25 @@ export struct CompletedArchivePage {
   @Local notice: string = '';
 
   aboutToAppear(): void {
+    subscribeTaskChanged(this.listener);
     this.load();
   }
 
+  aboutToDisappear(): void {
+    this.requestId++;
+    unsubscribeTaskChanged(this.listener);
+  }
+
   private async load(): Promise<void> {
-    this.loading = true;
+    const request = ++this.requestId;
+    const repository = TaskRepository.shared();
+    const account = repository.accountGeneration;
     this.error = '';
     try {
-      const repository = TaskRepository.shared();
       const allTasks = await repository.getAllTasks();
+      const categories = await repository.getCategories();
+      const tags = await repository.getTags();
+      if (request !== this.requestId || account !== repository.accountGeneration) { return; }
       this.tasks = allTasks
         .filter((task: Task) => task.completed && !task.deleted)
         .sort((left: Task, right: Task): number => {
@@ -40,12 +54,12 @@ export struct CompletedArchivePage {
           }
           return left.title.localeCompare(right.title);
         });
-      this.categories = await repository.getCategories();
-      this.tags = await repository.getTags();
+      this.categories = categories;
+      this.tags = tags;
     } catch (error) {
-      this.error = '已完成任务暂时无法读取，请重试。';
+      if (request === this.requestId) { this.error = '已完成任务暂时无法读取，请重试。'; }
     } finally {
-      this.loading = false;
+      if (request === this.requestId) { this.loading = false; }
     }
   }
 
@@ -64,11 +78,10 @@ export struct CompletedArchivePage {
   get archiveGroups(): Map<string, Task[]> {
     const now = new Date();
     const weekStart = addDaysIso(todayIso(), -((now.getDay() + 6) % 7));
-    const lastWeek = addDaysIso(weekStart, -7);
     const groups: Map<string, Task[]> = new Map();
     for (const task of this.tasks) {
       const day = updatedDateIso(task.completedAt > 0 ? task.completedAt : task.updatedAt);
-      const key = day >= weekStart ? 'current' : day >= lastWeek ? 'previous' : 'older';
+      const key = day >= weekStart ? 'current' : 'previous';
       const items = groups.get(key) ?? [];
       items.push(task);
       groups.set(key, items);
@@ -90,7 +103,8 @@ export struct CompletedArchivePage {
           QhTaskRow({
             task: task, categories: this.categories, tags: this.tags, today: todayIso(), dark: this.dark,
             showDivider: index < tasks.length - 1,
-            onToggle: () => { this.uncomplete(task); }, onTap: () => { this.onOpenTask(task); }
+            onToggle: () => { this.uncomplete(task); }, onTap: () => { this.onOpenTask(task); },
+            onQuickActions: () => { this.onQuickActions(task); }
           })
         }, (task: Task) => `${task.id}-${task.version}-${task.updatedAt}`)
       }
@@ -167,9 +181,8 @@ export struct CompletedArchivePage {
                 .padding(QhSpacing.sm)
             }
             ForEach(qhOrder('archive'), (slot: string) => {
-              this.completedGroup(slot === 'current' ? '本周' : '上周', this.archiveGroups.get(slot) ?? [])
+              this.completedGroup(slot === 'current' ? '本周' : '更早', this.archiveGroups.get(slot) ?? [])
             }, (slot: string) => slot)
-            this.completedGroup('更早完成', this.archiveGroups.get('older') ?? [])
             Row().height(QhSpacing.xxl)
           }
           .width('100%')

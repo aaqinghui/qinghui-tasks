@@ -3,13 +3,13 @@ import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { QhSpacing, qhColors } from '../theme/QinghuiTheme';
 import { QhChip, QhTextField } from './QhPrimitives';
 
-const WIDE_SEARCH_WIDTH: number = 600;
+const WIDE_SEARCH_WIDTH: number = 350;
 
 @ComponentV2
 export struct QhInlineSearchBar {
   @Provider('qhAppearancePage') appearancePage: string = 'search';
   @Param dark: boolean = false;
-  @Param largeFont: boolean = false;
+  @Param fontScale: number = 1;
   @Param global: boolean = true;
   @Param query: string = '';
   @Param calendar: boolean = false;
@@ -21,7 +21,7 @@ export struct QhInlineSearchBar {
   }
 
   private inlineScope(): boolean {
-    return this.searchWidth >= WIDE_SEARCH_WIDTH && !this.largeFont && qhAppearance('search').layout('search') === 'inline';
+    return this.searchWidth >= WIDE_SEARCH_WIDTH && this.fontScale < 1.5 && qhAppearance('search').layout('search') === 'inline';
   }
 
   @Builder
@@ -49,8 +49,7 @@ export struct QhInlineSearchBar {
         onTap: () => { this.onScopeChange(true); }
       }).layoutWeight(1)
     }
-    .width(inline ? undefined : '100%')
-    .layoutWeight(inline ? 1 : 0)
+    .width(inline ? 154 : '100%')
     .borderRadius(qhRole('search', 'segment').radius)
     .backgroundColor(qhRole('search', 'segment').accent === '' ? qhColors(this.dark).canvas :
       qhRoleColors(this.dark, 'search', 'segment').primarySoft)
@@ -68,7 +67,7 @@ export struct QhInlineSearchBar {
         this.searchField()
         this.scopePicker(false)
       }
-    }.width('100%').padding({ left: QhSpacing.md, right: QhSpacing.md, bottom: QhSpacing.xs })
+    }.width('100%').padding({ left: this.inlineScope() ? QhSpacing.xs : QhSpacing.md, right: this.inlineScope() ? QhSpacing.xs : QhSpacing.md, bottom: QhSpacing.xs })
     .backgroundColor(qhColors(this.dark).surface).onAreaChange((_old: Area, area: Area) => { this.searchWidth = Number(area.width); })
   }
 }

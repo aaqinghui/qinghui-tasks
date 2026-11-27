@@ -1,11 +1,8 @@
-import { QhModalBackdrop } from './QhModalBackdrop';
-import { ChildNavigation } from './QhChildNavigation';
+import { QhFormHost } from './QhFormHost';
 import { QhChip } from './QhPrimitives';
 import { qhAppearance, qhRole } from '../theme/AppearanceTheme';
 import {
   QhBorder,
-  QhMotion,
-  QhRadius,
   QhSpacing,
   QhType,
   QhWeights,
@@ -81,9 +78,6 @@ struct TaskFilterOptions {
 
 @ComponentV2
 export struct TaskFilterSheet {
-  @Consumer('qhChildNavigation') childNavigation: ChildNavigation = new ChildNavigation();
-  private closeLayer: () => void = () => { this.onClose(); };
-  aboutToDisappear(): void { this.childNavigation.removeLayer(this.closeLayer); }
 
   @Param page: string = 'manage';
   @Provider('qhAppearancePage') appearancePage: string = 'manage';
@@ -115,7 +109,6 @@ export struct TaskFilterSheet {
   @Local confirmDelete: boolean = false;
 
   aboutToAppear(): void {
-    this.childNavigation.addLayer(this.closeLayer);
     this.appearancePage = this.page;
     this.resetFromProps();
   }
@@ -284,53 +277,16 @@ export struct TaskFilterSheet {
 
   @Builder
   footerActions() {
-    Column({ space: QhSpacing.xs }) {
-      Row() {
-        QhTextButton({
-          label: '重置',
-          dark: this.dark,
-          onTap: () => {
-            this.resetCriteria();
-          }
-        })
-        Blank()
-        QhTextButton({
-          label: '取消',
-          dark: this.dark,
-          onTap: () => {
-            this.onClose();
-          }
-        })
+    Row({ space: QhSpacing.xxs }) {
+      QhTextButton({ label: '重置', dark: this.dark, onTap: () => { this.resetCriteria(); } })
+      Blank()
+      QhTextButton({ label: '取消', dark: this.dark, onTap: this.onClose })
+      if (this.showSave) {
+        QhButton({ label: '保存筛选器', dark: this.dark, isEnabled: !!this.name.trim(), onTap: () => { this.submitSave(); } })
+      } else if (this.showApply) {
+        QhButton({ label: '应用', dark: this.dark, onTap: () => { this.onApply(this.currentCriteria()); } })
       }
-      .width('100%')
-      Row({ space: QhSpacing.xs }) {
-        if (this.showApply) {
-          QhButton({
-            label: '应用',
-            tone: 'secondary',
-            dark: this.dark,
-            onTap: () => {
-              this.onApply(this.currentCriteria());
-            }
-          })
-        }
-        if (this.showSave) {
-          Blank()
-          QhButton({
-            label: this.hasActiveFilter && !this.showApply ? '保存修改' : '保存筛选器',
-            tone: 'primary',
-            dark: this.dark,
-            isEnabled: this.name.trim().length > 0,
-            onTap: () => {
-              this.submitSave();
-            }
-          })
-        }
-      }
-      .width('100%')
-    }
-    .width('100%')
-    .padding({ top: QhSpacing.xs })
+    }.width('100%').padding({ top: QhSpacing.xs, bottom: QhSpacing.xs })
   }
 
   @Builder
@@ -371,6 +327,7 @@ export struct TaskFilterSheet {
         .fontWeight(QhWeights.bold)
         .fontColor(qhColors(this.dark).ink)
         .margin({ bottom: QhSpacing.xs })
+      if (qhAppearance(this.appearancePage).layout('actions') === 'top') { this.footerActions() }
       Scroll() {
         Column({ space: QhSpacing.sm }) {
           if (this.showSave) { this.nameField() }
@@ -455,10 +412,10 @@ export struct TaskFilterSheet {
         .width('100%')
         .height(QhBorder.hairline)
         .backgroundColor(qhColors(this.dark).line)
-      this.footerActions()
+      if (qhAppearance(this.appearancePage).layout('actions') !== 'top') { this.footerActions() }
     }
     .width('100%')
-    .height('90%')
+    .height('84%')
     .padding({
       left: QhSpacing.lg,
       right: QhSpacing.lg,
@@ -472,8 +429,8 @@ export struct TaskFilterSheet {
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      QhModalBackdrop({ dark: this.dark, onDismiss: this.onClose })
-      this.sheetPanel()
+      QhFormHost({ presentation: 'sheet', dismissOnBackdrop: false, page: this.appearancePage, dark: this.dark, customPanel: true,
+        onDismiss: this.onClose, body: () => { this.sheetPanel() } })
       if (this.confirmDelete) {
         Stack({ alignContent: Alignment.Center }) {
           QhDialog({
@@ -497,10 +454,5 @@ export struct TaskFilterSheet {
     }
     .width('100%')
     .height('100%')
-    .transition(
-      TransitionEffect.OPACITY
-        .combine(TransitionEffect.translate({ y: 40 }))
-        .animation({ duration: QhMotion.sheetMs, curve: Curve.FastOutSlowIn })
-    )
   }
 }

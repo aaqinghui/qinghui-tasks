@@ -4,8 +4,8 @@ import { TaskRepository } from '../data/TaskRepository';
 import { qhAppearance, qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { common } from '@kit.AbilityKit';
 import { QhBorder, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
-import { QhTopBar } from '../components/QhNavigation';
-import { QhButton, QhTextButton, QhTextField } from '../components/QhPrimitives';
+import { QhFormHost } from '../components/QhFormHost';
+import { QhTextButton, QhTextField } from '../components/QhPrimitives';
 import { QhDialog } from '../components/QhFeedback';
 import { QhIcon } from '../components/QhIcon';
 import { S3Preferences } from '../data/S3Preferences';
@@ -85,12 +85,10 @@ export struct S3SettingsPage {
       if (!secret) { secret = (await store.read()).token; }
       if (!this.accessKeyId.trim() || !secret) { throw new Error('请填写 Access Key ID 和 Secret Access Key'); }
       const config: S3Config = { endpoint: endpoint, bucket: this.bucket.trim(), key: this.objectKey.trim(), region: this.region.trim(), id: this.accessKeyId.trim(), secret: secret };
-      if (action === 'save') {
-        if (this.secret) { await store.save(secret); }
-        await S3Preferences.shared().save(endpoint, config.bucket, config.key, config.region, config.id);
-        this.secret = '';
-        this.setStatus('S3 连接已保存', 'success');
-      } else { this.setStatus(await exchangeS3(config, action === 'check'), 'success'); }
+      if (this.secret) { await store.save(secret); }
+      await S3Preferences.shared().save(endpoint, config.bucket, config.key, config.region, config.id);
+      this.secret = '';
+      this.setStatus(await exchangeS3(config, action === 'check'), 'success');
     } catch (error) { this.setStatus((error as Error).message || '操作失败，请重试', 'danger'); }
     finally { this.busy = false; }
   }
@@ -198,7 +196,6 @@ export struct S3SettingsPage {
       })
       Row({ space: QhSpacing.sm }) {
         QhTextButton({ label: '测试连接', dark: this.dark, isEnabled: this.valid() && !this.busy, onTap: () => { this.run('check'); } })
-        QhButton({ label: '立即同步', dark: this.dark, isEnabled: this.valid() && !this.busy, onTap: () => { this.run('sync'); } })
       }.width('100%')
       if (this.status.length > 0) {
         Text(this.status)
@@ -215,16 +212,6 @@ export struct S3SettingsPage {
           isEnabled: !this.busy,
           onTap: () => {
             this.clearConfirmOpen = true;
-          }
-        })
-        Blank()
-        QhButton({
-          label: '保存配置',
-          tone: 'primary',
-          dark: this.dark,
-          isEnabled: this.valid() && !this.busy,
-          onTap: () => {
-            this.run('save');
           }
         })
       }
@@ -259,52 +246,21 @@ export struct S3SettingsPage {
     .height('100%')
   }
 
+  @Builder
+  fields() {
+    ForEach(qhOrder('backup'), (slot: string) => {
+      if (slot === 'remote') { this.formCard() } else { this.warningCard() }
+    }, (slot: string) => slot)
+  }
+
   build() {
-    Stack() {
-      Column() {
-        QhTopBar({
-          title: 'S3 兼容存储',
-          dark: this.dark,
-          showBack: true,
-          showSearch: false,
-          showMore: false,
-          boldTitle: true,
-          onBack: () => {
-            this.onClose();
-          }
-        })
-        Scroll() {
-          Column({ space: 10 }) {
-            Text('对象存储')
-              .width('100%')
-              .padding({ left: QhSpacing.xxs, top: QhSpacing.sm, bottom: 3 })
-              .fontSize(QhType.labelLargeSize)
-              .fontWeight(QhWeights.medium)
-              .fontColor(qhColors(this.dark).mutedStrong)
-            ForEach(qhOrder('backup'), (slot: string) => {
-              if (slot === 'remote') { this.formCard() }
-              else { this.warningCard() }
-            }, (slot: string) => slot)
-            Row().height(QhSpacing.xxl)
-          }
-          .width('100%')
-          .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.xs })
-          .alignItems(HorizontalAlign.Start)
-        }
-        .layoutWeight(1)
-        .width('100%')
-        .align(Alignment.TopStart)
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
-      }
-      .width('100%')
-      .height('100%')
-      .backgroundColor(qhColors(this.dark).canvas)
-      if (this.clearConfirmOpen) {
-        this.clearDialog()
-      }
+    if (this.clearConfirmOpen) {
+      this.clearDialog()
+    } else {
+      QhFormHost({ presentation: 'dialog', page: 'backup', title: 'S3 兼容存储同步', dark: this.dark,
+        primaryLabel: this.busy ? '同步中…' : '保存并同步', primaryEnabled: this.valid() && !this.busy,
+        secondaryLabel: '关闭', onPrimary: () => { this.run('sync'); }, onDismiss: this.onClose,
+        body: () => { this.fields() } })
     }
-    .width('100%')
-    .height('100%')
   }
 }

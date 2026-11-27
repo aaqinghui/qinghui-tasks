@@ -1,8 +1,8 @@
+import { QhModalFrame } from '../components/QhModalFrame';
 import { AppearanceDraftPreview } from '../components/AppearanceDraftPreview';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { QhButton, QhIconButton, QhTextButton, QhTextField } from '../components/QhPrimitives';
 import { QhSegmented, QhTopBar } from '../components/QhNavigation';
-import { QhSectionHeader } from '../components/QhBusiness';
 import {
   APPEARANCE_LAYOUTS, APPEARANCE_PAGES, APPEARANCE_ROLES, APPEARANCE_SCENES
 } from '../theme/AppearanceCatalog';
@@ -40,7 +40,10 @@ export struct AppearancePage {
   @Local rulesText: string = '';
   @Local status: string = '';
   @Local invalid: boolean = false;
+  @BuilderParam displayContent: () => void;
+  @Local previewOpen: boolean = false;
   @Local advanced: boolean = false;
+  @Local rulesExpanded: boolean = false;
   @Local busy: boolean = false;
 
   aboutToAppear(): void {
@@ -163,7 +166,8 @@ export struct AppearancePage {
     this.busy = true;
     try {
       if (await this.onApply(this.draft)) {
-        this.onClose();
+        this.status = '外观已应用。';
+        this.invalid = false;
       } else {
         this.status = '保存失败。已应用的外观保持原样，可重试。';
         this.invalid = true;
@@ -188,14 +192,8 @@ export struct AppearancePage {
   }
 
   @Builder
-  sectionPicker() {
-    QhSectionHeader({ title: '页面设置', count: -1, collapsible: false, dark: this.dark })
-  }
-
-  @Builder
   previewGroup() {
     Column({ space: QhSpacing.xs }) {
-      QhSectionHeader({ title: '草稿预览', count: -1, collapsible: false, dark: this.dark })
       Select(this.options(SCENE_KEYS.map((key: string) => APPEARANCE_SCENES[key].label)))
         .selected(SCENE_KEYS.indexOf(this.scene))
         .value(APPEARANCE_SCENES[this.scene].label)
@@ -312,7 +310,7 @@ export struct AppearancePage {
   @Builder
   advancedGroup() {
     Column({ space: QhSpacing.xs }) {
-      QhTextButton({ label: this.advanced ? '收起高级规则' : '作用域、控件与规则文本', dark: this.dark,
+      QhTextButton({ label: this.advanced ? '收起页面与控件' : '页面与控件', dark: this.dark,
         onTap: () => { this.advanced = !this.advanced; } })
       if (this.advanced) {
         Select(this.options(['全应用'].concat(PAGE_KEYS.map((key: string) => APPEARANCE_PAGES[key]))))
@@ -324,12 +322,6 @@ export struct AppearancePage {
         this.styleEditor()
         if (appearanceOrder(this.draft, this.scene).length > 0) {
           this.ordersEditor()
-        }
-        QhTextField({ label: '规则文本', value: this.rulesText, placeholder: '粘贴 v2 JSON 或 v1 :root 声明',
-          dark: this.dark, multiline: true, onValueChange: (value: string) => { this.rulesText = value; } })
-        Flex({ wrap: FlexWrap.Wrap }) {
-          QhTextButton({ label: '导入到预览', dark: this.dark, onTap: () => { this.importRules(); } })
-          QhTextButton({ label: '导出草稿规则', dark: this.dark, onTap: () => { this.exportRules(); } })
         }
         QhTextButton({ label: '恢复布局默认', dark: this.dark, onTap: () => {
           this.revise((next: AppearanceRules) => {
@@ -348,20 +340,40 @@ export struct AppearancePage {
   }
 
   @Builder
-  footer() {
-    Row({ space: QhSpacing.xs }) {
-      QhTextButton({ label: '取消', dark: this.dark, isEnabled: !this.busy, onTap: this.onClose })
-      Blank()
-      QhButton({ label: '应用', dark: this.dark, loading: this.busy, onTap: () => { this.apply(); } })
-    }
-    .width('100%')
-    .padding({ left: QhSpacing.md, right: QhSpacing.md })
-    .backgroundColor(qhColors(this.dark).surface)
+  themeRules() {
+    Column({ space: QhSpacing.xs }) {
+      QhTextButton({ label: this.rulesExpanded ? '收起主题规则' : '主题规则 · 导入或导出', dark: this.dark,
+        onTap: () => { this.rulesExpanded = !this.rulesExpanded; } })
+      if (this.rulesExpanded) {
+        QhTextField({ label: '规则文本', value: this.rulesText, placeholder: '粘贴 v2 JSON 或 v1 :root 声明',
+          dark: this.dark, multiline: true, onValueChange: (value: string) => { this.rulesText = value; } })
+        Flex({ wrap: FlexWrap.Wrap }) {
+          QhTextButton({ label: '导入到预览', dark: this.dark, onTap: () => { this.importRules(); } })
+          QhTextButton({ label: '导出草稿规则', dark: this.dark, onTap: () => { this.exportRules(); } })
+        }
+      }
+    }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
-  build() {
+  private hasChanges(): boolean { return exportAppearanceRules(this.draft) !== exportAppearanceRules(this.active); }
+
+  @Builder
+  footer() {
+    if (this.advanced || this.rulesExpanded) {
+      Row({ space: QhSpacing.xs }) {
+        QhTextButton({ label: '预览草稿', dark: this.dark, isEnabled: !this.busy,
+          onTap: () => { this.previewOpen = true; } })
+        Blank()
+        QhButton({ label: '应用', dark: this.dark, isEnabled: this.hasChanges() && !this.busy,
+          loading: this.busy, onTap: () => { this.apply(); } })
+      }.width('100%').padding({ left: QhSpacing.md, right: QhSpacing.md }).backgroundColor(qhColors(this.dark).surface)
+    }
+  }
+
+  @Builder
+  settings() {
     Column() {
-      QhTopBar({ title: '页面与控件', dark: this.dark, showBack: true, showSearch: false, showMore: false,
+      QhTopBar({ title: '外观', dark: this.dark, showBack: true, showSearch: false, showMore: false,
         onBack: () => { if (!this.busy) { this.onClose(); } } })
       if (qhAppearance('appearance').layout('actions') === 'top') {
         this.footer()
@@ -369,14 +381,13 @@ export struct AppearancePage {
       Scroll() {
         Column({ space: qhRole('appearance', 'card').gap }) {
           ForEach(qhOrder('appearance'), (slot: string) => {
-            if (slot === 'group1') {
-              this.sectionPicker()
-            } else if (slot === 'group2') {
-              this.previewGroup()
-            } else {
+            if (slot === 'group2') {
+              this.displayContent()
+            } else if (slot === 'group3') {
               this.advancedGroup()
             }
           }, (slot: string) => slot)
+          this.themeRules()
         }
         .width('100%')
         .padding(QhSpacing.md)
@@ -401,5 +412,24 @@ export struct AppearancePage {
     .width('100%')
     .height('100%')
     .backgroundColor(qhColors(this.dark).canvas)
+  }
+
+  @Builder
+  previewPanel() {
+    Column() {
+      QhTopBar({ title: '草稿预览', dark: this.previewDark(), showBack: true, showSearch: false, showMore: false,
+        onBack: () => { this.previewOpen = false; } })
+      Scroll() { this.previewGroup() }.width('100%').layoutWeight(1).align(Alignment.TopStart).padding(QhSpacing.sm)
+    }.width('100%').height('100%').backgroundColor(qhColors(this.previewDark()).canvas)
+  }
+
+  build() {
+    Stack() {
+      Column() { this.settings() }.width('100%').height('100%')
+        .accessibilityLevel(this.previewOpen ? 'no-hide-descendants' : 'auto')
+      if (this.previewOpen) {
+        QhModalFrame({ dark: this.previewDark(), onDismiss: () => { this.previewOpen = false; }, panel: () => { this.previewPanel() } })
+      }
+    }.width('100%').height('100%')
   }
 }

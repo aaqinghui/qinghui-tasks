@@ -1,3 +1,4 @@
+import { ExternalCalendarEvent } from './ExternalCalendarModels';
 import { Task } from './TaskModels';
 import { formatLongDate } from './TaskLogic';
 import {
@@ -651,7 +652,8 @@ export function buildCalendarYear(
   tasks: Task[],
   year: number,
   categoryId: string = 'all',
-  hideCompleted: boolean = false
+  hideCompleted: boolean = false,
+  externalEvents: ExternalCalendarEvent[] = []
 ): CalendarYearData {
   const result = new CalendarYearData();
   result.year = year;
@@ -670,11 +672,21 @@ export function buildCalendarYear(
     month.month = `${yearText}-${pad2(monthNumber)}`;
     month.title = `${monthNumber}月`;
     const length = daysInMonth(year, monthNumber);
+    const occurrences = new Set<Task>();
     for (let day = 1; day <= length; day += 1) {
-      const date = `${month.month}-${pad2(day)}`;
-      const count = buckets[date] === undefined ? 0 : buckets[date].length;
-      month.taskDays.push(count > 0);
-      month.taskCount += count;
+      const rows = buckets[`${month.month}-${pad2(day)}`] ?? [];
+      rows.forEach((task: Task) => { occurrences.add(task); });
+      month.taskDays.push(rows.length > 0);
+    }
+    month.taskCount = occurrences.size;
+    const first = month.month + '-01';
+    const last = month.month + '-' + pad2(length);
+    for (const event of externalEvents) {
+      if (event.startDate > last || event.endDate < first) { continue; }
+      month.taskCount++;
+      const from = event.startDate < first ? 1 : Number(event.startDate.slice(8, 10));
+      const to = event.endDate > last ? length : Number(event.endDate.slice(8, 10));
+      for (let day = from; day <= to; day++) { month.taskDays[day - 1] = true; }
     }
     result.totalTasks += month.taskCount;
     result.months.push(month);

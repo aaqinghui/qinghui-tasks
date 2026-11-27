@@ -1,8 +1,8 @@
-import { QhModalBackdrop } from './QhModalBackdrop';
+import { QhFormHost } from './QhFormHost';
 import { ChecklistItem, newChecklistId } from '../data/TaskJson';
 import { QhControl, QhSpacing, QhType, qhColors } from '../theme/QinghuiTheme';
 import { qhRole } from '../theme/AppearanceTheme';
-import { QhIconButton, QhTaskCheckbox, QhTextButton } from './QhPrimitives';
+import { QhButton, QhIconButton, QhTaskCheckbox, QhTextButton } from './QhPrimitives';
 import { requestQhFocus } from './QhFocus';
 
 @ComponentV2
@@ -29,40 +29,49 @@ export struct QhChecklistSheet {
     this.draft = this.draft.map((it: ChecklistItem) => it.id === id ? new ChecklistItem(it.id, title, done) : it);
   }
 
+  @Builder
+  sheetPanel() {
+    Column({ space: QhSpacing.xs }) {
+      Row() {
+        QhIconButton({ icon: 'close', label: '关闭待办', dark: this.dark, onTap: this.onClose })
+        Text('待办').layoutWeight(1).fontSize(QhType.titleMediumSize).fontColor(qhColors(this.dark).ink)
+        QhTextButton({ label: '完成', dark: this.dark, onTap: () => { this.onApply(this.draft.filter((it: ChecklistItem) => it.title.trim().length > 0)); } })
+      }.width('100%')
+      Scroll() {
+        Column() {
+          ForEach(this.draft.map((item: ChecklistItem) => item.id), (id: string) => {
+            Row() {
+              QhTaskCheckbox({ checked: this.current(id).completed, dark: this.dark,
+                onCheckedChange: (done: boolean) => { this.update(id, this.current(id).title, done); } })
+              if (this.editingId === id) {
+                TextInput({ text: this.current(id).title, placeholder: '输入待办' }).id('checklist-entry-' + id)
+                  .layoutWeight(1).maxLength(Math.max(300, this.current(id).title.length)).fontColor(qhColors(this.dark).ink).backgroundColor(qhColors(this.dark).transparent)
+                  .onChange((value: string) => { this.update(id, value, this.current(id).completed); })
+              } else {
+                Text(this.current(id).title).layoutWeight(1).fontColor(qhColors(this.dark).ink).onClick(() => { this.edit(id); })
+              }
+              QhIconButton({ icon: 'remove', label: '移除待办', dark: this.dark,
+                onTap: () => { this.draft = this.draft.filter((it: ChecklistItem) => it.id !== id); } })
+            }.width('100%').constraintSize({ minHeight: QhControl.minTouch })
+          }, (key: string) => key)
+
+        }.width('100%').alignItems(HorizontalAlign.Start)
+      }.width('100%').flexShrink(1)
+      Row({ space: QhSpacing.xs }) {
+        QhButton({ label: '添加待办', dark: this.dark, onTap: () => {
+          const item = new ChecklistItem(newChecklistId(), '', false);
+          this.draft = this.draft.concat([item]); this.edit(item.id);
+        } }).layoutWeight(1)
+        if (this.draft.length > 0) {
+          QhTextButton({ label: '清空', dark: this.dark, onTap: () => { this.draft = []; this.editingId = ''; } })
+        }
+      }.width('100%')
+    }.width('100%').constraintSize({ maxHeight: '100%' }).padding(QhSpacing.md).backgroundColor(qhColors(this.dark).surface)
+    .borderRadius({ topLeft: qhRole('editor', 'sheet').radius, topRight: qhRole('editor', 'sheet').radius })
+  }
+
   build() {
-    Stack({ alignContent: Alignment.Bottom }) {
-      QhModalBackdrop({ dark: this.dark, onDismiss: this.onClose })
-      Column({ space: QhSpacing.xs }) {
-        Row() {
-          QhIconButton({ icon: 'close', label: '关闭待办', dark: this.dark, onTap: this.onClose })
-          Text('待办').layoutWeight(1).fontSize(QhType.titleMediumSize).fontColor(qhColors(this.dark).ink)
-          QhTextButton({ label: '完成', dark: this.dark, onTap: () => { this.onApply(this.draft.filter((it: ChecklistItem) => it.title.trim().length > 0)); } })
-        }.width('100%')
-        Scroll() {
-          Column() {
-            ForEach(this.draft.map((item: ChecklistItem) => item.id), (id: string) => {
-              Row() {
-                QhTaskCheckbox({ checked: this.current(id).completed, dark: this.dark,
-                  onCheckedChange: (done: boolean) => { this.update(id, this.current(id).title, done); } })
-                if (this.editingId === id) {
-                  TextInput({ text: this.current(id).title, placeholder: '输入待办' }).id('checklist-entry-' + id)
-                    .layoutWeight(1).maxLength(Math.max(300, this.current(id).title.length)).fontColor(qhColors(this.dark).ink).backgroundColor(qhColors(this.dark).transparent)
-                    .onChange((value: string) => { this.update(id, value, this.current(id).completed); })
-                } else {
-                  Text(this.current(id).title).layoutWeight(1).fontColor(qhColors(this.dark).ink).onClick(() => { this.edit(id); })
-                }
-                QhIconButton({ icon: 'remove', label: '移除待办', dark: this.dark,
-                  onTap: () => { this.draft = this.draft.filter((it: ChecklistItem) => it.id !== id); } })
-              }.width('100%').constraintSize({ minHeight: QhControl.minTouch })
-            }, (key: string) => key)
-            QhTextButton({ label: '添加待办', dark: this.dark, onTap: () => {
-              const item = new ChecklistItem(newChecklistId(), '', false);
-              this.draft = this.draft.concat([item]); this.edit(item.id);
-            } })
-          }.width('100%').alignItems(HorizontalAlign.Start)
-        }.width('100%').constraintSize({ maxHeight: '70%' })
-      }.width('100%').padding(QhSpacing.md).backgroundColor(qhColors(this.dark).surface)
-      .borderRadius({ topLeft: qhRole('editor', 'sheet').radius, topRight: qhRole('editor', 'sheet').radius })
-    }.width('100%').height('100%')
+    QhFormHost({ presentation: 'sheet', dismissOnBackdrop: false, page: 'editor', dark: this.dark, customPanel: true,
+        onDismiss: this.onClose, body: () => { this.sheetPanel() } })
   }
 }

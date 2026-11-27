@@ -64,6 +64,8 @@ export struct TaskManagementPage {
   @Local loadError: string = '';
   @Local notice: string = '';
   @Local editorOpen: boolean = false;
+  @Local editorTrigger: string = '';
+  @Local editorSaving: boolean = false;
   @Local editorIsNew: boolean = true;
   @Local editorName: string = '';
   @Local editorColor: string = CATEGORY_COLORS[0];
@@ -221,6 +223,7 @@ export struct TaskManagementPage {
   }
 
   private openCreate(): void {
+    this.editorTrigger = 'manage-create';
     if (this.section === ManagementSection.filters) {
       this.filterHasActive = false;
       this.filterEditing = new SavedTaskFilter('', '', new TaskFilterCriteria());
@@ -233,8 +236,8 @@ export struct TaskManagementPage {
     this.editorError = '';
     this.notice = '';
     if (this.section === ManagementSection.categories) {
-      this.editorColor = CATEGORY_COLORS[0];
-      this.editorIcon = defaultCategoryIcon();
+      this.editorColor = '#27AE60';
+      this.editorIcon = '🏷️';
     }
     if (this.section === ManagementSection.tags) {
       this.editorProjectId = this.projects.find((project: TaskProject) => project.id !== 'inbox')?.id ?? 'inbox';
@@ -250,26 +253,30 @@ export struct TaskManagementPage {
   }
 
   private openEditProject(project: TaskProject): void {
+    this.editorTrigger = `manage-project-${project.id}`;
     this.section = ManagementSection.lists;
     this.editorIsNew = false;
     this.editorEntityId = project.id;
     this.editorName = project.name;
+    this.editorColor = project.color;
     this.editorError = '';
     this.editorOpen = true;
   }
 
   private openEditCategory(category: TaskCategory): void {
+    this.editorTrigger = `manage-category-${category.id}`;
     this.section = ManagementSection.categories;
     this.editorIsNew = false;
     this.editorEntityId = category.id;
     this.editorName = category.name;
     this.editorColor = validCategoryColor(category.color);
-    this.editorIcon = category.icon.length > 0 ? category.icon : defaultCategoryIcon();
+    this.editorIcon = category.icon;
     this.editorError = '';
     this.editorOpen = true;
   }
 
   private openEditTag(tag: TaskTag): void {
+    this.editorTrigger = `manage-tag-${tag.id}`;
     this.section = ManagementSection.tags;
     this.editorIsNew = false;
     this.editorEntityId = tag.id;
@@ -280,6 +287,7 @@ export struct TaskManagementPage {
   }
 
   private openAddTag(project: TaskProject): void {
+    this.editorTrigger = `manage-project-tag-${project.id}`;
     this.section = ManagementSection.tags;
     this.editorIsNew = true;
     this.editorEntityId = '';
@@ -324,6 +332,7 @@ export struct TaskManagementPage {
     icon: string,
     projectId: string
   ): Promise<void> {
+    if (this.editorSaving) { return; }
     const normalized = normalizeMetadataName(name);
     if (normalized.length === 0) {
       this.editorError = '名称不能为空';
@@ -334,6 +343,7 @@ export struct TaskManagementPage {
       return;
     }
     this.editorError = '';
+    this.editorSaving = true;
     try {
       const repository = TaskRepository.shared();
       if (this.section === ManagementSection.lists) {
@@ -345,7 +355,7 @@ export struct TaskManagementPage {
             Date.now()
           ));
           this.notice = `已新建清单「${normalized}」`;
-        } else if (!await repository.renameProject(this.editorEntityId, normalized)) {
+        } else if (!await repository.renameProject(this.editorEntityId, normalized, color)) {
           this.editorError = '收集箱不能重命名';
           return;
         } else {
@@ -402,7 +412,7 @@ export struct TaskManagementPage {
       await this.load();
     } catch (error) {
       this.editorError = '保存失败，请重试';
-    }
+    } finally { this.editorSaving = false; }
   }
 
   private async toggleArchive(project: TaskProject): Promise<void> {
@@ -524,7 +534,7 @@ export struct TaskManagementPage {
   @Builder
   newAction() {
     QhTextButton({
-      label: '新建',
+      label: '新建', focusId: 'manage-create',
       dark: this.dark,
       onTap: () => {
         this.openCreate();
@@ -580,7 +590,7 @@ export struct TaskManagementPage {
       Stack({ alignContent: Alignment.Center }) {
         QhIcon({
           name: project.archived ? 'folder_open' : 'list',
-          color: project.archived ? qhColors(this.dark).muted : qhColors(this.dark).primary,
+          color: project.archived ? qhColors(this.dark).muted : project.color,
           iconSize: 20
         })
       }
@@ -608,7 +618,7 @@ export struct TaskManagementPage {
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
       if (project.id !== 'inbox') {
-        QhTextButton({
+        QhTextButton({ focusId: `manage-project-${project.id}`,
           label: '编辑',
           dark: this.dark,
           onTap: () => {
@@ -806,7 +816,7 @@ export struct TaskManagementPage {
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
-      QhTextButton({
+      QhTextButton({ focusId: `manage-category-${category.id}`,
         label: '编辑',
         dark: this.dark,
         onTap: () => {
@@ -875,7 +885,7 @@ export struct TaskManagementPage {
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
-      QhTextButton({
+      QhTextButton({ focusId: `manage-tag-${tag.id}`,
         label: '重命名',
         dark: this.dark,
         onTap: () => {
@@ -915,7 +925,7 @@ export struct TaskManagementPage {
             .fontSize(QhType.labelMediumSize)
             .fontColor(qhColors(this.dark).muted)
         }
-        QhTextButton({
+        QhTextButton({ focusId: `manage-project-tag-${group.project.id}`,
           label: '+ 标签',
           dark: this.dark,
           onTap: () => {
@@ -1151,8 +1161,9 @@ export struct TaskManagementPage {
           initialIcon: this.editorIcon,
           initialProjectId: this.editorProjectId,
           projects: this.currentWritableProjects(),
-          error: this.editorError,
+          error: this.editorError, busy: this.editorSaving, returnFocusId: this.editorTrigger,
           onClose: () => {
+            if (this.editorSaving) { return; }
             this.editorOpen = false;
             this.editorError = '';
           },

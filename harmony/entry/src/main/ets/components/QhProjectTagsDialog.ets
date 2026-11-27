@@ -1,8 +1,8 @@
 import { LengthMetrics } from '@kit.ArkUI';
 import { TaskTag } from '../data/TaskModels';
 import { TaskRepository } from '../data/TaskRepository';
-import { QhContentDialog } from './QhContentDialog';
-import { QhMotion, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
+import { QhFormHost } from './QhFormHost';
+import { QhSpacing, qhColors } from '../theme/QinghuiTheme';
 import { QhChip, QhIconButton, QhTextField } from './QhPrimitives';
 
 @ComponentV2
@@ -35,8 +35,10 @@ export struct QhProjectTagsDialog {
   }
 
   build() {
-    QhContentDialog({ page: 'editor', dark: this.dark, title: this.createOnly ? '新建标签' : '标签',
-      primaryLabel: this.createOnly ? '取消' : '完成', onPrimary: this.onClose, onDismiss: this.onClose,
+    QhFormHost({ presentation: 'dialog', page: 'editor', dark: this.dark, title: this.createOnly ? '新建标签' : '标签',
+      primaryLabel: this.createOnly ? '创建并选中' : '完成', secondaryLabel: this.createOnly ? '取消' : '',
+      primaryEnabled: !this.createOnly || (!!this.name.trim() && !this.saving),
+      onPrimary: () => { if (this.createOnly) { this.addTag(); } else { this.onClose(); } }, onDismiss: this.onClose,
       body: () => { this.fields() } }).id('task-tags-dialog')
   }
 
@@ -55,11 +57,13 @@ export struct QhProjectTagsDialog {
       }
       Row({ space: QhSpacing.xs }) {
         Column() {
-          QhTextField({ focusId: 'editor-tag-name', value: this.name, dark: this.dark, placeholder: '新建标签', maxLength: 40,
+          QhTextField({ focusId: 'editor-tag-name', value: this.name, dark: this.dark, placeholder: this.createOnly ? '标签名称' : '新建标签', maxLength: 40,
             onValueChange: (value: string) => { this.name = value; this.errorText = ''; } })
         }.layoutWeight(1)
-        QhIconButton({ focusId: 'editor-tag-add', icon: 'add', label: '创建并选中', dark: this.dark,
+        if (!this.createOnly) {
+          QhIconButton({ focusId: 'editor-tag-add', icon: 'add', label: '创建并选中', dark: this.dark,
           isEnabled: !!this.name.trim() && !this.saving, onTap: () => { this.addTag(); } })
+        }
       }.width('100%')
       if (this.errorText) { Text(this.errorText).fontColor(qhColors(this.dark).highRed) }
     }.width('100%').alignItems(HorizontalAlign.Start)

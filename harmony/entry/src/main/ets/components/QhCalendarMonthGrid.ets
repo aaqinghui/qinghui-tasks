@@ -42,6 +42,7 @@ export struct QhCalendarMonthGrid {
   @Event onSelectDate: (date: string) => void = (date: string) => {};
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
   @Event onToggleTask: (task: Task) => void = (task: Task) => {};
+  @Event onQuickActions: (task: Task) => void = (_task: Task) => {};
   @Event onSkipTask: (task: Task) => void = (task: Task) => {};
   @Event onAddTask: (date: string) => void = (date: string) => {};
   @Event onCloseExpanded: () => void = () => {};
@@ -364,6 +365,7 @@ export struct QhCalendarMonthGrid {
   @Builder
   taskRow(task: Task) {
     QhTaskRow({
+      onQuickActions: () => { this.onQuickActions(task); },
       task: task,
       categories: this.categories,
       today: this.today,

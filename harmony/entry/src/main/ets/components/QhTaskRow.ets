@@ -1,9 +1,11 @@
+import { url } from '@kit.ArkTS';
+import { QhMenu } from './QhMenu';
+import { common } from '@kit.AbilityKit';
 import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import {
   QhBorder,
   QhControl,
   QhMotion,
-  QhRadius,
   QhSpacing,
   QhType,
   QhWeights,
@@ -42,6 +44,7 @@ export struct QhTaskRow {
   @Event onTap: () => void = () => {};
   @Event onQuickActions: () => void = () => {};
   @Event onRepeatAction: () => void = () => {};
+  @Local repeatMenuOpen: boolean = false;
   @Local pressed: boolean = false;
   private longPressTriggered: boolean = false;
 
@@ -114,6 +117,24 @@ export struct QhTaskRow {
     })
       .margin({ right: 5, bottom: 2 })
       .accessibilityText(label)
+  }
+
+  private async openTaskLink(): Promise<void> {
+    const raw = this.task.url.trim();
+    const link = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+    try {
+      const parsed = url.URL.parseURL(link);
+      if (!parsed.host || !['http:', 'https:'].includes(parsed.protocol)) { throw new Error('Invalid URL'); }
+    } catch (_) {
+      this.getUIContext().getPromptAction().showToast({ message: '请输入有效的网页链接' });
+      return;
+    }
+    try {
+      const host = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      await host.openLink(link);
+    } catch (_) {
+      this.getUIContext().getPromptAction().showToast({ message: '没有可打开此链接的应用' });
+    }
   }
 
   @Builder
@@ -205,7 +226,7 @@ export struct QhTaskRow {
                 }
                 if (this.task.deadlineDate.length > 0) {
                   this.metaText(
-                    `截止 ${this.task.deadlineDate}`,
+                    `${!this.task.completed && this.task.deadlineDate < this.today ? '截止已过' : '截止'} ${this.task.deadlineDate}`,
                     !this.task.completed && this.task.deadlineDate < this.today
                       ? qhColors(this.dark).highRed : qhColors(this.dark).mutedStrong
                   )
@@ -240,25 +261,16 @@ export struct QhTaskRow {
                 if (this.tagText().length > 0) {
                   this.metaText(this.tagText(), qhRoleColors(this.dark, this.appearancePage, 'row').primary)
                 }
-                if (this.task.url.length > 0) {
-                  this.metaIcon('link', qhRoleColors(this.dark, this.appearancePage, 'row').primary, '任务链接')
+                if (!this.selectionMode && this.task.url.trim().length > 0) {
+                  Row() {
+                    QhIcon({ name: 'link', iconSize: QhControl.iconSm,
+                      color: qhRoleColors(this.dark, this.appearancePage, 'row').primary })
+                  }.padding(QhSpacing.xxs).focusable(true).accessibilityRole(AccessibilityRoleType.BUTTON)
+                    .accessibilityText('打开任务链接').onClick(() => { this.openTaskLink(); })
                 }
               }
               .width('100%')
               .margin({ top: 0 })
-            }
-            if (this.repeatActionLabel.length > 0) {
-              Text(this.repeatActionLabel)
-                .height(36)
-                .padding({ left: QhSpacing.xxs, right: QhSpacing.xxs })
-                .fontSize(QhType.labelMediumSize)
-                .fontWeight(QhWeights.semibold)
-                .fontColor(qhRoleColors(this.dark, this.appearancePage, 'row').primary)
-                .textAlign(TextAlign.Center)
-                .onClick(() => {
-                  this.onRepeatAction();
-                })
-                .accessibilityText(this.repeatActionLabel)
             }
           }
           .layoutWeight(1)
@@ -281,6 +293,12 @@ export struct QhTaskRow {
             .backgroundColor(this.categoryTint())
             .borderRadius(8)
             .margin({ left: QhSpacing.xs, top: 6 })
+          }
+          if (!this.selectionMode && this.repeatActionLabel) {
+            QhMenu({ triggerId: `repeat-action-${this.task.id}-${this.task.repeatInstanceDate}`, triggerLabel: '重复任务操作',
+              triggerIcon: 'more_vertical', anchored: true, open: this.repeatMenuOpen, dark: this.dark,
+              items: [{ id: 'skip', label: '跳过本次', action: () => { this.onRepeatAction(); } }],
+              onVisibilityChange: (open: boolean) => { this.repeatMenuOpen = open; } })
           }
         }
         .layoutWeight(1)
