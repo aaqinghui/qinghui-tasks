@@ -125,13 +125,25 @@ export struct TaskListView {
     });
   }
 
+  private sectionTasks(slot: string): Task[] {
+    if (slot === 'today') { return this.scheduledToday; }
+    if (slot === 'later') { return this.later; }
+    return this.shownData.current;
+  }
+
+  private sectionTitle(slot: string): string {
+    if (slot === 'today') { return '今天'; }
+    if (slot === 'later') { return '稍后'; }
+    return this.currentSectionTitle;
+  }
+
   @Builder
-  currentSection(title: string, tasks: Task[]) {
+  currentSection(slot: string) {
     TaskSectionCard({
-      title: title,
-      count: tasks.length,
+      title: this.sectionTitle(slot),
+      count: this.sectionTasks(slot).length,
       accent: 'blue',
-      tasks: tasks,
+      tasks: this.sectionTasks(slot),
       categories: this.categories,
       tags: this.tags,
       today: this.today,
@@ -142,7 +154,7 @@ export struct TaskListView {
       reorder: this.reorder,
       reorderEnabled: this.reorderEnabled,
       orderData: this.shownData,
-      emptyText: title === '今天'
+      emptyText: this.sectionTitle(slot) === '今天'
         ? '这一天没有安排'
         : '当前没有待办任务',
       onToggleTask: (task: Task) => {
@@ -270,12 +282,12 @@ export struct TaskListView {
           ForEach(qhOrder(this.page), (slot: string) => {
             if (this.page === 'work') {
               if (slot === 'group1' && this.scheduledToday.length > 0) {
-                this.currentSection('今天', this.scheduledToday)
+                this.currentSection('today')
               } else if (slot === 'group2' && (this.later.length > 0 || this.scheduledToday.length === 0)) {
-                this.currentSection('稍后', this.later)
+                this.currentSection('later')
               }
             } else if (slot === 'open' || slot === 'group1') {
-              this.currentSection(this.currentSectionTitle, this.shownData.current)
+              this.currentSection('open')
             } else {
               this.completedSection()
             }
