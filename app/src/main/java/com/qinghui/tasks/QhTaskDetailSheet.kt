@@ -1,5 +1,7 @@
 package com.qinghui.tasks
 
+import com.qinghui.tasks.interaction.QhInteractionRules
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
@@ -147,7 +149,8 @@ internal fun QhTaskDetailSheet(
         }
         val density = LocalDensity.current
         val progress = if (editing && canExpand) maxOf(expansion.fraction, editReveal) else expansion.fraction
-        val backdrop = if (expanded) color else Color.Black.copy(alpha = 0.28f).compositeOver(Surface)
+        val peekScrim = QhInteractionRules.taskDetailScrimAlpha(1f, 0f)
+        val backdrop = if (expanded) color else Color.Black.copy(alpha = peekScrim).compositeOver(Surface)
         QhInputSheetWindow(
             drawOwnScrim = true,
             lightStatus = qhContrastRatio(Color.Black, backdrop) > qhContrastRatio(Color.White, backdrop),
@@ -155,7 +158,9 @@ internal fun QhTaskDetailSheet(
         )
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.matchParentSize()
-                .drawBehind { drawRect(Color.Black.copy(alpha = 0.28f * reveal.value * (1f - progress))) }
+                .drawBehind {
+                    drawRect(Color.Black.copy(alpha = QhInteractionRules.taskDetailScrimAlpha(reveal.value, progress)))
+                }
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
                     onClickLabel = "关闭任务详情", onClick = onBack))
             BoxWithConstraints(

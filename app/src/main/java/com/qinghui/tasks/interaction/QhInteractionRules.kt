@@ -10,6 +10,10 @@ internal object QhInteractionRules {
     const val sheetMillis = 280
     const val standardMillis = 180
     const val shortFeedbackMillis = 4000
+    private const val taskDetailScrim = 0.28f
+
+    fun taskDetailScrimAlpha(reveal: Float, expansion: Float): Float =
+        taskDetailScrim * reveal * (1f - expansion)
 
     fun scheduleEndAfterStart(previousStart: String, previousEnd: String, nextStart: String): String =
         if ((moveSameDayEndWithStart && previousStart == previousEnd) || previousEnd < nextStart) nextStart else previousEnd

@@ -26,5 +26,10 @@ class QhInteractionRulesTest {
         assertEquals("closing animation retains anchor", "2026-10-11", QhInteractionRules.monthExpansionAnchor("2026-10-11", "2026-10-18", ""))
         assertEquals("normal task targets its id", CompletionTarget("task-a", ""), QhInteractionRules.completionTarget("task-a", "", ""))
         assertEquals("repeat occurrence targets its original date", CompletionTarget("task-a", "2026-11-26"), QhInteractionRules.completionTarget("task-a-2026-11-26", "task-a", "2026-11-26"))
+        assertEquals("closed detail leaves the source unchanged", 0.0f, QhInteractionRules.taskDetailScrimAlpha(0.0f, 0.0f), 0.0001f)
+        assertEquals("settled reading sheet uses the Android reference shade", 0.28f, QhInteractionRules.taskDetailScrimAlpha(1.0f, 0.0f), 0.0001f)
+        assertEquals("halfway entrance uses half the shade", 0.14f, QhInteractionRules.taskDetailScrimAlpha(0.5f, 0.0f), 0.0001f)
+        assertEquals("halfway expanded reading sheet reveals the background", 0.14f, QhInteractionRules.taskDetailScrimAlpha(1.0f, 0.5f), 0.0001f)
+        assertEquals("fullscreen leaves no scrim", 0.0f, QhInteractionRules.taskDetailScrimAlpha(1.0f, 1.0f), 0.0001f)
     }
 }
