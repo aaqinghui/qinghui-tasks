@@ -4,7 +4,7 @@ import {
   CurrentTaskSearchScope, GlobalSearchResults, searchAllLists, searchExternalCalendarEvents
 } from '../data/GlobalSearchLogic';
 import { ExternalCalendarEvent } from '../data/ExternalCalendarModels';
-import { DayPlanItem } from '../data/OrganizerModels';
+import { DayPlanItem, OrganizerEntity } from '../data/OrganizerModels';
 import { QhSpacing, QhType, QhWeights, qhColors, qhSecondaryContent } from '../theme/QinghuiTheme';
 import {
   Task,
@@ -46,6 +46,7 @@ export struct TaskSearchPage {
   @Param dark: boolean = false;
   @Param today: string = '';
   @Param currentScope: CurrentTaskSearchScope | undefined = undefined;
+  @Param boardLayouts: OrganizerEntity[] = [];
   @Param externalEvents: ExternalCalendarEvent[] = [];
   @Param initialGlobal: boolean = true;
   @Param initialOffset: number = 0;
@@ -84,6 +85,11 @@ export struct TaskSearchPage {
     this.global = this.initialGlobal;
     this.limit = 80; this.refreshResults();
     if (this.restored) { this.scroller.scrollTo({ xOffset: 0, yOffset: 0 }); }
+  }
+
+  @Monitor('boardLayouts')
+  onBoardLayoutsChanged(): void {
+    this.refreshResults();
   }
 
   aboutToAppear(): void {
@@ -155,7 +161,7 @@ export struct TaskSearchPage {
 
   private refreshResults(): void {
     if (this.global) {
-      this.groupResults = searchAllLists(this.tasks, this.projects, this.tags, this.query);
+      this.groupResults = searchAllLists(this.tasks, this.projects, this.tags, this.query, this.boardLayouts);
       this.results = this.groupResults.tasks;
       return;
     }
@@ -167,7 +173,7 @@ export struct TaskSearchPage {
     if (this.scopedTasks === undefined) {
       this.scopedTasks = scope.project(this.tasks, this.projects, this.dayPlan);
     }
-    this.results = scope.match(this.scopedTasks, this.query);
+    this.results = scope.match(this.scopedTasks, this.query, this.tags, this.boardLayouts);
   }
 
   private resultCount(): number {

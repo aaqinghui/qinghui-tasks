@@ -2,12 +2,12 @@ import { describe, expect, it } from '@ohos/hypium';
 import { BackupSnapshot, decodeTaskBackup, encodeTaskBackup } from '../main/ets/data/TaskBackup';
 import {
   calendarSearchDates, CurrentTaskSearchScope, filterTaskListsAndTags, projectCalendarSearchTasks,
-  searchAllLists, searchExternalCalendarEvents
+  matchTaskText, searchAllLists, searchExternalCalendarEvents
 } from '../main/ets/data/GlobalSearchLogic';
 import { CalendarViewMode } from '../main/ets/data/CalendarViewLogic';
 import { ExternalCalendarEvent, ExternalEventWindow } from '../main/ets/data/ExternalCalendarModels';
 import { buildListTemplate, defaultTemplateDate, instantiateListTemplate } from '../main/ets/data/ListTemplateLogic';
-import { DayPlanData, ListTemplateData, BoardColumnsData } from '../main/ets/data/OrganizerModels';
+import { DayPlanData, ListTemplateData, BoardColumnsData, OrganizerEntity, OrganizerKind } from '../main/ets/data/OrganizerModels';
 import { withRepeatBoardChange, repeatOccurrence } from '../main/ets/data/RepeatProjection';
 import { buildBoardGroups, BOARD_COMPLETED } from '../main/ets/data/TaskBoardLogic';
 import { decodeChecklistItems } from '../main/ets/data/TaskJson';
@@ -26,6 +26,62 @@ export default function organizerFeaturesTest() {
       expect(result.count()).assertEqual(3);
       expect(result.tasks[0].projectId).assertEqual(work.id);
       expect(result.tags[0].id).assertEqual('one');
+    });
+
+    it('matches task metadata in search while keeping results tied to their list', 0, () => {
+      const work = new TaskProject('work', '工作清单');
+      const other = new TaskProject('other', '其他清单');
+      const target = new Task('task', '普通任务', '', work.id);
+      target.url = 'https://example.invalid/qhxurlunique';
+      target.checklistJson = '[{"id":"hidden-check-id","title":"qhxcheckunique","completed":false}]';
+      target.tagIds = ['shared-tag', 'foreign-tag'];
+      target.kanbanStatus = 'work__custom-column';
+      const elsewhere = new Task('other-task', '另一普通任务', '', other.id);
+      elsewhere.tagIds = ['shared-tag'];
+      elsewhere.kanbanStatus = 'custom-column';
+      const defaults = new Task('defaults', '默认列任务', '', other.id);
+      defaults.kanbanStatus = 'doing';
+      const unassigned = new Task('unassigned', '无状态任务', '', other.id);
+      const tags = [
+        new TaskTag('shared-tag', work.id, 'qhxtagunique'),
+        new TaskTag('foreign-tag', other.id, '外部标签词'),
+        new TaskTag('shared-tag', other.id, '另一标签'),
+      ];
+      const columns: BoardColumnsData = {
+        columns: [{ id: 'custom-column', name: 'qhxstatusunique', color: '', icon: '', sort: 0, isFixed: false }]
+      };
+      const layout: OrganizerEntity = {
+        kind: OrganizerKind.boardColumns, id: work.id, version: 1, modifiedAt: 1, data: columns
+      };
+      const tasks = [target, elsewhere, defaults, unassigned];
+      const projects = [work, other];
+      for (const query of ['qhxurlunique', 'qhxcheckunique', 'qhxtagunique', 'qhxstatusunique']) {
+        expect(searchAllLists(tasks, projects, tags, `  ${query.toUpperCase()}  `, [layout]).tasks
+          .map((task: Task) => task.id).join(',')).assertEqual('task');
+        expect(matchTaskText(tasks, query, tags, [layout]).map((task: Task) => task.id).join(',')).assertEqual('task');
+      }
+      for (const query of ['hidden-check-id', 'custom-column', '外部标签词']) {
+        expect(searchAllLists(tasks, projects, tags, query, [layout]).tasks.length).assertEqual(0);
+      }
+      expect(searchAllLists(tasks, projects, tags, '进行中', [layout]).tasks[0].id).assertEqual('defaults');
+      expect(matchTaskText(tasks, '默认（进行中）', tags, [layout])[0].id).assertEqual('unassigned');
+      expect(searchAllLists(tasks, projects, tags, 'qhxtagunique', [layout]).tags[0].projectId).assertEqual(work.id);
+    });
+
+    it('orders global search tasks by completion then newest update', 0, () => {
+      const newer = new Task('new', '共同词', '', 'work');
+      newer.updatedAt = 2;
+      const older = new Task('old', '共同词', '', 'work', 'life', '2026-11-26');
+      older.updatedAt = 1;
+      const completed = new Task('done', '共同词', '', 'work', 'life', '2026-11-25');
+      completed.completed = true;
+      completed.updatedAt = 3;
+      const completedOlder = new Task('done-old', '共同词', '', 'work', 'life', '2026-11-24');
+      completedOlder.completed = true;
+      completedOlder.updatedAt = 1;
+      const ids = searchAllLists([older, completedOlder, completed, newer], [], [], '共同词').tasks
+        .map((task: Task) => task.id).join(',');
+      expect(ids).assertEqual('new,old,done,done-old');
     });
 
     it('keeps the opening calendar date and filters for scoped search', 0, () => {

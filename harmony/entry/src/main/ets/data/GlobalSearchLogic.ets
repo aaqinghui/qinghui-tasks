@@ -1,11 +1,12 @@
-import { sortTasks } from './TaskLogic';
 import { Task, TaskProject, TaskTag, TaskView } from './TaskModels';
 import { TaskFilterCriteria } from './TaskFilterLogic';
-import { DayPlanItem } from './OrganizerModels';
-import { buildMonthGridDates, calendarTasksForRange, searchMatrixTasks } from './CalendarMatrixLogic';
+import { BoardColumn, BoardColumnsData, DayPlanItem, OrganizerEntity, OrganizerKind } from './OrganizerModels';
+import { buildMonthGridDates, calendarTasksForRange } from './CalendarMatrixLogic';
 import { calendarRangeDates, CalendarViewMode } from './CalendarViewLogic';
 import { ExternalCalendarEvent, ExternalEventWindow } from './ExternalCalendarModels';
 import { filterExternalEventsToWindow } from './ExternalCalendarLogic';
+import { canonicalBoardColumn, visibleBoardColumns } from './TaskBoardLogic';
+import { ChecklistItem, decodeChecklistItems } from './TaskJson';
 
 type ProjectCurrentTasks = (
   tasks: Task[],
@@ -13,31 +14,74 @@ type ProjectCurrentTasks = (
   dayPlan: DayPlanItem[]
 ) => Task[];
 
-type MatchSearchTasks = (tasks: Task[], query: string) => Task[];
-
 export class CurrentTaskSearchScope {
   readonly project: ProjectCurrentTasks;
-  readonly match: MatchSearchTasks;
   readonly calendarWindow: ExternalEventWindow | undefined;
 
-  constructor(
-    project: ProjectCurrentTasks,
-    match: MatchSearchTasks = matchTaskText,
-    calendarWindow?: ExternalEventWindow
-  ) {
+  constructor(project: ProjectCurrentTasks, calendarWindow?: ExternalEventWindow) {
     this.project = project;
-    this.match = match;
     this.calendarWindow = calendarWindow;
+  }
+
+  match(tasks: Task[], query: string, tags: TaskTag[] = [], boardLayouts: OrganizerEntity[] = []): Task[] {
+    return matchTaskText(tasks, query, tags, boardLayouts);
   }
 }
 
-function includesTaskText(task: Task, keyword: string): boolean {
-  return task.title.toLocaleLowerCase().includes(keyword) || task.note.toLocaleLowerCase().includes(keyword);
+class TaskSearchMetadata {
+  private readonly tagNames = new Map<string, Map<string, string>>();
+  private readonly columnNames = new Map<string, Map<string, string>>();
+  private readonly defaultColumns = new Map<string, string>();
+
+  constructor(tags: TaskTag[], boardLayouts: OrganizerEntity[]) {
+    tags.forEach((tag: TaskTag) => {
+      const names = this.tagNames.get(tag.projectId) ?? new Map<string, string>();
+      names.set(tag.id, tag.name);
+      this.tagNames.set(tag.projectId, names);
+    });
+    visibleBoardColumns([]).forEach((column: BoardColumn) => {
+      if (column.id) { this.defaultColumns.set(column.id, column.name); }
+    });
+    boardLayouts.forEach((layout: OrganizerEntity) => {
+      if (layout.kind !== OrganizerKind.boardColumns) { return; }
+      const columns = (layout.data as BoardColumnsData).columns;
+      if (columns.length === 0) { return; }
+      const names = new Map<string, string>();
+      columns.forEach((column: BoardColumn) => {
+        if (column.id) { names.set(canonicalBoardColumn(column.id, layout.id), column.name); }
+      });
+      this.columnNames.set(layout.id, names);
+    });
+  }
+
+  matchesTask(task: Task, keyword: string, scoped: boolean): boolean {
+    if (task.title.toLocaleLowerCase().includes(keyword) || task.note.toLocaleLowerCase().includes(keyword) ||
+      task.url.toLocaleLowerCase().includes(keyword) ||
+      decodeChecklistItems(task.checklistJson).some((item: ChecklistItem) => item.title.toLocaleLowerCase().includes(keyword))) {
+      return true;
+    }
+    const tags = this.tagNames.get(task.projectId);
+    if (tags !== undefined && task.tagIds.some((id: string) =>
+      (tags.get(id) ?? '').toLocaleLowerCase().includes(keyword))) {
+      return true;
+    }
+    const columns = this.columnNames.get(task.projectId) ?? this.defaultColumns;
+    const id = canonicalBoardColumn(task.kanbanStatus, task.projectId);
+    let status = columns.get(id) ?? '';
+    if (scoped && status.length === 0) {
+      status = id.length === 0 ? `默认（${columns.get('doing') ?? '进行中'}）` :
+        (id === 'completed' ? '看板已完成' : this.defaultColumns.get(id) ?? task.kanbanStatus);
+    }
+    return status.toLocaleLowerCase().includes(keyword);
+  }
 }
 
-function matchTaskText(tasks: Task[], query: string): Task[] {
+export function matchTaskText(tasks: Task[], query: string, tags: TaskTag[],
+  boardLayouts: OrganizerEntity[]): Task[] {
   const keyword = query.trim().toLocaleLowerCase();
-  return keyword.length === 0 ? tasks : tasks.filter((task: Task) => includesTaskText(task, keyword));
+  if (keyword.length === 0) { return tasks; }
+  const metadata = new TaskSearchMetadata(tags, boardLayouts);
+  return tasks.filter((task: Task) => metadata.matchesTask(task, keyword, true));
 }
 
 export function filterTaskListsAndTags(tasks: Task[], projectId: string, tagId: string): Task[] {
@@ -74,10 +118,6 @@ export function projectCalendarSearchTasks(
   }
   const scoped = categoryId === 'all' ? tasks : tasks.filter((task: Task) => task.categoryId === categoryId);
   return calendarTasksForRange(scoped, dates[0], dates[dates.length - 1], hideCompleted);
-}
-
-export function matchMatrixSearchText(tasks: Task[], query: string): Task[] {
-  return searchMatrixTasks(tasks, [], query);
 }
 
 export function searchExternalCalendarEvents(
@@ -130,14 +170,18 @@ export function searchAllLists(
   tasks: Task[],
   projects: TaskProject[],
   tags: TaskTag[],
-  query: string
+  query: string,
+  boardLayouts: OrganizerEntity[] = []
 ): GlobalSearchResults {
   const result = new GlobalSearchResults();
   const keyword = query.trim().toLocaleLowerCase();
   if (keyword.length === 0) {
     return result;
   }
-  result.tasks = sortTasks(tasks.filter((task: Task) => !task.deleted && includesTaskText(task, keyword)), false);
+  const metadata = new TaskSearchMetadata(tags, boardLayouts);
+  result.tasks = tasks.filter((task: Task) => !task.deleted && metadata.matchesTask(task, keyword, false))
+    .sort((left: Task, right: Task): number =>
+      left.completed === right.completed ? right.updatedAt - left.updatedAt : (left.completed ? 1 : -1));
   result.projects = projects.filter((project: TaskProject) => project.name.toLocaleLowerCase().includes(keyword));
   const projectIds = new Set<string>(projects.map((project: TaskProject) => project.id));
   result.tags = tags.filter((tag: TaskTag) => projectIds.has(tag.projectId) &&

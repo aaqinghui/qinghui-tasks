@@ -21,7 +21,7 @@ import {
   calendarSearchDates,
   CurrentTaskSearchScope,
   filterTaskListsAndTags,
-  matchMatrixSearchText,
+  matchTaskText,
   projectCalendarSearchTasks,
   SearchJumpState
 } from '../data/GlobalSearchLogic';
@@ -1025,8 +1025,8 @@ struct Index {
   }
 
   private locallySearched(tasks: Task[]): Task[] {
-    const text = this.searchOpen && !this.searchGlobal ? this.searchQuery.trim().toLocaleLowerCase() : '';
-    return text ? tasks.filter((task: Task) => (task.title + '\n' + task.note).toLocaleLowerCase().includes(text)) : tasks;
+    return this.searchOpen && !this.searchGlobal
+      ? matchTaskText(tasks, this.searchQuery, this.tags, this.boardLayouts) : tasks;
   }
 
   private workspaceResults(): boolean {
@@ -2171,7 +2171,7 @@ struct Index {
       const calendarWindow = new ExternalEventWindow(dates[0] ?? '', dates[dates.length - 1] ?? '');
       return new CurrentTaskSearchScope((tasks: Task[]): Task[] =>
         projectCalendarSearchTasks(filterMatrixTasksByCategories(filterTaskListsAndTags(tasks, projectId, tagId), categoryIds),
-          dates, 'all', completedMode === CompletedTasksMode.hide), undefined, calendarWindow);
+          dates, 'all', completedMode === CompletedTasksMode.hide), calendarWindow);
     }
     if (this.activeSection === MainSection.matrix) {
       const projectId = this.matrixProjectId;
@@ -2182,7 +2182,7 @@ struct Index {
         const scoped = filterMatrixTasksByCategories(filterTaskListsAndTags(tasks, projectId, tagId), categoryIds);
         return sortTasks(scoped.filter((task: Task) => !task.deleted && !task.completed &&
           (priority === 'all' || task.priority === priority)), false);
-      }, matchMatrixSearchText);
+      });
     }
     const view = this.selectedView;
     const criteria = this.taskFilterCriteria.clone();
@@ -2451,7 +2451,7 @@ struct Index {
   @Builder
   matrixPage() {
     MatrixView({
-      tasks: matchMatrixSearchText(this.matrixListTasks(), this.searchOpen && !this.searchGlobal ? this.searchQuery : ''),
+      tasks: this.locallySearched(this.matrixListTasks()),
       today: todayIso(),
       dark: this.dark,
       largeFont: this.largeFont,
@@ -2623,6 +2623,7 @@ struct Index {
             dark: this.dark,
             today: this.searchToday,
             currentScope: this.searchScope,
+            boardLayouts: this.boardLayouts,
             externalEvents: this.externalEvents,
             initialQuery: this.searchQuery,
             initialGlobal: this.searchGlobal,
