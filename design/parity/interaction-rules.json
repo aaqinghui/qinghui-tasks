@@ -33,8 +33,16 @@
     ],
     "harmony": [
       [
-        "components/QuickAddDateTimeSheet.ets#QuickAddDateTimeSheet.updateDate",
+        "components/QuickAddDateTimeSheet.ets#QuickAddDateTimeSheet.selectStartDate",
         "QhInteractionRules.scheduleEndAfterStart("
+      ],
+      [
+        "components/QuickAddDateTimeSheet.ets#QuickAddDateTimeSheet.updateDate",
+        "this.selectStartDate("
+      ],
+      [
+        "components/QuickAddDateTimeSheet.ets#QuickAddDateTimeSheet.build",
+        "else { this.selectStartDate(date); }"
       ],
       [
         "data/TaskScheduleDraft.ets",
