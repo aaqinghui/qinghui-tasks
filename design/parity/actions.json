@@ -6,7 +6,7 @@
     },
     "choiceDialog": {
       "android": ["QhAlertDialog(", "QhDatePickerDialog(", "QhTimePickerDialog("],
-      "harmony": ["QhFormHost({presentation:'dialog'", "QhDatePickerDialog(", "QhTimePickerDialog(", "QhDialog("]
+      "harmony": ["QhFormHost({presentation:'dialog'", "QhDatePickerDialog(", "QhTimePickerDialog(", "QhDialog(", "QhContentDialog("]
     },
     "inputSheet": {
       "android": ["QhBottomFormHost("],
@@ -33,7 +33,7 @@
       "harmony": ["QhMenu({"]
     }
   },
-  "sceneOnly": ["about", "agenda", "appearance", "caldisplay", "calendar", "calmenu", "confirm", "controls", "drawer", "external", "inbox", "matrix", "menu", "search", "settings", "settingsOptions", "shell", "siyuan", "today", "todaymenu", "upcoming", "widget", "workspaceResults", "year"],
+  "sceneOnly": ["about", "agenda", "caldisplay", "calendar", "calmenu", "confirm", "controls", "drawer", "inbox", "matrix", "menu", "search", "settings", "settingsOptions", "shell", "siyuan", "today", "todaymenu", "upcoming", "widget", "workspaceResults", "year"],
   "actions": {
     "template.browse": {
       "label": "清单菜单 → 模板库",
@@ -82,6 +82,21 @@
         ["components/ExternalCalendarCreateDialog.ets#ExternalCalendarCreateDialog.build", "QhFormHost({", "presentation: 'dialog'"]
       ]
     },
+    "external.editColor": {
+      "label": "外部日历 → 编辑来源颜色",
+      "scene": "external",
+      "presentation": "choiceDialog",
+      "android": [
+        ["ExternalCalendarScreen.kt#ExternalCalendarScreen", "onEditColor = { editingColor = subscription }"],
+        ["ExternalCalendarScreen.kt#ExternalCalendarScreen", "if (colorTarget != null) {", "ExternalCalendarColorDialog("],
+        ["ExternalCalendarScreen.kt#ExternalCalendarColorDialog", "QhAlertDialog("]
+      ],
+      "harmony": [
+        ["components/ExternalCalendarSubscriptionCard.ets#ExternalCalendarSubscriptionCard.build", "onTap: this.onEdit"],
+        ["pages/ExternalCalendarPage.ets#ExternalCalendarPage.subscriptionList", "onEdit: () => { this.colorEditTarget = subscription; }"],
+        ["pages/ExternalCalendarPage.ets#ExternalCalendarPage.build", "if (this.colorEditTarget !== undefined) {", "QhContentDialog("]
+      ]
+    },
     "settings.sync": {
       "label": "设置 → 同步与备份",
       "scene": "sync",
@@ -111,6 +126,18 @@
         ["pages/SyncSettingsPage.ets#SyncSettingsPage.providers", "this.section = 'account'"],
         ["pages/Index.ets#Index.build", "if (this.settingsForm.length > 0) {", "SyncSettingsPage("],
         ["pages/SyncSettingsPage.ets#SyncSettingsPage.build", "if (this.section === 'account') {", "QhFormHost({", "presentation: 'dialog'"]
+      ]
+    },
+    "settings.appearance.accent": {
+      "label": "外观 → 页面与控件 → 强调色",
+      "scene": "appearance",
+      "presentation": "formDialog",
+      "android": [
+        ["appearance/AppearanceSettingsScreen.kt#AccentEditor", "QhAlertDialog("]
+      ],
+      "harmony": [
+        ["pages/AppearancePage.ets#AppearancePage.build", "this.accentEditor()"],
+        ["pages/AppearancePage.ets#AppearancePage.accentEditor", "QhFormHost({", "presentation: 'dialog'"]
       ]
     },
     "settings.s3": {

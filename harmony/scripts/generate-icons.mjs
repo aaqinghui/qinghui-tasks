@@ -69,8 +69,8 @@ for (const icon of manifest.icons) {
   );
 }
 
-if (semantics.length === 0) {
-  errors.push('共享图标清单为空');
+if (semantics.length !== manifest.icons.length) {
+  errors.push(`共享语义图标数量与清单不同：${semantics.length}/${manifest.icons.length}`);
 }
 
 const sourceHash = crypto

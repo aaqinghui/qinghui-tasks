@@ -119,6 +119,10 @@
       [
         "commands/TaskCommandPlanner.kt#planTaskCompletion",
         "QhInteractionRules.completionTarget("
+      ],
+      [
+        "CompletedTasksArchiveScreen.kt#CompletedTasksArchiveScreen",
+        "QhInteractionRules.completedInCurrentWeek("
       ]
     ],
     "harmony": [
@@ -280,6 +284,10 @@
       [
         "pages/Index.ets#Index.showSnackbar",
         "QhInteractionRules.shortFeedbackMillis"
+      ],
+      [
+        "pages/CompletedArchivePage.ets#CompletedArchivePage.archiveGroups",
+        "QhInteractionRules.completedInCurrentWeek("
       ]
     ]
   }

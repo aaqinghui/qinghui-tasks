@@ -163,6 +163,14 @@ func (s *Server) patchExternalSubscription(w http.ResponseWriter, r *http.Reques
 		internalError(w, err)
 		return
 	}
+	if payload.Color != nil {
+		if err := s.DB.Model(&store.ExternalCalendar{}).
+			Where("workspace_id = ? AND subscription_id = ?", workspace.ID, subscription.ID).
+			Update("color", subscription.Color).Error; err != nil {
+			internalError(w, err)
+			return
+		}
+	}
 	if needsSync && subscription.Enabled {
 		_ = s.External.SyncSubscription(r.Context(), workspace.ID, subscription.ID)
 	}
