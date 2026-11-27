@@ -34,7 +34,8 @@ SDK 声明和生产入口，并按对应动作验收。
 生产表单通过 `components/QhFormHost.ets` 接受内容、主要动作、取消、返回焦点与可提交状态。明确传 `presentation: 'dialog'` 或 `'sheet'`。底部表单另外传 `dismissOnBackdrop`；点遮罩和系统返回有各自的行为。默认表单使用宿主标题、可滚动正文与操作区，自带键盘工具栏的表单用 `customPanel` 传布局。嵌套日期选择器单独挂在外层表单之上，系统返回由当前最上层接收。
 
 - 管理清单、分类和标签的表单通过 `ManagementEditorSheet` 打开居中宿主；从清单「保存为模板」通过 `SaveTemplateDialog` 居中填写，模板库保留整页导航。
-- 任务排序和批量移清单用 `QhChoiceDialog`。字段级选项复用锚定 `QhMenu`。已有任务和快速新增在两端分别共用排期与待办面板。
+- 任务排序和批量移清单用 `QhChoiceDialog`。字段级选项复用锚定 `QhMenu`。已有任务和快速新增共用排期与待办面板。排期的日历格与开始日期子层调用同一个草稿更新函数，时段子层一次提交两个时间。
+- 月历和日程视图由 `CalendarWorkspace` 管理，周列表和日程列表共用 `QhCalendarListView`。完成操作从任务、日历、支持完成的搜索结果和归档回到 `Index.toggleTask`，由同一工作区事务及短提示处理撤销。
 - `Index.settingsHome` 同时承接「我的」与侧栏的设置入口。同步、清辉账号、S3 和冲突使用表单；账号返回后恢复实际来源。预览使用全屏宿主。
 - 页面、触发回调与调用位置登记在[操作接线表](../../design/parity/actions.json)。外部日程只读详情由同一宿主显示完整正文；新订阅表单单独登记。
 
