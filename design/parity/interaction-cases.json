@@ -48,5 +48,33 @@
     ["compact draft uses total window height", [844, 39, false], 801.8],
     ["status bar limits draft on a short window", [240, 40, false], 200],
     ["status bar occupies the available window", [40, 44, true], 0]
+  ],
+  "settingsCompletedModeTitle": [
+    ["show title", ["show"], "展开"],
+    ["collapse title", ["collapse"], "折叠"],
+    ["hide title", ["hide"], "隐藏"]
+  ],
+  "settingsCompletedModeDescription": [
+    ["show copy", ["show"], "已完成任务始终显示在列表中"],
+    ["collapse copy", ["collapse"], "仅显示已完成数量，点击后展开"],
+    ["hide copy", ["hide"], "从任务和日历列表中隐藏，数据仍然保留"]
+  ],
+  "settingsShortcutGridColumns": [
+    ["preference shortcuts use three columns", [4], 3],
+    ["account shortcuts use three columns", [3], 3],
+    ["incomplete final row keeps its available cells", [2], 2]
+  ],
+  "settingsHomeLabel": [
+    ["appearance page label", ["appearance"], "外观"],
+    ["bottom tab page label", ["mainTabs"], "底栏页面"],
+    ["month display page label", ["calendarDisplay"], "月视图显示"],
+    ["completed options page label", ["completedOptions"], "已完成任务"],
+    ["sync page label", ["sync"], "同步与备份"],
+    ["external calendar page label", ["externalCalendars"], "外部日历订阅"],
+    ["about page label", ["about"], "关于清辉清单"]
+  ],
+  "settingsHomeSectionTitle": [
+    ["preferences section title", ["display"], "偏好设置"],
+    ["account section title", ["account"], "账号与数据"]
   ]
 }

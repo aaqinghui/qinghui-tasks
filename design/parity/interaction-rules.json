@@ -14,6 +14,35 @@
     "readingCap": 0.78,
     "draftCap": 0.95
   },
+  "settings": {
+    "home": {
+      "preferencesTitle": "偏好设置",
+      "dataTitle": "账号与数据",
+      "pages": {
+        "appearance": "外观",
+        "mainTabs": "底栏页面",
+        "calendarDisplay": "月视图显示",
+        "completedOptions": "已完成任务",
+        "sync": "同步与备份",
+        "externalCalendars": "外部日历订阅",
+        "about": "关于清辉清单"
+      }
+    },
+    "completedModes": {
+      "show": {
+        "title": "展开",
+        "description": "已完成任务始终显示在列表中"
+      },
+      "collapse": {
+        "title": "折叠",
+        "description": "仅显示已完成数量，点击后展开"
+      },
+      "hide": {
+        "title": "隐藏",
+        "description": "从任务和日历列表中隐藏，数据仍然保留"
+      }
+    }
+  },
   "forbiddenCalls": {
     "harmony": [
       [
@@ -29,6 +58,35 @@
         "QhTaskDetailSheet.kt#QhTaskDetailSheet",
         "QhInteractionRules.taskDetailCompactCap(",
         "QhInteractionRules.taskDetailScrimAlpha(reveal.value, progress)"
+      ],
+      [
+        "SettingsHome.kt#SettingsShortcutGrid",
+        "QhInteractionRules.settingsShortcutGridColumns("
+      ],
+      [
+        "SettingsHome.kt",
+        "QhInteractionRules.settingsHomeLabel("
+      ],
+      [
+        "SettingsHome.kt#SettingsHome",
+        "QhInteractionRules.settingsHomeSectionTitle("
+      ],
+      [
+        "appearance/AppearanceSettingsScreen.kt",
+        "QhInteractionRules.settingsHomeLabel(\"appearance\")"
+      ],
+      [
+        "ExternalCalendarScreen.kt",
+        "QhInteractionRules.settingsHomeLabel(\"externalCalendars\")"
+      ],
+      [
+        "SettingsShellHost.kt",
+        "QhInteractionRules.settingsHomeLabel(\"about\")"
+      ],
+      [
+        "AppPreferences.kt",
+        "QhInteractionRules.settingsCompletedModeTitle(",
+        "QhInteractionRules.settingsCompletedModeDescription("
       ],
       [
         "QuickDateTimeSheet.kt#QuickDateTimeSheet",
@@ -75,6 +133,58 @@
       [
         "components/QhTaskDetailSheet.ets#QhTaskDetailSheet.compactCap",
         "QhInteractionRules.taskDetailCompactCap("
+      ],
+      [
+        "components/QhSettingsHome.ets#QhSettingsHome.group",
+        "QhInteractionRules.settingsShortcutGridColumns("
+      ],
+      [
+        "components/QhSettingsHome.ets",
+        "QhInteractionRules.settingsHomeLabel(",
+        "QhInteractionRules.settingsHomeSectionTitle("
+      ],
+      [
+        "pages/SettingsPlaceholderPage.ets#SettingsPlaceholderPage.optionsPageTitle",
+        "QhInteractionRules.settingsHomeLabel("
+      ],
+      [
+        "pages/AppearancePage.ets",
+        "QhInteractionRules.settingsHomeLabel('appearance')"
+      ],
+      [
+        "pages/ExternalCalendarPage.ets",
+        "QhInteractionRules.settingsHomeLabel('externalCalendars')"
+      ],
+      [
+        "pages/SyncSettingsPage.ets#SyncSettingsPage.build",
+        "QhInteractionRules.settingsHomeLabel('sync')"
+      ],
+      [
+        "pages/Index.ets#Index.aboutNotice",
+        "QhInteractionRules.settingsHomeLabel('about')"
+      ],
+      [
+        "pages/SettingsPlaceholderPage.ets#SettingsPlaceholderPage.completedLabel",
+        "QhInteractionRules.settingsCompletedModeTitle("
+      ],
+      [
+        "pages/SettingsPlaceholderPage.ets#SettingsPlaceholderPage.completedDescription",
+        "QhInteractionRules.settingsCompletedModeDescription("
+      ],
+      [
+        "components/QhContentDialog.ets#QhContentDialog.card",
+        ".scrollBar(BarState.Off)",
+        "QhButton("
+      ],
+      [
+        "pages/Index.ets#Index.inlineSearch",
+        ".id('qh-inline-search-overlay')",
+        "sourceRevision: this.searchSourceRevision",
+        ".visibility(this.searchOpen ? Visibility.Visible : Visibility.Hidden)"
+      ],
+      [
+        "pages/TaskSearchPage.ets#TaskSearchPage.onSourceReloaded",
+        "this.load();"
       ],
       [
         "components/QhTaskDetailSheet.ets#QhTaskDetailSheet.build",
@@ -160,7 +270,7 @@
         "onToggleTask: (task: Task) => { this.toggleTask(task); }"
       ],
       [
-        "pages/CompletedArchivePage.ets#CompletedArchivePage.completedGroup",
+        "pages/CompletedArchivePage.ets#CompletedArchivePage.build",
         "onToggle: () => { this.onToggleTask(task); }"
       ],
       [

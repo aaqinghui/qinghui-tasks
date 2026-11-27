@@ -34,6 +34,7 @@ import com.qinghui.tasks.design.QhS3Settings
 import com.qinghui.tasks.design.QhSyncConflictDialog
 import com.qinghui.tasks.design.QhSyncServerSettings
 import com.qinghui.tasks.design.QhSyncSettings
+import com.qinghui.tasks.interaction.QhInteractionRules
 import com.qinghui.tasks.design.QhTextButton as TextButton
 import com.qinghui.tasks.sync.HttpSettingsStore
 import com.qinghui.tasks.sync.S3SettingsStore
@@ -284,7 +285,12 @@ internal fun SettingsShellHost(
     if (navigation.current == SettingsDestination.About) {
         AlertDialog(
             onDismissRequest = { state.dispatch(SettingsNavigationAction.Back) },
-            title = { Text("关于清辉清单", fontWeight = FontWeight.Bold) },
+            title = {
+                Text(
+                    QhInteractionRules.settingsHomeLabel("about"),
+                    fontWeight = FontWeight.Bold,
+                )
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(

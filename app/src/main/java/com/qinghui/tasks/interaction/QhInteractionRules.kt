@@ -13,6 +13,22 @@ internal object QhInteractionRules {
     private const val taskDetailScrim = 0.28f
     private const val taskDetailReadingCap = 0.78f
     private const val taskDetailDraftCap = 0.95f
+    const val settingsShortcutColumns = 3
+    private const val settingsCompletedShowTitle = "展开"
+    private const val settingsCompletedShowDescription = "已完成任务始终显示在列表中"
+    private const val settingsCompletedCollapseTitle = "折叠"
+    private const val settingsCompletedCollapseDescription = "仅显示已完成数量，点击后展开"
+    private const val settingsCompletedHideTitle = "隐藏"
+    private const val settingsCompletedHideDescription = "从任务和日历列表中隐藏，数据仍然保留"
+    private const val settingsPreferencesTitle = "偏好设置"
+    private const val settingsDataTitle = "账号与数据"
+    private const val settingsPageAppearanceTitle = "外观"
+    private const val settingsPageMainTabsTitle = "底栏页面"
+    private const val settingsPageCalendarDisplayTitle = "月视图显示"
+    private const val settingsPageCompletedOptionsTitle = "已完成任务"
+    private const val settingsPageSyncTitle = "同步与备份"
+    private const val settingsPageExternalCalendarsTitle = "外部日历订阅"
+    private const val settingsPageAboutTitle = "关于清辉清单"
 
     fun taskDetailScrimAlpha(reveal: Float, expansion: Float): Float =
         taskDetailScrim * reveal * (1f - expansion)
@@ -20,6 +36,35 @@ internal object QhInteractionRules {
     fun taskDetailCompactCap(windowHeight: Float, statusTop: Float, canExpand: Boolean): Float =
         minOf(windowHeight * (if (canExpand) taskDetailReadingCap else taskDetailDraftCap),
             (windowHeight - statusTop).coerceAtLeast(0f))
+
+    fun settingsCompletedModeTitle(mode: String): String = when (mode) {
+        "show" -> settingsCompletedShowTitle
+        "hide" -> settingsCompletedHideTitle
+        else -> settingsCompletedCollapseTitle
+    }
+
+    fun settingsCompletedModeDescription(mode: String): String = when (mode) {
+        "show" -> settingsCompletedShowDescription
+        "hide" -> settingsCompletedHideDescription
+        else -> settingsCompletedCollapseDescription
+    }
+
+    fun settingsShortcutGridColumns(itemCount: Int): Int =
+        minOf(settingsShortcutColumns, itemCount).coerceAtLeast(1)
+
+    fun settingsHomeSectionTitle(group: String): String =
+        if (group == "display") settingsPreferencesTitle else settingsDataTitle
+
+    fun settingsHomeLabel(route: String): String = when (route) {
+        "appearance" -> settingsPageAppearanceTitle
+        "mainTabs" -> settingsPageMainTabsTitle
+        "calendarDisplay" -> settingsPageCalendarDisplayTitle
+        "completedOptions" -> settingsPageCompletedOptionsTitle
+        "sync" -> settingsPageSyncTitle
+        "externalCalendars" -> settingsPageExternalCalendarsTitle
+        "about" -> settingsPageAboutTitle
+        else -> route
+    }
 
     fun scheduleEndAfterStart(previousStart: String, previousEnd: String, nextStart: String): String =
         if ((moveSameDayEndWithStart && previousStart == previousEnd) || previousEnd < nextStart) nextStart else previousEnd

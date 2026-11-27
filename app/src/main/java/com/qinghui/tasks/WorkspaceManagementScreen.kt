@@ -30,6 +30,7 @@ import com.qinghui.tasks.design.QhIcon as Icon
 import com.qinghui.tasks.design.QhIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
 import com.qinghui.tasks.design.QhTagNameDialog
+import com.qinghui.tasks.design.QhSettingsSectionTitle as SettingsSectionTitle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import com.qinghui.tasks.design.QhTextButton as TextButton

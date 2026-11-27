@@ -12,19 +12,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import com.qinghui.tasks.design.QhSpacing
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import com.qinghui.tasks.appearance.QhRole
-import com.qinghui.tasks.appearance.qhStyle
 import com.qinghui.tasks.design.QhControl
-import com.qinghui.tasks.design.QhRadius
+import com.qinghui.tasks.design.QhSettingsActionRow
+import com.qinghui.tasks.design.QhSettingsIconTile
+import com.qinghui.tasks.design.QhSettingsSurface
 import com.qinghui.tasks.design.QhIcons as Icons
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.qinghui.tasks.design.QhFilterChip as FilterChip
@@ -34,14 +32,12 @@ import com.qinghui.tasks.design.QhIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
 import com.qinghui.tasks.design.QhRadioButton as RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import com.qinghui.tasks.design.QhTopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -89,7 +85,7 @@ internal fun SettingsOptionsScreen(
             item {
                 when (destination) {
                     SettingsDestination.CalendarDisplay -> {
-                        SettingsSurface {
+                        QhSettingsSurface {
                             Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                                 Text("每天最多任务", style = MaterialTheme.typography.titleSmall)
                                 FlowRow(
@@ -138,10 +134,10 @@ internal fun SettingsOptionsScreen(
                         }
                     }
                     SettingsDestination.MainTabs -> {
-                        SettingsSurface {
+                        QhSettingsSurface {
                             Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    SettingsIcon(Icons.Filled.SettingsSuggest)
+                                    QhSettingsIconTile(Icons.Filled.SettingsSuggest)
                                     Spacer(Modifier.width(12.dp))
                                     Column(Modifier.weight(1f)) {
                                         Text("底栏页面", style = MaterialTheme.typography.titleSmall)
@@ -199,7 +195,7 @@ internal fun SettingsOptionsScreen(
                         }
                     }
                     SettingsDestination.CompletedOptions -> {
-                        SettingsSurface {
+                        QhSettingsSurface {
                             Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                                 CompletedTasksMode.entries.forEach { mode ->
                                     Row(
@@ -225,7 +221,7 @@ internal fun SettingsOptionsScreen(
                                     }
                                 }
                                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                                SettingsActionRow(
+                                QhSettingsActionRow(
                                     icon = Icons.Filled.TaskAlt,
                                     title = "查看已完成任务",
                                     onClick = onOpenCompletedTasks,
@@ -237,40 +233,6 @@ internal fun SettingsOptionsScreen(
                 }
             }
         }
-    }
-}
-
-@Composable
-internal fun SettingsSectionTitle(title: String) {
-    Text(
-        title,
-        modifier = Modifier.padding(start = 4.dp, top = qhStyle(QhRole.Heading).space(12.dp), bottom = 7.dp),
-        color = qhStyle(QhRole.Heading).accent?.emphasis ?: MutedStrong,
-        style = MaterialTheme.typography.labelLarge,
-    )
-}
-
-@Composable
-internal fun SettingsSurface(content: @Composable () -> Unit) {
-    val style = qhStyle(QhRole.Card)
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = style.accent?.soft ?: com.qinghui.tasks.Surface,
-        contentColor = Ink,
-        shape = style.shape(QhRadius.lg),
-        tonalElevation = 0.dp,
-        content = content,
-    )
-}
-
-@Composable
-private fun SettingsIcon(icon: ImageVector) {
-    Box(
-        Modifier.size(34.dp).clip(RoundedCornerShape(11.dp))
-            .background(ControlSurface),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription = null, tint = MutedStrong, modifier = Modifier.size(19.dp))
     }
 }
 
@@ -305,40 +267,6 @@ private fun MainTabSettingRow(
         IconButton(onClick = onRemove, enabled = count > 1) {
             Icon(Icons.Filled.Remove, contentDescription = "隐藏${tab.title}")
         }
-    }
-}
-
-@Composable
-internal fun SettingsActionRow(
-    icon: ImageVector,
-    title: String,
-    description: String = "",
-    onClick: () -> Unit,
-) {
-    val style = qhStyle(QhRole.Row)
-    Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = QhControl.minTouch)
-            .clip(style.shape(QhRadius.sm)).clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = style.space(14.dp)),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SettingsIcon(icon)
-        Spacer(Modifier.width(12.dp))
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-        if (description.isNotEmpty()) {
-            Text(
-                description,
-                modifier = Modifier.widthIn(max = 150.dp).padding(horizontal = QhSpacing.xs),
-                color = MutedStrong,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-        Icon(
-            Icons.Filled.ChevronRight,
-            contentDescription = null,
-            tint = style.accent?.emphasis ?: MutedStrong,
-            modifier = Modifier.size(16.dp),
-        )
     }
 }
 

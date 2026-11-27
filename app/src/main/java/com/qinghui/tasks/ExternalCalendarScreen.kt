@@ -39,6 +39,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import com.qinghui.tasks.design.QhTextButton as TextButton
 import com.qinghui.tasks.design.QhTopAppBar
+import com.qinghui.tasks.interaction.QhInteractionRules
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -85,7 +86,12 @@ internal fun ExternalCalendarScreen(
         containerColor = Canvas,
         topBar = {
             QhTopAppBar(
-                title = { Text("外部日历订阅", fontWeight = FontWeight.Bold) },
+                title = {
+                    Text(
+                        QhInteractionRules.settingsHomeLabel("externalCalendars"),
+                        fontWeight = FontWeight.Bold,
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")

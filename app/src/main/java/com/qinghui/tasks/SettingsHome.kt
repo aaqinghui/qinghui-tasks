@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -28,7 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -41,19 +39,22 @@ import com.qinghui.tasks.design.QhIcon
 import com.qinghui.tasks.design.QhIconButton
 import com.qinghui.tasks.design.QhIcons
 import com.qinghui.tasks.design.QhRadius
+import com.qinghui.tasks.design.QhSettingsSectionTitle
+import com.qinghui.tasks.design.QhSettingsSurface
 import com.qinghui.tasks.design.QhSpacing
 import com.qinghui.tasks.design.QhTopAppBar
+import com.qinghui.tasks.interaction.QhInteractionRules
 import com.qinghui.tasks.sync.SyncUiState
 
 internal val SettingsDestination.homeLabel: String
     get() = when (this) {
-        SettingsDestination.Appearance -> "外观"
-        SettingsDestination.MainTabs -> "底栏页面"
-        SettingsDestination.CalendarDisplay -> "月视图显示"
-        SettingsDestination.CompletedOptions -> "已完成任务"
-        SettingsDestination.SyncAndBackup -> "同步与备份"
-        SettingsDestination.ExternalCalendars -> "外部日历订阅"
-        SettingsDestination.About -> "关于清辉清单"
+        SettingsDestination.Appearance -> QhInteractionRules.settingsHomeLabel("appearance")
+        SettingsDestination.MainTabs -> QhInteractionRules.settingsHomeLabel("mainTabs")
+        SettingsDestination.CalendarDisplay -> QhInteractionRules.settingsHomeLabel("calendarDisplay")
+        SettingsDestination.CompletedOptions -> QhInteractionRules.settingsHomeLabel("completedOptions")
+        SettingsDestination.SyncAndBackup -> QhInteractionRules.settingsHomeLabel("sync")
+        SettingsDestination.ExternalCalendars -> QhInteractionRules.settingsHomeLabel("externalCalendars")
+        SettingsDestination.About -> QhInteractionRules.settingsHomeLabel("about")
         else -> error("No settings shortcut for $this")
     }
 
@@ -122,7 +123,7 @@ internal fun SettingsHome(
             }
             for (group in order) item(group) {
                 val preferences = group == "display"
-                SettingsSectionTitle(if (preferences) "偏好设置" else "账号与数据")
+                QhSettingsSectionTitle(QhInteractionRules.settingsHomeSectionTitle(group))
                 SettingsShortcutGrid(if (preferences) preferenceItems else dataItems, onOpen, restoreShortcut, onFocusRestored)
             }
         }
@@ -137,33 +138,30 @@ private fun SettingsShortcutGrid(
     onFocusRestored: () -> Unit,
 ) {
     val rowStyle = qhStyle(QhRole.Row)
-    val fontScale = LocalDensity.current.fontScale
-    SettingsSurface {
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(QhSpacing.xs)) {
-            val columns = (maxWidth / (80.dp * fontScale.coerceAtLeast(1f))).toInt().coerceIn(1, minOf(4, items.size))
-            Column {
-                for (line in items.chunked(columns)) {
-                    Row(Modifier.fillMaxWidth()) {
-                        for ((destination, icon) in line) {
-                            val focus = remember(destination) { FocusRequester() }
-                            if (restoreShortcut == destination) LaunchedEffect(destination) {
-                                focus.requestFocus()
-                                onFocusRestored()
-                            }
-                            Column(
-                                Modifier.weight(1f).heightIn(min = QhControl.minTouch)
-                                    .clip(rowStyle.shape(QhRadius.sm)).focusRequester(focus).clickable(role = Role.Button) { onOpen(destination) }
-                                    .padding(horizontal = QhSpacing.xxs, vertical = rowStyle.space(QhSpacing.sm)),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(QhSpacing.xs),
-                            ) {
-                                QhIcon(icon, null, tint = rowStyle.accent?.emphasis ?: Ink, modifier = Modifier.size(22.dp))
-                                Text(destination.homeLabel, textAlign = TextAlign.Center, color = Ink,
-                                    style = MaterialTheme.typography.labelLarge)
-                            }
+    QhSettingsSurface {
+        Column(Modifier.fillMaxWidth().padding(QhSpacing.xs)) {
+            val columns = QhInteractionRules.settingsShortcutGridColumns(items.size)
+            for (line in items.chunked(columns)) {
+                Row(Modifier.fillMaxWidth()) {
+                    for ((destination, icon) in line) {
+                        val focus = remember(destination) { FocusRequester() }
+                        if (restoreShortcut == destination) LaunchedEffect(destination) {
+                            focus.requestFocus()
+                            onFocusRestored()
                         }
-                        repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
+                        Column(
+                            Modifier.weight(1f).heightIn(min = QhControl.minTouch)
+                                .clip(rowStyle.shape(QhRadius.sm)).focusRequester(focus).clickable(role = Role.Button) { onOpen(destination) }
+                                .padding(horizontal = QhSpacing.xxs, vertical = rowStyle.space(QhSpacing.sm)),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(QhSpacing.xs),
+                        ) {
+                            QhIcon(icon, null, tint = rowStyle.accent?.emphasis ?: Ink, modifier = Modifier.size(22.dp))
+                            Text(destination.homeLabel, textAlign = TextAlign.Center, color = Ink,
+                                style = MaterialTheme.typography.labelLarge)
+                        }
                     }
+                    repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }

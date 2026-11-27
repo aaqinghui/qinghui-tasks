@@ -61,9 +61,6 @@ import com.qinghui.tasks.AppTextSize
 import com.qinghui.tasks.Canvas
 import com.qinghui.tasks.HighRed
 import com.qinghui.tasks.MutedStrong
-import com.qinghui.tasks.SettingsActionRow
-import com.qinghui.tasks.SettingsSectionTitle
-import com.qinghui.tasks.SettingsSurface
 import com.qinghui.tasks.ThemeMode
 import com.qinghui.tasks.ThemePalette
 import com.qinghui.tasks.design.QhAlertDialog
@@ -74,10 +71,14 @@ import com.qinghui.tasks.design.QhIcons
 import com.qinghui.tasks.design.QhIcon
 import com.qinghui.tasks.design.QhIconButton
 import com.qinghui.tasks.design.QhOutlinedTextField
+import com.qinghui.tasks.design.QhSettingsActionRow
+import com.qinghui.tasks.design.QhSettingsSectionTitle
+import com.qinghui.tasks.design.QhSettingsSurface
 import com.qinghui.tasks.design.QhSpacing
 import com.qinghui.tasks.design.QhSwitch
 import com.qinghui.tasks.design.QhTextButton
 import com.qinghui.tasks.design.QhTopAppBar
+import com.qinghui.tasks.interaction.QhInteractionRules
 import kotlinx.coroutines.launch
 import java.io.IOException
 
@@ -190,7 +191,12 @@ internal fun AppearanceSettingsScreen(
         topBar = {
             Column {
                 QhTopAppBar(
-                    title = { Text("外观", fontWeight = FontWeight.Bold) },
+                    title = {
+                        Text(
+                            QhInteractionRules.settingsHomeLabel("appearance"),
+                            fontWeight = FontWeight.Bold,
+                        )
+                    },
                     actions = {
                         if (showRuleActions && actionsAtTop) QhTextButton(onClick = ::apply, enabled = hasChanges && !saving) { Text("应用") }
                     },
@@ -226,8 +232,8 @@ internal fun AppearanceSettingsScreen(
                 item(group) {
                     when (group) {
                         "group2" -> {
-                            SettingsSectionTitle("显示")
-                            SettingsSurface {
+                            QhSettingsSectionTitle("显示")
+                            QhSettingsSurface {
                                 Column(Modifier.padding(QhSpacing.sm), verticalArrangement = Arrangement.spacedBy(QhSpacing.xs)) {
                                     Text("显示模式", style = MaterialTheme.typography.titleSmall)
                                     AppearanceChoices(ThemeMode.entries, settings.themeMode, ThemeMode::title) {
@@ -257,9 +263,9 @@ internal fun AppearanceSettingsScreen(
                             }
                         }
                         "group3" -> {
-                            SettingsSectionTitle("自定义")
-                            SettingsSurface {
-                                SettingsActionRow(QhIcons.Filled.SettingsSuggest, "页面与控件",
+                            QhSettingsSectionTitle("自定义")
+                            QhSettingsSurface {
+                                QhSettingsActionRow(QhIcons.Filled.SettingsSuggest, "页面与控件",
                                     if (advancedExpanded) "收起" else "") { advancedExpanded = !advancedExpanded }
                             }
                             if (advancedExpanded) {
@@ -276,13 +282,13 @@ internal fun AppearanceSettingsScreen(
                 }
             }
             item("rules") {
-                SettingsSurface {
-                    SettingsActionRow(QhIcons.Filled.Palette, "主题规则",
+                QhSettingsSurface {
+                    QhSettingsActionRow(QhIcons.Filled.Palette, "主题规则",
                         if (rulesExpanded) "收起" else "导入或导出") { rulesExpanded = !rulesExpanded }
                 }
             }
             if (rulesExpanded) item("rules-editor") {
-                SettingsSurface {
+                QhSettingsSurface {
                     Column(Modifier.padding(QhSpacing.sm), verticalArrangement = Arrangement.spacedBy(QhSpacing.xs)) {
                         QhOutlinedTextField(
                             value = rulesText,
@@ -362,7 +368,7 @@ internal fun <T> AppearancePick(
     onSelect: (T) -> Unit,
 ) {
     var show by rememberSaveable { mutableStateOf(false) }
-    SettingsActionRow(QhIcons.Filled.SettingsSuggest, title, current) { show = true }
+    QhSettingsActionRow(QhIcons.Filled.SettingsSuggest, title, current) { show = true }
     if (show) {
         QhAlertDialog(
             onDismissRequest = { show = false },
@@ -412,7 +418,7 @@ private fun AppearanceRuleEditor(
     fun editStyle(edit: (AppearanceStyle) -> AppearanceStyle) =
         update(config.editLayer(page) { it.editStyle(role, edit) })
 
-    SettingsSurface {
+    QhSettingsSurface {
         Column(Modifier.padding(QhSpacing.xs), verticalArrangement = Arrangement.spacedBy(QhSpacing.xxs)) {
             AppearancePick("作用范围", catalog.pages[page] ?: "全局", linkedMapOf<String?, String>(null to "全局") + catalog.pages, onPage)
             AppearancePick("控件类型", catalog.roles[role] ?: "所有控件", linkedMapOf<String?, String>(null to "所有控件") + catalog.roles, onRole)
@@ -482,7 +488,7 @@ private fun List<String>.move(from: Int, to: Int): List<String> = toMutableList(
 @Composable
 private fun AccentEditor(explicit: String?, effective: String?, onAccent: (String?) -> Unit) {
     var show by rememberSaveable { mutableStateOf(false) }
-    SettingsActionRow(
+    QhSettingsActionRow(
         QhIcons.Filled.Palette, "强调色", explicit ?: if (effective == null) "继承" else "继承 · $effective",
     ) { show = true }
     if (show) {

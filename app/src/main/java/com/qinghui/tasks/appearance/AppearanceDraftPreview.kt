@@ -52,8 +52,6 @@ import com.qinghui.tasks.MatrixBoard
 import com.qinghui.tasks.MutedStrong
 import com.qinghui.tasks.QinghuiTheme
 import com.qinghui.tasks.SearchInputAndScope
-import com.qinghui.tasks.SettingsSectionTitle
-import com.qinghui.tasks.SettingsSurface
 import com.qinghui.tasks.Surface
 import com.qinghui.tasks.ThemeMode
 import com.qinghui.tasks.ThemePalette
@@ -76,6 +74,8 @@ import com.qinghui.tasks.design.QhOutlinedTextField
 import com.qinghui.tasks.design.QhRadioButton
 import com.qinghui.tasks.design.QhRadius
 import com.qinghui.tasks.design.QhRowDivider
+import com.qinghui.tasks.design.QhSettingsSectionTitle as SettingsSectionTitle
+import com.qinghui.tasks.design.QhSettingsSurface as SettingsSurface
 import com.qinghui.tasks.design.QhSheetSurface
 import com.qinghui.tasks.design.QhSpacing
 import com.qinghui.tasks.design.QhSwitch

@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.qinghui.tasks.interaction.QhInteractionRules
 import com.qinghui.tasks.appearance.AppearanceCatalog
 import com.qinghui.tasks.appearance.AppearanceCodec
 import com.qinghui.tasks.appearance.AppearanceConfig
@@ -47,9 +48,18 @@ internal enum class MainTabId(val title: String) {
 }
 
 internal enum class CompletedTasksMode(val title: String, val description: String) {
-    Show("展开", "已完成任务始终显示在列表中"),
-    Collapse("折叠", "仅显示已完成数量，点击后展开"),
-    Hide("隐藏", "从任务和日历列表中隐藏，数据仍然保留"),
+    Show(
+        QhInteractionRules.settingsCompletedModeTitle("show"),
+        QhInteractionRules.settingsCompletedModeDescription("show"),
+    ),
+    Collapse(
+        QhInteractionRules.settingsCompletedModeTitle("collapse"),
+        QhInteractionRules.settingsCompletedModeDescription("collapse"),
+    ),
+    Hide(
+        QhInteractionRules.settingsCompletedModeTitle("hide"),
+        QhInteractionRules.settingsCompletedModeDescription("hide"),
+    ),
 }
 
 internal data class AppSettings(

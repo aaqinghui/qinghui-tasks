@@ -101,6 +101,7 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 | `QhTopAppBar` | `QhTopAppBar.kt` | root、detail、search 槽位，可控制状态栏 inset |
 | `QhBottomBar` | `QhBottomBar.kt` | 2–5 项、选中、按压，可控制导航栏 inset |
 | `QhDrawer` | `QhDrawer.kt` | 品牌区、分类快捷卡、路线、筛选器、清单和可移动偏好与管理区块 |
+| `QhSettingsSectionTitle` / `QhSettingsSurface` / `QhSettingsIconTile` / `QhSettingsActionRow` | `QhSettings.kt` | 设置首页和子页共用的分区标题、设置卡、图标底和入口行；首页两组入口读取 `QhInteractionRules.settingsShortcutGridColumns`，当前为 3 列 |
 | `QhPageHeader` | `QhPageHeader.kt` | 状态栏底色、顶部栏外壳和底部分隔线；页面只填槽位 |
 | `QhIcon` | `QhIcon.kt` | 统一默认 24dp、可覆盖尺寸、`LocalContentColor` tint 和 contentDescription |
 | `QhIcons` | `QhIcons.kt` | 46 个统一 SVG 语义图标，无临时 Material 映射 |
@@ -239,6 +240,13 @@ HarmonyOS 对齐时不要求复制 Compose 结构，但必须保留：当前时�
 - 任务行右侧是分类 badge，没有尾部 chevron，最小高度 56dp。
 - 区段头为圆点、标题和灰色计数，不使用 check 图标或 count pill。
 - 200% 字体下任务标题、备注和元信息允许换行，不靠横向挤压截断。
+
+### QhSettings
+
+- `SettingsHome.kt` 的快捷入口、`AppSettingsScreen.kt` 的设置选项、`AppearanceSettingsScreen.kt` 的自定义入口和 `AppearanceDraftPreview.kt` 的草稿分组统一使用 `design/QhSettings.kt`。
+- `QhTaskEditorAdvanced.kt` 和 `WorkspaceManagementScreen.kt` 也复用同一组标题、卡片和入口行，不再从设置页面文件借用函数。
+- 设置首页的“偏好设置”和“账号与数据”标题、全部入口名称、3 列计算均来自 `QhInteractionRules`。页面只保留 `SettingsDestination` 到共享路由键的映射。
+- 设置卡中不新增 Android 页面没有的副标题或说明段。字段解释使用标题旁信息入口。
 
 ## 5. 仍需偿还
 
