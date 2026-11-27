@@ -4,7 +4,7 @@ import { ChecklistItem, newChecklistId } from '../data/TaskJson';
 import { QhControl, QhSpacing, QhType, qhColors } from '../theme/QinghuiTheme';
 import { qhRole } from '../theme/AppearanceTheme';
 import { QhButton, QhIconButton, QhTaskCheckbox, QhTextButton } from './QhPrimitives';
-import { requestQhFocus } from './QhFocus';
+import { requestQhInputFocus } from './QhFocus';
 
 @ComponentV2
 export struct QhChecklistSheet {
@@ -20,7 +20,7 @@ export struct QhChecklistSheet {
 
   private edit(id: string): void {
     this.editingId = id;
-    requestQhFocus(this.getUIContext(), 'checklist-entry-' + id);
+    requestQhInputFocus(this.getUIContext(), 'checklist-entry-' + id);
   }
 
   private current(id: string): ChecklistItem {
