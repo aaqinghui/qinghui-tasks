@@ -1,3 +1,5 @@
+import { QhModalBackdrop } from './QhModalBackdrop';
+import { QhProgressMotion } from './QhProgressMotion';
 import { common } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
 import { dragFraction, editSheetHeight } from '../data/DirectManipulation';
@@ -42,6 +44,7 @@ export struct QhTaskDetailSheet {
   }
 
   aboutToDisappear(): void {
+    this.motion.cancel();
     this.mounted = false;
     if (this.hostWindow) {
       try { this.hostWindow.off('keyboardWillShow', this.willShow); } catch (_) {}
@@ -62,6 +65,7 @@ export struct QhTaskDetailSheet {
     }
   }
 
+  private motion: QhProgressMotion = new QhProgressMotion();
   private startHeight: number = 0;
   private dragging: boolean = false;
 
@@ -80,14 +84,13 @@ export struct QhTaskDetailSheet {
 
   private settle(full: boolean): void {
     this.dragging = false;
-    this.getUIContext().animateTo({ duration: QhMotion.emphasizedMs, curve: Curve.EaseOut }, () => {
-      this.fraction = full ? 1 : 0;
-    });
-    this.onScrollable(full || this.editing);
+    this.motion.settle(this.getUIContext(), this.fraction, full ? 1 : 0, QhMotion.emphasizedMs, 'ease-out',
+      (value: number) => { this.fraction = value; }, () => { this.onScrollable(full || this.editing); });
   }
 
   private start(): void {
     this.dragging = !this.editing && (this.fraction < 1 || this.atDocumentStart);
+    if (this.dragging) { this.motion.cancel(); }
     this.startHeight = this.heightNow();
   }
 
@@ -100,8 +103,7 @@ export struct QhTaskDetailSheet {
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      Column().width('100%').height('100%').backgroundColor(qhColors(this.dark).scrim)
-        .onClick(this.onBack).accessibilityLevel('no')
+      QhModalBackdrop({ dark: this.dark, onDismiss: this.onBack })
       Column() {
         Row() {
           Row().width(36).height(4).borderRadius(2).backgroundColor(qhColors(this.dark).muted)

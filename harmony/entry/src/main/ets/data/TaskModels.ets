@@ -114,6 +114,9 @@ export class TaskCategory {
   icon: string;
   updatedAt: number = 0;
 
+  deletedAt: number = 0;
+  dirty: boolean = false;
+
   constructor(id: string, name: string, color: string, icon: string, updatedAt: number = 0) {
     this.id = id;
     this.name = name;

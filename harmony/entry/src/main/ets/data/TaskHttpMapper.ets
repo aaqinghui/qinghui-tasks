@@ -270,13 +270,15 @@ export function remoteCategory(category: MetadataCategoryJson): TaskCategory | u
   if (id.length === 0 || name.length === 0) {
     return undefined;
   }
-  return new TaskCategory(
+  const result = new TaskCategory(
     id,
     name,
     cleanString(category.color, '#4FAF91'),
-    cleanString(category.icon, '☘️'),
+    typeof category.icon === 'string' ? category.icon : '',
     cleanNumber(category.updatedAt, Date.now())
   );
+  result.deletedAt = cleanNumber(category.deletedAt, 0);
+  return result;
 }
 
 export function filterFromRemote(filter: SavedFilterJson): SavedTaskFilter | undefined {

@@ -12,7 +12,6 @@ import {
 } from '../data/AppPreferences';
 import { CompletedTasksMode } from '../data/TaskModels';
 import { qhAppearance, qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
-import { SyncSettingsPage } from './SyncSettingsPage';
 
 @ComponentV2
 export struct SettingsPlaceholderPage {
@@ -29,8 +28,6 @@ export struct SettingsPlaceholderPage {
   @Param calendarTitleChars: number = 8;
   @Param calendarTaskTextSize: string = CalendarTaskTextSize.standard;
   @Param mainSections: string[] = MainSection.defaults();
-  @Param appVersion: string = '1.2.0';
-  @Param syncOpen: boolean = false;
   @Event onClose: () => void = () => {};
   @Event onThemeModeChange: (mode: string) => void = (mode: string) => {};
   @Event onThemePaletteChange: (palette: string) => void = (palette: string) => {};
@@ -43,10 +40,6 @@ export struct SettingsPlaceholderPage {
   @Event onMainSectionsChange: (sections: string[]) => void =
     (sections: string[]) => {};
   @Event onOpenCompleted: () => void = () => {};
-  @Event onSyncOpenChange: (open: boolean) => void = (open: boolean) => {};
-  @Event onOpenSyncS3: () => void = () => {};
-  @Event onOpenExternalCalendar: () => void = () => {};
-  @Local aboutOpen: boolean = false;
 
   private themeLabel(mode: string): string {
     if (mode === ThemeMode.light) {
@@ -757,140 +750,6 @@ export struct SettingsPlaceholderPage {
     .accessibilityText(title)
   }
 
-  @Builder
-  dataCard() {
-    Column() {
-      Column() {
-        this.actionRow(
-          'cloud_sync',
-          '同步与备份',
-          '清辉服务器、思源、S3、冲突和本地备份',
-          () => {
-            this.onSyncOpenChange(true);
-          }
-        )
-        this.divider(QhSpacing.md)
-        this.actionRow(
-          'calendar',
-          '外部日历订阅',
-          '通过 ICS / WebCal 或 CalDAV 订阅只读日程',
-          () => {
-            this.onOpenExternalCalendar();
-          }
-        )
-        this.divider(QhSpacing.md)
-        this.actionRow(
-          'info',
-          '关于清辉清单',
-          `版本 ${this.appVersion} · 多用户任务与日程`,
-          () => {
-            this.aboutOpen = true;
-          }
-        )
-      }
-      .width('100%')
-    }
-    .width('100%')
-    .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(qhRole('settings', 'card').radius)
-    .clip(true)
-  }
-
-  @Builder
-  aboutDialog() {
-    Stack({ alignContent: Alignment.Center }) {
-      Column()
-        .width('100%')
-        .height('100%')
-        .backgroundColor(qhColors(this.dark).scrim)
-        .onClick(() => {
-          this.aboutOpen = false;
-        })
-      Column({ space: QhSpacing.sm }) {
-        Text('关于清辉清单')
-          .width('100%')
-          .fontSize(QhType.headlineSize)
-          .lineHeight(QhType.headlineLine)
-          .fontWeight(QhWeights.bold)
-          .fontColor(qhColors(this.dark).ink)
-        Text(`版本 ${this.appVersion}`)
-          .width('100%')
-          .fontSize(QhType.titleSmallSize)
-          .fontWeight(QhWeights.medium)
-          .fontColor(qhColors(this.dark).ink)
-        Text('本地优先的多用户任务与日程应用。任务默认保存在本机，可在设置中登录自己的清辉服务器，或配置思源、S3 备份。')
-          .width('100%')
-          .fontSize(QhType.bodyMediumSize)
-          .lineHeight(QhType.bodyMediumLine)
-          .fontColor(qhColors(this.dark).mutedStrong)
-        Text('数据与凭据不会写入源码或调试日志；服务器令牌和密钥使用系统安全存储保存。')
-          .width('100%')
-          .fontSize(QhType.bodyMediumSize)
-          .lineHeight(QhType.bodyMediumLine)
-          .fontColor(qhColors(this.dark).mutedStrong)
-        Row() {
-          Blank()
-          QhTextButton({
-            label: '知道了',
-            dark: this.dark,
-            onTap: () => {
-              this.aboutOpen = false;
-            }
-          })
-        }
-        .width('100%')
-      }
-      .width('86%')
-      .padding(QhSpacing.xl)
-      .backgroundColor(qhColors(this.dark).surface)
-      .borderRadius(QhRadius.xl)
-      .alignItems(HorizontalAlign.Start)
-    }
-    .width('100%')
-    .height('100%')
-  }
-
-  @Builder
-  syncOverlay() {
-    Stack({ alignContent: Alignment.Center }) {
-      Column()
-        .width('100%')
-        .height('100%')
-        .backgroundColor(qhColors(this.dark).scrim)
-        .onClick(() => {
-          this.onSyncOpenChange(false);
-        })
-      Column() {
-        SyncSettingsPage({
-          dark: this.dark,
-          modal: true,
-          onClose: () => {
-            this.onSyncOpenChange(false);
-          },
-          onOpenS3: () => {
-            this.onOpenSyncS3();
-          }
-        })
-      }
-      .width('92%')
-      .height('84%')
-      .constraintSize({ maxWidth: 420, maxHeight: 720 })
-      .backgroundColor(qhColors(this.dark).surface)
-      .borderRadius(QhRadius.xl)
-      .clip(true)
-      .shadow({
-        radius: 18,
-        color: qhColors(this.dark).shadowStrong,
-        offsetX: 0,
-        offsetY: 8
-      })
-      .onClick(() => {
-      })
-    }
-    .width('100%')
-    .height('100%')
-  }
-
   build() {
     Stack() {
       Column() {
@@ -930,12 +789,6 @@ export struct SettingsPlaceholderPage {
       .width('100%')
       .height('100%')
       .backgroundColor(qhColors(this.dark).canvas)
-      if (this.aboutOpen) {
-        this.aboutDialog()
-      }
-      if (this.syncOpen) {
-        this.syncOverlay()
-      }
     }
     .width('100%')
     .height('100%')

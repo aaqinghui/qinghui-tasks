@@ -208,6 +208,7 @@ export struct QhIconButton {
 
 @ComponentV2
 export struct QhFloatingActionButton {
+  @Param label: string = '新建任务';
   @Consumer('qhAppearancePage') appearancePage: string = '';
   @Param page: string = '';
 
@@ -244,7 +245,7 @@ export struct QhFloatingActionButton {
         this.onTap();
       }
     })
-    .accessibilityText('新建任务')
+    .accessibilityText(this.label)
   }
 }
 

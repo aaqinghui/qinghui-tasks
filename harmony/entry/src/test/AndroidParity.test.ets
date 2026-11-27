@@ -1,3 +1,4 @@
+import { categoryNeedsUpload } from '../main/ets/data/CategoryMerge';
 import { describe, expect, it } from '@ohos/hypium';
 import { dragFraction, editSheetHeight, monthPageDelta } from '../main/ets/data/DirectManipulation';
 import { resolveTaskHome } from '../main/ets/data/TaskHome';
@@ -7,6 +8,18 @@ import { replacingFirstReminder, scheduleRangeValid } from '../main/ets/data/Tas
 
 export default function androidParityTest() {
   describe('AndroidProductionParity', () => {
+    it('uploadsOldDeviceCategoriesAndPreservesNewerRemoteChanges', 0, () => {
+      const local = new TaskCategory('custom', '旅行', '#336699', 'map', 100);
+      expect(categoryNeedsUpload(local, undefined)).assertTrue();
+      const newer = new TaskCategory('custom', '旅途', '#336699', 'map', 200);
+      local.dirty = true;
+      expect(categoryNeedsUpload(local, newer)).assertFalse();
+      local.updatedAt = 300;
+      local.deletedAt = 300;
+      expect(categoryNeedsUpload(local, newer)).assertTrue();
+      const seed = new TaskCategory('work', '工作', '#336699', '', 100);
+      expect(categoryNeedsUpload(seed, undefined)).assertFalse();
+    });
     it('restoresEachIndependentScheduleHome', 0, () => {
       for (const key of [TaskView.inbox, TaskView.today, TaskView.all, TaskView.upcoming]) {
         expect(resolveTaskHome(key, [], [], []).view.type).assertEqual(key);

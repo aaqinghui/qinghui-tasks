@@ -1,3 +1,4 @@
+import { QhModalBackdrop } from './QhModalBackdrop';
 import { scheduleRangeValid } from '../data/TaskScheduleDraft';
 import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import {
@@ -554,17 +555,10 @@ export struct QuickAddDateTimeSheet {
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      Column()
-        .width('100%')
-        .height('100%')
-        .backgroundColor(qhColors(this.dark).scrim).opacity(this.entrance)
-        .onClick(() => {
-          this.onClose();
-        })
+      QhModalBackdrop({ dark: this.dark, progress: this.entrance, onDismiss: this.onClose })
       this.sheetPanel()
       if (this.datePickerTarget) {
         Stack({ alignContent: Alignment.Center }) {
-          Column().width('100%').height('100%').backgroundColor(qhColors(this.dark).scrim).onClick(() => { this.datePickerTarget = ''; })
           QhDatePickerDialog({ dark: this.dark, title: this.datePickerTarget === 'end' ? '结束日期' : '开始日期',
             initialDate: this.datePickerTarget === 'end' ? this.endDate : this.date,
             onDismiss: () => { this.datePickerTarget = ''; }, onSelect: (date: string) => {
@@ -575,13 +569,6 @@ export struct QuickAddDateTimeSheet {
       }
       if (this.showStartTimePicker) {
         Stack({ alignContent: Alignment.Center }) {
-          Column()
-            .width('100%')
-            .height('100%')
-            .backgroundColor(qhColors(this.dark).scrim)
-            .onClick(() => {
-              this.showStartTimePicker = false;
-            })
           QhTimePickerDialog({
             dark: this.dark,
             initialTime: this.time.length > 0 ? this.time : '09:00',
@@ -598,13 +585,6 @@ export struct QuickAddDateTimeSheet {
       }
       if (this.showEndTimePicker) {
         Stack({ alignContent: Alignment.Center }) {
-          Column()
-            .width('100%')
-            .height('100%')
-            .backgroundColor(qhColors(this.dark).scrim)
-            .onClick(() => {
-              this.showEndTimePicker = false;
-            })
           QhTimePickerDialog({
             dark: this.dark,
             initialTime: this.endTime.length > 0 ? this.endTime : '10:00',
@@ -622,13 +602,6 @@ export struct QuickAddDateTimeSheet {
       }
       if (this.showReminderPicker) {
         Stack({ alignContent: Alignment.Center }) {
-          Column()
-            .width('100%')
-            .height('100%')
-            .backgroundColor(qhColors(this.dark).scrim)
-            .onClick(() => {
-              this.showReminderPicker = false;
-            })
           QhTimePickerDialog({
             dark: this.dark,
             initialTime: this.reminder.length > 0 ? this.reminder : '09:00',

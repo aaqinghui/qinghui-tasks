@@ -13,8 +13,7 @@ import { QhCalendarListView } from './QhCalendarListView';
 import { QhCalendarWeekListView } from './QhCalendarWeekListView';
 import { QhCalendarYearView } from './QhCalendarYearView';
 import {
-  QhExternalCalendarStatus,
-  QhExternalEventDetailSheet
+  QhExternalCalendarStatus
 } from './QhExternalCalendar';
 
 @ComponentV2
@@ -64,7 +63,7 @@ export struct CalendarWorkspace {
   @Event onSkipTask: (task: Task) => void = (task: Task) => {};
   @Event onCloseExpanded: () => void = () => {};
   @Event onRetryExternal: () => void = () => {};
-  @Local selectedExternalEvent: ExternalCalendarEvent | undefined = undefined;
+  @Event onOpenExternalEvent: (event: ExternalCalendarEvent) => void = () => {};
 
   @Builder
   listView() {
@@ -98,9 +97,7 @@ export struct CalendarWorkspace {
       onSkipTask: (task: Task) => {
         this.onSkipTask(task);
       },
-      onOpenExternalEvent: (event: ExternalCalendarEvent) => {
-        this.selectedExternalEvent = event;
-      }
+      onOpenExternalEvent: this.onOpenExternalEvent
     })
   }
 
@@ -146,9 +143,7 @@ export struct CalendarWorkspace {
       onSelectDate: (date: string) => {
         this.onAnchorDateChange(date);
       },
-      onOpenExternalEvent: (event: ExternalCalendarEvent) => {
-        this.selectedExternalEvent = event;
-      }
+      onOpenExternalEvent: this.onOpenExternalEvent
     })
   }
 
@@ -177,9 +172,7 @@ export struct CalendarWorkspace {
       onSkipTask: (task: Task) => {
         this.onSkipTask(task);
       },
-      onOpenExternalEvent: (event: ExternalCalendarEvent) => {
-        this.selectedExternalEvent = event;
-      }
+      onOpenExternalEvent: this.onOpenExternalEvent
     })
   }
 
@@ -230,9 +223,7 @@ export struct CalendarWorkspace {
       onSkipTask: (task: Task) => {
         this.onSkipTask(task);
       },
-      onOpenExternalEvent: (event: ExternalCalendarEvent) => {
-        this.selectedExternalEvent = event;
-      }
+      onOpenExternalEvent: this.onOpenExternalEvent
     })
   }
 
@@ -360,15 +351,7 @@ export struct CalendarWorkspace {
       .width('100%')
       .height('100%')
       .backgroundColor(qhColors(this.dark).canvas)
-      if (this.selectedExternalEvent !== undefined) {
-        QhExternalEventDetailSheet({
-          event: this.selectedExternalEvent,
-          dark: this.dark,
-          onClose: () => {
-            this.selectedExternalEvent = undefined;
-          }
-        })
-      }
+
     }
     .width('100%')
     .height('100%')

@@ -1,8 +1,7 @@
-import { ChildNavigation } from './QhChildNavigation';
+import { QhModalFrame } from './QhModalFrame';
 import { monthPageDelta } from '../data/DirectManipulation';
 import { qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import {
-  QhMotion,
   QhRadius,
   QhSpacing,
   QhType,
@@ -20,9 +19,6 @@ import { QhButton, QhIconButton, QhTextButton } from './QhPrimitives';
 
 @ComponentV2
 export struct QhDatePickerDialog {
-  @Consumer('qhChildNavigation') childNavigation: ChildNavigation = new ChildNavigation();
-  private closeLayer: () => void = () => { this.onDismiss(); };
-  aboutToDisappear(): void { this.childNavigation.removeLayer(this.closeLayer); }
 
   @Provider('qhAppearancePage') appearancePage: string = 'editor';
   @Param dark: boolean = false;
@@ -37,15 +33,8 @@ export struct QhDatePickerDialog {
   @Local year: number = 2026;
   @Local month: number = 11;
   @Local selectedDay: number = 17;
-  @Local entrance: number = 0;
-
-  private reveal(): void {
-    if (this.entrance === 0) {
-      this.getUIContext().animateTo({ duration: QhMotion.standardMs, curve: Curve.EaseOut }, () => { this.entrance = 1; });
-    }
-  }
+  @Local calendarReady: boolean = false;
   aboutToAppear(): void {
-    this.childNavigation.addLayer(this.closeLayer);
     const date = isValidIsoDate(this.initialDate) ? this.initialDate : (isValidIsoDate(this.today) ? this.today : todayIso());
     const parts = date.split('-');
     this.year = Number(parts[0]);
@@ -107,6 +96,11 @@ export struct QhDatePickerDialog {
   }
 
   build() {
+    QhModalFrame({ dark: this.dark, onDismiss: this.onDismiss, panel: () => { this.card() }, ready: this.calendarReady })
+  }
+
+  @Builder
+  card() {
     Column({ space: QhSpacing.md }) {
       Row() {
         Text(this.title)
@@ -134,7 +128,7 @@ export struct QhDatePickerDialog {
         selectedDay: this.selectedDay,
         today: this.today,
         dark: this.dark,
-        onReady: () => { this.reveal(); },
+        onReady: () => { this.calendarReady = true; },
         onMonthChange: (year: number, month: number) => {
           this.year = year;
           this.month = month;
@@ -184,7 +178,6 @@ export struct QhDatePickerDialog {
     .backgroundColor(qhColors(this.dark).surface)
     .borderRadius(qhRole('editor', 'dialog').radius)
     .shadow({ radius: 12, color: qhColors(this.dark).shadowStrong, offsetX: 0, offsetY: 6 })
-    .renderGroup(true).opacity(this.entrance).scale({ x: 0.94 + 0.06 * this.entrance, y: 0.94 + 0.06 * this.entrance })
   }
 }
 
@@ -586,9 +579,6 @@ struct QhTimeWheel {
 
 @ComponentV2
 export struct QhTimePickerDialog {
-  @Consumer('qhChildNavigation') childNavigation: ChildNavigation = new ChildNavigation();
-  private closeLayer: () => void = () => { this.onDismiss(); };
-  aboutToDisappear(): void { this.childNavigation.removeLayer(this.closeLayer); }
 
   @Provider('qhAppearancePage') appearancePage: string = 'editor';
   @Param dark: boolean = false;
@@ -621,7 +611,6 @@ export struct QhTimePickerDialog {
   }
 
   aboutToAppear(): void {
-    this.childNavigation.addLayer(this.closeLayer);
     const parts = this.initialTime.split(':');
     if (parts.length === 2) {
       const hour = Number(parts[0]);
@@ -636,6 +625,11 @@ export struct QhTimePickerDialog {
   }
 
   build() {
+    QhModalFrame({ dark: this.dark, onDismiss: this.onDismiss, panel: () => { this.card() } })
+  }
+
+  @Builder
+  card() {
     Column({ space: QhSpacing.md }) {
       Row() {
         Text('选择时间')

@@ -1,3 +1,4 @@
+import { QhModalBackdrop } from './QhModalBackdrop';
 import { qhAppearance, qhOrder, qhRole } from '../theme/AppearanceTheme';
 import {
   QhBorder,
@@ -318,17 +319,11 @@ export struct ContextFilterSheet {
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      Column()
-        .width('100%')
-        .height('100%')
-        .backgroundColor(qhColors(this.dark).scrim)
+      QhModalBackdrop({ dark: this.dark, onDismiss: this.onClose })
         .transition(TransitionEffect.OPACITY.animation({
           duration: QhMotion.standardMs,
           curve: Curve.EaseOut
         }))
-        .onClick(() => {
-          this.onClose();
-        })
       this.sheetPanel()
     }
     .width('100%')

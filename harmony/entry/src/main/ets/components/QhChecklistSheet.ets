@@ -1,3 +1,4 @@
+import { QhModalBackdrop } from './QhModalBackdrop';
 import { ChecklistItem, newChecklistId } from '../data/TaskJson';
 import { QhControl, QhSpacing, QhType, qhColors } from '../theme/QinghuiTheme';
 import { qhRole } from '../theme/AppearanceTheme';
@@ -30,7 +31,7 @@ export struct QhChecklistSheet {
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      Column().width('100%').height('100%').backgroundColor(qhColors(this.dark).scrim).onClick(this.onClose)
+      QhModalBackdrop({ dark: this.dark, onDismiss: this.onClose })
       Column({ space: QhSpacing.xs }) {
         Row() {
           QhIconButton({ icon: 'close', label: '关闭待办', dark: this.dark, onTap: this.onClose })

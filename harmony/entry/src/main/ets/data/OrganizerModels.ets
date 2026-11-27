@@ -23,6 +23,13 @@ export interface ProjectOrganizerData {
   name: string;
 }
 
+export interface CategoryOrganizerData {
+  name: string;
+  color: string;
+  icon: string;
+  deleted: boolean;
+}
+
 export interface TagOrganizerData {
   projectId: string;
   name: string;
@@ -222,6 +229,11 @@ export function validOrganizerData(kind: string, id: string, data: Object): bool
   }
   if (!validOrganizerId(id)) {
     return false;
+  }
+  if (kind === 'category') {
+    const category = data as CategoryOrganizerData;
+    return validOrganizerName(category.name) && typeof category.icon === 'string' && typeof category.deleted === 'boolean' &&
+      typeof category.color === 'string' && /^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$/.test(category.color);
   }
   if (kind === OrganizerKind.project) {
     return validOrganizerName((data as ProjectOrganizerData).name);

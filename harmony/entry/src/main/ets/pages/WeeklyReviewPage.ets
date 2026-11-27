@@ -189,8 +189,6 @@ export struct WeeklyReviewPage {
       }
       .width('100%').height('100%').backgroundColor(qhColors(this.dark).canvas)
       if (this.chosen !== undefined) {
-        Column().width('100%').height('100%').backgroundColor(qhColors(this.dark).scrim)
-          .onClick(() => { this.chosen = undefined; })
         QhDatePickerDialog({
           dark: this.dark, title: '将遗留任务安排到', initialDate: todayIso(), allowClear: false,
           onSelect: (date: string) => { this.moveTo(date); },

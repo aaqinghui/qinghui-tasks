@@ -1,3 +1,4 @@
+import { QhModalBackdrop } from './QhModalBackdrop';
 import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import {
   QhControl,
@@ -401,23 +402,10 @@ export struct RepeatSettingsSheet {
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      Column()
-        .width('100%')
-        .height('100%')
-        .backgroundColor(qhColors(this.dark).scrim)
-        .onClick(() => {
-          this.onClose();
-        })
+      QhModalBackdrop({ dark: this.dark, onDismiss: this.onClose })
       this.sheetPanel()
       if (this.showEndDatePicker) {
         Stack({ alignContent: Alignment.Center }) {
-          Column()
-            .width('100%')
-            .height('100%')
-            .backgroundColor(qhColors(this.dark).scrim)
-            .onClick(() => {
-              this.showEndDatePicker = false;
-            })
           QhDatePickerDialog({
             dark: this.dark,
             initialDate: this.endDate.length > 0 ? this.endDate : todayIso(),

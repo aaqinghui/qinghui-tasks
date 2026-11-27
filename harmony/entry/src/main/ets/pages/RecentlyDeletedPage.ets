@@ -1,9 +1,8 @@
 import { qhAppearance, qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
-import { ChoiceSheet } from '../components/ChoiceSheet';
 import { QhTopBar } from '../components/QhNavigation';
 import { QhTextButton } from '../components/QhPrimitives';
 import { QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
-import { decodeChecklistItems, decodeReminderTimes } from '../data/TaskJson';
+import { decodeChecklistItems } from '../data/TaskJson';
 import { updatedDateIso } from '../data/TaskLogic';
 import { Task, TaskProject } from '../data/TaskModels';
 import { TaskRepository } from '../data/TaskRepository';
@@ -116,40 +115,44 @@ export struct RecentlyDeletedPage {
   private detail(task: Task): string {
     const deletedAt = task.deletedAt > 0 ? updatedDateIso(task.deletedAt) : '';
     const source = this.projectName(task.projectId);
-    const count = decodeChecklistItems(task.checklistJson).length;
-    const reminders = decodeReminderTimes(task.remindersJson).length;
-    return [deletedAt, source, count > 0 ? `${count} 个检查项` : '', reminders > 0 ? `${reminders} 个提醒` : '']
-      .filter((value: string) => value.length > 0).join(' · ');
+    return [source, deletedAt].filter((value: string) => value.length > 0).join(' · ');
   }
 
   @Builder
   deletedDetails(task: Task) {
     Text(task.title).width('100%').fontSize(QhType.bodyLargeSize).fontWeight(QhWeights.semibold)
       .fontColor(qhColors(this.dark).ink)
+    Text(this.detail(task)).width('100%').fontSize(QhType.labelMediumSize).fontColor(qhColors(this.dark).mutedStrong)
     if (task.note.length > 0) {
       Text(task.note).width('100%').fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).ink)
-        .maxLines(4).textOverflow({ overflow: TextOverflow.Ellipsis })
+        .maxLines(3).textOverflow({ overflow: TextOverflow.Ellipsis })
     }
-    Text(this.detail(task)).width('100%').fontSize(QhType.labelMediumSize).fontColor(qhColors(this.dark).mutedStrong)
+    if (decodeChecklistItems(task.checklistJson).length > 0) {
+      Text(`${decodeChecklistItems(task.checklistJson).length} 项检查项`).fontSize(QhType.bodySmallSize)
+        .fontColor(qhColors(this.dark).mutedStrong)
+    }
   }
 
   @Builder
   restoreLocation(task: Task) {
-    if (task.title.trim().length > 0) {
-      Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.End }) {
-        if (this.originalAvailable(task.projectId)) {
-          QhTextButton({
-            label: '还原', dark: this.dark, isEnabled: !this.busy,
-            onTap: () => { this.restore(task, task.projectId); }
-          })
-        }
-        QhTextButton({
-          label: '还原到其他清单', dark: this.dark, isEnabled: !this.busy,
-          onTap: () => { this.target = task; }
-        })
-      }
-      .width('100%')
-    }
+    QhTextButton({ label: '恢复', dark: this.dark, isEnabled: !this.busy && task.title.trim().length > 0,
+      onTap: () => {
+        if (this.originalAvailable(task.projectId)) { this.restore(task, task.projectId); }
+        else { this.target = task; }
+      } })
+  }
+
+  @Builder
+  targetPicker(task: Task) {
+    Column({ space: QhSpacing.xs }) {
+      Text('选择恢复到的清单').fontSize(QhType.titleSmallSize).fontColor(qhColors(this.dark).ink)
+      Text(task.title).fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).mutedStrong)
+      ForEach(this.destinations(), (project: TaskProject) => {
+        QhTextButton({ label: project.name, dark: this.dark, isEnabled: !this.busy, onTap: () => { this.restore(task, project.id); } })
+      }, (project: TaskProject) => project.id)
+      QhTextButton({ label: '取消', dark: this.dark, onTap: () => { this.target = undefined; } })
+    }.width('100%').padding(QhSpacing.md).alignItems(HorizontalAlign.Start)
+      .backgroundColor(qhColors(this.dark).surface).borderRadius(qhRole('trash', 'card').radius)
   }
 
   @Builder
@@ -197,34 +200,25 @@ export struct RecentlyDeletedPage {
               .width('100%')
             }
             if (this.tasks.length === 0 && this.error.length === 0) {
-              Text(this.loading ? '正在读取最近删除…' : '最近删除里没有任务。')
+              Text(this.loading ? '正在读取最近删除…' : '没有最近删除的任务。')
                 .fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).mutedStrong)
             }
+            if (this.target !== undefined) {
+              this.targetPicker(this.target)
+            } else {
             ForEach(this.tasks.slice(0, this.limit), (task: Task) => {
               this.deletedRow(task)
             }, (task: Task) => `${task.id}-${task.deletedAt}-${task.version}`)
             if (this.tasks.length > this.limit) {
               QhTextButton({ label: '显示更多', dark: this.dark, onTap: () => { this.limit += 50; } })
             }
+            }
           }
           .width('100%').alignItems(HorizontalAlign.Start).padding(QhSpacing.md)
         }
-        .layoutWeight(1).width('100%')
+        .layoutWeight(1).width('100%').align(Alignment.TopStart)
       }
       .width('100%').height('100%').backgroundColor(qhColors(this.dark).canvas)
-      if (this.target !== undefined) {
-        ChoiceSheet({
-          title: '选择还原到的清单', dark: this.dark,
-          options: this.destinations().map((project: TaskProject) => project.name),
-          onClose: () => { this.target = undefined; },
-          onSelect: (index: number) => {
-            const project = this.destinations()[index];
-            if (project !== undefined && this.target !== undefined) {
-              this.restore(this.target, project.id);
-            }
-          }
-        })
-      }
     }
     .width('100%').height('100%')
   }

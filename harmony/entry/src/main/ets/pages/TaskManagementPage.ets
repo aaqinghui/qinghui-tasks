@@ -1139,10 +1139,6 @@ export struct TaskManagementPage {
         this.pendingFilterId.length > 0 ||
         this.pendingCategoryId.length > 0 ||
         this.pendingTagId.length > 0) {
-        Column()
-          .width('100%')
-          .height('100%')
-          .backgroundColor(qhColors(this.dark).scrim)
         this.confirmations()
       }
       if (this.editorOpen) {

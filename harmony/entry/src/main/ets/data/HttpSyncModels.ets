@@ -159,6 +159,7 @@ export interface MetadataProjectJson {
 }
 
 export interface MetadataCategoryJson {
+  deletedAt?: number;
   id?: string;
   name?: string;
   color?: string;
@@ -200,6 +201,8 @@ export interface MetadataResponseJson {
   revision?: number;
   projects?: MetadataProjectJson[];
   categories?: MetadataCategoryJson[];
+  categoryTombstones?: MetadataCategoryJson[];
+  categoryWrites?: boolean;
   folders?: MetadataFolderJson[];
   kanbanStatuses?: MetadataKanbanStatusJson[];
   filters?: SavedFilterJson[];

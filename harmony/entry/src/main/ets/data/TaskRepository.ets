@@ -54,7 +54,7 @@ import {
 import { planTaskReorder, sameTaskOrderGroup } from './TaskOrderLogic';
 
 const DATABASE_NAME: string = 'qinghui_tasks.db';
-const DATABASE_VERSION: number = 9;
+const DATABASE_VERSION: number = 10;
 const DEFAULT_PROJECT_ID: string = 'inbox';
 const DEFAULT_CATEGORY_ID: string = 'life';
 
@@ -157,7 +157,9 @@ export class TaskRepository {
         name TEXT NOT NULL,
         color TEXT NOT NULL,
         icon TEXT NOT NULL,
-        updated_at INTEGER NOT NULL
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER NOT NULL DEFAULT 0,
+        dirty INTEGER NOT NULL DEFAULT 0
       )`
     );
     await store.executeSql(
@@ -222,7 +224,7 @@ export class TaskRepository {
     await store.executeSql(
       `INSERT OR IGNORE INTO categories (id, name, color, icon, updated_at)
        VALUES (?, ?, ?, ?, ?)`,
-      [DEFAULT_CATEGORY_ID, '生活', '#4FAF91', '☘️', Date.now()]
+      [DEFAULT_CATEGORY_ID, '生活', '#4FAF91', '☘️', 0]
     );
   }
 
@@ -278,6 +280,12 @@ export class TaskRepository {
            server_deleted = CASE WHEN server_version > 0 AND dirty = 0 THEN 1 ELSE server_deleted END,
            dirty = CASE WHEN server_version = 0 AND conflict_json = '' THEN 0 ELSE dirty END
            WHERE deleted = 1 AND deleted_at = 0`);
+      }, store);
+    }
+    if (store.version < 10) {
+      await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
+        await this.addColumn(transaction, 'categories', 'deleted_at', 'ALTER TABLE categories ADD COLUMN deleted_at INTEGER NOT NULL DEFAULT 0');
+        await this.addColumn(transaction, 'categories', 'dirty', 'ALTER TABLE categories ADD COLUMN dirty INTEGER NOT NULL DEFAULT 0');
       }, store);
     }
   }
@@ -982,23 +990,14 @@ export class TaskRepository {
     });
   }
 
-  async upsertSyncCategory(category: TaskCategory): Promise<void> {
+  async upsertSyncCategory(category: TaskCategory, observedAt: number = -1): Promise<void> {
+    // An edit can arrive while the HTTP operation is in flight. Only acknowledge the row we observed.
     await this.requireStore().executeSql(
-      `INSERT INTO categories (id, name, color, icon, updated_at)
-       VALUES (?, ?, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET
-       name = excluded.name,
-       color = excluded.color,
-       icon = excluded.icon,
-       updated_at = excluded.updated_at`,
-      [
-        category.id,
-        category.name,
-        category.color,
-        category.icon,
-        category.updatedAt > 0 ? category.updatedAt : Date.now()
-      ]
-    );
+      `INSERT INTO categories (id, name, color, icon, updated_at, deleted_at, dirty) VALUES (?, ?, ?, ?, ?, ?, 0)
+       ON CONFLICT(id) DO UPDATE SET name=excluded.name, color=excluded.color, icon=excluded.icon,
+       updated_at=excluded.updated_at, deleted_at=excluded.deleted_at, dirty=0
+       WHERE (? >= 0 AND categories.updated_at=?) OR (? < 0 AND categories.dirty=0 AND categories.updated_at <= excluded.updated_at)`,
+      [category.id, category.name, category.color, category.icon, category.updatedAt, category.deletedAt, observedAt, observedAt, observedAt]);
   }
 
   async upsertSyncTag(tag: TaskTag, version: number, revision: number, modifiedAt: number): Promise<void> {
@@ -1171,7 +1170,7 @@ export class TaskRepository {
       await transaction.execute(
         `INSERT INTO categories (id, name, color, icon, updated_at)
          VALUES (?, ?, ?, ?, ?)`,
-        [DEFAULT_CATEGORY_ID, '生活', '#4FAF91', '☘️', now]
+        [DEFAULT_CATEGORY_ID, '生活', '#4FAF91', '☘️', 0]
       );
     });
     publishTaskChanged('', 'account-data-cleared', false);
@@ -1649,20 +1648,24 @@ export class TaskRepository {
     return true;
   }
 
-  async getCategories(): Promise<TaskCategory[]> {
+  async getCategories(includeDeleted: boolean = false): Promise<TaskCategory[]> {
     const result = await this.requireStore().querySql(
-      'SELECT id, name, color, icon, updated_at FROM categories ORDER BY rowid ASC'
+      'SELECT id, name, color, icon, updated_at, deleted_at, dirty FROM categories WHERE (? = 1 OR deleted_at = 0) ORDER BY name, id',
+      [includeDeleted ? 1 : 0]
     );
     const items: TaskCategory[] = [];
     try {
       while (result.goToNextRow()) {
-        items.push(new TaskCategory(
+        const category = new TaskCategory(
           result.getString(result.getColumnIndex('id')),
           result.getString(result.getColumnIndex('name')),
           result.getString(result.getColumnIndex('color')),
           result.getString(result.getColumnIndex('icon')),
           result.getLong(result.getColumnIndex('updated_at'))
-        ));
+        );
+        category.deletedAt = result.getLong(5);
+        category.dirty = result.getLong(6) !== 0;
+        items.push(category);
       }
     } finally {
       result.close();
@@ -1674,13 +1677,13 @@ export class TaskRepository {
     const updatedAt = Date.now();
     category.updatedAt = updatedAt;
     await this.requireStore().executeSql(
-      `INSERT INTO categories (id, name, color, icon, updated_at)
-       VALUES (?, ?, ?, ?, ?)
+      `INSERT INTO categories (id, name, color, icon, updated_at, deleted_at, dirty)
+       VALUES (?, ?, ?, ?, ?, 0, 1)
        ON CONFLICT(id) DO UPDATE SET
        name = excluded.name,
        color = excluded.color,
        icon = excluded.icon,
-       updated_at = excluded.updated_at`,
+       updated_at = excluded.updated_at, deleted_at=0, dirty=1`,
       [category.id, category.name, category.color, category.icon, updatedAt]
     );
   }
@@ -1690,9 +1693,8 @@ export class TaskRepository {
     if (usage > 0) {
       return usage;
     }
-    const predicates = new relationalStore.RdbPredicates('categories');
-    predicates.equalTo('id', categoryId);
-    await this.requireStore().delete(predicates);
+    const now = Date.now();
+    await this.requireStore().executeSql('UPDATE categories SET deleted_at=?, updated_at=?, dirty=1 WHERE id=? AND deleted_at=0', [now, now, categoryId]);
     return 0;
   }
 

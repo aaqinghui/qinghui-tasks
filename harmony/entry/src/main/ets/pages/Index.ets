@@ -1,3 +1,4 @@
+import { QhDialogWindow } from '../components/QhDialogWindow';
 import { SiyuanSettingsPage } from './SiyuanSettingsPage';
 import { bundleManager } from '@kit.AbilityKit';
 import { ChildNavigation } from '../components/QhChildNavigation';
@@ -42,6 +43,7 @@ import {
 import { requestQhFocus } from '../components/QhFocus';
 import { QhEmptyState } from '../components/QhBusiness';
 import { QhDialog, QhSnackbar } from '../components/QhFeedback';
+import { QhExternalEventDialog } from '../components/QhExternalCalendar';
 import { QhDrawerHost } from '../components/QhDrawerHost';
 import { TaskDrawer } from '../components/TaskDrawer';
 import { TaskQuickActionsSheet } from '../components/TaskQuickActionsSheet';
@@ -238,7 +240,7 @@ struct Index {
         this.searchQuery = '';
         this.searchGlobal = true;
         this.searchScope = undefined;
-        this.searchExternalDetail = undefined;
+        this.externalDetail = undefined;
         this.externalEvents = [];
         this.externalLoading = false;
         this.externalMessage = '';
@@ -369,7 +371,6 @@ struct Index {
   @Local editorAdvancedOpen: boolean = false;
   @Local editorDirty: boolean = false;
   @Local editorDiscardOpen: boolean = false;
-  @Local settingsSyncOpen: boolean = false;
   @Local completedExpanded: boolean = false;
   @Local completedMode: string = CompletedTasksMode.collapse;
   @Local calendarMaxTasks: number = 5;
@@ -383,7 +384,6 @@ struct Index {
   @Local searchQuery: string = '';
   @Local searchGlobal: boolean = true;
   @Local searchJumpActive: boolean = false;
-  @Local searchExternalDetail: ExternalCalendarEvent | undefined = undefined;
   private searchScope: CurrentTaskSearchScope | undefined = undefined;
   private searchToday: string = todayIso();
   private searchOffset: number = 0;
@@ -410,11 +410,13 @@ struct Index {
   @Local cutoutTopInset: number = 0;
   @Local cutoutLeftInset: number = 0;
   @Local cutoutRightInset: number = 0;
+  @Local externalDetail?: ExternalCalendarEvent;
   @Local externalEvents: ExternalCalendarEvent[] = [];
   @Local externalLoading: boolean = false;
   @Local externalMessage: string = '';
   @Local externalTone: string = 'warning';
   private externalFetchKey: string = '';
+  private externalVisibleWindow: string = '';
   private externalFetching: Promise<void> | undefined = undefined;
   @Local boardLayouts: OrganizerEntity[] = [];
   @Local boardShownFor: string = '';
@@ -463,7 +465,7 @@ struct Index {
   }
 
   private drawerCanOpen(): boolean {
-    return !this.searchOpen && this.managerOrigin === undefined &&
+    return !this.searchOpen && this.externalDetail === undefined && this.managerOrigin === undefined &&
       (this.activeSection !== MainSection.calendar || this.calendarViewMode === CalendarViewMode.list ||
         this.calendarViewMode === CalendarViewMode.year) &&
       !this.editorOpen &&
@@ -486,6 +488,8 @@ struct Index {
   }
 
   onBackPress(): boolean {
+    if (this.childNavigation.dismissLayer(this.childNavigation.route)) { return true; }
+    if (this.externalDetail) { this.externalDetail = undefined; return true; }
     if (this.boardOverlayOpen && this.activeSection === MainSection.tasks) {
       this.boardDismissal += 1;
       this.boardOverlayOpen = false;
@@ -1102,6 +1106,7 @@ struct Index {
       this.calendarSelectedDate,
       this.calendarMonth
     );
+    this.externalVisibleWindow = window.key();
     if (!externalWindowIsBounded(window)) {
       this.externalEvents = [];
       this.externalMessage = '';
@@ -1110,7 +1115,7 @@ struct Index {
     }
     const generation = TaskRepository.shared().accountGeneration;
     const session = await ExternalCalendarSession.load();
-    if (generation !== TaskRepository.shared().accountGeneration) {
+    if (generation !== TaskRepository.shared().accountGeneration || this.externalVisibleWindow !== window.key()) {
       return;
     }
     if (!session.authenticated) {
@@ -1124,7 +1129,7 @@ struct Index {
         session.workspaceId,
         window
       );
-      if (generation !== TaskRepository.shared().accountGeneration) {
+      if (generation !== TaskRepository.shared().accountGeneration || this.externalVisibleWindow !== window.key()) {
         return;
       }
       this.externalEvents = filterExternalEventsToWindow(cached, window);
@@ -1136,13 +1141,15 @@ struct Index {
         window,
         EXTERNAL_CALENDAR_CACHE_TTL_MS
       )) {
+        if (generation !== TaskRepository.shared().accountGeneration || this.externalVisibleWindow !== window.key()) { return; }
+        this.externalLoading = false;
         this.externalMessage = '';
         return;
       }
     } catch (error) {
       // Network refresh can still recover when the optional cache is unavailable.
     }
-    if (generation === TaskRepository.shared().accountGeneration) {
+    if (generation === TaskRepository.shared().accountGeneration && this.externalVisibleWindow === window.key()) {
       await this.fetchExternalCalendarWindow(session, window, generation);
     }
   }
@@ -1165,8 +1172,8 @@ struct Index {
     } finally {
       if (this.externalFetching === run) {
         this.externalFetching = undefined;
+        this.externalFetchKey = '';
       }
-      this.externalFetchKey = '';
     }
   }
 
@@ -1179,7 +1186,7 @@ struct Index {
     try {
       const client = new ExternalCalendarHttpClient(session.serverUrl, session.deviceId);
       const remote = await client.listEvents(session.token, window);
-      if (generation !== TaskRepository.shared().accountGeneration) {
+      if (generation !== TaskRepository.shared().accountGeneration || this.externalVisibleWindow !== window.key()) {
         return;
       }
       await ExternalCalendarCache.shared().replaceWindowEvents(
@@ -1191,7 +1198,7 @@ struct Index {
         session.workspaceId,
         window
       );
-      if (generation !== TaskRepository.shared().accountGeneration) {
+      if (generation !== TaskRepository.shared().accountGeneration || this.externalVisibleWindow !== window.key()) {
         return;
       }
       this.externalEvents = filterExternalEventsToWindow(cached, window);
@@ -1203,7 +1210,7 @@ struct Index {
         : '';
       this.externalTone = remote.length >= 5000 ? 'warning' : 'muted';
     } catch (error) {
-      if (generation !== TaskRepository.shared().accountGeneration) {
+      if (generation !== TaskRepository.shared().accountGeneration || this.externalVisibleWindow !== window.key()) {
         return;
       }
       if (externalHttpErrorKind(error) === ExternalErrorKind.unauthorized) {
@@ -1221,7 +1228,7 @@ struct Index {
         this.externalTone = 'warning';
       }
     } finally {
-      if (generation === TaskRepository.shared().accountGeneration) {
+      if (generation === TaskRepository.shared().accountGeneration && this.externalVisibleWindow === window.key()) {
         this.externalLoading = false;
       }
     }
@@ -1802,15 +1809,7 @@ struct Index {
   }
 
   private updateCalendarExpanded(date: string): void {
-    if (this.calendarExpandedDate === date) {
-      return;
-    }
-    animateTo({
-      duration: QhMotion.emphasizedMs,
-      curve: Curve.FastOutSlowIn
-    }, () => {
-      this.calendarExpandedDate = date;
-    });
+    this.calendarExpandedDate = date;
   }
 
   private selectCalendarDate(date: string): void {
@@ -1932,15 +1931,7 @@ struct Index {
 
   private openSettings(): void {
     this.drawerOpen = false;
-    this.settingsSyncOpen = false;
     this.pathStack.pushPathByName('settings', '', true);
-  }
-
-  private closeSettingsSync(): void {
-    this.settingsSyncOpen = false;
-    this.reload().catch(() => {
-      this.showSnackbar('同步结果刷新失败，请重试。', '', '');
-    });
   }
 
   private viewManagedFilter(filter: SavedTaskFilter): void {
@@ -2152,7 +2143,6 @@ struct Index {
     this.searchQuery = '';
     this.searchGlobal = true;
     this.searchOffset = 0;
-    this.searchExternalDetail = undefined;
     this.searchToday = todayIso();
     this.searchScope = this.currentTaskSearchScope(this.searchToday);
     this.restoreSearchAfterEditor = false;
@@ -2160,10 +2150,7 @@ struct Index {
   }
 
   private closeTaskSearch(): void {
-    if (this.searchExternalDetail !== undefined) {
-      this.searchExternalDetail = undefined;
-      return;
-    }
+    if (this.externalDetail) { this.externalDetail = undefined; return; }
     this.restoreSearchAfterEditor = false;
     this.searchOpen = false;
     this.searchQuery = '';
@@ -2430,6 +2417,7 @@ struct Index {
   calendarPage() {
     Column() {
       CalendarWorkspace({
+        onOpenExternalEvent: (event: ExternalCalendarEvent) => { this.externalDetail = event; },
         pendingCount: this.calendarPendingCount(),
         largeFont: this.largeFont,
         tasks: this.calendarVisibleTasks(),
@@ -2524,32 +2512,20 @@ struct Index {
       } })
   }
 
-  private aboutDialogId: number = -1;
+  private noticeWindow: QhDialogWindow = new QhDialogWindow();
 
   @Builder
   aboutNotice() {
     Row() {
-      QhDialog({ page: 'settings', dark: this.dark, notice: true, title: '关于清辉清单', confirmLabel: '知道了',
+      QhDialog({ page: 'settings', dark: this.dark, notice: true, windowHosted: true, title: '关于清辉清单', confirmLabel: '知道了',
         body: `版本 ${bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT).versionName}\n\n本地优先的多用户任务与日程应用。任务保存在本机，可在设置中连接自己的清辉服务器，或配置思源和 S3 备份。`,
         onConfirm: () => { this.closeAbout(); }, onCancel: () => { this.closeAbout(); } })
     }.justifyContent(FlexAlign.Center).width('100%')
   }
 
-  private closeAbout(): void {
-    if (this.aboutDialogId >= 0) { this.getUIContext().getPromptAction().closeCustomDialog(this.aboutDialogId); }
-  }
+  private closeAbout(): void { this.noticeWindow.close(this.getUIContext()); }
 
-  private async showAbout(): Promise<void> {
-    if (this.aboutDialogId !== -1) { return; }
-    this.aboutDialogId = -2;
-    try {
-      this.aboutDialogId = await this.getUIContext().getPromptAction().openCustomDialog({
-        builder: () => { this.aboutNotice(); }, alignment: DialogAlignment.Center, autoCancel: true,
-        width: '86%', backgroundColor: Color.Transparent, backgroundBlurStyle: BlurStyle.NONE, shadow: { radius: 0, color: Color.Transparent },
-        maskColor: qhColors(this.dark).scrim, onDidDisappear: () => { this.aboutDialogId = -1; }
-      });
-    } catch (_) { this.aboutDialogId = -1; }
-  }
+  private showAbout(): void { this.noticeWindow.show(this.getUIContext(), this.dark, () => { this.aboutNotice(); }); }
 
   @Builder
   inlineSearch() {
@@ -2558,7 +2534,6 @@ struct Index {
             today: this.searchToday,
             currentScope: this.searchScope,
             externalEvents: this.externalEvents,
-            externalDetail: this.searchExternalDetail,
             initialQuery: this.searchQuery,
             initialGlobal: this.searchGlobal,
             initialOffset: this.searchOffset,
@@ -2567,9 +2542,7 @@ struct Index {
             onOpenList: (projectId: string, tagId: string, offset: number) => {
               this.jumpFromSearch(projectId, tagId, offset);
             },
-            onExternalDetailChange: (event: ExternalCalendarEvent | undefined) => {
-              this.searchExternalDetail = event;
-            },
+            onOpenExternal: (event: ExternalCalendarEvent) => { this.externalDetail = event; },
             onClose: () => {
               this.closeTaskSearch();
             },
@@ -3050,13 +3023,6 @@ struct Index {
       if (this.editorOpen && this.pathStack.size() === 0) { this.taskDetail() }
       if (this.editorDiscardOpen) {
         Stack({ alignContent: Alignment.Center }) {
-          Column()
-            .width('100%')
-            .height('100%')
-            .backgroundColor(qhColors(this.dark).scrim)
-            .onClick(() => {
-              this.editorDiscardOpen = false;
-            })
           QhDialog({
             dark: this.dark,
             page: 'editor',
@@ -3131,13 +3097,6 @@ struct Index {
       }
       if (this.batchAction === TaskBatchAction.reschedule) {
         Stack({ alignContent: Alignment.Center }) {
-          Column()
-            .width('100%')
-            .height('100%')
-            .backgroundColor(qhColors(this.dark).scrim)
-            .onClick(() => {
-              this.batchAction = undefined;
-            })
           QhDatePickerDialog({
             dark: this.dark,
             initialDate: todayIso(),
@@ -3173,13 +3132,6 @@ struct Index {
       }
       if (this.batchSeriesConfirmation !== undefined) {
         Stack({ alignContent: Alignment.Center }) {
-          Column()
-            .width('100%')
-            .height('100%')
-            .backgroundColor(qhColors(this.dark).scrim)
-            .onClick(() => {
-              this.batchSeriesConfirmation = undefined;
-            })
           QhDialog({
             dark: this.dark,
             page: this.taskAppearancePage(),
@@ -3199,15 +3151,12 @@ struct Index {
         .width('100%')
         .height('100%')
       }
+      if (this.externalDetail !== undefined) {
+        QhExternalEventDialog({ event: this.externalDetail, dark: this.dark,
+          onClose: () => { this.externalDetail = undefined; } }).zIndex(45)
+      }
       if (this.calendarDatePickerOpen && this.activeSection === MainSection.calendar) {
         Stack({ alignContent: Alignment.Center }) {
-          Column()
-            .width('100%')
-            .height('100%')
-            .backgroundColor(qhColors(this.dark).scrim)
-            .onClick(() => {
-              this.closeCalendarDatePicker();
-            })
           QhDatePickerDialog({
             dark: this.dark,
             titleFocusId: CALENDAR_DATE_HEADING,
@@ -3267,14 +3216,13 @@ struct Index {
     if (name === 'taskDetail') {
       NavDestination() { this.taskDetail() }.hideTitleBar(true).mode(NavDestinationMode.DIALOG)
         .systemTransition(NavigationSystemTransitionType.NONE)
-        .onBackPressed(() => { if (this.editorBack) { this.editorBack(); } return true; })
+        .onBackPressed(() => { if (this.childNavigation.dismissLayer('taskDetail')) { return true; } if (this.editorBack) { this.editorBack(); } return true; })
     } else {
       NavDestination() { this.childContent(name, param) }
         .hideTitleBar(true).mode(NavDestinationMode.STANDARD).backgroundColor(qhColors(this.dark).canvas)
         .systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
         .onBackPressed(() => {
           if (this.childNavigation.dismissLayer(name) || this.appearanceSaving) { return true; }
-          if (this.settingsSyncOpen) { this.closeSettingsSync(); return true; }
           return false;
         })
     }
@@ -3301,9 +3249,7 @@ struct Index {
         calendarTitleChars: this.calendarTitleChars,
         calendarTaskTextSize: this.calendarTaskTextSize,
         mainSections: this.mainSections,
-        syncOpen: this.settingsSyncOpen,
         onClose: () => {
-          this.settingsSyncOpen = false;
           this.pathStack.pop();
         },
         onOpenAppearance: () => { this.pathStack.pushPathByName('rules', '', true); },
@@ -3346,19 +3292,6 @@ struct Index {
         },
         onOpenCompleted: () => {
           this.openCompletedArchive();
-        },
-        onSyncOpenChange: (open: boolean) => {
-          if (open) {
-            this.settingsSyncOpen = true;
-          } else {
-            this.closeSettingsSync();
-          }
-        },
-        onOpenSyncS3: () => {
-          this.pathStack.pushPathByName('s3', '', true);
-        },
-        onOpenExternalCalendar: () => {
-          this.pathStack.pushPathByName('externalCalendar', '', true);
         }
       })
     } else if (name === 'rules') {

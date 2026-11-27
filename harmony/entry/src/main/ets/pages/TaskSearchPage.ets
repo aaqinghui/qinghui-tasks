@@ -15,7 +15,7 @@ import {
 import { TaskRepository } from '../data/TaskRepository';
 import { QhSearchResultCard } from '../components/QhBusiness';
 import { QhTaskRow } from '../components/QhTaskRow';
-import { QhExternalEventDetailSheet, QhExternalEventRow } from '../components/QhExternalCalendar';
+import { QhExternalEventRow } from '../components/QhExternalCalendar';
 import { QhChip, QhTextButton, QhTextField } from '../components/QhPrimitives';
 import {
   subscribeTaskChanged,
@@ -48,7 +48,6 @@ export struct TaskSearchPage {
   @Param today: string = '';
   @Param currentScope: CurrentTaskSearchScope | undefined = undefined;
   @Param externalEvents: ExternalCalendarEvent[] = [];
-  @Param externalDetail: ExternalCalendarEvent | undefined = undefined;
   @Param initialGlobal: boolean = true;
   @Param initialOffset: number = 0;
   @Param largeFont: boolean = false;
@@ -57,8 +56,7 @@ export struct TaskSearchPage {
   @Event onOpenTask: (taskId: string, offset: number) => void = (taskId: string, offset: number) => {};
   @Event onOpenList: (projectId: string, tagId: string, offset: number) => void =
     (projectId: string, tagId: string, offset: number) => {};
-  @Event onExternalDetailChange: (event: ExternalCalendarEvent | undefined) => void =
-    (event: ExternalCalendarEvent | undefined) => {};
+  @Event onOpenExternal: (event: ExternalCalendarEvent) => void = (event: ExternalCalendarEvent) => {};
   @Event onScopeChange: (global: boolean) => void = (global: boolean) => {};
   @Event onQueryChange: (query: string) => void = (query: string) => {};
   @Local query: string = '';
@@ -309,7 +307,7 @@ export struct TaskSearchPage {
           event: event,
           dark: this.dark,
           showDivider: index < this.externalResults.length - 1,
-          onTap: () => { this.onExternalDetailChange(event); }
+          onTap: () => { this.onOpenExternal(event); }
         })
       }, (event: ExternalCalendarEvent) => `${event.subscriptionId}-${event.calendarId}-${event.id}`)
     }
@@ -376,17 +374,6 @@ export struct TaskSearchPage {
   }
 
   build() {
-    Stack() {
-      this.searchContent()
-      if (this.externalDetail !== undefined) {
-        QhExternalEventDetailSheet({
-          event: this.externalDetail,
-          dark: this.dark,
-          onClose: () => { this.onExternalDetailChange(undefined); }
-        })
-      }
-    }
-    .width('100%')
-    .height('100%')
+    this.searchContent()
   }
 }

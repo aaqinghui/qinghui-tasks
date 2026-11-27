@@ -1,3 +1,4 @@
+import { syncCategories } from './CategorySync';
 import { readRestoreIntent } from './TaskRestoreLogic';
 import { canonicalBoardColumn } from './TaskBoardLogic';
 import { tasksWithParentsFirst } from './ListTemplateLogic';
@@ -616,7 +617,10 @@ export class SyncEngine {
     foregroundOnly: boolean
   ): Promise<SyncOutcome> {
     const client = await this.client();
-    await this.mergeMetadata(await client.metadata(token));
+    const initialMetadata = await client.metadata(token);
+    const categoryPushed = initialMetadata.categoryWrites === true
+      ? await syncCategories(this.repository, client, token, initialMetadata, await this.settings.getDeviceId()) : 0;
+    await this.mergeMetadata(initialMetadata);
     const organizer = new OrganizerSync(this.repository, client, token);
     const organizationPulled = await organizer.pull();
 
@@ -802,6 +806,7 @@ export class SyncEngine {
     const remainingOrganization = await this.repository.pendingOrganization();
     const organizerConflicts = remainingOrganization.filter((item: OrganizerPending) => item.remote !== undefined);
     const conflictCount = Math.max(pushConflicts, conflicts.length) + organizerConflicts.length;
+    pushed += categoryPushed;
     pulled += organizationPulled;
     const message = conflictCount > 0
       ? `同步完成，${conflictCount} 个冲突待处理。`
@@ -946,15 +951,12 @@ export class SyncEngine {
       const data: BoardColumnsData = { columns: byProject.get(projectId) ?? [] };
       await this.repository.seedBoardMetadata(projectId, data);
     }
-    const categories = Array.isArray(metadata.categories) ? metadata.categories : [];
+    const categories = (metadata.categories ?? []).concat(metadata.categoryTombstones ?? []);
     for (let categoryIndex = 0; categoryIndex < categories.length; categoryIndex += 1) {
       const row = categories[categoryIndex];
       const category = remoteCategory(row);
       if (category !== undefined) {
-        try {
-          await this.repository.upsertSyncCategory(category);
-        } catch (error) {
-        }
+        await this.repository.upsertSyncCategory(category);
       }
     }
     const filterRows = Array.isArray(metadata.filters) ? metadata.filters : [];

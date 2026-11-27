@@ -1,3 +1,4 @@
+import { QhModalBackdrop } from './QhModalBackdrop';
 import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import {
   QhMotion,
@@ -51,13 +52,7 @@ export struct TaskQuickActionsSheet {
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      Column()
-        .width('100%')
-        .height('100%')
-        .backgroundColor(qhColors(this.dark).scrim)
-        .onClick(() => {
-          this.onClose();
-        })
+      QhModalBackdrop({ dark: this.dark, onDismiss: this.onClose })
       Column({ space: 2 }) {
         Row() {
           Row()

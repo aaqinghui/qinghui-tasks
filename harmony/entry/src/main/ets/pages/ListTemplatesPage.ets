@@ -193,8 +193,6 @@ export struct ListTemplatesPage {
       .height('100%')
       .backgroundColor(qhColors(this.dark).canvas)
       if (this.picker) {
-        Column().width('100%').height('100%').backgroundColor(qhColors(this.dark).scrim)
-          .onClick(() => { this.picker = false; })
         QhDatePickerDialog({
           dark: this.dark, title: '选择基准日', initialDate: this.date, allowClear: false,
           onDismiss: () => { this.picker = false; },

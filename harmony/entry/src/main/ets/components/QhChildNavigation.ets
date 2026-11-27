@@ -13,9 +13,8 @@ export class ChildNavigation {
   select(route: string): void { this.route = route; }
 
   addLayer(close: () => void): void {
-    if (this.route && this.route !== 'taskDetail' && this.route !== 'about') {
-      this.layers.push(new BackLayer(this.route, close));
-    }
+    this.removeLayer(close);
+    this.layers.push(new BackLayer(this.route, close));
   }
 
   removeLayer(close: () => void): void { this.layers = this.layers.filter((layer: BackLayer) => layer.close !== close); }

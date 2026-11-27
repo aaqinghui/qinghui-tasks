@@ -1301,12 +1301,6 @@ export struct SyncSettingsPage {
         : qhColors(this.dark).canvas)
       if (this.switchConfirmOpen || this.logoutConfirmOpen ||
         this.conflictActionOpen || this.backupConfirmOpen) {
-        Column()
-          .width('100%')
-          .height('100%')
-          .backgroundColor(qhColors(this.dark).scrim)
-          .onClick(() => {
-          })
         this.dialogs()
       }
     }

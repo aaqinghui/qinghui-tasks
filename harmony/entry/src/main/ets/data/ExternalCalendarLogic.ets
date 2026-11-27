@@ -14,6 +14,7 @@ import {
   ExternalCalendarInfoJson,
   ExternalCalendarSubscription,
   ExternalEventJson,
+  ExternalEventListJson,
   ExternalEventWindow,
   ExternalSubscriptionForm,
   ExternalSubscriptionFormErrors,
@@ -261,8 +262,15 @@ export function mapExternalCalendarEvent(
     stringValue(json.sourceName, 200).length > 0
       ? stringValue(json.sourceName, 200)
       : stringValue(json.calendarName, 200),
-    json.recurring === true
+    json.recurring === true,
+    stringValue(json.url, 2048)
   );
+}
+
+// Older servers serialize an empty results slice as JSON null. A missing envelope is a protocol error.
+export function externalEventRows(envelope?: ExternalEventListJson): ExternalEventJson[] | undefined {
+  if (envelope?.events === null) { return []; }
+  return Array.isArray(envelope?.events) ? envelope?.events ?? [] : undefined;
 }
 
 export function mapExternalCalendarEvents(
@@ -312,7 +320,7 @@ export function validateExternalSubscriptionForm(
   const errors = new ExternalSubscriptionFormErrors();
   const kind = form.kind === 'caldav' ? 'caldav' : 'ics';
   const name = form.name.trim();
-  if (name.length === 0) {
+  if (isEdit && name.length === 0) {
     errors.name = '请填写订阅名称。';
   } else if (name.length > 120) {
     errors.name = '订阅名称不能超过 120 个字符。';
@@ -332,9 +340,6 @@ export function validateExternalSubscriptionForm(
   if (!isEdit && kind === 'caldav') {
     if (form.username.trim().length === 0) {
       errors.username = 'CalDAV 订阅需要用户名。';
-    }
-    if (form.password.length === 0) {
-      errors.password = 'CalDAV 订阅需要密码或应用专用密码。';
     }
   }
   if (!isValidExternalColor(form.color)) {

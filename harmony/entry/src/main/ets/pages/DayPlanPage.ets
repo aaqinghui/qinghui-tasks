@@ -331,8 +331,6 @@ export struct DayPlanPage {
       .height('100%')
       .backgroundColor(qhColors(this.dark).canvas)
       if (this.datePickerOpen) {
-        Column().width('100%').height('100%').backgroundColor(qhColors(this.dark).scrim)
-          .onClick(() => { this.datePickerOpen = false; })
         QhDatePickerDialog({
           dark: this.dark, title: '选择重复实例日期', initialDate: this.occurrenceDay, allowClear: false,
           onDismiss: () => { this.datePickerOpen = false; },

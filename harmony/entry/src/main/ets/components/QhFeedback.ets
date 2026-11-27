@@ -1,4 +1,4 @@
-import { ChildNavigation } from './QhChildNavigation';
+import { QhModalFrame } from './QhModalFrame';
 import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { QhControl, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { GalleryDialog, GalleryFields } from '../data/GalleryData';
@@ -6,11 +6,6 @@ import { QhButton, QhIconButton, QhTextButton, QhTextField } from './QhPrimitive
 
 @ComponentV2
 export struct QhDialog {
-  @Consumer('qhChildNavigation') childNavigation: ChildNavigation = new ChildNavigation();
-  private closeLayer: () => void = () => { this.onCancel(); };
-  aboutToDisappear(): void { this.childNavigation.removeLayer(this.closeLayer); }
-  aboutToAppear(): void { this.childNavigation.addLayer(this.closeLayer); }
-
   @Consumer('qhAppearancePage') appearancePage: string = '';
   @Param page: string = '';
   @Param dark: boolean = false;
@@ -19,6 +14,7 @@ export struct QhDialog {
   @Param confirmLabel: string = GalleryDialog.confirm;
   @Param cancelLabel: string = GalleryDialog.cancel;
   @Param notice: boolean = false;
+  @Param windowHosted: boolean = false;
   @Param confirmTone: string = 'danger';
   @Event onCancel: () => void = () => {};
   @Event onConfirm: () => void = () => {};
@@ -43,6 +39,13 @@ export struct QhDialog {
   }
 
   build() {
+    if (this.windowHosted) { this.card() } else {
+      QhModalFrame({ dark: this.dark, onDismiss: this.onCancel, panel: () => { this.card() } })
+    }
+  }
+
+  @Builder
+  card() {
     Column({ space: qhRole(this.scope(), 'dialog').gap + qhRole(this.scope(), 'dialog').gap }) {
       Column({ space: QhSpacing.xs }) {
         Text(this.title)

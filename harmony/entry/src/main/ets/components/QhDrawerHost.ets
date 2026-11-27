@@ -1,4 +1,4 @@
-import { AnimatorResult } from '@kit.ArkUI';
+import { QhProgressMotion } from './QhProgressMotion';
 import { QhControl, QhMotion, qhColors } from '../theme/QinghuiTheme';
 import { DRAWER_CATEGORY_ITEMS, DRAWER_CATEGORY_STRIP } from './TaskDrawer';
 
@@ -13,7 +13,7 @@ export struct QhDrawerHost {
   @BuilderParam destination: () => void;
   @Local viewport: number = 0;
   @Local progress: number = 0;
-  private settleAnimator?: AnimatorResult;
+  private motion: QhProgressMotion = new QhProgressMotion();
   private dragging: boolean = false;
   private dragStart: number = 0;
   private sign: number = 0;
@@ -21,31 +21,14 @@ export struct QhDrawerHost {
   private widthVp(): number { return Math.min(328, Math.max(1, this.viewport - QhControl.minTouch)); }
 
   aboutToAppear(): void { this.progress = this.open ? 1 : 0; }
-  aboutToDisappear(): void { this.interrupt(); }
-
-  private interrupt(): void {
-    const running = this.settleAnimator;
-    this.settleAnimator = undefined;
-    running?.cancel();
-  }
+  aboutToDisappear(): void { this.motion.cancel(); }
 
   @Monitor('open')
   private onTargetChanged(): void { this.dragging = false; this.settle(); }
 
   private settle(): void {
-    this.interrupt();
-    const end = this.open ? 1 : 0;
-    if (this.progress === end) { return; }
-    const animation = this.getUIContext().createAnimator({
-      duration: Math.ceil(QhMotion.emphasizedMs * Math.abs(end - this.progress)), easing: 'ease-out',
-      delay: 0, fill: 'forwards', direction: 'normal', iterations: 1, begin: this.progress, end: end
-    });
-    this.settleAnimator = animation;
-    animation.onFrame = (value: number) => { if (this.settleAnimator === animation) { this.progress = value; } };
-    animation.onFinish = () => {
-      if (this.settleAnimator === animation) { this.progress = end; this.settleAnimator = undefined; }
-    };
-    animation.play();
+    this.motion.settle(this.getUIContext(), this.progress, this.open ? 1 : 0, QhMotion.emphasizedMs, 'ease-out',
+      (value: number) => { this.progress = value; });
   }
 
   private stripCanScroll(x: number, y: number): boolean {
@@ -110,7 +93,7 @@ export struct QhDrawerHost {
     .onSizeChange((_old, size) => { this.viewport = Number(size.width); })
     .priorityGesture(PanGesture({ direction: PanDirection.Horizontal, distance: 8 }).tag('task-drawer-pan')
       .onActionStart((event: GestureEvent) => {
-        this.interrupt(); this.dragStart = this.progress; this.sign = 0; this.dragging = true; this.move(event.offsetX);
+        this.motion.cancel(); this.dragStart = this.progress; this.sign = 0; this.dragging = true; this.move(event.offsetX);
       })
       .onActionUpdate((event: GestureEvent) => { this.move(event.offsetX); })
       .onActionEnd((event: GestureEvent) => { this.release(event); })

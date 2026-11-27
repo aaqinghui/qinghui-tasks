@@ -1,3 +1,4 @@
+import { QhContentDialog } from '../components/QhContentDialog';
 import { QhProjectTagsDialog } from '../components/QhProjectTagsDialog';
 import { replacingFirstReminder } from '../data/TaskScheduleDraft';
 import { QhCaretDocument } from '../components/QhCaretDocument';
@@ -951,11 +952,6 @@ export struct TaskEditorPage {
   dateTimeOverlays() {
     if (this.showDeadlinePicker) {
       Stack({ alignContent: Alignment.Center }) {
-        Column()
-          .width('100%')
-          .height('100%')
-          .backgroundColor(qhColors(this.dark).scrim)
-          .onClick(() => { this.showDeadlinePicker = false; })
         QhDatePickerDialog({
           dark: this.dark,
           title: '选择截止日',
@@ -973,13 +969,6 @@ export struct TaskEditorPage {
     }
     if (this.showReminderPicker) {
       Stack({ alignContent: Alignment.Center }) {
-        Column()
-          .width('100%')
-          .height('100%')
-          .backgroundColor(qhColors(this.dark).scrim)
-          .onClick(() => {
-            this.showReminderPicker = false;
-          })
         QhTimePickerDialog({
           dark: this.dark,
           initialTime: this.scheduleTime.length > 0 ? this.scheduleTime : '09:00',
@@ -1004,13 +993,6 @@ export struct TaskEditorPage {
   dialogs() {
     if (this.showDiscardDialog) {
       Stack({ alignContent: Alignment.Center }) {
-        Column()
-          .width('100%')
-          .height('100%')
-          .backgroundColor(qhColors(this.dark).scrim)
-          .onClick(() => {
-            this.showDiscardDialog = false;
-          })
         QhDialog({
           dark: this.dark,
           title: '放弃未保存的修改？',
@@ -1030,13 +1012,6 @@ export struct TaskEditorPage {
     }
     if (this.showDeleteDialog) {
       Stack({ alignContent: Alignment.Center }) {
-        Column()
-          .width('100%')
-          .height('100%')
-          .backgroundColor(qhColors(this.dark).scrim)
-          .onClick(() => {
-            this.showDeleteDialog = false;
-          })
         QhDialog({
           dark: this.dark,
           title: this.isRepeatOccurrence && !this.editWholeSeries
@@ -1061,6 +1036,25 @@ export struct TaskEditorPage {
     }
   }
 
+  @Builder
+  reminderOrLinkField() {
+    if (this.showReminders) {
+      ForEach(this.reminderTimes, (time: string) => {
+        Row() {
+          Text(time).layoutWeight(1).fontColor(qhColors(this.dark).ink)
+          QhIconButton({ icon: 'close', label: `移除提醒 ${time}`, dark: this.dark, onTap: () => {
+            this.reminderTimes = this.reminderTimes.filter((item: string) => item !== time);
+            this.notifyDirty();
+          } })
+        }.width('100%')
+      }, (time: string) => time)
+      QhTextButton({ label: '添加提醒', dark: this.dark, onTap: () => { this.showReminderPicker = true; } })
+    } else {
+      QhTextField({ value: this.linkDraft, placeholder: '网页链接', dark: this.dark,
+        onValueChange: (value: string) => { this.linkDraft = value; } })
+    }
+  }
+
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
       QhTaskDetailSheet({ dark: this.dark, editing: this.editing || this.advancedOpen, atDocumentStart: this.atTop,
@@ -1069,26 +1063,13 @@ export struct TaskEditorPage {
         onBack: () => { this.back(); }, onScrollable: (full: boolean) => { this.fullRead = full; },
         content: () => { this.editorPanel() } })
       if (this.showReminders || this.showLink) {
-        Stack({ alignContent: Alignment.Center }) {
-          Column().width('100%').height('100%').backgroundColor(qhColors(this.dark).scrim).onClick(() => { this.back(); })
-          Column({ space: QhSpacing.sm }) {
-            if (this.showReminders) {
-              Text('提醒').fontSize(QhType.titleMediumSize).fontColor(qhColors(this.dark).ink)
-              ForEach(this.reminderTimes, (time: string) => {
-                Row() { Text(time).layoutWeight(1).fontColor(qhColors(this.dark).ink)
-                  QhIconButton({ icon: 'close', label: `移除提醒 ${time}`, dark: this.dark, onTap: () => {
-                    this.reminderTimes = this.reminderTimes.filter((v: string) => v !== time); this.notifyDirty(); } })
-                }.width('100%')
-              }, (time: string) => time)
-              QhTextButton({ label: '添加提醒', dark: this.dark, onTap: () => { this.showReminderPicker = true; } })
-            } else {
-              QhTextField({ value: this.linkDraft, placeholder: '网页链接', dark: this.dark, onValueChange: (value: string) => { this.linkDraft = value; } })
-            }
-            QhTextButton({ label: '完成', dark: this.dark, onTap: () => {
-              if (this.showLink) { this.url = this.linkDraft; this.notifyDirty(); }
-              this.showLink = false; this.showReminders = false; } })
-          }.width('86%').constraintSize({ maxWidth: 400 }).padding(QhSpacing.md).borderRadius(QhRadius.lg).backgroundColor(qhColors(this.dark).surface)
-        }.width('100%').height('100%')
+        QhContentDialog({ page: 'editor', title: this.showReminders ? '提醒' : '网页链接', dark: this.dark,
+          primaryLabel: '完成', body: () => { this.reminderOrLinkField() }, onDismiss: () => { this.back(); },
+          onPrimary: () => {
+            if (this.showLink) { this.url = this.linkDraft; this.notifyDirty(); }
+            this.showLink = false;
+            this.showReminders = false;
+          } })
       }
       if (this.showSchedule) {
         QuickAddDateTimeSheet({

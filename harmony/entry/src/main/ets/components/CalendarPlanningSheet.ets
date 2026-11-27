@@ -1,3 +1,4 @@
+import { QhModalBackdrop } from './QhModalBackdrop';
 import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { calendarScheduleConflicts, ScheduleSlot, SCHEDULE_MAX_MINUTES } from '../data/CalendarScheduleLogic';
 import { ExternalCalendarEvent } from '../data/ExternalCalendarModels';
@@ -26,8 +27,7 @@ export struct CalendarPlanningPicker {
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      Column().width('100%').height('100%').backgroundColor(qhColors(this.dark).scrim)
-        .onClick(this.onClose)
+      QhModalBackdrop({ dark: this.dark, onDismiss: this.onClose })
       Column({ space: QhSpacing.sm }) {
         Row() {
           Text('选择要排期的任务')
@@ -145,8 +145,7 @@ export struct CalendarPlanningSheet {
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      Column().width('100%').height('100%').backgroundColor(qhColors(this.dark).scrim)
-        .onClick(this.onClose)
+      QhModalBackdrop({ dark: this.dark, onDismiss: this.onClose })
       Column({ space: QhSpacing.sm }) {
         Row() {
           Text('选择时段')
@@ -208,8 +207,6 @@ export struct CalendarPlanningSheet {
       topRight: qhRole(this.appearancePage, 'sheet').radius })
       if (this.picker.length > 0) {
         Stack({ alignContent: Alignment.Center }) {
-          Column().width('100%').height('100%').backgroundColor(qhColors(this.dark).scrim)
-            .onClick(() => { this.picker = ''; })
           if (this.picker === 'date') {
             QhDatePickerDialog({
               dark: this.dark, initialDate: this.date, allowClear: false, title: '选择排期日期',

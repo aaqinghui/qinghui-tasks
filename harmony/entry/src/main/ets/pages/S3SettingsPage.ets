@@ -240,13 +240,6 @@ export struct S3SettingsPage {
   @Builder
   clearDialog() {
     Stack({ alignContent: Alignment.Center }) {
-      Column()
-        .width('100%')
-        .height('100%')
-        .backgroundColor(qhColors(this.dark).scrim)
-        .onClick(() => {
-          this.clearConfirmOpen = false;
-        })
       QhDialog({
         dark: this.dark,
         title: '清除 S3 配置？',

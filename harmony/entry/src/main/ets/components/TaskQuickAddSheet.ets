@@ -1,3 +1,4 @@
+import { QhModalBackdrop } from './QhModalBackdrop';
 import { QhCaretDocument } from './QhCaretDocument';
 import { QhChecklistSheet } from './QhChecklistSheet';
 import { appearanceInlineField } from '../theme/AppearanceLayouts';
@@ -521,13 +522,7 @@ export struct TaskQuickAddSheet {
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      Column()
-        .width('100%')
-        .height('100%')
-        .backgroundColor(qhColors(this.dark).scrim)
-        .onClick(() => {
-          this.onClose();
-        })
+      QhModalBackdrop({ dark: this.dark, onDismiss: this.onClose })
       this.sheetPanel()
       if (this.showChecklistEditor) {
         QhChecklistSheet({ items: this.checklistItems, dark: this.dark, onClose: () => { this.showChecklistEditor = false; },
@@ -542,13 +537,6 @@ export struct TaskQuickAddSheet {
       }
       if (this.showDatePicker) {
         Stack({ alignContent: Alignment.Center }) {
-          Column()
-            .width('100%')
-            .height('100%')
-            .backgroundColor(qhColors(this.dark).scrim)
-            .onClick(() => {
-              this.showDatePicker = false;
-            })
           QhDatePickerDialog({
             dark: this.dark,
             showQuickDates: true,
@@ -568,13 +556,6 @@ export struct TaskQuickAddSheet {
       }
       if (this.showTimePicker) {
         Stack({ alignContent: Alignment.Center }) {
-          Column()
-            .width('100%')
-            .height('100%')
-            .backgroundColor(qhColors(this.dark).scrim)
-            .onClick(() => {
-              this.showTimePicker = false;
-            })
           QhTimePickerDialog({
             dark: this.dark,
             initialTime: this.effectiveTime().length > 0 ? this.effectiveTime() : '18:00',
@@ -593,13 +574,6 @@ export struct TaskQuickAddSheet {
       }
       if (this.showReminderPicker) {
         Stack({ alignContent: Alignment.Center }) {
-          Column()
-            .width('100%')
-            .height('100%')
-            .backgroundColor(qhColors(this.dark).scrim)
-            .onClick(() => {
-              this.showReminderPicker = false;
-            })
           QhTimePickerDialog({
             dark: this.dark,
             initialTime: this.effectiveReminder().length > 0

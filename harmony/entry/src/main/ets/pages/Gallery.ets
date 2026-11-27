@@ -1,3 +1,4 @@
+import { QhModalBackdrop } from '../components/QhModalBackdrop';
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { uiAppearance, window } from '@kit.ArkUI';
@@ -853,13 +854,6 @@ struct Gallery {
   @Builder
   dialogOverlay() {
     Stack({ alignContent: Alignment.Center }) {
-      Column()
-        .width('100%')
-        .height('100%')
-        .backgroundColor(qhColors(this.dark).scrim)
-        .onClick(() => {
-          this.showDialog = false;
-        })
       QhDialog({
         dark: this.dark,
         onCancel: () => {
@@ -878,13 +872,6 @@ struct Gallery {
   @Builder
   datePickerOverlay() {
     Stack({ alignContent: Alignment.Center }) {
-      Column()
-        .width('100%')
-        .height('100%')
-        .backgroundColor(qhColors(this.dark).scrim)
-        .onClick(() => {
-          this.showDatePicker = false;
-        })
       QhDatePickerDialog({
         dark: this.dark,
         onDismiss: () => {
@@ -902,13 +889,6 @@ struct Gallery {
   @Builder
   timePickerOverlay() {
     Stack({ alignContent: Alignment.Center }) {
-      Column()
-        .width('100%')
-        .height('100%')
-        .backgroundColor(qhColors(this.dark).scrim)
-        .onClick(() => {
-          this.showTimePicker = false;
-        })
       QhTimePickerDialog({
         dark: this.dark,
         onDismiss: () => {
@@ -925,14 +905,8 @@ struct Gallery {
 
   @Builder
   sheetOverlay() {
-    Column() {
-      Column()
-        .width('100%')
-        .layoutWeight(1)
-        .backgroundColor(qhColors(this.dark).scrim)
-        .onClick(() => {
-          this.showSheet = false;
-        })
+    Stack({ alignContent: Alignment.Bottom }) {
+      QhModalBackdrop({ dark: this.dark, onDismiss: () => { this.showSheet = false; } })
       QhBottomSheet({
         dark: this.dark,
         onClose: () => {

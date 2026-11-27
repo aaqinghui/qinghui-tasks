@@ -1,3 +1,4 @@
+import { QhModalBackdrop } from './QhModalBackdrop';
 import { ChildNavigation } from './QhChildNavigation';
 import { qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
@@ -25,13 +26,7 @@ export struct ChoiceSheet {
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      Column()
-        .width('100%')
-        .height('100%')
-        .backgroundColor(qhColors(this.dark).scrim)
-        .onClick(() => {
-          this.onClose();
-        })
+      QhModalBackdrop({ dark: this.dark, onDismiss: this.onClose })
       Column({ space: qhRole(this.scope(), 'sheet').gap }) {
         Row() {
           Row()

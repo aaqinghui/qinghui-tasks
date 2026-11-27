@@ -1,3 +1,4 @@
+import { QhModalBackdrop } from './QhModalBackdrop';
 import { ChildNavigation } from './QhChildNavigation';
 import { QhChip } from './QhPrimitives';
 import { qhAppearance, qhRole } from '../theme/AppearanceTheme';
@@ -471,23 +472,10 @@ export struct TaskFilterSheet {
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      Column()
-        .width('100%')
-        .height('100%')
-        .backgroundColor(qhColors(this.dark).scrim)
-        .onClick(() => {
-          this.onClose();
-        })
+      QhModalBackdrop({ dark: this.dark, onDismiss: this.onClose })
       this.sheetPanel()
       if (this.confirmDelete) {
         Stack({ alignContent: Alignment.Center }) {
-          Column()
-            .width('100%')
-            .height('100%')
-            .backgroundColor(qhColors(this.dark).scrim)
-            .onClick(() => {
-              this.confirmDelete = false;
-            })
           QhDialog({
             dark: this.dark,
             title: '删除筛选器？',

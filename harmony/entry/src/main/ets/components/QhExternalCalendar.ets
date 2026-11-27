@@ -1,3 +1,5 @@
+import { QhContentDialog } from './QhContentDialog';
+import { common } from '@kit.AbilityKit';
 import { qhAppearance, qhRole } from '../theme/AppearanceTheme';
 import {
   QhBorder,
@@ -145,132 +147,34 @@ export struct QhExternalCalendarStatus {
 }
 
 @ComponentV2
-export struct QhExternalEventDetailSheet {
-  @Provider('qhAppearancePage') appearancePage: string = 'external';
+export struct QhExternalEventDialog {
   @Param event: ExternalCalendarEvent = new ExternalCalendarEvent();
   @Param dark: boolean = false;
   @Event onClose: () => void = () => {};
+  @Local linkError: string = '';
 
   @Builder
-  detailBadge(label: string) {
-    Text(label)
-      .fontSize(QhType.labelLargeSize)
-      .fontColor(qhColors(this.dark).mutedStrong)
-      .padding({ left: QhSpacing.sm, right: QhSpacing.sm, top: QhSpacing.xs, bottom: QhSpacing.xs })
-      .backgroundColor(qhColors(this.dark).canvas)
-      .borderRadius(QhRadius.chip)
-  }
-
-  @Builder
-  detailLine(label: string, value: string) {
-    if (value.length > 0) {
-      Row({ space: QhSpacing.sm }) {
-        Text(label)
-          .width(64)
-          .fontSize(QhType.bodySmallSize)
-          .fontColor(qhColors(this.dark).muted)
-        Text(value)
-          .layoutWeight(1)
-          .fontSize(QhType.bodyMediumSize)
-          .fontColor(qhColors(this.dark).ink)
-          .maxLines(4)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-      }
-      .width('100%')
-      .alignItems(VerticalAlign.Top)
+  details() {
+    Text(`${this.event.startDate}${this.event.allDay || !this.event.startTime ? '' : ' ' + this.event.startTime}${
+      this.event.endDate !== this.event.startDate ? ' 至 ' + this.event.endDate + (this.event.endTime ? ' ' + this.event.endTime : '') :
+      this.event.allDay ? ' · 全天' : this.event.endTime ? ' 至 ' + this.event.endTime : ''}`)
+      .fontSize(QhType.bodyLargeSize).fontColor(qhColors(this.dark).ink)
+    if (this.event.location) { Text(this.event.location).fontColor(qhColors(this.dark).mutedStrong) }
+    if (this.event.description) {
+      Text(this.event.description).width('100%').fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).ink)
+        .copyOption(CopyOptions.LocalDevice)
     }
+    Text(`来源：${this.event.sourceName || this.event.calendarName}`).fontSize(QhType.bodySmallSize).fontColor(qhColors(this.dark).mutedStrong)
+    Text('如需为这项日程设置提醒，可复制标题后新建任务。').fontSize(QhType.labelMediumSize).fontColor(qhColors(this.dark).mutedStrong)
+    if (this.linkError) { Text(this.linkError).fontColor(qhColors(this.dark).highRed) }
   }
 
   build() {
-    Stack({ alignContent: Alignment.Bottom }) {
-      Column()
-        .width('100%')
-        .height('100%')
-        .backgroundColor(qhColors(this.dark).scrim)
-        .onClick(() => {
-          this.onClose();
-        })
-      Column() {
-        Row() {
-          Row()
-            .width(38)
-            .height(4)
-            .borderRadius(2)
-            .backgroundColor(qhColors(this.dark).line)
-          Blank()
-          QhIconButton({
-            icon: 'close',
-            label: '关闭外部日程详情',
-            dark: this.dark,
-            onTap: () => {
-              this.onClose();
-            }
-          })
-        }
-        .width('100%')
-        .height(48)
-        Scroll() {
-          Column({ space: QhSpacing.md }) {
-            Row({ space: QhSpacing.xs }) {
-              Row()
-                .width(4)
-                .height(28)
-                .borderRadius(2)
-                .backgroundColor(this.event.calendarColor)
-              this.detailBadge('只读日程')
-              if (this.event.recurring) {
-                this.detailBadge('来自重复日程')
-              }
-              Blank()
-            }
-            .width('100%')
-            Text(this.event.title)
-              .width('100%')
-              .fontSize(QhType.headlineSize)
-              .fontWeight(QhWeights.bold)
-              .fontColor(qhColors(this.dark).ink)
-            Column({ space: QhSpacing.sm }) {
-              this.detailLine('日期', externalEventDateLabel(this.event) === this.event.startDate
-                ? formatLongDate(this.event.startDate)
-                : `${formatLongDate(this.event.startDate)} 至 ${formatLongDate(this.event.endDate)}`)
-              this.detailLine('时间', externalEventTimeLabel(this.event))
-              this.detailLine('来源', this.event.sourceName.length > 0
-                ? this.event.sourceName
-                : this.event.calendarName)
-              this.detailLine('地点', this.event.location)
-              this.detailLine('状态', externalEventStatusLabel(this.event.status))
-              this.detailLine('说明', this.event.description)
-            }
-            .width('100%')
-            .padding(QhSpacing.md)
-            .backgroundColor(qhColors(this.dark).canvas)
-            .borderRadius(QhRadius.lg)
-            Text('外部日历由服务器只读同步。这里不会出现完成、编辑或加入矩阵的操作。')
-              .width('100%')
-              .fontSize(QhType.bodySmallSize)
-              .fontColor(qhColors(this.dark).muted)
-          }
-          .width('100%')
-          .padding({ left: QhSpacing.lg, right: QhSpacing.lg, bottom: QhSpacing.lg })
-          .alignItems(HorizontalAlign.Start)
-        }
-        .layoutWeight(1)
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
-      }
-      .width('100%')
-      .height('74%')
-      .padding({ top: QhSpacing.xs })
-      .backgroundColor(qhColors(this.dark).surface)
-      .borderRadius({ topLeft: qhRole('external', 'sheet').radius, topRight: qhRole('external', 'sheet').radius })
-      .shadow({
-        radius: 18,
-        color: qhColors(this.dark).shadowStrong,
-        offsetX: 0,
-        offsetY: -4
-      })
-    }
-    .width('100%')
-    .height('100%')
+    QhContentDialog({ page: 'external', dark: this.dark, title: this.event.title, subtitle: '外部日历 · 只读',
+      secondaryLabel: /^https?:\/\//i.test(this.event.url) ? '打开来源' : '', body: () => { this.details() },
+      onPrimary: this.onClose, onDismiss: this.onClose, onSecondary: () => {
+        const host = this.getUIContext().getHostContext() as common.UIAbilityContext;
+        host.openLink(this.event.url).catch(() => { this.linkError = '无法打开来源链接'; });
+      } })
   }
 }

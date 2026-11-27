@@ -14,7 +14,7 @@ import {
   externalErrorCategory,
   externalErrorMessage,
   externalEventCountForDates,
-  externalEventIdentity,
+  externalEventIdentity, externalEventRows,
   externalEventsForDate,
   externalEventsMissingFromCache,
   externalSubscriptionStatus,
@@ -96,6 +96,12 @@ function sampleTasks(): Task[] {
 
 export default function externalCalendarLogicTest() {
   describe('ExternalCalendarLogic', () => {
+    it('acceptsEmptyLegacyAndCurrentWindowsButRejectsMissingPayload', 0, () => {
+      expect(externalEventRows({ events: null })?.length).assertEqual(0);
+      expect(externalEventRows({ events: [] })?.length).assertEqual(0);
+      expect(externalEventRows({}) === undefined).assertTrue();
+      expect(externalEventRows(undefined) === undefined).assertTrue();
+    });
     it('parsesDtoDeduplicatesBySourceAndSkipsMalformed', 0, () => {
       const duplicate = eventJson('evt-1', '2026-11-17');
       const otherSource: ExternalEventJson = eventJson('evt-1', '2026-11-17');
@@ -159,7 +165,7 @@ export default function externalCalendarLogicTest() {
       const createErrors = validateExternalSubscriptionForm(caldav, false);
       expect(createErrors.hasError()).assertTrue();
       expect(createErrors.username.length > 0).assertTrue();
-      expect(createErrors.password.length > 0).assertTrue();
+      expect(createErrors.password).assertEqual('');
       caldav.username = 'owner';
       caldav.password = 'app-password';
       expect(validateExternalSubscriptionForm(caldav, false).hasError()).assertFalse();
