@@ -10,7 +10,7 @@
 
 | 平台 | 可安装文件 | SHA-256 |
 | --- | --- | --- |
-| HarmonyOS 0.3.14（19），`com.qinghui.tasks` | 鸿蒙工作树的 `harmony/build/ui-fixes-032/phone/清辉清单-鸿蒙-0.3.14-19.hap` | `b6bd01fbb0a2bd30d6369fdfc86bad2bb715bcba53ff09921edb2a09c57efc37` |
+| HarmonyOS 0.3.14（19），`com.qinghui.tasks` | 鸿蒙工作树的 `harmony/build/ui-fixes-032/phone/清辉清单-鸿蒙-0.3.14-19.hap` | `f654bff8d55116c537f22c8ad403a4d14d519d1724f96943e8ff1e0da2ab8ec2` |
 | Android 1.7.13（46），`com.qinghui.tasks.trial` | 安卓工作树的 `app/build/ui-fixes-032/清辉清单试用-1.7.13-46.apk` | `2acfe37010bfef0322495b06eec7684ec7a41694738f4a34484e8f5a360a9e0e` |
 
 - 本批公共层新增设置等权选项网格、品牌前置色样、字段内嵌标签、空次动作省略、完成周分组、日历时长窗口、列表日期卡、3×4 年视图和外部日历来源色编辑。
