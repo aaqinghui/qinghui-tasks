@@ -16,6 +16,8 @@
 
 ## 参考视口
 
+共享运行规则由 `interaction-rules.json` 和 `tokens.json` 生成原生代码。独立期望在 `interaction-cases.json`。从 `interaction-journeys.json` 查询已认可安卓版本和实际观察阶段，方式见[双端界面基础](../../docs/UI_FOUNDATION.md)。
+
 - 设计基准宽度：`390` 逻辑单位。
 - 基准高度：`844` 逻辑单位。
 - Android 使用 `dp/sp`，HarmonyOS 使用 `vp/fp`，iOS 使用 `pt`。

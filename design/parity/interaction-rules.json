@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "schedule": {
+    "moveSameDayEndWithStart": true
+  },
+  "month": {
+    "expandAdjacentDate": false,
+    "keepExpansionAnchor": true
+  },
+  "feedback": {
+    "shortMillis": 4000
+  },
+  "consumers": {
+    "android": [
+      [
+        "QuickDateTimeSheet.kt#QuickDateTimeSheet",
+        "QhInteractionRules.scheduleEndAfterStart(",
+        "QhInteractionRules.scheduleRangeAllowed("
+      ],
+      [
+        "design/QhCalendarMonthPager.kt#QhCalendarMonthPager",
+        "QhInteractionRules.expandedMonthDate(",
+        "QhInteractionRules.monthExpansionAnchor("
+      ],
+      [
+        "QhBottomFormHost.kt#QhBottomFormHost",
+        "QhInteractionRules.sheetMillis"
+      ],
+      [
+        "commands/TaskCommandPlanner.kt#planTaskCompletion",
+        "QhInteractionRules.completionTarget("
+      ]
+    ],
+    "harmony": [
+      [
+        "components/QuickAddDateTimeSheet.ets#QuickAddDateTimeSheet.updateDate",
+        "QhInteractionRules.scheduleEndAfterStart("
+      ],
+      [
+        "data/TaskScheduleDraft.ets",
+        "QhInteractionRules.scheduleRangeAllowed("
+      ],
+      [
+        "pages/Index.ets#Index.selectCalendarDate",
+        "QhInteractionRules.expandedMonthDate("
+      ],
+      [
+        "components/QhCalendarMonthGrid.ets#QhCalendarMonthGrid.animateSelection",
+        "QhInteractionRules.monthExpansionAnchor("
+      ],
+      [
+        "components/QhModalFrame.ets#QhModalFrame.scheduleReveal",
+        "QhInteractionRules.sheetMillis",
+        "QhInteractionRules.standardMillis"
+      ],
+      [
+        "pages/Index.ets#Index.toggleTask",
+        "QhInteractionRules.completionTarget(",
+        "setCompletionForTarget("
+      ],
+      [
+        "pages/Index.ets#Index.undoCompletion",
+        "setCompletionForTarget(undo.target, false, undo.generation, undo.version)"
+      ],
+      [
+        "pages/Index.ets#Index.showSnackbar",
+        "QhInteractionRules.shortFeedbackMillis"
+      ]
+    ]
+  }
+}
