@@ -171,8 +171,8 @@ export struct QuickAddDateTimeSheet {
   get repeatLabel(): string {
     const rule = decodeRepeatRule(this.repeatJson);
     if (!rule.enabled) { return ''; }
-    const units: Record<string, string> = { daily: '天', weekly: '周', monthly: '月', yearly: '年' };
-    const unit = units[rule.type];
+    const units = new Map<string, string>([['daily', '天'], ['weekly', '周'], ['monthly', '月'], ['yearly', '年']]);
+    const unit = units.get(rule.type);
     if (!unit) { return '重复'; }
     return rule.interval === 1 ? `每${unit}` : `每${rule.interval}${unit}`;
   }
