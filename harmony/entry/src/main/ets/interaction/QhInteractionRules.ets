@@ -17,9 +17,16 @@ export class QhInteractionRules {
   static readonly standardMillis: number = 180;
   static readonly shortFeedbackMillis: number = 4000;
   private static readonly taskDetailScrim: number = 0.28;
+  private static readonly taskDetailReadingCap: number = 0.78;
+  private static readonly taskDetailDraftCap: number = 0.95;
 
   static taskDetailScrimAlpha(reveal: number, expansion: number): number {
     return QhInteractionRules.taskDetailScrim * reveal * (1 - expansion);
+  }
+
+  static taskDetailCompactCap(windowHeight: number, statusTop: number, canExpand: boolean): number {
+    const ratio = canExpand ? QhInteractionRules.taskDetailReadingCap : QhInteractionRules.taskDetailDraftCap;
+    return Math.min(windowHeight * ratio, Math.max(0, windowHeight - statusTop));
   }
 
   static scheduleEndAfterStart(previousStart: string, previousEnd: string, nextStart: string): string {

@@ -10,6 +10,10 @@
   "feedback": {
     "shortMillis": 4000
   },
+  "taskDetail": {
+    "readingCap": 0.78,
+    "draftCap": 0.95
+  },
   "forbiddenCalls": {
     "harmony": [
       [
@@ -23,6 +27,7 @@
     "android": [
       [
         "QhTaskDetailSheet.kt#QhTaskDetailSheet",
+        "QhInteractionRules.taskDetailCompactCap(",
         "QhInteractionRules.taskDetailScrimAlpha(reveal.value, progress)"
       ],
       [
@@ -66,6 +71,10 @@
       [
         "components/QhTaskDetailSheet.ets#QhTaskDetailSheet.detailScrimAlpha",
         "QhInteractionRules.taskDetailScrimAlpha("
+      ],
+      [
+        "components/QhTaskDetailSheet.ets#QhTaskDetailSheet.compactCap",
+        "QhInteractionRules.taskDetailCompactCap("
       ],
       [
         "components/QhTaskDetailSheet.ets#QhTaskDetailSheet.build",

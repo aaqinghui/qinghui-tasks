@@ -168,15 +168,21 @@ export struct QhTaskDetailSheet {
     return this.compactDraft ? 14 : 32;
   }
 
-  private peek(): number {
+  private compactCap(canExpand: boolean): number {
     const windowHeight = this.available + this.systemTop + this.systemBottom;
-    const cap = Math.max(0, Math.min(windowHeight * 0.78, windowHeight - this.systemTop) - this.systemBottom);
-    return Math.min(cap, this.peekHandleHeight() + this.documentHeight);
+    const totalCap = QhInteractionRules.taskDetailCompactCap(windowHeight, this.systemTop, canExpand);
+    return Math.max(0, totalCap - this.systemBottom);
+  }
+
+  private peek(): number {
+    return Math.min(this.compactCap(this.allowExpansion), this.peekHandleHeight() + this.documentHeight);
   }
 
   private heightNow(): number {
     if (this.expandImmediately || this.expanded) { return this.available; }
-    if (this.compactDraft) { return Math.min(this.available * 0.95, this.peekHandleHeight() + this.documentHeight); }
+    if (this.compactDraft) {
+      return Math.min(this.compactCap(false), this.peekHandleHeight() + this.documentHeight);
+    }
     if (this.editing) { return editSheetHeight(this.available, this.readTop, this.keyboardReveal); }
     return this.peek() + this.fraction * (this.available - this.peek());
   }

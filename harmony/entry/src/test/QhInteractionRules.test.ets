@@ -84,19 +84,31 @@ export default function interactionRulesTest() {
       expect(target.occurrenceDate).assertEqual("2026-11-26");
     });
     it("closed detail leaves the source unchanged", 0, () => {
-      expect(QhInteractionRules.taskDetailScrimAlpha(0.0, 0.0)).assertEqual(0.0);
+      expect(Math.abs(QhInteractionRules.taskDetailScrimAlpha(0.0, 0.0) - 0.0) < 0.0001).assertTrue();
     });
     it("settled reading sheet uses the Android reference shade", 0, () => {
-      expect(QhInteractionRules.taskDetailScrimAlpha(1.0, 0.0)).assertEqual(0.28);
+      expect(Math.abs(QhInteractionRules.taskDetailScrimAlpha(1.0, 0.0) - 0.28) < 0.0001).assertTrue();
     });
     it("halfway entrance uses half the shade", 0, () => {
-      expect(QhInteractionRules.taskDetailScrimAlpha(0.5, 0.0)).assertEqual(0.14);
+      expect(Math.abs(QhInteractionRules.taskDetailScrimAlpha(0.5, 0.0) - 0.14) < 0.0001).assertTrue();
     });
     it("halfway expanded reading sheet reveals the background", 0, () => {
-      expect(QhInteractionRules.taskDetailScrimAlpha(1.0, 0.5)).assertEqual(0.14);
+      expect(Math.abs(QhInteractionRules.taskDetailScrimAlpha(1.0, 0.5) - 0.14) < 0.0001).assertTrue();
     });
     it("fullscreen leaves no scrim", 0, () => {
-      expect(QhInteractionRules.taskDetailScrimAlpha(1.0, 1.0)).assertEqual(0.0);
+      expect(Math.abs(QhInteractionRules.taskDetailScrimAlpha(1.0, 1.0) - 0.0) < 0.0001).assertTrue();
+    });
+    it("compact reading uses total window height", 0, () => {
+      expect(Math.abs(QhInteractionRules.taskDetailCompactCap(844, 39, true) - 658.32) < 0.0001).assertTrue();
+    });
+    it("compact draft uses total window height", 0, () => {
+      expect(Math.abs(QhInteractionRules.taskDetailCompactCap(844, 39, false) - 801.8) < 0.0001).assertTrue();
+    });
+    it("status bar limits draft on a short window", 0, () => {
+      expect(Math.abs(QhInteractionRules.taskDetailCompactCap(240, 40, false) - 200) < 0.0001).assertTrue();
+    });
+    it("status bar occupies the available window", 0, () => {
+      expect(Math.abs(QhInteractionRules.taskDetailCompactCap(40, 44, true) - 0) < 0.0001).assertTrue();
     });
   });
 }
