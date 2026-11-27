@@ -215,7 +215,8 @@ def main() -> int:
     if args.case == "blank-slot":
         if not re.fullmatch(r"127\.0\.0\.1:[0-9]+", os.environ.get("QH_HDC_TARGET", "")):
             parser.error("set QH_HDC_TARGET to the dedicated localhost emulator")
-        open_calendar()
+        base.launch_entry()
+        capture.click_calendar_tab()
         verify_blank_slot()
     else:
         open_calendar()
