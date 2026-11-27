@@ -52,6 +52,7 @@ export struct QhTaskToolButton {
           .fontWeight(QhWeights.medium)
           .fontColor(this.tone())
           .maxLines(1)
+          .wordBreak(WordBreak.BREAK_ALL)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
     }
