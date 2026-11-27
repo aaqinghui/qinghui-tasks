@@ -424,3 +424,7 @@ Android 客户端在本地根据 `repeat` 规则做日期投影。需要跨端 o
 - 客户端忽略未知字段，未知枚举值降级为默认并记录一次警告。
 - 旧客户端至少兼容一个大版本；弃用字段先标记，再发布移除版本。
 - 任何字段语义变化必须更新本文、客户端 DTO 和服务端迁移。
+
+### 分类同步能力协商
+
+`GET /v1/metadata` 的可选 `categoryWrites: true` 表示服务端支持 `PUT /v1/organizer/category/{id}`。请求沿用 organizer 的 `baseVersion`、`mutationId`、`updatedAt`、`updatedBy`，`data` 包含 `name`、`color`、`icon` 和 `deleted`。活动记录放在 `categories`，已删除记录放在可选 `categoryTombstones`，两组共用稳定 ID 与版本。客户端在账号工作区内合并；旧服务端仍能读取分类，未上传的改动留在本机。外观、字号和上次访问的主页作为本机偏好保留。

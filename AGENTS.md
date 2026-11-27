@@ -8,6 +8,7 @@
 查看[手册第 6 页的通用示例](design/ui-guide.html#p6)，按需要查[已有交互组合](design/parity/ANATOMY.md#shared-flows)。[全局布局 v2 交互稿](design/layout-preview-v2.html)展示协议支持的预设，平台实际开放的入口以交付记录为准。再读
 [页面规范](docs/DESIGN.md)、[跨端组件契约](docs/CROSS_PLATFORM_UI.md)及[设计令牌](design/tokens.json)。
 新建、改版和评审页面都先读[文案、层级与弹出操作](docs/DESIGN.md#ui-copy-and-interaction)，再按受影响页面列出必留信息和重复提示。
+移植交互或新增页面时，先查[生产页面接线](design/parity/presentations.json)和[新页面接入办法](docs/UI_BUILD_GUIDE.md#新页面从入口搭起)。从安卓实际调用点跟到宿主和返回，再在本端接同一行为。页面交付把「源码已接线」和「从真实入口已验证」分开记录。
 新增导航入口时，按[页面关系与转场](docs/DESIGN.md#navigation-motion)标明来源、呈现类型、进入和返回方式，记录返回中途取消后的页面、焦点和滚动位置。
 负责人先明确入口、布局、组件、交互状态与返回，再分派平台实现。既有设计直接引用手册页码与提交；
 新增页面或改变设计时，负责人先在 main 补上规则和可看的示意图，然后将同一版本交给两端。
