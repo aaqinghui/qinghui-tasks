@@ -5,6 +5,7 @@
     "mainTab": {"name": "主分区", "behavior": "保留分区内容和滚动，仅一个选中项。"},
     "childPage": {"name": "整屏子页", "behavior": "压入来源栈，系统返回或顶栏返回归还原页面，允许撤回返回手势。"},
     "taskDetail": {"name": "本地任务详情", "behavior": "阅读面板以连续进度展开；进入编辑后由同一草稿持有修改和保存。"},
+    "formDialog": {"name": "居中表单", "behavior": "从当前来源打开；保存提交既有草稿，取消或返回回到来源。"},
     "inputSheet": {"name": "上下文表单", "behavior": "一层底部表单持有草稿，取消恢复来源，提交成功一次。"},
     "menu": {"name": "对象命令", "behavior": "按钮拥有锚点和焦点；依据动作和外观设置选锚定菜单或操作表。"},
     "choiceDialog": {"name": "选择与确认", "behavior": "一个模态宿主负责遮罩、焦点、返回和单次确认。"},
@@ -40,10 +41,10 @@
     "archive": {"presentation": "childPage", "android": ["main/java/com/qinghui/tasks/MainActivity.kt", "CompletedTasksArchiveScreen"], "harmony": ["pages/Index.ets", "CompletedArchivePage"]},
     "trash": {"presentation": "childPage", "android": ["main/java/com/qinghui/tasks/PlanningScreensHost.kt", "RecentlyDeletedScreen"], "harmony": ["pages/Index.ets", "RecentlyDeletedPage"]},
     "settings": {"presentation": "childPage", "android": ["main/java/com/qinghui/tasks/MainActivity.kt", "SettingsHome"], "harmony": ["pages/Index.ets", "QhSettingsHome"]},
-    "sync": {"presentation": "childPage", "android": ["main/java/com/qinghui/tasks/SettingsShellHost.kt", "QhSyncSettings"], "harmony": ["pages/Index.ets", "SyncSettingsPage"]},
-    "account": {"presentation": "childPage", "android": ["main/java/com/qinghui/tasks/SettingsShellHost.kt", "QhSyncServerSettings"], "harmony": ["pages/Index.ets", "SyncSettingsPage"]},
-    "backup": {"presentation": "childPage", "android": ["main/java/com/qinghui/tasks/SettingsShellHost.kt", "QhS3Settings"], "harmony": ["pages/Index.ets", "S3SettingsPage"]},
-    "conflict": {"presentation": "choiceDialog", "android": ["main/java/com/qinghui/tasks/SettingsShellHost.kt", "QhSyncConflictDialog"], "harmony": ["pages/SyncSettingsPage.ets", "QhDialog"]},
+    "sync": {"presentation": "formDialog", "android": ["main/java/com/qinghui/tasks/SettingsShellHost.kt", "QhSyncSettings"], "harmony": ["pages/Index.ets", "SyncSettingsPage"]},
+    "account": {"presentation": "formDialog", "android": ["main/java/com/qinghui/tasks/SettingsShellHost.kt", "QhSyncServerSettings"], "harmony": ["pages/Index.ets", "SyncSettingsPage"]},
+    "backup": {"presentation": "formDialog", "android": ["main/java/com/qinghui/tasks/SettingsShellHost.kt", "QhS3Settings"], "harmony": ["pages/SyncSettingsPage.ets", "S3SettingsPage"]},
+    "conflict": {"presentation": "choiceDialog", "android": ["main/java/com/qinghui/tasks/SettingsShellHost.kt", "QhSyncConflictDialog"], "harmony": ["pages/SyncSettingsPage.ets", "QhFormHost"]},
     "external": {"presentation": "childPage", "android": ["main/java/com/qinghui/tasks/ExternalCalendarPageHost.kt", "ExternalCalendarScreen"], "harmony": ["pages/Index.ets", "ExternalCalendarPage"]},
     "agenda": {"presentation": "inline", "android": ["main/java/com/qinghui/tasks/CalendarPage.kt", "QhTaskRow"], "harmony": ["components/CalendarWorkspace.ets", "QhCalendarListView"]},
     "year": {"presentation": "inline", "android": ["main/java/com/qinghui/tasks/CalendarPage.kt", "QhCalendarYearView"], "harmony": ["components/CalendarWorkspace.ets", "QhCalendarYearView"]},
@@ -57,31 +58,25 @@
   },
   "additional": {
     "externalEvent": {"presentation": "readDialog", "android": ["main/java/com/qinghui/tasks/ExternalCalendarPageHost.kt", "ExternalEventDetailDialog"], "harmony": ["pages/Index.ets", "QhExternalEventDialog"]},
-    "subscriptionCreate": {"presentation": "choiceDialog", "android": ["main/java/com/qinghui/tasks/ExternalCalendarScreen.kt", "AddExternalCalendarDialog"], "harmony": ["pages/ExternalCalendarPage.ets", "ExternalCalendarCreateDialog"]},
+    "subscriptionCreate": {"presentation": "formDialog", "android": ["main/java/com/qinghui/tasks/ExternalCalendarScreen.kt", "AddExternalCalendarDialog"], "harmony": ["pages/ExternalCalendarPage.ets", "ExternalCalendarCreateDialog"]},
     "tags": {"presentation": "choiceDialog", "android": ["main/java/com/qinghui/tasks/QhTaskEditor.kt", "QhTaskEditorTagDialog"], "harmony": ["pages/TaskEditorPage.ets", "QhProjectTagsDialog"]},
     "settingsOptions": {"presentation": "childPage", "android": ["main/java/com/qinghui/tasks/SettingsShellHost.kt", "SettingsOptionsScreen"], "harmony": ["pages/Index.ets", "SettingsPlaceholderPage"]},
-    "siyuan": {"presentation": "childPage", "android": ["main/java/com/qinghui/tasks/SettingsShellHost.kt", "QhSyncSettings"], "harmony": ["pages/Index.ets", "SiyuanSettingsPage"]},
+    "siyuan": {"presentation": "formDialog", "android": ["main/java/com/qinghui/tasks/SettingsShellHost.kt", "QhSyncSettings"], "harmony": ["pages/SyncSettingsPage.ets", "SiyuanConnectionFields"]},
     "about": {"presentation": "choiceDialog", "android": ["main/java/com/qinghui/tasks/SettingsShellHost.kt", "AlertDialog"], "harmony": ["pages/Index.ets", "QhDialog"]},
     "workspaceResults": {"presentation": "inlineSearch", "android": ["main/java/com/qinghui/tasks/MainActivity.kt", "WorkspaceSearchResults"], "harmony": ["pages/Index.ets", "TaskSearchPage"]},
     "shell": {"presentation": "mainTab", "android": ["main/java/com/qinghui/tasks/MainActivity.kt", "RetainedPageHost"], "harmony": ["pages/Index.ets", "Navigation"]}
   },
   "nativeDestinations": {
     "settings": "settings",
-    "sync": "sync",
-    "account": "account",
-    "conflicts": "conflict",
-    "appearance": "settingsOptions",
+    "appearance": "appearance",
     "tabs": "settingsOptions",
     "monthDisplay": "settingsOptions",
     "completedOptions": "settingsOptions",
-    "rules": "appearance",
     "externalCalendar": "external",
     "templates": "templates",
     "recentlyDeleted": "trash",
     "weeklyReview": "review",
     "dayPlan": "plan",
-    "siyuan": "siyuan",
-    "s3": "backup",
     "management": "manage",
     "completed": "archive",
     "taskDetail": "editor"
@@ -108,6 +103,6 @@
   "singleInstances": {"android": ["ExternalEventDetailDialog"], "harmony": ["QhExternalEventDialog"]},
   "owners": {
     "android": {"ExternalEventDetailDialog": ["main/java/com/qinghui/tasks/ExternalCalendarPageHost.kt"]},
-    "harmony": {"QhExternalEventDialog": ["pages/Index.ets"], "createAnimator": ["components/QhProgressMotion.ets"], "QhModalFrame": ["components/QhFeedback.ets", "components/QhContentDialog.ets", "components/QhPickers.ets"], "openCustomDialog": ["components/QhDialogWindow.ets"]}
+    "harmony": {"QhExternalEventDialog": ["pages/Index.ets"], "createAnimator": ["components/QhProgressMotion.ets"], "QhModalFrame": ["components/QhContentDialog.ets", "components/QhFeedback.ets", "components/QhFormHost.ets", "components/QhPickers.ets", "pages/AppearancePage.ets"], "QhModalBackdrop": ["components/QhModalFrame.ets", "components/QhTaskDetailSheet.ets", "pages/Gallery.ets"], "QhContentDialog": ["components/QhExternalCalendar.ets", "components/QhFormHost.ets", "pages/ExternalCalendarPage.ets"], "bindSheet": ["components/QhMenu.ets"], "bindContentCover": [], "bindPopup": ["components/QhMenu.ets"], "openCustomDialog": ["components/QhDialogWindow.ets"]}
   }
 }
