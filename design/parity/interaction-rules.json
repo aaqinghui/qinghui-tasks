@@ -47,6 +47,14 @@
         ".opacity(this.detailScrimAlpha())"
       ],
       [
+        "components/QhTaskDetailSheet.ets#QhTaskDetailSheet.start",
+        "this.dragging = this.allowExpansion &&"
+      ],
+      [
+        "pages/TaskEditorPage.ets#TaskEditorPage.build",
+        "allowExpansion: !this.newDraft && this.headerMenu.length === 0"
+      ],
+      [
         "components/QuickAddDateTimeSheet.ets#QuickAddDateTimeSheet.selectStartDate",
         "QhInteractionRules.scheduleEndAfterStart("
       ],
