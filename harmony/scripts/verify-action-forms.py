@@ -86,9 +86,11 @@ INSERT INTO tasks(id,title,project_id,schedule_date,updated_at,dirty)
     local.write_text('\n'.join(statements) + '\n', encoding='utf-8')
     remote = '/data/local/tmp/qh-list-isolation-fixture.sql'
     device.driver.hdc('file', 'send', str(local), remote)
-    result = device.driver.hdc('shell', f'sqlite3 {DB} < {remote}', check=False)
+    result = device.driver.hdc('shell', f'cat {remote} | sqlite3 {DB}', check=False)
     (out / 'list-isolation-sql-proof.txt').write_text(result.stdout + result.stderr, encoding='utf-8')
-    assert result.returncode == 0 and result.stdout.splitlines() == expected, result.stdout + result.stderr
+    assert result.returncode == 0 and not result.stderr.strip() and result.stdout.splitlines() == expected, (
+        result.stdout + result.stderr
+    )
 
 
 class Walk:
