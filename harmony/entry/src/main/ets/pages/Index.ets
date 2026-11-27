@@ -199,6 +199,7 @@ const TASK_SORT_HEADING: string = 'qh-task-sort-heading';
 const CALENDAR_DATE_HEADING: string = 'qh-calendar-date-heading';
 const CONTEXT_FILTER_HEADING: string = 'qh-context-filter-heading';
 const MATRIX_FILTER_TRIGGER: string = 'qh-matrix-filter';
+const SNACKBAR_TIMEOUT_MS: number = 4000;
 
 // HarmonyOS API 26 caps the system font scale at 1.45; Android switches at 1.5.
 const LARGE_FONT_SCALE: number = 1.4;
@@ -247,15 +248,9 @@ struct Index {
         this.externalMessage = '';
         this.restoreSearchAfterEditor = false;
         this.boardShownFor = '';
-        this.pendingBoardUndo = undefined;
-        this.pendingScheduleUndo = undefined;
-        this.snackbarVisible = false;
+        this.dismissSnackbar();
         this.taskSortSheetOpen = false;
         this.taskSortMode = TaskSortMode.date;
-        if (this.batchUndo !== undefined) {
-          this.batchUndo = undefined;
-          this.snackbarVisible = false;
-        }
       }
       if (!this.loading && this.initError.length === 0) {
         this.reload().catch(() => {
@@ -435,7 +430,9 @@ struct Index {
   @Local snackbarMessage: string = '';
   @Local snackbarDetail: string = '';
   @Local snackbarAction: string = '';
-  @Local undoTaskId: string = '';
+  private undoTaskId: string = '';
+  private snackbarTimer: number = -1;
+  private snackbarRevision: number = 0;
 
   aboutToAppear(): void {
     this.pathStack.setInterception({ didShow: (_from: NavDestinationContext | NavBar, to: NavDestinationContext | NavBar) => {
@@ -457,6 +454,7 @@ struct Index {
   }
 
   aboutToDisappear(): void {
+    this.dismissSnackbar();
     this.appearanceContext?.offSystemConfigurationUpdated(this.systemAppearanceListener);
     this.appearanceContext = undefined;
     unsubscribeTaskChanged(this.taskChangeListener);
@@ -1475,7 +1473,7 @@ struct Index {
     }
     this.selectionGeneration = TaskRepository.shared().accountGeneration;
     this.taskSelection.active = true;
-    this.snackbarVisible = false;
+    this.dismissSnackbar();
     requestQhFocus(this.getUIContext(), TASK_SELECTION_HEADING);
   }
 
@@ -1537,7 +1535,7 @@ struct Index {
     if (action === TaskBatchAction.move) {
       this.batchProjects = this.projects.filter((project: TaskProject) => !project.archived);
     }
-    this.snackbarVisible = false;
+    this.dismissSnackbar();
     this.batchAction = action;
   }
 
@@ -1659,16 +1657,19 @@ struct Index {
   }
 
   private async undoCompletion(): Promise<void> {
-    if (this.undoTaskId.length === 0) {
+    const taskId = this.undoTaskId;
+    if (taskId.length === 0) {
       return;
     }
+    this.dismissSnackbar();
+    const revision = this.snackbarRevision;
     try {
-      await TaskRepository.shared().setTaskCompleted(this.undoTaskId, false);
-      this.snackbarVisible = false;
-      this.undoTaskId = '';
+      await TaskRepository.shared().setTaskCompleted(taskId, false);
       await this.reload();
     } catch (error) {
-      this.showSnackbar('撤销失败，请重试。', '', '');
+      if (this.snackbarRevision === revision) {
+        this.showSnackbar('撤销失败，请重试。', '', '');
+      }
     }
   }
 
@@ -1690,20 +1691,38 @@ struct Index {
     }
   }
 
+  private dismissSnackbar(): void {
+    if (this.snackbarTimer >= 0) {
+      clearTimeout(this.snackbarTimer);
+      this.snackbarTimer = -1;
+    }
+    this.snackbarRevision += 1;
+    this.snackbarVisible = false;
+    this.undoTaskId = '';
+    this.pendingScheduleUndo = undefined;
+    this.pendingBoardUndo = undefined;
+    this.batchUndo = undefined;
+  }
+
   private showSnackbar(
     message: string,
     action: string,
     undoTaskId: string,
     batchUndo: TaskBatchResult | undefined = undefined
   ): void {
-    this.pendingScheduleUndo = undefined;
-    this.pendingBoardUndo = undefined;
+    this.dismissSnackbar();
     this.batchUndo = batchUndo;
     this.snackbarMessage = message;
     this.snackbarDetail = '';
     this.snackbarAction = action;
     this.undoTaskId = undoTaskId;
     this.snackbarVisible = true;
+    const revision = this.snackbarRevision;
+    this.snackbarTimer = setTimeout(() => {
+      if (this.snackbarRevision === revision) {
+        this.dismissSnackbar();
+      }
+    }, SNACKBAR_TIMEOUT_MS);
   }
 
   private async undoBoardMove(): Promise<void> {
@@ -3117,7 +3136,7 @@ struct Index {
           Blank()
           Column() {
             QhSnackbar({
-          page: this.activeAppearancePage(),
+              page: this.activeAppearancePage(),
               dark: this.dark,
               message: this.snackbarMessage,
               detail: this.snackbarDetail,
@@ -3134,11 +3153,11 @@ struct Index {
                     this.undoCompletion();
                   }
                 } else if (this.snackbarAction === '同步设置') {
-                  this.snackbarVisible = false;
+                  this.dismissSnackbar();
                   this.settingsFormTrigger = '';
                   this.settingsForm = 'sync';
                 } else {
-                  this.snackbarVisible = false;
+                  this.dismissSnackbar();
                 }
               }
             })
