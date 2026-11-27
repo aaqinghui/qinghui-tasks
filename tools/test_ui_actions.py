@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from check_ui_actions import SOURCE_DIRS, function_body, tokens, verify_actions
+from check_ui_actions import SOURCE_DIRS, function_body, tokens, verify_actions, verify_backdrop
 
 
 class ActionWiringTest(unittest.TestCase):
@@ -25,6 +25,14 @@ class ActionWiringTest(unittest.TestCase):
         self.assertEqual(self.verify(code), [])
         self.assertTrue(self.verify(code, root_kind='childPage'))
         self.assertTrue(self.verify(code, presentation='childPage', root_kind='childPage'))
+
+    def test_blank_tap_and_system_back_are_independent(self):
+        android = tokens('Dialog(onDismissRequest = onDismiss) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) { Button(onClick = onDismiss) } }')
+        harmony = tokens("QhFormHost({ presentation: 'sheet', dismissOnBackdrop: false, onDismiss: this.close })")
+        for platform, source in [('android', android), ('harmony', harmony)]:
+            verify_backdrop(platform, source, False)
+            with self.assertRaises(ValueError):
+                verify_backdrop(platform, source, True)
 
     def test_unrelated_siblings_and_copy_do_not_satisfy_the_action(self):
         code = '''fun Projects() { if (save) { Text("QhAlertDialog(") /* QhAlertDialog() */ }
