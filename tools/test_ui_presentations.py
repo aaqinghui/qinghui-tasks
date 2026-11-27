@@ -28,6 +28,32 @@ class WiringRegression(unittest.TestCase):
         self.assertIsNotNone(DUPLICATE_MASK.search(sibling + '\n.onClick(() => { this.close(); })\nQhDatePickerDialog({'))
         self.assertIsNone(DUPLICATE_MASK.search(sibling + '\nBottomSheetContent({'))
 
+    def test_android_native_windows_resolve_explicit_imports_and_aliases(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            main = root / 'app/src/main'
+            main.mkdir(parents=True)
+            alert = 'androidx.compose.material3.AlertDialog'
+            dialog = 'androidx.compose.ui.window.Dialog'
+            (main / 'Host.kt').write_text(f'import {alert}\nfun Host() {{ AlertDialog() }}')
+            (main / 'Picker.kt').write_text(f'import {dialog}\nfun Picker() {{ Dialog() }}')
+            (main / 'Aliased.kt').write_text('import com.qinghui.tasks.design.QhAlertDialog as AlertDialog\n'
+                                             'import androidx.compose.material3.*\n'
+                                             'fun Aliased() { AlertDialog() }')
+            (main / 'Appearance.kt').write_text('enum class Layout { Dialog("inline") }\n'
+                                                f'// import {dialog}\nval example = "{alert}()"')
+            contract = {'scenes': {}, 'additional': {}, 'presentations': {}, 'owners': {'android': {}},
+                        'androidNativeWindowOwners': {alert: ['main/Host.kt'], dialog: ['main/Picker.kt']}}
+            self.assertEqual(verify(root, 'android', {'scenes': {}}, contract), [])
+            (main / 'Native.kt').write_text(f'import {alert} as MaterialAlert\nfun Native() {{ MaterialAlert() }}')
+            (main / 'Qualified.kt').write_text(f'fun Qualified() {{ {dialog}() }}')
+            (main / 'Wildcard.kt').write_text('import androidx.compose.ui.window.*\nfun Wildcard() { Dialog() }')
+            errors = verify(root, 'android', {'scenes': {}}, contract)
+            self.assertEqual(len(errors), 2)
+            self.assertIn('main/Native.kt', errors[0])
+            self.assertIn('main/Qualified.kt', errors[1])
+            self.assertIn('main/Wildcard.kt', errors[1])
+
     def test_new_scene_missing_production_calls_and_duplicate_host(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
