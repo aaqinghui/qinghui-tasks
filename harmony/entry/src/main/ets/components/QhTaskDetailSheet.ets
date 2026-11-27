@@ -67,7 +67,9 @@ export struct QhTaskDetailSheet {
 
   private peek(): number {
     // The editor reports its measured document, header and toolbars in vp.
-    return Math.min(this.available * 0.78, Math.max(QhControl.minTouch * 2, this.documentHeight + this.chromeHeight));
+    // Reserve space below the header even for a one-line task. Longer menus scroll within the sheet.
+    const headerMenuHeight = QhControl.topBarHeight + QhControl.minTouch * 4 + 2 * QhSpacing.xxs;
+    return Math.min(this.available * 0.78, this.chromeHeight + Math.max(headerMenuHeight, this.documentHeight));
   }
 
   private heightNow(): number {

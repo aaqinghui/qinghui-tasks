@@ -384,6 +384,7 @@ export struct AppearancePage {
       }
       .width('100%')
       .layoutWeight(1)
+      .align(Alignment.TopStart)
       if (this.status !== '') {
         Text(this.status)
           .width('100%')

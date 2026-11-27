@@ -18,12 +18,20 @@ def load_device():
     return device
 
 
-def bounds(device, key):
-    for node in device.all_nodes(device.dump_layout()):
+def bounds(device, key, layout=None):
+    for node in device.all_nodes(layout if layout is not None else device.dump_layout()):
         attr = node.get('attributes', {})
         if attr.get('key') == key or attr.get('id') == key:
             return tuple(map(int, re.findall(r'-?\d+', attr['bounds'])))
     raise AssertionError(f'{key} is not visible')
+
+
+def joined_edge(device):
+    layout = device.dump_layout()
+    panel_end = bounds(device, 'drawer-panel', layout)[2]
+    page_start = bounds(device, 'drawer-destination', layout)[0]
+    assert abs(panel_end - page_start) <= 2, (panel_end, page_start)
+    return page_start
 
 
 def main():
@@ -36,7 +44,7 @@ def main():
     args = [device.HDC, '-t', device.TARGET, 'shell', 'uinput', '-T', '-m', str(start), str(y), str(end), str(y)]
     with subprocess.Popen(args + ['-k', '5500', '260'], stdout=subprocess.DEVNULL) as finger:
         time.sleep(1.0)
-        held = bounds(device, 'drawer-destination')[0]
+        held = joined_edge(device)
         assert finger.poll() is None, 'The touch ended before the intermediate assertion.'
         expected = end - start
         assert abs(held - expected) < right * 0.05, f'held {held}px, expected {expected}px'
@@ -46,7 +54,7 @@ def main():
     opened = bounds(device, 'drawer-destination')[0]
     with subprocess.Popen(args + ['-k', '5500', '260'], stdout=subprocess.DEVNULL) as finger:
         time.sleep(1.0)
-        closing = bounds(device, 'drawer-destination')[0]
+        closing = joined_edge(device)
         assert finger.poll() is None, 'The drawer must move before releasing a closing drag.'
         assert abs(opened - closing - expected) < right * 0.05, (opened, closing, expected)
         assert finger.wait(timeout=9) == 0

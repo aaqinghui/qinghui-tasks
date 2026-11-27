@@ -109,6 +109,89 @@ struct QhMenuRow {
 }
 
 @ComponentV2
+export struct QhMenuTrigger {
+  @Consumer('qhAppearancePage') appearancePage: string = '';
+  @Param triggerId: string = '';
+  @Param triggerLabel: string = '更多操作';
+  @Param triggerIcon: string = 'more_vertical';
+  @Param triggerColor: string = '';
+  @Param triggerText: string = '';
+  @Param triggerIconSize: number = QhControl.iconMd;
+  @Param statusLabel: string = '';
+  @Param dark: boolean = false;
+  @Param palette: string | undefined = undefined;
+  @Param open: boolean = false;
+  @Event onTap: () => void = () => {};
+
+  private colors(): QhColors { return qhRoleColors(this.dark, this.appearancePage, 'menu', this.palette); }
+
+  build() {
+    Stack({ alignContent: Alignment.TopEnd }) {
+      if (this.triggerText) {
+        Row({ space: QhSpacing.xs }) {
+          QhIcon({ name: this.triggerIcon, color: this.colors().mutedStrong, iconSize: QhControl.iconMd })
+          Text(this.triggerText).constraintSize({ maxWidth: 138 }).maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis }).fontSize(QhType.titleMediumSize)
+            .fontColor(this.colors().ink).fontWeight(QhWeights.medium)
+          QhIcon({ name: 'chevron_down', color: this.colors().muted, iconSize: QhControl.iconSm })
+        }.id(this.triggerId).height(QhControl.minTouch).padding({ left: QhSpacing.xs, right: QhSpacing.xs })
+        .focusable(true).accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
+        .accessibilityText(`${this.triggerLabel}，${this.triggerText}`).onClick(() => { this.onTap(); })
+      } else {
+        QhIconButton({ focusId: this.triggerId, icon: this.triggerIcon, dark: this.dark, palette: this.palette,
+          label: this.statusLabel ? `${this.triggerLabel}，${this.statusLabel}` : this.triggerLabel,
+          active: this.open, iconSize: this.triggerIconSize,
+          iconColor: this.triggerColor || (this.open ? qhAccentContent(this.colors(), this.dark) : this.colors().ink),
+          onTap: () => { this.onTap(); } })
+      }
+      if (this.statusLabel.length > 0) {
+        Row()
+          .width(QhSpacing.xs)
+          .height(QhSpacing.xs)
+          .borderRadius(QhRadius.sm)
+          .backgroundColor(this.colors().primary)
+          .margin({ top: QhSpacing.xs, right: QhSpacing.xs })
+          .hitTestBehavior(HitTestMode.None)
+          .accessibilityLevel('no')
+      }
+    }
+  }
+}
+
+@ComponentV2
+export struct QhFieldMenuOverlay {
+  @Param triggerId: string = '';
+  @Param leading: boolean = false;
+  @Param items: QhMenuItem[] = [];
+  @Param dark: boolean = false;
+  @Event onDismiss: (item?: QhMenuItem) => void = () => {};
+
+  aboutToAppear(): void {
+    const first = this.items.find((item: QhMenuItem) => item.enabled !== false);
+    if (first) { requestQhFocus(this.getUIContext(), `${this.triggerId}-${first.id}`); }
+  }
+
+  build() {
+    Stack({ alignContent: this.leading ? Alignment.TopStart : Alignment.TopEnd }) {
+      Column().width('100%').height('100%').onClick(() => { this.onDismiss(); }).accessibilityLevel('no')
+      Scroll() {
+        Column() {
+          ForEach(this.items, (item: QhMenuItem) => {
+            QhMenuRow({ focusId: `${this.triggerId}-${item.id}`, item: item, colors: qhRoleColors(this.dark, 'editor', 'menu'),
+              itemRadius: qhRole('editor', 'row').radius, itemGap: qhRole('editor', 'menu').gap,
+              accent: qhAccentContent(qhRoleColors(this.dark, 'editor', 'menu'), this.dark),
+              onTap: () => { this.onDismiss(item); } })
+          }, (item: QhMenuItem) => item.id)
+        }.width('100%').padding(QhSpacing.xxs)
+      }.id(`${this.triggerId}-menu`).width(QhControl.menuWidth).constraintSize({ maxHeight: '100%', maxWidth: '100%' })
+      .align(Alignment.TopStart).scrollBar(BarState.Auto).margin({ left: QhSpacing.md, right: QhSpacing.md })
+      .backgroundColor(qhRoleColors(this.dark, 'editor', 'menu').surface).borderRadius(qhRole('editor', 'menu').radius)
+      .border({ width: QhBorder.hairline, color: qhColors(this.dark).line }).clip(true)
+    }.width('100%').height('100%')
+  }
+}
+
+@ComponentV2
 export struct QhMenu {
   @Consumer('qhAppearancePage') appearancePage: string = '';
   @Param triggerId: string = '';
@@ -280,35 +363,10 @@ export struct QhMenu {
   }
 
   build() {
-    Stack({ alignContent: Alignment.TopEnd }) {
-      if (this.triggerText) {
-        Row({ space: QhSpacing.xs }) {
-          QhIcon({ name: this.triggerIcon, color: this.colors().mutedStrong, iconSize: QhControl.iconMd })
-          Text(this.triggerText).constraintSize({ maxWidth: 138 }).maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis }).fontSize(QhType.titleMediumSize)
-            .fontColor(this.colors().ink).fontWeight(QhWeights.medium)
-          QhIcon({ name: 'chevron_down', color: this.colors().muted, iconSize: QhControl.iconSm })
-        }.id(this.triggerId).height(QhControl.minTouch).padding({ left: QhSpacing.xs, right: QhSpacing.xs })
-        .focusable(true).accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
-        .accessibilityText(`${this.triggerLabel}，${this.triggerText}`).onClick(() => { this.openMenu(); })
-      } else {
-        QhIconButton({ focusId: this.triggerId, icon: this.triggerIcon, dark: this.dark, palette: this.palette,
-          label: this.statusLabel ? `${this.triggerLabel}，${this.statusLabel}` : this.triggerLabel,
-          active: this.open, iconSize: this.triggerIconSize,
-          iconColor: this.triggerColor || (this.open ? qhAccentContent(this.colors(), this.dark) : this.colors().ink),
-          onTap: () => { this.openMenu(); } })
-      }
-      if (this.statusLabel.length > 0) {
-        Row()
-          .width(QhSpacing.xs)
-          .height(QhSpacing.xs)
-          .borderRadius(QhRadius.sm)
-          .backgroundColor(this.colors().primary)
-          .margin({ top: QhSpacing.xs, right: QhSpacing.xs })
-          .hitTestBehavior(HitTestMode.None)
-          .accessibilityLevel('no')
-      }
-    }
+    QhMenuTrigger({ triggerId: this.triggerId, triggerLabel: this.triggerLabel, triggerIcon: this.triggerIcon,
+      triggerText: this.triggerText, triggerColor: this.triggerColor, triggerIconSize: this.triggerIconSize,
+      statusLabel: this.statusLabel, open: this.open, dark: this.dark, palette: this.palette,
+      onTap: () => { this.openMenu(); } })
     .bindPopup(this.open && (this.anchored || qhAppearance(this.appearancePage).layout('menupos') === 'anchor'), {
       builder: this.popup,
       placement: this.triggerText ? Placement.BottomLeft : Placement.BottomRight,

@@ -1,8 +1,9 @@
 import { requestQhFocus } from './QhFocus';
-import { appearanceInlineField } from '../theme/AppearanceLayouts';
 import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { QhSpacing, qhColors } from '../theme/QinghuiTheme';
 import { QhChip, QhTextField } from './QhPrimitives';
+
+const WIDE_SEARCH_WIDTH: number = 600;
 
 @ComponentV2
 export struct QhInlineSearchBar {
@@ -20,7 +21,7 @@ export struct QhInlineSearchBar {
   }
 
   private inlineScope(): boolean {
-    return appearanceInlineField(qhAppearance('search').layout('search'), this.searchWidth, this.largeFont);
+    return this.searchWidth >= WIDE_SEARCH_WIDTH && !this.largeFont && qhAppearance('search').layout('search') === 'inline';
   }
 
   @Builder
@@ -38,13 +39,13 @@ export struct QhInlineSearchBar {
 
   @Builder
   scopePicker(inline: boolean) {
-    Row({ space: QhSpacing.xs }) {
+    Row() {
       QhChip({
-        label: '当前范围', selected: !this.global, dark: this.dark, outlined: false,
+        label: '当前范围', selected: !this.global, dark: this.dark, segment: true,
         onTap: () => { this.onScopeChange(false); }
       }).layoutWeight(1)
       QhChip({
-        label: '全部清单', selected: this.global, dark: this.dark, outlined: false,
+        label: '全部清单', selected: this.global, dark: this.dark, segment: true,
         onTap: () => { this.onScopeChange(true); }
       }).layoutWeight(1)
     }

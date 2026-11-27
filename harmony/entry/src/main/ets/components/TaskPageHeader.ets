@@ -156,7 +156,7 @@ export struct TaskPageHeader {
         .textOverflow({ overflow: TextOverflow.Ellipsis })
       QhIconButton({
         icon: this.searching ? 'close' : 'search',
-        label: this.searching ? '关闭搜索' : '搜索任务',
+        label: this.searching ? '关闭搜索' : '搜索任务', focusId: 'qh-task-search',
         dark: this.dark,
         iconColor: qhColors(this.dark).ink,
         iconSize: QhControl.iconLg,

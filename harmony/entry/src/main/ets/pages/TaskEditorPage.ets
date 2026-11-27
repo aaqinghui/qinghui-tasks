@@ -4,7 +4,8 @@ import { QhCaretDocument } from '../components/QhCaretDocument';
 import { QhChecklistSheet } from '../components/QhChecklistSheet';
 import { QhTaskDetailSheet } from '../components/QhTaskDetailSheet';
 import { QuickAddDateTimeSheet } from '../components/QuickAddDateTimeSheet';
-import { QhMenu, QhMenuItem } from '../components/QhMenu';
+import { requestQhFocus } from '../components/QhFocus';
+import { QhFieldMenuOverlay, QhMenuTrigger, QhMenuItem } from '../components/QhMenu';
 import { QhProgress } from '../components/QhPrimitives';
 import { qhAppearance, qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { BoardColumn, BoardColumnsData, OrganizerEntity, OrganizerKind } from '../data/OrganizerModels';
@@ -105,9 +106,8 @@ export struct TaskEditorPage {
   @Local taskOptions: Task[] = [];
   @Local showDeadlinePicker: boolean = false;
   @Local showReminderPicker: boolean = false;
-  @Local showProjectPicker: boolean = false;
+  @Local headerMenu: string = '';
   @Local showCategoryPicker: boolean = false;
-  @Local showPriorityPicker: boolean = false;
   @Local showParentPicker: boolean = false;
   @Local showKanbanPicker: boolean = false;
   @Local showTagPicker: boolean = false;
@@ -127,7 +127,6 @@ export struct TaskEditorPage {
   @Local saveHeight: number = 0;
   @Local showSchedule: boolean = false;
   @Local showChecklist: boolean = false;
-  @Local showMore: boolean = false;
   @Local showReminders: boolean = false;
   @Local showLink: boolean = false;
   @Local linkDraft: string = '';
@@ -325,15 +324,13 @@ export struct TaskEditorPage {
     if (this.showDeleteDialog) { this.showDeleteDialog = false; return; }
     if (this.showDeadlinePicker) { this.showDeadlinePicker = false; return; }
     if (this.showReminderPicker) { this.showReminderPicker = false; return; }
-    if (this.showProjectPicker) { this.showProjectPicker = false; return; }
-    if (this.showPriorityPicker) { this.showPriorityPicker = false; return; }
+    if (this.headerMenu) { this.closeHeaderMenu(); return; }
     if (this.showParentPicker) { this.showParentPicker = false; return; }
     if (this.showKanbanPicker) { this.showKanbanPicker = false; return; }
     if (this.showCategoryPicker) { this.showCategoryPicker = false; return; }
     if (this.showTagPicker) { this.showTagPicker = false; return; }
     if (this.showChecklist) { this.showChecklist = false; return; }
     if (this.showSchedule) { if (this.scheduleBack) { this.scheduleBack(); } else { this.showSchedule = false; } return; }
-    if (this.showMore) { this.showMore = false; return; }
     if (this.showLink) { this.showLink = false; return; }
     if (this.showReminders) { this.showReminders = false; return; }
     if (this.advancedOpen) { this.toggleAdvanced(false); return; }
@@ -528,6 +525,17 @@ export struct TaskEditorPage {
     return items;
   }
 
+  private closeHeaderMenu(item?: QhMenuItem): void {
+    const trigger = `task-detail-${this.headerMenu}`;
+    this.headerMenu = '';
+    item?.action?.();
+    if (item?.transfersFocus !== true) { requestQhFocus(this.getUIContext(), trigger); }
+  }
+
+  private toggleHeaderMenu(menu: string): void {
+    if (this.headerMenu === menu) { this.closeHeaderMenu(); } else { this.headerMenu = menu; }
+  }
+
   @Builder
   editorHeader() {
     Column() {
@@ -564,15 +572,15 @@ export struct TaskEditorPage {
               this.requestDismiss();
             }
           })
-          QhMenu({ dark: this.dark, anchored: true, triggerId: 'task-detail-project', triggerLabel: '选择清单',
-            triggerText: this.projectName(), triggerIcon: 'folder_open', items: this.projectItems(), open: this.showProjectPicker,
-            onVisibilityChange: (open: boolean) => { this.showProjectPicker = open; } })
+          QhMenuTrigger({ dark: this.dark, triggerId: 'task-detail-project', triggerLabel: '选择清单',
+            triggerText: this.projectName(), triggerIcon: 'folder_open', open: this.headerMenu === 'project',
+            onTap: () => { this.toggleHeaderMenu('project'); } })
           Blank()
-          QhMenu({ dark: this.dark, anchored: true, triggerId: 'task-detail-priority', triggerLabel: `优先级 ${TaskPriority.label(this.priority)}`,
-            triggerIcon: 'flag', triggerColor: this.priorityColor(), items: this.priorityItems(), open: this.showPriorityPicker,
-            onVisibilityChange: (open: boolean) => { this.showPriorityPicker = open; } })
-          QhMenu({ dark: this.dark, triggerId: 'task-detail-more', triggerLabel: '更多操作',
-            open: this.showMore, items: this.moreItems(), onVisibilityChange: (open: boolean) => { this.showMore = open; } })
+          QhMenuTrigger({ dark: this.dark, triggerId: 'task-detail-priority', triggerLabel: `优先级 ${TaskPriority.label(this.priority)}`,
+            triggerIcon: 'flag', triggerColor: this.priorityColor(), open: this.headerMenu === 'priority',
+            onTap: () => { this.toggleHeaderMenu('priority'); } })
+          QhMenuTrigger({ dark: this.dark, triggerId: 'task-detail-more', triggerLabel: '更多操作',
+            open: this.headerMenu === 'more', onTap: () => { this.toggleHeaderMenu('more'); } })
         }
         .width('100%')
         .height(QhControl.topBarHeight)
@@ -807,9 +815,9 @@ export struct TaskEditorPage {
   @Builder
   editorSaveBar() {
     Row() {
-      Blank()
       QhButton({
         label: '保存任务',
+        stretch: qhAppearance('editor').layout('actions') === 'bottom',
         tone: 'primary',
         dark: this.dark,
         isEnabled: canSaveTask(this.title) && !this.saving,
@@ -820,6 +828,7 @@ export struct TaskEditorPage {
       })
     }
     .width('100%')
+    .justifyContent(FlexAlign.End)
     .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.xs, bottom: QhSpacing.sm })
     .onAreaChange((_old: Area, area: Area) => { this.saveHeight = Number(area.height); })
     .backgroundColor(qhColors(this.dark).surface)
@@ -829,43 +838,52 @@ export struct TaskEditorPage {
   editorPanel() {
     Column() {
       Column() { this.editorHeader() }.width('100%').onAreaChange((_old: Area, area: Area) => { this.headHeight = Number(area.height); })
-      if (!this.loaded && !this.loadFailed) {
-        Column({ space: QhSpacing.sm }) {
-          Text('正在读取任务…')
-            .fontSize(QhType.bodyMediumSize)
-            .fontColor(qhColors(this.dark).muted)
-        }
-        .layoutWeight(1)
-        .justifyContent(FlexAlign.Center)
-      } else if (this.loadFailed) {
-        Column({ space: QhSpacing.sm }) {
-          Text('任务不存在或读取失败')
-            .fontSize(QhType.titleMediumSize)
-            .fontColor(qhColors(this.dark).ink)
-          QhTextButton({
-            label: '返回',
-            dark: this.dark,
-            onTap: () => {
-              this.onClose();
+      Stack({ alignContent: Alignment.TopStart }) {
+        Column() {
+          if (!this.loaded && !this.loadFailed) {
+            Column({ space: QhSpacing.sm }) {
+              Text('正在读取任务…')
+                .fontSize(QhType.bodyMediumSize)
+                .fontColor(qhColors(this.dark).muted)
             }
-          })
+            .layoutWeight(1)
+            .justifyContent(FlexAlign.Center)
+          } else if (this.loadFailed) {
+            Column({ space: QhSpacing.sm }) {
+              Text('任务不存在或读取失败')
+                .fontSize(QhType.titleMediumSize)
+                .fontColor(qhColors(this.dark).ink)
+              QhTextButton({
+                label: '返回',
+                dark: this.dark,
+                onTap: () => {
+                  this.onClose();
+                }
+              })
+            }
+            .layoutWeight(1)
+            .justifyContent(FlexAlign.Center)
+          } else {
+            if ((this.editing || this.advancedOpen || this.lastDirty) && qhAppearance('editor').layout('actions') === 'top') {
+              this.editorSaveBar()
+            }
+            if (this.advancedOpen) {
+              this.advancedBody()
+            } else {
+              this.editorBody()
+              this.editorToolbar()
+            }
+            if ((this.editing || this.advancedOpen || this.lastDirty) && qhAppearance('editor').layout('actions') === 'bottom') {
+              this.editorSaveBar()
+            }
+          }
+        }.width('100%').height('100%').accessibilityLevel(this.headerMenu ? 'no-hide-descendants' : 'auto')
+        if (this.headerMenu) {
+          QhFieldMenuOverlay({ dark: this.dark, triggerId: `task-detail-${this.headerMenu}`, leading: this.headerMenu === 'project',
+            items: this.headerMenu === 'priority' ? this.priorityItems() : (this.headerMenu === 'project' ? this.projectItems() : this.moreItems()),
+            onDismiss: (item?: QhMenuItem) => { this.closeHeaderMenu(item); } })
         }
-        .layoutWeight(1)
-        .justifyContent(FlexAlign.Center)
-      } else {
-        if ((this.editing || this.advancedOpen || this.lastDirty) && qhAppearance('editor').layout('actions') === 'top') {
-          this.editorSaveBar()
-        }
-        if (this.advancedOpen) {
-          this.advancedBody()
-        } else {
-          this.editorBody()
-          this.editorToolbar()
-        }
-        if ((this.editing || this.advancedOpen || this.lastDirty) && qhAppearance('editor').layout('actions') === 'bottom') {
-          this.editorSaveBar()
-        }
-      }
+      }.width('100%').layoutWeight(1)
     }
     .width('100%')
     .layoutWeight(1)

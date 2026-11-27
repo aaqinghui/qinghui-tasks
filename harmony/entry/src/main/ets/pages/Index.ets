@@ -42,7 +42,8 @@ import {
 import { requestQhFocus } from '../components/QhFocus';
 import { QhEmptyState } from '../components/QhBusiness';
 import { QhDialog, QhSnackbar } from '../components/QhFeedback';
-import { DRAWER_CATEGORY_ITEMS, DRAWER_CATEGORY_STRIP, TaskDrawer } from '../components/TaskDrawer';
+import { QhDrawerHost } from '../components/QhDrawerHost';
+import { TaskDrawer } from '../components/TaskDrawer';
 import { TaskQuickActionsSheet } from '../components/TaskQuickActionsSheet';
 import { CalendarWorkspace } from '../components/CalendarWorkspace';
 import {
@@ -342,13 +343,7 @@ struct Index {
   @Local activeSection: string = MainSection.tasks;
   @Local mainSections: string[] = MainSection.defaults();
   @Local drawerOpen: boolean = false;
-  @Local drawerWidth: number = 328;
   @Local managerOrigin: SearchJumpState | undefined = undefined;
-  @Local drawerProgress: number = 0;
-  @Local drawerDragging: boolean = false;
-  @Local drawerMounted: boolean = false;
-  private drawerTransition: number = 0;
-  private drawerDragSign: number = 0;
   @Local headerMenuOpen: boolean = false;
   @Local taskSelection: TaskListSelection = new TaskListSelection();
   @Local batchAction: TaskBatchAction | undefined = undefined;
@@ -467,31 +462,10 @@ struct Index {
     unsubscribeExternalCalendarChanged(this.externalCalendarListener);
   }
 
-  @Monitor('drawerOpen')
-  onDrawerOpenChanged(): void {
-    this.settleDrawer(this.drawerOpen);
-  }
-
-  private settleDrawer(open: boolean): void {
-    const target = open ? 1 : 0;
-    const transition = ++this.drawerTransition;
-    if (open) { this.drawerMounted = true; }
-    this.getUIContext().animateTo({
-      duration: QhMotion.emphasizedMs,
-      curve: Curve.FastOutSlowIn,
-      onFinish: () => {
-        if (transition === this.drawerTransition && !this.drawerOpen && !this.drawerDragging) { this.drawerMounted = false; }
-      }
-    }, () => {
-      this.drawerProgress = target;
-    });
-  }
-
-  private drawerCanStartFromEdge(): boolean {
+  private drawerCanOpen(): boolean {
     return !this.searchOpen && this.managerOrigin === undefined &&
-      !this.drawerOpen &&
-      !this.drawerDragging &&
-      this.drawerProgress < 0.01 &&
+      (this.activeSection !== MainSection.calendar || this.calendarViewMode === CalendarViewMode.list ||
+        this.calendarViewMode === CalendarViewMode.year) &&
       !this.editorOpen &&
       !this.quickAddOpen &&
       !this.taskFilterSheetOpen &&
@@ -500,52 +474,6 @@ struct Index {
       !this.taskSelection.active &&
       !this.taskSortSheetOpen &&
       this.pathStack.size() === 0;
-  }
-
-  private judgeDrawerPan(info: GestureInfo, event: BaseGestureEvent): GestureJudgeResult {
-    if (info.tag !== 'task-drawer-pan') { return GestureJudgeResult.CONTINUE; }
-    const dx = (event as PanGestureEvent).offsetX;
-    const startX = (event.fingerList[0]?.globalX ?? 0) - dx;
-    if (this.drawerOpen) {
-      const ui = this.getUIContext();
-      const strip = ui.getComponentUtils().getRectangleById(DRAWER_CATEGORY_STRIP);
-      const items = ui.getComponentUtils().getRectangleById(DRAWER_CATEGORY_ITEMS);
-      const y = event.fingerList[0]?.globalY ?? 0;
-      const inside = startX >= ui.px2vp(strip.windowOffset.x) && startX <= ui.px2vp(strip.windowOffset.x + strip.size.width)
-        && y >= ui.px2vp(strip.windowOffset.y) && y <= ui.px2vp(strip.windowOffset.y + strip.size.height);
-      return inside && items.size.width > strip.size.width ? GestureJudgeResult.REJECT : GestureJudgeResult.CONTINUE;
-    }
-    const onTaskList = this.activeSection === MainSection.tasks && !this.showingBoard();
-    return this.drawerCanStartFromEdge() && dx > 0 && (onTaskList || startX <= 48)
-      ? GestureJudgeResult.CONTINUE : GestureJudgeResult.REJECT;
-  }
-
-  private beginDrawerPan(offsetX: number): void {
-    this.drawerTransition++;
-    this.drawerMounted = true;
-    this.drawerDragging = true;
-    this.drawerDragSign = 0;
-    this.moveDrawerPan(offsetX);
-  }
-
-  private moveDrawerPan(offsetX: number): void {
-    if (!this.drawerDragging) { return; }
-    if (this.drawerDragSign === 0 && offsetX !== 0) {
-      // Lock the closing direction so moving the finger back retraces the same path.
-      this.drawerDragSign = this.drawerOpen && offsetX > 0 ? -1 : 1;
-    }
-    const from = this.drawerOpen ? 1 : 0;
-    this.drawerProgress = Math.max(0, Math.min(1, from + this.drawerDragSign * offsetX / this.drawerWidth));
-  }
-
-  private endDrawerPan(velocityX: number): void {
-    if (!this.drawerDragging) { return; }
-    this.drawerDragging = false;
-    const velocity = this.drawerDragSign * velocityX;
-    const threshold = 72 / this.drawerWidth;
-    const openByDistance = this.drawerOpen ? this.drawerProgress > 1 - threshold : this.drawerProgress >= threshold;
-    const open = Math.abs(velocity) >= 350 ? velocity > 0 : openByDistance;
-    if (open === this.drawerOpen) { this.settleDrawer(open); } else { this.drawerOpen = open; }
   }
 
   onPageShow(): void {
@@ -2738,272 +2666,265 @@ struct Index {
   }
 
   @Builder
-  homeWithDrawer() {
-    Stack({ alignContent: Alignment.Center }) {
-      Column() {
-        if (this.activeSection === MainSection.calendar) {
-          QhCalendarPageHeader({
-            selectedDate: this.calendarSelectedDate,
-            viewMode: this.calendarViewMode,
-            monthStyle: this.calendarMonthStyle,
-            weekGrid: this.calendarWeekGrid,
-            pendingCount: this.calendarPendingCount(),
-            filterActive: this.calendarFilterActive(),
-            dark: this.dark,
-            largeFont: this.largeFont,
-            palette: this.themePalette,
-            menuOpen: this.headerMenuOpen,
-            onMenu: () => {
-              this.drawerOpen = true;
-            },
-            onPrevious: () => {
-              this.shiftCalendarRange(-1);
-            },
-            onNext: () => {
-              this.shiftCalendarRange(1);
-            },
-            onMenuVisibilityChange: (visible: boolean) => {
-              this.headerMenuOpen = visible;
-            },
-            onToday: () => {
-              this.jumpCalendarToday();
-            },
-            onPickDate: () => {
-              this.openCalendarDatePicker();
-            },
-            onSearch: () => {
-              this.openTaskSearch();
-            },
-            onOpenFilter: () => {
-              this.openContextFilter(MainSection.calendar);
-            },
-            onSelectMode: (mode: string) => {
-              this.changeCalendarView(mode);
-            },
-            onSelectMonthStyle: (style: string) => {
-              this.changeCalendarMonthStyle(style);
-            },
-            onSelectWeekGrid: (grid: boolean) => {
-              this.changeCalendarWeekGrid(grid);
-            }
-          })
-        } else if (this.activeSection === MainSection.matrix) {
-          QhTopBar({
-            title: '矩阵', page: 'matrix',
-            searching: this.searchOpen,
-            dark: this.dark,
-            minHeight: QhControl.matrixHeaderHeight,
-            iconColor: qhColors(this.dark).ink,
-            boldTitle: true,
-            showDivider: false,
-            showMenu: true,
-            showSearch: true,
-            showMore: false,
-            onMenu: () => {
-              this.drawerOpen = true;
-            },
-            onSearch: () => {
-              this.openTaskSearch();
-            },
-            trailingAction: () => {
-              if (!this.searchOpen) { this.matrixFilterButton(); }
-            }
-          })
-        } else if (this.activeSection === MainSection.tasks) {
-          TaskPageHeader({
-            page: this.taskAppearancePage(),
-            title: this.taskTitle(),
-            showTemplates: !this.searchOpen && (this.selectedView.type === TaskView.inbox || this.ordinaryListSelected()),
-            templateActions: !this.searchOpen && this.ordinaryListSelected(),
-            searching: this.searchOpen,
-            inboxRail: this.selectedView.type === TaskView.inbox,
-            namedFilter: this.activeFilterId !== '',
-            boardSelected: this.showingBoard(),
-            onBoardSelected: (board: boolean) => { this.boardShownFor = board ? this.selectedView.projectId : ''; },
-            onSaveTemplate: () => { this.pathStack.pushPathByName('templates', this.selectedView.projectId, true); },
-            onApplyTemplate: () => { this.pathStack.pushPathByName('templates', '', true); },
-            jumpActive: this.searchJumpActive || this.managerOrigin !== undefined,
-            backLabel: this.searchJumpActive ? '返回搜索' : '返回筛选器管理',
-            onBackToSearch: () => { if (this.searchJumpActive) { this.returnFromSearchJump(); } else { this.returnToFilterManager(); } },
-            dateLabel: formatLongDate(todayIso()),
-            pendingCount: this.viewData.activeCount(),
-            showTodayMeta: this.selectedView.type === TaskView.today,
-            showFilter: this.selectedView.type === TaskView.project ||
-              this.selectedView.type === TaskView.all,
-            filterActive: !this.taskFilterCriteria.isDefault() ||
-              this.activeFilterId.length > 0,
-            criteria: this.taskFilterCriteria,
-            projects: this.projects,
-            categories: this.categories,
-            tags: this.tags,
-            dark: this.dark,
-            largeFont: this.largeFont,
-            palette: this.themePalette,
-            actionsEnabled: !this.loading && this.initError.length === 0,
-            sortValue: this.taskSortValue(),
-            menuOpen: this.headerMenuOpen,
-            choosing: this.taskSelection.active,
-            selectionCount: this.taskSelection.ids.size,
-            busy: this.batchBusy,
-            onCancelSelection: () => {
-              this.cancelTaskSelection();
-            },
-            onMenu: () => {
-              this.drawerOpen = true;
-            },
-            onSearch: () => {
-              this.openTaskSearch();
-            },
-            onWeeklyReview: () => { this.pathStack.pushPathByName('weeklyReview', '', true); },
-            onPlanToday: () => { this.pathStack.pushPathByName('dayPlan', todayIso(), true); },
-            onSelectTasks: () => {
-              this.startTaskSelection();
-            },
-            onSort: () => {
-              this.openTaskSortSheet();
-            },
-            onMenuVisibilityChange: (visible: boolean) => {
-              this.headerMenuOpen = visible;
-            },
-            onOpenFilter: () => {
-              this.setTaskFilterOpen(true);
-            }
-          })
-        }
-        if (this.searchOpen) {
-          if (this.activeSection === MainSection.profile) {
-            QhTopBar({ title: '我的', dark: this.dark, showBack: true, showSearch: false, showMore: false, onBack: () => { this.closeTaskSearch(); } })
-          }
-          QhInlineSearchBar({ query: this.searchQuery, global: this.searchGlobal, dark: this.dark, largeFont: this.largeFont,
-            calendar: this.activeSection === MainSection.calendar,
-            onQueryChange: (value: string) => { this.searchQuery = value; this.searchOffset = 0; this.projectCurrentTaskView(todayIso()); },
-            onScopeChange: (global: boolean) => { this.searchGlobal = global; this.searchOffset = 0; this.projectCurrentTaskView(todayIso()); } })
-        }
-        Stack() {
-          Column() { this.bodyContent() }.width('100%').height('100%')
-            .visibility(this.workspaceResults() ? Visibility.None : Visibility.Visible)
-            .accessibilityLevel(this.workspaceResults() ? 'no-hide-descendants' : 'auto')
-          if (this.workspaceResults()) { this.inlineSearch() }
-        }
-        .layoutWeight(1)
-        .width('100%')
-        if (this.taskSelection.active) {
-          QhTaskBatchBar({
-            dark: this.dark,
-            isEnabled: this.taskSelection.ids.size > 0 && !this.batchBusy,
-            onReschedule: () => {
-              this.openBatchAction(TaskBatchAction.reschedule);
-            },
-            onMove: () => {
-              this.openBatchAction(TaskBatchAction.move);
-            }
-          })
-        } else {
-          QhBottomBar({
-            page: this.activeAppearancePage(),
-            largeFont: this.largeFont,
-            sections: this.mainSections,
-            selectedSection: this.activeSection,
-            dark: this.dark,
-            onSelect: (section: string) => {
-              if (this.searchOpen) { this.closeTaskSearch(); }
-              if (section !== this.activeSection) { this.restoreManagerOrigin(); }
-              this.activeSection = section;
-              this.drawerOpen = false;
-              this.headerMenuOpen = false;
-              this.calendarDatePickerOpen = false;
-              if (this.contextFilterOpen) {
-                this.closeContextFilter();
-              }
-              if (section === MainSection.calendar) {
-                this.ensureExternalCalendarWindow(false).catch(() => {
-                });
-              }
-            }
-          })
-        }
-      }
-      .width('100%')
-      .height('100%')
-      .id('drawer-destination').translate({ x: this.drawerWidth * this.drawerProgress })
-      .backgroundColor(qhColors(this.dark).canvas)
-      .onAreaChange((_old: Area, area: Area) => { this.drawerWidth = Math.min(328, Math.max(1, Number(area.width) - QhControl.minTouch)); })
-      .accessibilityLevel(this.drawerOpen ? 'no-hide-descendants' : 'auto')
-      TaskDrawer({
-          hidden: this.hiddenFilters, homeCategory: this.homeCategory,
-          projects: this.projects,
-          categories: this.categories,
-          tasks: this.tasks,
-          selectedView: this.selectedView,
-          selectedCategoryId: this.taskFilterCriteria.categoryId,
-          savedFilters: this.savedFilters,
-          activeFilterId: this.activeFilterId,
-          inboxCount: this.inboxCount,
-          todayCount: this.todayCount,
-          upcomingCount: this.upcomingCount,
-          completedCount: this.completedCount,
-          today: todayIso(),
+  homeDestination() {
+    Column() {
+      if (this.activeSection === MainSection.calendar) {
+        QhCalendarPageHeader({
+          selectedDate: this.calendarSelectedDate,
+          viewMode: this.calendarViewMode,
+          monthStyle: this.calendarMonthStyle,
+          weekGrid: this.calendarWeekGrid,
+          pendingCount: this.calendarPendingCount(),
+          filterActive: this.calendarFilterActive(),
           dark: this.dark,
           largeFont: this.largeFont,
-          progress: this.drawerProgress, drawerWidth: this.drawerWidth,
-          onClose: () => { this.drawerOpen = false; },
-          scrollY: this.drawerScrollY,
-          onScrollY: (y: number) => { this.drawerScrollY = y; },
-          onSelectView: (view: TaskView) => {
-            this.homeCategory = '';
-            this.taskFilterCriteria = new TaskFilterCriteria();
-            this.activeFilterId = '';
-            this.persistTaskFilterState();
-            if (view.type === TaskView.project) {
-              this.selectProject(view.projectId, view.title);
-            } else if (view.type === TaskView.all) {
-              this.selectAllTasks();
-            } else if (view.type === TaskView.inbox) {
-              this.selectInbox();
-            } else {
-              this.selectView(view);
-            }
+          palette: this.themePalette,
+          menuOpen: this.headerMenuOpen,
+          onMenu: () => {
+            this.drawerOpen = true;
           },
-          onSelectCategory: (categoryId: string) => {
-            this.selectCategory(categoryId);
+          onPrevious: () => {
+            this.shiftCalendarRange(-1);
           },
-          onApplySaved: (filter: SavedTaskFilter) => {
-            this.applySavedTaskFilter(filter);
+          onNext: () => {
+            this.shiftCalendarRange(1);
           },
-          onOpenRecentlyDeleted: () => {
-            this.drawerOpen = false;
-            this.pathStack.pushPathByName('recentlyDeleted', '', true);
+          onMenuVisibilityChange: (visible: boolean) => {
+            this.headerMenuOpen = visible;
           },
-          onOpenReview: () => {
-            this.drawerOpen = false;
-            this.pathStack.pushPathByName('weeklyReview', '', true);
+          onToday: () => {
+            this.jumpCalendarToday();
           },
-          onShowCompleted: () => {
-            this.openCompletedFromDrawer();
+          onPickDate: () => {
+            this.openCalendarDatePicker();
           },
-          onOpenSearch: () => {
-            this.drawerOpen = false;
+          onSearch: () => {
             this.openTaskSearch();
           },
-          onOpenManagement: () => {
-            this.openManagement();
+          onOpenFilter: () => {
+            this.openContextFilter(MainSection.calendar);
           },
-          onOpenSettings: () => {
-            this.openSettings();
+          onSelectMode: (mode: string) => {
+            this.changeCalendarView(mode);
+          },
+          onSelectMonthStyle: (style: string) => {
+            this.changeCalendarMonthStyle(style);
+          },
+          onSelectWeekGrid: (grid: boolean) => {
+            this.changeCalendarWeekGrid(grid);
           }
-        }).visibility(this.drawerMounted || this.drawerOpen || this.drawerDragging ? Visibility.Visible : Visibility.Hidden)
-        .hitTestBehavior(this.drawerOpen ? HitTestMode.Default : HitTestMode.None)
-        .accessibilityLevel(this.drawerOpen ? 'auto' : 'no-hide-descendants')
+        })
+      } else if (this.activeSection === MainSection.matrix) {
+        QhTopBar({
+          title: '矩阵', page: 'matrix',
+          searching: this.searchOpen,
+          dark: this.dark,
+          minHeight: QhControl.matrixHeaderHeight,
+          iconColor: qhColors(this.dark).ink,
+          boldTitle: true,
+          showDivider: false,
+          showMenu: true,
+          showSearch: true,
+          showMore: false,
+          onMenu: () => {
+            this.drawerOpen = true;
+          },
+          onSearch: () => {
+            this.openTaskSearch();
+          },
+          trailingAction: () => {
+            if (!this.searchOpen) { this.matrixFilterButton(); }
+          }
+        })
+      } else if (this.activeSection === MainSection.tasks) {
+        TaskPageHeader({
+          page: this.taskAppearancePage(),
+          title: this.taskTitle(),
+          showTemplates: !this.searchOpen && (this.selectedView.type === TaskView.inbox || this.ordinaryListSelected()),
+          templateActions: !this.searchOpen && this.ordinaryListSelected(),
+          searching: this.searchOpen,
+          inboxRail: this.selectedView.type === TaskView.inbox,
+          namedFilter: this.activeFilterId !== '',
+          boardSelected: this.showingBoard(),
+          onBoardSelected: (board: boolean) => { this.boardShownFor = board ? this.selectedView.projectId : ''; },
+          onSaveTemplate: () => { this.pathStack.pushPathByName('templates', this.selectedView.projectId, true); },
+          onApplyTemplate: () => { this.pathStack.pushPathByName('templates', '', true); },
+          jumpActive: this.searchJumpActive || this.managerOrigin !== undefined,
+          backLabel: this.searchJumpActive ? '返回搜索' : '返回筛选器管理',
+          onBackToSearch: () => { if (this.searchJumpActive) { this.returnFromSearchJump(); } else { this.returnToFilterManager(); } },
+          dateLabel: formatLongDate(todayIso()),
+          pendingCount: this.viewData.activeCount(),
+          showTodayMeta: this.selectedView.type === TaskView.today,
+          showFilter: this.selectedView.type === TaskView.project ||
+            this.selectedView.type === TaskView.all,
+          filterActive: !this.taskFilterCriteria.isDefault() ||
+            this.activeFilterId.length > 0,
+          criteria: this.taskFilterCriteria,
+          projects: this.projects,
+          categories: this.categories,
+          tags: this.tags,
+          dark: this.dark,
+          largeFont: this.largeFont,
+          palette: this.themePalette,
+          actionsEnabled: !this.loading && this.initError.length === 0,
+          sortValue: this.taskSortValue(),
+          menuOpen: this.headerMenuOpen,
+          choosing: this.taskSelection.active,
+          selectionCount: this.taskSelection.ids.size,
+          busy: this.batchBusy,
+          onCancelSelection: () => {
+            this.cancelTaskSelection();
+          },
+          onMenu: () => {
+            this.drawerOpen = true;
+          },
+          onSearch: () => {
+            this.openTaskSearch();
+          },
+          onWeeklyReview: () => { this.pathStack.pushPathByName('weeklyReview', '', true); },
+          onPlanToday: () => { this.pathStack.pushPathByName('dayPlan', todayIso(), true); },
+          onSelectTasks: () => {
+            this.startTaskSelection();
+          },
+          onSort: () => {
+            this.openTaskSortSheet();
+          },
+          onMenuVisibilityChange: (visible: boolean) => {
+            this.headerMenuOpen = visible;
+          },
+          onOpenFilter: () => {
+            this.setTaskFilterOpen(true);
+          }
+        })
+      }
+      if (this.searchOpen) {
+        if (this.activeSection === MainSection.profile) {
+          QhTopBar({ title: '我的', dark: this.dark, showBack: true, showSearch: false, showMore: false, onBack: () => { this.closeTaskSearch(); } })
+        }
+        QhInlineSearchBar({ query: this.searchQuery, global: this.searchGlobal, dark: this.dark, largeFont: this.largeFont,
+          calendar: this.activeSection === MainSection.calendar,
+          onQueryChange: (value: string) => { this.searchQuery = value; this.searchOffset = 0; this.projectCurrentTaskView(todayIso()); },
+          onScopeChange: (global: boolean) => { this.searchGlobal = global; this.searchOffset = 0; this.projectCurrentTaskView(todayIso()); } })
+      }
+      Stack() {
+        Column() { this.bodyContent() }.width('100%').height('100%')
+          .visibility(this.workspaceResults() ? Visibility.None : Visibility.Visible)
+          .accessibilityLevel(this.workspaceResults() ? 'no-hide-descendants' : 'auto')
+        if (this.workspaceResults()) { this.inlineSearch() }
+      }
+      .layoutWeight(1)
+      .width('100%')
+      if (this.taskSelection.active) {
+        QhTaskBatchBar({
+          dark: this.dark,
+          isEnabled: this.taskSelection.ids.size > 0 && !this.batchBusy,
+          onReschedule: () => {
+            this.openBatchAction(TaskBatchAction.reschedule);
+          },
+          onMove: () => {
+            this.openBatchAction(TaskBatchAction.move);
+          }
+        })
+      } else {
+        QhBottomBar({
+          page: this.activeAppearancePage(),
+          largeFont: this.largeFont,
+          sections: this.mainSections,
+          selectedSection: this.activeSection,
+          dark: this.dark,
+          onSelect: (section: string) => {
+            if (this.searchOpen) { this.closeTaskSearch(); }
+            if (section !== this.activeSection) { this.restoreManagerOrigin(); }
+            this.activeSection = section;
+            this.drawerOpen = false;
+            this.headerMenuOpen = false;
+            this.calendarDatePickerOpen = false;
+            if (this.contextFilterOpen) {
+              this.closeContextFilter();
+            }
+            if (section === MainSection.calendar) {
+              this.ensureExternalCalendarWindow(false).catch(() => {
+              });
+            }
+          }
+        })
+      }
     }
-    .width('100%').height('100%')
-    .priorityGesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 8 }).tag('task-drawer-pan')
-      .onActionStart((event: GestureEvent) => { this.beginDrawerPan(event.offsetX); })
-      .onActionUpdate((event: GestureEvent) => { this.moveDrawerPan(event.offsetX); })
-      .onActionEnd((event: GestureEvent) => { this.endDrawerPan(event.velocityX); })
-      .onActionCancel(() => {
-        if (this.drawerDragging) { this.drawerDragging = false; this.settleDrawer(this.drawerOpen); }
-      }))
-    .onGestureJudgeBegin((info: GestureInfo, event: BaseGestureEvent): GestureJudgeResult => this.judgeDrawerPan(info, event))
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder
+  drawerPanel() {
+    TaskDrawer({
+        hidden: this.hiddenFilters, homeCategory: this.homeCategory,
+        projects: this.projects,
+        categories: this.categories,
+        tasks: this.tasks,
+        selectedView: this.selectedView,
+        selectedCategoryId: this.taskFilterCriteria.categoryId,
+        savedFilters: this.savedFilters,
+        activeFilterId: this.activeFilterId,
+        inboxCount: this.inboxCount,
+        todayCount: this.todayCount,
+        upcomingCount: this.upcomingCount,
+        completedCount: this.completedCount,
+        today: todayIso(),
+        dark: this.dark,
+        largeFont: this.largeFont,
+        scrollY: this.drawerScrollY,
+        onScrollY: (y: number) => { this.drawerScrollY = y; },
+        onSelectView: (view: TaskView) => {
+          this.homeCategory = '';
+          this.taskFilterCriteria = new TaskFilterCriteria();
+          this.activeFilterId = '';
+          this.persistTaskFilterState();
+          if (view.type === TaskView.project) {
+            this.selectProject(view.projectId, view.title);
+          } else if (view.type === TaskView.all) {
+            this.selectAllTasks();
+          } else if (view.type === TaskView.inbox) {
+            this.selectInbox();
+          } else {
+            this.selectView(view);
+          }
+        },
+        onSelectCategory: (categoryId: string) => {
+          this.selectCategory(categoryId);
+        },
+        onApplySaved: (filter: SavedTaskFilter) => {
+          this.applySavedTaskFilter(filter);
+        },
+        onOpenRecentlyDeleted: () => {
+          this.drawerOpen = false;
+          this.pathStack.pushPathByName('recentlyDeleted', '', true);
+        },
+        onOpenReview: () => {
+          this.drawerOpen = false;
+          this.pathStack.pushPathByName('weeklyReview', '', true);
+        },
+        onShowCompleted: () => {
+          this.openCompletedFromDrawer();
+        },
+        onOpenSearch: () => {
+          this.drawerOpen = false;
+          this.openTaskSearch();
+        },
+        onOpenManagement: () => {
+          this.openManagement();
+        },
+        onOpenSettings: () => {
+          this.openSettings();
+        }
+      })
+  }
+
+  @Builder
+  homeWithDrawer() {
+    QhDrawerHost({ open: this.drawerOpen, canOpen: this.drawerCanOpen(), dark: this.dark,
+      anywhere: this.activeSection === MainSection.tasks && !this.showingBoard(),
+      onOpenChange: (open: boolean) => { this.drawerOpen = open; },
+      panel: () => { this.drawerPanel() }, destination: () => { this.homeDestination() } })
   }
 
   @Builder

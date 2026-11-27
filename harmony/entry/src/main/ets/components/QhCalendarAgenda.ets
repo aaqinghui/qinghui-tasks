@@ -9,7 +9,6 @@ import { supportsRepeatExpansion } from '../data/RepeatProjection';
 import { TaskRepository } from '../data/TaskRepository';
 import {
   QhBorder,
-  QhMotion,
   QhRadius,
   QhSpacing,
   QhType,
@@ -31,6 +30,7 @@ import {
 import { Task, TaskCategory } from '../data/TaskModels';
 import {
   ExternalAgendaData,
+  ExternalAgendaDay,
   ExternalCalendarEvent,
   ExternalTimedOccurrence
 } from '../data/ExternalCalendarModels';
@@ -89,8 +89,7 @@ export struct QhCalendarAgenda {
   @Event onOpenExternalEvent: (event: ExternalCalendarEvent) => void =
     (event: ExternalCalendarEvent) => {};
   @Local scroller: Scroller = new Scroller();
-  @Local swipeOffset: number = 0;
-  @Local swipeActive: boolean = false;
+  private swipeActive: boolean = false;
   @Local currentMinute: number = new Date().getHours() * 60 + new Date().getMinutes();
   @Local projectedAgenda: CalendarAgendaData = new CalendarAgendaData();
   @Local projectedExternal: ExternalAgendaData = new ExternalAgendaData();
@@ -265,7 +264,6 @@ export struct QhCalendarAgenda {
     this.draggingTask = task;
     this.planningGeneration = TaskRepository.shared().accountGeneration;
     this.swipeActive = false;
-    this.swipeOffset = 0;
     this.moveDrag(event);
     this.dragScrollTimer = setInterval(() => { this.scrollDragAtEdge(); }, 48);
   }
@@ -535,8 +533,7 @@ export struct QhCalendarAgenda {
 
   private finishSwipe(offset: number): void {
     this.swipeActive = false;
-    this.swipeOffset = 0;
-    if (Math.abs(offset) >= 54) {
+    if (Math.abs(offset) >= 46) {
       this.onShiftPage(offset < 0 ? 1 : -1);
     }
   }
@@ -850,6 +847,11 @@ export struct QhCalendarAgenda {
     )
   }
 
+  private externalEventsOn(date: string): ExternalTimedOccurrence[] {
+    // A retained day can draw once after its date has left the current projection.
+    return this.projectedExternal.days.find((day: ExternalAgendaDay) => day.date === date)?.timedEvents ?? [];
+  }
+
   @Builder
   dayGrid(day: CalendarAgendaDay) {
     Stack({ alignContent: Alignment.TopStart }) {
@@ -869,7 +871,7 @@ export struct QhCalendarAgenda {
       ForEach(day.timedTasks, (item: CalendarAgendaTask) => {
         this.timedTask(day, item)
       }, (item: CalendarAgendaTask) => `${day.date}-${item.task.id}-${item.startMinutes}`)
-      ForEach(this.externalAgenda().days[this.dates.indexOf(day.date)].timedEvents,
+      ForEach(this.externalEventsOn(day.date),
         (item: ExternalTimedOccurrence) => {
           this.externalTimedTask(day, item)
         }, (item: ExternalTimedOccurrence) =>
@@ -969,8 +971,6 @@ export struct QhCalendarAgenda {
       .borderRadius(qhRole('calendar', 'time').radius)
       .border({ width: QhBorder.hairline, color: qhColors(this.dark).line })
       .clip(true)
-      .translate({ x: this.swipeOffset })
-      .animation({ duration: this.swipeActive ? 0 : QhMotion.standardMs, curve: Curve.EaseOut })
       QhFloatingActionButton({
         dark: this.dark,
         onTap: () => {
@@ -1002,15 +1002,11 @@ export struct QhCalendarAgenda {
         .onActionStart(() => {
           this.swipeActive = this.draggingTask === undefined && !this.planningPickerOpen && this.planningSlot === undefined;
         })
-        .onActionUpdate((event: GestureEvent) => {
-          if (this.swipeActive) { this.swipeOffset = event.offsetX; }
-        })
         .onActionEnd((event: GestureEvent) => {
           if (this.swipeActive) { this.finishSwipe(event.offsetX); }
         })
         .onActionCancel(() => {
           this.swipeActive = false;
-          this.swipeOffset = 0;
         })
     )
   }

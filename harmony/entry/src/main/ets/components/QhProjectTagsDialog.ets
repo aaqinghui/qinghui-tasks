@@ -3,7 +3,7 @@ import { TaskTag } from '../data/TaskModels';
 import { TaskRepository } from '../data/TaskRepository';
 import { qhRole } from '../theme/AppearanceTheme';
 import { QhMotion, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
-import { QhChip, QhTextButton, QhTextField } from './QhPrimitives';
+import { QhChip, QhIconButton, QhTextButton, QhTextField } from './QhPrimitives';
 
 @ComponentV2
 export struct QhProjectTagsDialog {
@@ -19,7 +19,7 @@ export struct QhProjectTagsDialog {
   @Local errorText: string = '';
   @Local saving: boolean = false;
 
-  private async create(): Promise<void> {
+  private async addTag(): Promise<void> {
     if (this.saving || !this.name.trim()) { return; }
     this.saving = true;
     const project = this.projectId;
@@ -50,18 +50,22 @@ export struct QhProjectTagsDialog {
             }.width('100%')
           }.constraintSize({ maxHeight: 212 }).width('100%')
         }
-        QhTextField({ value: this.name, dark: this.dark, placeholder: '标签名称', maxLength: 40,
-          onValueChange: (value: string) => { this.name = value; this.errorText = ''; } })
-        if (this.errorText) { Text(this.errorText).fontColor(qhColors(this.dark).highRed) }
         Row({ space: QhSpacing.xs }) {
-          Blank()
-          QhTextButton({ label: this.createOnly ? '取消' : '完成', dark: this.dark, onTap: this.onClose })
-          QhTextButton({ label: '创建并选中', dark: this.dark, isEnabled: !!this.name.trim() && !this.saving,
-            onTap: () => { this.create(); } })
+          Column() {
+            QhTextField({ focusId: 'editor-tag-name', value: this.name, dark: this.dark, placeholder: '新建标签', maxLength: 40,
+              onValueChange: (value: string) => { this.name = value; this.errorText = ''; } })
+          }.layoutWeight(1)
+          QhIconButton({ focusId: 'editor-tag-add', icon: 'add', label: '创建并选中', dark: this.dark,
+            isEnabled: !!this.name.trim() && !this.saving, onTap: () => { this.addTag(); } })
         }.width('100%')
+        if (this.errorText) { Text(this.errorText).fontColor(qhColors(this.dark).highRed) }
+        Row() {
+          QhTextButton({ label: this.createOnly ? '取消' : '完成', dark: this.dark, onTap: this.onClose })
+        }.width('100%').justifyContent(FlexAlign.End)
       }.width('86%').constraintSize({ maxWidth: 400 }).padding(QhSpacing.lg).alignItems(HorizontalAlign.Start)
       .backgroundColor(qhColors(this.dark).surface).borderRadius(qhRole('editor', 'dialog').radius)
-      .transition(TransitionEffect.OPACITY.combine(TransitionEffect.scale({ x: 0.96, y: 0.96 })).animation({ duration: QhMotion.standardMs }))
+      .renderGroup(true)
+      .transition(TransitionEffect.scale({ x: 0.98, y: 0.98 }).animation({ duration: QhMotion.pressMs, curve: Curve.EaseOut }))
     }.width('100%').height('100%').id('task-tags-dialog')
   }
 }

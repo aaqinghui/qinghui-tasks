@@ -46,9 +46,6 @@ export struct TaskDrawer {
   @Param today: string = '';
   @Param dark: boolean = false;
   @Param largeFont: boolean = false;
-  @Param progress: number = 1;
-  @Param drawerWidth: number = 328;
-  @Event onClose: () => void = () => {};
   @Event onSelectView: (view: TaskView) => void = (view: TaskView) => {};
   @Event onSelectCategory: (categoryId: string) => void = (categoryId: string) => {};
   @Event onApplySaved: (filter: SavedTaskFilter) => void = (filter: SavedTaskFilter) => {};
@@ -336,131 +333,117 @@ export struct TaskDrawer {
   }
 
   build() {
-    Stack({ alignContent: Alignment.Start }) {
-      Column()
-        .width('100%')
-        .height('100%')
-        .backgroundColor(qhColors(this.dark).drawerScrim)
-        .opacity(this.progress)
-        .onClick(() => {
-          this.onClose();
-        })
-      Column() {
-        Scroll(this.scroller) {
-          Column({ space: 7 }) {
-            Row({ space: QhSpacing.sm }) {
-              Stack({ alignContent: Alignment.Center }) {
-                Text('清')
-                  .fontSize(QhType.titleLargeSize)
-                  .fontWeight(QhWeights.semibold)
-                  .fontColor(qhColors(this.dark).onPrimary)
-              }
-              .width(44)
-              .height(44)
-              .borderRadius(QhRadius.input)
-              .backgroundColor(qhRoleColors(this.dark, 'drawer', 'drawer').primary)
-              Column({ space: 2 }) {
-                Text('清辉清单')
-                  .fontSize(QhType.titleLargeSize)
-                  .lineHeight(QhType.titleLargeLine)
-                  .fontWeight(QhWeights.semibold)
-                  .fontColor(qhColors(this.dark).ink)
-                Text('任务与日程')
-                  .fontSize(QhType.bodySmallSize)
-                  .lineHeight(QhType.bodySmallLine)
-                  .fontColor(qhColors(this.dark).muted)
-              }
-              .layoutWeight(1)
-              .alignItems(HorizontalAlign.Start)
-              QhIconButton({
-                icon: 'search',
-                label: '搜索',
-                dark: this.dark,
-                iconSize: 21,
-                buttonSize: 42,
-                onTap: () => {
-                  this.onOpenSearch();
-                }
-              })
-
+    Column() {
+      Scroll(this.scroller) {
+        Column({ space: 7 }) {
+          Row({ space: QhSpacing.sm }) {
+            Stack({ alignContent: Alignment.Center }) {
+              Text('清')
+                .fontSize(QhType.titleLargeSize)
+                .fontWeight(QhWeights.semibold)
+                .fontColor(qhColors(this.dark).onPrimary)
             }
-            .width('100%')
-            .padding({ top: 10, bottom: 10 })
-            .alignItems(VerticalAlign.Center)
-            Scroll() {
-              Row({ space: QhSpacing.xs }) {
-                ForEach(this.categories.filter((c: TaskCategory) => !this.hidden.includes('category:' + c.id)), (category: TaskCategory) => {
-                  this.categoryShortcut(category)
-                }, (category: TaskCategory) => category.id)
-                if (!this.hidden.includes('system:all')) { this.allShortcut() }
-              }.id(DRAWER_CATEGORY_ITEMS)
+            .width(44)
+            .height(44)
+            .borderRadius(QhRadius.input)
+            .backgroundColor(qhRoleColors(this.dark, 'drawer', 'drawer').primary)
+            Column({ space: 2 }) {
+              Text('清辉清单')
+                .fontSize(QhType.titleLargeSize)
+                .lineHeight(QhType.titleLargeLine)
+                .fontWeight(QhWeights.semibold)
+                .fontColor(qhColors(this.dark).ink)
+              Text('任务与日程')
+                .fontSize(QhType.bodySmallSize)
+                .lineHeight(QhType.bodySmallLine)
+                .fontColor(qhColors(this.dark).muted)
             }
-            .id(DRAWER_CATEGORY_STRIP)
-            .width('100%')
-            .height(this.largeFont ? 92 : 72)
-            .scrollable(ScrollDirection.Horizontal)
-            .scrollBar(BarState.Off)
-            .edgeEffect(EdgeEffect.Spring)
-            ForEach(qhOrder('drawer'), (slot: string) => {
-              if (slot === 'views') { this.taskViews() }
-              else if (slot === 'lists') { this.listViews() }
-              else {
-                this.divider()
-                this.navItem('settings', '设置', 0, false, this.onOpenSettings)
+            .layoutWeight(1)
+            .alignItems(HorizontalAlign.Start)
+            QhIconButton({
+              icon: 'search',
+              label: '搜索',
+              dark: this.dark,
+              iconSize: 21,
+              buttonSize: 42,
+              onTap: () => {
+                this.onOpenSearch();
               }
-            }, (slot: string) => slot)
-            Row().height(QhSpacing.xs)
-          }
-          .width('100%')
-          .constraintSize({ minHeight: '100%' })
-          .padding({ left: 17, right: 17, top: 8 })
-          .alignItems(HorizontalAlign.Start)
-        }
-        .onAppear(() => { this.scroller.scrollTo({ xOffset: 0, yOffset: this.scrollY }); })
-        .onDidScroll(() => { this.onScrollY(this.scroller.offset()?.yOffset ?? 0); })
-        .layoutWeight(1)
-        .width('100%')
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
-        Row()
-          .width('100%')
-          .height(1)
-          .backgroundColor(qhColors(this.dark).line)
-        Row() {
-          Row({ space: 7 }) {
-            QhIcon({
-              name: 'tune',
-              color: qhRoleColors(this.dark, 'drawer', 'drawer').primary,
-              iconSize: 18
             })
-            Text('管理')
-              .fontSize(QhType.labelLargeSize)
-              .fontWeight(QhWeights.semibold)
-              .fontColor(qhRoleColors(this.dark, 'drawer', 'drawer').primary)
+
           }
-          .height(QhControl.minTouch)
-          .padding({ left: QhSpacing.xs, right: QhSpacing.xs })
+          .width('100%')
+          .padding({ top: 10, bottom: 10 })
           .alignItems(VerticalAlign.Center)
-          .onClick(() => {
-            this.onOpenManagement();
-          })
-          .accessibilityText('管理')
+          Scroll() {
+            Row({ space: QhSpacing.xs }) {
+              ForEach(this.categories.filter((c: TaskCategory) => !this.hidden.includes('category:' + c.id)), (category: TaskCategory) => {
+                this.categoryShortcut(category)
+              }, (category: TaskCategory) => category.id)
+              if (!this.hidden.includes('system:all')) { this.allShortcut() }
+            }.id(DRAWER_CATEGORY_ITEMS)
+          }
+          .id(DRAWER_CATEGORY_STRIP)
+          .width('100%')
+          .height(this.largeFont ? 92 : 72)
+          .scrollable(ScrollDirection.Horizontal)
+          .scrollBar(BarState.Off)
+          .edgeEffect(EdgeEffect.Spring)
+          ForEach(qhOrder('drawer'), (slot: string) => {
+            if (slot === 'views') { this.taskViews() }
+            else if (slot === 'lists') { this.listViews() }
+            else {
+              this.divider()
+              this.navItem('settings', '设置', 0, false, this.onOpenSettings)
+            }
+          }, (slot: string) => slot)
+          Row().height(QhSpacing.xs)
         }
         .width('100%')
-        .height(58)
-        .padding({ left: QhSpacing.sm, right: QhSpacing.sm })
-        .alignItems(VerticalAlign.Center)
-        .justifyContent(FlexAlign.Center)
+        .constraintSize({ minHeight: '100%' })
+        .padding({ left: 17, right: 17, top: 8 })
+        .alignItems(HorizontalAlign.Start)
       }
-      .width(this.drawerWidth)
-      .height('100%')
-      .clip(true)
-      .backgroundColor(qhColors(this.dark).surface)
-      .borderRadius({ topRight: qhRole('drawer', 'drawer').radius, bottomRight: qhRole('drawer', 'drawer').radius })
-      .shadow({ radius: 12, color: qhColors(this.dark).shadowStrong, offsetX: 4, offsetY: 0 })
-      .translate({ x: -this.drawerWidth * (1 - this.progress) })
+      .onAppear(() => { this.scroller.scrollTo({ xOffset: 0, yOffset: this.scrollY }); })
+      .onDidScroll(() => { this.onScrollY(this.scroller.offset()?.yOffset ?? 0); })
+      .layoutWeight(1)
+      .width('100%')
+      .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring)
+      Row()
+        .width('100%')
+        .height(1)
+        .backgroundColor(qhColors(this.dark).line)
+      Row() {
+        Row({ space: 7 }) {
+          QhIcon({
+            name: 'tune',
+            color: qhRoleColors(this.dark, 'drawer', 'drawer').primary,
+            iconSize: 18
+          })
+          Text('管理')
+            .fontSize(QhType.labelLargeSize)
+            .fontWeight(QhWeights.semibold)
+            .fontColor(qhRoleColors(this.dark, 'drawer', 'drawer').primary)
+        }
+        .height(QhControl.minTouch)
+        .padding({ left: QhSpacing.xs, right: QhSpacing.xs })
+        .alignItems(VerticalAlign.Center)
+        .onClick(() => {
+          this.onOpenManagement();
+        })
+        .accessibilityText('管理')
+      }
+      .width('100%')
+      .height(58)
+      .padding({ left: QhSpacing.sm, right: QhSpacing.sm })
+      .alignItems(VerticalAlign.Center)
+      .justifyContent(FlexAlign.Center)
     }
     .width('100%')
     .height('100%')
+    .clip(true)
+    .backgroundColor(qhColors(this.dark).surface)
+    .borderRadius({ topRight: qhRole('drawer', 'drawer').radius, bottomRight: qhRole('drawer', 'drawer').radius })
   }
 }

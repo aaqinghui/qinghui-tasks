@@ -256,6 +256,7 @@ export struct QhChip {
   @Param dark: boolean = false;
   @Param isEnabled: boolean = true;
   @Param outlined: boolean = false;
+  @Param segment: boolean = false;
   @Event onTap: () => void = () => {};
   @Local pressed: boolean = false;
 
@@ -270,7 +271,10 @@ export struct QhChip {
   }
 
   build() {
-    Row({ space: this.outlined ? QhSpacing.xxs : 0 }) {
+    Row({ space: this.outlined || this.segment ? QhSpacing.xxs : 0 }) {
+      if (this.segment && this.selected) {
+        QhIcon({ name: 'check', color: qhAccentContent(qhRoleColors(this.dark, this.appearancePage, 'chip'), this.dark), iconSize: QhControl.iconSm })
+      }
       Text(this.label)
         .layoutWeight(this.outlined ? 1 : 0)
         .fontSize(QhType.labelLargeSize)
@@ -283,8 +287,8 @@ export struct QhChip {
           .visibility(this.selected ? Visibility.Visible : Visibility.Hidden)
       }
     }
-    .width(this.outlined ? '100%' : undefined)
-
+    .width(this.outlined || this.segment ? '100%' : undefined)
+    .justifyContent(this.segment ? FlexAlign.Center : FlexAlign.Start)
     .constraintSize({ minHeight: QhControl.minTouch })
     .padding({
       left: qhRole(this.appearancePage, 'chip').gap,

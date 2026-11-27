@@ -922,6 +922,7 @@ export struct SettingsPlaceholderPage {
           .alignItems(HorizontalAlign.Start)
         }
         .layoutWeight(1)
+        .align(Alignment.TopStart)
         .width('100%')
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)

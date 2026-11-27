@@ -15,9 +15,11 @@ SDK 声明和生产入口，并按对应动作验收。
 | --- | --- | --- |
 | 从任意来源打开全屏子页 | `Index.pageMap` 中的标准 `NavDestination`、`NavPathStack` | 路由记录来源，系统绘制页面推入、退出与边缘返回。顶层表单可拦截一次返回。 |
 | 从不同入口显示同一组设置 | `QhSettingsHome` | 入口类型、账号和工作区、导航回调。分组和顺序只维护一处。 |
-| 在当前页查找内容，随时切换搜索范围 | `QhInlineSearchBar` + `TaskSearchPage` | 来源页、查询、范围、结果跳转与返回位置。标题和底栏由来源页持有。 |
+| 在当前页查找内容，随时切换搜索范围 | `QhInlineSearchBar` + `TaskSearchPage` | 手机独占一行，两个选项的点击区域各占一半。来源页保留查询、标题、底栏和返回位置。 |
 | 打开可上拖阅读的任务详情 | `QhTaskDetailSheet` + `QhCaretDocument` | 正文实测高度、编辑状态、正文是否到顶、关闭时如何处理修改。标题与描述用同一组原生文本控件。 |
 | 从录入或编辑修改排期和待办 | `QuickAddDateTimeSheet` / `QhChecklistSheet` | 传入草稿和确认、取消回调。页面在确认后接收起止时刻、提醒或待办条目。 |
+| 编辑器顶栏下的字段菜单 | `QhMenuTrigger` + `QhFieldMenuOverlay` | 指定菜单项、对齐方向和关闭后的焦点，菜单紧贴顶栏下沿。 |
+| 正文侧滑开关清单导航 | `QhDrawerHost` + `TaskDrawer` | 宿主持有手势、位移与吸附，页面提供侧栏和目标内容。 |
 | 短菜单、选择面板、破坏性确认 | `QhMenu` / `QhBottomSheet` / `QhDialog` | 明确触发控件、当前选项、确认动作和关闭后的焦点。 |
 
 见[从安卓生产入口移植](UI_PARITY_0_2.md)中的组件选择、平台参考与同批验证。

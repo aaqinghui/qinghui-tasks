@@ -1,7 +1,7 @@
 # HarmonyOS ArkUI 交互 API
 
 2026-11-27 核对。工程的 `compatibleSdkVersion` 和 `targetSdkVersion` 均为 `26.0.0`（API 26），
-本机 ETS SDK 为 `26.0.0.105`。文中的生产入口以 `c7942a7` 为查证基线。
+本机 ETS SDK 为 `26.0.0.105`。0.2.0 的查证基线为 `c7942a7`，下列入口已按 0.2.1 修订。
 [工程配置](../../harmony/build-profile.json5) · [华为开发者文档中心](https://developer.huawei.com/consumer/cn/doc/doccenter)
 
 ## 修改交互前怎么查
@@ -37,16 +37,10 @@
   或拒绝它。装饰层的命中范围由 `hitTestBehavior` 控制。接入前确认侧栏边缘、日期翻页、纵滚和
   长按排期分别由谁接管。
   [手势绑定](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-references/ts-gesture-settings/) · [手势判定](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-references/ts-gesture-customize-judge/) · [触摸测试](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/ts-universal-attributes-hit-test-behavior/)
-- **任务首页侧栏**由 `Index.homeWithDrawer` 的固定外层识别滑动，共用 `drawerProgress` 驱动正文、
-  侧栏和遮罩。核对停在半途、回拖、短拖取消和快速开合，按住时三层进度应一致，关闭后正文可点。
-  同时检查侧栏分类条横滚，以及全屏子页和搜索开启时的手势归属。
-  [应用壳源码](../../harmony/entry/src/main/ets/pages/Index.ets) · [既有跟手验证](UI_PARITY_0_2.md#集中验证)
-- **日历日／三日／周视图**从 `CalendarWorkspace.agendaView` 进入 `QhCalendarAgenda`，回调
-  `onShiftPage` 把翻页交回日历宿主。保持识别手势的外层稳定，拖动只更新显示位置，松手一次只翻
-  一页，取消恢复。接入 `Swiper` 时，`onGestureSwipe`（API 10+）可读跟手位移，选定页用
-  `onChange`。当前时间轴的入口是 `PanGesture`。在日视图的非边缘空档验证左右各翻一次、短拖
-  取消、再纵滚和长按排期。若闪退，记录滑动起区、方向、当时日期、设备版本和对应的 `hilog` 崩溃栈。
-  [时间轴源码](../../harmony/entry/src/main/ets/components/QhCalendarAgenda.ets) · [日历宿主](../../harmony/entry/src/main/ets/components/CalendarWorkspace.ets) · [Swiper](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/ts-container-swiper/)
+- **任务首页侧栏**使用 `QhDrawerHost`。侧栏和正文处于同一个水平容器，遮罩随正文移动。固定外层的 `PanGesture` 在手指按住时直接更新位移，松手时 `UIContext.createAnimator` 从当前画面吸附。吸附途中再次触摸，从已画出的位置继续。分类横条可横滚时，它自行接管手势。
+  [侧栏宿主](../../harmony/entry/src/main/ets/components/QhDrawerHost.ets) · [华为 UIContext](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-references/arkts-apis-uicontext-uicontext/) · [松手前位置测试](../../harmony/scripts/verify-drawer-drag.py)
+- **日、三日和周时间轴**使用 `QhCalendarAgenda`。与安卓 `QhCalendarAgenda.kt` 一样，横移达到 46 个逻辑像素后松手翻一页。外部日程按当前绘制行的日期查询。换页时，旧行可能再绘制一次；日期已离开投影就返回空集合。0.2.0 把旧行的日期换算成新数组的下标，导致 `Cannot read property timedEvents of undefined`。复验时左右各翻一次、短拖一次，核对日期和应用进程。
+  [时间轴](../../harmony/entry/src/main/ets/components/QhCalendarAgenda.ets) · [设备脚本](../../harmony/scripts/verify-calendar-search-settings.py)
 
 ### 整屏子页返回
 
@@ -59,17 +53,10 @@
 
 ## 锚定菜单、标签弹层与键盘
 
-- **红旗与清单菜单**共用 `QhMenu`。任务详情的字段菜单用 `anchored: true`，由触发控件上的
-  `bindPopup` 提供浮层。`Placement.BottomLeft` 和 `Placement.BottomRight` 表示优先放在下方，
-  空间不足时系统可以调整位置。`avoidTarget: AvoidanceMode.AVOID_AROUND_TARGET`（API 20+）
-  允许空间不足时压缩气泡，长内容要能滚动。排查菜单朝上时，先量锚点到可见区域底边的空间，
-  看详情面板初始高度、安全区和键盘。复验默认下拉位置、窄屏大字号、点外部关闭和关闭后的焦点。
-  [任务编辑入口](../../harmony/entry/src/main/ets/pages/TaskEditorPage.ets) · [QhMenu 源码](../../harmony/entry/src/main/ets/components/QhMenu.ets) · [Popup 控制](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/ts-universal-attributes-popup/)
-- **编辑标签**由 `QhProjectTagsDialog` 把标签列表、名称输入和动作放进同一个面板。`transition`
-  与 `TransitionEffect.combine` 可定义整块内容出现和消失的效果。打开前准备草稿和可展示项，
-  检查首个可见画面中输入框与面板同时出现。再点入输入、切换焦点、收键盘和关闭，观察遮罩、
-  高度和焦点是否稳定。
-  [标签弹层源码](../../harmony/entry/src/main/ets/components/QhProjectTagsDialog.ets) · [组件转场](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-references/ts-transition-animation-component/)
+- **清单、优先级和更多**从 `QhMenuTrigger` 打开 `QhFieldMenuOverlay`。与安卓 `QhTaskEditorTopBar.kt` 一致，菜单放在编辑器顶栏下沿，清单靠左，红旗与更多靠右。详情的初始高度为四行优先级预留空间。短屏或大字号时，菜单在可用高度内滚动。点空白关闭并回到触发按钮，从「更多」进入下一层时交出焦点。系统 `bindPopup` 的 `placement` 允许随空间调整方向，适用于位置可变的浮层。
+  [编辑器](../../harmony/entry/src/main/ets/pages/TaskEditorPage.ets) · [字段菜单](../../harmony/entry/src/main/ets/components/QhMenu.ets) · [华为 Popup](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/ts-universal-attributes-popup/)
+- **标签对话框**用 `QhProjectTagsDialog` 一次呈现标签、输入框和添加按钮。整张卡片构成一个渲染组，进入时只对这个组做一次轻微缩放。新增按钮紧邻名称输入框，「完成」关闭对话框。复验时打开对话框、输入标签、添加并保存任务，再次打开核对选中项。
+  [标签对话框](../../harmony/entry/src/main/ets/components/QhProjectTagsDialog.ets) · [华为组件转场](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-references/ts-transition-animation-component/)
 - **键盘避让**由实际呈现的宿主管理。`Index` 为页面配置 `UIContext.setKeyboardAvoidMode`，
   页面设置只作用于页面。`bindSheet` 半模态使用 `SheetOptions.keyboardAvoidMode`（API 13+），
   气泡查看 `CustomPopupOptions.keyboardAvoidMode`。任务详情沿用 `QhTaskDetailSheet` 与
@@ -84,7 +71,7 @@
   `alignItems(HorizontalAlign.Start)` 管横向。四个入口分别在短内容和大字号下检查首卡位置、
   顶部间距和末项是否可滚到。
   [设置详情源码](../../harmony/entry/src/main/ets/pages/SettingsPlaceholderPage.ets) · [Scroll](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/ts-container-scroll) · [Column](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/ts-container-column/)
-- **搜索范围**由 `QhInlineSearchBar.scopePicker` 布置。在宽度已确定的 `Row` 中，两个直接子项
+- **搜索范围**由 `QhInlineSearchBar.scopePicker` 布置。手机将两段放在输入框下方并铺满一行。可用宽度达 600vp、普通字号且选用行内排布时，两段可与输入框并排。在宽度已确定的 `Row` 中，两个直接子项
   用 `.layoutWeight(1)` 分配等宽空间，`QhChip` 内实际接收 `onClick` 的节点也要填满该段。
   同一个当前范围驱动视觉选中和 `accessibilitySelected`（API 13+）。分别点文字、两段靠中线
   及两段各自的留白，确认只切范围且保留关键词、输入焦点与搜索返回位置。
@@ -103,3 +90,19 @@
 
 打开任务首页，将 `QH_HDC_TARGET` 指向本批独立设备，在 `harmony/` 下运行 `python3 scripts/verify-drawer-drag.py`。
 打开和关闭时，手指按住横移 330px，正文在松手前各随动 330px，松手后分别停在全开和全关位置。
+
+## 0.2.1（3）本轮设备结果
+
+2026-11-27，独立 API 26 模拟器，390 × 844vp。以下结果来自正常入口与合成任务。
+
+| 操作 | 观察结果 |
+| --- | --- |
+| 在任务首页拖开侧栏，在侧栏内向右拖动关闭 | 手指按住横移 293px，打开时交界从 0 到 293px，关闭时从 984 到 691px。两侧容器的边缘始终在采样点相接。松手后分别到达全开和全关。 |
+| 在日视图左右翻页、短距离回拖 | 日期分别前进一天和返回原日，短拖保留原日，三次操作中应用进程相同。上一版在相同入口读到过期日期的 `timedEvents` 时退出。 |
+| 从「我的」进入外观、底栏页面、月视图显示、已完成任务 | 标题文字下沿到首个设置文字上沿分别为 112、175、112、127px。 |
+| 在任务页展开搜索，点分界两侧 | 输入框下方的两段各占 525px，在 x=585px 处相接。分别点分界两侧 3px，选择正确切换。 |
+| 在任务详情点击清单、红旗和更多 | 三个菜单均开在顶栏下方。红旗底沿为 y=1695px，菜单从 y=1710px 开始，四项均可见。 |
+| 从详情打开标签 | 标签、输入框、添加与「完成」在同一弹窗可见，输入框和添加按钮在同一行。 |
+| 保存合成任务并重新打开 | 默认底部布局的可点击横向范围为 x=48 至 1122px，点左边距内 15px 即可保存。重新打开同一任务，优先级正确。另走通选用顶部操作布局时的保存。 |
+
+复现日历、搜索和设置路径可运行 `scripts/verify-calendar-search-settings.py`，抽屉用 `scripts/verify-drawer-drag.py`。同批 `hvigorw` 构建和 Hypium 的 252 项测试通过。手机与模拟器使用同一份未签名 HAP 的 59 项原始内容，分别使用对应设备描述文件签名。原始日志、截图与手机包并置于本机构建目录 `harmony/build/interaction-021/`。
