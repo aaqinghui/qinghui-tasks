@@ -136,6 +136,66 @@ export class MainSection {
   }
 }
 
+interface TaskSortSettingsData {
+  mode: string;
+  manualProjects: string[];
+}
+
+export class TaskSortSettings {
+  readonly mode: string;
+  readonly manualProjects: string[];
+  readonly needsMigration: boolean;
+
+  constructor(mode: string = TaskSortMode.date, manualProjects: string[] = [], needsMigration: boolean = false) {
+    this.mode = mode;
+    this.manualProjects = manualProjects;
+    this.needsMigration = needsMigration;
+  }
+
+  private static validGlobal(mode: string): boolean {
+    return mode !== TaskSortMode.manual && TaskSortMode.values().includes(mode);
+  }
+
+  static decode(raw: string): TaskSortSettings {
+    const data = JSON.parse(raw) as TaskSortSettingsData;
+    if (!data || !TaskSortSettings.validGlobal(data.mode) || !Array.isArray(data.manualProjects) ||
+      !data.manualProjects.every((project: string) => typeof project === 'string' && project.length > 0)) {
+      throw new Error('Invalid task sort settings');
+    }
+    return new TaskSortSettings(data.mode, data.manualProjects);
+  }
+
+  static migrate(legacy: Map<string, string>, preferredProject: string): TaskSortSettings {
+    const preferred = legacy.get(preferredProject) ?? '';
+    const inbox = legacy.get('inbox') ?? '';
+    const mode = TaskSortSettings.validGlobal(preferred) ? preferred :
+      (TaskSortSettings.validGlobal(inbox) ? inbox : TaskSortMode.date);
+    const manualProjects: string[] = [];
+    legacy.forEach((value: string, id: string) => {
+      if (value === TaskSortMode.manual && id.length > 0) { manualProjects.push(id); }
+    });
+    return new TaskSortSettings(mode, manualProjects, true);
+  }
+
+  effective(project: string): string {
+    return this.manualProjects.includes(project) ? TaskSortMode.manual : this.mode;
+  }
+
+  withSelection(project: string, mode: string): TaskSortSettings {
+    const manualProjects = this.manualProjects.filter((id: string) => id !== project);
+    if (mode === TaskSortMode.manual) {
+      manualProjects.push(project);
+      return new TaskSortSettings(this.mode, manualProjects);
+    }
+    return new TaskSortSettings(mode, manualProjects);
+  }
+
+  encode(): string {
+    const data: TaskSortSettingsData = { mode: this.mode, manualProjects: this.manualProjects };
+    return JSON.stringify(data);
+  }
+}
+
 export class AppPreferences {
   private static instance: AppPreferences | undefined = undefined;
   private store: preferences.Preferences | undefined = undefined;
@@ -443,15 +503,39 @@ export class AppPreferences {
     await this.setString('task_home_' + JSON.stringify(workspace), key);
   }
 
-  async getTaskSortMode(workspaceId: string, projectId: string): Promise<string> {
-    const key = 'task_sort_' + JSON.stringify([workspaceId, projectId]);
-    const mode = await this.getString(key, TaskSortMode.date);
-    return TaskSortMode.values().indexOf(mode) >= 0 ? mode : TaskSortMode.date;
+  async getTaskSortSettings(workspace: string, preferredProject: string): Promise<TaskSortSettings> {
+    const store = this.store;
+    if (store === undefined) { throw new Error('Task sort preferences unavailable'); }
+    const key = 'task_sort_scope_' + JSON.stringify(workspace);
+    const raw = await store.get(key, '');
+    if (typeof raw === 'string' && raw.length > 0) {
+      try {
+        return TaskSortSettings.decode(raw);
+      } catch (_) {
+        console.warn('QH task sort settings could not be read; recovering saved legacy preferences');
+      }
+    }
+    const existing = await store.getAll() as Record<string, preferences.ValueType>;
+    const legacy = new Map<string, string>();
+    Object.keys(existing).forEach((oldKey: string) => {
+      if (oldKey.startsWith('task_sort_[')) {
+        try {
+          const parts = JSON.parse(oldKey.substring('task_sort_'.length)) as string[];
+          const mode = existing[oldKey];
+          if (parts.length === 2 && parts[0] === workspace && typeof parts[1] === 'string' && typeof mode === 'string') {
+            legacy.set(parts[1], mode);
+          }
+        } catch (_) {
+          // Unknown legacy keys do not belong to this workspace's sorting preference.
+        }
+      }
+    });
+    return TaskSortSettings.migrate(legacy, preferredProject);
   }
 
-  async setTaskSortMode(workspaceId: string, projectId: string, mode: string): Promise<void> {
-    const key = 'task_sort_' + JSON.stringify([workspaceId, projectId]);
-    await this.setString(key, mode);
+  async setTaskSortSettings(workspace: string, settings: TaskSortSettings): Promise<void> {
+    if (this.store === undefined) { throw new Error('Task sort preferences unavailable'); }
+    await this.setString('task_sort_scope_' + JSON.stringify(workspace), settings.encode());
   }
 
   async getTaskFilterState(): Promise<TaskFilterState> {

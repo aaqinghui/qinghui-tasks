@@ -66,7 +66,7 @@ import { TaskFilterSheet } from '../components/TaskFilterSheet';
 import { TaskQuickAddSheet } from '../components/TaskQuickAddSheet';
 import { GallerySnackbar } from '../data/GalleryData';
 import {
-  AppPreferences,
+  AppPreferences, TaskSortSettings,
   AppTextSize,
   CalendarTaskTextSize,
   MainSection,
@@ -362,7 +362,8 @@ struct Index {
   @Local taskSortMode: string = TaskSortMode.date;
   @Local reordering: boolean = false;
   private taskSortReadRevision: number = 0;
-  private readonly taskSortModes = new Map<string, string>();
+  private readonly taskSortReads = new Map<string, Promise<TaskSortSettings>>();
+  private readonly taskSortSettings = new Map<string, TaskSortSettings>();
   private readonly taskSortWrites = new Map<string, Promise<void>>();
   private selectionGeneration: number = 0;
   private batchUndo: TaskBatchResult | undefined = undefined;
@@ -1006,13 +1007,30 @@ struct Index {
     return this.activeFilterId.length === 0 ? concreteProjectId(this.selectedView) : '';
   }
 
-  private taskSortKey(workspace: string, projectId: string): string {
-    return JSON.stringify([workspace, projectId]);
-  }
-
   private sameTaskSortView(workspace: string, projectId: string, generation: number): boolean {
     return workspace === this.homeWorkspace && projectId === this.taskOrderProjectId() &&
       generation === this.homeGeneration && generation === TaskRepository.shared().accountGeneration;
+  }
+
+  private projectedTaskSortMode(settings: TaskSortSettings): string {
+    if (this.activeFilterId.length > 0) {
+      return this.taskFilterCriteria.projectId === TASK_FILTER_ALL ? TaskSortMode.date : settings.mode;
+    }
+    const project = this.taskOrderProjectId();
+    if (project.length > 0) { return settings.effective(project); }
+    return this.selectedView.type === TaskView.all ? settings.mode : TaskSortMode.date;
+  }
+
+  private readTaskSortSettings(workspace: string, project: string): Promise<TaskSortSettings> {
+    const pending = this.taskSortReads.get(workspace);
+    if (pending !== undefined) { return pending; }
+    const read = AppPreferences.shared().getTaskSortSettings(workspace, project);
+    this.taskSortReads.set(workspace, read);
+    const release = (): void => {
+      if (this.taskSortReads.get(workspace) === read) { this.taskSortReads.delete(workspace); }
+    };
+    read.then(release, release);
+    return read;
   }
 
   private async loadTaskSortMode(generation: number): Promise<boolean> {
@@ -1020,28 +1038,40 @@ struct Index {
     const projectId = this.taskOrderProjectId();
     const workspace = this.homeWorkspace;
     if (!this.sameTaskSortView(workspace, projectId, generation)) { return false; }
-    if (projectId.length === 0) {
-      const changed = this.taskSortMode !== TaskSortMode.date;
-      this.taskSortMode = TaskSortMode.date;
-      return changed;
-    }
-    const key = this.taskSortKey(workspace, projectId);
-    let mode = this.taskSortModes.get(key);
-    if (mode === undefined) {
-      try {
-        mode = await AppPreferences.shared().getTaskSortMode(workspace, projectId);
-      } catch (_) {
-        console.warn('QH task sort preference read failed');
+    try {
+      const loaded = this.taskSortSettings.get(workspace) ??
+        await this.readTaskSortSettings(workspace, projectId);
+      if (revision !== this.taskSortReadRevision || !this.sameTaskSortView(workspace, projectId, generation)) {
         return false;
       }
-    }
-    if (revision !== this.taskSortReadRevision || !this.sameTaskSortView(workspace, projectId, generation)) {
+      const settings = loaded.needsMigration ? new TaskSortSettings(loaded.mode, loaded.manualProjects) : loaded;
+      this.taskSortSettings.set(workspace, settings);
+      if (loaded.needsMigration) {
+        this.writeTaskSortSettings(workspace, settings).catch(() => {
+          // Keep the old preferences available for retry on the next load.
+          if (this.taskSortSettings.get(workspace) === settings) { this.taskSortSettings.delete(workspace); }
+          console.warn('QH task sort preference migration will retry');
+        });
+      }
+      const mode = this.projectedTaskSortMode(settings);
+      const changed = this.taskSortMode !== mode;
+      this.taskSortMode = mode;
+      return changed;
+    } catch (_) {
+      console.warn('QH task sort preference read failed');
       return false;
     }
-    this.taskSortModes.set(key, mode);
-    const changed = this.taskSortMode !== mode;
-    this.taskSortMode = mode;
-    return changed;
+  }
+
+  private writeTaskSortSettings(workspace: string, settings: TaskSortSettings): Promise<void> {
+    const previous = this.taskSortWrites.get(workspace) ?? Promise.resolve();
+    const write = previous.catch(() => {}).then(() => AppPreferences.shared().setTaskSortSettings(workspace, settings));
+    this.taskSortWrites.set(workspace, write);
+    const release = (): void => {
+      if (this.taskSortWrites.get(workspace) === write) { this.taskSortWrites.delete(workspace); }
+    };
+    write.then(release, release);
+    return write;
   }
 
   private refreshTaskSortForView(): void {
@@ -1080,8 +1110,10 @@ struct Index {
       this.todayPlanDate === today) {
       addHandPickedTasks(data, projectedTasks, this.projects, this.todayPlan);
     }
-    if (this.taskOrderProjectId().length > 0) {
-      applyTaskListSort(data, this.taskSortMode);
+    const sortSettings = this.taskSortSettings.get(this.homeWorkspace);
+    if (sortSettings !== undefined) { this.taskSortMode = this.projectedTaskSortMode(sortSettings); }
+    if (this.selectedView.type === TaskView.all || this.taskOrderProjectId().length > 0) {
+      applyTaskListSort(data, this.taskSortMode, this.tasks);
     }
     this.viewData = data;
     this.reconcileTaskSelection();
@@ -1113,27 +1145,29 @@ struct Index {
     if (mode === undefined || projectId.length === 0 || !this.sameTaskSortView(workspace, projectId, generation)) {
       return;
     }
-    const key = this.taskSortKey(workspace, projectId);
-    if (this.taskSortModes.get(key) === mode) { return; }
-    ++this.taskSortReadRevision;
-    this.taskSortModes.set(key, mode);
-    this.taskSortMode = mode;
-    this.projectCurrentTaskView(todayIso());
-    const previous = this.taskSortWrites.get(key);
-    const write = (previous === undefined ? Promise.resolve() : previous.catch(() => {}))
-      .then(() => AppPreferences.shared().setTaskSortMode(workspace, projectId, mode));
-    this.taskSortWrites.set(key, write);
+    let applied: TaskSortSettings | undefined = undefined;
     try {
-      await write;
+      const read = this.taskSortSettings.get(workspace) ??
+        await this.readTaskSortSettings(workspace, projectId);
+      const current = this.taskSortSettings.get(workspace) ?? read;
+      if (current.effective(projectId) === mode && !current.needsMigration) { return; }
+      applied = current.withSelection(projectId, mode);
+      this.taskSortSettings.set(workspace, applied);
+      if (workspace === this.homeWorkspace && generation === this.homeGeneration &&
+        generation === TaskRepository.shared().accountGeneration) {
+        ++this.taskSortReadRevision;
+        this.taskSortMode = this.projectedTaskSortMode(applied);
+        this.projectCurrentTaskView(todayIso());
+      }
+      await this.writeTaskSortSettings(workspace, applied);
     } catch (_) {
-      if (this.taskSortWrites.get(key) !== write) { return; }
-      this.taskSortModes.delete(key);
-      if (this.sameTaskSortView(workspace, projectId, generation)) {
+      if (applied !== undefined && this.taskSortSettings.get(workspace) !== applied) { return; }
+      if (applied !== undefined) { this.taskSortSettings.delete(workspace); }
+      if (workspace === this.homeWorkspace && generation === this.homeGeneration &&
+        generation === TaskRepository.shared().accountGeneration) {
         this.showSnackbar('排序方式保存失败，请重试。', '');
         this.refreshTaskSortForView();
       }
-    } finally {
-      if (this.taskSortWrites.get(key) === write) { this.taskSortWrites.delete(key); }
     }
   }
 
@@ -1386,8 +1420,7 @@ struct Index {
     this.drawerOpen = false;
     this.headerMenuOpen = false;
     this.rememberTaskHome();
-    const key = this.taskSortKey(this.homeWorkspace, this.taskOrderProjectId());
-    this.taskSortMode = this.taskSortModes.get(key) ?? TaskSortMode.date;
+    this.taskSortMode = this.projectedTaskSortMode(this.taskSortSettings.get(this.homeWorkspace) ?? new TaskSortSettings());
     this.projectCurrentTaskView(todayIso());
     this.refreshTaskSortForView();
   }
@@ -2051,8 +2084,8 @@ struct Index {
     this.homeCategory = origin.categoryId;
     this.activeSection = origin.section;
     this.completedExpanded = origin.completedExpanded;
-    const key = this.taskSortKey(this.homeWorkspace, this.taskOrderProjectId());
-    this.taskSortMode = this.taskSortModes.get(key) ?? origin.sortMode;
+    const settings = this.taskSortSettings.get(this.homeWorkspace);
+    this.taskSortMode = settings ? this.projectedTaskSortMode(settings) : origin.sortMode;
     this.reconcileTaskFilter();
     this.projectCurrentTaskView(todayIso());
     this.taskViewScroller.scrollTo({ xOffset: 0, yOffset: origin.scrollOffset });
@@ -2130,7 +2163,9 @@ struct Index {
     this.drawerOpen = false;
     this.rememberTaskHome();
     this.persistTaskFilterState();
+    this.taskSortMode = this.projectedTaskSortMode(this.taskSortSettings.get(this.homeWorkspace) ?? new TaskSortSettings());
     this.projectCurrentTaskView(todayIso());
+    this.refreshTaskSortForView();
   }
 
   private async clearTaskFilter(): Promise<void> {

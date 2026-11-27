@@ -134,15 +134,17 @@ function compareIds(left: string, right: string): number {
   return left < right ? -1 : (left > right ? 1 : 0);
 }
 
-export function applyTaskListSort(data: TaskViewData, mode: string): void {
+export function applyTaskListSort(data: TaskViewData, mode: string, workspaceTasks: Task[] = []): void {
   if (mode === TaskSortMode.manual) {
     data.current = manualTaskOutline(data.current, data);
     data.completed = manualTaskOutline(data.completed, data);
   } else {
     const tasks = new Map<string, Task>();
     data.current.concat(data.completed).forEach((task: Task) => { tasks.set(task.id, task); });
+    workspaceTasks.forEach((task: Task) => { tasks.set(task.id, task); });
+    const isPinned = (task: Task): boolean => task.pinned || tasks.get(task.repeatSeriesId)?.pinned === true;
     const compare = (a: Task, b: Task): number => {
-      const pinned = Number(b.pinned) - Number(a.pinned);
+      const pinned = Number(isPinned(b)) - Number(isPinned(a));
       if (pinned !== 0) { return pinned; }
       const left = tasks.get(a.parentId) ?? a;
       const right = tasks.get(b.parentId) ?? b;

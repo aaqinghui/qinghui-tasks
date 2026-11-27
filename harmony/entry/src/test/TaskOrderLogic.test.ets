@@ -50,6 +50,19 @@ export default function taskOrderLogicTest() {
       expect(ids(ties.sort(compareTaskOrder))).assertEqual('legacy,A,a,😀,\uE000,e,é');
     });
 
+    it('sorts children and recurrence with workspace context excluded by the current filter', 0, () => {
+      const parent = orderedTask('parent'); parent.createdAt = 80;
+      const child = orderedTask('child'); child.parentId = parent.id; child.createdAt = 300;
+      const series = orderedTask('series'); series.pinned = true;
+      const occurrence = orderedTask('occurrence'); occurrence.repeatSeriesId = series.id;
+      const independent = orderedTask('independent'); independent.createdAt = 120;
+      const data = new TaskViewData(); data.current = [child, independent, occurrence];
+
+      applyTaskListSort(data, TaskSortMode.created, [parent, child, series, independent]);
+
+      expect(ids(data.current)).assertEqual('occurrence,independent,child');
+    });
+
     it('keepsPinParentAndCompletionGroups', 0, () => {
       const data = new TaskViewData();
       const pinned = orderedTask('pinned');
