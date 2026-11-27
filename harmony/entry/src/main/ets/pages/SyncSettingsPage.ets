@@ -63,7 +63,11 @@ export struct SyncSettingsPage {
   @Provider('qhAppearancePage') appearancePage: string = 'sync';
   @Param dark: boolean = false;
   @Param entry: string = 'sync';
-  @Local section: string = 'sync';
+  @Local section: string = '';
+  @Local sessionReady: boolean = false;
+  @Local sessionLoadFailed: boolean = false;
+  private mounted: boolean = false;
+  private sessionRead: number = 0;
   @Local siyuan: SiyuanConnection = new SiyuanConnection();
   @Event onClose: () => void = () => {};
   @Local account: SyncAccount | undefined = undefined;
@@ -97,6 +101,7 @@ export struct SyncSettingsPage {
   @Local backgroundSyncStatus: string = '';
 
   private readonly syncListener: SyncStatusListener = (outcome: SyncOutcome): void => {
+    if (!this.mounted) { return; }
     if (outcome.status !== SyncTaskStatus.running) {
       this.statusMessage = outcome.message;
       this.statusTone = this.toneForStatus(outcome.status);
@@ -106,6 +111,7 @@ export struct SyncSettingsPage {
       this.statusTone = 'primary';
     }
     if (outcome.status === SyncTaskStatus.authRequired) {
+      if (this.sessionReady) { this.sessionRead += 1; }
       this.authenticated = false;
       this.showAuthForm = true;
       this.recoveryHint = outcome.message;
@@ -117,49 +123,69 @@ export struct SyncSettingsPage {
   };
 
   aboutToAppear(): void {
+    this.mounted = true;
     this.section = this.entry;
     SyncEngine.shared().subscribe(this.syncListener);
     this.initialize();
   }
 
   aboutToDisappear(): void {
+    this.mounted = false;
+    this.sessionRead += 1;
     SyncEngine.shared().unsubscribe(this.syncListener);
   }
 
   private async initialize(): Promise<void> {
-    const hostContext = this.getUIContext().getHostContext();
-    if (hostContext !== undefined) {
-      try {
-        await SyncEngine.shared().initialize(hostContext as common.UIAbilityContext);
-      } catch (error) {
-        this.statusMessage = '账号与同步模块初始化失败，请重试。';
-        this.statusTone = 'danger';
+    const read = ++this.sessionRead;
+    this.sessionReady = false;
+    this.sessionLoadFailed = false;
+    try {
+      const hostContext = this.getUIContext().getHostContext();
+      if (hostContext === undefined) { throw new Error('Sync context is unavailable'); }
+      const engine = SyncEngine.shared();
+      const settings = HttpSettingsStore.shared();
+      await engine.initialize(hostContext as common.UIAbilityContext);
+      const server = await settings.getServerUrl();
+      const autoSync = await settings.getAutoSyncEnabled();
+      const state = await engine.accountState();
+      if (!this.mounted || read !== this.sessionRead) { return; }
+
+      this.serverUrl = server;
+      this.autoSyncEnabled = autoSync;
+      this.account = state.account;
+      this.authenticated = state.authenticated;
+      this.showAuthForm = !state.authenticated;
+      this.email = state.account?.email ?? '';
+      this.lastRevision = state.account?.revision ?? 0;
+      this.sessionReady = true;
+      this.reloadSiyuan();
+      this.loadLocalState();
+
+      // The persisted session determines the first frame. Network refresh follows it.
+      if (state.authenticated) {
+        const verified = await engine.restoreSession();
+        if (!this.mounted || read !== this.sessionRead || this.busy) { return; }
+        this.account = verified.account;
+        this.authenticated = verified.authenticated;
+        if (!verified.authenticated) { this.showAuthForm = true; }
+        if (verified.account !== undefined && !this.showAuthForm) { this.email = verified.account.email; }
+        this.recoveryHint = verified.tokenRecoveryError;
+        if (this.recoveryHint) {
+          this.statusMessage = this.recoveryHint;
+          this.statusTone = verified.authenticated ? 'warning' : 'danger';
+        }
+      }
+      await this.refreshBackgroundSyncStatus(this.authenticated);
+    } catch (error) {
+      if (!this.mounted || read !== this.sessionRead) { return; }
+      if (!this.sessionReady) {
+        this.sessionLoadFailed = true;
+        this.sessionReady = true;
+      } else {
+        this.statusMessage = '账号状态暂时无法刷新，请稍后重试。';
+        this.statusTone = 'warning';
       }
     }
-    const savedServer = await HttpSettingsStore.shared().getServerUrl();
-    if (savedServer.length > 0) {
-      this.serverUrl = savedServer;
-    }
-    this.autoSyncEnabled = await HttpSettingsStore.shared().getAutoSyncEnabled();
-    const state = await SyncEngine.shared().restoreSession();
-    this.account = state.account;
-    this.authenticated = state.authenticated;
-    this.showAuthForm = !state.authenticated;
-    this.reloadSiyuan();
-    this.recoveryHint = state.tokenRecoveryError;
-    if (state.account !== undefined) {
-      this.email = state.account.email;
-      this.lastRevision = state.account.revision;
-    }
-    if (state.tokenRecoveryError.length > 0) {
-      this.statusMessage = state.tokenRecoveryError;
-      this.statusTone = state.authenticated ? 'warning' : 'danger';
-    } else if (state.authenticated) {
-      this.statusMessage = '账号已恢复，可手动同步或按自动同步设置执行。';
-      this.statusTone = 'success';
-    }
-    await this.refreshBackgroundSyncStatus(state.authenticated);
-    await this.loadLocalState();
   }
 
   private async refreshBackgroundSyncStatus(authenticated: boolean): Promise<void> {
@@ -400,6 +426,7 @@ export struct SyncSettingsPage {
     if (errors.hasError()) {
       return;
     }
+    this.sessionRead += 1;
     this.busy = true;
     this.statusMessage = this.formMode === AuthFormMode.register
       ? '正在注册并准备同步…'
@@ -432,6 +459,7 @@ export struct SyncSettingsPage {
     if (input === undefined || this.busy) {
       return;
     }
+    this.sessionRead += 1;
     this.busy = true;
     this.statusMessage = '正在同步旧账号并切换…';
     this.statusTone = 'primary';
@@ -509,6 +537,7 @@ export struct SyncSettingsPage {
     if (this.busy) {
       return;
     }
+    this.sessionRead += 1;
     this.busy = true;
     this.statusMessage = '正在同步并退出…';
     this.statusTone = 'primary';
@@ -1215,27 +1244,51 @@ export struct SyncSettingsPage {
     }
   }
 
+  @Builder
+  accountContent() {
+    if (this.sessionReady) {
+      if (this.sessionLoadFailed) { this.sessionReadError() } else { this.accountFields() }
+    }
+  }
+
+  @Builder
+  syncContent() {
+    if (this.sessionReady) {
+      if (this.sessionLoadFailed) { this.sessionReadError() } else { this.syncFields() }
+    }
+  }
+
+  @Builder
+  sessionReadError() {
+    Text('账号与同步模块初始化失败，请重试。')
+      .width('100%').fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).highRed)
+  }
+
   build() {
     if (this.switchConfirmOpen || this.logoutConfirmOpen || this.backupConfirmOpen) {
       this.dialogs()
     } else if (this.section === 's3') {
       S3SettingsPage({ dark: this.dark, onClose: () => { this.closeSection(); } })
     } else if (this.section === 'account') {
-      QhFormHost({ presentation: 'dialog', page: 'account', title: '清辉服务器', dark: this.dark,
-        primaryLabel: this.showAuthForm ? (this.formMode === AuthFormMode.register ? '注册并同步' : '登录并同步') : '完成',
-        primaryEnabled: !this.busy && (!this.showAuthForm || !validateAuthForm(this.formMode, this.formInput()).hasError()),
+      QhFormHost({ presentation: 'dialog', page: 'account', title: '清辉服务器', dark: this.dark, ready: this.sessionReady,
+        primaryLabel: this.sessionLoadFailed ? '重试' : this.showAuthForm ? (this.formMode === AuthFormMode.register ? '注册并同步' : '登录并同步') : '完成',
+        primaryEnabled: this.sessionReady && (this.sessionLoadFailed || (!this.busy &&
+          (!this.showAuthForm || !validateAuthForm(this.formMode, this.formInput()).hasError()))),
         secondaryLabel: '取消', onPrimary: () => {
-          if (this.showAuthForm) { this.submitAuth(); } else { this.closeSection(); }
-        }, onDismiss: () => { this.closeSection(); }, body: () => { this.accountFields() } })
+          if (this.sessionLoadFailed) { this.initialize(); }
+          else if (this.showAuthForm) { this.submitAuth(); } else { this.closeSection(); }
+        }, onDismiss: () => { this.closeSection(); }, body: () => { this.accountContent() } })
     } else if (this.section === 'conflicts') {
       QhFormHost({ presentation: 'dialog', page: 'conflict', title: `同步冲突（${this.conflicts.length}）`, dark: this.dark,
         primaryLabel: '完成', secondaryLabel: '', onPrimary: () => { this.closeSection(); }, onDismiss: () => { this.closeSection(); },
         body: () => { this.conflictSection() } })
-    } else {
-      QhFormHost({ presentation: 'dialog', page: 'sync', title: '同步与备份', dark: this.dark, secondaryLabel: '关闭',
-        primaryLabel: this.busy || this.siyuan.busy ? '同步中…' : '保存并同步',
-        primaryEnabled: !this.busy && !this.siyuan.busy, onPrimary: () => { this.saveAndSync(); },
-        onDismiss: () => { this.closeSection(); }, body: () => { this.syncFields() } })
+    } else if (this.section === 'sync') {
+      QhFormHost({ presentation: 'dialog', page: 'sync', title: '同步与备份', dark: this.dark,
+        ready: this.sessionReady, secondaryLabel: '关闭',
+        primaryLabel: this.sessionLoadFailed ? '重试' : this.busy || this.siyuan.busy ? '同步中…' : '保存并同步',
+        primaryEnabled: this.sessionReady && (this.sessionLoadFailed || (!this.busy && !this.siyuan.busy)),
+        onPrimary: () => { if (this.sessionLoadFailed) { this.initialize(); } else { this.saveAndSync(); } },
+        onDismiss: () => { this.closeSection(); }, body: () => { this.syncContent() } })
     }
   }
 }
