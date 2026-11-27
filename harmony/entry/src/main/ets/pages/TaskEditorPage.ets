@@ -1085,9 +1085,12 @@ export struct TaskEditorPage {
     Stack({ alignContent: Alignment.Bottom }) {
       QhTaskDetailSheet({ dark: this.dark, closing: this.closing, onClosed: this.onClosed,
         editing: this.editing || this.advancedOpen, expanded: this.fullRead,
-        expandImmediately: this.advancedOpen || this.newDraft || this.hardwareEditing,
-        documentHeight: this.headHeight + this.bodyHeight + this.toolsHeight + (this.lastDirty ? this.saveHeight : 0),
-        allowExpansion: this.headerMenu.length === 0,
+        expandImmediately: this.advancedOpen || (this.newDraft && this.draftRequiresDiscard) ||
+          (this.hardwareEditing && !this.newDraft),
+        compactDraft: this.newDraft && !this.draftRequiresDiscard && !this.advancedOpen,
+        documentHeight: this.headHeight + this.bodyHeight + this.toolsHeight +
+          (this.editing || this.advancedOpen || this.lastDirty ? this.saveHeight : 0),
+        allowExpansion: !this.newDraft && this.headerMenu.length === 0,
         onBack: () => { this.back(); }, onScrollable: (full: boolean) => { this.fullRead = full; },
         content: () => { this.editorPanel() } })
       if (this.headerMenu) {

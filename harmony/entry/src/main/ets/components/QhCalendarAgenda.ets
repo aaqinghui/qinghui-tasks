@@ -88,6 +88,7 @@ export struct QhCalendarAgenda {
   @Event onSelectDate: (date: string) => void = (date: string) => {};
   @Event onAddTask: (date: string, time: string) => void =
     (date: string, time: string) => {};
+  @Event onAddSlot: (date: string, time: string) => void = (_date: string, _time: string) => {};
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
   @Event onOpenExternalEvent: (event: ExternalCalendarEvent) => void =
     (event: ExternalCalendarEvent) => {};
@@ -222,7 +223,7 @@ export struct QhCalendarAgenda {
   }
 
   private tapSlot(date: string, hour: number): void {
-    this.onAddTask(date, `${this.pad2(hour)}:00`);
+    this.onAddSlot(date, `${this.pad2(hour)}:00`);
   }
 
   private timelineId(): string {
@@ -874,6 +875,7 @@ export struct QhCalendarAgenda {
               .width('100%')
               .height(this.hourHeight())
               .border({ width: { bottom: QhBorder.hairline }, color: qhColors(this.dark).line })
+              .id(`agenda-slot-${day.date}-${this.pad2(hour)}`)
               .onClick(() => { this.tapSlot(day.date, hour); })
               .accessibilityText(`${day.date} ${this.pad2(hour)}点，${this.planningTarget !== undefined ? '安排任务' : '新建任务'}`)
           }, (hour: number) => `${day.date}-${hour}`)

@@ -78,6 +78,7 @@ import {
   countActiveTasks,
   countTodayTasks,
   formatLongDate,
+  makeNewTask,
   sortTasks,
   todayIso
 } from '../data/TaskLogic';
@@ -98,6 +99,7 @@ import {
   FutureTaskGroup,
   Task,
   TaskCategory,
+  TaskPriority,
   TaskProject,
   TaskTag,
   TaskView,
@@ -373,6 +375,7 @@ struct Index {
   @Local editorClosing: boolean = false;
   @Local editorTaskId: string = '';
   @Local editorDraftTask: Task | undefined = undefined;
+  @Local editorDraftRequiresDiscard: boolean = true;
   @Local editorAdvancedOpen: boolean = false;
   @Local editorDirty: boolean = false;
   @Local editorDiscardOpen: boolean = false;
@@ -1806,11 +1809,20 @@ struct Index {
 
   private openQuickAddEditor(task: Task): void {
     this.setQuickAddOpen(false);
+    this.openEditorDraft(task, true);
+  }
+
+  private openEditorDraft(task: Task, requiresDiscard: boolean): void {
     this.editorTaskId = '';
     this.editorDraftTask = task;
+    this.editorDraftRequiresDiscard = requiresDiscard;
     this.editorAdvancedOpen = false;
-    this.editorDirty = true;
+    this.editorDirty = requiresDiscard;
     this.editorOpen = true;
+  }
+
+  private openCalendarSlotEditor(date: string, time: string): void {
+    this.openEditorDraft(makeNewTask('', '', 'inbox', 'life', date, time, TaskPriority.none), false);
   }
 
   private closeEditor(): void {
@@ -2529,6 +2541,9 @@ struct Index {
         },
         onAddTask: (date: string, time: string) => {
           this.openQuickAdd(date, time);
+        },
+        onAddSlot: (date: string, time: string) => {
+          this.openCalendarSlotEditor(date, time);
         },
         onEditTask: (task: Task) => {
           this.openEditor(task);
@@ -3316,6 +3331,7 @@ struct Index {
           closing: this.editorClosing,
           onClosed: () => { this.finishEditorClose(); },
           draftTask: this.editorDraftTask,
+          draftRequiresDiscard: this.editorDraftRequiresDiscard,
           advancedOpen: this.editorAdvancedOpen,
           dark: this.dark,
           onClose: () => {

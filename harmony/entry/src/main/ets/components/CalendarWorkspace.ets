@@ -59,6 +59,7 @@ export struct CalendarWorkspace {
   @Event onOpenMonth: (month: string) => void = (month: string) => {};
   @Event onAddTask: (date: string, time: string) => void =
     (date: string, time: string) => {};
+  @Event onAddSlot: (date: string, time: string) => void = (_date: string, _time: string) => {};
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
   @Event onToggleTask: (task: Task) => void = (task: Task) => {};
   @Event onQuickActions: (task: Task) => void = (_task: Task) => {};
@@ -142,6 +143,7 @@ export struct CalendarWorkspace {
       onAddTask: (date: string, time: string) => {
         this.onAddTask(date, time);
       },
+      onAddSlot: this.onAddSlot,
       onEditTask: (task: Task) => {
         this.onEditTask(task);
       },

@@ -43,6 +43,12 @@ function task(
 
 export default function calendarViewLogicTest() {
   describe('CalendarViewLogic', () => {
+    it('starts a week on the ISO Monday across month and year boundaries', 0, () => {
+      const dates = calendarRangeDates('2026-11-30', CalendarViewMode.week);
+      expect(dates[0]).assertEqual('2026-11-30');
+      expect(dates[6]).assertEqual('2026-12-06');
+      expect(weekStart('2027-01-01')).assertEqual('2026-12-28');
+    });
     it('filters completed occurrences consistently in month, timeline and week list', 0, () => {
       const series = task('series', '重复任务', '2026-11-23', '09:00');
       series.repeatJson = buildRepeatConfig('daily', '2026-11-23', 1, [], 1, 'never', '', 1);

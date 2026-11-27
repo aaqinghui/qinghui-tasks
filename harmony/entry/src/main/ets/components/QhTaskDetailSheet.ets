@@ -24,6 +24,7 @@ export struct QhTaskDetailSheet {
   @Param documentHeight: number = 0;
   @Param expanded: boolean = false;
   @Param allowExpansion: boolean = true;
+  @Param compactDraft: boolean = false;
   @BuilderParam content: () => void;
   @Event onBack: () => void = () => {};
   @Event onClosed: () => void = () => {};
@@ -116,6 +117,7 @@ export struct QhTaskDetailSheet {
 
   private heightNow(): number {
     if (this.expandImmediately || this.expanded) { return this.available; }
+    if (this.compactDraft) { return Math.min(this.available * 0.95, this.chromeHeight + this.documentHeight); }
     if (this.editing) { return editSheetHeight(this.available, this.readTop, this.keyboardReveal); }
     return this.peek() + this.fraction * (this.available - this.peek());
   }
@@ -141,7 +143,7 @@ export struct QhTaskDetailSheet {
 
   private detailScrimAlpha(): number {
     const expansion = this.expanded || this.expandImmediately ? 1 :
-      (this.editing ? Math.max(this.fraction, this.keyboardReveal) : this.fraction);
+      (this.editing && !this.compactDraft ? Math.max(this.fraction, this.keyboardReveal) : this.fraction);
     return QhInteractionRules.taskDetailScrimAlpha(this.revealed ? 1 : 0, expansion);
   }
 
@@ -153,15 +155,15 @@ export struct QhTaskDetailSheet {
       Column() {
         Row() {
           Row().width(36).height(4).borderRadius(2).backgroundColor(qhColors(this.dark).muted)
-        }.width('100%').height(QhSpacing.lg).justifyContent(FlexAlign.Center)
-        .focusable(!this.expanded && !this.expandImmediately).defaultFocus(true)
+        }.width('100%').height(this.compactDraft ? 14 : QhSpacing.lg).justifyContent(FlexAlign.Center)
+        .focusable(this.allowExpansion && !this.expanded && !this.expandImmediately).defaultFocus(true)
         .onAreaChange((_old: Area, area: Area) => { this.chromeHeight = Number(area.height); })
         .onClick(() => {
           if (!this.allowExpansion) { return; }
           if (this.editing) { this.keyboardReveal = 1; }
           else if (!this.expanded && !this.expandImmediately) { this.settle(true); }
         })
-        .accessibilityLevel(this.expanded || this.expandImmediately ? 'no' : 'auto')
+        .accessibilityLevel(this.compactDraft || this.expanded || this.expandImmediately ? 'no' : 'auto')
         .accessibilityText(this.editing ? '全屏编辑任务' : '全屏展开任务详情')
         this.content()
       }.id('task-detail-panel').width('100%').height(this.available > 0 ? this.heightNow() : '78%')
@@ -171,8 +173,8 @@ export struct QhTaskDetailSheet {
       .translate({ y: this.revealed ? 0 : this.heightNow() })
       .opacity(this.available > 0 ? 1 : 0)
       .clip(true).backgroundColor(qhColors(this.dark).surface)
-      .borderRadius({ topLeft: this.expanded || this.editing ? 0 : qhRole('editor', 'sheet').radius,
-        topRight: this.expanded || this.editing ? 0 : qhRole('editor', 'sheet').radius })
+      .borderRadius({ topLeft: this.expanded || (this.editing && !this.compactDraft) ? 0 : qhRole('editor', 'sheet').radius,
+        topRight: this.expanded || (this.editing && !this.compactDraft) ? 0 : qhRole('editor', 'sheet').radius })
       .parallelGesture(PanGesture({ direction: PanDirection.Vertical, distance: 4 })
         .onActionStart(() => { this.start(); })
         .onActionUpdate((event: GestureEvent) => { this.move(event.offsetY); })

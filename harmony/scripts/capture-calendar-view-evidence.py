@@ -6,6 +6,7 @@ from __future__ import annotations
 import importlib.util
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import time
@@ -202,26 +203,105 @@ def capture_cross_day() -> None:
         os.environ["QH_HDC_TARGET"] = original_target
 
 
+def slot_node(tree: dict, slot_id: str) -> dict | None:
+    for node in base.all_nodes(tree):
+        attributes = node.get("attributes", {})
+        if attributes.get("visible") != "false" and slot_id in (attributes.get("id"), attributes.get("key")):
+            return node
+    return None
+
+
+def box(node: dict) -> tuple[int, int, int, int]:
+    return tuple(map(int, re.findall(r"-?[0-9]+", node["attributes"]["bounds"])))
+
+
+def find_available_hour(iso_date: str, hour: int) -> dict:
+    slot_id = f"agenda-slot-{iso_date}-{hour:02d}"
+    for _ in range(8):
+        tree = base.dump_layout()
+        grid = slot_node(tree, "qh-planning-grid-1")
+        if grid is None:
+            raise AssertionError("day timeline is missing")
+        left, top, right, bottom = box(grid)
+        visible_hours = []
+        for current in range(24):
+            node = slot_node(grid, f"agenda-slot-{iso_date}-{current:02d}")
+            if node is None:
+                continue
+            x1, y1, x2, y2 = box(node)
+            if x2 > x1 and y2 > y1 and top < (y1 + y2) / 2 < bottom:
+                visible_hours.append(current)
+                if current == hour:
+                    return node
+        if not visible_hours:
+            raise AssertionError("no visible hour is exposed by the day timeline")
+        direction = 1 if hour < min(visible_hours) else -1
+        x = (left + right) // 2
+        start_y = int(top + (bottom - top) * (.28 if direction > 0 else .72))
+        end_y = int(top + (bottom - top) * (.72 if direction > 0 else .28))
+        base.hdc("shell", "uitest", "uiInput", "swipe", str(x), str(start_y), str(x), str(end_y), "650")
+        base.wait(0.45)
+    raise AssertionError(f"cannot reach {slot_id}")
+
+
+def go_to_today_day_timeline() -> str:
+    base.click_label("qh-calendar-menu")
+    base.click_label("视图与显示")
+    base.click_label("日视图")
+    base.wait_label("qh-planning-grid-1")
+    base.click_label("qh-calendar-menu")
+    base.click_label("回到今天")
+    grid = base.wait_label("qh-planning-grid-1")
+    for node in base.all_nodes(grid):
+        attributes = node.get("attributes", {})
+        slot_id = attributes.get("id") or attributes.get("key") or ""
+        if match := re.fullmatch(r"agenda-slot-([0-9]{4}-[0-9]{2}-[0-9]{2})-[0-9]{2}", slot_id):
+            return match[1]
+    raise AssertionError("today's timeline did not expose a date")
+
+
+def check_blank_slot_editor(capture_editor=False) -> None:
+    iso_date = go_to_today_day_timeline()
+    hour = 13  # The calendar fixture has no event at this hour.
+    slot_id = f"agenda-slot-{iso_date}-{hour:02d}"
+    before = find_available_hour(iso_date, hour)
+    original_bounds = box(before)
+    base.click_point(*base.bounds_center(before["attributes"]["bounds"]))
+    base.wait_label("task-detail-panel")
+    if base.find_label("快速录入") is not None:
+        raise AssertionError("blank time slot opened quick entry instead of the full editor")
+    if capture_editor:
+        capture("blank-slot-create-light")
+    base.click_label("editor-schedule-trigger")
+    sheet = base.wait_label("qh-sheet-panel")
+    if base.find_label(f"{hour:02d}:00", sheet) is None:
+        raise AssertionError(f"slot editor did not prefill {hour:02d}:00")
+    base.click_label("时间段")
+    sheet = base.wait_label("qh-sheet-panel")
+    if base.find_label(iso_date, sheet) is None:
+        raise AssertionError(f"slot editor did not prefill {iso_date}")
+    base.key_back()
+    base.wait_label("editor-schedule-trigger")
+    base.key_back()
+
+    deadline = time.monotonic() + 8
+    while time.monotonic() < deadline:
+        tree = base.dump_layout()
+        if base.find_label("放弃修改", tree):
+            raise AssertionError("the unchanged slot draft requested discard confirmation")
+        grid = slot_node(tree, "qh-planning-grid-1")
+        after = slot_node(grid, slot_id) if grid else None
+        if after and slot_node(tree, "task-detail-panel") is None:
+            if any(abs(first - second) > 3 for first, second in zip(original_bounds, box(after))):
+                raise AssertionError("returning from the slot editor changed the timeline scroll position")
+            return
+        base.wait(0.25)
+    raise AssertionError("unchanged slot draft did not return to the timeline")
+
+
 def capture_blank_slot() -> None:
     open_calendar()
-    click_view("日")
-    wait_subtitle("日 ·")
-    reset_today()
-    base.wait(1.5)
-    opened = False
-    for y in [2050, 2100, 2000]:
-        base.click_point(600, y)
-        if base.find_label("快速录入") is not None:
-            opened = True
-            break
-        base.wait(0.4)
-    if not opened:
-        raise AssertionError("blank time slot did not open quick add")
-    labels = [base.node_label(node) for node in base.all_nodes(base.dump_layout())]
-    if "13:00" not in labels:
-        print(f"warning: expected 13:00 chip, visible labels include {labels[-12:]}")
-    capture("blank-slot-create-light")
-    base.key_back()
+    check_blank_slot_editor(capture_editor=True)
 
 
 def capture_dark() -> None:

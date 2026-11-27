@@ -158,7 +158,7 @@ export function shiftSelectedDateMonth(isoDate: string, delta: number): string {
 
 export function weekdayMondayFirst(isoDate: string): number {
   const date = new Date(`${isoDate}T12:00:00Z`);
-  const sundayFirst = date.getDay();
+  const sundayFirst = date.getUTCDay();
   return (sundayFirst + 6) % 7;
 }
 
