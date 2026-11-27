@@ -230,7 +230,7 @@ export struct QhFieldMenuOverlay {
           if (!this.opensAbove) { this.menu() }
         }.width('100%').height(this.afterHeader)
       }
-    }.width('100%').height('100%').hitTestBehavior(HitTestMode.Transparent)
+    }.width('100%').height('100%').hitTestBehavior(HitTestMode.None)
   }
 }
 

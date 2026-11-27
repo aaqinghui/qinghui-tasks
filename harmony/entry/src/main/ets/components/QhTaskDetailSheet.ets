@@ -23,6 +23,7 @@ export struct QhTaskDetailSheet {
   @Param expandImmediately: boolean = false;
   @Param documentHeight: number = 0;
   @Param expanded: boolean = false;
+  @Param allowExpansion: boolean = true;
   @BuilderParam content: () => void;
   @Event onBack: () => void = () => {};
   @Event onClosed: () => void = () => {};
@@ -126,7 +127,7 @@ export struct QhTaskDetailSheet {
   }
 
   private start(): void {
-    this.dragging = !this.editing && !this.expanded && !this.expandImmediately && !this.closing;
+    this.dragging = this.allowExpansion && !this.editing && !this.expanded && !this.expandImmediately && !this.closing;
     if (this.dragging) { this.motion.cancel(); }
     this.startHeight = this.heightNow();
   }
@@ -156,6 +157,7 @@ export struct QhTaskDetailSheet {
         .focusable(!this.expanded && !this.expandImmediately).defaultFocus(true)
         .onAreaChange((_old: Area, area: Area) => { this.chromeHeight = Number(area.height); })
         .onClick(() => {
+          if (!this.allowExpansion) { return; }
           if (this.editing) { this.keyboardReveal = 1; }
           else if (!this.expanded && !this.expandImmediately) { this.settle(true); }
         })

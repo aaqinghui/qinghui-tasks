@@ -66,6 +66,7 @@ export struct TaskEditorPage {
   @Provider('qhAppearancePage') appearancePage: string = 'editor';
   @Param taskId: string = '';
   @Param draftTask: Task | undefined = undefined;
+  @Param draftRequiresDiscard: boolean = true;
   @Param advancedOpen: boolean = false;
   @Param closing: boolean = false;
   @Param dark: boolean = false;
@@ -173,11 +174,16 @@ export struct TaskEditorPage {
     ]);
   }
 
+  private hasUnsavedChanges(): boolean {
+    return (this.newDraft && this.draftRequiresDiscard) ||
+      (this.loaded && this.signature() !== this.baselineSignature);
+  }
+
   private notifyDirty(): void {
     if (!this.loaded || this.baselineSignature.length === 0) {
       return;
     }
-    const dirty = this.newDraft || this.signature() !== this.baselineSignature;
+    const dirty = this.hasUnsavedChanges();
     if (dirty !== this.lastDirty) {
       this.lastDirty = dirty;
       this.onDirtyChange(dirty);
@@ -354,7 +360,7 @@ export struct TaskEditorPage {
 
   private requestDismiss(): void {
     if (this.saving || this.closing) { return; }
-    if (this.newDraft || (this.loaded && this.signature() !== this.baselineSignature)) {
+    if (this.hasUnsavedChanges()) {
       this.showDiscardDialog = true;
     } else {
       this.onClose();
@@ -1081,6 +1087,7 @@ export struct TaskEditorPage {
         editing: this.editing || this.advancedOpen, expanded: this.fullRead,
         expandImmediately: this.advancedOpen || this.newDraft || this.hardwareEditing,
         documentHeight: this.headHeight + this.bodyHeight + this.toolsHeight + (this.lastDirty ? this.saveHeight : 0),
+        allowExpansion: this.headerMenu.length === 0,
         onBack: () => { this.back(); }, onScrollable: (full: boolean) => { this.fullRead = full; },
         content: () => { this.editorPanel() } })
       if (this.headerMenu) {
