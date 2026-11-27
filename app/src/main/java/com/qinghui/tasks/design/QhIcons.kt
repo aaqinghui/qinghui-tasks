@@ -63,6 +63,8 @@ internal object QhIcons {
         val TaskAlt: ImageVector = QhTaskAlt
         val Today: ImageVector = QhToday
         val Tune: ImageVector = QhTune
+        val Visibility: ImageVector = QhVisibility
+        val VisibilityOff: ImageVector = QhVisibilityOff
     }
 
     object Outlined {
@@ -176,4 +178,12 @@ private val QhToday = qhStrokeIcon(
 private val QhTune = qhStrokeIcon(
     "tune",
     "M4 6h5M11 6h9M4 12h9M17 12h3M4 18h3M11 18h9M9 3v6M15 9v6M7 15v6",
+)
+private val QhVisibility = qhStrokeIcon(
+    "visibility",
+    "M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6S2.5 12 2.5 12M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6",
+)
+private val QhVisibilityOff = qhStrokeIcon(
+    "visibility_off",
+    "M3 3l18 18M10.6 10.7a2 2 0 0 0 2.7 2.7M9.9 5.2A10.8 10.8 0 0 1 12 5c6 0 9.5 7 9.5 7a17 17 0 0 1-2.2 3.2M6.2 6.3C3.9 8 2.5 12 2.5 12s3.5 7 9.5 7c1.2 0 2.3-.3 3.4-.7",
 )

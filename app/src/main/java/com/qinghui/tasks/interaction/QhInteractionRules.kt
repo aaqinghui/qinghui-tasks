@@ -66,6 +66,9 @@ internal object QhInteractionRules {
         else -> route
     }
 
+    fun completedInCurrentWeek(timestampMillis: Long, weekStartMillis: Long): Boolean =
+        timestampMillis >= weekStartMillis
+
     fun scheduleEndAfterStart(previousStart: String, previousEnd: String, nextStart: String): String =
         if ((moveSameDayEndWithStart && previousStart == previousEnd) || previousEnd < nextStart) nextStart else previousEnd
 

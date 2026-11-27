@@ -8,9 +8,12 @@ import com.qinghui.tasks.appearance.qhStyle
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -67,7 +70,11 @@ internal data class ExternalCalendarDraft(
     val password: String,
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val externalCalendarColors = listOf(
+    "#5479D4", "#61B69E", "#E26D68", "#E3A645", "#8A6FD1", "#27AE60",
+)
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun ExternalCalendarScreen(
     subscriptions: List<ExternalCalendarSubscription>,
@@ -77,9 +84,11 @@ internal fun ExternalCalendarScreen(
     onAdd: (ExternalCalendarDraft) -> Unit,
     onDelete: (ExternalCalendarSubscription) -> Unit,
     onRefresh: (ExternalCalendarSubscription) -> Unit,
+    onUpdateColor: (ExternalCalendarSubscription, String) -> Unit,
 ) = QhAppearanceScene("external") {
     var showAdd by rememberSaveable { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<ExternalCalendarSubscription?>(null) }
+    var editingColor by remember { mutableStateOf<ExternalCalendarSubscription?>(null) }
     val order = qhOrder("external", listOf("detail", "subscriptions"))
     val card = qhStyle(QhRole.Card)
     Scaffold(
@@ -168,6 +177,7 @@ internal fun ExternalCalendarScreen(
                             subscription = subscription,
                             syncing = syncing,
                             onRefresh = { onRefresh(subscription) },
+                            onEditColor = { editingColor = subscription },
                             onDelete = { pendingDelete = subscription },
                         )
                     }
@@ -203,6 +213,64 @@ internal fun ExternalCalendarScreen(
             },
         )
     }
+    val colorTarget = editingColor
+    if (colorTarget != null) {
+        ExternalCalendarColorDialog(
+            subscription = colorTarget,
+            syncing = syncing,
+            onDismiss = { editingColor = null },
+            onUpdateColor = { color ->
+                editingColor = null
+                onUpdateColor(colorTarget, color)
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ExternalCalendarColorDialog(
+    subscription: ExternalCalendarSubscription,
+    syncing: Boolean,
+    onDismiss: () -> Unit,
+    onUpdateColor: (String) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("编辑日历颜色") },
+        text = {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                externalCalendarColors.forEach { color ->
+                    val selected = subscription.color.equals(color, ignoreCase = true)
+                    Box(
+                        Modifier.size(48.dp)
+                            .clickable(enabled = !syncing) { onUpdateColor(color) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            Modifier.size(44.dp).clip(CircleShape)
+                                .background(runCatching { Color(android.graphics.Color.parseColor(color)) }
+                                    .getOrDefault(Blue)),
+                        )
+                        if (selected) {
+                            Icon(
+                                Icons.Filled.Check,
+                                contentDescription = "已选择",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !syncing, onClick = onDismiss) { Text("取消") }
+        },
+    )
 }
 
 @Composable
@@ -280,6 +348,7 @@ private fun ExternalCalendarCard(
     subscription: ExternalCalendarSubscription,
     syncing: Boolean,
     onRefresh: () -> Unit,
+    onEditColor: () -> Unit,
     onDelete: () -> Unit,
 ) {
     Surface(
@@ -306,6 +375,9 @@ private fun ExternalCalendarCard(
                         color = MutedStrong,
                         fontSize = 12.sp,
                     )
+                }
+                IconButton(enabled = !syncing, onClick = onEditColor) {
+                    Icon(Icons.Filled.Edit, contentDescription = "编辑订阅颜色")
                 }
                 IconButton(enabled = !syncing, onClick = onRefresh) {
                     Icon(Icons.Filled.Refresh, contentDescription = "立即刷新")
@@ -395,6 +467,7 @@ private fun AddExternalCalendarDialog(
     var url by rememberSaveable { mutableStateOf("") }
     var username by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
+    var showPassword by rememberSaveable { mutableStateOf(false) }
     val validUrl = url.trim().let {
         it.startsWith("https://") || it.startsWith("http://") || it.startsWith("webcal://")
     }
@@ -444,7 +517,19 @@ private fun AddExternalCalendarDialog(
                     onValueChange = { password = it },
                     label = { Text(if (kind == "caldav") "密码 / 应用专用密码" else "密码（可选）") },
                     singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { showPassword = !showPassword }) {
+                            Icon(
+                                if (showPassword) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                contentDescription = if (showPassword) "隐藏密码" else "显示密码",
+                            )
+                        }
+                    },
+                    visualTransformation = if (showPassword) {
+                        androidx.compose.ui.text.input.VisualTransformation.None
+                    } else {
+                        PasswordVisualTransformation()
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(

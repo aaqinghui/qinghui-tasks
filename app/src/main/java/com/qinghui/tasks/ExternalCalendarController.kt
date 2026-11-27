@@ -167,6 +167,31 @@ internal class ExternalCalendarController(context: Context) {
         }
     }
 
+    fun updateColor(subscription: ExternalCalendarSubscription, color: String) {
+        if (mutableState.value.syncing) return
+        mutableState.update { it.copy(syncing = true) }
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val client = ExternalCalendarSyncClient(appContext)
+                    client.updateSubscriptionColor(subscription.id, color)
+                    client.syncAll()
+                }
+                refresh()
+                mutableEvents.emit(ExternalCalendarUiEvent.Message("外部日历颜色已更新"))
+            } catch (error: Exception) {
+                mutableEvents.emit(
+                    ExternalCalendarUiEvent.Message(
+                        "颜色更新失败：${error.message ?: "请稍后重试"}",
+                        long = true,
+                    ),
+                )
+            } finally {
+                mutableState.update { it.copy(syncing = false) }
+            }
+        }
+    }
+
     fun close() {
         scope.cancel()
         runCatching { store.close() }

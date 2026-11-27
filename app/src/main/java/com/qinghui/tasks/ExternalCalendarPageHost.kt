@@ -19,6 +19,7 @@ internal fun ExternalCalendarPageHost(
         onAdd = controller::add,
         onDelete = controller::delete,
         onRefresh = controller::refreshSubscription,
+        onUpdateColor = controller::updateColor,
     )
 }
 

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
@@ -455,7 +456,6 @@ private fun QhCalendarTimeline(
                     val (allDayTasks, timedTasks) = remember(dateTasks, dateText) {
                         dateTasks.partition { it.scheduleTime.isBlank() || it.scheduleDate != dateText }
                     }
-                    val timedByHour = remember(timedTasks) { timedTasks.groupBy { it.scheduleTime.substringBefore(':').toIntOrNull() } }
                     val columnModifier = if (fitColumns) Modifier.weight(1f) else Modifier.width(columnWidth)
                     Column(columnModifier.drawBehind {
                         val width = QhBorder.hairline.toPx()
@@ -490,33 +490,45 @@ private fun QhCalendarTimeline(
                                 Text("+$hiddenAllDayCount", color = Muted, style = MaterialTheme.typography.labelSmall)
                             }
                         }
-                        Column(
-                            Modifier.fillMaxWidth().then(if (onDrop == null) Modifier else Modifier.onGloballyPositioned {
-                                drop.columns[date] = TimelineColumn(it.positionInRoot(), it.size.width, with(density) { hourHeight.toPx() }, hours)
-                            }),
+                        Box(
+                            Modifier.fillMaxWidth().height(hourHeight * hours.count())
+                                .then(if (onDrop == null) Modifier else Modifier.onGloballyPositioned {
+                                    drop.columns[date] = TimelineColumn(
+                                        it.positionInRoot(),
+                                        it.size.width,
+                                        with(density) { hourHeight.toPx() },
+                                        hours,
+                                    )
+                                }),
                         ) {
-                        hours.forEach { hour ->
-                            val hourTasks = timedByHour[hour].orEmpty()
-                            Box(
-                                Modifier.fillMaxWidth().height(hourHeight)
-                                    .testTag("agenda-slot-$dateText-%02d".format(hour))
-                                    .timelineRowDivider(timelineLine)
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null,
-                                    ) { onAddSlot(dateText, "%02d:00".format(hour)) },
-                                contentAlignment = Alignment.TopStart,
-                            ) {
-                                Column(
-                                    Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                                ) {
-                                    hourTasks.take(2).forEach { task ->
-                                        QhCalendarTaskChip(task, largeFont, onTaskClick, drag, onDrop)
-                                    }
+                            Column(Modifier.fillMaxSize()) {
+                                hours.forEach { hour ->
+                                    Box(
+                                        Modifier.fillMaxWidth().height(hourHeight)
+                                            .testTag("agenda-slot-$dateText-%02d".format(hour))
+                                            .timelineRowDivider(timelineLine)
+                                            .clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null,
+                                            ) { onAddSlot(dateText, "%02d:00".format(hour)) },
+                                    )
                                 }
                             }
-                        }
+                            timedTasks.forEach { task ->
+                                timedTaskWindow(task, hours.first, hours.last)?.let { window ->
+                                    QhCalendarTaskChip(
+                                        task = task,
+                                        largeFont = largeFont,
+                                        onClick = onTaskClick,
+                                        drag = drag,
+                                        onDrop = onDrop,
+                                        modifier = Modifier
+                                            .padding(horizontal = 4.dp)
+                                            .offset(y = hourHeight * window.startWithinRange / 60f)
+                                            .height(hourHeight * window.duration / 60f),
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -549,6 +561,7 @@ private fun QhCalendarTaskChip(
     onClick: (Task) -> Unit,
     drag: PlanningDrag,
     onDrop: ((Task, Offset) -> Unit)?,
+    modifier: Modifier = Modifier,
 ) {
     val external = isExternalCalendarTask(task)
     val color = if (external) Blue else when (task.priority) {
@@ -563,7 +576,7 @@ private fun QhCalendarTaskChip(
     val background = tint.copy(alpha = 0.14f).compositeOver(Surface)
     Text(
         task.title,
-        modifier = Modifier.fillMaxWidth().clip(shape)
+        modifier = modifier.fillMaxWidth().clip(shape)
             .testTag("timeline-task-${task.id}")
             .planningDrag(task, drag, onDrop.takeUnless { external })
             .background(background)
@@ -579,6 +592,42 @@ private fun QhCalendarTaskChip(
         lineHeight = if (largeFont) 16.sp else 13.sp,
         maxLines = if (largeFont) 4 else 1,
         overflow = if (largeFont) TextOverflow.Clip else TextOverflow.Ellipsis,
+    )
+}
+
+internal data class TimedTaskWindow(
+    val startWithinRange: Int,
+    val duration: Int,
+)
+
+internal fun timedTaskWindow(
+    task: Task,
+    firstHour: Int,
+    lastHour: Int,
+): TimedTaskWindow? {
+    fun minutes(value: String): Int? {
+        val parts = value.split(':')
+        if (parts.size != 2) return null
+        val hour = parts[0].toIntOrNull() ?: return null
+        val minute = parts[1].toIntOrNull() ?: return null
+        if (hour !in 0..23 || minute !in 0..59) return null
+        return hour * 60 + minute
+    }
+
+    val start = minutes(task.scheduleTime) ?: return null
+    val parsedEnd = minutes(task.endTime)
+    val end = when {
+        parsedEnd != null && parsedEnd > start -> parsedEnd
+        else -> minOf(24 * 60, start + 30)
+    }
+    val rangeStart = firstHour * 60
+    val rangeEnd = (lastHour + 1) * 60
+    val visibleStart = maxOf(start, rangeStart)
+    val visibleEnd = minOf(end, rangeEnd)
+    if (visibleEnd <= visibleStart) return null
+    return TimedTaskWindow(
+        startWithinRange = visibleStart - rangeStart,
+        duration = visibleEnd - visibleStart,
     )
 }
 

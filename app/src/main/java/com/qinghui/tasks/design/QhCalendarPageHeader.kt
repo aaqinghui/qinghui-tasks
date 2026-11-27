@@ -83,8 +83,8 @@ internal fun QhCalendarPageHeader(
                     modifier = Modifier.weight(1f),
                     color = qhTopTitleColor(),
                     style = MaterialTheme.typography.headlineSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    maxLines = if (calendarViewMode == CalendarViewMode.Week) 2 else 1,
+                    overflow = TextOverflow.Clip,
                     textAlign = qhTopTitleAlign(),
                 )
                 QhIconButton(onClick = onNext, enabled = !searchOpen) {
@@ -148,8 +148,8 @@ internal fun QhCalendarPageHeader(
                         modifier = Modifier.fillMaxWidth(),
                         textAlign = qhTopTitleAlign(),
                         style = MaterialTheme.typography.headlineSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        maxLines = if (calendarViewMode == CalendarViewMode.Week) 2 else 1,
+                        overflow = TextOverflow.Clip,
                     )
                     if (inlineSummary) Text(
                         subtitle,

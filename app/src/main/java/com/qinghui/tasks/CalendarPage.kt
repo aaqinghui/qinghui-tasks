@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import com.qinghui.tasks.design.QhIcons as Icons
 import com.qinghui.tasks.design.QhCalendarAgenda
 import com.qinghui.tasks.design.QhCalendarDateStrip
+import com.qinghui.tasks.design.QhCalendarListView
 import com.qinghui.tasks.design.QhCalendarMonthPager
 import com.qinghui.tasks.design.QhCalendarYearView
 import com.qinghui.tasks.design.QhTaskRow
@@ -227,6 +228,21 @@ internal fun CalendarPageContent(
                 val agendaMode = calendarViewMode == CalendarViewMode.List ||
                     (calendarViewMode == CalendarViewMode.Week && !calendarWeekGrid) ||
                     query.isNotBlank()
+                if (agendaMode) {
+                    QhCalendarListView(
+                        tasks = currentTasks,
+                        rangeStart = calendarRange.first,
+                        selectedDate = selectedDate,
+                        categories = categories,
+                        projects = projects,
+                        kanbanStatuses = kanbanStatuses,
+                        completedMode = completedMode,
+                        onTaskToggle = onTaskToggle,
+                        onTaskEdit = onTaskEdit,
+                        onTaskQuickActions = onTaskQuickActions,
+                        onSkipOccurrence = onSkipOccurrence,
+                    )
+                } else {
                 val (active, completed, counts) = remember(currentTasks, calendarRange.first) {
                     val activeTasks = currentTasks.filterNot { it.completed }.sortedWith(
                         compareByDescending<Task> { it.pinned }
@@ -314,11 +330,12 @@ internal fun CalendarPageContent(
                         }
                     }
                 }
+                }
             }
             }
         }
     }
 }
 
-private fun calendarAgendaDate(task: Task, rangeStart: LocalDate): LocalDate? =
+internal fun calendarAgendaDate(task: Task, rangeStart: LocalDate): LocalDate? =
     calendarTaskStart(task)?.let { if (it.isBefore(rangeStart)) rangeStart else it }

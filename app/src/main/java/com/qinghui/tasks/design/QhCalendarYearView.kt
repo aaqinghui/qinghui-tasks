@@ -1,22 +1,19 @@
 package com.qinghui.tasks.design
 
 import com.qinghui.tasks.appearance.qhYearColumns
-import com.qinghui.tasks.appearance.QhLayout
 import com.qinghui.tasks.appearance.QhRole
-import com.qinghui.tasks.appearance.qhLayout
 import com.qinghui.tasks.appearance.qhStyle
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -71,64 +68,91 @@ internal fun QhCalendarYearView(
     val projection = remember(year, tasks) { projectYear(year, tasks) }
     val largeFont = LocalDensity.current.fontScale >= 1.5f
     val dateStyle = qhStyle(QhRole.Date)
-    val left = qhLayout(QhLayout.Month) == "left"
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(qhYearColumns()),
-        modifier = modifier.fillMaxSize().testTag("calendar-year-view"),
-        contentPadding = PaddingValues(horizontal = 13.dp, vertical = dateStyle.space(7.dp)),
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp),
+    val columns = qhYearColumns()
+    val months = (1..12).toList()
+    Column(
+        modifier = modifier.fillMaxSize().testTag("calendar-year-view")
+            .padding(horizontal = 8.dp, vertical = QhSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(QhSpacing.xs),
     ) {
-        items((1..12).toList(), key = { it }) { month ->
-            val monthValue = YearMonth.of(year, month)
-            val selectedMonth = selected.year == year && selected.monthValue == month
-            val monthBackground = if (selectedMonth) dateStyle.accent?.soft ?: BlueSoft else QinghuiSurface
-            val shape = dateStyle.shape(QhRadius.button)
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("calendar-year-month-$month")
-                    .semantics {
-                        contentDescription = "${year}年${month}月，${projection.monthCounts[month]} 项"
-                        this.selected = selectedMonth
-                    }
-                    .qhKeyboardFocusRing(shape, monthBackground)
-                    .clickable(role = Role.Button) {
-                        onSelectMonth(
-                            monthValue.atDay(
-                                selected.dayOfMonth.coerceAtMost(monthValue.lengthOfMonth()),
-                            ).toString(),
-                        )
-                    },
-                color = monthBackground,
-                shape = shape,
-                tonalElevation = 0.dp,
+        for (row in months.chunked(columns)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs),
             ) {
-                Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = dateStyle.space(7.dp)),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                    horizontalAlignment = if (left) androidx.compose.ui.Alignment.Start else androidx.compose.ui.Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        "${month}月",
-                        color = if (selectedMonth) qhReadableContentColor(dateStyle.accent?.emphasis ?: Blue, monthBackground) else Ink,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        "${projection.monthCounts[month]} 项",
-                        color = if (selectedMonth) qhReadableContentColor(dateStyle.accent?.emphasis ?: Blue, monthBackground) else MutedStrong,
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1,
-                    )
-                    QhYearMonthDots(
-                        month = monthValue,
-                        selectedDate = selected.takeIf { selectedMonth },
-                        dayTaskCounts = projection.dayTaskCounts,
-                        modifier = Modifier.fillMaxWidth().height(if (largeFont) 34.dp else 25.dp),
-                    )
+                for (month in row) {
+                    val monthValue = YearMonth.of(year, month)
+                    val selectedMonth = selected.year == year && selected.monthValue == month
+                    val monthBackground = if (selectedMonth) {
+                        dateStyle.accent?.soft ?: BlueSoft
+                    } else {
+                        QinghuiSurface
+                    }
+                    val shape = dateStyle.shape(QhRadius.button)
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .testTag("calendar-year-month-$month")
+                            .semantics {
+                                contentDescription = "${year}年${month}月，${projection.monthCounts[month]} 项"
+                                this.selected = selectedMonth
+                            }
+                            .qhKeyboardFocusRing(shape, monthBackground)
+                            .clickable(role = Role.Button) {
+                                onSelectMonth(
+                                    monthValue.atDay(
+                                        selected.dayOfMonth.coerceAtMost(monthValue.lengthOfMonth()),
+                                    ).toString(),
+                                )
+                            },
+                        color = monthBackground,
+                        shape = shape,
+                        tonalElevation = 0.dp,
+                    ) {
+                        Column(
+                            Modifier.fillMaxSize().padding(
+                                horizontal = 8.dp,
+                                vertical = dateStyle.space(7.dp),
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                            horizontalAlignment = androidx.compose.ui.Alignment.Start,
+                        ) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                Text(
+                                    "${month}月",
+                                    modifier = Modifier.weight(1f),
+                                    color = if (selectedMonth) qhReadableContentColor(
+                                        dateStyle.accent?.emphasis ?: Blue,
+                                        monthBackground,
+                                    ) else Ink,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    projection.monthCounts[month].toString(),
+                                    color = if (selectedMonth) qhReadableContentColor(
+                                        dateStyle.accent?.emphasis ?: Blue,
+                                        monthBackground,
+                                    ) else MutedStrong,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                )
+                            }
+                            QhYearMonthDots(
+                                month = monthValue,
+                                selectedDate = selected.takeIf { selectedMonth },
+                                dayTaskCounts = projection.dayTaskCounts,
+                                modifier = Modifier.fillMaxWidth().weight(1f)
+                                    .heightIn(min = if (largeFont) 42.dp else 54.dp),
+                            )
+                        }
+                    }
+                }
+                repeat(columns - row.size) {
+                    Spacer(Modifier.weight(1f))
                 }
             }
         }

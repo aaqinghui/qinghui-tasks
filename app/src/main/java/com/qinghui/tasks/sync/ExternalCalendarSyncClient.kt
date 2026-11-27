@@ -90,6 +90,24 @@ class ExternalCalendarSyncClient(context: Context) {
         }
     }
 
+    suspend fun updateSubscriptionColor(
+        id: String,
+        color: String,
+    ): ExternalCalendarSubscription = withContext(Dispatchers.IO) {
+        val config = settings.config() ?: error("请先配置清辉服务器")
+        try {
+            val response = request(
+                config,
+                "PATCH",
+                "/v1/external-calendars/$id",
+                JSONObject().put("color", color),
+            )
+            parseSubscription(response.optJSONObject("subscription") ?: JSONObject())
+        } finally {
+            store.close()
+        }
+    }
+
     suspend fun refreshSubscription(id: String) = withContext(Dispatchers.IO) {
         val config = settings.config() ?: error("请先配置清辉服务器")
         try {

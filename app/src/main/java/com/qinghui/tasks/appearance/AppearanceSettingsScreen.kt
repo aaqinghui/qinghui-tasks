@@ -4,16 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.Build
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.platform.LocalDensity
 import com.qinghui.tasks.blockPlanningPageBackground
 import com.qinghui.tasks.brandSwatch
-import com.qinghui.tasks.design.QhChipVariant
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,12 +58,12 @@ import com.qinghui.tasks.ThemePalette
 import com.qinghui.tasks.design.QhAlertDialog
 import com.qinghui.tasks.design.QhButton
 import com.qinghui.tasks.design.QhButtonVariant
-import com.qinghui.tasks.design.QhChip
 import com.qinghui.tasks.design.QhIcons
 import com.qinghui.tasks.design.QhIcon
 import com.qinghui.tasks.design.QhIconButton
 import com.qinghui.tasks.design.QhOutlinedTextField
 import com.qinghui.tasks.design.QhSettingsActionRow
+import com.qinghui.tasks.design.QhSettingsChoiceGrid
 import com.qinghui.tasks.design.QhSettingsSectionTitle
 import com.qinghui.tasks.design.QhSettingsSurface
 import com.qinghui.tasks.design.QhSpacing
@@ -236,21 +228,28 @@ internal fun AppearanceSettingsScreen(
                             QhSettingsSurface {
                                 Column(Modifier.padding(QhSpacing.sm), verticalArrangement = Arrangement.spacedBy(QhSpacing.xs)) {
                                     Text("显示模式", style = MaterialTheme.typography.titleSmall)
-                                    AppearanceChoices(ThemeMode.entries, settings.themeMode, ThemeMode::title) {
-                                        changeDisplay(DisplayChange(mode = it))
-                                    }
+                                    QhSettingsChoiceGrid(
+                                        values = ThemeMode.entries,
+                                        selected = settings.themeMode,
+                                        label = ThemeMode::title,
+                                        onSelect = { changeDisplay(DisplayChange(mode = it)) },
+                                    )
                                     Text("字体大小", style = MaterialTheme.typography.titleSmall)
-                                    AppearanceChoices(AppTextSize.entries, settings.textSize, AppTextSize::title) { changeDisplay(DisplayChange(textSize = it)) }
+                                    QhSettingsChoiceGrid(
+                                        values = AppTextSize.entries,
+                                        selected = settings.textSize,
+                                        label = AppTextSize::title,
+                                        onSelect = { changeDisplay(DisplayChange(textSize = it)) },
+                                    )
                                     Text("品牌配色", style = MaterialTheme.typography.titleSmall)
-                                    AppearanceChoices(
-                                        ThemePalette.entries, settings.themePalette.takeUnless { settings.dynamicColor }, ThemePalette::title,
+                                    QhSettingsChoiceGrid(
+                                        values = ThemePalette.entries,
+                                        selected = settings.themePalette.takeUnless { settings.dynamicColor },
+                                        label = ThemePalette::title,
                                         maxColumns = 2,
-                                        leading = { palette ->
-                                            Box(Modifier.size(QhSpacing.lg).background(palette.brandSwatch, CircleShape))
-                                        },
-                                    ) {
-                                        changeDisplay(DisplayChange(brand = it, dynamicColor = false))
-                                    }
+                                        leadingSwatch = { it.brandSwatch },
+                                        onSelect = { changeDisplay(DisplayChange(brand = it, dynamicColor = false)) },
+                                    )
                                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                         Text("动态取色", Modifier.weight(1f))
                                         QhSwitch(
@@ -333,31 +332,6 @@ internal fun AppearanceSettingsScreen(
         draft, settings.themeMode, settings.themePalette, settings.textSize, settings.dynamicColor && !useImportedBrand,
         previewScene, { previewScene = it },
     ) { preview = false }
-}
-
-@Composable
-private fun <T> AppearanceChoices(
-    values: List<T>,
-    selected: T?,
-    label: (T) -> String,
-    maxColumns: Int = 3,
-    leading: (@Composable (T) -> Unit)? = null,
-    onChoice: (T) -> Unit,
-) {
-    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-    BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup()) {
-        val columns = (maxWidth / (88.dp * fontScale)).toInt().coerceIn(1, maxColumns)
-        Column {
-            for (line in values.chunked(columns)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(QhSpacing.xxs)) {
-                for (value in line) QhChip(
-                    label(value), selected = value == selected, onClick = { onChoice(value) },
-                    modifier = Modifier.weight(1f), variant = QhChipVariant.SingleChoice,
-                    leading = leading?.let { icon -> { icon(value) } }, allowWrap = true,
-                )
-                repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
-            }
-        }
-    }
 }
 
 @Composable

@@ -92,7 +92,7 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 | `QhIconButton` | `QhButtons.kt` | default、pressed、disabled，48dp 触控区 |
 | `QhMenu` | `QhMenu.kt`、`QhMenus.kt` | 锚定菜单与底部操作表，操作、当前值、选中、禁用与二级菜单，行最小 48dp，文字可换行 |
 | `QhFloatingActionButton` | `QhButtons.kt` | default、pressed、disabled，56dp |
-| `QhChip` | `QhChip.kt` | filter、category、priority、singleChoice。互斥选择共用浅底轨道，有选中勾，可换行 |
+| `QhChip` | `QhChip.kt` | filter、category、priority、singleChoice。singleChoice 未选项透明，可见高度 36、触控高度 48，有选中勾；支持前置色样，可换行 |
 | `QhTaskCheckbox` | `QhTaskCheckbox.kt` | unchecked、checked、indeterminate、disabled、pressed |
 | `QhCheckbox` | `QhSelection.kt` | unchecked、checked、indeterminate、disabled |
 | `QhSwitch` | `QhSelection.kt` | off、on、disabled |
@@ -102,9 +102,10 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 | `QhBottomBar` | `QhBottomBar.kt` | 2–5 项、选中、按压，可控制导航栏 inset |
 | `QhDrawer` | `QhDrawer.kt` | 品牌区、分类快捷卡、路线、筛选器、清单和可移动偏好与管理区块 |
 | `QhSettingsSectionTitle` / `QhSettingsSurface` / `QhSettingsIconTile` / `QhSettingsActionRow` | `QhSettings.kt` | 设置首页和子页共用的分区标题、设置卡、图标底和入口行；首页两组入口读取 `QhInteractionRules.settingsShortcutGridColumns`，当前为 3 列 |
+| `QhSettingsChoiceGrid` | `QhSettingsChoiceGrid.kt` | 设置中的等权单选网格；单行 `singleChoice`，未选项透明，可见高 36、触控高 48；可选前置品牌色样 |
 | `QhPageHeader` | `QhPageHeader.kt` | 状态栏底色、顶部栏外壳和底部分隔线；页面只填槽位 |
 | `QhIcon` | `QhIcon.kt` | 统一默认 24dp、可覆盖尺寸、`LocalContentColor` tint 和 contentDescription |
-| `QhIcons` | `QhIcons.kt` | 46 个统一 SVG 语义图标，无临时 Material 映射 |
+| `QhIcons` | `QhIcons.kt` | 49 个统一 SVG 语义图标，无临时 Material 映射 |
 | `QhDialog` | `QhDialogs.kt` | `QhAlertDialog`，info/confirm/danger 内容由槽位组合 |
 | `QhSheet` | `QhFeedback.kt` | 共享圆角、拖拽条、sheet 阴影 |
 | `QhSnackbar` | `QhFeedback.kt` | message、action、深色反色容器 |
@@ -114,11 +115,12 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 | `QhSectionHeader` | `QhTaskRow.kt` | normal、completed、expanded、collapsed、action |
 | `QhMatrixQuadrant` | `QhMatrixQuadrant.kt` | 四象限卡片、独立滚动、左对齐任务卡和整卡详情入口。常态卡片用表面与色条分隔 |
 | `QhCalendarMonthGrid` | `QhCalendarMonthGrid.kt` | 7 列日期格、分类圆点、任务标题条、`+N`、日期点击和展开回调 |
-| `QhCalendarAgenda` | `QhCalendarAgenda.kt` | 日/3 日/周时间轴、日期条、当前时间线和自动滚动、跨日任务、空档创建、单次翻页 |
+| `QhCalendarAgenda` | `QhCalendarAgenda.kt` | 日/3 日/周时间轴、日期条、当前时间线和自动滚动、跨日任务、按起止时间占格的定时任务、空档创建和单次翻页 |
+| `QhCalendarListView` | `QhCalendarList.kt` | 列表视图使用日期卡，日期与计数同组，包含只读外部日程，跨日任务按覆盖日期显示 |
 | `CalendarFilterSheet` | `CalendarFilterSheet.kt` | 日历/矩阵共用底部筛选面板；内容自适应高度，大字号或长列表内部滚动；来源/分类、清单、标签、清除和应用由页面状态驱动 |
 | `QhCalendarMonthPager` | `QhCalendarMonthPager.kt` | 跟手翻月、单次最多一月、可中断、扩展状态和返回恢复；与月份标题/前后按钮同步 |
 | `QhCalendarMonthPage` | `QhCalendarMonthPage.kt` | 复用日期格/任务条的月页展开动画，不包含筛选或 Pager 状态 |
-| `QhCalendarYearView` | `QhCalendarYearView.kt` | 12 个月缩略日期点、月计数、月份点击和选中日保留。常态月卡以表面色分隔 |
+| `QhCalendarYearView` | `QhCalendarYearView.kt` | 3 列 × 4 行月份布局、缩略日期点、月计数、月份点击和选中日保留。常态月卡以表面色分隔 |
 | `QhCalendarPageHeader` | `QhCalendarPageHeader.kt` | 抽屉、月份标题/副标题、前后月、搜索槽位和溢出菜单 |
 | `QhCalendarOverflowMenu` | `QhCalendarOverflowMenu.kt` | 一级日期、搜索、筛选与当前视图，二级六种视图及适用的月历、周显示选项 |
 | `QhCalendarSelectedDayTasks` | `QhCalendarSelectedDayTasks.kt` | 选中日标题、计数、添加/关闭、活动/已完成任务、空态和重复实例菜单 |
@@ -256,7 +258,7 @@ HarmonyOS 对齐时不要求复制 Compose 结构，但必须保留：当前时�
 - 页面层直接导入 Material3 `Icon`：`0`，统一经 `QhIcon` / `QhIconButton`。
 - 原生日期/时间选择器欠账：`0`。旧 `TaskEditorDialog` 已删除。
 - 页面层直接 Material Icons 导入：`0`。
-- 统一 SVG 图标：`46`，源文件在 `design/icons/svg/`。
+- 统一 SVG 图标：`49`，源文件在 `design/icons/svg/`。
 - QhIcon 内部临时 Material 映射：`0`。
 - 页面层 `MaterialTheme.colorScheme.*` 品牌取色：`0`。第一批页面已改用
   `Ink`、`Muted`、`MutedStrong`、`Blue`、`BlueSoft`、`Canvas`、

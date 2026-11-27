@@ -59,5 +59,8 @@ class QhInteractionRulesTest {
         assertEquals("about page label", "关于清辉清单", QhInteractionRules.settingsHomeLabel("about"))
         assertEquals("preferences section title", "偏好设置", QhInteractionRules.settingsHomeSectionTitle("display"))
         assertEquals("account section title", "账号与数据", QhInteractionRules.settingsHomeSectionTitle("account"))
+        assertEquals("completion at week start belongs to current week", true, QhInteractionRules.completedInCurrentWeek(1764000000000, 1764000000000))
+        assertEquals("completion after week start belongs to current week", true, QhInteractionRules.completedInCurrentWeek(1764086400000, 1764000000000))
+        assertEquals("completion before week start belongs to earlier", false, QhInteractionRules.completedInCurrentWeek(1763913600000, 1764000000000))
     }
 }

@@ -39,6 +39,7 @@ import com.qinghui.tasks.Green
 import com.qinghui.tasks.HighRed
 import com.qinghui.tasks.Ink
 import com.qinghui.tasks.Muted
+import com.qinghui.tasks.MutedStrong
 import com.qinghui.tasks.data.Task
 import org.json.JSONObject
 import java.time.Instant
@@ -177,7 +178,7 @@ internal fun QhSyncServerSettings(
                                 }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.End,
+                                    horizontalArrangement = Arrangement.Start,
                                 ) {
                                     QhTextButton(
                                         enabled = !syncing,
@@ -229,7 +230,6 @@ internal fun QhSyncServerSettings(
                                     modifier = Modifier.fillMaxWidth().testTag("qh-sync-password"),
                                     visualTransformation = secretTransformation(showPassword),
                                 )
-                                QhInfoButton("账号凭据", "密码发送给你配置的清辉服务器。登录令牌在本机加密保存。")
                                 if (loggedIn) {
                                     QhTextButton(
                                         enabled = !syncing,
@@ -448,7 +448,7 @@ internal fun QhSyncSettings(
                                 )
                             }
                             QhTextButton(
-                                enabled = !syncing,
+                                enabled = !syncing && url.trim().isNotEmpty(),
                                 onClick = { onTestConnection(url, token) },
                                 modifier = Modifier.align(Alignment.Start),
                             ) { Text("测试连接") }
@@ -640,8 +640,12 @@ private fun SecretVisibilityButton(
     visible: Boolean,
     onToggle: () -> Unit,
 ) {
-    QhTextButton(onClick = onToggle) {
-        Text(if (visible) "隐藏" else "显示")
+    QhIconButton(onClick = onToggle) {
+        QhIcon(
+            if (visible) QhIcons.Filled.VisibilityOff else QhIcons.Filled.Visibility,
+            contentDescription = if (visible) "隐藏" else "显示",
+            tint = MutedStrong,
+        )
     }
 }
 

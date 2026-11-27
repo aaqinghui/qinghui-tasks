@@ -5,8 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,11 +19,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.qinghui.tasks.design.QhControl
 import com.qinghui.tasks.design.QhSettingsActionRow
+import com.qinghui.tasks.design.QhSettingsChoiceGrid
 import com.qinghui.tasks.design.QhSettingsIconTile
 import com.qinghui.tasks.design.QhSettingsSurface
 import com.qinghui.tasks.design.QhIcons as Icons
 import androidx.compose.material3.ExperimentalMaterial3Api
-import com.qinghui.tasks.design.QhFilterChip as FilterChip
 import com.qinghui.tasks.design.QhHorizontalDivider as HorizontalDivider
 import com.qinghui.tasks.design.QhIcon as Icon
 import com.qinghui.tasks.design.QhIconButton as IconButton
@@ -43,7 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SettingsOptionsScreen(
     destination: SettingsDestination,
@@ -88,48 +86,33 @@ internal fun SettingsOptionsScreen(
                         QhSettingsSurface {
                             Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                                 Text("每天最多任务", style = MaterialTheme.typography.titleSmall)
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    calendarTaskLimitRange.forEach { value ->
-                                        FilterChip(
-                                            selected = settings.calendarDisplay.maxTasksPerDay == value,
-                                            onClick = { onCalendarMaxTasksChanged(value) },
-                                            label = { Text("$value 项") },
-                                        )
-                                    }
-                                }
+                                QhSettingsChoiceGrid(
+                                    values = calendarTaskLimitRange.toList(),
+                                    selected = settings.calendarDisplay.maxTasksPerDay,
+                                    label = { "$it 项" },
+                                    onSelect = onCalendarMaxTasksChanged,
+                                    maxColumns = 4,
+                                )
                                 Spacer(Modifier.height(QhSpacing.md))
                                 Text("标题最多字数", style = MaterialTheme.typography.titleSmall)
                                 Spacer(Modifier.height(8.dp))
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    listOf(4, 6, 8, 10, 12, 16).forEach { value ->
-                                        FilterChip(
-                                            selected = settings.calendarDisplay.maxTitleChars == value,
-                                            onClick = { onCalendarTitleCharsChanged(value) },
-                                            label = { Text("$value 字") },
-                                        )
-                                    }
-                                }
+                                QhSettingsChoiceGrid(
+                                    values = listOf(4, 6, 8, 10, 12, 16),
+                                    selected = settings.calendarDisplay.maxTitleChars,
+                                    label = { "$it 字" },
+                                    onSelect = onCalendarTitleCharsChanged,
+                                    maxColumns = 3,
+                                )
                                 Spacer(Modifier.height(QhSpacing.md))
                                 Text("月视图任务字号", style = MaterialTheme.typography.titleSmall)
                                 Spacer(Modifier.height(8.dp))
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    CalendarTaskTextSize.entries.forEach { size ->
-                                        FilterChip(
-                                            selected = settings.calendarDisplay.taskTextSize == size,
-                                            onClick = { onCalendarTaskTextSizeChanged(size) },
-                                            label = { Text(size.title) },
-                                        )
-                                    }
-                                }
+                                QhSettingsChoiceGrid(
+                                    values = CalendarTaskTextSize.entries,
+                                    selected = settings.calendarDisplay.taskTextSize,
+                                    label = CalendarTaskTextSize::title,
+                                    onSelect = onCalendarTaskTextSizeChanged,
+                                    maxColumns = 4,
+                                )
                             }
                         }
                     }

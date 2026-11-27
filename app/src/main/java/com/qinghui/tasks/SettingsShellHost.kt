@@ -16,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -56,8 +57,10 @@ internal class SettingsShellHostState(
     fun dispatch(action: SettingsNavigationAction) {
         val next = navigation.reduce(action)
         if (next == navigation) return
-        next.childPage?.let(childMotion::open)
-        navigation = next
+        Snapshot.withMutableSnapshot {
+            next.childPage?.let(childMotion::open)
+            navigation = next
+        }
     }
 }
 

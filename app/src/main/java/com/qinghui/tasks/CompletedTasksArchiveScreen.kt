@@ -28,6 +28,7 @@ import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.design.QhTaskRow
+import com.qinghui.tasks.interaction.QhInteractionRules
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -44,8 +45,11 @@ internal fun CompletedTasksArchiveScreen(
 ) {
     val order = qhOrder("archive", listOf("current", "previous"))
     val (thisWeek, earlier) = androidx.compose.runtime.remember(tasks) {
-        val first = reviewWeekStart(java.time.LocalDate.now()).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-        tasks.partition { (it.completedAt ?: it.updatedAt) >= first }
+        val first = reviewWeekStart(java.time.LocalDate.now())
+            .atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        tasks.partition {
+            QhInteractionRules.completedInCurrentWeek(it.completedAt ?: it.updatedAt, first)
+        }
     }
     PageBackHandler(onBack = onBack)
     Scaffold(
