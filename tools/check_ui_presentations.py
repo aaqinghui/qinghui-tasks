@@ -18,8 +18,20 @@ def code(path):
     return re.sub(r'\b(?:fun\s+(?:<[^>]+>\s*)?(?:\w+\.)?|struct\s+)\w+\s*(?:\(|\{)', ' ', text)
 
 
+def calls(source, symbol):
+    return re.findall(r'\b' + re.escape(symbol) + r'\s*(?:<[^<>\n]+>\s*)?[({]', source)
+
+
 def invokes(source, symbol):
-    return re.search(r'\b' + re.escape(symbol) + r'\s*(?:<[^<>\n]+>\s*)?[({]', source) is not None
+    return bool(calls(source, symbol))
+
+
+# A picker or confirm owns its mask. Look only at the preceding sibling's modifiers.
+DUPLICATE_MASK = re.compile(
+    r'\.backgroundColor\(\s*qhColors\([^)]*\)\.scrim\s*\)'
+    r'(?:\s*\.\w+\((?:[^(){}]|\([^()]*\)|\{[^{}]*\})*\))*\s*'
+    r'Qh(?:DatePickerDialog|TimePickerDialog|Dialog|ContentDialog)\s*\(')
+
 
 
 def verify(root, platform, catalog, contract):
@@ -63,8 +75,22 @@ def verify(root, platform, catalog, contract):
     sources = list(production.rglob(suffix))
     for symbol, allowed in contract['owners'][platform].items():
         actual = {p.relative_to(base).as_posix() for p in sources if invokes(code(p), symbol)}
+        if symbol in contract.get('singleInstances', {}).get(platform, []):
+            total = sum(len(calls(code(base / path), symbol)) for path in actual)
+            if total != 1:
+                errors.append(f'{symbol} 需要一个呈现点，实际 {total}')
         if actual != set(allowed):
             errors.append(f'{symbol} 宿主接线不同，预期 {allowed}，实际 {sorted(actual)}')
+    if platform == 'harmony':
+        ui_sources = [p for p in sources if p.parent.name in ('components', 'pages')]
+        for token, allowed in contract.get('harmonyOverlayTokens', {}).items():
+            actual = {p.relative_to(base).as_posix() for p in ui_sources
+                      if re.search(r'\.' + re.escape(token) + r'\b', code(p))}
+            if actual != set(allowed):
+                errors.append(f'{token} 遮罩只能由 {allowed} 绘制，实际 {sorted(actual)}')
+        for path in ui_sources:
+            if DUPLICATE_MASK.search(code(path)):
+                errors.append(f'{path.relative_to(base)} 在公共弹窗前重复绘制遮罩')
     return errors
 
 
