@@ -88,7 +88,10 @@ INSERT INTO tasks(id,title,project_id,schedule_date,updated_at,dirty)
     device.driver.hdc('file', 'send', str(local), remote)
     result = device.driver.hdc('shell', f'cat {remote} | sqlite3 {DB}', check=False)
     (out / 'list-isolation-sql-proof.txt').write_text(result.stdout + result.stderr, encoding='utf-8')
-    assert result.returncode == 0 and not result.stderr.strip() and result.stdout.splitlines() == expected, (
+    def sqlite_rows(stream):
+        return [line for line in stream.splitlines() if line.strip() and not line.lstrip().startswith('cost:')]
+
+    assert result.returncode == 0 and not sqlite_rows(result.stderr) and sqlite_rows(result.stdout) == expected, (
         result.stdout + result.stderr
     )
 
@@ -586,15 +589,69 @@ def list_isolation(w):
     assert not failures, '; '.join(failures)
 
 
+def context_filter_overflow(w):
+    """Run with the isolated app set to dark appearance for visual evidence."""
+    records = {}
+
+    def open_filter(source):
+        if source == 'matrix':
+            w.tap('qh-matrix-filter')
+        else:
+            w.tap('qh-calendar-menu')
+            w.tap('qh-calendar-menu-filter', '筛选')
+
+    def capture(mark):
+        remote = f'/data/local/tmp/qh-{mark}.jpeg'
+        w.device.driver.hdc('shell', 'snapshot_display', '-f', remote)
+        w.device.driver.hdc('file', 'recv', remote, str(w.out / (mark + '.jpeg')))
+
+    def visible_footer(source):
+        panel = w.wait('qh-sheet-panel')
+        bounds = w.box(panel)
+        footer = {}
+        for label in ('应用', '清除筛选'):
+            action = w.wait(label)
+            target = w.box(action)
+            assert action['hierarchy'].startswith(panel['hierarchy'] + ','), (source, label)
+            assert (bounds[0] <= target[0] < target[2] <= bounds[2] and
+                    bounds[1] <= target[1] < target[3] <= bounds[3]), (source, label, bounds, target)
+            footer[label] = target
+        return {'panel': bounds, 'footer': footer}
+
+    for source, trigger in (('matrix', 'qh-matrix-filter'), ('calendar', 'qh-calendar-menu')):
+        w.tap('main-tab-' + source)
+        open_filter(source)
+        records[source] = visible_footer(source)
+        mark = source + '-filter-footer-visible'
+        w.checkpoint(mark, '应用')
+        capture(mark)
+        w.press(w.scroll_to(PROJECT))
+        w.tap('应用')
+        assert not w.find(w.refresh(), ('qh-sheet-panel',)), 'apply did not close its form'
+        mark = source + '-filter-return'
+        w.checkpoint(mark, trigger)
+        capture(mark)
+        open_filter(source)
+        w.tap('清除筛选')
+        w.tap('应用')
+    (w.out / 'filter-footer-bounds.json').write_text(json.dumps(records, ensure_ascii=False, indent=2) + '\n',
+                                                    encoding='utf-8')
+
+
 CASES = {'settings': settings, 'management': management, 'search': search, 'schedule': schedule, 'planning': planning, 'history': history, 'overlays': overlays, 'schedule-reopen': schedule_reopen, 'draft-handoff': draft_handoff}
-OPTIONAL_CASES = {'quick-scrim': quick_scrim, 'list-isolation': list_isolation}
+OPTIONAL_CASES = {
+    'quick-scrim': quick_scrim,
+    'list-isolation': list_isolation,
+    'context-filter-overflow': context_filter_overflow,
+}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--target', required=True, help='Dedicated acceptance target from hdc list targets')
     parser.add_argument('--out', type=Path, required=True)
-    parser.add_argument('--cases', nargs='+', choices=[*CASES, *OPTIONAL_CASES], default=list(CASES))
+    parser.add_argument('--cases', nargs='+', choices=[*CASES, *OPTIONAL_CASES], default=list(CASES),
+                        help='Use dark app appearance before running context-filter-overflow for screenshots')
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     os.environ['QH_HDC_TARGET'] = args.target

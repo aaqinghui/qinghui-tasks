@@ -398,6 +398,8 @@ M7 证据目录为 `docs/harmony/evidence/tasks-meta/`，覆盖未来页浅色/�
 
 使用 `--cases list-isolation` 验证相同结构的两份清单，依次切换 A→B→A 并检查任务归属。同日排期的 `harmony/scripts/verify-same-day-schedule.py` 还接收 `--commit` 和实际安装的 `--hap`，输出可交给 `tools/ui_journeys.py date --compare` 的报告。
 
+带固定操作区的长表单使用 `QhFormLayout` 的纵向 Flex。页头与操作区保留固有尺寸，正文超过面板上限后收缩为滚动区，短表单仍随内容取高。使用 `--cases context-filter-overflow` 从矩阵和日历分别核对长筛选的视口、操作按钮和返回。
+
 本节对应共享目录 `design/layout-v2.json` 的 38 个场景和 24 个页面作用域。区块名用于外观编辑器，生产页面继续读取实际日期、数量和数据。每个原生入口使用所属页面的作用域。实际走查和其余源码核对见[本批证据](evidence/appearance-v2/README.md)。
 
 | 场景与所属页面 | 原生入口与区块行为 | 核对类型 |
