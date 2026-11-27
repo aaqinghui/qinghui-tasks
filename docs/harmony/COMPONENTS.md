@@ -20,7 +20,7 @@ SDK 声明和生产入口，并按对应动作验收。
 | 从录入或编辑修改排期和待办 | `QuickAddDateTimeSheet` / `QhChecklistSheet` | 传入草稿和确认、取消回调。页面在确认后接收起止时刻、提醒或待办条目。 |
 | 编辑器顶栏下的字段菜单 | `QhMenuTrigger` + `QhFieldMenuOverlay` | 指定菜单项、对齐方向和关闭后的焦点，菜单紧贴顶栏下沿。 |
 | 从列表或搜索读同一条外部日程 | `Index` → `QhExternalEventDialog` → `QhContentDialog` | 源页面传日程，保留选中行与查询。长正文在弹窗里滚动，只有来源提供 URL 才显示打开原日历。 |
-| 居中表单、标签输入、长文详情 | `QhContentDialog`；需要独立系统窗口时用 `QhDialogWindow` | 传正文构建器、可见动作与回调。系统窗口已提供遮罩。标签和表单由业务持有草稿。 |
+| 居中表单与标签输入、只读长文 | `QhFormHost` 承载可编辑字段，`QhContentDialog` 承载只读全文；需要独立系统窗口时用 `QhDialogWindow` | 传正文构建器、可见动作与回调。系统窗口已提供遮罩。标签和表单由业务持有草稿。 |
 | 可被再次触摸中断的位移动效 | `QhProgressMotion` | 组件持有一个进度，传起终点和逐帧更新。抽屉、详情、月历用它处理取消和吸附。 |
 | 正文侧滑开关清单导航 | `QhDrawerHost` + `TaskDrawer` | 宿主持有手势、位移与吸附，页面提供侧栏和目标内容。 |
 | 短菜单、选择面板、破坏性确认 | `QhMenu` / `QhBottomSheet` / `QhDialog` | 明确触发控件、当前选项、确认动作和关闭后的焦点。 |
@@ -390,6 +390,8 @@ M7 证据目录为 `docs/harmony/evidence/tasks-meta/`，覆盖未来页浅色/�
 
 ## 全局外观 v2 生产入口
 
+表单动作集中回归使用 `python3 harmony/scripts/verify-action-forms.py --target "$QH_HDC_TARGET" --out /tmp/qh-action-evidence`。先指定独立验收设备；脚本补入专用合成记录，从应用入口操作，按动作保存控件树、版本与结果。
+
 本节对应共享目录 `design/layout-v2.json` 的 38 个场景和 24 个页面作用域。区块名用于外观编辑器，生产页面继续读取实际日期、数量和数据。每个原生入口使用所属页面的作用域。实际走查和其余源码核对见[本批证据](evidence/appearance-v2/README.md)。
 
 | 场景与所属页面 | 原生入口与区块行为 | 核对类型 |
@@ -407,7 +409,7 @@ M7 证据目录为 `docs/harmony/evidence/tasks-meta/`，覆盖未来页浅色/�
 | `archive`, `trash` | 「已完成」从侧栏或设置进入，按本周和更早分组。长按与任务主页共用 `Index.quickActions`；点行进详情，关闭回原归档。「最近删除」恢复原清单或选择可用目的地。 | 入口、回调、分组源码接线 |
 | `appearance`, `settings`, `drawer` | 「我的」与侧栏设置复用 `QhSettingsHome`。点外观直接进入 `AppearancePage`，显示模式、配色、字号当页生效。「页面与控件」与「主题规则」各自展开，草稿预览占满窗口，返回继续改同一份草稿。 | 真实路由与草稿接线 |
 | `sync`, `account`, `backup`, `conflict` | 从「我的」或侧栏设置点账号、同步与备份，`Index` 将表单叠在发起页上。`SyncSettingsPage` 使用 `QhFormHost` 的居中表单，思源地址与 Token 在同步表单内填写。清辉账号、S3 和冲突从同步打开后返回该表单。导入、退出和清除 S3 会在最上层确认。 | 最终宿主和返回接线 |
-| `external` | 设置 → 外部日历订阅，以及日历/搜索打开的只读详情。`ExternalCalendarPage` 排列状态和订阅列表，月历和搜索把日程交给 `Index` 的 `QhExternalEventDialog`。订阅页的添加表单与该详情都使用 `QhContentDialog`。 | 订阅与只读详情接线 |
+| `external` | 设置 → 外部日历订阅，以及日历/搜索打开的只读详情。`ExternalCalendarPage` 排列状态和订阅列表，月历和搜索把日程交给 `Index` 的 `QhExternalEventDialog`。添加订阅使用 `QhFormHost`，详情使用 `QhContentDialog`。 | 订阅与只读详情接线 |
 | `controls`, `widget` | 控件状态由外观预览与各生产场景共同覆盖。`TodayTasksCard` 读取 Form Kit 绑定，今日正文、快速入口、主题颜色、圆角和间距由应用绘制。小尺寸卡片的快速入口随顺序出现在标题两侧。桌面外框和卡片宿主交互由系统提供。 | 控件接线、旧卡片绑定单测 |
 
 | 角色 | 样式消费位置 |
