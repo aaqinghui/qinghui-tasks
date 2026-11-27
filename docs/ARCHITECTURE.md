@@ -159,19 +159,18 @@ tools/android-device-tests/ # R8 优化包独立黑盒验收
 ## 9. HarmonyOS 客户端现状
 
 鸿蒙端是独立 ArkTS/ArkUI 客户端，不复用 Kotlin/SwiftUI 源码，但复用 HTTP API、
-数据模型、备份 JSON 和重复任务语义。当前已完成 Stage 工程、三主区应用壳、
+数据模型、备份 JSON 和重复任务语义。当前已接入 Stage 工程、由同一个选中值驱动的四个主分区、
 `RelationalStore` 任务闭环、快速录入、任务编辑、重复投影、未来 7 天、
 已完成策略与归档、清单/分类/标签管理、组合筛选、自定义筛选器、范围搜索、
 六种日历视图、四象限矩阵、Qh 组件和共享行为向量，以及账号、安全会话、HTTP
 revision 同步和冲突处理。代理提醒计划、重排、深链和系统动作已接入
 `reminderAgentManager`，但当前设备未进入平台代理提醒控制名单，实际触发仍待
 获批设备验收；外部日历只读订阅已接入并保持独立缓存。系统分享文本、JSON 备份
-导出/合并恢复、账号切换清理和 Form Kit 今日任务桌面卡片已完成；后台定时同步
-仍待接入。
+导出/合并恢复、账号切换清理和 Form Kit 今日任务桌面卡片均已接入。WorkScheduler 已在独立模拟器验证系统唤醒，物理机的长期后台策略仍待核对。
 目标分层：
 
 ```text
-Navigation / Tabs / Grid / List（ArkUI）
+Navigation / QhBottomBar / QhCalendarMonthGrid / List（ArkUI）
         |
         v
 UI state（状态管理 V2）

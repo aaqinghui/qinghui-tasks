@@ -106,13 +106,13 @@ HarmonyOS SDK 26.0.0 Release（API 26），新代码使用状态管理 V2。
 - Hvigor 6.26.9 会拒绝包含中文的工程路径；鸿蒙工作树和 `harmony/` 工程必须
   放在只含 ASCII 字母、数字、短横线、下划线、点和空格的路径下。不要在中文字符
   目录里初始化或构建 Stage 工程。
-- 页面导航用 `Navigation`/`NavPathStack`，主 Tab 用 `Tabs`，复杂月历用 `Grid` 自绘。
+- 整屏子页交给 `Navigation`/`NavPathStack`。主分区复用 `Index` 的 `activeSection` 和 `QhBottomBar`，底栏选中态、可见正文和读屏选中态读取同一值。月历复用 `QhCalendarMonthGrid`。
 - 网络用 `@kit.NetworkKit` 的 `http`，认证/同步协议必须与 `docs/API.md` 一致。
 - 本地数据用 `RelationalStore`；轻量设置用 `Preferences`；会话令牌用 Asset Store/HUKS。
 - 提醒用 `reminderAgentManager`，后台同步用 `WorkSchedulerExtensionAbility`，
   桌面卡片用 Form Kit；不要假设它们与 Android 的 AlarmManager/WorkManager 等价。
 - 首版不引入重型 UI 框架；第三方包必须锁定版本并检查 API 兼容性。
-- 环境就绪后先在 `harmony/` 生成可运行骨架，再按任务闭环、同步、日历、卡片的顺序推进。
+- 在 `harmony` 分支既有工程接入功能。先从 `design/parity/presentations.json` 查来源和宿主，再选平台已有组件；重复交互在公共组件中补齐，并从所有调用入口验证。
 - 没有通过 `hvigorw`/DevEco 构建和真机/模拟器验收前，不得把鸿蒙端标记为可交付。
 
 ## 4. 代码规范

@@ -12,8 +12,7 @@ Kotlin/Compose 或 SwiftUI 源码。可以复用的是协议、领域规则和�
 - `docs/DATA_MODEL.md` 的任务、重复、提醒和元数据语义；
 - Android/iOS 已有的备份 JSON、思源/S3 兼容格式和冲突处理思路。
 
-首版鸿蒙客户端建议使用系统内置 Kit，暂不引入重型 UI 框架。复杂月历用 ArkUI 的
-`Grid`/`GridItem` 自己绘制，不依赖不存在的“完整月历组件”。
+当前客户端使用系统内置 Kit 和项目的 ArkUI 组件。完整版月历复用 `QhCalendarMonthGrid`，共享行高和展开进度。初期技术选型保留作背景，新页面从[组件选用指南](UI_BUILD_GUIDE.md)和 `harmony` 分支 `docs/harmony/COMPONENTS.md` 查实际调用。
 
 ## 2. 工具链版本
 
@@ -91,8 +90,7 @@ https://developer.huawei.com/consumer/cn/doc/harmonyos-guides-V5/ide-project-str
 
 - 根页面使用 `Navigation`，子页面用 `NavDestination`，由 `NavPathStack` 管理
   返回栈；这是 API 10 以后推荐的页面路由方式。
-- 主 Tab 使用 `Tabs` + `TabContent`；月历/日期切换可以使用 `Swiper`，但不要
-  让底栏点击和内容横滑争抢同一个手势。
+- `Index.activeSection` 同时驱动保留的主分区、`QhBottomBar` 高亮和读屏状态。底栏响应点击。横滑由相应内容接管，例如任务页的 `QhDrawerHost`、日历的翻页组件。
 - 侧栏在手机上用自定义抽屉/覆盖层；大屏再考虑 `Navigation` 的 Split 模式或
   `SideBarContainer`。
 
