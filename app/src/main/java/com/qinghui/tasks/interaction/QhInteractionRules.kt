@@ -11,9 +11,15 @@ internal object QhInteractionRules {
     const val standardMillis = 180
     const val shortFeedbackMillis = 4000
     private const val taskDetailScrim = 0.28f
+    private const val taskDetailReadingCap = 0.78f
+    private const val taskDetailDraftCap = 0.95f
 
     fun taskDetailScrimAlpha(reveal: Float, expansion: Float): Float =
         taskDetailScrim * reveal * (1f - expansion)
+
+    fun taskDetailCompactCap(windowHeight: Float, statusTop: Float, canExpand: Boolean): Float =
+        minOf(windowHeight * (if (canExpand) taskDetailReadingCap else taskDetailDraftCap),
+            (windowHeight - statusTop).coerceAtLeast(0f))
 
     fun scheduleEndAfterStart(previousStart: String, previousEnd: String, nextStart: String): String =
         if ((moveSameDayEndWithStart && previousStart == previousEnd) || previousEnd < nextStart) nextStart else previousEnd

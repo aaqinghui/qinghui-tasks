@@ -168,7 +168,11 @@ internal fun QhTaskDetailSheet(
                 contentAlignment = Alignment.BottomCenter,
             ) {
                 val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-                val compactCap = minOf(maxHeight * (if (canExpand) 0.78f else 0.95f), (maxHeight - status).coerceAtLeast(0.dp))
+                val compactCap = QhInteractionRules.taskDetailCompactCap(
+                    maxHeight.value,
+                    status.value,
+                    canExpand,
+                ).dp
                 var peekPixels by remember { mutableIntStateOf(0) }
                 var peekViewport by remember { mutableIntStateOf(0) }
                 var rootTop by remember { mutableFloatStateOf(0f) }

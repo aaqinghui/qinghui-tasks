@@ -37,5 +37,9 @@ class QhInteractionRulesTest {
         assertEquals("halfway entrance uses half the shade", 0.14f, QhInteractionRules.taskDetailScrimAlpha(0.5f, 0.0f), 0.0001f)
         assertEquals("halfway expanded reading sheet reveals the background", 0.14f, QhInteractionRules.taskDetailScrimAlpha(1.0f, 0.5f), 0.0001f)
         assertEquals("fullscreen leaves no scrim", 0.0f, QhInteractionRules.taskDetailScrimAlpha(1.0f, 1.0f), 0.0001f)
+        assertEquals("compact reading uses total window height", 658.32f, QhInteractionRules.taskDetailCompactCap(844.0f, 39.0f, true), 0.0001f)
+        assertEquals("compact draft uses total window height", 801.8f, QhInteractionRules.taskDetailCompactCap(844.0f, 39.0f, false), 0.0001f)
+        assertEquals("status bar limits draft on a short window", 200.0f, QhInteractionRules.taskDetailCompactCap(240.0f, 40.0f, false), 0.0001f)
+        assertEquals("status bar occupies the available window", 0.0f, QhInteractionRules.taskDetailCompactCap(40.0f, 44.0f, true), 0.0001f)
     }
 }

@@ -42,5 +42,11 @@
     ["halfway entrance uses half the shade", [0.5, 0.0], 0.14],
     ["halfway expanded reading sheet reveals the background", [1.0, 0.5], 0.14],
     ["fullscreen leaves no scrim", [1.0, 1.0], 0.0]
+  ],
+  "taskDetailCompactCap": [
+    ["compact reading uses total window height", [844, 39, true], 658.32],
+    ["compact draft uses total window height", [844, 39, false], 801.8],
+    ["status bar limits draft on a short window", [240, 40, false], 200],
+    ["status bar occupies the available window", [40, 44, true], 0]
   ]
 }
