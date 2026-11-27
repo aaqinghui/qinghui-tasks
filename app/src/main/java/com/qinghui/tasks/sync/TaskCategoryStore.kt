@@ -17,7 +17,16 @@ class TaskCategoryStore(context: Context) {
 
     fun hasSaved(): Boolean = preferences.contains(KEY_CATEGORIES)
 
-    fun save(categories: List<TaskCategory>) {
+    fun mergeRemote(remote: TaskCategory, acknowledged: TaskCategory? = null) = synchronized(lock) {
+        val local = all().associateByTo(linkedMapOf()) { it.id }
+        val previous = local[remote.id]
+        if (acknowledged != null && previous != acknowledged) return@synchronized
+        if (acknowledged == null && previous != null && previous.updatedAt > remote.updatedAt) return@synchronized
+        local[remote.id] = remote
+        if (remote != previous) save(local.values.sortedWith(compareBy<TaskCategory> { it.name }.thenBy { it.id }))
+    }
+
+    fun save(categories: List<TaskCategory>) = synchronized(lock) {
         val encoded = JSONArray().apply {
             categories.forEach { category ->
                 put(
@@ -56,6 +65,7 @@ class TaskCategoryStore(context: Context) {
     }
 
     private companion object {
+        val lock = Any()
         const val KEY_CATEGORIES = "categories_json"
     }
 }

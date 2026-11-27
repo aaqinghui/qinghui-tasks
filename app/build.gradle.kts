@@ -16,8 +16,8 @@ android {
         minSdk = 26
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 40
-        versionName = "1.7.7"
+        versionCode = 41
+        versionName = "1.7.8"
     }
 
     compileOptions {
@@ -74,6 +74,15 @@ val packageAppearanceCatalog by tasks.registering(PackageAppearanceCatalog::clas
     tokens.set(rootProject.layout.projectDirectory.file("design/tokens.json"))
     assets.set(layout.buildDirectory.dir("generated/appearanceAssets"))
 }
+
+val checkUiPresentations by tasks.registering(Exec::class) {
+    description = "检查界面目录的生产调用点与详情宿主"
+    workingDir(rootProject.projectDir)
+    val python = if (System.getProperty("os.name").startsWith("Windows")) "python" else "python3"
+    commandLine(python, "tools/check_ui_presentations.py", "android")
+}
+
+tasks.named("preBuild").configure { dependsOn(checkUiPresentations) }
 
 androidComponents.onVariants { variant ->
     variant.sources.assets?.addGeneratedSourceDirectory(packageAppearanceCatalog, PackageAppearanceCatalog::assets)

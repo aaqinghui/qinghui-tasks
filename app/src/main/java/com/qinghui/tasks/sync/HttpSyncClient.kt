@@ -8,7 +8,6 @@ import com.qinghui.tasks.data.taskTimestamp
 import com.qinghui.tasks.data.ProjectFolder
 import com.qinghui.tasks.data.ProjectTag
 import com.qinghui.tasks.data.Task
-import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskDatabase
 import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskProject
@@ -52,6 +51,9 @@ class HttpSyncClient(context: Context) {
                 request(config, method, path, body)
             }
             val metadata = request(config, "GET", "/v1/metadata")
+            val categoryPushes = if (metadata.optBoolean("categoryWrites")) {
+                HttpCategorySync(categoryStore, config.deviceId) { path, body -> request(config, "PUT", path, body) }.push(metadata)
+            } else 0
             organizer.seedMetadata(metadata, projectStore.legacy())
             val originalBoardColumns = statusStore.legacy()
             applyMetadata(metadata)
@@ -99,7 +101,7 @@ class HttpSyncClient(context: Context) {
             organizer.seedMetadata(refreshedMetadata, projectStore.legacy())
             applyMetadata(refreshedMetadata)
             if (taskPush.rejections.isNotEmpty()) throw IOException(taskPush.rejections.values.distinct().joinToString("；"))
-            HttpSyncResult(pulled, taskPush.pushed, taskPush.duplicates, conflicts + taskPush.conflicts, revision)
+            HttpSyncResult(pulled, taskPush.pushed + categoryPushes, taskPush.duplicates, conflicts + taskPush.conflicts, revision)
         } finally {
             database.close()
             repository.close()
@@ -166,7 +168,7 @@ class HttpSyncClient(context: Context) {
     }
 
     private fun applyMetadata(root: JSONObject) {
-        mergeCategories(root.optJSONArray("categories") ?: JSONArray())
+        HttpCategorySync.metadataRows(root).forEach { (category, _) -> categoryStore.mergeRemote(category) }
         mergeProjects(root.optJSONArray("projects") ?: JSONArray())
         mergeFolders(root.optJSONArray("folders") ?: JSONArray())
         mergeStatuses(root.optJSONArray("kanbanStatuses") ?: JSONArray())
@@ -191,24 +193,6 @@ class HttpSyncClient(context: Context) {
             }
         }
         filterStore.merge(remote)
-    }
-
-    private fun mergeCategories(array: JSONArray) {
-        val local = categoryStore.all().associateBy { it.id }.toMutableMap()
-        for (index in 0 until array.length()) {
-            val raw = array.optJSONObject(index) ?: continue
-            val id = raw.optString("id", "").takeIf(String::isNotBlank) ?: continue
-            val remote = TaskCategory(
-                id = id,
-                name = raw.optString("name", id),
-                color = raw.optString("color", "#27AE60"),
-                icon = raw.optString("icon", ""),
-                updatedAt = raw.optLong("updatedAt", 0L),
-            )
-            val existing = local[id]
-            if (existing == null || remote.updatedAt >= existing.updatedAt) local[id] = remote
-        }
-        categoryStore.save(local.values.sortedWith(compareBy<TaskCategory> { it.name }.thenBy { it.id }))
     }
 
     private fun mergeProjects(array: JSONArray) {
