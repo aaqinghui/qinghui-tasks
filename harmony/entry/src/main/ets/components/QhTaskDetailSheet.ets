@@ -4,7 +4,7 @@ import { common } from '@kit.AbilityKit';
 import { FrameCallback, window } from '@kit.ArkUI';
 import { dragFraction, editSheetHeight } from '../data/DirectManipulation';
 import { QhInteractionRules } from '../interaction/QhInteractionRules';
-import { QhControl, QhMotion, QhSpacing, qhColors } from '../theme/QinghuiTheme';
+import { QhMotion, QhSpacing, qhColors } from '../theme/QinghuiTheme';
 import { qhRole } from '../theme/AppearanceTheme';
 
 class DetailRevealFrame extends FrameCallback {
@@ -110,10 +110,7 @@ export struct QhTaskDetailSheet {
   private dragging: boolean = false;
 
   private peek(): number {
-    // The editor reports its measured document, header and toolbars in vp.
-    // Reserve space below the header even for a one-line task. Longer menus scroll within the sheet.
-    const headerMenuHeight = QhControl.topBarHeight + QhControl.minTouch * 4 + 2 * QhSpacing.xxs;
-    return Math.min(this.available * 0.78, this.chromeHeight + Math.max(headerMenuHeight, this.documentHeight));
+    return Math.min(this.available * 0.78, this.chromeHeight + this.documentHeight);
   }
 
   private heightNow(): number {

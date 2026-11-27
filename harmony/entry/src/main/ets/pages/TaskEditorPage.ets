@@ -124,6 +124,9 @@ export struct TaskEditorPage {
   @Local fullRead: boolean = false;
   @Local bodyHeight: number = 128;
   @Local headHeight: number = QhControl.topBarHeight;
+  @Local headTop: number = 0;
+  @Local detailViewportTop: number = 0;
+  @Local detailViewportHeight: number = 0;
   @Local toolsHeight: number = QhControl.minTouch;
   @Local saveHeight: number = 0;
   @Local showSchedule: boolean = false;
@@ -893,10 +896,30 @@ export struct TaskEditorPage {
     .backgroundColor(qhColors(this.dark).surface)
   }
 
+  private headerLocalTop(): number {
+    return Math.min(this.detailViewportHeight, Math.max(0, this.headTop - this.detailViewportTop));
+  }
+
+  private footerMenuSpace(): number {
+    return Math.max(0, this.detailViewportHeight - this.headerLocalTop() - this.headHeight);
+  }
+
+  @Builder
+  editorHeaderMenu() {
+    QhFieldMenuOverlay({ dark: this.dark, triggerId: `task-detail-${this.headerMenu}`,
+      leading: this.headerMenu === 'project', beforeHeader: this.headerLocalTop(), afterHeader: this.footerMenuSpace(),
+      items: this.headerMenu === 'priority' ? this.priorityItems() :
+        (this.headerMenu === 'project' ? this.projectItems() : this.moreItems()),
+      onDismiss: (item?: QhMenuItem) => { this.closeHeaderMenu(item); } })
+  }
+
   @Builder
   editorPanel() {
     Column() {
-      Column() { this.editorHeader() }.width('100%').onAreaChange((_old: Area, area: Area) => { this.headHeight = Number(area.height); })
+      Column() { this.editorHeader() }.width('100%').onAreaChange((_old: Area, area: Area) => {
+        this.headTop = Number(area.globalPosition.y);
+        this.headHeight = Number(area.height);
+      })
       Stack({ alignContent: Alignment.TopStart }) {
         Column() {
           if (!this.loaded && !this.loadFailed) {
@@ -937,11 +960,6 @@ export struct TaskEditorPage {
             }
           }
         }.width('100%').height('100%').accessibilityLevel(this.headerMenu ? 'no-hide-descendants' : 'auto')
-        if (this.headerMenu) {
-          QhFieldMenuOverlay({ dark: this.dark, triggerId: `task-detail-${this.headerMenu}`, leading: this.headerMenu === 'project',
-            items: this.headerMenu === 'priority' ? this.priorityItems() : (this.headerMenu === 'project' ? this.projectItems() : this.moreItems()),
-            onDismiss: (item?: QhMenuItem) => { this.closeHeaderMenu(item); } })
-        }
       }.width('100%').layoutWeight(1)
     }
     .width('100%')
@@ -1065,6 +1083,9 @@ export struct TaskEditorPage {
         documentHeight: this.headHeight + this.bodyHeight + this.toolsHeight + (this.lastDirty ? this.saveHeight : 0),
         onBack: () => { this.back(); }, onScrollable: (full: boolean) => { this.fullRead = full; },
         content: () => { this.editorPanel() } })
+      if (this.headerMenu) {
+        this.editorHeaderMenu()
+      }
       if (this.showReminders || this.showLink) {
         QhFormHost({ presentation: 'dialog', page: 'editor', title: this.showReminders ? '提醒' : '网页链接', dark: this.dark,
           primaryLabel: this.showLink ? '确定' : '完成', secondaryLabel: this.showLink ? '取消' : '',
@@ -1112,7 +1133,12 @@ export struct TaskEditorPage {
         Column().width('100%').height('100%').hitTestBehavior(HitTestMode.Block).accessibilityLevel('no')
       }
     }
+    .id('task-detail-viewport')
     .width('100%')
     .height('100%')
+    .onAreaChange((_old: Area, area: Area) => {
+      this.detailViewportTop = Number(area.globalPosition.y);
+      this.detailViewportHeight = Number(area.height);
+    })
   }
 }

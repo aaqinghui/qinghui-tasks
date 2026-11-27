@@ -173,32 +173,64 @@ export struct QhMenuTrigger {
 export struct QhFieldMenuOverlay {
   @Param triggerId: string = '';
   @Param leading: boolean = false;
+  @Param beforeHeader: number = 0;
+  @Param afterHeader: number = 0;
   @Param items: QhMenuItem[] = [];
   @Param dark: boolean = false;
   @Event onDismiss: (item?: QhMenuItem) => void = () => {};
 
-  aboutToAppear(): void {
+  aboutToAppear(): void { this.focusFirstItem(); }
+
+  @Monitor('triggerId')
+  focusFirstItem(): void {
     const first = this.items.find((item: QhMenuItem) => item.enabled !== false);
     if (first) { requestQhFocus(this.getUIContext(), `${this.triggerId}-${first.id}`); }
   }
 
+  @Computed
+  get opensAbove(): boolean {
+    return this.afterHeader < QhControl.minTouch && this.beforeHeader > this.afterHeader;
+  }
+
+  @Builder
+  dismissArea() {
+    Column().width('100%').height('100%').onClick(() => { this.onDismiss(); }).accessibilityLevel('no')
+  }
+
+  @Builder
+  menu() {
+    Scroll() {
+      Column() {
+        ForEach(this.items, (item: QhMenuItem) => {
+          QhMenuRow({ focusId: `${this.triggerId}-${item.id}`, item: item, colors: qhRoleColors(this.dark, 'editor', 'menu'),
+            itemRadius: qhRole('editor', 'row').radius, itemGap: qhRole('editor', 'menu').gap,
+            accent: qhAccentContent(qhRoleColors(this.dark, 'editor', 'menu'), this.dark),
+            onTap: () => { this.onDismiss(item); } })
+        }, (item: QhMenuItem) => `${this.triggerId}-${item.id}`)
+      }.width('100%').padding(QhSpacing.xxs)
+    }.id(`${this.triggerId}-menu`).width(QhControl.menuWidth).constraintSize({ maxHeight: '100%', maxWidth: '100%' })
+    .align(Alignment.TopStart).scrollBar(BarState.Auto).margin({ left: QhSpacing.md, right: QhSpacing.md })
+    .backgroundColor(qhRoleColors(this.dark, 'editor', 'menu').surface).borderRadius(qhRole('editor', 'menu').radius)
+    .border({ width: QhBorder.hairline, color: qhColors(this.dark).line }).clip(true)
+  }
+
   build() {
-    Stack({ alignContent: this.leading ? Alignment.TopStart : Alignment.TopEnd }) {
-      Column().width('100%').height('100%').onClick(() => { this.onDismiss(); }).accessibilityLevel('no')
-      Scroll() {
-        Column() {
-          ForEach(this.items, (item: QhMenuItem) => {
-            QhMenuRow({ focusId: `${this.triggerId}-${item.id}`, item: item, colors: qhRoleColors(this.dark, 'editor', 'menu'),
-              itemRadius: qhRole('editor', 'row').radius, itemGap: qhRole('editor', 'menu').gap,
-              accent: qhAccentContent(qhRoleColors(this.dark, 'editor', 'menu'), this.dark),
-              onTap: () => { this.onDismiss(item); } })
-          }, (item: QhMenuItem) => item.id)
-        }.width('100%').padding(QhSpacing.xxs)
-      }.id(`${this.triggerId}-menu`).width(QhControl.menuWidth).constraintSize({ maxHeight: '100%', maxWidth: '100%' })
-      .align(Alignment.TopStart).scrollBar(BarState.Auto).margin({ left: QhSpacing.md, right: QhSpacing.md })
-      .backgroundColor(qhRoleColors(this.dark, 'editor', 'menu').surface).borderRadius(qhRole('editor', 'menu').radius)
-      .border({ width: QhBorder.hairline, color: qhColors(this.dark).line }).clip(true)
-    }.width('100%').height('100%')
+    Column() {
+      if (this.beforeHeader > 0) {
+        Stack({ alignContent: this.leading ? Alignment.BottomStart : Alignment.BottomEnd }) {
+          this.dismissArea()
+          if (this.opensAbove) { this.menu() }
+        }.width('100%').height(this.beforeHeader)
+      }
+      // Leave the original header live for toggling or switching menus.
+      Blank().layoutWeight(1).hitTestBehavior(HitTestMode.None)
+      if (this.afterHeader > 0) {
+        Stack({ alignContent: this.leading ? Alignment.TopStart : Alignment.TopEnd }) {
+          this.dismissArea()
+          if (!this.opensAbove) { this.menu() }
+        }.width('100%').height(this.afterHeader)
+      }
+    }.width('100%').height('100%').hitTestBehavior(HitTestMode.Transparent)
   }
 }
 
