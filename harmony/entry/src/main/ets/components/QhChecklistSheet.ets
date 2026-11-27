@@ -9,6 +9,7 @@ import { requestQhFocus } from './QhFocus';
 export struct QhChecklistSheet {
   @Param items: ChecklistItem[] = [];
   @Param dark: boolean = false;
+  @Param returnFocusId: string = '';
   @Event onClose: () => void = () => {};
   @Event onApply: (items: ChecklistItem[]) => void = (items: ChecklistItem[]) => {};
   @Local draft: ChecklistItem[] = [];
@@ -33,9 +34,13 @@ export struct QhChecklistSheet {
   sheetPanel() {
     Column({ space: QhSpacing.xs }) {
       Row() {
-        QhIconButton({ icon: 'close', label: '关闭待办', dark: this.dark, onTap: this.onClose })
-        Text('待办').layoutWeight(1).fontSize(QhType.titleMediumSize).fontColor(qhColors(this.dark).ink)
-        QhTextButton({ label: '完成', dark: this.dark, onTap: () => { this.onApply(this.draft.filter((it: ChecklistItem) => it.title.trim().length > 0)); } })
+        Row().width(36).height(4).borderRadius(2).backgroundColor(qhColors(this.dark).line)
+      }.width('100%').justifyContent(FlexAlign.Center)
+      Row() {
+        Text('待办').layoutWeight(1).fontSize(QhType.titleLargeSize).fontColor(qhColors(this.dark).ink)
+        QhIconButton({ icon: 'close', label: '关闭待办编辑', dark: this.dark, onTap: this.onClose })
+        QhIconButton({ icon: 'check', label: '完成待办编辑', dark: this.dark, iconColor: qhColors(this.dark).primary,
+          onTap: () => { this.onApply(this.draft.filter((item: ChecklistItem) => item.title.trim().length > 0)); } })
       }.width('100%')
       Scroll() {
         Column() {
@@ -72,6 +77,6 @@ export struct QhChecklistSheet {
 
   build() {
     QhFormHost({ presentation: 'sheet', dismissOnBackdrop: false, page: 'editor', dark: this.dark, customPanel: true,
-        onDismiss: this.onClose, body: () => { this.sheetPanel() } })
+        onDismiss: this.onClose, returnFocusId: this.returnFocusId, body: () => { this.sheetPanel() } })
   }
 }

@@ -23,7 +23,6 @@ import {
   TaskChangeListener,
   unsubscribeTaskChanged
 } from '../data/TaskChangeBus';
-import { withRepeatInstanceCompleted } from '../data/RepeatProjection';
 
 @ComponentV2
 export struct TaskSearchPage {
@@ -51,8 +50,10 @@ export struct TaskSearchPage {
   @Param initialGlobal: boolean = true;
   @Param initialOffset: number = 0;
   @Param largeFont: boolean = false;
+  @Param allowTaskCompletion: boolean = false;
   @Param initialQuery: string = '';
   @Event onClose: () => void = () => {};
+  @Event onToggleTask: (task: Task) => void = (_task: Task) => {};
   @Event onOpenTask: (taskId: string, offset: number) => void = (taskId: string, offset: number) => {};
   @Event onOpenList: (projectId: string, tagId: string, offset: number) => void =
     (projectId: string, tagId: string, offset: number) => {};
@@ -169,28 +170,6 @@ export struct TaskSearchPage {
     this.results = scope.match(this.scopedTasks, this.query);
   }
 
-  private async toggleTask(task: Task): Promise<void> {
-    try {
-      if (task.repeatInstanceDate.length > 0 && task.repeatSeriesId.length > 0) {
-        const series = await TaskRepository.shared().getTask(task.repeatSeriesId);
-        if (series === undefined) {
-          throw new Error('Repeat series is unavailable');
-        }
-        const next = withRepeatInstanceCompleted(
-          series,
-          task.repeatInstanceDate,
-          !task.completed
-        );
-        await TaskRepository.shared().saveTask(next, false);
-      } else {
-        await TaskRepository.shared().setTaskCompleted(task.id, !task.completed);
-      }
-      await this.load();
-    } catch (error) {
-      this.loadError = '任务状态更新失败，请重试。';
-    }
-  }
-
   private resultCount(): number {
     return this.global ? this.groupResults.count() : this.results.length + this.externalResults.length;
   }
@@ -288,17 +267,25 @@ export struct TaskSearchPage {
       this.resultHeading('任务')
     }
     ForEach(this.results.slice(0, this.limit), (task: Task, index: number) => {
-      QhTaskRow({
-        task: task,
-        categories: this.categories,
-        tags: this.tags,
-        today: this.today,
-        dark: this.dark,
-        largeFont: this.largeFont,
-        showDivider: index < this.results.length - 1,
-        onToggle: () => { this.toggleTask(task); },
-        onTap: () => { this.onOpenTask(task.id, this.scroller.offset()?.yOffset ?? 0); }
-      })
+      if (this.allowTaskCompletion) {
+        QhTaskRow({
+          task: task,
+          categories: this.categories,
+          tags: this.tags,
+          today: this.today,
+          dark: this.dark,
+          largeFont: this.largeFont,
+          showDivider: index < this.results.length - 1,
+          onToggle: () => { this.onToggleTask(task); },
+          onTap: () => { this.onOpenTask(task.id, this.scroller.offset()?.yOffset ?? 0); }
+        })
+      } else {
+        QhSearchResultCard({
+          title: task.title, subtitle: this.projectName(task.projectId), completed: task.completed,
+          dark: this.dark, largeFont: this.largeFont,
+          onOpen: () => { this.onOpenTask(task.id, this.scroller.offset()?.yOffset ?? 0); }
+        })
+      }
     }, (task: Task) => `${task.id}-${task.version}-${task.updatedAt}`)
     if (this.externalResults.length > 0) {
       this.resultHeading('外部日程')

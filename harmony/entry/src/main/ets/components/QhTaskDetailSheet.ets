@@ -21,7 +21,7 @@ export struct QhTaskDetailSheet {
   @Param editing: boolean = false;
   @Param expandImmediately: boolean = false;
   @Param documentHeight: number = 0;
-  @Param atDocumentStart: boolean = true;
+  @Param expanded: boolean = false;
   @BuilderParam content: () => void;
   @Event onBack: () => void = () => {};
   @Event onClosed: () => void = () => {};
@@ -116,7 +116,7 @@ export struct QhTaskDetailSheet {
   }
 
   private heightNow(): number {
-    if (this.expandImmediately) { return this.available; }
+    if (this.expandImmediately || this.expanded) { return this.available; }
     if (this.editing) { return editSheetHeight(this.available, this.readTop, this.keyboardReveal); }
     return this.peek() + this.fraction * (this.available - this.peek());
   }
@@ -128,7 +128,7 @@ export struct QhTaskDetailSheet {
   }
 
   private start(): void {
-    this.dragging = !this.editing && (this.fraction < 1 || this.atDocumentStart);
+    this.dragging = !this.editing && !this.expanded && !this.expandImmediately && !this.closing;
     if (this.dragging) { this.motion.cancel(); }
     this.startHeight = this.heightNow();
   }
@@ -148,10 +148,15 @@ export struct QhTaskDetailSheet {
       Column() {
         Row() {
           Row().width(36).height(4).borderRadius(2).backgroundColor(qhColors(this.dark).muted)
-        }.width('100%').height(QhSpacing.lg).justifyContent(FlexAlign.Center).focusable(true).defaultFocus(true)
+        }.width('100%').height(QhSpacing.lg).justifyContent(FlexAlign.Center)
+        .focusable(!this.expanded && !this.expandImmediately).defaultFocus(true)
         .onAreaChange((_old: Area, area: Area) => { this.chromeHeight = Number(area.height); })
-        .onClick(() => { if (this.editing) { this.keyboardReveal = 1; } else { this.settle(this.fraction < 1); } })
-        .accessibilityText(this.fraction < 1 ? '全屏展开任务详情' : '收起任务详情')
+        .onClick(() => {
+          if (this.editing) { this.keyboardReveal = 1; }
+          else if (!this.expanded && !this.expandImmediately) { this.settle(true); }
+        })
+        .accessibilityLevel(this.expanded || this.expandImmediately ? 'no' : 'auto')
+        .accessibilityText(this.editing ? '全屏编辑任务' : '全屏展开任务详情')
         this.content()
       }.id('task-detail-panel').width('100%').height(this.available > 0 ? this.heightNow() : '78%')
       .onAreaChange((_old: Area, area: Area) => {
@@ -160,8 +165,8 @@ export struct QhTaskDetailSheet {
       .translate({ y: this.revealed ? 0 : this.heightNow() })
       .opacity(this.available > 0 ? 1 : 0)
       .clip(true).backgroundColor(qhColors(this.dark).surface)
-      .borderRadius({ topLeft: this.fraction === 1 || this.editing ? 0 : qhRole('editor', 'sheet').radius,
-        topRight: this.fraction === 1 || this.editing ? 0 : qhRole('editor', 'sheet').radius })
+      .borderRadius({ topLeft: this.expanded || this.editing ? 0 : qhRole('editor', 'sheet').radius,
+        topRight: this.expanded || this.editing ? 0 : qhRole('editor', 'sheet').radius })
       .parallelGesture(PanGesture({ direction: PanDirection.Vertical, distance: 4 })
         .onActionStart(() => { this.start(); })
         .onActionUpdate((event: GestureEvent) => { this.move(event.offsetY); })
@@ -169,10 +174,9 @@ export struct QhTaskDetailSheet {
           if (this.dragging) {
             const travel = this.available - this.peek();
             this.settle(Math.abs(event.velocityY) >= 360 ? event.velocityY < 0 :
-              (this.startHeight >= this.available - 1 && event.offsetY > 0 ? event.offsetY < Math.min(36, travel / 2) :
-                this.fraction * travel >= Math.min(36, travel / 2)));
+              this.fraction * travel >= Math.min(36, travel / 2));
           }
-        }).onActionCancel(() => { if (this.dragging) { this.settle(this.startHeight >= this.available - 1); } }))
+        }).onActionCancel(() => { if (this.dragging) { this.settle(false); } }))
     }.width('100%').height('100%').clip(true)
     .onAreaChange((_old: Area, area: Area) => { this.resize(area); })
   }

@@ -16,7 +16,7 @@ import {
   calendarMonthTasksOnDate,
   CalendarMonthData
 } from '../data/CalendarMatrixLogic';
-import { Task, TaskCategory } from '../data/TaskModels';
+import { CompletedTasksMode, Task, TaskCategory } from '../data/TaskModels';
 import { ExternalCalendarEvent } from '../data/ExternalCalendarModels';
 import { externalEventsForDate } from '../data/ExternalCalendarLogic';
 import { formatLongDate } from '../data/TaskLogic';
@@ -43,6 +43,7 @@ class CalendarExpansionFrame extends FrameCallback {
 @ComponentV2
 export struct QhCalendarMonthGrid {
   @Param viewportHeight: number = 0;
+  @Param completedMode: string = CompletedTasksMode.collapse;
   @Param monthData: CalendarMonthData = new CalendarMonthData();
   @Param externalEvents: ExternalCalendarEvent[] = [];
   @Param categories: TaskCategory[] = [];
@@ -424,7 +425,7 @@ export struct QhCalendarMonthGrid {
       categories: this.categories,
       today: this.today,
       dark: this.dark,
-      repeatActionLabel: task.repeatInstanceDate.length > 0 ? '跳过' : '',
+      repeatActionLabel: !task.completed && task.repeatInstanceDate.length > 0 ? '跳过' : '',
       onToggle: () => {
         this.onToggleTask(task);
       },
@@ -436,6 +437,9 @@ export struct QhCalendarMonthGrid {
       }
     })
   }
+
+  @Monitor('completedMode')
+  resetCompletedExpansion(): void { this.completedExpanded = false; }
 
   @Builder
   completedHeader() {
@@ -453,13 +457,15 @@ export struct QhCalendarMonthGrid {
         .fontSize(QhType.labelMediumSize)
         .fontColor(qhColors(this.dark).muted)
       Blank()
-      QhTextButton({
-        label: this.completedExpanded ? '收起' : '展开',
-        dark: this.dark,
-        onTap: () => {
-          this.completedExpanded = !this.completedExpanded;
-        }
-      })
+      if (this.completedMode === CompletedTasksMode.collapse) {
+        QhTextButton({
+          label: this.completedExpanded ? '收起' : '展开',
+          dark: this.dark,
+          onTap: () => {
+            this.completedExpanded = !this.completedExpanded;
+          }
+        })
+      }
     }
     .width('100%')
     .height(48)
@@ -547,7 +553,7 @@ export struct QhCalendarMonthGrid {
                 `expanded-external-${event.subscriptionId}-${event.calendarId}-${event.id}`)
             if (this.selectedCompletedTasks.length > 0) {
               this.completedHeader()
-              if (this.completedExpanded) {
+              if (this.completedMode === CompletedTasksMode.show || this.completedExpanded) {
                 ForEach(this.selectedCompletedTasks, (task: Task) => {
                   this.taskRow(task)
                 }, (task: Task) => `completed-${task.id}-${task.completed}-${task.updatedAt}`)

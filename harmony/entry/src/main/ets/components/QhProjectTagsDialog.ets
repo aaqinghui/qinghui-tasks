@@ -12,6 +12,7 @@ export struct QhProjectTagsDialog {
   @Param selected: string[] = [];
   @Param createOnly: boolean = false;
   @Param dark: boolean = false;
+  @Param returnFocusId: string = '';
   @Event onClose: () => void = () => {};
   @Event onToggle: (tag: TaskTag) => void = () => {};
   @Event onCreated: (tag: TaskTag) => void = () => {};
@@ -34,11 +35,16 @@ export struct QhProjectTagsDialog {
     finally { this.saving = false; }
   }
 
+  private dismiss(): void {
+    if (!this.saving) { this.onClose(); }
+  }
+
   build() {
     QhFormHost({ presentation: 'dialog', page: 'editor', dark: this.dark, title: this.createOnly ? '新建标签' : '标签',
       primaryLabel: this.createOnly ? '创建并选中' : '完成', secondaryLabel: this.createOnly ? '取消' : '',
-      primaryEnabled: !this.createOnly || (!!this.name.trim() && !this.saving),
-      onPrimary: () => { if (this.createOnly) { this.addTag(); } else { this.onClose(); } }, onDismiss: this.onClose,
+      primaryEnabled: !this.saving && (!this.createOnly || !!this.name.trim()),
+      onPrimary: () => { if (this.createOnly) { this.addTag(); } else { this.dismiss(); } },
+      onDismiss: () => { this.dismiss(); }, returnFocusId: this.returnFocusId,
       body: () => { this.fields() } }).id('task-tags-dialog')
   }
 

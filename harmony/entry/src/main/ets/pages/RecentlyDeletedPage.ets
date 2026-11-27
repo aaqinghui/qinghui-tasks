@@ -33,6 +33,7 @@ export struct RecentlyDeletedPage {
   @Local busy: boolean = false;
   @Local status: string = '';
   @Local error: string = '';
+  @Local readError: string = '';
   @Local limit: number = 50;
   private generation: number = -1;
   private requestId: number = 0;
@@ -47,6 +48,7 @@ export struct RecentlyDeletedPage {
   }
 
   aboutToDisappear(): void {
+    this.requestId += 1;
     this.navigation.removeLayer(this.dismissTarget);
     unsubscribeTaskChanged(this.listener);
   }
@@ -55,6 +57,7 @@ export struct RecentlyDeletedPage {
     const id = ++this.requestId;
     const repository = TaskRepository.shared();
     this.loading = true;
+    this.readError = '';
     try {
       const deleted = await repository.recentDeleted();
       const projects = await repository.getProjects();
@@ -66,7 +69,7 @@ export struct RecentlyDeletedPage {
       }
     } catch (error) {
       if (id === this.requestId) {
-        this.error = '无法读取最近删除，请重试。';
+        this.readError = '无法读取最近删除，请重试。';
       }
     } finally {
       if (id === this.requestId) {
@@ -102,8 +105,8 @@ export struct RecentlyDeletedPage {
       this.status = `已还原「${task.title}」到${this.projectName(projectId)}`;
       await this.load();
     } catch (error) {
-      this.error = '无法还原到该清单，请选择仍可用的清单。';
       await this.load();
+      this.error = '无法恢复到该清单，请选择仍可用的清单。';
     } finally {
       this.busy = false;
     }
@@ -127,6 +130,11 @@ export struct RecentlyDeletedPage {
     const deletedAt = task.deletedAt > 0 ? updatedDateIso(task.deletedAt) : '';
     const source = this.projectName(task.projectId);
     return [source, deletedAt].filter((value: string) => value.length > 0).join(' · ');
+  }
+
+  private cardBackground(): string {
+    return qhRole('trash', 'card').accent.length > 0
+      ? qhRoleColors(this.dark, 'trash', 'card').primarySoft : qhColors(this.dark).surface;
   }
 
   @Builder
@@ -168,7 +176,7 @@ export struct RecentlyDeletedPage {
           this.listScroller.scrollEdge(qhOrder('trash')[0] === 'dest' ? Edge.Top : Edge.Bottom);
         }
       })
-      .backgroundColor(qhColors(this.dark).surface).borderRadius(qhRole('trash', 'card').radius)
+      .backgroundColor(this.cardBackground()).borderRadius(qhRole('trash', 'card').radius)
   }
 
   @Builder
@@ -186,7 +194,7 @@ export struct RecentlyDeletedPage {
     .padding(QhSpacing.md)
     .alignItems(HorizontalAlign.Start)
     .borderRadius(qhRole('trash', 'card').radius)
-    .backgroundColor(qhColors(this.dark).surface)
+    .backgroundColor(this.cardBackground())
   }
 
   build() {
@@ -203,6 +211,9 @@ export struct RecentlyDeletedPage {
             }
             if (this.error.length > 0) {
               Text(this.error).fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).highRed)
+            }
+            if (this.readError.length > 0) {
+              Text(this.readError).fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).highRed)
               QhTextButton({ label: '重试读取', dark: this.dark, onTap: () => { this.load(); } })
             }
             if (this.pendingCount > 0) {
@@ -215,7 +226,7 @@ export struct RecentlyDeletedPage {
               }
               .width('100%')
             }
-            if (this.tasks.length === 0 && this.error.length === 0) {
+            if (this.tasks.length === 0 && this.readError.length === 0) {
               Text(this.loading ? '正在读取最近删除…' : '没有最近删除的任务。')
                 .fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).mutedStrong)
             }

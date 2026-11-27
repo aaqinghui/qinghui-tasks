@@ -49,7 +49,7 @@ export struct TaskQuickAddSheet {
   @Param defaultCategoryId: string = 'life';
   @Param dark: boolean = false;
   @Event onClose: () => void = () => {};
-  @Event onSave: (task: Task) => void = (task: Task) => {};
+  @Event onSave: (task: Task) => Promise<void> = async (_task: Task): Promise<void> => {};
   @Event onMore: (task: Task) => void = (task: Task) => {};
   @Local title: string = '';
   @Local parsed: ParsedQuickAdd = new ParsedQuickAdd();
@@ -88,14 +88,19 @@ export struct TaskQuickAddSheet {
   @Local showChecklistEditor: boolean = false;
   @Local largeFont: boolean = false;
 
+  private dismiss(): void {
+    if (!this.submitting) { this.onClose(); }
+  }
+
   private back(): void {
+    if (this.submitting) { return; }
     if (this.creatingTag) { this.creatingTag = false; return; }
     if (this.showChecklistEditor) { this.showChecklistEditor = false; return; }
     if (this.showDateTimeSheet && this.scheduleBack) { this.scheduleBack(); return; }
     if (this.showDatePicker || this.showTimePicker || this.showReminderPicker || this.showDateTimeSheet) {
       this.showDatePicker = false; this.showTimePicker = false; this.showReminderPicker = false; this.showDateTimeSheet = false; return;
     }
-    this.onClose();
+    this.dismiss();
   }
 
   aboutToAppear(): void {
@@ -307,8 +312,8 @@ export struct TaskQuickAddSheet {
         const tag = await repository.findOrCreateTag(task.projectId, name, generation);
         if (!task.tagIds.includes(tag.id)) { task.tagIds.push(tag.id); }
       }
-      if (details) { this.onMore(task); } else { this.onSave(task); }
-    } catch (_) { this.saveError = '无法保存标签，请重试'; }
+      if (details) { this.onMore(task); } else { await this.onSave(task); }
+    } catch (_) { this.saveError = '任务保存失败，请重试。'; }
     finally { this.submitting = false; }
   }
 
@@ -521,13 +526,14 @@ export struct TaskQuickAddSheet {
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
       QhFormHost({ presentation: 'sheet', dismissOnBackdrop: true, page: 'today', dark: this.dark, customPanel: true,
-        onDismiss: this.onClose, body: () => { this.sheetPanel() } })
+        onDismiss: () => { this.dismiss(); }, body: () => { this.sheetPanel() } })
       if (this.showChecklistEditor) {
-        QhChecklistSheet({ items: this.checklistItems, dark: this.dark, onClose: () => { this.showChecklistEditor = false; },
+        QhChecklistSheet({ items: this.checklistItems, dark: this.dark, returnFocusId: 'quick-tool-checklist', onClose: () => { this.showChecklistEditor = false; },
           onApply: (items: ChecklistItem[]) => { this.checklistItems = items; this.showChecklistEditor = false; } })
       }
       if (this.creatingTag) {
         QhProjectTagsDialog({ projectId: this.effectiveProjectId(), createOnly: true, dark: this.dark,
+          returnFocusId: 'quick-add-tags',
           onClose: () => { this.creatingTag = false; }, onCreated: (tag: TaskTag) => {
             if (!this.projectTags().some((t: TaskTag) => t.id === tag.id)) { this.createdTags = this.createdTags.concat([tag]); }
             if (!this.tagIds.includes(tag.id)) { this.tagIds = this.tagIds.concat([tag.id]); }

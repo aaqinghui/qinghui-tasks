@@ -47,12 +47,14 @@ export class CalendarMonthData {
 export class CalendarMonthProjectionCache {
   private tasks: Task[] = [];
   private today: string = '';
+  private hideCompleted: boolean = false;
   private entries: Map<string, CalendarMonthData> = new Map();
 
-  get(tasks: Task[], month: string, today: string): CalendarMonthData {
-    if (this.tasks !== tasks || this.today !== today) {
+  get(tasks: Task[], month: string, today: string, hideCompleted: boolean = false): CalendarMonthData {
+    if (this.tasks !== tasks || this.today !== today || this.hideCompleted !== hideCompleted) {
       this.tasks = tasks;
       this.today = today;
+      this.hideCompleted = hideCompleted;
       this.entries.clear();
     }
     const cached = this.entries.get(month);
@@ -61,7 +63,7 @@ export class CalendarMonthProjectionCache {
       this.entries.set(month, cached);
       return cached;
     }
-    const projection = buildCalendarMonth(tasks, month, '', today);
+    const projection = buildCalendarMonth(tasks, month, '', today, hideCompleted);
     this.entries.set(month, projection);
     if (this.entries.size > 7) {
       const oldest = this.entries.keys().next();

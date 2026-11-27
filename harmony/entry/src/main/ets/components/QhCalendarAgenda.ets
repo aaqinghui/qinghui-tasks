@@ -66,6 +66,7 @@ export struct QhCalendarAgenda {
   }
 
   @Param tasks: Task[] = [];
+  @Param hideCompleted: boolean = false;
   @Param externalEvents: ExternalCalendarEvent[] = [];
   @Param categories: TaskCategory[] = [];
   @Param dates: string[] = [];
@@ -185,9 +186,9 @@ export struct QhCalendarAgenda {
     }, 120);
   }
 
-  @Monitor('tasks', 'dates', 'today', 'categoryId', 'externalEvents')
+  @Monitor('tasks', 'dates', 'today', 'categoryId', 'externalEvents', 'hideCompleted')
   updateAgenda(): void {
-    this.projectedAgenda = buildCalendarAgenda(this.tasks, this.dates, this.today, this.categoryId);
+    this.projectedAgenda = buildCalendarAgenda(this.tasks, this.dates, this.today, this.categoryId, this.hideCompleted);
     this.projectedExternal = buildExternalAgenda(this.externalEvents, this.dates);
   }
 

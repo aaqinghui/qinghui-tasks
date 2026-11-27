@@ -106,8 +106,8 @@ export struct ExternalCalendarPage {
     }
   }
 
-  private client(): ExternalCalendarHttpClient {
-    return new ExternalCalendarHttpClient(this.session.serverUrl, this.session.deviceId);
+  private client(session: ExternalCalendarSessionState): ExternalCalendarHttpClient {
+    return new ExternalCalendarHttpClient(session.serverUrl, session.deviceId);
   }
 
   private async fetchSubscriptions(showSuccess: boolean): Promise<void> {
@@ -115,9 +115,10 @@ export struct ExternalCalendarPage {
       return;
     }
     this.remoteLoading = true;
+    const session = this.session;
     try {
-      const rows = await this.client().listSubscriptions(this.session.token);
-      await ExternalCalendarCache.shared().saveSubscriptions(this.session.workspaceId, rows);
+      const rows = await this.client(session).listSubscriptions(session.token);
+      await ExternalCalendarCache.shared().saveSubscriptions(session.workspaceId, rows);
       this.subscriptions = rows;
       hilog.info(DOMAIN, 'QinghuiExternal',
         'subscriptions refresh ok count=%{public}d', rows.length);
@@ -125,7 +126,7 @@ export struct ExternalCalendarPage {
       this.statusTone = 'success';
     } catch (error) {
       if (externalHttpErrorKind(error) === ExternalErrorKind.unauthorized) {
-        await this.handleUnauthorized();
+        await this.handleUnauthorized(session);
         return;
       }
       hilog.warn(DOMAIN, 'QinghuiExternal',
@@ -138,8 +139,8 @@ export struct ExternalCalendarPage {
     }
   }
 
-  private async handleUnauthorized(): Promise<void> {
-    await SyncEngine.shared().invalidateExpiredSession();
+  private async handleUnauthorized(session: ExternalCalendarSessionState): Promise<void> {
+    if (!await SyncEngine.shared().invalidateExpiredSession(session.serverUrl, session.token, session.workspaceId)) { return; }
     hilog.warn(DOMAIN, 'QinghuiExternal', 'session unauthorized; external cache cleared');
     this.subscriptions = [];
     this.editorOpen = false;
@@ -224,11 +225,12 @@ export struct ExternalCalendarPage {
     }
     this.editorBusy = true;
     this.editorError = '';
+    const session = this.session;
     try {
-      const client = this.client();
-      const saved = await client.createSubscription(this.session.token, this.writePayload());
+      const client = this.client(session);
+      const saved = await client.createSubscription(session.token, this.writePayload());
       await ExternalCalendarCache.shared().upsertSubscription(
-        this.session.workspaceId,
+        session.workspaceId,
         saved
       );
       this.subscriptions = upsertExternalSubscription(this.subscriptions, saved);
@@ -242,7 +244,7 @@ export struct ExternalCalendarPage {
       publishExternalCalendarChanged();
     } catch (error) {
       if (externalHttpErrorKind(error) === ExternalErrorKind.unauthorized) {
-        await this.handleUnauthorized();
+        await this.handleUnauthorized(session);
       } else {
         this.editorError = externalHttpErrorUserMessage(
           error,
@@ -261,14 +263,15 @@ export struct ExternalCalendarPage {
     this.busySubscriptionId = subscription.id;
     this.statusMessage = `正在刷新「${subscription.name}」…`;
     this.statusTone = 'primary';
+    const session = this.session;
     try {
-      const saved = await this.client().refreshSubscription(
-        this.session.token,
+      const saved = await this.client(session).refreshSubscription(
+        session.token,
         subscription.id
       );
-      await ExternalCalendarCache.shared().upsertSubscription(this.session.workspaceId, saved);
+      await ExternalCalendarCache.shared().upsertSubscription(session.workspaceId, saved);
       await ExternalCalendarCache.shared().clearSubscriptionEventsAndWindows(
-        this.session.workspaceId,
+        session.workspaceId,
         saved.id
       );
       this.subscriptions = upsertExternalSubscription(this.subscriptions, saved);
@@ -282,7 +285,7 @@ export struct ExternalCalendarPage {
       publishExternalCalendarChanged();
     } catch (error) {
       if (externalHttpErrorKind(error) === ExternalErrorKind.unauthorized) {
-        await this.handleUnauthorized();
+        await this.handleUnauthorized(session);
       } else {
         hilog.warn(DOMAIN, 'QinghuiExternal',
           'subscription refresh failed kind=%{public}s', externalHttpErrorKind(error));
@@ -332,9 +335,10 @@ export struct ExternalCalendarPage {
       return;
     }
     this.busySubscriptionId = id;
+    const session = this.session;
     try {
-      await this.client().deleteSubscription(this.session.token, id);
-      await ExternalCalendarCache.shared().deleteSubscription(this.session.workspaceId, id);
+      await this.client(session).deleteSubscription(session.token, id);
+      await ExternalCalendarCache.shared().deleteSubscription(session.workspaceId, id);
       hilog.info(DOMAIN, 'QinghuiExternal', 'subscription cache deleted');
       this.subscriptions = removeExternalSubscription(this.subscriptions, id);
       this.statusMessage = `已删除订阅「${name}」，远端日历没有被删除。`;
@@ -342,7 +346,7 @@ export struct ExternalCalendarPage {
       publishExternalCalendarChanged();
     } catch (error) {
       if (externalHttpErrorKind(error) === ExternalErrorKind.unauthorized) {
-        await this.handleUnauthorized();
+        await this.handleUnauthorized(session);
       } else {
         this.statusMessage = externalHttpErrorUserMessage(error, '删除订阅');
         this.statusTone = 'danger';

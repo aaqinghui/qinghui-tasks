@@ -1,4 +1,6 @@
 import { describe, expect, it } from '@ohos/hypium';
+import { CalendarMonthProjectionCache, calendarMonthTasksOnDate } from '../main/ets/data/CalendarMatrixLogic';
+import { buildRepeatConfig, withRepeatInstanceCompleted } from '../main/ets/data/RepeatProjection';
 import { ExternalCalendarEvent } from '../main/ets/data/ExternalCalendarModels';
 import { Task } from '../main/ets/data/TaskModels';
 import {
@@ -41,6 +43,22 @@ function task(
 
 export default function calendarViewLogicTest() {
   describe('CalendarViewLogic', () => {
+    it('filters completed occurrences consistently in month, timeline and week list', 0, () => {
+      const series = task('series', '重复任务', '2026-11-23', '09:00');
+      series.repeatJson = buildRepeatConfig('daily', '2026-11-23', 1, [], 1, 'never', '', 1);
+      const tasks = [withRepeatInstanceCompleted(series, '2026-11-25', true, 1)];
+      const cache = new CalendarMonthProjectionCache();
+      const shown = cache.get(tasks, '2026-11', '2026-11-25');
+      const hidden = cache.get(tasks, '2026-11', '2026-11-25', true);
+      expect(calendarMonthTasksOnDate(shown, '2026-11-25')[0].completed).assertTrue();
+      expect(calendarMonthTasksOnDate(hidden, '2026-11-25').length).assertEqual(0);
+      expect(calendarMonthTasksOnDate(hidden, '2026-11-26').length).assertEqual(1);
+      const dates = calendarRangeDates('2026-11-25', CalendarViewMode.week);
+      expect(buildCalendarAgenda(tasks, dates, '2026-11-25', 'all', true).days[2].timedTasks.length).assertEqual(0);
+      expect(buildCalendarAgenda(tasks, dates, '2026-11-25', 'all', true).days[3].timedTasks.length).assertEqual(1);
+      expect(buildCalendarListData(tasks, dates[0], dates[6]).completed.length).assertEqual(1);
+      expect(buildCalendarListData(tasks, dates[0], dates[6], 'all', true).completed.length).assertEqual(0);
+    });
     it('shiftsEachViewByOnePage', 0, () => {
       expect(shiftCalendarViewDate('2026-11-17', CalendarViewMode.list, 1))
         .assertEqual('2026-11-18');

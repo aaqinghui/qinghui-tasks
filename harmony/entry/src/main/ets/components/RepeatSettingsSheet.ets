@@ -9,6 +9,7 @@ import {
   qhColors
 } from '../theme/QinghuiTheme';
 import { todayIso } from '../data/TaskLogic';
+import { repeatEndAllowed } from '../data/TaskScheduleDraft';
 import {
   buildRepeatConfig,
   decodeRepeatRule,
@@ -20,7 +21,8 @@ import {
   QhButton,
   QhChip,
   QhIconButton,
-  QhTextButton
+  QhTextButton,
+  QhTextField
 } from './QhPrimitives';
 
 @ComponentV2
@@ -37,7 +39,7 @@ export struct RepeatSettingsSheet {
   @Local monthDay: number = 1;
   @Local endType: string = 'never';
   @Local endDate: string = '';
-  @Local endCount: number = 1;
+  @Local endCountText: string = '1';
   @Local showEndDatePicker: boolean = false;
 
   aboutToAppear(): void {
@@ -48,7 +50,7 @@ export struct RepeatSettingsSheet {
     this.monthDay = rule.monthDays.length > 0 ? rule.monthDays[0] : this.baseDay();
     this.endType = rule.endType;
     this.endDate = rule.endDate.length > 0 ? rule.endDate : this.baseDate;
-    this.endCount = Math.max(1, rule.endCount);
+    this.endCountText = Math.max(1, rule.endCount).toString();
   }
 
   private baseDay(): number {
@@ -102,7 +104,12 @@ export struct RepeatSettingsSheet {
     }
   }
 
+  private canSave(): boolean {
+    return this.ruleType.length === 0 || repeatEndAllowed(this.endType, this.baseDate, this.endDate, this.endCountText);
+  }
+
   private save(): void {
+    if (!this.canSave()) { return; }
     if (this.ruleType.length === 0) {
       this.onSave('');
       return;
@@ -115,7 +122,7 @@ export struct RepeatSettingsSheet {
       this.monthDay,
       this.endType,
       this.endDate,
-      this.endCount,
+      Number(this.endCountText),
       true,
       this.initialJson
     );
@@ -184,6 +191,7 @@ export struct RepeatSettingsSheet {
       QhButton({
         label: '保存重复',
         dark: this.dark,
+        isEnabled: this.canSave(),
         onTap: () => {
           this.save();
         }
@@ -306,6 +314,9 @@ export struct RepeatSettingsSheet {
                   this.monthDay = value;
                 }
               )
+              QhTextButton({
+                label: '月末', dark: this.dark, onTap: () => { this.monthDay = 31; }
+              })
               Text('遇到短月份时按当月最后一天计算。')
                 .width('100%')
                 .fontSize(QhType.bodySmallSize)
@@ -357,22 +368,38 @@ export struct RepeatSettingsSheet {
                     this.showEndDatePicker = true;
                   }
                 })
-                Blank()
+                if (!this.canSave()) {
+                  Text('结束日期不能早于任务日期')
+                    .layoutWeight(1)
+                    .fontSize(QhType.bodySmallSize)
+                    .fontColor(qhColors(this.dark).highRed)
+                } else {
+                  Blank()
+                }
               }
               .width('100%')
             }
             if (this.endType === 'count') {
-              this.stepper(
-                this.endCount,
-                1,
-                999,
-                '减少重复次数',
-                '增加重复次数',
-                ' 次',
-                (value: number) => {
-                  this.endCount = value;
+              Row({ space: QhSpacing.xs }) {
+                Column() {
+                  QhTextField({
+                    value: this.endCountText,
+                    label: '重复次数',
+                    dark: this.dark,
+                    inputType: InputType.Number,
+                    maxLength: 4,
+                    isError: !this.canSave(),
+                    onValueChange: (value: string) => {
+                      this.endCountText = value.replace(/[^0-9]/g, '').substring(0, 4);
+                    }
+                  })
                 }
-              )
+                .width(98)
+                Text('次后结束')
+                  .fontSize(QhType.bodySmallSize)
+                  .fontColor(qhColors(this.dark).muted)
+              }
+              .width('100%')
             }
           }
           Row().height(QhSpacing.lg)
@@ -408,6 +435,7 @@ export struct RepeatSettingsSheet {
         Stack({ alignContent: Alignment.Center }) {
           QhDatePickerDialog({
             dark: this.dark,
+            allowClear: false,
             initialDate: this.endDate.length > 0 ? this.endDate : todayIso(),
             onDismiss: () => {
               this.showEndDatePicker = false;

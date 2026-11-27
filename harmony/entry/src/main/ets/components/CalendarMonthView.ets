@@ -16,7 +16,7 @@ import {
   CalendarMonthData
 } from '../data/CalendarMatrixLogic';
 import { CalendarMonthStyle } from '../data/CalendarViewLogic';
-import { Task, TaskCategory } from '../data/TaskModels';
+import { CompletedTasksMode, Task, TaskCategory } from '../data/TaskModels';
 import { ExternalCalendarEvent } from '../data/ExternalCalendarModels';
 import {
   externalEventsForDate
@@ -24,6 +24,7 @@ import {
 import { QhCalendarMonthGrid } from './QhCalendarMonthGrid';
 import { QhCalendarSimpleMonthGrid } from './QhCalendarSimpleMonthGrid';
 import { QhFloatingActionButton, QhTextButton } from './QhPrimitives';
+import { QhSectionHeader } from './QhBusiness';
 import { QhTaskRow } from './QhTaskRow';
 import { formatLongDate } from '../data/TaskLogic';
 import { QhExternalEventRow } from './QhExternalCalendar';
@@ -38,6 +39,7 @@ class CalendarMonthPages implements IDataSource {
 @ComponentV2
 export struct CalendarMonthView {
   @Param tasks: Task[] = [];
+  @Param completedMode: string = CompletedTasksMode.collapse;
   @Param monthCache: CalendarMonthProjectionCache = new CalendarMonthProjectionCache();
   @Param externalEvents: ExternalCalendarEvent[] = [];
   @Param categories: TaskCategory[] = [];
@@ -65,16 +67,35 @@ export struct CalendarMonthView {
   @Event onOpenExternalEvent: (event: ExternalCalendarEvent) => void =
     (event: ExternalCalendarEvent) => {};
 
+  @Local simpleCompletedExpanded: boolean = false;
   @Local scheduleViewportHeight: number = 0;
   private readonly monthPages: CalendarMonthPages = new CalendarMonthPages();
 
   private pageData(slot: number): CalendarMonthData {
-    return this.monthCache.get(this.tasks, calendarMonthForPage(slot), this.today);
+    return this.monthCache.get(this.tasks, calendarMonthForPage(slot), this.today,
+      this.completedMode === CompletedTasksMode.hide);
   }
 
   @Computed
   get selectedTasks(): Task[] {
     return calendarMonthTasksOnDate(this.pageData(calendarMonthPageIndex(this.month)), this.selectedDate);
+  }
+
+  @Computed
+  get simpleActiveTasks(): Task[] {
+    return this.selectedTasks.filter((task: Task) => !task.completed);
+  }
+
+  @Computed
+  get simpleCompletedTasks(): Task[] {
+    return this.selectedTasks.filter((task: Task) => task.completed);
+  }
+
+  @Monitor('selectedDate', 'completedMode')
+  resetSimpleCompleted(): void { this.simpleCompletedExpanded = false; }
+
+  private showSimpleCompleted(): boolean {
+    return this.completedMode === CompletedTasksMode.show || this.simpleCompletedExpanded;
   }
 
   @Computed
@@ -84,6 +105,21 @@ export struct CalendarMonthView {
 
   private selectedItemCount(): number {
     return this.selectedTasks.length + this.selectedExternalEvents.length;
+  }
+
+  @Builder
+  simpleTaskRow(task: Task) {
+    QhTaskRow({
+      task: task,
+      categories: this.categories,
+      today: this.today,
+      dark: this.dark,
+      repeatActionLabel: !task.completed && task.repeatInstanceDate.length > 0 ? '跳过' : '',
+      onQuickActions: () => { this.onQuickActions(task); },
+      onToggle: () => { this.onToggleTask(task); },
+      onTap: () => { this.onEditTask(task); },
+      onRepeatAction: () => { this.onSkipTask(task); }
+    })
   }
 
   @Builder
@@ -136,24 +172,8 @@ export struct CalendarMonthView {
       } else {
         Scroll() {
           Column() {
-            ForEach(this.selectedTasks, (task: Task) => {
-              QhTaskRow({
-                onQuickActions: () => { this.onQuickActions(task); },
-                task: task,
-                categories: this.categories,
-                today: this.today,
-                dark: this.dark,
-                repeatActionLabel: task.repeatInstanceDate.length > 0 ? '跳过' : '',
-                onToggle: () => {
-                  this.onToggleTask(task);
-                },
-                onTap: () => {
-                  this.onEditTask(task);
-                },
-                onRepeatAction: () => {
-                  this.onSkipTask(task);
-                }
-              })
+            ForEach(this.simpleActiveTasks, (task: Task) => {
+              this.simpleTaskRow(task)
             }, (task: Task) => `simple-${task.id}-${task.completed}-${task.updatedAt}`)
             ForEach(this.selectedExternalEvents, (event: ExternalCalendarEvent, index: number) => {
               QhExternalEventRow({
@@ -166,6 +186,22 @@ export struct CalendarMonthView {
               })
             }, (event: ExternalCalendarEvent) =>
               `simple-external-${event.subscriptionId}-${event.calendarId}-${event.id}`)
+            if (this.simpleCompletedTasks.length > 0) {
+              QhSectionHeader({
+                title: '已完成',
+                count: this.simpleCompletedTasks.length,
+                accentTone: 'green',
+                expanded: this.showSimpleCompleted(),
+                collapsible: this.completedMode === CompletedTasksMode.collapse,
+                dark: this.dark,
+                onToggle: () => { this.simpleCompletedExpanded = !this.simpleCompletedExpanded; }
+              })
+              if (this.showSimpleCompleted()) {
+                ForEach(this.simpleCompletedTasks, (task: Task) => {
+                  this.simpleTaskRow(task)
+                }, (task: Task) => `simple-completed-${task.id}-${task.updatedAt}`)
+              }
+            }
           }
           .width('100%')
         }
@@ -199,6 +235,7 @@ export struct CalendarMonthView {
             })
           } else {
             QhCalendarMonthGrid({
+              completedMode: this.completedMode,
               monthData: this.pageData(slot),
               viewportHeight: this.scheduleViewportHeight,
               externalEvents: this.externalEvents,

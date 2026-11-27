@@ -8,8 +8,8 @@ import {
   qhColors
 } from '../theme/QinghuiTheme';
 import { Task } from '../data/TaskModels';
+import { decodeRepeatRule } from '../data/RepeatProjection';
 import { QhIcon } from './QhIcon';
-import { QhIconButton } from './QhPrimitives';
 
 @ComponentV2
 export struct TaskQuickActionsSheet {
@@ -24,7 +24,7 @@ export struct TaskQuickActionsSheet {
   @Event onEdit: () => void = () => {};
   @Local confirmDelete: boolean = false;
   @Event onDelete: (task: Task) => void = (_task: Task) => {};
-  private isSeries(): boolean { return !!(this.task.repeatInstanceDate || this.task.repeatJson); }
+  private isSeries(): boolean { return this.task.repeatInstanceDate.length > 0 || decodeRepeatRule(this.task.repeatJson).enabled; }
   @Event onSkipOccurrence: () => void = () => {};
 
   @Builder
@@ -56,24 +56,9 @@ export struct TaskQuickActionsSheet {
   sheetPanel() {
     Column({ space: 2 }) {
       Row() {
-        Row()
-          .width(38)
-          .height(4)
-          .borderRadius(2)
-          .backgroundColor(qhColors(this.dark).line)
-        Blank()
-        QhIconButton({
-          icon: 'close',
-          label: '关闭快捷操作',
-          dark: this.dark,
-          onTap: () => {
-            this.onClose();
-          }
-        })
-      }
-      .width('100%')
-      .height(44)
-      .alignItems(VerticalAlign.Center)
+        Row().width(38).height(4).borderRadius(2).backgroundColor(qhColors(this.dark).line)
+      }.width('100%').padding({ top: QhSpacing.xs, bottom: QhSpacing.xxs })
+        .justifyContent(FlexAlign.Center)
       Column({ space: 2 }) {
         Text(this.task.title)
           .width('100%')

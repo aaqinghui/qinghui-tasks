@@ -26,7 +26,6 @@ import {
   SyncAccount,
   SyncAccountState,
   SyncOutcome,
-  SyncSession,
   SyncTaskStatus,
   TaskApiJson
 } from './HttpSyncModels';
@@ -38,6 +37,7 @@ import {
 } from './HttpSyncClient';
 import { HttpSettingsStore } from './HttpSettingsStore';
 import { SecureSessionStore } from './SecureSessionStore';
+import { SessionOwner } from './SessionOwner';
 import {
   filterFromRemote,
   filterToRemote,
@@ -140,6 +140,7 @@ export class SyncEngine {
   private context: common.Context | undefined = undefined;
   private initializing: Promise<void> | undefined = undefined;
   private initialized: boolean = false;
+  private sessionChanging: boolean = false;
   private lastAutoSyncAt: number = 0;
   private listeners: SyncStatusListener[] = [];
 
@@ -214,42 +215,108 @@ export class SyncEngine {
   }
 
   async restoreSession(): Promise<SyncAccountState> {
-    const account = await this.settings.getAccount();
-    const authenticated = await this.settings.isAuthenticated();
-    if (account === undefined || !authenticated) {
-      return new SyncAccountState(account, false, '');
-    }
-    const secure = await this.secure.read();
-    if (secure.error.length > 0) {
-      return new SyncAccountState(account, false, secure.error);
-    }
-    if (!secure.found) {
-      await this.clearExpiredSession();
-      return new SyncAccountState(account, false, sessionExpiredText());
-    }
-    const client = await this.client();
+    const state = await this.accountState();
+    if (state.account === undefined || !state.authenticated || this.sessionChanging) { return state; }
+
+    // Read a coherent address, account and credential. Release before the request.
+    const lease = await this.processLock.tryAcquire(this.requireContext());
+    if (!lease.acquired) { return this.accountState(); }
+    let account: SyncAccount;
+    let owner: SessionOwner;
+    let deviceId: string;
     try {
-      const me = await client.me(secure.token);
-      const refreshed = new SyncAccount(
-        typeof me.userId === 'string' ? me.userId : account.userId,
-        typeof me.email === 'string' ? me.email : account.email,
-        typeof me.displayName === 'string' ? me.displayName : account.displayName,
-        typeof me.workspaceId === 'string' ? me.workspaceId : account.workspaceId,
-        typeof me.workspaceName === 'string' ? me.workspaceName : account.workspaceName,
-        finiteRevision(me.revision)
-      );
-      await this.settings.setAccount(refreshed, true);
-      return new SyncAccountState(refreshed, true, '');
+      const current = await this.accountState();
+      if (current.account === undefined || !current.authenticated || this.sessionChanging) { return current; }
+      account = current.account;
+      const secure = await this.secure.read();
+      if (secure.error) { return new SyncAccountState(account, false, secure.error); }
+      owner = new SessionOwner(account, await this.settings.getServerUrl(), secure.found ? secure.token : '');
+      deviceId = await this.settings.getDeviceId();
+    } finally {
+      lease.release();
+    }
+    if (owner.token.length === 0) {
+      const expired = await this.expireSessionOwner(owner);
+      return expired ? new SyncAccountState(account, false, sessionExpiredText()) : this.accountState();
+    }
+    try {
+      const me = await new HttpSyncClient(owner.serverUrl, deviceId).me(owner.token);
+      if ((typeof me.userId === 'string' && me.userId !== owner.userId) ||
+          (typeof me.workspaceId === 'string' && me.workspaceId !== owner.workspaceId)) {
+        return this.accountState();
+      }
+      return await this.withCurrentSession(async (current: SessionOwner, currentAccount: SyncAccount): Promise<SyncAccountState | undefined> => {
+        if (!owner.matches(current)) { return undefined; }
+        const refreshed = new SyncAccount(
+          currentAccount.userId, currentAccount.email,
+          typeof me.displayName === 'string' ? me.displayName : currentAccount.displayName,
+          currentAccount.workspaceId,
+          typeof me.workspaceName === 'string' ? me.workspaceName : currentAccount.workspaceName,
+          Math.max(currentAccount.revision, finiteRevision(me.revision))
+        );
+        await this.settings.setAccount(refreshed, true);
+        return new SyncAccountState(refreshed, true, '');
+      }) ?? await this.accountState();
     } catch (error) {
       const httpError = asHttpError(error);
       if (httpError !== undefined && httpError.kind === HttpErrorKind.unauthorized) {
-        await this.clearExpiredSession();
-        return new SyncAccountState(account, false, sessionExpiredText());
+        const expired = await this.expireSessionOwner(owner);
+        return expired ? new SyncAccountState(account, false, sessionExpiredText()) : this.accountState();
       }
-      if (httpError !== undefined && httpError.kind === HttpErrorKind.network) {
-        return new SyncAccountState(account, true, '网络暂不可用，当前账号可继续离线使用。');
-      }
-      return new SyncAccountState(account, true, '账号状态暂时无法刷新，可稍后同步重试。');
+      const message = httpError !== undefined && httpError.kind === HttpErrorKind.network
+        ? '网络暂不可用，当前账号可继续离线使用。'
+        : '账号状态暂时无法刷新，可稍后同步重试。';
+      return await this.withCurrentSession(async (current: SessionOwner, currentAccount: SyncAccount): Promise<SyncAccountState | undefined> =>
+        owner.matches(current) ? new SyncAccountState(currentAccount, true, message) : undefined) ?? await this.accountState();
+    }
+  }
+
+  private async withCurrentSession<T>(
+    operation: (owner: SessionOwner, account: SyncAccount) => Promise<T | undefined>
+  ): Promise<T | undefined> {
+    if (this.sessionChanging) { return undefined; }
+    const lease = await this.processLock.tryAcquire(this.requireContext());
+    if (!lease.acquired) { return undefined; }
+    try {
+      const state = await this.accountState();
+      if (this.sessionChanging || state.account === undefined || !state.authenticated) { return undefined; }
+      const address = await this.settings.getServerUrl();
+      const secure = await this.secure.read();
+      if (secure.error) { return undefined; }
+      const owner = new SessionOwner(state.account, address, secure.found ? secure.token : '');
+      return await operation(owner, state.account);
+    } finally {
+      lease.release();
+    }
+  }
+
+  private async expireSessionOwner(owner: SessionOwner): Promise<boolean> {
+    return await this.withCurrentSession(async (current: SessionOwner): Promise<boolean> => {
+      if (!owner.matches(current)) { return false; }
+      await this.clearExpiredSession();
+      return true;
+    }) ?? false;
+  }
+
+  private async changeSession(operation: () => Promise<AuthOperationResult>): Promise<AuthOperationResult> {
+    if (this.sessionChanging) { throw new Error('Another account operation is in progress'); }
+    this.sessionChanging = true;
+    try {
+      return await operation();
+    } finally {
+      this.sessionChanging = false;
+    }
+  }
+
+  private async writeSession(operation: () => Promise<void>): Promise<void> {
+    const lease = await this.processLock.tryAcquire(this.requireContext());
+    if (!lease.acquired) {
+      throw new HttpSyncError(HttpErrorKind.network, 'Sync owns the session state', 0, '', '正在同步，请稍后再试。');
+    }
+    try {
+      await operation();
+    } finally {
+      lease.release();
     }
   }
 
@@ -257,12 +324,6 @@ export class SyncEngine {
     const serverUrl = await this.settings.getServerUrl();
     const deviceId = await this.settings.getDeviceId();
     return new HttpSyncClient(serverUrl, deviceId);
-  }
-
-  private async saveSession(session: SyncSession): Promise<void> {
-    await this.settings.setServerUrl(normalizeServerUrl(await this.settings.getServerUrl()));
-    await this.secure.save(session.token);
-    await this.settings.setAccount(session.account, true);
   }
 
   private async clearExpiredSession(): Promise<void> {
@@ -291,7 +352,11 @@ export class SyncEngine {
       (await this.repository.pendingOrganization()).length > 0;
   }
 
-  async authenticate(
+  async authenticate(mode: string, input: AuthFormInput, switchConfirmed: boolean): Promise<AuthOperationResult> {
+    return this.changeSession(() => this.authenticateOnce(mode, input, switchConfirmed));
+  }
+
+  private async authenticateOnce(
     mode: string,
     input: AuthFormInput,
     switchConfirmed: boolean
@@ -309,8 +374,9 @@ export class SyncEngine {
     const current = await this.settings.getAccount();
     const currentAuthenticated = await this.settings.isAuthenticated();
     const email = input.email.trim().toLowerCase();
+    const currentServer = normalizeServerUrl(await this.settings.getServerUrl());
     const changesAccount = current !== undefined &&
-      current.email.toLowerCase() !== email;
+      (current.email.toLowerCase() !== email || currentServer !== serverUrl);
     if (changesAccount && !switchConfirmed) {
       return new AuthOperationResult(
         true,
@@ -342,7 +408,6 @@ export class SyncEngine {
         );
       }
     }
-    await this.settings.setServerUrl(serverUrl);
     const deviceId = await this.settings.getDeviceId();
     const deviceName = await this.settings.getDeviceName();
     const client = new HttpSyncClient(serverUrl, deviceId);
@@ -350,22 +415,27 @@ export class SyncEngine {
       ? await client.register(email, input.password, input.displayName, deviceName)
       : await client.login(email, input.password, deviceName);
 
-    if (changesAccount) {
-      this.backgroundScheduler.cancel();
-      await this.repository.clearAllLocalAccountData();
-      await this.externalCache.clearAll();
-      hilog.info(EXTERNAL_LOG_DOMAIN, 'QinghuiExternal',
-        'external cache cleared reason=account-switch');
-      publishExternalCalendarChanged();
-      await this.settings.clearActiveAccount(true);
-      await this.secure.save(session.token);
-      await this.settings.setAccount(session.account, true);
-      await this.settings.setLastRevision(0);
-    } else {
-      await this.saveSession(session);
-      if (current === undefined) {
-        await this.settings.setLastRevision(0);
-      }
+    try {
+      await this.writeSession(async () => {
+        // Never leave an old credential active when moving to a different server.
+        await this.settings.markSessionExpired();
+        if (changesAccount) {
+          this.backgroundScheduler.cancel();
+          await this.repository.clearAllLocalAccountData();
+          await this.externalCache.clearAll();
+          hilog.info(EXTERNAL_LOG_DOMAIN, 'QinghuiExternal', 'external cache cleared reason=account-switch');
+          publishExternalCalendarChanged();
+          await this.settings.clearActiveAccount(true);
+        } else if (current === undefined) {
+          await this.settings.setLastRevision(0);
+        }
+        await this.secure.save(session.token);
+        await this.settings.setServerUrl(serverUrl);
+        await this.settings.setAccount(session.account, true);
+      });
+    } catch (error) {
+      try { await client.logout(session.token); } catch (_) {}
+      throw error as Error;
     }
     const outcome = await this.syncNow(false);
     await this.backgroundScheduler.reconcile();
@@ -373,18 +443,25 @@ export class SyncEngine {
   }
 
   async logout(): Promise<AuthOperationResult> {
+    return this.changeSession(() => this.logoutOnce());
+  }
+
+  private async logoutOnce(): Promise<AuthOperationResult> {
     const account = await this.settings.getAccount();
     if (account === undefined) {
-      this.backgroundScheduler.cancel();
-      await this.repository.clearAllLocalAccountData();
-      await this.externalCache.clearAll();
-      hilog.info(EXTERNAL_LOG_DOMAIN, 'QinghuiExternal',
-        'external cache cleared reason=logout-no-account');
-      publishExternalCalendarChanged();
-      await this.secure.clear();
-      await this.settings.clearActiveAccount(true);
+      await this.writeSession(async () => {
+        this.backgroundScheduler.cancel();
+        await this.repository.clearAllLocalAccountData();
+        await this.externalCache.clearAll();
+        hilog.info(EXTERNAL_LOG_DOMAIN, 'QinghuiExternal',
+          'external cache cleared reason=logout-no-account');
+        publishExternalCalendarChanged();
+        await this.secure.clear();
+        await this.settings.clearActiveAccount(true);
+      });
       return new AuthOperationResult(false, false, new SyncOutcome(SyncTaskStatus.success, '已退出登录'));
     }
+    let token: string = '';
     if (await this.settings.isAuthenticated()) {
       const outcome = await this.syncNow(false);
       if (outcome.status !== SyncTaskStatus.success ||
@@ -399,23 +476,23 @@ export class SyncEngine {
         );
       }
       const secure = await this.secure.read();
-      if (secure.found) {
-        try {
-          const client = await this.client();
-          await client.logout(secure.token);
-        } catch (error) {
-          // Local session removal still proceeds after a completed data sync.
-        }
-      }
+      if (secure.found) { token = secure.token; }
     }
-    this.backgroundScheduler.cancel();
-    await this.secure.clear();
-    await this.repository.clearAllLocalAccountData();
-    await this.externalCache.clearAll();
-    hilog.info(EXTERNAL_LOG_DOMAIN, 'QinghuiExternal',
-      'external cache cleared reason=logout');
-    publishExternalCalendarChanged();
-    await this.settings.clearActiveAccount(true);
+    const oldClient = await this.client();
+    await this.writeSession(async () => {
+      this.backgroundScheduler.cancel();
+      await this.settings.markSessionExpired();
+      await this.secure.clear();
+      await this.repository.clearAllLocalAccountData();
+      await this.externalCache.clearAll();
+      hilog.info(EXTERNAL_LOG_DOMAIN, 'QinghuiExternal',
+        'external cache cleared reason=logout');
+      publishExternalCalendarChanged();
+      await this.settings.clearActiveAccount(true);
+    });
+    if (token) {
+      try { await oldClient.logout(token); } catch (_) {}
+    }
     const outcome = new SyncOutcome(
       SyncTaskStatus.success,
       '已退出并清理本机旧账号数据'
@@ -424,14 +501,15 @@ export class SyncEngine {
     return new AuthOperationResult(false, false, outcome, outcome.message);
   }
 
-  async invalidateExpiredSession(): Promise<void> {
-    await this.clearExpiredSession();
-    const outcome = new SyncOutcome(
-      SyncTaskStatus.authRequired,
-      sessionExpiredText()
-    );
-    outcome.authExpired = true;
-    this.publish(outcome);
+  async invalidateExpiredSession(serverUrl: string, token: string, workspaceId: string): Promise<boolean> {
+    return await this.withCurrentSession(async (current: SessionOwner): Promise<boolean> => {
+      if (!current.matchesRequest(serverUrl, token, workspaceId)) { return false; }
+      await this.clearExpiredSession();
+      const outcome = new SyncOutcome(SyncTaskStatus.authRequired, sessionExpiredText());
+      outcome.authExpired = true;
+      this.publish(outcome);
+      return true;
+    }) ?? false;
   }
 
   async autoSync(): Promise<SyncOutcome> {

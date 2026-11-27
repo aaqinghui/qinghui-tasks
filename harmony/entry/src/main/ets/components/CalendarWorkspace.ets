@@ -11,7 +11,6 @@ import { ExternalCalendarEvent } from '../data/ExternalCalendarModels';
 import { CalendarMonthView } from './CalendarMonthView';
 import { QhCalendarAgenda } from './QhCalendarAgenda';
 import { QhCalendarListView } from './QhCalendarListView';
-import { QhCalendarWeekListView } from './QhCalendarWeekListView';
 import { QhCalendarYearView } from './QhCalendarYearView';
 import {
   QhExternalCalendarStatus
@@ -69,8 +68,9 @@ export struct CalendarWorkspace {
   @Event onOpenExternalEvent: (event: ExternalCalendarEvent) => void = () => {};
 
   @Builder
-  listView() {
+  listView(week: boolean) {
     QhCalendarListView({
+      week: week,
       tasks: this.tasks,
       externalEvents: this.externalEvents,
       categories: this.categories,
@@ -108,6 +108,7 @@ export struct CalendarWorkspace {
   @Builder
   agendaView(dayCount: number) {
     QhCalendarAgenda({
+      hideCompleted: this.completedMode === CompletedTasksMode.hide,
       tasks: this.tasks,
       planningEnabled: this.planningEnabled && dayCount !== 3,
       planningTasks: this.planningTasks,
@@ -152,38 +153,9 @@ export struct CalendarWorkspace {
   }
 
   @Builder
-  weekListView() {
-    QhCalendarWeekListView({
-      tasks: this.tasks,
-      externalEvents: this.externalEvents,
-      categories: this.categories,
-      dates: calendarRangeDates(this.selectedDate, CalendarViewMode.week),
-      today: this.today,
-      categoryId: this.categoryId,
-      dark: this.dark,
-      onShiftPage: (delta: number) => {
-        this.onShiftRange(delta);
-      },
-      onAddTask: (date: string, time: string) => {
-        this.onAddTask(date, time);
-      },
-      onEditTask: (task: Task) => {
-        this.onEditTask(task);
-      },
-      onToggleTask: (task: Task) => {
-        this.onToggleTask(task);
-      },
-      onQuickActions: this.onQuickActions,
-      onSkipTask: (task: Task) => {
-        this.onSkipTask(task);
-      },
-      onOpenExternalEvent: this.onOpenExternalEvent
-    })
-  }
-
-  @Builder
   monthView() {
     CalendarMonthView({
+      completedMode: this.completedMode,
       pendingCount: this.pendingCount,
       monthCache: this.monthCache,
       tasks: this.categoryId === 'all' ? this.tasks :
@@ -260,7 +232,7 @@ export struct CalendarWorkspace {
   @Builder
   retainedModes() {
     Column() {
-      this.listView()
+      this.listView(false)
     }
     .width('100%')
     .height('100%')
@@ -304,7 +276,7 @@ export struct CalendarWorkspace {
       ? 'auto'
       : 'no-hide-descendants')
     Column() {
-      this.weekListView()
+      this.listView(true)
     }
     .width('100%')
     .height('100%')

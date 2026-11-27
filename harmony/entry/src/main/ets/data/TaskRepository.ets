@@ -1538,19 +1538,7 @@ export class TaskRepository {
   }
 
   async setTaskCompleted(taskId: string, completed: boolean): Promise<Task | undefined> {
-    const updated = await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<Task | undefined> => {
-      const task = (await this.transactionTasksById(transaction, [taskId]))[0];
-      if (task === undefined) {
-        return undefined;
-      }
-      const next = withCompleted(task, completed);
-      await this.writeTaskChanges(transaction, [new TaskEditChange(task, next)]);
-      return next;
-    });
-    if (updated !== undefined) {
-      this.notifyChanged(updated, 'update');
-    }
-    return updated;
+    return this.setCompletionForTarget(new CompletionTarget(taskId, ''), completed, this.generation);
   }
 
   async setCompletionForTarget(target: CompletionTarget, completed: boolean, generation: number,

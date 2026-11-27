@@ -8,8 +8,12 @@ import {
   QhWeights,
   qhColors
 } from '../theme/QinghuiTheme';
-import { isValidIsoDate } from '../data/RepeatProjection';
+import { addDaysIso, isValidIsoDate } from '../data/RepeatProjection';
+import { clockFromMinutes, parseClockMinutes } from '../data/CalendarViewLogic';
 import { todayIso } from '../data/TaskLogic';
+import {
+  datePickerCellDate, datePickerMonth, datePickerNextMonday, datePickerSelectedDay, scheduleRangeValid
+} from '../data/TaskScheduleDraft';
 import {
   normalizeWheelIndex,
   repeatWheelValues,
@@ -32,39 +36,29 @@ export struct QhDatePickerDialog {
   @Event onSelect: (date: string) => void = (date: string) => {};
   @Local year: number = 2026;
   @Local month: number = 11;
-  @Local selectedDay: number = 17;
+  @Local draftDate: string = '';
   @Local calendarReady: boolean = false;
   aboutToAppear(): void {
-    const date = isValidIsoDate(this.initialDate) ? this.initialDate : (isValidIsoDate(this.today) ? this.today : todayIso());
-    const parts = date.split('-');
-    this.year = Number(parts[0]);
-    this.month = Number(parts[1]);
-    this.selectedDay = Number(parts[2]);
+    this.selectDraftDate(isValidIsoDate(this.initialDate) ? this.initialDate :
+      (isValidIsoDate(this.today) ? this.today : todayIso()));
   }
 
-  private daysInMonth(year: number, month: number): number {
-    return new Date(year, month, 0).getDate();
+  private selectDraftDate(date: string): void {
+    this.draftDate = date;
+    this.year = Number(date.substring(0, 4));
+    this.month = Number(date.substring(5, 7));
   }
 
-  private formattedDate(): string {
-    const month = this.month < 10 ? `0${this.month}` : `${this.month}`;
-    const day = this.selectedDay < 10 ? `0${this.selectedDay}` : `${this.selectedDay}`;
-    return `${this.year}-${month}-${day}`;
+  private shortcutBaseDate(): string {
+    return isValidIsoDate(this.today) ? this.today : todayIso();
   }
 
   private selectQuickDate(offset: number): void {
-    const value = new Date(`${this.today}T12:00:00Z`);
-    value.setUTCDate(value.getUTCDate() + offset);
-    this.year = value.getUTCFullYear();
-    this.month = value.getUTCMonth() + 1;
-    this.selectedDay = value.getUTCDate();
+    this.selectDraftDate(addDaysIso(this.shortcutBaseDate(), offset));
   }
 
   private selectNextMonday(): void {
-    const value = new Date(`${this.today}T12:00:00Z`);
-    const weekday = value.getUTCDay();
-    const offset = weekday === 1 ? 7 : (8 - weekday) % 7;
-    this.selectQuickDate(offset);
+    this.selectDraftDate(datePickerNextMonday(this.shortcutBaseDate()));
   }
 
   @Builder
@@ -125,20 +119,19 @@ export struct QhDatePickerDialog {
       QhDateCalendarView({
         year: this.year,
         month: this.month,
-        selectedDay: this.selectedDay,
+        selectedDay: datePickerSelectedDay(this.draftDate, datePickerMonth(this.year, this.month)),
         today: this.today,
         dark: this.dark,
         onReady: () => { this.calendarReady = true; },
         onMonthChange: (year: number, month: number) => {
           this.year = year;
           this.month = month;
-          this.selectedDay = Math.min(this.selectedDay, this.daysInMonth(year, month));
         },
         onDaySelect: (day: number) => {
-          this.selectedDay = day;
+          this.selectDraftDate(datePickerCellDate(datePickerMonth(this.year, this.month), day));
         }
       })
-      Text(this.formattedDate())
+      Text(this.draftDate)
         .width('100%')
         .fontSize(QhType.bodySmallSize)
         .fontColor(qhRoleColors(this.dark, 'editor', 'date').primary)
@@ -166,7 +159,7 @@ export struct QhDatePickerDialog {
           tone: 'primary',
           dark: this.dark,
           onTap: () => {
-            this.onSelect(this.formattedDate());
+            this.onSelect(this.draftDate);
           }
         })
       }
@@ -595,49 +588,86 @@ struct QhTimeWheel {
 
 @ComponentV2
 export struct QhTimePickerDialog {
-
   @Provider('qhAppearancePage') appearancePage: string = 'editor';
   @Param dark: boolean = false;
+  @Param title: string = '选择时间';
   @Param initialTime: string = '18:30';
+  @Param range: boolean = false;
+  @Param initialEndTime: string = '10:00';
+  @Param startDate: string = '';
+  @Param endDate: string = '';
   @Event onDismiss: () => void = () => {};
   @Event onSelect: (time: string) => void = (time: string) => {};
-  @Local hourIndex: number = 18;
-  @Local minuteIndex: number = 30;
+  @Event onSelectRange: (start: string, end: string) => void = (_start: string, _end: string) => {};
+  @Local startMinutes: number = 18 * 60 + 30;
+  @Local endMinutes: number = 10 * 60;
 
-  private hourValues(): string[] {
+  private timeValues(count: number): string[] {
     const values: string[] = [];
-    for (let index = 0; index < 24; index += 1) {
-      values.push(index < 10 ? `0${index}` : `${index}`);
+    for (let index = 0; index < count; index += 1) {
+      values.push(index.toString().padStart(2, '0'));
     }
     return values;
-  }
-
-  private minuteValues(): string[] {
-    const values: string[] = [];
-    for (let index = 0; index < 60; index += 1) {
-      values.push(index < 10 ? `0${index}` : `${index}`);
-    }
-    return values;
-  }
-
-  private formattedTime(): string {
-    const hour = this.hourIndex < 10 ? `0${this.hourIndex}` : `${this.hourIndex}`;
-    const minute = this.minuteIndex < 10 ? `0${this.minuteIndex}` : `${this.minuteIndex}`;
-    return `${hour}:${minute}`;
   }
 
   aboutToAppear(): void {
-    const parts = this.initialTime.split(':');
-    if (parts.length === 2) {
-      const hour = Number(parts[0]);
-      const minute = Number(parts[1]);
-      if (hour >= 0 && hour <= 23) {
-        this.hourIndex = hour;
-      }
-      if (minute >= 0 && minute <= 59) {
-        this.minuteIndex = minute;
-      }
+    const start = parseClockMinutes(this.initialTime);
+    const end = parseClockMinutes(this.initialEndTime);
+    if (start >= 0) { this.startMinutes = start; }
+    if (end >= 0) { this.endMinutes = end; }
+  }
+
+  private rangeAllowed(): boolean {
+    return scheduleRangeValid(this.startDate, clockFromMinutes(this.startMinutes), this.endDate,
+      clockFromMinutes(this.endMinutes), false);
+  }
+
+  private setTime(end: boolean, hour: boolean, value: number): void {
+    const minutes = end ? this.endMinutes : this.startMinutes;
+    const next = hour ? value * 60 + minutes % 60 : Math.floor(minutes / 60) * 60 + value;
+    if (end) { this.endMinutes = next; } else { this.startMinutes = next; }
+  }
+
+  @Builder
+  wheel(end: boolean, hour: boolean) {
+    Stack({ alignContent: Alignment.Center }) {
+      Row()
+        .width('100%')
+        .height(44)
+        .borderRadius(qhRole('editor', 'time').radius)
+        .backgroundColor(qhRoleColors(this.dark, 'editor', 'time').primarySoft)
+      QhTimeWheel({
+        values: this.timeValues(hour ? 24 : 60),
+        selected: hour ? Math.floor((end ? this.endMinutes : this.startMinutes) / 60)
+          : (end ? this.endMinutes : this.startMinutes) % 60,
+        dark: this.dark,
+        onSelect: (index: number) => { this.setTime(end, hour, index); }
+      })
     }
+    .layoutWeight(1)
+    .constraintSize({ maxWidth: 86 })
+  }
+
+  @Builder
+  clock(end: boolean) {
+    Column({ space: QhSpacing.xxs }) {
+      if (this.range) {
+        Text(end ? '结束时间' : '开始时间')
+          .fontSize(QhType.labelLargeSize)
+          .fontColor(qhColors(this.dark).mutedStrong)
+      }
+      Row({ space: QhSpacing.xs }) {
+        this.wheel(end, true)
+        Text(':')
+          .fontSize(QhType.headlineSize)
+          .fontWeight(QhWeights.bold)
+          .fontColor(qhColors(this.dark).ink)
+        this.wheel(end, false)
+      }
+      .width('100%')
+      .justifyContent(FlexAlign.Center)
+    }
+    .width('100%')
   }
 
   build() {
@@ -648,7 +678,7 @@ export struct QhTimePickerDialog {
   card() {
     Column({ space: QhSpacing.md }) {
       Row() {
-        Text('选择时间')
+        Text(this.range ? '选择时间段' : this.title)
           .layoutWeight(1)
           .fontSize(QhType.titleLargeSize)
           .fontWeight(QhWeights.semibold)
@@ -662,50 +692,24 @@ export struct QhTimePickerDialog {
         })
       }
       .width('100%')
-      Row({ space: QhSpacing.sm }) {
-        Stack({ alignContent: Alignment.Center }) {
-          Row()
-            .width('100%')
-            .height(44)
-            .borderRadius(qhRole('editor', 'time').radius)
-            .backgroundColor(qhRoleColors(this.dark, 'editor', 'time').primarySoft)
-          QhTimeWheel({
-            values: this.hourValues(),
-            selected: this.hourIndex,
-            dark: this.dark,
-            onSelect: (index: number) => {
-              this.hourIndex = index;
-            }
-          })
+      if (this.range) {
+        Row({ space: QhSpacing.sm }) {
+          Column() { this.clock(false) }.layoutWeight(1)
+          Column() { this.clock(true) }.layoutWeight(1)
         }
-        .width(86)
-        Text(':')
-          .fontSize(QhType.headlineSize)
-          .fontWeight(QhWeights.bold)
-          .fontColor(qhColors(this.dark).ink)
-        Stack({ alignContent: Alignment.Center }) {
-          Row()
-            .width('100%')
-            .height(44)
-            .borderRadius(qhRole('editor', 'time').radius)
-            .backgroundColor(qhRoleColors(this.dark, 'editor', 'time').primarySoft)
-          QhTimeWheel({
-            values: this.minuteValues(),
-            selected: this.minuteIndex,
-            dark: this.dark,
-            onSelect: (index: number) => {
-              this.minuteIndex = index;
-            }
-          })
+        .width('100%')
+        if (!this.rangeAllowed()) {
+          Text('结束须晚于开始')
+            .fontSize(QhType.bodySmallSize)
+            .fontColor(qhColors(this.dark).highRed)
         }
-        .width(86)
+      } else {
+        this.clock(false)
+        Text(clockFromMinutes(this.startMinutes))
+          .fontSize(QhType.titleLargeSize)
+          .fontWeight(QhWeights.semibold)
+          .fontColor(qhRoleColors(this.dark, 'editor', 'time').primary)
       }
-      .width('100%')
-      .justifyContent(FlexAlign.Center)
-      Text(this.formattedTime())
-        .fontSize(QhType.titleLargeSize)
-        .fontWeight(QhWeights.semibold)
-        .fontColor(qhRoleColors(this.dark, 'editor', 'time').primary)
       Row({ space: QhSpacing.xs }) {
         Blank()
         QhTextButton({
@@ -719,15 +723,20 @@ export struct QhTimePickerDialog {
           label: '完成',
           tone: 'primary',
           dark: this.dark,
+          isEnabled: !this.range || this.rangeAllowed(),
           onTap: () => {
-            this.onSelect(this.formattedTime());
+            if (this.range) {
+              this.onSelectRange(clockFromMinutes(this.startMinutes), clockFromMinutes(this.endMinutes));
+            } else {
+              this.onSelect(clockFromMinutes(this.startMinutes));
+            }
           }
         })
       }
       .width('100%')
     }
-    .width('78%')
-    .constraintSize({ maxWidth: 340 })
+    .width(this.range ? '94%' : '78%')
+    .constraintSize({ maxWidth: this.range ? 490 : 340 })
     .padding(QhSpacing.lg)
     .backgroundColor(qhColors(this.dark).surface)
     .borderRadius(qhRole('editor', 'dialog').radius)

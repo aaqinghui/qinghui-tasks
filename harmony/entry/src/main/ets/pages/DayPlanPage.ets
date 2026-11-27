@@ -1,5 +1,6 @@
 import { formatLongDate } from '../data/TaskLogic';
 import { qhAppearance, qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
+import { ChildNavigation } from '../components/QhChildNavigation';
 import { QhTopBar } from '../components/QhNavigation';
 import { QhButton, QhIconButton, QhTextButton, QhTextField } from '../components/QhPrimitives';
 import { QhDatePickerDialog } from '../components/QhPickers';
@@ -19,6 +20,8 @@ interface DayPlanCandidate {
 
 @ComponentV2
 export struct DayPlanPage {
+  @Consumer('qhChildNavigation') navigation: ChildNavigation = new ChildNavigation();
+  private readonly blockSaveBack: () => void = () => {};
   @Provider('qhAppearancePage') appearancePage: string = 'plan';
   @Param dark: boolean = false;
   @Param date: string = '';
@@ -53,6 +56,16 @@ export struct DayPlanPage {
 
   aboutToAppear(): void {
     this.load();
+  }
+
+  aboutToDisappear(): void {
+    this.navigation.removeLayer(this.blockSaveBack);
+  }
+
+  private back(): void {
+    if (this.saving) { return; }
+    if (this.choosingSeries !== undefined) { this.choosingSeries = undefined; }
+    else { this.onClose(); }
   }
 
   @Monitor('tasks', 'projects')
@@ -112,6 +125,7 @@ export struct DayPlanPage {
   }
 
   private choose(task: Task): void {
+    if (this.saving) { return; }
     if (supportsRepeatExpansion(task)) { this.choosingSeries = task; }
     else { this.add(task); }
   }
@@ -151,7 +165,9 @@ export struct DayPlanPage {
   }
 
   private async save(): Promise<void> {
+    if (this.saving || this.loading || this.generation < 0) { return; }
     this.saving = true;
+    this.navigation.addLayer(this.blockSaveBack);
     this.error = '';
     try {
       if (this.date !== todayIso()) {
@@ -163,6 +179,7 @@ export struct DayPlanPage {
     } catch (error) {
       this.error = '计划无法保存，可能已有同步改动。重新读取后可以继续安排。';
     } finally {
+      this.navigation.removeLayer(this.blockSaveBack);
       this.saving = false;
     }
   }
@@ -184,14 +201,14 @@ export struct DayPlanPage {
       .alignItems(HorizontalAlign.Start)
       QhIconButton({
         icon: 'arrow_up', label: `上移 ${name}`, dark: this.dark,
-        isEnabled: index > 0, onTap: () => { this.move(index, -1); }
+        isEnabled: !this.saving && index > 0, onTap: () => { this.move(index, -1); }
       })
       QhIconButton({
         icon: 'arrow_down', label: `下移 ${name}`, dark: this.dark,
-        isEnabled: index + 1 < this.selected.length, onTap: () => { this.move(index, 1); }
+        isEnabled: !this.saving && index + 1 < this.selected.length, onTap: () => { this.move(index, 1); }
       })
       QhIconButton({
-        icon: 'remove', label: `移出 ${name}`, dark: this.dark,
+        icon: 'remove', label: `移出 ${name}`, dark: this.dark, isEnabled: !this.saving,
         onTap: () => {
           this.selected = this.selected.filter((value: DayPlanItem) => dayPlanKey(value) !== dayPlanKey(item));
         }
@@ -214,7 +231,7 @@ export struct DayPlanPage {
       .alignItems(HorizontalAlign.Start)
       QhTextButton({
         label: supportsRepeatExpansion(candidate.task) ? '选择重复日期' : (this.contains(candidate.task) ? '已添加' : '添加'), dark: this.dark,
-        isEnabled: !this.contains(candidate.task), onTap: () => { this.choose(candidate.task); }
+        isEnabled: !this.saving && !this.contains(candidate.task), onTap: () => { this.choose(candidate.task); }
       })
     }
     .width('100%')
@@ -287,7 +304,7 @@ export struct DayPlanPage {
         Text(this.error)
           .fontSize(QhType.bodySmallSize)
           .fontColor(qhColors(this.dark).highRed)
-        QhTextButton({ label: '重新读取', dark: this.dark, onTap: () => { this.load(); } })
+        QhTextButton({ label: '重新读取', dark: this.dark, isEnabled: !this.saving, onTap: () => { this.load(); } })
       }
       QhButton({
         label: '保存今日计划', dark: this.dark, stretch: true,
@@ -305,7 +322,7 @@ export struct DayPlanPage {
       Column() {
         QhTopBar({
           title: '安排今天', subtitle: formatLongDate(this.date), dark: this.dark, showBack: true,
-          showSearch: false, showMore: false, onBack: this.onClose
+          showSearch: false, showMore: false, onBack: () => { this.back(); }
         })
         if (qhAppearance('plan').layout('actions') === 'top') { this.planActions() }
         List({ space: qhRole('plan', 'card').gap }) {

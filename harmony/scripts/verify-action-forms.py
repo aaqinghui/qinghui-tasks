@@ -489,7 +489,32 @@ def schedule_reopen(w):
         raise AssertionError('new process faults: ' + ', '.join(new_faults))
 
 
-CASES = {'settings': settings, 'management': management, 'search': search, 'schedule': schedule, 'planning': planning, 'history': history, 'overlays': overlays, 'schedule-reopen': schedule_reopen}
+def draft_handoff(w):
+    title = 'QhDraftHandoff'
+    w.drawer(PROJECT)
+    open_quick(w)
+    w.tap('quick-add-title', '准备做什么？')
+    w.device.input('text', title)
+    w.tap('quick-add-more', '更多属性')
+    w.tap('quick-add-more-details', '详细设置')
+    w.checkpoint('quick-draft-transferred', 'task-detail-panel')
+    for _ in range(2):
+        w.back()
+        rows = w.refresh()
+        if w.find(rows, ('放弃未保存的修改？',)):
+            break
+        if not w.find(rows, ('task-detail-panel',)):
+            raise AssertionError('the handed-off draft was dismissed without confirmation')
+    w.dialog('quick-draft-discard-confirmation', '放弃未保存的修改？')
+    w.tap('继续编辑')
+    w.checkpoint('quick-draft-retained', title)
+    w.back()
+    w.tap('放弃修改')
+    w.checkpoint('quick-draft-discarded', TASK)
+    w.absent('task-detail-panel')
+
+
+CASES = {'settings': settings, 'management': management, 'search': search, 'schedule': schedule, 'planning': planning, 'history': history, 'overlays': overlays, 'schedule-reopen': schedule_reopen, 'draft-handoff': draft_handoff}
 
 
 def main():

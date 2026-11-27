@@ -114,6 +114,7 @@ export struct TaskEditorPage {
   @Local showTagPicker: boolean = false;
   @Local showDeleteDialog: boolean = false;
   @Local showDiscardDialog: boolean = false;
+  @Local pendingScope: boolean | undefined = undefined;
   @Local saveError: string = '';
   @Local saving: boolean = false;
   @Local baselineSignature: string = '';
@@ -121,23 +122,24 @@ export struct TaskEditorPage {
   @Local editing: boolean = false;
   @Local hardwareEditing: boolean = false;
   @Local fullRead: boolean = false;
-  @Local atTop: boolean = true;
   @Local bodyHeight: number = 128;
   @Local headHeight: number = QhControl.topBarHeight;
   @Local toolsHeight: number = QhControl.minTouch;
   @Local saveHeight: number = 0;
   @Local showSchedule: boolean = false;
   @Local showChecklist: boolean = false;
+  @Local checklistTrigger: string = '';
   @Local showReminders: boolean = false;
   @Local showLink: boolean = false;
   @Local linkDraft: string = '';
   private docScroller: Scroller = new Scroller();
   @Local lastDirty: boolean = false;
-  private newDraft: boolean = false;
+  @Local newDraft: boolean = false;
 
   aboutToAppear(): void {
     this.onBindBack(() => { this.back(); });
     if (this.draftTask !== undefined) {
+      this.newDraft = true;
       this.loadDraft(this.draftTask);
     } else {
       this.load();
@@ -172,7 +174,7 @@ export struct TaskEditorPage {
     if (!this.loaded || this.baselineSignature.length === 0) {
       return;
     }
-    const dirty = this.signature() !== this.baselineSignature;
+    const dirty = this.newDraft || this.signature() !== this.baselineSignature;
     if (dirty !== this.lastDirty) {
       this.lastDirty = dirty;
       this.onDirtyChange(dirty);
@@ -247,13 +249,10 @@ export struct TaskEditorPage {
       this.tags = await repository.getTags();
       this.boardLayouts = await repository.organizerEntities(OrganizerKind.boardColumns);
       this.taskOptions = await repository.getAllTasks();
-      this.newDraft = true;
       this.editing = true;
       this.loaded = true;
       this.setFieldsFromTask(draft);
-      this.baselineSignature = '';
-      this.lastDirty = true;
-      this.onDirtyChange(true);
+      this.notifyDirty();
     } catch (error) {
       this.loadFailed = true;
     }
@@ -309,20 +308,31 @@ export struct TaskEditorPage {
   }
 
   private async deleteTask(): Promise<void> {
-    if (this.isRepeatOccurrence && !this.editWholeSeries) {
-      const series = withRepeatInstanceSkipped(this.repeatSeries, this.repeatInstanceDate);
-      await TaskRepository.shared().saveTask(series, false);
-    } else {
-      await TaskRepository.shared().softDeleteTask(this.task.id);
+    if (this.saving || this.closing) { return; }
+    this.saving = true;
+    this.saveError = '';
+    try {
+      const repository = TaskRepository.shared();
+      if (this.isRepeatOccurrence && !this.editWholeSeries) {
+        const current = await repository.getTask(this.repeatSeries.id);
+        if (current === undefined) { throw new Error('Missing series'); }
+        await repository.saveTask(withRepeatInstanceSkipped(current, this.repeatInstanceDate), false);
+      } else if (!await repository.softDeleteTask(this.task.id)) {
+        throw new Error('Missing task');
+      }
+      this.lastDirty = false;
+      this.onDirtyChange(false);
+      this.onDeleted();
+    } catch (_) {
+      this.saveError = '删除失败，请重试。';
+    } finally {
+      this.saving = false;
     }
-    this.lastDirty = false;
-    this.onDirtyChange(false);
-    this.onDeleted();
   }
 
   private back(): void {
-    if (this.closing) { return; }
-    if (this.showDiscardDialog) { this.showDiscardDialog = false; return; }
+    if (this.saving || this.closing) { return; }
+    if (this.showDiscardDialog) { this.cancelDiscard(); return; }
     if (this.showDeleteDialog) { this.showDeleteDialog = false; return; }
     if (this.showDeadlinePicker) { this.showDeadlinePicker = false; return; }
     if (this.showReminderPicker) { this.showReminderPicker = false; return; }
@@ -340,18 +350,39 @@ export struct TaskEditorPage {
   }
 
   private requestDismiss(): void {
-    if (this.loaded && this.signature() !== this.baselineSignature) {
+    if (this.saving || this.closing) { return; }
+    if (this.newDraft || (this.loaded && this.signature() !== this.baselineSignature)) {
       this.showDiscardDialog = true;
     } else {
       this.onClose();
     }
   }
 
-  private discardChanges(): void {
+  private cancelDiscard(): void {
     this.showDiscardDialog = false;
+    this.pendingScope = undefined;
+  }
+
+  private discardChanges(): void {
+    const pendingScope = this.pendingScope;
+    this.cancelDiscard();
+    if (pendingScope !== undefined) {
+      this.switchScope(pendingScope);
+      return;
+    }
     this.lastDirty = false;
     this.onDirtyChange(false);
     this.onClose();
+  }
+
+  private requestScope(wholeSeries: boolean): void {
+    if (this.saving || this.closing || wholeSeries === this.editWholeSeries) { return; }
+    if (this.lastDirty) {
+      this.pendingScope = wholeSeries;
+      this.showDiscardDialog = true;
+    } else {
+      this.switchScope(wholeSeries);
+    }
   }
 
   private switchScope(wholeSeries: boolean): void {
@@ -497,11 +528,13 @@ export struct TaskEditorPage {
   }
 
   private toggleAdvanced(open: boolean): void {
+    if (open && !this.editing && !this.newDraft) { this.fullRead = true; }
     this.onAdvancedChange(open);
   }
 
   private projectItems(): QhMenuItem[] {
-    return this.projects.map((project: TaskProject): QhMenuItem => ({
+    return this.projects.filter((project: TaskProject) => !project.archived || project.id === this.projectId)
+      .map((project: TaskProject): QhMenuItem => ({
       id: project.id, label: project.name, selected: this.projectId === project.id,
       action: () => {
         this.projectId = project.id;
@@ -552,7 +585,7 @@ export struct TaskEditorPage {
               this.toggleAdvanced(false);
             }
           })
-          Text(this.isRepeatOccurrence ? '更多属性 · 本次' : '更多属性')
+          Text(this.isRepeatOccurrence && !this.editWholeSeries ? '更多属性 · 本次' : '更多属性')
             .layoutWeight(1)
             .fontSize(QhType.titleMediumSize)
             .lineHeight(QhType.titleMediumLine)
@@ -571,7 +604,7 @@ export struct TaskEditorPage {
             dark: this.dark,
             iconColor: qhColors(this.dark).mutedStrong,
             onTap: () => {
-              this.requestDismiss();
+              this.back();
             }
           })
           QhMenuTrigger({ dark: this.dark, triggerId: 'task-detail-project', triggerLabel: '选择清单',
@@ -606,7 +639,7 @@ export struct TaskEditorPage {
           selected: !this.editWholeSeries,
           dark: this.dark,
           onTap: () => {
-            this.switchScope(false);
+            this.requestScope(false);
           }
         })
         QhChip({
@@ -614,7 +647,7 @@ export struct TaskEditorPage {
           selected: this.editWholeSeries,
           dark: this.dark,
           onTap: () => {
-            this.switchScope(true);
+            this.requestScope(true);
           }
         })
         Text('选择修改范围')
@@ -634,10 +667,10 @@ export struct TaskEditorPage {
       Row({ space: QhSpacing.xs }) {
         QhTaskCheckbox({ checked: item.completed, dark: this.dark,
           onCheckedChange: (checked: boolean) => { this.toggleChecklist(item.id, checked); } })
-        Text(item.title).layoutWeight(1).fontSize(QhType.bodyMediumSize)
+        Text(item.title).id('editor-checklist-' + item.id).focusable(true).layoutWeight(1).fontSize(QhType.bodyMediumSize)
           .decoration({ type: item.completed ? TextDecorationType.LineThrough : TextDecorationType.None })
           .fontColor(item.completed ? qhColors(this.dark).mutedStrong : qhColors(this.dark).ink)
-          .onClick(() => { this.showChecklist = true; })
+          .onClick(() => { this.openChecklist('editor-checklist-' + item.id); })
       }.width('100%')
     }, (item: ChecklistItem) => JSON.stringify(item))
   }
@@ -696,7 +729,6 @@ export struct TaskEditorPage {
       .alignItems(HorizontalAlign.Start).onAreaChange((_old: Area, area: Area) => { this.bodyHeight = Number(area.height); })
     }.width('100%').layoutWeight(1).align(Alignment.TopStart).scrollBar(BarState.Off)
     .enableScrollInteraction(this.editing || this.fullRead)
-    .onDidScroll(() => { this.atTop = this.docScroller.currentOffset().yOffset <= 0.5; })
   }
 
   @Builder
@@ -822,13 +854,18 @@ export struct TaskEditorPage {
     .accessibilityText(label)
   }
 
+  private openChecklist(trigger: string): void {
+    this.checklistTrigger = trigger;
+    this.showChecklist = true;
+  }
+
   @Builder
   editorToolbar() {
     Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.SpaceAround }) {
       ForEach(qhOrder('editor'), (slot: string) => {
         if (slot === 'schedule') { this.toolbarAction('calendar', this.scheduleDate ? this.dateLabel() : '日期与时间', () => { this.showSchedule = true; }) }
         if (slot === 'tags') { this.toolbarAction('tag', this.tagIds.length ? `标签 ${this.tagIds.length}` : '标签', () => { this.showTagPicker = true; }) }
-        if (slot === 'checklist') { this.toolbarAction('checklist', this.checklistItems.length ? `待办 ${this.checklistItems.length}` : '待办', () => { this.showChecklist = true; }) }
+        if (slot === 'checklist') { this.toolbarAction('checklist', this.checklistItems.length ? `待办 ${this.checklistItems.length}` : '待办', () => { this.openChecklist('editor-tool-checklist'); }) }
       }, (slot: string) => slot)
     }.width('100%').padding(QhSpacing.xxs)
     .onAreaChange((_old: Area, area: Area) => { this.toolsHeight = Number(area.height); })
@@ -879,7 +916,7 @@ export struct TaskEditorPage {
                 label: '返回',
                 dark: this.dark,
                 onTap: () => {
-                  this.onClose();
+                  this.requestDismiss();
                 }
               })
             }
@@ -962,12 +999,11 @@ export struct TaskEditorPage {
         QhDialog({
           dark: this.dark,
           title: '放弃未保存的修改？',
-          body: '当前编辑内容还没有保存，关闭后会丢失。',
+          body: this.pendingScope !== undefined ? '切换编辑范围会丢失当前未保存的修改。' :
+            '当前编辑内容还没有保存，关闭后会丢失。',
           confirmLabel: '放弃修改',
           cancelLabel: '继续编辑',
-          onCancel: () => {
-            this.showDiscardDialog = false;
-          },
+          onCancel: () => { this.cancelDiscard(); },
           onConfirm: () => {
             this.discardChanges();
           }
@@ -1024,7 +1060,7 @@ export struct TaskEditorPage {
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
       QhTaskDetailSheet({ dark: this.dark, closing: this.closing, onClosed: this.onClosed,
-        editing: this.editing || this.advancedOpen, atDocumentStart: this.atTop,
+        editing: this.editing || this.advancedOpen, expanded: this.fullRead,
         expandImmediately: this.advancedOpen || this.newDraft || this.hardwareEditing,
         documentHeight: this.headHeight + this.bodyHeight + this.toolsHeight + (this.lastDirty ? this.saveHeight : 0),
         onBack: () => { this.back(); }, onScrollable: (full: boolean) => { this.fullRead = full; },
@@ -1058,12 +1094,13 @@ export struct TaskEditorPage {
             this.showSchedule = false; this.notifyDirty(); } })
       }
       if (this.showChecklist) {
-        QhChecklistSheet({ items: this.checklistItems, dark: this.dark, onClose: () => { this.showChecklist = false; },
+        QhChecklistSheet({ items: this.checklistItems, dark: this.dark, returnFocusId: this.checklistTrigger, onClose: () => { this.showChecklist = false; },
           onApply: (items: ChecklistItem[]) => { this.checklistItems = items; this.showChecklist = false; this.notifyDirty(); } })
       }
       this.dateTimeOverlays()
       if (this.showTagPicker) {
         QhProjectTagsDialog({ projectId: this.projectId, tags: this.tags, selected: this.tagIds, dark: this.dark,
+          returnFocusId: 'editor-tool-tag',
           onClose: () => { this.showTagPicker = false; }, onToggle: (tag: TaskTag) => { this.toggleTag(tag.id); },
           onCreated: (tag: TaskTag) => {
             if (!this.tags.some((existing: TaskTag) => existing.id === tag.id)) { this.tags = this.tags.concat([tag]); }

@@ -1,3 +1,4 @@
+import sessionOwnerTest from './SessionOwner.test';
 import interactionRulesTest from './QhInteractionRules.test';
 import remoteBackupMergeTest from './RemoteBackupMerge.test';
 import androidParityTest from './AndroidParity.test';
@@ -68,6 +69,7 @@ export default function testsuite() {
   formLaunchLogicTest();
   backgroundSyncPolicyTest();
   syncRunCoordinatorTest();
+  sessionOwnerTest();
   timeWheelLogicTest();
   dayPlanLogicTest();
   calendarScheduleLogicTest();

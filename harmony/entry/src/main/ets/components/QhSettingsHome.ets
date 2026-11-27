@@ -1,5 +1,5 @@
-import { QhControl, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
-import { qhOrder, qhRole } from '../theme/AppearanceTheme';
+import { QhControl, QhRadius, QhSpacing, QhType, QhWeights, qhAccentContent, qhColors } from '../theme/QinghuiTheme';
+import { qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { QhIcon } from './QhIcon';
 import { QhTopBar } from './QhNavigation';
 
@@ -32,15 +32,20 @@ export struct QhSettingsHome {
   @Event onNavigate: () => void = () => {};
   @Event onOpen: (name: string) => void = (name: string) => {};
 
+  private roleForeground(role: string, fallback: string): string {
+    return qhRole(this.page, role).accent.length > 0
+      ? qhAccentContent(qhRoleColors(this.dark, this.page, role), this.dark) : fallback;
+  }
+
   @Builder
   group(title: string, entries: SettingsItem[]) {
     Column({ space: QhSpacing.sm }) {
-      Text(title).fontSize(QhType.titleSmallSize).fontColor(qhColors(this.dark).mutedStrong)
+      Text(title).fontSize(QhType.titleSmallSize).fontColor(this.roleForeground('heading', qhColors(this.dark).mutedStrong))
       GridRow({ columns: Math.max(1, Math.min(4, entries.length, Math.floor(this.gridWidth / (80 * Math.max(1, this.fontScale))))) }) {
         ForEach(entries, (item: SettingsItem) => {
           GridCol() {
             Column({ space: QhSpacing.xs }) {
-              QhIcon({ name: item.icon, color: qhColors(this.dark).primary, iconSize: QhControl.iconLg })
+              QhIcon({ name: item.icon, color: this.roleForeground('row', qhColors(this.dark).ink), iconSize: QhControl.iconLg })
               Text(item.label).fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).ink).textAlign(TextAlign.Center)
             }
             .width('100%').constraintSize({ minHeight: QhControl.minTouch }).padding(QhSpacing.xs)
@@ -50,7 +55,9 @@ export struct QhSettingsHome {
         }, (item: SettingsItem) => item.route)
       }.width('100%').onSizeChange((_before, size) => { this.gridWidth = Number(size.width); })
       .padding({ top: QhSpacing.sm, bottom: QhSpacing.sm })
-      .backgroundColor(qhColors(this.dark).surface).borderRadius(qhRole('settings', 'card').radius)
+      .backgroundColor(qhRole(this.page, 'card').accent.length > 0
+        ? qhRoleColors(this.dark, this.page, 'card').primarySoft : qhColors(this.dark).surface)
+      .borderRadius(qhRole(this.page, 'card').radius)
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
 

@@ -15,6 +15,7 @@ export struct CompletedArchivePage {
   @Provider('qhAppearancePage') appearancePage: string = 'archive';
   @Param dark: boolean = false;
   @Event onClose: () => void = () => {};
+  @Event onToggleTask: (task: Task) => void = (_task: Task) => {};
   @Event onOpenTask: (task: Task) => void = (task: Task) => {};
   @Event onQuickActions: (task: Task) => void = (task: Task) => {};
   private requestId: number = 0;
@@ -24,7 +25,6 @@ export struct CompletedArchivePage {
   @Local tags: TaskTag[] = [];
   @Local loading: boolean = true;
   @Local error: string = '';
-  @Local notice: string = '';
 
   aboutToAppear(): void {
     subscribeTaskChanged(this.listener);
@@ -63,17 +63,6 @@ export struct CompletedArchivePage {
     }
   }
 
-  private async uncomplete(task: Task): Promise<void> {
-    this.notice = '';
-    try {
-      await TaskRepository.shared().setTaskCompleted(task.id, false);
-      this.notice = `已将「${task.title}」恢复为待办`;
-      await this.load();
-    } catch (error) {
-      this.notice = '取消完成失败，请重试。';
-    }
-  }
-
   @Computed
   get archiveGroups(): Map<string, Task[]> {
     const now = new Date();
@@ -103,7 +92,7 @@ export struct CompletedArchivePage {
           QhTaskRow({
             task: task, categories: this.categories, tags: this.tags, today: todayIso(), dark: this.dark,
             showDivider: index < tasks.length - 1,
-            onToggle: () => { this.uncomplete(task); }, onTap: () => { this.onOpenTask(task); },
+            onToggle: () => { this.onToggleTask(task); }, onTap: () => { this.onOpenTask(task); },
             onQuickActions: () => { this.onQuickActions(task); }
           })
         }, (task: Task) => `${task.id}-${task.version}-${task.updatedAt}`)
@@ -173,13 +162,6 @@ export struct CompletedArchivePage {
       } else {
         Scroll() {
           Column({ space: qhRole('archive', 'card').gap }) {
-            if (this.notice.length > 0) {
-              Text(this.notice)
-                .width('100%')
-                .fontSize(QhType.labelLargeSize)
-                .fontColor(qhColors(this.dark).primary)
-                .padding(QhSpacing.sm)
-            }
             ForEach(qhOrder('archive'), (slot: string) => {
               this.completedGroup(slot === 'current' ? '本周' : '更早', this.archiveGroups.get(slot) ?? [])
             }, (slot: string) => slot)

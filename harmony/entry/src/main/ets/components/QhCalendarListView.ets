@@ -25,6 +25,7 @@ import { QhExternalEventRow } from './QhExternalCalendar';
 
 @ComponentV2
 export struct QhCalendarListView {
+  @Param week: boolean = false;
   @Param tasks: Task[] = [];
   @Param externalEvents: ExternalCalendarEvent[] = [];
   @Param categories: TaskCategory[] = [];
@@ -60,7 +61,7 @@ export struct QhCalendarListView {
   }
 
   private rangeDates(): string[] {
-    return calendarRangeDates(this.selectedDate, CalendarViewMode.list);
+    return calendarRangeDates(this.selectedDate, this.week ? CalendarViewMode.week : CalendarViewMode.list);
   }
 
   private startDate(): string {
@@ -355,14 +356,14 @@ export struct QhCalendarListView {
   build() {
     Stack({ alignContent: Alignment.BottomEnd }) {
       Column({ space: 0 }) {
-        this.dateStrip()
+        if (!this.week) { this.dateStrip() }
         if (this.groupDates.length === 0 &&
           (this.listData.completed.length === 0 ||
             this.completedMode === CompletedTasksMode.hide)) {
           Column() {
             QhEmptyState({
               dark: this.dark,
-              title: '这段时间没有安排',
+              title: this.week ? '这一周没有安排' : '这段时间没有安排',
               body: '切换日期，或为选中的日期添加一项任务；外部日历也会显示在这里。',
               iconKind: 'event_note',
               emptyHeight: 260

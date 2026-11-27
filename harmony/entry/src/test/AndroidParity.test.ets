@@ -4,7 +4,7 @@ import { dragFraction, editSheetHeight, monthPageDelta } from '../main/ets/data/
 import { resolveTaskHome } from '../main/ets/data/TaskHome';
 import { SavedTaskFilter, TaskFilterCriteria, TASK_FILTER_ALL } from '../main/ets/data/TaskFilterLogic';
 import { TaskCategory, TaskProject, TaskView } from '../main/ets/data/TaskModels';
-import { replacingFirstReminder, scheduleRangeValid } from '../main/ets/data/TaskScheduleDraft';
+import { datePickerCellDate, datePickerMonth, datePickerNextMonday, datePickerSelectedDay, repeatEndAllowed, replacingFirstReminder, scheduleRangeValid } from '../main/ets/data/TaskScheduleDraft';
 
 export default function androidParityTest() {
   describe('AndroidProductionParity', () => {
@@ -71,6 +71,23 @@ export default function androidParityTest() {
       expect(scheduleRangeValid('2026-11-26', '09:00', '2026-11-26', '09:00', false)).assertFalse();
       expect(scheduleRangeValid('2026-02-30', '', '2026-03-01', '', true)).assertFalse();
       expect(scheduleRangeValid('2026-11-26', '24:30', '2026-11-27', '01:00', false)).assertFalse();
+    });
+    it('shows a selection only in the draft date month', 0, () => {
+      const draft = '2028-01-31';
+      const january = datePickerMonth(2028, 1);
+      const february = datePickerMonth(2028, 2);
+      expect(datePickerSelectedDay(draft, february)).assertEqual(0);
+      expect(datePickerSelectedDay(draft, january)).assertEqual(31);
+      expect(datePickerCellDate(february, 29)).assertEqual('2028-02-29');
+      expect(datePickerNextMonday('2026-11-29')).assertEqual('2026-11-30');
+      expect(datePickerNextMonday('2026-11-30')).assertEqual('2026-12-07');
+    });
+    it('accepts valid repeat endings without weakening invalid bounds', 0, () => {
+      expect(repeatEndAllowed('date', '2026-11-26', '2026-11-25', '1')).assertFalse();
+      expect(repeatEndAllowed('date', '2026-11-26', '2026-11-26', '1')).assertTrue();
+      expect(repeatEndAllowed('count', '2026-11-26', '', '9999')).assertTrue();
+      expect(repeatEndAllowed('count', '2026-11-26', '', '0')).assertFalse();
+      expect(repeatEndAllowed('count', '2026-11-26', '', '10000')).assertFalse();
     });
     it('preservesOtherRemindersWhenEditingThePrimaryReminder', 0, () => {
       const reminders = ['2026-11-24T08:00', '2026-11-25T08:00', '2026-11-26T08:00'];
