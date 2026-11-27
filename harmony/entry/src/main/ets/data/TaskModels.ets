@@ -59,6 +59,7 @@ export class Task {
   kanbanStatus: string = '';
   sortOrder: number = 0;
   version: number = 1;
+  createdAt: number = 0;
   updatedAt: number = 0;
   dirty: boolean = true;
   serverVersion: number = 0;
@@ -93,13 +94,22 @@ export class Task {
   }
 }
 
+export const DEFAULT_PROJECT_COLOR: string = '#5479D4';
+
+export function validProjectColor(value: string): boolean {
+  return /^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(value);
+}
+
 export class TaskProject {
+  color: string;
   id: string;
   name: string;
   archived: boolean = false;
   updatedAt: number = 0;
 
-  constructor(id: string, name: string, archived: boolean = false, updatedAt: number = 0) {
+  constructor(id: string, name: string, archived: boolean = false, updatedAt: number = 0,
+    color: string = DEFAULT_PROJECT_COLOR) {
+    this.color = validProjectColor(color) ? color : DEFAULT_PROJECT_COLOR;
     this.id = id;
     this.name = name;
     this.archived = archived;

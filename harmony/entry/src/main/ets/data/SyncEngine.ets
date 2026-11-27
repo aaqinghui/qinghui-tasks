@@ -769,7 +769,7 @@ export class SyncEngine {
           serverVersion,
           response.revision,
           typeof entity.updatedBy === 'string' ? entity.updatedBy : account.userId,
-          taskDtoDeleted(entity)
+          taskDtoDeleted(entity), entity.createdAt
         );
         unconfirmedTasks.delete(task.id);
         pushed += 1;
@@ -880,7 +880,7 @@ export class SyncEngine {
             finiteRevision(entity.version),
             changeRevision,
             typeof entity.updatedBy === 'string' ? entity.updatedBy : '',
-            taskDtoDeleted(entity)
+            taskDtoDeleted(entity), entity.createdAt
           );
           return 1;
         }
@@ -923,7 +923,7 @@ export class SyncEngine {
         row.archived === true,
         typeof row.modifiedAt === 'number' ? row.modifiedAt : 0
       );
-      await this.repository.upsertSyncProject(project, finiteRevision(row.version), revision);
+      await this.repository.upsertSyncProject(project, finiteRevision(row.version), revision, row.color ?? '');
       const tags: MetadataTagJson[] = Array.isArray(row.tags) ? row.tags : [];
       for (const tag of tags) {
         if (typeof tag.id !== 'string' || tag.id.length === 0 ||

@@ -142,6 +142,7 @@ export function taskToApiJson(task: Task, tags: TaskTag[], deviceId: string): Ta
     allDay: task.scheduleTime.length === 0,
     sortOrder: normalizeTaskSortOrder(task.sortOrder),
     sortOrderExplicit: true,
+    createdAt: task.createdAt > 0 ? new Date(task.createdAt).toISOString() : undefined,
     updatedAt: isoFromMillis(task.updatedAt),
     deletedAt: task.deleted ? isoFromMillis(task.deletedAt > 0 ? task.deletedAt : task.updatedAt) : null,
     version: task.version,
@@ -176,6 +177,7 @@ export function taskFromApiJson(
     task.updatedAt = millisFromIso(dto.updatedAt, now);
     task.updatedBy = cleanString(dto.updatedBy, '');
     task.deleted = true;
+    task.createdAt = millisFromIso(dto.createdAt, existing.createdAt);
     task.deletedAt = millisFromIso(dto.deletedAt, task.updatedAt);
     task.serverDeleted = true;
     task.dirty = false;
@@ -193,6 +195,7 @@ export function taskFromApiJson(
     cleanString(dto.dueTime, ''),
     normalizedPriority(dto.priority)
   );
+  task.createdAt = millisFromIso(dto.createdAt, existing?.createdAt ?? 0);
   task.tagIds = normalizedTagIds(dto, tags);
   task.endDate = cleanString(dto.endDate, '');
   task.endTime = cleanString(dto.endTime, '');

@@ -23,8 +23,21 @@ export default function taskOrderLogicTest() {
   describe('TaskOrderLogic', () => {
     it('keepsShortSortSummariesAndFullChoiceLabelsAligned', 0, () => {
       const summaries = TaskSortMode.values().map((mode: string) => TaskSortMode.summaryLabel(mode));
-      expect(summaries.join(',')).assertEqual('日期,优先级,手动');
-      expect(TaskSortMode.labels().join(',')).assertEqual('按日期,按优先级,手动排序');
+      expect(summaries.join(',')).assertEqual('日期,优先级,创建时间,标题,手动');
+      expect(TaskSortMode.labels().join(',')).assertEqual('日期,优先级,创建时间,标题,手动排序');
+    });
+
+    it('sortsByCreationOrChineseTitleKeepingPinnedAndParentRows', 0, () => {
+      const older = orderedTask('old'); older.title = '北京'; older.createdAt = 100;
+      const newer = orderedTask('new'); newer.title = '上海'; newer.createdAt = 200;
+      const child = orderedTask('child'); child.title = '安'; child.parentId = 'new'; child.createdAt = 300;
+      const legacy = orderedTask('unknown'); legacy.title = '深圳'; legacy.updatedAt = 900;
+      const pinned = orderedTask('pinned'); pinned.title = '重庆'; pinned.pinned = true;
+      const data = new TaskViewData(); data.current = [legacy, newer, child, older, pinned];
+      applyTaskListSort(data, TaskSortMode.created);
+      expect(ids(data.current)).assertEqual('pinned,new,child,old,unknown');
+      applyTaskListSort(data, TaskSortMode.title);
+      expect(ids(data.current)).assertEqual('pinned,old,new,child,unknown');
     });
 
     it('matchesSharedOrderVectorAndUsesUtf16Ties', 0, () => {

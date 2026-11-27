@@ -1,3 +1,4 @@
+import { DEFAULT_PROJECT_COLOR, validProjectColor } from './TaskModels';
 import { parseStoredConflict } from './SyncConflictLogic';
 import { withTaskProject } from './TaskEditorLogic';
 import { readRestoreIntent, settleRestoredTask, TaskRestoreIntent } from './TaskRestoreLogic';
@@ -54,7 +55,7 @@ import {
 import { planTaskReorder, sameTaskOrderGroup } from './TaskOrderLogic';
 
 const DATABASE_NAME: string = 'qinghui_tasks.db';
-const DATABASE_VERSION: number = 10;
+const DATABASE_VERSION: number = 12;
 const DEFAULT_PROJECT_ID: string = 'inbox';
 const DEFAULT_CATEGORY_ID: string = 'life';
 
@@ -82,6 +83,7 @@ const TASK_COLUMNS: string[] = [
   'kanban_status',
   'sort_order',
   'version',
+  'created_at',
   'updated_at',
   'dirty',
   'server_version',
@@ -148,6 +150,8 @@ export class TaskRepository {
         id TEXT PRIMARY KEY NOT NULL,
         name TEXT NOT NULL,
         archived INTEGER NOT NULL DEFAULT 0,
+        color TEXT NOT NULL DEFAULT '#5479D4',
+        color_custom INTEGER NOT NULL DEFAULT 0,
         updated_at INTEGER NOT NULL
       )`
     );
@@ -196,6 +200,7 @@ export class TaskRepository {
         kanban_status TEXT NOT NULL DEFAULT '',
         sort_order INTEGER NOT NULL DEFAULT 0,
         version INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL DEFAULT 0,
         updated_at INTEGER NOT NULL,
         dirty INTEGER NOT NULL DEFAULT 1,
         server_version INTEGER NOT NULL DEFAULT 0,
@@ -288,6 +293,31 @@ export class TaskRepository {
         await this.addColumn(transaction, 'categories', 'dirty', 'ALTER TABLE categories ADD COLUMN dirty INTEGER NOT NULL DEFAULT 0');
       }, store);
     }
+    if (store.version < 11) {
+      await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
+        await this.addColumn(transaction, 'projects', 'color',
+          "ALTER TABLE projects ADD COLUMN color TEXT NOT NULL DEFAULT '#5479D4'");
+        await this.addColumn(transaction, 'projects', 'color_custom',
+          'ALTER TABLE projects ADD COLUMN color_custom INTEGER NOT NULL DEFAULT 0');
+      }, store);
+    }
+    if (store.version < 12) {
+      await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
+        await this.addColumn(transaction, 'tasks', 'created_at', 'ALTER TABLE tasks ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0');
+        const result = await transaction.querySql("SELECT id, conflict_json FROM tasks WHERE created_at = 0 AND conflict_json <> ''");
+        try {
+          while (result.goToNextRow()) {
+            const id = result.getString(0);
+            const remote = parseStoredConflict(result.getString(1))?.serverEntity;
+            if (!remote || remote.id !== id || !remote.createdAt) { continue; }
+            const time = Date.parse(remote.createdAt);
+            if (Number.isFinite(time) && time > 0) {
+              await transaction.execute("UPDATE tasks SET created_at = ? WHERE id = ?", [time, id]);
+            }
+          }
+        } finally { result.close(); }
+      }, store);
+    }
   }
 
   private async addColumn(
@@ -367,6 +397,7 @@ export class TaskRepository {
       kanban_status: task.kanbanStatus,
       sort_order: normalizeTaskSortOrder(task.sortOrder),
       version: task.version,
+      created_at: task.createdAt,
       updated_at: task.updatedAt,
       dirty: task.dirty ? 1 : 0,
       server_version: task.serverVersion,
@@ -412,6 +443,7 @@ export class TaskRepository {
     task.kanbanStatus = result.getString(result.getColumnIndex('kanban_status'));
     task.sortOrder = normalizeTaskSortOrder(result.getLong(result.getColumnIndex('sort_order')));
     task.version = result.getLong(result.getColumnIndex('version'));
+    task.createdAt = result.getLong(result.getColumnIndex('created_at'));
     task.updatedAt = result.getLong(result.getColumnIndex('updated_at'));
     task.dirty = result.getLong(result.getColumnIndex('dirty')) === 1;
     task.serverVersion = result.getLong(result.getColumnIndex('server_version'));
@@ -800,15 +832,18 @@ export class TaskRepository {
     serverVersion: number,
     serverRevision: number,
     updatedBy: string,
-    serverDeleted: boolean
+    serverDeleted: boolean,
+    serverCreatedAt: string | undefined = undefined
   ): Promise<void> {
+    const created = Date.parse(serverCreatedAt ?? '');
+    const timestamp = Number.isFinite(created) && created > 0 ? created : 0;
     await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
       await transaction.execute(MARK_TASK_SYNCED_SQL,
         markTaskSyncedBindings(taskId, expectedLocalVersion, serverVersion, serverRevision, updatedBy));
       await transaction.execute(
-        `UPDATE tasks SET server_deleted = ?, restore_json =
+        `UPDATE tasks SET server_deleted = ?, created_at = CASE WHEN ? > 0 THEN ? ELSE created_at END, restore_json =
          CASE WHEN dirty = 0 AND ? = 0 THEN '' ELSE restore_json END WHERE id = ?`,
-        [serverDeleted ? 1 : 0, serverDeleted ? 1 : 0, taskId]);
+        [serverDeleted ? 1 : 0, timestamp, timestamp, serverDeleted ? 1 : 0, taskId]);
     });
   }
 
@@ -817,21 +852,25 @@ export class TaskRepository {
     remoteVersion: number,
     serverRevision: number,
     updatedBy: string,
-    serverDeleted: boolean
+    serverDeleted: boolean,
+    serverCreatedAt: string | undefined = undefined
   ): Promise<void> {
+    const created = Date.parse(serverCreatedAt ?? '');
+    const timestamp = Number.isFinite(created) && created > 0 ? created : 0;
     const deleted = serverDeleted ? 1 : 0;
     await this.requireStore().executeSql(
       `UPDATE tasks SET
        server_version = MAX(server_version, ?),
        server_revision = MAX(server_revision, ?),
        server_deleted = ?,
+       created_at = CASE WHEN ? > 0 THEN ? ELSE created_at END,
        updated_by = ?,
        restore_json = CASE WHEN ? >= version AND ? = 0 THEN '' ELSE restore_json END,
        dirty = CASE WHEN ? >= version AND deleted = ? THEN 0 ELSE dirty END,
        conflict_json = CASE WHEN ? >= version AND deleted = ? THEN '' ELSE conflict_json END,
        version = CASE WHEN ? >= version AND deleted = ? THEN ? ELSE version END
        WHERE id = ?`,
-      [Math.max(0, remoteVersion), Math.max(0, serverRevision), deleted, updatedBy,
+      [Math.max(0, remoteVersion), Math.max(0, serverRevision), deleted, timestamp, timestamp, updatedBy,
         remoteVersion, deleted, remoteVersion, deleted, remoteVersion, deleted,
         remoteVersion, deleted, Math.max(1, remoteVersion), taskId]);
   }
@@ -969,7 +1008,7 @@ export class TaskRepository {
     await this.applyRemoteTask(task);
   }
 
-  async upsertSyncProject(project: TaskProject, version: number, revision: number): Promise<void> {
+  async upsertSyncProject(project: TaskProject, version: number, revision: number, remoteColor: string = ''): Promise<void> {
     const data: ProjectOrganizerData = { name: project.name };
     await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
       if (version > 0) {
@@ -984,6 +1023,11 @@ export class TaskRepository {
            WHERE NOT EXISTS (SELECT 1 FROM organizer_entities WHERE kind = 'project' AND id = excluded.id)`,
           [project.id, project.id === DEFAULT_PROJECT_ID ? '收集箱' : project.name, project.archived ? 1 : 0,
             project.updatedAt]);
+      }
+      // Organizer project writes carry only the name. A metadata refresh must keep a local colour selection.
+      if (validProjectColor(remoteColor)) {
+        await transaction.execute('UPDATE projects SET color = ? WHERE id = ? AND color_custom = 0',
+          [remoteColor, project.id]);
       }
       await transaction.execute('UPDATE projects SET archived = ? WHERE id = ? AND ? <> ?',
         [project.archived ? 1 : 0, project.id, project.id, DEFAULT_PROJECT_ID]);
@@ -1207,7 +1251,7 @@ export class TaskRepository {
       storedFilters.map((filter: SavedTaskFilter) => filter.id)
     );
     const importProjects = plan.projects.map((project) =>
-      new TaskProject(project.id, project.name, project.archived, project.updatedAt));
+      new TaskProject(project.id, project.name, project.archived, project.updatedAt, project.color));
     const availableProjects = storedProjects.concat(importProjects);
     const availableCategories = storedCategories.concat(plan.categories);
     const availableTags = storedTags.concat(plan.tags);
@@ -1219,13 +1263,15 @@ export class TaskRepository {
       for (let index = 0; index < plan.projects.length; index += 1) {
         const project = plan.projects[index];
         await transaction.execute(
-          `INSERT OR IGNORE INTO projects (id, name, archived, updated_at)
-           VALUES (?, ?, ?, ?)`,
+          `INSERT OR IGNORE INTO projects (id, name, archived, updated_at, color, color_custom)
+           VALUES (?, ?, ?, ?, ?, ?)`,
           [
             project.id,
             project.name,
             project.archived ? 1 : 0,
-            project.updatedAt > 0 ? project.updatedAt : now
+            project.updatedAt > 0 ? project.updatedAt : now,
+            validProjectColor(project.color) ? project.color : DEFAULT_PROJECT_COLOR,
+            validProjectColor(project.color) ? 1 : 0
           ]
         );
         const data: ProjectOrganizerData = { name: project.name };
@@ -1466,6 +1512,7 @@ export class TaskRepository {
       const saved = withLocalTaskEdit(task, task);
       saved.version = Math.max(1, task.version);
       saved.sortOrder = 0;
+      if (saved.createdAt === 0) { saved.createdAt = Date.now(); }
       await this.insertTask(saved);
       return saved;
     }
@@ -1590,7 +1637,7 @@ export class TaskRepository {
 
   async getProjects(): Promise<TaskProject[]> {
     const result = await this.requireStore().querySql(
-      'SELECT id, name, archived, updated_at FROM projects ORDER BY archived ASC, name ASC'
+      'SELECT id, name, archived, updated_at, color FROM projects ORDER BY archived ASC, name ASC'
     );
     const items: TaskProject[] = [];
     try {
@@ -1599,7 +1646,8 @@ export class TaskRepository {
           result.getString(result.getColumnIndex('id')),
           result.getString(result.getColumnIndex('name')),
           result.getLong(result.getColumnIndex('archived')) === 1,
-          result.getLong(result.getColumnIndex('updated_at'))
+          result.getLong(result.getColumnIndex('updated_at')),
+          result.getString(result.getColumnIndex('color'))
         ));
       }
     } finally {
@@ -1618,18 +1666,29 @@ export class TaskRepository {
     publishTaskChanged('', 'project-edit', false);
   }
 
-  async renameProject(projectId: string, name: string): Promise<boolean> {
-    if (projectId === DEFAULT_PROJECT_ID || normalizeMetadataName(name).length === 0) {
-      return false;
-    }
-    const project = (await this.getProjects())
-      .find((item: TaskProject) => item.id === projectId);
-    if (project === undefined) {
-      return false;
-    }
-    project.name = normalizeMetadataName(name);
-    await this.upsertProject(project);
-    return true;
+  async renameProject(projectId: string, name: string, color?: string): Promise<boolean> {
+    const normalized = normalizeMetadataName(name);
+    if (projectId === DEFAULT_PROJECT_ID || (normalized.length === 0 || normalized.length > 120) ||
+      (color !== undefined && !validProjectColor(color))) { return false; }
+    const generation = this.generation;
+    const saved = await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<boolean> => {
+      this.requireAccount(generation);
+      const existing = await transaction.querySql('SELECT color FROM projects WHERE id = ?', [projectId]);
+      let currentColor: string = '';
+      try {
+        if (!existing.goToNextRow()) { return false; }
+        currentColor = existing.getString(0);
+      } finally { existing.close(); }
+      const data: ProjectOrganizerData = { name: normalized };
+      await OrganizerStore.queue(transaction, OrganizerKind.project, projectId, data);
+      if (color !== undefined && color !== currentColor) {
+        await transaction.execute('UPDATE projects SET color = ?, color_custom = 1, updated_at = ? WHERE id = ?',
+          [color, Date.now(), projectId]);
+      }
+      return true;
+    });
+    if (saved) { publishTaskChanged('', 'project-edit', false); }
+    return saved;
   }
 
   async setProjectArchived(projectId: string, archived: boolean): Promise<boolean> {

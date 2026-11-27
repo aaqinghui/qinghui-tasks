@@ -7,18 +7,20 @@ const TASK_ORDER_GAP: number = 1024;
 export class TaskSortMode {
   static readonly date: string = 'date';
   static readonly priority: string = 'priority';
+  static readonly created: string = 'created';
+  static readonly title: string = 'title';
   static readonly manual: string = 'manual';
 
   static values(): string[] {
-    return [TaskSortMode.date, TaskSortMode.priority, TaskSortMode.manual];
+    return [TaskSortMode.date, TaskSortMode.priority, TaskSortMode.created, TaskSortMode.title, TaskSortMode.manual];
   }
 
   static labels(): string[] {
-    return ['按日期', '按优先级', '手动排序'];
+    return ['日期', '优先级', '创建时间', '标题', '手动排序'];
   }
 
   static summaryLabel(mode: string): string {
-    return ['日期', '优先级', '手动'][TaskSortMode.values().indexOf(mode)] ?? '';
+    return ['日期', '优先级', '创建时间', '标题', '手动'][TaskSortMode.values().indexOf(mode)] ?? '';
   }
 }
 
@@ -128,13 +130,30 @@ function manualTaskOutline(tasks: Task[], data: TaskViewData): Task[] {
   return outlineTaskGroup(pinned, data).concat(outlineTaskGroup(unpinned, data));
 }
 
+function compareIds(left: string, right: string): number {
+  return left < right ? -1 : (left > right ? 1 : 0);
+}
+
 export function applyTaskListSort(data: TaskViewData, mode: string): void {
   if (mode === TaskSortMode.manual) {
     data.current = manualTaskOutline(data.current, data);
     data.completed = manualTaskOutline(data.completed, data);
-  } else if (mode === TaskSortMode.priority) {
-    const compare = (left: Task, right: Task): number =>
-      TaskPriority.rank(right.priority) - TaskPriority.rank(left.priority);
+  } else {
+    const tasks = new Map<string, Task>();
+    data.current.concat(data.completed).forEach((task: Task) => { tasks.set(task.id, task); });
+    const compare = (a: Task, b: Task): number => {
+      const pinned = Number(b.pinned) - Number(a.pinned);
+      if (pinned !== 0) { return pinned; }
+      const left = tasks.get(a.parentId) ?? a;
+      const right = tasks.get(b.parentId) ?? b;
+      let order = 0;
+      if (mode === TaskSortMode.priority) { order = TaskPriority.rank(right.priority) - TaskPriority.rank(left.priority); }
+      if (mode === TaskSortMode.created) { order = right.createdAt - left.createdAt; }
+      if (mode === TaskSortMode.title) { order = left.title.localeCompare(right.title, 'zh-CN'); }
+      return order || left.scheduleDate.localeCompare(right.scheduleDate) || left.scheduleTime.localeCompare(right.scheduleTime) ||
+        compareIds(left.id, right.id) || Number(!!a.parentId) - Number(!!b.parentId) ||
+        a.scheduleDate.localeCompare(b.scheduleDate) || a.scheduleTime.localeCompare(b.scheduleTime) || compareIds(a.id, b.id);
+    };
     data.current.sort(compare);
     data.completed.sort(compare);
   }

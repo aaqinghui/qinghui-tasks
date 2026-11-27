@@ -37,6 +37,7 @@ export class BackupLimits {
 }
 
 export class BackupProject {
+  color: string;
   id: string;
   name: string;
   archived: boolean;
@@ -46,8 +47,10 @@ export class BackupProject {
     id: string,
     name: string,
     archived: boolean = false,
-    updatedAt: number = 0
+    updatedAt: number = 0,
+    color: string = ''
   ) {
+    this.color = color;
     this.id = id;
     this.name = name;
     this.archived = archived;
@@ -187,7 +190,7 @@ class BackupProjectJson {
   constructor(project: TaskProject, tags: BackupTagJson[], index: number) {
     this.id = project.id;
     this.name = project.name;
-    this.color = DEFAULT_TAG_COLOR;
+    this.color = project.color;
     this.sort = index;
     this.folderId = '';
     this.tags = tags;
@@ -276,7 +279,8 @@ class BackupTaskJson {
     this.completed = task.completed;
     this.completedAt = task.completedAt > 0 ? task.completedAt : null;
     this.pinned = task.pinned;
-    this.createdAt = new Date(task.updatedAt > 0 ? task.updatedAt : Date.now()).toISOString();
+    // Android backup v1 requires a nonblank ISO timestamp; epoch zero denotes unknown creation.
+    this.createdAt = new Date(task.createdAt).toISOString();
     this.updatedAt = task.updatedAt;
     this.dirty = task.dirty;
     this.deleted = task.deleted;
@@ -569,6 +573,7 @@ function decodeTask(raw: Object, index: number): Task {
   task.repeatJson = stringValue(object, 'repeatJson', '', label);
   task.parentId = stringValue(object, 'parentId', '', label);
   task.completed = booleanValue(object, 'completed', false, label);
+  task.createdAt = backupTimestamp(object['createdAt']);
   task.completedAt = task.completed ? backupTimestamp(object['completedAt']) : 0;
   task.pinned = booleanValue(object, 'pinned', false, label);
   task.dirty = booleanValue(object, 'dirty', true, label);
@@ -615,7 +620,8 @@ function decodeProject(raw: Object, index: number): BackupProject {
       Math.floor(modifiedAt > 0
         ? modifiedAt
         : numberValue(object, 'updatedAt', 0, label))
-    )
+    ),
+    stringValue(object, 'color', '', label)
   );
 }
 

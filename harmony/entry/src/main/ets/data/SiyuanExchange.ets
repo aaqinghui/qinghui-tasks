@@ -55,6 +55,8 @@ export function fromSiyuanTask(id: string, row: JsonRow): Task {
   task.checklistJson = Array.isArray(row['checklistItems']) ? JSON.stringify(row['checklistItems']) : '';
   task.remindersJson = Array.isArray(row['reminderTimes']) ? JSON.stringify(row['reminderTimes']) : '';
   task.repeatJson = row['repeat'] && typeof row['repeat'] === 'object' ? JSON.stringify(row['repeat']) : '';
+  const created = Date.parse(text(row, 'createdAt'));
+  task.createdAt = Number.isFinite(created) && created > 0 ? created : 0;
   task.updatedAt = Date.now();
   return task;
 }
@@ -63,7 +65,7 @@ export function toSiyuanTask(task: Task, original: JsonRow): JsonRow {
   const row = JSON.parse(JSON.stringify(original)) as JsonRow;
   row['id'] = task.id; row['title'] = task.title; row['date'] = task.scheduleDate; row['completed'] = task.completed;
   row['priority'] = task.priority; row['categoryId'] = task.categoryId; row['projectId'] = task.projectId; row['sort'] = task.sortOrder;
-  if (!row['createdAt']) { row['createdAt'] = new Date(task.updatedAt || Date.now()).toISOString(); }
+  if (!row['createdAt'] && task.createdAt > 0) { row['createdAt'] = new Date(task.createdAt).toISOString(); }
   const optional: JsonRow = {};
   optional['note'] = task.note;
   optional['time'] = task.scheduleTime;
@@ -104,6 +106,7 @@ export async function exchangeSiyuan(context: common.Context, address: string, t
     const project: JsonRow = {};
     project['id'] = id;
     project['name'] = text(row, 'title') || text(row, 'name') || id;
+    project['color'] = text(row, 'color');
     project['tags'] = row['tags'] || [];
     project['archived'] = row['archived'] === true || row['status'] === 'archived';
     projectRows.push(project);
@@ -152,6 +155,7 @@ export async function exchangeSiyuan(context: common.Context, address: string, t
     if (!safeId(project.id)) { continue; }
     if (!projects[project.id]) {
       const newProject: JsonRow = {};
+      newProject['color'] = project.color;
       newProject['title'] = project.name; newProject['archived'] = project.archived; newProject['tags'] = [];
       projects[project.id] = newProject;
     }

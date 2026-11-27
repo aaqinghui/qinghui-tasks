@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify HarmonyOS clean install and v1/v2/v3/v4/v5 -> v9 upgrades."""
+"""Verify HarmonyOS clean install and v1/v2/v3/v4/v5/v10/v11 -> v12 upgrades."""
 
 from __future__ import annotations
 
@@ -173,7 +173,7 @@ INSERT INTO tasks (id,title,project_id,category_id,updated_at,deleted,dirty,serv
   VALUES ('server-trash','远端删除任务','inbox','life',200,1,0,5);
 PRAGMA user_version=5;
 """)
-SCHEMA_VERSION = "9"
+SCHEMA_VERSION = "12"
 LIFECYCLE_COLUMNS = "completed_at,deadline_date,deleted_at,restore_json,server_deleted"
 EXPECTED_TABLES = "categories,organizer_cursor,organizer_entities,projects,tags,task_filters,tasks"
 SORT_DEFAULT_SQL = "SELECT dflt_value FROM pragma_table_info('tasks') WHERE name='sort_order';"
@@ -292,6 +292,45 @@ def main() -> int:
     if fresh_sync_columns != SYNC_COLUMNS or fresh_sort_default != "0":
         raise AssertionError(f"fresh columns mismatch: {fresh_sync_columns} sort={fresh_sort_default}")
 
+    install_legacy_schema("""
+        BEGIN IMMEDIATE;
+        CREATE TABLE projects_v10 (id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL,
+            archived INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL);
+        INSERT INTO projects_v10 SELECT id, name, archived, updated_at FROM projects;
+        INSERT INTO projects_v10 VALUES ('v10-color', '升级保留清单', 1, 1000);
+        DROP TABLE projects;
+        ALTER TABLE projects_v10 RENAME TO projects;
+        PRAGMA user_version=10;
+        COMMIT;
+    """)
+    migrated = query("SELECT name, archived, updated_at, color, color_custom FROM projects WHERE id='v10-color';")
+    if migrated != "升级保留清单|1|1000|#5479D4|0":
+        raise AssertionError(f"v10 project migration lost data: {migrated}")
+    install_legacy_schema("""
+        UPDATE projects SET color='#E26D68', color_custom=1 WHERE id='v10-color';
+        PRAGMA user_version=10;
+    """)
+    if query("SELECT color, color_custom FROM projects WHERE id='v10-color';") != "#E26D68|1":
+        raise AssertionError("restarting the v10 migration overwrote the selected colour")
+
+    install_legacy_schema("""
+        BEGIN IMMEDIATE;
+        ALTER TABLE tasks DROP COLUMN created_at;
+        INSERT INTO tasks (id, title, updated_at) VALUES ('v11-unknown', '未知创建时间', 1234567);
+        INSERT INTO tasks (id, title, updated_at, conflict_json) VALUES
+          ('v11-remote', '冲突中的服务端创建时间', 1234567,
+           '{"serverEntity":{"id":"v11-remote","createdAt":"2020-01-01T00:00:00Z"}}');
+        PRAGMA user_version=11;
+        COMMIT;
+    """)
+    created = query("SELECT group_concat(created_at, ',') FROM (SELECT created_at FROM tasks "
+                    "WHERE id LIKE 'v11-%' ORDER BY id);")
+    if created != "1577836800000,0":
+        raise AssertionError(f"creation migration mismatch: {created}")
+    install_legacy_schema("UPDATE tasks SET created_at=333 WHERE id='v11-unknown'; PRAGMA user_version=11;")
+    if query("SELECT created_at FROM tasks WHERE id='v11-unknown';") != "333":
+        raise AssertionError("repeat migration changed an existing creation time")
+
     install_legacy_schema(V1_SQL)
     v1_version = query("PRAGMA user_version;")
     v1_columns = query(
@@ -399,34 +438,36 @@ def main() -> int:
                 "sortOrderDefault": int(fresh_sort_default),
                 "lifecycleColumns": lifecycle_columns.split(","),
             },
-            "v1ToV9": {
+            "v11ToV12": {"creationTimes": created, "repeatUpgradeRetainedTime": True},
+            "v10ToV12": {"retainedProject": migrated, "repeatUpgradeRetainedColor": True},
+            "v1ToV11": {
                 "schemaVersion": int(v1_version),
                 "addedColumns": v1_columns.split(","),
                 "retainedTask": v1_retained,
                 "taskFiltersCreated": True,
                 "taskSyncColumns": task_sync_columns().split(","),
             },
-            "v2ToV9": {
+            "v2ToV11": {
                 "from": 2,
                 "to": int(v2_version),
                 "taskFiltersColumns": filter_columns.split(","),
                 "retained": snapshot,
             },
-            "v3ToV9": {
+            "v3ToV11": {
                 "from": 3,
                 "to": int(v3_version),
                 "retained": v3_snapshot,
                 "retainedFilter": v3_filter,
                 "taskSyncColumns": task_sync_columns().split(","),
             },
-            "v4ToV9": {
+            "v4ToV11": {
                 "from": 4,
                 "to": int(v4_version),
                 "sortOrder": int(v4_sort),
                 "dirty": int(v4_dirty),
                 "retained": v4_snapshot,
             },
-            "v5ToV9": {
+            "v5ToV11": {
                 "schemaVersion": int(v5_version),
                 "sortOrder": int(v5_order),
                 "tombstones": v5_trash.split(","),

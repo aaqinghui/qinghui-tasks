@@ -106,6 +106,7 @@ export function instantiateListTemplate(
     task.remindersJson = encodeReminderTimes(item.reminderTimes ?? []);
     task.checklistJson = encodeChecklistItems((item.checklist ?? []).map((title: string) =>
       new ChecklistItem(allocateId(), title)));
+    task.createdAt = now;
     task.updatedAt = now + index;
     ids.set(item.key, task.id);
     return task;

@@ -202,12 +202,22 @@ export class AppPreferences {
     await this.setString(CALENDAR_SELECTED_DATE_KEY, value);
   }
 
-  async getCalendarCategory(): Promise<string> {
-    return this.getString(CALENDAR_CATEGORY_KEY, 'all');
+  async getCalendarCategories(): Promise<string[]> {
+    const raw = await this.getString('calendar_categories', '');
+    if (raw) {
+      try {
+        const ids = JSON.parse(raw) as string[];
+        if (Array.isArray(ids)) {
+          return ids.filter((id: string) => typeof id === 'string' && id.length > 0 && id !== 'all');
+        }
+      } catch (_) { /* Fall back to the last selected category from older installs. */ }
+    }
+    const old = await this.getString(CALENDAR_CATEGORY_KEY, 'all');
+    return old && old !== 'all' ? [old] : [];
   }
 
-  async setCalendarCategory(value: string): Promise<void> {
-    await this.setString(CALENDAR_CATEGORY_KEY, value);
+  async setCalendarCategories(ids: string[]): Promise<void> {
+    await this.setString('calendar_categories', JSON.stringify(ids));
   }
 
   async getCalendarProject(): Promise<string> {

@@ -56,6 +56,7 @@ function fullTask(): Task {
   item.version = 5;
   item.serverVersion = 3;
   item.serverRevision = 41;
+  item.createdAt = 1850000000000;
   item.updatedAt = 1893456000000;
   item.updatedBy = 'harmony_device';
   item.dirty = true;
@@ -85,6 +86,7 @@ export default function taskHttpMapperTest() {
       const restored = taskFromApiJson(dto, tags, 44);
       expect(restored === undefined).assertFalse();
       const value = restored as Task;
+      expect(value.createdAt).assertEqual(task.createdAt);
       expect(value.id).assertEqual(task.id);
       expect(value.title).assertEqual(task.title);
       expect(value.note).assertEqual(task.note);

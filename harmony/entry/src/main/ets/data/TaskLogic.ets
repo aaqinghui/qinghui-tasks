@@ -104,6 +104,7 @@ export function cloneTask(task: Task): Task {
   copy.kanbanStatus = task.kanbanStatus;
   copy.sortOrder = task.sortOrder;
   copy.version = task.version;
+  copy.createdAt = task.createdAt;
   copy.updatedAt = task.updatedAt;
   copy.dirty = task.dirty;
   copy.serverVersion = task.serverVersion;
@@ -121,6 +122,7 @@ export function cloneTask(task: Task): Task {
 
 export function withLocalTaskEdit(task: Task, previous: Task, now: number = Date.now()): Task {
   const copy = cloneTask(task);
+  copy.createdAt = previous.createdAt;
   copy.updatedAt = Math.max(now, previous.updatedAt + 1);
   copy.version = previous.version + 1;
   copy.dirty = true;
@@ -258,6 +260,7 @@ export function makeNewTask(
     scheduleTime,
     priority
   );
+  task.createdAt = now;
   task.updatedAt = now;
   task.version = 1;
   task.dirty = true;
