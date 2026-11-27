@@ -15,7 +15,9 @@
       [
         "QuickDateTimeSheet.kt#QuickDateTimeSheet",
         "QhInteractionRules.scheduleEndAfterStart(",
-        "QhInteractionRules.scheduleRangeAllowed("
+        "QhInteractionRules.scheduleRangeAllowed(",
+        "onSelect = ::selectStart",
+        "else selectStart(it)"
       ],
       [
         "design/QhCalendarMonthPager.kt#QhCalendarMonthPager",
