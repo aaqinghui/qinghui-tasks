@@ -91,6 +91,14 @@ def run(w):
         marker = '结束日期，' + expected if w.find(rows, ('结束日期，' + expected,)) else '结束日期'
         return start, end, marker
 
+    def assert_picker_selection(rows, expected):
+        name = f'date-picker-day-{expected}'
+        cell = w.find(rows, (name,))
+        if cell is not None:
+            assert cell.get('selected') in (True, 'true'), f'date picker did not select {expected}'
+        else:
+            assert w.find(rows, (expected,)), f'previous date picker did not display {expected}'
+
     w.drawer(FIXTURE['project']['name'])
     w.tap(task['title'])
     trigger = 'editor-schedule-trigger'
@@ -102,8 +110,8 @@ def run(w):
     record('firstFrame', '开始日期选择器', '开始日期')
 
     day = date.fromisoformat(earlier)
-    w.tap(f'{day.year}年{day.month}月{day.day}日', str(day.day))
-    w.wait(earlier)
+    w.tap(f'date-picker-day-{earlier}', f'{day.year}年{day.month}月{day.day}日', str(day.day))
+    assert_picker_selection(w.refresh(), earlier)
     w.tap('完成')
     _, end, marker = assert_range(earlier)
     record('applied', f'{earlier}..{earlier}', marker)
@@ -114,7 +122,7 @@ def run(w):
     cancel = w.wait('取消')
     prefix = cancel['hierarchy'].rsplit(',', 3)[0] + ','
     picker = [row for row in w.cached_rows if row.get('hierarchy', '').startswith(prefix)]
-    assert w.find(picker, (earlier,)), 'end-date child did not initialize with the updated end date'
+    assert_picker_selection(picker, earlier)
     assert w.find(picker, ('完成',)), 'end-date child is not the active picker'
     w.back()
     record('endPickerBack', '只关闭结束日期选择器', assert_range(earlier)[2])

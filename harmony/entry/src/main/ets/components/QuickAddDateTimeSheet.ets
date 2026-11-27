@@ -1,23 +1,26 @@
+import { uiAppearance } from '@kit.ArkUI';
 import { QhFormHost } from './QhFormHost';
 import {
   datePickerCellDate, datePickerMonth, datePickerNextMonday, datePickerSelectedDay, scheduleRangeValid
 } from '../data/TaskScheduleDraft';
 import { QhInteractionRules } from '../interaction/QhInteractionRules';
-import { qhRole } from '../theme/AppearanceTheme';
 import {
   QhBorder,
   QhControl,
+  QhRadius,
   QhSpacing,
   QhType,
   QhWeights,
-  qhColors
+  qhColors,
+  qhWithAlpha
 } from '../theme/QinghuiTheme';
+import { calendarAgendaDateLabel } from '../data/CalendarViewLogic';
 import { todayIso } from '../data/TaskLogic';
-import { addDaysIso, isValidIsoDate, repeatRuleLabel } from '../data/RepeatProjection';
+import { addDaysIso, decodeRepeatRule, isValidIsoDate } from '../data/RepeatProjection';
 import { QhDateCalendarView, QhDatePickerDialog, QhTimePickerDialog } from './QhPickers';
 import { RepeatSettingsSheet } from './RepeatSettingsSheet';
 import { QhIcon } from './QhIcon';
-import { QhIconButton, QhSwitch, QhTextButton } from './QhPrimitives';
+import { QhChip, QhDivider, QhIconButton, QhSwitch, QhTextButton } from './QhPrimitives';
 
 @ComponentV2
 export struct QuickAddDateTimeSheet {
@@ -54,6 +57,7 @@ export struct QuickAddDateTimeSheet {
   ) => {};
   @Local mode: string = 'date';
   @Local readyToShow: boolean = false;
+  @Local largeFont: boolean = false;
   @Local date: string = '';
   @Local visibleYear: number = 2026;
   @Local visibleMonth: number = 11;
@@ -78,6 +82,11 @@ export struct QuickAddDateTimeSheet {
   }
 
   aboutToAppear(): void {
+    try {
+      this.largeFont = uiAppearance.getFontScale() >= 1.5;
+    } catch (_error) {
+      this.largeFont = false;
+    }
     this.onBindBack(() => { this.back(); });
     this.date = isValidIsoDate(this.initialDate) ? this.initialDate : todayIso();
     this.visibleYear = Number(this.date.substring(0, 4));
@@ -109,32 +118,20 @@ export struct QuickAddDateTimeSheet {
 
   private durationLabel(): string {
     const minutes = this.durationMinutes();
-    if (this.allDay) {
-      return '全天';
-    }
-    if (minutes <= 0) {
-      return '未设置时间范围';
-    }
-    const hours = Math.floor(minutes / 60);
-    const rest = minutes % 60;
-    if (hours === 0) {
-      return `持续 ${rest} 分钟`;
-    }
-    if (rest === 0) {
-      return `持续 ${hours} 小时`;
-    }
-    return `持续 ${hours} 小时 ${rest} 分钟`;
+    if (this.allDay) { return '不设具体时间'; }
+    if (minutes <= 0) { return '未设置时长'; }
+    return `持续 ${Math.floor(minutes / 60)}小时${minutes % 60}分钟`;
   }
 
   private timeRangeLabel(): string {
-    if (this.allDay) {
-      return '全天';
-    }
-    if (this.time.length === 0 && this.endTime.length === 0) {
-      return '选择时间';
-    }
-    return `${this.time.length > 0 ? this.time : '--:--'} - ` +
-      `${this.endTime.length > 0 ? this.endTime : '--:--'}`;
+    if (this.allDay) { return '全天'; }
+    if (!this.time || !this.endTime) { return '开始–结束'; }
+    return `${this.time} - ${this.endTime}`;
+  }
+
+  private cardBackground(): string {
+    // Android's ControlSurface blends the panel surface with the outline.
+    return qhWithAlpha(qhColors(this.dark).line, '52');
   }
 
   private shortDateLabel(): string {
@@ -172,61 +169,70 @@ export struct QuickAddDateTimeSheet {
 
   @Computed
   get repeatLabel(): string {
-    return this.repeatJson.length > 0 ? repeatRuleLabel(this.repeatJson) : '';
+    const rule = decodeRepeatRule(this.repeatJson);
+    if (!rule.enabled) { return ''; }
+    const units: Record<string, string> = { daily: '天', weekly: '周', monthly: '月', yearly: '年' };
+    const unit = units[rule.type];
+    if (!unit) { return '重复'; }
+    return rule.interval === 1 ? `每${unit}` : `每${rule.interval}${unit}`;
   }
 
   @Builder
   tab(label: string, value: string) {
-    Column({ space: 5 }) {
+    Column() {
       Text(label)
-        .fontSize(QhType.titleSmallSize)
-        .lineHeight(QhType.titleSmallLine)
-        .fontWeight(this.mode === value ? QhWeights.semibold : QhWeights.medium)
-        .fontColor(this.mode === value
-          ? qhColors(this.dark).primary
-          : qhColors(this.dark).mutedStrong)
+        .fontSize(QhType.titleMediumSize)
+        .lineHeight(QhType.titleMediumLine)
+        .fontWeight(this.mode === value ? QhWeights.semibold : QhWeights.regular)
+        .fontColor(this.mode === value ? qhColors(this.dark).primary : qhColors(this.dark).mutedStrong)
+        .padding({ bottom: QhSpacing.xs - 1 })
       Row()
-        .width(this.mode === value ? 34 : 0)
-        .height(2)
-        .borderRadius(1)
-        .backgroundColor(qhColors(this.dark).primary)
+        .width(52)
+        .height(3)
+        .borderRadius(2)
+        .backgroundColor(this.mode === value ? qhColors(this.dark).primary : qhColors(this.dark).transparent)
     }
-    .height(48)
-    .padding({ left: QhSpacing.sm, right: QhSpacing.sm })
-    .justifyContent(FlexAlign.Center)
+    .height(52)
+    .justifyContent(FlexAlign.End)
     .onClick(() => {
       this.mode = value;
       if (value === 'range') {
-        this.date = this.date || todayIso(); this.endDate = this.endDate || this.date;
+        this.date = this.date || todayIso();
+        this.endDate = this.endDate || this.date;
         if (!this.allDay) { this.time = this.time || '09:00'; this.endTime = this.endTime || '10:00'; }
       }
     })
     .accessibilityText(label)
+    .accessibilitySelected(this.mode === value)
   }
 
   @Builder
   header() {
-    Row({ space: QhSpacing.xs }) {
+    Row() {
       QhIconButton({
         icon: 'close',
         label: '关闭日期时间设置',
         dark: this.dark,
-        onTap: () => {
-          this.onClose();
-        }
+        iconColor: qhColors(this.dark).ink,
+        onTap: () => { this.onClose(); }
       })
-      Row({ space: QhSpacing.xs }) {
+      Row({ space: QhSpacing.xl }) {
         this.tab('日期', 'date')
         this.tab('时间段', 'range')
       }
       .layoutWeight(1)
       .justifyContent(FlexAlign.Center)
-      QhIconButton({ icon: 'check', label: '完成日期时间设置', dark: this.dark, isEnabled: this.valid(),
-        onTap: () => { this.apply(); } })
-
+      QhIconButton({
+        icon: 'check',
+        label: '完成日期时间设置',
+        dark: this.dark,
+        iconColor: qhColors(this.dark).primary,
+        isEnabled: this.valid(),
+        onTap: () => { this.apply(); }
+      })
     }
     .width('100%')
-    .height(56)
+    .height(58)
     .padding({ left: QhSpacing.xs, right: QhSpacing.xs })
     .alignItems(VerticalAlign.Center)
   }
@@ -235,60 +241,94 @@ export struct QuickAddDateTimeSheet {
   settingRow(
     icon: string,
     label: string,
+    fallback: string,
     value: () => string,
     onTap: () => void,
     onClear?: () => void
   ) {
     Row({ space: QhSpacing.sm }) {
-      QhIcon({
-        name: icon,
-        color: qhColors(this.dark).primary,
-        iconSize: 20
-      })
+      QhIcon({ name: icon, color: qhColors(this.dark).primary, iconSize: QhType.headlineSize })
       Text(label)
-        .width(64)
-        .fontSize(QhType.bodyMediumSize)
-        .fontColor(qhColors(this.dark).ink)
-      Text(value() || '未设置')
         .layoutWeight(1)
-        .fontSize(QhType.bodyMediumSize)
-        .fontColor(value().length > 0
-          ? qhColors(this.dark).primary
-          : qhColors(this.dark).muted)
+        .fontSize(QhType.bodyLargeSize)
+        .lineHeight(QhType.bodyLargeLine)
+        .fontColor(qhColors(this.dark).ink)
+      Text(value() || fallback)
+        .fontSize(QhType.bodyLargeSize)
+        .lineHeight(QhType.bodyLargeLine)
+        .fontColor(value() ? qhColors(this.dark).primary : qhColors(this.dark).muted)
+        .constraintSize({ maxWidth: '55%' })
         .maxLines(2)
         .textAlign(TextAlign.End)
-      if (value().length > 0 && onClear !== undefined) {
+      if (value() && onClear !== undefined) {
         QhIconButton({
-          icon: 'close',
-          label: `清除${label}`,
-          dark: this.dark,
-          buttonSize: 36,
-          iconSize: 16,
-          onTap: onClear
-        })
-      } else {
-        QhIcon({
-          name: 'chevron_right',
-          color: qhColors(this.dark).muted,
-          iconSize: 16
+          icon: 'close', label: `清除${label}`, dark: this.dark, iconSize: 16, onTap: onClear
         })
       }
     }
     .width('100%')
-    .constraintSize({ minHeight: 52 })
-    .padding({ left: QhSpacing.md, right: QhSpacing.sm })
+    .constraintSize({ minHeight: 54 })
+    .padding({ left: QhSpacing.md, right: QhSpacing.md })
     .alignItems(VerticalAlign.Center)
     .onClick(onTap)
-    .accessibilityText(`${label}，${value() || '未设置'}`)
+    .accessibilityText(`${label}，${value() || fallback}`)
+  }
+
+  @Builder
+  optionDivider() {
+    Row()
+      .width('100%')
+      .height(QhBorder.hairline)
+      .backgroundColor(qhWithAlpha(qhColors(this.dark).line, 'B3'))
+  }
+
+  @Builder
+  optionCard(includeTime: boolean) {
+    Column() {
+      if (includeTime) {
+        this.settingRow('time', '时间', '未设置', () => this.time, () => {
+          this.pickStartTime();
+        }, () => {
+          this.time = '';
+        })
+        this.optionDivider()
+      }
+      this.settingRow('reminder', '提醒', '无', () => this.reminder, () => {
+        this.showReminderPicker = true;
+      }, () => {
+        this.reminder = '';
+      })
+      if (this.allowRepeat) {
+        this.optionDivider()
+        this.settingRow('repeat', '重复', '无', () => this.repeatLabel, () => {
+          this.showRepeatSheet = true;
+        }, () => {
+          this.repeatJson = '';
+        })
+      }
+    }
+    .width('100%')
+    .backgroundColor(this.cardBackground())
+    .borderRadius(QhRadius.card)
+    .clip(true)
   }
 
   @Builder
   dateTab() {
     Column({ space: QhSpacing.sm }) {
-      Row({ space: QhSpacing.xs }) {
-        QhTextButton({ label: '今天', dark: this.dark, onTap: () => { this.selectStartDate(todayIso()); } })
-        QhTextButton({ label: '明天', dark: this.dark, onTap: () => { this.selectStartDate(addDaysIso(todayIso(), 1)); } })
-        QhTextButton({ label: '下周一', dark: this.dark, onTap: () => { this.selectStartDate(datePickerNextMonday(todayIso())); } })
+      Flex({ wrap: FlexWrap.Wrap }) {
+        QhChip({
+          label: '今天', selected: this.date === todayIso(), dark: this.dark,
+          onTap: () => { this.selectStartDate(todayIso()); }
+        }).margin({ right: QhSpacing.xs })
+        QhChip({
+          label: '明天', selected: this.date === addDaysIso(todayIso(), 1), dark: this.dark,
+          onTap: () => { this.selectStartDate(addDaysIso(todayIso(), 1)); }
+        }).margin({ right: QhSpacing.xs })
+        QhChip({
+          label: '下周一', selected: this.date === datePickerNextMonday(todayIso()), dark: this.dark,
+          onTap: () => { this.selectStartDate(datePickerNextMonday(todayIso())); }
+        })
       }
       .width('100%')
       QhDateCalendarView({
@@ -306,116 +346,100 @@ export struct QuickAddDateTimeSheet {
           this.updateDate(this.visibleYear, this.visibleMonth, day);
         }
       })
-      Column() {
-        this.settingRow('time', '时间', () => this.time, () => {
-          this.pickStartTime();
-        }, () => {
-          this.time = '';
-        })
-        Row()
-          .width('100%')
-          .height(QhBorder.hairline)
-          .backgroundColor(qhColors(this.dark).line)
-        this.settingRow('reminder', '提醒', () => this.reminder, () => {
-          this.showReminderPicker = true;
-        }, () => {
-          this.reminder = '';
-        })
-        Row()
-          .width('100%')
-          .height(QhBorder.hairline)
-          .backgroundColor(qhColors(this.dark).line)
-        if (this.allowRepeat) {
-          this.settingRow('repeat', '重复',
-          () => this.repeatLabel, () => {
-          this.showRepeatSheet = true;
-        }, () => {
-          this.repeatJson = '';
-          })
-        }
-      }
-      .width('100%')
-      .backgroundColor(qhColors(this.dark).surface)
-      .borderRadius(qhRole(this.appearancePage, 'card').radius)
-      .clip(true)
+      this.optionCard(true)
     }
     .width('100%')
   }
 
   @Builder
   dateCard() {
-    Column({ space: QhSpacing.xxs }) {
+    Column() {
       Text('日期')
         .width('100%')
         .fontSize(QhType.labelLargeSize)
+        .lineHeight(QhType.labelLargeLine)
         .fontColor(qhColors(this.dark).mutedStrong)
-      Text(this.date.length > 0 ? this.shortDateLabel() : '选择日期')
+      Blank().height(QhSpacing.xs)
+      Text(this.shortDateLabel())
         .width('100%')
-        .fontSize(QhType.titleSmallSize)
+        .fontSize(QhType.titleLargeSize)
+        .lineHeight(QhType.titleLargeLine)
         .fontWeight(QhWeights.semibold)
-        .fontColor(this.date.length > 0
-          ? qhColors(this.dark).primary
-          : qhColors(this.dark).muted)
+        .fontColor(qhColors(this.dark).primary)
         .maxLines(2)
-      Text(this.date === todayIso() ? '今天' : '')
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+      Blank().height(QhSpacing.xxs + 1)
+      Text(calendarAgendaDateLabel(this.date, todayIso()))
         .width('100%')
-        .fontSize(QhType.labelMediumSize)
+        .fontSize(QhType.bodySmallSize)
+        .lineHeight(QhType.bodySmallLine)
         .fontColor(qhColors(this.dark).muted)
     }
-    .layoutWeight(1)
-    .constraintSize({ minHeight: 104 })
-    .padding(QhSpacing.md)
+    .width('100%')
+    .constraintSize({ minHeight: 126 })
+    .padding(QhSpacing.sm + 2)
     .alignItems(HorizontalAlign.Start)
-    .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(qhRole(this.appearancePage, 'card').radius)
-    .onClick(() => {
-      this.datePickerTarget = 'start';
-    })
+    .backgroundColor(this.cardBackground())
+    .borderRadius(QhRadius.card)
+    .onClick(() => { this.datePickerTarget = 'start'; })
     .accessibilityText(`日期，${this.date}`)
   }
 
   @Builder
   timeRangeCard() {
-    Column({ space: QhSpacing.xxs }) {
+    Column() {
       Text('时间')
         .width('100%')
         .fontSize(QhType.labelLargeSize)
-        .fontColor(qhColors(this.dark).mutedStrong)
+        .lineHeight(QhType.labelLargeLine)
+        .fontColor(this.allDay ? qhColors(this.dark).muted : qhColors(this.dark).mutedStrong)
+      Blank().height(QhSpacing.xs)
       Text(this.timeRangeLabel())
         .width('100%')
-        .fontSize(QhType.titleSmallSize)
+        .fontSize(QhType.titleLargeSize)
+        .lineHeight(QhType.titleLargeLine)
         .fontWeight(QhWeights.semibold)
-        .fontColor(this.time.length > 0 || this.allDay
-          ? qhColors(this.dark).primary
-          : qhColors(this.dark).muted)
+        .fontColor(this.allDay ? qhColors(this.dark).muted : qhColors(this.dark).primary)
         .maxLines(2)
+      Blank().height(QhSpacing.xxs + 1)
       Text(this.durationLabel())
         .width('100%')
-        .fontSize(QhType.labelMediumSize)
+        .fontSize(QhType.bodySmallSize)
+        .lineHeight(QhType.bodySmallLine)
         .fontColor(qhColors(this.dark).muted)
         .maxLines(2)
     }
-    .layoutWeight(1)
-    .constraintSize({ minHeight: 104 })
-    .padding(QhSpacing.md)
+    .width('100%')
+    .constraintSize({ minHeight: 126 })
+    .padding(QhSpacing.sm + 2)
     .alignItems(HorizontalAlign.Start)
-    .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(qhRole(this.appearancePage, 'card').radius)
-    .onClick(() => {
-      if (!this.allDay) { this.showRangeTimePicker = true; }
-    })
+    .backgroundColor(this.cardBackground())
+    .borderRadius(QhRadius.card)
+    .enabled(!this.allDay)
+    .onClick(() => { this.showRangeTimePicker = true; })
     .accessibilityText(`时间，${this.timeRangeLabel()}，${this.durationLabel()}`)
   }
 
   @Builder
   rangeTab() {
     Column({ space: QhSpacing.sm }) {
-      Row({ space: QhSpacing.sm }) {
-        this.dateCard()
-        this.timeRangeCard()
+      if (this.largeFont) {
+        Column({ space: QhSpacing.xs + 2 }) {
+          this.dateCard()
+          this.timeRangeCard()
+        }
+        .width('100%')
+      } else {
+        Row({ space: QhSpacing.xs + 2 }) {
+          Column() { this.dateCard() }.layoutWeight(1)
+          Column() { this.timeRangeCard() }.layoutWeight(1)
+        }
+        .width('100%')
+        .alignItems(VerticalAlign.Top)
       }
-      .width('100%')
-      this.settingRow('calendar', '结束日期', () => this.endDate, () => { this.datePickerTarget = 'end'; })
+      this.settingRow('calendar', '结束日期', '未设置', () => this.endDate, () => {
+        this.datePickerTarget = 'end';
+      })
       if (!this.valid()) {
         Text('结束须晚于开始')
           .fontSize(QhType.bodySmallSize)
@@ -424,8 +448,9 @@ export struct QuickAddDateTimeSheet {
       Row() {
         Text('全天')
           .layoutWeight(1)
-          .fontSize(QhType.bodyMediumSize)
-          .fontColor(qhColors(this.dark).ink)
+          .fontSize(QhType.bodyLargeSize)
+          .lineHeight(QhType.bodyLargeLine)
+          .fontColor(this.allDay ? qhColors(this.dark).primary : qhColors(this.dark).ink)
         QhSwitch({
           checked: this.allDay,
           dark: this.dark,
@@ -439,34 +464,11 @@ export struct QuickAddDateTimeSheet {
         })
       }
       .width('100%')
-      .constraintSize({ minHeight: 52 })
-      .padding({ left: QhSpacing.md, right: QhSpacing.sm })
-      .backgroundColor(qhColors(this.dark).surface)
-      .borderRadius(qhRole(this.appearancePage, 'card').radius)
+      .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.xs, bottom: QhSpacing.xs })
+      .backgroundColor(this.cardBackground())
+      .borderRadius(QhRadius.card)
       .alignItems(VerticalAlign.Center)
-      Column() {
-        this.settingRow('reminder', '提醒', () => this.reminder, () => {
-          this.showReminderPicker = true;
-        }, () => {
-          this.reminder = '';
-        })
-        Row()
-          .width('100%')
-          .height(QhBorder.hairline)
-          .backgroundColor(qhColors(this.dark).line)
-        if (this.allowRepeat) {
-          this.settingRow('repeat', '重复',
-          () => this.repeatLabel, () => {
-          this.showRepeatSheet = true;
-        }, () => {
-          this.repeatJson = '';
-          })
-        }
-      }
-      .width('100%')
-      .backgroundColor(qhColors(this.dark).surface)
-      .borderRadius(qhRole(this.appearancePage, 'card').radius)
-      .clip(true)
+      this.optionCard(false)
     }
     .width('100%')
   }
@@ -484,17 +486,18 @@ export struct QuickAddDateTimeSheet {
           }
         }
         .width('100%')
-        .height('100%')
-        .padding({ left: QhSpacing.md, right: QhSpacing.md, bottom: QhSpacing.md })
+        .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.sm, bottom: QhSpacing.sm })
         .justifyContent(FlexAlign.Start)
       }
       .layoutWeight(1)
       .width('100%')
       .scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring)
+      QhDivider({ dark: this.dark })
       Row() {
         QhTextButton({
           label: '清除',
+          tone: 'danger',
           dark: this.dark,
           onTap: () => {
             this.onClear();
@@ -508,10 +511,8 @@ export struct QuickAddDateTimeSheet {
     }
     .width('100%')
     .height('93%')
-    .padding({ top: QhSpacing.xs })
-    .backgroundColor(qhColors(this.dark).canvas)
-    .borderRadius({ topLeft: qhRole(this.appearancePage, 'sheet').radius,
-      topRight: qhRole(this.appearancePage, 'sheet').radius })
+    .backgroundColor(qhColors(this.dark).surface)
+    .borderRadius({ topLeft: QhRadius.pill, topRight: QhRadius.pill })
     .onSizeChange((_before, size) => {
       if (!this.readyToShow && this.mode === 'range' && Number(size.height) > 0) { this.readyToShow = true; }
     })
@@ -524,7 +525,7 @@ export struct QuickAddDateTimeSheet {
         onDismiss: this.onClose, ready: this.readyToShow, body: () => { this.sheetPanel() } })
       if (this.datePickerTarget) {
         Stack({ alignContent: Alignment.Center }) {
-          QhDatePickerDialog({ dark: this.dark, allowClear: false,
+          QhDatePickerDialog({ dark: this.dark, allowClear: false, showQuickDates: true,
             title: this.datePickerTarget === 'end' ? '结束日期' : '开始日期',
             initialDate: this.datePickerTarget === 'end' ? this.endDate : this.date,
             onDismiss: () => { this.datePickerTarget = ''; }, onSelect: (date: string) => {
