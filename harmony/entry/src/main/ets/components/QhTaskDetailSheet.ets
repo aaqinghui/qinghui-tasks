@@ -29,7 +29,7 @@ export struct QhTaskDetailSheet {
   @Event onBack: () => void = () => {};
   @Event onClosed: () => void = () => {};
   @Event onScrollable: (canScroll: boolean) => void = (canScroll: boolean) => {};
-  @Local revealed: boolean = false;
+  @Local revealProgress: number = 0;
   @Local available: number = 0;
   @Local systemTop: number = 0;
   @Local systemBottom: number = 0;
@@ -41,6 +41,8 @@ export struct QhTaskDetailSheet {
   private keyboardTravel: number = 0;
   private mounted: boolean = false;
   private revealQueued: boolean = false;
+  private openingRequested: boolean = false;
+  private revealMotion: QhProgressMotion = new QhProgressMotion();
   private hostWindow: window.Window | undefined = undefined;
   private originalStatus: window.SystemBarProperties | undefined = undefined;
   private appliedStatusColor: string = '';
@@ -76,6 +78,7 @@ export struct QhTaskDetailSheet {
 
   aboutToDisappear(): void {
     this.motion.cancel();
+    this.revealMotion.cancel();
     this.mounted = false;
     if (this.hostWindow) {
       try { this.hostWindow.off('keyboardWillShow', this.willShow); } catch (_) {}
@@ -104,12 +107,12 @@ export struct QhTaskDetailSheet {
     } catch (_) {}
   }
 
-  @Monitor('revealed', 'fraction', 'keyboardReveal', 'editing', 'expanded', 'expandImmediately', 'dark')
+  @Monitor('revealProgress', 'fraction', 'keyboardReveal', 'editing', 'expanded', 'expandImmediately', 'dark')
   updateStatusBar(): void {
     const host = this.hostWindow;
     if (!this.mounted || !host || !this.originalStatus || this.statusUpdatePending) { return; }
     const barColor = qhScrimOver(qhColors(this.dark).surface, this.detailScrimAlpha());
-    if (barColor === this.appliedStatusColor || (!this.revealed && !this.appliedStatusColor)) { return; }
+    if (barColor === this.appliedStatusColor || (this.revealProgress === 0 && !this.appliedStatusColor)) { return; }
     this.statusUpdatePending = true;
     this.appliedStatusColor = barColor;
     host.setWindowSystemBarProperties({ statusBarColor: barColor, enableStatusBarAnimation: false })
@@ -124,7 +127,7 @@ export struct QhTaskDetailSheet {
   @Monitor('closing')
   scheduleReveal(): void {
     if (!this.mounted || this.revealQueued ||
-      (!this.closing && (this.revealed || this.available <= 0))) { return; }
+      (!this.closing && (this.openingRequested || this.available <= 0))) { return; }
     this.revealQueued = true;
     this.getUIContext().postFrameCallback(new DetailRevealFrame(() => {
       this.revealQueued = false;
@@ -133,16 +136,13 @@ export struct QhTaskDetailSheet {
       if (closing) {
         this.dragging = false;
         this.motion.cancel();
-        if (!this.revealed) {
-          this.onClosed();
-          return;
-        }
+      } else {
+        this.openingRequested = true;
       }
-      this.getUIContext().animateTo({
-        duration: QhMotion.sheetMs,
-        curve: Curve.FastOutSlowIn,
-        onFinish: () => { if (closing && this.mounted && this.closing) { this.onClosed(); } }
-      }, () => { this.revealed = !closing; });
+      this.revealMotion.settle(this.getUIContext(), this.revealProgress, closing ? 0 : 1,
+        QhMotion.sheetMs, 'cubic-bezier(0.4,0,0.2,1)',
+        (value: number) => { this.revealProgress = value; },
+        () => { if (closing && this.mounted && this.closing) { this.onClosed(); } });
     }));
   }
 
@@ -207,7 +207,7 @@ export struct QhTaskDetailSheet {
   }
 
   private detailScrimAlpha(): number {
-    return QhInteractionRules.taskDetailScrimAlpha(this.revealed ? 1 : 0, this.expansionProgress());
+    return QhInteractionRules.taskDetailScrimAlpha(this.revealProgress, this.expansionProgress());
   }
 
   private currentHandleHeight(): number {
@@ -238,7 +238,7 @@ export struct QhTaskDetailSheet {
       .onAreaChange((_old: Area, area: Area) => {
         if (!this.editing && this.available > 0) { this.readTop = Math.max(0, this.available - Number(area.height)); }
       })
-      .translate({ y: this.revealed ? 0 : this.heightNow() })
+      .translate({ y: (1 - this.revealProgress) * this.heightNow() })
       .opacity(this.available > 0 ? 1 : 0)
       .clip(true).backgroundColor(qhColors(this.dark).surface)
       .borderRadius({ topLeft: this.expanded || (this.editing && !this.compactDraft) ? 0 : qhRole('editor', 'sheet').radius,
