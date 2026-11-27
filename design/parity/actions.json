@@ -1,0 +1,636 @@
+{
+  "hosts": {
+    "formDialog": {
+      "android": ["QhAlertDialog("],
+      "harmony": ["QhFormHost({presentation:'dialog'"]
+    },
+    "choiceDialog": {
+      "android": ["QhAlertDialog(", "QhDatePickerDialog(", "QhTimePickerDialog("],
+      "harmony": ["QhFormHost({presentation:'dialog'", "QhDatePickerDialog(", "QhTimePickerDialog(", "QhDialog("]
+    },
+    "inputSheet": {
+      "android": ["Alignment.BottomCenter", "QhInputSheetWindow("],
+      "harmony": ["QhFormHost({presentation:'sheet'"]
+    },
+    "childPage": {
+      "android": ["QhChildPageHost("],
+      "harmony": ["NavDestination()"]
+    },
+    "readDialog": {
+      "android": ["QhAlertDialog("],
+      "harmony": ["QhContentDialog("]
+    },
+    "inline": {
+      "android": ["TemplateTargetForm(", "choosing = null"],
+      "harmony": ["this.templateForm(", "this.targetPicker("]
+    },
+    "menu": {
+      "android": ["QhDropdownMenu("],
+      "harmony": ["QhMenu({"]
+    }
+  },
+  "sceneOnly": ["about", "agenda", "appearance", "caldisplay", "calendar", "calmenu", "confirm", "controls", "drawer", "external", "inbox", "matrix", "menu", "search", "settings", "settingsOptions", "shell", "siyuan", "today", "todaymenu", "upcoming", "widget", "workspaceResults", "year"],
+  "actions": {
+    "template.browse": {
+      "label": "清单菜单 → 模板库",
+      "scene": "templates",
+      "presentation": "childPage",
+      "sceneRoot": true,
+      "android": [
+        ["MainActivity.kt#QinghuiApp", "onTemplates = if (ordinaryList) ({ templates.browsing = true"],
+        ["ListTemplateScreen.kt#ListTemplateHost", "PageTransition("],
+        ["PageTransition.kt#PageTransition", "QhChildPageHost("]
+      ],
+      "harmony": [
+        ["pages/Index.ets#Index.homeDestination", "onApplyTemplate: () => { this.pathStack.pushPathByName('templates'"],
+        ["pages/Index.ets#Index.childContent", "if (name === 'templates') {", "ListTemplatesPage("],
+        ["pages/Index.ets#Index.pageMap", "NavDestination() { this.childContent(name, param) }"]
+      ]
+    },
+    "template.save": {
+      "label": "清单菜单 → 保存为模板",
+      "scene": "templates",
+      "presentation": "formDialog",
+      "android": [
+        ["MainActivity.kt#QinghuiApp", "onSaveTemplate = boardProject?.takeUnless { it.id == \"inbox\" }?.let {", "templates.sourceProject = project"],
+        ["ListTemplateScreen.kt#ListTemplateHost", "route.sourceProject?.let {", "TemplateNameAndDateDialog("],
+        ["ListTemplateScreen.kt#TemplateNameAndDateDialog", "QhAlertDialog("]
+      ],
+      "harmony": [
+        ["pages/Index.ets#Index.homeDestination", "onSaveTemplate: () => {", "this.saveTemplateProject ="],
+        ["pages/Index.ets#Index.mainShell", "if (this.saveTemplateProject !== undefined) {", "SaveTemplateDialog("],
+        ["pages/ListTemplatesPage.ets#SaveTemplateDialog.build", "QhFormHost({", "presentation: 'dialog'"]
+      ]
+    },
+    "external.create": {
+      "label": "订阅 → 添加外部日历",
+      "scene": "subscriptionCreate",
+      "presentation": "formDialog",
+      "sceneRoot": true,
+      "android": [
+        ["ExternalCalendarScreen.kt#ExternalCalendarScreen", "onClick = { showAdd = true }"],
+        ["ExternalCalendarScreen.kt#ExternalCalendarScreen", "if (showAdd) {", "AddExternalCalendarDialog("],
+        ["ExternalCalendarScreen.kt#AddExternalCalendarDialog", "QhAlertDialog("]
+      ],
+      "harmony": [
+        ["pages/ExternalCalendarPage.ets#ExternalCalendarPage.build", "onTap: () => { this.openCreate(); }"],
+        ["pages/ExternalCalendarPage.ets#ExternalCalendarPage.build", "if (this.editorOpen) {", "ExternalCalendarCreateDialog("],
+        ["components/ExternalCalendarCreateDialog.ets#ExternalCalendarCreateDialog.build", "QhFormHost({", "presentation: 'dialog'"]
+      ]
+    },
+    "settings.sync": {
+      "label": "设置 → 同步与备份",
+      "scene": "sync",
+      "presentation": "formDialog",
+      "sceneRoot": true,
+      "android": [
+        ["SettingsShellHost.kt#SettingsShellHost", "if (navigation.syncPanelVisible) {", "QhSyncSettings("],
+        ["design/QhSyncSettings.kt#QhSyncSettings", "QhAlertDialog("]
+      ],
+      "harmony": [
+        ["pages/Index.ets#Index.settingsHome", "if (route === 'sync' || route === 'account') {", "this.settingsForm = route"],
+        ["pages/Index.ets#Index.build", "if (this.settingsForm.length > 0) {", "SyncSettingsPage("],
+        ["pages/SyncSettingsPage.ets#SyncSettingsPage.build", "QhFormHost({ presentation: 'dialog', page: 'sync'"]
+      ]
+    },
+    "settings.account": {
+      "label": "设置 → 清辉服务器",
+      "scene": "account",
+      "presentation": "formDialog",
+      "sceneRoot": true,
+      "android": [
+        ["SettingsShellHost.kt#SettingsShellHost", "if (navigation.httpServerVisible) {", "QhSyncServerSettings("],
+        ["design/QhSyncSettings.kt#QhSyncServerSettings", "QhAlertDialog("]
+      ],
+      "harmony": [
+        ["pages/Index.ets#Index.settingsHome", "if (route === 'sync' || route === 'account') {", "this.settingsForm = route"],
+        ["pages/SyncSettingsPage.ets#SyncSettingsPage.providers", "this.section = 'account'"],
+        ["pages/Index.ets#Index.build", "if (this.settingsForm.length > 0) {", "SyncSettingsPage("],
+        ["pages/SyncSettingsPage.ets#SyncSettingsPage.build", "if (this.section === 'account') {", "QhFormHost({", "presentation: 'dialog'"]
+      ]
+    },
+    "settings.s3": {
+      "label": "设置 → S3 存储",
+      "scene": "backup",
+      "presentation": "formDialog",
+      "sceneRoot": true,
+      "android": [
+        ["SettingsShellHost.kt#SettingsShellHost", "if (navigation.s3Visible) {", "QhS3Settings("],
+        ["design/QhSyncSettings.kt#QhS3Settings", "QhAlertDialog("]
+      ],
+      "harmony": [
+        ["pages/Index.ets#Index.settingsHome", "if (route === 'sync' || route === 'account') {", "this.settingsForm = route"],
+        ["pages/SyncSettingsPage.ets#SyncSettingsPage.s3Row", "this.section = 's3'"],
+        ["pages/Index.ets#Index.build", "if (this.settingsForm.length > 0) {", "SyncSettingsPage("],
+        ["pages/SyncSettingsPage.ets#SyncSettingsPage.build", "if (this.section === 's3') {", "S3SettingsPage("],
+        ["pages/S3SettingsPage.ets#S3SettingsPage.build", "QhFormHost({", "presentation: 'dialog'"]
+      ]
+    },
+    "settings.conflicts": {
+      "label": "设置 → 同步冲突",
+      "scene": "conflict",
+      "presentation": "choiceDialog",
+      "sceneRoot": true,
+      "android": [
+        ["SettingsShellHost.kt#SettingsShellHost", "if (navigation.conflictsVisible) {", "QhSyncConflictDialog("],
+        ["design/QhSyncSettings.kt#QhSyncConflictDialog", "QhAlertDialog("]
+      ],
+      "harmony": [
+        ["pages/Index.ets#Index.settingsHome", "if (route === 'sync' || route === 'account') {", "this.settingsForm = route"],
+        ["pages/SyncSettingsPage.ets#SyncSettingsPage.syncFields", "this.section = 'conflicts'"],
+        ["pages/Index.ets#Index.build", "if (this.settingsForm.length > 0) {", "SyncSettingsPage("],
+        ["pages/SyncSettingsPage.ets#SyncSettingsPage.build", "if (this.section === 'conflicts') {", "QhFormHost({", "presentation: 'dialog'"]
+      ]
+    },
+    "manage.create.project": {
+      "label": "管理 → 新建清单",
+      "scene": "manage",
+      "presentation": "formDialog",
+      "android": [
+        ["MainActivity.kt#QinghuiApp", "onCreateProject = {", "showNewProject = true"],
+        ["MainActivity.kt#QinghuiApp", "QhNewProjectDialog("],
+        ["design/QhManagementDialogs.kt#QhNewProjectDialog", "QhAlertDialog("]
+      ],
+      "harmony": [
+        ["pages/TaskManagementPage.ets#TaskManagementPage.openCreate", "this.editorOpen = true"],
+        ["pages/TaskManagementPage.ets#TaskManagementPage.build", "ManagementEditorSheet("],
+        ["components/ManagementEditorSheet.ets#ManagementEditorSheet.build", "QhFormHost({", "presentation: 'dialog'"]
+      ]
+    },
+    "manage.edit.project": {
+      "label": "管理 → 编辑清单",
+      "scene": "manage",
+      "presentation": "formDialog",
+      "android": [
+        ["MainActivity.kt#QinghuiApp", "onEditProject = {", "editingProject = it"],
+        ["MainActivity.kt#QinghuiApp", "QhEditProjectDialog("],
+        ["design/QhManagementDialogs.kt#QhEditProjectDialog", "QhAlertDialog("]
+      ],
+      "harmony": [
+        ["pages/TaskManagementPage.ets#TaskManagementPage.openEditProject", "this.editorOpen = true"],
+        ["pages/TaskManagementPage.ets#TaskManagementPage.build", "ManagementEditorSheet("],
+        ["components/ManagementEditorSheet.ets#ManagementEditorSheet.build", "QhFormHost({", "presentation: 'dialog'"]
+      ]
+    },
+    "manage.create.category": {
+      "label": "管理 → 新建分类",
+      "scene": "manage",
+      "presentation": "formDialog",
+      "android": [
+        ["MainActivity.kt#QinghuiApp", "onCreateCategory = {", "showNewCategory = true"],
+        ["MainActivity.kt#QinghuiApp", "QhNewCategoryDialog("],
+        ["design/QhManagementDialogs.kt#QhNewCategoryDialog", "QhAlertDialog("]
+      ],
+      "harmony": [
+        ["pages/TaskManagementPage.ets#TaskManagementPage.openCreate", "this.editorOpen = true"],
+        ["pages/TaskManagementPage.ets#TaskManagementPage.build", "ManagementEditorSheet("],
+        ["components/ManagementEditorSheet.ets#ManagementEditorSheet.build", "QhFormHost({", "presentation: 'dialog'"]
+      ]
+    },
+    "manage.edit.category": {
+      "label": "管理 → 编辑分类",
+      "scene": "manage",
+      "presentation": "formDialog",
+      "android": [
+        ["MainActivity.kt#QinghuiApp", "onEditCategory = {", "editingCategory = it"],
+        ["MainActivity.kt#QinghuiApp", "QhEditCategoryDialog("],
+        ["design/QhManagementDialogs.kt#QhEditCategoryDialog", "QhAlertDialog("]
+      ],
+      "harmony": [
+        ["pages/TaskManagementPage.ets#TaskManagementPage.openEditCategory", "this.editorOpen = true"],
+        ["pages/TaskManagementPage.ets#TaskManagementPage.build", "ManagementEditorSheet("],
+        ["components/ManagementEditorSheet.ets#ManagementEditorSheet.build", "QhFormHost({", "presentation: 'dialog'"]
+      ]
+    },
+    "manage.create.tag": {
+      "label": "管理 → 新增标签",
+      "scene": "manage",
+      "presentation": "formDialog",
+      "android": [
+        ["WorkspaceManagementScreen.kt#WorkspaceManagementScreen", "addingTagProject?.let {", "QhTagNameDialog("],
+        ["design/QhManagementDialogs.kt#QhTagNameDialog", "QhAlertDialog("]
+      ],
+      "harmony": [
+        ["pages/TaskManagementPage.ets#TaskManagementPage.openAddTag", "this.editorOpen = true"],
+        ["pages/TaskManagementPage.ets#TaskManagementPage.build", "ManagementEditorSheet("],
+        ["components/ManagementEditorSheet.ets#ManagementEditorSheet.build", "QhFormHost({", "presentation: 'dialog'"]
+      ]
+    },
+    "manage.edit.tag": {
+      "label": "管理 → 重命名标签",
+      "scene": "manage",
+      "presentation": "formDialog",
+      "android": [
+        ["WorkspaceManagementScreen.kt#WorkspaceManagementScreen", "editingTag?.let {", "QhTagNameDialog("],
+        ["design/QhManagementDialogs.kt#QhTagNameDialog", "QhAlertDialog("]
+      ],
+      "harmony": [
+        ["pages/TaskManagementPage.ets#TaskManagementPage.openEditTag", "this.editorOpen = true"],
+        ["pages/TaskManagementPage.ets#TaskManagementPage.build", "ManagementEditorSheet("],
+        ["components/ManagementEditorSheet.ets#ManagementEditorSheet.build", "QhFormHost({", "presentation: 'dialog'"]
+      ]
+    },
+    "task.create.schedule": {
+      "label": "快速录入 → 安排日期和时间",
+      "scene": "quick",
+      "presentation": "inputSheet",
+      "android": [
+        ["QuickAddDialog.kt#QuickAddDialog", "if (showDateTimeSheet) {", "QuickDateTimeSheet("],
+        ["QuickDateTimeSheet.kt#QuickDateTimeSheet", "contentAlignment = Alignment.BottomCenter"]
+      ],
+      "harmony": [
+        ["components/TaskQuickAddSheet.ets#TaskQuickAddSheet.build", "if (this.showDateTimeSheet) {", "QuickAddDateTimeSheet("],
+        ["components/QuickAddDateTimeSheet.ets#QuickAddDateTimeSheet.build", "QhFormHost({", "presentation: 'sheet'"]
+      ]
+    },
+    "task.edit.schedule": {
+      "label": "编辑 → 安排日期和时间",
+      "scene": "editor",
+      "presentation": "inputSheet",
+      "android": [
+        ["QhTaskEditor.kt#QhTaskEditor", "if (showSchedule) {", "QuickDateTimeSheet("],
+        ["QuickDateTimeSheet.kt#QuickDateTimeSheet", "contentAlignment = Alignment.BottomCenter"]
+      ],
+      "harmony": [
+        ["pages/TaskEditorPage.ets#TaskEditorPage.build", "if (this.showSchedule) {", "QuickAddDateTimeSheet("],
+        ["components/QuickAddDateTimeSheet.ets#QuickAddDateTimeSheet.build", "QhFormHost({", "presentation: 'sheet'"]
+      ]
+    },
+    "task.create.checklist": {
+      "label": "快速录入 → 待办",
+      "scene": "quick",
+      "presentation": "inputSheet",
+      "android": [
+        ["QuickAddDialog.kt#QuickAddDialog", "if (showChecklistEditor) {", "QuickChecklistSheet("],
+        ["QuickChecklistSheet.kt#QuickChecklistSheet", "contentAlignment = Alignment.BottomCenter"]
+      ],
+      "harmony": [
+        ["components/TaskQuickAddSheet.ets#TaskQuickAddSheet.build", "if (this.showChecklistEditor) {", "QhChecklistSheet("],
+        ["components/QhChecklistSheet.ets#QhChecklistSheet.build", "QhFormHost({", "presentation: 'sheet'"]
+      ]
+    },
+    "task.edit.checklist": {
+      "label": "编辑 → 待办",
+      "scene": "editor",
+      "presentation": "inputSheet",
+      "android": [
+        ["QhTaskEditor.kt#QhTaskEditor", "if (showChecklistEditor) {", "QuickChecklistSheet("],
+        ["QuickChecklistSheet.kt#QuickChecklistSheet", "contentAlignment = Alignment.BottomCenter"]
+      ],
+      "harmony": [
+        ["pages/TaskEditorPage.ets#TaskEditorPage.build", "if (this.showChecklist) {", "QhChecklistSheet("],
+        ["components/QhChecklistSheet.ets#QhChecklistSheet.build", "QhFormHost({", "presentation: 'sheet'"]
+      ]
+    },
+    "task.filter": {
+      "label": "任务筛选",
+      "scene": "filter",
+      "presentation": "inputSheet",
+      "android": [
+        ["MainActivity.kt#QinghuiApp", "TaskFilterSheet("],
+        ["TaskFilterUi.kt#TaskFilterSheet", "contentAlignment = Alignment.BottomCenter"]
+      ],
+      "harmony": [
+        ["pages/Index.ets#Index.mainShell", "TaskFilterSheet("],
+        ["components/TaskFilterSheet.ets#TaskFilterSheet.build", "QhFormHost({", "presentation: 'sheet'"]
+      ]
+    },
+    "calendar.filter": {
+      "label": "日历与矩阵筛选",
+      "scene": "filter",
+      "presentation": "inputSheet",
+      "android": [
+        ["MainActivity.kt#QinghuiApp", "CalendarFilterSheet("],
+        ["CalendarFilterSheet.kt#CalendarFilterSheet", "contentAlignment = Alignment.BottomCenter"]
+      ],
+      "harmony": [
+        ["pages/Index.ets#Index.mainShell", "ContextFilterSheet("],
+        ["components/ContextFilterSheet.ets#ContextFilterSheet.build", "QhFormHost({", "presentation: 'sheet'"]
+      ]
+    },
+    "task.quickActions": {
+      "label": "长按任务 → 快捷操作",
+      "scene": "work",
+      "presentation": "inputSheet",
+      "android": [
+        ["MainActivity.kt#QinghuiApp", "TaskQuickActionsSheet("],
+        ["TaskQuickActionsSheet.kt#TaskQuickActionsSheet", "contentAlignment = Alignment.BottomCenter"]
+      ],
+      "harmony": [
+        ["pages/Index.ets#Index.quickActions", "TaskQuickActionsSheet("],
+        ["components/TaskQuickActionsSheet.ets#TaskQuickActionsSheet.build", "QhFormHost({", "presentation: 'sheet'"]
+      ]
+    },
+    "date.repeat": {
+      "label": "日期面板 → 重复",
+      "scene": "repeat",
+      "presentation": "inputSheet",
+      "sceneRoot": true,
+      "android": [
+        ["QuickDateTimeSheet.kt#QuickDateTimeSheet", "RepeatSettingsSheet("],
+        ["RepeatSettingsSheet.kt#RepeatSettingsSheet", "contentAlignment = Alignment.BottomCenter"]
+      ],
+      "harmony": [
+        ["components/QuickAddDateTimeSheet.ets#QuickAddDateTimeSheet.build", "RepeatSettingsSheet("],
+        ["components/RepeatSettingsSheet.ets#RepeatSettingsSheet.build", "QhFormHost({", "presentation: 'sheet'"]
+      ]
+    },
+    "board.move": {
+      "label": "看板 → 移动列",
+      "scene": "board",
+      "presentation": "formDialog",
+      "android": [
+        ["ProjectBoard.kt#ProjectBoard", "choosing?.let {", "QhAlertDialog("]
+      ],
+      "harmony": [
+        ["components/TaskBoardView.ets#TaskBoardView.build", "if (this.picked !== undefined) {", "QhFormHost({ presentation: 'dialog'"]
+      ]
+    },
+    "board.series": {
+      "label": "看板 → 移动重复任务",
+      "scene": "board",
+      "presentation": "choiceDialog",
+      "android": [
+        ["ProjectBoard.kt#ProjectBoard", "repeating?.let {", "QhAlertDialog("]
+      ],
+      "harmony": [
+        ["components/TaskBoardView.ets#TaskBoardView.build", "if (this.confirming !== undefined && !this.chooseDate) {", "QhFormHost({", "presentation: 'dialog'"]
+      ]
+    },
+    "calendar.slot": {
+      "label": "日周时间轴 → 选择排期时段",
+      "scene": "timeline",
+      "presentation": "formDialog",
+      "android": [
+        ["CalendarScheduling.kt#CalendarSchedulingDialogs", "state.pick?.let {", "CalendarSchedulePicker("],
+        ["CalendarScheduling.kt#CalendarSchedulePicker", "QhAlertDialog("]
+      ],
+      "harmony": [
+        ["components/QhCalendarAgenda.ets#QhCalendarAgenda.build", "CalendarPlanningSheet("],
+        ["components/CalendarPlanningSheet.ets#CalendarPlanningSheet.build", "QhFormHost({", "presentation: 'dialog'"]
+      ]
+    },
+    "calendar.overlap": {
+      "label": "排期 → 时段重叠确认",
+      "scene": "timeline",
+      "presentation": "choiceDialog",
+      "android": [
+        ["CalendarScheduling.kt#CalendarSchedulingDialogs", "QhAlertDialog("]
+      ],
+      "harmony": [
+        ["components/QhCalendarAgenda.ets#QhCalendarAgenda.build", "if (this.overlaps.length > 0) {", "QhFormHost({", "presentation: 'dialog'"]
+      ]
+    },
+    "plan.date": {
+      "label": "安排今天 → 选择重复实例日",
+      "scene": "plan",
+      "presentation": "choiceDialog",
+      "android": [
+        ["DayPlanScreen.kt#DayPlanScreen", "if (repeats) occurrenceTask = task"],
+        ["DayPlanScreen.kt#DayPlanScreen", "QhDatePickerDialog("]
+      ],
+      "harmony": [
+        ["pages/DayPlanPage.ets#DayPlanPage.choose", "if (supportsRepeatExpansion(task)) {", "this.choosingSeries = task"],
+        ["pages/DayPlanPage.ets#DayPlanPage.build", "QhDatePickerDialog("]
+      ]
+    },
+    "review.date": {
+      "label": "每周回顾 → 改期",
+      "scene": "review",
+      "presentation": "choiceDialog",
+      "android": [
+        ["WeeklyReviewScreen.kt#WeeklyReviewScreen", "QhDatePickerDialog("]
+      ],
+      "harmony": [
+        ["pages/WeeklyReviewPage.ets#WeeklyReviewPage.build", "QhDatePickerDialog("]
+      ]
+    },
+    "task.sort": {
+      "label": "任务 → 排序",
+      "scene": "work",
+      "presentation": "choiceDialog",
+      "android": [
+        ["MainActivity.kt#QinghuiApp", "TaskSortDialog("],
+        ["TaskPageComponents.kt#TaskSortDialog", "QhAlertDialog("]
+      ],
+      "harmony": [
+        ["pages/Index.ets#Index.mainShell", "if (this.taskSortSheetOpen) {", "QhChoiceDialog("],
+        ["components/QhChoiceDialog.ets#QhChoiceDialog.build", "QhFormHost({", "presentation: 'dialog'"]
+      ]
+    },
+    "task.batchMove": {
+      "label": "任务 → 批量移动至清单",
+      "scene": "work",
+      "presentation": "choiceDialog",
+      "android": [
+        ["TaskOrganizationUi.kt#TaskOrganizationDialogs", "TaskDestinationDialog("],
+        ["TaskOrganizationUi.kt#TaskDestinationDialog", "QhAlertDialog("]
+      ],
+      "harmony": [
+        ["pages/Index.ets#Index.mainShell", "if (this.batchAction === TaskBatchAction.move) {", "QhChoiceDialog("],
+        ["components/QhChoiceDialog.ets#QhChoiceDialog.build", "QhFormHost({", "presentation: 'dialog'"]
+      ]
+    },
+    "task.new": {
+      "label": "任务／日历／快捷入口 → 快速录入",
+      "scene": "quick",
+      "presentation": "inputSheet",
+      "sceneRoot": true,
+      "android": [
+        ["MainActivity.kt#QinghuiApp", "QuickAddDialog("],
+        ["QuickAddDialog.kt#QuickAddDialog", "QhInputSheetWindow("]
+      ],
+      "harmony": [
+        ["pages/Index.ets#Index.mainShell", "if (this.quickAddOpen) {", "TaskQuickAddSheet("],
+        ["components/TaskQuickAddSheet.ets#TaskQuickAddSheet.build", "QhFormHost({", "presentation: 'sheet'"]
+      ]
+    },
+    "task.edit.tags": {
+      "label": "编辑 → 标签",
+      "scene": "tags",
+      "presentation": "formDialog",
+      "android": [
+        ["QhTaskEditor.kt#QhTaskEditor", "if (showTagPicker) {", "QhTaskEditorTagDialog("],
+        ["QhTaskEditorAdvanced.kt#QhTaskEditorTagDialog", "QhAlertDialog("]
+      ],
+      "harmony": [
+        ["pages/TaskEditorPage.ets#TaskEditorPage.build", "if (this.showTagPicker) {", "QhProjectTagsDialog("],
+        ["components/QhProjectTagsDialog.ets#QhProjectTagsDialog.build", "QhFormHost({", "presentation: 'dialog'"]
+      ]
+    },
+    "task.new.tag": {
+      "label": "快速录入 → 新建标签",
+      "scene": "quick",
+      "presentation": "formDialog",
+      "android": [
+        ["QuickAddDialog.kt#QuickAddDialog", "if (showNewTagDialog) {", "QhAlertDialog("]
+      ],
+      "harmony": [
+        ["components/TaskQuickAddSheet.ets#TaskQuickAddSheet.build", "QhProjectTagsDialog({ projectId: this.effectiveProjectId(), createOnly: true"],
+        ["components/QhProjectTagsDialog.ets#QhProjectTagsDialog.build", "QhFormHost({", "presentation: 'dialog'"]
+      ]
+    },
+    "task.edit.showLink": {
+      "label": "编辑 → 网页链接",
+      "scene": "editor",
+      "presentation": "formDialog",
+      "android": [
+        ["QhTaskEditorAdvanced.kt#QhTaskEditorAdvancedContent", "if (showLink) {", "QhAlertDialog("]
+      ],
+      "harmony": [
+        ["pages/TaskEditorPage.ets#TaskEditorPage.build", "if (this.showReminders || this.showLink) {", "QhFormHost({ presentation: 'dialog'"]
+      ]
+    },
+    "task.edit.showReminders": {
+      "label": "编辑 → 提醒",
+      "scene": "editor",
+      "presentation": "formDialog",
+      "android": [
+        ["QhTaskEditorAdvanced.kt#QhTaskEditorAdvancedContent", "if (showReminders) {", "QhAlertDialog("]
+      ],
+      "harmony": [
+        ["pages/TaskEditorPage.ets#TaskEditorPage.build", "if (this.showReminders || this.showLink) {", "QhFormHost({ presentation: 'dialog'"]
+      ]
+    },
+    "schedule.date": {
+      "label": "排期 → 选择日期",
+      "scene": "date",
+      "presentation": "choiceDialog",
+      "sceneRoot": true,
+      "android": [
+        ["QuickDateTimeSheet.kt#QuickDateTimeSheet", "QhDatePickerDialog("]
+      ],
+      "harmony": [
+        ["components/QuickAddDateTimeSheet.ets#QuickAddDateTimeSheet.build", "QhDatePickerDialog("]
+      ]
+    },
+    "schedule.time": {
+      "label": "排期 → 选择时间",
+      "scene": "time",
+      "presentation": "choiceDialog",
+      "sceneRoot": true,
+      "android": [
+        ["QuickDateTimeSheet.kt#QuickDateTimeSheet", "QhTimePickerDialog("]
+      ],
+      "harmony": [
+        ["components/QuickAddDateTimeSheet.ets#QuickAddDateTimeSheet.build", "QhTimePickerDialog("]
+      ]
+    },
+    "task.field.category": {
+      "label": "任务属性 → 分类",
+      "scene": "editor",
+      "presentation": "menu",
+      "android": [
+        ["QhTaskEditorAdvanced.kt#QhTaskEditorAdvancedContent", "\"分类\""],
+        ["QhTaskEditorAdvanced.kt#AttributeChoiceRow", "QhDropdownMenu(expanded = expanded"]
+      ],
+      "harmony": [
+        ["pages/TaskEditorPage.ets#TaskEditorPage.advancedBody", "QhMenu({ triggerId: 'task-detail-category'"]
+      ]
+    },
+    "task.field.parent": {
+      "label": "任务属性 → 上级任务",
+      "scene": "editor",
+      "presentation": "menu",
+      "android": [
+        ["QhTaskEditorAdvanced.kt#QhTaskEditorAdvancedContent", "\"上级任务\""],
+        ["QhTaskEditorAdvanced.kt#AttributeChoiceRow", "QhDropdownMenu(expanded = expanded"]
+      ],
+      "harmony": [
+        ["pages/TaskEditorPage.ets#TaskEditorPage.advancedBody", "QhMenu({ triggerId: 'task-detail-parent'"]
+      ]
+    },
+    "task.field.board-column": {
+      "label": "任务属性 → 看板列",
+      "scene": "editor",
+      "presentation": "menu",
+      "android": [
+        ["QhTaskEditorAdvanced.kt#QhTaskEditorAdvancedContent", "\"看板列\""],
+        ["QhTaskEditorAdvanced.kt#AttributeChoiceRow", "QhDropdownMenu(expanded = expanded"]
+      ],
+      "harmony": [
+        ["pages/TaskEditorPage.ets#TaskEditorPage.advancedBody", "QhMenu({ triggerId: 'task-detail-board-column'"]
+      ]
+    },
+    "task.batchDate": {
+      "label": "任务多选 → 批量改期",
+      "scene": "work",
+      "presentation": "choiceDialog",
+      "android": [
+        ["TaskOrganizationUi.kt#TaskOrganizationDialogs", "TaskOrganizationDialog.Date -> QhDatePickerDialog("]
+      ],
+      "harmony": [
+        ["pages/Index.ets#Index.mainShell", "if (this.batchAction === TaskBatchAction.reschedule) {", "QhDatePickerDialog("]
+      ]
+    },
+    "task.batchSeries": {
+      "label": "批量修改 → 确认重复系列",
+      "scene": "work",
+      "presentation": "choiceDialog",
+      "android": [
+        ["TaskOrganizationUi.kt#TaskOrganizationDialogs", "is TaskOrganizationDialog.ConfirmSeries -> QhAlertDialog("]
+      ],
+      "harmony": [
+        ["pages/Index.ets#Index.mainShell", "if (this.batchSeriesConfirmation !== undefined) {", "QhDialog("]
+      ]
+    },
+    "task.archive.quickActions": {
+      "label": "已完成归档 → 长按快捷操作",
+      "scene": "archive",
+      "presentation": "inputSheet",
+      "android": [
+        ["CompletedTasksArchiveScreen.kt#CompletedTasksArchiveScreen", "onQuickActions ="],
+        ["MainActivity.kt#QinghuiApp", "TaskQuickActionsSheet("],
+        ["TaskQuickActionsSheet.kt#TaskQuickActionsSheet", "contentAlignment = Alignment.BottomCenter"]
+      ],
+      "harmony": [
+        ["pages/CompletedArchivePage.ets#CompletedArchivePage.completedGroup", "onQuickActions:"],
+        ["pages/Index.ets#Index.quickActions", "TaskQuickActionsSheet("],
+        ["components/TaskQuickActionsSheet.ets#TaskQuickActionsSheet.build", "QhFormHost({", "presentation: 'sheet'"]
+      ]
+    },
+    "template.apply": {
+      "label": "模板库 → 套用并填写目标清单",
+      "scene": "templates",
+      "presentation": "inline",
+      "android": [
+        ["ListTemplateScreen.kt#ListTemplateHost", "onClick = { applyingId = row.key.id }"],
+        ["ListTemplateScreen.kt#ListTemplateHost", "if (applying != null) {", "TemplateTargetForm("]
+      ],
+      "harmony": [
+        ["pages/ListTemplatesPage.ets#ListTemplatesPage.beginApply", "this.template = template"],
+        ["pages/ListTemplatesPage.ets#ListTemplatesPage.build", "if (slot === 'target' && this.template !== undefined) {", "this.templateForm("]
+      ]
+    },
+    "trash.chooseDestination": {
+      "label": "最近删除 → 原清单失效 → 选择目标和返回",
+      "scene": "trash",
+      "presentation": "inline",
+      "android": [
+        ["RecentlyDeletedScreen.kt#RecentlyDeletedScreen", "if (original == null || original.archived) choosing = task"],
+        ["RecentlyDeletedScreen.kt#RecentlyDeletedScreen", "if (choosing != null) choosing = null else state.showRecentlyDeleted = false"]
+      ],
+      "harmony": [
+        ["pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.targetChanged", "this.navigation.addLayer(this.dismissTarget)"],
+        ["pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.build", "if (this.target) { this.dismissTarget(); }"],
+        ["pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.build", "this.targetPicker("]
+      ]
+    },
+    "external.read": {
+      "label": "日历与搜索 → 只读订阅日程全文",
+      "scene": "externalEvent",
+      "presentation": "readDialog",
+      "sceneRoot": true,
+      "android": [
+        ["ExternalCalendarPageHost.kt#ExternalCalendarEventHost", "ExternalEventDetailDialog("],
+        ["ExternalCalendarScreen.kt#ExternalEventDetailDialog", "QhAlertDialog("]
+      ],
+      "harmony": [
+        ["pages/Index.ets#Index.calendarPage", "onOpenExternalEvent: (event: ExternalCalendarEvent) => {", "this.externalDetail = event"],
+        ["pages/Index.ets#Index.inlineSearch", "onOpenExternal: (event: ExternalCalendarEvent) => {", "this.externalDetail = event"],
+        ["pages/Index.ets#Index.mainShell", "QhExternalEventDialog("],
+        ["components/QhExternalCalendar.ets#QhExternalEventDialog.build", "QhContentDialog("]
+      ]
+    }
+  }
+}
