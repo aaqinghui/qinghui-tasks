@@ -69,6 +69,31 @@
         "setCompletionForTarget("
       ],
       [
+        "pages/Index.ets#Index.taskListContent",
+        "onToggleTask: (task: Task) => {",
+        "else { this.toggleTask(task); }"
+      ],
+      [
+        "pages/Index.ets#Index.calendarPage",
+        "onToggleTask: (task: Task) => { this.toggleTask(task); }"
+      ],
+      [
+        "pages/Index.ets#Index.inlineSearch",
+        "onToggleTask: (task: Task) => { this.toggleTask(task); }"
+      ],
+      [
+        "pages/TaskSearchPage.ets#TaskSearchPage.scopedResults",
+        "onToggle: () => { this.onToggleTask(task); }"
+      ],
+      [
+        "pages/Index.ets#Index.childContent",
+        "onToggleTask: (task: Task) => { this.toggleTask(task); }"
+      ],
+      [
+        "pages/CompletedArchivePage.ets#CompletedArchivePage.completedGroup",
+        "onToggle: () => { this.onToggleTask(task); }"
+      ],
+      [
         "pages/Index.ets#Index.undoCompletion",
         "setCompletionForTarget(undo.target, false, undo.generation, undo.version)"
       ],

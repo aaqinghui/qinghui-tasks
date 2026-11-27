@@ -27,12 +27,48 @@ class ActionWiringTest(unittest.TestCase):
         self.assertTrue(self.verify(code, presentation='childPage', root_kind='childPage'))
 
     def test_blank_tap_and_system_back_are_independent(self):
-        android = tokens('Dialog(onDismissRequest = onDismiss) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) { Button(onClick = onDismiss) } }')
+        android = tokens('QhBottomFormHost(onDismiss = onDismiss, dismissOnBackdrop = false) { Content() }')
         harmony = tokens("QhFormHost({ presentation: 'sheet', dismissOnBackdrop: false, onDismiss: this.close })")
         for platform, source in [('android', android), ('harmony', harmony)]:
             verify_backdrop(platform, source, False)
             with self.assertRaises(ValueError):
                 verify_backdrop(platform, source, True)
+
+    def test_android_backdrop_requires_the_public_host(self):
+        legacy = tokens('Dialog(onDismissRequest = close) { '
+                        'Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) { Content() } }')
+        with self.assertRaises(ValueError):
+            verify_backdrop('android', legacy, False)
+
+    def test_android_bottom_form_registration_resolves_aliases_and_counts_calls(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = root / SOURCE_DIRS['android']
+            base.mkdir(parents=True)
+            (base / 'Host.kt').write_text('internal fun QhBottomFormHost(dismissOnBackdrop: Boolean) {}')
+            declaration = 'import app.QhBottomFormHost as Form\n'
+            registered = 'fun Projects() { if (save) { Form(dismissOnBackdrop = false) {} } }\n'
+            path = base / 'Projects.kt'
+            path.write_text(declaration + registered)
+            contract = {'scenes': {'save': {'presentation': 'inputSheet'}}, 'additional': {}}
+            action = {'scene': 'save', 'presentation': 'inputSheet', 'dismissOnBackdrop': False,
+                      'android': [['Projects.kt#Projects', 'if (save) {',
+                                   'QhBottomFormHost(', 'dismissOnBackdrop = false']]}
+            spec = {'hosts': {'inputSheet': {'android': ['QhBottomFormHost(']}},
+                    'actions': {'save': action, 'anotherOrigin': action}}
+            self.assertEqual(verify_actions(root, 'android', contract, spec), [])
+
+            (base / 'Extra.kt').write_text(declaration + 'fun Extra() { Form(dismissOnBackdrop = false) {} }')
+            errors = verify_actions(root, 'android', contract, spec)
+            self.assertEqual(len(errors), 1)
+            self.assertIn('Extra.kt 有未登记用户动作的 QhBottomFormHost', errors[0])
+
+            (base / 'Extra.kt').unlink()
+            (base / 'Projects.kt').write_text(declaration + registered +
+                                             'fun Extra() { Form(dismissOnBackdrop = false) {} }')
+            errors = verify_actions(root, 'android', contract, spec)
+            self.assertEqual(len(errors), 1)
+            self.assertIn('Projects.kt 有未登记用户动作的 QhBottomFormHost', errors[0])
 
     def test_unrelated_siblings_and_copy_do_not_satisfy_the_action(self):
         code = '''fun Projects() { if (save) { Text("QhAlertDialog(") /* QhAlertDialog() */ }
