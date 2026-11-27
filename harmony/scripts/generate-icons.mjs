@@ -69,8 +69,8 @@ for (const icon of manifest.icons) {
   );
 }
 
-if (semantics.length !== 46) {
-  errors.push(`共享语义图标应为 46 个，实际 ${semantics.length}`);
+if (semantics.length !== manifest.icons.length) {
+  errors.push(`共享语义图标数量与清单不同：${semantics.length}/${manifest.icons.length}`);
 }
 
 const sourceHash = crypto

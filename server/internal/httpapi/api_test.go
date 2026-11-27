@@ -824,6 +824,41 @@ END:VCALENDAR
 	if !foundMoved || !foundAllDay {
 		t.Fatalf("moved=%v allDay=%v events=%#v", foundMoved, foundAllDay, events)
 	}
+	subscriptionID := subscription["id"].(string)
+	status, body, raw = requestJSON(t, client, http.MethodPatch,
+		server.URL+"/v1/external-calendars/"+subscriptionID,
+		map[string]any{"color": "#E26D68"}, nil)
+	if status != http.StatusOK {
+		t.Fatalf("patch subscription color = %d %s", status, raw)
+	}
+	if body["subscription"].(map[string]any)["color"] != "#E26D68" {
+		t.Fatalf("patched subscription = %#v", body["subscription"])
+	}
+	status, body, raw = requestJSON(t, client, http.MethodGet,
+		server.URL+"/v1/external-events?from=2026-11-10&to=2026-11-13", nil, nil)
+	if status != http.StatusOK {
+		t.Fatalf("events after color patch = %d %s", status, raw)
+	}
+	for _, rawEvent := range body["events"].([]any) {
+		if rawEvent.(map[string]any)["calendarColor"] != "#E26D68" {
+			t.Fatalf("calendar color was not updated: %#v", rawEvent)
+		}
+	}
+	status, _, raw = requestJSON(t, client, http.MethodPost,
+		server.URL+"/v1/external-calendars/"+subscriptionID+"/refresh", nil, nil)
+	if status != http.StatusOK {
+		t.Fatalf("refresh after color patch = %d %s", status, raw)
+	}
+	status, body, raw = requestJSON(t, client, http.MethodGet,
+		server.URL+"/v1/external-events?from=2026-11-10&to=2026-11-13", nil, nil)
+	if status != http.StatusOK {
+		t.Fatalf("events after refresh = %d %s", status, raw)
+	}
+	for _, rawEvent := range body["events"].([]any) {
+		if rawEvent.(map[string]any)["calendarColor"] != "#E26D68" {
+			t.Fatalf("calendar color was overwritten by refresh: %#v", rawEvent)
+		}
+	}
 }
 
 func mustLocation(name string) *time.Location {

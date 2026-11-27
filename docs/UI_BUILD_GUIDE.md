@@ -2,6 +2,8 @@
 
 拿到一个新功能，先写出「谁从哪里进来，要对什么对象做什么」。例如「从我的进入，保存经常使用的地点，之后能找到并修改」。拿这句话选页面、选组件，再画正常状态和最容易出错的一步。[手册第 6 页有这条路径的图解](../design/ui-guide.html#p6)。
 
+设置、完成归档和六种日历视图在 2026-11-28 做过一次从生产入口到公共宿主的跨端复盘，根因与后续门禁见[设置与日历跨端偏差复盘](UI_PARITY_REVIEW_2026-11-28.md)。
+
 ## 新页面从入口搭起
 
 用 `python3 tools/ui_journeys.py <场景名>` 查询安卓参考版本、两端入口和需要观察的阶段。使用同组数据的设备报告可逐阶段比较。确定性规则、原生宿主与后续差异走查见[双端界面基础](UI_FOUNDATION.md)。
@@ -68,13 +70,13 @@ iOS 的[现有编辑页](../ios/QinghuiTasks/Sources/QinghuiTasksApp/TaskEditorV
 | 需要的界面元素 | Android · Compose | HarmonyOS · ArkUI | 使用要点 |
 | --- | --- | --- | --- |
 | 提交、次操作、纯图标入口 | `QhButtons.kt` 中的 `QhButton`、`QhTextButton`、`QhIconButton` | `QhPrimitives.ets` 中的同名组件 | 主按钮给当前主要动作，取消可用文字按钮。纯图标要有可读动作名。 |
-| 可输入的名称、说明或地址 | `QhInput.kt` 中的 `QhOutlinedTextField` | `QhPrimitives.ets` 中的 `QhTextField` | 传入当前值和变更回调。调用方持有草稿，字段就近展示校验失败原因。 |
+| 可输入的名称、说明或地址 | `QhInput.kt` 中的 `QhOutlinedTextField` | `QhPrimitives.ets` 中的 `QhTextField`，设置与同步表单传 `labelInside` | 传入当前值和变更回调。标签放进输入容器，页面不再重复标题。调用方持有草稿，字段就近展示校验失败原因。 |
 | 开关、多选、单选、可选标签 | `QhSelection.kt` 中的 `QhSwitch`、`QhCheckbox`、`QhRadioButton`、`QhFilterChip` | `QhPrimitives.ets` 中的同名组件 | 独立开关用 Switch，选一个用 Radio，多选用 Checkbox，短筛选项可用 Chip。选中态要能看见、能读出。 |
 | 标题、子页的进入与返回 | `QhTopAppBar.kt` 的 `QhTopAppBar`，`QhChildPageHost.kt` 的 `QhChildPageHost` | `QhNavigation.ets` 的 `QhTopBar`，路由沿用 `pages/Index.ets` 的 `Navigation` / `NavPathStack` | 顶栏返回与系统返回走同一来源。中途取消返回，应停在当前页。 |
 | 记录列表、分组、空态 | `QhTaskRow.kt` 的 `QhSectionHeader`，`QhFeedback.kt` 的 `QhEmptyState` | `QhBusiness.ets` 中的同名组件 | 任务才使用 `QhTaskRow`。普通记录用标题、摘要、尾部操作组合，空态有明确的下一步。 |
-| 设置分区、卡片、入口行和当场选择行 | `design/QhSettings.kt` 的 `QhSettingsSectionTitle`、`QhSettingsSurface`、`QhSettingsIconTile`、`QhSettingsActionRow` | `components/QhSettings.ets` 的同名组件 | 设置首页两组入口一律读取 `QhInteractionRules.settingsShortcutGridColumns`。当场选择行可用本页数据组合单选项和所选组件，不带 Android 页面没有的标题、说明或卡片外框。 |
+| 设置分区、卡片、入口行和等权选项 | `design/QhSettings.kt` 的 `QhSettingsSectionTitle`、`QhSettingsSurface`、`QhSettingsIconTile`、`QhSettingsActionRow`；等权选项沿用 `QhChip(singleChoice)` 组合 | `components/QhSettings.ets` 的 `QhSettingsSectionTitle`、`QhSettingsSurface`、`QhSettingsIconTile`、`QhSettingsActionRow`、`QhSettingsChoiceGrid` | 设置首页两组入口一律读取 `QhInteractionRules.settingsShortcutGridColumns`。显示模式、字号、品牌和月历选项使用等宽网格及 `singleChoice`，页面不另画背景或尺寸。 |
 | 当前对象的更多操作 | `QhMenu.kt` 的 `QhMenu` | `QhMenu.ets` 的 `QhMenu` | 把命令与目标记录绑定。打开菜单时保留当前选择，关闭后焦点回触发器。 |
-| 移除、放弃等二选一确认 | `QhManagementDialogs.kt` 的 `QhConfirmDialog`。需要自定义内容可查 `QhDialogs.kt` 的 `QhAlertDialog` | `QhFeedback.ets` 的 `QhDialog` | 组件接收文案和回调，页面决定是否显示、取消与提交。鸿蒙由宿主负责模态遮罩与返回。 |
+| 移除、放弃等二选一确认 | `QhManagementDialogs.kt` 的 `QhConfirmDialog`。需要自定义内容可查 `QhDialogs.kt` 的 `QhAlertDialog` | `QhFeedback.ets` 的 `QhDialog` | 组件接收文案和回调，页面决定是否显示、取消与提交。没有取消动作的说明只显示确认键，不保留空按钮。鸿蒙由宿主负责模态遮罩与返回。 |
 | 打开可滚动的只读详情 | `QhAlertDialog` 提供正文，外部事件统一由 `ExternalCalendarPageHost` 展示 | `QhContentDialog` 提供正文槽和底部动作，外部事件由 `Index` 调用 `QhExternalEventDialog`。订阅的新增表单另经 `ExternalCalendarCreateDialog` 进入 `QhFormHost` | 列表和搜索把同一记录交给公共入口。关闭时回原列表项或原查询，较长正文独立滚动。 |
 | 选日期或时间 | `QhPickers.kt` 的 `QhDatePickerDialog`、`QhTimePickerDialog` | `QhPickers.ets` 中的同名组件 | 传已有值，只在确认后写回。取消回到原字段。 |
 | 短操作反馈、忙碌中 | `QhFeedback.kt` 的 `QhSnackbar`，`QhSnackbar.kt` 的 `QhSnackbarHost`。`QhProgress.kt` 的 `QhCircularProgressIndicator` | `QhFeedback.ets` 的 `QhSnackbar`，`QhPrimitives.ets` 的 `QhProgress` | 正在提交时防止重复触发。结果可撤销时，把对应操作接到提示上。 |
@@ -87,10 +89,22 @@ iOS 的[现有编辑页](../ios/QinghuiTasks/Sources/QinghuiTasksApp/TaskEditorV
 - 设置首页和设置子页先复用 `QhSettings*`。页面层只提供数据、选中态和事件，不重画分区标题、卡片圆角、图标底、操作行或尾部箭头。
 - 设置入口列数由 `design/tokens.json` 的 `control.settingsShortcutColumns` 决定，并两端通过 `QhInteractionRules.settingsShortcutGridColumns(itemCount)` 计算。当前固定为 3 列，四项目录排成三列加一项。
 - 设置首页两个分区标题和全部生产入口名称由 `design/parity/interaction-rules.json` 的 `settings.home` 生成。页面内部路由可以不同，显示名称统一调用 `QhInteractionRules.settingsHomeSectionTitle` 和 `settingsHomeLabel`。
+- 显示模式、字体大小、品牌配色、月历密度、标题字数和字号等一组等权选项必须进入 `QhSettingsChoiceGrid`。选项可见高度 36、触控高度 48，未选项透明，选中项使用品牌浅底；品牌色样通过 `leadingColors` 传入。页面不得用 Filter chip、裸 `Select` 或自制 Rectangle 重建同类选择。
+- 设置、账号和备份字段优先使用 `QhTextField(labelInside: true)`。标签、值、帮助和错误都由输入容器组织，字段外不重复同名小标题。
 - 说明文字以 Android 生产界面为准。只有同一选项在 Android 已存在的说明才能显示，不能因为字段难理解而另加页内副标题、卡片头或帮助段。操作解释放入标题旁的信息按钮。
 - 居中表单和正文弹层复用各自公共宿主。鸿蒙的 `QhContentDialog`、`QhFormHost` 滚动区固定关闭可见滚动条，页面不得重新打开 `BarState.Auto`。
+- 信息、同步说明和只读详情没有次操作时传空次动作，公共宿主必须省略该按钮。页面不得保留空按钮或另加一层自绘遮罩。
 - 同一组次要动作使用同一按钮变体。同步页的“导出备份”和“导入备份”都使用文字按钮，不把其中一个改成填充按钮或输入框底色。
 - 已完成模式的标题和说明只从 `design/parity/interaction-rules.json` 的 `settings.completedModes` 生成，页面不得复制中文文案。
+- 已登录账号页按账号身份卡、切换/退出动作行、服务器与自动同步卡、同步摘要排列。两个账号动作都从左侧开始；同步完成摘要写入本机，重开账号和同步页仍显示服务端拉取与推送数量。
+- “本周/更早”分组只调用 `QhInteractionRules.completedInCurrentWeek`。页面不再各自比较日期字符串，周起点、时区和完成时间回退只由共享规则维护。
+
+**日历页面复用规则。**
+
+- 日、三日和周视图复用 `QhCalendarAgenda`。定时任务按开始分钟定位并按结束时间占格；日视图不重复日期行，三日和周日期头使用数字星期，周范围标题允许完整显示。
+- 列表视图复用 `QhCalendarListView` 的日期卡结构。日期与计数同组，不显示绿色装饰点；页头计数和列表都包含同一筛选范围内的只读外部日程。
+- 年视图复用 `QhCalendarYearView` 的 3 列 × 4 行月份布局。月、列表和年视图的外部日程计入共享投影，任务与外部日程仍保持不同领域和只读行为。
+- “待安排”“调整排期”等二级主动作使用当前主题的 secondary 按钮。页面不得用中性灰或页面私有背景覆盖主题。
 
 查实际调用时，从任一工作树执行以下命令。前两行能看到定义和生产调用方，后两行指向平台组件展示页，便于核对适用的状态。
 
@@ -99,6 +113,9 @@ git grep -n 'QhConfirmDialog(' android -- app/src/main
 git grep -n 'QhDialog({' harmony -- harmony/entry/src/main/ets/pages
 git ls-tree -r --name-only android -- app/src/debug/java/com/qinghui/tasks/QhGalleryActivity.kt
 git ls-tree -r --name-only harmony -- harmony/entry/src/main/ets/pages/Gallery.ets
+python3 tools/test_ui_interaction_foundation.py
+python3 tools/check_ui_presentations.py android
+python3 tools/check_ui_presentations.py harmony
 ```
 
 <a id="reuse-or-add"></a>

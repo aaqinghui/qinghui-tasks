@@ -173,6 +173,9 @@ internal object QhInteractionRules {
         else -> route
     }
 
+    fun completedInCurrentWeek(timestampMillis: Long, weekStartMillis: Long): Boolean =
+        timestampMillis >= weekStartMillis
+
     fun scheduleEndAfterStart(previousStart: String, previousEnd: String, nextStart: String): String =
         if ({moveEnd}) nextStart else previousEnd
 
@@ -273,6 +276,10 @@ export class QhInteractionRules {
     }
   }
 
+  static completedInCurrentWeek(timestampMillis: number, weekStartMillis: number): boolean {
+    return timestampMillis >= weekStartMillis;
+  }
+
   static scheduleEndAfterStart(previousStart: string, previousEnd: string, nextStart: string): string {
     return {moveEnd}
       ? nextStart : previousEnd;
@@ -323,7 +330,7 @@ def outputs(platform, design):
         "scheduleEndAfterStart", "scheduleRangeAllowed", "expandedMonthDate",
         "monthExpansionAnchor", "completionTarget", "taskDetailScrimAlpha", "taskDetailCompactCap", "scheduleToolLabel",
         "settingsCompletedModeTitle", "settingsCompletedModeDescription", "settingsShortcutGridColumns",
-        "settingsHomeLabel", "settingsHomeSectionTitle",
+        "settingsHomeLabel", "settingsHomeSectionTitle", "completedInCurrentWeek",
     }
     if set(cases) != functions:
         raise ValueError("交互用例须覆盖全部公开决策")

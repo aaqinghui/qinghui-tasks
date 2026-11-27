@@ -23,8 +23,8 @@ M10 在 HarmonyOS 设置页提供单一“外部日历”入口，支持服务�
 | `entry/src/main/ets/data/ExternalCalendarCache.ets` | 独立 RelationalStore 缓存 |
 | `entry/src/main/ets/data/ExternalCalendarChangeBus.ets` | 设置页变更后通知主日历刷新 |
 | `entry/src/main/ets/pages/ExternalCalendarPage.ets` | 订阅列表、空态、错误、确认和保存编排 |
-| `entry/src/main/ets/components/ExternalCalendarEditorSheet.ets` | 新增/编辑 Sheet、密码显隐和 IME 贴合 |
-| `entry/src/main/ets/components/ExternalCalendarSubscriptionCard.ets` | 订阅卡片、日历数和子日历显隐 |
+| `entry/src/main/ets/components/ExternalCalendarCreateDialog.ets` | 新增订阅表单、内嵌字段标签、密码安全输入和 IME 贴合 |
+| `entry/src/main/ets/components/ExternalCalendarSubscriptionCard.ets` | 订阅卡片、颜色编辑、立即刷新、删除和子日历状态 |
 | `entry/src/main/ets/components/QhExternalCalendar.ets` | 只读事件行、状态条和详情 Sheet |
 | `scripts/verify-external-calendar.py` | 临时服务器、合成 ICS 和 `emulator-5556` 端到端验收 |
 
@@ -80,14 +80,14 @@ M10 在 HarmonyOS 设置页提供单一“外部日历”入口，支持服务�
 - 名称、ICS / WebCal 或 CalDAV 类型、日历数量；
 - 最近成功同步时间和同步状态；
 - 启用开关、子日历显隐、立即刷新、编辑和删除；
+- 每行编辑入口修改来源色；保存后更新订阅、子日历、窗口事件和月/列表/年视图；
 - 加载、空态、登录失效、网络失败和单订阅刷新失败；
 - 删除/停用二次确认，并明确不会删除远端日历。
 
 月、周、三日、日和列表视图读取 `ExternalCalendarEvent[]`，使用来源色和“只读”
-标识。点击事件只打开只读详情，展示日期、时间、来源、地点、状态和说明。
-
-年视图不请求外部事件。这是当前产品边界，避免一次拉取全年数据；切回月/周/日
-后按窗口缓存恢复。
+标识。页头待完成数量和列表日期计数都包含同一筛选窗口内的外部日程。点击事件只
+打开只读详情，展示日期、时间、来源、地点、状态和说明。年视图按全年有界窗口读取
+并计入外部日程，不把外部日程写入任务统计或任务数据库。
 
 ## 6. 验收
 
@@ -139,7 +139,7 @@ python3 scripts/assemble-caldav-evidence.py
 
 ## 7. 边界与后续
 
-- 当前只提供子日历可见性开关，子日历重命名/改色仍由服务器 API 支持但未做独立 UI；
+- 当前提供来源级颜色编辑；子日历级重命名/改色仍由服务器 API 支持但未做独立 UI；
 - 后台定时外部日历刷新仍依赖服务器周期任务与客户端前台窗口读取；
 - 不提供 CalDAV 写入、邀请回复或提醒；
 - 真机、HarmonyOS 版本差异和后台刷新策略仍需后续单独验收。

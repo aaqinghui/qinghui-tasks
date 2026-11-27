@@ -76,5 +76,10 @@
   "settingsHomeSectionTitle": [
     ["preferences section title", ["display"], "偏好设置"],
     ["account section title", ["account"], "账号与数据"]
+  ],
+  "completedInCurrentWeek": [
+    ["completion at week start belongs to current week", [1764000000000, 1764000000000], true],
+    ["completion after week start belongs to current week", [1764086400000, 1764000000000], true],
+    ["completion before week start belongs to earlier", [1763913600000, 1764000000000], false]
   ]
 }

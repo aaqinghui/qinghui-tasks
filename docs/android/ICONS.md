@@ -1,6 +1,6 @@
 # Android 图标源与 QhIcon
 
-更新时间：2026-11-17
+更新时间：2026-11-28
 
 ## 1. 单一来源
 
@@ -15,7 +15,7 @@ Material Symbols Rounded 400（Apache-2.0）只作为临时来源和语义参考
 
 ## 2. 已导出 SVG
 
-共 46 个语义图标：
+共 49 个语义图标：
 
 | 语义名 | 文件 | 用途 | 替代 Material |
 | --- | --- | --- | --- |
@@ -53,6 +53,8 @@ Material Symbols Rounded 400（Apache-2.0）只作为临时来源和语义参考
 | `flag` | `svg/flag.svg` | 优先级 | `flag` |
 | `folder_open` | `svg/folder_open.svg` | 清单 | `folder_open` |
 | `info` | `svg/info.svg` | 关于 | `info` |
+| `visibility` | `svg/visibility.svg` | 密码和令牌显示 | `visibility` |
+| `visibility_off` | `svg/visibility_off.svg` | 密码和令牌隐藏 | `visibility_off` |
 | `chevron_down` | `svg/chevron_down.svg` | 展开 | `keyboard_arrow_down` |
 | `chevron_up` | `svg/chevron_up.svg` | 收起 | `keyboard_arrow_up` |
 | `light_mode` | `svg/light_mode.svg` | 浅色主题 | `light_mode` |
@@ -110,7 +112,7 @@ tools/qh_usage_audit.sh
 
 - 页面层直接 Material Icons 导入：`0`。
 - QhIcon 内部临时 Material 映射：`0`。
-- 已导出统一 SVG：`46`。
+- 已导出统一 SVG：`49`。
 - 页面层直接 Material3 `Icon` 导入：`0`。
 
 两类图标欠账分开统计，不会把内部临时映射伪装成已清零。

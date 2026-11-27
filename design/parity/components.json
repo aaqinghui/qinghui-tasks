@@ -39,9 +39,10 @@
     },
     {
       "name": "QhChip",
-      "variants": ["filter", "category", "priority"],
+      "variants": ["filter", "category", "priority", "singleChoice", "leadingSwatch"],
       "states": ["default", "selected", "pressed", "disabled"],
-      "minHeight": 36,
+      "minTouch": 48,
+      "visibleHeight": 36,
       "radius": 20
     },
     {
@@ -91,8 +92,15 @@
       "minHeight": 48
     },
     {
+      "name": "QhSettingsChoiceGrid",
+      "variants": ["text", "leadingSwatch"],
+      "states": ["default", "selected", "disabled"],
+      "minTouch": 48,
+      "visibleHeight": 36
+    },
+    {
       "name": "QhTextField",
-      "variants": ["singleLine", "multiLine"],
+      "variants": ["singleLine", "multiLine", "inFieldLabel"],
       "states": ["default", "focused", "error", "disabled"],
       "minHeight": 52,
       "radius": 14
@@ -113,7 +121,21 @@
       "name": "QhDialog",
       "variants": ["info", "confirm", "danger"],
       "states": ["open", "confirm", "disabled"],
+      "radius": 22,
+      "optionalActions": "Omit a missing secondary action instead of rendering a blank button"
+    },
+    {
+      "name": "QhFormHost",
+      "variants": ["dialog", "sheet"],
+      "states": ["waiting", "open", "submitting", "disabled"],
       "radius": 22
+    },
+    {
+      "name": "QhContentDialog",
+      "variants": ["read", "choice"],
+      "states": ["open", "submitting", "disabled"],
+      "radius": 22,
+      "optionalActions": "Omit a missing secondary action instead of rendering a blank button"
     },
     {
       "name": "QhSheet",
@@ -161,6 +183,25 @@
       "name": "QhTimePickerDialog",
       "variants": ["time"],
       "states": ["open", "selected", "disabled"]
+    },
+    {
+      "name": "QhCalendarAgenda",
+      "variants": ["day", "threeDay", "week"],
+      "states": ["default", "selected", "today"],
+      "behavior": "Timed tasks use their start minute and actual duration; day omits the repeated date header"
+    },
+    {
+      "name": "QhCalendarListView",
+      "variants": ["list", "weekList"],
+      "states": ["default", "completed", "external", "empty"],
+      "behavior": "Date card owns date, count and task/external-event rows"
+    },
+    {
+      "name": "QhCalendarYearView",
+      "variants": ["year"],
+      "states": ["default", "selected", "today"],
+      "grid": "3x4",
+      "behavior": "Month cells use the shared projected task and external-event counts"
     }
   ]
 }

@@ -354,6 +354,11 @@ Android 客户端在本地根据 `repeat` 规则做日期投影。需要跨端 o
 | PATCH | `/external-calendars/{id}/calendars/{calendarID}` | 修改子日历名称、颜色或可见性 |
 | GET | `/external-events?from=YYYY-MM-DD&to=YYYY-MM-DD` | 返回窗口内展开后的只读日程 |
 
+`PATCH /external-calendars/{id}` 带 `color` 时，订阅色成为该来源的显示色覆盖值：
+服务器同步同一事务更新订阅下的子日历颜色，`/external-events` 立即使用该颜色；
+后续刷新继续以订阅色覆盖上游日历声明的颜色。`color` 必须为 `#RRGGBB`，
+非法值回退默认色。客户端随后重新拉取当前窗口，不修改任务表。
+
 新增 ICS：
 
 ```json

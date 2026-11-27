@@ -53,7 +53,7 @@ document = f"""<!doctype html>
 </section>
 <section class="dark">
   <h1>清辉图标源 · 深色</h1>
-  <p>同一路径和 currentColor tint；46 个统一语义图标。</p>
+  <p>同一路径和 currentColor tint；{len(data["icons"])} 个统一语义图标。</p>
   <div class="grid">{body}</div>
 </section>
 </html>"""
