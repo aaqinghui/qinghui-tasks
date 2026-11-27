@@ -1,9 +1,9 @@
 {
   "version": 1,
   "androidReference": {
-    "commit": "ccd1ede",
-    "trial": "1.7.8 (41)",
-    "sha256": "665480de455c9a1c05b27adf81d2b3f51c9c60188725cb41ea3d1783bb49ac66"
+    "commit": "1267182",
+    "trial": "1.7.11 (44)",
+    "sha256": "7b3e1fa06069cbbb0a95f7ed3aa483578b5cfb6dc75a5219974c69136e4b76ad"
   },
   "checkpoints": {
     "taskHome": {"source": "从侧栏点实际范围", "settled": "选中项、标题、结果对应", "returned": "系统返回落点", "restored": "重开后所选范围"},
