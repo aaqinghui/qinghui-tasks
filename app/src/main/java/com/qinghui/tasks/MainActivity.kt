@@ -943,6 +943,24 @@ private fun QinghuiApp(
         }
     }
 
+    fun selectCriteria(criteria: TaskFilterCriteria) {
+        selectedProjectId = criteria.projectId
+        selectedCategory = criteria.categoryId
+        selectedTagId = criteria.tagId
+        selectedPriority = criteria.priority
+        selectedDateScope = criteria.dateScope
+        includeCompletedFilter = criteria.includeCompleted
+        selectedFolderId = "全部"
+    }
+
+    fun restoreTaskView(origin: SearchOrigin) {
+        mainSection = origin.section
+        taskTab = origin.tab
+        selectCriteria(origin.criteria)
+        selectedFolderId = origin.folderId
+        activeFilterId = origin.filterId
+    }
+
     fun closeSearch() {
         searchOpen = false
         searchText = ""
@@ -952,7 +970,10 @@ private fun QinghuiApp(
     }
 
     fun openSearch() {
-        if (globalSearch.origin != null) closeSearch()
+        globalSearch.origin?.let { origin ->
+            restoreTaskView(origin)
+            closeSearch()
+        }
         if (mainSection == MainSection.Calendar) {
             globalSearch.calendarRange = calendarSearchRange(calendarRange, calendarViewMode, calendarMonthStyle, calendarDayExpanded)
         }
@@ -969,8 +990,13 @@ private fun QinghuiApp(
     }
 
     fun navigateToSection(section: MainSection) {
-        if (searchOpen) closeSearch()
-        if (mainSection != section) managedResult = false
+        val leavingSection = mainSection != section
+        if (leavingSection) {
+            globalSearch.origin?.let(::restoreTaskView)
+            if (managedResult) restoreTaskView(uiStateStore.load().navigationOrigin())
+            managedResult = false
+        }
+        if (searchOpen || (leavingSection && globalSearch.origin != null)) closeSearch()
         mainSection = section
     }
 
@@ -981,16 +1007,6 @@ private fun QinghuiApp(
         if (destination == TaskTab.Today) selectedDate = Task.today()
         taskTab = destination
         mainSection = MainSection.Tasks
-    }
-
-    fun selectCriteria(criteria: TaskFilterCriteria) {
-        selectedProjectId = criteria.projectId
-        selectedCategory = criteria.categoryId
-        selectedTagId = criteria.tagId
-        selectedPriority = criteria.priority
-        selectedDateScope = criteria.dateScope
-        includeCompletedFilter = criteria.includeCompleted
-        selectedFolderId = "全部"
     }
 
     fun selectDrawerHome(select: () -> Unit) = drawerNav.select {
@@ -1009,14 +1025,6 @@ private fun QinghuiApp(
         navigateToTaskTab(TaskTab.Lists)
         selectCriteria(filter.criteria)
         activeFilterId = filter.id
-    }
-
-    fun restoreTaskView(origin: SearchOrigin) {
-        mainSection = origin.section
-        taskTab = origin.tab
-        selectCriteria(origin.criteria)
-        selectedFolderId = origin.folderId
-        activeFilterId = origin.filterId
     }
 
     fun returnToFilterManager() {

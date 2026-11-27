@@ -93,6 +93,7 @@ internal fun TaskEditorHost(
             defaultRepeatJson = preset?.repeatJson.orEmpty(),
             defaultChecklistItemsJson = preset?.checklistItemsJson.orEmpty(),
             defaultReminderTimesJson = preset?.reminderTime?.takeIf(String::isNotBlank)?.let { JSONArray().put(it).toString() }.orEmpty(),
+            hasUnsavedDraft = preset != null,
             onDismiss = { if (!state.saving) state.close() },
             onProjectTagsChanged = onProjectTagsChanged,
             onSave = { value ->

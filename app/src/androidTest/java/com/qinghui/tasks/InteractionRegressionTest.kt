@@ -78,11 +78,13 @@ import com.qinghui.tasks.design.QhTaskCheckbox
 import com.qinghui.tasks.design.QhTaskRow
 import com.qinghui.tasks.design.QhTimePickerDialog
 import com.qinghui.tasks.design.QhWheelPicker
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.math.abs
+import java.io.File
 import java.time.YearMonth
 import java.time.LocalDate
 import androidx.compose.ui.unit.dp
@@ -561,6 +563,51 @@ class InteractionRegressionTest {
         compose.onNodeWithText("放弃未保存的修改？").assertIsDisplayed()
         compose.onNodeWithText("继续编辑").performClick()
         compose.runOnIdle { assertEquals(0, dismissed) }
+    }
+
+    @Test
+    fun handedOffQuickAddDraftSurvivesBackAndCannotBeDismissedWhileSaving() {
+        var saving by mutableStateOf(true)
+        var dismissed = 0
+        compose.setContent {
+            TestTheme {
+                QhTaskEditor(
+                    initialTask = null,
+                    saving = saving,
+                    initialTitle = "转入详情的任务",
+                    initialNote = "未保存说明",
+                    categories = emptyList(),
+                    kanbanStatuses = emptyList(),
+                    projects = TaskProject.defaultProjects,
+                    taskOptions = emptyList(),
+                    defaultProjectId = "inbox",
+                    defaultCategoryId = "life",
+                    defaultTagIdsJson = "",
+                    defaultPriority = TaskPriority.NONE,
+                    defaultDueDate = "",
+                    defaultDueTime = "",
+                    defaultReminderTimesJson = "",
+                    hasUnsavedDraft = true,
+                    onDismiss = { dismissed++ },
+                    onProjectTagsChanged = { _, _ -> },
+                    onSave = {},
+                    onDelete = {},
+                )
+            }
+        }
+        val close = compose.onNodeWithContentDescription("返回编辑")
+        close.performClick()
+        compose.onNodeWithText("放弃未保存的修改？").assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(0, dismissed)
+            saving = false
+        }
+        close.performClick()
+        compose.onNodeWithText("继续编辑").performClick()
+        compose.onNodeWithTag("editor-title").assertTextContains("转入详情的任务")
+        close.performClick()
+        compose.onNodeWithText("放弃修改").performClick()
+        compose.runOnIdle { assertEquals(1, dismissed) }
     }
 
     @Test
@@ -1985,6 +2032,125 @@ class InteractionRegressionTest {
         chip.performClick()
         compose.runOnIdle { assertTrue(selected) }
         compose.onNodeWithText("工作").assertIsSelected()
+    }
+
+    @Test
+    fun scheduleDateChildMovesSameDayEndAndBackRestoresEditorDraft() {
+        val task = Task(
+            id = "qh-parity-schedule-same-day",
+            title = "验收同日排期",
+            projectId = "qh-parity-schedule-project",
+            dueDate = "2026-11-26",
+            dueTime = "09:00",
+            endDate = "2026-11-26",
+            endTime = "10:00",
+        )
+        val arguments = InstrumentationRegistry.getArguments()
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val evidence = arguments.getString("qhEvidence")?.let { run ->
+            require(run.matches(Regex("[A-Za-z0-9_-]+")))
+            File(instrumentation.targetContext.filesDir, "qh-acceptance/$run").apply {
+                check(mkdirs()) { "Evidence directory already exists: $this" }
+            }
+        }
+        val observations = JSONObject()
+        fun record(phase: String, value: String, vararg nodes: SemanticsNodeInteraction) {
+            evidence?.let { directory ->
+                val artifact = "$phase.txt"
+                File(directory, artifact).writeText(nodes.joinToString("\n\n") { it.printToString() })
+                observations.put(phase, JSONObject().put("value", value).put("artifact", artifact))
+            }
+        }
+
+        compose.setContent {
+            TestTheme {
+                QhTaskEditor(
+                    initialTask = task,
+                    saving = false,
+                    initialTitle = "",
+                    initialNote = "",
+                    categories = emptyList(),
+                    kanbanStatuses = emptyList(),
+                    projects = TaskProject.defaultProjects +
+                        TaskProject(task.projectId, "验收同日排期清单", "#5479D4"),
+                    taskOptions = emptyList(),
+                    defaultProjectId = "inbox",
+                    defaultCategoryId = "life",
+                    defaultTagIdsJson = "",
+                    defaultPriority = TaskPriority.NONE,
+                    defaultDueDate = "",
+                    defaultDueTime = "",
+                    defaultReminderTimesJson = "",
+                    onDismiss = { error("Editor should still be open") },
+                    onProjectTagsChanged = { _, _ -> },
+                    onSave = { error("The test cancels the schedule draft") },
+                    onDelete = {},
+                )
+            }
+        }
+        val trigger = compose.onNodeWithTag("editor-schedule")
+        val startCard = compose.onNodeWithTag("quick-range-date-card")
+        val endRow = compose.onNodeWithTag("quick-range-end-date")
+        val timeCard = compose.onNodeWithTag("quick-range-time-card")
+        val panel = compose.onNodeWithTag("quick-date-time-sheet")
+        val startPicker = compose.onNodeWithText("开始日期")
+        val pickerGrid = compose.onNodeWithTag("date-picker-month-pager")
+        fun assertRange(day: Int) {
+            startCard.assertIsDisplayed().assertTextContains("11月${day}日", substring = true)
+            endRow.assertIsDisplayed().assertTextContains("2026-11-$day")
+            timeCard.assertIsDisplayed().assertTextContains("09:00", substring = true)
+                .assertTextContains("10:00", substring = true)
+        }
+        fun systemBack() {
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            compose.waitForIdle()
+        }
+
+        trigger.performClick()
+        assertRange(26)
+        record("source", "2026-11-26..2026-11-26", startCard, endRow, timeCard)
+        startCard.performClick()
+        startPicker.assertIsDisplayed()
+        pickerGrid.assertIsDisplayed()
+        record("firstFrame", "开始日期选择器", startPicker, pickerGrid)
+
+        compose.onNodeWithTag("date-picker-day-2026-11-25").performClick()
+        compose.onNodeWithText("完成").performClick()
+        startPicker.assertDoesNotExist()
+        assertRange(25)
+        record("applied", "2026-11-25..2026-11-25", startCard, endRow, timeCard)
+
+        endRow.performClick()
+        pickerGrid.assertIsDisplayed()
+        systemBack()
+        pickerGrid.assertDoesNotExist()
+        assertRange(25)
+        record("endPickerBack", "只关闭结束日期选择器", panel, endRow)
+        systemBack()
+        panel.assertDoesNotExist()
+        trigger.assertIsDisplayed()
+        record("editorBack", "返回任务编辑", trigger)
+        trigger.performClick()
+        assertRange(26)
+        record("returned", "取消后重新打开仍为2026-11-26..2026-11-26", startCard, endRow, timeCard)
+
+        evidence?.let { directory ->
+            fun required(name: String): String = requireNotNull(arguments.getString(name)).also {
+                require(it.isNotBlank()) { "Missing evidence argument $name" }
+            }
+            val config = compose.activity.resources.configuration
+            val report = JSONObject()
+                .put("scene", "date")
+                .put("platform", "android")
+                .put("commit", required("qhCommit"))
+                .put("build", required("qhBuild"))
+                .put("device", required("qhDevice"))
+                .put("fixture", "same-day-schedule-back-v1/standard/light")
+                .put("windowDp", "${config.screenWidthDp}x${config.screenHeightDp}")
+                .put("systemFontScale", config.fontScale.toDouble())
+                .put("observations", observations)
+            File(directory, "report.json").writeText(report.toString(2))
+        }
     }
 
     @Test

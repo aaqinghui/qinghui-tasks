@@ -6,13 +6,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,7 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,8 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.qinghui.tasks.data.TaskChecklistItem
 import com.qinghui.tasks.design.QhButton
 import com.qinghui.tasks.design.QhHorizontalDivider
@@ -52,112 +45,103 @@ internal fun QuickChecklistSheet(
     var items by remember { mutableStateOf(initialItems) }
     var pendingFocusId by remember { mutableStateOf<String?>(null) }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    QhBottomFormHost(
+        onDismiss = onDismiss,
+        dismissOnBackdrop = false,
+        panelModifier = Modifier.fillMaxWidth().testTag("quick-checklist-sheet"),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        backdrop = Color.Black.copy(alpha = 0.3f),
+        color = Surface,
+        viewportModifier = Modifier.statusBarsPadding().qhInputSheetViewport().navigationBarsPadding(),
+        edgeToEdge = true,
     ) {
-        QhInputSheetWindow()
-        BoxWithConstraints(
-            Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.3f))
-                .statusBarsPadding().imePadding().navigationBarsPadding(),
-            contentAlignment = Alignment.BottomCenter,
-        ) {
-            Surface(
-                modifier = Modifier.fillMaxWidth().heightIn(max = maxHeight)
-                    .testTag("quick-checklist-sheet"),
-                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                color = Surface,
-                tonalElevation = 0.dp,
+        Column(Modifier.fillMaxWidth()) {
+            Box(
+                Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                Column(Modifier.fillMaxWidth()) {
-                    Box(
-                        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Box(
-                            Modifier.width(36.dp).height(4.dp)
-                                .background(Line, RoundedCornerShape(2.dp)),
-                        )
-                    }
-                    Row(
-                        Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            "待办",
-                            modifier = Modifier.weight(1f),
-                            color = Ink,
-                            style = MaterialTheme.typography.titleLarge,
-                        )
-                        QhIconButton(onClick = onDismiss) {
-                            QhIcon(QhIcons.Filled.Close, contentDescription = "关闭待办编辑", tint = MutedStrong)
-                        }
-                        QhIconButton(
-                            onClick = { onApply(items.filter { it.title.isNotBlank() }) },
-                            enabled = true,
-                        ) {
-                            QhIcon(QhIcons.Filled.Check, contentDescription = "完成待办编辑", tint = Blue)
-                        }
-                    }
-                    QhHorizontalDivider(color = Line)
-                    Column(
-                        Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState())
-                            .padding(horizontal = 18.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        items.forEach { item ->
-                            QhTaskEditorChecklistRow(
-                                item = item,
-                                autoFocus = pendingFocusId == item.id,
-                                onFocused = { pendingFocusId = null },
-                                onChange = { value ->
-                                    items = items.map {
-                                        if (it.id == item.id) it.copy(title = value.take(300)) else it
-                                    }
-                                },
-                                onToggle = { checked ->
-                                    items = items.map {
-                                        if (it.id == item.id) it.copy(completed = checked) else it
-                                    }
-                                },
-                                onRemove = {
-                                    items = items.filterNot { it.id == item.id }
-                                },
-                            )
-                        }
-                    }
-                    QhHorizontalDivider(color = Line)
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        QhButton(
-                            onClick = {
-                                val item = TaskChecklistItem(title = "")
-                                items = items + item
-                                pendingFocusId = item.id
-                            },
-                            modifier = Modifier.weight(1f).testTag("quick-checklist-add"),
-                        ) {
-                            QhIcon(
-                                QhIcons.Filled.Add,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text("添加待办")
-                        }
-                        if (items.isNotEmpty()) QhTextButton(
-                            onClick = {
-                                items = emptyList()
-                                pendingFocusId = null
-                            },
-                        ) {
-                            Text("清空")
-                        }
-                    }
+                Box(
+                    Modifier.width(36.dp).height(4.dp)
+                        .background(Line, RoundedCornerShape(2.dp)),
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "待办",
+                    modifier = Modifier.weight(1f),
+                    color = Ink,
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                QhIconButton(onClick = onDismiss) {
+                    QhIcon(QhIcons.Filled.Close, contentDescription = "关闭待办编辑", tint = MutedStrong)
+                }
+                QhIconButton(
+                    onClick = { onApply(items.filter { it.title.isNotBlank() }) },
+                    enabled = true,
+                ) {
+                    QhIcon(QhIcons.Filled.Check, contentDescription = "完成待办编辑", tint = Blue)
+                }
+            }
+            QhHorizontalDivider(color = Line)
+            Column(
+                Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                items.forEach { item ->
+                    QhTaskEditorChecklistRow(
+                        item = item,
+                        autoFocus = pendingFocusId == item.id,
+                        onFocused = { pendingFocusId = null },
+                        onChange = { value ->
+                            items = items.map {
+                                if (it.id == item.id) it.copy(title = value.take(300)) else it
+                            }
+                        },
+                        onToggle = { checked ->
+                            items = items.map {
+                                if (it.id == item.id) it.copy(completed = checked) else it
+                            }
+                        },
+                        onRemove = {
+                            items = items.filterNot { it.id == item.id }
+                        },
+                    )
+                }
+            }
+            QhHorizontalDivider(color = Line)
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                QhButton(
+                    onClick = {
+                        val item = TaskChecklistItem(title = "")
+                        items = items + item
+                        pendingFocusId = item.id
+                    },
+                    modifier = Modifier.weight(1f).testTag("quick-checklist-add"),
+                ) {
+                    QhIcon(
+                        QhIcons.Filled.Add,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("添加待办")
+                }
+                if (items.isNotEmpty()) QhTextButton(
+                    onClick = {
+                        items = emptyList()
+                        pendingFocusId = null
+                    },
+                ) {
+                    Text("清空")
                 }
             }
         }

@@ -105,6 +105,7 @@ internal fun QhTaskEditor(
     defaultRepeatJson: String = "",
     defaultChecklistItemsJson: String = "",
     defaultReminderTimesJson: String,
+    hasUnsavedDraft: Boolean = false,
     onDismiss: () -> Unit,
     onProjectTagsChanged: (String, List<ProjectTag>) -> Unit,
     onSave: (QhTaskEditorResult) -> Unit,
@@ -217,7 +218,7 @@ internal fun QhTaskEditor(
     val validRepeatEnd = if (isSingleOccurrence) date.isNotBlank() else validRepeatConfig
     val validDateRange = date.isBlank() || endDate.isBlank() ||
         runCatching { LocalDate.parse(endDate) >= LocalDate.parse(date) }.getOrDefault(false)
-    val dirty = title != (initialTask?.title ?: initialTitle) || note != (initialTask?.note ?: initialNote) ||
+    val dirty = hasUnsavedDraft || title != (initialTask?.title ?: initialTitle) || note != (initialTask?.note ?: initialNote) ||
         checklistItems != originalChecklist || tagIdsJson != (initialTask?.tagIdsJson ?: defaultTagIdsJson) ||
         date != (initialTask?.dueDate ?: defaultDueDate) || deadlineDate != initialTask?.deadlineDate.orEmpty() ||
         time != (initialTask?.dueTime ?: defaultDueTime) || endDate != (initialTask?.endDate ?: defaultEndDate) ||
@@ -228,7 +229,7 @@ internal fun QhTaskEditor(
         kanbanStatus != initialTask?.kanbanStatus.orEmpty() || projectId != (initialTask?.projectId ?: defaultProjectId) ||
         completed != (initialTask?.completed ?: false)
     fun requestDismiss() {
-        if (saving) return
+        if (saving || closing) return
         if (dirty) showDiscardConfirmation = true else closing = true
     }
 
