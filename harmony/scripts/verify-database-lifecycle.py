@@ -17,6 +17,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 HAP = SCRIPT_DIR.parent / "build/debug-signing/entry-default-signed.hap"
 REPORT = SCRIPT_DIR.parent / "build/verification/database-lifecycle.json"
 DB_PATH = "/data/app/el2/100/database/com.qinghui.tasks/entry/rdb/qinghui_tasks.db"
+EXTERNAL_DB_PATH = str(Path(DB_PATH).with_name('qinghui_external_calendar.db'))
 HDC = os.environ.get(
     "HDC_BIN",
     str(
@@ -266,6 +267,19 @@ def task_sync_columns() -> str:
     )
 
 
+def wait_for_initial_external_cache() -> None:
+    # The app opens the independent external cache after the task database.
+    sql = "SELECT user_version,(SELECT COUNT(*) FROM pragma_table_info('external_events') " \
+          "WHERE name='source_url') FROM pragma_user_version;"
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline:
+        result = hdc("shell", f'sqlite3 -readonly {EXTERNAL_DB_PATH} "{sql}"', check=False)
+        if result.stdout.strip() == "2|1":
+            return
+        time.sleep(0.4)
+    raise AssertionError("new external calendar cache did not initialize with the v2 source_url column")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--use-installed", action="store_true",
@@ -277,6 +291,7 @@ def main() -> int:
         hdc("uninstall", "com.qinghui.tasks", check=False)
         hdc("install", "-r", str(HAP))
     launch()
+    wait_for_initial_external_cache()
     fresh_version = query("PRAGMA user_version;")
     fresh_tables = table_names()
     fresh_sync_columns = task_sync_columns()

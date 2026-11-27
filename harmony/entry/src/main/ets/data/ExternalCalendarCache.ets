@@ -104,27 +104,37 @@ export class ExternalCalendarCache {
       securityLevel: relationalStore.SecurityLevel.S2
     });
     if (store.version < DATABASE_VERSION) {
-      store.beginTransaction();
+      const transaction = await store.createTransaction({ transactionType: relationalStore.TransactionType.IMMEDIATE });
       try {
-        await this.createSchema(store);
-        store.version = DATABASE_VERSION;
-        store.commit();
+        // Inspect the old schema on the writing connection before creating any v2 tables.
+        const fields = await transaction.querySql(
+          "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'external_events' " +
+          "AND NOT EXISTS (SELECT 1 FROM pragma_table_info('external_events') WHERE name = 'source_url')"
+        );
+        let addSourceUrl: boolean = false;
+        try { addSourceUrl = fields.goToNextRow(); } finally { fields.close(); }
+        await this.createSchema(transaction);
+        if (addSourceUrl) {
+          await transaction.execute("ALTER TABLE external_events ADD COLUMN source_url TEXT NOT NULL DEFAULT ''");
+        }
+        await transaction.commit();
       } catch (error) {
-        store.rollBack();
-        throw new Error('Failed to upgrade the external calendar cache');
+        await transaction.rollback().catch(() => {});
+        throw error as Error;
       }
+      store.version = DATABASE_VERSION;
     }
     this.store = store;
   }
 
-  private async createSchema(store: relationalStore.RdbStore): Promise<void> {
-    await store.executeSql(
+  private async createSchema(transaction: relationalStore.Transaction): Promise<void> {
+    await transaction.execute(
       `CREATE TABLE IF NOT EXISTS external_cache_meta (
         key TEXT PRIMARY KEY NOT NULL,
         value TEXT NOT NULL
       )`
     );
-    await store.executeSql(
+    await transaction.execute(
       `CREATE TABLE IF NOT EXISTS external_subscriptions (
         id TEXT PRIMARY KEY NOT NULL,
         workspace_id TEXT NOT NULL,
@@ -141,11 +151,11 @@ export class ExternalCalendarCache {
         cached_at INTEGER NOT NULL
       )`
     );
-    await store.executeSql(
+    await transaction.execute(
       'CREATE INDEX IF NOT EXISTS idx_external_subscriptions_workspace ' +
       'ON external_subscriptions(workspace_id)'
     );
-    await store.executeSql(
+    await transaction.execute(
       `CREATE TABLE IF NOT EXISTS external_events (
         event_key TEXT PRIMARY KEY NOT NULL,
         workspace_id TEXT NOT NULL,
@@ -171,23 +181,15 @@ export class ExternalCalendarCache {
         cached_at INTEGER NOT NULL
       )`
     );
-    const columns = await store.querySql('PRAGMA table_info(external_events)');
-    let hasSourceUrl = false;
-    try {
-      while (columns.goToNextRow()) {
-        if (columns.getString(columns.getColumnIndex('name')) === 'source_url') { hasSourceUrl = true; break; }
-      }
-    } finally { columns.close(); }
-    if (!hasSourceUrl) { await store.executeSql("ALTER TABLE external_events ADD COLUMN source_url TEXT NOT NULL DEFAULT ''"); }
-    await store.executeSql(
+    await transaction.execute(
       'CREATE INDEX IF NOT EXISTS idx_external_events_workspace_range ' +
       'ON external_events(workspace_id, start_date, end_date)'
     );
-    await store.executeSql(
+    await transaction.execute(
       'CREATE INDEX IF NOT EXISTS idx_external_events_subscription ' +
       'ON external_events(workspace_id, subscription_id)'
     );
-    await store.executeSql(
+    await transaction.execute(
       `CREATE TABLE IF NOT EXISTS external_cache_windows (
         workspace_id TEXT NOT NULL,
         from_date TEXT NOT NULL,
