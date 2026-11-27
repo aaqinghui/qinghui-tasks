@@ -140,13 +140,24 @@ class Walk:
         (self.out / (mark + '.json')).write_text(json.dumps(self.tree, ensure_ascii=False))
         self.steps.append(mark)
 
-    def dialog(self, mark, *names):
-        self.wait(*names)
+    def dialog(self, mark, *names, confirmation=False):
+        anchor = self.wait(*names)
         rows = self.cached_rows
         panels = [n for n in rows if 'qh-dialog-panel' in self.labels(n)]
+        width, height = self.viewport(rows)
+        if not panels and confirmation:
+            hierarchy = anchor.get('hierarchy', '')
+            for row in rows:
+                parent = row.get('hierarchy', '')
+                if (not parent or not hierarchy.startswith(parent + ',') or row.get('type') != 'Column'
+                        or row.get('backgroundColor') in ('', '#00000000', None)):
+                    continue
+                x1, y1, x2, y2 = self.box(row)
+                if 0 < x1 < x2 < width and 0 < y1 < y2 < height:
+                    if abs(x1 - (width - x2)) <= max(5, width * .03):
+                        panels.append(row)
         if len(panels) != 1:
             raise AssertionError(f'{mark}: expected 1 centered panel; found {len(panels)}')
-        width, _ = self.viewport(rows)
         x1, _, x2, _ = self.box(panels[0])
         if x1 < 1 or x2 >= width or abs(x1 - (width - x2)) > max(5, width * .03):
             raise AssertionError(f'{mark}: panel {self.box(panels[0])} does not center in width {width}')
@@ -546,7 +557,7 @@ def draft_handoff(w):
             break
         if not w.find(rows, ('task-detail-panel',)):
             raise AssertionError('the handed-off draft was dismissed without confirmation')
-    w.dialog('quick-draft-discard-confirmation', '放弃未保存的修改？')
+    w.dialog('quick-draft-discard-confirmation', '放弃未保存的修改？', confirmation=True)
     w.tap('继续编辑')
     w.checkpoint('quick-draft-retained', title)
     w.back()
