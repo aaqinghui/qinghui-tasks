@@ -34,6 +34,13 @@ DUPLICATE_MASK = re.compile(
 
 
 
+def unbound_content_builders(source):
+    # A bare @Builder on a custom component is called with the receiver of the host.
+    declared = set(re.findall(r'@Builder\s+(?:private\s+)?(\w+)\s*\(', source))
+    passed = re.findall(r'\b(?:panel|body):\s*this\.(\w+)\s*(?=[,}])', source)
+    return sorted(declared.intersection(passed))
+
+
 def verify(root, platform, catalog, contract):
     errors = []
     base = root / PLATFORMS[platform]
@@ -89,6 +96,9 @@ def verify(root, platform, catalog, contract):
             if actual != set(allowed):
                 errors.append(f'{token} 遮罩只能由 {allowed} 绘制，实际 {sorted(actual)}')
         for path in ui_sources:
+            unsafe_builders = unbound_content_builders(code(path))
+            if unsafe_builders:
+                errors.append(f'{path.relative_to(base)} 的内容插槽需要在调用方绑定 {unsafe_builders}')
             if DUPLICATE_MASK.search(code(path)):
                 errors.append(f'{path.relative_to(base)} 在公共弹窗前重复绘制遮罩')
     return errors
