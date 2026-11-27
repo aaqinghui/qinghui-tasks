@@ -45,6 +45,29 @@ def unbound_content_builders(source):
     return sorted(declared.intersection(passed))
 
 
+def native_window_usage(source, qualified_symbol):
+    namespace, _, name = qualified_symbol.rpartition('.')
+    namespace = r'\s*\.\s*'.join(map(re.escape, namespace.split('.')))
+    if re.search(r'\b' + namespace + r'\s*\.\s*' + re.escape(name) + r'\b', source):
+        return True
+    # Explicit imports and aliases take precedence over a star import.
+    has_star = re.search(r'(?m)^\s*import\s+' + namespace + r'\s*\.\s*\*', source)
+    explicit = re.search(r'(?m)^\s*import\s+[^\n;]+(?:\.\s*|\s+as\s+)' + re.escape(name) + r'\s*$', source)
+    return has_star is not None and explicit is None and invokes(source, name)
+
+
+def verify_android_native_windows(base, sources, owners):
+    executable = {path.relative_to(base).as_posix():
+                  LEXEMES.sub(lambda match: ' ' + '\n' * match[0].count('\n'), path.read_text())
+                  for path in sources}
+    errors = []
+    for symbol, allowed in owners.items():
+        actual = {path for path, source in executable.items() if native_window_usage(source, symbol)}
+        if actual != set(allowed):
+            errors.append(f'{symbol} 原生窗口接线不同，预期 {allowed}，实际 {sorted(actual)}')
+    return errors
+
+
 def verify(root, platform, catalog, contract):
     errors = []
     base = root / PLATFORMS[platform]
@@ -84,6 +107,8 @@ def verify(root, platform, catalog, contract):
     suffix = '*.ets' if platform == 'harmony' else '*.kt'
     production = base if platform == 'harmony' else base / 'main'
     sources = list(production.rglob(suffix))
+    if platform == 'android' and contract.get('androidNativeWindowOwners'):
+        errors.extend(verify_android_native_windows(base, sources, contract['androidNativeWindowOwners']))
     for symbol, allowed in contract['owners'][platform].items():
         actual = {p.relative_to(base).as_posix() for p in sources if invokes(code(p), symbol)}
         if symbol in contract.get('singleInstances', {}).get(platform, []):
@@ -128,8 +153,11 @@ def main():
     if errors:
         print('\n'.join(errors), file=sys.stderr)
         return 1
+    ownership = len(contract['owners'][args.platform])
+    if args.platform == 'android':
+        ownership += len(contract.get('androidNativeWindowOwners', {}))
     print(f"{args.platform}: {len(contract['scenes'])} scenes, {len(contract['additional'])} additional entries, "
-          f"{len(contract['owners'][args.platform])} ownership rules and {len(actions['actions'])} product actions verified in source")
+          f"{ownership} ownership rules and {len(actions['actions'])} product actions verified in source")
     return 0
 
 

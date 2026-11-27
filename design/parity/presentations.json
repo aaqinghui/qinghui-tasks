@@ -99,6 +99,17 @@
     "TaskSearchPage.ets": "workspaceResults",
     "WeeklyReviewPage.ets": "review"
   },
+  "androidNativeWindowOwners": {
+    "androidx.compose.material3.AlertDialog": ["main/java/com/qinghui/tasks/design/QhDialogs.kt"],
+    "androidx.compose.ui.window.Dialog": [
+      "main/java/com/qinghui/tasks/QhBottomFormHost.kt",
+      "main/java/com/qinghui/tasks/QhTaskDetailSheet.kt",
+      "main/java/com/qinghui/tasks/appearance/AppearanceDraftPreview.kt",
+      "main/java/com/qinghui/tasks/design/QhAnchoredMenuWindow.kt",
+      "main/java/com/qinghui/tasks/design/QhMenu.kt",
+      "main/java/com/qinghui/tasks/design/QhPickers.kt"
+    ]
+  },
   "harmonyOverlayTokens": {"scrim": ["components/QhModalBackdrop.ets", "components/QhDialogWindow.ets", "components/QhMenu.ets"]},
   "singleInstances": {"android": ["ExternalEventDetailDialog"], "harmony": ["QhExternalEventDialog"]},
   "owners": {

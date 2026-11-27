@@ -293,7 +293,7 @@
       "presentation": "inputSheet",
       "android": [
         ["MainActivity.kt#QinghuiApp", "TaskFilterSheet("],
-        ["TaskFilterUi.kt#TaskFilterSheet", "contentAlignment = Alignment.BottomCenter"]
+        ["TaskFilterUi.kt#TaskFilterSheet", "QhBottomFormHost(", "dismissOnBackdrop = false"]
       ],
       "harmony": [
         ["pages/Index.ets#Index.mainShell", "TaskFilterSheet("],
@@ -307,7 +307,7 @@
       "presentation": "inputSheet",
       "android": [
         ["MainActivity.kt#QinghuiApp", "CalendarFilterSheet("],
-        ["CalendarFilterSheet.kt#CalendarFilterSheet", "contentAlignment = Alignment.BottomCenter"]
+        ["CalendarFilterSheet.kt#CalendarFilterSheet", "QhBottomFormHost(", "dismissOnBackdrop = false"]
       ],
       "harmony": [
         ["pages/Index.ets#Index.mainShell", "ContextFilterSheet("],
@@ -336,7 +336,7 @@
       "sceneRoot": true,
       "android": [
         ["QuickDateTimeSheet.kt#QuickDateTimeSheet", "RepeatSettingsSheet("],
-        ["RepeatSettingsSheet.kt#RepeatSettingsSheet", "contentAlignment = Alignment.BottomCenter"]
+        ["RepeatSettingsSheet.kt#RepeatSettingsSheet", "QhBottomFormHost(", "dismissOnBackdrop = true"]
       ],
       "harmony": [
         ["components/QuickAddDateTimeSheet.ets#QuickAddDateTimeSheet.build", "RepeatSettingsSheet("],
