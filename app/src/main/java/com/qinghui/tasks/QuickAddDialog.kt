@@ -50,8 +50,8 @@ import androidx.compose.ui.unit.dp
 import com.qinghui.tasks.design.qhReadableContentColor
 import androidx.compose.ui.unit.sp
 import com.qinghui.tasks.data.*
+import com.qinghui.tasks.interaction.QhInteractionRules
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 internal data class QuickAddDraft(
@@ -634,20 +634,9 @@ internal fun quickScheduleValue(
     allDay: Boolean,
     endDate: String = "",
 ): String {
-    val parsed = runCatching { LocalDate.parse(date) }.getOrNull()
-    if (parsed == null) return dueTime
+    val start = runCatching { LocalDate.parse(date) }.getOrNull()?.toString().orEmpty()
+    val end = runCatching { LocalDate.parse(endDate) }.getOrNull()?.toString().orEmpty()
     val today = LocalDate.now()
-    val startLabel = when (parsed) {
-        today -> "今天"
-        today.plusDays(1) -> "明天"
-        else -> parsed.format(DateTimeFormatter.ofPattern("M月d日", Locale.CHINA))
-    }
-    val end = runCatching { LocalDate.parse(endDate) }.getOrNull()
-    val dateLabel = if (end != null && end != parsed) "$startLabel–${end.monthValue}月${end.dayOfMonth}日" else startLabel
-    return when {
-        allDay -> "$dateLabel, 全天"
-        dueTime.isBlank() -> dateLabel
-        endTime.isNotBlank() -> "$dateLabel, $dueTime-$endTime"
-        else -> "$dateLabel, $dueTime"
-    }
+    return QhInteractionRules.scheduleToolLabel(start, dueTime, end, endTime, allDay,
+        today.toString(), today.plusDays(1).toString())
 }

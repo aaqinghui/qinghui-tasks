@@ -23,6 +23,26 @@ internal object QhInteractionRules {
         endDate >= startDate && (allDay || (startTime.isNotEmpty() && endTime.isNotEmpty() &&
             (endDate > startDate || endTime > startTime)))
 
+    fun scheduleToolLabel(startDate: String, startTime: String, endDate: String, endTime: String,
+        allDay: Boolean, today: String, tomorrow: String): String {
+        if (startDate.isEmpty()) return startTime
+        val start = when (startDate) {
+            today -> "今天"
+            tomorrow -> "明天"
+            else -> monthDay(startDate)
+        }
+        val dateLabel = if (endDate.isNotEmpty() && endDate != startDate) "$start–${monthDay(endDate)}" else start
+        return when {
+            allDay -> "$dateLabel, 全天"
+            startTime.isBlank() -> dateLabel
+            endTime.isNotBlank() -> "$dateLabel, $startTime-$endTime"
+            else -> "$dateLabel, $startTime"
+        }
+    }
+
+    private fun monthDay(day: String): String =
+        "${day.takeLast(5).take(2).toInt()}月${day.takeLast(2).toInt()}日"
+
     fun expandedMonthDate(visibleMonth: String, currentExpandedDate: String, nextDate: String, schedule: Boolean): String =
         if (schedule && nextDate != currentExpandedDate &&
             (expandAdjacentDate || nextDate.take(7) == visibleMonth)) nextDate else ""

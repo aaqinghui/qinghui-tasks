@@ -377,7 +377,8 @@ internal fun QhTaskEditor(
                 modifier = Modifier.weight(1f, fill = fillDocument).fillMaxWidth(),
                 scrollable = mode != TaskDetailMode.Peek,
                 revealCaret = !editing || editReveal > 0f,
-                contentModifier = Modifier.testTag("editor-document").padding(horizontal = 18.dp, vertical = 4.dp),
+                contentModifier = Modifier.testTag("editor-document")
+                    .padding(horizontal = QhSpacing.editorDocument, vertical = QhSpacing.xxs),
             ) { viewport ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                     QhTaskDetailText(TaskTextPart.Title, title, editing,
