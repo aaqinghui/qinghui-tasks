@@ -39,6 +39,19 @@ hdc list targets
 
 ## 3. 构建安装
 
+### USB 真机覆盖安装
+
+用数据线连接手机，开启开发者选项中的 USB 调试，解锁并确认允许这台 Mac 调试。准备好已经用该手机的调试 Profile 签过的清辉 HAP，在仓库根目录执行：
+
+```bash
+./harmony/scripts/install-device-hap.sh "/path/to/清辉清单.hap"
+```
+
+脚本只向已连接的 USB 设备执行 `hdc install -r`，保留应用数据，安装成功后可在手机上打开。只有一台 USB 设备时自动选中，多台时把 `hdc list targets -v` 中 USB 行的第一列作为第二个参数。工具默认查找本机 Command Line Tools，必要时可设置 `HDC_BIN`。
+
+给新构建签名才需要 AGC 的调试证书（`.cer`）、包含目标手机 UDID 的调试 Profile（`.p7b`）以及证书对应的私钥和密码。签名材料保存在仓库外，已签名 HAP 可直接安装。
+
+
 普通调试机：
 
 ```bash
