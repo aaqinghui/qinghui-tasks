@@ -12,6 +12,10 @@
       "android": ["QhBottomFormHost("],
       "harmony": ["QhFormHost({presentation:'sheet'"]
     },
+    "taskDetail": {
+      "android": ["QhTaskDetailSheet("],
+      "harmony": ["QhTaskDetailSheet({"]
+    },
     "childPage": {
       "android": ["QhChildPageHost("],
       "harmony": ["NavDestination()"]
@@ -363,6 +367,25 @@
       ],
       "harmony": [
         ["components/TaskBoardView.ets#TaskBoardView.build", "if (this.confirming !== undefined && !this.chooseDate) {", "QhFormHost({", "presentation: 'dialog'"]
+      ]
+    },
+    "calendar.blankSlot": {
+      "label": "日、三日和周时间轴 → 点击空档新建",
+      "scene": "timeline",
+      "presentation": "taskDetail",
+      "android": [
+        ["design/QhCalendarAgenda.kt#QhCalendarTimeline", "onAddSlot(dateText, \"%02d:00\".format(hour))"],
+        ["MainActivity.kt#QinghuiApp", "onAddSlot = editor::openAt"],
+        ["TaskEditorHost.kt#TaskEditorHost", "defaultDueTime = preset?.dueTime ?: request.time"],
+        ["QhTaskEditor.kt#QhTaskEditor", "QhTaskDetailSheet("]
+      ],
+      "harmony": [
+        ["components/QhCalendarAgenda.ets#QhCalendarAgenda.dayGrid", "this.tapSlot(day.date, hour)"],
+        ["components/QhCalendarAgenda.ets#QhCalendarAgenda.tapSlot", "this.onAddSlot(date,"],
+        ["components/CalendarWorkspace.ets#CalendarWorkspace.agendaView", "onAddSlot: this.onAddSlot"],
+        ["pages/Index.ets#Index.calendarPage", "onAddSlot: (date: string, time: string) => {", "this.openCalendarSlotEditor(date, time);"],
+        ["pages/Index.ets#Index.openCalendarSlotEditor", "this.openEditorDraft(makeNewTask("],
+        ["pages/TaskEditorPage.ets#TaskEditorPage.build", "QhTaskDetailSheet({"]
       ]
     },
     "calendar.slot": {
