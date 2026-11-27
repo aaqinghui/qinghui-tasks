@@ -8,6 +8,8 @@ from functools import lru_cache
 from pathlib import Path
 
 from check_ui_actions import verify_actions
+from generate_ui_interactions import verify as verify_interaction_rules
+from ui_journeys import load as load_journeys
 
 PLATFORMS = {'android': 'app/src', 'harmony': 'harmony/entry/src/main/ets'}
 # Keep strings intact: URLs and widget paths may contain comment punctuation.
@@ -118,6 +120,11 @@ def main():
     errors = verify(args.root, args.platform, catalog, contract)
     actions = json.loads((design / 'parity/actions.json').read_text())
     errors.extend(verify_actions(args.root, args.platform, contract, actions))
+    try:
+        load_journeys(design)
+        errors.extend(verify_interaction_rules(args.platform, args.root, design))
+    except (KeyError, ValueError, OSError) as error:
+        errors.append(str(error))
     if errors:
         print('\n'.join(errors), file=sys.stderr)
         return 1

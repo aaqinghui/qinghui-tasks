@@ -4,6 +4,8 @@
 
 ## 新页面从入口搭起
 
+用 `python3 tools/ui_journeys.py <场景名>` 查询安卓参考版本、两端入口和需要观察的阶段。使用同组数据的设备报告可逐阶段比较。确定性规则、原生宿主与后续差异走查见[双端界面基础](UI_FOUNDATION.md)。
+
 先在[呈现与接线目录](../design/parity/presentations.json)找用户的动作。每条记录给出两端实际调用公共组件的文件及符号，路径分别从 Android 的 `app/src/` 和鸿蒙的 `harmony/entry/src/main/ets/` 起算。`controls` 指向 Gallery；桌面卡片指向系统注册项。点开已有产品入口，再沿回调读到最后一个宿主。开发者在其中补本页内容和回调。
 
 | 要决定的事 | 由谁负责 | 新入口如何接入 |
