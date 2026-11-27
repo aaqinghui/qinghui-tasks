@@ -627,7 +627,7 @@ export struct TaskEditorPage {
             open: this.headerMenu === 'more', onTap: () => { this.toggleHeaderMenu('more'); } })
         }
         .width('100%')
-        .height(QhControl.topBarHeight)
+        .constraintSize({ minHeight: QhControl.minTouch })
         .padding({ left: 2, right: 2 })
         .alignItems(VerticalAlign.Center)
       }
@@ -715,7 +715,7 @@ export struct TaskEditorPage {
   @Builder
   editorBody() {
     Scroll(this.docScroller) {
-      Column({ space: QhSpacing.xs }) {
+      Column() {
         this.scopeBanner()
         Row() {
           QhCaretDocument({ value: this.title, hint: '准备做什么？', titleField: true, dark: this.dark, limit: 300,
@@ -734,7 +734,8 @@ export struct TaskEditorPage {
           if (slot === 'tags') { this.selectedTags() }
         }, (slot: string) => slot)
         if (this.saveError) { Text(this.saveError).fontColor(qhColors(this.dark).highRed) }
-      }.width('100%').padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.xs, bottom: QhSpacing.xs })
+        Blank().height(QhSpacing.xs)
+      }.width('100%').padding({ left: 18, right: 18, top: QhSpacing.xxs, bottom: QhSpacing.xxs })
       .alignItems(HorizontalAlign.Start).onAreaChange((_old: Area, area: Area) => { this.bodyHeight = Number(area.height); })
     }.width('100%').layoutWeight(1).align(Alignment.TopStart).scrollBar(BarState.Off)
     .enableScrollInteraction(this.editing || this.fullRead)
