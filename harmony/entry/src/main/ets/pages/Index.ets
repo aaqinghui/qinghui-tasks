@@ -245,7 +245,6 @@ struct Index {
         this.activeFilterId = '';
         this.homeCategory = '';
         this.taskFilterCriteria = new TaskFilterCriteria();
-        this.searchOffset = 0;
         this.searchQuery = '';
         this.searchGlobal = true;
         this.searchScope = undefined;
@@ -394,9 +393,9 @@ struct Index {
   @Local searchQuery: string = '';
   @Local searchGlobal: boolean = true;
   @Local searchJumpActive: boolean = false;
+  @Local searchSourceRevision: number = 0;
   private searchScope: CurrentTaskSearchScope | undefined = undefined;
   private searchToday: string = todayIso();
-  private searchOffset: number = 0;
   private searchJump: SearchJumpState | undefined = undefined;
   private taskViewScroller: Scroller = new Scroller();
   @Local restoreSearchAfterEditor: boolean = false;
@@ -963,6 +962,10 @@ struct Index {
     } else if (!this.searchJumpActive && this.homeKey() !== '' && !this.validTaskHome()) {
       this.restoreTaskHome('today');
       this.rememberTaskHome();
+    }
+    if (this.searchOpen || this.searchJumpActive) { this.searchSourceRevision += 1; }
+    if (this.searchJumpActive && !this.searchJumpTargetExists()) {
+      this.returnFromSearchJump();
     }
     this.reconcileTaskFilter();
     this.calendarCategoryIds = this.calendarCategoryIds.filter((id: string) =>
@@ -2290,7 +2293,6 @@ struct Index {
     this.drawerOpen = false;
     this.searchQuery = '';
     this.searchGlobal = true;
-    this.searchOffset = 0;
     this.searchToday = todayIso();
     this.searchScope = this.currentTaskSearchScope(this.searchToday);
     this.restoreSearchAfterEditor = false;
@@ -2303,21 +2305,19 @@ struct Index {
     this.searchOpen = false;
     this.searchQuery = '';
     this.projectCurrentTaskView(todayIso());
-    this.searchOffset = 0;
     if (this.activeSection === MainSection.calendar) {
       requestQhFocus(this.getUIContext(), CALENDAR_MENU_TRIGGER);
     }
   }
 
-  private openSearchedTask(taskId: string, offset: number): void {
-    this.searchOffset = offset;
+  private openSearchedTask(taskId: string): void {
     this.restoreSearchAfterEditor = true;
     this.openEditorById(taskId);
   }
 
-  private async jumpFromSearch(projectId: string, tagId: string, offset: number): Promise<void> {
+  private async jumpFromSearch(projectId: string, tagId: string): Promise<void> {
     const project = this.projects.find((item: TaskProject) => item.id === projectId);
-    if (project === undefined) {
+    if (project === undefined || (tagId && !this.liveSearchTag(projectId, tagId))) {
       return;
     }
     if (!this.searchJumpActive) {
@@ -2325,12 +2325,21 @@ struct Index {
     }
     this.searchJumpActive = true;
     this.homeCategory = '';
-    this.searchOffset = offset;
     this.activeFilterId = '';
     this.taskFilterCriteria = new TaskFilterCriteria('all', 'all', tagId || 'all');
     this.searchOpen = false;
     await this.selectView(projectId === 'inbox' ? TaskView.inboxView() : TaskView.projectView(projectId, project.name));
     this.taskViewScroller.scrollTo({ xOffset: 0, yOffset: 0 });
+  }
+
+  private liveSearchTag(projectId: string, tagId: string): boolean {
+    return tagId === 'all' || this.tags.some((tag: TaskTag) => tag.projectId === projectId && tag.id === tagId);
+  }
+
+  private searchJumpTargetExists(): boolean {
+    const projectId = this.selectedView.projectId;
+    return this.projects.some((project: TaskProject) => project.id === projectId) &&
+      this.liveSearchTag(projectId, this.taskFilterCriteria.tagId);
   }
 
   private restoreSearchJumpOrigin(): void {
@@ -2343,8 +2352,8 @@ struct Index {
 
   private returnFromSearchJump(): void {
     if (!this.searchJump) { return; }
-    this.restoreSearchJumpOrigin();
     this.searchOpen = true;
+    this.restoreSearchJumpOrigin();
   }
 
   private leaveTaskPreview(): void {
@@ -2710,33 +2719,50 @@ struct Index {
 
   @Builder
   inlineSearch() {
-          TaskSearchPage({
-            dark: this.dark,
-            today: this.searchToday,
-            currentScope: this.searchScope,
-            boardLayouts: this.boardLayouts,
-            externalEvents: this.externalEvents,
-            initialQuery: this.searchQuery,
-            initialGlobal: this.searchGlobal,
-            initialOffset: this.searchOffset,
-            largeFont: this.largeFont,
-            onScopeChange: (global: boolean) => { this.searchGlobal = global; },
-            allowTaskCompletion: this.activeSection === MainSection.tasks || this.activeSection === MainSection.calendar,
-            onToggleTask: (task: Task) => { this.toggleTask(task); },
-            onOpenList: (projectId: string, tagId: string, offset: number) => {
-              this.jumpFromSearch(projectId, tagId, offset);
-            },
-            onOpenExternal: (event: ExternalCalendarEvent) => { this.externalDetail = event; },
-            onClose: () => {
-              this.closeTaskSearch();
-            },
-            onOpenTask: (taskId: string, offset: number) => {
-              this.openSearchedTask(taskId, offset);
-            },
-            onQueryChange: (query: string) => {
-              this.searchQuery = query;
-            }
-          })
+    Column() {
+      if (this.activeSection === MainSection.profile) {
+        QhTopBar({ title: '我的', dark: this.dark, showBack: true, showSearch: false, showMore: false,
+          onBack: () => { this.closeTaskSearch(); } })
+      }
+      QhInlineSearchBar({ query: this.searchQuery, global: this.searchGlobal, dark: this.dark,
+        fontScale: this.systemFontBaseScale * AppTextSize.scale(this.appTextSize),
+        calendar: this.activeSection === MainSection.calendar,
+        onQueryChange: (value: string) => { this.searchQuery = value; this.projectCurrentTaskView(todayIso()); },
+        onScopeChange: (global: boolean) => { this.searchGlobal = global; this.projectCurrentTaskView(todayIso()); } })
+      TaskSearchPage({
+        dark: this.dark,
+        today: this.searchToday,
+        currentScope: this.searchScope,
+        boardLayouts: this.boardLayouts,
+        externalEvents: this.externalEvents,
+        initialQuery: this.searchQuery,
+        initialGlobal: this.searchGlobal,
+        sourceRevision: this.searchSourceRevision,
+        largeFont: this.largeFont,
+        onScopeChange: (global: boolean) => { this.searchGlobal = global; },
+        allowTaskCompletion: this.activeSection === MainSection.tasks || this.activeSection === MainSection.calendar,
+        onToggleTask: (task: Task) => { this.toggleTask(task); },
+        onOpenList: (projectId: string, tagId: string) => {
+          this.jumpFromSearch(projectId, tagId);
+        },
+        onOpenExternal: (event: ExternalCalendarEvent) => { this.externalDetail = event; },
+        onClose: () => {
+          this.closeTaskSearch();
+        },
+        onOpenTask: (taskId: string) => {
+          this.openSearchedTask(taskId);
+        },
+        onQueryChange: (query: string) => {
+          this.searchQuery = query;
+        }
+      }).layoutWeight(1)
+    }
+    .id('qh-inline-search-overlay')
+    .width('100%')
+    .height('100%')
+    .visibility(this.searchOpen ? Visibility.Visible : Visibility.Hidden)
+    .hitTestBehavior(this.searchOpen ? HitTestMode.Default : HitTestMode.None)
+    .accessibilityLevel(this.searchOpen ? 'auto' : 'no-hide-descendants')
   }
 
   @Builder
@@ -2914,6 +2940,9 @@ struct Index {
           onApplyTemplate: () => { this.pathStack.pushPathByName('templates', '', true); },
           jumpActive: this.searchJumpActive || this.managerOrigin !== undefined,
           backLabel: this.searchJumpActive ? '返回搜索' : '返回筛选器管理',
+          backFocusId: this.searchJumpActive
+            ? 'qh-task-back-to-search'
+            : (this.managerOrigin !== undefined ? 'qh-task-back-to-filter-manager' : ''),
           onBackToSearch: () => { if (this.searchJumpActive) { this.returnFromSearchJump(); } else { this.returnToFilterManager(); } },
           dateLabel: formatLongDate(todayIso()),
           pendingCount: this.viewData.activeCount(),
@@ -2960,21 +2989,11 @@ struct Index {
           }
         })
       }
-      if (this.searchOpen) {
-        if (this.activeSection === MainSection.profile) {
-          QhTopBar({ title: '我的', dark: this.dark, showBack: true, showSearch: false, showMore: false, onBack: () => { this.closeTaskSearch(); } })
-        }
-        QhInlineSearchBar({ query: this.searchQuery, global: this.searchGlobal, dark: this.dark,
-          fontScale: this.systemFontBaseScale * AppTextSize.scale(this.appTextSize),
-          calendar: this.activeSection === MainSection.calendar,
-          onQueryChange: (value: string) => { this.searchQuery = value; this.searchOffset = 0; this.projectCurrentTaskView(todayIso()); },
-          onScopeChange: (global: boolean) => { this.searchGlobal = global; this.searchOffset = 0; this.projectCurrentTaskView(todayIso()); } })
-      }
       Stack() {
         Column() { this.bodyContent() }.width('100%').height('100%')
           .visibility(this.workspaceResults() ? Visibility.None : Visibility.Visible)
           .accessibilityLevel(this.workspaceResults() ? 'no-hide-descendants' : 'auto')
-        if (this.workspaceResults()) { this.inlineSearch() }
+        if (this.workspaceResults() || this.searchJumpActive) { this.inlineSearch() }
       }
       .layoutWeight(1)
       .width('100%')

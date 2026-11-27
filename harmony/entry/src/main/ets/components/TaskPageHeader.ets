@@ -46,6 +46,7 @@ export struct TaskPageHeader {
   @Param showTemplates: boolean = false;
   @Param templateActions: boolean = false;
   @Param backLabel: string = '返回搜索';
+  @Param backFocusId: string = '';
   @Param jumpActive: boolean = false;
   @Param actionsEnabled: boolean = true;
   @Param sortValue: string = '';
@@ -138,6 +139,7 @@ export struct TaskPageHeader {
       QhIconButton({
         icon: this.jumpActive ? 'arrow_back' : 'menu',
         label: this.jumpActive ? this.backLabel : '打开清单导航',
+        focusId: this.backFocusId,
         dark: this.dark,
         iconColor: qhColors(this.dark).ink,
         iconSize: QhControl.iconLg,

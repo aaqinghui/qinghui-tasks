@@ -77,6 +77,16 @@
         "QhInteractionRules.taskDetailCompactCap("
       ],
       [
+        "pages/Index.ets#Index.inlineSearch",
+        ".id('qh-inline-search-overlay')",
+        "sourceRevision: this.searchSourceRevision",
+        ".visibility(this.searchOpen ? Visibility.Visible : Visibility.Hidden)"
+      ],
+      [
+        "pages/TaskSearchPage.ets#TaskSearchPage.onSourceReloaded",
+        "this.load();"
+      ],
+      [
         "components/QhTaskDetailSheet.ets#QhTaskDetailSheet.build",
         ".opacity(this.detailScrimAlpha())"
       ],

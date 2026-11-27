@@ -49,15 +49,14 @@ export struct TaskSearchPage {
   @Param boardLayouts: OrganizerEntity[] = [];
   @Param externalEvents: ExternalCalendarEvent[] = [];
   @Param initialGlobal: boolean = true;
-  @Param initialOffset: number = 0;
+  @Param sourceRevision: number = 0;
   @Param largeFont: boolean = false;
   @Param allowTaskCompletion: boolean = false;
   @Param initialQuery: string = '';
   @Event onClose: () => void = () => {};
   @Event onToggleTask: (task: Task) => void = (_task: Task) => {};
-  @Event onOpenTask: (taskId: string, offset: number) => void = (taskId: string, offset: number) => {};
-  @Event onOpenList: (projectId: string, tagId: string, offset: number) => void =
-    (projectId: string, tagId: string, offset: number) => {};
+  @Event onOpenTask: (taskId: string) => void = (taskId: string) => {};
+  @Event onOpenList: (projectId: string, tagId: string) => void = (projectId: string, tagId: string) => {};
   @Event onOpenExternal: (event: ExternalCalendarEvent) => void = (event: ExternalCalendarEvent) => {};
   @Event onScopeChange: (global: boolean) => void = (global: boolean) => {};
   @Event onQueryChange: (query: string) => void = (query: string) => {};
@@ -71,8 +70,6 @@ export struct TaskSearchPage {
   private scopedTasks: Task[] | undefined = undefined;
   private loadId: number = 0;
   private scroller: Scroller = new Scroller();
-  private scrollTimer: number = -1;
-  private restored: boolean = false;
   @Local categories: TaskCategory[] = [];
   @Local tags: TaskTag[] = [];
   @Local results: Task[] = [];
@@ -83,8 +80,14 @@ export struct TaskSearchPage {
   onQueryChanged(): void {
     this.query = this.initialQuery;
     this.global = this.initialGlobal;
-    this.limit = 80; this.refreshResults();
-    if (this.restored) { this.scroller.scrollTo({ xOffset: 0, yOffset: 0 }); }
+    this.limit = 80;
+    this.refreshResults();
+    this.scroller.scrollTo({ xOffset: 0, yOffset: 0 });
+  }
+
+  @Monitor('sourceRevision')
+  onSourceReloaded(): void {
+    this.load();
   }
 
   @Monitor('boardLayouts')
@@ -101,9 +104,6 @@ export struct TaskSearchPage {
 
   aboutToDisappear(): void {
     this.loadId += 1;
-    if (this.scrollTimer >= 0) {
-      clearTimeout(this.scrollTimer);
-    }
     unsubscribeTaskChanged(this.taskChangeListener);
   }
 
@@ -138,13 +138,6 @@ export struct TaskSearchPage {
     } finally {
       if (loadId === this.loadId && generation === repository.accountGeneration) {
         this.loading = false;
-        if (!this.restored && this.initialOffset > 0) {
-          this.limit = Math.max(this.limit, Math.ceil(this.initialOffset / 36) + 80);
-          this.scrollTimer = setTimeout(() => {
-            this.scroller.scrollTo({ xOffset: 0, yOffset: this.initialOffset });
-          }, 40);
-        }
-        this.restored = true;
       }
     }
   }
@@ -222,7 +215,7 @@ export struct TaskSearchPage {
           subtitle: project.archived ? '已归档' : '',
           dark: this.dark,
           largeFont: this.largeFont,
-          onOpen: () => { this.onOpenList(project.id, '', this.scroller.offset()?.yOffset ?? 0); }
+          onOpen: () => { this.onOpenList(project.id, ''); }
         })
       }, (project: TaskProject) => project.id)
     }
@@ -242,7 +235,7 @@ export struct TaskSearchPage {
                 completed: task.completed,
                 dark: this.dark,
                 largeFont: this.largeFont,
-                onOpen: () => { this.onOpenTask(task.id, this.scroller.offset()?.yOffset ?? 0); }
+                onOpen: () => { this.onOpenTask(task.id); }
               })
             }, (task: Task) => `${task.id}-${task.version}-${task.updatedAt}`)
           }
@@ -255,7 +248,7 @@ export struct TaskSearchPage {
                 subtitle: this.projectName(tag.projectId),
                 dark: this.dark,
                 largeFont: this.largeFont,
-                onOpen: () => { this.onOpenList(tag.projectId, tag.id, this.scroller.offset()?.yOffset ?? 0); }
+                onOpen: () => { this.onOpenList(tag.projectId, tag.id); }
               })
             }, (tag: TaskTag) => tag.id)
           }
@@ -283,13 +276,13 @@ export struct TaskSearchPage {
           largeFont: this.largeFont,
           showDivider: index < this.results.length - 1,
           onToggle: () => { this.onToggleTask(task); },
-          onTap: () => { this.onOpenTask(task.id, this.scroller.offset()?.yOffset ?? 0); }
+          onTap: () => { this.onOpenTask(task.id); }
         })
       } else {
         QhSearchResultCard({
           title: task.title, subtitle: this.projectName(task.projectId), completed: task.completed,
           dark: this.dark, largeFont: this.largeFont,
-          onOpen: () => { this.onOpenTask(task.id, this.scroller.offset()?.yOffset ?? 0); }
+          onOpen: () => { this.onOpenTask(task.id); }
         })
       }
     }, (task: Task) => `${task.id}-${task.version}-${task.updatedAt}`)
@@ -353,6 +346,7 @@ export struct TaskSearchPage {
           .constraintSize({ minHeight: '100%' })
           .justifyContent(FlexAlign.Start)
         }
+        .id('task-search-results-viewport')
         .layoutWeight(1)
         .scrollBar(BarState.Off)
       }
@@ -363,7 +357,9 @@ export struct TaskSearchPage {
     .width('100%')
     .height('100%')
     .backgroundColor(qhColors(this.dark).canvas)
-    .onAreaChange((_old: Area, area: Area) => { this.searchWidth = Number(area.width); })
+    .onAreaChange((_old: Area, area: Area) => {
+      this.searchWidth = Number(area.width);
+    })
   }
 
   build() {
