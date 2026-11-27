@@ -396,6 +396,8 @@ M7 证据目录为 `docs/harmony/evidence/tasks-meta/`，覆盖未来页浅色/�
 
 表单动作集中回归使用 `python3 harmony/scripts/verify-action-forms.py --target "$QH_HDC_TARGET" --out /tmp/qh-action-evidence`。先指定独立验收设备；脚本补入专用合成记录，从应用入口操作，按动作保存控件树、版本与结果。
 
+使用 `--cases list-isolation` 验证相同结构的两份清单，依次切换 A→B→A 并检查任务归属。同日排期的 `harmony/scripts/verify-same-day-schedule.py` 还接收 `--commit` 和实际安装的 `--hap`，输出可交给 `tools/ui_journeys.py date --compare` 的报告。
+
 本节对应共享目录 `design/layout-v2.json` 的 38 个场景和 24 个页面作用域。区块名用于外观编辑器，生产页面继续读取实际日期、数量和数据。每个原生入口使用所属页面的作用域。实际走查和其余源码核对见[本批证据](evidence/appearance-v2/README.md)。
 
 | 场景与所属页面 | 原生入口与区块行为 | 核对类型 |
