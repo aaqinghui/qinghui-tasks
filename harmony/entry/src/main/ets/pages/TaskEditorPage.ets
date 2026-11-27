@@ -1,9 +1,10 @@
 import { QhFormHost } from '../components/QhFormHost';
 import { QhProjectTagsDialog } from '../components/QhProjectTagsDialog';
-import { replacingFirstReminder } from '../data/TaskScheduleDraft';
+import { replacingFirstReminder, scheduleToolLabel } from '../data/TaskScheduleDraft';
 import { QhCaretDocument } from '../components/QhCaretDocument';
 import { QhChecklistSheet } from '../components/QhChecklistSheet';
 import { QhTaskDetailSheet } from '../components/QhTaskDetailSheet';
+import { QhTaskToolButton } from '../components/QhTaskToolButton';
 import { QuickAddDateTimeSheet } from '../components/QuickAddDateTimeSheet';
 import { requestQhFocus } from '../components/QhFocus';
 import { QhMenu, QhFieldMenuOverlay, QhMenuTrigger, QhMenuItem } from '../components/QhMenu';
@@ -24,7 +25,6 @@ import {
 import { canSaveTask, cloneTask, todayIso } from '../data/TaskLogic';
 import {
   buildEditorSignature,
-  editorDateLabel,
   normalizeIdList,
   projectTagIds,
   withTaskProject
@@ -497,8 +497,10 @@ export struct TaskEditorPage {
     return index >= 0 ? this.kanbanOptions()[index] : `来源列 · ${this.kanbanStatus}`;
   }
 
-  private dateLabel(): string {
-    return editorDateLabel(this.scheduleDate, todayIso());
+  @Computed
+  get scheduleToolValue(): string {
+    const allDay = this.endDate.length > 0 && !this.scheduleTime && !this.endTime;
+    return scheduleToolLabel(this.scheduleDate, this.scheduleTime, this.endDate, this.endTime, allDay, todayIso());
   }
 
   private toggleChecklist(id: string, completed: boolean): void {
@@ -735,7 +737,8 @@ export struct TaskEditorPage {
         }, (slot: string) => slot)
         if (this.saveError) { Text(this.saveError).fontColor(qhColors(this.dark).highRed) }
         Blank().height(QhSpacing.xs)
-      }.width('100%').padding({ left: 18, right: 18, top: QhSpacing.xxs, bottom: QhSpacing.xxs })
+      }.width('100%').padding({ left: QhSpacing.editorDocument, right: QhSpacing.editorDocument,
+        top: QhSpacing.xxs, bottom: QhSpacing.xxs })
       .alignItems(HorizontalAlign.Start).onAreaChange((_old: Area, area: Area) => { this.bodyHeight = Number(area.height); })
     }.width('100%').layoutWeight(1).align(Alignment.TopStart).scrollBar(BarState.Off)
     .enableScrollInteraction(this.editing || this.fullRead)
@@ -840,30 +843,6 @@ export struct TaskEditorPage {
     .edgeEffect(EdgeEffect.Spring)
   }
 
-  @Builder
-  toolbarAction(icon: string, label: string, onTap: () => void) {
-    Column({ space: 3 }) {
-      QhIcon({
-        name: icon,
-        color: qhColors(this.dark).ink,
-        iconSize: 22
-      })
-      Text(label)
-        .fontSize(QhType.labelMediumSize)
-        .lineHeight(QhType.labelMediumLine)
-        .fontColor(qhColors(this.dark).mutedStrong)
-        .maxLines(1)
-    }
-    .width(98)
-    .height(50)
-    .justifyContent(FlexAlign.Center)
-    .alignItems(HorizontalAlign.Center)
-    .borderRadius(QhRadius.md)
-    .id(icon === 'calendar' ? 'editor-schedule-trigger' : 'editor-tool-' + icon)
-    .onClick(onTap)
-    .accessibilityText(label)
-  }
-
   private openChecklist(trigger: string): void {
     this.checklistTrigger = trigger;
     this.showChecklist = true;
@@ -871,13 +850,27 @@ export struct TaskEditorPage {
 
   @Builder
   editorToolbar() {
-    Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.SpaceAround }) {
+    Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
       ForEach(qhOrder('editor'), (slot: string) => {
-        if (slot === 'schedule') { this.toolbarAction('calendar', this.scheduleDate ? this.dateLabel() : '日期与时间', () => { this.showSchedule = true; }) }
-        if (slot === 'tags') { this.toolbarAction('tag', this.tagIds.length ? `标签 ${this.tagIds.length}` : '标签', () => { this.showTagPicker = true; }) }
-        if (slot === 'checklist') { this.toolbarAction('checklist', this.checklistItems.length ? `待办 ${this.checklistItems.length}` : '待办', () => { this.openChecklist('editor-tool-checklist'); }) }
+        if (slot === 'schedule') {
+          QhTaskToolButton({ icon: 'calendar', focusId: 'editor-schedule-trigger', dark: this.dark,
+            selected: this.scheduleDate.length > 0, value: this.scheduleToolValue || '日期与时间',
+            label: this.scheduleToolValue ? `日期与时间，${this.scheduleToolValue}` : '日期与时间',
+            onTap: () => { this.showSchedule = true; } })
+        }
+        if (slot === 'tags') {
+          QhTaskToolButton({ icon: 'tag', focusId: 'editor-tool-tag', dark: this.dark,
+            selected: this.tagIds.length > 0, label: this.tagIds.length ? `选择标签，已选 ${this.tagIds.length} 项` : '选择标签',
+            onTap: () => { this.showTagPicker = true; } })
+        }
+        if (slot === 'checklist') {
+          QhTaskToolButton({ icon: 'checklist', focusId: 'editor-tool-checklist', dark: this.dark,
+            label: this.checklistItems.length ? `添加待办，已有 ${this.checklistItems.length} 项` : '添加待办',
+            value: this.checklistItems.length ? this.checklistItems.length.toString() : '',
+            onTap: () => { this.openChecklist('editor-tool-checklist'); } })
+        }
       }, (slot: string) => slot)
-    }.width('100%').padding(QhSpacing.xxs)
+    }.width('100%').padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.xxs, bottom: QhSpacing.xxs })
     .onAreaChange((_old: Area, area: Area) => { this.toolsHeight = Number(area.height); })
   }
 

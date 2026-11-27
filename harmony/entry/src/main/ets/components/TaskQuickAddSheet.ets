@@ -15,6 +15,7 @@ import {
 import { GalleryFields } from '../data/GalleryData';
 import { Task, TaskCategory, TaskPriority, TaskProject, TaskTag } from '../data/TaskModels';
 import { formatLongDate, makeNewTask, todayIso } from '../data/TaskLogic';
+import { scheduleToolLabel } from '../data/TaskScheduleDraft';
 import {
   ChecklistItem,
   encodeChecklistItems,
@@ -28,7 +29,7 @@ import { QhMenu, QhMenuItem } from './QhMenu';
 import { QhProjectTagsDialog } from './QhProjectTagsDialog';
 import { TaskRepository } from '../data/TaskRepository';
 import { QuickAddDateTimeSheet } from './QuickAddDateTimeSheet';
-import { QhIcon } from './QhIcon';
+import { QhTaskToolButton } from './QhTaskToolButton';
 import { QhDatePickerDialog, QhTimePickerDialog } from './QhPickers';
 import {
   QhButton
@@ -334,35 +335,7 @@ export struct TaskQuickAddSheet {
 
   @Computed
   get dateTimeToolLabel(): string {
-    const date = this.effectiveDate();
-    const time = this.effectiveTime();
-    if (date.length === 0 && time.length === 0) {
-      return '';
-    }
-    let dateLabel = '';
-    if (date.length > 0) {
-      const today = todayIso();
-      const tomorrowValue = new Date(`${today}T12:00:00Z`);
-      tomorrowValue.setUTCDate(tomorrowValue.getUTCDate() + 1);
-      const tomorrow = tomorrowValue.toISOString().substring(0, 10);
-      if (date === today) {
-        dateLabel = '今天';
-      } else if (date === tomorrow) {
-        dateLabel = '明天';
-      } else {
-        dateLabel = `${Number(date.substring(5, 7))}月${Number(date.substring(8, 10))}日`;
-      }
-    }
-    if (this.allDay) {
-      return dateLabel.length > 0 ? `${dateLabel}, 全天` : '全天';
-    }
-    if (time.length > 0) {
-      const value = this.endTime.length > 0 && this.endTime !== time
-        ? `${time}-${this.endTime}`
-        : time;
-      return dateLabel.length > 0 ? `${dateLabel}, ${value}` : value;
-    }
-    return dateLabel;
+    return scheduleToolLabel(this.effectiveDate(), this.effectiveTime(), this.endDate, this.endTime, this.allDay, todayIso());
   }
 
   @Builder
@@ -380,8 +353,9 @@ export struct TaskQuickAddSheet {
   @Builder
   toolRow() {
     Row({ space: QhSpacing.xxs }) {
-      QuickAddToolButton({
+      QhTaskToolButton({
         icon: 'calendar',
+        focusId: 'quick-schedule-trigger',
         value: this.dateTimeToolLabel,
         selected: this.dateTimeToolLabel.length > 0,
         dark: this.dark,
@@ -398,8 +372,9 @@ export struct TaskQuickAddSheet {
         open: this.showPriorityPicker, items: this.priorityItems(), onVisibilityChange: (open: boolean) => { this.showPriorityPicker = open; } })
       QhMenu({ triggerId: 'quick-add-tags', triggerIcon: 'tag', triggerLabel: this.effectiveTagIds().length ? `标签，已选 ${this.effectiveTagIds().length} 项` : '标签', triggerColor: this.effectiveTagIds().length ? qhColors(this.dark).primary : undefined, dark: this.dark, anchored: true,
         open: this.tagMenuOpen, items: this.tagItems(), onVisibilityChange: (open: boolean) => { this.tagMenuOpen = open; } })
-      QuickAddToolButton({
+      QhTaskToolButton({
         icon: 'checklist',
+        focusId: 'quick-tool-checklist',
         value: this.checklistCount() > 0 ? `${this.checklistCount()}` : '',
         selected: this.checklistCount() > 0,
         dark: this.dark,
@@ -640,50 +615,5 @@ export struct TaskQuickAddSheet {
     }
     .width('100%')
     .height('100%')
-  }
-}
-
-@ComponentV2
-struct QuickAddToolButton {
-  @Param icon: string = '';
-  @Param value: string = '';
-  @Param selected: boolean = false;
-  @Param dark: boolean = false;
-  @Param wide: boolean = false;
-  @Param label: string = '';
-  @Event onTap: () => void = () => {};
-
-  build() {
-    Row({ space: 5 }) {
-      QhIcon({
-        name: this.icon,
-        color: this.selected
-          ? qhColors(this.dark).primary
-          : qhColors(this.dark).mutedStrong,
-        iconSize: 21
-      })
-      if (this.value.length > 0) {
-        Text(this.value)
-          .minFontSize(10)
-          .maxFontSize(QhType.labelLargeSize)
-          .lineHeight(QhType.labelLargeLine)
-          .fontWeight(QhWeights.medium)
-          .fontColor(this.selected
-            ? qhColors(this.dark).primary
-            : qhColors(this.dark).ink)
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-      }
-    }
-    .layoutWeight(this.wide ? 1 : 0)
-    .height(QhControl.minTouch)
-    .padding({ left: 8, right: 8 })
-    .alignItems(VerticalAlign.Center)
-    .backgroundColor(qhColors(this.dark).transparent)
-    .id(this.icon === 'calendar' ? 'quick-schedule-trigger' : 'quick-tool-' + this.icon)
-    .onClick(() => {
-      this.onTap();
-    })
-    .accessibilityText(this.label)
   }
 }

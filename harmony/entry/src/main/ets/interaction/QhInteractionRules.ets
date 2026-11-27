@@ -33,6 +33,21 @@ export class QhInteractionRules {
       (endDate > startDate || endTime > startTime)));
   }
 
+  static scheduleToolLabel(startDate: string, startTime: string, endDate: string, endTime: string,
+    allDay: boolean, today: string, tomorrow: string): string {
+    if (startDate.length === 0) { return startTime; }
+    const start = startDate === today ? '今天' : startDate === tomorrow ? '明天' : QhInteractionRules.monthDay(startDate);
+    const dateLabel = endDate.length > 0 && endDate !== startDate
+      ? `${start}–${QhInteractionRules.monthDay(endDate)}` : start;
+    if (allDay) { return `${dateLabel}, 全天`; }
+    if (startTime.trim().length === 0) { return dateLabel; }
+    return endTime.trim().length > 0 ? `${dateLabel}, ${startTime}-${endTime}` : `${dateLabel}, ${startTime}`;
+  }
+
+  private static monthDay(day: string): string {
+    return `${Number(day.slice(-5, -3))}月${Number(day.slice(-2))}日`;
+  }
+
   static expandedMonthDate(visibleMonth: string, currentExpandedDate: string, nextDate: string, schedule: boolean): string {
     return schedule && nextDate !== currentExpandedDate &&
       (QhInteractionRules.expandAdjacentDate || nextDate.substring(0, 7) === visibleMonth) ? nextDate : '';

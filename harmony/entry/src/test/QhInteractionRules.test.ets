@@ -34,6 +34,24 @@ export default function interactionRulesTest() {
     it("all-day leap date", 0, () => {
       expect(QhInteractionRules.scheduleRangeAllowed("2028-02-29", "", "2028-02-29", "", true)).assertEqual(true);
     });
+    it("no date returns the supplied clock", 0, () => {
+      expect(QhInteractionRules.scheduleToolLabel("", "13:00", "", "", false, "2026-11-27", "2026-11-28")).assertEqual("13:00");
+    });
+    it("today with a start clock", 0, () => {
+      expect(QhInteractionRules.scheduleToolLabel("2026-11-27", "13:00", "", "", false, "2026-11-27", "2026-11-28")).assertEqual("今天, 13:00");
+    });
+    it("tomorrow without a clock", 0, () => {
+      expect(QhInteractionRules.scheduleToolLabel("2026-11-28", "", "", "", false, "2026-11-27", "2026-11-28")).assertEqual("明天");
+    });
+    it("single-day clock range", 0, () => {
+      expect(QhInteractionRules.scheduleToolLabel("2026-11-26", "09:00", "2026-11-26", "10:00", false, "2026-11-27", "2026-11-28")).assertEqual("11月26日, 09:00-10:00");
+    });
+    it("timed range across a year", 0, () => {
+      expect(QhInteractionRules.scheduleToolLabel("2026-12-31", "23:00", "2027-01-01", "01:00", false, "2026-12-31", "2027-01-01")).assertEqual("今天–1月1日, 23:00-01:00");
+    });
+    it("all-day range ends on a leap date", 0, () => {
+      expect(QhInteractionRules.scheduleToolLabel("2028-02-28", "", "2028-02-29", "", true, "2028-02-28", "2028-02-29")).assertEqual("今天–2月29日, 全天");
+    });
     it("first day opens", 0, () => {
       expect(QhInteractionRules.expandedMonthDate("2026-10", "", "2026-10-15", true)).assertEqual("2026-10-15");
     });

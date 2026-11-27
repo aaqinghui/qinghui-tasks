@@ -18,6 +18,13 @@ export function datePickerSelectedDay(draftDate: string, visibleMonth: string): 
   return draftDate.substring(0, 7) === visibleMonth ? Number(draftDate.substring(8, 10)) : 0;
 }
 
+export function scheduleToolLabel(startDate: string, startTime: string, endDate: string, endTime: string,
+  allDay: boolean, today: string): string {
+  return QhInteractionRules.scheduleToolLabel(
+    isValidIsoDate(startDate) ? startDate : '', startTime, isValidIsoDate(endDate) ? endDate : '', endTime,
+    allDay, today, addDaysIso(today, 1));
+}
+
 export function datePickerMonth(year: number, month: number): string {
   return `${year.toString().padStart(4, '0')}-${month.toString().padStart(2, '0')}`;
 }

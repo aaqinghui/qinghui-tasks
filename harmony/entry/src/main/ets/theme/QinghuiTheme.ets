@@ -188,6 +188,7 @@ export class QhSpacing {
   static readonly xs: number = 8;
   static readonly sm: number = 12;
   static readonly md: number = 16;
+  static readonly editorDocument: number = 18;
   static readonly lg: number = 20;
   static readonly xl: number = 24;
   static readonly xxl: number = 32;
