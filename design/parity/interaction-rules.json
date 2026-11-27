@@ -24,6 +24,14 @@
         "else selectStart(it)"
       ],
       [
+        "QuickAddDialog.kt#quickScheduleValue",
+        "QhInteractionRules.scheduleToolLabel("
+      ],
+      [
+        "QhTaskEditor.kt#QhTaskEditor",
+        "value = quickScheduleValue(date, time, endTime, rangeAllDay, endDate)"
+      ],
+      [
         "design/QhCalendarMonthPager.kt#QhCalendarMonthPager",
         "QhInteractionRules.expandedMonthDate(",
         "QhInteractionRules.monthExpansionAnchor("
@@ -69,6 +77,20 @@
       [
         "data/TaskScheduleDraft.ets",
         "QhInteractionRules.scheduleRangeAllowed("
+      ],
+      [
+        "data/TaskScheduleDraft.ets",
+        "QhInteractionRules.scheduleToolLabel("
+      ],
+      [
+        "pages/TaskEditorPage.ets#TaskEditorPage.editorToolbar",
+        "QhTaskToolButton(",
+        "this.scheduleToolValue"
+      ],
+      [
+        "components/TaskQuickAddSheet.ets#TaskQuickAddSheet.toolRow",
+        "QhTaskToolButton(",
+        "this.dateTimeToolLabel"
       ],
       [
         "pages/Index.ets#Index.selectCalendarDate",
