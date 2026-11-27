@@ -7,6 +7,8 @@ import sys
 from functools import lru_cache
 from pathlib import Path
 
+from check_ui_actions import verify_actions
+
 PLATFORMS = {'android': 'app/src', 'harmony': 'harmony/entry/src/main/ets'}
 # Keep strings intact: URLs and widget paths may contain comment punctuation.
 LEXEMES = re.compile(r'''"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|//[^\n]*|/\*[\s\S]*?\*/''')
@@ -114,11 +116,13 @@ def main():
     catalog = json.loads((design / 'layout-v2.json').read_text())
     contract = json.loads((design / 'parity/presentations.json').read_text())
     errors = verify(args.root, args.platform, catalog, contract)
+    actions = json.loads((design / 'parity/actions.json').read_text())
+    errors.extend(verify_actions(args.root, args.platform, contract, actions))
     if errors:
         print('\n'.join(errors), file=sys.stderr)
         return 1
     print(f"{args.platform}: {len(contract['scenes'])} scenes, {len(contract['additional'])} additional entries, "
-          f"{len(contract['owners'][args.platform])} ownership rules verified in source")
+          f"{len(contract['owners'][args.platform])} ownership rules and {len(actions['actions'])} product actions verified in source")
     return 0
 
 

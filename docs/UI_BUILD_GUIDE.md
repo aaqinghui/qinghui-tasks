@@ -18,6 +18,14 @@
 
 **验收**　构建会核对场景登记、生产调用点与少数关键宿主的归属。功能验收另取同一份数据，从两个来源走一次目标动作及返回；可交互动画在手指按住和回拖时观察，自动动画保留起始、中间与结束画面。记录里把源码接线、行为实测与尚待观察的项分别标出。一批功能集中验证一次。
 
+### 从已调好的安卓动作接入表单
+
+从同一份安卓试用代码打开入口、回调、状态分支和最终宿主。把动作登记在 [actions.json](../design/parity/actions.json)，每个平台按顺序写生产文件、函数、可选的分支或回调范围以及必须执行的调用。场景自身入口写 `sceneRoot`，构建同时比对场景呈现和动作终点。例如「清单 → 模板库」走整页；「同一清单 → 保存为模板」在当前清单弹出居中表单。两条动作分别登记。Android 的路径从 `app/src/main/java/com/qinghui/tasks/` 起算，鸿蒙从 `harmony/entry/src/main/ets/` 起算。
+
+鸿蒙可编辑表单复用 `QhFormHost`。居中表单传 `presentation: 'dialog'`，短表单底部面板传 `presentation: 'sheet'`。业务组件持有草稿、校验和保存回调，通过 `body: () => { this.fields() }` 传内容。普通表单用宿主的标题和主次操作；有独立工具栏、键盘布局或可变高度的面板可传 `customPanel: true`。最上层先处理返回，关闭回实际触发器。只读详情沿用 `QhContentDialog`；跟手阅读面板由 `QhTaskDetailSheet` 驱动。
+
+集中回归从同一初始状态操作。表单至少验证取消保留原值、保存只执行一次、最内层返回、从两个来源打开。直接拖动增加按住和回拖断言。新页面至少登记一个生产动作；仅有展示或仍沿用场景级检查的既有入口列在 sceneOnly。两端构建检查已登记动作以及鸿蒙生产表单的调用者；设备证据另记实际验证的用户路径。
+
 ## 1. 先选页面，再选控件
 
 | 用户要做的事 | 优先采用 | 开工前要决定 |
@@ -68,7 +76,7 @@ iOS 的[现有编辑页](../ios/QinghuiTasks/Sources/QinghuiTasksApp/TaskEditorV
 | 打开可滚动的只读详情，或编辑几个有关字段 | `QhAlertDialog` 提供正文，外部事件统一由 `ExternalCalendarPageHost` 展示 | `QhContentDialog` 提供正文槽和底部动作，外部事件由 `Index` 调用 `QhExternalEventDialog`，订阅表单用 `ExternalCalendarCreateDialog` | 列表和搜索把同一记录交给公共入口。关闭时回原列表项或原查询，较长正文独立滚动。 |
 | 选日期或时间 | `QhPickers.kt` 的 `QhDatePickerDialog`、`QhTimePickerDialog` | `QhPickers.ets` 中的同名组件 | 传已有值，只在确认后写回。取消回到原字段。 |
 | 短操作反馈、忙碌中 | `QhFeedback.kt` 的 `QhSnackbar`，`QhSnackbar.kt` 的 `QhSnackbarHost`。`QhProgress.kt` 的 `QhCircularProgressIndicator` | `QhFeedback.ets` 的 `QhSnackbar`，`QhPrimitives.ets` 的 `QhProgress` | 正在提交时防止重复触发。结果可撤销时，把对应操作接到提示上。 |
-| 自定义表单底部面板 | `QhFeedback.kt` 的 `QhSheetSurface` 提供外观和内容槽，呈现、返回和键盘由宿主处理 | `QhFeedback.ets` 的 `QhBottomSheet` 内置固定录入内容。有草稿的管理表单可参考 `ManagementEditorSheet.ets`，遮罩直接复用 `QhModalBackdrop` | 新表单若需要任意内容和底部操作，先确认宿主能否承载。通用内容槽仍是库缺口。 |
+| 自定义表单底部面板 | `QhFeedback.kt` 的 `QhSheetSurface` 提供外观和内容槽，呈现、返回和键盘由宿主处理 | `QhFormHost.ets` 的 `QhFormHost` 提供内容槽、主次动作和模态返回，支持底部与居中形式 | 选择安卓相同动作的实际宿主。在业务组件内保管草稿，复用宿主遮罩与转场。 |
 
 **点击与滑动也随组件复用。** 按钮交给现有组件处理按压、松手和禁用。长列表交给平台滚动容器，子页交给对应导航宿主，返回时恢复原行位置。只有新增直接拖动的对象才另定拖动轴、边界和松手落点，并观察手指按住时的画面。
 
