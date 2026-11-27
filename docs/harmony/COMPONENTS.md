@@ -400,6 +400,8 @@ M7 证据目录为 `docs/harmony/evidence/tasks-meta/`，覆盖未来页浅色/�
 
 带固定操作区的长表单使用 `QhFormLayout` 的纵向 Flex。页头与操作区保留固有尺寸，正文超过面板上限后收缩为滚动区，短表单仍随内容取高。使用 `--cases context-filter-overflow` 从矩阵和日历分别核对长筛选的视口、操作按钮和返回。
 
+`requestQhInputFocus` 用于用户主动开始输入。`requestQhFocus` 用于恢复来源焦点。用 `--cases checklist-editor-input checklist-quick-input` 从两个入口添加待办，直接输入到新行，再核对应用与取消。
+
 本节对应共享目录 `design/layout-v2.json` 的 38 个场景和 24 个页面作用域。区块名用于外观编辑器，生产页面继续读取实际日期、数量和数据。每个原生入口使用所属页面的作用域。实际走查和其余源码核对见[本批证据](evidence/appearance-v2/README.md)。
 
 | 场景与所属页面 | 原生入口与区块行为 | 核对类型 |

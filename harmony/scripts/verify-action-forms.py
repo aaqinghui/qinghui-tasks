@@ -566,6 +566,65 @@ def draft_handoff(w):
     w.absent('task-detail-panel')
 
 
+def checklist_panel(w):
+    footer = w.wait('添加待办')
+    panels = [row for row in w.cached_rows if 'qh-sheet-panel' in w.labels(row)
+              and footer['hierarchy'].startswith(row.get('hierarchy', '') + ',')]
+    assert len(panels) == 1, 'checklist footer must belong to one sheet'
+    return panels[0]
+
+
+def checklist_transaction(w, quick=False):
+    route = 'quick' if quick else 'editor'
+    item = 'QhQuickChecklistFixture' if quick else 'QhChecklistFixture'
+    trigger = 'quick-tool-checklist' if quick else 'editor-tool-checklist'
+    w.drawer(PROJECT)
+    if quick:
+        open_quick(w)
+    else:
+        w.tap(TASK)
+    w.tap(trigger, '待办')
+    w.checkpoint(f'checklist-{route}-open', '添加待办')
+    panel_bounds = w.box(checklist_panel(w))
+    _, viewport_height = w.viewport(w.cached_rows)
+    assert panel_bounds[3] > viewport_height * .88 and panel_bounds[3] - panel_bounds[1] < viewport_height * .65, (
+        'empty checklist must stay compact at bottom', panel_bounds, viewport_height
+    )
+    w.tap('添加待办')
+    # Type without tapping the new row to catch regressions in automatic focus.
+    w.device.input('text', item)
+    rows = w.refresh()
+    assert any(row.get('type') == 'TextInput' and row.get('id', '').startswith('checklist-entry-')
+               and item in w.labels(row) for row in rows), 'new checklist input did not accept typing'
+    w.checkpoint(f'checklist-{route}-auto-input', item)
+    done = w.find(rows, ('完成待办编辑',))
+    if not done:
+        panel = checklist_panel(w)
+        inner = [row for row in rows if row.get('hierarchy', '').startswith(panel['hierarchy'] + ',')]
+        title = w.find(inner, ('待办',))
+        assert title, 'checklist heading is not visible'
+        heading_row = title['hierarchy'].rsplit(',', 1)[0]
+        controls = [row for row in inner if row.get('clickable') == 'true'
+                    and row['hierarchy'].rsplit(',', 1)[0] == heading_row and w.box(row)[0] >= w.box(title)[2]]
+        assert len(controls) == 2, 'checklist heading must expose close and apply'
+        done = max(controls, key=lambda row: w.box(row)[0])
+    w.press(done)
+    w.refresh()
+    w.absent('添加待办')
+    if not quick:
+        w.checkpoint('checklist-editor-applied', item)
+    w.tap(trigger, '待办')
+    w.checkpoint(f'checklist-{route}-reopen-preserves-item', item)
+    if quick:
+        w.back()
+        w.checkpoint('checklist-returned-to-quick', 'quick-add-title')
+    else:
+        w.tap('清空')
+        w.back()
+        w.checkpoint('checklist-editor-returned', item)
+    w.absent('添加待办')
+
+
 def list_isolation(w):
     first, second = LIST_FIXTURES
     failures = []
@@ -651,6 +710,8 @@ def context_filter_overflow(w):
 
 CASES = {'settings': settings, 'management': management, 'search': search, 'schedule': schedule, 'planning': planning, 'history': history, 'overlays': overlays, 'schedule-reopen': schedule_reopen, 'draft-handoff': draft_handoff}
 OPTIONAL_CASES = {
+    'checklist-editor-input': checklist_transaction,
+    'checklist-quick-input': lambda w: checklist_transaction(w, quick=True),
     'quick-scrim': quick_scrim,
     'list-isolation': list_isolation,
     'context-filter-overflow': context_filter_overflow,
