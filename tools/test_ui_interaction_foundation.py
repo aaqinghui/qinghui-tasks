@@ -1,4 +1,5 @@
 import json
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -50,6 +51,40 @@ class InteractionFoundationTest(unittest.TestCase):
                 path.write_text(json.dumps({"scene": "calendar", "platform": platform, "fixture": "same", "commit": "test",
                                             "build": "test", "device": "test", "observations": observations}))
             self.assertEqual(["held"], compare(brief, a, h))
+
+    def test_visual_comparison_checks_appearance_and_captured_size(self):
+        brief = {"scene": "date", "checkpoints": ["source"]}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "view.json").write_text("{}")
+            paths = (root / "android.json", root / "harmony.json")
+            reports = []
+            for path in paths:
+                capture = path.with_suffix(".png")
+                capture.write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + struct.pack(">II", 1170, 2532))
+                reports.append({
+                    "scene": "date", "platform": path.stem, "fixture": "same/standard/light",
+                    "commit": "test", "build": "test", "device": "test",
+                    "appearance": {"theme": "light", "fontScale": 1.0, "viewportDp": [390, 844], "framePx": [1170, 2532]},
+                    "observations": {"source": {"value": "11/26", "artifact": "view.json", "image": capture.name}},
+                })
+
+            def write_reports():
+                for path, report in zip(paths, reports):
+                    path.write_text(json.dumps(report))
+
+            write_reports()
+            self.assertEqual([], compare(brief, *paths, visual=True))
+            reports[1]["appearance"]["theme"] = "dark"
+            write_reports()
+            with self.assertRaisesRegex(ValueError, "实测主题"):
+                compare(brief, *paths, visual=True)
+            self.assertEqual([], compare(brief, *paths))
+            reports[1]["appearance"]["theme"] = "light"
+            reports[1]["appearance"]["framePx"] = [1080, 2400]
+            write_reports()
+            with self.assertRaisesRegex(ValueError, "截图尺寸"):
+                compare(brief, *paths, visual=True)
 
     def test_snapshot_drift_and_missing_native_consumers_are_independent_errors(self):
         with tempfile.TemporaryDirectory() as tmp:
