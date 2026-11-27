@@ -111,7 +111,7 @@ func (m *Manager) SyncSubscription(ctx context.Context, workspaceID, subscriptio
 			}
 			calendar.Name = firstNonBlank(fetched.Source.Name, calendar.Name, fetched.Source.RemoteID)
 			calendar.Description = fetched.Source.Description
-			calendar.Color = firstNonBlank(fetched.Source.Color, subscription.Color, "#5479D4")
+			calendar.Color = firstNonBlank(subscription.Color, fetched.Source.Color, "#5479D4")
 			calendar.ReadOnly = fetched.Source.ReadOnly
 			calendar.UpdatedAt = now
 			if err := tx.Save(&calendar).Error; err != nil {

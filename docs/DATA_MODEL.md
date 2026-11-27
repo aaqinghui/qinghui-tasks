@@ -188,6 +188,10 @@ Android 当前将同一规则与实例覆盖保存在 `tasks.repeat_json`，并�
 查询 `/external-events?from&to` 时按窗口展开。客户端在独立 SQLite 数据库
 `qinghui_external_calendars.db` 缓存订阅和最近窗口的展开结果，不把事件写入任务表。
 
+`external_subscriptions.color` 是用户在客户端编辑的来源显示色覆盖值。订阅色变化时，
+服务器同步更新所属 `external_calendars.color`，查询外部日程时再投影为
+`calendarColor`。后续刷新把订阅色优先于上游日历自带色，因此不会覆盖用户选择。
+
 CalDAV/ICS 的订阅 URL 和凭据只加密保存在服务器，使用 `QINGHUI_SECRET_KEY`
 派生的 AES-GCM 密钥；客户端永远不接收已保存密码。
 

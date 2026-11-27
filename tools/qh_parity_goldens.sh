@@ -53,6 +53,7 @@ compare \
 
 python3 - "$ROOT" "$HARMONY_ROOT" "$OUT" <<'PY'
 from pathlib import Path
+import json
 import os
 import re
 import sys
@@ -91,6 +92,10 @@ for kind in kinds:
     if label in [entry[1] for entry in entries]:
         continue
     entries.append((kind, label))
+manifest = json.loads((root / "design/icons/icons.json").read_text())
+semantic_names = {icon["semanticName"] for icon in manifest["icons"]}
+mapped_names = {label.rstrip("*") for _, label in entries if label.rstrip("*") in semantic_names}
+uncovered = len(semantic_names) - len(mapped_names)
 
 font_candidates = [
     os.environ.get("QH_FONT", ""),
@@ -187,7 +192,10 @@ def panel(dark: bool, top: int):
     muted = "#9AA3B8" if dark else "#6F778A"
     accent = "#5B7CFA"
     title = f"清辉 QhGlyph 覆盖 · {'深色' if dark else '浅色'}"
-    subtitle = f"{len(entries)} 个可见图形 · 12/46 共享语义 · 34 个 SVG 语义未覆盖"
+    subtitle = (
+        f"{len(entries)} 个可见图形 · {len(mapped_names)}/{len(semantic_names)} 共享语义 · "
+        f"{uncovered} 个 SVG 语义未覆盖"
+    )
     draw.rectangle((0, top, W, top + SECTION_H), fill=background)
     draw.text((32, top + 28), title, fill=ink, font=font(28, True))
     draw.text((32, top + 72), subtitle, fill=muted, font=font(17))
@@ -211,7 +219,7 @@ def panel(dark: bool, top: int):
     footer_y = top + SECTION_H - 38
     draw.text(
         (32, footer_y),
-        "13 个独立绘制路径；left=back 别名；right 为带杆箭头，不等同 chevron_right。",
+        f"{len(entries)} 个可见绘制入口；left=back 别名；right 为带杆箭头，不等同 chevron_right。",
         fill=muted,
         font=font(15),
     )

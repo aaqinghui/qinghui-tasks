@@ -3,7 +3,7 @@
 ## 1. 单一来源
 
 图标源文件是仓库根目录的 `design/icons/icons.json` 与 `design/icons/svg/`。
-本轮接入 46 个语义图标，全部保持：
+当前接入 49 个语义图标，全部保持：
 
 - `24 × 24` 画布；
 - `2px` 线宽；
@@ -28,7 +28,7 @@ node scripts/check-gallery.mjs
 | --- | --- |
 | `entry/src/main/resources/base/media/qh_icon_<semantic>.svg` | HarmonyOS media 资源 |
 | `components/QhIconCatalog.ets` | 语义名到 `$r('app.media.*')` 的静态映射 |
-| `data/QhIconNames.ets` | 46 个语义名、数量和源清单哈希 |
+| `data/QhIconNames.ets` | 49 个语义名、数量和源清单哈希 |
 
 页面只能通过 `QhIcon` 使用媒体资源：
 
@@ -49,8 +49,8 @@ QhIcon({
 
 | 指标 | 结果 |
 | --- | --- |
-| 共享语义图标 | `46 / 46` |
-| SVG 资源 | 46 个，与源文件逐字节一致 |
+| 共享语义图标 | `49 / 49` |
+| SVG 资源 | 49 个，与源文件逐字节一致 |
 | 页面/组件直接调用 `QhGlyph` | `0` |
 | `QhGlyph` 角色 | 仅保留旧名称到语义名的过渡包装，不再覆盖产品界面 |
 | 图标总览 | Gallery “图标”页，浅色/深色/200% 字体均有证据 |

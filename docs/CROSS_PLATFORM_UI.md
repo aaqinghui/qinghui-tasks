@@ -2,6 +2,8 @@
 
 [生产接线目录](../design/parity/presentations.json)把外观场景与两端真实调用点相连。[组件选用指南](UI_BUILD_GUIDE.md#新页面从入口搭起)定义业务对象、公共宿主和平台动效各自负责什么。外观预览、源码接线与设备上验过的行为分别登记。
 
+设置、完成归档和日历本轮的根因复盘见[2026-11-28 跨端偏差复盘](UI_PARITY_REVIEW_2026-11-28.md)。
+
 
 布局、按钮、卡片与弹窗的设计稿见[界面设计手册](../design/ui-guide.html)和[全局布局 v2 交互稿](../design/layout-preview-v2.html)。派单引用同一版设计，新增页面登记到[页面与控件目录](../design/layout-v2.json)。
 新页面按动作查各端真实组件、确认调用方式或判断是否补库，见[新页面设计与组件选用指南](UI_BUILD_GUIDE.md)。下文使用跨端契约名，平台调用名按指南查找。设计时按[文案、层级与弹出操作](DESIGN.md#ui-copy-and-interaction)审视首要动作与必要提示。
@@ -94,12 +96,13 @@ docs/
 | --- | --- | --- |
 | `QhButton` | default/pressed/disabled/loading | 主按钮、次按钮、文字按钮、危险按钮 |
 | `QhIconButton` | default/pressed/disabled | 最小触控区 48 |
+| `QhSettingsSectionTitle` / `QhSettingsSurface` / `QhSettingsActionRow` / `QhSettingsChoiceGrid` | default/pressed/disabled/currentValue/selected | 设置分区、设置卡、入口行和等权选项；入口列数由共享交互规则计算，等权选项统一 36 可见高与 48 触控高 |
 | `QhCheckbox` | unchecked/checked/indeterminate/disabled | 圆形任务完成框，禁止矩形 ripple |
 | `QhSwitch` | on/off/disabled | 设置页使用 |
-| `QhChip` | default/selected/pressed | 筛选、分类、优先级 |
-| `QhTextField` | default/focused/error/disabled | 自绘容器，内部使用平台文本输入 |
+| `QhChip` | default/selected/pressed | 筛选、分类、优先级、单选和前置色样；单选未选项透明 |
+| `QhTextField` | default/focused/error/disabled/in-field-label | 自绘容器，内部使用平台文本输入；设置与同步字段把标签放进容器 |
 | `QhSheet` | opening/open/closing | 底部快速录入和筛选面板 |
-| `QhDialog` | open/confirm/danger | 删除、切换账号、冲突处理 |
+| `QhDialog` / `QhFormHost` / `QhContentDialog` | waiting/open/submitting/confirm/danger | 表单、只读详情、选择与确认；没有次动作时省略按钮，不渲染空位 |
 | `QhMenu` | action/choice/submenu/disabled | 在触发按钮旁展示短菜单，读出当前值 |
 | `QhToast` / `QhSnackbar` | info/success/error/action | 完成撤销和同步反馈 |
 
@@ -149,6 +152,15 @@ JSON 顶层 `version: 2`，其余字段可省略。`preset` 取 `calm` 或 `comp
 - 设置中用「所选日期」「后续日程」「已安排」等区块名。页面标题中的具体日期、星期和任务数量随当前数据变化。例如日程列表沿用首份主题文件中的 `thursday`、`friday` 两个键，分别对应所选日期和其后的日程，后一组内按日期排序。搜索结果保留任务、清单、标签三个入口，主题排序只能调整它所声明的分组。
 - [稳定键、中文名称、两套默认值和可导入样例](../design/layout-v2.json)与交互稿对应。输入有未知版本、键、值或重复／缺失区块时，在当前预览报错并保留上一份已应用配置。单次导入上限 64 KiB。可导入第一版评审稿的六个 `:root` 变量，分别对应强调色、卡片／按钮／面板圆角、行密度、普通行分隔。解析声明数据，不执行 HTML、脚本或远程资源。
 - 新页面在目录登记场景和所属页面，填入可调整的内容区块和固定操作。新组件登记角色或复用已有角色。平台文档列出实际入口、消费这些值的原生组件，以及系统绘制的例外。回归至少核对切换整套布局、仅覆盖一页、恢复继承和重启后的效果。
+
+### 设置、日历和历史记录的共同基线
+
+- 设置中的等权选项读取 `QhSettingsChoiceGrid` 或同一 `QhChip(singleChoice)` 状态。显示模式、字体大小、品牌配色和月历选项使用等宽网格；未选项透明，选中项使用品牌浅底，品牌色样由共享前置色样能力绘制。
+- 带内嵌标签的字段使用 `QhTextField(labelInside: true)`。字段外不重复标题，信息按钮只解释 Android 已存在的操作说明。账号身份卡、账号动作行、服务器与自动同步卡和同步摘要分开排列，切换与退出都从左侧开始。
+- 同步成功摘要由同步结果生成并持久化，例如“同步完成：服务器拉取 N、推送 N”。账号页重新打开时先恢复已存会话和摘要，再执行网络校验；页面不显示 revision 小字，也不在信息弹窗渲染空按钮。
+- 已完成归档的“本周/更早”只调用 `QhInteractionRules.completedInCurrentWeek`。周起点、时区与完成时间回退由这条共享规则统一。
+- 日历的日、三日和周时间轴共用同一任务时长窗口。列表使用日期卡，日期和计数同组；列表、页头的待完成数量包含外部日程。年视图使用 3×4 月份布局，二级安排按钮读取主题 secondary 色。
+- 外部日历订阅通过每行编辑入口修改来源色。保存后服务器更新订阅及子日历，客户端刷新订阅缓存和窗口事件；颜色不写回任务领域。
 
 两端使用同一组[继承、排布与错误恢复样例](../design/parity/layout-v2-cases.json)。例如编辑页按钮圆角为 20，模板页继承全局按钮的 12；两端导出再导入应得到相同的有效值。
 

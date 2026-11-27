@@ -258,6 +258,20 @@
       "status": "svg"
     },
     {
+      "semanticName": "visibility",
+      "file": "svg/visibility.svg",
+      "materialNames": ["visibility"],
+      "usage": ["密码和令牌显示"],
+      "status": "svg"
+    },
+    {
+      "semanticName": "visibility_off",
+      "file": "svg/visibility_off.svg",
+      "materialNames": ["visibility_off"],
+      "usage": ["密码和令牌隐藏"],
+      "status": "svg"
+    },
+    {
       "semanticName": "chevron_down",
       "file": "svg/chevron_down.svg",
       "materialNames": ["keyboard_arrow_down"],

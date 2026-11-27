@@ -22,14 +22,14 @@
 | 分类 badge | DONE | 浅色分类 tint 填充，无边框；Gallery 与实页共用 |
 | 编辑器控件语言 | DONE | 顶部图标工具位、48 高日期/时间 pill、完成 checkbox |
 | Gallery 壳 | DONE | 独立 `GalleryAbility`；无底栏/品牌 hero/产品顶栏，按 01–07 组件目录重排 |
-| 共享 SVG 图标 | DONE | 46/46 语义资源，统一 `QhIcon`；页面 `QhGlyph` 临时覆盖 0 |
+| 共享 SVG 图标 | DONE | 49/49 语义资源，统一 `QhIcon`；页面 `QhGlyph` 临时覆盖 0 |
 
 ## P2
 
 | 项 | 状态 | 行动 |
 | --- | --- | --- |
 | 空态语义图标 | DONE | `QhEmptyState` 支持 `iconKind/icon/tone`；今天 today、收集箱 inbox、错误态红色 close |
-| Glyph 线宽 | DONE | 46 个共享 SVG 统一 24×24、2px、round cap/join；手绘箭头已退出页面 |
+| Glyph 线宽 | DONE | 49 个共享 SVG 统一 24×24、2px、round cap/join；手绘箭头已退出页面 |
 | 系统栏 | ALLOWED | 保留平台状态栏/导航栏/手势条 |
 | 字体栅格化 | ALLOWED | 先修 390 逻辑视口和统一字体，再接受抗锯齿差异 |
 
