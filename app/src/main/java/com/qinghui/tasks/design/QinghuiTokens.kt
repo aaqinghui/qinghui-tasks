@@ -31,6 +31,7 @@ internal object QhControl {
     val topBarHeight = 56.dp
     val bottomBarHeight = 64.dp
     val taskRowMinHeight = 56.dp
+    val taskScheduleToolMaxWidth = 132.dp
     val calendarCellMinHeight = 78.dp
     val taskCheckTouch = 40.dp
     val taskCheckInner = 21.dp

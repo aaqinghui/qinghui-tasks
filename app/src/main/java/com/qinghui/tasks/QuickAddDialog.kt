@@ -47,6 +47,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.qinghui.tasks.design.QhControl
 import com.qinghui.tasks.design.qhReadableContentColor
 import androidx.compose.ui.unit.sp
 import com.qinghui.tasks.data.*
@@ -308,7 +309,7 @@ internal fun QuickAddDialog(
                         "日程：$scheduleValue"
                     },
                     active = scheduleValue.isNotBlank(),
-                    modifier = Modifier.widthIn(max = 132.dp).testTag("quick-add-schedule"),
+                    modifier = Modifier.widthIn(max = QhControl.taskScheduleToolMaxWidth).testTag("quick-add-schedule"),
                 ) {
                     focusManager.clearFocus(force = true)
                     keyboardController?.hide()
