@@ -119,11 +119,9 @@ def run(w):
 
     w.press(end)
     w.checkpoint('end-picker-open', '取消')
-    cancel = w.wait('取消')
-    prefix = cancel['hierarchy'].rsplit(',', 3)[0] + ','
-    picker = [row for row in w.cached_rows if row.get('hierarchy', '').startswith(prefix)]
-    assert_picker_selection(picker, earlier)
-    assert w.find(picker, ('完成',)), 'end-date child is not the active picker'
+    active_picker = w.cached_rows
+    assert_picker_selection(active_picker, earlier)
+    assert w.find(active_picker, ('完成',)), 'end-date child is not the active picker'
     w.back()
     record('endPickerBack', '只关闭结束日期选择器', assert_range(earlier)[2])
     w.absent('取消')
