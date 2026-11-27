@@ -16,6 +16,7 @@ import {
   calendarMonthTasksOnDate,
   CalendarMonthData
 } from '../data/CalendarMatrixLogic';
+import { buildCalendarDayPanelRows, CalendarDayPanelRow } from '../data/CalendarDayPanelRows';
 import { CompletedTasksMode, Task, TaskCategory } from '../data/TaskModels';
 import { ExternalCalendarEvent } from '../data/ExternalCalendarModels';
 import { externalEventsForDate } from '../data/ExternalCalendarLogic';
@@ -215,6 +216,13 @@ export struct QhCalendarMonthGrid {
 
   @Computed
   get selectedExternalEvents(): ExternalCalendarEvent[] { return this.externalForDate(this.panelDate); }
+
+  @Computed
+  get panelRows(): CalendarDayPanelRow[] {
+    return buildCalendarDayPanelRows(this.panelDate, this.selectedActiveTasks, this.selectedExternalEvents,
+      this.selectedCompletedTasks,
+      this.completedMode === CompletedTasksMode.show || this.completedExpanded);
+  }
 
   @Computed
   get anchorWeekIndex(): number {
@@ -417,27 +425,6 @@ export struct QhCalendarMonthGrid {
     .id(`month-week-${index}`)
   }
 
-  @Builder
-  taskRow(task: Task) {
-    QhTaskRow({
-      onQuickActions: () => { this.onQuickActions(task); },
-      task: task,
-      categories: this.categories,
-      today: this.today,
-      dark: this.dark,
-      repeatActionLabel: !task.completed && task.repeatInstanceDate.length > 0 ? '跳过' : '',
-      onToggle: () => {
-        this.onToggleTask(task);
-      },
-      onTap: () => {
-        this.onEditTask(task);
-      },
-      onRepeatAction: () => {
-        this.onSkipTask(task);
-      }
-    })
-  }
-
   @Monitor('completedMode')
   resetCompletedExpansion(): void { this.completedExpanded = false; }
 
@@ -471,6 +458,70 @@ export struct QhCalendarMonthGrid {
     .height(48)
     .padding({ left: QhSpacing.sm, right: QhSpacing.xxs })
     .border({ width: { top: QhBorder.hairline }, color: qhColors(this.dark).line })
+  }
+
+  @Builder
+  dayPanelRow(row: RepeatItem<CalendarDayPanelRow>) {
+    ListItem() {
+      if (row.item.task !== undefined) {
+        QhTaskRow({
+          task: row.item.task,
+          categories: this.categories,
+          today: this.today,
+          dark: this.dark,
+          repeatActionLabel: !row.item.task.completed && row.item.task.repeatInstanceDate.length > 0 ? '跳过' : '',
+          onQuickActions: () => {
+            const task = row.item.task;
+            if (task !== undefined) { this.onQuickActions(task); }
+          },
+          onToggle: () => {
+            const task = row.item.task;
+            if (task !== undefined) { this.onToggleTask(task); }
+          },
+          onTap: () => {
+            const task = row.item.task;
+            if (task !== undefined) { this.onEditTask(task); }
+          },
+          onRepeatAction: () => {
+            const task = row.item.task;
+            if (task !== undefined) { this.onSkipTask(task); }
+          }
+        })
+      } else if (row.item.externalEvent !== undefined) {
+        QhExternalEventRow({
+          event: row.item.externalEvent,
+          dark: this.dark,
+          showDivider: row.item.showDivider,
+          onTap: () => {
+            const event = row.item.externalEvent;
+            if (event !== undefined) { this.onOpenExternalEvent(event); }
+          }
+        })
+      } else {
+        this.completedHeader()
+      }
+    }
+    .width('100%')
+  }
+
+  @Builder
+  dayPanelList() {
+    List() {
+      Repeat(this.panelRows)
+        .each((row: RepeatItem<CalendarDayPanelRow>) => {
+          this.dayPanelRow(row)
+        })
+        .key((row: CalendarDayPanelRow) => row.key)
+        .virtualScroll()
+    }
+    .layoutWeight(1)
+    .width('100%')
+    .id('calendar-day-task-list')
+    .maintainVisibleContentPosition(true)
+    .cachedCount(1)
+    .contentEndOffset(QhSpacing.xs)
+    .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring)
   }
 
   @Builder
@@ -534,39 +585,11 @@ export struct QhCalendarMonthGrid {
         .width('100%')
         .justifyContent(FlexAlign.Center)
       } else {
-        Scroll() {
-          Column() {
-            ForEach(this.selectedActiveTasks, (task: Task) => {
-              this.taskRow(task)
-            }, (task: Task) => `active-${task.id}-${task.completed}-${task.updatedAt}`)
-            ForEach(this.selectedExternalEvents,
-              (event: ExternalCalendarEvent, index: number) => {
-                QhExternalEventRow({
-                  event: event,
-                  dark: this.dark,
-                  showDivider: index < this.selectedExternalEvents.length - 1,
-                  onTap: () => {
-                    this.onOpenExternalEvent(event);
-                  }
-                })
-              }, (event: ExternalCalendarEvent) =>
-                `expanded-external-${event.subscriptionId}-${event.calendarId}-${event.id}`)
-            if (this.selectedCompletedTasks.length > 0) {
-              this.completedHeader()
-              if (this.completedMode === CompletedTasksMode.show || this.completedExpanded) {
-                ForEach(this.selectedCompletedTasks, (task: Task) => {
-                  this.taskRow(task)
-                }, (task: Task) => `completed-${task.id}-${task.completed}-${task.updatedAt}`)
-              }
-            }
-          }
-          .width('100%')
-        }
-        .layoutWeight(1)
-        .width('100%')
-        .align(Alignment.TopStart)
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
+        // The selected-day list is retained when details open over the calendar.
+        // A different date gets its own list, as in the Android day panel.
+        ForEach([this.panelDate], (_date: string) => {
+          this.dayPanelList()
+        }, (date: string) => date)
       }
     }
     .width('100%')
