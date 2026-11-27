@@ -9,7 +9,7 @@
       "harmony": ["QhFormHost({presentation:'dialog'", "QhDatePickerDialog(", "QhTimePickerDialog(", "QhDialog("]
     },
     "inputSheet": {
-      "android": ["Alignment.BottomCenter", "QhInputSheetWindow(", "QhBottomFormHost("],
+      "android": ["QhBottomFormHost("],
       "harmony": ["QhFormHost({presentation:'sheet'"]
     },
     "childPage": {
