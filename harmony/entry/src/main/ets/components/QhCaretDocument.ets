@@ -18,9 +18,10 @@ export struct QhCaretDocument {
       .width('100%').minLines(1).constraintSize({ minHeight: QhControl.minTouch })
       .fontSize(this.titleField ? QhType.titleLargeSize : QhType.bodyLargeSize)
       .lineHeight(this.titleField ? QhType.titleLargeLine : QhType.bodyLargeLine)
-      .fontWeight(this.titleField ? QhWeights.bold : QhWeights.regular)
+      .fontWeight(this.titleField ? QhWeights.semibold : QhWeights.regular)
       .fontColor(qhColors(this.dark).ink).placeholderColor(qhColors(this.dark).mutedStrong)
-      .backgroundColor(qhColors(this.dark).transparent).border({ width: 0 }).padding({ top: QhSpacing.xs, bottom: QhSpacing.xs })
+      .backgroundColor(qhColors(this.dark).transparent).border({ width: 0 })
+      .padding({ left: 0, right: 0, top: QhSpacing.xs, bottom: QhSpacing.xs })
       .maxLength(Math.max(this.value.length, this.limit)).defaultFocus(false).enableKeyboardOnFocus(true)
       .onEditChange((editing: boolean) => { if (editing) { this.onEdit(); } })
       .onKeyEvent((event: KeyEvent) => {

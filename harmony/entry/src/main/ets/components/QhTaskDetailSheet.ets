@@ -4,7 +4,7 @@ import { common } from '@kit.AbilityKit';
 import { FrameCallback, window } from '@kit.ArkUI';
 import { dragFraction, editSheetHeight } from '../data/DirectManipulation';
 import { QhInteractionRules } from '../interaction/QhInteractionRules';
-import { QhMotion, QhSpacing, qhColors } from '../theme/QinghuiTheme';
+import { QhMotion, qhColors, qhScrimOver } from '../theme/QinghuiTheme';
 import { qhRole } from '../theme/AppearanceTheme';
 
 class DetailRevealFrame extends FrameCallback {
@@ -31,7 +31,8 @@ export struct QhTaskDetailSheet {
   @Event onScrollable: (canScroll: boolean) => void = (canScroll: boolean) => {};
   @Local revealed: boolean = false;
   @Local available: number = 0;
-  @Local chromeHeight: number = 0;
+  @Local systemTop: number = 0;
+  @Local systemBottom: number = 0;
   @Local fraction: number = 0;
   @Local keyboardReveal: number = 0;
   private readViewport: number = 0;
@@ -41,6 +42,15 @@ export struct QhTaskDetailSheet {
   private mounted: boolean = false;
   private revealQueued: boolean = false;
   private hostWindow: window.Window | undefined = undefined;
+  private originalStatus: window.SystemBarProperties | undefined = undefined;
+  private appliedStatusColor: string = '';
+  private statusUpdatePending: boolean = false;
+  private systemInsetsChanged = (change: window.AvoidAreaOptions): void => {
+    if (change.type === window.AvoidAreaType.TYPE_SYSTEM ||
+      change.type === window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR) {
+      this.readSystemInsets();
+    }
+  };
   private willShow = (info: window.KeyboardInfo): void => {
     this.keyboardTravel = Math.max(0, this.viewportBottom - this.getUIContext().px2vp(info.endRect.top));
     if (this.editing && (info.animated === false || this.keyboardTravel === 0)) { this.keyboardReveal = 1; }
@@ -55,6 +65,12 @@ export struct QhTaskDetailSheet {
       this.hostWindow = win;
       win.on('keyboardWillShow', this.willShow);
       win.on('keyboardDidShow', this.didShow);
+      this.readSystemInsets();
+      win.on('avoidAreaChange', this.systemInsetsChanged);
+      try {
+        this.originalStatus = win.getWindowSystemBarProperties();
+        this.updateStatusBar();
+      } catch (_) { /* Only the main window exposes system bar properties. */ }
     } catch (_) { /* Window resizing still drives caret avoidance on other window types. */ }
   }
 
@@ -64,7 +80,44 @@ export struct QhTaskDetailSheet {
     if (this.hostWindow) {
       try { this.hostWindow.off('keyboardWillShow', this.willShow); } catch (_) {}
       try { this.hostWindow.off('keyboardDidShow', this.didShow); } catch (_) {}
+      try { this.hostWindow.off('avoidAreaChange', this.systemInsetsChanged); } catch (_) {}
+      if (this.originalStatus && this.appliedStatusColor) {
+        const prior = this.originalStatus;
+        this.hostWindow.setWindowSystemBarProperties({
+          statusBarColor: prior.statusBarColor,
+          statusBarContentColor: prior.statusBarContentColor,
+          enableStatusBarAnimation: prior.enableStatusBarAnimation
+        }).catch(() => {});
+      }
     }
+  }
+
+  private readSystemInsets(): void {
+    const host = this.hostWindow;
+    if (!host) { return; }
+    try {
+      const system = host.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
+      const navigation = host.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
+      const context = this.getUIContext();
+      this.systemTop = context.px2vp(system.topRect.height);
+      this.systemBottom = context.px2vp(Math.max(system.bottomRect.height, navigation.bottomRect.height));
+    } catch (_) {}
+  }
+
+  @Monitor('revealed', 'fraction', 'keyboardReveal', 'editing', 'expanded', 'expandImmediately', 'dark')
+  updateStatusBar(): void {
+    const host = this.hostWindow;
+    if (!this.mounted || !host || !this.originalStatus || this.statusUpdatePending) { return; }
+    const barColor = qhScrimOver(qhColors(this.dark).surface, this.detailScrimAlpha());
+    if (barColor === this.appliedStatusColor || (!this.revealed && !this.appliedStatusColor)) { return; }
+    this.statusUpdatePending = true;
+    this.appliedStatusColor = barColor;
+    host.setWindowSystemBarProperties({ statusBarColor: barColor, enableStatusBarAnimation: false })
+      .catch(() => { this.appliedStatusColor = ''; })
+      .finally(() => {
+        this.statusUpdatePending = false;
+        if (this.appliedStatusColor) { this.updateStatusBar(); }
+      });
   }
 
   // Start after the hidden card and mask have a measured layout.
@@ -111,13 +164,19 @@ export struct QhTaskDetailSheet {
   private startHeight: number = 0;
   private dragging: boolean = false;
 
+  private peekHandleHeight(): number {
+    return this.compactDraft ? 14 : 32;
+  }
+
   private peek(): number {
-    return Math.min(this.available * 0.78, this.chromeHeight + this.documentHeight);
+    const windowHeight = this.available + this.systemTop + this.systemBottom;
+    const cap = Math.max(0, Math.min(windowHeight * 0.78, windowHeight - this.systemTop) - this.systemBottom);
+    return Math.min(cap, this.peekHandleHeight() + this.documentHeight);
   }
 
   private heightNow(): number {
     if (this.expandImmediately || this.expanded) { return this.available; }
-    if (this.compactDraft) { return Math.min(this.available * 0.95, this.chromeHeight + this.documentHeight); }
+    if (this.compactDraft) { return Math.min(this.available * 0.95, this.peekHandleHeight() + this.documentHeight); }
     if (this.editing) { return editSheetHeight(this.available, this.readTop, this.keyboardReveal); }
     return this.peek() + this.fraction * (this.available - this.peek());
   }
@@ -141,10 +200,18 @@ export struct QhTaskDetailSheet {
     }
   }
 
+  private expansionProgress(): number {
+    if (this.expanded || this.expandImmediately) { return 1; }
+    if (this.editing && !this.compactDraft) { return Math.max(this.fraction, this.keyboardReveal); }
+    return this.fraction;
+  }
+
   private detailScrimAlpha(): number {
-    const expansion = this.expanded || this.expandImmediately ? 1 :
-      (this.editing && !this.compactDraft ? Math.max(this.fraction, this.keyboardReveal) : this.fraction);
-    return QhInteractionRules.taskDetailScrimAlpha(this.revealed ? 1 : 0, expansion);
+    return QhInteractionRules.taskDetailScrimAlpha(this.revealed ? 1 : 0, this.expansionProgress());
+  }
+
+  private currentHandleHeight(): number {
+    return this.peekHandleHeight() * (1 - this.expansionProgress());
   }
 
   build() {
@@ -153,18 +220,19 @@ export struct QhTaskDetailSheet {
         QhModalBackdrop({ dark: this.dark, fill: Color.Black, onDismiss: this.onBack })
       }.width('100%').height('100%').opacity(this.detailScrimAlpha())
       Column() {
-        Row() {
-          Row().width(36).height(4).borderRadius(2).backgroundColor(qhColors(this.dark).muted)
-        }.width('100%').height(this.compactDraft ? 14 : QhSpacing.lg).justifyContent(FlexAlign.Center)
-        .focusable(this.allowExpansion && !this.expanded && !this.expandImmediately).defaultFocus(true)
-        .onAreaChange((_old: Area, area: Area) => { this.chromeHeight = Number(area.height); })
-        .onClick(() => {
-          if (!this.allowExpansion) { return; }
-          if (this.editing) { this.keyboardReveal = 1; }
-          else if (!this.expanded && !this.expandImmediately) { this.settle(true); }
-        })
-        .accessibilityLevel(this.compactDraft || this.expanded || this.expandImmediately ? 'no' : 'auto')
-        .accessibilityText(this.editing ? '全屏编辑任务' : '全屏展开任务详情')
+        if (this.currentHandleHeight() > 0) {
+          Row() {
+            Row().width(36).height(4).borderRadius(2).backgroundColor(qhColors(this.dark).line)
+          }.width('100%').height(this.currentHandleHeight()).clip(true).justifyContent(FlexAlign.Center)
+          .focusable(this.allowExpansion && !this.expanded && !this.expandImmediately).defaultFocus(true)
+          .onClick(() => {
+            if (!this.allowExpansion) { return; }
+            if (this.editing) { this.keyboardReveal = 1; }
+            else if (!this.expanded && !this.expandImmediately) { this.settle(true); }
+          })
+          .accessibilityLevel(this.compactDraft || this.expanded || this.expandImmediately ? 'no' : 'auto')
+          .accessibilityText(this.editing ? '全屏编辑任务' : '全屏展开任务详情')
+        }
         this.content()
       }.id('task-detail-panel').width('100%').height(this.available > 0 ? this.heightNow() : '78%')
       .onAreaChange((_old: Area, area: Area) => {

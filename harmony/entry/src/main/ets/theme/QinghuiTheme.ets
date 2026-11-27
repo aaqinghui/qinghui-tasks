@@ -174,6 +174,10 @@ export function qhSwitchTrack(accent: string): string {
   return '#000000';
 }
 
+export function qhScrimOver(surface: string, alpha: number): string {
+  return mixQhColor(hexChannels(surface), '#000000', alpha);
+}
+
 function mixQhColor(base: number[], overlay: string, strength: number): string {
   const other = hexChannels(overlay);
   const ratio = Math.max(0, Math.min(1, strength));
