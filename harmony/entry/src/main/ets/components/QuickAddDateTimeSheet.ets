@@ -170,6 +170,11 @@ export struct QuickAddDateTimeSheet {
     this.showStartTimePicker = true;
   }
 
+  @Computed
+  get repeatLabel(): string {
+    return this.repeatJson.length > 0 ? repeatRuleLabel(this.repeatJson) : '';
+  }
+
   @Builder
   tab(label: string, value: string) {
     Column({ space: 5 }) {
@@ -230,7 +235,7 @@ export struct QuickAddDateTimeSheet {
   settingRow(
     icon: string,
     label: string,
-    value: string,
+    value: () => string,
     onTap: () => void,
     onClear?: () => void
   ) {
@@ -244,15 +249,15 @@ export struct QuickAddDateTimeSheet {
         .width(64)
         .fontSize(QhType.bodyMediumSize)
         .fontColor(qhColors(this.dark).ink)
-      Text(value.length > 0 ? value : '未设置')
+      Text(value() || '未设置')
         .layoutWeight(1)
         .fontSize(QhType.bodyMediumSize)
-        .fontColor(value.length > 0
+        .fontColor(value().length > 0
           ? qhColors(this.dark).primary
           : qhColors(this.dark).muted)
         .maxLines(2)
         .textAlign(TextAlign.End)
-      if (value.length > 0 && onClear !== undefined) {
+      if (value().length > 0 && onClear !== undefined) {
         QhIconButton({
           icon: 'close',
           label: `清除${label}`,
@@ -274,7 +279,7 @@ export struct QuickAddDateTimeSheet {
     .padding({ left: QhSpacing.md, right: QhSpacing.sm })
     .alignItems(VerticalAlign.Center)
     .onClick(onTap)
-    .accessibilityText(`${label}，${value.length > 0 ? value : '未设置'}`)
+    .accessibilityText(`${label}，${value() || '未设置'}`)
   }
 
   @Builder
@@ -302,7 +307,7 @@ export struct QuickAddDateTimeSheet {
         }
       })
       Column() {
-        this.settingRow('time', '时间', this.time, () => {
+        this.settingRow('time', '时间', () => this.time, () => {
           this.pickStartTime();
         }, () => {
           this.time = '';
@@ -311,7 +316,7 @@ export struct QuickAddDateTimeSheet {
           .width('100%')
           .height(QhBorder.hairline)
           .backgroundColor(qhColors(this.dark).line)
-        this.settingRow('reminder', '提醒', this.reminder, () => {
+        this.settingRow('reminder', '提醒', () => this.reminder, () => {
           this.showReminderPicker = true;
         }, () => {
           this.reminder = '';
@@ -322,7 +327,7 @@ export struct QuickAddDateTimeSheet {
           .backgroundColor(qhColors(this.dark).line)
         if (this.allowRepeat) {
           this.settingRow('repeat', '重复',
-          this.repeatJson.length > 0 ? repeatRuleLabel(this.repeatJson) : '', () => {
+          () => this.repeatLabel, () => {
           this.showRepeatSheet = true;
         }, () => {
           this.repeatJson = '';
@@ -410,7 +415,7 @@ export struct QuickAddDateTimeSheet {
         this.timeRangeCard()
       }
       .width('100%')
-      this.settingRow('calendar', '结束日期', this.endDate, () => { this.datePickerTarget = 'end'; })
+      this.settingRow('calendar', '结束日期', () => this.endDate, () => { this.datePickerTarget = 'end'; })
       if (!this.valid()) {
         Text('结束须晚于开始')
           .fontSize(QhType.bodySmallSize)
@@ -440,7 +445,7 @@ export struct QuickAddDateTimeSheet {
       .borderRadius(qhRole(this.appearancePage, 'card').radius)
       .alignItems(VerticalAlign.Center)
       Column() {
-        this.settingRow('reminder', '提醒', this.reminder, () => {
+        this.settingRow('reminder', '提醒', () => this.reminder, () => {
           this.showReminderPicker = true;
         }, () => {
           this.reminder = '';
@@ -451,7 +456,7 @@ export struct QuickAddDateTimeSheet {
           .backgroundColor(qhColors(this.dark).line)
         if (this.allowRepeat) {
           this.settingRow('repeat', '重复',
-          this.repeatJson.length > 0 ? repeatRuleLabel(this.repeatJson) : '', () => {
+          () => this.repeatLabel, () => {
           this.showRepeatSheet = true;
         }, () => {
           this.repeatJson = '';

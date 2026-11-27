@@ -158,14 +158,14 @@ export struct SettingsPlaceholderPage {
   }
 
   @Builder
-  choicePill(label: string, selected: boolean, checked: boolean, onTap: () => void) {
-    QhChip({ label: (checked && selected ? '✓  ' : '') + label, selected: selected,
+  choicePill(label: string, selected: () => boolean, checked: boolean, onTap: () => void) {
+    QhChip({ label: (checked && selected() ? '✓  ' : '') + label, selected: selected(),
       dark: this.dark, onTap: onTap })
       .margin({ right: QhSpacing.xs, bottom: QhSpacing.xxs })
   }
 
   @Builder
-  optionRow(title: string, description: string, selected: boolean, onTap: () => void) {
+  optionRow(title: string, description: string, selected: () => boolean, onTap: () => void) {
     Row({ space: QhSpacing.xs }) {
       Column({ space: 1 }) {
         Text(title)
@@ -188,10 +188,10 @@ export struct SettingsPlaceholderPage {
           .height(20)
           .borderRadius(qhRole('settings', 'radio').radius)
           .border({
-            width: selected ? 2 : 1.5,
-            color: selected ? qhRoleColors(this.dark, 'settings', 'radio').primary : qhColors(this.dark).line
+            width: selected() ? 2 : 1.5,
+            color: selected() ? qhRoleColors(this.dark, 'settings', 'radio').primary : qhColors(this.dark).line
           })
-        if (selected) {
+        if (selected()) {
           Row()
             .width(10)
             .height(10)
@@ -206,7 +206,7 @@ export struct SettingsPlaceholderPage {
     .padding({ left: QhSpacing.xs, right: 0, top: 2, bottom: 2 })
     .focusable(true)
     .onClick(onTap)
-    .accessibilityText(`${title}，${selected ? '已选中' : '未选中'}`)
+    .accessibilityText(`${title}，${selected() ? '已选中' : '未选中'}`)
   }
 
   @Builder
@@ -253,7 +253,7 @@ export struct SettingsPlaceholderPage {
         Flex({ wrap: FlexWrap.Wrap }) {
           this.choicePill(
             this.themeLabel(ThemeMode.system),
-            this.themeMode === ThemeMode.system,
+            () => this.themeMode === ThemeMode.system,
             true,
             () => {
               this.onThemeModeChange(ThemeMode.system);
@@ -261,7 +261,7 @@ export struct SettingsPlaceholderPage {
           )
           this.choicePill(
             this.themeLabel(ThemeMode.light),
-            this.themeMode === ThemeMode.light,
+            () => this.themeMode === ThemeMode.light,
             true,
             () => {
               this.onThemeModeChange(ThemeMode.light);
@@ -269,7 +269,7 @@ export struct SettingsPlaceholderPage {
           )
           this.choicePill(
             this.themeLabel(ThemeMode.dark),
-            this.themeMode === ThemeMode.dark,
+            () => this.themeMode === ThemeMode.dark,
             true,
             () => {
               this.onThemeModeChange(ThemeMode.dark);
@@ -298,7 +298,7 @@ export struct SettingsPlaceholderPage {
           ForEach(AppTextSize.values(), (size: string) => {
             this.choicePill(
               this.textSizeLabel(size),
-              this.appTextSize === size,
+              () => this.appTextSize === size,
               false,
               () => {
                 this.onAppTextSizeChange(size);
@@ -456,7 +456,7 @@ export struct SettingsPlaceholderPage {
           ForEach([3, 4, 5, 6], (value: number) => {
             this.choicePill(
               `${value} 项`,
-              this.calendarMaxTasks === value,
+              () => this.calendarMaxTasks === value,
               false,
               () => {
                 this.onCalendarMaxTasksChange(value);
@@ -483,7 +483,7 @@ export struct SettingsPlaceholderPage {
           ForEach([4, 6, 8, 10, 12, 16], (value: number) => {
             this.choicePill(
               `${value} 字`,
-              this.calendarTitleChars === value,
+              () => this.calendarTitleChars === value,
               false,
               () => {
                 this.onCalendarTitleCharsChange(value);
@@ -510,7 +510,7 @@ export struct SettingsPlaceholderPage {
           ForEach(CalendarTaskTextSize.values(), (value: string) => {
             this.choicePill(
               this.calendarTextSizeLabel(value),
-              this.calendarTaskTextSize === value,
+              () => this.calendarTaskTextSize === value,
               false,
               () => {
                 this.onCalendarTaskTextSizeChange(value);
@@ -663,7 +663,7 @@ export struct SettingsPlaceholderPage {
           this.optionRow(
             this.completedLabel(mode),
             this.completedDescription(mode),
-            this.completedMode === mode,
+            () => this.completedMode === mode,
             () => {
               this.onCompletedModeChange(mode);
             }

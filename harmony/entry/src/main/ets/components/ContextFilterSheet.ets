@@ -99,12 +99,12 @@ export struct ContextFilterSheet {
   }
 
   @Builder
-  choiceChip(label: string, selected: boolean, onTap: () => void) {
+  choiceChip(label: string, selected: () => boolean, onTap: () => void) {
     if (this.rows()) {
-      QhChip({ label: label, selected: selected, dark: this.dark, outlined: true, onTap: onTap })
+      QhChip({ label: label, selected: selected(), dark: this.dark, outlined: true, onTap: onTap })
         .margin({ bottom: QhSpacing.xxs })
     } else {
-      QhFilterChip({ label: label, selected: selected, dark: this.dark, onTap: onTap })
+      QhFilterChip({ label: label, selected: selected(), dark: this.dark, onTap: onTap })
         .margin({ right: QhSpacing.xs, bottom: QhSpacing.xs })
     }
   }
@@ -114,13 +114,13 @@ export struct ContextFilterSheet {
     Column({ space: QhSpacing.xxs }) {
       this.sectionTitle('来源/分类')
       Flex({ wrap: FlexWrap.Wrap }) {
-        this.choiceChip('全部来源', this.categoryIds.length === 0, () => {
+        this.choiceChip('全部来源', () => this.categoryIds.length === 0, () => {
           this.categoryIds = [];
         })
         ForEach(this.categories, (category: TaskCategory) => {
           this.choiceChip(
             category.name,
-            this.categoryIds.indexOf(category.id) >= 0,
+            () => this.categoryIds.indexOf(category.id) >= 0,
             () => {
               this.toggleCategory(category.id);
             }
@@ -138,13 +138,13 @@ export struct ContextFilterSheet {
     Column({ space: QhSpacing.xxs }) {
       this.sectionTitle('清单')
       Flex({ wrap: FlexWrap.Wrap }) {
-        this.choiceChip('全部清单', this.projectId === 'all', () => {
+        this.choiceChip('全部清单', () => this.projectId === 'all', () => {
           this.projectId = 'all';
         })
         ForEach(this.projects, (project: TaskProject) => {
           this.choiceChip(
             project.archived ? `${project.name}（已归档）` : project.name,
-            this.projectId === project.id,
+            () => this.projectId === project.id,
             () => {
               this.projectId = project.id;
             }
@@ -162,13 +162,13 @@ export struct ContextFilterSheet {
     Column({ space: QhSpacing.xxs }) {
       this.sectionTitle('标签')
       Flex({ wrap: FlexWrap.Wrap }) {
-        this.choiceChip('全部标签', this.tagId === 'all', () => {
+        this.choiceChip('全部标签', () => this.tagId === 'all', () => {
           this.tagId = 'all';
         })
         ForEach(this.tags, (tag: TaskTag) => {
           this.choiceChip(
             `#${tag.name}`,
-            this.tagId === tag.id,
+            () => this.tagId === tag.id,
             () => {
               this.tagId = tag.id;
             }
@@ -186,9 +186,9 @@ export struct ContextFilterSheet {
     Column({ space: QhSpacing.xxs }) {
       this.sectionTitle('优先级')
       Flex({ wrap: FlexWrap.Wrap }) {
-        this.choiceChip('全部优先级', this.priority === 'all', () => { this.priority = 'all'; })
+        this.choiceChip('全部优先级', () => this.priority === 'all', () => { this.priority = 'all'; })
         ForEach([TaskPriority.high, TaskPriority.medium, TaskPriority.low, TaskPriority.none], (priority: string) => {
-          this.choiceChip(TaskPriority.label(priority), this.priority === priority, () => { this.priority = priority; })
+          this.choiceChip(TaskPriority.label(priority), () => this.priority === priority, () => { this.priority = priority; })
         }, (priority: string) => priority)
       }
       .width('100%')

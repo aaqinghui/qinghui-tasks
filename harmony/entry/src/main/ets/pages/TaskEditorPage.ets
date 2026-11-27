@@ -732,14 +732,14 @@ export struct TaskEditorPage {
   }
 
   @Builder
-  advancedSelectRow(label: string, value: string, onTap: () => void) {
+  advancedSelectRow(label: string, value: () => string, onTap: () => void) {
     Row({ space: QhSpacing.sm }) {
       Text(label)
         .width(72)
         .fontSize(QhType.bodyMediumSize)
         .lineHeight(QhType.bodyMediumLine)
         .fontColor(qhColors(this.dark).mutedStrong)
-      Text(value)
+      Text(value())
         .layoutWeight(1)
         .fontSize(QhType.bodyMediumSize)
         .lineHeight(QhType.bodyMediumLine)
@@ -750,7 +750,7 @@ export struct TaskEditorPage {
     .constraintSize({ minHeight: 48 })
     .alignItems(VerticalAlign.Center)
     .onClick(onTap)
-    .accessibilityText(`${label}，${value}`)
+    .accessibilityText(`${label}，${value()}`)
   }
 
   private choiceItems(labels: string[], selected: number, select: (index: number) => void): QhMenuItem[] {
@@ -768,10 +768,10 @@ export struct TaskEditorPage {
           anchored: true, dark: this.dark, open: this.showCategoryPicker,
           items: this.choiceItems(this.categoryOptions(), this.categoryIndex(), (index: number) => { this.categoryId = this.categories[index].id; }),
           onVisibilityChange: (open: boolean) => { this.showCategoryPicker = open; } })
-        this.advancedSelectRow('截止日', this.deadlineDate || '未设置', () => { this.showDeadlinePicker = true; })
+        this.advancedSelectRow('截止日', () => this.deadlineDate || '未设置', () => { this.showDeadlinePicker = true; })
         if (this.deadlineDate) { QhTextButton({ label: '清除截止日', dark: this.dark,
           onTap: () => { this.deadlineDate = ''; this.notifyDirty(); } }) }
-        this.advancedSelectRow('提醒', this.reminderTimes.length > 1 ? `${this.reminderTimes.length} 个提醒` : (this.reminderTimes[0] || '无'),
+        this.advancedSelectRow('提醒', () => this.reminderTimes.length > 1 ? `${this.reminderTimes.length} 个提醒` : (this.reminderTimes[0] || '无'),
           () => { this.showReminders = true; })
         if (this.task.parentId || this.task.kanbanStatus || this.task.url) {
           Text('关联信息').fontColor(qhColors(this.dark).mutedStrong)
@@ -790,7 +790,7 @@ export struct TaskEditorPage {
                 this.completed = this.kanbanStatus === BOARD_COMPLETED;
               }), onVisibilityChange: (open: boolean) => { this.showKanbanPicker = open; } })
           }
-          if (this.task.url) { this.advancedSelectRow('网页链接', this.url ? '编辑链接' : '未设置',
+          if (this.task.url) { this.advancedSelectRow('网页链接', () => this.url ? '编辑链接' : '未设置',
             () => { this.linkDraft = this.url; this.showLink = true; }) }
         }
         if (!this.newDraft) {
