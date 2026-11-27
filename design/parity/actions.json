@@ -265,7 +265,7 @@
       "presentation": "inputSheet",
       "android": [
         ["QuickAddDialog.kt#QuickAddDialog", "if (showChecklistEditor) {", "QuickChecklistSheet("],
-        ["QuickChecklistSheet.kt#QuickChecklistSheet", "contentAlignment = Alignment.BottomCenter"]
+        ["QuickChecklistSheet.kt#QuickChecklistSheet", "QhBottomFormHost("]
       ],
       "harmony": [
         ["components/TaskQuickAddSheet.ets#TaskQuickAddSheet.build", "if (this.showChecklistEditor) {", "QhChecklistSheet("],
@@ -279,7 +279,7 @@
       "presentation": "inputSheet",
       "android": [
         ["QhTaskEditor.kt#QhTaskEditor", "if (showChecklistEditor) {", "QuickChecklistSheet("],
-        ["QuickChecklistSheet.kt#QuickChecklistSheet", "contentAlignment = Alignment.BottomCenter"]
+        ["QuickChecklistSheet.kt#QuickChecklistSheet", "QhBottomFormHost("]
       ],
       "harmony": [
         ["pages/TaskEditorPage.ets#TaskEditorPage.build", "if (this.showChecklist) {", "QhChecklistSheet("],
@@ -321,7 +321,7 @@
       "presentation": "inputSheet",
       "android": [
         ["MainActivity.kt#QinghuiApp", "TaskQuickActionsSheet("],
-        ["TaskQuickActionsSheet.kt#TaskQuickActionsSheet", "contentAlignment = Alignment.BottomCenter"]
+        ["TaskQuickActionsSheet.kt#TaskQuickActionsSheet", "QhBottomFormHost("]
       ],
       "harmony": [
         ["pages/Index.ets#Index.quickActions", "TaskQuickActionsSheet("],
@@ -591,7 +591,7 @@
       "android": [
         ["CompletedTasksArchiveScreen.kt#CompletedTasksArchiveScreen", "onQuickActions ="],
         ["MainActivity.kt#QinghuiApp", "TaskQuickActionsSheet("],
-        ["TaskQuickActionsSheet.kt#TaskQuickActionsSheet", "contentAlignment = Alignment.BottomCenter"]
+        ["TaskQuickActionsSheet.kt#TaskQuickActionsSheet", "QhBottomFormHost("]
       ],
       "harmony": [
         ["pages/CompletedArchivePage.ets#CompletedArchivePage.completedGroup", "onQuickActions:"],
