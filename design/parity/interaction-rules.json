@@ -13,6 +13,10 @@
   "consumers": {
     "android": [
       [
+        "QhTaskDetailSheet.kt#QhTaskDetailSheet",
+        "QhInteractionRules.taskDetailScrimAlpha(reveal.value, progress)"
+      ],
+      [
         "QuickDateTimeSheet.kt#QuickDateTimeSheet",
         "QhInteractionRules.scheduleEndAfterStart(",
         "QhInteractionRules.scheduleRangeAllowed(",
@@ -34,6 +38,14 @@
       ]
     ],
     "harmony": [
+      [
+        "components/QhTaskDetailSheet.ets#QhTaskDetailSheet.detailScrimAlpha",
+        "QhInteractionRules.taskDetailScrimAlpha("
+      ],
+      [
+        "components/QhTaskDetailSheet.ets#QhTaskDetailSheet.build",
+        ".opacity(this.detailScrimAlpha())"
+      ],
       [
         "components/QuickAddDateTimeSheet.ets#QuickAddDateTimeSheet.selectStartDate",
         "QhInteractionRules.scheduleEndAfterStart("
