@@ -209,3 +209,44 @@ func TestProjectBoardAcrossMetadataAndOrganizer(t *testing.T) {
 		t.Fatalf("reset board: %v, inbox: %d", ids, inbox)
 	}
 }
+
+func TestCategoryRoundTripAcrossDevices(t *testing.T) {
+	s, done := newTestAPI(t)
+	defer done()
+	android := planningCaller{t, s.Client(), s.URL, nil}
+	login := android.call("POST", "/v1/auth/login", map[string]string{"email": "test@example.com", "password": "secret123", "deviceName": "test-harmony"}, 200)
+	harmony := planningCaller{t, s.Client(), s.URL, map[string]string{"Authorization": "Bearer " + login["token"].(string)}}
+	data := map[string]any{"name": "合成分类", "color": "#4477AA", "icon": "📖", "deleted": false}
+	id := "synthetic-category"
+	write := android.put("category", id, "category-create-android", 0, data, 200)
+	if retry := android.put("category", id, "category-create-android", 0, data, 200); !reflect.DeepEqual(write, retry) {
+		t.Fatal("retry changed receipt")
+	}
+	metadata := harmony.call("GET", "/v1/metadata", nil, 200)
+	has := func(rows []any, id string) bool {
+		for _, r := range rows {
+			if r.(map[string]any)["id"] == id {
+				return true
+			}
+		}
+		return false
+	}
+	if metadata["categoryWrites"] != true || !has(arr(metadata, "categories"), id) {
+		t.Fatal("new category absent on second device")
+	}
+	data["name"] = "鸿蒙改名"
+	harmony.put("category", id, "category-rename-harmony", 1, data, 200)
+	android.put("category", id, "category-stale-write", 1, data, 409)
+	other := android.call("POST", "/v1/auth/register", map[string]string{"email": "category-b@example.test", "password": "synthetic-beta-password"}, 201)
+	isolated := planningCaller{t, s.Client(), s.URL, map[string]string{"Authorization": "Bearer " + other["token"].(string)}}
+	if has(arr(isolated.call("GET", "/v1/metadata", nil, 200), "categories"), id) {
+		t.Fatal("workspace leak")
+	}
+	isolated.put("category", id, "unknown-category-other", 2, data, 404)
+	data["deleted"] = true
+	harmony.put("category", id, "category-delete-on-b", 2, data, 200)
+	metadata = android.call("GET", "/v1/metadata", nil, 200)
+	if has(arr(metadata, "categories"), id) || !has(arr(metadata, "categoryTombstones"), id) {
+		t.Fatal("deletion failed to propagate")
+	}
+}

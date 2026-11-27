@@ -58,16 +58,23 @@ func (s *Server) metadataPayload(tx *gorm.DB, workspace store.Workspace) (map[st
 		})
 	}
 	var categories []store.Category
-	if err := tx.Where("workspace_id = ? AND deleted_at IS NULL", workspace.ID).
+	if err := tx.Where("workspace_id = ?", workspace.ID).
 		Order("sort_order").Order("name").Find(&categories).Error; err != nil {
 		return nil, err
 	}
 	categoryItems := make([]map[string]any, 0, len(categories))
+	removedCategories := make([]map[string]any, 0)
 	for _, category := range categories {
-		categoryItems = append(categoryItems, map[string]any{
-			"id": category.ID, "name": category.Name, "color": category.Color,
-			"icon": category.Icon, "updatedAt": millis(category.UpdatedAt), "version": category.Version,
-		})
+		item := map[string]any{
+			"id": category.ID, "name": category.Name, "color": category.Color, "icon": category.Icon,
+			"updatedAt": millis(category.UpdatedAt), "version": category.Version,
+		}
+		if category.DeletedAt != nil {
+			item["deletedAt"] = millis(*category.DeletedAt)
+			removedCategories = append(removedCategories, item)
+		} else {
+			categoryItems = append(categoryItems, item)
+		}
 	}
 	var folders []store.ProjectFolder
 	if err := tx.Where("workspace_id = ? AND deleted_at IS NULL", workspace.ID).
@@ -101,7 +108,7 @@ func (s *Server) metadataPayload(tx *gorm.DB, workspace store.Workspace) (map[st
 		})
 	}
 	return map[string]any{
-		"revision": workspace.Revision, "projects": projectItems, "categories": categoryItems,
+		"revision": workspace.Revision, "projects": projectItems, "categories": categoryItems, "categoryTombstones": removedCategories, "categoryWrites": true,
 		"folders": folderItems, "kanbanStatuses": columnItems, "filters": filterItems,
 	}, nil
 }

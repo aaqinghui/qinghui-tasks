@@ -42,6 +42,13 @@ type templateData struct {
 	Name  string         `json:"name"`
 	Items []templateItem `json:"items"`
 }
+type organizerCategory struct {
+	Name    string `json:"name"`
+	Color   string `json:"color"`
+	Icon    string `json:"icon"`
+	Deleted bool   `json:"deleted"`
+}
+
 type organizerTag struct {
 	ProjectID string `json:"projectId"`
 	Name      string `json:"name"`
@@ -73,6 +80,13 @@ func normalizeOrganizerData(kind, id string, raw json.RawMessage) (json.RawMessa
 		return nil, fmt.Errorf("Invalid organizer ID")
 	}
 	switch kind {
+	case "category":
+		var data organizerCategory
+		if strictJSON(raw, &data) != nil || !validProjectText(data.Name, 120) || !organizerColorPattern.MatchString(data.Color) || utf8.RuneCountInString(data.Icon) > 16 {
+			return nil, fmt.Errorf("Invalid category")
+		}
+		data.Name = strings.TrimSpace(data.Name)
+		return json.Marshal(data)
 	case "boardColumns":
 		return normalizeBoardColumns(id, raw)
 	case "dayPlan":

@@ -167,6 +167,14 @@ func sameJSON(a, b json.RawMessage) bool {
 
 func loadOrganizer(tx *gorm.DB, workspace, kind, id string) (organizerEntity, error) {
 	var entity organizerEntity
+	if kind == "category" {
+		var row store.Category
+		if err := tx.Take(&row, "workspace_id = ? AND id = ?", workspace, id).Error; err != nil {
+			return entity, err
+		}
+		data, err := json.Marshal(organizerCategory{row.Name, row.Color, row.Icon, row.DeletedAt != nil})
+		return organizerEntity{Kind: kind, ID: id, Version: row.Version, ModifiedAt: millis(row.UpdatedAt), Data: data}, err
+	}
 	if kind == "tag" {
 		tag, err := findPublicTag(tx, workspace, id)
 		if err != nil {
@@ -207,6 +215,21 @@ func finalTagData(tx *gorm.DB, workspace string, current organizerEntity, found 
 	return json.Marshal(data)
 }
 func saveOrganizer(tx *gorm.DB, workspace string, entity organizerEntity, found bool, now time.Time) error {
+	if entity.Kind == "category" {
+		var data organizerCategory
+		if err := json.Unmarshal(entity.Data, &data); err != nil {
+			return err
+		}
+		var deletedAt *time.Time
+		if data.Deleted {
+			deletedAt = &now
+		}
+		if !found {
+			row := store.Category{WorkspaceID: workspace, ID: entity.ID, Name: data.Name, Color: data.Color, Icon: data.Icon, Version: entity.Version, CreatedAt: now, UpdatedAt: now, DeletedAt: deletedAt}
+			return tx.Create(&row).Error
+		}
+		return tx.Model(&store.Category{}).Where("workspace_id = ? AND id = ?", workspace, entity.ID).UpdateColumns(map[string]any{"name": data.Name, "color": data.Color, "icon": data.Icon, "version": entity.Version, "updated_at": now, "deleted_at": deletedAt}).Error
+	}
 	if entity.Kind == "tag" {
 		var data organizerTag
 		if err := json.Unmarshal(entity.Data, &data); err != nil {
