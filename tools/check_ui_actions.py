@@ -1,6 +1,7 @@
 """Verify product actions at their production handlers, state branches and terminal hosts."""
 import json
 import re
+from collections import Counter
 from functools import lru_cache
 
 # Keep a literal as one token: a label, comment or debug string cannot act as a component call.
@@ -46,19 +47,28 @@ def block(words, marker):
 
 
 @lru_cache(maxsize=None)
+def kotlin_tokens(source):
+    words = tokens(source)
+    aliases = {}
+    for start in locations(words, 'import'):
+        end = start + 2
+        while words[end:end + 1] == ('.',):
+            end += 2
+        if end + 1 < len(words) and words[end] == 'as':
+            aliases[words[end + 1]] = words[end - 1]
+    return tuple(aliases.get(word, word) for word in words)
+
+
+@lru_cache(maxsize=None)
 def function_body(path, name):
     source = path.read_text()
-    words = tokens(source)
     if path.suffix == '.kt':
-        # Project dialogs and buttons often use short import aliases.
-        aliases = dict((alias, original) for original, alias in re.findall(
-            r'^import\s+[\w.]+\.(\w+)\s+as\s+(\w+)', source, re.M))
-        words = tuple(aliases.get(w, w) for w in words)
+        words = kotlin_tokens(source)
         starts = locations(words, f'fun {name}(')
         offset = 2
     else:
         owner, method = name.split('.', 1)
-        words = block(words, f'struct {owner} {{')
+        words = block(tokens(source), f'struct {owner} {{')
         # Only declarations at the root of the ArkUI struct count.
         depth, starts = 0, []
         for index, word in enumerate(words):
@@ -87,33 +97,26 @@ def function_body(path, name):
 
 
 FORM = 'QhFormHost({'
+BOTTOM_FORM = 'QhBottomFormHost('
 
 
-def form_arguments(words):
-    for start in locations(words, FORM):
-        brace = start + len(tokens(FORM)) - 1
-        yield words[brace + 1:close_at(words, brace)]
+def form_arguments(words, marker=FORM):
+    for start in locations(words, marker):
+        if marker == BOTTOM_FORM and start > 0 and words[start - 1] == 'fun':
+            continue
+        opening = start + len(tokens(marker)) - 1
+        yield words[opening + 1:close_at(words, opening)]
 
 
-def verify_backdrop(platform, source, value):
+def verify_backdrop(platform, source, value, scoped_bottom_form=False):
     if platform == 'harmony':
         marker = 'dismissOnBackdrop: ' + str(value).lower()
         if any(locations(args, marker) for args in form_arguments(source)):
             return
     else:
-        hosts = locations(source, 'QhBottomFormHost(')
-        if len(hosts) == 1:
-            start = hosts[0] + 1
-            args = source[start + 1:close_at(source, start)]
-            if locations(args, 'dismissOnBackdrop = ' + str(value).lower()):
-                return
-        viewports = []
-        for component in ('Box(', 'BoxWithConstraints('):
-            for index in locations(source, component):
-                arguments = source[index + 2:close_at(source, index + 1)]
-                if locations(arguments, 'contentAlignment = Alignment.BottomCenter') and locations(arguments, 'Modifier.fillMaxSize()'):
-                    viewports.append(arguments)
-        if len(viewports) == 1 and bool(locations(viewports[0], 'onClick = onDismiss')) == value:
+        marker = 'dismissOnBackdrop = ' + str(value).lower()
+        hosts = [source] if scoped_bottom_form else list(form_arguments(source, BOTTOM_FORM))
+        if len(hosts) == 1 and locations(hosts[0], marker):
             return
     raise ValueError(f'点击表单以外的空白处，预期关闭={value}')
 
@@ -122,6 +125,7 @@ def verify_actions(root, platform, presentations, spec):
     errors = []
     base = root / SOURCE_DIRS[platform]
     registered_forms = set()
+    registered_bottom_forms = set()
     scenes = {**presentations['scenes'], **presentations['additional']}
     if 'sceneOnly' in spec:
         covered = {action['scene'] for action in spec['actions'].values()}
@@ -149,20 +153,40 @@ def verify_actions(root, platform, presentations, spec):
                     raise ValueError(f'{unit} 的 {scopes or [name]} 未接到 {expected}')
             # A declared presentation must terminate at a supported platform implementation.
             # For parameterized hosts the marker includes its explicit presentation argument.
-            if 'dismissOnBackdrop' in action:
-                verify_backdrop(platform, function_body(base / filename, name), action['dismissOnBackdrop'])
             hosts = spec['hosts'][kind][platform]
             terminal = ''.join(scopes[-1:]) + expected
+            if not any(locations(tokens(terminal), marker) for marker in hosts):
+                raise ValueError(f'{expected} 不是 {kind} 的受支持宿主')
+            scoped_bottom_form = platform == 'android' and bool(scopes) and scopes[-1] == BOTTOM_FORM
+            if 'dismissOnBackdrop' in action:
+                source = words if platform == 'android' else function_body(base / filename, name)
+                verify_backdrop(platform, source, action['dismissOnBackdrop'], scoped_bottom_form)
+            if platform == 'android' and kind == 'inputSheet':
+                arguments = [words] if scoped_bottom_form else list(form_arguments(words, BOTTOM_FORM))
+                if len(arguments) != 1:
+                    raise ValueError(f'{unit} 的 {scopes or [name]} 应只有一个底部表单，实际 {len(arguments)}')
+                registered_bottom_forms.add((filename, name, tuple(scopes), arguments[0]))
             if platform == 'harmony' and FORM in terminal:
                 if scopes and scopes[-1] == FORM:
                     registered_forms.add((filename, words))
                 else:
                     prefix = tokens(expected)[len(tokens(FORM)):]
                     registered_forms.update((filename, args) for args in form_arguments(words) if args[:len(prefix)] == prefix)
-            if not any(locations(tokens(terminal), marker) for marker in hosts):
-                raise ValueError(f'{expected} 不是 {kind} 的受支持宿主')
         except (KeyError, ValueError, IndexError, OSError) as error:
             errors.append(f'{key}（{action.get("label", key)}）：{error}')
+    if platform == 'android':
+        registered = Counter((filename, args) for filename, _, _, args in registered_bottom_forms)
+        for path in sorted(base.rglob('*.kt')):
+            source = path.read_text()
+            if 'QhBottomFormHost' not in source:
+                continue
+            relative = path.relative_to(base).as_posix()
+            for args in form_arguments(kotlin_tokens(source), BOTTOM_FORM):
+                key = (relative, args)
+                if registered[key] == 0:
+                    errors.append(f'{relative} 有未登记用户动作的 QhBottomFormHost：' + ' '.join(args[:16]))
+                else:
+                    registered[key] -= 1
     if platform == 'harmony':
         for directory in ('components', 'pages'):
             for path in sorted((base / directory).glob('*.ets')):
