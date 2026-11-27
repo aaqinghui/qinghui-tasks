@@ -9,7 +9,7 @@
       "harmony": ["QhFormHost({presentation:'dialog'", "QhDatePickerDialog(", "QhTimePickerDialog(", "QhDialog("]
     },
     "inputSheet": {
-      "android": ["Alignment.BottomCenter", "QhInputSheetWindow("],
+      "android": ["Alignment.BottomCenter", "QhInputSheetWindow(", "QhBottomFormHost("],
       "harmony": ["QhFormHost({presentation:'sheet'"]
     },
     "childPage": {
@@ -237,7 +237,7 @@
       "presentation": "inputSheet",
       "android": [
         ["QuickAddDialog.kt#QuickAddDialog", "if (showDateTimeSheet) {", "QuickDateTimeSheet("],
-        ["QuickDateTimeSheet.kt#QuickDateTimeSheet", "contentAlignment = Alignment.BottomCenter"]
+        ["QuickDateTimeSheet.kt#QuickDateTimeSheet", "QhBottomFormHost("]
       ],
       "harmony": [
         ["components/TaskQuickAddSheet.ets#TaskQuickAddSheet.build", "if (this.showDateTimeSheet) {", "QuickAddDateTimeSheet("],
@@ -251,7 +251,7 @@
       "presentation": "inputSheet",
       "android": [
         ["QhTaskEditor.kt#QhTaskEditor", "if (showSchedule) {", "QuickDateTimeSheet("],
-        ["QuickDateTimeSheet.kt#QuickDateTimeSheet", "contentAlignment = Alignment.BottomCenter"]
+        ["QuickDateTimeSheet.kt#QuickDateTimeSheet", "QhBottomFormHost("]
       ],
       "harmony": [
         ["pages/TaskEditorPage.ets#TaskEditorPage.build", "if (this.showSchedule) {", "QuickAddDateTimeSheet("],
@@ -447,7 +447,7 @@
       "sceneRoot": true,
       "android": [
         ["MainActivity.kt#QinghuiApp", "QuickAddDialog("],
-        ["QuickAddDialog.kt#QuickAddDialog", "QhInputSheetWindow("]
+        ["QuickAddDialog.kt#QuickAddDialog", "QhBottomFormHost("]
       ],
       "harmony": [
         ["pages/Index.ets#Index.mainShell", "if (this.quickAddOpen) {", "TaskQuickAddSheet("],

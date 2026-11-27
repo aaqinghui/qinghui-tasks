@@ -101,6 +101,12 @@ def verify_backdrop(platform, source, value):
         if any(locations(args, marker) for args in form_arguments(source)):
             return
     else:
+        hosts = locations(source, 'QhBottomFormHost(')
+        if len(hosts) == 1:
+            start = hosts[0] + 1
+            args = source[start + 1:close_at(source, start)]
+            if locations(args, 'dismissOnBackdrop = ' + str(value).lower()):
+                return
         viewports = []
         for component in ('Box(', 'BoxWithConstraints('):
             for index in locations(source, component):
