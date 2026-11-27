@@ -23,7 +23,11 @@ export struct QhTaskToolButton {
   }
 
   private labelChrome(): number {
-    return this.iconSize + this.iconGap + 2 * QhSpacing.xs;
+    return this.iconSize + this.iconGap + QhSpacing.xs + this.trailingInset();
+  }
+
+  private trailingInset(): number {
+    return this.maxWidth === undefined ? QhSpacing.xs : 0;
   }
 
   @Computed
@@ -58,7 +62,7 @@ export struct QhTaskToolButton {
     }
     .width(this.buttonWidth())
     .constraintSize({ minWidth: QhControl.minTouch, maxWidth: this.maxWidth, minHeight: QhControl.minTouch })
-    .padding({ left: QhSpacing.xs, right: QhSpacing.xs })
+    .padding({ left: QhSpacing.xs, right: this.trailingInset() })
     .alignItems(VerticalAlign.Center)
     .borderRadius(qhRole(this.appearancePage, 'icon').radius)
     .clip(true)
