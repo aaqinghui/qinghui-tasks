@@ -41,6 +41,8 @@ export default function organizerFeaturesTest() {
       elsewhere.kanbanStatus = 'custom-column';
       const defaults = new Task('defaults', '默认列任务', '', other.id);
       defaults.kanbanStatus = 'doing';
+      const configuredDefaults = new Task('configured-default', '有自定义列的默认任务', '', work.id);
+      configuredDefaults.kanbanStatus = 'short_term';
       const unassigned = new Task('unassigned', '无状态任务', '', other.id);
       const tags = [
         new TaskTag('shared-tag', work.id, 'qhxtagunique'),
@@ -53,7 +55,7 @@ export default function organizerFeaturesTest() {
       const layout: OrganizerEntity = {
         kind: OrganizerKind.boardColumns, id: work.id, version: 1, modifiedAt: 1, data: columns
       };
-      const tasks = [target, elsewhere, defaults, unassigned];
+      const tasks = [target, elsewhere, defaults, configuredDefaults, unassigned];
       const projects = [work, other];
       for (const query of ['qhxurlunique', 'qhxcheckunique', 'qhxtagunique', 'qhxstatusunique']) {
         expect(searchAllLists(tasks, projects, tags, `  ${query.toUpperCase()}  `, [layout]).tasks
@@ -64,6 +66,7 @@ export default function organizerFeaturesTest() {
         expect(searchAllLists(tasks, projects, tags, query, [layout]).tasks.length).assertEqual(0);
       }
       expect(searchAllLists(tasks, projects, tags, '进行中', [layout]).tasks[0].id).assertEqual('defaults');
+      expect(searchAllLists(tasks, projects, tags, '短期', [layout]).tasks[0].id).assertEqual('configured-default');
       expect(matchTaskText(tasks, '默认（进行中）', tags, [layout])[0].id).assertEqual('unassigned');
       expect(searchAllLists(tasks, projects, tags, 'qhxtagunique', [layout]).tags[0].projectId).assertEqual(work.id);
     });

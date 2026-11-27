@@ -65,12 +65,12 @@ class TaskSearchMetadata {
       (tags.get(id) ?? '').toLocaleLowerCase().includes(keyword))) {
       return true;
     }
-    const columns = this.columnNames.get(task.projectId) ?? this.defaultColumns;
+    const columns = this.columnNames.get(task.projectId);
     const id = canonicalBoardColumn(task.kanbanStatus, task.projectId);
-    let status = columns.get(id) ?? '';
+    let status = columns?.get(id) ?? this.defaultColumns.get(id) ?? '';
     if (scoped && status.length === 0) {
-      status = id.length === 0 ? `默认（${columns.get('doing') ?? '进行中'}）` :
-        (id === 'completed' ? '看板已完成' : this.defaultColumns.get(id) ?? task.kanbanStatus);
+      status = id.length === 0 ? `默认（${columns?.get('doing') ?? this.defaultColumns.get('doing')}）` :
+        task.kanbanStatus;
     }
     return status.toLocaleLowerCase().includes(keyword);
   }
