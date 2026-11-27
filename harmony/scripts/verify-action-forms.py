@@ -18,6 +18,12 @@ COMPLETED = '验收已完成任务'
 TEMPLATE = '验收动作模板'
 
 
+LIST_FIXTURES = (
+    ('qh-list-qa-project-a', '清单切换验收 A', 'qh-list-qa-task-a', '清单 A 唯一待办'),
+    ('qh-list-qa-project-b', '清单切换验收 B', 'qh-list-qa-task-b', '清单 B 唯一待办'),
+)
+
+
 def load_tools():
     spec = importlib.util.spec_from_file_location('appearance_verifier', SCRIPTS / 'verify-appearance-device.py')
     module = importlib.util.module_from_spec(spec)
@@ -53,6 +59,36 @@ COMMIT;
     count = device.driver.hdc('shell', f'''sqlite3 {DB} "SELECT count(*) FROM tasks WHERE id LIKE 'qh-form-qa-%';"''')
     if '3' not in count.stdout.splitlines():
         raise AssertionError('synthetic fixture is missing')
+
+
+def seed_list_isolation(device, out):
+    now = int(time.time() * 1000)
+    statements = ['.bail on', 'BEGIN IMMEDIATE;']
+    expected = []
+    for project_id, project, task_id, task in LIST_FIXTURES:
+        statements.append(f"""
+INSERT INTO projects(id,name,archived,updated_at) VALUES('{project_id}','{project}',0,{now})
+ ON CONFLICT(id) DO UPDATE SET name=excluded.name, archived=0, updated_at=excluded.updated_at;
+INSERT INTO tasks(id,title,project_id,schedule_date,updated_at,dirty)
+ VALUES('{task_id}','{task}','{project_id}','',{now},0)
+ ON CONFLICT(id) DO UPDATE SET title=excluded.title, project_id=excluded.project_id,
+ schedule_date='', schedule_time='', end_date='', end_time='', repeat_json='',
+ completed=0, deleted=0, updated_at=excluded.updated_at, dirty=0;
+""")
+        expected.append(f'{project_id}|{project}|{task_id}|{task}||0|0')
+    statements.extend([
+        'COMMIT;',
+        'SELECT p.id,p.name,t.id,t.title,t.schedule_date,t.completed,t.deleted FROM projects p'
+        " JOIN tasks t ON t.project_id=p.id WHERE p.id IN ('qh-list-qa-project-a','qh-list-qa-project-b')"
+        ' ORDER BY p.id,t.id;'
+    ])
+    local = out / 'list-isolation-fixture.sql'
+    local.write_text('\n'.join(statements) + '\n', encoding='utf-8')
+    remote = '/data/local/tmp/qh-list-isolation-fixture.sql'
+    device.driver.hdc('file', 'send', str(local), remote)
+    result = device.driver.hdc('shell', f'sqlite3 {DB} < {remote}', check=False)
+    (out / 'list-isolation-sql-proof.txt').write_text(result.stdout + result.stderr, encoding='utf-8')
+    assert result.returncode == 0 and result.stdout.splitlines() == expected, result.stdout + result.stderr
 
 
 class Walk:
@@ -514,14 +550,49 @@ def draft_handoff(w):
     w.absent('task-detail-panel')
 
 
+def list_isolation(w):
+    first, second = LIST_FIXTURES
+    failures = []
+    # Enter a different page before A so the first ordinary list starts fresh.
+    w.drawer('今天')
+    w.checkpoint('list-isolation-source', '今天')
+    for mark, current, other in (
+        ('a-first', first, second), ('b', second, first), ('a-return', first, second),
+    ):
+        heading, task, stale = current[1], current[3], other[3]
+        w.drawer(heading)
+        w.wait(heading)
+        rows = w.refresh()
+        viewport = w.find(rows, ('qh-task-list-viewport',))
+        prefix = viewport['hierarchy'] + ',' if viewport else ''
+        body = [row for row in rows if prefix and row.get('hierarchy', '').startswith(prefix)]
+        search = w.find(rows, ('qh-task-search',))
+        toolbar = search['hierarchy'].rsplit(',', 1)[0] + ',' if search else ''
+        header = [row for row in rows if toolbar and row.get('hierarchy', '').startswith(toolbar)]
+        artifact = f'list-isolation-{mark}'
+        (w.out / (artifact + '.json')).write_text(json.dumps(w.tree, ensure_ascii=False), encoding='utf-8')
+        checks = {
+            'title': bool(w.find(header, (heading,))),
+            'laterGroup': bool(w.find(body, ('稍后',))),
+            'currentTask': bool(w.find(body, (task,))),
+            'otherTaskAbsent': not w.find(body, (stale,)),
+        }
+        if all(checks.values()):
+            w.steps.append(artifact)
+        else:
+            failures.append(f'{artifact}: {checks}')
+    assert not failures, '; '.join(failures)
+
+
 CASES = {'settings': settings, 'management': management, 'search': search, 'schedule': schedule, 'planning': planning, 'history': history, 'overlays': overlays, 'schedule-reopen': schedule_reopen, 'draft-handoff': draft_handoff}
+OPTIONAL_CASES = {'quick-scrim': quick_scrim, 'list-isolation': list_isolation}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--target', required=True, help='Dedicated acceptance target from hdc list targets')
     parser.add_argument('--out', type=Path, required=True)
-    parser.add_argument('--cases', nargs='+', choices=[*CASES, 'quick-scrim'], default=list(CASES))
+    parser.add_argument('--cases', nargs='+', choices=[*CASES, *OPTIONAL_CASES], default=list(CASES))
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     os.environ['QH_HDC_TARGET'] = args.target
@@ -539,7 +610,10 @@ def main():
         'target': args.target, 'versionName': app['versionName'], 'versionCode': app['versionCode']
     }, indent=2))
     device.restart()
-    seed(device, args.out)
+    if any(case != 'list-isolation' for case in args.cases):
+        seed(device, args.out)
+    if 'list-isolation' in args.cases:
+        seed_list_isolation(device, args.out)
     report_path = args.out / 'results.json'
     results = json.loads(report_path.read_text()) if report_path.is_file() else {}
     for name in args.cases:
@@ -550,7 +624,7 @@ def main():
         if previous.get('error'):
             prior_issues.append(previous['error'])
         try:
-            (quick_scrim if name == 'quick-scrim' else CASES[name])(w)
+            {**CASES, **OPTIONAL_CASES}[name](w)
             results[name] = {'passed': True, 'checkpoints': w.steps}
         except Exception as error:
             results[name] = {'passed': False, 'checkpoints': w.steps, 'error': str(error)}

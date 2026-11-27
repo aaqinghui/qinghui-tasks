@@ -650,23 +650,37 @@ export struct TaskManagementPage {
   listsSection() {
     Column({ space: qhRole('manage', 'card').gap }) {
       ForEach(qhOrder('manage'), (slot: string) => {
-        this.projectGroup(slot, this.projects.filter((project: TaskProject) => project.archived === (slot === 'group2')))
+        this.projectGroup(slot)
       }, (slot: string) => slot)
     }
     .width('100%')
   }
 
+  @Computed
+  get activeProjects(): TaskProject[] {
+    return this.projects.filter((project: TaskProject) => !project.archived);
+  }
+
+  @Computed
+  get archivedProjects(): TaskProject[] {
+    return this.projects.filter((project: TaskProject) => project.archived);
+  }
+
+  private projectsForSlot(slot: string): TaskProject[] {
+    return slot === 'group2' ? this.archivedProjects : this.activeProjects;
+  }
+
   @Builder
-  projectGroup(slot: string, projects: TaskProject[]) {
+  projectGroup(slot: string) {
     Column() {
       Text(slot === 'group1' ? '我的清单' : '已归档')
         .width('100%')
         .fontSize(QhType.titleSmallSize)
         .fontColor(qhColors(this.dark).mutedStrong)
         .padding(qhRole('manage', 'heading').gap)
-      ForEach(projects, (project: TaskProject, index: number) => {
+      ForEach(this.projectsForSlot(slot), (project: TaskProject, index: number) => {
         this.projectRow(project)
-        if (index < projects.length - 1 && qhAppearance('manage').layout('divider') === 'inset') {
+        if (index < this.projectsForSlot(slot).length - 1 && qhAppearance('manage').layout('divider') === 'inset') {
           Row()
             .width('100%')
             .height(QhBorder.hairline)
@@ -674,9 +688,9 @@ export struct TaskManagementPage {
             .margin({ left: 66 })
         }
       }, (project: TaskProject) => `${project.id}-${project.archived}-${project.updatedAt}`)
-      if (projects.length === 0) {
+      if (this.projectsForSlot(slot).length === 0) {
         this.emptyHint(slot === 'group1' ? '还没有清单' : '没有已归档的清单')
-      } else if (slot === 'group1' && projects.every((project: TaskProject) => project.id === 'inbox')) {
+      } else if (slot === 'group1' && this.projectsForSlot(slot).every((project: TaskProject) => project.id === 'inbox')) {
         this.emptyHint('还没有自定义清单，点上方“新建”开始整理。')
       }
     }
@@ -965,7 +979,7 @@ export struct TaskManagementPage {
     Column({ space: QhSpacing.sm }) {
       ForEach(this.tagGroups(), (group: ProjectTagGroup) => {
         this.tagProjectSection(group)
-      }, (group: ProjectTagGroup) => `${group.project.id}-${group.tags.length}`)
+      }, (group: ProjectTagGroup) => JSON.stringify(group))
     }
     .width('100%')
   }

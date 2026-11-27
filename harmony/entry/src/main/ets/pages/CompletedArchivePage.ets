@@ -78,20 +78,24 @@ export struct CompletedArchivePage {
     return groups;
   }
 
+  private completedTasks(slot: string): Task[] {
+    return this.archiveGroups.get(slot) ?? [];
+  }
+
   @Builder
-  completedGroup(title: string, tasks: Task[]) {
-    if (tasks.length > 0) {
+  completedGroup(slot: string) {
+    if (this.completedTasks(slot).length > 0) {
       Column() {
-        Text(`${title} · ${tasks.length} 项`)
+        Text(`${slot === 'current' ? '本周' : '更早'} · ${this.completedTasks(slot).length} 项`)
           .width('100%')
           .fontSize(QhType.titleSmallSize)
           .fontWeight(QhWeights.semibold)
           .fontColor(qhColors(this.dark).ink)
           .padding(qhRole('archive', 'heading').gap)
-        ForEach(tasks, (task: Task, index: number) => {
+        ForEach(this.completedTasks(slot), (task: Task, index: number) => {
           QhTaskRow({
             task: task, categories: this.categories, tags: this.tags, today: todayIso(), dark: this.dark,
-            showDivider: index < tasks.length - 1,
+            showDivider: index < this.completedTasks(slot).length - 1,
             onToggle: () => { this.onToggleTask(task); }, onTap: () => { this.onOpenTask(task); },
             onQuickActions: () => { this.onQuickActions(task); }
           })
@@ -163,7 +167,7 @@ export struct CompletedArchivePage {
         Scroll() {
           Column({ space: qhRole('archive', 'card').gap }) {
             ForEach(qhOrder('archive'), (slot: string) => {
-              this.completedGroup(slot === 'current' ? '本周' : '更早', this.archiveGroups.get(slot) ?? [])
+              this.completedGroup(slot)
             }, (slot: string) => slot)
             Row().height(QhSpacing.xxl)
           }
