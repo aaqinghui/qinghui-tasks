@@ -1,3 +1,4 @@
+import { CompletionTarget } from '../interaction/QhInteractionRules';
 import { DEFAULT_PROJECT_COLOR, validProjectColor } from './TaskModels';
 import { parseStoredConflict } from './SyncConflictLogic';
 import { withTaskProject } from './TaskEditorLogic';
@@ -9,7 +10,7 @@ import { withRepeatBoardChange } from './RepeatProjection';
 import { util } from '@kit.ArkTS';
 import { buildListTemplate, instantiateListTemplate } from './ListTemplateLogic';
 import { ScheduleEdit, ScheduleSlot, sameSchedule, withCalendarSchedule } from './CalendarScheduleLogic';
-import { repeatOccurrence, RepeatInstanceEditScope, withRepeatInstanceEdits, withRepeatScheduleRestored } from './RepeatProjection';
+import { repeatOccurrence, RepeatInstanceEditScope, withRepeatInstanceCompleted, withRepeatInstanceEdits, withRepeatScheduleRestored } from './RepeatProjection';
 import {
   BoardColumnsData, DayPlanData, DayPlanItem, ListTemplateData, OrganizerBackupEntry, OrganizerChange, OrganizerCommand,
   OrganizerEntity, OrganizerKind, OrganizerPending, ProjectOrganizerData, TagOrganizerData, validOrganizerData
@@ -1549,6 +1550,25 @@ export class TaskRepository {
     if (updated !== undefined) {
       this.notifyChanged(updated, 'update');
     }
+    return updated;
+  }
+
+  async setCompletionForTarget(target: CompletionTarget, completed: boolean, generation: number,
+    expectedVersion?: number): Promise<Task | undefined> {
+    const updated = await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<Task | undefined> => {
+      this.requireAccount(generation);
+      const root = (await this.transactionTasksById(transaction, [target.id]))[0];
+      if (root === undefined || (expectedVersion !== undefined && root.version !== expectedVersion)) { return undefined; }
+      const repeating = target.occurrenceDate.length > 0;
+      const selected = repeating ? repeatOccurrence(root, target.occurrenceDate) : root;
+      if (selected === undefined || selected.completed === completed) { return undefined; }
+      const next = repeating
+        ? withLocalTaskEdit(withRepeatInstanceCompleted(root, target.occurrenceDate, completed), root)
+        : withCompleted(root, completed);
+      await this.writeTaskChanges(transaction, [new TaskEditChange(root, next)]);
+      return next;
+    });
+    if (updated !== undefined) { this.notifyChanged(updated, 'update'); }
     return updated;
   }
 

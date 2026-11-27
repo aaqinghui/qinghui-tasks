@@ -1,3 +1,4 @@
+import { CompletionTarget, QhInteractionRules } from '../interaction/QhInteractionRules';
 import { QhDialogWindow } from '../components/QhDialogWindow';
 import { bundleManager } from '@kit.AbilityKit';
 import { ChildNavigation } from '../components/QhChildNavigation';
@@ -146,7 +147,6 @@ import {
 } from '../data/CalendarViewLogic';
 import {
   isValidIsoDate,
-  withRepeatInstanceCompleted,
   withRepeatInstanceSkipped
 } from '../data/RepeatProjection';
 import { SettingsPlaceholderPage } from './SettingsPlaceholderPage';
@@ -199,10 +199,15 @@ const TASK_SORT_HEADING: string = 'qh-task-sort-heading';
 const CALENDAR_DATE_HEADING: string = 'qh-calendar-date-heading';
 const CONTEXT_FILTER_HEADING: string = 'qh-context-filter-heading';
 const MATRIX_FILTER_TRIGGER: string = 'qh-matrix-filter';
-const SNACKBAR_TIMEOUT_MS: number = 4000;
 
 // HarmonyOS API 26 caps the system font scale at 1.45; Android switches at 1.5.
 const LARGE_FONT_SCALE: number = 1.4;
+
+interface CompletionUndo {
+  readonly target: CompletionTarget;
+  readonly generation: number;
+  readonly version: number;
+}
 
 interface TaskBatchRequest {
   readonly action: TaskBatchAction;
@@ -254,7 +259,7 @@ struct Index {
       }
       if (!this.loading && this.initError.length === 0) {
         this.reload().catch(() => {
-          this.showSnackbar('任务列表刷新失败，请重试。', '', '');
+          this.showSnackbar('任务列表刷新失败，请重试。', '');
         });
       }
     };
@@ -263,7 +268,7 @@ struct Index {
       this.pendingBoardUndo !== undefined)) {
       this.snackbarDetail = message;
     } else {
-      this.showSnackbar(message, '', '');
+      this.showSnackbar(message, '');
     }
   };
   private readonly launchListener = (): void => {
@@ -287,7 +292,7 @@ struct Index {
       this.externalEvents = [];
       this.externalLoading = false;
       this.externalMessage = '';
-      this.showSnackbar('登录已失效，请重新登录。本地任务仍保留。', '同步设置', '');
+      this.showSnackbar('登录已失效，请重新登录。本地任务仍保留。', '同步设置');
     }
   };
   private readonly externalCalendarListener = (): void => {
@@ -430,7 +435,7 @@ struct Index {
   @Local snackbarMessage: string = '';
   @Local snackbarDetail: string = '';
   @Local snackbarAction: string = '';
-  private undoTaskId: string = '';
+  private completionUndo: CompletionUndo | undefined = undefined;
   private snackbarTimer: number = -1;
   private snackbarRevision: number = 0;
 
@@ -738,7 +743,7 @@ struct Index {
     const next = parseAppearanceRules(JSON.stringify(this.appliedAppearance));
     next.mode = next.mode === undefined ? undefined : mode;
     if (!await this.applyAppearanceRules(next, mode)) {
-      this.showSnackbar('主题模式保存失败', '', '');
+      this.showSnackbar('主题模式保存失败', '');
     }
   }
 
@@ -746,7 +751,7 @@ struct Index {
     const next = parseAppearanceRules(JSON.stringify(this.appliedAppearance));
     next.brand = next.brand === undefined ? undefined : palette;
     if (!await this.applyAppearanceRules(next, this.themeMode, palette, false)) {
-      this.showSnackbar('品牌配色保存失败', '', '');
+      this.showSnackbar('品牌配色保存失败', '');
     }
   }
 
@@ -863,7 +868,7 @@ struct Index {
     }
     const shareError = ShareLaunchIntents.takeNextError();
     if (shareError.length > 0) {
-      this.showSnackbar(shareError, '', '');
+      this.showSnackbar(shareError, '');
     }
     const shared = ShareLaunchIntents.takeNext();
     if (shared !== undefined) {
@@ -890,7 +895,7 @@ struct Index {
     this.headerMenuOpen = false;
     this.activeSection = MainSection.tasks;
     this.selectView(TaskView.todayView()).catch(() => {
-      this.showSnackbar('任务加载失败，请重试。', '', '');
+      this.showSnackbar('任务加载失败，请重试。', '');
     });
     if (target.action === 'task' && target.taskId.length > 0) {
       this.openEditorById(target.taskKey());
@@ -1072,7 +1077,7 @@ struct Index {
         this.projectCurrentTaskView(todayIso());
       }
     } catch (error) {
-      this.showSnackbar('排序方式保存失败，请重试。', '', '');
+      this.showSnackbar('排序方式保存失败，请重试。', '');
     }
   }
 
@@ -1087,10 +1092,10 @@ struct Index {
     try {
       const result = await repository.reorderTasks(projectId, sourceId, targetId, before, generation);
       if (generation === repository.accountGeneration && result.changedCount > 0) {
-        this.showSnackbar('已更新手动顺序', GallerySnackbar.action, '', result);
+        this.showSnackbar('已更新手动顺序', GallerySnackbar.action, undefined, result);
       }
     } catch (error) {
-      this.showSnackbar('排序保存失败，请重试。', '', '');
+      this.showSnackbar('排序保存失败，请重试。', '');
     } finally {
       this.reordering = false;
     }
@@ -1303,13 +1308,13 @@ struct Index {
     if (!visible) { next.push(key); }
     this.hiddenFilters = next;
     try { await AppPreferences.shared().setHiddenDrawerFilters(this.homeWorkspace, next); }
-    catch (_) { this.showSnackbar('侧栏设置保存失败', '', ''); }
+    catch (_) { this.showSnackbar('侧栏设置保存失败', ''); }
   }
 
   private rememberTaskHome(): void {
     if (this.homeGeneration !== TaskRepository.shared().accountGeneration || this.searchJumpActive || this.managerOrigin !== undefined) { return; }
     AppPreferences.shared().setTaskHome(this.homeWorkspace, this.homeKey()).catch(() => {
-      this.showSnackbar('主页保存失败，请重新选择', '', '');
+      this.showSnackbar('主页保存失败，请重新选择', '');
     });
   }
 
@@ -1582,15 +1587,15 @@ struct Index {
       }
       const skipped = result.skippedCount > 0 ? `，跳过 ${result.skippedCount} 项已失效的选择` : '';
       if (result.changedCount === 0) {
-        this.showSnackbar(`没有任务需要更新${skipped}。`, '', '');
+        this.showSnackbar(`没有任务需要更新${skipped}。`, '');
         return;
       }
       this.resetTaskSelection();
       const label = request.action === TaskBatchAction.move ? '移动' : '改期';
-      this.showSnackbar(`已${label} ${result.changedCount} 项任务${skipped}`, GallerySnackbar.action, '', result);
+      this.showSnackbar(`已${label} ${result.changedCount} 项任务${skipped}`, GallerySnackbar.action, undefined, result);
       this.consumePendingLaunches();
     } catch (error) {
-      this.showSnackbar('批量操作失败，请重试。', '', '');
+      this.showSnackbar('批量操作失败，请重试。', '');
     } finally {
       this.batchBusy = false;
     }
@@ -1608,33 +1613,30 @@ struct Index {
       const message = undo.orderOnly
         ? (result.changedCount > 0 ? '已撤销手动排序' : '顺序已更新，已保留后续变更。')
         : `已撤销 ${result.changedCount} 项${skipped}`;
-      this.showSnackbar(message, '', '');
+      this.showSnackbar(message, '');
     } catch (error) {
-      this.showSnackbar('撤销失败，请重试。', GallerySnackbar.action, '', undo);
+      this.showSnackbar('撤销失败，请重试。', GallerySnackbar.action, undefined, undo);
     } finally {
       this.batchBusy = false;
     }
   }
 
   private async toggleTask(task: Task): Promise<void> {
+    const repository = TaskRepository.shared();
+    const generation = repository.accountGeneration;
+    const target = QhInteractionRules.completionTarget(task.id, task.repeatSeriesId, task.repeatInstanceDate);
     try {
-      let updated: Task | undefined = undefined;
-      if (task.repeatInstanceDate.length > 0 && task.repeatSeriesId.length > 0) {
-        const series = await TaskRepository.shared().getTask(task.repeatSeriesId);
-        if (series === undefined) {
-          throw new Error('Repeat series is unavailable');
-        }
-        const next = withRepeatInstanceCompleted(series, task.repeatInstanceDate, !task.completed);
-        updated = await TaskRepository.shared().saveTask(next, false);
-      } else {
-        updated = await TaskRepository.shared().setTaskCompleted(task.id, !task.completed);
-      }
+      const updated = await repository.setCompletionForTarget(target, !task.completed, generation);
       await this.reload();
-      if (updated !== undefined && updated.completed && !task.completed) {
-        this.showSnackbar(GallerySnackbar.message, GallerySnackbar.action, updated.id);
+      if (updated !== undefined && !task.completed && generation === repository.accountGeneration) {
+        this.showSnackbar(GallerySnackbar.message, GallerySnackbar.action, {
+          target: target, generation: generation, version: updated.version
+        });
       }
     } catch (error) {
-      this.showSnackbar('任务状态更新失败，请重试。', '', '');
+      if (generation === repository.accountGeneration) {
+        this.showSnackbar('任务状态更新失败，请重试。');
+      }
     }
   }
 
@@ -1650,25 +1652,27 @@ struct Index {
       const updated = withRepeatInstanceSkipped(series, task.repeatInstanceDate);
       await TaskRepository.shared().saveTask(updated, false);
       await this.reload();
-      this.showSnackbar('已跳过本次重复任务', '', '');
+      this.showSnackbar('已跳过本次重复任务', '');
     } catch (error) {
-      this.showSnackbar('跳过本次失败，请重试。', '', '');
+      this.showSnackbar('跳过本次失败，请重试。', '');
     }
   }
 
   private async undoCompletion(): Promise<void> {
-    const taskId = this.undoTaskId;
-    if (taskId.length === 0) {
-      return;
-    }
+    const undo = this.completionUndo;
+    if (undo === undefined) { return; }
     this.dismissSnackbar();
     const revision = this.snackbarRevision;
+    const repository = TaskRepository.shared();
     try {
-      await TaskRepository.shared().setTaskCompleted(taskId, false);
+      const updated = await repository.setCompletionForTarget(undo.target, false, undo.generation, undo.version);
       await this.reload();
+      if (updated === undefined && this.snackbarRevision === revision && undo.generation === repository.accountGeneration) {
+        this.showSnackbar('任务已更新，无法撤销。');
+      }
     } catch (error) {
-      if (this.snackbarRevision === revision) {
-        this.showSnackbar('撤销失败，请重试。', '', '');
+      if (this.snackbarRevision === revision && undo.generation === repository.accountGeneration) {
+        this.showSnackbar('撤销失败，请重试。');
       }
     }
   }
@@ -1685,9 +1689,9 @@ struct Index {
         }
       }
       await this.reload();
-      this.showSnackbar(`已顺延 ${postponed} 个任务`, '', '');
+      this.showSnackbar(`已顺延 ${postponed} 个任务`, '');
     } catch (error) {
-      this.showSnackbar('顺延失败，请重试。', '', '');
+      this.showSnackbar('顺延失败，请重试。', '');
     }
   }
 
@@ -1698,7 +1702,7 @@ struct Index {
     }
     this.snackbarRevision += 1;
     this.snackbarVisible = false;
-    this.undoTaskId = '';
+    this.completionUndo = undefined;
     this.pendingScheduleUndo = undefined;
     this.pendingBoardUndo = undefined;
     this.batchUndo = undefined;
@@ -1706,8 +1710,8 @@ struct Index {
 
   private showSnackbar(
     message: string,
-    action: string,
-    undoTaskId: string,
+    action: string = '',
+    completionUndo?: CompletionUndo,
     batchUndo: TaskBatchResult | undefined = undefined
   ): void {
     this.dismissSnackbar();
@@ -1715,14 +1719,14 @@ struct Index {
     this.snackbarMessage = message;
     this.snackbarDetail = '';
     this.snackbarAction = action;
-    this.undoTaskId = undoTaskId;
+    this.completionUndo = completionUndo;
     this.snackbarVisible = true;
     const revision = this.snackbarRevision;
     this.snackbarTimer = setTimeout(() => {
       if (this.snackbarRevision === revision) {
         this.dismissSnackbar();
       }
-    }, SNACKBAR_TIMEOUT_MS);
+    }, QhInteractionRules.shortFeedbackMillis);
   }
 
   private async undoBoardMove(): Promise<void> {
@@ -1730,9 +1734,9 @@ struct Index {
     if (edit !== undefined) {
       try {
         const restored = await TaskRepository.shared().undoBoardMove(edit);
-        this.showSnackbar(restored ? '已撤销卡片移动' : '卡片已再次改变，无法撤销', '', '');
+        this.showSnackbar(restored ? '已撤销卡片移动' : '卡片已再次改变，无法撤销', '');
       } catch (error) {
-        this.showSnackbar('撤销失败，请重试。', GallerySnackbar.action, '');
+        this.showSnackbar('撤销失败，请重试。', GallerySnackbar.action);
         this.pendingBoardUndo = edit;
       }
     }
@@ -1745,9 +1749,9 @@ struct Index {
     }
     try {
       const restored = await TaskRepository.shared().undoSchedule(edit);
-      this.showSnackbar(restored ? '已撤销排期' : '时段已再次调整，无法撤销', '', '');
+      this.showSnackbar(restored ? '已撤销排期' : '时段已再次调整，无法撤销', '');
     } catch (error) {
-      this.showSnackbar('撤销排期失败，请重试', GallerySnackbar.action, '');
+      this.showSnackbar('撤销排期失败，请重试', GallerySnackbar.action);
       this.pendingScheduleUndo = edit;
     }
   }
@@ -1770,9 +1774,9 @@ struct Index {
       updated.pinned = !target.pinned;
       await TaskRepository.shared().saveTask(updated, false);
       await this.reload();
-      this.showSnackbar(updated.pinned ? '已置顶任务' : '已取消置顶', '', '');
+      this.showSnackbar(updated.pinned ? '已置顶任务' : '已取消置顶', '');
     } catch (error) {
-      this.showSnackbar('置顶操作失败，请重试。', '', '');
+      this.showSnackbar('置顶操作失败，请重试。', '');
     }
   }
 
@@ -1831,9 +1835,11 @@ struct Index {
   private selectCalendarDate(date: string): void {
     const shouldRefresh = this.calendarViewMode !== CalendarViewMode.month || date.substring(0, 7) !== this.calendarMonth;
     const dateChanged = this.calendarSelectedDate !== date;
+    const expandedDate = QhInteractionRules.expandedMonthDate(this.calendarMonth, this.calendarExpandedDate, date,
+      this.calendarViewMode === CalendarViewMode.month && this.calendarMonthStyle === CalendarMonthStyle.schedule);
     this.calendarSelectedDate = date;
     this.calendarMonth = date.substring(0, 7);
-    this.updateCalendarExpanded(this.calendarExpandedDate === date ? '' : date);
+    this.updateCalendarExpanded(expandedDate);
     if (dateChanged) {
       AppPreferences.shared().setCalendarSelectedDate(date).catch(() => {
         console.error('QH calendar date preference save failed');
@@ -1987,7 +1993,7 @@ struct Index {
 
   private openManagement(): void {
     this.drawerOpen = false;
-    this.pathStack.pushPathByName('management', '', () => { this.reload().catch(() => { this.showSnackbar('管理结果刷新失败，请重试。', '', ''); }); }, true);
+    this.pathStack.pushPathByName('management', '', () => { this.reload().catch(() => { this.showSnackbar('管理结果刷新失败，请重试。', ''); }); }, true);
   }
 
   private closeManagement(animated: boolean = true): void {
@@ -1995,7 +2001,7 @@ struct Index {
   }
 
   private openCompletedArchive(): void {
-    this.pathStack.pushPathByName('completed', '', () => { this.reload().catch(() => { this.showSnackbar('已完成任务刷新失败，请重试。', '', ''); }); }, true);
+    this.pathStack.pushPathByName('completed', '', () => { this.reload().catch(() => { this.showSnackbar('已完成任务刷新失败，请重试。', ''); }); }, true);
   }
 
   private closeCompletedArchive(animated: boolean = true): void {
@@ -2009,7 +2015,7 @@ struct Index {
     try {
       await AppPreferences.shared().setCompletedTasksMode(next);
     } catch (error) {
-      this.showSnackbar('已完成显示设置保存失败，请重试。', '', '');
+      this.showSnackbar('已完成显示设置保存失败，请重试。', '');
     }
   }
 
@@ -2026,7 +2032,7 @@ struct Index {
     try {
       await this.reload();
     } catch (error) {
-      this.showSnackbar('筛选结果加载失败，请重试。', '', '');
+      this.showSnackbar('筛选结果加载失败，请重试。', '');
     }
   }
 
@@ -2054,7 +2060,7 @@ struct Index {
     try {
       await this.reload();
     } catch (error) {
-      this.showSnackbar('清空筛选失败，请重试。', '', '');
+      this.showSnackbar('清空筛选失败，请重试。', '');
     }
   }
 
@@ -2097,9 +2103,9 @@ struct Index {
       this.setTaskFilterOpen(false);
       this.persistTaskFilterState();
       await this.reload();
-      this.showSnackbar(`已保存筛选器「${saved.name}」`, '', '');
+      this.showSnackbar(`已保存筛选器「${saved.name}」`, '');
     } catch (error) {
-      this.showSnackbar('筛选器保存失败，请重试。', '', '');
+      this.showSnackbar('筛选器保存失败，请重试。', '');
     }
   }
 
@@ -2114,9 +2120,9 @@ struct Index {
       this.setTaskFilterOpen(false);
       this.persistTaskFilterState();
       await this.reload();
-      this.showSnackbar('已删除筛选器', '', '');
+      this.showSnackbar('已删除筛选器', '');
     } catch (error) {
-      this.showSnackbar('筛选器删除失败，请重试。', '', '');
+      this.showSnackbar('筛选器删除失败，请重试。', '');
     }
   }
 
@@ -2239,7 +2245,7 @@ struct Index {
       this.consumePendingLaunches();
     } catch (error) {
       this.setQuickAddOpen(false);
-      this.showSnackbar('任务保存失败，请重试。', '', '');
+      this.showSnackbar('任务保存失败，请重试。', '');
       this.consumePendingLaunches();
     }
   }
@@ -2315,10 +2321,10 @@ struct Index {
             generation: this.taskListGeneration, today: todayIso(), dark: this.dark, largeFont: this.largeFont, dismiss: this.boardDismissal,
             onOpenTask: (task: Task) => { this.openEditor(task); },
             onMoved: (edit: BoardEdit) => {
-              this.showSnackbar('已移动卡片', GallerySnackbar.action, '');
+              this.showSnackbar('已移动卡片', GallerySnackbar.action);
               this.pendingBoardUndo = edit;
             },
-            onError: (message: string) => { this.showSnackbar(message, '', ''); },
+            onError: (message: string) => { this.showSnackbar(message, ''); },
             onOverlayChange: (visible: boolean) => { this.boardOverlayOpen = visible; }
           })
         } else {
@@ -2455,10 +2461,10 @@ struct Index {
         planningDismissal: this.planningDismissal,
         onPlanningVisibility: (visible: boolean) => { this.calendarPlanningOpen = visible; },
         onScheduled: (edit: ScheduleEdit) => {
-          this.showSnackbar('已保存排期', GallerySnackbar.action, '');
+          this.showSnackbar('已保存排期', GallerySnackbar.action);
           this.pendingScheduleUndo = edit;
         },
-        onPlanningError: (message: string) => { this.showSnackbar(message, '', ''); },
+        onPlanningError: (message: string) => { this.showSnackbar(message, ''); },
         externalEvents: this.externalEvents,
         externalLoading: this.externalLoading,
         externalMessage: this.externalMessage,
@@ -2540,7 +2546,7 @@ struct Index {
         this.changeAppTextSize(size);
       },
       onDynamicColorChange: (enabled: boolean) => {
-        if (enabled && !this.systemAccent()) { this.showSnackbar('此设备暂时无法读取系统强调色', '', ''); return; }
+        if (enabled && !this.systemAccent()) { this.showSnackbar('此设备暂时无法读取系统强调色', ''); return; }
         this.applyAppearanceRules(this.appliedAppearance, this.themeMode, this.themePalette, enabled);
       }
     })
@@ -3393,7 +3399,7 @@ struct Index {
         onApplied: (project: TaskProject) => {
           while (this.pathStack.size() > 0) { this.pathStack.pop(false); }
           this.selectProject(project.id, project.name);
-          this.showSnackbar('已用模板创建清单', '', '');
+          this.showSnackbar('已用模板创建清单', '');
         }
       })
     } else if (name === 'recentlyDeleted') {
@@ -3406,7 +3412,7 @@ struct Index {
         onClose: () => { this.pathStack.pop(); },
         onSaved: () => {
           this.pathStack.pop();
-          this.showSnackbar('今天的计划已保存', '', '');
+          this.showSnackbar('今天的计划已保存', '');
         }
       })
     } else if (name === 'management') {

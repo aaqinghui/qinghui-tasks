@@ -1,4 +1,5 @@
 import { FrameCallback, RectShape } from '@kit.ArkUI';
+import { QhInteractionRules } from '../interaction/QhInteractionRules';
 import { QhProgressMotion } from './QhProgressMotion';
 import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import {
@@ -63,6 +64,8 @@ export struct QhCalendarMonthGrid {
     (event: ExternalCalendarEvent) => {};
   @Local completedExpanded: boolean = false;
   @Local panelDate: string = '';
+  @Local motionAnchorDate: string = '';
+  private previousExpandedDate: string = '';
   @Local expansion: number = 0;
   @Local compactContent: boolean = false;
   private readonly weekdayHeight: number = 28;
@@ -70,6 +73,8 @@ export struct QhCalendarMonthGrid {
 
   aboutToAppear(): void {
     this.panelDate = this.expandedDate;
+    this.previousExpandedDate = this.expandedDate;
+    this.motionAnchorDate = QhInteractionRules.monthExpansionAnchor('', '', this.expandedDate);
     this.expansion = this.panelDate ? 1 : 0;
     this.compactContent = this.panelDate.length > 0;
   }
@@ -83,6 +88,9 @@ export struct QhCalendarMonthGrid {
   @Monitor('expandedDate')
   animateSelection(): void {
     const target = this.expandedDate ? 1 : 0;
+    this.motionAnchorDate = QhInteractionRules.monthExpansionAnchor(
+      this.motionAnchorDate, this.previousExpandedDate, this.expandedDate);
+    this.previousExpandedDate = this.expandedDate;
     if (this.expandedDate) {
       if (this.panelDate !== this.expandedDate) { this.completedExpanded = false; }
       this.panelDate = this.expandedDate;
@@ -212,7 +220,7 @@ export struct QhCalendarMonthGrid {
     for (let weekIndex = 0; weekIndex < this.monthData.weeks.length; weekIndex += 1) {
       const cells = this.monthData.weeks[weekIndex].cells;
       for (let cellIndex = 0; cellIndex < cells.length; cellIndex += 1) {
-        if (cells[cellIndex].date === this.panelDate) {
+        if (cells[cellIndex].date === this.motionAnchorDate) {
           return weekIndex;
         }
       }

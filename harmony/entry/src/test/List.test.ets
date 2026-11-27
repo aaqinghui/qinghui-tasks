@@ -1,3 +1,4 @@
+import interactionRulesTest from './QhInteractionRules.test';
 import remoteBackupMergeTest from './RemoteBackupMerge.test';
 import androidParityTest from './AndroidParity.test';
 import localUnitTest from './LocalUnit.test';
@@ -39,6 +40,7 @@ export default function testsuite() {
   androidParityTest();
   appearanceRulesTests();
   localUnitTest();
+  interactionRulesTest();
   repeatProjectionTest();
   calendarMatrixTest();
   quickAddParserTest();

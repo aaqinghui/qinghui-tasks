@@ -1,5 +1,7 @@
 # 清辉清单 HarmonyOS 组件
 
+鸿蒙底部表单通过 `QhFormHost` 和 `QhModalFrame`。遮罩在原位渐入，卡片独立位移。等待组件就绪后安排到下一帧，继续使用路由局部的返回层。排期和主月历引用 `interaction/QhInteractionRules.ets`，任务完成和撤销以同一个实例目标提交到工作区事务。参照及设备走查阶段见[双端界面基础](../UI_FOUNDATION.md)。
+
 ## 1. 验收基线
 
 组件结构以 `design/parity/ANATOMY.md` 为准；颜色、尺寸、字体和动效以

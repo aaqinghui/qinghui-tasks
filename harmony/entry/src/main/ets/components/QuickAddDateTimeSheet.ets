@@ -1,5 +1,6 @@
 import { QhFormHost } from './QhFormHost';
 import { scheduleRangeValid } from '../data/TaskScheduleDraft';
+import { QhInteractionRules } from '../interaction/QhInteractionRules';
 import { qhRole } from '../theme/AppearanceTheme';
 import {
   QhBorder,
@@ -106,10 +107,9 @@ export struct QuickAddDateTimeSheet {
   private updateDate(year: number, month: number, day: number): void {
     const monthText = month < 10 ? `0${month}` : `${month}`;
     const dayText = day < 10 ? `0${day}` : `${day}`;
-    this.date = `${year}-${monthText}-${dayText}`;
-    if (this.endDate.length === 0 || this.endDate < this.date) {
-      this.endDate = this.date;
-    }
+    const nextDate = `${year}-${monthText}-${dayText}`;
+    this.endDate = QhInteractionRules.scheduleEndAfterStart(this.date, this.endDate, nextDate);
+    this.date = nextDate;
   }
 
   private durationMinutes(): number {

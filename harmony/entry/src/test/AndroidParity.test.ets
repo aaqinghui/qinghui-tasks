@@ -67,6 +67,8 @@ export default function androidParityTest() {
       expect(scheduleRangeValid('2026-11-26', '22:30', '2026-11-27', '01:00', false)).assertTrue();
       expect(scheduleRangeValid('2026-11-26', '22:30', '2026-11-26', '01:00', false)).assertFalse();
       expect(scheduleRangeValid('2026-11-26', '', '2026-11-26', '', true)).assertTrue();
+      expect(scheduleRangeValid('2026-11-26', '', '2026-11-25', '', true)).assertFalse();
+      expect(scheduleRangeValid('2026-11-26', '09:00', '2026-11-26', '09:00', false)).assertFalse();
       expect(scheduleRangeValid('2026-02-30', '', '2026-03-01', '', true)).assertFalse();
       expect(scheduleRangeValid('2026-11-26', '24:30', '2026-11-27', '01:00', false)).assertFalse();
     });
