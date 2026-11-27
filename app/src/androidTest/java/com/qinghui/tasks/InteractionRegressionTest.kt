@@ -916,8 +916,18 @@ class InteractionRegressionTest {
         compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
         compose.onNodeWithTag("editor-note").performClick()
         val edited = note + "\n已复核末段。"
-        compose.onNodeWithTag("editor-note").assertIsFocused().performTextReplacement(edited)
-        compose.onNodeWithTag("editor-save-task").performClick()
+        val editor = compose.onNodeWithTag("editor-note")
+        editor.assertIsFocused().performTextReplacement(edited)
+        editor.assertTextEquals(edited)
+        val save = compose.onNodeWithTag("editor-save-task")
+        // Compose can be idle while the native IME is still revealing the save action.
+        compose.waitUntil("保存任务按钮完整露出", 5_000) {
+            if (!save.isDisplayed()) return@waitUntil false
+            val fullHeight = save.getUnclippedBoundsInRoot().let { it.bottom - it.top }
+            val visibleHeight = save.getBoundsInRoot().let { it.bottom - it.top }
+            fullHeight > 0.dp && visibleHeight >= fullHeight - 1.dp
+        }
+        save.assertIsEnabled().performClick()
         compose.runOnIdle { assertEquals(edited, saved?.note) }
     }
 

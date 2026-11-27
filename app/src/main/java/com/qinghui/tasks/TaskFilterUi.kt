@@ -37,7 +37,6 @@ import com.qinghui.tasks.design.QhIcon as Icon
 import com.qinghui.tasks.design.QhIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
 import com.qinghui.tasks.design.QhOutlinedTextField as OutlinedTextField
-import androidx.compose.material3.Surface
 import com.qinghui.tasks.design.QhSwitch as Switch
 import androidx.compose.material3.Text
 import com.qinghui.tasks.design.QhTextButton as TextButton
@@ -53,8 +52,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.qinghui.tasks.data.SavedTaskFilter
 import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskFilterCriteria
@@ -147,96 +144,88 @@ internal fun TaskFilterSheet(
             }
         }
     }
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+    QhBottomFormHost(
+        onDismiss = onDismiss,
+        dismissOnBackdrop = false,
+        backdrop = Color.Black.copy(alpha = 0.28f),
+        color = sheet.accent?.soft ?: Surface,
+        panelModifier = Modifier.fillMaxWidth().fillMaxHeight(0.84f).imePadding(),
+        shape = RoundedCornerShape(topStart = corner, topEnd = corner),
     ) {
-        Box(
-            Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)),
-            contentAlignment = Alignment.BottomCenter,
-        ) {
-            Surface(
-                Modifier.fillMaxWidth().fillMaxHeight(0.84f).imePadding(),
-                shape = RoundedCornerShape(topStart = corner, topEnd = corner),
-                color = sheet.accent?.soft ?: Surface,
-                tonalElevation = 0.dp,
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.width(36.dp).height(4.dp).background(Line, RoundedCornerShape(2.dp)))
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(Modifier.fillMaxSize()) {
-                    Box(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp), contentAlignment = Alignment.Center) {
-                        Box(Modifier.width(36.dp).height(4.dp).background(Line, RoundedCornerShape(2.dp)))
+                Text(if (activeFilter != null) "编辑筛选器" else if (showSave) "新建筛选器" else "筛选任务", modifier = Modifier.weight(1f), color = Ink, style = MaterialTheme.typography.titleLarge)
+                if (onDelete != null) {
+                    IconButton(onClick = { confirmDelete = true }) {
+                        Icon(Icons.Filled.DeleteOutline, contentDescription = "删除筛选器", tint = HighRed)
                     }
-                    Row(
-                        Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(if (activeFilter != null) "编辑筛选器" else if (showSave) "新建筛选器" else "筛选任务", modifier = Modifier.weight(1f), color = Ink, style = MaterialTheme.typography.titleLarge)
-                        if (onDelete != null) {
-                            IconButton(onClick = { confirmDelete = true }) {
-                                Icon(Icons.Filled.DeleteOutline, contentDescription = "删除筛选器", tint = HighRed)
-                            }
-                        }
-                        IconButton(onClick = onDismiss) {
-                            Icon(Icons.Filled.Close, contentDescription = "关闭筛选", tint = MutedStrong)
-                        }
-                    }
-                    if (atTop) actions()
-                    Column(
-                        Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        if (showSave) {
-                            OutlinedTextField(
-                                value = name,
-                                onValueChange = { name = it.take(40) },
-                                label = { Text("筛选器名称") },
-                                singleLine = true,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                        FilterSection("清单") {
-                            if (!inboxOnly) QhFilterOption("全部", projectId == "全部") { projectId = "全部" }
-                            projects.filter { !it.archived && (!inboxOnly || it.id == "inbox") }.forEach { project ->
-                                QhFilterOption(projectDisplayName(project), projectId == project.id) { projectId = project.id }
-                            }
-                        }
-                        FilterSection("分类") {
-                            QhFilterOption("全部", categoryId == "全部") { categoryId = "全部" }
-                            categories.forEach { category ->
-                                QhFilterOption(category.name, categoryId == category.id) { categoryId = category.id }
-                            }
-                        }
-                        FilterSection("标签") {
-                            QhFilterOption("全部", tagId == "全部") { tagId = "全部" }
-                            tagOptions.forEach { (id, label) ->
-                                QhFilterOption("#$label", tagId == id) { tagId = id }
-                            }
-                        }
-                        FilterSection("优先级") {
-                            QhFilterOption("全部", priority == "全部") { priority = "全部" }
-                            TaskPriority.entries.forEach { item ->
-                                QhFilterOption(item.label, priority == item.wireValue) { priority = item.wireValue }
-                            }
-                        }
-                        FilterSection("日期") {
-                            QhFilterOption("全部", dateScope == TaskFilterDateScope.All) {
-                                dateScope = TaskFilterDateScope.All
-                            }
-                            TaskFilterDateScope.entries.filterNot { it == TaskFilterDateScope.All }.forEach { scope ->
-                                QhFilterOption(scope.title, dateScope == scope) { dateScope = scope }
-                            }
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("显示已完成", color = Ink, style = MaterialTheme.typography.titleSmall)
-                                Text("默认只显示未完成任务", color = Muted, style = MaterialTheme.typography.bodySmall)
-                            }
-                            Switch(checked = includeCompleted, onCheckedChange = { includeCompleted = it })
-                        }
-                    }
-                    if (!atTop) actions()
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Filled.Close, contentDescription = "关闭筛选", tint = MutedStrong)
                 }
             }
+            if (atTop) actions()
+            Column(
+                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                if (showSave) {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it.take(40) },
+                        label = { Text("筛选器名称") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                FilterSection("清单") {
+                    if (!inboxOnly) QhFilterOption("全部", projectId == "全部") { projectId = "全部" }
+                    projects.filter { !it.archived && (!inboxOnly || it.id == "inbox") }.forEach { project ->
+                        QhFilterOption(projectDisplayName(project), projectId == project.id) { projectId = project.id }
+                    }
+                }
+                FilterSection("分类") {
+                    QhFilterOption("全部", categoryId == "全部") { categoryId = "全部" }
+                    categories.forEach { category ->
+                        QhFilterOption(category.name, categoryId == category.id) { categoryId = category.id }
+                    }
+                }
+                FilterSection("标签") {
+                    QhFilterOption("全部", tagId == "全部") { tagId = "全部" }
+                    tagOptions.forEach { (id, label) ->
+                        QhFilterOption("#$label", tagId == id) { tagId = id }
+                    }
+                }
+                FilterSection("优先级") {
+                    QhFilterOption("全部", priority == "全部") { priority = "全部" }
+                    TaskPriority.entries.forEach { item ->
+                        QhFilterOption(item.label, priority == item.wireValue) { priority = item.wireValue }
+                    }
+                }
+                FilterSection("日期") {
+                    QhFilterOption("全部", dateScope == TaskFilterDateScope.All) {
+                        dateScope = TaskFilterDateScope.All
+                    }
+                    TaskFilterDateScope.entries.filterNot { it == TaskFilterDateScope.All }.forEach { scope ->
+                        QhFilterOption(scope.title, dateScope == scope) { dateScope = scope }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("显示已完成", color = Ink, style = MaterialTheme.typography.titleSmall)
+                        Text("默认只显示未完成任务", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = includeCompleted, onCheckedChange = { includeCompleted = it })
+                }
+            }
+            if (!atTop) actions()
         }
     }
     if (confirmDelete && onDelete != null) {

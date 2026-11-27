@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -18,7 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,8 +34,6 @@ import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.design.QhButton
@@ -98,191 +94,183 @@ internal fun CalendarFilterSheet(
         priority = "全部"
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+    QhBottomFormHost(
+        onDismiss = onDismiss,
+        dismissOnBackdrop = false,
+        backdrop = Color.Black.copy(alpha = 0.28f),
+        color = style.accent?.soft ?: Surface,
+        panelModifier = Modifier.fillMaxWidth().imePadding().testTag("calendar-filter-sheet"),
+        shape = RoundedCornerShape(topStart = corner, topEnd = corner),
     ) {
-        Box(
-            Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)),
-            contentAlignment = Alignment.BottomCenter,
-        ) {
-            Surface(
-                modifier = Modifier.fillMaxWidth().imePadding().testTag("calendar-filter-sheet"),
-                shape = RoundedCornerShape(topStart = corner, topEnd = corner),
-                color = style.accent?.soft ?: Surface,
-                tonalElevation = 0.dp,
-            ) {
-                SubcomposeLayout(Modifier.fillMaxWidth()) { constraints ->
-                    val width = constraints.maxWidth
-                    val maxSheetHeight = (constraints.maxHeight * 0.84f).roundToInt()
-                    val header = subcompose("header") {
-                        val closeFocus = remember { FocusRequester() }
-                        LaunchedEffect(Unit) { closeFocus.requestFocus() }
-                        Column(Modifier.fillMaxWidth()) {
-                            Box(
-                                Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Box(
-                                    Modifier.width(36.dp).height(4.dp)
-                                        .background(Line, RoundedCornerShape(2.dp)),
-                                )
-                            }
-                            Row(
-                                Modifier.fillMaxWidth()
-                                    .padding(start = 20.dp, end = 8.dp, top = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    "筛选",
-                                    modifier = Modifier.weight(1f),
-                                    color = Ink,
-                                    style = MaterialTheme.typography.titleLarge,
-                                )
-                                QhIconButton(
-                                    onClick = onDismiss,
-                                    modifier = Modifier.focusRequester(closeFocus).focusProperties { canFocus = true },
-                                ) {
-                                    QhIcon(
-                                        QhIcons.Filled.Close,
-                                        contentDescription = "关闭筛选",
-                                        tint = MutedStrong,
-                                    )
-                                }
-                            }
-                            QhHorizontalDivider(color = Line)
-                        }
-                    }.first().measure(Constraints(maxWidth = width))
-                    val footer = subcompose("footer") {
-                        Column(Modifier.fillMaxWidth()) {
-                            QhHorizontalDivider(color = Line)
-                            Row(
-                                Modifier.fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                QhTextButton(
-                                    onClick = ::clearAll,
-                                    modifier = Modifier.testTag("calendar-filter-clear"),
-                                ) {
-                                    Text("清除筛选")
-                                }
-                                Spacer(Modifier.weight(1f))
-                                QhButton(
-                                    onClick = {
-                                        if (matrixPriority != null) onPriorityApplied(priority)
-                                        onApply(categoryIds, projectId, tagId)
-                                    },
-                                    modifier = Modifier.testTag("calendar-filter-apply"),
-                                ) {
-                                    Text("应用")
-                                }
-                            }
-                        }
-                    }.first().measure(Constraints(maxWidth = width))
-                    val maxBodyHeight = (maxSheetHeight - header.height - footer.height)
-                        .coerceAtLeast(0)
-                    val body = subcompose("body") {
-                        Column(
-                            Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-                                .padding(horizontal = 20.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
+        SubcomposeLayout(Modifier.fillMaxWidth()) { constraints ->
+            val width = constraints.maxWidth
+            val maxSheetHeight = (constraints.maxHeight * 0.84f).roundToInt()
+            val header = subcompose("header") {
+                val closeFocus = remember { FocusRequester() }
+                LaunchedEffect(Unit) { closeFocus.requestFocus() }
+                Column(Modifier.fillMaxWidth()) {
+                    Box(
+                        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            Modifier.width(36.dp).height(4.dp)
+                                .background(Line, RoundedCornerShape(2.dp)),
+                        )
+                    }
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .padding(start = 20.dp, end = 8.dp, top = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "筛选",
+                            modifier = Modifier.weight(1f),
+                            color = Ink,
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                        QhIconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.focusRequester(closeFocus).focusProperties { canFocus = true },
                         ) {
-                            CalendarFilterSection("来源/分类") {
-                                CalendarFilterChip(
-                                    label = "全部来源",
-                                    selected = categoryIds.isEmpty(),
-                                    onClick = { categoryIds = emptySet() },
-                                    modifier = Modifier.testTag("calendar-filter-all"),
-                                )
-                                categories.forEach { category ->
-                                    CalendarFilterChip(
-                                        label = category.name,
-                                        selected = category.id in categoryIds,
-                                        onClick = {
-                                            val next = if (category.id in categoryIds) {
-                                                categoryIds - category.id
-                                            } else {
-                                                categoryIds + category.id
-                                            }
-                                            categoryIds = if (
-                                                categories.isNotEmpty() &&
-                                                next.containsAll(categories.map(TaskCategory::id))
-                                            ) {
-                                                emptySet()
-                                            } else {
-                                                next
-                                            }
-                                        },
-                                        modifier = Modifier.testTag("calendar-filter-category-${category.id}"),
-                                    )
-                                }
-                            }
-                            for (slot in order) {
-                                when (slot) {
-                                    "project" -> CalendarFilterSection("清单") {
-                                CalendarFilterChip(
-                                    label = "全部清单",
-                                    selected = projectId == "全部",
-                                    onClick = {
-                                        projectId = "全部"
-                                        tagId = "全部"
-                                    },
-                                    modifier = Modifier.testTag("calendar-filter-project-all"),
-                                )
-                                projects.filterNot { it.archived }.forEach { project ->
-                                    CalendarFilterChip(
-                                        label = projectDisplayName(project),
-                                        selected = projectId == project.id,
-                                        onClick = {
-                                            projectId = project.id
-                                            if (tagId != "全部" && project.tags.none { it.id == tagId }) {
-                                                tagId = "全部"
-                                            }
-                                        },
-                                        modifier = Modifier.testTag("calendar-filter-project-${project.id}"),
-                                    )
-                                }
-                            }
-                                    "tag" -> if (tagOptions.isNotEmpty()) CalendarFilterSection("标签") {
-                                CalendarFilterChip(
-                                    label = "全部标签",
-                                    selected = tagId == "全部",
-                                    onClick = { tagId = "全部" },
-                                    modifier = Modifier.testTag("calendar-filter-tag-all"),
-                                )
-                                tagOptions.forEach { tag ->
-                                    CalendarFilterChip(
-                                        label = "#${tag.name}",
-                                        selected = tagId == tag.id,
-                                        onClick = { tagId = tag.id },
-                                        modifier = Modifier.testTag("calendar-filter-tag-${tag.id}"),
-                                    )
-                                }
-                            }
-                                    "priority" -> if (matrixPriority != null) CalendarFilterSection("优先级") {
-                                        CalendarFilterChip("全部优先级", priority == "全部", { priority = "全部" })
-                                        TaskPriority.entries.forEach { option ->
-                                            CalendarFilterChip(option.label, priority == option.wireValue, { priority = option.wireValue })
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }.first().measure(Constraints(maxWidth = width, maxHeight = maxBodyHeight))
-                    val sheetHeight = (header.height + body.height + footer.height)
-                        .coerceAtMost(maxSheetHeight)
-                    layout(width, sheetHeight) {
-                        header.placeRelative(0, 0)
-                        if (atTop) {
-                            footer.placeRelative(0, header.height)
-                            body.placeRelative(0, header.height + footer.height)
-                        } else {
-                            body.placeRelative(0, header.height)
-                            footer.placeRelative(0, sheetHeight - footer.height)
+                            QhIcon(
+                                QhIcons.Filled.Close,
+                                contentDescription = "关闭筛选",
+                                tint = MutedStrong,
+                            )
                         }
                     }
+                    QhHorizontalDivider(color = Line)
+                }
+            }.first().measure(Constraints(maxWidth = width))
+            val footer = subcompose("footer") {
+                Column(Modifier.fillMaxWidth()) {
+                    QhHorizontalDivider(color = Line)
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        QhTextButton(
+                            onClick = ::clearAll,
+                            modifier = Modifier.testTag("calendar-filter-clear"),
+                        ) {
+                            Text("清除筛选")
+                        }
+                        Spacer(Modifier.weight(1f))
+                        QhButton(
+                            onClick = {
+                                if (matrixPriority != null) onPriorityApplied(priority)
+                                onApply(categoryIds, projectId, tagId)
+                            },
+                            modifier = Modifier.testTag("calendar-filter-apply"),
+                        ) {
+                            Text("应用")
+                        }
+                    }
+                }
+            }.first().measure(Constraints(maxWidth = width))
+            val maxBodyHeight = (maxSheetHeight - header.height - footer.height)
+                .coerceAtLeast(0)
+            val body = subcompose("body") {
+                Column(
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    CalendarFilterSection("来源/分类") {
+                        CalendarFilterChip(
+                            label = "全部来源",
+                            selected = categoryIds.isEmpty(),
+                            onClick = { categoryIds = emptySet() },
+                            modifier = Modifier.testTag("calendar-filter-all"),
+                        )
+                        categories.forEach { category ->
+                            CalendarFilterChip(
+                                label = category.name,
+                                selected = category.id in categoryIds,
+                                onClick = {
+                                    val next = if (category.id in categoryIds) {
+                                        categoryIds - category.id
+                                    } else {
+                                        categoryIds + category.id
+                                    }
+                                    categoryIds = if (
+                                        categories.isNotEmpty() &&
+                                        next.containsAll(categories.map(TaskCategory::id))
+                                    ) {
+                                        emptySet()
+                                    } else {
+                                        next
+                                    }
+                                },
+                                modifier = Modifier.testTag("calendar-filter-category-${category.id}"),
+                            )
+                        }
+                    }
+                    for (slot in order) {
+                        when (slot) {
+                            "project" -> CalendarFilterSection("清单") {
+                        CalendarFilterChip(
+                            label = "全部清单",
+                            selected = projectId == "全部",
+                            onClick = {
+                                projectId = "全部"
+                                tagId = "全部"
+                            },
+                            modifier = Modifier.testTag("calendar-filter-project-all"),
+                        )
+                        projects.filterNot { it.archived }.forEach { project ->
+                            CalendarFilterChip(
+                                label = projectDisplayName(project),
+                                selected = projectId == project.id,
+                                onClick = {
+                                    projectId = project.id
+                                    if (tagId != "全部" && project.tags.none { it.id == tagId }) {
+                                        tagId = "全部"
+                                    }
+                                },
+                                modifier = Modifier.testTag("calendar-filter-project-${project.id}"),
+                            )
+                        }
+                    }
+                            "tag" -> if (tagOptions.isNotEmpty()) CalendarFilterSection("标签") {
+                        CalendarFilterChip(
+                            label = "全部标签",
+                            selected = tagId == "全部",
+                            onClick = { tagId = "全部" },
+                            modifier = Modifier.testTag("calendar-filter-tag-all"),
+                        )
+                        tagOptions.forEach { tag ->
+                            CalendarFilterChip(
+                                label = "#${tag.name}",
+                                selected = tagId == tag.id,
+                                onClick = { tagId = tag.id },
+                                modifier = Modifier.testTag("calendar-filter-tag-${tag.id}"),
+                            )
+                        }
+                    }
+                            "priority" -> if (matrixPriority != null) CalendarFilterSection("优先级") {
+                                CalendarFilterChip("全部优先级", priority == "全部", { priority = "全部" })
+                                TaskPriority.entries.forEach { option ->
+                                    CalendarFilterChip(option.label, priority == option.wireValue, { priority = option.wireValue })
+                                }
+                            }
+                        }
+                    }
+                }
+            }.first().measure(Constraints(maxWidth = width, maxHeight = maxBodyHeight))
+            val sheetHeight = (header.height + body.height + footer.height)
+                .coerceAtMost(maxSheetHeight)
+            layout(width, sheetHeight) {
+                header.placeRelative(0, 0)
+                if (atTop) {
+                    footer.placeRelative(0, header.height)
+                    body.placeRelative(0, header.height + footer.height)
+                } else {
+                    body.placeRelative(0, header.height)
+                    footer.placeRelative(0, sheetHeight - footer.height)
                 }
             }
         }
