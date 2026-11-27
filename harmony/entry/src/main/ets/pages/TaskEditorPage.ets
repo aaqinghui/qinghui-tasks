@@ -14,7 +14,6 @@ import { BOARD_COMPLETED, canonicalBoardColumn, visibleBoardColumns } from '../d
 import {
   QhBorder,
   QhControl,
-  QhMotion,
   QhRadius,
   QhSpacing,
   QhType,
@@ -68,8 +67,10 @@ export struct TaskEditorPage {
   @Param taskId: string = '';
   @Param draftTask: Task | undefined = undefined;
   @Param advancedOpen: boolean = false;
+  @Param closing: boolean = false;
   @Param dark: boolean = false;
   @Event onClose: () => void = () => {};
+  @Event onClosed: () => void = () => {};
   @Event onSaved: (task: Task) => void = (task: Task) => {};
   @Event onDeleted: () => void = () => {};
   @Event onDirtyChange: (dirty: boolean) => void = (dirty: boolean) => {};
@@ -320,6 +321,7 @@ export struct TaskEditorPage {
   }
 
   private back(): void {
+    if (this.closing) { return; }
     if (this.showDiscardDialog) { this.showDiscardDialog = false; return; }
     if (this.showDeleteDialog) { this.showDeleteDialog = false; return; }
     if (this.showDeadlinePicker) { this.showDeadlinePicker = false; return; }
@@ -1021,7 +1023,8 @@ export struct TaskEditorPage {
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      QhTaskDetailSheet({ dark: this.dark, editing: this.editing || this.advancedOpen, atDocumentStart: this.atTop,
+      QhTaskDetailSheet({ dark: this.dark, closing: this.closing, onClosed: this.onClosed,
+        editing: this.editing || this.advancedOpen, atDocumentStart: this.atTop,
         expandImmediately: this.advancedOpen || this.newDraft || this.hardwareEditing,
         documentHeight: this.headHeight + this.bodyHeight + this.toolsHeight + (this.lastDirty ? this.saveHeight : 0),
         onBack: () => { this.back(); }, onScrollable: (full: boolean) => { this.fullRead = full; },
@@ -1068,13 +1071,11 @@ export struct TaskEditorPage {
           } })
       }
       this.dialogs()
+      if (this.closing) {
+        Column().width('100%').height('100%').hitTestBehavior(HitTestMode.Block).accessibilityLevel('no')
+      }
     }
     .width('100%')
     .height('100%')
-    .transition(
-      TransitionEffect.OPACITY
-        .combine(TransitionEffect.translate({ y: 48 }))
-        .animation({ duration: QhMotion.sheetMs, curve: Curve.FastOutSlowIn })
-    )
   }
 }

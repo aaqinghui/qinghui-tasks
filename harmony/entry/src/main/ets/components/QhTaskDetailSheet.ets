@@ -1,21 +1,32 @@
 import { QhModalBackdrop } from './QhModalBackdrop';
 import { QhProgressMotion } from './QhProgressMotion';
 import { common } from '@kit.AbilityKit';
-import { window } from '@kit.ArkUI';
+import { FrameCallback, window } from '@kit.ArkUI';
 import { dragFraction, editSheetHeight } from '../data/DirectManipulation';
 import { QhControl, QhMotion, QhSpacing, qhColors } from '../theme/QinghuiTheme';
 import { qhRole } from '../theme/AppearanceTheme';
 
+class DetailRevealFrame extends FrameCallback {
+  private update: () => void;
+
+  constructor(update: () => void) { super(); this.update = update; }
+  onFrame(_time: number): void { this.update(); }
+  onIdle(_remaining: number): void {}
+}
+
 @ComponentV2
 export struct QhTaskDetailSheet {
   @Param dark: boolean = false;
+  @Param closing: boolean = false;
   @Param editing: boolean = false;
   @Param expandImmediately: boolean = false;
   @Param documentHeight: number = 0;
   @Param atDocumentStart: boolean = true;
   @BuilderParam content: () => void;
   @Event onBack: () => void = () => {};
+  @Event onClosed: () => void = () => {};
   @Event onScrollable: (canScroll: boolean) => void = (canScroll: boolean) => {};
+  @Local revealed: boolean = false;
   @Local available: number = 0;
   @Local chromeHeight: number = 0;
   @Local fraction: number = 0;
@@ -25,6 +36,7 @@ export struct QhTaskDetailSheet {
   private viewportBottom: number = 0;
   private keyboardTravel: number = 0;
   private mounted: boolean = false;
+  private revealQueued: boolean = false;
   private hostWindow: window.Window | undefined = undefined;
   private willShow = (info: window.KeyboardInfo): void => {
     this.keyboardTravel = Math.max(0, this.viewportBottom - this.getUIContext().px2vp(info.endRect.top));
@@ -52,8 +64,35 @@ export struct QhTaskDetailSheet {
     }
   }
 
+  // Start after the hidden card and mask have a measured layout.
+  @Monitor('closing')
+  scheduleReveal(): void {
+    if (!this.mounted || this.revealQueued ||
+      (!this.closing && (this.revealed || this.available <= 0))) { return; }
+    this.revealQueued = true;
+    this.getUIContext().postFrameCallback(new DetailRevealFrame(() => {
+      this.revealQueued = false;
+      if (!this.mounted) { return; }
+      const closing = this.closing;
+      if (closing) {
+        this.dragging = false;
+        this.motion.cancel();
+        if (!this.revealed) {
+          this.onClosed();
+          return;
+        }
+      }
+      this.getUIContext().animateTo({
+        duration: QhMotion.sheetMs,
+        curve: Curve.FastOutSlowIn,
+        onFinish: () => { if (closing && this.mounted && this.closing) { this.onClosed(); } }
+      }, () => { this.revealed = !closing; });
+    }));
+  }
+
   private resize(area: Area): void {
     this.available = Number(area.height);
+    if (!this.closing) { this.scheduleReveal(); }
     if (!this.editing) {
       this.readViewport = this.available;
       this.viewportBottom = Number(area.globalPosition.y) + this.available;
@@ -103,7 +142,9 @@ export struct QhTaskDetailSheet {
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      QhModalBackdrop({ dark: this.dark, onDismiss: this.onBack })
+      Stack() {
+        QhModalBackdrop({ dark: this.dark, onDismiss: this.onBack })
+      }.width('100%').height('100%').opacity(this.revealed ? 1 : 0)
       Column() {
         Row() {
           Row().width(36).height(4).borderRadius(2).backgroundColor(qhColors(this.dark).muted)
@@ -116,6 +157,8 @@ export struct QhTaskDetailSheet {
       .onAreaChange((_old: Area, area: Area) => {
         if (!this.editing && this.available > 0) { this.readTop = Math.max(0, this.available - Number(area.height)); }
       })
+      .translate({ y: this.revealed ? 0 : this.heightNow() })
+      .opacity(this.available > 0 ? 1 : 0)
       .clip(true).backgroundColor(qhColors(this.dark).surface)
       .borderRadius({ topLeft: this.fraction === 1 || this.editing ? 0 : qhRole('editor', 'sheet').radius,
         topRight: this.fraction === 1 || this.editing ? 0 : qhRole('editor', 'sheet').radius })
@@ -130,7 +173,7 @@ export struct QhTaskDetailSheet {
                 this.fraction * travel >= Math.min(36, travel / 2)));
           }
         }).onActionCancel(() => { if (this.dragging) { this.settle(this.startHeight >= this.available - 1); } }))
-    }.width('100%').height('100%')
+    }.width('100%').height('100%').clip(true)
     .onAreaChange((_old: Area, area: Area) => { this.resize(area); })
   }
 }

@@ -367,6 +367,7 @@ struct Index {
   @Local quickAddInitialTitle: string = '';
   @Local quickAddInitialNote: string = '';
   @Local editorOpen: boolean = false;
+  @Local editorClosing: boolean = false;
   @Local editorTaskId: string = '';
   @Local editorDraftTask: Task | undefined = undefined;
   @Local editorAdvancedOpen: boolean = false;
@@ -1422,15 +1423,6 @@ struct Index {
     });
   }
 
-  private setEditorOpen(open: boolean): void {
-    animateTo({
-      duration: QhMotion.sheetMs,
-      curve: Curve.FastOutSlowIn
-    }, () => {
-      this.editorOpen = open;
-    });
-  }
-
   private setTaskFilterOpen(open: boolean): void {
     animateTo({
       duration: QhMotion.sheetMs,
@@ -1770,7 +1762,7 @@ struct Index {
     this.editorDraftTask = undefined;
     this.editorAdvancedOpen = false;
     this.editorDirty = false;
-    this.setEditorOpen(true);
+    this.editorOpen = true;
   }
 
   private openQuickAddEditor(task: Task): void {
@@ -1779,18 +1771,25 @@ struct Index {
     this.editorDraftTask = task;
     this.editorAdvancedOpen = false;
     this.editorDirty = true;
-    this.setEditorOpen(true);
+    this.editorOpen = true;
   }
 
   private closeEditor(): void {
+    if (!this.editorOpen || this.editorClosing) { return; }
+    this.editorDiscardOpen = false;
+    this.editorClosing = true;
+  }
+
+  private finishEditorClose(): void {
+    if (!this.editorClosing) { return; }
+    this.editorOpen = false;
     const names = this.pathStack.getAllPathName();
-    if (names[names.length - 1] === 'taskDetail') { this.pathStack.pop(); }
+    if (names[names.length - 1] === 'taskDetail') { this.pathStack.pop(false); }
     this.editorBack = undefined;
-    this.setEditorOpen(false);
+    this.editorClosing = false;
     this.editorDraftTask = undefined;
     this.editorAdvancedOpen = false;
     this.editorDirty = false;
-    this.editorDiscardOpen = false;
     if (this.restoreSearchAfterEditor) {
       this.restoreSearchAfterEditor = false;
       this.searchOpen = true;
@@ -3260,6 +3259,8 @@ struct Index {
         TaskEditorPage({
           onBindBack: (handler: () => void) => { this.editorBack = handler; },
           taskId: this.editorTaskId,
+          closing: this.editorClosing,
+          onClosed: () => { this.finishEditorClose(); },
           draftTask: this.editorDraftTask,
           advancedOpen: this.editorAdvancedOpen,
           dark: this.dark,
