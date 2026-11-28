@@ -68,8 +68,8 @@ SDK 声明和生产入口，并按对应动作验收。
 | 应用壳 | `TaskPageHeader` | 今天日期/计数、收集箱筛选栏、未来 7 天单行页头 |
 | 应用壳 | `TaskDrawer` | 328vp、分类快捷入口、计数、筛选器、清单、居中管理入口 |
 | 任务 | `TaskListView` | 18vp 区段卡、12 间距、今天/收集箱/未来 7 天/清单、已完成折叠 |
-| 任务 | `TaskQuickAddSheet` | 自然语言解析、可编辑/清除 chips、净标题 |
-| 任务 | `TaskEditorPage` | 按内容展开阅读、跟手拖动、就地编辑、更多属性及未保存确认 |
+| 任务 | `TaskQuickAddSheet` | 分享文字快速捕获、自然语言解析、可编辑/清除 chips、净标题 |
+| 任务 | `TaskEditorPage` | 新建与编辑共用创建/编辑布局；按内容展开阅读、跟手拖动、就地编辑、更多属性及未保存确认 |
 | 任务 | `RepeatSettingsSheet` | 日/周/月/年、间隔、星期、月日、结束 |
 | 日历 | `QhCalendarMonthGrid` | 7 列、今天/选中/非本月、圆点、标题条、`+N` |
 | 日历 | `QhCalendarSimpleMonthGrid` | 简约月历、分类圆点、选中日期下方任务列表 |
@@ -438,7 +438,7 @@ M7 证据目录为 `docs/harmony/evidence/tasks-meta/`，覆盖未来页浅色/�
 | 场景与所属页面 | 原生入口与区块行为 | 核对类型 |
 | --- | --- | --- |
 | `editor`, `confirm`, `date`, `time`, `repeat` → `editor` | 点任务进入 `TaskEditorPage`，高级设置的删除用 `QhDialog`。正文在标题和描述后排列待办、安排、标签。保存根据 `actions` 在表单顶或底。日期、时间和重复分别走 `QhPickers`、`QuickAddDateTimeSheet` 与 `RepeatSettingsSheet`。 | 编辑设备走查、控件接线 |
-| `today`, `todaymenu`, `quick` → `today` | 侧栏今天、页头三点、悬浮加号。`TaskListView` 把逾期置于业务固定位置并排列今天与已完成。`TaskPageHeader` 使用 `QhMenu`，`TaskQuickAddSheet` 调整工具与添加的位置。 | 今天设备走查、菜单与录入接线 |
+| `today`, `todaymenu`, `quick` → `today` | 侧栏今天、页头三点、悬浮加号。`TaskListView` 把逾期置于业务固定位置并排列今天与已完成。`TaskPageHeader` 使用 `QhMenu`；主加号、矩阵/日历新建和桌面快捷入口进入 `TaskEditorPage` 创建态，分享文字才打开 `TaskQuickAddSheet`。 | 今天设备走查、菜单与新建/分享接线 |
 | `work`, `board`, `menu` → `work` | 侧栏普通清单，页头列表/看板及三点。`TaskListView` 保留逾期与已完成的独立行为，活跃任务按照今天与稍后展示并保留父子任务一起。`TaskBoardView` 用横向列或纵向组，移动菜单和拖放都使用同一业务入口。 | 清单和看板设备走查、三点菜单接线 |
 | `inbox`, `upcoming` | 侧栏收集箱与未来七天。收集箱可排待整理和已完成。未来七天按现有日期组投影到可移动区块，明日及其他工作日内部按日期展示，周末区块使用实际周末日期。 | 入口与数据分组接线 |
 | `matrix`, `filter` → `matrix` | 底栏矩阵 → 筛选。`MatrixView` 的四象限两行两列或纵向；四种语义和打开详情保留。`ContextFilterSheet` 中来源/分类留在固定位置，清单、标签、优先级可移动与切换横向标签/纵向选项。 | 矩阵设备走查、筛选接线 |
