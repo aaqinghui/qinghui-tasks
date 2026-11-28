@@ -16,7 +16,43 @@ import (
 
 func EnsureWorkspace(db *gorm.DB, cfg config.Config, manager *external.Manager) error {
 	server := &Server{DB: db, Config: cfg, External: manager, auth: newAuthState()}
-	return server.ensureWorkspace()
+	if err := server.ensureWorkspace(); err != nil {
+		return err
+	}
+	return server.ensureInstanceAdmin()
+}
+
+func (s *Server) ensureInstanceAdmin() error {
+	return s.DB.Transaction(func(tx *gorm.DB) error {
+		var count int64
+		if err := tx.Model(&store.User{}).
+			Where("instance_role = ?", store.InstanceRoleAdmin).
+			Count(&count).Error; err != nil {
+			return err
+		}
+		if count > 0 {
+			return nil
+		}
+		var user store.User
+		var workspace store.Workspace
+		if err := tx.Where("id = ?", s.Config.WorkspaceID).First(&workspace).Error; err == nil &&
+			workspace.OwnerUserID != nil {
+			if err := tx.Where("id = ?", *workspace.OwnerUserID).First(&user).Error; err == nil {
+				return tx.Model(&store.User{}).
+					Where("id = ?", user.ID).
+					Update("instance_role", store.InstanceRoleAdmin).Error
+			}
+		}
+		if err := tx.Order("created_at ASC").First(&user).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil
+			}
+			return err
+		}
+		return tx.Model(&store.User{}).
+			Where("id = ?", user.ID).
+			Update("instance_role", store.InstanceRoleAdmin).Error
+	})
 }
 
 func RunBackgroundSync(ctx context.Context, cfg config.Config, manager *external.Manager) {
@@ -140,7 +176,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	principal := principalFromContext(r.Context())
 	writeJSON(w, http.StatusOK, map[string]any{
 		"userId": principal.User.ID, "email": principal.User.Email,
-		"displayName": principal.User.DisplayName,
+		"displayName": principal.User.DisplayName, "instanceRole": principal.User.InstanceRole,
 		"workspaceId": workspace.ID, "workspaceName": workspace.Name,
 		"revision": workspace.Revision,
 		"scopes":   []string{"tasks:read", "tasks:write", "sync", "calendars:read"},

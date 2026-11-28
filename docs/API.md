@@ -25,8 +25,10 @@ V1 是多用户 API。每个账号拥有独立工作区；除注册、登录和�
 稳定错误码：
 
 当前实现会返回 `VALIDATION`、`UNAUTHORIZED`、`REGISTRATION_CLOSED`、`EMAIL_EXISTS`、
-`ACCOUNT_DISABLED`、`RATE_LIMITED`、`NOT_FOUND`、`CONFLICT`、`INVARIANT`、`UPSTREAM`
-和 `INTERNAL`。`requestId` 尚未实现。
+`ACCOUNT_DISABLED`、`RATE_LIMITED`、`NOT_FOUND`、`CONFLICT`、`INVARIANT`、`UPSTREAM`、
+`INTERNAL`、`CSRF_INVALID`、`DEVICE_CODE_NOT_FOUND`、`DEVICE_CODE_APPROVED`、
+`DEVICE_CODE_CONSUMED` 和 `DEVICE_CODE_EXPIRED`。服务端同时返回 `X-Request-Id`，
+错误体中也包含 `requestId`。
 
 HTTP 状态：400/401/403/404/409/429/500。客户端不得根据 `message` 做逻辑判断。
 
@@ -120,6 +122,24 @@ Authorization: Bearer <session-token>
 
 登录失败按“邮箱 + 来源 IP”限流：5 分钟内最多 8 次失败，超过返回 429
 `RATE_LIMITED`。生产环境仍必须使用 TLS、反向代理限流，并保证日志不记录密码和令牌。
+
+### 设备授权登录
+
+CLI 首次登录使用设备授权，不需要在对话或命令行中传递密码：
+
+```text
+POST /v1/auth/device/start
+POST /v1/auth/device/approve
+POST /v1/auth/device/token
+GET  /device
+```
+
+`start` 返回高熵 `deviceCode`、面向用户的 `userCode` 和一次性
+`verificationUri`；`deviceCode` 只由 CLI 保存在本地。用户在 `/device` 登录成功后
+即批准设备，CLI 轮询 `token` 获取普通会话令牌，令牌只返回一次。
+
+设备码默认 10 分钟过期、单次消费。`approve` 和 `token` 都限流；数据库只保存
+HMAC 后的设备码和用户码。
 
 ## 3. CRUD
 
@@ -316,9 +336,13 @@ Android 客户端在本地根据 `repeat` 规则做日期投影。需要跨端 o
   "command": "create_task",
   "confirmation": "已创建：明天 15:00 交周报",
   "task": { "id": "task_01", "...": "..." },
+  "replayed": false,
   "warnings": []
 }
 ```
+
+同一 `Idempotency-Key` 重放时返回原任务，`replayed` 为 `true`，确认文案为
+`已存在：...`；调用方不能再创建一条。
 
 同一命令支持结构化参数，Agent 不应依赖中文文本解析作为唯一接口：
 
@@ -340,6 +364,40 @@ Android 客户端在本地根据 `repeat` 规则做日期投影。需要跨端 o
 
 - `GET /health`：仅返回 `{ "status": "ok" }`，不泄露版本/数据库信息。
 - `GET /v1/me`：需鉴权，返回用户、工作区、revision 和会话到期时间。
+
+## 6.1 管理后台 API
+
+管理后台与业务 API 共用 Go 服务和数据库，但使用独立的 HttpOnly 管理 Cookie
+`qh_admin_session`。除登录外，管理接口要求管理员会话；非 GET 写请求还需要
+`X-CSRF-Token`。
+
+```text
+POST /admin/api/v1/auth/login
+GET  /admin/api/v1/auth/session
+POST /admin/api/v1/auth/logout
+GET  /admin/api/v1/overview?from=YYYY-MM-DD&to=YYYY-MM-DD
+GET  /admin/api/v1/users?query=&status=&role=&page=&pageSize=
+GET  /admin/api/v1/users/{id}
+GET  /admin/api/v1/cli-invocations?from=&to=&userId=&deviceId=&command=&status=&errorCode=&page=&pageSize=
+GET  /admin/api/v1/meta/filters
+```
+
+`overview` 的日期范围最多 90 天；分页默认 `1/20`，最大 `100`。普通用户返回 403。
+
+### CLI 观测请求头
+
+CLI 请求带稳定元数据：
+
+```text
+X-Qinghui-Client: cli
+X-Qinghui-Version: 0.3.0
+X-Qinghui-Command: task.add
+X-Request-Id: req_...
+X-Device-Id: feishu-agent-prod
+```
+
+服务端将调用元数据写入 `audit_events`，但不保存任务正文、备注、请求体、查询串、
+密码、token、Cookie 或原始 IP。审计默认保留 30 天。
 
 ## 7. 外部日历订阅
 

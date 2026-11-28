@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/qinghui/tasks-server/internal/adminui"
 	"github.com/qinghui/tasks-server/internal/config"
 	"github.com/qinghui/tasks-server/internal/external"
 	"github.com/qinghui/tasks-server/internal/store"
@@ -29,6 +31,9 @@ func New(db *gorm.DB, cfg config.Config, manager *external.Manager) http.Handler
 	mux.HandleFunc("GET /health", server.health)
 	mux.HandleFunc("POST /v1/auth/register", server.register)
 	mux.HandleFunc("POST /v1/auth/login", server.login)
+	mux.HandleFunc("POST /v1/auth/device/start", server.deviceAuthStart)
+	mux.HandleFunc("POST /v1/auth/device/approve", server.deviceAuthApprove)
+	mux.HandleFunc("POST /v1/auth/device/token", server.deviceAuthToken)
 	mux.Handle("POST /v1/auth/logout", server.authenticate(http.HandlerFunc(server.logout)))
 	mux.Handle("POST /v1/auth/change-password", server.authenticate(http.HandlerFunc(server.changePassword)))
 	mux.Handle("GET /v1/me", server.authenticate(http.HandlerFunc(server.me)))
@@ -55,35 +60,239 @@ func New(db *gorm.DB, cfg config.Config, manager *external.Manager) http.Handler
 	mux.Handle("POST /v1/external-calendars/{id}/refresh", server.authenticate(http.HandlerFunc(server.refreshExternalSubscription)))
 	mux.Handle("PATCH /v1/external-calendars/{id}/calendars/{calendarID}", server.authenticate(http.HandlerFunc(server.patchExternalCalendar)))
 	mux.Handle("GET /v1/external-events", server.authenticate(http.HandlerFunc(server.listExternalEvents)))
-	return recoverMiddleware(requestLogMiddleware(mux))
+	mux.HandleFunc("POST /admin/api/v1/auth/login", server.adminLogin)
+	mux.Handle("GET /admin/api/v1/auth/session", server.adminAuthenticate(http.HandlerFunc(server.adminSession)))
+	mux.Handle("POST /admin/api/v1/auth/logout", server.adminAuthenticate(
+		server.adminCSRF(http.HandlerFunc(server.adminLogout)),
+	))
+	mux.Handle("GET /admin/api/v1/overview", server.adminAuthenticate(
+		http.HandlerFunc(server.adminOverview),
+	))
+	mux.Handle("GET /admin/api/v1/users", server.adminAuthenticate(
+		http.HandlerFunc(server.adminUsers),
+	))
+	mux.Handle("GET /admin/api/v1/users/{id}", server.adminAuthenticate(
+		http.HandlerFunc(server.adminUserDetail),
+	))
+	mux.Handle("GET /admin/api/v1/cli-invocations", server.adminAuthenticate(
+		http.HandlerFunc(server.adminCLIInvocations),
+	))
+	mux.Handle("GET /admin/api/v1/meta/filters", server.adminAuthenticate(
+		http.HandlerFunc(server.adminMetaFilters),
+	))
+	adminUI := adminui.Handler()
+	deviceUI := adminui.DeviceHandler()
+	mux.Handle("GET /admin", adminUI)
+	mux.Handle("GET /admin/", adminUI)
+	mux.Handle("GET /device", deviceUI)
+	mux.Handle("GET /device/", deviceUI)
+	handler := server.auditMiddleware(mux)
+	handler = requestStateMiddleware(handler)
+	handler = securityHeadersMiddleware(handler)
+	return recoverMiddleware(handler)
 }
 
 func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
-func requestLogMiddleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		start := time.Now()
-		log.Printf("BEGIN %s %s", r.Method, r.URL.Path)
-		recorder := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
-		next.ServeHTTP(recorder, r)
-		log.Printf("%s %s %d %s", r.Method, r.URL.Path, recorder.status, time.Since(start).Round(time.Millisecond))
-	})
-}
-
 type statusRecorder struct {
 	http.ResponseWriter
-	status int
+	status      int
+	bytes       int64
+	wroteHeader bool
 }
 
 func (r *statusRecorder) WriteHeader(status int) {
+	if r.wroteHeader {
+		return
+	}
+	r.wroteHeader = true
 	r.status = status
 	r.ResponseWriter.WriteHeader(status)
 }
 
 func (r *statusRecorder) Write(data []byte) (int, error) {
-	return r.ResponseWriter.Write(data)
+	if !r.wroteHeader {
+		r.WriteHeader(http.StatusOK)
+	}
+	n, err := r.ResponseWriter.Write(data)
+	r.bytes += int64(n)
+	return n, err
+}
+
+func (r *statusRecorder) Flush() {
+	if flusher, ok := r.ResponseWriter.(http.Flusher); ok {
+		flusher.Flush()
+	}
+}
+
+func securityHeadersMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("X-Robots-Tag", "noindex")
+		w.Header().Set("Content-Security-Policy",
+			"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "+
+				"img-src 'self' data:; font-src 'self' data:; connect-src 'self'; "+
+				"frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func writeError(w http.ResponseWriter, status int, code, message string) {
+	w.Header().Set("X-Qinghui-Error-Code", code)
+	payload := map[string]string{"code": code, "message": message}
+	if requestID := w.Header().Get("X-Request-Id"); requestID != "" {
+		payload["requestId"] = requestID
+	}
+	writeJSON(w, status, map[string]any{"error": payload})
+}
+
+func (s *Server) auditMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		recorder := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		next.ServeHTTP(recorder, r)
+		state := requestStateFromContext(r.Context())
+		if state == nil || !auditablePath(r.URL.Path) {
+			return
+		}
+		route := state.Route
+		if route == "" {
+			route = r.Pattern
+		}
+		if route == "" {
+			route = r.Method + " " + r.URL.Path
+		}
+		errorCode := recorder.Header().Get("X-Qinghui-Error-Code")
+		kind := normalizedClientKind(state.ClientKind)
+		if kind == "" {
+			kind = "unknown"
+		}
+		event := store.AuditEvent{
+			ID:                 newID("audit"),
+			RequestID:          state.RequestID,
+			OccurredAt:         start.UTC(),
+			OccurredDate:       start.In(s.Config.Timezone).Format("2006-01-02"),
+			UserID:             state.UserID,
+			WorkspaceID:        state.WorkspaceID,
+			SessionID:          state.SessionID,
+			ClientKind:         kind,
+			ClientVersion:      boundedHeader(state.ClientVersion, 32),
+			Command:            normalizedCommand(state.Command),
+			Method:             r.Method,
+			Route:              boundedHeader(route, 160),
+			StatusCode:         recorder.status,
+			ErrorCode:          boundedHeader(errorCode, 32),
+			DurationMs:         time.Since(start).Milliseconds(),
+			DeviceID:           boundedHeader(state.DeviceID, 128),
+			IdempotencyKeyHash: hashOptionalKey(r.Header.Get("Idempotency-Key")),
+		}
+		log.Printf("%s %s %d %s request_id=%s", r.Method, r.URL.Path, recorder.status,
+			time.Since(start).Round(time.Millisecond), state.RequestID)
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		if err := s.DB.WithContext(ctx).Create(&event).Error; err != nil {
+			log.Printf("audit write failed request_id=%s: %v", state.RequestID, err)
+		}
+	})
+}
+
+func (s *Server) applyRequestPrincipal(r *http.Request, user store.User, workspace store.Workspace, sessionID string) {
+	state := requestStateFromContext(r.Context())
+	if state == nil {
+		return
+	}
+	state.UserID = user.ID
+	state.WorkspaceID = workspace.ID
+	state.SessionID = sessionID
+	if state.ClientKind == "" {
+		state.ClientKind = clientKind(r)
+	}
+}
+
+func (s *Server) applyAdminPrincipal(r *http.Request, user store.User, sessionID string) {
+	state := requestStateFromContext(r.Context())
+	if state == nil {
+		return
+	}
+	state.UserID = user.ID
+	state.SessionID = sessionID
+	state.ClientKind = "admin"
+}
+
+func StartAuditCleanup(ctx context.Context, db *gorm.DB, cfg config.Config) {
+	(&Server{DB: db, Config: cfg}).runAuditCleanup(ctx)
+}
+
+func (s *Server) runAuditCleanup(ctx context.Context) {
+	cleanup := func() {
+		cutoff := time.Now().Add(-time.Duration(s.Config.AuditRetentionDays) * 24 * time.Hour)
+		result := s.DB.Where("occurred_at < ?", cutoff).Delete(&store.AuditEvent{})
+		if result.Error != nil {
+			log.Printf("audit cleanup failed: %v", result.Error)
+		} else if result.RowsAffected > 0 {
+			log.Printf("audit cleanup removed %d expired events", result.RowsAffected)
+		}
+	}
+	cleanup()
+	ticker := time.NewTicker(time.Hour)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			cleanup()
+		}
+	}
+}
+
+func auditablePath(path string) bool {
+	return strings.HasPrefix(path, "/v1/") || strings.HasPrefix(path, "/admin/api/")
+}
+
+func normalizedClientKind(value string) string {
+	value = strings.ToLower(strings.TrimSpace(value))
+	switch value {
+	case "cli", "android", "harmony", "ios", "admin", "web":
+		return value
+	default:
+		return ""
+	}
+}
+
+func normalizedCommand(value string) string {
+	value = strings.TrimSpace(value)
+	for _, char := range value {
+		if (char >= 'a' && char <= 'z') || (char >= '0' && char <= '9') ||
+			char == '.' || char == '-' || char == '_' {
+			continue
+		}
+		return ""
+	}
+	if len(value) > 48 {
+		return ""
+	}
+	return value
+}
+
+func boundedHeader(value string, max int) string {
+	value = strings.TrimSpace(value)
+	if len(value) > max {
+		return value[:max]
+	}
+	return value
+}
+
+func hashOptionalKey(value string) string {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return ""
+	}
+	return hashSessionToken(value)
 }
 
 func recoverMiddleware(next http.Handler) http.Handler {
@@ -127,12 +336,6 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 	if status != http.StatusNoContent {
 		_ = json.NewEncoder(w).Encode(value)
 	}
-}
-
-func writeError(w http.ResponseWriter, status int, code, message string) {
-	writeJSON(w, status, map[string]any{
-		"error": map[string]string{"code": code, "message": message},
-	})
 }
 
 func internalError(w http.ResponseWriter, err error) {

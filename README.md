@@ -58,8 +58,9 @@ Android、iOS、HarmonyOS 的共享设计令牌与自有组件契约见
 - 清辉服务器支持邮箱注册、登录、退出和自动创建个人工作区。不同账号的数据按工作区隔离；Android 切换账号前会先完成同步，并清理本机任务、通知和外部日历缓存。登录会话使用 Android Keystore 加密保存。
 - 在「同步与备份」中登录自己的清辉服务器。Android 冷启动、回到前台、任务变化、通知/小组件操作后和联网后台任务都会同步。
 - 外部日历订阅支持公开 ICS / WebCal 和通用 CalDAV。服务器负责抓取、加密保存凭据、展开重复日程并把只读结果同步到客户端；外部日程只出现在日历视图，不进入任务统计、逾期或完成状态。
-- `server/` 提供可部署的 Go + MySQL/SQLite 后端，包含版本冲突、增量 revision、mutation 幂等、自然语言 Agent 接口和外部日历连接器。
-- `tools/qinghui-cli/` 提供 `qinghui` CLI；`.agents/skills/qinghui-tasks` 提供 Codex Skill，让 Agent 可以创建、查询、完成和移动日程。
+- `server/` 提供可部署的 Go + MySQL/SQLite 后端，包含版本冲突、增量 revision、mutation 幂等、自然语言 Agent 接口、外部日历连接器、实例管理员和 CLI 调用审计。
+- 服务端内置 React 管理后台 `/admin`，可查看注册趋势、用户、CLI 调用、成功率和耗时；React 构建后通过 `go:embed` 进入同一个 Go 二进制。
+- `tools/qinghui-cli/` 提供 Go + Cobra 的 `qinghui` CLI；`.agents/skills/qinghui-tasks` 提供 Codex Skill，让 Agent 通过设备登录创建、查询、完成和移动日程。
 - 在「思源同步」中填入思源服务器地址和 API Token，可双向同步插件的 `reminder.json`，并读取 `project.json`、`project_folders.json`、`categories.json`、`reminder-settings.json` 显示桌面项目层级、分类和全局/项目自定义看板状态；任务看板状态可在手机端设置。
 - 可选配置 S3 兼容对象存储（AWS S3、MinIO 等），将任务和全部清单元数据同步到单个 JSON 对象。使用 SigV4、ETag `If-Match` 与首次创建 `If-None-Match: *` 防止并发覆盖；并发冲突会提示重试，不会静默覆盖。
 - 可先只读测试思源连接，再开启自动同步；自动同步会在应用启动、手机任务变更时运行，并在有网络时每 15 分钟尝试后台同步，也可手动同步并查看最近结果与失败原因。关闭自动同步会取消后台任务。
@@ -74,6 +75,9 @@ Android、iOS、HarmonyOS 的共享设计令牌与自有组件契约见
 ./gradlew :app:assembleRelease
 ./gradlew :app:testDebugUnitTest
 ./gradlew :app:lintDebug
+(cd server && go test ./... && go vet ./...)
+(cd tools/qinghui-cli && go test ./... && go vet ./...)
+(cd web/admin && pnpm install --frozen-lockfile && pnpm typecheck && pnpm test && pnpm build:embed)
 ```
 
 调试 APK 输出到 `app/build/outputs/apk/debug/app-debug.apk`；R8 优化包输出到
@@ -93,7 +97,9 @@ docker compose up -d --build
 curl http://127.0.0.1:8080/health
 ```
 
-Android 在「侧栏 → 设置 → 同步与备份 → 清辉服务器」填入服务器地址，登录或注册账号。首个账号接管现有默认工作区，后续账号自动创建独立工作区。用户系统设计见 [docs/USER_SYSTEM.md](docs/USER_SYSTEM.md)；API、数据模型与部署说明见 [server/README.md](server/README.md)、[docs/API.md](docs/API.md) 和 [docs/DATA_MODEL.md](docs/DATA_MODEL.md)。
+管理后台入口是 `https://<host>/admin`。首个注册账号成为实例管理员；已有实例升级时优先接管默认工作区 owner。管理后台第一版为只读运行时监控，不提供禁用用户、撤销会话等写操作。
+
+Android 在「侧栏 → 设置 → 同步与备份 → 清辉服务器」填入服务器地址，登录或注册账号。首个账号接管现有默认工作区，后续账号自动创建独立工作区。用户系统设计见 [docs/USER_SYSTEM.md](docs/USER_SYSTEM.md)；API、数据模型、管理后台与部署说明见 [server/README.md](server/README.md)、[docs/API.md](docs/API.md)、[docs/DATA_MODEL.md](docs/DATA_MODEL.md) 和 [docs/ADMIN_CONSOLE.md](docs/ADMIN_CONSOLE.md)。
 
 CLI 安装与示例见 [tools/qinghui-cli/README.md](tools/qinghui-cli/README.md)。Agent 使用约定见 [.agents/skills/qinghui-tasks/SKILL.md](.agents/skills/qinghui-tasks/SKILL.md)。
 

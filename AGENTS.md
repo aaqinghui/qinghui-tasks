@@ -83,7 +83,9 @@ Android 是默认行为参照。需求方确认另一平台的表现更好时，
 - `MatrixBoard.kt` / `QuickAddDialog.kt`：矩阵卡片和贴合 IME 的快速录入面板。
 - `app/src/main/java/com/qinghui/tasks/sync/`：思源、S3、外部日历和 WorkManager 同步。
 - `server/`：Go + GORM 多用户服务器，支持邮箱注册/登录、会话鉴权、工作区隔离、任务 CRUD、revision 同步、Agent 写入与 ICS/CalDAV 外部日历连接器。
-- `tools/qinghui-cli/`：零第三方依赖的 `qinghui` 命令行。
+- `server/internal/httpapi/admin_*.go`：实例管理员、管理 Web 会话、CLI 审计和管理 API。
+- `tools/qinghui-cli/`：Go + Cobra 的 `qinghui` 命令行，面向服务器上的 Agent 非交互调用。
+- `web/admin/`：React + TypeScript + Vite 管理后台源码，构建产物嵌入 Go 服务端。
 - `tools/android-device-tests/`：独立设备验收 APK，可黑盒测试 R8 优化包。
 - `.agents/skills/qinghui-tasks/`：Agent 创建/查询日程的仓库内 Skill 源。
 - `.agents/skills/qinghui-lead-implementation/`：负责人单人完成 Android、HarmonyOS 与共享层交付的强制工作流。
@@ -114,6 +116,8 @@ Android 是默认行为参照。需求方确认另一平台的表现更好时，
 ./gradlew :app:assembleRelease
 ./gradlew :device-tests:assembleDebug
 (cd server && go test ./... && go vet ./...)
+(cd tools/qinghui-cli && go test ./... && go vet ./...)
+(cd web/admin && pnpm install --frozen-lockfile && pnpm typecheck && pnpm test && pnpm build:embed)
 java -version
 adb devices -l
 ```

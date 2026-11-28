@@ -99,8 +99,11 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		}
 		user = store.User{
 			ID: newID("user"), Email: email, DisplayName: displayName,
-			PasswordHash: string(hash), Status: "active",
-			CreatedAt: now, UpdatedAt: now,
+			PasswordHash: string(hash), Status: "active", InstanceRole: store.InstanceRoleUser,
+			LastLoginAt: &now, CreatedAt: now, UpdatedAt: now,
+		}
+		if count == 0 {
+			user.InstanceRole = store.InstanceRoleAdmin
 		}
 		if err := tx.Create(&user).Error; err != nil {
 			return err
@@ -150,6 +153,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	s.applyRequestPrincipal(r, user, workspace, "")
 	writeJSON(w, http.StatusCreated, s.authResponse(user, workspace, rawToken, now))
 }
 
@@ -214,6 +218,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.clearLoginFailures(attemptKey)
+	s.applyRequestPrincipal(r, user, workspace, "")
 	writeJSON(w, http.StatusOK, s.authResponse(user, workspace, rawToken, now))
 }
 
@@ -263,9 +268,17 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		}).Error; err != nil {
 			return err
 		}
-		return tx.Model(&store.AuthSession{}).
+		if err := tx.Model(&store.AuthSession{}).
 			Where("user_id = ? AND revoked_at IS NULL", principal.User.ID).
-			Updates(map[string]any{"revoked_at": now}).Error
+			Updates(map[string]any{"revoked_at": now}).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&store.AdminSession{}).
+			Where("user_id = ? AND revoked_at IS NULL", principal.User.ID).
+			Updates(map[string]any{"revoked_at": now}).Error; err != nil {
+			return err
+		}
+		return nil
 	})
 	if err != nil {
 		internalError(w, err)
@@ -318,6 +331,7 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 		principal := &requestPrincipal{
 			User: user, Workspace: workspace, Membership: member, Session: session,
 		}
+		s.applyRequestPrincipal(r, user, workspace, session.ID)
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalContextKey{}, principal)))
 	})
 }
@@ -356,6 +370,7 @@ func (s *Server) authResponse(
 		"expiresAt": now.Add(time.Duration(s.Config.SessionDays) * 24 * time.Hour).UTC().Format(time.RFC3339),
 		"user": map[string]any{
 			"id": user.ID, "email": user.Email, "displayName": user.DisplayName,
+			"instanceRole": user.InstanceRole,
 		},
 		"workspace": map[string]any{
 			"id": workspace.ID, "name": workspace.Name, "revision": workspace.Revision,

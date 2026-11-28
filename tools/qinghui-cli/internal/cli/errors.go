@@ -1,0 +1,138 @@
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/url"
+	"strings"
+
+	"github.com/aaqinghui/qinghui-tasks/tools/qinghui-cli/internal/api"
+)
+
+type Error struct {
+	Code      string
+	ExitCode  int
+	Err       error
+	RequestID string
+}
+
+func (e *Error) Error() string {
+	if e.Err == nil {
+		return e.Code
+	}
+	return e.Err.Error()
+}
+
+func (e *Error) Unwrap() error {
+	return e.Err
+}
+
+func NewError(code string, exitCode int, err error) *Error {
+	return &Error{Code: code, ExitCode: exitCode, Err: err}
+}
+
+func NewUsageError(message string) *Error {
+	return NewError("USAGE", 2, errors.New(message))
+}
+
+func MapError(err error) *Error {
+	if err == nil {
+		return nil
+	}
+	var cliErr *Error
+	if errors.As(err, &cliErr) {
+		return cliErr
+	}
+	var apiErr *api.APIError
+	if errors.As(err, &apiErr) {
+		return &Error{
+			Code: apiErr.Code, ExitCode: exitCodeForStatus(apiErr.Status),
+			Err: apiErr, RequestID: apiErr.RequestID,
+		}
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return NewError("TIMEOUT", 7, errors.New("请求超时"))
+	}
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		return NewError("NETWORK", 7, fmt.Errorf("无法连接服务器：%v", urlErr.Err))
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) {
+		return NewError("NETWORK", 7, fmt.Errorf("网络错误：%v", netErr))
+	}
+	message := err.Error()
+	if strings.Contains(message, "unknown command") ||
+		strings.Contains(message, "unknown flag") ||
+		strings.Contains(message, "required argument") {
+		return NewUsageError(message)
+	}
+	return NewError("INTERNAL", 1, err)
+}
+
+func exitCodeForStatus(status int) int {
+	switch status {
+	case 401, 403:
+		return 3
+	case 404:
+		return 4
+	case 409:
+		return 5
+	case 429:
+		return 6
+	case 400, 422:
+		return 8
+	default:
+		return 1
+	}
+}
+
+func (a *App) PrintError(err error) int {
+	mapped := MapError(err)
+	if mapped == nil {
+		return 0
+	}
+	if a.JSONOutput() {
+		message := localizedMessage(mapped)
+		payload := map[string]any{
+			"ok": false,
+			"error": map[string]any{
+				"code": mapped.Code, "message": message,
+			},
+		}
+		if mapped.RequestID != "" {
+			payload["error"].(map[string]any)["requestId"] = mapped.RequestID
+		}
+		encoder := json.NewEncoder(a.Err)
+		encoder.SetIndent("", "  ")
+		encoder.SetEscapeHTML(false)
+		_ = encoder.Encode(payload)
+	} else {
+		fmt.Fprintln(a.Err, "错误："+localizedMessage(mapped))
+	}
+	return mapped.ExitCode
+}
+
+func localizedMessage(err *Error) string {
+	var apiErr *api.APIError
+	if errors.As(err, &apiErr) {
+		switch apiErr.Code {
+		case "UNAUTHORIZED":
+			return "登录状态无效或已过期，请重新运行 auth login begin"
+		case "FORBIDDEN":
+			return "当前账号没有权限执行此操作"
+		case "NOT_FOUND":
+			return "资源不存在或已被删除"
+		case "CONFLICT":
+			return "数据版本冲突，请重新查询后再试"
+		case "RATE_LIMITED":
+			return "请求过于频繁，请稍后再试"
+		case "VALIDATION", "INVARIANT":
+			return "参数校验失败：" + apiErr.Message
+		}
+	}
+	return err.Error()
+}

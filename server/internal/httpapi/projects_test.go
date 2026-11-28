@@ -120,8 +120,10 @@ func TestProjectWorkspaceAndValidation(t *testing.T) {
 	other := map[string]string{"Authorization": "Bearer " + registered["token"].(string)}
 	rename := projectCommand("foreign-project-rename", "新名字", 1)
 	absent := call("PATCH", "/v1/projects/missing", rename, other, 404)
-	if got := call("PATCH", "/v1/projects/common-id", rename, other, 404); !reflect.DeepEqual(got, absent) {
-		t.Fatalf("other-workspace response differs from absent: %v", got)
+	foreign := call("PATCH", "/v1/projects/common-id", rename, other, 404)
+	if absent["error"].(map[string]any)["code"] != foreign["error"].(map[string]any)["code"] ||
+		absent["error"].(map[string]any)["message"] != foreign["error"].(map[string]any)["message"] {
+		t.Fatalf("other-workspace response differs from absent: %v", foreign)
 	}
 	create["name"] = "第二份清单"
 	theirs := call("POST", "/v1/projects", create, other, 201)

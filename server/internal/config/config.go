@@ -16,6 +16,9 @@ type Config struct {
 	SecretMaterial     string
 	AllowRegistration  bool
 	SessionDays        int
+	AdminSessionHours  int
+	AuditRetentionDays int
+	PublicURL          string
 	ExternalSyncEvery  time.Duration
 	ExternalSyncOnBoot bool
 }
@@ -37,6 +40,8 @@ func Load() (Config, error) {
 		return Config{}, errors.New("QINGHUI_SECRET_KEY must be set")
 	}
 	sessionDays := envInt("QINGHUI_SESSION_DAYS", 30, 1, 365)
+	adminSessionHours := envInt("QINGHUI_ADMIN_SESSION_HOURS", 12, 1, 168)
+	auditRetentionDays := envInt("QINGHUI_AUDIT_RETENTION_DAYS", 30, 1, 3650)
 	return Config{
 		DatabaseURL:        envOr("QINGHUI_DATABASE_URL", "sqlite:///./data/qinghui.db"),
 		WorkspaceID:        envOr("QINGHUI_WORKSPACE_ID", "ws_default"),
@@ -45,6 +50,9 @@ func Load() (Config, error) {
 		SecretMaterial:     secret,
 		AllowRegistration:  envBool("QINGHUI_ALLOW_REGISTRATION", false),
 		SessionDays:        sessionDays,
+		AdminSessionHours:  adminSessionHours,
+		AuditRetentionDays: auditRetentionDays,
+		PublicURL:          strings.TrimRight(envOr("QINGHUI_PUBLIC_URL", ""), "/"),
 		ExternalSyncEvery:  time.Duration(seconds) * time.Second,
 		ExternalSyncOnBoot: envBool("QINGHUI_EXTERNAL_SYNC_ON_BOOT", true),
 	}, nil
