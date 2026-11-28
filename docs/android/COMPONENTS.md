@@ -31,7 +31,7 @@ Android 快速录入、排期、检查项、快捷操作、任务筛选、日历
 
 ## 设置父子页的导航组件
 
-设置的外观、底栏页面、月视图显示、已完成任务和外部日历订阅在 `SettingsNavigationState.childPage` 登记为整屏子页，来源为设置或「我的」。`SettingsShellHost` 持有 `QhChildPageMotion`，将实际父页交给 `qhChildPageParent`、子页交给 `QhChildPageHost`。增加同类入口时在目的地表登记页面，用宿主提供的返回动作关闭。页面自身渲染内容。同步与备份、关于等弹窗沿用独立层级。[共享导航规范](../DESIGN.md#navigation-motion)
+设置的外观、底栏页面、月视图显示、已完成任务和外部日历订阅在 `SettingsNavigationState.childPage` 登记为整屏子页，来源为设置或「我的」。`SettingsShellHost` 持有 `QhChildPageMotion`，将实际父页交给 `qhChildPageParent`、子页交给 `QhChildPageHost`。父页和新页按整屏宽度首尾相接移动：push 时父页退到 `-1×宽`，子页从 `+1×宽` 进入；pop 反向。`QhChildPageMotion.open` 会标记这次重新入场，宿主在动画前把残留 progress 归零。「我的」来源即使导航栈已清空，只要子页仍在退场就继续保留宿主，直到 `settle(0)` 和 `finishReturn()` 完成。增加同类入口时在目的地表登记页面，用宿主提供的返回动作关闭。页面自身渲染内容。同步与备份、关于等弹窗沿用独立层级。[共享导航规范](../DESIGN.md#navigation-motion)
 
 两个画面复用同一个进度。LTR 时子页的横向位置为屏宽乘以（1 − 进度），来源页为负四分之一屏宽乘以进度，RTL 镜像。宿主保留来源页的实际组合与列表位置，子页在退出动画结束时释放。系统边缘手势按返回进度更新，取消时保留原子页，完成后返回一次。顶栏按钮和普通系统返回走同一条路径。归档、表单保存及子页上层弹窗优先处理返回。成功返回后，焦点交回原入口。
 
