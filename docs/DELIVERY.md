@@ -15,7 +15,7 @@
 | 平台 | 可安装文件 | SHA-256 |
 | --- | --- | --- |
 | Android 1.7.20（53），`com.qinghui.tasks.trial` | `<artifact-root>/android/artifacts/qinghui/1.7.20-53/清辉清单试用-1.7.20-53.apk` | `850919873276eb648b20b90b2d067b180aef14c6429f7a0f7e1889db1087635f` |
-| HarmonyOS 0.3.17（22）调试 HAP | `<user-home>/code/qh-experience-parity/harmony/build/pull-sync-0.3.17-22/清辉清单-鸿蒙-0.3.17-22.hap` | `21698438f2f0a822b751b87573107f0660a92e51ccb091d5c8b375ed18a07002` |
+| HarmonyOS 0.3.17（22）调试 HAP | `<artifact-root>/harmonyos/artifacts/qinghui/0.3.17-22/清辉清单-鸿蒙-0.3.17-22.hap` | `21698438f2f0a822b751b87573107f0660a92e51ccb091d5c8b375ed18a07002` |
 
 - Android 同步收尾不再在 UI 协程里遍历全部任务重排提醒。提醒对账改为 IO 后台串行任务，只有最新一代生效；任务列表刷新完成后进度环即可收起，不再等数十个 alarm 的取消与登记。
 - Android 下拉内容和指示器只在 `graphicsLayer` 阶段读取进度，不再每帧在 Composition 中改整页位移；指示器常驻图层，加载环只在可见或刷新时旋转，避免空闲动画和逐帧重组。
@@ -30,7 +30,7 @@
 | 平台 | 可安装文件 | SHA-256 |
 | --- | --- | --- |
 | Android 1.7.19（52），`com.qinghui.tasks.trial` | `<artifact-root>/android/artifacts/qinghui/1.7.19-52/清辉清单试用-1.7.19-52.apk` | `72d5cc719751a549414b4368b47a5ea7eee379f984ab2a0ffd344dc3d6130c47` |
-| HarmonyOS 0.3.16（21）调试 HAP | `<user-home>/code/qh-experience-parity/harmony/build/qh-spinner-0.3.16-21/清辉清单-鸿蒙-0.3.16-21.hap` | `3f67a0c0dbf58d39781766f9418e37c51b723ac2b24e41ecc14de31a53c50bc3` |
+| HarmonyOS 0.3.16（21）调试 HAP | `<artifact-root>/harmonyos/artifacts/qinghui/0.3.16-21/清辉清单-鸿蒙-0.3.16-21.hap` | `3f67a0c0dbf58d39781766f9418e37c51b723ac2b24e41ecc14de31a53c50bc3` |
 
 - 新增两端 `QhSpinner`：18×18、2 描边、250° 圆弧、圆头端点、900ms 线性旋转；Android 使用 Qh 自绘进度环，鸿蒙改为 Canvas + Animator 自绘，不再在 `QhPullToRefresh` 中直接使用 `LoadingProgress`。
 - 新增 `tools/check_qh_visual_ownership.py` 并接入两端构建：页面层新增原生可视控件、或在 `QhSpinner`/`QhProgress` 之外使用平台进度环时直接失败。当前存量基线为空，表示页面层没有需要冻结的原生控件债。
