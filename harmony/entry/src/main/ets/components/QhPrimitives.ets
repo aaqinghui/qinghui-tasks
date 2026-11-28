@@ -306,7 +306,7 @@ export struct QhChip {
       }
       .width(this.outlined || this.segment ? '100%' : undefined)
       .justifyContent(this.segment ? FlexAlign.Center : FlexAlign.Start)
-      .constraintSize({ minHeight: 36 })
+      .constraintSize({ minHeight: this.segment ? QhControl.minTouch : 36 })
       .padding({
         left: qhRole(this.appearancePage, 'chip').gap,
         right: qhRole(this.appearancePage, 'chip').gap,
@@ -617,6 +617,17 @@ export struct QhTextField {
   @Event onValueChange: (value: string) => void = (value: string) => {};
   @Local focused: boolean = false;
 
+  private labelFloats(): boolean {
+    return this.labelInside && this.label.length > 0 &&
+      (this.focused || this.value.length > 0);
+  }
+
+  private inlinePlaceholder(): string {
+    return this.labelInside && this.label.length > 0 && !this.labelFloats()
+      ? this.label
+      : this.placeholder;
+  }
+
   private computeBorderColor(): string {
     if (this.isError) {
       return qhRoleColors(this.dark, this.appearancePage, 'input').highRed;
@@ -637,7 +648,7 @@ export struct QhTextField {
           .fontColor(this.isError ? qhRoleColors(this.dark, this.appearancePage, 'input').highRed : qhRoleColors(this.dark, this.appearancePage, 'input').mutedStrong)
       }
       Column() {
-        if (this.label.length > 0 && this.labelInside) {
+        if (this.labelFloats()) {
           Text(this.label)
             .width('100%')
             .fontSize(QhType.labelMediumSize)
@@ -646,13 +657,15 @@ export struct QhTextField {
               : qhRoleColors(this.dark, this.appearancePage, 'input').mutedStrong)
         }
         if (this.multiline) {
-          TextArea({ text: this.value, placeholder: this.placeholder })
+          TextArea({ text: this.value, placeholder: this.inlinePlaceholder() })
             .id(this.focusId)
             .width('100%')
-            .height(this.labelInside ? 78 : 96)
+            .height(this.labelInside ? (this.labelFloats() ? 78 : 96) : 96)
             .fontSize(QhType.bodyLargeSize)
             .fontColor(qhRoleColors(this.dark, this.appearancePage, 'input').ink)
-            .placeholderColor(qhRoleColors(this.dark, this.appearancePage, 'input').mutedStrong)
+            .placeholderColor(this.isError
+              ? qhRoleColors(this.dark, this.appearancePage, 'input').highRed
+              : qhRoleColors(this.dark, this.appearancePage, 'input').mutedStrong)
             .caretColor(qhRoleColors(this.dark, this.appearancePage, 'input').primary)
             .selectedBackgroundColor(qhRoleColors(this.dark, this.appearancePage, 'input').primary)
             .backgroundColor(qhRoleColors(this.dark, this.appearancePage, 'input').transparent)
@@ -669,16 +682,18 @@ export struct QhTextField {
               this.onValueChange(value);
             })
         } else {
-          TextInput({ text: this.value, placeholder: this.placeholder })
+          TextInput({ text: this.value, placeholder: this.inlinePlaceholder() })
             .id(this.focusId)
             .width('100%')
-            .height(this.labelInside ? 32 : 52)
+            .height(this.labelInside ? (this.labelFloats() ? 34 : 52) : 52)
             .type(this.inputType)
             .maxLength(this.maxLength)
             .enableAutoFill(false)
             .fontSize(QhType.bodyLargeSize)
             .fontColor(qhRoleColors(this.dark, this.appearancePage, 'input').ink)
-            .placeholderColor(qhRoleColors(this.dark, this.appearancePage, 'input').mutedStrong)
+            .placeholderColor(this.isError
+              ? qhRoleColors(this.dark, this.appearancePage, 'input').highRed
+              : qhRoleColors(this.dark, this.appearancePage, 'input').mutedStrong)
             .caretColor(qhRoleColors(this.dark, this.appearancePage, 'input').primary)
             .selectedBackgroundColor(qhRoleColors(this.dark, this.appearancePage, 'input').primary)
             .showPasswordIcon(this.inputType === InputType.Password)
@@ -698,10 +713,11 @@ export struct QhTextField {
         }
       }
       .width('100%')
+      .constraintSize({ minHeight: this.labelInside ? 56 : 0 })
       .padding({
         left: qhRole(this.appearancePage, 'input').gap,
         right: qhRole(this.appearancePage, 'input').gap,
-        top: this.labelInside ? 4 : (this.multiline ? QhSpacing.sm : 0),
+        top: this.labelInside ? (this.labelFloats() ? 4 : 2) : (this.multiline ? QhSpacing.sm : 0),
         bottom: this.labelInside ? (this.multiline ? QhSpacing.xs : 2) : (this.multiline ? QhSpacing.sm : 0)
       })
       .backgroundColor(qhRoleColors(this.dark, this.appearancePage, 'input').canvas)

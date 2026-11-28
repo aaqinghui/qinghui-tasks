@@ -65,10 +65,13 @@ export struct AppearancePage {
   }
 
   private orderableScenes(): string[] {
+    if (this.scope === '') {
+      return [];
+    }
     return SCENE_KEYS.filter((key: string) => {
       const definition = APPEARANCE_SCENES[key];
       return Object.keys(definition.slots).length > 1 &&
-        (this.scope === '' || definition.page === this.scope);
+        definition.page === this.scope;
     });
   }
 

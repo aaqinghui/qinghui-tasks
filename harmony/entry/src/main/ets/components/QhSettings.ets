@@ -122,7 +122,10 @@ export struct QhSettingsChoiceGrid {
   @Event onSelect: (index: number) => void = (_index: number) => {};
 
   build() {
-    GridRow({ columns: Math.max(1, Math.min(this.columns, this.values.length)) }) {
+    GridRow({
+      columns: Math.max(1, Math.min(this.columns, this.values.length)),
+      gutter: { x: QhSpacing.xxs, y: QhSpacing.xxs }
+    }) {
       ForEach(this.values, (value: string, index: number) => {
         GridCol() {
           QhChip({
@@ -132,7 +135,7 @@ export struct QhSettingsChoiceGrid {
             leadingColor: this.leadingColors[index] ?? '',
             dark: this.dark,
             onTap: () => { this.onSelect(index); }
-          }).padding(QhSpacing.xxs)
+          })
         }
       }, (value: string, index: number) => `${index}:${value}`)
     }
