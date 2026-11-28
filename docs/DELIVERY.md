@@ -6,10 +6,15 @@
 `app/build/outputs/apk/trial/app-trial.apk`。沿用 `com.qinghui.tasks.trial` 和上一试用版签名，方便手机直接覆盖更新。
 在独立设备上用待发送的签名 APK 覆盖上一版，从产品正常入口完成本批的主要操作。安卓开发以版本码、摘要和归档路径确认成品可外发，负责人随即把 `清辉清单试用-<版本号>-<版本码>.apk` 附到原需求飞书话题，核对文件回执。随包写明版本、改了什么和可直接试用的入口。连续两批交付时，把相应改动写在各自的包名旁。原文件与设备证据一同归档，后续内容有变动就递增版本码。其余回归结果可随后补报。
 
-## 新建任务布局与设置父子页转场 · 开发分支验收
+## 新建任务布局与设置父子页转场 · 1.7.15（48）
 
-- 共享文档提交 `9081b97`。Android `codex/newtask-transition-android` 代码提交 `962dfc1`、文档 `3104f69`；HarmonyOS `codex/newtask-transition-harmony` 代码提交 `e3d2336`、文档 `3de0fd6`。本批未生成对外试用包，HAP 重装沿用 0.3.15（20）调试签名包。
-- Android 1.7.14（47）在独立 `emulator-5556` 从「今天」主加号进入任务编辑页创建态，标题为 `LayoutTest`，保存后回到今天并显示新任务。设置 → 外部日历订阅的推入中间帧能看见左侧设置页，父页向左退让约四分之一屏，子页背景不再覆盖父页。
+| 平台 | 可安装文件 | SHA-256 |
+| --- | --- | --- |
+| Android 1.7.15（48），`com.qinghui.tasks.trial` | `<artifact-root>/android/artifacts/qinghui/1.7.15-48/清辉清单试用-1.7.15-48.apk` | `abedb1a553a16392772e6003931e74550f1abb9f1678714317e68819261ebc72` |
+
+- 共享文档提交 `9081b97`。Android `codex/newtask-transition-android` 代码提交 `962dfc1`、版本提交 `发布：1.7.15`；HarmonyOS `codex/newtask-transition-harmony` 代码提交 `e3d2336`、文档 `3de0fd6`。鸿蒙 HAP 重装沿用 0.3.15（20）调试签名包。
+- Android 1.7.15（48）试用包沿用 v2 调试签名，证书 SHA-256 为 `b07fd47119b5d7982fe100e34606fe5c14f42b7c3d90e6f186d86e12c2236924`。在独立 `emulator-5556` 从 1.7.12（45）覆盖安装，版本码升至 48，`firstInstallTime` 保持 `2026-11-26 10:18:23`，原有合成任务仍在。
+- 试用包从「今天」主加号进入任务编辑页创建态，标题、描述、清单、优先级、日期和标签工具与编辑页一致，三点保持在顶部工具行；设置 → 外部日历订阅的推入中间帧能看见左侧设置页，父页向左退让约四分之一屏，子页背景不再覆盖父页。证据在归档目录的 `evidence/`。
 - HarmonyOS 0.3.15（20）在独立 `127.0.0.1:5555` 从主加号进入 `TaskEditorPage` 创建态，标题为 `HarmonyTest`，保存后回到今天并显示新任务。设置 → 外部日历订阅的系统推入帧保留设置页；鸿蒙本批没有改动转场实现。
 - Android 执行 151 项 JVM 单测、5 项 `SettingsPageMotionTest`、Debug 构建、AndroidTest APK 和 Lint；`SettingsPageMotionTest` 新增断言确认子页推入时父页仍被绘制。HarmonyOS 执行 327 项 Hypium、HAP 构建、签名验签和安装启动。共享 6 项交互基础测试、19 项 `test_ui_*` 检查，以及双端 38 个场景、8 个补充入口和 48 项生产动作核对通过。
 - 本批未做 Android 实体机、HarmonyOS 真机和 200% 字号设备验收；上述结论仅覆盖独立模拟器上的本批主要操作。
