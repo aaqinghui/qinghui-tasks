@@ -196,11 +196,39 @@
       ],
       [
         "components/QhTaskDetailSheet.ets#QhTaskDetailSheet.start",
-        "this.dragging = this.allowExpansion &&"
+        "this.dragging = this.allowExpansion && this.dragEnabled"
       ],
       [
         "pages/TaskEditorPage.ets#TaskEditorPage.build",
-        "allowExpansion: !this.newDraft && this.headerMenu.length === 0"
+        "ready: this.loaded || this.loadFailed"
+      ],
+      [
+        "pages/TaskEditorPage.ets#TaskEditorPage.build",
+        "allowExpansion: !this.newDraft, dragEnabled: this.headerMenu.length === 0"
+      ],
+      [
+        "components/QhTaskDetailSheet.ets#QhTaskDetailSheet.build",
+        ".focusable(true).focusOnTouch(false).defaultFocus(true)"
+      ],
+      [
+        "components/QhCaretDocument.ets#QhCaretDocument.build",
+        ".focusOnTouch(this.editing).enableKeyboardOnFocus(this.editing)"
+      ],
+      [
+        "pages/TaskEditorPage.ets#TaskEditorPage.editorHeaderMenu",
+        "initialFocus: this.headerMenuFocus"
+      ],
+      [
+        "components/QhMenu.ets#QhFieldMenuOverlay.focusFirstItem",
+        "if (!this.initialFocus) { return; }"
+      ],
+      [
+        "components/QhPrimitives.ets#QhIconButton.build",
+        "this.onTap(event.source)"
+      ],
+      [
+        "pages/TaskEditorPage.ets#TaskEditorPage.toggleHeaderMenu",
+        "source === SourceType.KEY || source === SourceType.JOYSTICK"
       ],
       [
         "components/QuickAddDateTimeSheet.ets#QuickAddDateTimeSheet.selectStartDate",
