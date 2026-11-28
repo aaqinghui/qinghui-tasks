@@ -2,6 +2,7 @@ package com.qinghui.tasks
 
 import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
@@ -10,9 +11,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -34,6 +40,34 @@ class SettingsPageMotionTest {
     @Test fun pushAndPredictiveReturnShareTheSameTwoPositions() = verify(LayoutDirection.Ltr)
 
     @Test fun rightToLeftMirrorsBothPagesAndCancellationKeepsTheChild() = verify(LayoutDirection.Rtl)
+
+    @Test fun opaqueChildSurfaceCoversTheFirstPushFrame() {
+        val motion = QhChildPageMotion<String>(null)
+        var destination by mutableStateOf<String?>(null)
+        compose.setContent {
+            Box(Modifier.fillMaxSize().background(Color.Red)) {
+                QhChildPageHost(
+                    motion = motion,
+                    destination = destination,
+                    handleBack = false,
+                    onBack = {},
+                    backgroundColor = Color.Blue,
+                ) {
+                    Box(Modifier.fillMaxSize())
+                }
+            }
+        }
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle {
+            motion.open("child")
+            destination = "child"
+        }
+        compose.mainClock.advanceTimeBy(96)
+        val image = compose.onRoot().captureToImage()
+        val pixel = image.toPixelMap()[image.width - 8, image.height / 2]
+        assertEquals(Color.Blue.toArgb(), pixel.toArgb())
+        compose.mainClock.autoAdvance = true
+    }
 
     @Test fun drawerSelectionAndOldPagesUseOneTransitionAtATime() {
         val layers = ShellPageLayers()

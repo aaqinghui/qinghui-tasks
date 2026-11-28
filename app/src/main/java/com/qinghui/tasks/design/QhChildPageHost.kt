@@ -3,6 +3,7 @@ package com.qinghui.tasks.design
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -16,6 +17,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -73,6 +75,7 @@ internal fun <T : Any> QhChildPageHost(
     handleBack: Boolean,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    backgroundColor: Color = Color.Transparent,
     content: @Composable (T) -> Unit,
 ) {
     val page = motion.displayed ?: return
@@ -88,7 +91,7 @@ internal fun <T : Any> QhChildPageHost(
     if (handleBack) QhPageBackGesture(motion, active = destination != null) { if (currentDestination == page) onBack() }
     Box(modifier.fillMaxSize().pointerInput(Unit) { awaitCancellation() }) {
         val accessibility = if (destination == null) Modifier.clearAndSetSemantics { hideFromAccessibility() } else Modifier
-        Box(Modifier.fillMaxSize().graphicsLayer {
+        Box(Modifier.fillMaxSize().background(backgroundColor).graphicsLayer {
             translationX = direction * size.width * (1f - motion.progress.value)
         }.then(accessibility)) { key(page) { content(page) } }
         if (destination == null) Box(Modifier.matchParentSize().pointerInput(Unit) { awaitCancellation() })

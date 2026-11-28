@@ -16,7 +16,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -57,10 +56,8 @@ internal class SettingsShellHostState(
     fun dispatch(action: SettingsNavigationAction) {
         val next = navigation.reduce(action)
         if (next == navigation) return
-        Snapshot.withMutableSnapshot {
-            next.childPage?.let(childMotion::open)
-            navigation = next
-        }
+        next.childPage?.let(childMotion::open)
+        navigation = next
     }
 }
 
@@ -242,8 +239,14 @@ internal fun SettingsShellHost(
     val goBack = {
         if (state.navigation.childPage != null) state.dispatch(SettingsNavigationAction.Back)
     }
-    QhChildPageHost(motion, navigation.childPage, handleBack = !coveredByArchive, onBack = goBack,
-        modifier = Modifier.qhShellPageLayer(motion)) { page ->
+    QhChildPageHost(
+        motion,
+        navigation.childPage,
+        handleBack = !coveredByArchive,
+        onBack = goBack,
+        modifier = Modifier.qhShellPageLayer(motion),
+        backgroundColor = Canvas,
+    ) { page ->
         when (val detail = page.child) {
             SettingsDestination.MainTabs, SettingsDestination.CalendarDisplay,
             SettingsDestination.CompletedOptions -> QhAppearanceScene("settings") {
