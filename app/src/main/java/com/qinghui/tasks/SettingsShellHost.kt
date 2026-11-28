@@ -219,6 +219,8 @@ internal fun SettingsShellHost(
     }
 
     val motion = state.childMotion
+    val profileOrigin = navigation.stack.firstOrNull() == SettingsDestination.Profile ||
+        motion.displayed?.parent == SettingsDestination.Profile
     val goBack = {
         if (state.navigation.childPage != null) state.dispatch(SettingsNavigationAction.Back)
     }
@@ -274,25 +276,24 @@ internal fun SettingsShellHost(
         }
     }
 
-    if (navigation.rootVisible) {
-        PageTransition(
-            visible = navigation.isOpen,
-            onBack = if (navigation.current == SettingsDestination.Root && !coveredByArchive) {
-                { state.dispatch(SettingsNavigationAction.CloseSettings) }
-            } else {
-                null
-            },
-        ) {
-            QhChildPageHost(
-                motion,
-                navigation.childPage,
-                handleBack = !coveredByArchive,
-                onBack = goBack,
-                backgroundColor = Canvas,
-                parent = settingsHome,
-            ) { page -> settingsChild(page) }
-        }
-    } else if (navigation.isOpen) {
+    PageTransition(
+        visible = navigation.rootVisible && navigation.isOpen,
+        onBack = if (navigation.current == SettingsDestination.Root && !coveredByArchive) {
+            { state.dispatch(SettingsNavigationAction.CloseSettings) }
+        } else {
+            null
+        },
+    ) {
+        QhChildPageHost(
+            motion,
+            navigation.childPage,
+            handleBack = !coveredByArchive,
+            onBack = goBack,
+            backgroundColor = Canvas,
+            parent = settingsHome,
+        ) { page -> settingsChild(page) }
+    }
+    if (profileOrigin) {
         QhChildPageHost(
             motion,
             navigation.childPage,

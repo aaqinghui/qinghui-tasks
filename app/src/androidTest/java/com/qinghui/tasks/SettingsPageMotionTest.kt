@@ -97,6 +97,39 @@ class SettingsPageMotionTest {
         compose.mainClock.autoAdvance = true
     }
 
+    @Test fun reopeningAfterAnOpenChildStartsFromZeroInsteadOfJumping() {
+        val motion = QhChildPageMotion<String>(null)
+        var destination by mutableStateOf<String?>(null)
+        lateinit var child: LayoutCoordinates
+        compose.setContent {
+            QhChildPageHost(
+                motion = motion,
+                destination = destination,
+                handleBack = false,
+                onBack = {},
+            ) {
+                Box(Modifier.fillMaxSize().onGloballyPositioned { child = it })
+            }
+        }
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle {
+            motion.open("first")
+            destination = "first"
+        }
+        compose.mainClock.advanceTimeBy(400)
+        compose.runOnIdle {
+            motion.open("second")
+            destination = "second"
+        }
+        compose.mainClock.advanceTimeBy(96)
+        compose.runOnIdle {
+            val width = child.size.width.toFloat()
+            val left = child.localToRoot(Offset.Zero).x
+            assertTrue("再次打开子页应从屏外重新推入，而不是直接跳到原位", left > 0f && left < width)
+        }
+        compose.mainClock.autoAdvance = true
+    }
+
     @Test fun drawerSelectionAndOldPagesUseOneTransitionAtATime() {
         val layers = ShellPageLayers()
         var visible by mutableStateOf(false)
@@ -121,7 +154,7 @@ class SettingsPageMotionTest {
             val width = child.size.width.toFloat()
             val left = child.localToRoot(Offset.Zero).x
             assertTrue("整屏子页有推入途中位置", left > 0 && left < width)
-            assertEquals(-(width - left) / 4, parent.localToRoot(Offset.Zero).x, 2f)
+            assertEquals(-(width - left), parent.localToRoot(Offset.Zero).x, 2f)
         }
         compose.mainClock.advanceTimeBy(400)
         compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
@@ -162,8 +195,16 @@ class SettingsPageMotionTest {
         val sign = if (direction == LayoutDirection.Ltr) 1f else -1f
         fun assertLayers(progress: Float) = compose.runOnIdle {
             val width = parent.size.width.toFloat()
-            assertEquals(-sign * width * progress / 4f, parent.localToRoot(Offset.Zero).x, 2f)
+            assertEquals(-sign * width * progress, parent.localToRoot(Offset.Zero).x, 2f)
             assertEquals(sign * width * (1f - progress), child.localToRoot(Offset.Zero).x, 2f)
+            val parentX = parent.localToRoot(Offset.Zero).x
+            val childX = child.localToRoot(Offset.Zero).x
+            assertEquals(
+                "父页退场边缘与新页进场边缘应首尾相接",
+                if (sign > 0) parentX + width else parentX,
+                if (sign > 0) childX else childX + width,
+                2f,
+            )
         }
         val dispatcher = compose.activity.onBackPressedDispatcher
         fun gesture(fraction: Float) = BackEventCompat(0f, 400f, fraction, BackEventCompat.EDGE_LEFT)

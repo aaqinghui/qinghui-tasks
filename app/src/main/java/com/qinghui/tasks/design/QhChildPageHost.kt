@@ -41,11 +41,14 @@ internal class QhChildPageMotion<T : Any>(initial: T?, atRest: Boolean = initial
         private set
     var returnedFrom by mutableStateOf<T?>(null)
         private set
+    var pendingOpen by mutableStateOf(false)
+        private set
     internal val progress = Animatable(if (atRest) 1f else 0f)
 
     fun open(page: T) {
         returnedFrom = null
         displayed = page
+        pendingOpen = true
     }
 
     fun focusRestored() { returnedFrom = null }
@@ -58,12 +61,18 @@ internal class QhChildPageMotion<T : Any>(initial: T?, atRest: Boolean = initial
         returnedFrom = displayed
         displayed = null
     }
+
+    internal suspend fun resetForPendingOpen() {
+        if (!pendingOpen) return
+        progress.snapTo(0f)
+        pendingOpen = false
+    }
 }
 
 internal fun qhPageTween(distance: Float = 1f) =
     tween<Float>((QhMotion.Emphasized * distance.coerceIn(0f, 1f)).roundToInt())
 
-internal const val QhChildPageParentShift = 0.25f
+internal const val QhChildPageParentShift = 1f
 
 @Composable
 internal fun Modifier.qhChildPageParent(motion: QhChildPageMotion<*>, active: Boolean): Modifier {
@@ -91,8 +100,9 @@ internal fun <T : Any> QhChildPageHost(
     val currentDestination by rememberUpdatedState(destination)
     val direction = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1f else -1f
     var laidOutPage by remember { mutableStateOf<T?>(null) }
-    LaunchedEffect(destination, motion, laidOutPage, page) {
+    LaunchedEffect(destination, motion, laidOutPage, page, motion.pendingOpen) {
         if (page == null) return@LaunchedEffect
+        if (destination != null) motion.resetForPendingOpen()
         if (destination == null) {
             motion.settle(0f)
             motion.finishReturn()
