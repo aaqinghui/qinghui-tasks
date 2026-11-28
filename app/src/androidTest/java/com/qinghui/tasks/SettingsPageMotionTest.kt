@@ -130,8 +130,12 @@ class SettingsPageMotionTest {
         compose.mainClock.advanceTimeBy(400)
         compose.runOnIdle { assertEquals(1, exits); assertEquals(0, layers.pages.size) }
         compose.runOnIdle { choosingFromDrawer = true; visible = true }
-        compose.mainClock.advanceTimeBy(64)
-        compose.runOnIdle { assertEquals("侧栏本身承担进场，正文只移动一次", 0f, child.localToRoot(Offset.Zero).x, 1f) }
+        compose.mainClock.advanceTimeBy(160)
+        compose.runOnIdle {
+            val width = child.size.width.toFloat()
+            val left = child.localToRoot(Offset.Zero).x
+            assertTrue("侧栏选择整屏页面时，目的地也参与同一次推入", left > 0f && left < width)
+        }
         compose.mainClock.autoAdvance = true
     }
 

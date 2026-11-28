@@ -1,5 +1,7 @@
 package com.qinghui.tasks
 
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.ui.Modifier
 import android.view.WindowManager
@@ -15,8 +17,12 @@ internal fun QhInputSheetWindow(drawOwnScrim: Boolean = false, lightStatus: Bool
     SideEffect {
         val window = (dialogView.parent as? DialogWindowProvider)?.window ?: return@SideEffect
         window.setWindowAnimations(0)
+        window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        if (drawOwnScrim) window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        if (drawOwnScrim) {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            window.setDimAmount(0f)
+        }
         val bars = WindowCompat.getInsetsController(window, dialogView)
         bars.isAppearanceLightStatusBars = lightStatus
         if (drawOwnScrim) bars.isAppearanceLightNavigationBars = lightNavigation

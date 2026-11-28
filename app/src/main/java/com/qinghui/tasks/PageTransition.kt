@@ -51,8 +51,7 @@ internal fun PageTransition(
 ) {
     var retained by remember { mutableStateOf(false) }
     if (!visible && !retained) return
-    val drawerOwnsEntry = LocalDrawerMoving.current
-    val motion = remember { QhChildPageMotion(Unit, atRest = drawerOwnsEntry) }
+    val motion = remember { QhChildPageMotion(Unit, atRest = false) }
     val keepUntilExit = visible || motion.displayed != null
     SideEffect {
         if (visible && motion.displayed == null) motion.open(Unit)
