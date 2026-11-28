@@ -164,11 +164,21 @@ func applyProjectWrite(tx *gorm.DB, workspaceID, actor string, cmd projectWriteR
 		}
 		result.Revision = receipt.Revision
 		color := receipt.Color
+		archived := receipt.Archived
+		if color == "" {
+			var current store.Project
+			err := tx.Select("color", "archived").Where("workspace_id = ? AND id = ?", workspaceID, receipt.ProjectID).
+				Take(&current).Error
+			if err == nil {
+				color = current.Color
+				archived = current.Archived
+			}
+		}
 		if color == "" {
 			color = "#4772FA"
 		}
 		result.Project = projectNameSnapshot{
-			ID: receipt.ProjectID, Name: receipt.Name, Color: color, Archived: receipt.Archived,
+			ID: receipt.ProjectID, Name: receipt.Name, Color: color, Archived: archived,
 			Version: receipt.Version, ModifiedAt: receipt.ModifiedAt,
 		}
 		return result, nil
