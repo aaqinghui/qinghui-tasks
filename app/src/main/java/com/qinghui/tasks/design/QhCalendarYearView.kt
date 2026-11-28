@@ -46,9 +46,10 @@ import com.qinghui.tasks.monthGridDates
 import java.time.LocalDate
 import java.time.YearMonth
 
-private data class QhYearProjection(
+internal data class QhYearProjection(
     val monthCounts: IntArray,
     val dayTaskCounts: Map<LocalDate, Int>,
+    val dayTaskColors: Map<LocalDate, String>,
 )
 
 @Composable
@@ -145,6 +146,7 @@ internal fun QhCalendarYearView(
                                 month = monthValue,
                                 selectedDate = selected.takeIf { selectedMonth },
                                 dayTaskCounts = projection.dayTaskCounts,
+                                dayTaskColors = projection.dayTaskColors,
                                 modifier = Modifier.fillMaxWidth().weight(1f)
                                     .heightIn(min = if (largeFont) 42.dp else 54.dp),
                             )
@@ -164,11 +166,17 @@ private fun QhYearMonthDots(
     month: YearMonth,
     selectedDate: LocalDate?,
     dayTaskCounts: Map<LocalDate, Int>,
+    dayTaskColors: Map<LocalDate, String>,
     modifier: Modifier = Modifier,
 ) {
     val dates = remember(month) { monthGridDates(month) }
     val blue = Blue
     val line = Line
+    val taskColors = remember(dates, dayTaskColors, blue) {
+        dates.associateWith { date ->
+            dayTaskColors[date]?.let { qhExternalColor(it, blue) } ?: blue
+        }
+    }
     Canvas(modifier) {
         val columns = 7
         val rows = 6
@@ -182,18 +190,19 @@ private fun QhYearMonthDots(
             val centerX = (index % columns + 0.5f) * cellWidth
             val centerY = (index / columns + 0.5f) * cellHeight
             val taskCount = dayTaskCounts[date] ?: 0
+            val taskColor = taskColors.getValue(date)
             when {
                 date == selectedDate -> {
-                    drawCircle(blue, selectedRadius, androidx.compose.ui.geometry.Offset(centerX, centerY))
+                    drawCircle(taskColor, selectedRadius, androidx.compose.ui.geometry.Offset(centerX, centerY))
                     drawCircle(
-                        color = blue,
+                        color = taskColor,
                         radius = selectedRadius + 1.dp.toPx(),
                         center = androidx.compose.ui.geometry.Offset(centerX, centerY),
                         style = Stroke(width = 1.dp.toPx()),
                     )
                 }
                 taskCount > 0 -> drawCircle(
-                    blue,
+                    taskColor,
                     taskRadius,
                     androidx.compose.ui.geometry.Offset(centerX, centerY),
                 )
@@ -207,11 +216,12 @@ private fun QhYearMonthDots(
     }
 }
 
-private fun projectYear(year: Int, tasks: List<Task>): QhYearProjection {
+internal fun projectYear(year: Int, tasks: List<Task>): QhYearProjection {
     val first = LocalDate.of(year, 1, 1)
     val last = LocalDate.of(year, 12, 31)
     val monthCounts = IntArray(13)
     val dayTaskCounts = mutableMapOf<LocalDate, Int>()
+    val dayTaskColors = mutableMapOf<LocalDate, String>()
     tasks.flatMap { task ->
         if (task.supportsRepeatExpansion()) {
             calendarRepeatOccurrences(task, first, last)
@@ -235,8 +245,11 @@ private fun projectYear(year: Int, tasks: List<Task>): QhYearProjection {
         var day = visibleStart
         while (!day.isAfter(visibleEnd)) {
             dayTaskCounts[day] = (dayTaskCounts[day] ?: 0) + 1
+            if (task.externalCalendarColor.isNotBlank() && day !in dayTaskColors) {
+                dayTaskColors[day] = task.externalCalendarColor
+            }
             day = day.plusDays(1)
         }
     }
-    return QhYearProjection(monthCounts, dayTaskCounts)
+    return QhYearProjection(monthCounts, dayTaskCounts, dayTaskColors)
 }

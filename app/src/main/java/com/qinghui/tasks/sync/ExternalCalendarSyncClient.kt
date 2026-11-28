@@ -30,6 +30,7 @@ class ExternalCalendarSyncClient(context: Context) {
         try {
             val subscriptions = fetchSubscriptions(config)
             store.replaceSubscriptions(subscriptions)
+            subscriptions.forEach(store::recolorSubscriptionEvents)
             store.pruneEventsExcept(subscriptions.filter { it.enabled }.mapTo(hashSetOf()) { it.id })
             val today = LocalDate.now()
             val from = today.minusYears(1)

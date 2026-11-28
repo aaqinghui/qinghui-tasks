@@ -1101,7 +1101,8 @@ private fun QinghuiApp(
     val workspaceResults: @Composable () -> Unit = {
         val profileScope = mainSection == MainSection.Profile && !globalSearch.allLists
         WorkspaceSearchResults(
-            state = globalSearch, query = searchText, tasks = if (profileScope) taskPageTasks else tasks,
+            state = globalSearch, query = searchText,
+            tasks = if (profileScope) taskPageTasks else tasks + externalCalendarTasks,
             projects = projects, statuses = kanbanStatuses, includeOrganization = !profileScope,
             onTask = ::requestTaskEdit,
             onProject = { project, tag ->

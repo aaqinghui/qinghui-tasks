@@ -53,6 +53,8 @@ data class Task(
     val completedAt: Long? = null,
     val deletedAt: Long? = null,
     val restorePending: Boolean = false,
+    /** Runtime-only presentation value for read-only calendar events; never persisted as task data. */
+    val externalCalendarColor: String = "",
 ) {
     private val decodedChecklistItems by lazy(LazyThreadSafetyMode.PUBLICATION) {
         TaskChecklistItems.decode(checklistItemsJson)

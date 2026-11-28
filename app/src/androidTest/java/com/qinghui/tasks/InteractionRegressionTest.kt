@@ -1084,6 +1084,7 @@ class InteractionRegressionTest {
                     onAdd = {},
                     onDelete = { deletes++ },
                     onRefresh = { refreshes++ },
+                    onUpdateColor = { _, _ -> },
                 )
             }
         }
@@ -1129,6 +1130,7 @@ class InteractionRegressionTest {
                     onAdd = {},
                     onDelete = {},
                     onRefresh = {},
+                    onUpdateColor = { _, _ -> },
                 )
             }
         }

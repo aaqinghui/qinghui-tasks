@@ -1,6 +1,7 @@
 package com.qinghui.tasks
 
 import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.design.projectYear
 import com.qinghui.tasks.data.supportsRepeatExpansion
 import org.junit.Assert.*
 import org.junit.Test
@@ -8,6 +9,47 @@ import java.time.LocalDate
 import java.time.YearMonth
 
 class CalendarProjectionTest {
+    @Test
+    fun yearProjectionKeepsExternalSourceColorOnCoveredDays() {
+        val event = Task(
+            id = "external::event-color",
+            title = "外部项目会",
+            dueDate = "2026-11-18",
+            endDate = "2026-11-19",
+            projectId = "external",
+            categoryId = "external",
+            externalCalendarColor = "#336699",
+        )
+
+        val projection = projectYear(2026, listOf(event))
+
+        assertEquals("#336699", projection.dayTaskColors[LocalDate.of(2026, 11, 18)])
+        assertEquals("#336699", projection.dayTaskColors[LocalDate.of(2026, 11, 19)])
+        assertEquals(2, projection.dayTaskCounts.values.sum())
+    }
+
+    @Test
+    fun yearProjectionKeepsTheFirstSourceColorWhenEventsShareADay() {
+        val first = Task(
+            id = "external::first",
+            title = "第一来源",
+            dueDate = "2026-11-18",
+            projectId = "external",
+            categoryId = "external",
+            externalCalendarColor = "#336699",
+        )
+        val second = first.copy(
+            id = "external::second",
+            title = "第二来源",
+            externalCalendarColor = "#E26966",
+        )
+
+        val projection = projectYear(2026, listOf(first, second))
+
+        assertEquals("#336699", projection.dayTaskColors[LocalDate.of(2026, 11, 18)])
+        assertEquals(2, projection.dayTaskCounts[LocalDate.of(2026, 11, 18)])
+    }
+
     private val month = YearMonth.of(2026, 11)
 
     @Test

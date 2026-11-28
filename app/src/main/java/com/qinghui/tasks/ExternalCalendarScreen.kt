@@ -42,6 +42,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import com.qinghui.tasks.design.QhTextButton as TextButton
 import com.qinghui.tasks.design.QhTopAppBar
+import com.qinghui.tasks.design.qhExternalColor
 import com.qinghui.tasks.interaction.QhInteractionRules
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -279,6 +280,7 @@ internal fun ExternalEventDetailDialog(
     onDismiss: () -> Unit,
 ) = QhAppearanceScene("external") {
     val context = LocalContext.current
+    val eventColor = qhExternalColor(event.calendarColor)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -286,7 +288,7 @@ internal fun ExternalEventDetailDialog(
                 Text(event.title.ifBlank { "未命名日程" }, fontWeight = FontWeight.SemiBold)
                 Text(
                     "外部日历 · 只读",
-                    color = Blue,
+                    color = eventColor,
                     style = MaterialTheme.typography.labelMedium,
                 )
             }

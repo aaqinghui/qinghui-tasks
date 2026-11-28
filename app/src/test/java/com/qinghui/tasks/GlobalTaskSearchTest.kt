@@ -12,15 +12,19 @@ class GlobalTaskSearchTest {
         val future = Task(id = "future", title = "验收合成乙", projectId = "other-list", dueDate = "2027-01-07", updatedAt = 20L)
         val completed = Task(id = "done", title = "已完成验收合成", completed = true, updatedAt = 10L)
         val deleted = today.copy(id = "deleted", deleted = true)
-        val external = future.copy(id = "${EXTERNAL_CALENDAR_ID_PREFIX}synthetic")
+        val external = future.copy(
+            id = "${EXTERNAL_CALENDAR_ID_PREFIX}synthetic",
+            projectId = "external",
+            externalCalendarColor = "#336699",
+        )
         val tasks = listOf(today, future, completed, deleted, external)
 
         assertEquals(
-            listOf(today, future, completed),
+            listOf(today, future, external, completed),
             searchTasksAndOrganization("  验收合成\u3000", tasks, emptyList(), emptyList()).tasks,
         )
         assertEquals(
-            listOf(future),
+            listOf(future, external),
             searchTasksAndOrganization(future.title, tasks, emptyList(), emptyList()).tasks,
         )
     }

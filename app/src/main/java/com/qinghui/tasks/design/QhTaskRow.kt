@@ -86,6 +86,7 @@ internal fun QhTaskRow(
     val context = LocalContext.current
     val largeFont = LocalDensity.current.fontScale >= 1.5f
     val externalEvent = isExternalCalendarTask(task)
+    val externalAccent = task.qhExternalAccent()
     val scheduleDate = task.scheduleDate
     val showSchedule = scheduleDate.isNotBlank() && (
         scheduleDate != groupDate || task.scheduleTime.isNotBlank() ||
@@ -134,13 +135,13 @@ internal fun QhTaskRow(
                     Box(
                         Modifier.size(QhControl.taskCheckTouch)
                             .clip(CircleShape)
-                            .background(BlueSoft),
+                            .background(externalAccent.copy(alpha = 0.14f).compositeOver(Surface)),
                         contentAlignment = Alignment.Center,
                     ) {
                         QhIcon(
                             QhIcons.Filled.CalendarMonth,
                             contentDescription = "外部日程",
-                            tint = Blue,
+                            tint = externalAccent,
                             modifier = Modifier.size(QhIconSize.md),
                         )
                     }

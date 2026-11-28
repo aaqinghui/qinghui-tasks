@@ -564,14 +564,14 @@ private fun QhCalendarTaskChip(
     modifier: Modifier = Modifier,
 ) {
     val external = isExternalCalendarTask(task)
-    val color = if (external) Blue else when (task.priority) {
+    val color = if (external) task.qhExternalAccent() else when (task.priority) {
         TaskPriority.HIGH -> HighRed
         TaskPriority.MEDIUM -> Amber
         TaskPriority.LOW -> Blue
         TaskPriority.NONE -> Green
     }
     val style = qhStyle(QhRole.Event)
-    val tint = style.accent?.fill ?: color
+    val tint = if (external) color else style.accent?.fill ?: color
     val shape = style.shape(QhRadius.sm)
     val background = tint.copy(alpha = 0.14f).compositeOver(Surface)
     Text(

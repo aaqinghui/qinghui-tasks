@@ -56,6 +56,7 @@ import com.qinghui.tasks.MutedStrong
 import com.qinghui.tasks.calendarTaskDisplayTitle
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskCategory
+import com.qinghui.tasks.data.isExternalCalendarTask
 import com.qinghui.tasks.monthCellVisibleTaskCount
 import com.qinghui.tasks.monthGridDates
 import java.time.LocalDate
@@ -243,7 +244,13 @@ internal fun QhCalendarTaskMarks(
                 Color(android.graphics.Color.parseColor(category.color))
             }.getOrDefault(fallback)
         }
-        tasks.map { eventStyle.accent?.fill ?: categoryColors[it.categoryId] ?: fallback }
+        tasks.map {
+            if (isExternalCalendarTask(it)) {
+                it.qhExternalAccent(fallback)
+            } else {
+                eventStyle.accent?.fill ?: categoryColors[it.categoryId] ?: fallback
+            }
+        }
     }
     Box(modifier.clipToBounds().drawWithCache {
         val gap = eventStyle.space(QhSpacing.xxs).toPx() * 0.3f
