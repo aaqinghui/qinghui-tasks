@@ -5,6 +5,7 @@
 `docs/DATA_MODEL.md`、`docs/API.md` 和 `docs/USER_SYSTEM.md`；涉及鸿蒙端时
 先读 `docs/HARMONYOS.md` 和 `docs/HARMONYOS_SETUP.md`。
 新增、改版或评审界面，从[新页面设计与组件选用指南](docs/UI_BUILD_GUIDE.md)开始。负责人按用户动作选页面和真实组件，填写开工单，并直接完成 Android 与 HarmonyOS 实现。组件有缺口时标明采用已有变体、页面内组合或补公共库。负责人的完整交付门禁见 [`qinghui-lead-implementation`](.agents/skills/qinghui-lead-implementation/SKILL.md)，项目 UI Skill 的入口是 [`qinghui-ui`](.agents/skills/qinghui-ui/SKILL.md)。
+`main` 是唯一主干和发布来源；新功能从 `main` 签出短功能分支，完成后合回 `main`。详见 [`docs/BRANCHING.md`](docs/BRANCHING.md)。
 查看[手册第 6 页的通用示例](design/ui-guide.html#p6)，按需要查[已有交互组合](design/parity/ANATOMY.md#shared-flows)。[全局布局 v2 交互稿](design/layout-preview-v2.html)展示协议支持的预设，平台实际开放的入口以交付记录为准。再读
 [页面规范](docs/DESIGN.md)、[跨端组件契约](docs/CROSS_PLATFORM_UI.md)及[设计令牌](design/tokens.json)。
 新建、改版和评审页面都先读[文案、层级与弹出操作](docs/DESIGN.md#ui-copy-and-interaction)，再按受影响页面列出必留信息和重复提示。
@@ -14,7 +15,7 @@
 移植交互或新增页面时，先查[生产页面接线](design/parity/presentations.json)和[新页面接入办法](docs/UI_BUILD_GUIDE.md#新页面从入口搭起)。从安卓实际调用点跟到宿主和返回，再在本端接同一行为。页面交付把「源码已接线」和「从真实入口已验证」分开记录。
 新增导航入口时，按[页面关系与转场](docs/DESIGN.md#navigation-motion)标明来源、呈现类型、进入和返回方式，记录返回中途取消后的页面、焦点和滚动位置。
 负责人先明确入口、布局、组件、交互状态与返回，再在同一实现流程内完成两端。既有设计直接引用手册页码与提交；
-新增页面或改变设计时，负责人先在 main 补上规则和可看的示意图，然后将同一版本带入 Android 与 HarmonyOS 实现。
+新增页面或改变设计时，负责人在当前功能分支补上规则和可看的示意图，让 Android 与 HarmonyOS 实现读取同一版本，再一起合回 `main`。
 跨端移植从 Android 生产调用追到宿主与返回栈，按[交互选件表](docs/UI_BUILD_GUIDE.md#interaction-ownership)明确手势、选中态、焦点和弹层的归属。同批集中核对拖动途中、取消和关闭后的状态。
 新增页面和组件在[外观目录](design/layout-v2.json)登记所属页面、可移动区块或控件角色，两端从已应用的主题读取样式和排布。检查整套切换、单页例外与恢复继承时使用实际产品入口。
 交付时，两端在各自的组件文档标注实现入口与差异。负责人对照实际实现核对设计稿，
@@ -67,7 +68,7 @@ Android 是默认行为参照。需求方确认采用另一平台表现时，例
 - `app/src/main/java/com/qinghui/tasks/notifications/`：提醒调度与通知动作。
 - `prototype/`：用于快速验证交互的 HTML 原型，不是生产数据源。
 - `ios/`：SwiftUI 客户端与跨端同步核心；未完成前不得声称 iOS 可交付。
-- `harmony/`：HarmonyOS NEXT 的 ArkUI 客户端。查实现和构建请使用 `harmony` 分支的 `docs/harmony/ARCHITECTURE.md`、`BUILD.md` 与 `COMPONENTS.md`。`main` 保存共享契约和已集成的基线。
+- `harmony/`：HarmonyOS NEXT 的 ArkUI 客户端。实现和构建说明见 `docs/harmony/ARCHITECTURE.md`、`BUILD.md` 与 `COMPONENTS.md`。两端代码、文档和共享契约都在 `main` 主干维护。
 - `docs/`：产品、设计、架构、数据模型、接口和路线图。
 - `docs/PERFORMANCE.md`：主分区、月历、矩阵、录入和大列表的性能红线与验收命令。
 
@@ -117,7 +118,7 @@ APK 输出：`app/build/outputs/apk/debug/app-debug.apk`。
 `docs/HARMONYOS.md`。当前推荐基线是 DevEco Studio 26.0.0 Release、
 HarmonyOS SDK 26.0.0 Release（API 26），新代码使用状态管理 V2。
 
-- Hvigor 6.26.9 会拒绝包含中文的工程路径；鸿蒙工作树和 `harmony/` 工程必须
+- Hvigor 6.26.9 会拒绝包含中文的工程路径；鸿蒙工程目录和 `harmony/` 必须在
   放在只含 ASCII 字母、数字、短横线、下划线、点和空格的路径下。不要在中文字符
   目录里初始化或构建 Stage 工程。
 - 整屏子页交给 `Navigation`/`NavPathStack`。主分区复用 `Index` 的 `activeSection` 和 `QhBottomBar`，底栏选中态、可见正文和读屏选中态读取同一值。月历复用 `QhCalendarMonthGrid`。
@@ -126,7 +127,7 @@ HarmonyOS SDK 26.0.0 Release（API 26），新代码使用状态管理 V2。
 - 提醒用 `reminderAgentManager`，后台同步用 `WorkSchedulerExtensionAbility`，
   桌面卡片用 Form Kit；不要假设它们与 Android 的 AlarmManager/WorkManager 等价。
 - 首版不引入重型 UI 框架；第三方包必须锁定版本并检查 API 兼容性。
-- 在 `harmony` 分支既有工程接入功能。先从 `design/parity/presentations.json` 查来源和宿主，再选平台已有组件；重复交互在公共组件中补齐，并从所有调用入口验证。
+- 在 `main` 的 `harmony/` 工程接入功能。先从 `design/parity/presentations.json` 查来源和宿主，再选平台已有组件；重复交互在公共组件中补齐，并从所有调用入口验证。
 - 没有通过 `hvigorw`/DevEco 构建和真机/模拟器验收前，不得把鸿蒙端标记为可交付。
 
 ## 4. 代码规范
@@ -237,6 +238,10 @@ Android 按本批改动范围执行以下门禁：
 
 ## 6. Git 工作流
 
+- `main` 是唯一主干、最新实现和发布来源。Android、HarmonyOS、共享设计、服务端与文档在同一提交历史中维护。
+- 新功能从 `main` 建一个短生命周期分支，例如 `codex/<任务>`，在同一个分支完成共享契约和两端实现，完成后合回 `main`。
+- 不再从旧的 `android`、`harmony` 分支开发新功能，也不为每个功能建立三条并行主线。旧分支只保留为迁移前的历史记录。
+- 需要冻结发布时使用标签或临时 release 分支；安装包、版本号和交付记录从 `main` 的对应提交构建。
 - 每个可独立验收的功能或修复单独提交，不把多个无关里程碑混在一起。
 - 标题格式：`类型：中文摘要`，例如 `功能：完善安全区与底部导航`。
 - 类型使用 `功能`、`修复`、`界面`、`测试`、`文档`、`重构`、`构建`。
@@ -258,7 +263,7 @@ Android 按本批改动范围执行以下门禁：
 
 版本号写在 `app/build.gradle.kts` 的 `defaultConfig`：
 
-- 集成基线与平台试用包分开记录。发包时以 `android` 分支的构建配置和[已分发试用包](docs/DELIVERY.md)为准。
+- 发包时以 `main` 上对应发布提交的构建配置和[已分发试用包](docs/DELIVERY.md)为准。
 - `versionCode` 是发布计数器：每次对外分发 APK 至少递增 1；只改 `versionName` 不改
   `versionCode` 视为无效发布。内部调试构建可以不升，但不得作为对外更新包发送。
 - `versionName` 使用 `主版本.次版本.修订版本`，按兼容性而不是按提交数量递增。
@@ -266,7 +271,7 @@ Android 按本批改动范围执行以下门禁：
 ### 安卓功能随包交付
 
 安卓交付把手机可安装的试用 APK 列为同一项交付物。独立功能或修复做完即交付，约定合批的需求每批交付一次。
-负责人在 `android` 分支从本批最终代码构建试用包，完成主要操作走查后，记录可外发的版本、APK 路径、SHA-256 和体验入口。这份归档对应唯一文件，后续更正包使用新的版本码和目录。
+负责人在 `main` 的当前功能分支完成版本递增，合入 `main` 后从对应提交构建试用包，完成主要操作走查后记录可外发的版本、APK 路径、SHA-256 和体验入口。这份归档对应唯一文件，后续更正包使用新的版本码和目录。
 负责人核对这份签名试用包已在独立设备上从正常入口完成本次主要操作，就在原需求飞书话题发送 **APK 文件附件**，附版本和体验入口，并确认附件送达。
 试用包复用同批构建和设备记录，待集中回归的项目随包注明。保留现有试用包名和签名，使下次安装可覆盖更新。
 构建命令和产物位置见 [交付说明](docs/DELIVERY.md)。

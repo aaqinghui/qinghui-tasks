@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-HARMONY_ROOT="${HARMONY_ROOT:-$ROOT/../qinghui-harmony}"
+HARMONY_ROOT="${HARMONY_ROOT:-$ROOT}"
 ANDROID_EVIDENCE="$ROOT/docs/android/evidence"
 HARMONY_EVIDENCE="$HARMONY_ROOT/docs/harmony/evidence"
 OUT="$ANDROID_EVIDENCE/parity"

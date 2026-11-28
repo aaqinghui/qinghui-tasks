@@ -48,17 +48,17 @@ flowchart LR
 
 ## 更新与核对
 
-在共享设计根目录维护规则后，在各自的功能分支重新生成。运行：
+在 `main` 功能分支的仓库根目录维护规则后，同时更新两端生成代码。运行：
 
 ```sh
-python3 tools/generate_ui_interactions.py android --root ../android --design-root . --write
-python3 tools/generate_ui_interactions.py harmony --root ../harmony --design-root . --write
-python3 tools/check_ui_presentations.py android --root ../android --design-root .
-python3 tools/check_ui_presentations.py harmony --root ../harmony --design-root .
+python3 tools/generate_ui_interactions.py android --root . --design-root . --write
+python3 tools/generate_ui_interactions.py harmony --root . --design-root . --write
+python3 tools/check_ui_presentations.py android --root . --design-root .
+python3 tools/check_ui_presentations.py harmony --root . --design-root .
 python3 tools/ui_journeys.py calendar
 ```
 
-`../android`、`../harmony` 示例指平台工作树，可指定绝对目录。两端构建检查共享规则和生成代码是否一致，并检查生产函数确实引用该规则。条件表达式在生成器中各写一次，输出时只适配两种语言的语法。生成的 JVM 与 Hypium 用例各执行同一组独立预期。两个端同时出现同一错误时，仍能被原始样例拦住。新增实际入口用现有动作登记方式定位到明确的函数和分支。
+Android 的 `app/` 与 HarmonyOS 的 `harmony/` 同在仓库根目录。两端构建检查共享规则和生成代码是否一致，并检查生产函数确实引用该规则。条件表达式在生成器中各写一次，输出时只适配两种语言的语法。生成的 JVM 与 Hypium 用例各执行同一组独立预期。两个端同时出现同一错误时，仍能被原始样例拦住。新增实际入口用现有动作登记方式定位到明确的函数和分支。
 
 `ui_journeys.py` 可列出 38 个外观场景和 8 个补充场景。对选定场景输出安卓参照、两端生产调用、动作及需要观察的阶段。后续 Agent 从这个目录出发，先找到在用界面，再测状态差异。源码接线、模型用例和设备结果是三类独立证据。
 

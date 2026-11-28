@@ -25,7 +25,7 @@ git worktree list
 
 然后实际读取适用规范，不能凭记忆：
 
-- 每次必读：`AGENTS.md`、`README.md`、`docs/ROADMAP.md`、`docs/PERFORMANCE.md` 和本 Skill。
+- 每次必读：`AGENTS.md`、`README.md`、`docs/BRANCHING.md`、`docs/ROADMAP.md`、`docs/PERFORMANCE.md` 和本 Skill。
 - 界面、交互或视觉：`.agents/skills/qinghui-ui/SKILL.md`、`docs/UI_BUILD_GUIDE.md`、`docs/DESIGN.md`、`docs/CROSS_PLATFORM_UI.md`、`docs/UI_FOUNDATION.md`、`design/tokens.json`，以及与本次场景相关的 `design/parity/presentations.json`、`actions.json`、`interaction-rules.json`。
 - 数据、同步或接口：`docs/DATA_MODEL.md`、`docs/API.md`、`docs/USER_SYSTEM.md` 及相关迁移说明。
 - HarmonyOS：`docs/HARMONYOS.md`、`docs/HARMONYOS_SETUP.md`、`docs/harmony/BUILD.md`。
@@ -41,18 +41,18 @@ git worktree list
 
 ## 3. 工作树与提交边界
 
-- 固定主检出：`~/code/qinghui-tasks`，承载共享契约和最终集成，不把平台实现直接开发在 `main`。
-- 既有平台工作树：Android `~/code/清辉清单-android`（`android` 分支），HarmonyOS `~/code/qinghui-harmony`（`harmony` 分支）。只在目标工作树干净且分支正确时使用。
-- 目标工作树有未提交改动时，从对应分支另建纯 ASCII 路径的隔离工作树，例如：
+- 固定主检出：`~/code/qinghui-tasks`，`main` 是唯一主干、最新实现和发布来源。Android、HarmonyOS、共享契约与文档都在这一条历史中维护。
+- 新功能从最新 `main` 建一个短生命周期分支，在**同一个功能分支**完成共享规则和两端实现：
 
   ```sh
-  git worktree add -b codex/<任务>-main ~/code/qh-<task>-main main
-  git worktree add -b codex/<任务>-android ~/code/qh-<task>-android android
-  git worktree add -b codex/<任务>-harmony ~/code/qh-<task>-harmony harmony
+  git switch main
+  git worktree add -b codex/<任务> ~/code/qh-<task> main
   ```
 
-- 共享规则或设计契约变化时，先在独立的 main 功能分支做最小改动并提交，再把该提交合入 Android/Harmony 功能分支。两端功能分支分别提交，不互相覆盖。
-- 不把平台分支合入 `main`，除非用户在当轮明确要求合并。集成前核对两端工作树、提交和测试证据。
+- 共享规则、文档和两端代码在同一功能分支修改，检查通过后一起合回 `main`。不再创建 `-main`、`-android`、`-harmony` 三条并行分支。
+- 旧的 `android`、`harmony` 分支只作迁移前后历史记录，不从它们开始新功能，也不再把 `main` 定期前向合入它们。
+- 需要冻结发布时使用标签或临时 release 分支；发布安装包从 `main` 的对应提交构建。
+- 详细流程见 `docs/BRANCHING.md`。
 
 ## 4. 自己写施工单，再自己实现
 
@@ -79,8 +79,8 @@ Android 链路：入口 → 页面 → 状态分支 → 公共组件/宿主 → 
 ```sh
 python3 tools/test_ui_interaction_foundation.py
 python3 -B -m unittest discover -s tools -p 'test_ui_*.py'
-python3 tools/check_ui_presentations.py android --root <android-worktree> --design-root .
-python3 tools/check_ui_presentations.py harmony --root <harmony-worktree> --design-root .
+python3 tools/check_ui_presentations.py android --root . --design-root .
+python3 tools/check_ui_presentations.py harmony --root . --design-root .
 ```
 
 Android 按本批范围至少执行：
@@ -99,5 +99,5 @@ HarmonyOS 按 `docs/harmony/BUILD.md` 设置 JDK、SDK 和 HDC 后，至少执�
 ## 6. 交付格式
 
 - 中文提交，按项目类型前缀拆分，只暂存本任务文件。不 amend、不 reset、不 `git add -A`。
-- 回复先给可验证结果，再列两端分支与提交、实际运行的命令、构建/设备证据、未验证项和剩余风险。
+- 回复先给可验证结果，再列功能分支与提交、实际运行的命令、两端构建/设备证据、未验证项和剩余风险。
 - 不报告“已派单”“等待开发员工”；没有完成双端实现时，如实说当前进行到哪一步。

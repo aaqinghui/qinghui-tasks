@@ -12,7 +12,7 @@ Kotlin/Compose 或 SwiftUI 源码。可以复用的是协议、领域规则和�
 - `docs/DATA_MODEL.md` 的任务、重复、提醒和元数据语义；
 - Android/iOS 已有的备份 JSON、思源/S3 兼容格式和冲突处理思路。
 
-当前客户端使用系统内置 Kit 和项目的 ArkUI 组件。完整版月历复用 `QhCalendarMonthGrid`，共享行高和展开进度。初期技术选型保留作背景，新页面从[组件选用指南](UI_BUILD_GUIDE.md)和 `harmony` 分支 `docs/harmony/COMPONENTS.md` 查实际调用。
+当前客户端使用系统内置 Kit 和项目的 ArkUI 组件。完整版月历复用 `QhCalendarMonthGrid`，共享行高和展开进度。初期技术选型保留作背景，新页面从[组件选用指南](UI_BUILD_GUIDE.md)和 `docs/harmony/COMPONENTS.md` 查实际调用。
 
 ## 2. 工具链版本
 

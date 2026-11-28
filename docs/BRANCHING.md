@@ -1,0 +1,45 @@
+# 清辉清单分支模型
+
+`main` 是唯一主干和发布来源。Android、HarmonyOS、共享设计、服务端和文档都在同一条
+`main` 历史中维护，不再为两个客户端保留长期并行主线。
+
+## 新功能流程
+
+1. 从最新 `main` 建一个短生命周期功能分支：
+
+   ```sh
+   git switch main
+   git worktree add -b codex/<任务> ~/code/qh-<task> main
+   ```
+
+2. 在同一个功能分支完成共享契约、文档、Android 和 HarmonyOS 改动。两端必须读取同一版
+   `design/tokens.json`、交互规则、fixture 和设计说明。
+3. 从仓库根目录运行两端检查和各自构建。共享检查直接使用当前检出：
+
+   ```sh
+   python3 tools/check_ui_presentations.py android --root .
+   python3 tools/check_ui_presentations.py harmony --root .
+   ```
+
+4. 功能提交到短分支，审阅和集中验收后合回 `main`：
+
+   ```sh
+   git switch main
+   git merge --no-ff codex/<任务>
+   ```
+
+5. 对外安装包和发布记录从 `main` 上对应提交构建。需要冻结发布时使用标签或临时
+   release 分支，不恢复长期 Android/Harmony 开发线。
+
+## 边界
+
+- 不再从旧的 `android` 或 `harmony` 分支开始新功能。这两个分支只作为迁移前的历史记录。
+- 不要求每个功能创建三个并行分支。除非一次改动需要临时隔离实验，否则一个功能分支同时
+  承载共享规则和两端实现。
+- 共享文档不再“先改 main、再复制到平台分支”。文档和代码在同一功能分支修改，一起合回
+  `main`。
+- `main` 始终保持同时包含可构建的 `app/` 与 `harmony/` 两端工程。提交前分别执行受影响
+  平台的检查和真实入口验收。
+- 历史交付记录中的 `android`、`harmony` 分支名只表示当时的构建来源，不是当前开发入口。
+
+当前迁移基线：Android `1.7.17 (50)`，HarmonyOS `0.3.15 (20)`。

@@ -43,7 +43,7 @@
 
 ## 2. 首次安装前的 Mac 环境快照
 
-下表保留初次配置时的状态。`harmony` 分支已具备 Stage 工程、API 26 构建及模拟器验收记录。复现现有工程请读该分支的 `docs/harmony/BUILD.md`。
+下表保留初次配置时的状态。`main` 已具备 Stage 工程、API 26 构建及模拟器验收记录。复现现有工程请读 `docs/harmony/BUILD.md`。
 
 当时的检查环境：Apple M4、16 GB 内存、macOS 26.5、arm64。
 

@@ -1,7 +1,7 @@
 # Android 双设备 HTTP 同步契约
 
 审计日期：2026-11-17
-分支：`android`
+当前主线：`main`（历史审计记录来自迁移前的 `android` 分支）
 基线：`cea3a12`（双设备夹具），服务端冲突修复：`c10dc93`
 
 本文件记录 Android 侧维护的可重复 HTTP 同步验收夹具。它不是 Android UI 功能，
