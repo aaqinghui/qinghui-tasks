@@ -46,9 +46,10 @@ git worktree list
 
   ```sh
   git switch main
-  git worktree add -b codex/<任务> ~/code/qh-<task> main
+  git worktree add -b "feat(both)/<slug>" ~/code/qh-<slug> main
   ```
 
+- 分支命名按范围使用 `feat(android)/<slug>`、`feat(harmony)/<slug>`、`feat(both)/<slug>`；修复用 `fix/...`，文档用 `docs/...`，杂务用 `chore/...`。不使用 `codex/` 前缀。
 - 共享规则、文档和两端代码在同一功能分支修改，检查通过后一起合回 `main`。不再创建 `-main`、`-android`、`-harmony` 三条并行分支。
 - 旧的 `android`、`harmony` 分支只作迁移前后历史记录，不从它们开始新功能，也不再把 `main` 定期前向合入它们。
 - 需要冻结发布时使用标签或临时 release 分支；发布安装包从 `main` 的对应提交构建。

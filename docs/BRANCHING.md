@@ -3,14 +3,32 @@
 `main` 是唯一主干和发布来源。Android、HarmonyOS、共享设计、服务端和文档都在同一条
 `main` 历史中维护，不再为两个客户端保留长期并行主线。
 
+## 分支命名
+
+分支名不用 `codex/` 前缀，按改动类型和范围命名：
+
+| 前缀 | 用途 |
+| --- | --- |
+| `feat(android)/<slug>` | 只改 Android 的功能 |
+| `feat(harmony)/<slug>` | 只改 HarmonyOS 的功能 |
+| `feat(both)/<slug>` | 同时改两端或包含共享契约的功能 |
+| `fix/<slug>` | 公共修复；只影响一端时可用 `fix(android)/<slug>` 或 `fix(harmony)/<slug>` |
+| `docs/<slug>` | 只改文档、设计说明或交付记录 |
+| `chore/<slug>` | 构建、工具、迁移、清理等杂务 |
+
+括号在 shell 中有特殊含义，创建或切换这类分支时必须加引号。
+
 ## 新功能流程
 
 1. 从最新 `main` 建一个短生命周期功能分支：
 
    ```sh
    git switch main
-   git worktree add -b codex/<任务> ~/code/qh-<task> main
+   git worktree add -b "feat(both)/<slug>" ~/code/qh-<slug> main
    ```
+
+   只影响一端时使用对应的 `feat(android)/<slug>` 或 `feat(harmony)/<slug>`。一个跨端功能仍在
+   同一个 `feat(both)/<slug>` 分支里完成，不拆成两条平台分支。
 
 2. 在同一个功能分支完成共享契约、文档、Android 和 HarmonyOS 改动。两端必须读取同一版
    `design/tokens.json`、交互规则、fixture 和设计说明。
@@ -25,7 +43,7 @@
 
    ```sh
    git switch main
-   git merge --no-ff codex/<任务>
+   git merge --no-ff "feat(both)/<slug>"
    ```
 
 5. 对外安装包和发布记录从 `main` 上对应提交构建。需要冻结发布时使用标签或临时
