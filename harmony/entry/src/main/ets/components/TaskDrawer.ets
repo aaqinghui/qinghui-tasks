@@ -1,11 +1,11 @@
+import { qhAppearance, qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import {
   QhControl,
   QhRadius,
   QhSpacing,
   QhType,
   QhWeights,
-  qhColors,
-  qhTintedSurface
+  qhColors
 } from '../theme/QinghuiTheme';
 import {
   matchesTaskFilter,
@@ -21,8 +21,61 @@ import {
 import { QhIcon } from './QhIcon';
 import { QhIconButton } from './QhPrimitives';
 
+export const DRAWER_CATEGORY_STRIP: string = 'drawer-category-strip';
+export const DRAWER_CATEGORY_ITEMS: string = 'drawer-category-items';
+
+@ComponentV2
+struct QhDrawerRoute {
+  @Param icon: string = '';
+  @Param label: string = '';
+  @Param count: number = 0;
+  @Param selected: boolean = false;
+  @Param dark: boolean = false;
+  @Event onTap: () => void = () => {};
+
+  build() {
+    Row({ space: 14 }) {
+      QhIcon({
+        name: this.icon,
+        color: this.selected ? qhRoleColors(this.dark, 'drawer', 'drawer').primary : qhColors(this.dark).muted,
+        iconSize: QhControl.iconMd
+      })
+      Text(this.label)
+        .layoutWeight(1)
+        .fontSize(QhType.titleSmallSize)
+        .lineHeight(QhType.titleSmallLine)
+        .fontWeight(this.selected ? QhWeights.semibold : QhWeights.regular)
+        .fontColor(this.selected ? qhRoleColors(this.dark, 'drawer', 'drawer').primary : qhColors(this.dark).ink)
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+      if (this.count > 0) {
+        Text(`${this.count}`)
+          .fontSize(QhType.bodySmallSize)
+          .lineHeight(QhType.bodySmallLine)
+          .fontColor(qhColors(this.dark).muted)
+          .maxLines(1)
+      }
+    }
+    .width('100%')
+    .constraintSize({ minHeight: QhControl.minTouch })
+    .padding({ left: 13, right: 13, top: 11, bottom: 11 })
+    .borderRadius(qhRole('drawer', 'row').radius)
+    .backgroundColor(this.selected ? qhRoleColors(this.dark, 'drawer', 'drawer').primarySoft : qhColors(this.dark).transparent)
+    .onClick(this.onTap)
+    .id('drawer-route-' + this.icon)
+    .accessibilitySelected(this.selected)
+    .accessibilityText(`${this.label}${this.count > 0 ? `，${this.count} 项` : ''}`)
+  }
+}
+
 @ComponentV2
 export struct TaskDrawer {
+  @Provider('qhAppearancePage') appearancePage: string = 'drawer';
+  @Param scrollY: number = 0;
+  @Param hidden: string[] = [];
+  @Param homeCategory: string = '';
+  @Event onScrollY: (y: number) => void = (y: number) => {};
+  private scroller: Scroller = new Scroller();
   @Param projects: TaskProject[] = [];
   @Param categories: TaskCategory[] = [];
   @Param tasks: Task[] = [];
@@ -37,17 +90,18 @@ export struct TaskDrawer {
   @Param today: string = '';
   @Param dark: boolean = false;
   @Param largeFont: boolean = false;
-  @Event onClose: () => void = () => {};
   @Event onSelectView: (view: TaskView) => void = (view: TaskView) => {};
   @Event onSelectCategory: (categoryId: string) => void = (categoryId: string) => {};
   @Event onApplySaved: (filter: SavedTaskFilter) => void = (filter: SavedTaskFilter) => {};
+  @Event onOpenRecentlyDeleted: () => void = () => {};
+  @Event onOpenReview: () => void = () => {};
   @Event onShowCompleted: () => void = () => {};
   @Event onOpenSearch: () => void = () => {};
   @Event onOpenManagement: () => void = () => {};
   @Event onOpenSettings: () => void = () => {};
 
   private isSelected(type: string, projectId: string = ''): boolean {
-    return this.selectedView.type === type &&
+    return this.activeFilterId === '' && this.homeCategory === '' && this.selectedView.type === type &&
       (type !== TaskView.project || this.selectedView.projectId === projectId);
   }
 
@@ -67,51 +121,12 @@ export struct TaskDrawer {
   }
 
   private visibleFilters(): SavedTaskFilter[] {
-    return visibleTaskFilterSummaries(this.savedFilters);
+    return visibleTaskFilterSummaries(this.savedFilters).filter((f: SavedTaskFilter) => !this.hidden.includes('custom:' + f.id));
   }
 
   private categoryTint(color: string): string {
     const hex = color.startsWith('#') ? color.substring(1) : color;
-    return /^[0-9a-fA-F]{6}$/.test(hex) ? `#21${hex}` : qhColors(this.dark).primarySoft;
-  }
-
-  @Builder
-  navItem(
-    icon: string,
-    label: string,
-    count: number,
-    selected: boolean,
-    onTap: () => void
-  ) {
-    Row({ space: 14 }) {
-      QhIcon({
-        name: icon,
-        color: selected ? qhColors(this.dark).primary : qhColors(this.dark).muted,
-        iconSize: QhControl.iconMd
-      })
-      Text(label)
-        .layoutWeight(1)
-        .fontSize(QhType.titleSmallSize)
-        .lineHeight(QhType.titleSmallLine)
-        .fontWeight(selected ? QhWeights.semibold : QhWeights.regular)
-        .fontColor(selected ? qhColors(this.dark).primary : qhColors(this.dark).ink)
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-      if (count > 0) {
-        Text(`${count}`)
-          .fontSize(QhType.bodySmallSize)
-          .lineHeight(QhType.bodySmallLine)
-          .fontColor(qhColors(this.dark).muted)
-          .maxLines(1)
-      }
-    }
-    .width('100%')
-    .constraintSize({ minHeight: QhControl.minTouch })
-    .padding({ left: 13, right: 13, top: 11, bottom: 11 })
-    .borderRadius(QhRadius.md)
-    .backgroundColor(selected ? qhColors(this.dark).primarySoft : qhColors(this.dark).transparent)
-    .onClick(onTap)
-    .accessibilityText(`${label}${count > 0 ? `，${count} 项` : ''}`)
+    return /^[0-9a-fA-F]{6}$/.test(hex) ? `#21${hex}` : qhRoleColors(this.dark, 'drawer', 'drawer').primarySoft;
   }
 
   @Builder
@@ -143,7 +158,7 @@ export struct TaskDrawer {
       Text(category.name)
         .fontSize(QhType.labelMediumSize)
         .lineHeight(QhType.labelMediumLine)
-        .fontColor(this.isSelected(TaskView.inbox) &&
+        .fontColor(this.homeCategory === category.id &&
           this.selectedCategoryId === category.id
           ? category.color
           : qhColors(this.dark).ink)
@@ -157,10 +172,10 @@ export struct TaskDrawer {
     .justifyContent(FlexAlign.Center)
     .alignItems(HorizontalAlign.Center)
     .borderRadius(QhRadius.input)
-    .backgroundColor(this.isSelected(TaskView.inbox) &&
+    .backgroundColor(this.homeCategory === category.id &&
       this.selectedCategoryId === category.id
       ? this.categoryTint(category.color)
-      : qhTintedSurface(this.dark))
+      : qhColors(this.dark).canvas)
     .onClick(() => {
       this.onSelectCategory(category.id);
     })
@@ -172,7 +187,7 @@ export struct TaskDrawer {
     Column() {
       QhIcon({
         name: 'tune',
-        color: qhColors(this.dark).primary,
+        color: qhRoleColors(this.dark, 'drawer', 'drawer').primary,
         iconSize: 21
       })
       Text('所有任务')
@@ -188,9 +203,9 @@ export struct TaskDrawer {
     .justifyContent(FlexAlign.Center)
     .alignItems(HorizontalAlign.Center)
     .borderRadius(QhRadius.input)
-    .backgroundColor(this.isSelected(TaskView.all)
-      ? qhColors(this.dark).primarySoft
-      : qhTintedSurface(this.dark))
+    .backgroundColor(this.isSelected(TaskView.all) && this.homeCategory === '' && this.activeFilterId === ''
+      ? qhRoleColors(this.dark, 'drawer', 'drawer').primarySoft
+      : qhColors(this.dark).canvas)
     .onClick(() => {
       this.onSelectView(TaskView.allView());
     })
@@ -204,13 +219,13 @@ export struct TaskDrawer {
         .width(9)
         .height(9)
         .borderRadius(5)
-        .backgroundColor(qhColors(this.dark).primary)
+        .backgroundColor(project.color)
       Text(project.name)
         .layoutWeight(1)
         .fontSize(QhType.titleSmallSize)
         .lineHeight(QhType.titleSmallLine)
         .fontColor(this.isSelected(TaskView.project, project.id)
-          ? qhColors(this.dark).primary
+          ? qhRoleColors(this.dark, 'drawer', 'drawer').primary
           : qhColors(this.dark).ink)
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -224,9 +239,9 @@ export struct TaskDrawer {
     .width('100%')
     .constraintSize({ minHeight: QhControl.minTouch })
     .padding({ left: 14, right: 14, top: 11, bottom: 11 })
-    .borderRadius(QhRadius.md)
+    .borderRadius(qhRole('drawer', 'row').radius)
     .backgroundColor(this.isSelected(TaskView.project, project.id)
-      ? qhColors(this.dark).primarySoft
+      ? qhRoleColors(this.dark, 'drawer', 'drawer').primarySoft
       : qhColors(this.dark).transparent)
     .onClick(() => {
       this.onSelectView(TaskView.projectView(project.id, project.name));
@@ -240,7 +255,7 @@ export struct TaskDrawer {
       QhIcon({
         name: 'filter',
         color: this.activeFilterId === filter.id
-          ? qhColors(this.dark).primary
+          ? qhRoleColors(this.dark, 'drawer', 'drawer').primary
           : qhColors(this.dark).muted,
         iconSize: QhControl.iconMd
       })
@@ -249,7 +264,7 @@ export struct TaskDrawer {
         .fontSize(QhType.titleSmallSize)
         .lineHeight(QhType.titleSmallLine)
         .fontColor(this.activeFilterId === filter.id
-          ? qhColors(this.dark).primary
+          ? qhRoleColors(this.dark, 'drawer', 'drawer').primary
           : qhColors(this.dark).ink)
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -263,9 +278,9 @@ export struct TaskDrawer {
     .width('100%')
     .constraintSize({ minHeight: QhControl.minTouch })
     .padding({ left: 13, right: 13, top: 11, bottom: 11 })
-    .borderRadius(QhRadius.md)
+    .borderRadius(qhRole('drawer', 'row').radius)
     .backgroundColor(this.activeFilterId === filter.id
-      ? qhColors(this.dark).primarySoft
+      ? qhRoleColors(this.dark, 'drawer', 'drawer').primarySoft
       : qhColors(this.dark).transparent)
     .onClick(() => {
       this.onApplySaved(filter);
@@ -273,166 +288,132 @@ export struct TaskDrawer {
     .accessibilityText(`${filter.name}，${this.savedFilterCount(filter)} 项`)
   }
 
+  @Builder
+  taskViews() {
+    this.divider()
+    if (!this.hidden.includes('system:inbox')) {
+      QhDrawerRoute({ icon: 'inbox', label: '收集箱', count: this.inboxCount, selected: this.isSelected(TaskView.inbox),
+        dark: this.dark, onTap: () => { this.onSelectView(TaskView.inboxView()); } })
+    }
+    if (!this.hidden.includes('system:today')) {
+      QhDrawerRoute({ icon: 'today', label: '今天', count: this.todayCount, selected: this.isSelected(TaskView.today),
+        dark: this.dark, onTap: () => { this.onSelectView(TaskView.todayView()); } })
+    }
+    if (!this.hidden.includes('system:upcoming')) {
+      QhDrawerRoute({ icon: 'event_note', label: '未来 7 天', count: this.upcomingCount, selected: this.isSelected(TaskView.upcoming),
+        dark: this.dark, onTap: () => { this.onSelectView(TaskView.upcomingView()); } })
+    }
+  }
+
+  @Builder
+  utilityViews() {
+    this.divider()
+    this.sectionLabel('历史记录')
+    if (!this.hidden.includes('system:completed')) {
+      QhDrawerRoute({ icon: 'completed', label: '已完成', count: this.completedCount, dark: this.dark, onTap: this.onShowCompleted })
+    }
+    QhDrawerRoute({ icon: 'delete', label: '最近删除', dark: this.dark, onTap: this.onOpenRecentlyDeleted })
+    this.divider()
+    QhDrawerRoute({ icon: 'settings', label: '设置', dark: this.dark, onTap: this.onOpenSettings })
+    QhDrawerRoute({ icon: 'tune', label: '管理', dark: this.dark, onTap: this.onOpenManagement })
+  }
+
+  @Builder
+  listViews() {
+    if (this.visibleFilters().length > 0) {
+      this.divider()
+      this.sectionLabel('我的筛选器')
+      ForEach(this.visibleFilters(), (filter: SavedTaskFilter) => {
+        this.savedFilterItem(filter)
+      }, (filter: SavedTaskFilter) => JSON.stringify(filter))
+    }
+    if (this.visibleProjects().length > 0) {
+      this.sectionLabel('我的清单')
+      ForEach(this.visibleProjects(), (project: TaskProject) => { this.projectItem(project) },
+        (project: TaskProject) => JSON.stringify(project))
+    }
+  }
+
   build() {
-    Stack({ alignContent: Alignment.Start }) {
-      Column()
-        .width('100%')
-        .height('100%')
-        .backgroundColor(qhColors(this.dark).drawerScrim)
-        .onClick(() => {
-          this.onClose();
-        })
-      Column() {
-        Scroll() {
-          Column({ space: 7 }) {
-            Row({ space: QhSpacing.sm }) {
-              Stack({ alignContent: Alignment.Center }) {
-                Text('清')
-                  .fontSize(QhType.titleLargeSize)
-                  .fontWeight(QhWeights.semibold)
-                  .fontColor(qhColors(this.dark).onPrimary)
-              }
-              .width(44)
-              .height(44)
-              .borderRadius(QhRadius.input)
-              .backgroundColor(qhColors(this.dark).primary)
-              Column({ space: 2 }) {
-                Text('清辉清单')
-                  .fontSize(QhType.titleLargeSize)
-                  .lineHeight(QhType.titleLargeLine)
-                  .fontWeight(QhWeights.semibold)
-                  .fontColor(qhColors(this.dark).ink)
-                Text('任务与日程')
-                  .fontSize(QhType.bodySmallSize)
-                  .lineHeight(QhType.bodySmallLine)
-                  .fontColor(qhColors(this.dark).muted)
-              }
-              .layoutWeight(1)
-              .alignItems(HorizontalAlign.Start)
-              QhIconButton({
-                icon: 'search',
-                label: '搜索',
-                dark: this.dark,
-                iconSize: 21,
-                buttonSize: 42,
-                onTap: () => {
-                  this.onOpenSearch();
-                }
-              })
-              QhIconButton({
-                icon: 'settings',
-                label: '设置',
-                dark: this.dark,
-                iconSize: 21,
-                buttonSize: 42,
-                onTap: () => {
-                  this.onOpenSettings();
-                }
-              })
+    Column() {
+      Scroll(this.scroller) {
+        Column({ space: 7 }) {
+          Row({ space: QhSpacing.sm }) {
+            Stack({ alignContent: Alignment.Center }) {
+              Text('清')
+                .fontSize(QhType.titleLargeSize)
+                .fontWeight(QhWeights.semibold)
+                .fontColor(qhColors(this.dark).onPrimary)
             }
-            .width('100%')
-            .padding({ top: 10, bottom: 10 })
-            .alignItems(VerticalAlign.Center)
-            Scroll() {
-              Row({ space: QhSpacing.xs }) {
-                ForEach(this.categories, (category: TaskCategory) => {
-                  this.categoryShortcut(category)
-                }, (category: TaskCategory) => category.id)
-                this.allShortcut()
-              }
+            .width(44)
+            .height(44)
+            .borderRadius(QhRadius.input)
+            .backgroundColor(qhRoleColors(this.dark, 'drawer', 'drawer').primary)
+            Column({ space: 2 }) {
+              Text('清辉清单')
+                .fontSize(QhType.titleLargeSize)
+                .lineHeight(QhType.titleLargeLine)
+                .fontWeight(QhWeights.semibold)
+                .fontColor(qhColors(this.dark).ink)
             }
-            .width('100%')
-            .height(this.largeFont ? 92 : 72)
-            .scrollable(ScrollDirection.Horizontal)
-            .scrollBar(BarState.Off)
-            .edgeEffect(EdgeEffect.Spring)
-            this.divider()
-            this.navItem('inbox', '收集箱', this.inboxCount, this.isSelected(TaskView.inbox), (): void => {
-              this.onSelectView(TaskView.inboxView());
+            .layoutWeight(1)
+            .alignItems(HorizontalAlign.Start)
+            QhIconButton({
+              icon: 'search',
+              label: '搜索',
+              dark: this.dark,
+              iconSize: 21,
+              buttonSize: 42,
+              onTap: () => {
+                this.onOpenSearch();
+              }
             })
-            this.navItem('today', '今天', this.todayCount, this.isSelected(TaskView.today), (): void => {
-              this.onSelectView(TaskView.todayView());
-            })
-            this.navItem(
-              'event_note',
-              '未来 7 天',
-              this.upcomingCount,
-              this.isSelected(TaskView.upcoming),
-              (): void => {
-                this.onSelectView(TaskView.upcomingView());
-              }
-            )
-            this.navItem('completed', '已完成', this.completedCount, false, (): void => {
-              this.onShowCompleted();
-            })
-            if (this.visibleFilters().length > 0) {
-              this.divider()
-              this.sectionLabel('我的筛选器')
-              ForEach(this.visibleFilters(), (filter: SavedTaskFilter) => {
-                this.savedFilterItem(filter)
-              }, (filter: SavedTaskFilter) => filter.id)
-            }
-            this.divider()
-            this.sectionLabel('我的清单')
-            ForEach(this.visibleProjects(), (project: TaskProject) => {
-              this.projectItem(project)
-            }, (project: TaskProject) => project.id)
-            if (this.visibleProjects().length === 0) {
-              Text('暂无自定义清单')
-                .width('100%')
-                .fontSize(QhType.bodySmallSize)
-                .fontColor(qhColors(this.dark).muted)
-                .padding({ left: 13, top: 4, bottom: 8 })
-            }
-            Row().height(QhSpacing.xs)
+
           }
           .width('100%')
-          .constraintSize({ minHeight: '100%' })
-          .padding({ left: 17, right: 17, top: 8 })
-          .alignItems(HorizontalAlign.Start)
-        }
-        .layoutWeight(1)
-        .width('100%')
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
-        Row()
-          .width('100%')
-          .height(1)
-          .backgroundColor(qhColors(this.dark).line)
-        Row() {
-          Row({ space: 7 }) {
-            QhIcon({
-              name: 'tune',
-              color: qhColors(this.dark).primary,
-              iconSize: 18
-            })
-            Text('管理')
-              .fontSize(QhType.labelLargeSize)
-              .fontWeight(QhWeights.semibold)
-              .fontColor(qhColors(this.dark).primary)
-          }
-          .height(QhControl.minTouch)
-          .padding({ left: QhSpacing.xs, right: QhSpacing.xs })
+          .padding({ top: 10, bottom: 10 })
           .alignItems(VerticalAlign.Center)
-          .onClick(() => {
-            this.onOpenManagement();
-          })
-          .accessibilityText('管理')
+          Scroll() {
+            Row({ space: QhSpacing.xs }) {
+              ForEach(this.categories.filter((c: TaskCategory) => !this.hidden.includes('category:' + c.id)), (category: TaskCategory) => {
+                this.categoryShortcut(category)
+              }, (category: TaskCategory) => JSON.stringify(category))
+              if (!this.hidden.includes('system:all')) { this.allShortcut() }
+            }.id(DRAWER_CATEGORY_ITEMS)
+          }
+          .id(DRAWER_CATEGORY_STRIP)
+          .width('100%')
+          .height(this.largeFont ? 92 : 72)
+          .align(Alignment.Start)
+          .scrollable(ScrollDirection.Horizontal)
+          .scrollBar(BarState.Off)
+          .edgeEffect(EdgeEffect.Spring)
+          ForEach(qhOrder('drawer'), (slot: string) => {
+            if (slot === 'views') { this.taskViews() }
+            else if (slot === 'lists') { this.listViews() }
+            else {
+              this.utilityViews()
+            }
+          }, (slot: string) => slot)
+          Row().height(QhSpacing.xs)
         }
         .width('100%')
-        .height(58)
-        .padding({ left: QhSpacing.sm, right: QhSpacing.sm })
-        .alignItems(VerticalAlign.Center)
-        .justifyContent(FlexAlign.Center)
+        .justifyContent(FlexAlign.Start)
+        .padding({ left: 17, right: 17, top: 8 })
+        .alignItems(HorizontalAlign.Start)
       }
-      .width(328)
-      .height('100%')
-      .clip(true)
-      .backgroundColor(qhColors(this.dark).surface)
-      .borderRadius({ topRight: 24, bottomRight: 24 })
-      .shadow({ radius: 12, color: qhColors(this.dark).shadowStrong, offsetX: 4, offsetY: 0 })
+      .align(Alignment.TopStart)
+      .onAppear(() => { this.scroller.scrollTo({ xOffset: 0, yOffset: this.scrollY }); })
+      .onDidScroll(() => { this.onScrollY(this.scroller.offset()?.yOffset ?? 0); })
+      .layoutWeight(1)
+      .width('100%')
+      .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring)
     }
     .width('100%')
     .height('100%')
+    .clip(true)
+    .backgroundColor(qhColors(this.dark).surface)
+    .borderRadius({ topRight: qhRole('drawer', 'drawer').radius, bottomRight: qhRole('drawer', 'drawer').radius })
   }
 }

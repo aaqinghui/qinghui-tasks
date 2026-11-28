@@ -1,3 +1,6 @@
+import { QhFormHost } from './QhFormHost';
+import { qhFormColumn } from './QhFormLayout';
+import { qhRole } from '../theme/AppearanceTheme';
 import {
   QhControl,
   QhRadius,
@@ -7,6 +10,7 @@ import {
   qhColors
 } from '../theme/QinghuiTheme';
 import { todayIso } from '../data/TaskLogic';
+import { repeatEndAllowed } from '../data/TaskScheduleDraft';
 import {
   buildRepeatConfig,
   decodeRepeatRule,
@@ -18,11 +22,13 @@ import {
   QhButton,
   QhChip,
   QhIconButton,
-  QhTextButton
+  QhTextButton,
+  QhTextField
 } from './QhPrimitives';
 
 @ComponentV2
 export struct RepeatSettingsSheet {
+  @Provider('qhAppearancePage') appearancePage: string = 'editor';
   @Param baseDate: string = '';
   @Param initialJson: string = '';
   @Param dark: boolean = false;
@@ -34,7 +40,7 @@ export struct RepeatSettingsSheet {
   @Local monthDay: number = 1;
   @Local endType: string = 'never';
   @Local endDate: string = '';
-  @Local endCount: number = 1;
+  @Local endCountText: string = '1';
   @Local showEndDatePicker: boolean = false;
 
   aboutToAppear(): void {
@@ -45,7 +51,7 @@ export struct RepeatSettingsSheet {
     this.monthDay = rule.monthDays.length > 0 ? rule.monthDays[0] : this.baseDay();
     this.endType = rule.endType;
     this.endDate = rule.endDate.length > 0 ? rule.endDate : this.baseDate;
-    this.endCount = Math.max(1, rule.endCount);
+    this.endCountText = Math.max(1, rule.endCount).toString();
   }
 
   private baseDay(): number {
@@ -99,7 +105,12 @@ export struct RepeatSettingsSheet {
     }
   }
 
+  private canSave(): boolean {
+    return this.ruleType.length === 0 || repeatEndAllowed(this.endType, this.baseDate, this.endDate, this.endCountText);
+  }
+
   private save(): void {
+    if (!this.canSave()) { return; }
     if (this.ruleType.length === 0) {
       this.onSave('');
       return;
@@ -112,7 +123,7 @@ export struct RepeatSettingsSheet {
       this.monthDay,
       this.endType,
       this.endDate,
-      this.endCount,
+      Number(this.endCountText),
       true,
       this.initialJson
     );
@@ -168,8 +179,32 @@ export struct RepeatSettingsSheet {
   }
 
   @Builder
+  repeatActions() {
+    Row({ space: QhSpacing.xs }) {
+      QhTextButton({
+        label: '取消',
+        dark: this.dark,
+        onTap: () => {
+          this.onClose();
+        }
+      })
+      Blank()
+      QhButton({
+        label: '保存重复',
+        dark: this.dark,
+        isEnabled: this.canSave(),
+        onTap: () => {
+          this.save();
+        }
+      })
+    }
+    .width('100%')
+    .height(64)
+  }
+
+  @Builder
   sheetPanel() {
-    Column() {
+    Flex(qhFormColumn()) {
       Row() {
         Row()
           .width(38)
@@ -188,6 +223,7 @@ export struct RepeatSettingsSheet {
       }
       .width('100%')
       .height(48)
+      .flexShrink(0)
       .alignItems(VerticalAlign.Center)
       Column({ space: 2 }) {
         Text('重复')
@@ -199,7 +235,7 @@ export struct RepeatSettingsSheet {
           .width('100%')
           .fontSize(QhType.bodySmallSize)
           .fontColor(qhColors(this.dark).muted)
-      }
+      }.width('100%').flexShrink(0)
       Scroll() {
         Column({ space: QhSpacing.md }) {
           this.sectionLabel('频率')
@@ -280,6 +316,9 @@ export struct RepeatSettingsSheet {
                   this.monthDay = value;
                 }
               )
+              QhTextButton({
+                label: '月末', dark: this.dark, onTap: () => { this.monthDay = 31; }
+              })
               Text('遇到短月份时按当月最后一天计算。')
                 .width('100%')
                 .fontSize(QhType.bodySmallSize)
@@ -331,22 +370,38 @@ export struct RepeatSettingsSheet {
                     this.showEndDatePicker = true;
                   }
                 })
-                Blank()
+                if (!this.canSave()) {
+                  Text('结束日期不能早于任务日期')
+                    .layoutWeight(1)
+                    .fontSize(QhType.bodySmallSize)
+                    .fontColor(qhColors(this.dark).highRed)
+                } else {
+                  Blank()
+                }
               }
               .width('100%')
             }
             if (this.endType === 'count') {
-              this.stepper(
-                this.endCount,
-                1,
-                999,
-                '减少重复次数',
-                '增加重复次数',
-                ' 次',
-                (value: number) => {
-                  this.endCount = value;
+              Row({ space: QhSpacing.xs }) {
+                Column() {
+                  QhTextField({
+                    value: this.endCountText,
+                    label: '重复次数',
+                    dark: this.dark,
+                    inputType: InputType.Number,
+                    maxLength: 4,
+                    isError: !this.canSave(),
+                    onValueChange: (value: string) => {
+                      this.endCountText = value.replace(/[^0-9]/g, '').substring(0, 4);
+                    }
+                  })
                 }
-              )
+                .width(98)
+                Text('次后结束')
+                  .fontSize(QhType.bodySmallSize)
+                  .fontColor(qhColors(this.dark).muted)
+              }
+              .width('100%')
             }
           }
           Row().height(QhSpacing.lg)
@@ -354,31 +409,15 @@ export struct RepeatSettingsSheet {
         .width('100%')
         .alignItems(HorizontalAlign.Start)
       }
-      .layoutWeight(1)
+      .layoutWeight(this.ruleType ? 1 : 0)
+      .flexShrink(1)
       .scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring)
-      Row({ space: QhSpacing.xs }) {
-        QhTextButton({
-          label: '取消',
-          dark: this.dark,
-          onTap: () => {
-            this.onClose();
-          }
-        })
-        Blank()
-        QhButton({
-          label: '保存重复',
-          dark: this.dark,
-          onTap: () => {
-            this.save();
-          }
-        })
-      }
-      .width('100%')
-      .height(64)
+      Column() { this.repeatActions() }.width('100%').flexShrink(0)
     }
     .width('100%')
-    .height('84%')
+    .height(this.ruleType ? '90%' : 'auto')
+    .constraintSize({ maxHeight: this.ruleType ? '90%' : 360 })
     .padding({
       left: QhSpacing.lg,
       right: QhSpacing.lg,
@@ -386,30 +425,19 @@ export struct RepeatSettingsSheet {
       bottom: QhSpacing.xs
     })
     .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius({ topLeft: QhRadius.xl, topRight: QhRadius.xl })
+    .borderRadius({ topLeft: qhRole(this.appearancePage, 'sheet').radius,
+      topRight: qhRole(this.appearancePage, 'sheet').radius })
   }
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      Column()
-        .width('100%')
-        .height('100%')
-        .backgroundColor(qhColors(this.dark).scrim)
-        .onClick(() => {
-          this.onClose();
-        })
-      this.sheetPanel()
+      QhFormHost({ presentation: 'sheet', dismissOnBackdrop: true, page: this.appearancePage, dark: this.dark, customPanel: true,
+        onDismiss: this.onClose, body: () => { this.sheetPanel() } })
       if (this.showEndDatePicker) {
         Stack({ alignContent: Alignment.Center }) {
-          Column()
-            .width('100%')
-            .height('100%')
-            .backgroundColor(qhColors(this.dark).scrim)
-            .onClick(() => {
-              this.showEndDatePicker = false;
-            })
           QhDatePickerDialog({
             dark: this.dark,
+            allowClear: false,
             initialDate: this.endDate.length > 0 ? this.endDate : todayIso(),
             onDismiss: () => {
               this.showEndDatePicker = false;

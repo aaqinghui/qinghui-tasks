@@ -55,10 +55,11 @@ export interface ExternalEventJson {
   status?: string;
   sourceName?: string;
   recurring?: boolean;
+  url?: string;
 }
 
 export interface ExternalEventListJson {
-  events?: ExternalEventJson[];
+  events?: ExternalEventJson[] | null;
   from?: string;
   to?: string;
 }
@@ -198,6 +199,7 @@ export class ExternalCalendarEvent {
   timezone: string;
   status: string;
   sourceName: string;
+  url: string;
   recurring: boolean;
 
   constructor(
@@ -218,7 +220,8 @@ export class ExternalCalendarEvent {
     timezone: string = '',
     status: string = 'confirmed',
     sourceName: string = '',
-    recurring: boolean = false
+    recurring: boolean = false,
+    url: string = ''
   ) {
     this.id = id;
     this.subscriptionId = subscriptionId;
@@ -238,6 +241,7 @@ export class ExternalCalendarEvent {
     this.status = status;
     this.sourceName = sourceName;
     this.recurring = recurring;
+    this.url = url;
   }
 }
 

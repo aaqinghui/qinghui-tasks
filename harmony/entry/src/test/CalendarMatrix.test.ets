@@ -1,9 +1,15 @@
 import { describe, expect, it } from '@ohos/hypium';
+import { buildCalendarDayPanelRows, CalendarDayPanelRow } from '../main/ets/data/CalendarDayPanelRows';
+import { ExternalCalendarEvent } from '../main/ets/data/ExternalCalendarModels';
 import { Task, TaskPriority } from '../main/ets/data/TaskModels';
 import {
   buildCalendarMonth,
   buildMatrixBoard,
   buildMonthGridDates,
+  calendarMonthForPage,
+  calendarMonthPageIndex,
+  calendarMonthTasksOnDate,
+  CalendarMonthProjectionCache,
   filterMatrixTasksByCategories,
   matrixQuadrant,
   searchMatrixTasks,
@@ -26,6 +32,50 @@ function task(
 
 export default function calendarMatrixTest() {
   describe('CalendarMatrix', () => {
+    it('keeps active, external and completed rows ordered in the selected day', 0, () => {
+      const first = task('task', '待完成', '2026-11-19');
+      const done = task('done', '已完成', '2026-11-19');
+      done.completed = true;
+      const event = new ExternalCalendarEvent();
+      event.id = 'external';
+      event.subscriptionId = 'work';
+      const next = new ExternalCalendarEvent();
+      next.id = event.id;
+      next.subscriptionId = 'home';
+
+      const collapsed = buildCalendarDayPanelRows('2026-11-19', [first], [event, next], [done], false);
+      expect(collapsed.length).assertEqual(4);
+      expect(collapsed[0].task?.id).assertEqual(first.id);
+      expect(collapsed[1].externalEvent?.subscriptionId).assertEqual(event.subscriptionId);
+      expect(collapsed[1].showDivider).assertTrue();
+      expect(collapsed[2].externalEvent?.subscriptionId).assertEqual(next.subscriptionId);
+      expect(collapsed[2].showDivider).assertFalse();
+      expect(collapsed[1].key === collapsed[2].key).assertFalse();
+      expect(collapsed[3].key).assertEqual('completed-header-2026-11-19');
+      const expanded = buildCalendarDayPanelRows('2026-11-19', [first], [event, next], [done], true);
+      expect(expanded.slice(0, 4).map((row: CalendarDayPanelRow) => row.key).join('|'))
+        .assertEqual(collapsed.map((row: CalendarDayPanelRow) => row.key).join('|'));
+      expect(expanded[4].task?.id).assertEqual(done.id);
+      expect(buildCalendarDayPanelRows('2026-11-19', [], [], [], true).length).assertEqual(0);
+    });
+
+    it('keeps the same day row key through task edits and completion', 0, () => {
+      const initial = task('series', '原标题', '2026-11-19');
+      initial.repeatInstanceDate = '2026-11-18';
+      const edited = task(initial.id, '新标题', initial.scheduleDate);
+      edited.repeatInstanceDate = initial.repeatInstanceDate;
+      edited.updatedAt += 1;
+      edited.completed = true;
+
+      const before = buildCalendarDayPanelRows('2026-11-19', [initial], [], [], false)[0];
+      const after = buildCalendarDayPanelRows('2026-11-19', [], [], [edited], true)[1];
+      expect(before.key).assertEqual(after.key);
+      expect(after.task?.title).assertEqual('新标题');
+      expect(buildCalendarDayPanelRows('2026-11-20', [initial], [], [], false)[0].key === before.key).assertFalse();
+      edited.repeatInstanceDate = '2026-11-19';
+      expect(buildCalendarDayPanelRows('2026-11-19', [edited], [], [], false)[0].key === before.key).assertFalse();
+    });
+
     it('buildsMondayFirstMonthGrid', 0, () => {
       const dates = buildMonthGridDates('2026-11');
       expect(dates.length).assertEqual(42);
@@ -35,6 +85,26 @@ export default function calendarMatrixTest() {
       expect(shiftMonth('2026-12', 1)).assertEqual('2027-01');
       expect(shiftSelectedDateMonth('2026-01-31', 1)).assertEqual('2026-02-28');
       expect(shiftSelectedDateMonth('2026-03-31', 1)).assertEqual('2026-04-30');
+    });
+
+    it('retains absolute monthly pages and shares their date projections', 0, () => {
+      const october = calendarMonthPageIndex('2026-10');
+      expect(calendarMonthForPage(october - 1)).assertEqual('2026-09');
+      expect(calendarMonthForPage(october + 1)).assertEqual('2026-11');
+      expect(calendarMonthForPage(october + 3)).assertEqual('2027-01');
+
+      const tasks = [task('one', '月末任务', '2026-10-31')];
+      const cache = new CalendarMonthProjectionCache();
+      const previous = cache.get(tasks, '2026-09', '2026-11-17');
+      const current = cache.get(tasks, '2026-10', '2026-11-17');
+      const next = cache.get(tasks, '2026-11', '2026-11-17');
+      expect(previous.weeks.length).assertEqual(5);
+      expect(current.weeks.length).assertEqual(5);
+      expect(next.weeks.length).assertEqual(6);
+      expect(calendarMonthTasksOnDate(current, '2026-10-30').length).assertEqual(0);
+      expect(calendarMonthTasksOnDate(current, '2026-10-31')[0].id).assertEqual('one');
+      expect(cache.get(tasks, '2026-10', '2026-11-17') === current).assertTrue();
+      expect(cache.get([], '2026-10', '2026-11-17').totalTasks).assertEqual(0);
     });
 
     it('projectsRepeatedTasksAcrossMonthGrid', 0, () => {

@@ -1,4 +1,7 @@
 import { describe, expect, it } from '@ohos/hypium';
+import { CalendarMonthProjectionCache, calendarMonthTasksOnDate } from '../main/ets/data/CalendarMatrixLogic';
+import { buildRepeatConfig, withRepeatInstanceCompleted } from '../main/ets/data/RepeatProjection';
+import { ExternalCalendarEvent } from '../main/ets/data/ExternalCalendarModels';
 import { Task } from '../main/ets/data/TaskModels';
 import {
   buildCalendarAgenda,
@@ -40,6 +43,28 @@ function task(
 
 export default function calendarViewLogicTest() {
   describe('CalendarViewLogic', () => {
+    it('starts a week on the ISO Monday across month and year boundaries', 0, () => {
+      const dates = calendarRangeDates('2026-11-30', CalendarViewMode.week);
+      expect(dates[0]).assertEqual('2026-11-30');
+      expect(dates[6]).assertEqual('2026-12-06');
+      expect(weekStart('2027-01-01')).assertEqual('2026-12-28');
+    });
+    it('filters completed occurrences consistently in month, timeline and week list', 0, () => {
+      const series = task('series', '重复任务', '2026-11-23', '09:00');
+      series.repeatJson = buildRepeatConfig('daily', '2026-11-23', 1, [], 1, 'never', '', 1);
+      const tasks = [withRepeatInstanceCompleted(series, '2026-11-25', true, 1)];
+      const cache = new CalendarMonthProjectionCache();
+      const shown = cache.get(tasks, '2026-11', '2026-11-25');
+      const hidden = cache.get(tasks, '2026-11', '2026-11-25', true);
+      expect(calendarMonthTasksOnDate(shown, '2026-11-25')[0].completed).assertTrue();
+      expect(calendarMonthTasksOnDate(hidden, '2026-11-25').length).assertEqual(0);
+      expect(calendarMonthTasksOnDate(hidden, '2026-11-26').length).assertEqual(1);
+      const dates = calendarRangeDates('2026-11-25', CalendarViewMode.week);
+      expect(buildCalendarAgenda(tasks, dates, '2026-11-25', 'all', true).days[2].timedTasks.length).assertEqual(0);
+      expect(buildCalendarAgenda(tasks, dates, '2026-11-25', 'all', true).days[3].timedTasks.length).assertEqual(1);
+      expect(buildCalendarListData(tasks, dates[0], dates[6]).completed.length).assertEqual(1);
+      expect(buildCalendarListData(tasks, dates[0], dates[6], 'all', true).completed.length).assertEqual(0);
+    });
     it('shiftsEachViewByOnePage', 0, () => {
       expect(shiftCalendarViewDate('2026-11-17', CalendarViewMode.list, 1))
         .assertEqual('2026-11-18');
@@ -87,7 +112,7 @@ export default function calendarViewLogicTest() {
         .assertEqual('2026年');
     });
 
-    it('usesAndroidOverflowOrderAndThreeDayLabel', 0, () => {
+    it('usesSharedDisplaySubmenuOrderAndThreeDayLabel', 0, () => {
       expect(calendarViewMenuModes().join(','))
         .assertEqual('list,year,month,week,threeDay,day');
       expect(CalendarViewMode.label(CalendarViewMode.threeDay)).assertEqual('3日');
@@ -120,6 +145,41 @@ export default function calendarViewLogicTest() {
         .assertEqual(3);
       expect(calendarHeaderPendingCount(tasks, CalendarViewMode.year, '2026-11-18'))
         .assertEqual(2);
+    });
+
+    it('countsReadOnlyCalendarEventsOnceInVisibleHeaderRanges', 0, () => {
+      const first = task('first', '今天第一项', '2026-11-18', '15:00');
+      const external = new ExternalCalendarEvent();
+      external.subscriptionId = 'sub';
+      external.calendarId = 'cal';
+      external.id = 'external-18';
+      external.startDate = '2026-11-18';
+      external.endDate = '2026-11-18';
+      external.startTime = '10:00';
+      const duplicate = new ExternalCalendarEvent();
+      duplicate.subscriptionId = external.subscriptionId;
+      duplicate.calendarId = external.calendarId;
+      duplicate.id = external.id;
+      duplicate.startDate = external.startDate;
+      duplicate.endDate = external.endDate;
+      duplicate.startTime = external.startTime;
+      const next = new ExternalCalendarEvent();
+      next.subscriptionId = 'sub';
+      next.calendarId = 'cal';
+      next.id = 'external-19';
+      next.startDate = '2026-11-19';
+      next.endDate = '2026-11-19';
+      const events = [external, duplicate, next];
+
+      expect(calendarHeaderPendingCount(
+        [first], CalendarViewMode.day, '2026-11-18', 'all', events
+      )).assertEqual(2);
+      expect(calendarHeaderPendingCount(
+        [first], CalendarViewMode.week, '2026-11-18', 'all', events
+      )).assertEqual(3);
+      expect(calendarHeaderPendingCount(
+        [first], CalendarViewMode.list, '2026-11-18', 'all', events
+      )).assertEqual(3);
     });
 
     it('limitsMonthTitlesAndFillsTasksByCellHeight', 0, () => {
@@ -223,6 +283,22 @@ export default function calendarViewLogicTest() {
       expect(data.taskDates.indexOf('2026-11-19') >= 0).assertTrue();
       expect(data.taskDates.indexOf('2026-11-24') >= 0).assertTrue();
       expect(data.totalActive).assertEqual(3);
+    });
+
+    it('countsAnOccurrenceOncePerMonthAndIncludesReadOnlyEvents', 0, () => {
+      const spanning = task('span', '跨日任务', '2026-11-28', '', '2026-12-01');
+      const external = new ExternalCalendarEvent();
+      external.startDate = '2026-11-29';
+      external.endDate = '2026-12-02';
+      external.calendarColor = '#336699';
+      const year = buildCalendarYear([spanning], 2026, 'all', true, [external]);
+      expect(year.months[10].taskCount).assertEqual(2);
+      expect(year.months[11].taskCount).assertEqual(2);
+      expect(year.months[11].taskDays[1]).assertTrue();
+      expect(year.months[11].taskDays[2]).assertFalse();
+      expect(year.months[10].taskColors[28]).assertEqual('#336699');
+      expect(year.months[11].taskColors[0]).assertEqual('#336699');
+      expect(year.months[11].taskColors[1]).assertEqual('#336699');
     });
 
     it('buildsYearCountsByMonth', 0, () => {

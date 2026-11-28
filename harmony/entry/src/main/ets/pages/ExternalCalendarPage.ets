@@ -1,7 +1,7 @@
+import { qhOrder, qhRole } from '../theme/AppearanceTheme';
 import { common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
-  QhRadius,
   QhSpacing,
   QhType,
   QhWeights,
@@ -9,20 +9,17 @@ import {
 } from '../theme/QinghuiTheme';
 import { QhTopBar } from '../components/QhNavigation';
 import {
-  QhButton,
+  QhFloatingActionButton, QhIconButton,
   QhTextButton
 } from '../components/QhPrimitives';
-import { QhDialog } from '../components/QhFeedback';
+import { QhContentDialog } from '../components/QhContentDialog';
 import { QhEmptyState } from '../components/QhBusiness';
 import { QhIcon } from '../components/QhIcon';
 import {
-  ExternalCalendarInfo,
   ExternalCalendarSessionState,
   ExternalCalendarSubscription,
-  ExternalCalendarPatchJson,
   ExternalSubscriptionForm,
   ExternalSubscriptionFormErrors,
-  ExternalSubscriptionPatchJson,
   ExternalSubscriptionWriteJson
 } from '../data/ExternalCalendarModels';
 import {
@@ -33,9 +30,7 @@ import {
 } from '../data/ExternalCalendarHttp';
 import { ExternalCalendarCache } from '../data/ExternalCalendarCache';
 import {
-  externalSubscriptionStatus,
-  ExternalErrorKind,
-  ExternalSubscriptionStatus,
+  ExternalErrorKind, ExternalSubscriptionStatus, externalSubscriptionStatus,
   normalizeExternalColor,
   removeExternalSubscription,
   upsertExternalSubscription,
@@ -43,13 +38,16 @@ import {
 } from '../data/ExternalCalendarLogic';
 import { publishExternalCalendarChanged } from '../data/ExternalCalendarChangeBus';
 import { SyncEngine } from '../data/SyncEngine';
-import { ExternalCalendarEditorSheet } from '../components/ExternalCalendarEditorSheet';
+import { ExternalCalendarCreateDialog } from '../components/ExternalCalendarCreateDialog';
 import { ExternalCalendarSubscriptionCard } from '../components/ExternalCalendarSubscriptionCard';
+import { QhInteractionRules } from '../interaction/QhInteractionRules';
+import { QH_EXTERNAL_CALENDAR_COLORS } from '../data/ColorPalettes';
 
 const DOMAIN: number = 0x0000;
 
 @ComponentV2
 export struct ExternalCalendarPage {
+  @Provider('qhAppearancePage') appearancePage: string = 'external';
   @Param dark: boolean = false;
   @Event onClose: () => void = () => {};
   @Local subscriptions: ExternalCalendarSubscription[] = [];
@@ -59,19 +57,16 @@ export struct ExternalCalendarPage {
   @Local statusMessage: string = '';
   @Local statusTone: string = 'muted';
   @Local busySubscriptionId: string = '';
-  @Local calendarBusyKey: string = '';
-  @Local expandedSubscriptionId: string = '';
   @Local editorOpen: boolean = false;
-  @Local editorEdit: boolean = false;
-  @Local editorTargetId: string = '';
   @Local editorBusy: boolean = false;
   @Local editorError: string = '';
   @Local form: ExternalSubscriptionForm = new ExternalSubscriptionForm();
   @Local formErrors: ExternalSubscriptionFormErrors = new ExternalSubscriptionFormErrors();
+  @Local infoOpen: boolean = false;
   @Local confirmOpen: boolean = false;
-  @Local confirmMode: string = '';
   @Local confirmTargetId: string = '';
   @Local confirmTargetName: string = '';
+  @Local colorEditTarget: ExternalCalendarSubscription | undefined = undefined;
 
   aboutToAppear(): void {
     this.initialize();
@@ -115,8 +110,8 @@ export struct ExternalCalendarPage {
     }
   }
 
-  private client(): ExternalCalendarHttpClient {
-    return new ExternalCalendarHttpClient(this.session.serverUrl, this.session.deviceId);
+  private client(session: ExternalCalendarSessionState): ExternalCalendarHttpClient {
+    return new ExternalCalendarHttpClient(session.serverUrl, session.deviceId);
   }
 
   private async fetchSubscriptions(showSuccess: boolean): Promise<void> {
@@ -124,22 +119,18 @@ export struct ExternalCalendarPage {
       return;
     }
     this.remoteLoading = true;
+    const session = this.session;
     try {
-      const rows = await this.client().listSubscriptions(this.session.token);
-      await ExternalCalendarCache.shared().saveSubscriptions(this.session.workspaceId, rows);
+      const rows = await this.client(session).listSubscriptions(session.token);
+      await ExternalCalendarCache.shared().saveSubscriptions(session.workspaceId, rows);
       this.subscriptions = rows;
       hilog.info(DOMAIN, 'QinghuiExternal',
         'subscriptions refresh ok count=%{public}d', rows.length);
-      if (showSuccess || rows.length > 0) {
-        this.statusMessage = `已同步 ${rows.length} 个外部日历订阅。`;
-        this.statusTone = 'success';
-      } else {
-        this.statusMessage = '服务器已连接，还没有外部日历订阅。';
-        this.statusTone = 'muted';
-      }
+      this.statusMessage = showSuccess ? `已同步 ${rows.length} 个订阅。` : '';
+      this.statusTone = 'success';
     } catch (error) {
       if (externalHttpErrorKind(error) === ExternalErrorKind.unauthorized) {
-        await this.handleUnauthorized();
+        await this.handleUnauthorized(session);
         return;
       }
       hilog.warn(DOMAIN, 'QinghuiExternal',
@@ -152,13 +143,14 @@ export struct ExternalCalendarPage {
     }
   }
 
-  private async handleUnauthorized(): Promise<void> {
-    await SyncEngine.shared().invalidateExpiredSession();
+  private async handleUnauthorized(session: ExternalCalendarSessionState): Promise<void> {
+    if (!await SyncEngine.shared().invalidateExpiredSession(session.serverUrl, session.token, session.workspaceId)) { return; }
     hilog.warn(DOMAIN, 'QinghuiExternal', 'session unauthorized; external cache cleared');
     this.subscriptions = [];
-    this.expandedSubscriptionId = '';
     this.editorOpen = false;
     this.confirmOpen = false;
+    this.infoOpen = false;
+    this.colorEditTarget = undefined;
     this.session = await ExternalCalendarSession.load();
     this.statusMessage = '登录已失效，请返回“同步与备份”重新登录。';
     this.statusTone = 'danger';
@@ -177,9 +169,8 @@ export struct ExternalCalendarPage {
     return qhColors(this.dark).mutedStrong;
   }
 
-  private isBusy(subscriptionId: string): boolean {
-    return this.busySubscriptionId === subscriptionId ||
-      this.calendarBusyKey.startsWith(`${subscriptionId}:`);
+  private isBusy(): boolean {
+    return this.busySubscriptionId.length > 0 || this.editorBusy || this.remoteLoading;
   }
 
   private openCreate(): void {
@@ -200,30 +191,6 @@ export struct ExternalCalendarPage {
       true
     );
     this.formErrors = new ExternalSubscriptionFormErrors();
-    this.editorEdit = false;
-    this.editorTargetId = '';
-    this.editorError = '';
-    this.editorOpen = true;
-  }
-
-  private openEdit(subscription: ExternalCalendarSubscription): void {
-    if (!this.session.authenticated) {
-      this.statusMessage = '编辑订阅前需要连接清辉服务器。';
-      this.statusTone = 'danger';
-      return;
-    }
-    this.form = new ExternalSubscriptionForm(
-      subscription.kind,
-      subscription.name,
-      '',
-      '',
-      '',
-      subscription.color,
-      subscription.enabled
-    );
-    this.formErrors = new ExternalSubscriptionFormErrors();
-    this.editorEdit = true;
-    this.editorTargetId = subscription.id;
     this.editorError = '';
     this.editorOpen = true;
   }
@@ -238,23 +205,13 @@ export struct ExternalCalendarPage {
   }
 
   private canSubmit(): boolean {
-    if (this.form.name.trim().length === 0) {
-      return false;
-    }
-    if (!this.editorEdit && this.form.url.trim().length === 0) {
-      return false;
-    }
-    if (!this.editorEdit && this.form.kind === 'caldav' &&
-      (this.form.username.trim().length === 0 || this.form.password.length === 0)) {
-      return false;
-    }
-    return true;
+    return !validateExternalSubscriptionForm(this.form, false).hasError();
   }
 
   private writePayload(): ExternalSubscriptionWriteJson {
     return {
       kind: this.form.kind === 'caldav' ? 'caldav' : 'ics',
-      name: this.form.name.trim(),
+      name: this.form.name.trim() || this.form.url.trim().replace(/^[a-z]+:\/\//i, '').split('/')[0],
       url: this.form.url.trim(),
       username: this.form.username.trim(),
       password: this.form.password,
@@ -263,72 +220,41 @@ export struct ExternalCalendarPage {
     };
   }
 
-  private patchPayload(): ExternalSubscriptionPatchJson {
-    const payload: ExternalSubscriptionPatchJson = {
-      name: this.form.name.trim(),
-      color: normalizeExternalColor(this.form.color),
-      enabled: this.form.enabled
-    };
-    if (this.form.url.trim().length > 0) {
-      payload.url = this.form.url.trim();
-    }
-    if (this.form.username.trim().length > 0) {
-      payload.username = this.form.username.trim();
-    }
-    if (this.form.password.length > 0) {
-      payload.password = this.form.password;
-    }
-    return payload;
-  }
-
   private async saveEditor(): Promise<void> {
     if (this.editorBusy) {
       return;
     }
-    const errors = validateExternalSubscriptionForm(this.form, this.editorEdit);
+    const errors = validateExternalSubscriptionForm(this.form, false);
     this.formErrors = errors;
     if (errors.hasError()) {
       return;
     }
     this.editorBusy = true;
     this.editorError = '';
+    const session = this.session;
     try {
-      const client = this.client();
-      const saved = this.editorEdit
-        ? await client.patchSubscription(
-          this.session.token,
-          this.editorTargetId,
-          this.patchPayload()
-        )
-        : await client.createSubscription(this.session.token, this.writePayload());
+      const client = this.client(session);
+      const saved = await client.createSubscription(session.token, this.writePayload());
       await ExternalCalendarCache.shared().upsertSubscription(
-        this.session.workspaceId,
+        session.workspaceId,
         saved
       );
-      if (this.editorEdit) {
-        await ExternalCalendarCache.shared().clearSubscriptionEventsAndWindows(
-          this.session.workspaceId,
-          saved.id
-        );
-      }
       this.subscriptions = upsertExternalSubscription(this.subscriptions, saved);
       this.form.password = '';
       this.editorOpen = false;
       hilog.info(DOMAIN, 'QinghuiExternal',
         'subscription saved kind=%{public}s calendars=%{public}d',
         saved.kind, saved.calendars.length);
-      this.statusMessage = this.editorEdit
-        ? `已更新「${saved.name}」，正在重新读取只读日程。`
-        : `已新增「${saved.name}」，正在准备只读日程。`;
+      this.statusMessage = `已添加「${saved.name}」。`;
       this.statusTone = 'success';
       publishExternalCalendarChanged();
     } catch (error) {
       if (externalHttpErrorKind(error) === ExternalErrorKind.unauthorized) {
-        await this.handleUnauthorized();
+        await this.handleUnauthorized(session);
       } else {
         this.editorError = externalHttpErrorUserMessage(
           error,
-          this.editorEdit ? '更新订阅' : '新增订阅'
+          '新增订阅'
         );
       }
     } finally {
@@ -337,20 +263,21 @@ export struct ExternalCalendarPage {
   }
 
   private async refreshSubscription(subscription: ExternalCalendarSubscription): Promise<void> {
-    if (this.isBusy(subscription.id)) {
+    if (this.isBusy()) {
       return;
     }
     this.busySubscriptionId = subscription.id;
     this.statusMessage = `正在刷新「${subscription.name}」…`;
     this.statusTone = 'primary';
+    const session = this.session;
     try {
-      const saved = await this.client().refreshSubscription(
-        this.session.token,
+      const saved = await this.client(session).refreshSubscription(
+        session.token,
         subscription.id
       );
-      await ExternalCalendarCache.shared().upsertSubscription(this.session.workspaceId, saved);
+      await ExternalCalendarCache.shared().upsertSubscription(session.workspaceId, saved);
       await ExternalCalendarCache.shared().clearSubscriptionEventsAndWindows(
-        this.session.workspaceId,
+        session.workspaceId,
         saved.id
       );
       this.subscriptions = upsertExternalSubscription(this.subscriptions, saved);
@@ -364,7 +291,7 @@ export struct ExternalCalendarPage {
       publishExternalCalendarChanged();
     } catch (error) {
       if (externalHttpErrorKind(error) === ExternalErrorKind.unauthorized) {
-        await this.handleUnauthorized();
+        await this.handleUnauthorized(session);
       } else {
         hilog.warn(DOMAIN, 'QinghuiExternal',
           'subscription refresh failed kind=%{public}s', externalHttpErrorKind(error));
@@ -398,50 +325,39 @@ export struct ExternalCalendarPage {
     }
   }
 
-  private requestToggle(subscription: ExternalCalendarSubscription, enabled: boolean): void {
-    if (!enabled) {
-      this.confirmMode = 'disable';
-      this.confirmTargetId = subscription.id;
-      this.confirmTargetName = subscription.name;
-      this.confirmOpen = true;
-      return;
-    }
-    this.setSubscriptionEnabled(subscription, true);
+  private requestDelete(subscription: ExternalCalendarSubscription): void {
+    this.confirmTargetId = subscription.id;
+    this.confirmTargetName = subscription.name;
+    this.confirmOpen = true;
   }
 
-  private async setSubscriptionEnabled(
-    subscription: ExternalCalendarSubscription,
-    enabled: boolean
-  ): Promise<void> {
-    if (this.isBusy(subscription.id)) {
+  private async updateSubscriptionColor(color: string): Promise<void> {
+    const subscription = this.colorEditTarget;
+    if (subscription === undefined || this.isBusy()) {
       return;
     }
     this.busySubscriptionId = subscription.id;
-    const payload: ExternalSubscriptionPatchJson = {
-      enabled: enabled
-    };
+    const session = this.session;
     try {
-      const saved = await this.client().patchSubscription(
-        this.session.token,
+      const saved = await this.client(session).patchSubscription(
+        session.token,
         subscription.id,
-        payload
+        { color: normalizeExternalColor(color) }
       );
-      await ExternalCalendarCache.shared().upsertSubscription(this.session.workspaceId, saved);
-      await ExternalCalendarCache.shared().clearSubscriptionEventsAndWindows(
-        this.session.workspaceId,
-        saved.id
+      await ExternalCalendarCache.shared().upsertSubscription(
+        session.workspaceId,
+        saved
       );
       this.subscriptions = upsertExternalSubscription(this.subscriptions, saved);
-      this.statusMessage = enabled
-        ? `已启用「${saved.name}」。`
-        : `已停用「${saved.name}」，远端日历没有被删除。`;
-      this.statusTone = enabled ? 'success' : 'muted';
+      this.colorEditTarget = undefined;
+      this.statusMessage = `已更新「${saved.name}」的日历颜色。`;
+      this.statusTone = 'success';
       publishExternalCalendarChanged();
     } catch (error) {
       if (externalHttpErrorKind(error) === ExternalErrorKind.unauthorized) {
-        await this.handleUnauthorized();
+        await this.handleUnauthorized(session);
       } else {
-        this.statusMessage = externalHttpErrorUserMessage(error, enabled ? '启用订阅' : '停用订阅');
+        this.statusMessage = externalHttpErrorUserMessage(error, '更新订阅颜色');
         this.statusTone = 'danger';
       }
     } finally {
@@ -449,54 +365,28 @@ export struct ExternalCalendarPage {
     }
   }
 
-  private requestDelete(subscription: ExternalCalendarSubscription): void {
-    this.confirmMode = 'delete';
-    this.confirmTargetId = subscription.id;
-    this.confirmTargetName = subscription.name;
-    this.confirmOpen = true;
-  }
-
-  private async applyConfirm(): Promise<void> {
-    const mode = this.confirmMode;
-    const id = this.confirmTargetId;
-    const name = this.confirmTargetName;
+  private confirmDelete(): void {
     this.confirmOpen = false;
-    if (id.length === 0) {
-      return;
-    }
-    if (mode === 'delete') {
-      await this.deleteSubscription(id, name);
-    } else if (mode === 'disable') {
-      const subscription = this.subscriptions.find((item: ExternalCalendarSubscription) =>
-        item.id === id);
-      if (subscription !== undefined) {
-        await this.setSubscriptionEnabled(subscription, false);
-      }
-    }
-    this.confirmTargetId = '';
-    this.confirmTargetName = '';
-    this.confirmMode = '';
+    this.deleteSubscription(this.confirmTargetId, this.confirmTargetName);
   }
 
   private async deleteSubscription(id: string, name: string): Promise<void> {
-    if (this.isBusy(id)) {
+    if (this.isBusy()) {
       return;
     }
     this.busySubscriptionId = id;
+    const session = this.session;
     try {
-      await this.client().deleteSubscription(this.session.token, id);
-      await ExternalCalendarCache.shared().deleteSubscription(this.session.workspaceId, id);
+      await this.client(session).deleteSubscription(session.token, id);
+      await ExternalCalendarCache.shared().deleteSubscription(session.workspaceId, id);
       hilog.info(DOMAIN, 'QinghuiExternal', 'subscription cache deleted');
       this.subscriptions = removeExternalSubscription(this.subscriptions, id);
-      if (this.expandedSubscriptionId === id) {
-        this.expandedSubscriptionId = '';
-      }
       this.statusMessage = `已删除订阅「${name}」，远端日历没有被删除。`;
       this.statusTone = 'success';
       publishExternalCalendarChanged();
     } catch (error) {
       if (externalHttpErrorKind(error) === ExternalErrorKind.unauthorized) {
-        await this.handleUnauthorized();
+        await this.handleUnauthorized(session);
       } else {
         this.statusMessage = externalHttpErrorUserMessage(error, '删除订阅');
         this.statusTone = 'danger';
@@ -506,134 +396,38 @@ export struct ExternalCalendarPage {
     }
   }
 
-  private async toggleCalendar(
-    subscription: ExternalCalendarSubscription,
-    calendar: ExternalCalendarInfo,
-    enabled: boolean
-  ): Promise<void> {
-    const key = `${subscription.id}:${calendar.id}`;
-    if (this.calendarBusyKey.length > 0) {
-      return;
-    }
-    this.calendarBusyKey = key;
-    const payload: ExternalCalendarPatchJson = {
-      enabled: enabled
-    };
-    try {
-      const savedCalendar = await this.client().patchCalendar(
-        this.session.token,
-        subscription.id,
-        calendar.id,
-        payload
-      );
-      const updated = subscription.clone();
-      updated.calendars = updated.calendars.map((item: ExternalCalendarInfo) =>
-        item.id === savedCalendar.id ? savedCalendar : item);
-      await ExternalCalendarCache.shared().upsertSubscription(this.session.workspaceId, updated);
-      await ExternalCalendarCache.shared().clearSubscriptionEventsAndWindows(
-        this.session.workspaceId,
-        subscription.id
-      );
-      this.subscriptions = upsertExternalSubscription(this.subscriptions, updated);
-      this.statusMessage = enabled
-        ? `已显示子日历「${savedCalendar.name}」。`
-        : `已隐藏子日历「${savedCalendar.name}」，服务器数据仍保留。`;
-      this.statusTone = 'success';
-      publishExternalCalendarChanged();
-    } catch (error) {
-      if (externalHttpErrorKind(error) === ExternalErrorKind.unauthorized) {
-        await this.handleUnauthorized();
-      } else {
-        this.statusMessage = externalHttpErrorUserMessage(error, '更新子日历');
-        this.statusTone = 'danger';
-      }
-    } finally {
-      this.calendarBusyKey = '';
-    }
-  }
-
-  private toggleExpanded(subscriptionId: string): void {
-    this.expandedSubscriptionId = this.expandedSubscriptionId === subscriptionId
-      ? ''
-      : subscriptionId;
-  }
-
   @Builder
   statusCard() {
-    Column({ space: QhSpacing.sm }) {
-      Row({ space: QhSpacing.sm }) {
-        Stack({ alignContent: Alignment.Center }) {
-          Row()
-            .width(42)
-            .height(42)
-            .borderRadius(14)
-            .backgroundColor(this.session.authenticated
-              ? qhColors(this.dark).greenSoft
-              : qhColors(this.dark).redSoft)
-          QhIcon({
-            name: this.remoteLoading ? 'refresh' : 'calendar',
-            color: this.session.authenticated
-              ? qhColors(this.dark).green
-              : qhColors(this.dark).highRed,
-            iconSize: 23
-          })
-        }
-        Column({ space: 2 }) {
-          Text(this.session.authenticated ? `${this.subscriptions.length} 个订阅` : '需要登录')
-            .width('100%')
-            .fontSize(QhType.titleMediumSize)
-            .fontWeight(QhWeights.semibold)
-            .fontColor(qhColors(this.dark).ink)
-          Text(this.statusMessage.length > 0
-            ? this.statusMessage
-            : '服务器负责抓取与展开，客户端只保存标准化只读日程。')
-            .width('100%')
-            .fontSize(QhType.bodySmallSize)
-            .fontColor(this.statusColor())
-            .lineHeight(QhType.bodySmallLine)
-            .maxLines(3)
-        }
-        .layoutWeight(1)
-        .alignItems(HorizontalAlign.Start)
+    Column({ space: QhSpacing.xs }) {
+      Row() {
+        Text('只读日历').layoutWeight(1).fontSize(QhType.titleSmallSize).fontWeight(QhWeights.semibold)
+          .fontColor(qhColors(this.dark).ink)
+        QhIconButton({ icon: 'info', label: '关于只读日历', dark: this.dark, onTap: () => { this.infoOpen = true; } })
+      }.width('100%').padding({ left: QhSpacing.md, right: QhSpacing.xs })
+        .borderRadius(qhRole('external', 'card').radius).backgroundColor(qhColors(this.dark).surface)
+      if (this.statusMessage && this.statusTone !== 'success') {
+        Row() {
+          Text(this.statusMessage).layoutWeight(1).fontSize(QhType.bodySmallSize).fontColor(this.statusColor())
+          if (this.session.authenticated && this.statusTone === 'warning') {
+            QhTextButton({ label: '重试', dark: this.dark, onTap: () => { this.fetchSubscriptions(true); } })
+          }
+        }.width('100%')
       }
-      .width('100%')
-      if (this.session.authenticated) {
-        Row({ space: QhSpacing.xs }) {
-          Text('外部日程独立缓存，不进入任务表')
-            .layoutWeight(1)
-            .fontSize(QhType.labelMediumSize)
-            .fontColor(qhColors(this.dark).muted)
-            .maxLines(2)
-          QhTextButton({
-            label: this.remoteLoading ? '读取中' : '重新读取',
-            dark: this.dark,
-            isEnabled: !this.remoteLoading,
-            onTap: () => {
-              this.fetchSubscriptions(true);
-            }
-          })
-        }
-        .width('100%')
-      }
-    }
-    .width('100%')
-    .padding(QhSpacing.md)
-    .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(QhRadius.lg)
+    }.width('100%')
   }
 
   @Builder
   emptyState() {
     Column() {
       if (!this.session.authenticated) {
-        QhEmptyState({
-          dark: this.dark,
-          title: '需要登录清辉服务器',
-          body: '请返回设置，在“同步与备份”登录后再添加外部日历。',
-          iconKind: 'cloud_sync',
-          emptyHeight: 240,
-          tone: 'danger'
-        })
+        Text('请先在“同步与备份”中配置清辉服务器。外部日历凭据和拉取任务都由服务器统一处理。')
+          .width('100%')
+          .padding(QhSpacing.md)
+          .fontSize(QhType.bodyMediumSize)
+          .lineHeight(QhType.bodyMediumLine)
+          .fontColor(qhColors(this.dark).ink)
+          .backgroundColor(qhColors(this.dark).redSoft)
+          .borderRadius(16)
       } else if (this.loading || this.remoteLoading) {
         QhEmptyState({
           dark: this.dark,
@@ -646,17 +440,9 @@ export struct ExternalCalendarPage {
         QhEmptyState({
           dark: this.dark,
           title: '还没有外部日历',
-          body: '可添加公开 ICS / WebCal 地址，或使用 CalDAV 账号连接服务器日历。',
+          body: '添加公开 ICS 链接，或连接支持 CalDAV 的日历账户。',
           iconKind: 'calendar',
           emptyHeight: 240
-        })
-        QhButton({
-          label: '添加订阅',
-          tone: 'primary',
-          dark: this.dark,
-          onTap: () => {
-            this.openCreate();
-          }
         })
       }
     }
@@ -674,43 +460,12 @@ export struct ExternalCalendarPage {
           ExternalCalendarSubscriptionCard({
             subscription: subscription,
             dark: this.dark,
-            busy: this.isBusy(subscription.id),
-            calendarBusyKey: this.calendarBusyKey,
-            expanded: this.expandedSubscriptionId === subscription.id,
-            onToggleSubscription: (enabled: boolean) => {
-              this.requestToggle(subscription, enabled);
-            },
-            onRefresh: () => {
-              this.refreshSubscription(subscription);
-            },
-            onEdit: () => {
-              this.openEdit(subscription);
-            },
-            onDelete: () => {
-              this.requestDelete(subscription);
-            },
-            onToggleExpanded: () => {
-              this.toggleExpanded(subscription.id);
-            },
-            onToggleCalendar: (calendar: ExternalCalendarInfo, enabled: boolean) => {
-              this.toggleCalendar(subscription, calendar, enabled);
-            }
+            busy: this.isBusy(),
+            onEdit: () => { this.colorEditTarget = subscription; },
+            onRefresh: () => { this.refreshSubscription(subscription); },
+            onDelete: () => { this.requestDelete(subscription); }
           })
-        }, (subscription: ExternalCalendarSubscription) =>
-          `${subscription.id}-${subscription.enabled}-${subscription.status}-${
-            subscription.lastSyncedAt}-${subscription.calendars.length}-${
-            this.expandedSubscriptionId === subscription.id}-${
-            this.busySubscriptionId === subscription.id}`)
-        QhButton({
-          label: '添加外部日历',
-          tone: 'secondary',
-          dark: this.dark,
-          stretch: true,
-          isEnabled: this.session.authenticated,
-          onTap: () => {
-            this.openCreate();
-          }
-        })
+        }, (row: ExternalCalendarSubscription) => JSON.stringify(row))
         Row().height(72)
       }
     }
@@ -721,8 +476,10 @@ export struct ExternalCalendarPage {
   pageBody() {
     Scroll() {
       Column({ space: QhSpacing.sm }) {
-        this.statusCard()
-        this.subscriptionList()
+        ForEach(qhOrder('external'), (slot: string) => {
+          if (slot === 'detail') { this.statusCard() }
+          else { this.subscriptionList() }
+        }, (slot: string) => slot)
       }
       .width('100%')
       .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.xs, bottom: QhSpacing.xxl })
@@ -737,51 +494,30 @@ export struct ExternalCalendarPage {
   }
 
   @Builder
-  confirmOverlay() {
-    Stack({ alignContent: Alignment.Center }) {
-      Column()
-        .width('100%')
-        .height('100%')
-        .backgroundColor(qhColors(this.dark).scrim)
-        .onClick(() => {
-          this.confirmOpen = false;
-        })
-      QhDialog({
-        dark: this.dark,
-        title: this.confirmMode === 'delete' ? '删除外部日历订阅？' : '停用外部日历订阅？',
-        body: this.confirmMode === 'delete'
-          ? `将从服务器和本机缓存移除「${this.confirmTargetName}」，不会删除远端日历或其中的日程。`
-          : `「${this.confirmTargetName}」将停止服务器刷新，并从日历视图隐藏；远端日历不会被删除。`,
-        confirmLabel: this.confirmMode === 'delete' ? '删除订阅' : '确认停用',
-        cancelLabel: '取消',
-        onCancel: () => {
-          this.confirmOpen = false;
-        },
-        onConfirm: () => {
-          this.applyConfirm();
-        }
-      })
-    }
-    .width('100%')
-    .height('100%')
+  infoBody() {
+    Text('清辉服务器支持 ICS、WebCal 和 CalDAV。订阅的日程只在日历中显示。')
+      .width('100%').fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).mutedStrong)
+  }
+
+  @Builder
+  confirmBody() {
+    Text(`删除“${this.confirmTargetName}”及其本机缓存。不会修改远端日历。`)
+      .width('100%').fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).ink)
   }
 
   build() {
-    Stack() {
+    Stack({ alignContent: Alignment.BottomEnd }) {
       Column() {
         QhTopBar({
-          title: '外部日历订阅',
+          title: QhInteractionRules.settingsHomeLabel('externalCalendars'),
           dark: this.dark,
           showBack: true,
           showSearch: false,
           showMore: false,
           boldTitle: true,
-          showAdd: true,
+          showAdd: false,
           onBack: () => {
             this.onClose();
-          },
-          onAdd: () => {
-            this.openCreate();
           }
         })
         this.pageBody()
@@ -789,10 +525,28 @@ export struct ExternalCalendarPage {
       .width('100%')
       .height('100%')
       .backgroundColor(qhColors(this.dark).canvas)
-      if (this.editorOpen) {
-        ExternalCalendarEditorSheet({
+      if (this.session.authenticated) {
+        QhFloatingActionButton({ dark: this.dark, label: '添加订阅', isEnabled: !this.isBusy(), onTap: () => { this.openCreate(); } })
+          .margin({ right: QhSpacing.md, bottom: QhSpacing.md })
+      }
+      if (this.infoOpen) {
+        QhContentDialog({ page: 'external', title: '只读日历', dark: this.dark, body: () => { this.infoBody() },
+          onPrimary: () => { this.infoOpen = false; }, onDismiss: () => { this.infoOpen = false; } })
+      }
+      if (this.colorEditTarget !== undefined) {
+        QhContentDialog({
+          page: 'external',
+          title: '编辑日历颜色',
           dark: this.dark,
-          edit: this.editorEdit,
+          primaryLabel: '取消',
+          body: () => { this.colorEditorBody() },
+          onPrimary: () => { this.colorEditTarget = undefined; },
+          onDismiss: () => { this.colorEditTarget = undefined; }
+        })
+      }
+      if (this.editorOpen) {
+        ExternalCalendarCreateDialog({
+          dark: this.dark,
           busy: this.editorBusy,
           errorText: this.editorError,
           canSave: this.canSubmit(),
@@ -811,11 +565,39 @@ export struct ExternalCalendarPage {
         })
       }
       if (this.confirmOpen) {
-        this.confirmOverlay()
+        QhContentDialog({ page: 'external', title: '删除外部日历订阅？', dark: this.dark, body: () => { this.confirmBody() },
+          primaryLabel: '删除', primaryTone: 'danger', secondaryLabel: '取消', onPrimary: () => { this.confirmDelete(); },
+          onSecondary: () => { this.confirmOpen = false; }, onDismiss: () => { this.confirmOpen = false; } })
       }
     }
     .width('100%')
     .height('100%')
     .backgroundColor(qhColors(this.dark).canvas)
+  }
+
+  @Builder
+  colorEditorBody() {
+    Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
+      ForEach(QH_EXTERNAL_CALENDAR_COLORS, (color: string) => {
+        Stack({ alignContent: Alignment.Center }) {
+          Row()
+            .width(44)
+            .height(44)
+            .borderRadius(22)
+            .backgroundColor(color)
+          if (this.colorEditTarget !== undefined &&
+            normalizeExternalColor(this.colorEditTarget.color) === color) {
+            QhIcon({ name: 'check', color: qhColors(this.dark).onPrimary, iconSize: 18 })
+          }
+        }
+        .width(52)
+        .height(52)
+        .margin({ right: QhSpacing.xs, bottom: QhSpacing.xs })
+        .focusable(true)
+        .onClick(() => { this.updateSubscriptionColor(color); })
+        .accessibilityText(`选择颜色 ${color}`)
+      }, (color: string) => color)
+    }
+    .width('100%')
   }
 }

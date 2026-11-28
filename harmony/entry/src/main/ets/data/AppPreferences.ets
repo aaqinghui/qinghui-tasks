@@ -1,6 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
-import { CompletedTasksMode } from './TaskModels';
+import { CompletedTasksMode, TaskPriority } from './TaskModels';
+import { TaskSortMode } from './TaskOrderLogic';
 import {
   decodeTaskFilterState,
   encodeTaskFilterState,
@@ -13,6 +14,12 @@ const THEME_MODE_KEY: string = 'theme_mode';
 const CALENDAR_VIEW_KEY: string = 'calendar_view';
 const CALENDAR_SELECTED_DATE_KEY: string = 'calendar_selected_date';
 const CALENDAR_CATEGORY_KEY: string = 'calendar_category';
+const CALENDAR_PROJECT_KEY: string = 'calendar_project';
+const CALENDAR_TAG_KEY: string = 'calendar_tag';
+const MATRIX_CATEGORIES_KEY: string = 'matrix_categories';
+const MATRIX_PROJECT_KEY: string = 'matrix_project';
+const MATRIX_TAG_KEY: string = 'matrix_tag';
+const MATRIX_PRIORITY_KEY: string = 'matrix_priority';
 const CALENDAR_MONTH_STYLE_KEY: string = 'calendar_month_style';
 const CALENDAR_WEEK_GRID_KEY: string = 'calendar_week_grid';
 const COMPLETED_TASKS_MODE_KEY: string = 'completed_tasks_mode';
@@ -105,11 +112,12 @@ export class CalendarTaskTextSize {
 
 export class MainSection {
   static readonly tasks: string = 'tasks';
+  static readonly profile: string = 'profile';
   static readonly matrix: string = 'matrix';
   static readonly calendar: string = 'calendar';
 
   static defaults(): string[] {
-    return [MainSection.tasks, MainSection.matrix, MainSection.calendar];
+    return [MainSection.tasks, MainSection.matrix, MainSection.calendar, MainSection.profile];
   }
 
   static isValid(value: string): boolean {
@@ -117,6 +125,7 @@ export class MainSection {
   }
 
   static label(value: string): string {
+    if (value === MainSection.profile) { return '我的'; }
     if (value === MainSection.matrix) {
       return '矩阵';
     }
@@ -124,6 +133,66 @@ export class MainSection {
       return '日历';
     }
     return '任务';
+  }
+}
+
+interface TaskSortSettingsData {
+  mode: string;
+  manualProjects: string[];
+}
+
+export class TaskSortSettings {
+  readonly mode: string;
+  readonly manualProjects: string[];
+  readonly needsMigration: boolean;
+
+  constructor(mode: string = TaskSortMode.date, manualProjects: string[] = [], needsMigration: boolean = false) {
+    this.mode = mode;
+    this.manualProjects = manualProjects;
+    this.needsMigration = needsMigration;
+  }
+
+  private static validGlobal(mode: string): boolean {
+    return mode !== TaskSortMode.manual && TaskSortMode.values().includes(mode);
+  }
+
+  static decode(raw: string): TaskSortSettings {
+    const data = JSON.parse(raw) as TaskSortSettingsData;
+    if (!data || !TaskSortSettings.validGlobal(data.mode) || !Array.isArray(data.manualProjects) ||
+      !data.manualProjects.every((project: string) => typeof project === 'string' && project.length > 0)) {
+      throw new Error('Invalid task sort settings');
+    }
+    return new TaskSortSettings(data.mode, data.manualProjects);
+  }
+
+  static migrate(legacy: Map<string, string>, preferredProject: string): TaskSortSettings {
+    const preferred = legacy.get(preferredProject) ?? '';
+    const inbox = legacy.get('inbox') ?? '';
+    const mode = TaskSortSettings.validGlobal(preferred) ? preferred :
+      (TaskSortSettings.validGlobal(inbox) ? inbox : TaskSortMode.date);
+    const manualProjects: string[] = [];
+    legacy.forEach((value: string, id: string) => {
+      if (value === TaskSortMode.manual && id.length > 0) { manualProjects.push(id); }
+    });
+    return new TaskSortSettings(mode, manualProjects, true);
+  }
+
+  effective(project: string): string {
+    return this.manualProjects.includes(project) ? TaskSortMode.manual : this.mode;
+  }
+
+  withSelection(project: string, mode: string): TaskSortSettings {
+    const manualProjects = this.manualProjects.filter((id: string) => id !== project);
+    if (mode === TaskSortMode.manual) {
+      manualProjects.push(project);
+      return new TaskSortSettings(this.mode, manualProjects);
+    }
+    return new TaskSortSettings(mode, manualProjects);
+  }
+
+  encode(): string {
+    const data: TaskSortSettingsData = { mode: this.mode, manualProjects: this.manualProjects };
+    return JSON.stringify(data);
   }
 }
 
@@ -138,7 +207,7 @@ export class AppPreferences {
     return AppPreferences.instance;
   }
 
-  async initialize(context: common.UIAbilityContext): Promise<void> {
+  async initialize(context: common.Context): Promise<void> {
     if (this.store !== undefined) {
       return;
     }
@@ -193,12 +262,72 @@ export class AppPreferences {
     await this.setString(CALENDAR_SELECTED_DATE_KEY, value);
   }
 
-  async getCalendarCategory(): Promise<string> {
-    return this.getString(CALENDAR_CATEGORY_KEY, 'all');
+  async getCalendarCategories(): Promise<string[]> {
+    const raw = await this.getString('calendar_categories', '');
+    if (raw) {
+      try {
+        const ids = JSON.parse(raw) as string[];
+        if (Array.isArray(ids)) {
+          return ids.filter((id: string) => typeof id === 'string' && id.length > 0 && id !== 'all');
+        }
+      } catch (_) { /* Fall back to the last selected category from older installs. */ }
+    }
+    const old = await this.getString(CALENDAR_CATEGORY_KEY, 'all');
+    return old && old !== 'all' ? [old] : [];
   }
 
-  async setCalendarCategory(value: string): Promise<void> {
-    await this.setString(CALENDAR_CATEGORY_KEY, value);
+  async setCalendarCategories(ids: string[]): Promise<void> {
+    await this.setString('calendar_categories', JSON.stringify(ids));
+  }
+
+  async getCalendarProject(): Promise<string> {
+    return this.getString(CALENDAR_PROJECT_KEY, 'all');
+  }
+
+  async setCalendarProject(value: string): Promise<void> {
+    await this.setString(CALENDAR_PROJECT_KEY, value);
+  }
+
+  async getCalendarTag(): Promise<string> {
+    return this.getString(CALENDAR_TAG_KEY, 'all');
+  }
+
+  async setCalendarTag(value: string): Promise<void> {
+    await this.setString(CALENDAR_TAG_KEY, value);
+  }
+
+  async getMatrixCategories(): Promise<string[]> {
+    const raw = await this.getString(MATRIX_CATEGORIES_KEY, '');
+    return raw.split(',').filter((value: string) => value.length > 0);
+  }
+
+  async setMatrixCategories(value: string[]): Promise<void> {
+    await this.setString(MATRIX_CATEGORIES_KEY, value.join(','));
+  }
+
+  async getMatrixProject(): Promise<string> {
+    return this.getString(MATRIX_PROJECT_KEY, 'all');
+  }
+
+  async setMatrixProject(value: string): Promise<void> {
+    await this.setString(MATRIX_PROJECT_KEY, value);
+  }
+
+  async getMatrixTag(): Promise<string> {
+    return this.getString(MATRIX_TAG_KEY, 'all');
+  }
+
+  async setMatrixTag(value: string): Promise<void> {
+    await this.setString(MATRIX_TAG_KEY, value);
+  }
+
+  async getMatrixPriority(): Promise<string> {
+    const value = await this.getString(MATRIX_PRIORITY_KEY, 'all');
+    return [TaskPriority.none, TaskPriority.low, TaskPriority.medium, TaskPriority.high].includes(value) ? value : 'all';
+  }
+
+  async setMatrixPriority(value: string): Promise<void> {
+    await this.setString(MATRIX_PRIORITY_KEY, value);
   }
 
   async getCalendarMonthStyle(): Promise<string> {
@@ -352,6 +481,61 @@ export class AppPreferences {
       MAIN_SECTIONS_KEY,
       (unique.length > 0 ? unique : MainSection.defaults()).join(',')
     );
+  }
+
+  async hiddenDrawerFilters(workspace: string): Promise<string[]> {
+    const stored = await this.getString('drawer_hidden_' + JSON.stringify(workspace), '[]');
+    try {
+      const keys: string[] = JSON.parse(stored) as string[];
+      return Array.isArray(keys) ? keys.filter((key: string) => typeof key === 'string') : [];
+    } catch (_) { return []; }
+  }
+
+  async setHiddenDrawerFilters(workspace: string, keys: string[]): Promise<void> {
+    await this.setString('drawer_hidden_' + JSON.stringify(workspace), JSON.stringify(keys));
+  }
+
+  async taskHome(workspace: string): Promise<string> {
+    return this.getString('task_home_' + JSON.stringify(workspace), '');
+  }
+
+  async setTaskHome(workspace: string, key: string): Promise<void> {
+    await this.setString('task_home_' + JSON.stringify(workspace), key);
+  }
+
+  async getTaskSortSettings(workspace: string, preferredProject: string): Promise<TaskSortSettings> {
+    const store = this.store;
+    if (store === undefined) { throw new Error('Task sort preferences unavailable'); }
+    const key = 'task_sort_scope_' + JSON.stringify(workspace);
+    const raw = await store.get(key, '');
+    if (typeof raw === 'string' && raw.length > 0) {
+      try {
+        return TaskSortSettings.decode(raw);
+      } catch (_) {
+        console.warn('QH task sort settings could not be read; recovering saved legacy preferences');
+      }
+    }
+    const existing = await store.getAll() as Record<string, preferences.ValueType>;
+    const legacy = new Map<string, string>();
+    Object.keys(existing).forEach((oldKey: string) => {
+      if (oldKey.startsWith('task_sort_[')) {
+        try {
+          const parts = JSON.parse(oldKey.substring('task_sort_'.length)) as string[];
+          const mode = existing[oldKey];
+          if (parts.length === 2 && parts[0] === workspace && typeof parts[1] === 'string' && typeof mode === 'string') {
+            legacy.set(parts[1], mode);
+          }
+        } catch (_) {
+          // Unknown legacy keys do not belong to this workspace's sorting preference.
+        }
+      }
+    });
+    return TaskSortSettings.migrate(legacy, preferredProject);
+  }
+
+  async setTaskSortSettings(workspace: string, settings: TaskSortSettings): Promise<void> {
+    if (this.store === undefined) { throw new Error('Task sort preferences unavailable'); }
+    await this.setString('task_sort_scope_' + JSON.stringify(workspace), settings.encode());
   }
 
   async getTaskFilterState(): Promise<TaskFilterState> {

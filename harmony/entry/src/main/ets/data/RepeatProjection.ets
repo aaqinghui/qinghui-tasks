@@ -13,6 +13,7 @@ interface RepeatInstanceState {
   time?: string | null;
   endDate?: string | null;
   endTime?: string | null;
+  deadlineDate?: string | null;
   url?: string | null;
   priority?: string;
   categoryId?: string;
@@ -446,11 +447,20 @@ function copyAsOccurrence(
   occurrence.scheduleTime = overrideString(state.time, task.scheduleTime);
   occurrence.endDate = overrideString(state.endDate, occurrenceEndDate(task, occurrenceDate));
   occurrence.endTime = overrideString(state.endTime, task.endTime);
+  const inheritedDeadline = isValidIsoDate(task.deadlineDate)
+    ? addDaysIso(originalDate, daysBetweenIso(task.scheduleDate, task.deadlineDate)) : '';
+  occurrence.deadlineDate = overrideString(state.deadlineDate, inheritedDeadline);
   occurrence.url = overrideString(state.url, task.url);
   occurrence.priority = overrideString(state.priority, task.priority);
   occurrence.categoryId = overrideString(state.categoryId, task.categoryId);
   occurrence.projectId = overrideString(state.projectId, task.projectId);
+  occurrence.kanbanStatus = overrideString(state.kanbanStatus, task.kanbanStatus);
+  if (occurrence.projectId !== task.projectId) {
+    occurrence.sortOrder = 0;
+  }
   occurrence.completed = state.completed === true;
+  const completedAt = typeof state.completedTime === 'string' ? Date.parse(state.completedTime) : 0;
+  occurrence.completedAt = occurrence.completed && Number.isFinite(completedAt) ? completedAt : 0;
   occurrence.repeatSeriesId = task.id;
   occurrence.repeatInstanceDate = originalDate;
   if (Array.isArray(state.tagIds)) {
@@ -608,6 +618,10 @@ export function repeatOccurrence(task: Task, originalDate: string): Task | undef
   if (config === undefined) {
     return undefined;
   }
+  return repeatOccurrenceFromConfig(task, config, originalDate);
+}
+
+function repeatOccurrenceFromConfig(task: Task, config: RepeatConfig, originalDate: string): Task | undefined {
   const baseDate = task.scheduleDate;
   const interval = typeof config.interval === 'number'
     ? Math.max(1, Math.floor(config.interval))
@@ -640,8 +654,114 @@ export function repeatOccurrence(task: Task, originalDate: string): Task | undef
   return occurrenceFromOriginal(task, config, baseDate, originalDate, occurrenceDate, state);
 }
 
+export function completedRepeatOccurrences(task: Task, from: string, to: string): Task[] {
+  const config = parseRepeatConfig(task.repeatJson);
+  if (!supportsRepeatExpansion(task) || config === undefined || config.instances === undefined ||
+    config.instances === null || !isValidIsoDate(from) || !isValidIsoDate(to) || from > to) {
+    return [];
+  }
+  const start = fromLocalDay(from);
+  const end = fromLocalDay(addDaysIso(to, 1));
+  const result: Task[] = [];
+  for (const original of Object.keys(config.instances)) {
+    const state = config.instances[original];
+    if (state?.completed === true && typeof state.completedTime === 'string') {
+      const time = Date.parse(state.completedTime);
+      if (isValidIsoDate(original) && Number.isFinite(time) && time >= start && time < end) {
+        const occurrence = repeatOccurrenceFromConfig(task, config, original);
+        if (occurrence !== undefined) {
+          result.push(occurrence);
+        }
+      }
+    }
+  }
+  return result;
+}
+
+function fromLocalDay(date: string): number {
+  return new Date(`${date}T00:00:00`).getTime();
+}
+
+export function repeatDeadlineOccurrences(task: Task, from: string, to: string): Task[] {
+  const config = parseRepeatConfig(task.repeatJson);
+  if (!supportsRepeatExpansion(task) || config === undefined || !isValidIsoDate(from) ||
+    !isValidIsoDate(to) || from > to) {
+    return [];
+  }
+  const dates = new Set<string>();
+  if (isValidIsoDate(task.deadlineDate)) {
+    const offset = daysBetweenIso(task.scheduleDate, task.deadlineDate);
+    let original = addDaysIso(from, -offset);
+    const end = addDaysIso(to, -offset);
+    while (isValidIsoDate(original) && original <= end) {
+      dates.add(original);
+      original = addDaysIso(original, 1);
+    }
+  }
+  for (const key of Object.keys(config.instances ?? emptyInstances())) {
+    const deadline = config.instances?.[key]?.deadlineDate;
+    if (isValidIsoDate(key) && typeof deadline === 'string' && isValidIsoDate(deadline) && deadline >= from && deadline <= to) {
+      dates.add(key);
+    }
+  }
+  const result: Task[] = [];
+  for (const original of dates) {
+    const occurrence = repeatOccurrenceFromConfig(task, config, original);
+    if (occurrence !== undefined && occurrence.deadlineDate >= from && occurrence.deadlineDate <= to) {
+      result.push(occurrence);
+    }
+  }
+  return result;
+}
+
+export function movedRepeatOccurrences(task: Task): Task[] {
+  const config = parseRepeatConfig(task.repeatJson);
+  if (config?.instances === undefined || !supportsRepeatExpansion(task)) {
+    return [];
+  }
+  const instances = config.instances;
+  const moved: Task[] = [];
+  Object.keys(instances).forEach((originalDate: string) => {
+    const projectId = instances[originalDate]?.projectId;
+    if (isValidIsoDate(originalDate) && typeof projectId === 'string' && projectId.length > 0 && projectId !== task.projectId) {
+      const occurrence = repeatOccurrenceFromConfig(task, config, originalDate);
+      if (occurrence !== undefined) {
+        moved.push(occurrence);
+      }
+    }
+  });
+  return moved;
+}
+
 function serializeRepeatConfig(config: RepeatConfig): string {
   return JSON.stringify(config);
+}
+
+export function sanitizeInheritedRepeatProjectOverrides(raw: string, allowedTags: Set<string>): string {
+  const config = parseRepeatConfig(raw);
+  const instances = config?.instances;
+  if (config?.enabled !== true || instances === undefined || instances === null) {
+    return raw;
+  }
+  let changed = false;
+  Object.keys(instances).forEach((originalDate: string) => {
+    const state = instances[originalDate];
+    if (state === undefined || state === null || state.projectId !== undefined) {
+      return;
+    }
+    if (Array.isArray(state.tagIds)) {
+      const tags = state.tagIds.filter((id: string) => allowedTags.has(id));
+      if (tags.length !== state.tagIds.length) {
+        state.tagIds = tags;
+        changed = true;
+      }
+    }
+    if (typeof state.kanbanStatus === 'string' && state.kanbanStatus.length > 0) {
+      state.kanbanStatus = null;
+      changed = true;
+    }
+  });
+  return changed ? serializeRepeatConfig(config) : raw;
 }
 
 export function withRepeatInstanceCompleted(
@@ -653,8 +773,9 @@ export function withRepeatInstanceCompleted(
   const config = baseRepeatConfig(task.repeatJson);
   const instances = config.instances === undefined ? emptyInstances() : config.instances;
   const current = instances[originalDate] === undefined ? emptyInstanceState() : instances[originalDate];
+  current.completedTime = completed
+    ? (current.completed === true ? current.completedTime : new Date(now).toISOString()) : undefined;
   current.completed = completed;
-  current.completedTime = completed ? new Date(now).toISOString() : undefined;
   current.modifiedAt = new Date(now).toISOString();
   instances[originalDate] = current;
   config.instances = instances;
@@ -691,30 +812,53 @@ export function withRepeatInstanceSkipped(
   return updated;
 }
 
+export enum RepeatInstanceEditScope {
+  all,
+  schedule,
+  timeSlot,
+  project
+}
+
 export function withRepeatInstanceEdits(
   task: Task,
   originalDate: string,
   occurrence: Task,
-  now: number = Date.now()
+  now: number = Date.now(),
+  scope: RepeatInstanceEditScope = RepeatInstanceEditScope.all
 ): Task {
   const config = baseRepeatConfig(task.repeatJson);
   const instances = config.instances === undefined ? emptyInstances() : config.instances;
   const current = instances[originalDate] === undefined ? emptyInstanceState() : instances[originalDate];
-  current.title = occurrence.title.trim();
-  current.note = occurrence.note;
-  current.date = occurrence.scheduleDate.length > 0 ? occurrence.scheduleDate : originalDate;
-  current.time = occurrence.scheduleTime.length > 0 ? occurrence.scheduleTime : null;
-  current.endDate = occurrence.endDate.length > 0 ? occurrence.endDate : null;
-  current.endTime = occurrence.endTime.length > 0 ? occurrence.endTime : null;
-  current.url = occurrence.url.length > 0 ? occurrence.url : null;
-  current.priority = occurrence.priority;
-  current.categoryId = occurrence.categoryId;
-  current.projectId = occurrence.projectId;
-  current.completed = occurrence.completed;
-  current.completedTime = occurrence.completed ? new Date(now).toISOString() : undefined;
-  current.tagIds = occurrence.tagIds.slice();
-  current.reminderTimes = parseReminderArray(occurrence.remindersJson);
-  current.checklistItems = parseChecklistArray(occurrence.checklistJson);
+  if (scope !== RepeatInstanceEditScope.project) {
+    current.date = occurrence.scheduleDate.length > 0 ? occurrence.scheduleDate : originalDate;
+    current.endDate = occurrence.endDate.length > 0 ? occurrence.endDate : null;
+  }
+  if (scope === RepeatInstanceEditScope.all || scope === RepeatInstanceEditScope.project) {
+    current.projectId = occurrence.projectId;
+    current.tagIds = occurrence.tagIds.slice();
+    current.kanbanStatus = occurrence.kanbanStatus.length > 0 ? occurrence.kanbanStatus : null;
+  }
+  if (scope === RepeatInstanceEditScope.timeSlot || scope === RepeatInstanceEditScope.all) {
+    current.time = occurrence.scheduleTime.length > 0 ? occurrence.scheduleTime : null;
+    current.endTime = occurrence.endTime.length > 0 ? occurrence.endTime : null;
+  }
+  if (scope === RepeatInstanceEditScope.all) {
+    current.title = occurrence.title.trim();
+    current.note = occurrence.note;
+    const previous = repeatOccurrence(task, originalDate);
+    if (previous !== undefined && previous.deadlineDate !== occurrence.deadlineDate) {
+      current.deadlineDate = occurrence.deadlineDate.length > 0 ? occurrence.deadlineDate : null;
+    }
+    current.url = occurrence.url.length > 0 ? occurrence.url : null;
+    current.priority = occurrence.priority;
+    current.categoryId = occurrence.categoryId;
+    current.completedTime = occurrence.completed
+      ? (current.completed === true ? current.completedTime :
+        new Date(occurrence.completedAt > 0 ? occurrence.completedAt : now).toISOString()) : undefined;
+    current.completed = occurrence.completed;
+    current.reminderTimes = parseReminderArray(occurrence.remindersJson);
+    current.checklistItems = parseChecklistArray(occurrence.checklistJson);
+  }
   current.modifiedAt = new Date(now).toISOString();
   instances[originalDate] = current;
   config.instances = instances;
@@ -722,6 +866,47 @@ export function withRepeatInstanceEdits(
   updated.repeatJson = serializeRepeatConfig(config);
   updated.updatedAt = now;
   updated.dirty = true;
+  return updated;
+}
+
+export function withRepeatScheduleRestored(task: Task, before: Task, originalDate: string, now: number): Task {
+  const config = baseRepeatConfig(task.repeatJson);
+  const instances = config.instances ?? emptyInstances();
+  const current = instances[originalDate] ?? emptyInstanceState();
+  const previous = baseRepeatConfig(before.repeatJson).instances?.[originalDate];
+  current.date = previous?.date;
+  current.time = previous?.time;
+  current.endDate = previous?.endDate;
+  current.endTime = previous?.endTime;
+  current.modifiedAt = new Date(now).toISOString();
+  instances[originalDate] = current;
+  config.instances = instances;
+  const updated = cloneTask(task);
+  updated.repeatJson = serializeRepeatConfig(config);
+  return updated;
+}
+
+export function withRepeatBoardChange(task: Task, originalDate: string, columnId: string, completed: boolean,
+  now: number, restore: Task | undefined = undefined): Task {
+  const config = baseRepeatConfig(task.repeatJson);
+  const instances = config.instances ?? emptyInstances();
+  const current = instances[originalDate] ?? emptyInstanceState();
+  if (restore !== undefined) {
+    const previous = baseRepeatConfig(restore.repeatJson).instances?.[originalDate];
+    current.kanbanStatus = previous?.kanbanStatus;
+    current.completed = previous?.completed;
+    current.completedTime = previous?.completedTime;
+  } else {
+    current.kanbanStatus = columnId.length > 0 ? columnId : null;
+    current.completedTime = completed
+      ? (current.completed === true ? current.completedTime : new Date(now).toISOString()) : undefined;
+    current.completed = completed;
+  }
+  current.modifiedAt = new Date(now).toISOString();
+  instances[originalDate] = current;
+  config.instances = instances;
+  const updated = cloneTask(task);
+  updated.repeatJson = serializeRepeatConfig(config);
   return updated;
 }
 

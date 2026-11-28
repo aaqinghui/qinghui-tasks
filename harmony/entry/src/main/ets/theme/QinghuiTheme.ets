@@ -21,16 +21,25 @@ export const QH_PALETTE_SEEDS: QhPaletteSeed[] = [
   new QhPaletteSeed('rose', '#C65567', '#A64050', '#FFECEF', '#3C2228')
 ];
 
-let activeThemePalette: string = 'qinghui';
+@ObservedV2
+class QhThemeState {
+  @Trace palette: string = 'qinghui';
+  @Trace accent: string = '';
+}
+
+const themeState = new QhThemeState();
 
 export function setThemePalette(palette: string): void {
-  activeThemePalette = QH_PALETTE_SEEDS.some((seed: QhPaletteSeed) => seed.key === palette)
+  themeState.palette = QH_PALETTE_SEEDS.some((seed: QhPaletteSeed) => seed.key === palette)
     ? palette
     : 'qinghui';
 }
 
+export function setSystemAccent(accent: string): void { themeState.accent = accent; }
+export function activeSystemAccent(): string { return themeState.accent; }
+
 export function activePalette(): string {
-  return activeThemePalette;
+  return themeState.palette;
 }
 
 export function paletteSeed(key: string): QhPaletteSeed {
@@ -52,6 +61,7 @@ export class QhColors {
   muted: string;
   mutedStrong: string;
   line: string;
+  interactiveOutline: string;
   green: string;
   greenSoft: string;
   highRed: string;
@@ -68,8 +78,8 @@ export class QhColors {
   drawerScrim: string;
   transparent: string;
 
-  constructor(dark: boolean) {
-    const seed = paletteSeed(activeThemePalette);
+  constructor(dark: boolean, palette: string = activePalette(), accent: string = '') {
+    const seed = paletteSeed(palette);
     this.primary = seed.primary;
     this.primaryPressed = seed.pressed;
     this.primarySoft = dark ? seed.softDark : seed.softLight;
@@ -79,6 +89,7 @@ export class QhColors {
     this.muted = dark ? '#929CB1' : '#8B93A7';
     this.mutedStrong = dark ? '#BCC5D5' : '#6F778A';
     this.line = dark ? '#2A3040' : '#E8EBF2';
+    this.interactiveOutline = dark ? this.muted : this.mutedStrong;
     this.green = dark ? '#66C7AB' : '#4FAF91';
     this.greenSoft = dark ? '#17362E' : '#EAF7F2';
     this.highRed = dark ? '#FF8F8C' : '#E26966';
@@ -94,11 +105,26 @@ export class QhColors {
     this.shadowStrong = dark ? 'rgba(0, 0, 0, 0.44)' : 'rgba(0, 0, 0, 0.18)';
     this.drawerScrim = 'rgba(0, 0, 0, 0.32)';
     this.transparent = '#00000000';
+    if (accent.length > 0) {
+      const seedChannels = hexChannels(accent);
+      this.primarySoft = mixQhColor(hexChannels(this.surface), accent, dark ? 0.24 : 0.12);
+      this.primary = accent;
+      // Use the first shade that is legible on both the default and selected surface.
+      for (let step = 0; step <= 100; step++) {
+        this.primary = mixQhColor(seedChannels, this.ink, step / 100);
+        if (Math.min(qhContrast(this.primary, this.surface), qhContrast(this.primary, this.primarySoft)) >= 4.5) {
+          break;
+        }
+      }
+      this.primaryPressed = mixQhColor(hexChannels(this.primary), this.ink, 0.12);
+      this.onPrimary = qhContrast('#FFFFFF', this.primary) >= qhContrast('#101827', this.primary)
+        ? '#FFFFFF' : '#101827';
+    }
   }
 }
 
-export function qhColors(dark: boolean): QhColors {
-  return new QhColors(dark);
+export function qhColors(dark: boolean, palette?: string, accent: string = ''): QhColors {
+  return new QhColors(dark, palette, accent || activeSystemAccent());
 }
 
 export function qhWithAlpha(color: string, alphaHex: string): string {
@@ -108,18 +134,55 @@ export function qhWithAlpha(color: string, alphaHex: string): string {
   return color;
 }
 
-export function qhTintedSurface(dark: boolean, strength: number = 0.36): string {
-  const surface = dark ? [23, 27, 36] : [255, 255, 255];
-  const seed = paletteSeed(activeThemePalette);
-  const softColor = dark ? seed.softDark : seed.softLight;
-  const soft = [
-    parseInt(softColor.substring(1, 3), 16),
-    parseInt(softColor.substring(3, 5), 16),
-    parseInt(softColor.substring(5, 7), 16)
-  ];
+export function qhAccentContent(colors: QhColors, dark: boolean): string {
+  if (!dark) {
+    return colors.primaryPressed;
+  }
+  return mixQhColor(hexChannels(colors.primary), colors.ink, 0.35);
+}
+
+export function qhSecondaryContent(colors: QhColors, dark: boolean): string {
+  return dark ? colors.mutedStrong : mixQhColor(hexChannels(colors.mutedStrong), colors.ink, 0.14);
+}
+
+function hexChannels(color: string): number[] {
+  return [parseInt(color.substring(1, 3), 16), parseInt(color.substring(3, 5), 16),
+    parseInt(color.substring(5, 7), 16)];
+}
+
+function qhLuminance(color: string): number {
+  const values = hexChannels(color).map((value: number) => {
+    const channel = value / 255;
+    return channel <= 0.04045 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * values[0] + 0.7152 * values[1] + 0.0722 * values[2];
+}
+
+export function qhContrast(first: string, second: string): number {
+  const a = qhLuminance(first);
+  const b = qhLuminance(second);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+export function qhSwitchTrack(accent: string): string {
+  if (qhContrast(accent, '#FFFFFF') >= 3) { return accent; }
+  const base = hexChannels(accent);
+  for (let step = 1; step <= 10; step++) {
+    const candidate = mixQhColor(base, '#000000', step / 10);
+    if (qhContrast(candidate, '#FFFFFF') >= 3) { return candidate; }
+  }
+  return '#000000';
+}
+
+export function qhScrimOver(surface: string, alpha: number): string {
+  return mixQhColor(hexChannels(surface), '#000000', alpha);
+}
+
+function mixQhColor(base: number[], overlay: string, strength: number): string {
+  const other = hexChannels(overlay);
   const ratio = Math.max(0, Math.min(1, strength));
-  const channels = surface.map((value: number, index: number) =>
-    Math.round(value + (soft[index] - value) * ratio));
+  const channels = base.map((value: number, index: number) =>
+    Math.round(value + (other[index] - value) * ratio));
   return `#${channels.map((value: number) =>
     value < 16 ? `0${value.toString(16)}` : value.toString(16)).join('')}`;
 }
@@ -129,6 +192,7 @@ export class QhSpacing {
   static readonly xs: number = 8;
   static readonly sm: number = 12;
   static readonly md: number = 16;
+  static readonly editorDocument: number = 18;
   static readonly lg: number = 20;
   static readonly xl: number = 24;
   static readonly xxl: number = 32;
@@ -148,12 +212,15 @@ export class QhRadius {
 
 export class QhControl {
   static readonly minTouch: number = 48;
+  static readonly menuWidth: number = 216;
+  static readonly menuMaxWidth: number = 304;
   static readonly topBarHeight: number = 56;
   static readonly matrixHeaderHeight: number = 64;
   static readonly taskFilterRailHeight: number = 46;
   static readonly compactChipHeight: number = 40;
   static readonly bottomBarHeight: number = 64;
   static readonly taskRowMinHeight: number = 56;
+  static readonly taskScheduleToolMaxWidth: number = 132;
   static readonly taskCheckTouch: number = 40;
   static readonly taskCheckInner: number = 21;
   static readonly iconSm: number = 16;

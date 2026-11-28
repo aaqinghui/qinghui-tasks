@@ -151,6 +151,7 @@ def main() -> int:
     verify.create_today_combined_filter()
     capture("filter-applied-light")
     verify.open_search()
+    base.click_label("当前范围")
     capture("search-scope-light")
     field = base.find_text_input("搜索标题或描述")
     if field is None:

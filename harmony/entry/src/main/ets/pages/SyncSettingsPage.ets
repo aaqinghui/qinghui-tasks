@@ -1,10 +1,15 @@
+import { QhFormHost } from '../components/QhFormHost';
+import { S3SettingsPage } from './S3SettingsPage';
+import { SiyuanConnection, SiyuanConnectionFields } from './SiyuanSettingsPage';
+import { QhAppearanceScope } from '../components/QhAppearanceScope';
+import { qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
+import { OrganizerKind } from '../data/OrganizerModels';
 import { common } from '@kit.AbilityKit';
-import { QhBorder, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
-import { QhTopBar, QhSegmented } from '../components/QhNavigation';
+import { QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import {
   QhButton,
+  QhChip,
   QhDivider,
-  QhIconButton,
   QhSwitch,
   QhTextButton,
   QhTextField
@@ -52,13 +57,21 @@ import {
   selectBackupFile
 } from '../data/BackupFileService';
 import { BackgroundSyncScheduler } from '../workscheduler/BackgroundSyncScheduler';
+import { QhInteractionRules } from '../interaction/QhInteractionRules';
+import { QhSettingsSurface } from '../components/QhSettings';
 
 @ComponentV2
 export struct SyncSettingsPage {
+  @Provider('qhAppearancePage') appearancePage: string = 'sync';
   @Param dark: boolean = false;
-  @Param modal: boolean = false;
+  @Param entry: string = 'sync';
+  @Local section: string = '';
+  @Local sessionReady: boolean = false;
+  @Local sessionLoadFailed: boolean = false;
+  private mounted: boolean = false;
+  private sessionRead: number = 0;
+  @Local siyuan: SiyuanConnection = new SiyuanConnection();
   @Event onClose: () => void = () => {};
-  @Event onOpenS3: () => void = () => {};
   @Local account: SyncAccount | undefined = undefined;
   @Local serverUrl: string = '';
   @Local email: string = '';
@@ -71,15 +84,14 @@ export struct SyncSettingsPage {
   @Local busy: boolean = false;
   @Local statusMessage: string = '';
   @Local statusTone: string = 'muted';
-  @Local lastRevision: number = 0;
+  @Local lastSyncAt: number = 0;
+  @Local lastSyncStatus: string = '';
   @Local conflicts: Task[] = [];
   @Local tags: TaskTag[] = [];
   @Local pendingAuthInput: AuthFormInput | undefined = undefined;
   @Local switchConfirmOpen: boolean = false;
+  @Local firstLoginMergeOpen: boolean = false;
   @Local logoutConfirmOpen: boolean = false;
-  @Local conflictActionOpen: boolean = false;
-  @Local conflictTaskId: string = '';
-  @Local conflictKeepLocal: boolean = false;
   @Local recoveryHint: string = '';
   @Local backupBusy: boolean = false;
   @Local backupAction: string = '';
@@ -91,17 +103,20 @@ export struct SyncSettingsPage {
   @Local autoSyncEnabled: boolean = true;
   @Local autoSyncBusy: boolean = false;
   @Local backgroundSyncStatus: string = '';
+  @Local syncHelpOpen: boolean = false;
+  @Local siyuanHelpOpen: boolean = false;
 
   private readonly syncListener: SyncStatusListener = (outcome: SyncOutcome): void => {
+    if (!this.mounted) { return; }
     if (outcome.status !== SyncTaskStatus.running) {
       this.statusMessage = outcome.message;
       this.statusTone = this.toneForStatus(outcome.status);
-      this.lastRevision = outcome.revision;
     } else {
       this.statusMessage = '正在同步任务与元数据…';
       this.statusTone = 'primary';
     }
     if (outcome.status === SyncTaskStatus.authRequired) {
+      if (this.sessionReady) { this.sessionRead += 1; }
       this.authenticated = false;
       this.showAuthForm = true;
       this.recoveryHint = outcome.message;
@@ -113,47 +128,70 @@ export struct SyncSettingsPage {
   };
 
   aboutToAppear(): void {
+    this.mounted = true;
+    this.section = this.entry;
     SyncEngine.shared().subscribe(this.syncListener);
     this.initialize();
   }
 
   aboutToDisappear(): void {
+    this.mounted = false;
+    this.sessionRead += 1;
     SyncEngine.shared().unsubscribe(this.syncListener);
   }
 
   private async initialize(): Promise<void> {
-    const hostContext = this.getUIContext().getHostContext();
-    if (hostContext !== undefined) {
-      try {
-        await SyncEngine.shared().initialize(hostContext as common.UIAbilityContext);
-      } catch (error) {
-        this.statusMessage = '账号与同步模块初始化失败，请重试。';
-        this.statusTone = 'danger';
+    const read = ++this.sessionRead;
+    this.sessionReady = false;
+    this.sessionLoadFailed = false;
+    try {
+      const hostContext = this.getUIContext().getHostContext();
+      if (hostContext === undefined) { throw new Error('Sync context is unavailable'); }
+      const engine = SyncEngine.shared();
+      const settings = HttpSettingsStore.shared();
+      await engine.initialize(hostContext as common.UIAbilityContext);
+      const server = await settings.getServerUrl();
+      const autoSync = await settings.getAutoSyncEnabled();
+      const state = await engine.accountState();
+      if (!this.mounted || read !== this.sessionRead) { return; }
+
+      this.serverUrl = server;
+      this.autoSyncEnabled = autoSync;
+      this.account = state.account;
+      this.authenticated = state.authenticated;
+      this.showAuthForm = !state.authenticated;
+      this.email = state.account?.email ?? '';
+      this.lastSyncAt = await settings.getLastSyncAt();
+      this.lastSyncStatus = await settings.getLastSyncStatus();
+      this.sessionReady = true;
+      this.reloadSiyuan();
+      this.loadLocalState();
+
+      // The persisted session determines the first frame. Network refresh follows it.
+      if (state.authenticated) {
+        const verified = await engine.restoreSession();
+        if (!this.mounted || read !== this.sessionRead || this.busy) { return; }
+        this.account = verified.account;
+        this.authenticated = verified.authenticated;
+        if (!verified.authenticated) { this.showAuthForm = true; }
+        if (verified.account !== undefined && !this.showAuthForm) { this.email = verified.account.email; }
+        this.recoveryHint = verified.tokenRecoveryError;
+        if (this.recoveryHint) {
+          this.statusMessage = this.recoveryHint;
+          this.statusTone = verified.authenticated ? 'warning' : 'danger';
+        }
+      }
+      await this.refreshBackgroundSyncStatus(this.authenticated);
+    } catch (error) {
+      if (!this.mounted || read !== this.sessionRead) { return; }
+      if (!this.sessionReady) {
+        this.sessionLoadFailed = true;
+        this.sessionReady = true;
+      } else {
+        this.statusMessage = '账号状态暂时无法刷新，请稍后重试。';
+        this.statusTone = 'warning';
       }
     }
-    const savedServer = await HttpSettingsStore.shared().getServerUrl();
-    if (savedServer.length > 0) {
-      this.serverUrl = savedServer;
-    }
-    this.autoSyncEnabled = await HttpSettingsStore.shared().getAutoSyncEnabled();
-    const state = await SyncEngine.shared().restoreSession();
-    this.account = state.account;
-    this.authenticated = state.authenticated;
-    this.showAuthForm = !state.authenticated;
-    this.recoveryHint = state.tokenRecoveryError;
-    if (state.account !== undefined) {
-      this.email = state.account.email;
-      this.lastRevision = state.account.revision;
-    }
-    if (state.tokenRecoveryError.length > 0) {
-      this.statusMessage = state.tokenRecoveryError;
-      this.statusTone = state.authenticated ? 'warning' : 'danger';
-    } else if (state.authenticated) {
-      this.statusMessage = '账号已恢复，可手动同步或按自动同步设置执行。';
-      this.statusTone = 'success';
-    }
-    await this.refreshBackgroundSyncStatus(state.authenticated);
-    await this.loadLocalState();
   }
 
   private async refreshBackgroundSyncStatus(authenticated: boolean): Promise<void> {
@@ -200,7 +238,8 @@ export struct SyncSettingsPage {
       const repository = TaskRepository.shared();
       this.conflicts = await repository.getConflictedTasks();
       this.tags = await repository.getTags();
-      this.lastRevision = await HttpSettingsStore.shared().getLastRevision();
+      this.lastSyncAt = await HttpSettingsStore.shared().getLastSyncAt();
+      this.lastSyncStatus = await HttpSettingsStore.shared().getLastSyncStatus();
     } catch (error) {
       this.statusMessage = '本地同步状态读取失败，请重试。';
       this.statusTone = 'danger';
@@ -234,6 +273,16 @@ export struct SyncSettingsPage {
       return qhColors(this.dark).highRed;
     }
     return qhColors(this.dark).mutedStrong;
+  }
+
+  private syncSummaryText(): string {
+    if (this.statusMessage.length > 0) {
+      return this.statusMessage;
+    }
+    if (this.lastSyncStatus.length > 0) {
+      return this.lastSyncStatus;
+    }
+    return this.lastSyncAt > 0 ? '同步已完成' : '尚未同步';
   }
 
   private setBackupStatus(message: string, tone: string): void {
@@ -275,13 +324,7 @@ export struct SyncSettingsPage {
     this.setBackupStatus('正在生成 JSON 备份…', 'muted');
     try {
       const repository = TaskRepository.shared();
-      const snapshot = new BackupSnapshot(
-        await repository.getAllTasks(true),
-        await repository.getCategories(),
-        await repository.getProjects(),
-        await repository.getTags(),
-        await repository.getTaskFilters(true)
-      );
+      const snapshot = await repository.backupSnapshot();
       const json = encodeTaskBackup(snapshot);
       const result = await exportBackupFile(context, json, backupFileName());
       this.applyExportResult(result, snapshot);
@@ -400,6 +443,7 @@ export struct SyncSettingsPage {
     if (errors.hasError()) {
       return;
     }
+    this.sessionRead += 1;
     this.busy = true;
     this.statusMessage = this.formMode === AuthFormMode.register
       ? '正在注册并准备同步…'
@@ -418,6 +462,12 @@ export struct SyncSettingsPage {
         this.statusTone = 'warning';
         return;
       }
+      if (result.requiresFirstLoginMerge) {
+        this.firstLoginMergeOpen = true;
+        this.statusMessage = result.message;
+        this.statusTone = 'warning';
+        return;
+      }
       this.applyAuthResult(result);
     } catch (error) {
       this.showError(error);
@@ -432,6 +482,7 @@ export struct SyncSettingsPage {
     if (input === undefined || this.busy) {
       return;
     }
+    this.sessionRead += 1;
     this.busy = true;
     this.statusMessage = '正在同步旧账号并切换…';
     this.statusTone = 'primary';
@@ -450,6 +501,41 @@ export struct SyncSettingsPage {
     }
   }
 
+  private async confirmFirstLoginMerge(mergeLocal: boolean): Promise<void> {
+    if (this.busy) {
+      return;
+    }
+    this.firstLoginMergeOpen = false;
+    this.busy = true;
+    this.statusMessage = mergeLocal
+      ? '正在合并本机任务…'
+      : '正在使用账号云端数据…';
+    this.statusTone = 'primary';
+    try {
+      const result = await SyncEngine.shared().resolveFirstLoginMerge(mergeLocal);
+      this.applyAuthResult(result);
+    } catch (error) {
+      this.firstLoginMergeOpen = true;
+      this.showError(error);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private async cancelFirstLoginMerge(): Promise<void> {
+    if (this.busy) {
+      return;
+    }
+    this.firstLoginMergeOpen = false;
+    this.pendingAuthInput = undefined;
+    this.statusMessage = '已取消登录，本机任务未改变。';
+    this.statusTone = 'muted';
+    try {
+      await SyncEngine.shared().cancelFirstLoginMerge();
+    } catch (_) {
+    }
+  }
+
   private applyAuthResult(result: AuthOperationResult): void {
     this.password = '';
     this.authenticated = true;
@@ -458,6 +544,7 @@ export struct SyncSettingsPage {
     this.statusMessage = result.outcome.message;
     this.statusTone = this.toneForStatus(result.outcome.status);
     this.refreshAccount();
+    this.reloadSiyuan();
     this.refreshBackgroundSyncStatus(true);
     this.loadLocalState();
   }
@@ -489,7 +576,6 @@ export struct SyncSettingsPage {
       const outcome = await SyncEngine.shared().syncNow(false);
       this.statusMessage = outcome.message;
       this.statusTone = this.toneForStatus(outcome.status);
-      this.lastRevision = outcome.revision;
       if (outcome.authExpired) {
         this.authenticated = false;
         this.showAuthForm = true;
@@ -508,6 +594,7 @@ export struct SyncSettingsPage {
     if (this.busy) {
       return;
     }
+    this.sessionRead += 1;
     this.busy = true;
     this.statusMessage = '正在同步并退出…';
     this.statusTone = 'primary';
@@ -521,6 +608,7 @@ export struct SyncSettingsPage {
       this.conflicts = [];
       this.statusMessage = result.outcome.message;
       this.statusTone = 'success';
+      this.reloadSiyuan();
       this.refreshBackgroundSyncStatus(false);
     } catch (error) {
       this.showError(error);
@@ -529,28 +617,18 @@ export struct SyncSettingsPage {
     }
   }
 
-  private requestConflictResolution(taskId: string, keepLocal: boolean): void {
-    this.conflictTaskId = taskId;
-    this.conflictKeepLocal = keepLocal;
-    this.conflictActionOpen = true;
-  }
-
-  private async applyConflictResolution(): Promise<void> {
-    this.conflictActionOpen = false;
-    if (this.busy || this.conflictTaskId.length === 0) {
-      return;
-    }
+  private async requestConflictResolution(taskId: string, keepLocal: boolean): Promise<void> {
+    if (this.busy) { return; }
     this.busy = true;
-    this.statusMessage = this.conflictKeepLocal ? '正在保留本机版本…' : '正在采用远端版本…';
+    this.statusMessage = keepLocal ? '正在保留本机版本…' : '正在采用远端版本…';
     this.statusTone = 'primary';
     try {
       const outcome = await SyncEngine.shared().resolveConflict(
-        this.conflictTaskId,
-        this.conflictKeepLocal
+        taskId,
+        keepLocal
       );
       this.statusMessage = outcome.message;
       this.statusTone = this.toneForStatus(outcome.status);
-      this.conflictTaskId = '';
       await this.loadLocalState();
     } catch (error) {
       this.showError(error);
@@ -603,177 +681,112 @@ export struct SyncSettingsPage {
     }
   }
 
-  @Builder
-  settingsSectionTitle(title: string) {
-    Text(title)
-      .width('100%')
-      .padding({ left: QhSpacing.xxs, top: QhSpacing.sm, bottom: 3 })
-      .fontSize(QhType.labelLargeSize)
-      .fontWeight(QhWeights.medium)
-      .fontColor(qhColors(this.dark).mutedStrong)
+  private serverHost(): string {
+    return this.serverUrl
+      .replace(/^https?:\/\//i, '')
+      .split('/')[0];
   }
 
   @Builder
-  statusCard() {
-    Column({ space: QhSpacing.sm }) {
-      Row({ space: QhSpacing.sm }) {
-        Stack({ alignContent: Alignment.Center }) {
-          Row()
-            .width(42)
-            .height(42)
-            .borderRadius(14)
-            .backgroundColor(this.statusTone === 'danger'
-              ? qhColors(this.dark).redSoft
-              : qhColors(this.dark).primarySoft)
-          QhIcon({
-            name: this.busy ? 'refresh' : 'cloud_sync',
-            color: this.statusColor(),
-            iconSize: 23
-          })
-        }
-        Column({ space: 2 }) {
-          Text(this.busy ? '同步进行中' : (this.authenticated ? '清辉服务器已连接' : '尚未登录'))
-            .width('100%')
-            .fontSize(QhType.titleMediumSize)
-            .fontWeight(QhWeights.semibold)
-            .fontColor(qhColors(this.dark).ink)
-          Text(this.statusMessage.length > 0
-            ? this.statusMessage
-            : '登录后可手动同步；自动同步由本页开关控制。')
-            .width('100%')
-            .fontSize(QhType.bodySmallSize)
-            .fontColor(this.statusColor())
-            .lineHeight(QhType.bodySmallLine)
-        }
-        .layoutWeight(1)
-        .alignItems(HorizontalAlign.Start)
-      }
-      .width('100%')
-      if (this.recoveryHint.length > 0) {
-        Text(this.recoveryHint)
-          .width('100%')
-          .fontSize(QhType.bodySmallSize)
+  accountAutoSyncRow() {
+    Row({ space: QhSpacing.sm }) {
+      Column({ space: 2 }) {
+        Text('自动同步').fontSize(QhType.bodyMediumSize).fontWeight(QhWeights.semibold)
+          .fontColor(qhColors(this.dark).ink)
+        Text('启动、任务变更和后台联网时同步').fontSize(QhType.labelMediumSize)
           .fontColor(qhColors(this.dark).mutedStrong)
-      }
+      }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+      QhSwitch({
+        checked: this.autoSyncEnabled,
+        dark: this.dark,
+        isEnabled: !this.busy && !this.autoSyncBusy,
+        onCheckedChange: (enabled: boolean) => { this.changeAutoSync(enabled); }
+      })
+    }.width('100%')
+  }
+
+  @Builder
+  syncStatus() {
+    if (this.busy) {
       Row({ space: QhSpacing.xs }) {
-        Text(`同步游标 revision ${this.lastRevision}`)
-          .layoutWeight(1)
-          .fontSize(QhType.labelMediumSize)
-          .fontColor(qhColors(this.dark).muted)
-        if (this.authenticated) {
-          QhTextButton({
-            label: this.busy ? '同步中' : '立即同步',
-            dark: this.dark,
-            isEnabled: !this.busy,
-            onTap: () => {
-              this.manualSync();
-            }
-          })
+        QhIcon({ name: 'refresh', color: qhColors(this.dark).primary, iconSize: 18 })
+        Text(this.statusMessage || '正在同步任务与元数据…')
+          .fontSize(QhType.bodySmallSize)
+          .fontColor(qhColors(this.dark).primary)
+      }.width('100%')
+    } else if (this.syncSummaryText() !== '尚未同步') {
+      Text(this.syncSummaryText())
+        .width('100%')
+        .fontSize(QhType.bodySmallSize)
+        .lineHeight(QhType.bodySmallLine)
+        .fontColor(this.statusColor())
+    } else {
+      Text('尚未同步')
+        .width('100%')
+        .fontSize(QhType.bodySmallSize)
+        .fontColor(qhColors(this.dark).muted)
+    }
+    if (this.recoveryHint.length > 0) {
+      Text(this.recoveryHint).width('100%').fontSize(QhType.bodySmallSize)
+        .fontColor(qhColors(this.dark).mutedStrong)
+    }
+  }
+
+  @Builder
+  accountArea() {
+    Column({ space: qhRole('account', 'card').gap }) {
+      ForEach(qhOrder('account'), (slot: string) => {
+        if (slot === 'account') {
+          this.accountSlot()
+        } else if (slot === 'server') {
+          this.accountServer()
         } else {
-          QhTextButton({
-            label: '登录',
-            dark: this.dark,
-            onTap: () => {
-              this.openLoginForm();
-            }
-          })
+          this.syncStatus()
         }
-      }
-      .width('100%')
-      QhDivider({ dark: this.dark })
-      Row({ space: QhSpacing.sm }) {
-        Column({ space: 2 }) {
-          Text('自动同步')
-            .width('100%')
-            .fontSize(QhType.titleSmallSize)
-            .fontWeight(QhWeights.medium)
-            .fontColor(qhColors(this.dark).ink)
-          Text('登录后使用系统延迟任务，每 2 小时最早尝试一次，不保证准时。')
-            .width('100%')
-            .fontSize(QhType.bodySmallSize)
-            .lineHeight(QhType.bodySmallLine)
-            .fontColor(qhColors(this.dark).mutedStrong)
-          if (this.backgroundSyncStatus.length > 0) {
-            Text(this.backgroundSyncStatus)
-              .width('100%')
-              .fontSize(QhType.labelMediumSize)
-              .lineHeight(QhType.labelMediumLine)
-              .fontColor(qhColors(this.dark).muted)
-          }
-        }
-        .layoutWeight(1)
-        .alignItems(HorizontalAlign.Start)
-        QhSwitch({
-          checked: this.autoSyncEnabled,
-          dark: this.dark,
-          isEnabled: this.authenticated && !this.busy && !this.autoSyncBusy,
-          onCheckedChange: (enabled: boolean) => {
-            this.changeAutoSync(enabled);
-          }
-        })
-      }
-      .width('100%')
-      .accessibilityText('自动同步')
+      }, (slot: string) => slot)
     }
     .width('100%')
-    .padding(QhSpacing.md)
-    .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(QhRadius.lg)
+  }
+
+  @Builder
+  accountSlot() {
+    if (this.account !== undefined && !this.showAuthForm) {
+      this.accountCard()
+    } else {
+      this.authForm()
+    }
   }
 
   @Builder
   accountCard() {
-    if (this.account !== undefined) {
-      Column({ space: QhSpacing.sm }) {
-        Row({ space: QhSpacing.sm }) {
-          Stack({ alignContent: Alignment.Center }) {
-            Row()
-              .width(42)
-              .height(42)
-              .borderRadius(21)
-              .backgroundColor(qhColors(this.dark).primarySoft)
-            Text(this.account.displayName.length > 0
-              ? this.account.displayName.substring(0, 1).toUpperCase()
-              : 'Q')
-              .fontSize(QhType.titleMediumSize)
-              .fontWeight(QhWeights.bold)
-              .fontColor(qhColors(this.dark).primary)
-          }
+    if (this.account !== undefined && !this.showAuthForm) {
+      Column({ space: QhSpacing.xs }) {
+        QhSettingsSurface({ page: 'account', dark: this.dark }) {
           Column({ space: 2 }) {
             Text(this.account.displayName.length > 0 ? this.account.displayName : '清辉账号')
               .width('100%')
-              .fontSize(QhType.titleSmallSize)
               .fontWeight(QhWeights.semibold)
               .fontColor(qhColors(this.dark).ink)
             Text(this.account.email)
               .width('100%')
               .fontSize(QhType.bodySmallSize)
               .fontColor(qhColors(this.dark).mutedStrong)
-            Text(this.account.workspaceName.length > 0
-              ? this.account.workspaceName
-              : this.account.workspaceId)
+            Text(`工作区：${this.account.workspaceName.length > 0
+              ? this.account.workspaceName : this.account.workspaceId}`)
               .width('100%')
-              .fontSize(QhType.labelMediumSize)
-              .fontColor(qhColors(this.dark).muted)
+              .fontSize(QhType.bodySmallSize)
+              .fontColor(qhColors(this.dark).mutedStrong)
           }
-          .layoutWeight(1)
+          .width('100%')
+          .padding(14)
           .alignItems(HorizontalAlign.Start)
         }
-        .width('100%')
-        QhDivider({ dark: this.dark })
         Row({ space: QhSpacing.xs }) {
           QhTextButton({
-            label: this.showAuthForm ? '收起登录表单' : '切换账号',
+            label: '切换账号',
             dark: this.dark,
-            onTap: () => {
-              if (this.showAuthForm) {
-                this.showAuthForm = false;
-              } else {
-                this.openSwitchForm();
-              }
-            }
+            onTap: () => { this.openSwitchForm(); }
           })
-          Blank()
           QhTextButton({
             label: '退出登录',
             tone: 'danger',
@@ -787,56 +800,79 @@ export struct SyncSettingsPage {
         .width('100%')
       }
       .width('100%')
-      .padding(QhSpacing.md)
-      .backgroundColor(qhColors(this.dark).surface)
-      .borderRadius(QhRadius.lg)
+    }
+  }
+
+  @Builder
+  accountServer() {
+    if (this.account !== undefined && !this.showAuthForm) {
+      QhSettingsSurface({ page: 'account', dark: this.dark }) {
+        Column({ space: QhSpacing.xs }) {
+          Text('服务器').width('100%').fontWeight(QhWeights.semibold)
+            .fontColor(qhColors(this.dark).ink)
+          Text(this.serverHost() || this.serverUrl).width('100%').fontSize(QhType.bodyMediumSize)
+            .fontColor(qhColors(this.dark).mutedStrong)
+          this.accountAutoSyncRow()
+        }
+        .width('100%')
+        .padding(14)
+        .alignItems(HorizontalAlign.Start)
+      }
+    } else {
+      QhTextField({
+        value: this.serverUrl,
+        label: '服务器地址',
+        labelInside: true,
+        placeholder: 'https://tasks.example.com',
+        helper: this.formErrors.serverUrl,
+        isError: this.formErrors.serverUrl.length > 0,
+        dark: this.dark,
+        isEnabled: !this.busy,
+        inputType: InputType.URL,
+        onValueChange: (value: string) => {
+          this.serverUrl = value;
+        }
+      })
     }
   }
 
   @Builder
   authForm() {
     if (this.showAuthForm) {
-      Column({ space: QhSpacing.md }) {
-        Column({ space: QhSpacing.xs }) {
-          Text(this.account === undefined ? '连接清辉服务器' : '登录其他账号')
-            .width('100%')
-            .fontSize(QhType.titleMediumSize)
-            .fontWeight(QhWeights.semibold)
-            .fontColor(qhColors(this.dark).ink)
-          Text('会话令牌写入系统安全存储，不写入普通偏好设置，也不会出现在日志中。')
-            .width('100%')
-            .fontSize(QhType.bodySmallSize)
-            .fontColor(qhColors(this.dark).muted)
+      Column({ space: QhSpacing.sm }) {
+        Row({ space: QhSpacing.xs }) {
+          QhChip({
+            label: '登录',
+            selected: this.formMode === AuthFormMode.login,
+            dark: this.dark,
+            onTap: () => { this.changeMode(0); }
+          })
+          QhChip({
+            label: '注册',
+            selected: this.formMode === AuthFormMode.register,
+            dark: this.dark,
+            onTap: () => { this.changeMode(1); }
+          })
         }
-        .width('100%')
-        .alignItems(HorizontalAlign.Start)
-        QhSegmented({
-          labels: ['登录', '注册'],
-          selected: this.modeIndex(),
-          dark: this.dark,
-          onSelect: (index: number) => {
-            this.changeMode(index);
-          }
-        })
-        QhTextField({
-          value: this.serverUrl,
-          label: '服务器地址',
-          placeholder: 'https://tasks.example.com',
-          helper: this.formErrors.serverUrl.length > 0
-            ? this.formErrors.serverUrl
-            : '只接受 http:// 或 https:// 地址',
-          isError: this.formErrors.serverUrl.length > 0,
-          dark: this.dark,
-          isEnabled: !this.busy,
-          inputType: InputType.URL,
-          onValueChange: (value: string) => {
-            this.serverUrl = value;
-          }
-        })
+        if (this.formMode === AuthFormMode.register) {
+          QhTextField({
+            value: this.displayName,
+            label: '显示名称',
+            labelInside: true,
+            helper: this.formErrors.displayName,
+            isError: this.formErrors.displayName.length > 0,
+            dark: this.dark,
+            isEnabled: !this.busy,
+            maxLength: 80,
+            onValueChange: (value: string) => {
+              this.displayName = value;
+            }
+          })
+        }
         QhTextField({
           value: this.email,
           label: '邮箱',
-          placeholder: 'name@example.com',
+          labelInside: true,
           helper: this.formErrors.email,
           isError: this.formErrors.email.length > 0,
           dark: this.dark,
@@ -850,8 +886,8 @@ export struct SyncSettingsPage {
         QhTextField({
           value: this.password,
           label: '密码',
-          placeholder: '至少 8 字节，最多 72 字节',
-          helper: this.formErrors.password,
+          labelInside: true,
+          helper: this.formErrors.password.length > 0 ? this.formErrors.password : '至少 8 个字符',
           isError: this.formErrors.password.length > 0,
           dark: this.dark,
           isEnabled: !this.busy,
@@ -861,93 +897,44 @@ export struct SyncSettingsPage {
             this.password = value;
           }
         })
-        if (this.formMode === AuthFormMode.register) {
-          QhTextField({
-            value: this.displayName,
-            label: '显示名称',
-            placeholder: '例如：小林',
-            helper: this.formErrors.displayName,
-            isError: this.formErrors.displayName.length > 0,
-            dark: this.dark,
-            isEnabled: !this.busy,
-            maxLength: 80,
-            onValueChange: (value: string) => {
-              this.displayName = value;
-            }
-          })
+        if (this.authenticated) {
+          Row() {
+            QhTextButton({
+              label: '取消切换',
+              dark: this.dark,
+              onTap: () => { this.showAuthForm = false; }
+            })
+          }.width('100%')
         }
-        QhButton({
-          label: this.busy
-            ? '请稍候'
-            : (this.formMode === AuthFormMode.register ? '注册并同步' : '登录并同步'),
-          tone: 'primary',
-          dark: this.dark,
-          isEnabled: !this.busy,
-          loading: this.busy,
-          stretch: true,
-          onTap: () => {
-            this.submitAuth(false);
-          }
-        })
       }
       .width('100%')
-      .padding(QhSpacing.md)
-      .backgroundColor(qhColors(this.dark).surface)
-      .borderRadius(QhRadius.lg)
     }
   }
 
   @Builder
   backupSection() {
-    Column({ space: QhSpacing.sm }) {
-      Row({ space: QhSpacing.sm }) {
-        Stack({ alignContent: Alignment.Center }) {
-          Row()
-            .width(34)
-            .height(34)
-            .borderRadius(11)
-            .backgroundColor(qhColors(this.dark).primarySoft)
-          QhIcon({
-            name: 'system_update',
-            color: qhColors(this.dark).primary,
-            iconSize: 19
-          })
-        }
-        .width(34)
-        .height(34)
-        Column({ space: 1 }) {
-          Text('本地 JSON 备份')
-            .width('100%')
-            .fontSize(QhType.titleSmallSize)
-            .fontWeight(QhWeights.medium)
-            .fontColor(qhColors(this.dark).ink)
-          Text('任务、重复实例、提醒、检查项、标签、分类、清单和筛选器')
-            .width('100%')
-            .fontSize(QhType.bodySmallSize)
-            .lineHeight(QhType.bodySmallLine)
-            .fontColor(qhColors(this.dark).mutedStrong)
-        }
-        .layoutWeight(1)
-        .alignItems(HorizontalAlign.Start)
-      }
-      .width('100%')
+    Column({ space: QhSpacing.xs }) {
+      QhDivider({ dark: this.dark })
+      Text('本地 JSON 备份').width('100%').fontSize(QhType.titleSmallSize)
+        .fontWeight(QhWeights.medium).fontColor(qhColors(this.dark).ink)
+      Text('备份任务、分类、项目及思源同步状态，不包含服务器地址和 Token。恢复时只添加本机没有的数据。')
+        .width('100%')
+        .fontSize(QhType.bodySmallSize)
+        .lineHeight(QhType.bodySmallLine)
+        .fontColor(qhColors(this.dark).muted)
       Row({ space: QhSpacing.xs }) {
-        QhButton({
+        QhTextButton({
           label: '导出备份',
-          tone: 'primary',
           dark: this.dark,
           isEnabled: !this.backupBusy,
-          loading: this.backupBusy && this.backupAction === 'export',
           onTap: () => {
             this.exportBackup();
           }
         })
-        QhButton({
+        QhTextButton({
           label: '导入备份',
-          tone: 'secondary',
           dark: this.dark,
           isEnabled: !this.backupBusy,
-          loading: this.backupBusy && this.backupAction === 'import',
           onTap: () => {
             this.chooseBackup();
           }
@@ -961,81 +948,12 @@ export struct SyncSettingsPage {
           .lineHeight(QhType.bodySmallLine)
           .fontColor(this.backupStatusColor())
       }
-      Text('导入只补入本机缺少的 ID，不覆盖已有数据；备份不包含服务器 Token 或密码。')
-        .width('100%')
-        .fontSize(QhType.labelMediumSize)
-        .lineHeight(QhType.labelMediumLine)
-        .fontColor(qhColors(this.dark).muted)
-    }
-    .width('100%')
-    .padding(QhSpacing.md)
-    .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(QhRadius.card)
-  }
-
-  @Builder
-  s3Row() {
-    Row({ space: QhSpacing.sm }) {
-      Stack({ alignContent: Alignment.Center }) {
-        Row()
-          .width(34)
-          .height(34)
-          .borderRadius(11)
-          .backgroundColor(qhColors(this.dark).primarySoft)
-        QhIcon({
-          name: 'folder_open',
-          color: qhColors(this.dark).primary,
-          iconSize: 19
-        })
-      }
-      .width(34)
-      .height(34)
-      Column({ space: 1 }) {
-        Text('S3 兼容存储')
-          .width('100%')
-          .fontSize(QhType.titleSmallSize)
-          .fontWeight(QhWeights.medium)
-          .fontColor(qhColors(this.dark).ink)
-        Text('对象存储配置与本地界面设置')
-          .width('100%')
-          .fontSize(QhType.bodySmallSize)
-          .fontColor(qhColors(this.dark).mutedStrong)
-      }
-      .layoutWeight(1)
-      .alignItems(HorizontalAlign.Start)
-      QhIcon({
-        name: 'chevron_right',
-        color: qhColors(this.dark).mutedStrong,
-        iconSize: 16
-      })
-    }
-    .width('100%')
-    .padding(QhSpacing.md)
-    .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(QhRadius.card)
-    .onClick(() => {
-      this.onOpenS3();
-    })
-    .accessibilityText('S3 兼容存储')
+    }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
   @Builder
   conflictSection() {
     Column({ space: QhSpacing.sm }) {
-      Row({ space: QhSpacing.xs }) {
-        Text('同步冲突')
-          .layoutWeight(1)
-          .fontSize(QhType.titleMediumSize)
-          .fontWeight(QhWeights.semibold)
-          .fontColor(qhColors(this.dark).ink)
-        Text(`${this.conflicts.length}`)
-          .fontSize(QhType.labelLargeSize)
-          .fontWeight(QhWeights.semibold)
-          .fontColor(this.conflicts.length > 0
-            ? qhColors(this.dark).highRed
-            : qhColors(this.dark).muted)
-      }
-      .width('100%')
       if (this.conflicts.length === 0) {
         QhEmptyState({
           dark: this.dark,
@@ -1082,16 +1000,14 @@ export struct SyncSettingsPage {
                     .fontSize(QhType.labelMediumSize)
                     .fontWeight(QhWeights.medium)
                     .fontColor(qhColors(this.dark).mutedStrong)
-                  Text(`本机：${row.localValue}`)
-                    .width('100%')
-                    .fontSize(QhType.bodySmallSize)
-                    .fontColor(qhColors(this.dark).ink)
-                    .maxLines(3)
-                  Text(`远端：${row.remoteValue}`)
-                    .width('100%')
-                    .fontSize(QhType.bodySmallSize)
-                    .fontColor(qhColors(this.dark).primary)
-                    .maxLines(3)
+                  ForEach(qhOrder('conflict'), (slot: string) => {
+                    Text(slot === 'device' ? `本机：${row.localValue}` : `远端：${row.remoteValue}`)
+                      .width('100%')
+                      .fontSize(QhType.bodySmallSize)
+                      .fontColor(slot === 'device' ? qhColors(this.dark).ink :
+                        qhRoleColors(this.dark, 'conflict', 'row').primary)
+                      .maxLines(3)
+                  }, (slot: string) => slot)
                 }
                 .width('100%')
                 .padding({ top: 6, bottom: 6 })
@@ -1123,7 +1039,7 @@ export struct SyncSettingsPage {
           .width('100%')
           .padding(QhSpacing.md)
           .backgroundColor(qhColors(this.dark).surface)
-          .borderRadius(QhRadius.lg)
+          .borderRadius(qhRole('conflict', 'card').radius)
         }, (task: Task) => task.id)
       }
     }
@@ -1132,9 +1048,32 @@ export struct SyncSettingsPage {
 
   @Builder
   dialogs() {
-    if (this.switchConfirmOpen) {
+    if (this.firstLoginMergeOpen) {
       QhDialog({
         dark: this.dark,
+        page: 'account',
+        title: '本机任务如何处理？',
+        body: '',
+        confirmLabel: '合并到账号',
+        cancelLabel: '仅使用云端',
+        confirmTone: 'primary',
+        cancelTone: 'dangerOutline',
+        onConfirm: () => {
+          this.confirmFirstLoginMerge(true);
+        },
+        onCancel: () => {
+          this.confirmFirstLoginMerge(false);
+        },
+        onDismiss: () => {
+          if (!this.busy) {
+            this.cancelFirstLoginMerge();
+          }
+        }
+      })
+    } else if (this.switchConfirmOpen) {
+      QhDialog({
+        dark: this.dark,
+        page: 'account',
         title: '切换清辉账号？',
         body: '切换前会先同步当前账号；只有同步成功且没有冲突时才会清理本机旧账号数据。失败会取消切换并保留数据。',
         confirmLabel: '同步并切换',
@@ -1150,6 +1089,7 @@ export struct SyncSettingsPage {
     } else if (this.logoutConfirmOpen) {
       QhDialog({
         dark: this.dark,
+        page: 'account',
         title: '退出并清理本机数据？',
         body: '会先同步当前账号；成功后退出会话并清理本机旧账号任务、筛选器和元数据。同步失败或仍有冲突时会取消退出。',
         confirmLabel: '同步并退出',
@@ -1161,26 +1101,10 @@ export struct SyncSettingsPage {
           this.confirmLogout();
         }
       })
-    } else if (this.conflictActionOpen) {
-      QhDialog({
-        dark: this.dark,
-        title: this.conflictKeepLocal ? '保留本机版本？' : '采用远端版本？',
-        body: this.conflictKeepLocal
-          ? '本机修改会保留，并以下一个服务器版本重新推送。'
-          : '本机未同步修改会被远端版本替换。操作后仍会继续同步。',
-        confirmLabel: this.conflictKeepLocal ? '保留本机' : '采用远端',
-        cancelLabel: '取消',
-        onCancel: () => {
-          this.conflictActionOpen = false;
-          this.conflictTaskId = '';
-        },
-        onConfirm: () => {
-          this.applyConflictResolution();
-        }
-      })
     } else if (this.backupConfirmOpen) {
       QhDialog({
         dark: this.dark,
+        page: 'backup',
         title: '合并导入备份？',
         body: this.pendingBackupSummary,
         confirmLabel: '合并恢复',
@@ -1196,102 +1120,191 @@ export struct SyncSettingsPage {
     }
   }
 
-  build() {
-    Stack({ alignContent: Alignment.Center }) {
-      Column() {
-        if (this.modal) {
-          Row({ space: QhSpacing.xs }) {
-            Text('同步与备份')
-              .layoutWeight(1)
-              .fontSize(QhType.titleLargeSize)
-              .lineHeight(QhType.titleLargeLine)
-              .fontWeight(QhWeights.bold)
-              .fontColor(qhColors(this.dark).ink)
-            QhIconButton({
-              icon: 'close',
-              label: '关闭同步与备份',
-              dark: this.dark,
-              onTap: () => {
-                this.onClose();
-              }
-            })
-          }
-          .width('100%')
-          .height(56)
-          .padding({ left: QhSpacing.md, right: QhSpacing.xs })
-          .alignItems(VerticalAlign.Center)
-          Row()
-            .width('100%')
-            .height(QhBorder.hairline)
-            .backgroundColor(qhColors(this.dark).line)
-        } else {
-          QhTopBar({
-            title: '同步与备份',
-            dark: this.dark,
-            showBack: true,
-            showSearch: false,
-            showMore: false,
-            boldTitle: true,
-            onBack: () => {
-              this.onClose();
-            }
-          })
-        }
-        Scroll() {
-          Column({ space: 10 }) {
-            this.settingsSectionTitle('服务器与同步')
-            this.statusCard()
-            this.accountCard()
-            this.authForm()
-            this.settingsSectionTitle('冲突与备份')
-            this.conflictSection()
-            this.backupSection()
-            this.s3Row()
-            this.settingsSectionTitle('离线保护')
-            Column({ space: QhSpacing.xs }) {
-              Text('任务保存始终先写入本机。同步失败、网络超时或会话失效都不会删除本地任务；冲突必须由你选择保留本机或采用远端。')
-                .width('100%')
-                .fontSize(QhType.bodySmallSize)
-                .fontColor(qhColors(this.dark).muted)
-                .lineHeight(QhType.bodySmallLine)
-            }
-            .width('100%')
-            .padding(QhSpacing.md)
-            .backgroundColor(qhColors(this.dark).surface)
-            .borderRadius(QhRadius.card)
-          }
-          .width('100%')
-          .padding({
-            left: QhSpacing.md,
-            right: QhSpacing.md,
-            top: QhSpacing.xs,
-            bottom: QhSpacing.xxl
-          })
-          .alignItems(HorizontalAlign.Start)
-        }
-        .layoutWeight(1)
-        .width('100%')
-        .align(Alignment.TopStart)
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
-      }
-      .width('100%')
-      .height('100%')
-      .backgroundColor(this.modal
-        ? qhColors(this.dark).surface
-        : qhColors(this.dark).canvas)
-      if (this.switchConfirmOpen || this.logoutConfirmOpen ||
-        this.conflictActionOpen || this.backupConfirmOpen) {
-        Column()
-          .width('100%')
-          .height('100%')
-          .backgroundColor(qhColors(this.dark).scrim)
-          .onClick(() => {
-          })
-        this.dialogs()
-      }
+  private closeSection(): void {
+    if (this.section === this.entry) { this.onClose(); } else { this.section = this.entry; }
+  }
+
+  private reloadSiyuan(): void {
+    const context = this.getUIContext().getHostContext();
+    if (this.entry === 'sync' && context !== undefined) { this.siyuan.load(context as common.UIAbilityContext); }
+  }
+
+  private async saveAndSync(): Promise<void> {
+    if (this.siyuan.address.trim()) {
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      if (!await this.siyuan.run(context, this.authenticated ? 'save' : 'sync')) { return; }
     }
-    .width('100%')
-    .height('100%')
+    if (this.authenticated) {
+      await this.manualSync();
+    } else if (!this.siyuan.address.trim()) {
+      this.statusTone = 'warning';
+      this.statusMessage = '请配置清辉服务器或思源连接后再同步。';
+    }
+  }
+
+  @Builder
+  providers() {
+    Text('清辉服务器').width('100%').fontSize(QhType.titleSmallSize)
+      .fontWeight(QhWeights.semibold).fontColor(qhColors(this.dark).ink)
+    Row({ space: QhSpacing.xs }) {
+      Text(this.authenticated ? '服务器已配置' : '尚未配置服务器')
+        .layoutWeight(1)
+        .fontSize(QhType.bodyMediumSize)
+        .fontColor(this.authenticated ? qhColors(this.dark).green : qhColors(this.dark).muted)
+      QhTextButton({
+        label: this.authenticated ? '管理' : '配置',
+        dark: this.dark,
+        onTap: () => { this.section = 'account'; }
+      })
+    }.width('100%')
+    if (this.authenticated) {
+      Row({ space: QhSpacing.sm }) {
+        Text('启动与任务变更时自动同步').layoutWeight(1)
+          .fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).ink)
+        QhSwitch({
+          checked: this.autoSyncEnabled,
+          dark: this.dark,
+          isEnabled: !this.busy && !this.autoSyncBusy,
+          onCheckedChange: (enabled: boolean) => { this.changeAutoSync(enabled); }
+        })
+      }.width('100%')
+    }
+    QhDivider({ dark: this.dark })
+    SiyuanConnectionFields({
+      connection: this.siyuan,
+      dark: this.dark,
+      showHelpButton: true,
+      showTestButton: false,
+      onHelp: () => { this.siyuanHelpOpen = true; }
+    })
+    QhTextButton({
+      label: '配置 S3 兼容存储同步',
+      dark: this.dark,
+      onTap: () => { this.section = 's3'; }
+    })
+    Row({ space: QhSpacing.sm }) {
+      Column({ space: 2 }) {
+        Text('自动同步').fontSize(QhType.bodyMediumSize).fontWeight(QhWeights.semibold)
+          .fontColor(qhColors(this.dark).ink)
+        Text('应用启动和本机任务变更时同步').fontSize(QhType.labelMediumSize)
+          .fontColor(qhColors(this.dark).mutedStrong)
+      }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+      QhSwitch({
+        checked: this.siyuan.autoSyncEnabled,
+        dark: this.dark,
+        isEnabled: !this.siyuan.busy,
+        onCheckedChange: (enabled: boolean) => {
+          this.siyuan.setAutoSync(
+            this.getUIContext().getHostContext() as common.UIAbilityContext,
+            enabled
+          );
+        }
+      })
+    }.width('100%')
+    Row() {
+      QhTextButton({
+        label: '测试连接',
+        dark: this.dark,
+        isEnabled: !this.siyuan.busy && this.siyuan.address.trim().length > 0,
+        onTap: () => {
+          this.siyuan.run(this.getUIContext().getHostContext() as common.UIAbilityContext, 'check');
+        }
+      })
+    }.width('100%')
+  }
+
+  @Builder
+  syncFields() {
+    ForEach(qhOrder('sync'), (slot: string) => {
+      if (slot === 'status') {
+        this.syncStatus()
+      } else if (slot === 'providers') {
+        this.providers()
+      } else {
+        QhAppearanceScope({ page: 'backup' }) { this.backupSection() }
+        if (this.conflicts.length > 0) {
+          QhTextButton({ label: `处理同步冲突（${this.conflicts.length}）`, dark: this.dark,
+            onTap: () => { this.section = 'conflicts'; } })
+        }
+      }
+    }, (slot: string) => slot)
+  }
+
+  @Builder
+  accountFields() {
+    QhAppearanceScope({ page: 'account' }) { this.accountArea() }
+  }
+
+  @Builder
+  accountContent() {
+    if (this.sessionReady) {
+      if (this.sessionLoadFailed) { this.sessionReadError() } else { this.accountFields() }
+    }
+  }
+
+  @Builder
+  syncContent() {
+    if (this.sessionReady) {
+      if (this.sessionLoadFailed) { this.sessionReadError() } else { this.syncFields() }
+    }
+  }
+
+  @Builder
+  sessionReadError() {
+    Text('账号与同步模块初始化失败，请重试。')
+      .width('100%').fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).highRed)
+  }
+
+  build() {
+    if (this.syncHelpOpen) {
+      QhDialog({
+        dark: this.dark,
+        page: 'sync',
+        title: '同步方式说明',
+        body: '登录清辉服务器后，同一账号的设备通过服务器同步。思源和 S3 仍可作备份。未配置清辉服务器时，可使用思源或 S3 同步。',
+        confirmLabel: '知道了',
+        cancelLabel: '',
+        onCancel: () => { this.syncHelpOpen = false; },
+        onConfirm: () => { this.syncHelpOpen = false; }
+      })
+    } else if (this.siyuanHelpOpen) {
+      QhDialog({
+        dark: this.dark,
+        page: 'sync',
+        title: '思源连接说明',
+        body: '通过 HTTPS 同步思源的提醒、清单和分类。API Token 在本机加密保存。',
+        confirmLabel: '知道了',
+        cancelLabel: '',
+        onCancel: () => { this.siyuanHelpOpen = false; },
+        onConfirm: () => { this.siyuanHelpOpen = false; }
+      })
+    } else if (this.firstLoginMergeOpen || this.switchConfirmOpen || this.logoutConfirmOpen || this.backupConfirmOpen) {
+      this.dialogs()
+    } else if (this.section === 's3') {
+      S3SettingsPage({ dark: this.dark, onClose: () => { this.closeSection(); } })
+    } else if (this.section === 'account') {
+      QhFormHost({ presentation: 'dialog', page: 'account', title: '清辉服务器', dark: this.dark, ready: this.sessionReady,
+        primaryLabel: this.sessionLoadFailed ? '重试' : this.showAuthForm ? (this.formMode === AuthFormMode.register ? '注册并同步' : '登录并同步') : '完成',
+        primaryEnabled: this.sessionReady && (this.sessionLoadFailed || (!this.busy &&
+          (!this.showAuthForm || !validateAuthForm(this.formMode, this.formInput()).hasError()))),
+        secondaryLabel: '取消', onPrimary: () => {
+          if (this.sessionLoadFailed) { this.initialize(); }
+          else if (this.showAuthForm) { this.submitAuth(); } else { this.closeSection(); }
+        }, onDismiss: () => { this.closeSection(); }, body: () => { this.accountContent() } })
+    } else if (this.section === 'conflicts') {
+      QhFormHost({ presentation: 'dialog', page: 'conflict', title: `同步冲突（${this.conflicts.length}）`, dark: this.dark,
+        primaryLabel: '完成', secondaryLabel: '', onPrimary: () => { this.closeSection(); }, onDismiss: () => { this.closeSection(); },
+        body: () => { this.conflictSection() } })
+    } else if (this.section === 'sync') {
+      QhFormHost({ presentation: 'dialog', page: 'sync',
+        title: QhInteractionRules.settingsHomeLabel('sync'), dark: this.dark,
+        titleActionIcon: 'info', titleActionLabel: '同步方式说明',
+        onTitleAction: () => { this.syncHelpOpen = true; },
+        ready: this.sessionReady, secondaryLabel: '关闭',
+        primaryLabel: this.sessionLoadFailed ? '重试' : this.busy || this.siyuan.busy ? '同步中…' : '保存并同步',
+        primaryEnabled: this.sessionReady && (this.sessionLoadFailed || (!this.busy && !this.siyuan.busy)),
+        onPrimary: () => { if (this.sessionLoadFailed) { this.initialize(); } else { this.saveAndSync(); } },
+        onDismiss: () => { this.closeSection(); }, body: () => { this.syncContent() } })
+    }
   }
 }

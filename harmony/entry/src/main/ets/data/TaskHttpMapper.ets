@@ -1,5 +1,8 @@
+import { cloneTask } from './TaskLogic';
+import { canonicalBoardColumn } from './TaskBoardLogic';
+import { isValidIsoDate } from './RepeatProjection';
 import { ChecklistItem, decodeChecklistItems, decodeReminderTimes, encodeChecklistItems, encodeReminderTimes } from './TaskJson';
-import { Task, TaskCategory, TaskTag } from './TaskModels';
+import { normalizeTaskSortOrder, Task, TaskCategory, TaskTag } from './TaskModels';
 import {
   ChecklistApiJson,
   MetadataCategoryJson,
@@ -130,13 +133,18 @@ export function taskToApiJson(task: Task, tags: TaskTag[], deviceId: string): Ta
     pinned: task.pinned,
     status: task.completed ? 'completed' : 'open',
     completed: task.completed,
+    completedAt: task.completed && task.completedAt > 0 ? isoFromMillis(task.completedAt) : undefined,
     dueDate: task.scheduleDate.length > 0 ? task.scheduleDate : null,
     dueTime: task.scheduleTime.length > 0 ? task.scheduleTime : null,
     endDate: task.endDate.length > 0 ? task.endDate : null,
     endTime: task.endTime.length > 0 ? task.endTime : null,
+    deadlineDate: task.deadlineDate.length > 0 ? task.deadlineDate : null,
     allDay: task.scheduleTime.length === 0,
+    sortOrder: normalizeTaskSortOrder(task.sortOrder),
+    sortOrderExplicit: true,
+    createdAt: task.createdAt > 0 ? new Date(task.createdAt).toISOString() : undefined,
     updatedAt: isoFromMillis(task.updatedAt),
-    deletedAt: task.deleted ? isoFromMillis(task.updatedAt) : null,
+    deletedAt: task.deleted ? isoFromMillis(task.deletedAt > 0 ? task.deletedAt : task.updatedAt) : null,
     version: task.version,
     updatedBy: deviceId,
     repeat: safeRepeatObject(task.repeatJson),
@@ -160,6 +168,23 @@ export function taskFromApiJson(
   if (id.length === 0 || title.length === 0) {
     return undefined;
   }
+  const deleted = typeof dto.deletedAt === 'string' && dto.deletedAt.length > 0;
+  if (deleted && dto.title === undefined && existing !== undefined) {
+    const task = cloneTask(existing);
+    task.version = Math.max(1, cleanNumber(dto.version, existing.serverVersion));
+    task.serverVersion = task.version;
+    task.serverRevision = Math.max(0, serverRevision);
+    task.updatedAt = millisFromIso(dto.updatedAt, now);
+    task.updatedBy = cleanString(dto.updatedBy, '');
+    task.deleted = true;
+    task.createdAt = millisFromIso(dto.createdAt, existing.createdAt);
+    task.deletedAt = millisFromIso(dto.deletedAt, task.updatedAt);
+    task.serverDeleted = true;
+    task.dirty = false;
+    task.restoreJson = '';
+    task.conflictJson = '';
+    return task;
+  }
   const task = new Task(
     id,
     title.substring(0, MAX_TITLE_LENGTH),
@@ -170,11 +195,18 @@ export function taskFromApiJson(
     cleanString(dto.dueTime, ''),
     normalizedPriority(dto.priority)
   );
+  task.createdAt = millisFromIso(dto.createdAt, existing?.createdAt ?? 0);
   task.tagIds = normalizedTagIds(dto, tags);
   task.endDate = cleanString(dto.endDate, '');
   task.endTime = cleanString(dto.endTime, '');
+  const deadline = dto.deadlineDate;
+  task.deadlineDate = deadline === null ? '' :
+    (typeof deadline === 'string' && isValidIsoDate(deadline) ? deadline : existing?.deadlineDate ?? '');
   task.url = cleanString(dto.url, '');
   task.completed = dto.completed === true || dto.status === 'completed';
+  task.completedAt = task.completed
+    ? millisFromIso(dto.completedAt, dto.completedAt === undefined && existing?.completed === true ? existing.completedAt : 0)
+    : 0;
   task.pinned = dto.pinned === true;
   task.parentId = cleanString(dto.parentId, '');
   task.checklistJson = dto.checklistItems === undefined
@@ -191,14 +223,18 @@ export function taskFromApiJson(
       .filter((time: string) => typeof time === 'string' && /^\d{2}:\d{2}$/.test(time))
       .slice(0, 32));
   task.repeatJson = dto.repeat === undefined || dto.repeat === null ? '' : JSON.stringify(dto.repeat);
-  task.kanbanStatus = cleanString(dto.kanbanColumnId, '');
+  task.kanbanStatus = canonicalBoardColumn(cleanString(dto.kanbanColumnId, ''), task.projectId);
+  const retainedOrder = existing?.projectId === task.projectId ? existing.sortOrder : 0;
+  task.sortOrder = normalizeTaskSortOrder(dto.sortOrder ?? retainedOrder);
   task.version = Math.max(1, cleanNumber(dto.version, 1));
   task.serverVersion = task.version;
   task.serverRevision = Math.max(0, serverRevision);
   task.updatedBy = cleanString(dto.updatedBy, '');
   task.updatedAt = millisFromIso(dto.updatedAt, now);
   task.dirty = false;
-  task.deleted = dto.deletedAt !== undefined && dto.deletedAt !== null;
+  task.deleted = deleted;
+  task.deletedAt = task.deleted ? millisFromIso(dto.deletedAt, task.updatedAt) : 0;
+  task.serverDeleted = task.deleted;
   task.conflictJson = '';
   return task;
 }
@@ -237,13 +273,15 @@ export function remoteCategory(category: MetadataCategoryJson): TaskCategory | u
   if (id.length === 0 || name.length === 0) {
     return undefined;
   }
-  return new TaskCategory(
+  const result = new TaskCategory(
     id,
     name,
     cleanString(category.color, '#4FAF91'),
-    cleanString(category.icon, '☘️'),
+    typeof category.icon === 'string' ? category.icon : '',
     cleanNumber(category.updatedAt, Date.now())
   );
+  result.deletedAt = cleanNumber(category.deletedAt, 0);
+  return result;
 }
 
 export function filterFromRemote(filter: SavedFilterJson): SavedTaskFilter | undefined {

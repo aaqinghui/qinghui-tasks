@@ -44,6 +44,46 @@ export class CalendarMonthData {
   totalTasks: number = 0;
 }
 
+export class CalendarMonthProjectionCache {
+  private tasks: Task[] = [];
+  private today: string = '';
+  private hideCompleted: boolean = false;
+  private entries: Map<string, CalendarMonthData> = new Map();
+
+  get(tasks: Task[], month: string, today: string, hideCompleted: boolean = false): CalendarMonthData {
+    if (this.tasks !== tasks || this.today !== today || this.hideCompleted !== hideCompleted) {
+      this.tasks = tasks;
+      this.today = today;
+      this.hideCompleted = hideCompleted;
+      this.entries.clear();
+    }
+    const cached = this.entries.get(month);
+    if (cached !== undefined) {
+      this.entries.delete(month);
+      this.entries.set(month, cached);
+      return cached;
+    }
+    const projection = buildCalendarMonth(tasks, month, '', today, hideCompleted);
+    this.entries.set(month, projection);
+    if (this.entries.size > 7) {
+      const oldest = this.entries.keys().next();
+      if (!oldest.done) { this.entries.delete(oldest.value); }
+    }
+    return projection;
+  }
+}
+
+export function calendarMonthTasksOnDate(month: CalendarMonthData, date: string): Task[] {
+  for (const week of month.weeks) {
+    for (const cell of week.cells) {
+      if (cell.date === date) {
+        return cell.tasks;
+      }
+    }
+  }
+  return [];
+}
+
 export class MatrixGroupData {
   id: string;
   title: string;
@@ -118,8 +158,20 @@ export function shiftSelectedDateMonth(isoDate: string, delta: number): string {
 
 export function weekdayMondayFirst(isoDate: string): number {
   const date = new Date(`${isoDate}T12:00:00Z`);
-  const sundayFirst = date.getDay();
+  const sundayFirst = date.getUTCDay();
   return (sundayFirst + 6) % 7;
+}
+
+export const CALENDAR_MONTH_PAGE_COUNT: number = 9999 * 12;
+
+export function calendarMonthPageIndex(month: string): number {
+  const parts = parseMonth(month);
+  return parts === undefined ? 0 : (parts[0] - 1) * 12 + parts[1] - 1;
+}
+
+export function calendarMonthForPage(index: number): string {
+  const year = Math.floor(index / 12) + 1;
+  return `${year.toString().padStart(4, '0')}-${pad2(index % 12 + 1)}`;
 }
 
 export function buildMonthGridDates(month: string): string[] {

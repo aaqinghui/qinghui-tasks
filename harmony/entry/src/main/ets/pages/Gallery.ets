@@ -1,12 +1,15 @@
+import { QhModalBackdrop } from '../components/QhModalBackdrop';
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { window } from '@kit.ArkUI';
+import { uiAppearance, window } from '@kit.ArkUI';
 import { GalleryButtons, GalleryChips, GalleryFields, GallerySnackbar, GALLERY_TASKS,
   GalleryTask } from '../data/GalleryData';
 import { QhGallerySectionHeading } from '../components/GalleryChrome';
 import { QhEmptyState, QhGalleryTaskRow, QhSectionHeader } from '../components/QhBusiness';
 import { QhBottomSheet, QhDialog, QhSnackbar } from '../components/QhFeedback';
 import { QhIcon } from '../components/QhIcon';
+import { QhMenu } from '../components/QhMenu';
+import { ThemePalette } from '../data/AppPreferences';
 import { QH_ICON_NAMES, QH_ICON_SOURCE_COUNT } from '../data/QhIconNames';
 import { QhBottomBar, QhSegmented, QhTopBar } from '../components/QhNavigation';
 import { QhDatePickerDialog, QhTimePickerDialog } from '../components/QhPickers';
@@ -58,11 +61,23 @@ struct Gallery {
   @Local showSnackbar: boolean = false;
   @Local showDatePicker: boolean = false;
   @Local showTimePicker: boolean = false;
+  @Local menuPalette: string = ThemePalette.qinghui;
+  @Local menuLargeFont: boolean = false;
+  @Local menuManualSort: boolean = true;
+  @Local menuOpen: boolean = false;
   @Local sectionExpanded: boolean = true;
   @Local sectionCollapsedExpanded: boolean = false;
 
   aboutToAppear(): void {
     this.applySystemBars();
+  }
+
+  onPageShow(): void {
+    try {
+      this.menuLargeFont = uiAppearance.getFontScale() >= 1.4;
+    } catch (_) {
+      this.menuLargeFont = false;
+    }
   }
 
   private applySystemBars(): void {
@@ -452,15 +467,51 @@ struct Gallery {
   }
 
   @Builder
+  menuExample() {
+    QhMenu({
+      triggerId: 'qh-gallery-menu',
+      triggerLabel: '菜单示例',
+      dark: this.dark,
+      largeFont: this.menuLargeFont,
+      palette: this.menuPalette,
+      open: this.menuOpen,
+      onVisibilityChange: (visible: boolean) => {
+        this.menuOpen = visible;
+      },
+      items: [
+        { id: 'select', label: '多选任务', icon: 'checklist', action: () => { this.revealSnackbar(); } },
+        {
+          id: 'sort', label: '排序方式', icon: 'sort', value: this.menuManualSort ? '手动' : '日期',
+          sectionStart: true, opensSubmenu: true
+        }
+      ],
+      submenuTitle: '排序方式',
+      submenuItems: [
+        { id: 'date', label: '按日期', selected: !this.menuManualSort, action: () => { this.menuManualSort = false; } },
+        { id: 'manual', label: '手动排序', selected: this.menuManualSort, action: () => { this.menuManualSort = true; } },
+        { id: 'priority', label: '按优先级', enabled: false }
+      ]
+    })
+  }
+
+  @Builder
   navigationSection() {
     Column({ space: QhSpacing.sm }) {
       QhGallerySectionHeading({
         number: '04',
         title: '导航控件',
-        note: 'QhTopBar · QhSegmented · QhBottomBar',
+        note: 'QhTopBar · QhMenu · QhSegmented · QhBottomBar',
         dark: this.dark
       })
       Column({ space: QhSpacing.md }) {
+        QhSegmented({
+          labels: ['清辉蓝', '海松青'],
+          selected: this.menuPalette === ThemePalette.ocean ? 1 : 0,
+          dark: this.dark,
+          onSelect: (index: number) => {
+            this.menuPalette = index === 1 ? ThemePalette.ocean : ThemePalette.qinghui;
+          }
+        })
         Column() {
           QhTopBar({
             title: '任务',
@@ -468,13 +519,13 @@ struct Gallery {
             dark: this.dark,
             showBack: true,
             showSearch: true,
-            showMore: true,
+            showMore: false,
             onBack: () => {},
             onSearch: () => {
               this.revealSnackbar();
             },
-            onMore: () => {
-              this.showSheet = true;
+            trailingAction: () => {
+              this.menuExample();
             }
           })
         }
@@ -803,13 +854,6 @@ struct Gallery {
   @Builder
   dialogOverlay() {
     Stack({ alignContent: Alignment.Center }) {
-      Column()
-        .width('100%')
-        .height('100%')
-        .backgroundColor(qhColors(this.dark).scrim)
-        .onClick(() => {
-          this.showDialog = false;
-        })
       QhDialog({
         dark: this.dark,
         onCancel: () => {
@@ -828,13 +872,6 @@ struct Gallery {
   @Builder
   datePickerOverlay() {
     Stack({ alignContent: Alignment.Center }) {
-      Column()
-        .width('100%')
-        .height('100%')
-        .backgroundColor(qhColors(this.dark).scrim)
-        .onClick(() => {
-          this.showDatePicker = false;
-        })
       QhDatePickerDialog({
         dark: this.dark,
         onDismiss: () => {
@@ -852,13 +889,6 @@ struct Gallery {
   @Builder
   timePickerOverlay() {
     Stack({ alignContent: Alignment.Center }) {
-      Column()
-        .width('100%')
-        .height('100%')
-        .backgroundColor(qhColors(this.dark).scrim)
-        .onClick(() => {
-          this.showTimePicker = false;
-        })
       QhTimePickerDialog({
         dark: this.dark,
         onDismiss: () => {
@@ -875,14 +905,8 @@ struct Gallery {
 
   @Builder
   sheetOverlay() {
-    Column() {
-      Column()
-        .width('100%')
-        .layoutWeight(1)
-        .backgroundColor(qhColors(this.dark).scrim)
-        .onClick(() => {
-          this.showSheet = false;
-        })
+    Stack({ alignContent: Alignment.Bottom }) {
+      QhModalBackdrop({ dark: this.dark, onDismiss: () => { this.showSheet = false; } })
       QhBottomSheet({
         dark: this.dark,
         onClose: () => {

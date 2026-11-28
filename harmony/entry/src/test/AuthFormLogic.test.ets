@@ -5,6 +5,7 @@ import {
   AuthFormMode,
   apiBaseUrl,
   authErrorText,
+  firstLoginNeedsMergeChoice,
   isValidEmail,
   isValidPassword,
   isValidServerUrl,
@@ -50,6 +51,13 @@ export default function authFormLogicTest() {
       expect(loginErrors.displayName.length).assertEqual(0);
       const registerErrors = validateAuthForm(AuthFormMode.register, loginInput);
       expect(registerErrors.displayName.length > 0).assertTrue();
+    });
+
+    it('promptsFirstLoginMergeOnlyForExistingAccountsWithLocalTasks', 0, () => {
+      expect(firstLoginNeedsMergeChoice(AuthFormMode.login, false, 3)).assertTrue();
+      expect(firstLoginNeedsMergeChoice(AuthFormMode.register, false, 3)).assertFalse();
+      expect(firstLoginNeedsMergeChoice(AuthFormMode.login, false, 0)).assertFalse();
+      expect(firstLoginNeedsMergeChoice(AuthFormMode.login, true, 3)).assertFalse();
     });
 
     it('returnsActionableChineseErrors', 0, () => {

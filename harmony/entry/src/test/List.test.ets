@@ -1,3 +1,7 @@
+import sessionOwnerTest from './SessionOwner.test';
+import interactionRulesTest from './QhInteractionRules.test';
+import remoteBackupMergeTest from './RemoteBackupMerge.test';
+import androidParityTest from './AndroidParity.test';
 import localUnitTest from './LocalUnit.test';
 import repeatProjectionTest from './RepeatProjection.test';
 import calendarMatrixTest from './CalendarMatrix.test';
@@ -13,6 +17,8 @@ import taskViewLogicTest from './TaskViewLogic.test';
 import taskManagementLogicTest from './TaskManagementLogic.test';
 import taskFilterLogicTest from './TaskFilterLogic.test';
 import authFormLogicTest from './AuthFormLogic.test';
+import taskOrderLogicTest from './TaskOrderLogic.test';
+import taskBatchLogicTest from './TaskBatchLogic.test';
 import taskHttpMapperTest from './TaskHttpMapper.test';
 import syncConflictLogicTest from './SyncConflictLogic.test';
 import syncCursorLogicTest from './SyncCursorLogic.test';
@@ -23,9 +29,19 @@ import taskFormProjectionTest from './TaskFormProjection.test';
 import formLaunchLogicTest from './FormLaunchLogic.test';
 import backgroundSyncPolicyTest from './BackgroundSyncPolicy.test';
 import syncRunCoordinatorTest from './SyncRunCoordinator.test';
+import timeWheelLogicTest from './TimeWheelLogic.test';
+import dayPlanLogicTest from './DayPlanLogic.test';
+import calendarScheduleLogicTest from './CalendarScheduleLogic.test';
+import organizerFeaturesTest from './OrganizerFeatures.test';
+import reviewAndRestoreTest from './ReviewAndRestore.test';
+
+import appearanceRulesTests from './AppearanceRules.test';
 
 export default function testsuite() {
+  androidParityTest();
+  appearanceRulesTests();
   localUnitTest();
+  interactionRulesTest();
   repeatProjectionTest();
   calendarMatrixTest();
   quickAddParserTest();
@@ -40,14 +56,23 @@ export default function testsuite() {
   taskManagementLogicTest();
   taskFilterLogicTest();
   authFormLogicTest();
+  taskBatchLogicTest();
+  taskOrderLogicTest();
   taskHttpMapperTest();
   syncConflictLogicTest();
   syncCursorLogicTest();
   externalCalendarLogicTest();
   shareLaunchLogicTest();
   taskBackupTest();
+  remoteBackupMergeTest();
   taskFormProjectionTest();
   formLaunchLogicTest();
   backgroundSyncPolicyTest();
   syncRunCoordinatorTest();
+  sessionOwnerTest();
+  timeWheelLogicTest();
+  dayPlanLogicTest();
+  calendarScheduleLogicTest();
+  organizerFeaturesTest();
+  reviewAndRestoreTest();
 }

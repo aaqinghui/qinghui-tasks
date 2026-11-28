@@ -21,19 +21,22 @@ const REQUIRED_ICONS: string[] = [
   'edit',
   'delete',
   'flag',
-  'folder_open'
+  'person',
+  'folder_open',
+  'visibility',
+  'visibility_off'
 ];
 
 export default function iconCatalogTest() {
   describe('IconCatalog', () => {
     it('coversAllSharedSvgSemantics', 0, () => {
-      expect(QH_ICON_SOURCE_COUNT).assertEqual(46);
-      expect(QH_ICON_NAMES.length).assertEqual(46);
+      expect(QH_ICON_SOURCE_COUNT).assertEqual(49);
+      expect(QH_ICON_NAMES.length).assertEqual(QH_ICON_SOURCE_COUNT);
       expect(QH_ICON_SOURCE_HASH.length).assertEqual(64);
     });
 
     it('hasNoDuplicateSemanticNames', 0, () => {
-      expect(new Set<string>(QH_ICON_NAMES).size).assertEqual(46);
+      expect(new Set<string>(QH_ICON_NAMES).size).assertEqual(QH_ICON_SOURCE_COUNT);
     });
 
     it('coversAuditedHighFrequencyIcons', 0, () => {

@@ -31,6 +31,10 @@ export class TaskPriority {
   }
 }
 
+export function normalizeTaskSortOrder(value: number | undefined): number {
+  return value !== undefined && Number.isSafeInteger(value) ? value : 0;
+}
+
 export class Task {
   id: string;
   title: string;
@@ -42,16 +46,20 @@ export class Task {
   scheduleTime: string = '';
   endDate: string = '';
   endTime: string = '';
+  deadlineDate: string = '';
   url: string = '';
   priority: string = TaskPriority.none;
   completed: boolean = false;
+  completedAt: number = 0;
   pinned: boolean = false;
   parentId: string = '';
   checklistJson: string = '';
   remindersJson: string = '';
   repeatJson: string = '';
   kanbanStatus: string = '';
+  sortOrder: number = 0;
   version: number = 1;
+  createdAt: number = 0;
   updatedAt: number = 0;
   dirty: boolean = true;
   serverVersion: number = 0;
@@ -59,6 +67,9 @@ export class Task {
   updatedBy: string = '';
   conflictJson: string = '';
   deleted: boolean = false;
+  deletedAt: number = 0;
+  serverDeleted: boolean = false;
+  restoreJson: string = '';
   repeatSeriesId: string = '';
   repeatInstanceDate: string = '';
 
@@ -83,13 +94,22 @@ export class Task {
   }
 }
 
+export const DEFAULT_PROJECT_COLOR: string = '#5479D4';
+
+export function validProjectColor(value: string): boolean {
+  return /^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(value);
+}
+
 export class TaskProject {
+  color: string;
   id: string;
   name: string;
   archived: boolean = false;
   updatedAt: number = 0;
 
-  constructor(id: string, name: string, archived: boolean = false, updatedAt: number = 0) {
+  constructor(id: string, name: string, archived: boolean = false, updatedAt: number = 0,
+    color: string = DEFAULT_PROJECT_COLOR) {
+    this.color = validProjectColor(color) ? color : DEFAULT_PROJECT_COLOR;
     this.id = id;
     this.name = name;
     this.archived = archived;
@@ -103,6 +123,9 @@ export class TaskCategory {
   color: string;
   icon: string;
   updatedAt: number = 0;
+
+  deletedAt: number = 0;
+  dirty: boolean = false;
 
   constructor(id: string, name: string, color: string, icon: string, updatedAt: number = 0) {
     this.id = id;
@@ -118,10 +141,13 @@ export class TaskTag {
   projectId: string;
   name: string;
 
-  constructor(id: string, projectId: string, name: string) {
+  color: string;
+
+  constructor(id: string, projectId: string, name: string, color: string = '') {
     this.id = id;
     this.projectId = projectId;
     this.name = name;
+    this.color = color;
   }
 }
 
@@ -181,7 +207,7 @@ export class TaskView {
   }
 
   static allView(): TaskView {
-    return new TaskView(TaskView.all, '', '清单');
+    return new TaskView(TaskView.all, '', '所有任务');
   }
 
   static todayView(): TaskView {
@@ -218,6 +244,8 @@ export class TaskViewData {
   current: Task[] = [];
   completed: Task[] = [];
   futureGroups: FutureTaskGroup[] = [];
+  taskDepths: Map<string, number> = new Map<string, number>();
+  reorderableIds: Set<string> = new Set<string>();
 
   activeCount(): number {
     let count = this.overdue.length + this.current.length;

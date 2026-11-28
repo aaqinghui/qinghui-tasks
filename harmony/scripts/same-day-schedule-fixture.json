@@ -1,0 +1,13 @@
+{
+  "fixture": "same-day-schedule-back-v1/standard/light",
+  "project": {"id": "qh-parity-schedule-project", "name": "验收同日排期清单"},
+  "task": {
+    "id": "qh-parity-schedule-same-day",
+    "title": "验收同日排期",
+    "startDate": "2026-11-26",
+    "startTime": "09:00",
+    "endDate": "2026-11-26",
+    "endTime": "10:00"
+  },
+  "earlier": "2026-11-25"
+}

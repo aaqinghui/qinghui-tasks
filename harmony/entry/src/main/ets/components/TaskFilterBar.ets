@@ -1,4 +1,4 @@
-import { QhBorder, QhControl, QhSpacing, QhType, qhColors } from '../theme/QinghuiTheme';
+import { QhControl, QhSpacing, qhColors } from '../theme/QinghuiTheme';
 import {
   filterCriteriaSummary,
   TaskFilterCriteria
@@ -23,7 +23,7 @@ export struct TaskFilterBar {
   build() {
     Row({ space: QhSpacing.xs }) {
       QhFilterChip({
-        label: '筛选',
+        label: `筛选 · ${this.summary()}`,
         leadingIcon: 'tune',
         selected: this.filterActive,
         compact: true,
@@ -32,22 +32,12 @@ export struct TaskFilterBar {
           this.onOpen();
         }
       })
-      Text(this.summary())
-        .layoutWeight(1)
-        .fontSize(QhType.labelMediumSize)
-        .lineHeight(QhType.labelMediumLine)
-        .fontColor(qhColors(this.dark).mutedStrong)
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
     }
     .width('100%')
     .height(QhControl.taskFilterRailHeight)
     .padding({ left: QhSpacing.sm, right: QhSpacing.sm })
     .alignItems(VerticalAlign.Center)
     .backgroundColor(qhColors(this.dark).surface)
-    .border({
-      width: { bottom: QhBorder.hairline },
-      color: qhColors(this.dark).line
-    })
+
   }
 }

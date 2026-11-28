@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
+import argparse
 import importlib.util
+import os
 import pathlib
 import re
 import sys
@@ -202,28 +204,30 @@ def verify_empty_states() -> None:
 
 
 def verify_blank_slot() -> None:
-    capture.click_view("日")
-    capture.reset_today()
-    base.wait(1.2)
-    base.click_point(600, 2050)
-    base.wait_label("快速录入", timeout=5)
-    labels = visible_labels()
-    if "13:00" not in labels:
-        raise AssertionError(f"blank slot did not carry 13:00: {labels[-12:]}")
-    base.key_back()
-    print("blank slot: 13:00 prefilled")
+    capture.check_blank_slot_editor()
+    print("blank slot: full editor, 13:00 prefill and preserved scroll")
 
 
 def main() -> int:
-    open_calendar()
-    verify_six_views()
-    verify_gestures()
-    verify_year_jump()
-    verify_filter_and_persistence()
-    verify_list_scroll_retention()
-    verify_blank_slot()
-    verify_empty_states()
-    print("PASS: HarmonyOS calendar six views, gestures, filters and empty states")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--case", choices=("all", "blank-slot"), default="all")
+    args = parser.parse_args()
+    if args.case == "blank-slot":
+        if not re.fullmatch(r"127\.0\.0\.1:[0-9]+", os.environ.get("QH_HDC_TARGET", "")):
+            parser.error("set QH_HDC_TARGET to the dedicated localhost emulator")
+        base.launch_entry()
+        capture.click_calendar_tab()
+        verify_blank_slot()
+    else:
+        open_calendar()
+        verify_six_views()
+        verify_gestures()
+        verify_year_jump()
+        verify_filter_and_persistence()
+        verify_list_scroll_retention()
+        verify_blank_slot()
+        verify_empty_states()
+        print("PASS: HarmonyOS calendar six views, gestures, filters and empty states")
     return 0
 
 

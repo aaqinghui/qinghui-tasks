@@ -1,0 +1,216 @@
+{
+  "date": "2026-11-19",
+  "device": "127.0.0.1:15556",
+  "viewport": "390x844",
+  "evidenceComplete": false,
+  "hapSha256": "9d76f3b4f3e2ca1597c9874b721710751384aae8c84204854456356762542887",
+  "checks": {
+    "oneContinuousOpen": {
+      "pass": true,
+      "note": "quick-add-open 00/01/02 连续帧显示 Sheet 与键盘同时上移；设备无 screenrecord，使用 uitest screenCap 连续帧替代。"
+    },
+    "iconValueToolRow": {
+      "pass": true,
+      "note": "主面板图标行为日历/旗帜/标签/清单/更多；未选中只显示图标，选中显示值；中文仅用于 accessibilityText。"
+    },
+    "directDateTime": {
+      "pass": true,
+      "note": "日历工具直接打开日期时间段 Sheet，时间无需进入详细设置。"
+    },
+    "sharedDatePicker": {
+      "pass": true,
+      "note": "日期 Tab 复用 QhDateCalendarView/QhDateMonthPage 三页翻月、年月快选、圆形选中。"
+    },
+    "dateTimeTabs": {
+      "pass": true,
+      "note": "日期 / 时间段两个 tab 在同一 Sheet 内切换；时间段只保留日期卡与时间范围卡，下方为全天、提醒、重复、清除，不再重复显示开始/结束时间行。"
+    },
+    "rangeCardOnly": {
+      "pass": true,
+      "note": "时间段页由时间卡统一展示范围与持续时长；未设置显示“选择时间 / 未设置时间范围”，设置后显示“09:00 - 10:00 / 持续 1 小时”，点击卡片打开时间范围选择。"
+    },
+    "rangeSave": {
+      "pass": true,
+      "note": "时间段 09:00-10:00 保存成功：SQLite end_date=2026-11-19, end_time=10:00。"
+    },
+    "lightDarkMaxFont": {
+      "pass": true,
+      "note": "主面板、日期 Tab、时间段 Tab 均有浅色、深色、最大字号（应用内大号）证据；本次去重后重采时间段三组。"
+    },
+    "realDevice": {
+      "pass": false,
+      "note": "真机 CHZ-AL00 未连接；真机键盘时序与 cutout 未验证。"
+    }
+  },
+  "screenshots": [
+    {
+      "state": "quick-add-date-dark.png",
+      "source": "docs/harmony/evidence/uiux-batch3/quick-add-date-dark.png",
+      "sourceSha256": "63edb50e31dbef6e9a84c7975a0e1f6df8609c0ae6f9aac8ee64403ac4a1cadd",
+      "normalized": "docs/harmony/evidence/uiux-batch3/quick-add-date-dark-390.png",
+      "normalizedSha256": "40684a804b6bec479ab196742216a1119e8cf0e2ea3ec42fef6389ca135f2f45",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    },
+    {
+      "state": "quick-add-date-fontmax.png",
+      "source": "docs/harmony/evidence/uiux-batch3/quick-add-date-fontmax.png",
+      "sourceSha256": "f2861b3d50f8f17a3b2840bf764cdba806b7f3be943cbb381184a089c1851c88",
+      "normalized": "docs/harmony/evidence/uiux-batch3/quick-add-date-fontmax-390.png",
+      "normalizedSha256": "450fd4eeecb5890aad4992b8635c5c3e32be85b247a45d5b0bd3392bbc63fa9c",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    },
+    {
+      "state": "quick-add-date-light.png",
+      "source": "docs/harmony/evidence/uiux-batch3/quick-add-date-light.png",
+      "sourceSha256": "6fa951d8144f891acffce443587cfc2bdc0a31f36af6d8ee76fa38595ccf89d3",
+      "normalized": "docs/harmony/evidence/uiux-batch3/quick-add-date-light-390.png",
+      "normalizedSha256": "6e5706a18035b68c9239d5530cf631ede65948249be4dff74609daeae925dc28",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    },
+    {
+      "state": "quick-add-main-selected-fontmax.png",
+      "source": "docs/harmony/evidence/uiux-batch3/quick-add-main-selected-fontmax.png",
+      "sourceSha256": "02b9179395c9f370e9585f7097f30e348bd62fbbe9b74613cfc77b927fda5538",
+      "normalized": "docs/harmony/evidence/uiux-batch3/quick-add-main-selected-fontmax-390.png",
+      "normalizedSha256": "ab94fba2d071f3030224d1f3b4ae03178a01c496a8865e53b9d5c25f1b984f01",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    },
+    {
+      "state": "quick-add-main-unselected-dark.png",
+      "source": "docs/harmony/evidence/uiux-batch3/quick-add-main-unselected-dark.png",
+      "sourceSha256": "f7f2672a0550d3460d871cabadf9cd84130ce2a902041aa1fbcfe3013d9c8fea",
+      "normalized": "docs/harmony/evidence/uiux-batch3/quick-add-main-unselected-dark-390.png",
+      "normalizedSha256": "0e7ced155df392f4bf951d767184bea0e87796f93a32b89c3b18de880470373c",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    },
+    {
+      "state": "quick-add-main-unselected-fontmax.png",
+      "source": "docs/harmony/evidence/uiux-batch3/quick-add-main-unselected-fontmax.png",
+      "sourceSha256": "56e35980a71a576d4af6dabfce34ac097b25125ecb4dd03a5307ffd2b4a3845d",
+      "normalized": "docs/harmony/evidence/uiux-batch3/quick-add-main-unselected-fontmax-390.png",
+      "normalizedSha256": "02fa3b497d23179a15ce874026bbbadf444da267bf9df03d4ef77c81e6325495",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    },
+    {
+      "state": "quick-add-main-unselected-light.png",
+      "source": "docs/harmony/evidence/uiux-batch3/quick-add-main-unselected-light.png",
+      "sourceSha256": "5b19bc9e0769584f8cf3832f5bcc0165ad8a45486ce7c54291f04af15d15b465",
+      "normalized": "docs/harmony/evidence/uiux-batch3/quick-add-main-unselected-light-390.png",
+      "normalizedSha256": "4307c861d0aa88ba34ac56538dd66c3671ae34fd168bda09d05cdeabe1e9aad7",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    },
+    {
+      "state": "quick-add-range-dark.png",
+      "source": "docs/harmony/evidence/uiux-batch3/quick-add-range-dark.png",
+      "sourceSha256": "06edef8ebce9bc33952a7fbf7855fa8d90b60c5c4d84d53268a8599d20879688",
+      "normalized": "docs/harmony/evidence/uiux-batch3/quick-add-range-dark-390.png",
+      "normalizedSha256": "0bb1f9957565869b3625e26f40e04ef3c2817aa2a888054006bea80c1c558d03",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    },
+    {
+      "state": "quick-add-range-fontmax.png",
+      "source": "docs/harmony/evidence/uiux-batch3/quick-add-range-fontmax.png",
+      "sourceSha256": "5fa32b0fb83900f23fbde3df05c54bcdc821e1e8ba8ee1e0a92c56b56286bf30",
+      "normalized": "docs/harmony/evidence/uiux-batch3/quick-add-range-fontmax-390.png",
+      "normalizedSha256": "dddfaa67238f3abc587dc6f23c8e2a5efa237db5302983927a4c2a5d6bf650d5",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    },
+    {
+      "state": "quick-add-range-light.png",
+      "source": "docs/harmony/evidence/uiux-batch3/quick-add-range-light.png",
+      "sourceSha256": "acce8421bea32ed2a8490d5f13f5adfd1f0bbefa7ab967bbb53284c1ba84a773",
+      "normalized": "docs/harmony/evidence/uiux-batch3/quick-add-range-light-390.png",
+      "normalizedSha256": "6cde4cc90552698ecc682036661ddb6b384ef0d74568fec68f87472f9c842e72",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    }
+  ],
+  "residual": [
+    "真机未连接，键盘真实上移曲线和 cutout 未实机复验。",
+    "时间段开始时间选择后自动进入结束时间，时间轮为两段操作但仍在同一 Sheet。",
+    "重复/提醒选择已接入但未做单独端到端截图。"
+  ],
+  "openFrames": [
+    {
+      "file": "docs/harmony/evidence/uiux-batch3/quick-add-open-frames/quick-add-open-00-before-390.png",
+      "sha256": "d16e5cb6352a0ad6762b6e31ad57d7c0e36fbeebb55ab76c36fa494652dff0b6"
+    },
+    {
+      "file": "docs/harmony/evidence/uiux-batch3/quick-add-open-frames/quick-add-open-01-mid-390.png",
+      "sha256": "79bc67014338b772d4035d3caed6f3b094176b6256e5160305808965c80967a5"
+    },
+    {
+      "file": "docs/harmony/evidence/uiux-batch3/quick-add-open-frames/quick-add-open-02-after-390.png",
+      "sha256": "499a494f41d6d1443d56181cc99250393d4c3128373eb5153c78b0514361e68a"
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-import { Configuration, Want } from '@kit.AbilityKit';
+import { Configuration, ConfigurationConstant, Want } from '@kit.AbilityKit';
 import {
   FormExtensionAbility,
   formBindingData,
@@ -130,11 +130,12 @@ export default class EntryFormAbility extends FormExtensionAbility {
       : this.context.config.fontSizeScale;
   }
 
-  private refresh(formId: string, dimension: string, fontScale: number): void {
+  private refresh(formId: string, dimension: string, fontScale: number,
+    dark: boolean = this.context.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK): void {
     if (formId.length === 0) {
       return;
     }
-    loadTaskFormSnapshot(this.context, dimension, fontScale).then((snapshot: TaskFormSnapshot) => {
+    loadTaskFormSnapshot(this.context, dimension, fontScale, dark).then((snapshot: TaskFormSnapshot) => {
       return formProvider.updateForm(
         formId,
         formBindingData.createFormBindingData(snapshot.bindingData())

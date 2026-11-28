@@ -1,3 +1,4 @@
+import { qhOrder, qhRole } from '../theme/AppearanceTheme';
 import {
   QhControl,
   QhRadius,
@@ -7,31 +8,45 @@ import {
   qhColors
 } from '../theme/QinghuiTheme';
 import {
-  buildCalendarMonth,
+  CALENDAR_MONTH_PAGE_COUNT,
+  calendarMonthForPage,
+  calendarMonthPageIndex,
+  calendarMonthTasksOnDate,
+  CalendarMonthProjectionCache,
   CalendarMonthData
 } from '../data/CalendarMatrixLogic';
 import { CalendarMonthStyle } from '../data/CalendarViewLogic';
-import { Task, TaskCategory } from '../data/TaskModels';
+import { CompletedTasksMode, Task, TaskCategory } from '../data/TaskModels';
 import { ExternalCalendarEvent } from '../data/ExternalCalendarModels';
 import {
-  externalEventCountForMonth,
   externalEventsForDate
 } from '../data/ExternalCalendarLogic';
 import { QhCalendarMonthGrid } from './QhCalendarMonthGrid';
 import { QhCalendarSimpleMonthGrid } from './QhCalendarSimpleMonthGrid';
 import { QhFloatingActionButton, QhTextButton } from './QhPrimitives';
+import { QhSectionHeader } from './QhBusiness';
 import { QhTaskRow } from './QhTaskRow';
 import { formatLongDate } from '../data/TaskLogic';
 import { QhExternalEventRow } from './QhExternalCalendar';
 
+class CalendarMonthPages implements IDataSource {
+  totalCount(): number { return CALENDAR_MONTH_PAGE_COUNT; }
+  getData(index: number): number { return index; }
+  registerDataChangeListener(_listener: DataChangeListener): void {}
+  unregisterDataChangeListener(_listener: DataChangeListener): void {}
+}
+
 @ComponentV2
 export struct CalendarMonthView {
   @Param tasks: Task[] = [];
+  @Param completedMode: string = CompletedTasksMode.collapse;
+  @Param monthCache: CalendarMonthProjectionCache = new CalendarMonthProjectionCache();
   @Param externalEvents: ExternalCalendarEvent[] = [];
   @Param categories: TaskCategory[] = [];
   @Param month: string = '';
   @Param selectedDate: string = '';
   @Param expandedDate: string = '';
+  @Param pendingCount: number = 0;
   @Param styleMode: string = CalendarMonthStyle.schedule;
   @Param maxTasksPerDay: number = 5;
   @Param maxTitleChars: number = 8;
@@ -47,28 +62,64 @@ export struct CalendarMonthView {
   @Event onAddTask: (date: string) => void = (date: string) => {};
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
   @Event onToggleTask: (task: Task) => void = (task: Task) => {};
+  @Event onQuickActions: (task: Task) => void = (_task: Task) => {};
   @Event onSkipTask: (task: Task) => void = (task: Task) => {};
   @Event onOpenExternalEvent: (event: ExternalCalendarEvent) => void =
     (event: ExternalCalendarEvent) => {};
 
-  private monthData(): CalendarMonthData {
-    return buildCalendarMonth(this.tasks, this.month, this.selectedDate, this.today);
+  @Local simpleCompletedExpanded: boolean = false;
+  @Local scheduleViewportHeight: number = 0;
+  private readonly monthPages: CalendarMonthPages = new CalendarMonthPages();
+
+  private pageData(slot: number): CalendarMonthData {
+    return this.monthCache.get(this.tasks, calendarMonthForPage(slot), this.today,
+      this.completedMode === CompletedTasksMode.hide);
   }
 
-  private externalMonthCount(): number {
-    return externalEventCountForMonth(this.externalEvents, this.month);
+  @Computed
+  get selectedTasks(): Task[] {
+    return calendarMonthTasksOnDate(this.pageData(calendarMonthPageIndex(this.month)), this.selectedDate);
   }
 
-  private totalMonthItems(): number {
-    return this.monthData().totalTasks + this.externalMonthCount();
+  @Computed
+  get simpleActiveTasks(): Task[] {
+    return this.selectedTasks.filter((task: Task) => !task.completed);
   }
 
-  private selectedExternalEvents(): ExternalCalendarEvent[] {
+  @Computed
+  get simpleCompletedTasks(): Task[] {
+    return this.selectedTasks.filter((task: Task) => task.completed);
+  }
+
+  @Monitor('selectedDate', 'completedMode')
+  resetSimpleCompleted(): void { this.simpleCompletedExpanded = false; }
+
+  private showSimpleCompleted(): boolean {
+    return this.completedMode === CompletedTasksMode.show || this.simpleCompletedExpanded;
+  }
+
+  @Computed
+  get selectedExternalEvents(): ExternalCalendarEvent[] {
     return externalEventsForDate(this.externalEvents, this.selectedDate);
   }
 
   private selectedItemCount(): number {
-    return this.monthData().selectedTasks.length + this.selectedExternalEvents().length;
+    return this.selectedTasks.length + this.selectedExternalEvents.length;
+  }
+
+  @Builder
+  simpleTaskRow(task: Task) {
+    QhTaskRow({
+      task: task,
+      categories: this.categories,
+      today: this.today,
+      dark: this.dark,
+      repeatActionLabel: !task.completed && task.repeatInstanceDate.length > 0 ? '跳过' : '',
+      onQuickActions: () => { this.onQuickActions(task); },
+      onToggle: () => { this.onToggleTask(task); },
+      onTap: () => { this.onEditTask(task); },
+      onRepeatAction: () => { this.onSkipTask(task); }
+    })
   }
 
   @Builder
@@ -121,41 +172,42 @@ export struct CalendarMonthView {
       } else {
         Scroll() {
           Column() {
-            ForEach(this.monthData().selectedTasks, (task: Task) => {
-              QhTaskRow({
-                task: task,
-                categories: this.categories,
-                today: this.today,
-                dark: this.dark,
-                showDivider: false,
-                repeatActionLabel: task.repeatInstanceDate.length > 0 ? '跳过' : '',
-                onToggle: () => {
-                  this.onToggleTask(task);
-                },
-                onTap: () => {
-                  this.onEditTask(task);
-                },
-                onRepeatAction: () => {
-                  this.onSkipTask(task);
-                }
-              })
+            ForEach(this.simpleActiveTasks, (task: Task) => {
+              this.simpleTaskRow(task)
             }, (task: Task) => `simple-${task.id}-${task.completed}-${task.updatedAt}`)
-            ForEach(this.selectedExternalEvents(), (event: ExternalCalendarEvent, index: number) => {
+            ForEach(this.selectedExternalEvents, (event: ExternalCalendarEvent, index: number) => {
               QhExternalEventRow({
                 event: event,
                 dark: this.dark,
-                showDivider: index < this.selectedExternalEvents().length - 1,
+                showDivider: index < this.selectedExternalEvents.length - 1,
                 onTap: () => {
                   this.onOpenExternalEvent(event);
                 }
               })
             }, (event: ExternalCalendarEvent) =>
               `simple-external-${event.subscriptionId}-${event.calendarId}-${event.id}`)
+            if (this.simpleCompletedTasks.length > 0) {
+              QhSectionHeader({
+                title: '已完成',
+                count: this.simpleCompletedTasks.length,
+                accentTone: 'green',
+                expanded: this.showSimpleCompleted(),
+                collapsible: this.completedMode === CompletedTasksMode.collapse,
+                dark: this.dark,
+                onToggle: () => { this.simpleCompletedExpanded = !this.simpleCompletedExpanded; }
+              })
+              if (this.showSimpleCompleted()) {
+                ForEach(this.simpleCompletedTasks, (task: Task) => {
+                  this.simpleTaskRow(task)
+                }, (task: Task) => `simple-completed-${task.id}-${task.updatedAt}`)
+              }
+            }
           }
           .width('100%')
         }
         .layoutWeight(1)
         .width('100%')
+        .align(Alignment.TopStart)
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
       }
@@ -166,65 +218,37 @@ export struct CalendarMonthView {
   }
 
   @Builder
-  simpleMonthBody() {
-    Column() {
-      Column() {
-        QhCalendarSimpleMonthGrid({
-          tasks: this.tasks,
-          externalEvents: this.externalEvents,
-          categories: this.categories,
-          month: this.month,
-          selectedDate: this.selectedDate,
-          today: this.today,
-          dark: this.dark,
-          onSelectDate: (date: string) => {
-            this.onAnchorDateChange(date);
-          },
-          onShiftMonth: (delta: number) => {
-            this.onShiftMonth(delta);
-          }
-        })
-      }
-      .width('100%')
-      .height(320)
-      Column() {
-        this.simpleSelectedDay()
-      }
-      .layoutWeight(1)
-      .width('100%')
-    }
-    .width('100%')
-    .height('100%')
-    .padding(QhSpacing.xs)
-  }
-
-  build() {
-    Stack({ alignContent: Alignment.BottomEnd }) {
-      Column() {
-        if (this.styleMode === CalendarMonthStyle.simple) {
-          Column() {
-            this.simpleMonthBody()
-          }
-          .layoutWeight(1)
-          .width('100%')
-        } else {
-          Column() {
+  monthPager(simple: boolean) {
+    Swiper() {
+      LazyForEach(this.monthPages, (slot: number) => {
+        Column() {
+          if (simple) {
+            QhCalendarSimpleMonthGrid({
+              monthData: this.pageData(slot),
+              externalEvents: this.externalEvents,
+              categories: this.categories,
+              selectedDate: this.selectedDate,
+              dark: this.dark,
+              onSelectDate: (date: string) => {
+                this.onAnchorDateChange(date);
+              }
+            })
+          } else {
             QhCalendarMonthGrid({
-              monthData: this.monthData(),
+              completedMode: this.completedMode,
+              monthData: this.pageData(slot),
+              viewportHeight: this.scheduleViewportHeight,
               externalEvents: this.externalEvents,
               categories: this.categories,
               dark: this.dark,
               today: this.today,
               selectedDate: this.selectedDate,
-              expandedDate: this.expandedDate,
+              expandedDate: slot === calendarMonthPageIndex(this.month) ? this.expandedDate : '',
               maxTasksPerDay: this.maxTasksPerDay,
               maxTitleChars: this.maxTitleChars,
               calendarTaskFontScale: this.calendarTaskFontScale,
               onSelectDate: (date: string) => {
                 this.onSelectDate(date);
-              },
-              onShiftMonth: (delta: number) => {
-                this.onShiftMonth(delta);
               },
               onEditTask: (task: Task) => {
                 this.onEditTask(task);
@@ -232,6 +256,7 @@ export struct CalendarMonthView {
               onToggleTask: (task: Task) => {
                 this.onToggleTask(task);
               },
+              onQuickActions: this.onQuickActions,
               onSkipTask: (task: Task) => {
                 this.onSkipTask(task);
               },
@@ -246,9 +271,83 @@ export struct CalendarMonthView {
               }
             })
           }
-          .layoutWeight(1)
-          .width('100%')
+        }.width('100%').height('100%')
+      }, (slot: number) => slot.toString())
+    }
+    .id('calendar-month-pager')
+    .width('100%')
+    .height('100%')
+    .index(calendarMonthPageIndex(this.month))
+    .loop(false)
+    .indicator(false)
+    .disableSwipe(!simple && this.expandedDate.length > 0)
+    .displayCount(1)
+    .cachedCount(1)
+    .onChange((slot: number) => {
+      const delta = slot - calendarMonthPageIndex(this.month);
+      if (delta !== 0) { this.onShiftMonth(delta); }
+    })
+  }
+
+  @Builder
+  simpleMonthBody() {
+    Column() {
+      Column() {
+        this.monthPager(true)
+      }
+      .width('100%')
+      .height(320)
+      Column() {
+        this.simpleSelectedDay()
+      }
+      .layoutWeight(1)
+      .width('100%')
+    }
+    .width('100%')
+    .height('100%')
+    .padding(QhSpacing.xs)
+  }
+
+  @Builder
+  monthGrid() {
+    if (this.styleMode === CalendarMonthStyle.simple) {
+      Column() {
+        this.simpleMonthBody()
+      }
+      .layoutWeight(1)
+      .width('100%')
+    } else {
+      Column() {
+        this.monthPager(false)
+      }
+      .layoutWeight(1)
+      .width('100%')
+      .onAreaChange((_previous: Area, area: Area) => {
+        const height = Number(area.height);
+        if (height > 0 && this.scheduleViewportHeight !== height) {
+          this.scheduleViewportHeight = height;
         }
+      })
+    }
+  }
+
+  build() {
+    Stack({ alignContent: Alignment.BottomEnd }) {
+      Column() {
+        ForEach(qhOrder('calendar'), (slot: string) => {
+          if (slot === 'summary') {
+            if (qhOrder('calendar')[0] !== 'summary') {
+              Text(`${this.styleMode === CalendarMonthStyle.simple ? '简约月历' : '日程月历'} · ${this.pendingCount} 项待完成`)
+                .width('100%')
+                .fontSize(QhType.labelMediumSize)
+                .fontColor(qhColors(this.dark).mutedStrong)
+                .padding({ left: QhSpacing.sm, right: QhSpacing.sm,
+                  top: qhRole('calendar', 'heading').gap, bottom: qhRole('calendar', 'heading').gap })
+            }
+          } else {
+            this.monthGrid()
+          }
+        }, (slot: string) => slot)
       }
       .width('100%')
       .height('100%')

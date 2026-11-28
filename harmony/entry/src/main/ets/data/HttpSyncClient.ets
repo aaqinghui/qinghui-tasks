@@ -1,3 +1,7 @@
+import {
+  OrganizerChange, OrganizerCommand, OrganizerKind, OrganizerPage, OrganizerReceipt,
+  ProjectOrganizerData, validOrganizerChange
+} from './OrganizerModels';
 import { http } from '@kit.NetworkKit';
 import { util } from '@kit.ArkTS';
 import { BusinessError } from '@kit.BasicServicesKit';
@@ -83,6 +87,33 @@ export class PushHttpResult {
   revision: number = 0;
   response: PushResponseJson | undefined = undefined;
   conflictEnvelope: PushConflictEnvelopeJson | undefined = undefined;
+}
+
+export class OrganizerHttpResult {
+  readonly conflict: boolean;
+  readonly change: OrganizerChange;
+
+  constructor(conflict: boolean, change: OrganizerChange) {
+    this.conflict = conflict;
+    this.change = change;
+  }
+}
+
+interface OrganizerWriteBody {
+  mutationId: string;
+  baseVersion: number;
+  updatedAt: number;
+  updatedBy: string;
+  data: Object;
+}
+
+interface ProjectWriteBody {
+  id?: string;
+  name: string;
+  mutationId: string;
+  baseVersion: number;
+  updatedAt: number;
+  updatedBy: string;
 }
 
 function isSuccess(status: number): boolean {
@@ -331,6 +362,70 @@ export class HttpSyncClient {
     const response = await this.request(http.RequestMethod.GET, '/metadata', token);
     this.ensureStatus(response, [200]);
     return ensureObject<MetadataResponseJson>(response.body, 'metadata');
+  }
+
+  async pullOrganizer(token: string, cursor: number): Promise<OrganizerPage | undefined> {
+    const result = await this.request(http.RequestMethod.GET, `/organizer/changes?since=${cursor}&limit=200`, token);
+    if (result.status === 404) {
+      return undefined;
+    }
+    this.ensureStatus(result, [200]);
+    const page = ensureObject<OrganizerPage>(result.body, 'organizer changes');
+    if (page === null || !Array.isArray(page.changes) || !Number.isSafeInteger(page.nextCursor) ||
+      page.nextCursor < cursor || typeof page.hasMore !== 'boolean' ||
+      (page.hasMore && page.nextCursor === cursor) ||
+      page.changes.some((change: OrganizerChange) => !validOrganizerChange(change) ||
+        change.revision <= cursor || change.revision > page.nextCursor)) {
+      throw new HttpSyncError(HttpErrorKind.protocol, 'Invalid organizer changes page', 0, '',
+        '计划与清单同步响应不完整，请检查服务器版本。');
+    }
+    return page;
+  }
+
+  async writeOrganizer(token: string, command: OrganizerCommand): Promise<OrganizerHttpResult> {
+    const id = encodeURIComponent(command.id);
+    const isProject = command.kind === OrganizerKind.project;
+    const createProject = isProject && command.baseVersion === 0;
+    let result: ApiResponse;
+    if (isProject) {
+      const body: ProjectWriteBody = {
+        id: createProject ? command.id : undefined,
+        name: (command.data as ProjectOrganizerData).name,
+        mutationId: command.mutationId, baseVersion: command.baseVersion,
+        updatedAt: command.updatedAt, updatedBy: this.deviceId
+      };
+      result = await this.request(createProject ? http.RequestMethod.POST : http.RequestMethod.PATCH,
+        createProject ? '/projects' : `/projects/${id}`, token, body);
+    } else {
+      const body: OrganizerWriteBody = {
+        mutationId: command.mutationId, baseVersion: command.baseVersion,
+        updatedAt: command.updatedAt, updatedBy: this.deviceId, data: command.data
+      };
+      result = await this.request(http.RequestMethod.PUT, `/organizer/${command.kind}/${id}`, token, body);
+    }
+    const conflict = result.status === 409 && parseApiCode(result.body) === 'CONFLICT';
+    if (!conflict) {
+      this.ensureStatus(result, [createProject ? 201 : 200]);
+    }
+    const receipt = ensureObject<OrganizerReceipt>(result.body, 'organizer write');
+    let entity = receipt?.entity;
+    const project = receipt?.project;
+    if (isProject && project !== undefined && project !== null) {
+      const data: ProjectOrganizerData = { name: project.name };
+      entity = {
+        kind: OrganizerKind.project, id: project.id, version: project.version, modifiedAt: project.modifiedAt, data: data
+      };
+    }
+    if (entity === undefined || entity === null || entity.kind !== command.kind || entity.id !== command.id) {
+      throw new HttpSyncError(HttpErrorKind.protocol, 'Missing organizer write entity', 0, '',
+        '组织数据写入回执缺少实体，待重试确认。');
+    }
+    const change: OrganizerChange = { revision: receipt.revision, entity: entity };
+    if (!validOrganizerChange(change) || (!conflict && entity.version < Math.max(1, command.baseVersion))) {
+      throw new HttpSyncError(HttpErrorKind.protocol, 'Invalid organizer write receipt', 0, '',
+        '组织数据写入回执不完整，待重试确认。');
+    }
+    return new OrganizerHttpResult(conflict, change);
   }
 
   async pull(token: string, sinceRevision: number): Promise<PullResponseJson> {

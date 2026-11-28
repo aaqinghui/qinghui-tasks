@@ -39,6 +39,19 @@ hdc list targets
 
 ## 3. 构建安装
 
+### USB 真机覆盖安装
+
+用数据线连接手机，开启开发者选项中的 USB 调试，解锁并确认允许这台 Mac 调试。准备好已经用该手机的调试 Profile 签过的清辉 HAP，在仓库根目录执行：
+
+```bash
+./harmony/scripts/install-device-hap.sh "/path/to/清辉清单.hap"
+```
+
+脚本只向已连接的 USB 设备执行 `hdc install -r`，保留应用数据，安装成功后可在手机上打开。只有一台 USB 设备时自动选中，多台时把 `hdc list targets -v` 中 USB 行的第一列作为第二个参数。工具默认查找本机 Command Line Tools，必要时可设置 `HDC_BIN`。
+
+给新构建签名才需要 AGC 的调试证书（`.cer`）、包含目标手机 UDID 的调试 Profile（`.p7b`）以及证书对应的私钥和密码。签名材料保存在仓库外，已签名 HAP 可直接安装。
+
+
 普通调试机：
 
 ```bash
@@ -117,7 +130,7 @@ python3 -m py_compile \
 检查：
 
 - Gallery 固定文案和颜色 token 未漂移；
-- 46 个共享 SVG 与 media 资源、语义名清单和 `QhIcon` 映射一致；
+- 49 个共享 SVG 与 media 资源、语义名清单和 `QhIcon` 映射一致；
 - 页面和组件没有回归到直接调用 `QhGlyph`；
 - 签名脚本语法有效；
 - 设备脚本和 fixture seeder Python 语法有效。
@@ -132,6 +145,13 @@ hvigorw test --mode module -p product=default -p module=entry@default --no-daemo
 
 当前 `hvigorw test` 报告 327 个 Hypium 用例、0 失败，覆盖任务、重复、日历、
 矩阵、图标、快速录入、编辑器、提醒、同步、外部日历缓存裁剪和任务备份隔离。
+
+如已在新建的隔离模拟器安装本次调试 HAP，可用同一安装验证 RDB 迁移。
+脚本会在该实例写入合成任务，报告保存在 `harmony/build/verification/database-lifecycle.json`。
+
+```bash
+QH_HDC_TARGET=127.0.0.1:15557 python3 harmony/scripts/verify-database-lifecycle.py --use-installed
+```
 
 ## 5.1 共享行为向量
 

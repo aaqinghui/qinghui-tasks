@@ -15,7 +15,7 @@ import {
 } from './ExternalCalendarLogic';
 
 const DATABASE_NAME: string = 'qinghui_external_calendar.db';
-const DATABASE_VERSION: number = 1;
+const DATABASE_VERSION: number = 2;
 const OWNER_WORKSPACE_KEY: string = 'owner_workspace_id';
 
 interface CachedCalendarJson {
@@ -103,24 +103,38 @@ export class ExternalCalendarCache {
       name: DATABASE_NAME,
       securityLevel: relationalStore.SecurityLevel.S2
     });
-    if (store.version === 0) {
-      await this.createSchema(store);
-      store.version = DATABASE_VERSION;
-    } else if (store.version < DATABASE_VERSION) {
-      await this.createSchema(store);
+    if (store.version < DATABASE_VERSION) {
+      const transaction = await store.createTransaction({ transactionType: relationalStore.TransactionType.IMMEDIATE });
+      try {
+        // Inspect the old schema on the writing connection before creating any v2 tables.
+        const fields = await transaction.querySql(
+          "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'external_events' " +
+          "AND NOT EXISTS (SELECT 1 FROM pragma_table_info('external_events') WHERE name = 'source_url')"
+        );
+        let addSourceUrl: boolean = false;
+        try { addSourceUrl = fields.goToNextRow(); } finally { fields.close(); }
+        await this.createSchema(transaction);
+        if (addSourceUrl) {
+          await transaction.execute("ALTER TABLE external_events ADD COLUMN source_url TEXT NOT NULL DEFAULT ''");
+        }
+        await transaction.commit();
+      } catch (error) {
+        await transaction.rollback().catch(() => {});
+        throw error as Error;
+      }
       store.version = DATABASE_VERSION;
     }
     this.store = store;
   }
 
-  private async createSchema(store: relationalStore.RdbStore): Promise<void> {
-    await store.executeSql(
+  private async createSchema(transaction: relationalStore.Transaction): Promise<void> {
+    await transaction.execute(
       `CREATE TABLE IF NOT EXISTS external_cache_meta (
         key TEXT PRIMARY KEY NOT NULL,
         value TEXT NOT NULL
       )`
     );
-    await store.executeSql(
+    await transaction.execute(
       `CREATE TABLE IF NOT EXISTS external_subscriptions (
         id TEXT PRIMARY KEY NOT NULL,
         workspace_id TEXT NOT NULL,
@@ -137,11 +151,11 @@ export class ExternalCalendarCache {
         cached_at INTEGER NOT NULL
       )`
     );
-    await store.executeSql(
+    await transaction.execute(
       'CREATE INDEX IF NOT EXISTS idx_external_subscriptions_workspace ' +
       'ON external_subscriptions(workspace_id)'
     );
-    await store.executeSql(
+    await transaction.execute(
       `CREATE TABLE IF NOT EXISTS external_events (
         event_key TEXT PRIMARY KEY NOT NULL,
         workspace_id TEXT NOT NULL,
@@ -162,19 +176,20 @@ export class ExternalCalendarCache {
         timezone TEXT NOT NULL,
         status TEXT NOT NULL,
         source_name TEXT NOT NULL,
+        source_url TEXT NOT NULL DEFAULT '',
         recurring INTEGER NOT NULL,
         cached_at INTEGER NOT NULL
       )`
     );
-    await store.executeSql(
+    await transaction.execute(
       'CREATE INDEX IF NOT EXISTS idx_external_events_workspace_range ' +
       'ON external_events(workspace_id, start_date, end_date)'
     );
-    await store.executeSql(
+    await transaction.execute(
       'CREATE INDEX IF NOT EXISTS idx_external_events_subscription ' +
       'ON external_events(workspace_id, subscription_id)'
     );
-    await store.executeSql(
+    await transaction.execute(
       `CREATE TABLE IF NOT EXISTS external_cache_windows (
         workspace_id TEXT NOT NULL,
         from_date TEXT NOT NULL,
@@ -258,6 +273,17 @@ export class ExternalCalendarCache {
     );
   }
 
+  private async recolorEventRows(
+    store: relationalStore.RdbStore,
+    workspaceId: string,
+    subscription: ExternalCalendarSubscription
+  ): Promise<void> {
+    await store.executeSql(
+      'UPDATE external_events SET calendar_color = ? WHERE workspace_id = ? AND subscription_id = ?',
+      [subscription.color, workspaceId, subscription.id]
+    );
+  }
+
   async getSubscriptions(workspaceId: string): Promise<ExternalCalendarSubscription[]> {
     if (workspaceId.length === 0) {
       return [];
@@ -311,6 +337,7 @@ export class ExternalCalendarCache {
           'external_subscriptions',
           this.subscriptionValues(workspaceId, subscriptions[index], cachedAt)
         );
+        await this.recolorEventRows(store, workspaceId, subscriptions[index]);
       }
       for (let index = 0; index < pruneIds.length; index += 1) {
         await store.executeSql(
@@ -342,9 +369,18 @@ export class ExternalCalendarCache {
     const values = this.subscriptionValues(workspaceId, subscription, Date.now());
     const predicates = new relationalStore.RdbPredicates('external_subscriptions');
     predicates.equalTo('id', subscription.id);
-    const updated = await this.requireStore().update(values, predicates);
-    if (updated === 0) {
-      await this.requireStore().insert('external_subscriptions', values);
+    const store = this.requireStore();
+    store.beginTransaction();
+    try {
+      const updated = await store.update(values, predicates);
+      if (updated === 0) {
+        await store.insert('external_subscriptions', values);
+      }
+      await this.recolorEventRows(store, workspaceId, subscription);
+      store.commit();
+    } catch (error) {
+      store.rollBack();
+      throw new Error('Failed to cache external calendar subscription');
     }
   }
 
@@ -381,6 +417,7 @@ export class ExternalCalendarCache {
     cachedAt: number
   ): relationalStore.ValuesBucket {
     return {
+      source_url: event.url,
       event_key: externalEventIdentity(event),
       workspace_id: workspaceId,
       event_id: event.id,
@@ -424,7 +461,8 @@ export class ExternalCalendarCache {
       result.getString(result.getColumnIndex('timezone')),
       result.getString(result.getColumnIndex('status')),
       result.getString(result.getColumnIndex('source_name')),
-      result.getLong(result.getColumnIndex('recurring')) === 1
+      result.getLong(result.getColumnIndex('recurring')) === 1,
+      result.getString(result.getColumnIndex('source_url'))
     );
   }
 
@@ -439,7 +477,7 @@ export class ExternalCalendarCache {
     const result = await this.requireStore().querySql(
       `SELECT event_id, subscription_id, calendar_id, calendar_name, calendar_color,
        uid, title, description, location, start_date, end_date, start_time, end_time,
-       all_day, timezone, status, source_name, recurring
+       all_day, timezone, status, source_name, recurring, source_url
        FROM external_events
        WHERE workspace_id = ? AND end_date >= ? AND start_date <= ?
        ORDER BY start_date, all_day DESC, start_time, title

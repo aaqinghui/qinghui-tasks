@@ -1,3 +1,4 @@
+import { QhFormHost } from './QhFormHost';
 import {
   QhBorder,
   QhRadius,
@@ -15,7 +16,8 @@ import {
   CategoryIconOption,
   ManagementSection
 } from '../data/TaskManagementLogic';
-import { QhButton, QhChip, QhIconButton, QhTextField } from './QhPrimitives';
+import { QH_PROJECT_COLORS } from '../data/ColorPalettes';
+import { QhChip, QhTextField } from './QhPrimitives';
 
 @ComponentV2
 export struct ManagementEditorSheet {
@@ -27,6 +29,8 @@ export struct ManagementEditorSheet {
   @Param initialIcon: string = '';
   @Param initialProjectId: string = 'inbox';
   @Param projects: TaskProject[] = [];
+  @Param returnFocusId: string = '';
+  @Param busy: boolean = false;
   @Param error: string = '';
   @Event onClose: () => void = () => {};
   @Event onSave: (name: string, color: string, icon: string, projectId: string) => void =
@@ -51,7 +55,7 @@ export struct ManagementEditorSheet {
     if (this.section === ManagementSection.tags) {
       return this.isNew ? '新建标签' : '重命名标签';
     }
-    return this.isNew ? '新建清单' : '重命名清单';
+    return this.isNew ? '新建清单' : '编辑清单';
   }
 
   private submit(): void {
@@ -94,7 +98,7 @@ export struct ManagementEditorSheet {
     .onClick(() => {
       this.color = color;
     })
-    .accessibilityText(`选择分类颜色 ${color}`)
+    .accessibilityText(`选择${this.section === ManagementSection.categories ? '分类' : '清单'}颜色 ${color}`)
   }
 
   @Builder
@@ -124,39 +128,53 @@ export struct ManagementEditorSheet {
   }
 
   @Builder
-  categoryFields() {
+  colorFields(colors: string[]) {
     Text('颜色')
       .width('100%')
       .fontSize(QhType.titleSmallSize)
       .fontWeight(QhWeights.semibold)
       .fontColor(qhColors(this.dark).ink)
     Flex({ wrap: FlexWrap.Wrap }) {
-      ForEach(CATEGORY_COLORS, (color: string) => {
+      ForEach(colors, (color: string) => {
         this.colorChoice(color)
       }, (color: string) => color)
     }
     .width('100%')
+  }
+
+  @Builder
+  categoryFields() {
+    this.colorFields(CATEGORY_COLORS)
     Text('内置图标')
       .width('100%')
       .fontSize(QhType.titleSmallSize)
       .fontWeight(QhWeights.semibold)
       .fontColor(qhColors(this.dark).ink)
-    ForEach(CATEGORY_ICON_GROUPS, (group: CategoryIconGroup) => {
+    Scroll() {
       Column({ space: QhSpacing.xs }) {
-        Text(group.title)
-          .width('100%')
-          .fontSize(QhType.labelLargeSize)
-          .fontColor(qhColors(this.dark).mutedStrong)
-        Flex({ wrap: FlexWrap.Wrap }) {
-          ForEach(group.options, (option: CategoryIconOption) => {
-            this.iconChoice(option)
-          }, (option: CategoryIconOption) => option.symbol)
+        if (this.icon && !CATEGORY_ICON_GROUPS.some((group: CategoryIconGroup) =>
+          group.options.some((item: CategoryIconOption) => item.symbol === this.icon))) {
+          this.iconChoice(new CategoryIconOption(this.icon, '当前图标'))
         }
-        .width('100%')
-      }
-      .width('100%')
-      .alignItems(HorizontalAlign.Start)
-    }, (group: CategoryIconGroup) => group.title)
+        ForEach(CATEGORY_ICON_GROUPS, (group: CategoryIconGroup) => {
+          Column({ space: QhSpacing.xs }) {
+            Text(group.title)
+              .width('100%')
+              .fontSize(QhType.labelLargeSize)
+              .fontColor(qhColors(this.dark).mutedStrong)
+            Flex({ wrap: FlexWrap.Wrap }) {
+              ForEach(group.options, (option: CategoryIconOption) => {
+                this.iconChoice(option)
+              }, (option: CategoryIconOption) => option.symbol)
+            }
+            .width('100%')
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+        }, (group: CategoryIconGroup) => group.title)
+        QhChip({ label: '不使用图标', selected: !this.icon, dark: this.dark, onTap: () => { this.icon = ''; } })
+      }.width('100%').alignItems(HorizontalAlign.Start)
+    }.width('100%').constraintSize({ maxHeight: 228 })
   }
 
   @Builder
@@ -182,106 +200,33 @@ export struct ManagementEditorSheet {
     .width('100%')
   }
 
-  build() {
-    Stack({ alignContent: Alignment.Bottom }) {
-      Column()
-        .width('100%')
-        .height('100%')
-        .backgroundColor(qhColors(this.dark).scrim)
-        .onClick(() => {
-          this.onClose();
-        })
-      Column() {
-        Row() {
-          Row()
-            .width(38)
-            .height(4)
-            .borderRadius(2)
-            .backgroundColor(qhColors(this.dark).line)
-          Blank()
-          QhIconButton({
-            icon: 'close',
-            label: '关闭编辑',
-            dark: this.dark,
-            onTap: () => {
-              this.onClose();
-            }
-          })
-        }
-        .width('100%')
-        .height(QhSpacing.xl)
-        .alignItems(VerticalAlign.Center)
-        Text(this.title())
-          .width('100%')
-          .fontSize(QhType.titleLargeSize)
-          .fontWeight(QhWeights.bold)
-          .fontColor(qhColors(this.dark).ink)
-        QhTextField({
-          value: this.name,
-          label: '名称',
-          placeholder: this.section === ManagementSection.tags ? '例如：等待回复' : '输入名称',
-          dark: this.dark,
-          isError: (this.localError.length > 0 || this.error.length > 0),
-          onValueChange: (value: string) => {
-            this.name = value;
-            this.localError = '';
-          }
-        })
-        if (this.localError.length > 0 || this.error.length > 0) {
-          Text(this.localError.length > 0 ? this.localError : this.error)
-            .width('100%')
-            .fontSize(QhType.bodySmallSize)
-            .fontColor(qhColors(this.dark).highRed)
-        }
-        Scroll() {
-          Column({ space: QhSpacing.sm }) {
-            if (this.section === ManagementSection.categories) {
-              this.categoryFields()
-            } else if (this.section === ManagementSection.tags) {
-              this.tagProjectFields()
-            }
-          }
-          .width('100%')
-          .alignItems(HorizontalAlign.Start)
-        }
-        .layoutWeight(1)
-        .width('100%')
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
-        Row({ space: QhSpacing.xs }) {
-          QhButton({
-            label: '取消',
-            tone: 'secondary',
-            dark: this.dark,
-            onTap: () => {
-              this.onClose();
-            }
-          })
-          Blank()
-          QhButton({
-            label: '保存',
-            tone: 'primary',
-            dark: this.dark,
-            isEnabled: this.name.trim().length > 0,
-            onTap: () => {
-              this.submit();
-            }
-          })
-        }
-        .width('100%')
-      }
-      .width('100%')
-      .height('78%')
-      .padding({
-        left: QhSpacing.lg,
-        right: QhSpacing.lg,
-        top: QhSpacing.xs,
-        bottom: QhSpacing.lg
+  @Builder
+  fields() {
+    Column({ space: QhSpacing.sm }) {
+      QhTextField({
+        focusId: 'manage-edit-name', value: this.name, label: ManagementSection.label(this.section) + '名称',
+        placeholder: this.section === ManagementSection.tags ? '例如：等待回复' : '输入名称',
+        dark: this.dark, isError: !!(this.localError || this.error),
+        onValueChange: (value: string) => { this.name = value; this.localError = ''; }
       })
-      .backgroundColor(qhColors(this.dark).surface)
-      .borderRadius({ topLeft: QhRadius.xl, topRight: QhRadius.xl })
-    }
-    .width('100%')
-    .height('100%')
+      if (this.localError || this.error) {
+        Text(this.localError || this.error).width('100%').fontSize(QhType.bodySmallSize)
+          .fontColor(qhColors(this.dark).highRed)
+      }
+      if (this.section === ManagementSection.categories) {
+        this.categoryFields()
+      } else if (this.section === ManagementSection.lists && !this.isNew) {
+        this.colorFields(QH_PROJECT_COLORS)
+      } else if (this.section === ManagementSection.tags && this.isNew) {
+        this.tagProjectFields()
+      }
+    }.width('100%').alignItems(HorizontalAlign.Start)
+  }
+
+  build() {
+    QhFormHost({ presentation: 'dialog', page: 'manage', dark: this.dark, title: this.title(),
+      primaryLabel: this.isNew ? '创建' : '保存', primaryEnabled: !this.busy && this.name.trim().length > 0,
+      onPrimary: () => { this.submit(); }, onDismiss: this.onClose,
+      initialFocusId: 'manage-edit-name', returnFocusId: this.returnFocusId, body: () => { this.fields() } })
   }
 }

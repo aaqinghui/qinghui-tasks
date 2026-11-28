@@ -14,7 +14,7 @@ import {
   externalErrorCategory,
   externalErrorMessage,
   externalEventCountForDates,
-  externalEventIdentity,
+  externalEventIdentity, externalEventRows,
   externalEventsForDate,
   externalEventsMissingFromCache,
   externalSubscriptionStatus,
@@ -96,6 +96,12 @@ function sampleTasks(): Task[] {
 
 export default function externalCalendarLogicTest() {
   describe('ExternalCalendarLogic', () => {
+    it('acceptsEmptyLegacyAndCurrentWindowsButRejectsMissingPayload', 0, () => {
+      expect(externalEventRows({ events: null })?.length).assertEqual(0);
+      expect(externalEventRows({ events: [] })?.length).assertEqual(0);
+      expect(externalEventRows({}) === undefined).assertTrue();
+      expect(externalEventRows(undefined) === undefined).assertTrue();
+    });
     it('parsesDtoDeduplicatesBySourceAndSkipsMalformed', 0, () => {
       const duplicate = eventJson('evt-1', '2026-11-17');
       const otherSource: ExternalEventJson = eventJson('evt-1', '2026-11-17');
@@ -143,7 +149,10 @@ export default function externalCalendarLogicTest() {
       expect(agenda.totalEvents).assertEqual(4);
       expect(agenda.days[1].timedEvents.length).assertEqual(1);
       expect(agenda.days[1].timedEvents[0].startMinutes).assertEqual(540);
+      expect(agenda.days[1].timedEvents[0].event.calendarColor).assertEqual('#336699');
       expect(agenda.days[0].allDayEvents.length).assertEqual(1);
+      expect(externalEventsForDate(scoped, '2026-11-11')[0].calendarColor)
+        .assertEqual('#336699');
     });
 
     it('validatesCrudFormsAndMaintainsImmutableList', 0, () => {
@@ -159,7 +168,7 @@ export default function externalCalendarLogicTest() {
       const createErrors = validateExternalSubscriptionForm(caldav, false);
       expect(createErrors.hasError()).assertTrue();
       expect(createErrors.username.length > 0).assertTrue();
-      expect(createErrors.password.length > 0).assertTrue();
+      expect(createErrors.password).assertEqual('');
       caldav.username = 'owner';
       caldav.password = 'app-password';
       expect(validateExternalSubscriptionForm(caldav, false).hasError()).assertFalse();
@@ -225,8 +234,10 @@ export default function externalCalendarLogicTest() {
       );
       expect(list.from).assertEqual('2026-11-17');
       expect(list.to).assertEqual('2026-11-23');
-      expect(externalCalendarWindow(CalendarViewMode.year, '2026-11-17', '2026-11').isValid())
-        .assertFalse();
+      const year = externalCalendarWindow(CalendarViewMode.year, '2026-11-17', '2026-11');
+      expect(year.from).assertEqual('2026-01-01');
+      expect(year.to).assertEqual('2026-12-31');
+      expect(externalWindowIsBounded(year)).assertTrue();
       expect(externalWindowIsBounded(new ExternalEventWindow('2010-01-01', '2026-01-01')))
         .assertFalse();
       expect(externalCacheWindowCovers(

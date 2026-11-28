@@ -1,3 +1,4 @@
+import { ExternalCalendarEvent } from './ExternalCalendarModels';
 import { Task } from './TaskModels';
 import { formatLongDate } from './TaskLogic';
 import {
@@ -381,7 +382,8 @@ export function calendarHeaderPendingCount(
   tasks: Task[],
   mode: string,
   selectedDate: string,
-  categoryId: string = 'all'
+  categoryId: string = 'all',
+  externalEvents: ExternalCalendarEvent[] = []
 ): number {
   const dates = calendarHeaderCountDates(mode, selectedDate);
   if (dates.length === 0) {
@@ -391,7 +393,19 @@ export function calendarHeaderPendingCount(
   const start = dates[0];
   const end = dates[dates.length - 1];
   const buckets = buildCalendarTaskBuckets(scoped, start, end, true);
-  return countBuckets(buckets, start, end);
+  let count = countBuckets(buckets, start, end);
+  const seen: Set<string> = new Set<string>();
+  for (const event of externalEvents) {
+    if (event.startDate > end || event.endDate < start) {
+      continue;
+    }
+    const key = `${event.subscriptionId}|${event.calendarId}|${event.id}|${event.startDate}|${event.startTime}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      count += 1;
+    }
+  }
+  return count;
 }
 
 export function parseClockMinutes(value: string): number {
@@ -438,7 +452,7 @@ export class CalendarAgendaData {
 }
 
 function weekdayShort(isoDate: string): string {
-  const labels: string[] = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+  const labels: string[] = ['日', '一', '二', '三', '四', '五', '六'];
   const date = new Date(`${isoDate}T12:00:00Z`);
   return labels[date.getUTCDay()];
 }
@@ -500,7 +514,7 @@ export function buildCalendarAgenda(
       }
       let end = parseClockMinutes(task.endTime);
       if (end <= start) {
-        end = Math.min(24 * 60, start + 60);
+        end = Math.min(24 * 60, start + 30);
       }
       day.timedTasks.push(new CalendarAgendaTask(task, start, end));
     });
@@ -639,6 +653,7 @@ export class CalendarYearMonth {
   title: string = '';
   taskCount: number = 0;
   taskDays: boolean[] = [];
+  taskColors: string[] = [];
 }
 
 export class CalendarYearData {
@@ -651,7 +666,8 @@ export function buildCalendarYear(
   tasks: Task[],
   year: number,
   categoryId: string = 'all',
-  hideCompleted: boolean = false
+  hideCompleted: boolean = false,
+  externalEvents: ExternalCalendarEvent[] = []
 ): CalendarYearData {
   const result = new CalendarYearData();
   result.year = year;
@@ -670,11 +686,27 @@ export function buildCalendarYear(
     month.month = `${yearText}-${pad2(monthNumber)}`;
     month.title = `${monthNumber}月`;
     const length = daysInMonth(year, monthNumber);
+    const occurrences = new Set<Task>();
     for (let day = 1; day <= length; day += 1) {
-      const date = `${month.month}-${pad2(day)}`;
-      const count = buckets[date] === undefined ? 0 : buckets[date].length;
-      month.taskDays.push(count > 0);
-      month.taskCount += count;
+      const rows = buckets[`${month.month}-${pad2(day)}`] ?? [];
+      rows.forEach((task: Task) => { occurrences.add(task); });
+      month.taskDays.push(rows.length > 0);
+      month.taskColors.push('');
+    }
+    month.taskCount = occurrences.size;
+    const first = month.month + '-01';
+    const last = month.month + '-' + pad2(length);
+    for (const event of externalEvents) {
+      if (event.startDate > last || event.endDate < first) { continue; }
+      month.taskCount++;
+      const from = event.startDate < first ? 1 : Number(event.startDate.slice(8, 10));
+      const to = event.endDate > last ? length : Number(event.endDate.slice(8, 10));
+      for (let day = from; day <= to; day++) {
+        month.taskDays[day - 1] = true;
+        if (month.taskColors[day - 1].length === 0) {
+          month.taskColors[day - 1] = event.calendarColor;
+        }
+      }
     }
     result.totalTasks += month.taskCount;
     result.months.push(month);

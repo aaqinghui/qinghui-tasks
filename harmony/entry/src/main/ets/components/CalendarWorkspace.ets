@@ -1,4 +1,6 @@
-import { QhSpacing, qhColors } from '../theme/QinghuiTheme';
+import { CalendarMonthProjectionCache } from '../data/CalendarMatrixLogic';
+import { ScheduleEdit } from '../data/CalendarScheduleLogic';
+import { qhColors } from '../theme/QinghuiTheme';
 import {
   CalendarMonthStyle,
   CalendarViewMode,
@@ -9,36 +11,39 @@ import { ExternalCalendarEvent } from '../data/ExternalCalendarModels';
 import { CalendarMonthView } from './CalendarMonthView';
 import { QhCalendarAgenda } from './QhCalendarAgenda';
 import { QhCalendarListView } from './QhCalendarListView';
-import { QhCalendarWeekListView } from './QhCalendarWeekListView';
 import { QhCalendarYearView } from './QhCalendarYearView';
-import { QhChip } from './QhPrimitives';
-import {
-  QhExternalCalendarStatus,
-  QhExternalEventDetailSheet
-} from './QhExternalCalendar';
 
 @ComponentV2
 export struct CalendarWorkspace {
+  @Provider('qhAppearancePage') appearancePage: string = 'calendar';
+  @Param largeFont: boolean = false;
   @Param tasks: Task[] = [];
+  @Param monthCache: CalendarMonthProjectionCache = new CalendarMonthProjectionCache();
+  @Param planningEnabled: boolean = false;
+  @Param planningTasks: Task[] = [];
+  @Param conflictTasks: Task[] = [];
+  @Param conflictingEvents: ExternalCalendarEvent[] = [];
+  @Param planningDismissal: number = 0;
+  @Event onPlanningVisibility: (visible: boolean) => void = (visible: boolean) => {};
+  @Event onScheduled: (edit: ScheduleEdit) => void = (edit: ScheduleEdit) => {};
+  @Event onPlanningError: (message: string) => void = (message: string) => {};
   @Param categories: TaskCategory[] = [];
   @Param today: string = '';
   @Param dark: boolean = false;
   @Param viewMode: string = CalendarViewMode.month;
   @Param selectedDate: string = '';
   @Param month: string = '';
+  @Param pendingCount: number = 0;
   @Param monthStyle: string = CalendarMonthStyle.schedule;
   @Param weekGrid: boolean = true;
   @Param categoryId: string = 'all';
   @Param expandedDate: string = '';
-  @Param query: string = '';
   @Param completedMode: string = CompletedTasksMode.collapse;
   @Param maxTasksPerDay: number = 5;
   @Param maxTitleChars: number = 8;
   @Param calendarTaskFontScale: number = 1;
   @Param externalEvents: ExternalCalendarEvent[] = [];
-  @Param externalLoading: boolean = false;
   @Param externalMessage: string = '';
-  @Param externalTone: string = 'warning';
   @Event onSelectDate: (date: string) => void = (date: string) => {};
   @Event onAnchorDateChange: (date: string) => void = (date: string) => {};
   @Event onShiftRange: (delta: number) => void = (delta: number) => {};
@@ -46,52 +51,22 @@ export struct CalendarWorkspace {
   @Event onShiftYear: (delta: number) => void = (delta: number) => {};
   @Event onToday: () => void = () => {};
   @Event onMonthStyleChange: (style: string) => void = (style: string) => {};
-  @Event onCategoryChange: (categoryId: string) => void = (categoryId: string) => {};
   @Event onOpenMonth: (month: string) => void = (month: string) => {};
   @Event onAddTask: (date: string, time: string) => void =
     (date: string, time: string) => {};
+  @Event onAddSlot: (date: string, time: string) => void = (_date: string, _time: string) => {};
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
   @Event onToggleTask: (task: Task) => void = (task: Task) => {};
+  @Event onQuickActions: (task: Task) => void = (_task: Task) => {};
   @Event onSkipTask: (task: Task) => void = (task: Task) => {};
   @Event onCloseExpanded: () => void = () => {};
   @Event onRetryExternal: () => void = () => {};
-  @Local selectedExternalEvent: ExternalCalendarEvent | undefined = undefined;
+  @Event onOpenExternalEvent: (event: ExternalCalendarEvent) => void = () => {};
 
   @Builder
-  filterStrip() {
-    Scroll() {
-      Row({ space: QhSpacing.xs }) {
-        QhChip({
-          label: '全部来源',
-          selected: this.categoryId === 'all',
-          dark: this.dark,
-          onTap: () => {
-            this.onCategoryChange('all');
-          }
-        })
-        ForEach(this.categories, (category: TaskCategory) => {
-          QhChip({
-            label: category.name,
-            selected: this.categoryId === category.id,
-            dark: this.dark,
-            onTap: () => {
-              this.onCategoryChange(category.id);
-            }
-          })
-        }, (category: TaskCategory) => category.id)
-      }
-      .padding({ left: QhSpacing.sm, right: QhSpacing.sm })
-    }
-    .width('100%')
-    .height(58)
-    .scrollable(ScrollDirection.Horizontal)
-    .scrollBar(BarState.Off)
-    .edgeEffect(EdgeEffect.Spring)
-  }
-
-  @Builder
-  listView() {
+  listView(week: boolean) {
     QhCalendarListView({
+      week: week,
       tasks: this.tasks,
       externalEvents: this.externalEvents,
       categories: this.categories,
@@ -118,19 +93,28 @@ export struct CalendarWorkspace {
       onToggleTask: (task: Task) => {
         this.onToggleTask(task);
       },
+      onQuickActions: this.onQuickActions,
       onSkipTask: (task: Task) => {
         this.onSkipTask(task);
       },
-      onOpenExternalEvent: (event: ExternalCalendarEvent) => {
-        this.selectedExternalEvent = event;
-      }
+      onOpenExternalEvent: this.onOpenExternalEvent
     })
   }
 
   @Builder
   agendaView(dayCount: number) {
     QhCalendarAgenda({
+      hideCompleted: this.completedMode === CompletedTasksMode.hide,
       tasks: this.tasks,
+      planningEnabled: this.planningEnabled && dayCount !== 3,
+      planningTasks: this.planningTasks,
+      conflictTasks: this.conflictTasks,
+      conflictingEvents: this.conflictingEvents,
+      planningDate: this.selectedDate,
+      planningDismissal: this.planningDismissal,
+      onPlanningVisibility: this.onPlanningVisibility,
+      onScheduled: this.onScheduled,
+      onPlanningError: this.onPlanningError,
       externalEvents: this.externalEvents,
       categories: this.categories,
       dates: calendarRangeDates(
@@ -154,53 +138,25 @@ export struct CalendarWorkspace {
       onAddTask: (date: string, time: string) => {
         this.onAddTask(date, time);
       },
+      onAddSlot: this.onAddSlot,
       onEditTask: (task: Task) => {
         this.onEditTask(task);
       },
       onSelectDate: (date: string) => {
         this.onAnchorDateChange(date);
       },
-      onOpenExternalEvent: (event: ExternalCalendarEvent) => {
-        this.selectedExternalEvent = event;
-      }
-    })
-  }
-
-  @Builder
-  weekListView() {
-    QhCalendarWeekListView({
-      tasks: this.tasks,
-      externalEvents: this.externalEvents,
-      categories: this.categories,
-      dates: calendarRangeDates(this.selectedDate, CalendarViewMode.week),
-      today: this.today,
-      categoryId: this.categoryId,
-      dark: this.dark,
-      onShiftPage: (delta: number) => {
-        this.onShiftRange(delta);
-      },
-      onAddTask: (date: string, time: string) => {
-        this.onAddTask(date, time);
-      },
-      onEditTask: (task: Task) => {
-        this.onEditTask(task);
-      },
-      onToggleTask: (task: Task) => {
-        this.onToggleTask(task);
-      },
-      onSkipTask: (task: Task) => {
-        this.onSkipTask(task);
-      },
-      onOpenExternalEvent: (event: ExternalCalendarEvent) => {
-        this.selectedExternalEvent = event;
-      }
+      onOpenExternalEvent: this.onOpenExternalEvent
     })
   }
 
   @Builder
   monthView() {
     CalendarMonthView({
-      tasks: this.tasks,
+      completedMode: this.completedMode,
+      pendingCount: this.pendingCount,
+      monthCache: this.monthCache,
+      tasks: this.categoryId === 'all' ? this.tasks :
+        this.tasks.filter((task: Task) => task.categoryId === this.categoryId),
       externalEvents: this.externalEvents,
       categories: this.categories,
       month: this.month,
@@ -239,18 +195,19 @@ export struct CalendarWorkspace {
       onToggleTask: (task: Task) => {
         this.onToggleTask(task);
       },
+      onQuickActions: this.onQuickActions,
       onSkipTask: (task: Task) => {
         this.onSkipTask(task);
       },
-      onOpenExternalEvent: (event: ExternalCalendarEvent) => {
-        this.selectedExternalEvent = event;
-      }
+      onOpenExternalEvent: this.onOpenExternalEvent
     })
   }
 
   @Builder
   yearView() {
     QhCalendarYearView({
+      externalEvents: this.externalEvents,
+      largeFont: this.largeFont,
       tasks: this.tasks,
       categories: this.categories,
       selectedDate: this.selectedDate,
@@ -272,7 +229,7 @@ export struct CalendarWorkspace {
   @Builder
   retainedModes() {
     Column() {
-      this.listView()
+      this.listView(false)
     }
     .width('100%')
     .height('100%')
@@ -316,7 +273,7 @@ export struct CalendarWorkspace {
       ? 'auto'
       : 'no-hide-descendants')
     Column() {
-      this.weekListView()
+      this.listView(true)
     }
     .width('100%')
     .height('100%')
@@ -353,18 +310,6 @@ export struct CalendarWorkspace {
   build() {
     Stack() {
       Column() {
-        if (this.query.trim().length === 0) {
-          this.filterStrip()
-        }
-        QhExternalCalendarStatus({
-          dark: this.dark,
-          loading: this.externalLoading,
-          message: this.externalMessage,
-          tone: this.externalTone,
-          onRetry: () => {
-            this.onRetryExternal();
-          }
-        })
         Stack() {
           this.retainedModes()
         }
@@ -374,15 +319,7 @@ export struct CalendarWorkspace {
       .width('100%')
       .height('100%')
       .backgroundColor(qhColors(this.dark).canvas)
-      if (this.selectedExternalEvent !== undefined) {
-        QhExternalEventDetailSheet({
-          event: this.selectedExternalEvent,
-          dark: this.dark,
-          onClose: () => {
-            this.selectedExternalEvent = undefined;
-          }
-        })
-      }
+
     }
     .width('100%')
     .height('100%')

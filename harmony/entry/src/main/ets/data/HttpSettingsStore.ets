@@ -9,6 +9,8 @@ const DEVICE_NAME_KEY: string = 'device_name';
 const ACCOUNT_JSON_KEY: string = 'account_json';
 const AUTHENTICATED_KEY: string = 'authenticated';
 const LAST_REVISION_KEY: string = 'last_revision';
+const LAST_SYNC_AT_KEY: string = 'last_sync_at';
+const LAST_SYNC_STATUS_KEY: string = 'last_sync_status';
 const AUTO_SYNC_ENABLED_KEY: string = 'auto_sync_enabled';
 
 interface StoredAccountJson {
@@ -167,6 +169,32 @@ export class HttpSettingsStore {
     await this.store.flush();
   }
 
+  async getLastSyncAt(): Promise<number> {
+    if (this.store === undefined) {
+      return 0;
+    }
+    const value = await this.store.get(LAST_SYNC_AT_KEY, 0);
+    return typeof value === 'number' && Number.isFinite(value) && value > 0
+      ? Math.floor(value)
+      : 0;
+  }
+
+  async setLastSyncAt(value: number): Promise<void> {
+    if (this.store === undefined) {
+      return;
+    }
+    await this.store.put(LAST_SYNC_AT_KEY, Math.max(0, Math.floor(value)));
+    await this.store.flush();
+  }
+
+  async getLastSyncStatus(): Promise<string> {
+    return this.getString(LAST_SYNC_STATUS_KEY, '');
+  }
+
+  async setLastSyncStatus(value: string): Promise<void> {
+    await this.setString(LAST_SYNC_STATUS_KEY, value);
+  }
+
   async getAutoSyncEnabled(): Promise<boolean> {
     if (this.store === undefined) {
       return true;
@@ -191,6 +219,8 @@ export class HttpSettingsStore {
     await this.store.put(AUTHENTICATED_KEY, false);
     if (resetRevision) {
       await this.store.put(LAST_REVISION_KEY, 0);
+      await this.store.put(LAST_SYNC_AT_KEY, 0);
+      await this.store.put(LAST_SYNC_STATUS_KEY, '');
     }
     await this.store.flush();
   }

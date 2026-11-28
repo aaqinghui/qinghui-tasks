@@ -50,47 +50,76 @@ export class CategoryIconGroup {
   }
 }
 
-export const CATEGORY_COLORS: string[] = [
-  '#4D6EF5',
-  '#0F7C83',
-  '#B86A18',
-  '#C65567',
-  '#4FAF91',
-  '#7B6DD8',
-  '#E0A23E',
-  '#E26966'
-];
+export const CATEGORY_COLORS: string[] = ['#E26D68', '#E3A645', '#5479D4', '#61B69E', '#8A6FD1', '#27AE60'];
 
 export const CATEGORY_ICON_GROUPS: CategoryIconGroup[] = [
   new CategoryIconGroup('工作', [
-    new CategoryIconOption('💼', '工作'),
-    new CategoryIconOption('📊', '报表'),
-    new CategoryIconOption('📝', '文档'),
-    new CategoryIconOption('💡', '想法')
+    new CategoryIconOption('💼', '公文包'),
+    new CategoryIconOption('🎯', '目标'),
+    new CategoryIconOption('📊', '数据'),
+    new CategoryIconOption('📈', '增长'),
+    new CategoryIconOption('🧑‍💻', '开发'),
+    new CategoryIconOption('🖥️', '电脑'),
+    new CategoryIconOption('📅', '日历'),
+    new CategoryIconOption('📌', '图钉'),
+    new CategoryIconOption('🛠️', '工具'),
+    new CategoryIconOption('🏢', '公司')
   ]),
   new CategoryIconGroup('学习', [
+    new CategoryIconOption('📚', '书籍'),
     new CategoryIconOption('📖', '阅读'),
-    new CategoryIconOption('🎓', '课程'),
+    new CategoryIconOption('✏️', '铅笔'),
+    new CategoryIconOption('📝', '笔记'),
+    new CategoryIconOption('🎓', '毕业'),
+    new CategoryIconOption('🧠', '思考'),
+    new CategoryIconOption('💡', '灵感'),
+    new CategoryIconOption('🔬', '研究'),
     new CategoryIconOption('🧪', '实验'),
-    new CategoryIconOption('✏️', '练习')
+    new CategoryIconOption('🧮', '计算')
   ]),
   new CategoryIconGroup('生活', [
-    new CategoryIconOption('☘️', '生活'),
-    new CategoryIconOption('🏠', '家庭'),
+    new CategoryIconOption('☘️', '幸运草'),
+    new CategoryIconOption('🏠', '家'),
     new CategoryIconOption('🛒', '购物'),
-    new CategoryIconOption('☕', '休息')
+    new CategoryIconOption('🍳', '烹饪'),
+    new CategoryIconOption('☕', '咖啡'),
+    new CategoryIconOption('🧺', '家务'),
+    new CategoryIconOption('🚗', '出行'),
+    new CategoryIconOption('✈️', '旅行'),
+    new CategoryIconOption('🎵', '音乐'),
+    new CategoryIconOption('🎬', '电影'),
+    new CategoryIconOption('📷', '摄影'),
+    new CategoryIconOption('🎁', '礼物')
   ]),
   new CategoryIconGroup('健康', [
-    new CategoryIconOption('🏃', '运动'),
-    new CategoryIconOption('🍎', '饮食'),
-    new CategoryIconOption('💊', '健康'),
-    new CategoryIconOption('😴', '睡眠')
+    new CategoryIconOption('🏃', '跑步'),
+    new CategoryIconOption('🏋️', '健身'),
+    new CategoryIconOption('🧘', '冥想'),
+    new CategoryIconOption('🥗', '饮食'),
+    new CategoryIconOption('💊', '用药'),
+    new CategoryIconOption('😴', '睡眠'),
+    new CategoryIconOption('🩺', '健康'),
+    new CategoryIconOption('⚽', '运动'),
+    new CategoryIconOption('🚴', '骑行'),
+    new CategoryIconOption('🥾', '徒步')
   ]),
   new CategoryIconGroup('财务', [
-    new CategoryIconOption('💰', '财务'),
+    new CategoryIconOption('💰', '储蓄'),
+    new CategoryIconOption('💳', '支付'),
     new CategoryIconOption('🧾', '账单'),
-    new CategoryIconOption('📈', '理财'),
-    new CategoryIconOption('🎁', '礼物')
+    new CategoryIconOption('🏦', '银行'),
+    new CategoryIconOption('🪙', '硬币')
+  ]),
+  new CategoryIconGroup('其他', [
+    new CategoryIconOption('⭐', '星标'),
+    new CategoryIconOption('❤️', '喜欢'),
+    new CategoryIconOption('🔥', '重要'),
+    new CategoryIconOption('✅', '完成'),
+    new CategoryIconOption('⏰', '时间'),
+    new CategoryIconOption('🧩', '拼图'),
+    new CategoryIconOption('🐾', '宠物'),
+    new CategoryIconOption('🌱', '成长'),
+    new CategoryIconOption('🏷️', '标签')
   ])
 ];
 
@@ -245,7 +274,7 @@ export function defaultCategoryIcon(): string {
 }
 
 export function validCategoryColor(color: string): string {
-  return CATEGORY_COLORS.indexOf(color) >= 0 ? color : CATEGORY_COLORS[0];
+  return /^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(color) ? color : '#27AE60';
 }
 
 export function nextMetadataId(prefix: string, now: number = Date.now()): string {

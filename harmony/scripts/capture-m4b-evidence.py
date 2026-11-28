@@ -79,7 +79,7 @@ def node_label(node: dict) -> str:
 def find_label(label: str, root: dict | None = None) -> dict | None:
     tree = root if root is not None else dump_layout()
     for node in all_nodes(tree):
-        if node_label(node) == label:
+        if node_label(node) == label or node.get("attributes", {}).get("key") == label:
             return node
     return None
 

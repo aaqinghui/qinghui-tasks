@@ -27,6 +27,20 @@ function dates(tasks: Task[]): string {
 
 export default function repeatProjectionTest() {
   describe('RepeatProjection', () => {
+    it('projects deadlines from the original date and clears one instance', 0, () => {
+      const series = repeatingTask('series', '系列', '2026-11-02',
+        '{"enabled":true,"type":"daily","instances":{"2026-11-03":{"date":"2026-11-08"}}}');
+      series.deadlineDate = '2026-11-04';
+      const occurrence = repeatOccurrence(series, '2026-11-03') as Task;
+      expect(occurrence.scheduleDate).assertEqual('2026-11-08');
+      expect(occurrence.deadlineDate).assertEqual('2026-11-05');
+      occurrence.deadlineDate = '';
+      const updated = withRepeatInstanceEdits(series, '2026-11-03', occurrence, 2000);
+      expect(updated.repeatJson.includes('"deadlineDate":null')).assertTrue();
+      expect((repeatOccurrence(updated, '2026-11-03') as Task).deadlineDate).assertEqual('');
+      expect((repeatOccurrence(updated, '2026-11-04') as Task).deadlineDate).assertEqual('2026-11-06');
+    });
+
     it('projectsEveryTwoWeeksOnMonday', 0, () => {
       const series = repeatingTask(
         'weekly',

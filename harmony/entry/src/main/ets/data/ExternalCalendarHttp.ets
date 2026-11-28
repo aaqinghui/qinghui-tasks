@@ -27,7 +27,7 @@ import {
   mapExternalCalendarInfo,
   mapExternalCalendarSubscription,
   mapExternalSubscriptions,
-  mapExternalCalendarEvents,
+  externalEventRows, mapExternalCalendarEvents,
   sanitizeExternalServerText
 } from './ExternalCalendarLogic';
 
@@ -444,7 +444,8 @@ export class ExternalCalendarHttpClient {
       response.body,
       'external events'
     );
-    if (!Array.isArray(decoded.events)) {
+    const rows = externalEventRows(decoded);
+    if (rows === undefined) {
       throw new ExternalCalendarHttpError(
         ExternalErrorKind.protocol,
         'External event list is missing events',
@@ -453,7 +454,7 @@ export class ExternalCalendarHttpClient {
         '读取外部日程'
       );
     }
-    return mapExternalCalendarEvents(decoded.events);
+    return mapExternalCalendarEvents(rows);
   }
 }
 

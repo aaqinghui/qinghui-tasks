@@ -92,15 +92,19 @@ export function cloneTask(task: Task): Task {
   copy.tagIds = task.tagIds.slice();
   copy.endDate = task.endDate;
   copy.endTime = task.endTime;
+  copy.deadlineDate = task.deadlineDate;
   copy.url = task.url;
   copy.completed = task.completed;
+  copy.completedAt = task.completedAt;
   copy.pinned = task.pinned;
   copy.parentId = task.parentId;
   copy.checklistJson = task.checklistJson;
   copy.remindersJson = task.remindersJson;
   copy.repeatJson = task.repeatJson;
   copy.kanbanStatus = task.kanbanStatus;
+  copy.sortOrder = task.sortOrder;
   copy.version = task.version;
+  copy.createdAt = task.createdAt;
   copy.updatedAt = task.updatedAt;
   copy.dirty = task.dirty;
   copy.serverVersion = task.serverVersion;
@@ -108,15 +112,28 @@ export function cloneTask(task: Task): Task {
   copy.updatedBy = task.updatedBy;
   copy.conflictJson = task.conflictJson;
   copy.deleted = task.deleted;
+  copy.deletedAt = task.deletedAt;
+  copy.serverDeleted = task.serverDeleted;
+  copy.restoreJson = task.restoreJson;
   copy.repeatSeriesId = task.repeatSeriesId;
   copy.repeatInstanceDate = task.repeatInstanceDate;
+  return copy;
+}
+
+export function withLocalTaskEdit(task: Task, previous: Task, now: number = Date.now()): Task {
+  const copy = cloneTask(task);
+  copy.createdAt = previous.createdAt;
+  copy.updatedAt = Math.max(now, previous.updatedAt + 1);
+  copy.version = previous.version + 1;
+  copy.dirty = true;
   return copy;
 }
 
 export function withCompleted(task: Task, completed: boolean, now: number = Date.now()): Task {
   const copy = cloneTask(task);
   copy.completed = completed;
-  copy.updatedAt = now;
+  copy.completedAt = completed ? (task.completed ? task.completedAt : now) : 0;
+  copy.updatedAt = Math.max(now, task.updatedAt + 1);
   copy.version = task.version + 1;
   copy.dirty = true;
   return copy;
@@ -125,7 +142,8 @@ export function withCompleted(task: Task, completed: boolean, now: number = Date
 export function withDeleted(task: Task, now: number = Date.now()): Task {
   const copy = cloneTask(task);
   copy.deleted = true;
-  copy.updatedAt = now;
+  copy.deletedAt = now;
+  copy.updatedAt = Math.max(now, task.updatedAt + 1);
   copy.version = task.version + 1;
   copy.dirty = true;
   return copy;
@@ -242,6 +260,7 @@ export function makeNewTask(
     scheduleTime,
     priority
   );
+  task.createdAt = now;
   task.updatedAt = now;
   task.version = 1;
   task.dirty = true;

@@ -1,6 +1,8 @@
+import { QhFormHost } from './QhFormHost';
+import { QhChip } from './QhPrimitives';
+import { qhAppearance, qhRole } from '../theme/AppearanceTheme';
 import {
   QhBorder,
-  QhRadius,
   QhSpacing,
   QhType,
   QhWeights,
@@ -42,6 +44,9 @@ export class TaskFilterOption {
 
 @ComponentV2
 struct TaskFilterOptions {
+  @Consumer('qhAppearancePage') appearancePage: string = '';
+
+  private rows(): boolean { return qhAppearance(this.appearancePage).layout('options') === 'rows'; }
   @Param options: TaskFilterOption[] = [];
   @Param selectedValue: string = '';
   @Param dark: boolean = false;
@@ -50,15 +55,21 @@ struct TaskFilterOptions {
   build() {
     Flex({ wrap: FlexWrap.Wrap }) {
       ForEach(this.options, (option: TaskFilterOption) => {
-        QhFilterChip({
-          label: option.label,
-          selected: this.selectedValue === option.value,
-          dark: this.dark,
-          onTap: () => {
-            this.onSelect(option.value);
-          }
-        })
-          .margin({ right: QhSpacing.xs, bottom: QhSpacing.xs })
+        if (this.rows()) {
+          QhChip({ label: option.label, selected: this.selectedValue === option.value, dark: this.dark,
+            outlined: true, onTap: () => { this.onSelect(option.value); } })
+            .margin({ bottom: QhSpacing.xxs })
+        } else {
+          QhFilterChip({
+            label: option.label,
+            selected: this.selectedValue === option.value,
+            dark: this.dark,
+            onTap: () => {
+              this.onSelect(option.value);
+            }
+          })
+            .margin({ right: QhSpacing.xs, bottom: QhSpacing.xs })
+        }
       }, (option: TaskFilterOption) => option.value)
     }
     .width('100%')
@@ -67,6 +78,9 @@ struct TaskFilterOptions {
 
 @ComponentV2
 export struct TaskFilterSheet {
+
+  @Param page: string = 'manage';
+  @Provider('qhAppearancePage') appearancePage: string = 'manage';
   @Param dark: boolean = false;
   @Param criteria: TaskFilterCriteria = new TaskFilterCriteria();
   @Param activeFilter: SavedTaskFilter = new SavedTaskFilter('', '');
@@ -74,6 +88,8 @@ export struct TaskFilterSheet {
   @Param projects: TaskProject[] = [];
   @Param categories: TaskCategory[] = [];
   @Param tags: TaskTag[] = [];
+  @Param inboxOnly: boolean = false;
+  @Param showSave: boolean = true;
   @Param showApply: boolean = true;
   @Param initialName: string = '';
   @Event onClose: () => void = () => {};
@@ -93,11 +109,12 @@ export struct TaskFilterSheet {
   @Local confirmDelete: boolean = false;
 
   aboutToAppear(): void {
+    this.appearancePage = this.page;
     this.resetFromProps();
   }
 
   private resetFromProps(): void {
-    this.projectId = this.criteria.projectId;
+    this.projectId = this.inboxOnly ? 'inbox' : this.criteria.projectId;
     this.categoryId = this.criteria.categoryId;
     this.tagId = this.criteria.tagId;
     this.priority = this.criteria.priority;
@@ -121,7 +138,7 @@ export struct TaskFilterSheet {
   }
 
   private resetCriteria(): void {
-    this.projectId = TASK_FILTER_ALL;
+    this.projectId = this.inboxOnly ? 'inbox' : TASK_FILTER_ALL;
     this.categoryId = TASK_FILTER_ALL;
     this.tagId = TASK_FILTER_ALL;
     this.priority = TASK_FILTER_ALL;
@@ -260,51 +277,16 @@ export struct TaskFilterSheet {
 
   @Builder
   footerActions() {
-    Column({ space: QhSpacing.xs }) {
-      Row() {
-        QhTextButton({
-          label: '重置',
-          dark: this.dark,
-          onTap: () => {
-            this.resetCriteria();
-          }
-        })
-        Blank()
-        QhTextButton({
-          label: '取消',
-          dark: this.dark,
-          onTap: () => {
-            this.onClose();
-          }
-        })
+    Row({ space: QhSpacing.xxs }) {
+      QhTextButton({ label: '重置', dark: this.dark, onTap: () => { this.resetCriteria(); } })
+      Blank()
+      QhTextButton({ label: '取消', dark: this.dark, onTap: this.onClose })
+      if (this.showSave) {
+        QhButton({ label: '保存筛选器', dark: this.dark, isEnabled: !!this.name.trim(), onTap: () => { this.submitSave(); } })
+      } else if (this.showApply) {
+        QhButton({ label: '应用', dark: this.dark, onTap: () => { this.onApply(this.currentCriteria()); } })
       }
-      .width('100%')
-      Row({ space: QhSpacing.xs }) {
-        if (this.showApply) {
-          QhButton({
-            label: '应用',
-            tone: 'secondary',
-            dark: this.dark,
-            onTap: () => {
-              this.onApply(this.currentCriteria());
-            }
-          })
-        }
-        Blank()
-        QhButton({
-          label: this.hasActiveFilter && !this.showApply ? '保存修改' : '保存筛选器',
-          tone: 'primary',
-          dark: this.dark,
-          isEnabled: this.name.trim().length > 0,
-          onTap: () => {
-            this.submitSave();
-          }
-        })
-      }
-      .width('100%')
-    }
-    .width('100%')
-    .padding({ top: QhSpacing.xs })
+    }.width('100%').padding({ top: QhSpacing.xs, bottom: QhSpacing.xs })
   }
 
   @Builder
@@ -345,22 +327,25 @@ export struct TaskFilterSheet {
         .fontWeight(QhWeights.bold)
         .fontColor(qhColors(this.dark).ink)
         .margin({ bottom: QhSpacing.xs })
+      if (qhAppearance(this.appearancePage).layout('actions') === 'top') { this.footerActions() }
       Scroll() {
         Column({ space: QhSpacing.sm }) {
-          this.nameField()
-          Column({ space: QhSpacing.xxs }) {
-            this.filterTitle('清单')
-            TaskFilterOptions({
-              options: this.projectFilterOptions(),
-              selectedValue: this.projectId,
-              dark: this.dark,
-              onSelect: (value: string) => {
-                this.projectId = value;
-              }
-            })
+          if (this.showSave) { this.nameField() }
+          if (!this.inboxOnly) {
+            Column({ space: QhSpacing.xxs }) {
+              this.filterTitle('清单')
+              TaskFilterOptions({
+                options: this.projectFilterOptions(),
+                selectedValue: this.projectId,
+                dark: this.dark,
+                onSelect: (value: string) => {
+                  this.projectId = value;
+                }
+              })
+            }
+            .width('100%')
+            .alignItems(HorizontalAlign.Start)
           }
-          .width('100%')
-          .alignItems(HorizontalAlign.Start)
           Column({ space: QhSpacing.xxs }) {
             this.filterTitle('分类')
             TaskFilterOptions({
@@ -427,10 +412,10 @@ export struct TaskFilterSheet {
         .width('100%')
         .height(QhBorder.hairline)
         .backgroundColor(qhColors(this.dark).line)
-      this.footerActions()
+      if (qhAppearance(this.appearancePage).layout('actions') !== 'top') { this.footerActions() }
     }
     .width('100%')
-    .height('90%')
+    .height('84%')
     .padding({
       left: QhSpacing.lg,
       right: QhSpacing.lg,
@@ -438,28 +423,16 @@ export struct TaskFilterSheet {
       bottom: QhSpacing.sm
     })
     .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius({ topLeft: QhRadius.xl, topRight: QhRadius.xl })
+    .borderRadius({ topLeft: qhRole(this.appearancePage, 'sheet').radius,
+      topRight: qhRole(this.appearancePage, 'sheet').radius })
   }
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      Column()
-        .width('100%')
-        .height('100%')
-        .backgroundColor(qhColors(this.dark).scrim)
-        .onClick(() => {
-          this.onClose();
-        })
-      this.sheetPanel()
+      QhFormHost({ presentation: 'sheet', dismissOnBackdrop: false, page: this.appearancePage, dark: this.dark, customPanel: true,
+        onDismiss: this.onClose, body: () => { this.sheetPanel() } })
       if (this.confirmDelete) {
         Stack({ alignContent: Alignment.Center }) {
-          Column()
-            .width('100%')
-            .height('100%')
-            .backgroundColor(qhColors(this.dark).scrim)
-            .onClick(() => {
-              this.confirmDelete = false;
-            })
           QhDialog({
             dark: this.dark,
             title: '删除筛选器？',

@@ -1,16 +1,26 @@
+import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { QhBorder, QhColors, QhControl, QhMotion, QhRadius, QhSpacing, QhType, QhWeights,
-  qhColors } from '../theme/QinghuiTheme';
+  qhAccentContent, qhColors } from '../theme/QinghuiTheme';
 import { QhIcon } from './QhIcon';
 import { QhIconButton } from './QhPrimitives';
+import { QhProgressMotion } from './QhProgressMotion';
 
 @ComponentV2
 export struct QhTopBar {
+  @Consumer('qhAppearancePage') appearancePage: string = '';
+  @Param page: string = '';
+
+  private scope(): string {
+    return this.page.length > 0 ? this.page : this.appearancePage;
+  }
+
   @Param title: string = '';
   @Param subtitle: string = '';
   @Param metaLabel: string = '';
   @Param dark: boolean = false;
   @Param showBack: boolean = false;
   @Param showMenu: boolean = false;
+  @Param searching: boolean = false;
   @Param showSearch: boolean = true;
   @Param showMore: boolean = true;
   @Param showAdd: boolean = false;
@@ -24,13 +34,17 @@ export struct QhTopBar {
   @Event onSearch: () => void = () => {};
   @Event onMore: () => void = () => {};
   @Event onAdd: () => void = () => {};
+  @BuilderParam trailingAction: () => void = this.emptyAction;
+
+  @Builder
+  emptyAction() {}
 
   build() {
     Column() {
-      Row({ space: QhSpacing.xs }) {
+      Row({ space: qhRole(this.scope(), 'top').gap }) {
         if (this.showBack) {
           QhIconButton({
-            icon: 'arrow_back',
+            icon: 'arrow_back', label: '返回',
             dark: this.dark,
             iconColor: this.iconColor,
             onTap: () => {
@@ -39,7 +53,7 @@ export struct QhTopBar {
           })
         } else if (this.showMenu) {
           QhIconButton({
-            icon: 'menu',
+            icon: 'menu', label: '打开清单导航',
             dark: this.dark,
             iconColor: this.iconColor,
             onTap: () => {
@@ -48,23 +62,22 @@ export struct QhTopBar {
           })
         } else {
           Stack({ alignContent: Alignment.Center }) {
-            QhIcon({ name: 'check', color: qhColors(this.dark).primary, iconSize: 18 })
+            QhIcon({ name: 'check', color: qhRoleColors(this.dark, this.scope(), 'top').primary, iconSize: 18 })
           }
           .width(34)
           .height(34)
           .borderRadius(10)
-          .backgroundColor(qhColors(this.dark).primarySoft)
+          .backgroundColor(qhRoleColors(this.dark, this.scope(), 'top').primarySoft)
           .margin({ left: QhSpacing.xxs })
         }
-        Column({ space: 1 }) {
+        Column({ space: QhSpacing.xxs }) {
           Text(this.title)
             .fontSize(QhType.headlineSize)
             .lineHeight(QhType.headlineLine)
             .fontWeight(this.boldTitle ? QhWeights.bold : QhWeights.semibold)
             .fontColor(qhColors(this.dark).ink)
-            .minFontSize(18)
-            .maxFontSize(QhType.headlineSize)
-            .maxLines(1)
+            .maxLines(2)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
           if (this.subtitle.length > 0) {
             Text(this.subtitle)
               .fontSize(this.subtitleSmall ? QhType.labelMediumSize : QhType.labelLargeSize)
@@ -76,7 +89,8 @@ export struct QhTopBar {
           }
         }
         .layoutWeight(1)
-        .alignItems(HorizontalAlign.Start)
+        .alignItems(qhAppearance(this.scope()).layout('title') === 'centre'
+          ? HorizontalAlign.Center : HorizontalAlign.Start)
         if (this.metaLabel.length > 0) {
           Text(this.metaLabel)
             .fontSize(QhType.labelLargeSize)
@@ -86,7 +100,8 @@ export struct QhTopBar {
         }
         if (this.showSearch) {
           QhIconButton({
-            icon: 'search',
+            icon: this.searching ? 'close' : 'search',
+            label: this.searching ? '关闭搜索' : '搜索任务',
             dark: this.dark,
             iconColor: this.iconColor,
             onTap: () => {
@@ -104,6 +119,7 @@ export struct QhTopBar {
             }
           })
         }
+        this.trailingAction()
         if (this.showAdd) {
           QhIconButton({
             icon: 'add',
@@ -124,7 +140,7 @@ export struct QhTopBar {
         bottom: QhSpacing.xxs
       })
       .alignItems(VerticalAlign.Center)
-      if (this.showDivider) {
+      if (this.showDivider && qhAppearance(this.scope()).layout('divider') === 'inset') {
         Row()
           .width('100%')
           .height(1)
@@ -132,7 +148,37 @@ export struct QhTopBar {
       }
     }
     .width('100%')
+    .borderRadius(qhRole(this.scope(), 'top').radius)
     .backgroundColor(qhColors(this.dark).surface)
+  }
+}
+
+@ComponentV2
+struct QhBottomSelection {
+  @Param selected: boolean = false;
+  @Param fill: string = '';
+  @Local progress: number = 0;
+  private motion: QhProgressMotion = new QhProgressMotion();
+
+  aboutToAppear(): void { this.progress = this.selected ? 1 : 0; }
+  aboutToDisappear(): void { this.motion.cancel(); }
+
+  @Monitor('selected')
+  updateSelection(): void {
+    // A tab change also invalidates the displayed page. Only animate this indicator's opacity.
+    this.motion.settle(this.getUIContext(), this.progress, this.selected ? 1 : 0,
+      this.selected ? QhMotion.standardMs : 0, 'ease-in-out', (value: number) => { this.progress = value; });
+  }
+
+  build() {
+    Row()
+      .width('100%')
+      .height('100%')
+      .backgroundColor(this.fill)
+      .borderRadius(QhRadius.pill)
+      .opacity(this.progress)
+      .accessibilityLevel('no')
+      .hitTestBehavior(HitTestMode.None)
   }
 }
 
@@ -141,9 +187,12 @@ export struct QhBottomBar {
   @Param sections: string[] = ['tasks', 'matrix', 'calendar'];
   @Param selectedSection: string = 'tasks';
   @Param dark: boolean = false;
+  @Param page: string = '';
+  @Param largeFont: boolean = false;
   @Event onSelect: (section: string) => void = (section: string) => {};
 
   private label(section: string): string {
+    if (section === 'profile') { return '我的'; }
     if (section === 'matrix') {
       return '矩阵';
     }
@@ -154,6 +203,7 @@ export struct QhBottomBar {
   }
 
   private icon(section: string): string {
+    if (section === 'profile') { return 'person'; }
     if (section === 'matrix') {
       return 'matrix';
     }
@@ -163,61 +213,62 @@ export struct QhBottomBar {
     return 'list';
   }
 
+  private inline(): boolean {
+    return !this.largeFont && qhAppearance(this.page).layout('nav') === 'inline';
+  }
+
+  @Builder
+  item(section: string) {
+    Flex({ direction: this.inline() ? FlexDirection.Row : FlexDirection.Column,
+      alignItems: ItemAlign.Center, justifyContent: FlexAlign.Center }) {
+      Stack() {
+        QhBottomSelection({ selected: this.selectedSection === section,
+          fill: qhRoleColors(this.dark, this.page, 'nav').primarySoft })
+        QhIcon({ name: this.icon(section), iconSize: 22,
+          color: this.selectedSection === section ? qhAccentContent(qhRoleColors(this.dark, this.page, 'nav'), this.dark)
+            : qhColors(this.dark).mutedStrong })
+      }.width(this.inline() ? 30 : 56).height(28)
+      Text(this.label(section))
+        .fontSize(QhType.labelMediumSize)
+        .fontWeight(this.selectedSection === section ? QhWeights.semibold : QhWeights.medium)
+        .fontColor(this.selectedSection === section ? qhAccentContent(qhRoleColors(this.dark, this.page, 'nav'), this.dark)
+          : qhColors(this.dark).mutedStrong)
+        .margin(this.inline() ? { left: qhRole(this.page, 'nav').gap } : { top: QhSpacing.xxs })
+    }
+    .layoutWeight(1)
+    .height('100%')
+    .padding({ top: QhSpacing.xxs, bottom: QhSpacing.xxs })
+    .focusable(true)
+    .id(`main-tab-${section}`).accessibilityRole(AccessibilityRoleType.BUTTON)
+    .onClick(() => { if (section !== this.selectedSection) { this.onSelect(section); } })
+    .accessibilityText(this.label(section))
+    .accessibilitySelected(this.selectedSection === section)
+  }
+
   build() {
-    Column() {
-      Row()
+    if (this.sections.length > 1) {
+      Column() {
+        if (qhAppearance(this.page).layout('divider') === 'inset') {
+          Row().width('100%').height(QhBorder.hairline).backgroundColor(qhColors(this.dark).line)
+        }
+        Row({ space: QhSpacing.xxs }) {
+          ForEach(this.sections, (section: string) => {
+            this.item(section)
+          }, (section: string) => section)
+        }
         .width('100%')
-        .height(0.75)
-        .backgroundColor(qhColors(this.dark).line)
-      Row() {
-        ForEach(this.sections, (section: string) => {
-          Column({ space: QhSpacing.xxs }) {
-            Stack({ alignContent: Alignment.Center }) {
-              if (this.selectedSection === section) {
-                Row()
-                  .width(56)
-                  .height(28)
-                  .borderRadius(QhRadius.pill)
-                  .backgroundColor(qhColors(this.dark).primarySoft)
-              }
-              QhIcon({
-                name: this.icon(section),
-                color: this.selectedSection === section
-                  ? qhColors(this.dark).primary
-                  : qhColors(this.dark).muted,
-                iconSize: 22
-              })
-            }
-            .width(64)
-            .height(30)
-            Text(this.label(section))
-              .fontSize(QhType.labelMediumSize)
-              .fontWeight(this.selectedSection === section
-                ? QhWeights.semibold
-                : QhWeights.medium)
-              .fontColor(this.selectedSection === section
-                ? qhColors(this.dark).primary
-                : qhColors(this.dark).muted)
-          }
-          .layoutWeight(1)
-          .height(QhControl.bottomBarHeight)
-          .justifyContent(FlexAlign.Center)
-          .onClick(() => {
-            this.onSelect(section);
-          })
-          .accessibilityText(this.label(section))
-        }, (section: string) => section)
+        .height(this.largeFont ? 80 : QhControl.bottomBarHeight)
+        .padding({ left: QhSpacing.xs, right: QhSpacing.xs })
       }
       .width('100%')
-      .height(QhControl.bottomBarHeight)
+      .backgroundColor(qhColors(this.dark).surface)
     }
-    .width('100%')
-    .backgroundColor(qhColors(this.dark).surface)
   }
 }
 
 @ComponentV2
 export struct QhSegmented {
+  @Consumer('qhAppearancePage') appearancePage: string = '';
   @Param labels: string[] = [];
   @Param selected: number = 0;
   @Param dark: boolean = false;
@@ -225,24 +276,25 @@ export struct QhSegmented {
   @Event onSelect: (index: number) => void = (index: number) => {};
 
   build() {
-    Row({ space: 2 }) {
+    Row({ space: QhSpacing.xxs }) {
       ForEach(this.labels, (label: string, index: number) => {
         Row() {
           Text(label)
             .fontSize(this.compact ? QhType.labelMediumSize : QhType.labelLargeSize)
             .fontWeight(this.selected === index ? QhWeights.semibold : QhWeights.medium)
-            .fontColor(this.selected === index ? qhColors(this.dark).primary : qhColors(this.dark).mutedStrong)
-            .maxLines(1)
+            .fontColor(this.selected === index ? qhRoleColors(this.dark, this.appearancePage, 'segment').primary : qhColors(this.dark).mutedStrong)
+            .textAlign(TextAlign.Center)
         }
         .layoutWeight(1)
-        .height(this.compact ? 32 : 40)
+        .constraintSize({ minHeight: QhControl.minTouch })
         .justifyContent(FlexAlign.Center)
-        .borderRadius(QhRadius.md)
+        .borderRadius(qhRole(this.appearancePage, 'segment').radius)
         .backgroundColor(this.selected === index ? qhColors(this.dark).surface : qhColors(this.dark).transparent)
         .shadow(this.selected === index
           ? { radius: 4, color: qhColors(this.dark).shadowSoft, offsetX: 0, offsetY: 1 }
           : { radius: 0, color: qhColors(this.dark).transparent, offsetX: 0, offsetY: 0 })
-        .animation({ duration: QhMotion.quickMs })
+        .animation({ duration: this.selected === index ? QhMotion.quickMs : 0 })
+        .focusable(true)
         .onClick(() => {
           this.onSelect(index);
         })
@@ -252,7 +304,6 @@ export struct QhSegmented {
     .width('100%')
     .padding(2)
     .backgroundColor(qhColors(this.dark).canvas)
-    .border({ width: QhBorder.hairline, color: qhColors(this.dark).line })
-    .borderRadius(QhRadius.input)
+    .borderRadius(qhRole(this.appearancePage, 'segment').radius)
   }
 }

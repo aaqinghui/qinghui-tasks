@@ -1,4 +1,4 @@
-import { PullChangeJson } from './HttpSyncModels';
+import { PullChangeJson, SyncTaskStatus } from './HttpSyncModels';
 import { Task } from './TaskModels';
 
 export const MARK_TASK_SYNCED_SQL: string =
@@ -49,13 +49,35 @@ export function pullAdvance(
 }
 
 export function shouldPushTask(task: Task): boolean {
-  return task.dirty && task.conflictJson.length === 0;
+  return task.dirty && task.conflictJson.length === 0 &&
+    (!task.deleted || task.serverVersion > 0 || task.restoreJson.length > 0);
 }
 
 export function pushMutationCanSettle(entityVersion: number | undefined): boolean {
   return typeof entityVersion === 'number' &&
     Number.isFinite(entityVersion) &&
     entityVersion >= 1;
+}
+
+export function syncSummaryText(
+  status: string,
+  message: string,
+  pulled: number,
+  pushed: number,
+  conflicts: number
+): string {
+  if (status === SyncTaskStatus.success || status === SyncTaskStatus.conflict) {
+    const core = conflicts > 0
+      ? `同步完成：服务器拉取 ${pulled}、推送 ${pushed}；${conflicts} 个冲突待处理`
+      : `同步完成：服务器拉取 ${pulled}、推送 ${pushed}`;
+    return message.length > 0 && message.indexOf('同步') !== 0
+      ? `${core}；${message.replace(/\.$/, '')}`
+      : core;
+  }
+  if (message.indexOf('同步') === 0) {
+    return message;
+  }
+  return `同步失败：${message.length > 0 ? message : '请稍后重试'}`;
 }
 
 function stableHash(value: string): string {

@@ -36,6 +36,7 @@ function sampleTask(id: string = 'task-1'): Task {
   task.tagIds = ['tag-a', 'tag-b'];
   task.endDate = '2026-11-19';
   task.endTime = '18:00';
+  task.deadlineDate = '2026-11-21';
   task.url = 'https://example.com/task';
   task.checklistJson = '[{"id":"one","title":"核对字段","completed":true}]';
   task.remindersJson = JSON.stringify(['08:30', '08:45']);
@@ -43,10 +44,12 @@ function sampleTask(id: string = 'task-1'): Task {
     '"excludeDates":["2026-11-20"],"instances":{"2026-11-18":' +
     '{"completed":true,"title":"本次已完成"}}}';
   task.kanbanStatus = 'doing';
+  task.sortOrder = 2048;
   task.completed = true;
   task.pinned = true;
   task.parentId = 'parent-task';
   task.version = 7;
+  task.createdAt = 1730000000000;
   task.updatedAt = 1763439000000;
   task.dirty = true;
   task.deleted = false;
@@ -80,7 +83,7 @@ function sampleSnapshot(): BackupSnapshot {
     ],
     [
       new TaskProject('inbox', '收集箱', false, 1763437000000),
-      new TaskProject('project-work', '工作清单', false, 1763438000000)
+      new TaskProject('project-work', '工作清单', false, 1763438000000, '#E26D68')
     ],
     [
       new TaskTag('tag-a', 'project-work', '交付'),
@@ -106,12 +109,14 @@ export default function taskBackupTest() {
       expect(payload.exportedAt).assertEqual('2026-11-17T12:00:00.000Z');
       expect(payload.tasks.length).assertEqual(2);
       const task = payload.tasks.find((item: Task) => item.id === 'task-1') as Task;
+      expect(task.createdAt).assertEqual(1730000000000);
       expect(task.title).assertEqual('整理备份');
       expect(task.note).assertEqual('描述与网页链接');
       expect(task.scheduleDate).assertEqual('2026-11-18');
       expect(task.scheduleTime).assertEqual('09:30');
       expect(task.endDate).assertEqual('2026-11-19');
       expect(task.endTime).assertEqual('18:00');
+      expect(task.deadlineDate).assertEqual('2026-11-21');
       expect(task.url).assertEqual('https://example.com/task');
       expect(task.priority).assertEqual(TaskPriority.high);
       expect(task.completed).assertTrue();
@@ -123,7 +128,10 @@ export default function taskBackupTest() {
       expect(task.remindersJson.indexOf('08:30') >= 0).assertTrue();
       expect(task.repeatJson.indexOf('excludeDates') >= 0).assertTrue();
       expect(task.kanbanStatus).assertEqual('doing');
+      expect(task.sortOrder).assertEqual(2048);
+      expect(/"sortOrder"\s*:\s*2048/.test(json)).assertTrue();
       expect(payload.projects.length).assertEqual(2);
+      expect(payload.projects.find((p) => p.id === 'project-work')?.color).assertEqual('#E26D68');
       expect(payload.categories.length).assertEqual(2);
       expect(payload.tags.length).assertEqual(2);
       expect(payload.taskFilters[0].criteria.projectId).assertEqual('project-work');
@@ -140,9 +148,21 @@ export default function taskBackupTest() {
       expect(task.deleted).assertFalse();
       expect(task.version).assertEqual(1);
       expect(task.note).assertEqual('');
+      expect(task.sortOrder).assertEqual(0);
       expect(payload.categories[0].name).assertEqual('legacy-category');
       expect(payload.projects[0].name).assertEqual('legacy-project');
+      expect(payload.projects[0].color).assertEqual('');
       expect(payload.taskFilters.length).assertEqual(0);
+    });
+
+    it('readsLegacySortAndPrefersExplicitModernZero', 0, () => {
+      const base = minimalBackup();
+      const legacy = base.replace('"id":"legacy"', '"id":"legacy","sort":1024');
+      expect(decodeTaskBackup(legacy).tasks[0].sortOrder).assertEqual(1024);
+      const both = legacy.replace('"sort":1024', '"sort":1024,"sortOrder":0');
+      expect(decodeTaskBackup(both).tasks[0].sortOrder).assertEqual(0);
+      const invalid = legacy.replace('"sort":1024', '"sort":9007199254740992');
+      expect(decodeTaskBackup(invalid).tasks[0].sortOrder).assertEqual(0);
     });
 
     it('rejectsInvalidJsonVersionsTypesAndEmptyTitles', 0, () => {

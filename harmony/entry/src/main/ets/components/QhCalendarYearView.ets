@@ -1,8 +1,13 @@
+import { ExternalCalendarEvent } from '../data/ExternalCalendarModels';
+import { appearanceYearColumns } from '../theme/AppearanceLayouts';
+import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import {
+  QhBorder,
   QhMotion,
   QhSpacing,
   QhType,
   QhWeights,
+  qhAccentContent,
   qhColors
 } from '../theme/QinghuiTheme';
 import {
@@ -15,11 +20,19 @@ import {
   CalendarYearMonth
 } from '../data/CalendarViewLogic';
 import { Task, TaskCategory } from '../data/TaskModels';
-import { QhEmptyState } from './QhBusiness';
 
 @ComponentV2
 export struct QhCalendarYearView {
+  @Param largeFont: boolean = false;
+  @Local viewportWidth: number = 390;
+  @Local focusedMonth: string = '';
+
+  private tracks(): string {
+    return appearanceYearColumns(qhAppearance('calendar').layout('month'), this.viewportWidth, this.largeFont) === 2
+      ? '1fr 1fr' : '1fr 1fr 1fr';
+  }
   @Param tasks: Task[] = [];
+  @Param externalEvents: ExternalCalendarEvent[] = [];
   @Param categories: TaskCategory[] = [];
   @Param selectedDate: string = '';
   @Param today: string = '';
@@ -35,8 +48,9 @@ export struct QhCalendarYearView {
     return Number(this.selectedDate.substring(0, 4));
   }
 
-  private yearData(): CalendarYearData {
-    return buildCalendarYear(this.tasks, this.yearNumber(), this.categoryId, true);
+  @Computed
+  get yearData(): CalendarYearData {
+    return buildCalendarYear(this.tasks, this.yearNumber(), this.categoryId, true, this.externalEvents);
   }
 
   private monthCells(month: CalendarYearMonth): string[] {
@@ -61,6 +75,17 @@ export struct QhCalendarYearView {
     return day >= 0 && day < month.taskDays.length && month.taskDays[day];
   }
 
+  private taskColor(month: CalendarYearMonth, date: string): string {
+    if (date.length === 0) {
+      return qhColors(this.dark).line;
+    }
+    const day = Number(date.substring(8, 10)) - 1;
+    const sourceColor = day >= 0 && day < month.taskColors.length ? month.taskColors[day] : '';
+    return sourceColor.length > 0
+      ? sourceColor
+      : qhRoleColors(this.dark, 'calendar', 'date').primary;
+  }
+
   private finishSwipe(offset: number): void {
     this.swipeActive = false;
     this.swipeOffset = 0;
@@ -77,13 +102,13 @@ export struct QhCalendarYearView {
           .fontSize(QhType.titleSmallSize)
           .fontWeight(QhWeights.semibold)
           .fontColor(this.selectedDate.substring(0, 7) === month.month
-            ? qhColors(this.dark).primary
+            ? qhAccentContent(qhRoleColors(this.dark, 'calendar', 'date'), this.dark)
             : qhColors(this.dark).ink)
           .maxFontScale(1.3)
         Blank()
         Text(`${month.taskCount}`)
           .fontSize(QhType.labelMediumSize)
-          .fontColor(month.taskCount > 0 ? qhColors(this.dark).primary : qhColors(this.dark).muted)
+          .fontColor(month.taskCount > 0 ? qhRoleColors(this.dark, 'calendar', 'date').primary : qhColors(this.dark).muted)
           .maxFontScale(1.3)
       }
       .width('100%')
@@ -96,7 +121,7 @@ export struct QhCalendarYearView {
                 .height(this.hasTask(month, date) ? 6 : 4)
                 .borderRadius(3)
                 .backgroundColor(this.hasTask(month, date)
-                  ? qhColors(this.dark).primary
+                  ? this.taskColor(month, date)
                   : qhColors(this.dark).line)
             }
             .width('100%')
@@ -111,11 +136,24 @@ export struct QhCalendarYearView {
       .width('100%')
     }
     .width('100%')
-    .height('100%')
+    .constraintSize({ minHeight: 101 })
     .padding({ left: QhSpacing.xs, right: QhSpacing.xs, top: QhSpacing.xs, bottom: QhSpacing.xs })
+    .backgroundColor(this.selectedDate.substring(0, 7) === month.month
+      ? qhRoleColors(this.dark, 'calendar', 'date').primarySoft : qhColors(this.dark).surface)
+    .border({
+      width: this.focusedMonth === month.month ? QhBorder.focus : 0,
+      color: qhAccentContent(qhRoleColors(this.dark, 'calendar', 'date'), this.dark)
+    })
+    .borderRadius(qhRole('calendar', 'card').radius)
+    .focusable(true)
+    .onFocus(() => { this.focusedMonth = month.month; })
+    .onBlur(() => {
+      if (this.focusedMonth === month.month) { this.focusedMonth = ''; }
+    })
     .onClick(() => {
       this.onOpenMonth(month.month);
     })
+    .accessibilitySelected(this.selectedDate.substring(0, 7) === month.month)
     .accessibilityText(`${month.title}，${month.taskCount} 项日程，打开月视图`)
   }
 
@@ -123,16 +161,15 @@ export struct QhCalendarYearView {
   yearGrid() {
     Column() {
       Grid() {
-        ForEach(this.yearData().months, (month: CalendarYearMonth) => {
+        ForEach(this.yearData.months, (month: CalendarYearMonth) => {
           GridItem() {
             this.monthCell(month)
           }
         }, (month: CalendarYearMonth) => month.month)
       }
-      .columnsTemplate('1fr 1fr 1fr 1fr')
-      .rowsTemplate('1fr 1fr 1fr')
-      .columnsGap(QhSpacing.xs)
-      .rowsGap(QhSpacing.xs)
+      .columnsTemplate(this.tracks())
+      .columnsGap(qhRole('calendar', 'card').gap)
+      .rowsGap(qhRole('calendar', 'card').gap)
       .layoutWeight(1)
       .width('100%')
     }
@@ -148,24 +185,11 @@ export struct QhCalendarYearView {
 
   build() {
     Column({ space: QhSpacing.xs }) {
-      if (this.yearData().totalTasks === 0) {
-        Column() {
-          QhEmptyState({
-            dark: this.dark,
-            title: '这一年没有安排',
-            body: '切换年份，或从某个月开始添加日程。',
-            iconKind: 'event_note',
-            emptyHeight: 260
-          })
-        }
-        .layoutWeight(1)
-        .width('100%')
-      } else {
-        this.yearGrid()
-      }
+      this.yearGrid()
     }
     .width('100%')
     .height('100%')
+    .onAreaChange((_old: Area, area: Area) => { this.viewportWidth = Number(area.width); })
     .translate({ x: this.swipeOffset })
     .animation({ duration: this.swipeActive ? 0 : QhMotion.standardMs, curve: Curve.EaseOut })
     .gesture(

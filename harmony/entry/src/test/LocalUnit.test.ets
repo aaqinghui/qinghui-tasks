@@ -6,7 +6,9 @@ import {
   sortTasks,
   todayIso,
   withCompleted,
-  withDeleted
+  withDeleted,
+  makeNewTask,
+  withLocalTaskEdit
 } from '../main/ets/data/TaskLogic';
 import { Task, TaskPriority, TaskView } from '../main/ets/data/TaskModels';
 
@@ -24,6 +26,12 @@ function task(
 
 export default function localUnitTest() {
   describe('TaskLogic', () => {
+    it('keepsTheOriginalCreationTimeOnSubsequentEdits', 0, () => {
+      const task = makeNewTask('新建', '', 'inbox', 'life', '', '', 'none', 1234);
+      expect(task.createdAt).assertEqual(1234);
+      expect(withLocalTaskEdit(task, task, 5678).createdAt).assertEqual(1234);
+    });
+
     it('formatsLocalDate', 0, () => {
       expect(todayIso(new Date(2026, 10, 17))).assertEqual('2026-11-17');
       expect(formatLongDate('2026-11-17')).assertEqual('11月17日 星期二');

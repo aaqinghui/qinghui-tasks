@@ -117,11 +117,13 @@ export interface TaskApiJson {
   completed?: boolean;
   dueDate?: string | null;
   dueTime?: string | null;
+  deadlineDate?: string | null;
   endDate?: string | null;
   endTime?: string | null;
   timezone?: string;
   allDay?: boolean;
   sortOrder?: number;
+  sortOrderExplicit?: boolean;
   completedAt?: string | null;
   createdAt?: string;
   updatedAt?: string;
@@ -136,6 +138,8 @@ export interface TaskApiJson {
 }
 
 export interface MetadataTagJson {
+  version?: number;
+  modifiedAt?: number;
   id?: string;
   name?: string;
   color?: string;
@@ -155,6 +159,7 @@ export interface MetadataProjectJson {
 }
 
 export interface MetadataCategoryJson {
+  deletedAt?: number;
   id?: string;
   name?: string;
   color?: string;
@@ -196,6 +201,8 @@ export interface MetadataResponseJson {
   revision?: number;
   projects?: MetadataProjectJson[];
   categories?: MetadataCategoryJson[];
+  categoryTombstones?: MetadataCategoryJson[];
+  categoryWrites?: boolean;
   folders?: MetadataFolderJson[];
   kanbanStatuses?: MetadataKanbanStatusJson[];
   filters?: SavedFilterJson[];

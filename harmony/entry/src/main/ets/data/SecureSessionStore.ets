@@ -17,18 +17,18 @@ export class SecureTokenResult {
   }
 }
 
-function aliasBytes(): Uint8Array {
-  return util.TextEncoder.create('utf-8').encodeInto(TOKEN_ALIAS);
+function aliasBytes(alias: string): Uint8Array {
+  return util.TextEncoder.create('utf-8').encodeInto(alias);
 }
 
-function tokenSelector(): asset.AssetMap {
+function tokenSelector(alias: string): asset.AssetMap {
   const query: asset.AssetMap = new Map<asset.Tag, asset.Value>();
-  query.set(asset.Tag.ALIAS, aliasBytes());
+  query.set(asset.Tag.ALIAS, aliasBytes(alias));
   return query;
 }
 
-function tokenQuery(): asset.AssetMap {
-  const query = tokenSelector();
+function tokenQuery(alias: string): asset.AssetMap {
+  const query = tokenSelector(alias);
   query.set(asset.Tag.RETURN_TYPE, asset.ReturnType.ALL);
   return query;
 }
@@ -41,6 +41,9 @@ function errorCode(error: Object): number {
 export class SecureSessionStore {
   private static instance: SecureSessionStore | undefined = undefined;
 
+  private readonly alias: string;
+  constructor(alias: string = TOKEN_ALIAS) { this.alias = alias; }
+
   static shared(): SecureSessionStore {
     if (SecureSessionStore.instance === undefined) {
       SecureSessionStore.instance = new SecureSessionStore();
@@ -52,15 +55,9 @@ export class SecureSessionStore {
     if (token.length === 0) {
       throw new Error('Session token is empty');
     }
-    try {
-      await asset.remove(tokenSelector());
-    } catch (error) {
-      if (errorCode(error) !== NOT_FOUND_CODE) {
-        throw new Error('Secure session replacement failed');
-      }
-    }
     const attributes: asset.AssetMap = new Map<asset.Tag, asset.Value>();
-    attributes.set(asset.Tag.ALIAS, aliasBytes());
+    attributes.set(asset.Tag.ALIAS, aliasBytes(this.alias));
+    attributes.set(asset.Tag.CONFLICT_RESOLUTION, asset.ConflictResolution.OVERWRITE);
     attributes.set(
       asset.Tag.SECRET,
       util.TextEncoder.create('utf-8').encodeInto(token)
@@ -71,7 +68,7 @@ export class SecureSessionStore {
 
   async read(): Promise<SecureTokenResult> {
     try {
-      const values = await asset.query(tokenQuery());
+      const values = await asset.query(tokenQuery(this.alias));
       if (values.length === 0) {
         return new SecureTokenResult('', false, '');
       }
@@ -93,7 +90,7 @@ export class SecureSessionStore {
 
   async clear(): Promise<void> {
     try {
-      await asset.remove(tokenSelector());
+      await asset.remove(tokenSelector(this.alias));
     } catch (error) {
       if (errorCode(error) !== NOT_FOUND_CODE) {
         throw new Error('Secure session removal failed');

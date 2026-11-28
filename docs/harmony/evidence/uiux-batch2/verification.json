@@ -1,0 +1,393 @@
+{
+  "date": "2026-11-18",
+  "device": "127.0.0.1:15556",
+  "viewport": "390x844",
+  "realDevice": {
+    "serial": "6UNBB26811022890",
+    "status": "not connected; hdc tconn failed",
+    "verified": false
+  },
+  "checks": {
+    "filterEntryRemovedFromContent": {
+      "pass": true,
+      "note": "日历和矩阵首屏不再有常驻分类 chip。"
+    },
+    "sharedFilterSheet": {
+      "pass": true,
+      "note": "三点菜单筛选入口；来源/分类、清单、标签；清除筛选/应用；内容自适应最大 85%，底部安全留白。"
+    },
+    "filterBadge": {
+      "pass": true,
+      "note": "非默认筛选时三点图标右上角 7vp 圆点；搜索态隐藏筛选入口。"
+    },
+    "drawerEdgeSwipe": {
+      "pass": true,
+      "note": "模拟器 20vp 起点右滑打开抽屉，抽屉内左滑关闭；系统保留约 16vp 边缘返回区。"
+    },
+    "calendarExpandAnimation": {
+      "pass": true,
+      "note": "calendar-expand-frames/expand-00/01/02 连续帧显示透明度、布局和面板高度中间态，不是瞬间跳。"
+    },
+    "tabSingleAnimation": {
+      "pass": true,
+      "note": "旧 Tab 选中背景/图标 0ms 退出，新 Tab 140ms 淡入；主内容即时切换。"
+    },
+    "sharedDatePicker": {
+      "pass": true,
+      "note": "快速录入、日历、任务编辑器开始/结束日期、重复结束日期均复用 QhDatePickerDialog。"
+    },
+    "dateMonthSwipe": {
+      "pass": true,
+      "note": "三页上/当前/下月同时渲染，跟手平移，单次手势最多一月，松手吸附；模拟器验证 11月→12月。"
+    },
+    "yearMonthQuickPick": {
+      "pass": true,
+      "note": "点击年月标题打开年份列表+12月网格，选择 2026年1月成功回填。"
+    },
+    "timeWheelInertia": {
+      "pass": true,
+      "note": "一次快速上甩分钟 00→59、小时 20→23，预览吸附 23:59。"
+    },
+    "darkAndMaxFontVisualAudit": {
+      "pass": true,
+      "note": "已补日历默认、日期选择器、筛选 Sheet、矩阵、抽屉的深色与最大字号截图。"
+    },
+    "realDeviceCutoutAudit": {
+      "pass": false,
+      "note": "真机 CHZ-AL00 仍未连接，cutout/系统胶囊未实机复验；evidenceComplete=false。"
+    },
+    "selectedDateCircleStyle": {
+      "pass": true,
+      "note": "日历月格不再整列高亮；日期选择器大字号选中日恢复圆形选中态。"
+    }
+  },
+  "screenshots": [
+    {
+      "state": "calendar-default-dark.png",
+      "source": "docs/harmony/evidence/uiux-batch2/calendar-default-dark.png",
+      "sourceSha256": "d18625cf913597f527c28b33c44379045475c1585c7758f521dad053aa9968c0",
+      "normalized": "docs/harmony/evidence/uiux-batch2/calendar-default-dark-390.png",
+      "normalizedSha256": "d9838b419c8ffd4fdcfe3a16d65e6e7f73e31dc91ff354bb2700e4582e0fa490",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    },
+    {
+      "state": "calendar-default-fontmax.png",
+      "source": "docs/harmony/evidence/uiux-batch2/calendar-default-fontmax.png",
+      "sourceSha256": "f8646ec27792ea01d9bac851ce0358d29453cac5d33d2a639ffe5532776dda6e",
+      "normalized": "docs/harmony/evidence/uiux-batch2/calendar-default-fontmax-390.png",
+      "normalizedSha256": "9c405eaa327bbe1b659d2ddba3ccb32f81e0e8c2703bf37bb628fd3eb9e01e1a",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    },
+    {
+      "state": "calendar-default-light.png",
+      "source": "docs/harmony/evidence/uiux-batch2/calendar-default-light.png",
+      "sourceSha256": "8d632b5b3117d5fd1582837949f425aedbda686fc97fc76969858ca56f19b9ec",
+      "normalized": "docs/harmony/evidence/uiux-batch2/calendar-default-light-390.png",
+      "normalizedSha256": "a732a4cbac8047244484ea17955fdcf72e8738c030eabc11b374bc935f3fce44",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    },
+    {
+      "state": "calendar-expanded-light.png",
+      "source": "docs/harmony/evidence/uiux-batch2/calendar-expanded-light.png",
+      "sourceSha256": "997b8615d44d4219139f8ba20a121b1e3ddd2b586ab71cfdb86f569e53aa1449",
+      "normalized": "docs/harmony/evidence/uiux-batch2/calendar-expanded-light-390.png",
+      "normalizedSha256": "de06f29798c271bfea29c39cfbf1a61b7cebe57db3157ea4cb2a8659683e779f",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    },
+    {
+      "state": "calendar-menu-light.png",
+      "source": "docs/harmony/evidence/uiux-batch2/calendar-menu-light.png",
+      "sourceSha256": "27d1e3bffe2fff9aeba459e09ae7faa3d14ea02c4f0704a0b0bef7c132f9c25d",
+      "normalized": "docs/harmony/evidence/uiux-batch2/calendar-menu-light-390.png",
+      "normalizedSha256": "a48c49ebe72d128b1f4fdf30a24c16e5cb2126d9764a83bee69325124ddc8e44",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    },
+    {
+      "state": "date-picker-dark.png",
+      "source": "docs/harmony/evidence/uiux-batch2/date-picker-dark.png",
+      "sourceSha256": "b7b04b678701e949474e3ddb68a0b28dabfd18e470f17cc34b532ebfafcfca39",
+      "normalized": "docs/harmony/evidence/uiux-batch2/date-picker-dark-390.png",
+      "normalizedSha256": "bc24e51c2cb66d855aa912fd8bee6fb4395ef973e6bc3f01c7c1d0dc3cc0e368",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    },
+    {
+      "state": "date-picker-fontmax.png",
+      "source": "docs/harmony/evidence/uiux-batch2/date-picker-fontmax.png",
+      "sourceSha256": "e05a81ada259966ccf7aa8f9a638b8751239a88364d14542df4a35c7a53eeddc",
+      "normalized": "docs/harmony/evidence/uiux-batch2/date-picker-fontmax-390.png",
+      "normalizedSha256": "14b09c5593ef78aa1ea733613ad2e9752c719cef2fe1bbfd71bd39c36b902bbf",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    },
+    {
+      "state": "date-picker-light.png",
+      "source": "docs/harmony/evidence/uiux-batch2/date-picker-light.png",
+      "sourceSha256": "e138ffb48abfdbba4c947adaea70214582d4f63623aabf45af8b7b98fe9bd46f",
+      "normalized": "docs/harmony/evidence/uiux-batch2/date-picker-light-390.png",
+      "normalizedSha256": "dbe77c54fe1249442ae249a0cdda519902e51e24e0c48aca2b18ec1a2c8a7478",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    },
+    {
+      "state": "drawer-dark.png",
+      "source": "docs/harmony/evidence/uiux-batch2/drawer-dark.png",
+      "sourceSha256": "35e9c5ec802c5b6135138d5385d38afcf2108e2c63deec8400296c5aeda9c173",
+      "normalized": "docs/harmony/evidence/uiux-batch2/drawer-dark-390.png",
+      "normalizedSha256": "ccd46bf91aea6ce8ba37a15f8e45c322223f5774fc4bc3e657f263ad4fae0720",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    },
+    {
+      "state": "drawer-fontmax.png",
+      "source": "docs/harmony/evidence/uiux-batch2/drawer-fontmax.png",
+      "sourceSha256": "0fa5560c75830f3bbd2b3668c81c994eee326fd4cf597351d9f6386514fa7ce7",
+      "normalized": "docs/harmony/evidence/uiux-batch2/drawer-fontmax-390.png",
+      "normalizedSha256": "673d02a7993d7592603a28dd5cf75b55202c90160e155f944301619921035f42",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    },
+    {
+      "state": "drawer-light.png",
+      "source": "docs/harmony/evidence/uiux-batch2/drawer-light.png",
+      "sourceSha256": "b0c06a9351cf70ef8063cf6d85896a788d4e45595d915a0516d7775a3d342c91",
+      "normalized": "docs/harmony/evidence/uiux-batch2/drawer-light-390.png",
+      "normalizedSha256": "097a990c110f6613d300beac1d1a86c881a2e98a928f7d8ebd44e2284ae55b3f",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    },
+    {
+      "state": "filter-sheet-dark.png",
+      "source": "docs/harmony/evidence/uiux-batch2/filter-sheet-dark.png",
+      "sourceSha256": "3b413bb31a08acd6a051a55a7a897198bc946e1655fa5a6ab3f0e16eb67615a8",
+      "normalized": "docs/harmony/evidence/uiux-batch2/filter-sheet-dark-390.png",
+      "normalizedSha256": "ab7bc32a7da6672e83d67d39843f943e3a1d289f3c1312f14c4c0a899478439f",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    },
+    {
+      "state": "filter-sheet-fontmax.png",
+      "source": "docs/harmony/evidence/uiux-batch2/filter-sheet-fontmax.png",
+      "sourceSha256": "7c66cf9661e61d80be5064aac3ad668028ea7f537afc0906c0db2a33a01e4904",
+      "normalized": "docs/harmony/evidence/uiux-batch2/filter-sheet-fontmax-390.png",
+      "normalizedSha256": "667f1041918fc8caab055b03737c2fcd5538a21bf73e8e929cb47e99b4c3fb7f",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    },
+    {
+      "state": "filter-sheet-light.png",
+      "source": "docs/harmony/evidence/uiux-batch2/filter-sheet-light.png",
+      "sourceSha256": "8146b5b5b5198f7f73c322d1b493e38e5102926700ecb0b5907324ec65fc6968",
+      "normalized": "docs/harmony/evidence/uiux-batch2/filter-sheet-light-390.png",
+      "normalizedSha256": "b1c6e94a513c88a47f5d65d1a0c708dcc017d5e7fe8aab8478d931e1df96cd9b",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    },
+    {
+      "state": "matrix-default-dark.png",
+      "source": "docs/harmony/evidence/uiux-batch2/matrix-default-dark.png",
+      "sourceSha256": "467bf4eb0b1478c024d06e0e40e47c2ae244b8568da80aa661709662edf1076f",
+      "normalized": "docs/harmony/evidence/uiux-batch2/matrix-default-dark-390.png",
+      "normalizedSha256": "83282921a1c5c2f812c52432b0e2c5bb8a620b294d6928705053d5cf40b15e35",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    },
+    {
+      "state": "matrix-default-fontmax.png",
+      "source": "docs/harmony/evidence/uiux-batch2/matrix-default-fontmax.png",
+      "sourceSha256": "63f5dae7352caa3d5436f1e9b6afee99fb5e3c910b417227a1a59de3e61a4433",
+      "normalized": "docs/harmony/evidence/uiux-batch2/matrix-default-fontmax-390.png",
+      "normalizedSha256": "638040e2b7412b5ea796d629b497c8dcadd370ec684d5e4c324ee15f58b0f603",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    },
+    {
+      "state": "matrix-default-light.png",
+      "source": "docs/harmony/evidence/uiux-batch2/matrix-default-light.png",
+      "sourceSha256": "495636bf168cbf4d5133d5d14e372a3d3160f6bd06b63958b5cabd67c55a72f2",
+      "normalized": "docs/harmony/evidence/uiux-batch2/matrix-default-light-390.png",
+      "normalizedSha256": "b508995a17ca85383988faad7efa9ef66092f3712a0a70945bdc44b37545ad4e",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    },
+    {
+      "state": "matrix-menu-light.png",
+      "source": "docs/harmony/evidence/uiux-batch2/matrix-menu-light.png",
+      "sourceSha256": "fa2ca915311f061e3b9b12e9fb6a62b310ad2c62338dfe180c153a52175a7841",
+      "normalized": "docs/harmony/evidence/uiux-batch2/matrix-menu-light-390.png",
+      "normalizedSha256": "5c9ef4be51be86a53736140e925d308d20b6513c188062c0e05cb2217dfd5249",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    },
+    {
+      "state": "time-picker-fling.png",
+      "source": "docs/harmony/evidence/uiux-batch2/time-picker-fling.png",
+      "sourceSha256": "55732997781d662542114f5c71716e3e6eef34d31e9f2cb8c316c52c4d3d7f84",
+      "normalized": "docs/harmony/evidence/uiux-batch2/time-picker-fling-390.png",
+      "normalizedSha256": "f2512940a0ac7861ead618d1343226f1eeabb3c31397de6293d6a6a17d48d3dc",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    },
+    {
+      "state": "year-month-light.png",
+      "source": "docs/harmony/evidence/uiux-batch2/year-month-light.png",
+      "sourceSha256": "663f429a71dbf0caa672f4cba97648c60cf559960c5e9ce0da14e46a442083c7",
+      "normalized": "docs/harmony/evidence/uiux-batch2/year-month-light-390.png",
+      "normalizedSha256": "abefedbbbb921279cb1b3a1e34779dc29a43558ff373bc1796d16e04d42071b2",
+      "size": [
+        1170,
+        2532
+      ],
+      "normalizedSize": [
+        390,
+        844
+      ]
+    }
+  ],
+  "residual": [
+    "真机 CHZ-AL00 未连接，顶部 cutout/系统胶囊未实机复验。",
+    "日历展开中间帧未采集，只有展开后截图；动效由代码和 260ms animateTo 约束保证。",
+    "深色和最大字号证据未完成，留待最终总验收。",
+    "系统左缘约 16vp 返回手势区优先，应用有效抽屉手势区约为 16–24vp。"
+  ],
+  "hapSha256": "6e192661846a412f58a7c4c0d4ecd769efbb290d322924a86661d2f945df412b",
+  "tests": {
+    "hypium": {
+      "run": 177,
+      "pass": 177,
+      "fail": 0
+    },
+    "gallery": "pass",
+    "behaviorVectors": {
+      "run": 25,
+      "pass": 25,
+      "fail": 0
+    },
+    "signedHapInstallStart": "pass"
+  },
+  "codeHead": "8188b17",
+  "evidenceComplete": false,
+  "screenrecord": {
+    "available": false,
+    "note": "设备无 screenrecord 二进制；使用并发 uitest screenCap 连续帧替代，已取得展开前/中/后三帧。"
+  }
+}
