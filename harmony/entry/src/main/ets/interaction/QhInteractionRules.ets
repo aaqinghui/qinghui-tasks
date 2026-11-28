@@ -16,6 +16,7 @@ export class QhInteractionRules {
   static readonly sheetMillis: number = 280;
   static readonly standardMillis: number = 180;
   static readonly shortFeedbackMillis: number = 4000;
+  static readonly completionFeedbackMillis: number = 1500;
   private static readonly taskDetailScrim: number = 0.28;
   private static readonly taskDetailReadingCap: number = 0.78;
   private static readonly taskDetailDraftCap: number = 0.95;

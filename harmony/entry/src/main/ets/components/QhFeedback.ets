@@ -1,6 +1,6 @@
 import { QhModalFrame } from './QhModalFrame';
 import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
-import { QhControl, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
+import { QhBorder, QhControl, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { GalleryDialog, GalleryFields } from '../data/GalleryData';
 import { QhButton, QhIconButton, QhTextButton, QhTextField } from './QhPrimitives';
 
@@ -16,8 +16,10 @@ export struct QhDialog {
   @Param notice: boolean = false;
   @Param windowHosted: boolean = false;
   @Param confirmTone: string = 'danger';
+  @Param cancelTone: string = 'secondary';
   @Event onCancel: () => void = () => {};
   @Event onConfirm: () => void = () => {};
+  @Event onDismiss: () => void = () => { this.onCancel(); };
 
   private scope(): string {
     return this.page === '' ? this.appearancePage : this.page;
@@ -31,7 +33,7 @@ export struct QhDialog {
   dialogAction(confirm: boolean) {
     Column() {
       QhButton({ label: confirm ? this.confirmLabel : this.cancelLabel, dark: this.dark, page: this.scope(),
-        tone: confirm ? this.confirmTone : 'secondary', stretch: true,
+        tone: confirm ? this.confirmTone : this.cancelTone, stretch: true,
         onTap: () => { if (confirm) { this.onConfirm(); } else { this.onCancel(); } } })
     }
     .width(this.stackActions() ? '100%' : undefined)
@@ -40,7 +42,7 @@ export struct QhDialog {
 
   build() {
     if (this.windowHosted) { this.card() } else {
-      QhModalFrame({ dark: this.dark, onDismiss: this.onCancel, panel: () => { this.card() } })
+      QhModalFrame({ dark: this.dark, onDismiss: this.onDismiss, panel: () => { this.card() } })
     }
   }
 
@@ -54,11 +56,13 @@ export struct QhDialog {
           .fontWeight(QhWeights.bold)
           .fontColor(qhRole(this.scope(), 'dialog').accent === '' ? qhColors(this.dark).ink
             : qhRoleColors(this.dark, this.scope(), 'dialog').primary)
-        Text(this.body)
-          .width('100%')
-          .fontSize(QhType.bodyLargeSize)
-          .fontColor(qhColors(this.dark).mutedStrong)
-          .lineHeight(QhType.bodyLargeLine)
+        if (this.body.length > 0) {
+          Text(this.body)
+            .width('100%')
+            .fontSize(QhType.bodyLargeSize)
+            .fontColor(qhColors(this.dark).mutedStrong)
+            .lineHeight(QhType.bodyLargeLine)
+        }
       }
       .width('100%')
       .alignItems(HorizontalAlign.Start)
@@ -192,12 +196,12 @@ export struct QhSnackbar {
       Column({ space: QhSpacing.xxs }) {
         Text(this.message)
           .fontSize(QhType.bodyMediumSize)
-          .fontColor(qhColors(this.dark).surface)
+          .fontColor(qhColors(this.dark).ink)
           .maxLines(2)
         if (this.detail.length > 0) {
           Text(this.detail)
             .fontSize(QhType.labelMediumSize)
-            .fontColor(qhColors(this.dark).surface)
+            .fontColor(qhColors(this.dark).mutedStrong)
             .maxLines(3)
         }
       }
@@ -208,7 +212,7 @@ export struct QhSnackbar {
           Text(this.action)
             .fontSize(QhType.labelLargeSize)
             .fontWeight(QhWeights.semibold)
-            .fontColor(qhRoleColors(this.dark, this.scope(), 'feedback').primarySoft)
+            .fontColor(qhRoleColors(this.dark, this.scope(), 'feedback').primary)
         }
         .height(QhControl.minTouch)
         .padding({ left: QhSpacing.sm, right: QhSpacing.sm })
@@ -222,8 +226,9 @@ export struct QhSnackbar {
     .width('100%')
     .constraintSize({ minHeight: 52 })
     .padding({ left: QhSpacing.md, right: QhSpacing.xs, top: QhSpacing.xs, bottom: QhSpacing.xs })
-    .backgroundColor(qhColors(this.dark).ink)
+    .backgroundColor(qhColors(this.dark).surface)
+    .border({ width: QhBorder.hairline, color: qhColors(this.dark).line })
     .borderRadius(qhRole(this.scope(), 'feedback').radius)
-    .shadow({ radius: 8, color: qhColors(this.dark).shadowMedium, offsetX: 0, offsetY: 3 })
+    .shadow({ radius: 12, color: qhColors(this.dark).shadowMedium, offsetX: 0, offsetY: 4 })
   }
 }

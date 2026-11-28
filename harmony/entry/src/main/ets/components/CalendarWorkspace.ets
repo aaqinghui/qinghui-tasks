@@ -12,9 +12,6 @@ import { CalendarMonthView } from './CalendarMonthView';
 import { QhCalendarAgenda } from './QhCalendarAgenda';
 import { QhCalendarListView } from './QhCalendarListView';
 import { QhCalendarYearView } from './QhCalendarYearView';
-import {
-  QhExternalCalendarStatus
-} from './QhExternalCalendar';
 
 @ComponentV2
 export struct CalendarWorkspace {
@@ -46,9 +43,7 @@ export struct CalendarWorkspace {
   @Param maxTitleChars: number = 8;
   @Param calendarTaskFontScale: number = 1;
   @Param externalEvents: ExternalCalendarEvent[] = [];
-  @Param externalLoading: boolean = false;
   @Param externalMessage: string = '';
-  @Param externalTone: string = 'warning';
   @Event onSelectDate: (date: string) => void = (date: string) => {};
   @Event onAnchorDateChange: (date: string) => void = (date: string) => {};
   @Event onShiftRange: (delta: number) => void = (delta: number) => {};
@@ -312,23 +307,9 @@ export struct CalendarWorkspace {
       : 'no-hide-descendants')
   }
 
-  @Builder
-  externalStatus() {
-    QhExternalCalendarStatus({
-      dark: this.dark,
-      loading: this.externalLoading,
-      message: this.externalMessage,
-      tone: this.externalTone,
-      onRetry: this.onRetryExternal
-    })
-  }
-
   build() {
     Stack() {
       Column() {
-        if (this.viewMode !== CalendarViewMode.month) {
-          this.externalStatus()
-        }
         Stack() {
           this.retainedModes()
         }

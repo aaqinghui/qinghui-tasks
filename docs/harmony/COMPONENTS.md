@@ -59,6 +59,7 @@ SDK 声明和生产入口，并按对应动作验收。
 | 导航 | `QhBottomBar` | 任务、矩阵、日历、我的，按底栏偏好显示 |
 | 导航 | `QhSegmented` | 列表/日/月底层分段 |
 | 反馈 | `QhDialog` / `QhSnackbar` | 确认、撤销和错误提示 |
+| 反馈 | `QhPullToRefresh` | 任务主页手动下拉同步；空列表可用；同步进度悬浮且不推挤内容 |
 | 反馈 | `QhBottomSheet` | 快速录入、重复设置 |
 | 业务 | `QhTaskRow` | normal、overdue、completed、tint 分类 badge、重复实例跳过 |
 | 业务 | `QhSearchResultCard` | 全局任务、清单和标签结果，整卡一个打开动作 |

@@ -121,6 +121,14 @@ export function validateAuthForm(mode: string, input: AuthFormInput): AuthFormEr
   return errors;
 }
 
+export function firstLoginNeedsMergeChoice(
+  mode: string,
+  hasCurrentAccount: boolean,
+  localTaskCount: number
+): boolean {
+  return mode !== AuthFormMode.register && !hasCurrentAccount && localTaskCount > 0;
+}
+
 export function authErrorText(status: number, code: string, networkFailure: boolean = false): string {
   if (networkFailure) {
     return '网络请求失败，任务仍保存在本机，可稍后重试。';

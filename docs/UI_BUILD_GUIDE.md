@@ -109,6 +109,7 @@ iOS 的[现有编辑页](../ios/QinghuiTasks/Sources/QinghuiTasksApp/TaskEditorV
 | 打开可滚动的只读详情 | `QhAlertDialog` 提供正文，外部事件统一由 `ExternalCalendarPageHost` 展示 | `QhContentDialog` 提供正文槽和底部动作，外部事件由 `Index` 调用 `QhExternalEventDialog`。订阅的新增表单另经 `ExternalCalendarCreateDialog` 进入 `QhFormHost` | 列表和搜索把同一记录交给公共入口。关闭时回原列表项或原查询，较长正文独立滚动。 |
 | 选日期或时间 | `QhPickers.kt` 的 `QhDatePickerDialog`、`QhTimePickerDialog` | `QhPickers.ets` 中的同名组件 | 传已有值，只在确认后写回。取消回到原字段。 |
 | 短操作反馈、忙碌中 | `QhFeedback.kt` 的 `QhSnackbar`，`QhSnackbar.kt` 的 `QhSnackbarHost`。`QhProgress.kt` 的 `QhCircularProgressIndicator` | `QhFeedback.ets` 的 `QhSnackbar`，`QhPrimitives.ets` 的 `QhProgress` | 正在提交时防止重复触发。结果可撤销时，把对应操作接到提示上。 |
+| 手动下拉同步任务 | `QhPullToRefresh.kt` 的 `QhPullToRefresh` | `QhPullToRefresh.ets` 的 `QhPullToRefresh` | 只在任务主页手动下拉时显示同步进度；空列表也可用；不得推动标题、筛选或列表，自动同步不弹该指示。未登录时结束进度并给出可操作提示。 |
 | 自定义表单底部面板 | `QhFeedback.kt` 的 `QhSheetSurface` 提供外观和内容槽，呈现、返回和键盘由宿主处理 | `QhFormHost.ets` 的 `QhFormHost` 提供内容槽、主次动作和模态返回，支持底部与居中形式 | 选择安卓相同动作的实际宿主。在业务组件内保管草稿，复用宿主遮罩与转场。 |
 
 **点击与滑动也随组件复用。** 按钮交给现有组件处理按压、松手和禁用。长列表交给平台滚动容器，子页交给对应导航宿主，返回时恢复原行位置。只有新增直接拖动的对象才另定拖动轴、边界和松手落点，并观察手指按住时的画面。

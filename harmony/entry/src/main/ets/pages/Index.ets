@@ -64,6 +64,7 @@ import { QhChoiceDialog } from '../components/QhChoiceDialog';
 import { TASK_MENU_TRIGGER, TASK_SELECTION_HEADING, TaskPageHeader } from '../components/TaskPageHeader';
 import { TaskFilterSheet } from '../components/TaskFilterSheet';
 import { TaskQuickAddSheet } from '../components/TaskQuickAddSheet';
+import { QhPullToRefresh } from '../components/QhPullToRefresh';
 import { GallerySnackbar } from '../data/GalleryData';
 import {
   AppPreferences, TaskSortSettings,
@@ -446,6 +447,7 @@ struct Index {
   @Local snackbarMessage: string = '';
   @Local snackbarDetail: string = '';
   @Local snackbarAction: string = '';
+  @Local taskPullRefreshing: boolean = false;
   private completionUndo: CompletionUndo | undefined = undefined;
   private snackbarTimer: number = -1;
   private snackbarRevision: number = 0;
@@ -1742,12 +1744,36 @@ struct Index {
       if (updated !== undefined && !task.completed && generation === repository.accountGeneration) {
         this.showSnackbar(`已完成「${task.title}」`, GallerySnackbar.action, {
           target: target, generation: generation, version: updated.version
-        });
+        }, undefined, QhInteractionRules.completionFeedbackMillis);
       }
     } catch (error) {
       if (generation === repository.accountGeneration) {
         this.showSnackbar('任务状态更新失败，请重试。');
       }
+    }
+  }
+
+  private async refreshTasksFromPull(): Promise<void> {
+    if (this.taskPullRefreshing) {
+      return;
+    }
+    this.taskPullRefreshing = true;
+    try {
+      const account = await SyncEngine.shared().accountState();
+      if (!account.authenticated) {
+        this.showSnackbar('登录清辉服务器后可同步任务。', '同步设置');
+        return;
+      }
+      const outcome = await SyncEngine.shared().syncNow(false);
+      if (outcome.status === SyncTaskStatus.failed ||
+        outcome.status === SyncTaskStatus.offline ||
+        outcome.status === SyncTaskStatus.authRequired) {
+        this.showSnackbar(outcome.message.length > 0 ? outcome.message : '同步失败，请稍后重试。', '');
+      }
+    } catch (error) {
+      this.showSnackbar('同步失败，请稍后重试。', '');
+    } finally {
+      this.taskPullRefreshing = false;
     }
   }
 
@@ -1823,7 +1849,8 @@ struct Index {
     message: string,
     action: string = '',
     completionUndo?: CompletionUndo,
-    batchUndo: TaskBatchResult | undefined = undefined
+    batchUndo: TaskBatchResult | undefined = undefined,
+    durationMillis: number = QhInteractionRules.shortFeedbackMillis
   ): void {
     this.dismissSnackbar();
     this.batchUndo = batchUndo;
@@ -1833,11 +1860,14 @@ struct Index {
     this.completionUndo = completionUndo;
     this.snackbarVisible = true;
     const revision = this.snackbarRevision;
+    const effectiveDuration = durationMillis > 0
+      ? durationMillis
+      : QhInteractionRules.shortFeedbackMillis;
     this.snackbarTimer = setTimeout(() => {
       if (this.snackbarRevision === revision) {
         this.dismissSnackbar();
       }
-    }, QhInteractionRules.shortFeedbackMillis);
+    }, effectiveDuration);
   }
 
   private async undoBoardMove(): Promise<void> {
@@ -2481,7 +2511,17 @@ struct Index {
   @Builder
   taskListContent() {
     Stack({ alignContent: Alignment.BottomEnd }) {
-      TaskListView({
+      QhPullToRefresh({
+        refreshing: this.taskPullRefreshing,
+        refreshEnabled: !this.taskSelection.active &&
+          this.taskSortMode !== TaskSortMode.manual && !this.reordering && !this.batchBusy,
+        dark: this.dark,
+        onRefresh: () => {
+          this.refreshTasksFromPull().catch(() => {
+          });
+        }
+      }) {
+        TaskListView({
         page: this.taskAppearancePage(),
         data: this.viewData,
         scroller: this.taskViewScroller,
@@ -2547,7 +2587,8 @@ struct Index {
         onPostponeOverdue: () => {
           this.postponeOverdue();
         }
-      })
+        })
+      }
       if (!this.taskSelection.active) {
         QhFloatingActionButton({
           page: this.taskAppearancePage(),
@@ -2602,9 +2643,7 @@ struct Index {
         },
         onPlanningError: (message: string) => { this.showSnackbar(message, ''); },
         externalEvents: this.externalEvents,
-        externalLoading: this.externalLoading,
         externalMessage: this.externalMessage,
-        externalTone: this.externalTone,
         categories: this.categories,
         today: todayIso(),
         dark: this.dark,
@@ -2877,7 +2916,6 @@ struct Index {
           monthStyle: this.calendarMonthStyle,
           weekGrid: this.calendarWeekGrid,
           pendingCount: this.calendarPendingCount,
-          externalLoading: this.externalLoading,
           externalMessage: this.externalMessage,
           onRetryExternal: () => {
             this.ensureExternalCalendarWindow(true).catch(() => {

@@ -9,6 +9,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
   AuthFormInput,
   AuthFormMode,
+  firstLoginNeedsMergeChoice,
   normalizeServerUrl,
   sessionExpiredText
 } from './AuthFormLogic';
@@ -26,6 +27,7 @@ import {
   SyncAccount,
   SyncAccountState,
   SyncOutcome,
+  SyncSession,
   SyncTaskStatus,
   TaskApiJson
 } from './HttpSyncModels';
@@ -86,6 +88,7 @@ export type SyncStatusListener = (outcome: SyncOutcome) => void;
 
 export class AuthOperationResult {
   requiresSwitchConfirmation: boolean = false;
+  requiresFirstLoginMerge: boolean = false;
   sessionActive: boolean = false;
   outcome: SyncOutcome = new SyncOutcome();
   message: string = '';
@@ -100,6 +103,16 @@ export class AuthOperationResult {
     this.sessionActive = sessionActive;
     this.outcome = outcome;
     this.message = message;
+  }
+}
+
+class PendingFirstLoginMerge {
+  readonly session: SyncSession;
+  readonly serverUrl: string;
+
+  constructor(session: SyncSession, serverUrl: string) {
+    this.session = session;
+    this.serverUrl = serverUrl;
   }
 }
 
@@ -142,6 +155,7 @@ export class SyncEngine {
   private initializing: Promise<void> | undefined = undefined;
   private initialized: boolean = false;
   private sessionChanging: boolean = false;
+  private pendingFirstLoginMerge: PendingFirstLoginMerge | undefined = undefined;
   private lastAutoSyncAt: number = 0;
   private listeners: SyncStatusListener[] = [];
 
@@ -379,6 +393,9 @@ export class SyncEngine {
     input: AuthFormInput,
     switchConfirmed: boolean
   ): Promise<AuthOperationResult> {
+    if (this.pendingFirstLoginMerge !== undefined) {
+      throw new Error('请先选择本机任务的处理方式');
+    }
     const serverUrl = normalizeServerUrl(input.serverUrl);
     if (serverUrl.length === 0) {
       throw new HttpSyncError(
@@ -433,6 +450,21 @@ export class SyncEngine {
       ? await client.register(email, input.password, input.displayName, deviceName)
       : await client.login(email, input.password, deviceName);
 
+    const localTaskCount = current === undefined && mode !== AuthFormMode.register
+      ? (await this.repository.getAllTasks(false)).length
+      : 0;
+    if (firstLoginNeedsMergeChoice(mode, current !== undefined, localTaskCount)) {
+        this.pendingFirstLoginMerge = new PendingFirstLoginMerge(session, serverUrl);
+        const result = new AuthOperationResult(
+          false,
+          false,
+          new SyncOutcome(),
+          '请选择本机任务的处理方式。'
+        );
+        result.requiresFirstLoginMerge = true;
+        return result;
+    }
+
     try {
       await this.writeSession(async () => {
         if (changesAccount && !await this.repository.clearAllLocalAccountData(true)) {
@@ -461,6 +493,51 @@ export class SyncEngine {
     const outcome = await this.syncNow(false);
     await this.backgroundScheduler.reconcile();
     return new AuthOperationResult(false, true, outcome, outcome.message);
+  }
+
+  async resolveFirstLoginMerge(mergeLocal: boolean): Promise<AuthOperationResult> {
+    return this.changeSession(() => this.resolveFirstLoginMergeOnce(mergeLocal));
+  }
+
+  private async resolveFirstLoginMergeOnce(mergeLocal: boolean): Promise<AuthOperationResult> {
+    const pending = this.pendingFirstLoginMerge;
+    if (pending === undefined) {
+      throw new Error('没有待处理的本机任务');
+    }
+    const client = new HttpSyncClient(pending.serverUrl, await this.settings.getDeviceId());
+    try {
+      await this.writeSession(async () => {
+        await this.settings.markSessionExpired();
+        await this.settings.setLastRevision(0);
+        await this.secure.save(pending.session.token);
+        await this.settings.setServerUrl(pending.serverUrl);
+        await this.settings.setAccount(pending.session.account, true);
+        if (!mergeLocal && !await this.repository.clearAllLocalAccountData(false)) {
+          throw new HttpSyncError(HttpErrorKind.network, 'Local data could not be cleared', 0, '',
+            '无法清理本机任务，登录已取消，本机数据未改变。');
+        }
+      });
+    } catch (error) {
+      try { await client.logout(pending.session.token); } catch (_) {}
+      throw error as Error;
+    }
+    this.pendingFirstLoginMerge = undefined;
+    const outcome = await this.syncNow(false);
+    await this.backgroundScheduler.reconcile();
+    return new AuthOperationResult(false, true, outcome, outcome.message);
+  }
+
+  async cancelFirstLoginMerge(): Promise<void> {
+    const pending = this.pendingFirstLoginMerge;
+    this.pendingFirstLoginMerge = undefined;
+    if (pending === undefined) {
+      return;
+    }
+    const client = new HttpSyncClient(pending.serverUrl, await this.settings.getDeviceId());
+    try {
+      await client.logout(pending.session.token);
+    } catch (_) {
+    }
   }
 
   async logout(): Promise<AuthOperationResult> {

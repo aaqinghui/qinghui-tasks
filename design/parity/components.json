@@ -150,6 +150,12 @@
       "states": ["hidden", "visible", "actionPressed"]
     },
     {
+      "name": "QhPullToRefresh",
+      "variants": ["taskList"],
+      "states": ["idle", "pulling", "refreshing", "disabled"],
+      "minTouch": 48
+    },
+    {
       "name": "QhProgress",
       "variants": ["linear", "circular"],
       "states": ["determinate", "indeterminate"]

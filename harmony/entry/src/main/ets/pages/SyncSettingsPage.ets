@@ -90,6 +90,7 @@ export struct SyncSettingsPage {
   @Local tags: TaskTag[] = [];
   @Local pendingAuthInput: AuthFormInput | undefined = undefined;
   @Local switchConfirmOpen: boolean = false;
+  @Local firstLoginMergeOpen: boolean = false;
   @Local logoutConfirmOpen: boolean = false;
   @Local recoveryHint: string = '';
   @Local backupBusy: boolean = false;
@@ -461,6 +462,12 @@ export struct SyncSettingsPage {
         this.statusTone = 'warning';
         return;
       }
+      if (result.requiresFirstLoginMerge) {
+        this.firstLoginMergeOpen = true;
+        this.statusMessage = result.message;
+        this.statusTone = 'warning';
+        return;
+      }
       this.applyAuthResult(result);
     } catch (error) {
       this.showError(error);
@@ -491,6 +498,41 @@ export struct SyncSettingsPage {
     } finally {
       this.pendingAuthInput = undefined;
       this.busy = false;
+    }
+  }
+
+  private async confirmFirstLoginMerge(mergeLocal: boolean): Promise<void> {
+    if (this.busy) {
+      return;
+    }
+    this.firstLoginMergeOpen = false;
+    this.busy = true;
+    this.statusMessage = mergeLocal
+      ? '正在合并本机任务…'
+      : '正在使用账号云端数据…';
+    this.statusTone = 'primary';
+    try {
+      const result = await SyncEngine.shared().resolveFirstLoginMerge(mergeLocal);
+      this.applyAuthResult(result);
+    } catch (error) {
+      this.firstLoginMergeOpen = true;
+      this.showError(error);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private async cancelFirstLoginMerge(): Promise<void> {
+    if (this.busy) {
+      return;
+    }
+    this.firstLoginMergeOpen = false;
+    this.pendingAuthInput = undefined;
+    this.statusMessage = '已取消登录，本机任务未改变。';
+    this.statusTone = 'muted';
+    try {
+      await SyncEngine.shared().cancelFirstLoginMerge();
+    } catch (_) {
     }
   }
 
@@ -1006,7 +1048,29 @@ export struct SyncSettingsPage {
 
   @Builder
   dialogs() {
-    if (this.switchConfirmOpen) {
+    if (this.firstLoginMergeOpen) {
+      QhDialog({
+        dark: this.dark,
+        page: 'account',
+        title: '本机任务如何处理？',
+        body: '',
+        confirmLabel: '合并到账号',
+        cancelLabel: '仅使用云端',
+        confirmTone: 'primary',
+        cancelTone: 'dangerOutline',
+        onConfirm: () => {
+          this.confirmFirstLoginMerge(true);
+        },
+        onCancel: () => {
+          this.confirmFirstLoginMerge(false);
+        },
+        onDismiss: () => {
+          if (!this.busy) {
+            this.cancelFirstLoginMerge();
+          }
+        }
+      })
+    } else if (this.switchConfirmOpen) {
       QhDialog({
         dark: this.dark,
         page: 'account',
@@ -1214,7 +1278,7 @@ export struct SyncSettingsPage {
         onCancel: () => { this.siyuanHelpOpen = false; },
         onConfirm: () => { this.siyuanHelpOpen = false; }
       })
-    } else if (this.switchConfirmOpen || this.logoutConfirmOpen || this.backupConfirmOpen) {
+    } else if (this.firstLoginMergeOpen || this.switchConfirmOpen || this.logoutConfirmOpen || this.backupConfirmOpen) {
       this.dialogs()
     } else if (this.section === 's3') {
       S3SettingsPage({ dark: this.dark, onClose: () => { this.closeSection(); } })

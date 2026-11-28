@@ -44,6 +44,7 @@ def definitions(design):
         "sheetMillis": motion["sheetMs"],
         "standardMillis": motion["standardMs"],
         "shortFeedbackMillis": rules["feedback"]["shortMillis"],
+        "completionFeedbackMillis": rules["feedback"]["completionMillis"],
     }
     if not all(type(flag) is bool for flag in flags.values()):
         raise ValueError("排期与月历规则应为布尔值")
