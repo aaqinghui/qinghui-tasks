@@ -219,11 +219,10 @@ internal fun SettingsShellHost(
     }
 
     val motion = state.childMotion
-    PageTransition(visible = navigation.rootVisible,
-        onBack = if (navigation.current == SettingsDestination.Root && !coveredByArchive) {
-            { state.dispatch(SettingsNavigationAction.CloseSettings) }
-        } else null,
-    ) {
+    val goBack = {
+        if (state.navigation.childPage != null) state.dispatch(SettingsNavigationAction.Back)
+    }
+    val settingsHome: @Composable () -> Unit = {
         QhAppearanceScene("settings") {
             SettingsHome(
                 profile = false, sync = syncUi,
@@ -235,18 +234,7 @@ internal fun SettingsShellHost(
             )
         }
     }
-
-    val goBack = {
-        if (state.navigation.childPage != null) state.dispatch(SettingsNavigationAction.Back)
-    }
-    QhChildPageHost(
-        motion,
-        navigation.childPage,
-        handleBack = !coveredByArchive,
-        onBack = goBack,
-        modifier = Modifier.qhShellPageLayer(motion),
-        backgroundColor = Canvas,
-    ) { page ->
+    val settingsChild: @Composable (SettingsChildPage) -> Unit = { page ->
         when (val detail = page.child) {
             SettingsDestination.MainTabs, SettingsDestination.CalendarDisplay,
             SettingsDestination.CompletedOptions -> QhAppearanceScene("settings") {
@@ -284,6 +272,35 @@ internal fun SettingsShellHost(
             )
             else -> error("Unexpected full-screen settings child: $detail")
         }
+    }
+
+    if (navigation.rootVisible) {
+        PageTransition(
+            visible = navigation.isOpen,
+            onBack = if (navigation.current == SettingsDestination.Root && !coveredByArchive) {
+                { state.dispatch(SettingsNavigationAction.CloseSettings) }
+            } else {
+                null
+            },
+        ) {
+            QhChildPageHost(
+                motion,
+                navigation.childPage,
+                handleBack = !coveredByArchive,
+                onBack = goBack,
+                backgroundColor = Canvas,
+                parent = settingsHome,
+            ) { page -> settingsChild(page) }
+        }
+    } else if (navigation.isOpen) {
+        QhChildPageHost(
+            motion,
+            navigation.childPage,
+            handleBack = !coveredByArchive,
+            onBack = goBack,
+            modifier = Modifier.qhShellPageLayer(motion),
+            backgroundColor = Canvas,
+        ) { page -> settingsChild(page) }
     }
 
     ExternalCalendarEventHost(externalCalendarController)

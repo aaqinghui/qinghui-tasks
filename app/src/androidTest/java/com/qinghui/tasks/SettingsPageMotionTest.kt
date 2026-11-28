@@ -69,6 +69,34 @@ class SettingsPageMotionTest {
         compose.mainClock.autoAdvance = true
     }
 
+    @Test fun childSurfaceDoesNotCoverTheRetainedParentDuringPush() {
+        val motion = QhChildPageMotion<String>(null)
+        var destination by mutableStateOf<String?>(null)
+        compose.setContent {
+            QhChildPageHost(
+                motion = motion,
+                destination = destination,
+                handleBack = false,
+                onBack = {},
+                backgroundColor = Color.Blue,
+                parent = { Box(Modifier.fillMaxSize().background(Color.Red)) },
+            ) {
+                Box(Modifier.fillMaxSize())
+            }
+        }
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle {
+            motion.open("child")
+            destination = "child"
+        }
+        compose.mainClock.advanceTimeBy(96)
+        val image = compose.onRoot().captureToImage()
+        val pixels = image.toPixelMap()
+        assertEquals(Color.Red.toArgb(), pixels[8, image.height / 2].toArgb())
+        assertEquals(Color.Blue.toArgb(), pixels[image.width - 8, image.height / 2].toArgb())
+        compose.mainClock.autoAdvance = true
+    }
+
     @Test fun drawerSelectionAndOldPagesUseOneTransitionAtATime() {
         val layers = ShellPageLayers()
         var visible by mutableStateOf(false)

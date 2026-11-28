@@ -304,6 +304,11 @@ private fun QinghuiApp(
     var quickAddSaving by remember { mutableStateOf(false) }
     var quickAddTitle by rememberSaveable { mutableStateOf("") }
     val editor = remember(workspaceGeneration) { TaskEditorState() }
+    val newTaskDefaultDate = when {
+        mainSection == MainSection.Calendar -> selectedDate
+        mainSection == MainSection.Tasks && taskTab == TaskTab.Today -> Task.today()
+        else -> ""
+    }
     var repeatEditChoice by remember { mutableStateOf<Task?>(null) }
     var quickActionTask by remember { mutableStateOf<Task?>(null) }
     var taskDeleteCandidate by remember { mutableStateOf<Task?>(null) }
@@ -343,8 +348,13 @@ private fun QinghuiApp(
     Box(Modifier.fillMaxSize()) {
     LaunchedEffect(activity?.pendingQuickAdd, activity?.pendingQuickAddTitle) {
         if (activity?.pendingQuickAdd == true) {
-            quickAddTitle = activity.pendingQuickAddTitle
-            showQuickAdd = true
+            val sharedTitle = activity.pendingQuickAddTitle
+            if (sharedTitle.isBlank()) {
+                editor.openAt(newTaskDefaultDate, "")
+            } else {
+                quickAddTitle = sharedTitle
+                showQuickAdd = true
+            }
             activity.clearPendingQuickAdd()
         }
     }
@@ -1234,9 +1244,7 @@ private fun QinghuiApp(
                 QhAppearanceScene(sectionScene(mainSection)) { FloatingActionButton(
                     shape = qhFabShape(mainSection == MainSection.Calendar && calendarViewMode == CalendarViewMode.Month),
                     onClick = {
-                        quickAddTitle = ""
-                        quickAddSaving = false
-                        showQuickAdd = true
+                        editor.openAt(newTaskDefaultDate, "")
                     },
                 ) {
                     Icon(Icons.Filled.Add, contentDescription = "添加任务")
