@@ -8,6 +8,14 @@ import java.time.LocalDateTime
 
 class SyncPresentationTest {
     @Test
+    fun firstLoginPromptsOnlyForExistingAccountsWithLocalTasks() {
+        assertEquals(true, requiresFirstLoginMerge("", register = false, localTaskCount = 3))
+        assertEquals(false, requiresFirstLoginMerge("", register = true, localTaskCount = 3))
+        assertEquals(false, requiresFirstLoginMerge("", register = false, localTaskCount = 0))
+        assertEquals(false, requiresFirstLoginMerge("owner@example.com", register = false, localTaskCount = 3))
+    }
+
+    @Test
     fun requestDecisionPreservesAutomaticSyncPriority() {
         val http = SyncConfiguration(
             httpConfigured = true,

@@ -10,6 +10,7 @@ internal object QhInteractionRules {
     const val sheetMillis = 280
     const val standardMillis = 180
     const val shortFeedbackMillis = 4000
+    const val completionFeedbackMillis = 1500
     private const val taskDetailScrim = 0.28f
     private const val taskDetailReadingCap = 0.78f
     private const val taskDetailDraftCap = 0.95f

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -275,36 +276,42 @@ internal fun TaskPageContent(
     val overdue = if (currentTab == TaskTab.Today && query.isBlank()) overdueTasks else emptyList()
     val hasVisibleActiveTask = active.isNotEmpty()
     if ((currentTasks.isEmpty() && overdue.isEmpty()) || (completedMode == CompletedTasksMode.Hide && !hasVisibleActiveTask && overdue.isEmpty())) {
-        EmptyState(
-            title = if (query.isNotBlank()) {
-                "没有找到匹配任务"
-            } else if (currentTasks.isNotEmpty()) {
-                "待办都完成了"
-            } else if (filterActive) {
-                "这里暂时没有待办"
-            } else {
-                when (currentTab) {
-                    TaskTab.Today -> "今天没有安排"
-                    TaskTab.Upcoming -> "未来没有待办"
-                    TaskTab.Inbox -> "收集箱是空的"
-                    TaskTab.Lists -> "这份清单还没有任务"
-                    else -> "这里还没有任务"
+        LazyColumn(modifier.fillMaxSize()) {
+            item {
+                Box(Modifier.fillParentMaxSize()) {
+                    EmptyState(
+                        title = if (query.isNotBlank()) {
+                            "没有找到匹配任务"
+                        } else if (currentTasks.isNotEmpty()) {
+                            "待办都完成了"
+                        } else if (filterActive) {
+                            "这里暂时没有待办"
+                        } else {
+                            when (currentTab) {
+                                TaskTab.Today -> "今天没有安排"
+                                TaskTab.Upcoming -> "未来没有待办"
+                                TaskTab.Inbox -> "收集箱是空的"
+                                TaskTab.Lists -> "这份清单还没有任务"
+                                else -> "这里还没有任务"
+                            }
+                        },
+                        subtitle = when {
+                            query.isNotBlank() -> "换个关键词再试试"
+                            currentTasks.isNotEmpty() -> "可在已完成任务中查看"
+                            filterActive -> "点「＋」记一件事，或换个筛选条件看看。"
+                            else -> ""
+                        },
+                        icon = when (currentTab) {
+                            TaskTab.Inbox -> Icons.Filled.Inbox
+                            TaskTab.Today -> Icons.Filled.Today
+                            TaskTab.Upcoming -> Icons.AutoMirrored.Filled.EventNote
+                            else -> Icons.Filled.Tune
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
-            },
-            subtitle = when {
-                query.isNotBlank() -> "换个关键词再试试"
-                currentTasks.isNotEmpty() -> "可在已完成任务中查看"
-                filterActive -> "点「＋」记一件事，或换个筛选条件看看。"
-                else -> ""
-            },
-            icon = when (currentTab) {
-                TaskTab.Inbox -> Icons.Filled.Inbox
-                TaskTab.Today -> Icons.Filled.Today
-                TaskTab.Upcoming -> Icons.AutoMirrored.Filled.EventNote
-                else -> Icons.Filled.Tune
-            },
-            modifier = modifier,
-        )
+            }
+        }
         return
     }
 

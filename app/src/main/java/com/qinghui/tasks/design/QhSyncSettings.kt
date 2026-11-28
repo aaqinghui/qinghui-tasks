@@ -41,11 +41,39 @@ import com.qinghui.tasks.Ink
 import com.qinghui.tasks.Muted
 import com.qinghui.tasks.MutedStrong
 import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.sync.FirstLoginMergePrompt
 import org.json.JSONObject
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+@Composable
+internal fun QhFirstLoginMergeDialog(
+    prompt: FirstLoginMergePrompt,
+    applying: Boolean,
+    onMerge: () -> Unit,
+    onUseRemote: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    QhAlertDialog(
+        onDismissRequest = { if (!applying) onCancel() },
+        title = { Text("本机任务如何处理？") },
+        confirmButton = {
+            QhButton(
+                enabled = !applying,
+                onClick = onMerge,
+            ) {
+                Text(if (applying) "处理中…" else "合并到账号")
+            }
+        },
+        dismissButton = {
+            QhTextButton(enabled = !applying, onClick = onUseRemote) {
+                Text("仅使用云端", color = HighRed)
+            }
+        },
+    )
+}
 
 @Composable
 internal fun QhSyncConflictDialog(
@@ -133,6 +161,9 @@ internal fun QhSyncServerSettings(
     syncStatus: String,
     syncing: Boolean,
     syncingMessage: String,
+    firstLoginMergePrompt: FirstLoginMergePrompt?,
+    onResolveFirstLoginMerge: (Boolean) -> Unit,
+    onCancelFirstLoginMerge: () -> Unit,
     onDismiss: () -> Unit,
     onAuthenticate: (String, Boolean, String, String, String, Boolean) -> Unit,
     onLogout: () -> Unit,
@@ -149,7 +180,15 @@ internal fun QhSyncServerSettings(
         email.contains("@") && password.length >= 8 &&
         (!register || displayName.isNotBlank())
     val order = qhOrder("account", listOf("account", "server", "sessions"))
-    QhAlertDialog(
+    if (firstLoginMergePrompt != null) {
+        QhFirstLoginMergeDialog(
+            prompt = firstLoginMergePrompt,
+            applying = syncing,
+            onMerge = { onResolveFirstLoginMerge(true) },
+            onUseRemote = { onResolveFirstLoginMerge(false) },
+            onCancel = onCancelFirstLoginMerge,
+        )
+    } else QhAlertDialog(
         onDismissRequest = onDismiss,
         form = true,
         title = { Text("清辉服务器", fontWeight = FontWeight.Bold) },

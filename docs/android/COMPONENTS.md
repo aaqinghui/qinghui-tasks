@@ -110,8 +110,9 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 | `QhIcons` | `QhIcons.kt` | 49 个统一 SVG 语义图标，无临时 Material 映射 |
 | `QhDialog` | `QhDialogs.kt` | `QhAlertDialog`，info/confirm/danger 内容由槽位组合 |
 | `QhSheet` | `QhFeedback.kt` | 共享圆角、拖拽条、sheet 阴影 |
-| `QhSnackbar` | `QhFeedback.kt` | message、action、深色反色容器 |
+| `QhSnackbar` | `QhFeedback.kt` | message、action；主题 Surface、描边和品牌动作色；完成撤销 1.5 秒 |
 | `QhProgress` | `QhProgress.kt` / `QhFeedback.kt` | circular、linear determinate、indeterminate |
+| `QhPullToRefresh` | `QhPullToRefresh.kt` | 任务主页手动下拉同步；空列表可用；悬浮进度不推挤内容；自动同步不显示 |
 | `QhDivider` | `QhProgress.kt` | full、inset |
 | `QhTaskRow` | `QhTaskRow.kt` | normal、selected、overdue、completed、child、external；完成、点击编辑、长按快捷操作、重复实例菜单；无按压闪烁和长按震动 |
 | `QhSectionHeader` | `QhTaskRow.kt` | normal、completed、expanded、collapsed、action |

@@ -90,8 +90,16 @@
 
 ## QhSnackbar
 
-- 深色反色容器，左侧消息，右侧可选动作文字。
-- 动作文字使用浅色品牌强调色；不覆盖底部导航或 FAB。
+- 使用当前主题 `Surface`、`Line` 描边和轻阴影，不再使用与主题无关的黑色反色容器。正文使用 `Ink`，次要说明使用 `MutedStrong`，动作使用品牌强调色。
+- 动作文字保持至少 48 的触控高度；不覆盖底部导航或 FAB。
+- 普通提示默认使用共享 `shortFeedbackMillis`。完整任务勾选后的成功撤销提示使用 `completionFeedbackMillis`（1.5 秒），足够看见并可撤销，但不长时间遮挡底部内容。
+
+## QhPullToRefresh
+
+- 任务主页专用，包裹完整任务列表及空态；只在手动下拉时显示同步指示，不因自动同步弹出。
+- Android 使用 `PullToRefreshBox`/`pullToRefresh` 的手势和嵌套滚动能力，鸿蒙使用 `Refresh`；可见指示器分别由 `QhCircularProgressIndicator` 和主题化 `LoadingProgress` 容器绘制。
+- 指示器悬浮在列表顶部，不推动标题、筛选栏、列表或底部 FAB。松手前显示进度，触发后保持到同步终态。
+- 空列表同样可以下拉；未登录时结束指示并显示可操作的提示。
 
 <a id="shared-flows"></a>
 

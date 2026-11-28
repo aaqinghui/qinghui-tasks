@@ -57,9 +57,16 @@ internal class SyncController(
     private val mutableState = MutableStateFlow(loadInitialState())
     private var syncQueued = false
     private var syncQueuedManual = false
+    private var pendingFirstLogin: PendingFirstLogin? = null
 
     val events: SharedFlow<SyncEvent> = mutableEvents.asSharedFlow()
     val state: StateFlow<SyncUiState> = mutableState.asStateFlow()
+
+    private data class PendingFirstLogin(
+        val session: HttpAuthSession,
+        val url: String,
+        val autoSync: Boolean,
+    )
 
     fun requestSync(manual: Boolean) {
         if (httpSettings.hasBoundAccount() && !httpSettings.isConfigured()) {
@@ -80,6 +87,7 @@ internal class SyncController(
         if (mutableState.value.syncing) {
             syncQueued = true
             syncQueuedManual = syncQueuedManual || manual
+            if (manual) mutableState.update { it.copy(manualSyncing = true) }
             return
         }
 
@@ -87,7 +95,7 @@ internal class SyncController(
         val siyuanConfigured = configuration.siyuanConfigured
         val s3Configured = configuration.s3Configured
         mutableState.update {
-            it.copy(syncing = true, syncingMessage = "正在同步任务…")
+            it.copy(syncing = true, manualSyncing = manual, syncingMessage = "正在同步任务…")
         }
         scope.launch {
             var report = SyncStatusReport()
@@ -193,11 +201,14 @@ internal class SyncController(
                     mutableEvents.emit(SyncEvent.Message(status, long = true))
                 }
             } finally {
-                mutableState.update { it.copy(syncing = false) }
+                val queued = syncQueued
+                val queuedManual = syncQueuedManual
+                mutableState.update {
+                    it.copy(syncing = false, manualSyncing = queued && queuedManual)
+                }
                 clearInvalidatedSessionIfNeeded()
                 reloadStoredAccount()
-                if (syncQueued) {
-                    val queuedManual = syncQueuedManual
+                if (queued) {
                     syncQueued = false
                     syncQueuedManual = false
                     requestSync(queuedManual)
@@ -266,7 +277,7 @@ internal class SyncController(
         password: String,
         autoSync: Boolean,
     ) {
-        if (mutableState.value.syncing) return
+        if (mutableState.value.syncing || pendingFirstLogin != null) return
         mutableState.update {
             it.copy(
                 syncing = true,
@@ -308,28 +319,22 @@ internal class SyncController(
                         ) {
                             clearLocalAccountData(requireSynced = true)
                         }
-                        httpSettings.saveSession(
-                            baseUrl = url,
-                            token = session.token,
-                            email = session.email,
-                            displayName = session.displayName,
-                            workspaceId = session.workspaceId,
-                            workspaceName = session.workspaceName,
-                            expiresAt = session.expiresAt,
-                        )
-                        httpSettings.setAutoSyncEnabled(autoSync)
-                        val status = authenticationSuccessStatus(register, session.email)
-                        mutableState.update {
-                            it.copy(
-                                accountEmail = session.email,
-                                accountDisplayName = session.displayName,
-                                workspaceName = session.workspaceName,
-                                syncStatus = status,
-                            )
+                        val localTaskCount = repository.all().size
+                        if (requiresFirstLoginMerge(previousEmail, register, localTaskCount)) {
+                            pendingFirstLogin = PendingFirstLogin(session, url, autoSync)
+                            mutableState.update {
+                                it.copy(
+                                    firstLoginMergePrompt = FirstLoginMergePrompt(
+                                        email = session.email,
+                                        localTaskCount = localTaskCount,
+                                    ),
+                                    syncStatus = "请选择本机任务的处理方式",
+                                )
+                            }
+                        } else {
+                            applyAuthenticatedSession(session, url, autoSync, register)
+                            authenticated = true
                         }
-                        httpSettings.recordSyncStatus(status)
-                        SyncWorkScheduler.refresh(appContext)
-                        authenticated = true
                     }
                 }
             } catch (error: Exception) {
@@ -351,6 +356,117 @@ internal class SyncController(
                 requestSync(manual = true)
             }
         }
+    }
+
+    fun resolveFirstLoginMerge(mergeLocal: Boolean) {
+        val pending = pendingFirstLogin ?: return
+        if (mutableState.value.syncing) return
+        mutableState.update {
+            it.copy(
+                syncing = true,
+                syncingMessage = if (mergeLocal) "正在合并本机任务…" else "正在使用账号云端数据…",
+            )
+        }
+        scope.launch {
+            var authenticated = false
+            try {
+                SyncCoordinator.withLock {
+                    httpSettings.saveSession(
+                        baseUrl = pending.url,
+                        token = pending.session.token,
+                        email = pending.session.email,
+                        displayName = pending.session.displayName,
+                        workspaceId = pending.session.workspaceId,
+                        workspaceName = pending.session.workspaceName,
+                        expiresAt = pending.session.expiresAt,
+                    )
+                    if (!mergeLocal) clearLocalAccountData(requireSynced = false)
+                    httpSettings.setAutoSyncEnabled(pending.autoSync)
+                    val status = authenticationSuccessStatus(false, pending.session.email)
+                    mutableState.update {
+                        it.copy(
+                            accountEmail = pending.session.email,
+                            accountDisplayName = pending.session.displayName,
+                            workspaceName = pending.session.workspaceName,
+                            syncStatus = status,
+                            firstLoginMergePrompt = null,
+                        )
+                    }
+                    httpSettings.recordSyncStatus(status)
+                    SyncWorkScheduler.refresh(appContext)
+                    pendingFirstLogin = null
+                    authenticated = true
+                }
+            } catch (error: Exception) {
+                val status = authenticationFailureStatus(false, error)
+                mutableState.update { it.copy(syncStatus = status) }
+                mutableEvents.emit(SyncEvent.Message(status, long = true))
+            } finally {
+                mutableState.update {
+                    it.copy(syncing = false, syncingMessage = "正在同步任务…")
+                }
+            }
+            if (authenticated) {
+                mutableEvents.emit(SyncEvent.HttpAuthenticationCompleted)
+                mutableEvents.emit(
+                    SyncEvent.Message(mutableState.value.syncStatus, long = false),
+                )
+                requestSync(manual = true)
+            }
+        }
+    }
+
+    fun cancelFirstLoginMerge() {
+        if (mutableState.value.syncing) return
+        val pending = pendingFirstLogin ?: return
+        pendingFirstLogin = null
+        mutableState.update {
+            it.copy(
+                firstLoginMergePrompt = null,
+                syncStatus = "已取消登录，本机任务未改变",
+            )
+        }
+        scope.launch {
+            runCatching {
+                httpAuth.logout(
+                    HttpConnectionConfig(
+                        baseUrl = pending.url.trim().trimEnd('/'),
+                        token = pending.session.token,
+                        deviceId = httpSettings.deviceId(),
+                    ),
+                )
+            }
+        }
+    }
+
+    private suspend fun applyAuthenticatedSession(
+        session: HttpAuthSession,
+        url: String,
+        autoSync: Boolean,
+        register: Boolean,
+    ) {
+        httpSettings.saveSession(
+            baseUrl = url,
+            token = session.token,
+            email = session.email,
+            displayName = session.displayName,
+            workspaceId = session.workspaceId,
+            workspaceName = session.workspaceName,
+            expiresAt = session.expiresAt,
+        )
+        httpSettings.setAutoSyncEnabled(autoSync)
+        val status = authenticationSuccessStatus(register, session.email)
+        mutableState.update {
+            it.copy(
+                accountEmail = session.email,
+                accountDisplayName = session.displayName,
+                workspaceName = session.workspaceName,
+                syncStatus = status,
+                firstLoginMergePrompt = null,
+            )
+        }
+        httpSettings.recordSyncStatus(status)
+        SyncWorkScheduler.refresh(appContext)
     }
 
     fun logoutHttpAccount() {

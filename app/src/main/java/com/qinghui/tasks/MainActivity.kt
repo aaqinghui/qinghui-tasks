@@ -49,13 +49,14 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import com.qinghui.tasks.design.QhFloatingActionButton as FloatingActionButton
 import com.qinghui.tasks.design.QhIcon as Icon
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import com.qinghui.tasks.design.QhTextButton as TextButton
 import com.qinghui.tasks.design.QhSnackbarHost
+import com.qinghui.tasks.design.QhPullToRefresh
+import com.qinghui.tasks.design.showQhSnackbar
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.rememberDrawerState
@@ -869,11 +870,10 @@ private fun QinghuiApp(
             }
             completedTaskForUndo?.let { completedTask ->
                 snackbarHostState.currentSnackbarData?.dismiss()
-                val result = snackbarHostState.showSnackbar(
+                val result = snackbarHostState.showQhSnackbar(
                     message = "已完成「${completedTask.title}」",
                     actionLabel = "撤销",
                     withDismissAction = true,
-                    duration = SnackbarDuration.Short,
                 )
                 if (result == SnackbarResult.ActionPerformed) {
                     toggleTaskCompletion(completedTask)
@@ -1346,7 +1346,13 @@ private fun QinghuiApp(
                                 )
                             }
                         } else pagePositions.SaveableStateProvider("tasks|$positionKey") {
-                            TaskPageContent(
+                            QhPullToRefresh(
+                                refreshing = syncUi.manualSyncing,
+                                onRefresh = { requestSync(manual = true) },
+                                enabled = !organization.selecting && taskPageSort != TaskSortMode.Manual,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                TaskPageContent(
                                 currentTab = taskTab,
                                 currentTasks = currentTasks,
                                 overdueTasks = todayOverdueTasks,
@@ -1365,12 +1371,13 @@ private fun QinghuiApp(
                                 onMoveOverdue = { overdueTasks, targetDate ->
                                     moveOverdueTasks(overdueTasks, LocalDate.parse(targetDate))
                                 },
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.fillMaxSize(),
                                 organization = organization,
                                 onManualReorder = (organization::reorder).takeIf {
                                     taskPageSort == TaskSortMode.Manual && !organization.saving
                                 },
-                            )
+                                )
+                            }
                         }
                     }
                     }

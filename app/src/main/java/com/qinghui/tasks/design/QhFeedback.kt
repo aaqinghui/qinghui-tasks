@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -40,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.qinghui.tasks.Blue
+import com.qinghui.tasks.BluePressed
 import com.qinghui.tasks.BlueSoft
 import com.qinghui.tasks.Ink
 import com.qinghui.tasks.Line
@@ -89,13 +91,19 @@ internal fun QhSnackbar(
     onAction: () -> Unit = {},
 ) {
     val style = qhStyle(QhRole.Feedback)
-    val messageColor = qhReadableContentColor(QinghuiSurface, Ink)
-    val actionColor = qhReadableColor(style.accent?.soft ?: BlueSoft, Ink, QinghuiSurface)
+    val messageColor = Ink
+    val preferredAction = style.accent?.emphasis ?: BluePressed
+    val actionColor = if (qhContrastRatio(preferredAction, QinghuiSurface) >= QhMinTextContrast) {
+        preferredAction
+    } else {
+        qhReadableColor(BluePressed, QinghuiSurface, Ink)
+    }
     Surface(
         modifier = modifier.fillMaxWidth().padding(horizontal = QhSpacing.md, vertical = 10.dp),
         shape = style.shape(QhRadius.lg),
-        color = Ink,
+        color = QinghuiSurface,
         contentColor = messageColor,
+        border = BorderStroke(QhBorder.hairline, Line),
         tonalElevation = 0.dp,
         shadowElevation = QhElevation.sheet,
     ) {
