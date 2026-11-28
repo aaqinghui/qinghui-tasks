@@ -1194,6 +1194,9 @@ class InteractionRegressionTest {
                     syncStatus = "",
                     syncing = false,
                     syncingMessage = "",
+                    firstLoginMergePrompt = null,
+                    onResolveFirstLoginMerge = {},
+                    onCancelFirstLoginMerge = {},
                     onDismiss = {},
                     onAuthenticate = { _, _, _, _, _, _ -> },
                     onLogout = {},
@@ -1224,6 +1227,9 @@ class InteractionRegressionTest {
                     syncStatus = "",
                     syncing = false,
                     syncingMessage = "",
+                    firstLoginMergePrompt = null,
+                    onResolveFirstLoginMerge = {},
+                    onCancelFirstLoginMerge = {},
                     onDismiss = {},
                     onAuthenticate = { url, register, displayName, email, password, autoSync ->
                         submitted = listOf(url, register, displayName, email, password, autoSync)

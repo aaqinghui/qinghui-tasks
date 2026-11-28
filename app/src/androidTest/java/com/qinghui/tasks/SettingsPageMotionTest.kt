@@ -62,7 +62,7 @@ class SettingsPageMotionTest {
             motion.open("child")
             destination = "child"
         }
-        compose.mainClock.advanceTimeBy(96)
+        compose.mainClock.advanceTimeBy(160)
         val image = compose.onRoot().captureToImage()
         val pixel = image.toPixelMap()[image.width - 8, image.height / 2]
         assertEquals(Color.Blue.toArgb(), pixel.toArgb())
@@ -89,7 +89,7 @@ class SettingsPageMotionTest {
             motion.open("child")
             destination = "child"
         }
-        compose.mainClock.advanceTimeBy(96)
+        compose.mainClock.advanceTimeBy(160)
         val image = compose.onRoot().captureToImage()
         val pixels = image.toPixelMap()
         assertEquals(Color.Red.toArgb(), pixels[8, image.height / 2].toArgb())
@@ -121,7 +121,7 @@ class SettingsPageMotionTest {
             motion.open("second")
             destination = "second"
         }
-        compose.mainClock.advanceTimeBy(96)
+        compose.mainClock.advanceTimeBy(160)
         compose.runOnIdle {
             val width = child.size.width.toFloat()
             val left = child.localToRoot(Offset.Zero).x
@@ -149,7 +149,7 @@ class SettingsPageMotionTest {
         }
         compose.mainClock.autoAdvance = false
         compose.runOnIdle { visible = true }
-        compose.mainClock.advanceTimeBy(96)
+        compose.mainClock.advanceTimeBy(160)
         compose.runOnIdle {
             val width = child.size.width.toFloat()
             val left = child.localToRoot(Offset.Zero).x
@@ -158,7 +158,7 @@ class SettingsPageMotionTest {
         }
         compose.mainClock.advanceTimeBy(400)
         compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
-        compose.mainClock.advanceTimeBy(96)
+        compose.mainClock.advanceTimeBy(160)
         compose.runOnIdle { assertTrue(child.localToRoot(Offset.Zero).x > 0) }
         compose.mainClock.advanceTimeBy(400)
         compose.runOnIdle { assertEquals(1, exits); assertEquals(0, layers.pages.size) }
@@ -211,7 +211,7 @@ class SettingsPageMotionTest {
 
         compose.mainClock.autoAdvance = false
         compose.runOnIdle { motion.open("child"); destination = "child" }
-        compose.mainClock.advanceTimeBy(96)
+        compose.mainClock.advanceTimeBy(160)
         val partial = compose.runOnIdle { motion.progress.value }
         assertTrue("Expected an intermediate push frame, got $partial", partial > 0f && partial < 1f)
         assertLayers(partial)
@@ -232,7 +232,7 @@ class SettingsPageMotionTest {
 
         compose.mainClock.autoAdvance = false
         compose.runOnIdle { dispatcher.onBackPressed() }
-        compose.mainClock.advanceTimeBy(96)
+        compose.mainClock.advanceTimeBy(160)
         val reverse = compose.runOnIdle { motion.progress.value }
         assertTrue("Expected an intermediate return frame, got $reverse", reverse > 0f && reverse < 1f)
         assertLayers(reverse)
