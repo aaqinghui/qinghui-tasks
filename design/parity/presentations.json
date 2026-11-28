@@ -78,8 +78,7 @@
     "weeklyReview": "review",
     "dayPlan": "plan",
     "management": "manage",
-    "completed": "archive",
-    "taskDetail": "editor"
+    "completed": "archive"
   },
   "harmonyPageOwners": {
     "Index.ets": "shell",
