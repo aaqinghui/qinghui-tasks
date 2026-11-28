@@ -43,6 +43,7 @@
       "states": ["default", "selected", "pressed", "disabled"],
       "minTouch": 48,
       "visibleHeight": 36,
+      "singleChoiceVisibleHeight": 48,
       "radius": 20
     },
     {
@@ -96,13 +97,13 @@
       "variants": ["text", "leadingSwatch"],
       "states": ["default", "selected", "disabled"],
       "minTouch": 48,
-      "visibleHeight": 36
+      "visibleHeight": 48
     },
     {
       "name": "QhTextField",
       "variants": ["singleLine", "multiLine", "inFieldLabel"],
       "states": ["default", "focused", "error", "disabled"],
-      "minHeight": 52,
+      "minHeight": 56,
       "radius": 14
     },
     {
