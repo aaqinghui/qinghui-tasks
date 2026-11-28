@@ -223,10 +223,12 @@ SDK 声明和生产入口，并按对应动作验收。
 
 - 3 列 × 4 行共 12 个月；
 - 每卡显示月份、任务数和 7×6 日期点阵；
-- 有任务日期使用 Primary 点，选中月使用 Primary 边框和浅底；
+- 普通任务日期使用 Primary 点，外部日程日期使用对应订阅来源色，选中月使用 Primary 边框和浅底；
 - 点击月卡进入月视图，保留原选中日；短月自动收敛到月末；
 - 整年无任务时显示 `这一年没有安排`；
 - 年视图不放 FAB，避免遮挡末行月份。
+
+`CalendarYearMonth.taskColors` 与 `taskDays` 同索引保存来源色。订阅元数据重新拉取或单个订阅更新时，`ExternalCalendarCache` 在同一事务内把该订阅已有事件重刷为 `subscription.color`，重启和离线打开年视图仍使用同一颜色。月、展开列表、列表、日/三日/周、搜索和 `QhContentDialog` 副标题都读取 `ExternalCalendarEvent.calendarColor`，页面不得另取主题主色覆盖来源色。
 
 ### CalendarWorkspace
 
