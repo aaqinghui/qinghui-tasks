@@ -137,6 +137,8 @@ python3 -m py_compile \
 
 ## 5. 单元测试
 
+纯构建不需要执行本节。只有代码或行为有改动，或需求方明确要求测试时，才运行下面的 Hypium 测试。
+
 ```bash
 cd harmony
 ohpm install

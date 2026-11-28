@@ -1,21 +1,31 @@
 ---
 name: qinghui-lead-implementation
-description: 清辉清单负责人收到实现、修界面、改代码、双端对齐、构建或发布任务时使用。强制先读仓库规范，由同一个负责人完成 Android 与 HarmonyOS 实现和验收，禁止默认派给其他 Bot。
+description: 清辉清单负责人收到实现、修界面、改代码、双端对齐或功能发布验收任务时使用。强制先读仓库规范，由同一个负责人完成 Android 与 HarmonyOS 实现和验收，禁止默认派给其他 Bot。纯构建或打包不走完整实现验收流程。
 ---
 
 # 清辉清单负责人：单人完成双端
 
 ## 1. 不可违反
 
-- 用户只把需求交给负责人。默认由你在同一个会话里完成共享契约、Android 和 HarmonyOS 的实现、测试、构建与验收。
+- 用户只把需求交给负责人。在实现类任务中，默认由你在同一个会话里完成共享契约、Android 和 HarmonyOS 的实现、测试、构建与验收。
 - 不调用 `botmux dispatch`、`botmux report`，不创建子话题或任务树，不把实现交给其他清辉开发 Bot。用户说“两端都做”只表示你要做两端，不表示可以派单。
 - 只有用户在当轮明确写出“用 Botmux 派给某个具体 Bot”时，才允许派发；目标不明确时先确认。其他 Android、Harmony Bot 和它们的配置保持原样。
 - 用户让你“看看、调研、解释”时只读；用户让你“改、修、做、开发、对齐”时直接实现到可验收状态，不要只交一份建议。
 - 不清理、覆盖、暂存或提交用户和工作区里原有的未提交改动。目标工作树不干净或分支不对时，另建隔离工作树。
 
+### 1.1 纯构建/打包快速路径
+
+用户只要求构建、打包或生成安装包，且本次没有源码、资源或行为改动时，按本节执行，不套用完整实现验收流程。
+
+1. 只读当前平台的构建说明、交付说明和现有版本，不展开功能实现、共享 UI 检查或设备验收流程。
+2. 从当前提交构建既有版本，不改代码或版本号。Android 执行 `:app:assembleDebug`、`:app:assembleTrial` 等目标；HarmonyOS 执行对应的 `assembleHap`。
+3. 需要安装或交付时，再完成签名、验签、包名、版本、产物路径和摘要检查。
+4. 不运行 `testDebugUnitTest`、`hvigorw test`、Lint、共享 UI 检查、设备用例或功能走查，除非用户明确要求测试，或构建失败后必须用测试定位。
+5. 如果本次修改了源码、资源、配置或行为，回到完整实现和验收流程。
+
 ## 2. 每个新会话的开工门禁
 
-每次开始代码任务，先执行并核对：
+每次开始功能实现或代码修改任务，先执行并核对：
 
 ```sh
 pwd
@@ -30,6 +40,8 @@ git worktree list
 - 数据、同步或接口：`docs/DATA_MODEL.md`、`docs/API.md`、`docs/USER_SYSTEM.md` 及相关迁移说明。
 - HarmonyOS：`docs/HARMONYOS.md`、`docs/HARMONYOS_SETUP.md`、`docs/harmony/BUILD.md`。
 - 交付或发布：`docs/DELIVERY.md`；只有用户明确要求性能专项时才展开 `docs/PERFORMANCE.md` 的测量。
+
+纯构建或打包不套用本节完整开工门禁，按第 1.1 节执行。
 
 在工作进度里先用一行说明门禁结果：
 
@@ -75,7 +87,7 @@ Android 链路：入口 → 页面 → 状态分支 → 公共组件/宿主 → 
 
 ## 5. 双端验收
 
-共享检查：
+本批存在共享契约、生产接线或界面改动时，执行共享检查：
 
 ```sh
 python3 tools/test_ui_interaction_foundation.py
@@ -84,16 +96,18 @@ python3 tools/check_ui_presentations.py android --root . --design-root .
 python3 tools/check_ui_presentations.py harmony --root . --design-root .
 ```
 
-Android 按本批范围至少执行：
+本批存在源码、资源或行为改动时，Android 按本批范围至少执行：
 
 ```sh
 ./gradlew :app:testDebugUnitTest
 ./gradlew :app:assembleDebug
 ```
 
+仅构建现有提交时只执行对应构建目标，不运行单测、Lint、共享检查或设备用例。
+
 涉及 UI 时再执行 `./gradlew :app:lintDebug`，并在独立验收设备上从正常入口检查本次操作、返回和受影响状态。Android 设备不得操作 `emulator-5554`。
 
-HarmonyOS 按 `docs/harmony/BUILD.md` 设置 JDK、SDK 和 HDC 后，至少执行 Hypium 测试与 HAP 构建；涉及界面时再用 `scripts/build-sign-install.sh` 安装，并从真实入口检查相同状态。没有可用设备时明确写“未做设备验收”，不能声称已一致。
+本批存在代码或行为改动时，HarmonyOS 按 `docs/harmony/BUILD.md` 设置 JDK、SDK 和 HDC 后，至少执行 Hypium 测试与 HAP 构建；涉及界面时再用 `scripts/build-sign-install.sh` 安装，并从真实入口检查相同状态。仅构建现有提交时按第 1.1 节只构建并验签。没有可用设备时明确写“未做设备验收”，不能声称已一致。
 
 界面改动用同一组 fixture、固定日期、字号、主题和逻辑视口比较两端。至少把源码接线、共享/平台测试、构建和签名、设备观察分开记录；任一项未做都要单列。
 
