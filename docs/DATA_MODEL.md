@@ -112,7 +112,7 @@ workspace -> sync_change (oplog)
 
 约束：`inbox` 不可删除；项目删除后任务迁移到 inbox，不删任务。
 
-客户端生成的清单 ID 在所属工作区内稳定，普通清单可以先于任何任务创建。首次写入版本为 1，之后每次有效改名递增版本。名称变化与同工作区任务共享 revision 序列。A4 服务端按工作区记录清单写入回执，保留原请求意图、原始编辑时间及已确认的名称、版本和 revision，用于断线重试。细节见 `docs/API.md`。
+客户端生成的清单 ID 在所属工作区内稳定，普通清单可以先于任何任务创建。首次写入版本为 1，之后每次有效改名、颜色变化或归档状态变化递增版本。名称、颜色和归档变化与同工作区任务共享 revision 序列。A4 服务端按工作区记录清单写入回执，保留原请求意图、原始编辑时间及已确认的名称、颜色、归档状态、版本和 revision，用于断线重试。细节见 `docs/API.md`。
 
 ### project_folder
 
@@ -134,12 +134,20 @@ workspace -> sync_change (oplog)
 ### tag
 
 `id`, `workspace_id`, `project_id`, `name`, `color`, `version`, 时间戳。
-同一项目内名称不区分大小写唯一。
+同一项目内名称不区分大小写唯一。删除写 tombstone、递增版本并保留所属清单；
+活动 metadata 只返回未删除标签，organizer 变更返回删除状态。
 
 ### kanban_column
 
 `id`, `workspace_id`, `project_id`, `name`, `color`, `icon`, `is_fixed`,
 `sort_order`, `version`, 时间戳。项目内 `(project_id,id)` 唯一。
+
+### organizer_backup
+
+手动备份和 S3 的 organizer 数据统一使用 `[{kind,id,data}]`；`kind` 为 `dayPlan`、
+`listTemplate` 或 `boardColumns`。为兼容旧 HarmonyOS 文件，读取端同时接受
+`dayPlans`、`listTemplates`、`boardColumns` 三组 `[{id,data}]`，按 `(kind,id)` 合并去重。
+S3 写回时重新生成统一字段，不能丢掉其他设备已有条目。
 
 ## 5. 子实体
 

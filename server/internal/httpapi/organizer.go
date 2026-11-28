@@ -176,11 +176,13 @@ func loadOrganizer(tx *gorm.DB, workspace, kind, id string) (organizerEntity, er
 		return organizerEntity{Kind: kind, ID: id, Version: row.Version, ModifiedAt: millis(row.UpdatedAt), Data: data}, err
 	}
 	if kind == "tag" {
-		tag, err := findPublicTag(tx, workspace, id)
+		tag, err := findAnyPublicTag(tx, workspace, id)
 		if err != nil {
 			return entity, err
 		}
-		data, err := json.Marshal(organizerTag{ProjectID: tag.ProjectID, Name: tag.Name, Color: tag.Color})
+		data, err := json.Marshal(organizerTag{
+			ProjectID: tag.ProjectID, Name: tag.Name, Color: tag.Color, Deleted: tag.DeletedAt != nil,
+		})
 		return organizerEntity{Kind: kind, ID: publicTagID(tag), Version: tag.Version, ModifiedAt: millis(tag.UpdatedAt), Data: data}, err
 	}
 	var row store.OrganizerDocument
@@ -206,8 +208,10 @@ func finalTagData(tx *gorm.DB, workspace string, current organizerEntity, found 
 			data.Color = prior.Color
 		}
 	}
-	if err := activeOrganizerProject(tx, workspace, data.ProjectID); err != nil {
-		return nil, err
+	if !data.Deleted {
+		if err := activeOrganizerProject(tx, workspace, data.ProjectID); err != nil {
+			return nil, err
+		}
 	}
 	if data.Color == "" {
 		data.Color = "#4772FA"
@@ -237,13 +241,22 @@ func saveOrganizer(tx *gorm.DB, workspace string, entity organizerEntity, found 
 		}
 		if !found {
 			tag := clientTag(workspace, data.ProjectID, entity.ID, data.Name, data.Color, now)
+			if data.Deleted {
+				tag.DeletedAt = &now
+			}
 			return tx.Create(&tag).Error
 		}
-		tag, err := findPublicTag(tx, workspace, entity.ID)
+		tag, err := findAnyPublicTag(tx, workspace, entity.ID)
 		if err != nil {
 			return err
 		}
-		return tx.Model(&tag).UpdateColumns(map[string]any{"name": data.Name, "color": data.Color, "version": entity.Version, "updated_at": now}).Error
+		var deletedAt *time.Time
+		if data.Deleted {
+			deletedAt = &now
+		}
+		return tx.Model(&tag).UpdateColumns(map[string]any{
+			"name": data.Name, "color": data.Color, "version": entity.Version, "updated_at": now, "deleted_at": deletedAt,
+		}).Error
 	}
 	row := store.OrganizerDocument{WorkspaceID: workspace, Kind: entity.Kind, ID: entity.ID, Version: entity.Version, UpdatedAt: now}
 	row.Data = []byte(entity.Data)
@@ -291,7 +304,31 @@ func (s *Server) organizerChanges(w http.ResponseWriter, r *http.Request) {
 				internalError(w, err)
 				return
 			}
-			data, _ := json.Marshal(map[string]string{"name": project.Name})
+			var fields map[string]json.RawMessage
+			_ = json.Unmarshal(row.PayloadJSON, &fields)
+			_, hasArchived := fields["archived"]
+			if project.Color == "" || !hasArchived {
+				var current store.Project
+				err := s.DB.Select("id", "name", "color", "archived", "version", "updated_at").
+					Where("workspace_id = ? AND id = ?", workspace.ID, project.ID).Take(&current).Error
+				if err == nil {
+					if project.Color == "" {
+						project.Color = current.Color
+					}
+					if !hasArchived {
+						project.Archived = current.Archived
+					}
+				} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+					internalError(w, err)
+					return
+				}
+			}
+			if project.Color == "" {
+				project.Color = "#4772FA"
+			}
+			data, _ := json.Marshal(map[string]any{
+				"name": project.Name, "color": project.Color, "archived": project.Archived,
+			})
 			entity = organizerEntity{Kind: "project", ID: project.ID, Version: project.Version, ModifiedAt: project.ModifiedAt, Data: data}
 		} else if err := json.Unmarshal(row.PayloadJSON, &entity); err != nil {
 			internalError(w, err)

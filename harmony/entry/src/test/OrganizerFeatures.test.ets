@@ -209,7 +209,10 @@ export default function organizerFeaturesTest() {
       const snapshot = new BackupSnapshot([task], [], [], [], [],
         [{ id: '2026-11-26', data: plan }], [{ id: 'template-a', data: template }],
         [{ id: 'inbox', data: reset }]);
-      const imported = decodeTaskBackup(encodeTaskBackup(snapshot));
+      const encoded = encodeTaskBackup(snapshot);
+      const root = JSON.parse(encoded) as Record<string, Object>;
+      expect((root['organizer'] as Object[]).length).assertEqual(3);
+      const imported = decodeTaskBackup(encoded);
       expect((imported.dayPlans[0].data as DayPlanData).items[0].taskId).assertEqual(task.id);
       expect((imported.listTemplates[0].data as ListTemplateData).name).assertEqual(template.name);
       expect((imported.boardColumns[0].data as BoardColumnsData).columns.length).assertEqual(0);

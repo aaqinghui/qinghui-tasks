@@ -1,7 +1,14 @@
 import { BackupSnapshot, decodeTaskBackup, encodeTaskBackup } from './TaskBackup';
 import { Task } from './TaskModels';
+import { OrganizerKind } from './OrganizerModels';
 
 export type JsonRow = Record<string, Object>;
+
+interface OrganizerRowJson {
+  kind: string;
+  id: string;
+  data: Object;
+}
 
 export function stableJson(value: Object | null | undefined): string {
   if (value === undefined) { return ''; }
@@ -64,6 +71,34 @@ function mergeRows(local: JsonRow[], remote: JsonRow[], collection: string, push
   return result;
 }
 
+function rebuildOrganizer(output: JsonRow): void {
+  const byKey = new Map<string, OrganizerRowJson>();
+  for (const row of rows(output, 'organizer')) {
+    const kind = typeof row['kind'] === 'string' ? row['kind'] as string : '';
+    if (kind.length > 0 && typeof row['id'] === 'string' && row['data'] !== undefined) {
+      const id = row['id'] as string;
+      const item: OrganizerRowJson = { kind: kind, id: id, data: row['data'] };
+      byKey.set(kind + '\n' + id, item);
+    }
+  }
+  const groups: Array<Array<string>> = [
+    ['dayPlans', OrganizerKind.dayPlan],
+    ['listTemplates', OrganizerKind.listTemplate],
+    ['boardColumns', OrganizerKind.boardColumns]
+  ];
+  for (const group of groups) {
+    for (const row of rows(output, group[0])) {
+      if (typeof row['id'] === 'string' && row['data'] !== undefined) {
+        const id = row['id'] as string;
+        const key = group[1] + '\n' + id;
+        const item: OrganizerRowJson = { kind: group[1], id: id, data: row['data'] };
+        byKey.set(key, item);
+      }
+    }
+  }
+  output['organizer'] = Array.from(byKey.values()) as Object;
+}
+
 export class RemoteBackupPlan {
   text: string = '';
   updatedLocal: Task[] = [];
@@ -92,6 +127,7 @@ export function planRemoteBackup(local: BackupSnapshot, remoteText: string): Rem
     const ours = rows(localDoc, key);
     if (ours.length > 0) { output[key] = mergeRows(ours, rows(output, key), key, toPush); }
   }
+  rebuildOrganizer(output);
   plan.writeRemote = old !== stableJson(output);
   if (plan.writeRemote) { output['exportedAt'] = localDoc['exportedAt']; }
   plan.text = JSON.stringify(output);

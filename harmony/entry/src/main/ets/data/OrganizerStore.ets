@@ -73,16 +73,29 @@ async function write(transaction: relationalStore.Transaction, row: OrganizerRow
 async function writeMetadata(transaction: relationalStore.Transaction, row: OrganizerRow): Promise<void> {
   if (row.kind === OrganizerKind.project) {
     const data = row.data as ProjectOrganizerData;
+    const name = row.id === 'inbox' ? '收集箱' : data.name;
     await transaction.execute(
-      `INSERT INTO projects (id, name, archived, updated_at) VALUES (?, ?, 0, ?)
+      `INSERT INTO projects (id, name, updated_at) VALUES (?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at`,
-      [row.id, row.id === 'inbox' ? '收集箱' : data.name, row.modifiedAt]);
+      [row.id, name, row.modifiedAt]);
+    if (data.archived !== undefined) {
+      await transaction.execute('UPDATE projects SET archived = ? WHERE id = ?',
+        [data.archived === true ? 1 : 0, row.id]);
+    }
+    if (typeof data.color === 'string' && /^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$/.test(data.color)) {
+      await transaction.execute('UPDATE projects SET color = ?, color_custom = 1 WHERE id = ?',
+        [data.color, row.id]);
+    }
   } else if (row.kind === OrganizerKind.tag) {
     const data = row.data as TagOrganizerData;
-    await transaction.execute(
-      `INSERT INTO tags (id, project_id, name, color, updated_at) VALUES (?, ?, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET name = excluded.name, color = excluded.color, updated_at = excluded.updated_at`,
-      [row.id, data.projectId, data.name, data.color ?? '', row.modifiedAt]);
+    if (data.deleted === true) {
+      await transaction.execute('DELETE FROM tags WHERE id = ?', [row.id]);
+    } else {
+      await transaction.execute(
+        `INSERT INTO tags (id, project_id, name, color, updated_at) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET name = excluded.name, color = excluded.color, updated_at = excluded.updated_at`,
+        [row.id, data.projectId, data.name, data.color ?? '', row.modifiedAt]);
+    }
   }
 }
 

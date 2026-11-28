@@ -93,6 +93,17 @@ push 成功后会立即采用响应 revision 推进本地游标，避免下一�
 
 设备验收从两端的「管理 → 分类」进入，在同一工作区验证了安卓改名后鸿蒙读回、鸿蒙新建后安卓读回。两次写入及管理页的实际结果见[鸿蒙 0.2.2 集中验证记录](ARKUI_INTERACTIONS.md#022-集中验证记录)。
 
+### 标签 tombstone 与清单状态
+
+标签删除不再从 `organizer_entities` 物理删除。`TaskRepository.deleteTag` 保留
+`{projectId,name,color,deleted:true}` 快照和待发送 mutation，同时清理任务引用；
+服务器回执后保留 tombstone，`OrganizerStore.writeMetadata` 会移除本地活动标签。
+远端 tombstone 到达时，任务和侧栏都不再显示该标签。
+
+清单 `ProjectOrganizerData` 可携带 `name`、`color` 和 `archived`。归档/恢复、改名和
+改色都通过同一项目快照写入；旧客户端只发送名称时，服务端保留颜色和归档状态。
+`upsertSyncProject` 与 `OrganizerStore.writeMetadata` 把回执状态写回本地 `projects` 表。
+
 ## 6. 冲突
 
 冲突状态显示任务标题、本机/远端版本和字段差异。
@@ -173,9 +184,12 @@ export QH_HDC_TARGET=127.0.0.1:15556
 - JSON 备份导入不调用服务器。导入任务以 `dirty=1`、`serverVersion=0` 写入，
   筛选器以 dirty 写入；下一次前台/手动同步才按 revision、push 和冲突规则处理。
 
-## 清单名称与显示颜色
+## 清单名称、颜色与归档
 
-在「管理 → 清单 → 编辑」中，名称和所选颜色在一次本地事务中保存。清单的 organizer 请求沿用 `{name}`，服务器回执、冲突合并和旧版客户端改名只更新名称。鸿蒙可从 `GET /v1/metadata` 读取已有的清单配色。本机手动设置过的颜色在后续拉取时保留，账号切换时随该工作区本地记录清理。当前 HTTP 协议只支持清单名称写入，跨设备迁移自选清单颜色可使用清辉 JSON 备份或 S3 备份。
+在「管理 → 清单 → 编辑」中，名称和所选颜色在一次本地事务中保存；归档/恢复也进入
+同一项目 organizer 快照。`ProjectOrganizerData` 可携带 `name`、`color` 和 `archived`，
+服务器回执会更新本地 `projects` 表。旧版客户端只发送名称时，服务端保留已有颜色和
+归档状态。`GET /v1/metadata` 与 organizer 变更返回同一组展示字段。
 
 RDB v11 给 `projects` 增加 `color` 和 `color_custom`。旧版记录初始使用默认品牌蓝。已有清单的归档状态、更新时间和同步队列保留。升级在同一事务中逐列检查，重试保留已存颜色。备份继续使用现有 `projects[].color`，恢复只补缺失 ID。旧备份缺少颜色时沿用默认色。
 
@@ -184,3 +198,9 @@ RDB v11 给 `projects` 增加 `color` 和 `color_custom`。旧版记录初始使
 RDB v12 为任务增加 `created_at`，单位为 UTC epoch 毫秒。本机新建任务和套用清单模板时记录创建时间。编辑、完成和重复实例投影继承原值。HTTP 按 ISO-8601 交换 `createdAt`；服务器首次接收任务时生成自己的创建时间，鸿蒙收到实体或回执后采用服务端值。
 
 v11 记录升级后，若同一任务有带 `createdAt` 的服务端冲突快照，迁移从该快照恢复。其他旧记录的创建时间记为 0，按创建时间降序时排在已知时间之后，再按日程日期、时间和 ID 排序。备份 v1 需要非空 ISO 字符串，因此用 `1970-01-01T00:00:00.000Z` 表示未知，鸿蒙重新导入时恢复为 0。旧鸿蒙版本曾用更新时间生成备份的创建时间字段，这类已导出的值无法区分来源。
+
+## 统一备份字段
+
+JSON 备份同时输出统一 `organizer: [{kind,id,data}]` 与兼容字段
+`dayPlans/listTemplates/boardColumns: [{id,data}]`。导入优先合并 `organizer`，再合并旧字段
+并按 `(kind,id)` 去重；S3 合并程序重建统一字段，避免 Android 与 HarmonyOS 互相覆盖。

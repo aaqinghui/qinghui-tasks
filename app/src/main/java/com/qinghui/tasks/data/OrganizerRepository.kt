@@ -61,8 +61,9 @@ internal class OrganizerRepository(context: Context) {
         require(project.id != "inbox")
         val name = project.name.trim()
         require(name.isNotEmpty() && name.codePointCount(0, name.length) <= 120) { "请输入 1 到 120 字的清单名称" }
-        store.edit(OrganizerKey(OrganizerKind.Project, project.id), organizerName(name))
-        TaskProjectStore(appContext).savePresentation(project)
+        val updated = project.copy(name = name)
+        store.edit(OrganizerKey(OrganizerKind.Project, project.id), organizerProjectData(updated))
+        TaskProjectStore(appContext).savePresentation(updated)
     }
 
     suspend fun saveTags(generation: Long, projectId: String, tags: List<ProjectTag>) = edit(generation) { store ->
@@ -70,7 +71,7 @@ internal class OrganizerRepository(context: Context) {
     }
 
     suspend fun hideTag(generation: Long, projectId: String, tag: ProjectTag) = edit(generation) { store ->
-        store.hide(OrganizerKey(OrganizerKind.Tag, tag.id), tag.organizerData(projectId))
+        store.edit(OrganizerKey(OrganizerKind.Tag, tag.id), tag.organizerData(projectId, deleted = true))
     }
 
     suspend fun saveTemplate(generation: Long, projectId: String, templateId: String, name: String, base: LocalDate) =
@@ -115,8 +116,11 @@ internal class OrganizerRepository(context: Context) {
 
 internal fun organizerName(name: String): JSONObject = JSONObject().put("name", name)
 
-internal fun ProjectTag.organizerData(projectId: String): JSONObject =
-    organizerName(name).put("projectId", projectId).put("color", color)
+internal fun organizerProjectData(project: TaskProject): JSONObject =
+    organizerName(project.name).put("color", project.color).put("archived", project.archived)
+
+internal fun ProjectTag.organizerData(projectId: String, deleted: Boolean = false): JSONObject =
+    organizerName(name).put("projectId", projectId).put("color", color).put("deleted", deleted)
 
 internal fun OrganizerStore.projectOverlay(legacy: List<TaskProject>): List<TaskProject> {
     val projects = legacy.associateBy { it.id }.toMutableMap()
@@ -124,12 +128,18 @@ internal fun OrganizerStore.projectOverlay(legacy: List<TaskProject>): List<Task
     val firstNewOrder = (legacy.filter { it.id != "inbox" }.maxOfOrNull { it.sort } ?: 0) + 10
     rows(OrganizerKind.Project).forEachIndexed { index, row ->
         val project = projects[row.key.id] ?: TaskProject(row.key.id, row.label, "#5479D4", firstNewOrder + index)
-        if (row.key.id != "inbox") projects[row.key.id] = project.copy(name = row.label)
+        if (row.key.id != "inbox") {
+            projects[row.key.id] = project.copy(
+                name = row.label,
+                color = row.data.optString("color", project.color).ifBlank { project.color },
+                archived = row.data.optBoolean("archived", project.archived),
+            )
+        }
     }
     return projects.values.map { project ->
         val tags = project.tags.associateBy { it.id }.toMutableMap()
         tagsByProject[project.id].orEmpty().forEach { row ->
-            if (row.hidden) tags.remove(row.key.id)
+            if (row.hidden || row.data.optBoolean("deleted", false)) tags.remove(row.key.id)
             else tags[row.key.id] = ProjectTag(row.key.id, row.label, row.data.optString("color", "#5479D4").ifBlank { "#5479D4" })
         }
         project.copy(tags = tags.values.toList())

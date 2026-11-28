@@ -3,9 +3,11 @@ package com.qinghui.tasks.sync
 import android.content.Context
 import com.qinghui.tasks.TaskFilterStore
 import com.qinghui.tasks.data.ProjectFolder
+import com.qinghui.tasks.data.OrganizerRepository
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskBackup
 import com.qinghui.tasks.data.TaskBackupPayload
+import com.qinghui.tasks.data.BackupOrganizerEntry
 import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskDatabase
 import com.qinghui.tasks.data.TaskKanbanStatus
@@ -42,6 +44,7 @@ class S3SyncClient(context: Context) {
     private val kanbanStatusStore = TaskKanbanStatusStore(appContext)
     private val projectFolderStore = ProjectFolderStore(appContext)
     private val filterStore = TaskFilterStore(appContext)
+    private val organizerRepository = OrganizerRepository(appContext)
 
     suspend fun testConnection(): String = withContext(Dispatchers.IO) {
         val config = settings.config() ?: error("请先填写完整的 S3 连接信息")
@@ -60,6 +63,7 @@ class S3SyncClient(context: Context) {
             val localStatuses = kanbanStatusStore.all()
             val localFolders = projectFolderStore.all()
             val localFilters = filterStore.all(includeDeleted = true)
+            val localOrganizer = organizerRepository.backupEntries()
             val remote = snapshot.payload
 
             val mergedCategories = mergeCategories(localCategories, remote?.categories.orEmpty(), categoryStore.hasSaved())
@@ -75,6 +79,7 @@ class S3SyncClient(context: Context) {
             val mergedFolders = mergeById(localFolders, remote?.projectFolders.orEmpty(), { it.id }, projectFolderStore.hasSaved())
                 .sortedWith(compareBy<ProjectFolder> { it.parentId }.thenBy { it.sort }.thenBy { it.name })
             val mergedFilters = mergeSavedFilters(localFilters, remote?.taskFilters.orEmpty())
+            val mergedOrganizer = mergeOrganizer(localOrganizer, remote?.organizer.orEmpty())
 
             val unchanged = remote != null &&
                 sameById(mergedTasks, remote.tasks, { it.id }) &&
@@ -82,7 +87,8 @@ class S3SyncClient(context: Context) {
                 sameById(mergedProjects, remote.projects, { it.id }) &&
                 sameById(mergedStatuses, remote.kanbanStatuses, { it.projectId to it.id }) &&
                 sameById(mergedFolders, remote.projectFolders, { it.id }) &&
-                sameById(mergedFilters, remote.taskFilters, { it.id })
+                sameById(mergedFilters, remote.taskFilters, { it.id }) &&
+                sameById(mergedOrganizer, remote.organizer, { it.kind to it.id })
 
             if (!unchanged) {
                 val bytes = TaskBackup.encode(
@@ -92,6 +98,7 @@ class S3SyncClient(context: Context) {
                     mergedStatuses,
                     mergedFolders,
                     mergedFilters,
+                    mergedOrganizer,
                 )
                 try {
                     putObject(config, bytes, snapshot.etag)
@@ -109,6 +116,7 @@ class S3SyncClient(context: Context) {
             kanbanStatusStore.save(mergedStatuses)
             projectFolderStore.save(mergedFolders)
             filterStore.merge(mergedFilters)
+            organizerRepository.mergeBackup(mergedOrganizer)
             val remoteIds = remote?.tasks?.mapTo(mutableSetOf()) { it.id }.orEmpty()
             val pulled = rowsForDatabase.count { it.id !in existingLocalIds && !it.deleted }
             val pushed = mergedTasks.count { it.id !in remoteIds || remote?.tasks?.firstOrNull { remoteTask -> remoteTask.id == it.id }?.let { remoteTask -> it.updatedAt > remoteTask.updatedAt } == true }
@@ -192,6 +200,14 @@ class S3SyncClient(context: Context) {
 
     private fun <T, K> sameById(first: List<T>, second: List<T>, key: (T) -> K): Boolean =
         first.associateBy(key) == second.associateBy(key)
+
+    private fun mergeOrganizer(
+        local: List<BackupOrganizerEntry>,
+        remote: List<BackupOrganizerEntry>,
+    ): List<BackupOrganizerEntry> =
+        (local + remote).distinctBy { it.kind to it.id }.sortedWith(
+            compareBy<BackupOrganizerEntry> { it.kind }.thenBy { it.id },
+        )
 
     private fun readObject(config: S3ConnectionConfig, previousTasks: Map<String, Task> = emptyMap()): S3ObjectSnapshot {
         val request = signedRequest(config, "GET", ByteArray(0), null)

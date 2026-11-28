@@ -173,7 +173,7 @@ Authorization: Bearer <session-token>
 | GET | `/metadata` | 读取项目、分类、文件夹、看板列和筛选器 |
 | POST | `/filters/sync` | 按 `updatedAt`/`version` 合并命名筛选器，返回 tombstone 状态 |
 | POST | `/projects` | 用客户端稳定 ID 创建个人清单，可无任务 |
-| PATCH | `/projects/{id}` | 按清单版本改名 |
+| PATCH | `/projects/{id}` | 按清单版本更新名称、颜色和归档状态 |
 
 空清单创建和改名是 A4 服务端契约，客户端管理页在下一批接入。文件夹、分类、标签及看板列由
 `/metadata` 读取，命名筛选器沿用独立同步入口。旧端创建任务时仍可按 `projectId/tagIds/tagNames` 补齐项目及标签。
@@ -183,17 +183,18 @@ Authorization: Bearer <session-token>
 两条写接口均使用登录会话的工作区。客户端在首次本地编辑时生成稳定的清单 ID 和 `mutationId`，记录编辑时间（epoch 毫秒）和基版本，重试沿用原命令。下例将一份空清单从“读书”改名为“阅读计划”。
 
 ```json
-{"id":"list_123","name":"读书","mutationId":"project-create-001","baseVersion":0,"updatedAt":1790000000000,"updatedBy":"device-A"}
+{"id":"list_123","name":"读书","color":"#123456","archived":false,"mutationId":"project-create-001","baseVersion":0,"updatedAt":1790000000000,"updatedBy":"device-A"}
 ```
 
 ```json
-{"name":"阅读计划","mutationId":"project-rename-002","baseVersion":1,"updatedAt":1790000001000,"updatedBy":"device-A"}
+{"name":"阅读计划","color":"#654321","archived":true,"mutationId":"project-rename-002","baseVersion":1,"updatedAt":1790000001000,"updatedBy":"device-A"}
 ```
 
-- 创建时提供 `id` 和基版本 0，成功返回 201。改名的 ID 在路径中，基版本必须等于当前正版本，成功返回 200。`name` 去首尾空白后为 1–120 个字符；ID 为 1–64 个字符，不含斜杠、控制字符或单独的路径点段。`mutationId` 为 8–128 字节。设备来源可通过 `updatedBy` 或 `X-Device-Id` 指定。
-- 两种回执均为 `{"revision":7,"project":{"id":"list_123","name":"阅读计划","version":2,"modifiedAt":1790000001000}}`，其中 `modifiedAt` 来自服务端。相同工作区、相同幂等键和同一操作意图返回首次状态码与回执，即使清单后来又被改名。复用键更换目标、名称或基版本返回 409 `MUTATION_REUSED`。
-- 同 ID 再创建或旧版本改名返回 409 `CONFLICT`，附当前清单快照。名称相同且基版本正确时保留版本与 revision。普通清单缺失或已删除返回 404 `NOT_FOUND`，收集箱 `inbox` 保留系统名称。
-- 有效写入在同一事务更新清单、工作区 revision、变更日志及回执。空清单出现在 `GET /metadata` 的 `projects`。新客户端可在 `POST /sync/pull` 传 `"includeProjects":true`，按同一游标收到 `entityType:"project"`、`operation:"upsert"` 的名称快照。只合并快照里的字段，标签、颜色和归档状态以元数据接口为准。默认拉取沿用旧端任务流。首次从旧版升级应先获取元数据快照，再以其 revision 接续清单变更；保留原有任务拉取进度。
+- 创建时提供 `id` 和基版本 0，成功返回 201。更新的 ID 在路径中，基版本必须等于当前正版本，成功返回 200。`name` 去首尾空白后为 1–120 个字符；`color` 可选，使用 `#RRGGBB` 或 `#RRGGBBAA`；`archived` 可选；ID 为 1–64 个字符，不含斜杠、控制字符或单独的路径点段。`mutationId` 为 8–128 字节。设备来源可通过 `updatedBy` 或 `X-Device-Id` 指定。
+- 省略 `color` 或 `archived` 的旧客户端保持服务端当前值；新建时分别默认 `#4772FA` 和 `false`。
+- 两种回执均为 `{"revision":7,"project":{"id":"list_123","name":"阅读计划","color":"#654321","archived":true,"version":2,"modifiedAt":1790000001000}}`，其中 `modifiedAt` 来自服务端。相同工作区、相同幂等键和同一操作意图返回首次状态码与回执；复用键更换目标、名称、颜色、归档状态或基版本返回 409 `MUTATION_REUSED`。
+- 同 ID 再创建或旧版本更新返回 409 `CONFLICT`，附当前清单快照。名称、颜色和归档状态都相同且基版本正确时保留版本与 revision。普通清单缺失或已删除返回 404 `NOT_FOUND`，收集箱 `inbox` 保留系统名称。
+- 有效写入在同一事务更新清单、工作区 revision、变更日志及回执。空清单出现在 `GET /metadata` 的 `projects`。新客户端可在 `POST /sync/pull` 传 `"includeProjects":true`，按同一游标收到 `entityType:"project"`、`operation:"upsert"` 的完整展示快照。旧同步快照缺少颜色或归档字段时，服务端以当前清单值补齐。默认拉取沿用旧端任务流。首次从旧版升级应先获取元数据快照，再以其 revision 接续清单变更；保留原有任务拉取进度。
 
 ### 查询
 
@@ -433,3 +434,18 @@ Android 客户端在本地根据 `repeat` 规则做日期投影。需要跨端 o
 ### 分类同步能力协商
 
 `GET /v1/metadata` 的可选 `categoryWrites: true` 表示服务端支持 `PUT /v1/organizer/category/{id}`。请求沿用 organizer 的 `baseVersion`、`mutationId`、`updatedAt`、`updatedBy`，`data` 包含 `name`、`color`、`icon` 和 `deleted`。活动记录放在 `categories`，已删除记录放在可选 `categoryTombstones`，两组共用稳定 ID 与版本。客户端在账号工作区内合并；旧服务端仍能读取分类，未上传的改动留在本机。外观、字号和上次访问的主页作为本机偏好保留。
+
+### 标签同步与删除
+
+`GET /v1/metadata` 的 `projects[].tags` 返回活动标签；`GET /v1/organizer/changes` 的 `kind: "tag"` 实体返回标签的稳定 ID、所属清单、名称、颜色、版本和可选 `deleted`。客户端删除标签时发送：
+
+```json
+{
+  "projectId": "inbox",
+  "name": "发票",
+  "color": "#123456",
+  "deleted": true
+}
+```
+
+服务端只写 tombstone 并递增版本，不物理清除；活动 metadata 不再返回该标签，任务读取也不会附带已删除标签。旧客户端省略 `deleted` 时按 `false` 处理。

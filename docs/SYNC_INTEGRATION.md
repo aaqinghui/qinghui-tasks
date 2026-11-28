@@ -1,0 +1,141 @@
+# 同步系统集成与收口
+
+本文记录清辉清单 2026-11-29 同步专项的范围、现状、协议变更、兼容边界和验收标准。
+它是本批实现的共同契约；具体字段以 `docs/API.md` 和 `docs/DATA_MODEL.md` 为准。
+
+## 1. 目标与用户经历
+
+同一个账号在多台 Android、HarmonyOS 设备上操作时，应看到同一组任务和可见元数据：
+
+- 从任一设备新建、改名、改色、归档或恢复清单，另一台设备同步后看到相同名称、颜色和归档状态。
+- 从任一设备删除标签，另一台设备同步后不再显示该标签；旧设备不能把已删除标签复活。
+- 从任一设备创建、改名或删除分类，另一台设备同步后看到相同分类和 tombstone 结果。
+- 计划、模板和自定义看板列只在一个独立 `organizer` 协议中表达，手动备份和 S3 不丢这些数据。
+- 离线编辑可以重试；冲突保留明确结果，不静默覆盖。
+- 外观、字号、底栏顺序、通知、完成策略和当前主页仍是设备本地偏好，不因本次同步丢失。
+
+允许不同的只有底层机制：Android 使用 SQLite/SharedPreferences，HarmonyOS 使用
+`RelationalStore`，服务器使用关系数据库。可见结构、状态和业务结果必须一致。
+
+## 2. 审计结论
+
+| 数据域 | 结论 | 本批动作 |
+| --- | --- | --- |
+| 任务核心字段、检查项、提醒时间、重复规则、父子任务、置顶、排序 | 已通过 HTTP revision 同步 | 保持并回归 |
+| 截止日 `deadlineDate` | 服务端实现已合入 `main` 分支线 | 补能力检查 |
+| 最近删除恢复 `restore` | 服务端实现已合入 `main` 分支线 | 补能力检查 |
+| 清单创建与改名 | 已同步 | 保持 |
+| 清单颜色 | 仅 metadata 读取，缺写协议 | 并入清单状态写入 |
+| 清单归档 | 仅本机修改，可能被 metadata 覆盖 | 并入清单状态写入 |
+| 分类 | 客户端已接线，依赖 `categoryWrites` | 由服务端能力声明覆盖 |
+| 标签新建/改名 | 已同步 | 保持 |
+| 标签删除 | 无 tombstone，可能在其他设备复活 | 新增标签 tombstone |
+| 命名筛选器 | 已有独立合并与 tombstone | 保持并回归 |
+| 看板列、今天计划、清单模板 | organizer 协议已接入 | 保持并回归 |
+| 手动 JSON 备份 | 两端 organizer 字段格式不一致 | 统一 `organizer`，兼容旧字段 |
+| S3 | Android 未读写 organizer，可能覆盖 Harmony 数据 | 合并并写回 organizer |
+| 思源 | 只覆盖旧任务/清单/分类/标签 | 明确为兼容路线边界 |
+| 外部日历 | 独立只读领域 | 不并入任务或 organizer |
+| 主题、字号、底栏、完成策略、主页 | 设备本地设计 | 不上传 |
+
+## 3. 协议变更
+
+### 3.1 清单状态
+
+`POST /v1/projects` 和 `PATCH /v1/projects/{id}` 继续使用稳定 ID、`baseVersion`、
+`mutationId` 和 `updatedAt`。请求可携带：
+
+```json
+{
+  "name": "阅读计划",
+  "color": "#4772FA",
+  "archived": false,
+  "mutationId": "project-state-001",
+  "baseVersion": 2,
+  "updatedAt": 1790000000000,
+  "updatedBy": "device-A"
+}
+```
+
+同名、同色、同归档状态且基版本正确时不增加版本。回执和 organizer 变更都返回当前
+名称、颜色、归档状态、版本与修改时间。旧客户端只发送名称时，颜色和归档保持服务端现值。
+
+### 3.2 标签删除
+
+organizer 的 `tag` 数据增加可选 `deleted` 布尔值：
+
+```json
+{
+  "projectId": "inbox",
+  "name": "发票",
+  "color": "#123456",
+  "deleted": true
+}
+```
+
+删除只更新 tombstone、版本和 `deleted_at`，不物理清理。活动 metadata 不返回已删除标签；
+`GET /v1/organizer/changes` 返回删除后的实体供新旧变更游标合并。旧客户端省略
+`deleted` 时按 `false` 处理。
+
+### 3.3 备份与 S3
+
+备份 v1 同时写出：
+
+- 统一 `organizer` 数组：`[{kind,id,data}]`。
+- 兼容字段 `dayPlans`、`listTemplates`、`boardColumns`：`[{id,data}]`。
+
+读取时合并两组数据并按 `(kind,id)` 去重。S3 必须携带本机 organizer 并保留远端已有
+条目，写回后不能抹掉其他设备创建的计划、模板或看板列。
+
+## 4. 兼容与迁移
+
+- 旧服务端未声明 `categoryWrites` 时，分类继续只在本机保留；新服务端声明后自动补传。
+- 旧客户端不认识的清单 `color`/`archived` 字段忽略，仅更新名称。
+- 旧客户端不认识的标签 `deleted` 字段按未删除处理；新客户端收到 tombstone 后隐藏。
+- 旧备份只有一种 organizer 表达时，两端均可读取；新备份同时写两种表达。
+- 不新增设备本地可见偏好到服务器。
+
+## 5. 实现与验收
+
+### 当前进度（2026-11-29）
+
+- 服务端计划、截止日、恢复、看板列和分类能力已合入当前功能分支线。
+- Android 与 HarmonyOS 的清单颜色/归档状态已接入项目同步快照。
+- Android 与 HarmonyOS 的标签删除已改为 organizer tombstone。
+- Android JSON 备份与 S3 已读写统一 organizer 并兼容 HarmonyOS 旧字段。
+- HarmonyOS JSON 备份/S3 合并已同时写统一 organizer 和旧字段。
+- 服务端 `go test ./...`、`go vet ./...` 通过；Android JVM 单测与 Debug 构建通过；
+  HarmonyOS Hypium 与 HAP 构建通过。
+- 待完成：部署同一服务端版本到实际测试服务器，并用 Android/HarmonyOS 两端的
+  同一账号完成分类、归档和标签删除的设备端到端验收；真实 S3 服务仍需单独联调。
+
+### 服务端
+
+- `server/` 从当前 `main` 合入计划、截止日、恢复、看板列和分类实现。
+- 清单状态写入、标签 tombstone 和对应幂等/冲突测试。
+- `go test ./...`、`go vet ./...`。
+
+### Android
+
+- 清单归档/改色通过 organizer 项目状态写入。
+- 标签删除写入 tombstone；远端 tombstone 不再显示。
+- JSON 备份和 S3 同时读写统一 organizer 与兼容字段。
+- JVM 单测、Debug 构建、Lint；独立设备验证归档、删标签和备份恢复。
+
+### HarmonyOS
+
+- 与 Android 使用同一清单状态和标签 tombstone 规则。
+- 备份导出同时写统一 organizer，导入兼容两组字段。
+- Hypium 与 HAP 构建；设备验证归档、删标签和 S3/备份合并。
+
+### 部署
+
+- 合并后从 `main` 构建服务端，部署同一版本。
+- 验证 `GET /v1/metadata` 返回 `categoryWrites: true`、清单状态字段和分类 tombstone。
+- 用同一账号完成 Android 新建分类、HarmonyOS 拉取，以及反向修改。
+
+## 6. 边界
+
+本批不增加项目文件夹的手机端管理入口，不把外部日历写入任务表，不把设备外观偏好上传。
+思源仍只作为旧任务、清单、分类、标签和看板状态的兼容路线；新增 organizer 数据以 HTTP
+同步、JSON 备份和 S3 为完整路径。后续若要补齐思源，需要单独定义投影规则。

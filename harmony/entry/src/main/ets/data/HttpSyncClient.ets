@@ -110,6 +110,8 @@ interface OrganizerWriteBody {
 interface ProjectWriteBody {
   id?: string;
   name: string;
+  color?: string;
+  archived?: boolean;
   mutationId: string;
   baseVersion: number;
   updatedAt: number;
@@ -388,9 +390,12 @@ export class HttpSyncClient {
     const createProject = isProject && command.baseVersion === 0;
     let result: ApiResponse;
     if (isProject) {
+      const projectData = command.data as ProjectOrganizerData;
       const body: ProjectWriteBody = {
         id: createProject ? command.id : undefined,
-        name: (command.data as ProjectOrganizerData).name,
+        name: projectData.name,
+        color: projectData.color,
+        archived: projectData.archived,
         mutationId: command.mutationId, baseVersion: command.baseVersion,
         updatedAt: command.updatedAt, updatedBy: this.deviceId
       };
@@ -411,7 +416,11 @@ export class HttpSyncClient {
     let entity = receipt?.entity;
     const project = receipt?.project;
     if (isProject && project !== undefined && project !== null) {
-      const data: ProjectOrganizerData = { name: project.name };
+      const data: ProjectOrganizerData = {
+        name: project.name,
+        color: project.color,
+        archived: project.archived
+      };
       entity = {
         kind: OrganizerKind.project, id: project.id, version: project.version, modifiedAt: project.modifiedAt, data: data
       };

@@ -277,6 +277,8 @@ type ProjectWriteReceipt struct {
 	MutationKey     string    `gorm:"primaryKey;size:64"`
 	ProjectID       string    `gorm:"size:64;not null"`
 	Name            string    `gorm:"size:120;not null"`
+	Color           string    `gorm:"size:16;not null;default:'#4772FA'"`
+	Archived        bool      `gorm:"not null;default:false"`
 	BaseVersion     int64     `gorm:"not null"`
 	ClientUpdatedAt int64     `gorm:"not null"`
 	Version         int64     `gorm:"not null"`

@@ -128,6 +128,60 @@ func TestOrganizerTagsPreserveRelationsAndWorkspaceIsolation(t *testing.T) {
 	b.put("dayPlan", "2026-11-26", "foreign-task-ref", 0, map[string]any{"items": []any{map[string]string{"taskId": "cost-task"}}}, 404)
 }
 
+func TestOrganizerTagTombstone(t *testing.T) {
+	server, cleanup := newTestAPI(t)
+	defer cleanup()
+	a := planningCaller{t, server.Client(), server.URL, nil}
+	b := planningCaller{t, server.Client(), server.URL, map[string]string{}}
+	login := a.call("POST", "/v1/auth/login", map[string]any{"email": "test@example.com", "password": "secret123", "deviceName": "tag-tombstone"}, 200)
+	b = planningCaller{t, server.Client(), server.URL, map[string]string{"Authorization": "Bearer " + login["token"].(string)}}
+
+	tag := map[string]any{"projectId": "inbox", "name": "发票", "color": "#123456"}
+	created := a.put("tag", "tombstone-tag", "tag-create", 0, tag, 200)
+	if obj(obj(created, "entity"), "data")["deleted"] != nil {
+		t.Fatalf("active tag unexpectedly has deleted state: %v", created)
+	}
+	tag["deleted"] = true
+	task := a.call("POST", "/v1/tasks", map[string]any{
+		"id": "tagged-task", "title": "带标签任务", "tagIds": []string{"tombstone-tag"},
+	}, 201)
+	if !reflect.DeepEqual(arr(obj(task, "task"), "tagIds"), []any{"tombstone-tag"}) {
+		t.Fatalf("task tag before delete = %v", task)
+	}
+	deleted := b.put("tag", "tombstone-tag", "tag-delete", 1, tag, 200)
+	data := obj(obj(deleted, "entity"), "data")
+	if data["deleted"] != true || obj(deleted, "entity")["version"] != float64(2) {
+		t.Fatalf("tag tombstone = %v", deleted)
+	}
+
+	for _, value := range a.call("GET", "/v1/metadata", nil, 200)["projects"].([]any) {
+		project := value.(map[string]any)
+		if project["id"] != "inbox" {
+			continue
+		}
+		for _, tagValue := range project["tags"].([]any) {
+			if tagValue.(map[string]any)["id"] == "tombstone-tag" {
+				t.Fatal("deleted tag remained in metadata")
+			}
+		}
+	}
+	changes := a.call("GET", "/v1/organizer/changes?since=0&limit=20", nil, 200)["changes"].([]any)
+	found := false
+	for _, value := range changes {
+		entity := value.(map[string]any)["entity"].(map[string]any)
+		if entity["kind"] == "tag" && entity["id"] == "tombstone-tag" {
+			found = entity["data"].(map[string]any)["deleted"] == true
+		}
+	}
+	if !found {
+		t.Fatalf("tag tombstone missing from organizer changes: %v", changes)
+	}
+	read := a.call("GET", "/v1/tasks/tagged-task", nil, 200)
+	if len(arr(obj(read, "task"), "tagIds")) != 0 {
+		t.Fatalf("deleted tag remained on task: %v", read)
+	}
+}
+
 func TestPlanningDeadlineAndExplicitRestore(t *testing.T) {
 	server, cleanup := newTestAPI(t)
 	defer cleanup()

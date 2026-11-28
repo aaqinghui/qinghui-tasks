@@ -1010,7 +1010,11 @@ export class TaskRepository {
   }
 
   async upsertSyncProject(project: TaskProject, version: number, revision: number, remoteColor: string = ''): Promise<void> {
-    const data: ProjectOrganizerData = { name: project.name };
+    const data: ProjectOrganizerData = {
+      name: project.name,
+      color: validProjectColor(project.color) ? project.color : undefined,
+      archived: project.archived
+    };
     await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
       if (version > 0) {
         await OrganizerStore.applyRemote(transaction, {
@@ -1025,7 +1029,7 @@ export class TaskRepository {
           [project.id, project.id === DEFAULT_PROJECT_ID ? '收集箱' : project.name, project.archived ? 1 : 0,
             project.updatedAt]);
       }
-      // Organizer project writes carry only the name. A metadata refresh must keep a local colour selection.
+      // A metadata refresh without an organizer version still preserves an unversioned local colour.
       if (validProjectColor(remoteColor)) {
         await transaction.execute('UPDATE projects SET color = ? WHERE id = ? AND color_custom = 0',
           [remoteColor, project.id]);
@@ -1125,7 +1129,11 @@ export class TaskRepository {
       } finally {
         duplicate.close();
       }
-      const data: ProjectOrganizerData = { name: project.name };
+      const data: ProjectOrganizerData = {
+        name: project.name,
+        color: validProjectColor(project.color) ? project.color : undefined,
+        archived: project.archived
+      };
       await OrganizerStore.queue(transaction, OrganizerKind.project, project.id, data);
       for (const task of tasks) {
         await transaction.insert('tasks', this.toValues(task));
@@ -1288,7 +1296,11 @@ export class TaskRepository {
             validProjectColor(project.color) ? 1 : 0
           ]
         );
-        const data: ProjectOrganizerData = { name: project.name };
+        const data: ProjectOrganizerData = {
+          name: project.name,
+          color: validProjectColor(project.color) ? project.color : undefined,
+          archived: project.archived
+        };
         if (project.id !== DEFAULT_PROJECT_ID && validOrganizerData(OrganizerKind.project, project.id, data)) {
           await OrganizerStore.queue(transaction, OrganizerKind.project, project.id, data, undefined, true);
         }
@@ -1678,7 +1690,11 @@ export class TaskRepository {
   }
 
   async upsertProject(project: TaskProject): Promise<void> {
-    const data: ProjectOrganizerData = { name: project.name };
+    const data: ProjectOrganizerData = {
+      name: project.name,
+      color: validProjectColor(project.color) ? project.color : undefined,
+      archived: project.archived
+    };
     const generation = this.generation;
     await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
       this.requireAccount(generation);
@@ -1694,13 +1710,20 @@ export class TaskRepository {
     const generation = this.generation;
     const saved = await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<boolean> => {
       this.requireAccount(generation);
-      const existing = await transaction.querySql('SELECT color FROM projects WHERE id = ?', [projectId]);
+      const existing = await transaction.querySql('SELECT color, archived FROM projects WHERE id = ?', [projectId]);
       let currentColor: string = '';
+      let currentArchived: boolean = false;
       try {
         if (!existing.goToNextRow()) { return false; }
         currentColor = existing.getString(0);
+        currentArchived = existing.getLong(1) === 1;
       } finally { existing.close(); }
-      const data: ProjectOrganizerData = { name: normalized };
+      const nextColor = color !== undefined ? color : currentColor;
+      const data: ProjectOrganizerData = {
+        name: normalized,
+        color: validProjectColor(nextColor) ? nextColor : undefined,
+        archived: currentArchived
+      };
       await OrganizerStore.queue(transaction, OrganizerKind.project, projectId, data);
       if (color !== undefined && color !== currentColor) {
         await transaction.execute('UPDATE projects SET color = ?, color_custom = 1, updated_at = ? WHERE id = ?',
@@ -1721,9 +1744,22 @@ export class TaskRepository {
     if (project === undefined) {
       return false;
     }
-    await this.requireStore().executeSql(
-      'UPDATE projects SET archived = ?, updated_at = ? WHERE id = ?',
-      [archived ? 1 : 0, Date.now(), projectId]);
+    const generation = this.generation;
+    const saved = await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<boolean> => {
+      this.requireAccount(generation);
+      const updatedAt = Date.now();
+      const data: ProjectOrganizerData = {
+        name: project.name,
+        color: validProjectColor(project.color) ? project.color : undefined,
+        archived: archived
+      };
+      await OrganizerStore.queue(transaction, OrganizerKind.project, projectId, data);
+      await transaction.execute(
+        'UPDATE projects SET archived = ?, updated_at = ? WHERE id = ?',
+        [archived ? 1 : 0, updatedAt, projectId]);
+      return true;
+    });
+    if (!saved) { return false; }
     publishTaskChanged('', 'project-archive', false);
     return true;
   }
@@ -1852,11 +1888,60 @@ export class TaskRepository {
 
     store.beginTransaction();
     try {
+      const tagResult = await store.querySql('SELECT project_id, name, color FROM tags WHERE id = ?', [tagId]);
+      let tagData: TagOrganizerData | undefined = undefined;
+      try {
+        if (tagResult.goToNextRow()) {
+          tagData = {
+            projectId: tagResult.getString(0),
+            name: tagResult.getString(1),
+            color: tagResult.getString(2) || undefined,
+            deleted: true
+          };
+        }
+      } finally {
+        tagResult.close();
+      }
       const tagPredicates = new relationalStore.RdbPredicates('tags');
       tagPredicates.equalTo('id', tagId);
       await store.delete(tagPredicates);
-      await store.executeSql("DELETE FROM organizer_entities WHERE kind = 'tag' AND id = ? AND flight_json = ''",
-        [tagId]);
+      if (tagData === undefined) {
+        throw new Error('标签已不存在');
+      }
+      const organizerPredicates = new relationalStore.RdbPredicates('organizer_entities');
+      organizerPredicates.equalTo('kind', OrganizerKind.tag);
+      organizerPredicates.equalTo('id', tagId);
+      const organizerResult = await store.query(organizerPredicates);
+      try {
+        if (organizerResult.goToNextRow() && organizerResult.getString(
+          organizerResult.getColumnIndex('flight_json')).length > 0) {
+          throw new Error('标签正在同步，请稍后重试');
+        }
+      } finally {
+        organizerResult.close();
+      }
+      const organizerRows = await store.querySql(
+        'SELECT version, modified_at FROM organizer_entities WHERE kind = ? AND id = ?',
+        [OrganizerKind.tag, tagId]
+      );
+      let version = 0;
+      let modifiedAt = Date.now();
+      try {
+        if (organizerRows.goToNextRow()) {
+          version = organizerRows.getLong(0);
+          modifiedAt = Math.max(Date.now(), organizerRows.getLong(1) + 1);
+        }
+      } finally {
+        organizerRows.close();
+      }
+      await store.executeSql(
+        `INSERT INTO organizer_entities (kind, id, data_json, version, modified_at, mutation_id, flight_json, remote_json, error_text)
+         VALUES (?, ?, ?, ?, ?, ?, '', '', '')
+         ON CONFLICT(kind, id) DO UPDATE SET data_json = excluded.data_json, version = excluded.version,
+         modified_at = excluded.modified_at, mutation_id = excluded.mutation_id,
+         flight_json = '', remote_json = '', error_text = ''`,
+        [OrganizerKind.tag, tagId, JSON.stringify(tagData), version, modifiedAt, util.generateRandomUUID()]
+      );
       for (let index = 0; index < changed.length; index += 1) {
         const predicates = new relationalStore.RdbPredicates('tasks');
         predicates.equalTo('id', changed[index].id);

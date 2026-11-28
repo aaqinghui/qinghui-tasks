@@ -21,6 +21,8 @@ export interface DayPlanData {
 
 export interface ProjectOrganizerData {
   name: string;
+  color?: string;
+  archived?: boolean;
 }
 
 export interface CategoryOrganizerData {
@@ -34,6 +36,7 @@ export interface TagOrganizerData {
   projectId: string;
   name: string;
   color?: string;
+  deleted?: boolean;
 }
 
 export interface ListTemplateItem {
@@ -96,6 +99,8 @@ export interface OrganizerPage {
 export interface OrganizerProjectReceipt {
   id: string;
   name: string;
+  color?: string;
+  archived?: boolean;
   version: number;
   modifiedAt: number;
 }
@@ -236,12 +241,17 @@ export function validOrganizerData(kind: string, id: string, data: Object): bool
       typeof category.color === 'string' && /^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$/.test(category.color);
   }
   if (kind === OrganizerKind.project) {
-    return validOrganizerName((data as ProjectOrganizerData).name);
+    const project = data as ProjectOrganizerData;
+    return validOrganizerName(project.name) &&
+      (project.color === undefined || (typeof project.color === 'string' &&
+        /^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$/.test(project.color))) &&
+      (project.archived === undefined || typeof project.archived === 'boolean');
   }
   if (kind === OrganizerKind.tag) {
     const tag = data as TagOrganizerData;
     return validOrganizerId(tag.projectId) && validOrganizerName(tag.name) &&
-      (tag.color === undefined || typeof tag.color === 'string');
+      (tag.color === undefined || typeof tag.color === 'string') &&
+      (tag.deleted === undefined || typeof tag.deleted === 'boolean');
   }
   if (kind === OrganizerKind.boardColumns) {
     return validBoardColumns(data as BoardColumnsData);

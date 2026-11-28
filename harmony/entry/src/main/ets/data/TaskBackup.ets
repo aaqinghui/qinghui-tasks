@@ -350,6 +350,7 @@ class BackupRootJson {
   dayPlans: OrganizerBackupEntry[];
   listTemplates: OrganizerBackupEntry[];
   boardColumns: OrganizerBackupEntry[];
+  organizer: BackupOrganizerJson[];
 
   constructor(snapshot: BackupSnapshot, exportedAt: string) {
     const tagJson = snapshot.tags.map((tag: TaskTag) => new BackupTagJson(tag));
@@ -377,9 +378,31 @@ class BackupRootJson {
     this.projectFolders = [];
     this.dayPlans = snapshot.dayPlans;
     this.listTemplates = snapshot.listTemplates;
+    this.organizer = [];
+    for (const entry of snapshot.dayPlans) {
+      this.organizer.push(new BackupOrganizerJson(OrganizerKind.dayPlan, entry.id, entry.data));
+    }
+    for (const entry of snapshot.listTemplates) {
+      this.organizer.push(new BackupOrganizerJson(OrganizerKind.listTemplate, entry.id, entry.data));
+    }
+    for (const entry of snapshot.boardColumns) {
+      this.organizer.push(new BackupOrganizerJson(OrganizerKind.boardColumns, entry.id, entry.data));
+    }
     this.taskFilters = snapshot.taskFilters.map(
       (filter: SavedTaskFilter) => new BackupFilterJson(filter)
     );
+  }
+}
+
+class BackupOrganizerJson {
+  kind: string;
+  id: string;
+  data: Object;
+
+  constructor(kind: string, id: string, data: Object) {
+    this.kind = kind;
+    this.id = id;
+    this.data = data;
   }
 }
 
@@ -743,6 +766,40 @@ function decodeOrganizerBackup(root: Record<string, Object>, key: string, kind: 
   return entries;
 }
 
+function decodeUnifiedOrganizer(root: Record<string, Object>, kind: string): OrganizerBackupEntry[] {
+  const values = optionalArray(root, 'organizer', '统一组织数据字段类型错误');
+  if (values.length > MAX_COLLECTION_ITEMS * 3) {
+    throw new Error('备份组织数据数量超出支持范围');
+  }
+  const entries: OrganizerBackupEntry[] = [];
+  values.forEach((value: Object) => {
+    const row = asObject(value, '统一组织数据格式错误');
+    if (stringValue(row, 'kind', '', '统一组织数据') !== kind) {
+      return;
+    }
+    const id = requiredString(row, 'id', '统一组织数据');
+    const data = row['data'];
+    if (data === undefined || data === null || !validOrganizerData(kind, id, data)) {
+      throw new Error('备份中的统一组织数据不完整');
+    }
+    entries.push({ id: id, data: data });
+  });
+  uniqueIds(entries.map((entry: OrganizerBackupEntry) => entry.id), '备份中存在重复的组织数据 ID');
+  return entries;
+}
+
+function mergeOrganizerEntries(primary: OrganizerBackupEntry[], fallback: OrganizerBackupEntry[]): OrganizerBackupEntry[] {
+  const result = primary.slice();
+  const seen = new Set<string>(primary.map((entry: OrganizerBackupEntry) => entry.id));
+  for (const entry of fallback) {
+    if (!seen.has(entry.id)) {
+      result.push(entry);
+      seen.add(entry.id);
+    }
+  }
+  return result;
+}
+
 function decodeBackupBoards(root: Record<string, Object>): OrganizerBackupEntry[] {
   const explicit = decodeOrganizerBackup(root, 'boardColumns', OrganizerKind.boardColumns);
   const existing = new Set<string>(explicit.map((entry: OrganizerBackupEntry) => entry.id));
@@ -865,9 +922,18 @@ export function decodeTaskBackup(text: string, byteLength: number = -1): BackupP
     projects,
     tags,
     filters,
-    decodeOrganizerBackup(root, 'dayPlans', OrganizerKind.dayPlan),
-    decodeOrganizerBackup(root, 'listTemplates', OrganizerKind.listTemplate),
-    decodeBackupBoards(root)
+    mergeOrganizerEntries(
+      decodeUnifiedOrganizer(root, OrganizerKind.dayPlan),
+      decodeOrganizerBackup(root, 'dayPlans', OrganizerKind.dayPlan)
+    ),
+    mergeOrganizerEntries(
+      decodeUnifiedOrganizer(root, OrganizerKind.listTemplate),
+      decodeOrganizerBackup(root, 'listTemplates', OrganizerKind.listTemplate)
+    ),
+    mergeOrganizerEntries(
+      decodeUnifiedOrganizer(root, OrganizerKind.boardColumns),
+      decodeBackupBoards(root)
+    )
   );
 }
 

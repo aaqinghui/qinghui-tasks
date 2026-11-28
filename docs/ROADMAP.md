@@ -39,13 +39,14 @@
 
 ## P1：后端与多端同步
 
-- [DOING] 云端空清单已接入安卓与鸿蒙开发分支的清单管理页。安卓在联调服务创建空清单和标签，再改名，两者的版本均从 1 增至 2，标签仍归属原清单。A4 的两个独立会话已验证增量同步和服务重启后重试，服务端实现随 `feature/planning-organization` 待集成。
+- [DOING] 服务端计划、截止日、恢复、看板列和分类写入已进入当前同步收口分支；下一步部署同一版本并用双端同账号验收分类、清单状态和标签 tombstone。
 - [DONE] Go/关系型数据库后端骨架、初始建表和从 Python 服务的迁移。
 - [DONE] token 鉴权、任务 CRUD、标签与元数据读取。
 - [DONE] revision + mutation 同步、幂等、版本冲突处理。
 - [DONE] Android HTTP transport、Keystore 配置和前台/后台同步。
 - [DONE] Docker Compose；TLS/反向代理与备份仍需按部署环境完成。
 - [DONE] 通用外部日历订阅：ICS/WebCal、CalDAV、后台刷新和只读日历层。
+- [DOING] 清单颜色/归档、标签删除 tombstone、备份/S3 organizer 统一已实现并通过代码与构建门禁，待真实部署与双端设备回归。
 
 验收：两台客户端/CLI 通过同一后端同步同一任务；断网、重试、冲突均有测试。
 

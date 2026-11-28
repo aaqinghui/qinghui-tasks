@@ -91,7 +91,8 @@ func repeatJSON(raw json.RawMessage) (datatypes.JSON, error) {
 }
 
 func (s *Server) loadTask(tx *gorm.DB, id string, includeDeleted bool) (store.Task, error) {
-	query := tx.Preload("ChecklistItems").Preload("Reminders").Preload("Tags").Where("id = ?", id)
+	query := tx.Preload("ChecklistItems").Preload("Reminders").
+		Preload("Tags", "deleted_at IS NULL").Where("id = ?", id)
 	if !includeDeleted {
 		query = query.Where("deleted_at IS NULL")
 	}
@@ -494,7 +495,8 @@ func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var tasks []store.Task
-	err = query.Preload("ChecklistItems").Preload("Reminders").Preload("Tags").
+	err = query.Preload("ChecklistItems").Preload("Reminders").
+		Preload("Tags", "deleted_at IS NULL").
 		Order("due_date IS NULL").Order("due_date").Order("due_time IS NULL").Order("due_time").
 		Order("created_at DESC").Limit(limit).Find(&tasks).Error
 	if err != nil {

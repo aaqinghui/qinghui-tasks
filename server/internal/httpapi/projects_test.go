@@ -137,6 +137,74 @@ func TestProjectWorkspaceAndValidation(t *testing.T) {
 	call("PATCH", "/v1/projects/common-id", rename, nil, 400)
 }
 
+func TestProjectPresentationState(t *testing.T) {
+	server, closeServer := newTestAPI(t)
+	defer closeServer()
+	call := func(method, path string, input any, want int) map[string]any {
+		t.Helper()
+		status, output, raw := requestJSON(t, server.Client(), method, server.URL+path, input, nil)
+		if status != want {
+			t.Fatalf("%s %s returned %d, want %d: %s", method, path, status, want, raw)
+		}
+		return output
+	}
+
+	create := projectCommand("create-state-list", "阅读", 0)
+	create["id"] = "state-list"
+	create["color"] = "#123456"
+	created := call("POST", "/v1/projects", create, 201)
+	project := created["project"].(map[string]any)
+	if project["color"] != "#123456" || project["archived"] != false || project["version"] != float64(1) {
+		t.Fatalf("created project state = %v", project)
+	}
+
+	update := projectCommand("update-state-list", "阅读", 1)
+	update["color"] = "#654321"
+	update["archived"] = true
+	updated := call("PATCH", "/v1/projects/state-list", update, 200)
+	project = updated["project"].(map[string]any)
+	if project["color"] != "#654321" || project["archived"] != true || project["version"] != float64(2) {
+		t.Fatalf("updated project state = %v", project)
+	}
+	if replay := call("PATCH", "/v1/projects/state-list", update, 200); !reflect.DeepEqual(updated, replay) {
+		t.Fatalf("replayed project state changed: %v", replay)
+	}
+
+	legacy := projectCommand("legacy-state-noop", "阅读", 2)
+	if got := call("PATCH", "/v1/projects/state-list", legacy, 200); !reflect.DeepEqual(updated, got) {
+		t.Fatalf("legacy name-only write changed presentation: %v", got)
+	}
+	invalid := projectCommand("invalid-color", "阅读", 2)
+	invalid["color"] = "blue"
+	call("PATCH", "/v1/projects/state-list", invalid, 400)
+
+	var metadataProject map[string]any
+	for _, value := range call("GET", "/v1/metadata", nil, 200)["projects"].([]any) {
+		row := value.(map[string]any)
+		if row["id"] == "state-list" {
+			metadataProject = row
+			break
+		}
+	}
+	if metadataProject == nil || metadataProject["color"] != "#654321" ||
+		metadataProject["archived"] != true || metadataProject["version"] != float64(2) {
+		t.Fatalf("metadata project state = %v", metadataProject)
+	}
+
+	changes := call("GET", "/v1/organizer/changes?since=0&limit=20", nil, 200)["changes"].([]any)
+	found := false
+	for _, value := range changes {
+		entity := value.(map[string]any)["entity"].(map[string]any)
+		if entity["kind"] == "project" && entity["id"] == "state-list" {
+			data := entity["data"].(map[string]any)
+			found = data["color"] == "#654321" && data["archived"] == true
+		}
+	}
+	if !found {
+		t.Fatalf("project organizer change missing state: %v", changes)
+	}
+}
+
 func TestConcurrentProjectWrites(t *testing.T) {
 	server, closeServer := newTestAPI(t)
 	defer closeServer()

@@ -46,11 +46,16 @@ object TaskBackup {
             .put("kanbanStatuses", JSONArray().apply { kanbanStatuses.forEach { put(it.toBackupJson()) } })
             .put("projectFolders", JSONArray().apply { projectFolders.forEach { put(it.toBackupJson()) } })
             .put("taskFilters", JSONArray().apply { taskFilters.forEach { put(it.toFilterJson()) } })
-        if (organizer.isNotEmpty()) root.put("organizer", JSONArray().apply {
-            organizer.forEach {
-                put(JSONObject().put("kind", it.kind).put("id", it.id).put("data", JSONObject(it.data)))
-            }
-        })
+        if (organizer.isNotEmpty()) {
+            root.put("organizer", JSONArray().apply {
+                organizer.forEach {
+                    put(JSONObject().put("kind", it.kind).put("id", it.id).put("data", JSONObject(it.data)))
+                }
+            })
+            putLegacyOrganizer(root, organizer, OrganizerKind.DayPlan, "dayPlans")
+            putLegacyOrganizer(root, organizer, OrganizerKind.ListTemplate, "listTemplates")
+            putLegacyOrganizer(root, organizer, OrganizerKind.BoardColumns, "boardColumns")
+        }
         return root.toString(2).toByteArray(Charsets.UTF_8)
     }
 
@@ -131,28 +136,7 @@ object TaskBackup {
             }
         }
         require(taskFilters.map { it.id }.distinct().size == taskFilters.size) { "备份中存在重复的筛选器 ID" }
-        val organization = root.optJSONArray("organizer")?.let { rows ->
-            require(rows.length() <= MAX_TASKS) { "备份中的组织记录过多" }
-            (0 until rows.length()).mapNotNull { index ->
-                val raw = rows.getJSONObject(index)
-                val kind = OrganizerKind.fromWire(raw.getString("kind")) ?: return@mapNotNull null
-                val id = raw.getString("id").takeIf { it.isNotBlank() } ?: error("组织记录缺少 ID")
-                val data = raw.getJSONObject("data")
-                when (kind) {
-                    OrganizerKind.DayPlan -> {
-                        java.time.LocalDate.parse(id)
-                        require(data.getJSONArray("items").length() <= maxOrganizerItems) { "每日安排超过 500 项" }
-                        require(data.getJSONArray("items").length() == data.dayPlanItems().size) { "每日安排有重复或无效的任务引用" }
-                    }
-                    OrganizerKind.ListTemplate -> data.toListTemplate()
-                    OrganizerKind.BoardColumns -> data.getJSONArray("columns")
-                    else -> return@mapNotNull null
-                }
-                BackupOrganizerEntry(kind.wire, id, data.toString())
-            }.also { entries ->
-                require(entries.distinctBy { it.kind to it.id }.size == entries.size) { "备份中有重复的组织记录" }
-            }
-        }.orEmpty()
+        val organization = decodeOrganizer(root)
         return TaskBackupPayload(
             root.optString("exportedAt"),
             tasks,
@@ -163,6 +147,66 @@ object TaskBackup {
             taskFilters,
             organization,
         )
+    }
+
+    private fun putLegacyOrganizer(
+        root: JSONObject,
+        organizer: List<BackupOrganizerEntry>,
+        kind: OrganizerKind,
+        key: String,
+    ) {
+        val rows = organizer.filter { it.kind == kind.wire }
+        if (rows.isEmpty()) return
+        root.put(key, JSONArray().apply {
+            rows.forEach { put(JSONObject().put("id", it.id).put("data", JSONObject(it.data))) }
+        })
+    }
+
+    private fun decodeOrganizer(root: JSONObject): List<BackupOrganizerEntry> {
+        val entries = mutableListOf<BackupOrganizerEntry>()
+        val organizerRows = root.optJSONArray("organizer")
+        if (organizerRows != null) {
+            require(organizerRows.length() <= MAX_TASKS) { "备份中的组织记录过多" }
+            for (index in 0 until organizerRows.length()) {
+                val raw = organizerRows.optJSONObject(index) ?: error("第 ${index + 1} 条组织记录格式错误")
+                val kind = OrganizerKind.fromWire(raw.optString("kind")) ?: continue
+                if (kind !in setOf(OrganizerKind.DayPlan, OrganizerKind.ListTemplate, OrganizerKind.BoardColumns)) continue
+                entries += decodeOrganizerEntry(kind, raw)
+            }
+        }
+        for ((key, kind) in listOf(
+            "dayPlans" to OrganizerKind.DayPlan,
+            "listTemplates" to OrganizerKind.ListTemplate,
+            "boardColumns" to OrganizerKind.BoardColumns,
+        )) {
+            val rows = root.optJSONArray(key) ?: continue
+            require(rows.length() <= MAX_TASKS) { "备份中的组织记录过多" }
+            for (index in 0 until rows.length()) {
+                val raw = rows.optJSONObject(index) ?: error("第 ${index + 1} 条组织记录格式错误")
+                entries += decodeOrganizerEntry(kind, raw)
+            }
+        }
+        return entries.distinctBy { it.kind to it.id }
+    }
+
+    private fun decodeOrganizerEntry(kind: OrganizerKind, raw: JSONObject): BackupOrganizerEntry {
+        val id = raw.optString("id").takeIf { it.isNotBlank() } ?: error("组织记录缺少 ID")
+        val data = raw.optJSONObject("data") ?: error("组织记录缺少数据")
+        when (kind) {
+            OrganizerKind.DayPlan -> {
+                java.time.LocalDate.parse(id)
+                require(data.optJSONArray("items")?.length()?.let { it <= maxOrganizerItems } == true) {
+                    "每日安排超过 500 项"
+                }
+                require(data.optJSONArray("items")?.length() == data.dayPlanItems().size) {
+                    "每日安排有重复或无效的任务引用"
+                }
+            }
+            OrganizerKind.ListTemplate -> data.toListTemplate()
+            OrganizerKind.BoardColumns -> data.getJSONArray("columns")
+            else -> error("不支持的组织记录")
+        }
+        return BackupOrganizerEntry(kind.wire, id, data.toString())
     }
 
     private fun Task.toBackupJson() = JSONObject()

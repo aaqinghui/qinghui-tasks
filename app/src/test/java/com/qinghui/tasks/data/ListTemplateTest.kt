@@ -3,7 +3,10 @@ package com.qinghui.tasks.data
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.json.JSONArray
+import org.json.JSONObject
 import java.time.LocalDate
 
 class ListTemplateTest {
@@ -45,5 +48,51 @@ class ListTemplateTest {
         val entries = listOf(dayPlan, template, columns)
         val bytes = TaskBackup.encode(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), organizer = entries)
         assertEquals(entries, TaskBackup.decode(bytes).organizer)
+        val root = JSONObject(bytes.toString(Charsets.UTF_8))
+        assertEquals(3, root.getJSONArray("organizer").length())
+        assertEquals(1, root.getJSONArray("dayPlans").length())
+        assertEquals(1, root.getJSONArray("listTemplates").length())
+        assertEquals(1, root.getJSONArray("boardColumns").length())
+    }
+
+    @Test
+    fun backupReadsLegacyHarmonyOrganizerFields() {
+        val dayPlan = JSONObject().put("id", "2026-11-26")
+            .put("data", dayPlanJson(listOf(DayPlanItem("first"))))
+        val template = JSONObject().put("id", "template")
+            .put("data", captureListTemplate(
+                "验收模板",
+                listOf(Task(title = "检查")),
+                LocalDate.parse("2026-11-26"),
+            ).toJson())
+        val board = JSONObject().put("id", "list")
+            .put("data", JSONObject().put("columns", JSONArray()))
+        val root = JSONObject()
+            .put("format", "qinghui.tasks.backup")
+            .put("version", 1)
+            .put("exportedAt", "2026-11-26T00:00:00Z")
+            .put("tasks", JSONArray())
+            .put("categories", JSONArray())
+            .put("projects", JSONArray())
+            .put("dayPlans", JSONArray().put(dayPlan))
+            .put("listTemplates", JSONArray().put(template))
+            .put("boardColumns", JSONArray().put(board))
+        val organizer = TaskBackup.decode(root.toString().toByteArray()).organizer
+        assertTrue(organizer.any { it.kind == "dayPlan" && it.id == "2026-11-26" })
+        assertTrue(organizer.any { it.kind == "listTemplate" && it.id == "template" })
+        assertTrue(organizer.any { it.kind == "boardColumns" && it.id == "list" })
+    }
+
+    @Test
+    fun projectAndTagOrganizerPayloadsCarryPresentationAndTombstoneState() {
+        val project = TaskProject("list", "阅读", "#123456", archived = true)
+        val projectData = organizerProjectData(project)
+        assertEquals("#123456", projectData.getString("color"))
+        assertTrue(projectData.getBoolean("archived"))
+
+        val tag = ProjectTag("tag", "发票", "#654321")
+        val deleted = tag.organizerData("inbox", deleted = true)
+        assertTrue(deleted.getBoolean("deleted"))
+        assertEquals("inbox", deleted.getString("projectId"))
     }
 }

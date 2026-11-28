@@ -12,6 +12,7 @@ import com.qinghui.tasks.data.readKanbanStatuses
 import com.qinghui.tasks.data.dayPlanItems
 import com.qinghui.tasks.data.organizerData
 import com.qinghui.tasks.data.organizerName
+import com.qinghui.tasks.data.organizerProjectData
 import org.json.JSONObject
 import java.io.IOException
 import java.net.URLEncoder
@@ -32,7 +33,13 @@ internal class HttpOrganizerSync(
                 val raw = projects.optJSONObject(index) ?: continue
                 val projectId = raw.optString("id").takeIf(String::isNotBlank) ?: continue
                 val projectName = raw.optString("name", projectId)
-                add(raw.metadataSnapshot(OrganizerKind.Project, projectId, organizerName(projectName)))
+                add(raw.metadataSnapshot(OrganizerKind.Project, projectId,
+                    organizerProjectData(TaskProject(
+                        id = projectId,
+                        name = projectName,
+                        color = raw.optString("color", "#5479D4").ifBlank { "#5479D4" },
+                        archived = raw.optBoolean("archived", false),
+                    ))))
                 val tags = raw.optJSONArray("tags") ?: continue
                 for (tagIndex in 0 until tags.length()) {
                     val tag = tags.optJSONObject(tagIndex) ?: continue
@@ -137,7 +144,10 @@ internal class HttpOrganizerSync(
             else -> "/v1/organizer/${key.kind.wire}/$encodedId"
         }
         val body = if (project) JSONObject(command.toString()).apply {
-            put("name", getJSONObject("data").getString("name"))
+            val data = getJSONObject("data")
+            put("name", data.getString("name"))
+            if (data.has("color")) put("color", data.getString("color"))
+            if (data.has("archived")) put("archived", data.getBoolean("archived"))
             remove("data")
             if (create) put("id", key.id)
         } else command
@@ -162,7 +172,12 @@ internal class HttpOrganizerSync(
 
     private fun JSONObject.snapshot(project: Boolean): OrganizerSnapshot? = if (project) {
         optJSONObject("project")?.let { raw ->
-            raw.metadataSnapshot(OrganizerKind.Project, raw.getString("id"), organizerName(raw.getString("name")))
+            raw.metadataSnapshot(OrganizerKind.Project, raw.getString("id"), organizerProjectData(TaskProject(
+                id = raw.getString("id"),
+                name = raw.getString("name"),
+                color = raw.optString("color", "#5479D4").ifBlank { "#5479D4" },
+                archived = raw.optBoolean("archived", false),
+            )))
         }
     } else optJSONObject("entity")?.let(OrganizerSnapshot::fromJson)
 

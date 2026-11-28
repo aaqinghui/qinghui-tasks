@@ -651,11 +651,10 @@ private fun QinghuiApp(
 
     fun toggleProjectArchive(project: TaskProject) {
         val updated = project.copy(archived = !project.archived, modifiedAt = System.currentTimeMillis())
-        projects = projects.map { if (it.id == project.id) updated else it }
-        projectStore.save(projects)
-        if (updated.archived && selectedProjectId == project.id) selectedProjectId = "全部"
-        requestSync(manual = false)
-        Toast.makeText(context, if (updated.archived) "清单已归档，任务仍保留" else "清单已恢复", Toast.LENGTH_SHORT).show()
+        planning.save(onSaved = {
+            if (updated.archived && selectedProjectId == project.id) selectedProjectId = "全部"
+            Toast.makeText(context, if (updated.archived) "清单已归档，任务仍保留" else "清单已恢复", Toast.LENGTH_SHORT).show()
+        }) { saveProject(workspaceGeneration, updated) }
     }
 
     fun deleteCategory(category: TaskCategory) {

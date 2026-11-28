@@ -14,6 +14,16 @@
 
 1.7.8（41）在独立安卓模拟器中将已有分类改名，鸿蒙 0.2.2（4）拉取后显示新名称和相同 ID。鸿蒙管理页新建另一分类，安卓同步后显示在管理页。两端使用同一隔离工作区，安卓控件树留在本包归档的 `evidence/category-from-harmony.xml`。
 
+## 清单状态与标签 tombstone（2026-11-29）
+
+清单名称、颜色和归档状态共用 `POST /v1/projects`、`PATCH /v1/projects/{id}` 和 organizer 回执。
+Android 的归档入口不再只写本机 `SharedPreferences`，而是通过 `OrganizerRepository.saveProject`
+写 organizer 快照并保存展示状态；远端 organizer 变更通过 `projectOverlay` 回填颜色和归档。
+
+标签删除使用 organizer `tag` 数据中的 `deleted: true`，保留稳定 ID、版本和所属清单。
+`OrganizerRepository.hideTag` 不再只设置本地 hidden，`HttpOrganizerSync` 会发送 tombstone；
+远端 tombstone 会从任务和侧栏标签中消失。协议见[共享接口](../API.md#标签同步与删除)。
+
 ## 1. 产出
 
 | 文件 | 作用 |

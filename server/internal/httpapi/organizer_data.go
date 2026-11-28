@@ -53,6 +53,7 @@ type organizerTag struct {
 	ProjectID string `json:"projectId"`
 	Name      string `json:"name"`
 	Color     string `json:"color,omitempty"`
+	Deleted   bool   `json:"deleted,omitempty"`
 }
 
 var organizerColorPattern = regexp.MustCompile("^(#[a-fA-F0-9]{6}|#[a-fA-F0-9]{8})$")
@@ -223,6 +224,12 @@ func clientTag(workspace, project, id, name, color string, now time.Time) store.
 func findPublicTag(tx *gorm.DB, workspace, id string) (store.Tag, error) {
 	var tag store.Tag
 	err := tx.Where("workspace_id = ? AND (public_id = ? OR (public_id IS NULL AND id = ?)) AND deleted_at IS NULL", workspace, id, id).Take(&tag).Error
+	return tag, err
+}
+
+func findAnyPublicTag(tx *gorm.DB, workspace, id string) (store.Tag, error) {
+	var tag store.Tag
+	err := tx.Where("workspace_id = ? AND (public_id = ? OR (public_id IS NULL AND id = ?))", workspace, id, id).Take(&tag).Error
 	return tag, err
 }
 
