@@ -1,4 +1,4 @@
-import { QhFormHost } from './QhFormHost';
+import { QhFormHost, QhSheetHandle } from './QhFormHost';
 import { qhFormColumn } from './QhFormLayout';
 import { qhRole } from '../theme/AppearanceTheme';
 import {
@@ -205,13 +205,21 @@ export struct RepeatSettingsSheet {
   @Builder
   sheetPanel() {
     Flex(qhFormColumn()) {
+      QhSheetHandle({ dark: this.dark })
       Row() {
-        Row()
-          .width(38)
-          .height(4)
-          .borderRadius(2)
-          .backgroundColor(qhColors(this.dark).line)
-        Blank()
+        Column({ space: 2 }) {
+          Text('重复')
+            .width('100%')
+            .fontSize(QhType.headlineSize)
+            .fontWeight(QhWeights.bold)
+            .fontColor(qhColors(this.dark).ink)
+          Text(repeatRuleLabel(this.initialJson))
+            .width('100%')
+            .fontSize(QhType.bodySmallSize)
+            .fontColor(qhColors(this.dark).muted)
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
         QhIconButton({
           icon: 'close',
           label: '关闭重复设置',
@@ -225,17 +233,6 @@ export struct RepeatSettingsSheet {
       .height(48)
       .flexShrink(0)
       .alignItems(VerticalAlign.Center)
-      Column({ space: 2 }) {
-        Text('重复')
-          .width('100%')
-          .fontSize(QhType.headlineSize)
-          .fontWeight(QhWeights.bold)
-          .fontColor(qhColors(this.dark).ink)
-        Text(repeatRuleLabel(this.initialJson))
-          .width('100%')
-          .fontSize(QhType.bodySmallSize)
-          .fontColor(qhColors(this.dark).muted)
-      }.width('100%').flexShrink(0)
       Scroll() {
         Column({ space: QhSpacing.md }) {
           this.sectionLabel('频率')

@@ -4,7 +4,27 @@ import { requestQhFocus } from './QhFocus';
 import { QhModalFrame } from './QhModalFrame';
 import { QhButton, QhTextButton } from './QhPrimitives';
 import { qhRole } from '../theme/AppearanceTheme';
-import { QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
+import { QhControl, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
+
+@ComponentV2
+export struct QhSheetHandle {
+  @Param dark: boolean = false;
+
+  build() {
+    Row() {
+      Row()
+        .width(QhControl.sheetHandleWidth)
+        .height(QhControl.sheetHandleHeight)
+        .borderRadius(QhControl.sheetHandleHeight / 2)
+        .backgroundColor(qhColors(this.dark).line)
+    }
+    .width('100%')
+    .padding({ top: QhSpacing.xs, bottom: QhSpacing.xxs / 2 })
+    .justifyContent(FlexAlign.Center)
+    .alignItems(VerticalAlign.Center)
+    .flexShrink(0)
+  }
+}
 
 @ComponentV2
 export struct QhFormHost {

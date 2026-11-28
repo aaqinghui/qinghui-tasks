@@ -1,4 +1,4 @@
-import { QhFormHost } from './QhFormHost';
+import { QhFormHost, QhSheetHandle } from './QhFormHost';
 import { qhFormColumn } from './QhFormLayout';
 import { qhAppearance, qhOrder, qhRole } from '../theme/AppearanceTheme';
 import {
@@ -231,13 +231,16 @@ export struct ContextFilterSheet {
   @Builder
   sheetPanel() {
     Flex(qhFormColumn()) {
+      QhSheetHandle({ dark: this.dark })
       Row() {
-        Row()
-          .width(38)
-          .height(4)
-          .borderRadius(2)
-          .backgroundColor(qhColors(this.dark).line)
-        Blank()
+        Text('筛选')
+          .id(this.titleFocusId)
+          .focusable(this.titleFocusId.length > 0)
+          .layoutWeight(1)
+          .fontSize(QhType.titleLargeSize)
+          .lineHeight(QhType.titleLargeLine)
+          .fontWeight(QhWeights.bold)
+          .fontColor(qhColors(this.dark).ink)
         QhIconButton({
           icon: 'close',
           label: '关闭筛选',
@@ -251,15 +254,6 @@ export struct ContextFilterSheet {
       .height(44)
       .flexShrink(0)
       .alignItems(VerticalAlign.Center)
-      Text('筛选')
-        .id(this.titleFocusId)
-        .focusable(this.titleFocusId.length > 0)
-        .width('100%')
-        .flexShrink(0)
-        .fontSize(QhType.titleLargeSize)
-        .lineHeight(QhType.titleLargeLine)
-        .fontWeight(QhWeights.bold)
-        .fontColor(qhColors(this.dark).ink)
       if (qhAppearance(this.appearancePage).layout('actions') === 'top') { this.filterActions() }
       Scroll() {
         Column({ space: QhSpacing.md }) {

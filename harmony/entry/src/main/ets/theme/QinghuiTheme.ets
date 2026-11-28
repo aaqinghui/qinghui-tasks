@@ -223,6 +223,8 @@ export class QhControl {
   static readonly taskScheduleToolMaxWidth: number = 132;
   static readonly taskCheckTouch: number = 40;
   static readonly taskCheckInner: number = 21;
+  static readonly sheetHandleWidth: number = 36;
+  static readonly sheetHandleHeight: number = 4;
   static readonly iconSm: number = 16;
   static readonly iconMd: number = 20;
   static readonly iconLg: number = 24;

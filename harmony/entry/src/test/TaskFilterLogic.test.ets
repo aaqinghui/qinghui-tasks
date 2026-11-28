@@ -10,6 +10,7 @@ import {
 } from '../main/ets/data/TaskModels';
 import {
   buildFilteredTaskPageViewData,
+  criteriaForTaskView,
   decodeFilterCriteria,
   decodeTaskFilterState,
   encodeFilterCriteria,
@@ -355,6 +356,27 @@ export default function taskFilterLogicTest() {
       expect(summary.indexOf('高优先级') >= 0).assertTrue();
       expect(summary.indexOf('今天') >= 0).assertTrue();
       expect(summary.indexOf('含已完成') >= 0).assertTrue();
+    });
+
+    it('scopesInboxCriteriaForFilterRailAndSummary', 0, () => {
+      const projects = [
+        new TaskProject('inbox', '收集箱'),
+        new TaskProject('project-work', '工作')
+      ];
+      const categories = [new TaskCategory('work', '工作分类', '#4D6EF5', '💼')];
+      const tags = [new TaskTag('tag-a', 'project-work', '会议')];
+      const inbox = criteriaForTaskView(new TaskFilterCriteria(), TaskView.inboxView());
+      expect(inbox.projectId).assertEqual('inbox');
+      expect(inbox.isDefault()).assertFalse();
+      expect(filterCriteriaSummary(inbox, projects, categories, tags)).assertEqual('收集箱');
+
+      const category = new TaskFilterCriteria(TASK_FILTER_ALL, 'work');
+      const scoped = criteriaForTaskView(category, TaskView.inboxView());
+      expect(scoped.categoryId).assertEqual('work');
+      expect(filterCriteriaSummary(scoped, projects, categories, tags).indexOf('收集箱') >= 0).assertTrue();
+
+      const all = criteriaForTaskView(new TaskFilterCriteria(), TaskView.allView());
+      expect(all.isDefault()).assertTrue();
     });
 
     it('searchesOnlyCurrentViewFilterAndDescription', 0, () => {

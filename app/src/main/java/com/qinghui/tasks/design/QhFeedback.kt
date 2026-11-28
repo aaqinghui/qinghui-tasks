@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.qinghui.tasks.Blue
 import com.qinghui.tasks.BluePressed
@@ -47,6 +48,26 @@ import com.qinghui.tasks.Ink
 import com.qinghui.tasks.Line
 import com.qinghui.tasks.Muted
 import com.qinghui.tasks.Surface as QinghuiSurface
+
+@Composable
+internal fun QhSheetHandle(
+    modifier: Modifier = Modifier,
+    color: Color = Line,
+    topPadding: Dp = QhSpacing.xs,
+) {
+    Box(
+        modifier.fillMaxWidth().padding(top = topPadding, bottom = QhSpacing.xxs / 2),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .width(QhControl.sheetHandleWidth)
+                .height(QhControl.sheetHandleHeight)
+                .clip(RoundedCornerShape(QhControl.sheetHandleHeight / 2))
+                .background(color),
+        )
+    }
+}
 
 @Composable
 internal fun QhSheetSurface(

@@ -1,4 +1,4 @@
-import { QhFormHost } from './QhFormHost';
+import { QhFormHost, QhSheetHandle } from './QhFormHost';
 import { QhChip } from './QhPrimitives';
 import { qhAppearance, qhRole } from '../theme/AppearanceTheme';
 import {
@@ -167,11 +167,16 @@ export struct TaskFilterSheet {
   }
 
   private projectFilterOptions(): TaskFilterOption[] {
-    const options: TaskFilterOption[] = [new TaskFilterOption(TASK_FILTER_ALL, '全部')];
+    const options: TaskFilterOption[] = this.inboxOnly
+      ? []
+      : [new TaskFilterOption(TASK_FILTER_ALL, '全部')];
     this.projects.forEach((project: TaskProject) => {
+      if (project.archived || (this.inboxOnly && project.id !== 'inbox')) {
+        return;
+      }
       options.push(new TaskFilterOption(
         project.id,
-        project.archived ? `${project.name}（已归档）` : project.name
+        project.id === 'inbox' ? '收集箱' : project.name
       ));
     });
     return options;
@@ -292,13 +297,13 @@ export struct TaskFilterSheet {
   @Builder
   sheetPanel() {
     Column() {
+      QhSheetHandle({ dark: this.dark })
       Row() {
-        Row()
-          .width(38)
-          .height(4)
-          .borderRadius(2)
-          .backgroundColor(qhColors(this.dark).line)
-        Blank()
+        Text(this.title())
+          .layoutWeight(1)
+          .fontSize(QhType.titleLargeSize)
+          .fontWeight(QhWeights.bold)
+          .fontColor(qhColors(this.dark).ink)
         if (this.hasActiveFilter) {
           QhIconButton({
             icon: 'delete',
@@ -320,32 +325,25 @@ export struct TaskFilterSheet {
       }
       .width('100%')
       .height(48)
+      .padding({ top: 2 })
       .alignItems(VerticalAlign.Center)
-      Text(this.title())
-        .width('100%')
-        .fontSize(QhType.titleLargeSize)
-        .fontWeight(QhWeights.bold)
-        .fontColor(qhColors(this.dark).ink)
-        .margin({ bottom: QhSpacing.xs })
       if (qhAppearance(this.appearancePage).layout('actions') === 'top') { this.footerActions() }
       Scroll() {
         Column({ space: QhSpacing.sm }) {
           if (this.showSave) { this.nameField() }
-          if (!this.inboxOnly) {
-            Column({ space: QhSpacing.xxs }) {
-              this.filterTitle('清单')
-              TaskFilterOptions({
-                options: this.projectFilterOptions(),
-                selectedValue: this.projectId,
-                dark: this.dark,
-                onSelect: (value: string) => {
-                  this.projectId = value;
-                }
-              })
-            }
-            .width('100%')
-            .alignItems(HorizontalAlign.Start)
+          Column({ space: QhSpacing.xxs }) {
+            this.filterTitle('清单')
+            TaskFilterOptions({
+              options: this.projectFilterOptions(),
+              selectedValue: this.projectId,
+              dark: this.dark,
+              onSelect: (value: string) => {
+                this.projectId = value;
+              }
+            })
           }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
           Column({ space: QhSpacing.xxs }) {
             this.filterTitle('分类')
             TaskFilterOptions({

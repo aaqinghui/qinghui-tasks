@@ -63,7 +63,7 @@ SDK 声明和生产入口，并按对应动作验收。
 | 反馈 | `QhDialog` / `QhSnackbar` | 确认、撤销和错误提示 |
 | 反馈 | `QhSpinner` | Canvas + Animator 自绘；直径、描边、扫过角度和周期读取共享交互规则；不得直接使用平台 `LoadingProgress` |
 | 反馈 | `QhPullToRefresh` | 任务主页手动下拉同步；空列表可用；内容随下拉下移，32 高胶囊「同步中…」，阈值与阻尼来自共享交互规则；成功静默，失败主题提示 |
-| 反馈 | `QhBottomSheet` | 快速录入、重复设置 |
+| 反馈 | `QhBottomSheet` / `QhSheetHandle` | 快速录入、重复设置；自定义底部面板使用 36×4 的居中 `QhSheetHandle` 与主题 Line 色 |
 | 业务 | `QhTaskRow` | normal、overdue、completed、tint 分类 badge、重复实例跳过 |
 | 业务 | `QhSearchResultCard` | 全局任务、清单和标签结果，整卡一个打开动作 |
 | 业务 | `QhSectionHeader` | expanded、collapsed、顺延动作 |
@@ -266,7 +266,7 @@ header 和任务体放在同一张 Surface 内，区段间距离为 12vp。
 ### TaskPageHeader / TaskDrawer
 
 - 今天页头为 56vp 标题行 + 日期/待完成行，不显示独立筛选栏；
-- 收集箱把筛选栏放在页头。普通清单及全部任务的筛选入口在更多菜单，已保存的筛选器提供「编辑筛选器」。普通清单在页头切换列表与看板，从更多菜单打开模板。
+- 收集箱把筛选栏放在页头；收集箱范围自身计入选中态与摘要。筛选面板保留「清单」组并只列收集箱，随后才是分类、标签、优先级和日期。普通清单及全部任务的筛选入口在更多菜单，已保存的筛选器提供「编辑筛选器」。普通清单在页头切换列表与看板，从更多菜单打开模板。
 - 未来 7 天只显示 56vp 标题行；
 - 抽屉宽 328vp，右侧 24vp 圆角；品牌区 44vp logo、搜索/设置图标；
 - 分类快捷入口 68×72vp（大字号 104×92vp），横向滚动；

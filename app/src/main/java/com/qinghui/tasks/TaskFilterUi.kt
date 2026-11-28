@@ -6,10 +6,8 @@ import com.qinghui.tasks.appearance.qhLayout
 import com.qinghui.tasks.appearance.qhStyle
 import com.qinghui.tasks.design.QhFilterSection as FilterSection
 import com.qinghui.tasks.design.QhFilterOption
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -18,7 +16,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -37,6 +34,7 @@ import com.qinghui.tasks.design.QhIcon as Icon
 import com.qinghui.tasks.design.QhIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
 import com.qinghui.tasks.design.QhOutlinedTextField as OutlinedTextField
+import com.qinghui.tasks.design.QhSheetHandle
 import com.qinghui.tasks.design.QhSwitch as Switch
 import androidx.compose.material3.Text
 import com.qinghui.tasks.design.QhTextButton as TextButton
@@ -153,9 +151,7 @@ internal fun TaskFilterSheet(
         shape = RoundedCornerShape(topStart = corner, topEnd = corner),
     ) {
         Column(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.width(36.dp).height(4.dp).background(Line, RoundedCornerShape(2.dp)))
-            }
+            QhSheetHandle()
             Row(
                 Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,

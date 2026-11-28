@@ -109,7 +109,7 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 | `QhIcon` | `QhIcon.kt` | 统一默认 24dp、可覆盖尺寸、`LocalContentColor` tint 和 contentDescription |
 | `QhIcons` | `QhIcons.kt` | 49 个统一 SVG 语义图标，无临时 Material 映射 |
 | `QhDialog` | `QhDialogs.kt` | `QhAlertDialog`，info/confirm/danger 内容由槽位组合 |
-| `QhSheet` | `QhFeedback.kt` | 共享圆角、拖拽条、sheet 阴影 |
+| `QhSheet` / `QhSheetHandle` | `QhFeedback.kt` | 共享圆角、sheet 阴影；自定义面板使用 36×4 的居中 `QhSheetHandle` 与主题 Line 色 |
 | `QhSnackbar` | `QhFeedback.kt` | message、action；主题 Surface、描边和品牌动作色；完成撤销 1.5 秒 |
 | `QhProgress` | `QhProgress.kt` / `QhFeedback.kt` | circular、linear determinate、indeterminate |
 | `QhSpinner` | `QhProgress.kt` | 直径、描边、扫过角度和周期读取 `interaction-rules.json` 生成常量；不自绘第二套规格，也不得直接使用 Material 默认进度环 |

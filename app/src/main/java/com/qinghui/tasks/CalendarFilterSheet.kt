@@ -1,18 +1,14 @@
 package com.qinghui.tasks
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -50,6 +46,7 @@ import com.qinghui.tasks.design.QhHorizontalDivider
 import com.qinghui.tasks.design.QhIcon
 import com.qinghui.tasks.design.QhIconButton
 import com.qinghui.tasks.design.QhIcons
+import com.qinghui.tasks.design.QhSheetHandle
 import com.qinghui.tasks.design.QhTextButton
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -109,15 +106,7 @@ internal fun CalendarFilterSheet(
                 val closeFocus = remember { FocusRequester() }
                 LaunchedEffect(Unit) { closeFocus.requestFocus() }
                 Column(Modifier.fillMaxWidth()) {
-                    Box(
-                        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Box(
-                            Modifier.width(36.dp).height(4.dp)
-                                .background(Line, RoundedCornerShape(2.dp)),
-                        )
-                    }
+                    QhSheetHandle()
                     Row(
                         Modifier.fillMaxWidth()
                             .padding(start = 20.dp, end = 8.dp, top = 2.dp),

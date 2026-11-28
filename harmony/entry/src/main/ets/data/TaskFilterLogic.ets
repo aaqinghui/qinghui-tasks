@@ -634,6 +634,14 @@ export function filterCriteriaSummary(
   return parts.length === 0 ? '全部任务' : parts.join(' · ');
 }
 
+export function criteriaForTaskView(criteria: TaskFilterCriteria, view: TaskView): TaskFilterCriteria {
+  const scoped = criteria.clone();
+  if (view.type === TaskView.inbox) {
+    scoped.projectId = 'inbox';
+  }
+  return scoped;
+}
+
 export function mergeSavedFilters(
   local: SavedTaskFilter[],
   remote: SavedTaskFilter[]

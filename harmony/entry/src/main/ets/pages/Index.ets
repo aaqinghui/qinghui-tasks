@@ -85,6 +85,7 @@ import {
 } from '../data/TaskLogic';
 import {
   buildFilteredTaskPageViewData,
+  criteriaForTaskView,
   filterCriteriaEquals,
   normalizeFilterName,
   SavedTaskFilter,
@@ -2433,6 +2434,10 @@ struct Index {
     return category?.name ?? this.selectedView.title;
   }
 
+  private taskFilterCriteriaForCurrentView(): TaskFilterCriteria {
+    return criteriaForTaskView(this.taskFilterCriteria, this.selectedView);
+  }
+
   private taskAppearancePage(): string {
     if (this.selectedView.type === TaskView.today || this.selectedView.type === TaskView.inbox ||
       this.selectedView.type === TaskView.upcoming) {
@@ -3009,9 +3014,9 @@ struct Index {
           showTodayMeta: this.selectedView.type === TaskView.today,
           showFilter: this.selectedView.type === TaskView.project ||
             this.selectedView.type === TaskView.all,
-          filterActive: !this.taskFilterCriteria.isDefault() ||
+          filterActive: !this.taskFilterCriteriaForCurrentView().isDefault() ||
             this.activeFilterId.length > 0,
-          criteria: this.taskFilterCriteria,
+          criteria: this.taskFilterCriteriaForCurrentView(),
           projects: this.projects,
           categories: this.categories,
           tags: this.tags,
