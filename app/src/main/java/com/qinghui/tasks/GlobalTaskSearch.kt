@@ -61,7 +61,6 @@ import com.qinghui.tasks.design.QhRadius
 import com.qinghui.tasks.design.QhSpacing
 import com.qinghui.tasks.design.QhTextButton
 import com.qinghui.tasks.design.qhReadableContentColor
-import com.qinghui.tasks.design.qhExternalAccent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -126,7 +125,7 @@ internal fun searchTasksAndOrganization(
     fun String.matches() = contains(keyword, ignoreCase = true)
     return GlobalTaskSearchResults(
         tasks = tasks.filter { task ->
-            !task.deleted &&
+            !task.deleted && !isExternalCalendarTask(task) &&
                 (task.title.matches() || task.note.matches() || task.url.matches() ||
                     task.checklistItems.any { it.title.matches() } ||
                     task.tagIds.any { tagNames[task.projectId]?.get(it)?.matches() == true } ||
@@ -250,9 +249,7 @@ internal fun WorkspaceSearchResults(
                             items(current.tasks, key = { "task:${it.id}" }, contentType = { "result" }) { task ->
                                 SearchResultRow(
                                     title = task.title,
-                                    subtitle = if (isExternalCalendarTask(task)) "外部日历 · 只读"
-                                    else projectsById[task.projectId]?.let(::projectDisplayName) ?: "未知清单",
-                                    accentColor = task.takeIf(::isExternalCalendarTask)?.qhExternalAccent(),
+                                    subtitle = projectsById[task.projectId]?.let(::projectDisplayName) ?: "未知清单",
                                     tag = "search-task-${task.id}",
                                 ) { onTask(task) }
                             }
@@ -306,13 +303,7 @@ private fun SearchMessage(message: String) {
 }
 
 @Composable
-private fun SearchResultRow(
-    title: String,
-    subtitle: String,
-    tag: String,
-    accentColor: Color? = null,
-    onClick: () -> Unit,
-) {
+private fun SearchResultRow(title: String, subtitle: String, tag: String, onClick: () -> Unit) {
     val card = qhStyle(QhRole.Card)
     val row = qhStyle(QhRole.Row)
     val chevron = if (LocalLayoutDirection.current == LayoutDirection.Ltr) QhIcons.Filled.ChevronRight
@@ -323,15 +314,6 @@ private fun SearchResultRow(
             modifier = Modifier.fillMaxWidth().testTag(tag),
             contentPadding = PaddingValues(horizontal = QhSpacing.md, vertical = row.space(QhSpacing.sm)),
         ) {
-            if (accentColor != null) {
-                QhIcon(
-                    QhIcons.Filled.CalendarMonth,
-                    contentDescription = null,
-                    tint = accentColor,
-                    size = QhIconSize.md,
-                    modifier = Modifier.padding(end = QhSpacing.xs),
-                )
-            }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(QhSpacing.xxs)) {
                 Text(title, color = Ink, style = MaterialTheme.typography.titleSmall)
                 if (subtitle.isNotBlank()) {
