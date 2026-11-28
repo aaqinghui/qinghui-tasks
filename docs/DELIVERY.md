@@ -6,6 +6,19 @@
 `app/build/outputs/apk/trial/app-trial.apk`。沿用 `com.qinghui.tasks.trial` 和上一试用版签名，方便手机直接覆盖更新。
 在独立设备上用待发送的签名 APK 覆盖上一版，从产品正常入口完成本批的主要操作。安卓开发以版本码、摘要和归档路径确认成品可外发，负责人随即把 `清辉清单试用-<版本号>-<版本码>.apk` 附到原需求飞书话题，核对文件回执。随包写明版本、改了什么和可直接试用的入口。连续两批交付时，把相应改动写在各自的包名旁。原文件与设备证据一同归档，后续内容有变动就递增版本码。其余回归结果可随后补报。
 
+## 设置父子页整屏推入 · 1.7.17（50）
+
+| 平台 | 可安装文件 | SHA-256 |
+| --- | --- | --- |
+| Android 1.7.17（50），`com.qinghui.tasks.trial` | `<artifact-root>/android/artifacts/qinghui/1.7.17-50/清辉清单试用-1.7.17-50.apk` | `d83aeb40c9673b18b2b59c16cb59773ac031f796c1548aac37ba7541630967c8` |
+| HarmonyOS 0.3.15（20）调试 HAP | `~/code/qh-newtask-transition-harmony/harmony/build/debug-signing/entry-default-signed.hap` | `61fdb419093bc68b721b071ce5dca0590ae437aa46046806c3e706e76bbb616e` |
+
+- 父子页位移从父页只退 `0.25 × 屏宽` 改为整屏：push 时父页 `-W × p`、子页 `+W × (1-p)`，两页边缘首尾相接；pop 反向，父页从左侧回来把子页向右推走。设置根页、从「我的」进入、管理/归档等同族整屏页面共用这一个比例。
+- 从「我的」进入设置子页时，即使导航栈清空，只要子页还在退场就继续保留宿主，直到 `settle(0)` 和 `finishReturn()` 完成。再次打开子页会清除上一次残留的 progress，不再一帧跳过。
+- Android 在 `emulator-5556` 从 1.7.16（49）覆盖到 50，`firstInstallTime` 保持 `2026-11-26 10:18:23`。从「我的」连续执行 push、pop、再次 push，120ms 帧均能看到新旧页首尾相接；证据在 `evidence/profile-*.png`。
+- Android 执行 151 项 JVM 单测、6 项 `SettingsPageMotionTest`、Debug 构建、AndroidTest APK、Lint 和 R8 试用包；新增测试断言整屏位移、两页边缘相接和二次打开从 0 开始。v2 签名沿用原开发证书。
+- HarmonyOS 从设置根页进入外观、返回，80ms 帧均可见设置页和新页按整屏宽度首尾相接；系统 `SLIDE_RIGHT` 已符合本批整屏推动要求，没有改鸿蒙转场代码。Hvigor 构建、签名验签、安装启动通过，证据在 `evidence/harmony-push-080ms.jpeg` 和 `evidence/harmony-pop-080ms.jpeg`。
+
 ## 设置推入动效与新建任务首帧 · 1.7.16（49）
 
 | 平台 | 可安装文件 | SHA-256 |
