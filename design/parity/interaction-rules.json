@@ -8,7 +8,8 @@
     "keepExpansionAnchor": true
   },
   "feedback": {
-    "shortMillis": 4000
+    "shortMillis": 4000,
+    "completionMillis": 1500
   },
   "taskDetail": {
     "readingCap": 0.78,

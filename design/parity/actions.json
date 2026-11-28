@@ -128,6 +128,20 @@
         ["pages/SyncSettingsPage.ets#SyncSettingsPage.build", "if (this.section === 'account') {", "QhFormHost({", "presentation: 'dialog'"]
       ]
     },
+    "account.firstLoginMerge": {
+      "label": "清辉服务器 → 登录后选择本机任务处理方式",
+      "scene": "account",
+      "presentation": "choiceDialog",
+      "android": [
+        ["design/QhSyncSettings.kt#QhSyncServerSettings", "if (firstLoginMergePrompt != null) {", "QhFirstLoginMergeDialog("],
+        ["design/QhSyncSettings.kt#QhFirstLoginMergeDialog", "QhAlertDialog("]
+      ],
+      "harmony": [
+        ["pages/SyncSettingsPage.ets#SyncSettingsPage.submitAuth", "if (result.requiresFirstLoginMerge) {", "this.firstLoginMergeOpen = true"],
+        ["pages/SyncSettingsPage.ets#SyncSettingsPage.build", "else if (this.firstLoginMergeOpen || this.switchConfirmOpen || this.logoutConfirmOpen || this.backupConfirmOpen) {", "this.dialogs()"],
+        ["pages/SyncSettingsPage.ets#SyncSettingsPage.dialogs", "if (this.firstLoginMergeOpen) {", "QhDialog({", "title:"]
+      ]
+    },
     "settings.appearance.accent": {
       "label": "外观 → 页面与控件 → 强调色",
       "scene": "appearance",
