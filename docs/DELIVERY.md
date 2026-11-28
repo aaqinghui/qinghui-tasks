@@ -523,3 +523,37 @@ Compose layout P95 仅 `0.09ms`、draw P95 `15.89ms`，GPU 单阶段已超过 25
 - CalDAV/ICS 订阅 URL 与凭据在服务端加密保存；客户端请求中只在新增或修改订阅时提交一次密码。
 - 登录会话令牌在 Android 使用 Keystore 加密保存；密码不落盘。
 - 删除订阅会删除服务端缓存的子日历、日程和本机外部日历缓存，不修改远端日历。
+
+### 2026-11-29 CLI Go/Cobra 与管理后台
+
+本批在隔离分支 `feat/cli-admin/complete` 完成：
+
+- Python CLI 已移除，替换为 Go + Cobra CLI；命令按 `auth`、`task`、`metadata`、
+  `config` 分组，支持 JSON、稳定错误码、`--env-file`、设备授权登录和幂等参数。
+- 服务端增加实例管理员、`admin_sessions`、`audit_events`、
+  `device_auth_requests`，数据库 schema 在最新主干 6 的基础上升到 7。
+- React + TypeScript + Vite 管理后台已接入 `/admin`，覆盖总览、注册趋势、用户、
+  CLI 调用审计、筛选和分页；构建产物通过 `go:embed` 进入同一个 Go 服务。
+- `/device` 设备授权页已完成；用户邮箱密码登录成功即授权设备，CLI 自动写配置。
+- 服务端构建产物改名 `qinghui-server`，CLI 保持 `qinghui`，避免同机部署冲突。
+- 已重放到 `main` 的 `de41263`：管理后台迁移追加为 schema 7，保留主干项目/分类/
+  标签 tombstone 与计划同步；CLI 增加 `--deadline/--clear-deadline` 适配新任务字段。
+
+已验证：
+
+| 项目 | 结果 |
+| --- | --- |
+| Go 服务测试/vet | `go test ./...`、`go vet ./...` 通过 |
+| Go race | `go test -race ./...` 通过（服务端与 CLI） |
+| CLI 测试/vet | `go test ./...`、`go vet ./...` 通过 |
+| 前端 typecheck/test/build | `pnpm typecheck`、`pnpm test`、`pnpm build:embed` 通过 |
+| Playwright | 管理员登录、总览、用户、CLI 调用、设备授权页 2/2 通过 |
+| 真实 SQLite 联调 | 注册首个管理员、设备登录、CLI add/show/edit/done/undo/move/delete、幂等重放、审计查询、后台登录和页面查看通过 |
+| 静态构建 | macOS arm64 与 Linux amd64 服务端/CLI 构建通过 |
+
+未完成：
+
+- Docker 镜像构建未在本机执行（当前环境没有 Docker CLI）。
+- MySQL 8.4 升级/统计查询仍需在部署环境或独立 CI 数据库复测。
+- 未做 Android/鸿蒙真实设备同步回归；当前仅验证服务器任务 API 和审计链路。
+- 管理后台第一版只读，禁用用户、撤销会话和角色变更不在本批实现范围。

@@ -1,68 +1,127 @@
 # qinghui CLI
 
-供人和 Agent 使用的清辉清单命令行。仅依赖 Python 标准库，通过 HTTP API
-读写任务，适合放进 Codex Skill、cron 或快捷脚本。
+供人和 Agent 使用的清辉清单命令行。CLI 使用 Go + Cobra，通过清辉服务器 HTTP API
+读写任务；不创建本地任务数据库，不依赖 Python。
 
-## 安装
+## 构建
 
 ```bash
 cd tools/qinghui-cli
-python3 -m pip install -e .
+go test ./...
+go build -trimpath -ldflags="-s -w -X main.version=0.3.0" -o bin/qinghui ./cmd/qinghui
 ```
 
-## 登录
-
-首次使用先在目标服务器注册或登录。CLI 会把会话令牌写入
-`~/.config/qinghui/config.json`，权限尝试设为 `600`：
+也可以直接安装到 `$GOBIN`：
 
 ```bash
-qinghui --base-url https://tasks.example.com register \
-  --email owner@example.com --display-name Owner
-
-qinghui --base-url https://tasks.example.com login \
-  --email owner@example.com
-
-qinghui whoami
-qinghui logout
+go install ./cmd/qinghui
 ```
 
-也可以显式传入会话：
+## 首次登录
+
+Agent 首次使用先读取 Skill，询问服务器根地址，再发起设备登录：
 
 ```bash
-export QINGHUI_API_URL="https://tasks.example.com"
-export QINGHUI_SESSION_TOKEN="登录后得到的会话令牌"
-export QINGHUI_TIMEZONE="Asia/Shanghai"
+qinghui auth login begin --server https://tasks.example.com --json
 ```
 
-不建议把令牌写进 shell 历史；日常使用 `qinghui login` 即可。配置文件格式：
+CLI 返回一次性 `verificationUri`、`userCode` 和过期时间。用户在手机浏览器打开链接，
+使用已有邮箱和密码登录。登录成功即批准该设备，不需要额外确认按钮。
 
-```json
-{
-  "baseUrl": "https://tasks.example.com",
-  "token": "登录会话令牌",
-  "lastEmail": "owner@example.com"
-}
-```
-
-配置文件包含会话令牌，权限应设为 `600`。`QINGHUI_API_URL` 和
-`QINGHUI_SESSION_TOKEN` 只用于自动化环境。
-
-## 用法
+用户确认后，Agent 执行：
 
 ```bash
-qinghui login
-qinghui whoami
-qinghui add "明天下午三点交周报 #工作 !高 提前30分钟"
-qinghui add --title "公司项目评审" --date 2026-11-20 --time 14:00 --category work
-qinghui list
-qinghui list --from 2026-11-13 --to 2026-11-20
-qinghui done a1b2c3d4
-qinghui done a1b2c3d4 --undo
-qinghui move a1b2c3d4 inbox
-qinghui --json list
+qinghui auth login finish --json
 ```
 
-自然语言 `add` 走 `/v1/agent/commands`；结构化参数走 `/v1/tasks`。Agent
-批量创建时应传 `--idempotency-key`，避免重试产生重复任务。
+CLI 轮询结果，把 token 原子写入配置文件并清理待登录状态。也可以使用
+`--wait` 让 CLI 等待用户完成登录。token 不会打印到输出。
 
-删除是软删除，并且必须传 `--yes`，避免 Agent 误删。
+不使用设备登录时，也可以显式执行：
+
+```bash
+qinghui auth register --server https://tasks.example.com \
+  --email owner@example.com --display-name Owner --password-stdin
+qinghui auth login --email owner@example.com --password-stdin
+```
+
+## 配置
+
+默认配置路径：
+
+```text
+~/.config/qinghui/config.json
+```
+
+服务器部署可用 `QINGHUI_CONFIG` 指定其他路径。配置文件原子写入，权限为 `0600`；
+token 与服务器 origin 绑定，换服务器不会把旧 token 发给新地址。
+
+服务器上最小环境变量：
+
+```env
+QINGHUI_API_URL=https://tasks.example.com
+```
+
+完成设备登录后不需要手工设置 `QINGHUI_SESSION_TOKEN`。以下变量是可选覆盖：
+
+```env
+QINGHUI_SESSION_TOKEN=...
+QINGHUI_TIMEZONE=Asia/Shanghai
+QINGHUI_DEVICE_ID=feishu-agent-prod
+QINGHUI_OUTPUT=json
+QINGHUI_TIMEOUT=20s
+```
+
+优先级：
+
+```text
+命令行参数 > 进程环境变量 > --env-file 指定的文件 > 配置文件 > 默认值
+```
+
+`--env-file /etc/qinghui/agent.env` 可以加载显式指定的服务器环境文件；CLI 不会自动扫描
+当前目录的 `.env`。
+
+## 常用命令
+
+```bash
+qinghui auth status --json
+qinghui auth whoami --json
+qinghui auth login begin --json
+qinghui auth login finish --json
+
+qinghui task add "明天下午三点交周报 #工作 !高 提前30分钟" --json
+qinghui task add --title "公司项目评审" --date 2026-11-30 --time 14:00 \
+  --deadline 2026-12-02 --category work --project inbox --reminder 13:30 --json
+qinghui task list --from 2026-11-29 --to 2026-12-06 --json
+qinghui task show a1b2c3d4 --json
+qinghui task edit a1b2c3d4 --title "新标题" --date 2026-12-01 --json
+qinghui task done a1b2c3d4 --json
+qinghui task done a1b2c3d4 --undo --json
+qinghui task move a1b2c3d4 inbox --json
+qinghui task delete a1b2c3d4 --yes --json
+
+qinghui metadata projects
+qinghui metadata categories
+qinghui metadata tags
+
+qinghui config path
+qinghui config show
+qinghui doctor --json
+```
+
+自然语言任务只能使用文本模式；结构化参数必须使用 `--title`，两种模式不能混用。
+结构化 `--dry-run` 只在客户端生成请求预览，不会写入服务端。
+
+## Agent 使用约定
+
+- 所有创建请求尽量传 `--idempotency-key`，网络重试复用同一个 key。
+- 机器解析使用 `--json`；诊断和提示写 stderr，结果写 stdout。
+- 退出码：`0` 成功、`2` 参数错误、`3` 未登录、`4` 不存在、`5` 冲突、`6` 限流、
+  `7` 网络或超时、`8` 服务端校验失败、`1` 未知内部错误。
+- 日期或时间含糊时先用自然语言 `--dry-run`，不要自行猜测。
+- 不要向用户索要密码或 token；首次登录发送一次性设备链接。
+
+## 管理后台
+
+管理后台不是 CLI 的一部分。服务端提供 `/admin` 和 `/admin/api/v1/*`，覆盖实例总览、
+注册情况、用户和 CLI 调用审计。CLI 会发送稳定请求头，供后台识别调用来源。

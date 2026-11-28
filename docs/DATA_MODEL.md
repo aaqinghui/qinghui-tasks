@@ -220,9 +220,10 @@ append-only oplog：
 
 ### users
 
-`id`, `email`, `display_name`, `password_hash`, `status`, `last_login_at`,
-`created_at`, `updated_at`。邮箱统一小写并建立唯一索引；`password_hash` 使用
-bcrypt cost 12；`status` 为 `active` 或未来的禁用状态。
+`id`, `email`, `display_name`, `password_hash`, `status`, `instance_role`,
+`last_login_at`, `created_at`, `updated_at`。邮箱统一小写并建立唯一索引；
+`password_hash` 使用 bcrypt cost 12；`status` 为 `active` 或未来的禁用状态；
+`instance_role` 为 `user` 或 `admin`，表示实例级角色，不与工作区成员角色混用。
 
 ### workspace_members
 
@@ -235,6 +236,27 @@ bcrypt cost 12；`status` 为 `active` 或未来的禁用状态。
 `expires_at`, `last_used_at`, `revoked_at`, `created_at`。原始令牌只在登录/注册响应
 中返回一次；数据库只保存 SHA-256 哈希。退出登录撤销当前会话，修改密码撤销该用户
 全部会话。过期和撤销会话不会参与鉴权。
+
+### admin_sessions
+
+`id`, `user_id`, `token_hash`, `csrf_token_hash`, `expires_at`, `last_used_at`,
+`revoked_at`, `created_at`, `user_agent`。管理后台的 HttpOnly Cookie 会话，
+与 `auth_sessions` 分开；`Path=/admin`，不能访问业务 `/v1/*`。
+
+### audit_events
+
+`id`, `request_id`, `occurred_at`, `occurred_date`, `user_id`, `workspace_id`,
+`session_id`, `client_kind`, `client_version`, `command`, `method`, `route`,
+`status_code`, `error_code`, `duration_ms`, `device_id`, `idempotency_key_hash`。
+只记录调用元数据，不保存请求体、查询串、任务正文、密码、token、Cookie 或原始 IP。
+默认保留 30 天。
+
+### device_auth_requests
+
+`id`, `device_code_hash`, `user_code_hash`, `client_kind`, `device_id`,
+`device_name`, `created_at`, `expires_at`, `approved_at`, `approved_user_id`,
+`consumed_at`, `last_polled_at`, `poll_interval_seconds`。设备码和用户码使用
+HMAC-SHA-256；默认 10 分钟过期，单次消费。
 
 ## 7. MySQL 8 参考 DDL
 
@@ -261,11 +283,13 @@ CREATE TABLE users (
   display_name VARCHAR(120) NOT NULL,
   password_hash VARCHAR(255) NOT NULL,
   status VARCHAR(16) NOT NULL DEFAULT 'active',
+  instance_role VARCHAR(16) NOT NULL DEFAULT 'user',
   last_login_at DATETIME(3) NULL,
   created_at DATETIME(3) NOT NULL,
   updated_at DATETIME(3) NOT NULL,
   UNIQUE KEY uk_users_email (email),
-  KEY idx_users_status (status)
+  KEY idx_users_status (status),
+  KEY idx_users_instance_role (instance_role)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE workspace_members (

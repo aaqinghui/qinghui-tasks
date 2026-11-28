@@ -82,10 +82,16 @@ type User struct {
 	DisplayName  string `gorm:"size:120;not null"`
 	PasswordHash string `gorm:"size:255;not null"`
 	Status       string `gorm:"size:16;not null;default:'active';index"`
+	InstanceRole string `gorm:"size:16;not null;default:'user';index"`
 	LastLoginAt  *time.Time
 	CreatedAt    time.Time `gorm:"not null"`
 	UpdatedAt    time.Time `gorm:"not null"`
 }
+
+const (
+	InstanceRoleUser  = "user"
+	InstanceRoleAdmin = "admin"
+)
 
 type WorkspaceMember struct {
 	WorkspaceID string    `gorm:"primaryKey;size:64"`

@@ -46,7 +46,8 @@ func newTestAPI(t *testing.T) (*httptest.Server, func()) {
 	}
 	user := store.User{
 		ID: "user_test", Email: "test@example.com", DisplayName: "Test User",
-		PasswordHash: string(passwordHash), Status: "active", CreatedAt: now, UpdatedAt: now,
+		PasswordHash: string(passwordHash), Status: "active",
+		InstanceRole: store.InstanceRoleAdmin, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := db.Create(&user).Error; err != nil {
 		t.Fatal(err)

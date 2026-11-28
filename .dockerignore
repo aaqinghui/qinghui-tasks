@@ -1,0 +1,17 @@
+.git
+.gradle
+.kotlin
+app
+harmony
+ios
+build
+node_modules
+web/admin/node_modules
+web/admin/dist
+server/internal/adminui/dist/assets
+server/data
+docs
+tools
+prototype
+*.apk
+.env

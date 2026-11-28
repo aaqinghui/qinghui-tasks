@@ -418,12 +418,14 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 	actor := actorID(r)
 	device := deviceID(r)
 	var task store.Task
+	replayed := false
 	err = s.writeInWorkspace(&workspace, func(tx *gorm.DB) error {
 		if key := strings.TrimSpace(r.Header.Get("Idempotency-Key")); key != "" {
 			payload.ID = idempotentTaskID(workspace.ID, key)
 			existing, findErr := s.loadTask(tx, payload.ID, false)
 			if findErr == nil {
 				task = existing
+				replayed = true
 				return nil
 			}
 			if !errors.Is(findErr, gorm.ErrRecordNotFound) {
@@ -442,7 +444,9 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"task": taskMap(task), "revision": workspace.Revision})
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"task": taskMap(task), "revision": workspace.Revision, "replayed": replayed,
+	})
 }
 
 func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {

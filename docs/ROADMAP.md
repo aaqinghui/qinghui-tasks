@@ -52,9 +52,13 @@
 
 ## P2：Agent 与自动化
 
-- [DONE] `qinghui` CLI：`add/list/done/move/whoami`，支持 JSON 输出。
-- [DONE] 自然语言 `agent add`，输出解析结果和确认文本。
-- [DONE] Codex Skill：封装 CLI 使用、权限边界、幂等策略。
+- [DONE] Go + Cobra `qinghui` CLI：`auth/task/metadata/config/doctor` 命名空间，
+  支持 JSON、稳定退出码、设备授权登录、幂等创建和服务器 Agent 非交互调用。
+- [DONE] 自然语言 `task add` 与服务端解析结果。
+- [DONE] Codex Skill：首次服务器地址询问、设备登录、权限边界、幂等和安全重试。
+- [DOING] React 管理后台：注册趋势、用户、CLI 调用审计、筛选分页和单二进制嵌入；
+  已完成 Go/前端测试、真实 SQLite 和浏览器验收，待 MySQL 与真实部署回归。
+- [DONE] CLI 请求头、request ID、审计表、管理员角色和管理 Web 会话。
 - [TODO] Webhook/自动化任务：每日摘要、逾期提醒、周计划草稿。
 
 验收：Agent 能通过 CLI 新增任务且重复执行不产生重复数据，Android 同步可见。

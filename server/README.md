@@ -1,8 +1,8 @@
 # 清辉清单服务器
 
-多用户、个人工作区的 Go 后端。Android 客户端、CLI 和 Agent 通过账号会话共用
-同一套 REST/sync API；每个用户的数据隔离在独立工作区。默认部署使用 Go + MySQL 8.4，
-开发和测试可使用 SQLite。
+多用户、个人工作区的 Go 后端。Android 客户端、CLI、Agent 和管理后台通过同一个
+Go 服务共用账号、工作区和审计数据。默认部署使用 Go + MySQL 8.4，开发和测试可使用
+SQLite。
 
 ## 能力
 
@@ -15,6 +15,8 @@
 - ICS / WebCal 与通用 CalDAV 外部日历订阅。
 - 外部日程只读存储、RRULE/RDATE/EXDATE/例外日程按查询窗口动态展开。
 - MySQL/SQLite 自动建表与 `schema_migrations` 版本记录。
+- 实例管理员、独立管理 Web 会话、CLI 调用审计和 React 管理后台。
+- CLI 设备授权登录。
 
 ## 环境变量
 
@@ -26,6 +28,9 @@
 | `QINGHUI_TIMEZONE` | 默认 `Asia/Shanghai` |
 | `QINGHUI_ALLOW_REGISTRATION` | 是否允许已有服务器继续开放注册；首次注册始终可接管默认工作区 |
 | `QINGHUI_SESSION_DAYS` | 登录会话有效期，默认 30 天 |
+| `QINGHUI_ADMIN_SESSION_HOURS` | 管理后台 Web 会话有效期，默认 12 小时 |
+| `QINGHUI_AUDIT_RETENTION_DAYS` | CLI 审计保留天数，默认 30 天 |
+| `QINGHUI_PUBLIC_URL` | 反向代理下设备登录链接的公开根地址，可选 |
 | `QINGHUI_EXTERNAL_SYNC_SECONDS` | 外部日历后台刷新间隔，默认 900 秒 |
 | `QINGHUI_EXTERNAL_SYNC_ON_BOOT` | 启动时是否立即刷新外部日历 |
 
@@ -41,6 +46,9 @@ docker compose up -d --build
 curl http://127.0.0.1:8080/health
 ```
 
+Dockerfile 位于仓库根目录，`docker-compose.yml` 已把构建上下文设为仓库根目录，
+以便同时构建 `web/admin` 和 `server`。
+
 ## 本地 SQLite
 
 ```bash
@@ -51,6 +59,11 @@ export QINGHUI_ALLOW_REGISTRATION=true
 go run ./cmd/qinghui
 ```
 
+生产构建的服务端二进制名为 `qinghui-server`。管理后台入口为 `/admin`，设备授权页为
+`/device`。前端由 `web/admin` 构建后嵌入；仓库根目录的 `Dockerfile` 会在构建阶段
+先构建前端再编译服务端。完整构建命令见
+[`docs/ADMIN_CONSOLE.md`](../docs/ADMIN_CONSOLE.md)。
+
 ## 测试与检查
 
 ```bash
@@ -60,7 +73,8 @@ go vet ./...
 ```
 
 测试覆盖鉴权、任务生命周期、父子循环、版本冲突、同步幂等、筛选器、清单状态、
-分类/标签 tombstone、自然语言录入，以及 ICS 订阅、重复日程改期和全天日程展开。
+分类/标签 tombstone、自然语言录入、管理后台会话/审计、设备授权，以及 ICS 订阅、
+重复日程改期和全天日程展开。
 
 ## 外部日历
 

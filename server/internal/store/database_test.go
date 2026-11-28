@@ -196,6 +196,21 @@ func TestMigrateUpgradesSingleColumnMetadataPrimaryKeys(t *testing.T) {
 	if err := Migrate(db); err != nil {
 		t.Fatalf("second migration must be idempotent: %v", err)
 	}
+	var version int64
+	if err := db.Model(&SchemaMigration{}).Where("version = ?", 7).Count(&version).Error; err != nil {
+		t.Fatal(err)
+	}
+	if version != 1 {
+		t.Fatalf("schema migration v7 count = %d", version)
+	}
+	for _, model := range []any{&AdminSession{}, &AuditEvent{}, &DeviceAuthRequest{}} {
+		if !db.Migrator().HasTable(model) {
+			t.Fatalf("missing admin schema table %T", model)
+		}
+	}
+	if !db.Migrator().HasColumn(&User{}, "instance_role") {
+		t.Fatal("users.instance_role was not migrated")
+	}
 	for _, table := range []string{"project_folders", "projects", "categories", "kanban_columns"} {
 		var columns []struct {
 			Name string `gorm:"column:name"`

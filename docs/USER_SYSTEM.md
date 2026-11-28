@@ -31,6 +31,7 @@ user 1 ── n auth_session
 | `display_name` | 显示名称，注册时可选 |
 | `password_hash` | bcrypt cost 12 |
 | `status` | 当前为 `active` |
+| `instance_role` | `user` 或 `admin`，实例级角色 |
 | `last_login_at` | 最近登录时间 |
 
 ### workspace_members
@@ -50,6 +51,24 @@ user 1 ── n auth_session
 | `revoked_at` | 退出登录或修改密码后写入 |
 
 原始令牌只在注册/登录响应中返回一次，服务端和客户端都不把它写入日志。
+
+### admin_sessions
+
+管理后台使用独立的 HttpOnly Cookie 会话，不保存原始 token，只保存 token 和 CSRF
+校验值的 SHA-256 哈希。普通业务 Bearer 会话不能访问管理 API，管理 Cookie 也不能
+访问 `/v1/*`。首个注册用户自动成为实例管理员；已有实例启动时如果没有管理员，
+优先提升默认工作区 owner，否则提升最早用户。
+
+### audit_events
+
+CLI、App 和管理 API 的调用元数据按请求写入审计表，包括 request ID、命令、设备、
+HTTP 状态、错误码和耗时，不保存任务正文、请求体、查询串、密码或 token。默认保留
+30 天。
+
+### device_auth_requests
+
+CLI 设备登录使用一次性设备码和用户确认码；用户成功登录即批准设备，CLI 轮询后获得
+普通会话 token 并写入本地配置。设备码默认 10 分钟过期且只能消费一次。
 
 ## 3. 工作区隔离
 
@@ -107,14 +126,19 @@ user 1 ── n auth_session
 ## 7. CLI 行为
 
 ```bash
-qinghui --base-url https://tasks.example.com register --email owner@example.com
-qinghui --base-url https://tasks.example.com login --email owner@example.com
-qinghui whoami
-qinghui logout
+qinghui auth login begin --server https://tasks.example.com --json
+qinghui auth login finish --json
+qinghui auth status --json
+qinghui auth whoami --json
+qinghui auth logout --json
 ```
 
 会话写入 `~/.config/qinghui/config.json`，权限尝试设为 `600`。自动化环境可以使用
-`QINGHUI_API_URL` 和 `QINGHUI_SESSION_TOKEN`。
+`QINGHUI_API_URL` 和 `QINGHUI_SESSION_TOKEN`。设备登录后 token 自动保存，服务器上
+通常只需要配置 `QINGHUI_API_URL`。CLI 不再依赖 Python。
+
+管理员在 `https://<host>/admin` 查看注册、用户、CLI 调用、成功率和耗时；第一版为
+只读监控，普通用户不能访问管理 API。
 
 ## 8. 升级注意
 

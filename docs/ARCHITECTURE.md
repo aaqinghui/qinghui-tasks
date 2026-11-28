@@ -59,7 +59,8 @@ NotificationScheduler -> AlarmManager -> ReminderReceiver
 
 - 核心字段已覆盖任务、检查项、标签、重复、冲突和 tombstone。
 - 思源与 S3 同步已有远端快照、条件写入和失败状态。
-- Go 后端、revision 同步、CLI 和 Agent Skill 已落地。
+- Go 后端、revision 同步、Go/Cobra CLI、Agent Skill、实例管理员、CLI 审计和 React
+  管理后台已落地；管理后台构建产物嵌入同一个 Go 服务。
 - 外观、字号、底栏和已完成策略已通过 DataStore 持久化，主题与正文一起重组。
 - Android Keystore 已用于 token/secret。
 - 备份格式包含跨端所需的大部分领域数据。
@@ -97,12 +98,14 @@ app/
   platform/       # 通知、文件、凭据、小组件
 
 server/
-  cmd/qinghui/      # Go 服务入口
-  internal/httpapi/ # HTTP 路由、任务/同步/外部日历 API
-  internal/store/   # GORM 模型、SQLite/MySQL 连接与迁移
-  internal/external/# ICS、CalDAV、RRULE 展开
+  cmd/qinghui/       # Go 服务入口，构建为 qinghui-server
+  internal/httpapi/  # 业务 API、管理 API、审计中间件、设备授权
+  internal/adminui/  # React 构建产物 go:embed
+  internal/store/    # GORM 模型、SQLite/MySQL 连接与迁移
+  internal/external/ # ICS、CalDAV、RRULE 展开
 
-tools/qinghui-cli/         # Agent/人工命令行
+web/admin/                  # React + TypeScript + Vite 管理后台源码
+tools/qinghui-cli/          # Go + Cobra Agent/人工命令行
 tools/android-device-tests/ # R8 优化包独立黑盒验收
 ```
 

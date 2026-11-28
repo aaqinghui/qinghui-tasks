@@ -69,12 +69,14 @@ func (s *Server) agentCommand(w http.ResponseWriter, r *http.Request) {
 	}
 	create.TagNames = parsed.TagNames
 	var task store.Task
+	replayed := false
 	err = s.writeInWorkspace(&workspace, func(tx *gorm.DB) error {
 		if payload.IdempotencyKey != "" {
 			create.ID = idempotentTaskID(workspace.ID, payload.IdempotencyKey)
 			existing, loadErr := s.loadTask(tx, create.ID, true)
 			if loadErr == nil {
 				task = existing
+				replayed = true
 				return nil
 			}
 			if !errors.Is(loadErr, gorm.ErrRecordNotFound) {
@@ -90,12 +92,13 @@ func (s *Server) agentCommand(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	confirmation := "已创建：" + parsed.Confirmation()
-	if payload.IdempotencyKey != "" && task.Title != parsed.Title {
+	if replayed {
 		confirmation = "已存在：" + task.Title
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"command": "create_task", "confirmation": confirmation,
-		"task": taskMap(task), "parsed": parsedMap, "warnings": []string{},
+		"task": taskMap(task), "parsed": parsedMap, "replayed": replayed,
+		"warnings": []string{},
 	})
 }
 

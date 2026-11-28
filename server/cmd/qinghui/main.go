@@ -40,6 +40,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	go httpapi.RunBackgroundSync(ctx, cfg, manager)
+	go httpapi.StartAuditCleanup(ctx, db, cfg)
 
 	server := &http.Server{
 		Addr:              ":8080",
