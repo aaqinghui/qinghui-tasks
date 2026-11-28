@@ -6,6 +6,8 @@ import { appTasks } from '@ohos/hvigor-ohos-plugin';
 const repo = resolve(__dirname, '..');
 execFileSync(process.platform === 'win32' ? 'python' : 'python3', ['tools/check_ui_presentations.py', 'harmony'],
   { cwd: repo, stdio: 'inherit' });
+execFileSync(process.platform === 'win32' ? 'python' : 'python3', ['tools/check_qh_visual_ownership.py'],
+  { cwd: repo, stdio: 'inherit' });
 
 export default {
   system: appTasks,

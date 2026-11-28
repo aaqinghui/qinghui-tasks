@@ -2,6 +2,11 @@
 
 本文件补充 `components.json`，说明组件的可见结构。两端原生组件使用同一组角色。布局排布与用户覆盖见[全局布局 v2](../layout-v2.json)，可在[交互稿](../layout-preview-v2.html)比较两套预设。
 
+每一节只描述**一套可见结构**。Android、HarmonyOS 和 iOS 可以用不同的底层手势、
+滚动或加载引擎，但用户看到的槽位、形状、尺寸、文字和状态必须相同。不得在同一节
+写“Android 用 A，鸿蒙用 B”的两套可见实现；如果平台确实无法做到，按缺陷处理，
+或先让需求方确认一个三端共同采用的新变体。
+
 ## QhButton
 
 - 主按钮使用品牌填充和 `onPrimary` 文字，基础高度 48。v2 默认圆角读 `appearanceV2.roleRadius.button`，页面显式覆盖按外观协议解析。基础按钮的 `radius.button` 是未取得外观配置时的回退。
@@ -94,12 +99,20 @@
 - 动作文字保持至少 48 的触控高度；不覆盖底部导航或 FAB。
 - 普通提示默认使用共享 `shortFeedbackMillis`。完整任务勾选后的成功撤销提示使用 `completionFeedbackMillis`（1.5 秒），足够看见并可撤销，但不长时间遮挡底部内容。
 
+## QhSpinner
+
+- 18×18，2 描边，250° 圆弧，圆头端点，使用当前 `Progress` 角色主色。
+- 两端使用同一套绘制和动画：每 900ms 线性旋转 360°，不调用平台的 `LoadingProgress`、`ProgressType.Ring` 或 Material 默认进度环作为可见层。
+- 平台只提供 Canvas、动画时钟和渲染能力；两端共用 `QhSpinner` 作为唯一可见实现。
+
 ## QhPullToRefresh
 
 - 任务主页专用，包裹完整任务列表及空态；只在手动下拉时显示同步指示，不因自动同步弹出。
-- Android 使用 `PullToRefreshBox`/`pullToRefresh` 的手势和嵌套滚动能力，鸿蒙使用 `Refresh`；可见指示器分别由 `QhCircularProgressIndicator` 和主题化 `LoadingProgress` 容器绘制。
-- 指示器悬浮在列表顶部，不推动标题、筛选栏、列表或底部 FAB。松手前显示进度，触发后保持到同步终态。
+- 两端使用同一可见结构：32 高的胶囊，左右内边距 16，`QhSpinner` 与“同步中…”标签间距 8；背景取当前主题 `Surface`，1 的 `Line` 描边，胶囊圆角。Android 和鸿蒙只在手势、嵌套滚动和加载引擎上使用各自原生能力。
+- 下拉时任务内容随手指下移，胶囊贴在内容上缘；触发距离、最大距离和阻尼读取 `interaction-rules.json`。松手后内容停在触发位，同步完成再回落。Android 只能在图层或布局阶段读取进度，不能每帧触发组合。
+- 指示器不推动标题、筛选栏或底部 FAB。成功时只收起指示，不额外弹同步结果；失败时两端显示同一种主题化提示。
 - 空列表同样可以下拉；未登录时结束指示并显示可操作的提示。
+- 历史 Android 的圆形无字指示器和成功 Toast 已按此结构收口；鸿蒙的胶囊形态是本组件基准，不能退回两端各一套。
 
 <a id="shared-flows"></a>
 

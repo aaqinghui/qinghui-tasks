@@ -26,12 +26,17 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.LocalDateTime
+import java.util.concurrent.atomic.AtomicLong
 
 internal sealed interface SyncEvent {
     data object DataChanged : SyncEvent
     data class Message(val text: String, val long: Boolean) : SyncEvent
+    data object TaskPullNeedsAccount : SyncEvent
+    data class TaskPullFailed(val text: String) : SyncEvent
     data class BackupDecoded(val payload: TaskBackupPayload) : SyncEvent
     data class ReminderAccessRequested(val task: Task) : SyncEvent
     data object HttpAuthenticationCompleted : SyncEvent
@@ -55,8 +60,11 @@ internal class SyncController(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mutableEvents = MutableSharedFlow<SyncEvent>(extraBufferCapacity = 16)
     private val mutableState = MutableStateFlow(loadInitialState())
+    private val reminderReconcileMutex = Mutex()
+    private val reminderReconcileGeneration = AtomicLong(0)
     private var syncQueued = false
     private var syncQueuedManual = false
+    private var syncQueuedPull = false
     private var pendingFirstLogin: PendingFirstLogin? = null
 
     val events: SharedFlow<SyncEvent> = mutableEvents.asSharedFlow()
@@ -68,18 +76,26 @@ internal class SyncController(
         val autoSync: Boolean,
     )
 
-    fun requestSync(manual: Boolean) {
+    fun requestSync(manual: Boolean, pull: Boolean = false) {
         if (httpSettings.hasBoundAccount() && !httpSettings.isConfigured()) {
-            if (manual) mutableEvents.tryEmit(SyncEvent.Message("请重新登录清辉服务器，同步待上传的编辑", long = true))
+            if (pull) {
+                mutableEvents.tryEmit(SyncEvent.TaskPullNeedsAccount)
+            } else if (manual) {
+                mutableEvents.tryEmit(SyncEvent.Message("请重新登录清辉服务器，同步待上传的编辑", long = true))
+            }
             return
         }
         val configuration = currentConfiguration()
         when (configuration.decideSyncRequest(manual)) {
             SyncRequestDecision.Ignore -> return
             SyncRequestDecision.ShowConfigurationHint -> {
-                mutableEvents.tryEmit(
-                    SyncEvent.Message("请先配置清辉服务器同步", long = true),
-                )
+                if (pull) {
+                    mutableEvents.tryEmit(SyncEvent.TaskPullNeedsAccount)
+                } else {
+                    mutableEvents.tryEmit(
+                        SyncEvent.Message("请先配置清辉服务器同步", long = true),
+                    )
+                }
                 return
             }
             SyncRequestDecision.Run -> Unit
@@ -87,7 +103,8 @@ internal class SyncController(
         if (mutableState.value.syncing) {
             syncQueued = true
             syncQueuedManual = syncQueuedManual || manual
-            if (manual) mutableState.update { it.copy(manualSyncing = true) }
+            syncQueuedPull = syncQueuedPull || pull
+            if (pull) mutableState.update { it.copy(manualSyncing = true) }
             return
         }
 
@@ -95,7 +112,7 @@ internal class SyncController(
         val siyuanConfigured = configuration.siyuanConfigured
         val s3Configured = configuration.s3Configured
         mutableState.update {
-            it.copy(syncing = true, manualSyncing = manual, syncingMessage = "正在同步任务…")
+            it.copy(syncing = true, manualSyncing = pull, syncingMessage = "正在同步任务…")
         }
         scope.launch {
             var report = SyncStatusReport()
@@ -118,15 +135,17 @@ internal class SyncController(
                                 "服务器：${error.message ?: "请检查网络和设置"}",
                             )
                         }
-                        try {
-                            val result = ExternalCalendarSyncClient(appContext).syncAll()
-                            report = report.addSummary(
-                                externalCalendarSyncSummary(result.subscriptions, result.events),
-                            )
-                        } catch (error: Exception) {
-                            report = report.addFailure(
-                                "外部日历：${error.message ?: "同步失败"}",
-                            )
+                        if (!pull) {
+                            try {
+                                val result = ExternalCalendarSyncClient(appContext).syncAll()
+                                report = report.addSummary(
+                                    externalCalendarSyncSummary(result.subscriptions, result.events),
+                                )
+                            } catch (error: Exception) {
+                                report = report.addFailure(
+                                    "外部日历：${error.message ?: "同步失败"}",
+                                )
+                            }
                         }
                     } else {
                         if (siyuanConfigured) {
@@ -166,12 +185,6 @@ internal class SyncController(
                         }
                     }
 
-                    val allSyncedRows = repository.all(includeDeleted = true)
-                    allSyncedRows.filter { it.deleted }.forEach {
-                        NotificationScheduler.cancel(appContext, it.id)
-                    }
-                    val refreshed = allSyncedRows.filterNot { it.deleted }
-                    refreshed.forEach { NotificationScheduler.schedule(appContext, it) }
                     mutableEvents.emit(SyncEvent.DataChanged)
 
                     val syncedAt = System.currentTimeMillis()
@@ -185,7 +198,10 @@ internal class SyncController(
                         settings.recordSyncCompleted(syncedAt)
                         settings.recordSyncStatus(status)
                     }
-                    if (manual) {
+                    reconcileRemindersInBackground()
+                    if (pull && report.failures.isNotEmpty()) {
+                        mutableEvents.emit(SyncEvent.TaskPullFailed(status))
+                    } else if (manual && !pull) {
                         mutableEvents.emit(SyncEvent.Message(status, long = true))
                     }
                 }
@@ -197,21 +213,43 @@ internal class SyncController(
                 } else {
                     settings.recordSyncStatus(status)
                 }
-                if (manual) {
+                if (pull) {
+                    mutableEvents.emit(SyncEvent.TaskPullFailed(status))
+                } else if (manual) {
                     mutableEvents.emit(SyncEvent.Message(status, long = true))
                 }
             } finally {
                 val queued = syncQueued
                 val queuedManual = syncQueuedManual
+                val queuedPull = syncQueuedPull
                 mutableState.update {
-                    it.copy(syncing = false, manualSyncing = queued && queuedManual)
+                    it.copy(syncing = false, manualSyncing = queued && queuedPull)
                 }
                 clearInvalidatedSessionIfNeeded()
                 reloadStoredAccount()
                 if (queued) {
                     syncQueued = false
                     syncQueuedManual = false
-                    requestSync(queuedManual)
+                    syncQueuedPull = false
+                    requestSync(queuedManual, queuedPull)
+                }
+            }
+        }
+    }
+
+    private fun reconcileRemindersInBackground() {
+        val generation = reminderReconcileGeneration.incrementAndGet()
+        scope.launch(Dispatchers.IO) {
+            reminderReconcileMutex.withLock {
+                if (generation != reminderReconcileGeneration.get()) return@withLock
+                val rows = repository.all(includeDeleted = true)
+                for (task in rows) {
+                    if (generation != reminderReconcileGeneration.get()) return@withLock
+                    if (task.deleted) {
+                        runCatching { NotificationScheduler.cancel(appContext, task.id) }
+                    } else {
+                        runCatching { NotificationScheduler.schedule(appContext, task) }
+                    }
                 }
             }
         }

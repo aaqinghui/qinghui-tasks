@@ -161,6 +161,11 @@
       "states": ["determinate", "indeterminate"]
     },
     {
+      "name": "QhSpinner",
+      "variants": ["indeterminate"],
+      "states": ["spinning"]
+    },
+    {
       "name": "QhDivider",
       "variants": ["full", "inset"],
       "states": ["default"]

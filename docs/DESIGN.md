@@ -4,6 +4,8 @@
 
 新功能从[新页面设计与组件选用指南](UI_BUILD_GUIDE.md)开始，先选页面形式和已有组件，再决定需要的局部组合或公共能力。[手册第 6 页](../design/ui-guide.html#p6)展示「常用地点」从列表到确认框的组装过程。尺寸、状态与取值见[组件契约](CROSS_PLATFORM_UI.md)和[设计令牌](../design/tokens.json)。
 
+做双端功能先读[体验一致性](EXPERIENCE_CONSISTENCY.md)：目标不是两端各有一个同名功能，而是同一个用户经历同一段入口、操作、状态、反馈和返回。先写共同体验，再选平台组件。
+
 与既有流程相同时可查[组件组合与交互](../design/parity/ANATOMY.md#shared-flows)。历史取舍和平台差异见[界面与组件复盘](UI_REVIEW_2026-11-26.md)。
 
 ## 1. 视觉方向

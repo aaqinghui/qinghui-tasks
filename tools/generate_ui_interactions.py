@@ -27,6 +27,8 @@ def definitions(design):
     motion = design_tokens["motion"]
     task_detail_scrim = design_tokens["opacity"]["taskDetailScrim"]
     settings_shortcut_columns = design_tokens["control"]["settingsShortcutColumns"]
+    pull_refresh = rules["pullRefresh"]
+    spinner = rules["spinner"]
     detail_ratios = {
         "taskDetailReadingCap": rules["taskDetail"]["readingCap"],
         "taskDetailDraftCap": rules["taskDetail"]["draftCap"],
@@ -50,6 +52,28 @@ def definitions(design):
         raise ValueError("排期与月历规则应为布尔值")
     if not all(type(value) is int and 0 < value <= 30000 for value in timings.values()):
         raise ValueError("交互动效和提示时长应在 1–30000 毫秒")
+    if set(pull_refresh) != {"indicatorHeight", "triggerDistance", "maxDistance", "resistance"}:
+        raise ValueError("下拉刷新须包含高度、触发距离、最大距离和阻尼")
+    if not all(
+        type(pull_refresh[key]) is int and 0 < pull_refresh[key] <= 1000
+        for key in ("indicatorHeight", "triggerDistance", "maxDistance")
+    ):
+        raise ValueError("下拉刷新尺寸应为 1–1000")
+    if not pull_refresh["indicatorHeight"] < pull_refresh["triggerDistance"] < pull_refresh["maxDistance"]:
+        raise ValueError("下拉刷新高度、触发距离和最大距离必须依次增大")
+    if type(pull_refresh["resistance"]) not in (int, float) or not 0 < pull_refresh["resistance"] <= 1:
+        raise ValueError("下拉阻尼应为 0 到 1 的比例")
+    if set(spinner) != {"diameter", "strokeWidth", "sweepDegrees", "cycleMillis"}:
+        raise ValueError("加载环须包含直径、描边、扫过角度和周期")
+    if not all(type(spinner[key]) is int for key in spinner):
+        raise ValueError("加载环规格应为整数")
+    if not (
+        0 < spinner["diameter"] <= 128
+        and 0 < spinner["strokeWidth"] < spinner["diameter"] / 2
+        and 0 < spinner["sweepDegrees"] <= 360
+        and 0 < spinner["cycleMillis"] <= 30000
+    ):
+        raise ValueError("加载环规格超出有效范围")
     if type(task_detail_scrim) not in (int, float) or not 0 <= task_detail_scrim <= 1:
         raise ValueError("任务详情遮罩不透明度应在 0–1")
     if not all(type(value) in (int, float) and 0 < value <= 1 for value in detail_ratios.values()):
@@ -75,6 +99,16 @@ def definitions(design):
     if not all(type(value) is str and value.strip() for value in settings_copy):
         raise ValueError("设置首页标题须为非空文本")
     detail_constants = {"taskDetailScrim": task_detail_scrim, **detail_ratios}
+    visual_constants = {
+        "pullRefreshIndicatorHeight": pull_refresh["indicatorHeight"],
+        "pullRefreshTriggerDistance": pull_refresh["triggerDistance"],
+        "pullRefreshMaxDistance": pull_refresh["maxDistance"],
+        "pullRefreshResistance": float(pull_refresh["resistance"]),
+        "spinnerDiameter": spinner["diameter"],
+        "spinnerStrokeWidth": spinner["strokeWidth"],
+        "spinnerSweepDegrees": spinner["sweepDegrees"],
+        "spinnerCycleMillis": spinner["cycleMillis"],
+    }
     settings_constants = {"settingsShortcutColumns": settings_shortcut_columns}
     for mode, copy in completed_modes.items():
         suffix = mode[0].upper() + mode[1:]
@@ -85,7 +119,14 @@ def definitions(design):
     for route, label in settings_home["pages"].items():
         suffix = route[0].upper() + route[1:]
         settings_constants[f"settingsPage{suffix}Title"] = label
-    return flags, timings, detail_constants, settings_constants, read(parity / "interaction-cases.json")
+    return (
+        flags,
+        timings,
+        detail_constants,
+        visual_constants,
+        settings_constants,
+        read(parity / "interaction-cases.json"),
+    )
 
 
 # These decisions are emitted in both native languages. Date and time inputs are
@@ -326,7 +367,7 @@ export class QhInteractionRules {
 
 
 def outputs(platform, design):
-    flags, timings, detail_constants, settings_constants, cases = definitions(design)
+    flags, timings, detail_constants, visual_constants, settings_constants, cases = definitions(design)
     functions = {
         "scheduleEndAfterStart", "scheduleRangeAllowed", "expandedMonthDate",
         "monthExpansionAnchor", "completionTarget", "taskDetailScrimAlpha", "taskDetailCompactCap", "scheduleToolLabel",
@@ -373,10 +414,21 @@ def outputs(platform, design):
             [f"    const val {key} = {value}" for key, value in timings.items()] +
             [f"    private const val {key} = {float(value)}f" for key, value in detail_constants.items()] +
             [
+                f"    const val {key} = {float(value)}f"
+                if type(value) is float else f"    const val {key} = {value}"
+                for key, value in visual_constants.items()
+            ] +
+            [
                 f"    const val {key} = {value}" if type(value) is int
                 else f"    private const val {key} = {literal(value)}"
                 for key, value in settings_constants.items()
             ]
+        )
+        visual_checks = "\n".join(
+            f"        assertEquals({literal(key)}, {float(value)}f, QhInteractionRules.{key}, 0.0001f)"
+            if type(value) is float else
+            f"        assertEquals({literal(key)}, {value}, QhInteractionRules.{key})"
+            for key, value in visual_constants.items()
         )
         test = prefix + """package com.qinghui.tasks.interaction
 
@@ -387,16 +439,31 @@ class QhInteractionRulesTest {
     @Test
     fun androidReferenceCases() {
 """ + "\n".join(checks) + "\n    }\n}\n"
+        test = test[:-2] + """
+
+    @Test
+    fun visualFoundationConstants() {
+""" + visual_checks + """
+    }
+}
+"""
         return {ANDROID: generate_rule_source(KOTLIN, constants, flags, android), ANDROID_TEST: test}
     constants = "\n".join(
         [f"  private static readonly {key}: boolean = {literal(value)};" for key, value in flags.items()] +
         [f"  static readonly {key}: number = {value};" for key, value in timings.items()] +
         [f"  private static readonly {key}: number = {value};" for key, value in detail_constants.items()] +
+        [f"  static readonly {key}: number = {value};" for key, value in visual_constants.items()] +
         [
             f"  static readonly {key}: number = {value};" if type(value) is int
             else f"  private static readonly {key}: string = {literal(value)};"
             for key, value in settings_constants.items()
         ]
+    )
+    visual_checks = "\n".join(
+        f"      expect(Math.abs(QhInteractionRules.{key} - {value}) < 0.0001).assertTrue();"
+        if type(value) is float else
+        f"      expect(QhInteractionRules.{key}).assertEqual({value});"
+        for key, value in visual_constants.items()
     )
     test = prefix + """import { describe, expect, it } from '@ohos/hypium';
 import { QhInteractionRules } from '../main/ets/interaction/QhInteractionRules';
@@ -404,6 +471,12 @@ import { QhInteractionRules } from '../main/ets/interaction/QhInteractionRules';
 export default function interactionRulesTest() {
   describe('InteractionRules', () => {
 """ + "\n".join(checks) + "\n  });\n}\n"
+    test = test.replace(
+        "\n  });\n}\n",
+        "\n    it('visualFoundationConstants', 0, () => {\n" +
+        visual_checks +
+        "\n    });\n  });\n}\n",
+    )
     return {HARMONY: generate_rule_source(ARKTS, constants, flags, android), HARMONY_TEST: test}
 
 

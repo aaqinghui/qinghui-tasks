@@ -140,7 +140,7 @@ internal fun QhSnackbar(
 internal fun QhLinearProgressIndicator(
     modifier: Modifier = Modifier,
     progress: Float? = null,
-    color: Color = qhStyle(QhRole.Progress).accent?.fill ?: Blue,
+    color: Color = qhStyle(QhRole.Progress).accent?.emphasis ?: Blue,
 ) {
     val transition = rememberInfiniteTransition(label = "qh-linear-progress")
     val animatedFraction by transition.animateFloat(

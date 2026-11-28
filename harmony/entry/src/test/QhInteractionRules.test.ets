@@ -173,5 +173,15 @@ export default function interactionRulesTest() {
     it("completion before week start belongs to earlier", 0, () => {
       expect(QhInteractionRules.completedInCurrentWeek(1763913600000, 1764000000000)).assertEqual(false);
     });
+    it('visualFoundationConstants', 0, () => {
+      expect(QhInteractionRules.pullRefreshIndicatorHeight).assertEqual(32);
+      expect(QhInteractionRules.pullRefreshTriggerDistance).assertEqual(48);
+      expect(QhInteractionRules.pullRefreshMaxDistance).assertEqual(96);
+      expect(Math.abs(QhInteractionRules.pullRefreshResistance - 0.65) < 0.0001).assertTrue();
+      expect(QhInteractionRules.spinnerDiameter).assertEqual(18);
+      expect(QhInteractionRules.spinnerStrokeWidth).assertEqual(2);
+      expect(QhInteractionRules.spinnerSweepDegrees).assertEqual(250);
+      expect(QhInteractionRules.spinnerCycleMillis).assertEqual(900);
+    });
   });
 }

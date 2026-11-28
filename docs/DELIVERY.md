@@ -10,6 +10,47 @@
 
 > 迁移前历史记录中的 `android`、`harmony` 分支名保留原样，只表示当时的构建来源。当前开发、构建和交付统一从 `main` 上对应提交完成，旧分支不再接收新功能。
 
+## 下拉同步延迟、流畅度与共享规格 · 1.7.20（53）与 0.3.17（22）
+
+| 平台 | 可安装文件 | SHA-256 |
+| --- | --- | --- |
+| Android 1.7.20（53），`com.qinghui.tasks.trial` | `<artifact-root>/android/artifacts/qinghui/1.7.20-53/清辉清单试用-1.7.20-53.apk` | `850919873276eb648b20b90b2d067b180aef14c6429f7a0f7e1889db1087635f` |
+| HarmonyOS 0.3.17（22）调试 HAP | `<user-home>/code/qh-experience-parity/harmony/build/pull-sync-0.3.17-22/清辉清单-鸿蒙-0.3.17-22.hap` | `21698438f2f0a822b751b87573107f0660a92e51ccb091d5c8b375ed18a07002` |
+
+- Android 同步收尾不再在 UI 协程里遍历全部任务重排提醒。提醒对账改为 IO 后台串行任务，只有最新一代生效；任务列表刷新完成后进度环即可收起，不再等数十个 alarm 的取消与登记。
+- Android 下拉内容和指示器只在 `graphicsLayer` 阶段读取进度，不再每帧在 Composition 中改整页位移；指示器常驻图层，加载环只在可见或刷新时旋转，避免空闲动画和逐帧重组。
+- 加载环直径、描边、扫过角度、周期，以及下拉高度、触发距离、最大距离和阻尼，统一由 `design/parity/interaction-rules.json` 生成两端常量；Android 与鸿蒙加载环都使用 `QhRole.Progress` 的可读强调色，尺寸、弧长、圆头、转速和可见结构一致。
+- `tools/check_qh_visual_ownership.py` 已扩展到 Harmony `components`、`pages`、`widgets`，并按角色所有者约束输入、按钮、图标和加载/进度控件。当前基线冻结 5 处既有原生可视控件债；新增用法或增加计数会使两端构建失败，不能通过改基线放行。
+- Android 执行 153 项 JVM 单测、Debug 构建、Lint 和 R8 `assembleTrial`；Lint 为 0 error，APK 使用原调试证书，v2 验签通过。
+- HarmonyOS 执行 329 项 Hypium（0 失败）、HAP 构建；沿用用户现有真机调试证书和 Profile 签名，`verify-app` 通过，可覆盖上一版。
+- 两端共享检查 26 项通过，38 个场景、8 个补充入口、9 项所有权规则和 49 个生产动作核对通过。设备当前不在线，且需求方明确自行安装，本轮未做设备视觉或手感复验；安装后重点看 Android 转圈是否连续、下拉从松手到收起的耗时，以及两端圆弧颜色和速度。
+
+## QhSpinner 与原生可视控件门禁 · 1.7.19（52）与 0.3.16（21）
+
+| 平台 | 可安装文件 | SHA-256 |
+| --- | --- | --- |
+| Android 1.7.19（52），`com.qinghui.tasks.trial` | `<artifact-root>/android/artifacts/qinghui/1.7.19-52/清辉清单试用-1.7.19-52.apk` | `72d5cc719751a549414b4368b47a5ea7eee379f984ab2a0ffd344dc3d6130c47` |
+| HarmonyOS 0.3.16（21）调试 HAP | `<user-home>/code/qh-experience-parity/harmony/build/qh-spinner-0.3.16-21/清辉清单-鸿蒙-0.3.16-21.hap` | `3f67a0c0dbf58d39781766f9418e37c51b723ac2b24e41ecc14de31a53c50bc3` |
+
+- 新增两端 `QhSpinner`：18×18、2 描边、250° 圆弧、圆头端点、900ms 线性旋转；Android 使用 Qh 自绘进度环，鸿蒙改为 Canvas + Animator 自绘，不再在 `QhPullToRefresh` 中直接使用 `LoadingProgress`。
+- 新增 `tools/check_qh_visual_ownership.py` 并接入两端构建：页面层新增原生可视控件、或在 `QhSpinner`/`QhProgress` 之外使用平台进度环时直接失败。当前存量基线为空，表示页面层没有需要冻结的原生控件债。
+- Android 执行 152 项 JVM 单测、Debug 构建、Lint 和 R8 `assembleTrial`；APK v2 签名通过，证书沿用 `b07fd47119b5d7982fe100e34606fe5c14f42b7c3d90e6f186d86e12c2236924`。
+- HarmonyOS 执行 328 项 Hypium（0 失败）、HAP 构建、真机调试 Profile 签名和 `verify-app`；包名 `com.qinghui.tasks`，签名校验通过。
+- 按需求方要求本轮不打开界面做视觉验收；设备上重点试用两端 `QhSpinner` 的转速、圆弧长度和转圈连续性，以及新增原生控件门禁。
+
+## 任务页下拉同步体验 · 1.7.18（51）
+
+| 平台 | 可安装文件 | SHA-256 |
+| --- | --- | --- |
+| Android 1.7.18（51），`com.qinghui.tasks.trial` | `<artifact-root>/android/artifacts/qinghui/1.7.18-51/清辉清单试用-1.7.18-51.apk` | `62f3cb02148133e5b089b457db8f0d7b6e7f365aa24f08639b1e4759f274d18c` |
+| HarmonyOS 0.3.15（20） | 本批以现有鸿蒙实现为体验基准，未改鸿蒙源码，未生成新 HAP | — |
+
+- 任务页下拉改为鸿蒙同一可见结构：32 高胶囊、18 进度环、“同步中…”标签、左右 16 间距和 8 图标文字间距；内容随下拉位移，触发 48、最大 96、阻尼 0.65。Android 使用 Material 嵌套滚动，但按同一阈值补偿手势。
+- 手动下拉只同步任务数据：HTTP 配置时不再顺带同步外部日历；没有 HTTP 但配置了思源/S3 时保留兼容任务同步。成功只收起指示，不再弹结果 Toast；失败使用主题化 Snackbar。未登录时结束指示，显示“同步设置”动作。
+- Android 下拉在批量操作保存中也会禁用，与鸿蒙的多选、手动排序、拖动/批量状态保持一致。版本从 1.7.17（50）递增到 1.7.18（51）。
+- 验证：152 项 JVM 单测通过，Debug 构建和 Lint 通过，R8 `assembleTrial` 构建通过；APK v2 签名通过，证书沿用 `b07fd47119b5d7982fe100e34606fe5c14f42b7c3d90e6f186d86e12c2236924`。
+- 按需求方要求本轮只核对代码、不查看界面，未做设备视觉验收；安装后重点试用下拉中间态、阈值、松手回落、成功静默、失败提示和未登录动作。
+
 ## 设置父子页整屏推入 · 1.7.17（50）
 
 | 平台 | 可安装文件 | SHA-256 |

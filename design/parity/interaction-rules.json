@@ -11,6 +11,18 @@
     "shortMillis": 4000,
     "completionMillis": 1500
   },
+  "pullRefresh": {
+    "indicatorHeight": 32,
+    "triggerDistance": 48,
+    "maxDistance": 96,
+    "resistance": 0.65
+  },
+  "spinner": {
+    "diameter": 18,
+    "strokeWidth": 2,
+    "sweepDegrees": 250,
+    "cycleMillis": 900
+  },
   "taskDetail": {
     "readingCap": 0.78,
     "draftCap": 0.95
@@ -118,6 +130,20 @@
         "QhInteractionRules.standardMillis"
       ],
       [
+        "design/QhPullToRefresh.kt",
+        "QhInteractionRules.pullRefreshIndicatorHeight",
+        "QhInteractionRules.pullRefreshTriggerDistance",
+        "QhInteractionRules.pullRefreshMaxDistance",
+        "QhInteractionRules.pullRefreshResistance"
+      ],
+      [
+        "design/QhProgress.kt",
+        "QhInteractionRules.spinnerDiameter",
+        "QhInteractionRules.spinnerStrokeWidth",
+        "QhInteractionRules.spinnerSweepDegrees",
+        "QhInteractionRules.spinnerCycleMillis"
+      ],
+      [
         "commands/TaskCommandPlanner.kt#planTaskCompletion",
         "QhInteractionRules.completionTarget("
       ],
@@ -198,6 +224,20 @@
       [
         "components/QhTaskDetailSheet.ets#QhTaskDetailSheet.start",
         "this.dragging = this.allowExpansion && this.dragEnabled"
+      ],
+      [
+        "components/QhPullToRefresh.ets",
+        "QhInteractionRules.pullRefreshIndicatorHeight",
+        "QhInteractionRules.pullRefreshTriggerDistance",
+        "QhInteractionRules.pullRefreshMaxDistance",
+        "QhInteractionRules.pullRefreshResistance"
+      ],
+      [
+        "components/QhSpinner.ets",
+        "QhInteractionRules.spinnerDiameter",
+        "QhInteractionRules.spinnerStrokeWidth",
+        "QhInteractionRules.spinnerSweepDegrees",
+        "QhInteractionRules.spinnerCycleMillis"
       ],
       [
         "pages/TaskEditorPage.ets#TaskEditorPage.build",

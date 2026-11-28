@@ -30,23 +30,25 @@
    只影响一端时使用对应的 `feat(android)/<slug>` 或 `feat(harmony)/<slug>`。一个跨端功能仍在
    同一个 `feat(both)/<slug>` 分支里完成，不拆成两条平台分支。
 
-2. 在同一个功能分支完成共享契约、文档、Android 和 HarmonyOS 改动。两端必须读取同一版
-   `design/tokens.json`、交互规则、fixture 和设计说明。
-3. 从仓库根目录运行两端检查和各自构建。共享检查直接使用当前检出：
+2. 在同一个功能分支先完成[共同体验契约](EXPERIENCE_CONSISTENCY.md)，再完成共享规则、文档、
+   Android 和 HarmonyOS 改动。两端必须读取同一版 `design/tokens.json`、交互规则、fixture
+   和设计说明；功能分支里不能出现“Android 一个需求、鸿蒙另一个需求”的两套目标。
+3. 两端差异必须在一个 diff 中可同时审查。分别提交、分别通过但没有共同体验对照，不算完成。
+4. 从仓库根目录运行两端检查和各自构建。共享检查直接使用当前检出：
 
    ```sh
    python3 tools/check_ui_presentations.py android --root .
    python3 tools/check_ui_presentations.py harmony --root .
    ```
 
-4. 功能提交到短分支，审阅和集中验收后合回 `main`：
+5. 功能提交到短分支，审阅和集中验收后合回 `main`：
 
    ```sh
    git switch main
    git merge --no-ff "feat(both)/<slug>"
    ```
 
-5. 对外安装包和发布记录从 `main` 上对应提交构建。需要冻结发布时使用标签或临时
+6. 对外安装包和发布记录从 `main` 上对应提交构建。需要冻结发布时使用标签或临时
    release 分支，不恢复长期 Android/Harmony 开发线。
 
 ## 边界

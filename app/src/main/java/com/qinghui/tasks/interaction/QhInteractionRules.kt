@@ -14,6 +14,14 @@ internal object QhInteractionRules {
     private const val taskDetailScrim = 0.28f
     private const val taskDetailReadingCap = 0.78f
     private const val taskDetailDraftCap = 0.95f
+    const val pullRefreshIndicatorHeight = 32
+    const val pullRefreshTriggerDistance = 48
+    const val pullRefreshMaxDistance = 96
+    const val pullRefreshResistance = 0.65f
+    const val spinnerDiameter = 18
+    const val spinnerStrokeWidth = 2
+    const val spinnerSweepDegrees = 250
+    const val spinnerCycleMillis = 900
     const val settingsShortcutColumns = 3
     private const val settingsCompletedShowTitle = "展开"
     private const val settingsCompletedShowDescription = "已完成任务始终显示在列表中"

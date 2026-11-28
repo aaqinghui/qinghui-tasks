@@ -20,6 +20,14 @@ export class QhInteractionRules {
   private static readonly taskDetailScrim: number = 0.28;
   private static readonly taskDetailReadingCap: number = 0.78;
   private static readonly taskDetailDraftCap: number = 0.95;
+  static readonly pullRefreshIndicatorHeight: number = 32;
+  static readonly pullRefreshTriggerDistance: number = 48;
+  static readonly pullRefreshMaxDistance: number = 96;
+  static readonly pullRefreshResistance: number = 0.65;
+  static readonly spinnerDiameter: number = 18;
+  static readonly spinnerStrokeWidth: number = 2;
+  static readonly spinnerSweepDegrees: number = 250;
+  static readonly spinnerCycleMillis: number = 900;
   static readonly settingsShortcutColumns: number = 3;
   private static readonly settingsCompletedShowTitle: string = "展开";
   private static readonly settingsCompletedShowDescription: string = "已完成任务始终显示在列表中";

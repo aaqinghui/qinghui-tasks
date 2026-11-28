@@ -112,7 +112,8 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 | `QhSheet` | `QhFeedback.kt` | 共享圆角、拖拽条、sheet 阴影 |
 | `QhSnackbar` | `QhFeedback.kt` | message、action；主题 Surface、描边和品牌动作色；完成撤销 1.5 秒 |
 | `QhProgress` | `QhProgress.kt` / `QhFeedback.kt` | circular、linear determinate、indeterminate |
-| `QhPullToRefresh` | `QhPullToRefresh.kt` | 任务主页手动下拉同步；空列表可用；悬浮进度不推挤内容；自动同步不显示 |
+| `QhSpinner` | `QhProgress.kt` | 直径、描边、扫过角度和周期读取 `interaction-rules.json` 生成常量；不自绘第二套规格，也不得直接使用 Material 默认进度环 |
+| `QhPullToRefresh` | `QhPullToRefresh.kt` | 任务主页手动下拉同步；空列表可用；内容随下拉下移，32 高胶囊「同步中…」，阈值与阻尼来自共享交互规则；进度只在图层阶段读取；成功静默，失败主题提示；自动同步不显示 |
 | `QhDivider` | `QhProgress.kt` | full、inset |
 | `QhTaskRow` | `QhTaskRow.kt` | normal、selected、overdue、completed、child、external；完成、点击编辑、长按快捷操作、重复实例菜单；无按压闪烁和长按震动 |
 | `QhSectionHeader` | `QhTaskRow.kt` | normal、completed、expanded、collapsed、action |

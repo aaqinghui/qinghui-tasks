@@ -28,34 +28,73 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.qinghui.tasks.Blue
 import com.qinghui.tasks.Line
+import com.qinghui.tasks.interaction.QhInteractionRules
 
 @Composable
 internal fun QhCircularProgressIndicator(
     modifier: Modifier = Modifier.size(24.dp),
-    color: Color = qhStyle(QhRole.Progress).accent?.fill ?: Blue,
-    strokeWidth: Dp = 2.dp,
+    color: Color = qhStyle(QhRole.Progress).accent?.emphasis ?: Blue,
+    strokeWidth: Dp = QhInteractionRules.spinnerStrokeWidth.dp,
 ) {
     val transition = rememberInfiniteTransition(label = "qh-progress")
     val angle by transition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(900, easing = LinearEasing),
+            animation = tween(QhInteractionRules.spinnerCycleMillis, easing = LinearEasing),
         ),
         label = "qh-progress-angle",
     )
+    QhProgressArc(
+        modifier = modifier,
+        color = color,
+        strokeWidth = strokeWidth,
+        angle = { angle },
+    )
+}
+
+@Composable
+private fun QhProgressArc(
+    modifier: Modifier,
+    color: Color,
+    strokeWidth: Dp,
+    angle: () -> Float,
+) {
     Canvas(modifier = modifier) {
         val stroke = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Round)
         val inset = stroke.width / 2f
         val arcSize = Size(size.width - stroke.width, size.height - stroke.width)
         drawArc(
             color = color,
-            startAngle = angle,
-            sweepAngle = 250f,
+            startAngle = angle(),
+            sweepAngle = QhInteractionRules.spinnerSweepDegrees.toFloat(),
             useCenter = false,
             topLeft = Offset(inset, inset),
             size = arcSize,
             style = stroke,
+        )
+    }
+}
+
+@Composable
+internal fun QhSpinner(
+    modifier: Modifier = Modifier,
+    color: Color = qhStyle(QhRole.Progress).accent?.emphasis ?: Blue,
+    active: Boolean = true,
+) {
+    val size = modifier.size(QhInteractionRules.spinnerDiameter.dp)
+    if (active) {
+        QhCircularProgressIndicator(
+            modifier = size,
+            color = color,
+            strokeWidth = QhInteractionRules.spinnerStrokeWidth.dp,
+        )
+    } else {
+        QhProgressArc(
+            modifier = size,
+            color = color,
+            strokeWidth = QhInteractionRules.spinnerStrokeWidth.dp,
+            angle = { 0f },
         )
     }
 }

@@ -1,0 +1,22 @@
+{
+  "note": "存量冻结基线。新增或增加原生可视控件时构建失败；迁移到 Qh* 后删除对应项。",
+  "version": 1,
+  "android": {},
+  "harmony": {
+    "harmony/entry/src/main/ets/components/TaskQuickAddSheet.ets": {
+      "TextArea": 1
+    },
+    "harmony/entry/src/main/ets/components/QhBusiness.ets": {
+      "Button": 1
+    },
+    "harmony/entry/src/main/ets/components/QhMenu.ets": {
+      "Button": 1
+    },
+    "harmony/entry/src/main/ets/components/QhChecklistSheet.ets": {
+      "TextInput": 1
+    },
+    "harmony/entry/src/main/ets/widgets/TodayTasksCard.ets": {
+      "Image": 1
+    }
+  }
+}

@@ -57,6 +57,7 @@ import com.qinghui.tasks.design.QhTextButton as TextButton
 import com.qinghui.tasks.design.QhSnackbarHost
 import com.qinghui.tasks.design.QhPullToRefresh
 import com.qinghui.tasks.design.showQhSnackbar
+import com.qinghui.tasks.interaction.QhInteractionRules
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.rememberDrawerState
@@ -252,7 +253,7 @@ private fun QinghuiApp(
     val externalCalendarController = remember { ExternalCalendarController(context) }
     val externalCalendarState by externalCalendarController.state.collectAsStateWithLifecycle()
     val settingsShellState = rememberSettingsShellHostState()
-    fun requestSync(manual: Boolean) = syncController.requestSync(manual)
+    fun requestSync(manual: Boolean, pull: Boolean = false) = syncController.requestSync(manual, pull)
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -576,6 +577,24 @@ private fun QinghuiApp(
                         event.text,
                         if (event.long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT,
                     ).show()
+                }
+                SyncEvent.TaskPullNeedsAccount -> scope.launch {
+                    val result = snackbarHostState.showQhSnackbar(
+                        message = "登录清辉服务器后可同步任务。",
+                        actionLabel = "同步设置",
+                        durationMillis = QhInteractionRules.shortFeedbackMillis,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        settingsShellState.dispatch(SettingsNavigationAction.OpenSettings)
+                        settingsShellState.dispatch(SettingsNavigationAction.OpenSyncAndBackup)
+                        settingsShellState.dispatch(SettingsNavigationAction.OpenHttpServer)
+                    }
+                }
+                is SyncEvent.TaskPullFailed -> scope.launch {
+                    snackbarHostState.showQhSnackbar(
+                        message = event.text,
+                        durationMillis = QhInteractionRules.shortFeedbackMillis,
+                    )
                 }
                 is SyncEvent.BackupDecoded -> Unit
                 is SyncEvent.ReminderAccessRequested -> requestReminderAccess(event.task)
@@ -1356,8 +1375,9 @@ private fun QinghuiApp(
                         } else pagePositions.SaveableStateProvider("tasks|$positionKey") {
                             QhPullToRefresh(
                                 refreshing = syncUi.manualSyncing,
-                                onRefresh = { requestSync(manual = true) },
-                                enabled = !organization.selecting && taskPageSort != TaskSortMode.Manual,
+                                onRefresh = { requestSync(manual = true, pull = true) },
+                                enabled = !organization.selecting && !organization.saving &&
+                                    taskPageSort != TaskSortMode.Manual,
                                 modifier = Modifier.weight(1f),
                             ) {
                                 TaskPageContent(

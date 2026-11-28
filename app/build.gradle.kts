@@ -16,8 +16,8 @@ android {
         minSdk = 26
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 50
-        versionName = "1.7.17"
+        versionCode = 53
+        versionName = "1.7.20"
     }
 
     compileOptions {
@@ -82,7 +82,16 @@ val checkUiPresentations by tasks.registering(Exec::class) {
     commandLine(python, "tools/check_ui_presentations.py", "android")
 }
 
-tasks.named("preBuild").configure { dependsOn(checkUiPresentations) }
+val checkQhVisualOwnership by tasks.registering(Exec::class) {
+    description = "禁止品牌页面直接新增原生可视控件"
+    workingDir(rootProject.projectDir)
+    val python = if (System.getProperty("os.name").startsWith("Windows")) "python" else "python3"
+    commandLine(python, "tools/check_qh_visual_ownership.py")
+}
+
+tasks.named("preBuild").configure {
+    dependsOn(checkUiPresentations, checkQhVisualOwnership)
+}
 
 androidComponents.onVariants { variant ->
     variant.sources.assets?.addGeneratedSourceDirectory(packageAppearanceCatalog, PackageAppearanceCatalog::assets)

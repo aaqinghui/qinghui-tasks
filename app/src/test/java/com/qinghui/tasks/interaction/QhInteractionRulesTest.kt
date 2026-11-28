@@ -63,4 +63,17 @@ class QhInteractionRulesTest {
         assertEquals("completion after week start belongs to current week", true, QhInteractionRules.completedInCurrentWeek(1764086400000, 1764000000000))
         assertEquals("completion before week start belongs to earlier", false, QhInteractionRules.completedInCurrentWeek(1763913600000, 1764000000000))
     }
+
+
+    @Test
+    fun visualFoundationConstants() {
+        assertEquals("pullRefreshIndicatorHeight", 32, QhInteractionRules.pullRefreshIndicatorHeight)
+        assertEquals("pullRefreshTriggerDistance", 48, QhInteractionRules.pullRefreshTriggerDistance)
+        assertEquals("pullRefreshMaxDistance", 96, QhInteractionRules.pullRefreshMaxDistance)
+        assertEquals("pullRefreshResistance", 0.65f, QhInteractionRules.pullRefreshResistance, 0.0001f)
+        assertEquals("spinnerDiameter", 18, QhInteractionRules.spinnerDiameter)
+        assertEquals("spinnerStrokeWidth", 2, QhInteractionRules.spinnerStrokeWidth)
+        assertEquals("spinnerSweepDegrees", 250, QhInteractionRules.spinnerSweepDegrees)
+        assertEquals("spinnerCycleMillis", 900, QhInteractionRules.spinnerCycleMillis)
+    }
 }
