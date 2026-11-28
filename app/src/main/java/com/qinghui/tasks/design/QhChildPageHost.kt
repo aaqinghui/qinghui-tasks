@@ -41,11 +41,14 @@ internal class QhChildPageMotion<T : Any>(initial: T?, atRest: Boolean = initial
         private set
     var returnedFrom by mutableStateOf<T?>(null)
         private set
+    var pendingOpen by mutableStateOf(false)
+        private set
     internal val progress = Animatable(if (atRest) 1f else 0f)
 
     fun open(page: T) {
         returnedFrom = null
         displayed = page
+        pendingOpen = true
     }
 
     fun focusRestored() { returnedFrom = null }
@@ -58,16 +61,26 @@ internal class QhChildPageMotion<T : Any>(initial: T?, atRest: Boolean = initial
         returnedFrom = displayed
         displayed = null
     }
+
+    internal suspend fun resetForPendingOpen() {
+        if (!pendingOpen) return
+        progress.snapTo(0f)
+        pendingOpen = false
+    }
 }
 
 internal fun qhPageTween(distance: Float = 1f) =
     tween<Float>((QhMotion.Emphasized * distance.coerceIn(0f, 1f)).roundToInt())
 
+internal const val QhChildPageParentShift = 1f
+
 @Composable
 internal fun Modifier.qhChildPageParent(motion: QhChildPageMotion<*>, active: Boolean): Modifier {
     if (!active) return this
     val direction = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1f else -1f
-    return graphicsLayer { translationX = -direction * size.width * 0.25f * motion.progress.value }
+    return graphicsLayer {
+        translationX = -direction * size.width * QhChildPageParentShift * motion.progress.value
+    }
         .clearAndSetSemantics { hideFromAccessibility() }
 }
 
@@ -79,13 +92,17 @@ internal fun <T : Any> QhChildPageHost(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     backgroundColor: Color = Color.Transparent,
+    parent: (@Composable () -> Unit)? = null,
     content: @Composable (T) -> Unit,
 ) {
-    val page = motion.displayed ?: return
+    val page = motion.displayed
+    if (page == null && parent == null) return
     val currentDestination by rememberUpdatedState(destination)
     val direction = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1f else -1f
     var laidOutPage by remember { mutableStateOf<T?>(null) }
-    LaunchedEffect(destination, motion, laidOutPage) {
+    LaunchedEffect(destination, motion, laidOutPage, page, motion.pendingOpen) {
+        if (page == null) return@LaunchedEffect
+        if (destination != null) motion.resetForPendingOpen()
         if (destination == null) {
             motion.settle(0f)
             motion.finishReturn()
@@ -97,15 +114,40 @@ internal fun <T : Any> QhChildPageHost(
             motion.settle(1f)
         }
     }
-    if (handleBack) QhPageBackGesture(motion, active = destination != null) { if (currentDestination == page) onBack() }
-    Box(modifier.fillMaxSize().pointerInput(Unit) { awaitCancellation() }) {
-        val accessibility = if (destination == null) Modifier.clearAndSetSemantics { hideFromAccessibility() } else Modifier
-        Box(Modifier.fillMaxSize().background(backgroundColor).graphicsLayer {
-            translationX = direction * size.width * (1f - motion.progress.value)
-        }.onGloballyPositioned {
-            if (laidOutPage != page) laidOutPage = page
-        }.then(accessibility)) { key(page) { content(page) } }
-        if (destination == null) Box(Modifier.matchParentSize().pointerInput(Unit) { awaitCancellation() })
+    if (handleBack) {
+        QhPageBackGesture(motion, active = page != null && destination != null) {
+            if (currentDestination == page) onBack()
+        }
+    }
+    Box(modifier.fillMaxSize()) {
+        parent?.let { parentContent ->
+            val parentSemantics = if (page == null) {
+                Modifier
+            } else {
+                Modifier.clearAndSetSemantics { hideFromAccessibility() }
+            }
+            Box(
+                Modifier.fillMaxSize().graphicsLayer {
+                    translationX = -direction * size.width * QhChildPageParentShift *
+                        (if (page != null) motion.progress.value else 0f)
+                }.then(parentSemantics),
+            ) { parentContent() }
+        }
+        if (page != null) {
+            Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitCancellation() }) {
+                val accessibility = if (destination == null) {
+                    Modifier.clearAndSetSemantics { hideFromAccessibility() }
+                } else {
+                    Modifier
+                }
+                Box(Modifier.fillMaxSize().graphicsLayer {
+                    translationX = direction * size.width * (1f - motion.progress.value)
+                }.background(backgroundColor).onGloballyPositioned {
+                    if (laidOutPage != page) laidOutPage = page
+                }.then(accessibility)) { key(page) { content(page) } }
+                if (destination == null) Box(Modifier.matchParentSize().pointerInput(Unit) { awaitCancellation() })
+            }
+        }
     }
 }
 

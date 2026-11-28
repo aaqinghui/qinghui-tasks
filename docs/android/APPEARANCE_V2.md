@@ -20,7 +20,7 @@
 | `editor` | `editor` | 点任务或快速录入 → 详细设置，`QhTaskEditor` 移动保存和三个属性区块。实机验证关闭、脏检查和保存 |
 | `today` | `today` | 侧栏 → 今天，`TaskPageContent` 编排今天和已完成，逾期与安排入口保留。测试打开、完成和撤销 |
 | `work` | `work` | 侧栏 → 普通清单，`TaskPageContent` 编排今天与其余待办。搜索和手动排序维持同一列表。验证查询和行点击 |
-| `quick` | `today` | 主区加号、桌面快捷入口，`QuickAddDialog` 将工具连续排列，提交置于工具后，紧凑时收在末端。实测三种 IME 焦点 |
+| `quick` | `today` | 分享文字进入 `QuickAddDialog`，保留自然语言解析和工具行。主区加号、桌面快捷入口和「新任务」改为打开 `QhTaskEditor` 创建态，与编辑任务共用同一套标题、描述和工具布局。 |
 | `search` | `search` | 任一主区放大镜或侧栏搜索，`GlobalTaskSearchScreen` 及 `SearchInputAndScope` 编排范围和结果。清单结果随任务组移动，三种结果独立可点击 |
 | `manage` | `manage` | 侧栏 → 管理，`WorkspaceManagementScreen` 的清单、分类、标签和筛选器。清单内正常与归档区块可换序 |
 | `board` | `work` | 普通清单 → 看板，`ProjectBoard` 横向列或纵向展开，沿用列 ID 与移卡入口。验证拖放、使用「移到」及撤销 |

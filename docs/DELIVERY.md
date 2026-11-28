@@ -6,6 +6,43 @@
 `app/build/outputs/apk/trial/app-trial.apk`。沿用 `com.qinghui.tasks.trial` 和上一试用版签名，方便手机直接覆盖更新。
 在独立设备上用待发送的签名 APK 覆盖上一版，从产品正常入口完成本批的主要操作。安卓开发以版本码、摘要和归档路径确认成品可外发，负责人随即把 `清辉清单试用-<版本号>-<版本码>.apk` 附到原需求飞书话题，核对文件回执。随包写明版本、改了什么和可直接试用的入口。连续两批交付时，把相应改动写在各自的包名旁。原文件与设备证据一同归档，后续内容有变动就递增版本码。其余回归结果可随后补报。
 
+## 设置父子页整屏推入 · 1.7.17（50）
+
+| 平台 | 可安装文件 | SHA-256 |
+| --- | --- | --- |
+| Android 1.7.17（50），`com.qinghui.tasks.trial` | `<artifact-root>/android/artifacts/qinghui/1.7.17-50/清辉清单试用-1.7.17-50.apk` | `d83aeb40c9673b18b2b59c16cb59773ac031f796c1548aac37ba7541630967c8` |
+| HarmonyOS 0.3.15（20）调试 HAP | `~/code/qh-newtask-transition-harmony/harmony/build/debug-signing/entry-default-signed.hap` | `61fdb419093bc68b721b071ce5dca0590ae437aa46046806c3e706e76bbb616e` |
+
+- 父子页位移从父页只退 `0.25 × 屏宽` 改为整屏：push 时父页 `-W × p`、子页 `+W × (1-p)`，两页边缘首尾相接；pop 反向，父页从左侧回来把子页向右推走。设置根页、从「我的」进入、管理/归档等同族整屏页面共用这一个比例。
+- 从「我的」进入设置子页时，即使导航栈清空，只要子页还在退场就继续保留宿主，直到 `settle(0)` 和 `finishReturn()` 完成。再次打开子页会清除上一次残留的 progress，不再一帧跳过。
+- Android 在 `emulator-5556` 从 1.7.16（49）覆盖到 50，`firstInstallTime` 保持 `2026-11-26 10:18:23`。从「我的」连续执行 push、pop、再次 push，120ms 帧均能看到新旧页首尾相接；证据在 `evidence/profile-*.png`。
+- Android 执行 151 项 JVM 单测、6 项 `SettingsPageMotionTest`、Debug 构建、AndroidTest APK、Lint 和 R8 试用包；新增测试断言整屏位移、两页边缘相接和二次打开从 0 开始。v2 签名沿用原开发证书。
+- HarmonyOS 从设置根页进入外观、返回，80ms 帧均可见设置页和新页按整屏宽度首尾相接；系统 `SLIDE_RIGHT` 已符合本批整屏推动要求，没有改鸿蒙转场代码。Hvigor 构建、签名验签、安装启动通过，证据在 `evidence/harmony-push-080ms.jpeg` 和 `evidence/harmony-pop-080ms.jpeg`。
+
+## 设置推入动效与新建任务首帧 · 1.7.16（49）
+
+| 平台 | 可安装文件 | SHA-256 |
+| --- | --- | --- |
+| Android 1.7.16（49），`com.qinghui.tasks.trial` | `<artifact-root>/android/artifacts/qinghui/1.7.16-49/清辉清单试用-1.7.16-49.apk` | `6d93357681c9e584c2247f1f962ecc672dcf09c9f21e7eea3e0a705efb308f96` |
+
+- 1.7.15 的两处入口修复保留；本包修正反馈中的两个问题。侧栏选择设置时，侧栏关闭与设置页从右侧推入同时发生，不再等侧栏关闭后直接把设置页放到原位。新建任务窗口改为透明背景，先完成一帧布局再启动面板入场，避免首帧闪烁。
+- 侧栏选择在 50ms 和 120ms 的连续截图均能看到设置页从右侧推进；新建任务在 50ms、120ms、200ms 的连续截图依次为任务页、面板入场、键盘跟随，没有整屏黑帧或白帧。证据在归档目录 `evidence/new-task-*.png` 和 `evidence/drawer-settings-*.png`。
+- 版本沿用原 v2 调试签名。在独立 `emulator-5556` 从 1.7.15（48）覆盖安装到 49，`firstInstallTime` 保持 `2026-11-26 10:18:23`，原有测试任务仍在。
+
+## 新建任务布局与设置父子页转场 · 1.7.15（48）
+> 已被 1.7.16（49）取代；保留该版本用于回看入口布局修复。
+
+| 平台 | 可安装文件 | SHA-256 |
+| --- | --- | --- |
+| Android 1.7.15（48），`com.qinghui.tasks.trial` | `<artifact-root>/android/artifacts/qinghui/1.7.15-48/清辉清单试用-1.7.15-48.apk` | `abedb1a553a16392772e6003931e74550f1abb9f1678714317e68819261ebc72` |
+
+- 共享文档提交 `9081b97`。Android `codex/newtask-transition-android` 代码提交 `962dfc1`、版本提交 `发布：1.7.15`；HarmonyOS `codex/newtask-transition-harmony` 代码提交 `e3d2336`、文档 `3de0fd6`。鸿蒙 HAP 重装沿用 0.3.15（20）调试签名包。
+- Android 1.7.15（48）试用包沿用 v2 调试签名，证书 SHA-256 为 `b07fd47119b5d7982fe100e34606fe5c14f42b7c3d90e6f186d86e12c2236924`。在独立 `emulator-5556` 从 1.7.12（45）覆盖安装，版本码升至 48，`firstInstallTime` 保持 `2026-11-26 10:18:23`，原有合成任务仍在。
+- 试用包从「今天」主加号进入任务编辑页创建态，标题、描述、清单、优先级、日期和标签工具与编辑页一致，三点保持在顶部工具行；设置 → 外部日历订阅的推入中间帧能看见左侧设置页，父页向左退让约四分之一屏，子页背景不再覆盖父页。证据在归档目录的 `evidence/`。
+- HarmonyOS 0.3.15（20）在独立 `127.0.0.1:5555` 从主加号进入 `TaskEditorPage` 创建态，标题为 `HarmonyTest`，保存后回到今天并显示新任务。设置 → 外部日历订阅的系统推入帧保留设置页；鸿蒙本批没有改动转场实现。
+- Android 执行 151 项 JVM 单测、5 项 `SettingsPageMotionTest`、Debug 构建、AndroidTest APK 和 Lint；`SettingsPageMotionTest` 新增断言确认子页推入时父页仍被绘制。HarmonyOS 执行 327 项 Hypium、HAP 构建、签名验签和安装启动。共享 6 项交互基础测试、19 项 `test_ui_*` 检查，以及双端 38 个场景、8 个补充入口和 48 项生产动作核对通过。
+- 本批未做 Android 实体机、HarmonyOS 真机和 200% 字号设备验收；上述结论仅覆盖独立模拟器上的本批主要操作。
+
 ## 设置、详情与外部日历来源色 · 0.3.15（20）与 1.7.14（47）
 
 | 平台 | 可安装文件 | SHA-256 |

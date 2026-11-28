@@ -135,7 +135,9 @@ internal fun QhTaskDetailSheet(
     Dialog(onDismissRequest = onBack,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val reveal = remember { Animatable(0f) }
-        LaunchedEffect(closing) {
+        var laidOut by remember { mutableStateOf(false) }
+        LaunchedEffect(closing, laidOut) {
+            if (!laidOut) return@LaunchedEffect
             reveal.animateTo(if (closing) 0f else 1f, tween(QhMotion.Sheet, easing = FastOutSlowInEasing))
             if (closing) latestClosed()
         }
@@ -156,7 +158,7 @@ internal fun QhTaskDetailSheet(
             lightStatus = qhContrastRatio(Color.Black, backdrop) > qhContrastRatio(Color.White, backdrop),
             lightNavigation = qhContrastRatio(Color.Black, color) > qhContrastRatio(Color.White, color),
         )
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().onGloballyPositioned { if (!laidOut) laidOut = true }) {
             Box(Modifier.matchParentSize()
                 .drawBehind {
                     drawRect(Color.Black.copy(alpha = QhInteractionRules.taskDetailScrimAlpha(reveal.value, progress)))
