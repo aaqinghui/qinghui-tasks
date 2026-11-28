@@ -156,6 +156,7 @@ export struct QhIconButton {
   @Param dark: boolean = false;
   @Param palette: string | undefined = undefined;
   @Param active: boolean = false;
+  @Param forcePressed: boolean = false;
   @Param isEnabled: boolean = true;
   @Param iconColor: string = '';
   @Param buttonSize: number = QhControl.minTouch;
@@ -178,12 +179,12 @@ export struct QhIconButton {
     .height(Math.max(this.buttonSize, QhControl.minTouch))
     .borderRadius(qhRole(this.scope(), 'icon').radius)
     .focusBox({ strokeWidth: LengthMetrics.vp(QhBorder.focus), strokeColor: ColorMetrics.resourceColor(qhRoleColors(this.dark, this.scope(), 'icon').primary) })
-    .backgroundColor(this.pressed
+    .backgroundColor(this.forcePressed
       ? qhRoleColors(this.dark, this.scope(), 'icon', this.palette).primarySoft : qhRoleColors(this.dark, this.scope(), 'icon', this.palette).transparent)
     .opacity(this.isEnabled ? 1 : QhOpacity.disabled)
     .scale({
-      x: this.pressed ? QhMotion.iconPressedScale : 1,
-      y: this.pressed ? QhMotion.iconPressedScale : 1
+      x: this.pressed || this.forcePressed ? QhMotion.iconPressedScale : 1,
+      y: this.pressed || this.forcePressed ? QhMotion.iconPressedScale : 1
     })
     .animation({ duration: QhMotion.pressMs })
     .onTouch((event: TouchEvent) => {
