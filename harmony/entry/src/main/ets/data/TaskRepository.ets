@@ -1016,6 +1016,7 @@ export class TaskRepository {
       archived: project.archived
     };
     await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
+      const pending = await OrganizerStore.hasPending(transaction, OrganizerKind.project, project.id);
       if (version > 0) {
         await OrganizerStore.applyRemote(transaction, {
           revision: revision,
@@ -1030,12 +1031,14 @@ export class TaskRepository {
             project.updatedAt]);
       }
       // A metadata refresh without an organizer version still preserves an unversioned local colour.
-      if (validProjectColor(remoteColor)) {
+      if (!pending && validProjectColor(remoteColor)) {
         await transaction.execute('UPDATE projects SET color = ? WHERE id = ? AND color_custom = 0',
           [remoteColor, project.id]);
       }
-      await transaction.execute('UPDATE projects SET archived = ? WHERE id = ? AND ? <> ?',
-        [project.archived ? 1 : 0, project.id, project.id, DEFAULT_PROJECT_ID]);
+      if (!pending) {
+        await transaction.execute('UPDATE projects SET archived = ? WHERE id = ? AND ? <> ?',
+          [project.archived ? 1 : 0, project.id, project.id, DEFAULT_PROJECT_ID]);
+      }
     });
   }
 

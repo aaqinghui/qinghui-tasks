@@ -2,7 +2,7 @@ import { cloneTask } from './TaskLogic';
 import { canonicalBoardColumn } from './TaskBoardLogic';
 import { isValidIsoDate } from './RepeatProjection';
 import { ChecklistItem, decodeChecklistItems, decodeReminderTimes, encodeChecklistItems, encodeReminderTimes } from './TaskJson';
-import { normalizeTaskSortOrder, Task, TaskCategory, TaskTag } from './TaskModels';
+import { DEFAULT_PROJECT_COLOR, normalizeTaskSortOrder, Task, TaskCategory, TaskProject, TaskTag } from './TaskModels';
 import {
   ChecklistApiJson,
   MetadataCategoryJson,
@@ -282,6 +282,21 @@ export function remoteCategory(category: MetadataCategoryJson): TaskCategory | u
   );
   result.deletedAt = cleanNumber(category.deletedAt, 0);
   return result;
+}
+
+export function remoteProject(row: MetadataProjectJson): TaskProject | undefined {
+  const id = cleanString(row.id, '').trim();
+  const name = cleanString(row.name, '').trim();
+  if (id.length === 0 || name.length === 0) {
+    return undefined;
+  }
+  return new TaskProject(
+    id,
+    name,
+    row.archived === true,
+    cleanNumber(row.modifiedAt, 0),
+    cleanString(row.color, DEFAULT_PROJECT_COLOR)
+  );
 }
 
 export function filterFromRemote(filter: SavedFilterJson): SavedTaskFilter | undefined {

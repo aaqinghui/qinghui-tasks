@@ -110,6 +110,8 @@ organizer 的 `tag` 数据增加可选 `deleted` 布尔值：
   HarmonyOS Hypium 与 HAP 构建通过。
 - 待完成：部署同一服务端版本到实际测试服务器，并用 Android/HarmonyOS 两端的
   同一账号完成分类、归档和标签删除的设备端到端验收；真实 S3 服务仍需单独联调。
+- 2026-11-29 审查后再修：HarmonyOS metadata 合并保留服务端清单颜色；本地项目有
+  待同步 mutation 时，metadata 不覆盖归档/颜色展示状态。
 
 ### 服务端
 

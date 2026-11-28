@@ -103,6 +103,8 @@ push 成功后会立即采用响应 revision 推进本地游标，避免下一�
 清单 `ProjectOrganizerData` 可携带 `name`、`color` 和 `archived`。归档/恢复、改名和
 改色都通过同一项目快照写入；旧客户端只发送名称时，服务端保留颜色和归档状态。
 `upsertSyncProject` 与 `OrganizerStore.writeMetadata` 把回执状态写回本地 `projects` 表。
+metadata 构造项目时直接保留 `color`，不能使用默认色回填服务端颜色。若本地项目仍有
+待同步 organizer mutation，metadata 的颜色和归档只作为冲突快照保存，不覆盖本地展示状态。
 
 ## 6. 冲突
 

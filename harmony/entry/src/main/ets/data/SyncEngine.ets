@@ -44,6 +44,7 @@ import {
   filterFromRemote,
   filterToRemote,
   remoteCategory,
+  remoteProject,
   taskFromApiJson,
   taskToApiJson
 } from './TaskHttpMapper';
@@ -1090,17 +1091,10 @@ export class SyncEngine {
     const revision = finiteRevision(metadata.revision);
     for (let projectIndex = 0; projectIndex < projects.length; projectIndex += 1) {
       const row = projects[projectIndex];
-      const id = typeof row.id === 'string' ? row.id : '';
-      const name = typeof row.name === 'string' ? row.name.trim() : '';
-      if (id.length === 0 || name.length === 0) {
+      const project = remoteProject(row);
+      if (project === undefined) {
         continue;
       }
-      const project = new TaskProject(
-        id,
-        name,
-        row.archived === true,
-        typeof row.modifiedAt === 'number' ? row.modifiedAt : 0
-      );
       await this.repository.upsertSyncProject(project, finiteRevision(row.version), revision, row.color ?? '');
       const tags: MetadataTagJson[] = Array.isArray(row.tags) ? row.tags : [];
       for (const tag of tags) {
@@ -1108,7 +1102,7 @@ export class SyncEngine {
           typeof tag.name !== 'string' || tag.name.trim().length === 0) {
           continue;
         }
-        await this.repository.upsertSyncTag(new TaskTag(tag.id, id, tag.name.trim(), tag.color ?? ''),
+        await this.repository.upsertSyncTag(new TaskTag(tag.id, project.id, tag.name.trim(), tag.color ?? ''),
           finiteRevision(tag.version), revision, finiteRevision(tag.modifiedAt));
       }
     }

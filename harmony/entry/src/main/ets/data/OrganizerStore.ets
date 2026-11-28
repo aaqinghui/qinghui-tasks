@@ -243,6 +243,11 @@ export class OrganizerStore {
     return true;
   }
 
+  static async hasPending(transaction: relationalStore.Transaction, kind: string, id: string): Promise<boolean> {
+    const row = await find(transaction, kind, id);
+    return row !== undefined && row.mutationId.length > 0;
+  }
+
   static async prepare(
     transaction: relationalStore.Transaction,
     kind: string,

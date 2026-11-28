@@ -9,6 +9,7 @@ import { SavedTaskFilter, TaskFilterCriteria, TaskFilterDateScope } from '../mai
 import {
   filterFromRemote,
   filterToRemote,
+  remoteProject,
   remoteTagList,
   taskFromApiJson,
   taskToApiJson
@@ -196,6 +197,21 @@ export default function taskHttpMapperTest() {
       expect(restored === undefined ? false : restored.deleted).assertTrue();
       const malformed: SavedFilterJson = { id: '', name: '' };
       expect(filterFromRemote(malformed) === undefined).assertTrue();
+    });
+
+    it('keepsProjectColorAndArchiveFromMetadata', 0, () => {
+      const project = remoteProject({
+        id: 'project-color',
+        name: '自定义清单',
+        color: '#123456',
+        archived: true,
+        modifiedAt: 1700000000000,
+        version: 4
+      });
+      expect(project === undefined ? '' : project.color).assertEqual('#123456');
+      expect(project === undefined ? false : project.archived).assertTrue();
+      expect(project === undefined ? -1 : project.updatedAt).assertEqual(1700000000000);
+      expect(remoteProject({ id: '', name: '无效' }) === undefined).assertTrue();
     });
   });
 }
