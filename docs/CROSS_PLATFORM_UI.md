@@ -96,11 +96,11 @@ docs/
 | --- | --- | --- |
 | `QhButton` | default/pressed/disabled/loading | 主按钮、次按钮、文字按钮、危险按钮 |
 | `QhIconButton` | default/pressed/disabled | 最小触控区 48 |
-| `QhSettingsSectionTitle` / `QhSettingsSurface` / `QhSettingsActionRow` / `QhSettingsChoiceGrid` | default/pressed/disabled/currentValue/selected | 设置分区、设置卡、入口行和等权选项；入口列数由共享交互规则计算，等权选项统一 36 可见高与 48 触控高 |
+| `QhSettingsSectionTitle` / `QhSettingsSurface` / `QhSettingsActionRow` / `QhSettingsChoiceGrid` | default/pressed/disabled/currentValue/selected | 设置分区、设置卡、入口行和等权选项；入口列数由共享交互规则计算，等权选项的可见表面与触控区统一为 48 |
 | `QhCheckbox` | unchecked/checked/indeterminate/disabled | 圆形任务完成框，禁止矩形 ripple |
 | `QhSwitch` | on/off/disabled | 设置页使用 |
 | `QhChip` | default/selected/pressed | 筛选、分类、优先级、单选和前置色样；单选未选项透明 |
-| `QhTextField` | default/focused/error/disabled/in-field-label | 自绘容器，内部使用平台文本输入；设置与同步字段把标签放进容器 |
+| `QhTextField` | default/focused/error/disabled/in-field-label | 自绘容器，内部使用平台文本输入；空值标签以正文大小居中，聚焦或有值后上浮，最小高度 56 |
 | `QhSheet` | opening/open/closing | 底部快速录入和筛选面板 |
 | `QhDialog` / `QhFormHost` / `QhContentDialog` | waiting/open/submitting/confirm/danger | 表单、只读详情、选择与确认；没有次动作时省略按钮，不渲染空位 |
 | `QhMenu` | action/choice/submenu/disabled | 在触发按钮旁展示短菜单，读出当前值 |
