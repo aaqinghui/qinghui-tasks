@@ -118,7 +118,9 @@ Form Kit 约束见 `FORM_KIT.md`。
 
 `TaskQuickAddSheet` 用有效值 chip 回显日期、时间、提醒、优先级、清单和标签。
 每个 chip 可单独编辑或清除。清除只建立本页抑制状态，不改写原始标题；保存时写
-净标题、排期、提醒、清单、标签和优先级。
+净标题、排期、提醒、清单、标签和优先级。主加号、矩阵/日历新建、桌面快捷入口和
+应用「新任务」不再打开该面板，而是进入 `TaskEditorPage` 创建态；快速捕获只保留给
+外部分享等带原文的入口。
 
 外部分享由 `ShareReceiverAbility`（`type: "share"` 的
 `ShareExtensionAbility`）接收，声明 `general.text`、`general.hyperlink` 和
@@ -130,6 +132,10 @@ Form Kit 约束见 `FORM_KIT.md`。
 ## 5. 任务编辑 Sheet
 
 `TaskEditorPage` 管理阅读、编辑与字段草稿。`QhTaskDetailSheet` 用实际正文、页头和工具栏高度算出起始位置；长内容为阅读留出展开空间。拖动中直接更新面板位置，释放后吸附。全屏阅读时正文滚动，到顶后可拖回。
+
+新建任务以 `draftTask` 和 `requiresDiscard=false` 进入同一页面，采用内容长高的草稿面板，
+复用编辑页的页头、标题、描述、属性工具和保存动作；空标题关闭不要求确认，开始输入后
+按编辑页的脏检查处理。
 
 标题和描述持续挂载 `QhCaretDocument`。进入编辑时原生输入控件保留光标，面板依窗口可用高度和系统键盘事件展开。日期、待办、标签从工具栏进入；清单、优先级和更多属性在各自入口修改。保存动作服从当前布局的操作栏位置。
 

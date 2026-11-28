@@ -899,11 +899,7 @@ struct Index {
     const shared = ShareLaunchIntents.takeNext();
     if (shared !== undefined) {
       this.headerMenuOpen = false;
-      this.quickAddInitialTitle = shared.title;
-      this.quickAddInitialNote = shared.note;
-      this.quickAddInitialDate = todayIso();
-      this.quickAddInitialTime = '';
-      this.setQuickAddOpen(true);
+      this.openQuickCapture(todayIso(), '', shared.title, shared.note);
       return;
     }
     const taskKey = ReminderLaunchIntents.takeTaskKey();
@@ -926,7 +922,7 @@ struct Index {
     if (target.action === 'task' && target.taskId.length > 0) {
       this.openEditorById(target.taskKey());
     } else if (target.action === 'quick_add') {
-      this.openQuickAdd(todayIso());
+      this.openNewTaskEditor(todayIso());
     }
   }
 
@@ -1943,6 +1939,13 @@ struct Index {
     this.editorOpen = true;
   }
 
+  private openNewTaskEditor(date: string, time: string = ''): void {
+    this.openEditorDraft(
+      makeNewTask('', '', this.quickAddProjectId(), 'life', date, time, TaskPriority.none),
+      false
+    );
+  }
+
   private openCalendarSlotEditor(date: string, time: string): void {
     this.openEditorDraft(makeNewTask('', '', 'inbox', 'life', date, time, TaskPriority.none), false);
   }
@@ -1968,11 +1971,11 @@ struct Index {
     this.consumePendingLaunches();
   }
 
-  private openQuickAdd(date: string, time: string = ''): void {
+  private openQuickCapture(date: string, time: string = '', title: string = '', note: string = ''): void {
     this.quickAddInitialDate = date;
     this.quickAddInitialTime = time;
-    this.quickAddInitialTitle = '';
-    this.quickAddInitialNote = '';
+    this.quickAddInitialTitle = title;
+    this.quickAddInitialNote = note;
     this.setQuickAddOpen(true);
   }
 
@@ -2497,7 +2500,7 @@ struct Index {
           this.taskListContent()
         }
         if (this.showingBoard() && !this.boardOverlayOpen) {
-          QhFloatingActionButton({ page: 'work', dark: this.dark, onTap: () => { this.openQuickAdd(todayIso()); } })
+          QhFloatingActionButton({ page: 'work', dark: this.dark, onTap: () => { this.openNewTaskEditor(todayIso()); } })
             .margin({ right: QhSpacing.md, bottom: QhSpacing.md })
         }
       }
@@ -2594,7 +2597,7 @@ struct Index {
           page: this.taskAppearancePage(),
           dark: this.dark,
           onTap: () => {
-            this.openQuickAdd(todayIso());
+            this.openNewTaskEditor(todayIso());
           }
         })
           .margin({ right: QhSpacing.md, bottom: QhSpacing.md })
@@ -2616,7 +2619,7 @@ struct Index {
         this.openEditor(task);
       },
       onAddTask: () => {
-        this.openQuickAdd(todayIso());
+        this.openNewTaskEditor(todayIso());
       }
     })
   }
@@ -2682,7 +2685,7 @@ struct Index {
           this.openCalendarMonth(month);
         },
         onAddTask: (date: string, time: string) => {
-          this.openQuickAdd(date, time);
+          this.openNewTaskEditor(date, time);
         },
         onAddSlot: (date: string, time: string) => {
           this.openCalendarSlotEditor(date, time);
