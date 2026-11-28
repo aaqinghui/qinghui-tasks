@@ -249,7 +249,11 @@ func (m *Manager) Occurrences(workspaceID string, from, to time.Time) ([]Occurre
 			SourceName:     event.SourceName,
 		})
 	}
-	return Expand(converted, from, to), nil
+	occurrences := Expand(converted, from, to)
+	if occurrences == nil {
+		occurrences = []Occurrence{}
+	}
+	return occurrences, nil
 }
 
 func stableID(prefix string, parts ...string) string {

@@ -46,6 +46,110 @@ func TestMySQLDSNRejectsInvalidURL(t *testing.T) {
 	}
 }
 
+func TestProjectReceiptsUpgradeFromV4(t *testing.T) {
+	db, err := Open("sqlite://" + filepath.Join(t.TempDir(), "v4.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	if err := db.AutoMigrate(&Project{}, &SchemaMigration{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&SchemaMigration{Version: 4, AppliedAt: "2026-11-16T00:00:00Z"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	old := Project{ID: "old-list", WorkspaceID: "space", Name: "旧清单", Version: 7, SortOrder: 2048}
+	if err := db.Create(&old).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	receipt := ProjectWriteReceipt{
+		WorkspaceID: "space", MutationKey: "one", ProjectID: old.ID, Name: old.Name, Version: old.Version,
+	}
+	if err := db.Create(&receipt).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	var row Project
+	if err := db.Take(&row, "workspace_id = ? AND id = ?", old.WorkspaceID, old.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if row.Name != old.Name || row.Version != old.Version || row.SortOrder != old.SortOrder {
+		t.Fatalf("v4 project changed: %+v", row)
+	}
+	var kept ProjectWriteReceipt
+	if err := db.Take(&kept, "workspace_id = ? AND mutation_key = ?", receipt.WorkspaceID, receipt.MutationKey).Error; err != nil || kept.Version != receipt.Version {
+		t.Fatalf("receipt after restart = %+v, error = %v", kept, err)
+	}
+	var versions int64
+	if err := db.Model(&SchemaMigration{}).Where("version IN ?", []int{4, 5}).Count(&versions).Error; err != nil || versions != 2 {
+		t.Fatalf("migration count = %d, error = %v", versions, err)
+	}
+}
+
+func TestPlanningMigrationKeepsLegacyTasksAndTagLinks(t *testing.T) {
+	db, err := Open("sqlite://" + filepath.Join(t.TempDir(), "planning-v5.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	// Reconstruct the affected v5 tables with their original keys, indexes and associations.
+	for _, statement := range []string{
+		"DROP INDEX ux_tag_workspace_public", "ALTER TABLE tags DROP COLUMN public_id",
+		"ALTER TABLE tasks DROP COLUMN deadline_date",
+		"ALTER TABLE mutation_receipts DROP COLUMN entity_id", "ALTER TABLE mutation_receipts DROP COLUMN operation",
+		"ALTER TABLE mutation_receipts DROP COLUMN restore_intent",
+		"DROP TABLE organizer_documents", "DROP TABLE organizer_receipts",
+		"DELETE FROM schema_migrations WHERE version = 6",
+	} {
+		if err := db.Exec(statement).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, statement := range []string{
+		"INSERT INTO tags(id, workspace_id, project_id, name, created_at, updated_at) VALUES ('v5-tag', 'space', 'inbox', '旧标签', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+		"INSERT INTO tasks(id, workspace_id, project_id, title, note, all_day, created_at, updated_at, version) VALUES ('v5-task', 'space', 'inbox', '旧任务', '仍要保留', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 7)",
+		"INSERT INTO task_tags(task_id, tag_id) VALUES ('v5-task', 'v5-tag')",
+		"INSERT INTO mutation_receipts(mutation_id, workspace_id, device_id, revision, created_at) VALUES ('old-key', 'space', 'phone', 11, CURRENT_TIMESTAMP)",
+	} {
+		if err := db.Exec(statement).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i < 2; i++ {
+		if err := Migrate(db); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var task Task
+	if err := db.Preload("Tags").Take(&task, "id = ?", "v5-task").Error; err != nil {
+		t.Fatal(err)
+	}
+	if task.Version != 7 || task.DeadlineDate != nil || task.Note != "仍要保留" ||
+		len(task.Tags) != 1 || task.Tags[0].ID != "v5-tag" || task.Tags[0].PublicID != nil || task.Tags[0].Name != "旧标签" {
+		t.Fatalf("migrated task: %+v, tags: %+v", task, task.Tags)
+	}
+	var receipt MutationReceipt
+	if err := db.Take(&receipt, "mutation_id = ?", "old-key").Error; err != nil || receipt.Revision != 11 || receipt.Operation != "" {
+		t.Fatalf("migrated receipt: %+v, error: %v", receipt, err)
+	}
+}
+
 func TestMigrateUpgradesSingleColumnMetadataPrimaryKeys(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "legacy.db")
 	db, err := Open("sqlite://" + path)

@@ -72,6 +72,21 @@ func repeatJSON(raw json.RawMessage) (datatypes.JSON, error) {
 	if err := json.Unmarshal(raw, &object); err != nil {
 		return nil, fmt.Errorf("repeat must be a JSON object")
 	}
+	instances, _ := object["instances"].(map[string]any)
+	for date, instance := range instances {
+		fields, _ := instance.(map[string]any)
+		if value, present := fields["deadlineDate"]; present {
+			if !validDay(date) {
+				return nil, fmt.Errorf("invalid original date for instance deadline")
+			}
+			if value != nil {
+				deadline, ok := value.(string)
+				if !ok || !validDay(deadline) {
+					return nil, fmt.Errorf("invalid instance deadlineDate")
+				}
+			}
+		}
+	}
 	return datatypes.JSON(append([]byte(nil), raw...)), nil
 }
 
@@ -142,88 +157,6 @@ func (s *Server) validateParent(tx *gorm.DB, workspaceID, taskID string, parentI
 		current = strings.TrimSpace(*parent.ParentID)
 	}
 	return &value, nil
-}
-
-func (s *Server) resolveTags(tx *gorm.DB, workspaceID, projectID string, ids, names []string, specs []tagInput) ([]store.Tag, error) {
-	result := map[string]store.Tag{}
-	now := time.Now().UTC()
-	for _, rawID := range ids {
-		id := strings.TrimSpace(rawID)
-		if id == "" {
-			continue
-		}
-		var tag store.Tag
-		if err := tx.Where("workspace_id = ? AND id = ? AND deleted_at IS NULL", workspaceID, id).First(&tag).Error; err == nil {
-			result[tag.ID] = tag
-		}
-	}
-	findByName := func(name string) (store.Tag, bool) {
-		var tag store.Tag
-		err := tx.Where(
-			"workspace_id = ? AND project_id = ? AND LOWER(name) = ? AND deleted_at IS NULL",
-			workspaceID, projectID, strings.ToLower(name),
-		).First(&tag).Error
-		return tag, err == nil
-	}
-	for _, rawName := range names {
-		name := strings.TrimSpace(strings.TrimPrefix(rawName, "#"))
-		if name == "" {
-			continue
-		}
-		tag, found := findByName(name)
-		if !found {
-			tag = store.Tag{
-				ID: newID("tag"), WorkspaceID: workspaceID, ProjectID: projectID, Name: name,
-				Color: "#4772FA", Version: 1, CreatedAt: now, UpdatedAt: now,
-			}
-			if err := tx.Create(&tag).Error; err != nil {
-				return nil, err
-			}
-		}
-		result[tag.ID] = tag
-	}
-	for _, spec := range specs {
-		name := strings.TrimSpace(strings.TrimPrefix(spec.Name, "#"))
-		if name == "" {
-			continue
-		}
-		var tag store.Tag
-		found := false
-		if strings.TrimSpace(spec.ID) != "" {
-			if err := tx.Where("workspace_id = ? AND id = ?", workspaceID, strings.TrimSpace(spec.ID)).First(&tag).Error; err == nil {
-				found = true
-			}
-		}
-		if !found {
-			tag, found = findByName(name)
-		}
-		if !found {
-			color := strings.TrimSpace(spec.Color)
-			if color == "" {
-				color = "#4772FA"
-			}
-			id := strings.TrimSpace(spec.ID)
-			if id == "" {
-				id = newID("tag")
-			}
-			tag = store.Tag{
-				ID: id, WorkspaceID: workspaceID, ProjectID: projectID, Name: name,
-				Color: color, Version: 1, CreatedAt: now, UpdatedAt: now,
-			}
-			if err := tx.Create(&tag).Error; err != nil {
-				return nil, err
-			}
-		}
-		result[tag.ID] = tag
-	}
-	tags := make([]store.Tag, 0, len(result))
-	for _, tag := range result {
-		tags = append(tags, tag)
-	}
-	sort.Slice(tags, func(i, j int) bool {
-		return strings.ToLower(tags[i].Name) < strings.ToLower(tags[j].Name)
-	})
-	return tags, nil
 }
 
 func (s *Server) replaceChecklist(tx *gorm.DB, taskID string, items []checklistInput, now time.Time) error {
@@ -335,6 +268,10 @@ func (s *Server) createTaskTx(
 	if err != nil {
 		return store.Task{}, fmt.Errorf("invalid endTime")
 	}
+	deadlineDate, err := parseDate(payload.DeadlineDate)
+	if err != nil {
+		return store.Task{}, fmt.Errorf("invalid deadlineDate")
+	}
 	if dueDate != nil && endDate != nil && string(*endDate) < string(*dueDate) {
 		return store.Task{}, fmt.Errorf("endDate must not be before dueDate")
 	}
@@ -368,7 +305,7 @@ func (s *Server) createTaskTx(
 		KanbanColumnID: nullablePointer(payload.KanbanColumnID),
 		Title:          title, Note: payload.Note, URL: nullablePointer(payload.URL),
 		Priority: priority, Pinned: payload.Pinned, Status: status,
-		DueDate: dueDate, DueTime: dueTime, EndDate: endDate, EndTime: endTime,
+		DueDate: dueDate, DueTime: dueTime, EndDate: endDate, EndTime: endTime, DeadlineDate: deadlineDate,
 		Timezone: timezone, AllDay: allDay, SortOrder: payload.SortOrder,
 		RepeatJSON: repeat, CompletedAt: completedAt,
 		CreatedAt: now, UpdatedAt: now, Version: 1, UpdatedBy: updatedBy,
@@ -402,23 +339,15 @@ func (s *Server) createTaskTx(
 }
 
 func (s *Server) recordTaskChange(tx *gorm.DB, workspace *store.Workspace, task store.Task, operation, actorID, deviceID string) error {
-	workspace.Revision++
-	workspace.UpdatedAt = time.Now().UTC()
-	if err := tx.Model(workspace).Updates(map[string]any{
-		"revision": workspace.Revision, "updated_at": workspace.UpdatedAt,
-	}).Error; err != nil {
-		return err
-	}
 	payload, err := json.Marshal(taskMap(task))
 	if err != nil {
 		return err
 	}
-	return tx.Create(&store.SyncChange{
-		Revision: workspace.Revision, WorkspaceID: workspace.ID, EntityType: "task",
-		EntityID: task.ID, Operation: operation, PayloadJSON: payload,
+	return appendSyncChange(tx, workspace, &store.SyncChange{
+		EntityType: "task",
+		EntityID:   task.ID, Operation: operation, PayloadJSON: payload,
 		EntityVersion: task.Version, ActorID: actorID, DeviceID: deviceID,
-		CreatedAt: workspace.UpdatedAt,
-	}).Error
+	})
 }
 
 func taskMap(task store.Task) map[string]any {
@@ -451,7 +380,7 @@ func taskMap(task store.Task) map[string]any {
 	tagIDs := make([]string, 0, len(tags))
 	tagNames := make([]string, 0, len(tags))
 	for _, tag := range tags {
-		tagIDs = append(tagIDs, tag.ID)
+		tagIDs = append(tagIDs, publicTagID(tag))
 		tagNames = append(tagNames, tag.Name)
 	}
 	var repeat any
@@ -464,7 +393,7 @@ func taskMap(task store.Task) map[string]any {
 		"kanbanColumnId": ptrString(task.KanbanColumnID), "title": task.Title, "note": task.Note,
 		"url": ptrString(task.URL), "priority": task.Priority, "pinned": task.Pinned,
 		"status": task.Status, "completed": task.Status == "completed",
-		"dueDate": ptrDate(task.DueDate), "dueTime": ptrClock(task.DueTime),
+		"deadlineDate": ptrDate(task.DeadlineDate), "dueDate": ptrDate(task.DueDate), "dueTime": ptrClock(task.DueTime),
 		"endDate": ptrDate(task.EndDate), "endTime": ptrClock(task.EndTime),
 		"timezone": task.Timezone, "allDay": task.AllDay, "sortOrder": task.SortOrder,
 		"completedAt": isoPtr(task.CompletedAt), "createdAt": iso(task.CreatedAt),
@@ -488,7 +417,7 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 	actor := actorID(r)
 	device := deviceID(r)
 	var task store.Task
-	err = s.DB.Transaction(func(tx *gorm.DB) error {
+	err = s.writeInWorkspace(&workspace, func(tx *gorm.DB) error {
 		if key := strings.TrimSpace(r.Header.Get("Idempotency-Key")); key != "" {
 			payload.ID = idempotentTaskID(workspace.ID, key)
 			existing, findErr := s.loadTask(tx, payload.ID, false)
@@ -628,7 +557,7 @@ func (s *Server) patchTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var task store.Task
-	err = s.DB.Transaction(func(tx *gorm.DB) error {
+	err = s.writeInWorkspace(&workspace, func(tx *gorm.DB) error {
 		existing, loadErr := s.loadTask(tx.Where("workspace_id = ?", workspace.ID), id, false)
 		if loadErr != nil {
 			return loadErr
@@ -742,6 +671,13 @@ func (s *Server) updateTaskTx(
 	if hasField(fields, "pinned") && payload.Pinned != nil {
 		task.Pinned = *payload.Pinned
 	}
+	if hasField(fields, "deadlineDate") {
+		parsed, err := parseDate(payload.DeadlineDate)
+		if err != nil {
+			return store.Task{}, fmt.Errorf("invalid deadlineDate")
+		}
+		task.DeadlineDate = parsed
+	}
 	if hasField(fields, "dueDate") {
 		parsed, err := parseDate(payload.DueDate)
 		if err != nil {
@@ -783,7 +719,11 @@ func (s *Server) updateTaskTx(
 		task.SortOrder = *payload.SortOrder
 	}
 	if hasField(fields, "repeat") {
-		repeat, err := repeatJSON(payload.Repeat)
+		raw := payload.Repeat
+		if !hasField(fields, "deadlineDate") {
+			raw = keepLegacyInstanceDeadlines(task.RepeatJSON, raw)
+		}
+		repeat, err := repeatJSON(raw)
 		if err != nil {
 			return store.Task{}, err
 		}
@@ -805,7 +745,13 @@ func (s *Server) updateTaskTx(
 		}
 		task.Status = status
 		if status == "completed" {
-			if task.CompletedAt == nil {
+			if payload.CompletedAt != nil && *payload.CompletedAt != "" {
+				stamp, err := time.Parse(time.RFC3339, *payload.CompletedAt)
+				if err != nil {
+					return store.Task{}, fmt.Errorf("invalid completedAt")
+				}
+				task.CompletedAt = &stamp
+			} else if task.CompletedAt == nil {
 				task.CompletedAt = &now
 			}
 		} else {
@@ -823,7 +769,7 @@ func (s *Server) updateTaskTx(
 		"parent_id": task.ParentID, "project_id": task.ProjectID, "category_id": task.CategoryID,
 		"kanban_column_id": task.KanbanColumnID, "title": task.Title, "note": task.Note,
 		"url": task.URL, "priority": task.Priority, "pinned": task.Pinned, "status": task.Status,
-		"due_date": task.DueDate, "due_time": task.DueTime, "end_date": task.EndDate,
+		"deadline_date": task.DeadlineDate, "due_date": task.DueDate, "due_time": task.DueTime, "end_date": task.EndDate,
 		"end_time": task.EndTime, "timezone": task.Timezone, "all_day": task.AllDay,
 		"sort_order": task.SortOrder, "repeat_json": task.RepeatJSON,
 		"completed_at": task.CompletedAt, "updated_at": task.UpdatedAt, "updated_by": task.UpdatedBy,
@@ -850,7 +796,7 @@ func (s *Server) updateTaskTx(
 			ids = *payload.TagIDs
 		} else {
 			for _, tag := range task.Tags {
-				ids = append(ids, tag.ID)
+				ids = append(ids, publicTagID(tag))
 			}
 		}
 		if payload.TagNames != nil {
@@ -893,7 +839,7 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var task store.Task
-	err = s.DB.Transaction(func(tx *gorm.DB) error {
+	err = s.writeInWorkspace(&workspace, func(tx *gorm.DB) error {
 		existing, loadErr := s.loadTask(tx.Where("workspace_id = ?", workspace.ID), id, false)
 		if loadErr != nil {
 			return loadErr
@@ -946,7 +892,7 @@ func (s *Server) moveTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var task store.Task
-	err = s.DB.Transaction(func(tx *gorm.DB) error {
+	err = s.writeInWorkspace(&workspace, func(tx *gorm.DB) error {
 		existing, loadErr := s.loadTask(tx.Where("workspace_id = ?", workspace.ID), id, false)
 		if loadErr != nil {
 			return loadErr
@@ -984,7 +930,7 @@ func (s *Server) deleteTask(w http.ResponseWriter, r *http.Request) {
 	if raw := strings.TrimSpace(r.URL.Query().Get("version")); raw != "" {
 		expectedVersion, _ = strconv.ParseInt(raw, 10, 64)
 	}
-	err = s.DB.Transaction(func(tx *gorm.DB) error {
+	err = s.writeInWorkspace(&workspace, func(tx *gorm.DB) error {
 		task, loadErr := s.loadTask(tx.Where("workspace_id = ?", workspace.ID), id, false)
 		if loadErr != nil {
 			return loadErr

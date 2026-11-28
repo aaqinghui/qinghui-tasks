@@ -179,8 +179,9 @@ type KanbanColumn struct {
 func (KanbanColumn) TableName() string { return "kanban_columns" }
 
 type Tag struct {
+	PublicID    *string    `gorm:"size:64;uniqueIndex:ux_tag_workspace_public,priority:2"`
 	ID          string     `gorm:"primaryKey;size:64"`
-	WorkspaceID string     `gorm:"size:64;not null;index"`
+	WorkspaceID string     `gorm:"size:64;not null;index;uniqueIndex:ux_tag_workspace_public,priority:1"`
 	ProjectID   string     `gorm:"size:64;not null;index"`
 	Name        string     `gorm:"size:120;not null"`
 	Color       string     `gorm:"size:16;not null;default:'#4772FA'"`
@@ -203,6 +204,7 @@ type Task struct {
 	Priority       string         `gorm:"size:16;not null;default:'none'"`
 	Pinned         bool           `gorm:"not null;default:false"`
 	Status         string         `gorm:"size:16;not null;default:'open'"`
+	DeadlineDate   *DateString    `gorm:"type:date"`
 	DueDate        *DateString    `gorm:"type:date"`
 	DueTime        *ClockString   `gorm:"type:varchar(8)"`
 	EndDate        *DateString    `gorm:"type:date"`
@@ -259,11 +261,46 @@ type SyncChange struct {
 }
 
 type MutationReceipt struct {
-	MutationID  string    `gorm:"primaryKey;size:128"`
-	WorkspaceID string    `gorm:"size:64;not null;index"`
-	DeviceID    string    `gorm:"size:64;not null"`
-	Revision    int64     `gorm:"not null"`
-	CreatedAt   time.Time `gorm:"not null"`
+	RestoreIntent string    `gorm:"size:64"`
+	EntityID      string    `gorm:"size:64"`
+	Operation     string    `gorm:"size:16"`
+	MutationID    string    `gorm:"primaryKey;size:128"`
+	WorkspaceID   string    `gorm:"size:64;not null;index"`
+	DeviceID      string    `gorm:"size:64;not null"`
+	Revision      int64     `gorm:"not null"`
+	CreatedAt     time.Time `gorm:"not null"`
+}
+
+// Project writes keep the original reply even after a later rename.
+type ProjectWriteReceipt struct {
+	WorkspaceID     string    `gorm:"primaryKey;size:64"`
+	MutationKey     string    `gorm:"primaryKey;size:64"`
+	ProjectID       string    `gorm:"size:64;not null"`
+	Name            string    `gorm:"size:120;not null"`
+	BaseVersion     int64     `gorm:"not null"`
+	ClientUpdatedAt int64     `gorm:"not null"`
+	Version         int64     `gorm:"not null"`
+	ModifiedAt      int64     `gorm:"not null"`
+	Revision        int64     `gorm:"not null"`
+	CreatedAt       time.Time `gorm:"not null"`
+}
+
+// OrganizerDocument stores the editable, versioned snapshot of one day plan or template.
+type OrganizerDocument struct {
+	WorkspaceID string         `gorm:"primaryKey;size:64;not null"`
+	Kind        string         `gorm:"primaryKey;size:24;not null"`
+	ID          string         `gorm:"primaryKey;size:64;not null"`
+	Data        datatypes.JSON `gorm:"type:json;not null"`
+	Version     int64          `gorm:"not null"`
+	UpdatedAt   time.Time      `gorm:"not null"`
+}
+
+// The original result survives later changes and process restarts.
+type OrganizerReceipt struct {
+	WorkspaceID string         `gorm:"primaryKey;size:64;not null"`
+	MutationKey string         `gorm:"primaryKey;size:64;not null"`
+	IntentHash  string         `gorm:"size:64;not null"`
+	Result      datatypes.JSON `gorm:"type:json;not null"`
 }
 
 type SchemaMigration struct {

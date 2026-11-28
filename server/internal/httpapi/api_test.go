@@ -788,6 +788,12 @@ END:VCALENDAR
 	server, cleanup := newTestAPI(t)
 	defer cleanup()
 	client := server.Client()
+	emptyStatus, emptyBody, emptyRaw := requestJSON(t, client, http.MethodGet,
+		server.URL+"/v1/external-events?from=2026-11-01&to=2026-11-02", nil, nil)
+	empty, isArray := emptyBody["events"].([]any)
+	if emptyStatus != http.StatusOK || !isArray || len(empty) != 0 {
+		t.Fatalf("empty external window must be an array: %d %s", emptyStatus, emptyRaw)
+	}
 	status, body, raw := requestJSON(t, client, http.MethodPost, server.URL+"/v1/external-calendars", map[string]any{
 		"kind": "ics", "name": "测试订阅", "url": icsServer.URL, "color": "#336699",
 	}, nil)

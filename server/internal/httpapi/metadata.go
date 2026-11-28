@@ -40,7 +40,8 @@ func (s *Server) metadataPayload(tx *gorm.DB, workspace store.Workspace) (map[st
 	tagsByProject := map[string][]map[string]any{}
 	for _, tag := range tags {
 		tagsByProject[tag.ProjectID] = append(tagsByProject[tag.ProjectID], map[string]any{
-			"id": tag.ID, "name": tag.Name, "color": tag.Color,
+			"id": publicTagID(tag), "name": tag.Name, "color": tag.Color,
+			"version": tag.Version, "modifiedAt": millis(tag.UpdatedAt),
 		})
 	}
 	projectItems := make([]map[string]any, 0, len(projects))
@@ -57,16 +58,23 @@ func (s *Server) metadataPayload(tx *gorm.DB, workspace store.Workspace) (map[st
 		})
 	}
 	var categories []store.Category
-	if err := tx.Where("workspace_id = ? AND deleted_at IS NULL", workspace.ID).
+	if err := tx.Where("workspace_id = ?", workspace.ID).
 		Order("sort_order").Order("name").Find(&categories).Error; err != nil {
 		return nil, err
 	}
 	categoryItems := make([]map[string]any, 0, len(categories))
+	removedCategories := make([]map[string]any, 0)
 	for _, category := range categories {
-		categoryItems = append(categoryItems, map[string]any{
-			"id": category.ID, "name": category.Name, "color": category.Color,
-			"icon": category.Icon, "updatedAt": millis(category.UpdatedAt), "version": category.Version,
-		})
+		item := map[string]any{
+			"id": category.ID, "name": category.Name, "color": category.Color, "icon": category.Icon,
+			"updatedAt": millis(category.UpdatedAt), "version": category.Version,
+		}
+		if category.DeletedAt != nil {
+			item["deletedAt"] = millis(*category.DeletedAt)
+			removedCategories = append(removedCategories, item)
+		} else {
+			categoryItems = append(categoryItems, item)
+		}
 	}
 	var folders []store.ProjectFolder
 	if err := tx.Where("workspace_id = ? AND deleted_at IS NULL", workspace.ID).
@@ -81,22 +89,9 @@ func (s *Server) metadataPayload(tx *gorm.DB, workspace store.Workspace) (map[st
 			"collapsed": folder.Collapsed, "version": folder.Version,
 		})
 	}
-	var columns []store.KanbanColumn
-	if err := tx.Where("workspace_id = ? AND deleted_at IS NULL", workspace.ID).
-		Order("sort_order").Order("name").Find(&columns).Error; err != nil {
+	columnItems, err := metadataBoardColumns(tx, workspace.ID)
+	if err != nil {
 		return nil, err
-	}
-	columnItems := make([]map[string]any, 0, len(columns))
-	for _, column := range columns {
-		id := column.ID
-		if index := strings.LastIndex(id, "__"); index >= 0 {
-			id = id[index+2:]
-		}
-		columnItems = append(columnItems, map[string]any{
-			"id": id, "projectId": column.ProjectID, "name": column.Name,
-			"color": column.Color, "icon": column.Icon, "isFixed": column.IsFixed,
-			"sort": column.SortOrder,
-		})
 	}
 	var filters []store.SavedFilter
 	if err := tx.Where("workspace_id = ? AND deleted_at IS NULL", workspace.ID).
@@ -113,7 +108,7 @@ func (s *Server) metadataPayload(tx *gorm.DB, workspace store.Workspace) (map[st
 		})
 	}
 	return map[string]any{
-		"revision": workspace.Revision, "projects": projectItems, "categories": categoryItems,
+		"revision": workspace.Revision, "projects": projectItems, "categories": categoryItems, "categoryTombstones": removedCategories, "categoryWrites": true,
 		"folders": folderItems, "kanbanStatuses": columnItems, "filters": filterItems,
 	}, nil
 }
@@ -203,13 +198,7 @@ func (s *Server) syncFilters(w http.ResponseWriter, r *http.Request) {
 			changed = true
 		}
 		if changed {
-			workspace.Revision++
-			workspace.UpdatedAt = time.Now().UTC()
-			if err := tx.Model(&workspace).Updates(map[string]any{
-				"revision": workspace.Revision, "updated_at": workspace.UpdatedAt,
-			}).Error; err != nil {
-				return err
-			}
+			return advanceWorkspaceRevision(tx, &workspace)
 		}
 		return nil
 	})
