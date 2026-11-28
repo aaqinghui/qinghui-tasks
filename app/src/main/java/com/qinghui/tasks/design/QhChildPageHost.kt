@@ -12,13 +12,16 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -81,11 +84,17 @@ internal fun <T : Any> QhChildPageHost(
     val page = motion.displayed ?: return
     val currentDestination by rememberUpdatedState(destination)
     val direction = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1f else -1f
-    LaunchedEffect(destination, motion) {
-        if (destination != null) motion.settle(1f)
-        else {
+    var laidOutPage by remember { mutableStateOf<T?>(null) }
+    LaunchedEffect(destination, motion, laidOutPage) {
+        if (destination == null) {
             motion.settle(0f)
             motion.finishReturn()
+        } else if (laidOutPage == page) {
+            // The child must have one measured frame at its off-screen position before
+            // animation starts. Otherwise first composition cost consumes the leading
+            // portion of the tween and the first visible frame jumps into the transition.
+            withFrameNanos { }
+            motion.settle(1f)
         }
     }
     if (handleBack) QhPageBackGesture(motion, active = destination != null) { if (currentDestination == page) onBack() }
@@ -93,6 +102,8 @@ internal fun <T : Any> QhChildPageHost(
         val accessibility = if (destination == null) Modifier.clearAndSetSemantics { hideFromAccessibility() } else Modifier
         Box(Modifier.fillMaxSize().background(backgroundColor).graphicsLayer {
             translationX = direction * size.width * (1f - motion.progress.value)
+        }.onGloballyPositioned {
+            if (laidOutPage != page) laidOutPage = page
         }.then(accessibility)) { key(page) { content(page) } }
         if (destination == null) Box(Modifier.matchParentSize().pointerInput(Unit) { awaitCancellation() })
     }
