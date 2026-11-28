@@ -1,0 +1,8 @@
+<resources>
+    <color name="qh_platform_surface">#171B24</color>
+    <color name="qh_platform_ink">#E7EBF5</color>
+    <color name="qh_platform_muted_strong">#BCC5D5</color>
+    <color name="qh_platform_line">#2A3040</color>
+    <color name="qh_platform_accent">#DDE3FF</color>
+    <bool name="qh_platform_light_bars">false</bool>
+</resources>

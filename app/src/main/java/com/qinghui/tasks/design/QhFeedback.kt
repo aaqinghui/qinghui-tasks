@@ -1,10 +1,13 @@
 package com.qinghui.tasks.design
 
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhStyle
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,6 +19,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.qinghui.tasks.Blue
+import com.qinghui.tasks.BluePressed
 import com.qinghui.tasks.BlueSoft
 import com.qinghui.tasks.Ink
 import com.qinghui.tasks.Line
@@ -48,17 +54,19 @@ internal fun QhSheetSurface(
     showDragHandle: Boolean = true,
     content: @Composable () -> Unit,
 ) {
+    val style = qhStyle(QhRole.Sheet)
+    val radius = style.corner(QhRadius.pill)
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(topStart = QhRadius.pill, topEnd = QhRadius.pill),
-        color = QinghuiSurface,
+        shape = RoundedCornerShape(topStart = radius, topEnd = radius),
+        color = style.accent?.soft ?: QinghuiSurface,
         tonalElevation = 0.dp,
         shadowElevation = QhElevation.sheet,
     ) {
         Column(Modifier.fillMaxWidth()) {
             if (showDragHandle) {
                 Box(
-                    Modifier.fillMaxWidth().padding(top = QhSpacing.xs, bottom = 2.dp),
+                    Modifier.fillMaxWidth().padding(top = style.space(QhSpacing.xs), bottom = 2.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
@@ -82,18 +90,25 @@ internal fun QhSnackbar(
     actionLabel: String? = null,
     onAction: () -> Unit = {},
 ) {
-    val messageColor = qhReadableContentColor(QinghuiSurface, Ink)
-    val actionColor = qhReadableContentColor(BlueSoft, Ink)
+    val style = qhStyle(QhRole.Feedback)
+    val messageColor = Ink
+    val preferredAction = style.accent?.emphasis ?: BluePressed
+    val actionColor = if (qhContrastRatio(preferredAction, QinghuiSurface) >= QhMinTextContrast) {
+        preferredAction
+    } else {
+        qhReadableColor(BluePressed, QinghuiSurface, Ink)
+    }
     Surface(
         modifier = modifier.fillMaxWidth().padding(horizontal = QhSpacing.md, vertical = 10.dp),
-        shape = RoundedCornerShape(QhRadius.lg),
-        color = Ink,
+        shape = style.shape(QhRadius.lg),
+        color = QinghuiSurface,
         contentColor = messageColor,
+        border = BorderStroke(QhBorder.hairline, Line),
         tonalElevation = 0.dp,
         shadowElevation = QhElevation.sheet,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = QhSpacing.md, vertical = QhSpacing.sm),
+            modifier = Modifier.padding(horizontal = QhSpacing.md, vertical = style.space(QhSpacing.sm)),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(QhSpacing.sm),
         ) {
@@ -108,6 +123,8 @@ internal fun QhSnackbar(
                     label,
                     modifier = Modifier
                         .clip(RoundedCornerShape(QhRadius.sm))
+                        .heightIn(min = QhControl.minTouch)
+                        .wrapContentHeight()
                         .clickable(onClick = onAction)
                         .padding(horizontal = QhSpacing.xxs, vertical = 6.dp),
                     color = actionColor,
@@ -123,7 +140,7 @@ internal fun QhSnackbar(
 internal fun QhLinearProgressIndicator(
     modifier: Modifier = Modifier,
     progress: Float? = null,
-    color: Color = Blue,
+    color: Color = qhStyle(QhRole.Progress).accent?.fill ?: Blue,
 ) {
     val transition = rememberInfiniteTransition(label = "qh-linear-progress")
     val animatedFraction by transition.animateFloat(
@@ -137,14 +154,16 @@ internal fun QhLinearProgressIndicator(
     )
     val fraction = progress?.coerceIn(0f, 1f) ?: animatedFraction
     val trackColor = Line
-    Canvas(modifier.fillMaxWidth().height(4.dp)) {
+    val style = qhStyle(QhRole.Progress)
+    Canvas(modifier.fillMaxWidth().height(style.space(QhSpacing.xs))) {
         val radius = size.height / 2f
+        val cap = if (style.radius == 0.dp) StrokeCap.Butt else StrokeCap.Round
         drawLine(
             color = trackColor,
             start = androidx.compose.ui.geometry.Offset(radius, size.height / 2f),
             end = androidx.compose.ui.geometry.Offset(size.width - radius, size.height / 2f),
             strokeWidth = size.height,
-            cap = StrokeCap.Round,
+            cap = cap,
         )
         drawLine(
             color = color,
@@ -154,7 +173,7 @@ internal fun QhLinearProgressIndicator(
                 size.height / 2f,
             ),
             strokeWidth = size.height,
-            cap = StrokeCap.Round,
+            cap = cap,
         )
     }
 }
@@ -166,22 +185,22 @@ internal fun QhEmptyState(
     icon: ImageVector,
     modifier: Modifier = Modifier,
 ) {
+    val style = qhStyle(QhRole.Empty)
     Column(
-        modifier = modifier.fillMaxSize().padding(horizontal = QhSpacing.xxl),
+        modifier = modifier.fillMaxSize().padding(horizontal = style.space(QhSpacing.xxl)),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Box(
-            modifier = Modifier.size(72.dp).clip(CircleShape).background(BlueSoft),
+            modifier = Modifier.size(72.dp).clip(style.shape(36.dp)).background(style.accent?.soft ?: BlueSoft),
             contentAlignment = Alignment.Center,
         ) {
-            QhIcon(icon, contentDescription = null, tint = Blue, size = QhIconSize.xl)
+            QhIcon(icon, contentDescription = null, tint = style.accent?.emphasis ?: Blue, size = QhIconSize.xl)
         }
         Spacer(Modifier.height(QhSpacing.sm))
         Text(title, color = Ink, style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(QhSpacing.xxs))
-        Text(
-            body,
+        if (body.isNotEmpty()) Text(
+            body, modifier = Modifier.padding(top = QhSpacing.xxs),
             color = Muted,
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,

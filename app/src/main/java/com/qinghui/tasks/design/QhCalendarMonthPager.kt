@@ -32,6 +32,7 @@ import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskProject
+import com.qinghui.tasks.interaction.QhInteractionRules
 import com.qinghui.tasks.dateForCalendarMonthPage
 import com.qinghui.tasks.projectMonthTasks
 import kotlinx.coroutines.Dispatchers
@@ -150,19 +151,16 @@ internal fun QhCalendarMonthPager(
                 },
                 anchorDate = anchorDate,
                 onDateSelect = { date ->
-                    val parsed = LocalDate.parse(date)
-                    if (monthStyle == CalendarMonthStyle.Schedule &&
-                        YearMonth.from(parsed) == month
-                    ) {
-                        if (expandedDate == date) {
-                            expandedDate = null
-                        } else {
-                            if (expandedDate == null) anchorDate = date
-                            expandedDate = date
-                        }
-                    } else {
-                        expandedDate = null
-                    }
+                    val current = expandedDate.orEmpty()
+                    val next = QhInteractionRules.expandedMonthDate(
+                        month.toString(),
+                        current,
+                        date,
+                        monthStyle == CalendarMonthStyle.Schedule,
+                    )
+                    anchorDate = QhInteractionRules.monthExpansionAnchor(anchorDate.orEmpty(), current, next)
+                        .ifEmpty { null }
+                    expandedDate = next.ifEmpty { null }
                     onSelect(date)
                 },
                 dayPanel = { date ->

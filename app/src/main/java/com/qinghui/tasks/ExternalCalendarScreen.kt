@@ -1,11 +1,19 @@
 package com.qinghui.tasks
 
+import com.qinghui.tasks.design.QhInfoButton
+import com.qinghui.tasks.appearance.QhAppearanceScene
+import com.qinghui.tasks.appearance.qhOrder
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhStyle
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,6 +42,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import com.qinghui.tasks.design.QhTextButton as TextButton
 import com.qinghui.tasks.design.QhTopAppBar
+import com.qinghui.tasks.design.qhExternalColor
+import com.qinghui.tasks.interaction.QhInteractionRules
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,7 +71,11 @@ internal data class ExternalCalendarDraft(
     val password: String,
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val externalCalendarColors = listOf(
+    "#5479D4", "#61B69E", "#E26D68", "#E3A645", "#8A6FD1", "#27AE60",
+)
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun ExternalCalendarScreen(
     subscriptions: List<ExternalCalendarSubscription>,
@@ -71,14 +85,23 @@ internal fun ExternalCalendarScreen(
     onAdd: (ExternalCalendarDraft) -> Unit,
     onDelete: (ExternalCalendarSubscription) -> Unit,
     onRefresh: (ExternalCalendarSubscription) -> Unit,
-) {
+    onUpdateColor: (ExternalCalendarSubscription, String) -> Unit,
+) = QhAppearanceScene("external") {
     var showAdd by rememberSaveable { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<ExternalCalendarSubscription?>(null) }
+    var editingColor by remember { mutableStateOf<ExternalCalendarSubscription?>(null) }
+    val order = qhOrder("external", listOf("detail", "subscriptions"))
+    val card = qhStyle(QhRole.Card)
     Scaffold(
         containerColor = Canvas,
         topBar = {
             QhTopAppBar(
-                title = { Text("外部日历订阅", fontWeight = FontWeight.Bold) },
+                title = {
+                    Text(
+                        QhInteractionRules.settingsHomeLabel("externalCalendars"),
+                        fontWeight = FontWeight.Bold,
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
@@ -112,51 +135,54 @@ internal fun ExternalCalendarScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item {
-                Surface(
-                    color = BlueSoft,
-                    shape = RoundedCornerShape(18.dp),
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.CloudSync, contentDescription = null, tint = Blue)
-                            Spacer(Modifier.width(10.dp))
-                            Text("订阅由清辉服务器抓取", fontWeight = FontWeight.SemiBold)
+            for (slot in order) {
+                if (slot == "detail") {
+                    item {
+                        Surface(
+                            color = card.accent?.soft ?: Surface,
+                            shape = card.shape(18.dp),
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text("只读日历", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                                QhInfoButton(
+                                    "订阅格式",
+                                    "清辉服务器支持 ICS、WebCal 和 CalDAV。订阅的日程只在日历中显示。",
+                                )
+                            }
                         }
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            "支持公开的 ICS / WebCal 地址和通用 CalDAV。外部日程只读显示在日历中，不会混入任务、逾期或完成统计。",
-                            color = Ink,
-                            style = MaterialTheme.typography.bodySmall,
+                    }
+                } else {
+                    if (!serverConfigured) {
+                        item {
+                            Surface(
+                                color = RedSoft,
+                                shape = RoundedCornerShape(16.dp),
+                            ) {
+                                Text(
+                                    "请先在“同步与备份”中配置清辉服务器。外部日历凭据和拉取任务都由服务器统一处理。",
+                                    modifier = Modifier.padding(16.dp),
+                                    color = Ink,
+                                )
+                            }
+                        }
+                    } else if (subscriptions.isEmpty()) {
+                        item {
+                            EmptyExternalCalendars()
+                        }
+                    }
+                    items(subscriptions, key = { it.id }) { subscription ->
+                        ExternalCalendarCard(
+                            subscription = subscription,
+                            syncing = syncing,
+                            onRefresh = { onRefresh(subscription) },
+                            onEditColor = { editingColor = subscription },
+                            onDelete = { pendingDelete = subscription },
                         )
                     }
                 }
-            }
-            if (!serverConfigured) {
-                item {
-                    Surface(
-                        color = RedSoft,
-                        shape = RoundedCornerShape(16.dp),
-                    ) {
-                        Text(
-                            "请先在“同步与备份”中配置清辉服务器。外部日历凭据和拉取任务都由服务器统一处理。",
-                            modifier = Modifier.padding(16.dp),
-                            color = Ink,
-                        )
-                    }
-                }
-            } else if (subscriptions.isEmpty()) {
-                item {
-                    EmptyExternalCalendars()
-                }
-            }
-            items(subscriptions, key = { it.id }) { subscription ->
-                ExternalCalendarCard(
-                    subscription = subscription,
-                    syncing = syncing,
-                    onRefresh = { onRefresh(subscription) },
-                    onDelete = { pendingDelete = subscription },
-                )
             }
         }
     }
@@ -188,14 +214,73 @@ internal fun ExternalCalendarScreen(
             },
         )
     }
+    val colorTarget = editingColor
+    if (colorTarget != null) {
+        ExternalCalendarColorDialog(
+            subscription = colorTarget,
+            syncing = syncing,
+            onDismiss = { editingColor = null },
+            onUpdateColor = { color ->
+                editingColor = null
+                onUpdateColor(colorTarget, color)
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ExternalCalendarColorDialog(
+    subscription: ExternalCalendarSubscription,
+    syncing: Boolean,
+    onDismiss: () -> Unit,
+    onUpdateColor: (String) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("编辑日历颜色") },
+        text = {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                externalCalendarColors.forEach { color ->
+                    val selected = subscription.color.equals(color, ignoreCase = true)
+                    Box(
+                        Modifier.size(48.dp)
+                            .clickable(enabled = !syncing) { onUpdateColor(color) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            Modifier.size(44.dp).clip(CircleShape)
+                                .background(runCatching { Color(android.graphics.Color.parseColor(color)) }
+                                    .getOrDefault(Blue)),
+                        )
+                        if (selected) {
+                            Icon(
+                                Icons.Filled.Check,
+                                contentDescription = "已选择",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !syncing, onClick = onDismiss) { Text("取消") }
+        },
+    )
 }
 
 @Composable
 internal fun ExternalEventDetailDialog(
     event: ExternalEventOccurrence,
     onDismiss: () -> Unit,
-) {
+) = QhAppearanceScene("external") {
     val context = LocalContext.current
+    val eventColor = qhExternalColor(event.calendarColor)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -203,7 +288,7 @@ internal fun ExternalEventDetailDialog(
                 Text(event.title.ifBlank { "未命名日程" }, fontWeight = FontWeight.SemiBold)
                 Text(
                     "外部日历 · 只读",
-                    color = Blue,
+                    color = eventColor,
                     style = MaterialTheme.typography.labelMedium,
                 )
             }
@@ -265,6 +350,7 @@ private fun ExternalCalendarCard(
     subscription: ExternalCalendarSubscription,
     syncing: Boolean,
     onRefresh: () -> Unit,
+    onEditColor: () -> Unit,
     onDelete: () -> Unit,
 ) {
     Surface(
@@ -291,6 +377,9 @@ private fun ExternalCalendarCard(
                         color = MutedStrong,
                         fontSize = 12.sp,
                     )
+                }
+                IconButton(enabled = !syncing, onClick = onEditColor) {
+                    Icon(Icons.Filled.Edit, contentDescription = "编辑订阅颜色")
                 }
                 IconButton(enabled = !syncing, onClick = onRefresh) {
                     Icon(Icons.Filled.Refresh, contentDescription = "立即刷新")
@@ -380,6 +469,7 @@ private fun AddExternalCalendarDialog(
     var url by rememberSaveable { mutableStateOf("") }
     var username by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
+    var showPassword by rememberSaveable { mutableStateOf(false) }
     val validUrl = url.trim().let {
         it.startsWith("https://") || it.startsWith("http://") || it.startsWith("webcal://")
     }
@@ -429,7 +519,19 @@ private fun AddExternalCalendarDialog(
                     onValueChange = { password = it },
                     label = { Text(if (kind == "caldav") "密码 / 应用专用密码" else "密码（可选）") },
                     singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { showPassword = !showPassword }) {
+                            Icon(
+                                if (showPassword) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                contentDescription = if (showPassword) "隐藏密码" else "显示密码",
+                            )
+                        }
+                    },
+                    visualTransformation = if (showPassword) {
+                        androidx.compose.ui.text.input.VisualTransformation.None
+                    } else {
+                        PasswordVisualTransformation()
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(

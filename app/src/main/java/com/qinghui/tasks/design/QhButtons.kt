@@ -1,10 +1,14 @@
 package com.qinghui.tasks.design
 
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhStyle
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +38,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -41,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import com.qinghui.tasks.Blue
 import com.qinghui.tasks.BluePressed
 import com.qinghui.tasks.BlueSoft
+import com.qinghui.tasks.ControlSurface
 import com.qinghui.tasks.HighRed
 import com.qinghui.tasks.Ink
 import com.qinghui.tasks.Muted
@@ -56,7 +63,7 @@ internal fun QhButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    shape: Shape = RoundedCornerShape(QhRadius.button),
+    shape: Shape = qhStyle(QhRole.Button).shape(QhRadius.button),
     variant: QhButtonVariant = QhButtonVariant.Primary,
     loading: Boolean = false,
     forcePressed: Boolean = false,
@@ -67,17 +74,19 @@ internal fun QhButton(
     val interactionPressed by interaction.collectIsPressedAsState()
     val pressed = interactionPressed || forcePressed
     val active = enabled && !loading
+    val style = qhStyle(QhRole.Button)
+    val accent = style.accent
+    val primary = accent?.fill ?: qhActionFill()
+    val secondary = accent?.soft ?: BlueSoft
+    val interactionFocused by interaction.collectIsFocusedAsState()
+    val focused = interactionFocused && LocalInputModeManager.current.inputMode == InputMode.Keyboard
     val container = when (variant) {
         QhButtonVariant.Primary -> when {
-            !active -> Blue.copy(alpha = QhOpacity.Disabled)
-            pressed -> BluePressed
-            else -> Blue
+            !active -> primary.copy(alpha = QhOpacity.Disabled)
+            pressed -> accent?.emphasis ?: BluePressed
+            else -> primary
         }
-        QhButtonVariant.Secondary -> when {
-            !active -> BlueSoft.copy(alpha = QhOpacity.Disabled)
-            pressed -> Blue.copy(alpha = 0.18f)
-            else -> BlueSoft
-        }
+        QhButtonVariant.Secondary -> if (active && pressed) ControlSurface else secondary
         QhButtonVariant.Danger -> when {
             !active -> HighRed.copy(alpha = QhOpacity.Disabled)
             pressed -> HighRed.copy(alpha = 0.82f)
@@ -86,19 +95,23 @@ internal fun QhButton(
     }
     val contentColor = when (variant) {
         QhButtonVariant.Secondary -> if (active) {
-            Ink
+            qhReadableContentColor(accent?.emphasis ?: Blue, container)
         } else {
             Ink.copy(alpha = QhOpacity.Disabled)
         }
         QhButtonVariant.Primary,
         QhButtonVariant.Danger,
-        -> if (active) Color.White else Color.White.copy(alpha = 0.72f)
+        -> if (active) qhAccentContentColor(container) else Color.White.copy(alpha = 0.72f)
     }
+    val outline = if (active && focused) {
+        Modifier.border(QhBorder.focus, qhControlOutline(container, QinghuiSurface, primary), shape)
+    } else Modifier
     Box(
         modifier = modifier
             .heightIn(min = QhControl.minTouch)
             .clip(shape)
             .background(container)
+            .then(outline)
             .graphicsLayer {
                 val scale = if (forcePressed) QhState.PressedScale else 1f
                 scaleX = scale
@@ -114,7 +127,7 @@ internal fun QhButton(
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             }
-            .padding(PaddingValues(horizontal = QhSpacing.lg, vertical = QhSpacing.xs)),
+            .padding(PaddingValues(horizontal = style.space(QhSpacing.lg), vertical = style.space(QhSpacing.xs))),
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -144,7 +157,7 @@ internal fun QhTextButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    contentPadding: PaddingValues = PaddingValues(horizontal = QhSpacing.sm, vertical = QhSpacing.xxs),
+    contentPadding: PaddingValues? = null,
     variant: QhTextButtonVariant = QhTextButtonVariant.Default,
     forcePressed: Boolean = false,
     content: @Composable RowScope.() -> Unit,
@@ -153,12 +166,16 @@ internal fun QhTextButton(
     val haptic = LocalHapticFeedback.current
     val interactionPressed by interaction.collectIsPressedAsState()
     val pressed = interactionPressed || forcePressed
+    val style = qhStyle(QhRole.Button)
+    val interactionFocused by interaction.collectIsFocusedAsState()
+    val focused = interactionFocused && LocalInputModeManager.current.inputMode == InputMode.Keyboard
+    val shape = style.shape(QhRadius.button)
     val pressedBackground = when (variant) {
-        QhTextButtonVariant.Default -> BlueSoft.copy(alpha = 0.7f)
+        QhTextButtonVariant.Default -> (style.accent?.soft ?: BlueSoft).copy(alpha = 0.7f)
         QhTextButtonVariant.Danger -> HighRed.copy(alpha = QhOpacity.Pressed)
     }
     val preferredForeground = when (variant) {
-        QhTextButtonVariant.Default -> Blue
+        QhTextButtonVariant.Default -> style.accent?.emphasis ?: Blue
         QhTextButtonVariant.Danger -> HighRed
     }
     val foreground = if (enabled) {
@@ -177,8 +194,9 @@ internal fun QhTextButton(
     Row(
         modifier = modifier
             .heightIn(min = QhControl.minTouch)
-            .clip(RoundedCornerShape(QhRadius.button))
+            .clip(shape)
             .background(background)
+            .then(if (focused) Modifier.border(QhBorder.focus, foreground, shape) else Modifier)
             .graphicsLayer {
                 val scale = if (forcePressed) QhState.PressedScale else 1f
                 scaleX = scale
@@ -194,7 +212,7 @@ internal fun QhTextButton(
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             }
-            .padding(contentPadding),
+            .padding(contentPadding ?: PaddingValues(horizontal = style.space(QhSpacing.sm), vertical = QhSpacing.xxs)),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -217,11 +235,17 @@ internal fun QhIconButton(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val haptic = LocalHapticFeedback.current
+    val style = qhStyle(QhRole.Icon)
+    val interactionFocused by interaction.collectIsFocusedAsState()
+    val focused = interactionFocused && LocalInputModeManager.current.inputMode == InputMode.Keyboard
+    val shape = style.radius?.let(::RoundedCornerShape) ?: CircleShape
+    val tint = style.accent?.emphasis ?: Ink
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = QhControl.minTouch, minHeight = QhControl.minTouch)
-            .clip(CircleShape)
-            .background(if (forcePressed) BlueSoft.copy(alpha = 0.7f) else Color.Transparent)
+            .clip(shape)
+            .background(if (forcePressed) (style.accent?.soft ?: BlueSoft).copy(alpha = 0.7f) else Color.Transparent)
+            .then(if (focused) Modifier.border(QhBorder.focus, tint, shape) else Modifier)
             .graphicsLayer {
                 val scale = if (forcePressed) QhState.IconPressedScale else 1f
                 scaleX = scale
@@ -240,7 +264,7 @@ internal fun QhIconButton(
         contentAlignment = Alignment.Center,
     ) {
         CompositionLocalProvider(
-            LocalContentColor provides if (enabled) Ink
+            LocalContentColor provides if (enabled) tint
             else Muted.copy(alpha = 0.45f),
         ) {
             content()
@@ -249,12 +273,18 @@ internal fun QhIconButton(
 }
 
 @Composable
+internal fun qhFabShape(calendarMonth: Boolean): Shape {
+    val style = qhStyle(QhRole.Fab)
+    return if (calendarMonth && !style.customRadius) CircleShape else style.shape(QhRadius.lg)
+}
+
+@Composable
 internal fun QhFloatingActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    shape: Shape = CircleShape,
-    containerColor: Color = Blue,
-    contentColor: Color = Color.White,
+    shape: Shape = qhStyle(QhRole.Fab).shape(QhRadius.lg),
+    containerColor: Color = qhStyle(QhRole.Fab).accent?.fill ?: qhActionFill(),
+    contentColor: Color = qhAccentContentColor(containerColor),
     enabled: Boolean = true,
     forcePressed: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
@@ -263,8 +293,8 @@ internal fun QhFloatingActionButton(
     val haptic = LocalHapticFeedback.current
     Box(
         modifier = modifier
-            .size(56.dp)
-            .shadow(10.dp, shape)
+            .size(qhStyle(QhRole.Fab).space(56.dp).coerceAtLeast(QhControl.minTouch))
+            .shadow(QhElevation.fab, shape)
             .clip(shape)
             .background(if (enabled) containerColor else containerColor.copy(alpha = QhOpacity.Disabled))
             .graphicsLayer {

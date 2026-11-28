@@ -28,4 +28,5 @@ internal enum class TaskSortMode(val title: String) {
     Priority("优先级"),
     Created("创建时间"),
     Title("标题"),
+    Manual("手动排序"),
 }

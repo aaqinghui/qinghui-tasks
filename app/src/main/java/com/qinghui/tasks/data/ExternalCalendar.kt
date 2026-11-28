@@ -70,6 +70,7 @@ internal fun ExternalEventOccurrence.asCalendarTask(): Task {
         createdAt = java.time.Instant.now().toString(),
         updatedAt = System.currentTimeMillis(),
         dirty = false,
+        externalCalendarColor = calendarColor,
     )
 }
 

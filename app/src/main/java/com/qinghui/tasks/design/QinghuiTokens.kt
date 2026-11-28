@@ -9,6 +9,7 @@ internal object QhSpacing {
     val xs = 8.dp
     val sm = 12.dp
     val md = 16.dp
+    val editorDocument = 18.dp
     val lg = 20.dp
     val xl = 24.dp
     val xxl = 32.dp
@@ -30,9 +31,12 @@ internal object QhControl {
     val topBarHeight = 56.dp
     val bottomBarHeight = 64.dp
     val taskRowMinHeight = 56.dp
+    val taskScheduleToolMaxWidth = 132.dp
     val calendarCellMinHeight = 78.dp
     val taskCheckTouch = 40.dp
     val taskCheckInner = 21.dp
+    val menuWidth = 216.dp
+    val menuMaxWidth = 304.dp
 }
 
 internal object QhIconSize {

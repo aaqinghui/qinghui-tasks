@@ -32,7 +32,6 @@ class MainShellStateTest {
             drawerVisible = true,
             mainSection = MainSection.Calendar,
             rootMainSection = MainSection.Tasks,
-            taskTab = TaskTab.Inbox,
         )
 
         assertEquals(ShellBackAction.CloseCompletedTasks, base.backAction)
@@ -78,23 +77,22 @@ class MainShellStateTest {
     }
 
     @Test
-    fun rootTaskTabResetsToTodayOnlyWhenNested() {
-        val inbox = ShellBackState(
-            showCompletedTasks = false,
-            settingsNavigation = SettingsNavigationState(),
-            showManagement = false,
-            searchOpen = false,
-            drawerVisible = false,
-            mainSection = MainSection.Tasks,
-            rootMainSection = MainSection.Tasks,
-            taskTab = TaskTab.Inbox,
+    fun taskHomeDelegatesBackToTheSystemInEveryBottomBarOrder() {
+        val home = ShellBackState(
+            showCompletedTasks = false, settingsNavigation = SettingsNavigationState(),
+            showManagement = false, searchOpen = false, drawerVisible = false,
+            mainSection = MainSection.Tasks, rootMainSection = MainSection.Tasks,
         )
-
-        assertTrue(inbox.canResetTaskTab)
-        assertEquals(ShellBackAction.ResetTaskTab, inbox.backAction)
-        assertEquals(ShellBackAction.ResetTaskTab, inbox.copy(taskTab = TaskTab.Lists).backAction)
-        assertFalse(inbox.copy(taskTab = TaskTab.Today).hasNestedNavigation)
-        assertFalse(inbox.copy(mainSection = MainSection.Matrix).canResetTaskTab)
+        for (first in MainSection.entries) {
+            assertFalse(home.copy(rootMainSection = first).hasNestedNavigation)
+        }
+        assertEquals(ShellBackAction.CloseSearch, home.copy(searchOpen = true).backAction)
+        assertEquals(ShellBackAction.CloseDrawer, home.copy(drawerVisible = true).backAction)
+        assertEquals(ShellBackAction.CloseCompletedTasks, home.copy(showCompletedTasks = true).backAction)
+        assertEquals(ShellBackAction.ReturnToFilterManager, home.copy(taskOpenedFromFilterManager = true).backAction)
+        val visible = listOf(MainSection.Calendar)
+        assertEquals(MainSection.Tasks, normalizedMainSection(MainSection.Tasks, visible, drawerHomeSelected = true))
+        assertEquals(MainSection.Calendar, normalizedMainSection(MainSection.Tasks, visible))
     }
 
     @Test
@@ -109,7 +107,6 @@ class MainShellStateTest {
             drawerVisible = true,
             mainSection = MainSection.Calendar,
             rootMainSection = MainSection.Tasks,
-            taskTab = TaskTab.Inbox,
         )
 
         assertEquals(ShellBackAction.NavigateSettingsBack, state.backAction)

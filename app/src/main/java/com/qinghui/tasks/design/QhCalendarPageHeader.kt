@@ -1,5 +1,6 @@
 package com.qinghui.tasks.design
 
+import com.qinghui.tasks.appearance.qhOrder
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,7 +19,6 @@ import androidx.compose.ui.unit.dp
 import com.qinghui.tasks.CalendarMonthStyle
 import com.qinghui.tasks.CalendarViewMode
 import com.qinghui.tasks.Ink
-import com.qinghui.tasks.LocalMainPageActive
 import com.qinghui.tasks.Muted
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -32,10 +32,12 @@ internal fun QhCalendarPageHeader(
     calendarWeekGrid: Boolean,
     pendingCount: Int,
     searchOpen: Boolean,
+    filterActive: Boolean,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onToday: () -> Unit,
     onPickDate: () -> Unit,
+    onOpenFilter: () -> Unit,
     onSelectMode: (CalendarViewMode) -> Unit,
     onSelectMonthStyle: (CalendarMonthStyle) -> Unit,
     onToggleWeekGrid: () -> Unit,
@@ -44,12 +46,13 @@ internal fun QhCalendarPageHeader(
     searchContent: @Composable () -> Unit = {},
 ) {
     val largeFont = LocalDensity.current.fontScale >= 1.5f
-    val currentSearchOpen = searchOpen && LocalMainPageActive.current
     val title = if (largeFont) {
         compactCalendarPageTitle(selectedDate, calendarViewMode)
     } else {
         calendarPageTitle(selectedDate, calendarViewMode)
     }
+    val inlineSummary = calendarViewMode != CalendarViewMode.Month ||
+        qhOrder("calendar", listOf("summary", "grid")).first() == "summary"
     val subtitle = if (largeFont) {
         "${calendarViewMode.title}视图 · $pendingCount 项"
     } else {
@@ -68,7 +71,7 @@ internal fun QhCalendarPageHeader(
                         tint = Ink,
                     )
                 }
-                QhIconButton(onClick = onPrevious) {
+                QhIconButton(onClick = onPrevious, enabled = !searchOpen) {
                     QhIcon(
                         QhIcons.Filled.ChevronLeft,
                         contentDescription = "上一个时间段",
@@ -78,13 +81,13 @@ internal fun QhCalendarPageHeader(
                 Text(
                     title,
                     modifier = Modifier.weight(1f),
-                    color = Ink,
+                    color = qhTopTitleColor(),
                     style = MaterialTheme.typography.headlineSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
+                    maxLines = if (calendarViewMode == CalendarViewMode.Week) 2 else 1,
+                    overflow = TextOverflow.Clip,
+                    textAlign = qhTopTitleAlign(),
                 )
-                QhIconButton(onClick = onNext) {
+                QhIconButton(onClick = onNext, enabled = !searchOpen) {
                     QhIcon(
                         QhIcons.Filled.ChevronRight,
                         contentDescription = "下一个时间段",
@@ -96,7 +99,7 @@ internal fun QhCalendarPageHeader(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 20.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
+                if (inlineSummary) Text(
                     subtitle,
                     modifier = Modifier.weight(1f),
                     color = Muted,
@@ -108,10 +111,12 @@ internal fun QhCalendarPageHeader(
                     calendarViewMode = calendarViewMode,
                     calendarMonthStyle = calendarMonthStyle,
                     calendarWeekGrid = calendarWeekGrid,
-                    searchOpen = currentSearchOpen,
+                    searchOpen = searchOpen,
+                    filterActive = filterActive,
                     onToday = onToday,
                     onPickDate = onPickDate,
                     onToggleSearch = onToggleSearch,
+                    onOpenFilter = onOpenFilter,
                     onSelectMode = onSelectMode,
                     onSelectMonthStyle = onSelectMonthStyle,
                     onToggleWeekGrid = onToggleWeekGrid,
@@ -129,7 +134,7 @@ internal fun QhCalendarPageHeader(
                         tint = Ink,
                     )
                 }
-                QhIconButton(onClick = onPrevious) {
+                QhIconButton(onClick = onPrevious, enabled = !searchOpen) {
                     QhIcon(
                         QhIcons.Filled.ChevronLeft,
                         contentDescription = "上一个时间段",
@@ -139,18 +144,20 @@ internal fun QhCalendarPageHeader(
                 Column(Modifier.weight(1f)) {
                     Text(
                         title,
-                        color = Ink,
+                        color = qhTopTitleColor(),
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = qhTopTitleAlign(),
                         style = MaterialTheme.typography.headlineSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        maxLines = if (calendarViewMode == CalendarViewMode.Week) 2 else 1,
+                        overflow = TextOverflow.Clip,
                     )
-                    Text(
+                    if (inlineSummary) Text(
                         subtitle,
                         color = Muted,
                         style = MaterialTheme.typography.labelMedium,
                     )
                 }
-                QhIconButton(onClick = onNext) {
+                QhIconButton(onClick = onNext, enabled = !searchOpen) {
                     QhIcon(
                         QhIcons.Filled.ChevronRight,
                         contentDescription = "下一个时间段",
@@ -161,17 +168,19 @@ internal fun QhCalendarPageHeader(
                     calendarViewMode = calendarViewMode,
                     calendarMonthStyle = calendarMonthStyle,
                     calendarWeekGrid = calendarWeekGrid,
-                    searchOpen = currentSearchOpen,
+                    searchOpen = searchOpen,
+                    filterActive = filterActive,
                     onToday = onToday,
                     onPickDate = onPickDate,
                     onToggleSearch = onToggleSearch,
+                    onOpenFilter = onOpenFilter,
                     onSelectMode = onSelectMode,
                     onSelectMonthStyle = onSelectMonthStyle,
                     onToggleWeekGrid = onToggleWeekGrid,
                 )
             }
         }
-        if (currentSearchOpen) searchContent()
+        if (searchOpen) searchContent()
     }
 }
 

@@ -151,6 +151,20 @@ class ExternalCalendarStore(
         }
     }
 
+    fun recolorSubscriptionEvents(subscription: ExternalCalendarSubscription) {
+        val db = helper.writableDatabase
+        db.beginTransaction()
+        try {
+            db.execSQL(
+                "UPDATE external_events SET calendar_color = ? WHERE subscription_id = ?",
+                arrayOf(subscription.color, subscription.id),
+            )
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     fun clearAll() {
         helper.writableDatabase.beginTransaction()
         try {

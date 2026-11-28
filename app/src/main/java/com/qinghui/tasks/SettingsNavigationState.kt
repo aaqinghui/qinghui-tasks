@@ -2,6 +2,12 @@ package com.qinghui.tasks
 
 internal enum class SettingsDestination {
     Root,
+    Profile,
+    MainTabs,
+    CalendarDisplay,
+    CompletedOptions,
+    About,
+    Appearance,
     SyncAndBackup,
     HttpServer,
     S3,
@@ -9,9 +15,20 @@ internal enum class SettingsDestination {
     ExternalCalendars,
 }
 
+internal data class SettingsChildPage(val parent: SettingsDestination, val child: SettingsDestination)
+
+internal val SettingsNavigationState.childPage: SettingsChildPage?
+    get() = when (val child = current) {
+        SettingsDestination.Appearance, SettingsDestination.MainTabs, SettingsDestination.CalendarDisplay,
+        SettingsDestination.CompletedOptions, SettingsDestination.ExternalCalendars -> SettingsChildPage(stack.first(), child)
+        else -> null
+    }
+
 internal sealed interface SettingsNavigationAction {
+    data class OpenHomeItem(val destination: SettingsDestination, val fromProfile: Boolean = false) : SettingsNavigationAction
     data object OpenSettings : SettingsNavigationAction
     data object CloseSettings : SettingsNavigationAction
+    data object OpenAppearance : SettingsNavigationAction
     data object OpenSyncAndBackup : SettingsNavigationAction
     data object OpenHttpServer : SettingsNavigationAction
     data object OpenS3 : SettingsNavigationAction
@@ -50,11 +67,21 @@ internal data class SettingsNavigationState(
         get() = current == SettingsDestination.ExternalCalendars
 
     fun reduce(action: SettingsNavigationAction): SettingsNavigationState = when (action) {
+        is SettingsNavigationAction.OpenHomeItem -> when {
+            action.destination !in homeDestinations -> this
+            action.fromProfile && !isOpen -> SettingsNavigationState(listOf(SettingsDestination.Profile, action.destination))
+            current == SettingsDestination.Root -> copy(stack = stack + action.destination)
+            else -> this
+        }
+
         SettingsNavigationAction.OpenSettings ->
             if (isOpen) this else SettingsNavigationState(listOf(SettingsDestination.Root))
 
         SettingsNavigationAction.CloseSettings ->
             if (isOpen) SettingsNavigationState() else this
+
+        SettingsNavigationAction.OpenAppearance ->
+            openChild(SettingsDestination.Appearance)
 
         SettingsNavigationAction.OpenSyncAndBackup ->
             openChild(SettingsDestination.SyncAndBackup)
@@ -71,21 +98,23 @@ internal data class SettingsNavigationState(
         SettingsNavigationAction.OpenExternalCalendars ->
             openChild(SettingsDestination.ExternalCalendars)
 
-        SettingsNavigationAction.Back -> when {
-            stack.isEmpty() -> this
-            stack.size == 1 -> SettingsNavigationState()
-            else -> copy(stack = stack.dropLast(1))
-        }
+        SettingsNavigationAction.Back -> pop()
 
         SettingsNavigationAction.HttpAuthenticationCompleted ->
-            if (httpServerVisible) copy(stack = stack.dropLast(1)) else this
+            if (httpServerVisible) pop() else this
 
         SettingsNavigationAction.ConflictQueueCleared ->
-            if (conflictsVisible) copy(stack = stack.dropLast(1)) else this
+            if (conflictsVisible) pop() else this
+    }
+
+    private fun pop(): SettingsNavigationState {
+        val remaining = stack.dropLast(1)
+        return if (remaining == listOf(SettingsDestination.Profile)) SettingsNavigationState() else copy(stack = remaining)
     }
 
     private fun openChild(destination: SettingsDestination): SettingsNavigationState {
         val canOpen = when (destination) {
+            SettingsDestination.Appearance,
             SettingsDestination.SyncAndBackup,
             SettingsDestination.ExternalCalendars,
             -> current == SettingsDestination.Root
@@ -95,7 +124,7 @@ internal data class SettingsNavigationState(
             SettingsDestination.Conflicts,
             -> current == SettingsDestination.SyncAndBackup
 
-            SettingsDestination.Root -> false
+            else -> false
         }
         if (!canOpen) return this
         return SettingsNavigationState(stack + destination)
@@ -115,12 +144,19 @@ internal fun restoredSettingsNavigation(names: List<String>): SettingsNavigation
     }
 }
 
-private val validSettingsPaths = setOf(
-    emptyList(),
-    listOf(SettingsDestination.Root),
-    listOf(SettingsDestination.Root, SettingsDestination.SyncAndBackup),
-    listOf(SettingsDestination.Root, SettingsDestination.SyncAndBackup, SettingsDestination.HttpServer),
-    listOf(SettingsDestination.Root, SettingsDestination.SyncAndBackup, SettingsDestination.S3),
-    listOf(SettingsDestination.Root, SettingsDestination.SyncAndBackup, SettingsDestination.Conflicts),
-    listOf(SettingsDestination.Root, SettingsDestination.ExternalCalendars),
+private val homeDestinations = setOf(
+    SettingsDestination.Appearance, SettingsDestination.MainTabs, SettingsDestination.CalendarDisplay,
+    SettingsDestination.CompletedOptions, SettingsDestination.HttpServer, SettingsDestination.SyncAndBackup,
+    SettingsDestination.ExternalCalendars, SettingsDestination.About,
 )
+
+private val validSettingsPaths = buildSet<List<SettingsDestination>> {
+    add(emptyList())
+    add(listOf(SettingsDestination.Root))
+    for (origin in listOf(SettingsDestination.Root, SettingsDestination.Profile)) {
+        homeDestinations.forEach { add(listOf(origin, it)) }
+        for (target in listOf(SettingsDestination.HttpServer, SettingsDestination.S3, SettingsDestination.Conflicts)) {
+            add(listOf(origin, SettingsDestination.SyncAndBackup, target))
+        }
+    }
+}

@@ -53,8 +53,8 @@ class S3SyncClient(context: Context) {
     suspend fun sync(): S3SyncResult = withContext(Dispatchers.IO) {
         val config = settings.config() ?: error("请先填写完整的 S3 连接信息")
         repeat(MAX_WRITE_ATTEMPTS) { attempt ->
-            val snapshot = readObject(config)
             val localTasks = database.all(includeDeleted = true)
+            val snapshot = readObject(config, localTasks.associateBy { it.id })
             val localCategories = categoryStore.all()
             val localProjects = projectStore.all()
             val localStatuses = kanbanStatusStore.all()
@@ -102,14 +102,13 @@ class S3SyncClient(context: Context) {
             }
 
             val existingLocalIds = localTasks.mapTo(mutableSetOf()) { it.id }
-            // Keep remote tombstones in the shared object without recreating deleted rows locally.
-            val rowsForDatabase = mergedTasks.filterNot { it.deleted && it.id !in existingLocalIds }
+            val rowsForDatabase = mergedTasks
             database.applySyncResult(rowsForDatabase, localTasks, emptySet())
             categoryStore.save(mergedCategories)
             projectStore.save(mergedProjects)
             kanbanStatusStore.save(mergedStatuses)
             projectFolderStore.save(mergedFolders)
-            filterStore.save(mergedFilters)
+            filterStore.merge(mergedFilters)
             val remoteIds = remote?.tasks?.mapTo(mutableSetOf()) { it.id }.orEmpty()
             val pulled = rowsForDatabase.count { it.id !in existingLocalIds && !it.deleted }
             val pushed = mergedTasks.count { it.id !in remoteIds || remote?.tasks?.firstOrNull { remoteTask -> remoteTask.id == it.id }?.let { remoteTask -> it.updatedAt > remoteTask.updatedAt } == true }
@@ -194,7 +193,7 @@ class S3SyncClient(context: Context) {
     private fun <T, K> sameById(first: List<T>, second: List<T>, key: (T) -> K): Boolean =
         first.associateBy(key) == second.associateBy(key)
 
-    private fun readObject(config: S3ConnectionConfig): S3ObjectSnapshot {
+    private fun readObject(config: S3ConnectionConfig, previousTasks: Map<String, Task> = emptyMap()): S3ObjectSnapshot {
         val request = signedRequest(config, "GET", ByteArray(0), null)
         val response = request.connection
         val status = response.responseCode
@@ -208,7 +207,7 @@ class S3SyncClient(context: Context) {
         }
         if (status !in 200..299) error("S3 读取失败：HTTP $status ${body.take(240)}")
         require(etag != null) { "S3 服务未返回 ETag，无法安全执行并发保护" }
-        return S3ObjectSnapshot(TaskBackup.decode(body.toByteArray(Charsets.UTF_8)), etag)
+        return S3ObjectSnapshot(TaskBackup.decode(body.toByteArray(Charsets.UTF_8), previousTasks), etag)
     }
 
     private fun putObject(config: S3ConnectionConfig, body: ByteArray, etag: String?) {

@@ -33,6 +33,7 @@ data class Task(
     val parentId: String? = null,
     val completed: Boolean = false,
     val pinned: Boolean = false,
+    val sortOrder: Long = 0L,
     val createdAt: String = java.time.Instant.now().toString(),
     val updatedAt: Long = System.currentTimeMillis(),
     val dirty: Boolean = true,
@@ -48,6 +49,12 @@ data class Task(
     val httpConflictRemoteDeleted: Boolean = false,
     val repeatSeriesId: String? = null,
     val repeatInstanceDate: String? = null,
+    val deadlineDate: String = "",
+    val completedAt: Long? = null,
+    val deletedAt: Long? = null,
+    val restorePending: Boolean = false,
+    /** Runtime-only presentation value for read-only calendar events; never persisted as task data. */
+    val externalCalendarColor: String = "",
 ) {
     private val decodedChecklistItems by lazy(LazyThreadSafetyMode.PUBLICATION) {
         TaskChecklistItems.decode(checklistItemsJson)
@@ -90,9 +97,10 @@ data class Task(
     val isRepeating: Boolean get() = decodedRepeatConfig?.optBoolean("enabled", false) == true
     val hasReminderTimeConfiguration: Boolean get() = reminderConfiguration
 
-    fun withCompletion(value: Boolean): Task = copy(
+    fun withCompletion(value: Boolean, now: Long = System.currentTimeMillis()): Task = copy(
         completed = value,
-        updatedAt = System.currentTimeMillis(),
+        completedAt = if (value) completedAt ?: now.takeUnless { completed } else null,
+        updatedAt = now,
         dirty = true,
     )
 
@@ -107,7 +115,11 @@ data class Task(
         val instances = repeat.optJSONObject("instances") ?: JSONObject()
         val state = instances.optJSONObject(date) ?: JSONObject()
         state.put("completed", value)
-        if (value) state.put("completedTime", java.time.Instant.now().toString()) else state.remove("completedTime")
+        if (value) {
+            if (taskTimestamp(state.opt("completedTime")) == null) state.put("completedTime", java.time.Instant.now().toString())
+        } else {
+            state.remove("completedTime")
+        }
         state.put("modifiedAt", LocalDate.now().toString())
         instances.put(date, state)
         repeat.put("instances", instances)
@@ -124,10 +136,11 @@ data class Task(
         return copy(repeatJson = repeat.toString(), updatedAt = System.currentTimeMillis(), dirty = true)
     }
 
-    fun withRepeatInstanceEdits(date: String, occurrence: Task): Task {
-        val repeat = runCatching { JSONObject(repeatJson) }.getOrElse { JSONObject() }
-        val instances = repeat.optJSONObject("instances") ?: JSONObject()
-        val state = instances.optJSONObject(date) ?: JSONObject()
+    fun withRepeatInstanceEdits(date: String, occurrence: Task): Task = withRepeatOverride(date) { state ->
+        val original = LocalDate.parse(date)
+        if (repeatOccurrence(original)?.deadlineDate != occurrence.deadlineDate) {
+            state.put("deadlineDate", occurrence.deadlineDate.ifBlank { JSONObject.NULL })
+        }
         state.put("title", occurrence.title.trim())
         state.put("note", occurrence.note)
         if (occurrence.dueDate.isNotBlank()) state.put("date", occurrence.dueDate)
@@ -142,6 +155,13 @@ data class Task(
         if (occurrence.kanbanStatus.isBlank()) state.put("kanbanStatus", JSONObject.NULL) else state.put("kanbanStatus", occurrence.kanbanStatus)
         state.put("categoryId", occurrence.categoryId)
         state.put("projectId", occurrence.projectId)
+    }
+
+    internal fun withRepeatOverride(date: String, edit: (JSONObject) -> Unit): Task {
+        val repeat = runCatching { JSONObject(repeatJson) }.getOrElse { JSONObject() }
+        val instances = repeat.optJSONObject("instances") ?: JSONObject()
+        val state = instances.optJSONObject(date) ?: JSONObject()
+        edit(state)
         state.put("modifiedAt", LocalDate.now().toString())
         instances.put(date, state)
         repeat.put("instances", instances)
@@ -153,6 +173,7 @@ data class Task(
         json.put("id", id)
         json.put("title", title.trim())
         json.put("date", dueDate)
+        json.put("deadlineDate", deadlineDate.ifBlank { JSONObject.NULL })
         json.put("completed", completed)
         if (pinned) json.put("pinned", true) else json.remove("pinned")
         json.put("createdAt", createdAt)
@@ -160,6 +181,7 @@ data class Task(
         if (kanbanStatus.isBlank()) json.remove("kanbanStatus") else json.put("kanbanStatus", kanbanStatus)
         json.put("categoryId", categoryId)
         json.put("projectId", projectId.ifBlank { "inbox" })
+        json.put("sort", sortOrder)
         if (parentId.isNullOrBlank()) json.remove("parentId") else json.put("parentId", parentId)
         if (note.isBlank()) json.remove("note") else json.put("note", note)
         if (dueTime.isBlank()) json.remove("time") else json.put("time", dueTime)
@@ -177,15 +199,13 @@ data class Task(
         else json.remove("tagIds")
         val repeat = runCatching { JSONObject(repeatJson) }.getOrNull()
         if (repeat != null) json.put("repeat", repeat) else json.remove("repeat")
-        if (completed && !json.has("completedTime")) {
-            json.put("completedTime", java.time.Instant.ofEpochMilli(updatedAt).toString())
-        }
+        if (completed && completedAt != null) json.put("completedTime", completedAt.toTaskInstant())
         if (!completed) json.remove("completedTime")
         return json
     }
 
     companion object {
-        fun fromSiYuan(id: String, json: JSONObject): Task {
+        fun fromSiYuan(id: String, json: JSONObject, previous: Task? = null): Task {
             val dateValue = json.optString("date", "")
             return Task(
                 id = json.optString("id", id).ifBlank { id },
@@ -194,12 +214,13 @@ data class Task(
                 checklistItemsJson = json.optJSONArray("checklistItems")?.toString().orEmpty(),
                 tagIdsJson = json.optJSONArray("tagIds")?.toString().orEmpty(),
                 dueDate = dateValue,
+                deadlineDate = json.readDeadlineDate(previous?.deadlineDate.orEmpty()),
                 dueTime = json.optString("time", ""),
                 endDate = json.optString("endDate", "").takeUnless { it == "null" }.orEmpty(),
                 endTime = json.optString("endTime", "").takeUnless { it == "null" }.orEmpty(),
                 url = json.optString("url", "").takeUnless { it == "null" }.orEmpty(),
                 reminderTimesJson = json.optJSONArray("reminderTimes")?.toString().orEmpty(),
-                repeatJson = json.optJSONObject("repeat")?.toString().orEmpty(),
+                repeatJson = json.keepLegacyInstanceDeadlines(json.optJSONObject("repeat")?.toString().orEmpty(), previous),
                 priority = TaskPriority.fromWire(json.optString("priority", "none")),
                 kanbanStatus = json.optString("kanbanStatus", "").takeUnless { it == "null" }.orEmpty(),
                 categoryId = json.optString("categoryId", "life").ifBlank { "life" },
@@ -208,7 +229,9 @@ data class Task(
                     json.optString("parentId").takeIf { it.isNotBlank() && it != "null" }
                 } else null,
                 completed = json.optBoolean("completed", false),
+                completedAt = if (json.optBoolean("completed", false)) taskTimestamp(json.opt("completedTime")) else null,
                 pinned = json.optBoolean("pinned", false),
+                sortOrder = parseTaskSortOrder(json.opt("sort")) ?: 0L,
                 createdAt = json.optString("createdAt", java.time.Instant.now().toString()),
                 updatedAt = 0L,
                 dirty = false,

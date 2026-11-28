@@ -1,11 +1,11 @@
 package com.qinghui.tasks.design
 
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhStyle
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -13,7 +13,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,10 +37,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,8 +51,8 @@ import com.qinghui.tasks.BlueSoft
 import com.qinghui.tasks.Green
 import com.qinghui.tasks.HighRed
 import com.qinghui.tasks.Ink
-import com.qinghui.tasks.Line
 import com.qinghui.tasks.Muted
+import com.qinghui.tasks.Surface
 import com.qinghui.tasks.TaskCategoryBadge
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskCategory
@@ -82,11 +80,18 @@ internal fun QhTaskRow(
     modifier: Modifier = Modifier,
     showDivider: Boolean = true,
     selected: Boolean = false,
+    selectionChecked: Boolean? = null,
+    groupDate: String? = null,
 ) {
     val context = LocalContext.current
-    val haptic = LocalHapticFeedback.current
     val largeFont = LocalDensity.current.fontScale >= 1.5f
     val externalEvent = isExternalCalendarTask(task)
+    val externalAccent = task.qhExternalAccent()
+    val scheduleDate = task.scheduleDate
+    val showSchedule = scheduleDate.isNotBlank() && (
+        scheduleDate != groupDate || task.scheduleTime.isNotBlank() ||
+            (task.endDate.isNotBlank() && task.endDate != scheduleDate)
+    )
     val checklistItems = remember(task.checklistItemsJson) { task.checklistItems }
     val taskTags = remember(task.projectId, task.tagIdsJson, projects) {
         val projectTags = projects.firstOrNull { it.id == task.projectId }?.tags.orEmpty().associateBy { it.id }
@@ -94,61 +99,67 @@ internal fun QhTaskRow(
     }
     var actionsExpanded by remember(task.id) { mutableStateOf(false) }
     val rowInteraction = remember { MutableInteractionSource() }
-    val rowPressed by rowInteraction.collectIsPressedAsState()
-    val rowBackground by animateColorAsState(
-        targetValue = when {
-            rowPressed -> BlueSoft.copy(alpha = 0.72f)
-            selected -> BlueSoft.copy(alpha = 0.45f)
-            else -> Color.Transparent
-        },
-        animationSpec = tween(QhMotion.Quick),
-        label = "qh-task-row-press",
-    )
+    val style = qhStyle(QhRole.Row)
+    val rowBackground = when {
+        selected || selectionChecked == true -> (style.accent?.soft ?: BlueSoft).copy(alpha = 0.75f)
+        style.accent != null -> style.accent.soft.copy(alpha = 0.42f)
+        else -> Color.Transparent
+    }
+    val checkboxBackground = rowBackground.compositeOver(Surface)
+    val shape = style.shape(QhRadius.input)
     Column(modifier.fillMaxWidth().padding(start = if (task.parentId.isNullOrBlank()) 0.dp else QhSpacing.lg)) {
         Row(
             modifier = Modifier.fillMaxWidth()
                 .heightIn(min = QhControl.taskRowMinHeight)
-                .clip(RoundedCornerShape(QhRadius.input))
+                .clip(shape)
                 .background(rowBackground)
+                .qhKeyboardFocusRing(shape, checkboxBackground)
                 .combinedClickable(
                     interactionSource = rowInteraction,
                     indication = null,
                     onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onEdit()
                     },
                     onLongClickLabel = "任务快捷操作",
                     onLongClick = onQuickActions?.let {
                         {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             it()
                         }
                     },
                 )
-                .padding(horizontal = QhSpacing.sm, vertical = QhSpacing.sm),
-            verticalAlignment = Alignment.Top,
+                .padding(horizontal = QhSpacing.sm, vertical = style.space(QhSpacing.xs)),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.padding(top = 1.dp)) {
+            Box {
                 if (externalEvent) {
                     Box(
                         Modifier.size(QhControl.taskCheckTouch)
                             .clip(CircleShape)
-                            .background(BlueSoft),
+                            .background(externalAccent.copy(alpha = 0.14f).compositeOver(Surface)),
                         contentAlignment = Alignment.Center,
                     ) {
                         QhIcon(
                             QhIcons.Filled.CalendarMonth,
                             contentDescription = "外部日程",
-                            tint = Blue,
+                            tint = externalAccent,
                             modifier = Modifier.size(QhIconSize.md),
                         )
                     }
+                } else if (selectionChecked != null) {
+                    QhTaskCheckbox(
+                        checked = selectionChecked,
+                        tint = Blue,
+                        onCheckedChange = { onToggle() },
+                        contentDescription = if (selectionChecked) "取消选择：${task.title}" else "选择：${task.title}",
+                        adjacent = checkboxBackground,
+                    )
                 } else {
                     QhTaskCheckbox(
                         checked = task.completed,
                         tint = Green,
                         onCheckedChange = { onToggle() },
                         contentDescription = if (task.completed) "取消完成：${task.title}" else "完成：${task.title}",
+                        adjacent = checkboxBackground,
                     )
                 }
             }
@@ -177,7 +188,7 @@ internal fun QhTaskRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (hasTaskMetadata(task, checklistItems.size, taskTags.size)) {
+                if (hasTaskMetadata(task, showSchedule, checklistItems.size, taskTags.size)) {
                     Spacer(Modifier.height(3.dp))
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
@@ -192,13 +203,21 @@ internal fun QhTaskRow(
                                 modifier = Modifier.size(12.dp),
                             )
                         }
-                        if (task.scheduleDate.isNotBlank()) {
-                            val deadline = task.endDate.ifBlank { task.scheduleDate }
+                        if (showSchedule) {
+                            val scheduleEnd = task.endDate.ifBlank { task.scheduleDate }
                             Text(
                                 taskScheduleLabel(task, referenceDate),
-                                color = if (!externalEvent && deadline < referenceDate && !task.completed) HighRed else Muted,
+                                color = if (!externalEvent && scheduleEnd < referenceDate && !task.completed) HighRed else Muted,
                                 style = MaterialTheme.typography.labelSmall,
                                 maxLines = 1,
+                            )
+                        }
+                        if (task.deadlineDate.isNotBlank()) {
+                            val overdueDeadline = task.deadlineDate < referenceDate && !task.completed
+                            Text(
+                                "${if (overdueDeadline) "截止已过" else "截止"} ${task.deadlineDate}",
+                                color = if (overdueDeadline) HighRed else Muted,
+                                style = MaterialTheme.typography.labelSmall,
                             )
                         }
                         if (task.priority != TaskPriority.NONE) {
@@ -270,7 +289,7 @@ internal fun QhTaskRow(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        if (task.url.isNotBlank()) {
+                        if (selectionChecked == null && task.url.isNotBlank()) {
                             QhIcon(
                                 QhIcons.Filled.Link,
                                 contentDescription = "打开任务链接",
@@ -287,12 +306,12 @@ internal fun QhTaskRow(
             }
             Spacer(Modifier.width(QhSpacing.xs))
             if (!externalEvent) {
-                Box(Modifier.padding(top = 6.dp)) {
+                Box {
                     TaskCategoryBadge(task.categoryId, categories)
                 }
             }
             if (onSkipInstance != null) {
-                Box(Modifier.padding(top = 1.dp)) {
+                Box {
                     QhIconButton(onClick = { actionsExpanded = true }, modifier = Modifier.size(34.dp)) {
                         QhIcon(
                             QhIcons.Filled.MoreVert,
@@ -316,13 +335,7 @@ internal fun QhTaskRow(
                 }
             }
         }
-        if (showDivider) {
-            QhHorizontalDivider(
-                modifier = Modifier.padding(start = 52.dp, end = QhSpacing.sm),
-                color = Line.copy(alpha = 0.58f),
-                thickness = 0.7.dp,
-            )
-        }
+        if (showDivider) QhRowDivider()
     }
 }
 
@@ -338,36 +351,38 @@ internal fun QhSectionHeader(
     onToggle: (() -> Unit)? = null,
     hasRowsBelow: Boolean = true,
 ) {
+    val style = qhStyle(QhRole.Heading)
+    val radius = qhStyle(QhRole.Card).corner(QhRadius.lg)
     val shape = RoundedCornerShape(
-        topStart = 18.dp,
-        topEnd = 18.dp,
-        bottomStart = if (hasRowsBelow) 0.dp else 18.dp,
-        bottomEnd = if (hasRowsBelow) 0.dp else 18.dp,
+        topStart = radius, topEnd = radius,
+        bottomStart = if (hasRowsBelow) 0.dp else radius,
+        bottomEnd = if (hasRowsBelow) 0.dp else radius,
     )
     androidx.compose.material3.Surface(
         modifier = modifier.fillMaxWidth().then(
             if (onToggle != null) Modifier.clickable(onClick = onToggle) else Modifier,
         ),
-        color = com.qinghui.tasks.Surface,
+        color = qhStyle(QhRole.Card).accent?.soft ?: Surface,
         shape = shape,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(
                 start = QhSpacing.md,
                 end = 10.dp,
-                top = 13.dp,
-                bottom = 11.dp,
+                top = style.space(13.dp),
+                bottom = style.space(11.dp),
             ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(7.dp).clip(CircleShape).background(accentColor))
+            Box(Modifier.size(7.dp).clip(CircleShape).background(style.accent?.fill ?: accentColor))
             Spacer(Modifier.width(QhSpacing.xs))
             Text(
                 title,
-                color = Ink,
+                color = style.accent?.emphasis ?: Ink,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
+                modifier = Modifier.weight(1f, fill = false),
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.width(7.dp))
@@ -401,10 +416,10 @@ internal fun QhSectionHeader(
     }
 }
 
-private fun hasTaskMetadata(task: Task, checklistCount: Int, tagCount: Int): Boolean =
+private fun hasTaskMetadata(task: Task, showSchedule: Boolean, checklistCount: Int, tagCount: Int): Boolean =
     task.pinned ||
-        task.scheduleDate.isNotBlank() ||
-        task.endDate.isNotBlank() ||
+        showSchedule ||
+        task.deadlineDate.isNotBlank() ||
         task.priority != TaskPriority.NONE ||
         task.reminderTimesJson.isNotBlank() ||
         task.isRepeating ||

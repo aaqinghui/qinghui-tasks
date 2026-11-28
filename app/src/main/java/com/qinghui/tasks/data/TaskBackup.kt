@@ -6,6 +6,8 @@ import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.time.Instant
 
+data class BackupOrganizerEntry(val kind: String, val id: String, val data: String)
+
 data class TaskBackupPayload(
     val exportedAt: String,
     val tasks: List<Task>,
@@ -14,6 +16,7 @@ data class TaskBackupPayload(
     val kanbanStatuses: List<TaskKanbanStatus>,
     val projectFolders: List<ProjectFolder>,
     val taskFilters: List<SavedTaskFilter> = emptyList(),
+    val organizer: List<BackupOrganizerEntry> = emptyList(),
 )
 
 object TaskBackup {
@@ -31,6 +34,7 @@ object TaskBackup {
         kanbanStatuses: List<TaskKanbanStatus>,
         projectFolders: List<ProjectFolder>,
         taskFilters: List<SavedTaskFilter> = emptyList(),
+        organizer: List<BackupOrganizerEntry> = emptyList(),
     ): ByteArray {
         val root = JSONObject()
             .put("format", FORMAT)
@@ -42,6 +46,11 @@ object TaskBackup {
             .put("kanbanStatuses", JSONArray().apply { kanbanStatuses.forEach { put(it.toBackupJson()) } })
             .put("projectFolders", JSONArray().apply { projectFolders.forEach { put(it.toBackupJson()) } })
             .put("taskFilters", JSONArray().apply { taskFilters.forEach { put(it.toFilterJson()) } })
+        if (organizer.isNotEmpty()) root.put("organizer", JSONArray().apply {
+            organizer.forEach {
+                put(JSONObject().put("kind", it.kind).put("id", it.id).put("data", JSONObject(it.data)))
+            }
+        })
         return root.toString(2).toByteArray(Charsets.UTF_8)
     }
 
@@ -59,7 +68,7 @@ object TaskBackup {
         return output.toByteArray()
     }
 
-    fun decode(bytes: ByteArray): TaskBackupPayload {
+    fun decode(bytes: ByteArray, previousTasks: Map<String, Task> = emptyMap()): TaskBackupPayload {
         require(bytes.isNotEmpty()) { "备份文件为空" }
         require(bytes.size <= MAX_BYTES) { "备份文件超过 25 MB" }
         val root = JSONObject(bytes.toString(Charsets.UTF_8))
@@ -75,7 +84,7 @@ object TaskBackup {
         val tasks = buildList {
             for (index in 0 until tasksArray.length()) {
                 val raw = tasksArray.optJSONObject(index) ?: error("第 ${index + 1} 条任务数据格式错误")
-                add(raw.toTask())
+                add(raw.toTask(previousTasks[raw.optString("id")]))
             }
         }
         require(tasks.map { it.id }.distinct().size == tasks.size) { "备份中存在重复的任务 ID" }
@@ -122,6 +131,28 @@ object TaskBackup {
             }
         }
         require(taskFilters.map { it.id }.distinct().size == taskFilters.size) { "备份中存在重复的筛选器 ID" }
+        val organization = root.optJSONArray("organizer")?.let { rows ->
+            require(rows.length() <= MAX_TASKS) { "备份中的组织记录过多" }
+            (0 until rows.length()).mapNotNull { index ->
+                val raw = rows.getJSONObject(index)
+                val kind = OrganizerKind.fromWire(raw.getString("kind")) ?: return@mapNotNull null
+                val id = raw.getString("id").takeIf { it.isNotBlank() } ?: error("组织记录缺少 ID")
+                val data = raw.getJSONObject("data")
+                when (kind) {
+                    OrganizerKind.DayPlan -> {
+                        java.time.LocalDate.parse(id)
+                        require(data.getJSONArray("items").length() <= maxOrganizerItems) { "每日安排超过 500 项" }
+                        require(data.getJSONArray("items").length() == data.dayPlanItems().size) { "每日安排有重复或无效的任务引用" }
+                    }
+                    OrganizerKind.ListTemplate -> data.toListTemplate()
+                    OrganizerKind.BoardColumns -> data.getJSONArray("columns")
+                    else -> return@mapNotNull null
+                }
+                BackupOrganizerEntry(kind.wire, id, data.toString())
+            }.also { entries ->
+                require(entries.distinctBy { it.kind to it.id }.size == entries.size) { "备份中有重复的组织记录" }
+            }
+        }.orEmpty()
         return TaskBackupPayload(
             root.optString("exportedAt"),
             tasks,
@@ -130,6 +161,7 @@ object TaskBackup {
             kanbanStatuses,
             projectFolders,
             taskFilters,
+            organization,
         )
     }
 
@@ -140,6 +172,7 @@ object TaskBackup {
         .put("checklistItemsJson", checklistItemsJson)
         .put("tagIdsJson", tagIdsJson)
         .put("dueDate", dueDate)
+        .put("deadlineDate", deadlineDate.ifBlank { JSONObject.NULL })
         .put("dueTime", dueTime)
         .put("endDate", endDate)
         .put("endTime", endTime)
@@ -152,11 +185,15 @@ object TaskBackup {
         .put("projectId", projectId)
         .put("parentId", parentId ?: JSONObject.NULL)
         .put("completed", completed)
+        .put("completedAt", completedAt ?: JSONObject.NULL)
         .put("pinned", pinned)
+        .put("sortOrder", sortOrder)
         .put("createdAt", createdAt)
         .put("updatedAt", updatedAt)
         .put("dirty", dirty)
         .put("deleted", deleted)
+        .put("deletedAt", deletedAt ?: JSONObject.NULL)
+        .put("restorePending", restorePending)
         .put("conflictRemoteJson", conflictRemoteJson)
         .put("conflictRemoteDeleted", conflictRemoteDeleted)
         .put("remoteJson", remoteJson)
@@ -167,7 +204,7 @@ object TaskBackup {
         .put("httpConflictRemoteJson", httpConflictRemoteJson)
         .put("httpConflictRemoteDeleted", httpConflictRemoteDeleted)
 
-    private fun JSONObject.toTask(): Task {
+    private fun JSONObject.toTask(previous: Task?): Task {
         val id = optString("id", "")
         val title = optString("title", "")
         require(id.isNotBlank()) { "备份中有任务缺少 ID" }
@@ -188,23 +225,33 @@ object TaskBackup {
             tagIdsJson = if (has("tagIdsJson")) optString("tagIdsJson", "").takeUnless { it == "null" }.orEmpty()
                 else remote.optJSONArray("tagIds")?.toString() ?: baseline.optJSONArray("tagIds")?.toString().orEmpty(),
             dueDate = optString("dueDate", ""),
+            deadlineDate = readDeadlineDate(previous?.deadlineDate.orEmpty()),
             dueTime = optString("dueTime", ""),
             endDate = if (has("endDate")) optString("endDate", "").takeUnless { it == "null" }.orEmpty() else legacyString("endDate"),
             endTime = if (has("endTime")) optString("endTime", "").takeUnless { it == "null" }.orEmpty() else legacyString("endTime"),
             url = if (has("url")) optString("url", "").takeUnless { it == "null" }.orEmpty() else legacyString("url"),
             reminderTimesJson = optString("reminderTimesJson", ""),
-            repeatJson = optString("repeatJson", ""),
+            repeatJson = keepLegacyInstanceDeadlines(optString("repeatJson", ""), previous),
             priority = TaskPriority.fromWire(optString("priority", "none")),
             kanbanStatus = if (has("kanbanStatus")) optString("kanbanStatus", "").takeUnless { it == "null" }.orEmpty() else legacyString("kanbanStatus"),
             categoryId = optString("categoryId", "life"),
             projectId = optString("projectId", "inbox"),
             parentId = if (isNull("parentId")) null else optString("parentId").takeIf { it.isNotBlank() },
             completed = optBoolean("completed", false),
+            completedAt = if (optBoolean("completed", false)) {
+                if (has("completedAt")) taskTimestamp(opt("completedAt"))
+                else runCatching { JSONObject(optString("httpRemoteJson")).opt("completedAt") }
+                    .getOrNull().let(::taskTimestamp)
+                    ?: taskTimestamp(remote.opt("completedTime")) ?: taskTimestamp(baseline.opt("completedTime"))
+            } else null,
             pinned = optBoolean("pinned", false),
+            sortOrder = parseTaskSortOrder(opt("sortOrder")) ?: parseTaskSortOrder(opt("sort")) ?: 0L,
             createdAt = optString("createdAt", "").ifBlank { error("任务 $id 缺少创建时间") },
             updatedAt = optLong("updatedAt", 0L),
             dirty = optBoolean("dirty", true),
             deleted = optBoolean("deleted", false),
+            deletedAt = if (optBoolean("deleted", false)) taskTimestamp(opt("deletedAt")) ?: taskTimestamp(opt("updatedAt")) else null,
+            restorePending = optBoolean("restorePending", false),
             conflictRemoteJson = optString("conflictRemoteJson", ""),
             conflictRemoteDeleted = optBoolean("conflictRemoteDeleted", false),
             remoteJson = optString("remoteJson", ""),

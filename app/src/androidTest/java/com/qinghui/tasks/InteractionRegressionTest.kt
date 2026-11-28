@@ -2,20 +2,33 @@ package com.qinghui.tasks
 
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.graphics.Rect
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.accessibility.AccessibilityWindowInfo
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -32,7 +45,6 @@ import com.qinghui.tasks.design.QhBottomBarItem
 import com.qinghui.tasks.design.QhBackupMergeDialog
 import com.qinghui.tasks.design.QhButton
 import com.qinghui.tasks.design.QhCalendarAgenda
-import com.qinghui.tasks.design.QhCalendarFilterStrip
 import com.qinghui.tasks.design.QhCalendarMonthPage
 import com.qinghui.tasks.design.QhCalendarMonthPager
 import com.qinghui.tasks.design.QhCalendarPageHeader
@@ -41,18 +53,23 @@ import com.qinghui.tasks.design.QhCalendarYearView
 import com.qinghui.tasks.design.QhChip
 import com.qinghui.tasks.design.QhConfirmDialog
 import com.qinghui.tasks.design.QhDatePickerDialog
+import com.qinghui.tasks.design.QhDateShortcut
 import com.qinghui.tasks.design.QhEditCategoryDialog
 import com.qinghui.tasks.design.QhIcon
 import com.qinghui.tasks.design.QhIconButton
 import com.qinghui.tasks.design.QhIcons
 import com.qinghui.tasks.design.QhMatrixQuadrant
 import com.qinghui.tasks.design.QhMatrixSection
+import com.qinghui.tasks.design.QhMenu
+import com.qinghui.tasks.design.QhMenuOption
+import com.qinghui.tasks.design.QhMenuSection
 import com.qinghui.tasks.design.QhNewProjectDialog
 import com.qinghui.tasks.design.QhIcons as Icons
 import com.qinghui.tasks.design.QhOutlinedTextField
 import com.qinghui.tasks.design.QhRadioButton
 import com.qinghui.tasks.design.QhS3Settings
 import com.qinghui.tasks.design.QhSwitch
+import com.qinghui.tasks.design.QhSpacing
 import com.qinghui.tasks.design.QhSyncConflictDialog
 import com.qinghui.tasks.design.QhSyncServerSettings
 import com.qinghui.tasks.design.QhSyncSettings
@@ -60,15 +77,20 @@ import com.qinghui.tasks.design.QhTagNameDialog
 import com.qinghui.tasks.design.QhTaskCheckbox
 import com.qinghui.tasks.design.QhTaskRow
 import com.qinghui.tasks.design.QhTimePickerDialog
+import com.qinghui.tasks.design.QhWheelPicker
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.math.abs
+import java.io.File
 import java.time.YearMonth
 import java.time.LocalDate
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.width
 
 @RunWith(AndroidJUnit4::class)
 class InteractionRegressionTest {
@@ -142,6 +164,90 @@ class InteractionRegressionTest {
     }
 
     @Test
+    fun quickAddTimeRangeTabWritesStartAndEndFields() {
+        var title by mutableStateOf("范围任务")
+        var draft: QuickAddDraft? = null
+        compose.setContent {
+            TestTheme {
+                QuickAddDialog(
+                    title = title,
+                    saving = false,
+                    defaultDate = "",
+                    projects = TaskProject.defaultProjects,
+                    categories = emptyList<TaskCategory>(),
+                    defaultProjectId = "inbox",
+                    defaultCategoryId = "life",
+                    defaultTagIdsJson = "",
+                    onTitleChange = { title = it },
+                    onDismiss = {},
+                    onProjectTagsChanged = { _, _ -> },
+                    onQuickAdd = { draft = it },
+                    onMore = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("quick-add-schedule").performClick()
+        compose.onNodeWithTag("quick-date-time-sheet").assertIsDisplayed()
+        compose.onNodeWithTag("quick-time-range-tab").performClick()
+        compose.onNodeWithContentDescription("完成日期时间设置").performClick()
+        compose.onNodeWithText("今天, 09:00-10:00").assertIsDisplayed()
+        compose.onNodeWithText("添加任务").performClick()
+        compose.runOnIdle {
+            val saved = draft
+            assertNotNull(saved)
+            assertEquals(Task.today(), saved!!.dueDate)
+            assertEquals("09:00", saved.dueTime)
+            assertEquals(saved.dueDate, saved.endDate)
+            assertEquals("10:00", saved.endTime)
+        }
+    }
+
+    @Test
+    fun quickAddChecklistIsSavedWithTheTask() {
+        var title by mutableStateOf("待办任务")
+        var draft: QuickAddDraft? = null
+        compose.setContent {
+            TestTheme {
+                QuickAddDialog(
+                    title = title,
+                    saving = false,
+                    defaultDate = "",
+                    projects = TaskProject.defaultProjects,
+                    categories = emptyList<TaskCategory>(),
+                    defaultProjectId = "inbox",
+                    defaultCategoryId = "life",
+                    defaultTagIdsJson = "",
+                    onTitleChange = { title = it },
+                    onDismiss = {},
+                    onProjectTagsChanged = { _, _ -> },
+                    onQuickAdd = { draft = it },
+                    onMore = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("quick-add-tags").performClick()
+        compose.onNodeWithText("＋ 新建标签").performClick()
+        compose.onNodeWithText("新建标签").assertIsDisplayed()
+        compose.onNodeWithText("取消").performClick()
+        compose.onNodeWithTag("quick-add-checklist").performClick()
+        compose.onNodeWithTag("quick-checklist-sheet").assertIsDisplayed()
+        compose.onNodeWithTag("quick-checklist-add").performClick()
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("quick-checklist-sheet")))
+            .performTextInput("准备材料")
+        compose.onNodeWithContentDescription("完成待办编辑").performClick()
+        compose.onNodeWithTag("quick-checklist-sheet").assertDoesNotExist()
+        compose.onNodeWithText("添加任务").assertIsEnabled().performClick()
+        compose.runOnIdle {
+            val saved = draft
+            assertNotNull(saved)
+            val items = TaskChecklistItems.decode(saved!!.checklistItemsJson)
+            assertEquals(listOf("准备材料"), items.map { it.title })
+        }
+    }
+
+    @Test
     fun taskEditorAddsChecklistInlineBelowDescription() {
         compose.setContent {
             TestTheme {
@@ -168,7 +274,21 @@ class InteractionRegressionTest {
                 )
             }
         }
-        compose.onNodeWithContentDescription("待办").performClick()
+        val project = compose.onNodeWithTag("editor-list-anchor")
+        val priority = compose.onNodeWithTag("editor-priority-anchor")
+        val menu = compose.onNodeWithTag("editor-header-menu")
+        project.performClick()
+        menu.assertIsDisplayed()
+        priority.performClick()
+        compose.onNodeWithText("高").assertIsDisplayed()
+        priority.performClick()
+        menu.assertDoesNotExist()
+        project.performClick()
+        project.performClick()
+        menu.assertDoesNotExist()
+        compose.onNodeWithTag("editor-add-checklist").assertHasClickAction().performClick()
+        compose.onNodeWithTag("quick-checklist-sheet").assertIsDisplayed()
+        compose.onNodeWithTag("quick-checklist-add").performClick()
         compose.onNodeWithText("待办事项").assertIsDisplayed()
     }
 
@@ -195,6 +315,11 @@ class InteractionRegressionTest {
         compose.onNodeWithText("长按任务").performTouchInput { longClick() }
         compose.runOnIdle {
             assertEquals(1, quickActions)
+            assertEquals(0, edits)
+        }
+        compose.onNodeWithText("长按任务").performTouchInput { longClick() }
+        compose.runOnIdle {
+            assertEquals(2, quickActions)
             assertEquals(0, edits)
         }
         compose.onNodeWithText("长按任务").performClick()
@@ -345,14 +470,14 @@ class InteractionRegressionTest {
             TestTheme {
                 Row(Modifier.fillMaxSize().height(520.dp)) {
                     QhMatrixQuadrant(
-                        section = QhMatrixSection("左象限", "独立滚动", Color.Red, Color(0xFFFFF1F0)),
+                        section = QhMatrixSection("左象限", Color.Red, Color(0xFFFFF1F0)),
                         tasks = leftTasks,
                         contentKey = "left",
                         onTaskClick = {},
                         modifier = Modifier.weight(1f),
                     )
                     QhMatrixQuadrant(
-                        section = QhMatrixSection("右象限", "保持位置", Color.Blue, Color(0xFFEDF1FF)),
+                        section = QhMatrixSection("右象限", Color.Blue, Color(0xFFEDF1FF)),
                         tasks = rightTasks,
                         contentKey = "right",
                         onTaskClick = {},
@@ -394,8 +519,11 @@ class InteractionRegressionTest {
                 )
             }
         }
-        compose.onNodeWithText("不重复").performClick()
+        compose.onNodeWithTag("editor-schedule").performClick()
+        compose.onNodeWithTag("quick-date-repeat-row").performClick()
+        compose.onNodeWithContentDescription("重复任务说明").performClick()
         compose.onNodeWithText("按日期动态生成，不会提前创建未来任务").assertIsDisplayed()
+        compose.onNodeWithText("知道了").performClick()
         compose.onNodeWithText("每周").performClick()
         compose.onNodeWithText("重复间隔").assertIsDisplayed()
         compose.onNodeWithText("星期").assertIsDisplayed()
@@ -429,11 +557,57 @@ class InteractionRegressionTest {
                 )
             }
         }
+        compose.onNodeWithTag("editor-title").performClick()
         compose.onNodeWithTag("editor-title").performTextReplacement("修改后的任务")
         compose.onNodeWithContentDescription("返回编辑").performClick()
         compose.onNodeWithText("放弃未保存的修改？").assertIsDisplayed()
         compose.onNodeWithText("继续编辑").performClick()
         compose.runOnIdle { assertEquals(0, dismissed) }
+    }
+
+    @Test
+    fun handedOffQuickAddDraftSurvivesBackAndCannotBeDismissedWhileSaving() {
+        var saving by mutableStateOf(true)
+        var dismissed = 0
+        compose.setContent {
+            TestTheme {
+                QhTaskEditor(
+                    initialTask = null,
+                    saving = saving,
+                    initialTitle = "转入详情的任务",
+                    initialNote = "未保存说明",
+                    categories = emptyList(),
+                    kanbanStatuses = emptyList(),
+                    projects = TaskProject.defaultProjects,
+                    taskOptions = emptyList(),
+                    defaultProjectId = "inbox",
+                    defaultCategoryId = "life",
+                    defaultTagIdsJson = "",
+                    defaultPriority = TaskPriority.NONE,
+                    defaultDueDate = "",
+                    defaultDueTime = "",
+                    defaultReminderTimesJson = "",
+                    hasUnsavedDraft = true,
+                    onDismiss = { dismissed++ },
+                    onProjectTagsChanged = { _, _ -> },
+                    onSave = {},
+                    onDelete = {},
+                )
+            }
+        }
+        val close = compose.onNodeWithContentDescription("返回编辑")
+        close.performClick()
+        compose.onNodeWithText("放弃未保存的修改？").assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(0, dismissed)
+            saving = false
+        }
+        close.performClick()
+        compose.onNodeWithText("继续编辑").performClick()
+        compose.onNodeWithTag("editor-title").assertTextContains("转入详情的任务")
+        close.performClick()
+        compose.onNodeWithText("放弃修改").performClick()
+        compose.runOnIdle { assertEquals(1, dismissed) }
     }
 
     @Test
@@ -466,7 +640,7 @@ class InteractionRegressionTest {
             }
         }
 
-        compose.onNodeWithText("时间轴任务").assertIsDisplayed().performClick()
+        compose.onNodeWithText("时间轴任务").performScrollTo().assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(task, openedTask) }
         compose.onNodeWithTag("agenda-slot-$date-10").performScrollTo().performClick()
         compose.runOnIdle {
@@ -537,7 +711,14 @@ class InteractionRegressionTest {
             }
         }
 
-        compose.onNodeWithContentDescription("保存任务").performClick()
+        compose.onNodeWithTag("editor-save-task").assertDoesNotExist()
+        compose.onNodeWithTag("editor-title").performClick()
+        // The save bar enters with the operating system's IME inset animation.
+        compose.waitUntil(5_000) {
+            compose.onNodeWithTag("editor-save-task").isDisplayed()
+        }
+        compose.onNodeWithTag("editor-save-task").assertIsDisplayed()
+        compose.onNodeWithTag("editor-save-task").performClick()
         compose.runOnIdle {
             assertEquals("编辑器任务", saved?.title)
             assertEquals("固定描述", saved?.note)
@@ -545,9 +726,209 @@ class InteractionRegressionTest {
         }
 
         compose.onNodeWithContentDescription("更多设置").performClick()
-        compose.onNodeWithText("更多设置 · 本次").assertIsDisplayed()
+        compose.onNodeWithText("更多属性").performClick()
+        compose.onNodeWithText("本次任务属性").assertIsDisplayed()
+        compose.onNodeWithTag("editor-save-task").assertIsDisplayed()
         compose.onNodeWithText("跳过本次").performClick()
         compose.onNodeWithText("这只会跳过当前日期的一次重复任务，其他日期不受影响。").assertIsDisplayed()
+    }
+
+    @Test
+    fun editingAnOvernightTaskPreservesItsEndRemindersAndExistingLinks() {
+        val start = LocalDate.now()
+        val end = start.plusDays(1)
+        val task = Task(
+            title = "夜间值班", dueDate = start.toString(), dueTime = "23:15",
+            endDate = end.toString(), endTime = "06:30", deadlineDate = end.plusDays(2).toString(),
+            parentId = "parent", kanbanStatus = "doing", url = "https://example.test/note",
+            reminderTimesJson = """[{"time":"22:45","source":"legacy"},"23:00"]""",
+        )
+        var result: QhTaskEditorResult? = null
+        compose.setContent {
+            TestTheme {
+                QhTaskEditor(
+                    initialTask = task, saving = false, initialTitle = "", initialNote = "",
+                    categories = emptyList(), kanbanStatuses = emptyList(), projects = TaskProject.defaultProjects,
+                    taskOptions = listOf(Task(id = "parent", title = "主任务")), defaultProjectId = "inbox",
+                    defaultCategoryId = "life", defaultTagIdsJson = "", defaultPriority = TaskPriority.NONE,
+                    defaultDueDate = "", defaultDueTime = "", defaultReminderTimesJson = "",
+                    onDismiss = {}, onProjectTagsChanged = { _, _ -> }, onSave = { result = it }, onDelete = {},
+                )
+            }
+        }
+        compose.onNodeWithTag("editor-schedule").performClick()
+        compose.onNodeWithText("持续 7小时15分钟").assertIsDisplayed()
+        compose.onNodeWithText(end.toString()).assertIsDisplayed()
+        compose.onNodeWithContentDescription("完成日期时间设置").performClick()
+        compose.onNodeWithContentDescription("更多设置").performClick()
+        compose.onNodeWithText("更多属性").performClick()
+        listOf("上级任务", "看板列", "网页链接").forEach { compose.onNodeWithText(it).performScrollTo().assertIsDisplayed() }
+        compose.onNodeWithTag("editor-save-task").performClick()
+        compose.runOnIdle {
+            val saved = requireNotNull(result)
+            assertEquals(task.dueTime, saved.time)
+            assertEquals(task.endDate, saved.endDate)
+            assertEquals(task.endTime, saved.endTime)
+            assertEquals(task.deadlineDate, saved.deadlineDate)
+            assertEquals(task.reminderTimesJson, saved.reminderTimesJson)
+            assertEquals(task.parentId, saved.parentId)
+            assertEquals(task.url, saved.url)
+            assertEquals(task.kanbanStatus, saved.kanbanStatus)
+        }
+    }
+
+    @Test
+    fun detailSheetTracksTheHeldPointerAndReversesBeforeRelease() {
+        var full by mutableStateOf(false)
+        compose.setContent {
+            TestTheme {
+                QhTaskDetailSheet(
+                    canExpand = true, expanded = full, closing = false,
+                    color = MaterialTheme.colorScheme.surface, corner = 24.dp,
+                    onExpand = { full = true }, onBack = {}, onClosed = {}, overlay = {},
+                ) { _, _ -> Text("短任务") }
+            }
+        }
+        val sheet = compose.onNodeWithTag("editor-sheet")
+        fun top() = sheet.getUnclippedBoundsInRoot().top.value
+        val initial = top()
+        sheet.performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -24.dp.toPx()))
+        }
+        val first = top()
+        assertTrue("顶缘应在松手前随指上移", initial - first > 4f)
+        sheet.performTouchInput { moveBy(Offset(0f, -72.dp.toPx())) }
+        val held = top()
+        assertEquals("越过触摸识别距离后应等距移动", 72f, first - held, 1f)
+        compose.mainClock.advanceTimeBy(400)
+        assertEquals("按住时位置稳定", held, top(), 1f)
+        sheet.performTouchInput { moveBy(Offset(0f, 30.dp.toPx())) }
+        assertEquals("回拖立即反向", 30f, top() - held, 1f)
+        assertFalse(full)
+        sheet.performTouchInput { cancel() }
+        assertEquals("取消后回到原先的面板高度", initial, top(), 1f)
+        assertFalse(full)
+
+        sheet.performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -20.dp.toPx()))
+            advanceEventTime(250)
+            up()
+        }
+        assertEquals("短拉松手收回", initial, top(), 1f)
+        assertFalse(full)
+    }
+
+    @Test
+    fun detailCaretStaysOnTheTappedLineWhenTheKeyboardShrinksTheDocument() {
+        val note = (1..60).joinToString("\n") { "第 $it 行，记录果树。" }
+        var draft by mutableStateOf(note)
+        var editing by mutableStateOf(false)
+        var tapped: Int? = null
+        var request by mutableStateOf<Int?>(null)
+        var keyboardMoving by mutableStateOf(false)
+        var height by mutableStateOf(360.dp)
+        val scroll = ScrollState(0)
+        compose.setContent {
+            TestTheme {
+                QhCaretDocument(Modifier.height(height), scrollable = true, revealCaret = keyboardMoving, scroll = scroll) { viewport ->
+                    QhTaskDetailText(
+                        TaskTextPart.Note, draft, editing, request,
+                        viewport = viewport,
+                        style = MaterialTheme.typography.bodyLarge, cursorColor = Color.Blue,
+                        onChange = { draft = it },
+                        onOpen = {
+                            tapped = it
+                            request = it
+                            editing = true
+                        },
+                        onFocusHandled = { request = null },
+                    )
+                }
+            }
+        }
+        val field = compose.onNodeWithTag("editor-note")
+        fun layout(): TextLayoutResult {
+            val results = mutableListOf<TextLayoutResult>()
+            field.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+            return results.single()
+        }
+        val pad = with(compose.density) { QhSpacing.xs.toPx() }
+        val intended = note.indexOf("第 10 行") + 2
+        val before = layout().getCursorRect(intended)
+        field.performTouchInput { click(Offset(before.left + 1f, before.center.y + pad)) }
+        field.assertIsFocused()
+        compose.runOnIdle {
+            assertEquals(intended, tapped)
+            assertEquals("键盘开始移动前正文保持原位", 0, scroll.value)
+            keyboardMoving = true
+            height = 152.dp
+        }
+        fun assertCaretVisible(offset: Int) {
+            compose.waitForIdle()
+            assertEquals(offset, field.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange].end)
+            val rect = layout().getCursorRect(offset)
+            val visibleHeight = with(compose.density) { height.toPx() }
+            assertTrue("光标随当前键盘高度露出", rect.top + pad >= scroll.value - 1 &&
+                rect.bottom + pad <= scroll.value + visibleHeight + 1)
+        }
+        assertCaretVisible(intended)
+        compose.mainClock.autoAdvance = false
+        for (step in listOf(140, 128, 116, 104)) {
+            compose.runOnIdle { height = step.dp }
+            compose.mainClock.advanceTimeByFrame()
+            assertCaretVisible(intended)
+        }
+        val settledOffset = scroll.value
+        compose.mainClock.advanceTimeBy(600)
+        compose.runOnIdle { assertEquals("键盘静止后正文位置稳定", settledOffset, scroll.value) }
+        compose.mainClock.autoAdvance = true
+        field.performTextInput("芽")
+        assertCaretVisible(intended + 1)
+        compose.runOnIdle { assertEquals(note.substring(0, intended) + "芽" + note.substring(intended), draft) }
+    }
+
+    @Test
+    fun longDescriptionOpensForReadingAndSavesTheEntireEditedDocument() {
+        val note = (1..80).joinToString("\n") { "第 $it 段果园观察，记录成熟度与下一次到访日期。" }
+        val task = Task(id = "detail-reader", title = "果园观察", note = note)
+        var saved: QhTaskEditorResult? = null
+        compose.setContent {
+            TestTheme {
+                QhTaskEditor(
+                    initialTask = task, saving = false, initialTitle = "", initialNote = "",
+                    categories = emptyList(), kanbanStatuses = emptyList(), projects = TaskProject.defaultProjects,
+                    taskOptions = emptyList(), defaultProjectId = "inbox", defaultCategoryId = "life",
+                    defaultTagIdsJson = "", defaultPriority = TaskPriority.NONE, defaultDueDate = "",
+                    defaultDueTime = "", defaultReminderTimesJson = "", onDismiss = {},
+                    onProjectTagsChanged = { _, _ -> }, onSave = { saved = it }, onDelete = {},
+                )
+            }
+        }
+        compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
+        compose.onNodeWithTag("editor-save-task").assertDoesNotExist()
+        val sheet = compose.onNodeWithTag("editor-sheet")
+        val peek = sheet.getUnclippedBoundsInRoot().let { it.bottom - it.top }
+        sheet.performTouchInput { swipeUp(startY = height * 0.7f, endY = height * 0.3f) }
+        compose.onNodeWithContentDescription("全屏查看").assertDoesNotExist()
+        assertTrue(sheet.getUnclippedBoundsInRoot().let { it.bottom - it.top } > peek)
+        compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
+        compose.onNodeWithTag("editor-note").performClick()
+        val edited = note + "\n已复核末段。"
+        val editor = compose.onNodeWithTag("editor-note")
+        editor.assertIsFocused().performTextReplacement(edited)
+        editor.assertTextEquals(edited)
+        val save = compose.onNodeWithTag("editor-save-task")
+        // Compose can be idle while the native IME is still revealing the save action.
+        compose.waitUntil("保存任务按钮完整露出", 5_000) {
+            if (!save.isDisplayed()) return@waitUntil false
+            val fullHeight = save.getUnclippedBoundsInRoot().let { it.bottom - it.top }
+            val visibleHeight = save.getBoundsInRoot().let { it.bottom - it.top }
+            fullHeight > 0.dp && visibleHeight >= fullHeight - 1.dp
+        }
+        save.assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(edited, saved?.note) }
     }
 
     @Test
@@ -703,6 +1084,7 @@ class InteractionRegressionTest {
                     onAdd = {},
                     onDelete = { deletes++ },
                     onRefresh = { refreshes++ },
+                    onUpdateColor = { _, _ -> },
                 )
             }
         }
@@ -748,6 +1130,7 @@ class InteractionRegressionTest {
                     onAdd = {},
                     onDelete = {},
                     onRefresh = {},
+                    onUpdateColor = { _, _ -> },
                 )
             }
         }
@@ -794,6 +1177,7 @@ class InteractionRegressionTest {
         compose.onNodeWithText("工作").assertIsDisplayed()
         compose.onNodeWithText("🎯").assertIsDisplayed()
         compose.onNodeWithText("📖").assertIsDisplayed()
+        compose.onNodeWithText("跨清单的领域标记").assertDoesNotExist()
     }
 
     @Test
@@ -810,6 +1194,9 @@ class InteractionRegressionTest {
                     syncStatus = "",
                     syncing = false,
                     syncingMessage = "",
+                    firstLoginMergePrompt = null,
+                    onResolveFirstLoginMerge = {},
+                    onCancelFirstLoginMerge = {},
                     onDismiss = {},
                     onAuthenticate = { _, _, _, _, _, _ -> },
                     onLogout = {},
@@ -840,6 +1227,9 @@ class InteractionRegressionTest {
                     syncStatus = "",
                     syncing = false,
                     syncingMessage = "",
+                    firstLoginMergePrompt = null,
+                    onResolveFirstLoginMerge = {},
+                    onCancelFirstLoginMerge = {},
                     onDismiss = {},
                     onAuthenticate = { url, register, displayName, email, password, autoSync ->
                         submitted = listOf(url, register, displayName, email, password, autoSync)
@@ -896,6 +1286,9 @@ class InteractionRegressionTest {
             }
         }
         compose.onNodeWithText("清辉服务器").assertIsDisplayed()
+        compose.onNodeWithContentDescription("同步方式说明").performClick()
+        compose.onNodeWithText("通过服务器同步", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("知道了").performClick()
         compose.onNodeWithText("配置").performClick()
         compose.runOnIdle { assertEquals(1, openedServer) }
         compose.onNodeWithText("思源兼容同步（可选）").performScrollTo().assertIsDisplayed()
@@ -937,7 +1330,7 @@ class InteractionRegressionTest {
         compose.onNodeWithText("Region").assertIsDisplayed()
         compose.onNodeWithText("Access Key ID").assertIsDisplayed()
         compose.onNodeWithText("Secret Access Key（留空保留已保存值）").assertIsDisplayed()
-        compose.onNodeWithText("清除配置").performClick()
+        compose.onNodeWithText("清除配置").performScrollTo().assertIsDisplayed().performClick()
         compose.onNodeWithText("清除 S3 配置？").assertIsDisplayed()
         compose.onNodeWithText("清除").performClick()
         compose.runOnIdle { assertEquals(1, cleared) }
@@ -1225,10 +1618,10 @@ class InteractionRegressionTest {
     }
 
     @Test
-    fun calendarFilterStripTogglesSourcesAndMenus() {
-        var selectedCategories by mutableStateOf(emptySet<String>())
-        var selectedProject by mutableStateOf("全部")
-        var selectedTag by mutableStateOf("全部")
+    fun calendarFilterSheetAppliesSourcesProjectAndTag() {
+        var appliedCategories = emptySet<String>()
+        var appliedProject = ""
+        var appliedTag = ""
         val projects = listOf(
             TaskProject(
                 id = "inbox",
@@ -1245,38 +1638,68 @@ class InteractionRegressionTest {
         )
         compose.setContent {
             TestTheme {
-                QhCalendarFilterStrip(
+                CalendarFilterSheet(
                     categories = listOf(
                         TaskCategory("work", "工作", "#E26966"),
                         TaskCategory("study", "学习", "#4D6EF5"),
                     ),
                     projects = projects,
-                    selectedCategoryIds = selectedCategories,
-                    selectedProjectId = selectedProject,
-                    selectedTagId = selectedTag,
-                    onToggleCategory = { id ->
-                        selectedCategories = if (id in selectedCategories) {
-                            selectedCategories - id
-                        } else {
-                            selectedCategories + id
-                        }
+                    selectedCategoryIds = emptySet(),
+                    selectedProjectId = "全部",
+                    selectedTagId = "全部",
+                    onDismiss = {},
+                    onApply = { categories, project, tag ->
+                        appliedCategories = categories
+                        appliedProject = project
+                        appliedTag = tag
                     },
-                    onClearCategories = { selectedCategories = emptySet() },
-                    onSelectProject = { selectedProject = it },
-                    onSelectTag = { selectedTag = it },
                 )
             }
         }
 
-        compose.onNodeWithText("全部来源").assertIsSelected()
+        compose.onNodeWithTag("calendar-filter-sheet").assertIsDisplayed()
+        compose.onNodeWithTag("calendar-filter-all").assertIsSelected()
         compose.onNodeWithTag("calendar-filter-category-work").performClick()
-        compose.runOnIdle { assertEquals(setOf("work"), selectedCategories) }
-        compose.onNodeWithTag("calendar-filter-project").performClick()
-        compose.onNodeWithText("产品发布").performClick()
-        compose.runOnIdle { assertEquals("release", selectedProject) }
-        compose.onNodeWithTag("calendar-filter-tag").performClick()
-        compose.onNodeWithText("#设计").performClick()
-        compose.runOnIdle { assertEquals("tag_design", selectedTag) }
+        compose.onNodeWithTag("calendar-filter-clear").performClick()
+        compose.onNodeWithTag("calendar-filter-all").assertIsSelected()
+        compose.onNodeWithTag("calendar-filter-category-work").performClick()
+        compose.onNodeWithTag("calendar-filter-category-study").performClick()
+        compose.onNodeWithTag("calendar-filter-all").assertIsSelected()
+        compose.onNodeWithTag("calendar-filter-category-work").performClick()
+        compose.onNodeWithTag("calendar-filter-project-release").performClick()
+        compose.onNodeWithTag("calendar-filter-tag-tag_design").performClick()
+        compose.onNodeWithTag("calendar-filter-apply").performClick()
+        compose.runOnIdle {
+            assertEquals(setOf("work"), appliedCategories)
+            assertEquals("release", appliedProject)
+            assertEquals("tag_design", appliedTag)
+        }
+    }
+
+    @Test
+    fun calendarFilterSheetScrollsLongContentAndKeepsApplyVisible() {
+        val categories = (1..18).map { index ->
+            TaskCategory("category-$index", "分类 $index", "#4D6EF5")
+        }
+        compose.setContent {
+            TestTheme {
+                CalendarFilterSheet(
+                    categories = categories,
+                    projects = TaskProject.defaultProjects,
+                    selectedCategoryIds = emptySet(),
+                    selectedProjectId = "全部",
+                    selectedTagId = "全部",
+                    onDismiss = {},
+                    onApply = { _, _, _ -> },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("calendar-filter-apply").assertIsDisplayed()
+        compose.onNodeWithTag("calendar-filter-category-category-18")
+            .performScrollTo()
+            .performClick()
+        compose.onNodeWithTag("calendar-filter-apply").assertIsDisplayed()
     }
 
     @Test
@@ -1308,27 +1731,43 @@ class InteractionRegressionTest {
     fun calendarPageHeaderNavigatesAndChangesModeFromOverflow() {
         var previous = 0
         var next = 0
-        var selectedMode: CalendarViewMode? = null
+        var selectedMode by mutableStateOf(CalendarViewMode.Month)
+        var monthStyle by mutableStateOf(CalendarMonthStyle.Schedule)
+        var weekGrid by mutableStateOf(true)
         compose.setContent {
             TestTheme {
-                QhCalendarPageHeader(
-                    selectedDate = "2026-11-17",
-                    calendarViewMode = CalendarViewMode.Month,
-                    calendarMonthStyle = CalendarMonthStyle.Schedule,
-                    calendarWeekGrid = true,
-                    pendingCount = 3,
-                    searchOpen = false,
-                    onPrevious = { previous++ },
-                    onNext = { next++ },
-                    onToday = {},
-                    onPickDate = {},
-                    onSelectMode = { selectedMode = it },
-                    onSelectMonthStyle = {},
-                    onToggleWeekGrid = {},
-                    onOpenDrawer = {},
-                    onToggleSearch = {},
-                )
+                Box(Modifier.fillMaxSize()) {
+                    QhCalendarPageHeader(
+                        selectedDate = "2026-11-17",
+                        calendarViewMode = selectedMode,
+                        calendarMonthStyle = monthStyle,
+                        calendarWeekGrid = weekGrid,
+                        pendingCount = 3,
+                        searchOpen = false,
+                        filterActive = false,
+                        onPrevious = { previous++ },
+                        onNext = { next++ },
+                        onToday = {},
+                        onPickDate = {},
+                        onOpenFilter = {},
+                        onSelectMode = { selectedMode = it },
+                        onSelectMonthStyle = { monthStyle = it },
+                        onToggleWeekGrid = { weekGrid = !weekGrid },
+                        onOpenDrawer = {},
+                        onToggleSearch = {},
+                    )
+                }
             }
+        }
+
+        val menu = compose.onNodeWithTag("calendar-overflow-menu")
+        val display = compose.onNodeWithText("视图与显示")
+        fun pressSystemBack() {
+            InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        }
+        fun openDisplay(value: String) {
+            menu.performClick()
+            display.assert(hasText(value)).performClick()
         }
 
         compose.onNodeWithText("2026年11月").assertIsDisplayed()
@@ -1338,9 +1777,160 @@ class InteractionRegressionTest {
             assertEquals(1, previous)
             assertEquals(1, next)
         }
-        compose.onNodeWithTag("calendar-overflow-menu").performClick()
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
+        menu.performClick()
+        compose.onNodeWithText("3日视图").assertDoesNotExist()
+        display.assert(hasText("月视图")).performClick()
+        compose.onNodeWithContentDescription("返回上一级，视图与显示").assertIsFocused()
+        CalendarViewMode.entries.forEach { mode ->
+            compose.onNodeWithText("${mode.title}视图").assertIsDisplayed()
+        }
+        compose.onNodeWithText("月视图").assertIsSelected()
+        compose.onNodeWithText("日程月历").assertIsSelected()
+        pressSystemBack()
+        display.assertIsFocused()
+        pressSystemBack()
+        display.assertDoesNotExist()
+        menu.assertIsFocused()
+
+        openDisplay("月视图")
+        // Send the touch through Android's window manager so the Popup receives the outside event.
+        val decor = compose.activity.window.decorView
+        val outside = compose.runOnUiThread {
+            val location = IntArray(2).also(decor::getLocationOnScreen)
+            Offset(location[0] + decor.width / 4f, location[1] + decor.height / 2f)
+        }
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val downTime = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, outside.x, outside.y, 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            try {
+                instrumentation.sendPointerSync(event)
+            } finally {
+                event.recycle()
+            }
+        }
+        display.assertDoesNotExist()
+        menu.assertIsDisplayed()
+
+        openDisplay("月视图")
+        compose.onNodeWithText("简约月历").performClick()
+        openDisplay("月视图")
+        compose.onNodeWithText("简约月历").assertIsSelected()
+        compose.onNodeWithText("周视图").performClick()
+        openDisplay("周视图")
+        compose.onNodeWithText("月历显示").assertDoesNotExist()
+        compose.onNodeWithText("周网格").assertIsSelected()
+        compose.onNodeWithText("周列表").performClick()
+        openDisplay("周视图")
+        compose.onNodeWithText("周列表").assertIsSelected()
         compose.onNodeWithText("3日视图").performClick()
-        compose.runOnIdle { assertEquals(CalendarViewMode.ThreeDay, selectedMode) }
+        openDisplay("3日视图")
+        compose.onNodeWithText("周显示").assertDoesNotExist()
+        compose.onNodeWithText("月视图").performClick()
+        openDisplay("月视图")
+        compose.onNodeWithText("简约月历").assertIsSelected()
+    }
+
+    @Test
+    fun calendarOverflowHidesFilterEntryDuringSearchAndMarksActiveFilters() {
+        var searchOpen by mutableStateOf(false)
+        var filterOpen = 0
+        compose.setContent {
+            TestTheme {
+                QhCalendarPageHeader(
+                    selectedDate = "2026-11-17",
+                    calendarViewMode = CalendarViewMode.Month,
+                    calendarMonthStyle = CalendarMonthStyle.Schedule,
+                    calendarWeekGrid = true,
+                    pendingCount = 3,
+                    searchOpen = searchOpen,
+                    filterActive = true,
+                    onPrevious = {},
+                    onNext = {},
+                    onToday = {},
+                    onPickDate = {},
+                    onOpenFilter = { filterOpen++ },
+                    onSelectMode = {},
+                    onSelectMonthStyle = {},
+                    onToggleWeekGrid = {},
+                    onOpenDrawer = {},
+                    onToggleSearch = { searchOpen = !searchOpen },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("calendar-filter-active-indicator").assertExists()
+        compose.onNodeWithTag("calendar-overflow-menu").performClick()
+        compose.onNodeWithTag("calendar-filter-menu-item").performClick()
+        compose.runOnIdle { assertEquals(1, filterOpen) }
+        compose.onNodeWithTag("calendar-overflow-menu").performClick()
+        compose.onNodeWithText("搜索任务").performClick()
+        compose.onNodeWithTag("calendar-filter-active-indicator").assertDoesNotExist()
+        compose.onNodeWithTag("calendar-overflow-menu").performClick()
+        compose.onNodeWithTag("calendar-filter-menu-item").assertDoesNotExist()
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
+        compose.onNodeWithText("关闭搜索").performClick()
+        compose.onNodeWithTag("calendar-filter-active-indicator").assertExists()
+        compose.onNodeWithTag("calendar-overflow-menu").assertIsFocused()
+    }
+
+    @Test
+    fun matrixFilterOpensDirectlyAndHidesDuringSearch() {
+        var searchOpen by mutableStateOf(false)
+        var filterOpen = 0
+        compose.setContent {
+            TestTheme {
+                MatrixPageHeader(
+                    query = "",
+                    searchOpen = searchOpen,
+                    filterActive = true,
+                    onOpenDrawer = {},
+                    onToggleSearch = { searchOpen = !searchOpen },
+                    onQueryChange = {},
+                    onOpenFilter = { filterOpen++ },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("matrix-filter-active-indicator").assertExists()
+        compose.onNodeWithContentDescription("矩阵筛选，已启用").performClick()
+        compose.runOnIdle { assertEquals(1, filterOpen) }
+        compose.runOnIdle { searchOpen = true }
+        compose.onNodeWithTag("matrix-filter-button").assertDoesNotExist()
+        compose.onNodeWithTag("header-search-input").assertIsDisplayed()
+        compose.onNodeWithText("搜索当前范围").assertIsDisplayed()
+    }
+
+    @Test
+    fun anchoredMenuWrapsLargeTextAndKeepsDisabledActionsDisabled() {
+        val longLabel = "在当前清单选择需要一起整理的任务"
+        compose.setContent {
+            TestTheme {
+                val density = LocalDensity.current.density
+                CompositionLocalProvider(LocalDensity provides Density(density, 2f)) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopEnd) {
+                        QhMenu(
+                            buttonDescription = "打开测试菜单",
+                            sections = listOf(
+                                QhMenuSection(
+                                    listOf(
+                                        QhMenuOption("不可用操作", enabled = false) { error("禁用操作被触发") },
+                                        QhMenuOption(longLabel) {},
+                                    ),
+                                ),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
+        compose.onNodeWithContentDescription("打开测试菜单").assertHeightIsAtLeast(48.dp).performClick()
+        compose.onNodeWithText("不可用操作").assertIsNotEnabled().assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithText(longLabel).assertIsDisplayed().assertIsFocused().assertHeightIsAtLeast(60.dp)
     }
 
     @Test
@@ -1420,6 +2010,7 @@ class InteractionRegressionTest {
             assertEquals("calendar", selected)
             assertEquals(1, changes)
         }
+        compose.onNodeWithTag("qh-nav-tasks").assertIsNotSelected()
         compose.onNodeWithTag("qh-nav-calendar").assertIsSelected()
     }
 
@@ -1462,6 +2053,125 @@ class InteractionRegressionTest {
     }
 
     @Test
+    fun scheduleDateChildMovesSameDayEndAndBackRestoresEditorDraft() {
+        val task = Task(
+            id = "qh-parity-schedule-same-day",
+            title = "验收同日排期",
+            projectId = "qh-parity-schedule-project",
+            dueDate = "2026-11-26",
+            dueTime = "09:00",
+            endDate = "2026-11-26",
+            endTime = "10:00",
+        )
+        val arguments = InstrumentationRegistry.getArguments()
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val evidence = arguments.getString("qhEvidence")?.let { run ->
+            require(run.matches(Regex("[A-Za-z0-9_-]+")))
+            File(instrumentation.targetContext.filesDir, "qh-acceptance/$run").apply {
+                check(mkdirs()) { "Evidence directory already exists: $this" }
+            }
+        }
+        val observations = JSONObject()
+        fun record(phase: String, value: String, vararg nodes: SemanticsNodeInteraction) {
+            evidence?.let { directory ->
+                val artifact = "$phase.txt"
+                File(directory, artifact).writeText(nodes.joinToString("\n\n") { it.printToString() })
+                observations.put(phase, JSONObject().put("value", value).put("artifact", artifact))
+            }
+        }
+
+        compose.setContent {
+            TestTheme {
+                QhTaskEditor(
+                    initialTask = task,
+                    saving = false,
+                    initialTitle = "",
+                    initialNote = "",
+                    categories = emptyList(),
+                    kanbanStatuses = emptyList(),
+                    projects = TaskProject.defaultProjects +
+                        TaskProject(task.projectId, "验收同日排期清单", "#5479D4"),
+                    taskOptions = emptyList(),
+                    defaultProjectId = "inbox",
+                    defaultCategoryId = "life",
+                    defaultTagIdsJson = "",
+                    defaultPriority = TaskPriority.NONE,
+                    defaultDueDate = "",
+                    defaultDueTime = "",
+                    defaultReminderTimesJson = "",
+                    onDismiss = { error("Editor should still be open") },
+                    onProjectTagsChanged = { _, _ -> },
+                    onSave = { error("The test cancels the schedule draft") },
+                    onDelete = {},
+                )
+            }
+        }
+        val trigger = compose.onNodeWithTag("editor-schedule")
+        val startCard = compose.onNodeWithTag("quick-range-date-card")
+        val endRow = compose.onNodeWithTag("quick-range-end-date")
+        val timeCard = compose.onNodeWithTag("quick-range-time-card")
+        val panel = compose.onNodeWithTag("quick-date-time-sheet")
+        val startPicker = compose.onNodeWithText("开始日期")
+        val pickerGrid = compose.onNodeWithTag("date-picker-month-pager")
+        fun assertRange(day: Int) {
+            startCard.assertIsDisplayed().assertTextContains("11月${day}日", substring = true)
+            endRow.assertIsDisplayed().assertTextContains("2026-11-$day")
+            timeCard.assertIsDisplayed().assertTextContains("09:00", substring = true)
+                .assertTextContains("10:00", substring = true)
+        }
+        fun systemBack() {
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            compose.waitForIdle()
+        }
+
+        trigger.performClick()
+        assertRange(26)
+        record("source", "2026-11-26..2026-11-26", startCard, endRow, timeCard)
+        startCard.performClick()
+        startPicker.assertIsDisplayed()
+        pickerGrid.assertIsDisplayed()
+        record("firstFrame", "开始日期选择器", startPicker, pickerGrid)
+
+        compose.onNodeWithTag("date-picker-day-2026-11-25").performClick()
+        compose.onNodeWithText("完成").performClick()
+        startPicker.assertDoesNotExist()
+        assertRange(25)
+        record("applied", "2026-11-25..2026-11-25", startCard, endRow, timeCard)
+
+        endRow.performClick()
+        pickerGrid.assertIsDisplayed()
+        systemBack()
+        pickerGrid.assertDoesNotExist()
+        assertRange(25)
+        record("endPickerBack", "只关闭结束日期选择器", panel, endRow)
+        systemBack()
+        panel.assertDoesNotExist()
+        trigger.assertIsDisplayed()
+        record("editorBack", "返回任务编辑", trigger)
+        trigger.performClick()
+        assertRange(26)
+        record("returned", "取消后重新打开仍为2026-11-26..2026-11-26", startCard, endRow, timeCard)
+
+        evidence?.let { directory ->
+            fun required(name: String): String = requireNotNull(arguments.getString(name)).also {
+                require(it.isNotBlank()) { "Missing evidence argument $name" }
+            }
+            val config = compose.activity.resources.configuration
+            val report = JSONObject()
+                .put("scene", "date")
+                .put("platform", "android")
+                .put("commit", required("qhCommit"))
+                .put("build", required("qhBuild"))
+                .put("device", required("qhDevice"))
+                .put("fixture", "same-day-schedule-back-v1/standard/light")
+                .put("windowDp", "${config.screenWidthDp}x${config.screenHeightDp}")
+                .put("systemFontScale", config.fontScale.toDouble())
+                .put("observations", observations)
+            File(directory, "report.json").writeText(report.toString(2))
+        }
+    }
+
+    @Test
     fun qhDatePickerReturnsInitialSelection() {
         val initial = LocalDate.of(2026, 11, 17)
         var selected: LocalDate? = null
@@ -1479,6 +2189,36 @@ class InteractionRegressionTest {
     }
 
     @Test
+    fun qhDatePickerSwipesOneMonthAndKeepsYearMonthNavigation() {
+        val initial = LocalDate.of(2026, 11, 17)
+        var selected: LocalDate? = null
+        compose.setContent {
+            TestTheme {
+                QhDatePickerDialog(
+                    initialDate = initial,
+                    onSelect = { selected = it },
+                    onDismiss = {},
+                    shortcuts = listOf(QhDateShortcut("今天", LocalDate.now())),
+                )
+            }
+        }
+
+        compose.onNodeWithTag("date-shortcut-0").assertIsDisplayed()
+        compose.onNodeWithTag("date-picker-month-pager").performTouchInput {
+            swipeLeft(durationMillis = 80)
+        }
+        compose.onNodeWithTag("date-picker-month-title").assertTextContains("2026年12月")
+        compose.onNodeWithTag("date-picker-month-title").performClick()
+        compose.onNodeWithTag("date-picker-month-picker").assertIsDisplayed()
+        compose.onNodeWithTag("date-picker-year-2027").performScrollTo().performClick()
+        compose.onNodeWithTag("date-picker-month-3").performClick()
+        compose.onNodeWithTag("date-picker-month-title").assertTextContains("2027年3月")
+        compose.onNodeWithTag("date-picker-day-2027-03-17").performClick()
+        compose.onNodeWithText("完成").performClick()
+        compose.runOnIdle { assertEquals(LocalDate.of(2027, 3, 17), selected) }
+    }
+
+    @Test
     fun qhTimePickerReturnsInitialTime() {
         var selected: Pair<Int, Int>? = null
         compose.setContent {
@@ -1493,6 +2233,51 @@ class InteractionRegressionTest {
         }
         compose.onNodeWithText("完成").performClick()
         compose.runOnIdle { assertEquals(9 to 30, selected) }
+    }
+
+    @Test
+    fun qhTimeWheelFlingMovesMoreThanOneMinute() {
+        val seenMinutes = mutableListOf<Int>()
+        compose.setContent {
+            TestTheme {
+                QhWheelPicker(
+                    values = (0..59).toList(),
+                    initial = 0,
+                    onValueChange = { seenMinutes += it },
+                    modifier = Modifier.width(120.dp).testTag("time-wheel-minute"),
+                )
+            }
+        }
+        compose.onNodeWithTag("time-wheel-minute").performTouchInput {
+            swipeUp(durationMillis = 32)
+        }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        compose.runOnIdle {
+            assertTrue(
+                "Fling should move through several minute pages, saw $seenMinutes",
+                seenMinutes.any { it >= 12 },
+            )
+        }
+    }
+
+    @Test
+    fun qhWheelPickerShowsWrappedNeighborsAtBothEnds() {
+        compose.setContent {
+            TestTheme {
+                QhWheelPicker(
+                    values = (0..59).toList(),
+                    initial = 0,
+                    onValueChange = {},
+                    modifier = Modifier.width(120.dp).testTag("wheel-wrap"),
+                )
+            }
+        }
+
+        compose.onNodeWithText("59").assertExists()
+        compose.onNodeWithText("58").assertExists()
+        compose.onNodeWithText("01").assertExists()
     }
 
     @Test

@@ -88,7 +88,7 @@ class SiyuanSyncClient(context: Context) {
         val remoteIds = remote.keys().asSequence().toSet()
         remoteIds.forEach { id ->
             val remoteJson = remote.optJSONObject(id) ?: return@forEach
-            val importedTask = Task.fromSiYuan(id, remoteJson)
+            val importedTask = Task.fromSiYuan(id, remoteJson, localById[id])
             val remoteTask = if (!importedTask.deleted && importedTask.categoryId in deletedCategoryIds) {
                 importedTask.copy(categoryId = "life", updatedAt = System.currentTimeMillis(), dirty = true)
             } else importedTask
@@ -136,7 +136,7 @@ class SiyuanSyncClient(context: Context) {
 
         local.filter { it.id !in remoteIds }.forEach { task ->
             if (task.deleted) {
-                // The remote copy is already gone, so a local tombstone can be discarded safely.
+                // Confirm the deletion while retaining the local recovery snapshot.
                 deleteIds += task.id
             } else if (task.dirty && task.baselineJson.isBlank()) {
                 finalRows[task.id] = task
@@ -200,7 +200,7 @@ class SiyuanSyncClient(context: Context) {
                 val originalRemote = remote.optJSONObject(id)
                 if (priorLocal == null || (!priorLocal.dirty && !priorLocal.deleted)) {
                     if (originalRemote == null || canonical(raw) != canonical(originalRemote)) pulled++
-                    finalRows[id] = Task.fromSiYuan(id, raw)
+                    finalRows[id] = Task.fromSiYuan(id, raw, finalRows[id] ?: priorLocal)
                 } else if (priorLocal.dirty &&
                     (priorLocal.baselineJson.isBlank() || canonical(raw) != canonical(priorLocal.baselineJson))
                 ) {
@@ -528,7 +528,7 @@ class SiyuanSyncClient(context: Context) {
             })
             changed = true
         }
-        filterStore.save(mergedFilters)
+        filterStore.merge(mergedFilters)
         projectData.keys().forEach { projectId ->
             val projectJson = projectData.optJSONObject(projectId) ?: return@forEach
             val localProject = localProjects[projectId]

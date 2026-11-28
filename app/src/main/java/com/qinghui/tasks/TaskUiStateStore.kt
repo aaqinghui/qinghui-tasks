@@ -2,6 +2,8 @@ package com.qinghui.tasks
 
 import android.content.Context
 import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.data.TaskFilterCriteria
+import com.qinghui.tasks.data.TaskFilterDateScope
 import java.time.LocalDate
 
 internal data class TaskUiState(
@@ -19,7 +21,18 @@ internal data class TaskUiState(
     val calendarCategoryFilter: String,
     val calendarProjectId: String,
     val calendarTagId: String,
-)
+    val activeFilterId: String = "",
+    val selectedPriority: String = "全部",
+    val selectedDateScope: TaskFilterDateScope = TaskFilterDateScope.All,
+    val includeCompleted: Boolean = false,
+    val drawerHomeSelected: Boolean = false,
+) {
+    fun navigationOrigin() = SearchOrigin(
+        restoredMainSection(section), restoredTaskTab(tab),
+        TaskFilterCriteria(selectedProjectId, selectedCategory, selectedTagId, selectedPriority, selectedDateScope, includeCompleted),
+        selectedFolderId, activeFilterId,
+    )
+}
 
 internal class TaskUiStateStore(context: Context) {
     private val preferences = context.applicationContext.getSharedPreferences("task_ui_state", Context.MODE_PRIVATE)
@@ -37,7 +50,18 @@ internal class TaskUiStateStore(context: Context) {
                 "Calendar" -> "Calendar"
                 else -> "Tasks"
             }
+        val savedFilter = preferences.getString(KEY_ACTIVE_FILTER, "").orEmpty()
+        // Older releases could persist a named list filter alongside a return to Today.
+        val staleNamedFilter = taskTab != TaskTab.Lists.name && savedFilter.isNotEmpty()
+        fun criterion(key: String) =
+            if (staleNamedFilter) "全部" else preferences.getString(key, "全部").orEmpty()
+        val dateScope = criterion(KEY_DATE_SCOPE)
         return TaskUiState(
+            activeFilterId = if (staleNamedFilter) "" else savedFilter,
+            selectedPriority = criterion(KEY_PRIORITY),
+            selectedDateScope = TaskFilterDateScope.entries.firstOrNull { it.name == dateScope } ?: TaskFilterDateScope.All,
+            includeCompleted = !staleNamedFilter && preferences.getBoolean(KEY_INCLUDE_COMPLETED, false),
+            drawerHomeSelected = preferences.getBoolean(KEY_DRAWER_HOME, false),
             tab = taskTab,
             section = section,
             selectedDate = preferences.getString(KEY_DATE, Task.today()).orEmpty()
@@ -46,18 +70,33 @@ internal class TaskUiStateStore(context: Context) {
             calendarMonthStyle = preferences.getString(KEY_CALENDAR_MONTH_STYLE, "Schedule").orEmpty(),
             calendarWeekGrid = preferences.getBoolean(KEY_CALENDAR_WEEK_GRID, true),
             taskSortMode = preferences.getString(KEY_TASK_SORT_MODE, "Date").orEmpty(),
-            selectedCategory = preferences.getString(KEY_CATEGORY, "全部").orEmpty(),
-            selectedTagId = preferences.getString(KEY_TAG, "全部").orEmpty(),
-            selectedProjectId = preferences.getString(KEY_PROJECT, "全部").orEmpty(),
-            selectedFolderId = preferences.getString(KEY_FOLDER, "全部").orEmpty(),
+            selectedCategory = criterion(KEY_CATEGORY),
+            selectedTagId = criterion(KEY_TAG),
+            selectedProjectId = criterion(KEY_PROJECT),
+            selectedFolderId = criterion(KEY_FOLDER),
             calendarCategoryFilter = preferences.getString(KEY_CALENDAR_CATEGORIES, "").orEmpty(),
             calendarProjectId = preferences.getString(KEY_CALENDAR_PROJECT, "全部").orEmpty(),
             calendarTagId = preferences.getString(KEY_CALENDAR_TAG, "全部").orEmpty(),
         )
     }
 
+    fun manualSortProjects(): Set<String> =
+        preferences.getStringSet(KEY_MANUAL_SORT_PROJECTS, emptySet()).orEmpty().toSet()
+
+    fun rememberManualSort(projectId: String, enabled: Boolean): Set<String> {
+        val previous = manualSortProjects()
+        val updated = if (enabled) previous + projectId else previous - projectId
+        if (updated != previous) preferences.edit().putStringSet(KEY_MANUAL_SORT_PROJECTS, updated).apply()
+        return updated
+    }
+
     fun save(state: TaskUiState) {
         preferences.edit()
+            .putString(KEY_ACTIVE_FILTER, state.activeFilterId)
+            .putString(KEY_PRIORITY, state.selectedPriority)
+            .putString(KEY_DATE_SCOPE, state.selectedDateScope.name)
+            .putBoolean(KEY_INCLUDE_COMPLETED, state.includeCompleted)
+            .putBoolean(KEY_DRAWER_HOME, state.drawerHomeSelected)
             .putString(KEY_TAB, state.tab)
             .putString(KEY_MAIN_SECTION, state.section)
             .remove(KEY_LAST_TASK_TAB)
@@ -77,6 +116,11 @@ internal class TaskUiStateStore(context: Context) {
     }
 
     private companion object {
+        const val KEY_PRIORITY = "selected_priority"
+        const val KEY_DATE_SCOPE = "selected_date_scope"
+        const val KEY_INCLUDE_COMPLETED = "include_completed_filter"
+        const val KEY_DRAWER_HOME = "drawer_task_home"
+        const val KEY_ACTIVE_FILTER = "active_filter_id"
         const val KEY_TAB = "tab"
         const val KEY_LAST_TASK_TAB = "last_task_tab"
         const val KEY_MAIN_SECTION = "main_section"
@@ -85,6 +129,7 @@ internal class TaskUiStateStore(context: Context) {
         const val KEY_CALENDAR_MONTH_STYLE = "calendar_month_style"
         const val KEY_CALENDAR_WEEK_GRID = "calendar_week_grid"
         const val KEY_TASK_SORT_MODE = "task_sort_mode"
+        const val KEY_MANUAL_SORT_PROJECTS = "manual_sort_projects"
         const val KEY_CATEGORY = "category"
         const val KEY_TAG = "tag"
         const val KEY_PROJECT = "project"
@@ -94,6 +139,6 @@ internal class TaskUiStateStore(context: Context) {
         const val KEY_CALENDAR_TAG = "calendar_tag"
 
         val taskTabNames = setOf("Inbox", "Today", "Upcoming", "Lists")
-        val mainSectionNames = setOf("Tasks", "Matrix", "Calendar")
+        val mainSectionNames = setOf("Tasks", "Matrix", "Calendar", "Profile")
     }
 }

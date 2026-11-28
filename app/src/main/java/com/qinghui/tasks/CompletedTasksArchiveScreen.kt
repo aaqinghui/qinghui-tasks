@@ -1,7 +1,8 @@
 package com.qinghui.tasks
 
-import androidx.activity.compose.BackHandler
+import com.qinghui.tasks.appearance.qhOrder
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,6 +28,7 @@ import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.design.QhTaskRow
+import com.qinghui.tasks.interaction.QhInteractionRules
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -41,7 +43,15 @@ internal fun CompletedTasksArchiveScreen(
     onTaskQuickActions: (Task) -> Unit,
     onSkipOccurrence: (Task) -> Unit,
 ) {
-    BackHandler(onBack = onBack)
+    val order = qhOrder("archive", listOf("current", "previous"))
+    val (thisWeek, earlier) = androidx.compose.runtime.remember(tasks) {
+        val first = reviewWeekStart(java.time.LocalDate.now())
+            .atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        tasks.partition {
+            QhInteractionRules.completedInCurrentWeek(it.completedAt ?: it.updatedAt, first)
+        }
+    }
+    PageBackHandler(onBack = onBack)
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = Canvas,
@@ -73,7 +83,7 @@ internal fun CompletedTasksArchiveScreen(
             }
         } else {
             LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding),
+                modifier = Modifier.fillMaxSize().padding(padding).background(Surface),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
                     start = 14.dp,
                     end = 14.dp,
@@ -82,19 +92,25 @@ internal fun CompletedTasksArchiveScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                items(tasks, key = { it.id }) { task ->
-                    QhTaskRow(
-                        task = task,
-                        categories = categories,
-                        projects = projects,
-                        kanbanStatuses = kanbanStatuses,
-                        referenceDate = Task.today(),
-                        onToggle = { onToggle(task) },
-                        onEdit = { onEdit(task) },
-                        onSkipInstance = task.repeatInstanceDate?.let { { onSkipOccurrence(task) } },
-                        onQuickActions = { onTaskQuickActions(task) },
-                        modifier = Modifier.animateItem(),
-                    )
+                for (slot in order) {
+                    val rows = if (slot == "current") thisWeek else earlier
+                    if (rows.isNotEmpty()) item("$slot-title") {
+                        SectionHeading(if (slot == "current") "本周" else "更早", rows.size, Green)
+                    }
+                    items(rows, key = { it.id }) { task ->
+                        QhTaskRow(
+                            task = task,
+                            categories = categories,
+                            projects = projects,
+                            kanbanStatuses = kanbanStatuses,
+                            referenceDate = Task.today(),
+                            onToggle = { onToggle(task) },
+                            onEdit = { onEdit(task) },
+                            onSkipInstance = task.repeatInstanceDate?.let { { onSkipOccurrence(task) } },
+                            onQuickActions = { onTaskQuickActions(task) },
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
                 }
             }
         }

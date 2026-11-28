@@ -14,12 +14,21 @@ internal fun taskPageTitle(
     tab: TaskTab,
     selectedProjectId: String,
     projects: List<TaskProject>,
+    categoryName: String? = null,
 ): String = when {
     tab == TaskTab.Today -> "今天"
     tab == TaskTab.Lists && selectedProjectId != "全部" ->
         projects.firstOrNull { it.id == selectedProjectId }?.let(::projectDisplayName) ?: "清单"
+    tab == TaskTab.Lists -> categoryName ?: "所有任务"
     else -> tab.title
 }
+
+internal fun manualSortProjectId(tab: TaskTab, selectedProjectId: String, fromSavedFilter: Boolean): String? =
+    if (fromSavedFilter) null else when (tab) {
+        TaskTab.Inbox -> "inbox"
+        TaskTab.Lists -> selectedProjectId.takeUnless { it == "全部" }
+        else -> null
+    }
 
 internal fun taskListComparator(mode: TaskSortMode, taskById: Map<String, Task>): Comparator<Task> {
     fun root(task: Task): Task = task.parentId?.let { taskById[it] } ?: task
@@ -29,7 +38,7 @@ internal fun taskListComparator(mode: TaskSortMode, taskById: Map<String, Task>)
     val dateOrder = compareBy<Task> { root(it).scheduleDate }
         .thenBy { root(it).scheduleTime }
     val selectedOrder = when (mode) {
-        TaskSortMode.Date -> dateOrder
+        TaskSortMode.Date, TaskSortMode.Manual -> dateOrder
         TaskSortMode.Priority -> compareByDescending<Task> { root(it).priority.ordinal }.thenComparing(dateOrder)
         TaskSortMode.Created -> compareByDescending<Task> { root(it).createdAt }.thenComparing(dateOrder)
         TaskSortMode.Title -> compareBy<Task, String>(Collator.getInstance(Locale.CHINA)) { root(it).title }.thenComparing(dateOrder)

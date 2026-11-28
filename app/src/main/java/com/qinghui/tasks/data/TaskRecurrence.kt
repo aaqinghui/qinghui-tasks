@@ -140,6 +140,7 @@ private fun Task.copyAsOccurrence(originalDate: String, occurrenceDate: String, 
     checklistItemsJson = state.optJSONArray("checklistItems")?.toString() ?: checklistItemsJson,
     tagIdsJson = state.optJSONArray("tagIds")?.toString() ?: tagIdsJson,
     dueDate = occurrenceDate,
+    deadlineDate = state.readDeadlineDate(projectedDeadlineDate(originalDate)),
     dueTime = state.stringOverride("time", dueTime),
     endDate = state.stringOverride("endDate", defaultOccurrenceEndDate(occurrenceDate)),
     endTime = state.stringOverride("endTime", endTime),
@@ -150,9 +151,18 @@ private fun Task.copyAsOccurrence(originalDate: String, occurrenceDate: String, 
     categoryId = state.stringOverride("categoryId", categoryId),
     projectId = state.stringOverride("projectId", projectId),
     completed = state.optBoolean("completed", false),
+    completedAt = if (state.optBoolean("completed", false)) taskTimestamp(state.opt("completedTime")) else null,
     repeatSeriesId = this.id,
     repeatInstanceDate = originalDate,
 )
+
+private fun Task.projectedDeadlineDate(originalDate: String): String {
+    if (deadlineDate.isBlank()) return ""
+    return runCatching {
+        val offset = ChronoUnit.DAYS.between(LocalDate.parse(dueDate), LocalDate.parse(deadlineDate))
+        LocalDate.parse(originalDate).plusDays(offset).toString()
+    }.getOrDefault("")
+}
 
 private fun Task.defaultOccurrenceEndDate(occurrenceDate: String): String {
     if (endDate.isBlank()) return ""

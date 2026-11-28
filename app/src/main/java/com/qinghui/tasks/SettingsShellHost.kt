@@ -17,18 +17,24 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.qinghui.tasks.appearance.AppearanceSettingsScreen
+import com.qinghui.tasks.appearance.QhAppearanceScene
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskBackup
 import com.qinghui.tasks.data.TaskBackupPayload
 import com.qinghui.tasks.design.QhAlertDialog as AlertDialog
+import com.qinghui.tasks.design.QhChildPageHost
+import com.qinghui.tasks.design.QhChildPageMotion
 import com.qinghui.tasks.design.QhBackupMergeDialog
 import com.qinghui.tasks.design.QhS3Settings
 import com.qinghui.tasks.design.QhSyncConflictDialog
 import com.qinghui.tasks.design.QhSyncServerSettings
 import com.qinghui.tasks.design.QhSyncSettings
+import com.qinghui.tasks.interaction.QhInteractionRules
 import com.qinghui.tasks.design.QhTextButton as TextButton
 import com.qinghui.tasks.sync.HttpSettingsStore
 import com.qinghui.tasks.sync.S3SettingsStore
@@ -45,8 +51,13 @@ internal class SettingsShellHostState(
     var navigation by mutableStateOf(initialNavigation)
         private set
 
+    val childMotion = QhChildPageMotion(initialNavigation.childPage)
+
     fun dispatch(action: SettingsNavigationAction) {
-        navigation = navigation.reduce(action)
+        val next = navigation.reduce(action)
+        if (next == navigation) return
+        next.childPage?.let(childMotion::open)
+        navigation = next
     }
 }
 
@@ -72,13 +83,13 @@ internal fun SettingsShellHost(
     httpSettings: HttpSettingsStore,
     conflictTasks: List<Task>,
     externalCalendarController: ExternalCalendarController,
+    coveredByArchive: Boolean,
     onOpenCompletedTasks: () -> Unit,
     onRefreshConflicts: suspend () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var pendingBackup by remember { mutableStateOf<TaskBackupPayload?>(null) }
-    var showAboutDialog by rememberSaveable { mutableStateOf(false) }
     val navigation = state.navigation
 
     val exportBackupLauncher = rememberLauncherForActivityResult(
@@ -171,6 +182,9 @@ internal fun SettingsShellHost(
             syncStatus = syncUi.syncStatus,
             syncing = syncUi.syncing,
             syncingMessage = syncUi.syncingMessage,
+            firstLoginMergePrompt = syncUi.firstLoginMergePrompt,
+            onResolveFirstLoginMerge = syncController::resolveFirstLoginMerge,
+            onCancelFirstLoginMerge = syncController::cancelFirstLoginMerge,
             onDismiss = { state.dispatch(SettingsNavigationAction.Back) },
             onAuthenticate = syncController::authenticateHttp,
             onLogout = syncController::logoutHttpAccount,
@@ -207,52 +221,103 @@ internal fun SettingsShellHost(
         )
     }
 
-    PageTransition(visible = navigation.rootVisible) {
-        AppSettingsScreen(
-            settings = appSettings,
-            onBack = { state.dispatch(SettingsNavigationAction.CloseSettings) },
-            onThemeModeChanged = { scope.launch { appPreferences.setThemeMode(it) } },
-            onPaletteChanged = {
-                scope.launch {
-                    appPreferences.setThemePalette(it)
-                    if (appSettings.dynamicColor) appPreferences.setDynamicColor(false)
-                }
-            },
-            onTextSizeChanged = { scope.launch { appPreferences.setTextSize(it) } },
-            onDynamicColorChanged = { scope.launch { appPreferences.setDynamicColor(it) } },
-            onMainTabsChanged = { scope.launch { appPreferences.setMainTabs(it) } },
-            onCompletedModeChanged = {
-                scope.launch { appPreferences.setCompletedTasksMode(it) }
-            },
-            onCalendarMaxTasksChanged = {
-                scope.launch { appPreferences.setCalendarMaxTasksPerDay(it) }
-            },
-            onCalendarTitleCharsChanged = {
-                scope.launch { appPreferences.setCalendarTitleChars(it) }
-            },
-            onCalendarTaskTextSizeChanged = {
-                scope.launch { appPreferences.setCalendarTaskTextSize(it) }
-            },
-            onOpenCompletedTasks = onOpenCompletedTasks,
-            onOpenSync = { state.dispatch(SettingsNavigationAction.OpenSyncAndBackup) },
-            onOpenExternalCalendars = {
-                state.dispatch(SettingsNavigationAction.OpenExternalCalendars)
-            },
-            onOpenAbout = { showAboutDialog = true },
-        )
+    val motion = state.childMotion
+    val profileOrigin = navigation.stack.firstOrNull() == SettingsDestination.Profile ||
+        motion.displayed?.parent == SettingsDestination.Profile
+    val goBack = {
+        if (state.navigation.childPage != null) state.dispatch(SettingsNavigationAction.Back)
+    }
+    val settingsHome: @Composable () -> Unit = {
+        QhAppearanceScene("settings") {
+            SettingsHome(
+                profile = false, sync = syncUi,
+                modifier = Modifier.hidePlanningPageBackground(navigation.current != SettingsDestination.Root),
+                restoreShortcut = motion.returnedFrom?.takeIf { it.parent == SettingsDestination.Root }?.child,
+                onFocusRestored = motion::focusRestored,
+                onNavigate = { state.dispatch(SettingsNavigationAction.CloseSettings) },
+                onOpen = { state.dispatch(SettingsNavigationAction.OpenHomeItem(it)) },
+            )
+        }
+    }
+    val settingsChild: @Composable (SettingsChildPage) -> Unit = { page ->
+        when (val detail = page.child) {
+            SettingsDestination.MainTabs, SettingsDestination.CalendarDisplay,
+            SettingsDestination.CompletedOptions -> QhAppearanceScene("settings") {
+                SettingsOptionsScreen(
+                    destination = detail, settings = appSettings,
+                    onBack = goBack,
+                    onMainTabsChanged = { scope.launch { appPreferences.setMainTabs(it) } },
+                    onCompletedModeChanged = { scope.launch { appPreferences.setCompletedTasksMode(it) } },
+                    onCalendarMaxTasksChanged = { scope.launch { appPreferences.setCalendarMaxTasksPerDay(it) } },
+                    onCalendarTitleCharsChanged = { scope.launch { appPreferences.setCalendarTitleChars(it) } },
+                    onCalendarTaskTextSizeChanged = { scope.launch { appPreferences.setCalendarTaskTextSize(it) } },
+                    onOpenCompletedTasks = onOpenCompletedTasks,
+                )
+            }
+            SettingsDestination.Appearance -> QhAppearanceScene("appearance") {
+                AppearanceSettingsScreen(
+                    settings = appSettings,
+                    onBack = goBack,
+                    applyAppearance = appPreferences::applyAppearance,
+                    saveDisplay = { change, onFailure ->
+                        scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                            try {
+                                appPreferences.updateDisplay(change)
+                            } catch (_: java.io.IOException) {
+                                onFailure()
+                            }
+                        }
+                    },
+                )
+            }
+            SettingsDestination.ExternalCalendars -> ExternalCalendarPageHost(
+                controller = externalCalendarController,
+                serverConfigured = httpSettings.isConfigured(),
+                onBack = goBack,
+            )
+            else -> error("Unexpected full-screen settings child: $detail")
+        }
     }
 
-    ExternalCalendarPageHost(
-        visible = navigation.externalCalendarsVisible,
-        controller = externalCalendarController,
-        serverConfigured = httpSettings.isConfigured(),
-        onBack = { state.dispatch(SettingsNavigationAction.Back) },
-    )
+    PageTransition(
+        visible = navigation.rootVisible && navigation.isOpen,
+        onBack = if (navigation.current == SettingsDestination.Root && !coveredByArchive) {
+            { state.dispatch(SettingsNavigationAction.CloseSettings) }
+        } else {
+            null
+        },
+    ) {
+        QhChildPageHost(
+            motion,
+            navigation.childPage,
+            handleBack = !coveredByArchive,
+            onBack = goBack,
+            backgroundColor = Canvas,
+            parent = settingsHome,
+        ) { page -> settingsChild(page) }
+    }
+    if (profileOrigin) {
+        QhChildPageHost(
+            motion,
+            navigation.childPage,
+            handleBack = !coveredByArchive,
+            onBack = goBack,
+            modifier = Modifier.qhShellPageLayer(motion),
+            backgroundColor = Canvas,
+        ) { page -> settingsChild(page) }
+    }
 
-    if (showAboutDialog) {
+    ExternalCalendarEventHost(externalCalendarController)
+
+    if (navigation.current == SettingsDestination.About) {
         AlertDialog(
-            onDismissRequest = { showAboutDialog = false },
-            title = { Text("关于清辉清单", fontWeight = FontWeight.Bold) },
+            onDismissRequest = { state.dispatch(SettingsNavigationAction.Back) },
+            title = {
+                Text(
+                    QhInteractionRules.settingsHomeLabel("about"),
+                    fontWeight = FontWeight.Bold,
+                )
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
@@ -273,7 +338,7 @@ internal fun SettingsShellHost(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showAboutDialog = false }) {
+                TextButton(onClick = { state.dispatch(SettingsNavigationAction.Back) }) {
                     Text("知道了")
                 }
             },

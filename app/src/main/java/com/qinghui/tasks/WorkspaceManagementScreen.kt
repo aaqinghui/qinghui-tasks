@@ -1,5 +1,8 @@
 package com.qinghui.tasks
 
+import com.qinghui.tasks.appearance.qhOrder
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhStyle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -7,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -26,6 +30,7 @@ import com.qinghui.tasks.design.QhIcon as Icon
 import com.qinghui.tasks.design.QhIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
 import com.qinghui.tasks.design.QhTagNameDialog
+import com.qinghui.tasks.design.QhSettingsSectionTitle as SettingsSectionTitle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import com.qinghui.tasks.design.QhTextButton as TextButton
@@ -37,12 +42,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.qinghui.tasks.design.QhSwitch
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.qinghui.tasks.data.OrganizerKey
+import com.qinghui.tasks.data.OrganizerKind
+import com.qinghui.tasks.data.OrganizerRow
 import com.qinghui.tasks.data.ProjectTag
 import com.qinghui.tasks.data.SavedTaskFilter
 import com.qinghui.tasks.data.Task
@@ -75,8 +86,16 @@ internal fun WorkspaceManagementScreen(
     onAddTag: (String, String) -> Unit,
     onRenameTag: (String, String, String) -> Unit,
     onDeleteTag: (String, String) -> Unit,
+    organizerEdits: List<OrganizerRow> = emptyList(),
+    organizerError: String = "",
+    onResolveOrganizer: (OrganizerKey, Boolean) -> Unit = { _, _ -> },
+    onRetryOrganizer: () -> Unit = {},
+    initialSection: ManagementSection = ManagementSection.Lists,
+    onViewFilter: (SavedTaskFilter) -> Unit,
+    hiddenFilterKeys: Set<String> = emptySet(),
+    onFilterVisibility: (String, Boolean) -> Unit = { _, _ -> },
 ) {
-    var section by rememberSaveable { mutableStateOf(ManagementSection.Lists) }
+    var section by rememberSaveable { mutableStateOf(initialSection) }
     var editingTag by remember { mutableStateOf<Pair<TaskProject, ProjectTag>?>(null) }
     var addingTagProject by remember { mutableStateOf<TaskProject?>(null) }
     var pendingArchive by remember { mutableStateOf<TaskProject?>(null) }
@@ -124,10 +143,20 @@ internal fun WorkspaceManagementScreen(
             }
         }
         HorizontalDivider(color = Line)
+        if (organizerError.isNotBlank()) {
+            Text(organizerError, color = HighRed, modifier = Modifier.padding(12.dp))
+        }
+        val editsByKey = remember(organizerEdits) { organizerEdits.associateBy { it.key } }
+        val showEdits: @Composable (OrganizerKind, String) -> Unit = { kind, id ->
+            editsByKey[OrganizerKey(kind, id)]?.let { edit ->
+                OrganizerEditStatus(edit, { onResolveOrganizer(edit.key, it) }, showName = false, onSync = onRetryOrganizer)
+            }
+        }
         when (section) {
             ManagementSection.Lists -> ManagementListSection(
                 projects = projects,
                 onEdit = onEditProject,
+                editStatus = { showEdits(OrganizerKind.Project, it) },
                 onArchiveToggle = { project ->
                     if (project.archived) onArchiveProject(project) else pendingArchive = project
                 },
@@ -136,8 +165,8 @@ internal fun WorkspaceManagementScreen(
                 filters = filters,
                 projects = projects,
                 categories = categories,
-                tagOptions = tagOptions,
-                onEdit = onEditFilter,
+                tagOptions = tagOptions, hidden = hiddenFilterKeys, onVisibility = onFilterVisibility,
+                onEdit = onEditFilter, onView = onViewFilter,
                 onDelete = { pendingFilterDelete = it },
             )
             ManagementSection.Categories -> ManagementCategorySection(
@@ -148,6 +177,7 @@ internal fun WorkspaceManagementScreen(
             ManagementSection.Tags -> ManagementTagSection(
                 projects = projects,
                 tasks = tasks,
+                editStatus = { showEdits(OrganizerKind.Tag, it) },
                 onAdd = { addingTagProject = it },
                 onRename = { project, tag -> editingTag = project to tag },
                 onDelete = { project, tag ->
@@ -247,25 +277,31 @@ private fun ManagementListSection(
     projects: List<TaskProject>,
     onEdit: (TaskProject) -> Unit,
     onArchiveToggle: (TaskProject) -> Unit,
+    editStatus: @Composable (String) -> Unit,
 ) {
+    val order = qhOrder("manage", listOf("group1", "group2"))
+    val (active, archived) = remember(projects) { projects.filter { it.id != "inbox" }.partition { !it.archived } }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        item {
-            Text("清单", color = Muted, style = MaterialTheme.typography.labelMedium)
-        }
-        items(projects.filter { it.id != "inbox" }, key = { it.id }) { project ->
-            ManagementRow(
-                title = projectDisplayName(project),
-                subtitle = if (project.archived) "已归档" else "清单",
-                color = runCatching { Color(android.graphics.Color.parseColor(project.color)) }.getOrDefault(Blue),
-                icon = Icons.Filled.FolderOpen,
-            ) {
-                TextButton(onClick = { onEdit(project) }) { Text("编辑") }
-                TextButton(onClick = { onArchiveToggle(project) }) {
-                    Text(if (project.archived) "恢复" else "归档", color = if (project.archived) Blue else Muted)
+        for (slot in order) {
+            val rows = if (slot == "group1") active else archived
+            if (rows.isNotEmpty()) item("manage-$slot") {
+                Text(if (slot == "group1") "我的清单" else "归档", color = Muted, style = MaterialTheme.typography.labelMedium)
+            }
+            items(rows, key = { it.id }) { project ->
+                editStatus(project.id)
+                ManagementRow(
+                    title = projectDisplayName(project),
+                    color = runCatching { Color(android.graphics.Color.parseColor(project.color)) }.getOrDefault(Blue),
+                    icon = Icons.Filled.FolderOpen,
+                ) {
+                    TextButton(onClick = { onEdit(project) }) { Text("编辑") }
+                    TextButton(onClick = { onArchiveToggle(project) }) {
+                        Text(if (project.archived) "恢复" else "归档", color = if (project.archived) Blue else Muted)
+                    }
                 }
             }
         }
@@ -281,31 +317,55 @@ private fun ManagementFilterSection(
     projects: List<TaskProject>,
     categories: List<TaskCategory>,
     tagOptions: List<Pair<String, String>>,
+    hidden: Set<String>,
+    onVisibility: (String, Boolean) -> Unit,
+    onView: (SavedTaskFilter) -> Unit,
     onEdit: (SavedTaskFilter) -> Unit,
     onDelete: (SavedTaskFilter) -> Unit,
 ) {
+    val system = remember(categories) { systemTaskFilters(categories) }
+    @Composable fun visibility(key: String, title: String) {
+        QhSwitch(checked = key !in hidden, onCheckedChange = { onVisibility(key, it) },
+            modifier = Modifier.semantics { contentDescription = "在侧栏显示$title" })
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        item { Text("筛选器", color = Muted, style = MaterialTheme.typography.labelMedium) }
-        items(filters, key = { it.id }) { filter ->
+        item("visibility-caption") {
+            Text("开关控制侧栏显示，关闭后可在这里重新打开。", color = Muted, style = MaterialTheme.typography.bodySmall)
+        }
+        item("custom-heading") { SettingsSectionTitle("自定义筛选器") }
+        if (filters.isEmpty()) item { EmptyManagementHint("还没有自定义筛选器，点「新建」试试。") }
+        items(filters, key = { customTaskFilterKey(it.id) }) { filter ->
             ManagementRow(
                 title = filter.name,
                 subtitle = filter.criteria.summary(projects, categories, tagOptions),
                 color = Blue,
                 icon = Icons.Filled.FilterAlt,
+                open = { onView(filter) },
             ) {
                 IconButton(onClick = { onEdit(filter) }) {
                     Icon(Icons.Filled.Edit, contentDescription = "编辑筛选器", tint = Muted)
                 }
+                visibility(customTaskFilterKey(filter.id), filter.name)
                 IconButton(onClick = { onDelete(filter) }) {
                     Icon(Icons.Filled.DeleteOutline, contentDescription = "删除筛选器", tint = HighRed)
                 }
             }
         }
-        if (filters.isEmpty()) item { EmptyManagementHint("还没有筛选器，点右上角新建。") }
+        for ((heading, rows) in listOf(
+            "系统筛选器" to system.filterNot { it.kind == SystemFilterKind.Completed },
+            "历史记录" to system.filter { it.kind == SystemFilterKind.Completed },
+        )) {
+            item(heading) { SettingsSectionTitle(heading) }
+            items(rows, key = { it.key }) { filter ->
+                ManagementRow(title = filter.title, color = Blue, icon = filter.kind.icon, emoji = filter.category?.icon) {
+                    visibility(filter.key, filter.title)
+                }
+            }
+        }
     }
 }
 
@@ -320,11 +380,9 @@ internal fun ManagementCategorySection(
         contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        item { Text("分类", color = Muted, style = MaterialTheme.typography.labelMedium) }
         items(categories, key = { it.id }) { category ->
             ManagementRow(
                 title = category.name,
-                subtitle = "跨清单的领域标记",
                 color = runCatching { Color(android.graphics.Color.parseColor(category.color)) }.getOrDefault(Blue),
                 icon = Icons.Filled.Sell,
                 emoji = category.icon,
@@ -345,6 +403,7 @@ internal fun ManagementCategorySection(
 private fun ManagementTagSection(
     projects: List<TaskProject>,
     tasks: List<Task>,
+    editStatus: @Composable (String) -> Unit,
     onAdd: (TaskProject) -> Unit,
     onRename: (TaskProject, ProjectTag) -> Unit,
     onDelete: (TaskProject, ProjectTag) -> Unit,
@@ -354,7 +413,6 @@ private fun ManagementTagSection(
         contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        item { Text("标签按清单分组", color = Muted, style = MaterialTheme.typography.labelMedium) }
         items(projects, key = { it.id }) { project ->
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -367,6 +425,7 @@ private fun ManagementTagSection(
                         TextButton(onClick = { onAdd(project) }) { Text("新建标签") }
                     }
                     project.tags.sortedBy { it.name.lowercase() }.forEach { tag ->
+                        editStatus(tag.id)
                         val count = tasks.count { tag.id in it.tagIds }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(8.dp).clip(CircleShape).background(Blue))
@@ -381,9 +440,6 @@ private fun ManagementTagSection(
                             }
                         }
                     }
-                    if (project.tags.isEmpty()) {
-                        Text("暂无标签", color = Muted, style = MaterialTheme.typography.bodySmall)
-                    }
                 }
             }
         }
@@ -393,15 +449,17 @@ private fun ManagementTagSection(
 @Composable
 private fun ManagementRow(
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     color: Color,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     emoji: String? = null,
+    open: (() -> Unit)? = null,
     actions: @Composable () -> Unit,
 ) {
+    val style = qhStyle(QhRole.Row)
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = Surface,
+        color = style.accent?.soft ?: Surface,
         shape = RoundedCornerShape(18.dp),
     ) {
         Row(
@@ -416,9 +474,13 @@ private fun ManagementRow(
                 }
             }
             Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, color = Ink, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(subtitle, color = Muted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.weight(1f).then(if (open != null) Modifier.clickable(onClickLabel = "查看任务", onClick = open)
+                .heightIn(min = com.qinghui.tasks.design.QhControl.minTouch) else Modifier),
+                verticalArrangement = Arrangement.Center) {
+                Text(title, color = Ink, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (!subtitle.isNullOrBlank()) {
+                    Text(subtitle, color = Muted, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
             }
             actions()
         }

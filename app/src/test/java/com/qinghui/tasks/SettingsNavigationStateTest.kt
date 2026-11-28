@@ -7,6 +7,25 @@ import org.junit.Test
 
 class SettingsNavigationStateTest {
     @Test
+    fun fiveFullScreenShortcutsUseTheirRealSourceAndPopJustOnce() {
+        val children = listOf(SettingsDestination.Appearance, SettingsDestination.MainTabs,
+            SettingsDestination.CalendarDisplay, SettingsDestination.CompletedOptions, SettingsDestination.ExternalCalendars)
+        for (parent in listOf(SettingsDestination.Profile, SettingsDestination.Root)) {
+            val home = if (parent == SettingsDestination.Root) SettingsNavigationState(listOf(parent)) else SettingsNavigationState()
+            for (destination in children) {
+                val action = SettingsNavigationAction.OpenHomeItem(destination, fromProfile = parent == SettingsDestination.Profile)
+                val pushed = home.reduce(action)
+                assertEquals(SettingsChildPage(parent, destination), pushed.childPage)
+                assertEquals(pushed, pushed.reduce(action))
+                assertEquals(pushed.childPage, restoredSettingsNavigation(pushed.stack.map { it.name }).childPage)
+                assertEquals(home, pushed.reduce(SettingsNavigationAction.Back))
+            }
+            val about = home.reduce(SettingsNavigationAction.OpenHomeItem(SettingsDestination.About, parent == SettingsDestination.Profile))
+            assertEquals(null, about.childPage)
+        }
+    }
+
+    @Test
     fun settingsSubpagesPopInReverseOrder() {
         var state = SettingsNavigationState()
 
@@ -152,5 +171,19 @@ class SettingsNavigationStateTest {
             SettingsNavigationState(),
             restoredSettingsNavigation(listOf("SyncAndBackup")),
         )
+    }
+
+    @Test
+    fun bothHomeEntrancesRestoreTheirOwnParentAfterNestedNavigation() {
+        for (profile in listOf(false, true)) {
+            val home = if (profile) SettingsNavigationState() else SettingsNavigationState().reduce(SettingsNavigationAction.OpenSettings)
+            val sync = home.reduce(SettingsNavigationAction.OpenHomeItem(SettingsDestination.SyncAndBackup, fromProfile = profile))
+            val http = sync.reduce(SettingsNavigationAction.OpenHttpServer)
+            assertEquals(http, restoredSettingsNavigation(http.stack.map { it.name }))
+            assertEquals(sync, http.reduce(SettingsNavigationAction.Back))
+            assertEquals(home, sync.reduce(SettingsNavigationAction.Back))
+            val account = home.reduce(SettingsNavigationAction.OpenHomeItem(SettingsDestination.HttpServer, fromProfile = profile))
+            assertEquals(home, account.reduce(SettingsNavigationAction.HttpAuthenticationCompleted))
+        }
     }
 }

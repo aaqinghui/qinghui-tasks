@@ -1,6 +1,7 @@
 package com.qinghui.tasks.design
 
-import androidx.compose.foundation.BorderStroke
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhStyle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,7 +49,6 @@ import com.qinghui.tasks.taskScheduleLabel
 
 internal data class QhMatrixSection(
     val title: String,
-    val subtitle: String,
     val color: Color,
     val background: Color,
 )
@@ -63,7 +63,7 @@ internal fun QhMatrixQuadrant(
 ) {
     val listState = rememberLazyListState()
     var previousKey by rememberSaveable { mutableStateOf(contentKey) }
-    val largeFont = LocalDensity.current.fontScale >= 1.5f
+    val style = qhStyle(QhRole.Quadrant)
     LaunchedEffect(contentKey) {
         if (previousKey != contentKey) {
             listState.scrollToItem(0)
@@ -73,45 +73,11 @@ internal fun QhMatrixQuadrant(
     Surface(
         modifier = modifier,
         color = section.background,
-        shape = RoundedCornerShape(QhRadius.xl),
-        border = BorderStroke(QhBorder.hairline, section.color.copy(alpha = 0.18f)),
+        shape = style.shape(QhRadius.xl),
     ) {
         Column(Modifier.fillMaxSize()) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = QhSpacing.sm, vertical = QhSpacing.sm),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        section.title,
-                        color = Ink,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = if (largeFont) 4 else 2,
-                        overflow = TextOverflow.Clip,
-                    )
-                    Text(
-                        section.subtitle,
-                        color = section.color,
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = if (largeFont) 3 else 2,
-                        overflow = TextOverflow.Clip,
-                    )
-                }
-                Spacer(Modifier.width(QhSpacing.xxs))
-                Surface(color = QinghuiSurface, shape = CircleShape) {
-                    Text(
-                        tasks.size.toString(),
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                        color = section.color,
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
-            }
-            if (tasks.isEmpty()) {
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text("暂无任务", color = MutedStrong, style = MaterialTheme.typography.labelMedium)
-                }
-            } else {
+            QhMatrixSectionHeading(section, tasks.size)
+            if (tasks.isNotEmpty()) {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.weight(1f).fillMaxWidth().testTag("matrix-quadrant-${section.title}"),
@@ -120,7 +86,7 @@ internal fun QhMatrixQuadrant(
                         end = QhSpacing.xs,
                         bottom = 84.dp,
                     ),
-                    verticalArrangement = Arrangement.spacedBy(QhSpacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(QhSpacing.xxs),
                 ) {
                     items(tasks, key = { it.id }, contentType = { "matrix-task" }) { task ->
                         QhMatrixTaskCard(task, section.color, onTaskClick)
@@ -132,22 +98,47 @@ internal fun QhMatrixQuadrant(
 }
 
 @Composable
+internal fun QhMatrixSectionHeading(section: QhMatrixSection, count: Int) {
+    val style = qhStyle(QhRole.Quadrant)
+    val largeFont = LocalDensity.current.fontScale >= 1.5f
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = QhSpacing.sm, vertical = style.space(QhSpacing.xs)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            section.title, modifier = Modifier.weight(1f), color = style.accent?.emphasis ?: Ink,
+            style = MaterialTheme.typography.titleSmall, maxLines = if (largeFont) 4 else 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.width(QhSpacing.xxs))
+        Surface(color = QinghuiSurface, shape = CircleShape) {
+            Text(
+                count.toString(),
+                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                color = qhReadableContentColor(section.color, QinghuiSurface),
+                style = MaterialTheme.typography.labelMedium,
+            )
+        }
+    }
+}
+@Composable
 internal fun QhMatrixTaskCard(
     task: Task,
     color: Color,
     onTaskClick: (Task) -> Unit,
 ) {
     val largeFont = LocalDensity.current.fontScale >= 1.5f
+    val style = qhStyle(QhRole.Card)
+    val shape = style.shape(QhRadius.md)
+    val background = style.accent?.soft ?: QinghuiSurface
     Surface(
         onClick = { onTaskClick(task) },
-        modifier = Modifier.fillMaxWidth().testTag("matrix-task-${task.id}"),
-        color = QinghuiSurface,
+        modifier = Modifier.fillMaxWidth().qhKeyboardFocusRing(shape, background).testTag("matrix-task-${task.id}"),
+        color = background,
         contentColor = Ink,
-        shape = RoundedCornerShape(QhRadius.md),
-        border = BorderStroke(QhBorder.hairline, color.copy(alpha = 0.26f)),
-        shadowElevation = QhElevation.card,
+        shape = shape,
     ) {
-        Row(Modifier.heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.heightIn(min = QhControl.minTouch), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.padding(start = QhSpacing.xs).width(3.dp).height(30.dp)
                     .clip(RoundedCornerShape(2.dp)).background(color),
@@ -155,12 +146,12 @@ internal fun QhMatrixTaskCard(
             Column(
                 modifier = Modifier.weight(1f).padding(
                     start = QhSpacing.xs,
-                    end = 10.dp,
-                    top = 10.dp,
-                    bottom = 10.dp,
+                    end = QhSpacing.xs,
+                    top = QhSpacing.xxs,
+                    bottom = QhSpacing.xxs,
                 ),
                 horizontalAlignment = Alignment.Start,
-                verticalArrangement = Arrangement.spacedBy(QhSpacing.xxs),
+                verticalArrangement = Arrangement.Center,
             ) {
                 Text(
                     task.title,
@@ -182,7 +173,7 @@ internal fun QhMatrixTaskCard(
                     Text(
                         metadata,
                         modifier = Modifier.fillMaxWidth(),
-                        color = MutedStrong,
+                        color = qhReadableContentColor(MutedStrong, background),
                         style = MaterialTheme.typography.labelSmall,
                         textAlign = TextAlign.Start,
                         maxLines = if (largeFont) 4 else 2,

@@ -30,6 +30,7 @@ class ExternalCalendarSyncClient(context: Context) {
         try {
             val subscriptions = fetchSubscriptions(config)
             store.replaceSubscriptions(subscriptions)
+            subscriptions.forEach(store::recolorSubscriptionEvents)
             store.pruneEventsExcept(subscriptions.filter { it.enabled }.mapTo(hashSetOf()) { it.id })
             val today = LocalDate.now()
             val from = today.minusYears(1)
@@ -85,6 +86,24 @@ class ExternalCalendarSyncClient(context: Context) {
         val config = settings.config() ?: error("请先配置清辉服务器")
         try {
             request(config, "DELETE", "/v1/external-calendars/$id")
+        } finally {
+            store.close()
+        }
+    }
+
+    suspend fun updateSubscriptionColor(
+        id: String,
+        color: String,
+    ): ExternalCalendarSubscription = withContext(Dispatchers.IO) {
+        val config = settings.config() ?: error("请先配置清辉服务器")
+        try {
+            val response = request(
+                config,
+                "PATCH",
+                "/v1/external-calendars/$id",
+                JSONObject().put("color", color),
+            )
+            parseSubscription(response.optJSONObject("subscription") ?: JSONObject())
         } finally {
             store.close()
         }

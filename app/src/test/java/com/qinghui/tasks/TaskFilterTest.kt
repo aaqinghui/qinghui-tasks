@@ -28,6 +28,17 @@ class TaskFilterTest {
     )
 
     @Test
+    fun systemFiltersIncludeEveryShortcutAndUseStableKeysAcrossCategoryRenames() {
+        val categories = com.qinghui.tasks.data.TaskCategory.defaultCategories
+        val views = systemTaskFilters(categories)
+        assertEquals(setOf("收集箱", "所有任务", "今天", "未来 7 天", "已完成", "工作", "学习", "生活"), views.map { it.title }.toSet())
+        assertEquals(views.size, views.distinctBy { it.key }.size)
+        val renamed = categories.map { it.copy(name = "新的" + it.name) }
+        assertEquals(views.map { it.key }, systemTaskFilters(renamed).map { it.key })
+        assertFalse(views.any { it.key == customTaskFilterKey("system:today") })
+    }
+
+    @Test
     fun criteriaRequireEveryConfiguredCondition() {
         val criteria = TaskFilterCriteria(
             projectId = "project-a",

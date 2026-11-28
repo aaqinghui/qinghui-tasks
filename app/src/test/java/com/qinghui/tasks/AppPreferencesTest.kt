@@ -41,4 +41,21 @@ class AppPreferencesTest {
             ),
         )
     }
+
+    @Test
+    fun upgradeAddsProfileToAnEntireLegacyBarPreservingOrderAndExplicitHiddenTabs() {
+        val complete = listOf(MainTabId.Calendar, MainTabId.Tasks, MainTabId.Matrix)
+        assertEquals(complete + MainTabId.Profile, upgradeLegacyMainTabs(complete))
+        assertEquals(complete.take(2), upgradeLegacyMainTabs(complete.take(2)))
+        assertEquals(listOf(MainTabId.Matrix), upgradeLegacyMainTabs(listOf(MainTabId.Matrix)))
+        assertEquals(MainTabId.entries, upgradeLegacyMainTabs(MainTabId.entries))
+    }
+
+    @Test
+    fun onlyAnUnmodifiedLegacyCompactLayoutReturnsToCalm() {
+        val bare = com.qinghui.tasks.appearance.AppearanceConfig("compact", ThemeMode.Dark, ThemePalette.Ocean)
+        assertEquals(true, bare.isBareCompactLayout())
+        assertEquals(false, bare.copy(preset = "calm").isBareCompactLayout())
+        assertEquals(false, bare.editLayer("editor") { it.copy(layout = mapOf("actions" to "bottom")) }.isBareCompactLayout())
+    }
 }

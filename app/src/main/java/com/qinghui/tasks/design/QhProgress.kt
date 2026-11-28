@@ -1,5 +1,9 @@
 package com.qinghui.tasks.design
 
+import com.qinghui.tasks.appearance.QhLayout
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhLayout
+import com.qinghui.tasks.appearance.qhStyle
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -10,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,7 +32,7 @@ import com.qinghui.tasks.Line
 @Composable
 internal fun QhCircularProgressIndicator(
     modifier: Modifier = Modifier.size(24.dp),
-    color: Color = Blue,
+    color: Color = qhStyle(QhRole.Progress).accent?.fill ?: Blue,
     strokeWidth: Dp = 2.dp,
 ) {
     val transition = rememberInfiniteTransition(label = "qh-progress")
@@ -61,5 +66,15 @@ internal fun QhHorizontalDivider(
     thickness: Dp = 0.7.dp,
     color: Color = Line,
 ) {
-    Box(modifier.fillMaxWidth().height(thickness).then(Modifier.background(color)))
+    val style = qhStyle(QhRole.Line)
+    val tint = style.accent?.emphasis?.copy(alpha = 0.34f) ?: color
+    Box(modifier.fillMaxWidth().height(thickness).background(tint, style.shape(0.dp)))
+}
+
+@Composable
+internal fun QhRowDivider(modifier: Modifier = Modifier) {
+    if (qhLayout(QhLayout.Divider) == "inset") {
+        val style = qhStyle(QhRole.Line)
+        QhHorizontalDivider(modifier.padding(start = style.space(QhControl.minTouch), end = QhSpacing.sm))
+    }
 }

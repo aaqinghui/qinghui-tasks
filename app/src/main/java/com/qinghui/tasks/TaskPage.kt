@@ -1,5 +1,8 @@
 package com.qinghui.tasks
 
+import com.qinghui.tasks.appearance.qhOrder
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhStyle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -8,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -21,6 +25,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.qinghui.tasks.design.QhIcons as Icons
 import com.qinghui.tasks.design.QhEmptyState
+import com.qinghui.tasks.design.QhMenu
+import com.qinghui.tasks.design.QhMenuOption
+import com.qinghui.tasks.design.QhMenuSection
 import com.qinghui.tasks.design.QhPageHeader
 import com.qinghui.tasks.design.QhTaskRow
 import com.qinghui.tasks.design.QhHorizontalDivider as HorizontalDivider
@@ -29,8 +36,6 @@ import com.qinghui.tasks.design.QhIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
 import com.qinghui.tasks.design.QhOutlinedTextField as OutlinedTextField
 import androidx.compose.material3.Text
-import com.qinghui.tasks.design.QhDropdownMenu as DropdownMenu
-import com.qinghui.tasks.design.QhDropdownMenuItem as DropdownMenuItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -43,19 +48,29 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.qinghui.tasks.commands.selectionId
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskProject
+import com.qinghui.tasks.data.TaskReorder
+import com.qinghui.tasks.design.qhTopTitleAlign
+import com.qinghui.tasks.design.qhTopTitleColor
+import com.qinghui.tasks.design.QhRowDivider
+import com.qinghui.tasks.data.isExternalCalendarTask
+import java.time.LocalDate
 
 @Composable
 internal fun TaskPageHeader(
@@ -66,26 +81,37 @@ internal fun TaskPageHeader(
     filterActive: Boolean,
     query: String,
     searchOpen: Boolean,
+    sortMode: TaskSortMode?,
     onOpenDrawer: () -> Unit,
     onOpenFilter: () -> Unit,
     onToggleSearch: () -> Unit,
     onQueryChange: (String) -> Unit,
     onShowSort: () -> Unit,
+    onStartSelection: (() -> Unit)? = null,
+    allLists: Boolean = false,
+    onSearchScope: ((Boolean) -> Unit)? = null,
+    onTemplates: (() -> Unit)? = null,
+    onSaveTemplate: (() -> Unit)? = null,
+    namedFilter: Boolean = false,
+    onBackToManagement: (() -> Unit)? = null,
+    onPlanToday: (() -> Unit)? = null,
+    onWeeklyReview: (() -> Unit)? = null,
 ) {
-    var menuExpanded by remember { mutableStateOf(false) }
-    val currentSearchOpen = searchOpen && LocalMainPageActive.current
     QhPageHeader {
         Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onOpenDrawer) {
-                Icon(Icons.Filled.Menu, contentDescription = "打开清单导航", tint = Ink)
+            IconButton(onClick = onBackToManagement ?: onOpenDrawer) {
+                if (onBackToManagement != null) Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回筛选器管理", tint = Ink)
+                else Icon(Icons.Filled.Menu, contentDescription = "打开清单导航", tint = Ink)
             }
             Column(Modifier.weight(1f)) {
                 Text(
                     title,
-                    color = Ink,
+                    modifier = Modifier.fillMaxWidth(),
+                    color = qhTopTitleColor(),
+                    textAlign = qhTopTitleAlign(),
                     style = MaterialTheme.typography.headlineSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -93,80 +119,114 @@ internal fun TaskPageHeader(
             }
             IconButton(onClick = onToggleSearch) {
                 Icon(
-                    if (currentSearchOpen) Icons.Filled.Close else Icons.Filled.Search,
-                    contentDescription = if (currentSearchOpen) "关闭搜索" else "搜索任务",
+                    if (searchOpen) Icons.Filled.Close else Icons.Filled.Search,
+                    contentDescription = if (searchOpen) "关闭搜索" else "搜索任务",
                     tint = Ink,
                 )
             }
-            Box {
-                IconButton(onClick = { menuExpanded = true }) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = "更多操作", tint = Ink)
-                }
-                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                    if (currentTab == TaskTab.Inbox || currentTab == TaskTab.Lists) {
-                        DropdownMenuItem(
-                            text = { Text("排序方式") },
-                            onClick = { menuExpanded = false; onShowSort() },
-                        )
-                        HorizontalDivider()
-                    }
-                    DropdownMenuItem(
-                        text = { Text(if (currentSearchOpen) "关闭搜索" else "搜索任务") },
-                        onClick = { menuExpanded = false; onToggleSearch() },
-                    )
-                }
-            }
+            TaskOverflowMenu(
+                sortMode, onShowSort, onStartSelection,
+                onFilter = onOpenFilter.takeIf { currentTab == TaskTab.Lists },
+                onWeeklyReview = onWeeklyReview.takeIf { currentTab == TaskTab.Today && !searchOpen },
+                filterSummary = filterSummary, onTemplates = onTemplates, onSaveTemplate = onSaveTemplate, namedFilter = namedFilter,
+            )
         }
-        if (currentTab == TaskTab.Today && query.isBlank()) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    todayDisplay(Task.today()),
-                    color = MutedStrong,
-                    style = MaterialTheme.typography.labelLarge,
-                )
-                Text(
-                    "$pendingCount 项待完成",
-                    color = Muted,
-                    style = MaterialTheme.typography.labelMedium,
-                )
-            }
+        if (currentTab == TaskTab.Today && !searchOpen && query.isBlank()) {
+            TodayPlanningSummary(todayDisplay(Task.today()), pendingCount, onPlanToday)
         }
-        if ((currentTab == TaskTab.Inbox || currentTab == TaskTab.Lists) && query.isBlank()) {
+        if (!searchOpen && currentTab == TaskTab.Inbox) {
             TaskFilterRail(
                 summary = filterSummary,
                 filterActive = filterActive,
                 onOpenFilter = onOpenFilter,
             )
         }
-        if (currentSearchOpen) {
-            HeaderSearchField(query = query, onQueryChange = onQueryChange)
+        if (searchOpen) {
+            SearchInputAndScope(query, allLists, onQueryChange, onSearchScope)
         }
     }
+}
+
+@Composable
+private fun TaskOverflowMenu(
+    sortMode: TaskSortMode?,
+    onShowSort: () -> Unit,
+    onStartSelection: (() -> Unit)?,
+    onFilter: (() -> Unit)?,
+    filterSummary: String,
+    onTemplates: (() -> Unit)?,
+    onSaveTemplate: (() -> Unit)?,
+    namedFilter: Boolean,
+    onWeeklyReview: (() -> Unit)?,
+) {
+    QhMenu(
+        buttonDescription = "更多操作",
+        sections = buildList {
+            if (onWeeklyReview != null) {
+                add(QhMenuSection(listOf(QhMenuOption("每周回顾", Icons.Filled.CalendarMonth,
+                    opensPanel = true, onClick = onWeeklyReview))))
+            }
+            if (onFilter != null) {
+                add(QhMenuSection(buildList {
+                    add(QhMenuOption(if (namedFilter) "编辑筛选器" else "筛选", Icons.Filled.FilterAlt, value = filterSummary, opensPanel = true, onClick = onFilter))
+                    if (onTemplates != null) add(QhMenuOption("清单模板", Icons.Filled.FolderOpen, opensPanel = true, onClick = onTemplates))
+                    if (onSaveTemplate != null) add(QhMenuOption("保存为模板", Icons.Filled.Add, opensPanel = true, onClick = onSaveTemplate))
+                }))
+            }
+            add(
+                QhMenuSection(
+                    listOf(
+                        QhMenuOption(
+                            label = "多选任务",
+                            icon = Icons.Filled.Checklist,
+                            enabled = onStartSelection != null,
+                            opensPanel = true,
+                        ) { onStartSelection?.invoke() },
+                    ),
+                ),
+            )
+            if (sortMode != null) {
+                add(
+                    QhMenuSection(
+                        listOf(
+                            QhMenuOption(
+                                label = "排序方式",
+                                icon = Icons.Filled.Sort,
+                                value = if (sortMode == TaskSortMode.Manual) "手动" else sortMode.title,
+                                opensPanel = true,
+                                onClick = onShowSort,
+                            ),
+                        ),
+                    ),
+                )
+            }
+        },
+    )
 }
 
 @Composable
 internal fun HeaderSearchField(
     query: String,
     onQueryChange: (String) -> Unit,
+    autoFocus: Boolean = true,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    hint: String = "搜索任务",
 ) {
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    LaunchedEffect(Unit) { if (autoFocus) focusRequester.requestFocus() }
     DisposableEffect(Unit) {
         onDispose { focusManager.clearFocus(force = true) }
     }
     OutlinedTextField(
         value = query,
         onValueChange = onQueryChange,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-            .focusRequester(focusRequester),
-        placeholder = { Text("搜索任务") },
-        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Muted) },
+        modifier = modifier.fillMaxWidth().padding(horizontal = if (compact) 0.dp else 16.dp, vertical = 8.dp)
+            .focusRequester(focusRequester).testTag("header-search-input"),
+        placeholder = { Text(hint) },
+        leadingIcon = if (compact) null else ({ Icon(Icons.Filled.Search, contentDescription = null, tint = Muted) }),
         trailingIcon = if (query.isNotBlank()) {
             {
                 IconButton(onClick = { onQueryChange("") }) {
@@ -184,7 +244,6 @@ internal fun HeaderSearchField(
                 keyboardController?.hide()
             },
         ),
-        shape = RoundedCornerShape(14.dp),
     )
 }
 
@@ -207,53 +266,52 @@ internal fun TaskPageContent(
     onSkipOccurrence: (Task) -> Unit,
     onMoveOverdue: (List<Task>, String) -> Unit,
     modifier: Modifier = Modifier,
+    organization: TaskOrganizationState? = null,
+    onManualReorder: ((TaskReorder) -> Unit)? = null,
 ) {
     val actualToday = Task.today()
     val (active, completed) = remember(currentTasks) {
         currentTasks.filterNot { it.completed } to currentTasks.filter { it.completed }
     }
-    val overdue = if (
-        currentTab == TaskTab.Today &&
-        query.isBlank()
-    ) {
-        overdueTasks
-    } else {
-        emptyList()
-    }
+    val overdue = if (currentTab == TaskTab.Today && query.isBlank()) overdueTasks else emptyList()
     val hasVisibleActiveTask = active.isNotEmpty()
     if ((currentTasks.isEmpty() && overdue.isEmpty()) || (completedMode == CompletedTasksMode.Hide && !hasVisibleActiveTask && overdue.isEmpty())) {
-        EmptyState(
-            title = if (query.isNotBlank()) {
-                "没有找到匹配任务"
-            } else if (filterActive) {
-                "没有符合筛选器的任务"
-            } else if (currentTasks.isNotEmpty()) {
-                "待办都完成了"
-            } else {
-                when (currentTab) {
-                    TaskTab.Today -> "今天没有安排"
-                    TaskTab.Upcoming -> "未来没有待办"
-                    TaskTab.Inbox -> "收集箱是空的"
-                    TaskTab.Lists -> "这份清单还没有任务"
-                    else -> "这里还没有任务"
+        LazyColumn(modifier.fillMaxSize()) {
+            item {
+                Box(Modifier.fillParentMaxSize()) {
+                    EmptyState(
+                        title = if (query.isNotBlank()) {
+                            "没有找到匹配任务"
+                        } else if (currentTasks.isNotEmpty()) {
+                            "待办都完成了"
+                        } else if (filterActive) {
+                            "这里暂时没有待办"
+                        } else {
+                            when (currentTab) {
+                                TaskTab.Today -> "今天没有安排"
+                                TaskTab.Upcoming -> "未来没有待办"
+                                TaskTab.Inbox -> "收集箱是空的"
+                                TaskTab.Lists -> "这份清单还没有任务"
+                                else -> "这里还没有任务"
+                            }
+                        },
+                        subtitle = when {
+                            query.isNotBlank() -> "换个关键词再试试"
+                            currentTasks.isNotEmpty() -> "可在已完成任务中查看"
+                            filterActive -> "点「＋」记一件事，或换个筛选条件看看。"
+                            else -> ""
+                        },
+                        icon = when (currentTab) {
+                            TaskTab.Inbox -> Icons.Filled.Inbox
+                            TaskTab.Today -> Icons.Filled.Today
+                            TaskTab.Upcoming -> Icons.AutoMirrored.Filled.EventNote
+                            else -> Icons.Filled.Tune
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
-            },
-            subtitle = when {
-                query.isNotBlank() -> "换个关键词再试试"
-                filterActive -> "调整筛选条件后再试"
-                currentTasks.isNotEmpty() -> "已完成任务已收纳，可从侧栏进入归档查看"
-                currentTab == TaskTab.Today -> "先记下一件事，稍后再整理。"
-                currentTab == TaskTab.Inbox -> "先记下来，稍后再整理到合适的清单"
-                else -> "轻触右下角的 +，记下一件要做的事"
-            },
-            icon = when (currentTab) {
-                TaskTab.Inbox -> Icons.Filled.Inbox
-                TaskTab.Today -> Icons.Filled.Today
-                TaskTab.Upcoming -> Icons.AutoMirrored.Filled.EventNote
-                else -> Icons.Filled.Tune
-            },
-            modifier = modifier,
-        )
+            }
+        }
         return
     }
 
@@ -270,7 +328,12 @@ internal fun TaskPageContent(
             else -> "任务"
         }
     }
+    val rowActions = TaskPageRowActions(onTaskToggle, onTaskEdit, onTaskQuickActions, onSkipOccurrence)
     val listState = rememberLazyListState()
+    val manualDrag = if (onManualReorder != null && organization?.selecting != true) {
+        rememberTaskManualDrag(currentTasks, listState, onManualReorder)
+    } else null
+    val direction = LocalLayoutDirection.current
     var completedExpanded by rememberSaveable(currentTab, selectedDate) {
         mutableStateOf(completedMode == CompletedTasksMode.Show)
     }
@@ -284,117 +347,228 @@ internal fun TaskPageContent(
             previousQuery = query
         }
     }
-    LazyColumn(
-        state = listState,
-        modifier = modifier.fillMaxWidth(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(
-            start = 14.dp,
-            end = 14.dp,
-            top = 8.dp,
-            bottom = 100.dp,
-        ),
-    ) {
-        if (currentTab == TaskTab.Today && overdue.isNotEmpty()) {
-            item {
-                Spacer(Modifier.height(6.dp))
-                TaskSectionHeader(
-                    title = "已过期",
-                    count = overdue.size,
-                    accentColor = HighRed,
-                    actionLabel = "顺延",
-                    onAction = { onMoveOverdue(overdue, actualToday) },
-                )
+    val scene = when (currentTab) {
+        TaskTab.Today -> "today"
+        TaskTab.Inbox -> "inbox"
+        TaskTab.Upcoming -> "upcoming"
+        else -> "work"
+    }
+    val order = qhOrder(scene, when (scene) {
+        "upcoming" -> listOf("tomorrow", "weekend")
+        "inbox" -> listOf("open", "done")
+        else -> listOf("group1", "group2")
+    })
+    val todayDate = remember(actualToday) { LocalDate.parse(actualToday) }
+    val activeSlots = remember(active, scene, todayDate, query, order, onManualReorder != null) {
+        when {
+            query.isNotBlank() || onManualReorder != null ->
+                mapOf(order.first { it != "done" && (scene != "today" || it != "group2") } to active)
+            scene == "work" -> {
+                val (todayRows, later) = active.partition { it.scheduleDate == actualToday }
+                mapOf("group1" to todayRows, "group2" to later)
             }
-            itemsIndexed(overdue, key = { _, task -> "overdue-${task.id}" }) { index, task ->
-                TaskSectionRow(
-                    isLast = index == overdue.lastIndex,
-                    modifier = Modifier.animateItem(),
-                ) {
-                    QhTaskRow(
-                        task = task,
-                        categories = categories,
-                        projects = projects,
-                        kanbanStatuses = kanbanStatuses,
-                        referenceDate = actualToday,
-                        onToggle = { onTaskToggle(task) },
-                        onEdit = { onTaskEdit(task) },
-                        onSkipInstance = task.repeatInstanceDate?.let { { onSkipOccurrence(task) } },
-                        onQuickActions = { onTaskQuickActions(task) },
-                        showDivider = index != overdue.lastIndex,
-                    )
+            scene == "upcoming" -> {
+                val tomorrow = todayDate.plusDays(1).toString()
+                active.groupBy { task ->
+                    val date = runCatching { LocalDate.parse(task.scheduleDate) }.getOrNull()
+                    when {
+                        task.scheduleDate == tomorrow -> "tomorrow"
+                        date?.dayOfWeek?.value?.let { it in 6..7 } == true -> "weekend"
+                        else -> "other"
+                    }
                 }
             }
-            item { Spacer(Modifier.height(12.dp)) }
+            scene == "inbox" -> mapOf("open" to active)
+            else -> mapOf("group1" to active)
         }
-        item {
-            TaskSectionHeader(
-                title = sectionTitle,
-                count = active.size,
-                accentColor = Blue,
-                hasRowsBelow = active.isNotEmpty(),
-            )
-        }
-        if (active.isEmpty()) {
-            item {
-                TaskSectionEmptyRow(
-                    text = if (currentTab == TaskTab.Today) "这一天没有安排" else "当前没有待办任务",
-                )
-            }
-        }
-        itemsIndexed(active, key = { _, task -> task.id }) { index, task ->
-            TaskSectionRow(
-                isLast = index == active.lastIndex,
-                modifier = Modifier.animateItem(),
-            ) {
-                QhTaskRow(
-                    task = task,
-                    categories = categories,
-                    projects = projects,
-                    kanbanStatuses = kanbanStatuses,
-                    referenceDate = actualToday,
-                    onToggle = { onTaskToggle(task) },
-                    onEdit = { onTaskEdit(task) },
-                    onSkipInstance = task.repeatInstanceDate?.let { { onSkipOccurrence(task) } },
-                    onQuickActions = { onTaskQuickActions(task) },
-                    showDivider = index != active.lastIndex,
-                )
-            }
-        }
-        if (completed.isNotEmpty() && completedMode != CompletedTasksMode.Hide) {
-            item { Spacer(Modifier.height(12.dp)) }
-            val completedCollapsible = completedMode == CompletedTasksMode.Collapse
-            val showCompleted = completedExpanded || completedMode == CompletedTasksMode.Show
-            item {
-                TaskSectionHeader(
-                    title = "已完成",
-                    count = completed.size,
-                    accentColor = Green,
-                    expanded = if (completedCollapsible) completedExpanded else null,
-                    onToggle = if (completedCollapsible) ({ completedExpanded = !completedExpanded }) else null,
-                    hasRowsBelow = showCompleted,
-                )
-            }
-            if (showCompleted) {
-                itemsIndexed(completed, key = { _, task -> task.id }) { index, task ->
+    }
+    val completedSlot = when (scene) { "today" -> "group2"; "inbox" -> "done"; else -> "completed" }
+    val allSlots = order + (if (scene == "upcoming") listOf("other") else emptyList()) +
+        (if (completedSlot == "completed") listOf(completedSlot) else emptyList())
+    Box(modifier.fillMaxWidth().clipToBounds()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxWidth().then(
+                if (manualDrag == null) Modifier else Modifier.captureTaskDrag(manualDrag, direction),
+            ),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                start = taskListHorizontalPadding,
+                end = taskListHorizontalPadding,
+                top = 8.dp,
+                bottom = 100.dp,
+            ),
+        ) {
+            if (currentTab == TaskTab.Today && overdue.isNotEmpty()) {
+                item {
+                    Spacer(Modifier.height(6.dp))
+                    TaskSectionHeader(
+                        title = "已过期",
+                        count = overdue.size,
+                        accentColor = HighRed,
+                        actionLabel = if (organization?.selecting == true) null else "顺延",
+                        onAction = if (organization?.selecting == true) null else ({ onMoveOverdue(overdue, actualToday) }),
+                    )
+                }
+                itemsIndexed(overdue, key = { _, task -> "overdue-${task.id}" }) { index, task ->
                     TaskSectionRow(
-                        isLast = index == completed.lastIndex,
+                        isLast = index == overdue.lastIndex,
                         modifier = Modifier.animateItem(),
                     ) {
-                        QhTaskRow(
+                        TaskPageRow(
                             task = task,
                             categories = categories,
                             projects = projects,
                             kanbanStatuses = kanbanStatuses,
                             referenceDate = actualToday,
-                            onToggle = { onTaskToggle(task) },
-                            onEdit = { onTaskEdit(task) },
-                            onSkipInstance = null,
-                            onQuickActions = { onTaskQuickActions(task) },
-                            showDivider = index != completed.lastIndex,
+                            actions = rowActions,
+                            organization = organization,
+                            showDivider = index != overdue.lastIndex,
                         )
                     }
                 }
+                item { Spacer(Modifier.height(12.dp)) }
             }
+            for (slot in allSlots) {
+                if (slot == completedSlot) {
+                    if (completed.isNotEmpty() && completedMode != CompletedTasksMode.Hide) {
+                        item("completed-space") { Spacer(Modifier.height(12.dp)) }
+                        val completedCollapsible = completedMode == CompletedTasksMode.Collapse
+                        val showCompleted = completedExpanded || completedMode == CompletedTasksMode.Show
+                        item {
+                            TaskSectionHeader(
+                                title = "已完成",
+                                count = completed.size,
+                                accentColor = Green,
+                                expanded = if (completedCollapsible) completedExpanded else null,
+                                onToggle = if (completedCollapsible) ({ completedExpanded = !completedExpanded }) else null,
+                                hasRowsBelow = showCompleted,
+                            )
+                        }
+                        if (showCompleted) {
+                            itemsIndexed(completed, key = { _, task -> task.id }) { index, task ->
+                                TaskSectionRow(
+                                    isLast = index == completed.lastIndex,
+                                    modifier = Modifier.animateItem(),
+                                ) {
+                                    TaskPageRow(
+                                        task = task,
+                                        categories = categories,
+                                        projects = projects,
+                                        kanbanStatuses = kanbanStatuses,
+                                        referenceDate = actualToday,
+                                        actions = rowActions,
+                                        organization = organization,
+                                        manualDrag = manualDrag,
+                                        showDivider = index != completed.lastIndex,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    val groupRows = activeSlots[slot].orEmpty()
+                    if (groupRows.isEmpty() && !(scene == "today" && slot == "group1")) continue
+                    val groupTitle = when {
+                        query.isNotBlank() || onManualReorder != null -> sectionTitle
+                        scene == "work" && slot == "group1" -> "今天"
+                        scene == "work" && slot == "group2" -> "稍后"
+                        scene == "upcoming" && slot == "tomorrow" -> calendarAgendaDateLabel(todayDate.plusDays(1).toString())
+                        scene == "upcoming" && slot == "weekend" -> "周末"
+                        else -> sectionTitle
+                    }
+                    item("active-header-$slot") {
+                        TaskSectionHeader(
+                            title = groupTitle,
+                            count = groupRows.size,
+                            accentColor = Blue,
+                            hasRowsBelow = groupRows.isNotEmpty(),
+                        )
+                    }
+                    if (groupRows.isEmpty()) {
+                        item {
+                            TaskSectionEmptyRow(
+                                text = if (currentTab == TaskTab.Today) "这一天没有安排" else "当前没有待办任务",
+                            )
+                        }
+                    }
+                    itemsIndexed(groupRows, key = { _, task -> task.id }) { index, task ->
+                        TaskSectionRow(
+                            isLast = index == groupRows.lastIndex,
+                            modifier = Modifier.animateItem(),
+                        ) {
+                            TaskPageRow(
+                                task = task,
+                                categories = categories,
+                                projects = projects,
+                                kanbanStatuses = kanbanStatuses,
+                                referenceDate = actualToday,
+                                actions = rowActions,
+                                organization = organization,
+                                manualDrag = manualDrag,
+                                showDivider = index != groupRows.lastIndex,
+                                groupDate = actualToday.takeIf {
+                                    currentTab == TaskTab.Today && selectedDate == actualToday && query.isBlank()
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        TaskManualDragPreview(manualDrag)
+    }
+}
+
+private data class TaskPageRowActions(
+    val onToggle: (Task) -> Unit,
+    val onEdit: (Task) -> Unit,
+    val onQuickActions: (Task) -> Unit,
+    val onSkip: (Task) -> Unit,
+)
+
+@Composable
+private fun TaskPageRow(
+    task: Task,
+    categories: List<TaskCategory>,
+    projects: List<TaskProject>,
+    kanbanStatuses: List<TaskKanbanStatus>,
+    referenceDate: String,
+    actions: TaskPageRowActions,
+    organization: TaskOrganizationState?,
+    showDivider: Boolean,
+    groupDate: String? = null,
+    manualDrag: TaskManualDragState? = null,
+) {
+    val selecting = organization?.selecting == true && !isExternalCalendarTask(task)
+    val activate: () -> Unit = { if (selecting) organization?.toggle(task) else actions.onEdit(task) }
+    val row: @Composable (Modifier, Boolean) -> Unit = { rowModifier, divider ->
+        QhTaskRow(
+            task = task,
+            categories = categories,
+            projects = projects,
+            kanbanStatuses = kanbanStatuses,
+            referenceDate = referenceDate,
+            groupDate = groupDate,
+            onToggle = { if (selecting) organization?.toggle(task) else actions.onToggle(task) },
+            onEdit = activate,
+            onSkipInstance = if (!selecting && !task.completed && task.repeatInstanceDate != null) {
+                { actions.onSkip(task) }
+            } else null,
+            onQuickActions = if (selecting) null else ({ actions.onQuickActions(task) }),
+            modifier = rowModifier,
+            showDivider = divider,
+            selectionChecked = if (selecting) task.selectionId() in organization?.selected.orEmpty() else null,
+        )
+    }
+    if (manualDrag == null) {
+        row(Modifier, showDivider)
+    } else {
+        Column(TaskManualDropMarker(Modifier.fillMaxWidth(), task, manualDrag)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                row(Modifier.weight(1f), false)
+                TaskManualDragHandle(task, manualDrag)
+            }
+            if (showDivider) QhRowDivider()
         }
     }
 }

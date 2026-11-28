@@ -9,6 +9,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.widget.RemoteViews
+import android.view.View
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskDatabase
 import com.qinghui.tasks.data.TaskEvents
@@ -103,7 +104,8 @@ class TodayTasksWidgetProvider : AppWidgetProvider() {
                 val ids = manager.getAppWidgetIds(ComponentName(context, TodayTasksWidgetProvider::class.java))
                 if (ids.isEmpty()) return@Thread
                 val tasks = TaskDatabase(context).use { it.all() }
-                ids.forEach { appWidgetId -> updateWidget(context, manager, appWidgetId, tasks) }
+                val appearance = WidgetAppearance.load(context)
+                ids.forEach { appWidgetId -> updateWidget(context, manager, appWidgetId, tasks, appearance) }
             } finally {
                 pending.finish()
             }
@@ -115,10 +117,21 @@ class TodayTasksWidgetProvider : AppWidgetProvider() {
         manager: AppWidgetManager,
         appWidgetId: Int,
         allTasks: List<Task>,
+        appearance: WidgetAppearance,
     ) {
         val today = LocalDate.now()
         val snapshot = widgetTaskSnapshot(allTasks, today)
         val views = RemoteViews(context.packageName, R.layout.widget_today_tasks_scroll)
+        appearance.body(views, R.id.today_widget_root)
+        appearance.text(views, R.id.today_widget_title, 17f)
+        appearance.text(views, R.id.today_widget_count, 11f, secondary = true)
+        appearance.text(views, R.id.today_widget_empty, 13f, secondary = true)
+        appearance.text(views, R.id.today_widget_footer, 11f, action = true)
+        val quick = if (appearance.quickFirst) R.id.today_widget_add else R.id.today_widget_add_bottom
+        val hidden = if (appearance.quickFirst) R.id.today_widget_add_bottom else R.id.today_widget_add
+        views.setViewVisibility(quick, View.VISIBLE)
+        views.setViewVisibility(hidden, View.GONE)
+        appearance.action(views, quick)
         val openToday = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
@@ -149,7 +162,7 @@ class TodayTasksWidgetProvider : AppWidgetProvider() {
             },
         )
         views.setOnClickPendingIntent(R.id.today_widget_root, openTodayPending)
-        views.setOnClickPendingIntent(R.id.today_widget_add, openQuickAddPending)
+        views.setOnClickPendingIntent(quick, openQuickAddPending)
         views.setOnClickPendingIntent(R.id.today_widget_footer, openTodayPending)
         views.setEmptyView(R.id.today_widget_list, R.id.today_widget_empty)
         val itemTemplate = PendingIntent.getBroadcast(

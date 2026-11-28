@@ -1,0 +1,88 @@
+package com.qinghui.tasks
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.DismissibleNavigationDrawer
+import androidx.compose.material3.DrawerState
+import androidx.compose.material3.DrawerValue
+import androidx.compose.runtime.*
+import com.qinghui.tasks.design.qhPageTween
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+
+internal class DrawerNavigation(
+    val drawer: DrawerState,
+    private val scope: CoroutineScope,
+) {
+    var selecting by mutableStateOf(false)
+        private set
+    private var transition: Job? = null
+
+    // This API accepts our navigation curve and keeps Material's drag anchors and gesture state.
+    @Suppress("DEPRECATION")
+    private fun move(to: DrawerValue, selected: Boolean = false) {
+        transition?.cancel()
+        selecting = selected
+        val job = scope.launch { drawer.animateTo(to, qhPageTween()) }
+        transition = job
+        job.invokeOnCompletion { if (transition === job) selecting = false }
+    }
+
+    fun open() = move(DrawerValue.Open)
+    fun close() = move(DrawerValue.Closed)
+    fun select(show: () -> Unit) {
+        move(DrawerValue.Closed, selected = true)
+        show()
+    }
+}
+
+@Composable
+internal fun rememberDrawerNavigation(drawer: DrawerState): DrawerNavigation {
+    val scope = rememberCoroutineScope()
+    return remember(drawer, scope) { DrawerNavigation(drawer, scope) }
+}
+
+internal val LocalDrawerMoving = compositionLocalOf { false }
+
+@Composable
+internal fun DrawerNavigationHost(
+    navigation: DrawerNavigation,
+    gesturesEnabled: Boolean,
+    drawerContent: @Composable () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val state = navigation.drawer
+    var drawerWidth by remember { mutableIntStateOf(0) }
+    val layers = remember { ShellPageLayers() }
+    CompositionLocalProvider(LocalPageLayers provides layers, LocalDrawerMoving provides navigation.selecting) {
+        DismissibleNavigationDrawer(
+            drawerState = state,
+            gesturesEnabled = state.isOpen || gesturesEnabled,
+            drawerContent = {
+                Box(Modifier.onSizeChanged { drawerWidth = it.width }.testTag("navigation-drawer")) { drawerContent() }
+            },
+        ) {
+            Box(Modifier.fillMaxSize().testTag("drawer-destination")) {
+                content()
+                if (state.currentValue == DrawerValue.Open || state.targetValue == DrawerValue.Open) {
+                    Box(Modifier.matchParentSize().drawBehind {
+                        val offset = state.currentOffset
+                        if (drawerWidth > 0 && offset.isFinite()) {
+                            val progress = (1f + offset / drawerWidth).coerceIn(0f, 1f)
+                            drawRect(Color.Black.copy(alpha = 0.28f * progress))
+                        }
+                    }.clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = "关闭侧栏") {
+                        navigation.close()
+                    })
+                }
+            }
+        }
+    }
+}

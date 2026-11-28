@@ -8,12 +8,19 @@ internal const val DEFAULT_SYNCING_MESSAGE = "正在同步思源任务…"
 
 internal data class SyncUiState(
     val syncing: Boolean = false,
+    val manualSyncing: Boolean = false,
     val syncingMessage: String = DEFAULT_SYNCING_MESSAGE,
     val syncStatus: String = "",
     val lastSyncAt: Long = 0L,
     val accountEmail: String = "",
     val accountDisplayName: String = "",
     val workspaceName: String = "",
+    val firstLoginMergePrompt: FirstLoginMergePrompt? = null,
+)
+
+internal data class FirstLoginMergePrompt(
+    val email: String,
+    val localTaskCount: Int,
 )
 
 internal data class SyncConfiguration(
@@ -107,6 +114,12 @@ internal fun siyuanConnectionStatus(
 
 internal fun authenticationSuccessStatus(register: Boolean, email: String): String =
     if (register) "账号已创建：$email" else "已登录：$email"
+
+internal fun requiresFirstLoginMerge(
+    previousEmail: String,
+    register: Boolean,
+    localTaskCount: Int,
+): Boolean = previousEmail.isBlank() && !register && localTaskCount > 0
 
 internal fun authenticationFailureStatus(register: Boolean, error: Exception): String =
     if (register) {

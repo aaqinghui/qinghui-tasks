@@ -9,6 +9,9 @@ import com.qinghui.tasks.data.TaskBackup
 import com.qinghui.tasks.data.TaskBackupPayload
 import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskRepository
+import com.qinghui.tasks.data.TaskWorkspace
+import com.qinghui.tasks.data.OrganizerRepository
+import com.qinghui.tasks.data.markDeleted
 import com.qinghui.tasks.data.mergeSavedFilters
 import com.qinghui.tasks.notifications.NotificationScheduler
 import kotlinx.coroutines.CoroutineScope
@@ -54,11 +57,22 @@ internal class SyncController(
     private val mutableState = MutableStateFlow(loadInitialState())
     private var syncQueued = false
     private var syncQueuedManual = false
+    private var pendingFirstLogin: PendingFirstLogin? = null
 
     val events: SharedFlow<SyncEvent> = mutableEvents.asSharedFlow()
     val state: StateFlow<SyncUiState> = mutableState.asStateFlow()
 
+    private data class PendingFirstLogin(
+        val session: HttpAuthSession,
+        val url: String,
+        val autoSync: Boolean,
+    )
+
     fun requestSync(manual: Boolean) {
+        if (httpSettings.hasBoundAccount() && !httpSettings.isConfigured()) {
+            if (manual) mutableEvents.tryEmit(SyncEvent.Message("请重新登录清辉服务器，同步待上传的编辑", long = true))
+            return
+        }
         val configuration = currentConfiguration()
         when (configuration.decideSyncRequest(manual)) {
             SyncRequestDecision.Ignore -> return
@@ -73,6 +87,7 @@ internal class SyncController(
         if (mutableState.value.syncing) {
             syncQueued = true
             syncQueuedManual = syncQueuedManual || manual
+            if (manual) mutableState.update { it.copy(manualSyncing = true) }
             return
         }
 
@@ -80,7 +95,7 @@ internal class SyncController(
         val siyuanConfigured = configuration.siyuanConfigured
         val s3Configured = configuration.s3Configured
         mutableState.update {
-            it.copy(syncing = true, syncingMessage = "正在同步任务…")
+            it.copy(syncing = true, manualSyncing = manual, syncingMessage = "正在同步任务…")
         }
         scope.launch {
             var report = SyncStatusReport()
@@ -186,13 +201,14 @@ internal class SyncController(
                     mutableEvents.emit(SyncEvent.Message(status, long = true))
                 }
             } finally {
-                mutableState.update { it.copy(syncing = false) }
-                if (httpSettings.consumeSessionInvalidation()) {
-                    clearLocalAccountData()
+                val queued = syncQueued
+                val queuedManual = syncQueuedManual
+                mutableState.update {
+                    it.copy(syncing = false, manualSyncing = queued && queuedManual)
                 }
+                clearInvalidatedSessionIfNeeded()
                 reloadStoredAccount()
-                if (syncQueued) {
-                    val queuedManual = syncQueuedManual
+                if (queued) {
                     syncQueued = false
                     syncQueuedManual = false
                     requestSync(queuedManual)
@@ -261,7 +277,7 @@ internal class SyncController(
         password: String,
         autoSync: Boolean,
     ) {
-        if (mutableState.value.syncing) return
+        if (mutableState.value.syncing || pendingFirstLogin != null) return
         mutableState.update {
             it.copy(
                 syncing = true,
@@ -277,9 +293,7 @@ internal class SyncController(
                         try {
                             HttpSyncClient(appContext).sync()
                         } catch (error: Exception) {
-                            if (httpSettings.consumeSessionInvalidation()) {
-                                clearLocalAccountData()
-                            } else {
+                            if (!httpSettings.consumeSessionInvalidation()) {
                                 val status = preAccountSwitchSyncFailure(error)
                                 mutableState.update { it.copy(syncStatus = status) }
                                 mutableEvents.emit(SyncEvent.Message(status, long = true))
@@ -303,30 +317,24 @@ internal class SyncController(
                                     previousUrl.trimEnd('/') != url.trim().trimEnd('/')
                                 )
                         ) {
-                            clearLocalAccountData()
+                            clearLocalAccountData(requireSynced = true)
                         }
-                        httpSettings.saveSession(
-                            baseUrl = url,
-                            token = session.token,
-                            email = session.email,
-                            displayName = session.displayName,
-                            workspaceId = session.workspaceId,
-                            workspaceName = session.workspaceName,
-                            expiresAt = session.expiresAt,
-                        )
-                        httpSettings.setAutoSyncEnabled(autoSync)
-                        val status = authenticationSuccessStatus(register, session.email)
-                        mutableState.update {
-                            it.copy(
-                                accountEmail = session.email,
-                                accountDisplayName = session.displayName,
-                                workspaceName = session.workspaceName,
-                                syncStatus = status,
-                            )
+                        val localTaskCount = repository.all().size
+                        if (requiresFirstLoginMerge(previousEmail, register, localTaskCount)) {
+                            pendingFirstLogin = PendingFirstLogin(session, url, autoSync)
+                            mutableState.update {
+                                it.copy(
+                                    firstLoginMergePrompt = FirstLoginMergePrompt(
+                                        email = session.email,
+                                        localTaskCount = localTaskCount,
+                                    ),
+                                    syncStatus = "请选择本机任务的处理方式",
+                                )
+                            }
+                        } else {
+                            applyAuthenticatedSession(session, url, autoSync, register)
+                            authenticated = true
                         }
-                        httpSettings.recordSyncStatus(status)
-                        SyncWorkScheduler.refresh(appContext)
-                        authenticated = true
                     }
                 }
             } catch (error: Exception) {
@@ -350,6 +358,117 @@ internal class SyncController(
         }
     }
 
+    fun resolveFirstLoginMerge(mergeLocal: Boolean) {
+        val pending = pendingFirstLogin ?: return
+        if (mutableState.value.syncing) return
+        mutableState.update {
+            it.copy(
+                syncing = true,
+                syncingMessage = if (mergeLocal) "正在合并本机任务…" else "正在使用账号云端数据…",
+            )
+        }
+        scope.launch {
+            var authenticated = false
+            try {
+                SyncCoordinator.withLock {
+                    httpSettings.saveSession(
+                        baseUrl = pending.url,
+                        token = pending.session.token,
+                        email = pending.session.email,
+                        displayName = pending.session.displayName,
+                        workspaceId = pending.session.workspaceId,
+                        workspaceName = pending.session.workspaceName,
+                        expiresAt = pending.session.expiresAt,
+                    )
+                    if (!mergeLocal) clearLocalAccountData(requireSynced = false)
+                    httpSettings.setAutoSyncEnabled(pending.autoSync)
+                    val status = authenticationSuccessStatus(false, pending.session.email)
+                    mutableState.update {
+                        it.copy(
+                            accountEmail = pending.session.email,
+                            accountDisplayName = pending.session.displayName,
+                            workspaceName = pending.session.workspaceName,
+                            syncStatus = status,
+                            firstLoginMergePrompt = null,
+                        )
+                    }
+                    httpSettings.recordSyncStatus(status)
+                    SyncWorkScheduler.refresh(appContext)
+                    pendingFirstLogin = null
+                    authenticated = true
+                }
+            } catch (error: Exception) {
+                val status = authenticationFailureStatus(false, error)
+                mutableState.update { it.copy(syncStatus = status) }
+                mutableEvents.emit(SyncEvent.Message(status, long = true))
+            } finally {
+                mutableState.update {
+                    it.copy(syncing = false, syncingMessage = "正在同步任务…")
+                }
+            }
+            if (authenticated) {
+                mutableEvents.emit(SyncEvent.HttpAuthenticationCompleted)
+                mutableEvents.emit(
+                    SyncEvent.Message(mutableState.value.syncStatus, long = false),
+                )
+                requestSync(manual = true)
+            }
+        }
+    }
+
+    fun cancelFirstLoginMerge() {
+        if (mutableState.value.syncing) return
+        val pending = pendingFirstLogin ?: return
+        pendingFirstLogin = null
+        mutableState.update {
+            it.copy(
+                firstLoginMergePrompt = null,
+                syncStatus = "已取消登录，本机任务未改变",
+            )
+        }
+        scope.launch {
+            runCatching {
+                httpAuth.logout(
+                    HttpConnectionConfig(
+                        baseUrl = pending.url.trim().trimEnd('/'),
+                        token = pending.session.token,
+                        deviceId = httpSettings.deviceId(),
+                    ),
+                )
+            }
+        }
+    }
+
+    private suspend fun applyAuthenticatedSession(
+        session: HttpAuthSession,
+        url: String,
+        autoSync: Boolean,
+        register: Boolean,
+    ) {
+        httpSettings.saveSession(
+            baseUrl = url,
+            token = session.token,
+            email = session.email,
+            displayName = session.displayName,
+            workspaceId = session.workspaceId,
+            workspaceName = session.workspaceName,
+            expiresAt = session.expiresAt,
+        )
+        httpSettings.setAutoSyncEnabled(autoSync)
+        val status = authenticationSuccessStatus(register, session.email)
+        mutableState.update {
+            it.copy(
+                accountEmail = session.email,
+                accountDisplayName = session.displayName,
+                workspaceName = session.workspaceName,
+                syncStatus = status,
+                firstLoginMergePrompt = null,
+            )
+        }
+        httpSettings.recordSyncStatus(status)
+        SyncWorkScheduler.refresh(appContext)
+    }
+
     fun logoutHttpAccount() {
         if (mutableState.value.syncing) return
         val config = httpSettings.config()
@@ -359,17 +478,12 @@ internal class SyncController(
         scope.launch {
             try {
                 SyncCoordinator.withLock {
-                    if (config != null) {
-                        try {
-                            HttpSyncClient(appContext).sync()
-                            httpAuth.logout(config)
-                        } catch (error: Exception) {
-                            if (!httpSettings.consumeSessionInvalidation()) throw error
-                        }
+                    if (config != null && httpSettings.isConfigured()) HttpSyncClient(appContext).sync()
+                    clearLocalAccountData(requireSynced = true) {
+                        if (config != null && httpSettings.isConfigured()) httpAuth.logout(config)
+                        httpSettings.unbindAccount()
                     }
-                    httpSettings.clearSession()
-                    clearLocalAccountData()
-                    httpSettings.consumeSessionInvalidation()
+                    SyncWorkScheduler.refresh(appContext)
                 }
                 mutableState.update {
                     it.copy(
@@ -451,6 +565,7 @@ internal class SyncController(
                         kanbanStatusStore.all(),
                         projectFolderStore.all(),
                         taskFilterStore.all(includeDeleted = true),
+                        OrganizerRepository(appContext).backupEntries(),
                     )
                     val output = appContext.contentResolver.openOutputStream(uri, "w")
                         ?: error("无法写入所选文件")
@@ -503,62 +618,71 @@ internal class SyncController(
     }
 
     fun mergeBackup(payload: TaskBackupPayload) {
+        val generation = TaskWorkspace.generation.value
         scope.launch {
             runCatching {
-                val existingIds = repository.all(includeDeleted = true)
-                    .mapTo(mutableSetOf()) { it.id }
-                val newTasks = payload.tasks.filter { it.id !in existingIds }
-                val importedTasks = repository.insertMissing(payload.tasks)
+                TaskWorkspace.edit(generation) {
+                    val existingIds = repository.all(includeDeleted = true)
+                        .mapTo(mutableSetOf()) { it.id }
+                    val newTasks = payload.tasks.filter { it.id !in existingIds }.map { task ->
+                        task.copy(
+                            dirty = !task.deleted, serverVersion = 0, serverRevision = 0, restorePending = false,
+                            httpRemoteJson = "", httpConflictRemoteJson = "", httpConflictRemoteDeleted = false,
+                        )
+                    }
+                    val importedTasks = repository.insertMissing(newTasks)
 
-                val storedCategories = categoryStore.all()
-                val existingCategoryIds = storedCategories.mapTo(mutableSetOf()) { it.id }
-                val newCategories = payload.categories.filter { it.id !in existingCategoryIds }
-                val mergedCategories = storedCategories + newCategories
-                categoryStore.save(mergedCategories)
+                    val storedCategories = categoryStore.all()
+                    val existingCategoryIds = storedCategories.mapTo(mutableSetOf()) { it.id }
+                    val newCategories = payload.categories.filter { it.id !in existingCategoryIds }
+                    val mergedCategories = storedCategories + newCategories
+                    categoryStore.save(mergedCategories)
 
-                val storedProjects = projectStore.all()
-                val existingProjectIds = storedProjects.mapTo(mutableSetOf()) { it.id }
-                val newProjects = payload.projects.filter { it.id !in existingProjectIds }
-                val mergedProjects = storedProjects + newProjects
-                projectStore.save(mergedProjects)
+                    val storedProjects = projectStore.all()
+                    val existingProjectIds = storedProjects.mapTo(mutableSetOf()) { it.id }
+                    val newProjects = payload.projects.filter { it.id !in existingProjectIds }
+                    val mergedProjects = storedProjects + newProjects
+                    projectStore.save(mergedProjects)
 
-                val storedStatuses = kanbanStatusStore.all()
-                val existingStatusIds = storedStatuses.mapTo(mutableSetOf()) { it.projectId to it.id }
-                val newStatuses = payload.kanbanStatuses.filter {
-                    (it.projectId to it.id) !in existingStatusIds
+                    val storedStatuses = kanbanStatusStore.all()
+                    val existingStatusIds = storedStatuses.mapTo(mutableSetOf()) { it.projectId to it.id }
+                    val newStatuses = payload.kanbanStatuses.filter {
+                        (it.projectId to it.id) !in existingStatusIds
+                    }
+                    val mergedStatuses = (storedStatuses + newStatuses)
+                        .sortedWith(compareBy<TaskKanbanStatus> { it.sort }.thenBy { it.id })
+                    kanbanStatusStore.save(mergedStatuses)
+
+                    val storedFolders = projectFolderStore.all()
+                    val existingFolderIds = storedFolders.mapTo(mutableSetOf()) { it.id }
+                    val newFolders = payload.projectFolders.filter { it.id !in existingFolderIds }
+                    projectFolderStore.save(storedFolders + newFolders)
+
+                    val storedFilters = taskFilterStore.all(includeDeleted = true)
+                    val newFilters = payload.taskFilters.filter { filter ->
+                        storedFilters.none { it.id == filter.id }
+                    }
+                    val mergedFilters = mergeSavedFilters(storedFilters, payload.taskFilters)
+                    taskFilterStore.merge(mergedFilters)
+                    OrganizerRepository(appContext).mergeBackup(payload.organizer)
+
+                    mutableEvents.emit(SyncEvent.DataChanged)
+                    newTasks.filterNot { it.deleted }.forEach {
+                        NotificationScheduler.schedule(appContext, it)
+                    }
+                    newTasks.firstOrNull { !it.deleted && it.hasReminderTimeConfiguration }
+                        ?.let { mutableEvents.emit(SyncEvent.ReminderAccessRequested(it)) }
+                    requestSync(manual = false)
+
+                    BackupMergeSummary(
+                        importedTasks = importedTasks,
+                        categories = newCategories.size,
+                        projects = newProjects.size,
+                        kanbanStatuses = newStatuses.size,
+                        filters = newFilters.size,
+                        skippedTasks = payload.tasks.size - importedTasks,
+                    ).description()
                 }
-                val mergedStatuses = (storedStatuses + newStatuses)
-                    .sortedWith(compareBy<TaskKanbanStatus> { it.sort }.thenBy { it.id })
-                kanbanStatusStore.save(mergedStatuses)
-
-                val storedFolders = projectFolderStore.all()
-                val existingFolderIds = storedFolders.mapTo(mutableSetOf()) { it.id }
-                val newFolders = payload.projectFolders.filter { it.id !in existingFolderIds }
-                projectFolderStore.save(storedFolders + newFolders)
-
-                val storedFilters = taskFilterStore.all(includeDeleted = true)
-                val newFilters = payload.taskFilters.filter { filter ->
-                    storedFilters.none { it.id == filter.id }
-                }
-                val mergedFilters = mergeSavedFilters(storedFilters, payload.taskFilters)
-                taskFilterStore.save(mergedFilters)
-
-                mutableEvents.emit(SyncEvent.DataChanged)
-                newTasks.filterNot { it.deleted }.forEach {
-                    NotificationScheduler.schedule(appContext, it)
-                }
-                newTasks.firstOrNull { !it.deleted && it.hasReminderTimeConfiguration }
-                    ?.let { mutableEvents.emit(SyncEvent.ReminderAccessRequested(it)) }
-                requestSync(manual = false)
-
-                BackupMergeSummary(
-                    importedTasks = importedTasks,
-                    categories = newCategories.size,
-                    projects = newProjects.size,
-                    kanbanStatuses = newStatuses.size,
-                    filters = newFilters.size,
-                    skippedTasks = payload.tasks.size - importedTasks,
-                ).description()
             }.onSuccess { message ->
                 mutableEvents.emit(SyncEvent.Message(message, long = true))
             }.onFailure { error ->
@@ -576,33 +700,28 @@ internal class SyncController(
         scope.launch {
             runCatching {
                 if (task.hasHttpSyncConflict) {
-                    if (useRemoteVersion) {
-                        if (task.httpConflictRemoteDeleted) {
-                            repository.delete(task)
-                        } else {
-                            val remote = HttpSyncClient(appContext).decodeRemoteTask(
-                                task.httpConflictRemoteJson,
-                                task.serverRevision,
-                            )
-                            repository.save(remote)
-                        }
-                    } else {
-                        val remote = runCatching {
-                            HttpSyncClient(appContext).decodeRemoteTask(
-                                task.httpConflictRemoteJson,
-                                task.serverRevision,
-                            )
-                        }.getOrNull()
-                        repository.save(
-                            task.copy(
-                                serverVersion = remote?.serverVersion ?: task.serverVersion,
-                                dirty = true,
-                                deleted = false,
-                                httpConflictRemoteJson = "",
-                                httpConflictRemoteDeleted = false,
-                            ),
+                    val remote = HttpSyncClient(appContext).decodeRemoteTask(
+                        task.httpConflictRemoteJson, task.serverRevision, task,
+                    )
+                    val deleted = task.httpConflictRemoteDeleted || remote.deleted
+                    val updated = when {
+                        useRemoteVersion && deleted -> task.markDeleted(remote.deletedAt ?: remote.updatedAt, pending = false)
+                            .copy(serverVersion = remote.serverVersion, httpRemoteJson = remote.httpRemoteJson,
+                                httpConflictRemoteJson = "", httpConflictRemoteDeleted = false)
+                        useRemoteVersion -> remote
+                        task.deleted && deleted -> task.copy(
+                            serverVersion = remote.serverVersion, httpRemoteJson = remote.httpRemoteJson,
+                            dirty = false, httpConflictRemoteJson = "", httpConflictRemoteDeleted = false,
+                        )
+                        else -> task.copy(
+                            serverVersion = remote.serverVersion, httpRemoteJson = remote.httpRemoteJson,
+                            restorePending = deleted && !task.deleted, dirty = true,
+                            httpConflictRemoteJson = "", httpConflictRemoteDeleted = false,
                         )
                     }
+                    repository.save(updated)
+                    if (updated.deleted) NotificationScheduler.cancel(appContext, updated.id)
+                    else if (!updated.completed) NotificationScheduler.schedule(appContext, updated)
                 } else {
                     repository.resolveConflict(task, useRemoteVersion)
                 }
@@ -653,7 +772,7 @@ internal class SyncController(
 
     suspend fun clearInvalidatedSessionIfNeeded() {
         if (!httpSettings.consumeSessionInvalidation()) return
-        clearLocalAccountData()
+        SyncWorkScheduler.refresh(appContext)
         reloadStoredAccount()
     }
 
@@ -702,10 +821,19 @@ internal class SyncController(
         }
     }
 
-    private suspend fun clearLocalAccountData() {
-        val localTaskIds = runCatching {
-            repository.all(includeDeleted = true).map { it.id }
-        }.getOrDefault(emptyList())
+    private suspend fun clearLocalAccountData(
+        requireSynced: Boolean,
+        beforeClear: suspend () -> Unit = {},
+    ) = TaskWorkspace.clear {
+        val rows = repository.all(includeDeleted = true)
+        if (requireSynced) {
+            val unsentTasks = rows.any { it.dirty && (!it.deleted || it.serverVersion > 0) }
+            check(!unsentTasks && !OrganizerRepository(appContext).hasPendingEdits()) {
+                "原账号还有待同步编辑。请先登录原账号并完成同步，再切换或退出。"
+            }
+        }
+        beforeClear()
+        val localTaskIds = rows.map { it.id }
         withContext(Dispatchers.IO) {
             runCatching { repository.close() }
             ExternalCalendarStore(appContext).let { store ->

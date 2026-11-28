@@ -44,6 +44,7 @@ class ExternalCalendarTest {
         assertEquals("2026-11-16", task.scheduleDate)
         assertEquals("09:00", task.scheduleTime)
         assertEquals("external", task.projectId)
+        assertEquals("#336699", task.externalCalendarColor)
         assertFalse(task.completed)
         assertFalse(task.dirty)
         assertTrue(task.note.contains("会议室 A"))

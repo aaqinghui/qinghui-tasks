@@ -1,6 +1,5 @@
 package com.qinghui.tasks.design
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -20,6 +19,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import com.qinghui.tasks.ControlSurface
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,14 +38,13 @@ import com.qinghui.tasks.Blue
 import com.qinghui.tasks.CompletedTasksMode
 import com.qinghui.tasks.Green
 import com.qinghui.tasks.Ink
-import com.qinghui.tasks.Line
-import com.qinghui.tasks.Muted
+import com.qinghui.tasks.MutedStrong
 import com.qinghui.tasks.calendarAgendaDateLabel
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskProject
-import com.qinghui.tasks.themeTintedSurface
+import com.qinghui.tasks.Surface as QinghuiSurface
 import java.time.LocalDate
 
 @Composable
@@ -69,11 +70,11 @@ internal fun QhCalendarSelectedDayTasks(
     LaunchedEffect(completedMode) {
         completedExpanded = completedMode == CompletedTasksMode.Show
     }
+    val card = qhStyle(QhRole.Card)
     Surface(
         modifier = Modifier.fillMaxSize().testTag("month-day-panel"),
-        color = themeTintedSurface(0.58f),
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(0.8.dp, Line),
+        color = card.accent?.soft ?: ControlSurface,
+        shape = card.shape(QhRadius.lg),
     ) {
         Column(Modifier.fillMaxSize()) {
             Row(
@@ -89,11 +90,11 @@ internal fun QhCalendarSelectedDayTasks(
                     )
                     Text(
                         "${active.size} 项待完成",
-                        color = Muted,
+                        color = MutedStrong,
                         style = MaterialTheme.typography.labelMedium,
                     )
                 }
-                QhIconButton(onClick = onAdd, modifier = Modifier.size(36.dp)) {
+                QhIconButton(onClick = onAdd, modifier = Modifier.size(QhControl.minTouch)) {
                     QhIcon(
                         QhIcons.Filled.Add,
                         contentDescription = "在当天添加任务",
@@ -101,19 +102,19 @@ internal fun QhCalendarSelectedDayTasks(
                         modifier = Modifier.size(20.dp),
                     )
                 }
-                QhIconButton(onClick = onClose, modifier = Modifier.size(36.dp)) {
+                QhIconButton(onClick = onClose, modifier = Modifier.size(QhControl.minTouch)) {
                     QhIcon(
                         QhIcons.Filled.Close,
                         contentDescription = "收起当天日程",
-                        tint = Muted,
+                        tint = MutedStrong,
                         modifier = Modifier.size(18.dp),
                     )
                 }
             }
-            QhHorizontalDivider(color = Line)
+            QhHorizontalDivider()
             if (tasks.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("当天没有安排", color = Muted, style = MaterialTheme.typography.bodyMedium)
+                    Text("当天没有安排", color = MutedStrong, style = MaterialTheme.typography.bodyMedium)
                 }
             } else {
                 LazyColumn(
@@ -183,18 +184,18 @@ private fun SelectedDayCompletedHeader(
         Spacer(Modifier.width(8.dp))
         Text("已完成", color = Ink, style = MaterialTheme.typography.titleSmall)
         Spacer(Modifier.width(6.dp))
-        Text(count.toString(), color = Muted, style = MaterialTheme.typography.labelMedium)
+        Text(count.toString(), color = MutedStrong, style = MaterialTheme.typography.labelMedium)
         Spacer(Modifier.weight(1f))
         if (collapsible) {
             Text(
                 if (expanded) "收起" else "展开",
-                color = Muted,
+                color = MutedStrong,
                 style = MaterialTheme.typography.labelMedium,
             )
             QhIcon(
                 if (expanded) QhIcons.Filled.KeyboardArrowUp else QhIcons.Filled.KeyboardArrowDown,
                 contentDescription = if (expanded) "收起已完成任务" else "展开已完成任务",
-                tint = Muted,
+                tint = MutedStrong,
                 modifier = Modifier.size(18.dp),
             )
         }

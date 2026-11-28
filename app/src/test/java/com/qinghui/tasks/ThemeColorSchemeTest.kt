@@ -1,26 +1,36 @@
 package com.qinghui.tasks
 
-import org.junit.Assert.assertNotEquals
+import androidx.compose.ui.graphics.Color
+import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ThemeColorSchemeTest {
     @Test
-    fun `neutral containers follow every brand palette in light mode`() {
-        val schemes = ThemePalette.entries.map { themeColorScheme(it, dark = false) }
-
-        assertNotEquals(schemes[0].surfaceVariant, schemes[1].surfaceVariant)
-        assertNotEquals(schemes[0].surfaceVariant, schemes[2].surfaceVariant)
-        assertNotEquals(schemes[0].surfaceVariant, schemes[3].surfaceVariant)
-        assertNotEquals(schemes[0].surfaceContainerHigh, schemes[1].surfaceContainerHigh)
-        assertNotEquals(schemes[0].outlineVariant, schemes[2].outlineVariant)
+    fun `all palettes use the same neutral roles in light mode`() {
+        assertNeutralRoles(false, Color(0xFFF7F8FB), Color.White, Color(0xFFE8EBF2))
     }
 
     @Test
-    fun `neutral containers follow every brand palette in dark mode`() {
-        val schemes = ThemePalette.entries.map { themeColorScheme(it, dark = true) }
+    fun `all palettes use the same neutral roles in dark mode`() {
+        assertNeutralRoles(true, Color(0xFF0E1118), Color(0xFF171B24), Color(0xFF2A3040))
+    }
 
-        assertNotEquals(schemes[0].background, schemes[1].background)
-        assertNotEquals(schemes[0].surfaceVariant, schemes[2].surfaceVariant)
-        assertNotEquals(schemes[0].surfaceContainerHighest, schemes[3].surfaceContainerHighest)
+    private fun assertNeutralRoles(dark: Boolean, canvas: Color, surface: Color, line: Color) {
+        val schemes = ThemePalette.entries.map { themeColorScheme(it, dark) }
+        val baseline = schemes.first()
+        assertEquals(schemes.size, schemes.map { it.primary }.distinct().size)
+        assertEquals(schemes.size, schemes.map { it.primaryContainer }.distinct().size)
+        schemes.forEach { scheme ->
+            assertEquals(canvas, scheme.background)
+            assertEquals(surface, scheme.surface)
+            assertEquals(line, scheme.outline)
+            assertEquals(line, scheme.outlineVariant)
+            assertEquals(baseline.surfaceVariant, scheme.surfaceVariant)
+            assertEquals(baseline.surfaceContainerLowest, scheme.surfaceContainerLowest)
+            assertEquals(baseline.surfaceContainerLow, scheme.surfaceContainerLow)
+            assertEquals(baseline.surfaceContainer, scheme.surfaceContainer)
+            assertEquals(baseline.surfaceContainerHigh, scheme.surfaceContainerHigh)
+            assertEquals(baseline.surfaceContainerHighest, scheme.surfaceContainerHighest)
+        }
     }
 }

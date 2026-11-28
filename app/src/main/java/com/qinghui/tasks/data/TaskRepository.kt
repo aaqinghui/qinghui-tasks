@@ -1,15 +1,41 @@
 package com.qinghui.tasks.data
 
 import android.content.Context
+import com.qinghui.tasks.sync.TaskKanbanStatusStore
+import com.qinghui.tasks.sync.TaskProjectStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-class TaskRepository(context: Context) {
+internal data class TaskScreenData(
+    val tasks: List<Task>,
+    val conflicts: List<Task>,
+    val projects: List<TaskProject>,
+    val kanbanStatuses: List<TaskKanbanStatus>,
+)
+
+class TaskRepository(
+    context: Context,
+    databaseName: String = "qinghui_tasks.db",
+) {
     private val appContext = context.applicationContext
-    private val database = TaskDatabase(context.applicationContext)
+    private val database = TaskDatabase(appContext, databaseName)
 
     suspend fun all(includeDeleted: Boolean = false): List<Task> = withContext(Dispatchers.IO) { database.all(includeDeleted) }
+
+    internal suspend fun loadScreenData(
+        projects: TaskProjectStore,
+        statuses: TaskKanbanStatusStore,
+    ): TaskScreenData = withContext(Dispatchers.IO) {
+        val rows = database.all(includeDeleted = true)
+        val organizer = database.organizer()
+        TaskScreenData(
+            tasks = rows.filterNot { it.deleted },
+            conflicts = rows.filter { it.hasAnySyncConflict },
+            projects = organizer.projectOverlay(projects.legacy()),
+            kanbanStatuses = organizer.boardColumnOverlay(statuses.legacy()),
+        )
+    }
 
     suspend fun save(task: Task) = withContext(Dispatchers.IO) {
         database.save(task)
@@ -21,29 +47,50 @@ class TaskRepository(context: Context) {
         TaskEvents.notifyChanged(appContext)
     }
 
+    internal suspend fun editTaskRows(
+        ids: Set<String>,
+        plan: (List<Task>) -> TaskEditBatch,
+    ): TaskEditBatch = withContext(Dispatchers.IO) {
+        database.editTaskRows(ids, plan).also { if (it.edits.isNotEmpty()) TaskEvents.notifyChanged(appContext) }
+    }
+
+    internal suspend fun reorderTasks(request: TaskReorder): TaskEditBatch = withContext(Dispatchers.IO) {
+        database.editProjectTasks(request.group.projectId) { planTaskReorder(it, request) }
+            .also { if (it.edits.isNotEmpty()) TaskEvents.notifyChanged(appContext) }
+    }
+
     suspend fun insertMissing(tasks: List<Task>): Int = withContext(Dispatchers.IO) {
         database.insertMissing(tasks).also { if (it > 0) TaskEvents.notifyChanged(appContext) }
     }
 
-    suspend fun applySyncResult(rows: List<Task>, observedLocal: List<Task>, deleteIds: Set<String>) =
-        withContext(Dispatchers.IO) {
-            database.applySyncResult(rows, observedLocal, deleteIds)
-            if (rows.isNotEmpty() || deleteIds.isNotEmpty()) TaskEvents.notifyChanged(appContext)
-        }
+    suspend fun applySyncResult(
+        rows: List<Task>,
+        observedLocal: List<Task>,
+        deleteIds: Set<String>,
+    ) = withContext(Dispatchers.IO) {
+        database.applySyncResult(rows, observedLocal, deleteIds)
+        if (rows.isNotEmpty() || deleteIds.isNotEmpty()) TaskEvents.notifyChanged(appContext)
+    }
 
     suspend fun delete(task: Task, preserveTombstone: Boolean = false) = withContext(Dispatchers.IO) {
-        if (!preserveTombstone && !task.hasRemoteCopy) database.delete(task.id)
-        else database.save(task.copy(deleted = true, dirty = true, updatedAt = System.currentTimeMillis()))
+        database.softDelete(task.id, preserveTombstone)
         TaskEvents.notifyChanged(appContext)
+    }
+
+    internal suspend fun recentlyDeleted(): List<Task> = withContext(Dispatchers.IO) { database.recentlyDeleted() }
+
+    internal suspend fun restore(id: String, project: TaskProject): Task = withContext(Dispatchers.IO) {
+        database.restore(id, project).also { TaskEvents.notifyChanged(appContext) }
     }
 
     suspend fun resolveConflict(task: Task, useSiyuanVersion: Boolean) = withContext(Dispatchers.IO) {
         if (useSiyuanVersion) {
             if (task.conflictRemoteDeleted) {
-                database.delete(task.id)
+                database.save(task.markDeleted(System.currentTimeMillis(), pending = false)
+                    .copy(conflictRemoteDeleted = false, conflictRemoteJson = "", baselineJson = ""))
             } else {
                 val remote = JSONObject(task.conflictRemoteJson)
-                database.save(Task.fromSiYuan(task.id, remote))
+                database.save(Task.fromSiYuan(task.id, remote, task))
             }
         } else if (task.conflictRemoteDeleted) {
             database.save(

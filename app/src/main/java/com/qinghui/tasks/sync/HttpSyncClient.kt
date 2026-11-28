@@ -2,19 +2,16 @@ package com.qinghui.tasks.sync
 
 import android.content.Context
 import com.qinghui.tasks.TaskFilterStore
+import com.qinghui.tasks.data.OrganizerKind
+import com.qinghui.tasks.data.markDeleted
+import com.qinghui.tasks.data.taskTimestamp
 import com.qinghui.tasks.data.ProjectFolder
 import com.qinghui.tasks.data.ProjectTag
 import com.qinghui.tasks.data.Task
-import com.qinghui.tasks.data.TaskCategory
-import com.qinghui.tasks.data.TaskChecklistItem
-import com.qinghui.tasks.data.TaskChecklistItems
 import com.qinghui.tasks.data.TaskDatabase
 import com.qinghui.tasks.data.TaskKanbanStatus
-import com.qinghui.tasks.data.TaskPriority
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.TaskRepository
-import com.qinghui.tasks.data.TaskTagIds
-import com.qinghui.tasks.data.mergeSavedFilters
 import com.qinghui.tasks.data.parseSavedTaskFilter
 import com.qinghui.tasks.data.toFilterJson
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +21,6 @@ import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
-import java.time.Instant
 
 data class HttpSyncResult(
     val pulled: Int,
@@ -49,12 +45,31 @@ class HttpSyncClient(context: Context) {
         try {
             val config = settings.config() ?: error("请先登录清辉服务器")
             var pulled = 0
-            var pushed = 0
-            var duplicates = 0
             var conflicts = 0
 
-            applyMetadata(request(config, "GET", "/v1/metadata"))
+            val organizer = HttpOrganizerSync(database.organizer(), config.deviceId) { method, path, body ->
+                request(config, method, path, body)
+            }
+            val metadata = request(config, "GET", "/v1/metadata")
+            val categoryPushes = if (metadata.optBoolean("categoryWrites")) {
+                HttpCategorySync(categoryStore, config.deviceId) { path, body -> request(config, "PUT", path, body) }.push(metadata)
+            } else 0
+            organizer.seedMetadata(metadata, projectStore.legacy())
+            val originalBoardColumns = statusStore.legacy()
+            applyMetadata(metadata)
+            val organizerSupported = organizer.pull()
+            if (organizerSupported) organizer.importLegacyBoardColumns(originalBoardColumns, projectStore.all(), metadata)
+            organizer.push(OrganizerKind.Project)
+            val unavailableProjects = organizer.missingServerProjectIds()
+            if (organizerSupported) {
+                organizer.push(OrganizerKind.Tag) { it !in unavailableProjects }
+                organizer.push(OrganizerKind.BoardColumns) { it !in unavailableProjects }
+            }
             var revision = settings.lastRevision()
+            val taskPush = HttpTaskPush(database, config.deviceId) { body ->
+                request(config, "POST", "/v1/sync/push", body.put("baseRevision", revision))
+            }
+            taskPush.resume()
             while (true) {
                 val response = request(
                     config,
@@ -74,76 +89,32 @@ class HttpSyncClient(context: Context) {
             }
 
             val projectById = projectStore.all().associateBy { it.id }
-            val observed = repository.all(includeDeleted = true)
-            val mutations = JSONArray()
-            val pendingTasks = mutableListOf<Task>()
-            observed.filter { it.dirty }.forEach { task ->
-                if (task.hasHttpSyncConflict) return@forEach
-                pendingTasks += task
-                mutations.put(
-                    JSONObject()
-                        .put("mutationId", mutationId(config.deviceId, task))
-                        .put("entityType", "task")
-                        .put("entityId", task.id)
-                        .put("op", if (task.deleted) "delete" else "upsert")
-                        .put("baseVersion", task.serverVersion)
-                        .apply {
-                            if (!task.deleted) {
-                                put("entity", task.toHttpJson(projectById[task.projectId]))
-                            }
-                        },
-                )
+            taskPush.stageAndSend(
+                repository.all(includeDeleted = true), projectById, if (organizerSupported) unavailableProjects else emptySet(),
+            )
+            if (organizerSupported) {
+                organizer.push(OrganizerKind.DayPlan) { id -> (database.byId(id)?.serverVersion ?: 0L) > 0L }
+                organizer.push(OrganizerKind.ListTemplate)
             }
-
-            if (mutations.length() > 0) {
-                val response = request(
-                    config,
-                    "POST",
-                    "/v1/sync/push",
-                    JSONObject()
-                        .put("baseRevision", revision)
-                        .put("deviceId", config.deviceId)
-                        .put("mutations", mutations),
-                )
-                val accepted = response.optJSONArray("accepted") ?: JSONArray()
-                val duplicateIds = response.optJSONArray("duplicates") ?: JSONArray()
-                pushed += accepted.length()
-                duplicates += duplicateIds.length()
-                val responseRevision = response.optLong("revision", revision)
-                val entities = response.optJSONArray("entities") ?: JSONArray()
-                val rows = mutableListOf<Task>()
-                val deleteIds = mutableSetOf<String>()
-                pendingTasks.forEachIndexed { index, local ->
-                    val entity = entities.optJSONObject(index) ?: return@forEachIndexed
-                    if (isDeleted(entity)) {
-                        deleteIds += local.id
-                    } else {
-                        rows += taskFromHttp(entity, responseRevision)
-                    }
-                }
-                repository.applySyncResult(rows, pendingTasks, deleteIds)
-                revision = maxOf(revision, responseRevision)
-                settings.recordRevision(revision)
-            }
-
             syncFilters(config)
-            applyMetadata(request(config, "GET", "/v1/metadata"))
-            HttpSyncResult(pulled, pushed, duplicates, conflicts, revision)
+            val refreshedMetadata = request(config, "GET", "/v1/metadata")
+            organizer.seedMetadata(refreshedMetadata, projectStore.legacy())
+            applyMetadata(refreshedMetadata)
+            if (taskPush.rejections.isNotEmpty()) throw IOException(taskPush.rejections.values.distinct().joinToString("；"))
+            HttpSyncResult(pulled, taskPush.pushed + categoryPushes, taskPush.duplicates, conflicts + taskPush.conflicts, revision)
         } finally {
             database.close()
             repository.close()
         }
     }
 
-    fun decodeRemoteTask(json: String, revision: Long): Task =
-        taskFromHttp(JSONObject(json), revision)
+    fun decodeRemoteTask(json: String, revision: Long, previous: Task? = null): Task =
+        taskFromHttp(JSONObject(json), revision, previous)
 
     private suspend fun applyPulledChanges(changes: JSONArray): Pair<Int, Int> {
         if (changes.length() == 0) return 0 to 0
         val rows = linkedMapOf<String, Task>()
-        val deletes = linkedSetOf<String>()
-        val observed = linkedMapOf<String, Task>()
-        var applied = 0
+        val observed = linkedMapOf<String, Task?>()
         var conflicts = 0
 
         for (index in 0 until changes.length()) {
@@ -152,49 +123,52 @@ class HttpSyncClient(context: Context) {
             val entity = change.optJSONObject("entity") ?: continue
             val id = change.optString("entityId", entity.optString("id", ""))
             if (id.isBlank()) continue
-            val current = observed[id] ?: database.byId(id)
-            if (current != null) observed[id] = current
+            val initial = if (observed.containsKey(id)) observed[id] else database.byId(id).also { observed[id] = it }
+            val current = rows[id] ?: initial
             val remoteVersion = entity.optLong("version", 0L)
-            val remoteDeleted = change.optString("operation") == "delete" || isDeleted(entity)
+            val remoteDeleted = change.optString("operation") == "delete" || entity.httpDeleted()
+            val revision = change.optLong("revision")
+            if (current != null && (remoteVersion < current.serverVersion ||
+                    (remoteVersion == current.serverVersion && (current.dirty || current.httpRemoteJson.isNotBlank())))) continue
 
-            if (current != null && current.dirty && remoteVersion > current.serverVersion) {
-                rows[id] = current.copy(
-                    httpConflictRemoteJson = entity.toString(),
-                    httpConflictRemoteDeleted = remoteDeleted,
-                )
-                deletes.remove(id)
-                conflicts++
-                continue
-            }
-            if (remoteDeleted) {
-                if (current != null) {
-                    rows.remove(id)
-                    deletes += id
-                    applied++
+            val knownConflict = current?.httpConflictRemoteJson?.let {
+                runCatching { JSONObject(it).optLong("version") }.getOrDefault(0)
+            } ?: 0
+            if (remoteVersion < knownConflict) continue
+
+            if (current != null && current.dirty && remoteVersion > current.serverVersion &&
+                (!remoteDeleted || !current.deleted)
+            ) {
+                if (remoteVersion > knownConflict) {
+                    rows[id] = current.copy(httpConflictRemoteJson = entity.toString(), httpConflictRemoteDeleted = remoteDeleted)
+                    conflicts++
                 }
                 continue
             }
-            if (current != null && current.dirty && remoteVersion <= current.serverVersion) {
-                continue
+            if (remoteDeleted) {
+                val deletedAt = taskTimestamp(entity.opt("deletedAt")) ?: System.currentTimeMillis()
+                val snapshot = if (entity.optString("title").takeUnless { it == "null" }?.isNotBlank() == true) {
+                    if (!entity.has("id")) entity.put("id", id)
+                    taskFromHttp(entity, revision, current)
+                } else current
+                if (snapshot != null) {
+                    rows[id] = (current?.takeIf { it.deleted } ?: snapshot).markDeleted(deletedAt, pending = false).copy(
+                        deletedAt = deletedAt, serverVersion = remoteVersion, serverRevision = revision,
+                        httpRemoteJson = entity.put("deletedAt", deletedAt).toString(),
+                        httpConflictRemoteJson = "", httpConflictRemoteDeleted = false,
+                    )
+                }
+            } else {
+                rows[id] = taskFromHttp(entity, revision, current)
             }
-            if (current != null && !current.dirty && remoteVersion < current.serverVersion) {
-                continue
-            }
-            rows[id] = taskFromHttp(entity, change.optLong("revision", 0L))
-            deletes.remove(id)
-            applied++
         }
 
-        repository.applySyncResult(
-            rows.values.toList(),
-            observed.values.toList(),
-            deletes,
-        )
-        return applied to conflicts
+        repository.applySyncResult(rows.values.toList(), observed.values.filterNotNull(), emptySet())
+        return rows.size to conflicts
     }
 
     private fun applyMetadata(root: JSONObject) {
-        mergeCategories(root.optJSONArray("categories") ?: JSONArray())
+        HttpCategorySync.metadataRows(root).forEach { (category, _) -> categoryStore.mergeRemote(category) }
         mergeProjects(root.optJSONArray("projects") ?: JSONArray())
         mergeFolders(root.optJSONArray("folders") ?: JSONArray())
         mergeStatuses(root.optJSONArray("kanbanStatuses") ?: JSONArray())
@@ -218,30 +192,11 @@ class HttpSyncClient(context: Context) {
                 parseSavedTaskFilter(raw)?.let(::add)
             }
         }
-        val merged = mergeSavedFilters(filterStore.all(includeDeleted = true), remote)
-        filterStore.save(merged)
-    }
-
-    private fun mergeCategories(array: JSONArray) {
-        val local = categoryStore.all().associateBy { it.id }.toMutableMap()
-        for (index in 0 until array.length()) {
-            val raw = array.optJSONObject(index) ?: continue
-            val id = raw.optString("id", "").takeIf(String::isNotBlank) ?: continue
-            val remote = TaskCategory(
-                id = id,
-                name = raw.optString("name", id),
-                color = raw.optString("color", "#27AE60"),
-                icon = raw.optString("icon", ""),
-                updatedAt = raw.optLong("updatedAt", 0L),
-            )
-            val existing = local[id]
-            if (existing == null || remote.updatedAt >= existing.updatedAt) local[id] = remote
-        }
-        categoryStore.save(local.values.sortedWith(compareBy<TaskCategory> { it.name }.thenBy { it.id }))
+        filterStore.merge(remote)
     }
 
     private fun mergeProjects(array: JSONArray) {
-        val local = projectStore.all().associateBy { it.id }.toMutableMap()
+        val local = projectStore.legacy().associateBy { it.id }.toMutableMap()
         for (index in 0 until array.length()) {
             val raw = array.optJSONObject(index) ?: continue
             val id = raw.optString("id", "").takeIf(String::isNotBlank) ?: continue
@@ -281,7 +236,7 @@ class HttpSyncClient(context: Context) {
 
     private fun mergeStatuses(array: JSONArray) {
         if (array.length() == 0) return
-        val local = statusStore.all().associateBy { it.projectId to it.id }.toMutableMap()
+        val local = statusStore.legacy().associateBy { it.projectId to it.id }.toMutableMap()
         for (index in 0 until array.length()) {
             val raw = array.optJSONObject(index) ?: continue
             val id = raw.optString("id", "").takeIf(String::isNotBlank) ?: continue
@@ -351,10 +306,9 @@ class HttpSyncClient(context: Context) {
                     settings.clearSession()
                     throw IOException("登录已失效，请重新登录")
                 }
-                val message = runCatching {
-                    JSONObject(text).optJSONObject("error")?.optString("message")
-                }.getOrNull().orEmpty()
-                throw IOException(message.ifBlank { "服务器返回 HTTP $status" })
+                val envelope = runCatching { JSONObject(text) }.getOrElse { JSONObject() }
+                val message = envelope.optJSONObject("error")?.optString("message").orEmpty()
+                throw HttpSyncFailure(status, envelope, message.ifBlank { "服务器返回 HTTP $status" })
             }
             if (text.isBlank()) JSONObject() else JSONObject(text)
         } finally {
@@ -362,139 +316,4 @@ class HttpSyncClient(context: Context) {
         }
     }
 
-    private fun Task.toHttpJson(project: TaskProject?): JSONObject = JSONObject().apply {
-        put("id", id)
-        put("parentId", parentId ?: JSONObject.NULL)
-        put("projectId", projectId)
-        put("projectName", project?.name ?: if (projectId == "inbox") "收集箱" else projectId)
-        put("categoryId", categoryId)
-        put("kanbanColumnId", if (kanbanStatus.isBlank()) JSONObject.NULL else "${projectId}__$kanbanStatus")
-        put("title", title)
-        put("note", note)
-        if (url.isBlank()) put("url", JSONObject.NULL) else put("url", url)
-        put("priority", priority.wireValue)
-        put("status", when {
-            completed -> "completed"
-            isAbandoned -> "cancelled"
-            else -> "open"
-        })
-        put("completed", completed)
-        put("pinned", pinned)
-        put("dueDate", dueDate.takeIf(String::isNotBlank) ?: JSONObject.NULL)
-        put("dueTime", dueTime.takeIf(String::isNotBlank) ?: JSONObject.NULL)
-        put("endDate", endDate.takeIf(String::isNotBlank) ?: JSONObject.NULL)
-        put("endTime", endTime.takeIf(String::isNotBlank) ?: JSONObject.NULL)
-        put("timezone", java.time.ZoneId.systemDefault().id)
-        put("allDay", scheduleTime.isBlank())
-        put("sortOrder", 0)
-        put("version", serverVersion)
-        put("createdAt", createdAt)
-        put("updatedAt", Instant.ofEpochMilli(updatedAt).toString())
-        put("checklistItems", JSONArray().apply {
-            checklistItems.forEach { item ->
-                put(
-                    JSONObject()
-                        .put("id", item.id)
-                        .put("title", item.title)
-                        .put("completed", item.completed),
-                )
-            }
-        })
-        put("reminderTimes", JSONArray().apply {
-            reminderTimeStrings().forEach(::put)
-        })
-        put("tagIds", JSONArray().apply { tagIds.forEach(::put) })
-        val taskTags = project?.tags.orEmpty().filter { it.id in tagIds }
-        put("tagNames", JSONArray().apply { taskTags.forEach { put(it.name) } })
-        put("tags", JSONArray().apply {
-            taskTags.forEach { tag ->
-                put(JSONObject().put("id", tag.id).put("name", tag.name).put("color", tag.color))
-            }
-        })
-        if (repeatJson.isBlank()) put("repeat", JSONObject.NULL)
-        else runCatching { put("repeat", JSONObject(repeatJson)) }
-    }
-
-    private fun Task.reminderTimeStrings(): List<String> = runCatching {
-        val array = JSONArray(reminderTimesJson)
-        buildList {
-            for (index in 0 until array.length()) {
-                when (val value = array.opt(index)) {
-                    is String -> if (value.isNotBlank()) add(value)
-                    is JSONObject -> value.optString("time", "").takeIf(String::isNotBlank)?.let(::add)
-                }
-            }
-        }.distinct()
-    }.getOrDefault(emptyList())
-
-    private fun isDeleted(entity: JSONObject): Boolean =
-        !entity.isNull("deletedAt") && entity.optString("deletedAt").isNotBlank()
-
-    private fun mutationId(deviceId: String, task: Task): String =
-        "and:$deviceId:${task.id}:${task.updatedAt}:${task.serverVersion}:${if (task.deleted) "d" else "u"}"
-
-    private fun taskFromHttp(json: JSONObject, fallbackRevision: Long): Task {
-        val id = json.optString("id", "").ifBlank { error("服务器任务缺少 ID") }
-        val checklist = buildList {
-            val array = json.optJSONArray("checklistItems") ?: JSONArray()
-            for (index in 0 until array.length()) {
-                val item = array.optJSONObject(index) ?: continue
-                val title = item.optString("title", "").trim()
-                if (title.isBlank()) continue
-                add(
-                    TaskChecklistItem(
-                        id = item.optString("id", "check_$index"),
-                        title = title,
-                        completed = item.optBoolean("completed", false),
-                    ),
-                )
-            }
-        }
-        val reminderTimes = buildList {
-            val array = json.optJSONArray("reminderTimes") ?: JSONArray()
-            for (index in 0 until array.length()) {
-                array.optString(index, "").takeIf(String::isNotBlank)?.let(::add)
-            }
-        }
-        val tags = buildList {
-            val array = json.optJSONArray("tagIds") ?: JSONArray()
-            for (index in 0 until array.length()) {
-                array.optString(index, "").takeIf(String::isNotBlank)?.let(::add)
-            }
-        }
-        val status = json.optString("status", "open")
-        val completed = json.optBoolean("completed", status == "completed")
-        val updatedAt = runCatching { Instant.parse(json.optString("updatedAt")).toEpochMilli() }
-            .getOrDefault(System.currentTimeMillis())
-        val deletedAt = json.optString("deletedAt", "")
-        val columnRaw = json.optString("kanbanColumnId", "").takeUnless { it == "null" }.orEmpty()
-        return Task(
-            id = id,
-            title = json.optString("title", "未命名任务"),
-            note = json.optString("note", "").takeUnless { it == "null" }.orEmpty(),
-            checklistItemsJson = TaskChecklistItems.encode(checklist),
-            tagIdsJson = TaskTagIds.encode(tags),
-            dueDate = json.optString("dueDate", "").takeUnless { it == "null" }.orEmpty(),
-            dueTime = json.optString("dueTime", "").takeUnless { it == "null" }.orEmpty(),
-            endDate = json.optString("endDate", "").takeUnless { it == "null" }.orEmpty(),
-            endTime = json.optString("endTime", "").takeUnless { it == "null" }.orEmpty(),
-            url = json.optString("url", "").takeUnless { it == "null" }.orEmpty(),
-            reminderTimesJson = if (reminderTimes.isEmpty()) "" else JSONArray(reminderTimes).toString(),
-            repeatJson = json.optJSONObject("repeat")?.toString().orEmpty(),
-            priority = TaskPriority.fromWire(json.optString("priority", "none")),
-            kanbanStatus = columnRaw.substringAfterLast("__", columnRaw),
-            categoryId = json.optString("categoryId", "life").takeUnless { it == "null" }.orEmpty().ifBlank { "life" },
-            projectId = json.optString("projectId", "inbox").ifBlank { "inbox" },
-            parentId = json.optString("parentId", "").takeUnless { it == "null" || it.isBlank() },
-            completed = completed,
-            pinned = json.optBoolean("pinned", false),
-            createdAt = json.optString("createdAt", Instant.now().toString()),
-            updatedAt = updatedAt,
-            dirty = false,
-            deleted = deletedAt.isNotBlank() && deletedAt != "null",
-            serverVersion = json.optLong("version", 0L),
-            serverRevision = fallbackRevision,
-            httpRemoteJson = json.toString(),
-        )
-    }
 }

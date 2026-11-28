@@ -15,21 +15,34 @@ class QuickAddWidgetProvider : AppWidgetProvider() {
         } else {
             manager.getAppWidgetIds(ComponentName(context, QuickAddWidgetProvider::class.java))
         }
-        ids.forEach { appWidgetId ->
-            val openQuickAdd = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                putExtra(MainActivity.EXTRA_OPEN_QUICK_ADD, true)
+        if (ids.isEmpty()) return
+        val pending = goAsync()
+        Thread {
+            try {
+                val style = WidgetAppearance.load(context)
+                ids.forEach { appWidgetId ->
+                    val openQuickAdd = Intent(context, MainActivity::class.java).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        putExtra(MainActivity.EXTRA_OPEN_QUICK_ADD, true)
+                    }
+                    val pendingIntent = PendingIntent.getActivity(
+                        context,
+                        appWidgetId,
+                        openQuickAdd,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                    )
+                    val views = RemoteViews(context.packageName, R.layout.widget_quick_add).apply {
+                        style.body(this, R.id.quick_add_widget_root)
+                        style.action(this, R.id.quick_add_widget_icon)
+                        style.text(this, R.id.quick_add_widget_title, 14f)
+                        style.text(this, R.id.quick_add_widget_subtitle, 12f, secondary = true)
+                        setOnClickPendingIntent(R.id.quick_add_widget_root, pendingIntent)
+                    }
+                    manager.updateAppWidget(appWidgetId, views)
+                }
+            } finally {
+                pending.finish()
             }
-            val pendingIntent = PendingIntent.getActivity(
-                context,
-                appWidgetId,
-                openQuickAdd,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-            val views = RemoteViews(context.packageName, R.layout.widget_quick_add).apply {
-                setOnClickPendingIntent(R.id.quick_add_widget_root, pendingIntent)
-            }
-            manager.updateAppWidget(appWidgetId, views)
-        }
+        }.start()
     }
 }

@@ -1,8 +1,31 @@
 package com.qinghui.tasks
 
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhMatrixUsesSections
+import com.qinghui.tasks.appearance.qhStyle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Surface as QhSurface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.qinghui.tasks.design.QhMatrixSectionHeading
+import com.qinghui.tasks.design.QhMatrixTaskCard
+import com.qinghui.tasks.design.QhRadius
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -53,11 +76,55 @@ internal fun MatrixBoard(
         buckets
     }
     val sections = listOf(
-        QhMatrixSection("重要且紧急", "立即处理", HighRed, RedSoft),
-        QhMatrixSection("重要不紧急", "安排时间", Blue, BlueSoft),
-        QhMatrixSection("不重要但紧急", "尽快清理", Amber, AmberSoft),
-        QhMatrixSection("不重要不紧急", "稍后再看", Green, GreenSoft),
+        QhMatrixSection("重要且紧急", HighRed, RedSoft),
+        QhMatrixSection("重要不紧急", Blue, BlueSoft),
+        QhMatrixSection("不重要但紧急", Amber, AmberSoft),
+        QhMatrixSection("不重要不紧急", Green, GreenSoft),
     )
+    if (qhMatrixUsesSections()) {
+        val listState = rememberLazyListState()
+        var previous by rememberSaveable { mutableStateOf(contentKey) }
+        LaunchedEffect(contentKey) {
+            if (previous != contentKey) {
+                listState.scrollToItem(0)
+                previous = contentKey
+            }
+        }
+        val radius = qhStyle(QhRole.Quadrant).corner(QhRadius.md)
+        val topShape = RoundedCornerShape(topStart = radius, topEnd = radius)
+        val bottomShape = RoundedCornerShape(bottomStart = radius, bottomEnd = radius)
+        LazyColumn(
+            state = listState,
+            modifier = modifier.fillMaxSize().testTag("matrix-board-sections"),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = QhSpacing.sm, bottom = 84.dp),
+        ) {
+            sections.forEachIndexed { index, section ->
+                val rows = groups[index]
+                item("section-$index") {
+                    QhSurface(shape = topShape, color = section.background) {
+                        QhMatrixSectionHeading(section, rows.size)
+                    }
+                }
+                if (rows.isEmpty()) item("empty-$index") {
+                    QhSurface(shape = bottomShape, color = section.background) {
+                        Spacer(Modifier.fillMaxWidth().height(QhSpacing.xs))
+                    }
+                }
+                itemsIndexed(rows, key = { _, task -> "task-$index-${task.id}" }, contentType = { _, _ -> "matrix-task" }) { position, task ->
+                    QhSurface(
+                        shape = if (position == rows.lastIndex) bottomShape else RectangleShape,
+                        color = section.background,
+                    ) {
+                        Box(Modifier.fillMaxWidth().padding(horizontal = QhSpacing.xs, vertical = QhSpacing.xxs)) {
+                            QhMatrixTaskCard(task, section.color, onTaskClick)
+                        }
+                    }
+                }
+                item("space-$index") { androidx.compose.foundation.layout.Spacer(Modifier.padding(bottom = QhSpacing.sm)) }
+            }
+        }
+        return
+    }
     Column(
         modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = QhSpacing.sm).testTag("matrix-board"),
         verticalArrangement = Arrangement.spacedBy(10.dp),

@@ -2,8 +2,8 @@ package com.qinghui.tasks.commands
 
 import com.qinghui.tasks.calendarTaskStart
 import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.interaction.QhInteractionRules
 import java.time.LocalDate
-import java.time.temporal.ChronoUnit
 
 internal data class TaskCompletionPlan(
     val updatedTask: Task,
@@ -13,9 +13,10 @@ internal data class TaskCompletionPlan(
 )
 
 internal fun planTaskCompletion(task: Task, allTasks: List<Task>): TaskCompletionPlan {
-    val series = task.repeatSeriesId?.let { seriesId -> allTasks.firstOrNull { it.id == seriesId } }
-    if (series != null && task.repeatInstanceDate != null) {
-        val updated = series.withRepeatInstanceCompletion(task.repeatInstanceDate, !task.completed)
+    val target = QhInteractionRules.completionTarget(task.id, task.repeatSeriesId.orEmpty(), task.repeatInstanceDate.orEmpty())
+    val series = allTasks.firstOrNull { target.occurrenceDate.isNotEmpty() && it.id == target.id }
+    if (series != null) {
+        val updated = series.withRepeatInstanceCompletion(target.occurrenceDate, !task.completed)
         return TaskCompletionPlan(
             updatedTask = updated,
             cancelTaskId = null,
@@ -80,8 +81,8 @@ internal fun planTaskDeletion(
     val target = if (deleteSeries && series != null) series else task
     val message = when {
         target.baselineJson.isNotBlank() -> "已标记删除，下次同步时会从云端清单移除"
-        preserveDeleted -> "已删除，将在下次 S3 同步时清除云端副本"
-        else -> "任务已删除"
+        preserveDeleted -> "已移到最近删除，下次同步时也会备份删除记录"
+        else -> "已移到最近删除"
     }
     return TaskDeletePlan(
         updatedSeries = null,
@@ -104,27 +105,16 @@ internal fun planOverdueTaskMoves(
 ): OverdueTasksPlan {
     val updates = linkedMapOf<String, Task>()
     overdueTasks.forEach { overdueTask ->
-        val startDate = calendarTaskStart(overdueTask) ?: return@forEach
-        val dayShift = ChronoUnit.DAYS.between(startDate, targetDate)
-        val shiftedEndDate = if (overdueTask.endDate.isBlank()) {
-            ""
-        } else {
-            val endDate = runCatching { LocalDate.parse(overdueTask.endDate) }.getOrElse { startDate }
-            endDate.plusDays(dayShift).toString()
-        }
-        val movedOccurrence = overdueTask.copy(
-            dueDate = targetDate.toString(),
-            endDate = shiftedEndDate,
-            updatedAt = System.currentTimeMillis(),
-            dirty = true,
-        )
+        if (calendarTaskStart(overdueTask) == null) return@forEach
+        val movedOccurrence = overdueTask.rescheduledTo(targetDate)
+        if (movedOccurrence == overdueTask) return@forEach
         val seriesId = overdueTask.repeatSeriesId
         val instanceDate = overdueTask.repeatInstanceDate
         if (seriesId != null && instanceDate != null) {
             val series = updates[seriesId] ?: allTasks.firstOrNull { it.id == seriesId } ?: return@forEach
             updates[seriesId] = series.withRepeatInstanceEdits(instanceDate, movedOccurrence)
         } else {
-            updates[overdueTask.id] = movedOccurrence
+            updates[overdueTask.id] = movedOccurrence.copy(updatedAt = System.currentTimeMillis(), dirty = true)
         }
     }
     val tasks = updates.values.toList()

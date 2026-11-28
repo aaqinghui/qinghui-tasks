@@ -1,67 +1,51 @@
 package com.qinghui.tasks
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
+import com.qinghui.tasks.design.QhSpacing
+import com.qinghui.tasks.appearance.QhAppearanceScene
+import com.qinghui.tasks.appearance.QhLayout
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhLayout
+import com.qinghui.tasks.appearance.qhOrder
+import com.qinghui.tasks.appearance.qhStyle
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
 import com.qinghui.tasks.design.QhIcons as Icons
 import com.qinghui.tasks.design.QhAlertDialog as AlertDialog
 import com.qinghui.tasks.design.QhCheckbox as Checkbox
-import com.qinghui.tasks.design.QhDatePickerDialog
-import com.qinghui.tasks.design.QhDropdownMenu as DropdownMenu
-import com.qinghui.tasks.design.QhDropdownMenuItem as DropdownMenuItem
-import com.qinghui.tasks.design.QhFilterChip as FilterChip
-import com.qinghui.tasks.design.QhHorizontalDivider as HorizontalDivider
-import com.qinghui.tasks.design.QhIcon as Icon
-import com.qinghui.tasks.design.QhIconButton as IconButton
+import com.qinghui.tasks.design.QhButton
 import androidx.compose.material3.MaterialTheme
-import com.qinghui.tasks.design.QhOutlinedTextField as OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import com.qinghui.tasks.design.QhTextButton as TextButton
-import com.qinghui.tasks.design.QhTimePickerDialog
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.qinghui.tasks.data.ProjectTag
+import com.qinghui.tasks.commands.taskKanbanForProject
+import com.qinghui.tasks.commands.taskTagsForProject
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskChecklistItem
@@ -72,8 +56,6 @@ import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.TaskTagIds
 import org.json.JSONObject
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 internal data class QhTaskEditorResult(
     val title: String,
@@ -93,6 +75,12 @@ internal data class QhTaskEditorResult(
     val checklistItemsJson: String,
     val tagIdsJson: String,
     val completed: Boolean,
+    val deadlineDate: String = "",
+)
+
+private val checklistDraftSaver = listSaver<List<TaskChecklistItem>, Any>(
+    save = { items -> items.flatMap { listOf(it.id, it.title, it.completed) } },
+    restore = { values -> values.chunked(3).map { TaskChecklistItem(it[0] as String, it[1] as String, it[2] as Boolean) } },
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -112,29 +100,44 @@ internal fun QhTaskEditor(
     defaultPriority: TaskPriority,
     defaultDueDate: String,
     defaultDueTime: String,
+    defaultEndDate: String = "",
+    defaultEndTime: String = "",
+    defaultRepeatJson: String = "",
+    defaultChecklistItemsJson: String = "",
     defaultReminderTimesJson: String,
+    hasUnsavedDraft: Boolean = false,
     onDismiss: () -> Unit,
     onProjectTagsChanged: (String, List<ProjectTag>) -> Unit,
     onSave: (QhTaskEditorResult) -> Unit,
     onDelete: (Task) -> Unit,
-) {
+) = QhAppearanceScene("editor") {
     var title by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.title ?: initialTitle) }
     var note by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.note ?: initialNote) }
-    var checklistItems by remember(initialTask?.id) {
-        mutableStateOf(TaskChecklistItems.decode(initialTask?.checklistItemsJson.orEmpty()))
+    val originalChecklist = remember(initialTask?.checklistItemsJson, defaultChecklistItemsJson) {
+        TaskChecklistItems.decode(initialTask?.checklistItemsJson ?: defaultChecklistItemsJson)
+    }
+    var checklistItems by rememberSaveable(initialTask?.id, stateSaver = checklistDraftSaver) {
+        mutableStateOf(originalChecklist)
     }
     var tagIdsJson by rememberSaveable(initialTask?.id) {
         mutableStateOf(initialTask?.tagIdsJson ?: defaultTagIdsJson)
     }
     var date by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.dueDate ?: defaultDueDate) }
+    var deadlineDate by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.deadlineDate.orEmpty()) }
     var time by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.dueTime ?: defaultDueTime) }
-    var endDate by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.endDate.orEmpty()) }
-    var endTime by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.endTime.orEmpty()) }
+    var endDate by rememberSaveable(initialTask?.id) {
+        mutableStateOf(initialTask?.endDate ?: defaultEndDate)
+    }
+    var endTime by rememberSaveable(initialTask?.id) {
+        mutableStateOf(initialTask?.endTime ?: defaultEndTime)
+    }
     var url by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.url.orEmpty()) }
     var reminderTimesJson by rememberSaveable(initialTask?.id) {
         mutableStateOf(initialTask?.reminderTimesJson ?: defaultReminderTimesJson)
     }
-    var repeatJson by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.repeatJson.orEmpty()) }
+    var repeatJson by rememberSaveable(initialTask?.id) {
+        mutableStateOf(initialTask?.repeatJson ?: defaultRepeatJson)
+    }
     var parentId by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.parentId.orEmpty()) }
     var priority by rememberSaveable(initialTask?.id) {
         mutableStateOf(initialTask?.priority ?: defaultPriority)
@@ -155,20 +158,23 @@ internal fun QhTaskEditor(
     var showDeleteConfirmation by remember { mutableStateOf(false) }
     var showDiscardConfirmation by remember { mutableStateOf(false) }
     var showTagPicker by remember { mutableStateOf(false) }
-    var categoryMenuExpanded by remember { mutableStateOf(false) }
-    var parentMenuExpanded by remember { mutableStateOf(false) }
-    var kanbanMenuExpanded by remember { mutableStateOf(false) }
-    var showRepeatSettings by remember { mutableStateOf(false) }
-    var pendingChecklistFocusId by remember { mutableStateOf<String?>(null) }
-    var showStartDatePicker by remember { mutableStateOf(false) }
-    var showStartTimePicker by remember { mutableStateOf(false) }
-    var showEndDatePicker by remember { mutableStateOf(false) }
-    var showEndTimePicker by remember { mutableStateOf(false) }
+    var showChecklistEditor by rememberSaveable(initialTask?.id) { mutableStateOf(false) }
+    var showSchedule by rememberSaveable(initialTask?.id) { mutableStateOf(false) }
+    var showDeadlinePicker by remember { mutableStateOf(false) }
     var showReminderTimePicker by remember { mutableStateOf(false) }
 
-    val titleFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(initialTask?.id) {
-        if (initialTask == null) titleFocusRequester.requestFocus()
+    var mode by rememberSaveable(initialTask?.id) {
+        mutableStateOf(if (initialTask == null) TaskDetailMode.Edit else TaskDetailMode.Peek)
+    }
+    var focusPart by rememberSaveable(initialTask?.id) {
+        mutableStateOf(if (initialTask == null) TaskTextPart.Title else null)
+    }
+    var caret by rememberSaveable(initialTask?.id) { mutableStateOf(0) }
+    var closing by remember { mutableStateOf(false) }
+    fun edit(part: TaskTextPart, offset: Int) {
+        caret = offset
+        focusPart = part
+        mode = TaskDetailMode.Edit
     }
 
     val tagIds = remember(tagIdsJson) { TaskTagIds.decode(tagIdsJson) }
@@ -178,12 +184,6 @@ internal fun QhTaskEditor(
     fun updateTagIds(ids: List<String>) {
         tagIdsJson = TaskTagIds.encode(ids)
     }
-    fun addChecklistItem() {
-        val item = TaskChecklistItem(title = "")
-        updateChecklist(checklistItems + item)
-        pendingChecklistFocusId = item.id
-    }
-
     val categoryChoices = if (categories.any { it.id == category }) categories else {
         listOf(TaskCategory(category, category, "#27AE60")) + categories
     }
@@ -201,7 +201,6 @@ internal fun QhTaskEditor(
         ?: if (parentId.isBlank()) "无" else "上级任务不可用"
     val isSingleOccurrence = initialTask?.repeatSeriesId != null && initialTask.repeatInstanceDate != null
     val isRepeatSeries = initialTask?.isRepeating == true && initialTask.repeatInstanceDate == null
-    val currentRepeatLabel = repeatRuleLabel(repeatJson)
     val repeatConfig = remember(repeatJson) {
         runCatching { JSONObject(repeatJson) }.getOrElse { JSONObject() }
     }
@@ -215,34 +214,23 @@ internal fun QhTaskEditor(
             else -> true
         }
     }.getOrDefault(false)
+    val rangeAllDay = endDate.isNotBlank() && time.isBlank() && endTime.isBlank()
     val validRepeatEnd = if (isSingleOccurrence) date.isNotBlank() else validRepeatConfig
     val validDateRange = date.isBlank() || endDate.isBlank() ||
         runCatching { LocalDate.parse(endDate) >= LocalDate.parse(date) }.getOrDefault(false)
-    val editorDateLabel = editorDateLabel(date)
-    val timeLabel = if (time.isBlank()) "设时间" else time
-    fun draftSignature(): String = listOf(
-        title,
-        note,
-        checklistItems.joinToString("|") { "${it.id}:${it.title}:${it.completed}" },
-        tagIdsJson,
-        date,
-        time,
-        endDate,
-        endTime,
-        url,
-        reminderTimesJson,
-        repeatJson,
-        parentId,
-        priority.name,
-        category,
-        kanbanStatus,
-        projectId,
-        completed.toString(),
-    ).joinToString("\u0001")
-    val originalSignature = remember(initialTask?.id) { draftSignature() }
+    val dirty = hasUnsavedDraft || title != (initialTask?.title ?: initialTitle) || note != (initialTask?.note ?: initialNote) ||
+        checklistItems != originalChecklist || tagIdsJson != (initialTask?.tagIdsJson ?: defaultTagIdsJson) ||
+        date != (initialTask?.dueDate ?: defaultDueDate) || deadlineDate != initialTask?.deadlineDate.orEmpty() ||
+        time != (initialTask?.dueTime ?: defaultDueTime) || endDate != (initialTask?.endDate ?: defaultEndDate) ||
+        endTime != (initialTask?.endTime ?: defaultEndTime) || url != initialTask?.url.orEmpty() ||
+        reminderTimesJson != (initialTask?.reminderTimesJson ?: defaultReminderTimesJson) ||
+        repeatJson != (initialTask?.repeatJson ?: defaultRepeatJson) || parentId != initialTask?.parentId.orEmpty() ||
+        priority != (initialTask?.priority ?: defaultPriority) || category != (initialTask?.categoryId ?: defaultCategoryId) ||
+        kanbanStatus != initialTask?.kanbanStatus.orEmpty() || projectId != (initialTask?.projectId ?: defaultProjectId) ||
+        completed != (initialTask?.completed ?: false)
     fun requestDismiss() {
-        if (saving) return
-        if (draftSignature() != originalSignature) showDiscardConfirmation = true else onDismiss()
+        if (saving || closing) return
+        if (dirty) showDiscardConfirmation = true else closing = true
     }
 
     fun save() {
@@ -252,6 +240,7 @@ internal fun QhTaskEditor(
                 title = title,
                 note = note,
                 date = date,
+                deadlineDate = deadlineDate,
                 time = time,
                 reminderTimesJson = reminderTimesJson,
                 repeatJson = repeatJson,
@@ -272,244 +261,254 @@ internal fun QhTaskEditor(
         )
     }
 
-    Dialog(
-        onDismissRequest = {
-            if (showAdvanced) showAdvanced = false else requestDismiss()
-        },
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Box(
-            Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)),
-            contentAlignment = Alignment.BottomCenter,
+    val actionsAtTop = qhLayout(QhLayout.Actions) == "top"
+    var menu by remember(initialTask?.id) { mutableStateOf<EditorMenu?>(null) }
+    val anchorFocus = remember { EditorMenu.entries.associateWith { FocusRequester() } }
+    val inputModeManager = LocalInputModeManager.current
+    fun closeMenu() {
+        val previous = menu ?: return
+        menu = null
+        if (inputModeManager.inputMode == InputMode.Keyboard) anchorFocus.getValue(previous).requestFocus()
+    }
+    var headerBounds by remember { mutableStateOf(Rect.Zero) }
+    val order = qhOrder("editor", listOf("checklist", "schedule", "tags"))
+    val sheetStyle = qhStyle(QhRole.Sheet)
+    val inputStyle = qhStyle(QhRole.Input)
+    val corner = sheetStyle.corner(28.dp)
+    val saveAction: @Composable () -> Unit = {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.End,
         ) {
-            Surface(
-                modifier = Modifier.fillMaxWidth().fillMaxHeight(0.95f).imePadding(),
-                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                color = themeTintedSurface(0.5f),
-                tonalElevation = 0.dp,
-            ) {
-                Column(Modifier.fillMaxSize()) {
-                    Box(
-                        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Box(
-                            Modifier.width(36.dp).height(4.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(Line),
-                        )
-                    }
-                    if (showAdvanced) {
-                        QhTaskEditorAdvancedHeader(
-                            isSingleOccurrence = isSingleOccurrence,
-                            saving = saving,
-                            onBack = { showAdvanced = false },
-                            onSave = ::save,
-                        )
-                    } else {
-                        QhTaskEditorHeader(
-                            selectedProjectLabel = selectedProjectLabel,
-                            projects = projectChoices,
-                            priority = priority,
-                            titleReady = title.isNotBlank(),
-                            saving = saving,
-                            onClose = ::requestDismiss,
-                            onProjectSelected = { item ->
-                                projectId = item.id
-                                val availableIds = item.tags.mapTo(mutableSetOf()) { it.id }
-                                updateTagIds(tagIds.filter { it in availableIds })
-                            },
-                            onPrioritySelected = { priority = it },
-                            onSave = ::save,
-                            onAdvanced = { showAdvanced = true },
-                        )
-                    }
-                    HorizontalDivider(color = Line)
-                    if (showAdvanced) {
-                        QhTaskEditorAdvancedContent(
-                            modifier = Modifier.weight(1f),
-                            initialTask = initialTask,
-                            isSingleOccurrence = isSingleOccurrence,
-                            categoryChoices = categoryChoices,
-                            selectedCategoryLabel = selectedCategoryLabel,
-                            parentLabel = parentLabel,
-                            parentChoices = parentChoices,
-                            parentMenuExpanded = parentMenuExpanded,
-                            categoryMenuExpanded = categoryMenuExpanded,
-                            kanbanMenuExpanded = kanbanMenuExpanded,
-                            kanbanStatus = kanbanStatus,
-                            kanbanStatuses = kanbanStatuses,
-                            projectId = projectId,
-                            endDate = endDate,
-                            endTime = endTime,
-                            validDateRange = validDateRange,
-                            reminderTimesJson = reminderTimesJson,
-                            onCategoryMenuChange = { categoryMenuExpanded = it },
-                            onSelectCategory = { category = it; categoryMenuExpanded = false },
-                            onParentMenuChange = { parentMenuExpanded = it },
-                            onSelectParent = { parentId = it; parentMenuExpanded = false },
-                            onKanbanMenuChange = { kanbanMenuExpanded = it },
-                            onSelectKanban = { kanbanStatus = it; kanbanMenuExpanded = false },
-                            onPickEndDate = {
-                                showEndDatePicker = true
-                            },
-                            onPickEndTime = {
-                                showEndTimePicker = true
-                            },
-                            onClearEnd = { endDate = ""; endTime = "" },
-                            onRemoveReminder = { index ->
-                                reminderTimesJson = removeReminderTimeAt(reminderTimesJson, index)
-                            },
-                            onAddReminder = {
-                                showReminderTimePicker = true
-                            },
-                            url = url,
-                            onUrlChange = { url = it.take(2000) },
-                            onDelete = { showDeleteConfirmation = true },
-                        )
-                    } else {
-                        Column(
-                            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                                .padding(horizontal = 18.dp, vertical = 4.dp),
-                        ) {
-                            DateAndCompletionRow(
-                                completed = completed,
-                                canToggleCompletion = initialTask != null,
-                                date = date,
-                                time = time,
-                                dateLabel = editorDateLabel,
-                                timeLabel = timeLabel,
-                                onCompletedChange = { completed = it },
-                                onPickDate = {
-                                    showStartDatePicker = true
-                                },
-                                onPickTime = {
-                                    if (date.isBlank()) date = Task.today()
-                                    showStartTimePicker = true
-                                },
-                            )
-                            if (!isSingleOccurrence) {
-                                FlowRow(
-                                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    QuickAddActionChip(
-                                        label = currentRepeatLabel,
-                                        selected = repeatEnabled,
-                                        icon = Icons.Filled.Repeat,
-                                        onClick = { showRepeatSettings = true },
-                                    )
-                                }
-                            }
-                            BasicTextField(
-                                value = title,
-                                onValueChange = { title = it.take(200) },
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
-                                    .focusRequester(titleFocusRequester)
-                                    .testTag("editor-title"),
-                                textStyle = MaterialTheme.typography.titleLarge.copy(color = Ink),
-                                cursorBrush = SolidColor(Blue),
-                                minLines = 1,
-                                maxLines = 4,
-                                decorationBox = { innerTextField ->
-                                    Box(Modifier.fillMaxWidth()) {
-                                        if (title.isBlank()) {
-                                            Text(
-                                                "准备做什么？",
-                                                color = Muted,
-                                                style = MaterialTheme.typography.titleLarge,
-                                            )
-                                        }
-                                        innerTextField()
-                                    }
-                                },
-                            )
-                            BasicTextField(
-                                value = note,
-                                onValueChange = { note = it.take(1000) },
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = Ink),
-                                cursorBrush = SolidColor(Blue),
-                                minLines = 2,
-                                maxLines = 5,
-                                decorationBox = { innerTextField ->
-                                    Box(Modifier.fillMaxWidth().heightIn(min = 42.dp)) {
-                                        if (note.isBlank()) {
-                                            Text("描述（可选）", color = Muted, style = MaterialTheme.typography.bodyMedium)
-                                        }
-                                        innerTextField()
-                                    }
-                                },
-                            )
-                            if (checklistItems.isNotEmpty()) {
-                                Spacer(Modifier.height(6.dp))
-                                checklistItems.forEach { item ->
-                                    QhTaskEditorChecklistRow(
-                                        item = item,
-                                        autoFocus = pendingChecklistFocusId == item.id,
-                                        onFocused = { pendingChecklistFocusId = null },
-                                        onChange = { value ->
-                                            updateChecklist(
-                                                checklistItems.map {
-                                                    if (it.id == item.id) it.copy(title = value.take(300)) else it
-                                                },
-                                            )
-                                        },
-                                        onToggle = { checked ->
-                                            updateChecklist(
-                                                checklistItems.map {
-                                                    if (it.id == item.id) it.copy(completed = checked) else it
-                                                },
-                                            )
-                                        },
-                                        onRemove = {
-                                            updateChecklist(checklistItems.filterNot { it.id == item.id })
-                                        },
-                                    )
-                                }
-                            }
-                            if (tagIds.isNotEmpty()) {
-                                Spacer(Modifier.height(8.dp))
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    val selectedTags = selectedProject?.tags.orEmpty()
-                                    tagIds.forEach { tagId ->
-                                        val name = selectedTags.firstOrNull { it.id == tagId }?.name ?: tagId
-                                        CategoryChip("#$name", true) {
-                                            updateTagIds(tagIds - tagId)
-                                        }
-                                    }
-                                }
-                            }
-                            Spacer(Modifier.height(8.dp))
+            QhButton(
+                onClick = ::save,
+                enabled = title.isNotBlank() && !saving && validRepeatEnd && validDateRange,
+                modifier = (if (actionsAtTop) Modifier else Modifier.fillMaxWidth()).testTag("editor-save-task"),
+            ) { Text(if (saving) "保存中…" else "保存任务") }
+        }
+    }
+    val editing = mode == TaskDetailMode.Edit
+    val showSave = editing || showAdvanced || dirty
+    val saveAlreadyVisible = remember(editing) { dirty || showAdvanced }
+    val cursorColor = inputStyle.accent?.emphasis ?: Blue
+    QhTaskDetailSheet(
+        canExpand = initialTask != null,
+        editing = editing,
+        expanded = initialTask != null && mode != TaskDetailMode.Peek,
+        closing = closing, color = if (showAdvanced) Canvas else sheetStyle.accent?.soft ?: Surface, corner = corner,
+        onExpand = { if (mode == TaskDetailMode.Peek) mode = TaskDetailMode.Read },
+        onBack = {
+            when {
+                menu != null -> closeMenu()
+                showAdvanced -> showAdvanced = false
+                else -> requestDismiss()
+            }
+        },
+        onClosed = onDismiss,
+        overlay = { rootTop ->
+            menu?.let { open ->
+                EditorMenuOverlay(
+                    menu = open, header = headerBounds, rootTop = rootTop, projects = projectChoices,
+                    projectId = projectId, priority = priority,
+                    destructiveLabel = initialTask?.let { if (isSingleOccurrence) "跳过本次" else "删除任务" },
+                    onClose = ::closeMenu,
+                    onProject = { item ->
+                        if (projectId != item.id) {
+                            projectId = item.id
+                            updateTagIds(taskTagsForProject(tagIds, item))
+                            kanbanStatus = taskKanbanForProject(kanbanStatus, kanbanStatuses, item.id)
                         }
-                        QhTaskEditorToolbar(
-                            tagCount = tagIds.size,
-                            checklistCount = checklistItems.size,
-                            onTagClick = { showTagPicker = true },
-                            onChecklistClick = ::addChecklistItem,
-                        )
+                    },
+                    onPriority = { priority = it }, onAdvanced = {
+                        if (mode == TaskDetailMode.Peek) mode = TaskDetailMode.Read
+                        showAdvanced = true
+                    },
+                    onDelete = { showDeleteConfirmation = true },
+                )
+            }
+        },
+    ) { fillDocument, editReveal ->
+        val saveReveal = if (editing && !saveAlreadyVisible) editReveal else 1f
+        if (showAdvanced) {
+            QhTaskEditorAdvancedHeader(
+                isSingleOccurrence = isSingleOccurrence,
+                saving = saving,
+                onBack = { showAdvanced = false },
+            )
+        } else {
+            QhTaskEditorHeader(
+                selectedProjectLabel = selectedProjectLabel,
+                priority = priority,
+                saving = saving,
+                menu = menu, anchorFocus = anchorFocus,
+                onBoundsChange = { headerBounds = it },
+                onMenuChange = { if (it == null) closeMenu() else menu = it },
+                closeLabel = if (editing) "返回编辑" else "关闭任务详情",
+                onClose = { if (menu != null) closeMenu() else requestDismiss() },
+            )
+        }
+        if (actionsAtTop && showSave) Box(Modifier.qhRevealHeight(saveReveal)) { saveAction() }
+        if (showAdvanced) {
+            QhTaskEditorAdvancedContent(
+                modifier = Modifier.weight(1f, fill = false),
+                initialTask = initialTask,
+                isSingleOccurrence = isSingleOccurrence,
+                categoryChoices = categoryChoices,
+                selectedCategoryLabel = selectedCategoryLabel,
+                parentLabel = parentLabel,
+                parentChoices = parentChoices,
+                kanbanStatus = kanbanStatus,
+                kanbanStatuses = kanbanStatuses,
+                projectId = projectId,
+                deadlineDate = deadlineDate,
+                reminderTimesJson = reminderTimesJson,
+                url = url,
+                onSelectCategory = { category = it },
+                onSelectParent = { parentId = it },
+                onSelectKanban = { kanbanStatus = it },
+                onPickDeadline = { showDeadlinePicker = true },
+                onAddReminder = { showReminderTimePicker = true },
+                onRemoveReminder = { reminderTimesJson = removeReminderTimeAt(reminderTimesJson, it) },
+                onUrlChange = { url = it.take(2000) },
+                onDelete = { showDeleteConfirmation = true },
+            )
+        } else {
+            QhCaretDocument(
+                modifier = Modifier.weight(1f, fill = fillDocument).fillMaxWidth(),
+                scrollable = mode != TaskDetailMode.Peek,
+                revealCaret = !editing || editReveal > 0f,
+                contentModifier = Modifier.testTag("editor-document")
+                    .padding(horizontal = QhSpacing.editorDocument, vertical = QhSpacing.xxs),
+            ) { viewport ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                    QhTaskDetailText(TaskTextPart.Title, title, editing,
+                        requestedCaret = caret.takeIf { focusPart == TaskTextPart.Title },
+                        viewport = viewport,
+                        style = MaterialTheme.typography.titleLarge, cursorColor = cursorColor,
+                        onChange = { title = it }, onOpen = { edit(TaskTextPart.Title, it) },
+                        onFocusHandled = { focusPart = null }, modifier = Modifier.weight(1f))
+                    if (initialTask != null) Checkbox(checked = completed, onCheckedChange = { completed = it },
+                        modifier = Modifier.semantics { contentDescription = "标记完成" })
+                }
+                QhTaskDetailText(TaskTextPart.Note, note, editing,
+                    requestedCaret = caret.takeIf { focusPart == TaskTextPart.Note },
+                    viewport = viewport,
+                    style = MaterialTheme.typography.bodyLarge, cursorColor = cursorColor,
+                    onChange = { note = it }, onOpen = { edit(TaskTextPart.Note, it) },
+                    onFocusHandled = { focusPart = null })
+                for (slot in order) when (slot) {
+                    "checklist" -> {
+                        checklistItems.forEach { item ->
+                            QhTaskEditorChecklistRow(
+                                item = item,
+                                editable = editing,
+                                autoFocus = false,
+                                onFocused = {},
+                                onChange = { value ->
+                                    updateChecklist(
+                                        checklistItems.map {
+                                            if (it.id == item.id) it.copy(title = value.take(300)) else it
+                                        },
+                                    )
+                                },
+                                onToggle = { checked ->
+                                    updateChecklist(
+                                        checklistItems.map {
+                                            if (it.id == item.id) it.copy(completed = checked) else it
+                                        },
+                                    )
+                                },
+                                onRemove = {
+                                    updateChecklist(checklistItems.filterNot { it.id == item.id })
+                                },
+                            )
+                        }
                     }
+                    "tags" -> if (tagIds.isNotEmpty()) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            val selectedTags = selectedProject?.tags.orEmpty()
+                            tagIds.forEach { tagId ->
+                                val name = selectedTags.firstOrNull { it.id == tagId }?.name ?: tagId
+                                CategoryChip("#$name", true) {
+                                    if (editing) updateTagIds(tagIds - tagId) else showTagPicker = true
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+        if (!showAdvanced) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = QhSpacing.md, vertical = QhSpacing.xxs),
+                verticalArrangement = Arrangement.spacedBy(QhSpacing.xxs),
+            ) {
+                for (slot in order) when (slot) {
+                    "schedule" -> TaskToolButton(
+                        Icons.Filled.CalendarMonth, "日期与时间",
+                        modifier = Modifier.testTag("editor-schedule"),
+                        active = date.isNotBlank(),
+                        value = quickScheduleValue(date, time, endTime, rangeAllDay, endDate)
+                            .ifBlank { "日期与时间" },
+                        onClick = { showSchedule = true },
+                    )
+                    "checklist" -> TaskToolButton(Icons.Filled.Checklist, "添加待办",
+                        modifier = Modifier.testTag("editor-add-checklist"),
+                        value = if (checklistItems.isEmpty()) "" else checklistItems.size.toString(),
+                        onClick = { showChecklistEditor = true })
+                    "tags" -> TaskToolButton(Icons.Filled.Sell, "选择标签",
+                        active = tagIds.isNotEmpty(), onClick = { showTagPicker = true })
                 }
             }
         }
+        if (!actionsAtTop && showSave) Box(Modifier.qhRevealHeight(saveReveal)) { saveAction() }
     }
 
-    if (showRepeatSettings) {
-        RepeatSettingsSheet(
-            currentJson = repeatJson,
-            baseDate = date.ifBlank { defaultDueDate.ifBlank { Task.today() } },
-            onDismiss = { showRepeatSettings = false },
-            onApply = {
-                repeatJson = it
-                showRepeatSettings = false
+    if (showSchedule) {
+        val hasRange = endDate.isNotBlank() || endTime.isNotBlank()
+        QuickDateTimeSheet(
+            initialDate = date,
+            initialDueTime = time,
+            initialEndDate = endDate,
+            initialEndTime = endTime,
+            initialAllDay = rangeAllDay,
+            initialReminderTime = reminderTimeLabels(reminderTimesJson).firstOrNull().orEmpty(),
+            initialRepeatJson = repeatJson,
+            initialTab = if (hasRange) QuickDateTimeTab.Range else QuickDateTimeTab.Date,
+            allowRepeat = !isSingleOccurrence,
+            onDismiss = { showSchedule = false },
+            onApply = { value ->
+                date = value.date
+                time = value.dueTime
+                endDate = value.endDate
+                endTime = value.endTime
+                reminderTimesJson = replacePrimaryReminderTime(reminderTimesJson, value.reminderTime)
+                if (!isSingleOccurrence) repeatJson = value.repeatJson
+                showSchedule = false
+            },
+            onClear = {
+                date = if (isSingleOccurrence) initialTask?.repeatInstanceDate.orEmpty() else ""
+                time = ""
+                endDate = ""
+                endTime = ""
+                reminderTimesJson = ""
+                if (!isSingleOccurrence) repeatJson = ""
+                showSchedule = false
             },
         )
     }
 
+    if (showChecklistEditor) {
+        QuickChecklistSheet(
+            initialItems = checklistItems,
+            onDismiss = { showChecklistEditor = false },
+            onApply = { updateChecklist(it); showChecklistEditor = false },
+        )
+    }
     if (showTagPicker) {
         QhTaskEditorTagDialog(
             project = selectedProject,
@@ -528,58 +527,19 @@ internal fun QhTaskEditor(
         )
     }
     QhTaskEditorDatePicker(
-        visible = showStartDatePicker,
-        selectedDate = date,
-        fallbackDate = defaultDueDate,
-        title = "选择日期",
-        fallbackWhenInvalid = true,
+        visible = showDeadlinePicker,
+        selectedDate = deadlineDate,
+        fallbackDate = date,
+        title = "选择截止日",
         onSelect = {
-            date = it.toString()
-            showStartDatePicker = false
+            deadlineDate = it.toString()
+            showDeadlinePicker = false
         },
-        onDismiss = { showStartDatePicker = false },
+        onDismiss = { showDeadlinePicker = false },
         onClear = {
-            date = ""
-            time = ""
+            deadlineDate = ""
+            showDeadlinePicker = false
         },
-    )
-    QhTaskEditorTimePicker(
-        visible = showStartTimePicker,
-        selectedTime = time,
-        fallbackHour = 9,
-        fallbackMinute = 0,
-        onSelect = { hour, minute ->
-            time = "%02d:%02d".format(hour, minute)
-            showStartTimePicker = false
-        },
-        onDismiss = { showStartTimePicker = false },
-    )
-    QhTaskEditorDatePicker(
-        visible = showEndDatePicker,
-        selectedDate = endDate,
-        fallbackDate = date.ifBlank { defaultDueDate },
-        title = "选择结束日期",
-        onSelect = {
-            endDate = it.toString()
-            showEndDatePicker = false
-        },
-        onDismiss = { showEndDatePicker = false },
-        onClear = {
-            endDate = ""
-            endTime = ""
-        },
-    )
-    QhTaskEditorTimePicker(
-        visible = showEndTimePicker,
-        selectedTime = endTime,
-        fallbackHour = 17,
-        fallbackMinute = 0,
-        title = "选择结束时间",
-        onSelect = { hour, minute ->
-            endTime = "%02d:%02d".format(hour, minute)
-            showEndTimePicker = false
-        },
-        onDismiss = { showEndTimePicker = false },
     )
     QhTaskEditorTimePicker(
         visible = showReminderTimePicker,
@@ -635,95 +595,12 @@ internal fun QhTaskEditor(
             confirmButton = {
                 TextButton(onClick = {
                     showDiscardConfirmation = false
-                    onDismiss()
+                    closing = true
                 }) { Text("放弃修改", color = HighRed) }
             },
             dismissButton = {
                 TextButton(onClick = { showDiscardConfirmation = false }) { Text("继续编辑") }
             },
         )
-    }
-}
-private fun editorDateLabel(date: String): String {
-    if (date.isBlank()) return "设日期"
-    val parsed = runCatching { LocalDate.parse(date) }.getOrNull() ?: return date
-    val label = parsed.format(DateTimeFormatter.ofPattern("M月d日 EEEE", Locale.CHINA))
-    return if (date == Task.today()) "今天, $label" else label
-}
-
-@Composable
-private fun DateAndCompletionRow(
-    completed: Boolean,
-    canToggleCompletion: Boolean,
-    date: String,
-    time: String,
-    dateLabel: String,
-    timeLabel: String,
-    onCompletedChange: (Boolean) -> Unit,
-    onPickDate: () -> Unit,
-    onPickTime: () -> Unit,
-) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Checkbox(
-            checked = completed,
-            onCheckedChange = onCompletedChange,
-            enabled = canToggleCompletion,
-        )
-        Spacer(Modifier.width(4.dp))
-        DateTimePill(
-            icon = Icons.Filled.CalendarMonth,
-            label = dateLabel,
-            selected = date.isNotBlank(),
-            muted = completed,
-            onClick = onPickDate,
-            modifier = Modifier.weight(1f),
-        )
-        Spacer(Modifier.width(8.dp))
-        DateTimePill(
-            icon = Icons.Filled.AccessTime,
-            label = timeLabel,
-            selected = time.isNotBlank(),
-            muted = completed,
-            onClick = onPickTime,
-            modifier = Modifier.width(108.dp),
-        )
-    }
-}
-
-@Composable
-private fun DateTimePill(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    selected: Boolean,
-    muted: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick),
-        color = if (selected) BlueSoft.copy(alpha = 0.7f) else themeTintedSurface(0.36f),
-        shape = RoundedCornerShape(12.dp),
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = if (muted) Muted else if (selected) Blue else MutedStrong,
-                modifier = Modifier.size(17.dp),
-            )
-            Text(
-                label,
-                color = if (muted) Muted else if (selected) BluePressed else MutedStrong,
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 2,
-            )
-        }
     }
 }

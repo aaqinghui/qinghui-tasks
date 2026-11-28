@@ -17,6 +17,7 @@ class BackgroundSyncWorker(
         val siyuanSettings = SiyuanSettingsStore(applicationContext)
         val httpSettings = HttpSettingsStore(applicationContext)
         val httpConfigured = httpSettings.isConfigured()
+        if (!httpConfigured && httpSettings.hasBoundAccount()) return Result.success()
         if (!httpConfigured && !siyuanSettings.autoSyncEnabled()) return Result.success()
         if (httpConfigured && !httpSettings.autoSyncEnabled()) return Result.success()
         val siyuanConfigured = siyuanSettings.baseUrl().isNotBlank() && siyuanSettings.token().isNotBlank()
@@ -96,6 +97,6 @@ class BackgroundSyncWorker(
         applicationContext.sendBroadcast(
             Intent(MainActivity.ACTION_REMOTE_SYNC_COMPLETED).setPackage(applicationContext.packageName),
         )
-        return if (failures.isEmpty()) Result.success() else Result.retry()
+        return if (failures.isEmpty() || runAttemptCount >= 4) Result.success() else Result.retry()
     }
 }
