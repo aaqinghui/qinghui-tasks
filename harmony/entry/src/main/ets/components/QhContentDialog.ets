@@ -14,6 +14,7 @@ export struct QhContentDialog {
   @Param titleActionIcon: string = '';
   @Param titleActionLabel: string = '';
   @Param subtitle: string = '';
+  @Param subtitleColor: string = '';
   @Param primaryLabel: string = '关闭';
   @Param secondaryLabel: string = '';
   @Param primaryEnabled: boolean = true;
@@ -49,7 +50,8 @@ export struct QhContentDialog {
       .width('100%')
       .flexShrink(0)
       if (this.subtitle) {
-        Text(this.subtitle).width('100%').fontSize(QhType.labelMediumSize).fontColor(qhColors(this.dark).primary)
+        Text(this.subtitle).width('100%').fontSize(QhType.labelMediumSize)
+          .fontColor(this.subtitleColor.length > 0 ? this.subtitleColor : qhColors(this.dark).primary)
           .flexShrink(0)
       }
       Scroll() {

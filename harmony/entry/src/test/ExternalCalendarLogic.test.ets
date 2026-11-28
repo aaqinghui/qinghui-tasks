@@ -149,7 +149,10 @@ export default function externalCalendarLogicTest() {
       expect(agenda.totalEvents).assertEqual(4);
       expect(agenda.days[1].timedEvents.length).assertEqual(1);
       expect(agenda.days[1].timedEvents[0].startMinutes).assertEqual(540);
+      expect(agenda.days[1].timedEvents[0].event.calendarColor).assertEqual('#336699');
       expect(agenda.days[0].allDayEvents.length).assertEqual(1);
+      expect(externalEventsForDate(scoped, '2026-11-11')[0].calendarColor)
+        .assertEqual('#336699');
     });
 
     it('validatesCrudFormsAndMaintainsImmutableList', 0, () => {

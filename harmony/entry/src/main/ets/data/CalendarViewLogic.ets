@@ -653,6 +653,7 @@ export class CalendarYearMonth {
   title: string = '';
   taskCount: number = 0;
   taskDays: boolean[] = [];
+  taskColors: string[] = [];
 }
 
 export class CalendarYearData {
@@ -690,6 +691,7 @@ export function buildCalendarYear(
       const rows = buckets[`${month.month}-${pad2(day)}`] ?? [];
       rows.forEach((task: Task) => { occurrences.add(task); });
       month.taskDays.push(rows.length > 0);
+      month.taskColors.push('');
     }
     month.taskCount = occurrences.size;
     const first = month.month + '-01';
@@ -699,7 +701,12 @@ export function buildCalendarYear(
       month.taskCount++;
       const from = event.startDate < first ? 1 : Number(event.startDate.slice(8, 10));
       const to = event.endDate > last ? length : Number(event.endDate.slice(8, 10));
-      for (let day = from; day <= to; day++) { month.taskDays[day - 1] = true; }
+      for (let day = from; day <= to; day++) {
+        month.taskDays[day - 1] = true;
+        if (month.taskColors[day - 1].length === 0) {
+          month.taskColors[day - 1] = event.calendarColor;
+        }
+      }
     }
     result.totalTasks += month.taskCount;
     result.months.push(month);

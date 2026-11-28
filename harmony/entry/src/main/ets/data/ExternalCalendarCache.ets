@@ -273,6 +273,17 @@ export class ExternalCalendarCache {
     );
   }
 
+  private async recolorEventRows(
+    store: relationalStore.RdbStore,
+    workspaceId: string,
+    subscription: ExternalCalendarSubscription
+  ): Promise<void> {
+    await store.executeSql(
+      'UPDATE external_events SET calendar_color = ? WHERE workspace_id = ? AND subscription_id = ?',
+      [subscription.color, workspaceId, subscription.id]
+    );
+  }
+
   async getSubscriptions(workspaceId: string): Promise<ExternalCalendarSubscription[]> {
     if (workspaceId.length === 0) {
       return [];
@@ -326,6 +337,7 @@ export class ExternalCalendarCache {
           'external_subscriptions',
           this.subscriptionValues(workspaceId, subscriptions[index], cachedAt)
         );
+        await this.recolorEventRows(store, workspaceId, subscriptions[index]);
       }
       for (let index = 0; index < pruneIds.length; index += 1) {
         await store.executeSql(
@@ -357,9 +369,18 @@ export class ExternalCalendarCache {
     const values = this.subscriptionValues(workspaceId, subscription, Date.now());
     const predicates = new relationalStore.RdbPredicates('external_subscriptions');
     predicates.equalTo('id', subscription.id);
-    const updated = await this.requireStore().update(values, predicates);
-    if (updated === 0) {
-      await this.requireStore().insert('external_subscriptions', values);
+    const store = this.requireStore();
+    store.beginTransaction();
+    try {
+      const updated = await store.update(values, predicates);
+      if (updated === 0) {
+        await store.insert('external_subscriptions', values);
+      }
+      await this.recolorEventRows(store, workspaceId, subscription);
+      store.commit();
+    } catch (error) {
+      store.rollBack();
+      throw new Error('Failed to cache external calendar subscription');
     }
   }
 

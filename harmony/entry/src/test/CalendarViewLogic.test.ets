@@ -290,11 +290,15 @@ export default function calendarViewLogicTest() {
       const external = new ExternalCalendarEvent();
       external.startDate = '2026-11-29';
       external.endDate = '2026-12-02';
+      external.calendarColor = '#336699';
       const year = buildCalendarYear([spanning], 2026, 'all', true, [external]);
       expect(year.months[10].taskCount).assertEqual(2);
       expect(year.months[11].taskCount).assertEqual(2);
       expect(year.months[11].taskDays[1]).assertTrue();
       expect(year.months[11].taskDays[2]).assertFalse();
+      expect(year.months[10].taskColors[28]).assertEqual('#336699');
+      expect(year.months[11].taskColors[0]).assertEqual('#336699');
+      expect(year.months[11].taskColors[1]).assertEqual('#336699');
     });
 
     it('buildsYearCountsByMonth', 0, () => {

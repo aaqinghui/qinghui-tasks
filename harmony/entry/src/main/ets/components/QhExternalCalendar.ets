@@ -171,6 +171,7 @@ export struct QhExternalEventDialog {
 
   build() {
     QhContentDialog({ page: 'external', dark: this.dark, title: this.event.title, subtitle: '外部日历 · 只读',
+      subtitleColor: this.event.calendarColor,
       secondaryLabel: /^https?:\/\//i.test(this.event.url) ? '打开来源' : '', body: () => { this.details() },
       onPrimary: this.onClose, onDismiss: this.onClose, onSecondary: () => {
         const host = this.getUIContext().getHostContext() as common.UIAbilityContext;

@@ -75,6 +75,17 @@ export struct QhCalendarYearView {
     return day >= 0 && day < month.taskDays.length && month.taskDays[day];
   }
 
+  private taskColor(month: CalendarYearMonth, date: string): string {
+    if (date.length === 0) {
+      return qhColors(this.dark).line;
+    }
+    const day = Number(date.substring(8, 10)) - 1;
+    const sourceColor = day >= 0 && day < month.taskColors.length ? month.taskColors[day] : '';
+    return sourceColor.length > 0
+      ? sourceColor
+      : qhRoleColors(this.dark, 'calendar', 'date').primary;
+  }
+
   private finishSwipe(offset: number): void {
     this.swipeActive = false;
     this.swipeOffset = 0;
@@ -110,7 +121,7 @@ export struct QhCalendarYearView {
                 .height(this.hasTask(month, date) ? 6 : 4)
                 .borderRadius(3)
                 .backgroundColor(this.hasTask(month, date)
-                  ? qhRoleColors(this.dark, 'calendar', 'date').primary
+                  ? this.taskColor(month, date)
                   : qhColors(this.dark).line)
             }
             .width('100%')
