@@ -99,6 +99,8 @@ organizer 的 `tag` 数据增加可选 `deleted` 布尔值：
 
 ### 当前进度（2026-11-29）
 
+- 服务端能力合并提交：`6fd401c`。
+- 双端同步收口提交：`bc0d20c`。
 - 服务端计划、截止日、恢复、看板列和分类能力已合入当前功能分支线。
 - Android 与 HarmonyOS 的清单颜色/归档状态已接入项目同步快照。
 - Android 与 HarmonyOS 的标签删除已改为 organizer tombstone。
