@@ -122,7 +122,7 @@ export struct QhMenuTrigger {
   @Param dark: boolean = false;
   @Param palette: string | undefined = undefined;
   @Param open: boolean = false;
-  @Event onTap: () => void = () => {};
+  @Event onTap: (source: SourceType) => void = (_source: SourceType) => {};
 
   private colors(): QhColors { return qhRoleColors(this.dark, this.appearancePage, 'menu', this.palette); }
 
@@ -137,7 +137,8 @@ export struct QhMenuTrigger {
           QhIcon({ name: 'chevron_down', color: this.colors().mutedStrong, iconSize: QhControl.iconSm })
         }.width('100%').id(this.triggerId).constraintSize({ minHeight: QhControl.minTouch })
         .focusable(true).accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
-        .accessibilityText(`${this.triggerLabel}，${this.fieldValue}`).onClick(() => { this.onTap(); })
+        .accessibilityText(`${this.triggerLabel}，${this.fieldValue}`)
+        .onClick((event: ClickEvent) => { this.onTap(event.source); })
       } else if (this.triggerText) {
         Row({ space: QhSpacing.xs }) {
           QhIcon({ name: this.triggerIcon, color: this.colors().mutedStrong, iconSize: QhControl.iconMd })
@@ -147,13 +148,14 @@ export struct QhMenuTrigger {
           QhIcon({ name: 'chevron_down', color: this.colors().muted, iconSize: QhControl.iconSm })
         }.id(this.triggerId).height(QhControl.minTouch).padding({ left: QhSpacing.xs, right: QhSpacing.xs })
         .focusable(true).accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
-        .accessibilityText(`${this.triggerLabel}，${this.triggerText}`).onClick(() => { this.onTap(); })
+        .accessibilityText(`${this.triggerLabel}，${this.triggerText}`)
+        .onClick((event: ClickEvent) => { this.onTap(event.source); })
       } else {
         QhIconButton({ focusId: this.triggerId, icon: this.triggerIcon, dark: this.dark, palette: this.palette,
           label: this.statusLabel ? `${this.triggerLabel}，${this.statusLabel}` : this.triggerLabel,
           active: this.open, iconSize: this.triggerIconSize,
           iconColor: this.triggerColor || (this.open ? qhAccentContent(this.colors(), this.dark) : this.colors().ink),
-          onTap: () => { this.onTap(); } })
+          onTap: (source: SourceType) => { this.onTap(source); } })
       }
       if (this.statusLabel.length > 0) {
         Row()
@@ -177,12 +179,14 @@ export struct QhFieldMenuOverlay {
   @Param afterHeader: number = 0;
   @Param items: QhMenuItem[] = [];
   @Param dark: boolean = false;
+  @Param initialFocus: boolean = false;
   @Event onDismiss: (item?: QhMenuItem) => void = () => {};
 
   aboutToAppear(): void { this.focusFirstItem(); }
 
-  @Monitor('triggerId')
+  @Monitor('triggerId', 'initialFocus')
   focusFirstItem(): void {
+    if (!this.initialFocus) { return; }
     const first = this.items.find((item: QhMenuItem) => item.enabled !== false);
     if (first) { requestQhFocus(this.getUIContext(), `${this.triggerId}-${first.id}`); }
   }
@@ -256,6 +260,7 @@ export struct QhMenu {
   @Event onVisibilityChange: (visible: boolean) => void = () => {};
   @Local inSubmenu: boolean = false;
   @Local preferredFocus: string = '';
+  @Local focusOnOpen: boolean = false;
   private afterDismiss: (() => void) | undefined = undefined;
   private presented: boolean = false;
 
@@ -274,16 +279,17 @@ export struct QhMenu {
     return `${this.triggerId}-${itemId}`;
   }
 
-  private openMenu(): void {
+  private openMenu(source: SourceType): void {
     this.inSubmenu = false;
     this.preferredFocus = this.items.find((item: QhMenuItem) => item.enabled !== false)?.id ?? '';
+    this.focusOnOpen = source === SourceType.KEY || source === SourceType.JOYSTICK;
     this.onVisibilityChange(true);
   }
 
   private dismiss(item?: QhMenuItem): void {
     this.afterDismiss = () => {
       item?.action?.();
-      if (item?.transfersFocus !== true) {
+      if (this.focusOnOpen && item?.transfersFocus !== true) {
         requestQhFocus(this.getUIContext(), this.triggerId);
       }
     };
@@ -293,7 +299,7 @@ export struct QhMenu {
   private popupStateChanged(visible: boolean): void {
     if (visible) {
       this.presented = true;
-      if (this.preferredFocus.length > 0) {
+      if (this.focusOnOpen && this.preferredFocus.length > 0) {
         requestQhFocus(this.getUIContext(), this.rowId(this.preferredFocus));
       }
       return;
@@ -309,7 +315,7 @@ export struct QhMenu {
     }
     if (action !== undefined) {
       action();
-    } else {
+    } else if (this.focusOnOpen) {
       requestQhFocus(this.getUIContext(), this.triggerId);
     }
   }
@@ -317,7 +323,7 @@ export struct QhMenu {
   private returnToMainMenu(): void {
     this.inSubmenu = false;
     const opener = this.items.find((item: QhMenuItem) => item.opensSubmenu === true);
-    if (opener !== undefined) {
+    if (opener !== undefined && this.focusOnOpen) {
       this.preferredFocus = opener.id;
       requestQhFocus(this.getUIContext(), this.rowId(opener.id));
     }
@@ -410,7 +416,7 @@ export struct QhMenu {
     QhMenuTrigger({ triggerId: this.triggerId, triggerLabel: this.triggerLabel, triggerIcon: this.triggerIcon,
       triggerText: this.triggerText, fieldValue: this.fieldValue, triggerColor: this.triggerColor, triggerIconSize: this.triggerIconSize,
       statusLabel: this.statusLabel, open: this.open, dark: this.dark, palette: this.palette,
-      onTap: () => { this.openMenu(); } })
+      onTap: (source: SourceType) => { this.openMenu(source); } })
     .bindPopup(this.open && (this.anchored || qhAppearance(this.appearancePage).layout('menupos') === 'anchor'), {
       builder: this.popup,
       placement: this.triggerText || this.fieldValue !== undefined ? Placement.BottomLeft : Placement.BottomRight,

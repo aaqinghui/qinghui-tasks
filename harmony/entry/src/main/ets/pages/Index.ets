@@ -511,6 +511,10 @@ struct Index {
   }
 
   onBackPress(): boolean {
+    if (this.editorOpen) {
+      if (this.editorBack) { this.editorBack(); } else { this.closeEditor(); }
+      return true;
+    }
     if (this.childNavigation.dismissLayer(this.childNavigation.route)) { return true; }
     if (this.externalDetail) { this.externalDetail = undefined; return true; }
     if (this.boardOverlayOpen && this.activeSection === MainSection.tasks) {
@@ -554,10 +558,6 @@ struct Index {
     }
     if (this.taskSelection.active) {
       this.cancelTaskSelection();
-      return true;
-    }
-    if (this.editorOpen) {
-      if (this.editorBack) { this.editorBack(); } else { this.closeEditor(); }
       return true;
     }
     if (this.quickAddOpen) {
@@ -1926,8 +1926,6 @@ struct Index {
   private finishEditorClose(): void {
     if (!this.editorClosing) { return; }
     this.editorOpen = false;
-    const names = this.pathStack.getAllPathName();
-    if (names[names.length - 1] === 'taskDetail') { this.pathStack.pop(false); }
     this.editorBack = undefined;
     this.editorClosing = false;
     this.editorDraftTask = undefined;
@@ -2304,11 +2302,6 @@ struct Index {
     const criteria = this.taskFilterCriteria.clone();
     return new CurrentTaskSearchScope((tasks: Task[], projects: TaskProject[], dayPlan: DayPlanItem[]): Task[] =>
       searchTasksForView(tasks, view, criteria, completedMode, '', today, projects, dayPlan));
-  }
-
-  private openChildTask(task: Task): void {
-    this.openEditorById(task.id);
-    this.pathStack.pushPathByName('taskDetail', task.id, true);
   }
 
   private openTaskSearch(): void {
@@ -3173,7 +3166,7 @@ struct Index {
           const task = this.quickActionTask;
           this.quickActionTask = undefined;
           if (task !== undefined) {
-            if (this.pathStack.size() > 0) { this.openChildTask(task); } else { this.openEditor(task); }
+            this.openEditor(task);
           }
         },
         onDelete: (target: Task) => { this.deleteQuickActionTask(target); },
@@ -3280,7 +3273,6 @@ struct Index {
           }
         })
       }
-      if (this.editorOpen && this.pathStack.size() === 0) { this.taskDetail() }
       if (this.editorDiscardOpen) {
         Stack({ alignContent: Alignment.Center }) {
           QhDialog({
@@ -3477,20 +3469,13 @@ struct Index {
 
   @Builder
   pageMap(name: string, param: Object) {
-    if (name === 'taskDetail') {
-      NavDestination() { this.taskDetail() }.hideTitleBar(true).mode(NavDestinationMode.STANDARD)
-        .backgroundColor(qhColors(this.dark).transparent)
-        .systemTransition(NavigationSystemTransitionType.NONE)
-        .onBackPressed(() => { if (this.childNavigation.dismissLayer('taskDetail')) { return true; } if (this.editorBack) { this.editorBack(); } return true; })
-    } else {
-      NavDestination() { this.childContent(name, param) }
+    NavDestination() { this.childContent(name, param) }
         .hideTitleBar(true).mode(NavDestinationMode.STANDARD).backgroundColor(qhColors(this.dark).canvas)
         .systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
         .onBackPressed(() => {
           if (this.childNavigation.dismissLayer(name) || this.appearanceSaving) { return true; }
           return false;
         })
-    }
   }
 
   @Builder
@@ -3602,7 +3587,7 @@ struct Index {
           this.closeCompletedArchive();
         },
         onOpenTask: (task: Task) => {
-          this.openChildTask(task);
+          this.openEditor(task);
         }
       })
     }
@@ -3630,11 +3615,20 @@ struct Index {
   build() {
     Stack() {
       Column() { this.appNavigation() }.width('100%').height('100%')
-        .accessibilityLevel(this.settingsForm.length > 0 || this.quickActionTask !== undefined ? 'no-hide-descendants' : 'auto')
+        .accessibilityLevel(this.settingsForm.length > 0 || this.quickActionTask !== undefined ||
+          this.editorOpen ? 'no-hide-descendants' : 'auto')
       if (this.settingsForm.length > 0) {
         SyncSettingsPage({ entry: this.settingsForm, dark: this.dark, onClose: () => { this.closeSettingsForm(); } })
       }
       this.quickActions()
+      if (this.editorOpen) {
+        Stack() {
+          this.taskDetail()
+        }
+        .width('100%')
+        .height('100%')
+        .zIndex(60)
+      }
     }.width('100%').height('100%')
   }
 }

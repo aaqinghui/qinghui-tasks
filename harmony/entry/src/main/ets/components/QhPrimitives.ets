@@ -160,7 +160,7 @@ export struct QhIconButton {
   @Param iconColor: string = '';
   @Param buttonSize: number = QhControl.minTouch;
   @Param iconSize: number = QhControl.iconMd;
-  @Event onTap: () => void = () => {};
+  @Event onTap: (source: SourceType) => void = (_source: SourceType) => {};
   @Local pressed: boolean = false;
 
   build() {
@@ -178,7 +178,7 @@ export struct QhIconButton {
     .height(Math.max(this.buttonSize, QhControl.minTouch))
     .borderRadius(qhRole(this.scope(), 'icon').radius)
     .focusBox({ strokeWidth: LengthMetrics.vp(QhBorder.focus), strokeColor: ColorMetrics.resourceColor(qhRoleColors(this.dark, this.scope(), 'icon').primary) })
-    .backgroundColor(this.pressed || this.active
+    .backgroundColor(this.pressed
       ? qhRoleColors(this.dark, this.scope(), 'icon', this.palette).primarySoft : qhRoleColors(this.dark, this.scope(), 'icon', this.palette).transparent)
     .opacity(this.isEnabled ? 1 : QhOpacity.disabled)
     .scale({
@@ -196,9 +196,9 @@ export struct QhIconButton {
         this.pressed = false;
       }
     })
-    .onClick(() => {
+    .onClick((event: ClickEvent) => {
       if (this.isEnabled) {
-        this.onTap();
+        this.onTap(event.source);
       }
     })
     .focusable(this.isEnabled)

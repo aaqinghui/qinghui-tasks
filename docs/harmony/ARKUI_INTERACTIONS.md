@@ -74,6 +74,18 @@
   气泡查看 `CustomPopupOptions.keyboardAvoidMode`。任务详情沿用 `QhTaskDetailSheet` 与
   `QhCaretDocument` 的正文和焦点接线。检查输入法升起中、停住后和关闭前的可见行与底部操作。
   [详情容器](../../harmony/entry/src/main/ets/components/QhTaskDetailSheet.ets) · [正文输入](../../harmony/entry/src/main/ets/components/QhCaretDocument.ets) · [UIContext 键盘避让](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-references/arkts-apis-uicontext-uicontext/) · [半模态](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-references/ts-universal-attributes-sheet-transition/)
+- **触屏与硬件键盘分开处理焦点。** 任务详情先用不可编辑的焦点占位接收初始焦点。
+  `QhCaretDocument` 在只读状态关闭触摸聚焦和自动键盘，只有显式点文字后才请求输入焦点。
+  编辑器菜单仅在键盘或手柄触发时把焦点移入第一项，触摸打开不移动焦点，避免长正文面板
+  被系统滚抬。父手势接管任务行拖动时，行本身也不维护第二套按压底色。
+  [任务行](../../harmony/entry/src/main/ets/components/QhTaskRow.ets) · [菜单宿主](../../harmony/entry/src/main/ets/components/QhMenu.ets)
+
+### 任务详情统一宿主
+
+任务列表、搜索结果、日历、矩阵和已完成归档都把所选任务交给 `Index` 根层的同一个
+`TaskEditorPage`。它内部只挂载一份 `QhTaskDetailSheet`，负责遮罩、面板位移、返回和
+输入法。子页不能另推一条任务详情路由，否则底层 `NavDestination` 的页面色会在遮罩下
+露出。加载完成前详情宿主保持不可见，关闭则立即完成退出，不能等待业务数据。
 
 ## 设置靠顶、搜索整段点击与保存全宽
 

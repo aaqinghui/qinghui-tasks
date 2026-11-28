@@ -5,7 +5,6 @@ import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import {
   QhBorder,
   QhControl,
-  QhMotion,
   QhSpacing,
   QhType,
   QhWeights,
@@ -45,7 +44,6 @@ export struct QhTaskRow {
   @Event onQuickActions: () => void = () => {};
   @Event onRepeatAction: () => void = () => {};
   @Local repeatMenuOpen: boolean = false;
-  @Local pressed: boolean = false;
   private longPressTriggered: boolean = false;
 
   private category(): TaskCategory | undefined {
@@ -312,23 +310,18 @@ export struct QhTaskRow {
         .alignItems(VerticalAlign.Top)
         .onTouch((event: TouchEvent) => {
           if (event.type === TouchType.Down) {
-            this.pressed = true;
             this.longPressTriggered = false;
-          } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
-            this.pressed = false;
           }
         })
         .gesture(
           LongPressGesture({ repeat: false, duration: 500 })
             .onAction(() => {
-              this.pressed = false;
               this.longPressTriggered = true;
               if (!this.selectionMode) {
                 this.onQuickActions();
               }
             })
         )
-        .animation({ duration: QhMotion.pressMs })
         .onClick(() => {
           if (this.longPressTriggered) {
             this.longPressTriggered = false;
@@ -344,7 +337,7 @@ export struct QhTaskRow {
         }
       }
       .width('100%')
-      .backgroundColor(this.pressed || this.selected || this.dragging
+      .backgroundColor(this.selected || this.dragging
         ? qhRoleColors(this.dark, this.appearancePage, 'row').primarySoft : qhColors(this.dark).transparent)
       if (this.showDivider && qhAppearance(this.appearancePage).layout('divider') === 'inset') {
         Row()

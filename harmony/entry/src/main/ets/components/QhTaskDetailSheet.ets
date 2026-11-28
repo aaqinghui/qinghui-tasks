@@ -18,12 +18,14 @@ class DetailRevealFrame extends FrameCallback {
 @ComponentV2
 export struct QhTaskDetailSheet {
   @Param dark: boolean = false;
+  @Param ready: boolean = true;
   @Param closing: boolean = false;
   @Param editing: boolean = false;
   @Param expandImmediately: boolean = false;
   @Param documentHeight: number = 0;
   @Param expanded: boolean = false;
   @Param allowExpansion: boolean = true;
+  @Param dragEnabled: boolean = true;
   @Param compactDraft: boolean = false;
   @BuilderParam content: () => void;
   @Event onBack: () => void = () => {};
@@ -124,9 +126,9 @@ export struct QhTaskDetailSheet {
   }
 
   // Start after the hidden card and mask have a measured layout.
-  @Monitor('closing')
+  @Monitor('closing', 'ready')
   scheduleReveal(): void {
-    if (!this.mounted || this.revealQueued ||
+    if (!this.mounted || (!this.closing && !this.ready) || this.revealQueued ||
       (!this.closing && (this.openingRequested || this.available <= 0))) { return; }
     this.revealQueued = true;
     this.getUIContext().postFrameCallback(new DetailRevealFrame(() => {
@@ -194,7 +196,8 @@ export struct QhTaskDetailSheet {
   }
 
   private start(): void {
-    this.dragging = this.allowExpansion && !this.editing && !this.expanded && !this.expandImmediately && !this.closing;
+    this.dragging = this.allowExpansion && this.dragEnabled && !this.editing &&
+      !this.expanded && !this.expandImmediately && !this.closing;
     if (this.dragging) { this.motion.cancel(); }
     this.startHeight = this.heightNow();
   }
@@ -226,13 +229,15 @@ export struct QhTaskDetailSheet {
         QhModalBackdrop({ dark: this.dark, fill: Color.Black, onDismiss: this.onBack })
       }.width('100%').height('100%').opacity(this.detailScrimAlpha())
       Column() {
+        Row().width(1).height(1).opacity(0).focusable(true).focusOnTouch(false).defaultFocus(true)
+          .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
         if (this.currentHandleHeight() > 0) {
           Row() {
             Row().width(36).height(4).borderRadius(2).backgroundColor(qhColors(this.dark).line)
           }.width('100%').height(this.currentHandleHeight()).clip(true).justifyContent(FlexAlign.Center)
-          .focusable(this.allowExpansion && !this.expanded && !this.expandImmediately).defaultFocus(true)
+          .focusable(this.allowExpansion && this.dragEnabled && !this.expanded && !this.expandImmediately)
           .onClick(() => {
-            if (!this.allowExpansion) { return; }
+            if (!this.allowExpansion || !this.dragEnabled) { return; }
             if (this.editing) { this.keyboardReveal = 1; }
             else if (!this.expanded && !this.expandImmediately) { this.settle(true); }
           })
@@ -245,7 +250,7 @@ export struct QhTaskDetailSheet {
         if (!this.editing && this.available > 0) { this.readTop = Math.max(0, this.available - Number(area.height)); }
       })
       .translate({ y: (1 - this.revealProgress) * this.heightNow() })
-      .opacity(this.available > 0 ? 1 : 0)
+      .opacity(this.ready && this.available > 0 ? 1 : 0)
       .clip(true).backgroundColor(qhColors(this.dark).surface)
       .borderRadius({ topLeft: this.expanded || (this.editing && !this.compactDraft) ? 0 : qhRole('editor', 'sheet').radius,
         topRight: this.expanded || (this.editing && !this.compactDraft) ? 0 : qhRole('editor', 'sheet').radius })

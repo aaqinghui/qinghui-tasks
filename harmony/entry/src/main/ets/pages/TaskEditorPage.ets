@@ -109,6 +109,7 @@ export struct TaskEditorPage {
   @Local showDeadlinePicker: boolean = false;
   @Local showReminderPicker: boolean = false;
   @Local headerMenu: string = '';
+  @Local headerMenuFocus: boolean = false;
   @Local showCategoryPicker: boolean = false;
   @Local showParentPicker: boolean = false;
   @Local showKanbanPicker: boolean = false;
@@ -575,11 +576,19 @@ export struct TaskEditorPage {
     const trigger = `task-detail-${this.headerMenu}`;
     this.headerMenu = '';
     item?.action?.();
-    if (item?.transfersFocus !== true) { requestQhFocus(this.getUIContext(), trigger); }
+    if (this.headerMenuFocus && item?.transfersFocus !== true) {
+      requestQhFocus(this.getUIContext(), trigger);
+    }
+    this.headerMenuFocus = false;
   }
 
-  private toggleHeaderMenu(menu: string): void {
-    if (this.headerMenu === menu) { this.closeHeaderMenu(); } else { this.headerMenu = menu; }
+  private toggleHeaderMenu(menu: string, source: SourceType): void {
+    if (this.headerMenu === menu) {
+      this.closeHeaderMenu();
+    } else {
+      this.headerMenuFocus = source === SourceType.KEY || source === SourceType.JOYSTICK;
+      this.headerMenu = menu;
+    }
   }
 
   @Builder
@@ -620,13 +629,13 @@ export struct TaskEditorPage {
           })
           QhMenuTrigger({ dark: this.dark, triggerId: 'task-detail-project', triggerLabel: '选择清单',
             triggerText: this.projectName(), triggerIcon: 'folder_open', open: this.headerMenu === 'project',
-            onTap: () => { this.toggleHeaderMenu('project'); } })
+            onTap: (source: SourceType) => { this.toggleHeaderMenu('project', source); } })
           Blank()
           QhMenuTrigger({ dark: this.dark, triggerId: 'task-detail-priority', triggerLabel: `优先级 ${TaskPriority.label(this.priority)}`,
             triggerIcon: 'flag', triggerColor: this.priorityColor(), open: this.headerMenu === 'priority',
-            onTap: () => { this.toggleHeaderMenu('priority'); } })
+            onTap: (source: SourceType) => { this.toggleHeaderMenu('priority', source); } })
           QhMenuTrigger({ dark: this.dark, triggerId: 'task-detail-more', triggerLabel: '更多操作',
-            open: this.headerMenu === 'more', onTap: () => { this.toggleHeaderMenu('more'); } })
+            open: this.headerMenu === 'more', onTap: (source: SourceType) => { this.toggleHeaderMenu('more', source); } })
         }
         .width('100%')
         .constraintSize({ minHeight: QhControl.minTouch })
@@ -720,16 +729,18 @@ export struct TaskEditorPage {
       Column() {
         this.scopeBanner()
         Row() {
-          QhCaretDocument({ value: this.title, hint: '准备做什么？', titleField: true, dark: this.dark, limit: 300,
-            onEdit: () => { this.editing = true; }, onKeyInput: () => { this.hardwareEditing = true; },
+          QhCaretDocument({ value: this.title, hint: '准备做什么？', titleField: true, editing: this.editing,
+            dark: this.dark, limit: 300, onEdit: () => { this.editing = true; },
+            onKeyInput: () => { this.hardwareEditing = true; },
           onValue: (value: string) => { this.title = value; this.notifyDirty(); } }).layoutWeight(1)
           if (!this.newDraft) {
             QhTaskCheckbox({ checked: this.completed, dark: this.dark, accessibilityLabel: '标记完成',
               onCheckedChange: (value: boolean) => { this.completed = value; this.notifyDirty(); } })
           }
         }.width('100%').alignItems(VerticalAlign.Top)
-        QhCaretDocument({ value: this.note, hint: this.editing ? '描述' : '添加描述', dark: this.dark,
-          onEdit: () => { this.editing = true; }, onKeyInput: () => { this.hardwareEditing = true; },
+        QhCaretDocument({ value: this.note, hint: this.editing ? '描述' : '添加描述', editing: this.editing,
+          dark: this.dark, onEdit: () => { this.editing = true; },
+          onKeyInput: () => { this.hardwareEditing = true; },
           onValue: (value: string) => { this.note = value; this.notifyDirty(); } })
         ForEach(qhOrder('editor'), (slot: string) => {
           if (slot === 'checklist') { this.checklistRows() }
@@ -908,6 +919,7 @@ export struct TaskEditorPage {
   editorHeaderMenu() {
     QhFieldMenuOverlay({ dark: this.dark, triggerId: `task-detail-${this.headerMenu}`,
       leading: this.headerMenu === 'project', beforeHeader: this.headerLocalTop(), afterHeader: this.footerMenuSpace(),
+      initialFocus: this.headerMenuFocus,
       items: this.headerMenu === 'priority' ? this.priorityItems() :
         (this.headerMenu === 'project' ? this.projectItems() : this.moreItems()),
       onDismiss: (item?: QhMenuItem) => { this.closeHeaderMenu(item); } })
@@ -1077,14 +1089,15 @@ export struct TaskEditorPage {
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      QhTaskDetailSheet({ dark: this.dark, closing: this.closing, onClosed: this.onClosed,
+      QhTaskDetailSheet({ dark: this.dark, ready: this.loaded || this.loadFailed,
+        closing: this.closing, onClosed: this.onClosed,
         editing: this.editing || this.advancedOpen, expanded: this.fullRead,
         expandImmediately: this.advancedOpen || (this.newDraft && this.draftRequiresDiscard) ||
           (this.hardwareEditing && !this.newDraft),
         compactDraft: this.newDraft && !this.draftRequiresDiscard && !this.advancedOpen,
         documentHeight: this.headHeight + this.bodyHeight + this.toolsHeight +
           (this.editing || this.advancedOpen || this.lastDirty ? this.saveHeight : 0),
-        allowExpansion: !this.newDraft && this.headerMenu.length === 0,
+        allowExpansion: !this.newDraft, dragEnabled: this.headerMenu.length === 0,
         onBack: () => { this.back(); }, onScrollable: (full: boolean) => { this.fullRead = full; },
         content: () => { this.editorPanel() } })
       if (this.headerMenu) {
