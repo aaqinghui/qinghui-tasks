@@ -3,6 +3,9 @@
 供人和 Agent 使用的清辉清单命令行。CLI 使用 Go + Cobra，通过清辉服务器 HTTP API
 读写任务；不创建本地任务数据库，不依赖 Python。
 
+维护、版本和 GitHub Release 流程见
+[`docs/AGENT_RELEASE_RUNBOOK.md`](../../docs/AGENT_RELEASE_RUNBOOK.md)。
+
 ## 安装发布版
 
 CLI 和 Codex Skill 是两个独立交付物。发布资产位于

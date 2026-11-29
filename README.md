@@ -102,6 +102,7 @@ curl http://127.0.0.1:8080/health
 Android 在「侧栏 → 设置 → 同步与备份 → 清辉服务器」填入服务器地址，登录或注册账号。首个账号接管现有默认工作区，后续账号自动创建独立工作区。用户系统设计见 [docs/USER_SYSTEM.md](docs/USER_SYSTEM.md)；API、数据模型、管理后台与部署说明见 [server/README.md](server/README.md)、[docs/API.md](docs/API.md)、[docs/DATA_MODEL.md](docs/DATA_MODEL.md) 和 [docs/ADMIN_CONSOLE.md](docs/ADMIN_CONSOLE.md)。
 
 CLI 安装与示例见 [tools/qinghui-cli/README.md](tools/qinghui-cli/README.md)。Agent 使用约定见 [.agents/skills/qinghui-tasks/SKILL.md](.agents/skills/qinghui-tasks/SKILL.md)。
+服务端、CLI 与 Skill 的发布和部署流程见 [AI 发布 Runbook](docs/AGENT_RELEASE_RUNBOOK.md)。
 
 ## iOS
 
