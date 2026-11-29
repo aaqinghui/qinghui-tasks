@@ -19,6 +19,7 @@ export struct CalendarWorkspace {
   @Param largeFont: boolean = false;
   @Param tasks: Task[] = [];
   @Param monthCache: CalendarMonthProjectionCache = new CalendarMonthProjectionCache();
+  @Param revision: number = 0;
   @Param planningEnabled: boolean = false;
   @Param planningTasks: Task[] = [];
   @Param conflictTasks: Task[] = [];
@@ -155,6 +156,7 @@ export struct CalendarWorkspace {
       completedMode: this.completedMode,
       pendingCount: this.pendingCount,
       monthCache: this.monthCache,
+      revision: this.revision,
       tasks: this.categoryId === 'all' ? this.tasks :
         this.tasks.filter((task: Task) => task.categoryId === this.categoryId),
       externalEvents: this.externalEvents,

@@ -48,13 +48,22 @@ export class CalendarMonthProjectionCache {
   private tasks: Task[] = [];
   private today: string = '';
   private hideCompleted: boolean = false;
+  private revision: number = -1;
   private entries: Map<string, CalendarMonthData> = new Map();
 
-  get(tasks: Task[], month: string, today: string, hideCompleted: boolean = false): CalendarMonthData {
-    if (this.tasks !== tasks || this.today !== today || this.hideCompleted !== hideCompleted) {
+  get(
+    tasks: Task[],
+    month: string,
+    today: string,
+    hideCompleted: boolean = false,
+    revision: number = 0
+  ): CalendarMonthData {
+    if (this.tasks !== tasks || this.today !== today || this.hideCompleted !== hideCompleted ||
+      this.revision !== revision) {
       this.tasks = tasks;
       this.today = today;
       this.hideCompleted = hideCompleted;
+      this.revision = revision;
       this.entries.clear();
     }
     const cached = this.entries.get(month);
@@ -70,6 +79,14 @@ export class CalendarMonthProjectionCache {
       if (!oldest.done) { this.entries.delete(oldest.value); }
     }
     return projection;
+  }
+
+  clear(): void {
+    this.tasks = [];
+    this.today = '';
+    this.hideCompleted = false;
+    this.revision = -1;
+    this.entries.clear();
   }
 }
 
