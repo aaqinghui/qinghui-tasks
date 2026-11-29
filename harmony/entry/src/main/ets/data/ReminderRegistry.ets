@@ -46,7 +46,7 @@ export class ReminderBinding {
 export class ReminderRegistry {
   private store: preferences.Preferences | undefined = undefined;
 
-  async initialize(context: common.UIAbilityContext): Promise<void> {
+  async initialize(context: common.Context): Promise<void> {
     if (this.store !== undefined) {
       return;
     }

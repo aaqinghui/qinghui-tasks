@@ -5,6 +5,10 @@
             android:exported="true"
             android:label="清辉小组件预览" />
         <activity
+            android:name=".WeekWidgetPreviewActivity"
+            android:exported="true"
+            android:label="清辉周历预览" />
+        <activity
             android:name=".QhGalleryActivity"
             android:exported="true"
             android:label="清辉组件 Gallery"

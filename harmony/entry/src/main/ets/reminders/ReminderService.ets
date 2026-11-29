@@ -64,7 +64,7 @@ function stableNotificationId(key: string): number {
 
 export class ReminderService {
   private static instance: ReminderService | undefined = undefined;
-  private context: common.UIAbilityContext | undefined = undefined;
+  private permissionContext: common.UIAbilityContext | undefined = undefined;
   private registry: ReminderRegistry = new ReminderRegistry();
   private initializing: Promise<void> | undefined = undefined;
   private initialized: boolean = false;
@@ -105,6 +105,7 @@ export class ReminderService {
   }
 
   async initialize(context: common.UIAbilityContext): Promise<void> {
+    this.permissionContext = context;
     if (this.initialized) {
       return;
     }
@@ -112,7 +113,7 @@ export class ReminderService {
       await this.initializing;
       return;
     }
-    this.initializing = this.open(context);
+    this.initializing = this.open(context, context);
     try {
       await this.initializing;
     } finally {
@@ -120,8 +121,27 @@ export class ReminderService {
     }
   }
 
-  private async open(context: common.UIAbilityContext): Promise<void> {
-    this.context = context;
+  async initializeBackground(context: common.Context): Promise<void> {
+    if (this.initialized) {
+      return;
+    }
+    if (this.initializing !== undefined) {
+      await this.initializing;
+      return;
+    }
+    this.initializing = this.open(context, undefined);
+    try {
+      await this.initializing;
+    } finally {
+      this.initializing = undefined;
+    }
+  }
+
+  private async open(
+    context: common.Context,
+    permissionContext: common.UIAbilityContext | undefined
+  ): Promise<void> {
+    this.permissionContext = permissionContext;
     await TaskRepository.shared().initialize(context);
     await this.registry.initialize(context);
     if (!this.subscriptionInstalled) {
@@ -291,14 +311,14 @@ export class ReminderService {
       if (await notificationManager.isNotificationEnabled()) {
         return true;
       }
-      if (!requestPermission || this.context === undefined) {
+      if (!requestPermission || this.permissionContext === undefined) {
         return false;
       }
       if (await this.registry.permissionAsked()) {
         return false;
       }
       await this.registry.markPermissionAsked();
-      await notificationManager.requestEnableNotification(this.context);
+      await notificationManager.requestEnableNotification(this.permissionContext);
       return await notificationManager.isNotificationEnabled();
     } catch (error) {
       const businessError = error as BusinessError;

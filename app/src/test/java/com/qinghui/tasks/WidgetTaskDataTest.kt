@@ -35,6 +35,20 @@ class WidgetTaskDataTest {
     }
 
     @Test
+    fun widgetUpcomingFallbackStopsAfterSevenDays() {
+        val snapshot = widgetTaskSnapshot(
+            listOf(
+                Task(id = "day-seven", title = "第七天", dueDate = "2026-11-22"),
+                Task(id = "day-eight", title = "第八天", dueDate = "2026-11-23"),
+            ),
+            today,
+        )
+
+        assertTrue(snapshot.isUpcoming)
+        assertEquals(listOf("day-seven"), snapshot.tasks.map { it.id })
+    }
+
+    @Test
     fun completedAndUndatedTasksDoNotEnterTheWidget() {
         val snapshot = widgetTaskSnapshot(
             listOf(
@@ -61,5 +75,17 @@ class WidgetTaskDataTest {
         assertFalse(snapshot.isUpcoming)
         assertTrue(snapshot.tasks.any { it.id == "daily::2026-11-14" })
         assertTrue(snapshot.tasks.any { it.id == "daily::2026-11-15" })
+    }
+
+    @Test
+    fun crossDayTaskIsInProgressRatherThanOverdue() {
+        val task = Task(
+            id = "cross",
+            title = "跨日任务",
+            dueDate = "2026-11-14",
+            endDate = "2026-11-16",
+        )
+
+        assertEquals("进行中 · 至 11月16日", widgetTaskMeta(task, today))
     }
 }

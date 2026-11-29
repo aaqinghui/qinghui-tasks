@@ -28,7 +28,7 @@ internal fun widgetTaskSnapshot(allTasks: List<Task>, today: LocalDate): WidgetT
         }
     }.filter {
         !it.completed && !it.deleted && !it.isAbandoned && it.scheduleDate.isNotBlank() &&
-            runCatching { LocalDate.parse(it.scheduleDate) > today }.getOrDefault(false)
+            runCatching { LocalDate.parse(it.scheduleDate) in today.plusDays(1)..upcomingEnd }.getOrDefault(false)
     }.distinctBy { it.id }.sortedWith(widgetTaskOrder())
     return widgetTaskSnapshotForParts(todayTasks, upcoming)
 }
@@ -47,8 +47,10 @@ private fun widgetTaskOrder(): Comparator<Task> =
 internal fun widgetTaskMeta(task: Task, today: LocalDate): String {
     val time = task.scheduleTime.takeIf(String::isNotBlank)?.let { " $it" }.orEmpty()
     val date = runCatching { LocalDate.parse(task.scheduleDate) }.getOrNull() ?: return time
+    val end = runCatching { LocalDate.parse(task.endDate) }.getOrNull()?.takeIf { !it.isBefore(date) } ?: date
     return when {
-        date < today -> "逾期 · ${date.format(DateTimeFormatter.ofPattern("M月d日", Locale.CHINA))}$time"
+        end < today -> "逾期 · ${date.format(DateTimeFormatter.ofPattern("M月d日", Locale.CHINA))}$time"
+        date < today -> "进行中 · 至 ${end.format(DateTimeFormatter.ofPattern("M月d日", Locale.CHINA))}$time"
         date == today -> "今天$time"
         else -> "${date.format(DateTimeFormatter.ofPattern("M月d日", Locale.CHINA))}$time"
     }

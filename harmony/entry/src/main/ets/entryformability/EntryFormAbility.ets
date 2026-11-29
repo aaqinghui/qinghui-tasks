@@ -7,12 +7,23 @@ import {
 } from '@kit.FormKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { loadTaskFormSnapshot } from '../forms/TaskFormData';
+import { loadTaskFormSnapshot, loadWeekFormSnapshot } from '../forms/TaskFormData';
+import { TaskFormPublisher } from '../forms/TaskFormPublisher';
+import { TaskRepository } from '../data/TaskRepository';
+import { SyncEngine } from '../data/SyncEngine';
+import { CompletionTarget } from '../interaction/QhInteractionRules';
+import { ReminderService } from '../reminders/ReminderService';
 import {
   loadingTaskFormSnapshot,
   TaskFormLayout,
   TaskFormSnapshot
 } from '../forms/TaskFormProjection';
+import {
+  loadingWeekFormSnapshot,
+  WEEK_FORM_DIMENSION_4X4,
+  WEEK_FORM_NAME,
+  WeekFormSnapshot
+} from '../forms/WeekFormProjection';
 
 const DOMAIN: number = 0x0000;
 const TAG: string = 'QinghuiTaskForm';
@@ -38,18 +49,46 @@ function dimensionParameter(parameters: Record<string, Object> | undefined): str
     : '';
 }
 
+function formNameParameter(parameters: Record<string, Object> | undefined): string {
+  if (parameters === undefined) {
+    return '';
+  }
+  const value = parameters[formInfo.FormParam.NAME_KEY];
+  return typeof value === 'string' ? value : '';
+}
+
+class FormState {
+  name: string;
+  dimension: string;
+
+  constructor(name: string, dimension: string) {
+    this.name = name;
+    this.dimension = dimension;
+  }
+}
+
+interface CardEventMessage {
+  action?: string;
+  taskId?: string;
+  occurrenceDate?: string;
+}
+
 export default class EntryFormAbility extends FormExtensionAbility {
-  private dimensions: Map<string, string> = new Map<string, string>();
+  private forms: Map<string, FormState> = new Map<string, FormState>();
 
   onAddForm(want: Want): formBindingData.FormBindingData {
     const formId = stringParameter(want.parameters, formInfo.FormParam.IDENTITY_KEY);
+    const formName = formNameParameter(want.parameters) === WEEK_FORM_NAME
+      ? WEEK_FORM_NAME
+      : '';
     const dimension = TaskFormLayout.normalize(
       dimensionParameter(want.parameters)
     );
     if (formId.length > 0) {
-      this.dimensions.set(formId, dimension);
+      this.forms.set(formId, new FormState(formName, dimension));
       this.refresh(
         formId,
+        formName,
         dimension,
         this.context.config.fontSizeScale === undefined
           ? 1
@@ -57,27 +96,54 @@ export default class EntryFormAbility extends FormExtensionAbility {
       );
     }
     return formBindingData.createFormBindingData(
-      loadingTaskFormSnapshot(dimension).bindingData()
+      formName === WEEK_FORM_NAME
+        ? loadingWeekFormSnapshot().bindingData()
+        : loadingTaskFormSnapshot(dimension).bindingData()
     );
   }
 
   onUpdateForm(formId: string, wantParams?: Record<string, Object>): void {
     const known = dimensionParameter(wantParams);
-    const remembered = this.dimensions.get(formId);
+    const knownName = formNameParameter(wantParams);
+    const remembered = this.forms.get(formId);
     if (known.length > 0) {
-      this.dimensions.set(formId, known);
-      this.refresh(formId, known, this.currentFontScale());
+      if (knownName.length > 0) {
+        const name = knownName === WEEK_FORM_NAME ? WEEK_FORM_NAME : '';
+        this.forms.set(formId, new FormState(name, known));
+        this.refresh(formId, name, known, this.currentFontScale());
+        return;
+      }
+      if (remembered !== undefined) {
+        this.forms.set(formId, new FormState(remembered.name, known));
+        this.refresh(formId, remembered.name, known, this.currentFontScale());
+        return;
+      }
+      this.resolveForm(formId).then((state: FormState) => {
+        const dimension = state.name === WEEK_FORM_NAME
+          ? WEEK_FORM_DIMENSION_4X4
+          : known;
+        this.forms.set(formId, new FormState(state.name, dimension));
+        this.refresh(formId, state.name, dimension, this.currentFontScale());
+      }).catch(() => {
+        this.forms.set(formId, new FormState('', known));
+        this.refresh(formId, '', known, this.currentFontScale());
+      });
       return;
     }
     if (remembered !== undefined) {
-      this.refresh(formId, remembered, this.currentFontScale());
+      this.refresh(formId, remembered.name, remembered.dimension, this.currentFontScale());
       return;
     }
-    this.resolveDimension(formId).then((dimension: string) => {
-      this.dimensions.set(formId, dimension);
-      this.refresh(formId, dimension, this.currentFontScale());
+    this.resolveForm(formId).then((state: FormState) => {
+      this.forms.set(formId, state);
+      this.refresh(formId, state.name, state.dimension, this.currentFontScale());
     }).catch(() => {
-      this.refresh(formId, TaskFormLayout.fromDimensionNumber(2), this.currentFontScale());
+      this.refresh(
+        formId,
+        '',
+        TaskFormLayout.fromDimensionNumber(2),
+        this.currentFontScale()
+      );
     });
   }
 
@@ -86,42 +152,140 @@ export default class EntryFormAbility extends FormExtensionAbility {
     newDimension: formInfo.FormDimension,
     newRect: formInfo.Rect
   ): void {
-    const dimension = TaskFormLayout.fromDimensionNumber(newDimension);
-    this.dimensions.set(formId, dimension);
-    this.refresh(formId, dimension, this.currentFontScale());
+    const remembered = this.forms.get(formId);
+    if (remembered === undefined) {
+      this.resolveForm(formId).then((state: FormState) => {
+        const dimension = state.name === WEEK_FORM_NAME
+          ? WEEK_FORM_DIMENSION_4X4
+          : TaskFormLayout.fromDimensionNumber(newDimension);
+        this.forms.set(formId, new FormState(state.name, dimension));
+        this.refresh(formId, state.name, dimension, this.currentFontScale());
+      }).catch(() => {
+        const dimension = TaskFormLayout.fromDimensionNumber(newDimension);
+        this.forms.set(formId, new FormState('', dimension));
+        this.refresh(formId, '', dimension, this.currentFontScale());
+      });
+      return;
+    }
+    const dimension = remembered?.name === WEEK_FORM_NAME
+      ? WEEK_FORM_DIMENSION_4X4
+      : TaskFormLayout.fromDimensionNumber(newDimension);
+    this.forms.set(formId, new FormState(remembered?.name ?? '', dimension));
+    this.refresh(formId, remembered?.name ?? '', dimension, this.currentFontScale());
   }
 
   onConfigurationUpdate(newConfig: Configuration): void {
-    this.dimensions.forEach((dimension: string, formId: string) => {
-      this.refresh(
-        formId,
-        dimension,
-        newConfig.fontSizeScale === undefined ? 1 : newConfig.fontSizeScale
-      );
+    const fontScale = newConfig.fontSizeScale === undefined ? 1 : newConfig.fontSizeScale;
+    if (this.forms.size === 0) {
+      formProvider.getPublishedRunningFormInfos().then((infos: formInfo.RunningFormInfo[]) => {
+        infos.forEach((info: formInfo.RunningFormInfo) => {
+          const name = info.formName === WEEK_FORM_NAME ? WEEK_FORM_NAME : '';
+          const dimension = name === WEEK_FORM_NAME
+            ? WEEK_FORM_DIMENSION_4X4
+            : TaskFormLayout.fromDimensionNumber(info.dimension);
+          this.forms.set(info.formId, new FormState(name, dimension));
+          this.refresh(info.formId, name, dimension, fontScale);
+        });
+      }).catch(() => {
+        hilog.warn(DOMAIN, TAG, 'Task form configuration refresh found no running forms');
+      });
+      return;
+    }
+    this.forms.forEach((state: FormState, formId: string) => {
+      this.refresh(formId, state.name, state.dimension, fontScale);
     });
   }
 
   onFormEvent(formId: string, message: string): void {
-    if (message.trim().toLowerCase() !== 'refresh') {
+    const text = message.trim();
+    if (text.toLowerCase() === 'refresh') {
+      this.refreshResolved(formId);
       return;
     }
-    const dimension = this.dimensions.get(formId);
-    this.refresh(formId, dimension === undefined
-      ? TaskFormLayout.fromDimensionNumber(2)
-      : dimension, this.currentFontScale());
+    const event = this.parseCardEvent(text);
+    if (event?.action === 'complete' && event.taskId !== undefined && event.taskId.length > 0) {
+      this.completeTask(formId, event.taskId, event.occurrenceDate ?? '').catch((error: Error) => {
+        const businessError = error as BusinessError;
+        hilog.warn(
+          DOMAIN,
+          TAG,
+          'Task form completion failed: %{public}d',
+          typeof businessError.code === 'number' ? businessError.code : 0
+        );
+      });
+    }
   }
 
   onRemoveForm(formId: string): void {
-    this.dimensions.delete(formId);
+    this.forms.delete(formId);
   }
 
   onStop(): void {
-    this.dimensions.clear();
+    this.forms.clear();
   }
 
-  private async resolveDimension(formId: string): Promise<string> {
+  private async resolveForm(formId: string): Promise<FormState> {
     const running = await formProvider.getPublishedRunningFormInfoById(formId);
-    return TaskFormLayout.fromDimensionNumber(running.dimension);
+    return new FormState(
+      running.formName === WEEK_FORM_NAME ? WEEK_FORM_NAME : '',
+      running.formName === WEEK_FORM_NAME
+        ? WEEK_FORM_DIMENSION_4X4
+        : TaskFormLayout.fromDimensionNumber(running.dimension)
+    );
+  }
+
+  private parseCardEvent(message: string): CardEventMessage | undefined {
+    if (!message.startsWith('{')) {
+      return undefined;
+    }
+    try {
+      return JSON.parse(message) as CardEventMessage;
+    } catch (_) {
+      return undefined;
+    }
+  }
+
+  private refreshResolved(formId: string): void {
+    const state = this.forms.get(formId);
+    if (state !== undefined) {
+      this.refresh(formId, state.name, state.dimension, this.currentFontScale());
+      return;
+    }
+    this.resolveForm(formId).then((resolved: FormState) => {
+      this.forms.set(formId, resolved);
+      this.refresh(formId, resolved.name, resolved.dimension, this.currentFontScale());
+    }).catch(() => {
+      this.refresh(formId, '', TaskFormLayout.fromDimensionNumber(2), this.currentFontScale());
+    });
+  }
+
+  private async completeTask(formId: string, taskId: string, occurrenceDate: string): Promise<void> {
+    const repository = TaskRepository.shared();
+    await repository.initialize(this.context);
+    const generation = repository.accountGeneration;
+    await repository.setCompletionForTarget(
+      new CompletionTarget(taskId, occurrenceDate),
+      true,
+      generation
+    );
+    this.refreshResolved(formId);
+    TaskFormPublisher.refreshBackground(
+      this.context,
+      this.currentFontScale(),
+      this.currentDark()
+    ).catch(() => {
+      hilog.warn(DOMAIN, TAG, 'Task form refresh after completion failed');
+    });
+    ReminderService.shared().initializeBackground(this.context).then(() => {
+      return ReminderService.shared().reconcile(false);
+    }).catch(() => {
+      hilog.warn(DOMAIN, TAG, 'Task form reminder reconcile failed');
+    });
+    SyncEngine.shared().initialize(this.context, false).then(() => {
+      return SyncEngine.shared().runBackgroundSync();
+    }).catch(() => {
+      hilog.warn(DOMAIN, TAG, 'Task form background sync failed');
+    });
   }
 
   private currentFontScale(): number {
@@ -130,12 +294,19 @@ export default class EntryFormAbility extends FormExtensionAbility {
       : this.context.config.fontSizeScale;
   }
 
-  private refresh(formId: string, dimension: string, fontScale: number,
+  private currentDark(): boolean {
+    return this.context.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
+  }
+
+  private refresh(formId: string, formName: string, dimension: string, fontScale: number,
     dark: boolean = this.context.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK): void {
     if (formId.length === 0) {
       return;
     }
-    loadTaskFormSnapshot(this.context, dimension, fontScale, dark).then((snapshot: TaskFormSnapshot) => {
+    const update = formName === WEEK_FORM_NAME
+      ? loadWeekFormSnapshot(this.context, fontScale, dark)
+      : loadTaskFormSnapshot(this.context, dimension, fontScale, dark);
+    update.then((snapshot: TaskFormSnapshot | WeekFormSnapshot) => {
       return formProvider.updateForm(
         formId,
         formBindingData.createFormBindingData(snapshot.bindingData())

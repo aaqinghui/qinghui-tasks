@@ -26,6 +26,7 @@ import externalCalendarLogicTest from './ExternalCalendarLogic.test';
 import shareLaunchLogicTest from './ShareLaunchLogic.test';
 import taskBackupTest from './TaskBackup.test';
 import taskFormProjectionTest from './TaskFormProjection.test';
+import weekFormProjectionTest from './WeekFormProjection.test';
 import formLaunchLogicTest from './FormLaunchLogic.test';
 import backgroundSyncPolicyTest from './BackgroundSyncPolicy.test';
 import syncRunCoordinatorTest from './SyncRunCoordinator.test';
@@ -66,6 +67,7 @@ export default function testsuite() {
   taskBackupTest();
   remoteBackupMergeTest();
   taskFormProjectionTest();
+  weekFormProjectionTest();
   formLaunchLogicTest();
   backgroundSyncPolicyTest();
   syncRunCoordinatorTest();

@@ -401,11 +401,19 @@ Material 容器从 Surface 和 Line 生成中性层次，动态取色直接使�
 | 快速录入、编辑、日期、重复、待办 | 面板统一用 Surface，保留各自遮罩、分隔和输入法避让。普通日期/时间组、重复规则说明、图标选择和未选胶囊使用中性控件层，已配置的日期、提醒、循环和主要动作保留品牌色。 |
 | 安排今天、清单模板、每周回顾、最近删除、已完成、外部日历与搜索 | 外围沿用 Canvas，主卡、结果列表内容和 Qh 弹层用 Surface。外部日历普通说明卡用 Surface，配置缺失提示仍用错误角色。 |
 | Qh 共用控件 | 输入框、筛选 chip 和未选中的胶囊使用中性层，选中、焦点、告警和禁用各自有独立样式。填充按钮、勾选和日历日期根据实际底色取可读的前景。 |
-| 启动窗口与桌面组件 | Android 日夜资源为启动底色、栏图标和两类桌面组件配对使用 Surface、Ink、MutedStrong 和 Line。进入 Compose 后系统栏图标随应用主题偏好更新，桌面组件由启动器按系统的日夜状态渲染。 |
+| 启动窗口与桌面组件 | Android 日夜资源为启动底色、栏图标和三块桌面卡片配对使用 Surface、Ink、MutedStrong 和 Line。进入 Compose 后系统栏图标随应用主题偏好更新，桌面卡片读取已应用的外观快照。 |
 
-检查从应用清单中的 Activity 与两个小组件开始，沿 `MainActivity`、`SettingsShellHost`、
+检查从应用清单中的 Activity 与三个小组件开始，沿 `MainActivity`、`SettingsShellHost`、
 `PlanningScreensHost` 和各个二级页检查 Surface、绘制背景、Material 容器及 XML
 背景资源。设备覆盖和待验证项记录在 [Android 设备验收](DEVICE_ACCEPTANCE.md)。
+
+桌面卡片入口与真实调用点：
+
+| 卡片 | Provider / 正文 | 关键行为 |
+| --- | --- | --- |
+| 清辉今日 | `TodayTasksWidgetProvider`、`TodayTasksWidgetService`、`widget_today_tasks_scroll.xml` | 左上日期，右上加号，正文仅任务；任务变化、外观变化和约 30 分钟刷新 |
+| 清辉周历 | `WeekCalendarWidgetProvider`、`widget_week_calendar.xml` | 今天起五列、每列 2–4 个任务槽和 `+N`，重叠时间强调，任务/日期/空白区/右下加号四类入口 |
+| 清辉快速添加 | `QuickAddWidgetProvider`、`widget_quick_add.xml` | 点击进入今天的任务编辑创建态 |
 
 ## 9. Android 1.3.2 矩阵、搜索与控件边界
 

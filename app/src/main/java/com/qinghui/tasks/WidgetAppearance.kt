@@ -5,6 +5,11 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.content.res.ColorStateList
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.os.Build
 import android.util.TypedValue
 import android.widget.RemoteViews
@@ -28,16 +33,20 @@ internal class WidgetAppearance private constructor(
     private val onAction: Color,
     private val actionText: Color,
     private val checkColor: Color,
+    private val eventColor: Color,
     private val radius: Int,
     private val padding: Int,
     private val rowPadding: Int,
     private val appFontScale: Float,
-    val quickFirst: Boolean,
+    private val density: Float,
 ) {
-    fun body(views: RemoteViews, id: Int) {
-        views.setInt(id, "setBackgroundColor", bodyColor.toArgb())
+    fun surface(views: RemoteViews, id: Int, background: Int) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            views.setInt(id, "setBackgroundResource", background)
+            views.setColorStateList(id, "setBackgroundTintList", ColorStateList.valueOf(bodyColor.toArgb()))
             views.setViewOutlinePreferredRadius(id, radius.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
+        } else {
+            views.setInt(id, "setBackgroundColor", bodyColor.toArgb())
         }
         views.setViewPadding(id, padding, padding, padding, padding)
     }
@@ -48,15 +57,99 @@ internal class WidgetAppearance private constructor(
             secondary -> colors.mutedStrong
             else -> colors.ink
         }
+        text(views, id, size, color)
+    }
+
+    fun text(views: RemoteViews, id: Int, size: Float, color: Color) {
         views.setTextColor(id, color.toArgb())
         views.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, size * appFontScale)
     }
 
     fun action(views: RemoteViews, id: Int) {
-        views.setInt(id, "setBackgroundColor", actionColor.toArgb())
-        views.setTextColor(id, onAction.toArgb())
+        views.setInt(id, "setBackgroundResource", R.drawable.widget_quick_add_circle)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            views.setViewOutlinePreferredRadius(id, radius.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
+            views.setColorStateList(id, "setBackgroundTintList", ColorStateList.valueOf(actionColor.toArgb()))
+        }
+        views.setTextColor(id, onAction.toArgb())
+    }
+
+    fun actionIcon(views: RemoteViews, id: Int, size: Float) {
+        text(views, id, size, actionColor)
+    }
+
+    fun actionMark(views: RemoteViews, id: Int) {
+        val sizePx = (40f * density).roundToInt().coerceAtLeast(1)
+        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val scale = sizePx / 40f
+        val accent = actionColor.toArgb()
+        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = accent
+            alpha = 170
+            style = Paint.Style.STROKE
+            strokeWidth = 2.4f * scale
+            strokeCap = Paint.Cap.ROUND
+        }
+        canvas.drawArc(
+            RectF(5f * scale, 5f * scale, 31f * scale, 31f * scale),
+            -55f,
+            300f,
+            false,
+            ringPaint,
+        )
+        val bars = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = accent
+            style = Paint.Style.STROKE
+            strokeWidth = 1.8f * scale
+            strokeCap = Paint.Cap.ROUND
+        }
+        listOf(
+            12.5f to 8f,
+            16.5f to 12f,
+            20.5f to 14f,
+            24.5f to 9f,
+        ).forEach { (x, height) ->
+            canvas.drawLine(
+                x * scale,
+                24f * scale,
+                x * scale,
+                (24f - height) * scale,
+                bars,
+            )
+        }
+        val badge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = accent
+            style = Paint.Style.FILL
+        }
+        canvas.drawCircle(31f * scale, 31f * scale, 5.8f * scale, badge)
+        val plus = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = onAction.toArgb()
+            style = Paint.Style.STROKE
+            strokeWidth = 1.8f * scale
+            strokeCap = Paint.Cap.ROUND
+        }
+        canvas.drawLine(28.2f * scale, 31f * scale, 33.8f * scale, 31f * scale, plus)
+        canvas.drawLine(31f * scale, 28.2f * scale, 31f * scale, 33.8f * scale, plus)
+        views.setImageViewBitmap(id, bitmap)
+    }
+
+    fun todayText(views: RemoteViews, id: Int, size: Float) {
+        text(views, id, size, colors.highRed)
+    }
+
+    fun metaColor(overlapping: Boolean): Color =
+        if (overlapping) colors.highRed else colors.mutedStrong
+
+    fun event(views: RemoteViews, id: Int) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            views.setInt(id, "setBackgroundResource", R.drawable.widget_week_task_background)
+            views.setColorStateList(
+                id,
+                "setBackgroundTintList",
+                ColorStateList.valueOf(eventColor.toArgb()),
+            )
+        } else {
+            views.setInt(id, "setBackgroundColor", eventColor.toArgb())
         }
     }
 
@@ -97,14 +190,15 @@ internal class WidgetAppearance private constructor(
                 colors = colors,
                 bodyColor = body,
                 actionColor = fill,
-                onAction = accent?.onFill ?: qhReadableColor(Color.White, fill, Color.Black),
-                actionText = qhReadableColor(accent?.emphasis ?: colors.blue, body, colors.ink),
+                onAction = accent?.onFill ?: Color.White,
+                actionText = qhReadableColor(accent?.emphasis ?: colors.blue, colors.surface, colors.ink),
                 checkColor = checkbox.accent?.let { appearanceAccent(it, colors).emphasis } ?: colors.blue,
+                eventColor = if (dark) Color(0xFF24384D) else Color(0xFFCEE3FF),
                 radius = catalog.tokens.radius(QhRole.Widget.id, config.preset, style.radius),
                 padding = padding.roundToInt(),
                 rowPadding = rowPadding.roundToInt(),
                 appFontScale = settings.textSize.scale,
-                quickFirst = config.order(catalog, "widget").first() == "quick",
+                density = density,
             )
         }
     }
@@ -117,6 +211,12 @@ internal fun refreshAppearanceWidgets(context: Context) {
     if (ids.isNotEmpty()) context.sendBroadcast(
         Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE).setComponent(quick)
             .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids),
+    )
+    val week = ComponentName(context, WeekCalendarWidgetProvider::class.java)
+    val weekIds = manager.getAppWidgetIds(week)
+    if (weekIds.isNotEmpty()) context.sendBroadcast(
+        Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE).setComponent(week)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, weekIds),
     )
     context.sendBroadcast(
         Intent(context, TodayTasksWidgetProvider::class.java).setAction(TodayTasksWidgetProvider.ACTION_REFRESH),

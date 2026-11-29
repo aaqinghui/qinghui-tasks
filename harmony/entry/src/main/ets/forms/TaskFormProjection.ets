@@ -14,12 +14,14 @@ export const TASK_FORM_DIMENSION_4X4: string = '4*4';
 export const TASK_FORM_ACTION_TODAY: string = 'today';
 export const TASK_FORM_ACTION_TASK: string = 'task';
 export const TASK_FORM_ACTION_QUICK_ADD: string = 'quick_add';
+export const TASK_FORM_ACTION_CALENDAR: string = 'calendar';
 export const TASK_FORM_ACCOUNT_LOCAL: string = 'local';
 export const TASK_FORM_PARAM_ACTION: string = 'qh_form_action';
 export const TASK_FORM_PARAM_TASK_ID: string = 'qh_form_task_id';
 export const TASK_FORM_PARAM_OCCURRENCE_DATE: string = 'qh_form_occurrence_date';
 export const TASK_FORM_PARAM_SOURCE: string = 'qh_form_source';
 export const TASK_FORM_SOURCE_TODAY_TASKS: string = 'today_tasks_card';
+export const TASK_FORM_SOURCE_WEEK_CALENDAR: string = 'week_calendar_card';
 
 const TASK_FORM_SCHEMA_VERSION: number = 1;
 const TASK_FORM_2X2_ITEM_LIMIT: number = 2;
@@ -225,6 +227,24 @@ export function truncateTaskFormTitle(title: string, limit: number): string {
   return `${value.substring(0, end)}…`;
 }
 
+export function taskFormDateLabel(today: string): string {
+  const parts = today.split('-');
+  if (parts.length !== 3) {
+    return '今天';
+  }
+  const year = Number(parts[0]);
+  const month = Number(parts[1]);
+  const day = Number(parts[2]);
+  if (!Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day) ||
+    month < 1 || month > 12 || day < 1 || day > 31) {
+    return '今天';
+  }
+  const weekday = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'][
+    new Date(Date.UTC(year, month - 1, day)).getUTCDay()
+  ];
+  return `${month}月${day}日 ${weekday}`;
+}
+
 function monthDayIso(isoDate: string): string {
   const parts = isoDate.split('-');
   if (parts.length !== 3) {
@@ -235,11 +255,15 @@ function monthDayIso(isoDate: string): string {
 
 export function taskFormMeta(task: Task, today: string): string {
   const time = task.scheduleTime.length > 0 ? ` ${task.scheduleTime}` : '';
-  if (task.scheduleDate === today) {
-    return `今天${time}`;
+  const end = taskEndDate(task);
+  if (end < today) {
+    return `逾期 · ${monthDayIso(task.scheduleDate)}${time}`;
   }
   if (task.scheduleDate < today) {
-    return `逾期 · ${monthDayIso(task.scheduleDate)}${time}`;
+    return `进行中 · 至 ${monthDayIso(end)}${time}`;
+  }
+  if (task.scheduleDate === today) {
+    return `今天${time}`;
   }
   return `${monthDayIso(task.scheduleDate)}${time}`;
 }
@@ -440,15 +464,26 @@ export function buildTaskFormSnapshot(
     .map((task: Task) => toFormItem(task, today, titleLimit));
 
   if (selected.length === 0) {
-    return emptyTaskFormSnapshot(normalizedDimension, accountScope);
+    return new TaskFormSnapshot(
+      accountScope,
+      normalizedDimension,
+      'empty',
+      taskFormDateLabel(today),
+      '今天没有待办',
+      '今天没有待办',
+      '轻触 + 记下一件要做的事',
+      0,
+      [],
+      visibleLimit
+    );
   }
   if (isUpcoming) {
     return new TaskFormSnapshot(
       accountScope,
       normalizedDimension,
       'upcoming',
-      '接下来',
-      `${selected.length} 项安排`,
+      taskFormDateLabel(today),
+      `接下来 ${selected.length} 项安排`,
       '接下来没有安排',
       '今天没有待办，未来 7 天暂时空着',
       selected.length,
@@ -460,7 +495,7 @@ export function buildTaskFormSnapshot(
     accountScope,
     normalizedDimension,
     'today',
-    '今天',
+    taskFormDateLabel(today),
     `${selected.length} 项待办`,
     '今天没有待办',
     '轻触 + 记下一件要做的事',

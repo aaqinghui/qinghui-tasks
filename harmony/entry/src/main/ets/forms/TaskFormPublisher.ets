@@ -2,12 +2,16 @@ import { common, ConfigurationConstant } from '@kit.AbilityKit';
 import { formBindingData, formInfo, formProvider } from '@kit.FormKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { loadTaskFormSnapshot } from './TaskFormData';
+import { loadTaskFormSnapshot, loadWeekFormSnapshot } from './TaskFormData';
 import {
   TASK_FORM_NAME,
   TaskFormLayout,
   TaskFormSnapshot
 } from './TaskFormProjection';
+import {
+  WEEK_FORM_NAME,
+  WeekFormSnapshot
+} from './WeekFormProjection';
 
 const DOMAIN: number = 0x0000;
 const TAG: string = 'QinghuiTaskForm';
@@ -26,16 +30,36 @@ export class TaskFormPublisher {
   }
 
   static async refreshNow(context: common.UIAbilityContext): Promise<void> {
+    const fontScale = typeof context.config.fontSizeScale === 'number'
+      ? context.config.fontSizeScale
+      : 1;
+    const dark = context.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
+    await TaskFormPublisher.refreshAll(context, fontScale, dark);
+  }
+
+  static async refreshBackground(
+    context: common.Context,
+    fontScale: number,
+    dark: boolean
+  ): Promise<void> {
+    await TaskFormPublisher.refreshAll(context, fontScale, dark);
+  }
+
+  private static async refreshAll(
+    context: common.Context,
+    fontScale: number,
+    dark: boolean
+  ): Promise<void> {
     const infos = await formProvider.getPublishedRunningFormInfos();
-    const dimensions: string[] = [];
+    const snapshotKeys: string[] = [];
     const targetInfos: formInfo.RunningFormInfo[] = [];
     infos.forEach((info: formInfo.RunningFormInfo) => {
-      if (info.formName !== TASK_FORM_NAME) {
+      if (info.formName !== TASK_FORM_NAME && info.formName !== WEEK_FORM_NAME) {
         return;
       }
-      const dimension = TaskFormLayout.fromDimensionNumber(info.dimension);
-      if (dimensions.indexOf(dimension) < 0) {
-        dimensions.push(dimension);
+      const key = TaskFormPublisher.snapshotKey(info.formName, info.dimension);
+      if (snapshotKeys.indexOf(key) < 0) {
+        snapshotKeys.push(key);
       }
       targetInfos.push(info);
     });
@@ -43,19 +67,21 @@ export class TaskFormPublisher {
       return;
     }
 
-    const snapshots: Record<string, TaskFormSnapshot> = {};
-    for (let index = 0; index < dimensions.length; index += 1) {
-      const dimension = dimensions[index];
-      const fontScale = typeof context.config.fontSizeScale === 'number'
-        ? context.config.fontSizeScale
-        : 1;
-      snapshots[dimension] = await loadTaskFormSnapshot(context, dimension, fontScale,
-        context.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK);
+    const snapshots: Record<string, TaskFormSnapshot | WeekFormSnapshot> = {};
+    for (let index = 0; index < snapshotKeys.length; index += 1) {
+      const key = snapshotKeys[index];
+      snapshots[key] = key.startsWith(`${WEEK_FORM_NAME}:`)
+        ? await loadWeekFormSnapshot(context, fontScale, dark)
+        : await loadTaskFormSnapshot(
+          context,
+          TaskFormLayout.fromDimensionNumber(TaskFormPublisher.dimensionFromKey(key)),
+          fontScale,
+          dark
+        );
     }
     for (let index = 0; index < targetInfos.length; index += 1) {
       const info = targetInfos[index];
-      const dimension = TaskFormLayout.fromDimensionNumber(info.dimension);
-      const snapshot = snapshots[dimension];
+      const snapshot = snapshots[TaskFormPublisher.snapshotKey(info.formName, info.dimension)];
       if (snapshot === undefined) {
         continue;
       }
@@ -74,6 +100,15 @@ export class TaskFormPublisher {
         );
       }
     }
+  }
+
+  private static snapshotKey(formName: string, dimension: number): string {
+    return `${formName}:${dimension}`;
+  }
+
+  private static dimensionFromKey(key: string): number {
+    const separator = key.lastIndexOf(':');
+    return separator < 0 ? 2 : Number(key.substring(separator + 1));
   }
 
   private static async drain(): Promise<void> {

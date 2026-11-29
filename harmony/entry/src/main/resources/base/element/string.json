@@ -26,7 +26,11 @@
     },
     {
       "name": "EntryFormAbility_desc",
-      "value": "清辉今日任务桌面卡片"
+      "value": "清辉今日与周历桌面卡片"
+    },
+    {
+      "name": "form_ability_label",
+      "value": "清辉桌面卡片"
     },
     {
       "name": "form_today_title",
@@ -35,6 +39,14 @@
     {
       "name": "form_today_desc",
       "value": "查看逾期与今天任务，轻触打开清辉清单"
+    },
+    {
+      "name": "form_week_title",
+      "value": "清辉周历"
+    },
+    {
+      "name": "form_week_desc",
+      "value": "查看今天起五天的清辉日程"
     }
   ]
 }

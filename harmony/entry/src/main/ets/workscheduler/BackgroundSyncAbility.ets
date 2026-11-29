@@ -2,12 +2,14 @@ import {
   WorkSchedulerExtensionAbility,
   workScheduler
 } from '@kit.BackgroundTasksKit';
+import { ConfigurationConstant } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
   BACKGROUND_SYNC_WORK_ID
 } from '../data/BackgroundSyncPolicy';
 import { SyncEngine } from '../data/SyncEngine';
 import { BackgroundSyncScheduler } from './BackgroundSyncScheduler';
+import { TaskFormPublisher } from '../forms/TaskFormPublisher';
 
 const DOMAIN: number = 0x0000;
 
@@ -64,6 +66,21 @@ export default class BackgroundSyncAbility extends WorkSchedulerExtensionAbility
         outcome.pushed,
         outcome.revision
       );
+      const fontScale = typeof this.context.config.fontSizeScale === 'number'
+        ? this.context.config.fontSizeScale
+        : 1;
+      const dark = this.context.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
+      try {
+        await TaskFormPublisher.refreshBackground(this.context, fontScale, dark);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'unknown';
+        hilog.warn(
+          DOMAIN,
+          'QinghuiWorkScheduler',
+          'form refresh skipped after sync: %{public}s',
+          message
+        );
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : 'unknown';
       hilog.error(

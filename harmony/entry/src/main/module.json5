@@ -64,7 +64,7 @@
         "srcEntry": "./ets/entryformability/EntryFormAbility.ets",
         "description": "$string:EntryFormAbility_desc",
         "icon": "$media:app_icon",
-        "label": "$string:form_today_title",
+        "label": "$string:form_ability_label",
         "type": "form",
         "exported": true,
         "metadata": [

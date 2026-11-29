@@ -9,11 +9,13 @@ import com.qinghui.tasks.data.ExternalCalendarInfo
 import com.qinghui.tasks.data.ExternalCalendarStore
 import com.qinghui.tasks.data.ExternalCalendarSubscription
 import com.qinghui.tasks.data.ExternalEventOccurrence
+import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskDatabase
 import com.qinghui.tasks.data.TaskEvents
 import com.qinghui.tasks.data.TaskFilterCriteria
 import com.qinghui.tasks.data.TaskFilterDateScope
 import com.qinghui.tasks.data.TaskTagIds
+import com.qinghui.tasks.data.TaskPriority
 import com.qinghui.tasks.sync.HttpSettingsStore
 import com.qinghui.tasks.sync.S3SettingsStore
 import com.qinghui.tasks.sync.SiyuanSettingsStore
@@ -65,6 +67,7 @@ class QhGoldenSeedActivity : Activity() {
 
         val fixtureScreen = when (scenario) {
             "empty" -> null
+            "week-many" -> null
             "agenda" -> "calendar"
             "year" -> "calendar"
             "reference-external" -> "calendar"
@@ -82,6 +85,49 @@ class QhGoldenSeedActivity : Activity() {
         val screenTasks = fixtureScreen?.let(fixture::tasksForScreen).orEmpty()
         if (screenTasks.isNotEmpty()) {
             TaskDatabase(context).use { it.upsertAll(screenTasks) }
+        }
+        if (scenario == "week-many") {
+            TaskDatabase(context).use { database ->
+                database.upsertAll(
+                    listOf(
+                        Task(
+                            id = "week-many-design",
+                            title = "设计评审",
+                            dueDate = date,
+                            dueTime = "09:00",
+                            endTime = "10:00",
+                            priority = TaskPriority.HIGH,
+                        ),
+                        Task(
+                            id = "week-many-standup",
+                            title = "项目周会",
+                            dueDate = date,
+                            dueTime = "09:30",
+                            endTime = "10:30",
+                            priority = TaskPriority.MEDIUM,
+                        ),
+                        Task(
+                            id = "week-many-weekly",
+                            title = "整理本周项目计划",
+                            dueDate = date,
+                            dueTime = "14:00",
+                            priority = TaskPriority.LOW,
+                        ),
+                        Task(
+                            id = "week-many-review",
+                            title = "晚间复盘",
+                            dueDate = date,
+                            dueTime = "18:00",
+                        ),
+                        Task(
+                            id = "week-many-extra",
+                            title = "临时插入任务",
+                            dueDate = date,
+                            dueTime = "19:00",
+                        ),
+                    ),
+                )
+            }
         }
         if (scenario == "reference-conflict") {
             val source = screenTasks.first()
