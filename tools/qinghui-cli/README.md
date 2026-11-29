@@ -3,7 +3,67 @@
 供人和 Agent 使用的清辉清单命令行。CLI 使用 Go + Cobra，通过清辉服务器 HTTP API
 读写任务；不创建本地任务数据库，不依赖 Python。
 
-## 构建
+## 安装发布版
+
+CLI 和 Codex Skill 是两个独立交付物。发布资产位于
+[`qinghui-cli-v0.3.0`](https://github.com/aaqinghui/qinghui-tasks/releases/tag/qinghui-cli-v0.3.0)。
+
+仓库公开后无需额外权限。执行下载的 Agent 必须先通过 `gh auth login` 登录，或设置具有该仓库
+读取权限的 `GH_TOKEN`。下面的命令同时安装 CLI 和 Skill：
+
+```bash
+TMP_DIR="$(mktemp -d)"
+gh release download qinghui-cli-v0.3.0 \
+  --repo aaqinghui/qinghui-tasks \
+  --dir "$TMP_DIR" \
+  --pattern 'qinghui-0.3.0-linux-amd64.tar.gz' \
+  --pattern 'qinghui-tasks-skill-0.3.0.tar.gz' \
+  --pattern 'qinghui-0.3.0-SHA256SUMS.txt'
+
+(
+  cd "$TMP_DIR"
+  grep -E \
+    'qinghui-0\.3\.0-linux-amd64\.tar\.gz|qinghui-tasks-skill-0\.3\.0\.tar\.gz' \
+    qinghui-0.3.0-SHA256SUMS.txt > downloaded-SHA256SUMS.txt
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum -c downloaded-SHA256SUMS.txt
+  else
+    shasum -a 256 -c downloaded-SHA256SUMS.txt
+  fi
+)
+
+mkdir -p "$HOME/.local/bin"
+tar -xzf "$TMP_DIR/qinghui-0.3.0-linux-amd64.tar.gz" -C "$TMP_DIR"
+install -m 755 "$TMP_DIR/qinghui" "$HOME/.local/bin/qinghui"
+
+mkdir -p "${CODEX_HOME:-$HOME/.codex}/skills"
+tar -xzf "$TMP_DIR/qinghui-tasks-skill-0.3.0.tar.gz" \
+  -C "${CODEX_HOME:-$HOME/.codex}/skills"
+
+export PATH="$HOME/.local/bin:$PATH"
+qinghui version
+test -f "${CODEX_HOME:-$HOME/.codex}/skills/qinghui-tasks/SKILL.md"
+```
+
+macOS 使用 `qinghui-0.3.0-darwin-arm64.tar.gz` 或
+`qinghui-0.3.0-darwin-amd64.tar.gz`，其余步骤相同。Linux ARM64 使用
+`qinghui-0.3.0-linux-arm64.tar.gz`。
+
+如果 Skill 使用项目级目录，也可以把压缩包解压到 `<project>/.agents/skills/`。
+`~/.local/bin` 需要在该 Agent 后续会话的 `PATH` 中；可在 shell 配置里保留对应的
+`export PATH`。
+
+给 AI 的安装与登录提示词：
+
+```text
+查看 https://github.com/aaqinghui/qinghui-tasks/blob/main/tools/qinghui-cli/README.md
+的「安装发布版」，按当前系统安装 qinghui CLI 和 qinghui-tasks Skill，并验证
+qinghui version 与 SKILL.md 都已存在。不要拉取源码编译。
+然后把 QINGHUI_API_URL 设为 https://<public-host>/qinghui，
+执行 qinghui auth login begin --json，把 verificationUri 发给我完成登录。
+```
+
+## 从源码构建（开发）
 
 ```bash
 cd tools/qinghui-cli

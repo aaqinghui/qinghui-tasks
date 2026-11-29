@@ -60,7 +60,7 @@ Android、iOS、HarmonyOS 的共享设计令牌与自有组件契约见
 - 外部日历订阅支持公开 ICS / WebCal 和通用 CalDAV。服务器负责抓取、加密保存凭据、展开重复日程并把只读结果同步到客户端；外部日程只出现在日历视图，不进入任务统计、逾期或完成状态。
 - `server/` 提供可部署的 Go + MySQL/SQLite 后端，包含版本冲突、增量 revision、mutation 幂等、自然语言 Agent 接口、外部日历连接器、实例管理员和 CLI 调用审计。
 - 服务端内置 React 管理后台 `/admin`，可查看注册趋势、用户、CLI 调用、成功率和耗时；React 构建后通过 `go:embed` 进入同一个 Go 二进制。
-- `tools/qinghui-cli/` 提供 Go + Cobra 的 `qinghui` CLI；`.agents/skills/qinghui-tasks` 提供 Codex Skill，让 Agent 通过设备登录创建、查询、完成和移动日程。
+- `tools/qinghui-cli/` 提供 Go + Cobra 的 `qinghui` CLI；[发布安装说明](tools/qinghui-cli/README.md#安装发布版)同时覆盖 CLI 与 Codex Skill。`.agents/skills/qinghui-tasks` 让 Agent 通过设备登录创建、查询、完成和移动日程。
 - 在「思源同步」中填入思源服务器地址和 API Token，可双向同步插件的 `reminder.json`，并读取 `project.json`、`project_folders.json`、`categories.json`、`reminder-settings.json` 显示桌面项目层级、分类和全局/项目自定义看板状态；任务看板状态可在手机端设置。
 - 可选配置 S3 兼容对象存储（AWS S3、MinIO 等），将任务和全部清单元数据同步到单个 JSON 对象。使用 SigV4、ETag `If-Match` 与首次创建 `If-None-Match: *` 防止并发覆盖；并发冲突会提示重试，不会静默覆盖。
 - 可先只读测试思源连接，再开启自动同步；自动同步会在应用启动、手机任务变更时运行，并在有网络时每 15 分钟尝试后台同步，也可手动同步并查看最近结果与失败原因。关闭自动同步会取消后台任务。

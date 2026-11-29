@@ -1,6 +1,6 @@
 ---
 name: qinghui-tasks
-description: "Create, inspect, complete, or move Qinghui Tasks schedules through the qinghui CLI when the user asks an agent to add an event, review their schedule, or manage their personal Qinghui account."
+description: "Create, inspect, complete, or move Qinghui Tasks schedules through an installed qinghui CLI when the user asks an agent to add an event, review their schedule, or manage their personal Qinghui account. Do not use to install the CLI or this skill."
 ---
 
 # 清辉日程
@@ -11,18 +11,15 @@ description: "Create, inspect, complete, or move Qinghui Tasks schedules through
 
 ## 1. 检查 CLI 和登录状态
 
-先确认 CLI：
+先确认 CLI 已安装：
 
 ```bash
-command -v qinghui
+qinghui version
 ```
 
-如果未安装，在仓库目录构建：
-
-```bash
-cd tools/qinghui-cli
-go build -trimpath -ldflags="-s -w" -o bin/qinghui ./cmd/qinghui
-```
+如果命令不存在，停止当前任务，让用户按仓库 `tools/qinghui-cli/README.md` 的
+「安装发布版」同时安装 CLI 和本 Skill。不要根据本 Skill 猜测安装步骤，也不要为了
+安装克隆仓库或编译源码。
 
 然后检查登录：
 
