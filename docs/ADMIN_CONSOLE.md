@@ -186,7 +186,7 @@ JSON 成功结果写 stdout，提示和诊断写 stderr。错误退出码：
 # CLI
 cd tools/qinghui-cli
 go test ./...
-go build -trimpath -ldflags="-s -w -X main.version=0.3.0" -o bin/qinghui ./cmd/qinghui
+go build -trimpath -ldflags="-s -w -X main.version=0.3.1" -o bin/qinghui ./cmd/qinghui
 
 # 前端
 cd web/admin

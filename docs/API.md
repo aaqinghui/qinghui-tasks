@@ -390,7 +390,7 @@ CLI 请求带稳定元数据：
 
 ```text
 X-Qinghui-Client: cli
-X-Qinghui-Version: 0.3.0
+X-Qinghui-Version: 0.3.1
 X-Qinghui-Command: task.add
 X-Request-Id: req_...
 X-Device-Id: feishu-agent-prod
