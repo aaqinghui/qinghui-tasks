@@ -97,21 +97,26 @@ struct TodayTasksCard {
     });
   }
 
+  private completeTask(item: TaskFormItem): void {
+    postCardAction(this, {
+      action: 'message',
+      params: {
+        action: 'complete',
+        taskId: item.taskId,
+        occurrenceDate: item.occurrenceDate
+      }
+    });
+  }
+
   @Builder
   addButton() {
-    Stack({ alignContent: Alignment.Center }) {
-      Row()
-        .width(30)
-        .height(30)
-        .borderRadius(this.appearance.actionRadius)
-        .backgroundColor(this.color(this.appearance.actionSoft, $r('app.color.qh_form_primary_soft')))
-      Image($r('app.media.qh_icon_add'))
-        .width(18)
-        .height(18)
-        .fillColor(this.color(this.appearance.action, $r('app.color.qh_form_primary')))
-    }
+    Text('+')
     .width(48)
     .height(48)
+    .fontSize(28)
+    .fontWeight(FontWeight.Medium)
+    .fontColor(this.color(this.appearance.action, $r('app.color.qh_form_primary')))
+    .textAlign(TextAlign.Center)
     .accessibilityText('快速添加任务')
     .onClick(() => {
       this.openQuickAdd();
@@ -122,13 +127,18 @@ struct TodayTasksCard {
   @Builder
   taskRow(item: TaskFormItem) {
     Row({ space: QhSpacing.xs }) {
-      Row()
-        .width(3)
-        .height(22)
-        .borderRadius(2)
-        .backgroundColor(item.overdue
-          ? this.color(this.appearance.danger, $r('app.color.qh_form_danger'))
-          : this.color(this.appearance.action, $r('app.color.qh_form_primary')))
+      Stack({ alignContent: Alignment.Center }) {
+        Text('○')
+          .fontSize(20)
+          .fontColor(this.color(this.appearance.action, $r('app.color.qh_form_primary')))
+      }
+      .width(48)
+      .height(48)
+      .onClick(() => {
+        this.completeTask(item);
+      })
+      .hitTestBehavior(HitTestMode.BLOCK_HIERARCHY)
+      .accessibilityText(`完成 ${item.title}`)
       Column({ space: 1 }) {
         Text(item.title)
           .fontSize(QhType.titleSmallSize)
@@ -150,42 +160,15 @@ struct TodayTasksCard {
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
+      .onClick(() => {
+        this.openTask(item);
+      })
+      .hitTestBehavior(HitTestMode.BLOCK_HIERARCHY)
+      .accessibilityText(`${item.title}，${item.meta}`)
     }
     .width('100%')
     .constraintSize({ minHeight: 48 })
     .borderRadius(this.appearance.rowRadius)
-    .onClick(() => {
-      this.openTask(item);
-    })
-    .hitTestBehavior(HitTestMode.BLOCK_HIERARCHY)
-    .accessibilityText(`${item.title}，${item.meta}`)
-  }
-
-  @Builder
-  emptyContent() {
-    Column({ space: QhSpacing.xs }) {
-      Text(this.snapshot.emptyTitle)
-        .fontSize(QhType.titleSmallSize)
-        .lineHeight(QhType.titleSmallLine)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(this.color(this.appearance.ink, $r('app.color.qh_form_ink')))
-        .textAlign(TextAlign.Center)
-        .maxLines(2)
-      Text(this.snapshot.emptyBody)
-        .fontSize(QhType.labelMediumSize)
-        .lineHeight(QhType.labelMediumLine)
-        .fontColor(this.color(this.appearance.muted, $r('app.color.qh_form_muted')))
-        .textAlign(TextAlign.Center)
-        .maxLines(2)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-    }
-    .width('100%')
-    .layoutWeight(1)
-    .justifyContent(FlexAlign.Center)
-    .onClick(() => {
-      this.openToday();
-    })
-    .hitTestBehavior(HitTestMode.BLOCK_HIERARCHY)
   }
 
   build() {
@@ -198,14 +181,13 @@ struct TodayTasksCard {
         })
       Column() {
         Row() {
-          if (this.appearance.quickFirst) { this.addButton() }
           Column({ space: 1 }) {
             Text(this.snapshot.title)
               .fontSize(QhType.titleMediumSize)
               .lineHeight(QhType.titleMediumLine)
               .fontWeight(FontWeight.Bold)
               .fontColor(this.color(this.appearance.ink, $r('app.color.qh_form_ink')))
-              .maxLines(1)
+              .maxLines(2)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
             Text(this.snapshot.countLabel)
               .fontSize(QhType.labelMediumSize)
@@ -220,34 +202,33 @@ struct TodayTasksCard {
             this.openToday();
           })
           .hitTestBehavior(HitTestMode.BLOCK_HIERARCHY)
-          if (!this.appearance.quickFirst) { this.addButton() }
+          this.addButton()
         }
         .width('100%')
         .constraintSize({ minHeight: 48 })
-        .alignItems(VerticalAlign.Top)
-
-        if (this.appearance.dividers) {
-          Divider()
-            .strokeWidth(1)
-            .color(this.color(this.appearance.line, $r('app.color.qh_form_line')))
-            .margin({ top: QhSpacing.xxs })
-        }
+        .alignItems(VerticalAlign.Center)
 
         if (this.snapshot.items.length === 0) {
-          this.emptyContent()
+          Column()
+            .width('100%')
+            .layoutWeight(1)
+            .onClick(() => {
+              this.openToday();
+            })
+            .hitTestBehavior(HitTestMode.BLOCK_HIERARCHY)
         } else {
           List() {
-          ForEach(this.snapshot.items, (item: TaskFormItem) => {
+            ForEach(this.snapshot.items, (item: TaskFormItem) => {
               ListItem() {
                 this.taskRow(item)
               }
-            }, (item: TaskFormItem) => item.key)
+            }, (item: TaskFormItem) =>
+              `${item.key}|${item.title}|${item.meta}|${item.overdue}`)
           }
           .width('100%')
           .layoutWeight(1)
           .scrollBar(BarState.Off)
           .edgeEffect(EdgeEffect.Spring)
-          .hitTestBehavior(HitTestMode.None)
         }
       }
       .width('100%')

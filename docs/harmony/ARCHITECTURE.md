@@ -32,7 +32,7 @@
 - S3 兼容对象存储支持 SigV4 和 ETag 条件写入；思源支持主动同步插件任务。两个来源的口令由 Asset Store 按账号与端点分开保存。
 - Android 兼容 JSON 备份导出、系统文档选择器、校验确认和事务合并恢复；
 - 导入只补缺失 ID、引用校正、dirty/outbox 标记和提醒重排。
-- Form Kit 今日任务桌面卡片、2×2/4×4 布局、独立深链队列和本地刷新编排。
+- Form Kit 今日任务卡片（2×2/4×4）、周历卡片（4×4 五列）、独立深链队列和本地刷新编排。
 
 后台同步详细约束见 `WORK_SCHEDULER.md`。外部日历详细设计见
 `EXTERNAL_CALENDAR.md`，分享与备份见 `SHARE_BACKUP.md`。
@@ -86,9 +86,11 @@ Form Kit 约束见 `FORM_KIT.md`。
 | `entry/src/main/ets/data/FormLaunchIntents.ets` | 卡片深链解析和独立待处理队列 |
 | `entry/src/main/ets/entryformability/EntryFormAbility.ets` | FormExtensionAbility 生命周期和卡片数据刷新 |
 | `entry/src/main/ets/forms/TaskFormProjection.ets` | 卡片投影、布局上限、快照编解码和账号范围 |
+| `entry/src/main/ets/forms/WeekFormProjection.ets` | 今天起五列周历投影、日期文案和快照编解码 |
 | `entry/src/main/ets/forms/TaskFormData.ets` | 当前账号下的本地卡片快照读取 |
-| `entry/src/main/ets/forms/TaskFormPublisher.ets` | 应用进程中的已发布卡片串行刷新 |
+| `entry/src/main/ets/forms/TaskFormPublisher.ets` | 应用进程中的今日/周历卡片串行刷新 |
 | `entry/src/main/ets/widgets/TodayTasksCard.ets` | 2×2/4×4 只读 ArkTS 卡片布局 |
+| `entry/src/main/ets/widgets/WeekTasksCard.ets` | 4×4 五列只读周历卡片布局 |
 | `entry/src/main/ets/components/` | 自有 `Qh*`、任务、日历和矩阵组件 |
 | `entry/src/main/ets/theme/` | 共享设计 token 的鸿蒙语义映射 |
 | `entry/src/test/` | Hypium 纯逻辑测试 |
@@ -326,7 +328,7 @@ matrix` 页面子集重建任务。截图实例为：
 Hypium 共 173 个用例，覆盖任务、重复、日历矩阵、六视图投影、时间轴/列表/年数据、
 快速录入解析、JSON 编解码、编辑器签名/日期 pill、49 图标目录/语义映射和
 共享行为向量、提醒计划/动作、外部日历 DTO/窗口/去重/错误映射和任务统计隔离。
-Form Kit 新增投影、未来回退、空态、重复实例、尺寸、账号快照和深链参数测试。
+Form Kit 新增今日/周历投影、未来回退、空态、重复实例、尺寸、账号快照和深链参数测试。
 后台同步新增注册/取消决策、周期下限、联网条件、无会话退出、401、单次失败、
 进程内互斥和 dirty 落库绑定一致性测试。
 详细结果见 `PARITY_FIX.md`、`TASKS.md`、`CALENDAR_MATRIX.md`。
@@ -343,6 +345,8 @@ Form Kit 新增投影、未来回退、空态、重复实例、尺寸、账号�
 - 外部 CalDAV 写入尚未接入。
 - Form Kit 的 30 分钟定时刷新、删除/改期设备回放、服务器双账号切换和设备重启
   恢复仍需补测；当前只标记代码、构建、Hypium 和有限设备路径通过。
+- 新增「清辉周历」尚未在桌面实际挂载，五列布局、`+N`、日期/空白区深链和右下
+  加号仍需在 HDC 可用后补设备验收。
 - 系统分享面板把第三方应用放在“全部 → 全部分享方式”，首屏不会直接展示；
 - 其他应用的富 HTML 分享记录仍需抽样验收。
 - 周时间轴窄列仍会按行数截断长标题，重叠任务暂不并排分栏。
@@ -413,6 +417,6 @@ v1 至 v4 升级和已提交加列时的迁移重试。
 
 编辑保存、搜索范围、月历、矩阵、看板和短菜单切换 ArkUI 结构。日、三日和周时间网格用同一小时高度换算绘制、滚动位置、点击、拖动目标和当前时间线。分组调整只处理可移动区块，区块内部继续使用现有任务顺序。复杂筛选保持底部面板。系统 IME、权限、分享和桌面卡片宿主继续使用系统界面。
 
-Form Kit 由 `TaskFormData` 读取同一外观快照，`TaskFormPublisher` 在应用与系统色彩变化后请求刷新已发布卡片。`EntryFormAbility` 在系统刷新、尺寸和配置变化时读取持久化值。`TodayTasksCard` 只消费正文使用的颜色、圆角、间距和快速入口顺序。卡片本身的尺寸、裁剪和桌面行为由 Form Kit 与桌面宿主管理。
+Form Kit 由 `TaskFormData` 读取同一外观快照，`TaskFormPublisher` 在应用与系统色彩变化后请求刷新所有已发布的今日和周历卡片。`EntryFormAbility` 按 form 名在系统刷新、尺寸和配置变化时读取持久化值。`TodayTasksCard` 与 `WeekTasksCard` 只消费正文使用的颜色、圆角、间距和固定位置的快速入口。卡片本身的尺寸、裁剪和桌面行为由 Form Kit 与桌面宿主管理。
 
 页面与角色入口见[组件文档](COMPONENTS.md#全局外观-v2-生产入口)。设备、对照及验证范围见[本批证据](evidence/appearance-v2/README.md)。

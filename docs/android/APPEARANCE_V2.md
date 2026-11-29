@@ -54,7 +54,7 @@
 | `repeat` | `editor` | 编辑、录入日期面板 → 重复设置，`RepeatSettingsSheet`。验证周期、取消和返回 |
 | `confirm` | `editor` | 编辑 → 更多设置 → 删除，`QhAlertDialog` 并排/上下排列。验证取消后恢复编辑 |
 | `controls` | `controls` | 生产各组件分别继承自身页面；组合状态可在外观草稿的「控件状态」查看。单选、复选、开关、输入错误和进度有原生消费者 |
-| `widget` | `widget` | Android 桌面 → 清辉今日／清辉快速添加，`WidgetAppearance` 从 DataStore 计算内容。清辉今日可将快速入口放在列表前/后。宿主负责外框、尺寸、系统交互，API 31 起支持正文运行时圆角 |
+| `widget` | `widget` | Android 桌面 → 清辉今日／清辉周历／清辉快速添加，`WidgetAppearance` 从 DataStore 计算内容。今日加号固定右上，周历加号固定右下。宿主负责外框、尺寸、系统交互 |
 
 系统状态栏图标、手势区、键盘、权限、分享和文件选择框延续 Android 宿主绘制。页面不进 Compose 树的部分以独立系统方式检查。排序仅针对目录列出的界面区块，保留组内业务顺序、日期顺序、矩阵语义和原有只读操作。
 
@@ -73,7 +73,7 @@
 | `feedback`、`progress`、`empty` | `QhSnackbar`、`QhProgress`、`QhEmptyState`。撤销动作、加载及空态的原生内容 |
 | `date`、`time`、`event` | 月/年历日期、日期面板、时间轮、日历标记和时间轴日程 |
 | `quadrant`、`column` | `QhMatrixQuadrant` 与 `ProjectBoard`。圆角、组间距和组头，矩阵语义底色独立保留 |
-| `drawer`、`widget`、`line` | 主侧栏、两类 RemoteViews 正文、`QhHorizontalDivider` 与各列表缩进浅线 |
+| `drawer`、`widget`、`line` | 主侧栏、三块 RemoteViews 正文、`QhHorizontalDivider` 与各列表缩进浅线 |
 
 ## 布局规则对应
 

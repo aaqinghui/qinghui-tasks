@@ -9,7 +9,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.widget.RemoteViews
-import android.view.View
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskDatabase
 import com.qinghui.tasks.data.TaskEvents
@@ -55,7 +54,12 @@ class TodayTasksWidgetProvider : AppWidgetProvider() {
                 intent.getStringExtra(EXTRA_TASK_ID).orEmpty(),
                 intent.getStringExtra(EXTRA_OCCURRENCE_DATE).orEmpty(),
             )
-            TaskEvents.ACTION_TASKS_CHANGED, ACTION_REFRESH -> refreshAsync(context)
+            TaskEvents.ACTION_TASKS_CHANGED,
+            ACTION_REFRESH,
+            Intent.ACTION_DATE_CHANGED,
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED,
+            -> refreshAsync(context)
         }
     }
 
@@ -65,6 +69,7 @@ class TodayTasksWidgetProvider : AppWidgetProvider() {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(MainActivity.EXTRA_OPEN_TASK_ID, taskId)
             putExtra(MainActivity.EXTRA_OPEN_INSTANCE_DATE, occurrenceDate)
+            putExtra(MainActivity.EXTRA_OPEN_TASK_SOURCE, "today")
         }
         context.startActivity(intent)
     }
@@ -72,7 +77,7 @@ class TodayTasksWidgetProvider : AppWidgetProvider() {
     private fun toggleTask(context: Context, taskId: String, occurrenceDate: String) {
         if (taskId.isBlank()) return
         val pending = goAsync()
-        Thread {
+        WidgetRefreshExecutor.execute {
             try {
                 TaskDatabase(context).use { database ->
                     val task = database.byId(taskId) ?: return@use
@@ -93,23 +98,23 @@ class TodayTasksWidgetProvider : AppWidgetProvider() {
             } finally {
                 pending.finish()
             }
-        }.start()
+        }
     }
 
     private fun refreshAsync(context: Context) {
         val pending = goAsync()
-        Thread {
+        WidgetRefreshExecutor.execute {
             try {
                 val manager = AppWidgetManager.getInstance(context)
                 val ids = manager.getAppWidgetIds(ComponentName(context, TodayTasksWidgetProvider::class.java))
-                if (ids.isEmpty()) return@Thread
+                if (ids.isEmpty()) return@execute
                 val tasks = TaskDatabase(context).use { it.all() }
                 val appearance = WidgetAppearance.load(context)
                 ids.forEach { appWidgetId -> updateWidget(context, manager, appWidgetId, tasks, appearance) }
             } finally {
                 pending.finish()
             }
-        }.start()
+        }
     }
 
     private fun updateWidget(
@@ -122,22 +127,23 @@ class TodayTasksWidgetProvider : AppWidgetProvider() {
         val today = LocalDate.now()
         val snapshot = widgetTaskSnapshot(allTasks, today)
         val views = RemoteViews(context.packageName, R.layout.widget_today_tasks_scroll)
-        appearance.body(views, R.id.today_widget_root)
+        appearance.surface(
+            views,
+            R.id.today_widget_root,
+            R.drawable.widget_surface_background,
+        )
         appearance.text(views, R.id.today_widget_title, 17f)
         appearance.text(views, R.id.today_widget_count, 11f, secondary = true)
-        appearance.text(views, R.id.today_widget_empty, 13f, secondary = true)
-        appearance.text(views, R.id.today_widget_footer, 11f, action = true)
-        val quick = if (appearance.quickFirst) R.id.today_widget_add else R.id.today_widget_add_bottom
-        val hidden = if (appearance.quickFirst) R.id.today_widget_add_bottom else R.id.today_widget_add
-        views.setViewVisibility(quick, View.VISIBLE)
-        views.setViewVisibility(hidden, View.GONE)
-        appearance.action(views, quick)
+        appearance.actionIcon(views, R.id.today_widget_add, 28f)
         val openToday = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(MainActivity.EXTRA_OPEN_TODAY, true)
         }
         val openQuickAdd = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(MainActivity.EXTRA_OPEN_QUICK_ADD, true)
+            putExtra(MainActivity.EXTRA_OPEN_QUICK_ADD_TODAY, true)
+            putExtra(MainActivity.EXTRA_OPEN_QUICK_ADD_SOURCE, "today")
         }
         val openTodayPending = PendingIntent.getActivity(
             context,
@@ -152,19 +158,17 @@ class TodayTasksWidgetProvider : AppWidgetProvider() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val dateLabel = todayDisplay(today.toString())
-        views.setTextViewText(R.id.today_widget_title, if (snapshot.isUpcoming) "接下来" else dateLabel)
+        views.setTextViewText(R.id.today_widget_title, dateLabel)
         views.setTextViewText(
             R.id.today_widget_count,
             when {
-                snapshot.isUpcoming -> "${snapshot.tasks.size} 项安排"
+                snapshot.isUpcoming -> "接下来 ${snapshot.tasks.size} 项安排"
                 snapshot.tasks.isEmpty() -> "今天没有待办"
                 else -> "${snapshot.tasks.size} 项待办"
             },
         )
         views.setOnClickPendingIntent(R.id.today_widget_root, openTodayPending)
-        views.setOnClickPendingIntent(quick, openQuickAddPending)
-        views.setOnClickPendingIntent(R.id.today_widget_footer, openTodayPending)
-        views.setEmptyView(R.id.today_widget_list, R.id.today_widget_empty)
+        views.setOnClickPendingIntent(R.id.today_widget_add_hit, openQuickAddPending)
         val itemTemplate = PendingIntent.getBroadcast(
             context,
             appWidgetId * 100 + 7,
@@ -178,7 +182,6 @@ class TodayTasksWidgetProvider : AppWidgetProvider() {
             data = Uri.parse(toUri(Intent.URI_INTENT_SCHEME))
         }
         views.setRemoteAdapter(R.id.today_widget_list, adapterIntent)
-        views.setTextViewText(R.id.today_widget_footer, "打开清辉清单")
         manager.updateAppWidget(appWidgetId, views)
         manager.notifyAppWidgetViewDataChanged(appWidgetId, R.id.today_widget_list)
     }

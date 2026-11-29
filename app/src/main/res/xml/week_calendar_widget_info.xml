@@ -1,0 +1,11 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/week_calendar_widget_description"
+    android:initialLayout="@layout/widget_week_calendar"
+    android:minHeight="180dp"
+    android:minWidth="300dp"
+    android:previewLayout="@layout/widget_week_calendar"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellHeight="2"
+    android:targetCellWidth="4"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen" />

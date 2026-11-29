@@ -61,10 +61,29 @@
                 <action android:name="com.qinghui.tasks.action.WIDGET_ITEM" />
                 <action android:name="com.qinghui.tasks.action.WIDGET_TOGGLE_TASK" />
                 <action android:name="com.qinghui.tasks.action.WIDGET_REFRESH" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/today_tasks_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".WeekCalendarWidgetProvider"
+            android:exported="false"
+            android:label="@string/week_calendar_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.qinghui.tasks.action.TASKS_CHANGED" />
+                <action android:name="com.qinghui.tasks.action.WEEK_WIDGET_REFRESH" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/week_calendar_widget_info" />
         </receiver>
         <receiver
             android:name=".notifications.ReminderReceiver"

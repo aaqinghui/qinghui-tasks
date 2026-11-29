@@ -134,6 +134,10 @@ import {
   FormLaunchTarget
 } from '../data/FormLaunchIntents';
 import {
+  TASK_FORM_ACTION_CALENDAR,
+  TASK_FORM_SOURCE_WEEK_CALENDAR
+} from '../forms/TaskFormProjection';
+import {
   CalendarMonthProjectionCache,
   calendarMonthTasksOnDate,
   filterMatrixTasksByCategories,
@@ -914,12 +918,35 @@ struct Index {
     while (this.pathStack.size() > 0) {
       this.pathStack.pop(false);
     }
+    this.searchOpen = false;
+    this.searchQuery = '';
+    this.contextFilterOpen = false;
+    this.boardOverlayOpen = false;
+    this.settingsForm = '';
+    this.quickActionTask = undefined;
+    this.externalDetail = undefined;
+    this.calendarPlanningOpen = false;
     this.drawerOpen = false;
     this.headerMenuOpen = false;
-    this.activeSection = MainSection.tasks;
-    this.selectView(TaskView.todayView()).catch(() => {
-      this.showSnackbar('任务加载失败，请重试。', '');
-    });
+    if (target.action === TASK_FORM_ACTION_CALENDAR) {
+      const date = target.date.length > 0 ? target.date : todayIso();
+      this.activeSection = MainSection.calendar;
+      this.anchorCalendarDate(date);
+      this.changeCalendarView(target.date.length > 0 ? CalendarViewMode.day : CalendarViewMode.week);
+      return;
+    }
+    const fromWeek = target.source === TASK_FORM_SOURCE_WEEK_CALENDAR;
+    if (fromWeek) {
+      const date = isValidIsoDate(target.date) ? target.date : todayIso();
+      this.activeSection = MainSection.calendar;
+      this.anchorCalendarDate(date);
+      this.changeCalendarView(CalendarViewMode.week);
+    } else {
+      this.activeSection = MainSection.tasks;
+      this.selectView(TaskView.todayView()).catch(() => {
+        this.showSnackbar('任务加载失败，请重试。', '');
+      });
+    }
     if (target.action === 'task' && target.taskId.length > 0) {
       this.openEditorById(target.taskKey());
     } else if (target.action === 'quick_add') {

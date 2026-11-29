@@ -5,6 +5,8 @@ import {
   buildTaskFormSnapshot,
   decodeTaskFormSnapshot,
   isTaskFormSnapshotForAccount,
+  taskFormDateLabel,
+  taskFormMeta,
   TASK_FORM_ACCOUNT_LOCAL,
   TASK_FORM_DIMENSION_2X2,
   TASK_FORM_DIMENSION_4X4,
@@ -65,7 +67,7 @@ export default function taskFormProjectionTest() {
         TASK_FORM_DIMENSION_4X4
       );
       expect(snapshot.mode).assertEqual('today');
-      expect(snapshot.title).assertEqual('今天');
+      expect(snapshot.title).assertEqual('11月17日 星期二');
       expect(snapshot.countLabel).assertEqual('3 项待办');
       expect(snapshot.items[0].taskId).assertEqual('overdue');
       expect(snapshot.items[1].taskId).assertEqual('today-anytime');
@@ -84,8 +86,8 @@ export default function taskFormProjectionTest() {
         TASK_FORM_DIMENSION_4X4
       );
       expect(snapshot.mode).assertEqual('upcoming');
-      expect(snapshot.title).assertEqual('接下来');
-      expect(snapshot.countLabel).assertEqual('2 项安排');
+      expect(snapshot.title).assertEqual('11月17日 星期二');
+      expect(snapshot.countLabel).assertEqual('接下来 2 项安排');
       expect(snapshot.items[0].taskId).assertEqual('first');
       expect(snapshot.items[1].taskId).assertEqual('later');
     });
@@ -93,6 +95,7 @@ export default function taskFormProjectionTest() {
     it('showsExplicitEmptyState', 0, () => {
       const snapshot = buildTaskFormSnapshot([], TODAY);
       expect(snapshot.mode).assertEqual('empty');
+      expect(snapshot.title).assertEqual('11月17日 星期二');
       expect(snapshot.countLabel).assertEqual('今天没有待办');
       expect(snapshot.emptyTitle).assertEqual('今天没有待办');
       expect(snapshot.emptyBody.indexOf('轻触') >= 0).assertTrue();
@@ -220,6 +223,18 @@ export default function taskFormProjectionTest() {
       expect(snapshot.items[0].meta).assertEqual('逾期 · 11月16日 08:00');
       expect(snapshot.items[1].meta).assertEqual('今天');
       expect(snapshot.items[2].meta).assertEqual('今天 09:05');
+    });
+
+    it('marksCrossDayTaskAsInProgress', 0, () => {
+      const item = task('cross', '跨日任务', '2026-11-16');
+      item.endDate = '2026-11-18';
+      expect(taskFormMeta(item, TODAY)).assertEqual('进行中 · 至 11月18日');
+    });
+
+    it('formatsHeaderDateWithChineseWeekday', 0, () => {
+      expect(taskFormDateLabel('2026-11-29')).assertEqual('11月29日 星期日');
+      expect(taskFormDateLabel('2026-12-01')).assertEqual('12月1日 星期二');
+      expect(taskFormDateLabel('bad')).assertEqual('今天');
     });
 
     it('keepsAccountSnapshotsIsolated', 0, () => {

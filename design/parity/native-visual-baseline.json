@@ -14,9 +14,6 @@
     },
     "harmony/entry/src/main/ets/components/QhChecklistSheet.ets": {
       "TextInput": 1
-    },
-    "harmony/entry/src/main/ets/widgets/TodayTasksCard.ets": {
-      "Image": 1
     }
   }
 }

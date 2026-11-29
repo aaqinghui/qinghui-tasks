@@ -17,13 +17,14 @@ class QuickAddWidgetProvider : AppWidgetProvider() {
         }
         if (ids.isEmpty()) return
         val pending = goAsync()
-        Thread {
+        WidgetRefreshExecutor.execute {
             try {
                 val style = WidgetAppearance.load(context)
                 ids.forEach { appWidgetId ->
                     val openQuickAdd = Intent(context, MainActivity::class.java).apply {
                         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
                         putExtra(MainActivity.EXTRA_OPEN_QUICK_ADD, true)
+                        putExtra(MainActivity.EXTRA_OPEN_QUICK_ADD_TODAY, true)
                     }
                     val pendingIntent = PendingIntent.getActivity(
                         context,
@@ -32,7 +33,11 @@ class QuickAddWidgetProvider : AppWidgetProvider() {
                         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                     )
                     val views = RemoteViews(context.packageName, R.layout.widget_quick_add).apply {
-                        style.body(this, R.id.quick_add_widget_root)
+                        style.surface(
+                            this,
+                            R.id.quick_add_widget_root,
+                            R.drawable.widget_surface_background,
+                        )
                         style.action(this, R.id.quick_add_widget_icon)
                         style.text(this, R.id.quick_add_widget_title, 14f)
                         style.text(this, R.id.quick_add_widget_subtitle, 12f, secondary = true)
@@ -43,6 +48,6 @@ class QuickAddWidgetProvider : AppWidgetProvider() {
             } finally {
                 pending.finish()
             }
-        }.start()
+        }
     }
 }

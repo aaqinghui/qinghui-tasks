@@ -1,0 +1,675 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/week_widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_surface_background"
+    android:clipToOutline="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:baselineAligned="false"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:id="@+id/week_day_header_0"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/week_day_label_0"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:text="今天"
+                    android:textColor="@color/qh_platform_muted_strong"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/week_day_date_0"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:text="29"
+                    android:textColor="@color/qh_platform_ink"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="@color/qh_platform_line" />
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1">
+
+                <include
+                    layout="@layout/widget_week_grid_rows"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/week_task_card_0_0"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:layout_margin="1dp"
+                        android:background="@drawable/widget_week_task_background"
+                        android:ellipsize="end"
+                        android:gravity="start|top"
+                        android:maxLines="3"
+                        android:padding="4dp"
+                        android:textColor="@color/qh_platform_ink"
+                        android:textSize="11sp"
+                        android:visibility="gone" />
+                    <TextView
+                        android:id="@+id/week_task_card_0_1"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:layout_margin="1dp"
+                        android:background="@drawable/widget_week_task_background"
+                        android:ellipsize="end"
+                        android:gravity="start|top"
+                        android:maxLines="3"
+                        android:padding="4dp"
+                        android:textColor="@color/qh_platform_ink"
+                        android:textSize="11sp"
+                        android:visibility="gone" />
+                    <TextView
+                        android:id="@+id/week_task_card_0_2"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:layout_margin="1dp"
+                        android:background="@drawable/widget_week_task_background"
+                        android:ellipsize="end"
+                        android:gravity="start|top"
+                        android:maxLines="2"
+                        android:padding="4dp"
+                        android:textColor="@color/qh_platform_ink"
+                        android:textSize="10sp"
+                        android:visibility="gone" />
+                    <TextView
+                        android:id="@+id/week_task_card_0_3"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:layout_margin="1dp"
+                        android:background="@drawable/widget_week_task_background"
+                        android:ellipsize="end"
+                        android:gravity="start|top"
+                        android:maxLines="2"
+                        android:padding="4dp"
+                        android:textColor="@color/qh_platform_ink"
+                        android:textSize="10sp"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <FrameLayout
+                    android:layout_width="1dp"
+                    android:layout_height="match_parent"
+                    android:layout_gravity="end"
+                    android:background="@color/qh_platform_line" />
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/week_day_more_0"
+                android:layout_width="match_parent"
+                android:layout_height="12dp"
+                android:gravity="center"
+                android:maxLines="1"
+                android:textColor="@color/qh_platform_muted_strong"
+                android:textSize="9sp"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:id="@+id/week_day_header_1"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/week_day_label_1"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:text="周一"
+                    android:textColor="@color/qh_platform_muted_strong"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/week_day_date_1"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:text="30"
+                    android:textColor="@color/qh_platform_ink"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="@color/qh_platform_line" />
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1">
+
+                <include
+                    layout="@layout/widget_week_grid_rows"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/week_task_card_1_0"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:layout_margin="1dp"
+                        android:background="@drawable/widget_week_task_background"
+                        android:ellipsize="end"
+                        android:gravity="start|top"
+                        android:maxLines="3"
+                        android:padding="4dp"
+                        android:textColor="@color/qh_platform_ink"
+                        android:textSize="11sp"
+                        android:visibility="gone" />
+                    <TextView
+                        android:id="@+id/week_task_card_1_1"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:layout_margin="1dp"
+                        android:background="@drawable/widget_week_task_background"
+                        android:ellipsize="end"
+                        android:gravity="start|top"
+                        android:maxLines="3"
+                        android:padding="4dp"
+                        android:textColor="@color/qh_platform_ink"
+                        android:textSize="11sp"
+                        android:visibility="gone" />
+                    <TextView
+                        android:id="@+id/week_task_card_1_2"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:layout_margin="1dp"
+                        android:background="@drawable/widget_week_task_background"
+                        android:ellipsize="end"
+                        android:gravity="start|top"
+                        android:maxLines="2"
+                        android:padding="4dp"
+                        android:textColor="@color/qh_platform_ink"
+                        android:textSize="10sp"
+                        android:visibility="gone" />
+                    <TextView
+                        android:id="@+id/week_task_card_1_3"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:layout_margin="1dp"
+                        android:background="@drawable/widget_week_task_background"
+                        android:ellipsize="end"
+                        android:gravity="start|top"
+                        android:maxLines="2"
+                        android:padding="4dp"
+                        android:textColor="@color/qh_platform_ink"
+                        android:textSize="10sp"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <FrameLayout
+                    android:layout_width="1dp"
+                    android:layout_height="match_parent"
+                    android:layout_gravity="end"
+                    android:background="@color/qh_platform_line" />
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/week_day_more_1"
+                android:layout_width="match_parent"
+                android:layout_height="12dp"
+                android:gravity="center"
+                android:maxLines="1"
+                android:textColor="@color/qh_platform_muted_strong"
+                android:textSize="9sp"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:id="@+id/week_day_header_2"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/week_day_label_2"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:text="周二"
+                    android:textColor="@color/qh_platform_muted_strong"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/week_day_date_2"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:text="12/1"
+                    android:textColor="@color/qh_platform_ink"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="@color/qh_platform_line" />
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1">
+
+                <include
+                    layout="@layout/widget_week_grid_rows"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/week_task_card_2_0"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:layout_margin="1dp"
+                        android:background="@drawable/widget_week_task_background"
+                        android:ellipsize="end"
+                        android:gravity="start|top"
+                        android:maxLines="3"
+                        android:padding="4dp"
+                        android:textColor="@color/qh_platform_ink"
+                        android:textSize="11sp"
+                        android:visibility="gone" />
+                    <TextView
+                        android:id="@+id/week_task_card_2_1"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:layout_margin="1dp"
+                        android:background="@drawable/widget_week_task_background"
+                        android:ellipsize="end"
+                        android:gravity="start|top"
+                        android:maxLines="3"
+                        android:padding="4dp"
+                        android:textColor="@color/qh_platform_ink"
+                        android:textSize="11sp"
+                        android:visibility="gone" />
+                    <TextView
+                        android:id="@+id/week_task_card_2_2"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:layout_margin="1dp"
+                        android:background="@drawable/widget_week_task_background"
+                        android:ellipsize="end"
+                        android:gravity="start|top"
+                        android:maxLines="2"
+                        android:padding="4dp"
+                        android:textColor="@color/qh_platform_ink"
+                        android:textSize="10sp"
+                        android:visibility="gone" />
+                    <TextView
+                        android:id="@+id/week_task_card_2_3"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:layout_margin="1dp"
+                        android:background="@drawable/widget_week_task_background"
+                        android:ellipsize="end"
+                        android:gravity="start|top"
+                        android:maxLines="2"
+                        android:padding="4dp"
+                        android:textColor="@color/qh_platform_ink"
+                        android:textSize="10sp"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <FrameLayout
+                    android:layout_width="1dp"
+                    android:layout_height="match_parent"
+                    android:layout_gravity="end"
+                    android:background="@color/qh_platform_line" />
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/week_day_more_2"
+                android:layout_width="match_parent"
+                android:layout_height="12dp"
+                android:gravity="center"
+                android:maxLines="1"
+                android:textColor="@color/qh_platform_muted_strong"
+                android:textSize="9sp"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:id="@+id/week_day_header_3"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/week_day_label_3"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:text="周三"
+                    android:textColor="@color/qh_platform_muted_strong"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/week_day_date_3"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:text="2"
+                    android:textColor="@color/qh_platform_ink"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="@color/qh_platform_line" />
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1">
+
+                <include
+                    layout="@layout/widget_week_grid_rows"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/week_task_card_3_0"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:layout_margin="1dp"
+                        android:background="@drawable/widget_week_task_background"
+                        android:ellipsize="end"
+                        android:gravity="start|top"
+                        android:maxLines="3"
+                        android:padding="4dp"
+                        android:textColor="@color/qh_platform_ink"
+                        android:textSize="11sp"
+                        android:visibility="gone" />
+                    <TextView
+                        android:id="@+id/week_task_card_3_1"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:layout_margin="1dp"
+                        android:background="@drawable/widget_week_task_background"
+                        android:ellipsize="end"
+                        android:gravity="start|top"
+                        android:maxLines="3"
+                        android:padding="4dp"
+                        android:textColor="@color/qh_platform_ink"
+                        android:textSize="11sp"
+                        android:visibility="gone" />
+                    <TextView
+                        android:id="@+id/week_task_card_3_2"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:layout_margin="1dp"
+                        android:background="@drawable/widget_week_task_background"
+                        android:ellipsize="end"
+                        android:gravity="start|top"
+                        android:maxLines="2"
+                        android:padding="4dp"
+                        android:textColor="@color/qh_platform_ink"
+                        android:textSize="10sp"
+                        android:visibility="gone" />
+                    <TextView
+                        android:id="@+id/week_task_card_3_3"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:layout_margin="1dp"
+                        android:background="@drawable/widget_week_task_background"
+                        android:ellipsize="end"
+                        android:gravity="start|top"
+                        android:maxLines="2"
+                        android:padding="4dp"
+                        android:textColor="@color/qh_platform_ink"
+                        android:textSize="10sp"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <FrameLayout
+                    android:layout_width="1dp"
+                    android:layout_height="match_parent"
+                    android:layout_gravity="end"
+                    android:background="@color/qh_platform_line" />
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/week_day_more_3"
+                android:layout_width="match_parent"
+                android:layout_height="12dp"
+                android:gravity="center"
+                android:maxLines="1"
+                android:textColor="@color/qh_platform_muted_strong"
+                android:textSize="9sp"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:id="@+id/week_day_header_4"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/week_day_label_4"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:text="周四"
+                    android:textColor="@color/qh_platform_muted_strong"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/week_day_date_4"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:text="3"
+                    android:textColor="@color/qh_platform_ink"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="@color/qh_platform_line" />
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1">
+
+                <include
+                    layout="@layout/widget_week_grid_rows"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/week_task_card_4_0"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:layout_margin="1dp"
+                        android:background="@drawable/widget_week_task_background"
+                        android:ellipsize="end"
+                        android:gravity="start|top"
+                        android:maxLines="3"
+                        android:padding="4dp"
+                        android:textColor="@color/qh_platform_ink"
+                        android:textSize="11sp"
+                        android:visibility="gone" />
+                    <TextView
+                        android:id="@+id/week_task_card_4_1"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:layout_margin="1dp"
+                        android:background="@drawable/widget_week_task_background"
+                        android:ellipsize="end"
+                        android:gravity="start|top"
+                        android:maxLines="3"
+                        android:padding="4dp"
+                        android:textColor="@color/qh_platform_ink"
+                        android:textSize="11sp"
+                        android:visibility="gone" />
+                    <TextView
+                        android:id="@+id/week_task_card_4_2"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:layout_margin="1dp"
+                        android:background="@drawable/widget_week_task_background"
+                        android:ellipsize="end"
+                        android:gravity="start|top"
+                        android:maxLines="2"
+                        android:padding="4dp"
+                        android:textColor="@color/qh_platform_ink"
+                        android:textSize="10sp"
+                        android:visibility="gone" />
+                    <TextView
+                        android:id="@+id/week_task_card_4_3"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:layout_margin="1dp"
+                        android:background="@drawable/widget_week_task_background"
+                        android:ellipsize="end"
+                        android:gravity="start|top"
+                        android:maxLines="2"
+                        android:padding="4dp"
+                        android:textColor="@color/qh_platform_ink"
+                        android:textSize="10sp"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <FrameLayout
+                    android:layout_width="1dp"
+                    android:layout_height="match_parent"
+                    android:layout_gravity="end"
+                    android:background="@color/qh_platform_line" />
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/week_day_more_4"
+                android:layout_width="match_parent"
+                android:layout_height="12dp"
+                android:gravity="center"
+                android:maxLines="1"
+                android:textColor="@color/qh_platform_muted_strong"
+                android:textSize="9sp"
+                android:visibility="gone" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <FrameLayout
+        android:id="@+id/week_widget_add_hit"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_gravity="bottom|end"
+        android:layout_margin="8dp"
+        android:contentDescription="添加任务">
+
+        <ImageView
+            android:id="@+id/week_widget_add"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_gravity="center"
+            android:scaleType="fitCenter" />
+    </FrameLayout>
+</FrameLayout>

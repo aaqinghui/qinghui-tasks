@@ -57,6 +57,7 @@
     "widget": {"presentation": "systemWidget", "android": ["main/AndroidManifest.xml", ".TodayTasksWidgetProvider"], "harmony": ["../resources/base/profile/form_config.json", "./ets/widgets/TodayTasksCard.ets"]}
   },
   "additional": {
+    "weekWidget": {"presentation": "systemWidget", "android": ["main/AndroidManifest.xml", ".WeekCalendarWidgetProvider"], "harmony": ["../resources/base/profile/form_config.json", "week_calendar"]},
     "externalEvent": {"presentation": "readDialog", "android": ["main/java/com/qinghui/tasks/ExternalCalendarPageHost.kt", "ExternalEventDetailDialog"], "harmony": ["pages/Index.ets", "QhExternalEventDialog"]},
     "subscriptionCreate": {"presentation": "formDialog", "android": ["main/java/com/qinghui/tasks/ExternalCalendarScreen.kt", "AddExternalCalendarDialog"], "harmony": ["pages/ExternalCalendarPage.ets", "ExternalCalendarCreateDialog"]},
     "tags": {"presentation": "choiceDialog", "android": ["main/java/com/qinghui/tasks/QhTaskEditor.kt", "QhTaskEditorTagDialog"], "harmony": ["pages/TaskEditorPage.ets", "QhProjectTagsDialog"]},

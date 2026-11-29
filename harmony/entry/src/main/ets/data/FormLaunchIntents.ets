@@ -2,6 +2,7 @@ import { Want } from '@kit.AbilityKit';
 import { isValidIsoDate } from './RepeatProjection';
 import { publishFormLaunch } from './TaskChangeBus';
 import {
+  TASK_FORM_ACTION_CALENDAR,
   TASK_FORM_ACTION_QUICK_ADD,
   TASK_FORM_ACTION_TASK,
   TASK_FORM_ACTION_TODAY,
@@ -17,6 +18,7 @@ export const FORM_TASK_ID_PARAMETER: string = TASK_FORM_PARAM_TASK_ID;
 export const FORM_OCCURRENCE_DATE_PARAMETER: string = TASK_FORM_PARAM_OCCURRENCE_DATE;
 export const FORM_SOURCE_PARAMETER: string = TASK_FORM_PARAM_SOURCE;
 export const FORM_SOURCE_TODAY_TASKS: string = TASK_FORM_SOURCE_TODAY_TASKS;
+export const FORM_DATE_PARAMETER: string = 'qh_form_date';
 
 const MAX_PENDING_FORM_LAUNCHES: number = 20;
 
@@ -24,11 +26,21 @@ export class FormLaunchTarget {
   action: string;
   taskId: string;
   occurrenceDate: string;
+  date: string;
+  source: string;
 
-  constructor(action: string, taskId: string = '', occurrenceDate: string = '') {
+  constructor(
+    action: string,
+    taskId: string = '',
+    occurrenceDate: string = '',
+    date: string = '',
+    source: string = ''
+  ) {
     this.action = action;
     this.taskId = taskId;
     this.occurrenceDate = occurrenceDate;
+    this.date = date;
+    this.source = source;
   }
 
   taskKey(): string {
@@ -53,8 +65,16 @@ export function formLaunchTargetFromParameters(
   parameters: Record<string, Object> | undefined
 ): FormLaunchTarget | undefined {
   const action = parameterString(parameters, FORM_ACTION_PARAMETER);
+  const source = parameterString(parameters, FORM_SOURCE_PARAMETER);
   if (action === TASK_FORM_ACTION_TODAY || action === TASK_FORM_ACTION_QUICK_ADD) {
-    return new FormLaunchTarget(action);
+    return new FormLaunchTarget(action, '', '', '', source);
+  }
+  if (action === TASK_FORM_ACTION_CALENDAR) {
+    const date = parameterString(parameters, FORM_DATE_PARAMETER);
+    if (date.length > 0 && !isValidIsoDate(date)) {
+      return undefined;
+    }
+    return new FormLaunchTarget(action, '', '', date, source);
   }
   if (action !== TASK_FORM_ACTION_TASK) {
     return undefined;
@@ -67,7 +87,11 @@ export function formLaunchTargetFromParameters(
   if (occurrenceDate.length > 0 && !isValidIsoDate(occurrenceDate)) {
     return undefined;
   }
-  return new FormLaunchTarget(action, taskId, occurrenceDate);
+  const date = parameterString(parameters, FORM_DATE_PARAMETER);
+  if (date.length > 0 && !isValidIsoDate(date)) {
+    return undefined;
+  }
+  return new FormLaunchTarget(action, taskId, occurrenceDate, date, source);
 }
 
 export class FormLaunchIntents {

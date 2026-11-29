@@ -88,7 +88,7 @@ SDK 声明和生产入口，并按对应动作验收。
 | 设置 | `QhSettingsHome` + `QhSettingsSectionTitle` / `QhSettingsSurface` / `QhSettingsActionRow` | 两组入口固定读取共享 3 列决策；分区标题、入口名称、已完成模式文案和页面标题来自 `interaction/QhInteractionRules.ets` |
 | 设置 | `QhSettingsChoiceGrid` | 等宽单选网格；文本或前置色样，未选项透明，选中品牌浅底，36 可见高与 48 触控高 |
 | 验收 | `GalleryAbility` | 独立组件目录；无产品底栏/品牌 hero；组件、图标两种视图 |
-| 卡片 | `TodayTasksCard` | 2×2/4×4、只读任务行、标题/计数、空态、深链和系统深浅色 |
+| 卡片 | `TodayTasksCard` / `WeekTasksCard` | 今日 2×2/4×4，支持桌面完成；周历 4×4，只读。左上日期、右上/右下加号、五列日程、深链和系统深浅色 |
 
 ## 3. 关键结构
 
@@ -387,9 +387,13 @@ header 和任务体放在同一张 Surface 内，区段间距离为 12vp。
 | --- | --- |
 | `today-2x2-light` / `today-2x2-dark` | 2×2、逾期与今天、系统浅/深色 |
 | `today-4x4-light` / `today-4x4-dark` | 4×4、八项任务 |
-| `today-2x2-font200-light` | 大字体下保留标题、计数和一条完整任务 |
-| `upcoming-2x2-light` | 今天为空时回退“接下来” |
+| `today-2x2-font200-light` | 大字体下保留日期、计数和一条完整任务 |
+| `upcoming-2x2-light` | 今天为空时回退“接下来 N 项安排” |
 | `empty-2x2-light` | 完全空态 |
+
+`week_calendar` 于 2026-11-29 新增：今天起五列、每列 2–4 个任务槽、`+N` 溢出、
+重叠时间强调、右下加号，以及日期/空白区深链。当前只有源码、Hypium 和 debug HAP 构建记录；
+HDC 目标离线，桌面挂载与截图尚待补验。
 
 卡片只用资源颜色和共享间距/字号/圆角语义值；不引入第二套业务数据或品牌 token。
 
@@ -455,7 +459,7 @@ M7 证据目录为 `docs/harmony/evidence/tasks-meta/`，覆盖未来页浅色/�
 | `appearance`, `settings`, `drawer` | 「我的」与侧栏设置复用 `QhSettingsHome`。点外观直接进入 `AppearancePage`，显示模式、配色、字号当页生效。「页面与控件」与「主题规则」各自展开，草稿预览占满窗口，返回继续改同一份草稿。 | 真实路由与草稿接线 |
 | `sync`, `account`, `backup`, `conflict` | 从「我的」或侧栏设置点账号、同步与备份，`Index` 将表单叠在发起页上。`SyncSettingsPage` 使用 `QhFormHost` 的居中表单，思源地址与 Token 在同步表单内填写。清辉账号、S3 和冲突从同步打开后返回该表单。导入、退出和清除 S3 会在最上层确认。 | 最终宿主和返回接线 |
 | `external` | 设置 → 外部日历订阅，以及日历/搜索打开的只读详情。`ExternalCalendarPage` 排列状态和订阅列表，月历和搜索把日程交给 `Index` 的 `QhExternalEventDialog`。添加订阅使用 `QhFormHost`，详情使用 `QhContentDialog`。 | 订阅与只读详情接线 |
-| `controls`, `widget` | 控件状态由外观预览与各生产场景共同覆盖。`TodayTasksCard` 读取 Form Kit 绑定，今日正文、快速入口、主题颜色、圆角和间距由应用绘制。小尺寸卡片的快速入口随顺序出现在标题两侧。桌面外框和卡片宿主交互由系统提供。 | 控件接线、旧卡片绑定单测 |
+| `controls`, `widget`, `weekWidget` | 控件状态由外观预览与各生产场景共同覆盖。`TodayTasksCard` 与 `WeekTasksCard` 读取 Form Kit 绑定；日期、任务、加号、主题颜色、圆角和间距由应用绘制。今日加号固定右上；周历加号固定右下。桌面外框和卡片宿主交互由系统提供。 | 控件接线、旧卡片绑定单测 |
 
 | 角色 | 样式消费位置 |
 | --- | --- |

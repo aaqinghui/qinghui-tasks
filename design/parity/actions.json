@@ -33,7 +33,7 @@
       "harmony": ["QhMenu({"]
     }
   },
-  "sceneOnly": ["about", "agenda", "caldisplay", "calendar", "calmenu", "confirm", "controls", "drawer", "inbox", "matrix", "menu", "search", "settings", "settingsOptions", "shell", "siyuan", "today", "todaymenu", "upcoming", "widget", "workspaceResults", "year"],
+  "sceneOnly": ["about", "agenda", "caldisplay", "calendar", "calmenu", "confirm", "controls", "drawer", "inbox", "matrix", "menu", "search", "settings", "settingsOptions", "shell", "siyuan", "today", "todaymenu", "upcoming", "widget", "weekWidget", "workspaceResults", "year"],
   "actions": {
     "template.browse": {
       "label": "清单菜单 → 模板库",

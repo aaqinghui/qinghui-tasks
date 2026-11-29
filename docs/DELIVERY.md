@@ -10,6 +10,36 @@
 
 > 迁移前历史记录中的 `android`、`harmony` 分支名保留原样，只表示当时的构建来源。当前开发、构建和交付统一从 `main` 上对应提交完成，旧分支不再接收新功能。
 
+## 审查修正与桌面返回来源 · Android 1.8.1（55）与 HarmonyOS 0.3.18（23）
+
+| 平台 | 可安装文件 | SHA-256 |
+| --- | --- | --- |
+| Android 1.8.1（55），`com.qinghui.tasks.trial` | `<artifact-root>/android/artifacts/qinghui/1.8.1-55/清辉清单试用-1.8.1-55.apk` | `ca1568e38ac49e1552fb361ac6bd7e33b180c3088ca3865e78cf01214a57ed5b` |
+| HarmonyOS 0.3.18（23） debug 未签名 HAP | `<artifact-root>/harmonyos/artifacts/qinghui/0.3.18-23/清辉清单-鸿蒙-0.3.18-23-unsigned.hap` | `b1489a185c5ced85df2a195575ba8fa3ab5ba15b4e7a8944faacb0cfb607027c` |
+
+- Android 快速添加改为点击时解析“今天”；系统日期、时间或时区变化会刷新今日和周历卡片；三块卡片的刷新串行执行。
+- 今日与周历的加号分别回到今天任务页和周历，任务、日期和空白区入口先关闭设置、管理、归档、抽屉、搜索和编辑层，再进入实际来源。
+- 今日卡完成、跨日“进行中 · 至…”语义、`widget` 圆角 token、周历 2–4 槽/`+N`/重叠标记继续保留。
+- HarmonyOS 今日卡支持桌面完成，后台同步和配置变化后刷新已发布卡片；Form 名在进程重建后从运行中卡片恢复，周历节点随任务 key 更新。
+- `./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleTrial` 通过；JVM 单测 164/164，Lint 0 error。
+- 独立 API 36 模拟器 `emulator-5556` 复验：今日卡完成 `3 项待办 → 2 项待办`；今日加号进入“今天”并在返回后回到今天页；周历显示 4 项和 `+1`、09:00/09:30 重叠标红；周历加号返回周历，日期头进入 `11月30日` 日视图，任务卡打开对应编辑器。
+- 签名试用包 1.8.1（55）已覆盖安装并启动，系统 AppWidget 服务枚举到今日、周历和快速添加 Provider；未把 R8 包重新挂载到启动器桌面。
+- 证据截图在 `<artifact-root>/android/artifacts/qinghui/1.8.1-55/evidence/`。
+- HarmonyOS Hypium 341/341 通过，0.3.18（23）debug HAP 构建通过但未签名；HDC 目标仍全部离线，未做桌面挂载和真机验收。
+
+## 桌面卡片改版与清辉周历 · Android 1.8.0（54）
+
+| 平台 | 可安装文件 | SHA-256 |
+| --- | --- | --- |
+| Android 1.8.0（54），`com.qinghui.tasks.trial` | `<artifact-root>/android/artifacts/qinghui/1.8.0-54/清辉清单试用-1.8.0-54.apk` | `3a57e53fef086c439a347542abb4d94768a3bffbfb15649ed84d9563424bc566` |
+
+- 清辉今日移除整行添加、底部打开入口和居中空态说明；日期在左上，加号固定在右上，正文只保留任务列表。今天为空回退未来 7 天的上界同时修正。
+- 新增清辉周历 4×2 小组件：今天起连续五列；单列按 1/2/3/4 项自适应等高槽，超过 4 项显示 `+N`，重叠时间保留并标红。任务卡进入编辑器，日期头进入日视图，空白区进入周视图，右下加号进入今天的任务创建态。
+- Android 执行全量 JVM 单测、Debug 构建、Lint（0 error）和 R8 `assembleTrial`。Debug APK 的 `AppWidgetHost` 验证了今日/周历样式、桌面完成、加号打开今天、任务卡打开编辑器和日期头进入日视图。
+- 签名试用包已在独立 `emulator-5556` 覆盖安装，`versionName=1.8.0`、`versionCode=54`，今日与周历 Provider 均在系统 AppWidget 服务中注册；R8 包本身未重新挂载到启动器。
+- 证据截图在归档目录 `evidence/today-widget.png`、`week-widget.png` 和 `week-many-widget.png`；后者覆盖 4 项可见、`+1` 溢出和 09:00/09:30 重叠。
+- HarmonyOS 同步完成今日卡片改版、`week_calendar` Form Kit、五列布局、日期/空白区深链和两级刷新发布器；Hypium 与 debug HAP 构建通过。HDC 目标全部离线，本轮没有生成签名 HAP，也没有桌面挂载、截图或真机验收。
+
 ## 下拉同步延迟、流畅度与共享规格 · 1.7.20（53）与 0.3.17（22）
 
 | 平台 | 可安装文件 | SHA-256 |

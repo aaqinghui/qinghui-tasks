@@ -130,9 +130,25 @@ class MainActivity : ComponentActivity() {
         private set
     var pendingOccurrenceDate by mutableStateOf("")
         private set
+    var pendingTaskSource by mutableStateOf("")
+        private set
+    var pendingTaskDate by mutableStateOf("")
+        private set
+    var pendingCalendar by mutableStateOf(false)
+        private set
+    var pendingCalendarDate by mutableStateOf("")
+        private set
+    var pendingToday by mutableStateOf(false)
+        private set
     var pendingQuickAdd by mutableStateOf(false)
         private set
     var pendingQuickAddTitle by mutableStateOf("")
+        private set
+    var pendingQuickAddDate by mutableStateOf("")
+        private set
+    var pendingQuickAddToday by mutableStateOf(false)
+        private set
+    var pendingQuickAddSource by mutableStateOf("")
         private set
     var resumeVersion by mutableStateOf(0)
         private set
@@ -174,16 +190,53 @@ class MainActivity : ComponentActivity() {
     fun clearPendingTaskOpen() {
         pendingTaskId = null
         pendingOccurrenceDate = ""
+        pendingTaskSource = ""
+        pendingTaskDate = ""
+        clearIntentExtras(
+            EXTRA_OPEN_TASK_ID,
+            EXTRA_OPEN_INSTANCE_DATE,
+            EXTRA_OPEN_TASK_SOURCE,
+            EXTRA_OPEN_TASK_DATE,
+        )
+    }
+
+    fun clearPendingCalendarOpen() {
+        pendingCalendar = false
+        pendingCalendarDate = ""
+        clearIntentExtras(EXTRA_OPEN_CALENDAR, EXTRA_OPEN_CALENDAR_DATE)
+    }
+
+    fun clearPendingTodayOpen() {
+        pendingToday = false
+        clearIntentExtras(EXTRA_OPEN_TODAY)
     }
 
     fun clearPendingQuickAdd() {
         pendingQuickAdd = false
         pendingQuickAddTitle = ""
+        pendingQuickAddDate = ""
+        pendingQuickAddToday = false
+        pendingQuickAddSource = ""
+        clearIntentExtras(
+            EXTRA_OPEN_QUICK_ADD,
+            EXTRA_OPEN_QUICK_ADD_DATE,
+            EXTRA_OPEN_QUICK_ADD_TODAY,
+            EXTRA_OPEN_QUICK_ADD_SOURCE,
+        )
+    }
+
+    private fun clearIntentExtras(vararg keys: String) {
+        keys.forEach { intent?.removeExtra(it) }
     }
 
     private fun updatePendingTask(intent: Intent?) {
         pendingTaskId = intent?.getStringExtra(EXTRA_OPEN_TASK_ID)
         pendingOccurrenceDate = intent?.getStringExtra(EXTRA_OPEN_INSTANCE_DATE).orEmpty()
+        pendingTaskSource = intent?.getStringExtra(EXTRA_OPEN_TASK_SOURCE).orEmpty()
+        pendingTaskDate = intent?.getStringExtra(EXTRA_OPEN_TASK_DATE).orEmpty()
+        pendingCalendar = intent?.getBooleanExtra(EXTRA_OPEN_CALENDAR, false) == true
+        pendingCalendarDate = intent?.getStringExtra(EXTRA_OPEN_CALENDAR_DATE).orEmpty()
+        pendingToday = intent?.getBooleanExtra(EXTRA_OPEN_TODAY, false) == true
         val sharedText = when (intent?.action) {
             Intent.ACTION_SEND -> intent.getCharSequenceExtra(Intent.EXTRA_TEXT)
             Intent.ACTION_PROCESS_TEXT -> intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)
@@ -191,6 +244,9 @@ class MainActivity : ComponentActivity() {
         }?.toString()?.trim()?.take(300).orEmpty()
         pendingQuickAddTitle = sharedText
         pendingQuickAdd = intent?.getBooleanExtra(EXTRA_OPEN_QUICK_ADD, false) == true || sharedText.isNotBlank()
+        pendingQuickAddDate = intent?.getStringExtra(EXTRA_OPEN_QUICK_ADD_DATE).orEmpty()
+        pendingQuickAddToday = intent?.getBooleanExtra(EXTRA_OPEN_QUICK_ADD_TODAY, false) == true
+        pendingQuickAddSource = intent?.getStringExtra(EXTRA_OPEN_QUICK_ADD_SOURCE).orEmpty()
     }
 
     companion object {
@@ -198,7 +254,15 @@ class MainActivity : ComponentActivity() {
         const val ACTION_REMOTE_SYNC_COMPLETED = "com.qinghui.tasks.action.REMOTE_SYNC_COMPLETED"
         const val EXTRA_OPEN_TASK_ID = "open_task_id"
         const val EXTRA_OPEN_INSTANCE_DATE = "open_instance_date"
+        const val EXTRA_OPEN_TASK_SOURCE = "open_task_source"
+        const val EXTRA_OPEN_TASK_DATE = "open_task_date"
         const val EXTRA_OPEN_QUICK_ADD = "open_quick_add"
+        const val EXTRA_OPEN_QUICK_ADD_DATE = "open_quick_add_date"
+        const val EXTRA_OPEN_QUICK_ADD_TODAY = "open_quick_add_today"
+        const val EXTRA_OPEN_QUICK_ADD_SOURCE = "open_quick_add_source"
+        const val EXTRA_OPEN_CALENDAR = "open_calendar"
+        const val EXTRA_OPEN_CALENDAR_DATE = "open_calendar_date"
+        const val EXTRA_OPEN_TODAY = "open_today"
     }
 }
 
@@ -346,19 +410,125 @@ private fun QinghuiApp(
     var calendarTagId by rememberSaveable { mutableStateOf(initialUiState.calendarTagId) }
     var pendingTaskActionIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var bulkTaskActionInFlight by remember { mutableStateOf(false) }
+    suspend fun refresh() {
+        val generation = TaskWorkspace.generation.value
+        val data = repository.loadScreenData(projectStore, kanbanStatusStore)
+        if (TaskWorkspace.generation.value != generation) return
+        tasks = data.tasks
+        conflictTasks = data.conflicts
+        categories = categoryStore.active()
+        projects = data.projects
+        projectsLoaded = true
+        kanbanStatuses = data.kanbanStatuses
+        projectFolders = projectFolderStore.all()
+        savedFilters = taskFilterStore.all()
+        hiddenFilterKeys = taskFilterStore.hiddenKeys()
+        externalCalendarController.refresh()
+    }
+    val templates = remember(workspaceGeneration) { TemplateNavigation() }
+    var boards by rememberSaveable(workspaceGeneration) { mutableStateOf(arrayListOf<String>()) }
+    val planning = rememberPlanningUiState(workspaceGeneration, activity?.resumeVersion ?: 0) {
+        refresh()
+        requestSync(manual = false)
+    }
+
+    fun closeWidgetLaunchSurfaces() {
+        settingsShellState.dispatch(SettingsNavigationAction.CloseSettings)
+        showManagement = false
+        showCompletedTasks = false
+        drawerNav.close()
+        showQuickAdd = false
+        editor.close()
+        planning.showTodayPlan = false
+        planning.showWeeklyReview = false
+        planning.showRecentlyDeleted = false
+        templates.browsing = false
+        templates.sourceProject = null
+        quickActionTask = null
+        repeatEditChoice = null
+        taskDeleteCandidate = null
+        showTaskFilter = false
+        showCalendarFilter = false
+        showNewFilter = false
+        editingFilter = null
+        showNewProject = false
+        showNewCategory = false
+        editingProject = null
+        editingCategory = null
+        showSortOptions = false
+        calendarModeMenuExpanded = false
+        searchOpen = false
+        searchText = ""
+    }
 
     Box(Modifier.fillMaxSize()) {
-    LaunchedEffect(activity?.pendingQuickAdd, activity?.pendingQuickAddTitle) {
+    LaunchedEffect(
+        activity?.pendingQuickAdd,
+        activity?.pendingQuickAddTitle,
+        activity?.pendingQuickAddDate,
+        activity?.pendingQuickAddToday,
+        activity?.pendingQuickAddSource,
+    ) {
         if (activity?.pendingQuickAdd == true) {
+            closeWidgetLaunchSurfaces()
+            when (activity.pendingQuickAddSource) {
+                "today" -> {
+                    mainSection = MainSection.Tasks
+                    taskTab = TaskTab.Today
+                    selectedDate = Task.today()
+                }
+                "week" -> {
+                    mainSection = MainSection.Calendar
+                    selectedDate = runCatching {
+                        LocalDate.parse(activity.pendingQuickAddDate)
+                    }.getOrNull()?.toString() ?: Task.today()
+                    calendarViewMode = CalendarViewMode.Week
+                }
+            }
             val sharedTitle = activity.pendingQuickAddTitle
             if (sharedTitle.isBlank()) {
-                editor.openAt(newTaskDefaultDate, "")
+                val requestedDate = if (activity.pendingQuickAddToday) {
+                    Task.today()
+                } else {
+                    activity.pendingQuickAddDate.ifBlank { newTaskDefaultDate }
+                }
+                editor.openAt(requestedDate, "")
             } else {
                 quickAddTitle = sharedTitle
                 showQuickAdd = true
             }
             activity.clearPendingQuickAdd()
         }
+    }
+
+    LaunchedEffect(activity?.pendingCalendar, activity?.pendingCalendarDate) {
+        val activity = activity ?: return@LaunchedEffect
+        if (!activity.pendingCalendar && activity.pendingCalendarDate.isBlank()) return@LaunchedEffect
+        val requestedDate = activity.pendingCalendarDate.ifBlank { Task.today() }
+        val parsed = runCatching { LocalDate.parse(requestedDate) }.getOrNull()
+        if (parsed == null) {
+            activity.clearPendingCalendarOpen()
+            return@LaunchedEffect
+        }
+        closeWidgetLaunchSurfaces()
+        mainSection = MainSection.Calendar
+        selectedDate = parsed.toString()
+        calendarViewMode = if (activity.pendingCalendarDate.isBlank()) {
+            CalendarViewMode.Week
+        } else {
+            CalendarViewMode.Day
+        }
+        activity.clearPendingCalendarOpen()
+    }
+
+    LaunchedEffect(activity?.pendingToday) {
+        val activity = activity ?: return@LaunchedEffect
+        if (!activity.pendingToday) return@LaunchedEffect
+        closeWidgetLaunchSurfaces()
+        mainSection = MainSection.Tasks
+        taskTab = TaskTab.Today
+        selectedDate = Task.today()
+        activity.clearPendingTodayOpen()
     }
 
     LaunchedEffect(
@@ -446,28 +616,6 @@ private fun QinghuiApp(
         }
     }
 
-    suspend fun refresh() {
-        val generation = TaskWorkspace.generation.value
-        val data = repository.loadScreenData(projectStore, kanbanStatusStore)
-        if (TaskWorkspace.generation.value != generation) return
-        tasks = data.tasks
-        conflictTasks = data.conflicts
-        categories = categoryStore.active()
-        projects = data.projects
-        projectsLoaded = true
-        kanbanStatuses = data.kanbanStatuses
-        projectFolders = projectFolderStore.all()
-        savedFilters = taskFilterStore.all()
-        hiddenFilterKeys = taskFilterStore.hiddenKeys()
-        externalCalendarController.refresh()
-    }
-
-    val templates = remember(workspaceGeneration) { TemplateNavigation() }
-    var boards by rememberSaveable(workspaceGeneration) { mutableStateOf(arrayListOf<String>()) }
-    val planning = rememberPlanningUiState(workspaceGeneration, activity?.resumeVersion ?: 0) {
-        refresh()
-        requestSync(manual = false)
-    }
     LaunchedEffect(planning, organizerRefresh) { planning.refresh() }
 
     LaunchedEffect(activity?.resumeVersion) {
@@ -690,8 +838,29 @@ private fun QinghuiApp(
         }
     }
 
-    LaunchedEffect(activity?.pendingTaskId, activity?.pendingOccurrenceDate) {
+    LaunchedEffect(
+        activity?.pendingTaskId,
+        activity?.pendingOccurrenceDate,
+        activity?.pendingTaskSource,
+        activity?.pendingTaskDate,
+    ) {
         val taskId = activity?.pendingTaskId ?: return@LaunchedEffect
+        closeWidgetLaunchSurfaces()
+        when (activity.pendingTaskSource) {
+            "today" -> {
+                mainSection = MainSection.Tasks
+                taskTab = TaskTab.Today
+                selectedDate = Task.today()
+            }
+            "week" -> {
+                val sourceDate = runCatching { LocalDate.parse(activity.pendingTaskDate) }.getOrNull()
+                if (sourceDate != null) {
+                    mainSection = MainSection.Calendar
+                    selectedDate = sourceDate.toString()
+                    calendarViewMode = CalendarViewMode.Week
+                }
+            }
+        }
         val allTasks = repository.all()
         val embeddedDate = taskId.substringAfter("::", "")
         val seriesId = taskId.substringBefore("::")
