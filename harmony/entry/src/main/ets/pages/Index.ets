@@ -973,6 +973,7 @@ struct Index {
     const repository = TaskRepository.shared();
     const today = todayIso();
     this.tasks = await repository.getAllTasks();
+    this.calendarMonthCache.clear();
     this.projects = await repository.getProjects();
     this.categories = await repository.getCategories();
     this.tags = await repository.getTags();
@@ -2091,7 +2092,7 @@ struct Index {
   get calendarPendingCount(): number {
     if (this.calendarViewMode === CalendarViewMode.month) {
       const projection = this.calendarMonthCache.get(this.calendarVisibleTasks, this.calendarMonth, todayIso(),
-        this.completedMode === CompletedTasksMode.hide);
+        this.completedMode === CompletedTasksMode.hide, this.listRevision);
       const taskCount = calendarMonthTasksOnDate(
         projection,
         this.calendarSelectedDate
@@ -2664,6 +2665,7 @@ struct Index {
         onOpenExternalEvent: (event: ExternalCalendarEvent) => { this.externalDetail = event; },
         pendingCount: this.calendarPendingCount,
         monthCache: this.calendarMonthCache,
+        revision: this.listRevision,
         largeFont: this.largeFont,
         tasks: this.calendarVisibleTasks,
         planningEnabled: true,

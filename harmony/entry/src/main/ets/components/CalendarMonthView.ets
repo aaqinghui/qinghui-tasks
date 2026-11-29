@@ -30,10 +30,26 @@ import { formatLongDate } from '../data/TaskLogic';
 import { QhExternalEventRow } from './QhExternalCalendar';
 
 class CalendarMonthPages implements IDataSource {
+  private listeners: DataChangeListener[] = [];
+
   totalCount(): number { return CALENDAR_MONTH_PAGE_COUNT; }
   getData(index: number): number { return index; }
-  registerDataChangeListener(_listener: DataChangeListener): void {}
-  unregisterDataChangeListener(_listener: DataChangeListener): void {}
+  registerDataChangeListener(listener: DataChangeListener): void {
+    if (this.listeners.indexOf(listener) < 0) {
+      this.listeners.push(listener);
+    }
+  }
+  unregisterDataChangeListener(listener: DataChangeListener): void {
+    this.listeners = this.listeners.filter((item: DataChangeListener) => item !== listener);
+  }
+  clearListeners(): void {
+    this.listeners = [];
+  }
+  notifyReload(): void {
+    this.listeners.slice().forEach((listener: DataChangeListener) => {
+      listener.onDataReloaded();
+    });
+  }
 }
 
 @ComponentV2
@@ -41,6 +57,7 @@ export struct CalendarMonthView {
   @Param tasks: Task[] = [];
   @Param completedMode: string = CompletedTasksMode.collapse;
   @Param monthCache: CalendarMonthProjectionCache = new CalendarMonthProjectionCache();
+  @Param revision: number = 0;
   @Param externalEvents: ExternalCalendarEvent[] = [];
   @Param categories: TaskCategory[] = [];
   @Param month: string = '';
@@ -73,7 +90,7 @@ export struct CalendarMonthView {
 
   private pageData(slot: number): CalendarMonthData {
     return this.monthCache.get(this.tasks, calendarMonthForPage(slot), this.today,
-      this.completedMode === CompletedTasksMode.hide);
+      this.completedMode === CompletedTasksMode.hide, this.revision);
   }
 
   @Computed
@@ -93,6 +110,16 @@ export struct CalendarMonthView {
 
   @Monitor('selectedDate', 'completedMode')
   resetSimpleCompleted(): void { this.simpleCompletedExpanded = false; }
+
+  @Monitor('tasks', 'revision', 'monthCache')
+  refreshMonthProjection(): void {
+    this.monthCache.clear();
+    this.monthPages.notifyReload();
+  }
+
+  aboutToDisappear(): void {
+    this.monthPages.clearListeners();
+  }
 
   private showSimpleCompleted(): boolean {
     return this.completedMode === CompletedTasksMode.show || this.simpleCompletedExpanded;

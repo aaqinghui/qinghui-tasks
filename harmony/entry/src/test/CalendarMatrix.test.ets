@@ -107,6 +107,16 @@ export default function calendarMatrixTest() {
       expect(cache.get([], '2026-10', '2026-11-17').totalTasks).assertEqual(0);
     });
 
+    it('refreshes a month projection when the task revision changes', 0, () => {
+      const tasks = [task('one', '已有任务', '2026-11-17')];
+      const cache = new CalendarMonthProjectionCache();
+      const first = cache.get(tasks, '2026-11', '2026-11-17', false, 1);
+      expect(calendarMonthTasksOnDate(first, '2026-11-17').length).assertEqual(1);
+      tasks.push(task('two', '同步新增', '2026-11-17'));
+      const second = cache.get(tasks, '2026-11', '2026-11-17', false, 2);
+      expect(calendarMonthTasksOnDate(second, '2026-11-17').length).assertEqual(2);
+    });
+
     it('projectsRepeatedTasksAcrossMonthGrid', 0, () => {
       const series = task('repeat', '每两周周一', '2026-11-02', TaskPriority.high);
       series.repeatJson = buildRepeatConfig(
