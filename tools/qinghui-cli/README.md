@@ -45,10 +45,11 @@ tar -xzf "$TMP_DIR/qinghui-tasks-skill-0.3.0.tar.gz" \
 
 export PATH="$HOME/.local/bin:$PATH"
 qinghui version
-test -f "$TMP_DIR/LICENSE"
-test -f "$TMP_DIR/THIRD_PARTY_NOTICES.md"
 test -f "${CODEX_HOME:-$HOME/.codex}/skills/qinghui-tasks/SKILL.md"
 ```
+
+`qinghui-cli-v0.3.0` 是加入 MIT 许可证前发布的既有资产。公开前应重建该版本并附带
+`LICENSE`/`THIRD_PARTY_NOTICES.md`，或发布 0.3.1 后把上面的版本号和资产名一起更新。
 
 macOS 使用 `qinghui-0.3.0-darwin-arm64.tar.gz` 或
 `qinghui-0.3.0-darwin-amd64.tar.gz`，其余步骤相同。Linux ARM64 使用

@@ -375,6 +375,10 @@ Release 说明必须同时说明 CLI 和 Skill 是两个独立资产、安装位
 已发布版本不要替换同名资产。需要修正已发布内容时，重新打一个 patch 版本并发布新的
 tag；只有刚发布、尚未对外分发且需求方明确同意时，才替换原资产。
 
+现有 `qinghui-cli-v0.3.0` 资产早于 MIT 许可证提交。公开前必须重建并重新上传带
+`LICENSE`/`THIRD_PARTY_NOTICES.md` 的资产，或发布 0.3.1 并同步更新 README；不能只把
+tag 指向新提交而保留旧资产。
+
 ### 5.4 下载安装验收
 
 不要只检查 GitHub 页面。用实际安装命令重新下载：
@@ -405,10 +409,12 @@ gh release download "$TAG" \
 tar -xzf "$TMP_DIR/qinghui-${VERSION}-linux-amd64.tar.gz" -C "$TMP_DIR"
 mkdir -p "$TMP_DIR/skills"
 tar -xzf "$TMP_DIR/qinghui-tasks-skill-${VERSION}.tar.gz" -C "$TMP_DIR/skills"
-"$TMP_DIR/qinghui" version
-test -f "$TMP_DIR/LICENSE"
-test -f "$TMP_DIR/THIRD_PARTY_NOTICES.md"
-test -f "$TMP_DIR/skills/qinghui-tasks/SKILL.md"
+"$TMP_DIR/qinghui" version &&
+test -f "$TMP_DIR/LICENSE" &&
+test -f "$TMP_DIR/THIRD_PARTY_NOTICES.md" &&
+test -f "$TMP_DIR/skills/qinghui-tasks/SKILL.md" &&
+test -f "$TMP_DIR/skills/qinghui-tasks/LICENSE" &&
+test -f "$TMP_DIR/skills/qinghui-tasks/THIRD_PARTY_NOTICES.md" &&
 test -f "$TMP_DIR/skills/qinghui-tasks/agents/openai.yaml"
 ```
 
