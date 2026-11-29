@@ -1,5 +1,6 @@
 import { qhAppearance, qhOrder, qhRole } from '../theme/AppearanceTheme';
 import { addDaysIso } from '../data/RepeatProjection';
+import { calendarAgendaDateLabel } from '../data/CalendarViewLogic';
 import { QhBorder, QhRadius, QhSpacing, QhType, qhColors } from '../theme/QinghuiTheme';
 import { GalleryEmpty } from '../data/GalleryData';
 import {
@@ -99,6 +100,22 @@ export struct TaskListView {
     return taskViewHasVisibleContent(this.shownData, this.completedMode);
   }
 
+  private emptyTitleForView(): string {
+    if (this.page === 'upcoming' && this.completedMode === CompletedTasksMode.hide &&
+      this.shownData.completed.length > 0) {
+      return '待办都完成了';
+    }
+    return this.emptyTitle;
+  }
+
+  private emptyBodyForView(): string {
+    if (this.page === 'upcoming' && this.completedMode === CompletedTasksMode.hide &&
+      this.shownData.completed.length > 0) {
+      return '可在已完成任务中查看';
+    }
+    return this.emptyBody;
+  }
+
   private futureSlot(group: FutureTaskGroup): string {
     const day = new Date(`${group.date}T12:00:00`).getDay();
     return group.date !== addDaysIso(this.today, 1) && (day === 0 || day === 6) ? 'weekend' : 'tomorrow';
@@ -125,13 +142,36 @@ export struct TaskListView {
     });
   }
 
+  private upcomingSlotTasks(slot: string): Task[] {
+    const tomorrow = addDaysIso(this.today, 1);
+    return this.shownData.current.filter((task: Task) => {
+      if (slot === 'tomorrow') {
+        return task.scheduleDate === tomorrow;
+      }
+      const day = new Date(`${task.scheduleDate}T12:00:00`).getDay();
+      const weekend = day === 0 || day === 6;
+      if (slot === 'weekend') {
+        return task.scheduleDate !== tomorrow && weekend;
+      }
+      return task.scheduleDate !== tomorrow && !weekend;
+    });
+  }
+
   private sectionTasks(slot: string): Task[] {
+    if (this.page === 'upcoming') { return this.upcomingSlotTasks(slot); }
     if (slot === 'today') { return this.scheduledToday; }
     if (slot === 'later') { return this.later; }
     return this.shownData.current;
   }
 
   private sectionTitle(slot: string): string {
+    if (this.page === 'upcoming') {
+      if (slot === 'tomorrow') {
+        return calendarAgendaDateLabel(addDaysIso(this.today, 1), this.today);
+      }
+      if (slot === 'weekend') { return '周末'; }
+      return this.currentSectionTitle;
+    }
     if (slot === 'today') { return '今天'; }
     if (slot === 'later') { return '稍后'; }
     return this.currentSectionTitle;
@@ -211,8 +251,8 @@ export struct TaskListView {
         if (!this.hasVisibleContent()) {
           QhEmptyState({
             dark: this.dark,
-            title: this.emptyTitle,
-            body: this.emptyBody,
+            title: this.emptyTitleForView(),
+            body: this.emptyBodyForView(),
             emptyHeight: 300,
             iconKind: this.emptyIconKind
           })
@@ -249,6 +289,16 @@ export struct TaskListView {
               }
             }, (group: FutureTaskGroup) => `${group.date}-${this.revision}`)
           }, (slot: string) => slot)
+        } else if (this.page === 'upcoming') {
+          ForEach(qhOrder('upcoming'), (slot: string) => {
+            if (this.upcomingSlotTasks(slot).length > 0) {
+              this.currentSection(slot)
+            }
+          }, (slot: string) => `upcoming:${slot}`)
+          if (this.upcomingSlotTasks('other').length > 0) {
+            this.currentSection('other')
+          }
+          this.completedSection()
         } else {
           if (this.shownData.overdue.length > 0) {
             TaskSectionCard({

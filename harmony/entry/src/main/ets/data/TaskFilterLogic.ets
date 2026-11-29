@@ -11,7 +11,7 @@ import {
   TaskView,
   TaskViewData
 } from './TaskModels';
-import { buildFutureTaskGroups, buildTaskPageViewData } from './TaskViewLogic';
+import { buildFutureTaskGroups, buildTaskPageViewData, sortUpcomingTasks } from './TaskViewLogic';
 import { sortTasks } from './TaskLogic';
 import {
   addDaysIso,
@@ -585,8 +585,8 @@ export function buildFilteredTaskPageViewData(
           }
         });
       });
-    data.current = sortTasks(active, false);
-    data.completed = sortTasks(completed, false);
+    data.current = sortUpcomingTasks(active, tasks);
+    data.completed = sortUpcomingTasks(completed, tasks);
     return data;
   }
   const expanded = expandTasksForFilter(tasks, view, criteria, today)

@@ -149,6 +149,61 @@ export function futureActiveTaskCount(tasks: Task[], today: string): number {
   return count;
 }
 
+function upcomingRoot(task: Task, byId: Map<string, Task>): Task {
+  if (task.parentId.length === 0) {
+    return task;
+  }
+  return byId.get(task.parentId) ?? task;
+}
+
+function upcomingPinned(task: Task, byId: Map<string, Task>): boolean {
+  return task.pinned ||
+    (task.repeatSeriesId.length > 0 && byId.get(task.repeatSeriesId)?.pinned === true);
+}
+
+export function sortUpcomingTasks(tasks: Task[], allTasks: Task[] = []): Task[] {
+  const byId = new Map<string, Task>();
+  allTasks.forEach((task: Task) => {
+    byId.set(task.id, task);
+  });
+  return tasks.slice().sort((left: Task, right: Task): number => {
+    const leftRoot = upcomingRoot(left, byId);
+    const rightRoot = upcomingRoot(right, byId);
+    const leftPinned = upcomingPinned(left, byId);
+    const rightPinned = upcomingPinned(right, byId);
+    if (leftPinned !== rightPinned) {
+      return leftPinned ? -1 : 1;
+    }
+    if (leftRoot.scheduleDate !== rightRoot.scheduleDate) {
+      if (leftRoot.scheduleDate.length === 0) {
+        return 1;
+      }
+      if (rightRoot.scheduleDate.length === 0) {
+        return -1;
+      }
+      return leftRoot.scheduleDate < rightRoot.scheduleDate ? -1 : 1;
+    }
+    if (leftRoot.scheduleTime !== rightRoot.scheduleTime) {
+      return leftRoot.scheduleTime < rightRoot.scheduleTime ? -1 : 1;
+    }
+    if (leftRoot.id !== rightRoot.id) {
+      return leftRoot.id < rightRoot.id ? -1 : 1;
+    }
+    const leftHasParent = left.parentId.length > 0;
+    const rightHasParent = right.parentId.length > 0;
+    if (leftHasParent !== rightHasParent) {
+      return leftHasParent ? 1 : -1;
+    }
+    if (left.scheduleDate !== right.scheduleDate) {
+      return left.scheduleDate < right.scheduleDate ? -1 : 1;
+    }
+    if (left.scheduleTime !== right.scheduleTime) {
+      return left.scheduleTime < right.scheduleTime ? -1 : 1;
+    }
+    return 0;
+  });
+}
+
 export function visibleCompletedTasks(
   tasks: Task[],
   mode: string,

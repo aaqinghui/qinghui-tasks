@@ -448,7 +448,7 @@ M7 证据目录为 `docs/harmony/evidence/tasks-meta/`，覆盖未来页浅色/�
 | `editor`, `confirm`, `date`, `time`, `repeat` → `editor` | 点任务进入 `TaskEditorPage`，高级设置的删除用 `QhDialog`。正文在标题和描述后排列待办、安排、标签。保存根据 `actions` 在表单顶或底。日期、时间和重复分别走 `QhPickers`、`QuickAddDateTimeSheet` 与 `RepeatSettingsSheet`。 | 编辑设备走查、控件接线 |
 | `today`, `todaymenu`, `quick` → `today` | 侧栏今天、页头三点、悬浮加号。`TaskListView` 把逾期置于业务固定位置并排列今天与已完成。`TaskPageHeader` 使用 `QhMenu`；主加号、矩阵/日历新建和桌面快捷入口进入 `TaskEditorPage` 创建态，分享文字才打开 `TaskQuickAddSheet`。 | 今天设备走查、菜单与新建/分享接线 |
 | `work`, `board`, `menu` → `work` | 侧栏普通清单，页头列表/看板及三点。`TaskListView` 保留逾期与已完成的独立行为，活跃任务按照今天与稍后展示并保留父子任务一起。`TaskBoardView` 用横向列或纵向组，移动菜单和拖放都使用同一业务入口。 | 清单和看板设备走查、三点菜单接线 |
-| `inbox`, `upcoming` | 侧栏收集箱与未来七天。收集箱可排待整理和已完成。未来七天按现有日期组投影到可移动区块，明日及其他工作日内部按日期展示，周末区块使用实际周末日期。 | 入口与数据分组接线 |
+| `inbox`, `upcoming` | 侧栏收集箱与未来七天。收集箱可排待整理和已完成。未来七天按 Android 同构分为明天、周末、未来 7 天三个活动区段，空区段省略，统一显示已完成。 | 入口与数据分组接线 |
 | `matrix`, `filter` → `matrix` | 底栏矩阵 → 筛选。`MatrixView` 的四象限两行两列或纵向；四种语义和打开详情保留。`ContextFilterSheet` 中来源/分类留在固定位置，清单、标签、优先级可移动与切换横向标签/纵向选项。 | 矩阵设备走查、筛选接线 |
 | `calendar`, `timeline`, `year`, `agenda`, `calmenu`, `caldisplay` → `calendar` | 底栏日历 → 三点 → 视图与显示。`CalendarWorkspace` 承载两种月历、年历、日/三日/周时间轴与日程列表。月历可调整摘要和日期网格，日期顺序保持。日程列表保留更早日期，所选日期及后续日程可调组序。年历三/两列，时间轴采用 64/48vp 小时间距。`QhMenu` 两级复用同一命令与焦点返回。 | 年历和两级菜单设备走查、其余视图接线与坐标单测 |
 | `search` | 页头或侧栏搜索。`TaskSearchPage` 调整范围与输入框关系及任务、标签两个区块。清单结果有独立固定入口。已有任务、清单和标签回跳与当前范围日历只读日程保留。 | 三种结果入口与排布接线 |
