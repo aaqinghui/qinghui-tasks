@@ -201,7 +201,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--target', required=True)
     parser.add_argument('--out', type=Path, required=True)
-    parser.add_argument('--harmony-root', type=Path, default=Path('<repo>'))
+    parser.add_argument('--harmony-root', type=Path, default=Path(__file__).resolve().parents[2])
     args = parser.parse_args()
     if not re.fullmatch(r'127\.0\.0\.1:[0-9]+', args.target):
         parser.error('only a dedicated loopback emulator is allowed')

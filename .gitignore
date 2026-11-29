@@ -5,6 +5,10 @@ app/build/
 tools/android-device-tests/build/
 local.properties
 .env
+.env.*
+!.env.example
+.codex-test-server.env
+.DS_Store
 /data/
 /server/data/
 /server/bin/
@@ -23,6 +27,21 @@ server/.venv/
 .idea/
 滴答清单.apk
 .build/
+
+# Signing material, local databases and installable artifacts.
+*.jks
+*.keystore
+*.p12
+*.p7b
+*.cer
+*.pem
+*.key
+*.mobileprovision
+*.apk
+*.aab
+*.hap
+*.sqlite
+*.db
 
 # Generated external-calendar E2E server and intermediate evidence
 /tools/external-calendar-e2e-server/external-calendar-e2e-server

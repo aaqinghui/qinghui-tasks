@@ -74,10 +74,12 @@ python3 -m venv /tmp/qinghui-skill-validate-venv
 服务端和 CLI 的构建、安装验证方法见下文。没有实际启动和实际下载验证，不要把发布
 标记为完成。
 
-## 4. 当前服务器部署
+## 4. 示例服务器部署
 
-部署实例通过 SSH 别名 `<server-alias>` 管理。部署前先重新读取实际状态，不要假设路径和容器
-永远不变：
+本节只保留通用部署流程，真实主机、账号、路径和容器数据不写入公开仓库。部署实例通过
+你自己的 SSH 别名 `<server-alias>` 管理。部署前先重新读取实际状态，不要假设路径和容器永远不变：
+
+> 以下命令中的 `<...>` 是文档占位符，不是可直接执行的 shell 语法；复制前请替换成你自己的值。
 
 ```bash
 ssh <server-alias> 'sudo -n docker ps --format "table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}"'
@@ -85,7 +87,7 @@ ssh <server-alias> 'sudo -n docker ps --format "table {{.Names}}\t{{.Image}}\t{{
 
 示例拓扑：
 
-| 对象 | 当前值 |
+| 对象 | 示例值 |
 | --- | --- |
 | 公网 API 前缀 | `https://<public-host>/qinghui` |
 | 管理后台 | `https://<public-host>/admin/` |
@@ -96,12 +98,11 @@ ssh <server-alias> 'sudo -n docker ps --format "table {{.Names}}\t{{.Image}}\t{{
 | 入口代理 | `<edge-proxy>`（Caddy），路径 `/qinghui/*` 去掉前缀后转发 |
 | API 配置 | `<deploy-root>/qinghui/.private/api.env`，不要把内容写到聊天或 Git |
 
-不要在该服务器上运行仓库自带的 `server/docker-compose.yml`。它会创建新的 MySQL
-卷和不同端口，不是当前线上部署方式。升级使用
+不要在你的部署主机上运行仓库自带的 `server/docker-compose.yml`。它会创建新的 MySQL
+卷和不同端口，不一定符合既有部署方式。升级使用
 `<deploy-root>/qinghui/compose.yaml`。
 
-当前 `qinghui` 库由需求方明确为开发库，不要求本次备份。这个例外只适用于该库；
-其他环境升级前仍要按仓库规范备份并验证恢复。
+若使用实际用户数据，升级前必须按仓库规范备份并验证恢复；示例库不能替代真实备份演练。
 
 ### 4.1 构建服务端发布包
 
@@ -230,7 +231,7 @@ ssh <server-alias> '
 
 ### 4.5 Caddy 路由
 
-只有新增页面、管理后台或设备登录路由时才改 Caddy。当前 Caddy 必须同时转发：
+只有新增页面、管理后台或设备登录路由时才改边缘代理。边缘代理必须同时转发：
 
 - `/qinghui/*` 到 `qinghui-api:8080`，用于 API
 - `/admin` 与 `/admin/*` 到 `qinghui-api:8080`，用于管理后台
@@ -313,12 +314,14 @@ for target in linux-amd64 linux-arm64 darwin-arm64 darwin-amd64; do
     -ldflags="-s -w -X main.version=${VERSION}" \
     -o "$stage/qinghui" ./cmd/qinghui)
   cp tools/qinghui-cli/README.md "$stage/README.md"
+  cp LICENSE "$stage/LICENSE"
   (cd "$stage" && COPYFILE_DISABLE=1 tar -czf \
-    "$OUT/qinghui-${VERSION}-${target}.tar.gz" qinghui README.md)
+    "$OUT/qinghui-${VERSION}-${target}.tar.gz" qinghui README.md LICENSE)
 done
 
 SKILL_STAGE="$OUT/skill-stage"
 mkdir -p "$SKILL_STAGE/qinghui-tasks/agents"
+cp LICENSE "$SKILL_STAGE/qinghui-tasks/LICENSE"
 cp .agents/skills/qinghui-tasks/SKILL.md \
   "$SKILL_STAGE/qinghui-tasks/SKILL.md"
 cp .agents/skills/qinghui-tasks/agents/openai.yaml \
@@ -363,8 +366,8 @@ GH_TOKEN="$GH_TOKEN" gh release create "$TAG" \
   "$OUT"/qinghui-${VERSION}-SHA256SUMS.txt
 ```
 
-仓库公开后无需额外权限，执行者必须有 `gh auth login` 或 `GH_TOKEN`。Release 说明必须同时说明
-CLI 和 Skill 是两个独立资产、安装位置和公开下载方式。
+创建 Release 的执行者需要有 `gh auth login` 或 `GH_TOKEN`；下载安装公开仓库不需要额外权限。
+Release 说明必须同时说明 CLI 和 Skill 是两个独立资产、安装位置和公开下载方式。
 
 已发布版本不要替换同名资产。需要修正已发布内容时，重新打一个 patch 版本并发布新的
 tag；只有刚发布、尚未对外分发且需求方明确同意时，才替换原资产。

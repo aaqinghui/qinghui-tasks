@@ -11,8 +11,8 @@
 CLI 和 Codex Skill 是两个独立交付物。发布资产位于
 [`qinghui-cli-v0.3.0`](https://github.com/aaqinghui/qinghui-tasks/releases/tag/qinghui-cli-v0.3.0)。
 
-仓库公开后无需额外权限。执行下载的 Agent 必须先通过 `gh auth login` 登录，或设置具有该仓库
-读取权限的 `GH_TOKEN`。下面的命令同时安装 CLI 和 Skill：
+仓库公开后可直接下载。若 `gh` 尚未登录或遇到 GitHub API 限流，可先执行 `gh auth login`，
+或设置具有公开仓库读取权限的 `GH_TOKEN`。下面的命令同时安装 CLI 和 Skill：
 
 ```bash
 TMP_DIR="$(mktemp -d)"
@@ -62,7 +62,7 @@ macOS 使用 `qinghui-0.3.0-darwin-arm64.tar.gz` 或
 查看 https://github.com/aaqinghui/qinghui-tasks/blob/main/tools/qinghui-cli/README.md
 的「安装发布版」，按当前系统安装 qinghui CLI 和 qinghui-tasks Skill，并验证
 qinghui version 与 SKILL.md 都已存在。不要拉取源码编译。
-然后把 QINGHUI_API_URL 设为 https://<public-host>/qinghui，
+然后把 QINGHUI_API_URL 设为你的清辉服务器根地址（例如 https://tasks.example.com/qinghui），
 执行 qinghui auth login begin --json，把 verificationUri 发给我完成登录。
 ```
 

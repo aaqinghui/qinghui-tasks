@@ -142,3 +142,11 @@ Form Kit 今日任务卡片和五列周历卡片已接入。独立模拟器已�
 - 分类只允许在没有本机任务引用时删除；删除标记会随 S3 和思源同步，其他设备收到后会把仍引用该分类的任务转到“生活”，避免悬空分类。
 - S3 同步在「同步与备份 → 配置 S3 兼容存储同步」中设置 Endpoint、Bucket、对象路径、Region 和密钥，现作为可选备份，不与服务器模式同时自动覆盖主数据。
 - 原始滴答清单 APK 仅供本机静态分析，不属于应用资源或 Git 提交内容。
+
+## 许可证
+
+项目代码采用 [MIT License](LICENSE)。第三方组件和图标继续遵循各自许可证，
+见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+安全问题请按 [SECURITY.md](SECURITY.md) 使用 GitHub Security Advisories 私密报告，
+不要在公开 Issue 中披露未修复漏洞。

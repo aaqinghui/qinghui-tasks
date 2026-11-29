@@ -4,6 +4,6 @@
   "description": "清辉清单 HarmonyOS entry HAP",
   "main": "",
   "author": "qinghui",
-  "license": "",
+  "license": "MIT",
   "dependencies": {}
 }
