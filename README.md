@@ -5,8 +5,8 @@
 <h1 align="center">清辉清单</h1>
 
 <p align="center">
-  <strong>本地优先、可自托管的任务与日程应用</strong><br>
-  Android · HarmonyOS · Go 服务端 · CLI / Agent
+  <strong>先在本机运行、需要时再由你自己托管同步服务的待办与日历应用</strong><br>
+  Android · HarmonyOS · 可选 Go 服务端 · CLI / Agent
 </p>
 
 <p align="center">
@@ -19,60 +19,94 @@
   <a href="docs/ROADMAP.md">路线图</a>
 </p>
 
-清辉清单把任务、清单、标签、重复规则、提醒和日历放在同一套数据模型里。
-默认离线可用；配置服务器后，设备之间用 revision 增量同步。也可以接思源和
-S3 兼容存储，做兼容同步或备份。
+清辉清单是一款任务与日历应用：把要做的事、日期时间和提醒放在一起，
+让你知道今天该做什么、接下来要做什么。数据先保存在手机上，不注册也能使用；
+需要多设备或 Agent 共用同一份任务时，再部署可选的服务端。
 
-它适合希望自己掌握任务数据、同时使用 Android 和 HarmonyOS 的人。服务端是
-可选的自托管组件，不是必须登录的云服务。
+## 一个具体例子
 
-## 现在能做什么
+在手机上输入：
+
+```text
+明天下午三点交周报 @工作 #周报 !高 提前30分钟
+```
+
+清辉清单会：
+
+1. 识别日期、时间和提醒提前量；
+2. 把任务放进“工作”清单，加上“周报”标签，设为高优先级；
+3. 让它在“未来 7 天”和对应日期的日历中出现；
+4. 在合适的时间提醒你；完成后可以从列表移除，也可以撤销。
+
+这描述的就是产品本身。下面的服务端、管理后台和 CLI 都是围绕这条任务流提供的
+可选能力，不是另一个产品。
+
+## 你适合怎么用
+
+| 你的需求 | 需要什么 | 你得到什么 |
+| --- | --- | --- |
+| 只在一个手机上记任务 | Android 或 HarmonyOS 客户端 | 离线任务、提醒和日历；不需要账号或服务器 |
+| 手机和电脑/另一台手机共用任务 | 自己部署清辉服务端，并在客户端登录 | 同一工作区的增量同步、版本冲突保留和账号隔离 |
+| 用脚本或 Agent 管理日程 | 清辉服务端 + `qinghui` CLI / Skill | 在终端创建、查询、完成和移动任务；支持 JSON 和幂等请求 |
+| 运营自己的服务实例 | 服务端 + 管理后台 | 查看注册趋势、用户、任务量、CLI 调用和运行指标 |
+
+## 服务端、管理端和 CLI 分别是什么
+
+- **清辉服务端**：可选的多端协作层。它保存账号和会话，隔离不同工作区，
+  处理 revision 增量同步、冲突和外部日历订阅。它不替代手机端界面；服务端宕机时，
+  手机仍可继续离线工作。
+- **管理后台**：给部署实例的人看的运行面板，位于 `/admin`。它展示注册趋势、
+  用户、任务量、CLI 调用、成功率和耗时，当前是**只读监控**，不是普通用户管理任务的页面。
+- **CLI / Skill**：给终端和 Agent 使用的入口。`qinghui` CLI 不维护本地任务库，
+  必须连接服务端；它适合脚本、自动化助手和“让 Agent 帮我记一件事”的场景。
+
+## 主要能力
 
 | 模块 | 能力 |
 | --- | --- |
-| 任务与收集 | 收集箱、今天、未来 7 天、清单、分类、标签、父子任务、检查项、提醒和软删除 |
-| 日历与计划 | 列表、年、月、周、3 日和日视图；月历跟手翻页、时间段创建、跨日任务和矩阵四象限 |
+| 任务与收集 | 收集箱、今天、未来 7 天、清单、分类、标签、父子任务、检查项和软删除 |
+| 任务详情 | 标题、描述、日期时间、截止日、多提醒、重复规则、网页链接和看板状态 |
 | 快速录入 | 中文日期时间、`#标签`、`@清单`、`!高/!p1` 和“提前 30 分钟” |
-| 重复任务 | 日、周、月、年规则，按查询窗口动态投影，可单独完成、跳过或编辑本次 |
-| 多端同步 | 清辉服务器 revision 同步、冲突保留、mutation 幂等；思源和 S3 作为兼容路线 |
-| 桌面与通知 | Android 今日、周历、快速添加入口；通知完成与延后动作 |
-| 对外开放 | Go 服务端、管理后台、`qinghui` CLI，以及供 Agent 使用的设备登录和任务命令 |
+| 日历 | 列表、年、月、周、3 日和日视图；月历跟手翻页、跨日任务和时间段创建 |
+| 矩阵 | 按紧急度和重要度分四象限，整卡打开任务，不在矩阵里误触完成 |
+| 重复任务 | 日、周、月、年规则按查询窗口动态投影，可单独完成、跳过或编辑本次 |
+| 多端同步 | 账号、工作区、revision 拉取/推送、冲突保留和 mutation 幂等 |
+| 外部日历 | ICS / WebCal 与 CalDAV 只读订阅；日程不进入任务统计和完成状态 |
+| 桌面与通知 | Android 今日、周历、快速添加入口；通知完成和延后动作 |
+| 备份与兼容 | 本地 JSON、S3 兼容存储、思源任务/项目/分类元数据同步 |
 
-## 项目组成
+## 项目状态
 
 | 组件 | 技术 | 当前状态 |
 | --- | --- | --- |
 | Android | Kotlin、Jetpack Compose、SQLite | 1.8.1（55），主要开发线 |
 | HarmonyOS | ArkTS、ArkUI、Stage 模型 | 0.3.18（23），预览版 |
-| 服务端 | Go、GORM、MySQL / SQLite | 可自托管 |
-| CLI | Go、Cobra | 0.3.1，已发布构建 |
+| 清辉服务端 | Go、GORM、MySQL / SQLite | 可自托管 |
+| 管理后台 | React、Go `embed` | 只读运行监控 |
+| CLI / Skill | Go、Cobra | 0.3.1，已发布构建 |
 | iOS | SwiftUI | 开发中，尚不可交付 |
 
-## 架构一眼
-
-```text
-Android / HarmonyOS / CLI
-            │
-       清辉服务端 (Go)
-        ├─ 账号、工作区与 revision 同步
-        ├─ 外部日历（ICS / CalDAV）只读连接器
-        └─ 管理后台与调用审计
-
-本地 SQLite 始终是离线工作副本；服务端不可用时，核心任务流仍可用。
-```
+目前还没有面向普通用户的应用商店安装包。Android 和 HarmonyOS 客户端可以从源码
+构建；CLI 有现成的 Release 构建。Android release 仍使用本机 debug 签名，不是正式
+发布签名。
 
 ## 快速开始
 
-### Android
+### 只使用手机端
+
+构建 Android 调试包：
 
 ```bash
 ./gradlew :app:assembleDebug
 ```
 
 输出在 `app/build/outputs/apk/debug/app-debug.apk`。`local.properties` 需要指向
-本机 Android SDK；它不会提交到 Git。
+本机 Android SDK，不会提交到 Git。HarmonyOS 的构建、签名和安装见
+[HarmonyOS 环境](docs/HARMONYOS_SETUP.md) 与 [构建说明](docs/harmony/BUILD.md)。
 
-### 自托管服务端
+### 部署服务端
+
+只有需要多设备同步、账号或 CLI/Agent 时才需要部署：
 
 ```bash
 cd server
@@ -82,40 +116,58 @@ docker compose up -d --build
 curl http://127.0.0.1:8080/health
 ```
 
-首个注册账号成为实例管理员。生产部署请使用 HTTPS、关闭不需要的自助注册，
-并参考 [服务端说明](server/README.md) 和 [API 文档](docs/API.md)。
+首个注册账号成为实例管理员。生产环境请使用 HTTPS、关闭不需要的自助注册，
+并在部署后检查管理后台和反向代理。详细说明见 [服务端说明](server/README.md)、
+[API](docs/API.md) 和 [管理后台](docs/ADMIN_CONSOLE.md)。
 
-### CLI 与 Agent
+### 使用 CLI / Agent
 
 CLI 和 Codex Skill 可以从
 [GitHub Release](https://github.com/aaqinghui/qinghui-tasks/releases/tag/qinghui-cli-v0.3.1)
-下载，不需要拉源码编译。安装、设备登录和命令示例见
-[CLI 说明](tools/qinghui-cli/README.md#安装发布版)。
+下载，不需要拉源码编译。它连接服务端，通过设备登录获取会话：
 
-### HarmonyOS
+```bash
+qinghui auth login begin --server https://tasks.example.com --json
+```
 
-HarmonyOS 工程位于 `harmony/`，需要 DevEco Studio 或 Command Line Tools、
-HarmonyOS SDK API 26 和 Hvigor。工程路径必须只含 ASCII 字符。构建和签名步骤见
-[HarmonyOS 环境](docs/HARMONYOS_SETUP.md) 与 [构建说明](docs/harmony/BUILD.md)。
+完整的安装、登录、任务命令和 Agent 约定见
+[CLI 说明](tools/qinghui-cli/README.md#安装发布版) 与
+[qinghui-tasks Skill](.agents/skills/qinghui-tasks/SKILL.md)。
 
-## 当前状态与限制
+## 技术架构
+
+```text
+Android / HarmonyOS
+  本地 SQLite
+       │  登录、增量同步
+       ▼
+  清辉服务端 ────── 外部日历连接器（ICS / CalDAV）
+       ▲
+       │  HTTP API、设备登录
+  CLI / Agent Skill
+
+管理后台 ── 读取服务端的账号、审计和运行指标
+```
+
+手机端是本地优先的离线客户端；服务端是多端协作层；管理后台是实例运维界面；
+CLI 是服务端面向终端和 Agent 的入口。更多实现细节见
+[架构说明](docs/ARCHITECTURE.md)、[数据模型](docs/DATA_MODEL.md) 和
+[用户系统](docs/USER_SYSTEM.md)。
+
+## 当前限制
 
 - Android 是默认行为参照，HarmonyOS 仍在逐批对齐和真机验收。
-- HarmonyOS 代理提醒需要平台审批；当前模拟器无法代表真实通知交付。
+- HarmonyOS 代理提醒需要平台审批，当前模拟器无法代表真实通知交付。
 - iOS 工程存在，但还不能作为可交付客户端。
-- 仓库中的 Android release 仍使用本机 debug 签名，不是正式发布签名。
 - 外部日历已用隔离服务验收，真实第三方 CalDAV/ICS 服务仍需按环境核对。
 - 本仓库不包含滴答清单 APK、商标、图标、截图或专有素材。
 
-## 设计与文档
+## 设计、文档与贡献
 
 - [设计手册](design/ui-guide.html) · [PDF](design/清辉清单界面设计手册.pdf) · [可操作布局稿](design/layout-preview-v2.html)
-- [产品目标](docs/PRODUCT.md) · [架构](docs/ARCHITECTURE.md) · [数据模型](docs/DATA_MODEL.md)
-- [API](docs/API.md) · [用户系统](docs/USER_SYSTEM.md) · [管理后台](docs/ADMIN_CONSOLE.md)
+- [产品目标](docs/PRODUCT.md) · [路线图](docs/ROADMAP.md) · [交付记录](docs/DELIVERY.md)
 - [双端界面基础](docs/UI_FOUNDATION.md) · [新页面设计与组件选用](docs/UI_BUILD_GUIDE.md)
-- [同步集成](docs/SYNC_INTEGRATION.md) · [交付记录](docs/DELIVERY.md) · [性能说明](docs/PERFORMANCE.md)
-
-## 开发与贡献
+- [同步集成](docs/SYNC_INTEGRATION.md) · [性能说明](docs/PERFORMANCE.md)
 
 项目使用 `main` 作为唯一主干。功能分支提交前请阅读
 [分支流程](docs/BRANCHING.md) 和仓库级 [开发约定](AGENTS.md)。常用检查：
