@@ -421,7 +421,7 @@
 - Harmony 真机调试 HAP：`4,787,944` 字节，SHA-256
   `71ceb9f46739c1de0585b6ec3001a940a60394b890527b66bed344ca6a7cc12d`；
   使用用户华为调试证书和真机调试 Profile，仅适用于已登记设备，不是正式发布签名。
-- 服务器：`server/`，Go 1.24 + GORM，生产 MySQL 8.4 / 开发 SQLite
+- 服务器：`server/`，Go 1.25 + GORM，生产 MySQL 8.4 / 开发 SQLite
 - 外部日历：ICS / WebCal 与通用 CalDAV 连接器
 - 主工程说明：`README.md`
 - Agent 开发规范：`AGENTS.md`

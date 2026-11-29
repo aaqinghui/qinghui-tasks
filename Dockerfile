@@ -6,7 +6,7 @@ RUN npm install -g pnpm@11.25.0 && pnpm install --frozen-lockfile
 COPY web/admin ./
 RUN pnpm typecheck && pnpm build:embed
 
-FROM golang:1.24-alpine AS build
+FROM golang:1.25-alpine AS build
 
 WORKDIR /src/server
 COPY server/go.mod server/go.sum ./
