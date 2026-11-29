@@ -236,6 +236,7 @@ export default function taskFilterLogicTest() {
       );
       expect(data.current.length).assertEqual(6);
       expect(data.current[0].scheduleDate).assertEqual('2026-11-19');
+      expect(data.futureGroups.length).assertEqual(0);
       expect(data.completed.length).assertEqual(0);
     });
 

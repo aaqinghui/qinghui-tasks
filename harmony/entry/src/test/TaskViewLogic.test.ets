@@ -6,6 +6,7 @@ import {
   buildTaskPageViewData,
   futureRange,
   futureActiveTaskCount,
+  sortUpcomingTasks,
   taskViewHasVisibleContent,
   visibleCompletedTasks
 } from '../main/ets/data/TaskViewLogic';
@@ -110,6 +111,16 @@ export default function taskViewLogicTest() {
       const data = buildTaskPageViewData([completed], TaskView.upcomingView(), TODAY);
       expect(taskViewHasVisibleContent(data, CompletedTasksMode.hide)).assertFalse();
       expect(taskViewHasVisibleContent(data, CompletedTasksMode.collapse)).assertTrue();
+    });
+
+    it('keepsParentsBeforeChildrenInUpcomingOrder', 0, () => {
+      const parent = task('parent', '父任务', '2026-11-18');
+      const child = task('child', '子任务', '2026-11-18');
+      parent.scheduleTime = '09:00';
+      child.scheduleTime = '09:00';
+      child.parentId = parent.id;
+      const sorted = sortUpcomingTasks([child, parent], [parent, child]);
+      expect(sorted.map((item: Task) => item.id).join(',')).assertEqual('parent,child');
     });
 
     it('buildsAllTasksViewAcrossProjects', 0, () => {
