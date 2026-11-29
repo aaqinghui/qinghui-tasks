@@ -4,6 +4,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from datetime import date
 from pathlib import Path
@@ -44,7 +45,7 @@ def hdc(*args, check=True):
 
 def dump_layout():
     hdc("shell", "uitest", "dumpLayout", "-p", REMOTE_LAYOUT)
-    local = Path("/tmp/qh-task-verify-layout.json")
+    local = Path(tempfile.gettempdir()) / "qh-task-verify-layout.json"
     hdc("file", "recv", REMOTE_LAYOUT, str(local))
     return json.loads(local.read_text(encoding="utf-8"))
 
@@ -182,7 +183,7 @@ def assert_absent(label):
 def capture(name):
     EVIDENCE.mkdir(parents=True, exist_ok=True)
     remote = f"/data/local/tmp/{name}.jpeg"
-    local_jpeg = Path("/tmp") / f"{name}.jpeg"
+    local_jpeg = Path(tempfile.gettempdir()) / f"{name}.jpeg"
     local_png = EVIDENCE / f"{name}.png"
     local_normalized = EVIDENCE / f"{name}-390.png"
     hdc("shell", "snapshot_display", "-f", remote)

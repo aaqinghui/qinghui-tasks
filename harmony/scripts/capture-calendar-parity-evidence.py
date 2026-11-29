@@ -11,6 +11,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from datetime import datetime
 
@@ -192,7 +193,7 @@ def _bounds(raw: str) -> tuple[int, int, int, int]:
 
 def screen_mean_luminance() -> float:
     remote = "/data/local/tmp/qh-theme-check.jpeg"
-    local = pathlib.Path("/tmp/qh-theme-check.jpeg")
+    local = pathlib.Path(tempfile.gettempdir()) / "qh-theme-check.jpeg"
     base.hdc("shell", "snapshot_display", "-f", remote)
     base.hdc("file", "recv", remote, str(local))
     image = Image.open(local).convert("L")

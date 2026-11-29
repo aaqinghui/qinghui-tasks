@@ -485,7 +485,7 @@ def capture(slug: str, captures: list[dict[str, object]]) -> Path:
     EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
     suffix = random_hex(4)
     remote = f"/data/local/tmp/qh-caldav-{slug}-{suffix}.jpeg"
-    local_jpeg = Path("/tmp") / f"qh-caldav-{slug}-{suffix}.jpeg"
+    local_jpeg = Path(tempfile.gettempdir()) / f"qh-caldav-{slug}-{suffix}.jpeg"
     raw_png = EVIDENCE_DIR / f"{slug}.png"
     normalized = EVIDENCE_DIR / f"{slug}-390.png"
     hdc("shell", "snapshot_display", "-f", remote)

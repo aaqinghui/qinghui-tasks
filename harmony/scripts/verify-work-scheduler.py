@@ -313,7 +313,7 @@ def toggle_auto_sync() -> None:
 def capture(name: str) -> str:
     EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
     remote = f"/data/local/tmp/qh-work-{name}.jpeg"
-    local_jpeg = Path("/tmp") / f"qh-work-{name}.jpeg"
+    local_jpeg = Path(tempfile.gettempdir()) / f"qh-work-{name}.jpeg"
     raw_png = EVIDENCE_DIR / f"{name}.png"
     normalized = EVIDENCE_DIR / f"{name}-390.png"
     hdc("shell", "snapshot_display", "-f", remote)

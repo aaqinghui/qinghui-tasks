@@ -11,6 +11,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 import time
 import xml.etree.ElementTree as ET
 from datetime import date, timedelta
@@ -90,7 +91,7 @@ def capture_android(name: str) -> pathlib.Path:
 
 def capture_harmony(name: str) -> pathlib.Path:
     remote = f"/data/local/tmp/qh-parity-{name}.jpeg"
-    local_jpeg = pathlib.Path("/tmp") / f"qh-parity-{name}.jpeg"
+    local_jpeg = pathlib.Path(tempfile.gettempdir()) / f"qh-parity-{name}.jpeg"
     raw = EVIDENCE / f"harmony-{name}.png"
     base.hdc("shell", "snapshot_display", "-f", remote)
     base.hdc("file", "recv", remote, str(local_jpeg))

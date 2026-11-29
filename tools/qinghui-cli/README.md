@@ -45,6 +45,8 @@ tar -xzf "$TMP_DIR/qinghui-tasks-skill-0.3.0.tar.gz" \
 
 export PATH="$HOME/.local/bin:$PATH"
 qinghui version
+test -f "$TMP_DIR/LICENSE"
+test -f "$TMP_DIR/THIRD_PARTY_NOTICES.md"
 test -f "${CODEX_HOME:-$HOME/.codex}/skills/qinghui-tasks/SKILL.md"
 ```
 

@@ -12,6 +12,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -90,7 +91,7 @@ def save_state(state: dict[str, object]) -> None:
 
 def dump_layout() -> dict:
     hdc("shell", "uitest", "dumpLayout", "-p", REMOTE_LAYOUT)
-    local = Path("/tmp/qh-form-refresh-layout.json")
+    local = Path(tempfile.gettempdir()) / "qh-form-refresh-layout.json"
     hdc("file", "recv", REMOTE_LAYOUT, str(local))
     return json.loads(local.read_text(encoding="utf-8"))
 
@@ -191,7 +192,7 @@ def form_labels(tree: dict, form_node: dict) -> list[str]:
 def capture_screenshot(name: str) -> list[dict[str, object]]:
     EVIDENCE.mkdir(parents=True, exist_ok=True)
     remote = f"/data/local/tmp/{name}.jpeg"
-    local_jpeg = Path("/tmp") / f"{name}.jpeg"
+    local_jpeg = Path(tempfile.gettempdir()) / f"{name}.jpeg"
     raw_png = EVIDENCE / f"{name}.png"
     normalized = EVIDENCE / f"{name}-390.png"
     hdc("shell", "snapshot_display", "-f", remote)

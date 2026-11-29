@@ -149,7 +149,7 @@ def click_button_after_scroll(label: str, attempts: int = 5) -> None:
 def capture(slug: str, captures: list[dict[str, str]]) -> Path:
     EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
     remote = f"/data/local/tmp/qh-m10-{slug}.jpeg"
-    local_jpeg = Path("/tmp") / f"qh-m10-{slug}.jpeg"
+    local_jpeg = Path(tempfile.gettempdir()) / f"qh-m10-{slug}.jpeg"
     raw_png = EVIDENCE_DIR / f"{slug}.png"
     normalized = EVIDENCE_DIR / f"{slug}-390.png"
     hdc("shell", "snapshot_display", "-f", remote)

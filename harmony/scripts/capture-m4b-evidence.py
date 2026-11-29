@@ -8,6 +8,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -61,7 +62,7 @@ def all_nodes(root: dict) -> list[dict]:
 
 def dump_layout() -> dict:
     hdc("shell", "uitest", "dumpLayout", "-p", REMOTE_LAYOUT)
-    local = Path("/tmp/qh-m4b-layout.json")
+    local = Path(tempfile.gettempdir()) / "qh-m4b-layout.json"
     hdc("file", "recv", REMOTE_LAYOUT, str(local))
     return json.loads(local.read_text(encoding="utf-8"))
 
@@ -166,7 +167,7 @@ def capture(relative_dir: str, name: str) -> None:
     target_dir = EVIDENCE / relative_dir
     target_dir.mkdir(parents=True, exist_ok=True)
     remote = f"/data/local/tmp/qh-m4b-{name}.jpeg"
-    local_jpeg = Path("/tmp") / f"qh-m4b-{name}.jpeg"
+    local_jpeg = Path(tempfile.gettempdir()) / f"qh-m4b-{name}.jpeg"
     raw_png = target_dir / f"{name}.png"
     normalized = target_dir / f"{name}-390.png"
     hdc("shell", "snapshot_display", "-f", remote)

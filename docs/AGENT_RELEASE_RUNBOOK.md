@@ -315,13 +315,16 @@ for target in linux-amd64 linux-arm64 darwin-arm64 darwin-amd64; do
     -o "$stage/qinghui" ./cmd/qinghui)
   cp tools/qinghui-cli/README.md "$stage/README.md"
   cp LICENSE "$stage/LICENSE"
+  cp THIRD_PARTY_NOTICES.md "$stage/THIRD_PARTY_NOTICES.md"
   (cd "$stage" && COPYFILE_DISABLE=1 tar -czf \
-    "$OUT/qinghui-${VERSION}-${target}.tar.gz" qinghui README.md LICENSE)
+    "$OUT/qinghui-${VERSION}-${target}.tar.gz" \
+    qinghui README.md LICENSE THIRD_PARTY_NOTICES.md)
 done
 
 SKILL_STAGE="$OUT/skill-stage"
 mkdir -p "$SKILL_STAGE/qinghui-tasks/agents"
 cp LICENSE "$SKILL_STAGE/qinghui-tasks/LICENSE"
+cp THIRD_PARTY_NOTICES.md "$SKILL_STAGE/qinghui-tasks/THIRD_PARTY_NOTICES.md"
 cp .agents/skills/qinghui-tasks/SKILL.md \
   "$SKILL_STAGE/qinghui-tasks/SKILL.md"
 cp .agents/skills/qinghui-tasks/agents/openai.yaml \
@@ -403,6 +406,8 @@ tar -xzf "$TMP_DIR/qinghui-${VERSION}-linux-amd64.tar.gz" -C "$TMP_DIR"
 mkdir -p "$TMP_DIR/skills"
 tar -xzf "$TMP_DIR/qinghui-tasks-skill-${VERSION}.tar.gz" -C "$TMP_DIR/skills"
 "$TMP_DIR/qinghui" version
+test -f "$TMP_DIR/LICENSE"
+test -f "$TMP_DIR/THIRD_PARTY_NOTICES.md"
 test -f "$TMP_DIR/skills/qinghui-tasks/SKILL.md"
 test -f "$TMP_DIR/skills/qinghui-tasks/agents/openai.yaml"
 ```

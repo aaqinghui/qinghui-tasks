@@ -17,12 +17,13 @@
 - Go 服务端、CLI 和测试工具的直接与间接依赖见各自的 `go.mod`、`go.sum`。
 - 管理后台的 JavaScript 依赖见 `web/admin/package.json` 和 `pnpm-lock.yaml`。
 
-发布二进制、APK、HAP 或容器镜像前，发布者应使用依赖许可工具生成完整的第三方许可
-清单，并随发布物保留上游要求的版权和许可文本。例如：
+发布二进制、APK、HAP 或容器镜像前，发布者应使用固定版本的依赖许可工具生成完整的
+第三方许可清单，并随发布物保留上游要求的版权和许可文本。例如，安装固定版本的
+`go-licenses` 后执行：
 
 ```bash
-(cd server && go run github.com/google/go-licenses@latest report ./...)
-(cd tools/qinghui-cli && go run github.com/google/go-licenses@latest report ./...)
+(cd server && go-licenses report ./...)
+(cd tools/qinghui-cli && go-licenses report ./...)
 (cd web/admin && pnpm licenses list)
 ```
 

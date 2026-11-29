@@ -10,6 +10,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -34,7 +35,7 @@ SPEC.loader.exec_module(verify)
 def capture(name: str) -> Path:
     EVIDENCE.mkdir(parents=True, exist_ok=True)
     remote = f"/data/local/tmp/qh-reminder-{name}.jpeg"
-    local_jpeg = Path("/tmp") / f"qh-reminder-{name}.jpeg"
+    local_jpeg = Path(tempfile.gettempdir()) / f"qh-reminder-{name}.jpeg"
     raw = EVIDENCE / f"{name}.png"
     normalized = EVIDENCE / f"{name}-390.png"
     verify.hdc("shell", "snapshot_display", "-f", remote)
