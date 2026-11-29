@@ -235,6 +235,12 @@ ssh <server-alias> '
 - `/qinghui/*` 到 `qinghui-api:8080`，用于 API
 - `/admin` 与 `/admin/*` 到 `qinghui-api:8080`，用于管理后台
 - `/device` 与 `/device/*` 到 `qinghui-api:8080`，用于 CLI 设备登录
+- `/v1/auth/device/*` 到 `qinghui-api:8080`，用于设备登录页提交授权
+
+设备页由 `/device` 提供，但页面内的授权请求是站点根路径
+`POST /v1/auth/device/approve`。如果只转发 `/qinghui/*` 和 `/device`，页面能打开，
+提交时却会得到 Caddy 的 `404`。只转发设备授权前缀，不要把整个 `/v1/*` 转给清辉，
+因为 `/v1/models` 和 `/v1/chat/completions` 属于同机其他服务。
 
 管理后台的静态资源使用 `/admin/assets/*` 绝对路径，所以不能只把它放在
 `/qinghui/admin` 子路径下。修改后先验证，再重启：
@@ -255,10 +261,14 @@ ssh <server-alias> "
 curl -fsS https://<public-host>/qinghui/health
 curl -fsS -o /dev/null -w 'admin=%{http_code}\n' https://<public-host>/admin/
 curl -fsS -o /dev/null -w 'device=%{http_code}\n' 'https://<public-host>/device?code=TEST'
+curl -sS -o /dev/null -w 'device-approve=%{http_code}\n' \
+  -X POST -H 'Content-Type: application/json' -d '{}' \
+  https://<public-host>/v1/auth/device/approve
 curl -sS -o /dev/null -w 'chat=%{http_code}\n' https://<public-host>/v1/models
 ```
 
-预期：健康检查 `200`，管理页 `200`，设备页 `200`，原有聊天接口仍为 `401`。
+预期：健康检查 `200`，管理页 `200`，设备页 `200`，设备授权接口为 `400`（空请求的
+参数校验，不是 `404`），原有聊天接口仍为 `401`。
 另外核对新容器日志无 `error`、`fatal`、`panic`，并确认迁移后的数据量没有异常下降。
 
 ### 4.7 回滚
