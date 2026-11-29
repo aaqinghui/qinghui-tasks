@@ -117,7 +117,8 @@ FormExtensionAbility
   `evidence/form-kit/`。
 - 2026-11-29：新增 `week_calendar` 投影、五列卡片、日期/空白区深链和两级发布器；
   今日卡桌面完成、后台同步刷新和进程重建后的 Form 名恢复已接入。Hypium 341/341
-  通过，0.3.18（23）debug HAP 构建通过但未签名。当前 HDC 目标均离线，
+  通过，0.3.18（23）debug HAP 已用已登记 UDID 的 AGC 调试证书和 Profile 签名并通过
+  `verify-app`。当前 HDC 真机 Offline，
   本轮未做周历卡片的设备截图、桌面挂载、深链和尺寸切换验收。
 
 ## 7. 未验证

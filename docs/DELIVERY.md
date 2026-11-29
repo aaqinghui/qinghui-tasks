@@ -15,7 +15,7 @@
 | 平台 | 可安装文件 | SHA-256 |
 | --- | --- | --- |
 | Android 1.8.1（55），`com.qinghui.tasks.trial` | `<artifact-root>/android/artifacts/qinghui/1.8.1-55/清辉清单试用-1.8.1-55.apk` | `ca1568e38ac49e1552fb361ac6bd7e33b180c3088ca3865e78cf01214a57ed5b` |
-| HarmonyOS 0.3.18（23） debug 未签名 HAP | `<artifact-root>/harmonyos/artifacts/qinghui/0.3.18-23/清辉清单-鸿蒙-0.3.18-23-unsigned.hap` | `b1489a185c5ced85df2a195575ba8fa3ab5ba15b4e7a8944faacb0cfb607027c` |
+| HarmonyOS 0.3.18（23）真机调试 HAP（绑定已登记 UDID） | `<artifact-root>/harmonyos/artifacts/qinghui/0.3.18-23/清辉清单-鸿蒙-0.3.18-23.hap` | `34dbc16c5aa0207ab67f81b9c6cb276b1f783867b8d1679298d109ae4c65bccb` |
 
 - Android 快速添加改为点击时解析“今天”；系统日期、时间或时区变化会刷新今日和周历卡片；三块卡片的刷新串行执行。
 - 今日与周历的加号分别回到今天任务页和周历，任务、日期和空白区入口先关闭设置、管理、归档、抽屉、搜索和编辑层，再进入实际来源。
@@ -25,7 +25,7 @@
 - 独立 API 36 模拟器 `emulator-5556` 复验：今日卡完成 `3 项待办 → 2 项待办`；今日加号进入“今天”并在返回后回到今天页；周历显示 4 项和 `+1`、09:00/09:30 重叠标红；周历加号返回周历，日期头进入 `11月30日` 日视图，任务卡打开对应编辑器。
 - 签名试用包 1.8.1（55）已覆盖安装并启动，系统 AppWidget 服务枚举到今日、周历和快速添加 Provider；未把 R8 包重新挂载到启动器桌面。
 - 证据截图在 `<artifact-root>/android/artifacts/qinghui/1.8.1-55/evidence/`。
-- HarmonyOS Hypium 341/341 通过，0.3.18（23）debug HAP 构建通过但未签名；HDC 目标仍全部离线，未做桌面挂载和真机验收。
+- HarmonyOS Hypium 341/341 通过，0.3.18（23）debug HAP 已用已登记 UDID 的 AGC 调试证书和 Profile 签名，`verify-app` 通过；HDC 真机当前 Offline，未做安装、桌面挂载和真机验收。
 
 ## 桌面卡片改版与清辉周历 · Android 1.8.0（54）
 
