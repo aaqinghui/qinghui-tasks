@@ -41,6 +41,8 @@ hdc list targets
 
 ### USB 真机覆盖安装
 
+默认不连接设备。只有需求方当轮明确要求设备检查时，才执行本节安装和启动。
+
 用数据线连接手机，开启开发者选项中的 USB 调试，解锁并确认允许这台 Mac 调试。准备好已经用该手机的调试 Profile 签过的清辉 HAP，在仓库根目录执行：
 
 ```bash
@@ -137,7 +139,7 @@ python3 -m py_compile \
 
 ## 5. 单元测试
 
-纯构建不需要执行本节。只有代码或行为有改动，或需求方明确要求测试时，才运行下面的 Hypium 测试。
+纯构建不需要执行本节。只有代码或行为有改动，或需求方明确要求测试时，才运行下面的 Hypium 测试。默认不安装、不启动、不操作真机或模拟器；设备检查只在需求方当轮明确要求时执行。
 
 ```bash
 cd harmony
@@ -148,7 +150,7 @@ hvigorw test --mode module -p product=default -p module=entry@default --no-daemo
 当前 `hvigorw test` 报告 329 个 Hypium 用例、0 失败，覆盖任务、重复、日历、
 矩阵、图标、快速录入、编辑器、提醒、同步、外部日历缓存裁剪和任务备份隔离。
 
-如已在新建的隔离模拟器安装本次调试 HAP，可用同一安装验证 RDB 迁移。
+只有需求方明确要求设备检查，且已在指定设备安装本次调试 HAP 时，才用同一安装验证 RDB 迁移。
 脚本会在该实例写入合成任务，报告保存在 `harmony/build/verification/database-lifecycle.json`。
 
 ```bash
