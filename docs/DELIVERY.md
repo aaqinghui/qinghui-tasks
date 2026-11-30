@@ -22,6 +22,7 @@ GitHub Actions 的正式构建、Android release keystore 和 Secrets 配置见
 | Android 1.9.1（57），`com.qinghui.tasks` 正式 release 签名包 | `<artifact-root>/android/artifacts/qinghui/1.9.1-57-production/清辉清单-1.9.1-57.apk` | `bb2e13862a46fc3663e37d59c49d96cb608a2b307dcf9fce2c4b3aae92bbbc7a` |
 | HarmonyOS 0.4.1（25）unsigned Debug HAP | `<artifact-root>/harmonyos/artifacts/qinghui/0.4.1-25/清辉清单-鸿蒙-0.4.1-25-unsigned.hap` | `189ccac7dfc454248dea13971e9bbed9fc26bbcdcdddb79ff3a7b420e09edcd9` |
 
+- 正式 GitHub Release：[`v1.9.1`](https://github.com/aaqinghui/qinghui-tasks/releases/tag/v1.9.1)，资产 `qinghui-android-1.9.1-57.apk`，SHA-256 `d7c5bdbf267cca039ca465f7b77384ea9bd10a1cd718ed5c2fde1ce775531c43`。本地归档与 CI 构建因 R8/时间戳不同，哈希可能不同；以 Release 资产和同名 `.sha256` 为准。
 - 最近删除每条记录增加「删除」。确认后写入 `purgedAt` 第二层软删除，任务、检查项、提醒和父子关系仍保留在 SQLite/RDB，普通列表与最近删除不再显示；Snackbar 提供撤销，只把任务放回最近删除。
 - 设置新增「最近删除」保留时间：7 天、30 天、90 天、永久，默认 30 天。应用启动、进入最近删除或改变设置时按删除时间清理；同步 DTO、冲突快照、JSON/S3 备份和服务端 `purged_at` 一并往返。
 - 合入 `main` 后 Android `:app:testDebugUnitTest :app:assembleDebug :app:lintDebug :app:assembleRelease` 通过；JVM 184/184，Lint 0 error。Gradle 构建检查 38 个外观场景、9 个补充入口、3 条归属规则和 50 项生产动作。

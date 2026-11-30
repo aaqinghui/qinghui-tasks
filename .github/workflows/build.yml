@@ -201,7 +201,7 @@ jobs:
           ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
           VERSION="$(sed -n 's/.*versionName = "\(.*\)"/\1/p' app/build.gradle.kts)"
           CODE="$(sed -n 's/.*versionCode = \([0-9][0-9]*\)/\1/p' app/build.gradle.kts)"
-          ASSET="清辉清单-${VERSION}-${CODE}.apk"
+          ASSET="qinghui-android-${VERSION}-${CODE}.apk"
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/$ASSET"
           (cd "$RUNNER_TEMP" && sha256sum "$ASSET" > "$ASSET.sha256")
           echo "asset=${ASSET}" >> "$GITHUB_OUTPUT"
