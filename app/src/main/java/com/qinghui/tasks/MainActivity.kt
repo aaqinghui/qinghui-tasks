@@ -425,12 +425,6 @@ private fun QinghuiApp(
         hiddenFilterKeys = taskFilterStore.hiddenKeys()
         externalCalendarController.refresh()
     }
-    LaunchedEffect(appSettings.trashRetentionDays, workspaceGeneration) {
-        if (repository.purgeExpiredTrash(appSettings.trashRetentionDays) > 0) {
-            refresh()
-            requestSync(manual = false)
-        }
-    }
     val templates = remember(workspaceGeneration) { TemplateNavigation() }
     var boards by rememberSaveable(workspaceGeneration) { mutableStateOf(arrayListOf<String>()) }
     val planning = rememberPlanningUiState(workspaceGeneration, activity?.resumeVersion ?: 0) {
@@ -2018,8 +2012,7 @@ private fun QinghuiApp(
     }
 
     PlanningScreensHost(
-        planning, templates, tasks, projects, organizerRefresh, appSettings.trashRetentionDays,
-        taskCommands, repository,
+        planning, templates, tasks, projects, organizerRefresh, appSettings.trashRetentionDays, taskCommands, repository,
         onOpenProject = { openList(it) }, onReminderAccess = ::requestReminderAccess,
         onSync = { requestSync(manual = true) },
     ) {

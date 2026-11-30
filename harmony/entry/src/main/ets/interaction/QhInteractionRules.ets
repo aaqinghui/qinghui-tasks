@@ -56,6 +56,20 @@ export class QhInteractionRules {
   static readonly trashDeletedMessageTemplate: string = "已删除「%s」";
   static readonly trashUndoAction: string = "撤销";
   static readonly trashUndoFailed: string = "任务已同步，无法撤销";
+  static readonly trashLoadingText: string = "正在读取最近删除…";
+  static readonly trashEmptyText: string = "没有最近删除的任务。";
+  static readonly trashOriginalMissing: string = "原清单已移除";
+  static readonly trashRestoringLabel: string = "恢复中…";
+  static readonly trashDeletingLabel: string = "删除中…";
+  static readonly trashRestoreSuccessTemplate: string = "已恢复「{title}」到{project}";
+  static readonly trashRestoreFailure: string = "无法恢复到该清单，请选择仍可用的清单。";
+  static readonly trashDeleteFailure: string = "删除失败，请重试。";
+  static readonly trashRestorePickerTitle: string = "选择恢复到的清单";
+  static readonly trashReadError: string = "无法读取最近删除，请重试。";
+  static readonly trashRetryRead: string = "重试读取";
+  static readonly trashShowMore: string = "显示更多";
+  static readonly trashPendingSyncTemplate: string = "%d 项还原待同步";
+  static readonly trashSyncNow: string = "立即同步";
 
   static taskDetailScrimAlpha(reveal: number, expansion: number): number {
     return QhInteractionRules.taskDetailScrim * reveal * (1 - expansion);
@@ -106,6 +120,12 @@ export class QhInteractionRules {
     const index = QhInteractionRules.trashRetentionDays.indexOf(days);
     const fallback = Math.max(0, QhInteractionRules.trashRetentionDays.indexOf(QhInteractionRules.trashRetentionDefaultDays));
     return QhInteractionRules.trashRetentionLabels[index >= 0 ? index : fallback] ?? '';
+  }
+
+  static trashRestoreSuccess(title: string, project: string): string {
+    return QhInteractionRules.trashRestoreSuccessTemplate.replace(/\{(title|project)\}/g, (token: string) => {
+      return token === '{title}' ? title : project;
+    });
   }
 
   static completedInCurrentWeek(timestampMillis: number, weekStartMillis: number): boolean {

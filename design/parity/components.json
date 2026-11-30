@@ -126,6 +126,13 @@
       "optionalActions": "Omit a missing secondary action instead of rendering a blank button"
     },
     {
+      "name": "QhConfirmDialog",
+      "variants": ["destructive"],
+      "states": ["open", "confirm", "disabled"],
+      "radius": 22,
+      "actions": "Cancel then confirm as text actions; destructive confirm uses the danger text role"
+    },
+    {
       "name": "QhFormHost",
       "variants": ["dialog", "sheet"],
       "states": ["waiting", "open", "submitting", "disabled"],

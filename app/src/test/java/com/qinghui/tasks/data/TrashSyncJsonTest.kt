@@ -27,4 +27,28 @@ class TrashSyncJsonTest {
         assertEquals(deletedAt, restored.deletedAt)
         assertEquals(purgedAt, restored.purgedAt)
     }
+
+    @Test
+    fun purgedTombstoneRoundTripsThroughJsonBackup() {
+        val deletedAt = 1_796_000_000_000L
+        val purgedAt = deletedAt + 2_000
+        val task = Task(
+            id = "trash-backup",
+            title = "回收站备份",
+            deleted = true,
+            deletedAt = deletedAt,
+            purgedAt = purgedAt,
+            dirty = false,
+        )
+        val bytes = TaskBackup.encode(
+            tasks = listOf(task),
+            categories = emptyList(),
+            projects = emptyList(),
+            kanbanStatuses = emptyList(),
+            projectFolders = emptyList(),
+        )
+        val restored = TaskBackup.decode(bytes).tasks.single()
+        assertEquals(deletedAt, restored.deletedAt)
+        assertEquals(purgedAt, restored.purgedAt)
+    }
 }

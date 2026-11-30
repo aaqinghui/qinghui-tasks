@@ -45,6 +45,7 @@ import {
   filterToRemote,
   remoteCategory,
   remoteProject,
+  taskApiHasPurgedAt,
   taskFromApiJson,
   taskToApiJson
 } from './TaskHttpMapper';
@@ -954,7 +955,7 @@ export class SyncEngine {
           serverVersion,
           response.revision,
           typeof entity.updatedBy === 'string' ? entity.updatedBy : account.userId,
-          taskDtoDeleted(entity), taskDtoPurged(entity), entity.createdAt
+          taskDtoDeleted(entity), taskDtoPurged(entity), taskApiHasPurgedAt(entity), entity.createdAt
         );
         unconfirmedTasks.delete(task.id);
         pushed += 1;
@@ -1063,7 +1064,7 @@ export class SyncEngine {
             finiteRevision(entity.version),
             changeRevision,
             typeof entity.updatedBy === 'string' ? entity.updatedBy : '',
-            taskDtoDeleted(entity), taskDtoPurged(entity), entity.createdAt
+            taskDtoDeleted(entity), taskDtoPurged(entity), taskApiHasPurgedAt(entity), entity.createdAt
           );
           return 1;
         }

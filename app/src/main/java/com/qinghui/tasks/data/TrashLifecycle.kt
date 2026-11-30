@@ -1,6 +1,9 @@
 package com.qinghui.tasks.data
 
 import com.qinghui.tasks.interaction.QhInteractionRules
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 internal fun normalizeTrashRetentionDays(days: Int): Int =
     days.takeIf { it in QhInteractionRules.trashRetentionDays } ?: QhInteractionRules.trashRetentionDefaultDays
@@ -20,3 +23,8 @@ internal fun isTrashExpired(
     val cutoff = trashRetentionCutoff(now, retentionDays) ?: return false
     return (deletedAt ?: updatedAt) <= cutoff
 }
+
+private val trashDeletionFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+
+internal fun formatTrashDeletedAt(timestamp: Long): String =
+    Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()).format(trashDeletionFormatter)

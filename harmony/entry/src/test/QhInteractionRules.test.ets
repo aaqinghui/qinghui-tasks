@@ -176,6 +176,12 @@ export default function interactionRulesTest() {
     it("unknown falls back to the default", 0, () => {
       expect(QhInteractionRules.trashRetentionLabel(42)).assertEqual("30 天");
     });
+    it("restores into a project", 0, () => {
+      expect(QhInteractionRules.trashRestoreSuccess("购买牛奶", "生活")).assertEqual("已恢复「购买牛奶」到生活");
+    });
+    it("title text is not formatted again", 0, () => {
+      expect(QhInteractionRules.trashRestoreSuccess("100% {project}", "工作")).assertEqual("已恢复「100% {project}」到工作");
+    });
     it("preferences section title", 0, () => {
       expect(QhInteractionRules.settingsHomeSectionTitle("display")).assertEqual("偏好设置");
     });

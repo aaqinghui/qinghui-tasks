@@ -250,6 +250,10 @@ export function taskFromApiJson(
   return task;
 }
 
+export function taskApiHasPurgedAt(dto: TaskApiJson): boolean {
+  return dto.purgedAt !== undefined;
+}
+
 export function remoteTagList(
   projects: MetadataProjectJson[],
   existing: TaskTag[]

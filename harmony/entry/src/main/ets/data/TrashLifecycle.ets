@@ -21,4 +21,18 @@ export class TrashLifecycle {
     }
     return (deletedAt > 0 ? deletedAt : updatedAt) <= cutoff;
   }
+
+  static deletedAtLabel(timestamp: number): string {
+    const date = new Date(timestamp);
+    if (Number.isNaN(date.getTime())) {
+      return '';
+    }
+    return `${date.getFullYear()}-${TrashLifecycle.pad2(date.getMonth() + 1)}-` +
+      `${TrashLifecycle.pad2(date.getDate())} ${TrashLifecycle.pad2(date.getHours())}:` +
+      `${TrashLifecycle.pad2(date.getMinutes())}`;
+  }
+
+  private static pad2(value: number): string {
+    return value < 10 ? `0${value}` : `${value}`;
+  }
 }

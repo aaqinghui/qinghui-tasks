@@ -27,7 +27,7 @@ SDK 声明和生产入口，并按对应动作验收。
 | 居中表单与标签输入、只读长文 | `QhFormHost` 承载可编辑字段，`QhContentDialog` 承载只读全文；需要独立系统窗口时用 `QhDialogWindow` | 传正文构建器、可见动作与回调。系统窗口已提供遮罩。标签和表单由业务持有草稿。 |
 | 可被再次触摸中断的位移动效 | `QhProgressMotion` | 组件持有一个进度，传起终点和逐帧更新。抽屉、详情、月历用它处理取消和吸附。 |
 | 正文侧滑开关清单导航 | `QhDrawerHost` + `TaskDrawer` | 宿主持有手势、位移与吸附，页面提供侧栏和目标内容。 |
-| 短菜单、选择面板、破坏性确认 | `QhMenu` / `QhBottomSheet` / `QhDialog` | 明确触发控件、当前选项、确认动作和关闭后的焦点。 |
+| 短菜单、选择面板、破坏性确认 | `QhMenu` / `QhBottomSheet` / `QhConfirmDialog` | 明确触发控件、当前选项、确认动作和关闭后的焦点；确认与取消使用文字动作。 |
 
 见[从安卓生产入口移植](UI_PARITY_0_2.md)中的组件选择、平台参考与同批验证。
 
@@ -60,7 +60,7 @@ SDK 声明和生产入口，并按对应动作验收。
 | 导航 | `QhMenu` | 锚定短菜单、当前值、单选、禁用、一级与二级 |
 | 导航 | `QhBottomBar` | 任务、矩阵、日历、我的，按底栏偏好显示 |
 | 导航 | `QhSegmented` | 列表/日/月底层分段 |
-| 反馈 | `QhDialog` / `QhSnackbar` | 确认、撤销和错误提示 |
+| 反馈 | `QhDialog` / `QhConfirmDialog` / `QhSnackbar` | 说明、破坏性确认、撤销和错误提示 |
 | 反馈 | `QhSpinner` | Canvas + Animator 自绘；直径、描边、扫过角度和周期读取共享交互规则；不得直接使用平台 `LoadingProgress` |
 | 反馈 | `QhPullToRefresh` | 任务主页手动下拉同步；空列表可用；内容随下拉下移，32 高胶囊「同步中…」，阈值与阻尼来自共享交互规则；成功静默，失败主题提示 |
 | 反馈 | `QhBottomSheet` / `QhSheetHandle` | 快速录入、重复设置；自定义底部面板使用 36×4 的居中 `QhSheetHandle` 与主题 Line 色 |

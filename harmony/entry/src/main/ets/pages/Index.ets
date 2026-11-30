@@ -2229,7 +2229,12 @@ struct Index {
     this.trashRetentionDays = next;
     try {
       await AppPreferences.shared().setTrashRetentionDays(next);
-      await TaskRepository.shared().purgeExpiredTrash(next);
+      const purged = await TaskRepository.shared().purgeExpiredTrash(next);
+      if (purged > 0) {
+        SyncEngine.shared().autoSync().catch(() => {
+          console.error('QH trash retention sync request failed');
+        });
+      }
       await this.reload();
     } catch (error) {
       this.showSnackbar('最近删除保留时间保存失败，请重试。', '');

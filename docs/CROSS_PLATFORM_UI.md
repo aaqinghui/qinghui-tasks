@@ -108,7 +108,7 @@ docs/
 | `QhChip` | default/selected/pressed | 筛选、分类、优先级、单选和前置色样；单选未选项透明 |
 | `QhTextField` | default/focused/error/disabled/in-field-label | 自绘容器，内部使用平台文本输入；空值标签以正文大小居中，聚焦或有值后上浮，最小高度 56 |
 | `QhSheet` | opening/open/closing | 底部快速录入和筛选面板；自定义面板共用 36×4 居中抓手和主题 Line 色 |
-| `QhDialog` / `QhFormHost` / `QhContentDialog` | waiting/open/submitting/confirm/danger | 表单、只读详情、选择与确认；没有次动作时省略按钮，不渲染空位 |
+| `QhDialog` / `QhConfirmDialog` / `QhFormHost` / `QhContentDialog` | waiting/open/submitting/confirm/danger | 说明、表单、只读详情、选择与确认；破坏性确认用文字动作，没有次动作时不渲染空位 |
 | `QhMenu` | action/choice/submenu/disabled | 在触发按钮旁展示短菜单，读出当前值 |
 | `QhToast` / `QhSnackbar` | info/success/error/action | 完成撤销和同步反馈 |
 

@@ -24,5 +24,10 @@ export default function trashLifecycleTest() {
       expect(TrashLifecycle.expired(0, cutoff - 1, now, 30)).assertTrue();
       expect(TrashLifecycle.expired(0, cutoff + 1, now, 30)).assertFalse();
     });
+
+    it('formats deletion time with a minute', 0, () => {
+      const timestamp = new Date(2026, 10, 30, 22, 5).getTime();
+      expect(TrashLifecycle.deletedAtLabel(timestamp)).assertEqual('2026-11-30 22:05');
+    });
   });
 }

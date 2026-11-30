@@ -384,7 +384,11 @@ class TaskDatabase(
             val edited = current.updatedAt != entry.editedAt
             val hasPendingRestoreContent = entry.operation == "restore" && !current.sameRestoredContent(remote)
             val preserve = edited || remote.deleted || hasPendingRestoreContent
-            val purgeDiffers = current.deleted && (current.purgedAt != null) != (remote.purgedAt != null)
+            val remoteKnowsPurge = runCatching {
+                JSONObject(remote.httpRemoteJson).has("purgedAt")
+            }.getOrDefault(false)
+            val purgeDiffers = remoteKnowsPurge && current.deleted &&
+                (current.purgedAt != null) != (remote.purgedAt != null)
             val row = when {
                 !preserve -> remote
                 (!current.deleted && remote.deleted && entry.operation != "delete") ||

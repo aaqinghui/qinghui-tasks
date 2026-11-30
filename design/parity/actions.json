@@ -6,7 +6,7 @@
     },
     "choiceDialog": {
       "android": ["QhAlertDialog(", "QhDatePickerDialog(", "QhTimePickerDialog("],
-      "harmony": ["QhFormHost({presentation:'dialog'", "QhDatePickerDialog(", "QhTimePickerDialog(", "QhDialog(", "QhContentDialog("]
+      "harmony": ["QhFormHost({presentation:'dialog'", "QhDatePickerDialog(", "QhTimePickerDialog(", "QhDialog(", "QhConfirmDialog(", "QhContentDialog("]
     },
     "inputSheet": {
       "android": ["QhBottomFormHost("],
@@ -701,7 +701,7 @@
       ],
       "harmony": [
         ["pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.restoreLocation", "this.deleteTarget = task"],
-        ["pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.build", "if (this.deleteTarget !== undefined) {", "QhDialog("]
+        ["pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.build", "if (this.deleteTarget !== undefined) {", "QhConfirmDialog("]
       ]
     },
     "external.read": {

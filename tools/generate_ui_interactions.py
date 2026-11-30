@@ -98,7 +98,10 @@ def definitions(design):
     if set(trash) != {
         "retentionTitle", "retentionDescription", "defaultRetentionDays", "retentionOptions",
         "deleteAction", "deleteTitle", "deleteBodyTemplate", "deletedMessageTemplate",
-        "undoAction", "undoFailed",
+        "undoAction", "undoFailed", "loadingText", "emptyText", "originalMissing",
+        "restoringLabel", "deletingLabel", "restoreSuccessTemplate", "restoreFailure",
+        "deleteFailure", "restorePickerTitle", "readError", "retryRead", "showMore",
+        "pendingSyncTemplate", "syncNow",
     }:
         raise ValueError("最近删除生命周期须覆盖保留时间和删除反馈")
     retention = trash["retentionOptions"]
@@ -116,6 +119,9 @@ def definitions(design):
         for key in (
             "retentionTitle", "retentionDescription", "deleteAction", "deleteTitle",
             "deleteBodyTemplate", "deletedMessageTemplate", "undoAction", "undoFailed",
+            "loadingText", "emptyText", "originalMissing", "restoringLabel", "deletingLabel",
+            "restoreSuccessTemplate", "restoreFailure", "deleteFailure", "restorePickerTitle",
+            "readError", "retryRead", "showMore", "pendingSyncTemplate", "syncNow",
         )
     ):
         raise ValueError("最近删除生命周期文案须为非空文本")
@@ -155,6 +161,20 @@ def definitions(design):
     settings_constants["trashDeletedMessageTemplate"] = trash["deletedMessageTemplate"]
     settings_constants["trashUndoAction"] = trash["undoAction"]
     settings_constants["trashUndoFailed"] = trash["undoFailed"]
+    settings_constants["trashLoadingText"] = trash["loadingText"]
+    settings_constants["trashEmptyText"] = trash["emptyText"]
+    settings_constants["trashOriginalMissing"] = trash["originalMissing"]
+    settings_constants["trashRestoringLabel"] = trash["restoringLabel"]
+    settings_constants["trashDeletingLabel"] = trash["deletingLabel"]
+    settings_constants["trashRestoreSuccessTemplate"] = trash["restoreSuccessTemplate"]
+    settings_constants["trashRestoreFailure"] = trash["restoreFailure"]
+    settings_constants["trashDeleteFailure"] = trash["deleteFailure"]
+    settings_constants["trashRestorePickerTitle"] = trash["restorePickerTitle"]
+    settings_constants["trashReadError"] = trash["readError"]
+    settings_constants["trashRetryRead"] = trash["retryRead"]
+    settings_constants["trashShowMore"] = trash["showMore"]
+    settings_constants["trashPendingSyncTemplate"] = trash["pendingSyncTemplate"]
+    settings_constants["trashSyncNow"] = trash["syncNow"]
     return (
         flags,
         timings,
@@ -257,6 +277,11 @@ internal object QhInteractionRules {
         val fallback = trashRetentionDays.indexOf(trashRetentionDefaultDays).coerceAtLeast(0)
         return trashRetentionLabels.getOrElse(if (index >= 0) index else fallback) { "" }
     }
+
+    fun trashRestoreSuccess(title: String, project: String): String =
+        Regex("\\\\{(title|project)\\\\}").replace(trashRestoreSuccessTemplate) {
+            if (it.value == "{title}") title else project
+        }
 
     fun completedInCurrentWeek(timestampMillis: Long, weekStartMillis: Long): Boolean =
         timestampMillis >= weekStartMillis
@@ -368,6 +393,12 @@ export class QhInteractionRules {
     return QhInteractionRules.trashRetentionLabels[index >= 0 ? index : fallback] ?? '';
   }
 
+  static trashRestoreSuccess(title: string, project: string): string {
+    return QhInteractionRules.trashRestoreSuccessTemplate.replace(/\\{(title|project)\\}/g, (token: string) => {
+      return token === '{title}' ? title : project;
+    });
+  }
+
   static completedInCurrentWeek(timestampMillis: number, weekStartMillis: number): boolean {
     return timestampMillis >= weekStartMillis;
   }
@@ -423,6 +454,7 @@ def outputs(platform, design):
         "monthExpansionAnchor", "completionTarget", "taskDetailScrimAlpha", "taskDetailCompactCap", "scheduleToolLabel",
         "settingsCompletedModeTitle", "settingsCompletedModeDescription", "settingsShortcutGridColumns",
         "settingsHomeLabel", "settingsHomeSectionTitle", "completedInCurrentWeek", "trashRetentionLabel",
+        "trashRestoreSuccess",
     }
     if set(cases) != functions:
         raise ValueError("交互用例须覆盖全部公开决策")

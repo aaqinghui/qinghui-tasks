@@ -16,15 +16,15 @@
 
 | 平台 | 可安装文件 | SHA-256 |
 | --- | --- | --- |
-| Android 1.9.0（56），`com.qinghui.tasks.trial` | `/private/tmp/qh-artifacts/android/artifacts/qinghui/1.9.0-56/清辉清单试用-1.9.0-56.apk` | `5828278eadb217920ae3147e5a2523c0d375422485eb816238a40faae9c4a8c8` |
-| HarmonyOS 0.4.0（24）unsigned Debug HAP | `/private/tmp/qh-artifacts/harmonyos/artifacts/qinghui/0.4.0-24/清辉清单-鸿蒙-0.4.0-24-unsigned.hap` | `76e13b06fb8c963c75cada4f09038e9f7e4b170394d14dd0ff067fb6282654ec` |
+| Android 1.9.0（56），`com.qinghui.tasks.trial` | `<artifact-root>/android/artifacts/qinghui/1.9.0-56/清辉清单试用-1.9.0-56.apk` | `c1f2a47cfbd622f774ed19df15fc071c3f9ddf3076e94bba0a151777deb2d761` |
+| HarmonyOS 0.4.0（24）unsigned Debug HAP | `<artifact-root>/harmonyos/artifacts/qinghui/0.4.0-24/清辉清单-鸿蒙-0.4.0-24-unsigned.hap` | `586044c08ffdd384af349615771856f514d4d672b96d7fa048d4a10732e7ca78` |
 
 - 最近删除每条记录增加「删除」。确认后写入 `purgedAt` 第二层软删除，任务、检查项、提醒和父子关系仍保留在 SQLite/RDB，普通列表与最近删除不再显示；Snackbar 提供撤销，只把任务放回最近删除。
 - 设置新增「最近删除」保留时间：7 天、30 天、90 天、永久，默认 30 天。应用启动、进入最近删除或改变设置时按删除时间清理；同步 DTO、冲突快照、JSON/S3 备份和服务端 `purged_at` 一并往返。
-- Android `:app:testDebugUnitTest :app:assembleDebug :app:lintDebug :app:assembleTrial` 通过；JVM 168/168，Lint 0 error。Gradle 构建检查 38 个外观场景、9 个补充入口、3 条归属规则和 50 项生产动作。
-- 独立 API 36 模拟器 `emulator-5556` 运行 `PersonalPlanningInteractionTest` 9/9 通过，覆盖最近删除直接删除、撤销、设置 7 天自动移除、原有恢复与返回。签名试用包 `1.9.0（56）` 覆盖安装并冷启动成功，正常入口进入「我的 → 最近删除」，确认 30 天默认选中，并完成合成任务「移入最近删除 → 删除 → 空态 → 撤销提示」。
-- 设备截图在 `/private/tmp/qh-artifacts/android/artifacts/qinghui/1.9.0-56/evidence/`，分别为设置页、最近删除行、删除确认和删除 Snackbar；截图只含合成数据。
-- HarmonyOS Hypium 353/353 通过，Debug HAP 构建、类型检查和共享接线检查通过。当前 HDC 无在线目标，未执行 AGC 调试签名、安装和鸿蒙设备走查；因此本次只交付 unsigned HAP，不能视为鸿蒙设备验收完成。
+- Android `:app:testDebugUnitTest :app:assembleDebug :app:lintDebug :app:assembleTrial` 通过；JVM 175/175，Lint 0 error。Gradle 构建检查 38 个外观场景、9 个补充入口、3 条归属规则和 50 项生产动作。
+- 独立 API 36 模拟器 `emulator-5556` 通过 `PlanningPersistenceTest` 8/8、`TaskManualOrderDeviceTest` 2/2，以及本批最近删除恢复/删除撤销/保留期 3/3 用例。整类运行中一个既有筛选器编辑用例因测试间状态出现一次失败，单独复跑通过。最终签名试用包 `1.9.0（56）` 覆盖安装并冷启动成功。
+- 设备截图在 `<artifact-root>/android/artifacts/qinghui/1.9.0-56/evidence/`，分别为设置页、最近删除行、删除确认和删除 Snackbar；截图只含合成数据。
+- HarmonyOS Hypium 357/357 通过，Debug HAP 构建、类型检查和共享接线检查通过。当前 HDC 无在线目标，未执行 AGC 调试签名、安装和鸿蒙设备走查；因此本次只交付 unsigned HAP，不能视为鸿蒙设备验收完成。
 
 ## 审查修正与桌面返回来源 · Android 1.8.1（55）与 HarmonyOS 0.3.18（23）
 

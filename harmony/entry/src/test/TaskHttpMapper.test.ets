@@ -11,6 +11,7 @@ import {
   filterToRemote,
   remoteProject,
   remoteTagList,
+  taskApiHasPurgedAt,
   taskFromApiJson,
   taskToApiJson
 } from '../main/ets/data/TaskHttpMapper';
@@ -224,6 +225,17 @@ export default function taskHttpMapperTest() {
       expect(restored.deleted).assertTrue();
       expect(restored.deletedAt).assertEqual(task.deletedAt);
       expect(restored.purgedAt).assertEqual(task.purgedAt);
+    });
+
+    it('distinguishes an older server without purge state', 0, () => {
+      expect(taskApiHasPurgedAt({ id: 'old-server', title: '旧服务端' })).assertFalse();
+      expect(taskApiHasPurgedAt({ id: 'server', title: '服务端', purgedAt: null })).assertTrue();
+      expect(taskApiHasPurgedAt({
+        id: 'purged',
+        title: '回收站',
+        deletedAt: '2026-11-30T00:00:00Z',
+        purgedAt: '2026-11-30T00:01:00Z'
+      })).assertTrue();
     });
   });
 }

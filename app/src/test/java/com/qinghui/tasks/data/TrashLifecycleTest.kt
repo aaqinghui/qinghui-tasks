@@ -6,6 +6,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 class TrashLifecycleTest {
     @Test
@@ -30,5 +33,14 @@ class TrashLifecycleTest {
         assertFalse(isTrashExpired(cutoff + 1, cutoff + 1, now, 30))
         assertTrue(isTrashExpired(null, cutoff - 1, now, 30))
         assertFalse(isTrashExpired(null, cutoff + 1, now, 30))
+    }
+
+    @Test
+    fun deletionTimeUsesTheSharedMinuteLabel() {
+        val timestamp = 1_796_000_010_000L
+        val expected = Instant.ofEpochMilli(timestamp)
+            .atZone(ZoneId.systemDefault())
+            .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+        assertEquals(expected, formatTrashDeletedAt(timestamp))
     }
 }

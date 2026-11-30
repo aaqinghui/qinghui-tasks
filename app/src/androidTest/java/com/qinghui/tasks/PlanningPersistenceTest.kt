@@ -37,7 +37,7 @@ class PlanningPersistenceTest {
                 helper.save(Task(id = "old", title = "旧版任务", completed = true,
                     httpRemoteJson = JSONObject().put("completedAt", completedAt.toTaskInstant()).toString()))
                 val db = helper.writableDatabase
-                listOf("deadline_date", "completed_at", "deleted_at", "restore_pending").forEach {
+                listOf("deadline_date", "completed_at", "deleted_at", "purged_at", "restore_pending").forEach {
                     db.execSQL("ALTER TABLE tasks DROP COLUMN $it")
                 }
                 listOf("organizer", "organizer_checkpoint", "task_http_outbox").forEach { db.execSQL("DROP TABLE $it") }
@@ -49,6 +49,55 @@ class PlanningPersistenceTest {
                 assertEquals("", upgraded.deadlineDate)
                 assertEquals(completedAt, upgraded.completedAt)
                 assertEquals(0L, helper.organizer().cursor())
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun upgradeFrom17AddsPurgeMarkerWithoutHidingTombstones() {
+        val name = "planning-purge-migration-${UUID.randomUUID()}.db"
+        try {
+            TaskDatabase(context, name).use { helper ->
+                val task = Task(id = "deleted", title = "回收站旧任务")
+                helper.save(task)
+                helper.softDelete(task.id, preserveForBackup = false)
+                val db = helper.writableDatabase
+                db.execSQL("ALTER TABLE tasks DROP COLUMN purged_at")
+                db.version = 17
+            }
+            TaskDatabase(context, name).use { helper ->
+                val upgraded = requireNotNull(helper.byId("deleted"))
+                assertTrue(upgraded.deleted)
+                assertEquals(null, upgraded.purgedAt)
+                assertEquals(listOf("deleted"), helper.recentlyDeleted().map { it.id })
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun purgeExpiredTrashUsesDeletionCutoffAndKeepsForeverRows() {
+        val name = "planning-trash-retention-${UUID.randomUUID()}.db"
+        val now = 1_800_000_000_000L
+        val day = 24L * 60L * 60L * 1000L
+        try {
+            TaskDatabase(context, name).use { helper ->
+                helper.upsertAll(
+                    listOf(
+                        Task(id = "old", title = "超过 30 天", deleted = true, deletedAt = now - 31 * day, dirty = false),
+                        Task(id = "edge", title = "恰好 30 天", deleted = true, deletedAt = now - 30 * day, dirty = false),
+                        Task(id = "recent", title = "仍在保留期", deleted = true, deletedAt = now - 1 * day, dirty = false),
+                    ),
+                )
+                assertEquals(2, helper.purgeExpiredTrash(30, now))
+                assertTrue(requireNotNull(helper.byId("old")).purgedAt != null)
+                assertTrue(requireNotNull(helper.byId("edge")).purgedAt != null)
+                assertEquals(null, requireNotNull(helper.byId("recent")).purgedAt)
+                assertEquals(listOf("recent"), helper.recentlyDeleted().map { it.id })
+                assertEquals(0, helper.purgeExpiredTrash(0, now))
             }
         } finally {
             context.deleteDatabase(name)
@@ -169,6 +218,42 @@ class PlanningPersistenceTest {
                 assertEquals("本机快照", row.title)
                 assertTrue(row.hasHttpSyncConflict)
                 assertEquals(4L, JSONObject(row.httpConflictRemoteJson).getLong("version"))
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun olderServerDeleteAcknowledgementDoesNotKeepPurgeDirty() {
+        val name = "planning-old-server-purge-${UUID.randomUUID()}.db"
+        try {
+            TaskDatabase(context, name).use { db ->
+                val deletedAt = 1_790_000_000_000L
+                val task = Task(
+                    id = "purged",
+                    title = "兼容旧服务端",
+                    deleted = true,
+                    deletedAt = deletedAt,
+                    purgedAt = deletedAt + 1_000,
+                    serverVersion = 2,
+                    dirty = true,
+                    httpRemoteJson = JSONObject().put("deletedAt", deletedAt).toString(),
+                )
+                db.save(task)
+                val command = requireNotNull(db.stageHttpMutation(task, JSONObject()
+                    .put("mutationId", "synthetic-old-server-purge")
+                    .put("op", "delete")
+                    .put("baseVersion", 2)))
+                val remote = JSONObject()
+                    .put("id", task.id)
+                    .put("title", task.title)
+                    .put("version", 3)
+                    .put("deletedAt", 1_790_000_001_000L)
+                db.acknowledgeHttpMutation(command, taskFromHttp(remote, 43))
+                val acknowledged = requireNotNull(db.byId(task.id))
+                assertEquals(task.purgedAt, acknowledged.purgedAt)
+                assertFalse(acknowledged.dirty)
             }
         } finally {
             context.deleteDatabase(name)

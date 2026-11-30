@@ -81,6 +81,10 @@
     ["forever", [0], "永久"],
     ["unknown falls back to the default", [42], "30 天"]
   ],
+  "trashRestoreSuccess": [
+    ["restores into a project", ["购买牛奶", "生活"], "已恢复「购买牛奶」到生活"],
+    ["title text is not formatted again", ["100% {project}", "工作"], "已恢复「100% {project}」到工作"]
+  ],
   "settingsHomeSectionTitle": [
     ["preferences section title", ["display"], "偏好设置"],
     ["account section title", ["account"], "账号与数据"]

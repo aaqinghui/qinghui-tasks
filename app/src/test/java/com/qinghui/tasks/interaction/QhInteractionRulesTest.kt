@@ -63,6 +63,8 @@ class QhInteractionRulesTest {
         assertEquals("ninety days", "90 天", QhInteractionRules.trashRetentionLabel(90))
         assertEquals("forever", "永久", QhInteractionRules.trashRetentionLabel(0))
         assertEquals("unknown falls back to the default", "30 天", QhInteractionRules.trashRetentionLabel(42))
+        assertEquals("restores into a project", "已恢复「购买牛奶」到生活", QhInteractionRules.trashRestoreSuccess("购买牛奶", "生活"))
+        assertEquals("title text is not formatted again", "已恢复「100% {project}」到工作", QhInteractionRules.trashRestoreSuccess("100% {project}", "工作"))
         assertEquals("preferences section title", "偏好设置", QhInteractionRules.settingsHomeSectionTitle("display"))
         assertEquals("account section title", "账号与数据", QhInteractionRules.settingsHomeSectionTitle("account"))
         assertEquals("completion at week start belongs to current week", true, QhInteractionRules.completedInCurrentWeek(1764000000000, 1764000000000))

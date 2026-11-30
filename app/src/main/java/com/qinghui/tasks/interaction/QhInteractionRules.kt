@@ -50,6 +50,20 @@ internal object QhInteractionRules {
     const val trashDeletedMessageTemplate = "已删除「%s」"
     const val trashUndoAction = "撤销"
     const val trashUndoFailed = "任务已同步，无法撤销"
+    const val trashLoadingText = "正在读取最近删除…"
+    const val trashEmptyText = "没有最近删除的任务。"
+    const val trashOriginalMissing = "原清单已移除"
+    const val trashRestoringLabel = "恢复中…"
+    const val trashDeletingLabel = "删除中…"
+    const val trashRestoreSuccessTemplate = "已恢复「{title}」到{project}"
+    const val trashRestoreFailure = "无法恢复到该清单，请选择仍可用的清单。"
+    const val trashDeleteFailure = "删除失败，请重试。"
+    const val trashRestorePickerTitle = "选择恢复到的清单"
+    const val trashReadError = "无法读取最近删除，请重试。"
+    const val trashRetryRead = "重试读取"
+    const val trashShowMore = "显示更多"
+    const val trashPendingSyncTemplate = "%d 项还原待同步"
+    const val trashSyncNow = "立即同步"
 
     fun taskDetailScrimAlpha(reveal: Float, expansion: Float): Float =
         taskDetailScrim * reveal * (1f - expansion)
@@ -93,6 +107,11 @@ internal object QhInteractionRules {
         val fallback = trashRetentionDays.indexOf(trashRetentionDefaultDays).coerceAtLeast(0)
         return trashRetentionLabels.getOrElse(if (index >= 0) index else fallback) { "" }
     }
+
+    fun trashRestoreSuccess(title: String, project: String): String =
+        Regex("\\{(title|project)\\}").replace(trashRestoreSuccessTemplate) {
+            if (it.value == "{title}") title else project
+        }
 
     fun completedInCurrentWeek(timestampMillis: Long, weekStartMillis: Long): Boolean =
         timestampMillis >= weekStartMillis

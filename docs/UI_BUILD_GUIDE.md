@@ -114,7 +114,7 @@ iOS 的[现有编辑页](../ios/QinghuiTasks/Sources/QinghuiTasksApp/TaskEditorV
 | 记录列表、分组、空态 | `QhTaskRow.kt` 的 `QhSectionHeader`，`QhFeedback.kt` 的 `QhEmptyState` | `QhBusiness.ets` 中的同名组件 | 任务才使用 `QhTaskRow`。普通记录用标题、摘要、尾部操作组合，空态有明确的下一步。 |
 | 设置分区、卡片、入口行和等权选项 | `design/QhSettings.kt` 的 `QhSettingsSectionTitle`、`QhSettingsSurface`、`QhSettingsIconTile`、`QhSettingsActionRow`；等权选项沿用 `QhChip(singleChoice)` 组合 | `components/QhSettings.ets` 的 `QhSettingsSectionTitle`、`QhSettingsSurface`、`QhSettingsIconTile`、`QhSettingsActionRow`、`QhSettingsChoiceGrid` | 设置首页两组入口一律读取 `QhInteractionRules.settingsShortcutGridColumns`。显示模式、字号、品牌和月历选项使用等宽网格及 `singleChoice`，页面不另画背景或尺寸。 |
 | 当前对象的更多操作 | `QhMenu.kt` 的 `QhMenu` | `QhMenu.ets` 的 `QhMenu` | 把命令与目标记录绑定。打开菜单时保留当前选择，关闭后焦点回触发器。 |
-| 移除、放弃等二选一确认 | `QhManagementDialogs.kt` 的 `QhConfirmDialog`。需要自定义内容可查 `QhDialogs.kt` 的 `QhAlertDialog` | `QhFeedback.ets` 的 `QhDialog` | 组件接收文案和回调，页面决定是否显示、取消与提交。没有取消动作的说明只显示确认键，不保留空按钮。鸿蒙由宿主负责模态遮罩与返回。 |
+| 移除、放弃等二选一确认 | `QhManagementDialogs.kt` 的 `QhConfirmDialog`。需要自定义内容可查 `QhDialogs.kt` 的 `QhAlertDialog` | `QhFeedback.ets` 的 `QhConfirmDialog` | 组件接收文案和回调，取消与确认都是文字动作。页面决定是否显示、取消与提交；鸿蒙由宿主负责模态遮罩与返回。 |
 | 打开可滚动的只读详情 | `QhAlertDialog` 提供正文，外部事件统一由 `ExternalCalendarPageHost` 展示 | `QhContentDialog` 提供正文槽和底部动作，外部事件由 `Index` 调用 `QhExternalEventDialog`。订阅的新增表单另经 `ExternalCalendarCreateDialog` 进入 `QhFormHost` | 列表和搜索把同一记录交给公共入口。关闭时回原列表项或原查询，较长正文独立滚动。 |
 | 选日期或时间 | `QhPickers.kt` 的 `QhDatePickerDialog`、`QhTimePickerDialog` | `QhPickers.ets` 中的同名组件 | 传已有值，只在确认后写回。取消回到原字段。 |
 | 短操作反馈、忙碌中 | `QhFeedback.kt` 的 `QhSnackbar`，`QhSnackbar.kt` 的 `QhSnackbarHost`。`QhProgress.kt` 的 `QhSpinner` 用于不定进度 | `QhFeedback.ets` 的 `QhSnackbar`，`QhSpinner.ets` 的 `QhSpinner` | 正在提交时防止重复触发。结果可撤销时，把对应操作接到提示上。加载环的直径、描边、扫过角度和周期只读取共享交互规则；不得直接使用平台 `LoadingProgress` 或 Material 默认进度环。 |
@@ -126,7 +126,7 @@ iOS 的[现有编辑页](../ios/QinghuiTasks/Sources/QinghuiTasksApp/TaskEditorV
 **设置页面复用规则。**
 
 - 设置首页和设置子页先复用 `QhSettings*`。页面层只提供数据、选中态和事件，不重画分区标题、卡片圆角、图标底、操作行或尾部箭头。
-- 设置入口列数由 `design/tokens.json` 的 `control.settingsShortcutColumns` 决定，并两端通过 `QhInteractionRules.settingsShortcutGridColumns(itemCount)` 计算。当前固定为 3 列，四项目录排成三列加一项。
+- 设置入口列数由 `design/tokens.json` 的 `control.settingsShortcutColumns` 决定，并两端通过 `QhInteractionRules.settingsShortcutGridColumns(itemCount)` 计算。当前固定为 3 列，五项目录排成三列加两项。
 - 设置首页两个分区标题和全部生产入口名称由 `design/parity/interaction-rules.json` 的 `settings.home` 生成。页面内部路由可以不同，显示名称统一调用 `QhInteractionRules.settingsHomeSectionTitle` 和 `settingsHomeLabel`。
 - 显示模式、字体大小、品牌配色、月历密度、标题字数和字号等一组等权选项必须进入 `QhSettingsChoiceGrid`。等权选项的可见表面和触控高度都为 48，未选项透明，选中项使用品牌浅底；品牌色样通过 `leadingColors` 传入。页面不得用 Filter chip、裸 `Select` 或自制 Rectangle 重建同类选择。
 - 设置、账号和备份字段优先使用 `QhTextField(labelInside: true)`。空值且未聚焦时标签以正文大小作为容器内占位，聚焦或有值后上浮，容器保持稳定高度；标签、值、帮助和错误都由输入容器组织，字段外不重复同名小标题。

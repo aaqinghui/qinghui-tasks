@@ -1,4 +1,4 @@
-import { CompletionTarget, QhInteractionRules } from '../interaction/QhInteractionRules';
+import { CompletionTarget } from '../interaction/QhInteractionRules';
 import { DEFAULT_PROJECT_COLOR, validProjectColor } from './TaskModels';
 import { parseStoredConflict } from './SyncConflictLogic';
 import { withTaskProject } from './TaskEditorLogic';
@@ -848,6 +848,7 @@ export class TaskRepository {
     updatedBy: string,
     serverDeleted: boolean,
     serverPurged: boolean,
+    serverPurgeKnown: boolean,
     serverCreatedAt: string | undefined = undefined
   ): Promise<void> {
     const created = Date.parse(serverCreatedAt ?? '');
@@ -859,9 +860,11 @@ export class TaskRepository {
         `UPDATE tasks SET server_deleted = ?, created_at = CASE WHEN ? > 0 THEN ? ELSE created_at END, restore_json =
          CASE WHEN dirty = 0 AND ? = 0 THEN '' ELSE restore_json END WHERE id = ?`,
         [serverDeleted ? 1 : 0, timestamp, timestamp, serverDeleted ? 1 : 0, taskId]);
-      await transaction.execute(
-        `UPDATE tasks SET dirty = CASE WHEN (purged_at > 0) != ? THEN 1 ELSE dirty END WHERE id = ?`,
-        [serverPurged ? 1 : 0, taskId]);
+      if (serverPurgeKnown) {
+        await transaction.execute(
+          `UPDATE tasks SET dirty = CASE WHEN (purged_at > 0) != ? THEN 1 ELSE dirty END WHERE id = ?`,
+          [serverPurged ? 1 : 0, taskId]);
+      }
     });
   }
 
@@ -872,6 +875,7 @@ export class TaskRepository {
     updatedBy: string,
     serverDeleted: boolean,
     serverPurged: boolean,
+    serverPurgeKnown: boolean,
     serverCreatedAt: string | undefined = undefined
   ): Promise<void> {
     const created = Date.parse(serverCreatedAt ?? '');
@@ -885,15 +889,18 @@ export class TaskRepository {
        created_at = CASE WHEN ? > 0 THEN ? ELSE created_at END,
        updated_by = ?,
        restore_json = CASE WHEN ? >= version AND ? = 0 THEN '' ELSE restore_json END,
-       dirty = CASE WHEN ? >= version AND deleted = ? AND (purged_at > 0) = ? THEN 0 ELSE dirty END,
-       conflict_json = CASE WHEN ? >= version AND deleted = ? AND (purged_at > 0) = ? THEN '' ELSE conflict_json END,
-       version = CASE WHEN ? >= version AND deleted = ? AND (purged_at > 0) = ? THEN ? ELSE version END
+       dirty = CASE WHEN ? >= version AND deleted = ? THEN 0 ELSE dirty END,
+       conflict_json = CASE WHEN ? >= version AND deleted = ? THEN '' ELSE conflict_json END,
+       version = CASE WHEN ? >= version AND deleted = ? THEN ? ELSE version END
        WHERE id = ?`,
       [Math.max(0, remoteVersion), Math.max(0, serverRevision), deleted, timestamp, timestamp, updatedBy,
-        remoteVersion, deleted,
-        remoteVersion, deleted, serverPurged ? 1 : 0,
-        remoteVersion, deleted, serverPurged ? 1 : 0,
-        remoteVersion, deleted, serverPurged ? 1 : 0, Math.max(1, remoteVersion), taskId]);
+        remoteVersion, deleted, remoteVersion, deleted, remoteVersion, deleted,
+        remoteVersion, deleted, Math.max(1, remoteVersion), taskId]);
+    if (serverPurgeKnown) {
+      await this.requireStore().executeSql(
+        'UPDATE tasks SET dirty = CASE WHEN (purged_at > 0) != ? THEN 1 ELSE dirty END WHERE id = ?',
+        [serverPurged ? 1 : 0, taskId]);
+    }
   }
 
   async pendingRestores(frozenOnly: boolean = false): Promise<Task[]> {
@@ -1647,8 +1654,7 @@ export class TaskRepository {
     return updated !== undefined;
   }
 
-  async recentDeleted(retentionDays: number = QhInteractionRules.trashRetentionDefaultDays): Promise<Task[]> {
-    await this.purgeExpiredTrash(retentionDays, false);
+  async recentDeleted(): Promise<Task[]> {
     return this.queryTasks(
       `SELECT ${TASK_COLUMNS.join(', ')} FROM tasks
        WHERE deleted = 1 AND purged_at = 0 ORDER BY deleted_at DESC, id ASC`);

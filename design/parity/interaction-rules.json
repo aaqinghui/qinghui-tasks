@@ -72,7 +72,21 @@
     "deleteBodyTemplate": "「%s」将从最近删除中移除，之后无法恢复。",
     "deletedMessageTemplate": "已删除「%s」",
     "undoAction": "撤销",
-    "undoFailed": "任务已同步，无法撤销"
+    "undoFailed": "任务已同步，无法撤销",
+    "loadingText": "正在读取最近删除…",
+    "emptyText": "没有最近删除的任务。",
+    "originalMissing": "原清单已移除",
+    "restoringLabel": "恢复中…",
+    "deletingLabel": "删除中…",
+    "restoreSuccessTemplate": "已恢复「{title}」到{project}",
+    "restoreFailure": "无法恢复到该清单，请选择仍可用的清单。",
+    "deleteFailure": "删除失败，请重试。",
+    "restorePickerTitle": "选择恢复到的清单",
+    "readError": "无法读取最近删除，请重试。",
+    "retryRead": "重试读取",
+    "showMore": "显示更多",
+    "pendingSyncTemplate": "%d 项还原待同步",
+    "syncNow": "立即同步"
   },
   "forbiddenCalls": {
     "harmony": [
@@ -168,6 +182,10 @@
       [
         "CompletedTasksArchiveScreen.kt#CompletedTasksArchiveScreen",
         "QhInteractionRules.completedInCurrentWeek("
+      ],
+      [
+        "RecentlyDeletedScreen.kt#RecentlyDeletedScreen",
+        "QhInteractionRules.trashRestoreSuccess("
       ]
     ],
     "harmony": [
@@ -375,6 +393,10 @@
       [
         "pages/CompletedArchivePage.ets#CompletedArchivePage.archiveGroups",
         "QhInteractionRules.completedInCurrentWeek("
+      ],
+      [
+        "pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.restore",
+        "QhInteractionRules.trashRestoreSuccess("
       ]
     ]
   }
