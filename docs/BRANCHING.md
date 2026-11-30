@@ -20,12 +20,15 @@
 
 ## 新功能流程
 
-1. 从最新 `main` 建一个短生命周期功能分支：
+1. 主检出仅用于合并和发布，不用于实现。从最新 `main` 用独立 worktree 建一个短生命周期功能分支：
 
    ```sh
-   git switch main
-   git worktree add -b "feat(both)/<slug>" ~/code/qh-<slug> main
+   python3 tools/agent_worktree.py start "feat(both)/<slug>"
    ```
+
+   worktree 放在仓库同级的 `../worktree/<repo-name>/<slug>`；本仓库示例为
+   `../worktree/qinghui-tasks/<slug>`。进入后先运行
+   `python3 tools/agent_worktree.py check`。不要在仓库主检出直接编辑或开分支。
 
    只影响一端时使用对应的 `feat(android)/<slug>` 或 `feat(harmony)/<slug>`。一个跨端功能仍在
    同一个 `feat(both)/<slug>` 分支里完成，不拆成两条平台分支。
@@ -48,6 +51,8 @@
    git merge --no-ff "feat(both)/<slug>"
    ```
 
+   合并是主检出唯一允许的写操作；合并前主检出必须干净，不能把开发改动留在主检出。
+
 6. 对外安装包和发布记录从 `main` 上对应提交构建。需要冻结发布时使用标签或临时
    release 分支，不恢复长期 Android/Harmony 开发线。
 
@@ -58,8 +63,9 @@
   承载共享规则和两端实现。
 - 共享文档不再“先改 main、再复制到平台分支”。文档和代码在同一功能分支修改，一起合回
   `main`。
-- `main` 始终保持同时包含可构建的 `app/` 与 `harmony/` 两端工程。提交前分别执行受影响
-  平台的检查和真实入口验收。
+- `main` 始终保持同时包含可构建的 `app/` 与 `harmony/` 两端工程。提交前执行受影响平台的
+  单测、构建和静态检查；设备验收只在需求方当轮明确要求时执行。
+- 默认不运行真机或模拟器，不安装、启动、截图、点击或读取设备日志。不得自行派 Agent 去检查设备。
 - 历史交付记录中的 `android`、`harmony` 分支名只表示当时的构建来源，不是当前开发入口。
 
 当前迁移基线：Android `1.7.17 (50)`，HarmonyOS `0.3.15 (20)`。
