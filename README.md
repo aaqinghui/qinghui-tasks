@@ -156,7 +156,7 @@ CLI 是服务端面向终端和 Agent 的入口。更多实现细节见
 
 ## 当前限制
 
-- Android 是默认行为参照，HarmonyOS 仍在逐批对齐和真机验收。
+- Android 是默认行为参照，HarmonyOS 仍在逐批对齐；设备验收按需求方安排执行。
 - HarmonyOS 代理提醒需要平台审批，当前模拟器无法代表真实通知交付。
 - iOS 工程存在，但还不能作为可交付客户端。
 - 外部日历已用隔离服务验收，真实第三方 CalDAV/ICS 服务仍需按环境核对。
@@ -169,8 +169,10 @@ CLI 是服务端面向终端和 Agent 的入口。更多实现细节见
 - [双端界面基础](docs/UI_FOUNDATION.md) · [新页面设计与组件选用](docs/UI_BUILD_GUIDE.md)
 - [同步集成](docs/SYNC_INTEGRATION.md) · [性能说明](docs/PERFORMANCE.md)
 
-项目使用 `main` 作为唯一主干。功能分支提交前请阅读
-[分支流程](docs/BRANCHING.md) 和仓库级 [开发约定](AGENTS.md)。常用检查：
+项目使用 `main` 作为唯一主干。主检出仅用于合并和发布，不用于实现；开始实现前用
+`python3 tools/agent_worktree.py start "<branch>"` 创建独立 worktree，再阅读
+[分支流程](docs/BRANCHING.md) 和仓库级 [开发约定](AGENTS.md)。默认不运行真机或模拟器，
+设备检查只在需求方当轮明确要求时执行。常用检查：
 
 ```bash
 ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
