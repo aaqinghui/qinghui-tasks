@@ -409,6 +409,58 @@ func TestSyncPushIsIdempotent(t *testing.T) {
 	}
 }
 
+func TestSyncTrashPurgeAndUndoKeepTheTombstone(t *testing.T) {
+	server, cleanup := newTestAPI(t)
+	defer cleanup()
+	client := server.Client()
+	status, body, raw := requestJSON(t, client, http.MethodPost, server.URL+"/v1/tasks",
+		map[string]any{"title": "回收站任务"}, nil)
+	if status != http.StatusCreated {
+		t.Fatalf("create = %d %s", status, raw)
+	}
+	task := body["task"].(map[string]any)
+	push := func(mutationID, op string, baseVersion int, entity any) map[string]any {
+		t.Helper()
+		mutation := map[string]any{
+			"mutationId": mutationID, "entityType": "task", "entityId": task["id"],
+			"op": op, "baseVersion": baseVersion,
+		}
+		if entity != nil {
+			mutation["entity"] = entity
+		}
+		status, pushed, raw := requestJSON(t, client, http.MethodPost, server.URL+"/v1/sync/push",
+			map[string]any{"deviceId": "test-device", "mutations": []any{mutation}}, nil)
+		if status != http.StatusOK {
+			t.Fatalf("%s = %d %s", op, status, raw)
+		}
+		return pushed["entities"].([]any)[0].(map[string]any)
+	}
+
+	deleted := push("trash-delete-0001", "delete", 1, nil)
+	if deleted["deletedAt"] == nil || deleted["purgedAt"] != nil || deleted["version"] != float64(2) {
+		t.Fatalf("delete = %#v", deleted)
+	}
+	purged := push("trash-purge-0001", "delete", 2, map[string]any{"purgedAt": "2026-11-30T09:00:00Z"})
+	if purged["deletedAt"] == nil || purged["purgedAt"] != "2026-11-30T09:00:00Z" || purged["version"] != float64(3) {
+		t.Fatalf("purge = %#v", purged)
+	}
+	restoredToTrash := push("trash-undo-0001", "delete", 3, map[string]any{"purgedAt": nil})
+	if restoredToTrash["deletedAt"] == nil || restoredToTrash["purgedAt"] != nil || restoredToTrash["version"] != float64(4) {
+		t.Fatalf("undo purge = %#v", restoredToTrash)
+	}
+
+	status, pulled, raw := requestJSON(t, client, http.MethodPost, server.URL+"/v1/sync/pull",
+		map[string]any{"sinceRevision": 0}, nil)
+	if status != http.StatusOK {
+		t.Fatalf("pull = %d %s", status, raw)
+	}
+	changes := pulled["changes"].([]any)
+	last := changes[len(changes)-1].(map[string]any)["entity"].(map[string]any)
+	if last["deletedAt"] == nil || last["purgedAt"] != nil {
+		t.Fatalf("pull entity = %#v", last)
+	}
+}
+
 func TestManualOrderSurvivesLegacySyncAndResetsOnMove(t *testing.T) {
 	server, cleanup := newTestAPI(t)
 	defer cleanup()

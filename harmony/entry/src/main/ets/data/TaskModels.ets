@@ -68,6 +68,7 @@ export class Task {
   conflictJson: string = '';
   deleted: boolean = false;
   deletedAt: number = 0;
+  purgedAt: number = 0;
   serverDeleted: boolean = false;
   restoreJson: string = '';
   repeatSeriesId: string = '';

@@ -36,6 +36,7 @@
         "mainTabs": "底栏页面",
         "calendarDisplay": "月视图显示",
         "completedOptions": "已完成任务",
+        "recentlyDeletedOptions": "最近删除",
         "sync": "同步与备份",
         "externalCalendars": "外部日历订阅",
         "about": "关于清辉清单"
@@ -55,6 +56,23 @@
         "description": "从任务和日历列表中隐藏，数据仍然保留"
       }
     }
+  },
+  "trashLifecycle": {
+    "retentionTitle": "保留时间",
+    "retentionDescription": "超过保留时间后，任务会从最近删除中移除。",
+    "defaultRetentionDays": 30,
+    "retentionOptions": [
+      {"days": 7, "label": "7 天"},
+      {"days": 30, "label": "30 天"},
+      {"days": 90, "label": "90 天"},
+      {"days": 0, "label": "永久"}
+    ],
+    "deleteAction": "删除",
+    "deleteTitle": "删除这条任务？",
+    "deleteBodyTemplate": "「%s」将从最近删除中移除，之后无法恢复。",
+    "deletedMessageTemplate": "已删除「%s」",
+    "undoAction": "撤销",
+    "undoFailed": "任务已同步，无法撤销"
   },
   "forbiddenCalls": {
     "harmony": [

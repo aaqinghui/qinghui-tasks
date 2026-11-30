@@ -46,6 +46,7 @@ internal fun Task.toHttpJson(project: TaskProject?): JSONObject = JSONObject().a
     put("version", serverVersion)
     put("createdAt", createdAt)
     put("updatedAt", Instant.ofEpochMilli(updatedAt).toString())
+    put("purgedAt", purgedAt?.toTaskInstant() ?: JSONObject.NULL)
     put("checklistItems", JSONArray().apply {
         checklistItems.forEach { item ->
             put(
@@ -116,6 +117,7 @@ internal fun taskFromHttp(json: JSONObject, fallbackRevision: Long, previous: Ta
     val completed = json.optBoolean("completed", status == "completed")
     val updatedAt = taskTimestamp(json.opt("updatedAt")) ?: System.currentTimeMillis()
     val deletedAt = taskTimestamp(json.opt("deletedAt"))
+    val purgedAt = if (deletedAt != null) taskTimestamp(json.opt("purgedAt")) else null
     val projectId = json.optString("projectId", "inbox").takeUnless { it.isBlank() || it == "null" } ?: "inbox"
     val columnRaw = json.optString("kanbanColumnId", "").takeUnless { it == "null" }.orEmpty()
     val columnId = columnRaw.removePrefix("${projectId}__")
@@ -147,6 +149,7 @@ internal fun taskFromHttp(json: JSONObject, fallbackRevision: Long, previous: Ta
         dirty = false,
         deleted = deletedAt != null,
         deletedAt = deletedAt,
+        purgedAt = purgedAt,
         serverVersion = json.optLong("version", 0L),
         serverRevision = fallbackRevision,
         httpRemoteJson = json.toString(),

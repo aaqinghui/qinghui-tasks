@@ -1,6 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 import { CompletedTasksMode, TaskPriority } from './TaskModels';
+import { QhInteractionRules } from '../interaction/QhInteractionRules';
 import { TaskSortMode } from './TaskOrderLogic';
 import {
   decodeTaskFilterState,
@@ -23,6 +24,7 @@ const MATRIX_PRIORITY_KEY: string = 'matrix_priority';
 const CALENDAR_MONTH_STYLE_KEY: string = 'calendar_month_style';
 const CALENDAR_WEEK_GRID_KEY: string = 'calendar_week_grid';
 const COMPLETED_TASKS_MODE_KEY: string = 'completed_tasks_mode';
+const TRASH_RETENTION_DAYS_KEY: string = 'trash_retention_days';
 const TASK_FILTER_STATE_KEY: string = 'task_filter_state';
 const THEME_PALETTE_KEY: string = 'theme_palette';
 const APP_TEXT_SIZE_KEY: string = 'app_text_size';
@@ -367,6 +369,25 @@ export class AppPreferences {
       COMPLETED_TASKS_MODE_KEY,
       CompletedTasksMode.isValid(value) ? value : CompletedTasksMode.collapse
     );
+  }
+
+  async getTrashRetentionDays(): Promise<number> {
+    if (this.store === undefined) {
+      return QhInteractionRules.trashRetentionDefaultDays;
+    }
+    const value = await this.store.get(TRASH_RETENTION_DAYS_KEY, QhInteractionRules.trashRetentionDefaultDays);
+    return typeof value === 'number' && QhInteractionRules.trashRetentionDays.indexOf(value) >= 0
+      ? value : QhInteractionRules.trashRetentionDefaultDays;
+  }
+
+  async setTrashRetentionDays(value: number): Promise<void> {
+    if (this.store === undefined) {
+      return;
+    }
+    const normalized = QhInteractionRules.trashRetentionDays.indexOf(value) >= 0
+      ? value : QhInteractionRules.trashRetentionDefaultDays;
+    await this.store.put(TRASH_RETENTION_DAYS_KEY, normalized);
+    await this.store.flush();
   }
 
   async getThemePalette(): Promise<string> {

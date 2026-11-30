@@ -23,21 +23,33 @@ internal object QhInteractionRules {
     const val spinnerSweepDegrees = 250
     const val spinnerCycleMillis = 900
     const val settingsShortcutColumns = 3
-    private const val settingsCompletedShowTitle = "展开"
-    private const val settingsCompletedShowDescription = "已完成任务始终显示在列表中"
-    private const val settingsCompletedCollapseTitle = "折叠"
-    private const val settingsCompletedCollapseDescription = "仅显示已完成数量，点击后展开"
-    private const val settingsCompletedHideTitle = "隐藏"
-    private const val settingsCompletedHideDescription = "从任务和日历列表中隐藏，数据仍然保留"
-    private const val settingsPreferencesTitle = "偏好设置"
-    private const val settingsDataTitle = "账号与数据"
-    private const val settingsPageAppearanceTitle = "外观"
-    private const val settingsPageMainTabsTitle = "底栏页面"
-    private const val settingsPageCalendarDisplayTitle = "月视图显示"
-    private const val settingsPageCompletedOptionsTitle = "已完成任务"
-    private const val settingsPageSyncTitle = "同步与备份"
-    private const val settingsPageExternalCalendarsTitle = "外部日历订阅"
-    private const val settingsPageAboutTitle = "关于清辉清单"
+    const val settingsCompletedShowTitle = "展开"
+    const val settingsCompletedShowDescription = "已完成任务始终显示在列表中"
+    const val settingsCompletedCollapseTitle = "折叠"
+    const val settingsCompletedCollapseDescription = "仅显示已完成数量，点击后展开"
+    const val settingsCompletedHideTitle = "隐藏"
+    const val settingsCompletedHideDescription = "从任务和日历列表中隐藏，数据仍然保留"
+    const val settingsPreferencesTitle = "偏好设置"
+    const val settingsDataTitle = "账号与数据"
+    const val settingsPageAppearanceTitle = "外观"
+    const val settingsPageMainTabsTitle = "底栏页面"
+    const val settingsPageCalendarDisplayTitle = "月视图显示"
+    const val settingsPageCompletedOptionsTitle = "已完成任务"
+    const val settingsPageRecentlyDeletedOptionsTitle = "最近删除"
+    const val settingsPageSyncTitle = "同步与备份"
+    const val settingsPageExternalCalendarsTitle = "外部日历订阅"
+    const val settingsPageAboutTitle = "关于清辉清单"
+    const val trashRetentionTitle = "保留时间"
+    const val trashRetentionDescription = "超过保留时间后，任务会从最近删除中移除。"
+    const val trashRetentionDefaultDays = 30
+    val trashRetentionDays = listOf(7, 30, 90, 0)
+    val trashRetentionLabels = listOf("7 天", "30 天", "90 天", "永久")
+    const val trashDeleteAction = "删除"
+    const val trashDeleteTitle = "删除这条任务？"
+    const val trashDeleteBodyTemplate = "「%s」将从最近删除中移除，之后无法恢复。"
+    const val trashDeletedMessageTemplate = "已删除「%s」"
+    const val trashUndoAction = "撤销"
+    const val trashUndoFailed = "任务已同步，无法撤销"
 
     fun taskDetailScrimAlpha(reveal: Float, expansion: Float): Float =
         taskDetailScrim * reveal * (1f - expansion)
@@ -69,10 +81,17 @@ internal object QhInteractionRules {
         "mainTabs" -> settingsPageMainTabsTitle
         "calendarDisplay" -> settingsPageCalendarDisplayTitle
         "completedOptions" -> settingsPageCompletedOptionsTitle
+        "recentlyDeletedOptions" -> settingsPageRecentlyDeletedOptionsTitle
         "sync" -> settingsPageSyncTitle
         "externalCalendars" -> settingsPageExternalCalendarsTitle
         "about" -> settingsPageAboutTitle
         else -> route
+    }
+
+    fun trashRetentionLabel(days: Int): String {
+        val index = trashRetentionDays.indexOf(days)
+        val fallback = trashRetentionDays.indexOf(trashRetentionDefaultDays).coerceAtLeast(0)
+        return trashRetentionLabels.getOrElse(if (index >= 0) index else fallback) { "" }
     }
 
     fun completedInCurrentWeek(timestampMillis: Long, weekStartMillis: Long): Boolean =

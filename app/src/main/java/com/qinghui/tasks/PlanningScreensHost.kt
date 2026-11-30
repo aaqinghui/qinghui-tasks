@@ -40,6 +40,7 @@ internal fun PlanningScreensHost(
     tasks: List<Task>,
     projects: List<TaskProject>,
     organizerRevision: Int,
+    trashRetentionDays: Int,
     commands: TaskCommandCoordinator,
     repository: TaskRepository,
     onOpenProject: (String) -> Unit,
@@ -53,6 +54,16 @@ internal fun PlanningScreensHost(
         QhAppearanceScene("review") { WeeklyReviewScreen(state, tasks, projects, organizerRevision, commands, onTaskChanged) }
     }
     PageTransition(visible = state.showRecentlyDeleted) {
-        QhAppearanceScene("trash") { RecentlyDeletedScreen(state, repository, projects, organizerRevision, commands, onTaskChanged) }
+        QhAppearanceScene("trash") {
+            RecentlyDeletedScreen(
+                state,
+                repository,
+                projects,
+                organizerRevision,
+                trashRetentionDays,
+                commands,
+                onTaskChanged,
+            )
+        }
     }
 }

@@ -133,6 +133,10 @@ function taskDtoDeleted(dto: TaskApiJson): boolean {
   return typeof dto.deletedAt === 'string' && dto.deletedAt.length > 0;
 }
 
+function taskDtoPurged(dto: TaskApiJson): boolean {
+  return taskDtoDeleted(dto) && typeof dto.purgedAt === 'string' && dto.purgedAt.length > 0;
+}
+
 function finiteRevision(value: number | undefined): number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0
     ? Math.floor(value)
@@ -950,7 +954,7 @@ export class SyncEngine {
           serverVersion,
           response.revision,
           typeof entity.updatedBy === 'string' ? entity.updatedBy : account.userId,
-          taskDtoDeleted(entity), entity.createdAt
+          taskDtoDeleted(entity), taskDtoPurged(entity), entity.createdAt
         );
         unconfirmedTasks.delete(task.id);
         pushed += 1;
@@ -1059,7 +1063,7 @@ export class SyncEngine {
             finiteRevision(entity.version),
             changeRevision,
             typeof entity.updatedBy === 'string' ? entity.updatedBy : '',
-            taskDtoDeleted(entity), entity.createdAt
+            taskDtoDeleted(entity), taskDtoPurged(entity), entity.createdAt
           );
           return 1;
         }

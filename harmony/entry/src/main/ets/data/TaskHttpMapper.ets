@@ -145,6 +145,7 @@ export function taskToApiJson(task: Task, tags: TaskTag[], deviceId: string): Ta
     createdAt: task.createdAt > 0 ? new Date(task.createdAt).toISOString() : undefined,
     updatedAt: isoFromMillis(task.updatedAt),
     deletedAt: task.deleted ? isoFromMillis(task.deletedAt > 0 ? task.deletedAt : task.updatedAt) : null,
+    purgedAt: task.purgedAt > 0 ? isoFromMillis(task.purgedAt) : null,
     version: task.version,
     updatedBy: deviceId,
     repeat: safeRepeatObject(task.repeatJson),
@@ -179,6 +180,10 @@ export function taskFromApiJson(
     task.deleted = true;
     task.createdAt = millisFromIso(dto.createdAt, existing.createdAt);
     task.deletedAt = millisFromIso(dto.deletedAt, task.updatedAt);
+    task.purgedAt = dto.purgedAt === undefined
+      ? existing.purgedAt
+      : typeof dto.purgedAt === 'string' && dto.purgedAt.length > 0
+        ? millisFromIso(dto.purgedAt, task.updatedAt) : 0;
     task.serverDeleted = true;
     task.dirty = false;
     task.restoreJson = '';
@@ -234,6 +239,12 @@ export function taskFromApiJson(
   task.dirty = false;
   task.deleted = deleted;
   task.deletedAt = task.deleted ? millisFromIso(dto.deletedAt, task.updatedAt) : 0;
+  task.purgedAt = task.deleted
+    ? dto.purgedAt === undefined
+      ? existing?.purgedAt ?? 0
+      : typeof dto.purgedAt === 'string' && dto.purgedAt.length > 0
+        ? millisFromIso(dto.purgedAt, task.updatedAt) : 0
+    : 0;
   task.serverDeleted = task.deleted;
   task.conflictJson = '';
   return task;

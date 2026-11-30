@@ -213,5 +213,17 @@ export default function taskHttpMapperTest() {
       expect(project === undefined ? -1 : project.updatedAt).assertEqual(1700000000000);
       expect(remoteProject({ id: '', name: '无效' }) === undefined).assertTrue();
     });
+
+    it('roundTripsTheSecondTrashRemovalTimestamp', 0, () => {
+      const task = fullTask();
+      task.deleted = true;
+      task.deletedAt = 1796000000000;
+      task.purgedAt = 1796000001000;
+      const dto = taskToApiJson(task, [], 'harmony_device');
+      const restored = taskFromApiJson(dto, [], 45) as Task;
+      expect(restored.deleted).assertTrue();
+      expect(restored.deletedAt).assertEqual(task.deletedAt);
+      expect(restored.purgedAt).assertEqual(task.purgedAt);
+    });
   });
 }

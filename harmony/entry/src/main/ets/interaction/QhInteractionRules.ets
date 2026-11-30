@@ -29,21 +29,33 @@ export class QhInteractionRules {
   static readonly spinnerSweepDegrees: number = 250;
   static readonly spinnerCycleMillis: number = 900;
   static readonly settingsShortcutColumns: number = 3;
-  private static readonly settingsCompletedShowTitle: string = "展开";
-  private static readonly settingsCompletedShowDescription: string = "已完成任务始终显示在列表中";
-  private static readonly settingsCompletedCollapseTitle: string = "折叠";
-  private static readonly settingsCompletedCollapseDescription: string = "仅显示已完成数量，点击后展开";
-  private static readonly settingsCompletedHideTitle: string = "隐藏";
-  private static readonly settingsCompletedHideDescription: string = "从任务和日历列表中隐藏，数据仍然保留";
-  private static readonly settingsPreferencesTitle: string = "偏好设置";
-  private static readonly settingsDataTitle: string = "账号与数据";
-  private static readonly settingsPageAppearanceTitle: string = "外观";
-  private static readonly settingsPageMainTabsTitle: string = "底栏页面";
-  private static readonly settingsPageCalendarDisplayTitle: string = "月视图显示";
-  private static readonly settingsPageCompletedOptionsTitle: string = "已完成任务";
-  private static readonly settingsPageSyncTitle: string = "同步与备份";
-  private static readonly settingsPageExternalCalendarsTitle: string = "外部日历订阅";
-  private static readonly settingsPageAboutTitle: string = "关于清辉清单";
+  static readonly settingsCompletedShowTitle: string = "展开";
+  static readonly settingsCompletedShowDescription: string = "已完成任务始终显示在列表中";
+  static readonly settingsCompletedCollapseTitle: string = "折叠";
+  static readonly settingsCompletedCollapseDescription: string = "仅显示已完成数量，点击后展开";
+  static readonly settingsCompletedHideTitle: string = "隐藏";
+  static readonly settingsCompletedHideDescription: string = "从任务和日历列表中隐藏，数据仍然保留";
+  static readonly settingsPreferencesTitle: string = "偏好设置";
+  static readonly settingsDataTitle: string = "账号与数据";
+  static readonly settingsPageAppearanceTitle: string = "外观";
+  static readonly settingsPageMainTabsTitle: string = "底栏页面";
+  static readonly settingsPageCalendarDisplayTitle: string = "月视图显示";
+  static readonly settingsPageCompletedOptionsTitle: string = "已完成任务";
+  static readonly settingsPageRecentlyDeletedOptionsTitle: string = "最近删除";
+  static readonly settingsPageSyncTitle: string = "同步与备份";
+  static readonly settingsPageExternalCalendarsTitle: string = "外部日历订阅";
+  static readonly settingsPageAboutTitle: string = "关于清辉清单";
+  static readonly trashRetentionTitle: string = "保留时间";
+  static readonly trashRetentionDescription: string = "超过保留时间后，任务会从最近删除中移除。";
+  static readonly trashRetentionDefaultDays: number = 30;
+  static readonly trashRetentionDays: number[] = [7, 30, 90, 0];
+  static readonly trashRetentionLabels: string[] = ["7 天", "30 天", "90 天", "永久"];
+  static readonly trashDeleteAction: string = "删除";
+  static readonly trashDeleteTitle: string = "删除这条任务？";
+  static readonly trashDeleteBodyTemplate: string = "「%s」将从最近删除中移除，之后无法恢复。";
+  static readonly trashDeletedMessageTemplate: string = "已删除「%s」";
+  static readonly trashUndoAction: string = "撤销";
+  static readonly trashUndoFailed: string = "任务已同步，无法撤销";
 
   static taskDetailScrimAlpha(reveal: number, expansion: number): number {
     return QhInteractionRules.taskDetailScrim * reveal * (1 - expansion);
@@ -82,11 +94,18 @@ export class QhInteractionRules {
       case 'mainTabs': return QhInteractionRules.settingsPageMainTabsTitle;
       case 'calendarDisplay': return QhInteractionRules.settingsPageCalendarDisplayTitle;
       case 'completedOptions': return QhInteractionRules.settingsPageCompletedOptionsTitle;
+      case 'recentlyDeletedOptions': return QhInteractionRules.settingsPageRecentlyDeletedOptionsTitle;
       case 'sync': return QhInteractionRules.settingsPageSyncTitle;
       case 'externalCalendars': return QhInteractionRules.settingsPageExternalCalendarsTitle;
       case 'about': return QhInteractionRules.settingsPageAboutTitle;
       default: return route;
     }
+  }
+
+  static trashRetentionLabel(days: number): string {
+    const index = QhInteractionRules.trashRetentionDays.indexOf(days);
+    const fallback = Math.max(0, QhInteractionRules.trashRetentionDays.indexOf(QhInteractionRules.trashRetentionDefaultDays));
+    return QhInteractionRules.trashRetentionLabels[index >= 0 ? index : fallback] ?? '';
   }
 
   static completedInCurrentWeek(timestampMillis: number, weekStartMillis: number): boolean {

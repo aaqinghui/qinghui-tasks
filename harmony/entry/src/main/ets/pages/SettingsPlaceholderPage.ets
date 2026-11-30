@@ -31,6 +31,7 @@ export struct SettingsPlaceholderPage {
   @Param appTextSize: string = AppTextSize.standard;
   @Param dynamicColor: boolean = false;
   @Param completedMode: string = CompletedTasksMode.collapse;
+  @Param trashRetentionDays: number = QhInteractionRules.trashRetentionDefaultDays;
   @Param calendarMaxTasks: number = 5;
   @Param calendarTitleChars: number = 8;
   @Param calendarTaskTextSize: string = CalendarTaskTextSize.standard;
@@ -41,6 +42,7 @@ export struct SettingsPlaceholderPage {
   @Event onAppTextSizeChange: (size: string) => void = (size: string) => {};
   @Event onDynamicColorChange: (enabled: boolean) => void = (enabled: boolean) => {};
   @Event onCompletedModeChange: (mode: string) => void = (mode: string) => {};
+  @Event onTrashRetentionChange: (days: number) => void = (days: number) => {};
   @Event onCalendarMaxTasksChange: (value: number) => void = (value: number) => {};
   @Event onCalendarTitleCharsChange: (value: number) => void = (value: number) => {};
   @Event onCalendarTaskTextSizeChange: (value: string) => void = (value: string) => {};
@@ -126,6 +128,9 @@ export struct SettingsPlaceholderPage {
     }
     if (this.section === 'monthDisplay') {
       return QhInteractionRules.settingsHomeLabel('calendarDisplay');
+    }
+    if (this.section === 'recentlyDeletedOptions') {
+      return QhInteractionRules.settingsHomeLabel('recentlyDeletedOptions');
     }
     return QhInteractionRules.settingsHomeLabel('completedOptions');
   }
@@ -454,6 +459,39 @@ export struct SettingsPlaceholderPage {
   }
 
   @Builder
+  trashCard() {
+    QhSettingsSurface({ page: 'settings', dark: this.dark }) {
+      Column({ space: QhSpacing.xs }) {
+        Text(QhInteractionRules.trashRetentionTitle)
+          .width('100%')
+          .fontSize(QhType.titleSmallSize)
+          .fontWeight(QhWeights.medium)
+          .fontColor(qhColors(this.dark).ink)
+        QhSettingsChoiceGrid({
+          page: 'settings',
+          values: QhInteractionRules.trashRetentionDays.map((days: number) => `${days}`),
+          labels: QhInteractionRules.trashRetentionDays.map((days: number) =>
+            QhInteractionRules.trashRetentionLabel(days)),
+          selectedIndex: QhInteractionRules.trashRetentionDays.indexOf(this.trashRetentionDays),
+          columns: 2,
+          dark: this.dark,
+          onSelect: (index: number) => {
+            const days = QhInteractionRules.trashRetentionDays[index];
+            this.onTrashRetentionChange(days);
+          }
+        })
+        Text(QhInteractionRules.trashRetentionDescription)
+          .width('100%')
+          .fontSize(QhType.bodySmallSize)
+          .fontColor(qhColors(this.dark).mutedStrong)
+      }
+      .width('100%')
+      .padding({ left: QhSpacing.md, right: QhSpacing.md, top: 14, bottom: 14 })
+      .alignItems(HorizontalAlign.Start)
+    }
+  }
+
+  @Builder
   optionsPage() {
     Stack() {
       Column() {
@@ -472,6 +510,7 @@ export struct SettingsPlaceholderPage {
           Column({ space: 0 }) {
             if (this.section === 'monthDisplay') { this.calendarCard() }
             else if (this.section === 'tabs') { this.mainNavigationCard() }
+            else if (this.section === 'recentlyDeletedOptions') { this.trashCard() }
             else { this.completedCard() }
             Row().height(QhSpacing.xxl)
           }

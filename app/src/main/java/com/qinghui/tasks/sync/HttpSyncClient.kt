@@ -152,8 +152,16 @@ class HttpSyncClient(context: Context) {
                     taskFromHttp(entity, revision, current)
                 } else current
                 if (snapshot != null) {
-                    rows[id] = (current?.takeIf { it.deleted } ?: snapshot).markDeleted(deletedAt, pending = false).copy(
+                    val base = current?.takeIf { it.deleted } ?: snapshot
+                    val remotePurgedAt = taskTimestamp(entity.opt("purgedAt"))
+                    val purgedAt = when {
+                        base.dirty -> base.purgedAt ?: remotePurgedAt
+                        entity.has("purgedAt") -> remotePurgedAt
+                        else -> base.purgedAt
+                    }
+                    rows[id] = base.markDeleted(deletedAt, pending = false).copy(
                         deletedAt = deletedAt, serverVersion = remoteVersion, serverRevision = revision,
+                        purgedAt = purgedAt,
                         httpRemoteJson = entity.put("deletedAt", deletedAt).toString(),
                         httpConflictRemoteJson = "", httpConflictRemoteDeleted = false,
                     )

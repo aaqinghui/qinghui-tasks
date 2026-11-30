@@ -35,6 +35,7 @@ def definitions(design):
     }
     settings_home = rules["settings"]["home"]
     completed_modes = rules["settings"]["completedModes"]
+    trash = rules["trashLifecycle"]
     if rules["version"] != 1:
         raise ValueError("未知交互规则版本")
     flags = {
@@ -90,10 +91,34 @@ def definitions(design):
     if set(settings_home) != {"preferencesTitle", "dataTitle", "pages"}:
         raise ValueError("设置首页须包含两个分区标题和页面名称")
     if set(settings_home["pages"]) != {
-        "appearance", "mainTabs", "calendarDisplay", "completedOptions",
+        "appearance", "mainTabs", "calendarDisplay", "completedOptions", "recentlyDeletedOptions",
         "sync", "externalCalendars", "about",
     }:
         raise ValueError("设置首页页面名称须覆盖全部生产入口")
+    if set(trash) != {
+        "retentionTitle", "retentionDescription", "defaultRetentionDays", "retentionOptions",
+        "deleteAction", "deleteTitle", "deleteBodyTemplate", "deletedMessageTemplate",
+        "undoAction", "undoFailed",
+    }:
+        raise ValueError("最近删除生命周期须覆盖保留时间和删除反馈")
+    retention = trash["retentionOptions"]
+    if len(retention) < 2 or any(
+        set(option) != {"days", "label"} or type(option["days"]) is not int or option["days"] < 0 or
+        not isinstance(option["label"], str) or not option["label"].strip()
+        for option in retention
+    ):
+        raise ValueError("最近删除保留选项须包含非负天数和标签")
+    retention_days = [option["days"] for option in retention]
+    if len(set(retention_days)) != len(retention_days) or trash["defaultRetentionDays"] not in retention_days:
+        raise ValueError("最近删除保留天数须唯一并包含默认值")
+    if not all(
+        isinstance(trash[key], str) and trash[key].strip()
+        for key in (
+            "retentionTitle", "retentionDescription", "deleteAction", "deleteTitle",
+            "deleteBodyTemplate", "deletedMessageTemplate", "undoAction", "undoFailed",
+        )
+    ):
+        raise ValueError("最近删除生命周期文案须为非空文本")
     settings_copy = [settings_home["preferencesTitle"], settings_home["dataTitle"]] + \
         list(settings_home["pages"].values())
     if not all(type(value) is str and value.strip() for value in settings_copy):
@@ -119,6 +144,17 @@ def definitions(design):
     for route, label in settings_home["pages"].items():
         suffix = route[0].upper() + route[1:]
         settings_constants[f"settingsPage{suffix}Title"] = label
+    settings_constants["trashRetentionTitle"] = trash["retentionTitle"]
+    settings_constants["trashRetentionDescription"] = trash["retentionDescription"]
+    settings_constants["trashRetentionDefaultDays"] = trash["defaultRetentionDays"]
+    settings_constants["trashRetentionDays"] = retention_days
+    settings_constants["trashRetentionLabels"] = [option["label"] for option in retention]
+    settings_constants["trashDeleteAction"] = trash["deleteAction"]
+    settings_constants["trashDeleteTitle"] = trash["deleteTitle"]
+    settings_constants["trashDeleteBodyTemplate"] = trash["deleteBodyTemplate"]
+    settings_constants["trashDeletedMessageTemplate"] = trash["deletedMessageTemplate"]
+    settings_constants["trashUndoAction"] = trash["undoAction"]
+    settings_constants["trashUndoFailed"] = trash["undoFailed"]
     return (
         flags,
         timings,
@@ -209,10 +245,17 @@ internal object QhInteractionRules {
         "mainTabs" -> settingsPageMainTabsTitle
         "calendarDisplay" -> settingsPageCalendarDisplayTitle
         "completedOptions" -> settingsPageCompletedOptionsTitle
+        "recentlyDeletedOptions" -> settingsPageRecentlyDeletedOptionsTitle
         "sync" -> settingsPageSyncTitle
         "externalCalendars" -> settingsPageExternalCalendarsTitle
         "about" -> settingsPageAboutTitle
         else -> route
+    }
+
+    fun trashRetentionLabel(days: Int): String {
+        val index = trashRetentionDays.indexOf(days)
+        val fallback = trashRetentionDays.indexOf(trashRetentionDefaultDays).coerceAtLeast(0)
+        return trashRetentionLabels.getOrElse(if (index >= 0) index else fallback) { "" }
     }
 
     fun completedInCurrentWeek(timestampMillis: Long, weekStartMillis: Long): Boolean =
@@ -311,11 +354,18 @@ export class QhInteractionRules {
       case 'mainTabs': return QhInteractionRules.settingsPageMainTabsTitle;
       case 'calendarDisplay': return QhInteractionRules.settingsPageCalendarDisplayTitle;
       case 'completedOptions': return QhInteractionRules.settingsPageCompletedOptionsTitle;
+      case 'recentlyDeletedOptions': return QhInteractionRules.settingsPageRecentlyDeletedOptionsTitle;
       case 'sync': return QhInteractionRules.settingsPageSyncTitle;
       case 'externalCalendars': return QhInteractionRules.settingsPageExternalCalendarsTitle;
       case 'about': return QhInteractionRules.settingsPageAboutTitle;
       default: return route;
     }
+  }
+
+  static trashRetentionLabel(days: number): string {
+    const index = QhInteractionRules.trashRetentionDays.indexOf(days);
+    const fallback = Math.max(0, QhInteractionRules.trashRetentionDays.indexOf(QhInteractionRules.trashRetentionDefaultDays));
+    return QhInteractionRules.trashRetentionLabels[index >= 0 ? index : fallback] ?? '';
   }
 
   static completedInCurrentWeek(timestampMillis: number, weekStartMillis: number): boolean {
@@ -372,7 +422,7 @@ def outputs(platform, design):
         "scheduleEndAfterStart", "scheduleRangeAllowed", "expandedMonthDate",
         "monthExpansionAnchor", "completionTarget", "taskDetailScrimAlpha", "taskDetailCompactCap", "scheduleToolLabel",
         "settingsCompletedModeTitle", "settingsCompletedModeDescription", "settingsShortcutGridColumns",
-        "settingsHomeLabel", "settingsHomeSectionTitle", "completedInCurrentWeek",
+        "settingsHomeLabel", "settingsHomeSectionTitle", "completedInCurrentWeek", "trashRetentionLabel",
     }
     if set(cases) != functions:
         raise ValueError("交互用例须覆盖全部公开决策")
@@ -419,8 +469,10 @@ def outputs(platform, design):
                 for key, value in visual_constants.items()
             ] +
             [
+                f"    val {key} = listOf({', '.join(map(literal, value))})"
+                if isinstance(value, list) else
                 f"    const val {key} = {value}" if type(value) is int
-                else f"    private const val {key} = {literal(value)}"
+                else f"    const val {key} = {literal(value)}"
                 for key, value in settings_constants.items()
             ]
         )
@@ -454,8 +506,12 @@ class QhInteractionRulesTest {
         [f"  private static readonly {key}: number = {value};" for key, value in detail_constants.items()] +
         [f"  static readonly {key}: number = {value};" for key, value in visual_constants.items()] +
         [
+            f"  static readonly {key}: number[] = [{', '.join(map(literal, value))}];"
+            if isinstance(value, list) and all(type(item) is int for item in value) else
+            f"  static readonly {key}: string[] = [{', '.join(map(literal, value))}];"
+            if isinstance(value, list) else
             f"  static readonly {key}: number = {value};" if type(value) is int
-            else f"  private static readonly {key}: string = {literal(value)};"
+            else f"  static readonly {key}: string = {literal(value)};"
             for key, value in settings_constants.items()
         ]
     )

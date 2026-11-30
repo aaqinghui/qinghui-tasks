@@ -242,12 +242,13 @@ internal fun SettingsShellHost(
     val settingsChild: @Composable (SettingsChildPage) -> Unit = { page ->
         when (val detail = page.child) {
             SettingsDestination.MainTabs, SettingsDestination.CalendarDisplay,
-            SettingsDestination.CompletedOptions -> QhAppearanceScene("settings") {
+            SettingsDestination.CompletedOptions, SettingsDestination.RecentlyDeletedOptions -> QhAppearanceScene("settings") {
                 SettingsOptionsScreen(
                     destination = detail, settings = appSettings,
                     onBack = goBack,
                     onMainTabsChanged = { scope.launch { appPreferences.setMainTabs(it) } },
                     onCompletedModeChanged = { scope.launch { appPreferences.setCompletedTasksMode(it) } },
+                    onTrashRetentionChanged = { scope.launch { appPreferences.setTrashRetentionDays(it) } },
                     onCalendarMaxTasksChanged = { scope.launch { appPreferences.setCalendarMaxTasksPerDay(it) } },
                     onCalendarTitleCharsChanged = { scope.launch { appPreferences.setCalendarTitleChars(it) } },
                     onCalendarTaskTextSizeChanged = { scope.launch { appPreferences.setCalendarTaskTextSize(it) } },

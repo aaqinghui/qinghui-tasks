@@ -22,7 +22,7 @@ export function taskContent(task: Task): string {
   return stableJson([task.title, task.note, task.projectId, task.categoryId, task.tagIds, task.scheduleDate, task.scheduleTime,
     task.endDate, task.endTime, task.deadlineDate, task.url, task.priority, task.completed, task.completedAt, task.pinned,
     task.parentId, normalizedJson(task.checklistJson), normalizedJson(task.remindersJson), normalizedJson(task.repeatJson),
-    task.kanbanStatus, task.sortOrder, task.deleted, task.deletedAt]);
+    task.kanbanStatus, task.sortOrder, task.deleted, task.deletedAt, task.purgedAt]);
 }
 
 function normalizedJson(raw: string): string {
@@ -43,7 +43,7 @@ function copyFields(target: JsonRow, source: JsonRow, names: string[]): void {
 
 const TASK_FIELDS: string[] = ['title', 'note', 'projectId', 'categoryId', 'tagIdsJson', 'dueDate', 'dueTime', 'endDate',
   'endTime', 'deadlineDate', 'url', 'priority', 'completed', 'completedAt', 'pinned', 'parentId', 'checklistItemsJson',
-  'reminderTimesJson', 'repeatJson', 'kanbanStatus', 'sortOrder', 'deleted', 'deletedAt', 'updatedAt'];
+  'reminderTimesJson', 'repeatJson', 'kanbanStatus', 'sortOrder', 'deleted', 'deletedAt', 'purgedAt', 'updatedAt'];
 
 function identity(row: JsonRow, collection: string): string {
   return collection === 'kanbanStatuses' ? JSON.stringify([row['projectId'], row['id']]) : String(row['id']);

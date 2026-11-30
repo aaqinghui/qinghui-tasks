@@ -1,4 +1,4 @@
-import { CompletionTarget } from '../interaction/QhInteractionRules';
+import { CompletionTarget, QhInteractionRules } from '../interaction/QhInteractionRules';
 import { DEFAULT_PROJECT_COLOR, validProjectColor } from './TaskModels';
 import { parseStoredConflict } from './SyncConflictLogic';
 import { withTaskProject } from './TaskEditorLogic';
@@ -19,7 +19,10 @@ import { OrganizerStore } from './OrganizerStore';
 import { common } from '@kit.AbilityKit';
 import { relationalStore } from '@kit.ArkData';
 import { normalizeTaskSortOrder, Task, TaskCategory, TaskProject, TaskTag, TaskView, TaskViewData } from './TaskModels';
-import { cloneTask, withCompleted, withDeleted, withLocalTaskEdit } from './TaskLogic';
+import {
+  cloneTask, withCompleted, withDeleted, withLocalTaskEdit, withTrashPurged, withoutTrashPurge
+} from './TaskLogic';
+import { TrashLifecycle } from './TrashLifecycle';
 import { buildTaskPageViewData } from './TaskViewLogic';
 import { publishTaskChanged } from './TaskChangeBus';
 import {
@@ -56,7 +59,7 @@ import {
 import { planTaskReorder, sameTaskOrderGroup } from './TaskOrderLogic';
 
 const DATABASE_NAME: string = 'qinghui_tasks.db';
-const DATABASE_VERSION: number = 12;
+const DATABASE_VERSION: number = 13;
 const DEFAULT_PROJECT_ID: string = 'inbox';
 const DEFAULT_CATEGORY_ID: string = 'life';
 
@@ -93,6 +96,7 @@ const TASK_COLUMNS: string[] = [
   'conflict_json',
   'deleted',
   'deleted_at',
+  'purged_at',
   'server_deleted',
   'restore_json'
 ];
@@ -210,6 +214,7 @@ export class TaskRepository {
         conflict_json TEXT NOT NULL DEFAULT '',
         deleted INTEGER NOT NULL DEFAULT 0,
         deleted_at INTEGER NOT NULL DEFAULT 0,
+        purged_at INTEGER NOT NULL DEFAULT 0,
         server_deleted INTEGER NOT NULL DEFAULT 0,
         restore_json TEXT NOT NULL DEFAULT ''
       )`
@@ -319,6 +324,12 @@ export class TaskRepository {
         } finally { result.close(); }
       }, store);
     }
+    if (store.version < 13) {
+      await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
+        await this.addColumn(transaction, 'tasks', 'purged_at',
+          'ALTER TABLE tasks ADD COLUMN purged_at INTEGER NOT NULL DEFAULT 0');
+      }, store);
+    }
   }
 
   private async addColumn(
@@ -407,6 +418,7 @@ export class TaskRepository {
       conflict_json: task.conflictJson,
       deleted: task.deleted ? 1 : 0,
       deleted_at: task.deletedAt,
+      purged_at: task.purgedAt,
       server_deleted: task.serverDeleted ? 1 : 0,
       restore_json: task.restoreJson
     };
@@ -453,6 +465,7 @@ export class TaskRepository {
     task.conflictJson = result.getString(result.getColumnIndex('conflict_json'));
     task.deleted = result.getLong(result.getColumnIndex('deleted')) === 1;
     task.deletedAt = result.getLong(result.getColumnIndex('deleted_at'));
+    task.purgedAt = result.getLong(result.getColumnIndex('purged_at'));
     task.serverDeleted = result.getLong(result.getColumnIndex('server_deleted')) === 1;
     task.restoreJson = result.getString(result.getColumnIndex('restore_json'));
     return task;
@@ -834,6 +847,7 @@ export class TaskRepository {
     serverRevision: number,
     updatedBy: string,
     serverDeleted: boolean,
+    serverPurged: boolean,
     serverCreatedAt: string | undefined = undefined
   ): Promise<void> {
     const created = Date.parse(serverCreatedAt ?? '');
@@ -845,6 +859,9 @@ export class TaskRepository {
         `UPDATE tasks SET server_deleted = ?, created_at = CASE WHEN ? > 0 THEN ? ELSE created_at END, restore_json =
          CASE WHEN dirty = 0 AND ? = 0 THEN '' ELSE restore_json END WHERE id = ?`,
         [serverDeleted ? 1 : 0, timestamp, timestamp, serverDeleted ? 1 : 0, taskId]);
+      await transaction.execute(
+        `UPDATE tasks SET dirty = CASE WHEN (purged_at > 0) != ? THEN 1 ELSE dirty END WHERE id = ?`,
+        [serverPurged ? 1 : 0, taskId]);
     });
   }
 
@@ -854,6 +871,7 @@ export class TaskRepository {
     serverRevision: number,
     updatedBy: string,
     serverDeleted: boolean,
+    serverPurged: boolean,
     serverCreatedAt: string | undefined = undefined
   ): Promise<void> {
     const created = Date.parse(serverCreatedAt ?? '');
@@ -867,13 +885,15 @@ export class TaskRepository {
        created_at = CASE WHEN ? > 0 THEN ? ELSE created_at END,
        updated_by = ?,
        restore_json = CASE WHEN ? >= version AND ? = 0 THEN '' ELSE restore_json END,
-       dirty = CASE WHEN ? >= version AND deleted = ? THEN 0 ELSE dirty END,
-       conflict_json = CASE WHEN ? >= version AND deleted = ? THEN '' ELSE conflict_json END,
-       version = CASE WHEN ? >= version AND deleted = ? THEN ? ELSE version END
+       dirty = CASE WHEN ? >= version AND deleted = ? AND (purged_at > 0) = ? THEN 0 ELSE dirty END,
+       conflict_json = CASE WHEN ? >= version AND deleted = ? AND (purged_at > 0) = ? THEN '' ELSE conflict_json END,
+       version = CASE WHEN ? >= version AND deleted = ? AND (purged_at > 0) = ? THEN ? ELSE version END
        WHERE id = ?`,
       [Math.max(0, remoteVersion), Math.max(0, serverRevision), deleted, timestamp, timestamp, updatedBy,
-        remoteVersion, deleted, remoteVersion, deleted, remoteVersion, deleted,
-        remoteVersion, deleted, Math.max(1, remoteVersion), taskId]);
+        remoteVersion, deleted,
+        remoteVersion, deleted, serverPurged ? 1 : 0,
+        remoteVersion, deleted, serverPurged ? 1 : 0,
+        remoteVersion, deleted, serverPurged ? 1 : 0, Math.max(1, remoteVersion), taskId]);
   }
 
   async pendingRestores(frozenOnly: boolean = false): Promise<Task[]> {
@@ -1627,9 +1647,83 @@ export class TaskRepository {
     return updated !== undefined;
   }
 
-  async recentDeleted(): Promise<Task[]> {
+  async recentDeleted(retentionDays: number = QhInteractionRules.trashRetentionDefaultDays): Promise<Task[]> {
+    await this.purgeExpiredTrash(retentionDays, false);
     return this.queryTasks(
-      `SELECT ${TASK_COLUMNS.join(', ')} FROM tasks WHERE deleted = 1 ORDER BY deleted_at DESC, id ASC`);
+      `SELECT ${TASK_COLUMNS.join(', ')} FROM tasks
+       WHERE deleted = 1 AND purged_at = 0 ORDER BY deleted_at DESC, id ASC`);
+  }
+
+  async purgeExpiredTrash(retentionDays: number, notify: boolean = true, now: number = Date.now()): Promise<number> {
+    const cutoff = TrashLifecycle.retentionCutoff(now, retentionDays);
+    if (cutoff === undefined) {
+      return 0;
+    }
+    const generation = this.generation;
+    const purged = await this.taskTransaction(async (transaction: relationalStore.Transaction):
+      Promise<Task[]> => {
+      this.requireAccount(generation);
+      const result = await transaction.querySql(
+        `SELECT ${TASK_COLUMNS.join(', ')} FROM tasks
+         WHERE deleted = 1 AND purged_at = 0
+           AND (CASE WHEN deleted_at > 0 THEN deleted_at ELSE updated_at END) <= ?
+         ORDER BY updated_at ASC, id ASC`,
+        [cutoff]
+      );
+      const tasks = this.readTasks(result);
+      const changes = tasks.map((task: Task): TaskEditChange =>
+        new TaskEditChange(task, withTrashPurged(task, now)));
+      if (changes.length > 0) {
+        await this.writeTaskChanges(transaction, changes);
+      }
+      return changes.map((change: TaskEditChange) => change.after);
+    });
+    if (notify && purged.length > 0) {
+      this.notifyChanged(purged[purged.length - 1], 'update');
+    }
+    return purged.length;
+  }
+
+  async purgeFromTrash(taskId: string): Promise<boolean> {
+    const purged = await this.taskTransaction(async (transaction: relationalStore.Transaction):
+      Promise<Task | undefined> => {
+      const values = await transaction.querySql(
+        `SELECT ${TASK_COLUMNS.join(', ')} FROM tasks WHERE id = ? AND deleted = 1 AND purged_at = 0`,
+        [taskId]
+      );
+      const task = this.readTasks(values)[0];
+      if (task === undefined) {
+        return undefined;
+      }
+      const next = withTrashPurged(task);
+      await this.writeTaskChanges(transaction, [new TaskEditChange(task, next)]);
+      return next;
+    });
+    if (purged !== undefined) {
+      this.notifyChanged(purged, 'update');
+    }
+    return purged !== undefined;
+  }
+
+  async clearTrashPurge(taskId: string): Promise<boolean> {
+    const restored = await this.taskTransaction(async (transaction: relationalStore.Transaction):
+      Promise<Task | undefined> => {
+      const values = await transaction.querySql(
+        `SELECT ${TASK_COLUMNS.join(', ')} FROM tasks WHERE id = ? AND deleted = 1 AND purged_at > 0`,
+        [taskId]
+      );
+      const task = this.readTasks(values)[0];
+      if (task === undefined) {
+        return undefined;
+      }
+      const next = withoutTrashPurge(task);
+      await this.writeTaskChanges(transaction, [new TaskEditChange(task, next)]);
+      return next;
+    });
+    if (restored !== undefined) {
+      this.notifyChanged(restored, 'update');
+    }
+    return restored !== undefined;
   }
 
   async restoreTask(taskId: string, projectId: string, generation: number): Promise<boolean> {
@@ -1637,7 +1731,7 @@ export class TaskRepository {
       Promise<Task | undefined> => {
       this.requireAccount(generation);
       const values = await transaction.querySql(
-        `SELECT ${TASK_COLUMNS.join(', ')} FROM tasks WHERE id = ? AND deleted = 1`, [taskId]);
+        `SELECT ${TASK_COLUMNS.join(', ')} FROM tasks WHERE id = ? AND deleted = 1 AND purged_at = 0`, [taskId]);
       const task = this.readTasks(values)[0];
       if (task === undefined || task.title.trim().length === 0) {
         return undefined;
@@ -1647,6 +1741,7 @@ export class TaskRepository {
       const next = withLocalTaskEdit(active, task);
       next.deleted = false;
       next.deletedAt = 0;
+      next.purgedAt = 0;
       const snapshot = parseStoredConflict(task.conflictJson);
       if (snapshot !== undefined && typeof snapshot.serverEntity.deletedAt === 'string' &&
         snapshot.serverEntity.deletedAt.length > 0 && (snapshot.serverEntity.version ?? 0) > 0) {

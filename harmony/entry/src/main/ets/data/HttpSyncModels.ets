@@ -128,6 +128,7 @@ export interface TaskApiJson {
   createdAt?: string;
   updatedAt?: string;
   deletedAt?: string | null;
+  purgedAt?: string | null;
   version?: number;
   updatedBy?: string;
   repeat?: Object | null;

@@ -149,6 +149,9 @@ export default function interactionRulesTest() {
     it("completed options page label", 0, () => {
       expect(QhInteractionRules.settingsHomeLabel("completedOptions")).assertEqual("已完成任务");
     });
+    it("recently deleted options page label", 0, () => {
+      expect(QhInteractionRules.settingsHomeLabel("recentlyDeletedOptions")).assertEqual("最近删除");
+    });
     it("sync page label", 0, () => {
       expect(QhInteractionRules.settingsHomeLabel("sync")).assertEqual("同步与备份");
     });
@@ -157,6 +160,21 @@ export default function interactionRulesTest() {
     });
     it("about page label", 0, () => {
       expect(QhInteractionRules.settingsHomeLabel("about")).assertEqual("关于清辉清单");
+    });
+    it("seven days", 0, () => {
+      expect(QhInteractionRules.trashRetentionLabel(7)).assertEqual("7 天");
+    });
+    it("thirty days", 0, () => {
+      expect(QhInteractionRules.trashRetentionLabel(30)).assertEqual("30 天");
+    });
+    it("ninety days", 0, () => {
+      expect(QhInteractionRules.trashRetentionLabel(90)).assertEqual("90 天");
+    });
+    it("forever", 0, () => {
+      expect(QhInteractionRules.trashRetentionLabel(0)).assertEqual("永久");
+    });
+    it("unknown falls back to the default", 0, () => {
+      expect(QhInteractionRules.trashRetentionLabel(42)).assertEqual("30 天");
     });
     it("preferences section title", 0, () => {
       expect(QhInteractionRules.settingsHomeSectionTitle("display")).assertEqual("偏好设置");

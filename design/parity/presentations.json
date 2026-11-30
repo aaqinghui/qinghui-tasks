@@ -73,6 +73,7 @@
     "tabs": "settingsOptions",
     "monthDisplay": "settingsOptions",
     "completedOptions": "settingsOptions",
+    "recentlyDeletedOptions": "settingsOptions",
     "externalCalendar": "external",
     "templates": "templates",
     "recentlyDeleted": "trash",

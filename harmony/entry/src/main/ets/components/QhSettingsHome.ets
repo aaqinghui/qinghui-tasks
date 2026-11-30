@@ -16,7 +16,8 @@ class SettingsItem {
 }
 const preferenceItems: SettingsItem[] = [new SettingsItem('appearance', 'palette'),
   new SettingsItem('tabs', 'list'), new SettingsItem('monthDisplay', 'calendar'),
-  new SettingsItem('completedOptions', 'task_alt')];
+  new SettingsItem('completedOptions', 'task_alt'),
+  new SettingsItem('recentlyDeletedOptions', 'delete')];
 const accountItems: SettingsItem[] = [new SettingsItem('sync', 'cloud_sync'),
   new SettingsItem('externalCalendar', 'link'), new SettingsItem('about', 'info')];
 
