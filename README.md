@@ -80,8 +80,8 @@
 
 | 组件 | 技术 | 当前状态 |
 | --- | --- | --- |
-| Android | Kotlin、Jetpack Compose、SQLite | 1.9.0（56），主要开发线 |
-| HarmonyOS | ArkTS、ArkUI、Stage 模型 | 0.4.0（24），预览版 |
+| Android | Kotlin、Jetpack Compose、SQLite | 1.9.1（57），主要开发线 |
+| HarmonyOS | ArkTS、ArkUI、Stage 模型 | 0.4.1（25），预览版 |
 | 清辉服务端 | Go、GORM、MySQL / SQLite | 可自托管 |
 | 管理后台 | React、Go `embed` | 只读运行监控 |
 | CLI / Skill | Go、Cobra | 0.3.1，已发布构建 |

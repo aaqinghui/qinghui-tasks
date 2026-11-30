@@ -10,20 +10,20 @@
 
 > 迁移前历史记录中的 `android`、`harmony` 分支名保留原样，只表示当时的构建来源。当前开发、构建和交付统一从 `main` 上对应提交完成，旧分支不再接收新功能。
 
-## 最近删除生命周期 · Android 1.9.0（56）与 HarmonyOS 0.4.0（24）
+## 最近删除生命周期 · Android 1.9.1（57）与 HarmonyOS 0.4.1（25）
 
-功能提交：`cdba76c`；审查修正：`1d7dfb7`。
+功能提交：`cdba76c`；审查修正：`1d7dfb7`；合入 main：`7d7938d`。
 
 | 平台 | 可安装文件 | SHA-256 |
 | --- | --- | --- |
-| Android 1.9.0（56），`com.qinghui.tasks.trial` | `<artifact-root>/android/artifacts/qinghui/1.9.0-56/清辉清单试用-1.9.0-56.apk` | `d5e721fcdf4baabfe8d293cd92f68a131882c4ca3f9fbffaa78cf9bef51cdf39` |
-| HarmonyOS 0.4.0（24）unsigned Debug HAP | `<artifact-root>/harmonyos/artifacts/qinghui/0.4.0-24/清辉清单-鸿蒙-0.4.0-24-unsigned.hap` | `1f3f9ac791a79fe2aa2276667ffb7ae91299581a2d032e65e30c87df5b47a16a` |
+| Android 1.9.1（57），`com.qinghui.tasks.trial` | `<artifact-root>/android/artifacts/qinghui/1.9.1-57/清辉清单试用-1.9.1-57.apk` | `ad039ef43e1f9af582839c88e1f8609ab5930047426a3f36720c21976ab6b7c5` |
+| HarmonyOS 0.4.1（25）unsigned Debug HAP | `<artifact-root>/harmonyos/artifacts/qinghui/0.4.1-25/清辉清单-鸿蒙-0.4.1-25-unsigned.hap` | `189ccac7dfc454248dea13971e9bbed9fc26bbcdcdddb79ff3a7b420e09edcd9` |
 
 - 最近删除每条记录增加「删除」。确认后写入 `purgedAt` 第二层软删除，任务、检查项、提醒和父子关系仍保留在 SQLite/RDB，普通列表与最近删除不再显示；Snackbar 提供撤销，只把任务放回最近删除。
 - 设置新增「最近删除」保留时间：7 天、30 天、90 天、永久，默认 30 天。应用启动、进入最近删除或改变设置时按删除时间清理；同步 DTO、冲突快照、JSON/S3 备份和服务端 `purged_at` 一并往返。
 - 合入 `main` 后 Android `:app:testDebugUnitTest :app:assembleDebug :app:lintDebug :app:assembleTrial` 通过；JVM 184/184，Lint 0 error。Gradle 构建检查 38 个外观场景、9 个补充入口、3 条归属规则和 50 项生产动作。
-- 合并前功能分支在独立 API 36 模拟器 `emulator-5556` 通过 `PlanningPersistenceTest` 8/8、`TaskManualOrderDeviceTest` 2/2，以及本批最近删除恢复/删除撤销/保留期 3/3 用例。整类运行中一个既有筛选器编辑用例因测试间状态出现一次失败，单独复跑通过。合并后未重跑设备用例；签名试用包 `1.9.0（56）` 已从合并结果重建、验签并冷启动。
-- 设备截图在 `<artifact-root>/android/artifacts/qinghui/1.9.0-56/evidence/`，分别为设置页、最近删除行、删除确认和删除 Snackbar；截图只含合成数据。
+- 合并前功能分支在独立 API 36 模拟器 `emulator-5556` 通过 `PlanningPersistenceTest` 8/8、`TaskManualOrderDeviceTest` 2/2，以及本批最近删除恢复/删除撤销/保留期 3/3 用例。整类运行中一个既有筛选器编辑用例因测试间状态出现一次失败，单独复跑通过。合并后未重跑设备用例；`1.9.1（57）` 仅递增版本号并从合并提交重建，设备结果沿用功能分支记录。
+- 设备截图在 `<artifact-root>/android/artifacts/qinghui/1.9.1-57/evidence/`，分别为设置页、最近删除行、删除确认和删除 Snackbar；截图只含合成数据。
 - HarmonyOS 合并后 Hypium 391/391 通过，Debug HAP 构建、类型检查和共享接线检查通过。当前 HDC 无在线目标，未执行 AGC 调试签名、安装和鸿蒙设备走查；因此本次只交付 unsigned HAP，不能视为鸿蒙设备验收完成。
 
 ## 审查修正与桌面返回来源 · Android 1.8.1（55）与 HarmonyOS 0.3.18（23）
