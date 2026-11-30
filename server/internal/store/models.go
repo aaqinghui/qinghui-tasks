@@ -223,6 +223,7 @@ type Task struct {
 	CreatedAt      time.Time       `gorm:"not null"`
 	UpdatedAt      time.Time       `gorm:"not null"`
 	DeletedAt      *time.Time      `gorm:"index"`
+	PurgedAt       *time.Time      `gorm:"index"`
 	Version        int64           `gorm:"not null;default:1"`
 	UpdatedBy      string          `gorm:"size:64;not null;default:'server'"`
 	ChecklistItems []ChecklistItem `gorm:"foreignKey:TaskID;constraint:OnDelete:CASCADE"`

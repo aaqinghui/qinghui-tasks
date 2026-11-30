@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify HarmonyOS clean install and v1/v2/v3/v4/v5/v10/v11 -> v12 upgrades."""
+"""Verify HarmonyOS clean install and v1/v2/v3/v4/v5/v10/v11 -> v13 upgrades."""
 
 from __future__ import annotations
 
@@ -174,8 +174,8 @@ INSERT INTO tasks (id,title,project_id,category_id,updated_at,deleted,dirty,serv
   VALUES ('server-trash','远端删除任务','inbox','life',200,1,0,5);
 PRAGMA user_version=5;
 """)
-SCHEMA_VERSION = "12"
-LIFECYCLE_COLUMNS = "completed_at,deadline_date,deleted_at,restore_json,server_deleted"
+SCHEMA_VERSION = "13"
+LIFECYCLE_COLUMNS = "completed_at,deadline_date,deleted_at,purged_at,restore_json,server_deleted"
 EXPECTED_TABLES = "categories,organizer_cursor,organizer_entities,projects,tags,task_filters,tasks"
 SORT_DEFAULT_SQL = "SELECT dflt_value FROM pragma_table_info('tasks') WHERE name='sort_order';"
 SORT_VALUE_SQL = "SELECT sort_order FROM tasks WHERE id='upgrade-task';"
@@ -298,7 +298,7 @@ def main() -> int:
     fresh_sort_default = query(SORT_DEFAULT_SQL)
     lifecycle_columns = query(
         "SELECT group_concat(name, ',') FROM (SELECT name FROM pragma_table_info('tasks') "
-        "WHERE name IN ('completed_at','deadline_date','deleted_at','restore_json','server_deleted') ORDER BY name);"
+        "WHERE name IN ('completed_at','deadline_date','deleted_at','purged_at','restore_json','server_deleted') ORDER BY name);"
     )
     if lifecycle_columns != LIFECYCLE_COLUMNS:
         raise AssertionError(f"fresh lifecycle columns mismatch: {lifecycle_columns}")
@@ -342,6 +342,12 @@ def main() -> int:
                     "WHERE id LIKE 'v11-%' ORDER BY id);")
     if created != "1577836800000,0":
         raise AssertionError(f"creation migration mismatch: {created}")
+    v11_purged = query(
+        "SELECT group_concat(purged_at, ',') FROM (SELECT purged_at FROM tasks "
+        "WHERE id LIKE 'v11-%' ORDER BY id);"
+    )
+    if v11_purged != "0,0":
+        raise AssertionError(f"trash purge migration mismatch: {v11_purged}")
     install_legacy_schema("UPDATE tasks SET created_at=333 WHERE id='v11-unknown'; PRAGMA user_version=11;")
     if query("SELECT created_at FROM tasks WHERE id='v11-unknown';") != "333":
         raise AssertionError("repeat migration changed an existing creation time")
@@ -359,7 +365,7 @@ def main() -> int:
             f"v1 upgrade mismatch: {v1_version} {v1_columns} {v1_retained}"
         )
     if task_sync_columns() != SYNC_COLUMNS:
-        raise AssertionError(f"v1 -> v9 sync columns mismatch: {task_sync_columns()}")
+        raise AssertionError(f"v1 -> v13 sync columns mismatch: {task_sync_columns()}")
 
     install_legacy_schema(V2_SQL)
     v2_version = query("PRAGMA user_version;")
@@ -369,7 +375,7 @@ def main() -> int:
         "SELECT group_concat(name, ',') FROM pragma_table_info('task_filters') ORDER BY cid;"
     )
     if v2_version != SCHEMA_VERSION or "task_filters" not in v2_tables.split(","):
-        raise AssertionError(f"v2 -> v9 table mismatch: {v2_version} {v2_tables}")
+        raise AssertionError(f"v2 -> v13 table mismatch: {v2_version} {v2_tables}")
     if filter_columns != "id,name,criteria_json,version,updated_at,dirty,deleted":
         raise AssertionError(f"v3 filter schema mismatch: {filter_columns}")
     if snapshot != {
@@ -384,9 +390,9 @@ def main() -> int:
         "updatedBy": "",
         "conflict": "",
     }:
-        raise AssertionError(f"v2 -> v9 migration lost data: {snapshot}")
+        raise AssertionError(f"v2 -> v13 migration lost data: {snapshot}")
     if task_sync_columns() != SYNC_COLUMNS:
-        raise AssertionError(f"v2 -> v9 sync columns mismatch: {task_sync_columns()}")
+        raise AssertionError(f"v2 -> v13 sync columns mismatch: {task_sync_columns()}")
 
     install_legacy_schema(V3_SQL)
     v3_version = query("PRAGMA user_version;")
@@ -396,7 +402,7 @@ def main() -> int:
         "FROM task_filters WHERE id='filter-existing';"
     )
     if v3_version != SCHEMA_VERSION or task_sync_columns() != SYNC_COLUMNS:
-        raise AssertionError(f"v3 -> v9 schema mismatch: {v3_version} {task_sync_columns()}")
+        raise AssertionError(f"v3 -> v13 schema mismatch: {v3_version} {task_sync_columns()}")
     if v3_snapshot != {
         "task": "迁移保留任务",
         "project": "工作",
@@ -409,19 +415,19 @@ def main() -> int:
         "updatedBy": "",
         "conflict": "",
     }:
-        raise AssertionError(f"v3 -> v9 migration lost task data: {v3_snapshot}")
+        raise AssertionError(f"v3 -> v13 migration lost task data: {v3_snapshot}")
     if v3_filter != '旧筛选器|{"categoryId":"work"}|4|0|1':
-        raise AssertionError(f"v3 -> v9 migration lost filter: {v3_filter}")
+        raise AssertionError(f"v3 -> v13 migration lost filter: {v3_filter}")
     install_legacy_schema(V4_SQL)
     v4_version = query("PRAGMA user_version;")
     v4_sort = query(SORT_VALUE_SQL)
     v4_snapshot = retained_snapshot()
     v4_dirty = query("SELECT dirty FROM tasks WHERE id='upgrade-task';")
     if v4_version != SCHEMA_VERSION or v4_sort != "0" or v4_dirty != "0":
-        raise AssertionError(f"v4 -> v9 migration mismatch: {v4_version} sort={v4_sort} dirty={v4_dirty}")
+        raise AssertionError(f"v4 -> v13 migration mismatch: {v4_version} sort={v4_sort} dirty={v4_dirty}")
     expected_v4 = dict(v3_snapshot, serverVersion="7", serverRevision="21")
     if v4_snapshot != expected_v4:
-        raise AssertionError(f"v4 -> v9 migration lost task data: {v4_snapshot}")
+        raise AssertionError(f"v4 -> v13 migration lost task data: {v4_snapshot}")
 
     # Simulate a stop after committing the column addition and before recording the version.
     hdc("shell", "aa", "force-stop", "com.qinghui.tasks")
@@ -453,8 +459,12 @@ def main() -> int:
                 "sortOrderDefault": int(fresh_sort_default),
                 "lifecycleColumns": lifecycle_columns.split(","),
             },
-            "v11ToV12": {"creationTimes": created, "repeatUpgradeRetainedTime": True},
-            "v10ToV12": {"retainedProject": migrated, "repeatUpgradeRetainedColor": True},
+            "v11ToV13": {
+                "creationTimes": created,
+                "purgedAt": v11_purged.split(","),
+                "repeatUpgradeRetainedTime": True
+            },
+            "v10ToV13": {"retainedProject": migrated, "repeatUpgradeRetainedColor": True},
             "v1ToV11": {
                 "schemaVersion": int(v1_version),
                 "addedColumns": v1_columns.split(","),
@@ -494,7 +504,7 @@ def main() -> int:
         }, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
-    print("PASS: fresh install, v1/v2/v3/v4 -> v9 upgrades and migration retry")
+    print("PASS: fresh install, v1/v2/v3/v4/v5/v10/v11 upgrades and migration retry")
     return 0
 
 

@@ -52,6 +52,7 @@ internal val SettingsDestination.homeLabel: String
         SettingsDestination.MainTabs -> QhInteractionRules.settingsHomeLabel("mainTabs")
         SettingsDestination.CalendarDisplay -> QhInteractionRules.settingsHomeLabel("calendarDisplay")
         SettingsDestination.CompletedOptions -> QhInteractionRules.settingsHomeLabel("completedOptions")
+        SettingsDestination.RecentlyDeletedOptions -> QhInteractionRules.settingsHomeLabel("recentlyDeletedOptions")
         SettingsDestination.SyncAndBackup -> QhInteractionRules.settingsHomeLabel("sync")
         SettingsDestination.ExternalCalendars -> QhInteractionRules.settingsHomeLabel("externalCalendars")
         SettingsDestination.About -> QhInteractionRules.settingsHomeLabel("about")
@@ -63,6 +64,7 @@ private val preferenceItems = listOf(
     SettingsDestination.MainTabs to QhIcons.Filled.List,
     SettingsDestination.CalendarDisplay to QhIcons.Filled.CalendarMonth,
     SettingsDestination.CompletedOptions to QhIcons.Filled.TaskAlt,
+    SettingsDestination.RecentlyDeletedOptions to QhIcons.Filled.DeleteOutline,
 )
 private val dataItems = listOf(
     SettingsDestination.SyncAndBackup to QhIcons.Filled.CloudSync,

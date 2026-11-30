@@ -77,7 +77,28 @@ class TaskRepository(
         TaskEvents.notifyChanged(appContext)
     }
 
-    internal suspend fun recentlyDeleted(): List<Task> = withContext(Dispatchers.IO) { database.recentlyDeleted() }
+    internal suspend fun recentlyDeleted(retentionDays: Int): List<Task> = withContext(Dispatchers.IO) {
+        database.purgeExpiredTrash(retentionDays, System.currentTimeMillis())
+        database.recentlyDeleted()
+    }
+
+    internal suspend fun purgeExpiredTrash(retentionDays: Int): Int = withContext(Dispatchers.IO) {
+        database.purgeExpiredTrash(retentionDays, System.currentTimeMillis()).also {
+            if (it > 0) TaskEvents.notifyChanged(appContext)
+        }
+    }
+
+    internal suspend fun purgeFromTrash(id: String): Task? = withContext(Dispatchers.IO) {
+        database.purgeFromTrash(id, System.currentTimeMillis())?.also {
+            TaskEvents.notifyChanged(appContext)
+        }
+    }
+
+    internal suspend fun clearTrashPurge(id: String): Task? = withContext(Dispatchers.IO) {
+        database.clearTrashPurge(id, System.currentTimeMillis())?.also {
+            TaskEvents.notifyChanged(appContext)
+        }
+    }
 
     internal suspend fun restore(id: String, project: TaskProject): Task = withContext(Dispatchers.IO) {
         database.restore(id, project).also { TaskEvents.notifyChanged(appContext) }

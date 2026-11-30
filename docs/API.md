@@ -184,6 +184,11 @@ HMAC 后的设备码和用户码。
 0。一次写入同时指定新清单和有效顺序时，新值适用于目标清单。`PATCH /tasks/{id}`
 可显式写入 0。比较规则和备份映射见 `docs/DATA_MODEL.md` 的“清单内手动排序”。
 
+任务 DTO 同时返回 `deletedAt` 和 `purgedAt`。`deletedAt` 非空表示进入最近删除；
+`purgedAt` 非空表示用户已从最近删除中移除或保留期到期，任务记录仍保留。同步删除
+mutation 的 `entity.purgedAt` 更新该隐藏状态，传显式 `null` 可撤销“从最近删除移除”。
+旧服务端不返回 `purgedAt` 时，客户端把本地隐藏状态视为本机兼容状态，不因字段缺失
+永久保持 dirty；新服务端会将该状态同步到同一工作区的其他设备。
 独立截止日、当日手选计划、个人模板、标签写入和软删除恢复的新增兼容协议见[个人计划与清单整理](adr/0002-personal-planning.md)。
 
 ### 元数据
@@ -309,7 +314,8 @@ Android 客户端在本地根据 `repeat` 规则做日期投影。需要跨端 o
   旧 Android 即使只改标题也会发送零。收到缺少该标记或标记为 false 的零时，同一清单内
   保留原顺序，清单改变时采用目标清单的默认值。非零顺序仍直接生效。`sortOrderExplicit`
   只用于说明本次写入意图。push 回执、pull 和冲突快照中的正式字段都是 `sortOrder`。
-- 删除写 tombstone，`entity.version` 递增。
+- 删除写 tombstone，`entity.version` 递增。删除 mutation 可带
+  `entity.purgedAt`；非空时要求任务已处于删除状态，`null` 表示回到最近删除可见。
 - sync push 的 `updatedBy` 优先取请求体 `deviceId`，其次 `X-Device-Id`；
   两者都为空时写 `unknown`，设备 ID 最长 64 字节。
 

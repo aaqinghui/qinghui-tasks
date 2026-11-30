@@ -9,7 +9,8 @@ class SettingsNavigationStateTest {
     @Test
     fun fiveFullScreenShortcutsUseTheirRealSourceAndPopJustOnce() {
         val children = listOf(SettingsDestination.Appearance, SettingsDestination.MainTabs,
-            SettingsDestination.CalendarDisplay, SettingsDestination.CompletedOptions, SettingsDestination.ExternalCalendars)
+            SettingsDestination.CalendarDisplay, SettingsDestination.CompletedOptions,
+            SettingsDestination.RecentlyDeletedOptions, SettingsDestination.ExternalCalendars)
         for (parent in listOf(SettingsDestination.Profile, SettingsDestination.Root)) {
             val home = if (parent == SettingsDestination.Root) SettingsNavigationState(listOf(parent)) else SettingsNavigationState()
             for (destination in children) {

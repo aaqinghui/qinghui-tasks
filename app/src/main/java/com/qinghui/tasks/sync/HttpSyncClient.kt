@@ -152,8 +152,14 @@ class HttpSyncClient(context: Context) {
                     taskFromHttp(entity, revision, current)
                 } else current
                 if (snapshot != null) {
-                    rows[id] = (current?.takeIf { it.deleted } ?: snapshot).markDeleted(deletedAt, pending = false).copy(
+                    val base = current?.takeIf { it.deleted } ?: snapshot
+                    val remotePurgedAt = taskTimestamp(entity.opt("purgedAt"))
+                    val remoteKnowsPurge = entity.has("purgedAt")
+                    val trash = mergeRemoteTrashDeletion(base, remotePurgedAt, remoteKnowsPurge)
+                    rows[id] = base.markDeleted(deletedAt, pending = false).copy(
                         deletedAt = deletedAt, serverVersion = remoteVersion, serverRevision = revision,
+                        purgedAt = trash.purgedAt,
+                        dirty = trash.dirty,
                         httpRemoteJson = entity.put("deletedAt", deletedAt).toString(),
                         httpConflictRemoteJson = "", httpConflictRemoteDeleted = false,
                     )
@@ -162,7 +168,6 @@ class HttpSyncClient(context: Context) {
                 rows[id] = taskFromHttp(entity, revision, current)
             }
         }
-
         repository.applySyncResult(rows.values.toList(), observed.values.filterNotNull(), emptySet())
         return rows.size to conflicts
     }
@@ -316,4 +321,22 @@ class HttpSyncClient(context: Context) {
         }
     }
 
+}
+
+internal data class RemoteTrashDeletion(val purgedAt: Long?, val dirty: Boolean)
+
+internal fun mergeRemoteTrashDeletion(
+    base: Task,
+    remotePurgedAt: Long?,
+    remoteKnowsPurge: Boolean,
+): RemoteTrashDeletion {
+    val purgedAt = when {
+        base.dirty -> base.purgedAt ?: remotePurgedAt
+        remoteKnowsPurge -> remotePurgedAt
+        else -> base.purgedAt
+    }
+    return RemoteTrashDeletion(
+        purgedAt = purgedAt,
+        dirty = base.dirty && base.purgedAt != null && remoteKnowsPurge && remotePurgedAt == null,
+    )
 }

@@ -70,6 +70,7 @@ workspace -> sync_change (oplog)
 | `version` | bigint | 乐观锁 |
 | `updated_by` | string | device/user id |
 | `created_at` / `updated_at` / `deleted_at` | timestamp | UTC |
+| `purged_at` | timestamp? | 已从最近删除和普通列表隐藏；记录仍保留 |
 
 兼容映射：
 
@@ -86,7 +87,7 @@ workspace -> sync_change (oplog)
 
 ### 鸿蒙旧数据的排序与外观
 
-鸿蒙 RDB v12 以 epoch 毫秒保存任务创建时间。首次新建写入，后续编辑保留。有可信远端创建时间的旧任务可以补回；无法确认的旧记录用 0，按创建时间排序时位于已知时间之后。清单自选颜色保存在 v11 新增的本地字段，备份可往返。已应用的本机配色优先于后续只带名称的清单写入回执。
+鸿蒙 RDB v13 以 epoch 毫秒保存任务创建时间。首次新建写入，后续编辑保留。有可信远端创建时间的旧任务可以补回；无法确认的旧记录用 0，按创建时间排序时位于已知时间之后。清单自选颜色保存在 v11 新增的本地字段，v13 增加回收站隐藏时间 `purged_at`，备份可往返。已应用的本机配色优先于后续只带名称的清单写入回执。
 
 ### 清单内手动排序
 
@@ -331,6 +332,7 @@ CREATE TABLE projects (
   created_at DATETIME(3) NOT NULL,
   updated_at DATETIME(3) NOT NULL,
   deleted_at DATETIME(3) NULL,
+  purged_at DATETIME(3) NULL,
   PRIMARY KEY (workspace_id, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
@@ -433,9 +435,14 @@ CREATE TABLE sync_changes (
 | `dynamic_color` | bool | `false` | Android 12+ 系统动态色 |
 | `main_tabs` | CSV enum | 全部页面 | 底栏显示顺序，至少一个 |
 | `completed_tasks_mode` | enum | `Collapse` | `Show/Collapse/Hide` |
+| `trash_retention_days` | int | `30` | `7/30/90/0`，0 表示永久保留 |
 
 损坏或未知枚举必须回退到默认值，不得导致应用无法启动。`main_tabs` 中的
 未知、空白和重复项会被忽略；全部无效时回退到全部页面。
+
+最近删除使用两级软删除：`deleted_at` 非空表示任务已进入回收站，`purged_at`
+非空表示用户手动删除或保留时间到期后从回收站页面隐藏。`purged_at` 不清除任务、
+检查项或提醒记录，但普通列表和最近删除都不再返回该任务；恢复任务时两个字段同时清空。
 
 ## 10. Android 本地迁移方向
 

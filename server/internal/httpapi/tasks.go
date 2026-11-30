@@ -399,7 +399,8 @@ func taskMap(task store.Task) map[string]any {
 		"timezone": task.Timezone, "allDay": task.AllDay, "sortOrder": task.SortOrder,
 		"completedAt": isoPtr(task.CompletedAt), "createdAt": iso(task.CreatedAt),
 		"updatedAt": iso(task.UpdatedAt), "deletedAt": isoPtr(task.DeletedAt),
-		"version": task.Version, "updatedBy": task.UpdatedBy, "repeat": repeat,
+		"purgedAt": isoPtr(task.PurgedAt),
+		"version":  task.Version, "updatedBy": task.UpdatedBy, "repeat": repeat,
 		"checklistItems": checklistItems, "reminderTimes": reminderTimes,
 		"tagIds": tagIDs, "tagNames": tagNames,
 	}
@@ -771,6 +772,7 @@ func (s *Server) updateTaskTx(
 	task.UpdatedAt = now
 	task.UpdatedBy = updatedBy
 	task.DeletedAt = nil
+	task.PurgedAt = nil
 	updates := map[string]any{
 		"parent_id": task.ParentID, "project_id": task.ProjectID, "category_id": task.CategoryID,
 		"kanban_column_id": task.KanbanColumnID, "title": task.Title, "note": task.Note,
@@ -779,7 +781,7 @@ func (s *Server) updateTaskTx(
 		"end_time": task.EndTime, "timezone": task.Timezone, "all_day": task.AllDay,
 		"sort_order": task.SortOrder, "repeat_json": task.RepeatJSON,
 		"completed_at": task.CompletedAt, "updated_at": task.UpdatedAt, "updated_by": task.UpdatedBy,
-		"version": task.Version, "deleted_at": nil,
+		"version": task.Version, "deleted_at": nil, "purged_at": nil,
 	}
 	if err := tx.Model(&store.Task{}).Where("id = ?", task.ID).Updates(updates).Error; err != nil {
 		return store.Task{}, err
@@ -946,11 +948,12 @@ func (s *Server) deleteTask(w http.ResponseWriter, r *http.Request) {
 		}
 		now := time.Now().UTC()
 		task.DeletedAt = &now
+		task.PurgedAt = nil
 		task.UpdatedAt = now
 		task.UpdatedBy = actorID(r)
 		task.Version++
 		if updateErr := tx.Model(&store.Task{}).Where("id = ?", task.ID).Updates(map[string]any{
-			"deleted_at": task.DeletedAt, "updated_at": task.UpdatedAt,
+			"deleted_at": task.DeletedAt, "purged_at": nil, "updated_at": task.UpdatedAt,
 			"updated_by": task.UpdatedBy, "version": task.Version,
 		}).Error; updateErr != nil {
 			return updateErr

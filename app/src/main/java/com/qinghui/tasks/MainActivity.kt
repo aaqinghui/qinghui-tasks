@@ -2012,7 +2012,7 @@ private fun QinghuiApp(
     }
 
     PlanningScreensHost(
-        planning, templates, tasks, projects, organizerRefresh, taskCommands, repository,
+        planning, templates, tasks, projects, organizerRefresh, appSettings.trashRetentionDays, taskCommands, repository,
         onOpenProject = { openList(it) }, onReminderAccess = ::requestReminderAccess,
         onSync = { requestSync(manual = true) },
     ) {

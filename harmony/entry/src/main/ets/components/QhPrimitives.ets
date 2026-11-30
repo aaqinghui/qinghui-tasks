@@ -2,7 +2,7 @@ import { ColorMetrics, LengthMetrics } from '@kit.ArkUI';
 import { accessibility } from '@kit.AccessibilityKit';
 import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { QhBorder, QhColors, QhControl, QhMotion, QhOpacity, QhRadius, QhSpacing, QhType, QhWeights,
-  qhAccentContent, qhContrast, qhSwitchTrack } from '../theme/QinghuiTheme';
+  qhAccentContent, qhColors, qhContrast, qhSwitchTrack } from '../theme/QinghuiTheme';
 import { QhIcon } from './QhIcon';
 
 @ComponentV2
@@ -104,15 +104,21 @@ export struct QhTextButton {
   @Param tone: string = 'default';
   @Param dark: boolean = false;
   @Param isEnabled: boolean = true;
+  @Param contrastSafe: boolean = true;
   @Event onTap: () => void = () => {};
   @Local pressed: boolean = false;
+
+  private dangerForeground(colors: QhColors): string {
+    const preferred = qhRoleColors(this.dark, this.appearancePage, 'button').highRed;
+    return !this.contrastSafe || qhContrast(preferred, colors.surface) >= 4.5 ? preferred : colors.ink;
+  }
 
   build() {
     Row() {
       Text(this.label)
         .fontSize(QhType.labelLargeSize)
         .fontWeight(QhWeights.semibold)
-        .fontColor(this.tone === 'danger' ? qhRoleColors(this.dark, this.appearancePage, 'button').highRed :
+        .fontColor(this.tone === 'danger' ? this.dangerForeground(qhColors(this.dark)) :
           qhAccentContent(qhRoleColors(this.dark, this.appearancePage, 'button'), this.dark))
     }
     .constraintSize({ minHeight: QhControl.minTouch })

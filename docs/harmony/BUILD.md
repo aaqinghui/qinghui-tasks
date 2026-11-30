@@ -147,7 +147,7 @@ ohpm install
 hvigorw test --mode module -p product=default -p module=entry@default --no-daemon
 ```
 
-当前 `hvigorw test` 报告 329 个 Hypium 用例、0 失败，覆盖任务、重复、日历、
+当前 `hvigorw test` 报告 391 个 Hypium 用例、0 失败，覆盖任务、重复、日历、
 矩阵、图标、快速录入、编辑器、提醒、同步、外部日历缓存裁剪和任务备份隔离。
 
 只有需求方明确要求设备检查，且已在指定设备安装本次调试 HAP 时，才用同一安装验证 RDB 迁移。

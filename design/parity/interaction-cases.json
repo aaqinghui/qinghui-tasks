@@ -111,9 +111,21 @@
     ["bottom tab page label", ["mainTabs"], "底栏页面"],
     ["month display page label", ["calendarDisplay"], "月视图显示"],
     ["completed options page label", ["completedOptions"], "已完成任务"],
+    ["recently deleted options page label", ["recentlyDeletedOptions"], "最近删除"],
     ["sync page label", ["sync"], "同步与备份"],
     ["external calendar page label", ["externalCalendars"], "外部日历订阅"],
     ["about page label", ["about"], "关于清辉清单"]
+  ],
+  "trashRetentionLabel": [
+    ["seven days", [7], "7 天"],
+    ["thirty days", [30], "30 天"],
+    ["ninety days", [90], "90 天"],
+    ["forever", [0], "永久"],
+    ["unknown falls back to the default", [42], "30 天"]
+  ],
+  "trashRestoreSuccess": [
+    ["restores into a project", ["购买牛奶", "生活"], "已恢复「购买牛奶」到生活"],
+    ["title text is not formatted again", ["100% {project}", "工作"], "已恢复「100% {project}」到工作"]
   ],
   "settingsHomeSectionTitle": [
     ["preferences section title", ["display"], "偏好设置"],

@@ -394,6 +394,7 @@ struct Index {
   @Local editorDiscardOpen: boolean = false;
   @Local completedExpanded: boolean = false;
   @Local completedMode: string = CompletedTasksMode.collapse;
+  @Local trashRetentionDays: number = QhInteractionRules.trashRetentionDefaultDays;
   @Local calendarMaxTasks: number = QhInteractionRules.calendarTaskLimitDefault;
   @Local calendarTitleChars: number = QhInteractionRules.calendarTitleCharsLong;
   @Local calendarTaskTextSize: string = CalendarTaskTextSize.standard;
@@ -834,6 +835,7 @@ struct Index {
       this.appTextSize = await AppPreferences.shared().getAppTextSize();
       this.applyAppTextSize(this.appTextSize);
       this.completedMode = await AppPreferences.shared().getCompletedTasksMode();
+      this.trashRetentionDays = await AppPreferences.shared().getTrashRetentionDays();
       this.calendarMaxTasks = await AppPreferences.shared().getCalendarMaxTasks();
       this.calendarTitleChars = await AppPreferences.shared().getCalendarTitleChars();
       this.calendarTaskTextSize = await AppPreferences.shared().getCalendarTaskTextSize();
@@ -866,6 +868,7 @@ struct Index {
       this.matrixProjectId = await AppPreferences.shared().getMatrixProject();
       this.matrixTagId = await AppPreferences.shared().getMatrixTag();
       this.matrixPriority = await AppPreferences.shared().getMatrixPriority();
+      await TaskRepository.shared().purgeExpiredTrash(this.trashRetentionDays);
       await this.reload();
     } catch (error) {
       this.initError = '本地数据初始化失败，请重试。';
@@ -2242,6 +2245,24 @@ struct Index {
     }
   }
 
+  private async changeTrashRetention(days: number): Promise<void> {
+    const next = QhInteractionRules.trashRetentionDays.indexOf(days) >= 0
+      ? days : QhInteractionRules.trashRetentionDefaultDays;
+    this.trashRetentionDays = next;
+    try {
+      await AppPreferences.shared().setTrashRetentionDays(next);
+      const purged = await TaskRepository.shared().purgeExpiredTrash(next);
+      if (purged > 0) {
+        SyncEngine.shared().autoSync().catch(() => {
+          console.error('QH trash retention sync request failed');
+        });
+      }
+      await this.reload();
+    } catch (error) {
+      this.showSnackbar('最近删除保留时间保存失败，请重试。', '');
+    }
+  }
+
   private async applyTaskFilter(criteria: TaskFilterCriteria): Promise<void> {
     this.taskFilterCriteria = sanitizeFilterCriteria(
       criteria,
@@ -3583,7 +3604,8 @@ struct Index {
   childContent(name: string, param: Object) {
     if (name === 'settings') {
       this.settingsHome(false)
-    } else if (name === 'tabs' || name === 'monthDisplay' || name === 'completedOptions') {
+    } else if (name === 'tabs' || name === 'monthDisplay' || name === 'completedOptions' ||
+      name === 'recentlyDeletedOptions') {
       SettingsPlaceholderPage({
         section: name,
         dark: this.dark,
@@ -3592,6 +3614,7 @@ struct Index {
         appTextSize: this.appTextSize,
         dynamicColor: this.dynamicColor,
         completedMode: this.completedMode,
+        trashRetentionDays: this.trashRetentionDays,
         calendarMaxTasks: this.calendarMaxTasks,
         calendarTitleChars: this.calendarTitleChars,
         calendarTaskTextSize: this.calendarTaskTextSize,
@@ -3601,6 +3624,9 @@ struct Index {
         },
         onCompletedModeChange: (mode: string) => {
           this.changeCompletedMode(mode);
+        },
+        onTrashRetentionChange: (days: number) => {
+          this.changeTrashRetention(days);
         },
         onCalendarMaxTasksChange: (value: number) => {
           this.calendarMaxTasks = value;
@@ -3656,7 +3682,11 @@ struct Index {
         }
       })
     } else if (name === 'recentlyDeleted') {
-      RecentlyDeletedPage({ dark: this.dark, onClose: () => { this.pathStack.pop(); } })
+      RecentlyDeletedPage({
+        dark: this.dark,
+        retentionDays: this.trashRetentionDays,
+        onClose: () => { this.pathStack.pop(); }
+      })
     } else if (name === 'weeklyReview') {
       WeeklyReviewPage({ dark: this.dark, onClose: () => { this.pathStack.pop(); } })
     } else if (name === 'dayPlan') {

@@ -5,8 +5,10 @@ import com.qinghui.tasks.data.TaskDatabase
 import com.qinghui.tasks.data.TaskOutboxEntry
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.remoteIsDeleted
+import com.qinghui.tasks.data.remoteIsPurged
 import com.qinghui.tasks.data.taskTimestamp
 import com.qinghui.tasks.data.tasksInParentOrder
+import com.qinghui.tasks.data.toTaskInstant
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -31,7 +33,7 @@ internal class HttpTaskPush(
     fun stageAndSend(tasks: List<Task>, projects: Map<String, TaskProject>, missingProjects: Set<String>) {
         val candidates = tasks.filter {
             it.dirty && !it.hasHttpSyncConflict && it.id !in rejections && it.projectId !in missingProjects &&
-                (!it.deleted || (it.serverVersion > 0 && !it.remoteIsDeleted()))
+                (!it.deleted || (it.serverVersion > 0 && (!it.remoteIsDeleted() || it.purgedAt != null || it.remoteIsPurged())))
         }
         val ordered = tasksInParentOrder(candidates)
         val acceptedParents = tasks.asSequence().filter { it.serverVersion > 0 && !it.remoteIsDeleted() }
@@ -132,6 +134,12 @@ private fun Task.httpMutation(project: TaskProject?): JSONObject {
             when (operation) {
                 "restore" -> put("entity", JSONObject().put("projectId", projectId))
                 "upsert" -> put("entity", toHttpJson(project))
+                "delete" -> if (purgedAt != null || remoteIsPurged()) {
+                    put(
+                        "entity",
+                        JSONObject().put("purgedAt", purgedAt?.toTaskInstant() ?: JSONObject.NULL),
+                    )
+                }
             }
         }
 }

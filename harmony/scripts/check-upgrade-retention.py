@@ -43,8 +43,8 @@ def digest_tables(read, columns, keys):
 
 def before(read, path):
     version = int(read("PRAGMA user_version;"))
-    if version not in (10, 11):
-        raise ValueError(f"expected an existing v10 or v11 installation, got v{version}")
+    if version not in (10, 11, 12):
+        raise ValueError(f"expected an existing v10, v11 or v12 installation, got v{version}")
     columns, keys = read_schema(read)
     snapshot = {"version": version, "columns": columns, "tables": digest_tables(read, columns, keys)}
     with path.open("x", encoding="utf-8") as output:
@@ -55,8 +55,8 @@ def before(read, path):
 def after(read, path):
     prior = json.loads(path.read_text(encoding="utf-8"))
     version = int(read("PRAGMA user_version;"))
-    if version != 12:
-        raise ValueError(f"expected v12 after the upgraded app opens, got v{version}")
+    if version != 13:
+        raise ValueError(f"expected v13 after the upgraded app opens, got v{version}")
     current, keys = read_schema(read)
     columns = prior["columns"]
     for table in TABLES:
@@ -66,10 +66,14 @@ def after(read, path):
     changed = [table for table in TABLES if actual[table] != prior["tables"][table]]
     if changed:
         raise ValueError(f"previously recorded rows or values changed in {', '.join(changed)}")
-    if not {"color", "color_custom"} <= set(current["projects"]) or "created_at" not in current["tasks"]:
+    if not {"color", "color_custom"} <= set(current["projects"]) or not {
+        "created_at", "purged_at"
+    } <= set(current["tasks"]):
         raise ValueError("missing new project or task columns")
     invalid = read("SELECT COUNT(*) FROM projects WHERE color IS NULL OR color_custom NOT IN (0,1);")
-    if int(invalid) or int(read("SELECT COUNT(*) FROM tasks WHERE created_at IS NULL OR created_at < 0;")):
+    if int(invalid) or int(read(
+        "SELECT COUNT(*) FROM tasks WHERE created_at IS NULL OR created_at < 0 OR purged_at IS NULL;"
+    )):
         raise ValueError("invalid values in migrated project or task columns")
     print(json.dumps({"from": prior["version"], "to": version, "unchanged": actual}))
 

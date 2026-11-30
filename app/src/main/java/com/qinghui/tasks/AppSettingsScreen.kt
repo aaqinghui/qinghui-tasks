@@ -49,6 +49,7 @@ internal fun SettingsOptionsScreen(
     onBack: () -> Unit,
     onMainTabsChanged: (List<MainTabId>) -> Unit,
     onCompletedModeChanged: (CompletedTasksMode) -> Unit,
+    onTrashRetentionChanged: (Int) -> Unit,
     onCalendarMaxTasksChanged: (Int) -> Unit,
     onCalendarTitleCharsChanged: (Int) -> Unit,
     onCalendarTaskTextSizeChanged: (CalendarTaskTextSize) -> Unit,
@@ -208,6 +209,30 @@ internal fun SettingsOptionsScreen(
                                     icon = Icons.Filled.TaskAlt,
                                     title = "查看已完成任务",
                                     onClick = onOpenCompletedTasks,
+                                )
+                            }
+                        }
+                    }
+                    SettingsDestination.RecentlyDeletedOptions -> {
+                        QhSettingsSurface {
+                            Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                                Text(
+                                    com.qinghui.tasks.interaction.QhInteractionRules.trashRetentionTitle,
+                                    style = MaterialTheme.typography.titleSmall,
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                QhSettingsChoiceGrid(
+                                    values = com.qinghui.tasks.interaction.QhInteractionRules.trashRetentionDays,
+                                    selected = settings.trashRetentionDays,
+                                    label = com.qinghui.tasks.interaction.QhInteractionRules::trashRetentionLabel,
+                                    onSelect = onTrashRetentionChanged,
+                                    maxColumns = 2,
+                                )
+                                Spacer(Modifier.height(QhSpacing.sm))
+                                Text(
+                                    com.qinghui.tasks.interaction.QhInteractionRules.trashRetentionDescription,
+                                    color = MutedStrong,
+                                    style = MaterialTheme.typography.bodySmall,
                                 )
                             }
                         }

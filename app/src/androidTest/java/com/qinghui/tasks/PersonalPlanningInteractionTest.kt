@@ -11,6 +11,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -31,8 +32,10 @@ import com.qinghui.tasks.data.TaskEvents
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.dayPlanItems
 import com.qinghui.tasks.data.dayPlanJson
+import com.qinghui.tasks.interaction.QhInteractionRules
 import com.qinghui.tasks.sync.TaskCategoryStore
 import com.qinghui.tasks.sync.TaskProjectStore
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Rule
@@ -281,6 +284,71 @@ class PersonalPlanningInteractionTest {
             } finally {
                 database.delete(task.id)
                 database.delete(child.id)
+                TaskEvents.notifyChanged(context)
+            }
+        }
+    }
+
+    @Test
+    fun recentDeletionCanBePurgedAndUndoneFromItsRow() {
+        val context = compose.activity.applicationContext
+        val task = Task(id = UUID.randomUUID().toString(), title = "回收站直接删除")
+        TaskDatabase(context).use { database ->
+            try {
+                database.upsertAll(listOf(task))
+                database.softDelete(task.id, preserveForBackup = false)
+                assertEquals(listOf(task.id), database.recentlyDeleted().map { it.id })
+                TaskEvents.notifyChanged(context)
+                openDrawer()
+                compose.onNodeWithTag("drawer-route-最近删除").performScrollTo().performClick()
+                compose.waitUntil(8_000) {
+                    compose.onAllNodes(hasTestTag("delete-task-${task.id}")).fetchSemanticsNodes().size == 1
+                }
+                compose.onNodeWithTag("delete-task-${task.id}").performClick()
+                compose.onNodeWithText("删除这条任务？").assertIsDisplayed()
+                compose.onNode(
+                    hasText("删除") and
+                        hasClickAction() and
+                        hasAnyAncestor(isDialog()),
+                ).performClick()
+                compose.waitUntil(8_000) { database.byId(task.id)?.purgedAt != null }
+                compose.onNodeWithTag("delete-task-${task.id}").assertDoesNotExist()
+                compose.onNodeWithText("撤销").performClick()
+                compose.waitUntil(8_000) { database.byId(task.id)?.purgedAt == null }
+                compose.onNodeWithTag("delete-task-${task.id}").assertIsDisplayed()
+            } finally {
+                database.delete(task.id)
+                TaskEvents.notifyChanged(context)
+            }
+        }
+    }
+
+    @Test
+    fun recentlyDeletedRetentionSettingHidesExpiredTasks() {
+        val context = compose.activity.applicationContext
+        val task = Task(
+            id = UUID.randomUUID().toString(),
+            title = "保留时间到期任务",
+            deleted = true,
+            deletedAt = System.currentTimeMillis() - 8L * 24L * 60L * 60L * 1000L,
+            dirty = false,
+        )
+        TaskDatabase(context).use { database ->
+            try {
+                database.upsertAll(listOf(task))
+                TaskEvents.notifyChanged(context)
+                openDrawer()
+                compose.onNodeWithText("设置").performScrollTo().performClick()
+                compose.onNode(
+                    hasText("最近删除") and hasAnyAncestor(hasTestTag("settings-list")),
+                ).performScrollTo().performClick()
+                compose.onNodeWithText("7 天").performClick()
+                compose.waitUntil(8_000) { database.byId(task.id)?.purgedAt != null }
+            } finally {
+                database.delete(task.id)
+                runBlocking {
+                    AppPreferences(context).setTrashRetentionDays(QhInteractionRules.trashRetentionDefaultDays)
+                }
                 TaskEvents.notifyChanged(context)
             }
         }

@@ -11,6 +11,7 @@ import {
   filterToRemote,
   remoteProject,
   remoteTagList,
+  taskApiHasPurgedAt,
   taskFromApiJson,
   taskToApiJson
 } from '../main/ets/data/TaskHttpMapper';
@@ -212,6 +213,29 @@ export default function taskHttpMapperTest() {
       expect(project === undefined ? false : project.archived).assertTrue();
       expect(project === undefined ? -1 : project.updatedAt).assertEqual(1700000000000);
       expect(remoteProject({ id: '', name: '无效' }) === undefined).assertTrue();
+    });
+
+    it('roundTripsTheSecondTrashRemovalTimestamp', 0, () => {
+      const task = fullTask();
+      task.deleted = true;
+      task.deletedAt = 1796000000000;
+      task.purgedAt = 1796000001000;
+      const dto = taskToApiJson(task, [], 'harmony_device');
+      const restored = taskFromApiJson(dto, [], 45) as Task;
+      expect(restored.deleted).assertTrue();
+      expect(restored.deletedAt).assertEqual(task.deletedAt);
+      expect(restored.purgedAt).assertEqual(task.purgedAt);
+    });
+
+    it('distinguishes an older server without purge state', 0, () => {
+      expect(taskApiHasPurgedAt({ id: 'old-server', title: '旧服务端' })).assertFalse();
+      expect(taskApiHasPurgedAt({ id: 'server', title: '服务端', purgedAt: null })).assertTrue();
+      expect(taskApiHasPurgedAt({
+        id: 'purged',
+        title: '回收站',
+        deletedAt: '2026-11-30T00:00:00Z',
+        purgedAt: '2026-11-30T00:01:00Z'
+      })).assertTrue();
     });
   });
 }

@@ -6,6 +6,7 @@ internal enum class SettingsDestination {
     MainTabs,
     CalendarDisplay,
     CompletedOptions,
+    RecentlyDeletedOptions,
     About,
     Appearance,
     SyncAndBackup,
@@ -20,7 +21,8 @@ internal data class SettingsChildPage(val parent: SettingsDestination, val child
 internal val SettingsNavigationState.childPage: SettingsChildPage?
     get() = when (val child = current) {
         SettingsDestination.Appearance, SettingsDestination.MainTabs, SettingsDestination.CalendarDisplay,
-        SettingsDestination.CompletedOptions, SettingsDestination.ExternalCalendars -> SettingsChildPage(stack.first(), child)
+        SettingsDestination.CompletedOptions, SettingsDestination.RecentlyDeletedOptions,
+        SettingsDestination.ExternalCalendars -> SettingsChildPage(stack.first(), child)
         else -> null
     }
 
@@ -115,6 +117,7 @@ internal data class SettingsNavigationState(
     private fun openChild(destination: SettingsDestination): SettingsNavigationState {
         val canOpen = when (destination) {
             SettingsDestination.Appearance,
+            SettingsDestination.RecentlyDeletedOptions,
             SettingsDestination.SyncAndBackup,
             SettingsDestination.ExternalCalendars,
             -> current == SettingsDestination.Root
@@ -146,7 +149,8 @@ internal fun restoredSettingsNavigation(names: List<String>): SettingsNavigation
 
 private val homeDestinations = setOf(
     SettingsDestination.Appearance, SettingsDestination.MainTabs, SettingsDestination.CalendarDisplay,
-    SettingsDestination.CompletedOptions, SettingsDestination.HttpServer, SettingsDestination.SyncAndBackup,
+    SettingsDestination.CompletedOptions, SettingsDestination.RecentlyDeletedOptions,
+    SettingsDestination.HttpServer, SettingsDestination.SyncAndBackup,
     SettingsDestination.ExternalCalendars, SettingsDestination.About,
 )
 

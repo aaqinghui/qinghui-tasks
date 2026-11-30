@@ -27,7 +27,7 @@ SDK 声明和生产入口，并按对应动作验收。
 | 居中表单与标签输入、只读长文 | `QhFormHost` 承载可编辑字段，`QhContentDialog` 承载只读全文；需要独立系统窗口时用 `QhDialogWindow` | 传正文构建器、可见动作与回调。系统窗口已提供遮罩。标签和表单由业务持有草稿。 |
 | 可被再次触摸中断的位移动效 | `QhProgressMotion` | 组件持有一个进度，传起终点和逐帧更新。抽屉、详情、月历用它处理取消和吸附。 |
 | 正文侧滑开关清单导航 | `QhDrawerHost` + `TaskDrawer` | 宿主持有手势、位移与吸附，页面提供侧栏和目标内容。 |
-| 短菜单、选择面板、破坏性确认 | `QhMenu` / `QhBottomSheet` / `QhDialog` | 明确触发控件、当前选项、确认动作和关闭后的焦点。 |
+| 短菜单、选择面板、破坏性确认 | `QhMenu` / `QhBottomSheet` / `QhConfirmDialog` | 明确触发控件、当前选项、确认动作和关闭后的焦点；确认与取消使用文字动作。 |
 
 见[从安卓生产入口移植](UI_PARITY_0_2.md)中的组件选择、平台参考与同批验证。
 
@@ -60,7 +60,7 @@ SDK 声明和生产入口，并按对应动作验收。
 | 导航 | `QhMenu` | 锚定短菜单、当前值、单选、禁用、一级与二级 |
 | 导航 | `QhBottomBar` | 任务、矩阵、日历、我的，按底栏偏好显示 |
 | 导航 | `QhSegmented` | 列表/日/月底层分段 |
-| 反馈 | `QhDialog` / `QhSnackbar` | 确认、撤销和错误提示 |
+| 反馈 | `QhDialog` / `QhConfirmDialog` / `QhSnackbar` | 说明、破坏性确认、撤销和错误提示 |
 | 反馈 | `QhSpinner` | Canvas + Animator 自绘；直径、描边、扫过角度和周期读取共享交互规则；不得直接使用平台 `LoadingProgress` |
 | 反馈 | `QhPullToRefresh` | 任务主页手动下拉同步；空列表可用；内容随下拉下移，32 高胶囊「同步中…」，阈值与阻尼来自共享交互规则；成功静默，失败主题提示 |
 | 反馈 | `QhBottomSheet` / `QhSheetHandle` | 快速录入、重复设置；自定义底部面板使用 36×4 的居中 `QhSheetHandle` 与主题 Line 色 |
@@ -455,7 +455,7 @@ M7 证据目录为 `docs/harmony/evidence/tasks-meta/`，覆盖未来页浅色/�
 | `manage` | 侧栏管理 → 清单。`TaskManagementPage` 调整当前清单和归档清单，筛选器、分类和按清单分组的标签页继续通过各自标签打开。 | 入口与排布接线 |
 | `plan`, `review` | 今天页头安排今天、今天或侧栏每周回顾。`DayPlanPage` 排列已安排与候选，沿用虚拟列表和保存计划。`WeeklyReviewPage` 排列跟进与已完成，下周到期是固定内容。 | 入口与排布接线 |
 | `templates` | 侧栏管理或普通清单三点菜单。`ListTemplatesPage` 调整模板库与套用表单。选择后可保留库和目标表单，上移/下移保存或创建操作沿用原校验。 | 入口与排布接线 |
-| `archive`, `trash` | 「已完成」从侧栏或设置进入，按本周和更早分组。长按与任务主页共用 `Index.quickActions`；点行进详情，关闭回原归档。「最近删除」恢复原清单或选择可用目的地。 | 入口、回调、分组源码接线 |
+| `archive`, `trash` | 「已完成」从侧栏或设置进入，按本周和更早分组。长按与任务主页共用 `Index.quickActions`；点行进详情，关闭回原归档。「最近删除」恢复原清单、直接删除或撤销，保留时间在设置中选择。 | 入口、回调、分组源码接线 |
 | `appearance`, `settings`, `drawer` | 「我的」与侧栏设置复用 `QhSettingsHome`。点外观直接进入 `AppearancePage`，显示模式、配色、字号当页生效。「页面与控件」与「主题规则」各自展开，草稿预览占满窗口，返回继续改同一份草稿。 | 真实路由与草稿接线 |
 | `sync`, `account`, `backup`, `conflict` | 从「我的」或侧栏设置点账号、同步与备份，`Index` 将表单叠在发起页上。`SyncSettingsPage` 使用 `QhFormHost` 的居中表单，思源地址与 Token 在同步表单内填写。清辉账号、S3 和冲突从同步打开后返回该表单。导入、退出和清除 S3 会在最上层确认。 | 最终宿主和返回接线 |
 | `external` | 设置 → 外部日历订阅，以及日历/搜索打开的只读详情。`ExternalCalendarPage` 排列状态和订阅列表，月历和搜索把日程交给 `Index` 的 `QhExternalEventDialog`。添加订阅使用 `QhFormHost`，详情使用 `QhContentDialog`。 | 订阅与只读详情接线 |

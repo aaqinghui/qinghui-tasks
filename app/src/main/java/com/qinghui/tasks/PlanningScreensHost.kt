@@ -2,6 +2,7 @@ package com.qinghui.tasks
 
 import com.qinghui.tasks.appearance.QhAppearanceScene
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -40,6 +41,7 @@ internal fun PlanningScreensHost(
     tasks: List<Task>,
     projects: List<TaskProject>,
     organizerRevision: Int,
+    trashRetentionDays: Int,
     commands: TaskCommandCoordinator,
     repository: TaskRepository,
     onOpenProject: (String) -> Unit,
@@ -47,12 +49,27 @@ internal fun PlanningScreensHost(
     onSync: () -> Unit,
     onTaskChanged: suspend (List<Task>) -> Unit,
 ) {
+    LaunchedEffect(trashRetentionDays, state.generation, repository) {
+        if (repository.purgeExpiredTrash(trashRetentionDays) > 0) {
+            onTaskChanged(emptyList())
+        }
+    }
     QhAppearanceScene("templates") { ListTemplateHost(templateNavigation, state, tasks, onOpenProject, onReminderAccess, onSync) }
     PageTransition(visible = state.showTodayPlan) { QhAppearanceScene("plan") { DayPlanScreen(state, tasks, projects) } }
     PageTransition(visible = state.showWeeklyReview) {
         QhAppearanceScene("review") { WeeklyReviewScreen(state, tasks, projects, organizerRevision, commands, onTaskChanged) }
     }
     PageTransition(visible = state.showRecentlyDeleted) {
-        QhAppearanceScene("trash") { RecentlyDeletedScreen(state, repository, projects, organizerRevision, commands, onTaskChanged) }
+        QhAppearanceScene("trash") {
+            RecentlyDeletedScreen(
+                state,
+                repository,
+                projects,
+                organizerRevision,
+                trashRetentionDays,
+                commands,
+                onTaskChanged,
+            )
+        }
     }
 }

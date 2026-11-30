@@ -95,6 +95,63 @@ export struct QhDialog {
 }
 
 @ComponentV2
+export struct QhConfirmDialog {
+  @Consumer('qhAppearancePage') appearancePage: string = '';
+  @Param page: string = '';
+  @Param dark: boolean = false;
+  @Param title: string = '';
+  @Param body: string = '';
+  @Param confirmLabel: string = '';
+  @Param cancelLabel: string = '取消';
+  @Event onCancel: () => void = () => {};
+  @Event onConfirm: () => void = () => {};
+  @Event onDismiss: () => void = () => { this.onCancel(); };
+
+  private scope(): string {
+    return this.page.length > 0 ? this.page : this.appearancePage;
+  }
+
+  build() {
+    QhModalFrame({ dark: this.dark, onDismiss: this.onDismiss, panel: () => { this.card() } })
+  }
+
+  @Builder
+  card() {
+    Column({ space: qhRole(this.scope(), 'dialog').gap + qhRole(this.scope(), 'dialog').gap }) {
+      Column({ space: QhSpacing.xs }) {
+        Text(this.title)
+          .width('100%')
+          .fontSize(QhType.headlineSize)
+          .fontWeight(QhWeights.bold)
+          .fontColor(qhColors(this.dark).ink)
+        if (this.body.length > 0) {
+          Text(this.body)
+            .width('100%')
+            .fontSize(QhType.bodyLargeSize)
+            .lineHeight(QhType.bodyLargeLine)
+            .fontColor(qhColors(this.dark).mutedStrong)
+        }
+      }
+      .width('100%')
+      .alignItems(HorizontalAlign.Start)
+      Row({ space: qhRole(this.scope(), 'dialog').gap }) {
+        Blank()
+        QhTextButton({ label: this.cancelLabel, dark: this.dark, onTap: this.onCancel })
+        QhTextButton({ label: this.confirmLabel, tone: 'danger', dark: this.dark, contrastSafe: false,
+          onTap: this.onConfirm })
+      }
+      .width('100%')
+    }
+    .width('86%')
+    .constraintSize({ maxWidth: 340 })
+    .padding(QhSpacing.xl)
+    .backgroundColor(qhColors(this.dark).surface)
+    .borderRadius(qhRole(this.scope(), 'dialog').radius)
+    .shadow({ radius: 12, color: qhColors(this.dark).shadowStrong, offsetX: 0, offsetY: 6 })
+  }
+}
+
+@ComponentV2
 export struct QhBottomSheet {
   @Consumer('qhAppearancePage') appearancePage: string = '';
   @Param page: string = '';

@@ -14,6 +14,7 @@ import com.qinghui.tasks.appearance.AppearanceCatalog
 import com.qinghui.tasks.appearance.AppearanceCodec
 import com.qinghui.tasks.appearance.AppearanceConfig
 import com.qinghui.tasks.appearance.AppearanceFormatException
+import com.qinghui.tasks.data.normalizeTrashRetentionDays
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -69,6 +70,7 @@ internal data class AppSettings(
     val dynamicColor: Boolean = false,
     val mainTabs: List<MainTabId> = MainTabId.entries,
     val completedTasksMode: CompletedTasksMode = CompletedTasksMode.Collapse,
+    val trashRetentionDays: Int = QhInteractionRules.trashRetentionDefaultDays,
     val calendarMaxTasksPerDay: Int = QhInteractionRules.calendarTaskLimitDefault,
     val calendarTitleChars: Int = QhInteractionRules.calendarTitleCharsLong,
     val calendarTaskTextSize: CalendarTaskTextSize = CalendarTaskTextSize.Standard,
@@ -176,6 +178,9 @@ internal class AppPreferences(context: Context) {
                 completedTasksMode = CompletedTasksMode.entries.firstOrNull {
                     it.name == preferences[Keys.COMPLETED_MODE]
                 } ?: CompletedTasksMode.Collapse,
+                trashRetentionDays = normalizeTrashRetentionDays(
+                    preferences[Keys.TRASH_RETENTION_DAYS] ?: QhInteractionRules.trashRetentionDefaultDays,
+                ),
                 calendarMaxTasksPerDay = normalizeCalendarTaskLimit(
                     preferences[Keys.CALENDAR_MAX_TASKS_PER_DAY]
                         ?: QhInteractionRules.calendarTaskLimitDefault,
@@ -228,6 +233,10 @@ internal class AppPreferences(context: Context) {
         store.edit { it[Keys.COMPLETED_MODE] = mode.name }
     }
 
+    suspend fun setTrashRetentionDays(days: Int) {
+        store.edit { it[Keys.TRASH_RETENTION_DAYS] = normalizeTrashRetentionDays(days) }
+    }
+
     suspend fun setCalendarMaxTasksPerDay(value: Int) {
         store.edit { it[Keys.CALENDAR_MAX_TASKS_PER_DAY] = normalizeCalendarTaskLimit(value) }
     }
@@ -250,6 +259,7 @@ private object Keys {
     val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
     val MAIN_TABS = stringPreferencesKey("main_tabs")
     val COMPLETED_MODE = stringPreferencesKey("completed_tasks_mode")
+    val TRASH_RETENTION_DAYS = intPreferencesKey("trash_retention_days")
     val CALENDAR_MAX_TASKS_PER_DAY = intPreferencesKey("calendar_max_tasks_per_day")
     val CALENDAR_TITLE_CHARS = intPreferencesKey("calendar_title_chars")
     val CALENDAR_TASK_TEXT_SIZE = stringPreferencesKey("calendar_task_text_size")

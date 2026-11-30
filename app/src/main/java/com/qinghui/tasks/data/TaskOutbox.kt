@@ -23,11 +23,36 @@ internal fun createTaskOutbox(db: SQLiteDatabase) {
 internal fun Task.remoteIsDeleted(): Boolean =
     runCatching { taskTimestamp(JSONObject(httpRemoteJson).opt("deletedAt")) != null }.getOrDefault(false)
 
+internal fun Task.remoteIsPurged(): Boolean =
+    runCatching { taskTimestamp(JSONObject(httpRemoteJson).opt("purgedAt")) != null }.getOrDefault(false)
+
 internal fun Task.markDeleted(whenDeleted: Long, pending: Boolean): Task = copy(
     deleted = true,
     deletedAt = deletedAt ?: whenDeleted,
     updatedAt = maxOf(updatedAt + 1, whenDeleted),
     restorePending = false,
+    dirty = pending,
+)
+
+internal fun Task.markTrashPurged(
+    whenPurged: Long,
+    pending: Boolean = serverVersion > 0L || dirty,
+): Task = copy(
+    deleted = true,
+    deletedAt = deletedAt ?: whenPurged,
+    purgedAt = purgedAt ?: whenPurged,
+    updatedAt = maxOf(updatedAt + 1, whenPurged),
+    dirty = pending,
+)
+
+internal fun Task.clearTrashPurge(
+    whenRestored: Long,
+    pending: Boolean = serverVersion > 0L || remoteIsPurged(),
+): Task = copy(
+    deleted = true,
+    deletedAt = deletedAt ?: whenRestored,
+    purgedAt = null,
+    updatedAt = maxOf(updatedAt + 1, whenRestored),
     dirty = pending,
 )
 
@@ -40,6 +65,7 @@ internal fun Task.restoreTo(project: TaskProject): Task {
         sortOrder = if (moved) 0 else sortOrder,
         deleted = false,
         deletedAt = null,
+        purgedAt = null,
         restorePending = serverVersion > 0 && remoteIsDeleted(),
         dirty = true,
         updatedAt = maxOf(System.currentTimeMillis(), updatedAt + 1),

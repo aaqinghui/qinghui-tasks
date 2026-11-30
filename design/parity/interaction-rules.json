@@ -64,6 +64,7 @@
         "mainTabs": "底栏页面",
         "calendarDisplay": "月视图显示",
         "completedOptions": "已完成任务",
+        "recentlyDeletedOptions": "最近删除",
         "sync": "同步与备份",
         "externalCalendars": "外部日历订阅",
         "about": "关于清辉清单"
@@ -83,6 +84,37 @@
         "description": "从任务和日历列表中隐藏，数据仍然保留"
       }
     }
+  },
+  "trashLifecycle": {
+    "retentionTitle": "保留时间",
+    "retentionDescription": "超过保留时间后，任务会从最近删除中移除。",
+    "defaultRetentionDays": 30,
+    "retentionOptions": [
+      {"days": 7, "label": "7 天"},
+      {"days": 30, "label": "30 天"},
+      {"days": 90, "label": "90 天"},
+      {"days": 0, "label": "永久"}
+    ],
+    "deleteAction": "删除",
+    "deleteTitle": "删除这条任务？",
+    "deleteBodyTemplate": "「%s」将从最近删除中移除，之后无法恢复。",
+    "deletedMessageTemplate": "已删除「%s」",
+    "undoAction": "撤销",
+    "undoFailed": "任务已同步，无法撤销",
+    "loadingText": "正在读取最近删除…",
+    "emptyText": "没有最近删除的任务。",
+    "originalMissing": "原清单已移除",
+    "restoringLabel": "恢复中…",
+    "deletingLabel": "删除中…",
+    "restoreSuccessTemplate": "已恢复「{title}」到{project}",
+    "restoreFailure": "无法恢复到该清单，请选择仍可用的清单。",
+    "deleteFailure": "删除失败，请重试。",
+    "restorePickerTitle": "选择恢复到的清单",
+    "readError": "无法读取最近删除，请重试。",
+    "retryRead": "重试读取",
+    "showMore": "显示更多",
+    "pendingSyncTemplate": "%d 项还原待同步",
+    "syncNow": "立即同步"
   },
   "forbiddenCalls": {
     "harmony": [
@@ -210,6 +242,10 @@
       [
         "design/QhTaskRow.kt",
         "QhInteractionRules.completionBusyLabel"
+      ],
+      [
+        "RecentlyDeletedScreen.kt#RecentlyDeletedScreen",
+        "QhInteractionRules.trashRestoreSuccess("
       ]
     ],
     "harmony": [
@@ -458,6 +494,10 @@
       [
         "components/QhTaskRow.ets",
         "QhInteractionRules.completionBusyLabel"
+      ],
+      [
+        "pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.restore",
+        "QhInteractionRules.trashRestoreSuccess("
       ]
     ]
   }

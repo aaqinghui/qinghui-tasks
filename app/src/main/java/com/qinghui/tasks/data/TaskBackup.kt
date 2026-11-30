@@ -237,6 +237,7 @@ object TaskBackup {
         .put("dirty", dirty)
         .put("deleted", deleted)
         .put("deletedAt", deletedAt ?: JSONObject.NULL)
+        .put("purgedAt", purgedAt ?: JSONObject.NULL)
         .put("restorePending", restorePending)
         .put("conflictRemoteJson", conflictRemoteJson)
         .put("conflictRemoteDeleted", conflictRemoteDeleted)
@@ -295,6 +296,7 @@ object TaskBackup {
             dirty = optBoolean("dirty", true),
             deleted = optBoolean("deleted", false),
             deletedAt = if (optBoolean("deleted", false)) taskTimestamp(opt("deletedAt")) ?: taskTimestamp(opt("updatedAt")) else null,
+            purgedAt = if (optBoolean("deleted", false)) taskTimestamp(opt("purgedAt")) else null,
             restorePending = optBoolean("restorePending", false),
             conflictRemoteJson = optString("conflictRemoteJson", ""),
             conflictRemoteDeleted = optBoolean("conflictRemoteDeleted", false),

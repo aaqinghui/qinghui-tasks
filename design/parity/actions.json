@@ -6,7 +6,7 @@
     },
     "choiceDialog": {
       "android": ["QhAlertDialog(", "QhDatePickerDialog(", "QhTimePickerDialog("],
-      "harmony": ["QhFormHost({presentation:'dialog'", "QhDatePickerDialog(", "QhTimePickerDialog(", "QhDialog(", "QhContentDialog("]
+      "harmony": ["QhFormHost({presentation:'dialog'", "QhDatePickerDialog(", "QhTimePickerDialog(", "QhDialog(", "QhConfirmDialog(", "QhContentDialog("]
     },
     "inputSheet": {
       "android": ["QhBottomFormHost("],
@@ -686,8 +686,22 @@
       ],
       "harmony": [
         ["pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.targetChanged", "this.navigation.addLayer(this.dismissTarget)"],
-        ["pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.build", "if (this.target) { this.dismissTarget(); }"],
+        ["pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.build", "if (this.target || this.deleteTarget) { this.dismissTarget(); }"],
         ["pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.build", "this.targetPicker("]
+      ]
+    },
+    "trash.delete": {
+      "label": "最近删除 → 删除 → 确认 → 撤销",
+      "scene": "trash",
+      "presentation": "choiceDialog",
+      "android": [
+        ["RecentlyDeletedScreen.kt#RecentlyDeletedScreen", "onClick = { deleteCandidate = task }"],
+        ["RecentlyDeletedScreen.kt#RecentlyDeletedScreen", "deleteCandidate?.let {", "QhConfirmDialog("],
+        ["design/QhManagementDialogs.kt#QhConfirmDialog", "QhAlertDialog("]
+      ],
+      "harmony": [
+        ["pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.restoreLocation", "this.deleteTarget = task"],
+        ["pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.build", "if (this.deleteTarget !== undefined) {", "QhConfirmDialog("]
       ]
     },
     "external.read": {

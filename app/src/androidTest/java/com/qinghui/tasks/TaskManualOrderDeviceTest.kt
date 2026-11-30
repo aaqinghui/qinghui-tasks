@@ -128,7 +128,14 @@ class TaskManualOrderDeviceTest {
             )
             TaskDatabase(context, name).use { it.upsertAll(listOf(old, oldSynced)) }
             SQLiteDatabase.openDatabase(context.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READWRITE).use {
-                for (column in listOf("sort_order", "deadline_date", "completed_at", "deleted_at", "restore_pending")) {
+                for (column in listOf(
+                    "sort_order",
+                    "deadline_date",
+                    "completed_at",
+                    "deleted_at",
+                    "purged_at",
+                    "restore_pending",
+                )) {
                     it.execSQL("ALTER TABLE tasks DROP COLUMN $column")
                 }
                 for (table in listOf("organizer", "organizer_checkpoint", "task_http_outbox")) {

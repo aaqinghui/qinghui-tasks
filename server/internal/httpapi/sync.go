@@ -160,13 +160,32 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 					conflict = newSyncConflict(mutation, existing)
 					return errVersionConflict
 				}
+				purgePresent, purgedAt, purgeErr := readPurgedAt(mutation.Entity)
+				if purgeErr != nil {
+					return purgeErr
+				}
+				if purgePresent {
+					if mutation.BaseVersion != existing.Version {
+						conflict = newSyncConflict(mutation, existing)
+						return errVersionConflict
+					}
+					if purgedAt != nil && existing.DeletedAt == nil {
+						return errInvalidMutation
+					}
+				}
 				now := time.Now().UTC()
 				existing.DeletedAt = &now
+				if purgePresent {
+					existing.PurgedAt = purgedAt
+				} else {
+					existing.PurgedAt = nil
+				}
 				existing.UpdatedAt = now
 				existing.UpdatedBy = device
 				existing.Version++
 				if err := tx.Model(&store.Task{}).Where("id = ?", existing.ID).Updates(map[string]any{
-					"deleted_at": now, "updated_at": now, "updated_by": device, "version": existing.Version,
+					"deleted_at": now, "purged_at": existing.PurgedAt, "updated_at": now,
+					"updated_by": device, "version": existing.Version,
 				}).Error; err != nil {
 					return err
 				}
@@ -356,6 +375,33 @@ func readRestoreProject(raw json.RawMessage) (string, error) {
 		return "", errInvalidMutation
 	}
 	return id, nil
+}
+
+func readPurgedAt(raw json.RawMessage) (bool, *time.Time, error) {
+	if len(raw) == 0 || string(raw) == "null" {
+		return false, nil, nil
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return false, nil, errInvalidMutation
+	}
+	value, present := fields["purgedAt"]
+	if !present {
+		return false, nil, nil
+	}
+	if string(value) == "null" {
+		return true, nil, nil
+	}
+	var encoded string
+	if err := json.Unmarshal(value, &encoded); err != nil || strings.TrimSpace(encoded) == "" {
+		return false, nil, errInvalidMutation
+	}
+	parsed, err := time.Parse(time.RFC3339, encoded)
+	if err != nil {
+		return false, nil, errInvalidMutation
+	}
+	parsed = parsed.UTC()
+	return true, &parsed, nil
 }
 
 // Restore just this task from its tombstone, preserving checklist, reminders and parent links.

@@ -10,7 +10,7 @@ import org.json.JSONObject
 class TaskDatabase(
     context: Context,
     databaseName: String = "qinghui_tasks.db",
-) : SQLiteOpenHelper(context, databaseName, null, 17) {
+) : SQLiteOpenHelper(context, databaseName, null, 18) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TABLE tasks (
@@ -41,6 +41,7 @@ class TaskDatabase(
                 dirty INTEGER NOT NULL DEFAULT 1,
                 deleted INTEGER NOT NULL DEFAULT 0,
                 deleted_at INTEGER,
+                purged_at INTEGER,
                 restore_pending INTEGER NOT NULL DEFAULT 0,
                 conflict_remote_json TEXT NOT NULL DEFAULT '',
                 conflict_remote_deleted INTEGER NOT NULL DEFAULT 0,
@@ -236,6 +237,9 @@ class TaskDatabase(
             db.execSQL("UPDATE tasks SET deleted_at = updated_at WHERE deleted = 1 AND updated_at > 0")
             createTaskOutbox(db)
         }
+        if (oldVersion < 18) {
+            db.execSQL("ALTER TABLE tasks ADD COLUMN purged_at INTEGER")
+        }
     }
 
     internal fun organizer(): OrganizerStore = OrganizerStore(writableDatabase)
@@ -301,7 +305,15 @@ class TaskDatabase(
     }
 
     internal fun recentlyDeleted(): List<Task> =
-        readableDatabase.query("tasks", null, "deleted = 1", null, null, null, "deleted_at DESC, updated_at DESC, id")
+        readableDatabase.query(
+            "tasks",
+            null,
+            "deleted = 1 AND purged_at IS NULL",
+            null,
+            null,
+            null,
+            "deleted_at DESC, updated_at DESC, id",
+        )
             .use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.toTask()) } }
 
     internal fun softDelete(id: String, preserveForBackup: Boolean) = transaction { db ->
@@ -313,9 +325,38 @@ class TaskDatabase(
     }
 
     internal fun restore(id: String, project: TaskProject): Task = transaction { db ->
-        val current = findById(db, id)?.takeIf { it.deleted && it.title.isNotBlank() }
+        val current = findById(db, id)?.takeIf { it.deleted && it.purgedAt == null && it.title.isNotBlank() }
             ?: error("任务已恢复或没有可还原的内容")
         current.restoreTo(project).also { putTask(db, it) }
+    }
+
+    internal fun purgeFromTrash(id: String, now: Long): Task? = transaction { db ->
+        val current = findById(db, id)?.takeIf { it.deleted && it.purgedAt == null } ?: return@transaction null
+        current.markTrashPurged(now).also { putTask(db, it) }
+    }
+
+    internal fun clearTrashPurge(id: String, now: Long): Task? = transaction { db ->
+        val current = findById(db, id)?.takeIf { it.deleted && it.purgedAt != null } ?: return@transaction null
+        current.clearTrashPurge(now).also { putTask(db, it) }
+    }
+
+    internal fun purgeExpiredTrash(retentionDays: Int, now: Long): Int {
+        val cutoff = trashRetentionCutoff(now, retentionDays) ?: return 0
+        return transaction { db ->
+            val ids = db.rawQuery(
+                "SELECT id FROM tasks WHERE deleted = 1 AND purged_at IS NULL " +
+                    "AND COALESCE(deleted_at, updated_at, 0) <= CAST(? AS INTEGER)",
+                arrayOf(cutoff.toString()),
+            ).use { cursor ->
+                buildList { while (cursor.moveToNext()) add(cursor.getString(0)) }
+            }
+            ids.forEach { id ->
+                findById(db, id)?.takeIf { it.deleted && it.purgedAt == null }?.let { current ->
+                    putTask(db, current.markTrashPurged(now))
+                }
+            }
+            ids.size
+        }
     }
 
     internal fun pendingHttpMutations(): List<TaskOutboxEntry> =
@@ -343,6 +384,11 @@ class TaskDatabase(
             val edited = current.updatedAt != entry.editedAt
             val hasPendingRestoreContent = entry.operation == "restore" && !current.sameRestoredContent(remote)
             val preserve = edited || remote.deleted || hasPendingRestoreContent
+            val remoteKnowsPurge = runCatching {
+                JSONObject(remote.httpRemoteJson).has("purgedAt")
+            }.getOrDefault(false)
+            val purgeDiffers = remoteKnowsPurge && current.deleted &&
+                (current.purgedAt != null) != (remote.purgedAt != null)
             val row = when {
                 !preserve -> remote
                 (!current.deleted && remote.deleted && entry.operation != "delete") ||
@@ -353,7 +399,8 @@ class TaskDatabase(
                     serverRevision = remote.serverRevision,
                     httpRemoteJson = remote.httpRemoteJson,
                     deletedAt = if (current.deleted) current.deletedAt ?: remote.deletedAt else null,
-                    dirty = !current.deleted || !remote.deleted,
+                    purgedAt = if (current.deleted) current.purgedAt else null,
+                    dirty = purgeDiffers || !current.deleted || !remote.deleted,
                     restorePending = !current.deleted && remote.deleted,
                     httpConflictRemoteJson = "",
                     httpConflictRemoteDeleted = false,
@@ -559,6 +606,7 @@ class TaskDatabase(
         put("dirty", if (dirty) 1 else 0)
         put("deleted", if (deleted) 1 else 0)
         put("deleted_at", deletedAt)
+        put("purged_at", purgedAt)
         put("restore_pending", restorePending)
         put("conflict_remote_json", conflictRemoteJson)
         put("conflict_remote_deleted", if (conflictRemoteDeleted) 1 else 0)
@@ -599,6 +647,7 @@ class TaskDatabase(
         dirty = getInt(getColumnIndexOrThrow("dirty")) != 0,
         deleted = getInt(getColumnIndexOrThrow("deleted")) != 0,
         deletedAt = getColumnIndexOrThrow("deleted_at").let { if (isNull(it)) null else getLong(it) },
+        purgedAt = getColumnIndexOrThrow("purged_at").let { if (isNull(it)) null else getLong(it) },
         restorePending = getInt(getColumnIndexOrThrow("restore_pending")) != 0,
         conflictRemoteJson = getString(getColumnIndexOrThrow("conflict_remote_json")),
         conflictRemoteDeleted = getInt(getColumnIndexOrThrow("conflict_remote_deleted")) != 0,

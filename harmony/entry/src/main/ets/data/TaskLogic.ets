@@ -113,6 +113,7 @@ export function cloneTask(task: Task): Task {
   copy.conflictJson = task.conflictJson;
   copy.deleted = task.deleted;
   copy.deletedAt = task.deletedAt;
+  copy.purgedAt = task.purgedAt;
   copy.serverDeleted = task.serverDeleted;
   copy.restoreJson = task.restoreJson;
   copy.repeatSeriesId = task.repeatSeriesId;
@@ -143,6 +144,29 @@ export function withDeleted(task: Task, now: number = Date.now()): Task {
   const copy = cloneTask(task);
   copy.deleted = true;
   copy.deletedAt = now;
+  copy.purgedAt = 0;
+  copy.updatedAt = Math.max(now, task.updatedAt + 1);
+  copy.version = task.version + 1;
+  copy.dirty = true;
+  return copy;
+}
+
+export function withTrashPurged(task: Task, now: number = Date.now()): Task {
+  const copy = cloneTask(task);
+  copy.deleted = true;
+  copy.deletedAt = task.deletedAt > 0 ? task.deletedAt : now;
+  copy.purgedAt = now;
+  copy.updatedAt = Math.max(now, task.updatedAt + 1);
+  copy.version = task.version + 1;
+  copy.dirty = true;
+  return copy;
+}
+
+export function withoutTrashPurge(task: Task, now: number = Date.now()): Task {
+  const copy = cloneTask(task);
+  copy.deleted = true;
+  copy.deletedAt = task.deletedAt > 0 ? task.deletedAt : now;
+  copy.purgedAt = 0;
   copy.updatedAt = Math.max(now, task.updatedAt + 1);
   copy.version = task.version + 1;
   copy.dirty = true;
